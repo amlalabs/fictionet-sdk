@@ -36,7 +36,7 @@ theorem link_wake_late {state : p.State} {m : PublicModel p} (reached : PublicRe
   rw [logs, linkEventOf_eq setters] at runs
   rw [← List.take_append_drop n m.linkLog, ← settings] at ahead kept
   obtain ⟨_, ran, -⟩ := ticks_left_out starts.ticks (settings ▸ starts.late) kept.allowed.choose_spec
-  exact late.not_ahead setters ⟨_, ran⟩ runs (ahead.left_out starts.ticks (settings ▸ starts.late) kept.allowed)
+  exact late.not_ahead ⟨_, ran⟩ runs (ahead.left_out starts.ticks (settings ▸ starts.late) kept.allowed)
 
 #print axioms link_wake_late
 

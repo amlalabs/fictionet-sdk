@@ -37,10 +37,10 @@ theorem configured_kept (rel : configuredLinkRelForMedium c mtu medium s l h) :
     Kept (linkConfigRfc c) _root_.Link.Calls.linkReading l h := by
   unfold configuredLinkRelForMedium at rel
   split at rel
-  · obtain ⟨⟨_, body⟩, -⟩ := rel; exact body.kept
+  · exact (bareIpConfig_logsOwn c).kept rel.1
   · split at rel
-    · obtain ⟨⟨_, body⟩, -⟩ := rel; exact LinkLayerState.linkReading_eq_core ▸ body.kept
-    · obtain ⟨⟨_, body⟩, -⟩ := rel; exact body.kept
+    · exact (linkConfigRel_logsOwn c).kept rel.1
+    · exact (disabledV6EthConfigRel_logsOwn c).kept rel.1
 
 /-- From the link's clock on, its log is finished by the link alone, or it is too late. -/
 theorem configured_settled (rel : configuredLinkRelForMedium c mtu medium s l h) (le : s.now.val ≤ t) :

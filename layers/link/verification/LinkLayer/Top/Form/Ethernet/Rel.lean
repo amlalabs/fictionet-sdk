@@ -52,14 +52,14 @@ theorem LinkConfigRel.pending_reports_eq {c₀ : _root_.Link.Calls.Config}
 `LinkConfigRel c₀`. -/
 theorem LinkConfigRel.of_topRel {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List _root_.Link.Calls.Ev} {h : LinkCrossed}
-    (rel : TopRel c₀ s l h) (typed : ∀ e ∈ l, TypedFrame e) :
+    (rel : TopRel c₀ s l h) (typed : TypedLog (l.map .normal)) :
     LinkConfigRel c₀ s (l.map LinkConfigEv.normal) h := by
   obtain ⟨q, hrun, hkept, hinv, hsol, hcf, hq, hl, hqn⟩ := rel
   have heff : effectiveConfig c₀ ⟨c₀.station.ipv4Broadcasts, .ofConfig c₀, q⟩ = c₀ := effectiveConfig_start c₀ q
   exact ⟨⟨c₀.station.ipv4Broadcasts, .ofConfig c₀, q⟩,
     { runs := linkConfigRuns_of_normal hrun
       kept := linkConfigKept_of_normal hkept
-      typed := TypedLog.extend (l := []) (fun _ => nofun) typed
+      typed
       inv := by rwa [heff]
       solicit_at := hsol
       cap_fresh := by rwa [heff]

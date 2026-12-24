@@ -50,7 +50,7 @@ structure Kind (medium : Medium) (mtu : U32) (c₀ : _root_.Link.Calls.Config)
   address4 : ∀ {s t l h} (request : fictionet_interface_packets.Address4Request), Behind s t l h →
     ∃ s', Link.address4 Mem s request = ok s' ∧ s'.now = s.now ∧
       Behind s' t (l ++ [.directAddress4 (readAddress4Request request)]) h
-  broadcasts : ∀ {places s t l h} (broadcasts : Slice U32), Behind s t l h → LinkCalled places s →
+  broadcasts : ∀ {places s t l h} (broadcasts : Slice U32), Behind s t l h → LinkCalled places True s →
     ∃ s', Link.set_ipv4_broadcasts Mem s broadcasts = ok s' ∧ s'.now = s.now ∧
       Behind s' t (l ++ [.directSetIpv4Broadcasts
         ((broadcasts.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h

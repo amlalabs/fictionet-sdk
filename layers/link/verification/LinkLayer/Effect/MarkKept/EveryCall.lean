@@ -6,7 +6,7 @@ import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.Pull
 import LinkLayer.Effect.WrapResolved
 
-/-! # The deferral mark is kept: every call of the stack -/
+/-! # The deferral mark is kept: every call but `deferred` and `unblocked` -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -79,13 +79,6 @@ theorem prepare_mark {now} {r}
   | due settle _ _ _ _ _ _ arp => exact (asked arp :).trans (settled settle :)
   | idle settle _ _ _ arp => exact (asked arp).trans (settled settle)
   | held settle _ is => exact (held is).trans (settled settle)
-
-theorem resolving_v6_mark {request} {r}
-    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 mem s request = ok r) :
-    r.2.deferred = s.deferred := by
-  revert run
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
-  mark_walk s.deferred []
 
 theorem want_retry_mark {now} {request} {r}
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry mem s now request = ok r) :
@@ -173,5 +166,36 @@ theorem send_to_mark {request} {r}
   revert run
   unfold Link.send_to
   mark_walk s.deferred [prepare_header_mark mem]
+
+theorem drop_unsent_mark {now} {r}
+    (run : Link.drop_unsent mem s now = ok r) : r.deferred = s.deferred := by
+  revert run
+  unfold Link.drop_unsent
+  mark_walk s.deferred [emit_mark mem, request_header_mark mem]
+
+theorem dad_refused_mark {now} {«at»} {r}
+    (run : discovery.Link.dad_refused mem s now «at» = ok r) : r.deferred = s.deferred := by
+  revert run
+  unfold discovery.Link.dad_refused
+  mark_walk s.deferred []
+
+theorem unsent_mark {now} {why} {r}
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent mem s now why = ok r) :
+    r.deferred = s.deferred := by
+  revert run
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent
+  mark_walk s.deferred [advance_mark mem, dad_refused_mark mem, drop_unsent_mark mem]
+
+theorem confirm6_mark {now} {confirm} {r}
+    (run : discovery.Link.confirm6 mem s now confirm = ok r) : r.deferred = s.deferred := by
+  revert run
+  unfold discovery.Link.confirm6
+  mark_walk s.deferred [apply6_mark mem]
+
+theorem call_mark {now} {call} {r}
+    (run : Link.call mem s now call = ok r) : r.2.deferred = s.deferred := by
+  revert run
+  unfold Link.call
+  mark_walk s.deferred [advance_mark mem, address4_mark mem, request_mark mem, confirm6_mark mem]
 
 end LinkMarkKept

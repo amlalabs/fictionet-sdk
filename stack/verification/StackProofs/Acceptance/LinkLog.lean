@@ -1,4 +1,5 @@
 import LinkLayer.Top.Form.Late
+import RfcFormLinkWorth.Runs
 import StackProofs.Acceptance.LinkRules
 
 /-! # The link layer's log, read by the rules of the whole stack
@@ -8,7 +9,7 @@ The link layer's proofs keep a log of `linkConfigRfc`. `LinkEvent.of` reads each
 (`time_of`); and it can be finished from a time under the one form exactly when it can under the other
 (`recoverable_iff`). -/
 
-open Machines Machines.Rfc Machines.Calls LinkLayerForm
+open Machines Machines.Rfc Machines.Calls LinkLayerForm _root_.Link.Calls.Logs
 
 set_option autoImplicit false
 
@@ -76,66 +77,37 @@ theorem runs_of (setters : BySetters l) (runs : Runs (fun x => x = linkConfigIni
     exact .snoc (ih fun own member => setters own (List.mem_append_left _ member))
       (step_of (fun own is => setters own (by simp [is])) step)
 
-/-! ## Two runs of `linkForm` over one log agree -/
+/-- A step that `linkForm` allows for an event of the link's log is one the link's own form allows, if a pair is
+taught at the clock. -/
+theorem step_back {e : LinkConfigEv} {q : LinkHost} (step : LinkStep c (.of cs) (.of e) q)
+    (now : ∀ address mac clock, e = .directLearn4 address mac clock → clock.val = cs.state.arp.clock) :
+    ∃ next, q = .of next ∧ LinkConfigStep c cs e next := by
+  cases e with
+  | normal _ => obtain ⟨-, state, took, rfl⟩ := step; exact ⟨{ cs with state }, rfl, took, rfl, rfl⟩
+  | directAddress4 _ | directRequest6 _ _ _ _ =>
+    obtain ⟨state, took, rfl⟩ := step; exact ⟨{ cs with state }, rfl, took, rfl, rfl⟩
+  | directSetIpv4Broadcasts _ => cases step; exact ⟨_, congrArg (LinkHost.mk _ _) (noBroadcast_eq _ _ rfl _), rfl⟩
+  | directSetAddress _ => cases step; exact ⟨_, rfl, rfl⟩
+  | directLearn4 address mac clock =>
+    cases step
+    refine ⟨_, ?_, now _ _ _ rfl, rfl⟩
+    simp only [LinkHost.of, withNeighbour, taughtState, taughtTable, now _ _ _ rfl]
+    rfl
 
-theorem dadNonce_bound {log : List LinkEvent} {q : LinkHost} (runs : Runs (· = LinkHost.first c) (LinkStep c) log q) :
-    LinkLayerProgress.DadNonceBound (q.settings c) q.state := by
-  induction runs with
-  | nil first => subst first; intro a v held; simp [LinkHost.first, _root_.Link.Calls.State.initial] at held
-  | @snoc _ _ _ e _ step ih =>
-    cases e with
-    | rule _ => obtain ⟨_, _, took, rfl⟩ := step; exact linkStep_dadNonce_bound ih took
-    | address4 _ | address6 _ _ _ _ => obtain ⟨_, took, rfl⟩ := step; exact linkStep_dadNonce_bound ih took
-    | broadcasts _ | station _ | neighbour _ _ => subst step; exact ih
-    | dropped _ => obtain ⟨_, rfl⟩ := step; exact ih
-
-theorem runs_agree {log : List LinkEvent} {p q : LinkHost} (runs : Runs (· = LinkHost.first c) (LinkStep c) log p)
-    (other : Runs (· = LinkHost.first c) (LinkStep c) log q) :
-    p.broadcasts = q.broadcasts ∧ p.station = q.station ∧ LinkLayerProgress.StateAgree p.state q.state := by
+/-- What `linkForm` reaches by a log of the link, the link's own form reaches by it. -/
+theorem runs_back (runs : Runs (fun x => x = linkConfigInit c) (LinkConfigStep c) l cs) {q : LinkHost}
+    (read : Runs (· = LinkHost.first c) (LinkStep c) (l.map .of) q) :
+    ∃ cs', q = .of cs' ∧ Runs (fun x => x = linkConfigInit c) (LinkConfigStep c) l cs' := by
   induction runs generalizing q with
-  | nil first =>
-    subst first
-    cases LinkLayerProgress.runs_nil_eq other
-    exact ⟨rfl, rfl, .refl _⟩
-  | @snoc log p _ e before step ih =>
-    generalize is : log ++ [e] = all at other
-    cases other with
-    | nil => simp at is
-    | @snoc _ q _ _ before' step' =>
-      obtain ⟨rfl, same⟩ := List.append_inj' is rfl
-      cases same
-      obtain ⟨broadcasts, station, agree⟩ := ih before'
-      have bound := dadNonce_bound before
-      have bound' := dadNonce_bound before'
-      cases p with | mk all here first =>
-      cases q with | mk all' here' second =>
-      dsimp only at broadcasts station agree
-      subst broadcasts station
-      cases e with
-      | rule _ =>
-        obtain ⟨_, _, took, rfl⟩ := step
-        obtain ⟨_, _, took', rfl⟩ := step'
-        exact ⟨rfl, rfl, LinkLayerProgress.step_agree agree bound bound' took took'⟩
-      | address4 _ | address6 _ _ _ _ =>
-        obtain ⟨_, took, rfl⟩ := step
-        obtain ⟨_, took', rfl⟩ := step'
-        exact ⟨rfl, rfl, LinkLayerProgress.step_agree agree bound bound' took took'⟩
-      | broadcasts all =>
-        subst step step'
-        exact ⟨rfl, rfl, { agree with arp_eq := congrArg (fun arp => (noBroadcast _ { second with arp }).arp) agree.arp_eq }⟩
-      | station new =>
-        subst step step'
-        refine ⟨rfl, rfl, { agree with arp_eq := ?_ }⟩
-        simp only [fromStation, agree.arp_eq]
-      | neighbour a mac =>
-        subst step step'
-        refine ⟨rfl, rfl, { agree with arp_eq := ?_ }⟩
-        simp only [withNeighbour, agree.arp_eq]
-      | dropped a =>
-        obtain ⟨_, rfl⟩ := step
-        obtain ⟨_, rfl⟩ := step'
-        refine ⟨rfl, rfl, { agree with arp_eq := ?_ }⟩
-        simp only [withoutReplies, agree.arp_eq]
+  | nil _ => exact ⟨linkConfigInit c, (runs_nil read :), .nil rfl⟩
+  | @snoc log before _ e runs step ih =>
+    rw [List.map_append] at read
+    obtain ⟨_, read, last⟩ := runs_last read
+    obtain ⟨there, rfl, runs'⟩ := ih read
+    obtain ⟨next, rfl, step'⟩ := step_back last fun _ _ _ is => by
+      subst is
+      exact step.1.trans ((linkConfigRuns_clock_eq_latest runs).trans (linkConfigRuns_clock_eq_latest runs').symm)
+    exact ⟨next, rfl, .snoc runs' step'⟩
 
 /-! ## The same log -/
 
@@ -228,10 +200,10 @@ theorem recoverable_iff {W : Type}
     rintro ⟨ext, own, later, finished⟩
     rw [of_.finished] at finished
     obtain ⟨last, all, done⟩ := finished
-    obtain ⟨mid, read, rest⟩ := LinkLayerProgress.runs_split_append all
-    have start : TooLate c mid.back t :=
-      TooLate.agree (cs := (LinkHost.of cs).back) (late.same rfl) (runs_agree (runs_of setters runs) read).2.2
-    have stays : ∀ q, Runs (· = mid) (LinkStep c) ext q → TooLate c q.back t := by
+    obtain ⟨_, read, rest⟩ := runs_split all
+    obtain ⟨there, rfl, runs'⟩ := runs_back runs read
+    have start : TooLate c (LinkHost.of there).back t := (late.agree (linkConfigRuns_agree runs runs').2).same rfl
+    have stays : ∀ q, Runs (· = LinkHost.of there) (LinkStep c) ext q → TooLate c q.back t := by
       intro q run
       clear all done rest
       induction run with

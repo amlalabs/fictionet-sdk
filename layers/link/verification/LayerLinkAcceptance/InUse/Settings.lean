@@ -21,7 +21,7 @@ variable {medium : Medium} {mtu : U32} {c₀ : _root_.Link.Calls.Config}
 
 /-- With its limit taken away the link is one that calls lead to as well. -/
 private theorem Settled.unlimited {mtu : U32} {room : Usize} {s : ArrayLink} (settled : Settled mtu room s) :
-    LinkCalled room (unboundedReceive s) :=
+    LinkCalled room True (unboundedReceive s) :=
   settled.called.set_receive_limit (limit := core.num.Usize.MAX) rfl
 
 /-- `arrive` returns for every frame, longer than the limit or not. -/

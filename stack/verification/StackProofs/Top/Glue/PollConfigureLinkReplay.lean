@@ -155,8 +155,8 @@ end Keeps
 
 theorem stack_configure_linkCalled {R MB : Usize} {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (run : Stack.configure before v4 n4 v6 n6 routing = ok (true, out)) (called : LinkCalled 4#usize before.link) :
-    LinkCalled 4#usize out.link :=
+    (run : Stack.configure before v4 n4 v6 n6 routing = ok (true, out)) (called : LinkCalled 4#usize False before.link) :
+    LinkCalled 4#usize False out.link :=
   stack_configure_keeps_link (fun held ran => held.address4 ran) (fun held ran => held.set_ipv4_broadcasts ran)
     (fun held ran => held.request ran) run called
 

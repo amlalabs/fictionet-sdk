@@ -17,7 +17,8 @@ open Machines Machines.Calls
 open StackHeadlineJoin
 open StackDriven.Prepare (linkTakes)
 open LinkLayerForm LinkLayerState
-open LinkReceiveLimit (Unlimited arrive_keeps refused_keeps)
+open LinkReceiveLimit (Unlimited)
+open LinkLayerTop (arrive_keeps_receive_limit refused_keeps_receive_limit)
 
 set_option autoImplicit false
 
@@ -269,11 +270,11 @@ theorem configuredLinkRelForMedium_leftNormal_meets_rfc
     obtain ⟨a, s', ran, hands, taken⟩ := (bareIpConfig_logsOwn cfg).arrive now b bare fits
     refine ⟨a, s', ran, hands, ?_⟩
     rcases taken with ⟨es, after, at_, on, ref, plain⟩ | ⟨_, owes, _⟩
-    · refine .inl ⟨es, fun open_ => ⟨⟨⟨after open_, (arrive_keeps ran).trans lim⟩,
+    · refine .inl ⟨es, fun open_ => ⟨⟨⟨after open_, (arrive_keeps_receive_limit ran).trans lim⟩,
         tail.append (linkEvents_normal_of_no_setting plain)⟩, left.append (no_offered_answer a b)⟩,
         at_, on, fun held => absurd (held ▸ ran) (LinkEffect.arrive_ne_held Mem _ _ now b), fun x up why back => ?_⟩
       obtain ⟨s'', es', refused, after', at', on', plain'⟩ := ref x up why back
-      refine ⟨s'', es', refused, ⟨⟨⟨after', (refused_keeps refused).trans ((arrive_keeps ran).trans lim)⟩,
+      refine ⟨s'', es', refused, ⟨⟨⟨after', (refused_keeps_receive_limit refused).trans ((arrive_keeps_receive_limit ran).trans lim)⟩,
         (tail.append (linkEvents_normal_of_no_setting plain)).append (linkEvents_normal_of_no_setting plain')⟩, ?_⟩,
         at', on'⟩
       simpa [List.append_assoc] using left.append (more := es ++ es') (no_offered_answer_refused a b why)
@@ -289,16 +290,16 @@ theorem configuredLinkRelForMedium_leftNormal_meets_rfc
       obtain ⟨a, s', ran, hands, taken⟩ := linkConfigRel_arrive_spec now b eth fits
       refine ⟨a, s', ran, hands, ?_⟩
       rcases taken with ⟨es, after, at_, on, _, ref, plain⟩ | ⟨done, owes, waits, control, es, after, at_, on, plain⟩
-      · refine .inl ⟨es, fun _ => ⟨⟨⟨after, (arrive_keeps ran).trans lim⟩,
+      · refine .inl ⟨es, fun _ => ⟨⟨⟨after, (arrive_keeps_receive_limit ran).trans lim⟩,
           tail.append (linkEvents_normal_of_no_setting plain)⟩, left.append (no_offered_answer a b)⟩,
           at_, on, fun held => absurd (held ▸ ran) (LinkEffect.arrive_ne_held Mem _ _ now b), fun x up why back => ?_⟩
         obtain ⟨s'', es', refused, after', at', on', plain'⟩ := ref x up why back
-        refine ⟨s'', es', refused, ⟨⟨⟨after', (refused_keeps refused).trans ((arrive_keeps ran).trans lim)⟩,
+        refine ⟨s'', es', refused, ⟨⟨⟨after', (refused_keeps_receive_limit refused).trans ((arrive_keeps_receive_limit ran).trans lim)⟩,
           (tail.append (linkEvents_normal_of_no_setting plain)).append (linkEvents_normal_of_no_setting plain')⟩, ?_⟩,
           at', on'⟩
         simpa [List.append_assoc] using left.append (more := es ++ es') (no_offered_answer_refused a b why)
       · exact .inr ⟨done, owes, control, es,
-          ⟨⟨⟨after, (arrive_keeps ran).trans lim⟩, tail.append (linkEvents_normal_of_no_setting plain)⟩,
+          ⟨⟨⟨after, (arrive_keeps_receive_limit ran).trans lim⟩, tail.append (linkEvents_normal_of_no_setting plain)⟩,
             linkLeft_offered left ((linkConfigRel_logsOwn cfg).kept after) control (after.not_finished waits)⟩,
           at_, on⟩
     · have hrel : configuredLinkRelForMedium cfg deviceMtu .Ethernet = Unlimited (DisabledV6EthConfigRel cfg) := by
@@ -308,16 +309,16 @@ theorem configuredLinkRelForMedium_leftNormal_meets_rfc
       obtain ⟨a, s', ran, hands, taken⟩ := disabledV6EthConfigRel_arrive now b eth fits
       refine ⟨a, s', ran, hands, ?_⟩
       rcases taken with ⟨es, after, at_, on, _, ref, plain⟩ | ⟨done, owes, waits, control, es, after, at_, on, plain⟩
-      · refine .inl ⟨es, fun open_ => ⟨⟨⟨after open_, (arrive_keeps ran).trans lim⟩,
+      · refine .inl ⟨es, fun open_ => ⟨⟨⟨after open_, (arrive_keeps_receive_limit ran).trans lim⟩,
           tail.append (linkEvents_normal_of_no_setting plain)⟩, left.append (no_offered_answer a b)⟩,
           at_, on, fun held => absurd (held ▸ ran) (LinkEffect.arrive_ne_held Mem _ _ now b), fun x up why back => ?_⟩
         obtain ⟨s'', es', refused, after', at', on', plain'⟩ := ref x up why back
-        refine ⟨s'', es', refused, ⟨⟨⟨after', (refused_keeps refused).trans ((arrive_keeps ran).trans lim)⟩,
+        refine ⟨s'', es', refused, ⟨⟨⟨after', (refused_keeps_receive_limit refused).trans ((arrive_keeps_receive_limit ran).trans lim)⟩,
           (tail.append (linkEvents_normal_of_no_setting plain)).append (linkEvents_normal_of_no_setting plain')⟩, ?_⟩,
           at', on'⟩
         simpa [List.append_assoc] using left.append (more := es ++ es') (no_offered_answer_refused a b why)
       · exact .inr ⟨done, owes, control, es,
-          ⟨⟨⟨after, (arrive_keeps ran).trans lim⟩, tail.append (linkEvents_normal_of_no_setting plain)⟩,
+          ⟨⟨⟨after, (arrive_keeps_receive_limit ran).trans lim⟩, tail.append (linkEvents_normal_of_no_setting plain)⟩,
             linkLeft_offered left ((disabledV6EthConfigRel_logsOwn cfg).kept after) control (after.not_finished waits)⟩,
           at_, on⟩
 

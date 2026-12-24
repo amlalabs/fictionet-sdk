@@ -1,5 +1,6 @@
 import LinkLayer.Inv.State.NewTick.Construction
 import LinkLayer.Effect.PopOwed
+import LinkLayer.Top.Form.OnlyTime
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
@@ -180,10 +181,6 @@ theorem runs_append {S E : Type} {init : S → Prop} {step : S → E → S → P
   | snoc _ hstep ih =>
     rw [← List.append_assoc]
     exact .snoc ih hstep
-
-/-- `es` moves the clock to `now` and drops ARP entries out of date by then, nothing else. -/
-def OnlyTime (now : Nat) (es : List _root_.Link.Calls.Ev) : Prop :=
-  ∀ e ∈ es, e = .tick now ∨ ∃ entry after, e = .station (.flush now entry after)
 
 /-- What `flush_expired_with_nd` gives about `es`, `q'`. -/
 structure FlushExpiredWithNdPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where

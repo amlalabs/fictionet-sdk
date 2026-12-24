@@ -12,7 +12,7 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 theorem LinkTold.called {told : List (Nat × List U8)} {s : ArrayLink} (h : LinkTold told s) :
-    ∃ places, LinkCalled places s := by
+    ∃ places, LinkCalled places True s := by
   induction h with
   | new ran => exact ⟨_, .new ran rfl⟩
   | learn _ ran ih => exact ⟨_, ih.choose_spec.learn ran⟩
@@ -25,7 +25,7 @@ theorem LinkTold.called {told : List (Nat × List U8)} {s : ArrayLink} (h : Link
     | prepare ran => exact ⟨_, ih.choose_spec.prepare ran⟩
     | emit ran => exact ⟨_, ih.choose_spec.emit ran⟩
     | @unsent now why _ ran => exact ⟨_, ih.choose_spec.unsent (now := now) (why := why) ran⟩
-    | deferred ran => exact ⟨_, ih.choose_spec.deferred ran⟩
+    | deferred ran => exact ⟨_, ih.choose_spec.deferred trivial ran⟩
     | unblocked ran => exact ⟨_, ih.choose_spec.unblocked ran⟩
     | want ran => exact ⟨_, ih.choose_spec.want ran⟩
     | want_retry ran => exact ⟨_, ih.choose_spec.want_retry ran⟩
@@ -41,7 +41,8 @@ theorem LinkTold.called {told : List (Nat × List U8)} {s : ArrayLink} (h : Link
     | set_receive_limit ran => exact ⟨_, ih.choose_spec.set_receive_limit ran⟩
 
 /-- Every link that calls lead to has its list. -/
-theorem LinkCalled.told {places : Usize} {s : ArrayLink} (h : LinkCalled places s) : ∃ told, LinkTold told s := by
+theorem LinkCalled.told {places : Usize} {defers : Prop} {s : ArrayLink}
+    (h : LinkCalled places defers s) : ∃ told, LinkTold told s := by
   induction h with
   | new ran _ => exact ⟨_, .new ran⟩
   | learn _ ran ih => exact ⟨_, ih.choose_spec.learn ran⟩
@@ -52,7 +53,7 @@ theorem LinkCalled.told {places : Usize} {s : ArrayLink} (h : LinkCalled places 
   | prepare _ ran ih => exact ⟨_, ih.choose_spec.other (.prepare ran)⟩
   | emit _ ran ih => exact ⟨_, ih.choose_spec.other (.emit ran)⟩
   | @unsent _ now why _ _ ran ih => exact ⟨_, ih.choose_spec.other (.unsent (now := now) (why := why) ran)⟩
-  | deferred _ ran ih => exact ⟨_, ih.choose_spec.other (.deferred ran)⟩
+  | deferred _ _ ran ih => exact ⟨_, ih.choose_spec.other (.deferred ran)⟩
   | unblocked _ ran ih => exact ⟨_, ih.choose_spec.other (.unblocked ran)⟩
   | want _ ran ih => exact ⟨_, ih.choose_spec.other (.want ran)⟩
   | want_retry _ ran ih => exact ⟨_, ih.choose_spec.other (.want_retry ran)⟩
@@ -79,8 +80,8 @@ private theorem toldKeeper (told : List (Nat × List U8)) :
   arp named h ran := ⟨neighbourReadyKeeper.arp trivial h.1 ran, h.2.arp h.1 named ran⟩
   notice _ fewer h := ⟨neighbourReadyKeeper.notice trivial fewer h.1, h.2.same rfl rfl⟩
 
-private theorem other_told {told : List (Nat × List U8)} {places : Usize} {s s_ : ArrayLink}
-    (called : LinkCalled places s)
+private theorem other_told {told : List (Nat × List U8)} {places : Usize} {defers : Prop} {s s_ : ArrayLink}
+    (called : LinkCalled places defers s)
     (h : ToldRows told s) (call : OtherCall s s_) : ToldRows told s_ := by
   have K := toldKeeper told
   have both := And.intro called.ready.2.1 h

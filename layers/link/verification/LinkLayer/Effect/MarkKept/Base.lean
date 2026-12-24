@@ -2,10 +2,10 @@ import FictionetLayerLink
 import LinkLayer.Effect.MarkFree.Base
 import Library
 
-/-! # The deferral mark, kept by every call the stack makes
+/-! # The deferral mark, kept by every call but `deferred` and `unblocked`
 
 `deferred` (the deferral mark) says at what time the layer below last deferred a frame of the link's. The files
-under `MarkKept/` prove for each translated function that the calls of the stack run that its link has the mark it came
+under `MarkKept/` prove for each translated function that those calls run that its link has the mark it came
 with. A function whose effect is stated elsewhere is read from there; another one's own body is read here, by
 `mark_walk`: where a step of the body gives a link, that link keeps the mark first, and the rest goes on from it. -/
 

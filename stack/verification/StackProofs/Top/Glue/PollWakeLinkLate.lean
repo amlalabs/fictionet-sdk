@@ -25,7 +25,7 @@ theorem configuredLinkStage_wake_late {R MB : Usize} {cfg : _root_.Link.Calls.Co
       ∀ t, ¬ Ahead cfg l (t + 1) → w.val ≠ U64.max ∧ w.val ≤ t := by
   have never (ahead : ∀ t, Ahead cfg l t) : ∃ w, StackHeadlineJoin.linkTakes.LayerInst.wake link = ok w ∧
       ∀ t, ¬ Ahead cfg l (t + 1) → w.val ≠ U64.max ∧ w.val ≤ t :=
-    ⟨_, LinkEffect.wake_plain StackEffect.Tx.linkMem link free, fun t late => absurd (ahead _) late⟩
+    (wake_returns link).imp fun _ ran => ⟨ran, fun _ late => absurd (ahead _) late⟩
   cases medium with
   | Ip => exact never fun _ => staged.1.1.ahead
   | Ethernet =>

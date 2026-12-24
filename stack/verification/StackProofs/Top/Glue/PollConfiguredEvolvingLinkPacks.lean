@@ -101,7 +101,7 @@ theorem disabledV6EthConfigBundlePack_of_new
             handsV6 := fun _ s h x ⟨l, rel⟩ => disabledV6EthConfigRel_hands_v6_ok deviceMtu s h x ⟨l, rel.1⟩ },
     rfl, rfl, ?_⟩
   intro now
-  have below_ : link.now.val < U64.max := by obtain ⟨_, body⟩ := start.1; exact body.inv.now_lt_max
+  have below_ := start.1.now_lt_max
   have value := LinkEffect.advancedNow_val link.now now
   obtain ⟨events, ⟨just, -⟩, after⟩ := start.1.tick_to (later := LinkEffect.advancedNow link.now now) (by omega) (by omega)
   have recovered : Unlimited (DisabledV6EthConfigRel cfg) (LinkEffect.advancedLink link now)

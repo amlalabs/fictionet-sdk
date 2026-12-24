@@ -17,6 +17,10 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+/-- The link always says when to wake it. -/
+theorem wake_returns (s : ArrayLink) : ∃ w, linkLayer.wake s = ok w :=
+  (LinkEffect.wake_effect Mem s).imp fun _ => And.left
+
 variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {clock : U64} {l : List LinkConfigEv} {h : LinkCrossed}
 
 /-- What is late, the link asks to be woken for at `t` or before, or the device put a frame off at the link's time. -/

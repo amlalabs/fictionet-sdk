@@ -12,7 +12,7 @@ set_option autoImplicit false
 namespace LinkCalls
 
 theorem Reached.called {s : ArrayLink} {t : U64} (reached : Reached shipped s t) :
-    ∃ places, LinkCalled places s := by
+    ∃ places, LinkCalled places True s := by
   induction reached with
   | new made => exact ⟨_, .new made rfl⟩
   | later _ _ ih => exact ih

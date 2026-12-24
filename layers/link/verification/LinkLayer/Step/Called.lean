@@ -31,7 +31,7 @@ private theorem Places.held {places : Usize} {s s' : ArrayLink} (same : heldPart
 
 /-- Every link calls lead to is ready, and so is its ARP table; an empty row's last request is a
 second old, the clock is below the largest `u64`, and the directed broadcasts have the room they were given. -/
-theorem LinkCalled.ready {places : Usize} {s : ArrayLink} (called : LinkCalled places s) :
+theorem LinkCalled.ready {places : Usize} {defers : Prop} {s : ArrayLink} (called : LinkCalled places defers s) :
     LinkReady s ∧ (LinkCoherent s ∧ Distinct s) ∧ EmptySpaced s ∧ s.now.val < U64.max ∧ Places places s := by
   have K := linkReadyKeeper.both (neighbourReadyKeeper.both (emptySpacedKeeper.both
     ((clockKeeper (R := fun clock => clock.val < U64.max) fun on => on.below_max).both
@@ -61,7 +61,7 @@ theorem LinkCalled.ready {places : Usize} {s : ArrayLink} (called : LinkCalled p
   | prepare _ ran ih => exact prepare_preserves K ih ran
   | emit _ ran ih => exact emit_preserves K ih ran
   | @unsent s now why s' _ ran ih => exact unsent_preserves (why := why) K ih ran
-  | deferred _ ran ih => exact deferred_preserves K ih ran
+  | deferred _ _ ran ih => exact deferred_preserves K ih ran
   | unblocked _ ran ih => exact unblocked_preserves K ih ran
   | want _ ran ih => exact want_preserves K ih ran
   | want_retry _ ran ih => exact want_preserves K ih (want_of_want_retry Mem ran)
@@ -96,7 +96,8 @@ theorem LinkCalled.ready {places : Usize} {s : ArrayLink} (called : LinkCalled p
       keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
 
 /-- A link keeps the room for directed broadcasts it was made with, and holds no more of them than that. -/
-theorem LinkCalled.places {places : Usize} {s : ArrayLink} (called : LinkCalled places s) : Places places s :=
+theorem LinkCalled.places {places : Usize} {defers : Prop} {s : ArrayLink}
+    (called : LinkCalled places defers s) : Places places s :=
   called.ready.2.2.2.2
 
 end LinkLayerTop
