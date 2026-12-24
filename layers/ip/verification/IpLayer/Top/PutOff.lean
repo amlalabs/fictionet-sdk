@@ -1,5 +1,5 @@
+import IpLayer.Effect.New
 import IpLayer.Lemmas.DeferralKept
-import IpLayer.Step.Prepare
 import IpLayer.Top.Join.Retries
 import IpLayer.Top.Rfc.NoticeAddress
 
@@ -64,12 +64,25 @@ theorem wake_put_off {f : StackBoundary.Frame} {more : List StackBoundary.Frame}
       scalar_tac
     · exact (never run).elim
 
-/-- A call that keeps the deferral or clears it starts no wait. -/
-theorem _root_.IpLayerMoves.DeferralKept.put_off (kept : DeferralKept ip ip') (put : PutOff ip' t hop) :
-    PutOff ip t hop := by
-  obtain ⟨to_, retry, waits, rest⟩ := put
+/-- An IPv4 hop is known by its octets. -/
+theorem addrOf_v4_eq {to_ : fictionet_core.addresses.Address} {hop : Std.Array U8 4#usize}
+    (same : addrOf to_ = addrOf (.V4 hop)) : to_ = .V4 hop := by
+  have octet : Function.Injective fun x : U8 => UInt8.ofBitVec x.bv := fun x y same => by
+    cases x; cases y; simpa using same
+  cases to_ with
+  | V4 octets =>
+    have same : octets.val.map _ = hop.val.map _ := same
+    exact congrArg _ (Std.Array.ext _ _ (List.map_injective_iff.mpr octet same))
+  | V6 octets =>
+    have length := congrArg List.length same
+    simp [addrOf] at length
+
+/-- After a call that keeps the deferral or clears it IP waits only as it did before. -/
+theorem _root_.IpLayerMoves.DeferralKept.put_off (kept : DeferralKept ip ip') (put : PutOff ip' t hop) (later : U64) :
+    PutOff ip' later hop ↔ PutOff ip later hop := by
+  obtain ⟨to_, retry, waits, -⟩ := put
   rcases kept with ⟨-, same⟩ | ⟨-, cleared⟩
-  · exact ⟨to_, retry, same ▸ waits, rest⟩
+  · unfold PutOff; rw [same]
   · simp [cleared] at waits
 
 /-- A call that keeps the deferral or clears it leaves no wait without its hop. -/
@@ -81,15 +94,6 @@ theorem _root_.IpLayerMoves.DeferralKept.named (kept : DeferralKept ip ip') (nam
 
 /-! ### What each call may do to a wait -/
 
-theorem prepare_deferral {H : Whole.Hosts} {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {ct : Whole.State → Prop} {l h o} (rel : IpRelHosts mem H c₀ e4 g4 g6 ct ip l h)
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (o, ip')) :
-    DeferralKept ip ip' := by
-  obtain ⟨_, _, _, _, at_⟩ := rel
-  obtain ⟨_, _, _, _, post⟩ := ip_prepare_spec_at mem _ _ _ _ _ _ _ _ at_.inv at_.v6_entries
-    (at_.inv.unfinished at_.runsInit) run
-  exact post.deferral.imp_right fun ⟨mark, retry, _⟩ => ⟨mark, retry⟩
-
 theorem arrive_deferral (laws : MemLaws mem) {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
     (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
       mem).arrive ip now below = ok (a, ip')) : DeferralKept ip ip' :=
@@ -97,32 +101,19 @@ theorem arrive_deferral (laws : MemLaws mem) {below : fictionet_interface_packet
 
 /-- `prepare` offered the first message and the layer below put it off: IP waits with that message,
 to the time it was told, and with no other. -/
-theorem deferred_for_put_off {H : Whole.Hosts} {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {ct : Whole.State → Prop} {l h unit offered retry} (rel : IpRelHosts mem H c₀ e4 g4 g6 ct ip l h)
+theorem deferred_for_put_off (laws : MemLaws mem) {unit offered retry}
     (prepared : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now =
       ok (some unit, offered))
     (put : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem offered now
       retry = ok ip') :
-    ¬ PutOffUnnamed ip' ∧ (PutOff ip' t hop →
+    ¬ PutOffUnnamed ip' ∧ (PutOff ip' t hop ↔
       addrOf unit.requested.next_hop = hop ∧ ∀ a, retry = .At a → t < a) := by
-  obtain ⟨_, _, _, _, at_⟩ := rel
-  obtain ⟨q, _, _, _, post⟩ := ip_prepare_spec_at mem _ _ _ _ _ _ _ _ at_.inv at_.v6_entries
-    (at_.inv.unfinished at_.runsInit) prepared
-  obtain ⟨_, front, deferred, read, rfl⟩ := IpEffect.ip_deferred_for_effect put
+  have first := (prepare_deferral laws prepared).2 unit rfl
+  obtain ⟨_, _, deferred, read, rfl⟩ := IpEffect.ip_deferred_for_effect put
   obtain ⟨_, same, -⟩ := IpEffect.ip_deferred_effect mem offered now
   cases Library.ok_inj (deferred.symm.trans same)
-  obtain ⟨_, first, -, named⟩ := IpLayerQueue.front_spec mem offered.host.icmp _ post.inv.owed
   cases Library.ok_inj (read.symm.trans first)
-  cases owed : q.owed with
-  | nil => cases post.owed_nil_none owed
-  | cons f more =>
-    obtain ⟨_, rfl, -, -, hop, -⟩ := named f more owed
-    obtain ⟨_, unit_, -, -, hop', -⟩ := post.front f more owed fun put => by cases post.deferred_none put
-    cases unit_
-    refine ⟨by simp [PutOffUnnamed], ?_⟩
-    rintro ⟨_, _, waits, rfl, before⟩
-    cases waits
-    exact ⟨hop'.trans hop.symm, before⟩
+  simp [PutOffUnnamed, PutOff, and_assoc]
 
 /-- After `unblocked` IP waits with nothing. -/
 theorem unblocked_not_put_off
@@ -132,10 +123,16 @@ theorem unblocked_not_put_off
   cases Library.ok_inj run
   simp [PutOff, PutOffUnnamed]
 
+/-- A new IP waits with nothing. -/
+theorem new_not_put_off {config limits arenas} (run : Ip.new mem config limits arenas = ok (some ip)) :
+    ¬ PutOff ip t hop ∧ ¬ PutOffUnnamed ip := by
+  cases IpEffect.ip_new_to_run mem config limits arenas _ run with
+  | created _ _ _ _ _ _ _ _ deferred retry => simp [PutOff, PutOffUnnamed, deferred, retry]
+
 private theorem timed_put_off (kept : DeferralKept ip ip')
     (timed : ∀ hop, ip'.retry ≠ some (hop, .OnLowerProgress)) (put : PutOff ip' t hop) :
     PutOff ip t hop ∧ ∃ later, ¬ PutOff ip later hop := by
-  refine ⟨kept.put_off put, ?_⟩
+  refine ⟨(kept.put_off put t).mp put, ?_⟩
   obtain ⟨to_, until_ | _, waits, -⟩ := put
   · refine ⟨until_, fun ⟨_, _, held, _, before⟩ => lt_irrefl until_ (before until_ ?_)⟩
     rcases kept with ⟨-, same⟩ | ⟨-, cleared⟩
