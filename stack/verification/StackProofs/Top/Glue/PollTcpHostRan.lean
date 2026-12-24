@@ -104,7 +104,7 @@ theorem TcpHostRan.trans {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
   | rows same _ ih => exact .rows same (ih then_)
   | room held _ ih => exact .room held (ih then_)
   | sent untimed place owned ran written _ ih => exact .sent untimed place owned ran written (ih then_)
-  | received untimed place owned some_ held consumed _ ih => exact .received untimed place owned some_ held consumed
-      (ih then_)
+  | received untimed place owned some_ held consumed _ ih =>
+    exact .received untimed place owned some_ held consumed (ih then_)
 
 end StackGlue.Poll

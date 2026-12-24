@@ -26,10 +26,10 @@ theorem settings_at {es : List LinkConfigEv} (settings : ∀ e ∈ es, SettingAt
   | directRequest6 _ _ _ _ => cases timed; exact setting
   | _ => cases timed
 
-theorem onlyTime_settings {ticks : List _root_.Link.Calls.Ev} (only : OnlyTime t ticks) :
+theorem onlyTime_settings {ticks : List _root_.Link.Calls.Ev} (only_ : OnlyTime t ticks) :
     ∀ e ∈ ticks.map LinkConfigEv.normal, SettingAt t e := by
   intro e here
   obtain ⟨tick, there, rfl⟩ := List.mem_map.mp here
-  exact only tick there
+  exact only_ tick there
 
 end LinkLayerForm
