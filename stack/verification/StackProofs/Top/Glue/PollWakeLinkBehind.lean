@@ -22,7 +22,7 @@ clock gives a link at that log. -/
 theorem configuredLinkStage_behind
     (staged : (configuredLinkStagedClockLaws R MB cfg mtu medium ahead).Stage link t l h) (behind : link.now ≠ t) :
     (linkConfigRfc cfg).latest l = t.val ∧
-      configuredLinkRelForMedium cfg mtu medium ahead { link with now := t } l h := by
+      configuredLinkLogRelForMedium cfg mtu medium ahead { link with now := t } l h := by
   cases medium with
   | Ip => exact absurd staged.1.2 behind
   | Ethernet =>
@@ -31,13 +31,13 @@ theorem configuredLinkStage_behind
       obtain ⟨⟨⟨cs, body⟩, -⟩, unlimited⟩ := staged
       refine ⟨?_, ?_⟩
       · exact linkConfigRuns_latest body.at_target.runs body.at_target.inv
-      · simp only [configuredLinkRelForMedium, six, ↓reduceIte]
+      · simp only [configuredLinkLogRelForMedium, six, ↓reduceIte]
         exact ⟨⟨cs, body.at_target⟩, unlimited⟩
     · rw [configuredLinkStage_disabledV6 six] at staged
       refine ⟨?_, ?_⟩
       · obtain ⟨_, _, _, _, _, _, _, _, latest, _⟩ := disabledV6EthConfigRel_readback staged.1.1.at_target
         exact latest.symm
-      · simp only [configuredLinkRelForMedium, six, ↓reduceIte]
+      · simp only [configuredLinkLogRelForMedium, six, ↓reduceIte]
         exact ⟨staged.1.1.at_target, staged.2⟩
 
 /-- Link's wake as it stands, while Link is behind the clock `t` of its log. `meets` is what a
@@ -45,7 +45,7 @@ link at its log gives (`MeetsRfc.wake`). -/
 theorem link_wake_before_behind
     (staged : (configuredLinkStagedClockLaws R MB cfg mtu medium ahead).Stage link t l h) (behind : link.now ≠ t)
     (small : t.val < U64.max)
-    (meets : ∀ {s : StackDriven.LinkState}, configuredLinkRelForMedium cfg mtu medium ahead s l h →
+    (meets : ∀ {s : StackDriven.LinkState}, configuredLinkLogRelForMedium cfg mtu medium ahead s l h →
       ∃ w, StackHeadlineJoin.linkTakes.LayerInst.wake s = ok w ∧ WakeBefore (linkConfigRfc cfg) l w) :
     ∃ w, StackHeadlineJoin.linkTakes.LayerInst.wake link = ok w ∧ WakeBefore (linkConfigRfc cfg) l w := by
   have le := (configuredLinkStagedClockLaws R MB cfg mtu medium ahead).clock_le staged

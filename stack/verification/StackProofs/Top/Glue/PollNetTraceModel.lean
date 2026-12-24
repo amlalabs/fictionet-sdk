@@ -31,7 +31,7 @@ structure PublicBase (p : PublicProfile) where
   linkMtu : linkCfg.deviceMtu = mtu.val
   link : LinkBundlePack freshLink mtu LinkConfigEv
   linkRfc : link.r₁ = linkConfigRfc linkCfg
-  linkRel : link.Rel₁ = configuredLinkRelForMedium linkCfg mtu medium True
+  linkRel : link.Rel₁ = configuredLinkLogRelForMedium linkCfg mtu medium True
   ipCfg : fictionet_layer_ip.Config
   ipMtu : ipCfg.mtu.val = mtu.val
   ipStart : Whole.State → Prop

@@ -24,7 +24,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 theorem configuredLinkRelForMedium_media
     {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {medium : fictionet_layer_link.Medium}
     {link : StackDriven.LinkState} {log : List LinkConfigEv} {history : List PollLinkEv} {ahead : Prop}
-    (related : configuredLinkRelForMedium cfg deviceMtu medium ahead link log history) :
+    (related : configuredLinkLogRelForMedium cfg deviceMtu medium ahead link log history) :
     link.medium = medium ∧ (link.medium = .Ethernet → LinkLayerArp.LinkCoherent link) := by
   cases medium with
   | Ip =>
@@ -32,10 +32,10 @@ theorem configuredLinkRelForMedium_media
     exact ⟨bare.medium_eq, fun ethernet => by rw [bare.medium_eq] at ethernet; cases ethernet⟩
   | Ethernet =>
     by_cases ipv6 : 1280 ≤ deviceMtu.val
-    · rw [configuredLinkRelForMedium, ite_eq_left ipv6] at related
+    · rw [configuredLinkLogRelForMedium, ite_eq_left ipv6] at related
       obtain ⟨mediumEq, coherent⟩ := linkConfigRel_linkCoherent related.1
       exact ⟨mediumEq, fun _ => coherent⟩
-    · rw [configuredLinkRelForMedium, ite_eq_right ipv6] at related
+    · rw [configuredLinkLogRelForMedium, ite_eq_right ipv6] at related
       obtain ⟨⟨_, body⟩, -⟩ := related
       exact ⟨body.inv.shadow.medium, fun _ =>
         LinkLayerArp.LinkCoherent.of_unchanged

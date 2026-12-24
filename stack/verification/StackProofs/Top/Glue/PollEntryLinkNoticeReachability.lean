@@ -351,13 +351,13 @@ theorem bareIpConfigRel_hands_notice_classification {c₀ : _root_.Link.Calls.Co
       simp [linkConfigRfc, Machines.Rfc.ofSteps] at hue
 
 /-- **Unified `HandsOff` across all three Link media**:
-every `ToIp.Parameters` or `ToIp.Address` handed up by `configuredLinkRelForMedium`
+every `ToIp.Parameters` or `ToIp.Address` handed up by `configuredLinkLogRelForMedium`
 carries the proof `1280 ≤ deviceMtu.val` at the exact effective device MTU. -/
 theorem configuredLinkRelForMedium_hands_six_notice_mtu
     {c₀ : _root_.Link.Calls.Config} {deviceMtu : U32}
     (medium : fictionet_layer_link.Medium)
     {ahead : Prop} (hMtu : c₀.deviceMtu = deviceMtu.val) :
-    HandsOff (fun s h => ∃ l, configuredLinkRelForMedium c₀ deviceMtu medium ahead s l h)
+    HandsOff (fun s h => ∃ l, configuredLinkLogRelForMedium c₀ deviceMtu medium ahead s l h)
       (evidenceOk (some (linkSixNoticeMtuOk deviceMtu))) := by
   intro s h x hRel mem
   cases medium with
@@ -371,7 +371,7 @@ theorem configuredLinkRelForMedium_hands_six_notice_mtu
       | Packet _ | Unreachable _ => trivial
     · have hDis : ∃ l, DisabledV6EthConfigRel c₀ s l h := by
         obtain ⟨l, rel⟩ := hRel
-        simp only [configuredLinkRelForMedium, h1280, ↓reduceIte] at rel
+        simp only [configuredLinkLogRelForMedium, h1280, ↓reduceIte] at rel
         exact ⟨l, rel.1⟩
       exact disabledV6NoticeOk_imp_mtuOk (disabledV6EthConfigRel_hands_no_six_notices s h x hDis mem)
 

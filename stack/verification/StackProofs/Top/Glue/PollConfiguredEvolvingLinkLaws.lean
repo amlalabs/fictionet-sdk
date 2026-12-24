@@ -25,7 +25,7 @@ theorem LinkStagedClockLaws.cast_stage {R MB : Usize} {E : Type}
 the staged clock laws on Ethernet, with IPv6 or without it, and the direct laws on bare IP. -/
 def configuredLinkStagedClockLaws (R MB : Usize) (cfg : _root_.Link.Calls.Config)
     (deviceMtu : U32) (medium : fictionet_layer_link.Medium) (ahead : Prop := False) :
-    LinkStagedClockLaws R MB (configuredLinkRelForMedium cfg deviceMtu medium ahead) :=
+    LinkStagedClockLaws R MB (configuredLinkLogRelForMedium cfg deviceMtu medium ahead) :=
   match medium with
   | .Ip => (linkStagedClockLaws_of_direct R MB fun related _ returned => by
       obtain ⟨events, kept, _⟩ := stack_configure_link_preserves_bareIpConfigRel returned related

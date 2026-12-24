@@ -33,9 +33,9 @@ theorem AtTurn.between {s : p.State} (at_ : AtTurn b Holds tick s) : InEgress b 
   let ⟨m, stands, _⟩ := at_; ⟨m, stands⟩
 
 private theorem link_retrans_pos {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : fictionet_layer_link.Medium}
-    {s : StackDriven.LinkState} {l h} {ahead : Prop} (rel : configuredLinkRelForMedium cfg mtu medium ahead s l h) :
+    {s : StackDriven.LinkState} {l h} {ahead : Prop} (rel : configuredLinkLogRelForMedium cfg mtu medium ahead s l h) :
     0 < s.nd.retrans_ms.val := by
-  unfold configuredLinkRelForMedium at rel
+  unfold configuredLinkLogRelForMedium at rel
   cases medium with
   | Ip => obtain ⟨⟨_, body⟩, -⟩ := rel; exact body.inv.s_retrans_pos
   | Ethernet =>

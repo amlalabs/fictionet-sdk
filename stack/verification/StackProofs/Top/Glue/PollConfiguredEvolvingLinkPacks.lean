@@ -120,7 +120,16 @@ theorem disabledV6EthConfigBundlePack_of_new
 
 /-- Choose the evolving Link relation for the native interface medium and MTU, of a link with no receive limit. -/
 def configuredLinkRelForMedium
-    (cfg : _root_.Link.Calls.Config) (deviceMtu : U32) (medium : fictionet_layer_link.Medium) (ahead : Prop := False) :
+    (cfg : _root_.Link.Calls.Config) (deviceMtu : U32) (medium : fictionet_layer_link.Medium) :
+    StackDriven.LinkState → List LinkConfigEv → List PollLinkEv → Prop :=
+  match medium with
+  | .Ip => Unlimited (BareIpConfigRel cfg)
+  | .Ethernet =>
+    if 1280 ≤ deviceMtu.val then Unlimited (LinkConfigRel cfg) else Unlimited (DisabledV6EthConfigRel cfg)
+
+/-- The same medium selection with an explicit bare IP log clock relation. -/
+def configuredLinkLogRelForMedium
+    (cfg : _root_.Link.Calls.Config) (deviceMtu : U32) (medium : fictionet_layer_link.Medium) (ahead : Prop) :
     StackDriven.LinkState → List LinkConfigEv → List PollLinkEv → Prop :=
   match medium with
   | .Ip => Unlimited (BareIpLogRel ahead cfg)
@@ -160,7 +169,7 @@ theorem made_link_pack_of_iface_new
       s.stack.link = LinkEffect.advancedLink link s.stack.last_now ∧
       (s.stack.last_now = 0#u64 → s.stack.link = link) ∧
       pack.r₁ = linkConfigRfc cfg ∧
-      pack.Rel₁ = configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium ahead ∧
+      pack.Rel₁ = configuredLinkLogRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium ahead ∧
       ∃ events, LinkSilentAdvance pack.r₁ pack.Rel₁ link s.stack.last_now events := by
   have ifaceFacts := iface_new_initial_facts driver address sources ports dev dev' now s constructed
   obtain ⟨caps, medium, linkAddr, _, arenas, link, _, _, _, capable, ⟨deviceMtu, linked⟩, arrays, linkNew, linkEq,
@@ -187,7 +196,7 @@ theorem made_link_pack_of_iface_new
     obtain ⟨pack, form, related, advance⟩ :=
       bareIpConfigBundlePack_of_new config arenas linkAddr sources s.cx.device_ip_mtu link linkNew ahead
     refine ⟨cfg true, link, pack, madeWith, rfl, linkEq, linkZero, form, ?_, ?_⟩
-    · simpa only [actualMedium, configuredLinkRelForMedium] using related
+    · simpa only [actualMedium, configuredLinkLogRelForMedium] using related
     · rw [form, related]
       exact advance s.stack.last_now
   | Ethernet =>
@@ -196,14 +205,14 @@ theorem made_link_pack_of_iface_new
         linkConfigBundlePack_of_new config arenas .Ethernet linkAddr sources
           s.cx.device_ip_mtu link rfl supportsV6 linkNew
       refine ⟨cfg false, link, pack, madeWith, rfl, linkEq, linkZero, form, ?_, ?_⟩
-      · simpa only [actualMedium, configuredLinkRelForMedium, supportsV6, ↓reduceIte] using related
+      · simpa only [actualMedium, configuredLinkLogRelForMedium, supportsV6, ↓reduceIte] using related
       · rw [form, related]
         exact advance s.stack.last_now
     · obtain ⟨pack, form, related, advance⟩ :=
         disabledV6EthConfigBundlePack_of_new config arenas linkAddr sources s.cx.device_ip_mtu link
           (Nat.lt_of_not_ge supportsV6) linkNew
       refine ⟨cfg false, link, pack, madeWith, rfl, linkEq, linkZero, form, ?_, ?_⟩
-      · simpa only [actualMedium, configuredLinkRelForMedium, supportsV6, ↓reduceIte] using related
+      · simpa only [actualMedium, configuredLinkLogRelForMedium, supportsV6, ↓reduceIte] using related
       · rw [form, related]
         exact advance s.stack.last_now
 
@@ -221,7 +230,7 @@ theorem configuredLinkBundlePack_of_iface_new
       s.stack.link = LinkEffect.advancedLink link s.stack.last_now ∧
       (s.stack.last_now = 0#u64 → s.stack.link = link) ∧
       pack.r₁ = linkConfigRfc cfg ∧
-      pack.Rel₁ = configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium ahead ∧
+      pack.Rel₁ = configuredLinkLogRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium ahead ∧
       ∃ events, LinkSilentAdvance pack.r₁ pack.Rel₁ link s.stack.last_now events :=
   let ⟨cfg, link, pack, _, rest⟩ := made_link_pack_of_iface_new constructed ahead
   ⟨cfg, link, pack, rest⟩

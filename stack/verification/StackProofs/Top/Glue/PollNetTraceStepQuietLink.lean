@@ -29,18 +29,18 @@ theorem configuredLinkRelForMedium_normal_meets_rfc
     MeetsRfc StackDriven.Prepare.linkTakes StackHeadlineJoin.linkApi (linkConfigRfc cfg)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) RfcFormIpReading.ipBack
-      (LinkNormalFrom (configuredLinkRelForMedium cfg deviceMtu medium ahead) l₀)
+      (LinkNormalFrom (configuredLinkLogRelForMedium cfg deviceMtu medium ahead) l₀)
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) := by
   cases medium with
   | Ip => exact bareIpLog_normal_meets_rfc_for_bundle (ahead := ahead) (c₀ := cfg) deviceMtu hmtu l₀
   | Ethernet =>
     by_cases h1280 : 1280 ≤ deviceMtu.val
-    · have hrel : configuredLinkRelForMedium cfg deviceMtu .Ethernet ahead = Unlimited (LinkConfigRel cfg) := by
-        simp [configuredLinkRelForMedium, h1280]
+    · have hrel : configuredLinkLogRelForMedium cfg deviceMtu .Ethernet ahead = Unlimited (LinkConfigRel cfg) := by
+        simp [configuredLinkLogRelForMedium, h1280]
       rw [hrel]
       exact linkConfigRel_normal_meets_rfc_for_bundle (c₀ := cfg) deviceMtu hmtu l₀
-    · have hrel : configuredLinkRelForMedium cfg deviceMtu .Ethernet ahead = Unlimited (DisabledV6EthConfigRel cfg) := by
-        simp [configuredLinkRelForMedium, h1280]
+    · have hrel : configuredLinkLogRelForMedium cfg deviceMtu .Ethernet ahead = Unlimited (DisabledV6EthConfigRel cfg) := by
+        simp [configuredLinkLogRelForMedium, h1280]
       rw [hrel]
       exact disabledV6EthConfigRel_normal_meets_rfc_for_bundle (c₀ := cfg) deviceMtu hmtu l₀
 
