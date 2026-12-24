@@ -3,8 +3,7 @@ import StackProofs.Top.Accept.TcpRecordAfter
 import StackProofs.Top.Accept.TcpRowWritten
 import StackProofs.Top.Glue.PollTcpOpenRefusedCalls
 import StackProofs.Top.Glue.PollTcpTableRanOpenEntries
-import TcpLayer.Top.Calls.HostCounts
-import TcpLayer.Top.Join.SettleCount
+import TcpLayer.Top.Join.CallCount
 
 /-! # The ledger after a call on the TCP table
 
@@ -73,14 +72,7 @@ theorem tcpHostRan_keeps_count {TM B G C O : Type} {mem : fictionet_layer_tcp.me
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows := by
   induction ran with
   | nil _ => rfl
-  | @call _ _ _ question _ _ _ _ ran _ ih =>
-    refine ih.trans ?_
-    unfold TcpLayerTopJoin.tcpHostApiWithSettleOn at ran
-    rcases question with ⟨_, _⟩ | _ | ⟨⟩ <;> simp only at ran <;>
-      obtain ⟨⟨_, _⟩, asked, ran⟩ := Library.bind_ok_inv ran <;> obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-    · exact TcpTop.host_call_keeps_count laws asked
-    · exact TcpTop.settle_keeps_count laws asked
-    · exact TcpTop.pull_report_at_keeps_count laws asked
+  | call _ _ ran _ ih => exact ih.trans (TcpLayerTopJoin.call_keeps_count laws ran)
   | rows same _ ih => exact ih.trans same.count
   | room held _ ih => exact ih.trans held.count
   | sent _ place _ _ _ _ ih => exact ih.trans (laws.rows.2.1 _ _ _ _ place _).1
