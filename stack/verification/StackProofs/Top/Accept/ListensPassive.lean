@@ -26,7 +26,7 @@ namespace StackAccept
 open StackGlue.Poll
 
 variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Settings} {g told : Program} {r more : Records}
-  {step : Step} {h : sockets.TcpHandle} {nm : TcpName}
+  {ran : Step} {h : sockets.TcpHandle} {nm : TcpName}
 
 def ListensPassive (g : Program) (r : Records) : Prop :=
   ∀ h nm, (g.listens h).isSome → g.nm h = some nm → ¬ TcpTop.OpenedActively r.tcpLog nm
@@ -53,12 +53,12 @@ private theorem NextRow.listening {calls : List UserCall} {listener kept : socke
   · exact relisted.listening listens has
 
 /-- A socket that listens after a call has the connection it had, or `listen` or `accept` opened its connection. -/
-private theorem Tells.listening (tells : Tells o s r more g told step) (listens : (told.listens h).isSome)
+private theorem Tells.listening (tells : Tells o s r more g told ran) (listens : (told.listens h).isSome)
     (has : told.nm h = some nm) : ((g.listens h).isSome ∧ g.nm h = some nm) ∨
-      ((∃ h at_ answer, step.call = .tcpListen h at_ answer) ∨ ∃ listener answer kept,
-        step.call = .tcpAccept listener answer kept) ∧ OpensPassive (userCalls more.tcpEvents) nm := by
+      ((∃ h at_ answer, ran.call = .tcpListen h at_ answer) ∨ ∃ listener answer kept,
+        ran.call = .tcpAccept listener answer kept) ∧ OpensPassive (userCalls more.tcpEvents) nm := by
   obtain ⟨tcp, udp, interface⟩ := tells
-  generalize step.call = call at tcp udp interface ⊢
+  generalize ran.call = call at tcp udp interface ⊢
   cases call <;> (try exact .inl (interface rfl ▸ ⟨listens, has⟩))
   case tcpListen _ _ answer =>
     rcases answer with ⟨⟨⟩⟩ | _
@@ -85,8 +85,14 @@ private theorem Tells.listening (tells : Tells o s r more g told step) (listens 
         · exact relisted.listening listens has
     · exact tcp.2.2.2.1.listening listens has
     · exact .inl (tcp.2.1 ▸ ⟨listens, has⟩)
-  all_goals simp only [TellsTcp, TellsUdp] at tcp udp
-  all_goals grind [Program.withoutTcp, Program.withoutUdp, Program.ending, put]
+  all_goals try (rename core.result.Result _ _ => answer; cases answer)
+  all_goals try cases ‹Unit›
+  all_goals try cases ‹Closing›
+  all_goals try cases ‹Bool›
+  all_goals
+    simp only [TellsTcp, TellsUdp] at tcp udp
+    (try casesm* _ ∧ _, _ ∨ _, ∃ _, _) <;> subst_vars <;>
+      (try simp only [Program.withoutTcp, Program.withoutUdp, Program.ending, put] at listens has) <;> grind
 
 /-- The answer of an OPEN on record. -/
 private theorem named_of_opened {events : List LayerEvSettle} {call : TcpHostCall}
@@ -119,27 +125,29 @@ private theorem answered_of_listen {m next : PublicModel p} {seen : List (Public
 theorem ListensPassive.step {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)}
     {items : List UdpItem} {tcpNow : Nat} {call : PublicCall p before after} (passive : ListensPassive g r)
     (reached : PublicReached p before m) (records : RecordsOf n m r) (program : ProgramOf o s before g r)
-    (table : PublicTcpTableKept p before.sockets.tcp) (saw : call.Saw m next seen) (reached' : PublicReached p after next)
-    (records' : RecordsOf n next (r.and (recordsSeen seen items))) (shown : StepOf call step)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) :
-    ListensPassive (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
+    (table : PublicTcpTableKept p before.sockets.tcp) (saw : call.Saw m next seen) (follows : m.Follows seen next)
+    (reached' : PublicReached p after next)
+    (records' : RecordsOf n next (r.and (recordsSeen seen items))) (shown : StepOf call ran)
+    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told ran) :
+    ListensPassive (told.after o s ran (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
   intro h nm listens has opened
   have rel := reached.tcp
   have rel' := reached'.tcp
+  unfold PublicTcpReached at rel rel'
   rw [← records.tcpLog, ← records.tcpEvents] at rel
-  rw [← records'.tcpLog, ← records'.tcpEvents] at rel'
+  rw [follows.base, ← records'.tcpLog, ← records'.tcpEvents] at rel'
   rcases tells.listening listens has with ⟨listened, had⟩ | ⟨which, _, _, _, once, _, _, _, is, -⟩
   · obtain ⟨numbered, _, read, same, -⟩ := program.row_owns table had
-    exact passive h nm listened had (rel'.opened_before (TcpTop.row_named rel read same numbered) opened)
+    exact passive h nm listened had (TcpTop.TcpRel.opened_before rel' (TcpTop.row_named rel read same numbered) opened)
   · rw [shown.said] at which
     have member := once
     obtain ⟨_, _, split, -⟩ := member
     obtain ⟨_, named⟩ := named_of_opened (split ▸ List.mem_append_right _ (List.mem_cons_self ..))
     obtain ⟨_, _, _, _, _, _, _, _, _, crossed⟩ :=
-      rel.active_open_crossed rel' (answered_of_listen saw which) named opened
+      TcpTop.TcpRel.active_open_crossed rel rel' (answered_of_listen saw which) named opened
     have active := (once.eq_of_mem (c₂ := .OpenActive ..) (n₂ := nm) (by
-      rw [crossed, userCalls_append nofun]
+      rw [crossed, userCalls_append (by rintro _ ⟨⟩)]
       exact List.mem_append_right _ (List.mem_cons_self ..))).1
     cases is.symm.trans active
 
