@@ -1,3 +1,4 @@
+import LinkLayer.Top.Form.AnswersHeader
 import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Form.DisabledV6.Calls
 
@@ -52,16 +53,15 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
             DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
               .down (.unit hd.requested (Machines.Calls.pad hd.least.val out'.val))]) ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
-            Machines.Calls.OnTime (linkConfigRfc c₀) l es
-              ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
+            (∀ t, (linkConfigRfc c₀).clock l now ≤ t → t ≤ (linkConfigRfc c₀).clock l now + 1 →
+              Machines.Calls.OnTime (linkConfigRfc c₀) l es t t) ∧
             ∀ e ∈ es, ¬ e.IsSetting) ∧
         ∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool), ∃ g,
             Machines.Calls.headerRefusal linkLayer s hd.len selected f = ok g ∧ ∀ now : U64,
           ∃ es, DisabledV6EthConfigRel c₀ s (l ++ es)
               (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
-            Machines.Calls.OnTime (linkConfigRfc c₀) l es
-              ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
+            (∀ t, (linkConfigRfc c₀).clock l now ≤ t → Machines.Calls.OnTime (linkConfigRfc c₀) l es t t) ∧
             ∀ e ∈ es, ¬ e.IsSetting) ∧
       (o = .Later → ∀ (now : U64) s', linkLayer.want s now rq = ok s' →
         ((∃ s₀, linkLayer.prepare s₀ now = ok (none, s)) ∨ LinkEffect.headerAnswer Mem s' rq = ok .Later) →
@@ -71,8 +71,7 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
       (∀ f, o = .Never f → ∀ now : U64, ∃ es,
         DisabledV6EthConfigRel c₀ s (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
-        Machines.Calls.OnTime (linkConfigRfc c₀) l es
-          ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
+        (∀ t, (linkConfigRfc c₀).clock l now ≤ t → Machines.Calls.OnTime (linkConfigRfc c₀) l es t t) ∧
         ∀ e ∈ es, ¬ e.IsSetting) := by
   obtain ⟨cs, body⟩ := hrel
   let c := effectiveConfig c₀ cs
@@ -85,8 +84,7 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
       (now : U64),
       ∃ es, DisabledV6EthConfigRel c₀ s (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
-        Machines.Calls.OnTime (linkConfigRfc c₀) l es
-          ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
+        (∀ t, (linkConfigRfc c₀).clock l now ≤ t → Machines.Calls.OnTime (linkConfigRfc c₀) l es t t) ∧
         ∀ e ∈ es, ¬ e.IsSetting := by
     intro f href now
     let ev := _root_.Link.Calls.Ev.sendRefused (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)
@@ -95,7 +93,7 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
       rfl (by cases rq.next_hop <;> rfl) (.cons (by cases f <;> rfl) .nil) .nil inv
     exact ⟨[.normal ev], ⟨{ cs with state := q }, body'⟩,
       (fun e he t' ht' => by simp at he; subst he; cases ht'),
-      disabledV6EthConfig_onTime body'.runs body'.inv _ _, linkConfigKept_logs_no_setting body.kept body'.kept (by simp) (by simp)⟩
+      fun _ _ => disabledV6EthConfig_onTime body'.runs body'.inv _ _, linkConfigKept_logs_no_setting body.kept body'.kept (by simp) (by simp)⟩
   cases hhop : rq.next_hop with
   | V6 a =>
     have hdis : LinkEffect.v6DisabledHop s rq.next_hop :=
@@ -230,7 +228,7 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
           exact ⟨s', out', [.normal ev], hwr, hlen', by rw [h14]; exact hdrop, hpad_len,
             ⟨{ cs with state := q }, body'⟩,
             (fun e he t' ht' => by simp at he; subst he; cases ht'),
-            disabledV6EthConfig_onTime body'.runs body'.inv _ _, linkConfigKept_logs_no_setting body.kept body'.kept (by simp) (by simp)⟩
+            fun _ _ _ => disabledV6EthConfig_onTime body'.runs body'.inv _ _, linkConfigKept_logs_no_setting body.kept body'.kept (by simp) (by simp)⟩
         · intro f selected
           refine ⟨f, by cases selected <;> rfl, fun now => ?_⟩
           let ev := _root_.Link.Calls.Ev.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)
@@ -240,7 +238,7 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
             rfl (by cases rq.next_hop <;> rfl) (.cons (by cases f <;> rfl) .nil) (.cons rfl .nil) inv
           exact ⟨[.normal ev], ⟨{ cs with state := q }, body'⟩,
             (fun e he t' ht' => by simp at he; subst he; cases ht'),
-            disabledV6EthConfig_onTime body'.runs body'.inv _ _, linkConfigKept_logs_no_setting body.kept body'.kept (by simp) (by simp)⟩
+            fun _ _ => disabledV6EthConfig_onTime body'.runs body'.inv _ _, linkConfigKept_logs_no_setting body.kept body'.kept (by simp) (by simp)⟩
       · intro hlat now s' hwant _
         subst hlat
         obtain ⟨sourceGroup, sourceFailure⟩ := LinkLayerTop.later_v4_guards inv.shadow rq a hhop ho_sh
@@ -452,47 +450,14 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
             · obtain ⟨e0, he0, hte0, -⟩ := ht_u e h1
               rw [hte0, (post_u.quiet e0 he0).time_eq] at ht0; cases ht0
             · simp at h2; subst h2; cases ht0),
-          disabledV6EthConfig_onTime body'.runs body'.inv _ _, linkConfigKept_logs_no_setting body.kept body'.kept (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | rfl <;> exact ⟨_, rfl⟩) (by simp)⟩
+          fun _ _ => disabledV6EthConfig_onTime body'.runs body'.inv _ _, linkConfigKept_logs_no_setting body.kept body'.kept (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | rfl <;> exact ⟨_, rfl⟩) (by simp)⟩
 
 /-- `MeetsRfc.header` for `DisabledV6EthConfigRel c₀`. -/
 theorem disabledV6EthConfigRel_header {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
     (rq : fictionet_interface_packets.Frame U32) (hrel : DisabledV6EthConfigRel c₀ s l h) :
-    ∃ o prepared, linkLayer.header s rq = ok (o, prepared) ∧ DisabledV6EthConfigRel c₀ prepared l h ∧
-      linkLayer.header prepared rq = ok (o, prepared) ∧
-      (∀ hd, o = .Now hd → hd.len.val ≤ max 60 (14 + c₀.station.deviceMtu) ∧
-        hd.least.val ≤ max 60 (14 + c₀.station.deviceMtu) ∧
-        (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
-          out.length - hd.len.val = rq.bytes.val →
-          ∃ s' out' es, linkLayer.wrap prepared now rq out = ok (s', out') ∧
-            out'.length = out.length ∧
-            out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-            (Machines.Calls.pad hd.least.val out'.val).length ≤ max 60 (14 + c₀.station.deviceMtu) ∧
-            DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
-              .down (.unit hd.requested (Machines.Calls.pad hd.least.val out'.val))]) ∧
-            (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
-            Machines.Calls.OnTime (linkConfigRfc c₀) l es
-              ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-            ∀ e ∈ es, ¬ e.IsSetting) ∧
-        ∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool), ∃ g,
-            Machines.Calls.headerRefusal linkLayer prepared hd.len selected f = ok g ∧ ∀ now : U64,
-          ∃ es, DisabledV6EthConfigRel c₀ prepared (l ++ es)
-              (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
-            (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
-            Machines.Calls.OnTime (linkConfigRfc c₀) l es
-              ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-            ∀ e ∈ es, ¬ e.IsSetting) ∧
-      (o = .Later → ∀ (now : U64) s', linkLayer.want prepared now rq = ok s' →
-        ((∃ s₀, linkLayer.prepare s₀ now = ok (none, s)) ∨ ∃ waiting, linkLayer.header s' rq = ok (.Later, waiting)) →
-        Machines.Calls.Busy linkTakes s' now ∧
-        ∀ s'', linkLayer.prepare s' now = ok (none, s'') →
-          ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
-      (∀ f, o = .Never f → ∀ now : U64, ∃ es,
-        DisabledV6EthConfigRel c₀ prepared (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
-        (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
-        Machines.Calls.OnTime (linkConfigRfc c₀) l es
-          ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-        ∀ e ∈ es, ¬ e.IsSetting) := by
+    AnswersHeader c₀ (DisabledV6EthConfigRel c₀) s l h rq := by
+  unfold AnswersHeader
   obtain ⟨answer, readAnswer, _⟩ := disabledV6EthConfigRel_header_answer rq hrel
   have read := (LinkEffect.header_effect Mem s rq answer).mp readAnswer
   obtain ⟨cs, body⟩ := hrel
