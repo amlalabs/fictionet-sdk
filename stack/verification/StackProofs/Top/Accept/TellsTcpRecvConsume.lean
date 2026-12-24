@@ -82,7 +82,7 @@ private theorem tellsTcp_recvSlice_waits (stands : StandsWith codeOffsets s n be
   · exact nomatch Library.ok_inj (may.symm.trans (TcpTop.row_may_recv_unnamed rel unnamed))
   · obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records base nm
     obtain ⟨empty, going, log⟩ := TcpTop.row_may_recv_none_yet rel owns ready may
-    have none_ := noneWaits_of_empty_readable stands.reached stands.records base owns runs (empty _ _ runs)
+    have none_ := noneWaits_of_empty_readable rel owns runs (empty _ _ runs)
     exact ⟨_, by simp, nm, has, .inl (by simp), ⟨[], rfl, by simp⟩,
       fun _ => .inr ⟨shown_nil_of_noneWaits stands.program has none_ going, none_, connectionNow_of_log log⟩, rfl⟩
 
@@ -188,7 +188,7 @@ theorem tellsCall_tcpConsume (handle : sockets.TcpHandle) (minted : handle.tag �
     refine ⟨_, fun _ no => absurd no List.not_mem_nil, rfl,
       .count count rfl fun nm is octets size => .inl fun may => ?_⟩
     obtain rfl := Option.some.inj (has.symm.trans is)
-    have front := readable_prefix_of_receivable stands.reached stands.records base
+    have front := readable_prefix_of_receivable (tcpRel_of_reached stands.reached stands.records base)
       (stands.program.row_owns stands.table is) runs may
     exact Nat.not_lt.mpr (size ▸ front.length_le) (overAll rfl _ _ _ _ row name runs)
   | took row name some_ runs fits called =>

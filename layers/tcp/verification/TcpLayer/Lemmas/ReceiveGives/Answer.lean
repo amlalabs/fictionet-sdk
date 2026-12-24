@@ -6,7 +6,9 @@ import TcpLayer.Top.Join.SettleSpec
 
 `received_event`: events of the log that took one RECEIVE from above and nothing from below, and gave the answer
 "received", hold the RECEIVE of the name with the octets of the answer. The other events of the name before it are
-quiet: none is an arrival, for one takes a segment from below, and none is a call. -/
+quiet: none is an arrival, for one takes a segment from below, and none is a call.
+
+`no_receive_event`: where no RECEIVE of the name was taken from above, the log has none of it. -/
 
 open Aeneas Aeneas.Std fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -95,6 +97,38 @@ private theorem mem_project {es : List TcpSettleEv} {c : CallsEv Msg} (member : 
 
 variable {config : memory.Config} {deviceMtu : U32} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey}
+
+theorem no_receive_event {es : List TcpSettleEv} {nm : Nat}
+    (none_ : ∀ w ∈ es.flatMap (openResolutionFormWithSettle config deviceMtu key cookieKey).above,
+      w ≠ .base (.call nm .receive) ∧ ∀ o, w ≠ .base (.opens o .receive))
+    {x : Tagged Msg} (member : x ∈ subLog nm (toHostLog (project es))) {t : Nat} {d : Bytes} :
+    x.ev ≠ .entry (.user t (.receive d)) := by
+  intro is
+  have asks : x.ev.above = [.receive] := by rw [is]; rfl
+  obtain ⟨c, ofC, here⟩ := event_of_host (Uniq.mem_subLog member)
+  rcases mem_project ofC with inside | ⟨_, _, rfl⟩
+  · have taken {w : Above} (ask : w ∈ c.above) :=
+      none_ (.base w) (List.mem_flatMap.mpr ⟨_, inside, List.mem_map_of_mem ask⟩)
+    cases c with
+    | host e =>
+      obtain rfl := List.mem_singleton.mp here
+      obtain ⟨pair, opens, ev⟩ := x
+      obtain rfl : ev = _ := is
+      cases opens with
+      | none => exact (taken (w := .call nm .receive) List.mem_cons_self).1 rfl
+      | some o => exact (taken (w := .opens o .receive) List.mem_cons_self).2 o rfl
+    | abortOwe =>
+      simp only [toHostLog, List.mem_cons, HostEv.conn.injEq, List.not_mem_nil, or_false] at here
+      rcases here with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> cases is
+    | release t nm' closes =>
+      cases closes <;> simp only [toHostLog, List.mem_cons, HostEv.conn.injEq, List.not_mem_nil, or_false, ite_true,
+        Bool.false_eq_true, ite_false, List.append_nil, List.nil_append, List.cons_append] at here
+      · obtain ⟨-, rfl⟩ := here; cases is
+      · rcases here with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> cases is
+    | _ => first
+      | exact nomatch asks.symm.trans (quiet_of_nothing_above rfl here)
+      | exact nomatch here
+  · exact nomatch asks.symm.trans (quiet_of_nothing_above rfl here)
 
 theorem received_event {log es : List TcpSettleEv} {ds : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig

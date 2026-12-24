@@ -68,30 +68,30 @@ theorem readable_ok (reached : PublicReached p before m) (records : RecordsOf n 
   TcpTop.readable_ok (tcpRel_of_reached reached records base) nm
 
 /-- Lift `TcpTop.readable_receivable` to `Receivable codeOffsets s r nm octets`. -/
-theorem receivable_of_readable (reached : PublicReached p before m) (records : RecordsOf n m r)
-    (base : BaseAsAsked s m) {nm : TcpName} {first second : Slice U8}
+theorem receivable_of_readable {set : p.TcpTable}
+    (rel : TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey
+      s.cookieKey s.mtu (tcpAtMtu set.host s.mtu) r.tcpLog r.tcpEvents) {nm : TcpName} {first second : Slice U8}
     (runs : fictionet_layer_tcp.stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      before.sockets.tcp.host nm = ok (first, second))
+      set.host nm = ok (first, second))
     {octets : List U8} (pref : octets <+: first.val ++ second.val) (some_ : octets ≠ []) :
     Receivable codeOffsets s r nm octets := by
-  have rel := tcpRel_of_reached reached records base
   have runs' : fictionet_layer_tcp.stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      (tcpAtMtu before.sockets.tcp.host s.mtu) nm = ok (first, second) := runs
+      (tcpAtMtu set.host s.mtu) nm = ok (first, second) := runs
   obtain ⟨count, countVal, steps, data, out, taken, kept⟩ :=
     TcpTop.readable_receivable rel runs' pref some_
   refine ⟨count, countVal, steps, data, out, taken, ?_⟩
   rw [tcpRules_code]; exact kept
 
 /-- Every `Receivable` list on an owned row is a prefix of `Tcp::readable`'s two runs. -/
-theorem readable_prefix_of_receivable (reached : PublicReached p before m) (records : RecordsOf n m r)
-    (base : BaseAsAsked s m) {nm : TcpName}
-    (owns : TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
+theorem readable_prefix_of_receivable {set : p.TcpTable}
+    (rel : TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey
+      s.cookieKey s.mtu (tcpAtMtu set.host s.mtu) r.tcpLog r.tcpEvents) {nm : TcpName}
+    (owns : TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst set.host nm)
     {first second : Slice U8}
     (runs : fictionet_layer_tcp.stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      before.sockets.tcp.host nm = ok (first, second))
+      set.host nm = ok (first, second))
     {octets : List U8} (may : Receivable codeOffsets s r nm octets) :
     octets <+: first.val ++ second.val := by
-  have rel := tcpRel_of_reached reached records base
   obtain ⟨count, countVal, steps, data, out, taken, kept⟩ := may
   rw [tcpRules_code] at kept
   have pref := TcpTop.readable_prefix_of_kept rel owns runs kept
@@ -99,16 +99,17 @@ theorem readable_prefix_of_receivable (reached : PublicReached p before m) (reco
   exact pref
 
 /-- On an owned row whose `Tcp::readable` runs are both empty, `NoneWaits` holds. -/
-theorem noneWaits_of_empty_readable (reached : PublicReached p before m) (records : RecordsOf n m r)
-    (base : BaseAsAsked s m) {nm : TcpName}
-    (owns : TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
+theorem noneWaits_of_empty_readable {set : p.TcpTable}
+    (rel : TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey
+      s.cookieKey s.mtu (tcpAtMtu set.host s.mtu) r.tcpLog r.tcpEvents) {nm : TcpName}
+    (owns : TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst set.host nm)
     {first second : Slice U8}
     (runs : fictionet_layer_tcp.stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      before.sockets.tcp.host nm = ok (first, second))
+      set.host nm = ok (first, second))
     (empty : first.val = [] ∧ second.val = []) :
     NoneWaits codeOffsets s r nm := by
   intro octets some_ may
-  have pref := readable_prefix_of_receivable reached records base owns runs may
+  have pref := readable_prefix_of_receivable rel owns runs may
   rw [empty.1, empty.2, List.nil_append] at pref
   exact some_ (List.prefix_nil.mp pref)
 
@@ -127,10 +128,11 @@ theorem agree_with_shown (reached : PublicReached p before m) (records : Records
   · obtain ⟨nm', hasNm', may⟩ := program.shown handle hShown
     obtain rfl : nm' = nm := Option.some.inj (hasNm'.symm.trans hasNm)
     rcases may with may | ⟨none_, -⟩
-    · exact agree_of_prefixes pref (readable_prefix_of_receivable reached records base owns runs may)
+    · exact agree_of_prefixes pref
+        (readable_prefix_of_receivable (tcpRel_of_reached reached records base) owns runs may)
     · obtain rfl : octets = [] := by
         by_contra some_
-        exact none_ octets some_ (receivable_of_readable reached records base runs pref some_)
+        exact none_ octets some_ (receivable_of_readable (tcpRel_of_reached reached records base) runs pref some_)
       exact .inl List.nil_prefix
 
 /-- Where nothing waits on a connection that is not over, the program was shown nothing it did not take. -/
@@ -169,7 +171,7 @@ theorem receiveRefused_of_read_refusal (reached : PublicReached p before m) (rec
     ReceiveRefused codeOffsets s r g handle count re := by
   have rel := tcpRel_of_reached reached records base
   obtain ⟨steps, data, out, kept⟩ := TcpTop.read_refusal_answers rel refusal
-  refine .over re nm e hasNm (noneWaits_of_empty_readable reached records base owns runs empty)
+  refine .over re nm e hasNm (noneWaits_of_empty_readable rel owns runs empty)
     ⟨1#usize, by decide, steps, data, out, rfl, ?_⟩ (endOf_recv_error mapped)
   rw [tcpRules_code]; exact kept
 
@@ -197,7 +199,7 @@ theorem receiveRefused_of_listen (reached : PublicReached p before m) (records :
   have rel := tcpRel_of_reached reached records base
   obtain ⟨hEmpty, steps, data, out, kept⟩ := TcpTop.listen_refusal_answers rel owns hState
   refine .over .InvalidState nm .InsufficientResources hasNm
-    (noneWaits_of_empty_readable reached records base owns runs (hEmpty first second runs))
+    (noneWaits_of_empty_readable rel owns runs (hEmpty first second runs))
     ⟨1#usize, by decide, steps, data, out, rfl, ?_⟩ (by simp [endOf])
   rw [tcpRules_code]; exact kept
 
@@ -214,7 +216,7 @@ theorem noneYet_of_read_refusal_none (reached : PublicReached p before m) (recor
     NoneYet codeOffsets s r g handle nm := by
   have rel := tcpRel_of_reached reached records base
   obtain ⟨owns, going, hLog⟩ := TcpTop.read_refusal_none_log rel runs empty.1 noRefusal
-  have hNoneWaits := noneWaits_of_empty_readable reached records base owns runs empty
+  have hNoneWaits := noneWaits_of_empty_readable rel owns runs empty
   exact ⟨shown_nil_of_noneWaits program hasNm hNoneWaits going, hNoneWaits, connectionNow_of_log hLog⟩
 
 /-- If every RFC reading has `ended = false` and `userEnded = false`, then `g.over handle = none`. -/

@@ -83,6 +83,13 @@ theorem TcpTableOf.rows_apart (table : TcpTableOf o s set g r) {h k : sockets.Tc
   cases h; cases k
   simp_all
 
+/-- The connection of another handle is not on the row of `h`. -/
+theorem TcpTableOf.others_apart (table : TcpTableOf o s set g r) {h k : sockets.TcpHandle} (held : h ∈ g.tcps)
+    (ne : k ≠ h) {nm : TcpName} (has : g.nm k = some nm) : nm.row ≠ UScalar.cast .Usize h.row := fun same => by
+  obtain ⟨heldK, rowK⟩ := table.name_row has
+  refine table.rows_apart held heldK ne (UScalar.eq_of_val_eq ?_)
+  rw [← handleRow_val k.row, ← handleRow_val h.row, ← rowK, same]
+
 /-- After a call that set options on the row of `h` alone, every connection runs with the options of its
 socket, when that of `h` does. -/
 theorem TcpTableOf.runs_after (table : TcpTableOf o s set g r) {g' : Program} {r' : Records}
@@ -99,10 +106,7 @@ theorem TcpTableOf.runs_after (table : TcpTableOf o s set g r) {g' : Program} {r
   rw [(others k eq).2, events, userCalls_append_tcpHostEvents]
   refine (table.runs k nm has).and_calls (noSetOn_hostCalls ?_)
   rintro c mem _ setting data is rfl
-  obtain ⟨heldK, rowK⟩ := table.name_row has
-  have same := rowK.symm.trans (sets c mem _ setting data is)
-  refine table.rows_apart held heldK eq (UScalar.eq_of_val_eq ?_)
-  rw [← handleRow_val k.row, ← handleRow_val h.row, same]
+  exact table.others_apart held eq has (sets c mem _ setting data is)
 
 #print axioms TcpTableOf.runs_after
 

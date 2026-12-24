@@ -3,15 +3,18 @@ import StackProofs.Top.Accept.TcpCallsBridge
 import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Accept.TellsTcpIoCore
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveStatus
+import StackProofs.Top.Glue.PollTcpAbortAtRow
+import StackProofs.Top.Glue.PollTcpHostRanNumbers
 import StackProofs.Top.Glue.PollTcpHostRanShut
 import TcpLayer.Top.Calls.Handshake
-import TcpLayer.Top.Calls.ReceiveAnswers
+import TcpLayer.Top.Calls.WaitsStay
 
 /-! # What TCP's record says of a connection after the host calls of one TCP call
 
 * `StandsWith.over_after`: the clause `over` of `ProgramOf`, for a connection the program had said over before.
-* `StandsWith.over_aborted`: after an ABORT that was taken the connection is over, and no RECEIVE gives octets.
-* `StandsWith.over_abort_asked`: an ABORT on the connection of a socket, whatever it was answered.
+* `StandsWith.over_end_asked`, `StandsWith.over_abort_at`: the same after an ABORT or a RELEASE of a socket's
+  connection, whatever it was answered.
+* `StandsWith.shown_after`, `StandsWith.shown_after_others`: the clause `shown`, over calls that do not receive.
 * `StandsWith.not_reported`: no report of the calls is on the connection they opened.
 * `handshake_of_status`: the handshake, from the STATUS the program is given.
 
@@ -19,7 +22,7 @@ Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName TcpHostCall)
-open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer opensCall)
+open TcpLayerTopJoin (NumbersWithin TcpSettleCall TcpSettleAnswer givesUpCall opensCall)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
@@ -67,42 +70,105 @@ theorem StandsWith.over_after (stands : StandsWith codeOffsets s n before m g r)
   have shut := (ran_at base ran).shut rel named (.of_reading rel reads now is)
   exact connectionNow_of_log (shut.log (rel_after stands.records base reached log events) (named_after log named))
 
-/-- After an ABORT that was taken the connection is over and nothing waits, what the program was shown before it
-included (RFC 9293 3.10.5: the ABORT flushes the segments received). -/
-theorem StandsWith.over_aborted (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
-    (reached : PublicReached p after (m.tcpRan steps calls))
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
-    (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
-    {data : Slice U8} {out : List U8} (one : calls = [(.inl (.Abort nm, data), .inl (.Taken, out))]) :
-    NoneWaits codeOffsets s r' nm ∧ Over codeOffsets s r' nm := by
-  obtain ⟨numbered, row, read, owned, closed, empty⟩ :=
-    (ran_at base ran).aborted one (tcpRel_of_reached stands.reached stands.records base)
-  have rel := rel_after stands.records base reached log events
-  refine ⟨?_, connectionNow_of_log (TcpTop.closed_connectionLog rel read owned.1 numbered closed)⟩
-  rintro octets some_ ⟨count, size, _, _, given, front, kept⟩
-  rw [tcpRules_code] at kept
-  have first := TcpTop.received_gives_unread rel read owned kept
-  have none_ := TcpLayerTopDataRecv.ringBytes_length (TcpLayerTopInv.bufLaw p.storage.tcpLayer) row.recv_buffer
-    (TcpTop.row_wf_of_rel rel read).2.1
-  rw [size, front] at first
-  rw [empty] at none_
-  exact some_ (List.eq_nil_of_length_eq_zero (Nat.le_zero.mp (none_ ▸ first.length_le)))
-
-/-- An ABORT on the connection of a socket. A refused one too: the row of the connection refuses it only in
-CLOSED, where the connection is over (RFC 9293 3.10.5). -/
-theorem StandsWith.over_abort_asked (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+/-- After an ABORT or a RELEASE, taken or refused, the connection is over on record, or ended by its user. -/
+theorem StandsWith.over_end_asked (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
     (reached : PublicReached p after (m.tcpRan steps calls))
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
     (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
     {h : sockets.TcpHandle} (has : g.nm h = some nm)
-    {data : Slice U8} {answer : TcpSettleAnswer} {rest : List (TcpSettleCall × TcpSettleAnswer)}
-    (first : calls = (.inl (.Abort nm, data), answer) :: rest) :
+    {call : TcpHostCall} {data : Slice U8} {answer : TcpSettleAnswer} {rest : List (TcpSettleCall × TcpSettleAnswer)}
+    (first : calls = (.inl (call, data), answer) :: rest) (ends : givesUpCall call = some nm) :
     ConnectionNow codeOffsets s r' nm fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true := by
   have rel := tcpRel_of_reached stands.reached stands.records base
   obtain ⟨numbered, row, read, same, -⟩ := stands.program.row_owns stands.table has
   have named := TcpTop.row_named rel read same numbered
-  exact connectionNow_of_log (((ran_at base ran).shut_after_abort first rel named).log
+  exact connectionNow_of_log (((ran_at base ran).shut_after_end first ends rel named).log
     (rel_after stands.records base reached log events) (named_after log named))
+
+/-- After an ABORT at the place of a socket's connection it is so. A CLOSED row refuses the ABORT without a name, and
+there the connection is over (RFC 9293 3.10.5). -/
+theorem StandsWith.over_abort_at (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+    (reached : PublicReached p after (m.tcpRan steps calls))
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
+    (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
+    {h : sockets.TcpHandle} (has : g.nm h = some nm)
+    {call : TcpSettleCall × TcpSettleAnswer} {rest : List (TcpSettleCall × TcpSettleAnswer)}
+    (asked : tcpAbortAtCall p.tcp before.sockets.tcp.host before.sockets.tcp.now nm.row = ok call)
+    (first : calls = call :: rest) :
+    ConnectionNow codeOffsets s r' nm fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true := by
+  obtain ⟨numbered, row, read, same, held⟩ := stands.program.row_owns stands.table has
+  obtain ⟨who, _, _, rfl, name⟩ := tcpAbortAtCall_name p.storage.tcpLayer.rows asked read
+  rcases name with rfl | closed | gone
+  · exact stands.over_end_asked base reached ran log events has first
+      (congrArg (fun number => some (⟨nm.row, number⟩ : TcpName)) same)
+  · have rel := tcpRel_of_reached stands.reached stands.records base
+    have named := TcpTop.row_named rel read same numbered
+    refine connectionNow_of_log (((ran_at base ran).shut rel named fun _ slot _ => .inl ?_).log
+      (rel_after stands.records base reached log events) (named_after log named))
+    obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans slot.choose_spec.2.2))
+    exact closed
+  · exact nomatch held.symm.trans gone
+
+/-- What the program was shown on a connection and did not take may be received still, or the connection is over and
+nothing waits, after calls that leave its row to it and do not receive on it. -/
+theorem StandsWith.shown_after (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+    (reached : PublicReached p after (m.tcpRan steps calls))
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
+    (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
+    {k : sockets.TcpHandle}
+    (within : ∀ nm, g.nm k = some nm → ∀ c ∈ calls, NumbersWithin (· ≠ nm.row) c.1 c.2)
+    (none_ : ∀ nm, g.nm k = some nm → ∀ who count data answer,
+      (.inl (.ReceiveRead who count, data), answer) ∈ calls → who ≠ nm) :
+    ShownWaits codeOffsets s r' (g.nm k) (g.shown k) := by
+  intro some_
+  obtain ⟨nm, has, waits⟩ := stands.program.shown k some_
+  have rel := tcpRel_of_reached stands.reached stands.records base
+  have rel' := rel_after stands.records base reached log events
+  have appended := rel'
+  rw [log, events] at appended
+  have owns := stands.program.row_owns stands.table has
+  obtain ⟨numbered, row, read, owned⟩ := stands.program.row_owns stands.table has
+  obtain ⟨row', read', held⟩ := (ran_at base ran).held rel (within nm has) read
+  obtain ⟨first, second, runs⟩ := TcpTop.readable_ok rel nm
+  obtain ⟨first', second', runs'⟩ := TcpTop.readable_ok rel' nm
+  have waited : g.shown k <+: first.val ++ second.val ∨ first.val ++ second.val = [] ∧
+      ¬ TcpTop.StillGoing s.tcp s.tcpKey s.cookieKey s.mtu r.tcpLog nm := by
+    refine waits.imp (readable_prefix_of_receivable rel owns runs) fun ended_ => ⟨?_, fun going => ?_⟩
+    · by_contra waiting
+      exact ended_.1 _ waiting (receivable_of_readable rel runs List.prefix_rfl waiting)
+    · obtain ⟨-, cs, c, clog, -, reads, now, -, over⟩ := ended_
+      rw [tcpHost_code, codeOffsets_cookie] at reads
+      exact nomatch (going cs reads c clog now).symm.trans over
+  refine ⟨nm, has, ?_⟩
+  rcases TcpTop.waits_stay rel appended read read' owned numbered held (fun who count data asked => ?_) runs runs'
+    waited with front | ⟨nothing, over⟩
+  · exact .inl (receivable_of_readable rel' runs' front some_)
+  · rw [← log] at over
+    exact .inr ⟨noneWaits_of_empty_readable rel' ⟨numbered, row', read', held.generation.trans owned.1,
+      held.orphaned.trans owned.2⟩ runs' (List.append_eq_nil_iff.mp nothing), connectionNow_of_log over⟩
+  · obtain ⟨⟨_, _⟩, member, is⟩ := List.mem_flatMap.mp asked
+    rcases List.mem_pair.mp is with is | is
+    · cases is
+      exact none_ nm has who count data _ member
+    · cases is
+
+/-- The clause `shown` of `ProgramOf` after calls on the row of one handle, whose connection is new or gone. -/
+theorem StandsWith.shown_after_others (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+    (reached : PublicReached p after (m.tcpRan steps calls))
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
+    (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
+    {h : sockets.TcpHandle} (within : ∀ c ∈ calls, NumbersWithin (· = UScalar.cast .Usize h.row) c.1 c.2)
+    (none_ : ∀ who count data answer, (.inl (.ReceiveRead who count, data), answer) ∉ calls)
+    (apart : ∀ k nm, k ≠ h → g.nm k = some nm → nm.row ≠ UScalar.cast .Usize h.row) {g' : Program}
+    (others : ∀ k, k ≠ h → g'.nm k = g.nm k ∧ g'.shown k = g.shown k) (here : g'.shown h = []) :
+    ShownReceivable codeOffsets s g' r' := fun k => by
+  by_cases eq : k = h
+  · subst eq
+    exact fun some_ => absurd here some_
+  · rw [(others k eq).1, (others k eq).2]
+    exact stands.shown_after base reached ran log events
+      (fun nm has c member => (within c member).mono fun _ on same => apart k nm eq has (same.symm.trans on))
+      fun _ _ _ _ _ _ member => (none_ _ _ _ _ member).elim
 
 private theorem reportsOn_nil {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (none_ : ∀ question report, (question, .inr (.inr (.Up (.Report report)))) ∈ calls → report.name ≠ nm) :
@@ -186,8 +252,10 @@ theorem handshake_of_status (stands : StandsWith codeOffsets s n before m g r) (
       · rw [is] at notReceived; exact notReceived rfl
 
 #print axioms StandsWith.over_after
-#print axioms StandsWith.over_aborted
-#print axioms StandsWith.over_abort_asked
+#print axioms StandsWith.over_end_asked
+#print axioms StandsWith.over_abort_at
+#print axioms StandsWith.shown_after
+#print axioms StandsWith.shown_after_others
 #print axioms StandsWith.not_reported
 #print axioms handshake_of_status
 
