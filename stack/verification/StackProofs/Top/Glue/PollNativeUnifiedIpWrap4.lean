@@ -39,7 +39,7 @@ theorem IpNativeUnifiedAt.wrap_v4_quiet
       s'.host.last6 = s.host.last6 ∧ s'.host.last6_until = s.host.last6_until ∧
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es)
         (h ++ [.above (.unit rq (out.val.drop hd.len.val)), .down (.unit hd.requested out'.val)]) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+      r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   intro r
   let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
   have shadowConfig : shadow.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
@@ -134,9 +134,11 @@ theorem IpNativeUnifiedAt.wrap_v4_quiet
       htail.append (fun e he => by
         simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he
         rcases he with rfl | rfl <;> simp [ev, ageEv, IpEvQuiet])⟩, timed,
-    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k a member _ => atSt.inv.shadowRouted.sound k a member)
-      reached.runsInit after.heldNone
-      (fun f member => by rw [← atSt.mtu_eq_base]; exact after.owedWire f member) timed⟩
+    fun _ later =>
+      ipNativeRouted_onTime_from_of_runs atSt.runsInit (fun k a member _ => atSt.inv.shadowRouted.sound k a member)
+        reached.runsInit after.heldNone
+        (fun f member => by rw [← atSt.mtu_eq_base]; exact after.owedWire f member) timed
+        (by rw [shape]; rfl) later⟩
 
 /-- The actual wrapped bytes and ordered IPv4 route are recorded at their
 respective native clocks, with the post-wrap Redirect and capacity intact. -/
@@ -159,7 +161,7 @@ theorem IpNativeUnifiedAt.wrap_v4
       s'.host.last6 = s.host.last6 ∧ s'.host.last6_until = s.host.last6_until ∧
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)
         (h ++ [.above (.unit rq (out.val.drop hd.len.val)), .down (.unit hd.requested out'.val)]) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+      r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   obtain ⟨s', out', es, sel, actual, wlen, suf, selR, six, lim, l6, l6u, hrel, timed, onTime⟩ :=
     atSt.wrap_v4_quiet .refl destination header now out length
   exact ⟨s', out', es, sel, actual, wlen, suf, selR, six, lim, l6, l6u, hrel.1, timed, onTime⟩
