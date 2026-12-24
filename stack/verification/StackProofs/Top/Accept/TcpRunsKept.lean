@@ -34,11 +34,11 @@ theorem RunsWith.and_calls {prior calls : List UserCall} {nm : TcpName} {options
 /-- A record that asks no SET on `nm` has no user call that sets on it. -/
 theorem noSetOn_userCalls {nm : TcpName} {events : List TcpLayerTopJoin.LayerEvSettle}
     (none_ : ∀ setting data, .above (.call (.inl (.Set nm setting, data))) ∉ events) : NoSetOn nm (userCalls events) := by
-  have asked (call data answer out setting) (is : userCallOf call data answer out = .set nm setting ∨
-      userCallOf call data answer out = .refused (.Set nm setting) .ConnectionDoesNotExist) : call = .Set nm setting := by
+  intro c here setting
+  obtain ⟨call, data, there, rfl | ⟨answer, out, -, rfl⟩⟩ := mem_userCalls here
+  · exact ⟨nofun, nofun⟩
+  · have other : call ≠ .Set nm setting := fun is => none_ setting data (is ▸ there)
     cases call <;> cases answer <;> simp_all [userCallOf]
-  unfold NoSetOn
-  fun_induction userCalls events <;> grind
 
 /-- Host calls with no SET on `nm` are user calls with none. -/
 theorem noSetOn_hostCalls {nm : TcpName} {calls : List (TcpSettleCall × TcpSettleAnswer)}
