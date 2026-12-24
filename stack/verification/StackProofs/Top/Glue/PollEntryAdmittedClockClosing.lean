@@ -394,7 +394,7 @@ theorem AdmittedClockJoinedBundle.finish_egress_poll_preserves_outerChainInvAtIp
     rw [← ifaceEq, ← hout]; exact related
   | true =>
     rw [ht, ite_eq_left rfl] at sweep
-    obtain ⟨⟨ep, rg⟩, _, sweep⟩ := Library.bind_ok_inv sweep
+    obtain ⟨⟨entries, ep, rg⟩, _, sweep⟩ := Library.bind_ok_inv sweep
     simp only [Std.uncurry_apply_pair] at sweep
     cases hp : mid.sockets.tcp.pending with
     | false =>
@@ -411,7 +411,7 @@ theorem AdmittedClockJoinedBundle.finish_egress_poll_preserves_outerChainInvAtIp
       have hsame0 : RowsAgree rowOps
           ({ mid.sockets.tcp with
               touched := false, called := false, reported := false,
-              pending := true, epoch := ep, room_given := rg }).host.rows
+              pending := true, entries, epoch := ep, room_given := rg }).host.rows
           joined.upper.first.rows := related.1
       obtain ⟨midHost, midRows, outRows, reports, settled, hpull, hsettleSteps, hagree, _⟩ :=
         tcp_settle_pending_rows rowsLaw hsame0 hsettle

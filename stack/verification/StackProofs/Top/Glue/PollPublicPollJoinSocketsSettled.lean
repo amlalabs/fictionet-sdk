@@ -54,7 +54,7 @@ theorem finish_egress_poll_ran (laws : TcpLayerTopInv.TcpStorageLaws Mem) (mtu :
     exact ⟨rfl, [], .nil _⟩
   | true =>
     rw [touched, ite_eq_left rfl] at run
-    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨_, _, _⟩, _, run⟩ := Library.bind_ok_inv run
     simp only [Std.uncurry_apply_pair] at run
     cases pending : ss.tcp.pending with
     | false =>

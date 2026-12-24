@@ -89,6 +89,11 @@ private theorem TcpNamedTagged.written {before after : TcpSocks} (table : TcpNam
 
 theorem tcpNamedTagged_frame : TcpSettingsFrame tcp (TcpNamedTagged tcp) where
   same table eq := ⟨by rw [eq]; exact table.tagged⟩
+  forgot rooms table := ⟨fun final read i entry found state => by
+    obtain ⟨_, _, was, now, _, same⟩ := rooms.read entriesLaw
+    cases Library.ok_inj (now.symm.trans read)
+    obtain ⟨_, at_, rfl⟩ := same i entry found
+    exact (table.tagged _ was i _ at_ state :)⟩
   written table lent gave left := table.written entriesLaw lent gave fun new eq state => by
     rcases left new eq with ⟨_, nonzero⟩ | ⟨old, at_, _, kept⟩
     · exact .inl nonzero

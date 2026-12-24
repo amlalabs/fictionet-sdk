@@ -3,7 +3,8 @@ import StackProofs.Top.Glue.PollPublicReachedSettingsTable
 
 /-! # What a poll writes in the TCP entries
 
-A poll writes the two reports of a connection in its entry, and makes an entry free that its socket left. -/
+A poll writes the two reports of a connection in its entry, may forget the room, and makes an entry free that its
+socket left. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
@@ -14,34 +15,34 @@ namespace StackGlue.Poll
 
 /-- What a poll may write in an entry. -/
 def TcpEntryAged (before after : sockets.TcpEntry) : Prop :=
-  ∃ icmp abandoned, after = { before with icmp, abandoned } ∨
-    before.state = .Leaving ∧ after = { before with icmp, abandoned, state := .Free }
+  ∃ icmp abandoned room, after = { before with icmp, abandoned, room } ∨
+    before.state = .Leaving ∧ after = { before with icmp, abandoned, room, state := .Free }
 
 namespace TcpEntryAged
 
 variable {a b : sockets.TcpEntry}
 
-theorem refl (a : sockets.TcpEntry) : TcpEntryAged a a := ⟨a.icmp, a.abandoned, .inl rfl⟩
+theorem refl (a : sockets.TcpEntry) : TcpEntryAged a a := ⟨a.icmp, a.abandoned, a.room, .inl rfl⟩
 
 theorem trans (a b c : sockets.TcpEntry) (first : TcpEntryAged a b) (second : TcpEntryAged b c) :
     TcpEntryAged a c := by
-  obtain ⟨_, _, rfl | ⟨left_, rfl⟩⟩ := first <;> obtain ⟨icmp, abandoned, rfl | ⟨again, rfl⟩⟩ := second
-  · exact ⟨icmp, abandoned, .inl rfl⟩
-  · exact ⟨icmp, abandoned, .inr ⟨again, rfl⟩⟩
-  · exact ⟨icmp, abandoned, .inr ⟨left_, rfl⟩⟩
+  obtain ⟨_, _, _, rfl | ⟨left_, rfl⟩⟩ := first <;> obtain ⟨icmp, abandoned, room, rfl | ⟨again, rfl⟩⟩ := second
+  · exact ⟨icmp, abandoned, room, .inl rfl⟩
+  · exact ⟨icmp, abandoned, room, .inr ⟨again, rfl⟩⟩
+  · exact ⟨icmp, abandoned, room, .inr ⟨left_, rfl⟩⟩
   · cases again
 
 theorem tag (aged : TcpEntryAged a b) : b.tag = a.tag := by
-  obtain ⟨_, _, rfl | ⟨_, rfl⟩⟩ := aged <;> rfl
+  obtain ⟨_, _, _, rfl | ⟨_, rfl⟩⟩ := aged <;> rfl
 
 theorem generation (aged : TcpEntryAged a b) : b.generation = a.generation := by
-  obtain ⟨_, _, rfl | ⟨_, rfl⟩⟩ := aged <;> rfl
+  obtain ⟨_, _, _, rfl | ⟨_, rfl⟩⟩ := aged <;> rfl
 
-/-- An entry in use by a socket is written its reports alone. -/
+/-- An entry in use by a socket is written its reports and its room alone. -/
 theorem of_named (aged : TcpEntryAged a b) (named : a.state = .Named) :
-    ∃ icmp abandoned, b = { a with icmp, abandoned } := by
-  obtain ⟨icmp, abandoned, rfl | ⟨left_, _⟩⟩ := aged
-  · exact ⟨icmp, abandoned, rfl⟩
+    ∃ icmp abandoned room, b = { a with icmp, abandoned, room } := by
+  obtain ⟨icmp, abandoned, room, rfl | ⟨left_, _⟩⟩ := aged
+  · exact ⟨icmp, abandoned, room, rfl⟩
   · cases named.symm.trans left_
 
 end TcpEntryAged
@@ -74,6 +75,15 @@ private theorem write_aged
   tcp_entry_written tcpEntries .refl lent wrote fun _ there _ is =>
     Option.some.inj (here.symm.trans there) ▸ Option.some.inj is ▸ aged
 
+private theorem rooms_forgotten (forgot : StackEffect.RoomsForgot tcp a b) : TcpEntriesRel tcp TcpEntryAged a b := by
+  intro es read
+  obtain ⟨old, new, was, now, length, same⟩ := forgot.read tcpEntries
+  obtain rfl := Library.ok_inj (was.symm.trans read)
+  refine ⟨new, now, length, fun i e e' here here' => ?_⟩
+  obtain ⟨_, at_, rfl⟩ := same i.val e' here'
+  obtain rfl := Option.some.inj (at_.symm.trans here)
+  exact ⟨_, _, _, .inl rfl⟩
+
 /-- Every poll keeps it: the entries are those of `start`, aged. -/
 theorem TcpPollFrame.aged (start : sockets.tcp.TcpSockets TM TE B G C O) :
     TcpPollFrame tcp (TcpEntriesRel tcp TcpEntryAged start) where
@@ -81,11 +91,12 @@ theorem TcpPollFrame.aged (start : sockets.tcp.TcpSockets TM TE B G C O) :
     unfold TcpEntriesRel
     rw [entries]
     exact aged
+  forgot rooms aged := aged.trans .trans (rooms_forgotten tcpEntries rooms)
   unwritten aged lent wrote := aged.trans .trans
     (tcp_entry_written tcpEntries .refl lent wrote fun _ _ _ no => nomatch no)
-  reported aged lent here wrote := aged.trans .trans (write_aged tcpEntries lent here wrote ⟨_, _, .inl rfl⟩)
+  reported aged lent here wrote := aged.trans .trans (write_aged tcpEntries lent here wrote ⟨_, _, _, .inl rfl⟩)
   freed aged leaving lent here wrote := aged.trans .trans
-    (write_aged tcpEntries lent here wrote ⟨_, _, .inr ⟨leaving_state tcpEntries leaving lent here, rfl⟩⟩)
+    (write_aged tcpEntries lent here wrote ⟨_, _, _, .inr ⟨leaving_state tcpEntries leaving lent here, rfl⟩⟩)
 
 #print axioms TcpPollFrame.aged
 

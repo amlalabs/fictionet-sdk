@@ -47,6 +47,58 @@ noncomputable def tcpSendWrittenCalls (laws : TcpLayerTopInv.TcpStorageLaws TcpM
             ok [(.inl (.SendWritten connection count false, tcpWrittenOctets (bufLaw laws) row.send_buffer count),
               .inl (said.1, []))]
 
+/-- What a `send_written` did on the host: nothing, or one SEND on the connection of its socket. -/
+inductive TcpSendWrittenCase (laws : TcpLayerTopInv.TcpStorageLaws TcpMem) (ts : TcpSocks) (h : sockets.TcpHandle)
+    (count : Usize) (host' : Tcp TM B G C O) : core.result.Result Unit sockets.tcp.SendError →
+      List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer) → Prop
+  | unknown (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Err ())) (same : host' = ts.host) :
+      TcpSendWrittenCase laws ts h count host' (.Err .InvalidHandle) []
+  | zero {slot : Usize} {entry : sockets.TcpEntry} (selected : TcpEntryAt tcp ts h slot entry)
+      (none_ : count = 0#usize) (same : host' = ts.host) : TcpSendWrittenCase laws ts h count host' (.Ok ()) []
+  | short {slot : Usize} {entry : sockets.TcpEntry} (selected : TcpEntryAt tcp ts h slot entry)
+      (positive : count ≠ 0#usize) (past : entry.room_epoch ≠ ts.epoch ∨ entry.room.val < count.val)
+      (same : host' = ts.host) : TcpSendWrittenCase laws ts h count host' (.Err .InvalidCount) []
+  | noConnection {slot : Usize} {entry : sockets.TcpEntry} (selected : TcpEntryAt tcp ts h slot entry)
+      (positive : count ≠ 0#usize) (current : entry.room_epoch = ts.epoch) (fits : count.val ≤ entry.room.val)
+      (same : host' = ts.host) : TcpSendWrittenCase laws ts h count host' (.Err .InvalidState) []
+  | called {slot : Usize} {entry : sockets.TcpEntry} {connection : fictionet_interface_streams.tcp.TcpName}
+      {said : fictionet_interface_streams.tcp.TcpHostAnswer} {row : conn.Conn B G}
+      (selected : TcpEntryAt tcp ts h slot entry) (positive : count ≠ 0#usize)
+      (current : entry.room_epoch = ts.epoch) (fits : count.val ≤ entry.room.val)
+      (named : TcpSendNamed tcp ts slot entry connection)
+      (read : layer.Rows.row RowsOps ts.host.rows slot = ok (some row))
+      (ran : Tcp.host_call TcpMem ts.host ts.now (.SendWritten connection count false) = ok (said, host')) :
+      TcpSendWrittenCase laws ts h count host' (tcpWrittenAnswer said)
+        [(.inl (.SendWritten connection count false, tcpWrittenOctets (bufLaw laws) row.send_buffer count),
+          .inl (said, []))]
+
+theorem tcp_send_written_cases {laws : TcpLayerTopInv.TcpStorageLaws TcpMem}
+    (entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    {ts ts' : TcpSocks} {h : sockets.TcpHandle} {count : Usize} {answer : core.result.Result Unit sockets.tcp.SendError}
+    (run : sockets.tcp_data.TcpSockets.send_written tcp ts h count = ok (answer, ts')) :
+    ∃ calls, tcpSendWrittenCalls tcp laws ts h count = ok calls ∧
+      TcpSendWrittenCase laws ts h count ts'.host answer calls := by
+  cases TcpSendWrittenCall.of_run entries run with
+  | invalidHandle refused => exact ⟨[], by simp only [tcpSendWrittenCalls, refused, Std.bind_ok], .unknown refused rfl⟩
+  | zero selected none_ cleared =>
+    exact ⟨[], by simp only [tcpSendWrittenCalls, selected.selected, Std.bind_ok, none_, ↓reduceIte],
+      .zero selected none_ (by rw [cleared.frame])⟩
+  | invalidCount selected positive past cleared =>
+    exact ⟨[], by simp only [tcpSendWrittenCalls, selected.selected, Std.bind_ok, positive, ↓reduceIte,
+      tcpSockets_room_at_at selected, past], .short selected positive past (by rw [cleared.frame])⟩
+  | noConnection selected positive current fits unnamed cleared =>
+    have held : ¬ (_ ∨ _) := not_or.mpr ⟨not_not.mpr current, Nat.not_lt.mpr fits⟩
+    exact ⟨[], by simp only [tcpSendWrittenCalls, selected.selected, Std.bind_ok, positive, ↓reduceIte,
+      tcpSockets_room_at_at selected, held, unnamed],
+      .noConnection selected positive current fits (by rw [cleared.frame])⟩
+  | called selected positive current fits named called _ _ =>
+    have held : ¬ (_ ∨ _) := not_or.mpr ⟨not_not.mpr current, Nat.not_lt.mpr fits⟩
+    obtain ⟨_, read, _⟩ := named.owner laws
+    exact ⟨_, by simp only [tcpSendWrittenCalls, selected.selected, Std.bind_ok, positive, ↓reduceIte,
+      tcpSockets_room_at_at selected, held, named.ran, read, called],
+      .called selected positive current fits named read called⟩
+
 /-- `send_written` makes the host calls `tcpSendWrittenCalls` names. -/
 theorem public_tcp_send_written_calls {laws : TcpLayerTopInv.TcpStorageLaws TcpMem} {mtu : U32} {opens : Usize → Prop}
     {timed : Bool} (entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
@@ -59,33 +111,21 @@ theorem public_tcp_send_written_calls {laws : TcpLayerTopInv.TcpStorageLaws TcpM
     ∃ calls, tcpSendWrittenCalls tcp laws ts h count = ok calls ∧
       TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
   have clock := ((StackEffect.Kept.send_written_leaves (StackEffect.Kept.TableKept.refl _)).of_run run).clock
-  cases TcpSendWrittenCall.of_run entries run with
-  | invalidHandle refused => exact ⟨[], by simp only [tcpSendWrittenCalls, refused, Std.bind_ok], .refl _⟩
-  | zero selected none_ cleared =>
-    exact ⟨[], by simp only [tcpSendWrittenCalls, selected.selected, Std.bind_ok, none_, ↓reduceIte],
-      .of_host (by rw [cleared.frame]) clock⟩
-  | invalidCount selected positive past cleared =>
-    exact ⟨[], by simp only [tcpSendWrittenCalls, selected.selected, Std.bind_ok, positive, ↓reduceIte,
-      tcpSockets_room_at_at selected, past], .of_host (by rw [cleared.frame]) clock⟩
-  | noConnection selected positive current fits unnamed cleared =>
-    have held : ¬ (_ ∨ _) := not_or.mpr ⟨not_not.mpr current, Nat.not_lt.mpr fits⟩
-    exact ⟨[], by simp only [tcpSendWrittenCalls, selected.selected, Std.bind_ok, positive, ↓reduceIte,
-      tcpSockets_room_at_at selected, held, unnamed], .of_host (by rw [cleared.frame]) clock⟩
-  | @called _ _ _ connection said selected positive current fits named called _ _ =>
-    have held : ¬ (_ ∨ _) := not_or.mpr ⟨not_not.mpr current, Nat.not_lt.mpr fits⟩
-    obtain ⟨conn, read, _⟩ := named.owner laws
+  obtain ⟨calls, made, case_⟩ := tcp_send_written_cases (laws := laws) entries run
+  refine ⟨calls, made, ?_⟩
+  cases case_ with
+  | unknown _ same | zero _ _ same | short _ _ _ same | noConnection _ _ _ _ same => exact .of_host same clock
+  | called _ _ _ _ named read called =>
     obtain ⟨mtu_, called'⟩ := tcp_host_call_send_ignores_device_mtu called mtu
     obtain ⟨rows, _, _, replay, agree, _⟩ := tcp_send_written_replay laws buffers (host := tcpAtMtu ts.host mtu)
       (.refl _ _) (fun conn at_ => rings _ conn at_) (named.row ▸ read) called'
-    refine ⟨[(.inl (.SendWritten connection count false, tcpWrittenOctets (bufLaw laws) conn.send_buffer count),
-        .inl (said, []))],
-      by simp only [tcpSendWrittenCalls, selected.selected, Std.bind_ok, positive, ↓reduceIte,
-        tcpSockets_room_at_at selected, held, named.ran, read, called],
-      .call (next := { tcpAtMtu ts'.host mtu with rows }) trivial nofun ?_ (.rows agree (.nil _)), .inl mtu_, clock⟩
+    refine ⟨.call (next := { tcpAtMtu ts'.host mtu with rows }) trivial nofun ?_ (.rows agree (.nil _)), .inl mtu_,
+      clock⟩
     dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn]
     rw [replay]
     simp only [Std.bind_ok, uncurry_apply_pair]
 
+#print axioms tcp_send_written_cases
 #print axioms public_tcp_send_written_calls
 
 end StackGlue.Poll

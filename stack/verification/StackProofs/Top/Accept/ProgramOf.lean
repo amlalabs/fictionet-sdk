@@ -103,6 +103,8 @@ structure TcpSocketOf (set : p.Sockets) (g : Program) (h : sockets.TcpHandle) (e
   options : SettingsOf (g.options h) e.settings
   /-- The room it was given since the last poll that ended the rooms. -/
   room : (g.room h).length = if e.room_epoch = set.tcp.epoch then e.room.val else 0
+  /-- No room is of a later poll count: where the count starts again at zero, the rooms are ended. -/
+  dated : e.room ≠ 0#usize → e.room_epoch.val ≤ set.tcp.epoch.val
 
 /-- The entry `e` of the handle `h` holds what the program knows of its UDP socket. -/
 structure UdpSocketOf (g : Program) (h : sockets.UdpHandle) (e : sockets.UdpEntry) : Prop where

@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.RoomsEnded
 import StackProofs.Effect.Stack.DrainLinkUpLoop
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 import StackProofs.Top.Glue.PollReceivePrepPull
@@ -5,9 +6,9 @@ import StackProofs.Top.Glue.SocketSync
 
 /-! # A fact about the TCP entries, through the parts of a poll before egress
 
-A poll writes the TCP entries in two places only: it pulls the layer's reports,
-and it sweeps the leaving sockets. `TcpEntriesFrame` asks a fact to be kept by
-these two and by everything that leaves the entries as they are. The theorems
+A poll writes the TCP entries in three places only: it pulls the layer's reports,
+it sweeps the leaving sockets, and it forgets the rooms given. `TcpEntriesFrame` asks
+a fact to be kept by these three and by everything that leaves the entries as they are. The theorems
 here carry any such fact through the sync, an arrival and the pull phase. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -25,13 +26,14 @@ variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
-/-- `I` reads the entries only, and the two native writers a poll runs keep it. -/
+/-- `I` reads the entries only, and the native writers a poll runs keep it. -/
 structure TcpEntriesFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks → Prop) : Prop where
   same : ∀ {a b : TcpSocks}, I a → b.entries = a.entries → I b
   reports : ∀ {a b : TcpSocks} {now : U64} {more : Bool},
     sockets.tcp.TcpSockets.pull_reports tcp a now = ok (more, b) → I a → I b
   sweep : ∀ {a b : TcpSocks} {now : U64} {freed : Bool},
     sockets.tcp.TcpSockets.sweep_leaving tcp a now = ok (freed, b) → I a → I b
+  forgot : ∀ {a b : TcpSocks}, StackEffect.RoomsForgot tcp a b → I a → I b
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {I : sockets.tcp.TcpSockets TM TE B G C O → Prop}

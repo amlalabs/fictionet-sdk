@@ -4,11 +4,12 @@ import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import StackProofs.Top.Glue.PollTcpRecvNone
 import StackProofs.Top.Glue.PollTcpTableRanRecvSlice
 import StackProofs.Top.Glue.PollTcpTableRanSendSlice
+import StackProofs.Top.Glue.PollTcpTableRanSendWritten
 
-/-! # What `send_slice`, `recv_slice` and `consume` leave in the table, and the one host call they make
+/-! # What the calls on the data of a socket leave in the table, and the one host call they make
 
 `recv_slice` and `consume` leave the entries and the poll count. `send_slice` leaves the poll count and takes back
-the room its socket was given, when the table has given one. -/
+the room its socket was given, when the table has given one. `send_written` does so always. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open Machines.Storage (SliceLawful)
@@ -160,6 +161,35 @@ theorem tcp_send_slice_left
     simp only [none_]
     exact ⟨trivial, es, read, rfl, fun _ _ => rfl, fun _ here => here⟩
 
+/-- The other entries stand, and the entry of the socket loses its room. -/
+theorem tcp_send_written_left
+    (law : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    {count : Usize} {answer : core.result.Result Unit sockets.tcp.SendError} {es : Slice sockets.TcpEntry}
+    {entry : sockets.TcpEntry} (selected : TcpEntryAt tcp ts h at_ entry)
+    (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es)
+    (run : sockets.tcp_data.TcpSockets.send_written tcp ts h count = ok (answer, ts')) :
+    ts'.epoch = ts.epoch ∧ ∃ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
+      es'.length = es.length ∧ (∀ j, j ≠ at_ → es'[j]? = es[j]?) ∧
+      ∀ e, es[at_]? = some e → es'[at_]? = some { e with room := 0#usize } := by
+  obtain ⟨slot, old, row, wrote, epoch⟩ : ∃ slot old, sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok slot) ∧
+      TcpEntryWritten tcp ts { ts with entries := ts'.entries } slot old { old with room := 0#usize } ∧
+      ts'.epoch = ts.epoch := by
+    cases TcpSendWrittenCall.of_run law run with
+    | invalidHandle refused => cases Library.ok_inj (refused.symm.trans selected.selected)
+    | zero other _ cleared | invalidCount other _ _ cleared | noConnection other _ _ _ _ cleared =>
+      exact ⟨_, _, other.selected, by rw [← cleared.frame]; exact cleared, congrArg (·.epoch) cleared.frame⟩
+    | called other _ _ _ _ _ left cleared => exact ⟨_, _, other.selected, cleared, congrArg (·.epoch) left⟩
+  obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (row.symm.trans selected.selected))
+  obtain ⟨_, es', read', now, here, value⟩ := wrote.table
+  obtain rfl := Library.ok_inj (read'.symm.trans read)
+  refine ⟨epoch, es', now, by simp [Slice.length, value], fun j ne => ?_, fun e is => ?_⟩
+  · rw [slice_getElem?_eq_val, slice_getElem?_eq_val, value,
+      List.getElem?_set_ne fun same => ne (UScalar.eq_of_val_eq same.symm)]
+  · obtain rfl := Option.some.inj (is.symm.trans here)
+    rw [slice_getElem?_eq_val, value]
+    exact List.getElem?_set_self (List.getElem?_eq_some_iff.mp here).1
+
 /-! ## The host call -/
 
 theorem tcpWriteCalls_one {host : Tcp TM B G C O} {data : Slice U8} (made : tcpWriteCalls TcpMem host at_ data = ok calls) :
@@ -196,5 +226,6 @@ theorem tcpReadIntoCalls_one {laws : TcpLayerTopInv.TcpStorageLaws TcpMem} {out 
 #print axioms tcp_recv_slice_left
 #print axioms tcp_consume_left
 #print axioms tcp_send_slice_left
+#print axioms tcp_send_written_left
 
 end StackGlue.Poll

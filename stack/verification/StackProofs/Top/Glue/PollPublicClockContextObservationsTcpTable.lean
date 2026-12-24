@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
 import StackProofs.Top.Glue.PollPublicNetListenerHandles
 import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Effect.Stack.SocketSetNew
+import StackProofs.Top.Glue.PollTcpRoomsEnded
 
 /-! # The TCP table between public calls
 
@@ -198,13 +199,14 @@ theorem finish_egress_poll_tcp_tags {ss after : Socks} {swept : Bool}
     exact same rfl rfl
   | true =>
     simp only [touched, ↓reduceIte] at run
-    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨_, _, _⟩, marks, run⟩ := Library.bind_ok_inv run
+    have rooms := roomsEnded_metaEq tcpEntries (StackEffect.rooms_ended marks)
     simp only [uncurry_apply_pair] at run
     cases pending : ss.tcp.pending with
     | false =>
       simp only [pending, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at run
       obtain ⟨_, rfl⟩ := run
-      exact same rfl rfl
+      exact ⟨rfl, .of_meta rooms⟩
     | true =>
       simp only [pending, ↓reduceIte] at run
       obtain ⟨⟨_, ts⟩, settle, run⟩ := Library.bind_ok_inv run
@@ -215,7 +217,7 @@ theorem finish_egress_poll_tcp_tags {ss after : Socks} {swept : Bool}
       obtain ⟨pulled, rows, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep
       obtain ⟨_, count, meta_⟩ := tcpSockets_pull_reports_metaEq tcpEntries pull
       obtain ⟨count', tags⟩ := swept_tags tcpEntries walk
-      exact ⟨last.1.trans (count'.trans count), ((TcpTagsKept.of_meta meta_).trans tags).trans last.2⟩
+      exact ⟨last.1.trans (count'.trans count), ((TcpTagsKept.of_meta (rooms.trans meta_)).trans tags).trans last.2⟩
 
 end Sweep
 

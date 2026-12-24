@@ -265,7 +265,7 @@ theorem finish_egress_poll_keeps_too_big
     exact ⟨rfl, rfl⟩
   | true =>
     rw [ht, ite_eq_left rfl] at sweep
-    obtain ⟨⟨ep, rg⟩, -, sweep⟩ := Library.bind_ok_inv sweep
+    obtain ⟨⟨entries, ep, rg⟩, -, sweep⟩ := Library.bind_ok_inv sweep
     simp only [Std.uncurry_apply_pair] at sweep
     cases hp : before.tcp.pending with
     | false =>

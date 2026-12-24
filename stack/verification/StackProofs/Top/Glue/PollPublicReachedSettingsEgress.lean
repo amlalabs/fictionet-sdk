@@ -242,14 +242,19 @@ theorem finish_egress_poll (frame : TcpEntriesFrame tcp I) {ss after : Socks} {s
     I after.tcp := by
   unfold sockets.upper.SocketSet.finish_egress_poll at run
   split at run
-  · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  · obtain ⟨⟨entries, _, _⟩, marks, run⟩ := Library.bind_ok_inv run
+    have mid : I { ss.tcp with entries } := by
+      have left := (StackEffect.rooms_ended marks).left
+      split at left
+      · exact frame.forgot left start
+      · exact frame.same start left
     simp only [uncurry_apply_pair] at run
     split at run
     · obtain ⟨⟨_, _⟩, settle, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact frame.settle_pending settle (frame.same start rfl)
+      exact frame.settle_pending settle (frame.same mid rfl)
     · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact frame.same start rfl
+      exact frame.same mid rfl
   · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact frame.same start rfl
 
 end TcpEntriesFrame

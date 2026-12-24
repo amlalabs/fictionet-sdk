@@ -32,6 +32,7 @@ def TcpSettingsLeft (entries : Slice sockets.TcpEntry) (slot : Usize) (next : Op
 of a new socket's. -/
 structure TcpSettingsFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks → Prop) : Prop where
   same : ∀ {a b : TcpSocks}, I a → b.entries = a.entries → I b
+  forgot : ∀ {a b : TcpSocks}, StackEffect.RoomsForgot tcp a b → I a → I b
   /-- One entry lent and given back. -/
   written : ∀ {a b : TcpSocks} {entries : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE} {slot : Usize}
     {next : Option sockets.TcpEntry}, I a →
@@ -47,6 +48,7 @@ def TcpEntryLeft (entries : Slice sockets.TcpEntry) (slot : Usize) (next : Optio
 /-- `I` reads the entries, and such a write keeps it. -/
 structure TcpEntryFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks → Prop) : Prop where
   same : ∀ {a b : TcpSocks}, I a → b.entries = a.entries → I b
+  forgot : ∀ {a b : TcpSocks}, StackEffect.RoomsForgot tcp a b → I a → I b
   /-- One entry lent and given back. -/
   written : ∀ {a b : TcpSocks} {entries : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE} {slot : Usize}
     {next : Option sockets.TcpEntry}, I a →
@@ -57,6 +59,7 @@ structure TcpEntryFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks �
 entry's connection, and makes an entry free that its socket left. -/
 structure TcpPollFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks → Prop) : Prop where
   same : ∀ {a b : TcpSocks}, I a → b.entries = a.entries → I b
+  forgot : ∀ {a b : TcpSocks}, StackEffect.RoomsForgot tcp a b → I a → I b
   /-- Nothing given back where nothing was lent. -/
   unwritten : ∀ {a b : TcpSocks} {entries : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE} {slot : Usize},
     I a → tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut a.entries = ok (entries, back) →
@@ -85,6 +88,7 @@ variable {I : sockets.tcp.TcpSockets TM TE B G C O → Prop}
 
 theorem TcpSettingsFrame.entry (frame : TcpSettingsFrame tcp I) : TcpEntryFrame tcp I where
   same := frame.same
+  forgot := frame.forgot
   written start lent given left := frame.written start lent given fun new eq =>
     let ⟨old, here, same, named⟩ := left new eq
     .inr ⟨old, here, same, fun state => ⟨(named state).1, (named state).2.1⟩⟩
@@ -115,6 +119,7 @@ theorem kept_written (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {entries : S
 /-- A poll's writes are such writes. -/
 theorem polled (frame : TcpEntryFrame tcp I) : TcpPollFrame tcp I where
   same := frame.same
+  forgot := frame.forgot
   unwritten := frame.none_written
   reported start lent here given := frame.kept_written start lent here given rfl
   freed start _ lent here given := frame.kept_written start lent here given rfl
@@ -197,7 +202,7 @@ theorem sweep_leaving (frame : TcpPollFrame tcp I) {a b : TcpSocks} {now : U64} 
 
 /-- Such a fact goes through every part of a poll. -/
 theorem entries (frame : TcpPollFrame tcp I) : TcpEntriesFrame tcp I :=
-  ⟨frame.same, frame.pull_reports, frame.sweep_leaving⟩
+  ⟨frame.same, frame.pull_reports, frame.sweep_leaving, frame.forgot⟩
 
 end TcpPollFrame
 

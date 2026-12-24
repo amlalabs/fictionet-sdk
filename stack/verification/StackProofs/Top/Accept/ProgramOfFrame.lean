@@ -280,7 +280,8 @@ theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.S
         icmp := by rw [same.icmp]; exact old.icmp
         abandoned := by rw [same.abandoned]; exact old.abandoned
         options := by rw [same.options]; exact old.options
-        room := by rw [same.room, entries.epoch]; exact old.room }
+        room := by rw [same.room, entries.epoch]; exact old.room
+        dated := fun some_ => (old.dated some_).trans_eq (congrArg (·.val) entries.epoch.symm) }
   leaving := by
     intro row e at_ left
     rw [same.leaving]

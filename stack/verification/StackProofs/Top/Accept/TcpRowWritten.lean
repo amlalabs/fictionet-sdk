@@ -121,7 +121,8 @@ theorem TcpSocketOf.reported (is : TcpSocketOf set g h e) (epoch : set'.tcp.epoc
       icmp := ?_
       abandoned := ?_
       options := by rw [settings]; exact is.options
-      room := by rw [room, roomEpoch, epoch]; exact is.room }
+      room := by rw [room, roomEpoch, epoch]; exact is.room
+      dated := by rw [room, roomEpoch, epoch]; exact is.dated }
   all_goals
     have nm := is.nm
     cases has : e.opened with
@@ -275,7 +276,8 @@ theorem TcpSocketOf.with_options {asked : sockets.tcp.TcpOptions} {settings : so
     {answered : sockets.TcpHandle → Option Nat} (is : TcpSocketOf set g h e)
     (epoch : set'.tcp.epoch = set.tcp.epoch) (of_ : SettingsOf asked settings) :
     TcpSocketOf set' { g with options := put g.options h asked, answered } h { e with settings } :=
-  { is with options := by simpa [put] using of_, room := by rw [epoch]; exact is.room }
+  { is with options := by simpa [put] using of_, room := by rw [epoch]; exact is.room
+            dated := by rw [epoch]; exact is.dated }
 
 #print axioms TcpRowWritten.of_entries
 #print axioms TcpTableOf.written

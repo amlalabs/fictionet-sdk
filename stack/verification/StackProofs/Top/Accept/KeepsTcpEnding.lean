@@ -71,7 +71,9 @@ private theorem keeps_ending {next : p.TcpTable} {call : PublicCall p before (be
   refine stands.keeps_written reached named made stands.reached.tcpLive made onRow shown tells clock rfl
     { Program.SameUdp.refl g with } stands.program.tcpTable (.refl _ _) written ?_ rfl stands.program.tcpOnce
     { kept := fun _ => ⟨written.was.2.2,
-        { stands.program.tcp handle old written.was with room := by simp [Program.ending, put] }⟩
+        { stands.program.tcp handle old written.was with
+          room := by simp [Program.ending, put]
+          dated := fun some_ => (some_ rfl).elim }⟩
       gone := fun not_ => (not_ held).elim
       unreported := fun _ _ => by rw [one]; rfl
       over := fun is has => over (by simpa [Program.ending, put] using is) has

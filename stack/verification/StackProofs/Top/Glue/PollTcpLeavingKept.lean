@@ -113,13 +113,14 @@ theorem finish_egress_poll_leaving {swept : Bool}
     exact kept
   | true =>
     rw [touched, ite_eq_left rfl] at sweep
-    obtain ⟨⟨_, _⟩, _, sweep⟩ := Library.bind_ok_inv sweep
+    obtain ⟨⟨_, _, _⟩, ended, sweep⟩ := Library.bind_ok_inv sweep
     simp only [Std.uncurry_apply_pair] at sweep
     cases pending : before.tcp.pending with
     | false =>
       rw [pending, ite_eq_right Bool.false_ne_true] at sweep
       cases Library.ok_inj sweep
-      exact .of_none (kept.gone pending)
+      exact .of_none fun i leaves => kept.gone pending i
+        (leaving_of_meta tcpEntries (roomsEnded_metaEq tcpEntries (StackEffect.rooms_ended ended)) leaves)
     | true =>
       rw [pending, ite_eq_left rfl] at sweep
       obtain ⟨⟨_, _⟩, settle, sweep⟩ := Library.bind_ok_inv sweep

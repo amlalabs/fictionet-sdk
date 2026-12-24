@@ -394,6 +394,20 @@ pub struct TcpSockets<TM: TcpMemory> {
     pub(crate) room_given: bool,
 }
 
+/// Forgets every room given, when the count of polls starts again at zero:
+/// a later room is told from them by that count alone.
+#[cold]
+#[inline(never)]
+pub(super) fn forget_rooms(entries: &mut [TcpEntry]) {
+    let mut at = 0;
+    while at < entries.len() {
+        if let Some(e) = entries.get_mut(at) {
+            e.room = 0;
+        }
+        at += 1;
+    }
+}
+
 impl<TM: TcpMemory> Clone for TcpSockets<TM>
 where
     Tcp<TM>: Clone,

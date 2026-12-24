@@ -62,7 +62,8 @@ private theorem keeps_room {n : Nat} {m : PublicModel p} {g : Program} {r : Reco
       icmp := by rw [same.icmp]; exact is.icmp
       abandoned := by rw [same.abandoned]; exact is.abandoned
       options := by rw [same.options]; exact is.options
-      room := by rw [same.room]; exact is.room }
+      room := by rw [same.room]; exact is.room
+      dated := is.dated }
 
 /-- What an accepted `send_room` wrote in the entries, and what it left. -/
 private theorem room_written {after : p.TcpTable} {handle : sockets.TcpHandle} {written lent : Slice U8}
@@ -129,7 +130,8 @@ theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handl
             show (put g.room h written.val h).length =
               if before.sockets.tcp.epoch = (back (.Ok written)).epoch then (Slice.len lent).val else 0
             rw [epoch, ite_eq_left rfl, Slice.len_val]
-            simpa [put] using length lent rfl }
+            simpa [put] using length lent rfl
+          dated := fun _ => Nat.le_of_eq (congrArg (·.val) epoch.symm) }
     · cases here
   · rw [ite_eq_right row] at here
     have ne : h ≠ handle := by rintro rfl; exact row selected.row
@@ -140,7 +142,8 @@ theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handl
         room := by
           show (put g.room handle written.val h).length =
             if e'.room_epoch = (back (.Ok written)).epoch then e'.room.val else 0
-          rw [epoch]; simpa [put, ne] using was.room }
+          rw [epoch]; simpa [put, ne] using was.room
+        dated := fun some_ => (was.dated some_).trans_eq (congrArg (·.val) epoch.symm) }
 
 theorem keepsProgram_tcpSendRoom_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (why : sockets.tcp.SendError) (back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable)
@@ -161,7 +164,7 @@ theorem keepsProgram_tcpSendRoom_refused (handle : sockets.TcpHandle) (minted : 
   have call := TcpSendRoomCall.of_run p.storage.tcpEntries (written := written) ran
   have none_ : g.room handle = [] := by
     by_contra some_
-    obtain ⟨-, _, rfl, lent⟩ := stands.lent handle some_
+    obtain ⟨-, _, rfl, -, lent⟩ := stands.lent handle some_
     exact lent.room_not_refused call
   obtain ⟨entries, epoch, now⟩ := room_refused call
   have made := stands.reached.tcp_send_room_calls (opens := fun _ => False) (timed := false) ran length
@@ -173,7 +176,10 @@ theorem keepsProgram_tcpSendRoom_refused (handle : sockets.TcpHandle) (minted : 
   rintro h e ⟨minted', ⟨es, found, here⟩, tag⟩
   have was := stands.program.tcp h e ⟨minted', ⟨es, entries ▸ found, here⟩, tag⟩
   rw [show put g.room handle [] = g.room from funext fun k => by unfold put; split <;> simp_all]
-  exact { was with room := by rw [was.room]; exact congrArg (if e.room_epoch = · then _ else _) epoch.symm }
+  exact
+    { was with
+      room := by rw [was.room]; exact congrArg (if e.room_epoch = · then _ else _) epoch.symm
+      dated := fun some_ => (was.dated some_).trans_eq (congrArg (·.val) epoch.symm) }
 
 #print axioms keepsProgram_tcpSendRoom_ok
 #print axioms keepsProgram_tcpSendRoom_refused
