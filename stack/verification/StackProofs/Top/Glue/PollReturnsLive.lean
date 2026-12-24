@@ -33,7 +33,7 @@ structure PollPremises (p : PublicProfile) : Prop where
 
 private theorem live_after {s next : p.State} {m : PublicModel p} {d} {e : PublicModel p → Prop} (base : m.base = b)
     (ran : PublicPollRan p s next m d fun after => PublicSynced p next after ∧ e after) : PollLive b next := by
-  obtain ⟨after, _, follows, _, _, _, _, _, _, _, there, synced, _⟩ := ran
+  obtain ⟨after, _, follows, _, _, _, _, _, _, _, _, there, synced, _⟩ := ran
   exact ⟨after, follows.base.trans base, there, synced⟩
 
 theorem PollEntered.slow_sync {s : p.State} (entered : PollEntered b s) (premises : PollPremises p) :
