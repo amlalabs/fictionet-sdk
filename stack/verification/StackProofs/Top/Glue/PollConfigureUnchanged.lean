@@ -1,3 +1,4 @@
+import StackProofs.Effect.ArrayPrefix
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Top.Glue.PollConfigureHeld4
@@ -24,14 +25,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
-
-private theorem prefix_val {α : Type} {n : Usize} {values : Array α n} {stop : Usize} {out : Slice α}
-    (run : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice α) values.to_slice
-      { «end» := stop } = ok out) : out.val = values.val.take stop.val := by
-  simp only [Slice.index_SliceIndexRangeToUsizeSliceInst, core.slice.index.SliceIndexRangeToUsizeSlice.index] at run
-  split at run
-  · rw [← Library.ok_inj run]; simp [Array.val_to_slice]
-  · simp at run
 
 /-- The broadcasts the loop over the IPv4 addresses notes are those of the addresses, whatever Link holds. -/
 private theorem loop1_broadcasts {addrs4 : Array Cidr4 8#usize} {len kept kept' count count' count2 i : Usize}
@@ -78,7 +71,7 @@ private theorem NativeStackConfigureStages.holds_broadcasts
       stages.broadcastSlice.val =
         stages.withBroadcasts.ipv4_broadcasts.val.take stages.withBroadcasts.broadcasts_len.val := by
   have few : stages.broadcastSlice.val.length ≤ 4 := by
-    have list := prefix_val (values := stages.broadcasts) stages.broadcastPrefix
+    have list := StackEffect.prefix_val (values := stages.broadcasts) stages.broadcastPrefix
     rw [list, List.length_take, show stages.broadcasts.val.length = 4 from stages.broadcasts.property]
     omega
   have set := stages.setBroadcasts
