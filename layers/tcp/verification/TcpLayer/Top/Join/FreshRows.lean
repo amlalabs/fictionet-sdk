@@ -36,10 +36,10 @@ private theorem reset_rows_seats {B E R : Type} {bR : core.convert.AsRef B (Slic
     cases step with
     | empty select => exact ih ((congrArg (rowsI.row · i) (empty _ _ _ select)).trans read)
     | present select _ =>
-      have others := (write _ _ _ _ select _).2 i
+      have others := fun row => (write _ _ _ _ select row).2 i
       by_cases same : i = index
-      · exact ih (others.trans (ite_eq_left same))
-      · exact ih (others.trans ((ite_eq_right same).trans read))
+      · exact ih ((others _).trans (ite_eq_left same))
+      · exact ih ((others _).trans ((ite_eq_right same).trans read))
 
 /-- `Tcp::new` refuses a table with an empty place, and takes no row out. -/
 theorem fresh_rows_seated {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}

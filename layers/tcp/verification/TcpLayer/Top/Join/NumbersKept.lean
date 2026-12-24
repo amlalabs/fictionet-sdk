@@ -249,8 +249,8 @@ theorem opened_number (laws : TcpStorageLaws mem)
   | opened answered later _ there holder =>
     cases answered
     obtain rfl := SlotSome.unique slot there
-    exact ⟨UScalar.eq_of_val_eq (congrArg (·.1) holder), fun zero => by rw [zero] at later; exact Nat.not_lt_zero _ later,
-      congrArg (·.2.2) holder⟩
+    exact ⟨UScalar.eq_of_val_eq (congrArg (·.1) holder),
+      fun zero => Nat.not_lt_zero _ (later.trans_eq (congrArg UScalar.val zero)), congrArg (·.2.2) holder⟩
   | released _ answered => cases answered
 
 end TcpLayerTopJoin
