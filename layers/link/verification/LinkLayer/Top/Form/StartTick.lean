@@ -274,6 +274,16 @@ private theorem runs_nil_iff {S E : Type} {init : S → Prop} {step : S → E �
 /-- The passing of time, and nothing else. -/
 def OnlyTicks (l : List LinkConfigEv) : Prop := ∀ e ∈ l, ∃ t, e = .normal (.tick t)
 
+/-- Nothing is overdue for a link that did nothing yet, whatever the device put off. -/
+theorem start_not_overdue (c : _root_.Link.Calls.Config) (deferrals : Nat → Option Bool) (t : Nat) :
+    ¬ ({ (_root_.Link.Calls.State.initial c₀).nd with deferrals } : _root_.Link.Calls.NdState).Overdue c t := by
+  rintro ⟨-, ⟨a, d, test, -⟩ | ⟨a, en, found, -⟩ | ⟨a, act, owed, -⟩ | ⟨s, owed, -⟩ | ⟨a, d, router, -⟩⟩
+  · cases test
+  · cases found
+  · cases owed
+  · cases owed
+  · cases router
+
 /-- A tick moves the clock of an unused link and nothing else. -/
 private theorem runs_ticks {start : List LinkConfigEv} (ticks : OnlyTicks start)
     (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) start cs) :
@@ -284,17 +294,10 @@ private theorem runs_ticks {start : List LinkConfigEv} (ticks : OnlyTicks start)
     obtain ⟨t, rfl⟩ := ih fun e there => ticks e (List.mem_append_left _ there)
     obtain ⟨t', rfl⟩ := ticks e (by simp)
     obtain ⟨⟨-, m, missed, state⟩, broadcasts, address⟩ := step
-    have early : ¬ (_root_.Link.Calls.State.initial c₀).nd.Overdue (effectiveConfig c₀ (linkConfigInit c₀)) t' := by
-      rintro ⟨-, ⟨a, d, test, -⟩ | ⟨a, en, found, -⟩ | ⟨a, act, owed, -⟩ | ⟨s, owed, -⟩ | ⟨a, d, router, -⟩⟩
-      · cases test
-      · cases found
-      · cases owed
-      · cases owed
-      · cases router
     have : m = false := by
       cases m with
       | false => rfl
-      | true => exact ((missed.mp rfl).elim (fun h => by cases h) early).elim
+      | true => exact ((missed.mp rfl).elim (fun h => by cases h) (start_not_overdue _ _ t')).elim
     subst this
     obtain ⟨_, _, _⟩ := after
     cases state; cases broadcasts; cases address
@@ -350,12 +353,13 @@ private theorem runs_untimed {start : List LinkConfigEv} (ticks : OnlyTicks star
     rw [← this]; rfl
 
 /-- **The ticks a link starts with can be left out.** The history without them is allowed, and either it ends in
-the same state, or no event had a time and there is nothing to finish, with the ticks or without, and no answer owed. -/
+the same state, or no event had a time: there is nothing to finish, with the ticks or without, no answer is owed, and
+Neighbor Discovery stands as at the start. -/
 theorem ticks_left_out {start : List LinkConfigEv} (ticks : OnlyTicks start)
     (late : TaughtLate c₀ l) (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ l) cs) :
     ∃ cs', Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) l cs' ∧
       (cs' = cs ∨ (∀ t, Finishes c₀ cs' t) ∧ (linkConfigRfc c₀).Finished (start ++ l) ∧
-        cs'.state.arp.owed = [] ∧ cs'.state.nd.owedNa = []) := by
+        cs'.state.arp.owed = [] ∧ cs'.state.nd = (_root_.Link.Calls.State.initial c₀).nd) := by
   have split : (∀ e ∈ l, (linkConfigRfc c₀).time e = none) ∨ ∃ pre e post t, l = pre ++ e :: post ∧
       (∀ e ∈ pre, (linkConfigRfc c₀).time e = none) ∧ (linkConfigRfc c₀).time e = some t := by
     clear runs late
@@ -376,7 +380,7 @@ theorem ticks_left_out {start : List LinkConfigEv} (ticks : OnlyTicks start)
     exact timed (all e (List.mem_append_left _ member))
   rcases split with all | ⟨pre, e, post, t, rfl, all, timed⟩
   · obtain ⟨cs₀, t, ran, unused, rfl⟩ := runs_untimed ticks all (plain (List.append_nil l).symm all) runs
-    exact ⟨cs₀, ran, .inr ⟨unused.finishes, ⟨_, runs, (unused.clocked t).done⟩, unused.owed, by rw [unused.nd]; rfl⟩⟩
+    exact ⟨cs₀, ran, .inr ⟨unused.finishes, ⟨_, runs, (unused.clocked t).done⟩, unused.owed, unused.nd⟩⟩
   · refine ⟨cs, ?_, .inl rfl⟩
     have none_ := plain rfl all
     clear late plain
