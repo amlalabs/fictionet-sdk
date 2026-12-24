@@ -6,7 +6,7 @@ import TcpLayer.Top.Join.ResolutionSettleMeets
 /-! # A connection that is over, or that its user ended, stays so
 
 `NameShut mem s nm`: no row holds the connection `nm` with an open send side. For a name the log gave it says the same
-as the log: the connection ended, or its user closed, aborted or released it (`nameShut_iff`). A call of the host keeps
+as the log: the connection ended, or its user closed, aborted or released it (`NameShut.log`, `NameShut.of_reading`). A call of the host keeps
 it (`NameShut.of_api`): only an OPEN opens a send side, and it gives the row a name above those of the log.
 
 RFC 9293 3.10.4 to 3.10.6: after CLOSE, ABORT or the end of the connection "connection closing" or "connection does not
@@ -57,37 +57,41 @@ theorem unheld_connectionLog (rel : TcpRel mem laws config key cookieKey deviceM
   obtain rfl := tcpNameId_inj same
   exact live (free row slot rfl)
 
-/-- What the rows say of a name of the log, and what the log says. -/
-theorem nameShut_iff (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) :
-    tcpNameId nm ∈ HostForm.names (toHostLog (project l)) ∧ NameShut mem s nm ↔
-      ConnectionLog config key cookieKey deviceMtu l nm fun _ log =>
-        ended (proj (entries log)) = true ∨ userEndedLog log = true := by
-  constructor
-  · rintro ⟨named, shut⟩
-    by_cases held : ∃ row, SlotSome mem s nm.row row ∧ row.generation = nm.generation ∧ row.incarnation.state ≠ .Closed
-    · obtain ⟨row, slot, same, open_⟩ := held
-      refine open_connectionLog rel slot.choose_spec.2.2 same open_ fun cs c log _ _ _ _ _ closed _ _ => .inr ?_
-      exact userEnded_true_of_close (closed.mp ((shut row slot same).resolve_left open_).2)
-    · refine (unheld_connectionLog rel named fun row slot same => ?_).mono fun _ _ => .inl
-      by_contra open_
-      exact held ⟨row, slot, same, open_⟩
-  · rintro ⟨cs, c, log, named, reads, now, -, over⟩
-    refine ⟨named, fun row slot same => ?_⟩
-    by_cases closed : row.incarnation.state = .Closed
-    · exact .inl closed
-    have read := slot.choose_spec.2.2
-    obtain ⟨-, -, all⟩ := open_row_core rel read same closed
-    obtain ⟨c', log', now', going, -, -, closes, -, noEnd⟩ := all cs reads
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (now'.symm.trans now))
-    cases owner : row.orphaned with
-    | true => exact rel.released_shut read owner
-    | false =>
-      have fin : row.incarnation.send.fin ≠ .None := fun none_ => by
-        rw [going, userEnded_false_of_open none_ closes (noEnd owner)] at over
-        simp at over
-      obtain ⟨-, _, base, -⟩ := rel
-      obtain ⟨_, -, rows, -⟩ := base.witness
-      exact .inr ⟨fun listens_ => fin ((rows.rows.pre_sync_clean nm.row row slot).2.1 listens_).1, fin⟩
+/-- A name of the log that no row holds with an open send side: its connection ended, or its user ended it. -/
+theorem NameShut.log (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (named : tcpNameId nm ∈ HostForm.names (toHostLog (project l))) (shut : NameShut mem s nm) :
+    ConnectionLog config key cookieKey deviceMtu l nm fun _ log =>
+      ended (proj (entries log)) = true ∨ userEndedLog log = true := by
+  by_cases held : ∃ row, SlotSome mem s nm.row row ∧ row.generation = nm.generation ∧ row.incarnation.state ≠ .Closed
+  · obtain ⟨row, slot, same, open_⟩ := held
+    refine open_connectionLog rel slot.choose_spec.2.2 same open_ fun cs c log _ _ _ _ _ closed _ _ => .inr ?_
+    exact userEnded_true_of_close (closed.mp ((shut row slot same).resolve_left open_).2)
+  · refine (unheld_connectionLog rel named fun row slot same => ?_).mono fun _ _ => .inl
+    by_contra open_
+    exact held ⟨row, slot, same, open_⟩
+
+/-- A connection that ended, or that its user ended, in a reading of the log: no row holds its name with an open
+send side. -/
+theorem NameShut.of_reading (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (project l)) cs (tcpCookieTags cookieKey)) {c : Inc Msg} {log : List (Ev Msg)}
+    (now : current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log))
+    (over : ended (proj (entries log)) = true ∨ userEndedLog log = true) : NameShut mem s nm := fun row slot same => by
+  by_cases closed : row.incarnation.state = .Closed
+  · exact .inl closed
+  have read := slot.choose_spec.2.2
+  obtain ⟨-, -, all⟩ := open_row_core rel read same closed
+  obtain ⟨c', log', now', going, -, -, closes, -, noEnd⟩ := all cs reads
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (now'.symm.trans now))
+  obtain ⟨-, _, base, names, -⟩ := rel
+  obtain ⟨_, -, rows, -⟩ := base.witness
+  cases owner : row.orphaned with
+  | true => exact names.released nm.row row slot owner
+  | false =>
+    have fin : row.incarnation.send.fin ≠ .None := fun none_ => by
+      rw [going, userEnded_false_of_open none_ closes (noEnd owner)] at over
+      simp at over
+    exact .inr ⟨fun listens_ => fin ((rows.rows.pre_sync_clean nm.row row slot).2.1 listens_).1, fin⟩
 
 /-! ## What a call of the host keeps -/
 
