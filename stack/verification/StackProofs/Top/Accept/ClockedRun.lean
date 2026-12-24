@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.Clocked
-import StackProofs.Top.Accept.MadeAsAsked
+import StackProofs.Top.Accept.StartClock
+import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollNetTraceSteps
 
 /-! # `Clocked` (row 41 of the whole-stack statement) at every call of every trace
@@ -45,18 +46,14 @@ theorem clocked_from (o : Offsets) (s : Settings) {before after : p.State} (call
     obtain ⟨next, seen, -, there⟩ := public_call_steps call reached
     exact ih there shown.clock_after
 
-/-- **Row 41 for the running stack.** A network the public constructor made, any trace of public
-calls from it: `Clocked` at every call, from the ledger of `Replay.nil` at the start's settings.
-
-It still needs the start clause: that `startSettings start m tcpPlaces` is the `s` of `MadeAsAsked`, and
-its `started` the text's `s.started` (`made_as_asked`, Top/Accept/MadeAsAsked.lean). -/
-theorem clocked_run (o : Offsets) {initial final : p.State} (start : PublicNetStart p initial)
-    {m : PublicModel p} (reached : PublicReached p initial m) (tcpPlaces : Nat)
-    (calls : PublicTrace p initial final) :
-    ClockedFrom o (startSettings start m tcpPlaces) calls
-      { limit := (startSettings start m tcpPlaces).receiveLimit,
-        now := (startSettings start m tcpPlaces).started } :=
-  clocked_from o _ calls reached rfl
+/-- **Row 41 for the running stack.** A network the public constructor made, any settings it was made
+as asked with, any trace of public calls from it: `Clocked` at every call, from the ledger of
+`Replay.nil` at those settings. `made_as_asked` gives such settings for every start. -/
+theorem clocked_run {o : Offsets} {initial final : p.State} {start : PublicNetStart p initial} {s : Settings}
+    (asked : MadeAsAsked o start s) (calls : PublicTrace p initial final) :
+    ClockedFrom o s calls { limit := s.receiveLimit, now := s.started } :=
+  let ⟨_, _, reached⟩ := public_net_constructed_reached start
+  clocked_from o s calls reached asked.clock.symm
 
 #print axioms clocked_run
 

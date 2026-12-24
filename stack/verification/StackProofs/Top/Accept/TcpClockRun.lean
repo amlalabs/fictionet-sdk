@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.TcpClock
 import StackProofs.Top.Accept.TcpClockKept
-import StackProofs.Top.Accept.MadeAsAsked
+import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollInitialSockets
 
 /-! # `TcpClock` (row 42 of the whole-stack statement) at every call of every trace
@@ -55,17 +55,13 @@ theorem tcpClock_from (o : Offsets) (s : Settings) {before after : p.State} (cal
 
 /-- **Row 42 for the running stack.** A network the public constructor made, any trace of public
 calls from it: `TcpClock` at every call with the native TCP table's clock, from the ledger of
-`Replay.nil` at the start's settings.
-
-It still needs the start clause: that `startSettings start m tcpPlaces` is the `s` of `MadeAsAsked`
-(`made_as_asked`, Top/Accept/MadeAsAsked.lean). -/
-theorem tcpClock_run (o : Offsets) {initial final : p.State} (start : PublicNetStart p initial)
-    {m : PublicModel p} (reached : PublicReached p initial m) (tcpPlaces : Nat)
+`Replay.nil`. It holds at every settings, so at those of `made_as_asked`: the ledger's TCP time starts
+at 0 whatever they are. -/
+theorem tcpClock_run (o : Offsets) (s : Settings) {initial final : p.State} (start : PublicNetStart p initial)
     (calls : PublicTrace p initial final) :
-    TcpClockFrom o (startSettings start m tcpPlaces) calls
-      { limit := (startSettings start m tcpPlaces).receiveLimit,
-        now := (startSettings start m tcpPlaces).started } := by
-  refine tcpClock_from o _ calls reached ?_
+    TcpClockFrom o s calls { limit := s.receiveLimit, now := s.started } := by
+  obtain ⟨_, _, reached⟩ := public_net_constructed_reached start
+  refine tcpClock_from o s calls reached ?_
   rw [(socket_set_new_fields start.socketsNew).tcpNow]
   rfl
 
