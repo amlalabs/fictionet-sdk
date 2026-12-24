@@ -30,8 +30,9 @@ theorem _root_.StackGlue.Poll.PublicNetStart.udp_unbound_idle {state : p.State} 
     initial_socket_set_udp_history p.storage.udpLayer.rows p.storage.udpEntries start.udpNew start.socketsNew
   exact fun _ _ slot _ row _ rowAt _ => .inr (empty slot row rowAt).2.2.2
 
-theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    (call : PublicCall p before after) (idle : UdpUnboundIdle p.udp before.sockets.udp)
+theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.State} {m : PublicModel p}
+    (reached : PublicReached p before m) (call : PublicCall p before after)
+    (idle : UdpUnboundIdle p.udp before.sockets.udp)
     (bound : match shownBy call with
       | .udpSend h _ _ (.Ok _) | .udpRoom h _ _ (.Ok _) | .udpWritten h (.Ok _) =>
         UdpHandleBound p.udp before.sockets.udp h

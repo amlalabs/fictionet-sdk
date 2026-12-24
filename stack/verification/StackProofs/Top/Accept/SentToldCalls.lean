@@ -5,8 +5,8 @@ import TcpLayer.Top.Calls.SentNames
 
 /-! # `SentTold` over one public call
 
-`SentTold.of_call`: what stands of the octets TCP's log holds goes on over every public call, from what the call told the
-program (`Tells`) and from the step its native code made (`PublicCall.Saw`). A call on TCP's sockets made host calls,
+`SentTold.of_call`: what stands of the octets TCP's log holds goes on over every public call, from what the call told
+the program (`Tells`) and from the step its native code made (`PublicCall.Saw`). A call on TCP's sockets made host calls,
 each with its answer behind it; any other call, a poll too, has no call of the user on TCP's record.
 
 Nothing here is a clause of the whole-stack statement. -/
@@ -56,11 +56,13 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.tcp_calls (saw : call.Saw m next se
   | nothing | receiveLimit => exact .inl ⟨[], rfl⟩
   | tcp _ calls _ steps => exact .inl ⟨calls, congrArg Records.tcpEvents (recordsSeen_tcpRanSeen steps calls)⟩
   | poll _ polls => cases call <;> first | exact .inr rfl | cases polls
-  | udp _ _ _ named | made _ _ _ _ named | setting _ _ _ _ named => cases call <;> first | exact .inr rfl | exact (named : False).elim
+  | udp _ _ _ named | made _ _ _ _ named | setting _ _ _ _ named =>
+    cases call <;> first | exact .inr rfl | exact (named : False).elim
 
 /-- The host calls whose answers the user has are answered one by one. -/
 theorem callsAnswered (calls : List (TcpSettleCall × TcpSettleAnswer))
-    (answered : ∀ q, UserCall.unanswered q ∉ userCalls (tcpHostEvents calls)) : CallsAnswered (tcpHostEvents calls) := by
+    (answered : ∀ q, UserCall.unanswered q ∉ userCalls (tcpHostEvents calls)) :
+    CallsAnswered (tcpHostEvents calls) := by
   induction calls with
   | nil => exact .nil
   | cons head rest ih =>

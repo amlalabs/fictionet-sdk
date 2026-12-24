@@ -27,12 +27,15 @@ theorem refused_asked_for (reached : PublicReached p before m) (called : IfaceLi
     rw [refused] at here
     obtain ⟨made, inside, is⟩ := List.mem_filterMap.mp here
     cases made with
-    | noRoom now len => cases is; exact asked (now, len) (by rw [native.asks]; exact List.mem_filterMap.mpr ⟨_, inside, rfl⟩)
+    | noRoom now len =>
+      cases is
+      exact asked (now, len) (by rw [native.asks]; exact List.mem_filterMap.mpr ⟨_, inside, rfl⟩)
     | _ => cases is
   have start := reached.recording []
   cases call with
   | poll timestamp answer _ ran =>
-    obtain ⟨input, frames, _, _, sends, prepared, trace, rxOrder, sendOrder, _, _, own⟩ := PublicCall.poll_asks ran 0#usize
+    obtain ⟨input, frames, _, _, sends, prepared, trace, rxOrder, sendOrder, _, _, own⟩ :=
+      PublicCall.poll_asks ran 0#usize
     obtain rfl := order.unique own
     have given (frame) (here : frame ∈ frames) : frame.val ∈ step.read := by
       rw [read, (deviceLists_unique native (rxOrder.append sendOrder)).1]
@@ -69,7 +72,8 @@ theorem refused_asked_for (reached : PublicReached p before m) (called : IfaceLi
       ⟨synced, standalone_egress_entry_linkCalled run called, ⟨_, _, { saw with
         device := fun frame here => by rw [saw.device.1] at here; cases here }⟩,
         (start.egress_entered_polled run).1.numbers p.storage.tcpLayer⟩
-    have done := point.loop (fun ask here => by rw [run.device] at here; cases here) (public_is_ip_medium run.medium) run.loop
+    have done := point.loop (fun ask here => by rw [run.device] at here; cases here)
+      (public_is_ip_medium run.medium) run.loop
     have last := congrArg (·.dev) run.final
     rw [← last] at done
     exact done

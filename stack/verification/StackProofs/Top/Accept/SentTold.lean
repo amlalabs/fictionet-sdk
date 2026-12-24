@@ -47,9 +47,9 @@ variable {g told : Program} {l l' : List TcpLayerTopJoin.TcpSettleEv} {events mo
 /-- `added` and `fresh` are what TCP says of the call: `TcpRel.sent_of_step` and `TcpRel.unsent_of_named`. -/
 theorem SentTold.step (before : SentTold l events) (moves : ToldGave (userCalls more) g told)
     (answered : ∀ q, UserCall.unanswered q ∉ userCalls events)
-    (added : ∀ nm, NameSent (project l') nm → NameSent (project l) nm ∨ ∃ a b who count urgent, ∃ data : Slice U8, ∃ out,
-      tcpNameId who = nm ∧ data.val ≠ [] ∧ more = a ++ .above (.call (.inl (.SendWritten who count urgent, data))) ::
-        .up (.answer (.inl (.Taken, out))) :: b)
+    (added : ∀ nm, NameSent (project l') nm → NameSent (project l) nm ∨ ∃ a b who count urgent, ∃ data : Slice U8,
+      ∃ out, tcpNameId who = nm ∧ data.val ≠ [] ∧
+        more = a ++ .above (.call (.inl (.SendWritten who count urgent, data))) :: .up (.answer (.inl (.Taken, out))) :: b)
     (fresh : ∀ nm out, .up (.answer (.inl (.Named nm, out))) ∈ more → ¬ NameSent (project l) (tcpNameId nm)) :
     SentTold l' (events ++ more) := by
   intro nm sent

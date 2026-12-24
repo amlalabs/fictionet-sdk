@@ -55,7 +55,8 @@ private theorem PublicUdpCrossing.took {log : PublicUdpLog} {crossed : List Publ
     exact (List.mem_append.mp here).elim (List.mem_append_left _ <| ih ·) fun new => nomatch new
 
 private theorem udp_took_arrival {h : List PublicUdpHistoryItem} {a : Udp.Host.Arrival} :
-    ∀ {done : List PublicUdpHistoryItem}, .inl (.arrival a) ∈ tookBelow publicUdpReading done h → ∃ b, .below b ∈ h := by
+    ∀ {done : List PublicUdpHistoryItem}, .inl (.arrival a) ∈ tookBelow publicUdpReading done h →
+      ∃ b, .below b ∈ h := by
   induction h with
   | nil => intro _ here; cases here
   | cons e rest ih =>

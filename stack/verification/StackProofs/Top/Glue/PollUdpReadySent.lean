@@ -11,7 +11,8 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- With no send on record no row holds a datagram, so UDP has none ready. -/
-theorem PublicReached.udp_ready_sent {p : PublicProfile} {s : p.State} {m : PublicModel p} (reached : PublicReached p s m)
+theorem PublicReached.udp_ready_sent {p : PublicProfile} {s : p.State} {m : PublicModel p}
+    (reached : PublicReached p s m)
     {now : U64} {unit after}
     (ready : (StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare
       s.sockets.udp.udp now = ok (some unit, after)) : m.udp.log.sends ≠ [] := by

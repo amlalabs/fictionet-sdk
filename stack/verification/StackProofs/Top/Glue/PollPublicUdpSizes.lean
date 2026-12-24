@@ -55,7 +55,8 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
       p.storage.tcpLayer.rows ran
     exact unwritten rest
   | addUdp _ _ ran =>
-    exact (udpSockets_add_added storage entriesLaw table (udpRoomCall_of_add (after := before.withSockets _) ran).1).1.sizes
+    exact (udpSockets_add_added storage entriesLaw table
+      (udpRoomCall_of_add (after := before.withSockets _) ran).1).1.sizes
   | removeUdp _ minted _ _ ran =>
     have closed := (udpRoomCall_of_remove (after := before.withSockets _) ran).1
     rw [(udpSockets_close_native_exact storage.rows entriesLaw table minted closed).1.facade_fields]
@@ -81,7 +82,8 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
     rw [keeps.table]
     exact ⟨rfl, rfl⟩
   | udpSendWritten handle _ answer next ran =>
-    have keeps := (NativeUdpSplitSend.written (after := before.withUdp next) handle answer ran rfl).keeps storage entriesLaw
+    have keeps := (NativeUdpSplitSend.written (after := before.withUdp next) handle answer ran rfl).keeps
+      storage entriesLaw
     rw [keeps.table]
     exact ⟨rfl, rfl⟩
   | udpRecv _ _ _ _ ran => exact (udpSockets_recv_aged storage ran).sizes

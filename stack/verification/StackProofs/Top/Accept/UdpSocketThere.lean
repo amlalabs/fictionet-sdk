@@ -65,7 +65,8 @@ theorem ProgramOf.udp_unheld (program : ProgramOf o s before g r)
 
 /-- The slot of a bound socket is the row that the handle selects. -/
 theorem ProgramOf.udp_slot (program : ProgramOf o s before g r) (minted : handle.tag ≠ 0#u64) {slot : Usize}
-    {port : U16} (at_ : UdpSocketAt p.udp before.sockets.udp handle at_row entry row) (bound : g.port handle = some (slot, port)) :
+    {port : U16} (at_ : UdpSocketAt p.udp before.sockets.udp handle at_row entry row)
+    (bound : g.port handle = some (slot, port)) :
     at_row = slot :=
   UScalar.eq_of_val_eq (at_.place.trans ((program.udp handle entry (at_.named minted)).slot slot port bound).symm)
 

@@ -18,7 +18,8 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g 
 
 private theorem waits (stands : StandsWith o s n before m g r) (names : UdpNamesHeld before g)
     (minted : handle.tag ≠ 0#u64)
-    (ran : sockets.udp_calls.UdpSockets.status p.udp before.sockets.udp handle = ok (.Ok status)) {slot : Usize} {port : U16}
+    (ran : sockets.udp_calls.UdpSockets.status p.udp before.sockets.udp handle = ok (.Ok status))
+    {slot : Usize} {port : U16}
     (bound : g.port handle = some (slot, port)) {octets : List U8} {from_ : sockets.udp.UdpTo}
     (may : ReceivableDatagram s r slot octets from_) :
     status.can_recv = true ∧ octets.length ≤ status.recv_queue.val := by

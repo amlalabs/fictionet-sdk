@@ -39,7 +39,8 @@ private theorem unused_udp {sends : List Datagram} {calls : List UdpCall} {addre
   split at tells
   all_goals first
     | grind [Program.withoutUdp, QueuedAs]
-    | (casesm ProgramCall <;> first | (cases tcp; done) | (cases own; done) | (casesm* core.result.Result _ _, _ × _, Bool <;> grind))
+    | (casesm ProgramCall <;> first | (cases tcp; done) | (cases own; done)
+      | (casesm* core.result.Result _ _, _ × _, Bool <;> grind))
 
 /-- What a call that is not on a UDP socket sent. -/
 private theorem no_sends {sends : List Datagram} {calls : List UdpCall} {addressing : iface.Addressing}
@@ -56,7 +57,9 @@ theorem UdpUnused.step {tcpNow : Nat} (before : UdpUnused g r) (tells : Tells o 
   change told.udps = [] ∧ (told.port = fun _ => none) ∧ acceptedIn (r.udpLog ++ more.udpLog) = []
   suffices all : g.udpRows = [] ∧ told.udps = [] ∧ (told.port = fun _ => none) ∧ acceptedIn more.udpLog = [] by
     obtain ⟨old, udps, ports, sends⟩ := all
-    exact ⟨udps, ports, by rw [acceptedIn, List.filterMap_append]; exact List.append_eq_nil_iff.mpr ⟨(before old).2.2, sends⟩⟩
+    exact ⟨udps, ports, by
+      rw [acceptedIn, List.filterMap_append]
+      exact List.append_eq_nil_iff.mpr ⟨(before old).2.2, sends⟩⟩
   cases onT : onTcp now.call with
   | true =>
     obtain ⟨rows, udps, ports⟩ := same_tcp onT tcp
