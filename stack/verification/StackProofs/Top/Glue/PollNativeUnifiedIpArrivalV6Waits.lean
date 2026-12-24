@@ -23,7 +23,7 @@ theorem IpNativeUnifiedAt.v6_control_waits
     {now : U64} {p : Bytes} {b : Whole.Below}
     {s1 : StackDriven.IpState R MB} {q1 : Whole.State} {pre : List IpNativeRoutedEv}
     (prelude : UnifiedV6ArrivalPrelude c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ s l st now s1 q1 pre)
-    (after : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ pre) { st with q := { q1 with six := st.q.six } })
+    (after : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ pre) { st with q := q1 })
     (control : Whole.controlOnly (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host p) [] b) :
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).controlOnly (l ++ pre) b := by
   refine ipNativeRoutedRfc_controlOnly.2 fun reached runs => ?_
@@ -31,16 +31,13 @@ theorem IpNativeUnifiedAt.v6_control_waits
   have sameAnyIp : reached.anyIp = st.anyIp :=
     (ipNativeRoutedRuns_settings runs).1.trans (ipNativeRoutedRuns_settings after).1.symm
   have taken := (takenAt6_packet (st := { st with q := q1 }) prelude.inv (by rw [atSt.cfgBase])
-    atSt.routes6Eq p).of_same (st' := reached) sameAnyIp sameRoutes (by
-      rw [sameSix]
-      exact atSt.inv.six.held.trans prelude.inv.six.held.symm)
+    atSt.routes6Eq p).of_same (st' := reached) sameAnyIp sameRoutes (by rw [sameSix])
   refine ⟨_, fun d named => ⟨s1.host.now, prelude.clock, (taken.takes d named).1⟩, ?_⟩
-  rw [ipNativeRoutedRuns_hostConfig_det runs after,
-    show ({ st with q := { q1 with six := st.q.six } } : IpEvolvedState).hostConfig c₀ = st.hostConfig c₀
-      from IpEvolvedState.hostConfig_of_now (q := st.q) rfl
-        (prelude.inv.loopback.trans atSt.inv.shadowRouted.loopback.symm)
-        (prelude.inv.timeout4.trans atSt.inv.shadowRouted.timeout4.symm)
-        (prelude.inv.gateway4.trans atSt.inv.shadowRouted.gateway4.symm), atSt.hostConfig_eq]
+  rw [ipNativeRoutedRuns_hostConfig_det runs after]
+  unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
+  rw [atSt.addrs4Eq, hostsOfConfig_now atSt.cfgBase prelude.inv.six
+    (prelude.inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase)))
+    prelude.inv.loopback prelude.inv.timeout4]
   exact control
 
 #print axioms IpNativeUnifiedAt.v6_control_waits

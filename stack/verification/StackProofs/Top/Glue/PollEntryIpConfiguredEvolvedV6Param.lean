@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredPaths6
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
+import StackProofs.Top.Glue.PollNativeOwedHop6
 import IpLayer.Lemmas.V6.Send.V6Parameter
 
 /-! Unconditional `v6.parameter` directly on `IpEvolvedInv` with arbitrary live
@@ -51,7 +52,8 @@ theorem v6_parameter_from
             LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv)) ∧
           TakenStep wide (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
             (.reject6 now.val (wire p.val) (IpLayerV4.castOf cast != .unicast) err owe) q' ∧
-          IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q') ∨
+          IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q' ∧
+          ∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 (redirOf s.host) s.host.now.val sg6 f) ∨
         (h' = s.host ∧ s.host.icmp.len.val = s.host.icmp.count.val)) := by
   let mem := StackEffect.Tx.ipMem R MB
   let a : Ipv6Arrival := ⟨wire p.val, IpLayerV4.castOf cast != .unicast, false, false⟩
@@ -195,7 +197,8 @@ theorem v6_parameter_from
               (∀ gw, sg6' = some gw → ∃ dst6, LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv)) ∧
               TakenStep wide (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6') ipChoices q
                 (.reject6 now.val (wire p.val) (IpLayerV4.castOf cast != .unicast) err owe) q' ∧
-              IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h'_ } q') ∨
+              IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h'_ } q' ∧
+              ∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 (redirOf s.host) s.host.now.val sg6' f) ∨
             (h'_ = s.host ∧ s.host.icmp.len.val = s.host.icmp.count.val)) := by
       intro h' sg6 hroute hpar hcore' hr4' hr6' hl6u' hlast howes' hcnt' hsz' hlim' hwhy
       have herr' : Ipv6HasError (protocolConfig6 (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6)) (wire p.val) err := herr
@@ -216,7 +219,7 @@ theorem v6_parameter_from
         · right; exact ⟨rfl, haddr, Or.inr hnoroute⟩
       have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.now_eq]; omega
       have hinv' := ipEvolvedInv_of_hostSameCore hinv h' hcore' hr4' hr6' hl6u' rfl howes' hcnt' hsz' hinv.owedWire hlim' hlimNow'
-      exact ⟨h', hpar, hcore', hr4', hr6', hl6u', Or.inl ⟨none, sg6, q, hroute, hstep, hinv'⟩⟩
+      exact ⟨h', hpar, hcore', hr4', hr6', hl6u', Or.inl ⟨none, sg6, q, hroute, hstep, hinv', nofun⟩⟩
     have hcall_report : ¬ carriesIcmp6ErrorOrRedirect a →
         v6.parameter mem s.host now cast p problem =
           v6.report mem s.host now cast (Array.make 3#usize [inv, emp, emp]) rep →
@@ -226,7 +229,8 @@ theorem v6_parameter_from
               (∀ gw, sg6 = some gw → ∃ dst6, LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv)) ∧
               TakenStep wide (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
                 (.reject6 now.val (wire p.val) (IpLayerV4.castOf cast != .unicast) err owe) q' ∧
-              IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q') ∨
+              IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q' ∧
+              ∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 (redirOf s.host) s.host.now.val sg6 f) ∨
             (h' = s.host ∧ s.host.icmp.len.val = s.host.icmp.count.val)) := by
       intro hncar hpar_eq
       obtain ⟨h', owe, hrep_ok, hcore', hr4', hr6', hl6u', hlast, howes', hcnt', hsz', hlim', hroute, hpost⟩ :=
@@ -360,8 +364,11 @@ theorem v6_parameter_from
         · exact hnone_step h' none (fun _ h => by cases h) hrep_ok hcore' hr4' hr6' hl6u' hlast (by simpa using howes') hcnt' hsz' (by simpa using hlim')
             (Or.inr (Or.inr (Or.inl hnot_rl)))
       | some f =>
-        obtain ⟨hs_nz, hs_nl, hs_nm, hallow, hrl', _, hflen, hftos, hftc, hfdst_f, _, hsrc_a,
+        obtain ⟨hs_nz, hs_nl, hs_nm, hallow, hrl', _, hflen, hftos, hftc, hfdst_f, howed, hsrc_a,
           pk, x, hx_eq, henc, hmay, _, htail, hi_enc⟩ := hpost
+        have hrouted : RoutedFrame6 c e4 e6 r6 g4 g6 (redirOf s.host) s.host.now.val sg6 f :=
+          .of_encodes hinv (henc Ipv6Walk.C (fun _ => rfl)) (hfdst_f.trans
+            (Nat.mod_eq_of_lt (IpLayerWire.beNat_lt _ 8 16)).symm) howed
         rw [hinv_src] at hs_nz hs_nl hs_nm hfdst_f
         rw [hinv_dst] at hallow hsrc_a
         dsimp only [rep] at hx_eq hallow; subst hx_eq
@@ -386,7 +393,8 @@ theorem v6_parameter_from
             · exact hinv.owedWire g hg
             · exact ⟨hflen, hftos⟩)
           (by simpa [q', Whole.State.owe] using hlim') hlimNow'
-        exact ⟨h', hrep_ok, hcore', hr4', hr6', hl6u', Or.inl ⟨some f, sg6, q', fun gw hgw => ⟨srcU.bv, (hroute gw hgw).2⟩, hstep, hinv'⟩⟩
+        exact ⟨h', hrep_ok, hcore', hr4', hr6', hl6u', Or.inl ⟨some f, sg6, q',
+          fun gw hgw => ⟨srcU.bv, (hroute gw hgw).2⟩, hstep, hinv', fun _ same => by cases same; exact hrouted⟩⟩
     have hpar_eval_fn : ∀ (o : Option (U8 × Usize)),
         fictionet_proto_ip.ipv6.upper_skipping_ah inv fixed.next_header v6.HEADER = ok o →
         v6.parameter mem s.host now cast p problem =
@@ -514,7 +522,8 @@ theorem v6_parameter_evolved
             LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv)) ∧
           Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
             (.reject6 now.val (wire p.val) (IpLayerV4.castOf cast != .unicast) err owe) q' ∧
-          IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q') ∨
+          IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q' ∧
+          ∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 (redirOf s.host) s.host.now.val sg6 f) ∨
         (h' = s.host ∧ s.host.icmp.len.val = s.host.icmp.count.val)) :=
   v6_parameter_from s q now cast p problem err hinv hnow_eq h40 hv6 haddr herr hcode_le hrep_eq hgrp_iff
 

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.ControlArrivals
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalHeld
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Gather
 import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
@@ -28,6 +29,12 @@ def arrivalEv6 (ev : Whole.Ev) (t : U64) (address : Option U128) (sg6 : Option U
   match address with
   | none => routedEv6 ev t.val sg6
   | some d => .evolved (.taken ev t { v6 := some d } none sg6)
+
+/-- The event of an arrival names the address taken in, and holds the event of the rules. -/
+theorem arrivalEv6_reading (ev : Whole.Ev) (t : U64) (address sg6 : Option U128) :
+    StackAccept.wholeEvent (arrivalEv6 ev t address sg6) = some ev ∧
+      StackAccept.takenIn (arrivalEv6 ev t address sg6) = { v6 := address } := by
+  cases address <;> cases sg6 <;> exact ⟨rfl, rfl⟩
 
 /-- The event shows what the model step shows, whatever was taken in. -/
 theorem arrivalEv6_reads (ev : Whole.Ev) (t : U64) (address : Option U128) (sg6 : Option U128) :

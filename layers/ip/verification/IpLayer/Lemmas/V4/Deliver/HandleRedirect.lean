@@ -9,6 +9,7 @@ import IpLayer.Lemmas.SpecFields.HostPaths
 import IpLayer.Lemmas.SpecFields.HostRules
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Lemmas.Host.RedirStands
+import IpLayer.Lemmas.Arrive.HostMoves
 
 /-! # IP layer proofs: V4 Deliver
 
@@ -656,3 +657,19 @@ theorem handle_redirect_spec
             rerouted := hrerouted, inv := hinv', limit_last := rfl, now_kept := rfl }⟩
 
 end IpLayerV4
+
+/-! ### What these calls may do to the host -/
+
+namespace IpLayerMoves
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem v4_handle_redirect_moves {sender : U32} {message : Slice U8}
+    (ran : v4.handle_redirect mem h sender message = ok h') : HostMoves now h h' := by
+  walk ran h'
+  unfold v4.handle_redirect
+  answer_steps <;> exact .same rfl rfl ⟨rfl, rfl⟩
+
+end IpLayerMoves

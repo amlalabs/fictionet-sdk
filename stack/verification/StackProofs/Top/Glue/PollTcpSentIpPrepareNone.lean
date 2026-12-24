@@ -23,7 +23,7 @@ private theorem reasm_free_slots {r r' : reasm.Reassembly (IpArena R MB) (Array 
     (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)} {at_ : Usize}
     (hfree : reasm.Reassembly.free (ipMem R MB) r at_ = ok r') :
     (∃ sl', r'.slots.val[at_.val]? = some sl' ∧ sl'.phase = .Free) ∧
-    (∀ j, j ≠ at_.val → r'.slots.val[j]? = r.slots.val[j]?) := by
+    (∀ j, j ≠ at_.val → r'.slots.val[j]? = r.slots.val[j]?) ∧ r'.count = r.count := by
   unfold reasm.Reassembly.free at hfree
   obtain ⟨_, _, hfree⟩ := Library.bind_ok_inv hfree
   obtain ⟨_, _, hfree⟩ := Library.bind_ok_inv hfree
@@ -63,7 +63,7 @@ private theorem reasm_free_slots {r r' : reasm.Reassembly (IpArena R MB) (Array 
       r.slots.val.set at_.val { x with phase := .Free } :=
     (written _ hrowLen).trans hrowVals
   have hltArr : at_.val < r.slots.val.length := by rw [← vals]; exact hlt
-  refine ⟨⟨{ x with phase := .Free }, ?_, rfl⟩, ?_⟩
+  refine ⟨⟨{ x with phase := .Free }, ?_, rfl⟩, ?_, rfl⟩
   · change (back2 (s2.set at_ { x with phase := .Free })).val[at_.val]? = _
     rw [hval, List.getElem?_set_self hltArr]
   · intro j hne
@@ -75,25 +75,20 @@ private theorem expire_loop_never_unfrees {now : U64} :
       Ip.expire_loop (ipMem R MB) s now at_ = ok res →
       ∀ (j : Nat) (sl : reasm.Slot), s.reasm.slots.val[j]? = some sl → sl.phase = .Free →
         ∃ sl' : reasm.Slot, res.2.2.1.val[j]? = some sl' ∧ sl'.phase = .Free := by
-  apply Ip.expire_loop.fixpoint_induct (ipMem R MB) now
-    (motive := fun loop => ∀ s at_ res, loop s at_ = ok res →
-      ∀ (j : Nat) (sl : reasm.Slot), s.reasm.slots.val[j]? = some sl → sl.phase = .Free →
-        ∃ sl' : reasm.Slot, res.2.2.1.val[j]? = some sl' ∧ sl'.phase = .Free)
-  · intro chain hchain s at_ res hrun j sl hsl hph
-    exact Loop.answers_admissible2 (fun s at_ res =>
-      ∀ (j : Nat) (sl : reasm.Slot), s.reasm.slots.val[j]? = some sl → sl.phase = .Free →
-        ∃ sl' : reasm.Slot, res.2.2.1.val[j]? = some sl' ∧ sl'.phase = .Free)
-      chain hchain s at_ res hrun j sl hsl hph
-  · intro loop ih s at_ res hrun j sl hsl hph
-    dsimp only at hrun
+  intro s at_
+  induction left : s.reasm.count.val - at_.val using Nat.strong_induction_on generalizing s at_ with
+  | _ left_ ih =>
+    intro res hrun j sl hsl hph
+    rw [Ip.expire_loop] at hrun
     split at hrun
-    · obtain ⟨b, _, hrun⟩ := Library.bind_ok_inv hrun
+    · rename_i hlt
+      obtain ⟨b, _, hrun⟩ := Library.bind_ok_inv hrun
       obtain ⟨s1, hs1, hrun⟩ := Library.bind_ok_inv hrun
-      obtain ⟨at1, _, hrun⟩ := Library.bind_ok_inv hrun
-      have hs1Free : ∃ sl1, s1.reasm.slots.val[j]? = some sl1 ∧ sl1.phase = .Free := by
+      obtain ⟨at1, hat1, hrun⟩ := Library.bind_ok_inv hrun
+      have hs1Free : (∃ sl1, s1.reasm.slots.val[j]? = some sl1 ∧ sl1.phase = .Free) ∧ s1.reasm.count = s.reasm.count := by
         cases b with
         | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hs1; subst hs1; exact ⟨sl, hsl, hph⟩
+          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hs1; subst hs1; exact ⟨⟨sl, hsl, hph⟩, rfl⟩
         | true =>
           simp only [↓reduceIte] at hs1
           unfold Ip.end_slot at hs1
@@ -104,12 +99,16 @@ private theorem expire_loop_never_unfrees {now : U64} :
           obtain ⟨_, _, hs1⟩ := Library.bind_ok_inv hs1
           obtain ⟨r', hr', hs1⟩ := Library.bind_ok_inv hs1
           cases Library.ok_inj hs1
-          obtain ⟨hAt, hNe⟩ := reasm_free_slots hr'
+          obtain ⟨hAt, hNe, hcount⟩ := reasm_free_slots hr'
+          refine ⟨?_, hcount⟩
           by_cases hja : j = at_.val
           · subst hja; exact hAt
           · rw [hNe j hja]; exact ⟨sl, hsl, hph⟩
-      obtain ⟨sl1, hsl1, hph1⟩ := hs1Free
-      exact ih s1 at1 res hrun j sl1 hsl1 hph1
+      obtain ⟨⟨sl1, hsl1, hph1⟩, hcount⟩ := hs1Free
+      have next : at1.val = at_.val + 1 := by
+        have := Library.add_val hat1; have h1v : (1#usize).val = 1 := rfl; omega
+      have inside : at_.val < s.reasm.count.val := hlt
+      exact ih _ (by rw [hcount]; omega) s1 at1 rfl res hrun j sl1 hsl1 hph1
     · cases Library.ok_inj hrun; exact ⟨sl, hsl, hph⟩
 
 private theorem expire_loop_eq_slots_noop {now : U64} :

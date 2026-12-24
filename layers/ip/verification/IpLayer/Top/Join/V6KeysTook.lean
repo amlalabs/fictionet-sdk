@@ -9,10 +9,9 @@ import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # An IPv6 reassembly of a run started with an IPv6 packet from below
 
-Only `frag6` and `evictReasm6` put an IPv6 key in the reassembly table, and
-each takes an IPv6 packet from below (`TakesV6`). Every other event keeps
-the table's entries, drops some, or (`frag4`, `evictReasm4`) adds an IPv4
-key. So in every state a run of `Whole.whole` reaches, each IPv6
+Only `frag6` puts an IPv6 key in the reassembly table, and it takes an
+IPv6 packet from below (`TakesV6`). Every other event keeps the table's
+entries, drops some, or (`frag4`) adds an IPv4 key. So in every state a run of `Whole.whole` reaches, each IPv6
 reassembly is there because the run took an IPv6 packet from below
 (`runs_v6_key_took`). -/
 
@@ -49,24 +48,6 @@ theorem hostStep_reasm_entry {H : Whole.Hosts} {ch : Whole.Choices} {q0 q1 : Who
     obtain ⟨r', hf⟩ := step_frag6_facts hstep
     intro kr hmem
     rcases hf.next_state with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
-      rw [hq1] at hmem
-      simp only [List.mem_append, List.mem_singleton] at hmem
-      rcases hmem with hmf | rfl
-      · exact Or.inl (List.mem_filter.mp hmf).1
-      · exact Or.inr (Or.inr ⟨p, g, rfl⟩))
-  | evictReasm4 now p link old =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, hq'⟩ := hstep
-    intro kr hmem
-    rcases hq' with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
-      rw [hq1] at hmem
-      simp only [List.mem_append, List.mem_singleton] at hmem
-      rcases hmem with hmf | rfl
-      · exact Or.inl (List.mem_filter.mp hmf).1
-      · exact Or.inr (Or.inl ⟨_, _, _, _, rfl⟩))
-  | evictReasm6 now p g pos fld old =>
-    obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep
-    intro kr hmem
-    rcases hq' with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
       rw [hq1] at hmem
       simp only [List.mem_append, List.mem_singleton] at hmem
       rcases hmem with hmf | rfl
@@ -109,8 +90,14 @@ theorem hostStep_reasm_entry {H : Whole.Hosts} {ch : Whole.Choices} {q0 q1 : Who
   | expireReasm6 _ _ _ =>
     obtain ⟨_, hf⟩ := step_expire_reasm6_facts hstep
     intro kr hm; rw [hf.state_eq] at hm; exact Or.inl (List.mem_filter.mp hm).1
+  | dropFull4 _ _ _ =>
+    have hf := step_drop_full4_facts hstep
+    intro kr hm; rw [hf.state_eq] at hm; exact Or.inl hm
   | recv4 _ _ _ =>
     have hf := step_recv4_facts hstep
+    intro kr hm; rw [hf.state_eq] at hm; exact Or.inl hm
+  | dropFull6 _ _ _ =>
+    obtain ⟨_, hf⟩ := step_drop_full6_facts hstep
     intro kr hm; rw [hf.state_eq] at hm; exact Or.inl hm
   | recv6 _ _ _ =>
     have hf := step_recv6_facts hstep

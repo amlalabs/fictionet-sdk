@@ -9,6 +9,7 @@ import Ipv4Write
 import Ipv4WriteFrag
 import Ipv4Rejoin
 import Ipv6Walk
+import Ipv6DecodeField
 import Ipv6Upper
 import Ipv6Write
 import IcmpChecksum
@@ -62,7 +63,7 @@ def v6Zero : Slice U8 := sl (96#u8 :: List.replicate 39 0#u8) (by simp)
     rcases h with ⟨-, short, -⟩ | ⟨bad, -⟩
     · simp [v6Zero] at short
     · cases bad)
-  (pin := 12291312281222395441)
+  (pin := 1456608849121122390)
 
 /-- Sixteen zero octets: an address. -/
 def zero16 : Std.Array U8 16#usize := Std.Array.make 16#usize (List.replicate 16 0#u8) (by simp)
@@ -218,7 +219,27 @@ def v6Example : Slice U8 :=
     simp [v6Example, Ipv6HasError, v6PacketPayloadLength, v6PayloadLength, be16, beNat, byteAt,
       List.range_succ]
     decide)
-  (pin := 11894231626784536866)
+  (pin := 17421407153401387164)
+
+/-- A fixed header whose Next Header, octet 6, names an ESP (50), and no octet of the ESP. -/
+def v6EspCut : Slice U8 :=
+  sl ([96#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 50#u8, 64#u8] ++ List.replicate 32 0#u8) (by simp)
+
+-- The mutant points at the ESP, octet 40, and not at the octet that names it.
+#rfc_acceptance Ipv6DecodeField.decode_ipsec_field_spec
+  (witness := ⟨v6EspCut, trivial⟩)
+  (mutant ipv6.decode := fun {R} _ _ => ok (.Err (.IpsecMalformed 40#usize 40#usize)))
+  (refutes := fun claim => by
+    have h := claim v6EspCut
+    rw [WP.spec_ok] at h
+    have field := h _ _ rfl
+    have first : (ipv6Walk ⟨fun _ => false, fun _ => true, fun _ => 0⟩
+        (List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) v6EspCut.val)).exts.length = 0 := by
+      simp only [v6EspCut, sl_val]
+      decide +kernel
+    rw [List.eq_nil_of_length_eq_zero first] at field
+    simp at field)
+  (pin := 1907606436857299727)
 
 #rfc_acceptance Ipv6Upper.ipv6_upper
   (witness := ⟨v6Example, 58#u8, 40#usize, 50, by simp [v6Example, Slice.length]⟩)
@@ -293,7 +314,7 @@ def forty : Slice U8 := sl (List.replicate 40 0#u8) (by simp)
     have h := claim plain forty v6Out
     rw [WP.spec_ok] at h
     exact h.2 ⟨by simp [forty, Slice.length], by simp [forty, Slice.length], by decide⟩)
-  (pin := 15800100768898979163)
+  (pin := 5850821908755627315)
 
 #rfc_acceptance Ipv6Write.ipv6_fixed_read
   (witness := ⟨plain, v6Zero, trivial⟩)
@@ -306,7 +327,7 @@ def forty : Slice U8 := sl (List.replicate 40 0#u8) (by simp)
     · revert bad
       simp [v6Zero, Ipv6HasError, v6Version, byteAt]
       decide)
-  (pin := 6577410449907333795)
+  (pin := 9730540005779857984)
 
 #rfc_acceptance Ipv6Write.ipv6_ecn_read
   (witness := ⟨v6Zero, by simp [v6Zero, Slice.length], trivial⟩)
@@ -560,7 +581,7 @@ def zeroPacket6 : ipv6.Packet :=
     rw [WP.spec_ok] at h
     obtain ⟨e, he⟩ := h.1 ⟨.truncated, Or.inl (by simp), rfl⟩
     cases he)
-  (pin := 8125161544941108282)
+  (pin := 17828036035010251232)
 
 #rfc_acceptance Ipv4Deliver.ipv4_deliver_decode
   (witness := ⟨sl [], trivial⟩)
@@ -631,7 +652,7 @@ def fragmentPacket6 (p : Slice U8) : ipv6.Packet :=
       (if IpAcceptanceFacts.frag6bS.length = 56 then (1#u128) else 0#u128) at hs
     rw [e1, e2] at hs
     exact absurd hs (by decide))
-  (pin := 3731809224830960913)
+  (pin := 1131941594914660662)
 
 /-- Forty-four octets: an IPv6 header (Payload Length 4, Next Header 58, Hop
 Limit 64, both addresses zero) and the first four octets of an ICMPv6

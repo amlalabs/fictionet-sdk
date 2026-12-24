@@ -84,7 +84,7 @@ theorem native_v4_echo_routed
     (by rw [none_, hostConfigTaking_none]; exact haddr) (native_local4_facts hinv.cfgOk h.destination hloc_d)
     hhl htl hsrc hdst d_m hdm hdm_pay h8 hcv ht8 hmean_echo t
   rw [none_] at outcome
-  refine ⟨h', run, limit, now, redirect, outcome.imp_right fun ⟨act, owe, answer, inv⟩ =>
+  refine ⟨h', run, limit, now, redirect, outcome.imp_right fun ⟨act, owe, answer, inv, _⟩ =>
     ⟨act, owe, _, fun gw is_ => ⟨h.source.bv, ?_⟩, by rw [hostConfigTaking_none] at answer; exact answer, inv⟩⟩
   have found := selectRoute4_longest_prefix s.host.routes4.to_slice s.host.routes4_len h.source s.host.now
   have table : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by

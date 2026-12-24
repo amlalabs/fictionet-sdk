@@ -4,7 +4,6 @@ public import FictionetLayerIp.Groups.v4_slot_for
 import all FictionetLayerIp.Groups.v4_slot_for
 public import FictionetLayerIpCounted.reasm_Reassembly_find_loop
 public import FictionetLayerIpCounted.reasm_Reassembly_open
-public import FictionetLayerIpCounted.v4_evict_for
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -52,12 +51,7 @@ def v4.slot_for
     if b
     then _root_.Counted.C.pure (gathered.count, gathered)
     else _root_.Counted.C.pure (found, gathered)
-  else
-    let («at», gathered1) ←
-      reasm.Reassembly.open memoryMemoryInst gathered key now timeout_ms
-    if «at» < gathered1.count
-    then _root_.Counted.C.pure («at», gathered1)
-    else v4.evict_for memoryMemoryInst gathered1 key now timeout_ms
+  else reasm.Reassembly.open memoryMemoryInst gathered key now timeout_ms
 
 theorem v4.slot_for.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -75,7 +69,6 @@ theorem v4.slot_for.up
     Up (fictionet_layer_ip.v4.slot_for memoryMemoryInst gathered key now timeout_ms) (v4.slot_for memoryMemoryInst gathered key now timeout_ms) := by
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.find.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.open.up
-  have := @fictionet_layer_ip.Counted.v4.evict_for.up
   unfold fictionet_layer_ip.v4.slot_for v4.slot_for
   count_walk
 
@@ -95,7 +88,6 @@ theorem v4.slot_for.down
     Down (fictionet_layer_ip.v4.slot_for memoryMemoryInst gathered key now timeout_ms) (v4.slot_for memoryMemoryInst gathered key now timeout_ms) := by
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.find.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.open.down
-  have := @fictionet_layer_ip.Counted.v4.evict_for.down
   unfold fictionet_layer_ip.v4.slot_for v4.slot_for
   count_walk
 

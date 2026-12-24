@@ -119,6 +119,8 @@ theorem ipNativeUnifiedAt_owed_unsent
     lt1280NoV6 := fun hLt => by rw [hSix']; exact related.lt1280NoV6 hLt
     v6_entries := by show ReasmV6Inv _ nextSh.q.reasm; rw [hReasm']; exact related.v6_entries
     kept := hKept
+    control := related.control.step step
+    errors := related.errors_after
     now_eq := by
       rw [hNowEq, related.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
     aged := by show nextSh.q.aged = s'.host.now.val; rw [hAged', hNowEq]; exact related.aged }, by show nextSh.q.owed = rest; rw [stateEq], hAt,

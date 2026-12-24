@@ -394,8 +394,6 @@ public import FictionetLayerIp.Groups.v6_reassembled
 public import FictionetLayerIp.Groups.v6_REASSEMBLY_MS
 public import FictionetLayerIp.Groups.reasm_Reassembly_first_free_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_open
-public import FictionetLayerIp.Groups.reasm_Reassembly_oldest_loop
-public import FictionetLayerIp.Groups.v4_evict_for
 public import FictionetLayerIp.Groups.v4_slot_for
 public import FictionetLayerIp.Groups.reasm_Reassembly_mark_ecn
 public import FictionetLayerIp.Groups.reasm_Reassembly_ends
@@ -410,6 +408,7 @@ public import FictionetLayerIp.Groups.reasm_Placed
 public import FictionetLayerIp.Groups.reasm_Reassembly_abandon
 public import FictionetLayerIp.Groups.v6_gather
 public import FictionetLayerIp.Groups.v6_icmp
+public import FictionetLayerIp.Groups.v6_asks_echo
 public import FictionetLayerIp.Groups.v6_deliver
 public import FictionetLayerIp.Groups.v6_ends
 public import FictionetLayerIp.Groups.v6_source_ok

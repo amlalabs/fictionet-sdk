@@ -1,7 +1,10 @@
+import IpLayer.Lemmas.V6.Silence
 import IpLayer.Lemmas.V6.Icmp.V6MessageOf
 import IpLayer.Lemmas.V6.Icmp.V6Transport
 import IpLayer.Lemmas.V6.Reasm.ReasmNotAccOfDecodeErr
 import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
+import IpLayer.Lemmas.Arrive.HostMoves
+import IpLayer.Top.Join.OwedSameLimit4
 
 /-! # IPv6 reassembly (`v6.held`, `v6.timed_out`, `v6.reassembled`)
 
@@ -50,78 +53,38 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
   obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode unit)
   cases dec with
   | Err refusal =>
-    have hnot_acc := reasm_not_acc_of_decode_err c e4 e6 g4 g6 (wire unit.val) refusal (by cases refusal <;> exact hdec_spec)
+    have hnot_acc := reasm_not_acc_of_decode_err c e4 e6 g4 g6 (wire unit.val) refusal
+      (by cases refusal <;> exact hdec_spec)
     refine ⟨none, by unfold v6.held; rw [hdec_ok, bind_ok], fun _ => ⟨?_, ?_⟩⟩
-    · rintro ⟨pr, pos, ha, _, h50, h51, _⟩; rcases hnot_acc pr pos ha with rfl | rfl <;> contradiction
-    · intro pos ha; exfalso; rcases hnot_acc 58 pos ha with h | h <;> omega
+    · rintro ⟨pr, pos, ha, _⟩; exact hnot_acc pr pos ha
+    · intro pos ha; exact absurd ha (hnot_acc 58 pos)
   | Ok h =>
-    obtain ⟨m, hmean, hmtail, hend_eq, hsrc_eq, hdst_eq, hlim_at⟩ := hdec_spec
+    have shown := Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper unit
+    rw [hdec_ok, WP.spec_ok, ← wire_eq] at shown
+    obtain ⟨hcw_eq, len, hfit, version, hend_eq, hsrc_eq, hdst_eq, -, hlim_at⟩ := shown
     have hcond : (wire unit.val).length ≥ 40 ∧ (wire unit.val).length ≥ 40 + v6PacketPayloadLength (wire unit.val) ∧
-        v6Version (wire unit.val) = 6 := by
-      unfold ipv6Meaning at hmean
-      by_contra hc
-      have hneg : ¬ ((List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val).length ≥ 40 ∧
-          (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val).length ≥
-            40 + v6PacketPayloadLength (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) ∧
-          v6Version (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) = 6) := hc
-      rw [v6_if_f hneg] at hmean; cases hmean
-    have hfit : limit6 (wire unit.val) ≤ (wire unit.val).length := hcond.2.1
-    have hno_mj : ¬ (v6PayloadLength (wire unit.val) = 0 ∧ v6NextHeader (wire unit.val) = nhHopByHop ∧
-        v6ValidJumboField (wire unit.val) = none) := by
-      intro hmj
-      have hcond' : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val).length ≥ 40 ∧
-          (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val).length ≥
-            40 + v6PacketPayloadLength (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) ∧
-          v6Version (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) = 6 := hcond
-      have hmj' : v6PayloadLength (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) = 0 ∧
-          v6NextHeader (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) = nhHopByHop ∧
-          v6ValidJumboField (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) = none := hmj
-      unfold ipv6Meaning ipv6Walk at hmean; rw [v6_if_t hcond', v6_if_t hmj'] at hmean
-      by_cases h42 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val).length < 42
-      · rw [v6_if_t h42] at hmean; cases hmean
-      · rw [v6_if_f h42] at hmean
-        by_cases h48 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val).length <
-            48 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) 41
-        · rw [v6_if_t h48] at hmean; cases hmean
-        · rw [v6_if_f h48] at hmean; dsimp only at hmean
-          cases hws : (walkOptions { recognizesOption := fun _ => false, recognizesUpper := fun _ => true, upperHeaderLen := fun _ => 0 }
-              true 40 0 42 (slice (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) 42
-              (6 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) 41))).stop <;>
-            (rw [hws] at hmean; cases hmean)
-    have hcw_eq : (ipv6Walk Ipv6Walk.C (wire unit.val)).result = .ok m.tail := by
-      unfold ipv6Meaning at hmean
-      have hcond' : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val).length ≥ 40 ∧
-          (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val).length ≥
-            40 + v6PacketPayloadLength (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) ∧
-          v6Version (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) = 6 := hcond
-      rw [v6_if_t hcond'] at hmean
-      cases hw : (ipv6Walk Ipv6Walk.C (wire unit.val)).result with
-      | error _ =>
-        change (match (ipv6Walk Ipv6Walk.C (wire unit.val)).result with | Except.ok _ => _ | Except.error _ => none) = some m at hmean
-        rw [hw] at hmean; cases hmean
-      | ok t =>
-        change (match (ipv6Walk Ipv6Walk.C (wire unit.val)).result with | Except.ok _ => _ | Except.error _ => none) = some m at hmean
-        rw [hw] at hmean; simp only [Option.some.injEq] at hmean; rw [← hmean]
-    have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 (wire unit.val) hfit hno_mj hcond.1 hcond.2.2 hlim_at
+        v6Version (wire unit.val) = 6 := ⟨len, hfit, version⟩
+    have hfit : limit6 (wire unit.val) ≤ (wire unit.val).length := hfit
+    have hno_mj := (decode_walk_ok unit h hdec_ok).no_missing_jumbo
+    have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 (wire unit.val) hfit hno_mj len version hlim_at
     cases htl : h.tail with
     | Ipsec pr_i at_i =>
       have hcw_i : (ipv6Walk Ipv6Walk.C (wire unit.val)).result = .ok (.ipsec pr_i.val at_i.val) := by
-        rw [hcw_eq, hmtail, htl]
-      obtain ⟨h5051, hwk⟩ := hto_wf.ipsec pr_i.val at_i.val hcw_i
+        rw [htl] at hcw_eq; exact hcw_eq
+      obtain ⟨_, hwk⟩ := hto_wf.ipsec pr_i.val at_i.val hcw_i
       refine ⟨none, by unfold v6.held; rw [hdec_ok, bind_ok]; dsimp only; rw [htl], fun _ => ⟨?_, ?_⟩⟩
-      · rintro ⟨pr, pos, ha, _, h50, h51, _⟩
-        have hw := ha.2.2; rw [hwk] at hw; injection hw with hp _; rcases h5051 with h5051 | h5051 <;> omega
-      · intro pos ha; exfalso; have hw := ha.2.2; rw [hwk] at hw; injection hw with hp _; rcases h5051 with h5051 | h5051 <;> omega
+      · rintro ⟨_, _, ha, _⟩; have hw := ha.2.2; rw [hwk] at hw; cases hw
+      · intro _ ha; exfalso; have hw := ha.2.2; rw [hwk] at hw; cases hw
     | NoNext at_n =>
       have hcw_n : (ipv6Walk Ipv6Walk.C (wire unit.val)).result = .ok (.noNext at_n.val) := by
-        rw [hcw_eq, hmtail, htl]
+        rw [htl] at hcw_eq; exact hcw_eq
       have hwk := hto_wf.no_next at_n.val hcw_n
       refine ⟨none, by unfold v6.held; rw [hdec_ok, bind_ok]; dsimp only; rw [htl], fun _ => ⟨?_, ?_⟩⟩
       · rintro ⟨_, _, ha, _⟩; have hw := ha.2.2; rw [hwk] at hw; cases hw
       · intro _ ha; exfalso; have hw := ha.2.2; rw [hwk] at hw; cases hw
     | Fragment at_f =>
       have hcw_f : (ipv6Walk Ipv6Walk.C (wire unit.val)).result = .ok (.fragmentData (at_f.val + 8)) := by
-        rw [hcw_eq, hmtail, htl]
+        rw [htl] at hcw_eq; exact hcw_eq
       obtain ⟨_, _, hwk⟩ := hto_wf.fragment (at_f.val + 8) hcw_f
       refine ⟨none, by unfold v6.held; rw [hdec_ok, bind_ok]; dsimp only; rw [htl], fun _ => ⟨?_, ?_⟩⟩
       · rintro ⟨_, _, ha, _⟩; have hw := ha.2.2; rw [hwk] at hw; cases hw
@@ -146,7 +109,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
         have hlim : h.end.val = limit6 (wire unit.val) := hend_eq
         have hend_le : h.end.val ≤ unit.length := by rw [hlim]; simpa [wire_length] using hfit
         have hcw_ok : (ipv6Walk Ipv6Walk.C (wire unit.val)).result = .ok (.upper pr.val at_.val) := by
-          rw [hcw_eq, hmtail, htl]
+          rw [htl] at hcw_eq; exact hcw_eq
         have hwf_eq := hto_wf.upper pr.val at_.val hcw_ok
         have hacc : Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) pr.val at_.val := ⟨⟨hcond.1, hcond.2.2, hfit⟩, haddr, hwf_eq⟩
         have hcu_at := chainUpperAt_of_walkChain_upper (v6PacketPayloadLength (wire unit.val))
@@ -889,3 +852,23 @@ theorem overwrite_nat2_eq_set45 (l : Bytes) (n : Nat) (h6 : 6 ≤ l.length) :
           congr 1; omega
 
 end IpLayerV6
+
+/-! ### What these calls may do to the host -/
+
+namespace IpLayerMoves
+
+open IpLayerTop
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem v6_timed_out_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (gathered : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (at_ : Usize) :
+    v6.timed_out mem h gathered at_ now =
+      Std.bind (v6.timed_out mem h gathered at_ now) (fun r => ok (withOwedSameLimit4 h r)) := by
+  unfold v6.timed_out
+  frame_steps closing (v6_report_same_limit4 _ _ _ _ _ _)
+
+end IpLayerMoves

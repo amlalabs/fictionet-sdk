@@ -104,7 +104,7 @@ theorem sourced_returns (small : st.ip.host.six.len.val ≤ 8) (bound : Option a
     simp only [run, Std.bind_ok]
     cases answer <;> exact ⟨_, rfl⟩
   | V6 r =>
-    obtain ⟨answer, run⟩ := IpLayerRoutes.source_for6_returns (mem := ipMem R MB) small ⟨_, rfl⟩
+    obtain ⟨answer, run, _⟩ := IpLayerRoutes.source_for6_spec (mem := ipMem R MB) (h := st.ip.host) rfl small
       (core.num.U128.from_be_bytes r)
     simp only [run, Std.bind_ok]
     cases answer <;> exact ⟨_, rfl⟩

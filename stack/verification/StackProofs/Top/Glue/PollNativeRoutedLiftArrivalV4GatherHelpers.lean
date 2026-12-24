@@ -1,12 +1,14 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4GatherReasm
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4FragNonFirst
 import IpLayer.Lemmas.SpecFields.FragEvent4
+import StackProofs.Top.Glue.PollReassemblyDrop
 
 /-! Steps of the native IPv4 gather on the routed native IP invariant: placing a
 fragment in its slot, freeing the slot, and running completion. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
+open IpLayerFrontFitting
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble IpLayerV4 IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
@@ -124,8 +126,9 @@ theorem reasm_free_drop_routed
     (fun k0 r0' hm => hinv.sound k0 r0' (hrest_sub _ hm))
     (fun s0 d0 p0 i0 r0' hm => hinv.v4Live s0 d0 p0 i0 r0' (hrest_sub _ hm))⟩
 
-/-- Body outcome of `v4.fragment` after `expire_key4_routed` has settled any
-expired slot for the fragment's key. `hostOf cM e4M ..` is the host that judged the fragment at the
+/-- Body outcome of `v4.fragment` after the expiry of `expire_key4_routed`: the fragment dropped as it
+is, taken in, with its datagram complete, with its reassembly given up for an overlap, or dropped at a
+full table. `hostOf cM e4M ..` is the host that judged the fragment at the
 clock of its arrival. What it completes is judged again, at the call's clock `t`. -/
 def V4FragBodyRouted
     (c₀ c cM : Config) (e4 e4M : List Cidr4) (e6 : List Cidr6)
@@ -140,22 +143,25 @@ def V4FragBodyRouted
   (a = .Done ∧ s' = s ∧
     Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.recv4 (wire p.val) (castOf link) .none) q) ∨
   (a = .Done ∧ s'.host.now.val = t ∧
-    ∃ ev1 q1, Whole.Frag4Ev t (wire p.val) (castOf link) ev1 ∧
-      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q ev1 q1 ∧
+    ∃ q1, Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1 ∧
       ((IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧
           q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧ q1.paths = q.paths ∧ redirOf s'.host = redirOf s.host) ∨
-       (∃ ev2 q2, V4SilentRouted c₀ c e4 e6 r4 r6 g4 g6 s s' q1 q2 t ev2 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm ∧
+       (∃ drops left ev2 q2, RoomMade (hostOf c e4 e6 g4 g6) t c.path_mtu_expiry_ms.2 q1 drops left
+            (RingRefusesRouted (hostOf c e4 e6 g4 g6) { q1 with owed := left } ev2) ∧
+          V4SilentRouted c₀ c e4 e6 r4 r6 g4 g6 s s' { q1 with owed := left } q2 t ev2 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm ∧
           q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧ q1.paths = q.paths))) ∨
   (a = .Held ∧ s'.host.now.val = t ∧
-    ∃ ev1 q1, Whole.Frag4Ev t (wire p.val) (castOf link) ev1 ∧
-      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q ev1 q1 ∧
+    ∃ q1, Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1 ∧
       Nonempty (V4HeldRouted c e4 e6 r4 r6 g4 g6 s' q1) ∧
       ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧
       q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧ q1.paths = q.paths ∧ redirOf s'.host = redirOf s.host) ∨
   (a = .Done ∧ s'.host.now.val = t ∧
     ∃ q', Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.discardOverlap4 t (wire p.val) (castOf link)) q' ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧
-      q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6 ∧ q'.paths = q.paths ∧ redirOf s'.host = redirOf s.host)
+      q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6 ∧ q'.paths = q.paths ∧ redirOf s'.host = redirOf s.host) ∨
+  (a = .Done ∧ s'.host.now.val = t ∧
+    Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.dropFull4 t (wire p.val) (castOf link)) q ∧
+    IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q ∧ redirOf s'.host = redirOf s.host)
 
 /-- Run `reasm.Reassembly.complete` and (when complete) `v4_reassembled_routed`. -/
 theorem v4_frag_finish_routed
@@ -181,11 +187,10 @@ theorem v4_frag_finish_routed
       ∃ (hvlc : atIdx.val < ssc.val.length),
         (ssc.val[atIdx.val]'hvlc).phase = .Gathering ∧ (ssc.val[atIdx.val]'hvlc).key = key ∧
         SlotMatches cfg r_cur.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'hvlc) k r_new)
-    (ev0 : Whole.Ev) (hev0 : Whole.Frag4Ev t (wire p.val) (castOf link) ev0)
     (hstep1 : (¬ ∃ n z', Finished r_new n z') →
-      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q ev0 { q with reasm := rest ++ [(k, r_new)] })
+      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) { q with reasm := rest ++ [(k, r_new)] })
     (hstep1_held : (∃ n z', Finished r_new n z') →
-      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q ev0 { q with reasm := rest ++ [(k, r_new)], held := some k }) :
+      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) { q with reasm := rest ++ [(k, r_new)], held := some k }) :
     let host_eff := { s.host with now := eff }
     ∃ a s',
       (do
@@ -223,7 +228,7 @@ theorem v4_frag_finish_routed
           · exact hle)
         (fun hc => absurd (hb3_iff.mpr hc) (by simp))
     refine ⟨.Done, { s with host := host_eff, reasm := r_cur }, ?_, rfl,
-      Or.inr (Or.inl ⟨rfl, heff_val, ev0, { q with reasm := rest ++ [(k, r_new)] }, hev0, hstep1 hnfin,
+      Or.inr (Or.inl ⟨rfl, heff_val, { q with reasm := rest ++ [(k, r_new)] }, hstep1 hnfin,
         Or.inl ⟨hinv_q1, hinv6_q1, rfl, rfl, rfl, rfl⟩⟩)⟩
     have hcomp' : reasm.Reassembly.complete mem r_cur atIdx = ok false := hcomp
     rw [hcomp', bind_ok]; rfl
@@ -239,7 +244,7 @@ theorem v4_frag_finish_routed
       reasm_complete_rfc hmatch_c hgath_c hrinv_c.wf.dataMaxAligned hblen_c hhd_ne htot_ne_c htot_le_c hall_c
     have hstep_h := hstep1_held ⟨_, z_fin, hfin_c⟩
     obtain ⟨a', s', hreas⟩ := v4_reassembled_routed (c₀ := c₀) hinv_q1 (by simpa [host_eff, redirOf] using hns)
-      hrinv_c eff t heff_val atIdx hat_lt ssc bsc hslc.slots_ref hslc.memory_ref hvlc hgath_c
+      hrinv_c eff rfl t heff_val atIdx hat_lt ssc bsc hslc.slots_ref hslc.memory_ref hvlc hgath_c
       (by rw [hkey_c, hkv4]) k r_new z_fin (List.mem_append_right _ List.mem_cons_self)
       hmatch_c htot_ne_c hfin_c hreasm_c
     have hrun' : (do
@@ -249,18 +254,19 @@ theorem v4_frag_finish_routed
       have hcomp' : reasm.Reassembly.complete mem r_cur atIdx = ok true := hcomp
       rw [hcomp', bind_ok]; simp only [↓reduceIte]; exact hreas.run
     refine ⟨a', s', hrun', hreas.limit_last, ?_⟩
-    rcases hreas.outcome with ⟨rfl, hhd, hred⟩ | ⟨rfl, ev2, q2, hsil, hsub⟩
-    · exact Or.inr (Or.inr (Or.inl ⟨rfl, by rw [hreas.now_kept]; exact heff_val, ev0,
-        { q with reasm := rest ++ [(k, r_new)], held := some k }, hev0, hstep_h, hhd, hinv6_q1,
+    rcases hreas.outcome with ⟨rfl, hhd, hred⟩ | ⟨rfl, drops, left, ev2, q2, hmade, hsil, hsub⟩
+    · exact Or.inr (Or.inr (Or.inl ⟨rfl, by rw [hreas.now_kept]; exact heff_val,
+        { q with reasm := rest ++ [(k, r_new)], held := some k }, hstep_h, hhd, hinv6_q1,
         rfl, rfl, rfl, hred⟩))
-    · refine Or.inr (Or.inl ⟨rfl, by rw [hreas.now_kept]; exact heff_val, ev0,
-        { q with reasm := rest ++ [(k, r_new)], held := some k }, hev0, hstep_h,
-        Or.inr ⟨ev2, q2, { hsil with no_stale := fun hns' => hsil.no_stale (by simpa [host_eff, redirOf] using hns') },
+    · refine Or.inr (Or.inl ⟨rfl, by rw [hreas.now_kept]; exact heff_val,
+        { q with reasm := rest ++ [(k, r_new)], held := some k }, hstep_h,
+        Or.inr ⟨drops, left, ev2, q2, by rw [← heff_val]; exact hmade.frame id,
+          { hsil with no_stale := fun hns' => hsil.no_stale (by simpa [host_eff, redirOf] using hns') },
           fun k0 r0 hm hk0 => hinv6_q1 k0 r0 (hsub _ hm) hk0, rfl, rfl, rfl⟩⟩)
 
 /-- `v4.fragment` when `ends` refuses the fragment (past last fragment):
 slot is freed and the reassembly is dropped via `.discardOverlap4` or
-`Frag4Ev` + `.dropReasm4 k`. -/
+`.frag4` + `.dropReasm4 k`. -/
 theorem v4_frag_past_last_routed
     {c₀ c cM : Config} {e4 e4M : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -300,10 +306,14 @@ theorem v4_frag_past_last_routed
         (ss0.val[atIdx.val]'hvl0).reach.val ≤ endU.val) ∧
       (false = false → ss1.val = ss0.val) ∧
       (false = true → True))
-    (hstep1_drop : ¬ (piece4 (wire p.val)).PartialOverlap q_base.fragments → ∃ ev1 q1x,
-      Whole.Frag4Ev t (wire p.val) (castOf link) ev1 ∧
-      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q ev1 q1x ∧
+    (hstep1_drop : ¬ (piece4 (wire p.val)).PartialOverlap q_base.fragments → ∃ q1x,
+      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1x ∧
       q1x.sent4 = q.sent4 ∧ q1x.errors6 = q.errors6 ∧ q1x.paths = q.paths ∧
+      q1x.reasm = qrRest ++ [(Host.key4 (wire p.val),
+        { q_base with
+          fragments := q_base.fragments ++ [piece4 (wire p.val)],
+          last := if (piece4 (wire p.val)).more then q_base.last else some (piece4 (wire p.val)).finish,
+          zero := match q_base.zero with | some z' => some z' | none => zeroIf4 (hostOf cM e4M e6 g4 g6) (wire p.val) (castOf link) (piece4 (wire p.val)) })] ∧
       ∀ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices
         { q with reasm := qrRest ++ [(Host.key4 (wire p.val),
           { q_base with
@@ -341,9 +351,8 @@ theorem v4_frag_past_last_routed
     simp only [q1, List.filter_append, List.filter_cons, List.filter_nil, ne_eq, not_true_eq_false, decide_false,
       Bool.false_eq_true, ↓reduceIte, List.append_nil]
     rw [List.filter_eq_self.mpr (fun x hx => decide_eq_true (hrest_ne x hx))]
-  have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) { q with reasm := qrRest } := by
-    refine StepDropReasm4Facts.step_of (r := r_new) (mem := List.mem_append_right _ List.mem_cons_self)
-      (key_v4 := ⟨_, _, _, _, rfl⟩) (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp) ?_
+  have droppable : Droppable4 k r_new := by
+    refine fun _ _ _ held left => StepDropReasm4Facts.step_of held ⟨_, _, _, _, rfl⟩ ?_ left
     cases hm : h.more_fragments with
     | true =>
       have hcond := (hm1_iff hm).1
@@ -377,17 +386,22 @@ theorem v4_frag_past_last_routed
         · exact ⟨.pastLastFragment g f_old {
             final_mem := List.mem_append_right _ List.mem_cons_self, final := by rw [hg_more]; exact hm
             mem := List.mem_append_left _ hf_mem, past := by rw [hg_finish, hf_fin]; omega }⟩
+  have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) { q with reasm := qrRest } :=
+    droppable _ _ _ (List.mem_append_right _ List.mem_cons_self) (by simp only [without, q1, hqr1_filter, hinv.heldNone]; simp)
   refine ⟨r2, hfree2, ?_⟩
   by_cases overlap : g.PartialOverlap q_base.fragments
-  · exact Or.inr (Or.inr (Or.inr ⟨rfl, heff_val, { q with reasm := qrRest }, discard_overlap overlap,
-      hinv2, hinv6_rest, rfl, rfl, rfl, rfl⟩))
-  · obtain ⟨ev1, q1x, hev1, hstep1x, hs4x, he6x, hpx, hdrop_lift⟩ := hstep1_drop overlap
-    exact Or.inr (Or.inl ⟨rfl, heff_val, ev1, q1x, hev1, hstep1x,
-      Or.inr ⟨.evolved (.normal (.dropReasm4 k)), { q with reasm := qrRest }, {
+  · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, heff_val, { q with reasm := qrRest }, discard_overlap overlap,
+      hinv2, hinv6_rest, rfl, rfl, rfl, rfl⟩)))
+  · obtain ⟨q1x, hstep1x, hs4x, he6x, hpx, hreasm, hdrop_lift⟩ := hstep1_drop overlap
+    have hin : (k, r_new) ∈ q1x.reasm := by rw [hreasm]; exact List.mem_append_right _ List.mem_cons_self
+    exact Or.inr (Or.inl ⟨rfl, heff_val, q1x, hstep1x,
+      Or.inr ⟨[], q1x.owed, .evolved (.normal (.dropReasm4 k)), { q with reasm := qrRest },
+        .nil (droppable.not_ringRefuses hin), {
         step := fun st host _ _ _ _ start => by
           refine ⟨(IpEvolvedStep.normal id _ (by intro hr; cases hr) ?_), IpEvolvedEv.noEnd4 rfl⟩
           change Whole.Step (st.hostConfig c₀) ipChoices st.q _ _
           rw [host, start]; exact hdrop_lift _ hdrop_ev
+        rule := fun _ _ _ _ _ => arrivalRule4_normal trivial rfl
         below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl
         time_ok := Or.inl rfl, keepsSix := by intro hr; cases hr
         inv := hinv2

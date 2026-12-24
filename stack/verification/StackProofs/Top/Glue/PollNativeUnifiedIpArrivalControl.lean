@@ -98,6 +98,8 @@ theorem IpNativeUnifiedAt.refused_icmp_error_quiet
     ⟨⟨c, e4, e6, r4, r6, st, { atSt with
       runs := runs
       kept := kept
+      control := atSt.control.step step
+      errors := atSt.errors_after
       now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero] }⟩,
      htail.append fun e he => by simp at he; subst he; exact ipEvQuiet_of_normal _⟩,
     atTime, ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowRouted.sound k r0 hm) init

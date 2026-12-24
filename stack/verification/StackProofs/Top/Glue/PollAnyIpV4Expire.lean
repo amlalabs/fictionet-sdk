@@ -100,22 +100,27 @@ theorem takenFor4_firstHop (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     simp only [hostConfigTaking, other, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
     try rfl
 
+/-- Every frame of a reply carries a datagram from the reply's source to its destination. -/
+theorem carried_of_carries4Reply {limit : Nat} {out : Ipv4Datagram} {frames : List StackBoundary.Frame}
+    (carries : Carries4Reply limit out frames) {f : StackBoundary.Frame} (inside : f ∈ frames) :
+    ∃ d, Carries4 d f ∧ d.header.src = out.header.src ∧ d.header.dst = out.header.dst := by
+  rcases carries with ⟨_, rfl, carried, _⟩ | ⟨_, pieces, fragments, length, each⟩
+  · simp only [List.mem_singleton] at inside; subst inside; exact ⟨out, carried, rfl, rfl⟩
+  · obtain ⟨j, low, rfl⟩ := List.getElem_of_mem inside
+    have low' : j < pieces.length := by omega
+    have pair : (pieces[j]'low', frames[j]'low) ∈ pieces.zip frames := by
+      have both : j < (pieces.zip frames).length := by simp [List.length_zip, length]; omega
+      rw [← List.getElem_zip (l := pieces) (l' := frames) (i := j) (h := both)]
+      exact List.getElem_mem both
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, src, dst, _⟩ :=
+      fragments.2.2.2.2.2 j (pieces[j]'low') (List.getElem?_eq_getElem low')
+    exact ⟨pieces[j]'low', (each _ pair).1, src, dst⟩
+
 /-- Every frame of a reply goes from the reply's source to its destination. -/
 theorem key4_of_carries4Reply {limit : Nat} {out : Ipv4Datagram} {frames : List StackBoundary.Frame}
     (carries : Carries4Reply limit out frames) {f : StackBoundary.Frame} (inside : f ∈ frames) (tos : f.tos = 0) :
     Whole.key4 f.bytes = ⟨false, natBytes 4 out.header.src.toNat, natBytes 4 out.header.dst.toNat, 0⟩ := by
-  obtain ⟨d, carried, src, dst⟩ : ∃ d, Carries4 d f ∧ d.header.src = out.header.src ∧ d.header.dst = out.header.dst := by
-    rcases carries with ⟨_, rfl, carried, _⟩ | ⟨_, pieces, fragments, length, each⟩
-    · simp only [List.mem_singleton] at inside; subst inside; exact ⟨out, carried, rfl, rfl⟩
-    · obtain ⟨j, low, rfl⟩ := List.getElem_of_mem inside
-      have low' : j < pieces.length := by omega
-      have pair : (pieces[j]'low', frames[j]'low) ∈ pieces.zip frames := by
-        have both : j < (pieces.zip frames).length := by simp [List.length_zip, length]; omega
-        rw [← List.getElem_zip (l := pieces) (l' := frames) (i := j) (h := both)]
-        exact List.getElem_mem both
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, src, dst, _⟩ :=
-        fragments.2.2.2.2.2 j (pieces[j]'low') (List.getElem?_eq_getElem low')
-      exact ⟨pieces[j]'low', (each _ pair).1, src, dst⟩
+  obtain ⟨d, carried, src, dst⟩ := carried_of_carries4Reply carries inside
   rw [key4_of_carries4 carried]; unfold Whole.key4Datagram
   rw [src, dst, show d.header.tos.toNat = 0 by rw [← carried.2, tos]]
 

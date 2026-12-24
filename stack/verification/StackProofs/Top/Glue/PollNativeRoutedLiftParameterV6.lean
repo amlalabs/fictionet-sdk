@@ -121,7 +121,8 @@ theorem native_v6_parameter_routed_taking
           (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
         (.reject6 now.val (wire p.val) (castOf cast != .unicast) err owe) next ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
-      host'.now = s.host.now ∧ redirOf host' = redirOf s.host := by
+      host'.now = s.host.now ∧ redirOf host' = redirOf s.host ∧
+      ∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 none now.val sg6 f := by
   by_cases normalMtu : 576 ≤ c.mtu.val
   · let sV6 : StackDriven.IpState R MB := { s with host := clearV4Host s.host }
     let qV6 : Whole.State := { q with paths := { q.paths with routes := q.paths.routes.filter (fun e => e.key.ipv6) } }
@@ -129,7 +130,7 @@ theorem native_v6_parameter_routed_taking
       inv.toEvolvedV6Only.toEvolved (Or.inl normalMtu)
     obtain ⟨native, run, core, _, _, _, result⟩ :=
       v6_parameter_from sV6 qV6 now cast p problem err origV6 clock h40 version addressed decoded code pointer group
-    rcases result with ⟨owe, sg6, qV6', routeOk, nativeStep, nativeInv⟩ | ⟨_, full⟩
+    rcases result with ⟨owe, sg6, qV6', routeOk, nativeStep, nativeInv, frames⟩ | ⟨_, full⟩
     swap
     · exact False.elim (Nat.ne_of_lt room full)
     let host' : StackHost R MB := restoreV4Host s.host native
@@ -169,9 +170,12 @@ theorem native_v6_parameter_routed_taking
       last4_empty := inv.routeCache.last4_empty
       last6_valid := checked.routeCache.last6_valid }
       paths := by rw [redir]; simpa [next, Whole.State.owe] using inv.paths }
-    refine ⟨host', owe, sg6, v6_parameter_clearV4 s.host native now cast p problem run, ?_, step, kept, core.now, redir⟩
-    intro gw selected
-    simpa only [clock, sV6, clearV4Host] using routeOk gw selected
+    refine ⟨host', owe, sg6, v6_parameter_clearV4 s.host native now cast p problem run, ?_, step, kept, core.now, redir, ?_⟩
+    · intro gw selected
+      simpa only [clock, sV6, clearV4Host] using routeOk gw selected
+    · have noRedirect : redirOf sV6.host = none := by simp [redirOf, sV6, clearV4Host]
+      rw [noRedirect] at frames
+      simpa only [clock, sV6, clearV4Host] using frames
   · have low : c.mtu.val < 1280 := by omega
     obtain ⟨empty, zero⟩ := inv.toEvolvedV6Only.e6_nil_and_v6_len_zero_of_lt_1280 low
     obtain rfl : taken6 = none := by
@@ -187,7 +191,7 @@ theorem native_v6_parameter_routed_taking
       facts.state_eq.symm
     refine ⟨s.host, none, none, same, (fun _ impossible => by cases impossible), ?_⟩
     rw [sameModel]
-    exact ⟨silent, inv, rfl, rfl⟩
+    exact ⟨silent, inv, rfl, rfl, nofun⟩
 
 /-- The same with nothing taken in. -/
 theorem native_v6_parameter_routed_redirect
@@ -213,7 +217,8 @@ theorem native_v6_parameter_routed_redirect
       Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
         (.reject6 now.val (wire p.val) (castOf cast != .unicast) err owe) next ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
-      host'.now = s.host.now ∧ redirOf host' = redirOf s.host := by
+      host'.now = s.host.now ∧ redirOf host' = redirOf s.host ∧
+      ∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 none now.val sg6 f := by
   have law := native_v6_parameter_routed_taking (TakenAddress.fits6_none e6)
     inv now clock cast p problem err h40 version (by rw [hostConfigTaking_none]; exact addressed)
     decoded code pointer group room
@@ -243,7 +248,7 @@ theorem native_v6_parameter_routed
         (.reject6 now.val (wire p.val) (castOf cast != .unicast) err owe) next ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
       host'.now = s.host.now := by
-  obtain ⟨host', owe, sg6, actual, selected, step, kept, nowEq, _⟩ :=
+  obtain ⟨host', owe, sg6, actual, selected, step, kept, nowEq, _, _⟩ :=
     native_v6_parameter_routed_redirect inv now clock cast p problem err h40 version addressed decoded code pointer group room
   exact ⟨host', owe, sg6, actual, selected, step, kept, nowEq⟩
 

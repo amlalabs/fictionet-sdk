@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.v4_reassembled
 import all FictionetLayerIp.Groups.v4_reassembled
 public import FictionetCodecCounted.checksum_internet
+public import FictionetLayerIpCounted.Host_settle_owed
 public import FictionetLayerIpCounted.reasm_Reassembly_free
 public import FictionetLayerIpCounted.reasm_Reassembly_hold
 public import FictionetLayerIpCounted.reasm_Reassembly_slot
@@ -105,6 +106,10 @@ def v4.reassembled
                   | v4.Cast4.Acquiring => _root_.Counted.C.pure false
                 if (kind = 8#u8) && b3
                 then
+                  let h2 ←
+                    if ip.host.icmp.len >= ip.host.icmp.count
+                    then Host.settle_owed memoryMemoryInst ip.host now
+                    else _root_.Counted.C.pure ip.host
                   let i3 ← _root_.Counted.lift (Slice.index_usize message 4#usize)
                   let i4 ← _root_.Counted.lift (Slice.index_usize message 5#usize)
                   let i5 ←
@@ -115,7 +120,7 @@ def v4.reassembled
                   let i8 ←
                     _root_.Counted.lift (lift (core.num.U16.from_be_bytes
                       (Array.make 2#usize [ i6, i7 ])))
-                  v4.echo memoryMemoryInst ip.host h1
+                  v4.echo memoryMemoryInst h2 h1
                     { identifier := i5, sequence := i8 } s
                 else
                   if kind = 5#u8
@@ -157,6 +162,7 @@ theorem v4.reassembled.up
   have := @fictionet_layer_ip.Counted.v4.taken.up
   have := @fictionet_layer_ip.Counted.v4.Host.addressed4.up
   have := @fictionet_codec.Counted.checksum.internet.up
+  have := @fictionet_layer_ip.Counted.Host.settle_owed.up
   have := @fictionet_layer_ip.Counted.v4.echo.up
   have := @fictionet_layer_ip.Counted.v4.handle_redirect.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.free.up
@@ -187,6 +193,7 @@ theorem v4.reassembled.down
   have := @fictionet_layer_ip.Counted.v4.taken.down
   have := @fictionet_layer_ip.Counted.v4.Host.addressed4.down
   have := @fictionet_codec.Counted.checksum.internet.down
+  have := @fictionet_layer_ip.Counted.Host.settle_owed.down
   have := @fictionet_layer_ip.Counted.v4.echo.down
   have := @fictionet_layer_ip.Counted.v4.handle_redirect.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.free.down

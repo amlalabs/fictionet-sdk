@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Reassemble.AllMarkedLoop
 import IpLayer.Inv.Reasm.Builders
+import IpLayer.Lemmas.Arrive.SlotsMove
 
 /-! # Reassembly against RFC 3168 section 5.3 and `RfcFormIpHost.Whole`
 
@@ -833,3 +834,23 @@ theorem slotTotalOk_reach {dm : Nat} {sl : reasm.Slot} {nr : Usize} {e : Nat}
 end Engine
 
 end IpLayerReassemble
+
+/-! ### What these calls may do to the reassembly slots -/
+
+namespace IpLayerMoves
+
+open IpLayerWire
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+
+theorem reasm_mark_ecn_slots (laws : MemLaws mem) {i : Usize} {code : U8} {b : Bool}
+    (ran : reasm.Reassembly.mark_ecn mem r i code = ok (b, r')) : SlotsEdited mem r.slots r'.slots := by
+  suffices all : ∀ out, reasm.Reassembly.mark_ecn mem r i code = ok out → SlotsEdited mem r.slots out.2.slots from
+    all _ ran
+  unfold reasm.Reassembly.mark_ecn
+  answer_steps
+  (refine slot_edited laws (by assumption) (by assumption) ?_ ?_ <;> [exact ⟨rfl, rfl, rfl, rfl⟩; rfl])
+
+end IpLayerMoves

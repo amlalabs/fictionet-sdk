@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6EchoWhole
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Param
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Expire
+import StackProofs.Top.Glue.PollNativeCompletedSilence6
 import IpLayer.Lemmas.V6.Reasm.V6ReassembledStatic
 
 /-! Postcondition structures and gateway-independence helpers for evolved IPv6
@@ -27,34 +28,6 @@ section V6ReassembledEvolvedTypes
 variable {R MB : Usize}
 
 /-- `Accepted6` is invariant under static-route gateway override `hostConfigWithStatic`. -/
-theorem accepted6_hostConfigWithStatic_iff (cfg : HostConfig) (sg4 : Option U32) (sg6 : Option U128)
-    (p : Bytes) (pr pos : Nat) :
-    Accepted6 (hostConfigWithStatic cfg sg4 sg6) p pr pos ↔ Accepted6 cfg p pr pos := by
-  have hwalk : ∀ lim nh p0 fld fst,
-      walkFrom (hostConfigWithStatic cfg sg4 sg6) p lim nh p0 fld fst =
-        walkFrom cfg p lim nh p0 fld fst := by
-    intro lim nh p0 fld fst
-    have hoptRaw : ∀ grp hp fuel pos0 fin,
-        optionsRaw (hostConfigWithStatic cfg sg4 sg6) p grp hp fuel pos0 fin =
-          optionsRaw cfg p grp hp fuel pos0 fin := by
-      intro grp hp fuel; induction fuel with
-      | zero => intros; rfl
-      | succ fuel ih => intro pos0 fin; simp only [optionsRaw, ih]; rfl
-    have hopt : ∀ grp hp fuel pos0 fin,
-        options (hostConfigWithStatic cfg sg4 sg6) p grp hp fuel pos0 fin =
-          options cfg p grp hp fuel pos0 fin := by
-      intro grp hp fuel pos0 fin; simp only [options, hoptRaw]
-    have hw : ∀ grp fuel nh0 pos0 fld0 fst0,
-        walk (hostConfigWithStatic cfg sg4 sg6) p lim grp fuel nh0 pos0 fld0 fst0 =
-          walk cfg p lim grp fuel nh0 pos0 fld0 fst0 := by
-      intro grp fuel; induction fuel with
-      | zero => intros; rfl
-      | succ fuel ih => intro nh0 pos0 fld0 fst0; simp only [walk, hopt, ih]; rfl
-    exact hw _ _ _ _ _ _
-  unfold Accepted6 Addressed6
-  rw [hwalk]
-  rfl
-
 theorem accepted6_hostConfigWithStatic (cfg : HostConfig) (sg4 : Option U32) (sg6 : Option U128)
     (p : Bytes) (pr pos : Nat) (hacc : Accepted6 cfg p pr pos) :
     Accepted6 (hostConfigWithStatic cfg sg4 sg6) p pr pos :=
@@ -166,6 +139,22 @@ structure SilentStep6Evolved
   table : ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm
   sent4_eq : q2.sent4 = q.sent4
   reasm6_end : ReasmEnd6 ev := by trivial
+  dropped : ∀ k, ev = .dropReasm6 k → ∃ r, (k, r) ∈ q1.reasm ∧ IpLayerAcceptance.Runs.ReasmDrop6 wide q1 r := by
+    intro _ same; cases same
+  replied : ∀ now k full group out reply owe position, ev = .completeReasmIcmp6 now k full group out (.reply reply) owe →
+    Accepted6 wide full 58 position → q1.aged = t ∧
+    EchoReply6 c e4 e6 r6 g4 g6 (redirOf s'.host) t
+      (min (q1.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 (q1.paths.sendLimit (q1.cfg6 (hostOf c e4 e6 g4 g6))
+        ⟨true, destination6 full, source6 full, 0⟩)) full position sg6 owe := by
+    intro _ _ _ _ _ _ _ _ same; cases same
+  quiet : ∀ now k full group out owe position, ev = .completeReasmIcmp6 now k full group out .discard owe →
+    Accepted6 wide full 58 position → EchoAt6 full position → NoEchoReply6 c e4 e6 g4 g6 full := by
+    intro _ _ _ _ _ _ _ same; cases same
+  refused : ∀ now k full group e owe, ev = .completeReasmReject6 now k full group e owe → Refused6 wide full e ∧
+    ∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 (redirOf s'.host) t sg6 f := by
+    intro _ _ _ _ _ _ same; cases same
+  silent : ∀ k full group, ev = .completeReasm6 k full group .none → SilentEnd6 wide q1.loopback full := by
+    intro _ _ _ same; cases same
 
 /-- With nothing taken in, the step is one of the configured host. -/
 theorem SilentStep6Evolved.step {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -193,7 +182,7 @@ structure V6ReassembledEvolvedPost
   routes6 : s'.host.routes6 = s.host.routes6
   last6_until : s'.host.last6_until = s.host.last6_until
   outcome : ((a = .Held ∧ Nonempty (V6HeldEvolved c e4 e6 r4 r6 g4 g6 s' { q with held := some k } wide)) ∨
-       (a = .Done ∧ ∃ ag qa ev sg6 q', AgedRun6 c e4 e6 g4 g6 now.val { q with held := some k } ag qa ∧
+       (a = .Done ∧ ∃ ag qa ev sg6 q', AgedRun6 c e4 e6 g4 g6 now.val { q with held := some k } ag qa ev ∧
          SilentStep6Evolved c e4 e6 r4 r6 g4 g6 now.val s' q qa ev sg6 q' wide))
 
 end V6ReassembledEvolvedTypes

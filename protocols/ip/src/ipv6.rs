@@ -94,7 +94,12 @@ pub enum Error {
     /// header (RFC 7112 section 5).
     FirstFragmentIncomplete,
     /// An Authentication Header or ESP without its fixed fields.
-    IpsecMalformed(usize),
+    IpsecMalformed {
+        /// Where the header starts.
+        at: usize,
+        /// The Next Header field that names it.
+        field: usize,
+    },
     /// A Jumbo Payload option missing, with a nonzero Payload Length, of a
     /// length not greater than 65,535, or beside a Fragment header (RFC
     /// 2675 section 3).
@@ -596,10 +601,10 @@ fn step<R: Recognizes>(
         return fragment::<R>(p, bounds, at);
     }
     if next == AH {
-        return ah(p, bounds.end, at);
+        return ah(p, bounds.end, at, field);
     }
     if next == ESP {
-        return esp(p, bounds.end, at);
+        return esp(p, bounds.end, at, field);
     }
     Step::End(Tail::Upper { protocol: next, at })
 }
@@ -678,34 +683,35 @@ fn fragment<R: Recognizes>(p: &[u8], bounds: Bounds, at: usize) -> Step {
     Step::End(Tail::Fragment { at })
 }
 
-/// An Authentication Header at `at` of a packet ending at `end`: its fixed
-/// fields there, a length RFC 4302 section 2.2 allows in IPv6, and an SPI
-/// not zero (`rfc/ip`'s `ahMeaning`).
-const fn ah(p: &[u8], end: usize, at: usize) -> Step {
+/// An Authentication Header at `at` of a packet ending at `end`, named by
+/// the field at `field`: its fixed fields there, a length RFC 4302 section
+/// 2.2 allows in IPv6, and an SPI not zero (`rfc/ip`'s `ahMeaning`).
+const fn ah(p: &[u8], end: usize, at: usize, field: usize) -> Step {
     if end - at < 12 {
-        return Step::Refused(Error::IpsecMalformed(at));
+        return Step::Refused(Error::IpsecMalformed { at, field });
     }
     let size = extension_size(AH, p[at + 1]);
     if ah_misaligned(AH, size) {
-        return Step::Refused(Error::IpsecMalformed(at));
+        return Step::Refused(Error::IpsecMalformed { at, field });
     }
     if size > end - at {
-        return Step::Refused(Error::IpsecMalformed(at));
+        return Step::Refused(Error::IpsecMalformed { at, field });
     }
     if be32(p, at + 4) == 0 {
-        return Step::Refused(Error::IpsecMalformed(at));
+        return Step::Refused(Error::IpsecMalformed { at, field });
     }
     Step::End(Tail::Ipsec { protocol: AH, at })
 }
 
-/// An ESP header at `at` of a packet ending at `end`: its SPI and Sequence
-/// Number there, the SPI not zero (`rfc/ip`'s `espMeaning`).
-const fn esp(p: &[u8], end: usize, at: usize) -> Step {
+/// An ESP header at `at` of a packet ending at `end`, named by the field at
+/// `field`: its SPI and Sequence Number there, the SPI not zero (`rfc/ip`'s
+/// `espMeaning`).
+const fn esp(p: &[u8], end: usize, at: usize, field: usize) -> Step {
     if end - at < 8 {
-        return Step::Refused(Error::IpsecMalformed(at));
+        return Step::Refused(Error::IpsecMalformed { at, field });
     }
     if be32(p, at) == 0 {
-        return Step::Refused(Error::IpsecMalformed(at));
+        return Step::Refused(Error::IpsecMalformed { at, field });
     }
     Step::End(Tail::Ipsec { protocol: ESP, at })
 }
@@ -1991,7 +1997,7 @@ mod tests {
         );
         assert_eq!(
             decode(&packet(51, &[17, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])),
-            Err(Error::IpsecMalformed(40))
+            Err(Error::IpsecMalformed { at: 40, field: 6 })
         );
         assert_eq!(
             decode(&packet(50, &[0, 0, 1, 0, 0, 0, 0, 1])).unwrap().tail,
@@ -2002,8 +2008,15 @@ mod tests {
         );
         assert_eq!(
             decode(&packet(50, &[0, 0, 0, 0, 0, 0, 0, 1])),
-            Err(Error::IpsecMalformed(40))
+            Err(Error::IpsecMalformed { at: 40, field: 6 })
         );
+        // After a Destination Options header, which names them at 40.
+        for next in [51, 50] {
+            assert_eq!(
+                decode(&packet(60, &[next, 0, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0])),
+                Err(Error::IpsecMalformed { at: 48, field: 40 })
+            );
+        }
     }
 
     #[test]

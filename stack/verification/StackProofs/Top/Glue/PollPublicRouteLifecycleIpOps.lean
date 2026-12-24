@@ -1,5 +1,7 @@
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveLayerOps
 import StackProofs.Top.Glue.PollInstalledRoutes
+import IpLayer.Lemmas.Expire
 
 /-! # Installed static-route preservation for non-arrival IP operations
 
@@ -318,18 +320,6 @@ theorem ip_end_slot_keeps_installed_routes {R MB : Usize}
     | V6 => simp only [hver] at hh1; have hr := v6_timed_out_keeps_installed_routes hh1; exact hr
   · cases Library.ok_inj hh1; exact SameInstalledRoutes.refl _
 
-theorem ip_expire_key_keeps_installed_routes {R MB : Usize}
-    {ip ip' : StackEffect.StackIp R MB} {key : reasm.Key} {now : U64}
-    (he : Ip.expire_key (ipMem R MB) ip key now = ok ip') : SameInstalledRoutes ip.host ip'.host := by
-  unfold Ip.expire_key at he
-  pop he
-  split at he
-  · obtain ⟨b, -, he⟩ := Library.bind_ok_inv he
-    cases b with
-    | false => cases Library.ok_inj he; exact SameInstalledRoutes.refl _
-    | true => exact ip_end_slot_keeps_installed_routes he
-  · cases Library.ok_inj he; exact SameInstalledRoutes.refl _
-
 theorem ip_expire_keeps_installed_routes {R MB : Usize}
     {s s' : StackEffect.StackIp R MB} {now : U64}
     (h : Ip.expire (ipMem R MB) s now = ok s') : SameInstalledRoutes s.host s'.host := by
@@ -357,6 +347,14 @@ theorem ip_expire_keeps_installed_routes {R MB : Usize}
   simp only [Std.uncurry_apply_pair] at h
   cases Library.ok_inj h
   exact hLoop n1 s 0#usize _ hrun
+
+theorem ip_expire_key_keeps_installed_routes {R MB : Usize}
+    {ip ip' : StackEffect.StackIp R MB} {key : reasm.Key} {now : U64}
+    (he : Ip.expire_key (ipMem R MB) ip key now = ok ip') : SameInstalledRoutes ip.host ip'.host := by
+  rcases ip_expire_key_cases he with he | rfl | ⟨_, he⟩
+  · exact ip_expire_keeps_installed_routes he
+  · exact .refl _
+  · exact ip_end_slot_keeps_installed_routes he
 
 end HostOpsInstalledRoutes
 

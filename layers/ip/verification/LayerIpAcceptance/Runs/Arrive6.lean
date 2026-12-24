@@ -42,16 +42,17 @@ def overPadded (cfg : HostConfig) (p : List UInt8) : Nat → Nat → Nat → Boo
 /-- The packet breaks the limits on padding before anything else stops it. -/
 def OverPadded6 (cfg : HostConfig) (p : List UInt8) : Prop := overPadded cfg p (p.length + 1) (byteAt p 6) 40 true = true
 
-/-- Whatever the packet is, the host drops it in silence: no whole packet, elsewhere, nothing in it, padding, or 2^32 octets. -/
-def Dropped6 (cfg : HostConfig) (loopback : Bool) (p : List UInt8) : Prop :=
-  Ipv6HasError (protocolConfig6 cfg) p .truncated ∨ Ipv6HasError (protocolConfig6 cfg) p .badVersion ∨
-    Elsewhere6 cfg loopback p ∨ OverPadded6 cfg p ∨ walked cfg p = .noNext ∨ 2 ^ 32 ≤ limit6 p
-
 /-- The error `e` ends the processing of the packet: one of RFC 8200 that a node must act on, or a first fragment without all the
 headers. A malformed AH or ESP is none: the host does not read them. -/
 def Stops6 (cfg : HostConfig) (p : List UInt8) (e : Ipv6Error) : Prop :=
   Ipv6HasError (protocolConfig6 cfg) p e ∧ (e.mandatory = true ∨ e = .firstFragmentIncomplete) ∧
     e ≠ .truncated ∧ e ≠ .badVersion ∧ ∀ at_, e ≠ .ipsecMalformed at_
+
+/-- Whatever the packet is, the host drops it in silence: no whole packet, elsewhere, nothing in it, padding,
+or 2^32 octets and no error on the way: a packet with one is discarded for the error, whatever its length. -/
+def Dropped6 (cfg : HostConfig) (loopback : Bool) (p : List UInt8) : Prop :=
+  Ipv6HasError (protocolConfig6 cfg) p .truncated ∨ Ipv6HasError (protocolConfig6 cfg) p .badVersion ∨
+    Elsewhere6 cfg loopback p ∨ OverPadded6 cfg p ∨ walked cfg p = .noNext ∨ (2 ^ 32 ≤ limit6 p ∧ ∀ e, ¬ Stops6 cfg p e)
 
 /-- The octets of data a reassembly has room for: the slot's, or what the host says it can receive. -/
 def room6 (cfg : HostConfig) (q : State) : Nat := q.reassembly_data4.getD (cfg.emtu6 - 40)
@@ -63,9 +64,15 @@ def FragDrop6 (cfg : HostConfig) (q : State) (now : Nat) (p : List UInt8) (posit
     ((∀ e ∈ q.reasm, e.1 ≠ .v6 (source6 p) (destination6 p) (fragId p position)) ∧ q.slots ≤ q.reasm.length ∧
       ∀ e ∈ q.reasm, now < e.2.deadline)
 
-/-- The host is silent about the packet `p`: it is dropped whatever it is, or it is a fragment with a reason to drop it. -/
+/-- An error ends the processing of the packet, and the RFC lets the host send no message about it (`AllowedReport`): "discard the
+packet" for an option of action 01 (RFC 8200 4.2), or a report that is only a SHOULD (RFC 4443 3.4). -/
+def NeedsNoMessage6 (cfg : HostConfig) (p : List UInt8) : Prop :=
+  ∃ e, Stops6 cfg p e ∧ e.AllowedReport (multicast6 (destination6 p)) .silent
+
+/-- The host is silent about the packet `p`: it is dropped whatever it is, it has an error that needs no message,
+or it is a fragment with a reason to drop it. -/
 def Silent6 (cfg : HostConfig) (q : State) (now : Nat) (p : List UInt8) : Prop :=
-  Dropped6 cfg q.loopback p ∨
+  Dropped6 cfg q.loopback p ∨ NeedsNoMessage6 cfg p ∨
     ∃ position field, walked cfg p = .fragment position field ∧ Queueable cfg p (limit6 p) position ∧ FragDrop6 cfg q now p position
 
 /-- The packet is a whole Echo Request to this host (RFC 4443 4.1). -/
@@ -95,10 +102,12 @@ def ReasmDrop6 (cfg : HostConfig) (q : State) (r : Reassembly) : Prop :=
     (∃ n z, Finished r n z ∧ (65535 < z.header.length - 40 + n ∨
       ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧ Unroomed6 cfg q (rebuildEcn6 z body code)))
 
-/-- What an event that is not silent says of the packet that arrived, or of the reassembly that came to its end, holds of it. `hop`,
+/-- What the event says of the packet that arrived, or of the reassembly that came to its end, holds of it. Silence is for `Mended6`,
+but for a fragment dropped for a full table: that needs a reason of `Silent6`. `hop`,
 `most`: of the path of an Echo Reply, as in `EchoDrop6`. -/
 def Told6 (cfg : HostConfig) (q : State) (now : Nat) (hop : Prop) (most : Nat) : Ev → Prop
-  | .recv6 _ _ .none | .completeReasm6 _ _ _ .none | .evictReasm6 .. => False
+  | .recv6 _ _ .none | .completeReasm6 _ _ _ .none => False
+  | .dropFull6 _ p _ => Silent6 cfg q now p
   | .recv6 p _ _ | .completeReasm6 _ p _ _ => ¬ Dropped6 cfg q.loopback p
   | .reject6 _ p _ e _ | .completeReasmReject6 _ _ p _ e _ => ¬ Dropped6 cfg q.loopback p ∧ Stops6 cfg p e
   | .icmp6 _ p _ _ _ owe | .completeReasmIcmp6 _ _ p _ _ _ owe =>
@@ -151,16 +160,18 @@ theorem silence {cfg : HostConfig} {ch : Choices} {q q' : State} {now most : Nat
 /-- Silence about a fragment that could be taken has a reason of `FragDrop6`. -/
 theorem fragment_silence {cfg : HostConfig} {ch : Choices} {q q' : State} {now most position field : Nat} {hop : Prop} {p : List UInt8}
     {group : Bool} (step : ArriveStep6 cfg ch q now hop most (.recv6 p group .none) q')
-    (fragment : walked cfg p = .fragment position field) (taken : ¬ Dropped6 cfg q.loopback p) : FragDrop6 cfg q now p position := by
-  obtain h | ⟨position', field', walk, _, drop⟩ := silence step
+    (fragment : walked cfg p = .fragment position field) (taken : ¬ Dropped6 cfg q.loopback p)
+    (whole : ∀ e, ¬ Stops6 cfg p e) : FragDrop6 cfg q now p position := by
+  obtain h | ⟨e, stops, _⟩ | ⟨position', field', walk, _, drop⟩ := silence step
   · exact absurd h taken
+  · exact absurd stops (whole e)
   · rw [fragment] at walk; cases walk; exact drop
 
-/-- Silence about any other packet has a reason of `Dropped6`: there is none for an error. -/
+/-- Silence about any other packet has a reason of `Dropped6`, or an error that needs no message. -/
 theorem other_silence {cfg : HostConfig} {ch : Choices} {q q' : State} {now most : Nat} {hop : Prop} {p : List UInt8} {group : Bool}
     (step : ArriveStep6 cfg ch q now hop most (.recv6 p group .none) q')
-    (other : ∀ position field, walked cfg p ≠ .fragment position field) : Dropped6 cfg q.loopback p :=
-  (silence step).resolve_right fun ⟨_, _, walk, _⟩ => other _ _ walk
+    (other : ∀ position field, walked cfg p ≠ .fragment position field) : Dropped6 cfg q.loopback p ∨ NeedsNoMessage6 cfg p :=
+  (silence step).imp_right (·.resolve_right fun ⟨_, _, walk, _⟩ => other _ _ walk)
 
 /-- A completed reassembly goes in silence only when the packet it makes has a reason of `Dropped6`. -/
 theorem reassembly_silence {cfg : HostConfig} {ch : Choices} {q q' : State} {now most : Nat} {hop : Prop} {k : Key} {full : List UInt8}

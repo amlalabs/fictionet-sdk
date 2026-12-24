@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.V4.Arrive.V4FragmentKeepZero
-import IpLayer.Lemmas.V4.EndSlot
+import IpLayer.Lemmas.ExpireKey
 import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Inv.Reasm.FrameTactic
 import IpLayer.Inv.IpInv.FrameTactic
@@ -14,6 +14,7 @@ after the new piece is written). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble
+open IpLayerExpire (ArrivalPre)
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
 
@@ -22,7 +23,7 @@ namespace IpLayerV4
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
-/-- The state `s1`, `q0` the events `pre` (an expired reassembly of the fragment's key) leave
+/-- The state `s1`, `q0` the events `pre` (the expired reassemblies `Ip::expire_key` ends) leave
 before the IPv4 fragment `p` arrives, and what its arrival then does, ending in `a` and `s'`. -/
 structure V4FragmentAfterPre
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -39,8 +40,7 @@ structure V4FragmentAfterPre
   arrival_pre : ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre
   inv : IpInv mem c e4 e6 g4 g6 s1 q0
   sent4 : q0.sent4 = q.sent4
-  errors6 : q0.errors6 = q.errors6
-  limit_last : s1.host.limit.last = s.host.limit.last
+  limit_last : s'.host.limit.last = s1.host.limit.last
   body : FragBody mem c e4 e6 g4 g6 t link p s1 q0 a s'
 
 /-- What `v4.fragment` does with the IPv4 fragment `p`: its run to the arrival `a` and state `s'`,
@@ -57,7 +57,6 @@ structure V4FragmentPost
       fictionet_interface_packets.Taken)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : v4.fragment mem s now link p = ok (a, s')
-  limit_last : s'.host.limit.last = s.host.limit.last
   after_pre : ∃ s1 q0 pre, V4FragmentAfterPre mem c e4 e6 g4 g6 s q t link p a s' s1 q0 pre
 
 /-- A run of `v4.fragment` from `s_o` to the arrival `a` and state `s'`, keeping the limit's last
@@ -277,9 +276,9 @@ theorem v4_fragment_past_last_drops
           last := if g.more then q_base.last else some g.finish,
           zero := match q_base.zero with | some z' => some z' | none => z0 };
     let q1 : Whole.State := { q with reasm := qrRest ++ [(k, r_new)] };
-    (¬ g.PartialOverlap q_base.fragments → ∃ ev1 q1x, Whole.Frag4Ev t (wire p.val) (castOf link) ev1 ∧
-        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev1 q1x ∧
-        ∀ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) q' →
+    (¬ g.PartialOverlap q_base.fragments → ∃ q1x,
+        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1x ∧
+        q1x.reasm = q1.reasm ∧ ∀ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) q' →
           Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1x (.dropReasm4 k) q') →
     (g.PartialOverlap q_base.fragments →
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
@@ -347,9 +346,7 @@ theorem v4_fragment_past_last_drops
       | false => exact (hm0_iff hm).2.1 rfl
     exact ⟨hss1_len, fun i hi _ => by simp only [hv]⟩
   obtain ⟨r2, hfree2, hinv2⟩ := hinv_free_drop r1 hwf1 hcnt1 hdm1 hhold1 hmem1 hss1_eq_all
-  have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) { q with reasm := qrRest } := by
-    refine StepDropReasm4Facts.step_of (r := r_new) (mem := List.mem_append_right _ List.mem_cons_self)
-      (key_v4 := hk_v4) (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp) ?_
+  have hreason (q : Whole.State) : Nonempty (Reasm4DropReason (hostOf c e4 e6 g4 g6) q r_new) := by
     cases hm : h.more_fragments with
     | true =>
       have hcond := (hm1_iff hm).1
@@ -397,20 +394,25 @@ theorem v4_fragment_past_last_drops
             final := by rw [hg_more]; exact hm
             mem := List.mem_append_left _ hf_mem
             past := by rw [hg_finish, hf_fin]; omega }⟩
+  have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) { q with reasm := qrRest } :=
+    StepDropReasm4Facts.step_of (r := r_new) (mem := List.mem_append_right _ List.mem_cons_self)
+      (key_v4 := hk_v4) (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp) (reason := hreason _)
   have hrun := discardPastLast r1 r2 hends hfree2
   by_cases overlap : g.PartialOverlap q_base.fragments
   · exact fin ⟨.Done, { s with host := host_eff, reasm := r2 }, {
       run := hrun
       limit_last := rfl
-      body := Or.inr (Or.inr (Or.inr ⟨rfl, heff_val, { q with reasm := qrRest }, {
-        step := discard_overlap overlap, inv := hinv2, sent4_eq := rfl, errors6_eq := rfl }⟩)) }⟩
-  · obtain ⟨ev1, q1x, hev1, hstep1x, hdrop_lift⟩ := hstep1_drop overlap
+      body := Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, heff_val, { q with reasm := qrRest }, {
+        step := discard_overlap overlap, inv := hinv2, sent4_eq := rfl, errors6_eq := rfl }⟩))) }⟩
+  · obtain ⟨q1x, hstep1x, hreasm, hdrop_lift⟩ := hstep1_drop overlap
+    have hin : (k, r_new) ∈ q1x.reasm := by rw [hreasm]; exact List.mem_append_right _ List.mem_cons_self
     exact fin ⟨.Done, { s with host := host_eff, reasm := r2 }, {
       run := hrun
       limit_last := rfl
       body := Or.inr (Or.inl ⟨rfl, heff_val, q1x, {
-        step := ⟨ev1, hev1, hstep1x⟩
-        after := Or.inr ⟨.dropReasm4 k, { q with reasm := qrRest }, {
+        step := hstep1x
+        after := Or.inr ⟨[], _, .dropReasm4 k, { q with reasm := qrRest },
+          .nil (IpLayerFrontFitting.not_ringRefuses_drop4 hin hk_v4 hreason), {
           step := hdrop_lift _ hdrop_ev
           below_nil := rfl
           above_nil := rfl

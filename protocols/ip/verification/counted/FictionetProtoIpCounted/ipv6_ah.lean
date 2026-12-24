@@ -18,33 +18,35 @@ set_option linter.unreachableTactic false
 namespace fictionet_proto_ip.Counted
 
 def ipv6.ah
-  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize) :
+  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)
+  (field : Std.Usize) :
   C ipv6.Step
   := counted_do
   _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift («end» - «at»)
   if i < 12#usize
-  then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+  then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at» field))
   else
     let i1 ← _root_.Counted.lift («at» + 1#usize)
     let i2 ← _root_.Counted.lift (Slice.index_usize p i1)
     let size ← ipv6.extension_size ipv6.AH i2
     let b ← ipv6.ah_misaligned ipv6.AH size
     if b
-    then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+    then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at» field))
     else
       if size > i
-      then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+      then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at» field))
       else
         let i3 ← _root_.Counted.lift («at» + 4#usize)
         let i4 ← ipv6.be32 p i3
         if i4 = 0#u32
-        then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+        then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at» field))
         else _root_.Counted.C.pure (ipv6.Step.End (ipv6.Tail.Ipsec ipv6.AH «at»))
 
 theorem ipv6.ah.up
-  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)  :
-    Up (fictionet_proto_ip.ipv6.ah p «end» «at») (ipv6.ah p «end» «at») := by
+  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)
+  (field : Std.Usize)  :
+    Up (fictionet_proto_ip.ipv6.ah p «end» «at» field) (ipv6.ah p «end» «at» field) := by
   have := @fictionet_proto_ip.Counted.ipv6.extension_size.up
   have := @fictionet_proto_ip.Counted.ipv6.ah_misaligned.up
   have := @fictionet_proto_ip.Counted.ipv6.be32.up
@@ -52,8 +54,9 @@ theorem ipv6.ah.up
   count_walk
 
 theorem ipv6.ah.down
-  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)  :
-    Down (fictionet_proto_ip.ipv6.ah p «end» «at») (ipv6.ah p «end» «at») := by
+  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)
+  (field : Std.Usize)  :
+    Down (fictionet_proto_ip.ipv6.ah p «end» «at» field) (ipv6.ah p «end» «at» field) := by
   have := @fictionet_proto_ip.Counted.ipv6.extension_size.down
   have := @fictionet_proto_ip.Counted.ipv6.ah_misaligned.down
   have := @fictionet_proto_ip.Counted.ipv6.be32.down
@@ -61,9 +64,10 @@ theorem ipv6.ah.down
   count_walk
 
 theorem ipv6.ah.erase
-  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)  :
-    Erases (fictionet_proto_ip.ipv6.ah p «end» «at») (ipv6.ah p «end» «at») :=
-  Erases.of (ipv6.ah.up p «end» «at») (ipv6.ah.down p «end» «at»)
+  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)
+  (field : Std.Usize)  :
+    Erases (fictionet_proto_ip.ipv6.ah p «end» «at» field) (ipv6.ah p «end» «at» field) :=
+  Erases.of (ipv6.ah.up p «end» «at» field) (ipv6.ah.down p «end» «at» field)
 
 end fictionet_proto_ip.Counted
 

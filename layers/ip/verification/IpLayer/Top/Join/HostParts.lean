@@ -44,6 +44,13 @@ abbrev withOwed (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
   { h with limit := o.1, limit4 := o.2.1, icmp := o.2.2 }
 
+/-- The host owing what `r` owes, its IPv4 error rate limit its own: what
+answering an echo request, ending a reassembly or sending an ICMPv6 error
+does, since only an IPv4 error for a refused datagram counts in `limit4`. -/
+abbrev withOwedSameLimit4 (h r : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
+    Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
+  withOwed h (r.limit, h.limit4, r.icmp)
+
 theorem bind_congr_fun {α β : Type} {x : Result α} {f g : α → Result β}
     (h : ∀ y, f y = g y) : Std.bind x f = Std.bind x g := by
   rw [funext h]

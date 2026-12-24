@@ -256,7 +256,7 @@ private theorem echoRepPkt_meaning (cfg : Ipv6Config) :
 
 private theorem echoRepPkt_encodes (cfg : Ipv6Config) :
     Ipv6Encodes cfg echoRepPacket echoRepPkt := by
-  refine ⟨echoRepPkt_valid cfg, by decide +kernel, echoRepPkt_meaning cfg, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨echoRepPkt_valid cfg.withIpsec, by decide +kernel, echoRepPkt_meaning cfg.withIpsec, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro h; exact absurd (by decide +kernel : v6JumboField echoRepPkt = none) h
   · intro off h; cases h
   · intro e he; cases he
@@ -488,7 +488,7 @@ private theorem paramProbPkt_meaning (cfg : Ipv6Config) :
 
 private theorem paramProbPkt_encodes (cfg : Ipv6Config) :
     Ipv6Encodes cfg paramProbPacket paramProbPkt := by
-  refine ⟨paramProbPkt_valid cfg, by decide +kernel, paramProbPkt_meaning cfg,
+  refine ⟨paramProbPkt_valid cfg.withIpsec, by decide +kernel, paramProbPkt_meaning cfg.withIpsec,
     ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro h; exact absurd (by decide +kernel : v6JumboField paramProbPkt = none) h
   · intro off h; cases h

@@ -84,31 +84,31 @@ def v6.reassembled
       let r1 ← reasm.Reassembly.hold memoryMemoryInst r «at»
       ok (fictionet_core.layer.Arrival.Held, { ip with reasm := r1 })
     else
-      let r1 ←
+      let decoded ←
         fictionet_proto_ip.ipv6.decode
           fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes
           s
+      let o1 ← v6.problem_of decoded
       let h ←
-        match r1 with
-        | core.result.Result.Ok h1 =>
-          match h1.tail with
-          | fictionet_proto_ip.ipv6.Tail.Upper i1 icmp_at =>
-            match i1 with
-            | 58#uscalar => v6.echo_whole memoryMemoryInst ip.host h1 icmp_at s
-            | _ => ok ip.host
-          | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ => ok ip.host
-          | fictionet_proto_ip.ipv6.Tail.NoNext _ => ok ip.host
-          | fictionet_proto_ip.ipv6.Tail.Fragment _ => ok ip.host
-        | core.result.Result.Err refusal =>
-          do
-          let o1 ← v6.problem_of refusal
-          match o1 with
-          | none => ok ip.host
-          | some problem =>
-            v6.parameter memoryMemoryInst ip.host now slot.cast s problem
-      let r2 ← reasm.Reassembly.free memoryMemoryInst r «at»
+        match o1 with
+        | none =>
+          match decoded with
+          | core.result.Result.Ok h1 =>
+            match h1.tail with
+            | fictionet_proto_ip.ipv6.Tail.Upper i1 icmp_at =>
+              match i1 with
+              | 58#uscalar =>
+                v6.echo_whole memoryMemoryInst ip.host now h1 icmp_at s
+              | _ => ok ip.host
+            | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ => ok ip.host
+            | fictionet_proto_ip.ipv6.Tail.NoNext _ => ok ip.host
+            | fictionet_proto_ip.ipv6.Tail.Fragment _ => ok ip.host
+          | core.result.Result.Err _ => ok ip.host
+        | some problem =>
+          v6.parameter memoryMemoryInst ip.host now slot.cast s problem
+      let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»
       ok (fictionet_core.layer.Arrival.Done,
-        { ip with host := h, reasm := r2 })
+        { ip with host := h, reasm := r1 })
   else
     let r := unit_mut_back unit1
     let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»

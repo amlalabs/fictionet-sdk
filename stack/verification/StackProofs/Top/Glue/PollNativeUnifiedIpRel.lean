@@ -1,7 +1,13 @@
+import IpLayer.Top.PutOff
+import StackProofs.Top.Control.History
 import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
 import StackProofs.Top.Glue.PollNativeUnifiedIpOrigin
 import StackProofs.Top.Glue.PollNativeRoutedLiftRuns
 import StackProofs.Top.Glue.PollEntryIpNativeCapOps
+import StackProofs.Top.Glue.PollNativeErrorsCounted4
+import StackProofs.Top.Glue.PollNativeErrorsCounted4Start
+import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixArrive
+import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixEmit
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
@@ -24,7 +30,9 @@ variable {R MB : Usize}
 /-- State-level unified native IP relation over `IpNativeRoutedStep` /
 `ipNativeRoutedRfc`, combining `IpNativeUnifiedInv` (`IpNativeRoutedInv` +
 `SixCapRel`), IPv4 Redirect cache cleanliness (`noStale4`), IPv6 route-cache
-cleanliness (`clean6`), and `< 1280` no-IPv6 preservation (`lt1280NoV6`). -/
+cleanliness (`clean6`), `< 1280` no-IPv6 preservation (`lt1280NoV6`), the native limit on the
+rate of IPv4 errors, which has counted those the record owes (`errors`), and the reason for every event of
+a record of covered events (`control`). -/
 structure IpNativeUnifiedAt
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
@@ -45,7 +53,9 @@ structure IpNativeUnifiedAt
   v6_entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm
   kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h
   now_eq : s.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l
+  errors : ErrorsCounted s.host.limit4 ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l) (errorTimes4 l)
   aged : st.q.aged = s.host.now.val
+  control : Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l st
 
 macro_rules
   | `(tactic| ip_places) => `(tactic| exact (IpNativeUnifiedAt.places (by assumption)).kept (by keeps_places))
@@ -56,6 +66,25 @@ def IpNativeUnifiedRel
     (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv) : Prop :=
   ∃ c e4 e6 r4 r6 st, IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st
+
+/-- The limit on the rate of IPv4 errors is the same after a call of IP among the hypotheses. -/
+macro "keeps_limit4" : tactic =>
+  `(tactic| first
+    | rfl
+    | assumption
+    | exact (ip_arrive_keeps_six_fit (by assumption)).limit4_eq
+    | exact (ip_prepare_keeps_six_fit (by assumption)).limit4_eq
+    | exact (ip_unsent_keeps_six_fit (by assumption)).limit4_eq
+    | exact (ip_path_too_big_keeps_six_fit (by assumption)).limit4_eq)
+
+/-- A call that leaves the limit on the rate of IPv4 errors, and owes none for a refused datagram,
+keeps the count. -/
+theorem IpNativeUnifiedAt.errors_after
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es} {s' : StackDriven.IpState R MB}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (limit4 : s'.host.limit4 = s.host.limit4 := by keeps_limit4) (quiet4 : errorTimes4 es = [] := by rfl) :
+    ErrorsCounted s'.host.limit4 ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) (errorTimes4 (l ++ es)) :=
+  errorsCounted_after atSt.errors limit4 (latest_le_append _ l es) quiet4
 
 theorem IpNativeUnifiedAt.runsInit
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
@@ -85,6 +114,26 @@ theorem IpNativeUnifiedAt.mtu_eq_base
     c.mtu = c₀.mtu := by
   rw [atSt.cfgBase]
 
+/-- IP's MTU at every related state is the one it was made with. -/
+theorem IpNativeUnifiedRel.host_mtu {c₀ e4₀ g4 g6 six₀ ctor s l h}
+    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    s.host.config.mtu = c₀.mtu := by
+  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
+  exact (congrArg Config.mtu atSt.inv.shadowRouted.cfgEq).trans atSt.mtu_eq_base
+
+/-- An event of the unchanged rules is a step of the relation's state. -/
+theorem IpNativeUnifiedAt.step_normal
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    {ev : Whole.Ev} {q' : Whole.State}
+    (hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q') (hnr : ¬ ev.Reconfig)
+    (other : endsReasm4 ev = false := by rfl)
+    (quiet : ¬ ev.SetsHost := by not_sets_host) :
+    IpNativeRoutedStep c₀ st (.evolved (.normal ev)) { st with q := q' } := by
+  refine ⟨(IpEvolvedStep.normal quiet q' hnr ?_), IpEvolvedEv.noEnd4 other⟩
+  show Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
+  rw [atSt.hostConfig_eq]; exact hstep
+
 theorem IpNativeUnifiedAt.snoc_normal
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -93,11 +142,8 @@ theorem IpNativeUnifiedAt.snoc_normal
     (other : endsReasm4 ev = false := by rfl)
     (quiet : ¬ ev.SetsHost := by not_sets_host) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
-      (l ++ [.evolved (.normal ev)]) { st with q := q' } := by
-  refine atSt.runs.snoc ?_
-  refine ⟨(IpEvolvedStep.normal quiet q' hnr ?_), IpEvolvedEv.noEnd4 other⟩
-  show Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
-  rw [atSt.hostConfig_eq]; exact hstep
+      (l ++ [.evolved (.normal ev)]) { st with q := q' } :=
+  atSt.runs.snoc (atSt.step_normal hstep hnr other quiet)
 
 theorem IpNativeUnifiedAt.toRoutedAt
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
@@ -121,6 +167,20 @@ theorem IpNativeUnifiedRel.kept
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel; exact atSt.kept
+
+/-- A record of covered events is a run in which every event is explained. When the run ends owing a message and
+IP's wake is later than `t`, IP waits at `t` with the first one it owes, or was told to wait and not for which hop. -/
+theorem IpNativeUnifiedRel.controlled
+    {c₀ e4₀ g4 g6 six₀ ctor s l h}
+    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (covered : ∀ e ∈ l, CoveredEvent c₀ e) :
+    ∃ st, StackAccept.ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l st ∧
+      ∀ f more t wake, st.q.owed = f :: more →
+        Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake (ipMem R MB) s = ok wake →
+        t < wake → PutOff s t f.nextHop ∨ PutOffUnnamed s := by
+  obtain ⟨_, _, _, _, _, st, atSt⟩ := rel
+  exact ⟨st, atSt.control covered, fun _ _ _ _ first run later =>
+    wake_put_off (first ▸ atSt.inv.shadowRouted.owed) run later⟩
 
 theorem IpNativeUnifiedRel.egressMtu
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
@@ -233,7 +293,9 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
     { atSt with
       inv := atSt.inv.toUnified
       noStale4 := Or.inl hr4
-      lt1280NoV6 := fun _ => hAssFromNil }⟩
+      lt1280NoV6 := fun _ => hAssFromNil
+      errors := errorsCounted_of_iface_new hNew _
+      control := fun _ => .nil hInit }⟩
 
 /-- Native IP boundary witness for `IpNativeUnifiedRel`. -/
 theorem ipNativeUnifiedBoundaryWitness
@@ -257,11 +319,13 @@ theorem ipNativeUnifiedBoundaryWitness
       { atIp with kept := kept_append_failed atIp.kept token.val rfl }⟩
   · rintro _ _ _ _ token ⟨c, e4, e6, r4, r6, st, atIp⟩
     exact ⟨c, e4, e6, r4, r6, st,
-      { atIp with kept := kept_insert_waiting_before_deferred atIp.kept token.val rfl }⟩
+      { atIp with
+        kept := kept_insert_waiting_before_deferred atIp.kept token.val rfl }⟩
 
 end UnifiedRelation
 
 #print axioms ipNativeUnifiedRel_start_of_iface_new
+#print axioms IpNativeUnifiedRel.controlled
 #print axioms IpNativeUnifiedRel.v6_transport_from_below
 #print axioms ipNativeUnifiedBoundaryWitness
 

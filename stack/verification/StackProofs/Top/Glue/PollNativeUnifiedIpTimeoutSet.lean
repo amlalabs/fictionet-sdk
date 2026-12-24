@@ -41,13 +41,14 @@ theorem IpNativeUnifiedAt.kept_timeout
     Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       (l ++ [.evolved (.setting (.timeout ms answer))]) (h ++ timeoutCalls ms answer) ∧
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ [.evolved (.setting (.timeout ms answer))]) =
-      (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l := by
+      (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l ∧
+    Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ [.evolved (.setting (.timeout ms answer))]) st' := by
   have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [.evolved (.setting (.timeout ms answer))]) st' := .snoc atSt.runs ⟨step, IpEvolvedEv.noEnd4 rfl⟩
   have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.evolved (.setting (.timeout ms answer))]) st' :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       runs
-  refine ⟨runs, ⟨⟨_, init⟩, ?_, ?_, ?_, ?_⟩, ?_⟩
+  refine ⟨runs, ⟨⟨_, init⟩, ?_, ?_, ?_, ?_⟩, ?_, atSt.control.step ⟨step, IpEvolvedEv.noEnd4 rfl⟩⟩
   · rw [List.flatMap_append, tookBelow_append, atSt.kept.below]
     exact congrArg (tookBelow RfcFormIpReading.ipReading [] h ++ ·) (by cases answer <;> rfl)
   · rw [List.flatMap_append, tookAbove_append, atSt.kept.above]
@@ -77,7 +78,7 @@ theorem IpNativeUnifiedAt.timeout_step
   intro ms
   rcases StackEffect.set_reassembly_timeout_cases run with ⟨rfl, taken, rfl⟩ | ⟨rfl, refused, rfl⟩
   · rw [ite_eq_left rfl, ite_eq_left rfl]
-    obtain ⟨runs, history, latest⟩ := atSt.kept_timeout
+    obtain ⟨runs, history, latest, control⟩ := atSt.kept_timeout
       (st' := { st with timeout4 := ms, q := { st.q with timeout4 := ms.val } })
       (IpSettingStep.timeout_iff.mpr ⟨taken.symm, rfl⟩)
     exact {
@@ -88,15 +89,17 @@ theorem IpNativeUnifiedAt.timeout_step
       runs := runs, inv := IpNativeRoutedInv.toUnified (atSt.inv.toRoutedInv.with_timeout taken)
       noStale4 := atSt.noStale4, clean6 := atSt.clean6, lt1280NoV6 := atSt.lt1280NoV6
       v6_entries := atSt.v6_entries
-      kept := history
+      kept := history, control := control
+      errors := atSt.errors_after
       now_eq := by rw [latest]; exact atSt.now_eq
       aged := atSt.aged }
   · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
-    obtain ⟨runs, history, latest⟩ := atSt.kept_timeout (st' := st)
+    obtain ⟨runs, history, latest, control⟩ := atSt.kept_timeout (st' := st)
       (IpSettingStep.timeout_iff.mpr ⟨refused.symm, rfl⟩)
     exact { atSt with
       runs := runs
-      kept := history
+      kept := history, control := control
+      errors := atSt.errors_after
       now_eq := by rw [latest]; exact atSt.now_eq }
 
 theorem ipNativeUnifiedRel_timeout {c₀ e4₀ g4 g6 six₀ ctor l h} {before out : Stack R MB}

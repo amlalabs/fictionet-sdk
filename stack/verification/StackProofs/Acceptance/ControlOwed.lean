@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.PollNetTrace
+import IpLayer.Top.Form.FirstHop
+import IpLayer.Top.HostReading
+import RfcFormLinkCalls.State
 import StackProofs.Acceptance.ControlArrivals
 import StackProofs.Acceptance.LeftOnly
 
@@ -13,7 +15,7 @@ IPv6 reassembly whose time is over. `Explained` asks for the reason, from a clos
 No function of the stack is named here: only the rules of `rfc/ip` and `rfc/link`, and what
 crossed the layers. -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_core
 open IpLayerWire IpLayerHost IpLayerTop IpLayerAcceptance.Runs
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls

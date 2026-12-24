@@ -59,22 +59,15 @@ theorem step_opened {q q' : Whole.State} {e : Whole.Ev} (hs : Whole.Step cfg ch 
     rcases hf.entry with ⟨_, rfl⟩ | ⟨old, was, _, choice⟩
     · exact .inl rfl
     · rcases choice with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact .inr ⟨old, was, rfl⟩
-  have evicted : ∀ {old : Key}, Opened ch cfg (q.evict old) q' e → Opened ch cfg q q' e := by
-    intro old after k r inside
-    rcases after k r inside with ⟨before, was, first, same⟩ | began
-    · exact .inl ⟨before, (List.mem_filter.mp was).1, first, same⟩
-    · exact .inr began
   by_cases touch : IpLayerRuns.TouchesReasm e
   · rcases IpLayerRuns.touches_cases e touch with ⟨k0, gone⟩ | ⟨now, p, link, rfl⟩ |
-      ⟨now, p, g, pos, fld, rfl⟩ | ⟨now, p, link, old, rfl⟩ | ⟨now, p, g, pos, fld, old, rfl⟩
+      ⟨now, p, g, pos, fld, rfl⟩
     · obtain ⟨next, _, _⟩ := IpLayerRuns.step_remove hs gone
       intro k r inside
       rw [next] at inside
       exact .inl ⟨r, (List.mem_filter.mp inside).1, rfl, .inl rfl⟩
     · exact frag4 rfl hs
     · exact frag6 rfl hs
-    · exact evicted (frag4 rfl (Whole.step_evict4_iff.mp hs).2)
-    · exact evicted (frag6 rfl (Whole.step_evict6_iff.mp hs).2)
   · obtain ⟨next, _⟩ := IpLayerRuns.step_frame hs touch
     intro k r inside
     rw [next] at inside

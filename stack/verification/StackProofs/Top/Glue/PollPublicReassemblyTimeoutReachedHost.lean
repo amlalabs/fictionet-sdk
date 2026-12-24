@@ -68,12 +68,6 @@ theorem call_time_of_lt {now read : U64} (below : now.val < U64.max)
   cases Library.ok_inj ran
   exact Machines.callNow_of_lt below
 
-theorem if_ok_split {α : Type _} {c : Prop} [Decidable c] {t e : Result α} {r : α}
-    (h : (if c then t else e) = ok r) : t = ok r ∨ e = ok r := by
-  split at h
-  · exact .inl h
-  · exact .inr h
-
 /-- A tick at `now` reads `now`, if the host's clock is no later. -/
 theorem host_tick_timed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now t : U64}
@@ -95,6 +89,15 @@ theorem host_tick_timed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     refine ⟨.refl _, fun early below => ?_⟩
     rw [call_time_of_lt below time] at later
     exact UScalar.eq_of_val_eq (by omega)
+
+/-- What follows a tick at the time it read. -/
+theorem host_tick_then {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {a b c : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now t : U64}
+    (tick : Host.tick mem a now = ok (t, b)) (next : HostTimed t b c) : HostTimed now a c := by
+  intro early below
+  obtain ⟨first, read⟩ := host_tick_timed tick
+  obtain rfl := read early below
+  exact first.trans next early below
 
 theorem host_set_now_timed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
@@ -176,19 +179,6 @@ theorem paths_only_kept {R MB : Usize}
     (hx : x = ok h') : HostKept h h' := by
   rw [hx, Std.bind_ok, ok.injEq] at hf
   exact ⟨congrArg (·.config.reassembly_timeout_ms) hf, congrArg (·.ident4) hf, congrArg (·.now) hf⟩
-
-theorem host_link_parameters_kept {R MB : Usize}
-    {h h' : StackIpHost R MB} {params : fictionet_interface_packets.LinkParameters}
-    (hp : Host.link_parameters (ipMem R MB) h params = ok h') : HostKept h h' := by
-  unfold Host.link_parameters at hp
-  pop hp
-  split at hp
-  · iterate 3 pop hp
-    pop2 hp
-    cases Library.ok_inj hp
-    exact HostKept.refl h
-  · cases Library.ok_inj hp
-    exact HostKept.refl h
 
 theorem host_add6_kept {R MB : Usize}
     {h h' : StackIpHost R MB} {cidr : Cidr6} {b : Bool}
@@ -281,111 +271,5 @@ theorem v6_timed_out_kept {R MB : Usize}
     unfold v6.timed_out
     frame_steps closing (IpLayerTop.v6_report_owed _ _ _ _ _ _)
   exact owed_only_kept hEq ht
-
-theorem v4_echo_kept {R MB : Usize}
-    {h h' : StackIpHost R MB} {hdr : fictionet_proto_ip.ipv4.Header}
-    {req : fictionet_proto_ip.icmp.Echo} {p : Slice U8}
-    (he : v4.echo (ipMem R MB) h hdr req p = ok h') : HostKept h h' := by
-  have hEq : v4.echo (ipMem R MB) h hdr req p =
-      Std.bind (v4.echo (ipMem R MB) h hdr req p)
-        (fun r => ok (IpLayerTop.withOwed h (IpLayerTop.hostOwed r))) := by
-    unfold v4.echo
-    frame_steps closing (IpLayerTop.v4_send_owed _ _ _ _ _)
-  exact owed_only_kept hEq he
-
-theorem v4_handle_redirect_kept {R MB : Usize}
-    {h h' : StackIpHost R MB} {sender : U32} {msg : Slice U8}
-    (hr : v4.handle_redirect (ipMem R MB) h sender msg = ok h') : HostKept h h' := by
-  have hEq : v4.handle_redirect (ipMem R MB) h sender msg =
-      Std.bind (v4.handle_redirect (ipMem R MB) h sender msg)
-        (fun r => ok { r with config := h.config, ident4 := h.ident4, now := h.now }) := by
-    unfold v4.handle_redirect
-    frame_steps
-  rw [hr, Std.bind_ok, ok.injEq] at hEq
-  exact ⟨congrArg (·.config.reassembly_timeout_ms) hEq, congrArg (·.ident4) hEq, congrArg (·.now) hEq⟩
-
-theorem v6_echo_kept {R MB : Usize}
-    {h h' : StackIpHost R MB} {pkt : fictionet_proto_ip.ipv6.Packet}
-    {at_ : Usize} {req : fictionet_proto_ip.icmp.Echo} {p : Slice U8}
-    (he : v6.echo (ipMem R MB) h pkt at_ req p = ok h') : HostKept h h' := by
-  have hEq : v6.echo (ipMem R MB) h pkt at_ req p =
-      Std.bind (v6.echo (ipMem R MB) h pkt at_ req p)
-        (fun r => ok (IpLayerTop.withOwed h (IpLayerTop.hostOwed r))) := by
-    unfold v6.echo
-    frame_steps closing (IpLayerTop.v6_send_owed _ _ _ _ _ _)
-  exact owed_only_kept hEq he
-
-theorem v6_echo_whole_kept {R MB : Usize}
-    {h h' : StackIpHost R MB} {pkt : fictionet_proto_ip.ipv6.Packet}
-    {at_ : Usize} {p : Slice U8}
-    (he : v6.echo_whole (ipMem R MB) h pkt at_ p = ok h') : HostKept h h' := by
-  unfold v6.echo_whole at he
-  obtain ⟨o, -, he⟩ := Library.bind_ok_inv he
-  cases o with
-  | none => cases Library.ok_inj he; exact HostKept.refl _
-  | some m =>
-    cases m with
-    | V6EchoRequest _ _ =>
-      obtain ⟨b, -, he⟩ := Library.bind_ok_inv he
-      cases b with
-      | true => cases Library.ok_inj he; exact HostKept.refl _
-      | false => exact v6_echo_kept he
-    | _ => cases Library.ok_inj he; exact HostKept.refl _
-
-theorem v6_parameter_kept {R MB : Usize}
-    {h h' : StackIpHost R MB} {now : U64}
-    {cast : fictionet_interface_packets.LinkCast} {p : Slice U8}
-    {prob : v6.Problem}
-    (hp : v6.parameter (ipMem R MB) h now cast p prob = ok h') : HostKept h h' := by
-  have hEq : v6.parameter (ipMem R MB) h now cast p prob =
-      Std.bind (v6.parameter (ipMem R MB) h now cast p prob)
-        (fun r => ok (IpLayerTop.withOwed h (IpLayerTop.hostOwed r))) := by
-    unfold v6.parameter
-    frame_steps closing (IpLayerTop.v6_report_owed _ _ _ _ _ _)
-  exact owed_only_kept hEq hp
-
-theorem v6_icmp_kept {R MB : Usize}
-    {h h' : StackIpHost R MB} {now : U64} {frags : Bool} {d : Slice U8} {a}
-    (hi : v6.icmp (ipMem R MB) h now frags d = ok (a, h')) : HostKept h h' := by
-  unfold v6.icmp at hi
-  obtain ⟨r, -, hi⟩ := Library.bind_ok_inv hi
-  cases r with
-  | Err _ => cases (Library.ok_pair_inj hi).2; exact HostKept.refl _
-  | Ok pkt =>
-    cases htail : pkt.tail with
-    | Ipsec _ _ | NoNext _ | Fragment _ =>
-      simp only [htail] at hi; cases (Library.ok_pair_inj hi).2; exact HostKept.refl _
-    | Upper _ _ =>
-      simp only [htail] at hi
-      obtain ⟨o, -, hi⟩ := Library.bind_ok_inv hi
-      cases o with
-      | none => cases (Library.ok_pair_inj hi).2; exact HostKept.refl _
-      | some msg =>
-        cases msg with
-        | V6EchoRequest _ _ =>
-          obtain ⟨b, -, hi⟩ := Library.bind_ok_inv hi
-          cases b with
-          | true => cases (Library.ok_pair_inj hi).2; exact HostKept.refl _
-          | false =>
-            obtain ⟨_, hecho, hi⟩ := Library.bind_ok_inv hi
-            cases (Library.ok_pair_inj hi).2
-            exact v6_echo_kept hecho
-        | V6PacketTooBig _ =>
-          obtain ⟨b, -, hi⟩ := Library.bind_ok_inv hi
-          cases b with
-          | false => cases (Library.ok_pair_inj hi).2; exact HostKept.refl _
-          | true =>
-            obtain ⟨_, -, hi⟩ := Library.bind_ok_inv hi
-            split at hi
-            · cases (Library.ok_pair_inj hi).2; exact HostKept.refl _
-            · obtain ⟨o1, -, hi⟩ := Library.bind_ok_inv hi
-              cases o1 <;> (cases (Library.ok_pair_inj hi).2; exact HostKept.refl _)
-        | _ =>
-          obtain ⟨b, -, hi⟩ := Library.bind_ok_inv hi
-          cases b with
-          | false => cases (Library.ok_pair_inj hi).2; exact HostKept.refl _
-          | true =>
-            obtain ⟨o1, -, hi⟩ := Library.bind_ok_inv hi
-            cases o1 <;> (cases (Library.ok_pair_inj hi).2; exact HostKept.refl _)
 
 end StackGlue.Poll

@@ -538,6 +538,54 @@ fn echo_request(data: &[u8]) -> Vec<u8> {
     echo
 }
 
+/// With the one place for an owed message taken, an Echo Request and a
+/// Redirect wait, and time does not move for them. One whose checksum does not
+/// verify, or that ends before its eighth octet, is dropped at once (RFC 1122
+/// 3.2.2), and time moves.
+#[test]
+fn a_damaged_ipv4_control_message_is_dropped_while_no_place_is_free() {
+    let summed = |mut message: Vec<u8>| {
+        message[2..4].fill(0);
+        let sum = internet(&message);
+        message[2..4].copy_from_slice(&sum.to_be_bytes());
+        message
+    };
+    for kind in [8, 5] {
+        let mut good = vec![kind, 0, 0, 0, 10, 0, 0, 9];
+        good.extend_from_slice(&v4(17, ME, 0x0a01_0001, &[1; 8]));
+        let good = summed(good);
+        let mut wrong = good.clone();
+        wrong[2] ^= 0x55;
+        let short = summed(good[..6].to_vec());
+        for (name, message, wake) in [
+            ("good", good, 11),
+            ("checksum", wrong, 0),
+            ("short", short, 0),
+        ] {
+            let mut limits = Limits::new(1500, 1504);
+            limits.messages = 1;
+            let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
+            assert!(l.host.add4(Cidr4 {
+                address: ME,
+                prefix: 24,
+            }));
+            let mut arrive = |now, message: &[u8]| {
+                let p = v4(1, YOU, ME, message);
+                let link = LinkCast::Unicast;
+                let a = l.arrive(now, ToIp::Packet(IpInput::Ipv4 { bytes: &p, link }));
+                assert!(matches!(a, Arrival::Done));
+                if now == 10 {
+                    assert!(l.prepare(10).is_some(), "the echo reply is owed");
+                    l.deferred(10);
+                }
+                l.wake()
+            };
+            assert_eq!(arrive(10, &echo_request(b"hi")), 11);
+            assert_eq!(arrive(20, &message), wake, "type {kind}, {name}");
+        }
+    }
+}
+
 #[test]
 fn ipv4_source_routes_are_discarded_before_delivery_or_reply() {
     for kind in [131, 137] {
@@ -1530,6 +1578,60 @@ fn ipv6_walks_its_extension_headers() {
     assert_eq!(&out[44..48], &42u32.to_be_bytes(), "the Routing Type");
     let elsewhere = v6(17, YOU6, 0xfe80_0000_0000_0000_0000_0000_0000_0009, &[0; 8]);
     assert!(matches!(arrive6(&mut l, &elsewhere), Arrival::Done));
+}
+
+/// An option that stops the processing of a packet is read before the octets
+/// the packet claims are counted: this one has 56 and claims 2^32 - 1.
+#[test]
+fn an_unrecognized_option_after_a_jumbo_payload_length_is_answered() {
+    let mut l = ip();
+    let options = [
+        59, 1, 0xc2, 4, 0xff, 0xff, 0xff, 0xff, 0x9e, 6, 0, 0, 0, 0, 0, 0,
+    ];
+    let mut p = v6(0, YOU6, ME6, &options);
+    p[4..6].fill(0);
+    assert!(matches!(arrive6(&mut l, &p), Arrival::Done));
+    let h = l.prepare(0).expect("a Parameter Problem");
+    let mut out = vec![0u8; h.len];
+    l.emit(0, &mut out);
+    assert_eq!((out[40], out[41]), (4, 2));
+    assert_eq!(out[44..48], 48u32.to_be_bytes());
+}
+
+/// A packet of 2^32 - 1 octets of payload, all Routing headers, with an
+/// unrecognized Routing Type in the one at `wrong`.
+fn routing_headers_past_32_bits(wrong: usize) -> Vec<u8> {
+    let mut p = vec![0u8; 40 + 0xffff_ffff];
+    p[..48].copy_from_slice(&v6(0, YOU6, ME6, &[43, 0, 0xc2, 4, 0xff, 0xff, 0xff, 0xff]));
+    p[4..6].fill(0);
+    let mut at = 48;
+    while at < 1 << 32 {
+        let len = 2048.min((1 << 32) - at);
+        p[at] = 43;
+        p[at + 1] = (len / 8 - 1) as u8;
+        at += len;
+    }
+    p[at] = 17;
+    p[wrong + 2..wrong + 4].fill(1);
+    p
+}
+
+#[test]
+fn an_error_at_an_octet_past_32_bits_is_not_answered() {
+    let mut l = ip();
+    let last = (1 << 32) - 2000;
+    let p = routing_headers_past_32_bits(last);
+    assert!(matches!(arrive6(&mut l, &p), Arrival::Done));
+    let h = l.prepare(0).expect("a Parameter Problem");
+    let mut out = vec![0u8; h.len];
+    l.emit(0, &mut out);
+    assert_eq!((out[40], out[41]), (4, 0));
+    assert_eq!(out[44..48], (last as u32 + 2).to_be_bytes());
+
+    let mut l = ip();
+    let p = routing_headers_past_32_bits(1 << 32);
+    assert!(matches!(arrive6(&mut l, &p), Arrival::Done));
+    assert!(l.prepare(0).is_none());
 }
 
 /// A Fragment header cut short, by the packet's end or by its Payload

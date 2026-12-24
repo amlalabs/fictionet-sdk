@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpNativeCapSixFrame
+import StackProofs.Lemmas.Driven.IpMemory
+import IpLayer.Top.Arrive.Packet
 
 /-! A packet, a refusal or a release leaves the IPv6 address table of the IP host alone. -/
 
@@ -18,49 +20,19 @@ private theorem keeps_six {s s' : StackDriven.IpState R MB}
     (kept : s' = withSixLimIp s' s.host.six s.host.address_limits) : s'.host.six = s.host.six :=
   congrArg (fun ip => ip.host.six) kept
 
-/-- Setting the route clock on arrival leaves the IPv6 address table alone. -/
-private theorem clock_keeps_six {host start : StackDifftest.StackHost R MB} {clock : U64} {routes : Bool}
-    (set : (if routes = true then Host.set_now (ipMem R MB) start clock else ok start) = ok host) :
-    host.six = start.six := by
-  split at set
-  · have frame := host_set_now_sixLim (ipMem R MB) start clock start.six start.address_limits
-    change Host.set_now (ipMem R MB) start clock = _ at frame
-    rw [set, Std.bind_ok, ok.injEq] at frame
-    exact congrArg (fun h => h.six) frame
-  · cases Library.ok_inj set; rfl
-
 /-- Only the link's report on an address and its parameters change the table. -/
 theorem ip_arrive_keeps_six {s s' : StackDriven.IpState R MB} {now : U64}
     {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
     (other : match below with | .Address _ | .Parameters _ => False | _ => True)
     (run : (ipTakes R MB).arrive s now below = ok (a, s')) : s'.host.six = s.host.six := by
-  dsimp only [ipTakes] at run
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive at run
-  obtain ⟨clock, -, run⟩ := Library.bind_ok_inv run
   cases below with
   | Address _ => exact other.elim
   | Parameters _ => exact other.elim
-  | Packet packet =>
-    cases packet with
-    | Failure _ => cases (Library.ok_pair_inj run).2; rfl
-    | Ipv4 bytes link =>
-      dsimp only at run
-      obtain ⟨host, set, run⟩ := Library.bind_ok_inv run
-      have table : host.six = s.host.six := clock_keeps_six set
-      have frame := v4_arrive_sixLim (ipMem R MB) { s with host := host } clock link bytes host.six host.address_limits
-      change v4.arrive (ipMem R MB) { s with host := host } clock link bytes = _ at frame
-      rw [run, Std.bind_ok, ok.injEq] at frame
-      exact (congrArg (fun ip => ip.host.six) (Prod.mk.inj frame).2).trans table
-    | Ipv6 bytes _ =>
-      dsimp only at run
-      obtain ⟨host, set, run⟩ := Library.bind_ok_inv run
-      obtain ⟨link, -, run⟩ := Library.bind_ok_inv run
-      have table : host.six = s.host.six := clock_keeps_six set
-      have frame := v6_arrive_sixLim (ipMem R MB) { s with host := host } clock link bytes host.six host.address_limits
-      change v6.arrive (ipMem R MB) { s with host := host } clock link bytes = _ at frame
-      rw [run, Std.bind_ok, ok.injEq] at frame
-      exact (congrArg (fun ip => ip.host.six) (Prod.mk.inj frame).2).trans table
+  | Packet _ => exact (IpLayerTop.arrive_packet StackDriven.ipMem_laws run).2
   | Unreachable _ =>
+    dsimp only [ipTakes] at run
+    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive at run
+    obtain ⟨clock, -, run⟩ := Library.bind_ok_inv run
     obtain ⟨dropped, drop, run⟩ := Library.bind_ok_inv run
     obtain ⟨cleared, lower, run⟩ := Library.bind_ok_inv run
     cases (Library.ok_pair_inj run).2

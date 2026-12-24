@@ -16,37 +16,41 @@ set_option linter.unreachableTactic false
 namespace fictionet_proto_ip.Counted
 
 def ipv6.esp
-  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize) :
+  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)
+  (field : Std.Usize) :
   C ipv6.Step
   := counted_do
   _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift («end» - «at»)
   if i < 8#usize
-  then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+  then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at» field))
   else
     let i1 ← ipv6.be32 p «at»
     if i1 = 0#u32
-    then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+    then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at» field))
     else _root_.Counted.C.pure (ipv6.Step.End (ipv6.Tail.Ipsec ipv6.ESP «at»))
 
 theorem ipv6.esp.up
-  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)  :
-    Up (fictionet_proto_ip.ipv6.esp p «end» «at») (ipv6.esp p «end» «at») := by
+  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)
+  (field : Std.Usize)  :
+    Up (fictionet_proto_ip.ipv6.esp p «end» «at» field) (ipv6.esp p «end» «at» field) := by
   have := @fictionet_proto_ip.Counted.ipv6.be32.up
   unfold fictionet_proto_ip.ipv6.esp ipv6.esp
   count_walk
 
 theorem ipv6.esp.down
-  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)  :
-    Down (fictionet_proto_ip.ipv6.esp p «end» «at») (ipv6.esp p «end» «at») := by
+  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)
+  (field : Std.Usize)  :
+    Down (fictionet_proto_ip.ipv6.esp p «end» «at» field) (ipv6.esp p «end» «at» field) := by
   have := @fictionet_proto_ip.Counted.ipv6.be32.down
   unfold fictionet_proto_ip.ipv6.esp ipv6.esp
   count_walk
 
 theorem ipv6.esp.erase
-  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)  :
-    Erases (fictionet_proto_ip.ipv6.esp p «end» «at») (ipv6.esp p «end» «at») :=
-  Erases.of (ipv6.esp.up p «end» «at») (ipv6.esp.down p «end» «at»)
+  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)
+  (field : Std.Usize)  :
+    Erases (fictionet_proto_ip.ipv6.esp p «end» «at» field) (ipv6.esp p «end» «at» field) :=
+  Erases.of (ipv6.esp.up p «end» «at» field) (ipv6.esp.down p «end» «at» field)
 
 end fictionet_proto_ip.Counted
 

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEgressLinkClockLeaves
+import StackProofs.Top.Glue.PollNativeV4Slot
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import IpLayer.Effect.PathMtuClock
@@ -56,104 +57,104 @@ private theorem ip_host_set_now_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type
   pop2 hs
   split at hs <;> (cases Library.ok_inj hs; dsimp only; omega)
 
-private theorem ip_v4_send_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+private theorem ip_v4_send_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {ends : U32 × U32} {msg : fictionet_proto_ip.icmp.Message} {data : Slice U8}
-    (hs : fictionet_layer_ip.v4.send mem h ends msg data = ok h') : h'.now = h.now := by
+    (hs : fictionet_layer_ip.v4.send mem h ends msg data = ok h') : h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
   unfold fictionet_layer_ip.v4.send at hs
   pop hs; pop hs; split at hs
-  · cases Library.ok_inj hs; rfl
+  · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
   · obtain ⟨o, _, hs⟩ := Library.bind_ok_inv hs
     cases o with
-    | none => cases Library.ok_inj hs; rfl
+    | none => cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
     | some _ =>
       obtain ⟨⟨o1, _⟩, _, hs⟩ := Library.bind_ok_inv hs
       simp only [Std.uncurry_apply_pair] at hs
       cases o1 with
-      | none => cases Library.ok_inj hs; rfl
+      | none => cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
       | some _ =>
         dsimp +zetaHave only at hs
         split at hs
-        · cases Library.ok_inj hs; rfl
+        · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
         · pop2 hs; pop2 hs; pop hs; pop2 hs; pop2 hs; pop2 hs
           split at hs
           · pop2 hs; pop2 hs; pop2 hs
             split at hs
-            · pop hs; cases Library.ok_inj hs; rfl
-            · cases Library.ok_inj hs; rfl
-          · cases Library.ok_inj hs; rfl
+            · pop hs; cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
+            · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
+          · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
 
-private theorem ip_v4_timed_out_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+private theorem ip_v4_timed_out_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {g : fictionet_layer_ip.reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {at_ : Usize} {now : U64}
-    (ht : fictionet_layer_ip.v4.timed_out mem h g at_ now = ok h') : h'.now = h.now := by
+    (ht : fictionet_layer_ip.v4.timed_out mem h g at_ now = ok h') : h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
   unfold fictionet_layer_ip.v4.timed_out at ht
   pop ht; pop2 ht; split at ht
   · split at ht
-    · cases Library.ok_inj ht; rfl
+    · cases Library.ok_inj ht; exact ⟨rfl, rfl⟩
     · pop ht; split at ht
-      · cases Library.ok_inj ht; rfl
+      · cases Library.ok_inj ht; exact ⟨rfl, rfl⟩
       · pop ht; pop ht; pop2 ht; pop ht; pop ht; pop2 ht; pop ht; pop ht; pop ht
         pop ht; pop ht; pop ht; pop ht
         split at ht
         · split at ht
           · pop ht; pop ht; split at ht
-            · cases Library.ok_inj ht; rfl
-            · pop ht; pop ht; exact ip_v4_send_keeps_now ht
-          · pop ht; pop ht; exact ip_v4_send_keeps_now ht
-        · cases Library.ok_inj ht; rfl
-  · cases Library.ok_inj ht; rfl
+            · cases Library.ok_inj ht; exact ⟨rfl, rfl⟩
+            · pop ht; pop ht; exact ip_v4_send_keeps ht
+          · pop ht; pop ht; exact ip_v4_send_keeps ht
+        · cases Library.ok_inj ht; exact ⟨rfl, rfl⟩
+  · cases Library.ok_inj ht; exact ⟨rfl, rfl⟩
 
-private theorem ip_v6_send_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+private theorem ip_v6_send_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {ends : U128 × U128} {msg : fictionet_proto_ip.icmp.Message}
     {data : Std.Array (Slice U8) 3#usize} {room : Usize}
-    (hs : fictionet_layer_ip.v6.send mem h ends msg data room = ok h') : h'.now = h.now := by
+    (hs : fictionet_layer_ip.v6.send mem h ends msg data room = ok h') : h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
   unfold fictionet_layer_ip.v6.send at hs
   pop hs; dsimp +zetaHave only at hs; split at hs
-  · cases Library.ok_inj hs; rfl
+  · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
   · pop hs; pop hs; split at hs
-    · cases Library.ok_inj hs; rfl
+    · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
     · pop hs; pop hs; pop hs; split at hs
-      · cases Library.ok_inj hs; rfl
+      · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
       · pop hs; pop hs; pop hs; pop hs
         obtain ⟨o, _, hs⟩ := Library.bind_ok_inv hs
         cases o with
-        | none => cases Library.ok_inj hs; rfl
+        | none => cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
         | some _ =>
           obtain ⟨⟨o1, _⟩, _, hs⟩ := Library.bind_ok_inv hs
           simp only [Std.uncurry_apply_pair] at hs
           cases o1 with
-          | none => cases Library.ok_inj hs; rfl
+          | none => cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
           | some _ =>
             dsimp only at hs
             split at hs
-            · cases Library.ok_inj hs; rfl
+            · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
             · pop2 hs; pop hs; pop2 hs; pop hs; pop hs; pop hs; pop2 hs; pop hs; pop hs
               pop2 hs; pop hs; pop2 hs
               obtain ⟨⟨r, _⟩, _, hs⟩ := Library.bind_ok_inv hs
               simp only [Std.uncurry_apply_pair] at hs
               cases r with
-              | Err _ => cases Library.ok_inj hs; rfl
+              | Err _ => cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
               | Ok i22 =>
                 dsimp only at hs
                 split at hs
                 · pop2 hs; pop2 hs; pop2 hs
                   split at hs
-                  · pop hs; cases Library.ok_inj hs; rfl
-                  · cases Library.ok_inj hs; rfl
-                · cases Library.ok_inj hs; rfl
+                  · pop hs; cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
+                  · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
+                · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
 
-private theorem ip_v6_report_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+private theorem ip_v6_report_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     {cast : fictionet_interface_packets.LinkCast}
     {invoking : Std.Array (Slice U8) 3#usize} {rep : fictionet_layer_ip.v6.Report6}
-    (hr : fictionet_layer_ip.v6.report mem h now cast invoking rep = ok h') : h'.now = h.now := by
+    (hr : fictionet_layer_ip.v6.report mem h now cast invoking rep = ok h') : h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
   have finish : ∀ {src dst : U128} {s : Slice U8},
       (do
         let o1 ← fictionet_layer_ip.Host.next_hop6 mem h src
@@ -178,26 +179,26 @@ private theorem ip_v6_report_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
             let third ← fictionet_layer_ip.v6.cut s2 i6
             fictionet_layer_ip.v6.send mem { h with limit := l } (src, dst) rep.error
               (Array.make 3#usize [ first, second, third ]) room
-          else ok { h with limit := l }) = ok h' → h'.now = h.now := by
+          else ok { h with limit := l }) = ok h' → h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
     intro src dst s hfin
     pop hfin; dsimp +zetaHave only at hfin; split at hfin
-    · cases Library.ok_inj hfin; rfl
+    · cases Library.ok_inj hfin; exact ⟨rfl, rfl⟩
     · split at hfin
-      · cases Library.ok_inj hfin; rfl
+      · cases Library.ok_inj hfin; exact ⟨rfl, rfl⟩
       · pop2 hfin; split at hfin
         · pop hfin; pop hfin; pop hfin; pop hfin; pop hfin; pop hfin; pop hfin; pop hfin; pop hfin; pop hfin
-          have hEq := ip_v6_send_keeps_now hfin
+          have hEq := ip_v6_send_keeps hfin
           exact hEq
-        · cases Library.ok_inj hfin; rfl
+        · cases Library.ok_inj hfin; exact ⟨rfl, rfl⟩
   unfold fictionet_layer_ip.v6.report at hr
   obtain ⟨s0, _, hr⟩ := Library.bind_ok_inv hr
   obtain ⟨o, _, hr⟩ := Library.bind_ok_inv hr
   cases o with
-  | none => cases Library.ok_inj hr; rfl
+  | none => cases Library.ok_inj hr; exact ⟨rfl, rfl⟩
   | some fixed =>
     obtain ⟨b, _, hr⟩ := Library.bind_ok_inv hr
     by_cases hsrc : (((fixed.source = 0#u128) || (fixed.source = 1#u128)) || b) = true
-    · rw [ite_eq_left hsrc] at hr; cases Library.ok_inj hr; rfl
+    · rw [ite_eq_left hsrc] at hr; cases Library.ok_inj hr; exact ⟨rfl, rfl⟩
     · rw [ite_eq_right hsrc] at hr
       obtain ⟨b1, _, hr⟩ := Library.bind_ok_inv hr
       have hcast : ∀ (isUni : Bool),
@@ -254,10 +255,10 @@ private theorem ip_v6_report_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
                    fictionet_layer_ip.v6.send mem { h with limit := l } (fixed.source, c.address)
                      rep.error (Array.make 3#usize [ first, second, third ]) room
                  else ok { h with limit := l }
-             else ok h) = ok h' → h'.now = h.now := by
+             else ok h) = ok h' → h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
         intro isUni hbr
         by_cases hgrp : ((b1 || (¬ isUni)) && (¬ rep.group)) = true
-        · rw [ite_eq_left hgrp] at hbr; cases Library.ok_inj hbr; rfl
+        · rw [ite_eq_left hgrp] at hbr; cases Library.ok_inj hbr; exact ⟨rfl, rfl⟩
         · rw [ite_eq_right hgrp] at hbr
           obtain ⟨b2, _, hbr⟩ := Library.bind_ok_inv hbr
           by_cases hown : b2 = true
@@ -265,18 +266,18 @@ private theorem ip_v6_report_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
           · rw [ite_eq_right hown] at hbr
             by_cases hv6 : h.v6_len > 0#usize
             · rw [ite_eq_left hv6] at hbr; pop hbr; pop hbr; exact finish hbr
-            · rw [ite_eq_right hv6] at hbr; cases Library.ok_inj hbr; rfl
+            · rw [ite_eq_right hv6] at hbr; cases Library.ok_inj hbr; exact ⟨rfl, rfl⟩
       cases cast with
       | Unicast => exact hcast true hr
       | Broadcast => exact hcast false hr
       | Multicast => exact hcast false hr
 
-private theorem ip_v6_timed_out_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+private theorem ip_v6_timed_out_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {g : fictionet_layer_ip.reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {at_ : Usize} {now : U64}
-    (ht : fictionet_layer_ip.v6.timed_out mem h g at_ now = ok h') : h'.now = h.now := by
+    (ht : fictionet_layer_ip.v6.timed_out mem h g at_ now = ok h') : h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
   unfold fictionet_layer_ip.v6.timed_out at ht
   obtain ⟨slot, _, ht⟩ := Library.bind_ok_inv ht
   pop ht
@@ -285,7 +286,7 @@ private theorem ip_v6_timed_out_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Typ
   obtain ⟨tail, _, ht⟩ := Library.bind_ok_inv ht
   obtain ⟨o, _, ht⟩ := Library.bind_ok_inv ht
   cases o with
-  | none => pop ht; exact ip_v6_report_keeps_now ht
+  | none => pop ht; exact ip_v6_report_keeps ht
   | some p =>
     rcases p with ⟨proto, upper⟩
     dsimp +zetaHave only at ht
@@ -294,8 +295,8 @@ private theorem ip_v6_timed_out_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Typ
       fictionet_layer_ip.v6.report mem h now slot.cast
         (Array.make 3#usize [inv, s, tail])
         { error := fictionet_proto_ip.icmp.Message.V6TimeExceeded 1#u8, group := false }
-    have hrep : repAct = ok h' → h'.now = h.now := fun hr => by
-      dsimp only [repAct] at hr; pop hr; exact ip_v6_report_keeps_now hr
+    have hrep : repAct = ok h' → h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := fun hr => by
+      dsimp only [repAct] at hr; pop hr; exact ip_v6_report_keeps hr
     by_cases h58 : proto = 58#u8
     · subst h58
       have hif : (if upper < tail.len then do
@@ -305,7 +306,7 @@ private theorem ip_v6_timed_out_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Typ
         else repAct) = ok h' := ht
       split at hif
       · pop hif; split at hif
-        · cases Library.ok_inj hif; rfl
+        · cases Library.ok_inj hif; exact ⟨rfl, rfl⟩
         · exact hrep hif
       · exact hrep hif
     · have hm : (match (generalizing := false) proto with
@@ -320,19 +321,22 @@ private theorem ip_v6_timed_out_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Typ
       · exact absurd rfl h58
       · exact hrep hm
 
-private theorem ip_expire_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+/-- `Ip.expire` leaves the clock at most at the later of itself and the time of the call, and the
+IPv4 Redirect and the last IPv4 route as they were. -/
+theorem ip_expire_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s s' : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {bound : Nat}
     (h : fictionet_layer_ip.Ip.expire mem s now = ok s')
-    (hs : s.host.now.val ≤ bound) (hn : now.val ≤ bound) : s'.host.now.val ≤ bound := by
+    (hs : s.host.now.val ≤ bound) (hn : now.val ≤ bound) :
+    s'.host.now.val ≤ bound ∧ v4SlotOf s'.host = v4SlotOf s.host := by
   have hLoop : ∀ (n1 : U64), n1.val ≤ bound →
       ∀ (ip : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (at_ : Usize) res,
         fictionet_layer_ip.Ip.expire_loop mem ip n1 at_ = ok res →
-        ip.host.now.val ≤ bound → res.1.now.val ≤ bound := by
+        ip.host.now.val ≤ bound → res.1.now.val ≤ bound ∧ v4SlotOf res.1 = v4SlotOf ip.host := by
     intro n1 hn1
     apply fictionet_layer_ip.Ip.expire_loop.fixpoint_induct mem n1
       (motive := fun loop => ∀ ip at_ res, loop ip at_ = ok res →
-        ip.host.now.val ≤ bound → res.1.now.val ≤ bound)
+        ip.host.now.val ≤ bound → res.1.now.val ≤ bound ∧ v4SlotOf res.1 = v4SlotOf ip.host)
     · exact Loop.answers_admissible2 _
     · intro loop ih ip at_ res hrun hip
       dsimp only at hrun
@@ -340,7 +344,7 @@ private theorem ip_expire_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
       · pop hrun
         obtain ⟨ip1, hend, hrun⟩ := Library.bind_ok_inv hrun
         pop hrun
-        have hip1 : ip1.host.now.val ≤ bound := by
+        have hip1 : ip1.host.now.val ≤ bound ∧ v4SlotOf ip1.host = v4SlotOf ip.host := by
           split at hend
           · unfold fictionet_layer_ip.Ip.end_slot at hend
             obtain ⟨n2, hct, hend⟩ := Library.bind_ok_inv hend
@@ -354,12 +358,13 @@ private theorem ip_expire_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
             pop hend; cases Library.ok_inj hend
             split at hh1
             · cases hv : slot.key.version with
-              | V4 => rw [hv] at hh1; rw [ip_v4_timed_out_keeps_now hh1]; dsimp only; omega
-              | V6 => rw [hv] at hh1; rw [ip_v6_timed_out_keeps_now hh1]; dsimp only; omega
-            · cases Library.ok_inj hh1; dsimp only; omega
-          · cases Library.ok_inj hend; exact hip
-        exact ih ip1 _ res hrun hip1
-      · cases Library.ok_inj hrun; exact hip
+              | V4 => rw [hv] at hh1; obtain ⟨now_, slot4⟩ := ip_v4_timed_out_keeps hh1; exact ⟨by rw [now_]; dsimp only; omega, slot4⟩
+              | V6 => rw [hv] at hh1; obtain ⟨now_, slot4⟩ := ip_v6_timed_out_keeps hh1; exact ⟨by rw [now_]; dsimp only; omega, slot4⟩
+            · cases Library.ok_inj hh1; exact ⟨by dsimp only; omega, rfl⟩
+          · cases Library.ok_inj hend; exact ⟨hip, rfl⟩
+        obtain ⟨now_, slot4⟩ := ih ip1 _ res hrun hip1.1
+        exact ⟨now_, slot4.trans hip1.2⟩
+      · cases Library.ok_inj hrun; exact ⟨hip, rfl⟩
   unfold fictionet_layer_ip.Ip.expire at h
   obtain ⟨n1, hct, h⟩ := Library.bind_ok_inv h
   have hn1 : n1.val ≤ bound := (call_time_val_le hct).trans hn
@@ -485,7 +490,7 @@ theorem ip_prepare_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
       have heff_le : eff.val ≤ bound := by
         split at heff <;> (cases Library.ok_inj heff; first | exact hn1 | exact hh2_le)
       pop hexp; split at hexp
-      · exact ip_expire_clock_le hexp hh2_le heff_le
+      · exact (ip_expire_keeps hexp hh2_le heff_le).1
       · cases Library.ok_inj hexp; exact hh2_le
     · cases Library.ok_inj hexp; exact hh2_le
   obtain ⟨front, _, h⟩ := Library.bind_ok_inv h

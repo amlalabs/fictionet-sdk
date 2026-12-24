@@ -293,20 +293,20 @@ theorem r3_c5_positive_mtu6_below_pmtu_too_large :
     have hpay : v6Payload oversizeBytes6 = List.replicate 1360 0 := by
       unfold v6Payload slice
       rw [hppl, hob, List.drop_left' hpre40, List.take_of_length_le (by rw [List.length_replicate])]
-    have hearly : v6EarlyHbhError (protocolConfig6 testCfg) oversizeBytes6 = none := by
+    have hearly : v6EarlyHbhError (protocolConfig6 testCfg).withIpsec oversizeBytes6 = none := by
       unfold v6EarlyHbhError; simp [hpl]
-    have hwalk : ipv6Walk (protocolConfig6 testCfg) oversizeBytes6 =
+    have hwalk : ipv6Walk (protocolConfig6 testCfg).withIpsec oversizeBytes6 =
         { exts := [], soft := [], result := .ok (.upper 17 40) } := by
       unfold ipv6Walk
       simp only [hpl, hnh, hpay, OfNat.ofNat_ne_zero, false_and, ↓reduceIte]
       unfold walkChain
-      simp [protocolConfig6, testCfg, nhNoNext, nhHopByHop, nhFragment, nhRouting,
+      simp [Ipv6Config.withIpsec, protocolConfig6, testCfg, nhNoNext, nhHopByHop, nhFragment, nhRouting,
         nhDestination, nhAuth, nhIcmpv6]
     let hdr : Ipv6Header :=
       { trafficClass := 0#8, flowLabel := 0#20, payloadLength := 1360#16,
         nextHeader := 17#8, hopLimit := 64#8, src := addr6 hostIp6, dst := addr6 peerIp6 }
     let pk : Ipv6Packet := ⟨hdr, [], .upper 17 40, List.replicate 1360 0⟩
-    have hmean : ipv6Meaning (protocolConfig6 testCfg) oversizeBytes6 = some pk := by
+    have hmean : ipv6Meaning (protocolConfig6 testCfg).withIpsec oversizeBytes6 = some pk := by
       have hbody : slice oversizeBytes6 40 (40 + 1360 - 40) = List.replicate 1360 0 := by
         unfold slice
         rw [hob, List.drop_left' hpre40, Nat.add_sub_cancel_left,
@@ -348,7 +348,7 @@ theorem r3_c5_positive_mtu6_below_pmtu_too_large :
     have hbody_eq : pk.body = slice f.bytes off (40 + v6PacketPayloadLength f.bytes - off) := by
       unfold ipv6Meaning at hmean
       split_ifs at hmean with hc
-      cases hw : (ipv6Walk (protocolConfig6 testCfg) f.bytes).result with
+      cases hw : (ipv6Walk (protocolConfig6 testCfg).withIpsec f.bytes).result with
       | error e => simp [hw] at hmean
       | ok t =>
         simp only [hw, Option.some.injEq] at hmean
@@ -456,7 +456,7 @@ def optFrame6 : StackBoundary.Frame :=
 theorem r3_m4_positive_plain_built :
     Ipv6Built testCfg plainReq6 plainFrame6 := by
   refine ⟨rfl, rfl, rfl, (fun h => by revert h; decide), ?_⟩
-  cases hm : ipv6Meaning (protocolConfig6 testCfg) plainFrame6.bytes with
+  cases hm : ipv6Meaning (protocolConfig6 testCfg).withIpsec plainFrame6.bytes with
   | none =>
     exfalso; revert hm; unfold plainFrame6 testCfg hostIp6 peerIp6; decide +kernel
   | some pk =>
@@ -464,7 +464,7 @@ theorem r3_m4_positive_plain_built :
         pk.header.src = addr6 hostIp6 ∧ pk.header.dst = addr6 peerIp6 ∧
         pk.header.trafficClass.toNat = 0 ∧ pk.header.hopLimit.toNat = 64 ∧
         pk.body = [1, 2, 3, 4, 5, 6, 7, 8] := by
-      have h1 : (ipv6Meaning (protocolConfig6 testCfg) plainFrame6.bytes).map
+      have h1 : (ipv6Meaning (protocolConfig6 testCfg).withIpsec plainFrame6.bytes).map
           (fun p => p.exts.isEmpty && (p.tail == .upper 17 40) && (p.header.src == addr6 hostIp6) &&
             (p.header.dst == addr6 peerIp6) && (p.header.trafficClass.toNat == 0) &&
             (p.header.hopLimit.toNat == 64) && (p.body == [1, 2, 3, 4, 5, 6, 7, 8])) =
@@ -498,7 +498,7 @@ theorem r3_m4_positive_plain_built :
 theorem r3_m4_positive_ext_built :
     Ipv6Built testCfg optReq6 optFrame6 := by
   refine ⟨rfl, rfl, rfl, (fun h => by revert h; decide), ?_⟩
-  cases hm : ipv6Meaning (protocolConfig6 testCfg) optFrame6.bytes with
+  cases hm : ipv6Meaning (protocolConfig6 testCfg).withIpsec optFrame6.bytes with
   | none =>
     exfalso; revert hm; unfold optFrame6 destOptExt6 testCfg hostIp6 peerIp6; decide +kernel
   | some pk =>
@@ -507,7 +507,7 @@ theorem r3_m4_positive_ext_built :
         pk.header.src = addr6 hostIp6 ∧ pk.header.dst = addr6 peerIp6 ∧
         pk.header.trafficClass.toNat = 0 ∧ pk.header.hopLimit.toNat = 64 ∧
         pk.body = [1, 2, 3, 4, 5, 6, 7, 8] := by
-      have h1 : (ipv6Meaning (protocolConfig6 testCfg) optFrame6.bytes).map
+      have h1 : (ipv6Meaning (protocolConfig6 testCfg).withIpsec optFrame6.bytes).map
           (fun p => (p.exts == [{ pos := 40, nextHeader := 17, ext := .destination [.padN [0, 0, 0, 0]] }]) &&
             (p.tail == .upper 17 48) && (p.header.src == addr6 hostIp6) &&
             (p.header.dst == addr6 peerIp6) && (p.header.trafficClass.toNat == 0) &&
@@ -548,7 +548,7 @@ theorem r3_m4_negative_forged_ext_rejected :
   have hoff : off = 40 := (hnoext rfl).2
   subst hoff
   have hmean := henc.2.2.1
-  have h1 : (ipv6Meaning (protocolConfig6 testCfg) optFrame6.bytes).map (·.tail == .upper 17 40) =
+  have h1 : (ipv6Meaning (protocolConfig6 testCfg).withIpsec optFrame6.bytes).map (·.tail == .upper 17 40) =
       some false := by
     unfold optFrame6 destOptExt6 testCfg hostIp6 peerIp6; decide +kernel
   rw [hmean] at h1
@@ -560,7 +560,7 @@ theorem r3_m4_negative_stripped_ext_rejected :
     ¬ Ipv6Built testCfg optReq6 plainFrame6 := by
   rintro ⟨_, _, _, _, pk, off, henc, _, htail, hslice, _, _, _, _, _, _, _⟩
   have hmean := henc.2.2.1
-  have h1 : (ipv6Meaning (protocolConfig6 testCfg) plainFrame6.bytes).map (·.tail == .upper 17 40) =
+  have h1 : (ipv6Meaning (protocolConfig6 testCfg).withIpsec plainFrame6.bytes).map (·.tail == .upper 17 40) =
       some true := by
     unfold plainFrame6 testCfg hostIp6 peerIp6; decide +kernel
   rw [hmean] at h1

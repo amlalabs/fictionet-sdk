@@ -1,4 +1,5 @@
 import RfcFormIpHost
+import IpLayer.Top.Fragment.Rule
 
 /-! # Named views of `Whole.Step`: arrival events
 
@@ -48,7 +49,8 @@ theorem StepRecv4Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {p : L
 /-- The facts of a `recv6` step (RFC 8200 4), by name. -/
 structure StepRecv6Facts (cfg : HostConfig) (ch : Choices) (q : State) (p : List UInt8)
     (group : Bool) (out : Upward) (q' : State) : Prop where
-  recv : ((Recv6 cfg p group out ∧ ¬ ∃ position, Accepted6 cfg p 58 position) ∨
+  recv : ((Recv6 cfg p group out ∧ (¬ ∃ position, Accepted6 cfg p 58 position) ∧
+             ∀ position, Frag6Input cfg p position → FragDrop6 cfg ch p position) ∨
            (ch.jumbograms6 = false ∧ out = .none ∧ 2 ^ 32 ≤ limit6 p))
   state_eq : q' = q
 

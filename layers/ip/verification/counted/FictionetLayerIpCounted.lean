@@ -55,6 +55,7 @@ public import FictionetLayerIpCounted.Host_sends_from4
 public import FictionetLayerIpCounted.Host_sends_from6
 public import FictionetLayerIpCounted.Host_set_now
 public import FictionetLayerIpCounted.Host_settle_owed
+public import FictionetLayerIpCounted.Host_source_for6_loop
 public import FictionetLayerIpCounted.Host_take_redirect4
 public import FictionetLayerIpCounted.Host_testing6_loop
 public import FictionetLayerIpCounted.Host_tick
@@ -165,7 +166,6 @@ public import FictionetLayerIpCounted.reasm_Reassembly_hold
 public import FictionetLayerIpCounted.reasm_Reassembly_keep_headers
 public import FictionetLayerIpCounted.reasm_Reassembly_mark_ecn
 public import FictionetLayerIpCounted.reasm_Reassembly_new_loop
-public import FictionetLayerIpCounted.reasm_Reassembly_oldest_loop
 public import FictionetLayerIpCounted.reasm_Reassembly_open
 public import FictionetLayerIpCounted.reasm_Reassembly_place_ipv4
 public import FictionetLayerIpCounted.reasm_Reassembly_recount_loop
@@ -182,11 +182,16 @@ public import FictionetLayerIpCounted.reasm_ecn_of
 public import FictionetLayerIpCounted.reasm_same_key
 public import FictionetLayerIpCounted.reassembly_timeout_valid
 public import FictionetLayerIpCounted.refusal_of
+public import FictionetLayerIpCounted.routes_common_prefix_len6_loop
 public import FictionetLayerIpCounted.routes_earliest_expiry6_loop
 public import FictionetLayerIpCounted.routes_is_unicast4
 public import FictionetLayerIpCounted.routes_is_unicast6
+public import FictionetLayerIpCounted.routes_listed6_loop
 public import FictionetLayerIpCounted.routes_lookup4_loop
 public import FictionetLayerIpCounted.routes_lookup6_loop
+public import FictionetLayerIpCounted.routes_prefer6_avoiding
+public import FictionetLayerIpCounted.routes_scope6
+public import FictionetLayerIpCounted.routes_select_source6_avoiding_loop
 public import FictionetLayerIpCounted.v4_Arrived
 public import FictionetLayerIpCounted.v4_Cast4
 public import FictionetLayerIpCounted.v4_Host_acquired4_loop
@@ -203,7 +208,6 @@ public import FictionetLayerIpCounted.v4_cut_to_fit
 public import FictionetLayerIpCounted.v4_datagram
 public import FictionetLayerIpCounted.v4_deliver
 public import FictionetLayerIpCounted.v4_echo
-public import FictionetLayerIpCounted.v4_evict_for
 public import FictionetLayerIpCounted.v4_fragment
 public import FictionetLayerIpCounted.v4_handle_redirect
 public import FictionetLayerIpCounted.v4_held
@@ -230,6 +234,7 @@ public import FictionetLayerIpCounted.v6_Host_own6_loop
 public import FictionetLayerIpCounted.v6_MTU_MIN
 public import FictionetLayerIpCounted.v6_Problem
 public import FictionetLayerIpCounted.v6_arrive
+public import FictionetLayerIpCounted.v6_asks_echo
 public import FictionetLayerIpCounted.v6_cut
 public import FictionetLayerIpCounted.v6_deliver
 public import FictionetLayerIpCounted.v6_echo

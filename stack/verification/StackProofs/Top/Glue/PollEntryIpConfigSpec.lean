@@ -94,8 +94,8 @@ theorem static_hostStep_excludes_bulk_redirect_clear
     (hHeld : q.held = none) (hReasm : q.reasm = []) :
     q'.paths.routes = q.paths.routes := by
   cases ev with
-  | recv4 | recv6 | reject6 | icmp4 | icmp6 | frag4 | discardOverlap4 | evictReasm4
-  | frag6 | evictReasm6 | linkFailure | linkUnreachable | linkMtu | linkAddress
+  | recv4 | recv6 | reject6 | icmp4 | icmp6 | frag4 | discardOverlap4 | dropFull4
+  | dropFull6 | frag6 | linkFailure | linkUnreachable | linkMtu | linkAddress
   | send4Unsent | send6Unsent | outUnsent => simp [Whole.whole, Machines.Rfc.ofSteps] at hBelow
   | send4 | send6 | send4Refused | send6Refused | handBack4 | handBack6
   | advice | maxSizes | setAcquiring4 | setLoopback | setAnyIp | setGateway4 | setReassemblyTimeout
@@ -137,8 +137,8 @@ theorem static_hostStep_excludes_bulk_pmtu4_clear
       ¬ Ipv4PmtuIncreaseAllowed now (q.pmtu4.tooBigAt i) none) :
     q'.pmtu4.entry i = some p := by
   cases ev with
-  | recv4 | recv6 | reject6 | icmp4 | icmp6 | frag4 | discardOverlap4 | evictReasm4
-  | frag6 | evictReasm6 | linkFailure | linkUnreachable | linkMtu | linkAddress
+  | recv4 | recv6 | reject6 | icmp4 | icmp6 | frag4 | discardOverlap4 | dropFull4
+  | dropFull6 | frag6 | linkFailure | linkUnreachable | linkMtu | linkAddress
   | send4Unsent | send6Unsent | outUnsent => simp [Whole.whole, Machines.Rfc.ofSteps] at hBelow
   | send4 | send6 | send4Refused | send6Refused | handBack4 | handBack6
   | advice | maxSizes | setAcquiring4 | setLoopback | setAnyIp | setGateway4 | setReassemblyTimeout
@@ -192,13 +192,13 @@ private theorem step_preserves_six {cfg : HostConfig} {ch : Whole.Choices}
   | outTooBig | dropReasm4 | dropReasm6 => obtain ⟨_, _, _, _, hq'⟩ := h; rw [hq']
   | frag4 => obtain ⟨_, _, _, _, _, _, _, _, hb⟩ := h; rcases hb with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;> rw [hq']
   | discardOverlap4 => obtain ⟨_, _, _, _, _, _, _, _, _, hq'⟩ := h; rw [hq']
-  | evictReasm4 => obtain ⟨_, _, _, _, _, _, _, _, _, hb⟩ := h; rcases hb with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;> rw [hq']
   | completeReasm4 => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := h; rw [hq']
   | completeReasmIcmp4 | completeReasmIcmp6 =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := h; rw [hq']
+  | dropFull4 => obtain ⟨_, _, _, _, _, hq'⟩ := h; rw [hq']
+  | dropFull6 => obtain ⟨_, _, hq'⟩ := h; rw [hq']
   | expireReasm4 => obtain ⟨_, _, _, _, _, _, hq'⟩ := h; rw [hq']
   | frag6 => obtain ⟨_, _, _, _, _, _, _, hb⟩ := h; rcases hb with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;> rw [hq']
-  | evictReasm6 => obtain ⟨_, _, _, _, _, _, _, _, hb⟩ := h; rcases hb with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;> rw [hq']
   | completeReasm6 => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := h; rw [hq']
   | completeReasmReject6 => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := h; rw [hq']; rfl
   | releaseHeld => obtain ⟨_, _, _, _, _, _, _, _, _, _, hq'⟩ := h; rw [hq']
