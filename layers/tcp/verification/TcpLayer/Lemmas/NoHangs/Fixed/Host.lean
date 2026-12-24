@@ -12,21 +12,21 @@ import TcpLayer.Effect.Tcp.HostClose
 import TcpLayer.Effect.Tcp.HostAbort
 import TcpLayer.Effect.Tcp.HostSet
 import TcpLayer.Effect.Tcp.HostStatus
-import TcpLayer.Effect.SendStore.Conn.ApplySetting
-import TcpLayer.Effect.SendStore.Output.Tick
-import TcpLayer.Effect.SendStore.User.Abort
-import TcpLayer.Effect.SendStore.User.Close
-import TcpLayer.Effect.SendStore.User.Consume
-import TcpLayer.Effect.SendStore.User.OpenActive
-import TcpLayer.Effect.SendStore.User.OpenPassive
-import TcpLayer.Effect.SendStore.User.ReleaseApplication
-import TcpLayer.Effect.SendStore.User.SendWrittenUrgent
+import TcpLayer.Effect.RowKept.Conn.ApplySetting
+import TcpLayer.Effect.RowKept.Output.Tick
+import TcpLayer.Effect.RowKept.User.Abort
+import TcpLayer.Effect.RowKept.User.Close
+import TcpLayer.Effect.RowKept.User.Consume
+import TcpLayer.Effect.RowKept.User.OpenActive
+import TcpLayer.Effect.RowKept.User.OpenPassive
+import TcpLayer.Effect.RowKept.User.ReleaseApplication
+import TcpLayer.Effect.RowKept.User.SendWrittenUrgent
 
 /-! # The host API keeps the arena counts
 
 Every host call steps the clock and then writes one row back where
 `row_mut` (or `named_mut`) read it, its send buffer's storage as it was
-(`Effect/SendStore`); an OPEN first flushes the row's owed reset
+(`Effect/RowKept`); an OPEN first flushes the row's owed reset
 (`flush_row_reset`). SEND's octets go into the send ring through
 `send_room`, whose write keeps every send buffer's length
 (`send_room_write_spec`). Each keeps `Fixed`. -/
@@ -130,10 +130,10 @@ theorem host_open_passive_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn 
       (ticks_none laws slot1)
   | opened _ _ _ flush _ slot1 _ run =>
     exact (flush_row_reset_fixed laws flush hq).of_frame (count_some laws slot1 _) rfl
-      (ticks_some laws slot1 (TcpSendStore.«fictionet_layer_tcp.user.Conn.open_passive» run))
+      (ticks_some laws slot1 (TcpRowKept.«fictionet_layer_tcp.user.Conn.open_passive» run).storage)
   | failed _ _ _ flush _ slot1 _ run _ =>
     exact (flush_row_reset_fixed laws flush hq).of_frame (count_some laws slot1 _) rfl
-      (ticks_some laws slot1 (TcpSendStore.«fictionet_layer_tcp.user.Conn.open_passive» run))
+      (ticks_some laws slot1 (TcpRowKept.«fictionet_layer_tcp.user.Conn.open_passive» run).storage)
 
 theorem host_send_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize} {urgent : Bool}
@@ -192,7 +192,7 @@ theorem host_release_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow
     refine (keep (some closed) ?_).of_frame rfl rfl rfl
     intro row' r' hrow hr'
     cases hrow; cases hr'
-    exact congrArg (bufLen mem) (by store_facts; store_close)
+    exact congrArg (bufLen mem) (by kept_facts; kept_close)
 
 /-- **Every host call keeps the arena counts.** -/
 theorem host_call_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}

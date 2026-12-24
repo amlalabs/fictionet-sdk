@@ -1,8 +1,8 @@
 import TcpLayer.Lemmas.NoHangs.Fixed.Owe
 import TcpLayer.Lemmas.Queue.OwedKeeps
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
-import TcpLayer.Effect.SendStore.Lib.PlanRow
-import TcpLayer.Effect.SendStore.Lib.TickIfNotDeferred
+import TcpLayer.Effect.RowKept.Lib.PlanRow
+import TcpLayer.Effect.RowKept.Lib.TickIfNotDeferred
 
 /-! # `prepare`'s walk keeps `Fixed`
 
@@ -10,7 +10,7 @@ import TcpLayer.Effect.SendStore.Lib.TickIfNotDeferred
 `offer_reset`, `clear_deferred`, the cold walk and the two rounds) write a
 row only back where `row_mut` read it: the row ticked (`tick_if_not_deferred`),
 planned (`plan_row`) or with its reset flushed, each with the send buffer
-storage of the row read (`Effect/SendStore`), or the row cleared of its
+storage of the row read (`Effect/RowKept`), or the row cleared of its
 deferral mark (`walkRow`); and the owed ring only through `owe_with_ts`. Each
 keeps `Fixed`: `offer_reset_fixed`, `offer_after_tick_fixed`, `offer_fixed`,
 `clear_deferred_fixed`, `choose_rows_cold_fixed`, `choose_len_loop0_fixed`,
@@ -54,10 +54,10 @@ theorem plan_again_store {B E : Type}
         ok (b3, row3, planned2)
       else ok (b1, row1, planned)) = ok (b2, row2, planned1)) :
     row2.send_buffer.storage = row.send_buffer.storage := by
-  have h1 := TcpSendStore.«fictionet_layer_tcp.plan_row» plan
+  have h1 := (TcpRowKept.«fictionet_layer_tcp.plan_row» plan).storage
   split at again
   · obtain ⟨⟨_, row3, _⟩, p2, again⟩ := Library.bind_ok_inv again
-    have h2 := TcpSendStore.«fictionet_layer_tcp.plan_row» p2
+    have h2 := (TcpRowKept.«fictionet_layer_tcp.plan_row» p2).storage
     try simp only [Aeneas.Std.uncurry_apply_pair] at again
     simp only [ok.injEq, Prod.mk.injEq] at again
     obtain ⟨-, rfl, -⟩ := again
@@ -121,7 +121,7 @@ theorem offer_after_tick_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn R
     have htb : t = back (some row1) := by
       split at ht <;> exact (Prod.mk.inj (Library.ok_inj ht)).1.symm
     subst htb
-    have hs1 := TcpSendStore.«fictionet_layer_tcp.tick_if_not_deferred» htick
+    have hs1 := (TcpRowKept.«fictionet_layer_tcp.tick_if_not_deferred» htick).storage
     have hq : Fixed mem s₁ { s with rows := back (some row1) } :=
       hq.of_frame (count_some laws hmut _) rfl (ticks_some laws hmut hs1)
     obtain ⟨b1, _, h⟩ := Library.bind_ok_inv h

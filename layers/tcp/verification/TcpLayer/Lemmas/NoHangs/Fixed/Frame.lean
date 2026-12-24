@@ -2,7 +2,7 @@ import TcpLayer.Lemmas.NoHangs.Defs
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Walk
 import TcpLayer.Lemmas.NoHangs.RowSums
-import TcpLayer.Effect.SendStore.Walk
+import TcpLayer.Effect.RowKept.Walk
 
 /-! # The frame of `Fixed`
 
@@ -12,7 +12,7 @@ through `row_mut`, whose write-back of a row where it read one, or of nothing
 where it read nothing, keeps the count (`RowsLawful`: `count_back`,
 `count_some`, `count_none`), and keeps `placeTicks` when the row written has
 the send buffer storage of the row read (`ticks_back`, `ticks_some`,
-`ticks_none`; every row function keeps it, `Effect/SendStore`); the owed
+`ticks_none`; every row function keeps it, `Effect/RowKept`); the owed
 arena only through `as_mut`, whose write-back of a slice of the length it
 read keeps the places `as_ref` reads (`SliceLawful`: `owedPlaces_back`).
 
@@ -215,12 +215,12 @@ end TcpLayerNoHangs
 set_option hygiene false in
 /-- Close an exit of a walk: the state is the host `hq` is about, with at most
 a row written back where `row_mut` read it (a hypothesis in context), that
-row with the send buffer storage of the row read (`store_facts`). -/
+row with the send buffer storage of the row read (`kept_facts`). -/
 macro "fixed_close" : tactic => `(tactic| first
   | exact hq
   | exact hq.of_frame rfl rfl rfl
   | exact hq.of_frame (TcpLayerNoHangs.count_some laws (by with_reducible assumption) _) rfl
-      (TcpLayerNoHangs.ticks_some laws (by with_reducible assumption) (by store_auto))
+      (TcpLayerNoHangs.ticks_some laws (by with_reducible assumption) (by kept_auto))
   | exact hq.of_frame (TcpLayerNoHangs.count_none laws (by with_reducible assumption)) rfl
       (TcpLayerNoHangs.ticks_none laws (by with_reducible assumption))
   | exact hq.of_frame (TcpLayerNoHangs.count_back laws (by with_reducible assumption) _
@@ -228,7 +228,7 @@ macro "fixed_close" : tactic => `(tactic| first
       rfl (TcpLayerNoHangs.ticks_back laws (by with_reducible assumption) _
         (by first | rfl | (subst_vars; rfl) |
           (subst_vars; simp only [Option.map_some, Option.some.injEq, TcpLayerNoHangs.capTicks];
-            congr 2; symm; store_auto))))
+            congr 2; symm; kept_auto))))
 
 set_option hygiene false in
 /-- Walk `h : <do block> = ok r` to its exits and close each with `fixed_close`;

@@ -7,8 +7,8 @@ import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Tcp.TakeUnfiled
 import TcpLayer.Effect.Tcp.File
 import TcpLayer.Effect.Tcp.Report
-import TcpLayer.Effect.SendStore.Icmp.HardIcmpClose
-import TcpLayer.Effect.SendStore.Icmp.IcmpErrorWithQuote
+import TcpLayer.Effect.RowKept.Icmp.HardIcmpClose
+import TcpLayer.Effect.RowKept.Icmp.IcmpErrorWithQuote
 
 /-! # `arrive` keeps the arena counts
 

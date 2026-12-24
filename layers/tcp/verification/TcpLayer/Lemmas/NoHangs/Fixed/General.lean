@@ -4,10 +4,10 @@ import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Cookie.CookieOverflow
 import TcpLayer.Effect.Cookie.OpenCookieListener
-import TcpLayer.Effect.SendStore.Lib.ArriveRowWith
-import TcpLayer.Effect.SendStore.Conn.EndTimeWait
-import TcpLayer.Effect.SendStore.User.AcceptSynWithMtu
-import TcpLayer.Effect.SendStore.User.SeatIss
+import TcpLayer.Effect.RowKept.Lib.ArriveRowWith
+import TcpLayer.Effect.RowKept.Conn.EndTimeWait
+import TcpLayer.Effect.RowKept.User.AcceptSynWithMtu
+import TcpLayer.Effect.RowKept.User.SeatIss
 
 /-! # The general arrival path keeps the arena counts
 
@@ -35,7 +35,7 @@ theorem tick_row_for_take_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn 
   | vacant slot => exact hq.of_frame (count_none laws slot) rfl (ticks_none laws slot)
   | live slot run =>
     exact hq.of_frame (count_some laws slot _) rfl
-      (ticks_some laws slot (TcpSendStore.«TcpLayerTickRowForTake.TickRun» run))
+      (ticks_some laws slot (TcpRowKept.«TcpLayerTickRowForTake.TickRun» run).storage)
 
 /-- `cookie_overflow` writes the owed arena alone, through `queue_owed`. -/
 theorem cookie_overflow_fixed (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
@@ -59,7 +59,7 @@ theorem open_cookie_listener_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf 
     exact hq.of_frame (count_none laws (by with_reducible assumption)) rfl (ticks_none laws (by with_reducible assumption))
   | seated =>
     exact hq.of_frame (count_some laws (by with_reducible assumption) _) rfl
-      (ticks_some laws (by with_reducible assumption) (by store_auto))
+      (ticks_some laws (by with_reducible assumption) (by kept_auto))
   | _ => exact hq
 
 /-- The row's arrival in a `take_general` run keeps the arena counts. -/
@@ -79,7 +79,7 @@ theorem at_row_fixed (laws : TcpStorageLaws mem) {h h' : Tcp M Bf Rn Rw Ow} {at'
       | vacant _ slot => exact hq.of_frame (count_none laws slot) rfl (ticks_none laws slot)
       | live _ slot _ =>
         exact hq.of_frame (count_some laws slot _) rfl
-          (ticks_some laws slot (by store_auto))
+          (ticks_some laws slot (by kept_auto))
     cases arrive with
     | vacant slot => exact kept.of_frame (count_none laws slot) rfl (ticks_none laws slot)
     | @live _ _ row' back _ _ _ _ _ slot _ _ _ owe =>
@@ -87,7 +87,7 @@ theorem at_row_fixed (laws : TcpStorageLaws mem) {h h' : Tcp M Bf Rn Rw Ow} {at'
           then { h1 with rows := back (some row'), reports_owed := true }
           else { h1 with rows := back (some row') }) := by
         split <;> exact kept.of_frame (count_some laws slot _) rfl
-          (ticks_some laws slot (by store_auto))
+          (ticks_some laws slot (by kept_auto))
       cases owe with
       | none => exact hp
       | reset _ _ owe => exact owe_with_ts_fixed laws owe hp

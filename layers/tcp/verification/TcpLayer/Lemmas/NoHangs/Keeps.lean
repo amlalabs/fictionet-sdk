@@ -5,9 +5,9 @@ import TcpLayer.Lemmas.NoHangs.Fixed.Host
 import TcpLayer.Lemmas.NoHangs.Fixed.Prepare
 import TcpLayer.Lemmas.NoHangs.Fixed.Pull
 import TcpLayer.Lemmas.NoHangs.Fixed.Choose
-import TcpLayer.Effect.SendStore.Output.Sent
-import TcpLayer.Effect.SendStore.Output.RefusedAfterSent
-import TcpLayer.Effect.SendStore.Output.ArmDeferredFirst
+import TcpLayer.Effect.RowKept.Output.Sent
+import TcpLayer.Effect.RowKept.Output.RefusedAfterSent
+import TcpLayer.Effect.RowKept.Output.ArmDeferredFirst
 import LayerRfc.Restrict
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Close.Pull
@@ -21,12 +21,12 @@ import TcpLayer.Effect.Tcp.LayerEmit
 import TcpLayer.Effect.Tcp.LayerUnsent
 import TcpLayer.Effect.Tcp.ResolutionFailure
 import TcpLayer.Effect.Tcp.TooLargeChosen
-import TcpLayer.Effect.SendStore.Icmp.LimitSegment
+import TcpLayer.Effect.RowKept.Icmp.LimitSegment
 import TcpLayer.Effect.Tcp.DeferredChosen
 import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Effect.Tcp.UnsentChosen
 import TcpLayer.Effect.Tcp.TooLargeChosen
-import TcpLayer.Effect.SendStore.Icmp.LimitSegment
+import TcpLayer.Effect.RowKept.Icmp.LimitSegment
 import TcpLayer.Effect.Tcp.TakeOwed
 import TcpLayer.Effect.Tcp.WriteReset
 import TcpLayer.Effect.Tcp.WriteResetFrame
@@ -39,7 +39,7 @@ import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 API, from a related state, keeps the row count, the owed places and the rows'
 send buffer capacities of the host (`Fixed`): the rows are written only
 through `row_mut`, whose write-back keeps the count (`RowsLawful`), each row
-written with the send buffer storage of the row read (`Effect/SendStore`), or
+written with the send buffer storage of the row read (`Effect/RowKept`), or
 with its send room written, which keeps the buffer's length
 (`send_room_write_spec`); and the owed arena only through `as_mut`, whose
 write-back keeps its length (`SliceLawful`).
@@ -119,7 +119,7 @@ theorem unsent_chosen_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn
         obtain ⟨_, href, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
         rw [ok.injEq] at ht
         rw [← ht]
-        exact ⟨count_back laws hmut _ rfl, ticks_some laws hmut (by store_facts; store_close)⟩
+        exact ⟨count_back laws hmut _ rfl, ticks_some laws hmut (by kept_facts; kept_close)⟩
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     split at e' <;> (rw [ok.injEq] at e'; subst e'; exact p1.of_frame hc.1 rfl hc.2)
@@ -148,7 +148,7 @@ theorem too_large_chosen_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf
       have written : ∀ q : Tcp M Bf Rn Rw Ow, q.rows = restore (some limited) → q.owed = s.owed →
           Fixed mem s₁ q := fun q rows owed =>
         p.of_frame (by rw [rows]; exact count_back laws hmut _ rfl) owed
-          (by rw [rows]; exact ticks_some laws hmut (TcpSendStore.limit_segment_storage hlim))
+          (by rw [rows]; exact ticks_some laws hmut (TcpRowKept.limit_segment_kept hlim).storage)
       split at run
       · obtain ⟨⟨_, s2⟩, clock, run⟩ := TcpLayerScoreboard.bind_ok_inv run
         simp only [Aeneas.Std.uncurry_apply_pair] at run
@@ -202,7 +202,7 @@ theorem deferred_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw O
         obtain rfl := TcpLayerScoreboard.ok_inj put
         rw [ok.injEq, Prod.mk.injEq] at ht
         rw [← ht.1]
-        exact ⟨count_back laws hmut _ rfl, ticks_some laws hmut (by store_facts; assumption)⟩
+        exact ⟨count_back laws hmut _ rfl, ticks_some laws hmut (by kept_facts; kept_close)⟩
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
@@ -313,7 +313,7 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
             rw [ok.injEq, Prod.mk.injEq] at ht
             rw [← ht.1]
             exact ⟨count_back laws hmut _ rfl,
-              ticks_some laws hmut (by store_facts; store_close)⟩
+              ticks_some laws hmut (by kept_facts; kept_close)⟩
           · rw [ok.injEq, Prod.mk.injEq] at ht
             rw [← ht.1]; exact ⟨count_back laws hmut _ rfl, ticks_some laws hmut rfl⟩
       obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
@@ -358,7 +358,7 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
             obtain ⟨_, href, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
             rw [ok.injEq] at ht
             rw [← ht]
-            exact ⟨count_back laws hmut _ rfl, ticks_some laws hmut (by store_facts; store_close)⟩
+            exact ⟨count_back laws hmut _ rfl, ticks_some laws hmut (by kept_facts; kept_close)⟩
         obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
         obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
         split at e' <;> (rw [ok.injEq] at e'; subst e'; exact p1.of_frame hc.1 rfl hc.2)
@@ -378,7 +378,7 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
               (ticks_none laws hmut)) e'
         | some c =>
           obtain ⟨c1, hlim, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-          have hstore := TcpSendStore.limit_segment_storage hlim
+          have hstore := (TcpRowKept.limit_segment_kept hlim).storage
           have pb : Fixed mem s₁ { s with rows := back (some c1) } :=
             p.of_frame (s' := { s with rows := back (some c1) }) (count_back laws hmut _ rfl) rfl
               (ticks_some laws hmut hstore)

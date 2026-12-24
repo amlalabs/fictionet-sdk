@@ -1,12 +1,12 @@
 import TcpLayer.Lemmas.NoHangs.Fixed.Frame
 import TcpLayer.Effect.Tcp.TakePredicted
 import TcpLayer.Effect.Tcp.TakePredictedStateAck
-import TcpLayer.Effect.SendStore.Arrive.AckOfSyn
-import TcpLayer.Effect.SendStore.Arrive.AdvanceUna
-import TcpLayer.Effect.SendStore.Arrive.AfterAck
-import TcpLayer.Effect.SendStore.Arrive.TakeWindow
-import TcpLayer.Effect.SendStore.Arrive.TextTaken
-import TcpLayer.Effect.SendStore.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.RowKept.Arrive.AckOfSyn
+import TcpLayer.Effect.RowKept.Arrive.AdvanceUna
+import TcpLayer.Effect.RowKept.Arrive.AfterAck
+import TcpLayer.Effect.RowKept.Arrive.TakeWindow
+import TcpLayer.Effect.RowKept.Arrive.TextTaken
+import TcpLayer.Effect.RowKept.Arrive.UpdateWindowScaled
 
 /-! # The header-predicted path keeps the arena counts
 
@@ -40,7 +40,7 @@ theorem take_predicted_state_ack_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M
       row1.send_buffer.storage = rowNow.send_buffer.storage := by
     intro _ _ _ _ _ o
     cases o with
-    | ackOfSyn _ _ run => exact TcpSendStore.«fictionet_layer_tcp.arrive.Conn.ack_of_syn» run
+    | ackOfSyn _ _ run => exact (TcpRowKept.«fictionet_layer_tcp.arrive.Conn.ack_of_syn» run).storage
     | kept _ => rfl
   cases (TcpEffect.Tcp.take_predicted_state_ack_effect mem s at' bytes now _).mp h with
   | short _ => exact hq
@@ -56,18 +56,18 @@ theorem take_predicted_state_ack_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M
     exact hq.of_frame (count_some laws row_some _) rfl (ticks_some laws row_some rfl)
   | taken_go _ _ row_some _ _ _ _ _ _ _ _ _ _ o _ advance_ok window_ok after_ok =>
     refine kept row_some ?_
-    have h4 := TcpSendStore.«fictionet_layer_tcp.arrive.Conn.after_ack» after_ok
-    have h3 := TcpSendStore.«fictionet_layer_tcp.arrive.Conn.take_window» window_ok
-    have h2 := TcpSendStore.«fictionet_layer_tcp.arrive.Conn.advance_una» advance_ok
+    have h4 := (TcpRowKept.«fictionet_layer_tcp.arrive.Conn.after_ack» after_ok).storage
+    have h3 := (TcpRowKept.«fictionet_layer_tcp.arrive.Conn.take_window» window_ok).storage
+    have h2 := (TcpRowKept.«fictionet_layer_tcp.arrive.Conn.advance_una» advance_ok).storage
     have h1 := opened o
     unfold TcpLayerTopDataGeneralPredictedAckState.owedAfter TcpLayerTopDataGeneralPredictedSpec.tsAfter
     split <;> (try split) <;> (try split) <;> (try split) <;> (try split) <;>
       exact h4.trans (h3.trans (h2.trans h1))
   | taken_other _ _ row_some _ _ _ _ _ _ _ _ _ _ o _ advance_ok window_ok after_ok =>
     refine kept row_some ?_
-    have h4 := TcpSendStore.«fictionet_layer_tcp.arrive.Conn.after_ack» after_ok
-    have h3 := TcpSendStore.«fictionet_layer_tcp.arrive.Conn.take_window» window_ok
-    have h2 := TcpSendStore.«fictionet_layer_tcp.arrive.Conn.advance_una» advance_ok
+    have h4 := (TcpRowKept.«fictionet_layer_tcp.arrive.Conn.after_ack» after_ok).storage
+    have h3 := (TcpRowKept.«fictionet_layer_tcp.arrive.Conn.take_window» window_ok).storage
+    have h2 := (TcpRowKept.«fictionet_layer_tcp.arrive.Conn.advance_una» advance_ok).storage
     have h1 := opened o
     exact h4.trans (h3.trans (h2.trans h1))
 
