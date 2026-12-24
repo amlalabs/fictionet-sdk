@@ -65,12 +65,13 @@ theorem below_ok (given : LessonRel mem laws c s l h) :
     · obtain ⟨⟨⟨-, _, base⟩, -⟩, -⟩ := given.1
       have chosen := (keeps_fixed_settle (laws := laws) (deviceMtu := c.deviceMtu.val) start).prepare
         ⟨_, _, base.1⟩ arenas prepared
-      exact deferred_fixed laws (chosen.of_waiting laws waited) deferred
+      exact deferred_fixed laws (chosen.kept (.of_waiting laws (.refl _) waited)) deferred
     · rw [TcpEffect.PathLesson.deferred_keeps_lesson mem deferred,
         ← TcpEffect.PathLesson.prepare_keeps_lesson mem prepared]
       rcases TcpEffect.waiting_v6_effect mem waited with rfl | ⟨_, _, _, _, rfl⟩ <;> rfl
   · obtain ⟨next, told, run, from_, kept⟩ := given.1.1.failed now nonzero
-    refine ⟨next, told, run, given.step (given.1.of_gives kept fun _ arenas => arenas.of_failed laws run) ?_,
+    refine ⟨next, told, run, given.step
+      (given.1.of_gives kept fun _ arenas => arenas.kept (.of_failed laws (.refl _) run)) ?_,
       fun cs reads => toldOk given.1.1 reads from_⟩
     rw [Library.ok_inj (run.symm.trans (TcpEffect.failed_v6_reads mem (now := now) rfl rfl run))]
 

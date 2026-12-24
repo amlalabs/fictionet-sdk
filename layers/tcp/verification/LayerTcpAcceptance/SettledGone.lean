@@ -227,7 +227,8 @@ theorem GivesRel.of_settle (given : GivesRel mem laws config key cookieKey devic
   refine ⟨rel', given.2.unheld.of_settle laws (below_of_rel rel') (counted_of_rel given.1) run
     fun e member place cleared => ?_, ?_, given.2.seated_kept (config := config) (key := key)
       (cookieKey := cookieKey) (deviceMtu := deviceMtu)
-      (fun i old slot => ((TcpLayerSettle.settle_fixed laws run ⟨rfl, rfl, rfl⟩).sendBuffer slot).imp
+      (fun i old slot => ((Fixed.kept ⟨rfl, rfl, rfl⟩
+        (TcpLayerSettle.settle_kept laws run (.refl _))).sendBuffer slot).imp
         fun _ found => found.1)
       (fun a asked => nomatch asks _ asked), given.2.listens.of_settle laws (counted_of_rel given.1) run⟩
   · obtain ⟨asked, answered⟩ := asked_of_cleared (config := config) (key := key) (cookieKey := cookieKey)

@@ -75,7 +75,7 @@ elab "kept_facts" : tactic => withMainContext do
     if let some l ← TcpRowKept.lemmaOf? ld.type then
       let t ← Term.exprToSyntax ld.toExpr
       evalTactic (← `(tactic| have := $(mkIdent l) $t))
-    
+
 syntax "kept_inner" : tactic
 syntax "kept_sub " ident : tactic
 

@@ -1,0 +1,155 @@
+import TcpLayer.Lemmas.NoHangs.Fixed.Frame
+import TcpLayer.Effect.RowKept.Walk
+import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.StepClock
+
+/-! # What a call keeps of the host
+
+`HostKept mem s₁ s`: the host `s` has the arena counts of `s₁` (`Fixed`), and what the layer below put
+off in `s` was put off in `s₁`, at the same time: a row between the same ends (`RowKept.mark`), and the
+first reset TCP owes. Every call keeps it but `deferred`, which puts off.
+
+* `TableKept`: what a write-back of `row_mut` keeps of the row table, from what the row keeps
+  (`TableKept.some`, `TableKept.none`, `TableKept.back`);
+* `HostKept.of_frame`: the frame, for a call that writes the table alone;
+* `host_walk`: walks a call's `do` block to its exits, each the host the fact is about with at most a
+  row written back (`host_close`). -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpLayerTopInv TcpRowKept
+
+set_option autoImplicit false
+
+namespace TcpLayerNoHangs
+
+variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+
+/-- The table `t'` has the places of `t` and the capacity of each, and each of its rows was in its place
+in `t`, put off there if it is now. -/
+structure TableKept (t t' : Rw) : Prop where
+  count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t
+  ticks : placeTicks mem t' = placeTicks mem t
+  marks : ∀ i row', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' i = ok (some row') →
+    ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (some row) ∧ MarkKept row' row
+
+/-- `owed` is the first reset TCP owes. -/
+def FirstOwed (s : Tcp M Bf Rn Rw Ow) (owed : Owed) : Prop :=
+  0 < s.owed_len.val ∧ ∃ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places ∧
+    places.val[s.owed_start.val]? = some owed
+
+/-- What a call keeps of the host `s₁`. -/
+structure HostKept (s₁ s : Tcp M Bf Rn Rw Ow) : Prop where
+  table : TableKept mem s₁.rows s.rows
+  owed : owedPlaces mem s = owedPlaces mem s₁
+  time : s.deferred_mask ≠ 0#u8 → s₁.deferred_mask ≠ 0#u8 ∧ s.deferred_at = s₁.deferred_at
+  reset : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 → (s₁.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧
+    ∀ owed, FirstOwed mem s₁ owed → FirstOwed mem s owed
+
+/-- The resets owed and what is put off are those of `s`. -/
+structure SameOwed (s s' : Tcp M Bf Rn Rw Ow) : Prop where
+  owed : s'.owed = s.owed
+  start : s'.owed_start = s.owed_start
+  len : s'.owed_len = s.owed_len
+  mask : s'.deferred_mask = s.deferred_mask
+  at_ : s'.deferred_at = s.deferred_at
+
+variable {mem} {t₁ t t' : Rw} {s₁ s s' : Tcp M Bf Rn Rw Ow}
+
+@[refl] theorem TableKept.refl (t : Rw) : TableKept mem t t := ⟨rfl, rfl, fun _ row read => ⟨row, read, .same rfl rfl⟩⟩
+
+theorem TableKept.trans (h : TableKept mem t₁ t) (k : TableKept mem t t') : TableKept mem t₁ t' where
+  count := k.count.trans h.count
+  ticks := k.ticks.trans h.ticks
+  marks i row' read :=
+    let ⟨row, before, kept⟩ := k.marks i row' read
+    let ⟨row₁, first, keeps⟩ := h.marks i row before
+    ⟨row₁, first, kept.trans keeps⟩
+
+/-- Nothing written back where `row_mut` read nothing. -/
+theorem TableKept.none (laws : TcpStorageLaws mem) {i : Usize} {back : Option (conn.Conn Bf Rn) → Rw}
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok (none, back)) :
+    TableKept mem t (back .none) := by
+  rw [laws.rows.2.2.2 t i back hmut]
+
+/-- A row written back that kept the row `row_mut` read. -/
+theorem TableKept.some (laws : TcpStorageLaws mem) {i : Usize} {row row' : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok (some row, back))
+    (kept : RowKept row' row) : TableKept mem t (back (.some row')) where
+  count := count_some laws hmut row'
+  ticks := ticks_some laws hmut kept.storage
+  marks u r read := by
+    obtain ⟨_, _, before, again⟩ := laws.rows.1 t i
+    obtain ⟨rfl, -⟩ := Library.ok_pair_inj (again.symm.trans hmut)
+    rw [(laws.rows.2.1 t i row back hmut row').2 u] at read
+    split at read
+    · next at_ =>
+      obtain rfl := Option.some.inj (Library.ok_inj read)
+      exact ⟨row, at_ ▸ before, kept.mark⟩
+    · exact ⟨r, read, .same rfl rfl⟩
+
+/-- What `row_mut` read, written back after a call that kept it. -/
+theorem TableKept.back (laws : TcpStorageLaws mem) {i : Usize} {o o' : Option (conn.Conn Bf Rn)}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok (o, back))
+    (kept : Option.Rel (fun a b => RowKept b a) o o') : TableKept mem t (back o') := by
+  cases kept with
+  | none => exact .none laws hmut
+  | some kept => exact .some laws hmut kept
+
+theorem HostKept.refl (s : Tcp M Bf Rn Rw Ow) : HostKept mem s s :=
+  ⟨.refl _, rfl, fun on => ⟨on, rfl⟩, fun on => ⟨on, fun _ => id⟩⟩
+
+/-- **The frame of `HostKept`**: the table kept, the resets owed and what is put off as they were. -/
+theorem HostKept.of_frame (p : HostKept mem s₁ s) (table : TableKept mem s.rows s'.rows)
+    (same : SameOwed s s' := by first
+      | exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      | (rw [TcpLayerStepClock.stepped_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩)) : HostKept mem s₁ s' where
+  table := p.table.trans table
+  owed := (owedPlaces_congr same.owed).trans p.owed
+  time := by rw [same.mask, same.at_]; exact p.time
+  reset := by unfold FirstOwed; rw [same.mask, same.owed, same.start, same.len]; exact p.reset
+
+/-- Nothing is put off now. -/
+theorem HostKept.cleared (table : TableKept mem s₁.rows s.rows) (owed : owedPlaces mem s = owedPlaces mem s₁)
+    (mask : s.deferred_mask = 0#u8) : HostKept mem s₁ s :=
+  ⟨table, owed, fun on => (on mask).elim, fun on => (on (by rw [mask, DEFERRED_OWED_eq]; decide)).elim⟩
+
+/-- A host that is kept has the arena counts. -/
+theorem Fixed.kept (p : Fixed mem s₁ s) (kept : HostKept mem s s') : Fixed mem s₁ s' :=
+  p.of_owed kept.table.count kept.owed kept.table.ticks
+
+end TcpLayerNoHangs
+
+set_option hygiene false in
+/-- Close an exit of a walk: the state is the host `hq` is about, with at most a row written back where
+`row_mut` read it (a hypothesis in context), that row kept (`kept_facts`). -/
+macro "host_close" : tactic => `(tactic| first
+  | exact hq
+  | exact hq.of_frame (.refl _)
+  | exact hq.of_frame (.some laws (by with_reducible assumption) (by kept_auto))
+  | exact hq.of_frame (.none laws (by with_reducible assumption))
+  | exact hq.of_frame (.back laws (by with_reducible assumption)
+      (by first | exact .none | exact .some (.same rfl rfl rfl) | (subst_vars; first
+        | exact .none | exact .some (.same rfl rfl rfl) | exact .some (by kept_auto)))))
+
+set_option hygiene false in
+/-- Walk `h : <do block> = ok r` to its exits and close each with `host_close`;
+`step` is tried first at every point, for the calls the walk must not enter. -/
+macro "host_walk_with " step:tacticSeq : tactic => `(tactic| (
+  repeat' (first
+    | $step
+    | (have hp := Library.ok_pair_inj h; obtain ⟨-, rfl⟩ := hp); host_close
+    | (have hp := Library.ok_inj h; subst hp); host_close
+    | with_reducible (have hb := Library.bind_ok_inv h; obtain ⟨_, _, h⟩ := hb); split_pairs
+    | with_reducible (have hi := TcpLayerWalk.ite_cases h; rcases hi with ⟨-, h⟩ | ⟨-, h⟩)
+    | (simp only [Aeneas.Std.uncurry_apply_pair] at h)
+    | (have hi := TcpLayerWalk.ite_cases h; rcases hi with ⟨-, h⟩ | ⟨-, h⟩)
+    | (have hb := Library.bind_ok_inv h; obtain ⟨_, _, h⟩ := hb); split_pairs
+    | (split at h)
+    | (dsimp only at h))))
+
+/-- Walk `h : <do block> = ok r` to its exits and close each with `host_close`. -/
+macro "host_walk" : tactic => `(tactic| host_walk_with fail)

@@ -1,12 +1,12 @@
-import TcpLayer.Lemmas.NoHangs.Fixed.Frame
+import TcpLayer.Lemmas.NoHangs.Fixed.HostKept
 import TcpLayer.Lemmas.Close.Pull
 
-/-! # `pull` keeps the rows' share of `tcpTicks`
+/-! # `pull` keeps the row table
 
 `pull_report` walks the rows, unmarking a pending row that holds no report
 (`skim`), and takes the first report it finds (`take_report`, which changes
-the row's reports alone). Neither touches a send buffer, so the rows keep
-their capacities: `placeTicks_skimmed`, `loopOut_ticks`. -/
+the row's reports alone). Neither touches a send buffer, a mark or a row's ends, so the
+table is kept: `TableKept.skimmed`, `TableKept.loopOut`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -36,23 +36,60 @@ theorem placeTicks_skimmed (laws : TcpStorageLaws mem) {t t' : Rw} {lo hi : Nat}
       split <;> rfl
   · exact ⟨o, o, hrow, by rw [(hs.2 u).2 hin]; exact hrow, rfl⟩
 
-theorem loopOut_ticks (laws : TcpStorageLaws mem) {t t' : Rw} {b b' : Bool} {count at_ : Usize}
+theorem TableKept.skimmed (laws : TcpStorageLaws mem) {t t' : Rw} {lo hi : Nat}
+    (hs : Skimmed mem t t' lo hi) : TableKept mem t t' := by
+  refine ⟨hs.1, placeTicks_skimmed laws hs, fun i row' read => ?_⟩
+  by_cases inside : lo ≤ i.val ∧ i.val < hi
+  · obtain ⟨old, before, -, after⟩ := (hs.2 i).1 inside.1 inside.2
+    have same := Library.ok_inj (after.symm.trans read)
+    cases old with
+    | none => cases same
+    | some row =>
+      refine ⟨row, before, ?_⟩
+      dsimp only [skim] at same
+      split at same <;> (obtain rfl := Option.some.inj same; exact .same rfl rfl)
+  · exact ⟨row', ((hs.2 i).2 inside).symm.trans read, .same rfl rfl⟩
+
+theorem TableKept.loopOut (laws : TcpStorageLaws mem) {t t' : Rw} {b b' : Bool} {count at_ : Usize}
     {p : fictionet_core.layer.Pulled (fictionet_interface_streams.Notice
       fictionet_interface_streams.tcp.TcpRowReport fictionet_interface_streams.tcp.TcpError)}
-    (out : LoopOut mem t b count at_ p t' b') :
-    placeTicks mem t' =
-      placeTicks mem t := by
+    (out : LoopOut mem t b count at_ p t' b') : TableKept mem t t' := by
   rcases out with ⟨-, -, hs⟩ | ⟨i, r, rep, rs, tr, hlo, hic, hs, hr, -, -, -, hct, hrow', -, -⟩
-  · exact placeTicks_skimmed laws hs
-  · rw [← placeTicks_skimmed laws hs]
-    refine placeTicks_congr hct fun _ _ u _ => ?_
-    obtain ⟨o, _, hrow, -⟩ := laws.rows.1 tr u
-    by_cases hu : u = i
-    · subst hu
-      have htr : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tr u =
-          ok (some r) := by
-        rw [(hs.2 u).2 (by omega)]; exact hr
-      refine ⟨some r, some { r with reports := rs }, htr, by rw [hrow' u]; simp, rfl⟩
-    · exact ⟨o, o, hrow, by rw [hrow' u]; simp only [hu, ↓reduceIte]; exact hrow, rfl⟩
+  · exact .skimmed laws hs
+  · have htr : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tr i = ok (.some r) := by
+      rw [(hs.2 i).2 (by omega)]; exact hr
+    refine (TableKept.skimmed laws hs).trans ⟨hct, placeTicks_congr hct fun _ _ u _ => ?_, fun u row' read => ?_⟩
+    · obtain ⟨o, _, hrow, -⟩ := laws.rows.1 tr u
+      by_cases hu : u = i
+      · subst hu
+        exact ⟨.some r, .some { r with reports := rs }, htr, by rw [hrow' u]; simp, rfl⟩
+      · exact ⟨o, o, hrow, by rw [hrow' u]; simp only [hu, ↓reduceIte]; exact hrow, rfl⟩
+    · rw [hrow' u] at read
+      split at read
+      · next at_ =>
+        obtain rfl := Option.some.inj (Library.ok_inj read)
+        exact ⟨r, at_ ▸ htr, .same rfl rfl⟩
+      · exact ⟨row', read, .same rfl rfl⟩
+
+/-- **The trait's `pull` keeps the host.** -/
+theorem pull_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow} {now : U64} {n : Usize} {pl}
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
+    (p : HostKept mem s₁ s) (e : (tcpTakes mem).pull s now = ok (pl, s')) : HostKept mem s₁ s' := by
+  have spec := TcpLayerTopClosePull.takes_pull_spec mem s now
+  change (tcpTakes mem).pull s now = _ at spec
+  rw [spec] at e
+  split at e
+  · obtain ⟨p', t, b', e', out⟩ := TcpLayerTopClosePull.pull_report_spec mem laws.rows
+      (if s.clock.val < (TcpLayerStepClock.clockAt now).val then
+        { s with clock := TcpLayerStepClock.clockAt now } else s) n
+      (by split <;> exact hcnt)
+    rw [e'] at e
+    simp only [ok.injEq, Prod.mk.injEq] at e
+    obtain ⟨-, rfl⟩ := e
+    have table := TableKept.loopOut laws out
+    split at table <;> split <;> exact p.of_frame table
+  · rw [ok.injEq, Prod.mk.injEq] at e
+    obtain ⟨-, rfl⟩ := e
+    exact p
 
 end TcpLayerNoHangs
