@@ -23,7 +23,7 @@ structure UdpUnfitLog (log : PublicUdpLog) : Prop where
   sends : log.sends = []
   passed : ∃ crossed, PublicUdpCrossing log crossed ∧ ∀ e ∈ crossed, UdpUnfitItem e
 
-theorem UdpUnfitLog.nil : UdpUnfitLog [] := ⟨rfl, [], .nil, nofun⟩
+theorem UdpUnfitLog.nil : UdpUnfitLog [] := ⟨rfl, [], .nil, List.forall_mem_nil _⟩
 
 theorem UdpUnfitLog.append {log more : PublicUdpLog} (first : UdpUnfitLog log) (next : UdpUnfitLog more) :
     UdpUnfitLog (log ++ more) := by

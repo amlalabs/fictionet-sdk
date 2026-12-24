@@ -38,9 +38,9 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
   have entries := p.storage.udpEntries
   have layer := p.storage.udpLayer
   have table := reached.udp.carrier.table
-  have kept {next : p.UdpTable} (same : next.udp.send_error = before.sockets.udp.udp.send_error) :
+  have kept {next : p.UdpTable} (unmoved : next.udp.send_error = before.sockets.udp.udp.send_error) :
       next.udp.send_error = none :=
-    same.trans unowed
+    unmoved.trans unowed
   have closed {next : p.UdpTable} {handle : sockets.UdpHandle} {answer} (minted : handle.tag ≠ 0#u64)
       (ran : sockets.udp_calls.UdpSockets.close p.udp before.sockets.udp handle = ok (answer, next)) :
       next.udp.send_error = none := by
