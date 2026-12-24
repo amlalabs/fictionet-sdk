@@ -83,7 +83,7 @@ theorem TcpSeen.runs (stands : StandsWith codeOffsets s n before m g r)
   obtain ⟨first, second, run, runs⟩ := seen.at_.readable p.storage.tcpLayer wf.2.1
   refine ⟨first, second, ?_, ?_⟩
   · rw [seen.generation] at run; exact run
-  · rw [seen.said.recv_queue, ← runs.total, List.length_append]; rfl
+  · rw [seen.said.recv_queue, ← runs.total, List.length_append]
 
 #print axioms tcpStatus_seen
 

@@ -29,12 +29,12 @@ theorem udpStatusOf_canSend (stands : StandsWith o s n before m g r) (names : Ud
   have isOpen := udpStatusOf_isOpen stands.reached stands.program names minted ran
   cases UdpStatusObserved.of_run p.storage.udpEntries p.storage.udpLayer stands.reached.udpQueuesRead ran with
   | missing _ selected noRow => exact (udp_row_there stands.reached stands.holds selected noRow).elim
-  | socket _ _ _ _ _ _ _ _ _ _ _ at_ _ tx =>
+  | socket _ _ row _ _ _ _ _ _ _ _ at_ _ tx =>
     have count := waiting_length stands.reached stands.records stands.unowed at_.rowAt tx
     simp only [sizes.udpEntries, decide_eq_true_eq, UScalar.lt_equiv]
     cases bound : g.port handle with
     | none =>
-      have unbound : _ = 0#u16 := by simpa [bound] using isOpen
+      have unbound : row.port = 0#u16 := by simpa [bound] using isOpen
       obtain ⟨entries, read, here⟩ := at_.entryAt
       have empty := (idle entries read _ _ _ here at_.rowAt unbound).resolve_left
         (by simp [(stands.program.udp handle _ (at_.named minted)).named])
@@ -42,6 +42,7 @@ theorem udpStatusOf_canSend (stands : StandsWith o s n before m g r) (names : Ud
       simp only [empty, reduceCtorEq, IsEmpty.forall_iff, implies_true, iff_true]
       scalar_tac
     | some place =>
+      obtain ⟨slot, port⟩ := place
       obtain rfl := stands.program.udp_slot minted at_ bound
       simp [count]
 
