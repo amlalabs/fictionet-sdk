@@ -37,23 +37,38 @@ private theorem sync_link_due_unbounded (stack : Stack R MB) :
     show (unboundedStack stack).link.arp_due = stack.link.arp_due from rfl]
   split <;> (rw [bind_tc_eq, Std.bind_ok]; rfl)
 
-/-- Every Link call of an accepted configuration, in order, from the Link before it to
-the returned one: the IPv4 addresses held past those in front that stay are withdrawn,
-each one asked for is installed, the broadcasts are set where Link does not hold them,
-the IPv6 addresses left out are withdrawn, and the new ones are installed. -/
+/-- The Link calls of an accepted configuration, in order: the IPv4 addresses held past those in front that stay
+are withdrawn, each one asked for is installed, the broadcasts are set where Link does not hold them, the IPv6
+addresses left out are withdrawn, and the new ones are installed. -/
+def NativeStackConfigureStages.linkCallList {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after) (gone4 : List U32) (gone added : List U128) :
+    List ConfigureLinkCall :=
+  (gone4.map fun address => .address4 (.Withdraw address)) ++
+  ((asked4 v4 stages.len4 0#usize).map fun address => .address4 (.Install address)) ++
+  (if stages.sameBroadcasts then [] else [.broadcasts stages.broadcastSlice]) ++
+  (gone.map fun address => .request (.Withdraw address)) ++
+  (added.map fun address => .request (.Install address false none none))
+
+/-- `calls` are the Link calls an accepted configuration made. Each is read off a stage of the native run: the
+addresses withdrawn off Link's own rows, the ones installed off the lists given. -/
+def ConfigureLinkCallsOf (before after : Stack R MB) (v4 : Array Cidr4 8#usize) (n4 : Usize)
+    (v6 : Array Cidr6 8#usize) (n6 : Usize) (routing : fictionet_layer_ip.given.Routing)
+    (calls : List ConfigureLinkCall) : Prop :=
+  ∃ (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after) (gone4 : List U32) (gone added : List U128),
+    ConfigureClears4 stages.kept before.link gone4 stages.linkCleared ∧ stages.LinkCalls gone added ∧
+      calls = stages.linkCallList gone4 gone added
+
+/-- Every Link call of an accepted configuration, from the Link before it to the returned one. -/
 theorem NativeStackConfigureStages.linkCourse {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after) {gone added : List U128}
     (calls : stages.LinkCalls gone added) :
     ∃ steps, ∃ gone4 : List U32, ConfigureLinkCourse before.last_now before.link steps after.link ∧
-      steps.map Prod.fst =
-        (gone4.map fun address => .address4 (.Withdraw address)) ++
-        ((asked4 v4 stages.len4 0#usize).map fun address => .address4 (.Install address)) ++
-        (if stages.sameBroadcasts then [] else [.broadcasts stages.broadcastSlice]) ++
-        (gone.map fun address => .request (.Withdraw address)) ++
-        (added.map fun address => .request (.Install address false none none)) := by
+      ConfigureClears4 stages.kept before.link gone4 stages.linkCleared ∧
+      steps.map Prod.fst = stages.linkCallList gone4 gone added := by
   obtain ⟨_, clear, cleared⟩ := stages.clearV4
-  obtain ⟨steps0, gone4, course0, names0⟩ := configure_loop0_course before.last_now clear
+  obtain ⟨steps0, gone4, course0, clears0, names0⟩ := configure_loop0_course before.last_now clear
   obtain ⟨steps1, course1, names1⟩ := configure_loop1_course before.last_now stages.address4
   obtain ⟨steps2, course2, names2⟩ := calls.withdrawals.course
   obtain ⟨steps3, course3, names3⟩ := calls.installs.course
@@ -65,8 +80,8 @@ theorem NativeStackConfigureStages.linkCourse {before after : Stack R MB} {v4 : 
     · next same =>
       exact ⟨_, .call (call := .broadcasts stages.broadcastSlice) set (.done _), by rw [ite_eq_right same]; rfl⟩
   rw [cleared] at course1
-  refine ⟨steps0 ++ steps1 ++ stepsB ++ steps2 ++ steps3, gone4, ?_,
-    by simp only [List.map_append, names0, names1, namesB, names2, names3]⟩
+  refine ⟨steps0 ++ steps1 ++ stepsB ++ steps2 ++ steps3, gone4, ?_, by rw [cleared]; exact clears0,
+    by simp only [NativeStackConfigureStages.linkCallList, List.map_append, names0, names1, namesB, names2, names3]⟩
   rw [stages.returned_layers.1]
   exact (((course0.append course1).append bc).append course2).append course3
 

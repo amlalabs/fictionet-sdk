@@ -117,30 +117,43 @@ theorem configure_loop0_unbounded {link : StackDriven.LinkState} {kept : Usize} 
   obtain ⟨same, kept⟩ := loop0_row run
   exact ⟨⟨_, same, rfl⟩, kept⟩
 
+/-- The run of `configure_loop0`, with the addresses it withdrew: at each turn the one Link holds at place
+`kept`, until Link holds none there. -/
+inductive ConfigureClears4 (kept : Usize) : StackDriven.LinkState → List U32 → StackDriven.LinkState → Prop
+  | done {link : StackDriven.LinkState} (last : ¬ link.addresses_len > kept) : ConfigureClears4 kept link [] link
+  | withdrawn {link next out : StackDriven.LinkState} {held : U32} {gone : List U32}
+      (more : link.addresses_len > kept) (read : Array.index_usize link.addresses kept = ok held)
+      (call : Link.address4 StackEffect.Tx.linkMem link (.Withdraw held) = ok next)
+      (rest : ConfigureClears4 kept next gone out) : ConfigureClears4 kept link (held :: gone) out
+
 theorem configure_loop0_course {link : StackDriven.LinkState} {kept : Usize} {t : _} (now : U64)
     (run : Stack.configure_loop0 link kept = ok t) :
     ∃ steps, ∃ gone : List U32, ConfigureLinkCourse now link steps (unpackLoop0 t) ∧
+      ConfigureClears4 kept link gone (unpackLoop0 t) ∧
       steps.map Prod.fst = gone.map fun address => .address4 (.Withdraw address) := by
   revert run
   refine Stack.configure_loop0.fixpoint_induct kept
     (motive := fun f => ∀ (link : StackDriven.LinkState) t, f link = ok t →
       ∃ steps, ∃ gone : List U32, ConfigureLinkCourse now link steps (unpackLoop0 t) ∧
+        ConfigureClears4 kept link gone (unpackLoop0 t) ∧
         steps.map Prod.fst = gone.map fun address => .address4 (.Withdraw address))
     (Loop.answers_admissible1 fun (link : StackDriven.LinkState) t =>
       ∃ steps, ∃ gone : List U32, ConfigureLinkCourse now link steps (unpackLoop0 t) ∧
+        ConfigureClears4 kept link gone (unpackLoop0 t) ∧
         steps.map Prod.fst = gone.map fun address => .address4 (.Withdraw address))
     ?_ link t
   intro rec ih link t h
   dsimp only at h
   by_cases more : link.addresses_len > kept
   · simp only [more, ↓reduceIte] at h
-    obtain ⟨held, _, h⟩ := Library.bind_ok_inv h
+    obtain ⟨held, read, h⟩ := Library.bind_ok_inv h
     obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
-    obtain ⟨steps, gone, course, names⟩ := ih next t h
-    exact ⟨_, held :: gone, .call (call := .address4 (.Withdraw held)) call course, by simp [names]⟩
+    obtain ⟨steps, gone, course, clears, names⟩ := ih next t h
+    exact ⟨_, held :: gone, .call (call := .address4 (.Withdraw held)) call course, .withdrawn more read call clears,
+      by simp [names]⟩
   · simp only [more, ↓reduceIte, ok.injEq] at h
     subst h
-    exact ⟨[], [], .done link, rfl⟩
+    exact ⟨[], [], .done link, .done more, rfl⟩
 
 theorem configure_loop1_unbounded {R MB : Usize} {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
     {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
