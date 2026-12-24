@@ -54,7 +54,7 @@ theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag
   obtain ⟨now, nowRan, at_, onDevice⟩ := shown.device
   have told_ := tells.1
   rw [said, hMore] at told_
-  obtain ⟨_, callTold, nmTold, hOnce, _, rfl, _⟩ := told_
+  obtain ⟨_, callTold, nmTold, hOnce, _, rfl, runsTold⟩ := told_
   obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
   obtain ⟨-, ⟨es, hRead, -⟩, -⟩ := stands.program.tcpPlaces
   obtain ⟨_, _, hNow, hEp, slot, nm, bound, es', pre, post, hRow, hNmRow, _, _, hRef', hLen',
@@ -72,6 +72,13 @@ theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag
       · rcases hPre c hPreMem with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ <;> trivial
       · cases List.mem_singleton.mp hMid; trivial
     · obtain ⟨_, _, rfl⟩ := hPost c hP; trivial
+  have hSets : ∀ c ∈ calls, ∀ n setting data, c.1 = .inl (.Set n setting, data) → n.row = slot := by
+    rw [hCallsEq]; intro c hc n setting data is
+    rcases List.mem_append.mp hc with h1 | hP
+    · rcases List.mem_append.mp h1 with hPreMem | hMid
+      · rcases hPre c hPreMem with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ <;> cases is
+      · cases List.mem_singleton.mp hMid; cases is
+    · obtain ⟨_, _, rfl⟩ := hPost c hP; cases is; exact hNmRow
   have hPlaces' := tcpPlaces_of_ran stands.program.tcpPlaces ran0 hKeepCount hRead hRef' hLen'
   have hNoPoll : step.noPoll := by simp [Step.noPoll, said, shownBy]
   have hNothing : step.givesNothing := by simp [Step.givesNothing, said, shownBy]
@@ -98,7 +105,8 @@ theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag
     ⟨hAfter.1, hAfter.2.1, hAfter.2.2.1, hAfter.2.2.2.1, hAfter.2.2.2.2.2.1,
       hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
-    recFields
+    (by simp [Records.and, hMore]) hSets
+    (by rw [hAfter.2.2.2.2.2.1]; rw [← hMore] at runsTold; exact runsTold) recFields
   exact stands.program.frame_tcp_records rfl
     (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
     ⟨hAfter.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.1,
@@ -147,7 +155,7 @@ theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.ta
   obtain ⟨now, nowRan, at_, onDevice⟩ := shown.device
   have told_ := tells.1
   rw [said, hMore] at told_
-  obtain ⟨_, callTold, nmTold, srcTold, portTold, hOnce, _, _, rfl, _⟩ := told_
+  obtain ⟨_, callTold, nmTold, srcTold, portTold, hOnce, _, _, rfl, runsTold⟩ := told_
   obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
   obtain ⟨-, ⟨es, hRead, -⟩, -⟩ := stands.program.tcpPlaces
   obtain ⟨hCxFrame, _, _, hNow, hEp, slot, nm, source, drawn, port, es', pre, post, hRow, hNmRow,
@@ -166,6 +174,13 @@ theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.ta
       · rcases hPre c hPreMem with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> trivial
       · cases List.mem_singleton.mp hMid; trivial
     · obtain ⟨_, _, rfl⟩ := hPost c hP; trivial
+  have hSets : ∀ c ∈ calls, ∀ n setting data, c.1 = .inl (.Set n setting, data) → n.row = slot := by
+    rw [hCallsEq]; intro c hc n setting data is
+    rcases List.mem_append.mp hc with h1 | hP
+    · rcases List.mem_append.mp h1 with hPreMem | hMid
+      · rcases hPre c hPreMem with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> cases is
+      · cases List.mem_singleton.mp hMid; cases is
+    · obtain ⟨_, _, rfl⟩ := hPost c hP; cases is; exact hNmRow
   have hPlaces' := tcpPlaces_of_ran stands.program.tcpPlaces ran0 hKeepCount hRead hRef' hLen'
   have hNoPoll : step.noPoll := by simp [Step.noPoll, said, shownBy]
   have hNothing : step.givesNothing := by simp [Step.givesNothing, said, shownBy]
@@ -195,7 +210,8 @@ theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.ta
     ⟨hAfter.1, hAfter.2.1, hAfter.2.2.1, hAfter.2.2.2.1, hAfter.2.2.2.2.2.1,
       hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
-    recFields
+    (by simp [Records.and, hMore]) hSets
+    (by rw [hAfter.2.2.2.2.2.1]; rw [← hMore] at runsTold; exact runsTold) recFields
   have hGivenCx : GivenOf { before.ifaceState with cx := cx' }
       (g0.after o s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
         (recordsSeen (tcpRanSeen (p := p) steps calls) []) g.tcpNow) := by

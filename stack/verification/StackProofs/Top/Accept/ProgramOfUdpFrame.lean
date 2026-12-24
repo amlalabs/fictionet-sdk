@@ -94,6 +94,7 @@ theorem ProgramOf.frame_udp {o : Offsets} {s : Settings} {state state' : p.State
     exact before.tcpRows row e (by simpa only [TcpEntryAt, tcp] using at')
   over := by rw [same.over, same.nm]; exact before.over
   shown := by rw [same.shown, same.nm]; exact before.shown
+  runs := by rw [same.nm, same.options]; exact before.runs
   udps := by
     intro h
     rw [same.udps, before.udps h]

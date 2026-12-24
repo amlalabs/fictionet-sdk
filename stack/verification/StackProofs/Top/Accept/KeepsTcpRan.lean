@@ -2,6 +2,7 @@ import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.ProgramOfTcpTable
 import StackProofs.Top.Accept.TcpCallsBridge
 import StackProofs.Top.Accept.NamedLookup
+import StackProofs.Top.Accept.TcpRunsKept
 import TcpLayer.Top.Calls.HostAnswers
 
 /-! # The ledger over a run of host calls on the TCP table
@@ -55,6 +56,7 @@ theorem ProgramOf.frame_tcp_records {o : Offsets} {s : Settings} {state state' :
   tcpRows := table.tcpRows
   over := table.over
   shown := table.shown
+  runs := table.runs
   udps := by
     intro h
     rw [same.udps, before.udps h]
@@ -294,6 +296,9 @@ theorem tcpTableOf_after_open {set set' : p.Sockets} {g g0 g' : Program} {r r' m
         fun _ => g0.icmp k) ∧
       (∀ k, g'.abandoned k = g0.abandoned k +
         ((g0.nm k).elim 0 fun n => ((reportsOn n more.tcpEvents).map abandonedOf).sum)))
+    (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
+    (sets : ∀ c ∈ calls, ∀ n setting data, c.1 = .inl (.Set n setting, data) → n.row = slot)
+    (runs : RunsWith (userCalls r'.tcpEvents) nm (g'.options h))
     (recFields : TcpRecordFields o s g' r') :
     TcpTableOf o s set' g' r' := by
   obtain ⟨selSlot, entry, selected⟩ :=
@@ -410,7 +415,14 @@ theorem tcpTableOf_after_open {set set' : p.Sockets} {g g0 g' : Program} {r r' m
         rw [hG'.2.2.2.2.2.2.1, hG0.2.2.2.2.2.1, gen']
         exact table.tcpRows row e a1
       over := recFields.over
-      shown := recFields.shown }
+      shown := recFields.shown
+      runs := table.runs_after ((table.tcps h).mpr ⟨entry, tcpNamed_of_selected minted selected⟩) events
+        (fun c mem n setting data is => (sets c mem n setting data is).trans hSlotEq.symm)
+        (fun k ne => by simp [hG'.2.1, hG0.2.1, hG'.2.2.2.2.1, hG0.2.2.2.2.1, put, ne])
+        (fun n has => by
+          rw [hG'.2.1, hG0.2.1] at has
+          obtain rfl : nm = n := by simpa [put] using has
+          exact runs) }
 
 #print axioms tcpHostRan_keeps_count
 #print axioms tcpTableOf_after_open

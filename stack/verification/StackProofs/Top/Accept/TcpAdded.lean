@@ -186,7 +186,17 @@ theorem TcpTableOf.added (program : ProgramOf o s before g r) {h : sockets.TcpHa
           simp [put] at some_
         · rw [show put g.shown h [] k = g.shown k from by simp [put, eq]] at some_ ⊢
           rw [show put g.nm h none k = g.nm k from by simp [put, eq]]
-          exact program.shown k some_ }
+          exact program.shown k some_
+      runs := by
+        intro k nm
+        show put g.nm h none k = some nm → RunsWith _ nm (put g.options h newTcpOptions k)
+        intro hasName
+        by_cases eq : k = h
+        · subst eq
+          simp [put] at hasName
+        · rw [show put g.nm h none k = g.nm k from by simp [put, eq]] at hasName
+          rw [show put g.options h newTcpOptions k = g.options k from by simp [put, eq]]
+          exact program.runs k nm hasName }
 
 #print axioms TcpTableOf.added
 

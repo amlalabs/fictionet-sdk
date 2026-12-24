@@ -35,6 +35,7 @@ structure Program.SameButTcpSockets (g g' : Program) : Prop where
   over : g'.over = g.over
   udpError : g'.udpError = g.udpError
   permitted : g'.permitted = g.permitted
+  options : g'.options = g.options
 
 variable {p : PublicProfile}
 
@@ -88,6 +89,7 @@ theorem ProgramOf.frame_tcp {o : Offsets} {s : Settings} {state state' : p.State
     exact before.tcpRows row e at_
   over := by rw [same.over, same.nm]; exact before.over
   shown := by rw [same.shown, same.nm]; exact before.shown
+  runs := by rw [same.nm, same.options]; exact before.runs
   udps := by
     intro h
     rw [same.udps, before.udps h]

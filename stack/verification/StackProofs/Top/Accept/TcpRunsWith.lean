@@ -387,6 +387,30 @@ theorem runsWith_of_give_changed {ts : TcpSocks} {nm : TcpName}
 def NoSetOn (nm : TcpName) (calls : List UserCall) : Prop :=
   ∀ c ∈ calls, ∀ s, c ≠ .set nm s ∧ c ≠ .refused (.Set nm s) .ConnectionDoesNotExist
 
+/-- With no `Set` on `nm`, every setting of it is the one it started with. -/
+theorem NoSetOn.settingNow {nm : TcpName} {calls : List UserCall} (none_ : NoSetOn nm calls) {A : Type}
+    (kind : TcpSetting → Option A) (start : A) : settingNow calls nm kind start = start := by
+  apply settingNow_of_none
+  intro c hc
+  cases c with
+  | set n s =>
+    simp only [settingEntry]
+    split
+    next eq => subst eq; exact ((none_ _ hc s).1 rfl).elim
+    next => rfl
+  | refused call why =>
+    cases call with
+    | Set n s =>
+      cases why with
+      | ConnectionDoesNotExist =>
+        simp only [settingEntry]
+        split
+        next eq => subst eq; exact ((none_ _ hc s).2 rfl).elim
+        next => rfl
+      | _ => rfl
+    | _ => rfl
+  | _ => rfl
+
 /-- On a connection with no earlier `Set` calls, `give_changed` from `Settings.OPENED` to `new`
 yields `RunsWith` for the options `SettingsOf opts new`. -/
 theorem runsWith_of_opened {ts : TcpSocks} {nm : TcpName}
@@ -396,28 +420,7 @@ theorem runsWith_of_opened {ts : TcpSocks} {nm : TcpName}
     (hNew : SettingsOf opts new) (hFresh : NoSetOn nm prior) :
     RunsWith (prior ++ userCalls (tcpHostEvents calls)) nm opts := by
   have hNone : ∀ {A : Type} (kind : TcpSetting → Option A) (start : A),
-      settingNow prior nm kind start = start := by
-    intro A kind start
-    apply settingNow_of_none
-    intro c hc
-    cases c with
-    | set n s =>
-      simp only [settingEntry]
-      split
-      next eq => subst eq; exact ((hFresh _ hc s).1 rfl).elim
-      next => rfl
-    | refused call why =>
-      cases call with
-      | Set n s =>
-        cases why with
-        | ConnectionDoesNotExist =>
-          simp only [settingEntry]
-          split
-          next eq => subst eq; exact ((hFresh _ hc s).2 rfl).elim
-          next => rfl
-        | _ => rfl
-      | _ => rfl
-    | _ => rfl
+      settingNow prior nm kind start = start := hFresh.settingNow
   have hFar : sockets.tcp.FAR.val = U64.max := by
     simp [sockets.tcp.FAR, core.num.U64.MAX, U64.max, U64.rMax, U64.numBits]
   let openedOpts : sockets.tcp.TcpOptions :=

@@ -167,6 +167,8 @@ structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program)
     ConnectionNow o s r nm fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true
   /-- What was shown and not taken is what a RECEIVE may give. -/
   shown : ∀ h, g.shown h ≠ [] → ∃ nm, g.nm h = some nm ∧ Receivable o s r nm (g.shown h)
+  /-- A connection runs with the options of its socket, by the settings its user gave it on record. -/
+  runs : ∀ h nm, g.nm h = some nm → RunsWith (userCalls r.tcpEvents) nm (g.options h)
   udps : ∀ h, h ∈ g.udps ↔ ∃ e, UdpNamed state.sockets h e
   udpOnce : g.udps.Nodup
   udp : ∀ h e, UdpNamed state.sockets h e → UdpSocketOf g h e

@@ -31,11 +31,12 @@ structure TcpTableOf (o : Offsets) (s : Settings) (set : p.Sockets) (g : Program
   over : ∀ h nm, g.over h ≠ none → g.nm h = some nm →
     ConnectionNow o s r nm fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true
   shown : ∀ h, g.shown h ≠ [] → ∃ nm, g.nm h = some nm ∧ Receivable o s r nm (g.shown h)
+  runs : ∀ h nm, g.nm h = some nm → RunsWith (userCalls r.tcpEvents) nm (g.options h)
 
 theorem ProgramOf.tcpTable {o : Offsets} {s : Settings} {state : p.State} {g : Program} {r : Records}
     (program : ProgramOf o s state g r) : TcpTableOf o s state.sockets g r :=
   ⟨program.tcps, program.tcpOnce, program.unheld, program.tcpPlaces, program.tcp, program.leaving,
-    program.tcpRows, program.over, program.shown⟩
+    program.tcpRows, program.over, program.shown, program.runs⟩
 
 /-- A ledger that says the same of the sockets holds the same of the TCP table. -/
 theorem TcpTableOf.same {o : Offsets} {s : Settings} {set : p.Sockets} {g g' : Program} {r : Records}
@@ -59,6 +60,7 @@ theorem TcpTableOf.same {o : Offsets} {s : Settings} {set : p.Sockets} {g g' : P
   tcpRows := by rw [same.tcpRows]; exact table.tcpRows
   over := by rw [same.over, same.nm]; exact table.over
   shown := by rw [same.shown, same.nm]; exact table.shown
+  runs := by rw [same.nm, same.options]; exact table.runs
 
 /-- A set with the same TCP entries, the same TCP host and the same count of rooms' ends holds the same
 of the TCP table. -/
@@ -89,7 +91,8 @@ theorem TcpTableOf.same_table {o : Offsets} {s : Settings} {set set' : p.Sockets
       leaving := fun row e at_ => table.leaving row e (back _ _ at_)
       tcpRows := fun row e at_ => table.tcpRows row e (back _ _ at_)
       over := table.over
-      shown := table.shown }
+      shown := table.shown
+      runs := table.runs }
 
 /-- The two ledgers say the same of the UDP sockets. -/
 structure Program.SameUdp (g g' : Program) : Prop where
@@ -135,6 +138,7 @@ theorem ProgramOf.frame_tcp_table {o : Offsets} {s : Settings} {state state' : p
   tcpRows := table.tcpRows
   over := table.over
   shown := table.shown
+  runs := table.runs
   udps := by
     intro h
     rw [same.udps, before.udps h]

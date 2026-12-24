@@ -59,7 +59,7 @@ theorem keepsProgram_setTcpOptions_ok (handle : sockets.TcpHandle) (minted : han
   obtain ⟨now, nowRan, at_, onDevice⟩ := shown.device
   have told_ := tells.1
   rw [said] at told_
-  obtain ⟨_, rfl, _, _, _⟩ := told_
+  obtain ⟨_, rfl, _, _, runsTold⟩ := told_
   obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
   obtain ⟨-, ⟨es, hRead, -⟩, -⟩ := stands.program.tcpPlaces
   obtain ⟨hSet, hCnt, hNow, hEp, _, slot, es', new, hRow, hRef', hLen',
@@ -219,7 +219,25 @@ theorem keepsProgram_setTcpOptions_ok (handle : sockets.TcpHandle) (minted : han
         rw [hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, gen']
         exact stands.program.tcpRows row e a1
       over := recFields.over
-      shown := recFields.shown }
+      shown := recFields.shown
+      runs := stands.program.tcpTable.runs_after
+        ((stands.program.tcps handle).mpr ⟨entry, tcpNamed_of_selected minted selected⟩)
+        (by simp [Records.and, hMore])
+        (by
+          have hShape := hCallsShape entry selected.at_
+          cases hEo : entry.opened with
+          | none => rw [hEo] at hShape; subst hShape; intro _ h; cases h
+          | some gen =>
+            rw [hEo] at hShape
+            intro c hc n setting data is
+            obtain ⟨_, _, rfl⟩ := hShape.2 c hc
+            cases is
+            exact (handle_slot_eq selected.row).symm)
+        (fun k ne => by simp [hAfter.2.1, hAfter.2.2.2.2.2.1, g0, put, ne])
+        (fun nm has => by
+          rw [hAfter.2.1] at has
+          rw [hAfter.2.2.2.2.2.1, show g0.options handle = asked by simp [g0, put]]
+          exact runsTold nm has) }
   exact stands.program.frame_tcp_records rfl
     (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
     ⟨hAfter.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.1,
@@ -425,7 +443,15 @@ theorem keepsProgram_abortTcp_ok (handle : sockets.TcpHandle) (minted : handle.t
         rw [hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, gen']
         exact stands.program.tcpRows row e a1
       over := recFields.over
-      shown := recFields.shown }
+      shown := recFields.shown
+      runs := fun k nm has => by
+        rw [hAfter.2.1] at has
+        rw [hAfter.2.2.2.2.2.1, show (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) [])).tcpEvents =
+          r.tcpEvents ++ tcpHostEvents calls by simp [Records.and, hMore], userCalls_append_tcpHostEvents]
+        refine (stands.program.runs k nm has).and_calls (noSetOn_hostCalls ?_)
+        rw [hCallsEq]
+        intro c hc n setting data is
+        cases List.mem_singleton.mp hc; cases is }
   exact stands.program.frame_tcp_records rfl
     (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
     ⟨hAfter.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.1,
@@ -450,6 +476,7 @@ private theorem keeps_withoutTcp_ok {opens : Usize → Prop} {next : p.Sockets} 
     (saw : call.Saw m nx seen) (hasCalls : call.TcpCallsOf calls0)
     (ran0 : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls0 next.tcp)
     (hKeepCount : ∀ c ∈ calls0, KeepCountCall c.1)
+    (hNoSet : ∀ c ∈ calls0, ∀ n setting data, c.1 ≠ .inl (.Set n setting, data))
     (shown : StepOf call step) (read : UdpItemsOf (PublicObservation.udps seen) items)
     (hToldEq : told = g.withoutTcp handle)
     (hNoPoll : step.noPoll) (hNothing : step.givesNothing) (hUnpolled : polls step.call = false)
@@ -612,7 +639,12 @@ private theorem keeps_withoutTcp_ok {opens : Usize → Prop} {next : p.Sockets} 
           rw [hK.2.2.1]
           exact stands.program.tcpRows row e0 ⟨es, hRead, hE0⟩
       over := recFields.over
-      shown := recFields.shown }
+      shown := recFields.shown
+      runs := stands.program.tcpTable.runs_after
+        ((stands.program.tcps handle).mpr ⟨entry, tcpNamed_of_selected minted selected⟩)
+        (by simp [Records.and, hMore]) (fun c mem n setting data is => (hNoSet c mem n setting data is).elim)
+        (fun k ne => by simp [hAfter.2.1, hAfter.2.2.2.2.2.1, g0, Program.withoutTcp, put, ne])
+        (fun nm has => by rw [hAfter.2.1] at has; simp [g0, Program.withoutTcp, put] at has) }
   have hF := hFields g0 (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
     (recordsSeen (tcpRanSeen (p := p) steps calls) []) g.tcpNow
   exact stands.program.frame_tcp_records (by rw [hOnly])
@@ -661,9 +693,16 @@ theorem keepsProgram_removeTcp_ok (handle : sockets.TcpHandle) (minted : handle.
     · rcases List.mem_append.mp hTail with hP | hS
       · obtain ⟨_, rfl⟩ := hPulls c hP; trivial
       · cases List.mem_singleton.mp hS; trivial
+  have hNoSet : ∀ c ∈ calls0, ∀ n setting data, c.1 ≠ .inl (.Set n setting, data) := by
+    rw [hCallsEq]; intro c hc n setting data
+    rcases List.mem_cons.mp hc with rfl | hTail
+    · nofun
+    · rcases List.mem_append.mp hTail with hP | hS
+      · obtain ⟨_, rfl⟩ := hPulls c hP; nofun
+      · cases List.mem_singleton.mp hS; nofun
   have said := shown.said
   have told_ := tells.1; rw [said] at told_
-  exact keeps_withoutTcp_ok minted stands saw named0 ran0 hKeepCount shown read told_.2.2
+  exact keeps_withoutTcp_ok minted stands saw named0 ran0 hKeepCount hNoSet shown read told_.2.2
     (by simp [Step.noPoll, said, shownBy]) (by simp [Step.givesNothing, said, shownBy])
     (by simp [polls, said, shownBy]) (fun _ _ _ _ => by simp [Program.after, said, shownBy])
     clock hOnly hNow hEp hRead hRow hRef' hLen'
@@ -710,9 +749,22 @@ theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle
         · rcases List.mem_append.mp hRest with hPl | hS
           · obtain ⟨_, rfl⟩ := hPulls c hPl; trivial
           · cases List.mem_singleton.mp hS; trivial
+  have hNoSet : ∀ c ∈ calls0, ∀ n setting data, c.1 ≠ .inl (.Set n setting, data) := by
+    rcases hKind with ⟨_, _, hEq⟩ | ⟨pref, _, _, pulls, _, hPref, hEq, _, hPulls⟩
+    · rw [hEq]; intro c hc n setting data; cases List.mem_singleton.mp hc; nofun
+    · rw [hEq]; intro c hc n setting data
+      rcases List.mem_append.mp hc with hP | hTail
+      · rcases hPref with ⟨rfl, _⟩ | ⟨_, _, rfl⟩
+        · cases hP
+        · cases List.mem_singleton.mp hP; nofun
+      · rcases List.mem_cons.mp hTail with rfl | hRest
+        · nofun
+        · rcases List.mem_append.mp hRest with hPl | hS
+          · obtain ⟨_, rfl⟩ := hPulls c hPl; nofun
+          · cases List.mem_singleton.mp hS; nofun
   have said := shown.said
   have told_ := tells.1; rw [said] at told_
-  exact keeps_withoutTcp_ok minted stands saw named0 ran0 hKeepCount shown read told_.2.1
+  exact keeps_withoutTcp_ok minted stands saw named0 ran0 hKeepCount hNoSet shown read told_.2.1
     (by simp [Step.noPoll, said, shownBy]) (by simp [Step.givesNothing, said, shownBy])
     (by simp [polls, said, shownBy]) (fun _ _ _ _ => by simp [Program.after, said, shownBy])
     clock hOnly hNow hEp hRead hRow hRef' hLen'
