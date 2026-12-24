@@ -123,12 +123,13 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
   {link : fictionet_interface_packets.LinkCast} {p : Slice U8}
 
-/-- A decoded packet from a source that may send, to a destination `for_us6` accepts. -/
+/-- A decoded packet, no AH or ESP, from a source that may send, to a destination `for_us6` accepts. -/
 theorem v6_arrive_delivers {header : fictionet_proto_ip.ipv6.Packet}
     (decode : fictionet_proto_ip.ipv6.decode
       fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok header))
     (source : v6.source_ok header.source = ok true)
-    (ours : v6.Host.for_us6 mem ip.host header.destination = ok true) :
+    (ours : v6.Host.for_us6 mem ip.host header.destination = ok true)
+    (whole : ∀ protocol at_, header.tail ≠ .Ipsec protocol at_) :
     v6.arrive mem ip now link p = (match header.tail with
       | .Fragment at_ => v6.gather mem ip now link p header at_
       | _ => (do
@@ -141,7 +142,11 @@ theorem v6_arrive_delivers {header : fictionet_proto_ip.ipv6.Packet}
   rw [ite_eq_left rfl]
   refine arrivalBind ours ?_
   rw [ite_eq_left rfl]
-  cases header.tail <;> rfl
+  refine arrivalBind (IpEffect.problem_of_eq (.Ok header)) ?_
+  unfold IpEffect.problemOf
+  cases tail : header.tail with
+  | Ipsec protocol at_ => exact absurd tail (whole protocol at_)
+  | Upper _ _ | NoNext _ | Fragment _ => simp only [tail]
 
 /-- A decoded packet the host does not take: nothing happens. -/
 theorem v6_arrive_not_ours {header : fictionet_proto_ip.ipv6.Packet} {good : Bool}

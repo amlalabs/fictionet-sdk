@@ -283,7 +283,9 @@ theorem v6_refused_spec
             dsimp only [err_msg] at hx_eq
             have hmean_host := ipv6Meaning_hostOf c e4 e6 g4 g6 (wire p.val)
             have hmean_p : ipv6Meaning (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) = some m := by
-              rw [hmean_host]; exact hmean
+              have ends := Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p
+              rw [hdec_ok, WP.spec_ok, ← wire_eq] at ends
+              rw [hmean_host, ends.1, htl]; exact hmean
             have hresp : Icmp6ErrorResponse (protocolConfig6 (hostOf c e4 e6 g4 g6)) (nodeAddresses (hostOf c e4 e6 g4 g6))
                 ⟨wire p.val, IpLayerV4.castOf cast != .unicast, (hostOf c e4 e6 g4 g6).anycast6 (source6 (wire p.val)), false⟩
                 .portUnreachable f.bytes x := by

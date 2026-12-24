@@ -281,9 +281,9 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, paths, _, hans, _, rfl⟩ := hstep
     exact answer4_routes_subset hans
   | dropReasm4 _ => obtain ⟨_, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
-  | evictReasm4 _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := hstep <;> exact fun _ hm => Or.inl hm
+  | dropFull4 _ _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
   | expireReasm4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
+  | dropFull6 _ _ _ => obtain ⟨_, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
   | frag6 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := hstep <;> exact fun _ hm => Or.inl hm
   | completeReasm6 _ _ _ _ =>
@@ -294,8 +294,6 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
   | completeReasmReject6 _ _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
   | dropReasm6 _ => obtain ⟨_, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
-  | evictReasm6 _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := hstep <;> exact fun _ hm => Or.inl hm
   | releaseHeld now k packet4 =>
     obtain ⟨_, _, _, _, paths, _, _, _, hrel, _, rfl⟩ := hstep
     split_ifs at hrel

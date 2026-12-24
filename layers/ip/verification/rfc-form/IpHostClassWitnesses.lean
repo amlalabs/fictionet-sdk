@@ -117,27 +117,25 @@ theorem r4_1_negative_valid_first_fragment_not_dropped :
     ¬ Step testCfg testCh initState (.recv4 frag4a .unicast .none) initState := by
   intro step
   rcases step.left with ⟨_, _, _, hdrop⟩ | ⟨forbidden, _⟩
-  · rcases hdrop frag4a_input with hmis | hbig | ⟨_, hfull⟩
+  · rcases hdrop frag4a_input with hmis | hbig
     · exact hmis frag4a_aligned
     · exact absurd hbig (by
         change ¬ (limit4 testCfg < 20 + (piece4 frag4a).finish)
         unfold limit4 testCfg piece4 Fragment.finish frag4a frag4aHdr udp16Payload; decide +kernel)
-    · simp [initState] at hfull
   · exact forbidden trivial
 
 /-- Negative: a fragment of a datagram that already has a slot cannot be
-dropped for "every slot in use": it needs no new slot. -/
+dropped by `recv4`, whether or not every slot is in use. -/
 theorem r4_1_negative_joining_fragment_not_dropped :
     ¬ Step testCfg testCh { q4aInit with slots := 1 } (.recv4 frag4b .unicast .none)
       { q4aInit with slots := 1 } := by
   intro step
   rcases step.left with ⟨_, _, _, hdrop⟩ | ⟨forbidden, _⟩
-  · rcases hdrop frag4b_input with hmis | hbig | ⟨hnone, _⟩
+  · rcases hdrop frag4b_input with hmis | hbig
     · exact hmis frag4b_aligned
     · exact absurd hbig (by
         change ¬ (limit4 testCfg < 20 + (piece4 frag4b).finish)
         unfold limit4 testCfg piece4 Fragment.finish frag4b frag4bHdr udp16Payload; decide +kernel)
-    · exact hnone r4a (by simp [q4aInit, key4_frag4b])
   · exact forbidden trivial
 
 /-- Positive: the same fragment is taken by `frag4` and opens a slot. -/
@@ -145,25 +143,11 @@ theorem r4_1_positive_fragment_taken :
     ∃ q', Step testCfg testCh initState (.frag4 0 frag4a .unicast) q' ∧ q'.reasm ≠ [] :=
   ⟨q4aInit, r3_c3_positive_2frag_udp4_complete.1, by simp [q4aInit]⟩
 
-/-- Positive: with every slot in use and no unfinished reassembly to give
-up for it (here the host has no slot at all), a fragment that would need a new
-slot is dropped. (With an unfinished reassembly in the way, `evictReasm4` gives it
-up instead: `EvictWitnesses.full_table_fragment_not_dropped`.) -/
-theorem r4_1_positive_drop_when_no_slot_can_be_freed :
-    Step testCfg testCh { initState with slots := 0 } (.recv4 frag4a .unicast .none)
+/-- Positive: a host with no slot at all drops a fragment that would need one. -/
+theorem r4_1_positive_drop_when_there_is_no_slot :
+    Step testCfg testCh { initState with slots := 0 } (.dropFull4 0 frag4a .unicast)
       { initState with slots := 0 } := by
-  refine ⟨Or.inl ⟨trivial, ?_, ?_, fun _ => Or.inr (Or.inr ⟨?_, ?_, ?_⟩)⟩, rfl⟩
-  · apply (recv4WithAcquiring_disabled testCfg frag4a .unicast .none testCh.timestampOption).mpr
-    unfold Recv4
-    rintro ⟨⟨_, hw, _⟩, _⟩
-    exact frag4a_input.2.2.2 hw
-  · rintro ⟨_, ⟨_, hw, _⟩⟩
-    exact frag4a_input.2.2.2 hw
-  · intro r hr
-    simp [initState] at hr
-  · simp [initState]
-  · intro e he
-    simp [initState] at he
+  refine ⟨rfl, trivial, frag4a_input, ?_, ?_, rfl⟩ <;> simp [initState]
 
 /-! ## a completed slot is held, and never expires -/
 
@@ -954,7 +938,7 @@ theorem rerouted_negative_owed_moved_to_non_first_hop :
 #print axioms r4_1_negative_valid_first_fragment_not_dropped
 #print axioms r4_1_negative_joining_fragment_not_dropped
 #print axioms r4_1_positive_fragment_taken
-#print axioms r4_1_positive_drop_when_no_slot_can_be_freed
+#print axioms r4_1_positive_drop_when_there_is_no_slot
 #print axioms r4_2_negative_completed_slot_not_held
 #print axioms r4_2_positive_completed_slot_held
 #print axioms r4_2_negative_completed_slot_never_expires

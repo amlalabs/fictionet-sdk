@@ -1,0 +1,85 @@
+import StackProofs.Acceptance.ControlOwed
+import StackProofs.Top.Glue.PollNativeArrivalKinds4
+
+/-! # The answer to an ICMPv4 message goes by its own path
+
+A step of the rules may give its answer any next hop, so `RoutedOwn` needs `AnswerRule4`, which the
+native run gives of each event an IPv4 packet makes.
+
+Not here: a datagram the transport refused, and a reassembly whose time is over. -/
+
+open Aeneas.Std
+open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
+open fictionet_layer_ip IpLayerHost
+open IpLayerTop StackAccept
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
+
+private theorem same_answer {before kept owe more after : List StackBoundary.Frame}
+    (size : kept.length = before.length) (made : after = kept ++ owe) (added : after = before ++ more) : more = owe :=
+  ((List.append_inj (made.symm.trans added) size).2).symm
+
+/-- What a step of the rules adds behind the owed messages is the answer its event carries. -/
+private theorem wholeStep_answer {cfg : HostConfig} {ch : Choices} {q q' : Whole.State} {ev : Whole.Ev}
+    (answers : answer4 ev ≠ []) (step : Whole.Step cfg ch q ev q') {more : List StackBoundary.Frame}
+    (added : q'.owed = q.owed ++ more) : more = answer4 ev := by
+  cases ev with
+  | icmp4 =>
+    obtain ⟨_, _, _, _, _, _, rerouted, rfl⟩ := step
+    exact same_answer rerouted.length_eq.symm rfl added
+  | completeReasmIcmp4 =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rerouted, rfl⟩ := step
+    exact same_answer rerouted.length_eq.symm rfl added
+  | _ => exact absurd rfl answers
+
+private theorem step_answer {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e st') (is_ : wholeEvent e = some ev)
+    (answers : answer4 ev ≠ []) {more : List StackBoundary.Frame} (added : st'.q.owed = st.q.owed ++ more) :
+    more = answer4 ev := by
+  have ordinary : ¬ ev.Reconfig := by
+    cases ev <;> first | exact absurd rfl answers | simp [Whole.Ev.Reconfig]
+  cases e with
+  | evolved e =>
+    obtain ⟨moved, -⟩ := step
+    cases e with
+    | normal => cases is_; obtain ⟨⟨_, _, host, rfl⟩, -⟩ := moved
+                exact wholeStep_answer answers ((Whole.hostStep_iff ordinary).1 host) added
+    | routed => cases is_; obtain ⟨_, _, _, _, _, _, whole, rfl⟩ := moved; exact wholeStep_answer answers whole added
+    | taken =>
+      cases is_; obtain ⟨_, _, _, _, _, _, _, taken, rfl⟩ := moved
+      refine wholeStep_answer answers (takenStep_plain ?_ taken) added
+      cases ev <;> first | exact absurd rfl answers | rfl
+    | routedWrap4 =>
+      cases is_; obtain ⟨_, _, _, _, _, _, _, same, _⟩ := moved
+      subst same; exact absurd rfl answers
+    | routedWrap6 => cases is_; obtain ⟨_, _, _, _, same, _⟩ := moved; subst same; exact absurd rfl answers
+    | configuredReconfig6 =>
+      cases is_; obtain ⟨-, -, -, reports⟩ := moved
+      rcases reports with ⟨_, report, -⟩ | ⟨_, report, -⟩ <;> (subst report; exact absurd rfl answers)
+    | _ => cases is_
+  | _ => cases is_
+
+/-- An event of these kinds is explained once its answer goes by its own path. -/
+theorem arrival4_explained (past : List Nat) {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e st')
+    (is_ : wholeEvent e = some ev) (answers : answer4 ev ≠ []) (rule : AnswerRule4 c₀ st e) :
+    Explained c₀ past st e ∧ RoutedOwn c₀ st st' e ∧ Arrived c₀ st e := by
+  have named : e.rule = some (ev, takenIn e) := by
+    cases e with
+    | evolved e => cases e <;> first | cases is_; rfl | cases is_
+    | _ => cases is_
+  refine ⟨?_, fun _ more added f inside => ?_, ?_⟩
+  · cases ev <;> first | exact absurd rfl answers | simp only [Explained, is_]
+  · rw [step_answer step is_ answers added] at inside
+    obtain ⟨-, now, clock, routed⟩ := rule ev _ named
+    obtain ⟨four, first⟩ := routed f inside
+    refine ⟨now, clock, ?_⟩
+    rw [ite_eq_right (by unfold version; omega)]
+    exact first
+  · cases ev <;> first | exact absurd rfl answers | simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]
+
+#print axioms arrival4_explained
+
+end StackGlue.Poll

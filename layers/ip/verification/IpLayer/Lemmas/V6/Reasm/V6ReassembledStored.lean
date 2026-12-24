@@ -31,7 +31,7 @@ structure V6ReassembledStoredPost
   reassembled_ok : v6.reassembled mem s now atIdx = ok (a, s')
   core : HostSameCore s.host { s'.host with pmtu6 := s.host.pmtu6, has_pmtu6 := s.host.has_pmtu6 }
   outcome : ((a = .Held ∧ Nonempty (V6HeldData mem c e4 e6 g4 g6 s' { q with held := some k } storedCfg)) ∨
-       (a = .Done ∧ ∃ ag qa ev q', AgedRun6 c e4 e6 g4 g6 now.val { q with held := some k } ag qa ∧
+       (a = .Done ∧ ∃ ag qa ev q', AgedRun6 c e4 e6 g4 g6 now.val { q with held := some k } ag qa ev ∧
          SilentStep6 mem c e4 e6 g4 g6 now.val s' q (ReasmV6Inv storedCfg) qa ev q'))
 
 theorem v6_reassembled_stored_spec
@@ -76,15 +76,8 @@ theorem v6_reassembled_stored_spec
       rw [equal] at below
       change [Whole.Below.input (.ipv6 p group)] = [] at below
       contradiction
-    have noEvict : ∀ t p group position field old, ev ≠ .evictReasm6 t p group position field old := by
-      intro t p group position field old equal
-      have below := hsilent.below
-      rw [equal] at below
-      change [Whole.Below.input (.ipv6 p group)] = [] at below
-      contradiction
     have liveAfter : ReasmV6Inv storedCfg q'.reasm :=
-      (reasmV6Entries_of_step hsilent.step noFragment (by rw [hag.reasm_eq]; exact hinv6)).resolve_right
-        (fun ⟨t, p, g, pos, fld, old, _, h, _⟩ => noEvict t p g pos fld old h)
+      reasmV6Entries_of_step hsilent.step noFragment (by rw [hag.reasm_eq]; exact hinv6)
     exact Or.inr ⟨done, ag, qa, ev, q', hag, { hsilent with table := liveAfter }⟩
 
 

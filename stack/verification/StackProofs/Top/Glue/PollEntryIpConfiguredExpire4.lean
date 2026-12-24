@@ -125,7 +125,7 @@ theorem ipConfiguredSendInv_end_slot4
       cache := { last4Cache := hm.cache.last4Cache, last6Cache := hm.cache.last6Cache }
       reasm := ⟨rcfg, hrinv1⟩
       slotsFrozen := by show q_mid.slots = r1.count.val; rw [hfree_post.count_eq]; exact hm.slotsFrozen
-      dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hfree_post.data_max_eq]; exact hm.dataRoom
+      dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20 ∧ (1280 ≤ c.mtu.val → 1460 ≤ r1.data_max.val); rw [hfree_post.data_max_eq]; exact hm.dataRoom
       reassemblyData4 := by show q_mid.reassembly_data4 = some r1.data_max.val; rw [hfree_post.data_max_eq]; exact hm.reassemblyData4
       sound := fun k0 r0 hm0 => hm.sound k0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1)
       v4Live := fun s0 d0 p0 i0 r0 hm0 => hm.v4Live s0 d0 p0 i0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1)

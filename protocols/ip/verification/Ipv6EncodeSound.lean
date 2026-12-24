@@ -318,7 +318,7 @@ theorem encodes_of_sendable (cfg : Ipv6Config) (b : Bytes) (payload nh : Nat)
     (hnh : v6NextHeader b = nh)
     (hlink : Linked nh hs) (hshape : ∀ x ∈ hs, Shaped x.1 x.2)
     (hsend : Sendable cfg (if 65535 < payload then 0 else payload) payload nh hs body) :
-    ∃ q, ipv6Meaning cfg b = some q ∧
+    ∃ q, ipv6Meaning cfg.withIpsec b = some q ∧
       q.exts = entries cfg (if 65535 < payload then 0 else payload) 40 hs ∧ q.body = body ∧
       Ipv6Encodes cfg q b := by
   generalize hfdef : (if 65535 < payload then 0 else payload) = field at hfield hsend ⊢
@@ -388,7 +388,7 @@ theorem encodes_of_sendable (cfg : Ipv6Config) (b : Bytes) (payload nh : Nat)
     rw [hpl, hdrop]
     exact List.take_of_length_le (by simp; omega)
   -- the walk over the packet
-  have hw : ipv6Walk cfg b =
+  have hw : ipv6Walk cfg.withIpsec b =
       { exts := entries cfg field 40 hs
         soft := softs cfg field body 40 hs
         result := .ok (tailAt (after nh hs) (40 + (chainOctets hs).length) s.fragment_data) } := by
@@ -405,7 +405,8 @@ theorem encodes_of_sendable (cfg : Ipv6Config) (b : Bytes) (payload nh : Nat)
       have := chainOctets_pos hs hshape hne
       omega
   -- no early Hop-by-Hop error
-  have hearly : v6EarlyHbhError cfg b = none := by
+  have hearly : v6EarlyHbhError cfg.withIpsec b = none := by
+    rw [v6EarlyHbhError_withIpsec]
     unfold v6EarlyHbhError
     split
     · rename_i hc
@@ -422,7 +423,7 @@ theorem encodes_of_sendable (cfg : Ipv6Config) (b : Bytes) (payload nh : Nat)
     · rfl
   have hoff := tailAt_offset (after nh hs) (40 + (chainOctets hs).length) s.fragment_data
   -- the meaning
-  have hmean : ipv6Meaning cfg b = some
+  have hmean : ipv6Meaning cfg.withIpsec b = some
       { header :=
           { trafficClass := BitVec.ofNat 8 (v6TrafficClass b)
             flowLabel := BitVec.ofNat 20 (v6FlowLabel b)

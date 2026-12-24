@@ -1,5 +1,11 @@
 import FictionetLayerIp
 import Library
+import IpLayer.Effect.V4.Echo
+import IpLayer.Lemmas.Arrive.IpMoves
+import IpLayer.Lemmas.Reassemble.ReasmFreeWfExc
+import IpLayer.Lemmas.Reassemble.ReasmUnitMut
+import IpLayer.Lemmas.V4.Deliver.HandleRedirect
+import IpLayer.Lemmas.EchoRoom
 
 /-! The IPv4 reassembly result after header reconstruction succeeds.
 
@@ -72,13 +78,14 @@ theorem reassembled_eq
                   let kind ← Slice.index_usize message 0#usize
                   let b3 ← castOurs cast
                   if (kind = 8#u8) && b3 then do
+                    let h2 ← if s.host.icmp.len >= s.host.icmp.count then Host.settle_owed mem s.host now else ok s.host
                     let i7 ← Slice.index_usize message 4#usize
                     let i8 ← Slice.index_usize message 5#usize
                     let i9 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i7, i8]))
                     let i10 ← Slice.index_usize message 6#usize
                     let i11 ← Slice.index_usize message 7#usize
                     let i12 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i10, i11]))
-                    v4.echo mem s.host h1 { identifier := i9, sequence := i12 } unit1
+                    v4.echo mem h2 h1 { identifier := i9, sequence := i12 } unit1
                   else if kind = 5#u8 then v4.handle_redirect mem s.host h1.source message
                   else ok s.host
                 else ok s.host
@@ -94,3 +101,52 @@ theorem reassembled_eq
   rfl
 
 end IpEffect
+
+/-! ### What these calls may do to IP -/
+
+namespace IpLayerMoves
+
+open IpLayerWire
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem v4_reassembled_moves (laws : MemLaws mem) {i : Usize} {out}
+    (used : SlotUsed mem ip.reasm.slots i.val)
+    (ran : v4.reassembled mem ip now i = ok out) : IpMoves mem now ip out.2 := by
+  unfold v4.reassembled at ran
+  obtain ⟨slot, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨⟨_, back⟩, unit, ran⟩ := Library.bind_ok_inv ran
+  simp only [Std.uncurry_apply_pair] at ran
+  have same := reasm_unit_mut_slots unit
+  have freed : ∀ {new r}, reasm.Reassembly.free mem (back new) i = ok r →
+      SlotsKept mem ip.reasm.slots r.slots := fun {new _} free =>
+    (same new).1 ▸ (reasm_free_slots laws free).1
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨⟨_, new⟩, _, ran⟩ := Library.bind_ok_inv ran
+  simp only [Std.uncurry_apply_pair] at ran
+  split at ran
+  · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    split at ran
+    · obtain ⟨_, hold, ran⟩ := Library.bind_ok_inv ran
+      cases Library.ok_inj ran
+      exact .of_kept (.refl _) ((same new).1 ▸ reasm_hold_slots laws ((same new).1 ▸ used) hold)
+    · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨h, host, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨_, free, ran⟩ := Library.bind_ok_inv ran
+      cases Library.ok_inj ran
+      refine .of_kept ?_ (freed free)
+      refine (?_ : ∀ r, _ = Result.ok r → HostMoves now ip.host r) _ host
+      answer_steps
+      all_goals first
+        | exact .refl _
+        | exact fun _ ran => .trans (echo_room_moves (by assumption)) (.of_owed (v4_echo_owed ..) ran)
+        | exact fun _ ran => v4_handle_redirect_moves ran
+  · obtain ⟨_, free, ran⟩ := Library.bind_ok_inv ran
+    cases Library.ok_inj ran
+    exact .of_kept (.refl _) (freed free)
+
+end IpLayerMoves

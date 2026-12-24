@@ -5,7 +5,6 @@ import all FictionetLayerIp.Groups.v6_icmp
 public import FictionetLayerIpCounted.v6_echo
 public import FictionetLayerIpCounted.v6_error_kind
 public import FictionetLayerIpCounted.v6_message_of
-public import FictionetLayerIpCounted.v6_multicast
 public import FictionetLayerIpCounted.v6_quoted
 public import FictionetProtoIpCounted.ipv6_decode
 public import CoreProofs.Lemmas.CountedBound
@@ -195,12 +194,8 @@ def v6.icmp
             | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
           else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6EchoRequest _ request =>
-          let b ← v6.multicast h.destination
-          if b
-          then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
-          else
-            let host1 ← v6.echo memoryMemoryInst host h «at» request d
-            _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host1)
+          let host1 ← v6.echo memoryMemoryInst host h «at» request d
+          _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host1)
         | fictionet_proto_ip.icmp.Message.V6EchoReply _ =>
           let b ← v6.error_kind message
           if b
@@ -254,7 +249,6 @@ theorem v6.icmp.up
   have := @fictionet_layer_ip.Counted.v6.message_of.up
   have := @fictionet_layer_ip.Counted.v6.error_kind.up
   have := @fictionet_layer_ip.Counted.v6.quoted.up
-  have := @fictionet_layer_ip.Counted.v6.multicast.up
   have := @fictionet_layer_ip.Counted.v6.echo.up
   unfold fictionet_layer_ip.v6.icmp v6.icmp
   count_walk
@@ -277,7 +271,6 @@ theorem v6.icmp.down
   have := @fictionet_layer_ip.Counted.v6.message_of.down
   have := @fictionet_layer_ip.Counted.v6.error_kind.down
   have := @fictionet_layer_ip.Counted.v6.quoted.down
-  have := @fictionet_layer_ip.Counted.v6.multicast.down
   have := @fictionet_layer_ip.Counted.v6.echo.down
   unfold fictionet_layer_ip.v6.icmp v6.icmp
   count_walk

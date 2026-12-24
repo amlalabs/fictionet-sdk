@@ -266,13 +266,13 @@ theorem walkChain_cfg_frag (cfg : Ipv6Config) (pl base : Nat) :
   simp only [eq_false c4, ↓reduceIte] at hq ⊢
   by_cases c5 : nh = nhAuth
   · simp only [eq_true c5, ↓reduceIte] at hq
-    split at hq <;> simp at hq
+    split_ifs at hq; simp at hq
   simp only [eq_false c5, ↓reduceIte] at hq ⊢
   by_cases c6 : nh = 50
   · simp only [eq_true c6, ↓reduceIte] at hq
-    split at hq <;> simp at hq
+    split_ifs at hq; simp at hq
   simp only [eq_false c6, ↓reduceIte] at hq ⊢
-  split at hq <;> simp at hq
+  split_ifs at hq; simp at hq
 
 /-- The walk over a packet under `cfg`, when `C`'s walk ends at a fragment. -/
 theorem ipv6Walk_cfg (cfg : Ipv6Config) (b : Bytes) (q : Nat)

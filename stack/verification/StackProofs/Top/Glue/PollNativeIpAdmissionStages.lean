@@ -17,16 +17,6 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- The whole IPv4 datagram the call works on, at `host`: the one that arrived, or the one that
-the arriving fragment completed, read from its slot. -/
-def Whole4 (call : IpCallAt R MB) (host : StackDifftest.StackHost R MB) (header : fictionet_proto_ip.ipv4.Header)
-    (packet : Slice U8) : Prop :=
-  ∃ bytes link answer, call.op = .arrive (.Packet (.Ipv4 bytes link)) answer ∧
-    ((packet = bytes ∧ v4.taken_ingress bytes = ok (some header) ∧ Ready4 call host) ∨
-      ∃ now entered middle slot, Entered4 call now entered ∧
-        Completes4 entered middle now link bytes slot ∧ Unit4 middle.reasm slot packet ∧
-        v4.taken packet = ok (some header) ∧ host = middle.host)
-
 /-- What the link reported of the IPv6 addresses or the router, written down by the literal
 loops, and whether that changed anything. A report that changes nothing checks nothing. -/
 inductive SixReported (six : Configured6) : IpOp → Configured6 → Bool → Prop

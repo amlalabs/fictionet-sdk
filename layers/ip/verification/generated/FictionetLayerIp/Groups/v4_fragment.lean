@@ -114,7 +114,9 @@ def v4.fragment
                 protocol := h.protocol
               } eff ip1.host.config.reassembly_timeout_ms
           if «at» = r.count
-          then ok (fictionet_core.layer.Arrival.Done, { ip1 with reasm := r })
+          then
+            ok (fictionet_core.layer.Arrival.Done,
+              { ip1 with host := { ip1.host with now := eff }, reasm := r })
           else
             let (b1, r1) ←
               reasm.Reassembly.ends memoryMemoryInst r «at» «end»

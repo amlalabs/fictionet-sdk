@@ -40,7 +40,7 @@ structure NativeExpirePost
     st'.q.aged = st.q.aged ∧ st'.q.paths = st.q.paths
   inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' st'.q
   inv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st'.q.reasm
-  clean : IpNativeStaticRoutes4Clean e4 r4 s' st'.q.paths
+  redir_eq : redirOf s'.host = redirOf s.host
   pmtu6_eq : s'.host.pmtu6 = s.host.pmtu6
   has_pmtu6_eq : s'.host.has_pmtu6 = s.host.has_pmtu6
   path_mtu_entries_eq : s'.host.path_mtu_entries = s.host.path_mtu_entries
@@ -52,20 +52,23 @@ structure NativeExpirePost
   now_eq : es ≠ [] → s'.host.now = eff
   not_due : ∀ kr ∈ st'.q.reasm, eff.val < kr.2.deadline
   owed_grows : ∃ extra, st'.q.owed = st.q.owed ++ extra ∧ ∀ f ∈ extra, f.bytes.length ≤ 1280
+  /-- Each event ends a reassembly of the table before, past its deadline. -/
+  swept : ReasmSweep eff.val s st s' st' (es.map (·.reasmEnd))
 
 private theorem ipNativeEvolvedInv_expire_loop
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (hMtu : c.mtu = c₀.mtu)
     (eff : U64)
+    (noTie : Routes4NoBcastTie e4 r4)
     (plain4 : c.any_ip = false ∨ r4 = []) :
     ∀ (fuel : Nat) (s : StackDriven.IpState R MB) (st : IpEvolvedState) (atIdx : Usize),
       atIdx.val ≤ s.reasm.count.val → s.reasm.count.val - atIdx.val ≤ fuel →
       st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
-      st.gateway4 = c.gateway4 → st.addrs4 = e4 → st.routes4 = r4 → st.routes6 = r6 →
+      st.routes4 = r4 → st.routes6 = r6 →
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q →
       ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm →
-      IpNativeStaticRoutes4Clean e4 r4 s st.q.paths →
+      (r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths) →
       (∀ kr ∈ st.q.reasm, ¬ ∃ n z, Finished kr.2 n z) →
       s.host.now.val ≤ eff.val → eff.val < U64.max →
       (∀ ss, (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss →
@@ -82,7 +85,7 @@ private theorem ipNativeEvolvedInv_expire_loop
           st'.routes6 = st.routes6 ∧ st'.q.six = st.q.six ∧ st'.q.aged = st.q.aged ∧ st'.q.paths = st.q.paths) ∧
         IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' st'.q ∧
         ReasmV6Inv (hostOf c e4 e6 g4 g6) st'.q.reasm ∧
-        IpNativeStaticRoutes4Clean e4 r4 s' st'.q.paths ∧
+        redirOf s'.host = redirOf s.host ∧
         s'.host.pmtu6 = s.host.pmtu6 ∧ s'.host.has_pmtu6 = s.host.has_pmtu6 ∧
         s'.host.path_mtu_entries = s.host.path_mtu_entries ∧
         s'.host.payload_max = s.host.payload_max ∧ s'.host.config = s.host.config ∧
@@ -91,19 +94,20 @@ private theorem ipNativeEvolvedInv_expire_loop
         (∀ ss, (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s'.reasm.slots = ok ss →
           ∀ j, j < s'.reasm.count.val → ∀ (hjl : j < ss.val.length), (ss.val[j]'hjl).phase.isActive = true →
             eff.val < (ss.val[j]'hjl).first.val + (ss.val[j]'hjl).timeout_ms.val) ∧
-        (∃ extra, st'.q.owed = st.q.owed ++ extra ∧ ∀ f ∈ extra, f.bytes.length ≤ 1280) := by
+        (∃ extra, st'.q.owed = st.q.owed ++ extra ∧ ∀ f ∈ extra, f.bytes.length ≤ 1280) ∧
+        ReasmSweep eff.val s st s' st' (es.map (·.reasmEnd)) := by
   intro fuel
   induction fuel with
   | zero =>
-    intro s st atIdx hle hdiff _ _ _ _ _ hinv hinv6 hclean _ _ _ hscan
+    intro s st atIdx hle hdiff _ _ _ hinv hinv6 _ _ _ _ hscan
     have hcond : ¬ (atIdx < s.reasm.count) := by show ¬ (atIdx.val < s.reasm.count.val); omega
     have hat_eq : atIdx.val = s.reasm.count.val := by omega
     exact ⟨s, st, [], by rw [Ip.expire_loop]; simp only [hcond, ↓reduceIte],
       .nil rfl, (fun _ h => nomatch h), ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-      hinv, hinv6, hclean, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun h => absurd rfl h,
-      fun ss hss j hj hjl hact => hscan ss hss j (by omega) hjl hact, ⟨[], by simp, fun _ h => nomatch h⟩⟩
+      hinv, hinv6, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun h => absurd rfl h,
+      fun ss hss j hj hjl hact => hscan ss hss j (by omega) hjl hact, ⟨[], by simp, fun _ h => nomatch h⟩, .refl⟩
   | succ fuel ih =>
-    intro s st atIdx hle hdiff hHost hGw hA4 hR4 hR6 hinv hinv6 hclean hunf_all hnow_le heff_lt hscan
+    intro s st atIdx hle hdiff hHost hR4 hR6 hinv hinv6 noStale hunf_all hnow_le heff_lt hscan
     by_cases hcond : atIdx < s.reasm.count
     · have hat_lt : atIdx.val < s.reasm.count.val := hcond
       obtain ⟨rcfg, hreasm⟩ := hinv.reasm
@@ -127,8 +131,8 @@ private theorem ipNativeEvolvedInv_expire_loop
         · have hjl0 : j < ss.val.length := by omega
           have helem : ss1.val[j]'hjl = ss.val[j]'hjl0 := by simp only [hset, List.getElem_set_ne (Ne.symm hjeq)]
           rw [helem] at hact ⊢; exact hscan ss hss j (by omega) hjl0 hact
-      obtain ⟨s1, st1, es1, hstep_ok, hruns1, hsil1, hmeta1, hinv1, hinv6_1, hclean1, hunf1, hcnt1,
-          hpm6_1, hhp6_1, hpme_1, hpmax_1, hcfg_1, hdef1, hret1, hnow1_le, hnil1, hcons1, hscan1, hextra1⟩ :
+      obtain ⟨s1, st1, es1, hstep_ok, hruns1, hsil1, hmeta1, hinv1, hinv6_1, hred1, hunf1, hcnt1,
+          hpm6_1, hhp6_1, hpme_1, hpmax_1, hcfg_1, hdef1, hret1, hnow1_le, hnil1, hcons1, hscan1, hextra1, hswept1⟩ :
           ∃ s1 st1 es1,
             (do let b0 ← reasm.Reassembly.expired (ipMem R MB) s.reasm atIdx eff
                 if b0 then Ip.end_slot (ipMem R MB) s atIdx eff else ok s) = ok s1 ∧
@@ -139,7 +143,7 @@ private theorem ipNativeEvolvedInv_expire_loop
               st1.routes6 = st.routes6 ∧ st1.q.six = st.q.six ∧ st1.q.aged = st.q.aged ∧ st1.q.paths = st.q.paths) ∧
             IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 st1.q ∧
             ReasmV6Inv (hostOf c e4 e6 g4 g6) st1.q.reasm ∧
-            IpNativeStaticRoutes4Clean e4 r4 s1 st1.q.paths ∧
+            redirOf s1.host = redirOf s.host ∧
             (∀ kr ∈ st1.q.reasm, ¬ ∃ n z, Finished kr.2 n z) ∧
             s1.reasm.count = s.reasm.count ∧
             s1.host.pmtu6 = s.host.pmtu6 ∧ s1.host.has_pmtu6 = s.host.has_pmtu6 ∧
@@ -151,14 +155,15 @@ private theorem ipNativeEvolvedInv_expire_loop
             (∀ ss1, (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s1.reasm.slots = ok ss1 →
               ∀ j, j < atIdx.val + 1 → ∀ (hjl : j < ss1.val.length), (ss1.val[j]'hjl).phase.isActive = true →
                 eff.val < (ss1.val[j]'hjl).first.val + (ss1.val[j]'hjl).timeout_ms.val) ∧
-            (∃ extra, st1.q.owed = st.q.owed ++ extra ∧ ∀ f ∈ extra, f.bytes.length ≤ 1280) := by
+            (∃ extra, st1.q.owed = st.q.owed ++ extra ∧ ∀ f ∈ extra, f.bytes.length ≤ 1280) ∧
+            ReasmSweep eff.val s st s1 st1 (es1.map (·.reasmEnd)) := by
         cases hb : b with
         | false =>
           rw [hb] at hexp_ok hb_iff
           refine ⟨s, st, [], by rw [hexp_ok, bind_ok]; simp,
             .nil rfl, (fun _ h => nomatch h), ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-            hinv, hinv6, hclean, hunf_all, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnow_le,
-            fun _ => ⟨rfl, rfl⟩, fun h => absurd rfl h, ?_, ⟨[], by simp, fun _ h => nomatch h⟩⟩
+            hinv, hinv6, rfl, hunf_all, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnow_le,
+            fun _ => ⟨rfl, rfl⟩, fun h => absurd rfl h, ?_, ⟨[], by simp, fun _ h => nomatch h⟩, .refl⟩
           intro ss1 hss1 j hj hjl hact
           have heq_ss : ss1 = ss := Result.ok_injective (hss1.symm.trans hss); subst ss1
           by_cases hjeq : j = atIdx.val
@@ -176,8 +181,8 @@ private theorem ipNativeEvolvedInv_expire_loop
           have hunf_ent := hunf_all _ hentry.1
           cases hv : (ss.val[atIdx.val]'hvl).key.version with
           | V4 =>
-            obtain ⟨h1, r1, owe, ev, hp⟩ := ipNativeEvolvedInv_end_slot4 (plain4 := plain4) hHost hMtu hR4 hR6
-              hinv hclean atIdx eff hnow_le heff_lt hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.1
+            obtain ⟨h1, r1, owe, ev, hp⟩ := ipNativeEvolvedInv_end_slot4_of_noBcastTie (plain4 := plain4) hHost hMtu hR4 hR6
+              hinv noStale noTie atIdx eff hnow_le heff_lt hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.1
               hunf_ent hexp_rfc hreasm hentry.2
             let q1 : Whole.State :=
               { st.q with
@@ -189,11 +194,13 @@ private theorem ipNativeEvolvedInv_expire_loop
               (fun e he => by simp only [List.mem_singleton] at he; subst he; exact hp.silent),
               ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
               hp.inv, reasmV6Inv_filter hinv6 _,
-              hclean.of_same_redir_routes hp.redir_eq rfl,
+              hp.redir_eq,
               fun kr hkr => hunf_all kr (List.mem_filter.mp hkr).1,
               hp.count, hp.pmtu6_eq, hp.has_pmtu6_eq, hp.path_mtu_entries_eq, hp.payload_max_eq, hp.config_eq,
               rfl, rfl, by simp [hp.now_eq], (fun h => nomatch h), (fun _ => hp.now_eq),
-              hscan_after r1 hp.slots_free, ⟨owe, rfl, hp.owe_size⟩⟩
+              hscan_after r1 hp.slots_free, ⟨owe, rfl, hp.owe_size⟩,
+              .one hreasm.pairwise hp.count hp.data_max hp.holding rfl rfl rfl hp.ends hentry.1 hexp_rfc
+                fun _ => hp.limit_last⟩
           | V6 =>
             obtain ⟨h1, r1, owe, hp⟩ := ipNativeEvolvedInv_end_slot6 hHost hinv hinv6 atIdx eff hnow_le heff_lt
               hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.1 hunf_ent hexp_rfc hreasm hentry.2
@@ -212,24 +219,26 @@ private theorem ipNativeEvolvedInv_expire_loop
               (fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, rfl⟩),
               ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
               hp.inv, reasmV6Inv_filter hinv6 _,
-              hclean.of_same_redir_routes hred1 rfl,
+              hred1,
               fun kr hkr => hunf_all kr (List.mem_filter.mp hkr).1,
               hp.count, hp.core.pmtu6, hp.core.has_pmtu6, hp.core.path_mtu_entries,
               hp.core.payload_max, hp.core.config, rfl, rfl, by simp [hp.core.now],
               (fun h => nomatch h), (fun _ => hp.core.now),
               hscan_after r1 hp.slots_free,
               ⟨owe.toList, rfl, fun f hf => hp.owe_size f (by
-                cases owe with | none => cases hf | some g => simp only [Option.toList_some, List.mem_singleton] at hf; subst hf; rfl)⟩⟩
+                cases owe with | none => cases hf | some g => simp only [Option.toList_some, List.mem_singleton] at hf; subst hf; rfl)⟩,
+              .one hreasm.pairwise hp.count hp.data_max hp.holding rfl rfl rfl rfl hentry.1 hexp_rfc
+                fun only4 => absurd (by unfold keyOf; rw [hv]) (only4 _ _ _)⟩
       obtain ⟨nextIdx, hadd, hnext_val⟩ := ok_of_spec
         (Usize.add_spec (x := atIdx) (y := 1#usize) (by clear * - hat_lt; scalar_tac))
       have hnext_v : nextIdx.val = atIdx.val + 1 := by simpa using hnext_val
       have hHost1 : st1.hostConfig c₀ = hostOf c e4 e6 g4 g6 :=
         ((ipNativeEvolvedRuns_same hruns1 fun e he => ⟨_, (hsil1 e he).2.2.2.2⟩).hostConfig hmeta1.1 hmeta1.2.1 hmeta1.2.2.2.2.1).trans hHost
-      obtain ⟨s2, st2, es2, hloop2, hruns2, hsil2, hmeta2, hinv2, hinv6_2, hclean2,
-          hpm6_2, hhp6_2, hpme_2, hpmax_2, hcfg_2, hdef2, hret2, hnil2, hcons2, hscan2, hextra2⟩ :=
+      obtain ⟨s2, st2, es2, hloop2, hruns2, hsil2, hmeta2, hinv2, hinv6_2, hred2,
+          hpm6_2, hhp6_2, hpme_2, hpmax_2, hcfg_2, hdef2, hret2, hnil2, hcons2, hscan2, hextra2, hswept2⟩ :=
         ih s1 st1 nextIdx (by rw [hcnt1, hnext_v]; omega) (by rw [hcnt1, hnext_v]; omega)
-          hHost1 (hmeta1.1.trans hGw) (hmeta1.2.1.trans hA4) (hmeta1.2.2.1.trans hR4) (hmeta1.2.2.2.1.trans hR6)
-          hinv1 hinv6_1 hclean1 hunf1 hnow1_le heff_lt (by rw [hnext_v]; exact hscan1)
+          hHost1 (hmeta1.2.2.1.trans hR4) (hmeta1.2.2.2.1.trans hR6)
+          hinv1 hinv6_1 (by rw [hred1, hmeta1.2.2.2.2.2.2]; exact noStale) hunf1 hnow1_le heff_lt (by rw [hnext_v]; exact hscan1)
       have hruns12 : Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) (es1 ++ es2) st2 := by
         have hlift : ∀ l2 st2', Machines.Rfc.Runs (· = st1) (IpEvolvedStep c₀) l2 st2' →
             Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) (es1 ++ l2) st2' := by
@@ -245,11 +254,12 @@ private theorem ipNativeEvolvedInv_expire_loop
         ⟨hmeta2.1.trans hmeta1.1, hmeta2.2.1.trans hmeta1.2.1, hmeta2.2.2.1.trans hmeta1.2.2.1,
          hmeta2.2.2.2.1.trans hmeta1.2.2.2.1, hmeta2.2.2.2.2.1.trans hmeta1.2.2.2.2.1,
          hmeta2.2.2.2.2.2.1.trans hmeta1.2.2.2.2.2.1, hmeta2.2.2.2.2.2.2.trans hmeta1.2.2.2.2.2.2⟩,
-        hinv2, hinv6_2, hclean2,
+        hinv2, hinv6_2, hred2.trans hred1,
         hpm6_2.trans hpm6_1, hhp6_2.trans hhp6_1, hpme_2.trans hpme_1, hpmax_2.trans hpmax_1, hcfg_2.trans hcfg_1,
         hdef2.trans hdef1, hret2.trans hret1, ?_, ?_, hscan2,
         ⟨x1 ++ x2, by rw [hx2, hx1, List.append_assoc], fun f hf => by
-          rcases List.mem_append.mp hf with h1 | h2; exact hxs1 f h1; exact hxs2 f h2⟩⟩
+          rcases List.mem_append.mp hf with h1 | h2; exact hxs1 f h1; exact hxs2 f h2⟩,
+        by rw [List.map_append]; exact hswept1.trans hswept2⟩
       · rw [Ip.expire_loop]; simp only [hcond, ↓reduceIte, hexp_ok, bind_ok]
         rw [hexp_ok, bind_ok] at hstep_ok
         cases b with
@@ -270,8 +280,8 @@ private theorem ipNativeEvolvedInv_expire_loop
       have hat_eq : atIdx.val = s.reasm.count.val := by omega
       exact ⟨s, st, [], by rw [Ip.expire_loop]; simp only [hcond, ↓reduceIte],
         .nil rfl, (fun _ h => nomatch h), ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-        hinv, hinv6, hclean, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun h => absurd rfl h,
-        fun ss hss j hj hjl hact => hscan ss hss j (by omega) hjl hact, ⟨[], by simp, fun _ h => nomatch h⟩⟩
+        hinv, hinv6, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun h => absurd rfl h,
+        fun ss hss j hj hjl hact => hscan ss hss j (by omega) hjl hact, ⟨[], by simp, fun _ h => nomatch h⟩, .refl⟩
 
 /-- Exact `Ip.expire` specification on `IpNativeEvolvedInv` across the full
 `68..65535` device MTU range, returning the exact silent timed `IpEvolvedStep` trace. -/
@@ -279,22 +289,20 @@ theorem ipNativeEvolvedInv_expire
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState} (eff : U64)
-    (hBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
+    (hMtu : c.mtu = c₀.mtu)
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (hA4 : st.addrs4 = e4) (hR4 : st.routes4 = r4) (hR6 : st.routes6 = r6)
+    (hR4 : st.routes4 = r4) (hR6 : st.routes6 = r6)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
-    (hclean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
+    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths) (noTie : Routes4NoBcastTie e4 r4)
     (hunf : ∀ kr ∈ st.q.reasm, ¬ ∃ n z, Finished kr.2 n z)
     (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ s' st' es, NativeExpirePost c₀ c e4 e6 r4 r6 g4 g6 s st eff s' st' es := by
-  have hMtu : c.mtu = c₀.mtu := by rw [hBase]
-  have hGw : st.gateway4 = c.gateway4 := by rw [hBase]
-  obtain ⟨s', st', es, hloop, hruns, hsil, hmeta, hinv', hinv6', hclean',
-      hpm6', hhp6', hpme', hpmax', hcfg', hdef', hret', hnil', hcons', hscan', hextra'⟩ :=
-    ipNativeEvolvedInv_expire_loop (plain4 := plain4) hMtu eff s.reasm.count.val s st 0#usize
-      (by simp) (by simp) hHost hGw hA4 hR4 hR6 hinv hinv6 hclean hunf heff_ge heff_lt (fun _ _ _ hj => by simp at hj)
+  obtain ⟨s', st', es, hloop, hruns, hsil, hmeta, hinv', hinv6', hred',
+      hpm6', hhp6', hpme', hpmax', hcfg', hdef', hret', hnil', hcons', hscan', hextra', hswept⟩ :=
+    ipNativeEvolvedInv_expire_loop (plain4 := plain4) (noTie := noTie) hMtu eff s.reasm.count.val s st 0#usize
+      (by simp) (by simp) hHost hR4 hR6 hinv hinv6 noStale hunf heff_ge heff_lt (fun _ _ _ hj => by simp at hj)
   have hexp_ok : Ip.expire (ipMem R MB) s eff = ok s' := by
     unfold Ip.expire; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, hloop, bind_ok]
     cases s' with
@@ -309,9 +317,9 @@ theorem ipNativeEvolvedInv_expire
     rw [hs.slot_matches.timeoutEq, ← hs.slot_matches.firstEq]; exact hlt
   exact ⟨s', st', es, {
     run := hexp_ok, runs := hruns, silent := hsil, sameMeta := hmeta, inv := hinv', inv6 := hinv6'
-    clean := hclean', pmtu6_eq := hpm6', has_pmtu6_eq := hhp6', path_mtu_entries_eq := hpme'
+    redir_eq := hred', pmtu6_eq := hpm6', has_pmtu6_eq := hhp6', path_mtu_entries_eq := hpme'
     payload_max_eq := hpmax', config_eq := hcfg', deferred_eq := hdef', retry_eq := hret'
-    none_expired := hnil', now_eq := hcons', not_due := hnot_due, owed_grows := hextra' }⟩
+    none_expired := hnil', now_eq := hcons', not_due := hnot_due, owed_grows := hextra', swept := hswept }⟩
 
 end NativePrepareExpire
 

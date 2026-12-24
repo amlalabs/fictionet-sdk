@@ -118,7 +118,7 @@ theorem mldFrame_encodes (cfg : Ipv6Config) (src dst : U128) (l1 l2 : UInt8) (x 
     exact (congrArg (fun l => slice l 40 (8 + x.length)) (by simp [mldFrame])).trans
       (slice_mid ([0x60, 0, 0, 0, l1, l2, 0, 1] ++ natBytes 16 src.val ++ natBytes 16 dst.val)
         ([58, 0, 5, 2, 0, 0, 1, 0] ++ x) [] 40 (8 + x.length) (by simp [ls, ld]) (by simp; omega))
-  have walk : ipv6Walk cfg b =
+  have walk (cfg : Ipv6Config) : ipv6Walk cfg b =
       { exts := [⟨40, .hopByHop [.routerAlert 0#16, .padN []], nhIcmpv6⟩], soft := [],
         result := .ok (.upper nhIcmpv6 48) } := by
     unfold ipv6Walk
@@ -140,7 +140,7 @@ theorem mldFrame_encodes (cfg : Ipv6Config) (src dst : U128) (l1 l2 : UInt8) (x 
             exts := [⟨40, .hopByHop [.routerAlert 0#16, .padN []], nhIcmpv6⟩]
             tail := .upper nhIcmpv6 48
             body := x }, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
-  · have early : v6EarlyHbhError cfg b = none := by
+  · have early : v6EarlyHbhError cfg.withIpsec b = none := by
       unfold v6EarlyHbhError; rw [ite_eq_right (by omega)]
     intro e h
     cases e with

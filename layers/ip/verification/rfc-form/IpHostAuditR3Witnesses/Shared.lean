@@ -174,9 +174,9 @@ theorem ipv6Valid_plain (cfg : Ipv6Config) (b : Bytes) (nh : Nat)
 /-- Helper: `Ipv6Encodes` for a plain extension-free IPv6 packet with upper-layer
 protocol `nh ∉ {0, 46, 50, 51}`. -/
 theorem ipv6Encodes_plain (cfg : Ipv6Config) (p : Ipv6Packet) (b : Bytes) (nh : Nat)
-    (hvalid : Ipv6Valid cfg b)
+    (hvalid : Ipv6Valid cfg.withIpsec b)
     (hlen : b.length = 40 + v6PacketPayloadLength b)
-    (hmean : ipv6Meaning cfg b = some p)
+    (hmean : ipv6Meaning cfg.withIpsec b = some p)
     (hexts : p.exts = [])
     (htail : p.tail = .upper nh 40)
     (hnh0 : v6NextHeader b ≠ 0)

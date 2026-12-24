@@ -39,32 +39,45 @@ pub struct Problem {
     pub group: bool,
 }
 
-/// The Parameter Problem a packet the IPv6 codec refused with `refusal`
-/// earns (`rfc/ip`'s `Ipv6Error.report` and `AllowedReport`), or `None`
-/// for one discarded with no message: no packet there, an extension header
-/// or an option past its header (whose report is a SHOULD), an option of
-/// action 01, or a malformed AH or ESP.
-const fn problem_of(refusal: Refusal) -> Option<Problem> {
-    let (code, pointer, group) = match refusal {
-        Refusal::OptionUnrecognized(at, action) => {
+/// The Parameter Problem a packet the IPv6 codec read as `decoded` earns
+/// (`rfc/ip`'s `Ipv6Error.report` and `AllowedReport`), or `None` for one
+/// with no message: a packet with nothing wrong, no packet there, an
+/// extension header or an option past its header (whose report is a SHOULD),
+/// or an option of action 01. This node has no `IPsec`, so 50 and 51 are Next
+/// Header values it does not recognize (RFC 8200 section 4): an
+/// Authentication Header or ESP earns the same whole or malformed.
+const fn problem_of(decoded: &Result<V6, Refusal>) -> Option<Problem> {
+    let (code, pointer, group) = match *decoded {
+        Err(Refusal::OptionUnrecognized(at, action)) => {
             if action < 2 {
                 return None;
             }
             (2, at, action == 2)
         }
-        Refusal::HopByHopMisplaced(at) => (1, at, false),
-        Refusal::RoutingUnrecognized(at)
-        | Refusal::FragmentCut(at)
-        | Refusal::FragmentTooLong(at)
-        | Refusal::JumboMalformed(at) => (0, at, false),
-        Refusal::FragmentMisaligned => (0, 4, false),
-        Refusal::FirstFragmentIncomplete => (3, 0, false),
-        Refusal::Truncated
-        | Refusal::BadVersion
-        | Refusal::ExtOverrun(_)
-        | Refusal::OptionOverrun(_)
-        | Refusal::OptionLimit(_)
-        | Refusal::IpsecMalformed(_) => return None,
+        Ok(V6 {
+            tail: Tail::Ipsec { .. },
+            field: at,
+            ..
+        })
+        | Err(Refusal::HopByHopMisplaced(at) | Refusal::IpsecMalformed { field: at, .. }) => {
+            (1, at, false)
+        }
+        Err(
+            Refusal::RoutingUnrecognized(at)
+            | Refusal::FragmentCut(at)
+            | Refusal::FragmentTooLong(at)
+            | Refusal::JumboMalformed(at),
+        ) => (0, at, false),
+        Err(Refusal::FragmentMisaligned) => (0, 4, false),
+        Err(Refusal::FirstFragmentIncomplete) => (3, 0, false),
+        Ok(_)
+        | Err(
+            Refusal::Truncated
+            | Refusal::BadVersion
+            | Refusal::ExtOverrun(_)
+            | Refusal::OptionOverrun(_)
+            | Refusal::OptionLimit(_),
+        ) => return None,
     };
     if pointer > u32::MAX as usize {
         return None;
@@ -206,21 +219,19 @@ pub fn arrive<'a, M: Memory>(
     if !ip.host.for_us6(destination) {
         return Arrival::Done;
     }
-    let h = match decoded {
-        Ok(h) => h,
-        Err(refusal) => {
-            if let Some(problem) = problem_of(refusal) {
-                if ip.host.icmp.len >= ip.host.icmp.count {
-                    ip.host.settle_owed(now);
-                    if ip.host.icmp.len >= ip.host.icmp.count {
-                        return Arrival::Done;
-                    }
-                }
-                let now = ip.host.tick(now);
-                parameter(&mut ip.host, now, link, p, problem);
+    if let Some(problem) = problem_of(&decoded) {
+        if ip.host.icmp.len >= ip.host.icmp.count {
+            ip.host.settle_owed(now);
+            if ip.host.icmp.len >= ip.host.icmp.count {
+                return Arrival::Done;
             }
-            return Arrival::Done;
         }
+        let now = ip.host.tick(now);
+        parameter(&mut ip.host, now, link, p, problem);
+        return Arrival::Done;
+    }
+    let Ok(h) = decoded else {
+        return Arrival::Done;
     };
     if let Tail::Fragment { at } = h.tail {
         return gather(ip, now, link, p, &h, at);
@@ -253,8 +264,8 @@ fn deliver<'a, M: Memory>(
         return Arrival::Done;
     }
     if protocol == ICMP6 {
-        let asks = at < d.len() && d[at] == 128;
-        if asks & (host.icmp.len >= host.icmp.count) {
+        let asks = host.icmp.len >= host.icmp.count && asks_echo(h, at, d);
+        if asks {
             host.settle_owed(now);
             if host.icmp.len >= host.icmp.count {
                 return Arrival::Done;
@@ -312,6 +323,17 @@ fn message_of(h: &V6, at: usize, d: &[u8]) -> Option<icmp::Message> {
     }
 }
 
+/// Whether the message at `at` is an Echo Request (RFC 4443 section 4.1). Its
+/// type octet is read first, so the checksum of no other message is summed.
+fn asks_echo(h: &V6, at: usize, d: &[u8]) -> bool {
+    at < d.len()
+        && d[at] == 128
+        && matches!(
+            message_of(h, at, d),
+            Some(icmp::Message::V6EchoRequest { .. })
+        )
+}
+
 /// Whether an `ICMPv6` message is an error IP hands to a transport:
 /// Destination Unreachable, Packet Too Big, Time Exceeded, Parameter
 /// Problem, or any unknown error type below 128 (RFC 4443 sections 3.1 to
@@ -327,9 +349,8 @@ const fn error_kind(message: icmp::Message) -> bool {
 }
 
 /// An `ICMPv6` message to this node, checked (RFC 4443 section 2.3): an
-/// Echo Request to a unicast address answered, an error handed to the
-/// transport whose packet it quotes (RFC 4443 section 2.4 (a)), anything
-/// else dropped.
+/// Echo Request answered, an error handed to the transport whose packet it
+/// quotes (RFC 4443 section 2.4 (a)), anything else dropped.
 // Off the datagram path: kept out of line so `deliver` stays small enough
 // to inline wherever it is called.
 #[inline(never)]
@@ -352,9 +373,7 @@ fn icmp<'a, M: Memory>(
         return Arrival::Done;
     };
     if let icmp::Message::V6EchoRequest { echo: request, .. } = message {
-        if !multicast(h.destination) {
-            echo(host, &h, at, request, d);
-        }
+        echo(host, &h, at, request, d);
         return Arrival::Done;
     }
     if !error_kind(message) {
@@ -525,26 +544,32 @@ fn send<M: Memory>(
 
 /// An Echo `request` at `at` of the packet `p` to this node, answered with
 /// an Echo Reply of the same identifier, sequence number and data (RFC 4443
-/// section 4.2).
+/// section 4.2), from the address it was sent to. One sent to a group is
+/// answered from the address the host sends to the requester from: "the
+/// source address of the reply MUST be a unicast address belonging to the
+/// interface on which the Echo Request message was received" (Linux
+/// `icmpv6_echo_reply` answers it too).
 fn echo<M: Memory>(host: &mut Host<M>, h: &V6, at: usize, request: Echo, p: &[u8]) {
     // RFC 4443 4.2: the reply goes to the request's source; the unspecified
     // and loopback addresses are never network destinations (RFC 4291 2.5.2, 2.5.3).
     if (h.source == 0) | (h.source == 1) {
         return;
     }
+    let from = if multicast(h.destination) {
+        match host.source_for6(h.source) {
+            Some(own) => own,
+            None => return,
+        }
+    } else {
+        h.destination
+    };
     let data = &p[at + 8..h.end];
     let reply = icmp::Message::V6EchoReply(request);
     // The whole reply on the reply's path (RFC 4443 section 4.2: "The data
     // received in the ICMPv6 Echo Request message MUST be returned entirely
     // and unmodified"; RFC 8201 section 5.4).
     let room = (host.payload_max6(h.source) as usize).saturating_sub(8);
-    send(
-        host,
-        (h.source, h.destination),
-        reply,
-        [data, &[], &[]],
-        room,
-    );
+    send(host, (h.source, from), reply, [data, &[], &[]], room);
 }
 
 /// A fragment `p` the codec read (RFC 8200 section 4.5), its Fragment
@@ -583,11 +608,12 @@ fn gather<'a, M: Memory>(
         id: f.identification,
     };
     ip.expire_key(&key, eff);
+    // The deadlines were judged at `eff`: no later call judges them earlier.
+    ip.host.now = eff;
     let at = slot_for(&mut ip.reasm, &key, eff, REASSEMBLY_MS);
     if at == ip.reasm.count {
         return Arrival::Done;
     }
-    ip.host.now = eff;
     let now = eff;
     // RFC 5722: an overlapping fragment abandons the packet, and the
     // fragments still to come are discarded with it: checked first, so no
@@ -642,24 +668,18 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
         ip.reasm.hold(at);
         return Arrival::Held;
     }
-    // Not for a transport: an option problem is answered, an Echo Request
-    // answered as `deliver` answers one that came whole, anything else
-    // dropped.
-    match ipv6::decode::<ipv6::Receiver>(ip.reasm.unit(at)) {
-        Ok(h) => {
-            if let Tail::Upper {
-                protocol: ICMP6,
-                at: icmp_at,
-            } = h.tail
-            {
-                echo_whole(&mut ip.host, &h, icmp_at, ip.reasm.unit(at));
-            }
-        }
-        Err(refusal) => {
-            if let Some(problem) = problem_of(refusal) {
-                parameter(&mut ip.host, now, slot.cast, ip.reasm.unit(at), problem);
-            }
-        }
+    // Not for a transport: a problem is answered, an Echo Request answered
+    // as `deliver` answers one that came whole, anything else dropped.
+    let decoded = ipv6::decode::<ipv6::Receiver>(ip.reasm.unit(at));
+    if let Some(problem) = problem_of(&decoded) {
+        parameter(&mut ip.host, now, slot.cast, ip.reasm.unit(at), problem);
+    } else if let Ok(h) = decoded
+        && let Tail::Upper {
+            protocol: ICMP6,
+            at: icmp_at,
+        } = h.tail
+    {
+        echo_whole(&mut ip.host, now, &h, icmp_at, ip.reasm.unit(at));
     }
     ip.reasm.free(at);
     Arrival::Done
@@ -669,10 +689,11 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
 /// to no transport, its header at `at`: an Echo Request answered as `icmp`
 /// answers one, anything else dropped (a Packet Too Big no transport took
 /// changes no path).
-fn echo_whole<M: Memory>(host: &mut Host<M>, h: &V6, at: usize, d: &[u8]) {
-    if let Some(icmp::Message::V6EchoRequest { echo: request, .. }) = message_of(h, at, d)
-        && !multicast(h.destination)
-    {
+fn echo_whole<M: Memory>(host: &mut Host<M>, now: u64, h: &V6, at: usize, d: &[u8]) {
+    if let Some(icmp::Message::V6EchoRequest { echo: request, .. }) = message_of(h, at, d) {
+        if host.icmp.len >= host.icmp.count {
+            host.settle_owed(now);
+        }
         echo(host, h, at, request, d);
     }
 }

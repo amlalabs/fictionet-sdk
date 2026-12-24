@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftV6SendReport
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Icmp
+import StackProofs.Top.Glue.PollNativeV4Slot
+import IpLayer.Top.Join.HostParts
 
 /-! Replay actual native IPv6 control processing with the original IPv4 cache. -/
 
@@ -24,6 +26,25 @@ abbrev RoutedV6IcmpArrival :=
     (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8))) fictionet_interface_packets.Taken
 
+abbrev withV4Slot (h : StackHost R MB) (v : V4Slot) : StackHost R MB :=
+  { h with redirect4_set := v.set, redirect4_src := v.source, redirect4_dst := v.destination
+           redirect4_tos := v.tos, redirect4_gw := v.gateway, last4 := v.last }
+
+/-- `v6.send` neither reads nor writes the IPv4 Redirect or the last IPv4 route. -/
+theorem v6_send_v4Slot (h : StackHost R MB) (ends : U128 × U128)
+    (msg : fictionet_proto_ip.icmp.Message) (body : Std.Array (Slice U8) 3#usize) (room : Usize) (v : V4Slot) :
+    v6.send (ipMem R MB) (withV4Slot h v) ends msg body room =
+      Std.bind (v6.send (ipMem R MB) h ends msg body room) (fun r => ok (withV4Slot r v)) := by
+  unfold v6.send; frame_steps
+
+/-- Nor does `v6.echo`. -/
+theorem v6_echo_v4Slot (h : StackHost R MB) (header : fictionet_proto_ip.ipv6.Packet)
+    (offset : Usize) (request : fictionet_proto_ip.icmp.Echo) (p : Slice U8) (v : V4Slot) :
+    v6.echo (ipMem R MB) (withV4Slot h v) header offset request p =
+      Std.bind (v6.echo (ipMem R MB) h header offset request p) (fun r => ok (withV4Slot r v)) := by
+  unfold v6.echo
+  frame_steps [v6_send_v4Slot]
+
 /-- Native Echo encodes and sends the same IPv6 reply with the actual original
 IPv4 Redirect and last-route fields retained. -/
 theorem v6_echo_clearV4
@@ -31,33 +52,14 @@ theorem v6_echo_clearV4
     (offset : Usize) (request : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
     (run : v6.echo (ipMem R MB) (clearV4Host host) header offset request p = ok next) :
     v6.echo (ipMem R MB) host header offset request p = ok (restoreV4Host host next) := by
-  unfold v6.echo at run ⊢
-  by_cases silent : (header.source = 0#u128) ∨ (header.source = 1#u128)
-  · have test : (decide (header.source = 0#u128) || decide (header.source = 1#u128)) = true := by
-      simp only [Bool.or_eq_true, decide_eq_true_eq]
-      exact silent
-    simp only [test, ↓reduceIte, ok.injEq] at run ⊢
-    rw [← run]
-    rfl
-  · have test : ¬ (decide (header.source = 0#u128) || decide (header.source = 1#u128)) = true := by
-      simpa only [Bool.or_eq_true, decide_eq_true_eq] using silent
-    simp only [test] at run ⊢
-    obtain ⟨start, startRun, run⟩ := Library.bind_ok_inv run
-    refine icmpReplayBind startRun ?_
-    obtain ⟨data, dataRun, run⟩ := Library.bind_ok_inv run
-    refine icmpReplayBind dataRun ?_
-    obtain ⟨room, roomRun, run⟩ := Library.bind_ok_inv run
-    have roomOrig : Host.payload_max6 (ipMem R MB) host header.source = ok room := roomRun
-    refine icmpReplayBind roomOrig ?_
-    obtain ⟨size, sizeRun, run⟩ := Library.bind_ok_inv run
-    refine icmpReplayBind sizeRun ?_
-    obtain ⟨fitting, fittingRun, run⟩ := Library.bind_ok_inv run
-    refine icmpReplayBind fittingRun ?_
-    obtain ⟨first, firstRun, run⟩ := Library.bind_ok_inv run
-    refine icmpReplayBind firstRun ?_
-    obtain ⟨second, secondRun, run⟩ := Library.bind_ok_inv run
-    refine icmpReplayBind secondRun ?_
-    exact v6_send_clearV4 host next header.source header.destination _ _ fitting run
+  have frame := v6_echo_v4Slot (clearV4Host host) header offset request p (v4SlotOf host)
+  have kept := v6_echo_v4Slot (clearV4Host host) header offset request p (v4SlotOf (clearV4Host host))
+  change v6.echo (ipMem R MB) (clearV4Host host) header offset request p = _ at kept
+  rw [run, bind_ok] at frame kept
+  have same : next = withV4Slot next (v4SlotOf (clearV4Host host)) := Library.ok_inj kept
+  refine Eq.trans frame (congrArg ok ?_)
+  rw [same]
+  rfl
 
 /-- Native ICMPv6 uses the same actual decoder, quotes and Echo response
 after restoring the IPv4 Redirect and last-route fields. -/
@@ -118,15 +120,9 @@ theorem v6_icmp_clearV4
         exact quoted body
     | V6EchoRequest _ request =>
       dsimp only at run ⊢
-      obtain ⟨group, multicast, body⟩ := Library.bind_ok_inv run
-      refine icmpReplayBind multicast ?_
-      by_cases isGroup : group = true
-      · simp only [isGroup, ↓reduceIte] at body ⊢
-        exact unchanged body
-      · simp only [isGroup] at body ⊢
-        obtain ⟨next0, echo, outcome⟩ := Library.bind_ok_inv body
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj outcome)
-        exact icmpReplayBind (v6_echo_clearV4 host next0 header offset request p echo) rfl
+      obtain ⟨next0, echo, outcome⟩ := Library.bind_ok_inv run
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj outcome)
+      exact icmpReplayBind (v6_echo_clearV4 host next0 header offset request p echo) rfl
     | V6Unknown kind _ =>
       dsimp only at run ⊢
       by_cases oldError : kind < 128#u8

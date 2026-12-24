@@ -51,7 +51,7 @@ theorem IpEvolvedInv.with_reasm_filter4
     routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
     reasm := ⟨reasmCfg, hr1⟩
     slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen
-    dataRoom := by show FictionetSpec.Ip.Host.limit4 _ ≤ r1.data_max.val + 20; rw [hdm]; exact hinv.dataRoom
+    dataRoom := by show FictionetSpec.Ip.Host.limit4 _ ≤ r1.data_max.val + 20 ∧ (1280 ≤ _ → 1460 ≤ r1.data_max.val); rw [hdm]; exact hinv.dataRoom
     reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hdm]; exact hinv.reassemblyData4
     sound := fun k0 r0 hm => hinv.sound k0 r0 (List.mem_filter.mp hm).1
     v4Live := fun s0 d0 p0 i0 r0 hm => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm).1

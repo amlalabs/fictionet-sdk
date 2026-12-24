@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
+import StackProofs.Top.Glue.PollControlRefusedV6
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 import StackProofs.Top.Glue.PollNativeRoutedLiftRefusedV6
+import StackProofs.Top.Glue.PollNativeOwedHop6Route
 
 /-! Exact IPv6 upper refusal on the capacity-aware native relation. -/
 
@@ -24,7 +26,10 @@ theorem IpNativeUnifiedAt.shadow_held
     (withShadowQSix st.q s.host.six e6).six.held = st.q.six.held :=
   atSt.inv.six.held.symm
 
-/-- Quiet-tail IPv6 handback (emitting only `IpEvQuiet` events). -/
+/-- Actual IPv6 handback, including native protocol or port refusal,
+the routed handback and age order, and the original IPv6 capacity. The host
+that accepted the datagram may have taken its address in, at the same clock.
+Every event is quiet. -/
 theorem IpNativeUnifiedAt.refused_v6_datagram_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop} {l₀ : List IpNativeRoutedEv}
@@ -46,7 +51,7 @@ theorem IpNativeUnifiedAt.refused_v6_datagram_quiet
     (sameClock : address.isSome = true → callTime now ≤ s.host.now.val)
     (nonempty : 0 < dg.packet.length) (version : byteAt (wire dg.packet.val) 0 / 16 = 6)
     (accepted : ∃ pr pos, Accepted6 (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) { v6 := address })
-      (wire dg.packet.val) pr pos)
+      (wire dg.packet.val) pr pos ∧ pr ≠ 58)
     (limit : limit6 (wire dg.packet.val) ≤ U32.max)
     (hrefOf : refusal_of why = ok (some (dg, which)))
     (hAbv : tookAbove RfcFormIpReading.ipReading h [.above (.refusal why)] =
@@ -77,8 +82,9 @@ theorem IpNativeUnifiedAt.refused_v6_datagram_quiet
   have bounded : s.host.now.val < U64.max := atSt.inv.shadowRouted.nowBelowMax
   have effBounded : eff.val < U64.max := by omega
   have hinvT := atSt.inv.shadowRouted.with_now heff_ge effBounded
-  obtain ⟨host', owe, sg6, refused, route, handBack, inv', nextNow, redirect⟩ :=
-    native_v6_refused_routed_taking taken.fits hinvT eff rfl dg.link dg.packet which accepted limit
+  obtain ⟨host', owe, sg6, refused, route, handBack, inv', nextNow, redirect, silent, routed⟩ :=
+    native_v6_refused_routed_taking taken.fits hinvT eff rfl dg.link dg.packet which
+      (accepted.imp fun _ => Exists.imp fun _ => And.left) limit
   let sSh' := { sSh with host := host' }
   let q0 := { qSh.owe qSh.paths owe with errors6 := qSh.errors6 ++ (owe.map (fun _ => eff.val)).toList }
   let st0 := { st with q := q0 }
@@ -96,11 +102,11 @@ theorem IpNativeUnifiedAt.refused_v6_datagram_quiet
   let wholeEv : Whole.Ev := .handBack6 eff.val (wire dg.packet.val) (castOf dg.link) hb owe
   let evr : IpNativeRoutedEv := arrivalEv6 wholeEv eff address sg6
   have timeR : ipNativeRoutedTime c₀ evr = some eff.val := arrivalEv6_time _ _ _ _
+  have hHostSh : stSh.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
+    unfold stSh IpEvolvedState.hostConfig IpEvolvedState.hosts
+    rw [atSt.addrs4Eq]
+    exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six (atSt.inv.shadowRouted.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
   have hStepR : IpNativeRoutedStep c₀ stSh evr st0 := by
-    have hHostSh : stSh.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-      unfold stSh IpEvolvedState.hostConfig IpEvolvedState.hosts
-      rw [atSt.addrs4Eq]
-      exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six (atSt.inv.shadowRouted.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
     have here := taken.of_same (st' := stSh) rfl rfl atSt.shadow_held
     refine arrivalEv6_step (st := st) (q := qSh) (q' := q0) hHostSh (by simp [wholeEv, Whole.Ev.Reconfig])
       (.inr rfl) (fun _ => rfl) (fun d named => ?_) (fun gw selected => ?_) ?_
@@ -115,14 +121,22 @@ theorem IpNativeUnifiedAt.refused_v6_datagram_quiet
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase inv'.six (inv'.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) inv'.loopback inv'.timeout4
-  have initial : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀) [] stSh := .nil rfl
-  have handBackRun : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀) [evr] st0 := by
-    simpa only [List.nil_append] using initial.snoc hStepR
-  have run : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀)
-      [evr, eva] { st with q := qa } := by
-    exact .snoc handBackRun ⟨(IpEvolvedStep.normal id qa (by simp [Whole.Ev.Reconfig]) (by
-      change Whole.Step (st0.hostConfig c₀) ipChoices q0 _ qa
-      rw [hHost0]; exact hStepA)), IpEvolvedEv.noEnd4 rfl⟩
+  have judged : Machines.Rfc.Runs (· = stSh) (JudgedStep c₀) [evr, eva] { st with q := qa } := by
+    refine .snoc (log := [evr]) (.snoc (log := []) (.nil rfl) ⟨hStepR, fun _ past => controlled_handBack6 hStepR version
+        (fun none => ?_) fun f owed => ⟨(routed f owed).version, ?_⟩⟩)
+      (judgedStep_plain ⟨(IpEvolvedStep.normal id qa (by simp [Whole.Ev.Reconfig]) (by
+        change Whole.Step (st0.hostConfig c₀) ipChoices q0 _ qa
+        rw [hHost0]; exact hStepA)), IpEvolvedEv.noEnd4 rfl⟩ (by rintro _ ⟨⟩; rfl))
+    · obtain ⟨pr, pos, held, other⟩ := accepted
+      rw [hHostSh]
+      change QuietError6 _ st.routes4 st.routes6 _ _ _ _
+      rw [atSt.routes4Eq, atSt.routes6Eq]
+      exact silent none pr pos held other
+    · rw [hHostSh]
+      change OrderedFirstHopWithStatic _ st.routes4 st.routes6 _ _ _ _
+      rw [atSt.routes4Eq, atSt.routes6Eq]
+      exact (routed f owed).firstHop atSt.inv.shadowRouted.paths atSt.clean6 address
+  have run := steps_of_judged judged
   obtain ⟨s', actual, six, limits, shadow⟩ := sixLim_transport_state
     (f := fun ip => (ipTakes R MB).refused ip now why)
     (fun ip configured limits => ip_takes_refused_sixLim mem ip now why configured limits) hRefRun
@@ -148,12 +162,15 @@ theorem IpNativeUnifiedAt.refused_v6_datagram_quiet
     rw [shadow, hShapeA]
     exact clock.symm
   have reached := atSt.of_routed_shadow_suffix (xs := [.above (.refusal why)])
-    run preserves (by rwa [shadow]) six limits redir (by rw [hShapeA]; rfl)
+    run preserves (by rwa [shadow]) six limits
+    ((congrArg (·.host.limit4) shadow).trans (IpLayerTop.v6_refused_keeps_limit4 refused)) redir (by rw [hShapeA]; rfl)
     (by rw [hShapeA]; exact atSt.v6_entries) hNow aged
     (by rw [List.flatMap_cons, show ipNativeRoutedBelow c₀ evr = _ from arrivalEv6_below _ _ _ _]; simp [ipNativeRoutedBelow, ipEvolvedBelow, eva, wholeEv, Whole.whole, Machines.Rfc.ofSteps, tookBelow])
     (by rw [hAbv, List.flatMap_cons, show ipNativeRoutedAbove c₀ evr = _ from arrivalEv6_above _ _ _ _]; simp [ipNativeRoutedAbove, ipEvolvedAbove, eva, wholeEv, Whole.whole, Machines.Rfc.ofSteps, hb]; cases which <;> rfl)
     (by rw [List.flatMap_cons, show ipNativeRoutedUp c₀ evr = _ from arrivalEv6_up _ _ _ _]; simp [ipNativeRoutedUp, ipEvolvedUp, eva, wholeEv, Whole.whole, Machines.Rfc.ofSteps, ups])
     (by rw [List.flatMap_cons, show ipNativeRoutedDown c₀ evr = _ from arrivalEv6_down _ _ _ _]; simp [ipNativeRoutedDown, ipEvolvedDown, eva, wholeEv, Whole.whole, Machines.Rfc.ofSteps, downs])
+    (by rw [errorTimes4, List.filterMap_cons, show errorTime4 evr = none from errorTime4_arrivalEv6 _ _ _ _]; rfl)
+    (.inr judged)
   have timed : r.At (r.clock l now) [evr, eva] := by
     intro e member t ht
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
@@ -166,45 +183,6 @@ theorem IpNativeUnifiedAt.refused_v6_datagram_quiet
       (fun k re hm _ => atSt.inv.shadowRouted.sound k re hm) reached.runsInit hInvA.heldNone
       (fun f hf => by rw [← hMtu]; exact hInvA.owedWire f hf) timed⟩
 
-/-- Actual IPv6 handback, including native protocol or port refusal,
-the routed handback and age order, and the original IPv6 capacity. The host
-that accepted the datagram may have taken its address in, at the same clock. -/
-theorem IpNativeUnifiedAt.refused_v6_datagram
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
-    (now : U64) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    (which : Refused)
-    (why : fictionet_core.layer.PairRefusal
-      (fictionet_interface_datagrams.Up
-        (fictionet_interface_datagrams.Datagram (Slice U8))
-        (fictionet_interface_datagrams.Errored (Slice U8)))
-      (fictionet_interface_datagrams.PortUnreachable
-        (fictionet_interface_datagrams.Datagram (Slice U8))))
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    {address : Option U128}
-    (taken : TakenAt6 st (hostOf c e4 e6 st.groups4 st.groups6) e6 s.host.now address)
-    (sameClock : address.isSome = true → callTime now ≤ s.host.now.val)
-    (nonempty : 0 < dg.packet.length) (version : byteAt (wire dg.packet.val) 0 / 16 = 6)
-    (accepted : ∃ pr pos, Accepted6 (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) { v6 := address })
-      (wire dg.packet.val) pr pos)
-    (limit : limit6 (wire dg.packet.val) ≤ U32.max)
-    (hrefOf : refusal_of why = ok (some (dg, which)))
-    (hAbv : tookAbove RfcFormIpReading.ipReading h [.above (.refusal why)] =
-      [.handBack (wire dg.packet.val) (IpLayerV4.castOf dg.link)
-        (match which with | .Protocol => .noTransport | .Port => .noPort)]) :
-    ∃ s'' es',
-      (ipTakes R MB).refused s now why = ok s'' ∧
-      s''.host.six = s.host.six ∧ s''.host.address_limits = s.host.address_limits ∧
-      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
-      (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) es' ∧
-      OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es'
-        ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now)
-        ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) :=
-  let ⟨s'', es', h1, h2, h3, h4, h5, h6⟩ :=
-    atSt.refused_v6_datagram_quiet (l₀ := l) now dg which why (.refl) taken sameClock nonempty version accepted limit hrefOf hAbv
-  ⟨s'', es', h1, h2, h3, h4.1, h5, h6⟩
+#print axioms IpNativeUnifiedAt.refused_v6_datagram_quiet
 
 end StackGlue.Poll

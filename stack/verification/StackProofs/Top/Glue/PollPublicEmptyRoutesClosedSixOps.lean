@@ -59,9 +59,9 @@ theorem sixFitAddressing_of_ge_1280 {deviceMtu : U32} {addressing : iface.Addres
     SixFitAddressing deviceMtu addressing :=
   ⟨hLe4, fun _ => h1280⟩
 
-theorem SixFitBounds.of_sameSixFit {R MB : Usize}
+theorem SixFitBounds.of_sameSixRoom {R MB : Usize}
     {s s' : StackDriven.IpState R MB}
-    (hFit : SixFitBounds s) (hSame : SameSixFit s.host s'.host) :
+    (hFit : SixFitBounds s) (hSame : SameSixRoom s.host s'.host) :
     SixFitBounds s' where
   limit := by rw [hSame.1, hSame.2.1]; exact hFit.limit
   arena := by rw [hSame.1]; exact hFit.arena

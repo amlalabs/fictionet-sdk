@@ -131,7 +131,7 @@ private theorem transport_wrap_v4_suffix
       · trivial
       · obtain rfl := List.mem_singleton.mp tail
         simp [ageEv, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig])
-    (shEq.symm ▸ after) six limits noStale' clean'
+    (shEq.symm ▸ after) six limits (ip_wrap_keeps_six_fit actual).limit4_eq noStale' clean'
     (by rw [shape]; exact atSt.v6_entries) (by
       change (withShadowSix s' e6).host.now.val = _
       rw [shEq]; exact latest)
@@ -232,7 +232,7 @@ private theorem transport_wrap_v6_suffix
       · trivial
       · obtain rfl := List.mem_singleton.mp tail
         simp [ageEv, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig])
-    (shEq.symm ▸ after) six limits (by
+    (shEq.symm ▸ after) six limits (ip_wrap_keeps_six_fit actual).limit4_eq (by
       change redirOf (withShadowSix s' e6).host = redirOf s.host
       rw [shEq]; exact redirect)
     (by rw [shape]; rfl) (by rw [shape]; exact atSt.v6_entries) (by

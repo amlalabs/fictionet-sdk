@@ -86,7 +86,11 @@ theorem native_v6_refused_routed_taking
           (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
         (.handBack6 now.val (wire p.val) (castOf cast) handback owe) next ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
-      host'.now = s.host.now ∧ redirOf host' = redirOf s.host := by
+      host'.now = s.host.now ∧ redirOf host' = redirOf s.host ∧
+      (owe = none → ∀ pr pos, Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val) pr pos →
+        pr ≠ 58 →
+        QuietError6 (hostOf c e4 e6 g4 g6) r4 r6 q now.val (wire p.val) (castOf cast != .unicast)) ∧
+      (∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 none now.val sg6 f) := by
   intro handback
   by_cases normalMtu : 576 ≤ c.mtu.val
   · let sV6 : StackDriven.IpState R MB := { s with host := clearV4Host s.host }
@@ -133,9 +137,17 @@ theorem native_v6_refused_routed_taking
       last4_empty := inv.routeCache.last4_empty
       last6_valid := checked.routeCache.last6_valid }
       paths := by rw [redir]; simpa [next, Whole.State.owe] using inv.paths }
-    refine ⟨host', owe, sg6, v6_refused_clearV4 s.host native now cast p reason post.refused_ok, ?_, step, kept, core.now, redir⟩
-    intro gw selected
-    simpa only [clock, sV6, clearV4Host] using post.route_ok gw selected
+    refine ⟨host', owe, sg6, v6_refused_clearV4 s.host native now cast p reason post.refused_ok, ?_, step, kept, core.now, redir, ?_, fun f some_ => by
+      rw [clock]; exact post.routed f some_⟩
+    · intro gw selected
+      simpa only [clock, sV6, clearV4Host] using post.route_ok gw selected
+    · intro empty pr pos accepted other
+      rcases post.silent empty pr pos accepted other with h | h | h | h | h
+      · exact .inl h
+      · exact .inr (.inl h)
+      · exact .inr (.inr (.inl h))
+      · exact .inr (.inr (.inr (.inl (noFirstHop6_of_route rfl (only6_route q.paths _ rfl).symm h))))
+      · exact .inr (.inr (.inr (.inr h)))
   · have low : c.mtu.val < 1280 := by omega
     obtain ⟨empty, zero⟩ := inv.toEvolvedV6Only.e6_nil_and_v6_len_zero_of_lt_1280 low
     obtain rfl : taken6 = none := by
@@ -168,9 +180,11 @@ theorem native_v6_refused_routed_taking
       cases q
       simp [Whole.State.owe]
     refine ⟨s.host, none, none, same, (fun _ impossible => by cases impossible), ?_⟩
-    refine ⟨Whole.StepHandBack6Facts.step ⟨Or.inl quiet, rfl⟩, ?_, rfl, rfl⟩
-    rw [sameModel]
-    exact inv
+    refine ⟨Whole.StepHandBack6Facts.step ⟨Or.inl quiet, rfl⟩, ?_, rfl, rfl, fun _ _ _ _ _ => ?_, fun _ none => by cases none⟩
+    · rw [sameModel]
+      exact inv
+    · subst empty
+      exact .inr (.inr (.inr (.inr (noOwn6 c e4 g4 g6))))
 
 /-- The same with nothing taken in. -/
 theorem native_v6_refused_routed_readbacks
@@ -194,7 +208,8 @@ theorem native_v6_refused_routed_readbacks
       host'.now = s.host.now ∧ redirOf host' = redirOf s.host := by
   have law := native_v6_refused_routed_taking (TakenAddress.fits6_none e6) inv now clock cast p reason
     (by rw [hostConfigTaking_none]; exact accepted) limit
-  simpa only [hostConfigTaking_none, takenStep_self] using law
+  obtain ⟨host', owe, sg6, call, route, step, kept, clock', redirect, -, -⟩ := law
+  exact ⟨host', owe, sg6, call, route, by simpa only [hostConfigTaking_none, takenStep_self] using step, kept, clock', redirect⟩
 
 /-- The actual IPv6 datagram refusal preserves the routed path table and
 retains an exact native optional ICMPv6 error frame. -/

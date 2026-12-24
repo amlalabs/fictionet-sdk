@@ -343,11 +343,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v6
     (hkept : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
     (hnow_eq : s.host.now.val = (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l)
     (hnow_ge : min now.val (U64.max - 1) ≤ s.host.now.val)
-    (hSixLen : s.host.six.len.val ≤ 8)
-    (hSixValid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
-      e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
-    (hSixCap : SixCapRel (stackV6Cap s) s.host.six e6 c.gateway6 st.q.six)
-    (hd : V6HeldEvolved c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s e6) (withShadowQSix st.q s.host.six e6))
+    (hd : V6HeldEvolved c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (places : IpPlaces six₀ s := by ip_places) :
     Machines.Calls.HeldThen (ipTakes R MB) (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀)
       RfcFormIpReading.ipBackUp (IpNativeCapEvolvedRel c₀ e4₀ g4 g6 six₀ ctor) s l h now := by
@@ -360,25 +356,22 @@ theorem ipNativeCapEvolvedRel_heldThen_v6
   obtain ⟨r', hrel_post⟩ := reasm_release_spec mem hd.rCfg s.reasm
     (st.q.reasm.filter (fun e => decide (e.1 ≠ hd.k))) hd.idx hd.k hd.heldInv
   let qRel : Whole.State := { st.q with reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
-  have hinv_relSh : IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 { withShadowSix s e6 with reasm := r' } (withShadowQSix qRel s.host.six e6) :=
+  have hinv_rel : IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 { s with reasm := r' } qRel :=
     hd.inv_on_free r' hrel_post.inv hrel_post.count_eq hrel_post.data_max_eq hrel_post.holding_count
   have hinv_relCap : IpNativeCapInv c e4 e6 r4 r6 st.groups4 st.groups6 { s with reasm := r' } qRel :=
-    { shadowInv := hinv_relSh.toNative, sixLen := hSixLen, sixValid := hSixValid, six := hSixCap }
+    hinv_rel.toNative.toCap
   have hhc : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     have hSh := hostsOfConfig_now (e4 := e4) (g4 := st.groups4) (g6 := st.groups6) (six₀ := st.q.six)
-      hcfgBase hinv_relSh.six (hinv_relSh.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 hcfgBase))) hinv_relSh.loopback hinv_relSh.timeout4
-    have hHeld : st.q.six.held = (shadowQSixOf e6 s.host.six).held := hSixCap.held
-    have hDef : st.q.six.defaultRouter = (shadowQSixOf e6 s.host.six).defaultRouter := by
-      unfold Whole.Six.defaultRouter shadowQSixOf; rw [hSixCap.gateway, hSixCap.router]
+      hcfgBase hinv_rel.six (hinv_rel.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 hcfgBase))) hinv_rel.loopback hinv_rel.timeout4
     unfold Whole.Hosts.now at hSh; unfold IpEvolvedState.hostConfig IpEvolvedState.hosts Whole.Hosts.now
-    rw [haddrs4, hHeld, hDef]; exact hSh
+    rw [haddrs4]; exact hSh
   have hsound0 : ∀ k0 r0, (k0, r0) ∈ st.q.reasm → (¬ ∃ n z, Finished r0 n z) → IpLayerRuns.Sound r0 := by
     intro k0 r0 hm hunf
     by_cases hkeq : k0 = hd.k
     · subst hkeq
       have hreq := cap_pairwise_unique_val (ipNativeEvolvedRuns_specInv hrun0).1 hm hd.memQ
       subst hreq; exact False.elim (hunf ⟨hd.n, hd.z, hd.finished⟩)
-    · exact hinv_relSh.sound k0 r0 (List.mem_filter.mpr ⟨hm, decide_eq_true hkeq⟩)
+    · exact hinv_rel.sound k0 r0 (List.mem_filter.mpr ⟨hm, decide_eq_true hkeq⟩)
   obtain ⟨ss, _, hsl⟩ := hd.heldInv.wf.memSlices
   obtain ⟨hvl, hv6_sl, hcast_sl⟩ := hd.slotV6 ss hsl.slots_ref
   obtain ⟨_, hslot_ok⟩ := reasm_slot_spec mem s.reasm hd.idx hd.heldInv.wf hd.idxLt ss hsl.slots_ref
@@ -401,9 +394,9 @@ theorem ipNativeCapEvolvedRel_heldThen_v6
     change Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem s now (some none) = _
     unfold Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
     rw [hHold]; simp only [hlt, ↓reduceIte, hslot_ok, bind_ok, hunit', hrel_post.ok_eq]
-  obtain ⟨ev_comp, u', hstep_compSh, hcomp_bel, hcomp_abv, hcomp_up, hcomp_dwn, hcomp_tm, hru_comp, htr6_opt⟩ :
+  obtain ⟨ev_comp, u', hstep_comp, hcomp_bel, hcomp_abv, hcomp_up, hcomp_dwn, hcomp_tm, hru_comp, htr6_opt⟩ :
       ∃ ev_comp u',
-        Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices (withShadowQSix st.q s.host.six e6) ev_comp (withShadowQSix qRel s.host.six e6) ∧
+        Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev_comp qRel ∧
         ipEvolvedBelow c₀ (.normal ev_comp) = [] ∧ ipEvolvedAbove c₀ (.normal ev_comp) = [] ∧
         ipEvolvedUp c₀ (.normal ev_comp) = [u'] ∧ ipEvolvedDown c₀ (.normal ev_comp) = [] ∧
         (ipEvolvedTime c₀ (.normal ev_comp) = none ∨ ipEvolvedTime c₀ (.normal ev_comp) = some s.host.now.val) ∧
@@ -417,7 +410,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v6
     · refine ⟨.completeReasm6 hd.k (wire hd.unit.val) (castOf hd.cast != .unicast) (.transport pr rec6),
         .upward (.transport pr rec6),
         ⟨hd.r, hd.n, hd.z, hd.body, hd.code, hd.memQ, hd.kV6, hd.notAbandoned, hd.notTooLong,
-          hd.finished, hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, hrecv, hno58, by simp [qRel, withShadowQSix, hHeldEq]⟩,
+          hd.finished, hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, hrecv, hno58, by simp [qRel, hHeldEq]⟩,
         rfl, rfl, rfl, rfl, Or.inl rfl, hru, fun pr' dg' hu_eq => ?_⟩
       obtain ⟨hw, hc, hlim⟩ := htr_eq pr' dg' hu_eq
       obtain ⟨pos0, hacc0, _⟩ := hrecv
@@ -431,11 +424,10 @@ theorem ipNativeCapEvolvedRel_heldThen_v6
         .upward out,
         ⟨hd.r, hd.n, hd.z, hd.body, hd.code, hd.memQ, hd.kV6, hd.notAbandoned, hd.notTooLong,
           hd.finished, hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, hrecv, pos,
-          st.q.paths, st.q.sent6Frag, hacc58, hans (withShadowQSix st.q s.host.six e6) s.host.now.val st.q.paths st.q.sent6 st.q.sent6Frag,
-          by simp [qRel, withShadowQSix, hHeldEq]⟩,
+          st.q.paths, st.q.sent6Frag, hacc58, hans st.q s.host.now.val st.q.paths st.q.sent6 st.q.sent6Frag,
+          by simp [qRel, hHeldEq]⟩,
         rfl, rfl, hup_eq, rfl, Or.inr rfl, hru, fun pr' dg' hu_eq => by
           exfalso; rw [hu_eq] at hru; cases out with | none => exact hru | error _ _ => exact hru | transport _ _ => cases hrecv⟩
-  obtain ⟨_, hstep_comp⟩ := wholeStep_lift_six hstep_compSh st.q.six
   have hstep_drop : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q (.releaseHeld s.host.now.val hd.k) qRel :=
     ⟨hd.heldEq, hd.r, hd.n, hd.z, st.q.paths, st.q.pmtu4, hd.memQ, hd.finished,
       by simp [RfcFormIpReading.ipHostChoices], by simp [RfcFormIpReading.ipHostChoices], by simp [qRel]⟩
@@ -497,42 +489,37 @@ theorem ipNativeCapEvolvedRel_heldThen_v6
             r.At (r.clock l now) es' ∧ Machines.Calls.OnTime r l es' (r.clock l now) (r.clock l now) := by
         intro pr dg which why' hu_eq habv_eq
         obtain ⟨hw_dg, hcast_dg, hacc0, hlim32⟩ := htr6_opt pr dg hu_eq
-        obtain ⟨eff, h_tick, htp⟩ := host_tick_val mem (withShadowSix s e6).host now
+        obtain ⟨eff, h_tick, htp⟩ := host_tick_val mem s.host now
         have heff_val : eff.val = s.host.now.val := by
-          have hNowMax : s.host.now.val < U64.max := hinv_relSh.nowBelowMax
+          have hNowMax : s.host.now.val < U64.max := hinv_rel.nowBelowMax
           have hEv : eff.val = max s.host.now.val (min now.val (U64.max - 1)) := htp.eff_val
           omega
         have hht := htp.host_eq; subst hht
-        have hinv_t := hinv_relSh.with_now (now' := eff) (by change s.host.now.val ≤ eff.val; omega)
-          (by rw [heff_val]; exact hinv_relSh.nowBelowMax)
-        obtain ⟨h2Sh, owe, sg6, q2Sh, href⟩ := v6_refused_evolved
-          { withShadowSix s e6 with host := { (withShadowSix s e6).host with now := eff }, reasm := r' }
-          (withShadowQSix qRel s.host.six e6) eff hd.cast hd.unit which hinv_t rfl hacc0 hlim32
-        have hrun_relSh : (ipTakes R MB).HoldsInst.release (withShadowSix s e6) now (some (some which)) =
-            ok { withShadowSix s e6 with host := h2Sh, reasm := r' } := by
-          have hrr : v6.refused mem { (withShadowSix s e6).host with now := eff } eff hd.cast hd.unit which = ok h2Sh := href.refused_ok
-          have hltSh : hd.idx < (withShadowSix s e6).reasm.count := hlt
-          have hslotSh : reasm.Reassembly.slot mem (withShadowSix s e6).reasm hd.idx = ok ss.val[hd.idx.val] := hslot_ok
-          have hunitSh : reasm.Reassembly.unit mem (withShadowSix s e6).reasm hd.idx = ok hd.unit := hunit'
-          change Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem (withShadowSix s e6) now (some (some which)) = _
+        have hinv_t := hinv_rel.with_now (now' := eff) (by change s.host.now.val ≤ eff.val; omega)
+          (by rw [heff_val]; exact hinv_rel.nowBelowMax)
+        obtain ⟨h2, owe, sg6, q2, href⟩ := v6_refused_evolved
+          { s with host := { s.host with now := eff }, reasm := r' }
+          qRel eff hd.cast hd.unit which hinv_t rfl hacc0 hlim32
+        have hrun_rel : (ipTakes R MB).HoldsInst.release s now (some (some which)) =
+            ok { s with host := h2, reasm := r' } := by
+          have hrr : v6.refused mem { s.host with now := eff } eff hd.cast hd.unit which = ok h2 := href.refused_ok
+          have hlt2 : hd.idx < s.reasm.count := hlt
+          have hslot2 : reasm.Reassembly.slot mem s.reasm hd.idx = ok ss.val[hd.idx.val] := hslot_ok
+          have hunit2 : reasm.Reassembly.unit mem s.reasm hd.idx = ok hd.unit := hunit'
+          change Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem s now (some (some which)) = _
           unfold Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
-          rw [hd.holdingEq]; simp only [hltSh, ↓reduceIte, hslotSh, bind_ok, hunitSh]
+          rw [hd.holdingEq]; simp only [hlt2, ↓reduceIte, hslot2, bind_ok, hunit2]
           rw [hv6_sl, hcast_sl, htp.run, bind_ok]
-          change (do let h' ← v6.refused mem { (withShadowSix s e6).host with now := eff } eff hd.cast hd.unit which
+          change (do let h' ← v6.refused mem { s.host with now := eff } eff hd.cast hd.unit which
                      let rx ← reasm.Reassembly.release mem s.reasm
-                     ok { withShadowSix s e6 with host := h', reasm := rx }) = _
+                     ok { s with host := h', reasm := rx }) = _
           rw [hrr, bind_tc_ok, hrel_post.ok_eq, bind_tc_ok]
-        obtain ⟨s'', hrun_rel, hSix2, hLim2, hSh2⟩ :=
-          sixLim_transport_state (f := fun s0 => (ipTakes R MB).HoldsInst.release s0 now (some (some which)))
-            (fun s0 x lim => ip_release_sixLim mem s0 now (some (some which)) x lim) hrun_relSh
         let wEv : Whole.Ev := .handBack6 (r.clock l now) (wire hd.unit.val) (castOf hd.cast)
           (match (generalizing := false) which with | .Protocol => .noTransport | .Port => .noPort) owe
         let evH : IpEvolvedEv := .routed wEv (r.clock l now) none sg6
-        have hstepSh : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) none sg6) ipChoices
-            (withShadowQSix qRel s.host.six e6) wEv q2Sh := by
+        have hstep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) none sg6) ipChoices
+            qRel wEv q2 := by
           dsimp only [wEv]; rw [hclk_eq, ← heff_val]; cases which <;> exact href.step
-        obtain ⟨hq2Six, hstep⟩ := wholeStep_lift_six hstepSh st.q.six
-        let q2 : Whole.State := { q2Sh with six := st.q.six }
         have hstep_ev : IpEvolvedStep c₀ { st with q := qRel } evH { st with q := q2 } := by
           refine ⟨by simp [wEv, Whole.Ev.SetsHost], by simp [wEv, Whole.Ev.Reconfig], Or.inr rfl, (fun _ h => by cases h), ?_, q2, ?_, rfl⟩
           · intro gw hgw; rw [hclk_eq, ← heff_val, hroutes6]; exact href.route_ok gw hgw
@@ -554,17 +541,17 @@ theorem ipNativeCapEvolvedRel_heldThen_v6
           intro y hy ty hty; simp at hy; rcases hy with rfl | rfl
           · exact hAt_comp _ (List.mem_singleton.mpr rfl) ty hty
           · change some (r.clock l now) = some ty at hty; injection hty with hty; exact hty.symm
+        let s'' : StackDriven.IpState R MB := { s with host := h2, reasm := r' }
         have hs''Now : s''.host.now.val = r.clock l now := by
-          have h1 : (withShadowSix s'' e6).host.now = h2Sh.now := congrArg (fun u => u.host.now) hSh2
-          change (withShadowSix s'' e6).host.now.val = _; rw [h1, href.core.now_eq, heff_val, hclk_eq]
+          change h2.now.val = _; rw [href.core.now_eq, heff_val, hclk_eq]
         have hnow2 : s''.host.now.val = r.latest (l ++ [.normal ev_comp, evH]) := by
           rw [show l ++ [.normal ev_comp, evH] = (l ++ [.normal ev_comp]) ++ [evH] by simp,
               IpLayerTop.latest_append, cap_ev_latest_some _ (r.clock l now) rfl, ← hnow_comp, hs''Now, hclk_eq, Nat.max_self]
         have hInv2Cap : IpNativeCapInv c e4 e6 r4 r6 st.groups4 st.groups6 s'' q2 :=
-          hinv_relCap.of_shadowStep (s' := s'') (qSh' := q2Sh) hSix2 hLim2 hq2Six (hSh2.symm ▸ href.inv.toNative)
+          href.inv.toNative.toCap
         obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (s' := s'') (st' := { st with q := q2 })
           hrun0 hsound0 hcfgBase haddrs4 hroutes4 hroutes6
-          hrun2 hInv2Cap (by change ReasmV6Inv _ q2Sh.reasm; rw [href.reasm_eq]; exact hd.reasm6Inv)
+          hrun2 hInv2Cap (by change ReasmV6Inv _ q2.reasm; rw [href.reasm_eq]; exact hd.reasm6Inv)
           hkept2 (le_of_eq hnow2.symm) hAt2 (Or.inr hs''Now)
         exact ⟨s'', es', hrun_rel, ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
       rcases hbu with rfl | ⟨pr, dg, hu_eq, rfl⟩

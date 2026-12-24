@@ -142,6 +142,16 @@ theorem revalidate_owed6_spec
     simp only [bind_ok, uncurry_apply_pair]
   · simpa only [List.nil_append] using stillOwed
 
+/-- What `Ip::unreachable` returns: IP without the owed messages to the failed hop, the notice of an IPv6 one kept. -/
+theorem unreachable_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hop : fictionet_core.addresses.Address} {resolution : U64} {left}
+    (dropped : icmp.Icmp.drop_to mem ip.host.icmp hop = ok left) :
+    Ip.unreachable mem ip hop resolution =
+      ok { ip with host := { ip.host with icmp := left }, failed_v6 :=
+        match (generalizing := false) hop with | .V4 _ => ip.failed_v6 | .V6 _ => resolution } := by
+  unfold Ip.unreachable
+  rw [dropped, bind_ok]
+  cases hop <;> simp [bind_ok]
 
 open IpLayerSend in
 /-- `Ip::unreachable hop` drops the owed messages to the failed hop. -/
@@ -160,9 +170,7 @@ theorem unreachable_spec
     | .V4 _ => s.failed_v6
     | .V6 _ => resolution
   refine ⟨{ s with host := { s.host with icmp := i }, failed_v6 := failure }, ?_, rfl, ?_⟩
-  · unfold Ip.unreachable
-    rw [hi, bind_ok]
-    cases hop <;> simp [failure, bind_ok]
+  · exact unreachable_run (resolution := resolution) hi
   · exact
       IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
           (by ip_frame_same [hdropPost.count_eq, hdropPost.size_eq])
@@ -171,5 +179,14 @@ theorem unreachable_spec
             ip_frame_rest
             case owed => exact hO
             case owedOk => exact fun f hf => hinv.owedOk f (List.mem_filter.mp hf).1)
+
+/-- `Ip::unreachable` changes the owed messages and the notice of a failed IPv6 next hop only. -/
+theorem unreachable_ran {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hop : fictionet_core.addresses.Address} {resolution : U64}
+    (ran : Ip.unreachable mem ip hop resolution = ok ip') :
+    ∃ icmp failed_v6, ip' = { ip with host := { ip.host with icmp }, failed_v6 } := by
+  unfold Ip.unreachable at ran
+  obtain ⟨icmp, -, ran⟩ := Library.bind_ok_inv ran
+  cases hop <;> simp only [bind_ok] at ran <;> cases Library.ok_inj ran <;> exact ⟨_, _, rfl⟩
 
 end IpLayerDropTo

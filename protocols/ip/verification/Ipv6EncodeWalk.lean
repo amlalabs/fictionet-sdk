@@ -1,4 +1,5 @@
 import Ipv6EncodeDefs
+import Ipv6EncodeWalk.WithIpsec
 import Ip.Facts.Machines
 import Ip.Facts.Paths
 
@@ -6,7 +7,7 @@ import Ip.Facts.Paths
 
 `walk_chain`: over the octets `chainOctets hs ++ body` that the encoder
 writes for the headers `hs` and the octets `body` after them, `rfc/ip`'s
-`walkChain`, for any node `cfg`, records exactly the headers `hs` describe
+`walkChain`, as a sender's node `cfg` reads it (`withIpsec`), records exactly the headers `hs` describe
 (`entries`) with the soft errors of their options and of a first fragment
 (`softs`), and ends where the chain ends, as long as every header breaks no
 rule the walk stops at (`ChainOk`, what `ipv6::valid` checks). -/
@@ -209,17 +210,20 @@ theorem nhAuth_val : nhAuth = 51 := rfl
 /-- The walk at the end of the chain goes no further. -/
 theorem walk_tail (cfg : Ipv6Config) (pl base : Nat) (body : Bytes) (t : Ipv6Tail)
     (nh nhPos pos : Nat) (first : Bool) (h : TailOk cfg nh pos body t) :
-    walkChain cfg pl nh nhPos first pos body base = { exts := [], soft := [], result := .ok t } := by
+    walkChain cfg.withIpsec pl nh nhPos first pos body base = { exts := [], soft := [], result := .ok t } := by
   obtain ⟨n0, n43, n44, n60, alt⟩ := h
   rw [walkChain.eq_def]
   rcases alt with ⟨e, ht⟩ | ⟨e, ha, ht⟩ | ⟨e, he, ht⟩ | ⟨e59, e51, e50, hu, ht⟩
   · subst e; subst ht; simp [nhNoNext_val]
   · subst e; subst ht
-    simp [nhHopByHop_val, nhRouting_val, nhFragment_val, nhDestination_val, nhNoNext_val, nhAuth_val, ha]
+    simp [nhHopByHop_val, nhRouting_val, nhFragment_val, nhDestination_val, nhNoNext_val, nhAuth_val,
+      Ipv6Config.withIpsec, ha]
   · subst e; subst ht
-    simp [nhHopByHop_val, nhRouting_val, nhFragment_val, nhDestination_val, nhNoNext_val, nhAuth_val, he]
+    simp [nhHopByHop_val, nhRouting_val, nhFragment_val, nhDestination_val, nhNoNext_val, nhAuth_val,
+      Ipv6Config.withIpsec, he]
   · subst ht
-    simp [nhHopByHop_val, nhRouting_val, nhFragment_val, nhDestination_val, nhNoNext_val, nhAuth_val, nhIcmpv6_val, n0, n43, n44, n60, e59, e51, e50, hu]
+    simp [nhHopByHop_val, nhRouting_val, nhFragment_val, nhDestination_val, nhNoNext_val, nhAuth_val, nhIcmpv6_val, n0, n43, n44, n60, e59, e51, e50,
+      withIpsec_upper cfg e51 e50, hu]
 
 /-- One options header at `pos` of the octets `l`: the walk records it and
 goes on from the header after it. -/
@@ -229,17 +233,18 @@ theorem step_options (cfg : Ipv6Config) (pl base nh nhPos pos : Nat) (first : Bo
     (lc : slice l 2 (8 + 8 * byteAt l 1 - 2) = d) (ld : l.drop (8 + 8 * byteAt l 1) = r)
     (lfit : 8 + 8 * byteAt l 1 ≤ l.length)
     (hstop : (walkOptions cfg (decide (nh = 0)) pos base (pos + 2) d).stop = none) :
-    walkChain cfg pl nh nhPos first pos l base =
-      { walkChain cfg pl n pos false (pos + (2 + d.length)) r base with
+    walkChain cfg.withIpsec pl nh nhPos first pos l base =
+      { walkChain cfg.withIpsec pl n pos false (pos + (2 + d.length)) r base with
         exts := ⟨pos, if nh = 0 then .hopByHop (walkOptions cfg true pos base (pos + 2) d).options
           else .destination (walkOptions cfg false pos base (pos + 2) d).options, n⟩ ::
-          (walkChain cfg pl n pos false (pos + (2 + d.length)) r base).exts
+          (walkChain cfg.withIpsec pl n pos false (pos + (2 + d.length)) r base).exts
         soft := (walkOptions cfg (decide (nh = 0)) pos base (pos + 2) d).soft ++
-          (walkChain cfg pl n pos false (pos + (2 + d.length)) r base).soft } := by
+          (walkChain cfg.withIpsec pl n pos false (pos + (2 + d.length)) r base).soft } := by
   have hl2 : ¬ l.length < 2 := by omega
   rw [l1] at lc ld lfit
   rw [show 2 + d.length - 2 = d.length by omega] at lc
   rw [walkChain.eq_def]
+  simp only [walkOptions_withIpsec]
   rcases hnh with e | e <;> subst e
   · have hf := hfirst rfl
     subst hf
@@ -256,10 +261,10 @@ theorem step_routing (cfg : Ipv6Config) (pl base nhPos pos : Nat) (first : Bool)
     (lsl : byteAt (slice l 2 (8 + 8 * byteAt l 1 - 2)) 1 = 0)
     (ldat : (slice l 2 (8 + 8 * byteAt l 1 - 2)).drop 2 = d)
     (ld : l.drop (8 + 8 * byteAt l 1) = r) (lfit : 8 + 8 * byteAt l 1 ≤ l.length) :
-    walkChain cfg pl 43 nhPos first pos l base =
-      { walkChain cfg pl n pos false (pos + (4 + d.length)) r base with
+    walkChain cfg.withIpsec pl 43 nhPos first pos l base =
+      { walkChain cfg.withIpsec pl n pos false (pos + (4 + d.length)) r base with
         exts := ⟨pos, .routing rt 0 d, n⟩ ::
-          (walkChain cfg pl n pos false (pos + (4 + d.length)) r base).exts } := by
+          (walkChain cfg.withIpsec pl n pos false (pos + (4 + d.length)) r base).exts } := by
   have hl2 : ¬ l.length < 2 := by omega
   rw [l1] at lrt lsl ldat ld lfit
   rw [walkChain.eq_def]
@@ -273,10 +278,10 @@ theorem step_atomic (cfg : Ipv6Config) (pl base nhPos pos : Nat) (first : Bool) 
     (n : Nat) (ident : Nat) (hpl : pl ≤ 65535) (hn : n ≠ 0) (l0 : byteAt l 0 = n)
     (l16 : be16 l 2 / 8 = 0) (lm : (be16 l 2 % 2 = 1) = False) (l32 : be32 l 4 = ident)
     (l8 : 8 ≤ l.length) (ld : l.drop 8 = r) :
-    walkChain cfg pl 44 nhPos first pos l base =
-      { walkChain cfg pl n pos false (pos + 8) r base with
+    walkChain cfg.withIpsec pl 44 nhPos first pos l base =
+      { walkChain cfg.withIpsec pl n pos false (pos + 8) r base with
         exts := ⟨pos, .fragment 0 false (BitVec.ofNat 32 ident), n⟩ ::
-          (walkChain cfg pl n pos false (pos + 8) r base).exts } := by
+          (walkChain cfg.withIpsec pl n pos false (pos + 8) r base).exts } := by
   have hl8 : ¬ l.length < 8 := by omega
   have hpl' : ¬ pl > 65535 := by omega
   rw [walkChain.eq_def]
@@ -292,7 +297,7 @@ theorem step_fragment_end (cfg : Ipv6Config) (pl base nhPos pos : Nat) (first : 
     (l16 : be16 l 2 / 8 = o) (lm : (be16 l 2 % 2 = 1) = (m = true)) (l32 : be32 l 4 = ident)
     (l8 : 8 ≤ l.length) (hal : ¬ (m = true ∧ (l.length - 8) % 8 ≠ 0))
     (hlim : (pos - 40) + 8 * o + (l.length - 8) ≤ 65535) :
-    walkChain cfg pl 44 nhPos first pos l base =
+    walkChain cfg.withIpsec pl 44 nhPos first pos l base =
       { exts := [⟨pos, .fragment o m (BitVec.ofNat 32 ident), n⟩],
         soft := if o = 0 ∧ m = true ∧ chainComplete cfg n (l.drop 8) = false
           then [.firstFragmentIncomplete] else [],
@@ -306,6 +311,7 @@ theorem step_fragment_end (cfg : Ipv6Config) (pl base nhPos pos : Nat) (first : 
     · have : ¬ m = true := by rw [← lm]; exact h
       simp only [h, decide_false]; cases m <;> simp_all
   rw [walkChain.eq_def]
+  simp only [chainComplete_withIpsec]
   simp only [nhHopByHop_val, nhRouting_val, nhFragment_val, nhDestination_val, nhNoNext_val]
   simp only [hl8, hpl', l0, l16, l32, ↓reduceIte, ↓reduceDIte]
   rw [if_f (show ¬ (o = 0 ∧ n = 0) from hn)]
@@ -337,7 +343,7 @@ when the chain breaks no rule the walk stops at. -/
 theorem walk_chain (cfg : Ipv6Config) (pl base : Nat) (body : Bytes) (t : Ipv6Tail) :
     ∀ (hs : List (ip.Extension × Bytes)) (pos nh nhPos : Nat) (first : Bool),
       ChainOk cfg pl base body t pos nh first hs →
-      walkChain cfg pl nh nhPos first pos (chainOctets hs ++ body) base =
+      walkChain cfg.withIpsec pl nh nhPos first pos (chainOctets hs ++ body) base =
         { exts := entries cfg base pos hs, soft := softs cfg base body pos hs, result := .ok t } := by
   intro hs
   induction hs with

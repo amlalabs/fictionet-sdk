@@ -124,12 +124,12 @@ theorem walkChain_fragment_fields (cfg : Ipv6Config) (pl basePl : Nat) :
       split_ifs at he <;> simp at he <;> exact here (by omega) he
   rw [Ipv6Fragment.if_f c4] at he
   by_cases c5 : nh = nhAuth
-  · rw [Ipv6Fragment.if_t c5] at he; split at he <;> simp at he
+  · rw [Ipv6Fragment.if_t c5] at he; split_ifs at he <;> simp at he
   rw [Ipv6Fragment.if_f c5] at he
   by_cases c6 : nh = 50
-  · rw [Ipv6Fragment.if_t c6] at he; split at he <;> simp at he
+  · rw [Ipv6Fragment.if_t c6] at he; split_ifs at he <;> simp at he
   rw [Ipv6Fragment.if_f c6] at he
-  split at he <;> simp at he
+  split_ifs at he <;> simp at he
 
 open Ipv6Fragment (if_t if_f dif_t dif_f) in
 /-- A walk that ends at a fragment's data recorded that Fragment header. -/
@@ -209,12 +209,12 @@ theorem walkChain_frag_end (cfg : Ipv6Config) (pl basePl q : Nat) :
       exact ⟨_, List.mem_singleton_self _, ⟨_, _, _, rfl⟩, by simp only; omega⟩
   rw [if_f c4] at hres
   by_cases c5 : nh = nhAuth
-  · rw [if_t c5] at hres; split at hres <;> simp at hres
+  · rw [if_t c5] at hres; split_ifs at hres; simp at hres
   rw [if_f c5] at hres
   by_cases c6 : nh = 50
-  · rw [if_t c6] at hres; split at hres <;> simp at hres
+  · rw [if_t c6] at hres; split_ifs at hres; simp at hres
   rw [if_f c6] at hres
-  split at hres <;> simp at hres
+  split_ifs at hres; simp at hres
 
 theorem take_drop_bytes (B : Bytes) (pl k n : Nat) (_h : k + n ≤ pl) :
     ((B.drop 40).take pl).drop k = ((B.drop (40 + k)).take (pl - k)) := by

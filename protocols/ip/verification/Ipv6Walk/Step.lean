@@ -22,22 +22,23 @@ variable (hup : ∀ n, cfg.recognizesUpper n = true)
 
 namespace Ipv6WalkInternal
 
+include hup in
 /-- An Authentication Header. -/
-theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)
+theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first : Bool)
     (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val) :
-    ipv6.ah p bd.end at' ⦃ s =>
-      StepRel cfg p bd (WC cfg p bd nhAuth nhPos first at'.val)
-        (WL cfg p bd nhAuth nhPos first at'.val) at'.val s ⦄ := by
+    ipv6.ah p bd.end at' field ⦃ s =>
+      StepRel cfg p bd (WC cfg p bd nhAuth field.val first at'.val)
+        (WL cfg p bd nhAuth field.val first at'.val) at'.val s ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [hb]; exact hE
   have sl := seg_length (wire p.val) at'.val bd.end.val hE'
-  have hwl : WL cfg p bd nhAuth nhPos first at'.val = none := by
+  have hwl : WL cfg p bd nhAuth field.val first at'.val = none := by
     unfold WL; rw [walkChainOptionLimit]; simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth]
-  generalize hcw : WC cfg p bd nhAuth nhPos first at'.val = cw
+  generalize hcw : WC cfg p bd nhAuth field.val first at'.val = cw
   unfold WC at hcw
   rw [walkChain] at hcw
   simp (config := { decide := true }) only [
-    nhAuth, ↓reduceIte, false_and] at hcw
+    nhAuth, hup, not_true, and_false, ↓reduceIte, false_and] at hcw
   unfold ipv6.ah
   step as ⟨i, hi⟩
   have iv : i.val = (seg (wire p.val) at'.val bd.end.val).length := by rw [hi, sl]
@@ -100,22 +101,23 @@ theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (f
     simp [l12, hal.1, fit, this, hal.2]
   exact ⟨by simp [hs, tailSpec], rfl⟩
 
+include hup in
 /-- An ESP header. -/
-theorem esp_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)
+theorem esp_spec (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first : Bool)
     (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val) :
-    ipv6.esp p bd.end at' ⦃ s =>
-      StepRel cfg p bd (WC cfg p bd 50 nhPos first at'.val)
-        (WL cfg p bd 50 nhPos first at'.val) at'.val s ⦄ := by
+    ipv6.esp p bd.end at' field ⦃ s =>
+      StepRel cfg p bd (WC cfg p bd 50 field.val first at'.val)
+        (WL cfg p bd 50 field.val first at'.val) at'.val s ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [hb]; exact hE
   have sl := seg_length (wire p.val) at'.val bd.end.val hE'
-  have hwl : WL cfg p bd 50 nhPos first at'.val = none := by
+  have hwl : WL cfg p bd 50 field.val first at'.val = none := by
     unfold WL; rw [walkChainOptionLimit]; simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment]
-  generalize hcw : WC cfg p bd 50 nhPos first at'.val = cw
+  generalize hcw : WC cfg p bd 50 field.val first at'.val = cw
   unfold WC at hcw
   rw [walkChain] at hcw
   simp (config := { decide := true }) only [
-    ↓reduceIte, false_and] at hcw
+    hup, not_true, and_false, ↓reduceIte, false_and] at hcw
   unfold ipv6.esp
   step as ⟨i, hi⟩
   have iv : i.val = (seg (wire p.val) at'.val bd.end.val).length := by rw [hi, sl]
@@ -202,14 +204,14 @@ theorem step_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usi
   · rename_i h
     have k : next.val = nhAuth := by rw [h]; rfl
     rw [k]
-    exact ah_spec p bd at' field.val first hE hpos
+    exact ah_spec hup p bd at' field first hE hpos
   rename_i n51
   have n51' : next.val ≠ 51 := fun e => n51 (UScalar.eq_of_val_eq (by rw [e]; rfl))
   split
   · rename_i h
     have k : next.val = 50 := by rw [h]; rfl
     rw [k]
-    exact esp_spec p bd at' field.val first hE hpos
+    exact esp_spec hup p bd at' field first hE hpos
   rename_i n50
   have n50' : next.val ≠ 50 := fun e => n50 (UScalar.eq_of_val_eq (by rw [e]; rfl))
   simp only [WP.spec_ok, StepRel, WC, WL]
@@ -221,14 +223,14 @@ end Ipv6WalkInternal
 
 /-! ## What one step shows -/
 
-/-- `ipv6::ah` and `ipv6::esp` end the walk at the header or refuse it. -/
-def IpsecShows : ipv6.Step → Prop
+/-- `ipv6::ah` and `ipv6::esp` end the walk at the header, or refuse it as malformed with the field that names it. -/
+def IpsecShows (field : Usize) : ipv6.Step → Prop
   | .End (.Ipsec _ _) => True
-  | .Refused _ => True
+  | .Refused (.IpsecMalformed _ named) => named = field
   | _ => False
 
-theorem ah_shows (p : Slice U8) (e a : Usize) (hE : e.val ≤ p.length) (hpos : a.val ≤ e.val) :
-    ipv6.ah p e a ⦃ s => IpsecShows s ⦄ := by
+theorem ah_shows (p : Slice U8) (e a field : Usize) (hE : e.val ≤ p.length) (hpos : a.val ≤ e.val) :
+    ipv6.ah p e a field ⦃ s => IpsecShows field s ⦄ := by
   unfold ipv6.ah
   step as ⟨i, hi⟩
   split
@@ -245,8 +247,8 @@ theorem ah_shows (p : Slice U8) (e a : Usize) (hE : e.val ≤ p.length) (hpos : 
   step with be32_spec p i3 (by scalar_tac) as ⟨spi, hspi⟩
   split <;> simp only [WP.spec_ok, IpsecShows]
 
-theorem esp_shows (p : Slice U8) (e a : Usize) (hpos : a.val ≤ e.val) :
-    ipv6.esp p e a ⦃ s => IpsecShows s ⦄ := by
+theorem esp_shows (p : Slice U8) (e a field : Usize) (hpos : a.val ≤ e.val) :
+    ipv6.esp p e a field ⦃ s => IpsecShows field s ⦄ := by
   unfold ipv6.esp
   step as ⟨i, hi⟩
   split
@@ -254,8 +256,9 @@ theorem esp_shows (p : Slice U8) (e a : Usize) (hpos : a.val ≤ e.val) :
   step with be32_spec p a (by scalar_tac) as ⟨spi, hspi⟩
   split <;> simp only [WP.spec_ok, IpsecShows]
 
-/-- What each answer of `ipv6::step` at the header `nx` at `a` shows; `step_spec` gives the spec's walk for it. -/
-def StepShows (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a : Usize) (first : Bool) :
+/-- What each answer of `ipv6::step` at the header `nx` at `a`, named by the field at `field`, shows; `step_spec`
+gives the spec's walk for it. -/
+def StepShows (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a field : Usize) (first : Bool) :
     ipv6.Step → Prop
   | .Next n a' f => f = a ∧
       ((((nx.val = nhHopByHop ∧ first = true) ∨ nx.val = nhDestination ∨ nx.val = nhRouting) ∧
@@ -263,18 +266,30 @@ def StepShows (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a 
         (nx.val = nhFragment ∧ FragAtomProps p bd n a a'))
   | .End (.Fragment f) => nx.val = nhFragment ∧ FragEndProps cfg p bd a f
   | .End (.Upper pr at_) => pr = nx ∧ at_ = a ∧ nx.val ≠ 50 ∧ nx.val ≠ nhAuth
+  | .End (.Ipsec _ _) => nx.val = nhAuth ∨ nx.val = 50
+  | .Refused (.IpsecMalformed _ named) => named = field ∧ (nx.val = nhAuth ∨ nx.val = 50)
   | _ => True
 
 include hrep in
 private theorem step_walks (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a field : Usize) (first : Bool)
     (hE : bd.end.val ≤ p.length) (hpos : a.val ≤ bd.end.val) :
-    Walks (ipv6.step inst p bd nx a field first) (StepShows cfg p bd nx a first)
+    Walks (ipv6.step inst p bd nx a field first) (StepShows cfg p bd nx a field first)
       (40 ≤ a.val ∧ bd.end.val = 40 + bd.payload.val) := by
-  have ipsec : ∀ s, IpsecShows s → StepShows cfg p bd nx a first s := by
+  have ipsec (kind : nx.val = nhAuth ∨ nx.val = 50) : ∀ s, IpsecShows field s → StepShows cfg p bd nx a field first s := by
     intro s shown
-    match s with
-    | .End (.Ipsec _ _) => trivial
-    | .Refused _ => trivial
+    cases s with
+    | Next _ _ _ => exact shown.elim
+    | End t => cases t with
+      | Ipsec _ _ => exact kind
+      | _ => exact shown.elim
+    | Refused e => cases e with
+      | IpsecMalformed _ _ => exact ⟨shown, kind⟩
+      | _ => exact shown.elim
+  have refused {e : ipv6.Error} (other : ∀ at_ named, e ≠ .IpsecMalformed at_ named) :
+      StepShows cfg p bd nx a field first (.Refused e) := by
+    cases e with
+    | IpsecMalformed _ _ => exact (other _ _ rfl).elim
+    | _ => trivial
   have num {k : U8} (no : ¬ nx = k) : nx.val ≠ k.val := fun e => no (UScalar.eq_of_val_eq e)
   unfold ipv6.step
   rw [ProtoIp.ipv6_NO_NEXT_eq, ProtoIp.ipv6_HOP_BY_HOP_eq, ProtoIp.ipv6_DESTINATION_eq, ProtoIp.ipv6_ROUTING_eq,
@@ -295,7 +310,7 @@ private theorem step_walks (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a field 
     refine walks_mono (walks_of_spec (extension_shows hrep p bd nx a field hE hpos)) fun s shown => ?_
     match s with
     | .Next _ _ _ => exact ⟨shown.1, Or.inl ⟨named, shown.2⟩⟩
-    | .Refused _ => trivial
+    | .Refused _ => exact refused shown
   split
   · rename_i kind
     have named : nx.val = nhFragment := by rw [kind]; rfl
@@ -304,12 +319,14 @@ private theorem step_walks (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a field 
     match s with
     | .Next _ _ _ => exact ⟨shown.1, Or.inr ⟨named, shown.2⟩⟩
     | .End (.Fragment _) => exact ⟨named, shown⟩
-    | .Refused _ => trivial
+    | .Refused _ => exact refused shown
   split
-  · exact walks_mono (walks_of_spec (ah_shows p bd.end a hE hpos)) ipsec
+  · rename_i kind
+    exact walks_mono (walks_of_spec (ah_shows p bd.end a field hE hpos)) (ipsec (.inl (by rw [kind]; rfl)))
   rename_i not_ah
   split
-  · exact walks_mono (walks_of_spec (esp_shows p bd.end a hpos)) ipsec
+  · rename_i kind
+    exact walks_mono (walks_of_spec (esp_shows p bd.end a field hpos)) (ipsec (.inr (by rw [kind]; rfl)))
   rename_i not_esp
   exact walks_ok ⟨rfl, rfl, num not_esp, num not_ah⟩
 
@@ -317,7 +334,16 @@ include hrep in
 /-- Whatever `ipv6::step` answers, `StepShows` says what it means. -/
 theorem step_shows (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a field : Usize) (first : Bool)
     (hE : bd.end.val ≤ p.length) (hpos : a.val ≤ bd.end.val) {s : ipv6.Step}
-    (run : ipv6.step inst p bd nx a field first = ok s) : StepShows cfg p bd nx a first s :=
+    (run : ipv6.step inst p bd nx a field first = ok s) : StepShows cfg p bd nx a field first s :=
   (step_walks hrep p bd nx a field first hE hpos).1 s run
+
+/-- The spec's walk records no extension header at an AH or ESP. -/
+theorem ipsec_exts (p : Slice U8) (bd : ipv6.Bounds) {nh : Nat} (ipsec : nh = nhAuth ∨ nh = 50)
+    (nhPos : Nat) (first : Bool) (pos : Nat) : (WC cfg p bd nh nhPos first pos).exts = [] := by
+  unfold WC
+  rw [walkChain.eq_def]
+  rcases ipsec with rfl | rfl <;>
+    simp only [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth, Nat.reduceEqDiff, false_and,
+      or_false, ↓reduceIte] <;> split_ifs <;> rfl
 
 end Ipv6Walk

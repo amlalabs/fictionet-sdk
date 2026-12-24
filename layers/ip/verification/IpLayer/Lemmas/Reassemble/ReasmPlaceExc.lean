@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Reassemble.PlaceWriteStep
 import IpLayer.Inv.Reasm.Builders
+import IpLayer.Lemmas.Arrive.SlotsMove
 
 /-! # Reassembly against RFC 3168 section 5.3 and `RfcFormIpHost.Whole`
 
@@ -938,3 +939,33 @@ theorem reasm_unit_spec
 end Engine
 
 end IpLayerReassemble
+
+/-! ### What these calls may do to the reassembly slots -/
+
+namespace IpLayerMoves
+
+open IpLayerWire
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+
+theorem reasm_keep_headers_slots (laws : MemLaws mem) {i : Usize} {headers : Slice U8}
+    (ran : reasm.Reassembly.keep_headers mem r i headers = ok r') : SlotsEdited mem r.slots r'.slots := by
+  walk ran r'
+  unfold reasm.Reassembly.keep_headers
+  answer_steps
+  (refine slot_edited laws (by assumption) (by assumption) ?_ ?_ <;> [exact ⟨rfl, rfl, rfl, rfl⟩; rfl])
+
+theorem reasm_place_slots (laws : MemLaws mem) {i start : Usize} {data : Slice U8}
+    {overlaps : reasm.Overlaps} {b : reasm.Placed}
+    (ran : reasm.Reassembly.place mem r i start data overlaps = ok (b, r')) : SlotsEdited mem r.slots r'.slots := by
+  suffices all : ∀ out, reasm.Reassembly.place mem r i start data overlaps = ok out → SlotsEdited mem r.slots out.2.slots from
+    all _ ran
+  unfold reasm.Reassembly.place
+  answer_steps
+  all_goals first
+    | exact .refl _
+    | (refine slot_edited laws (by assumption) (by assumption) ?_ ?_ <;> [exact ⟨rfl, rfl, rfl, rfl⟩; rfl])
+
+end IpLayerMoves

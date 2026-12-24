@@ -166,6 +166,8 @@ theorem ipNativeUnifiedAt_owed_emit
       lt1280NoV6 := related.lt1280NoV6
       v6_entries := by show ReasmV6Inv _ afterSh.q.reasm; rw [hReasmSh']; exact related.v6_entries
       kept := hKept
+      control := related.control.after (.snoc (log := [_]) (.snoc (log := []) (.nil rfl) step1) stepAge)
+      errors := related.errors_after
       now_eq := by
         change sSh'.host.now.val = r.latest (l ++ [ev, ageEvent])
         have hLatest : r.latest [ev, ageEvent] = effVal := by

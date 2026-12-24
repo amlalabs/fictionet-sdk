@@ -33,12 +33,8 @@ theorem deferred_for_state {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       retry = ok done) :
     ∃ u' held, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred mem u now = ok u' ∧
       done = { u' with retry := held } := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for at run
-  obtain ⟨u', put, run⟩ := Library.bind_ok_inv run
-  obtain ⟨front, _, run⟩ := Library.bind_ok_inv run
-  cases front with
-  | none => exact ⟨u', u'.retry, put, (Library.ok_inj run).symm⟩
-  | some _ => exact ⟨u', _, put, (Library.ok_inj run).symm⟩
+  obtain ⟨u', _, put, -, held⟩ := IpEffect.ip_deferred_for_effect run
+  exact ⟨u', _, put, held⟩
 
 /-- **`deferred_for` keeps IP's relation.** After `deferred` at `now` took
 `u` to `u'`, and `u'` is related to `l` and `h`, `deferred_for` at `now`

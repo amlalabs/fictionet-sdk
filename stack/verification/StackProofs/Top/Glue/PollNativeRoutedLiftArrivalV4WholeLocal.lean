@@ -110,7 +110,7 @@ theorem routed_v4_malformed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
 /-- An unaddressed packet is dropped, or delivered to an acquiring host. -/
 theorem routed_v4_unaddressed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
-    (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
+    (now : U64) (entered : r4 = [] ∨ (callNow now).val ≤ s.host.now.val) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
     (outside : ¬ Addressed4 (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)) (wire p.val) (castOf link)) :
@@ -145,13 +145,23 @@ theorem routed_v4_unaddressed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
         | Error _ _ => exact False.elim readUp
         | Transport proto dg =>
           obtain ⟨nonempty, version⟩ := packet proto dg rfl
-          exact Or.inr ⟨proto, dg, rfl, nonempty, version⟩
+          refine Or.inr ⟨proto, dg, rfl, nonempty, version, ?_⟩
+          obtain ⟨_, from_, to_, _⟩ := readUp
+          rcases (step_recv4_facts arrival.step).receive with ⟨_, received | acquired, _⟩ | rejected
+          · exact absurd received.1.2.2.1 unaddressed
+          · obtain ⟨⟨accepted, _⟩, _, _, _, same⟩ := acquired
+            rw [same] at from_ to_
+            refine .of_arrival inv entered (p := wire p.val) from_.symm to_.symm fun own => ?_
+            rw [show (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)).local4 (destination4 (wire p.val)) = false
+              from acquired4_not_local accepted outside] at own
+            cases own
+          · cases rejected.2
 
 /-- A whole addressed transport datagram goes up with the state in place, when nothing is taken
 in for it. -/
 theorem routed_v4_transport_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
-    (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
+    (now : U64) (entered : r4 = [] ∨ (callNow now).val ≤ s.host.now.val) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
     (plain : takenFor4 s.host (wire p.val) = {})
@@ -224,12 +234,18 @@ theorem routed_v4_transport_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
   have ordinary : ¬ (Whole.Ev.recv4 (wire p.val) (castOf link) out).Reconfig := by simp [Whole.Ev.Reconfig]
   exact ⟨.Up up, s, routed_v4_whole_call taken infoAll whole classRun nonNot delivered,
     .up (.untimed (base.normal (q := st.q) inv.six inv.gateway4 inv.loopback inv.timeout4 ordinary step) ordinary rfl) (.one rfl rfl rfl rfl) ready readUp
-      (Or.inr ⟨header.protocol, dg, rfl, positive, version⟩)⟩
+      (Or.inr ⟨header.protocol, dg, rfl, positive, version, by
+        have parts := datagram4_header_eq (wire p.val) wellFormed
+        rw [delivery.packet_eq, packetWire]
+        refine .of_arrival inv entered (p := wire p.val) parts.source_bytes parts.destination_bytes fun _ =>
+          handed4_of_accepted wellFormed clean transport (link := castOf link) ?_
+        unfold hostTaking4
+        rw [plain, hostConfigTaking_none]; exact addressed⟩)⟩
 
 /-- A whole transport datagram to an address only taken in goes up with the state in place. -/
 theorem routed_v4_transport_taken_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
-    (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
+    (now : U64) (entered : r4 = [] ∨ (callNow now).val ≤ s.host.now.val) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header) {d : U32} (named : (takenFor4 s.host (wire p.val)).v4 = some d)
     (addressed : Addressed4 (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)) (wire p.val) (castOf link))
@@ -288,7 +304,11 @@ theorem routed_v4_transport_taken_arrival (base : RoutedV4Base c₀ c e4 r4 r6 s
     .up (.untimed (base.arrival ready ordinary info.well_formed.1 (fun _ is => (Option.some.inj is).symm) step)
       (arrivalEv4_preservesSix ordinary _ _ _) (reads.2.2.2.2.trans rfl))
       (.one (reads.1.trans rfl) (reads.2.1.trans rfl) (reads.2.2.1.trans rfl) (reads.2.2.2.1.trans rfl)) ready
-      ⟨info.protocol_eq, read⟩ (Or.inr ⟨header.protocol, dg, rfl, positive, version⟩)⟩
+      ⟨info.protocol_eq, read⟩ (Or.inr ⟨header.protocol, dg, rfl, positive, version, by
+        have parts := datagram4_header_eq (wire p.val) info.well_formed
+        rw [packetEq, packetWire]
+        exact .of_arrival inv entered (p := wire p.val) parts.source_bytes parts.destination_bytes fun _ =>
+          handed4_of_accepted info.well_formed info.clean transport addressed⟩)⟩
 
 end
 

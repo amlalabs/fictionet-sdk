@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.Ip_expire_key
 import all FictionetLayerIp.Groups.Ip_expire_key
 public import FictionetLayerIpCounted.Ip_end_slot
+public import FictionetLayerIpCounted.Ip_expire_loop
 public import FictionetLayerIpCounted.reasm_Reassembly_expired
 public import FictionetLayerIpCounted.reasm_Reassembly_find_loop
 public import CoreProofs.Lemmas.CountedBound
@@ -36,13 +37,13 @@ def Ip.expire_key
   := counted_do
   _root_.Counted.tick.{0}
   let «at» ← reasm.Reassembly.find memoryMemoryInst self.reasm key
-  if «at» < self.reasm.count
-  then
+  if «at» = self.reasm.count
+  then Ip.expire memoryMemoryInst self now
+  else
     let b ← reasm.Reassembly.expired memoryMemoryInst self.reasm «at» now
     if b
     then Ip.end_slot memoryMemoryInst self «at» now
     else _root_.Counted.C.pure self
-  else _root_.Counted.C.pure self
 
 theorem Ip.expire_key.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -59,6 +60,7 @@ theorem Ip.expire_key.up
   (now : Std.U64)  :
     Up (fictionet_layer_ip.Ip.expire_key memoryMemoryInst self key now) (Ip.expire_key memoryMemoryInst self key now) := by
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.find.up
+  have := @fictionet_layer_ip.Counted.Ip.expire.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.expired.up
   have := @fictionet_layer_ip.Counted.Ip.end_slot.up
   unfold fictionet_layer_ip.Ip.expire_key Ip.expire_key
@@ -79,6 +81,7 @@ theorem Ip.expire_key.down
   (now : Std.U64)  :
     Down (fictionet_layer_ip.Ip.expire_key memoryMemoryInst self key now) (Ip.expire_key memoryMemoryInst self key now) := by
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.find.down
+  have := @fictionet_layer_ip.Counted.Ip.expire.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.expired.down
   have := @fictionet_layer_ip.Counted.Ip.end_slot.down
   unfold fictionet_layer_ip.Ip.expire_key Ip.expire_key

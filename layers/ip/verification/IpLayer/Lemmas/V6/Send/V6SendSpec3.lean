@@ -69,13 +69,12 @@ structure V6SendPost
           host.icmp.len.val = host.icmp.count.val
       | some f => V6SentFrame c e4 e6 g4 g6 host to_ from_ x d0 d1 d2 room f
 
-/-- Full 3-piece specification of `v6.send` with universal MTU (`ConfigOk` + `e6 ≠ []`). -/
+/-- Full 3-piece specification of `v6.send` with universal MTU. -/
 theorem v6_send_spec_3
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : ConfigOk c e4 e6 g4 g6)
-    (he6_ne : e6 ≠ [])
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
       host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6)
     (hr6 : host.routes6_len = 0#usize)
@@ -93,7 +92,6 @@ theorem v6_send_spec_3
     ∃ (h' : _) (owe : Option StackBoundary.Frame),
       V6SendPost mem c e4 e6 g4 g6 host q to_ from_ msg x d0 d1 d2 room h' owe := by
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := haddr6
-  obtain ⟨hmtu1280, _⟩ := hostOf_mtu6_ge_1280 hok he6_ne
   have h40_hdr : v6.HEADER = 40#usize := IpEffect.v6_HEADER_eq
   have hmtu_usz : c.mtu.val ≤ Usize.max := by scalar_tac
   have hmtu_hi : c.mtu.val ≤ 65535 := (hostOf_mtu4_ge_576 hok).2
@@ -437,14 +435,15 @@ theorem v6_send_spec_3
       have henc_all_cfg : ∀ cfg6 : Ipv6Config, Ipv6Encodes cfg6 pk f.bytes := by
         intro cfg6
         obtain ⟨_, _, _, _, pk', henc', _⟩ := hhdr_gen cfg6
-        have hwalk_eq : ipv6Walk cfg6 f.bytes = ipv6Walk Ipv6Walk.C f.bytes := by
+        have hwalk_eq : ipv6Walk cfg6.withIpsec f.bytes = ipv6Walk Ipv6Walk.C.withIpsec f.bytes := by
           unfold ipv6Walk
           have hnot0 : v6NextHeader f.bytes ≠ nhHopByHop := by rw [hnh58_f]; decide
           simp only [hnot0, false_and, and_false, ↓reduceIte]
           conv_lhs => rw [walkChain.eq_def]
           conv_rhs => rw [walkChain.eq_def]
           simp [hnh58_f, nhIcmpv6, nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth]
-        have hmeq : ipv6Meaning cfg6 f.bytes = ipv6Meaning Ipv6Walk.C f.bytes := by unfold ipv6Meaning; rw [hwalk_eq]
+        have hmeq : ipv6Meaning cfg6.withIpsec f.bytes =
+            ipv6Meaning Ipv6Walk.C.withIpsec f.bytes := by unfold ipv6Meaning; rw [hwalk_eq]
         have hpk_eq : pk' = pk := Option.some.inj (henc'.2.2.1.symm.trans (hmeq.trans henc_c.2.2.1))
         subst hpk_eq; exact henc'
       refine ⟨{ host with icmp := icmp' }, some f,
@@ -505,7 +504,6 @@ theorem v6_send_spec
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : ConfigOk c e4 e6 g4 g6)
-    (he6_ne : e6 ≠ [])
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
       host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6)
     (hr6 : host.routes6_len = 0#usize)
@@ -527,7 +525,7 @@ theorem v6_send_spec
   have hemp_v : emp.val = [] := rfl
   have hemp_l : emp.length = 0 := rfl
   obtain ⟨h', owe, hsend⟩ :=
-    v6_send_spec_3 mem c e4 e6 g4 g6 host q hml hcfg hok he6_ne haddr6 hr6 howes hsz_ge hadd_cap
+    v6_send_spec_3 mem c e4 e6 g4 g6 host q hml hcfg hok haddr6 hr6 howes hsz_ge hadd_cap
       to_ from_ msg x d0 emp emp room hroom (by simpa [hemp_v] using hmsg_ok)
   exact ⟨h', owe,
     { send_ok := hsend.send_ok

@@ -195,8 +195,10 @@ structure IpInv0
   slotsFrozen : q.slots = s.reasm.count.val
   /-- `Ip::build` fixes it and no call changes it: the spec's reply ring is the Rust's. -/
   ringFrozen : q.ring = s.host.icmp.count.val
-  /-- The reassembly data room covers `EMTU_R` (the build check `data_max + 20 ≥ max 576 mtu`). -/
-  dataRoom : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20
+  /-- A slot holds a datagram of `EMTU_R` octets and, where IPv6 runs, a packet of 1500 octets
+  (RFC 8200 5), as `Ip::build` checks. -/
+  dataRoom : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20 ∧
+    (1280 ≤ c.mtu.val → 1460 ≤ s.reasm.data_max.val)
   /-- The formal reassembly capacity is backed by the native arena. -/
   reassemblyData4 : q.reassembly_data4 = some s.reasm.data_max.val
   /-- No reassembly in the table can leave without a timed event: none is finished or defective

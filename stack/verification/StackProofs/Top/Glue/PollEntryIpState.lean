@@ -98,7 +98,7 @@ theorem ipv4 (live : AtIp ip log calls q) (tick : U64)
       V4ArrivePost ipMem cfg v4 v6 g4 g6 ip q (callNow tick) ((hostRfc).clock log tick)
         link p a next := by
   obtain ⟨same, bound⟩ := live.time tick
-  obtain ⟨a, next, post⟩ := v4_arrive_spec ipMem cfg v4 v6 g4 g6 ip q live.inv
+  obtain ⟨a, next, post⟩ := v4_arrive_spec ipMem cfg v4 v6 g4 g6 ip q live.inv live.entries
     (live.inv.unfinished live.runs_init) _ _ same bound link p
   refine ⟨a, next, ?_, post⟩
   have empty : (ip.host.routes4_len != 0#usize) = false := by rw [live.inv.routes4Empty]; decide

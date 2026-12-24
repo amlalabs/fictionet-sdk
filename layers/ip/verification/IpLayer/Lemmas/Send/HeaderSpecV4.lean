@@ -838,7 +838,7 @@ theorem ipv6_built_bytes_ge (cfg : HostConfig) (req : Send) (fr : StackBoundary.
         v6Version fr.bytes = 6 := by
       by_contra hc; simp [hc] at hmean
     simp only [hcond, and_self, ↓reduceIte] at hmean
-    cases hw' : (ipv6Walk (protocolConfig6 cfg) fr.bytes).result with
+    cases hw' : (ipv6Walk (protocolConfig6 cfg).withIpsec fr.bytes).result with
     | error e => simp [hw'] at hmean
     | ok t' =>
       simp only [hw', Option.some.injEq] at hmean

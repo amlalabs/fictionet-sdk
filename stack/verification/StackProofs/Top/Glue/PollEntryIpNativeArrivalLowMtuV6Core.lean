@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpNativeStepSettings
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtu
 import IpLayer.Top.LaterClock
+import IpLayer.Top.EchoReply6
 
 /-! Core low-MTU (`68..575`) IPv6 arrival primitives directly on
 `IpNativeEvolvedInv` and `IpNativeEvolvedAt`:
@@ -177,6 +178,23 @@ theorem v6_parameter_step_of_e6_nil
   rw [hostOf_own6, he6] at hown
   cases hown
 
+/-- Below MTU 1280 the host holds no IPv6 address to answer an Echo Request to a group from. -/
+theorem v6_echo_eq_host_of_lt_1280
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (hlt : c.mtu.val < 1280)
+    (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
+    (group : multicast6 (natBytes 16 h.destination.val) = true) :
+    v6.echo (ipMem R MB) s.host h at_ req p = ok s.host := by
+  obtain ⟨source, run, held, -⟩ := IpLayerRoutes.source_for6_held hinv.addr6 hinv.sixLen h.source
+  cases source with
+  | none => exact (IpLayerTop.echo_reply6 (ipMem R MB) s.host h at_ req p run).1 (by simp [IpLayerTop.echoReplySource6, group])
+  | some own =>
+    obtain ⟨_, entry, -⟩ := held own rfl
+    rw [hinv.cfgOk.e6_nil_of_lt_1280 hlt] at entry
+    cases entry
+
 /-- Whenever `host.v6_len = 0#usize`, `v6.timed_out` on a gathering IPv6 slot
 always returns `ok host` unchanged. -/
 theorem v6_timed_out_eq_host_of_v6_len_zero
@@ -276,7 +294,7 @@ theorem IpNativeEvolvedInv.with_reasm_eq
   { hinv with
     pmax := hinv.pmax.frame rfl rfl rfl, routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
     reasm := ⟨rCfg, hrinv⟩, slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen
-    dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hdm]; exact hinv.dataRoom
+    dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20 ∧ (1280 ≤ c.mtu.val → 1460 ≤ r1.data_max.val); rw [hdm]; exact hinv.dataRoom
     reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hdm]; exact hinv.reassemblyData4
     sound := hsound, v4Live := hv4, holdNone := by show r1.holding = r1.count; rw [hhold, hcnt]; exact hinv.holdNone }
 

@@ -122,28 +122,6 @@ theorem runs_reasm_first_le_latest (H : Whole.Hosts) (ch : Whole.Choices) :
           · exact hnow_le
           · exact le_trans (ih (_, r0) hm0) hle_prev
           · exact le_trans (ih (_, r0) hm0) hle_prev)
-    | evictReasm4 now p link old =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, hq'⟩ := hstep
-      intro kr hmem
-      have hnow_le : now ≤ (Whole.whole H ch).latest (l0 ++ [.evictReasm4 now p link old]) := by
-        rw [latest_append, latest_singleton_some _ _ now rfl]; exact Nat.le_max_right _ _
-      rcases hq' with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
-        rw [hq1] at hmem
-        simp only [List.mem_append, List.mem_singleton] at hmem
-        rcases hmem with hmf | rfl
-        · exact le_trans (ih kr (List.mem_filter.mp hmf).1) hle_prev
-        · exact hnow_le)
-    | evictReasm6 now p g pos fld old =>
-      obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep
-      intro kr hmem
-      have hnow_le : now ≤ (Whole.whole H ch).latest (l0 ++ [.evictReasm6 now p g pos fld old]) := by
-        rw [latest_append, latest_singleton_some _ _ now rfl]; exact Nat.le_max_right _ _
-      rcases hq' with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
-        rw [hq1] at hmem
-        simp only [List.mem_append, List.mem_singleton] at hmem
-        rcases hmem with hmf | rfl
-        · exact le_trans (ih kr (List.mem_filter.mp hmf).1) hle_prev
-        · exact hnow_le)
     | discardOverlap4 _ _ _ =>
       obtain ⟨facts⟩ := step_discard_overlap4_facts hstep
       intro entry present
@@ -179,8 +157,14 @@ theorem runs_reasm_first_le_latest (H : Whole.Hosts) (ch : Whole.Choices) :
     | expireReasm6 _ _ _ =>
       obtain ⟨_, hf⟩ := step_expire_reasm6_facts hstep
       intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr (List.mem_filter.mp hm).1) hle_prev
+    | dropFull4 _ _ _ =>
+      have hf := step_drop_full4_facts hstep
+      intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr hm) hle_prev
     | recv4 _ _ _ =>
       have hf := step_recv4_facts hstep
+      intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr hm) hle_prev
+    | dropFull6 _ _ _ =>
+      obtain ⟨_, hf⟩ := step_drop_full6_facts hstep
       intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr hm) hle_prev
     | recv6 _ _ _ =>
       have hf := step_recv6_facts hstep
@@ -257,11 +241,7 @@ theorem reasmV6Inv_of_step {cfg : HostConfig} {ch : Whole.Choices}
     (hstep : Whole.Step cfg ch q ev q')
     (hnot6 : ∀ t p g pos fld, ev ≠ .frag6 t p g pos fld)
     (hinv6 : ReasmV6Inv cfg q.reasm) :
-    ReasmV6Inv cfg q'.reasm ∨
-      ∃ t p g pos fld old r', ev = .evictReasm6 t p g pos fld old ∧
-        q'.reasm = q.reasm.filter (fun e => decide (e.1 ≠ old)) ++
-          [(FictionetSpec.Ip.Host.Key.v6 (source6 p) (destination6 p) (fragId p pos), r')] ∧
-        ReasmV6Inv cfg (q.reasm.filter (fun e => decide (e.1 ≠ old))) :=
+    ReasmV6Inv cfg q'.reasm :=
   IpLayerV6.reasmV6Entries_of_step hstep hnot6 hinv6
 
 private theorem forall₂_append {α β : Type} {R : α → β → Prop}

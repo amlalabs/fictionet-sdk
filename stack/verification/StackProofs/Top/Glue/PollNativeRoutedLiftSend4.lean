@@ -40,6 +40,7 @@ structure NativeV4IcmpSendHopPost
   want_wake_eq : h'.want_wake = s.host.want_wake
   ident4_wake_eq : h'.ident4_wake = s.host.ident4_wake
   limit_eq : h'.limit = s.host.limit
+  limit4_eq : h'.limit4 = s.host.limit4
   last6_eq : h'.last6 = s.host.last6
   last6_until_eq : h'.last6_until = s.host.last6_until
   pmtu6_eq : h'.pmtu6 = s.host.pmtu6
@@ -147,7 +148,7 @@ theorem native_v4_icmp_send_hop
         unfold v4.send; dsimp only
         refine step_bindS4 hstep_len (step_bindS4 hadd_len ?_)
         simp only [hgt_mtu, ↓reduceIte]
-      now_eq := rfl, want_wake_eq := rfl, ident4_wake_eq := rfl, limit_eq := rfl
+      now_eq := rfl, want_wake_eq := rfl, ident4_wake_eq := rfl, limit_eq := rfl, limit4_eq := rfl
       last6_eq := rfl, last6_until_eq := rfl, pmtu6_eq := rfl, has_pmtu6_eq := rfl
       path_mtu_entries_eq := rfl, payload_max_eq := rfl, config_eq := rfl, redir_eq := rfl
       icmp_count_eq := rfl, icmp_len_le := by omega
@@ -166,7 +167,7 @@ theorem native_v4_icmp_send_hop
           refine step_bindS4 hstep_len (step_bindS4 hadd_len ?_)
           simp only [hgt_mtu, ↓reduceIte]
           exact step_bindS4 (by rw [hnh, hhop]) rfl
-        now_eq := rfl, want_wake_eq := rfl, ident4_wake_eq := rfl, limit_eq := rfl
+        now_eq := rfl, want_wake_eq := rfl, ident4_wake_eq := rfl, limit_eq := rfl, limit4_eq := rfl
         last6_eq := rfl, last6_until_eq := rfl, pmtu6_eq := rfl, has_pmtu6_eq := rfl
         path_mtu_entries_eq := rfl, payload_max_eq := rfl, config_eq := rfl, redir_eq := rfl
         icmp_count_eq := rfl, icmp_len_le := by omega
@@ -185,7 +186,7 @@ theorem native_v4_icmp_send_hop
             refine step_bindS4 (by rw [hnh, hhop]) ?_
             exact step_bindS4 hslot rfl
           now_eq := by rw [hh'_eq], want_wake_eq := by rw [hh'_eq], ident4_wake_eq := by rw [hh'_eq]
-          limit_eq := by rw [hh'_eq], last6_eq := by rw [hh'_eq], last6_until_eq := by rw [hh'_eq]
+          limit_eq := by rw [hh'_eq], limit4_eq := by rw [hh'_eq], last6_eq := by rw [hh'_eq], last6_until_eq := by rw [hh'_eq]
           pmtu6_eq := by rw [hh'_eq], has_pmtu6_eq := by rw [hh'_eq], path_mtu_entries_eq := by rw [hh'_eq]
           payload_max_eq := by rw [hh'_eq], config_eq := by rw [hh'_eq], redir_eq := by rw [hh'_eq]
           icmp_count_eq := by rw [hh'_eq], icmp_len_le := by rw [hh'_eq]; omega
@@ -305,7 +306,7 @@ theorem native_v4_icmp_send_hop
           ringFrozen := by show q.ring = icmp'.count.val; rw [hcnt_eq']; exact hinv.ringFrozen }
         refine ⟨{ s.host with icmp := icmp' }, [f], {
           run := ?_
-          now_eq := rfl, want_wake_eq := rfl, ident4_wake_eq := rfl, limit_eq := rfl
+          now_eq := rfl, want_wake_eq := rfl, ident4_wake_eq := rfl, limit_eq := rfl, limit4_eq := rfl
           last6_eq := rfl, last6_until_eq := rfl, pmtu6_eq := rfl, has_pmtu6_eq := rfl
           path_mtu_entries_eq := rfl, payload_max_eq := rfl, config_eq := rfl, redir_eq := rfl
           icmp_count_eq := hcnt_eq'

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.ControlArrivals
 import StackProofs.Top.Glue.PollNativeRoutedLiftBase
 import StackProofs.Top.Glue.PollEntryIpConfiguredV6Origin
 
@@ -10,7 +11,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private def routedTakesV6 (c : Config) (ev : IpNativeRoutedEv) : Prop :=
+/-- The event takes an IPv6 packet from the link. -/
+def routedTakesV6 (c : Config) (ev : IpNativeRoutedEv) : Prop :=
   ∃ p g, ipNativeRoutedBelow c ev = [.input (.ipv6 p g)]
 
 private theorem routed_step_reasm_entry
@@ -31,7 +33,8 @@ private theorem routed_step_reasm_entry
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step
       exact fun _ held => Or.inl (List.mem_filter.mp held).1
 
-private theorem routed_runs_v6_reasm_origin
+/-- A reassembly of IPv6 fragments is there after the record has taken an IPv6 packet. -/
+theorem routed_runs_v6_reasm_origin
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six : StartSix} {log : List IpNativeRoutedEv} {s : IpEvolvedState}
     (run : IpNativeRoutedRuns c e4 g4 g6 six log s) :
@@ -78,6 +81,98 @@ private theorem routed_runs_v6_transport_origin
       · obtain ⟨origin, member, took⟩ := routed_runs_v6_reasm_origin prior kr held key
         exact ⟨origin, List.mem_append_left _ member, took⟩
 
+private theorem routed_step_six_origin {c : Config} {s s' : IpEvolvedState} {e : IpNativeRoutedEv}
+    (step : IpNativeRoutedStep c s e s') {ev : Whole.Ev} (whole : StackAccept.wholeEvent e = some ev)
+    (six : aboutSix ev = true) : routedTakesV6 c e ∨ ∃ kr ∈ s.q.reasm, ∃ a b i, kr.1 = .v6 a b i := by
+  cases e with
+  | evolved e =>
+    replace step := step.1
+    cases e with
+    | normal e =>
+      cases whole
+      obtain ⟨⟨_, q, took, rfl⟩, -⟩ := step
+      have origin := hostStep_six_origin took six
+      exact origin
+    | routed e now sg4 sg6 =>
+      cases whole
+      obtain ⟨_, nonConfig, _, _, _, q, took, rfl⟩ := step
+      have origin := hostStep_six_origin ((Whole.hostStep_iff (H := .fixed _) nonConfig).2 took) six
+      exact origin
+    | taken e lookup address sg4 sg6 =>
+      cases whole
+      obtain ⟨_, nonConfig, _, _, _, _, q, took, rfl⟩ := step
+      cases error : sendsError6 ev with
+      | false =>
+        have origin := hostStep_six_origin
+          ((Whole.hostStep_iff (H := .fixed _) nonConfig).2 (takenStep_plain error took)) six
+        exact origin
+      | true =>
+        cases ev with
+        | reject6 => exact .inl ⟨_, _, rfl⟩
+        | completeReasmReject6 =>
+          obtain ⟨r, -, -, -, -, mem, key, -⟩ := took
+          exact .inr ⟨(_, r), mem, key⟩
+        | handBack6 => cases six
+        | _ => cases error
+    | routedWrap4 =>
+      cases whole
+      obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step
+      cases six
+    | routedWrap6 =>
+      cases whole
+      obtain ⟨_, _, _, _, rfl, _⟩ := step
+      cases six
+    | configuredReconfig6 =>
+      cases whole
+      obtain ⟨_, _, _, moved⟩ := step
+      rcases moved with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> cases six
+    | _ => cases whole
+  | _ => cases whole
+
+private theorem routed_runs_six_origin
+    {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {log : List IpNativeRoutedEv} {s : IpEvolvedState}
+    (run : IpNativeRoutedRuns c e4 g4 g6 six₀ log s) {e : IpNativeRoutedEv} (logged : e ∈ log)
+    {ev : Whole.Ev} (whole : StackAccept.wholeEvent e = some ev) (six : aboutSix ev = true) :
+    ∃ e ∈ log, routedTakesV6 c e := by
+  induction run with
+  | nil => cases logged
+  | @snoc before s s' last prior step ih =>
+    rcases List.mem_append.mp logged with earlier | current
+    · obtain ⟨origin, member, took⟩ := ih earlier
+      exact ⟨origin, List.mem_append_left _ member, took⟩
+    · cases List.mem_singleton.mp current
+      rcases routed_step_six_origin step whole six with took | ⟨kr, held, key⟩
+      · exact ⟨e, logged, took⟩
+      · obtain ⟨origin, member, took⟩ := routed_runs_v6_reasm_origin prior kr held key
+        exact ⟨origin, List.mem_append_left _ member, took⟩
+
+private theorem kept_taken_v6
+    {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six : StartSix} {log : List IpNativeRoutedEv} {h : List IpEv}
+    (kept : Kept (ipNativeRoutedRfc c e4 g4 g6 six) RfcFormIpReading.ipReading log h)
+    (taken : ∃ e ∈ log, routedTakesV6 c e) :
+    ∃ bytes mc, (Ev.below (ToIp.Packet (.Ipv6 bytes mc)) : IpEv) ∈ h := by
+  obtain ⟨e, member, p, g, took⟩ := taken
+  have input : Whole.Below.input (.ipv6 p g) ∈ log.flatMap (ipNativeRoutedRfc c e4 g4 g6 six).below :=
+    List.mem_flatMap.mpr ⟨e, member, by
+      change Whole.Below.input (.ipv6 p g) ∈ ipNativeRoutedBelow c e
+      rw [took]
+      exact List.mem_singleton_self _⟩
+  rw [kept.below] at input
+  exact mem_tookBelow_ipv6 [] h input
+
+/-- A record with an event about an IPv6 packet that came, or about the end of an IPv6 reassembly, has an
+IPv6 packet that came from below. -/
+theorem ipNativeRouted_kept_six_from_below
+    {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {log : List IpNativeRoutedEv} {h : List IpEv}
+    (kept : Kept (ipNativeRoutedRfc c e4 g4 g6 six₀) RfcFormIpReading.ipReading log h)
+    {e : IpNativeRoutedEv} (logged : e ∈ log) {ev : Whole.Ev} (whole : StackAccept.wholeEvent e = some ev)
+    (six : aboutSix ev = true) : ∃ bytes mc, (Ev.below (ToIp.Packet (.Ipv6 bytes mc)) : IpEv) ∈ h := by
+  obtain ⟨_, run⟩ := kept.allowed
+  exact kept_taken_v6 kept (routed_runs_six_origin run logged whole six)
+
 theorem ipNativeRouted_kept_v6_transport_from_below
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six : StartSix} {log : List IpNativeRoutedEv} {h : List IpEv}
@@ -88,15 +183,9 @@ theorem ipNativeRouted_kept_v6_transport_from_below
     ∃ bytes mc, (Ev.below (ToIp.Packet (.Ipv6 bytes mc)) : IpEv) ∈ h := by
   obtain ⟨pr', d, made, source⟩ := read_v6_transport kept.up handed v6
   obtain ⟨_, run⟩ := kept.allowed
-  obtain ⟨e, member, p, g, took⟩ := routed_runs_v6_transport_origin run source made
-  have input : Whole.Below.input (.ipv6 p g) ∈ log.flatMap (ipNativeRoutedRfc c e4 g4 g6 six).below :=
-    List.mem_flatMap.mpr ⟨e, member, by
-      change Whole.Below.input (.ipv6 p g) ∈ ipNativeRoutedBelow c e
-      rw [took]
-      exact List.mem_singleton_self _⟩
-  rw [kept.below] at input
-  exact mem_tookBelow_ipv6 [] h input
+  exact kept_taken_v6 kept (routed_runs_v6_transport_origin run source made)
 
+#print axioms ipNativeRouted_kept_six_from_below
 #print axioms ipNativeRouted_kept_v6_transport_from_below
 
 end StackGlue.Poll

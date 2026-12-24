@@ -78,6 +78,8 @@ theorem IpNativeUnifiedRel.set_acquiring4_step
   exact ⟨s', hSet, rfl, c, e4, e6, r4, r6, { st with q := q' }, { atSt with
     places := atSt.places.kept (by keeps_places), runs := hRuns', inv := hInv'
     kept := hKept'
+    control := atSt.control.step (atSt.step_normal (q' := q') (ev := .setAcquiring4 enabled) rfl (by simp [Whole.Ev.Reconfig]))
+    errors := atSt.errors_after
     now_eq := by
       show s.host.now.val = _
       rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩

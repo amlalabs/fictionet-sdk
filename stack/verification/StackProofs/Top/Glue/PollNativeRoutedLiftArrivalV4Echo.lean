@@ -25,8 +25,8 @@ private theorem echo_bind {α β : Type} {x : Result α} {a : α}
   rw [run, bind_ok, rest]
 
 /-- Native delivery of a validated Echo Request: it waits while a message is owed; or it is
-answered from the address asked; or the route that took that address in has ended, and
-nothing is sent. -/
+answered from the address asked, to a first hop of the answer's own path; or the route that took
+that address in has ended, and nothing is sent. -/
 theorem native_v4_deliver_echo_routed
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -60,7 +60,8 @@ theorem native_v4_deliver_echo_routed
             Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
                 (selectRoute4 r4 h.source host1.now) none) (takenFor4 host1 (wire p.val))) ipChoices state
               (.icmp4 t (wire p.val) (castOf link) .none action owe) { state with owed := state.owed ++ owe } ∧
-            IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { state with owed := state.owed ++ owe })) := by
+            IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { state with owed := state.owed ++ owe } ∧
+            RoutedOwe4 (hostTaking4 c e4 e6 g4 g6 host1 (wire p.val)) r4 r6 state.paths t owe)) := by
   let mem := ipMem R MB
   let t := max now.val s.host.now.val
   have hlen : (wire p.val).length = p.length := wire_length p.val
@@ -155,7 +156,8 @@ theorem native_v4_deliver_echo_routed
             Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
                 (selectRoute4 r4 h.source host1.now) none) (takenFor4 host1 (wire p.val))) ipChoices st
               (.icmp4 t (wire p.val) (castOf link) .none action owe) { st with owed := st.owed ++ owe } ∧
-            IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { st with owed := st.owed ++ owe }) := by
+            IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { st with owed := st.owed ++ owe } ∧
+            RoutedOwe4 (hostTaking4 c e4 e6 g4 g6 host1 (wire p.val)) r4 r6 st.paths t owe) := by
     intro hx st hinvx noStale room lower upper
     obtain ⟨eff, host1, ticks, clock, effVal, _, _, _, _, ring, redirect, beforeEcho⟩ :=
       native_routed_tick_and_set_now4 hinvx now
@@ -180,7 +182,8 @@ theorem native_v4_deliver_echo_routed
               (selectRoute4 r4 h.source host1.now) none) (takenFor4 host1 (wire p.val)))
             ipChoices t st.paths (wire p.val) (castOf link) act owe st.paths ∧
           Addressed4 (hostTaking4 c e4 e6 g4 g6 host1 (wire p.val)) (wire p.val) (castOf link) ∧
-          IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { st with owed := st.owed ++ owe }) := by
+          IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { st with owed := st.owed ++ owe } ∧
+          RoutedOwe4 (hostTaking4 c e4 e6 g4 g6 host1 (wire p.val)) r4 r6 st.paths t owe) := by
       cases sends : (ipAdmissionView host1).sends4 h.destination with
       | false =>
         exact ⟨host1, native_v4_echo_silent (s := s1) reads1 h _ p (by
@@ -195,11 +198,11 @@ theorem native_v4_deliver_echo_routed
           hcv ht8 hmean_echo t
         rw [same_] at outcome
         refine ⟨host', run, nowKept, redirKept, .inr ?_⟩
-        rcases outcome with ⟨full, _⟩ | ⟨act, owe, answer, inv⟩
+        rcases outcome with ⟨full, _⟩ | ⟨act, owe, answer, inv, routed⟩
         · change host1.icmp.len.val = host1.icmp.count.val at full
           rw [ring] at full
           exact absurd full (Nat.ne_of_lt room)
-        · exact ⟨act, owe, answer, addressed1, inv⟩
+        · exact ⟨act, owe, answer, addressed1, inv, atTime ▸ routed⟩
     have echoRun : echoK hx = ok (.Done, host') := by
       obtain ⟨clock0, host0, tick⟩ := host_tick_val mem hx now
       have assoc : ∀ {β : Type} (f : StackHost R MB → Result β),
@@ -217,7 +220,7 @@ theorem native_v4_deliver_echo_routed
       change (do let finish ← v4.echo mem host1 h { identifier := idU, sequence := sqU } p; ok (layer.Arrival.Done, finish)) = _
       rw [echoed, bind_tc_ok]
     refine ⟨host', echoRun, host1, atTime, nowKept, redirKept.trans redirect, beforeEcho, ?_⟩
-    refine result.imp_right fun ⟨act, owe, answer, addressed1, inv⟩ => ⟨act, owe, ?_, inv⟩
+    refine result.imp_right fun ⟨act, owe, answer, addressed1, inv, routed⟩ => ⟨act, owe, ?_, inv, routed⟩
     have recv : RecvIcmp4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
         (selectRoute4 r4 h.source host1.now) none) (takenFor4 host1 (wire p.val))) (wire p.val) (castOf link) .none := by
       refine RecvIcmp4QuotedFields.none_of fun quoted => ?_

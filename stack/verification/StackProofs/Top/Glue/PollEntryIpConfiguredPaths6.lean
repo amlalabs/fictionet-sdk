@@ -30,10 +30,12 @@ theorem ConfiguredPaths.strip6 {c c' : Config} (router : c'.gateway4 = c.gateway
     rw [strip6_route _ _ rfl]
     exact h.inForce rs rd rt rg hr
 
-private def only6 (paths : HostPaths) : HostPaths :=
+/-- The path table without its IPv4 entries. -/
+def only6 (paths : HostPaths) : HostPaths :=
   { paths with routes := paths.routes.filter (fun e => e.key.ipv6) }
 
-private theorem only6_route (paths : HostPaths) (k : PathKey) (six : k.ipv6 = true) :
+/-- An IPv6 path has the same cached entry without the IPv4 ones. -/
+theorem only6_route (paths : HostPaths) (k : PathKey) (six : k.ipv6 = true) :
     (only6 paths).route k = paths.route k := by
   unfold only6 HostPaths.route
   rw [List.find?_filter]

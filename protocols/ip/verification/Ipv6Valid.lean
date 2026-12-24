@@ -69,7 +69,7 @@ theorem ipv6_datagram_decode (p : Slice U8) :
     | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
     | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
     | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
-    | IpsecMalformed _ | JumboMalformed _ =>
+    | IpsecMalformed _ _ | JumboMalformed _ =>
       exact ⟨fun _ => ⟨_, rfl⟩, fun v _ => absurd hr.1 (v _)⟩
 
 end Ipv6Valid
