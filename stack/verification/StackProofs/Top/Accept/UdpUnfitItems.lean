@@ -11,7 +11,8 @@ the program, no accepted datagram and no error of a socket.
 
 Nothing here is a clause of the whole-stack statement. -/
 
-open Aeneas.Std StackGlue.Poll
+open Aeneas Aeneas.Std
+open StackGlue.Poll
 
 set_option autoImplicit false
 
@@ -44,7 +45,7 @@ theorem errorsOn (slot : Usize) : errorsOn slot (passedIn items) = [] :=
   List.filterMap_eq_nil_iff.mpr fun e here => by cases unfit.passed e here <;> rfl
 
 theorem noCall : NoUdpCall (ordinaryIn items) :=
-  ⟨fun _ here => (nomatch unfit.ordinary _ here), fun _ here => nomatch unfit.ordinary _ here⟩
+  ⟨fun _ here => (nomatch unfit.ordinary _ here), fun _ here => (nomatch unfit.ordinary _ here)⟩
 
 theorem udpCalls_append (log : List UdpItem) : udpCalls (ordinaryIn (log ++ items)) = udpCalls (ordinaryIn log) := by
   rw [ordinaryIn_append, unfit.noCall.udpCalls_append]
