@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowAsLog.NotGivenUp
 import TcpLayer.Lemmas.RowAsLog.OpenRow
 import TcpLayer.Top.Calls.RowAsLog
 import TcpLayer.Top.Calls.RowStatusClosed
@@ -13,6 +14,7 @@ open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls Machines.Storage
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin TcpLayerAcceptance TcpLayerRowAsLog
+open TcpLayerTopHandshakeArriveDispatch
 open fictionet_interface_streams.tcp (TcpName)
 
 set_option autoImplicit false
@@ -280,17 +282,11 @@ theorem no_peerSyn_of_start {a : Agreed} {p : List Event} (start : phase a p = .
 
 theorem peerSyn_of_synReceived {a : Agreed} {p : List Event} (sr : phase a p = .synReceived) :
     (peerSyn p).isSome = true := by
-  unfold phase at sr
-  cases syn : (peerSyn p).isSome
-  · rw [syn] at sr; split at sr <;> cases sr
-  · rfl
+  grind [phase, established]
 
 theorem peerSyn_of_synchronized {a : Agreed} {p : List Event} (sync : phase a p = .synchronized) :
     (peerSyn p).isSome = true := by
-  unfold phase at sync
-  cases syn : (peerSyn p).isSome
-  · rw [syn] at sync; split at sync <;> cases sync
-  · rfl
+  grind [phase, established]
 
 theorem activeCall_of_activeOpen {log : List (Ev Msg)} (active : activeOpen log = true) :
     (entries log).any (fun | .user _ (.openActive _ _ _) => true | _ => false) = true := by
@@ -355,7 +351,7 @@ theorem row_wf_of_rel (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
   obtain ⟨_, _, rows, -⟩ := base.witness
   have sl := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
   have wf := rows.rows.slot_wf slot row sl
-  exact ⟨wf.send_ring, wf.recv_ring, wf.send_storage⟩
+  exact ⟨wf.send_ring, wf.recv_ring, wf.send_storage.ge⟩
 
 end CoreFacts
 
