@@ -414,7 +414,7 @@ theorem reasm6_delivers_rfc
       ∃ pr pos, Accepted6 host full pr pos ∧
         pr ≠ 58 ∧ pr ≠ 50 ∧ pr ≠ 51 ∧ host.upper6 pr = true) :
     ∃ s' pr dg,
-      v6.reassembled mem s now atIdx = ok (.Held, s') ∧
+      v6.reassembled mem s now atIdx = ok ((.Held, none), s') ∧
       Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held mem s' =
         ok (some (.Upward (.Transport pr dg))) ∧
       Ipv6Reassembly false fs (RfcFormIpReading.ipWire dg.packet.val) := by

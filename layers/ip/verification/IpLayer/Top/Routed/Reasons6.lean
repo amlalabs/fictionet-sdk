@@ -84,7 +84,7 @@ def Reasoned6 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Pro
     | .completeReasm6 k full _ .none =>
         Silent6 cfg (released st.q k) st.q.aged full ∨ SmallSlot6 cfg (released st.q k) full ∨ IpsecEnd6 cfg full
     | .expireReasm6 now k none => ∃ r, (k, r) ∈ st.q.reasm ∧ QuietEnd6 (st.hostConfig c₀) st.routes4 st.routes6 st.q now r
-    | .icmp6 _ p .. | .completeReasmIcmp6 _ _ p .. => told p
+    | .completeReasmFrag6 _ _ p .. | .icmp6 _ p .. | .completeReasmIcmp6 _ _ p .. => told p
     | _ => told []
 
 /-- Each message the event `e` makes owed goes to a first hop of its own path, at the time of the event or of the

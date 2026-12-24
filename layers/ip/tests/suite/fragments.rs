@@ -948,21 +948,213 @@ fn ipv6_options_that_end_the_packet_in_silence() {
     }
 }
 
-/// A packet put together from fragments may hold another Fragment header.
-/// One of its first fragment, with more to come, is dropped: nothing goes
-/// up, nothing is sent, and no reassembly is left open.
+/// The Fragment header and the data of a fragment of a UDP datagram.
+fn piece6(id: u32, offset: u16, more: bool, data: &[u8]) -> Vec<u8> {
+    frag6(id, offset, more, 17, data)[40..].to_vec()
+}
+
+/// Sends the packet whose payload, a fragment, is `payload`: whole at depth
+/// zero, else in two fragments, each of them sent so one level less deep.
+/// The first holds the headers up to the UDP header, when `payload` is
+/// long enough. The identifications are 20 and the depth. Answers whether the last arrival
+/// made the layer hold a unit.
+fn send_nested(l: &mut Layer4, now: u64, depth: u32, payload: &[u8]) -> bool {
+    if depth == 0 {
+        let p = v6(44, YOU6, ME6, payload);
+        return match l.arrive(now, v6in(&p)) {
+            Arrival::Held => true,
+            Arrival::Done => false,
+            other => panic!("held or done, not {other:?}"),
+        };
+    }
+    let cut = (payload.len() / 16) * 8;
+    let first = frag6(20 + depth, 0, true, 44, &payload[..cut]);
+    let last = frag6(20 + depth, (cut / 8) as u16, false, 44, &payload[cut..]);
+    assert!(!send_nested(l, now, depth - 1, &first[40..]));
+    send_nested(l, now, depth - 1, &last[40..])
+}
+
+/// A UDP datagram of 1024 octets, from port 4096 to 53.
+fn udp1024() -> Vec<u8> {
+    let mut udp = vec![0x10, 0x00, 0x00, 0x35, 4, 0, 0, 0];
+    udp.extend_from_slice(&counting(1016));
+    udp
+}
+
+/// RFC 8200 section 4.1: "IPv6 nodes must accept and attempt to process
+/// extension headers in any order and occurring any number of times in the
+/// same packet". A packet put together from fragments that is a fragment
+/// itself is kept as one, in either order and at any depth.
 #[test]
-fn a_completed_ipv6_packet_that_is_a_fragment_is_dropped_in_silence() {
-    let inner = |more: u8| [&[17, 0, 0, more, 0, 0, 0, 9][..], &[0; 16]].concat();
-    assert!(dropped_in_silence(44, &inner(1), Some(16)));
-    assert!(
-        !dropped_in_silence(44, &inner(1), None),
-        "whole, it is kept"
-    );
-    assert!(
-        !dropped_in_silence(44, &inner(0), Some(16)),
-        "atomic, it goes up"
-    );
+fn a_completed_ipv6_packet_that_is_a_fragment_is_kept_as_one() {
+    let udp = udp1024();
+    for depth in 0..=3 {
+        for cut in [200, 512, 824] {
+            let first = piece6(9, 0, true, &udp[..cut]);
+            let last = piece6(9, (cut / 8) as u16, false, &udp[cut..]);
+            for [one, other] in [[&first, &last], [&last, &first]] {
+                let mut l = ip();
+                assert!(!send_nested(&mut l, 0, depth, one));
+                let used = l.reasm.slots.iter().filter(|s| s.phase != Phase::Free);
+                assert_eq!(used.count(), 1, "one reassembly is open");
+                assert!(
+                    send_nested(&mut l, 0, depth, other),
+                    "depth {depth}, cut at {cut}"
+                );
+                assert_eq!(l.reasm.held(), v6(17, YOU6, ME6, &udp));
+                l.release(0, None);
+                assert!(l.reasm.slots.iter().all(|s| s.phase == Phase::Free));
+                assert!(drain(&mut l, 60_000).is_empty());
+            }
+        }
+    }
+}
+
+/// A transport that refuses a packet put together from fragments leaves the
+/// layer as if it had refused the same packet come whole: the same message is
+/// owed, and the slot is free.
+#[test]
+fn refusing_a_packet_from_fragments_is_refusing_a_whole_one() {
+    let udp = udp1024();
+    let layer = |payload: &[u8]| {
+        let mut l = ip();
+        assert!(send_nested(&mut l, 0, 1, payload));
+        l
+    };
+    let payload = piece6(9, 0, false, &udp);
+    let kept = layer(&payload);
+    let (protocol, d) = transport(kept.held());
+    let refusal = |port: bool| {
+        if port {
+            PairRefusal::Refused(PortUnreachable { datagram: d })
+        } else {
+            PairRefusal::Neither(Up::Upward(Upward::Transport { protocol, d }))
+        }
+    };
+    for (port, message) in [(false, (4, 1)), (true, (1, 4))] {
+        for now in [0, 5_000] {
+            let mut fragments = layer(&payload);
+            let answer = fragments.held_refused(refusal(port));
+            fragments.release(now, Some(answer));
+            let mut whole = layer(&payload);
+            whole.release(now, None);
+            whole.refused(now, refusal(port));
+            let out = drain(&mut fragments, now);
+            assert_eq!(out.len(), 1);
+            assert_eq!((out[0][40], out[0][41]), message);
+            assert_eq!(out, drain(&mut whole, now));
+            for l in [&fragments, &whole] {
+                assert!(l.reasm.slots.iter().all(|s| s.phase == Phase::Free));
+            }
+        }
+    }
+}
+
+/// The reassembly that made the fragment is over, so the fragment may have
+/// its identification.
+#[test]
+fn a_fragment_made_from_fragments_may_have_their_identification() {
+    let udp = udp1024();
+    let mut l = ip();
+    assert!(!send_nested(&mut l, 0, 1, &piece6(21, 0, true, &udp[..40])));
+    assert!(send_nested(&mut l, 0, 0, &piece6(21, 5, false, &udp[40..])));
+    assert_eq!(l.reasm.held(), v6(17, YOU6, ME6, &udp));
+}
+
+/// A fragment made from fragments starts a new datagram: the reassemblies
+/// whose deadline has come end first, as for one that comes whole.
+#[test]
+fn a_fragment_made_from_fragments_ends_the_expired_reassemblies() {
+    for id in [9, 21] {
+        let mut l = ip();
+        let old = frag6(7, 0, true, 17, &[5; 16]);
+        assert!(done(l.arrive(0, v6in(&old))));
+        let payload = piece6(id, 0, true, &[6; 64]);
+        let first = frag6(21, 0, true, 44, &payload[..32]);
+        let last = frag6(21, 4, false, 44, &payload[32..]);
+        assert!(done(l.arrive(1_000, v6in(&first))));
+        assert!(done(l.arrive(60_500, v6in(&last))));
+        let open = l.reasm.slots.iter().filter(|s| s.phase == Phase::Gathering);
+        assert_eq!(open.count(), 1, "identification {id}");
+        let out = drain(&mut l, 60_500);
+        assert_eq!(out.len(), 1);
+        assert_eq!(&out[0][48..], &old[..]);
+    }
+}
+
+/// The 60 seconds of the inner datagram run from when its fragment was put
+/// together, and the Time Exceeded quotes that fragment (RFC 8200 section 4.5).
+#[test]
+fn a_fragment_made_from_fragments_times_out_with_its_message() {
+    let mut l = ip();
+    let data = [5; 16];
+    let payload = piece6(9, 0, true, &data);
+    assert!(done(
+        l.arrive(0, v6in(&frag6(14, 0, true, 44, &payload[..16])))
+    ));
+    let last = frag6(14, 2, false, 44, &payload[16..]);
+    assert!(done(l.arrive(1_000, v6in(&last))));
+    assert!(drain(&mut l, 60_999).is_empty());
+    let out = drain(&mut l, 61_000);
+    assert_eq!(out.len(), 1);
+    assert_eq!((out[0][40], out[0][41]), (3, 1));
+    assert_eq!(&out[0][48..], frag6(9, 0, true, 17, &data));
+    assert!(l.reasm.slots.iter().all(|s| s.phase == Phase::Free));
+}
+
+/// The reassembly that makes the fragment is over when the fragment is kept,
+/// so its place in a full table is free for it. The other datagrams stay, and
+/// a new one finds the table full.
+#[test]
+fn a_fragment_made_from_fragments_has_a_place_in_a_full_table() {
+    let part = |id: u8, last: bool| frag6(u32::from(id), u16::from(last), !last, 17, &[id; 8]);
+    let udp = udp1024();
+    let first = piece6(9, 0, true, &udp[..40]);
+    let last = piece6(9, 5, false, &udp[40..]);
+    for [one, other] in [[&first, &last], [&last, &first]] {
+        let mut l = ip();
+        for id in 1..=3 {
+            assert!(done(l.arrive(0, v6in(&part(id, false)))));
+        }
+        assert!(!send_nested(&mut l, 0, 1, one));
+        assert!(done(l.arrive(0, v6in(&part(4, false)))));
+        assert!(done(l.arrive(0, v6in(&part(4, true)))), "the table is full");
+        assert!(send_nested(&mut l, 0, 0, other));
+        assert_eq!(l.reasm.held(), v6(17, YOU6, ME6, &udp));
+        l.release(0, None);
+        for id in 1..=3 {
+            held(l.arrive(0, v6in(&part(id, true))));
+            assert_eq!(l.reasm.held()[40..], [id; 16]);
+            l.release(0, None);
+        }
+    }
+}
+
+/// A fragment made from fragments is dropped for the reasons of one that
+/// comes whole: its Fragment header past the 128 octets of headers a slot
+/// holds, or an overlap (RFC 5722).
+#[test]
+fn a_fragment_made_from_fragments_is_dropped_for_the_reasons_of_a_whole_one() {
+    // Option 0x1e is unknown and skipped.
+    let behind_options = |units: u8| {
+        let mut body = vec![0; usize::from(units) * 8 + 8];
+        body[..4].copy_from_slice(&[44, units, 0x1e, units * 8 + 4]);
+        body.extend_from_slice(&piece6(9, 0, true, &[0; 16]));
+        body
+    };
+    for cut in [None, Some(112)] {
+        assert!(!dropped_in_silence(60, &behind_options(10), cut), "at 128");
+        assert!(dropped_in_silence(60, &behind_options(11), cut), "at 136");
+    }
+    for depth in [0, 1] {
+        let mut l = ip();
+        for (offset, more) in [(0, true), (1, true), (9, false)] {
+            let overlapping = piece6(9, offset, more, &[1; 64]);
+            assert!(!send_nested(&mut l, 0, depth, &overlapping));
+        }
+        assert!(drain(&mut l, 60_000).is_empty(), "no message");
+        assert!(l.reasm.slots.iter().all(|s| s.phase == Phase::Free));
+    }
 }
 
 #[test]

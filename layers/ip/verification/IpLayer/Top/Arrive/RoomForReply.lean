@@ -75,9 +75,27 @@ private theorem path_of_input {H : Whole.Hosts} {hc : HostConfig} {q : Whole.Sta
     (taken : (Whole.whole H ipChoices).below ev = [x]) : SilentForPath hc q ev := by
   cases ev <;> first | exact trivial | cases taken
 
-private theorem answers_of_silent {ev : Whole.Ev} {t : Nat}
-    (silent : (∃ keep4 keep6, ev = .age t keep4 keep6) ∨ ∃ f, ev = .outTooBig t f) : ¬ LeavesUnanswered ev := by
-  rcases silent with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ <;> exact id
+/-- The event takes nothing from another layer, gives it nothing, happens at `t` and leaves no request unanswered. -/
+private structure SilentAt (H : Whole.Hosts) (t : Nat) (e : Whole.Ev) : Prop where
+  below : (Whole.whole H ipChoices).below e = []
+  above : (Whole.whole H ipChoices).above e = []
+  up : (Whole.whole H ipChoices).up e = []
+  down : (Whole.whole H ipChoices).down e = []
+  time : (Whole.whole H ipChoices).time e = some t
+  answered : ¬ LeavesUnanswered e
+
+private theorem silent_of_aged {H : Whole.Hosts} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+    {g6 : List U128} {t : Nat} {q1 qa : Whole.State} {ag : List Whole.Ev} (aged : SilentRun6 c e4 e6 g4 g6 t q1 ag qa) :
+    ∀ e ∈ ag, SilentAt H t e := fun e inside => by
+  obtain ⟨below, above, up, down, time, kind⟩ := aged.silent e inside
+  exact {
+    below, above, up, down, time
+    answered := by rcases kind with ⟨_, _, rfl⟩ | ⟨⟨_, rfl⟩, _⟩ <;> exact id }
+
+private theorem silent_of_turns {H : Whole.Hosts} {hc : HostConfig} {t : Nat} {q1 qn : Whole.State} {es : List Whole.Ev}
+    (turns : Turns6 hc ipChoices t q1 es qn) : ∀ e ∈ es, SilentAt H t e := fun e inside => by
+  rcases turns.events e inside with ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ | ⟨_, _, _, _, _, rfl⟩ <;>
+    exact { below := rfl, above := rfl, up := rfl, down := rfl, time := rfl, answered := id }
 
 /-- No reassembly of `q` is finished. -/
 private def Unfinished (q : Whole.State) : Prop := ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z
@@ -96,6 +114,9 @@ private theorem unfinished_step {H : Whole.Hosts} {hc : HostConfig} {q q' : Whol
   case completeReasmIcmp6 =>
     obtain ⟨facts⟩ := step_complete_reasm_icmp6_facts step
     exact absurd ⟨_, _, facts.finished⟩ (none_ _ facts.mem)
+  case completeReasmFrag6 =>
+    obtain ⟨_, _, _, _, _, mem, _, _, _, finished, _⟩ := step
+    exact absurd ⟨_, _, finished⟩ (none_ _ mem)
   case completeReasmReject6 => obtain ⟨facts⟩ := step_complete_reasm_reject6_facts step; exact ⟨id, fewer (by rw [facts.state_eq])⟩
   case expireReasm4 => obtain ⟨_, facts⟩ := step_expire_reasm4_facts step; exact ⟨id, fewer (by rw [facts.state_eq])⟩
   case expireReasm6 => obtain ⟨_, facts⟩ := step_expire_reasm6_facts step; exact ⟨id, fewer (by rw [facts.state_eq])⟩
@@ -163,7 +184,7 @@ theorem arrive_makes_room {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
   have unfinished : Unfinished q := hinv.unfinished hrun
   generalize (Whole.whole H ipChoices).clock l now = t at hclk ⊢
   -- The events `pre`, the packet's own `ev`, and what comes after it.
-  have joined {pre ag : List Whole.Ev} {q0 q1 qa q2 : Whole.State} {ev ev2 : Whole.Ev} {drops : List StackBoundary.Frame}
+  have joined {pre ag : List Whole.Ev} {q0 q1 qa q2 : Whole.State} {ev ev2 : Whole.Ev}
       (hpre : Machines.Rfc.Runs (· = q) (Whole.HostStep H ipChoices) pre q0) (host0 : HostIs H q0 (hostOf c e4 e6 g4 g6))
       (preIo : ∀ e ∈ pre, (Whole.whole H ipChoices).below e = [] ∧ (Whole.whole H ipChoices).above e = [] ∧
         (Whole.whole H ipChoices).up e = [] ∧ (Whole.whole H ipChoices).down e = [] ∧ (Whole.whole H ipChoices).time e = some t)
@@ -172,29 +193,30 @@ theorem arrive_makes_room {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
       (habv : (Whole.whole H ipChoices).above ev = []) (hup : (Whole.whole H ipChoices).up ev = [])
       (hdown : (Whole.whole H ipChoices).down ev = [])
       (htm : (Whole.whole H ipChoices).time ev = none ∨ (Whole.whole H ipChoices).time ev = some t)
-      (aged : SilentRun6 c e4 e6 g4 g6 t q1 ag qa)
-      (room : RoomMade (hostOf c e4 e6 g4 g6) t c.path_mtu_expiry_ms.2 { qa with owed := q1.owed } drops qa.owed
-        (RingRefuses (hostOf c e4 e6 g4 g6) qa ev2))
+      (middle : Machines.Rfc.Runs (· = q1) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) ag qa)
+      (silent : ∀ e ∈ ag, SilentAt H t e)
       (step2 : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qa ev2 q2)
       (hbel2 : (Whole.whole H ipChoices).below ev2 = []) (habv2 : (Whole.whole H ipChoices).above ev2 = [])
       (hup2 : (Whole.whole H ipChoices).up ev2 = []) (hdown2 : (Whole.whole H ipChoices).down ev2 = [])
       (path : SilentForPath (hostOf c e4 e6 g4 g6) qa ev2)
-      (htm2 : (Whole.whole H ipChoices).time ev2 = none ∨ (Whole.whole H ipChoices).time ev2 = some t) :
+      (htm2 : (Whole.whole H ipChoices).time ev2 = none ∨ (Whole.whole H ipChoices).time ev2 = some t)
+      (fits : RingRefuses (hostOf c e4 e6 g4 g6) qa ev2 → ∀ f rest, q2.owed = f :: rest →
+        outgrown (q2.cfg6 (hostOf c e4 e6 g4 g6)) (countingAt t c.path_mtu_expiry_ms.2 q2).paths f = false) :
       TakesWithRoom H (hostOf c e4 e6 g4 g6) c.path_mtu_expiry_ms.2 t input q (pre ++ [ev] ++ ag) qa ev2 q2 := by
     obtain ⟨run1, host1⟩ := runs_snoc_nr hpre host0 step (Whole.not_reconfig_of_below_input hbel)
       (Whole.not_setsHost_of_above_nil habv)
-    obtain ⟨runA, hostA⟩ := runs_append_steps run1 host1 aged.runs
-      (fun e inside => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (aged.silent e inside).1 (aged.silent e inside).2.1)
-      (fun e inside => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (aged.silent e inside).2.1)
+    obtain ⟨runA, hostA⟩ := runs_append_steps run1 host1 middle
+      (fun e inside => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (silent e inside).below (silent e inside).above)
+      (fun e inside => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (silent e inside).above)
     have preBelow : pre.flatMap (Whole.whole H ipChoices).below = [] := List.flatMap_eq_nil_iff.mpr fun e i => (preIo e i).1
     have preAbove : pre.flatMap (Whole.whole H ipChoices).above = [] := List.flatMap_eq_nil_iff.mpr fun e i => (preIo e i).2.1
     have preUp : pre.flatMap (Whole.whole H ipChoices).up = [] := List.flatMap_eq_nil_iff.mpr fun e i => (preIo e i).2.2.1
     have preDown : pre.flatMap (Whole.whole H ipChoices).down = [] := List.flatMap_eq_nil_iff.mpr fun e i => (preIo e i).2.2.2.1
-    have agBelow : ag.flatMap (Whole.whole H ipChoices).below = [] := List.flatMap_eq_nil_iff.mpr fun e i => (aged.silent e i).1
-    have agAbove : ag.flatMap (Whole.whole H ipChoices).above = [] := List.flatMap_eq_nil_iff.mpr fun e i => (aged.silent e i).2.1
-    have agDown : ag.flatMap (Whole.whole H ipChoices).down = [] := List.flatMap_eq_nil_iff.mpr fun e i => (aged.silent e i).2.2.2.1
-    have agUp : ag.flatMap (Whole.whole H ipChoices).up = [] := List.flatMap_eq_nil_iff.mpr fun e i => (aged.silent e i).2.2.1
-    have agTime (e : Whole.Ev) (i : e ∈ ag) : (Whole.whole H ipChoices).time e = some t := (aged.silent e i).2.2.2.2.1
+    have agBelow : ag.flatMap (Whole.whole H ipChoices).below = [] := List.flatMap_eq_nil_iff.mpr fun e i => (silent e i).below
+    have agAbove : ag.flatMap (Whole.whole H ipChoices).above = [] := List.flatMap_eq_nil_iff.mpr fun e i => (silent e i).above
+    have agDown : ag.flatMap (Whole.whole H ipChoices).down = [] := List.flatMap_eq_nil_iff.mpr fun e i => (silent e i).down
+    have agUp : ag.flatMap (Whole.whole H ipChoices).up = [] := List.flatMap_eq_nil_iff.mpr fun e i => (silent e i).up
+    have agTime (e : Whole.Ev) (i : e ∈ ag) : (Whole.whole H ipChoices).time e = some t := (silent e i).time
     exact {
       runs := runA
       last := (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil hbel2 habv2)).2 (by rw [hostA.now]; exact step2)
@@ -218,9 +240,9 @@ theorem arrive_makes_room {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
         rcases inside with (i | rfl) | i
         · exact (unfinished_runs hpre unfinished preIo).1 e i
         · exact answers_of_input hbel
-        · exact answers_of_silent ((aged.silent e i).2.2.2.2.2.imp_right (·.1))
+        · exact (silent e i).answered
       path := path
-      fits := fits_after_drop step2 room }
+      fits := fits }
   -- The packet's own event is the last.
   have alone {pre : List Whole.Ev} {q0 q1 : Whole.State} {ev : Whole.Ev}
       (hpre : Machines.Rfc.Runs (· = q) (Whole.HostStep H ipChoices) pre q0) (host0 : HostIs H q0 (hostOf c e4 e6 g4 g6))
@@ -261,12 +283,13 @@ theorem arrive_makes_room {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
     rw [List.nil_append] at hpre
     rcases after.outcome with ⟨-, -, whole, -⟩ | ⟨ev, q1, step, hbel, habv, hdown, htm, body⟩
     · exact absurd whole fragment
-    · rcases body with ⟨-, hup, ⟨inv', -, -⟩ | ⟨drops, left, ev2, q2, -, room, step2, hbel2, habv2, hup2, hdown2, htm2, inv2, -, -, path⟩⟩ |
+    · rcases body with ⟨-, hup, ⟨inv', -, -⟩ | ⟨drops, left, ev2, q2, -, room, step2, hbel2, habv2, hup2, hdown2, htm2, inv2, -, -, path, -⟩⟩ |
         ⟨_, _, no, _⟩ | ⟨no, _⟩
       · exact ⟨pre, q0, ev, q1, alone hpre host0 io step hbel habv hup hdown (htm.imp (·.1) (·.1)), inv'⟩
       · have aged := SilentRun6.nil.drops (t := t) room room.full
         exact ⟨_, _, ev2, q2,
-          joined hpre host0 io step hbel habv hup hdown (htm.imp (·.1) (·.1)) aged room step2 hbel2 habv2 hup2 hdown2 path htm2, inv2⟩
+          joined hpre host0 io step hbel habv hup hdown (htm.imp (·.1) (·.1)) aged.runs (silent_of_aged aged) step2 hbel2 habv2
+            hup2 hdown2 path htm2 (fits_after_drop step2 room), inv2⟩
       · cases no
       · cases no
   | Ipv6 p group =>
@@ -283,13 +306,30 @@ theorem arrive_makes_room {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
         (Machines.Rfc.Runs.nil (init := (· = q)) rfl)
       rw [List.nil_append] at hpre
       rw [castIs] at hbel
-      rcases body with ⟨-, hup, ⟨inv', -, -⟩ | ⟨ag, qa, ev2, q2, -, aged, step2, hbel2, habv2, hup2, hdown2, htm2, inv2, -, -, path⟩⟩ |
-        ⟨_, _, no, _⟩ | ⟨no, _⟩
+      rcases body with ⟨hup, ⟨-, inv', -, -⟩ | ⟨-, es, qn, turns, ends⟩⟩ | ⟨_, _, no, _⟩
       · exact ⟨pre, q0, ev, q1, alone hpre host0 io step hbel habv hup hdown (htm.imp (·.1) (·.1)), inv'⟩
-      · obtain ⟨drops, room⟩ := aged.room
-        exact ⟨_, qa, ev2, q2,
-          joined hpre host0 io step hbel habv hup hdown (htm.imp (·.1) (·.1)) aged.toSilentRun6 room step2 hbel2 habv2 hup2 hdown2 path htm2, inv2⟩
-      · cases no
+      · rcases ends with ⟨-, inv', -, -⟩ | ⟨-, ag, qa, ev2, q2, aged, ends⟩ | ⟨no, _⟩
+        · -- the fragment waits: the last turn is the last event
+          obtain ⟨runs, events⟩ := turns
+          have all := silent_of_turns (H := H) ⟨runs, events⟩
+          cases runs with
+          | nil start =>
+            subst start
+            exact ⟨pre, q0, ev, _, alone hpre host0 io step hbel habv hup hdown (htm.imp (·.1) (·.1)), inv'⟩
+          | @snoc es' mid _ e before last =>
+            have quiet := all e (List.mem_append_right _ List.mem_cons_self)
+            have kind := events e (List.mem_append_right _ List.mem_cons_self)
+            refine ⟨_, mid, e, qn, joined hpre host0 io step hbel habv hup hdown (htm.imp (·.1) (·.1)) before
+              (fun x i => all x (List.mem_append_left _ i)) last quiet.below quiet.above quiet.up quiet.down ?_
+              (.inr quiet.time) (fun refused => ?_), inv'⟩
+            · rcases kind with ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ | ⟨_, _, _, _, _, rfl⟩ <;> exact trivial
+            · rcases kind with ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ | ⟨_, _, _, _, _, rfl⟩ <;> exact refused.elim
+        · obtain ⟨drops, room⟩ := aged.room
+          exact ⟨_, qa, ev2, q2, joined hpre host0 io step hbel habv hup hdown (htm.imp (·.1) (·.1))
+            (IpLayerExpire.runs_append turns.runs aged.runs)
+            (fun e i => (List.mem_append.mp i).elim (silent_of_turns turns e) (silent_of_aged aged.toSilentRun6 e))
+            ends.step ends.below ends.above ends.up ends.down ends.silent ends.time (fits_after_drop ends.step room), ends.inv⟩
+        · cases no
       · cases no
 
 end IpLayerTop

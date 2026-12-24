@@ -121,6 +121,11 @@ import IpWork.HostQueueLengthFrame
 import IpWork.ReportQueueLengthFrame
 import IpWork.ExpiryQueueLengthFrame
 import IpWork.ExpireKeyActual
+import IpWork.JoinWork
+import IpWork.NestedWork
+import IpWork.KeepWork
+import IpWork.CompletedWork
+import IpWork.Loops.Shift
 import IpWork.V6ReassembledCapacity
 import IpWork.V6GatherActual
 import IpWork.V6ArriveActual

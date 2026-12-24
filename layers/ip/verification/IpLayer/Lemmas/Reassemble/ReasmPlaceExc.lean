@@ -144,8 +144,8 @@ theorem reasm_place_exc_spec
         on_empty := fun h0 => by omega
         on_data := ?_ }⟩
       · unfold reasm.Reassembly.place
-        simp only [hen, hzero, ↓reduceIte, hfirst, hlast, hi1, hi2, hblocks, bind_ok, Bool.false_eq_true]
-        simpa only [hi1, hi2, bind_ok] using hwrite_post.ok_eq
+        simp only [hen, hzero, ↓reduceIte, bind_ok, Bool.false_eq_true]
+        exact hwrite_post.ok_eq
       · intro _ ss1 bs1 ss1' bs1' h1 hb1 h1' hb1'
         rw [hss, Result.ok.injEq] at h1; subst h1
         rw [hbs, Result.ok.injEq] at hb1; subst hb1
@@ -198,7 +198,7 @@ theorem reasm_place_exc_spec
             earliest_eq := rfl
             on_empty := fun h0 => by omega
             on_data := ?_ }⟩
-        · unfold reasm.Reassembly.place
+        · unfold reasm.Reassembly.place reasm.Reassembly.touches
           simp only [hen, hzero, ↓reduceIte, hfirst, hlast, hi1, hi2, hblocks, hbs, hi3, hi4, hs1,
             hb1, hb1_val, bind_ok]
         · intro _ ss1 bs1 ss1' bs1' h1 hbm1 h1' hbm1'
@@ -209,39 +209,14 @@ theorem reasm_place_exc_spec
         obtain ⟨r', ss', bs', hwrite_post⟩ :=
           place_write_step mem r ss bs idx start en blocks first last data hwf hss hbs hidx
             (hgath ss hss) (by rw [henv]; rfl) hdl_pos hfit hblocksv' hfirstv hlastv'
-        have hdo' : (do
-            let i5 ← reasm.Reassembly.base mem r idx
-            let i6 ← i5 + reasm.HEAD
-            let data_at ← i6 + start
-            let (s2, as_mut_back) ← mem.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut r.memory
-            let i7 := Slice.len data
-            let i8 ← data_at + i7
-            let (s3, index_mut_back) ←
-              core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) s2
-                { start := data_at, «end» := i8 }
-            let s4 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 data
-            let s5 := index_mut_back s4
-            let t := as_mut_back s5
-            let (s6, as_mut_back1) ← mem.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut t
-            let (s7, index_mut_back1) ←
-              core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) s6
-                { start := i3, «end» := i4 }
-            let s8 ← core.slice.Slice.fill core.clone.CloneU8 s7 1#u8
-            let (s9, as_mut_back2) ← mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut r.slots
-            let (slot, index_mut_back2) ← Slice.index_mut_usize s9 idx
-            if en > slot.reach then
-              ok (reasm.Placed.In, { r with memory := as_mut_back1 (index_mut_back1 s8), slots := as_mut_back2 (index_mut_back2 { slot with reach := en }) })
-            else
-              ok (reasm.Placed.In, { r with memory := as_mut_back1 (index_mut_back1 s8), slots := as_mut_back2 (index_mut_back2 slot) })) = ok (reasm.Placed.In, r') := by
-          simpa only [hi3, hi4, bind_ok] using hwrite_post.ok_eq
         refine ⟨.In, r', { hwrite_post with
           ok_eq := ?_
           on_empty := fun h0 => by omega
           on_data := ?_ }⟩
-        · unfold reasm.Reassembly.place
+        · unfold reasm.Reassembly.place reasm.Reassembly.touches
           simp only [hen, hzero, ↓reduceIte, hfirst, hlast, hi1, hi2, hblocks, hbs, hi3, hi4, hs1,
             hb1, hb1_val, Bool.false_eq_true, bind_ok]
-          simpa only [hi1, hi2, bind_ok] using hdo'
+          simpa only [hi1, hi2, bind_ok] using hwrite_post.ok_eq
         · intro _ ss1 bs1 ss1' bs1' h1 hbm1 h1' hbm1'
           rw [hss, Result.ok.injEq] at h1; subst h1
           rw [hbs, Result.ok.injEq] at hbm1; subst hbm1
@@ -957,6 +932,13 @@ theorem reasm_keep_headers_slots (laws : MemLaws mem) {i : Usize} {headers : Sli
   answer_steps
   (refine slot_edited laws (by assumption) (by assumption) ?_ ?_ <;> [exact ⟨rfl, rfl, rfl, rfl⟩; rfl])
 
+theorem reasm_mark_slots (laws : MemLaws mem) {i start stop : Usize}
+    (ran : reasm.Reassembly.mark mem r i start stop = ok r') : SlotsEdited mem r.slots r'.slots := by
+  walk ran r'
+  unfold reasm.Reassembly.mark
+  answer_steps
+  all_goals (refine slot_edited laws (by assumption) (by assumption) ?_ ?_ <;> [exact ⟨rfl, rfl, rfl, rfl⟩; rfl])
+
 theorem reasm_place_slots (laws : MemLaws mem) {i start : Usize} {data : Slice U8}
     {overlaps : reasm.Overlaps} {b : reasm.Placed}
     (ran : reasm.Reassembly.place mem r i start data overlaps = ok (b, r')) : SlotsEdited mem r.slots r'.slots := by
@@ -966,6 +948,7 @@ theorem reasm_place_slots (laws : MemLaws mem) {i start : Usize} {data : Slice U
   answer_steps
   all_goals first
     | exact .refl _
+    | (have edited := reasm_mark_slots laws ‹reasm.Reassembly.mark mem _ i _ _ = ok _›; exact edited)
     | (refine slot_edited laws (by assumption) (by assumption) ?_ ?_ <;> [exact ⟨rfl, rfl, rfl, rfl⟩; rfl])
 
 end IpLayerMoves

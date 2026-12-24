@@ -114,6 +114,7 @@ structure SilentStep6
     (q1 : Whole.State) (ev : Whole.Ev) (q2 : Whole.State) : Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 ev q2
   silent : IpLayerFrontFitting.SilentForPath (hostOf c e4 e6 g4 g6) q1 ev := by exact trivial
+  not_kept : ∀ t k p group position field, ev ≠ .completeReasmFrag6 t k p group position field := by nofun
   below : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
   above : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = []
   up : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = []

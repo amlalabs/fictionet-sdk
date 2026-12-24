@@ -585,21 +585,64 @@ fn gather<'a, M: Memory>(
     h: &V6,
     at_f: usize,
 ) -> Arrival<Above<'a>, Taken> {
-    let Some(f) = ipv6::fragment_at(p, at_f) else {
+    let Some(at) = keep(ip, now, cast, p, h, at_f) else {
         return Arrival::Done;
     };
+    let now = ip.host.now;
+    completed(ip, now, at)
+}
+
+/// The fragment `p` joins the datagram it is of, or is dropped, after the
+/// reassemblies whose time has come end. Answers the slot whose datagram it
+/// completes, if it does.
+fn keep<M: Memory>(
+    ip: &mut Ip<M>,
+    now: u64,
+    cast: LinkCast,
+    p: &[u8],
+    h: &V6,
+    at_f: usize,
+) -> Option<usize> {
+    match fragment_of(p, h, at_f, ip.reasm.data_max) {
+        None => None,
+        Some((f, key)) => {
+            let eff = if now > ip.host.now { now } else { ip.host.now };
+            ip.expire_key(&key, eff);
+            // The deadlines were judged at `eff`: no later call judges them earlier.
+            ip.host.now = eff;
+            let at = slot_for(&mut ip.reasm, &key, eff, REASSEMBLY_MS);
+            if at == ip.reasm.count {
+                return None;
+            }
+            let start = (f.offset as usize) * 8;
+            let data = &p[at_f + 8..h.end];
+            let placed = ip.reasm.place(at, start, data, Overlaps::Refused);
+            let head = &p[..at_f + 8];
+            if join(&mut ip.reasm, at, placed, f, h, cast, head) {
+                Some(at)
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// The fragment whose Fragment header is at `at_f` of the packet `p`, and
+/// the key of its datagram: `None` when it holds no data, its headers are
+/// longer than a slot keeps, or its data ends past what a slot holds.
+fn fragment_of(p: &[u8], h: &V6, at_f: usize, data_max: usize) -> Option<(ipv6::Fragment, Key)> {
+    let Some(f) = ipv6::fragment_at(p, at_f) else {
+        return None;
+    };
     let start = (f.offset as usize) * 8;
-    let more = f.more;
     let data = &p[at_f + 8..h.end];
     if data.is_empty()
         || (at_f > HEAD)
-        || (data.len() > ip.reasm.data_max)
-        || (start > ip.reasm.data_max - data.len())
+        || (data.len() > data_max)
+        || (start > data_max - data.len())
     {
-        return Arrival::Done;
+        return None;
     }
-    let eff = if now > ip.host.now { now } else { ip.host.now };
-    let end = start + data.len();
     let key = Key {
         version: Version::V6,
         source: h.source,
@@ -607,47 +650,105 @@ fn gather<'a, M: Memory>(
         protocol: 0,
         id: f.identification,
     };
-    ip.expire_key(&key, eff);
-    // The deadlines were judged at `eff`: no later call judges them earlier.
-    ip.host.now = eff;
-    let at = slot_for(&mut ip.reasm, &key, eff, REASSEMBLY_MS);
-    if at == ip.reasm.count {
-        return Arrival::Done;
-    }
-    let now = eff;
+    Some((f, key))
+}
+
+/// The fragment `f`, of the packet that `h` reads, joins the datagram of
+/// slot `at`, where its data was `placed`: `head` is its headers up to the
+/// end of its Fragment header. Answers whether the datagram is complete.
+fn join<M: Memory>(
+    table: &mut Reasm<M>,
+    at: usize,
+    placed: Placed,
+    f: ipv6::Fragment,
+    h: &V6,
+    cast: LinkCast,
+    head: &[u8],
+) -> bool {
     // RFC 5722: an overlapping fragment abandons the packet, and the
     // fragments still to come are discarded with it: checked first, so no
     // other refusal frees the slot and lets them start the packet again.
     // RFC 8200 section 4.5: the fragments agree on one end; RFC 3168
     // section 5.3: no CE with Not-ECT.
-    if matches!(
-        ip.reasm.place(at, start, data, Overlaps::Refused),
-        Placed::Overlap
-    ) {
-        ip.reasm.abandon(at);
-        return Arrival::Done;
+    if matches!(placed, Placed::Overlap) {
+        table.abandon(at);
+        return false;
     }
-    if !ip.reasm.ends(at, end, more) {
-        ip.reasm.free(at);
-        return Arrival::Done;
+    let start = (f.offset as usize) * 8;
+    let len = h.end - head.len();
+    if !table.ends(at, start + len, f.more) {
+        table.free(at);
+        return false;
     }
-    if !ip.reasm.mark_ecn(at, ipv6::ecn(p)) {
-        ip.reasm.free(at);
-        return Arrival::Done;
+    if !table.mark_ecn(at, ipv6::ecn(head)) {
+        table.free(at);
+        return false;
     }
-    if (start == 0) && (ip.reasm.slots.as_ref()[at].head == 0) {
-        ip.reasm.keep_headers(at, &p[..at_f]);
-        let slot = &mut ip.reasm.slots.as_mut()[at];
+    if (start == 0) && (table.slots.as_ref()[at].head == 0) {
+        let at_f = head.len() - 8;
+        table.keep_headers(at, &head[..at_f]);
+        let slot = &mut table.slots.as_mut()[at];
         slot.next = f.next_header;
         slot.field = h.field;
-        slot.zero = data.len();
+        slot.zero = len;
         slot.cast = cast;
-        slot.zero_quote.copy_from_slice(&p[at_f..at_f + 8]);
+        slot.zero_quote.copy_from_slice(&head[at_f..]);
     }
-    if !ip.reasm.complete(at) {
-        return Arrival::Done;
+    table.complete(at)
+}
+
+/// The packet slot `first` completed, and each packet a fragment made from
+/// it completes in turn. One fragment alone is never a whole packet (an
+/// atomic one is not kept), so each turn after the first completes a
+/// reassembly that was open before: there are fewer turns than slots.
+fn completed<'a, M: Memory>(ip: &mut Ip<M>, now: u64, first: usize) -> Arrival<Above<'a>, Taken> {
+    let mut at = first;
+    loop {
+        let (arrival, next) = reassembled(ip, now, at);
+        match next {
+            Some(next) => at = next,
+            None => return arrival,
+        }
     }
-    reassembled(ip, now, at)
+}
+
+/// The packet slot `at` completed is a fragment itself, its Fragment header
+/// at `at_f`: it is kept as one that came whole. RFC 8200 section 4.1: "IPv6
+/// nodes must accept and attempt to process extension headers in any order
+/// and occurring any number of times in the same packet". Slot `at` is free
+/// before the fragment comes, as for any other: its octets stay in the memory
+/// until they are moved, maybe within the slot.
+/// Answers the slot whose datagram it completes, if it does.
+fn nested<M: Memory>(
+    ip: &mut Ip<M>,
+    now: u64,
+    at: usize,
+    cast: LinkCast,
+    h: &V6,
+    at_f: usize,
+) -> Option<usize> {
+    let unit = ip.reasm.unit(at);
+    let Some((f, key)) = fragment_of(unit, h, at_f, ip.reasm.data_max) else {
+        ip.reasm.free(at);
+        return None;
+    };
+    let data_at = at_f + 8;
+    let mut head = [0; HEAD + 8];
+    head[..data_at].copy_from_slice(&unit[..data_at]);
+    let from = ip.reasm.position(at, data_at);
+    ip.reasm.free(at);
+    ip.expire_key(&key, now);
+    let to = slot_for(&mut ip.reasm, &key, now, REASSEMBLY_MS);
+    if to == ip.reasm.count {
+        return None;
+    }
+    let start = (f.offset as usize) * 8;
+    let placed = ip.reasm.bring(to, start, from, h.end - data_at);
+    if join(&mut ip.reasm, to, placed, f, h, cast, &head[..data_at]) {
+        Some(to)
+    } else {
+        None
+    }
 }
 
 /// The packet slot `at` completed: the offset-zero fragment's headers with
@@ -655,34 +756,44 @@ fn gather<'a, M: Memory>(
 /// header, the Payload Length "computed from the length of the
 /// Per-Fragment headers and the length and offset of the last fragment",
 /// and RFC 3168 section 5.3's ECN (RFC 8200 section 4.5); then handled as
-/// a packet that came whole.
-fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Above<'a>, Taken> {
+/// a packet that came whole. The second answer is the slot whose datagram it
+/// completes when it is a fragment itself (`nested`).
+fn reassembled<'a, M: Memory>(
+    ip: &mut Ip<M>,
+    now: u64,
+    at: usize,
+) -> (Arrival<Above<'a>, Taken>, Option<usize>) {
     let slot = ip.reasm.slot(at);
     let unit = ip.reasm.unit_mut(at);
     let code = ecn_of(slot.ecn, ipv6::ecn(unit));
     if !ipv6::rejoin(unit, slot.field, slot.next, code) {
         ip.reasm.free(at);
-        return Arrival::Done;
+        return (Arrival::Done, None);
     }
     if held(slot.cast, ip.reasm.unit(at)).is_some() {
         ip.reasm.hold(at);
-        return Arrival::Held;
+        return (Arrival::Held, None);
     }
     // Not for a transport: a problem is answered, an Echo Request answered
-    // as `deliver` answers one that came whole, anything else dropped.
+    // as `deliver` answers one that came whole, a fragment kept, anything
+    // else dropped.
     let decoded = ipv6::decode::<ipv6::Receiver>(ip.reasm.unit(at));
     if let Some(problem) = problem_of(&decoded) {
         parameter(&mut ip.host, now, slot.cast, ip.reasm.unit(at), problem);
-    } else if let Ok(h) = decoded
-        && let Tail::Upper {
-            protocol: ICMP6,
-            at: icmp_at,
-        } = h.tail
-    {
-        echo_whole(&mut ip.host, now, &h, icmp_at, ip.reasm.unit(at));
+    } else if let Ok(h) = decoded {
+        match h.tail {
+            Tail::Upper {
+                protocol: ICMP6,
+                at: icmp_at,
+            } => echo_whole(&mut ip.host, now, &h, icmp_at, ip.reasm.unit(at)),
+            Tail::Fragment { at: at_f } => {
+                return (Arrival::Done, nested(ip, now, at, slot.cast, &h, at_f));
+            }
+            _ => {}
+        }
     }
     ip.reasm.free(at);
-    Arrival::Done
+    (Arrival::Done, None)
 }
 
 /// A reassembled `ICMPv6` message in the packet `d` to this node that goes

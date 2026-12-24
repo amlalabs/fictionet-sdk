@@ -64,6 +64,17 @@ theorem ExpiryOf.key_unique {e : Whole.Ev} {t : Nat} {k k' : Key} (h : ExpiryOf 
     k = k' := by
   rcases h with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rcases h' with ⟨_, same⟩ | ⟨_, same⟩ <;> cases same <;> rfl
 
+/-- Expiry does not change how many reassemblies the host has room for. -/
+theorem expiries_slots {cfg : HostConfig} {ch : Choices} {t : Nat} {q q0 : Whole.State} {pre : List Whole.Ev}
+    (runs : Machines.Rfc.Runs (· = q) (Whole.Step cfg ch) pre q0) (expiries : ∀ e ∈ pre, ExpiryAt e t) :
+    q0.slots = q.slots := by
+  induction runs with
+  | nil start => rw [start]
+  | snoc _ step ih =>
+    rw [← ih fun e inside => expiries e (List.mem_append_left _ inside)]
+    obtain ⟨k, ⟨owe, rfl⟩ | ⟨owe, rfl⟩⟩ := expiries _ (List.mem_append_right _ List.mem_cons_self) <;>
+      obtain ⟨_, _, _, _, _, _, rfl⟩ := step <;> rfl
+
 /-- A run of ends of reassemblies at `t` from `q` to `q0`: `q0` holds some of the reassemblies of `q`, each
 one that is gone has its own event, and each event is of one that was there, past its deadline and not
 complete, and is gone. -/

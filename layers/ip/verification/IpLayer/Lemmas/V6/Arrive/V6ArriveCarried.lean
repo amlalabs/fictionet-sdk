@@ -8,6 +8,7 @@ import IpLayer.Lemmas.Arrive.IpMoves
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.Host.IsDirect4Loop
 import IpLayer.Lemmas.V6.Arrive.V6GatherCarried
+import IpLayer.Lemmas.V6.Arrive.V6GatherMoves
 import IpLayer.Lemmas.V6.Send.V6Parameter
 
 /-! # IPv6 arrival, delivery, and fragment gathering (`v6.gather`, `v6.deliver`, `v6.arrive`)
@@ -180,7 +181,7 @@ theorem v6_arrive_report_spec
                   rw [hft.same (by simpa using hd), hnnil (by simpa using hd)]),
                 now_eq := fun hd => (hncons (by simpa using hd)).trans htc.symm }⟩,
           hinv0, by rw [hq0]; exact hinv6, by rw [hq0], ev, q', hstep_p, hbel, habv, hdwn, Or.inr ⟨htm, hnow'⟩,
-          Or.inl ⟨rfl, hup, Or.inl ⟨hinv', by rw [hqr', hq0]; exact hinv6, by rw [hqs', hq0]⟩⟩⟩⟩
+          Or.inl ⟨hup, Or.inl ⟨rfl, hinv', by rw [hqr', hq0]; exact hinv6, by rw [hqs', hq0]⟩⟩⟩⟩
   · have hroom : s.host.icmp.len.val < s.host.icmp.count.val := by
       have : ¬ (s.host.icmp.count.val ≤ s.host.icmp.len.val) := fun hc => hfull hc; omega
     obtain ⟨h', ev, q', hk, hstep_p, hbel, habv, hdwn, hup, htm, hnow', hinv', hqr', hqs'⟩ :=
@@ -192,7 +193,7 @@ theorem v6_arrive_report_spec
     exact ⟨.Done, { s with host := h' }, harr_par, trivial,
       Or.inr ⟨s, q, [], Or.inl (.refl ..), hinv, hinv6, rfl, ev, q', hstep_p, hbel, habv, hdwn,
         Or.inr ⟨htm, hnow'⟩,
-        Or.inl ⟨rfl, hup, Or.inl ⟨hinv', by rw [hqr']; exact hinv6, hqs'⟩⟩⟩⟩
+        Or.inl ⟨hup, Or.inl ⟨rfl, hinv', by rw [hqr']; exact hinv6, hqs'⟩⟩⟩⟩
 
 /-- Actual IPv6 arrival with stored fragment facts and a conditional live remainder:
 - Non-ICMP transport packets NEVER bail out on `icmp.len >= icmp.count`!
@@ -221,7 +222,7 @@ theorem v6_arrive_carried_spec
           (ReasmV6Carried (hostOf c e4 e6 g4 g6) live) (V6HeldCarried mem c e4 e6 g4 g6 live) := fun hstep harr =>
     ⟨.Done, s, harr, trivial, Or.inr ⟨s, q, [], Or.inl (.refl ..), hinv, hinv6, rfl,
       .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl,
-      Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, rfl, Or.inl ⟨hinv, hinv6, rfl⟩⟩⟩⟩
+      Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, Or.inl ⟨rfl, hinv, hinv6, rfl⟩⟩⟩⟩
   obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
   obtain ⟨answer, hearned, said⟩ := ok_of_spec (problemOf_report c e4 e6 g4 g6 p dec hdec_ok)
   obtain ⟨found, hends_ok, hends⟩ := ok_of_spec (v6_ends_spec p dec hdec_ok)
@@ -296,31 +297,18 @@ theorem v6_arrive_carried_spec
         dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_t hsok]
         refine v6_step_bind hus_ok ?_; rw [v6_if_t hus]
         refine v6_step_bind hearned ?_; dsimp only; rw [htl]; exact hgc.gather_ok
-      rcases hbody with ⟨rfl, hs_eq, hst⟩ | ⟨rfl, state, hnow', hi, hst⟩ | hdone | hheld
+      rcases hbody with ⟨rfl, hs_eq, hst⟩ | ⟨rfl, state, hnow', hi, hst⟩ | taken
       · subst hs_eq
         exact ⟨.Done, s', harr_ok, trivial,
           Or.inr ⟨s', q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, .recv6 (wire p.val) (link != .Unicast) .none, q0, hst,
-            rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, rfl, Or.inl ⟨hinv1, hinv6_1, hs4x⟩⟩⟩⟩
+            rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, Or.inl ⟨rfl, hinv1, hinv6_1, hs4x⟩⟩⟩⟩
       · exact ⟨.Done, s', harr_ok, trivial,
           Or.inr ⟨s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, _, q0, hst, rfl, rfl, rfl, Or.inr ⟨rfl, by rw [state]; exact hnow'⟩,
-            Or.inl ⟨rfl, rfl, Or.inl ⟨hi, hinv6_1, hs4x⟩⟩⟩⟩
-      · obtain rfl := hdone.done
-        have hnow' := hdone.clock
-        obtain ⟨q1, hst1, hrest⟩ := hdone.next
-        refine ⟨.Done, s', harr_ok, trivial,
-          Or.inr ⟨s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, _,
-            q1, hst1, rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, Or.inl ⟨rfl, rfl, ?_⟩⟩⟩
-        rcases hrest with ⟨hi, hi6, hs4''⟩ | ⟨ag, qa, ev2, q2, hag, hsilent⟩
-        · exact Or.inl ⟨hi, hi6, hs4''.trans hs4x⟩
-        · exact Or.inr ⟨ag, qa, ev2, q2, hnow', hag, hsilent.step, hsilent.below, hsilent.above, hsilent.up, hsilent.down,
-            hsilent.time, hsilent.inv, hsilent.table, hsilent.sent4_eq.trans hs4x, hsilent.silent⟩
-      · obtain rfl := hheld.held
-        have hnow' := hheld.clock
-        obtain ⟨q1, hst1, hhd_d, hs4'⟩ := hheld.next
-        exact ⟨.Held, s', harr_ok, trivial,
-          Or.inr ⟨s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, _,
-            q1, hst1, rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩,
-            Or.inr (Or.inr ⟨rfl, hnow', rfl, hhd_d, hs4'.trans hs4x⟩)⟩⟩
+            Or.inl ⟨rfl, Or.inl ⟨rfl, hi, hinv6_1, hs4x⟩⟩⟩⟩
+      · obtain ⟨q1, hst1, settled⟩ := taken.next
+        exact ⟨a, s', harr_ok, by rcases settled.answers with rfl | rfl <;> trivial,
+          Or.inr ⟨s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, _, q1, hst1, rfl, rfl, rfl, Or.inr ⟨rfl, taken.clock⟩,
+            Or.inl ⟨rfl, Or.inr ⟨taken.clock, settled.since hs4x⟩⟩⟩⟩
     | Upper _ _ | Ipsec _ _ | NoNext _ =>
       obtain ⟨a, h', hdel⟩ :=
         v6_deliver_spec mem c e4 e6 g4 g6 s q hinv hcnt_pos now t htc link p h hdec_ok h40p hv6
@@ -348,10 +336,10 @@ theorem v6_arrive_carried_spec
             · exact UScalar.eq_of_val_eq ((hnow0 hp).trans (hdrops.now_eq hp).symm)
           · exact Or.inr ⟨hts, hnw⟩
         cases a with
-        | Done => exact Or.inl ⟨rfl, hup, Or.inl ⟨hinv', by rw [hqr']; exact hinv6, hs4'⟩⟩
+        | Done => exact Or.inl ⟨hup, Or.inl ⟨rfl, hinv', by rw [hqr']; exact hinv6, hs4'⟩⟩
         | Up u =>
           obtain ⟨u', hup_eq, hru, htr⟩ := hup
-          exact Or.inr (Or.inl ⟨u, u', rfl, hup_eq, hru, htr, hinv', by rw [hqr']; exact hinv6, hs4'⟩)
+          exact Or.inr ⟨u, u', rfl, hup_eq, hru, htr, hinv', by rw [hqr']; exact hinv6, hs4'⟩
         | Held | Refused _ => exact False.elim ha_ok
 
 /-- When `ipv6.decode` rejects a packet with `Error.OptionLimit`, `v6.arrive`

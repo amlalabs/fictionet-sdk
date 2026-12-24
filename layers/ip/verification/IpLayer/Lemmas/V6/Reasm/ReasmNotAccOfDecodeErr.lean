@@ -189,10 +189,12 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {ev : Whole.Ev}
     (hstep : Whole.Step cfg ch q ev q')
     (hnot6 : ∀ t p g pos fld, ev ≠ .frag6 t p g pos fld)
+    (hnotWhole : ∀ t k p g pos fld, ev ≠ .completeReasmFrag6 t k p g pos fld)
     (hinv6 : ReasmV6Entries zeroOk q.reasm) :
     ReasmV6Entries zeroOk q'.reasm := by
   cases ev with
   | frag6 t p g pos fld => exact absurd rfl (hnot6 t p g pos fld)
+  | completeReasmFrag6 t k p g pos fld => exact absurd rfl (hnotWhole t k p g pos fld)
   | frag4 now p link =>
     obtain ⟨_, _, _, _, _, _, r', _, hq'⟩ := hstep
     rcases hq' with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;>
@@ -213,8 +215,8 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep
     rw [hq']; exact reasmV6Entries_filter hinv6 _
   | completeReasm6 _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Entries_filter hinv6 _
+    obtain ⟨facts⟩ := step_complete_reasm6_facts hstep
+    rw [facts.state_eq]; exact reasmV6Entries_filter hinv6 _
   | completeReasmIcmp6 _ _ _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
     rw [hq']; exact reasmV6Entries_filter hinv6 _

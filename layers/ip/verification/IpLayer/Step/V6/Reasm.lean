@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.V4.Reasm.Ipv4ReassembledHeaderEq
-import IpLayer.Lemmas.V6.Reasm.V6ReassembledStored
+import IpLayer.Lemmas.V6.Reasm.V6ReassembledStatic
 import IpLayer.Lemmas.SpecFields.ProtoFrag
 
 /-! # IPv6 reassembly (`v6.held`, `v6.reassembled`)
@@ -133,7 +133,7 @@ theorem reasm6_delivers_internal
       ∃ pr pos, Accepted6 (hostOf c e4 e6 g4 g6) full pr pos ∧
         pr ≠ 58 ∧ pr ≠ 50 ∧ pr ≠ 51 ∧ (hostOf c e4 e6 g4 g6).upper6 pr = true) :
     ∃ s' pr dg,
-      v6.reassembled mem s now atIdx = ok (.Held, s') ∧
+      v6.reassembled mem s now atIdx = ok ((.Held, none), s') ∧
       Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held mem s' =
         ok (some (.Upward (.Transport pr dg))) ∧
       Ipv6Reassembly false fs (wire dg.packet.val) := by
@@ -320,7 +320,7 @@ theorem reasm6_delivers_internal
           have hk1 := hhold.key
           have hcast1 := hhold.cast
           have hunit1 := hhold.unit_kept
-          have hrun : v6.reassembled mem s now atIdx = ok (.Held, { s with reasm := r1 }) := by
+          have hrun : v6.reassembled mem s now atIdx = ok ((.Held, none), { s with reasm := r1 }) := by
             unfold v6.reassembled
             refine v6_step_bind hslot (v6_step_bind humut (v6_step_bind hecn0_ok (v6_step_bind hcode_ok (v6_step_bind hrej_ok ?_))))
             change (if true = true then _ else _) = _; simp only [↓reduceIte]

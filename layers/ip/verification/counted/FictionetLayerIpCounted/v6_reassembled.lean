@@ -11,6 +11,7 @@ public import FictionetLayerIpCounted.reasm_ecn_of
 public import FictionetLayerIpCounted.v6_Problem
 public import FictionetLayerIpCounted.v6_echo_whole
 public import FictionetLayerIpCounted.v6_held
+public import FictionetLayerIpCounted.v6_nested
 public import FictionetLayerIpCounted.v6_problem_of
 public import FictionetProtoIpCounted.ipv6_decode
 public import FictionetProtoIpCounted.ipv6_ecn
@@ -40,13 +41,13 @@ def v6.reassembled
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   («at» : Std.Usize) :
-  C ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
+  C (((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8)))
-    fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
-    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-    Clause0_PathMtu6))
+    fictionet_interface_packets.Taken) × (Option Std.Usize)) × (Ip M
+    Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+    Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+    Clause0_PathMtu4 Clause0_PathMtu6))
   := counted_do
   _root_.Counted.tick.{0}
   let slot ← reasm.Reassembly.slot memoryMemoryInst ip.reasm «at»
@@ -65,37 +66,53 @@ def v6.reassembled
     if b1
     then
       let r1 ← reasm.Reassembly.hold memoryMemoryInst r «at»
-      _root_.Counted.C.pure (fictionet_core.layer.Arrival.Held, { ip with reasm := r1 })
+      _root_.Counted.C.pure ((fictionet_core.layer.Arrival.Held, none), { ip with reasm := r1 })
     else
       let decoded ←
         fictionet_proto_ip.Counted.ipv6.decode
           fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes
           s
       let o1 ← v6.problem_of decoded
-      let h ←
-        match o1 with
-        | none =>
-          match decoded with
-          | core.result.Result.Ok h1 =>
-            match h1.tail with
-            | fictionet_proto_ip.ipv6.Tail.Upper i1 icmp_at =>
+      match o1 with
+      | none =>
+        match decoded with
+        | core.result.Result.Ok h =>
+          match h.tail with
+          | fictionet_proto_ip.ipv6.Tail.Upper i1 icmp_at =>
+            let h1 ←
               match i1 with
               | 58#uscalar =>
-                v6.echo_whole memoryMemoryInst ip.host now h1 icmp_at s
+                v6.echo_whole memoryMemoryInst ip.host now h icmp_at s
               | _ => _root_.Counted.C.pure ip.host
-            | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ => _root_.Counted.C.pure ip.host
-            | fictionet_proto_ip.ipv6.Tail.NoNext _ => _root_.Counted.C.pure ip.host
-            | fictionet_proto_ip.ipv6.Tail.Fragment _ => _root_.Counted.C.pure ip.host
-          | core.result.Result.Err _ => _root_.Counted.C.pure ip.host
-        | some problem =>
-          v6.parameter memoryMemoryInst ip.host now slot.cast s problem
-      let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»
-      _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done,
-        { ip with host := h, reasm := r1 })
+            let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»
+            _root_.Counted.C.pure ((fictionet_core.layer.Arrival.Done, none),
+              { ip with host := h1, reasm := r1 })
+          | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ =>
+            let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»
+            _root_.Counted.C.pure ((fictionet_core.layer.Arrival.Done, none),
+              { ip with reasm := r1 })
+          | fictionet_proto_ip.ipv6.Tail.NoNext _ =>
+            let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»
+            _root_.Counted.C.pure ((fictionet_core.layer.Arrival.Done, none),
+              { ip with reasm := r1 })
+          | fictionet_proto_ip.ipv6.Tail.Fragment at_f =>
+            let (o2, ip1) ←
+              v6.nested memoryMemoryInst { ip with reasm := r } now «at»
+                slot.cast h at_f
+            _root_.Counted.C.pure ((fictionet_core.layer.Arrival.Done, o2), ip1)
+        | core.result.Result.Err _ =>
+          let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»
+          _root_.Counted.C.pure ((fictionet_core.layer.Arrival.Done, none),
+            { ip with reasm := r1 })
+      | some problem =>
+        let h ← v6.parameter memoryMemoryInst ip.host now slot.cast s problem
+        let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»
+        _root_.Counted.C.pure ((fictionet_core.layer.Arrival.Done, none),
+          { ip with host := h, reasm := r1 })
   else
     let r := unit_mut_back unit1
     let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»
-    _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, { ip with reasm := r1 })
+    _root_.Counted.C.pure ((fictionet_core.layer.Arrival.Done, none), { ip with reasm := r1 })
 
 theorem v6.reassembled.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -122,8 +139,9 @@ theorem v6.reassembled.up
   have := @fictionet_proto_ip.Counted.ipv6.decode.up
   have := @fictionet_layer_ip.Counted.v6.problem_of.up
   have := @fictionet_layer_ip.Counted.v6.echo_whole.up
-  have := @fictionet_layer_ip.Counted.v6.parameter.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.free.up
+  have := @fictionet_layer_ip.Counted.v6.nested.up
+  have := @fictionet_layer_ip.Counted.v6.parameter.up
   unfold fictionet_layer_ip.v6.reassembled v6.reassembled
   count_walk
 
@@ -152,8 +170,9 @@ theorem v6.reassembled.down
   have := @fictionet_proto_ip.Counted.ipv6.decode.down
   have := @fictionet_layer_ip.Counted.v6.problem_of.down
   have := @fictionet_layer_ip.Counted.v6.echo_whole.down
-  have := @fictionet_layer_ip.Counted.v6.parameter.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.free.down
+  have := @fictionet_layer_ip.Counted.v6.nested.down
+  have := @fictionet_layer_ip.Counted.v6.parameter.down
   unfold fictionet_layer_ip.v6.reassembled v6.reassembled
   count_walk
 

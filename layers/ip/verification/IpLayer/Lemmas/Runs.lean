@@ -107,7 +107,7 @@ theorem runs_snoc_inv {l : List Whole.Ev} {e : Whole.Ev} {q' : Whole.State}
 /-- The events that change what the reassembly table holds or what is held. -/
 def TouchesReasm : Whole.Ev → Prop
   | .frag4 .. | .discardOverlap4 .. | .completeReasm4 .. | .completeReasmIcmp4 .. | .dropReasm4 .. | .expireReasm4 ..
-  | .frag6 .. | .completeReasm6 .. | .completeReasmIcmp6 .. | .completeReasmReject6 ..
+  | .frag6 .. | .completeReasm6 .. | .completeReasmIcmp6 .. | .completeReasmFrag6 .. | .completeReasmReject6 ..
   | .dropReasm6 .. | .releaseHeld .. | .expireReasm6 .. => True
   | _ => False
 
@@ -288,7 +288,8 @@ theorem step_dropReasm6_held {q q' : Whole.State} {k : Key}
 
 theorem touches_cases (e : Whole.Ev) (ht : TouchesReasm e) :
     (∃ k, removes e = some k) ∨ (∃ now p link, e = .frag4 now p link) ∨
-      (∃ now p g pos fld, e = .frag6 now p g pos fld) := by
+      (∃ now p g pos fld, e = .frag6 now p g pos fld) ∨
+      (∃ now k p g pos fld, e = .completeReasmFrag6 now k p g pos fld) := by
   cases e <;> simp_all [TouchesReasm, removes]
 
 /-- Along a run, the keys of the reassembly table are distinct, and a finished slot is the held one. -/
@@ -355,13 +356,17 @@ theorem specInv_remove {q q' : Whole.State} (hinv : SpecInv q) (k : Key)
 theorem specInv_step {q q' : Whole.State} {e : Whole.Ev}
     (hinv : SpecInv q) (hs : Whole.Step cfg ch q e q') : SpecInv q' := by
   by_cases ht : TouchesReasm e
-  · rcases touches_cases e ht with ⟨k, hk⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩
+  · rcases touches_cases e ht with ⟨k, hk⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩ |
+      ⟨now, k1, p, g, pos, fld, rfl⟩
     · obtain ⟨h1, h2, _⟩ := step_remove hs hk
       exact specInv_remove hinv k h1 h2
     · obtain ⟨r', hf⟩ := Whole.step_frag4_facts hs
       exact specInv_frag hinv hf.held_none _ r' hf.next_state
     · obtain ⟨r', hf⟩ := Whole.step_frag6_facts hs
       exact specInv_frag hinv hf.held_none _ r' hf.next_state
+    · obtain ⟨facts⟩ := Whole.step_complete_reasm_frag6_facts hs
+      obtain ⟨r', hf⟩ := Whole.step_frag6_facts facts.kept
+      exact specInv_frag (specInv_remove hinv k1 rfl rfl) hf.held_none _ r' hf.next_state
   · obtain ⟨h1, h2⟩ := step_frame hs ht
     exact specInv_frame hinv h1 h2
 
@@ -445,12 +450,16 @@ theorem step_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
     (h1 : Whole.Step cfg ch q1 e q1') (h2 : Whole.Step cfg ch q2 e q2') :
     q1'.reasm = q2'.reasm ∧ q1'.held = q2'.held := by
   by_cases ht : TouchesReasm e
-  · rcases touches_cases e ht with ⟨k, hk⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩
+  · rcases touches_cases e ht with ⟨k, hk⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩ |
+      ⟨now, k1, p, g, pos, fld, rfl⟩
     · obtain ⟨a1, a2, _⟩ := step_remove h1 hk
       obtain ⟨b1, b2, _⟩ := step_remove h2 hk
       refine ⟨by rw [a1, b1, hreasm], by rw [a2, b2, hheld]⟩
     · exact step_det_frag4 hpw hreasm hheld h1 h2
     · exact step_det_frag6 hpw hreasm hheld h1 h2
+    · obtain ⟨facts1⟩ := Whole.step_complete_reasm_frag6_facts h1
+      obtain ⟨facts2⟩ := Whole.step_complete_reasm_frag6_facts h2
+      exact step_det_frag6 (pairwise_filter hpw k1) (by simp only [hreasm]) (by simp only [hheld]) facts1.kept facts2.kept
   · obtain ⟨a1, a2⟩ := step_frame h1 ht
     obtain ⟨b1, b2⟩ := step_frame h2 ht
     exact ⟨by rw [a1, b1, hreasm], by rw [a2, b2, hheld]⟩
@@ -632,7 +641,8 @@ theorem overdue_mono {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
   have hun := hov.unfinished
   have hlate := hov.past_deadline
   by_cases htouch : TouchesReasm e
-  · rcases touches_cases e htouch with ⟨k0, hk0⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩
+  · rcases touches_cases e htouch with ⟨k0, hk0⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩ |
+      ⟨now, k1, p, g, pos, fld, rfl⟩
     · obtain ⟨h1, _, _⟩ := step_remove hs hk0
       rw [h1] at hm
       exact Whole.State.OverdueFields.spec (k := k) (r := r)
@@ -651,6 +661,16 @@ theorem overdue_mono {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
           omega
       subst hnow
       exact overdue_frag6 hs hm hun hlate
+    · have hnow : now = t := by
+        rcases ht with h | h
+        · simp [Whole.whole, Machines.Rfc.ofSteps] at h
+        · simp [Whole.whole, Machines.Rfc.ofSteps] at h
+          omega
+      subst hnow
+      obtain ⟨facts⟩ := Whole.step_complete_reasm_frag6_facts hs
+      obtain ⟨k', r', before⟩ := (overdue_frag6 facts.kept hm hun hlate).fields
+      exact Whole.State.OverdueFields.spec (k := k') (r := r')
+        { mem := (List.mem_filter.mp before.mem).1, unfinished := before.unfinished, past_deadline := before.past_deadline }
   · obtain ⟨h1, _⟩ := step_frame hs htouch
     rw [h1] at hm
     exact Whole.State.OverdueFields.spec (k := k) (r := r)
@@ -679,7 +699,8 @@ theorem step_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r : Reas
         { mem := hmem, unfinished := hun, past_deadline := by have := hfrom te hte; omega })
         (hnot te hte)
   by_cases htouch : TouchesReasm e
-  · rcases touches_cases e htouch with ⟨k0, hk0⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩
+  · rcases touches_cases e htouch with ⟨k0, hk0⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩ |
+      ⟨now, k1, p, g, pos, fld, rfl⟩
     · by_cases hk : k0 = k
       · subst hk
         exfalso
@@ -727,6 +748,7 @@ theorem step_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r : Reas
         | _ => simp [removes, Whole.whole, Machines.Rfc.ofSteps] at hk0 htime
       · rw [(step_remove hs hk0).1]
         exact List.mem_filter.mpr ⟨hmem, by simp [Ne.symm hk]⟩
+    · simp [Whole.whole, Machines.Rfc.ofSteps] at htime
     · simp [Whole.whole, Machines.Rfc.ofSteps] at htime
     · simp [Whole.whole, Machines.Rfc.ofSteps] at htime
   · rw [(step_frame hs htouch).1]

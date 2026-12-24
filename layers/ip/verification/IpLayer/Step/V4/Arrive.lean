@@ -65,7 +65,8 @@ structure V4ArriveAfterPre
         ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = none ∨
          (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = some t) ∧
         IpInv mem c e4 e6 g4 g6 s' q2 ∧ q2.sent4 = q.sent4 ∧ q2.errors6 = q0.errors6 ∧
-        IpLayerFrontFitting.SilentForPath (hostOf c e4 e6 g4 g6) { q' with owed := left } ev2))) ∨
+        IpLayerFrontFitting.SilentForPath (hostOf c e4 e6 g4 g6) { q' with owed := left } ev2 ∧
+        ∀ at_ k full group position field, ev2 ≠ .completeReasmFrag6 at_ k full group position field))) ∨
     (∃ u u', a = .Up u ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [u'] ∧
       ReadUp4 u u' ∧
       (∀ pr d, u = .Upward (.Transport pr d) → 0 < d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 4) ∧
@@ -205,7 +206,7 @@ theorem v4_arrive_spec
           rcases htaken.after with ⟨hi, a1, b1⟩ | ⟨drops, left, ev2, q2, room, hq⟩
           · exact Or.inl ⟨hi, a1.trans hs4x, b1⟩
           · exact Or.inr ⟨drops, left, ev2, q2, hnow', room, hq.step, hq.below_nil, hq.above_nil, hq.up_nil, hq.down_nil,
-              hq.time_ok, hq.inv, hq.sent4_eq.trans hs4x, hq.errors6_eq, hq.silent⟩
+              hq.time_ok, hq.inv, hq.sent4_eq.trans hs4x, hq.errors6_eq, hq.silent, hq.not_kept⟩
         · exact ⟨.Held, s', {
             run := harr_op,
             not_refused := trivial,

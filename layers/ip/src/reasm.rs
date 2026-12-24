@@ -363,21 +363,42 @@ impl<M: Memory> Reassembly<M> {
             }
             return Placed::In;
         }
-        let first = start / 8;
-        let last = end.div_ceil(8);
-        let blocks = self.base(at) + HEAD + self.data_max;
-        if matches!(overlaps, Overlaps::Refused)
-            && any_marked(&self.memory.as_ref()[blocks + first..blocks + last])
-        {
+        if matches!(overlaps, Overlaps::Refused) && self.touches(at, start, end) {
             return Placed::Overlap;
         }
         let data_at = self.base(at) + HEAD + start;
         self.memory.as_mut()[data_at..data_at + data.len()].copy_from_slice(data);
-        self.memory.as_mut()[blocks + first..blocks + last].fill(1);
+        self.mark(at, start, end);
+        Placed::In
+    }
+
+    /// Marks the blocks of a nonempty fragment as held.
+    fn mark(&mut self, at: usize, start: usize, end: usize) {
+        let blocks = self.base(at) + HEAD + self.data_max;
+        self.memory.as_mut()[blocks + start / 8..blocks + end.div_ceil(8)].fill(1);
         let slot = &mut self.slots.as_mut()[at];
         if end > slot.reach {
             slot.reach = end;
         }
+    }
+
+    /// Where octet `octet` of the datagram slot `at` holds lies in the
+    /// memory, its headers counted.
+    pub(crate) fn position(&self, at: usize, octet: usize) -> usize {
+        self.base(at) + HEAD - self.slots.as_ref()[at].head + octet
+    }
+
+    /// Places the `len` octets at `from` of the memory, at least one, as a
+    /// fragment's data at octet `start` of slot `at`'s datagram, unless some
+    /// octet of it is held already.
+    pub(crate) fn bring(&mut self, at: usize, start: usize, from: usize, len: usize) -> Placed {
+        let end = start + len;
+        if self.touches(at, start, end) {
+            return Placed::Overlap;
+        }
+        let to = self.base(at) + HEAD + start;
+        shift(self.memory.as_mut(), from, to, len);
+        self.mark(at, start, end);
         Placed::In
     }
 
@@ -393,6 +414,12 @@ impl<M: Memory> Reassembly<M> {
             return Placed::In;
         }
         self.place(at, start, data, Overlaps::Refused)
+    }
+
+    /// Checks whether some block of a nonempty fragment is already held.
+    fn touches(&self, at: usize, start: usize, end: usize) -> bool {
+        let blocks = self.base(at) + HEAD + self.data_max;
+        any_marked(&self.memory.as_ref()[blocks + start / 8..blocks + end.div_ceil(8)])
     }
 
     /// Checks whether every block of a nonempty fragment is already held.
@@ -506,6 +533,18 @@ impl<M: Memory> Reassembly<M> {
         let slot = &mut self.slots.as_mut()[at];
         slot.ecn |= 1 << (code & 3);
         (slot.ecn & 9) != 9
+    }
+}
+
+/// Moves the `len` octets at `from` of `memory` to `to`, where the two may
+/// overlap: from the first on when they move down, else from the last on, so
+/// none is read after it is overwritten.
+const fn shift(memory: &mut [u8], from: usize, to: usize, len: usize) {
+    let mut moved = 0;
+    while moved < len {
+        let octet = if to <= from { moved } else { len - 1 - moved };
+        memory[to + octet] = memory[from + octet];
+        moved += 1;
     }
 }
 

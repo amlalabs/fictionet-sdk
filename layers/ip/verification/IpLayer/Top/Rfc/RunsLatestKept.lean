@@ -122,6 +122,23 @@ theorem runs_reasm_first_le_latest (H : Whole.Hosts) (ch : Whole.Choices) :
           · exact hnow_le
           · exact le_trans (ih (_, r0) hm0) hle_prev
           · exact le_trans (ih (_, r0) hm0) hle_prev)
+    | completeReasmFrag6 now k p g pos fld =>
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, kept⟩ := hstep
+      obtain ⟨r', hf⟩ := step_frag6_facts kept
+      intro kr hmem
+      have hnow_le : now ≤ (Whole.whole H ch).latest (l0 ++ [.completeReasmFrag6 now k p g pos fld]) := by
+        rw [latest_append, latest_singleton_some _ _ now rfl]; exact Nat.le_max_right _ _
+      have before : ∀ e ∈ q0.reasm.filter (fun e => decide (e.1 ≠ k)), e.2.first ≤ (Whole.whole H ch).latest l0 :=
+        fun e inside => ih e (List.mem_filter.mp inside).1
+      rcases hf.next_state with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
+        rw [hq1] at hmem
+        simp only [List.mem_append, List.mem_singleton] at hmem
+        rcases hmem with hmf | rfl
+        · exact le_trans (before kr (List.mem_filter.mp hmf).1) hle_prev
+        · rcases hf.entry with ⟨_, rfl⟩ | ⟨r0, hm0, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩
+          · exact hnow_le
+          · exact le_trans (before (_, r0) hm0) hle_prev
+          · exact le_trans (before (_, r0) hm0) hle_prev)
     | discardOverlap4 _ _ _ =>
       obtain ⟨facts⟩ := step_discard_overlap4_facts hstep
       intro entry present
@@ -240,9 +257,10 @@ theorem reasmV6Inv_of_step {cfg : HostConfig} {ch : Whole.Choices}
     {q q' : Whole.State} {ev : Whole.Ev}
     (hstep : Whole.Step cfg ch q ev q')
     (hnot6 : ∀ t p g pos fld, ev ≠ .frag6 t p g pos fld)
+    (hnotWhole : ∀ t k p g pos fld, ev ≠ .completeReasmFrag6 t k p g pos fld)
     (hinv6 : ReasmV6Inv cfg q.reasm) :
     ReasmV6Inv cfg q'.reasm :=
-  IpLayerV6.reasmV6Entries_of_step hstep hnot6 hinv6
+  IpLayerV6.reasmV6Entries_of_step hstep hnot6 hnotWhole hinv6
 
 private theorem forall₂_append {α β : Type} {R : α → β → Prop}
     {a1 a2 : List α} {b1 b2 : List β}

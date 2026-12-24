@@ -2,8 +2,13 @@
 module
 public import FictionetLayerIp.Groups.reasm_Placed
 import all FictionetLayerIp.Groups.reasm_Placed
-public import FictionetLayerIpCounted.reasm_Reassembly_base
-public import FictionetLayerIpCounted.reasm_any_marked_loop
+public import FictionetLayerIpCounted.reasm_Reassembly_abandon
+public import FictionetLayerIpCounted.reasm_Reassembly_complete
+public import FictionetLayerIpCounted.reasm_Reassembly_ends
+public import FictionetLayerIpCounted.reasm_Reassembly_free
+public import FictionetLayerIpCounted.reasm_Reassembly_keep_headers
+public import FictionetLayerIpCounted.reasm_Reassembly_mark_ecn
+public import FictionetProtoIpCounted.ipv6_ecn
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -16,7 +21,7 @@ set_option linter.unreachableTactic false
 
 namespace fictionet_layer_ip.Counted
 
-def reasm.Reassembly.place
+def v6.join
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -25,142 +30,99 @@ def reasm.Reassembly.place
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
   Clause0_PathMtu6)
-  (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  (table : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («at» : Std.Usize) (start : Std.Usize) (data : Slice Std.U8)
-  (overlaps : reasm.Overlaps) :
-  C (reasm.Placed × (reasm.Reassembly M Clause0_Addresses4
-    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-    Clause0_PathMtu6))
+  («at» : Std.Usize) (placed : reasm.Placed)
+  (f : fictionet_proto_ip.ipv6.Fragment) (h : fictionet_proto_ip.ipv6.Packet)
+  (cast : fictionet_interface_packets.LinkCast) (head : Slice Std.U8) :
+  C (Bool × (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+    Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+    Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := counted_do
   _root_.Counted.tick.{0}
-  let i := Slice.len data
-  let «end» ← _root_.Counted.lift (start + i)
-  if «end» = start
+  let b ←
+    match placed with
+    | reasm.Placed.In => _root_.Counted.C.pure false
+    | reasm.Placed.Overlap => _root_.Counted.C.pure true
+  if b
   then
-    let (s, as_mut_back) ←
-      _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
-        self.slots)
-    let (slot, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s «at»)
-    if «end» > slot.reach
-    then
-      let s1 := index_mut_back { slot with reach := «end» }
-      let t := as_mut_back s1
-      _root_.Counted.C.pure (reasm.Placed.In, { self with slots := t })
-    else
-      let s1 := index_mut_back slot
-      let t := as_mut_back s1
-      _root_.Counted.C.pure (reasm.Placed.In, { self with slots := t })
+    let table1 ← reasm.Reassembly.abandon memoryMemoryInst table «at»
+    _root_.Counted.C.pure (false, table1)
   else
-    let first ← _root_.Counted.lift (start / 8#usize)
-    let last ← _root_.Counted.lift (core.num.Usize.div_ceil «end» 8#usize)
-    let i1 ← reasm.Reassembly.base memoryMemoryInst self «at»
-    let i2 ← _root_.Counted.lift (i1 + reasm.HEAD)
-    let blocks ← _root_.Counted.lift (i2 + self.data_max)
-    let b ←
-      match overlaps with
-      | reasm.Overlaps.Allowed => _root_.Counted.C.pure false
-      | reasm.Overlaps.Refused => _root_.Counted.C.pure true
-    if b
+    let i ← _root_.Counted.lift (lift (UScalar.cast .Usize f.offset))
+    let start ← _root_.Counted.lift (i * 8#usize)
+    let i1 := Slice.len head
+    let len ← _root_.Counted.lift (h.end - i1)
+    let i2 ← _root_.Counted.lift (start + len)
+    let (b1, table1) ←
+      reasm.Reassembly.ends memoryMemoryInst table «at» i2 f.more
+    if b1
     then
-      let s ←
-        _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref
-          self.memory)
-      let i3 ← _root_.Counted.lift (blocks + first)
-      let i4 ← _root_.Counted.lift (blocks + last)
-      let s1 ←
-        _root_.Counted.lift (core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
-          { start := i3, «end» := i4 })
-      let b1 ← reasm.any_marked s1
-      if b1
-      then _root_.Counted.C.pure (reasm.Placed.Overlap, self)
-      else
-        let i5 ← reasm.Reassembly.base memoryMemoryInst self «at»
-        let i6 ← _root_.Counted.lift (i5 + reasm.HEAD)
-        let data_at ← _root_.Counted.lift (i6 + start)
-        let (s2, as_mut_back) ←
-          _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut
-            self.memory)
-        let i7 := Slice.len data
-        let i8 ← _root_.Counted.lift (data_at + i7)
-        let (s3, index_mut_back) ←
-          _root_.Counted.lift (core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s2
-            { start := data_at, «end» := i8 })
-        let s4 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s3 data
-        let s5 := index_mut_back s4
-        let t := as_mut_back s5
-        let (s6, as_mut_back1) ←
-          _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut t)
-        let (s7, index_mut_back1) ←
-          _root_.Counted.lift (core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s6
-            { start := i3, «end» := i4 })
-        let s8 ← _root_.Counted.fill core.clone.CloneU8 s7 1#u8
-        let (s9, as_mut_back2) ←
-          _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
-            self.slots)
-        let (slot, index_mut_back2) ← _root_.Counted.lift (Slice.index_mut_usize s9 «at»)
-        if «end» > slot.reach
-        then
-          let s10 := index_mut_back1 s8
-          let t1 := as_mut_back1 s10
-          let s11 := index_mut_back2 { slot with reach := «end» }
-          let t2 := as_mut_back2 s11
-          _root_.Counted.C.pure (reasm.Placed.In, { self with memory := t1, slots := t2 })
-        else
-          let s10 := index_mut_back1 s8
-          let t1 := as_mut_back1 s10
-          let s11 := index_mut_back2 slot
-          let t2 := as_mut_back2 s11
-          _root_.Counted.C.pure (reasm.Placed.In, { self with memory := t1, slots := t2 })
-    else
-      let i3 ← reasm.Reassembly.base memoryMemoryInst self «at»
-      let i4 ← _root_.Counted.lift (i3 + reasm.HEAD)
-      let data_at ← _root_.Counted.lift (i4 + start)
-      let (s, as_mut_back) ←
-        _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut
-          self.memory)
-      let i5 := Slice.len data
-      let i6 ← _root_.Counted.lift (data_at + i5)
-      let (s1, index_mut_back) ←
-        _root_.Counted.lift (core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
-          { start := data_at, «end» := i6 })
-      let s2 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s1 data
-      let s3 := index_mut_back s2
-      let t := as_mut_back s3
-      let (s4, as_mut_back1) ←
-        _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut t)
-      let i7 ← _root_.Counted.lift (blocks + first)
-      let i8 ← _root_.Counted.lift (blocks + last)
-      let (s5, index_mut_back1) ←
-        _root_.Counted.lift (core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s4
-          { start := i7, «end» := i8 })
-      let s6 ← _root_.Counted.fill core.clone.CloneU8 s5 1#u8
-      let (s7, as_mut_back2) ←
-        _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
-          self.slots)
-      let (slot, index_mut_back2) ← _root_.Counted.lift (Slice.index_mut_usize s7 «at»)
-      if «end» > slot.reach
+      let i3 ← fictionet_proto_ip.Counted.ipv6.ecn head
+      let (b2, table2) ←
+        reasm.Reassembly.mark_ecn memoryMemoryInst table1 «at» i3
+      if b2
       then
-        let s8 := index_mut_back1 s6
-        let t1 := as_mut_back1 s8
-        let s9 := index_mut_back2 { slot with reach := «end» }
-        let t2 := as_mut_back2 s9
-        _root_.Counted.C.pure (reasm.Placed.In, { self with memory := t1, slots := t2 })
+        if start = 0#usize
+        then
+          let s ←
+            _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref
+              table2.slots)
+          let s1 ← _root_.Counted.lift (Slice.index_usize s «at»)
+          if s1.head = 0#usize
+          then
+            let i4 := Slice.len head
+            let at_f ← _root_.Counted.lift (i4 - 8#usize)
+            let s2 ←
+              _root_.Counted.lift (core.slice.index.Slice.index
+                (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) head
+                { «end» := at_f })
+            let table3 ←
+              reasm.Reassembly.keep_headers memoryMemoryInst table2 «at» s2
+            let (s3, as_mut_back) ←
+              _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
+                table3.slots)
+            let (slot, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s3 «at»)
+            let (s4, to_slice_mut_back) ←
+              _root_.Counted.lift (lift (Array.to_slice_mut slot.zero_quote))
+            let s5 ←
+              _root_.Counted.lift (core.slice.index.Slice.index
+                (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) head
+                { start := at_f })
+            let s6 ←
+              _root_.Counted.copy_from_slice core.marker.CopyU8 s4 s5
+            let a := to_slice_mut_back s6
+            let s7 :=
+              index_mut_back
+                {
+                  slot
+                    with
+                    zero := len,
+                    cast,
+                    next := f.next_header,
+                    field := h.field,
+                    zero_quote := a
+                }
+            let t := as_mut_back s7
+            let b3 ←
+              reasm.Reassembly.complete memoryMemoryInst
+                { table3 with slots := t } «at»
+            _root_.Counted.C.pure (b3, { table3 with slots := t })
+          else
+            let b3 ← reasm.Reassembly.complete memoryMemoryInst table2 «at»
+            _root_.Counted.C.pure (b3, table2)
+        else
+          let b3 ← reasm.Reassembly.complete memoryMemoryInst table2 «at»
+          _root_.Counted.C.pure (b3, table2)
       else
-        let s8 := index_mut_back1 s6
-        let t1 := as_mut_back1 s8
-        let s9 := index_mut_back2 slot
-        let t2 := as_mut_back2 s9
-        _root_.Counted.C.pure (reasm.Placed.In, { self with memory := t1, slots := t2 })
+        let table3 ← reasm.Reassembly.free memoryMemoryInst table2 «at»
+        _root_.Counted.C.pure (false, table3)
+    else
+      let table2 ← reasm.Reassembly.free memoryMemoryInst table1 «at»
+      _root_.Counted.C.pure (false, table2)
 
-theorem reasm.Reassembly.place.up
+theorem v6.join.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -169,18 +131,24 @@ theorem reasm.Reassembly.place.up
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
   Clause0_PathMtu6)
-  (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  (table : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («at» : Std.Usize) (start : Std.Usize) (data : Slice Std.U8)
-  (overlaps : reasm.Overlaps)  :
-    Up (fictionet_layer_ip.reasm.Reassembly.place memoryMemoryInst self «at» start data overlaps) (reasm.Reassembly.place memoryMemoryInst self «at» start data overlaps) := by
-  have := @fictionet_layer_ip.Counted.reasm.Reassembly.base.up
-  have := @fictionet_layer_ip.Counted.reasm.any_marked.up
-  unfold fictionet_layer_ip.reasm.Reassembly.place reasm.Reassembly.place
+  («at» : Std.Usize) (placed : reasm.Placed)
+  (f : fictionet_proto_ip.ipv6.Fragment) (h : fictionet_proto_ip.ipv6.Packet)
+  (cast : fictionet_interface_packets.LinkCast) (head : Slice Std.U8)  :
+    Up (fictionet_layer_ip.v6.join memoryMemoryInst table «at» placed f h cast head) (v6.join memoryMemoryInst table «at» placed f h cast head) := by
+  have := @fictionet_layer_ip.Counted.reasm.Reassembly.abandon.up
+  have := @fictionet_layer_ip.Counted.reasm.Reassembly.ends.up
+  have := @fictionet_proto_ip.Counted.ipv6.ecn.up
+  have := @fictionet_layer_ip.Counted.reasm.Reassembly.mark_ecn.up
+  have := @fictionet_layer_ip.Counted.reasm.Reassembly.keep_headers.up
+  have := @fictionet_layer_ip.Counted.reasm.Reassembly.complete.up
+  have := @fictionet_layer_ip.Counted.reasm.Reassembly.free.up
+  unfold fictionet_layer_ip.v6.join v6.join
   count_walk
 
-theorem reasm.Reassembly.place.down
+theorem v6.join.down
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -189,18 +157,24 @@ theorem reasm.Reassembly.place.down
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
   Clause0_PathMtu6)
-  (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  (table : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («at» : Std.Usize) (start : Std.Usize) (data : Slice Std.U8)
-  (overlaps : reasm.Overlaps)  :
-    Down (fictionet_layer_ip.reasm.Reassembly.place memoryMemoryInst self «at» start data overlaps) (reasm.Reassembly.place memoryMemoryInst self «at» start data overlaps) := by
-  have := @fictionet_layer_ip.Counted.reasm.Reassembly.base.down
-  have := @fictionet_layer_ip.Counted.reasm.any_marked.down
-  unfold fictionet_layer_ip.reasm.Reassembly.place reasm.Reassembly.place
+  («at» : Std.Usize) (placed : reasm.Placed)
+  (f : fictionet_proto_ip.ipv6.Fragment) (h : fictionet_proto_ip.ipv6.Packet)
+  (cast : fictionet_interface_packets.LinkCast) (head : Slice Std.U8)  :
+    Down (fictionet_layer_ip.v6.join memoryMemoryInst table «at» placed f h cast head) (v6.join memoryMemoryInst table «at» placed f h cast head) := by
+  have := @fictionet_layer_ip.Counted.reasm.Reassembly.abandon.down
+  have := @fictionet_layer_ip.Counted.reasm.Reassembly.ends.down
+  have := @fictionet_proto_ip.Counted.ipv6.ecn.down
+  have := @fictionet_layer_ip.Counted.reasm.Reassembly.mark_ecn.down
+  have := @fictionet_layer_ip.Counted.reasm.Reassembly.keep_headers.down
+  have := @fictionet_layer_ip.Counted.reasm.Reassembly.complete.down
+  have := @fictionet_layer_ip.Counted.reasm.Reassembly.free.down
+  unfold fictionet_layer_ip.v6.join v6.join
   count_walk
 
-theorem reasm.Reassembly.place.erase
+theorem v6.join.erase
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -209,12 +183,13 @@ theorem reasm.Reassembly.place.erase
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
   Clause0_PathMtu6)
-  (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  (table : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («at» : Std.Usize) (start : Std.Usize) (data : Slice Std.U8)
-  (overlaps : reasm.Overlaps)  :
-    Erases (fictionet_layer_ip.reasm.Reassembly.place memoryMemoryInst self «at» start data overlaps) (reasm.Reassembly.place memoryMemoryInst self «at» start data overlaps) :=
-  Erases.of (reasm.Reassembly.place.up memoryMemoryInst self «at» start data overlaps) (reasm.Reassembly.place.down memoryMemoryInst self «at» start data overlaps)
+  («at» : Std.Usize) (placed : reasm.Placed)
+  (f : fictionet_proto_ip.ipv6.Fragment) (h : fictionet_proto_ip.ipv6.Packet)
+  (cast : fictionet_interface_packets.LinkCast) (head : Slice Std.U8)  :
+    Erases (fictionet_layer_ip.v6.join memoryMemoryInst table «at» placed f h cast head) (v6.join memoryMemoryInst table «at» placed f h cast head) :=
+  Erases.of (v6.join.up memoryMemoryInst table «at» placed f h cast head) (v6.join.down memoryMemoryInst table «at» placed f h cast head)
 
 end fictionet_layer_ip.Counted

@@ -35,15 +35,11 @@ theorem v6_arrive_spec
   · exact Or.inl control
   · have live0 := carried0.2 True.intro
     refine Or.inr ⟨s1, q0, pre, before, inv0, live0, sent0, ev, q', step, below, above, down, time, ?_⟩
-    rcases disposition with ⟨done, up, final⟩ |
-      ⟨u, u', raised, up, read, transport, inv', carried, sent⟩ | ⟨held, clock, up, data, sent⟩
-    · refine Or.inl ⟨done, up, ?_⟩
-      rcases final with ⟨inv', carried, sent⟩ |
-        ⟨ag, qa, event, q2, clock, aged, next, bel, abv, upward, dwn, clk, inv', carried, sent⟩
-      · exact Or.inl ⟨inv', carried.2 True.intro, sent⟩
-      · exact Or.inr ⟨ag, qa, event, q2, clock, aged, next, bel, abv, upward, dwn, clk, inv', carried.2 True.intro, sent⟩
-    · exact Or.inr (Or.inl ⟨u, u', raised, up, read, transport, inv', carried.2 True.intro, sent⟩)
-    · exact Or.inr (Or.inr ⟨held, clock, up, v6HeldCarried_live True.intro data, sent⟩)
-
+    rcases disposition with ⟨up, ⟨done, inv', carried, sent⟩ | ⟨clock, settled⟩⟩ |
+      ⟨u, u', raised, up, read, transport, inv', carried, sent⟩
+    · exact Or.inl ⟨up, Or.inl ⟨done, inv', carried.2 True.intro, sent⟩⟩
+    · exact Or.inl ⟨up, Or.inr ⟨clock, settled.map (fun _ table => table.2 True.intro)
+        (fun _ _ held => v6HeldCarried_live True.intro held)⟩⟩
+    · exact Or.inr ⟨u, u', raised, up, read, transport, inv', carried.2 True.intro, sent⟩
 
 end IpLayerV6

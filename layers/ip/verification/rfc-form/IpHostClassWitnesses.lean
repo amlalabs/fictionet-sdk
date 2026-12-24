@@ -745,7 +745,7 @@ theorem kept_step {q' q : State} {e : Ev} (hk : SlotKept q')
         exact lt_irrefl _ hlt
     exact kept_filter hk hne (by rw [hq])
   | completeReasm6 k full group out =>
-    obtain ⟨r, n, z, body, code, hmem, ⟨s, d, i, hk6⟩, _, _, _, _, _, _, _, _, _, hq⟩ := hs
+    obtain ⟨r, n, z, body, code, hmem, ⟨s, d, i, hk6⟩, _, _, _, _, _, _, _, _, _, _, hq⟩ := hs
     exact kept_filter hk (key4_ne_v6 hk6) (by rw [hq])
   | dropReasm6 k =>
     obtain ⟨facts⟩ := step_drop_reasm6_facts hs

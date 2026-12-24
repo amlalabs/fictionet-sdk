@@ -1,5 +1,6 @@
 import IpWork.V6DeliveryReads
 import IpWork.MutableUnitFrame
+import IpWork.NestedWork
 import IpWork.ArenaOwnershipWork
 import IpWork.RejoinWork
 import IpWork.DecodeProgress
@@ -14,14 +15,14 @@ set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
 
-noncomputable def v6.reassembledBound (n count size len v r : Nat) : Nat :=
-  200000 + 5000 * n + 10 * count + 10 * fictionet_proto_ip.Counted.decodeInputBound n +
+noncomputable def v6.reassembledBound (n count size len v4 r4 g4 v r : Nat) : Nat :=
+  200000 + 5000 * n + 10 * count + v6.nestedBound n count size v4 r4 g4 v r + 10 * fictionet_proto_ip.Counted.decodeInputBound n +
     10 * v6.reportBound size v r +
     len * (1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost +
       icmp.Icmp.front.cost + icmp.Icmp.pop.cost)
 
-theorem v6.reassembledBound_len_mono {n c size l l' v r : Nat} (h : l ≤ l') :
-    v6.reassembledBound n c size l v r ≤ v6.reassembledBound n c size l' v r := by
+theorem v6.reassembledBound_len_mono {n c size l l' v4 r4 g4 v r : Nat} (h : l ≤ l') :
+    v6.reassembledBound n c size l v4 r4 g4 v r ≤ v6.reassembledBound n c size l' v4 r4 g4 v r := by
   unfold v6.reassembledBound
   exact Nat.add_le_add_left (Nat.mul_le_mul_right _ h) _
 
@@ -43,13 +44,14 @@ theorem v6.reassembled_capacity_work
       ok (bytes, back) → bytes.length ≤ N) :
     Bounded (v6.reassembled memoryMemoryInst ip now «at»)
       (v6.reassembledBound N ip.reasm.count.val ip.host.icmp.size.val ip.host.icmp.len.val
-        ip.host.v6_len.val ip.host.routes6_len.val) := by
+        ip.host.v4_len.val ip.host.routes4_len.val ip.host.groups4_len.val ip.host.v6_len.val ip.host.routes6_len.val) := by
   have hMutView := reasm.Reassembly.unit_mut_capacity memoryMemoryInst ip.reasm «at» N
     (hMut ip.reasm.memory)
   have hReadView := fun r j => reasm.Reassembly.unit_capacity memoryMemoryInst r j N
     (hRead r.memory)
   have hHold := fun r j => reasm.Reassembly.hold_capacity_work memoryMemoryInst r j N hMut
   have hFree := fun r j => reasm.Reassembly.free.work memoryMemoryInst r j (hMut r.memory)
+  have hNested := fun st t j cast hd at_f => v6.nested.work memoryMemoryInst st t j cast hd at_f N hRead hMut
   have hEcho := v6.echo_whole_capacity_work memoryMemoryInst
   have hParameter := v6.parameter_capacity_work memoryMemoryInst
   unfold v6.reassembled
@@ -66,5 +68,20 @@ theorem v6.reassembled_capacity_work
     try cost_norm
     try simp only [Nat.max_zero] at *
     scalar_tac
+
+theorem v6.reassembled_sizes {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
+    («at» : Usize) (a) (next : Usize) (out) (c : Nat)
+    (h : (v6.reassembled mem ip now «at»).run = ok (((a, some next), out), c)) : TurnSizes ip out := by
+  unfold v6.reassembled at h
+  run_walk h
+  all_goals
+    have same := (Counted.run_pure_value_ok h).1
+    simp only [Prod.mk.injEq, reduceCtorEq, and_false, false_and] at same
+  obtain ⟨-, rfl⟩ := same
+  have sizes := v6.nested_sizes mem _ _ _ _ _ _ _ _ (by assumption)
+  have count := reasm.Reassembly.unit_mut_back_count mem _ _ _ _ _ (by assumption)
+  exact ⟨sizes.count.trans (count _), sizes.size, by have := sizes.len; dsimp only at this; rwa [count] at this, sizes.v4,
+    sizes.routes4, sizes.groups4, sizes.v6, sizes.routes6⟩
 
 end fictionet_layer_ip.Counted
