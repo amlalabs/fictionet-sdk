@@ -54,7 +54,7 @@ theorem timeout_on_new_stack : ∃ (s out : Stack R0 MB0) (c₀ : Config) (ctor 
   have value : (StackEffect.millis ⟨1000000#u64⟩).val = 1000 := by decide
   rcases StackEffect.set_reassembly_timeout_cases run with ⟨rfl, -, -⟩ | ⟨-, refused, -⟩
   · have next := ipNativeUnifiedRel_timeout rel run
-    exact ⟨s, out, c₀, ctor, _, run, next.controlled (covered_without6 next.kept rfl)⟩
+    exact ⟨s, out, c₀, ctor, _, run, (next.controlled (covered_without6 next.kept rfl)).imp fun _ => And.left⟩
   · rw [value] at refused
     exact absurd refused (by decide)
 
@@ -66,7 +66,7 @@ theorem group_on_new_stack (call : MulticastCall) : ∃ (s out : Stack R0 MB0) (
   obtain ⟨_, _, _, _, _, _, atSt⟩ := id rel
   obtain ⟨answer, out, run⟩ := multicast_call_returns atSt.multicastReady call
   have next := ipNativeUnifiedRel_group rel run
-  exact ⟨s, out, c₀, ctor, answer, run, next.controlled (covered_without6 next.kept rfl)⟩
+  exact ⟨s, out, c₀, ctor, answer, run, (next.controlled (covered_without6 next.kept rfl)).imp fun _ => And.left⟩
 
 /-- `any_ip` is set. -/
 theorem any_ip_on_new_stack (on : Bool) : ∃ (s out : Stack R0 MB0) (c₀ : Config) (ctor : Whole.State → Prop),
@@ -104,7 +104,7 @@ theorem never_on_new_stack (now : U64) (rq : IpSend U32 Unit) (d : Std.Array U8 
   have refused := (IpEffect.header_for_effect (ipMem R0 MB0) s.ip.host rq _).mpr (.mixed destination source)
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   obtain ⟨l, next, -⟩ := atSt.header_never_v4 destination refused now
-  exact ⟨s, c₀, ctor, l, refused, next.kept, next.controlled (covered_without6 next.kept rfl)⟩
+  exact ⟨s, c₀, ctor, l, refused, next.kept, (next.controlled (covered_without6 next.kept rfl)).imp fun _ => And.left⟩
 
 /-! ## Records the rules refuse -/
 

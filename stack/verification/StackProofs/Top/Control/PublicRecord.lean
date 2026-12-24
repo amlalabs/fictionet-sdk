@@ -34,7 +34,8 @@ theorem public_calls_controlled (p : PublicProfile) {initial final : p.State}
           finalModel.ipLog st) := by
   obtain ⟨initialModel, finalModel, events, _, _, made, -, replay, reached, -⟩ :=
     public_net_trace_correspondence p start calls
-  exact ⟨initialModel, finalModel, events, made, replay, reached, reached.ipRel.1.controlled⟩
+  exact ⟨initialModel, finalModel, events, made, replay, reached,
+    fun covered => (reached.ipRel.1.controlled covered).imp fun _ => And.left⟩
 
 #print axioms public_calls_controlled
 

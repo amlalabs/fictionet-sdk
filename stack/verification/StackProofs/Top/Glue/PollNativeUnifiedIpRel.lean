@@ -1,3 +1,4 @@
+import IpLayer.Top.PutOff
 import StackProofs.Top.Control.History
 import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
 import StackProofs.Top.Glue.PollNativeUnifiedIpOrigin
@@ -167,14 +168,19 @@ theorem IpNativeUnifiedRel.kept
     Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel; exact atSt.kept
 
-/-- A record of covered events is a run in which every event is explained. -/
+/-- A record of covered events is a run in which every event is explained. When the run ends owing a message and
+IP's wake is later than `t`, IP waits at `t` with the first one it owes, or was told to wait and not for which hop. -/
 theorem IpNativeUnifiedRel.controlled
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
     (covered : ∀ e ∈ l, CoveredEvent c₀ e) :
-    ∃ st, StackAccept.ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l st := by
+    ∃ st, StackAccept.ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l st ∧
+      ∀ f more t wake, st.q.owed = f :: more →
+        Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake (ipMem R MB) s = ok wake →
+        t < wake → PutOff s t f.nextHop ∨ PutOffUnnamed s := by
   obtain ⟨_, _, _, _, _, st, atSt⟩ := rel
-  exact ⟨st, atSt.control covered⟩
+  exact ⟨st, atSt.control covered, fun _ _ _ _ first run later =>
+    wake_put_off (first ▸ atSt.inv.shadowRouted.owed) run later⟩
 
 theorem IpNativeUnifiedRel.egressMtu
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
