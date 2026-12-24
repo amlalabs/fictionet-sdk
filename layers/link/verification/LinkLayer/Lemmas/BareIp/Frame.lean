@@ -23,10 +23,12 @@ open PartFrame
 
 namespace LinkBareIpFrame
 
+variable {ahead : Prop}
+
 /-- One field of `BareIpInv`. -/
 inductive BareFld where
   | bareIpTrue | transmitsZero | maxAddrs4Eq | maxAddrs6Eq | maxOwedUpEq | upwardNoticesLe | supportsLifetimesEq
-  | medium | deviceMtuEq | deviceMtuLe | clockEq | arpTableNil | arpOwedNil | arpAskedNil | addrs4Len | addrs4Nodup
+  | medium | deviceMtuEq | deviceMtuLe | clock | arpTableNil | arpOwedNil | arpAskedNil | addrs4Len | addrs4Nodup
   | addrs4Eq | nbIdle | arpDueMax | deferredNever | keepMsPos | ndCacheNone | ndRoutersNone
   | ndDestNone | ndOwedNaNil | ndOwedNsNil | ndEnabledNone | ndRsNil | ndIpv6Disabled
   | ndNotMissed | dupsNil | varsMtu | varsHop | sMtu | sHop | sRetransPos | ownLenLe | ownNodup
@@ -47,7 +49,7 @@ def BareFld.reads : BareFld → List Part
   | .medium => [.medium]
   | .deviceMtuEq => [.deviceMtu]
   | .deviceMtuLe => [.deviceMtu]
-  | .clockEq => [.now]
+  | .clock => [.now]
   | .arpTableNil => []
   | .arpOwedNil => []
   | .arpAskedNil => []
@@ -102,7 +104,7 @@ def BareFld.specReads : BareFld → List SpecPart
   | .medium => []
   | .deviceMtuEq => []
   | .deviceMtuLe => []
-  | .clockEq => [.arpClock]
+  | .clock => [.arpClock]
   | .arpTableNil => [.arpTable]
   | .arpOwedNil => [.arpOwed]
   | .arpAskedNil => [.arpAsked]
@@ -150,7 +152,8 @@ def BareFld.Touched (f : BareFld) (changed : List Part) (specChanged : List Spec
   touched f.reads f.specReads changed specChanged
 
 /-- Each field's exact statement in `BareIpInv`. -/
-def BareFld.holds (f : BareFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+def BareFld.holds (f : BareFld) (ahead : Prop) (c : _root_.Link.Calls.Config) (s : ArrayLink)
+    (q : _root_.Link.Calls.State) : Prop :=
   match f with
   | .bareIpTrue => c.bareIp = true
   | .transmitsZero => c.transmits = 0
@@ -162,7 +165,7 @@ def BareFld.holds (f : BareFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .medium => s.medium = .Ip
   | .deviceMtuEq => c.deviceMtu = s.device_mtu.val ∧ c.station.deviceMtu = s.device_mtu.val
   | .deviceMtuLe => s.device_mtu.val ≤ 65535
-  | .clockEq => q.arp.clock = s.now.val
+  | .clock => s.now.val ≤ q.arp.clock ∧ (ahead ∨ q.arp.clock = s.now.val)
   | .arpTableNil => q.arp.table = []
   | .arpOwedNil => q.arp.owed = []
   | .arpAskedNil => q.arp.asked = []
@@ -209,8 +212,8 @@ def BareFld.holds (f : BareFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
 
 /-- Every field holds of a state satisfying `BareIpInv`. -/
 theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (h : BareIpInv c s q) :
-    ∀ f : BareFld, f.holds c s q := by
+    {q : _root_.Link.Calls.State} (h : BareIpInv ahead c s q) :
+    ∀ f : BareFld, f.holds ahead c s q := by
   intro f
   cases f with
   | bareIpTrue => exact h.bareIp_true
@@ -223,7 +226,7 @@ theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | medium => exact h.medium
   | deviceMtuEq => exact h.device_mtu_eq
   | deviceMtuLe => exact h.device_mtu_le
-  | clockEq => exact h.clock_eq
+  | clock => exact h.clock
   | arpTableNil => exact h.arp_table_nil
   | arpOwedNil => exact h.arp_owed_nil
   | arpAskedNil => exact h.arp_asked_nil
@@ -270,7 +273,7 @@ theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
 theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q q' : _root_.Link.Calls.State}
     (ha : LinkAgree f.reads s s') (hq : SpecAgree f.specReads q q')
-    (h : f.holds c s q) : f.holds c s' q' := by
+    (h : f.holds ahead c s q) : f.holds ahead c s' q' := by
   cases f with
   | bareIpTrue =>
     simp only [BareFld.holds] at h ⊢
@@ -312,7 +315,7 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     simp only [BareFld.holds] at h ⊢
     simp only [e0]
     exact h
-  | clockEq =>
+  | clock =>
     have e0 : s'.now = s.now := ha .now (by decide)
     have g0 : q'.arp.clock = q.arp.clock := hq .arpClock (by decide)
     simp only [BareFld.holds] at h ⊢
@@ -539,7 +542,7 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     exact h
 
 theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) :
-    BareIpInv c s q ↔ ∀ f : BareFld, f.holds c s q := by
+    BareIpInv ahead c s q ↔ ∀ f : BareFld, f.holds ahead c s q := by
   constructor
   · exact BareFld.ofInv
   · intro h
@@ -554,7 +557,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         medium := h .medium
         device_mtu_eq := h .deviceMtuEq
         device_mtu_le := h .deviceMtuLe
-        clock_eq := h .clockEq
+        clock := h .clock
         arp_table_nil := h .arpTableNil
         arp_owed_nil := h .arpOwedNil
         arp_asked_nil := h .arpAskedNil
@@ -602,11 +605,11 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
 none of them. -/
 theorem inv_frame {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q q' : _root_.Link.Calls.State}
-    (h : BareIpInv c s q) (changed : List Part) (specChanged : List SpecPart)
+    (h : BareIpInv ahead c s q) (changed : List Part) (specChanged : List SpecPart)
     (same : ∀ p, p ∉ changed → p.Same s s')
     (specSame : ∀ p, p ∉ specChanged → p.Same q q')
-    (rest : ∀ f : BareFld, f.Touched changed specChanged = true → f.holds c s' q') :
-    BareIpInv c s' q' := by
+    (rest : ∀ f : BareFld, f.Touched changed specChanged = true → f.holds ahead c s' q') :
+    BareIpInv ahead c s' q' := by
   refine (inv_iff c s' q').2 fun f => ?_
   cases ht : f.Touched changed specChanged with
   | true => exact rest f ht

@@ -57,7 +57,7 @@ private theorem held_of_step {c : _root_.Link.Calls.Config} {q q' : _root_.Link.
       (x != address)
     rw [bne_iff_ne.mpr other, bne_iff_ne.mpr same]
 
-variable {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root_.Link.Calls.State} {address : U32}
+variable {ahead : Prop} {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root_.Link.Calls.State} {address : U32}
 
 /-- A withdrawal takes the address out and leaves the others in their order: Ethernet. -/
 theorem withdraw_held (inv : StateInv c s q) (run : Link.address4 Mem s (.Withdraw address) = ok s') :
@@ -67,7 +67,7 @@ theorem withdraw_held (inv : StateInv c s q) (run : Link.address4 Mem s (.Withdr
   exact held_of_step inv.addrs4_eq inv.addrs4_nodup post.step post.inv.addrs4_eq
 
 /-- The same on bare IP. -/
-theorem bare_withdraw_held (inv : BareIpInv c s q) (run : Link.address4 Mem s (.Withdraw address) = ok s') :
+theorem bare_withdraw_held (inv : BareIpInv ahead c s q) (run : Link.address4 Mem s (.Withdraw address) = ok s') :
     held4 s' = (held4 s).erase address := by
   obtain ⟨_, _, post⟩ := bare_address4_spec inv (.Withdraw address)
   cases Library.ok_inj (run.symm.trans post.run)
