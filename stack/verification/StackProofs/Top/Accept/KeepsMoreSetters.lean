@@ -4,20 +4,20 @@ import StackProofs.Top.Accept.KeepsSetters
 import StackProofs.Top.Glue.PollPublicSetterFrames
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 
-/-! # What nine interface setters leave of the program's ledger
+/-! # The step law for seven interface settings, and what three more calls leave of the ledger
 
-`ProgramOf` after `setAnyIp`, `joinGroup4`, `joinGroup6`, `leaveGroup4`, `leaveGroup6`,
-`setReassemblyTimeout`, `setHardwareAddr`, `setIpAddrs` and `learnNeighbour4`, and after a
-`syncSockets` that finds the same generation.
+`KeepsProgram` for `setAnyIp`, `joinGroup4`, `joinGroup6`, `leaveGroup4`, `leaveGroup6`,
+`setReassemblyTimeout` and `setHardwareAddr`: `PublicCall.Saw` names the step of each
+(`PublicCall.SettingOf`), and it shows nothing of TCP and UDP.
 
-NOT PROVED here: `KeepsProgram` for any of these calls. Each lemma has the premise
-`QuietTransports seen`: the call's step showed nothing of TCP and UDP. `PublicCall.Saw` has no case
-for these calls yet, so nothing gives that premise from the call's native run, and a `KeepsProgram`
-stated today would hold only because `Saw` is empty. `syncSockets` with another generation has no
-lemma here.
+NOT PROVED here: `KeepsProgram` for `setIpAddrs`, `learnNeighbour4` and `syncSockets`. `Saw` has no case
+for them yet, so a `KeepsProgram` stated today would hold only because `Saw` is empty. For `setIpAddrs`,
+`learnNeighbour4` and a `syncSockets` that finds the same generation, `programOf_...` says what the call
+leaves of the ledger, with the premise `QuietTransports seen` that a case of `Saw` has to give.
+A `syncSockets` that finds another generation has no lemma: UDP pulls its reports into the sockets then.
 
-The native runs are in `stack/tests/accept_interface.rs`. Nothing here is a clause of the
-whole-stack statement. -/
+The native runs are in `stack/tests/accept_interface.rs`. Seven calls of the step law, not a clause
+of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -36,6 +36,41 @@ structure QuietTransports (seen : List (PublicObservation p)) : Prop where
   udpSteps : PublicObservation.udpSteps seen = []
   udps : PublicObservation.udps seen = []
   udpEnds : PublicObservation.udpEnds seen = []
+
+/-- A settings call shows nothing of TCP and UDP. -/
+theorem quietTransports_of_setting {before after : p.State} {call : PublicCall p before after}
+    {m next : PublicModel p} {seen : List (PublicObservation p)} (named : call.SettingOf m next seen) :
+    QuietTransports seen := by
+  have configured (ip : List IpLayerTop.IpNativeRoutedEv) :
+      QuietTransports (configurationSeen (p := p) [] ip) := by
+    obtain ⟨_, _, _, _, tcpSteps, tcps, udpSteps, udps, udpEnds, _⟩ := configurationSeen_reads (p := p) [] ip
+    exact ⟨tcpSteps, tcps, udpSteps, udps, udpEnds⟩
+  cases call with
+  | setReassemblyTimeout =>
+    obtain ⟨_, rfl⟩ := named
+    constructor <;> simp [lowerSeen, PublicObservation.tcpSteps, PublicObservation.tcps,
+      PublicObservation.udpSteps, PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
+  | setHardwareAddr =>
+    rcases named with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | _ =>
+    first
+      | exact (named : False).elim
+      | (obtain ⟨_, rfl⟩ := named
+         exact configured _)
+
+/-- A call that is no poll and works on neither table, by the step its native code made. The three
+premises are about which call it is: each is closed by the definition for a settings call. -/
+theorem _root_.StackGlue.Poll.PublicCall.Saw.quietTransports {before after : p.State}
+    {call : PublicCall p before after} {m next : PublicModel p} {seen : List (PublicObservation p)}
+    (saw : call.Saw m next seen) (noPoll : call.isPoll = false) (noTcp : ∀ calls, ¬ call.TcpCallsOf calls)
+    (noUdp : ∀ model record, ¬ call.UdpCallsOf model record) (noMade : ¬ call.UdpMadeOf m next seen) :
+    QuietTransports seen := by
+  rcases saw.cases noPoll with ⟨_, rfl, _⟩ | ⟨calls, _, named, _⟩ | ⟨record, named, _⟩ | named | named
+  · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · exact (noTcp calls named).elim
+  · exact (noUdp m record named).elim
+  · exact quietTransports_of_setting named
+  · exact (noMade named).elim
 
 /-- Frame of `ProgramOf` when TCP and UDP entry arrays, the TCP epoch, and the TCP clock are
 unchanged (covers both interface-only setters and `learnNeighbour4`). -/
@@ -169,18 +204,11 @@ private theorem keeps_quiet_setter {n : Nat} {m : PublicModel p} {seen : List (P
     (by simp [Records.and, recordsSeen])
     (by simp [Records.and, moreEnded])
 
-theorem programOf_setAnyIp (on : Bool) (next : Stack p.R p.MB)
-    (ran : Stack.set_any_ip before.ifaceState.stack on = ok next)
-    {n : Nat} {m : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
-    {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith o s n before m g r) (quiet : QuietTransports seen)
-    (shown : StepOf (PublicCall.setAnyIp (p := p) (before := before) on next ran) step)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow) :
-    ProgramOf o s (before.withStack next)
-      (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items)) := by
+theorem keepsProgram_setAnyIp (on : Bool) (next : Stack p.R p.MB)
+    (ran : Stack.set_any_ip before.ifaceState.stack on = ok next) :
+    KeepsProgram o s (PublicCall.setAnyIp (p := p) (before := before) on next ran) := by
+  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  have quiet := saw.quietTransports rfl (fun _ named => named) (fun _ _ named => named) (fun named => named)
   have said := shown.said
   obtain ⟨hLimit, hAny, hG4, hG6⟩ := stands.reached.set_any_ip_reads ran
   obtain ⟨_, _, _, onDev⟩ := shown.device
@@ -193,18 +221,11 @@ theorem programOf_setAnyIp (on : Bool) (next : Stack p.R p.MB)
       hG4 hG6 (StackEffect.interface_ip_addrs_of_given rfl) (StackEffect.interface_routes_of_given rfl)
   · simp [Program.after, said, shownBy]
 
-theorem programOf_joinGroup4 (group : U32) (answer : Bool) (next : Stack p.R p.MB)
-    (ran : Stack.join_group4 before.ifaceState.stack group = ok (answer, next))
-    {n : Nat} {m : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
-    {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith o s n before m g r) (quiet : QuietTransports seen)
-    (shown : StepOf (PublicCall.joinGroup4 (p := p) (before := before) group answer next ran) step)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow) :
-    ProgramOf o s (before.withStack next)
-      (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items)) := by
+theorem keepsProgram_joinGroup4 (group : U32) (answer : Bool) (next : Stack p.R p.MB)
+    (ran : Stack.join_group4 before.ifaceState.stack group = ok (answer, next)) :
+    KeepsProgram o s (PublicCall.joinGroup4 (p := p) (before := before) group answer next ran) := by
+  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  have quiet := saw.quietTransports rfl (fun _ named => named) (fun _ _ named => named) (fun named => named)
   have said := shown.said
   obtain ⟨hLimit, hAny, hRefused, hAccepted⟩ := stands.reached.group_call_reads (call := .join4 group) ran
   obtain ⟨_, _, _, onDev⟩ := shown.device
@@ -249,18 +270,11 @@ theorem programOf_joinGroup4 (group : U32) (answer : Bool) (next : Stack p.R p.M
         simpa only [hG6] using stands.program.given.groups6 k
   · simp [Program.after, said, shownBy]
 
-theorem programOf_leaveGroup4 (group : U32) (answer : Bool) (next : Stack p.R p.MB)
-    (ran : Stack.leave_group4 before.ifaceState.stack group = ok (answer, next))
-    {n : Nat} {m : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
-    {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith o s n before m g r) (quiet : QuietTransports seen)
-    (shown : StepOf (PublicCall.leaveGroup4 (p := p) (before := before) group answer next ran) step)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow) :
-    ProgramOf o s (before.withStack next)
-      (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items)) := by
+theorem keepsProgram_leaveGroup4 (group : U32) (answer : Bool) (next : Stack p.R p.MB)
+    (ran : Stack.leave_group4 before.ifaceState.stack group = ok (answer, next)) :
+    KeepsProgram o s (PublicCall.leaveGroup4 (p := p) (before := before) group answer next ran) := by
+  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  have quiet := saw.quietTransports rfl (fun _ named => named) (fun _ _ named => named) (fun named => named)
   have said := shown.said
   obtain ⟨hLimit, hAny, hRefused, hAccepted⟩ := stands.reached.group_call_reads (call := .leave4 group) ran
   obtain ⟨_, _, _, onDev⟩ := shown.device
@@ -302,18 +316,11 @@ theorem programOf_leaveGroup4 (group : U32) (answer : Bool) (next : Stack p.R p.
         simpa only [hG6] using stands.program.given.groups6 k
   · simp [Program.after, said, shownBy]
 
-theorem programOf_joinGroup6 (group : U128) (answer : Bool) (next : Stack p.R p.MB)
-    (ran : Stack.join_group6 before.ifaceState.stack group = ok (answer, next))
-    {n : Nat} {m : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
-    {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith o s n before m g r) (quiet : QuietTransports seen)
-    (shown : StepOf (PublicCall.joinGroup6 (p := p) (before := before) group answer next ran) step)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow) :
-    ProgramOf o s (before.withStack next)
-      (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items)) := by
+theorem keepsProgram_joinGroup6 (group : U128) (answer : Bool) (next : Stack p.R p.MB)
+    (ran : Stack.join_group6 before.ifaceState.stack group = ok (answer, next)) :
+    KeepsProgram o s (PublicCall.joinGroup6 (p := p) (before := before) group answer next ran) := by
+  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  have quiet := saw.quietTransports rfl (fun _ named => named) (fun _ _ named => named) (fun named => named)
   have said := shown.said
   obtain ⟨hLimit, hAny, hRefused, hAccepted⟩ := stands.reached.group_call_reads (call := .join6 group) ran
   obtain ⟨_, _, _, onDev⟩ := shown.device
@@ -358,18 +365,11 @@ theorem programOf_joinGroup6 (group : U128) (answer : Bool) (next : Stack p.R p.
           · exact .inl rfl
   · simp [Program.after, said, shownBy]
 
-theorem programOf_leaveGroup6 (group : U128) (answer : Bool) (next : Stack p.R p.MB)
-    (ran : Stack.leave_group6 before.ifaceState.stack group = ok (answer, next))
-    {n : Nat} {m : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
-    {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith o s n before m g r) (quiet : QuietTransports seen)
-    (shown : StepOf (PublicCall.leaveGroup6 (p := p) (before := before) group answer next ran) step)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow) :
-    ProgramOf o s (before.withStack next)
-      (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items)) := by
+theorem keepsProgram_leaveGroup6 (group : U128) (answer : Bool) (next : Stack p.R p.MB)
+    (ran : Stack.leave_group6 before.ifaceState.stack group = ok (answer, next)) :
+    KeepsProgram o s (PublicCall.leaveGroup6 (p := p) (before := before) group answer next ran) := by
+  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  have quiet := saw.quietTransports rfl (fun _ named => named) (fun _ _ named => named) (fun named => named)
   have said := shown.said
   obtain ⟨hLimit, hAny, hRefused, hAccepted⟩ := stands.reached.group_call_reads (call := .leave6 group) ran
   obtain ⟨_, _, _, onDev⟩ := shown.device
@@ -411,18 +411,11 @@ theorem programOf_leaveGroup6 (group : U128) (answer : Bool) (next : Stack p.R p
             fun eq => ne (UScalar.eq_of_val_eq eq)⟩
   · simp [Program.after, said, shownBy]
 
-theorem programOf_setReassemblyTimeout (timeout : time.Duration) (answer : Bool) (next : Stack p.R p.MB)
-    (ran : Stack.set_reassembly_timeout before.ifaceState.stack timeout = ok (answer, next))
-    {n : Nat} {m : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
-    {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith o s n before m g r) (quiet : QuietTransports seen)
-    (shown : StepOf (PublicCall.setReassemblyTimeout (p := p) (before := before) timeout answer next ran) step)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow) :
-    ProgramOf o s (before.withStack next)
-      (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items)) := by
+theorem keepsProgram_setReassemblyTimeout (timeout : time.Duration) (answer : Bool) (next : Stack p.R p.MB)
+    (ran : Stack.set_reassembly_timeout before.ifaceState.stack timeout = ok (answer, next)) :
+    KeepsProgram o s (PublicCall.setReassemblyTimeout (p := p) (before := before) timeout answer next ran) := by
+  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  have quiet := saw.quietTransports rfl (fun _ named => named) (fun _ _ named => named) (fun named => named)
   have said := shown.said
   obtain ⟨hLimit, hAny, hG4, hG6⟩ := set_reassembly_timeout_reads ran
   obtain ⟨_, _, _, onDev⟩ := shown.device
@@ -435,18 +428,11 @@ theorem programOf_setReassemblyTimeout (timeout : time.Duration) (answer : Bool)
       hG4 hG6 (StackEffect.interface_ip_addrs_of_given rfl) (StackEffect.interface_routes_of_given rfl)
   · simp [Program.after, said, shownBy]
 
-theorem programOf_setHardwareAddr (address : Option (Std.Array U8 6#usize)) (answer : Bool) (next : Stack p.R p.MB)
-    (ran : Stack.set_hardware_addr before.ifaceState.stack address = ok (answer, next))
-    {n : Nat} {m : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
-    {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith o s n before m g r) (quiet : QuietTransports seen)
-    (shown : StepOf (PublicCall.setHardwareAddr (p := p) (before := before) address answer next ran) step)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow) :
-    ProgramOf o s (before.withStack next)
-      (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items)) := by
+theorem keepsProgram_setHardwareAddr (address : Option (Std.Array U8 6#usize)) (answer : Bool) (next : Stack p.R p.MB)
+    (ran : Stack.set_hardware_addr before.ifaceState.stack address = ok (answer, next)) :
+    KeepsProgram o s (PublicCall.setHardwareAddr (p := p) (before := before) address answer next ran) := by
+  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  have quiet := saw.quietTransports rfl (fun _ named => named) (fun _ _ named => named) (fun named => named)
   have said := shown.said
   obtain ⟨hLimit, hHost⟩ := stands.reached.set_hardware_addr_reads ran
   obtain ⟨_, _, _, onDev⟩ := shown.device
@@ -562,13 +548,13 @@ theorem programOf_syncSockets_unchanged (next : p.Sockets)
   · simp [Program.after, said, shownBy]
 
 #print axioms ProgramOf.frame_entries
-#print axioms programOf_setAnyIp
-#print axioms programOf_joinGroup4
-#print axioms programOf_leaveGroup4
-#print axioms programOf_joinGroup6
-#print axioms programOf_leaveGroup6
-#print axioms programOf_setReassemblyTimeout
-#print axioms programOf_setHardwareAddr
+#print axioms keepsProgram_setAnyIp
+#print axioms keepsProgram_joinGroup4
+#print axioms keepsProgram_leaveGroup4
+#print axioms keepsProgram_joinGroup6
+#print axioms keepsProgram_leaveGroup6
+#print axioms keepsProgram_setReassemblyTimeout
+#print axioms keepsProgram_setHardwareAddr
 #print axioms programOf_setIpAddrs
 #print axioms programOf_learnNeighbour4
 #print axioms programOf_syncSockets_unchanged
