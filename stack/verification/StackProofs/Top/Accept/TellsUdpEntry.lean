@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.Tells
 import StackProofs.Top.Accept.ReadsOptions
 import StackProofs.Top.Accept.StandsStep
+import StackProofs.Top.Accept.UdpNamedLookup
 import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationNative
 
 /-! # The whole-stack statement, `TellsUdp`: the calls that reach no layer
@@ -12,8 +13,7 @@ state holds before the call (`ProgramOf`):
 * `set_options` of a UDP socket (`udpOptions`), set and refused: `tellsUdp_setUdpOptions`.
 * `take_error` of a UDP socket (`udpError`), taken and refused: `tellsUdp_takeUdpError`.
 * every call that is on no UDP socket and logged nothing of UDP (`tellsUdp_elsewhere_step`): the arm
-  says that UDP's record gained no datagram and no call. On this base every step `Saw` states logged
-  nothing of UDP (`saw_no_udp`).
+  says that UDP's record gained no datagram and no call.
 
 Arms of the clause, not the clause. NOT here: `udpPeek` and `udpPeekSlice` (`udpShown`: that the datagram
 shown is one a RECEIVE may give), and every UDP call that reaches the UDP layer, for which `Saw` has no
@@ -28,17 +28,6 @@ namespace StackAccept
 open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g : Program} {r : Records}
-
-/-- The entry the lookup selects for a minted UDP handle is the one the handle names. -/
-theorem udp_selected_named {handle : sockets.UdpHandle} (minted : handle.tag ≠ 0#u64) {slot : Usize}
-    (selected : sockets.udp.UdpSockets.row_of p.udp before.sockets.udp handle = ok (.Ok slot)) :
-    ∃ entries entry, p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.sockets.udp.entries = ok entries ∧
-      entries.val[slot.val]? = some entry ∧ UdpNamed before.sockets handle entry := by
-  obtain ⟨entries, read, found⟩ := udpSockets_lookup p.storage.udpEntries before.sockets.udp handle
-  rcases found with ⟨refused, -⟩ | ⟨slot', entry, selected', place, here, tag⟩
-  · cases Library.ok_inj (refused.symm.trans selected)
-  · cases Library.ok_inj (selected'.symm.trans selected)
-    exact ⟨entries, entry, read, here, minted, ⟨entries, read, by rw [← place]; exact here⟩, tag⟩
 
 /-- The lookup refuses no UDP handle the program holds. -/
 theorem ProgramOf.udp_not_refused (program : ProgramOf o s before g r) {handle : sockets.UdpHandle}
@@ -64,7 +53,7 @@ theorem tellsUdp_options (program : ProgramOf o s before g r) {handle : sockets.
   | stale refused _ => exact ⟨rfl, rfl, rfl, fun held => program.udp_not_refused held refused⟩
   | zeroHop slot selected zero _ => exact ⟨rfl, rfl, rfl, zero⟩
   | set slot entry selected nonzero _ _ =>
-    obtain ⟨_, e, _, _, named⟩ := udp_selected_named minted selected
+    obtain ⟨_, e, _, _, _, named⟩ := udp_selected_named minted selected
     exact ⟨rfl, rfl, (program.udps handle).mpr ⟨e, named⟩, nonzero, rfl⟩
 
 /-- `take_error` of a UDP socket: it hands over the error the ledger has for a socket the program
@@ -83,7 +72,7 @@ theorem tellsUdp_error (program : ProgramOf o s before g r) {handle : sockets.Ud
   cases taken with
   | stale refused _ => exact ⟨rfl, rfl, fun held => program.udp_not_refused held refused, rfl⟩
   | taken slot entry selected _ written =>
-    obtain ⟨entries, e, read, here, named⟩ := udp_selected_named minted selected
+    obtain ⟨entries, e, read, here, -, named⟩ := udp_selected_named minted selected
     obtain ⟨old, new, readOld, -, hereOld, -⟩ := written
     cases Library.ok_inj (read.symm.trans readOld)
     obtain rfl : e = entry := Option.some.inj (here.symm.trans hereOld)
@@ -104,13 +93,6 @@ theorem tellsUdp_elsewhere (s : Settings) (r' : Records) (addressing : iface.Add
 
 variable {after : p.State} {m next : PublicModel p} {seen : List (PublicObservation p)} {items : List UdpItem}
   {step : Step}
-
-/-- Every step `Saw` states logged nothing of UDP. -/
-theorem saw_no_udp {call : PublicCall p before after} (saw : call.Saw m next seen) :
-    PublicObservation.udps seen = [] := by
-  rcases saw.cases with ⟨-, rfl, -⟩ | ⟨calls, steps, -, -, -, rfl⟩
-  · rfl
-  · simp [tcpRanSeen, PublicObservation.udps]
 
 /-- **`TellsUdp` at a call on no UDP socket** whose step logged nothing of UDP, with the records the
 step added, for every ledger after it: the text asks nothing of the ledger here. -/
@@ -164,7 +146,6 @@ theorem tellsUdp_takeUdpError (program : ProgramOf o s before g r) {handle : soc
 #print axioms tellsUdp_options
 #print axioms tellsUdp_error
 #print axioms tellsUdp_elsewhere
-#print axioms saw_no_udp
 #print axioms tellsUdp_elsewhere_step
 #print axioms tellsUdp_setUdpOptions
 #print axioms tellsUdp_takeUdpError
