@@ -38,7 +38,7 @@ theorem UdpRowsAged.back {mem : memory.Memory UM U P Rows Addr}
   | some row =>
     obtain ⟨next, there, one⟩ := aged.some_ i row here
     obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans there))
-    exact ⟨row, here, one⟩
+    exact ⟨row, here, one.toUdpRowAged⟩
 
 /-- Aging keeps the family of every datagram that stays. -/
 theorem UdpTxAged.plain {mem : memory.Memory UM U P Rows Addr} {q q' : Queue U P} (aged : UdpTxAged mem q q')

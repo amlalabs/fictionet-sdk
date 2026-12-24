@@ -80,12 +80,12 @@ theorem UdpCallEffect.room {before after : UdpSocks} {capacity : Usize} {ends gi
       obtain ⟨rfl, rfl⟩ := udpHandle_unique chosen selected
       rw [isPending] at own
       exact ⟨fun h => absurd own h, fun _ => wrote.ended selected none_⟩
-    · refine ⟨fun _ _ => ⟨row, .refl _, wrote.live live here⟩, fun h => ?_⟩
+    · refine ⟨fun _ _ => ⟨row, (UdpRowPolled.refl _).toUdpRowAged, wrote.live live here⟩, fun h => ?_⟩
       obtain rfl := mine _ _ h
       exact absurd (chosen.unique selected).1.symm here
   | @gave h at_ entry room selected wrote _ nothing got =>
     obtain ⟨entry', chosen, _⟩ := live.stands.entry
-    refine ⟨fun _ no => ⟨row, .refl _, wrote.live live ?_⟩, fun h => absurd h (nothing _ _)⟩
+    refine ⟨fun _ no => ⟨row, (UdpRowPolled.refl _).toUdpRowAged, wrote.live live ?_⟩, fun h => absurd h (nothing _ _)⟩
     rintro rfl
     obtain ⟨rfl, _⟩ := udpHandle_unique chosen selected
     exact no got
@@ -138,7 +138,7 @@ theorem UdpRoomLive.not_refused {table : UdpSocks} {handle : sockets.UdpHandle} 
 
 /-- One row written, aged. -/
 theorem UdpSplitRowWritten.aged {before after : Rows} {slot : Usize} {row next : Socket U P}
-    (wrote : UdpSplitRowWritten udp before after slot row next) (aged : UdpRowAged (memOf udp) row next) :
+    (wrote : UdpSplitRowWritten udp before after slot row next) (aged : UdpRowPolled (memOf udp) row next) :
     UdpRowsAged (memOf udp) before after := by
   refine ⟨wrote.count, fun i old h => ?_, fun i h => ?_⟩
   · by_cases here : i = slot
@@ -257,14 +257,14 @@ theorem udpPermit_steady (storage : UdpStorageLaws (memOf udp)) {before after : 
   | again _ _ _ rows _ frame =>
     exact .of_rows (by rw [frame]) (by rw [frame]) (by rw [frame]) rows.aged
   | @fresh _ slot n row revoked tx _ _ _ count revoke rows _ frame =>
-    refine .of_rows (by rw [frame]) (by rw [frame]) (by rw [frame]) (UdpRowsAged.trans ?_ (rows.aged ⟨rfl, rfl, rfl, .refl _⟩))
+    refine .of_rows (by rw [frame]) (by rw [frame]) (by rw [frame]) (UdpRowsAged.trans ?_ (rows.aged ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩))
     refine ⟨revoke.count, fun i row h => ?_, fun i h => ?_⟩
     · by_cases inside : i.val < n.val
       · cases revoke.revoked i (by simp) inside with
         | empty was => cases Library.ok_inj (was.symm.trans h)
         | socket was ran now =>
           obtain rfl := Option.some.inj (Library.ok_inj (was.symm.trans h))
-          exact ⟨_, now, rfl, rfl, rfl, udpRevoke_aged storage ran⟩
+          exact ⟨_, now, ⟨rfl, rfl, rfl, udpRevoke_aged storage ran⟩, .refl _⟩
       · exact ⟨row, (revoke.outside i (.inr (by omega))).trans h, .refl _⟩
     · by_cases inside : i.val < n.val
       · cases revoke.revoked i (by simp) inside with
@@ -310,7 +310,7 @@ theorem udpEnd_effect {before after : Socks} {handle : sockets.UdpHandle}
   | noRow selected _ entries frame =>
     exact write selected entries (by rw [frame]) (by rw [frame]) (by rw [frame]; exact .refl _) fun _ _ => by rw [frame]
   | ended selected rows entries frame =>
-    exact write selected entries (by rw [frame]) (by rw [frame]) (rows.aged ⟨rfl, rfl, rfl, .refl _⟩) rows.other
+    exact write selected entries (by rw [frame]) (by rw [frame]) (rows.aged ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩) rows.other
 
 /-- Every public call. -/
 theorem NativeUdpRoomCall.effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
