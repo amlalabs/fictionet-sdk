@@ -101,13 +101,13 @@ variable {R MB : Usize}
 `link.now`, so `CombinedLinkClockGuard` establishes the exact clock premise seen
 by `Stack.configure_loop2`. -/
 theorem combined_configure_establishes_loop2_clock
-    {self : Stack R MB} {addrs4 : Array Cidr4 8#usize} {len4 len6 addrs6Len : Usize}
+    {self : Stack R MB} {addrs4 : Array Cidr4 8#usize} {len4 len6 addrs6Len kept : Usize}
     {t0 : _} {host1 : StackHost R MB} {link1 link2 : StackDriven.LinkState}
     {bcasts1 : Array U32 4#usize} {cnt1 : Usize} {bcastSlice : Slice U32}
     (hLen6 : address_count addrs6Len = ok len6)
     (hLoop0 : Stack.configure_loop0 addrs4 len4 self.link 0#usize = ok t0)
     (hLoop1 : Stack.configure_loop1 addrs4 len4 { self.ip.host with v4_len := 0#usize }
-      (unpackLoop0 t0) (Array.repeat 4#usize 0#u32) 0#usize 0#usize = ok (host1, link1, bcasts1, cnt1))
+      (unpackLoop0 t0) kept (Array.repeat 4#usize 0#u32) 0#usize 0#usize = ok (host1, link1, bcasts1, cnt1))
     (hBcast : Link.set_ipv4_broadcasts StackEffect.Tx.linkMem link1 bcastSlice = ok link2)
     (hClock : CombinedLinkClockGuard self addrs6Len) :
     len6.val ≤ (0#usize : Usize).val ∨ self.last_now = link2.now := by
@@ -566,13 +566,13 @@ variable {R MB : Usize}
 `IpConfigRel` and `LinkConfigRel` in exact native order on the same loop run. -/
 theorem configure_loop1_preserves_combinedRoutesRel
     {c₀ : _root_.Link.Calls.Config} {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
-    {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
+    {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
     {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
     {ip : StackDriven.IpState R MB}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
-    (run : Stack.configure_loop1 addrs4 len4 host link bcasts cnt i =
+    (run : Stack.configure_loop1 addrs4 len4 host link kept bcasts cnt i =
       ok (host', link', bcasts', cnt'))
     (hHost : ip.host = host)
     (rel : CombinedRoutesRel c₀ hosts ctor link ip g₁ h₁ g₂ h₂) :

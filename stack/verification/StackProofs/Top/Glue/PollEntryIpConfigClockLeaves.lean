@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryLinkClockLeaves
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Lemmas.StackMemory
@@ -281,8 +282,8 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
       res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now) ∧
     (∀ (addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize)
         (h : StackIpHost R MB) (l : ArrayLink)
-        (bc : Std.Array U32 4#usize) (bcN i : Usize) res,
-      Stack.configure_loop1 addrs4 len4 h l bc bcN i = ok res →
+        (kept : Usize) (bc : Std.Array U32 4#usize) (bcN i : Usize) res,
+      Stack.configure_loop1 addrs4 len4 h l kept bc bcN i = ok res →
       res.1.now = h.now ∧ res.2.1.now = l.now) ∧
     (∀ (addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize) (now : U64) (len6 : Usize)
         (l : ArrayLink) (at_ : Usize) res,
@@ -308,43 +309,15 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
         · obtain ⟨l1, haddr, hl⟩ := Library.bind_ok_inv hl
           exact (ih l1 at_ res hl).trans (link_address4_keeps_now haddr)
       · cases Library.ok_inj hl; rfl
-  · intro addrs4 len4 h l bc bcN i res hl
-    revert h l bc bcN i res hl
-    apply Stack.configure_loop1.fixpoint_induct
-      (motive := fun f => ∀ h l bc bcN i res, f h l bc bcN i = ok res →
-        res.1.now = h.now ∧ res.2.1.now = l.now)
-    · exact Loop.answers_admissible5 _
-    · intro f ih h l bc bcN i res hl
-      dsimp only at hl
-      split at hl
-      · obtain ⟨_, -, hl⟩ := Library.bind_ok_inv hl
-        obtain ⟨⟨added, h1⟩, hadd, hl⟩ := Library.bind_ok_inv hl
-        simp only [Std.uncurry_apply_pair] at hl
-        have h1now : h1.now = h.now := host_add4_keeps_now hadd
-        obtain ⟨⟨h2, bc1, bcN1, _⟩, hbranch, hl⟩ := Library.bind_ok_inv hl
-        simp only [Std.uncurry_apply_pair] at hl
-        have h2eq : h2 = h1 := by
-          cases added with
-          | false => cases Library.ok_inj hbranch; rfl
-          | true =>
-            obtain ⟨⟨h3, _, _⟩, hsub, hbranch⟩ := Library.bind_ok_inv hbranch
-            cases Library.ok_inj hbranch
-            split at hsub
-            · obtain ⟨_, -, hsub⟩ := Library.bind_ok_inv hsub
-              obtain ⟨⟨_, _⟩, -, hsub⟩ := Library.bind_ok_inv hsub
-              cases Library.ok_inj hsub; rfl
-            · cases Library.ok_inj hsub; rfl
-        rw [h2eq] at hl
-        obtain ⟨_, -, hl⟩ := Library.bind_ok_inv hl
-        obtain ⟨l1, haddr, hl⟩ := Library.bind_ok_inv hl
-        have l1now : l1.now = l.now := by
-          split at haddr
-          · cases Library.ok_inj haddr; rfl
-          · exact link_address4_keeps_now haddr
-        obtain ⟨i1, -, hl⟩ := Library.bind_ok_inv hl
-        obtain ⟨hrecH, hrecL⟩ := ih h1 l1 bc1 bcN1 i1 res hl
-        exact ⟨hrecH.trans h1now, hrecL.trans l1now⟩
-      · cases Library.ok_inj hl; exact ⟨rfl, rfl⟩
+  · intro addrs4 len4 h l kept bc bcN i ⟨h', l', bc', bcN'⟩ hl
+    replace hl := StackEffect.configure_loop1_rounds.mp hl
+    induction hl with
+    | done _ => exact ⟨rfl, rfl⟩
+    | round _ _ _ _ add _ _ _ call _ _ ih =>
+      refine ⟨ih.1.trans (host_add4_keeps_now add), ih.2.trans ?_⟩
+      split at call
+      · exact link_address4_keeps_now call
+      · cases Library.ok_inj call; rfl
   · intro addrs6 now len6 l at_ res hl
     revert l at_ res hl
     apply Stack.configure_loop2.fixpoint_induct

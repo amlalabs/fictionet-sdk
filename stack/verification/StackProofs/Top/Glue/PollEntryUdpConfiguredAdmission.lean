@@ -361,19 +361,9 @@ theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
               subst hx0; exact group6_zero_ok
           | true =>
             simp only [↓reduceIte] at hCfg
-            obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-            obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
+            iterate 3 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
             obtain ⟨⟨_, _, _, _⟩, _, hCfg⟩ := Library.bind_ok_inv hCfg
-            obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-            obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-            obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-            obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-            obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-            obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-            obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-            obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-            obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-            obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
+            iterate 10 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
             obtain ⟨stCopied, hCopied, hCfg⟩ := Library.bind_ok_inv hCfg
             rw [StackEffect.sync_link_due_eq] at hCfg
             have hKeepCop : stCopied.ip = st0.ip ∧ stCopied.sources = st0.sources ∧

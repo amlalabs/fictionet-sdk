@@ -1,4 +1,5 @@
 import StackWork.Loops.ConfiguredWithdraw
+import StackWork.Loops.KeptAddresses
 import LinkWork.BroadcastsHeld
 import StackWork.Loops.ConfiguredFourWork
 import StackWork.Loops.Copied
@@ -28,7 +29,7 @@ private noncomputable def deadlineWork : Nat :=
       fictionet_layer_link.Counted.Link.ready_at.cost))
 
 private noncomputable def ipv4RoundWork : Nat :=
-  1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (2 + 8) + (8 + deadlineWork)
+  1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (2 + 8) + 6 + (8 + deadlineWork)
 
 private theorem address_count_le (input output : Usize) (cost : Nat)
     (run : (address_count input).run = ok (output, cost)) : output.val ≤ 8 := by
@@ -134,8 +135,8 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
       (1 + (address_count.cost + (address_count.cost +
         (V + (T + (self.link.addresses_len.val *
           (11 + fictionet_layer_link.Counted.Link.withdraw4Work self.link.owed_len.val) +
-        (8 * ipv4RoundWork + (6 + (B + (Q + (8 * (9 + R) + (51 + (I + ((1 + (T₂ + (K + F))) + (C + (13 +
-        Stack.sync_link_due.cost)))))))))))))))) := by
+        (57 + (8 * ipv4RoundWork + (6 + (B + (Q + (8 * (9 + R) + (51 + (I + ((1 + (T₂ + (K + F))) + (C + (13 +
+        Stack.sync_link_due.cost))))))))))))))))) := by
   unfold Stack.configure
   apply Bounded.bind_tick
   apply Bounded.bind_dep (address_count.bounded len4)
@@ -148,13 +149,13 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
     (show _ ≤ self.link.addresses_len.val *
         (11 + fictionet_layer_link.Counted.Link.withdraw4Work self.link.owed_len.val) from
       Nat.mul_le_mul_left _ (by omega))
-  have second : ∀ (host : AddressHost RA MB) link broadcasts count, Bounded
-      (Stack.configure_loop1 addrs4 count4 host link broadcasts count 0#usize)
+  have second : ∀ (host : AddressHost RA MB) link kept broadcasts count, Bounded
+      (Stack.configure_loop1 addrs4 count4 host link kept broadcasts count 0#usize)
         (8 * ipv4RoundWork) := by
-    intro host link broadcasts count
-    apply (Stack.configure_loop1_fixed_work addrs4 count4 host link broadcasts count 0#usize).mono
+    intro host link kept broadcasts count
+    apply (Stack.configure_loop1_fixed_work addrs4 count4 host link kept broadcasts count 0#usize).mono
     change (count4.val - (0#usize).val) *
-      (1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (2 + count4.val) + (8 + deadlineWork)) ≤ 8 * ipv4RoundWork
+      (1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (2 + count4.val) + 6 + (8 + deadlineWork)) ≤ 8 * ipv4RoundWork
     exact Nat.mul_le_mul (by omega) (by unfold ipv4RoundWork; omega)
   have fourth : ∀ link, Bounded (Stack.configure_loop3 addrs6 self.last_now count6 link 0#usize)
       (8 * (9 + R)) := by
@@ -176,10 +177,12 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
     apply Bounded.bind first
     rintro ⟨m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, i8, n, a4, i9,
       i10, a5, i11, i12, i13, i14, i15, i16, w, w1, w2⟩
-    apply Bounded.bind_dep (second _ _ _ _)
+    apply Bounded.bind (kept_addrs4_work _ addrs4 count4 h4)
+    intro kept
+    apply Bounded.bind_dep (second _ _ _ _ _)
     rintro ⟨host, link, broadcasts, count⟩ c1 loop1Run
-    obtain ⟨k1, v1⟩ := StackWork.ConfigureFrames.configure_loop1_keeps addrs4 count4 _ _ _ _ _ _
-      ((Stack.configure_loop1.erase addrs4 count4 _ _ _ _ 0#usize _).mpr ⟨c1, loop1Run⟩)
+    obtain ⟨k1, v1⟩ := StackWork.ConfigureFrames.configure_loop1_keeps
+      ((Stack.configure_loop1.erase addrs4 count4 _ _ _ _ _ 0#usize _).mpr ⟨c1, loop1Run⟩)
       (Nat.zero_le _)
     apply Bounded.bind_lift
     intro broadcastRows _
@@ -303,14 +306,14 @@ theorem Stack.configure_fixed_work {RA MB : Usize} (self : Stack RA MB)
             self.ip.host.routes4_len.val +
         (self.link.addresses_len.val *
           (11 + fictionet_layer_link.Counted.Link.withdraw4Work self.link.owed_len.val) +
-        (8 * ipv4RoundWork + (6 + (B + (Q + (8 * (9 + R) + (51 + (configuredIpWork +
+        (57 + (8 * ipv4RoundWork + (6 + (B + (Q + (8 * (9 + R) + (51 + (configuredIpWork +
         ((1 + (fictionet_layer_ip.Counted.takeRedirectCost self.ip.host.address_limits.1.val
             self.ip.host.route_limits.1.val +
         (fictionet_layer_ip.Counted.keepRedirectCost self.ip.host.address_limits.1.val
             self.ip.host.route_limits.1.val +
         configureRevalidate4Work self N))) +
         ((5 + (13 + self.ip.host.six.len.val) * 8 + configureRevalidateWork self N) +
-          (13 + Stack.sync_link_due.cost)))))))))))))))) := by
+          (13 + Stack.sync_link_due.cost))))))))))))))))) := by
   apply Stack.configure_work self addrs4 len4 addrs6 len6 routing 153
     (fictionet_layer_ip.Counted.takeRedirectCost self.ip.host.v4_len.val self.ip.host.routes4_len.val)
     B R Q configuredIpWork

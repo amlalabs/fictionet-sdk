@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollNativeSetGateway4Stages
 import StackProofs.Top.Glue.PollNativeSixFitOps
@@ -62,39 +63,14 @@ private theorem add_route6_kept {host host' : StackIpHost R MB} {route : routes.
   · cases (Library.ok_pair_inj ran).2; rfl
   · pop ran; pop ran; cases (Library.ok_pair_inj ran).2; rfl
 
-private theorem install4_kept (addrs : Std.Array Cidr4 8#usize) (count : Usize) :
-    ∀ (host : StackIpHost R MB) link broadcasts n i t,
-      Stack.configure_loop1 addrs count host link broadcasts n i = ok t →
-      limitsAndSet t.1 = limitsAndSet host := by
-  apply Stack.configure_loop1.fixpoint_induct (R := R) (MB := MB) addrs count
-    (motive := fun loop => ∀ (host : StackIpHost R MB) link broadcasts n i t,
-      loop host link broadcasts n i = ok t → limitsAndSet t.1 = limitsAndSet host)
-  · exact Loop.answers_admissible5 _
-  · intro loop ih host link broadcasts n i t ran
-    dsimp only at ran
-    split at ran
-    · pop ran
-      obtain ⟨⟨added, host1⟩, add, ran⟩ := Library.bind_ok_inv ran
-      have first := add4_kept add
-      simp only [Std.uncurry_apply_pair] at ran
-      obtain ⟨⟨host2, _, _, _⟩, inner, ran⟩ := Library.bind_ok_inv ran
-      have same : host2 = host1 := by
-        cases added with
-        | false => exact (Prod.mk.inj (Library.ok_inj inner)).1.symm
-        | true =>
-          simp only [↓reduceIte] at inner
-          obtain ⟨⟨h0, _, _⟩, sub, inner⟩ := Library.bind_ok_inv inner
-          have h0Eq : h0 = host1 := by
-            split at sub
-            · pop sub
-              obtain ⟨⟨_, _⟩, _, sub⟩ := Library.bind_ok_inv sub
-              exact (Prod.mk.inj (Library.ok_inj sub)).1.symm
-            · exact (Prod.mk.inj (Library.ok_inj sub)).1.symm
-          exact (Prod.mk.inj (Library.ok_inj inner)).1.symm.trans h0Eq
-      simp only [Std.uncurry_apply_pair] at ran
-      pop ran; pop ran; pop ran
-      exact (ih _ _ _ _ _ _ ran).trans ((congrArg limitsAndSet same).trans first)
-    · cases Library.ok_inj ran; rfl
+private theorem install4_kept {addrs : Std.Array Cidr4 8#usize} {len kept count count' i : Usize}
+    {host host' : StackIpHost R MB} {link link'} {broadcasts broadcasts' : Std.Array U32 4#usize}
+    (ran : Stack.configure_loop1 addrs len host link kept broadcasts count i = ok (host', link', broadcasts', count')) :
+    limitsAndSet host' = limitsAndSet host := by
+  replace ran := StackEffect.configure_loop1_rounds.mp ran
+  induction ran with
+  | done _ => rfl
+  | round _ _ _ _ add _ _ _ _ _ _ ih => exact ih.trans (add4_kept add)
 
 private theorem routes4_kept (routing : fictionet_layer_ip.given.Routing) :
     ∀ (host : StackIpHost R MB) i t, install_routes_loop0 host routing i = ok t →
@@ -171,7 +147,7 @@ private theorem stack_configure_keeps {before after : Stack R MB} {addrs4 n4 add
       have same := ip_apply6_keeps_six_fit ran
       exact congrArg₂ Prod.mk same.2.1 same.2.2.2
     exact six.trans (gateway.trans (configured.trans
-      ((install_routes_kept stages.routes).trans ((install4_kept _ _ _ _ _ _ _ _ stages.address4).trans taken))))
+      ((install_routes_kept stages.routes).trans ((install4_kept stages.address4).trans taken))))
 
 /-- `Stack.configure`, accepted or refused, leaves both limits. -/
 theorem stack_configure_keeps_address_limits {before after : Stack R MB} {addrs4 n4 addrs6 n6 routing applied}

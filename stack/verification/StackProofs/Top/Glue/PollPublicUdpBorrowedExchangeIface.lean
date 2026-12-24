@@ -214,7 +214,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
   have hostReset : ({ s0.stack.ip.host with v4_len := 0#usize } : StackHost R0 MB0) = s0.stack.ip.host := by
     rw [← has4]
   let broadcasts := Array.repeat 4#usize 0#u32
-  obtain ⟨hostPlaces, linkPlaces, installed, hostHead, _⟩ :=
+  obtain ⟨kept, hostPlaces, linkPlaces, keeps, installed, hostHead, _⟩ :=
     bare_ip_loopback_install_address s0.stack.ip.host s0.stack.link broadcasts has4
       (by rw [cap4]; decide) (.inl hLinkAdv.2.2.2.2.2.2.2.1) hLinkAdv.2.2.2.2.2.2.2.2.2.1
   let h : StackHost R0 MB0 := { s0.stack.ip.host with v4 := hostPlaces, v4_len := 1#usize }
@@ -313,7 +313,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     refine thenOk (hc0 _ _) ?_
     rw [hostReset]
     have installedOne := installed; rw [n4] at installedOne
-    refine thenOk installedOne ?_
+    refine thenOk keeps (thenOk installedOne ?_)
     refine thenOk (empty_prefix_arr broadcasts) (thenOk (LinkLayerTop.has_no_ipv4_broadcasts link1 hLinkAdv.2.2.2.2.2.2.2.2.1 _ rfl)
       (thenOk (a := link1) rfl (thenOk hc2 (thenOk hc3 ?_))))
     have written : gatewayWritten configuredIp.host fictionet_layer_ip.given.Routing.NONE.gateway4 = configuredIp.host := by

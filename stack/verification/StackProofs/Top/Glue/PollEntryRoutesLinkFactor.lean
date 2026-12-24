@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Top.Driven.Call
 import IpLayer.Effect.Host.Add4
@@ -138,10 +139,10 @@ private theorem add4_keeps_stable {R MB : Usize} {host host' : StackHost R MB}
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem configure_loop1_keeps {R MB : Usize}
-    {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
+    {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
     {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
-    (run : Stack.configure_loop1 addrs4 len4 host link bcasts cnt i =
+    (run : Stack.configure_loop1 addrs4 len4 host link kept bcasts cnt i =
       ok (host', link', bcasts', cnt')) :
     LinkConfigStable link link' ∧
     link'.nd.own = link.nd.own ∧ link'.nd.own_len = link.nd.own_len ∧
@@ -150,70 +151,22 @@ theorem configure_loop1_keeps {R MB : Usize}
     host'.icmp = host.icmp ∧ host'.six = host.six ∧
     host'.routes4_len = host.routes4_len ∧ host'.routes6_len = host.routes6_len ∧
     host'.config = host.config := by
-  revert run
-  refine Stack.configure_loop1.fixpoint_induct addrs4 len4
-    (motive := fun f => ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
-      (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-      f host link bcasts cnt i = ok r →
-      LinkConfigStable link r.2.1 ∧
-      r.2.1.nd.own = link.nd.own ∧ r.2.1.nd.own_len = link.nd.own_len ∧
-      r.2.1.owed = link.owed ∧ r.2.1.owed_up = link.owed_up ∧ r.2.1.due = link.due ∧
-      r.1.now = host.now ∧ r.1.acquiring4 = host.acquiring4 ∧
-      r.1.icmp = host.icmp ∧ r.1.six = host.six ∧
-      r.1.routes4_len = host.routes4_len ∧ r.1.routes6_len = host.routes6_len ∧
-      r.1.config = host.config)
-    (Loop.answers_admissible5 fun (host : StackHost R MB) (link : StackDriven.LinkState) _ _ _
-      (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize) =>
-      LinkConfigStable link r.2.1 ∧
-      r.2.1.nd.own = link.nd.own ∧ r.2.1.nd.own_len = link.nd.own_len ∧
-      r.2.1.owed = link.owed ∧ r.2.1.owed_up = link.owed_up ∧ r.2.1.due = link.due ∧
-      r.1.now = host.now ∧ r.1.acquiring4 = host.acquiring4 ∧
-      r.1.icmp = host.icmp ∧ r.1.six = host.six ∧
-      r.1.routes4_len = host.routes4_len ∧ r.1.routes6_len = host.routes6_len ∧
-      r.1.config = host.config)
-    ?_ host link bcasts cnt i (host', link', bcasts', cnt')
-  intro rec ih host link bcasts cnt i r h
-  dsimp only at h
-  by_cases hlt : i < len4
-  · simp only [hlt, ↓reduceIte] at h
-    obtain ⟨cidr, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨⟨added, host1⟩, hadd, h⟩ := Library.bind_ok_inv h
-    obtain ⟨⟨host2, bcasts1, cnt1, cidr1⟩, hbr, h⟩ := Library.bind_ok_inv h
-    have hh2 : host2 = host1 := by
-      cases added with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at hbr
-        exact (Prod.mk.inj (Result.ok_injective hbr)).1.symm
-      | true =>
-        simp only [↓reduceIte] at hbr
-        obtain ⟨⟨h0, _, _⟩, hsub, hbr⟩ := Library.bind_ok_inv hbr
-        have hh0 : h0 = host1 := by
-          split at hsub
-          · obtain ⟨_, _, hsub⟩ := Library.bind_ok_inv hsub
-            obtain ⟨⟨_, _⟩, _, hsub⟩ := Library.bind_ok_inv hsub
-            exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
-          · exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
-        exact (Prod.mk.inj (Result.ok_injective hbr)).1.symm.trans hh0
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h
-    obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
+  replace run := StackEffect.configure_loop1_rounds.mp run
+  induction run with
+  | done _ => exact ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | @round host _ link link1 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ add _ _ _ call _ _ ih =>
     obtain ⟨⟨hl1, ho1, hol1, hou1, hd1⟩, how1⟩ : (LinkConfigStable link link1 ∧ link1.nd.own = link.nd.own ∧
         link1.nd.own_len = link.nd.own_len ∧ link1.owed_up = link.owed_up ∧ link1.due = link.due) ∧
         link1.owed = link.owed := by
-      split at ha4
-      · cases Library.ok_inj ha4; exact ⟨⟨.refl link, rfl, rfl, rfl, rfl⟩, rfl⟩
-      · exact ⟨link_address4_stable ha4, by rw [LinkAddress4.install_frame StackEffect.Tx.linkMem ha4]⟩
-    obtain ⟨hn1, hac1, hi1, hsx1, hr41, hr61, hc1⟩ := add4_keeps_stable hadd
-    obtain ⟨hl2, ho2, hol2, how2, hou2, hd2, hn2, hac2, hi2, hsx2, hr42, hr62, hc2⟩ :=
-      ih host2 link1 bcasts1 cnt1 i1 r h
-    rw [hh2] at hn2 hac2 hi2 hsx2 hr42 hr62 hc2
+      split at call
+      · exact ⟨link_address4_stable call, by rw [LinkAddress4.install_frame StackEffect.Tx.linkMem call]⟩
+      · cases Library.ok_inj call; exact ⟨⟨.refl link, rfl, rfl, rfl, rfl⟩, rfl⟩
+    obtain ⟨hn1, hac1, hi1, hsx1, hr41, hr61, hc1⟩ := add4_keeps_stable add
+    obtain ⟨hl2, ho2, hol2, how2, hou2, hd2, hn2, hac2, hi2, hsx2, hr42, hr62, hc2⟩ := ih
     exact ⟨hl1.trans hl2, ho2.trans ho1, hol2.trans hol1,
       how2.trans how1, hou2.trans hou1, hd2.trans hd1,
       hn2.trans hn1, hac2.trans hac1, hi2.trans hi1, hsx2.trans hsx1,
       hr42.trans hr41, hr62.trans hr61, hc2.trans hc1⟩
-  · simp only [hlt, ↓reduceIte, ok.injEq] at h
-    subst h
-    exact ⟨.refl link, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem configure_loop2_keeps {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
     {link : StackDriven.LinkState} {t : _}
