@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollUdpPublicPollDeviceHistory
 import StackProofs.Top.Glue.PollNetTraceStepQuietPollCore
-import StackProofs.Top.Glue.PollPublicTimed
+import StackProofs.Top.Glue.PollPublicOnClock
 
 /-! # One step inside a public poll
 
@@ -47,7 +47,7 @@ def PublicPollRan (p : PublicProfile) (before after : p.State) (m : PublicModel 
     (∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length) ∧
     after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit ∧
     PublicPollQuiet before after seen ∧
-    PublicTimed after.ifaceState.stack m next T ∧ PublicPollAt p after next ∧ extra next
+    PublicOnClock after.ifaceState.stack m next T ∧ PublicPollAt p after next ∧ extra next
 
 /-- No device call. -/
 def PublicNoDevice {p : PublicProfile} (before after : p.State) (events : List (PublicDeviceEvent p.D)) : Prop :=
@@ -78,7 +78,7 @@ structure PublicPollSeen (p : PublicProfile) (before after : p.State) (m : Publi
   overLimit : ∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length
   limit : after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit
   quiet : PublicPollQuiet before after seen
-  timed : PublicTimed after.ifaceState.stack m next T
+  timed : PublicOnClock after.ifaceState.stack m next T
   there : PublicPollAt p after next
 
 /-- The stack's clock is the interface's in milliseconds at every reached state, so a step that left the

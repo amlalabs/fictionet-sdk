@@ -1,7 +1,7 @@
 import LinkLayer.Top.Form.BareIp.Rel
 import LinkLayer.Top.Form.DisabledV6.Pull
 import LinkLayer.Top.Form.Ethernet.SettingsOnTime
-import StackProofs.Top.Glue.PollPublicTimed
+import StackProofs.Top.Glue.PollPublicOnClock
 
 /-! # The settings a call logs at Link are on the clock of the call, on any medium -/
 
