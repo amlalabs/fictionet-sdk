@@ -188,8 +188,8 @@ theorem native_stack_maintenance_notices {upperInst : Upper U}
 /-- The public interface maintenance entry first advances time and, when
 pending, runs routes_due. Its exact returned pull starts from that selected
 interface. SocketSet pulls use native_stack_pull_notices with their own
-upper implementation. The socket set comes back with its TCP clock at the
-stack's after the clock move. -/
+upper implementation. The socket set comes back as `sync_sockets` leaves it at the returned
+interface, with its TCP clock at the stack's after the clock move. -/
 theorem native_interface_maintenance_notices {TM UM TE UE B G C O UU P Rows Addr : Type}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE UU P Rows Addr}
     {before after : iface.InterfaceOf R MB} {timestamp : time.Instant}
@@ -202,19 +202,21 @@ theorem native_interface_maintenance_notices {TM UM TE UE B G C O UU P Rows Addr
       NativeStackPullLower NoTransports.Insts.Fictionet_stackUpper configured.stack () linked pulled () records ∧
       Stack.sync6 pulled = ok (changed, after.stack) ∧
       after = { configured with stack := after.stack } ∧
-      ss' = clockedSockets ss advanced.stack.last_now := by
+      iface.InterfaceOf.sync_sockets tcp udp after (clockedSockets ss advanced.stack.last_now) = ok ss' := by
   rw [poll_maintenance_eq] at ran
   obtain ⟨⟨eff, advanced⟩, timeRun, ran⟩ := Library.bind_ok_inv ran
   simp only [uncurry_apply_pair] at ran
   obtain ⟨configured, routes, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨changed, out, upper⟩, maintenance, ran⟩ := Library.bind_ok_inv ran
+  simp only [uncurry_apply_pair] at ran
+  obtain ⟨_, told, ran⟩ := Library.bind_ok_inv ran
   cases upper
   cases Library.ok_inj ran
   obtain ⟨linked, pulled, ready, records, _, _, lower, _, sync⟩ :=
     native_stack_maintenance_notices maintenance
   cases ready
   exact ⟨eff, advanced, configured, linked, changed, pulled, records,
-    timeRun, routes, lower, sync, rfl, rfl⟩
+    timeRun, routes, lower, sync, rfl, told⟩
 
 #print axioms native_drain_notices
 #print axioms NativeDrainNotices.read_at

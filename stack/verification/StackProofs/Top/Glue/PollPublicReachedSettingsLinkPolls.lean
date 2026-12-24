@@ -561,6 +561,7 @@ theorem poll_maintenance_linkCalled {before after : iface.InterfaceOf R MB} {tim
   simp only [Std.uncurry_apply_pair] at run
   obtain ⟨_, routes, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _, _⟩, maintained, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
   exact maintenance_now_keeps_link linkCalled_keeps maintained (cfg_ready advance routes ready)
 

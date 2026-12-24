@@ -35,7 +35,7 @@ open Classical in
 /-- **At each step of a call that can write**, IP's ring is a list `owed`, and an IPv4 message in it from an address of the
 interface has the hop the routes gave. -/
 theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    (ethernet : m.base.medium = .Ethernet) (plain : ∀ f ∈ g.got.map Prod.snd ++ step.read, ¬ Redirects f)
+    (polls : call.isPoll = true) (ethernet : m.base.medium = .Ethernet) (plain : ∀ f ∈ g.got.map Prod.snd ++ step.read, ¬ Redirects f)
     {turn : p.TransportTurn} {dev : p.D} {part : List (PublicObservation p)} {at_ : PublicModel p}
     (starts : TurnStarts after.ifaceState turn) (first : part <+: seen) (follows : m.Follows part at_)
     (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ at_) {plan ready}
@@ -47,7 +47,7 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
   have stand := c.stood.stations
   have limit := c.stood.settings.held.limit
   have clock := StackAcceptJoin.clocked_of_stands c.stood.with_.standsAt call c.ran.shown
-  have settings := c.settings starts reached
+  have settings := c.settings polls starts reached
   obtain ⟨soon, ms⟩ := c.ran.shown.ms
   obtain ⟨_, planned, ip, same, -⟩ := native_prepare_lower_owed_plan_with_entry prepared
   obtain ⟨_, _, ran, -⟩ := planned.headers
@@ -128,9 +128,13 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
 /-- **`CallShows.stations`** -/
 theorem CallRan.stationsRight (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     StationsRight s g step := fun ethernet plain _ wrote ipv4 own =>
-  c.station c.stood.stations.named ethernet plain
+  have polls : call.isPoll = true := by
+    cases call <;> first
+      | rfl
+      | rw [(run_lists (rx := []) (tx := []) c.ordered c.ran c.ordered.valid.device).2] at wrote; cases wrote
+  c.station c.stood.stations.named polls ethernet plain
     (fun starts first follows reached _ _ prepared =>
-      c.owes (c.stood.with_.holds.medium ▸ ethernet) plain starts first follows reached prepared) wrote ipv4 own
+      c.owes polls (c.stood.with_.holds.medium ▸ ethernet) plain starts first follows reached prepared) wrote ipv4 own
 
 #print axioms CallRan.stationsRight
 

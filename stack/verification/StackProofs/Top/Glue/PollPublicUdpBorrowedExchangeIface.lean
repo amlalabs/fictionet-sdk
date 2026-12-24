@@ -328,7 +328,8 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     { s0 with cx := { s0.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack := nextStack }
   have ifaceCfg : iface.InterfaceOf.configure s0 bareIpLoopbackAddressing = ok (true, next) := by
     unfold iface.InterfaceOf.configure; exact thenOk stackCfg rfl
-  obtain ⟨given, setRun⟩ := bare_ip_loopback_set_ip_addrs (iface_new_given_routes make) ifaceCfg
+  obtain ⟨given, setRun⟩ := bare_ip_loopback_set_ip_addrs (StackEffect.iface_new_addresses make).1
+    (iface_new_given_routes make) ifaceCfg
   refine ⟨s0, { next with cx := { next.cx with given_addrs := given } }, make, setRun, f.nowEq, rfl, rfl, mtu,
     by change outStack.link.medium = _; rw [copyLink]; exact hLinkAdv.1,
     by change outStack.link.receive_limit = _; rw [copyLink]; exact hLinkAdv.2.1,

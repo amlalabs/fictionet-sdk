@@ -108,10 +108,12 @@ theorem set_ip_addrs_ip_idle {s next : iface.InterfaceOf R MB} {cidrs : Slice gi
     (run : iface.InterfaceOf.set_ip_addrs s cidrs = ok (true, next))
     (given : s.cx.given_routes = given.GivenRoutes.NONE) (idle : IpLayerTop.Idle s.stack.ip) :
     IpLayerTop.Idle next.stack.ip ∧ next.stack.ip.reasm = s.stack.ip.reasm := by
-  rcases set_ip_addrs_made run with ⟨_, no, _⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, routed, configured, same⟩
+  rcases set_ip_addrs_made run with ⟨_, no, _⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, routed, taken, same⟩
   · cases no
   rw [given, IpGiven.routing_none] at routed
   cases Library.ok_inj routed
+  rcases taken with ⟨_, _, rfl⟩ | ⟨_, configured⟩
+  · subst same; exact ⟨idle, rfl⟩
   unfold iface.InterfaceOf.configure at configured
   obtain ⟨⟨taken, stack⟩, ran, configured⟩ := Library.bind_ok_inv configured
   cases taken with

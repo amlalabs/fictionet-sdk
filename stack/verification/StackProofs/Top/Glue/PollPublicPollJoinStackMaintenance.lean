@@ -198,10 +198,8 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
   obtain ⟨syncFree, syncLimit⟩ := sync6_unlimited sync
   let start : p.Iface :=
     { before.ifaceState with changed := false, stack := unlimitedStack before.ifaceState.stack }
-  have native : iface.InterfaceOf.poll_maintenance p.tcp p.udp start start.now before.sockets =
-      ok ({ start with stack := unlimitedStack after }, clockedSockets before.sockets start.stack.last_now) :=
-    public_maintenance_iff.mpr ⟨start, start, records, unlimitedStack lower, moved,
-      ⟨.same rfl, .none rfl, pulledFree, syncFree, rfl⟩, rfl⟩
+  have stages : PublicMaintenanceRun start start.now start start records (unlimitedStack lower) moved
+      { start with stack := unlimitedStack after } := ⟨.same rfl, .none rfl, pulledFree, syncFree, rfl⟩
   have hands : HandsOff (fun link h => ∃ l, m.base.link.Rel₁ link l h)
       (evidenceOk (some (linkSixNoticeMtuOk m.base.mtu))) := by
     rw [m.base.linkRel]
@@ -209,9 +207,9 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
   have call := callNow_eq_of_le_max_instant_ms at_.lower.maxTime
   have linkTime : start.stack.link.now.val ≤ callTime start.stack.last_now :=
     Nat.le_min.mpr ⟨at_.lower.ready.linkClock, Nat.le_sub_one_of_lt (at_.lower.ready.linkClock.trans_lt call.1)⟩
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, medium, linkLate, sources,
+  obtain ⟨_, _, _, _, _, _, _, _, medium, linkLate, sources,
     maxTime, timeRead⟩ := public_maintenance_lower hands m.base.ipMtu at_.lower.lower linkTime
-      (at_.lower.sourcesValid.of_cache_eq rfl rfl) at_.lower.maxTime at_.lower.timeRead native
+      (at_.lower.sourcesValid.of_cache_eq rfl rfl) at_.lower.maxTime at_.lower.timeRead stages
   obtain ⟨target, le, ie, ihe, reachedLower, events, linkNormal, ipQuiet, linkStamped, ipStamped, arp⟩ :=
     maintenance_pull_quiet (before := before.ifaceState) pulledFree hands at_.lower
   have reached := reachedLower.sync6 syncFree

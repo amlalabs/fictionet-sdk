@@ -132,7 +132,7 @@ theorem poll_maintenance_steps {start out : p.Iface} {timestamp : time.Instant} 
   simp only [uncurry_apply_pair] at run
   obtain ⟨cfg, owed, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, stack, _⟩, maintained, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
   unfold Stack.poll_maintenance_now at maintained
   obtain ⟨⟨_, drained, _⟩, pull, maintained⟩ := Library.bind_ok_inv maintained

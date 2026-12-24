@@ -304,7 +304,7 @@ theorem poll_maintenance_timed {before after : iface.InterfaceOf R MB} {timestam
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨s2, routes, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨_, _, _⟩, stages, ran⟩ := Library.bind_ok_inv ran
-  simp only [Std.uncurry_apply_pair] at ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
   exact public_prefix_timed start advance routes (stack_poll_maintenance_now_timed _ stages)
 

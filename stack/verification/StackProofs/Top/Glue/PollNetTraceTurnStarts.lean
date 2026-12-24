@@ -216,7 +216,7 @@ theorem PublicCall.IpSteps.turn_starts {before after : p.State} {call : PublicCa
     obtain ⟨_, _, _, _, _, -, -, routes, -, rfl⟩ := listed
     exact (never (routes.no_turns.append (by simp [NoTurns]))).elim
   | setIpAddrs =>
-    rcases listed with ⟨-, rfl⟩ | ⟨_, _, _, _, _, _, -, -, -, -, rfl⟩ <;> exact (never (by simp [NoTurns])).elim
+    rcases listed with ⟨-, rfl⟩ | ⟨_, _, _, _, _, _, -, -, -, -, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩ <;> exact (never (by simp [NoTurns])).elim
   | _ => cases listed; exact (never (by simp [NoTurns])).elim
 
 #print axioms PublicCall.IpSteps.turn_starts

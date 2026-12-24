@@ -105,7 +105,8 @@ theorem PublicCall.frames_after {before after : p.State} {m : PublicModel p} (ca
   case setIpAddrs ran =>
     rw [silent device, List.map_nil, List.append_nil]
     change FramesTell read _
-    rcases set_ip_addrs_made ran with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, configured, same⟩
+    rcases set_ip_addrs_made ran with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, ⟨-, rfl, rfl⟩ | ⟨-, configured⟩, same⟩
+    · rw [same]; exact held
     · rw [same]; exact held
     · have kept := (frames_tell_configure read).interface configured held
       rw [same]

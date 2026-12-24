@@ -128,6 +128,7 @@ theorem poll_maintenance_keeps_ip_property (keep : IpQuietKeeper P)
   simp only [Std.uncurry_apply_pair] at run
   obtain ⟨_, routes, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _, _⟩, maintained, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
   exact stack_poll_maintenance_now_keeps_ip_property keep _ maintained (begun advance routes)
 

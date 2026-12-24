@@ -42,7 +42,8 @@ private theorem polled_of_turn (shown : call.LowerShown seen) {steps : List (IpS
   cases call with
   | poll | pollEgress | pollIngressSingle | pollMaintenance => exact shown
   | setIpAddrs =>
-    rcases made with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩
+    rcases made with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩
+    · cases here
     · cases here
     · simp at here
   | _ =>

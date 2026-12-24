@@ -223,7 +223,7 @@ theorem MaintenanceIpEvents.no_unit {records : List MaintenanceRecord} {events :
     refine IpEvDeltaNoUnit.append ?_ ih
     rcases kind with rfl | rfl <;> cases item.discarded <;> simp [IpEvDeltaNoUnit]
 
-/-- The public call keeps the reached Link and IP histories at the stack it
+/-- The stages of a public call keep the reached Link and IP histories at the stack it
 returns, on both media. The two logs grow by the records in `records` alone, so
 every discarded lookup is in IP's log, and the link gets and sends no frame. -/
 theorem public_maintenance_lower
@@ -236,12 +236,10 @@ theorem public_maintenance_lower
     (valid : StackUdpSourcesValid start.stack)
     (maxTime : start.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (timeRead : fictionet_core.clock.micros_to_ms start.now.micros = ok start.stack.last_now)
-    {TM UM TE UE B G C O U P Rows Addr : Type}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (run : iface.InterfaceOf.poll_maintenance tcp udp start timestamp ss = ok (final, ss')) :
-    ∃ timed configured records lower changed target' le ie ihe,
-      PublicMaintenanceRun start timestamp timed configured records lower changed final ∧
+    {timed configured : iface.InterfaceOf R MB} {records : List MaintenanceRecord} {lower : Stack R MB}
+    {changed : Bool}
+    (stages : PublicMaintenanceRun start timestamp timed configured records lower changed final) :
+    ∃ target' le ie ihe,
       ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor final.stack target'
         (ll ++ le) (lh ++ maintenanceLinkEvents records) (il ++ ie) (ih ++ ihe) ∧
       MaintenanceIpEvents records ihe ∧
@@ -259,7 +257,6 @@ theorem public_maintenance_lower
       rw [call.2]
       exact linkTime.trans (Nat.min_le_left _ _)
   obtain ⟨target₀, staged⟩ := staged
-  obtain ⟨timed, configured, records, lower, changed, stages, _⟩ := public_maintenance_iff.mp run
   obtain ⟨_, _, finalMax, finalRead⟩ := stages.times maxTime timeRead
   obtain ⟨_, _, _, clock, _, medium, link, ip, _, kept, _⟩ := stages.fields
   obtain ⟨target', le, ie, reached, valid', configuredMedium, configuredClock⟩ :=
@@ -282,7 +279,7 @@ theorem public_maintenance_lower
     | idle => exact valid'
     | drained =>
       exact ⟨valid'.s4_not_group, valid'.s6_not_group, valid'.addrs4, valid'.addrs6_not_group⟩
-  refine ⟨timed, configured, records, lower, changed, target', le ++ le', ie ++ ie', ihe, stages, ?_, events,
+  refine ⟨target', le ++ le', ie ++ ie', ihe, ?_, events,
     maintenanceLinkEvents_no_frames records, events.no_unit, medium.trans configuredMedium, ?_,
     lowerValid.sync6 stages.sync fun copy => lowerAt.ip.stack_copied_udpSourcesValid copy, finalMax, finalRead⟩
   · simpa only [List.append_assoc] using lowerAt.sync6 stages.sync

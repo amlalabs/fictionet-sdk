@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.SocketSetKept
 import StackProofs.Top.Glue.PollClosingSweep
 import StackProofs.Top.Glue.PollPublicMaintenanceFields
 import StackProofs.Top.Glue.PollReturnsTcpTablePolls
@@ -40,8 +41,8 @@ theorem PublicReached.poll_ingress_single_sets_tcp_clock (reached : PublicReache
 theorem poll_maintenance_sets_tcp_clock {next : p.Iface} {nextSockets : p.Sockets}
     (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets =
       ok (next, nextSockets)) : nextSockets.tcp.now = next.stack.last_now := by
-  obtain ⟨_, _, _, _, _, run, rfl⟩ := public_maintenance_iff.1 ran
-  exact run.fields.2.2.2.1.symm
+  obtain ⟨_, _, _, _, _, run, told⟩ := public_maintenance_iff.1 ran
+  exact ((StackEffect.Kept.sync_sockets_leaves (.refl _)).of_run told).clock.trans run.fields.2.2.2.1.symm
 
 #print axioms PublicReached.poll_sets_tcp_clock
 #print axioms PublicReached.poll_egress_sets_tcp_clock

@@ -9,6 +9,7 @@ public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.Stack_poll_maintenance_now
 public import FictionetStack.Groups.iface_InterfaceOf_routes_due
 public import FictionetStack.Groups.iface_InterfaceOf_advance_clocks
+public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
 public import FictionetStack.Groups.Upper_unblocked_default
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -62,6 +63,9 @@ def iface.InterfaceOf.poll_maintenance
   let (_, s, _) ←
     Stack.poll_maintenance_now NoTransports.Insts.Fictionet_stackUpper
       self2.stack ()
-  ok ({ self2 with stack := s }, socket_set1)
+  let socket_set2 ←
+    iface.InterfaceOf.sync_sockets socketsTcpMemoryInst socketsUdpMemoryInst
+      { self2 with stack := s } socket_set1
+  ok ({ self2 with stack := s }, socket_set2)
 
 end fictionet_stack

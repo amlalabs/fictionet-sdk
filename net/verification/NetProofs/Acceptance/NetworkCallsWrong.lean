@@ -462,7 +462,8 @@ theorem leavesRecord_refuted : ¬ NetworkCallsMeet leavesRecord := by
     simp [mine, bareIpLoopbackCidrs, givenCidr, givenAddress, octets]
   obtain ⟨_, reached, _⟩ := (PublicTrace.cons (.setIpAddrs bareIpLoopbackCidrs true e.iface1 e.setIpAddrs)
     (.nil _)).tablesKept first (start.tablesKept first)
-  obtain ⟨core, sockets, ran⟩ := reached.pollMaintenance_returns (fun reached => reached.routes_due_returns) ⟨0#i64⟩
+  obtain ⟨core, sockets, ran⟩ := reached.pollMaintenance_returns (fun reached => reached.routes_due_returns)
+    (addressesSet_owned _ _ _ _) ⟨0#i64⟩
   have run : ∃ next : NetOf Lo, nativeNetwork.setIpAddrs Lo n mine = ok (.Ok (), next) := by
     refine ⟨{ iface := { core }, sockets }, (set_ip_addrs_eq n mine).trans ?_⟩
     rw [given, show iface.InterfaceOf.set_ip_addrs n.iface.core bareIpLoopbackCidrs = _ from e.setIpAddrs, Std.bind_ok]
