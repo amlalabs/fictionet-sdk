@@ -1,5 +1,7 @@
 import StackProofs.Top.Accept.KeepsTcpRan
+import StackProofs.Top.Accept.NoHostCalls
 import StackProofs.Top.Accept.TellsTcpAdd
+import StackProofs.Top.Accept.TellsTcpOpenRefused
 import StackProofs.Top.Accept.TellsTcpOptions
 import StackProofs.Top.Accept.TellsTcpRefused
 import StackProofs.Top.Accept.TellsTcpTakes
@@ -13,10 +15,11 @@ call; here it is proved for
 * the calls that call no layer and are on no socket (the reads, `pollAt`, `pollDelay`, `setRoutes`,
   `drawPort`, `udpMaxSizes`), and `setReceiveLimit`;
 * `addTcp`, `setTcpOptions`, `takeTcpIcmpError` and `takeAbandoned`, whatever they answer;
-* `removeTcp`, `releaseTcp` and `abortTcp` answering `Err`.
+* `removeTcp`, `releaseTcp` and `abortTcp` answering `Err`, and `listen`, `connect`, `accept` and `closeTcp` on
+  a handle that names no socket, `listen` and `accept` on port 0 (`accept` where its row is CLOSED).
 
-NOT PROVED here: every other call. The polls, the other settings, the other calls on a TCP socket and the
-calls on a UDP socket have no `TellsCall` in this file. -/
+NOT PROVED here: every other call and every other answer of these. The polls, the other settings, the calls on
+the data of a TCP socket and the calls on a UDP socket have no `TellsCall` in this file. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer)
@@ -57,7 +60,8 @@ private theorem tellsCall_quiet {call : PublicCall p before after}
 /-- A call that calls no layer and is on no socket tells nothing of the sockets. -/
 theorem tellsCall_interface (call : PublicCall p before after) (free : call.layerFree = true)
     (on : onInterface (shownBy call) = true) : TellsCall o s call := by
-  refine tellsCall_quiet (fun saw => (saw.of_free free).1) (fun told => ?_) (fun step stands => ⟨_, ?_, ?_, fun _ => rfl⟩)
+  refine tellsCall_quiet (fun saw => (saw.of_free free).1) (fun told => ?_)
+    (fun step stands => ⟨_, ?_, ?_, fun _ => rfl⟩)
   all_goals cases call <;>
     first
     | exact nomatch free
@@ -99,61 +103,36 @@ theorem tellsCall_takeAbandoned (handle : sockets.TcpHandle) (minted : handle.ta
   | Ok count => exact ⟨_, tellsTcp_abandoned_ok stands.program minted ran _ step, ⟨rfl, rfl⟩, nofun⟩
   | Err e => exact ⟨_, tellsTcp_abandoned_refused stands.program ran _ step, ⟨rfl, rfl⟩, nofun⟩
 
-theorem tellsCall_removeTcp_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
-    (e : sockets.InvalidHandle) (next : p.Sockets)
-    (ran : sockets.SocketSet.remove_tcp p.tcp p.udp before.sockets handle = ok (.Err e, next)) :
-    TellsCall o s (PublicCall.removeTcp (p := p) (before := before) handle minted (.Err e) next ran) :=
-  tellsCall_quiet
-    (fun saw => (saw.of_no_call (by
-      simp [PublicCall.TcpCallsOf, tcpRemoveTcpCalls, (socketSet_remove_tcp_invalid_handle_iff.mp ran).1,
-        core.result.Result.Insts.CoreOpsTry.branch])).1)
-    (fun _ => trivial)
-    fun step stands => ⟨_, tellsTcp_remove_refused stands.program ran _ step, ⟨rfl, rfl⟩, nofun⟩
+/-- A call on the TCP table is on no socket of UDP and on no interface. -/
+private theorem tcpCall_elsewhere {call : PublicCall p before after} {calls : List (TcpSettleCall × TcpSettleAnswer)}
+    (has : call.TcpCallsOf calls) :
+    (∀ (r : Records) (addressing : iface.Addressing) (g told : Program),
+      TellsUdp s r addressing [] [] g told (shownBy call)) ∧ onInterface (shownBy call) = false ∧
+      ∀ told, DraftAsPlaced after.sockets told (shownBy call) := by
+  cases call <;> first | exact has.elim | exact ⟨fun _ _ _ _ => ⟨rfl, rfl⟩, rfl, fun _ => trivial⟩
 
-theorem tellsCall_releaseTcp_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
-    (e : sockets.InvalidHandle) (next : p.Sockets)
-    (ran : sockets.SocketSet.release_tcp p.tcp p.udp before.sockets handle = ok (.Err e, next)) :
-    TellsCall o s (PublicCall.releaseTcp (p := p) (before := before) handle minted (.Err e) next ran) :=
-  tellsCall_quiet
-    (fun saw => (saw.of_no_call (by
-      simp [PublicCall.TcpCallsOf, tcpReleaseTcpCalls, (socketSet_release_tcp_invalid_handle_readback ran).1,
-        core.result.Result.Insts.CoreOpsTry.branch])).1)
-    (fun _ => trivial)
-    fun step stands => ⟨_, tellsTcp_release_refused stands.program ran _ step, ⟨rfl, rfl⟩, nofun⟩
-
-theorem tellsCall_abortTcp_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
-    (e : sockets.InvalidHandle) (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Err e, next)) :
-    TellsCall o s (PublicCall.abortTcp (p := p) (before := before) handle minted (.Err e) next ran) :=
-  tellsCall_quiet
-    (fun saw => (saw.of_no_call (by
-      simp [PublicCall.TcpCallsOf, tcpAbortCalls, (tcpSockets_abort_err_spec ran).1,
-        core.result.Result.Insts.CoreOpsTry.branch])).1)
-    (fun _ => trivial)
-    fun step stands => ⟨_, tellsTcp_abort_refused stands.program ran _ step, ⟨rfl, rfl⟩, nofun⟩
-
-/-- A call on the TCP table alone, from its arm of `TellsTcp` at the host calls it made. -/
+/-- A call on the TCP table, from its arm of `TellsTcp` at the host calls it made. -/
 theorem tellsCall_tcp {call : PublicCall p before after} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (has : call.TcpCallsOf calls) (placed : ∀ told, DraftAsPlaced after.sockets told (shownBy call))
-    (onUdp : ∀ (r : Records) (step : Step) (g told : Program),
-      TellsUdp s r step.addressing [] [] g told (shownBy call))
-    (onSocket : onInterface (shownBy call) = false)
+    (has : call.TcpCallsOf calls)
     (tells : ∀ {n : Nat} {m : PublicModel p} {g : Program} {r : Records} (steps : List TcpLayerTopJoin.TcpSettleEv)
       (step : Step), StandsWith o s n before m g r → StepOf call step →
       call.Saw m (m.tcpRan steps calls) (tcpRanSeen steps calls) →
       ∃ told, TellsTcp o s (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) step
         (userCalls (tcpHostEvents calls)) g told (shownBy call)) : TellsCall o s call := by
   intro n m next seen g r step items stands saw shown read
-  obtain ⟨calls', steps, has', -, rfl, rfl⟩ := saw_tcp_step saw has
+  obtain ⟨_, steps, has', -, rfl, rfl⟩ := saw_tcp_step saw has
   obtain rfl := has'.unique has
-  obtain rfl := no_items read (udps_tcpRanSeen steps calls')
+  obtain rfl := no_items read (udps_tcpRanSeen steps _)
   obtain ⟨told, onTcp⟩ := tells steps step stands shown saw
-  rw [recordsSeen_tcpRanSeen]
-  refine ⟨told, ⟨?_, ?_, ?_⟩, ?_⟩
-  · rw [shown.said]; exact onTcp
-  · rw [shown.said]; exact onUdp _ step g told
-  · rw [shown.said, onSocket]; exact nofun
-  · rw [shown.said]; exact placed told
+  obtain ⟨onUdp, onSocket, placed⟩ := tcpCall_elsewhere (s := s) has
+  rw [recordsSeen_tcpRanSeen, Tells, shown.said]
+  exact ⟨told, ⟨onTcp, onUdp _ _ g told, by rw [onSocket]; exact nofun⟩, placed told⟩
+
+/-- A call that made no host call, from its arm of `TellsTcp` with no call on record. -/
+theorem tellsCall_no_call {call : PublicCall p before after} (none_ : call.TcpCallsOf [])
+    (tells : ∀ {g : Program} {r : Records} (r' : Records) (step : Step), ProgramOf o s before g r →
+      ∃ told, TellsTcp o s r' step [] g told (shownBy call)) : TellsCall o s call :=
+  tellsCall_tcp none_ fun _ step stands _ _ => tells _ step stands.program
 
 theorem tellsCall_setTcpOptions (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (options : sockets.tcp.TcpOptions) (answer : core.result.Result Unit sockets.tcp.OptionsError)
@@ -162,27 +141,106 @@ theorem tellsCall_setTcpOptions (handle : sockets.TcpHandle) (minted : handle.ta
     TellsCall o s (PublicCall.setTcpOptions (p := p) (before := before) handle minted options answer next ran) := by
   obtain ⟨calls, named, -⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
     (opens := fun _ => True) (timed := true) ran
-  refine tellsCall_tcp named (fun _ => trivial) (fun _ _ _ _ => ⟨rfl, rfl⟩) rfl
-    fun steps step stands shown saw => ?_
+  refine tellsCall_tcp named fun steps step stands shown saw => ?_
   cases answer with
   | Ok done => exact ⟨_, tellsTcp_options_ok stands.program minted ran named _ rfl step⟩
   | Err e =>
-    obtain rfl : calls = [] := by
-      rcases tcpSockets_set_options_err_spec ran with ⟨-, refused⟩ | ⟨-, zero⟩
-      · simpa [tcpSetOptionsCalls, refused] using named.symm
-      · rcases tcpEntryAt_or_refused p.storage.tcpEntries before.sockets.tcp handle with refused | ⟨_, _, at_⟩
-        · simpa [tcpSetOptionsCalls, refused] using named.symm
-        · simpa [tcpSetOptionsCalls, at_.selected, zero] using named.symm
+    obtain rfl := named.unique (setTcpOptions_refused_no_call ran)
     exact ⟨_, tellsTcp_options_refused stands.program ran _ step⟩
+
+theorem tellsCall_removeTcp_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
+    (e : sockets.InvalidHandle) (next : p.Sockets)
+    (ran : sockets.SocketSet.remove_tcp p.tcp p.udp before.sockets handle = ok (.Err e, next)) :
+    TellsCall o s (PublicCall.removeTcp (p := p) (before := before) handle minted (.Err e) next ran) :=
+  tellsCall_no_call (removeTcp_refused_no_call ran) fun r' step program =>
+    ⟨_, tellsTcp_remove_refused program ran r' step⟩
+
+theorem tellsCall_releaseTcp_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
+    (e : sockets.InvalidHandle) (next : p.Sockets)
+    (ran : sockets.SocketSet.release_tcp p.tcp p.udp before.sockets handle = ok (.Err e, next)) :
+    TellsCall o s (PublicCall.releaseTcp (p := p) (before := before) handle minted (.Err e) next ran) :=
+  tellsCall_no_call (releaseTcp_refused_no_call ran) fun r' step program =>
+    ⟨_, tellsTcp_release_refused program ran r' step⟩
+
+theorem tellsCall_abortTcp_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
+    (e : sockets.InvalidHandle) (next : p.TcpTable)
+    (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Err e, next)) :
+    TellsCall o s (PublicCall.abortTcp (p := p) (before := before) handle minted (.Err e) next ran) :=
+  tellsCall_no_call (abortTcp_refused_no_call ran) fun r' step program =>
+    ⟨_, tellsTcp_abort_refused program ran r' step⟩
+
+theorem tellsCall_listen_unknown {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {at_ : sockets.ListenEndpoint}
+    {next : p.TcpTable}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
+    (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle at_ = ok (.Err .InvalidHandle, next)) :
+    TellsCall o s (PublicCall.listen (p := p) (before := before) handle minted at_ _ next ran) :=
+  tellsCall_no_call (listen_unknown_no_call row ran) fun r' step program =>
+    ⟨_, tellsTcp_listen_unknown program at_ row r' step⟩
+
+theorem tellsCall_listen_port {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {at_ : sockets.ListenEndpoint}
+    {next : p.TcpTable}
+    {place : Usize} (zero : at_.port = 0#u16)
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))
+    (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle at_ = ok (.Err .Unaddressable, next)) :
+    TellsCall o s (PublicCall.listen (p := p) (before := before) handle minted at_ _ next ran) :=
+  tellsCall_no_call (listen_port_no_call zero row ran) fun r' step _ => ⟨_, tellsTcp_listen_port zero r' step⟩
+
+theorem tellsCall_connect_unknown {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {remote :
+    sockets.Endpoint}
+    {from_ : sockets.ListenEndpoint} {next : p.TcpTable} {cx : iface.context.Context}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
+    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx remote from_ =
+      ok (.Err .InvalidHandle, next, cx)) :
+    TellsCall o s (PublicCall.connect (p := p) (before := before) handle minted remote from_ _ next cx ran) :=
+  tellsCall_no_call (connect_unknown_no_call row ran) fun r' step program =>
+    ⟨_, tellsTcp_connect_unknown program remote from_ row r' step⟩
+
+theorem tellsCall_accept_unknown {handle : sockets.TcpHandle} {listener : sockets.listener.Listening}
+    {named : ∀ h, listener.row = some h → h.tag ≠ 0#u64} {next : p.Sockets} (held : listener.row = some handle)
+    (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Err ()))
+    (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener =
+      ok (.Err .InvalidHandle, next, listener)) :
+    TellsCall o s (PublicCall.accept (p := p) (before := before) listener named _ next _ ran) :=
+  tellsCall_no_call (accept_unknown_no_call held status ran) fun r' step program =>
+    ⟨_, tellsTcp_accept_unknown program held status r' step⟩
+
+theorem tellsCall_accept_port {handle : sockets.TcpHandle} {listener : sockets.listener.Listening}
+    {named : ∀ h, listener.row = some h → h.tag ≠ 0#u64}
+    {next : p.Sockets} {st : sockets.tcp.TcpStatus} {place : Usize}
+    (zero : listener.«local».port = 0#u16) (held : listener.row = some handle)
+    (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Ok st)) (closed : st.state =
+    .Closed)
+    (nothing : sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets handle = ok true)
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))
+    (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener =
+      ok (.Err .Unaddressable, next, listener)) :
+    TellsCall o s (PublicCall.accept (p := p) (before := before) listener named _ next _ ran) :=
+  tellsCall_no_call (accept_port_no_call zero held status closed nothing row ran) fun r' step _ =>
+    ⟨_, tellsTcp_accept_port zero r' step⟩
+
+theorem tellsCall_close_unknown {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {next : p.TcpTable}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
+    (ran : sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle = ok (.Err .InvalidHandle, next)) :
+    TellsCall o s (PublicCall.closeTcp (p := p) (before := before) handle minted _ next ran) :=
+  tellsCall_no_call (close_unknown_no_call row ran) fun r' step program =>
+    ⟨_, tellsTcp_close_unknown program row r' step⟩
 
 #print axioms tellsCall_interface
 #print axioms tellsCall_setReceiveLimit
 #print axioms tellsCall_addTcp
 #print axioms tellsCall_takeTcpIcmpError
 #print axioms tellsCall_takeAbandoned
+#print axioms tellsCall_tcp
+#print axioms tellsCall_no_call
+#print axioms tellsCall_setTcpOptions
 #print axioms tellsCall_removeTcp_refused
 #print axioms tellsCall_releaseTcp_refused
 #print axioms tellsCall_abortTcp_refused
-#print axioms tellsCall_setTcpOptions
+#print axioms tellsCall_listen_unknown
+#print axioms tellsCall_listen_port
+#print axioms tellsCall_connect_unknown
+#print axioms tellsCall_accept_unknown
+#print axioms tellsCall_accept_port
+#print axioms tellsCall_close_unknown
 
 end StackAccept
