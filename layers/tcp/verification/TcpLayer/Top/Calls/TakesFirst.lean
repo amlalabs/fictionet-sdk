@@ -21,6 +21,36 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv}
   {h : List LayerEvSettle}
 
+/-- The invariant's reading: every connection log agreed on the first values. -/
+theorem agreed_takes_first {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+      (tcpCookieTags cookieKey)) (values : FirstValues cs l) {nm : Nat} (named : nm ∈ names (toHostLog l))
+    {c : Inc Msg} (inside : c ∈ cs nm) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
+    {syn : Segment} {rest : List Segment} (syns : peerSyns c.proto = syn :: rest) :
+    (syn.mssValues ≠ [] → c.agreed.sendMss = flooredMss (option syn.mssValues)) ∧
+      (syn.wsValues ≠ [] → c.agreed.sndShift = effectiveShift (option syn.wsValues)) := by
+  have taken : FirstOf c.agreed syn := by
+    obtain ⟨_, _, valid⟩ := TcpLayerTopFrameSends.events_of_reads reads named inside
+    cases seen : peerSyn c.proto with
+    | none =>
+      have none_ : peerSyns c.proto = [] := by
+        rw [TcpLayerOldSyn.peerSyns_eq, TcpLayerPeerFirstSyn.firstSynAck_none seen,
+          TcpLayerPeerFirstSyn.no_initial_of_none seen]
+        rfl
+      exact nomatch none_.symm.trans syns
+    | some r =>
+      have head := TcpLayerPeerFirstSyn.peerSyns_head valid seen
+      rw [syns] at head
+      cases head
+      exact values nm named c inside r seen
+  constructor
+  · intro some_
+    obtain ⟨v, vs, is⟩ := List.exists_cons_of_ne_nil some_
+    rw [is, first]; exact taken.1 v (by rw [is]; rfl)
+  · intro some_
+    obtain ⟨v, vs, is⟩ := List.exists_cons_of_ne_nil some_
+    rw [is, first]; exact taken.2 v (by rw [is]; rfl)
+
 /-- `reading_takes_first` of the reading of the invariant. -/
 theorem takes_first {cs : Nat → List (Inc Msg)}
     (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (project l))
@@ -34,27 +64,7 @@ theorem takes_first {cs : Nat → List (Inc Msg)}
         (syn.wsValues ≠ [] → c.agreed.sndShift = effectiveShift (option syn.wsValues)) := by
   intro nm named c log now syn rest syns
   obtain ⟨inside, rfl⟩ := current_is_last (own.1 nm named) now
-  have values : FirstOf c.agreed syn := by
-    obtain ⟨_, _, valid⟩ := TcpLayerTopFrameSends.events_of_reads own named inside
-    cases seen : peerSyn c.proto with
-    | none =>
-      have none_ : peerSyns c.proto = [] := by
-        rw [TcpLayerOldSyn.peerSyns_eq, TcpLayerPeerFirstSyn.firstSynAck_none seen,
-          TcpLayerPeerFirstSyn.no_initial_of_none seen]
-        rfl
-      exact nomatch none_.symm.trans syns
-    | some r =>
-      have head := TcpLayerPeerFirstSyn.peerSyns_head valid seen
-      rw [show peerSyns c.proto = syn :: rest from syns] at head
-      cases head
-      exact rows.rows.first_values nm named c inside r seen
-  constructor
-  · intro some_
-    obtain ⟨v, vs, is⟩ := List.exists_cons_of_ne_nil some_
-    rw [is, first]; exact values.1 v (by rw [is]; rfl)
-  · intro some_
-    obtain ⟨v, vs, is⟩ := List.exists_cons_of_ne_nil some_
-    rw [is, first]; exact values.2 v (by rw [is]; rfl)
+  exact agreed_takes_first own rows.rows.first_values named inside first syns
 
 /-- For `option` a function that gives the first of the values. `now` is any connection of the reading that a name has
 now, an ended one too. -/

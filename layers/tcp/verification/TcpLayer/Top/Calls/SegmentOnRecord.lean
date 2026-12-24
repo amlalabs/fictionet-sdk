@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Cookie.OwnRebuilt
 import TcpLayer.Top.Join.RecordPair
+import TcpProtoSpec.ResetProgress
 
 /-! # A segment that arrives for a connection is on the record of the connection
 
@@ -90,13 +91,13 @@ theorem segment_on_record (reads : HostReads cfgOf secret tolPpm cfg log cs cook
     rcases took with ⟨r, m, ev, rfl⟩ | ⟨t, e, ev⟩
     · have logged : Event.received r ∈ c.proto := List.mem_filterMap.mpr
         ⟨.received r m, mem_entries (.inl ev) (List.mem_append_right _ inside), rfl⟩
-      obtain ⟨_, before⟩ := withPrefixAux_mem [] _ _ logged
-      have header : r.seg.header = parseHeader r.bytes := (trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 _ before).1.2.2.2.2.2.1
+      obtain ⟨_, before⟩ := ResetProgress.withPrefixAux_mem [] _ _ logged
+      have header : r.seg.header = parseHeader r.bytes := (trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 _ before).recv_ok.1.2.2.2.2.2.1
       obtain ⟨here, there, -⟩ := ends _ _ _ (by rw [ev]; rfl)
       have is : c.pair = arrivedFor c.pair.remoteSocket.address c.pair.localSocket.address r.bytes := by
         unfold arrivedFor; rw [← header, here, there]
       have pair : pairOf c.pair r = arrivedFor c.pair.remoteSocket.address c.pair.localSocket.address r.bytes := by
-        unfold pairOf arrivedFor; rw [header]; rfl
+        unfold pairOf arrivedFor; rw [header]
       unfold EvOk at rule
       simp only [ev, isPair] at rule
       obtain ⟨w, went, there, -⟩ := rule
