@@ -106,6 +106,9 @@ structure Program.SameUdp (g g' : Program) : Prop where
   udpError : g'.udpError = g.udpError
   permitted : g'.permitted = g.permitted
 
+theorem Program.SameUdp.refl (g : Program) : Program.SameUdp g g :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 theorem Program.SameUdp.then {a b c : Program} (first : Program.SameUdp a b) (then_ : Program.SameSockets b c) :
     Program.SameUdp a c :=
   ⟨then_.udps.trans first.udps, then_.port.trans first.port, then_.bound.trans first.bound,
@@ -113,9 +116,40 @@ theorem Program.SameUdp.then {a b c : Program} (first : Program.SameUdp a b) (th
     then_.udpOptions.trans first.udpOptions, then_.udpRows.trans first.udpRows,
     then_.udpError.trans first.udpError, then_.permitted.trans first.permitted⟩
 
-theorem ProgramOf.frame_tcp_table {o : Offsets} {s : Settings} {state state' : p.State} {g g' : Program} {r : Records}
+/-- The two ledgers say the same of every TCP socket but `h`, and what the program gave up it still has given up. -/
+structure Program.SameOthers (h : sockets.TcpHandle) (g g' : Program) : Prop where
+  tcps : ∀ k, k ≠ h → (k ∈ g'.tcps ↔ k ∈ g.tcps)
+  nm : ∀ k, k ≠ h → g'.nm k = g.nm k
+  listens : ∀ k, k ≠ h → g'.listens k = g.listens k
+  room : ∀ k, k ≠ h → g'.room k = g.room k
+  shown : ∀ k, k ≠ h → g'.shown k = g.shown k
+  options : ∀ k, k ≠ h → g'.options k = g.options k
+  over : ∀ k, k ≠ h → g'.over k = g.over k
+  icmp : ∀ k, k ≠ h → g'.icmp k = g.icmp k
+  abandoned : ∀ k, k ≠ h → g'.abandoned k = g.abandoned k
+  leaving : ∀ x ∈ g.leaving, x ∈ g'.leaving
+
+theorem Program.SameOthers.refl (h : sockets.TcpHandle) (g : Program) : Program.SameOthers h g g :=
+  ⟨fun _ _ => .rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
+    fun _ _ => rfl, fun _ _ => rfl, fun _ => id⟩
+
+/-- The entry of another socket is as true of the second ledger. -/
+theorem TcpSocketOf.others {set : p.Sockets} {g g' : Program} {h k : sockets.TcpHandle} {e : sockets.TcpEntry}
+    (is : TcpSocketOf set g k e) (same : Program.SameOthers h g g') (ne : k ≠ h) : TcpSocketOf set g' k e where
+  named := is.named
+  nm := (same.nm k ne).trans is.nm
+  listens := by rw [same.listens k ne]; exact is.listens
+  icmp := is.icmp.trans (same.icmp k ne).symm
+  abandoned := by rw [same.abandoned k ne]; exact is.abandoned
+  options := by rw [same.options k ne]; exact is.options
+  room := by rw [same.room k ne]; exact is.room
+
+/-- The frame of a call that leaves UDP's table and UDP's records as they were. -/
+theorem ProgramOf.frame_tcp_records {o : Offsets} {s : Settings} {state state' : p.State}
+    {g g' : Program} {r r' : Records}
     (before : ProgramOf o s state g r) (udp : state'.sockets.udp = state.sockets.udp)
-    (same : Program.SameUdp g g') (table : TcpTableOf o s state'.sockets g' r)
+    (udpRun : r'.udpRun = r.udpRun) (udpLog : r'.udpLog = r.udpLog) (ended : r'.ended = r.ended)
+    (same : Program.SameUdp g g') (table : TcpTableOf o s state'.sockets g' r')
     (limit : g'.limit = state'.ifaceState.stack.link.receive_limit)
     (anyIp : g'.anyIp = state'.ifaceState.stack.ip.host.config.any_ip)
     (now : ∃ clock, iface.InterfaceOf.impl.now state'.ifaceState = ok clock ∧ g'.now = clock.micros.val)
@@ -127,7 +161,7 @@ theorem ProgramOf.frame_tcp_table {o : Offsets} {s : Settings} {state state' : p
       polled = state'.ifaceState.now.micros.val ∧
       ∀ wake, PublicWakeSelected p.tcp p.udp state'.ifaceState state'.sockets wake →
         state'.ifaceState.stack.last_now.val < wake.val) :
-    ProgramOf o s state' g' r where
+    ProgramOf o s state' g' r' where
   tcps := table.tcps
   tcpOnce := table.tcpOnce
   unheld := table.unheld
@@ -158,11 +192,16 @@ theorem ProgramOf.frame_tcp_table {o : Offsets} {s : Settings} {state state' : p
     intro row e at'
     rw [same.udpRows]
     exact before.udpRows row e (by simpa only [UdpEntryAt, udp] using at')
-  bound := by rw [same.udps, same.port, same.bound]; exact before.bound
+  bound := by rw [same.udps, same.port, same.bound, udpLog]; exact before.bound
   unbound := by rw [same.port, same.bound]; exact before.unbound
-  permitted := by rw [same.udps, same.permitted]; exact before.permitted
-  next := by rw [same.next, same.port]; exact before.next
-  drafted := by rw [same.drafted]; exact before.drafted
+  permitted := by rw [same.udps, same.permitted, udpLog]; exact before.permitted
+  next := by
+    intro h octets from_ hNext
+    rw [same.next] at hNext
+    obtain ⟨slot, port, hPort, hRecv⟩ := before.next h octets from_ hNext
+    refine ⟨slot, port, by rw [same.port]; exact hPort, ?_⟩
+    simpa [ReceivableDatagram, udpRun, udpLog] using hRecv
+  drafted := by rw [same.drafted, ended]; exact before.drafted
   limit := limit
   anyIp := anyIp
   now := now
@@ -170,5 +209,23 @@ theorem ProgramOf.frame_tcp_table {o : Offsets} {s : Settings} {state state' : p
   given := given
   tcpNow := tcpNow
   settled := settled
+
+/-- The same where the records are as they were too. -/
+theorem ProgramOf.frame_tcp_table {o : Offsets} {s : Settings} {state state' : p.State} {g g' : Program} {r : Records}
+    (before : ProgramOf o s state g r) (udp : state'.sockets.udp = state.sockets.udp)
+    (same : Program.SameUdp g g') (table : TcpTableOf o s state'.sockets g' r)
+    (limit : g'.limit = state'.ifaceState.stack.link.receive_limit)
+    (anyIp : g'.anyIp = state'.ifaceState.stack.ip.host.config.any_ip)
+    (now : ∃ clock, iface.InterfaceOf.impl.now state'.ifaceState = ok clock ∧ g'.now = clock.micros.val)
+    (addrs : ∃ addressing, iface.InterfaceOf.addressing state'.ifaceState = ok addressing ∧
+      g'.addrs = heldBy addressing)
+    (given : GivenOf state'.ifaceState g')
+    (tcpNow : g'.tcpNow = state'.sockets.tcp.now.val)
+    (settled : ∀ polled, g'.settledAt = some polled →
+      polled = state'.ifaceState.now.micros.val ∧
+      ∀ wake, PublicWakeSelected p.tcp p.udp state'.ifaceState state'.sockets wake →
+        state'.ifaceState.stack.last_now.val < wake.val) :
+    ProgramOf o s state' g' r :=
+  before.frame_tcp_records udp rfl rfl rfl same table limit anyIp now addrs given tcpNow settled
 
 end StackAccept

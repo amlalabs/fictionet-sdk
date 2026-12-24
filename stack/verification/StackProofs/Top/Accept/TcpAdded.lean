@@ -192,6 +192,20 @@ theorem TcpTableOf.added (program : ProgramOf o s before g r) {h : sockets.TcpHa
           rw [show put g.options h newTcpOptions k = g.options k from by simp [put, eq]]
           exact program.runs k nm hasName }
 
+/-- The table after an `add_tcp` that found no free place. -/
+theorem TcpTableOf.not_added (program : ProgramOf o s before g r) {next : p.Sockets}
+    (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (.Err (), next)) :
+    next.udp = before.sockets.udp ∧ next.tcp.now = before.sockets.tcp.now ∧ TcpTableOf o s next g r := by
+  obtain ⟨⟨n, rowsRan, count⟩, ⟨es, read, -⟩, small⟩ := program.tcpPlaces
+  have shape := socketSet_add_tcp_shape ran
+  obtain ⟨udp, -, -, -, host, -, -, read', -⟩ := socketSet_add_tcp_full_spec p.storage.tcpEntries read (fun _ again => by
+    obtain rfl := Library.ok_inj (rowsRan.symm.trans again)
+    omega) ran
+  exact ⟨udp, congrArg (·.tcp.now) shape, program.tcpTable.same_table
+    (fun _ again => by obtain rfl := Library.ok_inj (read.symm.trans again); exact read') host
+    (congrArg (·.tcp.epoch) shape)⟩
+
 #print axioms TcpTableOf.added
+#print axioms TcpTableOf.not_added
 
 end StackAccept

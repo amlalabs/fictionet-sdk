@@ -15,7 +15,7 @@ import TcpLayer.Top.Calls.WaitsStay
 * `StandsWith.over_of_closed`: one whose row is CLOSED before the calls is over after them.
 * `StandsWith.over_abort_at`: after an ABORT of a socket's connection, whatever it was answered, it is over.
 * `StandsWith.over_release_asked`: after a RELEASE of one it is over, or its user ended it.
-* `StandsWith.shown_after`, `StandsWith.shown_after_others`: the clause `shown`, over calls that do not receive.
+* `StandsWith.shown_after`: the clause `shown`, over calls that do not receive.
 * `StandsWith.not_reported`: no report of the calls is on the connection they opened.
 * `handshake_of_status`: the handshake, from the STATUS the program is given.
 
@@ -175,25 +175,8 @@ theorem StandsWith.shown_after (stands : StandsWith codeOffsets s n before m g r
       exact none_ nm has who count data _ member
     · cases is
 
-/-- The clause `shown` of `ProgramOf` after calls on the row of one handle, whose connection is new or gone. -/
-theorem StandsWith.shown_after_others (stands : StandsWith codeOffsets s n before m g r)
-    (reached : PublicReached p after (m.tcpRan steps calls))
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
-    (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
-    {h : sockets.TcpHandle} (within : ∀ c ∈ calls, NumbersWithin (· = UScalar.cast .Usize h.row) c.1 c.2)
-    (none_ : ∀ who count data answer, (.inl (.ReceiveRead who count, data), answer) ∉ calls)
-    (apart : ∀ k nm, k ≠ h → g.nm k = some nm → nm.row ≠ UScalar.cast .Usize h.row) {g' : Program}
-    (others : ∀ k, k ≠ h → g'.nm k = g.nm k ∧ g'.shown k = g.shown k) (here : g'.shown h = []) :
-    ShownReceivable codeOffsets s g' r' := fun k => by
-  by_cases eq : k = h
-  · subst eq
-    exact fun some_ => absurd here some_
-  · rw [(others k eq).1, (others k eq).2]
-    exact stands.shown_after reached ran log events
-      (fun nm has c member => (within c member).mono fun _ on same => apart k nm eq has (same.symm.trans on))
-      fun _ _ _ _ _ _ member => (none_ _ _ _ _ member).elim
-
-private theorem reportsOn_nil {calls : List (TcpSettleCall × TcpSettleAnswer)}
+/-- Calls with no report of a connection. -/
+theorem reportsOn_nil {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (none_ : ∀ question report, (question, .inr (.inr (.Up (.Report report)))) ∈ calls → report.name ≠ nm) :
     reportsOn nm (tcpHostEvents calls) = [] := by
   induction calls with
@@ -279,7 +262,6 @@ theorem handshake_of_status (stands : StandsWith codeOffsets s n before m g r)
 #print axioms StandsWith.over_abort_at
 #print axioms StandsWith.over_release_asked
 #print axioms StandsWith.shown_after
-#print axioms StandsWith.shown_after_others
 #print axioms StandsWith.not_reported
 #print axioms handshake_of_status
 

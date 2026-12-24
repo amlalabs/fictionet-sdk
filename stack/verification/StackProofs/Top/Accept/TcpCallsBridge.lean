@@ -163,19 +163,12 @@ theorem OpensOnce.eq_of_mem {calls : List UserCall} {old : Option TcpName}
     · cases h; exact ⟨rfl, rfl⟩
     · exact False.elim (around _ (List.mem_append_right _ m))
 
-theorem mem_userCalls_openPassive {pre post : List (TcpSettleCall × TcpSettleAnswer)}
-    {slot : Usize} {port : U16} {bound : fictionet_interface_streams.tcp.TcpBound} {nm : TcpName} :
-    UserCall.opened (.OpenPassive slot port bound) nm ∈
-      userCalls (tcpHostEvents (pre ++ [(.inl (.OpenPassive slot port bound, tcpNoOctets), .inl (.Named nm, []))] ++ post)) := by
+/-- An OPEN that was answered with a name is on record. -/
+theorem mem_userCalls_open {pre post : List (TcpSettleCall × TcpSettleAnswer)} {call : TcpHostCall} {nm : TcpName}
+    (opening : TcpLayerTopJoin.opensCall call = true) : UserCall.opened call nm ∈
+      userCalls (tcpHostEvents (pre ++ [(.inl (call, tcpNoOctets), .inl (.Named nm, []))] ++ post)) := by
   rw [userCalls_tcpHostEvents_append, userCalls_tcpHostEvents_append, userCalls_tcpHostEvents_cons_inl]
-  simp [userCallOf]
-
-theorem mem_userCalls_openActive {pre post : List (TcpSettleCall × TcpSettleAnswer)}
-    {slot : Usize} {la ra : addresses.Address} {lp rp : U16} {nm : TcpName} :
-    UserCall.opened (.OpenActive slot la lp ra rp) nm ∈
-      userCalls (tcpHostEvents (pre ++ [(.inl (.OpenActive slot la lp ra rp, tcpNoOctets), .inl (.Named nm, []))] ++ post)) := by
-  rw [userCalls_tcpHostEvents_append, userCalls_tcpHostEvents_append, userCalls_tcpHostEvents_cons_inl]
-  simp [userCallOf]
+  cases call <;> first | simp [userCallOf] | cases opening
 
 theorem reportsOn_tcpHostEvents_nil (nm : TcpName) : reportsOn nm (tcpHostEvents []) = [] := rfl
 
@@ -344,38 +337,6 @@ theorem tcpEntryAfterCalls_reports (slot : Usize) (e : sockets.TcpEntry)
       rw [hEntrySame]
       exact ⟨ihNone, fun gen hSome => by rw [hRepSame]; exact ihSome gen hSome⟩
 
-/-- `Program.after` for a non-poll call that took no frame from the device and added nothing to UDP's
-log: every field but `icmp` and `abandoned` stays as in `g`, and those two fold `reportsOn`. -/
-theorem Program.after_tcp_step (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
-    (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = []) (udp : more.udpLog = []) :
-    let g' := g.after o s step r more tcpNow
-    g'.tcps = g.tcps ∧ g'.nm = g.nm ∧ g'.listens = g.listens ∧ g'.room = g.room ∧ g'.shown = g.shown ∧
-    g'.options = g.options ∧ g'.udps = g.udps ∧ g'.port = g.port ∧ g'.bound = g.bound ∧
-    g'.draft = g.draft ∧ g'.drafted = g.drafted ∧ g'.next = g.next ∧ g'.udpOptions = g.udpOptions ∧
-    g'.leaving = g.leaving ∧ g'.tcpRows = g.tcpRows ∧ g'.udpRows = g.udpRows ∧ g'.over = g.over ∧
-    g'.udpError = g.udpError ∧ g'.permitted = g.permitted ∧
-    (∀ h, g'.icmp h = ((g.nm h).bind fun nm => ((reportsOn nm more.tcpEvents).filterMap icmpOf).getLast?).orElse
-      fun _ => g.icmp h) ∧
-    (∀ h, g'.abandoned h = g.abandoned h +
-      ((g.nm h).elim 0 fun nm => ((reportsOn nm more.tcpEvents).map abandonedOf).sum)) := by
-  unfold Step.noPoll at noPoll
-  have noReset : ∀ d, ¬ ResetCame s g step d := by
-    rintro d ⟨_, _, _, _, _, _, _, _, _, came, _⟩
-    rw [read] at came; cases came
-  have noOctets : ∀ d, ¬ OctetsCame s g step d := by
-    rintro d ⟨_, some, _⟩; exact some read
-  refine ⟨rfl, rfl, rfl, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl, ?_, ?_, rfl, fun _ => rfl, fun _ => rfl⟩
-  · simp only [Program.after]; cases call : step.call <;> simp_all
-  · funext h; simp only [Program.after]; split
-    · rename_i came; obtain ⟨d, _, _, came⟩ := came; exact (noOctets d came).elim
-    · rfl
-  · simp only [Program.after]; cases call : step.call <;> simp_all
-  · funext h; simp only [Program.after]; split
-    · rename_i came; obtain ⟨d, _, _, came⟩ := came; exact (noReset d came).elim
-    · rfl
-  · funext h; simp only [Program.after, udp, passedIn, errorsOn]; cases g.port h <;> simp
-
 #print axioms tcpEntryAfterCalls_reports
-#print axioms Program.after_tcp_step
 
 end StackAccept
