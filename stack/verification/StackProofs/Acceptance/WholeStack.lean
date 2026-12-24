@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTrace
 import StackProofs.Acceptance.Late
 import StackProofs.Acceptance.Messages
 import StackProofs.Acceptance.NextHop
