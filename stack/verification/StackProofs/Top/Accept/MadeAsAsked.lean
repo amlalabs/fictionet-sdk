@@ -223,7 +223,7 @@ theorem startSettings_udpFacts (start : PublicNetStart p state) (m : PublicModel
 
 /-- The settings of a fresh network are as asked and as run. -/
 theorem startSettings_made (start : PublicNetStart p state) {m : PublicModel p} (initial : p.InitialModel start m) :
-    ∃ s, MadeAsRun codeOffsets start s := by
+    ∃ tcpPlaces udpPlaces, MadeAsRun codeOffsets start (startSettings start m tcpPlaces udpPlaces) := by
   obtain ⟨tcpRows, tcpCounted, tcpEnough⟩ := TcpTop.new_rows_count start.tcpNew
   have made := initial.udpMade
   obtain ⟨udpRows, udpCounted, udpEnough⟩ := made.places
@@ -231,7 +231,7 @@ theorem startSettings_made (start : PublicNetStart p state) {m : PublicModel p} 
     startSettings_asked start initial tcpRows.val udpRows.val
   obtain ⟨device, expiry⟩ := startSettings_device start initial tcpRows.val udpRows.val
   obtain ⟨link, low, high, ether⟩ := link_as_made start initial
-  exact ⟨startSettings start m tcpRows.val udpRows.val,
+  exact ⟨tcpRows.val, udpRows.val,
     { asked :=
         { device, ipMtu, expiry
           link := ⟨_, _, link, low, high, ether⟩
@@ -253,7 +253,8 @@ theorem startSettings_made (start : PublicNetStart p state) {m : PublicModel p} 
 that are as asked, at the offsets of this code, with the address and the reachable time of the run. -/
 theorem made_as_run (start : PublicNetStart p state) : ∃ s, MadeAsRun codeOffsets start s :=
   let ⟨_, initial, _⟩ := public_net_constructed_reached start
-  startSettings_made start initial
+  let ⟨_, _, run⟩ := startSettings_made start initial
+  ⟨_, run⟩
 
 theorem made_as_asked (start : PublicNetStart p state) : ∃ s, MadeAsAsked codeOffsets start s :=
   let ⟨s, run⟩ := made_as_run start

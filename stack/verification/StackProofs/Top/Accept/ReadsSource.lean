@@ -3,7 +3,7 @@ import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollPublicAddressesHeld
 
-/-! # The source read (row 50 of #865), where it answers an address, at every call of every trace
+/-! # The source read, where it answers an address, at every call of every trace
 
 `ReadsTrue` asks of `source_for remote` that an address it answers is one of the interface's, in the family of
 `remote`, and for IPv4 one on the network of `remote` when there is one (`SourceFor`). `source_some_run`

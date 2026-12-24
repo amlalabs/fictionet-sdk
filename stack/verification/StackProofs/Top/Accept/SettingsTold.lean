@@ -2,11 +2,11 @@ import StackProofs.Acceptance.Tells
 
 /-! # No call tells the program another setting
 
-`Tells` of #865 says what the program knows after a call, before `Program.after` writes what the call
+`Tells` of the whole-stack statement says what the program knows after a call, before `Program.after` writes what the call
 set. In every arm the ledger it leaves holds the settings of the ledger before: the receive limit, any-IP,
 the groups joined, and the addresses and routes asked for.
 
-Nothing here is a clause of #865. -/
+Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName)

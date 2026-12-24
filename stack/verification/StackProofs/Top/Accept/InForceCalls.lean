@@ -1,7 +1,7 @@
 import StackProofs.Top.Accept.ReadsStored
 import StackProofs.Top.Glue.PollPublicPollJoinSetAnyIp
 
-/-! # What a call asked is in force after it (`InForce` of #865, row 49), but for the polls
+/-! # What a call asked is in force after it (`InForce` of the whole-stack statement), but for the polls
 
 `any_ip`, the reassembly timeout and the hardware address are in force from the call that set them.
 Every other call that is no poll asks nothing of `InForce`.
@@ -90,9 +90,9 @@ theorem inForce_along (o : Offsets) {s : Settings} {n : Nat} {before after : p.S
 
 /-- **`InForce` for the running stack, but for the polls.** A network the public constructor made and any
 trace of public calls from it. `InForceAlong` asks `RecordsHold`. -/
-theorem inForce_run (o : Offsets) (tcpPlaces : Nat) {initial final : p.State} (start : PublicNetStart p initial)
+theorem inForce_run (o : Offsets) (tcpPlaces udpPlaces : Nat) {initial final : p.State} (start : PublicNetStart p initial)
     (calls : PublicTrace p initial final) : ∃ m, p.InitialModel start m ∧ PublicReached p initial m ∧
-      InForceAlong o (startSettings start m tcpPlaces) m.linkLog.length calls m := by
+      InForceAlong o (startSettings start m tcpPlaces udpPlaces) m.linkLog.length calls m := by
   obtain ⟨m, made, reached⟩ := public_net_constructed_reached start
   exact ⟨m, made, reached, inForce_along o calls reached rfl rfl (starts_at_station start made reached)⟩
 

@@ -11,7 +11,7 @@ The interface keeps the last list of addresses and the last list of routes it to
 and `set_routes` write them, each its own and only when it answers yes, as `Program.after` writes the
 ledger.
 
-Nothing here is a clause of #865. -/
+Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip

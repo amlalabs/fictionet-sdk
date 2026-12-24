@@ -2,7 +2,7 @@ import StackProofs.Top.Accept.MadeAsAsked
 import StackProofs.Top.Glue.PollNetTraceSteps
 import StackProofs.Top.Glue.PollPublicClockContextObservationsContext
 
-/-! # Three reads of the interface (row 50 of #865) at every call of every trace
+/-! # Three reads of the interface at every call of every trace
 
 `CallShows.reads` asks `ReadsTrue` of every call the text shows as a read. Here are the arms for the
 medium (`readMedium`), the device's IP MTU (`deviceIpMtu`) and the broadcast address of a network the
@@ -114,8 +114,8 @@ theorem contextReads_along (o : Offsets) {s : Settings} {before after : p.State}
 /-- **Three arms of row 50 for the running stack.** A network the public constructor made, and any trace
 of public calls from it: the medium, the MTU and the broadcast addresses read are true at every call. -/
 theorem context_reads_run (o : Offsets) {initial final : p.State} (start : PublicNetStart p initial) {m : PublicModel p}
-    (reached : PublicReached p initial m) (tcpPlaces : Nat) (calls : PublicTrace p initial final) :
-    ContextReadsAlong o (startSettings start m tcpPlaces) calls :=
+    (reached : PublicReached p initial m) (tcpPlaces udpPlaces : Nat) (calls : PublicTrace p initial final) :
+    ContextReadsAlong o (startSettings start m tcpPlaces udpPlaces) calls :=
   contextReads_along o calls reached rfl rfl
 
 #print axioms context_reads_run

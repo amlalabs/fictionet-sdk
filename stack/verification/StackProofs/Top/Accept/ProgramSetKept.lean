@@ -19,7 +19,7 @@ groups and only `set_any_ip` writes `any_ip`: the polls keep both by the walk of
 makes (`programSetKeeper`), the settings by their own frames, and the other calls return the stack they
 were given.
 
-Nothing here is a clause of #865. -/
+Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 

@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollNetTraceStationCallWrites
 import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollNetTraceSteps
 
-/-! # The reads of the hardware address and of the reassembly timeout (row 50 of #865)
+/-! # The reads of the hardware address and of the reassembly timeout
 
 The text compares both with the state that the rules reach over the records (`LinkNow`, `IpNow`). In
 the rules, as in the model, the station's address and the timeout after a log are what the log's own
@@ -192,9 +192,9 @@ theorem storedReads_along (o : Offsets) {s : Settings} {n : Nat} {before after :
 
 /-- **The reads of the hardware address and of the reassembly timeout, for the running stack.** A network
 the public constructor made and any trace of public calls from it. `StoredReadsTrue` asks `RecordsHold`. -/
-theorem stored_reads_run (o : Offsets) (tcpPlaces : Nat) {initial final : p.State} (start : PublicNetStart p initial)
+theorem stored_reads_run (o : Offsets) (tcpPlaces udpPlaces : Nat) {initial final : p.State} (start : PublicNetStart p initial)
     (calls : PublicTrace p initial final) : ∃ m, p.InitialModel start m ∧ PublicReached p initial m ∧
-      StoredReadsAlong o (startSettings start m tcpPlaces) m.linkLog.length calls m := by
+      StoredReadsAlong o (startSettings start m tcpPlaces udpPlaces) m.linkLog.length calls m := by
   obtain ⟨m, made, reached⟩ := public_net_constructed_reached start
   exact ⟨m, made, reached, storedReads_along o calls reached rfl rfl rfl (starts_at_station start made reached)⟩
 

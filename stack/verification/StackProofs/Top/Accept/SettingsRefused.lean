@@ -2,7 +2,7 @@ import StackProofs.Effect.SetReassemblyTimeout
 import StackProofs.Top.Accept.MadeAsAsked
 import StackProofs.Top.Glue.PollNetTraceSteps
 
-/-! # `noTimeout` and `noStation` (row 47 of #865) at every call of every trace
+/-! # `noTimeout` and `noStation` at every call of every trace
 
 `SettingsAsked.noTimeout`: a reassembly timeout is refused only when it is zero in whole milliseconds.
 `SettingsAsked.noStation`: on Ethernet a hardware address is refused only when it is not one of a
@@ -118,8 +118,8 @@ theorem refusedRight_along {s : Settings} {before after : p.State} (calls : Publ
 /-- **Row 47 for the running stack.** A network the public constructor made, and any trace of public
 calls from it: `noTimeout` and `noStation` at every call. -/
 theorem refused_run {initial final : p.State} (start : PublicNetStart p initial) {m : PublicModel p}
-    (reached : PublicReached p initial m) (tcpPlaces : Nat) (calls : PublicTrace p initial final) :
-    RefusedRightAlong (startSettings start m tcpPlaces) calls :=
+    (reached : PublicReached p initial m) (tcpPlaces udpPlaces : Nat) (calls : PublicTrace p initial final) :
+    RefusedRightAlong (startSettings start m tcpPlaces udpPlaces) calls :=
   refusedRight_along calls reached rfl
 
 #print axioms refused_run

@@ -1,7 +1,9 @@
 import StackProofs.Top.Accept.MadeAsAsked
+import StackProofs.Top.Accept.RunSettingsOne
+import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollNetTraceSteps
 
-/-! # The model keeps the start's settings (row 12 of #865)
+/-! # The model keeps the start's settings
 
 `Crossed.tcp` and `Crossed.udp` judge the records by the settings of the start. A reached state has them
 for the settings its model holds. Here: at every state of every trace of public calls, the model holds
@@ -50,11 +52,22 @@ theorem settings_kept_from (s : Settings) {before after : p.State} (calls : Publ
     intro m reached holds
     exact ⟨holds, public_call_steps call reached, fun _ _ valid there => ih there (holds.follows valid.follows)⟩
 
-/-- **The settings of the start are the model's at every state of every trace.** -/
-theorem settings_kept_run {initial final : p.State} (start : PublicNetStart p initial) {m : PublicModel p}
-    (reached : PublicReached p initial m) (tcpPlaces : Nat) (calls : PublicTrace p initial final) :
-    SettingsKept (startSettings start m tcpPlaces) calls m :=
-  settings_kept_from _ calls reached ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+/-- The settings a network was made and runs with are the ones its start model holds. -/
+theorem HoldsSettings.of_start {initial : p.State} {start : PublicNetStart p initial} {s : Settings}
+    (run : MadeAsRun codeOffsets start s) {m : PublicModel p} (made : p.InitialModel start m) :
+    HoldsSettings s m := by
+  obtain ⟨_, _, here⟩ := startSettings_made start made
+  obtain rfl := run.one here
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- **The settings of the start are the model's at every state of every trace.** `made_as_run` gives such
+settings for every start, and `MadeAsRun.one` says there is one. -/
+theorem settings_kept_run {initial final : p.State} {start : PublicNetStart p initial} {s : Settings}
+    (run : MadeAsRun codeOffsets start s) (calls : PublicTrace p initial final) :
+    (∃ m, p.InitialModel start m ∧ PublicReached p initial m) ∧
+      ∀ m, p.InitialModel start m → PublicReached p initial m → SettingsKept s calls m :=
+  ⟨public_net_constructed_reached start, fun _ made reached =>
+    settings_kept_from s calls reached (.of_start run made)⟩
 
 #print axioms settings_kept_run
 

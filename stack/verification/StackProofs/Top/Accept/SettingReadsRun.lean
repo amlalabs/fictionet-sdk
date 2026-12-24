@@ -5,7 +5,7 @@ import StackProofs.Top.Accept.GroupsHeld
 import StackProofs.Top.Accept.LimitKept
 import StackProofs.Top.Accept.ProgramSetKept
 
-/-! # The reads of what the program set (row 50 of #865) at every call of every trace
+/-! # The reads of what the program set at every call of every trace
 
 Five arms of `ReadsTrue`: a group joined (`has_group4`, `has_group6`), `any_ip`, the receive limit, and the
 lists of addresses and of routes. Each asks that the answer is what the program itself set, as the ledger
