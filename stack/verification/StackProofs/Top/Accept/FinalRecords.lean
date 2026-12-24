@@ -3,14 +3,12 @@ import StackProofs.Top.Accept.CrossedTcp
 import StackProofs.Top.Accept.CrossedUdp
 import StackProofs.Top.Accept.CrossedUpper
 import StackProofs.Top.Accept.UdpLeft
-import StackProofs.Top.Accept.DatagramsOnce
 import StackProofs.Top.Accept.TcpRulesOfCode
 
 /-! # The last join: `RecordsHold` after one call
 
 The records after one call of a program meet the rules of the four layers, from what stands before the
-call. Proved fields: `Crossed.tcp`, `Crossed.udp`, `Crossed.upper`, the field `once` of
-`Crossed.datagrams`, and `udpLeft`. Every other field is an open lemma of FinalOpenRecords.lean, so
+call. Proved fields: `Crossed.tcp`, `Crossed.udp`, `Crossed.upper`, `Crossed.datagrams`, and `udpLeft`. Every other field is an open lemma of FinalOpenRecords.lean, so
 this is NOT a proved clause. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -31,10 +29,7 @@ theorem CallRan.recordsHold (c : CallRan codeOffsets s n call m next seen entrie
     { lower := FinalOpen.crossedLower c
       tcp := crossed_tcp c.there c.records (tcpRules_code s) c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
       udp := crossed_udp c.there c.records c.holds.udpFacts c.holds.udpStart
-      datagrams :=
-        { ends := FinalOpen.datagramsEnds c
-          once := datagrams_once_reached c.there c.records
-          apart := FinalOpen.datagramsApart c }
+      datagrams := c.datagramsRead
       upper := crossed_upper c.there c.records }
   control := FinalOpen.control c
   linkLeft := FinalOpen.linkLeft c
