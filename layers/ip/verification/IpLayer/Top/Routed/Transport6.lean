@@ -123,7 +123,7 @@ theorem arrive_transport6 {c₀ : Config} {h : Hosted}
     (fun _ => ⟨.inl ⟨received, fun ⟨_, icmp⟩ => other (UScalar.eq_of_val_eq (by cases accepted.2.2.symm.trans icmp.2.2; rfl)),
       fun position kept => (Whole.Accepted6.not_fragment accepted position kept).elim⟩, rfl⟩)
     fun q loopback _ => by
-      rw [ite_eq_right (by nofun), loopback, at_.inv.loopback]
+      rw [loopback, at_.inv.loopback]
       refine accepted.not_dropped ?_
       have : U32.max = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]
       omega

@@ -56,13 +56,13 @@ theorem arrive_fragment6 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
     obtain ⟨before, st0, first, quiet, still, drop, left, same, routes, six, -⟩ :=
       at1.recv6 (clock.imp_left And.left) group there
         (fun _ => recv6_silent (fun _ _ accepted => foreign accepted.2.1) fun _ input => (foreign input.2.1).elim)
-        fun _ _ _ => by rw [ite_eq_left rfl]; exact .inl (.inl (.inr (.inr (.inl (.inl foreign)))))
+        fun _ _ _ => .inl (.inl (.inr (.inr (.inl (.inl foreign)))))
     refine ⟨.Done, s1, _, st0, called.trans (v6_arrive_not_ours decode source fun sends => ?_),
       .dropped first quiet (.inl rfl) drop left, same, routes, six, redirect, ?_⟩
     · rw [mine, Bool.eq_false_iff.mpr fun is => both ⟨sends, is⟩]
     · rcases clock with ⟨-, rfl⟩ | at_now
       · refine still.imp (fun none_ => ⟨rfl, fun e inside => ?_⟩) id
-        subst none_
+        obtain ⟨rfl, -⟩ := none_
         rw [List.mem_singleton.mp inside, (routedEv_shows _ _ _ _).2.2.2.2]
         rfl
       · exact .inr at_now

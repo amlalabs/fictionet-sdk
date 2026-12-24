@@ -75,10 +75,10 @@ theorem RoutedAt.makes_room {β : Type} (at_ : RoutedAt mem c₀ h s st) (again 
       omega
   split
   · rename_i full
-    obtain ⟨host, left, before, run, drops, between, suffix, settled, redirect, count, still, -, -, -, clock⟩ :=
+    obtain ⟨host, left, before, run, drops, between, suffix, settled, redirect, count, still, -, -, clock⟩ :=
       at_.settles now now.val
-    replace clock := clock.imp_right fun late =>
-      UScalar.eq_of_val_eq (y := now) (by rw [late, again]; exact max_eq_left reached)
+    replace clock : host.now = s.host.now ∨ host.now = now := clock.imp_right fun late =>
+      UScalar.eq_of_val_eq (by rw [late, again]; exact max_eq_left reached)
     rw [run, bind_ok]
     split
     · rename_i stays
