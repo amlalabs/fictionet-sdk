@@ -127,11 +127,12 @@ theorem tellsTcp_recvSlice_ok (reached : PublicReached p before m) (records : Re
         obtain rfl := core.result.Result.Ok.inj hOk
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj rest
         rw [hCalls.1 rfl, hSameBefore rfl]
-        obtain ⟨hEmpty, hLog⟩ := TcpTop.row_may_recv_none_yet (tcpRel_of_reached reached records base) owns hReady hMay
+        obtain ⟨hEmpty, going, hLog⟩ :=
+          TcpTop.row_may_recv_none_yet (tcpRel_of_reached reached records base) owns hReady hMay
         have hNoneWaits := noneWaits_of_empty_readable reached records base owns runs (hEmpty first second runs)
         refine ⟨by simp, nm, hasNm, .inl (by simp), ⟨[], rfl, by simp⟩, ?_, rfl⟩
         intro _
-        exact .inr ⟨shown_nil_of_noneWaits program hasNm hNoneWaits, hNoneWaits, connectionNow_of_log hLog⟩
+        exact .inr ⟨shown_nil_of_noneWaits program hasNm hNoneWaits going, hNoneWaits, connectionNow_of_log hLog⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at ran
         rcases tcp_recv_none_cases ran with ⟨_, hErr, _, _⟩ | ⟨_, hInto⟩

@@ -125,7 +125,7 @@ theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.S
     rw [same.tcpRows]
     exact before.tcpRows row e (by simpa only [TcpEntryAt, tcpEntries] using at_)
   over := by rw [same.over, same.nm]; exact before.over
-  shown := by rw [same.shown, same.nm]; exact before.shown
+  shown := before.shown.same same.shown same.nm
   udps := by
     intro h
     rw [same.udps, before.udps h]

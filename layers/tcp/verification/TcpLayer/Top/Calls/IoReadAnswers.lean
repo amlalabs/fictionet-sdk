@@ -397,7 +397,7 @@ theorem read_refusal_none_log (rel : TcpRel mem laws config key cookieKey device
     {nm : TcpName} {first second : Slice U8}
     (runs : stream.Tcp.readable mem s nm = ok (first, second)) (empty : first.val = [])
     (noRefusal : stream.Tcp.read_refusal mem s nm = ok none) :
-    RowOwnsName mem s nm ∧
+    RowOwnsName mem s nm ∧ StillGoing config key cookieKey deviceMtu l nm ∧
     ConnectionLog config key cookieKey deviceMtu l nm fun c log =>
       ended (proj (entries log)) = false ∧ peerFinSeq c.agreed (proj (entries log)) = none := by
   obtain ⟨found, _, read, _⟩ := laws.rows.1 s.rows nm.row
@@ -460,7 +460,7 @@ theorem read_refusal_none_log (rel : TcpRel mem laws config key cookieKey device
         obtain ⟨_, _, hpos⟩ := active_of_open rows.rows sl hNotClosed
         rw [owns.1] at hpos
         intro h0; rw [h0] at hpos; exact absurd hpos (by decide)
-      refine ⟨⟨hNum, row, read, owns.1, owns.2⟩,
+      refine ⟨⟨hNum, row, read, owns.1, owns.2⟩, open_row_going rel read owns.1 hNotClosed,
         open_connectionLog rel read owns.1 hNotClosed fun _ _ _ _ _ going _ peerFin _ _ _ => ?_⟩
       refine ⟨going, Option.not_isSome_iff_eq_none.mp ?_⟩
       rw [← peerFin, hFinFalse]; decide
@@ -473,6 +473,7 @@ theorem row_may_recv_none_yet (rel : TcpRel mem laws config key cookieKey device
     (notReady : stream.Tcp.row_ready mem s nm.row = ok false)
     (may : stream.Tcp.row_may_recv mem s nm.row = ok true) :
     (∀ first second, stream.Tcp.readable mem s nm = ok (first, second) → first.val = [] ∧ second.val = []) ∧
+    StillGoing config key cookieKey deviceMtu l nm ∧
     ConnectionLog config key cookieKey deviceMtu l nm fun c log =>
       ended (proj (entries log)) = false ∧ peerFinSeq c.agreed (proj (entries log)) = none := by
   obtain ⟨-, row, read, named, held⟩ := owns
@@ -488,7 +489,7 @@ theorem row_may_recv_none_yet (rel : TcpRel mem laws config key cookieKey device
   simp only [notPos, decide_false, Bool.or_false] at mayVal
   have hOpen : row.incarnation.state ≠ .Closed := by
     cases st : row.incarnation.state <;> rw [st] at mayVal <;> simp at mayVal ⊢
-  constructor
+  refine ⟨?_, open_row_going rel read named hOpen, ?_⟩
   · intro first second runs
     obtain ⟨a, b, run', -, hSome⟩ :=
       TcpLayerTopDataRecv.tcp_readable_spec mem laws s nm fun _ r => (row_wf_of_rel rel r).2.1

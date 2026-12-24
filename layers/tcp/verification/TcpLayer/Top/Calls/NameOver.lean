@@ -37,27 +37,6 @@ theorem ConnectionLog.mono {P Q : Inc Msg → List (Ev Msg) → Prop}
 def NameShut (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) : Prop :=
   ∀ row, SlotSome mem s nm.row row → row.generation = nm.generation → TcpEffect.SendShut row
 
-/-- A name of the log that no open row has: its connection ended. -/
-theorem unheld_connectionLog (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (named : tcpNameId nm ∈ HostForm.names (toHostLog (project l)))
-    (free : ∀ row, SlotSome mem s nm.row row → row.generation = nm.generation → row.incarnation.state = .Closed) :
-    ConnectionLog config key cookieKey deviceMtu l nm fun _ log => ended (proj (entries log)) = true := by
-  obtain ⟨-, _, base, -⟩ := rel
-  obtain ⟨cs, own, rows, -⟩ := base.witness
-  have record := own.1 _ named
-  obtain ⟨c, last⟩ : ∃ c, (cs (tcpNameId nm)).getLast? = some c := by
-    obtain ⟨⟨c, rest, is, -⟩, -⟩ := record
-    exact ⟨_, List.getLast?_eq_some_getLast (by rw [is]; exact List.cons_ne_nil _ _)⟩
-  have length : (subLog (tcpNameId nm) (toHostLog (project l))).length =
-      ((cs (tcpNameId nm)).map fun z => z.own).flatten.length := by
-    simpa using congrArg List.length record.2.2.2.2.2.1
-  have now := length ▸ Uniq.current_last _ _ last
-  refine ⟨cs, c, c.log, named, own, now, takes_first own rows (fun l => l.headD 0) (fun _ _ => rfl) _ named c _ now, ?_⟩
-  refine (rows.1.closed_inc_ended _ named c (List.mem_of_getLast? last) ?_).1
-  rintro ⟨i, row, slot, live, same, -⟩
-  obtain rfl := tcpNameId_inj same
-  exact live (free row slot rfl)
-
 /-- A name of the log that no row holds with an open send side: its connection ended, or its user ended it. -/
 theorem NameShut.log (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (named : tcpNameId nm ∈ HostForm.names (toHostLog (project l))) (shut : NameShut mem s nm) :

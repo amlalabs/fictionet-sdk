@@ -7,7 +7,8 @@ import TcpLayer.Top.Join.RowsNumberedInPlace
 /-! # What a run of host calls says of one connection
 
 * `TcpHostRan.shut`: a connection that is over, or that its user ended, stays so.
-* `TcpHostRan.aborted`, `TcpHostRan.shut_after_abort`: after an ABORT, taken or refused, it is so.
+* `TcpHostRan.shut_after_abort`: after an ABORT, taken or refused, it is so.
+* `TcpHostRan.aborted`: an ABORT that was taken leaves the row CLOSED and with nothing to read.
 * `TcpHostRan.not_reported`: no report before an OPEN is on the name the OPEN gives. -/
 
 open Aeneas Aeneas.Std Result fictionet_core
@@ -67,45 +68,34 @@ theorem TcpHostRan.shut (ran : TcpHostRan mem laws deviceMtu opens timed now hos
     exact ih after (named_append named) (shut.of_holders
       (RowsKept.of_write laws place rfl (.of_waiter (TcpEffect.consume_keeps_waiter consumed))).holders)
 
-/-- A run without a call writes the rows back as they were held. -/
-private theorem TcpHostRan.holders (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
-    (none_ : calls = []) : HoldersKept mem host last := by
-  induction ran with
-  | nil host => exact (RowsKept.refl host).holders
-  | call | sent | received => cases none_
-  | rows same _ ih => exact (RowsKept.of_reads same.count fun i => .inl (same.row i)).holders.trans (ih none_)
-  | room held _ ih => exact (RowsKept.of_rowsHeld held).holders.trans (ih none_)
-
-/-- A run without a call leaves each row its holder and the octets it holds to read. -/
-private theorem TcpHostRan.unread (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
+/-- A run without a call changes no row but in the free room of its send buffer. -/
+private theorem TcpHostRan.same_row (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
     (none_ : calls = []) {i : Usize} {row : fictionet_layer_tcp.conn.Conn B G}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows i = ok (some row)) :
-    ∃ row', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row last.rows i = ok (some row') ∧
-      row'.generation = row.generation ∧ row'.orphaned = row.orphaned ∧ row'.recv_buffer = row.recv_buffer := by
+    ∃ sends, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row last.rows i =
+      ok (some { row with send_buffer := sends }) := by
   induction ran generalizing row with
-  | nil _ => exact ⟨row, read, rfl, rfl, rfl⟩
+  | nil _ => exact ⟨row.send_buffer, read⟩
   | call | sent | received => cases none_
   | rows same _ ih => exact ih none_ ((same.row i).symm.trans read)
   | room held _ ih =>
     obtain ⟨_, here, _, rfl, _⟩ := held.fwd i row read
     exact ih none_ here
 
-/-- A run of one ABORT. If it was taken, the row still holds the name, with nothing to read. -/
+/-- A run of one ABORT that was taken: the row still holds the name, CLOSED and with nothing to read. -/
 theorem TcpHostRan.aborted (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last) {data : Slice U8}
-    {answer : TcpSettleAnswer} (one : calls = [(.inl (.Abort nm, data), answer)])
+    {out : List U8} (one : calls = [(.inl (.Abort nm, data), .inl (.Taken, out))])
     (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events) :
-    TcpTop.NameShut mem last nm ∧ ∀ out, answer = .inl (.Taken, out) → nm.generation ≠ 0#u64 ∧
+    nm.generation ≠ 0#u64 ∧
       ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row last.rows nm.row = ok (some row) ∧
-        TcpEffect.ownsName row nm.generation ∧ row.recv_buffer.len = 0#usize := by
+        TcpEffect.ownsName row nm.generation ∧ row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize := by
   induction ran generalizing log events with
   | nil _ => cases one
   | call _ _ ran rest _ =>
     cases one
-    refine ⟨(TcpTop.NameShut.of_abort live ran).of_holders (rest.holders rfl), fun out is => ?_⟩
-    subst is
-    obtain ⟨numbered, row, slot, owned, empty⟩ := TcpTop.aborted_row live ran
-    obtain ⟨row', read, generation, orphaned, buffer⟩ := rest.unread rfl slot.choose_spec.2.2
-    exact ⟨numbered, row', read, ⟨generation.trans owned.1, orphaned.trans owned.2⟩, buffer ▸ empty⟩
+    obtain ⟨numbered, _, slot, left⟩ := TcpTop.aborted_row live ran
+    obtain ⟨_, read⟩ := rest.same_row rfl slot.choose_spec.2.2
+    exact ⟨numbered, _, read, left⟩
   | rows same _ ih => exact ih one (TcpLayerTopJoin.openResolutionRelWithSettle_of_rowsAgree same live)
   | room held _ ih => exact ih one (live.of_rowsHeld held)
   | sent | received => cases one
