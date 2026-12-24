@@ -60,13 +60,14 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
   refine tcp.then (fun m₁ at₁ ⟨synced₁, same₁, alone₁⟩ => ?_) (nothing (b := before.withTcp next.tcp) rfl rfl)
   obtain ⟨_, _, _, on⟩ := at₁.udpSince
   obtain ⟨items, _, _, _, _, _, _, _, _, above, done, logged, shown, unfit⟩ := on.synced (ss := before.sockets) at₁.lower.sourcesValid run
-  refine (at₁.udpStep (next := next.udp) synced₁ above (by simpa using done) logged ?_ ?_).then (fun m₂ at₂ ⟨synced₂, same₂, alone₂⟩ => ?_)
+  have aged := udpSyncSlow_aged p.storage.udpLayer p.storage.udpEntries run
+  have udp := at₁.udpStep (next := next.udp) synced₁ above (by simpa using done) logged
+    (aged.steady.occupied at₁.udp.carrier.table p.storage.udpLayer.rows) (aged.rooms p.storage.udpEntries at₁.udp.rooms)
+  refine udp.then (fun m₂ at₂ ⟨synced₂, same₂, alone₂⟩ => ?_)
     (nothing (b := (before.withTcp next.tcp).withUdp next.udp) rfl rfl)
-  · exact (udpSyncSlow_aged p.storage.udpLayer p.storage.udpEntries run).steady.occupied at₁.udp.carrier.table p.storage.udpLayer.rows
-  · exact (udpSyncSlow_aged p.storage.udpLayer p.storage.udpEntries run).rooms p.storage.udpEntries at₁.udp.rooms
-  · refine ⟨m₂, [], .refl m₂, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
-      .of_empty rfl rfl rfl rfl, .same rfl rfl rfl rfl, at₂.sameTables synced₂ rfl rfl, synced₂, same₁.trans same₂, _, _,
-        alone₁.trans alone₂, shown, unfit⟩
+  refine ⟨m₂, [], .refl m₂, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
+    .of_empty rfl rfl rfl rfl, .same rfl rfl rfl rfl, at₂.sameTables synced₂ rfl rfl, synced₂, same₁.trans same₂, _, _,
+    alone₁.trans alone₂, shown, unfit⟩
 
 #print axioms public_slow_sync_law
 
