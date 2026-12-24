@@ -313,11 +313,11 @@ theorem polled {o : Offsets} {s : Settings} {steps : List Step} {step : Step} {g
 
 /-- On the network of the address, with no question for the next hop on the device, only a refusal explains
 a segment that did not go. -/
-theorem no_unsent {s : Settings} {r : Records} {g : Program} {noRoom : Prop}
+theorem no_unsent {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRoom : Prop}
     {addressing : iface.Addressing} {clock : Int} {d : Dial}
     (quiet : ∀ hop, ¬ ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop) (took : ¬ noRoom) (held : heldBy addressing false = [(3221225985, 24)])
     (remote : d.remote = there) (source4 : isV6 d.source = false) (source : valueOf d.source = 3221225985) :
-    ¬ Unsent s r g noRoom addressing clock d := by
+    ¬ Unsent o s r g noRoom addressing clock d := by
   intro why
   cases why with
   | source gone => exact gone ⟨_, by rw [source4, held]; exact List.mem_singleton.mpr rfl, source.symm⟩
@@ -330,6 +330,7 @@ theorem no_unsent {s : Settings} {r : Records} {g : Program} {noRoom : Prop}
       rw [value_there]
       decide
   | asked hop _ went => exact quiet hop went
+  | lost hop went => exact quiet hop went
   | refused no => exact took no
 
 /-- On bare IP, on the network of the address, with no frame come, no refusal and less than three

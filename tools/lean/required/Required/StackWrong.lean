@@ -11,6 +11,7 @@ import StackProofs.Acceptance.WrongSendRefused
 import StackProofs.Acceptance.WrongEcho
 import StackProofs.Acceptance.WrongKept
 import StackProofs.Acceptance.WrongListen
+import StackProofs.Acceptance.WrongLost
 import StackProofs.Acceptance.WrongJumboFragment
 import StackProofs.Acceptance.WrongOldRoute
 import StackProofs.Acceptance.WrongOption
@@ -41,6 +42,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.right_unsent
   StackAccept.held_in_time
   StackAccept.after_r2
+  StackAccept.lost_waits
   StackAccept.replies_across
 
 #rests_on_foundations
@@ -107,6 +109,8 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.stopsAtEveryEcho_refuted
   StackAccept.neverResends_refuted
   StackAccept.waitsForR2_refuted
+  StackAccept.lost_silent_refuted
+  StackAccept.expired_refuted
   StackAccept.outlivesR2_refuted
   StackAccept.onlyPutsOff_refuted
   StackAccept.crossedUnanswered_refuted
