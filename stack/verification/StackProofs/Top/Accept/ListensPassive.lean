@@ -99,14 +99,6 @@ private theorem Tells.listening {step : Step} (tells : Tells o s r more g told s
     cases answer <;> dsimp only [TellsTcp, TellsUdp] at tcp udp <;>
       grind [Program.opened, Program.withoutTcp, Program.ending, Program.withoutUdp]
 
-/-- The answer of an OPEN on record. -/
-private theorem named_of_opened {events : List LayerEvSettle} {call : TcpHostCall}
-    (opened : .opened call nm ∈ userCalls events) : ∃ out, .up (.answer (.inl (.Named nm, out))) ∈ events := by
-  obtain ⟨_, _, -, is | ⟨answer, out, there, is⟩⟩ := mem_userCalls opened
-  · cases is
-  · obtain rfl : answer = .Named nm := by unfold userCallOf at is; grind
-    exact ⟨out, there⟩
-
 /-- Each host call of `listen` and `accept` has its answer right behind it. -/
 private theorem answered_of_listen {m next : PublicModel p} {seen : List (PublicObservation p)} {items : List UdpItem}
     {call : PublicCall p before after} (saw : call.Saw m next seen)

@@ -42,14 +42,6 @@ private theorem userCallOf_mem (a b : List LayerEvSettle) (call data answer out)
     · exact noCall
   | case4 => simp [userCalls]
 
-private theorem named_of_opened {events : List LayerEvSettle} {call : fictionet_interface_streams.tcp.TcpHostCall}
-    {nm : TcpName} (opened : .opened call nm ∈ userCalls events) :
-    ∃ out, .up (.answer (.inl (.Named nm, out))) ∈ events := by
-  obtain ⟨_, _, -, is | ⟨answer, out, here, is⟩⟩ := mem_userCalls opened
-  · cases is
-  · unfold userCallOf at is
-    split at is <;> cases is <;> exact ⟨out, here⟩
-
 variable {g told : Program} {l l' : List TcpLayerTopJoin.TcpSettleEv} {events more : List LayerEvSettle}
 
 /-- `added` and `fresh` are what TCP says of the call: `TcpRel.sent_of_step` and `TcpRel.unsent_of_named`. -/
