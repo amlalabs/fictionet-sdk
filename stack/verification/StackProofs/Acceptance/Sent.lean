@@ -80,11 +80,20 @@ def EchoAtOneSegment (a : Agreed) (before : List (Entry fictionet_interface_data
   x.d.action = .process ∧ x.seg.header.flags.ece = true ∧ ecnMayMark (proj before) = true ∧
     reducedThisWindow a before = false ∧ ∃ w, congestionNow before = some w ∧ w.cwnd ≤ w.smss
 
-/-- At `now` the retransmission timer that an ECN-Echo at a window of one segment started has not run out: "The sending TCP
-will then be able to send a new packet only when the retransmit timer expires" (RFC 3168 6.1.2). -/
+/-- The segment `x` acknowledges new data and leaves some in flight, so the retransmission timer runs anew from it: "When an ACK
+is received that acknowledges new data, restart the retransmission timer so that it will expire after RTO seconds" (RFC 6298
+5.3). -/
+def AcksPart (a : Agreed) (log : List (Entry fictionet_interface_datagrams.IcmpMessage)) (k : Nat) (x : Rx) : Prop :=
+  acksNew a (proj (log.take k)) x = true ∧
+    (sndState a (proj (log.take (k + 1)))).una ≠ (sndState a (proj (log.take (k + 1)))).nxt
+
+/-- At `now` the retransmission timer that an ECN-Echo at a window of one segment started, or that an ACK of a part of the data
+in flight started again since, has not run out: "The sending TCP will then be able to send a new packet only when the retransmit
+timer expires" (RFC 3168 6.1.2). -/
 def EcnHeld (a : Agreed) (log : List (Entry fictionet_interface_datagrams.IcmpMessage)) (now : Nat) : Prop :=
   ∃ i x m, log[i]? = some (.received x m) ∧ EchoAtOneSegment a (log.take i) x ∧
-    (now : Rat) < x.t + wholeRto tcpEndpointConfig.rto a (log.take (reactionEnd log i)) + 2 ∧
+    (∃ k y n, i ≤ k ∧ log[k]? = some (.received y n) ∧ (k = i ∨ AcksPart a log k y) ∧
+      (now : Rat) < y.t + wholeRto tcpEndpointConfig.rto a (log.take (reactionEnd log k)) + 2) ∧
     ∀ (k t : Nat), i < k → log[k]?.bind Entry.ecnHoldExpiry? = some t →
       (t : Rat) < x.t + rtoAtReaction tcpEndpointConfig.rto a log i
 
