@@ -210,7 +210,10 @@ inductive DatagramRefused (h : sockets.UdpHandle) (len : Nat) (to_ : sockets.udp
   | source (a : addresses.Address) (named : to_.«local» = some a ∨ g.bound h = some a)
       (bad : isV6 a ≠ isV6 to_.remote.address ∨ Unspecified a ∨ ¬ HoldsNow addressing a ∨ Tentative s r addressing a) :
       DatagramRefused h len to_ .Unaddressable
-  | noSource (none_ : heldBy addressing (isV6 to_.remote.address) = []) : DatagramRefused h len to_ .Unaddressable
+  /-- The interface has no address of the family, or for IPv6 the host does not have those it was given: "A tentative
+  address is not considered "assigned to an interface"" (RFC 4862 5.4). -/
+  | noSource (none_ : ∀ c ∈ heldBy addressing (isV6 to_.remote.address), isV6 to_.remote.address = true ∧
+      NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)) : DatagramRefused h len to_ .Unaddressable
   /-- IPv6 does not run on the link: "IPv6 requires that every link in the Internet have an MTU of
   1280 octets or greater" (RFC 8200 5). -/
   | narrow (v6 : isV6 to_.remote.address = true) (small : s.mtu.val < 1280) : DatagramRefused h len to_ .Unaddressable
