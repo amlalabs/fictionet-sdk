@@ -88,7 +88,7 @@ theorem ipNativeUnifiedRel_quiet_admittedClockSpec
     have length := ip_wrap_length wrapped
     have noPadding : pad hd.least.val out'.val = out'.val :=
       pad_of_le (by rw [least]; exact Nat.zero_le _)
-    refine ⟨next, out', events, wrapped, length, payload, ?_, ?_, atTime, onTime⟩
+    refine ⟨next, out', events, wrapped, length, payload, ?_, ?_, atTime, onTime _ le_rfl⟩
     · rw [noPadding]
       change out'.length = hd.requested.bytes.val
       change out.length - hd.len.val = rq.payload.val at sized
@@ -133,7 +133,7 @@ theorem ipNativeUnifiedRel_admittedClockSpec
     have length := ip_wrap_length wrapped
     have noPadding : pad hd.least.val out'.val = out'.val :=
       pad_of_le (by rw [least]; exact Nat.zero_le _)
-    refine ⟨next, out', events, wrapped, length, payload, ?_, ?_, atTime, onTime⟩
+    refine ⟨next, out', events, wrapped, length, payload, ?_, ?_, atTime, onTime _ le_rfl⟩
     · rw [noPadding]
       change out'.length = hd.requested.bytes.val
       change out.length - hd.len.val = rq.payload.val at sized
