@@ -129,16 +129,16 @@ inductive Finishes (d : Datagram) : Outcome → UdpEv → Prop where
       (here : item = .up (.record report) ∨ item = .up (.answer (.inl (.inr (.Up report))))) :
       Finishes d (.reported why) item
   | refused (why : fictionet_interface_datagrams_with_ports.SendRefusal) {report : Ab}
-      (is : report = .Sent (.Refused why)) (item : UdpEv)
+      (is : report = .Unsent d.slot why d.to_.remote.address) (item : UdpEv)
       (here : item = .up (.record report) ∨ item = .up (.answer (.inl (.inr (.Up report))))) :
       Finishes d (.refused why) item
 
 /-- The item ends a datagram. -/
 def ends : UdpEv → Bool
   | .down (.unit _ _) => true
-  | .up (.record (.IpResult (some _) (.Refused _))) | .up (.record (.Sent (.Refused _)))
+  | .up (.record (.IpResult (some _) (.Refused _))) | .up (.record (.Unsent _ _ _))
   | .up (.answer (.inl (.inr (.Up (.IpResult (some _) (.Refused _))))))
-  | .up (.answer (.inl (.inr (.Up (.Sent (.Refused _)))))) => true
+  | .up (.answer (.inl (.inr (.Up (.Unsent _ _ _))))) => true
   | _ => false
 
 /-- What may pass beside the ordinary items: the end of a datagram, the request for one that IP did

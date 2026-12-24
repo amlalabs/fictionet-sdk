@@ -78,7 +78,7 @@ SerialArithmetic 8923958445104064056
 StackBoundary 8732613572796014737
 StackProofs.Acceptance.ControlArrivals 12318262753900023365
 StackProofs.Acceptance.ControlOwed 15476051312211409283
-StackProofs.Acceptance.Datagrams 6084398527308274631
+StackProofs.Acceptance.Datagrams 7768626191221121049
 StackProofs.Acceptance.Device 13515868485099846790
 StackProofs.Acceptance.Late 9649373089777714205
 StackProofs.Acceptance.LeftOnly 13028534710664566964
