@@ -1,3 +1,6 @@
+import LinkLayer.Top.Address4
+import StackProofs.Effect.Stack.ConfigureLoops
+import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollReturnsConfigureLink
 import StackProofs.Top.Glue.PollReturnsConfigureIp
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkLaws
@@ -22,65 +25,55 @@ section Native
 
 variable {R MB : Usize} {now : U64} {Takes : StackDriven.LinkState → Prop}
 
-/-- The IPv4 addresses asked for go to IP and to Link, and each one with a broadcast leaves it in the list. -/
+private theorem noteBroadcast_returns (cidr : Cidr4) (added : Bool) (rows : Std.Array U32 4#usize) {count : Usize}
+    (few : count.val ≤ 4) :
+    ∃ rows' count', StackEffect.noteBroadcast cidr added rows count = ok (rows', count') ∧ count'.val ≤ 4 := by
+  unfold StackEffect.noteBroadcast
+  split
+  · rename_i noted
+    have less : count.val < 4 := noted.2.2
+    obtain ⟨mask, masks, _⟩ := Library.ok_of_spec (IpLayerHost.mask4_spec cidr.prefix)
+    obtain ⟨rows1, writes, _⟩ := Library.ok_of_spec
+      (Array.update_spec rows count (cidr.address ||| ~~~mask) (by simpa using less))
+    obtain ⟨count1, counts, value⟩ := Library.ok_of_spec (Usize.add_spec (x := count) (y := 1#usize) (by scalar_tac))
+    exact ⟨rows1, count1, by simp only [masks, writes, counts, Std.bind_ok], by
+      rw [value]; change count.val + 1 ≤ 4; omega⟩
+  · exact ⟨rows, count, rfl, few⟩
+
+/-- The IPv4 addresses asked for go to IP and, but for the `kept` Link has in front, to Link, and each one with a
+broadcast leaves it in the list. -/
 theorem LinkRequestsRun.install4 (runs : LinkRequestsRun now Takes) (asked : Std.Array Cidr4 8#usize) {limit : Usize}
-    (fits : limit.val ≤ 8) (ip : StackDriven.IpState R MB) :
+    (fits : limit.val ≤ 8) (kept : Usize) (ip : StackDriven.IpState R MB) :
     ∀ (left : Nat) {host : StackHost R MB} {link : StackDriven.LinkState} (broadcasts : Std.Array U32 4#usize)
       (count at_ : Usize), limit.val - at_.val ≤ left → count.val ≤ 4 → IpConfigReady { ip with host } → Takes link →
       ∃ host' link' broadcasts' count',
-        Stack.configure_loop1 asked limit host link broadcasts count at_ = ok (host', link', broadcasts', count') ∧
+        Stack.configure_loop1 asked limit host link kept broadcasts count at_ = ok (host', link', broadcasts', count') ∧
           count'.val ≤ 4 ∧ IpConfigReady { ip with host := host' } ∧ Takes link' := by
+  simp only [StackEffect.configure_loop1_rounds]
   intro left
   induction left with
   | zero =>
     intro host link broadcasts count at_ bound few ready takes
-    rw [Stack.configure_loop1.eq_def, ite_eq_right (by intro more; change at_.val < limit.val at more; omega)]
-    exact ⟨_, _, _, _, rfl, few, ready, takes⟩
+    exact ⟨_, _, _, _, .done (by change ¬ at_.val < limit.val; omega), few, ready, takes⟩
   | succ left ih =>
     intro host link broadcasts count at_ bound few ready takes
-    rw [Stack.configure_loop1.eq_def]
-    split
-    · rename_i more
-      have more : at_.val < limit.val := more
-      obtain ⟨cidr, read, _⟩ := Library.ok_of_spec (Array.index_usize_spec asked at_ (by scalar_tac))
+    by_cases more : at_.val < limit.val
+    · obtain ⟨cidr, read, _⟩ := Library.ok_of_spec (Array.index_usize_spec asked at_ (by scalar_tac))
       obtain ⟨added, host1, adds, ready1⟩ := ready.add4 cidr
       obtain ⟨next, steps, sum⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-      have closer : limit.val - next.val ≤ left := by rw [sum]; change limit.val - (at_.val + 1) ≤ left; omega
       obtain ⟨named, scan, _⟩ := contains_addr4_answers asked at_ cidr.address
-      obtain ⟨link1, installs, takes1⟩ : ∃ link1, (if named = true then ok link
-          else fictionet_layer_link.Link.address4 linkMem link (.Install cidr.address)) = ok link1 ∧ Takes link1 := by
-        cases named with
-        | true => exact ⟨link, rfl, takes⟩
-        | false => exact runs.address4 (.Install cidr.address) takes
-      obtain ⟨mask, masks, _⟩ := Library.ok_of_spec (IpLayerHost.mask4_spec cidr.prefix)
-      have adds : fictionet_layer_ip.Host.add4 (StackEffect.Tx.ipMem R MB) host cidr = ok (added, host1) := adds
-      simp only [read, adds, Std.bind_ok, uncurry_apply_pair]
-      have rest := fun (broadcasts : Std.Array U32 4#usize) (count : Usize) (few : count.val ≤ 4) =>
-        ih broadcasts count next closer few ready1 takes1
-      cases added with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, scan, installs, steps]
-        exact rest _ _ few
-      | true =>
-        simp only [↓reduceIte]
+      obtain ⟨place, found⟩ := LinkAddress4.place4_answers link cidr.address (runs.rows4 takes)
+      obtain ⟨link1, installs, takes1⟩ : ∃ link1, (if named = false ∧ kept ≤ place then
+          fictionet_layer_link.Link.address4 linkMem link (.Install cidr.address) else ok link) = ok link1 ∧
+            Takes link1 := by
         split
-        · simp only [lift, Std.bind_ok]
-          split
-          · rename_i less
-            have less : count.val < 4 := by
-              have : count.val < (Slice.len (Std.Array.to_slice broadcasts)).val := less
-              simpa using this
-            obtain ⟨wider, writes, _⟩ := Library.ok_of_spec
-              (Array.update_spec broadcasts count (cidr.address ||| ~~~ mask) (by simpa using less))
-            obtain ⟨count1, counts, value⟩ := Library.ok_of_spec
-              (Usize.add_spec (x := count) (y := 1#usize) (by scalar_tac))
-            simp only [masks, writes, counts, Std.bind_ok, uncurry_apply_pair, scan, installs, steps]
-            exact rest _ _ (by rw [value]; change count.val + 1 ≤ 4; omega)
-          · simp only [Std.bind_ok, uncurry_apply_pair, scan, installs, steps]
-            exact rest _ _ few
-        · simp only [Std.bind_ok, uncurry_apply_pair, scan, installs, steps]
-          exact rest _ _ few
-    · exact ⟨_, _, _, _, rfl, few, ready, takes⟩
+        · exact runs.address4 (.Install cidr.address) takes
+        · exact ⟨link, rfl, takes⟩
+      obtain ⟨rows1, count1, notes, few1⟩ := noteBroadcast_returns cidr added broadcasts few
+      obtain ⟨host', link', rows', count', rest, after⟩ := ih rows1 count1 next
+        (by rw [sum]; change limit.val - (at_.val + 1) ≤ left; omega) few1 ready1 takes1
+      exact ⟨host', link', rows', count', .round cidr host1 more read adds notes scan found.run installs steps rest, after⟩
+    · exact ⟨_, _, _, _, .done more, few, ready, takes⟩
 
 private theorem address_count_returns (n : Usize) : ∃ m, address_count n = ok m ∧ m.val ≤ 8 := by
   obtain ⟨m, run⟩ : ∃ m, address_count n = ok m := by
@@ -118,8 +111,9 @@ theorem stack_configure_returns {s : Stack R MB} (runs : LinkRequestsRun s.last_
     obtain ⟨redirect, takesOut⟩ := ready.take_redirect s.last_now
     obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, withdraws4, takes0⟩ :=
       runs.withdraw4 v4 len4 _ 0#usize (Nat.le_refl _) takes
+    obtain ⟨kept, keeps⟩ := StackEffect.kept_addrs4_spec (runs.rows4 takes0) v4 fits4
     obtain ⟨host1, link1, broadcasts, count, installs, few, ready1, takes1⟩ :=
-      runs.install4 v4 fits4 s.ip _ (Array.repeat 4#usize 0#u32) 0#usize 0#usize (Nat.le_refl _) (Nat.zero_le _)
+      runs.install4 v4 fits4 kept s.ip _ (Array.repeat 4#usize 0#u32) 0#usize 0#usize (Nat.le_refl _) (Nat.zero_le _)
         ready.cleared takes0
     obtain ⟨part, parts⟩ := prefix_returns broadcasts (limit := count) few
     obtain ⟨same, link2, holds, sets, takes2⟩ := runs.settle_broadcasts part takes1
@@ -133,6 +127,8 @@ theorem stack_configure_returns {s : Stack R MB} (runs : LinkRequestsRun s.last_
     rw [show fictionet_layer_ip.Host.take_redirect4 (StackEffect.Tx.ipMem R MB) s.ip.host s.last_now = _ from takesOut, Std.bind_ok,
       uncurry_apply_pair, withdraws4, Std.bind_ok]
     simp only [uncurry_apply_pair]
+    erw [keeps.run]
+    rw [Std.bind_ok]
     erw [installs]
     rw [Std.bind_ok]
     simp only [uncurry_apply_pair, parts, Std.bind_ok]

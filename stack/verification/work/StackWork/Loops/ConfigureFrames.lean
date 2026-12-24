@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.ConfigureLoops
 import FictionetStack.Groups.Stack_configure_loop0
 import FictionetStack.Groups.link_layer
 import FictionetLayerIp.Groups.Host_take_redirect4
@@ -221,42 +222,18 @@ abbrev StackHost (R MB : Usize) :=
 
 /-- **The IPv4 address walk keeps IP's queue and limits**, and stays within
 the address limit. -/
-theorem configure_loop1_keeps (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize) :
-    ∀ (host : StackHost R MB) link broadcasts count (i : Usize) (r : StackHost R MB × _),
-      Stack.configure_loop1 addrs4 len4 host link broadcasts count i = ok r →
-      Addresses4Fit host → KeepsLimits host r.1 ∧ Addresses4Fit r.1 := by
-  apply Stack.configure_loop1.fixpoint_induct
-    (motive := fun f => ∀ (host : StackHost R MB) link broadcasts count (i : Usize) (r : StackHost R MB × _),
-      f host link broadcasts count i = ok r → Addresses4Fit host → KeepsLimits host r.1 ∧ Addresses4Fit r.1)
-  · exact Loop.answers_admissible5 (fun (host : StackHost R MB) link broadcasts count (i : Usize) (r : StackHost R MB × _) =>
-      Addresses4Fit host → KeepsLimits host r.1 ∧ Addresses4Fit r.1)
-  · intro f ih host link broadcasts count i r run fit
-    dsimp only at run
-    split at run
-    · obtain ⟨cidr, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨p, hadd, run⟩ := Library.bind_ok_inv run
-      obtain ⟨k1, fit1⟩ := add4_keeps _ host p.2 cidr p.1 fit hadd
-      obtain ⟨q, hq, run⟩ := Library.bind_ok_inv run
-      have same : q.1 = p.2 := by
-        split at hq
-        · obtain ⟨t, ht, hq⟩ := Library.bind_ok_inv hq
-          have tt : t.1 = p.2 := by
-            split at ht
-            · obtain ⟨_, _, ht⟩ := Library.bind_ok_inv ht
-              obtain ⟨_, _, ht⟩ := Library.bind_ok_inv ht
-              rw [← Result.ok_injective ht]
-            · rw [← Result.ok_injective ht]
-          rw [← Result.ok_injective hq]
-          exact tt
-        · rw [← Result.ok_injective hq]
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨k2, fit2⟩ := ih _ _ _ _ _ _ run (by rw [same]; exact fit1)
-      rw [same] at k2
-      exact ⟨k1.trans k2, fit2⟩
-    · rw [← Result.ok_injective run]
-      exact ⟨KeepsLimits.refl host, fit⟩
+theorem configure_loop1_keeps {addrs4 : Array fictionet_layer_ip.Cidr4 8#usize} {len4 kept count i : Usize}
+    {host : StackHost R MB} {link rows} {r : StackHost R MB × _}
+    (run : Stack.configure_loop1 addrs4 len4 host link kept rows count i = ok r) (fit : Addresses4Fit host) :
+    KeepsLimits host r.1 ∧ Addresses4Fit r.1 := by
+  obtain ⟨host', link', rows', count'⟩ := r
+  replace run := StackEffect.configure_loop1_rounds.mp run
+  induction run with
+  | done _ => exact ⟨.refl _, fit⟩
+  | round _ _ _ _ add _ _ _ _ _ _ ih =>
+    obtain ⟨keeps, fit1⟩ := add4_keeps _ _ _ _ _ fit add
+    obtain ⟨rest, fit2⟩ := ih fit1
+    exact ⟨keeps.trans rest, fit2⟩
 
 theorem install_routes_loop0_keeps (routing : fictionet_layer_ip.given.Routing) :
     ∀ (host : StackHost R MB) (at_ : Usize) (r : StackHost R MB × _),

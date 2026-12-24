@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureLoops
 
 /-! # `Stack.configure` under any receive limit
@@ -8,6 +9,8 @@ so every other field is the actual one. The actual Link keeps its limit. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
+
+open LinkAddress4 (held4)
 
 set_option autoImplicit false
 
@@ -36,25 +39,42 @@ private theorem sync_link_due_unbounded (stack : Stack R MB) :
     show (unboundedStack stack).link.arp_due = stack.link.arp_due from rfl]
   split <;> (rw [bind_tc_eq, Std.bind_ok]; rfl)
 
+/-- The IPv4 addresses that stay in front of Link, as many as Link holds or fewer. -/
+theorem NativeStackConfigureStages.keeps {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after)
+    (rows : before.link.addresses_len.val ≤ 4) :
+    stages.linkKept4.addresses_len.val ≤ 4 ∧
+      StackEffect.KeptAddrs4 stages.linkKept4 v4 stages.len4 stages.kept := by
+  obtain ⟨_, clear, cleared⟩ := stages.withdraw4
+  have few : stages.linkKept4.addresses_len.val ≤ 4 := cleared ▸ (configure_loop0_calls clear).few rows
+  obtain ⟨_, keeps⟩ := StackEffect.kept_addrs4_spec few v4 (len := stages.len4) (by
+    have := StackEffect.address_count_val stages.length4; omega)
+  cases Library.ok_inj (stages.keeps4.symm.trans keeps.run)
+  exact ⟨few, keeps⟩
+
 /-- Every Link call of an accepted configuration, in order, from the Link before it to
-the returned one: each IPv4 address left out is withdrawn, each one asked for is
-installed once, in the order asked, the broadcasts are set where Link does not hold them, the IPv6
+the returned one: each IPv4 address left out is withdrawn, each one asked for that is not in front of
+Link in its order is installed once, in the order asked, the broadcasts are set where Link does not hold them, the IPv6
 addresses left out are withdrawn, and the new ones are installed. -/
 theorem NativeStackConfigureStages.linkCourse {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after) {gone added : List U128}
     (calls : stages.LinkCalls gone added) :
-    ∃ steps, ∃ gone4 : List U32, ConfigureLinkCourse before.last_now before.link steps after.link ∧
+    ∃ steps, ∃ gone4 added4 : List U32, ConfigureLinkCourse before.last_now before.link steps after.link ∧
       steps.map Prod.fst =
         (gone4.map fun address => .address4 (.Withdraw address)) ++
-        ((installs4 v4 stages.len4 0#usize).map fun address => .address4 (.Install address)) ++
+        (added4.map fun address => .address4 (.Install address)) ++
         (if stages.sameBroadcasts then [] else [.broadcasts stages.broadcastSlice]) ++
         (gone.map fun address => .request (.Withdraw address)) ++
         (added.map fun address => .request (.Install address false none none)) ∧
-      ∀ address ∈ gone4, address ∉ asked4 v4 stages.len4 0#usize := by
+      (∀ address ∈ gone4, address ∉ asked4 v4 stages.len4 0#usize) ∧
+      ((∀ address ∈ held4 before.link, address ∈ asked4 v4 stages.len4 0#usize) → gone4 = []) ∧
+      (before.link.addresses_len.val ≤ 4 → added4 = (installs4 v4 stages.len4 0#usize).filter fun address =>
+        address ∉ (held4 stages.linkKept4).take stages.kept.val) := by
   obtain ⟨_, clear, cleared⟩ := stages.withdraw4
-  obtain ⟨steps0, gone4, course0, names0, out4⟩ := configure_loop0_course before.last_now clear
-  obtain ⟨steps1, course1, names1⟩ := configure_loop1_course before.last_now stages.address4
+  obtain ⟨steps0, gone4, course0, names0, out4, none4⟩ := configure_loop0_course before.last_now clear
+  obtain ⟨steps1, added4, course1, names1, asked4⟩ := configure_loop1_course before.last_now stages.address4
   obtain ⟨steps2, course2, names2⟩ := calls.withdrawals.course
   obtain ⟨steps3, course3, names3⟩ := calls.installs.course
   obtain ⟨stepsB, bc, namesB⟩ : ∃ steps, ConfigureLinkCourse before.last_now stages.linkV4 steps stages.withBroadcasts ∧
@@ -64,9 +84,10 @@ theorem NativeStackConfigureStages.linkCourse {before after : Stack R MB} {v4 : 
     · next same => exact ⟨[], Library.ok_inj set ▸ .done _, by rw [ite_eq_left same]; rfl⟩
     · next same =>
       exact ⟨_, .call (call := .broadcasts stages.broadcastSlice) set (.done _), by rw [ite_eq_right same]; rfl⟩
+  refine ⟨steps0 ++ steps1 ++ stepsB ++ steps2 ++ steps3, gone4, added4, ?_,
+    by simp only [List.map_append, names0, names1, namesB, names2, names3], out4, none4, fun rows =>
+      asked4 (stages.keeps rows).1 (stages.keeps rows).2.le⟩
   rw [cleared] at course1
-  refine ⟨steps0 ++ steps1 ++ stepsB ++ steps2 ++ steps3, gone4, ?_,
-    by simp only [List.map_append, names0, names1, namesB, names2, names3], out4⟩
   rw [stages.returned_layers.1]
   exact (((course0.append course1).append bc).append course2).append course3
 
@@ -81,7 +102,7 @@ theorem stack_configure_unbounded_course {before after : Stack R MB} {v4 : Array
       ∀ step ∈ steps, step.2.receive_limit = before.link.receive_limit := by
   obtain ⟨stages⟩ := Stack_configure_native_stages run
   obtain ⟨gone, added, calls⟩ := stages.linkCalls
-  obtain ⟨steps, _, course, _⟩ := stages.linkCourse calls
+  obtain ⟨steps, _, _, course, _⟩ := stages.linkCourse calls
   obtain ⟨same, each, _⟩ := course.unbounded
   exact ⟨steps, course, same, each⟩
 
@@ -108,6 +129,7 @@ theorem stack_configure_unbounded {before after : Stack R MB} {v4 : Array Cidr4 
     simp only [↓reduceIte] at run ⊢
     obtain ⟨⟨redirect, hostTaken⟩, takeRedirect, run⟩ := Library.bind_ok_inv run
     obtain ⟨cleared, withdraw4, run⟩ := Library.bind_ok_inv run
+    obtain ⟨kept, keeps4, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨hostV4, linkV4, broadcasts, count⟩, address4, run⟩ := Library.bind_ok_inv run
     obtain ⟨broadcastSlice, broadcastPrefix, run⟩ := Library.bind_ok_inv run
     obtain ⟨sameBroadcasts, asksBroadcasts, run⟩ := Library.bind_ok_inv run
@@ -144,6 +166,8 @@ theorem stack_configure_unbounded {before after : Stack R MB} {v4 : Array Cidr4 
     constructor
     · refine ReceiveLimit.bind_ran takeRedirect ?_
       refine ReceiveLimit.bind_ran clear' ?_
+      refine ReceiveLimit.bind_ran (StackEffect.kept_addrs4_same (link := unpackLoop0 cleared)
+        (other := unboundedReceive (unpackLoop0 cleared)) rfl rfl keeps4) ?_
       refine ReceiveLimit.bind_ran address4' ?_
       refine ReceiveLimit.bind_ran broadcastPrefix ?_
       refine ReceiveLimit.bind_ran asksBroadcasts' ?_

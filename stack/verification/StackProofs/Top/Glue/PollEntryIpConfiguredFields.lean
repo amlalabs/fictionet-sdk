@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryIpConfiguredStageFields
 import StackProofs.Top.Glue.PollNativeConfigureGateway
 
@@ -93,11 +94,11 @@ private theorem ipConfig_step_staged_list {hosts : Whole.Hosts} {ctor : Whole.St
 
 private theorem configure_loop1_native_aux_and_v4_ok
     {floor : Nat}
-    {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
+    {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
     {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
     {ip : StackDriven.IpState R MB}
-    (run : Stack.configure_loop1 addrs4 len4 host link bcasts cnt i =
+    (run : Stack.configure_loop1 addrs4 len4 host link kept bcasts cnt i =
       ok (host', link', bcasts', cnt'))
     (hHost : ip.host = host) (hb : IpLiveBounds ip floor)
     (hV4Ok : ∀ e ∈ liveAddrs4 ip, Addr4Ok (liveAddrs4 ip) e) :
@@ -107,81 +108,25 @@ private theorem configure_loop1_native_aux_and_v4_ok
       IpLiveBounds ip' floor ∧ IpConfigAuxPreserved ip ip' ∧
       (∀ e ∈ liveAddrs4 ip', Addr4Ok (liveAddrs4 ip') e) ∧
       ip'.host.icmp = ip.host.icmp := by
-  have hMain : ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
-      (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-      Stack.configure_loop1 addrs4 len4 host link bcasts cnt i = ok r →
-      ∀ (ip : StackDriven.IpState R MB), ip.host = host → IpLiveBounds ip floor →
-        (∀ e ∈ liveAddrs4 ip, Addr4Ok (liveAddrs4 ip) e) →
-        let ip' : StackDriven.IpState R MB := { ip with host := r.1 }
-        ∃ es₁ : List IpConfigEv,
-          (∀ ev ∈ es₁, ∀ e, ev ≠ .normal e) ∧
-          IpLiveBounds ip' floor ∧ IpConfigAuxPreserved ip ip' ∧
-          (∀ e ∈ liveAddrs4 ip', Addr4Ok (liveAddrs4 ip') e) ∧
-          ip'.host.icmp = ip.host.icmp := by
-    refine Stack.configure_loop1.fixpoint_induct addrs4 len4
-      (motive := fun f => ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
-        (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-        f host link bcasts cnt i = ok r →
-        ∀ (ip : StackDriven.IpState R MB), ip.host = host → IpLiveBounds ip floor →
-          (∀ e ∈ liveAddrs4 ip, Addr4Ok (liveAddrs4 ip) e) →
-          let ip' : StackDriven.IpState R MB := { ip with host := r.1 }
-          ∃ es₁ : List IpConfigEv,
-            (∀ ev ∈ es₁, ∀ e, ev ≠ .normal e) ∧
-            IpLiveBounds ip' floor ∧ IpConfigAuxPreserved ip ip' ∧
-            (∀ e ∈ liveAddrs4 ip', Addr4Ok (liveAddrs4 ip') e) ∧
-            ip'.host.icmp = ip.host.icmp)
-      (Loop.answers_admissible5 _) ?_
-    intro rec ih host link bcasts cnt i r h ip hH hbi hOk
-    dsimp only at h
-    by_cases hlt : i < len4
-    · simp only [hlt, ↓reduceIte] at h
-      obtain ⟨cidr, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨added, host1⟩, hadd, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨host2, bcasts1, cnt1, cidr1⟩, hbr, h⟩ := Library.bind_ok_inv h
-      have hh2 : host2 = host1 := by
-        cases added with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hbr
-          exact (Prod.mk.inj (Result.ok_injective hbr)).1.symm
-        | true =>
-          simp only [↓reduceIte] at hbr
-          obtain ⟨⟨h0, _, _⟩, hsub, hbr⟩ := Library.bind_ok_inv hbr
-          have hh0 : h0 = host1 := by
-            split at hsub
-            · obtain ⟨_, _, hsub⟩ := Library.bind_ok_inv hsub
-              obtain ⟨⟨_, _⟩, _, hsub⟩ := Library.bind_ok_inv hsub
-              exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
-            · exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
-          exact (Prod.mk.inj (Result.ok_injective hbr)).1.symm.trans hh0
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨link1, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨added', ip1, -, hcall1, -, hb1, hicmp1, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-        hT1, hF1, -⟩ := apply_add4_exact hbi cidr
-      have hIpStep : applyIpRoutesCall ip (.add4 cidr) = ok { ip with host := host1 } := by
-        simp only [applyIpRoutesCall, hH, hadd, Std.bind_ok]; rfl
-      have hIp1Eq : ip1 = { ip with host := host1 } := Result.ok_injective (hcall1.symm.trans hIpStep)
-      subst hIp1Eq
-      have hAux1 : IpConfigAuxPreserved ip { ip with host := host1 } := by
-        rw [← hH] at hadd; exact add4_preserves_aux hadd
-      have hOk1 : ∀ e ∈ liveAddrs4 { ip with host := host1 },
-          Addr4Ok (liveAddrs4 { ip with host := host1 }) e := by
-        cases added' with
-        | true => exact (hT1 rfl).2
-        | false => rw [hF1 rfl]; exact hOk
-      obtain ⟨es2, hSil2, hb2, hAux2, hOk2, hicmp2⟩ :=
-        ih host2 link1 bcasts1 cnt1 i1 r h { ip with host := host1 } hh2.symm hb1 hOk1
-      refine ⟨.add4 cidr added' :: es2, ?_, hb2, hAux1.trans hAux2, hOk2, hicmp2.trans hicmp1⟩
-      intro ev hev e
-      rcases List.mem_cons.mp hev with rfl | hmem
-      · exact fun hc => IpConfigEv.noConfusion hc
-      · exact hSil2 ev hmem e
-    · simp only [hlt, ↓reduceIte, ok.injEq] at h; subst h
-      have hEq : ({ ip with host := host } : StackDriven.IpState R MB) = ip := by
-        cases ip; simp only [← hH]
-      exact ⟨[], by simp, by rw [hEq]; exact hbi, by rw [hEq]; exact .refl ip,
-        by rw [hEq]; exact hOk, by rw [hEq]⟩
-  exact hMain host link bcasts cnt i (host', link', bcasts', cnt') run ip hHost hb hV4Ok
+  replace run := StackEffect.configure_loop1_rounds.mp run
+  induction run generalizing ip with
+  | done _ => subst hHost; exact ⟨[], by simp, hb, .refl ip, hV4Ok, rfl⟩
+  | round cidr host1 _ _ add _ _ _ _ _ _ ih =>
+    subst hHost
+    obtain ⟨added, ip1, -, ran, -, bounds, owed, -, -, -, -, -, -, -, -, -, -, -, -, -, -, took, left, -⟩ :=
+      apply_add4_exact hb cidr
+    obtain rfl : ip1 = { ip with host := host1 } := Library.ok_inj (ran.symm.trans (by
+      simp only [applyIpRoutesCall, add, Std.bind_ok]; rfl))
+    have good : ∀ e ∈ liveAddrs4 { ip with host := host1 }, Addr4Ok (liveAddrs4 { ip with host := host1 }) e := by
+      cases added with
+      | true => exact (took rfl).2
+      | false => rw [left rfl]; exact hV4Ok
+    obtain ⟨es, silent, bounds1, aux, good1, owed1⟩ := ih rfl bounds good
+    refine ⟨.add4 cidr added :: es, fun ev member e => ?_, bounds1, (add4_preserves_aux add).trans aux, good1,
+      owed1.trans owed⟩
+    rcases List.mem_cons.mp member with rfl | later
+    · exact fun hc => IpConfigEv.noConfusion hc
+    · exact silent ev later e
 
 /-- The messages owed after a native configuration, of those owed before: the IPv4 recheck
 on the host with the new addresses and routes and the Redirect put back or not, then the
