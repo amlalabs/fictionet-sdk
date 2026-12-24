@@ -167,8 +167,29 @@ theorem set_routes_frame {s next : iface.InterfaceOf R MB} {routes : Slice ficti
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj ran
     exact ⟨rfl, rfl, rfl, rfl⟩
 
+/-- `set_routes` leaves the given addresses. A call that answers false leaves the given routes; one that
+answers true holds the list `GivenRoutes::of` made of the routes asked. -/
+theorem set_routes_given {s next : iface.InterfaceOf R MB} {routes : Slice fictionet_layer_ip.given.GivenRoute}
+    {answer : Bool} (ran : iface.InterfaceOf.set_routes s routes = ok (answer, next)) :
+    next.cx.given_addrs = s.cx.given_addrs ∧
+      (answer = false → next.cx.given_routes = s.cx.given_routes) ∧
+      (answer = true → fictionet_layer_ip.given.GivenRoutes.of routes = ok (some next.cx.given_routes)) := by
+  unfold iface.InterfaceOf.set_routes iface.InterfaceOf.set_addressing at ran
+  obtain ⟨given, made, ran⟩ := Library.bind_ok_inv ran
+  cases given with
+  | none =>
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+    exact ⟨rfl, fun _ => rfl, fun no => Bool.noConfusion no⟩
+  | some list =>
+    obtain ⟨⟨v4, n4, v6, n6⟩, -, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨routing, -, ran⟩ := Library.bind_ok_inv ran
+    rw [Std.bind_ok] at ran
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+    exact ⟨rfl, fun no => Bool.noConfusion no, fun _ => made⟩
+
 #print axioms set_ip_addrs_made
 #print axioms set_ip_addrs_run
 #print axioms set_routes_frame
+#print axioms set_routes_given
 
 end StackGlue.Poll
