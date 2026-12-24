@@ -254,7 +254,7 @@ unicast address, not held, and no broadcast address of the host. -/
 theorem takenFor4_unicast {host : StackDifftest.StackHost R MB} {p : List UInt8} {d : U32}
     (named : (takenFor4 host p).v4 = some d) :
     d = wireDestination4 p ∧ unicastSource4 d = true ∧
-      bcastHop4 (ipAdmissionView host).addresses4 d = false := by
+      bcast4 (ipAdmissionView host).addresses4 d = false := by
   obtain ⟨is, takes, _, _⟩ := takenFor4_named.2.2 d named
   refine ⟨is, ?_, ?_⟩
   · unfold IpAdmissionView.takes4 at takes
@@ -301,7 +301,7 @@ theorem takenFor4_single (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p :
   simp only [unicastSource4, Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at unicast
   obtain ⟨⟨notZero, notLoop⟩, low⟩ := unicast
   refine ⟨?_, low, notZero, notLoop⟩
-  unfold bcastHop4 at quiet
+  unfold bcast4 at quiet
   rw [Bool.or_eq_false_iff, List.any_eq_false] at quiet
   rintro (top | zero | ⟨cidr, inside, short, same⟩)
   · omega

@@ -5,7 +5,7 @@ import all FictionetLayerIp.Groups.Host_keep_redirect4
 public import FictionetLayerIpCounted.Host_is_direct4_loop
 public import FictionetLayerIpCounted.Host_next_hop4_for_at
 public import FictionetLayerIpCounted.Host_sends_from4
-public import FictionetLayerIpCounted.v4_broadcast_hop4_loop
+public import FictionetLayerIpCounted.v4_broadcast_hop4
 public import FictionetLayerIpCounted.v4_on_arrival_net_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

@@ -1056,7 +1056,7 @@ impl<M: Memory> Host<M> {
     /// its networks (RFC 1122 section 3.2.1.3 (d) and (e): a directed
     /// broadcast "MUST NOT be used as a source address").
     fn sends_from4(&self, address: u32) -> bool {
-        self.holds4(address) || (self.any_ip_ours4(address) && !v4::broadcast_hop4(self, address))
+        self.holds4(address) || (self.any_ip_ours4(address) && !v4::broadcast4(self, address))
     }
 
     /// Whether the host answers from `address`: one it holds, or one it
@@ -1511,7 +1511,7 @@ impl<M: Memory> Host<M> {
     }
 
     /// `gateway` as the next hop of a datagram off the link, unless it is a
-    /// broadcast address of this host: the link would send the datagram to
+    /// broadcast address: the link would send the datagram to
     /// its broadcast address, and RFC 1122 section 3.3.6 says "When a host
     /// sends a datagram to a link-layer broadcast address, the IP
     /// destination address MUST be a legal IP broadcast or IP multicast
@@ -1894,7 +1894,7 @@ impl<M: Memory> Host<M> {
         if (destination >> 24 == 0) | (destination >> 24 == 127) {
             return Sending::Never(SendRefusal::Arguments);
         }
-        if v4::broadcast_hop4(self, source) {
+        if v4::broadcast4(self, source) {
             return Sending::Never(SendRefusal::Arguments);
         }
         let hop = match self.next_hop4_for_at(source, destination, send.tos, self.now) {
