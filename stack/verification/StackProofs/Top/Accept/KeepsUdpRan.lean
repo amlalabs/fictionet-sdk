@@ -112,4 +112,22 @@ theorem StandsWith.keeps_udp (stands : StandsWith o s n before m g r) (saw : cal
     (same.then after) (table.same after) held.limit held.anyIp ⟨_, ran, at_⟩ ⟨_, shown.addressing, rfl⟩ held.givenOf
     (by rw [tcp]; exact stands.program.tcpNow) fun _ last => nomatch unsettled.symm.trans last
 
+/-- **A call on the UDP table that told nothing**: a refused one. The entries stay, the queues only grew, and its
+records say nothing new of any slot. -/
+theorem StandsWith.keeps_udp_told_nothing (stands : StandsWith o s n before m g r) (saw : call.Saw m next seen)
+    (shown : StepOf call step) (on : onUdpSocket (shownBy call) = true)
+    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (clock : TcpClock g step tcpNow) (tcp : after.sockets.tcp = before.sockets.tcp)
+    (noError : ∀ slot, errorsOn slot (passedIn items) = []) (same : told = g)
+    (entries : after.sockets.udp.entries = before.sockets.udp.entries)
+    (queues : UdpQueuesGrown before.sockets after.sockets)
+    (records : ∀ slot,
+      boundAt slot (udpCalls (ordinaryIn (r.udpLog ++ items))) = boundAt slot (udpCalls (ordinaryIn r.udpLog)) ∧
+        permittedAt slot (ordinaryIn (r.udpLog ++ items)) false = permittedAt slot (ordinaryIn r.udpLog) false) :
+    ProgramOf o s after (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
+      (r.and (recordsSeen seen items)) := by
+  subst same
+  exact stands.keeps_udp saw shown on tells clock tcp noError (.refl _)
+    ((stands.program.udpTable.same_entries entries queues).same_records records (by simp [Records.and]))
+
 end StackAccept

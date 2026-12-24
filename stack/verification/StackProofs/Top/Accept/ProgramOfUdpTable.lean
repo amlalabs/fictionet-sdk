@@ -25,7 +25,7 @@ structure UdpTableOf (set : p.Sockets) (g : Program) (r : Records) : Prop where
   udpRows : ∀ row e, UdpEntryAt set row e → e.generation.val = g.udpRows.count row
   bound : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
     boundAt slot (udpCalls (ordinaryIn r.udpLog)) = (g.port h).map fun at_ => (g.bound h, at_.2)
-  unbound : ∀ h, g.port h = none → g.bound h = none
+  unbound : ∀ h, g.port h = none → g.bound h = none ∧ g.permitted h = false
   permitted : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
     g.permitted h = permittedAt slot (ordinaryIn r.udpLog) false
   next : ∀ h d, g.next h = some d → h ∈ g.udps ∧ UdpHeadIs set.udp h d
@@ -50,7 +50,7 @@ theorem UdpTableOf.same {set : p.Sockets} {g g' : Program} {r : Records} (table 
       draft := by rw [same.draft]; exact old.draft }
   udpRows := by rw [same.udpRows]; exact table.udpRows
   bound := by rw [same.udps, same.port, same.bound]; exact table.bound
-  unbound := by rw [same.port, same.bound]; exact table.unbound
+  unbound := by rw [same.port, same.bound, same.permitted]; exact table.unbound
   permitted := by rw [same.udps, same.permitted]; exact table.permitted
   next := by rw [same.next, same.udps]; exact table.next
   drafted := by rw [same.drafted]; exact table.drafted
@@ -76,5 +76,17 @@ theorem ProgramOf.frame_udp_records {o : Offsets} {s : Settings} {state state' :
   have onTcp : TcpTableOf o s state'.sockets g' r' := ((before.tcpTable.same same).same_table (set' := state'.sockets)
     (fun _ read => by rw [tcp]; exact read) (by rw [tcp]) (by rw [tcp])).same_records tcpLog tcpEvents
   { onTcp, table with limit, anyIp, now, addrs, given, tcpNow, settled }
+
+/-- Calls that say nothing new of any slot leave the table true. -/
+theorem UdpTableOf.same_records {p : PublicProfile} {set : p.Sockets} {g : Program} {r r' : Records}
+    (table : UdpTableOf set g r)
+    (records : ∀ slot,
+      boundAt slot (udpCalls (ordinaryIn r'.udpLog)) = boundAt slot (udpCalls (ordinaryIn r.udpLog)) ∧
+        permittedAt slot (ordinaryIn r'.udpLog) false = permittedAt slot (ordinaryIn r.udpLog) false)
+    (ended : r.ended.length ≤ r'.ended.length) : UdpTableOf set g r' :=
+  { table with
+    bound := fun h held slot place => (records slot).1.trans (table.bound h held slot place)
+    permitted := fun h held slot place => (table.permitted h held slot place).trans (records slot).2.symm
+    drafted := fun h => (table.drafted h).trans ended }
 
 end StackAccept

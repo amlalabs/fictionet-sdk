@@ -81,7 +81,7 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
         rw [start_udp_entries_empty start at_]
         simp [sockets.UdpEntry.EMPTY]
       bound := fun _ mem => nomatch mem
-      unbound := fun _ _ => rfl
+      unbound := fun _ _ => ⟨rfl, rfl⟩
       permitted := fun _ mem => nomatch mem
       next := fun _ _ h => nomatch h
       drafted := fun _ => Nat.zero_le _

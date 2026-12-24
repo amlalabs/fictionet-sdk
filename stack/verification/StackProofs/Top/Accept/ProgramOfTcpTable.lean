@@ -203,7 +203,7 @@ theorem ProgramOf.frame_tcp_records {o : Offsets} {s : Settings} {state state' :
     rw [same.udpRows]
     exact before.udpRows row e (by simpa only [UdpEntryAt, udp] using at')
   bound := by rw [same.udps, same.port, same.bound, udpLog]; exact before.bound
-  unbound := by rw [same.port, same.bound]; exact before.unbound
+  unbound := by rw [same.port, same.bound, same.permitted]; exact before.unbound
   permitted := by rw [same.udps, same.permitted, udpLog]; exact before.permitted
   next := by rw [same.next, same.udps, udp]; exact before.next
   drafted := by rw [same.drafted, ended]; exact before.drafted

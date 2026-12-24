@@ -53,9 +53,17 @@ theorem UdpTableOf.same_rows {p : PublicProfile} {set set' : p.Sockets} {g g' : 
     rw [generation, same.udpRows]
     exact table.udpRows row e at_
   bound := by rw [same.udps, same.port, same.bound]; exact table.bound
-  unbound := by rw [same.port, same.bound]; exact table.unbound
+  unbound := by rw [same.port, same.bound, same.permitted]; exact table.unbound
   permitted := by rw [same.udps, same.permitted]; exact table.permitted
   next := by rw [same.next, same.udps]; exact fun h d is => (table.next h d is).imp_right (·.same_rows rows)
   drafted := drafted
+
+/-- The entries stay, and the receive queues only grew. -/
+theorem UdpTableOf.same_entries {p : PublicProfile} {set set' : p.Sockets} {g : Program} {r : Records}
+    (table : UdpTableOf set g r) (entries : set'.udp.entries = set.udp.entries) (queues : UdpQueuesGrown set set') :
+    UdpTableOf set' g r :=
+  table.same_rows (.of_entries entries queues) (.set g _ _ _ _)
+    (fun h e named => table.udp h e ⟨named.1, by simpa only [UdpEntryAt, entries] using named.2.1, named.2.2⟩)
+    table.drafted
 
 end StackAccept

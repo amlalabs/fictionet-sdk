@@ -25,29 +25,21 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {se
 /-! ## The table -/
 
 /-- The entries stay, and the ledger may have given the placed datagram up where the entry holds none. -/
-theorem UdpTableOf.same_entries (table : UdpTableOf set g r) (entries : set'.udp.entries = set.udp.entries)
-    (queues : ∀ slot row, (udpRowsOf p.udp).row set.udp.udp.rows slot = ok (some row) →
-      ∃ row', (udpRowsOf p.udp).row set'.udp.udp.rows slot = ok (some row') ∧
-        UdpRxGrown (udpMemOf p.udp) row.rx row'.rx)
-    (told_ : told = g ∨ told = { g with draft := put g.draft handle none })
+theorem UdpTableOf.entries_kept (table : UdpTableOf set g r) (entries : set'.udp.entries = set.udp.entries)
+    (queues : UdpQueuesGrown set set') (told_ : told = g ∨ told = { g with draft := put g.draft handle none })
     (placed : (told.draft handle).isSome ↔ ∃ e, UdpNamed set' handle e ∧ e.pending.len ≠ core.num.Usize.MAX) :
     UdpTableOf set' told r := by
-  have at_ : ∀ row e, UdpEntryAt set' row e ↔ UdpEntryAt set row e := fun _ _ => by simp only [UdpEntryAt, entries]
-  have rows : SameUdpRows set set' :=
-    ⟨fun _ e here => ⟨e, (at_ _ e).mp here, rfl, rfl, rfl⟩,
-      fun _ e here => ⟨e, (at_ _ e).mpr here, rfl, rfl, rfl⟩, queues⟩
-  have back : ∀ h e, UdpNamed set' h e → UdpSocketOf g h e := fun h e named =>
-    table.udp h e ⟨named.1, (at_ _ e).mp named.2.1, named.2.2⟩
+  have kept := table.same_entries entries queues
   rcases told_ with rfl | rfl
-  · exact table.same_rows rows (.set _ _ _ _ _) back table.drafted
-  · refine table.same_rows rows (.set g _ _ _ _) (fun h e named => ?_) table.drafted
+  · exact kept
+  · refine kept.same_rows (.refl _) (.set g _ _ _ _) (fun h e named => ?_) kept.drafted
     by_cases is : h = handle
     · subst is
       have none_ : e.pending.len = core.num.Usize.MAX := by
         by_contra some_
         simpa [put] using placed.mpr ⟨e, named, some_⟩
-      exact { back h e named with placed := by simp [put, none_], draft := by simp [put] }
-    · exact (back h e named).same ⟨rfl, rfl, by simp [put, is]⟩ rfl
+      exact { kept.udp h e named with placed := by simp [put, none_], draft := by simp [put] }
+    · exact (kept.udp h e named).same ⟨rfl, rfl, by simp [put, is]⟩ rfl
 
 /-- The reservation of one entry is given up, and so is the placed datagram. -/
 theorem UdpTableOf.gave_up (table : UdpTableOf set g r) {slot : Usize} {entry : sockets.UdpEntry}
@@ -66,27 +58,6 @@ theorem UdpTableOf.gave_up (table : UdpTableOf set g r) {slot : Usize} {entry : 
 theorem not_named_of_refused {e : sockets.UdpEntry}
     (refused : sockets.udp.UdpSockets.row_of p.udp set.udp handle = ok (.Err ())) : ¬ UdpNamed set handle e :=
   fun ⟨_, ⟨_, read, here⟩, tag⟩ => udp_named_not_refused read here tag refused
-
-/-! ## The rows -/
-
-/-- Rows of which one has another send queue keep their receive queues. -/
-private theorem queues_of_sent {rows rows' : p.Rows} {slot : Usize} {row : Socket p.U p.P} {tx : Queue p.U p.P}
-    (read : (udpRowsOf p.udp).row rows slot = ok (some row))
-    (wrote : (udpRowsOf p.udp).row rows' slot = ok (some { row with tx := tx }))
-    (other : ∀ j, j ≠ slot → (udpRowsOf p.udp).row rows' j = (udpRowsOf p.udp).row rows j)
-    (at_ : Usize) (was : Socket p.U p.P) (here : (udpRowsOf p.udp).row rows at_ = ok (some was)) :
-    ∃ now, (udpRowsOf p.udp).row rows' at_ = ok (some now) ∧ UdpRxGrown (udpMemOf p.udp) was.rx now.rx := by
-  by_cases is : at_ = slot
-  · subst is
-    cases Library.ok_inj (read.symm.trans here)
-    exact ⟨_, wrote, .refl _⟩
-  · exact ⟨was, (other at_ is).trans here, .refl _⟩
-
-private theorem queues_of_same {rows rows' : p.Rows}
-    (same : ∀ j, (udpRowsOf p.udp).row rows' j = (udpRowsOf p.udp).row rows j) (at_ : Usize) (was : Socket p.U p.P)
-    (here : (udpRowsOf p.udp).row rows at_ = ok (some was)) :
-    ∃ now, (udpRowsOf p.udp).row rows' at_ = ok (some now) ∧ UdpRxGrown (udpMemOf p.udp) was.rx now.rx :=
-  ⟨was, (same at_).trans here, .refl _⟩
 
 /-! ## The three calls -/
 
@@ -122,15 +93,15 @@ theorem keepsProgram_udpSendRoom (handle : sockets.UdpHandle) (minted : handle.t
   rw [show udpRoomReturned answer written = loanReturned answer written by cases answer <;> rfl] at done
   generalize back (loanReturned answer written) = now at done placed ⊢
   cases done with
-  | invalidHandle | noRow => exact table.same_entries rfl (queues_of_same fun _ => rfl) told_.2.2.1 placed
+  | invalidHandle | noRow => exact table.entries_kept rfl (.of_same fun _ => rfl) told_.2.2.1 placed
   | ends _ _ _ kept | unheld _ _ _ _ _ kept | full _ _ _ _ kept =>
     have entries : now.entries = before.sockets.udp.entries := by rw [kept.frame]
-    exact table.same_entries entries (queues_of_same kept.rows.rows) told_.2.2.1 placed
+    exact table.entries_kept entries (.of_same kept.rows.rows) told_.2.2.1 placed
   | room selected _ _ _ shown_ filled rows entries =>
     obtain ⟨-, -, size, -, rfl⟩ := told_
     have short := room_length stands.reached rows.read filled size
     exact table.written selected.selected entries rfl
-      (sameUdpRows_of_written entries rfl rfl rfl (queues_of_sent rows.read rows.wrote rows.other)) (.set g _ _ _ _)
+      (sameUdpRows_of_written entries rfl rfl rfl (.of_row rows.read rows.wrote rfl rows.other)) (.set g _ _ _ _)
       (fun named => { table.udp handle _ named with
         placed := by simp [put, udpEntryReserved, short]
         draft := by rintro data to' is; simp [put] at is; obtain ⟨rfl, rfl⟩ := is; exact ⟨size.symm, rfl, rfl⟩ })
@@ -151,18 +122,18 @@ theorem keepsProgram_udpSendWritten (handle : sockets.UdpHandle) (minted : handl
     cases answer <;> [exact told_.2.1; exact told_.2.2.1]
   cases udpSockets_send_written_call p.storage.udpLayer p.storage.udpEntries ran with
   | invalidHandle refused =>
-    exact table.same_entries rfl (queues_of_same fun _ => rfl) (.inr rfl)
+    exact table.entries_kept rfl (.of_same fun _ => rfl) (.inr rfl)
       (by simpa [put] using fun e named => (not_named_of_refused refused named).elim)
   | noRoom selected _ entries frame | noRow selected _ _ entries frame =>
     exact table.gave_up selected.selected entries none_len (sameUdpRows_of_written entries rfl rfl rfl
-      (queues_of_same fun _ => by rw [show now.udp = before.sockets.udp.udp by rw [frame]])) (.inr rfl)
+      (.of_same fun _ => by rw [show now.udp = before.sockets.udp.udp by rw [frame]])) (.inr rfl)
       (by simp [put])
   | moved selected _ _ _ _ rows entries =>
     exact table.gave_up selected.selected entries none_len
-      (sameUdpRows_of_written entries rfl rfl rfl (queues_of_same rows.rows)) (.inr rfl) (by simp [put])
+      (sameUdpRows_of_written entries rfl rfl rfl (.of_same rows.rows)) (.inr rfl) (by simp [put])
   | queued selected _ _ _ _ rows entries =>
     exact table.gave_up selected.selected entries none_len
-      (sameUdpRows_of_written entries rfl rfl rfl (queues_of_sent rows.read rows.wrote rows.other)) (.inr rfl)
+      (sameUdpRows_of_written entries rfl rfl rfl (.of_row rows.read rows.wrote rfl rows.other)) (.inr rfl)
       (by simp [put])
 
 theorem keepsProgram_udpSendSlice (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8)
@@ -177,25 +148,23 @@ theorem keepsProgram_udpSendSlice (handle : sockets.UdpHandle) (minted : handle.
   rw [shown.said] at told_ placed
   have gone : told = g ∨ told = { g with draft := put g.draft handle none } := by
     cases answer <;> [exact .inr told_.2.1; exact told_.2.2.1]
-  have queues : ∀ at_ was, (udpRowsOf p.udp).row before.sockets.udp.udp.rows at_ = ok (some was) →
-      ∃ after, (udpRowsOf p.udp).row now.udp.rows at_ = ok (some after) ∧
-        UdpRxGrown (udpMemOf p.udp) was.rx after.rx := by
+  have queues : UdpQueuesGrown before.sockets (before.withUdp now).sockets := by
     cases answer with
     | Ok _ =>
       obtain ⟨_, _, _, _, _, _, _, _, wrote⟩ :=
         udpSockets_send_slice_pushed p.storage.udpLayer p.storage.udpEntries ran
-      exact queues_of_sent wrote.read wrote.written wrote.other
+      exact .of_row wrote.read wrote.written rfl wrote.other
     | Err _ =>
       obtain ⟨_, same, _⟩ := udp_send_slice_refused_of_run p.storage.udpLayer p.storage.udpEntries ran
-      exact queues_of_same same.rowEq
+      exact .of_same same.rowEq
   cases udpSockets_send_slice_gives_up p.storage.udpLayer p.storage.udpEntries ran with
   | invalidHandle refused same =>
     subst same
     cases answer with
-    | Err _ => exact table.same_entries rfl (queues_of_same fun _ => rfl) gone placed
+    | Err _ => exact table.entries_kept rfl (.of_same fun _ => rfl) gone placed
     | Ok _ =>
       obtain rfl := told_.2.1
-      exact table.same_entries rfl (queues_of_same fun _ => rfl) (.inr rfl)
+      exact table.entries_kept rfl (.of_same fun _ => rfl) (.inr rfl)
         (by simpa [put] using fun e named => (not_named_of_refused refused named).elim)
   | named selected entries =>
     refine table.gave_up selected.selected entries rfl (sameUdpRows_of_written entries rfl rfl rfl queues) gone ?_

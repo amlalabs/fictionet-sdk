@@ -58,9 +58,7 @@ theorem sameUdpRows_of_written {slot : Usize} {entry entry' : sockets.UdpEntry}
     (written : UdpEntryWritten p.udp set.udp.entries set'.udp.entries slot entry entry')
     (tag : entry'.tag = entry.tag) (state_ : entry'.state = entry.state)
     (generation : entry'.generation = entry.generation)
-    (queues : ∀ slot row, (udpRowsOf p.udp).row set.udp.udp.rows slot = ok (some row) →
-      ∃ row', (udpRowsOf p.udp).row set'.udp.udp.rows slot = ok (some row') ∧
-        UdpRxGrown (udpMemOf p.udp) row.rx row'.rx) : SameUdpRows set set' := by
+    (queues : UdpQueuesGrown set set') : SameUdpRows set set' := by
   refine ⟨fun row e at_ => ?_, fun row e at_ => ?_, queues⟩ <;> by_cases place : slot.val = row.val
   · cases (udpEntryAt_written place written).mp at_
     exact ⟨entry, udpEntryAt_was place written, tag, state_, generation⟩

@@ -200,7 +200,8 @@ structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program)
   /-- The port and the address of a socket are those of the last bind of its slot on record. -/
   bound : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
     boundAt slot (udpCalls (ordinaryIn r.udpLog)) = (g.port h).map fun at_ => (g.bound h, at_.2)
-  unbound : ∀ h, g.port h = none → g.bound h = none
+  /-- An unbound socket has no address and no permission. -/
+  unbound : ∀ h, g.port h = none → g.bound h = none ∧ g.permitted h = false
   permitted : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
     g.permitted h = permittedAt slot (ordinaryIn r.udpLog) false
   /-- The datagram shown and not taken is the first in the queue of a socket the program holds. -/

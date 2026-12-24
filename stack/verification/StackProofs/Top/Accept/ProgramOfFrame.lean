@@ -239,10 +239,8 @@ structure SameEntries (set set' : p.Sockets) : Prop where
 
 theorem SameEntries.refl (set : p.Sockets) : SameEntries set set := ⟨rfl, .refl _, rfl, rfl, rfl, .refl _⟩
 
-theorem SameEntries.udpRows {set set' : p.Sockets} (same : SameEntries set set') : SameUdpRows set set' where
-  back _ e at_ := ⟨e, by simpa only [UdpEntryAt, same.udp] using at_, rfl, rfl, rfl⟩
-  forth _ e at_ := ⟨e, by simpa only [UdpEntryAt, same.udp] using at_, rfl, rfl, rfl⟩
-  queues := same.queues.queues
+theorem SameEntries.udpRows {set set' : p.Sockets} (same : SameEntries set set') : SameUdpRows set set' :=
+  .of_entries same.udp same.queues.queues
 
 /-- A call that leaves the entries of the sockets and the records as they were, with a ledger that says the
 same of the sockets, keeps `ProgramOf`, once the interface's parts hold of the new state. -/
@@ -315,7 +313,7 @@ theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.S
     rw [same.udpRows]
     exact before.udpRows row e (by simpa only [UdpEntryAt, entries.udp] using at_)
   bound := by rw [same.udps, same.port, same.bound]; exact before.bound
-  unbound := by rw [same.port, same.bound]; exact before.unbound
+  unbound := by rw [same.port, same.bound, same.permitted]; exact before.unbound
   permitted := by rw [same.udps, same.permitted]; exact before.permitted
   next := by rw [same.next, same.udps]; exact fun h d is => (before.next h d is).imp_right (·.same_rows entries.udpRows)
   drafted := by rw [same.drafted]; exact before.drafted

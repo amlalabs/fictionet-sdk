@@ -44,7 +44,7 @@ private theorem close_records {row : Option (Socket p.U p.P)} {closed : Usize} {
   | some _ =>
     refine ⟨fun _ => by rw [is]; rfl, fun slot ne => ?_⟩
     rw [is]
-    exact ⟨((congrArg (boundAt slot) (udpCalls_append_call _)).trans List.foldl_append).trans (ite_eq_right ne.symm),
+    exact ⟨(boundAt_append_call ..).trans (ite_eq_right ne.symm),
       (permittedAt_append_call ..).trans (ite_eq_right ne.symm)⟩
 
 private theorem keeps_close {answer : core.result.Result Unit sockets.InvalidHandle}
@@ -70,10 +70,8 @@ private theorem keeps_close {answer : core.result.Result Unit sockets.InvalidHan
     obtain rfl := outcome.2
     obtain rfl := record
     obtain rfl := no_items read rfl
-    obtain rfl := told_.2.2.2
-    exact stands.keeps_udp saw shown on tells clock rfl (fun _ => rfl) (.refl _)
-      (by rw [show recordsSeen (UdpRecord.seen (p := p) (.ran [] [])) [] = {} from rfl, Records.and_nothing]
-          exact table)
+    exact stands.keeps_udp_told_nothing saw shown on tells clock rfl (fun _ => rfl) told_.2.2.2 rfl
+      (.of_same fun _ => rfl) (by simp)
   | Ok _ =>
     obtain ⟨slot, row, selected, priorRow, rfl⟩ := record
     obtain ⟨_, _, entry, _, closed⟩ := outcome

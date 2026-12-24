@@ -40,6 +40,18 @@ theorem udpCalls_append_call (old : List UdpItem) :
     | cons b tail' => exact single call' answer' tail' is (by rw [(List.cons.inj was).1])
   | case3 => simp [udpCalls, ordinaryIn]
 
+theorem boundAt_append_call (slot : Usize) (old : List UdpItem) :
+    boundAt slot (udpCalls (ordinaryIn (old ++ udpCallItems call answer))) =
+      match udpCallOf call answer with
+      | some (.bound _ port at_) =>
+        if at_ = slot then some (port.address, port.port) else boundAt slot (udpCalls (ordinaryIn old))
+      | some (.closed at_) => if at_ = slot then none else boundAt slot (udpCalls (ordinaryIn old))
+      | _ => boundAt slot (udpCalls (ordinaryIn old)) := by
+  rw [udpCalls_append_call, boundAt, List.foldl_append, ← boundAt]
+  cases udpCallOf call answer with
+  | none => rfl
+  | some said => cases said <;> rfl
+
 theorem permittedAt_append_call (slot : Usize) (old : List UdpItem) (now : Bool) :
     permittedAt slot (ordinaryIn (old ++ udpCallItems call answer)) now =
       permittedAt slot (ordinaryIn (udpCallItems call answer)) (permittedAt slot (ordinaryIn old) now) := by
