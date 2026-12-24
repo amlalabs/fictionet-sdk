@@ -71,7 +71,7 @@ theorem tcp_read_into_calls {at_ : Usize} {answer : core.result.Result Usize soc
       intro none_
       rw [none_] at some_
       exact absurd some_ (by decide)
-    have ran := TcpHostRan.received rfl (laws := laws) (deviceMtu := mtu) (host := tcpAtMtu ts.host mtu)
+    have ran := TcpHostRan.received rfl (laws := laws) (deviceMtu := mtu) (opens := opens) (now := ts.now) (host := tcpAtMtu ts.host mtu)
       (nm := ⟨at_, row.generation⟩) (data := tcpNoOctets) place ⟨rfl, owned⟩ some_ (by omega) consumed (.nil _)
     refine ⟨_, ?_, by rw [last]; exact ran, .inl (by rw [last]), (StackEffect.ClockKept.read_into_leaves rfl).of_run
       run⟩

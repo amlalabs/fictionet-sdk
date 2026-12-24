@@ -154,7 +154,8 @@ theorem tcp_give_each_calls {ts ts' : TcpSocks} {nm : fictionet_interface_stream
   obtain ⟨c5, e5, r5⟩ := give_step (laws := laws) (mtu := mtu) h5
   obtain ⟨c6, e6, r6⟩ := give_or (laws := laws) (mtu := mtu) h6
   obtain ⟨c7, e7, r7⟩ := give_step (laws := laws) (mtu := mtu) h7
-  have ran := ((((((r1.trans r2).trans r3).trans r4).trans r5).trans r6).trans r7)
+  have ran : TcpTableRanCalls tcp laws mtu opens timed ts _ ts7 :=
+    (((((r1.trans r2).trans r3).trans r4).trans r5).trans r6).trans r7
   split at run
   next differs =>
     obtain ⟨ts8, h8, h9⟩ := Library.bind_ok_inv run

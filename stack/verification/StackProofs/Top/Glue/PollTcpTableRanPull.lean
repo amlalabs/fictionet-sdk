@@ -110,33 +110,14 @@ theorem tcpEntryAfterCalls_of_no_reports (slot : Usize) (entry : sockets.TcpEntr
   induction calls generalizing entry with
   | nil => rfl
   | cons head rest ih =>
-    have hHead : (match head with
-      | (.inr (.inr ()), .inr (.inr (.Up (.Report told)))) =>
-        if told.name.row = slot then StackEffect.entryReported entry told.name told.report else entry
-      | _ => entry) = entry := by
-      rcases head with ⟨q, a⟩
-      cases q with
-      | inl _ => rfl
-      | inr q =>
-        cases q with
-        | inl _ => rfl
-        | inr u =>
-          cases u
-          cases a with
-          | inl _ => rfl
-          | inr a =>
-            cases a with
-            | inl _ => rfl
-            | inr p =>
-              cases p with
-              | Up n =>
-                cases n with
-                | Report told => exact (none_ _ (List.mem_cons_self ..) told rfl).elim
-                | _ => rfl
-              | _ => rfl
-    change tcpEntryAfterCalls slot _ rest = entry
-    rw [hHead]
-    exact ih entry (fun c hc => none_ c (List.mem_cons_of_mem _ hc))
+    have first : tcpEntryAfterCalls slot entry [head] = entry := by
+      simp only [tcpEntryAfterCalls, List.foldl_cons, List.foldl_nil]
+      split
+      · exact (none_ _ (List.mem_cons_self ..) _ rfl).elim
+      · rfl
+    change tcpEntryAfterCalls slot (tcpEntryAfterCalls slot entry [head]) rest = entry
+    rw [first]
+    exact ih entry fun c hc => none_ c (List.mem_cons_of_mem _ hc)
 
 theorem entryReported_keeps (e : sockets.TcpEntry)
     (socketName : fictionet_interface_streams.tcp.TcpName) (report : fictionet_interface_streams.tcp.TcpReport) :

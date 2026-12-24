@@ -122,7 +122,7 @@ theorem no_receive_event {es : List TcpSettleEv} {nm : Nat}
       rcases here with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> cases is
     | release t nm' closes =>
       cases closes <;> simp only [toHostLog, List.mem_cons, HostEv.conn.injEq, List.not_mem_nil, or_false, ite_true,
-        Bool.false_eq_true, ite_false, List.append_nil, List.nil_append, List.cons_append] at here
+        Bool.false_eq_true, ite_false, List.append_nil] at here
       · obtain ⟨-, rfl⟩ := here; cases is
       · rcases here with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> cases is
     | _ => first
