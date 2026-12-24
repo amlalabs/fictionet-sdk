@@ -6,9 +6,8 @@ import StackProofs.Top.Glue.PollReturnsUdpReceive
 The fields `endpoint` and `isOpen` of `UdpStatusOf`, each in the text of the field, of a state in which the
 rows are bound to what the program knows (`UdpNamesHeld`).
 
-`queued` is in ReadsUdpStatusQueued.lean, `readable` and half of `ready` in ReadsUdpStatusReady.lean. NOT proved: the
-other half of `ready`, and `canSend` and `capacity`, which wait for #1334. So the arm `udpStatus` of `ReadsTrue` is not proved for
-a socket the program has. -/
+`queued` is in ReadsUdpStatusQueued.lean, `ready` and `readable` in ReadsUdpStatusReady.lean. NOT proved: `canSend` and
+`capacity`, which wait for #1334. So the arm `udpStatus` of `ReadsTrue` is not proved for a socket the program has. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
