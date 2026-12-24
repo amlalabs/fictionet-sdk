@@ -98,15 +98,17 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
       tcpNow := by rw [fields.tcpNow]; rfl
       settled := fun _ h => nomatch h }
 
-/-- Everything that stands between two calls stands at a fresh network. -/
-theorem standsWith_start {o : Offsets} {start : PublicNetStart p state} {s : Settings} (asked : MadeAsAsked o start s)
+/-- Everything that stands between two calls stands at a fresh network, for the settings it was made and runs with. -/
+theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : MadeAsRun codeOffsets start s)
     {m : PublicModel p} (initial : p.InitialModel start m) (reached : PublicReached p state m) :
-    StandsWith o s m.linkLog.length state m { limit := s.receiveLimit, now := s.started } {} where
+    StandsWith codeOffsets s m.linkLog.length state m { limit := s.receiveLimit, now := s.started } {} where
   reached := reached
   records := .start initial initial.tcpLog initial.udpOrdinary
-  program := programOf_start asked initial reached
+  program := programOf_start run.asked initial reached
   table := start.tcpTableKept reached
-  settings := .start asked initial reached
+  settings := .start run.asked initial reached
+  holds := .of_start run initial
+  unowed := start.udpUnowed
 
 #print axioms programOf_start
 #print axioms standsWith_start

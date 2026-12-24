@@ -17,20 +17,28 @@ open StackGlue.Poll
 
 variable {p : PublicProfile}
 
+/-- The frame of `ProgramOf` over its records: TCP's are the same, and what `ProgramOf` says of UDP's holds of the
+new ones. -/
+theorem ProgramOf.with_udp_records {o : Offsets} {s : Settings} {state : p.State} {g : Program} {r r' : Records}
+    (before : ProgramOf o s state g r) (tcpLog : r'.tcpLog = r.tcpLog) (tcpEvents : r'.tcpEvents = r.tcpEvents)
+    (bound : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
+      boundAt slot (udpCalls (ordinaryIn r'.udpLog)) = (g.port h).map fun at_ => (g.bound h, at_.2))
+    (permitted : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
+      g.permitted h = permittedAt slot (ordinaryIn r'.udpLog) false)
+    (next : ∀ h octets from_, g.next h = some (octets, from_) → ∃ slot port, g.port h = some (slot, port) ∧
+      ReceivableDatagram s r' slot octets from_)
+    (drafted : ∀ h, g.drafted h ≤ r'.ended.length) : ProgramOf o s state g r' := by
+  obtain ⟨_, _, _, _, _, _, _, _, _⟩ := r
+  obtain ⟨_, _, _, _, _, _, _, _, _⟩ := r'
+  simp only at tcpLog tcpEvents
+  subst tcpLog tcpEvents
+  exact { before with bound, permitted, next, drafted }
+
 theorem ProgramOf.same_transports {o : Offsets} {s : Settings} {state : p.State} {g : Program} {r r' : Records}
     (before : ProgramOf o s state g r) (tcpLog : r'.tcpLog = r.tcpLog) (tcpEvents : r'.tcpEvents = r.tcpEvents)
     (udpRun : r'.udpRun = r.udpRun)
-    (udpLog : r'.udpLog = r.udpLog) (ended : r'.ended = r.ended) : ProgramOf o s state g r' := by
-  obtain ⟨_, _, _, _, _, _, _, _, _⟩ := r
-  obtain ⟨_, _, _, _, _, _, _, _, _⟩ := r'
-  simp only at tcpLog tcpEvents udpRun udpLog ended
-  subst tcpLog tcpEvents udpRun udpLog ended
-  exact
-    { tcps := before.tcps, tcpOnce := before.tcpOnce, unheld := before.unheld, tcpPlaces := before.tcpPlaces, tcp := before.tcp, leaving := before.leaving
-      tcpRows := before.tcpRows, over := before.over, shown := before.shown, runs := before.runs, udps := before.udps
-      udpOnce := before.udpOnce, udp := before.udp, udpRows := before.udpRows
-      bound := before.bound, unbound := before.unbound, permitted := before.permitted, next := before.next
-      drafted := before.drafted, limit := before.limit, anyIp := before.anyIp, now := before.now
-      addrs := before.addrs, given := before.given, tcpNow := before.tcpNow, settled := before.settled }
+    (udpLog : r'.udpLog = r.udpLog) (ended : r'.ended = r.ended) : ProgramOf o s state g r' :=
+  before.with_udp_records tcpLog tcpEvents (by rw [udpLog]; exact before.bound) (by rw [udpLog]; exact before.permitted)
+    (by simpa only [ReceivableDatagram, udpRun, udpLog] using before.next) (by rw [ended]; exact before.drafted)
 
 end StackAccept

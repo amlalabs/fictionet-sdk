@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupDrain
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsLeaves
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsRan
 import StackProofs.Top.Glue.PollNetTraceUdpEnds
+import StackProofs.Top.Glue.PollPublicUdpUnfitLog
 
 /-! # One datagram taken off its row by the slow sync, with the queue it leaves -/
 
@@ -110,6 +111,41 @@ def PublicSourceDrop.finish (d : PublicSourceDrop) : UdpFinish :=
   | .lookup _ => .result d.slot .AddressUnreachable6
   | .size _ _ => .refused .DoesNotFit
 
+/-- An entry that no longer fits passes the report that says so, and nothing else. -/
+theorem PublicSourceDrop.unfit (d : PublicSourceDrop) {live : UdpLiveCfg} {limit : U32}
+    (size : d.cause = .size live limit) :
+    ∃ items, PublicUdpCrossing d.log items ∧ (∀ e ∈ items, UdpUnfitItem e) ∧ d.log.sends = [] ∧
+      items.filterMap PublicUdpHistoryItem.finish = [d.finish] := by
+  obtain ⟨slot, pos, entry, occ, _⟩ := d
+  subst size
+  cases occ with
+  | none =>
+    refine ⟨_, .layer .nil
+      (pullHistoryOfReports [PublicSourceDrop.report ⟨slot, pos, entry, none, .size live limit⟩])
+      (by simp [pullHistoryOfReports]), fun e here => ?_, publicLayerLog_sends _, rfl⟩
+    rcases List.mem_cons.mp here with rfl | here
+    · exact .pull
+    · rcases List.mem_singleton.mp here with rfl; exact .pulled
+  | some occ =>
+    refine ⟨[.up (.record (.Sent (.Refused .DoesNotFit)))], ?_, List.forall_mem_singleton.mpr .told,
+      by cases occ <;> rfl, rfl⟩
+    cases occ with
+    | wildcard occ =>
+      exact .passedUp (log := []) (event := .wildcard (.syncDropUnfit occ pos live)) rfl .nil
+    | named occ => exact .passedUp (log := []) (event := .named (.unfit occ pos)) rfl .nil
+    | bootstrap occ => exact .passedUp (log := []) (event := .bootstrap (.unfit occ pos)) rfl .nil
+
+/-- So do several of them. -/
+theorem UdpUnfitLog.of_drops {drops : List PublicSourceDrop}
+    (sizes : ∀ d ∈ drops, ∃ live limit, d.cause = .size live limit) : UdpUnfitLog (drops.flatMap (·.log)) := by
+  induction drops with
+  | nil => exact .nil
+  | cons d rest ih =>
+    obtain ⟨first, later⟩ := List.forall_mem_cons.mp sizes
+    obtain ⟨_, _, size⟩ := first
+    obtain ⟨items, crossing, unfit, sends, _⟩ := d.unfit size
+    exact .append ⟨sends, items, crossing, unfit⟩ (ih later)
+
 /-- The taken entry passes one report up, and nothing to IP. -/
 theorem PublicSourceHeadDrop.crossing {mem : memory.Memory UM U P Rows Addr} {n : Usize} {rows rows' : Rows}
     {gone : Usize → Nat} {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups} {d : PublicSourceDrop}
@@ -118,25 +154,19 @@ theorem PublicSourceHeadDrop.crossing {mem : memory.Memory UM U P Rows Addr} {n 
       items.filterMap PublicUdpHistoryItem.finish = [d.finish] := by
   obtain ⟨_, _, _, _, _, _, _, _, _, cause, _⟩ := drop.head
   obtain ⟨slot, pos, entry, occ, reason⟩ := d
-  cases occ with
-  | none =>
-    refine ⟨_, .layer .nil (pullHistoryOfReports [PublicSourceDrop.report ⟨slot, pos, entry, none, reason⟩])
-      (by simp [pullHistoryOfReports]),
-      fun e here => ?_, publicLayerLog_sends _, by cases reason <;> rfl⟩
-    rcases List.mem_cons.mp here with rfl | here
-    · trivial
-    · rcases List.mem_singleton.mp here with rfl; trivial
-  | some occ =>
-    cases reason with
-    | size live limit =>
-      refine ⟨[.up (.record (.Sent (.Refused .DoesNotFit)))], ?_, fun e here => ?_, by cases occ <;> rfl, rfl⟩
-      · cases occ with
-        | wildcard occ =>
-          exact .passedUp (log := []) (event := .wildcard (.syncDropUnfit occ pos live)) rfl .nil
-        | named occ => exact .passedUp (log := []) (event := .named (.unfit occ pos)) rfl .nil
-        | bootstrap occ => exact .passedUp (log := []) (event := .bootstrap (.unfit occ pos)) rfl .nil
+  cases reason with
+  | size live limit =>
+    obtain ⟨items, crossing, unfit, sends, finish⟩ := PublicSourceDrop.unfit ⟨slot, pos, entry, occ, .size live limit⟩ rfl
+    exact ⟨items, crossing, fun e here => (by cases unfit e here <;> trivial), sends, finish⟩
+  | lookup token =>
+    cases occ with
+    | none =>
+      refine ⟨_, .layer .nil (pullHistoryOfReports [PublicSourceDrop.report ⟨slot, pos, entry, none, .lookup token⟩])
+        (by simp [pullHistoryOfReports]), fun e here => ?_, publicLayerLog_sends _, rfl⟩
+      rcases List.mem_cons.mp here with rfl | here
+      · trivial
       · rcases List.mem_singleton.mp here with rfl; trivial
-    | lookup token =>
+    | some occ =>
       obtain ⟨hop, rfl, _⟩ := cause.2.2
       refine ⟨[.up (.record (.IpResult (some slot) (.Refused .AddressUnreachable6)))], ?_, fun e here => ?_,
         by cases occ <;> rfl, rfl⟩
@@ -158,6 +188,7 @@ theorem PublicSourceHeadDrop.crossing {mem : memory.Memory UM U P Rows Addr} {n 
       · rcases List.mem_singleton.mp here with rfl; trivial
 
 #print axioms PublicSourceDraining.drop_tags
+#print axioms UdpUnfitLog.of_drops
 #print axioms PublicSourceHeadDrop.crossing
 
 end StackGlue.Poll

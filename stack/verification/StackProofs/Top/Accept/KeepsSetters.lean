@@ -1,23 +1,23 @@
 import StackProofs.Effect.Sockets.TcpRows
+import StackProofs.Top.Accept.CrossedUdp
 import StackProofs.Top.Accept.GivenOfHeld
 import StackProofs.Top.Accept.ProgramOfRecords
 import StackProofs.Top.Accept.QuietSettings
+import StackProofs.Top.Accept.ReceivableLater
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
+import StackProofs.Top.Glue.PollPublicSlowSyncEntries
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 import TcpLayer.Top.Calls.UnblockedCount
 
 /-! # The step law for the calls that set the interface, and for `drawPort`
 
 `KeepsProgram` for `setIpAddrs`, `setRoutes`, `setAnyIp`, the four group calls, `setReassemblyTimeout`,
-`setReceiveLimit`, `setHardwareAddr`, `learnNeighbour4` and `drawPort`, and for a `syncSockets` that found the
-sockets at the stack's generation. They show nothing of TCP and UDP (`quiet_of_saw`). What the program set is
-held after every call (`SettingsHeld.step`); the sockets' part comes from `ProgramOf.frame_entries`, since only
-`learnNeighbour4` touches the socket set, and it leaves the entries. The native runs are
-`stack/tests/accept_interface.rs`.
-
-NOT PROVED: `syncSockets` at another generation. The slow sync can end datagrams and note errors, and no fact
-says which errors the entries then hold, or what UDP handed up in the log that `SettingOf` names.
+`setReceiveLimit`, `setHardwareAddr`, `learnNeighbour4`, `drawPort` and `syncSockets`. They show nothing of TCP, and
+of UDP at most that datagrams no longer fit (`QuietTransports`). What the program set is held after every call
+(`SettingsHeld.step`); the sockets' part comes from `ProgramOf.frame_entries`, since only `learnNeighbour4` and
+`syncSockets` touch the socket set, and they leave the entries: a sync that starts with nothing owed notes nothing
+(`sync_sockets_slow_entries`). The native runs are `stack/tests/accept_interface.rs`.
 
 Calls of the step law, not a clause of the whole-stack statement. -/
 
@@ -32,10 +32,11 @@ open StackGlue.Poll
 variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Settings} {call : PublicCall p before after}
   {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)}
 
-/-- The frame of a call on the interface that leaves the entries of the sockets and shows nothing of TCP and
-UDP. -/
+/-- The frame of a call on the interface that leaves the entries of the sockets, and shows nothing of TCP and of UDP at
+most that datagrams no longer fit. -/
 private theorem keeps_interface {g told : Program} {r : Records} {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith o s n before m g r) (shown : StepOf call step) (quiet : QuietTransports seen)
+    (stands : StandsWith o s n before m g r) (valid : call.Valid p m next seen) (reached : PublicReached p after next)
+    (shown : StepOf call step) (quiet : QuietTransports seen)
     (read : UdpItemsOf (PublicObservation.udps seen) items)
     (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow) (entries : SameEntries before.sockets after.sockets) (noFrame : step.read = [])
@@ -50,16 +51,18 @@ private theorem keeps_interface {g told : Program} {r : Records} {step : Step} {
   have held : SettingsHeld after
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow) :=
     .step stands.reached stands.settings shown tells
-  obtain rfl := no_items read quiet.udps
+  have unfit := quiet.udps.items read
   obtain rfl : g = told := (tells.2.2 onIface).symm
   obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, unpolled] using clock
   obtain ⟨now, ran, at_, _⟩ := shown.device
-  have same := Program.after_sockets o s g step (r.and (recordsSeen seen [])) (recordsSeen seen []) g.tcpNow
-    noPoll noFrame quiet.tcps rfl
+  have same := Program.after_unnoted o s g step (r.and (recordsSeen seen items)) (recordsSeen seen items) g.tcpNow
+    noPoll noFrame quiet.tcps unfit.errorsOn
+  have holds := stands.holds.follows valid.follows
   have clocked : g.tcpNow = after.sockets.tcp.now.val := by rw [entries.now]; exact stands.program.tcpNow
   refine (stands.program.frame_entries entries same held.limit held.anyIp ⟨now, ran, at_⟩ ⟨_, shown.addressing, rfl⟩
-    held.givenOf clocked settled).same_transports ?_ ?_ ?_ ?_ ?_ <;>
-    simp [Records.and, recordsSeen, quiet.tcpSteps, quiet.tcps, quiet.udpSteps, quiet.udpEnds]
+    held.givenOf clocked settled).and_unfit quiet.tcpSteps quiet.tcps unfit
+    (crossed_udp stands.reached stands.records stands.holds.udpFacts stands.holds.udpStart)
+    (crossed_udp reached (stands.records.step valid read) holds.udpFacts holds.udpStart)
 
 /-- A call that sets the interface and leaves the entries of the sockets. -/
 private theorem keeps_setting (sets : setsInterface (shownBy call) = true)
@@ -79,7 +82,7 @@ private theorem keeps_setting (sets : setsInterface (shownBy call) = true)
     simp only [Program.after]
     generalize step.call = c at sets ⊢
     cases c <;> first | rfl | exact nomatch sets
-  exact keeps_interface stands shown quiet read tells clock entries noFrame call_.1 call_.2.1 call_.2.2
+  exact keeps_interface stands valid reached shown quiet read tells clock entries noFrame call_.1 call_.2.1 call_.2.2
     fun _ last => nomatch (unsettled.symm.trans last)
 
 theorem keepsProgram_setIpAddrs (cidrs : Slice fictionet_layer_ip.given.GivenCidr) (answer : Bool) (next : p.Iface)
@@ -160,25 +163,41 @@ theorem keepsProgram_drawPort (answer : U16) (next : iface.context.Context)
   have said := shown.said
   have onIface : onInterface step.call = true := by rw [said]; rfl
   obtain ⟨_, _, _, onDevice⟩ := shown.device
-  refine keeps_interface stands shown .nil read tells clock (.refl _) onDevice.1 onIface
+  refine keeps_interface stands valid reached shown .nil read tells clock (.refl _) onDevice.1 onIface
     (by rw [said]; rfl) (by simp [Step.noPoll, said, shownBy]) fun polled last => ?_
   obtain rfl : g = told := (tells.2.2 onIface).symm
   have last : g.settledAt = some polled := by simpa [Program.after, said, shownBy] using last
   obtain ⟨at_, wakes⟩ := stands.program.settled polled last
   exact ⟨at_, fun wake selected => wakes wake ⟨selected.layers⟩⟩
 
-/-- `syncSockets` when the sockets hold the stack's generation: the call does nothing. -/
-theorem keepsProgram_syncSockets_same (next : p.Sockets)
-    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next)
-    (same : facade.needs_config_sync before.sockets.config_gen before.ifaceState.stack.config_gen = ok false) :
+/-- A sync leaves the entries of the sockets: UDP owes nothing when it starts. -/
+private theorem sameEntries_synced (reached : PublicReached p before m)
+    (unowed : before.sockets.udp.udp.send_error = none) {synced : p.Sockets}
+    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok synced) :
+    SameEntries before.sockets synced := by
+  obtain ⟨needs, _, slow⟩ := public_sync_sockets_of_run ran
+  cases needs with
+  | false => cases Library.ok_inj slow; exact .refl _
+  | true =>
+    have done := sync_sockets_slow_return slow
+    exact
+      { tcp := by rw [done.fields]
+        rows := by
+          simp only [StackEffect.tcpSockets_rows_eq]
+          exact TcpTop.unblocked_keeps_count p.storage.tcpLayer.rows done.tcpHost
+        epoch := by rw [done.fields]
+        now := by rw [done.fields]
+        udp := sync_sockets_slow_entries p.storage.udpLayer p.storage.setAddresses m.base.udpLayer.send_facts
+          reached.lower.sourcesValid reached.udp.carrier.rows unowed slow }
+
+theorem keepsProgram_syncSockets (next : p.Sockets)
+    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next) :
     KeepsProgram o s (PublicCall.syncSockets (p := p) (before := before) next ran) := by
   intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
   have said := shown.said
   obtain ⟨_, _, _, onDevice⟩ := shown.device
-  obtain ⟨needs, test, synced⟩ := public_sync_sockets_of_run ran
-  obtain rfl := Library.ok_inj (same.symm.trans test)
-  obtain rfl : before.sockets = next := Library.ok_inj synced
-  refine keeps_interface stands shown (quiet_of_sync same saw) read tells clock (.refl _) onDevice.1
+  refine keeps_interface stands valid reached shown (quiet_of_sync stands.unowed saw) read tells clock
+    (sameEntries_synced stands.reached stands.unowed ran) onDevice.1
     (by rw [said]; rfl) (by rw [said]; rfl) (by simp [Step.noPoll, said, shownBy]) fun polled last => ?_
   simp [Program.after, said, shownBy] at last
 
@@ -194,6 +213,6 @@ theorem keepsProgram_syncSockets_same (next : p.Sockets)
 #print axioms keepsProgram_setHardwareAddr
 #print axioms keepsProgram_learnNeighbour4
 #print axioms keepsProgram_drawPort
-#print axioms keepsProgram_syncSockets_same
+#print axioms keepsProgram_syncSockets
 
 end StackAccept

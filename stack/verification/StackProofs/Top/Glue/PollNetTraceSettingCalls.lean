@@ -24,12 +24,13 @@ layer the call left (`owed`).
 `learnNeighbour4` (the pair in Link's log, or nothing where the call changed no row; on Ethernet time passes in
 Link's log first), `setIpAddrs` (a refused list or a refused configuration logs nothing; an accepted one logs IP's
 one commit and, in Link's log, one event for each call the native loops made on Link, `ConfigurationAdds`) and
-`syncSockets` (nothing when the sockets hold the stack's generation, else what one slow sync logs, `SlowSyncRun`).
+`syncSockets` (nothing when the sockets hold the stack's generation, else what one slow sync logs, `SlowSyncRun`, and
+with no refusal owed when it starts, UDP's reports are of datagrams that no longer fit, `UdpUnfitLog`).
 
 NOT FIXED: which ARP entries are dropped as time passes in Link's log (`learnNeighbour4` and `setIpAddrs` on
-Ethernet), what Link's rules say an IPv6 request leaves (`setIpAddrs`), and, of a slow sync, the reports UDP hands
-up and the model after it, but for the logs of Link, IP and TCP. So the step is one (`SettingOf.unique`) for the
-other seven only (`oneSetting`).
+Ethernet), what Link's rules say an IPv6 request leaves (`setIpAddrs`), and, of a slow sync, which datagrams
+UDP reports and the model after it, but for the logs of Link, IP and TCP. So the step is one
+(`SettingOf.unique`) for the other seven only (`oneSetting`).
 
 For every call not named above it is `False`. -/
 
@@ -100,6 +101,7 @@ def PublicCall.SettingOf {before after : p.State} :
       PublicObservation.tcpSteps seen = [] ∧ PublicObservation.tcps seen = [] ∧
       SlowSyncRun before.ifaceState.stack before.sockets.udp.udp.size4_max before.sockets.udp.udp.size6_max
         (PublicObservation.udpSteps seen) ∧
+      (before.sockets.udp.udp.send_error = none → UdpUnfitLog (PublicObservation.udps seen)) ∧
       ∃ crossed, PublicUdpCrossing (PublicObservation.udps seen) crossed)
   | _, _, _, _ => False
 
@@ -158,7 +160,7 @@ theorem PublicCall.SettingOf.udpCrossed (named : call.SettingOf m a seen) :
     · exact none_ rfl
     · exact none_ (configurationSeen_reads _ _).2.2.2.2.2.2.2.1
   | syncSockets =>
-    rcases named with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, _, crossed⟩
+    rcases named with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, crossed⟩
     · exact none_ rfl
     · exact crossed
   | _ => first

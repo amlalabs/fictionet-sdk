@@ -86,6 +86,16 @@ private theorem rechecks_shown {sends : List PublicUdpSend} (live : UdpLiveCfg) 
 
 variable {p : PublicProfile} {m : PublicModel p}
 
+/-- With no refusal owed a drain takes nothing off a row. -/
+private theorem idle_drain {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr} {now : U64} {n : Usize}
+    {u last : Udp UM U P Rows Addr} {gone : Usize → Nat} {entries left : List PublicSourceEntry}
+    {lookups after : ColdWildcardLookups} {drops : List PublicSourceDrop}
+    (drain : PublicSourceDrain mem now n u gone entries lookups drops last left after) (free : u.send_error = none) :
+    drops = [] := by
+  cases drain with
+  | done _ => rfl
+  | pull owed _ _ _ => rw [free] at owed; cases owed
+
 /-- UDP after the slow sync, and what it logged. -/
 theorem PublicUdpAt.synced {s : p.Iface} {ss ss' : p.Sockets} {h : List PublicUdpHistoryItem}
     {next : PublicSourceHistory} {log : PublicUdpLog} {accepted : List PublicUdpOrdinalEntry}
@@ -93,10 +103,11 @@ theorem PublicUdpAt.synced {s : p.Iface} {ss ss' : p.Sockets} {h : List PublicUd
     {tagged : List (Usize × Udp.Host.PendingSend)}
     (at_ : PublicUdpAt m ss.udp.udp h next log accepted ends owing q tagged) (sources : StackUdpSourcesValid s.stack)
     (run : iface.InterfaceOf.sync_sockets_slow p.tcp p.udp s ss = ok ss') :
-    ∃ items run last log' accepted' ends' owing' q' tagged', (∀ e ∈ items, EvAboveOnly e) ∧
-      PublicUdpAt m ss'.udp.udp (h ++ items) last log' accepted' ends' owing' q' tagged' ∧
+    ∃ items run added last accepted' ends' owing' q' tagged', (∀ e ∈ items, EvAboveOnly e) ∧
+      PublicUdpAt m ss'.udp.udp (h ++ items) last (log ++ added) accepted' ends' owing' q' tagged' ∧
       last.ordinary = next.ordinary ++ run ∧
-      SlowSyncRun s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max run := by
+      SlowSyncRun s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max run ∧
+      (ss.udp.udp.send_error = none → UdpUnfitLog added) := by
   have storage := p.storage.udpLayer
   have laws := udpRowsOkOfLawful storage.rows
   have sendFacts : m.base.udpFacts.sendFacts = sendFactsOf m.base.udpCfg := m.base.udpLayer.send_facts
@@ -165,17 +176,24 @@ theorem PublicUdpAt.synced {s : p.Iface} {ss ss' : p.Sockets} {h : List PublicUd
     rw [addedEq]
     simp only [PublicUdpLog.model_append, publicSourceSyncRechecks_model, List.append_nil]
   obtain ⟨named, plain⟩ := checked_reads live.s4 live.s6 live.addrs accepted₃
-  refine ⟨_, _, next.next (.refresh told :: es₀ ++ es₁ ++
+  refine ⟨_, _, added, next.next (.refresh told :: es₀ ++ es₁ ++
         [.configured (.configure (publicSourceSized (cfgWithLive m.base.udpCfg q₁.live) s.stack.sizes.1 s.stack.sizes.2))] ++
           es₂ ++ es₃ ++ [.refresh live]) added
       (entries₃.map (·.rechecked live.s4 live.s6 live.addrs)) none
-      (next.lookups.left (publicSourceGone (pre ++ (first ++ later)))), log ++ added,
+      (next.lookups.left (publicSourceGone (pre ++ (first ++ later)))),
     accepted₃.map (·.checked live.s4 live.s6 live.addrs), ends ++ (ends₀ ++ ends₁ ++ ends₂ ++ ends₃ ++ []), none,
     { q₃ with live := some live }, tagged₃, shown.above, ?_, rfl,
-    es₀ ++ es₁, es₂ ++ es₃, List.forall_mem_append.mpr ⟨reports₀, reports₁⟩,
-    List.forall_mem_append.mpr ⟨reports₂, reports₃⟩, ?_⟩
+    ⟨es₀ ++ es₁, es₂ ++ es₃, List.forall_mem_append.mpr ⟨reports₀, reports₁⟩,
+      List.forall_mem_append.mpr ⟨reports₂, reports₃⟩, ?_⟩, fun free => ?_⟩
   rotate_left
   · rw [live₁, live₀]; simp only [List.append_assoc, List.cons_append]; rfl
+  · obtain rfl := idle_drain drain₁ free
+    obtain ⟨sizes₁, sizes₂⟩ := List.forall_mem_append.mp native.postSize
+    have recheck := rechecks_shown (sends := []) live (publicSourceGone ([] ++ (first ++ later))) next.entries
+    have owed : publicSourceOwedLog ss.udp.udp next.refusal = [] := by unfold publicSourceOwedLog; rw [free]
+    rw [addedEq, owed]
+    exact ((UdpUnfitLog.nil.append (.of_drops fun d here => ⟨_, _, sizes₁ d here⟩)).append
+      (.of_drops fun d here => ⟨_, _, sizes₂ d here⟩)).append ⟨recheck.quiet, [], recheck.crossing, nofun⟩
   constructor
   · obtain ⟨ordinary, ran⟩ := at_.run
     exact ⟨ordinary ++ _, by change next.ordinary ++ _ = _; rw [ran, List.append_assoc]⟩

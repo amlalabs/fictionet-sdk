@@ -8,7 +8,7 @@ about the interface (`limit`, `anyIp`, `now`, `addrs`, `tcpNow`, `settled`) are 
 
 `Program.after_sockets`: the text's `Program.after` leaves what the program knows of its sockets as it
 was, for a call that is no poll, took no frame from the device, and in which TCP reported nothing and
-UDP handed nothing up.
+UDP handed nothing up. `Program.after_unnoted`: UDP may hand up what names no socket.
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -78,11 +78,12 @@ def Step.noPoll (step : Step) : Prop :=
   | .poll .. | .pollEgress .. | .pollOne .. => False
   | _ => True
 
-/-- `Program.after` leaves what the program knows of its sockets as it was, for a call that is no
-poll, took no frame from the device, and in which TCP reported nothing and UDP handed nothing up. -/
-theorem Program.after_sockets (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
+/-- `Program.after` leaves what the program knows of its sockets as it was, for a call that is no poll, took no
+frame from the device, and in which TCP reported nothing and UDP handed up no error of a socket. -/
+theorem Program.after_unnoted (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
     (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = [])
-    (tcp : more.tcpEvents = []) (udp : more.udpLog = []) :
+    (tcp : more.tcpEvents = [])
+    (udp : ∀ slot, errorsOn slot (passedIn more.udpLog) = []) :
     Program.SameSockets g (g.after o s step r more tcpNow) := by
   unfold Step.noPoll at noPoll
   have noReset : ∀ d, ¬ ResetCame s g step d := by
@@ -118,8 +119,15 @@ theorem Program.after_sockets (o : Offsets) (s : Settings) (g : Program) (step :
     simp only [Program.after, tcp, reportsOn, List.filterMap_nil, List.map_nil, List.sum_nil]
     cases g.nm h <;> simp
   · funext h
-    simp only [Program.after, udp, passedIn, errorsOn]
+    simp only [Program.after, udp]
     cases g.port h <;> simp
+
+/-- The same where UDP handed nothing up. -/
+theorem Program.after_sockets (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
+    (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = [])
+    (tcp : more.tcpEvents = []) (udp : more.udpLog = []) :
+    Program.SameSockets g (g.after o s step r more tcpNow) :=
+  .after_unnoted o s g step r more tcpNow noPoll read tcp fun _ => by rw [udp]; rfl
 
 /-- The step gives the interface no group, address or route. -/
 def Step.givesNothing (step : Step) : Prop :=
