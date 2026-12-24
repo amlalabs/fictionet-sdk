@@ -207,7 +207,10 @@ theorem redirectHost_acceptable {cfg : HostConfig} {view : IpAdmissionView} {tak
         rw [gone] at sent; cases sent
       · rw [named] at is
         obtain ⟨_, takes, _⟩ := fromIs is
-        rw [takes, narrow] at gone; simp at gone
+        have notBroadcast : bcast4 view.addresses4 gateway = false := by
+          unfold bcastHop4 at narrow
+          exact (Bool.or_eq_false_iff.mp narrow).2
+        rw [takes, notBroadcast] at gone; simp at gone
       · obtain ⟨rfl, _, sent⟩ := quotedIs is
         unfold IpAdmissionView.sends4 at sent
         rw [gone] at sent; cases sent
