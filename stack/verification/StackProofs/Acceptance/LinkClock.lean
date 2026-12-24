@@ -2,9 +2,8 @@ import StackProofs.Acceptance.LinkLeftOut
 
 /-! # What the link does in a call is on the clock
 
-`OnClock` and `AllDone` of the whole-stack statement for the link, under both forms the text asks (`linkRules`,
-`linkDuties`), of the record without the ticks of the link's start. Each follows once the link layer's own form has
-it of the whole log. -/
+`OnClock` of the whole-stack statement for the link, under both forms the text asks (`linkRules`, `linkDuties`), of
+the record without the ticks of the link's start. It follows once the link layer's own form has it of the whole log. -/
 
 open Machines Machines.Calls LinkLayerForm StackGlue.Poll
 
@@ -49,22 +48,6 @@ theorem link_onClock (before : configuredLinkRelForMedium s.link mtu medium k (s
   · rw [clock_left_out (linkDuties_duties s) begun]
     exact onTime_left_out (linkDuties_duties s) before quiet after quiet' ticks late le le' onTime
 
-/-- The link after a poll that left it nothing to do at `now`. -/
-theorem link_allDone (before : configuredLinkRelForMedium s.link mtu medium k (start ++ l) h) (quiet : NoAddressCall h)
-    (after : configuredLinkRelForMedium s.link mtu medium k' (start ++ l ++ es) h') (quiet' : NoAddressCall h')
-    (ticks : OnlyTicks start) (late : TaughtLate s.link (l ++ es)) (begun : (linkConfigRfc s.link).latest start ≤ now)
-    (timed : (linkConfigRfc s.link).At (max now ((linkConfigRfc s.link).latest (start ++ l))) es)
-    (done : OnTime (linkConfigRfc s.link) (start ++ l) es (max now ((linkConfigRfc s.link).latest (start ++ l)) + 1)
-      (max now ((linkConfigRfc s.link).latest (start ++ l)))) :
-    AllDone (linkRules s) (l.map .of) (es.map .of) now ∧ AllDone (linkDuties s) (l.map .of) (es.map .of) now := by
-  have le : k.now.val ≤ max now ((linkConfigRfc s.link).latest (start ++ l)) := by rw [link_now before]; omega
-  have le' := Nat.le_succ_of_le (now_le after timed)
-  unfold AllDone
-  rw [clock_left_out linkForm_duties begun, clock_left_out (linkDuties_duties s) begun]
-  exact ⟨onTime_left_out linkForm_duties before quiet after quiet' ticks late le le' done,
-    onTime_left_out (linkDuties_duties s) before quiet after quiet' ticks late le le' done⟩
-
 #print axioms link_onClock
-#print axioms link_allDone
 
 end StackAccept

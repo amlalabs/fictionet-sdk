@@ -141,11 +141,6 @@ theorem runs_agree {log : List LinkEvent} {p q : LinkHost} (runs : Runs (· = Li
 
 theorem time_of (e : LinkConfigEv) : (linkForm c).time (.of e) = (linkConfigRfc c).time e := by cases e <;> rfl
 
-theorem latest_of (l : List LinkConfigEv) : (linkForm c).latest (l.map .of) = (linkConfigRfc c).latest l := by
-  induction l with
-  | nil => rfl
-  | cons e l ih => simp only [List.map_cons, latest, time_of, ih]
-
 theorem at_of (timed : (linkConfigRfc c).At t es) : (linkForm c).At t (es.map .of) := by
   intro e member t' is
   obtain ⟨e, there, rfl⟩ := List.mem_map.mp member
