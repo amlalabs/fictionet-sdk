@@ -359,7 +359,7 @@ theorem router_advertised_mk_inv
         case medium =>
           exact hsf_f.keeps.medium.trans inv1_rl.medium
         case stationBroadcasts =>
-          rw [hsf_eq]; show ArpBroadcastsAgree s4 c.station; unfold ArpBroadcastsAgree; rw [hbc4, hbcl4]
+          rw [hsf_eq]; show ArpBroadcastsAgree s4 c.station; unfold ArpBroadcastsAgree readArpBroadcasts; rw [hbc4, hbcl4]
           exact inv1_rl.station_broadcasts
         case owedStartLt =>
           rw [hsf_f.keeps.owed_start]; exact inv1_rl.owed_start_lt

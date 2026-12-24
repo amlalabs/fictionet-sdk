@@ -44,7 +44,7 @@ def NoAnycast (l : List LinkConfigEv) : Prop := ∀ e ∈ l, asksAnycast e = fal
 theorem NoAnycast.own (none_ : NoAnycast l)
     (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs) :
     ∀ o ∈ cs.state.nd.own, o.anycast = false := by
-  suffices all : ∀ p ∈ cs.state.nd.own.map given, p.2 = false from
+  suffices all : ∀ p ∈ cs.state.nd.own.map addressKind, p.2 = false from
     fun o member => all _ (List.mem_map_of_mem member)
   induction runs with
   | nil start => subst start; intro p found; cases found
@@ -54,7 +54,7 @@ theorem NoAnycast.own (none_ : NoAnycast l)
     have requested : ∀ {c : _root_.Link.Calls.Config} {q' : _root_.Link.Calls.State} {time rq own reports},
         _root_.Link.Calls.Step c before.state (.request time rq own reports) q' →
         (∀ b anycast preferred valid, rq = .install b anycast preferred valid → anycast = false) →
-        ∀ p ∈ q'.nd.own.map given, p.2 = false := by
+        ∀ p ∈ q'.nd.own.map addressKind, p.2 = false := by
       intro c q' time rq own reports step plain p found
       rcases given_of_request step found with ⟨b, preferred, valid, eq⟩ | old
       · exact plain _ _ _ _ eq
@@ -65,8 +65,8 @@ theorem NoAnycast.own (none_ : NoAnycast l)
       · obtain ⟨time, rq, own, reports, rfl⟩ := request
         exact requested step.1 (by rintro b anycast preferred valid rfl; exact asked)
       · exact fun p found => before_ p ((owned_of_step step.1
-          fun time rq own reports eq => request ⟨time, rq, own, reports, eq⟩).1 p found)
-    | directAddress4 _ => exact fun p found => before_ p ((owned_of_step step.1 (by simp)).1 p found)
+          fun time rq own reports eq => request ⟨time, rq, own, reports, eq⟩).own.source p found)
+    | directAddress4 _ => exact fun p found => before_ p ((owned_of_step step.1 (by simp)).own.source p found)
     | directRequest6 _ _ _ _ => exact requested step.1 (by rintro b anycast preferred valid rfl; exact asked)
     | directSetIpv4Broadcasts _ | directSetAddress _ => rw [step]; exact before_
     | directLearn4 _ _ _ => rw [step.2]; exact before_

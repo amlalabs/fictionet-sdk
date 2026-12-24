@@ -78,7 +78,7 @@ theorem given6_of_named {cs : LinkConfigState}
         by_cases same : d = b.toList
         · exact .of_asked ⟨ev, List.mem_singleton.mpr rfl, by simp [reads, says6, same]⟩
             (by simp [reads, says6, same])
-        · exact (ih (source.resolve_left fun eq => same eq.symm)).append (by simp [reads, says6, same])
+        · exact (ih (source.resolve_left fun eq => same eq.1.symm)).append (by simp [reads, says6, same])
       | withdraw d =>
         exact (ih source.2).append (by simp [reads, says6, Ne.symm source.1])
     cases ev with
