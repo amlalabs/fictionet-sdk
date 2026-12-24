@@ -60,12 +60,12 @@ theorem add_run (sources : fictionet_layer_link.Sources) (ports : entropy.PortSo
 /-- What two calls of a new network show, on a stack that answers as `say` makes it. -/
 theorem two_calls {say : ProgramCall → ProgramCall} (meets : MeetsRfc (saying say)) {p : PublicProfile} {a b c : p.State}
     (start : PublicNetStart p a) (one : PublicCall p a b) (two : PublicCall p b c) :
-    ∃ (o : Offsets) (s : Settings) (x y : Step) (r₁ more₁ r₂ more₂ : Records) (told₁ told₂ : Program) (n₁ n₂ : Nat),
+    ∃ (o : Offsets) (s : Settings) (x y : Step) (r₁ more₁ more₂ : Records) (told₁ told₂ : Program) (n₁ n₂ : Nat),
       x.call = say (shownBy one) ∧ y.call = say (shownBy two) ∧
       CallShows o s { limit := s.receiveLimit, now := s.started } {} more₁ x n₁ ∧
       Tells o s (Records.and {} more₁) more₁ { limit := s.receiveLimit, now := s.started } told₁ x ∧
-      CallShows o s (told₁.after o s x r₁ more₁ n₁) r₂ more₂ y n₂ ∧
-      Tells o s (r₂.and more₂) more₂ (told₁.after o s x r₁ more₁ n₁) told₂ y := by
+      CallShows o s (told₁.after o s x r₁ more₁ n₁) (Records.and {} more₁) more₂ y n₂ ∧
+      Tells o s ((Records.and {} more₁).and more₂) more₂ (told₁.after o s x r₁ more₁ n₁) told₂ y := by
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, _, all, _, _, replay⟩ := meets p start (.cons one (.cons two (.nil _)))
   obtain ⟨_, _, rfl, ⟨x, isX, rfl⟩, all₁⟩ := steps_cons all
@@ -74,7 +74,7 @@ theorem two_calls {say : ProgramCall → ProgramCall} (meets : MeetsRfc (saying 
   obtain ⟨_, _, _, _, _, before, _, _, _, shown₂, tells₂, _⟩ := Replay.last (steps := [_]) replay
   obtain ⟨_, _, _, _, _, first, rfl, rfl, _, shown₁, tells₁, _⟩ := Replay.last (steps := []) before
   obtain ⟨rfl, rfl⟩ := replay_nil first
-  exact ⟨o, s, _, _, _, _, _, _, _, _, _, _, congrArg say isX.said, congrArg say isY.said, shown₁, tells₁, shown₂, tells₂⟩
+  exact ⟨o, s, _, _, _, _, _, _, _, _, _, congrArg say isX.said, congrArg say isY.said, shown₁, tells₁, shown₂, tells₂⟩
 
 theorem hidesGroups_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
     ¬ MeetsRfc (saying hidesGroups) := by
@@ -82,7 +82,7 @@ theorem hidesGroups_refuted (sources : fictionet_layer_link.Sources) (ports : en
   obtain ⟨_, _, start, _⟩ := add_run sources ports
   obtain ⟨_, _, ran⟩ := public_net_calls_return start (.nil _) (.joinGroup4 3758162177#u32) trivial
   obtain ⟨_, ran'⟩ := public_net_calls_return start (.cons (.joinGroup4 _ _ _ ran) (.nil _)) (.hasGroup4 3758162177#u32) trivial
-  obtain ⟨_, _, x, _, _, _, _, _, _, _, _, _, callX, callY, _, tells, shown, _⟩ :=
+  obtain ⟨_, _, x, _, _, _, _, _, _, _, _, callX, callY, _, tells, shown, _⟩ :=
     two_calls meets start (.joinGroup4 _ _ _ ran) (.hasGroup4 _ _ ran')
   have joins : x.call = .group (.join4 3758162177#u32) true := callX
   obtain rfl := tells.2.2 (by rw [joins]; rfl)
@@ -98,7 +98,7 @@ theorem hidesAddresses_refuted (sources : fictionet_layer_link.Sources) (ports :
   obtain ⟨_, _, start, _⟩ := add_run sources ports
   obtain ⟨_, _, ran⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) trivial
   obtain ⟨_, ran'⟩ := public_net_calls_return start (.cons (.setIpAddrs _ _ _ ran) (.nil _)) .readIpAddrs trivial
-  obtain ⟨_, _, x, _, _, _, _, _, _, _, _, _, callX, callY, _, _, shown, _⟩ :=
+  obtain ⟨_, _, x, _, _, _, _, _, _, _, _, callX, callY, _, _, shown, _⟩ :=
     two_calls meets start (.setIpAddrs _ _ _ ran) (.readIpAddrs _ ran')
   have sets : x.call = .addresses hereCidrs.val true := callX
   have reads : [] = _ := shown.reads _ callY
@@ -120,7 +120,7 @@ theorem alwaysListens_refuted (sources : fictionet_layer_link.Sources) (ports : 
   intro meets
   obtain ⟨_, _, start, h, minted, add, is⟩ := add_run sources ports
   obtain ⟨answer, ran⟩ := public_net_calls_return start (.cons add (.nil _)) (.tcpStatus h minted) trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, callX, callY, _, tells, shown, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, callX, callY, _, tells, shown, _⟩ :=
     two_calls meets start add (.tcpStatus h minted answer ran)
   rw [is] at callX
   obtain ⟨has, none_, _⟩ := added_knows tells callX
@@ -137,7 +137,7 @@ theorem forgetsNagle_refuted (sources : fictionet_layer_link.Sources) (ports : e
   intro meets
   obtain ⟨_, _, start, h, minted, add, is⟩ := add_run sources ports
   obtain ⟨answer, ran⟩ := public_net_calls_return start (.cons add (.nil _)) (.tcpOptions h minted) trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, callX, callY, _, tells, shown, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, callX, callY, _, tells, shown, _⟩ :=
     two_calls meets start add (.tcpOptions h minted answer ran)
   rw [is] at callX
   obtain ⟨has, _, options⟩ := added_knows tells callX
