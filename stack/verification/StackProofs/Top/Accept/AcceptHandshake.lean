@@ -50,7 +50,10 @@ private theorem ends_of_empty {answer : core.result.Result Unit sockets.tcp.Recv
   | true => exact ((other _ (Library.ok_inj asked).symm).1 rfl).elim
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, refusal, Std.bind_ok] at asked
-    cases e <;> simp_all [sockets.tcp_data.recv_error]
+    obtain ⟨_, mapped, asked⟩ := Library.bind_ok_inv asked
+    have told := other _ (Library.ok_inj asked).symm
+    unfold sockets.tcp_data.recv_error at mapped
+    cases e <;> cases Library.ok_inj mapped <;> simp at told ⊢
 
 /-- A look that found something to hand over: octets, or no end but the peer's FIN or its reset. -/
 private theorem waits_of_something (program : ProgramOf codeOffsets s before g r) (minted : h.tag ≠ 0#u64)
@@ -62,26 +65,26 @@ private theorem waits_of_something (program : ProgramOf codeOffsets s before g r
         before.sockets.tcp.host nm = ok (some e) → e = .ConnectionClosing ∨ e = .ConnectionReset) := by
   have same {at_ : Usize} {nm' : TcpName}
       (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp h = ok (.Ok at_))
-      (name : sockets.tcp_data.TcpSockets.recv_name p.tcp before.sockets.tcp at_ = ok (.Ok nm')) : nm = nm' :=
-    Option.some.inj (has.symm.trans (recv_name_says program minted row name))
+      (named : sockets.tcp_data.TcpSockets.recv_name p.tcp before.sockets.tcp at_ = ok (.Ok nm')) : nm = nm' :=
+    Option.some.inj (has.symm.trans (recv_name_says program minted row named))
   unfold sockets.listener.SocketSet.nothing_to_hand_over at something
   obtain ⟨_, peek, something⟩ := Library.bind_ok_inv something
   rcases tcp_peek_cases peek with ⟨e, rfl, looked⟩ | ⟨_, -, ⟨-, looked⟩ | ⟨_, _, -, looked⟩⟩
   · cases looked with
     | unknown row => exact (program.tcp_not_refused (program.tcpTable.name_row has).1 row).elim
     | unnamed => cases Library.ok_inj something
-    | over row name runs _ asked =>
-      cases same row name
+    | over row named runs _ asked =>
+      cases same row named
       refine ⟨_, _, runs, .inr (ends_of_empty asked ?_)⟩
       rintro _ ⟨⟩
       refine ⟨?_, ?_, ?_⟩ <;> rintro rfl <;> cases Library.ok_inj something
   · cases looked with
-    | nothing row name runs _ asked =>
-      cases same row name
+    | nothing row named runs _ asked =>
+      cases same row named
       exact ⟨_, _, runs, .inr (ends_of_empty asked nofun)⟩
   · cases looked with
-    | octets row name runs some_ =>
-      cases same row name
+    | octets row named runs some_ =>
+      cases same row named
       exact ⟨_, _, runs, .inl some_⟩
 
 theorem StandsWith.handshake_of_handover (stands : StandsWith codeOffsets s n before m g r) (minted : h.tag ≠ 0#u64)
