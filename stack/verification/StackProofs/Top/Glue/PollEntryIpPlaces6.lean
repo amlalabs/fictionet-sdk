@@ -45,8 +45,8 @@ macro "keeps_places" : tactic =>
     | exact (ip_emit_keeps_six_fit (by assumption)).2.1
     | exact (ip_unsent_keeps_six_fit (by assumption)).2.1
     | exact (ip_prepare_keeps_six_fit (by assumption)).2.1
-    | exact (ip_refused_keeps_six_fit (by assumption)).2.1
-    | exact (ip_release_keeps_six_fit (by assumption)).2.1
+    | exact (ip_refused_keeps_six_room (by assumption)).2.1
+    | exact (ip_release_keeps_six_room (by assumption)).2.1
     | exact (ip_path_too_big_keeps_six_fit (by assumption)).2.1
     | exact (ip_set_acquiring4_keeps_six_fit (by assumption)).2.1
     | exact (ip_unblocked_keeps_six_fit (by assumption)).2.1

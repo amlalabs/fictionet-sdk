@@ -87,6 +87,8 @@ theorem ipNativeUnifiedRel_call_maxSizes_quiet
   exact ⟨ans, [ev], hans, ⟨⟨c, e4, e6, r4, r6, st, { atSt with
     places := atSt.places.kept (by keeps_places), runs := hRuns'
     kept := hKept'
+    control := atSt.control.step (atSt.step_normal hstep (by simp [Whole.Ev.Reconfig]))
+    errors := atSt.errors_after
     now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩,
     htail.snoc (by simp [ev, IpEvQuiet])⟩, hAt,
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowRouted.sound k r0 hm)
@@ -172,17 +174,15 @@ theorem ipNativeUnifiedRel_call_pathTooBig_quiet
   let q' := { qSh' with six := st.q.six }
   let eva : IpNativeRoutedEv := .evolved (.normal (.age eff.val k4 k6))
   let evp : IpNativeRoutedEv := .evolved (.normal (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)))
-  have hRunsA := atSt.snoc_normal hStepA (by simp [Whole.Ev.Reconfig])
   have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
     have keeps := takenStep_keeps_host (takenStep_self.2 hStepA) (by simp [Whole.Ev.SetsHost])
     (IpEvolvedState.hostConfig_of_now (q := st.q) (q' := qa) rfl keeps.1 keeps.2
       (ipEvolved_takenStep_gateway4 (takenStep_self.2 hStepA))).trans atSt.hostConfig_eq
-  have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
-      (l ++ [eva, evp]) { st with q := q' } := by
-    rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
-    exact .snoc hRunsA ⟨(IpEvolvedStep.normal id q' (by simp [Whole.Ev.Reconfig]) (by
+  have more : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [eva, evp] { st with q := q' } :=
+    .snoc (log := [eva]) (.snoc (log := []) (.nil rfl) (atSt.step_normal hStepA (by simp [Whole.Ev.Reconfig]))) ⟨(IpEvolvedStep.normal id q' (by simp [Whole.Ev.Reconfig]) (by
       change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ q'
       rw [hHostA]; exact hStepP)), IpEvolvedEv.noEnd4 rfl⟩
+  have hRunsP := runs_append_list atSt.runs more
   have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evp]) { st with q := q' } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       hRunsP
@@ -227,6 +227,8 @@ theorem ipNativeUnifiedRel_call_pathTooBig_quiet
     lt1280NoV6 := fun hLt => by rw [hSix']; exact atSt.lt1280NoV6 hLt
     v6_entries := by show ReasmV6Inv _ qSh'.reasm; rw [hreasm', hShapeA]; exact atSt.v6_entries
     kept := hKept'
+    control := atSt.control.after more
+    errors := atSt.errors_after
     now_eq := by
       rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp, IpLayerTop.latest_append,
         IpLayerTop.latest_append, latest_singleton_some _ _ eff.val rfl,

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6EchoWhole
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Param
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Expire
+import StackProofs.Top.Glue.PollNativeCompletedSilence6
 import IpLayer.Lemmas.V6.Reasm.V6ReassembledStatic
 
 /-! Postcondition structures and gateway-independence helpers for evolved IPv6
@@ -166,6 +167,22 @@ structure SilentStep6Evolved
   table : ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm
   sent4_eq : q2.sent4 = q.sent4
   reasm6_end : ReasmEnd6 ev := by trivial
+  dropped : ∀ k, ev = .dropReasm6 k → ∃ r, (k, r) ∈ q1.reasm ∧ IpLayerAcceptance.Runs.ReasmDrop6 wide q1 r := by
+    intro _ same; cases same
+  replied : ∀ now k full group out reply owe position, ev = .completeReasmIcmp6 now k full group out (.reply reply) owe →
+    Accepted6 wide full 58 position → q1.aged = t ∧
+    EchoReply6 c e4 e6 r6 g4 g6 (redirOf s'.host) t
+      (min (q1.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 (q1.paths.sendLimit (q1.cfg6 (hostOf c e4 e6 g4 g6))
+        ⟨true, destination6 full, source6 full, 0⟩)) full position sg6 owe := by
+    intro _ _ _ _ _ _ _ _ same; cases same
+  quiet : ∀ now k full group out owe position, ev = .completeReasmIcmp6 now k full group out .discard owe →
+    Accepted6 wide full 58 position → EchoAt6 full position → NoEchoReply6 c e4 e6 g4 g6 full := by
+    intro _ _ _ _ _ _ _ same; cases same
+  refused : ∀ now k full group e owe, ev = .completeReasmReject6 now k full group e owe → Refused6 wide full e ∧
+    ∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 (redirOf s'.host) t sg6 f := by
+    intro _ _ _ _ _ _ same; cases same
+  silent : ∀ k full group, ev = .completeReasm6 k full group .none → SilentEnd6 wide q1.loopback full := by
+    intro _ _ _ same; cases same
 
 /-- With nothing taken in, the step is one of the configured host. -/
 theorem SilentStep6Evolved.step {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}

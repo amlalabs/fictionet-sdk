@@ -60,9 +60,8 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
   by_cases accepted :
       Addressed6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) (wire p.val)
   swap
-  · exact atSt.arrive_v6_quiet_tail htail now p mc admitted prelude
-      (native_v6_arrive_not_accepted prelude.inv (callNow now) p mc accepted).1
-      (recv6_not_ours accepted)
+  · obtain ⟨run, step, dropped⟩ := native_v6_dropped prelude.inv (callNow now) p mc (.inl accepted)
+    exact atSt.arrive_v6_quiet_tail htail now p mc admitted prelude run step fun _ => .inl dropped
   let address := (takenFor6 s1.host (wire p.val)).v6
   have moved (some_ : address.isSome = true) : s1.host.now = callNow now := UScalar.eq_of_val_eq
     ((prelude.routed (takenFor6_routes some_)).trans nowT.symm)
@@ -84,8 +83,11 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
   obtain ⟨-, -, -, -, -, -, -, -, limits, -⟩ := IpLayerTop.arrive_settings StackDriven.ipMem_laws actual
   let receivedLog := pre ++ es
   let reached := { st with q := q2 }
-  have runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) receivedLog reached :=
-    runs_append_list prelude.run receipt.run.runs
+  have clean1 : IpNativeStaticRoutes6Clean r6 q1.paths := atSt.clean6.of_same_routes prelude.routes
+  have judged : Machines.Rfc.Runs (· = st) (JudgedStep c₀) receivedLog reached :=
+    runs_append_list (runs_judged prelude.run prelude.unjudged)
+      (receipt.run.judged (by change IpNativeStaticRoutes6Clean st.routes6 q1.paths; rwa [atSt.routes6Eq]))
+  have runs := steps_of_judged judged
   have redirect : redirOf next.host = redirOf s.host := by
     let get (slot : V4Slot) := if slot.set then some (slot.source, slot.destination, slot.tos, slot.gateway) else none
     exact (congrArg get receipt.slot).trans prelude.redirect
@@ -98,8 +100,12 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
       · rw [show r.time e = none from quiet] at when
         cases when
       · exact (Option.some.inj ((show r.time e = some (callNow now).val from atNow).symm.trans when)).symm.trans nowT
+  have silent : receivedLog.flatMap (ipNativeRoutedAbove c₀) = [] := by
+    have preQuiet : pre.flatMap (ipNativeRoutedAbove c₀) = [] := by
+      rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> rfl
+    rw [List.flatMap_append, preQuiet, receipt.run.above]; rfl
   have obs : UnifiedFragmentSuffix c₀ h [.below b] receivedLog := by
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, errorTimes4_silent runs (List.Subset.refl _) silent⟩
     · intro e member
       rcases List.mem_append.mp member with old | new
       · rcases prelude.shape with preEq | ⟨k4, k6, preEq⟩
@@ -113,9 +119,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
         rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> rfl
       rw [List.flatMap_append, preQuiet, List.nil_append, receipt.run.below, cast]
       simp [b, packet, tookBelow, RfcFormIpReading.ipReading, ipWire_eq_ev]
-    · have preQuiet : pre.flatMap (ipNativeRoutedAbove c₀) = [] := by
-        rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> rfl
-      rw [List.flatMap_append, preQuiet, receipt.run.above]; rfl
+    · rw [silent]; rfl
     · have preQuiet : pre.flatMap (ipNativeRoutedUp c₀) = [] := by
         rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> rfl
       rw [List.flatMap_append, preQuiet, receipt.run.up]
@@ -140,8 +144,8 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
           rw [← List.append_assoc, IpLayerTop.latest_append, noNewTime, Nat.max_zero]
         exact ⟨(stable.trans prelude.clock.symm).le, Or.inl ⟨eq ▸ prelude.aged, prelude.clock.trans stable.symm⟩⟩
       · rw [atNow, nowT]; exact ⟨latest, Or.inr rfl⟩
-    obtain ⟨extra, rel, atTime, onTime⟩ := atSt.close_v6_fragment_quiet htail runs obs inv six limits
-      redirect routes entries t timed settled.1 settled.2
+    obtain ⟨extra, rel, atTime, onTime⟩ := atSt.close_v6_fragment_quiet htail judged obs inv six limits
+      (ip_arrive_keeps_six_fit actual).limit4_eq redirect routes entries t timed settled.1 settled.2
     exact ⟨receivedLog ++ extra, fun _ => rel, by rw [clock]; exact atTime, by rw [clock]; exact onTime,
       (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩
   · have lNow : r.latest (l ++ receivedLog) = t := by
@@ -184,16 +188,16 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
         runsNow atSt.mtu_eq_base hostNow takenHeld agedHeld held timed
     · apply routed_v6_fragment_heldThen
         (Rel := IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀)
-        (st := reached) now atSt.cfgBase atSt.addrs4Eq atSt.routes6Eq
-        heldClock (by rw [heldNow]) takenHeld agedHeld held
-      intro sF qF tail xs response native ran steps inv nowF redir reasm fixed atTime
+        (st := reached) now atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
+        (clean1.of_same_routes receipt.run.routes) heldClock (by rw [heldNow]) takenHeld agedHeld held
+      intro sF qF tail xs response native ran steps inv nowF redir limitF reasm fixed atTime
       have keptSix : sF.host.six = next.host.six := ip_release_keeps_six native
       have finalClock : sF.host.now.val = t := nowF.trans heldNow
       have finalRedirect : redirOf sF.host = redirOf s.host := redir.trans redirect
-      have allRun : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀)
-          (receivedLog ++ tail) { st with q := qF } := runs_append_list runs ran
+      have allRun : Machines.Rfc.Runs (· = st) (JudgedStep c₀)
+          (receivedLog ++ tail) { st with q := qF } := runs_append_list judged ran
       have allObs : UnifiedFragmentSuffix c₀ h ([.below b] ++ xs) (receivedLog ++ tail) := by
-        refine ⟨?_, ?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, by rw [errorTimes4_append, obs.quiet4, steps.quiet4]; rfl⟩
         · intro e member
           exact (List.mem_append.mp member).elim (obs.six e) (steps.six e)
         · rw [List.flatMap_append, obs.below, steps.below, tookBelow_append]
@@ -220,8 +224,8 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
         rw [finalClock, IpLayerTop.latest_append, ← atSt.now_eq]
         exact Nat.max_le.mpr ⟨admitted, latest_le_of_at r t _ allTime⟩
       obtain ⟨extra, rel, allAt, _⟩ := atSt.close_v6_fragment_quiet htail allRun allObs inv (keptSix.trans six)
-        ((ip_release_keeps_six_fit native).2.1.trans limits)
-        finalRedirect (fixed.trans routes) (by rw [reasm]; exact held.reasm6Inv)
+        ((ip_release_keeps_six_room native).2.1.trans limits)
+        (limitF.trans (ip_arrive_keeps_six_fit actual).limit4_eq) finalRedirect (fixed.trans routes) (by rw [reasm]; exact held.reasm6Inv)
         t allTime latestFinal (Or.inr finalClock)
       have tailAt : r.At t (tail ++ extra) := by
         intro e member stamp when

@@ -252,7 +252,7 @@ theorem host_set_now_moves (ran : Host.set_now mem h now = ok h') : HostMoves no
   obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   split at ran <;> cases Library.ok_inj ran
-  · exact ⟨rfl, by simp only; omega, by simp only; omega, .inr ⟨rfl, rfl⟩⟩
-  · exact ⟨rfl, by simp only; omega, by simp only; omega, .inl ⟨rfl, rfl⟩⟩
+  · exact ⟨rfl, by simp only; omega, by simp only; omega, .inr ⟨rfl, rfl⟩, rfl⟩
+  · exact ⟨rfl, by simp only; omega, by simp only; omega, .inl ⟨rfl, rfl⟩, rfl⟩
 
 end IpLayerMoves

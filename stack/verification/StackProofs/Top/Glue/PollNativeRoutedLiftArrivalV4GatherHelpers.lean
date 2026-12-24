@@ -401,6 +401,7 @@ theorem v4_frag_past_last_routed
           refine ⟨(IpEvolvedStep.normal id _ (by intro hr; cases hr) ?_), IpEvolvedEv.noEnd4 rfl⟩
           change Whole.Step (st.hostConfig c₀) ipChoices st.q _ _
           rw [host, start]; exact hdrop_lift _ hdrop_ev
+        rule := fun _ _ _ _ _ => arrivalRule4_normal trivial rfl
         below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl
         time_ok := Or.inl rfl, keepsSix := by intro hr; cases hr
         inv := hinv2

@@ -92,7 +92,8 @@ theorem v6_arrive_carried_spec
             exact ⟨hsrc_ok_iff.mp hsok, by rw [← hus_val, hus]⟩
           have hpo_spec : ∃ op, op = IpEffect.problemOf refusal ∧ v6.problem_of refusal = ok op ∧
               match op with
-              | none => True
+              | none => ∀ err, Ipv6Walk.spec6 refusal = some err → err = .truncated ∨ err = .badVersion ∨
+                  (∃ at_, err = .ipsecMalformed at_) ∨ ∀ group, err.AllowedReport group .silent
               | some prob =>
                 ∃ err, Ipv6Walk.spec6 refusal = some err ∧
                   prob.code.val ≤ 3 ∧

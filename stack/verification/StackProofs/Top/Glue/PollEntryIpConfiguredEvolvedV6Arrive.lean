@@ -374,7 +374,8 @@ theorem v6_arrive_evolved
             haddr_reads.mpr ⟨hsrc_ok_iff.mp hsok, by rw [← hus_val, hus]⟩
           obtain ⟨op, hop_eq, hop_ok, hop_spec⟩ : ∃ op, IpEffect.problemOf refusal = op ∧ v6.problem_of refusal = ok op ∧
               match op with
-              | none => True
+              | none => ∀ err, Ipv6Walk.spec6 refusal = some err → err = .truncated ∨ err = .badVersion ∨
+                  (∃ at_, err = .ipsecMalformed at_) ∨ ∀ group, err.AllowedReport group .silent
               | some prob =>
                 ∃ err, Ipv6Walk.spec6 refusal = some err ∧
                   prob.code.val ≤ 3 ∧
@@ -440,7 +441,7 @@ theorem v6_arrive_evolved
               obtain ⟨h', hpar_ok, hcore', _, _, _, hpar_res⟩ :=
                 v6_parameter_evolved { s with host := { hx with now := eff } } qx eff link p prob
                   err hinv_eff rfl h40p hfx.version_6 haddr herr_host hcle hrep_eq hgrp_iff
-              rcases hpar_res with ⟨owe, sg6, q', hroute_p, hstep_p, hinv'⟩ | ⟨_, hlen_eq⟩
+              rcases hpar_res with ⟨owe, sg6, q', hroute_p, hstep_p, hinv', _⟩ | ⟨_, hlen_eq⟩
               · have hnow' : h'.now.val = t := by rw [hcore'.now_eq]; exact heff_val
                 have hq_fields : q'.reasm = qx.reasm ∧ q'.sent4 = qx.sent4 := by
                   obtain ⟨_, hq'⟩ := hstep_p; rw [hq']; exact ⟨rfl, rfl⟩
@@ -637,8 +638,8 @@ theorem v6_arrive_evolved
             unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_ok ?_)
             dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_t hsok]
             refine v6_step_bind hus_ok ?_; rw [v6_if_t hus, htl]; exact hgc.run
-          rcases hbody with ⟨rfl, hs_eq, hst⟩ | ⟨rfl, _, hnow', hi, hst⟩ | ⟨rfl, hnow', _, _, _, _, q1, hst1, hrest⟩ |
-              ⟨rfl, hnow', _, _, _, _, q1, hst1, hhd_d, _⟩
+          rcases hbody with ⟨rfl, hs_eq, _, hst⟩ | ⟨rfl, _, hnow', hi, hst⟩ | ⟨rfl, hnow', _, _, _, _, q1, hst1, _, hrest⟩ |
+              ⟨rfl, hnow', _, _, _, _, q1, hst1, _, hhd_d, _⟩
           · exact ⟨.Done, s', harr_ok, trivial,
               Or.inr ⟨s1, q0, pre, Or.inl ⟨(at_f.val, h.field.val), hwalk, hpre⟩, hinv1, hinv6_1,
                 .recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none, none, q0, (by intro hr; cases hr),

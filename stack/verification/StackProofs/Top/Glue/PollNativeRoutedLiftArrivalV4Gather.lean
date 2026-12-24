@@ -47,6 +47,7 @@ structure V4FragmentRoutedPost
   after_pre : ∃ s1 q0 pre,
     RoutedFragmentEnds c₀ (FragDrop4 (hostOf cM e4M e6 g4 g6) st.q (wire p.val) ∧ a = .Done ∧ s' = s)
       (Host.key4 (wire p.val)) t s st s1 q0 pre ∧
+    (IpNativeStaticRoutes6Clean r6 st.q.paths → TimerRun c₀ st pre { st with q := q0 }) ∧
     IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q0 ∧
     ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm ∧
     q0.sent4 = st.q.sent4 ∧ q0.aged = st.q.aged ∧ q0.paths = st.q.paths ∧
@@ -126,7 +127,7 @@ theorem v4_fragment_routed
       ∃ a s', V4FragmentRoutedPost c₀ c cM e4 e4M e6 r4 r6 g4 g6 s st now t link p a s' :=
     fun hrun hfd => ⟨.Done, s, {
       run := hrun, not_refused := trivial, limit_last := fun _ => rfl
-      after_pre := ⟨s, q, [], .inl ⟨⟨hfd, rfl, rfl⟩, rfl, rfl, rfl⟩, hinv, hinv6, rfl, rfl, rfl, rfl,
+      after_pre := ⟨s, q, [], .inl ⟨⟨hfd, rfl, rfl⟩, rfl, rfl, rfl⟩, fun _ => .nil rfl, hinv, hinv6, rfl, rfl, rfl, rfl,
         Or.inl ⟨rfl, rfl, hstep_drop_frag q hfd⟩⟩ }⟩
   by_cases hbad_align : (h.more_fragments && (¬ bmul)) = true
   · refine hdrop0 (by
@@ -463,6 +464,7 @@ theorem v4_fragment_routed
                     refine ⟨(IpEvolvedStep.normal id _ (by intro hr; cases hr) ?_), IpEvolvedEv.noEnd4 rfl⟩
                     change Whole.Step (st.hostConfig c₀) ipChoices st.q _ _
                     rw [host, start]; exact hdrop_lift _ hdrop_ev
+                  rule := fun _ _ _ _ _ => arrivalRule4_normal trivial rfl
                   below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl
                   time_ok := Or.inl rfl, keepsSix := by intro hr; cases hr
                   inv := hinv3
@@ -675,7 +677,7 @@ theorem v4_fragment_routed
   exact ⟨a, s', {
     run := hrun, not_refused := hnr
     limit_last := fun no => hlim.trans (hexp.limit_last (by rw [heff_val, hkey_eq]; exact no))
-    after_pre := ⟨s, q, pre, .inr hpre_ok, hinvT, hinv6, hexp.sent4, hexp.aged_eq, hexp.paths_eq, hexp.redir_eq, hbody⟩ }⟩
+    after_pre := ⟨s, q, pre, .inr hpre_ok, hexp.explained, hinvT, hinv6, hexp.sent4, hexp.aged_eq, hexp.paths_eq, hexp.redir_eq, hbody⟩ }⟩
 
 #print axioms v4_fragment_routed
 

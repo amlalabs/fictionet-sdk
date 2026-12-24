@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Prelude
-import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
+import StackProofs.Top.Glue.PollNativeSilentJudged6
 
 /-! An IPv6 packet that leaves IP as it is, on the unified routed relation: the clock step of the
 arrival, then one receipt of the host that accepts packets at that clock. -/
@@ -17,6 +17,7 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
+/-- A packet that IP leaves as it is, with the reason of its silence, keeps the quiet tail from `l₀`. -/
 theorem IpNativeUnifiedAt.arrive_v6_quiet_tail
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l₀ s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -26,7 +27,10 @@ theorem IpNativeUnifiedAt.arrive_v6_quiet_tail
     (prelude : UnifiedV6ArrivalPrelude c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ s l st now s1 q1 pre)
     (quiet : v6.arrive (ipMem R MB) s1 (callNow now) (if mc then .Multicast else .Unicast) p = ok (.Done, s1))
     (step : Whole.Step (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) ipChoices q1
-      (.recv6 (wire p.val) mc .none) q1) :
+      (.recv6 (wire p.val) mc .none) q1)
+    (silent : Covered6 c₀ (.recv6 (wire p.val) mc .none) (wire p.val) →
+      IpLayerAcceptance.Runs.Silent6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) q1 q1.aged
+        (wire p.val)) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv6 p mc)) := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let t := callTime now
@@ -55,9 +59,11 @@ theorem IpNativeUnifiedAt.arrive_v6_quiet_tail
   have evUp : ipNativeRoutedUp c₀ ev = _ := arrivalEv6_up _ _ _ _
   have evDown : ipNativeRoutedDown c₀ ev = _ := arrivalEv6_down _ _ _ _
   have evTime : ipNativeRoutedTime c₀ ev = none := arrivalEv6_time _ _ _ _
-  have runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) (pre ++ [ev]) st1 := by
-    exact prelude.run.snoc (arrivalEv6_step (configAt prelude.inv) (by simp [Whole.Ev.Reconfig])
-      (.inl prelude.aged.symm) (fun no => absurd rfl no) takenHere.takes (fun _ none => by cases none) step)
+  have judged : Machines.Rfc.Runs (· = st) (JudgedStep c₀) (pre ++ [ev]) st1 :=
+    (runs_judged prelude.run prelude.unjudged).snoc (judgedStep_silent (configAt prelude.inv) silent
+      (arrivalEv6_step (configAt prelude.inv) (by simp [Whole.Ev.Reconfig])
+        (.inl prelude.aged.symm) (fun no => absurd rfl no) takenHere.takes (fun _ none => by cases none) step))
+  have runs := steps_of_judged judged
   have preserves : ∀ e ∈ pre ++ [ev], e.PreservesSix := by
     intro e member
     rcases List.mem_append.mp member with early | last
@@ -90,21 +96,9 @@ theorem IpNativeUnifiedAt.arrive_v6_quiet_tail
           rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
       (by rw [List.flatMap_append, List.flatMap_singleton, evDown]
           rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
-      nowEq prelude.aged (by rw [clock]; exact timed)
+      nowEq prelude.aged (by rw [clock]; exact timed) (about := .inr judged)
   exact ⟨.Done, _, prelude.arrive p mc quiet, trivial, Or.inl ⟨pre ++ [ev],
     fun _ => ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preserves e he)⟩,
     atTime, onTime, (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩⟩
-
-theorem IpNativeUnifiedAt.arrive_v6_quiet
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (now : U64) (p : Slice U8) (mc : Bool) (admitted : s.host.now.val ≤ callTime now)
-    {s1 : StackDriven.IpState R MB} {q1 : Whole.State} {pre : List IpNativeRoutedEv}
-    (prelude : UnifiedV6ArrivalPrelude c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ s l st now s1 q1 pre)
-    (quiet : v6.arrive (ipMem R MB) s1 (callNow now) (if mc then .Multicast else .Unicast) p = ok (.Done, s1))
-    (step : Whole.Step (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) ipChoices q1
-      (.recv6 (wire p.val) mc .none) q1) :
-    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) :=
-  (atSt.arrive_v6_quiet_tail (l₀ := l) (.refl) now p mc admitted prelude quiet step).imp (·.1)
 
 end StackGlue.Poll

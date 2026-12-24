@@ -60,7 +60,7 @@ theorem v6_gather_evolved_swept {s : StackDriven.IpState R MB} {st : IpEvolvedSt
     destination read.header_fits read.end_le read.end_eq absent
   rw [eff_val] at ends
   rcases after with ⟨why, dropped⟩ | same
-  · exact ⟨.Done, s, dropped, eff, s, st.q, [], eff_val, .inl ⟨⟨why, rfl, rfl⟩, rfl, rfl, rfl⟩, inv, entries, .inl ⟨rfl, rfl,
+  · exact ⟨.Done, s, dropped, eff, s, st.q, [], eff_val, .inl ⟨⟨why, rfl, rfl⟩, rfl, rfl, rfl⟩, inv, entries, .inl ⟨rfl, rfl, why,
       recv6_dropped read.walk_eq (why.fragDrop6 (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) inv.reassemblyData4 inv.dataRoom.2 read.at_ge_40)⟩⟩
   obtain ⟨a, s', post⟩ := v6_gather_evolved s1 st1.q (all.inv.toEvolved (.inl wide)) all.inv6
     (fun e member => unfinished e (all.swept.reasm_subset e member)) now t (eff_val ▸ at1) bounded cast p h at_f

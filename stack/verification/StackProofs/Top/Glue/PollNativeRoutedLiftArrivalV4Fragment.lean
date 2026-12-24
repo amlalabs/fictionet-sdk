@@ -76,13 +76,17 @@ theorem routed_v4_fragment_arrival
     simp only [Bool.false_eq_true, ↓reduceIte, fragment, bind_ok]
     exact post.run
   refine ⟨a, s', arrived, ?_⟩
-  obtain ⟨s1, q0, pre, ends, inv1, v61, _, aged0, paths0, redirect1, body⟩ := post.after_pre
+  obtain ⟨s1, q0, pre, ends, timer, inv1, v61, _, aged0, paths0, redirect1, body⟩ := post.after_pre
   have before := ends.run
+  have works : WorkingRoutes4 st :=
+    ⟨inv.paths.failed, s.host.routes4.to_slice, s.host.routes4_len, by
+      rw [Array.val_to_slice]; exact inv.routes4Take.trans base.routes4Eq.symm⟩
+  have ruled := runs_step_imp (fun step => ⟨step.1, .inl step.2⟩) ((timer ready.clean6).working works).2
   have noStale1 : r4 = [] ∨ NoStaleRoute4 (redirOf s1.host) q0.paths := by rw [redirect1, paths0]; exact ready.noStale
   have clean1 : IpNativeStaticRoutes6Clean r6 q0.paths := by rw [paths0]; exact ready.clean6
   have preSuffix : RoutedV4Suffix c₀ st s.host.now.val t pre s1.host.now.val q0 ∧
       RoutedV4Obs c₀ pre [] [] [] ∧ (q0.aged = s1.host.now.val ∨ s1.host.now.val = t) := by
-    refine ⟨⟨before.runs, fun ev member => ?_, fun ev member => .inr (before.quiet ev member).2.2.2.2, ?_⟩,
+    refine ⟨⟨ruled, fun ev member => ?_, fun ev member => .inr (before.quiet ev member).2.2.2.2, ?_⟩,
       ⟨List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).1,
         List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).2.1,
         List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).2.2.1,
@@ -164,7 +168,8 @@ theorem routed_v4_fragment_arrival
       refine finish (by
           rw [clock]
           exact (suffix1.append dropped).append
-            (.one (st := { st with q := { q1 with owed := left } }) step2 silent.keepsSix silent.time_ok))
+            (.one (st := { st with q := { q1 with owed := left } }) step2 silent.keepsSix silent.time_ok
+              (silent.rule { st with q := { q1 with owed := left } } host1 base.routes4Eq base.routes6Eq rfl)))
         ((obs1.quiet dropsObs).quiet (.one silent.below_nil silent.above_nil silent.up_nil silent.down_nil))
         silent.inv v6 (silent.no_stale (by rw [paths1]; exact noStale1)) ?_ (Or.inr clock)
       rw [← paths1] at clean1
@@ -224,13 +229,13 @@ theorem routed_v4_fragment_arrival
       (obsE.after (.one (belowN.trans rfl) (aboveN.trans rfl) (upN.trans rfl) (downN.trans rfl)))
       inv' v61 (by rw [redirect']; exact noStale1) clean1 (Or.inr clock)
 
-/-- The routed relation reads its own state directly. -/
+/-- The routed relation reads its own state directly. It says nothing of the IPv4 error count. -/
 theorem routedV4View_self
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {st : IpEvolvedState} {l₀ : List IpNativeRoutedEv} (base : RoutedV4Base c₀ c e4 r4 r6 st) :
-    RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st st.q.six st.q.six l₀
+    RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st st.q.six st.q.six False l₀
       (IpNativeRoutedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) (fun a b => a = b ∧ IpPlaces six₀ a) where
   sixHeld := rfl
   sixDefault := rfl
@@ -239,7 +244,7 @@ theorem routedV4View_self
   held := fun reads run => reads.1 ▸ run
   heldRefused := fun reads run => reads.1 ▸ run
   release := fun ⟨same, places⟩ run => by subst same; exact ⟨_, run, rfl, places.kept (by keeps_places)⟩
-  close := fun {a b q l h} ⟨same, places⟩ ready six runs kept latest _ => by
+  close := fun {a b q l h} ⟨same, places⟩ ready six runs kept latest _ _ _ => by
     subst same
     have state : ({ q with six := st.q.six } : Whole.State) = q := by rw [← six]
     rw [state] at runs
@@ -312,7 +317,8 @@ theorem ipNativeRoutedAt_arrive_v4_fragment
   rw [at_] at arrival
   exact RoutedV4Arrival.arrives (routedV4View_self (l₀ := l) base) base ⟨rfl, atSt.places⟩
     { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq, six := rfl
-      sound := fun k r member _ => atSt.inv.sound k r member, tail := .refl }
+      sound := fun k r member _ => atSt.inv.sound k r member, errors := False.elim,
+      control := False.elim, tail := .refl }
     (ipNativeRoutedAt_waiting_of_leftOwed now atSt noStale clock) run arrival
 
 end

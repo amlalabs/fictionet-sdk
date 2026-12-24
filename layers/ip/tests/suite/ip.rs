@@ -1532,6 +1532,60 @@ fn ipv6_walks_its_extension_headers() {
     assert!(matches!(arrive6(&mut l, &elsewhere), Arrival::Done));
 }
 
+/// An option that stops the processing of a packet is read before the octets
+/// the packet claims are counted: this one has 56 and claims 2^32 - 1.
+#[test]
+fn an_unrecognized_option_after_a_jumbo_payload_length_is_answered() {
+    let mut l = ip();
+    let options = [
+        59, 1, 0xc2, 4, 0xff, 0xff, 0xff, 0xff, 0x9e, 6, 0, 0, 0, 0, 0, 0,
+    ];
+    let mut p = v6(0, YOU6, ME6, &options);
+    p[4..6].fill(0);
+    assert!(matches!(arrive6(&mut l, &p), Arrival::Done));
+    let h = l.prepare(0).expect("a Parameter Problem");
+    let mut out = vec![0u8; h.len];
+    l.emit(0, &mut out);
+    assert_eq!((out[40], out[41]), (4, 2));
+    assert_eq!(out[44..48], 48u32.to_be_bytes());
+}
+
+/// A packet of 2^32 - 1 octets of payload, all Routing headers, with an
+/// unrecognized Routing Type in the one at `wrong`.
+fn routing_headers_past_32_bits(wrong: usize) -> Vec<u8> {
+    let mut p = vec![0u8; 40 + 0xffff_ffff];
+    p[..48].copy_from_slice(&v6(0, YOU6, ME6, &[43, 0, 0xc2, 4, 0xff, 0xff, 0xff, 0xff]));
+    p[4..6].fill(0);
+    let mut at = 48;
+    while at < 1 << 32 {
+        let len = 2048.min((1 << 32) - at);
+        p[at] = 43;
+        p[at + 1] = (len / 8 - 1) as u8;
+        at += len;
+    }
+    p[at] = 17;
+    p[wrong + 2..wrong + 4].fill(1);
+    p
+}
+
+#[test]
+fn an_error_at_an_octet_past_32_bits_is_not_answered() {
+    let mut l = ip();
+    let last = (1 << 32) - 2000;
+    let p = routing_headers_past_32_bits(last);
+    assert!(matches!(arrive6(&mut l, &p), Arrival::Done));
+    let h = l.prepare(0).expect("a Parameter Problem");
+    let mut out = vec![0u8; h.len];
+    l.emit(0, &mut out);
+    assert_eq!((out[40], out[41]), (4, 0));
+    assert_eq!(out[44..48], (last as u32 + 2).to_be_bytes());
+
+    let mut l = ip();
+    let p = routing_headers_past_32_bits(1 << 32);
+    assert!(matches!(arrive6(&mut l, &p), Arrival::Done));
+    assert!(l.prepare(0).is_none());
+}
+
 /// A Fragment header cut short, by the packet's end or by its Payload
 /// Length, earns a Parameter Problem, code 0, pointing at the header: RFC
 /// 8200 4.5 says nothing of a cut header, and Linux's ipv6_frag_rcv sends

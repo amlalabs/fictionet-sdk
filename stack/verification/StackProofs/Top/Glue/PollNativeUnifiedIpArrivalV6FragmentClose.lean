@@ -23,6 +23,7 @@ structure UnifiedFragmentSuffix (c₀ : Config) (h xs : List IpEv) (es : List Ip
   above : es.flatMap (ipNativeRoutedAbove c₀) = tookAbove RfcFormIpReading.ipReading h xs
   up : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) (es.flatMap (ipNativeRoutedUp c₀))
   down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀))
+  quiet4 : errorTimes4 es = []
 
 /-- Close the relative fragment history on the native capacity-bearing state,
 keeping the quiet-event tail from `l₀`. -/
@@ -31,12 +32,12 @@ theorem IpNativeUnifiedAt.close_v6_fragment_quiet
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (htail : EventTailFrom IpEvQuiet l₀ l)
     {s' : StackDriven.IpState R MB} {q' : Whole.State} {es : List IpNativeRoutedEv} {xs : List IpEv}
-    (run : Machines.Rfc.Runs (· = st)
-      (IpNativeRoutedStep c₀) es { st with q := q' })
+    (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' })
     (shows : UnifiedFragmentSuffix c₀ h xs es)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (six : s'.host.six = s.host.six)
     (limits : s'.host.address_limits = s.host.address_limits)
+    (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
     (entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q'.reasm)
     (t : Nat) (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es)
@@ -48,8 +49,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment_quiet
       r.At t (es ++ extra) ∧ OnTime r l (es ++ extra) t t := by
   intro r
   have close {out : Whole.State} {log : List IpNativeRoutedEv}
-      (ran : Machines.Rfc.Runs (· = st)
-        (IpNativeRoutedStep c₀) log { st with q := out })
+      (ran : Machines.Rfc.Runs (· = st) (JudgedStep c₀) log { st with q := out })
       (obs : UnifiedFragmentSuffix c₀ h xs log)
       (live : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' out)
       (paths : out.paths.routes = st.q.paths.routes)
@@ -58,8 +58,8 @@ theorem IpNativeUnifiedAt.close_v6_fragment_quiet
       (atTime : r.At t log) :
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ log) (h ++ xs) ∧
         OnTime r l log t t := by
-    have result := atSt.of_routed_suffix ran live six limits redirect paths reasm
-      clock aged obs.below obs.above obs.up obs.down
+    have result := atSt.of_routed_suffix (steps_of_judged ran) live six limits limit4 redirect paths reasm
+      clock aged obs.below obs.above obs.up obs.down obs.quiet4 (.inr ran)
     exact ⟨⟨⟨c, e4, e6, r4, r6, _, result⟩,
         htail.append (fun e he => ipEvQuiet_of_preservesSix (obs.six e he))⟩,
       ipNativeRouted_onTime_of_runs atSt.runsInit (fun k entry member _ => atSt.inv.toRoutedInv.sound k entry member)
@@ -89,7 +89,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment_quiet
       rw [← List.append_assoc, IpLayerTop.latest_append, latest_singleton_some _ _ _ rfl]
       exact (Nat.max_eq_right reached).symm
     have obs : UnifiedFragmentSuffix c₀ h xs (es ++ [age]) := by
-      refine ⟨?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨?_, ?_, ?_, ?_, ?_, by rw [errorTimes4_append, shows.quiet4]; rfl⟩
       · intro e member
         rcases List.mem_append.mp member with old | new
         · exact shows.six e old
@@ -103,7 +103,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment_quiet
         exact shows.up
       · rw [List.flatMap_append, show [age].flatMap (ipNativeRoutedDown c₀) = [] from rfl, List.append_nil]
         exact shows.down
-    obtain ⟨rel, onTime⟩ := close (run.snoc ageStep) obs live
+    obtain ⟨rel, onTime⟩ := close (run.snoc (judgedStep_plain ageStep (by rintro _ ⟨⟩; rfl))) obs live
       (by rw [read]; exact routes) (by rw [read]; exact entries) clock (by rw [read]) atTime
     exact ⟨[age], rel, atTime, onTime⟩
 

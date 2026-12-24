@@ -46,7 +46,8 @@ theorem native_v6_parameter_arrival_routed_taking
         TakenStep (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) none sg6)
           (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices qs
           (.reject6 (callTime now) (wire p.val) (castOf link != .unicast) err owe) next ∧
-        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧ redirOf s'.host = redirOf s.host) := by
+        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧ redirOf s'.host = redirOf s.host ∧
+        ∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 none (callTime now) sg6 f) := by
   classical
   let mem := ipMem R MB
   have ready {host : StackHost R MB} {qs : Whole.State}
@@ -66,7 +67,8 @@ theorem native_v6_parameter_arrival_routed_taking
         TakenStep (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) none sg6)
           (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices qs
           (.reject6 (callTime now) (wire p.val) (castOf link != .unicast) err owe) next ∧
-        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧ redirOf s'.host = redirOf s.host := by
+        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧ redirOf s'.host = redirOf s.host ∧
+        ∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 none (callTime now) sg6 f := by
     obtain ⟨eff, _, tick⟩ := host_tick_val mem host now
     have effTime : eff.val = callTime now := by
       rw [tick.eff_val]
@@ -79,13 +81,14 @@ theorem native_v6_parameter_arrival_routed_taking
     have ticked := stable.with_now (show host.now.val ≤ eff.val by rwa [effTime]) bounded
     have ticked' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6
         { s with host := { host with now := eff } } qs := ticked
-    obtain ⟨nextHost, owe, sg6, run, route, step, nextInv, keep, keptRedirect⟩ :=
+    obtain ⟨nextHost, owe, sg6, run, route, step, nextInv, keep, keptRedirect, frames⟩ :=
       native_v6_parameter_routed_taking fits ticked' eff rfl link p problem err h40 version addressed decoded code pointer group
         (Nat.lt_of_not_ge room)
     dsimp only at run keep
     refine ⟨{ s with host := nextHost }, owe, sg6, ?_,
       by simpa only [effTime] using route, by simpa only [effTime] using step,
-      by simpa only [effTime] using nextInv, by change nextHost.now.val = _; rw [keep]; exact effTime, keptRedirect.trans redirect⟩
+      by simpa only [effTime] using nextInv, by change nextHost.now.val = _; rw [keep]; exact effTime, keptRedirect.trans redirect,
+      by simpa only [effTime] using frames⟩
     rw [tick.run, bind_ok, tick.host_eq]
     change (do
       let result ← v6.parameter (ipMem R MB) { host with now := eff } eff link p problem
@@ -123,13 +126,13 @@ theorem native_v6_parameter_arrival_routed_taking
         by_cases empty : drops = []
         · rw [(same empty).1]; exact admitted
         · exact (clockExact empty).le
-      obtain ⟨s', owe, sg6, run, route, step, kept, readClock, redirect⟩ := ready staged rfl clockLe stillFull
-      refine ⟨s', ?_, Or.inr ⟨drops, qs, owe, sg6, shape, models, route, step, kept, readClock, redirect⟩⟩
+      obtain ⟨s', owe, sg6, run, route, step, kept, readClock, redirect, frames⟩ := ready staged rfl clockLe stillFull
+      refine ⟨s', ?_, Or.inr ⟨drops, qs, owe, sg6, shape, models, route, step, kept, readClock, redirect, frames⟩⟩
       unfold nativeV6ParameterArrival
       simp only [full, ↓reduceIte, settle, bind_ok, stillFull]
       exact run
-  · obtain ⟨s', owe, sg6, run, route, step, kept, readClock, redirect⟩ := ready inv rfl admitted full
-    refine ⟨s', ?_, Or.inr ⟨[], q, owe, sg6, rfl, .nil rfl, route, step, kept, readClock, redirect⟩⟩
+  · obtain ⟨s', owe, sg6, run, route, step, kept, readClock, redirect, frames⟩ := ready inv rfl admitted full
+    refine ⟨s', ?_, Or.inr ⟨[], q, owe, sg6, rfl, .nil rfl, route, step, kept, readClock, redirect, frames⟩⟩
     unfold nativeV6ParameterArrival
     simp only [full, ↓reduceIte]
     exact run
@@ -159,7 +162,8 @@ theorem native_v6_parameter_arrival_routed_redirect
         let next := { qs.owe qs.paths owe with errors6 := qs.errors6 ++ (owe.map (fun _ => callTime now)).toList }
         Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices qs
           (.reject6 (callTime now) (wire p.val) (castOf link != .unicast) err owe) next ∧
-        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧ redirOf s'.host = redirOf s.host) := by
+        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧ redirOf s'.host = redirOf s.host ∧
+        ∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 none (callTime now) sg6 f) := by
   have law := native_v6_parameter_arrival_routed_taking (TakenAddress.fits6_none e6)
     inv now admitted p link problem err h40 version (by rw [hostConfigTaking_none]; exact addressed)
     decoded code pointer group

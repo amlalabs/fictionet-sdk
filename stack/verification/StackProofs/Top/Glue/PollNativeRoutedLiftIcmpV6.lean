@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeEchoLowMtu6
 import StackProofs.Top.Glue.PollEntryIpTakenAccept
 import StackProofs.Top.Glue.PollNativeRoutedLiftIcmpV6Replay
 import StackProofs.Top.Glue.PollNativeRoutedLiftIcmpV6Model
@@ -50,6 +51,14 @@ structure RoutedIcmpV6Post
   inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host }
     { q with owed := q.owed ++ owe, sent6Frag := fragments }
   clock : host.now = s.host.now
+  short : limit6 (wire p.val) < 2 ^ 32
+  reply : ∀ out position, action = .reply out → Accepted6 wide (wire p.val) 58 position →
+    EchoReply6 c e4 e6 r6 g4 g6 none s.host.now.val
+      (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6))
+        ⟨true, destination6 (wire p.val), source6 (wire p.val), 0⟩))
+      (wire p.val) position sg6 owe
+  silent : ∀ position, action = .discard → Accepted6 wide (wire p.val) 58 position → EchoAt6 (wire p.val) position →
+    NoEchoReply6 c e4 e6 g4 g6 (wire p.val)
 
 /-- The actual whole ICMPv6 operation preserves the routed state across all
 supported native MTUs. The result carries the unchanged IPv4 Redirect. -/
@@ -77,6 +86,8 @@ theorem native_v6_icmp_routed_taking
   rw [tail] at walk0
   have walk : (ipv6Walk Ipv6Walk.C (wire p.val)).result = .ok (.upper 58 offset.val) := walk0
   have h40 : 40 ≤ p.length := by simpa [wire_length] using wf.1
+  have short : limit6 (wire p.val) < 2 ^ 32 := by
+    rw [← limit]; exact Nat.lt_of_le_of_lt bound (by simp [U32.max, U32.numBits])
   have bounds := chainUpperAt_bounds _ _ _ _ _
     (chainUpperAt_of_walkChain_upper (v6PacketPayloadLength (wire p.val))
       (v6PayloadLength (wire p.val)) (v6Payload (wire p.val)) (v6NextHeader (wire p.val)) 6 40 true
@@ -125,7 +136,8 @@ theorem native_v6_icmp_routed_taking
       arrived := post.a, host := host', out := post.out, action := post.act, owe := post.owe
       sg6 := post.sg6, fragments := fragments'
       run := v6_icmp_clearV4 s.host post.h' now p header offset post.a decode tail post.icmp_ok
-      selected := post.route_ok, step := step, readout := post.arrival_out, inv := kept, clock := core.now }, redir⟩⟩
+      selected := post.route_ok, step := step, readout := post.arrival_out, inv := kept, clock := core.now, short := short
+      reply := post.reply, silent := post.silent }, redir⟩⟩
   · obtain ⟨empty, _⟩ := orig.e6_nil_and_v6_len_zero_of_lt_1280 (by omega)
     obtain rfl : taken6 = none := by
       cases taken6 with
@@ -143,7 +155,9 @@ theorem native_v6_icmp_routed_taking
       sg6 := none, fragments := q.sent6Frag
       run := v6_icmp_clearV4 s.host sV6.host now p header offset post.a decode tail post.icmp_ok
       selected := fun _ impossible => by cases impossible
-      step := step, readout := post.arrival_out, inv := noChange.symm ▸ inv, clock := rfl }, rfl⟩⟩
+      step := step, readout := post.arrival_out, inv := noChange.symm ▸ inv, clock := rfl, short := short
+      reply := fun out _ made => absurd made (post.noReply out)
+      silent := fun _ _ _ _ => noEchoReply6_of_lt_1280 inv.cfgOk (by omega) wf.1 addressed }, rfl⟩⟩
 
 /-- The same with nothing taken in. -/
 theorem native_v6_icmp_routed_redirect

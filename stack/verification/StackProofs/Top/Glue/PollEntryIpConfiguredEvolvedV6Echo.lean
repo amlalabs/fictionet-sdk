@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEntryIpTakenPaths
 import StackProofs.Top.Glue.PollEntryIpConfiguredPaths6
 import StackProofs.Top.Glue.PollEntryIpConfiguredPathsFit
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
+import StackProofs.Top.Glue.PollNativeEchoReply6
 import IpLayer.Lemmas.V6.Icmp.V6Echo
 import IpLayer.Top.EchoReply6
 
@@ -48,6 +49,11 @@ structure V6EchoEvolvedAnswered
     q.paths q.sent6 q.sent6Frag (wire p.val) at_.val act owe q.sent6Frag q.paths hadFrag q.pmtu6Slots
   owe_shape : ((owe = [] ∧ ∀ pr msg, act ≠ .toUpperLayer pr msg) ∨ ∃ f, owe = [f] ∧ act = .reply f.bytes)
   inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
+  reply : ∀ out, act = .reply out → EchoReply6 c e4 e6 r6 g4 g6 (redirOf s.host) s.host.now.val
+      (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6))
+        ⟨true, destination6 (wire p.val), source6 (wire p.val), 0⟩))
+      (wire p.val) at_.val sg6 owe := by intro _ h; cases h
+  silent : act = .discard → NoEchoReply6 c e4 e6 g4 g6 (wire p.val) := by intro h; cases h
 
 /-- Full postcondition of `v6.echo` on `IpEvolvedInv`. -/
 structure V6EchoEvolvedPost
@@ -127,13 +133,15 @@ theorem v6_echo_taking
       · rw [v6_if_t hlt] at hm'; cases hm'
       · rw [v6_if_f hlt] at hm'; cases hm'
     rw [ht128]; decide
+  have asker : source6 (wire p.val) = natBytes 16 h.source.val := by
+    rw [source6_eq _ (by simpa [wire_length] using h40), ← hsrc]
   have hsilent : (v6IsMulticast dst6.toNat = true ∨
       (nodeAddresses (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)).ownAnycast dst6 ∨
       src6.toNat = v6Unspecified ∨ v6IsMulticast src6.toNat = true ∨ (True ∧ src6.toNat = v6Loopback)) →
-      v6.echo mem s.host h at_ req p = ok s.host →
+      v6.echo mem s.host h at_ req p = ok s.host → NoEchoReply6 c e4 e6 g4 g6 (wire p.val) →
       ∃ h', V6EchoEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ req p hadFrag h'
         (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
-    intro hwhy hrun
+    intro hwhy hrun silent
     have hans : Answer6 (q.cfg6 (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none none)) ipChoices now.val q.paths q.sent6 q.sent6Frag
         (wire p.val) at_.val .discard [] q.sent6Frag q.paths hadFrag q.pmtu6Slots := by
       refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_, rfl, rfl, rfl⟩,
@@ -147,9 +155,10 @@ theorem v6_echo_taking
       core := hostSameCore_refl s.host, routes4 := rfl, routes6 := rfl, last6_until := rfl, limit := rfl
       outcome := Or.inl ⟨.discard, [], none, {
         route_ok := (fun _ h => by cases h), answer := hans
-        owe_shape := Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, inv := by simpa using hinv }⟩ }⟩
+        owe_shape := Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, inv := by simpa using hinv
+        silent := fun _ => silent }⟩ }⟩
   -- The reply goes from the address the request was sent to, or, for a group, from the source selected.
-  obtain ⟨found, hselect, hfrom_held, -⟩ := IpLayerRoutes.source_for6_held hinv.addr6 hinv.sixLen h.source
+  obtain ⟨found, hselect, hfrom_held, hnone_held⟩ := IpLayerRoutes.source_for6_held hinv.addr6 hinv.sixLen h.source
   have answers := echo_reply6 mem s.host h at_ req p hselect
   by_cases hs01 : ((h.source = 0#u128) || (h.source = 1#u128)) = true
   · have hs_bad : src6.toNat = v6Unspecified ∨ src6.toNat = v6Loopback := by
@@ -161,14 +170,25 @@ theorem v6_echo_taking
     exact hsilent (by rcases hs_bad with h0 | h1
                       · exact Or.inr (Or.inr (Or.inl h0))
                       · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨trivial, h1⟩))))
-      (answers.1 (ite_eq_left (by simpa using hs01)))
+      (answers.1 (ite_eq_left (by simpa using hs01))) (by
+        rw [NoEchoReply6, asker]
+        simp only [Bool.or_eq_true, decide_eq_true_eq] at hs01
+        rcases hs01 with h0 | h1
+        · rw [h0]; exact .inl (by decide)
+        · rw [h1]; exact .inr (.inl (by decide)))
   · have hs01_f : ((h.source = 0#u128) || (h.source = 1#u128)) = false := Bool.eq_false_iff.mpr hs01
     have hsrc_nz : h.source ≠ 0#u128 := fun e => by rw [e] at hs01_f; simp at hs01_f
     have hsrc_nl : h.source ≠ 1#u128 := fun e => by rw [e] at hs01_f; simp at hs01_f
     by_cases hnone : multicast6 (natBytes 16 h.destination.val) = true ∧ found = none
     · obtain ⟨hmd, rfl⟩ := hnone
       exact hsilent (Or.inl (by rw [← hdst_mc_iff]; exact hmd))
-        (answers.1 (by simp [echoReplySource6, hmd]))
+        (answers.1 (by simp [echoReplySource6, hmd])) (.inr (.inr ⟨by
+          rw [destination6_eq _ (by simpa [wire_length] using h40), ← hdst]; exact hmd, fun ⟨a, held⟩ => by
+          change (hostOf c e4 e6 g4 g6).own6 _ = true at held
+          rw [hostOf_own6, List.any_eq_true] at held
+          obtain ⟨e, entry, -⟩ := held
+          obtain ⟨hgroup, hzero, -⟩ := hinv.held6_unicast entry
+          exact hgroup (by simpa [v6IsMulticast] using hnone_held rfl e entry hzero)⟩))
     obtain ⟨own, hrun, hheld, hown_nm, hown_nl, hown_nz, hsame⟩ : ∃ own : U128,
         echoReplySource6 h found = some own ∧
         (nodeAddresses (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)).ownUnicast own.bv ∧
@@ -251,6 +271,14 @@ theorem v6_echo_taking
     have hmtu6_eq : (q.cfg6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken)).mtu6 = (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 := by
       simp [Whole.State.cfg6, hostConfigTaking, HostConfig.withLinkMtu6, hostOf, RfcFormIpReading.ipHostOf, c']
     have hecho_ok : v6.echo mem s.host h at_ req p = ok h' := hanswered h' hsend_ok
+    have hpath_lim : ∀ source : Bytes, min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6))
+        ⟨true, source, natBytes 16 h.source.val, 0⟩) = r6_pm.val + 40 := by
+      intro source
+      obtain ⟨same, run, size⟩ := payload_max6_at_evolved hinv s.host.now (fun _ => aged) h.source source 0
+      obtain rfl : same = r6_pm := Library.ok_inj (run.symm.trans hr6)
+      rw [size]
+      apply (Nat.min_eq_right ?_).symm
+      have cap := hinv.pmax.mtu6_le; have ceiling := (hostOf_mtu4_ge_576 hinv.cfgOk).2; omega
     have hreply_lim : ∀ out : Bytes, 40 ≤ out.length → v6Src out = own.val →
         v6Dst out = h.source.val → trafficClass6 out = 0 →
         min (q.cfg6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken)).mtu6 (q.paths.sendLimit (q.cfg6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken)) (Whole.key6 out)) =
@@ -259,9 +287,7 @@ theorem v6_echo_taking
       rw [hmtu6_eq, hsendLim_eq]
       have hkey : Whole.key6 out = ⟨true, natBytes 16 own.val, natBytes 16 h.source.val, 0⟩ := by
         unfold Whole.key6; rw [source6_eq out h40o, destination6_eq out h40o, hso, hdo, htco]
-      rw [hkey, hr6v]
-      apply (Nat.min_eq_right ?_).symm
-      have cap := hinv.pmax.mtu6_le; have ceiling := (hostOf_mtu4_ge_576 hinv.cfgOk).2; omega
+      rw [hkey, hpath_lim]
     have hsrc_nm : v6IsMulticast src6.toNat = false := by
       have hns := haddr.fields.src_not_multicast
       rw [source6_eq (wire p.val) (by simpa [wire_length] using h40), ← hsrc, multicast6_natBytes _ (u128_lt _)] at hns
@@ -312,6 +338,30 @@ theorem v6_echo_taking
         have hto := hsame (by rw [hdst_mc_iff]; exact Bool.eq_false_iff.mpr fun hc => hnot (Or.inl hc))
         apply BitVec.eq_of_toNat_eq
         rw [BitVec.toNat_ofNat, hfs, ← hdst_bv, hto, Nat.mod_eq_of_lt (u128_lt _)]; rfl
+    have replied : ∀ owe : List StackBoundary.Frame,
+        (owe = [] → (sg6 = none ∧ hop6Of c.gateway6 e6 h.source = none) ∨ r6_pm.val + 40 < 48 + data.length) →
+        (∀ f ∈ owe, RoutedFrame6 c e4 e6 r6 g4 g6 (redirOf s.host) s.host.now.val sg6 f ∧
+          (∃ source, Whole.key6 f.bytes = ⟨true, source, natBytes 16 h.source.val, 0⟩) ∧
+          48 + data.length ≤ r6_pm.val + 40) →
+        EchoReply6 c e4 e6 r6 g4 g6 (redirOf s.host) s.host.now.val
+          (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6))
+            ⟨true, destination6 (wire p.val), source6 (wire p.val), 0⟩))
+          (wire p.val) at_.val sg6 owe := by
+      intro owe silent owed
+      have size : 40 + (limit6 (wire p.val) - at_.val) = 48 + data.length := by
+        rw [hdata_len, List.length_drop, ← hlim]; omega
+      rw [asker, hpath_lim]
+      refine ⟨fun same => hsrc_nz (UScalar.eq_of_val_eq (natBytes16_inj _ _ (u128_lt _) (by decide)
+          (asker.symm.trans (same.trans (by decide : List.replicate 16 0 = natBytes 16 0))))), ?_, ?_, ?_, ?_⟩
+      · refine Bool.eq_false_iff.mpr fun same => hsrc_nl (UScalar.eq_of_val_eq (natBytes16_inj _ _ (u128_lt _) (by decide)
+          (asker.symm.trans ((beq_iff_eq.mp same).trans (by decide : List.replicate 15 0 ++ [1] = natBytes 16 1)))))
+      · rw [asker, addr6_natBytes]; exact hinv.longest6 h.source
+      · intro none_
+        rw [size]
+        exact (silent none_).imp (fun ⟨static, none_⟩ => ⟨static, h.source, asker, none_⟩) id
+      · intro f member
+        rw [size, asker]
+        exact owed f member
     have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hlim_eq, hcore'.now_eq]; exact hinv.limitLeNow
     cases owe with
     | none =>
@@ -344,22 +394,23 @@ theorem v6_echo_taking
           outcome := Or.inl ⟨.reply out_w, [], sg6, {
             route_ok := fun gw hgw => ⟨h.source.bv, (hroute gw hgw).2⟩
             answer := hcfg6_eq ▸ hans
-            owe_shape := Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, inv := by simpa using hinv' }⟩ }⟩
+            owe_shape := Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, inv := by simpa using hinv'
+            reply := fun _ _ => replied [] (fun _ => .inr (by omega)) (fun _ member => by cases member) }⟩ }⟩
       · obtain ⟨out_w, pk_w, off_w, hbuilt⟩ :=
           v6_build_echo_reply_witness c'.hop_limit h.source own req data hpay_u hpay_32
         have hrf := hmk_reply_for out_w pk_w off_w hbuilt.source hbuilt.destination (hbuilt.encodes _)
           hbuilt.pk_source hbuilt.pk_destination hbuilt.pk_tail hbuilt.icmp_encodes
+        have hsg_none : sg6 = none := by
+          cases hsg : sg6 with
+          | none => rfl
+          | some gw =>
+            have hne := (hroute gw hsg).1
+            have hhop_g : hop6Of gw e6 h.source = none := by
+              have hsg' : selectRoute6 r6 h.source s.host.now = some gw := hsg
+              simpa only [c', hsg', Option.getD_some] using hnh_n
+            unfold hop6Of at hhop_g; split_ifs at hhop_g
+        have hc'_eq : c' = c := by simp [c', hsg_none]
         have hnfh : ¬ ∃ hop, FirstHop (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken) q.paths (Whole.key6 out_w) hop := by
-          have hsg_none : sg6 = none := by
-            cases hsg : sg6 with
-            | none => rfl
-            | some gw =>
-              have hne := (hroute gw hsg).1
-              have hhop_g : hop6Of gw e6 h.source = none := by
-                have hsg' : selectRoute6 r6 h.source s.host.now = some gw := hsg
-                simpa only [c', hsg', Option.getD_some] using hnh_n
-              unfold hop6Of at hhop_g; split_ifs at hhop_g
-          have hc'_eq : c' = c := by simp [c', hsg_none]
           have := hbuilt.length_ge
           have hkey_w : Whole.key6 out_w = ⟨true, natBytes 16 own.val, natBytes 16 h.source.val, 0⟩ := by
             unfold Whole.key6; rw [source6_eq out_w (by omega), destination6_eq out_w (by omega),
@@ -384,7 +435,9 @@ theorem v6_echo_taking
           outcome := Or.inl ⟨.reply out_w, [], sg6, {
             route_ok := fun gw hgw => ⟨h.source.bv, (hroute gw hgw).2⟩
             answer := hcfg6_eq ▸ hans
-            owe_shape := Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, inv := by simpa using hinv' }⟩ }⟩
+            owe_shape := Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, inv := by simpa using hinv'
+            reply := fun _ _ => replied [] (fun _ => .inl ⟨hsg_none, hc'_eq ▸ hnh_n⟩)
+              (fun _ member => by cases member) }⟩ }⟩
       · exact ⟨h', {
           echo_ok := hecho_ok, core := hcore', routes4 := hr4', routes6 := hr6', last6_until := hl6u', limit := hlim_eq
           outcome := Or.inr ⟨hinv', hfull⟩ }⟩
@@ -422,7 +475,16 @@ theorem v6_echo_taking
         outcome := Or.inl ⟨.reply f.bytes, [f], sg6, {
           route_ok := fun gw hgw => ⟨h.source.bv, (hroute gw hgw).2⟩
           answer := hcfg6_eq ▸ hans
-          owe_shape := Or.inr ⟨f, rfl, rfl⟩, inv := hinv' }⟩ }⟩
+          owe_shape := Or.inr ⟨f, rfl, rfl⟩, inv := hinv'
+          reply := fun _ _ => replied [f] (fun none_ => by cases none_) fun g member => by
+            rw [List.mem_singleton.mp member]
+            have long := hsent.length_eq
+            have fits := hsent.length_le
+            refine ⟨.of_encodes hinv (hsentp.encodes (protocolConfig6 (hostOf c e4 e6 g4 g6))) hsent.dst_eq
+              hsent.owed_ok, ⟨natBytes 16 own.val, ?_⟩, by omega⟩
+            unfold Whole.key6
+            rw [source6_eq _ (by omega), destination6_eq _ (by omega), hsent.src_eq, hsent.dst_eq,
+              hsent.traffic_class_eq] }⟩ }⟩
 
 /-- The same with nothing taken in. -/
 theorem v6_echo_evolved

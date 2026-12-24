@@ -92,7 +92,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v6_quiet
   let xs : List IpEv := [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]
   have reached := atSt.of_routed_shadow_suffix (xs := xs) localRun
     (fun _ member => by obtain rfl := List.mem_singleton.mp member; exact sendEv_preservesSix)
-    atSt.inv.shadowRouted rfl rfl rfl rfl atSt.v6_entries
+    atSt.inv.shadowRouted rfl rfl rfl rfl rfl atSt.v6_entries
     (by rw [IpLayerTop.latest_append, latest_singleton_none _ _ untimed, Nat.max_zero]; exact atSt.now_eq)
     atSt.aged
     (by rw [List.flatMap_singleton, show ipNativeRoutedBelow c₀ ev = _ from readBelow]
@@ -105,6 +105,8 @@ theorem IpNativeUnifiedAt.headerRefusal_v6_quiet
         exact .cons (by simp [RfcFormIpReading.ipReading, ipSendRefusalOf_eq, reason]) .nil)
     (by rw [List.flatMap_singleton, show ipNativeRoutedDown c₀ ev = _ from readDown]
         exact .cons (by simp [RfcFormIpReading.ipReading, ipAddrOf_eq]) .nil)
+    (errorTimes4_request step (readAbove.trans rfl))
+    (.inl (unjudged_of_request (readAbove.trans rfl)))
   have timed : r.At (r.clock l now) [ev] := by
     intro e member t time
     rw [List.mem_singleton.mp member, show r.time ev = none from untimed] at time

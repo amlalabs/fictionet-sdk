@@ -58,6 +58,8 @@ structure UnifiedPrepareStagesPost
         entries { «end» := owedCount s3.host } = ok active ∧
       IpHeadFitsAt (ipMem R MB) q1 active s3.host.payload_max.2 (callNow now) s3.host.config.path_mtu_expiry_ms.2 ∧
       (callNow now = s3.host.now ∨ active.length = 0)
+  /-- Each end of an IPv6 reassembly has its reason, or its route. -/
+  explained : TimerRun c₀ st E st2
 
 
 theorem _root_.IpLayerTop.IpNativeRoutedEv.preservesSix_of_time_some
@@ -66,6 +68,34 @@ theorem _root_.IpLayerTop.IpNativeRoutedEv.preservesSix_of_time_some
   cases ev with
   | evolved e => exact IpEvolvedEv.preservesSix_of_time_some timed
   | orderedExpire4 _ _ _ | routedRedirect4 => trivial
+
+/-- A run of the timer is one over any IPv6 record with the same addresses and the same router. -/
+theorem TimerRun.lift_six {c₀ : Config} {st st' : IpEvolvedState} {es : List IpNativeRoutedEv}
+    {realSix : Whole.Six} (kept : ∀ e ∈ es, e.PreservesSix) (held : realSix.held = st.q.six.held)
+    (router : realSix.defaultRouter = st.q.six.defaultRouter) (run : TimerRun c₀ st es st') :
+    st'.q.six = st.q.six ∧ TimerRun c₀ { st with q := { st.q with six := realSix } } es
+      { st' with q := { st'.q with six := realSix } } := by
+  induction run with
+  | nil here => subst here; exact ⟨rfl, .nil rfl⟩
+  | @snoc _ a b e _ step grown =>
+    obtain ⟨same, before⟩ := grown fun x member => kept x (List.mem_append_left _ member)
+    have heldA := held.trans (congrArg Whole.Six.held same.symm)
+    have routerA := router.trans (congrArg Whole.Six.defaultRouter same.symm)
+    obtain ⟨sameB, lifted⟩ := ipNativeRoutedStep_lift_six
+      (kept e (List.mem_append_right _ (List.mem_singleton_self _))) heldA routerA step.1
+    refine ⟨sameB.trans same, before.snoc ⟨lifted, ?_⟩⟩
+    cases step.2 with
+    | clock => exact .clock ..
+    | tooBig => exact .tooBig ..
+    | end4 ends four => exact .end4 ends four
+    | end6 reason =>
+      refine .end6 ?_
+      rw [IpEvolvedState.hostConfig_withSix c₀ a realSix heldA routerA]
+      exact reason
+    | end6Over clock gateway reason =>
+      refine .end6Over clock gateway ?_
+      rw [IpEvolvedState.hostConfig_withSix c₀ a realSix heldA routerA]
+      exact reason
 
 /-- Run the routed native staging on the shadow and lift just its silent
 suffix to the same reached public state and the actual native IPv6 capacity. -/
@@ -140,7 +170,10 @@ theorem ipNativeUnifiedAt_prepare_stages
     owed_of_left := sp.owed_of_left
     some_of_owed := sp.some_of_owed
     owed_extra := sp.owed_extra
-    head_fit := ?_ }⟩
+    head_fit := ?_
+    explained := (TimerRun.lift_six
+      (fun ev member => IpNativeRoutedEv.preservesSix_of_time_some (sp.sil_E ev member).2.2.2.2)
+      hHeld hRouter (sp.explained atSt.clean6)).2 }⟩
   intro f rest hHead
   obtain ⟨ring, entries, active, owed, read, segment, fits, clock⟩ := sp.head_fit f rest hHead
   have samePmtu : post.host.pmtu6 = postSh.host.pmtu6 := congrArg (·.host.pmtu6) hShadow

@@ -903,6 +903,68 @@ fn an_ipv6_options_header_with_nine_options_is_dropped_silently() {
     }
 }
 
+/// Whether the layer hands up nothing of the packet and sends nothing about
+/// it, now and when a reassembly would have timed out: `body` comes whole
+/// after an IPv6 header with `next`, or as two fragments of `cut` and the
+/// rest.
+fn dropped_in_silence(next: u8, body: &[u8], cut: Option<usize>) -> bool {
+    let mut l = ip();
+    let quiet = match cut {
+        None => done(l.arrive(0, v6in(&v6(next, YOU6, ME6, body)))),
+        Some(cut) => {
+            let last = frag6(14, (cut / 8) as u16, false, next, &body[cut..]);
+            done(l.arrive(0, v6in(&frag6(14, 0, true, next, &body[..cut]))))
+                && drain(&mut l, 0).is_empty()
+                && done(l.arrive(0, v6in(&last)))
+        }
+    };
+    quiet && l.held().is_none() && drain(&mut l, 0).is_empty() && drain(&mut l, 60_000).is_empty()
+}
+
+/// A Destination Options header longer than the packet, an option longer
+/// than its header, and an unknown option of action 01 end the packet with
+/// no message. RFC 8200 section 4.2: "01 - discard the packet"; Linux's
+/// `ipv6_destopt_rcv` and `ip6_parse_tlv` free the other two and send
+/// nothing.
+#[test]
+fn ipv6_options_that_end_the_packet_in_silence() {
+    let datagram = |header: [u8; 8]| [&header[..], &[0; 16]].concat();
+    let past_the_packet = [17, 5, 1, 4, 0, 0, 0, 0];
+    let past_the_header = datagram([17, 0, 1, 20, 0, 0, 0, 0]);
+    let discard = datagram([17, 0, 0x5e, 4, 0, 0, 0, 0]);
+    assert!(dropped_in_silence(60, &past_the_packet, None));
+    for body in [&past_the_header, &discard] {
+        assert!(dropped_in_silence(60, body, None), "whole {body:?}");
+        assert!(
+            dropped_in_silence(60, body, Some(16)),
+            "in fragments {body:?}"
+        );
+    }
+    let answered = datagram([17, 0, 0x80, 4, 0, 0, 0, 0]);
+    let skipped = datagram([17, 0, 0x1e, 4, 0, 0, 0, 0]);
+    for cut in [None, Some(16)] {
+        assert!(!dropped_in_silence(60, &answered, cut), "10 is answered");
+        assert!(!dropped_in_silence(60, &skipped, cut), "00 goes up");
+    }
+}
+
+/// A packet put together from fragments may hold another Fragment header.
+/// One of its first fragment, with more to come, is dropped: nothing goes
+/// up, nothing is sent, and no reassembly is left open.
+#[test]
+fn a_completed_ipv6_packet_that_is_a_fragment_is_dropped_in_silence() {
+    let inner = |more: u8| [&[17, 0, 0, more, 0, 0, 0, 9][..], &[0; 16]].concat();
+    assert!(dropped_in_silence(44, &inner(1), Some(16)));
+    assert!(
+        !dropped_in_silence(44, &inner(1), None),
+        "whole, it is kept"
+    );
+    assert!(
+        !dropped_in_silence(44, &inner(0), Some(16)),
+        "atomic, it goes up"
+    );
+}
+
 #[test]
 fn an_icmp_error_goes_up_to_the_transport_it_quotes() {
     let mut l = ip();

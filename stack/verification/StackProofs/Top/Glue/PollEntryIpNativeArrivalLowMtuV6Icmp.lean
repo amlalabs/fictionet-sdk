@@ -153,6 +153,7 @@ structure V6IcmpNativeLowOut
     | .Done => out = .none
     | .Up u => ReadUp6 u (.upward out)
     | .Held | .Refused _ => False)
+  noReply : ∀ out, act ≠ .reply out := by intro _ h; cases h
 
 /-- Low-MTU (`c.mtu.val < 1280`) `v6.icmp` specification directly on
 `IpNativeEvolvedInv`: every accepted destination is multicast and the host has

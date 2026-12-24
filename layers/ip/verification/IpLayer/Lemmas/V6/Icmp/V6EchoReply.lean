@@ -1,4 +1,4 @@
-import IpLayer.Top.Join.RefusedOwedOnly
+import IpLayer.Top.Join.OwedSameLimit4
 import IpLayer.Lemmas.Arrive.HostMoves
 import IpLayer.Lemmas.V6.Base.ForUs6Loop
 
@@ -90,8 +90,8 @@ theorem v6_echo_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hd : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (request : fictionet_proto_ip.icmp.Echo) (p : Slice U8) :
     v6.echo mem h hd at_ request p =
-      Std.bind (v6.echo mem h hd at_ request p) (fun r => ok (withOwed h (hostOwed r))) := by
+      Std.bind (v6.echo mem h hd at_ request p) (fun r => ok (withOwedSameLimit4 h r)) := by
   unfold v6.echo
-  frame_steps closing (v6_send_owed _ _ _ _ _ _)
+  frame_steps closing (v6_send_same_limit4 _ _ _ _ _ _)
 
 end IpLayerMoves

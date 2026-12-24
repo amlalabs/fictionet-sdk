@@ -44,6 +44,12 @@ def DroppedFirst6 (cfg : HostConfig) (q : Whole.State) (p : Bytes) (position : N
   (piece6 p (limit6 p) position).bytes = [] ∨ 128 < position ∨
     q.reassembly_data4.getD (cfg.emtu6 - 40) < (piece6 p (limit6 p) position).finish
 
+/-- What `v6.gather` has checked of a fragment it keeps: nothing drops it first (`DroppedFirst6`), and its
+datagram has a reassembly or a slot is free. -/
+structure Kept6 (cfg : HostConfig) (q : Whole.State) (p : Bytes) (position : Nat) : Prop where
+  first : ¬ DroppedFirst6 cfg q p position
+  place : (∃ r, (datagramKey6 p position, r) ∈ q.reasm) ∨ q.reasm.length < q.slots
+
 /-- The packet is no whole IPv6 fragment addressed to this host: it has an error, is for another host, its
 headers do not end at a Fragment header, or one of them breaks the limits on options. -/
 def NoFragment6 (cfg : HostConfig) (p : Bytes) : Prop :=
@@ -63,19 +69,15 @@ theorem NoFragment6.of_refusal {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} 
   | _ => exact .inl ⟨_, (ipv6HasError_hostOf c e4 e6 g4 g6 p _).mpr raw⟩
 
 /-- The same, of the data and the first octet that `v6.gather` reads. -/
-theorem DroppedFirst6.of_read {cfg : HostConfig} {q : Whole.State} {room : Usize} {p : Bytes} {position : Nat}
+theorem droppedFirst6_iff_read {cfg : HostConfig} {q : Whole.State} {room : Usize} {p : Bytes} {position : Nat}
     {data : Slice U8} {start : Usize}
     (holds : q.reassembly_data4 = some room.val)
     (piece : wire data.val = slice p (position + 8) (limit6 p - (position + 8)))
-    (first : start.val = 8 * fragOffset p position)
-    (why : data.length = 0 ∨ 128 < position ∨ room.val < start.val + data.length) :
-    DroppedFirst6 cfg q p position := by
+    (first : start.val = 8 * fragOffset p position) :
+    DroppedFirst6 cfg q p position ↔ data.length = 0 ∨ 128 < position ∨ room.val < start.val + data.length := by
   have size : (slice p (position + 8) (limit6 p - (position + 8))).length = data.length := by
     rw [← piece, wire_length]
-  rcases why with empty | far | long
-  · exact .inl (List.eq_nil_of_length_eq_zero (size.trans empty))
-  · exact .inr (.inl far)
-  · exact .inr (.inr (by simpa only [holds, Option.getD_some, piece6, Fragment.finish, size, ← first] using long))
+  simp only [DroppedFirst6, ← List.length_eq_zero_iff, holds, Option.getD_some, piece6, Fragment.finish, size, ← first]
 
 /-- The rule names each reason of `DroppedFirst6`. -/
 theorem DroppedFirst6.fragDrop6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
@@ -138,14 +140,14 @@ theorem v6_gather_after_expire {now eff : U64} (cast : fictionet_interface_packe
         (by show from_.val ≤ header.end.val; omega) inside)
     have reads : FragmentReads6 p header offset f start from_ data := ⟨read, start_run, from_run, data_run⟩
     by_cases why : data.length = 0 ∨ 128 < offset.val ∨ s.reasm.data_max.val < start.val + data.length
-    · refine .inl ⟨.of_read holds ?_ ?_ why, v6_gather_drop now reads why⟩
+    · refine .inl ⟨(droppedFirst6_iff_read holds ?_ ?_).2 why, v6_gather_drop now reads why⟩
       · rw [data_val, ← stop]; dsimp only; rw [from_val]; unfold slice List.slice; simp [wire_take, wire_drop]
       · rw [start_val, U16.cast_Usize_val_eq, offset_]; exact Nat.mul_comm _ 8
     · refine .inr fun after run => ?_
       rw [v6_gather_ended reads (by omega) (by omega) (by omega) clock clock1 room first again]; exact run
 
 #print axioms keyOf_fragmentKey6
-#print axioms DroppedFirst6.of_read
+#print axioms droppedFirst6_iff_read
 #print axioms v6_gather_after_expire
 
 end StackGlue.Poll

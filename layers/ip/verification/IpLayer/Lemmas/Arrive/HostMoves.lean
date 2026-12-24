@@ -29,20 +29,23 @@ abbrev hostSettings (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
     (h.groups4, h.groups4_len), (h.groups6, h.groups6_len), h.six, h.ident4)
 
 /-- What a call at `now` that is no setting and no report of the link may do to a host: its settings stay, its clock goes on
-to `now` at most, and the last IPv6 route stays or is cleared. -/
+to `now` at most, the last IPv6 route stays or is cleared, and no error counts in the limit on the rate of
+IPv4 errors. -/
 structure HostMoves (now : U64) (h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   settings : hostSettings h' = hostSettings h
   clock : h.now.val ≤ h'.now.val
   late : h'.now.val ≤ max h.now.val now.val
   last6 : (h'.last6 = h.last6 ∧ h'.last6_until = h.last6_until) ∨
     (h'.last6 = (0#u128, 0#u128, none) ∧ h'.last6_until = core.num.U64.MAX)
+  limit4 : h'.limit4 = h.limit4
 
 namespace HostMoves
 variable {now : U64} {a b c h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 theorem same (settings : hostSettings h' = hostSettings h) (clock : h'.now = h.now)
-    (last6 : h'.last6 = h.last6 ∧ h'.last6_until = h.last6_until) : HostMoves now h h' :=
-  ⟨settings, by rw [clock], by rw [clock]; omega, .inl last6⟩
+    (last6 : h'.last6 = h.last6 ∧ h'.last6_until = h.last6_until)
+    (limit4 : h'.limit4 = h.limit4 := by rfl) : HostMoves now h h' :=
+  ⟨settings, by rw [clock], by rw [clock]; omega, .inl last6, limit4⟩
 
 theorem refl (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : HostMoves now h h :=
   same rfl rfl ⟨rfl, rfl⟩
@@ -57,6 +60,7 @@ theorem trans (first : HostMoves now a b) (next : HostMoves now b c) : HostMoves
       · exact .inl ⟨l.trans l', u.trans u'⟩
       · exact .inr ⟨l.trans l', u.trans u'⟩
     · exact .inr cleared
+  limit4 := next.limit4.trans first.limit4
 
 theorem at_time {t : U64} (moves : HostMoves t h h') (le : t.val ≤ max h.now.val now.val) :
     HostMoves now h h' :=
@@ -64,10 +68,10 @@ theorem at_time {t : U64} (moves : HostMoves t h h') (le : t.val ≤ max h.now.v
 
 theorem to_clock {t : U64} (from_ : h.now.val ≤ t.val) (le : t.val ≤ max h.now.val now.val) :
     HostMoves now h { h with now := t } :=
-  ⟨rfl, from_, le, .inl ⟨rfl, rfl⟩⟩
+  ⟨rfl, from_, le, .inl ⟨rfl, rfl⟩, rfl⟩
 
 theorem of_owed {x : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)}
-    (frame : x = Std.bind x (fun r => ok (withOwed h (hostOwed r)))) (ran : x = ok h') :
+    (frame : x = Std.bind x (fun r => ok (withOwedSameLimit4 h r))) (ran : x = ok h') :
     HostMoves now h h' := by
   rw [ran, Std.bind_ok, ok.injEq] at frame
   rw [frame]; exact same rfl rfl ⟨rfl, rfl⟩

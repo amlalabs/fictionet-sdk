@@ -93,6 +93,7 @@ theorem v6_gather_marked_taking
     (hq1_eq : q1 = { q with reasm := qrRest ++ [(k, r_next)] })
     (hqrRest_eq : qrRest = q.reasm.filter (fun e => decide (e.1 ≠ kr)))
     (hqr1_pw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1))
+    (kept : Kept6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) q (wire p.val) at_f.val)
     (hstep1 : (¬ ∃ n z', Finished r_next n z') → Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) ipChoices q (.frag6 t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val h.field.val) q1)
     (hstep1_held : (∃ n z', Finished r_next n z') → Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) ipChoices q (.frag6 t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val h.field.val) { q1 with held := some k })
     (hqbase_zok : ∀ z, q_base.zero = some z → V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)) z)
@@ -255,15 +256,15 @@ theorem v6_gather_marked_taking
     rcases hgf.outcome with ⟨rfl, hrest⟩ | ⟨rfl, ⟨hhd⟩, hs4'⟩
     · rcases hrest with ⟨hinv', hinv6', hunf', hs4'⟩ | ⟨hfin, ag, qa, ev2, sg6, q2, hag, hsilent⟩
       · exact fin ⟨.Done, s', hr, Or.inr (Or.inr (Or.inl ⟨rfl, hnow', hgf.core, hgf.routes4, hgf.routes6, hgf.last6_until,
-          q1, hstep1 (by rw [hrnext_eq]; exact hunf'), Or.inl ⟨hinv', hinv6', hs4'⟩⟩))⟩
+          q1, hstep1 (by rw [hrnext_eq]; exact hunf'), kept, Or.inl ⟨hinv', hinv6', hs4'⟩⟩))⟩
       · exact fin ⟨.Done, s', hr, Or.inr (Or.inr (Or.inl ⟨rfl, hnow', hgf.core, hgf.routes4, hgf.routes6, hgf.last6_until,
-          { q1 with held := some k }, hstep1_held (by rw [hrnext_eq]; exact hfin),
+          { q1 with held := some k }, hstep1_held (by rw [hrnext_eq]; exact hfin), kept,
           Or.inr ⟨ag, qa, ev2, sg6, q2, hag, hsilent⟩⟩))⟩
     · have hk_eq : hhd.k = k := (Option.some.inj hhd.heldEq).symm
       have hmem_hhd : (k, hhd.r) ∈ q1.reasm := by have hm := hhd.memQ; dsimp only at hm; rw [hk_eq] at hm; exact hm
       have hr_eq : hhd.r = r_next := pairwise_unique_val hqr1_pw hmem_hhd (by rw [hq1_eq]; exact List.mem_append_right _ List.mem_cons_self)
       exact fin ⟨.Held, s', hr, Or.inr (Or.inr (Or.inr ⟨rfl, hnow', hgf.core, hgf.routes4, hgf.routes6, hgf.last6_until,
-        { q1 with held := some k }, hstep1_held ⟨hhd.n, hhd.z, by rw [← hr_eq]; exact hhd.finished⟩,
+        { q1 with held := some k }, hstep1_held ⟨hhd.n, hhd.z, by rw [← hr_eq]; exact hhd.finished⟩, kept,
         ⟨hhd⟩, hs4'⟩))⟩
   by_cases hfirst0 : startU = 0#usize ∧ (ss0.val[atIdx.val]'hvl0).head = 0#usize
   · obtain ⟨hstart0, hhd0_u⟩ := hfirst0

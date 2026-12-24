@@ -19,6 +19,13 @@ namespace IpLayerExpire
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
+/-- A table that took in one more reassembly had a slot free for it. -/
+theorem slot_was_free {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : List (Key × Reassembly)} {e : Key × Reassembly}
+    (after : ReasmInv mem cfg r (q ++ [e])) : q.length < r.count.val := by
+  have := reasm_length_le after
+  rwa [List.length_append, List.length_singleton] at this
+
 /-- With no reassembly of `k` left and every slot in use, `k` had none before the expiry either, since the slot of
 one that ended is free. So none at all is left past its deadline. -/
 theorem full_none_due {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
@@ -103,10 +110,11 @@ theorem frag6_no_slot {cfg : HostConfig} {ch : Choices} {q : Whole.State} {now :
       ((∀ r, (Key.v6 (source6 p) (destination6 p) (fragId p position), r) ∉ q.reasm) ∧
         q.slots ≤ q.reasm.length ∧ ∀ e ∈ q.reasm, now < e.2.deadline)) :
     Whole.Step cfg ch q (.dropFull6 now p group) q ∨
+      (∃ r, (Key.v6 (source6 p) (destination6 p) (fragId p position), r) ∈ q.reasm) ∧
       ∃ entries, (∀ e, e ∈ entries ↔ e ∈ q.reasm) ∧ (entries.Pairwise fun a b => a.1 ≠ b.1) ∧
         Whole.Step cfg ch q (.frag6 now p group position field) { q with reasm := entries } := by
   rcases no_slot with ⟨r, held, abandoned⟩ | ⟨absent, full, before⟩
-  · refine Or.inr ⟨_, mem_moved_last held distinct,
+  · refine Or.inr ⟨⟨r, held⟩, _, mem_moved_last held distinct,
       pairwise_append_fresh (pairwise_filter distinct _) _ r fun _ there => by
         simpa using (List.mem_filter.mp there).2, StepFrag6Facts.step (r' := r) ?_⟩
     exact

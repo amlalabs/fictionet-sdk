@@ -3,7 +3,7 @@ import IpLayer.Lemmas.V6.Field.DecodeFragmentProps
 import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
 import IpLayer.Lemmas.SpecFields.Ipv6Codec
 import IpLayer.Lemmas.Arrive.HostMoves
-import IpLayer.Top.Join.RefusedOwedOnly
+import IpLayer.Top.Join.OwedSameLimit4
 
 /-! # IPv6 ICMPv6 send, report, and Parameter Problem (`v6.send`, `v6.report`, `v6.parameter`)
 
@@ -488,8 +488,8 @@ theorem v6_parameter_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cast : fictionet_interface_packets.LinkCast)
     (p : Slice U8) (problem : v6.Problem) :
     v6.parameter mem h now cast p problem =
-      Std.bind (v6.parameter mem h now cast p problem) (fun r => ok (withOwed h (hostOwed r))) := by
+      Std.bind (v6.parameter mem h now cast p problem) (fun r => ok (withOwedSameLimit4 h r)) := by
   unfold v6.parameter
-  frame_steps closing (v6_report_owed _ _ _ _ _ _)
+  frame_steps closing (v6_report_same_limit4 _ _ _ _ _ _)
 
 end IpLayerMoves

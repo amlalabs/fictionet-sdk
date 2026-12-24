@@ -192,18 +192,20 @@ def FragBody6Native
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
     (s' : StackDriven.IpState R MB) : Prop :=
-  (a = .Done ∧ s' = s ∧
+  (a = .Done ∧ s' = s ∧ DroppedFirst6 (hostOf c e4 e6 g4 g6) q (wire p.val) at_f.val ∧
     Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (IpLayerV4.castOf cast != .unicast) .none) q) ∨
   (a = .Done ∧ s' = { s with host := { s.host with now := eff } } ∧ s'.host.now.val = t ∧
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q ∧
     Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropFull6 t (wire p.val) (IpLayerV4.castOf cast != .unicast)) q) ∨
   (a = .Done ∧ s'.host = { s.host with now := eff } ∧ s'.host.now.val = t ∧
     ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag6 t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val field) q1 ∧
+      Kept6 (hostOf c e4 e6 g4 g6) q (wire p.val) at_f.val ∧
       ((IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm) ∨
        (∃ ag qa ev2 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ev2 ∧
          SilentStep6Native c e4 e6 r4 r6 g4 g6 t s' qa ev2 q2))) ∨
   (a = .Held ∧ s'.host = { s.host with now := eff } ∧ s'.host.now.val = t ∧
     ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag6 t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val field) q1 ∧
+      Kept6 (hostOf c e4 e6 g4 g6) q (wire p.val) at_f.val ∧
       Nonempty (V6HeldNative c e4 e6 r4 r6 g4 g6 s' q1))
 
 /-- Full postcondition of low-MTU `v6.gather` on `IpNativeEvolvedInv`. -/
@@ -518,6 +520,7 @@ theorem v6_gather_abandoned_overlap_native
     (hmatch0 : SlotMatches rCfg r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0) (keyOf key) q_base)
     (g : Fragment) (hinv6_rest : ReasmV6Inv (hostOf c e4 e6 g4 g6) qrRest)
     (r_next : Reassembly) (hnext_abandoned : r_next = { q_base with abandoned := true })
+    (kept : Kept6 (hostOf c e4 e6 g4 g6) q (wire p.val) at_f.val)
     (hstep1 : (¬ ∃ n z, Finished r_next n z) →
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag6 t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val h.field.val)
         { q with reasm := qrRest ++ [(k, r_next)] })
@@ -606,7 +609,7 @@ theorem v6_gather_abandoned_overlap_native
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpair
       rw [hnext_abandoned]; exact ⟨hqbase_zok, hqbase_pos, hqbase_key⟩
   exact fin ⟨.Done, { s with host := host_eff, reasm := r4' }, overlap_run r4' habandon_post.ok_eq,
-    Or.inr (Or.inr (Or.inl ⟨rfl, rfl, heff_val, q1, hstep1 hnfin_next, Or.inl ⟨hinv4, hinv6_4⟩⟩))⟩
+    Or.inr (Or.inr (Or.inl ⟨rfl, rfl, heff_val, q1, hstep1 hnfin_next, kept, Or.inl ⟨hinv4, hinv6_4⟩⟩))⟩
 
 end NativeArrivalLowMtuV6GatherHelpers
 

@@ -61,6 +61,8 @@ structure ExpireKey4RoutedPost
   paths_eq : q0.paths = st.q.paths
   redir_eq : redirOf s1.host = redirOf s.host
   reasm_subset : ∀ e ∈ q0.reasm, e ∈ st.q.reasm
+  /-- Each end of an IPv6 reassembly has its reason, or its route. -/
+  explained : IpNativeStaticRoutes6Clean r6 st.q.paths → TimerRun c₀ st pre { st with q := q0 }
 
 /-- Native `Ip.expire_key` on any `.V4` key in `IpNativeRoutedInv` across all
 `68..65535` device MTUs. -/
@@ -106,7 +108,7 @@ theorem expire_key4_routed
         inv := hinv, v6_entries := hinv6
         count := rfl, data_max := rfl, holding := rfl, now_ge := le_refl _, now_le := heff_ge
         limit_last := fun _ => rfl, sent4 := rfl, aged_eq := rfl, paths_eq := rfl, redir_eq := rfl
-        reasm_subset := fun _ h => h }⟩
+        reasm_subset := fun _ h => h, explained := fun _ => .nil rfl }⟩
     | true =>
       obtain ⟨hsl_act, hdead_le⟩ := hexp.expired_iff.mp rfl
       have hv4' : (ss.val[idx.val]'hvl').key.version = .V4 := by rw [hkey]; exact hv4
@@ -132,7 +134,10 @@ theorem expire_key4_routed
         now_ge := by rw [hend.now_eq]; exact heff_ge, now_le := by rw [hend.now_eq]
         limit_last := fun _ => hend.limit_last, sent4 := rfl, aged_eq := rfl, paths_eq := rfl
         redir_eq := hend.redir_eq
-        reasm_subset := fun _ he => (List.mem_filter.mp he).1 }⟩
+        reasm_subset := fun _ he => (List.mem_filter.mp he).1
+        explained := fun _ => (Machines.Rfc.Runs.nil (init := (· = st)) rfl).snoc (log := [])
+          ⟨by have hst := hend.step; rw [hqr'_eq] at hst; exact hst,
+            .end4 hend.ends fun _ _ _ => by unfold keyOf; rw [hv4']; exact nofun⟩ }⟩
   · have absent := hfind.missing (UScalar.eq_of_val_eq (Nat.le_antisymm hfind.le_count (Nat.le_of_not_lt hlt)))
     obtain ⟨s1, st1, pre, all⟩ := ipNativeRoutedInv_expire eff hmtu0 hAny hHost hA4 hR4Eq hR6Eq hinv hinv6 hns hunf
       heff_ge heff_lt
@@ -149,7 +154,8 @@ theorem expire_key4_routed
       limit_last := all.swept.limit_of_noSweep6 absent
       sent4 := all.swept.sent4, aged_eq := all.sameMeta.2.2.2.2.2.1, paths_eq := all.sameMeta.2.2.2.2.2.2
       redir_eq := all.redir_eq
-      reasm_subset := all.swept.reasm_subset }⟩
+      reasm_subset := all.swept.reasm_subset
+      explained := fun clean => all.swept.settings ▸ all.explained clean }⟩
 
 #print axioms expire_key4_routed
 

@@ -456,6 +456,15 @@ private theorem reasm_walkChain_upper_soft_only (cfg : Ipv6Config) (pl : Nat) :
     · rw [v6_if_t hrec] at he; cases he
     · rw [v6_if_f hrec] at hres; cases hres
 
+/-- When the walk ends at an upper layer, the errors beside it are ones the host passes over. -/
+theorem soft_of_upper (b : Bytes) (pr at_ : Nat) (upper : (ipv6Walk Ipv6Walk.C b).result = .ok (.upper pr at_)) :
+    ∀ e ∈ (ipv6Walk Ipv6Walk.C b).soft, PassedOver e := by
+  unfold ipv6Walk at upper ⊢
+  split_ifs at upper ⊢
+  · dsimp only at upper
+    split at upper <;> cases upper
+  · exact reasm_walkChain_upper_soft_only _ _ _ _ _ _ _ _ _ _ _ (le_refl _) upper
+
 /-- A packet whose Hop-by-Hop header should carry its Payload Length and does not: the RFC walk ends in
 an error or a discard. -/
 theorem walk_of_missing_jumbo (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (b : Bytes)

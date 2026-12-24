@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpTakenError
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
+import StackProofs.Top.Glue.PollNativeQuietError6
+import StackProofs.Top.Glue.PollNativeOwedHop6
 import IpLayer.Step.V6.Icmp
 
 /-! Unconditional `v6.refused` directly on `IpEvolvedInv` with arbitrary live
@@ -44,6 +46,12 @@ structure V6RefusedEvolvedPost
   core : HostSameCore s.host h'
   reasm_eq : q'.reasm = q.reasm
   aged_eq : q'.aged = q.aged
+  /-- With no message owed about a datagram of a transport, one of the five reasons holds. -/
+  silent : owe = none → ∀ pr pos, Accepted6 wide (wire p.val) pr pos → pr ≠ 50 → pr ≠ 51 → pr ≠ 58 →
+    QuietError6 (hostOf c e4 e6 g4 g6) r4 r6 q now.val (wire p.val) (IpLayerV4.castOf cast != .unicast)
+  /-- The message owed goes over the longest static route to its destination. -/
+  routed : ∀ f, owe = some f →
+    RoutedFrame6 c e4 e6 r6 g4 g6 (redirOf s.host) s.host.now.val sg6 f
 
 /-- With nothing taken in, the step is one of the configured host. -/
 theorem V6RefusedEvolvedPost.step
@@ -86,10 +94,13 @@ theorem v6_refused_taking
       (hl6u' : h'.last6_until = s.host.last6_until)
       (hlast : h'.limit.last.val ≤ max s.host.limit.last.val now.val)
       (howes' : Owes mem h'.icmp q.owed) (hcnt' : h'.icmp.count = s.host.icmp.count)
-      (hsz' : h'.icmp.size = s.host.icmp.size) (hlim' : LimitInv h'.limit q.errors6),
+      (hsz' : h'.icmp.size = s.host.icmp.size) (hlim' : LimitInv h'.limit q.errors6)
+      (hquiet : ∀ pr pos, Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) pr pos →
+        pr ≠ 50 → pr ≠ 51 → pr ≠ 58 →
+        QuietError6 (hostOf c e4 e6 g4 g6) r4 r6 q now.val (wire p.val) (IpLayerV4.castOf cast != .unicast)),
       ∃ h'_ owe sg6 q', V6RefusedEvolvedPost c e4 e6 r4 r6 g4 g6 s q now cast p why h'_ owe sg6 q'
         (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
-    intro h' hrf hcore' hr4' hr6' hl6u' hlast howes' hcnt' hsz' hlim'
+    intro h' hrf hcore' hr4' hr6' hl6u' hlast howes' hcnt' hsz' hlim' hquiet
     have hhb : HandBack6From (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (hostOf c e4 e6 g4 g6) ipChoices now.val q.errors6 (wire p.val)
         (IpLayerV4.castOf cast != .unicast) hb none := by
       refine ⟨pr0, pos0, hacc0, ?_⟩
@@ -110,12 +121,18 @@ theorem v6_refused_taking
     have hinv' := ipEvolvedInv_of_hostSameCore hinv h' hcore' hr4' hr6' hl6u' rfl howes' hcnt' hsz' hinv.owedWire hlim' hlimNow'
     exact ⟨h', none, none, q, {
       refused_ok := hrf, route_ok := (fun _ h => by cases h), takes := hstep, inv := hinv', core := hcore',
-      reasm_eq := rfl, aged_eq := rfl }⟩
+      reasm_eq := rfl, aged_eq := rfl, silent := fun _ => hquiet, routed := (fun _ none => by cases none) }⟩
+  have decodes {pr pos : Nat} (acc : Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) pr pos)
+      (esp : pr ≠ 50) (ah : pr ≠ 51) :=
+    accepted6_decodes p ((accepted6_withTaken6 (c' := c) acc.2.1 rfl).2 acc) esp ah
   obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
   cases dec with
   | Err _ =>
     exact hnone_ok s.host (by unfold v6.refused; exact v6_step_bind hdec_ok rfl)
       (hostSameCore_refl s.host) rfl rfl rfl (le_max_left _ _) hinv.owed rfl rfl hinv.limit
+      (fun _ _ acc esp ah _ => by
+        obtain ⟨_, _, _, run, -, -⟩ := decodes acc esp ah
+        cases Library.ok_inj (hdec_ok.symm.trans run))
   | Ok h =>
     obtain ⟨m, hmean, hmtail, hend_eq, _, _, hlim⟩ := hdec_spec
     have hend_eq' : h.end.val = 40 + v6PacketPayloadLength (wire p.val) := hend_eq
@@ -123,10 +140,19 @@ theorem v6_refused_taking
     | Ipsec _ _ | NoNext _ | Fragment _ =>
       exact hnone_ok s.host (by unfold v6.refused; exact v6_step_bind hdec_ok (by dsimp only; rw [htl]))
         (hostSameCore_refl s.host) rfl rfl rfl (le_max_left _ _) hinv.owed rfl rfl hinv.limit
+        (fun _ _ acc esp ah _ => by
+          obtain ⟨_, _, _, run, tail, -⟩ := decodes acc esp ah
+          cases Library.ok_inj (hdec_ok.symm.trans run)
+          cases htl.symm.trans tail)
     | Upper pr at_ =>
       by_cases h58 : pr = v6.ICMP6
       · exact hnone_ok s.host (by unfold v6.refused; exact v6_step_bind hdec_ok (by dsimp only; rw [htl]; dsimp only; rw [v6_if_t h58]))
           (hostSameCore_refl s.host) rfl rfl rfl (le_max_left _ _) hinv.owed rfl rfl hinv.limit
+          (fun _ _ acc esp ah other => by
+            obtain ⟨_, _, _, run, tail, same⟩ := decodes acc esp ah
+            cases Library.ok_inj (hdec_ok.symm.trans run)
+            cases htl.symm.trans tail
+            exact absurd (same.symm.trans (by rw [h58]; unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; rfl)) other)
       · have hv6icmp : v6.ICMP6 = 58#u8 := by unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; rfl
         have hne58 : pr.val ≠ 58 := fun e => h58 (UScalar.eq_of_val_eq (by rw [hv6icmp]; exact e))
         have hcond : (wire p.val).length ≥ 40 ∧ (wire p.val).length ≥ 40 + v6PacketPayloadLength (wire p.val) ∧
@@ -226,14 +252,31 @@ theorem v6_refused_taking
         cases owe with
         | none =>
           exact hnone_ok h' href_eq hcore' hr4' hr6' hl6u' hlast (by simpa using howes') hcnt' hsz' (by simpa using hlim')
+            (fun _ _ _ _ _ _ => .of_report hinv hnow_eq hcond.1 (cast := cast) (by
+              rw [hinv_src, hinv_dst] at hpost
+              rcases hpost with h | h | h | ⟨h, -⟩ | ⟨h, -⟩ | ⟨src_, value, none, -⟩ | ⟨h, -⟩ | h
+              · exact .inl h
+              · exact .inr (.inl h)
+              · exact .inr (.inr (.inl h))
+              · exact .inr (.inr (.inr (.inl h)))
+              · exact .inr (.inr (.inr (.inr (.inl h))))
+              · have same : src_ = ⟨BitVec.ofNat 128 (v6Src (wire p.val))⟩ := UScalar.eq_of_val_eq
+                  (value.trans (Nat.mod_eq_of_lt (IpLayerWire.beNat_lt _ 8 16)).symm)
+                rw [same] at none
+                exact .inr (.inr (.inr (.inr (.inr (.inl none)))))
+              · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl h))))))
+              · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr h))))))))
         | some f =>
           let srcU : U128 := ⟨BitVec.ofNat 128 (v6Src (wire inv.val))⟩
           let sg6 := selectRoute6 r6 srcU s.host.now
           let c' := { c with gateway6 := sg6.getD c.gateway6 }
           have hcfg_eq : hostOf c' e4 e6 g4 g6 = hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6 :=
             hostConfigWithStatic_v6_eq c e4 e6 g4 g6 sg6 (fun gw hgw => (hroute gw hgw).1)
-          obtain ⟨hs_nz, hs_nl, hs_nm, hallow, hrl', _, hflen, hftos, hftc, hfdst_f, _, hsrc_a,
+          obtain ⟨hs_nz, hs_nl, hs_nm, hallow, hrl', _, hflen, hftos, hftc, hfdst_f, howed, hsrc_a,
             pk, x, hx_eq, henc, hmay, _, htail, hi_enc⟩ := hpost
+          have hrouted : RoutedFrame6 c e4 e6 r6 g4 g6 (redirOf s.host) s.host.now.val sg6 f :=
+            .of_encodes hinv (henc Ipv6Walk.C (fun _ => rfl)) (hfdst_f.trans
+              (Nat.mod_eq_of_lt (IpLayerWire.beNat_lt _ 8 16)).symm) howed
           rw [hinv_src] at hs_nz hs_nl hs_nm hfdst_f
           rw [hinv_dst] at hallow hsrc_a
           replace hsrc_a := icmp6SourceAddress_taking (taken := taken) (fun _ => rfl) fits.unicast hsrc_a
@@ -308,7 +351,9 @@ theorem v6_refused_taking
               takes := by
                 change TakenStep (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) taken) _ _ _ _ _
                 rw [← hcfg_eq]; exact ⟨Or.inl hhb, rfl⟩
-              inv := hinv', core := hcore', reasm_eq := rfl, aged_eq := rfl }⟩
+              inv := hinv', core := hcore', reasm_eq := rfl, aged_eq := rfl
+              silent := (fun empty => by cases empty)
+              routed := fun _ same => by cases same; exact hrouted }⟩
           | Port =>
             dsimp only [err_msg] at hx_eq
             have hmean_p : ipv6Meaning (protocolConfig6 (hostOf c' e4 e6 g4 g6)) (wire p.val) = some m := by
@@ -334,7 +379,9 @@ theorem v6_refused_taking
               takes := by
                 change TakenStep (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) taken) _ _ _ _ _
                 rw [← hcfg_eq]; exact ⟨Or.inl hhb, rfl⟩
-              inv := hinv', core := hcore', reasm_eq := rfl, aged_eq := rfl }⟩
+              inv := hinv', core := hcore', reasm_eq := rfl, aged_eq := rfl
+              silent := (fun empty => by cases empty)
+              routed := fun _ same => by cases same; exact hrouted }⟩
 
 /-- The same with nothing taken in. -/
 theorem v6_refused_evolved

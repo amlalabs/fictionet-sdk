@@ -109,6 +109,13 @@ structure V6IcmpEvolvedOut
   limit : h'.limit = s.host.limit
   reasm_eq : q'.reasm = q.reasm
   aged_eq : q'.aged = q.aged
+  reply : ∀ out position, act = .reply out → Accepted6 wide (wire p.val) 58 position →
+    EchoReply6 c e4 e6 r6 g4 g6 (redirOf s.host) s.host.now.val
+      (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6))
+        ⟨true, destination6 (wire p.val), source6 (wire p.val), 0⟩))
+      (wire p.val) position sg6 owe := by intro _ _ h; cases h
+  silent : ∀ position, act = .discard → Accepted6 wide (wire p.val) 58 position → EchoAt6 (wire p.val) position →
+    NoEchoReply6 c e4 e6 g4 g6 (wire p.val) := by intro _ h; cases h
 
 theorem v6_icmp_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -158,9 +165,17 @@ theorem v6_icmp_taking
     exact ⟨{
       a := .Done, h' := s.host, out := .none, act := .discard, owe := [], sg6 := none, q' := q
       icmp_ok := hdisp, route_ok := (fun _ h => by cases h), step := hstep, arrival_out := rfl
-      inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl }⟩
+      inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl
+      silent := fun position _ accepted echo => absurd herr (hacc_uniq position accepted ▸ echo.1 err) }⟩
   | some msg =>
     obtain ⟨hno_err, hck, hmean⟩ := hom_spec
+    have other_kind : ∀ {x : Icmp6Message}, icmp6Meaning m = some x → (∀ code id sq data, x ≠ .echoRequest code id sq data) →
+        ∀ position, Icmp6Action.discard = .discard →
+          Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) 58 position →
+          EchoAt6 (wire p.val) position → NoEchoReply6 c e4 e6 g4 g6 (wire p.val) := by
+      rintro x hx other position - accepted ⟨-, code, id, sq, data, echo⟩
+      rw [hacc_uniq position accepted] at echo
+      exact absurd (Option.some.inj (hx.symm.trans echo)) (other code id sq data)
     have hquoted_branch : ∀ (x : Icmp6Message),
         icmp6Meaning m = some x → errorQuote6 x = some (m.drop 8) →
         (∀ act, (match deliveredQuotedProtocol6 (m.drop 8) with
@@ -193,7 +208,8 @@ theorem v6_icmp_taking
           exact ⟨{
             a := .Done, h' := s.host, out := .none, act := .discard, owe := [], sg6 := none, q' := q
             icmp_ok := hbody_eq, route_ok := (fun _ h => by cases h), step := hstep, arrival_out := rfl
-            inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl }⟩
+            inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl
+            silent := other_kind hx fun _ _ _ _ same => by rw [same] at hxq; simp [errorQuote6] at hxq }⟩
         | some pr =>
           have raw := invokingProtocol_of_delivered6 selected
           have unsupported : pr = 58 ∨ pr = 50 ∨ pr = 51 := by
@@ -345,7 +361,8 @@ theorem v6_icmp_taking
           a := .Done, h' := s.host, out := .none, act := .discard, owe := [], sg6 := none, q' := q
           icmp_ok := by rw [hdisp]; exact v6_step_bind (show lift (UScalar.cast .Usize mtu) = ok _ from rfl) (by rw [v6_if_t hlt1280])
           route_ok := (fun _ h => by cases h), step := hstep, arrival_out := rfl
-          inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl }⟩
+          inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl
+          silent := other_kind hmean (by intro _ _ _ _ h; cases h) }⟩
       · have hge_v : 1280 ≤ mtu.val := by
           have h1 : v6.MTU_MIN.val ≤ (UScalar.cast .Usize mtu : Usize).val := by scalar_tac
           omega
@@ -429,7 +446,8 @@ theorem v6_icmp_taking
           a := .Done, h' := s.host, out := .none, act := .discard, owe := [], sg6 := none, q' := q
           icmp_ok := by rw [hdisp, v6_if_f hk]
           route_ok := (fun _ h => by cases h), step := hstep, arrival_out := rfl
-          inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl }⟩
+          inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl
+          silent := other_kind hmean (by intro _ _ _ _ h; cases h) }⟩
     | V6EchoRequest _ req =>
       dsimp only at hmean hdisp
       have ht128 : icmpType m = 128 := by
@@ -493,7 +511,9 @@ theorem v6_icmp_taking
         exact ⟨{
           a := .Done, h' := h', out := .none, act := act, owe := owe, sg6 := sg6, q' := { q with owed := q.owed ++ owe }
           icmp_ok := hicmp_ok, route_ok := hanswered.route_ok, step := hstep, arrival_out := rfl
-          inv := hanswered.inv, core := hecho.core, limit := hecho.limit, reasm_eq := rfl, aged_eq := rfl }⟩
+          inv := hanswered.inv, core := hecho.core, limit := hecho.limit, reasm_eq := rfl, aged_eq := rfl
+          reply := fun out position made accepted => by rw [hacc_uniq position accepted]; exact hanswered.reply out made
+          silent := fun _ none_ _ _ => hanswered.silent none_ }⟩
       · exfalso
         have hb : byteAt (wire p.val) at_.val = 128 := by
           have h := ht128

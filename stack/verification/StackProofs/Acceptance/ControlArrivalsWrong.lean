@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.ControlOwed
 import StackAcceptance.IpPackets6
+import Ip.Facts.HeaderWalk
 
 /-! # Hosts with five IP bugs are refused
 
@@ -39,7 +40,7 @@ theorem last_event (run : ControlRun c₀ start (log ++ [e]) st) :
 theorem walks (st : IpEvolvedState) (e : IpNativeRoutedEv) : Walks (hostConfigTaking (st.hostConfig c₀) (takenIn e)) :=
   hostConfig_walks c₀ st _
 
-/-- The packet has no reason to be dropped whatever it is, but for an IPsec header that is malformed. -/
+/-- The packet has no reason to be dropped whatever it is, and its options have no error. -/
 structure Sound6 (p : List UInt8) : Prop where
   long : 40 ≤ p.length ∧ v6Version p = 6 ∧ 40 + v6PacketPayloadLength p ≤ p.length
   soft : (ipv6Walk (protocolConfig6 bare) p).soft = []
@@ -48,6 +49,28 @@ structure Sound6 (p : List UInt8) : Prop where
   size : limit6 p < 2 ^ 32
   source : multicast6 (source6 p) = false ∧ loopback6 (source6 p) = false
   destination : interfaceLocal6 (destination6 p) = false ∧ loopback6 (destination6 p) = false ∧ scopeZero6 (destination6 p) = false
+
+/-- No error ends the processing of such a packet when its headers end at an upper layer, AH and ESP among them. -/
+theorem Sound6.not_stops {cfg : HostConfig} {p : List UInt8} (same : Walks cfg) (sound : Sound6 p) {protocol position : Nat}
+    (ends : walked bare p = .upper protocol position) (e : Ipv6Error) :
+    ¬ Stops6 cfg p e := by
+  rintro ⟨has, _, whole, version, ipsec⟩
+  rw [same.protocol] at has
+  have met : v6EarlyHbhError (protocolConfig6 bare) p = some e ∨ e ∈ (ipv6Walk (protocolConfig6 bare) p).soft ∨
+      ∃ es, (ipv6Walk (protocolConfig6 bare) p).result = .error es ∧ e ∈ es := by
+    cases e
+    case truncated => exact absurd rfl whole
+    case badVersion => exact absurd rfl version
+    all_goals
+      obtain ⟨_, _, h | ⟨_, h | h⟩⟩ := has
+      · exact .inl h
+      · exact .inr (.inl h)
+      · exact .inr (.inr h)
+  rcases met with h | h | ⟨es, result, member⟩
+  · rw [sound.early] at h; cases h
+  · rw [sound.soft] at h; cases h
+  · obtain ⟨at_, rfl⟩ := upper_error sound.long.2.2 ends result
+    exact ipsec at_ (List.mem_singleton.mp member)
 
 /-- A packet to the host whose headers end at an AH or ESP header is not dropped in silence. -/
 theorem ipsec_dropped_refuted {p : List UInt8} {group : Bool} {protocol position : Nat} (known : wholeEvent e = some (.recv6 p group .none))
@@ -58,7 +81,7 @@ theorem ipsec_dropped_refuted {p : List UInt8} {group : Bool} {protocol position
   obtain ⟨before, ran, -, arrived⟩ := last_event run
   have same := walks (c₀ := c₀) before e
   simp only [Arrived, known] at arrived
-  rcases arrived with (h | h | (h | h) | h | h | h) | ⟨_, _, h, _⟩
+  rcases arrived with (h | h | (h | h) | h | h | h) | ⟨e', stops, _⟩ | ⟨_, _, h, _⟩
   · obtain ⟨a, b, c⟩ := sound.long
     rcases h with h | ⟨_, _, h⟩ <;> omega
   · exact h.2 sound.long.2.1
@@ -67,7 +90,8 @@ theorem ipsec_dropped_refuted {p : List UInt8} {group : Bool} {protocol position
   · rw [sound.destination.1] at h; cases h.2
   · unfold OverPadded6 at h; rw [same.overPadded, sound.padded] at h; cases h
   · rw [same.walked, ipsec] at h; cases h
-  · exact absurd h (Nat.not_le.mpr sound.size)
+  · exact absurd h.1 (Nat.not_le.mpr sound.size)
+  · exact sound.not_stops same ipsec e' stops
   · rw [same.walked, ipsec] at h; cases h
 
 /-- A packet with a reason to be dropped is not handed up. -/

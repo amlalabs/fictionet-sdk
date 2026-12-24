@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Waits
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Quiet
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalIcmp
+import StackProofs.Top.Glue.PollNativeDropped6
+import StackProofs.Top.Glue.PollNativeEcho6
 import StackProofs.Top.Glue.PollNativeRoutedStepSettings
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6IcmpBody
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Prelude
@@ -67,9 +69,8 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp_quiet
   by_cases acceptedHere :
       Addressed6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) (wire p.val)
   swap
-  · exact atSt.arrive_v6_quiet_tail htail now p mc admitted prelude
-      (native_v6_arrive_not_accepted prelude.inv (callNow now) p mc acceptedHere).1
-      (recv6_not_ours acceptedHere)
+  · obtain ⟨run, step, dropped⟩ := native_v6_dropped prelude.inv (callNow now) p mc (.inl acceptedHere)
+    exact atSt.arrive_v6_quiet_tail htail now p mc admitted prelude run step fun _ => .inl dropped
   obtain ⟨a, next, native, outcome⟩ := native_v6_arrive_icmp prelude.inv (callNow now) admit1 p mc header
     offset decode tail bound acceptedHere
   have actual : (ipTakes R MB).arrive s now b = ok (a, { s1 with host := next }) :=
@@ -92,7 +93,7 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp_quiet
         (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> rfl)
         (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
         (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
-        prelude.clock prelude.aged (by rw [clock]; exact prelude.timed)
+        prelude.clock prelude.aged (by rw [clock]; exact prelude.timed) (about := .inl prelude.unjudged)
     refine ⟨.Done, _, done, trivial, .inr ⟨rfl, atSt.waiting_of_leftOwed now admitted leftOriginal,
       pre, atSt.v6_control_waits prelude (p := wire p.val) related.runsInit ?_,
       ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preSix e he)⟩,
@@ -176,9 +177,36 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp_quiet
       · have checked := post.step
         rw [castRead, timeEq] at checked
         exact checked
-    have runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q4 } := by
+    have accounted : JudgedStep c₀ st3 ev { st with q := q4 } := by
+      refine ⟨checkedStep, fun _ past => ?_⟩
+      by_cases echo : IpLayerAcceptance.Runs.EchoRequest6
+          (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) { v6 := address }) (wire p.val)
+      · have clean3 : IpNativeStaticRoutes6Clean r6 q3.paths := atSt.clean6.of_same_routes (by
+          change delivery.qAge.paths.routes = _
+          rw [delivery.ageShape]
+          change delivery.qDrop.paths.routes = _
+          rw [delivery.dropShape]
+          exact prelude.routes)
+        have aged3 : q3.aged = delivery.ticked.host.now.val := by
+          change delivery.qAge.aged = _
+          rw [delivery.ageShape, delivery.tickClock, delivery.clockTime]
+        have answered := echo6_accounted (st := st) (mc := mc) (t := callNow now) (st' := { st with q := q4 }) past
+          delivery.before post cfg3 atSt.routes4Eq atSt.routes6Eq aged3 clean3
+          takenHere.fits echo
+        rw [timeEq] at answered
+        exact answered checkedStep
+      · refine (icmp6_not_echo_accounted past checkedStep (by rwa [cfg3]) ?_).2
+        rw [← (native_v6_decode_ok_readback p header decode).2.1]
+        have : U32.max = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]
+        omega
+    have dropsPlain : dropEvents.all unjudged = true := by
+      simp only [dropEvents, List.all_map, List.all_eq_true]
+      exact fun _ _ => rfl
+    have judged : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q4 } := by
       rw [show es = ((pre ++ dropEvents) ++ [age]) ++ [ev] by simp [es, List.append_assoc]]
-      exact agedRuns.snoc checkedStep
+      exact (runs_judged agedRuns (by
+        rw [List.all_append, List.all_append, prelude.unjudged, dropsPlain]; rfl)).snoc accounted
+    have runs := steps_of_judged judged
     have quietArrival : post.arrived ≠ .Held ∧ ∀ datum, post.arrived ≠ .Refused datum := by
       constructor
       · intro impossible
@@ -301,6 +329,11 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp_quiet
       atSt.arrive_routed_onTime now packet ran runs finalInv
         (redirect.trans prelude.redirect) routeEq reasmEq
         obs.1 obs.2.1 obs.2.2.1 obs.2.2.2 nowEq aged (by rw [clock]; exact timed)
+        (silent := by
+          cases aEq : post.arrived with
+          | Done | Up _ | Held => rfl
+          | Refused datum => exact False.elim (quietArrival.2 datum aEq))
+        (about := .inr judged)
     have hands : Hands RfcFormIpReading.ipBack b post.arrived := by
       cases arrival : post.arrived with
       | Done | Up _ | Held => trivial

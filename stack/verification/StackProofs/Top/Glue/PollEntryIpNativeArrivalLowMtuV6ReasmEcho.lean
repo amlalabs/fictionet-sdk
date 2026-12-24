@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Settle
+import StackProofs.Top.Glue.PollNativeRefused6
 
 /-! Low-MTU (`68..575`) native IPv6 reassembly structures (`V6HeldNative`,
 `SilentStep6Native`, `V6ReassembledNativePost`) and silent `v6.echo_whole`. -/
@@ -99,6 +100,14 @@ structure SilentStep6Native
   inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q2
   table : ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm
   reasm6_end : ReasmEnd6 ev := by trivial
+  dropped : ∀ k, ev = .dropReasm6 k → ∃ r, (k, r) ∈ q1.reasm ∧
+      IpLayerAcceptance.Runs.ReasmDrop6 (hostOf c e4 e6 g4 g6) q1 r := by intro _ same; cases same
+  replied : ∀ now k full group out reply owe, ev ≠ .completeReasmIcmp6 now k full group out (.reply reply) owe := by
+    intro _ _ _ _ _ _ _ same; cases same
+  refused : ∀ now k full group e owe, ev = .completeReasmReject6 now k full group e owe →
+    Refused6 (hostOf c e4 e6 g4 g6) full e ∧ owe = none := by intro _ _ _ _ _ _ same; cases same
+  silent : ∀ k full group, ev = .completeReasm6 k full group .none →
+    SilentEnd6 (hostOf c e4 e6 g4 g6) q1.loopback full := by intro _ _ _ same; cases same
 
 /-- Full postcondition of low-MTU `v6.reassembled` on `IpNativeEvolvedInv`. -/
 structure V6ReassembledNativePost
@@ -145,6 +154,7 @@ theorem v6_echo_whole_native_of_lt_1280
         (wire d.val) at_.val act [] q.sent6Frag q.paths true q.pmtu6Slots ∧
       (match act with
        | .toUpperLayer _ _ => RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire d.val) .none true
+       | .reply _ => False
        | _ => True) := by
   let mem := ipMem R MB
   let m := slice (wire d.val) at_.val (limit6 (wire d.val) - at_.val)
@@ -199,7 +209,7 @@ theorem v6_echo_whole_native_of_lt_1280
         v6.echo_whole mem s.host now h at_ d = ok s.host ∧
         ∃ act, Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
           (wire d.val) at_.val act [] q.sent6Frag q.paths true q.pmtu6Slots ∧
-          (match act with | .toUpperLayer _ _ => RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire d.val) .none true | _ => True) := by
+          (match act with | .toUpperLayer _ _ => RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire d.val) .none true | .reply _ => False | _ => True) := by
       intro x hx hptb_ge hact hok
       have hrec : RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire d.val) .none true := by
         rcases hrec_or_ptb with hrec | ⟨m0, q0, hm0, hlt0⟩

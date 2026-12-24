@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4GatherHeld
 import StackProofs.Top.Glue.PollAnyIpEcho4
+import StackProofs.Top.Glue.PollNativeArrivalKinds4
 import StackProofs.Top.Glue.PollAnyIpRedirect4Deliver
 import StackProofs.Top.Glue.PollNativeRoutedV4Redirect
 import StackProofs.Top.Glue.PollNativeRoutedLiftBase
@@ -43,6 +44,9 @@ structure V4ReassembledWholeRouted
   address_ok : address = {} ∨ ∃ w, address = asTaken4 s.host w ∨ address = takenFor4 s.host w
   quiet : arrivingDatagram ev = none
   other : endsReasm4 ev = false
+  kind : ev.AtArrival4 := by exact trivial
+  /-- Its answer goes to a first hop of its own path. -/
+  routed : RoutedOwe4 (hostConfigTaking (hostOf c e4 e6 g4 g6) address) r4 r6 q.paths s.host.now.val (answer4 ev) := by exact .nil
   step : TakenStep (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) address)
     (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices { q with held := some k } ev q'
   below_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
@@ -66,6 +70,8 @@ structure V4SilentRouted
     (s s' : StackDriven.IpState R MB) (q q' : Whole.State) (t : Nat) (ev : IpNativeRoutedEv) : Prop where
   step : ∀ st : IpEvolvedState, st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
     st.anyIp = c.any_ip → st.addrs4 = e4 → st.routes4 = r4 → st.routes6 = r6 → st.q = q → IpNativeRoutedStep c₀ st ev { st with q := q' }
+  rule : ∀ st : IpEvolvedState, st.hostConfig c₀ = hostOf c e4 e6 g4 g6 → st.routes4 = r4 → st.routes6 = r6 →
+    st.q = q → ArrivalRule4 c₀ st ev
   below_nil : ipNativeRoutedBelow c₀ ev = []
   above_nil : ipNativeRoutedAbove c₀ ev = []
   up_nil : ipNativeRoutedUp c₀ ev = []
@@ -110,6 +116,7 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
     · exact takenFor4_named.2.1
   refine {
     step := fun st host anyIp addresses routes4 routes6 start => ?_
+    rule := fun st host routes4 routes6 start => ?_
     below_nil := below.trans post.below_nil
     above_nil := above.trans post.above_nil
     up_nil := up.trans post.up_nil
@@ -119,6 +126,11 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
     inv := post.inv, no_stale := post.no_stale
     routes6 := fun e member _ => by rw [post.paths_eq] at member; exact member
     sent4_eq := post.sent4_eq, errors6_eq := post.errors6_eq }
+  swap
+  · rcases post.time_ok with ⟨untimed, -⟩ | timed
+    · exact arrivalRule4_quiet post.kind (by cases ev <;> first | rfl | cases untimed)
+    · exact arrivalRule4_answered (now := s.host.now.val) post.kind nothing (timed.trans (by rw [atTime])) (by
+        rw [host, routes4, routes6, start]; exact post.routed)
   have step : TakenStep (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) address)
       (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices { q with held := some k, owed := left } ev q' :=
     post.step
@@ -651,7 +663,7 @@ theorem v4_reassembled_routed
                              v4.echo mem h2 h1 { identifier := idU, sequence := sqU } unit1)
                            ok (fictionet_core.layer.Arrival.Done, { s with host := h, reasm := r1 })) = _
                 rw [room.run, bind_tc_ok, hec, bind_tc_ok]
-              rcases hecho_outcome with ⟨hpos, hinv'⟩ | ⟨act, owe, hans, hinv'⟩
+              rcases hecho_outcome with ⟨hpos, hinv'⟩ | ⟨act, owe, hans, hinv', hops⟩
               · have hq_ne : q.ring ≤ left.length := by
                   change ring.len.val = ring.count.val at hpos
                   have hl : left.length = ring.len.val := room.kept.owed.frames_len
@@ -675,7 +687,7 @@ theorem v4_reassembled_routed
                     inv := hinv', no_stale := fun h => by rw [hred_h']; exact h
                     sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl, paths_eq := rfl } : V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s _ { q with owed := left } t k
                   (.dropReasm4 k) {} none { q with reasm := qrRest, owed := left }) (room.room.frame fun _ => hq_ne)) }⟩
-              · rw [askedRoom] at hans
+              · rw [askedRoom] at hans hops
                 let sg4 := selectRoute4 r4 h1.source s.host.now
                 let wide := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none)
                   (takenFor4 s.host (wire unit1.val))
@@ -706,7 +718,7 @@ theorem v4_reassembled_routed
                   run := hrun_echo, limit_last := hecho_limit, now_kept := hecho_now
                   outcome := Or.inr (doneOf ({
                       not_reconfig := by simp [Whole.Ev.Reconfig], route_ok := hrok
-                      address_ok := .inr ⟨wire unit1.val, .inr rfl⟩, quiet := rfl, other := rfl
+                      address_ok := .inr ⟨wire unit1.val, .inr rfl⟩, quiet := rfl, other := rfl, routed := hops
                       step := by exact IpLayerRuns.step_completeReasmIcmp4_held hinv.heldNone hstep_ic
                       below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_ok := Or.inr rfl
                       inv := hinv', no_stale := fun h => by rw [hred_h']; exact h
@@ -760,6 +772,7 @@ theorem v4_reassembled_routed
                           by rw [start]; exact hfit_lim, hreasm_body, hecn_rfc, hfull_eq, hlg_eq.symm, hp1v, haccM, hri_none,
                           by rw [routes4]; exact selected, answer, by rw [start]; exact moved, by rw [start]; exact keeps6, ?_⟩
                         rw [start]; simp [qrRest, hinv.heldNone]
+                      rule := fun _ _ _ _ _ _ _ no => nomatch no
                       below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl
                       time_ok := Or.inr rfl, keepsSix := trivial, inv := inv', no_stale := fun _ => stale
                       routes6 := keeps6

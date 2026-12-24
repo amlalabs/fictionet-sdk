@@ -710,7 +710,8 @@ theorem v6_reassembled_static_spec
               hdec_ok, bind_ok, hop_ok, r_mut, hfree])
         have hpo_spec : ∃ op, v6.problem_of refusal = ok op ∧
             match op with
-            | none => True
+            | none => ∀ err, Ipv6Walk.spec6 refusal = some err → err = .truncated ∨ err = .badVersion ∨
+                (∃ at_, err = .ipsecMalformed at_) ∨ ∀ group, err.AllowedReport group .silent
             | some prob =>
               ∃ err, Ipv6Walk.spec6 refusal = some err ∧
                 prob.code.val ≤ 3 ∧

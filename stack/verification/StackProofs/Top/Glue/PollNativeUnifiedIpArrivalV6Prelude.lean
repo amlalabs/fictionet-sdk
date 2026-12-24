@@ -43,6 +43,13 @@ structure UnifiedV6ArrivalPrelude
   /-- With IPv6 routes the arrival has moved the clock to the call's. -/
   routed : s1.host.routes6_len ≠ 0#usize → s1.host.now.val = callTime now
 
+/-- The step of the clock is about no packet to be judged. -/
+theorem UnifiedV6ArrivalPrelude.unjudged
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ s l st now s1 q1 pre}
+    (prelude : UnifiedV6ArrivalPrelude (R := R) (MB := MB) c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ s l st now s1 q1 pre) :
+    pre.all unjudged = true := by
+  rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> rfl
+
 /-- Read the actual optional route-clock update once, with its exact local
 model age and the reached native IPv6 demultiplexing boundary. -/
 theorem IpNativeUnifiedAt.v6_arrival_prelude
@@ -139,14 +146,18 @@ theorem IpNativeUnifiedAt.arrive_routed_onTime
     (down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀)))
     (nowEq : s'.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) (aged : q'.aged = s'.host.now.val)
     (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At
-      ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) es) :
+      ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) es)
+    (silent : tookAbove RfcFormIpReading.ipReading h xs = [] := by rfl)
+    (about : es.all unjudged = true ∨
+      Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' } := by exact .inl rfl) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs) { st with q := q' } ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   have mtu : c.mtu = c₀.mtu := atSt.mtu_eq_base
-  obtain ⟨-, -, -, -, -, -, -, -, limits, -⟩ := IpLayerTop.arrive_settings StackDriven.ipMem_laws actual
-  have reached := atSt.of_routed_suffix runs inv (IpLayerTop.arrive_packet StackDriven.ipMem_laws actual).2 limits
-    redir routes (by rw [reasm]; exact atSt.v6_entries) nowEq aged below above up down
+  have fit := ip_arrive_keeps_six_fit actual
+  have reached := atSt.of_routed_suffix runs inv (IpLayerTop.arrive_packet StackDriven.ipMem_laws actual).2 fit.2.1
+    fit.limit4_eq redir routes (by rw [reasm]; exact atSt.v6_entries) nowEq aged below above up down
+    (errorTimes4_silent runs (List.Subset.refl _) (above.trans silent)) about
   exact ⟨reached, timed,
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k entry member _ => atSt.inv.toRoutedInv.sound k entry member)
       reached.runsInit inv.heldNone (fun f member => by rw [← mtu]; exact inv.owedWire f member) timed⟩

@@ -8,6 +8,10 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
 import StackProofs.Top.Glue.PollEntryIpTaken
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Gather
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Gather
+import StackProofs.Top.Glue.PollNativeV4Slot
+import StackProofs.Top.Glue.PollNativeEchoLowMtu6
+import StackProofs.Top.Glue.PollNativeGatherReason6
+import StackProofs.Top.Glue.PollNativeReasmSweep
 import StackProofs.Top.Glue.PollNativeSweptGather6
 
 /-! Native IPv6 fragment gathering on the live routed state, at every MTU.
@@ -162,7 +166,7 @@ theorem v6_gather_clearV4
       (∃ r, (keyOf (fragmentKey6 header f), r) ∈ table) ∨ ∀ e ∈ table, max now.val s.host.now.val < e.2.deadline)
     (run : v6.gather (ipMem R MB) { s with host := clearV4Host s.host } now cast p header offset = ok (a, s')) :
     v6.gather (ipMem R MB) s now cast p header offset = ok (a, restoreV4Ip s s') ∧
-      v4SlotOf (restoreV4Host s.host s'.host) = v4SlotOf s.host := by
+      v4SlotOf (restoreV4Host s.host s'.host) = v4SlotOf s.host ∧ redirOf s'.host = none := by
   let slot := v4SlotOf s.host
   have cleared := v6_gather_v4Slot s now cast p header offset { slot with set := false, last := (0#u32, none) } table_ok alone
   have actual : Std.bind (v6.gather (ipMem R MB) s now cast p header offset)
@@ -179,7 +183,7 @@ theorem v6_gather_clearV4
     exact direct
   have kept : s0 = withV4SlotIp s0 slot := (Prod.mk.inj (Library.ok_inj again)).2
   have back : restoreV4Ip s (withV4SlotIp s0 { slot with set := false, last := (0#u32, none) }) = s0 := kept.symm
-  exact ⟨by rw [back]; exact first, rfl⟩
+  exact ⟨by rw [back]; exact first, rfl, rfl⟩
 
 /-! ## Put the live IPv4 route entries back into the model run -/
 
@@ -284,16 +288,25 @@ theorem step_end6_withRoutes {cfg : HostConfig} {q q' : Whole.State} {ev : Whole
       · refine Or.inr ⟨frame, answer, ?_⟩
         rintro ⟨hop, found⟩
         refine noHop ⟨hop, ?_⟩
-        have := (firstHop_v6_filter_iff (st := { q.paths with routes := routes }) (k := key6 frame.bytes) rfl).mpr found
+        have := (firstHop_v6_filter_iff (st := { q.paths with routes := routes }) (k := Whole.key6 frame.bytes) rfl).mpr found
         simpa only [← only6] using this
 
-/-- No event of the silent run ends an IPv4 reassembly: the run keeps them all. -/
+/-- No event of the silent run takes a reassembly away: the run keeps them all. -/
+theorem agedRun6_removes {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {t : Nat} {q1 qa : Whole.State} {ag : List Whole.Ev} {ev : Whole.Ev}
+    (aged : AgedRun6 c e4 e6 g4 g6 t q1 ag qa ev) :
+    ∀ e ∈ ag, IpLayerRuns.removes e = none := by
+  intro e inside
+  rcases (aged.silent e inside).2.2.2.2.2 with ⟨_, _, rfl⟩ | ⟨⟨_, rfl⟩, _⟩ <;> rfl
+
+/-- No event of the silent run ends an IPv4 reassembly. -/
 theorem agedRun6_endsReasm4 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {t : Nat} {q1 qa : Whole.State} {ag : List Whole.Ev} {ev : Whole.Ev}
     (aged : AgedRun6 c e4 e6 g4 g6 t q1 ag qa ev) :
     ∀ e ∈ ag, endsReasm4 e = false := by
   intro e inside
-  rcases (aged.silent e inside).2.2.2.2.2 with ⟨_, _, rfl⟩ | ⟨⟨_, rfl⟩, _⟩ <;> rfl
+  have keeps := agedRun6_removes aged e inside
+  cases e <;> first | rfl | cases keeps
 
 /-- The silent ageing run before an answered reassembly lifts as a whole. -/
 theorem agedRun6_withRoutes {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
@@ -463,147 +476,6 @@ def routedEv6 (ev : Whole.Ev) (t : Nat) (sg6 : Option U128) : IpNativeRoutedEv :
   | none => .evolved (.normal ev)
   | some gw => .evolved (.routed ev t none (some gw))
 
-/-- A relative routed run from `st` at time `t`: what it shows below, that it
-shows nothing else, and what it keeps. -/
-structure RoutedRun6 (c₀ : Config) (t : Nat)
-    (st : IpEvolvedState) (es : List IpNativeRoutedEv) (q : Whole.State) (below : List Whole.Below) : Prop where
-  runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q }
-  below : es.flatMap (ipNativeRoutedBelow c₀) = below
-  above : es.flatMap (ipNativeRoutedAbove c₀) = []
-  up : es.flatMap (ipNativeRoutedUp c₀) = []
-  down : es.flatMap (ipNativeRoutedDown c₀) = []
-  timed : ∀ e ∈ es, ipNativeRoutedTime c₀ e = none ∨ ipNativeRoutedTime c₀ e = some t
-  preservesSix : ∀ e ∈ es, e.PreservesSix
-  routes : q.paths.routes = st.q.paths.routes
-  six : q.six = st.q.six
-  loopback : q.loopback = st.q.loopback
-  timeout4 : q.timeout4 = st.q.timeout4
-  gateway4 : q.gateway4 = st.q.gateway4
-
-theorem RoutedRun6.nil {c₀ : Config} {t : Nat} {st : IpEvolvedState} :
-    RoutedRun6 c₀ t st [] st.q [] :=
-  { runs := .nil rfl, below := rfl, above := rfl, up := rfl, down := rfl, timed := (fun _ h => by cases h)
-    preservesSix := (fun _ h => by cases h), routes := rfl, six := rfl, loopback := rfl, timeout4 := rfl, gateway4 := rfl }
-
-/-- Append one model step that shows nothing above, up or down. -/
-theorem RoutedRun6.snoc {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {t : Nat} {st : IpEvolvedState} {es : List IpNativeRoutedEv} {q q' : Whole.State} {below : List Whole.Below}
-    {H : Whole.Hosts} (run : RoutedRun6 c₀ t st es q below)
-    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (ev : Whole.Ev) (sg6 : Option U128) (ordinary : ¬ ev.Reconfig)
-    (selected : ∀ gw, sg6 = some gw → ∃ dst, LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst t (some gw.bv))
-    (routed : sg6 ≠ none → (Whole.whole H ipChoices).time ev = some t)
-    (step : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q ev q')
-    (routes : q'.paths.routes = q.paths.routes)
-    (above : (Whole.whole H ipChoices).above ev = []) (up : (Whole.whole H ipChoices).up ev = [])
-    (down : (Whole.whole H ipChoices).down ev = [])
-    (timed : (Whole.whole H ipChoices).time ev = none ∨ (Whole.whole H ipChoices).time ev = some t)
-    (other : endsReasm4 ev = false := by rfl) :
-    RoutedRun6 c₀ t st (es ++ [routedEv6 ev t sg6]) q' (below ++ (Whole.whole H ipChoices).below ev) := by
-  have here : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-    rw [← host]; exact IpEvolvedState.hostConfig_of_now run.six run.loopback run.timeout4 run.gateway4
-  have keeps := takenStep_keeps_host (takenStep_self.2 step) (Whole.not_setsHost_of_above_nil above)
-  have next : IpNativeRoutedStep c₀ { st with q := q } (routedEv6 ev t sg6) { st with q := q' } := by
-    cases sg6 with
-    | none =>
-      refine ⟨(IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil above) q' ordinary ?_), IpEvolvedEv.noEnd4 other⟩
-      change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
-      rw [here]; simpa [hostConfigWithStatic] using step
-    | some gw =>
-      refine ⟨⟨(Whole.not_setsHost_of_above_nil above), ordinary, Or.inr (routed (by simp)), (fun _ none => by cases none), selected, q', ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
-      rw [here]; exact step
-  have reads : ipNativeRoutedBelow c₀ (routedEv6 ev t sg6) = (Whole.whole H ipChoices).below ev ∧
-      ipNativeRoutedAbove c₀ (routedEv6 ev t sg6) = (Whole.whole H ipChoices).above ev ∧
-      ipNativeRoutedUp c₀ (routedEv6 ev t sg6) = (Whole.whole H ipChoices).up ev ∧
-      ipNativeRoutedDown c₀ (routedEv6 ev t sg6) = (Whole.whole H ipChoices).down ev ∧
-      ipNativeRoutedTime c₀ (routedEv6 ev t sg6) = (Whole.whole H ipChoices).time ev := by
-    cases sg6 <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨readBelow, readAbove, readUp, readDown, readTime⟩ := reads
-  exact {
-    runs := run.runs.snoc next
-    below := by simp [List.flatMap_append, run.below, readBelow]
-    above := by simp [List.flatMap_append, run.above, readAbove, above]
-    up := by simp [List.flatMap_append, run.up, readUp, up]
-    down := by simp [List.flatMap_append, run.down, readDown, down]
-    timed := fun e mem => by
-      rcases List.mem_append.mp mem with before | last
-      · exact run.timed e before
-      · rw [List.mem_singleton.mp last, readTime]; exact timed
-    preservesSix := fun e mem => by
-      rcases List.mem_append.mp mem with before | last
-      · exact run.preservesSix e before
-      · rw [List.mem_singleton.mp last]; cases sg6 <;> first | exact ordinary | trivial
-    routes := routes.trans run.routes
-    six := (Whole.step_six step).trans run.six
-    loopback := keeps.1.trans run.loopback
-    timeout4 := keeps.2.trans run.timeout4
-    gateway4 := (Whole.step_gateway4 step).trans run.gateway4 }
-
-/-- Append a silent run at time `t`. -/
-theorem RoutedRun6.age {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {t : Nat} {st : IpEvolvedState} {es : List IpNativeRoutedEv} {q q' : Whole.State} {below : List Whole.Below}
-    {H : Whole.Hosts} {ag : List Whole.Ev} (run : RoutedRun6 c₀ t st es q below)
-    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (steps : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) ag q')
-    (silent : ∀ e ∈ ag, (Whole.whole H ipChoices).below e = [] ∧ (Whole.whole H ipChoices).above e = [] ∧
-      (Whole.whole H ipChoices).up e = [] ∧ (Whole.whole H ipChoices).down e = [] ∧ (Whole.whole H ipChoices).time e = some t)
-    (routes : q'.paths.routes = q.paths.routes) (other : ∀ e ∈ ag, endsReasm4 e = false) :
-    RoutedRun6 c₀ t st (es ++ ag.map (fun e => .evolved (.normal e))) q' below := by
-  have here : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-    rw [← host]; exact IpEvolvedState.hostConfig_of_now run.six run.loopback run.timeout4 run.gateway4
-  have ordinary : ∀ e ∈ ag, ¬ e.Reconfig := fun e mem =>
-    Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (silent e mem).1 (silent e mem).2.1
-  have six : q'.six = q.six := by
-    clear silent routes ordinary other
-    induction steps with
-    | nil same => rw [same]
-    | snoc _ step ih => exact (Whole.step_six step).trans ih
-  have quiet : ∀ e ∈ ag, ¬ e.SetsHost := fun e mem => Whole.not_setsHost_of_above_nil (silent e mem).2.1
-  have keeps : q'.loopback = q.loopback ∧ q'.timeout4 = q.timeout4 := by
-    clear silent routes ordinary other six
-    induction steps with
-    | nil same => rw [same]; exact ⟨rfl, rfl⟩
-    | snoc _ step ih =>
-      obtain ⟨loopback, timeout⟩ := takenStep_keeps_host (takenStep_self.2 step) (quiet _ (by simp))
-      obtain ⟨before, before4⟩ := ih fun e mem => quiet e (List.mem_append_left _ mem)
-      exact ⟨loopback.trans before, timeout.trans before4⟩
-  have gw : q'.gateway4 = q.gateway4 := by
-    clear silent routes ordinary other six quiet keeps
-    induction steps with
-    | nil same => rw [same]
-    | snoc _ step ih => exact (Whole.step_gateway4 step).trans ih
-  exact {
-    runs := IpLayerTop.runs_append_list run.runs (runs_native_normal_to_routed here steps ordinary quiet other)
-    below := by
-      have quiet : (ag.map fun e => IpNativeRoutedEv.evolved (.normal e)).flatMap (ipNativeRoutedBelow c₀) = [] := by
-        rw [List.flatMap_map]
-        exact List.flatMap_eq_nil_iff.mpr fun e mem => (silent e mem).1
-      rw [List.flatMap_append, run.below, quiet, List.append_nil]
-    above := by
-      rw [List.flatMap_append, run.above, List.flatMap_map, List.nil_append]
-      exact List.flatMap_eq_nil_iff.mpr fun e mem => (silent e mem).2.1
-    up := by
-      rw [List.flatMap_append, run.up, List.flatMap_map, List.nil_append]
-      exact List.flatMap_eq_nil_iff.mpr fun e mem => (silent e mem).2.2.1
-    down := by
-      rw [List.flatMap_append, run.down, List.flatMap_map, List.nil_append]
-      exact List.flatMap_eq_nil_iff.mpr fun e mem => (silent e mem).2.2.2.1
-    timed := fun e mem => by
-      rcases List.mem_append.mp mem with before | last
-      · exact run.timed e before
-      · obtain ⟨ev, within, rfl⟩ := List.mem_map.mp last
-        exact Or.inr (silent ev within).2.2.2.2
-    preservesSix := fun e mem => by
-      rcases List.mem_append.mp mem with before | last
-      · exact run.preservesSix e before
-      · obtain ⟨ev, within, rfl⟩ := List.mem_map.mp last
-        exact ordinary ev within
-    routes := routes.trans run.routes
-    six := six.trans run.six
-    loopback := keeps.1.trans run.loopback
-    timeout4 := keeps.2.trans run.timeout4
-    gateway4 := gw.trans run.gateway4 }
-
 /-! ## Native gathering on the routed invariant -/
 
 /-- What gathering did on the cleared state, for every MTU: an optional
@@ -622,15 +494,17 @@ def ClearedGather6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s0 q0 ∧ ReasmV6Inv cfg q0.reasm
   ∃ s1 q0,
     ((s1 = s ∧ q0 = q) ∨ (s1.host.now.val = t ∧ ∃ k owe sg6, selected sg6 ∧
-      Whole.Step (hostConfigWithStatic cfg none sg6) ipChoices q (.expireReasm6 t k owe) q0)) ∧
-    ((a = .Done ∧ s' = s1 ∧ kept s1 q0 ∧
+      Whole.Step (hostConfigWithStatic cfg none sg6) ipChoices q (.expireReasm6 t k owe) q0 ∧
+      EndOwed6 c e4 e6 r4 r6 g4 g6 (redirOf s.host) q t k owe sg6)) ∧
+    ((a = .Done ∧ s' = s1 ∧ kept s1 q0 ∧ DroppedFragment6 wide q0 (wire p.val) ∧
       Whole.Step wide ipChoices q0 (.recv6 (wire p.val) (castOf cast != .unicast) .none) q0) ∨
      (a = .Done ∧ s'.host.now.val = t ∧ kept s' q0 ∧
       Whole.Step wide ipChoices q0 (.dropFull6 t (wire p.val) (castOf cast != .unicast)) q0) ∨
      (s'.host.now.val = t ∧ ∃ q1 pos field,
-      Whole.Step wide ipChoices q0 (.frag6 t (wire p.val) (castOf cast != .unicast) pos field) q1 ∧
+      Whole.Step wide ipChoices q0 (.frag6 t (wire p.val) (castOf cast != .unicast) pos field) q1 ∧ Kept6 wide q0 (wire p.val) pos ∧
       ((a = .Done ∧ kept s' q1) ∨
        (a = .Done ∧ ∃ ag qa ends sg6 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ends ∧ ReasmEnd6 ends ∧ ¬ ends.Reconfig ∧
+          EndSaid6 c e4 e6 r6 g4 g6 (redirOf s'.host) t wide qa sg6 ends ∧
           selected sg6 ∧
           TakenStep (hostConfigWithStatic wide none sg6) (hostConfigWithStatic cfg none sg6) ipChoices qa ends q2 ∧
           reads.below ends = [] ∧ reads.above ends = [] ∧ reads.up ends = [] ∧ reads.down ends = [] ∧
@@ -660,6 +534,7 @@ theorem cleared_gather6_taking
         (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) := by
   obtain ⟨wf, _, _, source, destination, _, _⟩ := native_v6_decode_ok_readback p header decode
   have long : 40 ≤ p.length := by simpa [wire_length] using wf.1
+  have read := decode_fragment_props c e4 e6 g4 g6 p header offset decode fragment
   have time : now.val = max now.val s.host.now.val := (Nat.max_eq_left admitted).symm
   have clock : (if now > s.host.now then now else s.host.now).val = now.val := by
     split_ifs with later
@@ -671,21 +546,34 @@ theorem cleared_gather6_taking
     refine ⟨a, s', post.gather_ok, ?_⟩
     obtain ⟨s1, q0, pre, first, inv1, entries1, _, body⟩ := post.arrival
     refine ⟨s1, q0, ?_, ?_⟩
-    · rcases first with ⟨_, rfl, rfl, _⟩ | ⟨owe, sg6, _, selected, step, time1, _⟩
+    · rcases first with ⟨_, rfl, rfl, _⟩ | ⟨owe, sg6, _, selected, step, time1, _, owed⟩
       · exact Or.inl ⟨rfl, rfl⟩
-      · rw [clock] at step
-        exact Or.inr ⟨by rw [time1]; exact clock, _, owe, sg6, fun gw chosen => by rw [← clock]; exact selected gw chosen, step⟩
-    · rcases body with ⟨done, same, drop⟩ | ⟨done, _, time1, inv2, full⟩ | ⟨done, time1, _, _, _, _, q1, step, rest⟩ |
-          ⟨held, time1, _, _, _, _, q1, step, ⟨payload⟩, _⟩
-      · exact Or.inl ⟨done, same, ⟨inv1.toNative, entries1⟩, drop⟩
+      · rw [clock] at step owed
+        exact Or.inr ⟨by rw [time1]; exact clock, _, owe, sg6, fun gw chosen => by rw [← clock]; exact selected gw chosen,
+          step, owed⟩
+    · rcases body with ⟨done, same, why, drop⟩ | ⟨done, _, time1, inv2, full⟩ | ⟨done, time1, _, _, _, _, q1, step, whole, rest⟩ |
+          ⟨held, time1, _, _, _, _, q1, step, whole, ⟨payload⟩, _⟩
+      · exact Or.inl ⟨done, same, ⟨inv1.toNative, entries1⟩, ⟨_, _, by rw [walkFrom_taking]; exact read.walk_eq, queueable_taking.2 read.queueable, why⟩, drop⟩
       · exact Or.inr (Or.inl ⟨done, time1, ⟨inv2.toNative, entries1⟩, full⟩)
-      · refine Or.inr <| Or.inr ⟨time1, q1, _, _, step, ?_⟩
+      · refine Or.inr <| Or.inr ⟨time1, q1, _, _, step, whole, ?_⟩
         rcases rest with ⟨inv2, entries2, _⟩ | ⟨ag, qa, ends, sg6, q2, aged, silent⟩
         · exact Or.inl ⟨done, inv2.toNative, entries2⟩
-        · exact Or.inr (Or.inl ⟨done, ag, qa, ends, sg6, q2, aged, silent.reasm6_end, silent.not_reconfig, silent.route_ok,
+        · exact Or.inr (Or.inl ⟨done, ag, qa, ends, sg6, q2, aged, silent.reasm6_end, silent.not_reconfig,
+            (by
+              have ending := silent.reasm6_end
+              cases ends <;> first
+                | exact silent.dropped _ rfl
+                | exact silent.refused _ _ _ _ _ _ rfl
+                | exact ending.elim
+                | (rename_i out; cases out <;> first | exact silent.silent _ _ _ rfl | trivial)
+                | (rename_i act _; cases act <;> first
+                    | trivial
+                    | exact fun position => silent.replied _ _ _ _ _ _ _ position rfl
+                    | exact fun position => silent.quiet _ _ _ _ _ _ position rfl)),
+            silent.route_ok,
             silent.takes, silent.below, silent.above, silent.up, silent.down, silent.time, silent.time_if_routed,
             silent.inv.toNative, silent.table⟩)
-      · exact Or.inr (Or.inr ⟨time1, q1, _, _, step, Or.inr (Or.inr ⟨held, ⟨payload.toNative⟩⟩)⟩)
+      · exact Or.inr (Or.inr ⟨time1, q1, _, _, step, whole, Or.inr (Or.inr ⟨held, ⟨payload.toNative⟩⟩)⟩)
   · obtain ⟨empty, _⟩ := inv.e6_nil_and_v6_len_zero_of_lt_1280 (by omega)
     obtain rfl : taken6 = none := by
       cases taken6 with
@@ -702,18 +590,31 @@ theorem cleared_gather6_taking
     · rcases first with ⟨_, rfl, rfl, _⟩ | ⟨_, step, time1⟩
       · exact Or.inl ⟨rfl, rfl⟩
       · rw [clock] at step
-        exact Or.inr ⟨by rw [time1]; exact clock, _, none, none, (fun _ none => by cases none), by rw [plain]; exact step⟩
-    · rcases body with ⟨done, same, drop⟩ | ⟨done, _, time1, inv2, full⟩ | ⟨done, _, time1, q1, step, rest⟩ |
-          ⟨held, _, time1, q1, step, payload⟩
-      · exact Or.inl ⟨done, same, ⟨inv1, entries1⟩, drop⟩
+        obtain ⟨_, facts⟩ := step_expire_reasm6_facts step
+        exact Or.inr ⟨by rw [time1]; exact clock, _, none, none, (fun _ none => by cases none), by rw [plain]; exact step,
+          by rw [empty]; exact .of_no_address facts.mem⟩
+    · rcases body with ⟨done, same, why, drop⟩ | ⟨done, _, time1, inv2, full⟩ | ⟨done, _, time1, q1, step, whole, rest⟩ |
+          ⟨held, _, time1, q1, step, whole, payload⟩
+      · exact Or.inl ⟨done, same, ⟨inv1, entries1⟩, ⟨_, _, read.walk_eq, read.queueable, why⟩, drop⟩
       · exact Or.inr (Or.inl ⟨done, time1, ⟨inv2, entries1⟩, full⟩)
-      · refine Or.inr <| Or.inr ⟨time1, q1, _, _, step, ?_⟩
+      · refine Or.inr <| Or.inr ⟨time1, q1, _, _, step, whole, ?_⟩
         rcases rest with ⟨inv2, entries2⟩ | ⟨ag, qa, ends, q2, aged, silent⟩
         · exact Or.inl ⟨done, inv2, entries2⟩
         · exact Or.inr (Or.inl ⟨done, ag, qa, ends, none, q2, aged, silent.reasm6_end, silent.not_reconfig,
+            (by
+              have ending := silent.reasm6_end
+              cases ends <;> first
+                | exact silent.dropped _ rfl
+                | exact ⟨(silent.refused _ _ _ _ _ _ rfl).1, fun f some_ => by rw [(silent.refused _ _ _ _ _ _ rfl).2] at some_; cases some_⟩
+                | exact ending.elim
+                | (rename_i out; cases out <;> first | exact silent.silent _ _ _ rfl | trivial)
+                | (rename_i act _; cases act <;> first
+                    | trivial
+                    | exact absurd rfl (silent.replied _ _ _ _ _ _ _)
+                    | exact fun _ accepted _ => noEchoReply6_of_lt_1280 inv.cfgOk (by omega) accepted.1.1 accepted.2.1)),
             (fun _ none => by cases none), by rw [plain]; exact takenStep_self.2 silent.step, silent.below, silent.above, silent.up, silent.down,
             silent.time, (fun no => absurd rfl no), silent.inv, silent.table⟩)
-      · exact Or.inr (Or.inr ⟨time1, q1, _, _, step, Or.inr (Or.inr ⟨held, payload⟩)⟩)
+      · exact Or.inr (Or.inr ⟨time1, q1, _, _, step, whole, Or.inr (Or.inr ⟨held, payload⟩)⟩)
 
 #print axioms v6_gather_v4Slot
 #print axioms v6_gather_clearV4

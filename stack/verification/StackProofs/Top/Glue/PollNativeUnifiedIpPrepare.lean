@@ -1,3 +1,4 @@
+import StackProofs.Top.Control.End4
 import StackProofs.Top.Glue.PollEntryIpConfiguredPathsFit
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareStages
 import StackProofs.Top.Glue.PollEntryIpNativePrepare
@@ -24,6 +25,14 @@ namespace StackGlue.Poll
 section UnifiedPrepareFull
 
 variable {R MB : Usize}
+
+/-- The routes of the state related to the host are those of its table. -/
+theorem IpNativeUnifiedAt.working4 {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
+    {ctor : Whole.State → Prop} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+    {r6 : List routes.Route6} {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {st : IpEvolvedState} (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+    WorkingRoutes4 st :=
+  atSt.inv.shadowRouted.working4 atSt.routes4Eq
 
 /-- At device MTUs up to 1280, the owed wire bound suffices for every IPv6 path. -/
 theorem ipNativeUnifiedPreparedFrameFits_of_mtu_le_1280
@@ -215,7 +224,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
       (∀ e ∈ es, IpEvQuiet e) ∧
       (r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) st'.q.paths) ∧
       (IpNativeStaticRoutes6Clean r6 st.q.paths → IpNativeStaticRoutes6Clean r6 st'.q.paths) ∧
-      r.At (r.clock l now) es ∧
+      TimerRun c₀ st es st' ∧ r.At (r.clock l now) es ∧
       (∀ hd, o = some hd →
         OnTime r l es (r.clock l now) (r.clock l now) ∧
         (1280 < s'.host.config.mtu.val → IpNativeUnifiedPreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h)) ∧
@@ -235,10 +244,10 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
     simp only [Machines.Rfc.clock, r, ← atSt.now_eq, ← hcall_eq]; omega
   have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   obtain ⟨o, s3, st1, st2, E, sp⟩ := ipNativeUnifiedAt_prepare_stages now atSt hClk
-  obtain ⟨es, st_fin, hAtFin, hQuiet_es, hRoutesEq, hAt_es, hFinOwed, hFinReasm⟩ :
+  obtain ⟨es, st_fin, hAtFin, hQuiet_es, hTimer, hRoutesEq, hAt_es, hFinOwed, hFinReasm⟩ :
       ∃ es st_fin,
         IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s3 (l ++ es) h st_fin ∧
-        (∀ e ∈ es, IpEvQuiet e) ∧
+        (∀ e ∈ es, IpEvQuiet e) ∧ TimerRun c₀ st es st_fin ∧
         st_fin.q.paths.routes = st.q.paths.routes ∧
         r.At (r.clock l now) es ∧
         st_fin.q.owed = st2.q.owed ∧ st_fin.q.reasm = st2.q.reasm := by
@@ -265,8 +274,12 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
         clean6 := atSt.clean6.of_subset_routes (fun entry member =>
           Or.inl (by rw [← sp.meta_eq.2.2.2.2.2]; exact member))
         kept := kept_append_silent_routed hrunInit_nil atSt.kept (fun _ hm => nomatch hm)
+        control := atSt.control.longer fun run => by
+          have ends := sp.explained.control atSt.working4 run
+          rwa [hE_nil] at ends
+        errors := atSt.errors_after (ip_prepare_keeps_six_fit sp.prep_ok).limit4_eq
         now_eq := by rw [List.append_nil, hnow_same]; exact atSt.now_eq
-        aged := haged_same }, (fun _ hm => nomatch hm), sp.meta_eq.2.2.2.2.2, (fun _ hm => nomatch hm), rfl, rfl⟩
+        aged := haged_same }, (fun _ hm => nomatch hm), hE_nil ▸ sp.explained, sp.meta_eq.2.2.2.2.2, (fun _ hm => nomatch hm), rfl, rfl⟩
     · have hs3_call : s3.host.now = callNow now := by
         by_cases hEne : E = []
         · rcases sp.now_or with hs | hc
@@ -338,9 +351,12 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
           rw [sp.same.groups4, sp.same.groups6, hqFinEq]; exact sp.inv6_2
         kept := kept_append_silent_routed hrunInit_fin atSt.kept
           (fun e he => ⟨(hsil_es e he).1, (hsil_es e he).2.1, (hsil_es e he).2.2.1, (hsil_es e he).2.2.2.1⟩)
+        control := atSt.control.longer ((sp.explained.snoc ⟨hStepNat, .clock ..⟩).control atSt.working4)
+        errors := atSt.errors_after (ip_prepare_keeps_six_fit sp.prep_ok).limit4_eq (errorTimes4_silent hrun_fin (List.subset_append_right _ _)
+          (List.flatMap_eq_nil_iff.mpr fun e he => (hsil_es e he).2.1))
         now_eq := hnow_fin, aged := by dsimp only [st_fin]; rw [hqFinEq, hs3_call] },
         (fun e he => ipEvQuiet_of_preservesSix (IpNativeRoutedEv.preservesSix_of_time_some (hsil_es e he).2.2.2.2)),
-        routesFin,
+        sp.explained.snoc ⟨hStepNat, .clock ..⟩, routesFin,
         hAt_fin, by dsimp only [st_fin]; rw [hqFinEq], by dsimp only [st_fin]; rw [hqFinEq]⟩
   have hns_fin : r4 = [] ∨ NoStaleRoute4 (redirOf s3.host) st_fin.q.paths := by
     rw [sp.redir_eq]
@@ -350,7 +366,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
   have hOnTime0 : OnTime r l es (r.clock l now) (r.clock l now) :=
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => hinv.sound k r0 hm)
       hAtFin.runsInit hAtFin.inv.shadowRouted.heldNone (fun f hf => by rw [← hMtu]; exact hAtFin.inv.shadowRouted.owedWire f hf) hAt_es
-  refine ⟨o, s3, es, st_fin, sp.prep_ok, hAtFin, hQuiet_es, hns_fin, hclean6_fin, hAt_es, ?_, ?_⟩
+  refine ⟨o, s3, es, st_fin, sp.prep_ok, hAtFin, hQuiet_es, hns_fin, hclean6_fin, hTimer, hAt_es, ?_, ?_⟩
   · intro hd ho
     refine ⟨hOnTime0, fun hgt1280 => ?_⟩
     cases hq1 : st1.q.owed with
@@ -422,38 +438,6 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
               (fun ip x lim => ip_layer_wake_sixLim (ipMem R MB) ip x lim) hwk1.wake_eq
           exact Or.inr ⟨_, w1, IpEffect.ip_unblocked_effect (ipMem R MB) s3, clearedWake, by omega⟩
 
-/-- Native preparation keeps the exact reached route configuration, records
-the silent maintenance interval and returns the checked queue head or quiet end. -/
-theorem ipNativeUnifiedAt_prepare_spec
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
-    (now : U64)
-    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hClk : s.host.now.val ≤ callTime now) :
-    let m := ipTakes R MB
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ o s' es st', m.LayerInst.prepare s now = ok (o, s') ∧
-      IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) h st' ∧
-      (r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) st'.q.paths) ∧
-      (IpNativeStaticRoutes6Clean r6 st.q.paths → IpNativeStaticRoutes6Clean r6 st'.q.paths) ∧
-      r.At (r.clock l now) es ∧
-      (∀ hd, o = some hd →
-        OnTime r l es (r.clock l now) (r.clock l now) ∧
-        (1280 < s'.host.config.mtu.val → IpNativeUnifiedPreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h)) ∧
-      (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
-        ((∃ s'', m.pull s' now = ok (.Nothing, s'')) →
-          (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
-            ¬ r.Due (l ++ es) (r.clock l now)) ∧
-          ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
-            r.Recoverable (l ++ es) (r.latest (l ++ es)) →
-              QuietEnd true m s' (r.Finished (l ++ es)))) := by
-  obtain ⟨o, s', es, st', prep, atFin, _, hns, hclean, hAt, hReady, hNone⟩ :=
-    ipNativeUnifiedAt_prepare_spec_quiet now atSt hClk
-  exact ⟨o, s', es, st', prep, atFin, hns, hclean, hAt, hReady, hNone⟩
-
 /-- Preparation from the existential native relation, keeping the quiet-event tail from `l₀`. -/
 theorem ipNativeUnifiedRel_prepare_spec_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -478,7 +462,7 @@ theorem ipNativeUnifiedRel_prepare_spec_quiet
             r.Recoverable (l ++ es) (r.latest (l ++ es)) →
               QuietEnd true m s' (r.Finished (l ++ es)))) := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, reached⟩, htail⟩ := rel
-  obtain ⟨o, s', es, st', actual, after, hquiet, _, _, timed, prepared, quiet⟩ :=
+  obtain ⟨o, s', es, st', actual, after, hquiet, _, _, _, timed, prepared, quiet⟩ :=
     ipNativeUnifiedAt_prepare_spec_quiet now reached clock
   refine ⟨o, s', es, actual, ⟨⟨c, e4, e6, r4, r6, st', after⟩, htail.append hquiet⟩, timed, ?_, quiet⟩
   intro hd eq
@@ -520,7 +504,7 @@ end UnifiedPrepareFull
 
 #print axioms ipNativeUnifiedPreparedFrameFits_of_mtu_le_1280
 #print axioms ipNativeUnifiedPreparedFrameFits_of_head_check
-#print axioms ipNativeUnifiedAt_prepare_spec
+#print axioms ipNativeUnifiedAt_prepare_spec_quiet
 #print axioms ipNativeUnifiedRel_prepare_spec
 
 end StackGlue.Poll

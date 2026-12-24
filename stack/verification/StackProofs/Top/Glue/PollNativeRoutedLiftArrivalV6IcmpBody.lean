@@ -44,6 +44,7 @@ structure RoutedIcmpV6Delivery
   ticked : StackDriven.IpState R MB
   tickClock : ticked.host.now = clock
   tickHost : ticked = { s with host := ticked.host }
+  before : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 ticked qAge
   checked : RoutedIcmpV6Post c e4 e6 r4 r6 g4 g6 ticked qAge clock link p wide
   result : a = checked.arrived ∧ next = checked.host
 
@@ -110,7 +111,7 @@ theorem native_v6_deliver_icmp_routed_taking
       drops := drops, qDrop := qs, dropShape := shape, dropRuns := models
       k4 := k4, k6 := k6, qAge := qa, ageStep := by rw [← effTime]; exact step
       ageShape := ?_, clock := eff, clockTime := effTime
-      ticked := { s with host := { host with now := eff } }, tickClock := rfl, tickHost := rfl
+      ticked := { s with host := { host with now := eff } }, tickClock := rfl, tickHost := rfl, before := invA
       checked := checked, result := ⟨rfl, rfl⟩ }, checkedRedir.trans redir⟩⟩⟩
     · rw [tick.run, bind_ok, tick.host_eq]
       exact checked.run

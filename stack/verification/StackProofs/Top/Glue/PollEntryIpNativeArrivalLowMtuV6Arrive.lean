@@ -384,8 +384,8 @@ theorem v6_arrive_native_of_lt_576
             unfold v6.arrive; refine v6_low_bind hdec_ok (v6_low_bind hends_ok ?_)
             dsimp only; refine v6_low_bind hsrc_ok_eq ?_; rw [ite_eq_left hsok]
             refine v6_low_bind hus_ok ?_; rw [ite_eq_left hus, htl]; exact hgc.run
-          rcases hbody with ⟨rfl, hs_eq, hst⟩ | ⟨rfl, _, hnow', hi, hst⟩ | ⟨rfl, _, hnow', q1, hst1, hrest⟩ |
-              ⟨rfl, _, hnow', q1, hst1, hhd_d⟩
+          rcases hbody with ⟨rfl, hs_eq, _, hst⟩ | ⟨rfl, _, hnow', hi, hst⟩ | ⟨rfl, _, hnow', q1, hst1, _, hrest⟩ |
+              ⟨rfl, _, hnow', q1, hst1, _, hhd_d⟩
           · exact ⟨.Done, s', harr_ok, trivial,
               Or.inr ⟨s1, q0, pre, Or.inl ⟨(at_f.val, h.field.val), hwalk, hpre⟩, hinv1, hinv6_1,
                 .recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none, q0, (by intro hr; cases hr),

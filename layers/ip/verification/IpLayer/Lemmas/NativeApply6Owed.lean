@@ -246,6 +246,6 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 theorem ip_apply6_moves (ran : Ip.apply6 mem ip now = ok ip') : LinkMoves mem now ip ip' := by
   have frame := IpLayerDropTo.native_apply6_field_frame mem now ran
   rw [frame]
-  exact ⟨.of_host ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inr ⟨rfl, rfl⟩⟩ rfl, rfl, rfl⟩
+  exact ⟨.of_host ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inr ⟨rfl, rfl⟩, rfl⟩ rfl, rfl, rfl⟩
 
 end IpLayerMoves

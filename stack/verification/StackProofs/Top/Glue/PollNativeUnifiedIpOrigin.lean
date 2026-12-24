@@ -10,7 +10,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private def routedTakesV6 (c : Config) (ev : IpNativeRoutedEv) : Prop :=
+/-- The event takes an IPv6 packet from the link. -/
+def routedTakesV6 (c : Config) (ev : IpNativeRoutedEv) : Prop :=
   ∃ p g, ipNativeRoutedBelow c ev = [.input (.ipv6 p g)]
 
 private theorem routed_step_reasm_entry
@@ -31,7 +32,8 @@ private theorem routed_step_reasm_entry
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step
       exact fun _ held => Or.inl (List.mem_filter.mp held).1
 
-private theorem routed_runs_v6_reasm_origin
+/-- A reassembly of IPv6 fragments is there after the record has taken an IPv6 packet. -/
+theorem routed_runs_v6_reasm_origin
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six : StartSix} {log : List IpNativeRoutedEv} {s : IpEvolvedState}
     (run : IpNativeRoutedRuns c e4 g4 g6 six log s) :

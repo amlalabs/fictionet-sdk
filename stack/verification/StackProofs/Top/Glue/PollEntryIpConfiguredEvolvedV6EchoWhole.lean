@@ -42,6 +42,12 @@ structure V6EchoWholeEvolvedAnswered
     | .toUpperLayer _ _ => RecvIcmp6 wide (wire d.val) .none true
     | _ => True
   inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe, paths := paths' }
+  reply : ∀ out, act = .reply out → EchoReply6 c e4 e6 r6 g4 g6 (redirOf s.host) s.host.now.val
+      (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6))
+        ⟨true, destination6 (wire d.val), source6 (wire d.val), 0⟩))
+      (wire d.val) at_.val sg6 owe := by intro _ h; cases h
+  silent : act = .discard → EchoAt6 (wire d.val) at_.val → NoEchoReply6 c e4 e6 g4 g6 (wire d.val) := by
+    intro h; cases h
 
 /-- Full postcondition of `v6.echo_whole` on `IpEvolvedInv`: `drops` made room for an Echo Reply and
 `rest` is still owed. -/
@@ -63,7 +69,8 @@ structure V6EchoWholeEvolvedPost
           h' paths' act owe sg6 wide) ∨
        (q.ring ≤ rest.length ∧ paths' = q.paths ∧
           IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops rest True ∧
-          IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := rest }))
+          IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := rest } ∧
+          EchoAt6 (wire d.val) at_.val))
 
 /-- Native `v6.echo_whole` directly on `IpEvolvedInv` with arbitrary live static
 routes `r4`/`r6`. -/
@@ -106,21 +113,30 @@ theorem v6_echo_whole_taking
         (wire d.val) at_.val act [] q.sent6Frag q.paths true q.pmtu6Slots →
       (match act with | .toUpperLayer _ _ => RecvIcmp6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire d.val) .none true | _ => True) →
       v6.echo_whole mem s.host now h at_ d = ok s.host →
+      (_ : ∀ out, act ≠ .reply out := by intro _ h; cases h) →
+      (quiet : act = .discard → EchoAt6 (wire d.val) at_.val → NoEchoReply6 c e4 e6 g4 g6 (wire d.val) := by
+        intro h; cases h) →
       ∃ h' paths' drops rest, V6EchoWholeEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths' drops rest
         (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
-    intro act hans hup hok
+    intro act hans hup hok other quiet
     exact ⟨s.host, q.paths, [], q.owed,
       { echo_whole_ok := hok, core := hostSameCore_refl s.host
         routes4 := rfl, routes6 := rfl, last6_until := rfl, limit := rfl, stale := .nil
         outcome := Or.inl ⟨act, [], none,
           { route_ok := (fun _ h => by cases h), answer := hans, upward := by cases act <;> exact hup
-            inv := by cases q; simpa using hinv }⟩ }⟩
+            inv := by cases q; simpa using hinv, reply := fun out made => absurd made (other out)
+            silent := quiet }⟩ }⟩
   cases om with
   | none =>
     obtain ⟨err, herr⟩ := hom_spec
     exact hnoop .discard ⟨fun hno => absurd herr (hno err), fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩ trivial hdisp
+      (quiet := fun _ echo => absurd herr (echo.1 err))
   | some msg =>
     obtain ⟨hno_err, _, hmean⟩ := hom_spec
+    have other_kind : ∀ {x : Icmp6Message}, icmp6Meaning m = some x → (∀ code id sq data, x ≠ .echoRequest code id sq data) →
+        EchoAt6 (wire d.val) at_.val → NoEchoReply6 c e4 e6 g4 g6 (wire d.val) := by
+      rintro x hx other ⟨-, code, id, sq, data, echo⟩
+      exact absurd (Option.some.inj (hx.symm.trans echo)) (other code id sq data)
     have hnd_of_err : ∀ (x : Icmp6Message), icmp6Meaning m = some x → errorQuote6 x = some (m.drop 8) →
         icmp6NdNoFragmentType (icmpType m) = false := by
       intro x hx hxq; apply hnd_lt128; unfold icmp6Meaning at hx
@@ -149,9 +165,10 @@ theorem v6_echo_whole_taking
           Icmp6AllowedAction (protocolConfig6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) ipChoices.recognizes6 false
             (nodeAddresses (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) (addr6 (source6 (wire d.val))) dst6 m x act false true) →
         v6.echo_whole mem s.host now h at_ d = ok s.host →
+        (_ : ∀ code id sq data, x ≠ .echoRequest code id sq data := by intro _ _ _ _ h; cases h) →
         ∃ h' paths' drops rest, V6EchoWholeEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths' drops rest
         (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
-      intro x hx hptb_ge hact hok
+      intro x hx hptb_ge hact hok kind
       have hrec : RecvIcmp6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire d.val) .none true := by
         rcases hrec_or_ptb with hrec | ⟨m0, q0, hm0, hlt0⟩
         · exact hrec
@@ -161,7 +178,7 @@ theorem v6_echo_whole_taking
         refine hnoop .discard
           ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact .discard (by rw [selected]), rfl, rfl,
             by simp [ipChoices, RfcFormIpReading.ipHostChoices]⟩, fun ⟨e, he⟩ => absurd he (hno_err e)⟩
-          trivial hok
+          trivial hok (quiet := fun _ => other_kind hx kind)
       | some pr =>
         refine hnoop (.toUpperLayer pr x)
           ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact (.toUpperLayer pr x) (by rw [selected]),
@@ -186,7 +203,8 @@ theorem v6_echo_whole_taking
               routes4 := hecho.routes4, routes6 := hecho.routes6, last6_until := hecho.last6_until
               limit := hecho.limit, stale := room.room.frame False.elim
               outcome := Or.inl ⟨act, owe, sg6,
-                { route_ok := hans.route_ok, answer := hans.answer, upward := ?_, inv := hans.inv }⟩ }⟩
+                { route_ok := hans.route_ok, answer := hans.answer, upward := ?_, inv := hans.inv
+                  reply := hans.reply, silent := fun none_ _ => hans.silent none_ }⟩ }⟩
           cases act with
           | toUpperLayer pr0 x0 => exact absurd rfl (hnu pr0 x0)
           | _ => trivial
@@ -195,7 +213,8 @@ theorem v6_echo_whole_taking
               routes4 := hecho.routes4, routes6 := hecho.routes6, last6_until := hecho.last6_until
               limit := hecho.limit, stale := room.room.frame False.elim
               outcome := Or.inl ⟨_, owe, sg6,
-                { route_ok := hans.route_ok, answer := hans.answer, upward := trivial, inv := hans.inv }⟩ }⟩
+                { route_ok := hans.route_ok, answer := hans.answer, upward := trivial, inv := hans.inv
+                  reply := hans.reply }⟩ }⟩
       · have still : q.ring ≤ rest.length := by
           have h1 := room.kept.ringFrozen; have h2 := room.kept.owed.frames_len
           dsimp only at h1 h2 hfull; omega
@@ -203,7 +222,7 @@ theorem v6_echo_whole_taking
           { echo_whole_ok := hew_ok, core := hostSameCore_pmtu core
             routes4 := hecho.routes4, routes6 := hecho.routes6, last6_until := hecho.last6_until
             limit := hecho.limit, stale := room.room.frame False.elim
-            outcome := Or.inr ⟨still, rfl, room.room.frame fun _ => still, hinv'⟩ }⟩
+            outcome := Or.inr ⟨still, rfl, room.room.frame fun _ => still, hinv', hno_err, _, _, _, _, hmean⟩ }⟩
     | V6DestinationUnreachable _ | V6TimeExceeded _ | V6ParameterProblem _ _ =>
       dsimp only at hmean hdisp
       exact herr_close _ hmean (fun _ _ hc => by cases hc)
@@ -218,6 +237,7 @@ theorem v6_echo_whole_taking
         exact hnoop .discard
           ⟨fun _ => ⟨_, true, hmean, fun _ => ⟨_, _, rfl, Or.inl hlt_bv⟩, by unfold Icmp6AllowedAction; simp [hmean], rfl, rfl, rfl⟩,
             fun ⟨e, he⟩ => absurd he (hno_err e)⟩ trivial hdisp
+          (quiet := fun _ => other_kind hmean (by intro _ _ _ _ h; cases h))
       · have hge_bv : ipv6MinMtu ≤ (BitVec.ofNat 32 mtu.val).toNat := by
           rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u32_lt mtu)]; unfold ipv6MinMtu; omega
         exact herr_close _ hmean
@@ -275,6 +295,7 @@ theorem v6_echo_whole_taking
         refine hnoop .discard
           ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_, rfl, rfl, rfl⟩,
             fun ⟨er, her⟩ => absurd her (hno_err er)⟩ trivial hdisp
+          (quiet := fun _ => other_kind hmean (by intro _ _ _ _ h; cases h))
         unfold Icmp6AllowedAction Icmp6MessageAction
         by_cases hnd : icmp6NdNoFragmentType (icmpType m) = true <;>
           simp [hmean, ipChoices, RfcFormIpReading.ipHostChoices]

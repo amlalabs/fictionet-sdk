@@ -1,4 +1,5 @@
 import IpLayer.Top.Fragment.Refused
+import IpLayer.Top.Unreported6
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalQuiet
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalHeld
 import IpLayer.Lemmas.V6.ProblemReport
@@ -13,6 +14,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerHost IpLayerTop IpLayerV6 IpLayerFrontFitting
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
+open IpLayerAcceptance.Runs (Dropped6 NeedsNoMessage6)
 open StackEffect.Tx (ipMem)
 
 open Machines Machines.Calls
@@ -48,8 +50,9 @@ def nativeV6ParameterArrival
     else report settled
   else report s.host
 
-/-- A packet that does not decode is dropped, or it is one the wider host accepts, with an error a
-Parameter Problem reports, and the host goes on to that report. -/
+/-- A packet that does not decode is dropped, and the rules let the host be silent about it or it has a malformed AH
+or ESP header; or it is one the wider host accepts, with an error a Parameter Problem reports, and the host goes on
+to that report. -/
 theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
     (p : Slice U8) (mc : Bool) (refusal : fictionet_proto_ip.ipv6.Error)
     (decode : fictionet_proto_ip.ipv6.decode
@@ -57,7 +60,10 @@ theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
     let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
     (v6.arrive (ipMem R MB) s now link p = ok (.Done, s) ∧
       Whole.Step (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) ipChoices q
-        (.recv6 (wire p.val) mc .none) q) ∨
+        (.recv6 (wire p.val) mc .none) q ∧
+      (Dropped6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) q.loopback (wire p.val) ∨
+        NeedsNoMessage6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val) ∨
+        ∃ at_, Ipv6HasError Ipv6Walk.C (wire p.val) (.ipsecMalformed at_))) ∨
     ∃ (problem : v6.Problem) (err : Ipv6Error),
       Ipv6Walk.spec6 refusal = some err ∧
       40 ≤ p.length ∧ v6Version (wire p.val) = 6 ∧
@@ -74,7 +80,7 @@ theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
   by_cases accepted : Addressed6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val)
   swap
   · refine .inl ⟨(native_v6_arrive_not_accepted inv now p mc accepted).1,
-      recv6_not_ours accepted⟩
+      recv6_not_ours accepted, .inl (.inr (.inr (.inl (.inl accepted))))⟩
   have raw : match (generalizing := false) refusal with
       | .OptionLimit q => ipv6OptionLimitAt Ipv6Walk.C 8 (wire p.val) = some q.val
       | _ => match Ipv6Walk.spec6 refusal with | some err => Ipv6HasError Ipv6Walk.C (wire p.val) err | none => False := by
@@ -95,7 +101,11 @@ theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
     refine .inl ⟨?_, quiet fun ⟨long, version, _⟩ _ _ _ => by
       rcases fixedInfo with ⟨short, _⟩ | ⟨_, _, other⟩
       · exact Nat.not_lt.mpr long short
-      · exact other version⟩
+      · exact other version, .inl ?_⟩
+    swap
+    · rcases fixedInfo with ⟨_, short⟩ | ⟨_, other⟩
+      · exact .inl ((ipv6HasError_hostOf c e4 e6 g4 g6 _ _).mpr short)
+      · exact .inr (.inl ((ipv6HasError_hostOf c e4 e6 g4 g6 _ _).mpr other))
     unfold v6.arrive
     exact errorBind decode (errorBind ends rfl)
   | some fixed =>
@@ -121,9 +131,9 @@ theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
     have chosen := IpEffect.problem_of_eq refusal
     cases selected : IpEffect.problemOf refusal with
     | none =>
-      rw [selected] at chosen
+      rw [selected] at chosen code
       exact .inl ⟨reach (errorBind chosen rfl),
-        quiet (no_fragment_of_silent_refusal c e4 e6 g4 g6 (wire p.val) refusal raw selected)⟩
+        quiet (no_fragment_of_silent_refusal c e4 e6 g4 g6 (wire p.val) refusal raw selected), unreported6 decode code⟩
     | some problem =>
       rw [selected] at chosen code
       obtain ⟨err, hspec_eq, hcle, hrep_eq, hgrp_iff⟩ := code

@@ -177,7 +177,7 @@ theorem v6_gather_carried_spec
           hinv.reasm.pairwise unexpired hunfq (no_slot.imp_right fun ⟨absent, full⟩ =>
             ⟨absent, by rw [hinv.slotsFrozen]; exact full, heff_val ▸ IpLayerExpire.full_none_due hinv_o.reasm
               hexp.arrival_pre.reasm_sub hinv.reasm.pairwise hexp.none_due (by rw [hkey_eq]; exact absent)
-              (by rw [← hcntx]; exact full)⟩) with dropped | ⟨entries, same, apart, step⟩
+              (by rw [← hcntx]; exact full)⟩) with dropped | ⟨_, entries, same, apart, step⟩
       · exact fin ⟨.Done, _, hrun, Or.inr (Or.inl ⟨rfl, rfl, heff_val, hinv_eff, dropped⟩)⟩
       · exact fin ⟨.Done, _, hrun, Or.inr (Or.inr (Or.inl
           { done := rfl

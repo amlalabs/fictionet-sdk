@@ -4,6 +4,7 @@ import IpLayer.Top.Fragment.FullTable
 import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 import StackProofs.Top.Glue.PollNativeReasmReordered
 import StackProofs.Top.Glue.PollReassemblyDrop
+import StackProofs.Top.Glue.PollNativeReasmDrop6
 
 /-! Low-MTU (`68..575`) native IPv6 fragment gathering (`v6.gather`) directly
 on `IpNativeEvolvedInv`, combining `v6_expire_key_native_of_lt_1280`,
@@ -61,7 +62,7 @@ theorem v6_gather_native_of_lt_576
       ∃ a s', V6GatherNativePost c e4 e6 r4 r6 g4 g6 s q now t cast p h at_f a s' := fun why hrun =>
     ⟨.Done, s, {
       gather_ok := hrun
-      arrival := ⟨s, q, [], Or.inl ⟨rfl, rfl, rfl, .inl ⟨why, rfl, rfl⟩⟩, hinv, hinv6, Or.inl ⟨rfl, rfl, recv6_dropped hwf_frag (why.fragDrop6 (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) hinv.reassemblyData4 hinv.dataRoom.2 h40_atf)⟩⟩ }⟩
+      arrival := ⟨s, q, [], Or.inl ⟨rfl, rfl, rfl, .inl ⟨why, rfl, rfl⟩⟩, hinv, hinv6, Or.inl ⟨rfl, rfl, why, recv6_dropped hwf_frag (why.fragDrop6 (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) hinv.reassemblyData4 hinv.dataRoom.2 h40_atf)⟩⟩ }⟩
   obtain ⟨of, hfrag_op, hfrag_spec⟩ := ok_of_spec (Ipv6Write.ipv6_fragment_read p at_f)
   cases of with
   | none => exact absurd (show p.length < at_f.val + 8 from hfrag_spec) (by omega)
@@ -108,7 +109,7 @@ theorem v6_gather_native_of_lt_576
       rw [hdata_val, ← hlim_eq]; unfold slice List.slice; simp [wire_take, wire_drop]
     have reads : FragmentReads6 p h at_f f startU i1 data := ⟨hfrag_op, hstart_op, hi1_op, hdata_op⟩
     by_cases why : data.length = 0 ∨ 128 < at_f.val ∨ s.reasm.data_max.val < startU.val + data.length
-    · exact hdrop0 (.of_read hinv.reassemblyData4 hdata_w hstart_eq why) (v6_gather_drop now reads why)
+    · exact hdrop0 ((droppedFirst6_iff_read hinv.reassemblyData4 hdata_w hstart_eq).2 why) (v6_gather_drop now reads why)
     have hdl_pos : 0 < data.length := by omega
     have hatf_128 : at_f.val ≤ 128 := by omega
     have hfit_dm_o : startU.val + data.length ≤ s.reasm.data_max.val := by omega
@@ -164,6 +165,8 @@ theorem v6_gather_native_of_lt_576
         (by unfold v6.REASSEMBLY_MS; simp only [U64.max, U64.numBits]; scalar_tac)
     have hslot_for := hslot_post.run
     have hcnt0 := hslot_post.count; have hdm0 := hslot_post.data_max; have hhold0 := hslot_post.holding
+    have arrives : ¬ DroppedFirst6 (hostOf c e4 e6 g4 g6) q (wire p.val) at_f.val := fun why => by
+      have := (droppedFirst6_iff_read hinv.reassemblyData4 hdata_w hstart_eq).1 why; omega
     by_cases hat_eq : atIdx = r0.count
     · obtain ⟨hr0_eq, no_slot⟩ := hslot_post.no_slot (by rw [hat_eq, hcnt0])
       rw [hkey_eq] at no_slot
@@ -178,9 +181,9 @@ theorem v6_gather_native_of_lt_576
           (no_slot.imp_right fun ⟨absent, full⟩ => ⟨absent, by rw [hinv.slotsFrozen]; exact full,
             IpLayerExpire.full_none_due table_o hexp.reasm_subset hrm.pairwise
               (fun gone e there => alone.resolve_left (fun ⟨r, held⟩ => gone r held) e (hexp.reasm_subset e there))
-              absent (by rw [← hexp.count]; exact full)⟩) with dropped | ⟨entries, same, apart, step⟩
+              absent (by rw [← hexp.count]; exact full)⟩) with dropped | ⟨present, entries, same, apart, step⟩
       · exact fin ⟨.Done, _, hrun, Or.inr (Or.inl ⟨rfl, rfl, heff_val, hinv_eff, dropped⟩)⟩
-      · exact fin ⟨.Done, _, hrun, Or.inr (Or.inr (Or.inl ⟨rfl, rfl, heff_val, _, step,
+      · exact fin ⟨.Done, _, hrun, Or.inr (Or.inr (Or.inl ⟨rfl, rfl, heff_val, _, step, ⟨arrives, .inl present⟩,
           Or.inl ⟨hinv_eff.reasm_reordered same apart, fun k r there => hinv6 k r ((same _).mp there)⟩⟩))⟩
     · have hat_lt : atIdx.val < s.reasm.count.val := by
         have : atIdx.val ≠ s.reasm.count.val := fun e => hat_eq (UScalar.eq_of_val_eq (by rw [hcnt0]; exact e))
@@ -216,6 +219,9 @@ theorem v6_gather_native_of_lt_576
         have hto_k : timeout (hostOf c e4 e6 g4 g6) k = v6.REASSEMBLY_MS.val := by
           unfold timeout v6.REASSEMBLY_MS; rfl
         have hc := hqr0_cases; rw [hkey_eq, heff_val, ← hto_k] at hc; exact hc
+      have kept : Kept6 (hostOf c e4 e6 g4 g6) q (wire p.val) at_f.val := ⟨arrives, hcases.elim (fun ⟨_, r, held, _⟩ => .inl ⟨r, held⟩)
+        fun ⟨_, opened⟩ => .inr (by
+          rw [hinv.slotsFrozen, ← hcnt0]; exact IpLayerExpire.slot_was_free (opened ▸ hrinv0))⟩
       have hmem0' : (k, q_base) ∈ qr0 := by
         show (Key.v6 (source6 (wire p.val)) (destination6 (wire p.val)) (fragId (wire p.val) at_f.val), q_base) ∈ qr0
         rw [← hkey_eq]; exact hmem0
@@ -286,19 +292,25 @@ theorem v6_gather_native_of_lt_576
       have hdrop_fin : ∀ (r_d : IpReasmLowV6 R MB)
           (hinv_d : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_eff, reasm := r_d } { q with reasm := qrRest })
           (hrun_d : v6.gather mem s_o now cast p h at_f = ok (.Done, { s with host := host_eff, reasm := r_d }))
-          (droppable : Droppable6 k r_next),
-          ∃ a s', V6GatherNativePost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' := fun r_d hinv_d hrun_d droppable => by
+          (hdrop_why : (¬ ∃ code, ReassemblyEcn r_next.fragments code) ∨
+            ∃ f ∈ r_next.fragments, f.more = false ∧ ∃ g ∈ r_next.fragments, f.finish < g.finish),
+          ∃ a s', V6GatherNativePost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' := fun r_d hinv_d hrun_d hdrop_why => by
+        have droppable : Droppable6 k r_next := droppable6_of hk_v6 hdrop_why
         obtain ⟨q1x, hstep1x, hreasm, hlift⟩ := hstep1_drop
         have hin : (k, r_next) ∈ q1x.reasm := by rw [hreasm]; exact List.mem_append_right _ List.mem_cons_self
         have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest } :=
           droppable _ _ _ (List.mem_append_right _ List.mem_cons_self) (by simp only [without, q1, hqr1_filter, hinv.heldNone]; simp)
         exact fin ⟨.Done, { s with host := host_eff, reasm := r_d }, hrun_d,
-          Or.inr (Or.inr (Or.inl ⟨rfl, rfl, heff_val, q1x, hstep1x,
+          Or.inr (Or.inr (Or.inl ⟨rfl, rfl, heff_val, q1x, hstep1x, kept,
             Or.inr ⟨[], _, .dropReasm6 k, { q with reasm := qrRest },
               AgedRun6.nil (droppable.not_ringRefuses hin),
               { not_reconfig := (by intro hr; cases hr)
                 step := hlift _ hdrop_ev, below := rfl, above := rfl, up := rfl, down := rfl
-                time := Or.inl rfl, inv := hinv_d, table := hinv6_rest }⟩⟩))⟩
+                time := Or.inl rfl, inv := hinv_d, table := hinv6_rest
+                dropped := fun _ same => by
+                  cases same
+                  exact ⟨r_next, by rw [hreasm]; exact List.mem_append_right _ List.mem_cons_self,
+                    hdrop_why.imp_right .inl⟩ }⟩⟩))⟩
       have hgather_prefix :=
         (v6_gather_slot (h := h) (cast := cast) reads hdl_pos hatf_128 hfit_dm_o rfl hend_op hexp.expire_key_ok hslot_for host_eff rfl).trans
           (ite_eq_right hat_eq)
@@ -333,7 +345,7 @@ theorem v6_gather_native_of_lt_576
           heff_val heff_lt hkey_eq s q qrRest rfl hinv heff_ge hunfq fin atIdx r0 hcnt0 hdm0 hhold0 hat_lt0
           qr0 hrinv0 (Or.inl ⟨hqr0_eq, q_base, by rw [hkey_eq]; exact hbase, hq_nab⟩)
           ss0 bs0 hss0 hbs0 hvl0 q_base hkey0 hmem0 hmatch0 g hinv6_rest r_next (ite_eq_left hov)
-          hstep1 hqbase_zok hqbase_pos hqbase_key hmk_rinv overlap_run hgath_fn0 hov
+          kept hstep1 hqbase_zok hqbase_pos hqbase_key hmk_rinv overlap_run hgath_fn0 hov
       | In =>
         have hnov : ¬ hasOv := fun hov => by have := hpl_iff_ov.mpr hov; rw [hpl] at this; cases this
         have hrnext_eq : r_next = r_new := by simp only [r_next, hnov, ↓reduceIte]
@@ -392,8 +404,8 @@ theorem v6_gather_native_of_lt_576
               exact ⟨hss2_len.trans hss1l, fun i hi hne => by simp only [hv, hss1_set, List.getElem_set_ne (Ne.symm hne)]⟩
             obtain ⟨r3, hfree3, hinv3⟩ := hinv_free_drop r2 (hwf2.toExc _) (hcnt2.trans hcnt1) (hdm2.trans hdm1)
               (hhold2.trans hhold1) (fun bsx hbsx => hbsrel1 bsx (by rw [hmem2] at hbsx; exact hbsx)) hss2_eq_all
-            have droppable : Droppable6 k r_next := by
-              refine fun _ _ _ held left => StepDropReasm6Facts.step_of held hk_v6 ?_ left
+            have hdrop_why : (¬ ∃ code, ReassemblyEcn r_next.fragments code) ∨
+                ∃ f ∈ r_next.fragments, f.more = false ∧ ∃ g ∈ r_next.fragments, f.finish < g.finish := by
               rw [hrnext_eq]
               cases hm : f.more with
               | true =>
@@ -404,9 +416,8 @@ theorem v6_gather_native_of_lt_576
                 by_cases hreach_lt : endU.val < (ss0.val[atIdx.val]'hvl0).reach.val
                 · rw [hG0.reach_eq] at hreach_lt; unfold Reassembly.reach at hreach_lt
                   obtain ⟨f_old, hf_mem, hf_gt⟩ := IpLayerV6.reach_gt_exists q_base.fragments endU.val hreach_lt
-                  exact ⟨.pastLastFragment g f_old {
-                    final_mem := List.mem_append_right _ List.mem_cons_self, final := by rw [hg_more]; exact hm
-                    mem := List.mem_append_left _ hf_mem, past := by rw [hg_finish]; exact hf_gt }⟩
+                  exact .inr ⟨g, List.mem_append_right _ List.mem_cons_self,
+                    by rw [hg_more]; exact hm, f_old, List.mem_append_left _ hf_mem, by rw [hg_finish]; exact hf_gt⟩
                 · have hnot_tot : ¬ ((ss0.val[atIdx.val]'hvl0).total = reasm.UNKNOWN ∨ (ss0.val[atIdx.val]'hvl0).total = endU) :=
                     fun hc => hcond ⟨hc, by show newReach.val ≤ endU.val; rw [hnr_val]; omega⟩
                   push Not at hnot_tot
@@ -415,17 +426,15 @@ theorem v6_gather_native_of_lt_576
                   obtain ⟨f_old, hf_mem, hf_m0, hf_fin⟩ := hmatch0.lastWitness hgath0 _ hlast_eq
                   have hne_val : (ss0.val[atIdx.val]'hvl0).total.val ≠ endU.val := fun e => hnot_tot.2 (UScalar.eq_of_val_eq e)
                   by_cases hlt_t : (ss0.val[atIdx.val]'hvl0).total.val < endU.val
-                  · exact ⟨.pastLastFragment f_old g {
-                      final_mem := List.mem_append_left _ hf_mem, final := hf_m0
-                      mem := List.mem_append_right _ List.mem_cons_self, past := by rw [hf_fin, hg_finish]; exact hlt_t }⟩
-                  · exact ⟨.pastLastFragment g f_old {
-                      final_mem := List.mem_append_right _ List.mem_cons_self, final := by rw [hg_more]; exact hm
-                      mem := List.mem_append_left _ hf_mem, past := by rw [hg_finish, hf_fin]; omega }⟩
+                  · exact .inr ⟨f_old, List.mem_append_left _ hf_mem,
+                      hf_m0, g, List.mem_append_right _ List.mem_cons_self, by rw [hf_fin, hg_finish]; exact hlt_t⟩
+                  · exact .inr ⟨g, List.mem_append_right _ List.mem_cons_self,
+                      by rw [hg_more]; exact hm, f_old, List.mem_append_left _ hf_mem, by rw [hg_finish, hf_fin]; omega⟩
             exact hdrop_fin r3 hinv3 (by
               rw [hgather_prefix]; refine v6_low_bind hplace ?_; rw [hpl]
               refine v6_low_bind rfl ?_; simp only [Bool.false_eq_true, ↓reduceIte]
               refine v6_low_bind hends ?_; change (if false = true then _ else _) = _
-              simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_low_bind hfree3 rfl) droppable
+              simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_low_bind hfree3 rfl) hdrop_why
           | true =>
             have hss2_val_set : ∃ newTot : Usize,
                 ss2.val = ss0.val.set atIdx.val { ss0.val[atIdx.val]'hvl0 with reach := newReach, total := newTot } ∧
@@ -477,8 +486,8 @@ theorem v6_gather_native_of_lt_576
               obtain ⟨r4', hfree4, hinv4⟩ := hinv_free_drop r3 (hwf3.toExc _)
                 (hcnt3.trans (hcnt2.trans hcnt1)) (hdm3.trans (hdm2.trans hdm1)) (hhold3.trans (hhold2.trans hhold1))
                 (fun bsx hbsx => hbsrel1 bsx (by rw [hmem3, hmem2] at hbsx; exact hbsx)) hss3_eq_all
-              have droppable : Droppable6 k r_next := by
-                refine fun _ _ _ held left => StepDropReasm6Facts.step_of held hk_v6 ?_ left
+              have hdrop_why : (¬ ∃ code, ReassemblyEcn r_next.fragments code) ∨
+                  ∃ f ∈ r_next.fragments, f.more = false ∧ ∃ g ∈ r_next.fragments, f.finish < g.finish := by
                 rw [hrnext_eq]
                 have hmix : 0 ∈ r_new.fragments.map Fragment.ecn ∧ 3 ∈ r_new.fragments.map Fragment.ecn := by
                   have h9 : ecn'.val &&& 9 = 9 := by by_contra hne; exact absurd (hb2_iff.mpr hne) (by decide)
@@ -486,14 +495,14 @@ theorem v6_gather_native_of_lt_576
                     by_contra hnot; exact (mark_ecn_bit_iff ecn'.val).mpr hnot h9
                   rw [hecn'_fold, testBit_fold] at hb0 hb3
                   simp only [Nat.zero_testBit, Bool.false_or, decide_eq_true_eq] at hb0 hb3; exact ⟨hb0, hb3⟩
-                exact ⟨.conflictingEcn fun ⟨_, _, hce, _⟩ => (hce hmix.2).1 hmix.1⟩
+                exact .inl (fun ⟨_, _, hce, _⟩ => (hce hmix.2).1 hmix.1)
               exact hdrop_fin r4' hinv4 (by
                 rw [hgather_prefix]; refine v6_low_bind hplace ?_; rw [hpl]
                 refine v6_low_bind rfl ?_; simp only [Bool.false_eq_true, ↓reduceIte]
                 refine v6_low_bind hends ?_; change (if true = true then _ else _) = _
                 simp only [↓reduceIte]; refine v6_low_bind hecn_op (v6_low_bind hmark ?_)
                 change (if false = true then _ else _) = _; simp only [Bool.false_eq_true, ↓reduceIte]
-                exact v6_low_bind hfree4 rfl) droppable
+                exact v6_low_bind hfree4 rfl) hdrop_why
             | true =>
               exact v6_gather_marked_native s_o q_o now t cast p h at_f i1 f
                 h40_atf hatf_128 hi1_val hatf8_le hend_le hlim_eq hfld_pos hv6 haddr hf_next hf_more hzero_props
@@ -502,7 +511,7 @@ theorem v6_gather_native_of_lt_576
                 hcnt0 hdm0 hhold0 hat_lt0 rCfg qr0 qrRest hrinv0 ss0 bs0 ss3 bs3 hvl0 hblen0
                 q_base r_new r_next g hrnext_eq hgath0 hkey0 hmatch0 hG0
                 hg_start hg_bytes hg_finish hg_more hg_ecn haligned hnov rfl q1 k rfl rfl hqr1_pw
-                hstep1 hstep1_held hqbase_zok hqbase_pos
+                kept hstep1 hstep1_held hqbase_zok hqbase_pos
                 (fun z hz s0 d0 i0 hk => by
                   exact hkey_new z (by
                     dsimp only [r_new, z0] at hz ⊢
@@ -538,20 +547,19 @@ theorem v6_gather_native_of_lt_576
           obtain ⟨r3, hfree3, hinv3⟩ := hinv_free_drop r2 hends_post.wf (hends_post.count_eq.trans hcnt1)
             (hends_post.data_max_eq.trans hdm1) (hends_post.holding_eq.trans hhold1)
             (fun bsx hbsx => hbsrel1 bsx (by rw [hends_post.memory_eq] at hbsx; exact hbsx)) hss2_eq_all
-          have droppable : Droppable6 k r_next := by
-            refine fun _ _ _ held left => StepDropReasm6Facts.step_of held hk_v6 ?_ left
+          have hdrop_why : (¬ ∃ code, ReassemblyEcn r_next.fragments code) ∨
+              ∃ f ∈ r_next.fragments, f.more = false ∧ ∃ g ∈ r_next.fragments, f.finish < g.finish := by
             rw [hrnext_eq]
             have hlast_eq : q_base.last = some (ss0.val[atIdx.val]'hvl0).total.val := by
               rcases hG0.total_last with ⟨hu, _⟩ | ⟨_, hl⟩; exact absurd hu htot_ne; exact hl
             obtain ⟨f_old, hf_mem, hf_m0, hf_fin⟩ := hmatch0.lastWitness hgath0 _ hlast_eq
-            exact ⟨.pastLastFragment f_old g {
-              final_mem := List.mem_append_left _ hf_mem, final := hf_m0
-              mem := List.mem_append_right _ List.mem_cons_self, past := by rw [hf_fin, hg_finish]; exact htot_lt }⟩
+            exact .inr ⟨f_old, List.mem_append_left _ hf_mem,
+              hf_m0, g, List.mem_append_right _ List.mem_cons_self, by rw [hf_fin, hg_finish]; exact htot_lt⟩
           exact hdrop_fin r3 hinv3 (by
             rw [hgather_prefix]; refine v6_low_bind hplace ?_; rw [hpl]
             refine v6_low_bind rfl ?_; simp only [Bool.false_eq_true, ↓reduceIte]
             refine v6_low_bind hends_post.ok_eq ?_; change (if false = true then _ else _) = _
-            simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_low_bind hfree3 rfl) droppable
+            simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_low_bind hfree3 rfl) hdrop_why
 
 end NativeArrivalLowMtuV6Gather
 
