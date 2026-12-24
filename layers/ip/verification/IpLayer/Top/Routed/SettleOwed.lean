@@ -155,6 +155,7 @@ theorem RoutedAt.settle_owed (at_ : RoutedAt mem c₀ h s st) (run : Host.settle
       s.host.now.val ≤ host.now.val ∧ host.now.val ≤ max (callNow now).val s.host.now.val := by
   obtain ⟨_, left, _, ran, _, _, _, left_, _, _, _, wake, ident, clock⟩ := at_.settles now 0
   cases Library.ok_inj (ran.symm.trans run)
-  exact ⟨left, left_, wake, ident, by rcases clock with same | later <;> omega, by rcases clock with same | later <;> omega⟩
+  replace clock := clock.imp_left (congrArg UScalar.val)
+  exact ⟨left, left_, wake, ident, by omega, by omega⟩
 
 end IpLayerTop
