@@ -135,7 +135,7 @@ theorem connectsTo_of_active_ends {cx : iface.context.Context} {remote : sockets
     have held := @source_for_holdsNow cx
     simp only [sockets.tcp_calls.active_ends, lift, Std.bind_ok] at run
     repeat' first
-      | (simp only [Result.ok.injEq, core.result.Result.Ok.injEq, Prod.mk.injEq, reduceCtorEq] at run; grind [isV6])
+      | (simp only [Result.ok.injEq] at run; grind [isV6])
       | split at run
       | obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨address, family, rfl⟩ := ends

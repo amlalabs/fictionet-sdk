@@ -42,16 +42,13 @@ theorem tellsTcp_options_ok (program : ProgramOf o s before g r) {handle : socke
     | .inl refused => by rw [hRow] at refused; cases Library.ok_inj refused
     | .inr found => found
   obtain rfl : selectedSlot = slot := core.result.Result.Ok.inj (Library.ok_inj (selected.selected.symm.trans hRow))
-  obtain rfl : selected.entries = es := Library.ok_inj (selected.read.symm.trans read)
-  have hAt : es[slot]? = some entry := selected.at_
+  obtain ⟨_, read', hAt⟩ := selected.read
+  obtain rfl := Library.ok_inj (read'.symm.trans read)
   have hNamed : TcpNamed before.sockets handle entry := tcpNamed_of_selected minted selected
   have hHeld : handle ∈ g.tcps := (program.tcps handle).mpr ⟨entry, hNamed⟩
   have hSock := program.tcp handle entry hNamed
-  have hSlotEq : UScalar.cast .Usize handle.row = slot := UScalar.eq_of_val_eq (by
-    have hVal : (UScalar.cast .Usize handle.row : Usize).val = handle.row.val := by
-      have := handle.row.hBounds
-      simp [UScalar.cast, UScalar.val, Nat.mod_eq_of_lt (by omega : handle.row.val < 2 ^ System.Platform.numBits)]
-    exact hVal.trans selected.row.symm)
+  have hSlotEq : UScalar.cast .Usize handle.row = slot := 
+    UScalar.eq_of_val_eq ((handleRow_val handle.row).trans selected.row.symm)
   have hNewSettings : SettingsOf asked new :=
     { ackDelay := hAck
       timestamps := hTs
