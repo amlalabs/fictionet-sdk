@@ -64,7 +64,7 @@ private theorem keeps_interface {g told : Program} {r : Records} {step : Step} {
     (crossed_udp reached (stands.records.step valid read) holds.udpFacts holds.udpStart)
 
 /-- A call that sets the interface and leaves the entries of the sockets. -/
-private theorem keeps_setting (sets : setsInterface (shownBy call) = true)
+private theorem keeps_setting (call : PublicCall p before after) (sets : setsInterface (shownBy call) = true)
     (entries : SameEntries before.sockets after.sockets) : KeepsProgram o s call := by
   intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   have quiet := quiet_of_saw sets saw
@@ -87,52 +87,52 @@ private theorem keeps_setting (sets : setsInterface (shownBy call) = true)
 theorem keepsProgram_setIpAddrs (cidrs : Slice fictionet_layer_ip.given.GivenCidr) (answer : Bool) (next : p.Iface)
     (ran : iface.InterfaceOf.set_ip_addrs before.ifaceState cidrs = ok (answer, next)) :
     KeepsProgram o s (PublicCall.setIpAddrs (p := p) (before := before) cidrs answer next ran) :=
-  keeps_setting rfl (.refl _)
+  keeps_setting (.setIpAddrs cidrs answer next ran) rfl (.refl _)
 
 theorem keepsProgram_setRoutes (routes : Slice fictionet_layer_ip.given.GivenRoute) (answer : Bool) (next : p.Iface)
     (ran : iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)) :
     KeepsProgram o s (PublicCall.setRoutes (p := p) (before := before) routes answer next ran) :=
-  keeps_setting rfl (.refl _)
+  keeps_setting (.setRoutes routes answer next ran) rfl (.refl _)
 
 theorem keepsProgram_setAnyIp (on : Bool) (next : Stack p.R p.MB)
     (ran : Stack.set_any_ip before.ifaceState.stack on = ok next) :
     KeepsProgram o s (PublicCall.setAnyIp (p := p) (before := before) on next ran) :=
-  keeps_setting rfl (.refl _)
+  keeps_setting (.setAnyIp on next ran) rfl (.refl _)
 
 theorem keepsProgram_joinGroup4 (group : U32) (answer : Bool) (next : Stack p.R p.MB)
     (ran : Stack.join_group4 before.ifaceState.stack group = ok (answer, next)) :
     KeepsProgram o s (PublicCall.joinGroup4 (p := p) (before := before) group answer next ran) :=
-  keeps_setting rfl (.refl _)
+  keeps_setting (.joinGroup4 group answer next ran) rfl (.refl _)
 
 theorem keepsProgram_joinGroup6 (group : U128) (answer : Bool) (next : Stack p.R p.MB)
     (ran : Stack.join_group6 before.ifaceState.stack group = ok (answer, next)) :
     KeepsProgram o s (PublicCall.joinGroup6 (p := p) (before := before) group answer next ran) :=
-  keeps_setting rfl (.refl _)
+  keeps_setting (.joinGroup6 group answer next ran) rfl (.refl _)
 
 theorem keepsProgram_leaveGroup4 (group : U32) (answer : Bool) (next : Stack p.R p.MB)
     (ran : Stack.leave_group4 before.ifaceState.stack group = ok (answer, next)) :
     KeepsProgram o s (PublicCall.leaveGroup4 (p := p) (before := before) group answer next ran) :=
-  keeps_setting rfl (.refl _)
+  keeps_setting (.leaveGroup4 group answer next ran) rfl (.refl _)
 
 theorem keepsProgram_leaveGroup6 (group : U128) (answer : Bool) (next : Stack p.R p.MB)
     (ran : Stack.leave_group6 before.ifaceState.stack group = ok (answer, next)) :
     KeepsProgram o s (PublicCall.leaveGroup6 (p := p) (before := before) group answer next ran) :=
-  keeps_setting rfl (.refl _)
+  keeps_setting (.leaveGroup6 group answer next ran) rfl (.refl _)
 
 theorem keepsProgram_setReassemblyTimeout (timeout : time.Duration) (answer : Bool) (next : Stack p.R p.MB)
     (ran : Stack.set_reassembly_timeout before.ifaceState.stack timeout = ok (answer, next)) :
     KeepsProgram o s (PublicCall.setReassemblyTimeout (p := p) (before := before) timeout answer next ran) :=
-  keeps_setting rfl (.refl _)
+  keeps_setting (.setReassemblyTimeout timeout answer next ran) rfl (.refl _)
 
 theorem keepsProgram_setReceiveLimit (limit : Usize) (next : Stack p.R p.MB)
     (ran : Stack.set_receive_limit before.ifaceState.stack limit = ok next) :
     KeepsProgram o s (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran) :=
-  keeps_setting rfl (.refl _)
+  keeps_setting (.setReceiveLimit limit next ran) rfl (.refl _)
 
 theorem keepsProgram_setHardwareAddr (address : Option (Std.Array U8 6#usize)) (answer : Bool)
     (next : Stack p.R p.MB) (ran : Stack.set_hardware_addr before.ifaceState.stack address = ok (answer, next)) :
     KeepsProgram o s (PublicCall.setHardwareAddr (p := p) (before := before) address answer next ran) :=
-  keeps_setting rfl (.refl _)
+  keeps_setting (.setHardwareAddr address answer next ran) rfl (.refl _)
 
 /-- Telling the sockets that they may send leaves their entries. -/
 private theorem sameEntries_unblocked {set told : p.Sockets}
@@ -150,7 +150,7 @@ theorem keepsProgram_learnNeighbour4 (address : U32) (link : Std.Array U8 6#usiz
     (told : p.Sockets) (ran : Stack.learn_neighbour4 (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
       before.ifaceState.stack before.sockets address link = ok (next, told)) :
     KeepsProgram o s (PublicCall.learnNeighbour4 (p := p) (before := before) address link next told ran) :=
-  keeps_setting rfl (sameEntries_unblocked (stack_learn_neighbour4_told ran).2)
+  keeps_setting (.learnNeighbour4 address link next told ran) rfl (sameEntries_unblocked (stack_learn_neighbour4_told ran).2)
 
 theorem keepsProgram_drawPort (answer : U16) (next : iface.context.Context)
     (ran : iface.context.Context.draw_port before.ifaceState.cx = ok (answer, next)) :
@@ -179,7 +179,7 @@ private theorem sameEntries_synced (reached : PublicReached p before m)
     have done := sync_sockets_slow_return slow
     exact
       { tcp := by rw [done.fields]
-        rows := .of_unblocked p.storage.tcpLayer done.tcpHost
+        rows := .trans (.of_rows (by rfl)) (.of_unblocked p.storage.tcpLayer done.tcpHost)
         epoch := by rw [done.fields]
         now := by rw [done.fields]
         udp := sync_sockets_slow_entries p.storage.udpLayer p.storage.setAddresses m.base.udpLayer.send_facts

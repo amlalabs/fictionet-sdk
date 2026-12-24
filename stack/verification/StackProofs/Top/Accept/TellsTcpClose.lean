@@ -17,6 +17,7 @@ Arms of the clause, not the clause. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName TcpHostAnswer)
 open TcpLayerTopJoin (NumbersWithin OpensWithin TcpSettleCall TcpSettleAnswer)
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
@@ -62,7 +63,7 @@ private theorem ends_of_abort (program : ProgramOf o s before g r) (reached : Pu
     rw [program.tcpTable.abort_taken reached.tcpLive table.named minted row rfl ran (fun c mem => by
       rcases List.mem_append.mp mem with early | last
       · exact quiet c early
-      · cases List.mem_singleton.mp last; exact OpensWithin.numbers nofun _) (List.mem_append_right _
+      · cases List.mem_singleton.mp last; exact OpensWithin.numbers (by exact nofun) _) (List.mem_append_right _
           (List.mem_singleton.mpr rfl))]
     exact .inl rfl
   · have refused : Refusals (userCalls (tcpHostEvents [(.inl (.Abort ⟨slot, number⟩, tcpNoOctets),
@@ -91,8 +92,8 @@ theorem tellsTcp_abort_ok (stands : StandsWith codeOffsets s n before m g r)
     public_tcp_abort_ok_entries p.storage.tcpEntries ran named read
   obtain ⟨_, _, _, _, hHeld, _, _⟩ := stands.program.tcp_row minted hRow
   obtain ⟨_, first, asked⟩ := tcpAbortCalls_first named hRow
-  refine ⟨hHeld, ends_of_abort (pre := []) stands.program stands.reached stands.table minted hRow made nofun said
-    fun nm has => ?_, rfl⟩
+  refine ⟨hHeld, ends_of_abort (pre := []) stands.program stands.reached stands.table minted hRow made
+    (List.forall_mem_nil _) said fun nm has => ?_, rfl⟩
   rw [tcp_row_of_slot hRow, ← (stands.program.tcpTable.name_row has).2] at asked
   exact (stands.over_abort_at reached made log events has asked first).mono fun _ _ => Or.inl
 
@@ -116,8 +117,8 @@ theorem tellsTcp_remove_ok (stands : StandsWith codeOffsets s n before m g r)
   refine ⟨hHeld, ?_, rfl⟩
   rw [userCalls_abort_settle hPulls]
   obtain ⟨_, _, first, asked⟩ := tcpRemoveTcpCalls_first named hRow
-  refine ends_of_abort (pre := []) stands.program stands.reached stands.table minted hRow made nofun said
-    fun nm has => ?_
+  refine ends_of_abort (pre := []) stands.program stands.reached stands.table minted hRow made
+    (List.forall_mem_nil _) said fun nm has => ?_
   rw [tcp_row_of_slot hRow, ← (stands.program.tcpTable.name_row has).2] at asked
   exact (stands.over_abort_at reached made log events has asked first).mono fun _ _ => Or.inl
 

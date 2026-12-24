@@ -74,10 +74,10 @@ private theorem tellsCall_onInterface {call : PublicCall p before after} (on : o
   rw [← shown.said] at on
   refine ⟨g, ⟨?_, ?_, fun _ => rfl⟩, ?_⟩ <;> generalize step.call = c at on ⊢ <;> cases c <;>
     first
-    | exact Bool.noConfusion on
     | exact congrArg userCalls none_.tcps
     | exact ⟨unfit.accepted, unfit.udpCalls⟩
     | exact trivial
+    | exact nomatch on
 
 /-- The calls that call no layer and are on no socket. -/
 theorem tellsCall_interface (call : PublicCall p before after) (free : call.layerFree = true)
@@ -92,7 +92,7 @@ theorem tellsCall_setting (call : PublicCall p before after) (sets : setsInterfa
 theorem tellsCall_syncSockets (next : p.Sockets)
     (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next) :
     TellsCall o s (PublicCall.syncSockets (p := p) (before := before) next ran) :=
-  tellsCall_onInterface rfl fun unowed => fun saw => quiet_of_sync unowed saw
+  tellsCall_onInterface rfl fun unowed => quiet_of_sync unowed
 
 theorem tellsCall_addTcp (answer : core.result.Result sockets.TcpHandle sockets.Full) (next : p.Sockets)
     (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (answer, next)) :

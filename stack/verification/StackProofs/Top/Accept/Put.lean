@@ -8,6 +8,11 @@ namespace StackAccept
 
 variable {A B : Type} {f told : A → B} {a x : A} {v : B}
 
+theorem put_here (f : A → B) (a : A) (b : B) : put f a b a = b := ite_eq_left rfl
+
+theorem put_put (f : A → B) (a : A) (b c : B) : put (put f a b) a c = put f a c := by
+  funext; simp only [put]; split <;> rfl
+
 theorem put_same (f : A → B) (a : A) : put f a (f a) = f := by
   funext x; unfold put; split <;> simp_all
 

@@ -77,7 +77,7 @@ private theorem tellsTcp_sendSlice_refused (stands : StandsWith codeOffsets s n 
       (TcpTop.write_send_at_any_mtu wrote s.mtu) with takesNone | used
     · refine .state fun _ is => ?_
       obtain rfl := Option.some.inj (has.symm.trans is)
-      exact connectionNow_of_log takesNone
+      simpa only [takesData_log] using connectionNow_of_log takesNone
     · exact .positions ⟨nm, has, connectionNow_of_log used⟩
 
 theorem tellsCall_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8)
@@ -111,6 +111,7 @@ private theorem send_name_says (program : ProgramOf codeOffsets s before g r) {h
   | some _ =>
     rw [has] at ran
     obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+    dsimp only at ran
     split at ran
     · rw [core.result.Result.Ok.inj (Library.ok_inj ran)]
     · cases Library.ok_inj ran
@@ -129,7 +130,7 @@ private theorem tellsTcp_sendRoom_ok (stands : StandsWith codeOffsets s n before
       (by rw [names.row]; exact state)
     exact ⟨_, rfl, g_over_none_of_not_ended stands.program has going,
       List.ne_nil_of_length_pos (Nat.lt_of_lt_of_eq nonempty length.symm),
-      ⟨_, has, connectionNow_of_log takes⟩, rfl⟩
+      ⟨_, has, by simpa only [takesData_log] using connectionNow_of_log takes⟩, rfl⟩
 
 /-- `send_room` had no room: the buffer is full. -/
 private theorem tellsTcp_sendRoom_full (stands : StandsWith codeOffsets s n before m g r)
@@ -158,6 +159,7 @@ private theorem tellsTcp_sendRoom_state (stands : StandsWith codeOffsets s n bef
     ∃ told, TellsTcp codeOffsets s r step [] g told (.tcpRoom handle (.Err .InvalidState)) := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   refine ⟨_, rfl, rfl, .state fun nm has => ?_⟩
+  simp only [takesData_log]
   cases call with
   | @noConnection slot entry selected unnamed =>
     unfold sockets.tcp_calls.TcpSockets.send_name at unnamed

@@ -53,7 +53,7 @@ private theorem keeps_room {n : Nat} {m : PublicModel p} {g : Program} {r : Reco
     ((stands.program.given.frame rfl rfl rfl : GivenOf before.ifaceState
       ({ g with room := put g.room handle held } : Program)).after o s step r {} g.tcpNow nothing)
     (stands.program.tcpNow.trans (congrArg (·.val) clock.symm))
-    (fun polled last => by simp [Program.after, said, polls] at last)
+    (fun polled last => by simp [Program.after, said] at last)
   have is := tcp h e named
   exact
     { named := is.named
@@ -89,7 +89,7 @@ theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handl
     KeepsProgram o s
       (PublicCall.tcpSendRoom (p := p) (before := before) handle minted (.Ok lent) back written ran length) := by
   intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
-  obtain ⟨rfl, rfl⟩ := saw.of_no_call rfl
+  obtain ⟨rfl, rfl⟩ := saw.of_no_call (by exact rfl)
   obtain rfl := no_items read rfl
   have said := shown.said
   have told_ := tells.1
@@ -107,7 +107,7 @@ theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handl
     ((TcpLayerTopJoin.RowsKept.of_rowsHeld rowsHeld).trans (.of_rows rfl)).holders.heldBut
     ⟨⟨count, ?_, isCount⟩, entries, small⟩ now ?_
   · unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory at places ⊢
-    simp only [lift, Std.bind_ok] at places ⊢
+    simp only [Std.bind_ok] at places ⊢
     exact rowsHeld.count.trans places
   rintro h e' ⟨minted', ⟨es, found, here⟩, tag'⟩
   obtain ⟨old, new, ro, rn, at_, value⟩ := wrote.table
@@ -120,7 +120,7 @@ theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handl
       obtain rfl : h = handle := by
         have t : h.tag = handle.tag := tag'.symm.trans selected.tag
         have w : h.row = handle.row := UScalar.eq_of_val_eq (row.symm.trans selected.row)
-        cases h; cases handle; simp_all
+        cases h; cases handle; cases t; cases w; rfl
       have was := stands.program.tcp h entry (tcpNamed_of_selected minted selected)
       exact
         { named := was.named, nm := was.nm, listens := was.listens, icmp := was.icmp, abandoned := was.abandoned
@@ -151,7 +151,7 @@ theorem keepsProgram_tcpSendRoom_refused (handle : sockets.TcpHandle) (minted : 
     KeepsProgram o s
       (PublicCall.tcpSendRoom (p := p) (before := before) handle minted (.Err why) back written ran length) := by
   intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
-  obtain ⟨rfl, rfl⟩ := saw.of_no_call rfl
+  obtain ⟨rfl, rfl⟩ := saw.of_no_call (by exact rfl)
   obtain rfl := no_items read rfl
   have said := shown.said
   have told_ := tells.1
@@ -164,13 +164,12 @@ theorem keepsProgram_tcpSendRoom_refused (handle : sockets.TcpHandle) (minted : 
     obtain ⟨-, _, rfl, lent⟩ := stands.lent handle some_
     exact lent.room_not_refused call
   obtain ⟨entries, epoch, now⟩ := room_refused call
-  obtain ⟨⟨_, calls⟩, tables⟩ := stands.reached.tcp_send_room_ran
-    (opens := fun _ => False) (timed := false) ran length
+  have made := stands.reached.tcp_send_room_calls (opens := fun _ => False) (timed := false) ran length
   refine keeps_room stands shown said shown.device.choose_spec.2.2.1
     ⟨fun _ e ⟨es, found, here⟩ => ⟨e, ⟨es, entries ▸ found, here⟩, rfl, rfl, rfl⟩,
       fun _ e ⟨es, found, here⟩ => ⟨e, ⟨es, entries.symm ▸ found, here⟩, rfl, rfl, rfl⟩⟩
-    (stands.reached.tcpLive.heldBut ⟨⟨_, calls⟩, tables⟩)
-    (stands.program.tcpPlaces.ran ⟨calls, tables⟩ (entries.symm ▸ stands.program.tcpPlaces.2.1)) now ?_
+    (stands.reached.tcpLive.heldBut_of made (List.forall_mem_nil _))
+    (stands.program.tcpPlaces.ran made (entries.symm ▸ stands.program.tcpPlaces.2.1)) now ?_
   rintro h e ⟨minted', ⟨es, found, here⟩, tag⟩
   have was := stands.program.tcp h e ⟨minted', ⟨es, entries ▸ found, here⟩, tag⟩
   rw [show put g.room handle [] = g.room from funext fun k => by unfold put; split <;> simp_all]
