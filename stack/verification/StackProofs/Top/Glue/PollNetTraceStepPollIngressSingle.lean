@@ -7,7 +7,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- `pollIngressSingle` moves a reached state to a reached state, by a step that is quiet for Link and IP and on the clock for TCP. -/
+/-- `pollIngressSingle` moves a reached state to a reached state, by a step that is quiet for Link and IP and on the
+  clock for TCP. -/
 theorem PublicCall.pollIngressSingle_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {timestamp : time.Instant} {answer : iface.PollIngressSingleResult} {next : p.State}

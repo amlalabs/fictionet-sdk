@@ -15,11 +15,9 @@ STATED SO FAR: `addUdp` and `udpSendRoom` (no call of the layer: nothing), `clos
 (the layer's CLOSE of the row, where the place held one), `endBootstrap`, `permitBootstrap`, `udpRecv`
 and `udpRecvSlice`.
 
-NOT STATED: `bindUdp`, `udpSendSlice`, `udpSendWritten`. For every call not named above it is `False`.
-The step of the model that the laws of these three give is written from the model's host state
-(`RunWithConfig`: the configuration in force, the bound ports, the bootstrap mode), which
-`PublicReached` holds under an exists. Nothing proved so far says that state is one for a history, so
-their record is not named here.
+`bindUdp`, `udpSendSlice` and `udpSendWritten` are here only where the table answered by itself: then they
+added nothing. A bind the layer heard and a datagram that was queued are in PollNetTraceUdpSends.lean. For
+every call not named above it is `False`.
 
 WHAT READS THE MODEL. The model's step of a permission names the port the model has for the place
 (`handlePort` of the history so far), so the record of `endBootstrap` and `permitBootstrap` is a
@@ -32,6 +30,11 @@ open StackEffect.StorageSliceVec
 set_option autoImplicit false
 
 namespace StackGlue.Poll
+
+/-- The four calls that poll. -/
+def PublicCall.isPoll {before after : p.State} : PublicCall p before after → Bool
+  | .poll .. | .pollEgress .. | .pollIngressSingle .. | .pollMaintenance .. => true
+  | _ => false
 
 /-- What a call on the UDP table added: steps of the model and items at UDP's upper side, and for a
 new permission what becomes of every queued entry. -/
@@ -205,10 +208,22 @@ theorem UdpRecvRecord.unique {α ε : Type} {udp : sockets.UdpMemory UM UE U P R
 
 end Records
 
+/-- `bind` reaches the layer: the handle names the row `row` at `slot`, which has no port yet. -/
+def UdpBindEnters {UM UE U P Rows Addr : Type} (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (table : sockets.udp.UdpSockets UM UE U P Rows Addr) (handle : sockets.UdpHandle) (slot : Usize)
+      (row : Socket U P) :
+    Prop :=
+  sockets.udp.UdpSockets.row_of udp table handle = ok (.Ok slot) ∧
+    (udpRowsOf udp).row table.udp.rows slot = ok (some row) ∧ row.port = 0#u16
+
 /-- What the native code of the call added to the model, where the call is one on the UDP table. -/
 def PublicCall.UdpCallsOf {before after : p.State} : PublicCall p before after → PublicModel p → UdpRecord → Prop
   | .addUdp .., _, record => record = .ran [] []
   | .udpSendRoom .., _, record => record = .ran [] []
+  | .bindUdp handle .., _, record =>
+    record = .ran [] [] ∧ ∀ slot row, ¬ UdpBindEnters p.udp before.sockets.udp handle slot row
+  | .udpSendSlice _ _ _ _ (.Err _) _ _, _, record => record = .ran [] []
+  | .udpSendWritten _ _ (.Err _) _ _, _, record => record = .ran [] []
   | .closeUdp handle _ answer _ _, _, record => UdpCloseRecord p.udp before.sockets.udp handle answer record
   | .removeUdp handle _ answer _ _, _, record => UdpCloseRecord p.udp before.sockets.udp handle answer record
   | .endBootstrap handle _ _ _ _, model, record =>
@@ -227,6 +242,10 @@ theorem PublicCall.UdpCallsOf.unique {before after : p.State} {call : PublicCall
   cases call <;> first
     | exact (first : False).elim
     | exact Eq.trans first (Eq.symm second)
+    | exact Eq.trans first.1 (Eq.symm second.1)
+    | (rename_i answer _ _; cases answer <;> first
+        | exact (first : False).elim
+        | exact Eq.trans first (Eq.symm second))
     | exact UdpCloseRecord.unique first second
     | exact UdpEndRecord.unique first second
     | exact UdpPermitRecord.unique first second

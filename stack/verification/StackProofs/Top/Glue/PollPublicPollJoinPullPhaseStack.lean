@@ -50,8 +50,9 @@ theorem public_reports_ran {before : p.State} {pulled : p.Sockets}
   have host : table.host = read.host := by cases more <;> (cases Library.ok_inj marked; rfl)
   rw [← host] at steps
   have tcp : PublicSyncedStep p PublicBookStill before (before.withTcp table) := fun m at_ synced => by
-    obtain ⟨_, all, ran⟩ := steps.hostRan (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (opens := fun _ => False)
-    exact at_.tcpRan synced all ran
+    obtain ⟨_, ran⟩ := steps.hostRan (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (opens := fun _ => False)
+      (timed := true)
+    exact at_.tcpRan synced ran
   refine PublicSyncedStep.then .trans tcp ?_
   obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
   cases quiet with
@@ -108,7 +109,8 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : Stack p.R 
         change SameInstalledRoutes before.ifaceState.stack.ip.host copied.ip.host
         rw [ip]; exact SameInstalledRoutes.refl _
       · change PublicOwedAt copied.ip _ _; rw [ip]; exact owed
-    exact .of_same_model rfl (congrArg (·.receive_limit) link) rfl rfl ⟨lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩ ⟨synced, rfl, rfl, rfl⟩ clock
+    exact .of_same_model rfl (congrArg (·.receive_limit) link) rfl rfl ⟨lower, at_.tcp, at_.udp, at_.crossed,
+      at_.synced⟩ ⟨synced, rfl, rfl, rfl⟩ clock
 
 #print axioms public_reports_ran
 #print axioms public_copy_ran

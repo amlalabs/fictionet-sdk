@@ -183,7 +183,8 @@ frame past the receive limit is shown as such and is not in `H`. One step takes 
 writes them, not both. Where it returned, Link is at its clock. -/
 theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
     {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop} {control : Control} {H} (at_ : PublicPollAt p before m)
-    (reached : PublicJoinedSince m before.ifaceState.stack.last_now clock (publicView after control) H) (frame : PublicStepFrame before after m)
+    (reached : PublicJoinedSince m before.ifaceState.stack.last_now clock (publicView after control) H)
+      (frame : PublicStepFrame before after m)
     {shown : List (PublicObservation p)} (dev : ∀ o ∈ shown, o.ofDevice)
     {device : List (PublicDeviceEvent p.D) → Prop} (native : device (PublicObservation.device shown))
     (frames : PublicObservation.deviceLinkFrames shown = framesOf H)
@@ -200,7 +201,8 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       ColdWildcardIngressLower next.base.link next.base.ipCfg [] [] [] publicInitialSix next.base.ipStart
         (unlimitedStack after.ifaceState.stack) next.linkLog next.linkEvents next.ipLog next.ipEvents := by
   obtain ⟨_, pairCrossed, ⟨netCrossed, ⟨link, ip, ⟨linkLog, linkRel⟩, ⟨⟨ipLog, ipRel, sent⟩, passedIp⟩, inner, _, cameLink,
-    downLink, upIp, aboveIp, held, _⟩, rfl⟩, ⟨tcp, udp, ⟨tcpLog, tcpRel, tcpStamped⟩, udpSince, merged⟩, outer, _, cameNet, downNet,
+    downLink, upIp, aboveIp, held, _⟩, rfl⟩, ⟨tcp, udp, ⟨tcpLog, tcpRel, tcpStamped⟩, udpSince, merged⟩, outer, _,
+      cameNet, downNet,
     _⟩ := reached
   obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨ordinary, nextRun⟩, nextLog, crossing, ledger, owes, read_,
     logged, st, aligned⟩ := udpSince

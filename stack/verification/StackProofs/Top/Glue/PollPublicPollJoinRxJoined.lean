@@ -155,7 +155,8 @@ theorem publicJoined_udpPull {s : Layers} {H} {u : fictionet_layer_udp.Udp p.UM 
 private theorem publicJoined_udpErrors {s : Layers} {H} {u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
     (drain : UdpSendErrorDrain PUdp T s.upper.second u) (at_ : PublicJoinedSince m T (PublicAtMost p T) s H)
     (none_ : NoFrames H) :
-    ∃ H', PublicJoinedSince m T (PublicAtMost p T) { s with upper := { s.upper with second := u } } H' ∧ NoFrames H' := by
+    ∃ H', PublicJoinedSince m T (PublicAtMost p T) { s with upper := { s.upper with second := u } } H' ∧ NoFrames H'
+      := by
   generalize origin : s.upper.second = start at drain
   induction drain generalizing s H at_ none_ with
   | done _ => cases origin; exact ⟨H, at_, none_⟩
@@ -188,7 +189,8 @@ private theorem publicJoined_failed :
   obtain ⟨actual, actualRun, notified⟩ := chain_failed_pull_at
     ((publicNet_lawful spec linkMtu cap).unlessoned (ci := ipLessonCall) (ai := ipLessonAnswer))
     ((publicOuter_lookups spec udpLaws).unlessoned ipLessonCall ipLessonAnswer) rfl chain netPull netRead
-  have told : PublicJoinedSince m now (PublicAtMost p now) (⟨lower, pair, control.transportPending⟩ : Layers) history := by
+  have told : PublicJoinedSince m now (PublicAtMost p now) (⟨lower, pair, control.transportPending⟩ : Layers) history
+    := by
     have same := Library.ok_inj (actualRun.symm.trans failed)
     change actual = pair at same
     rw [← same]
@@ -205,7 +207,8 @@ include spec linkMtu cap linked in
 theorem publicJoined_drain {s : p.Iface} {next : Stack p.R p.MB} {before after : p.Sockets} {control : Control}
     (now : s.stack.last_now = T) (at_ : PublicJoinedSince m T (PublicAtMost p T) (joinedView s before control) [])
     (ran : Stack.drain_link_up (socketUpper p.tcp p.udp) s.stack before = ok (next, after)) :
-    ∃ H, PublicJoinedSince m T (PublicAtMost p T) (joinedView { s with stack := next } after control) H ∧ NoFrames H := by
+    ∃ H, PublicJoinedSince m T (PublicAtMost p T) (joinedView { s with stack := next } after control) H ∧ NoFrames H
+      := by
   subst now
   obtain ⟨_, ⟨_, H, chain, none_⟩, stopped, _, _, _⟩ :=
     drain_link_up_replays p.tcp p.udp (control := control)

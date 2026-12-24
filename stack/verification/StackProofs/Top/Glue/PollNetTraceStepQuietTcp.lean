@@ -172,7 +172,7 @@ theorem PublicCall.tcpSendWritten_shows_quiet (reached : PublicReached p before 
     (ran : sockets.tcp_data.TcpSockets.send_written p.tcp before.sockets.tcp handle count = ok (answer, next)) :
     (PublicCall.tcpSendWritten (p := p) (before := before) handle minted count answer next ran :
       PublicCall p before (before.withTcp next)).ShowsNoLower model := by
-  obtain ⟨⟨calls, done⟩, mtu, _⟩ := reached.tcp_send_written_ran (opens := fun _ => False) ran
+  obtain ⟨⟨calls, done⟩, mtu, _⟩ := reached.tcp_send_written_ran (opens := fun _ => False) (timed := true) ran
   obtain ⟨steps, _, _, valid, after⟩ := PublicCall.tcpRanOn_made
     (call := .tcpSendWritten handle minted count answer next ran) reached.lower rfl reached done mtu
   exact ⟨_, _, valid, after, tcpRanSeen_lower steps calls⟩

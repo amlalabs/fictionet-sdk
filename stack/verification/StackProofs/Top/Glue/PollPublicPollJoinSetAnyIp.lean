@@ -91,10 +91,12 @@ theorem PublicReached.any_ip_set {before : p.State} {m : PublicModel p} (reached
     {out : Stack p.R p.MB} {on : Bool} (run : Stack.set_any_ip before.ifaceState.stack on = ok out)
     {made : PublicCall p before (before.withStack out)} (device : made.DeviceCalls [])
     (one : made.IpSteps [⟨.own, [stackCall (.setAnyIp on) before.ifaceState.stack out]⟩]) :
-    made.Valid p m (m.configured m.applied m.linkTarget [] [.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))] ⟨out.ip⟩)
+    made.Valid p m (m.configured m.applied m.linkTarget [] [.evolved (.setting (.anyIp on (anyIpReadingOf
+      before.ifaceState.stack)))] ⟨out.ip⟩)
         (configurationSeen [] [.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))]) ∧
       PublicReached p (before.withStack out)
-        (m.configured m.applied m.linkTarget [] [.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))] ⟨out.ip⟩) := by
+        (m.configured m.applied m.linkTarget [] [.evolved (.setting (.anyIp on (anyIpReadingOf
+          before.ifaceState.stack)))] ⟨out.ip⟩) := by
   obtain ⟨⟨layer⟩, calls, lower⟩ := reached.lower.any_ip_set run
   obtain rfl : layer = out.ip := lower.owed.layer
   generalize ([.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))] :

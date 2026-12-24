@@ -30,7 +30,7 @@ theorem PublicReached.tcpLive {before : p.State} {m : PublicModel p} (reached : 
 variable {m : PublicModel p} {one two : p.TcpTable}
 
 theorem TcpTableLive.hostRan (live : TcpTableLive p m one) {opens : Usize → Prop} {now : U64}
-    (ran : ∃ calls, TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.mtu opens now
+    (ran : ∃ calls, TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.mtu opens false now
       (tcpAtMtu one.host m.base.mtu) calls (tcpAtMtu two.host m.base.mtu)) : TcpTableLive p m two := by
   obtain ⟨_, _, rel⟩ := live
   obtain ⟨_, calls⟩ := ran
@@ -38,7 +38,7 @@ theorem TcpTableLive.hostRan (live : TcpTableLive p m one) {opens : Usize → Pr
   exact ⟨_, _, after⟩
 
 theorem TcpTableLive.ran (live : TcpTableLive p m one)
-    (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) one two) : TcpTableLive p m two :=
+    (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) false one two) : TcpTableLive p m two :=
   live.hostRan ran.1
 
 /-- The same table, or one that differs beside the host. -/

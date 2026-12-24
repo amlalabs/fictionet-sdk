@@ -38,21 +38,23 @@ theorem PublicPollAt.tcpLive {before : p.State} {model : PublicModel p} (at_ : P
 /-- Host calls on the TCP table in a poll, once TCP has the device MTU, at the stack's clock: what they add
 to TCP's log is on that clock. -/
 theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p.TcpTable}
-    (at_ : PublicPollAt p before model) (synced : PublicSynced p before model) {opens : Usize → Prop} {calls}
-    (all : ∀ one ∈ calls, TcpCallTimed one.1)
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
+    (at_ : PublicPollAt p before model) (synced : PublicSynced p before model) {opens : Usize → Prop} {timed : Bool}
+      {calls}
+    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens true
       before.ifaceState.stack.last_now before.sockets.tcp.host calls next.host) :
     PublicPollRan p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
       (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last) := by
   obtain ⟨steps, after, _, stamped⟩ := ran.stepped (at_.tcpLive synced)
   obtain ⟨_, _, top, _⟩ := id after
-  exact (at_.tcpStep top.clock_inv.device_mtu_eq tcpHostEvents_above after (stamped all _ (.refl _ _))).weaken (fun _ h => h)
+  exact (at_.tcpStep top.clock_inv.device_mtu_eq tcpHostEvents_above after (stamped rfl _ (.refl _ _))).weaken
+    (fun _ h => h)
     fun _ _ _ h => ⟨h.1, h.2.1⟩
 
 /-- The state after host calls on the TCP table at any times is reached, and TCP still has the device MTU. -/
 theorem PublicPollAt.tcpRanReached {before : p.State} {model : PublicModel p} {next : p.TcpTable}
-    (at_ : PublicPollAt p before model) (synced : PublicSynced p before model) {opens : Usize → Prop} {now : U64} {calls}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens now
+    (at_ : PublicPollAt p before model) (synced : PublicSynced p before model) {opens : Usize → Prop} {timed : Bool}
+      {now : U64} {calls}
+    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens timed now
       before.sockets.tcp.host calls next.host) :
     ∃ last : PublicModel p, last.base = model.base ∧ PublicPollAt p (before.withTcp next) last ∧
       PublicSynced p (before.withTcp next) last := by
@@ -63,20 +65,22 @@ theorem PublicPollAt.tcpRanReached {before : p.State} {model : PublicModel p} {n
 
 theorem public_sweep_law (p : PublicProfile) : PublicSweepLaw p := by
   intro before swept next run clocked m at_ synced
-  obtain ⟨frame, _, all, ran⟩ := finish_egress_poll_ran (opens := fun _ => False) p.storage.tcpLayer m.base.mtu run
+  obtain ⟨frame, _, ran⟩ := finish_egress_poll_ran (opens := fun _ => False)
+    (timed := true) p.storage.tcpLayer m.base.mtu run
   rw [frame]
   rw [clocked] at ran
-  exact (at_.tcpRan (next := next.tcp) synced all ran).arrivalMark false
+  exact (at_.tcpRan (next := next.tcp) synced ran).arrivalMark false
 
 /-- The clock the TCP table keeps is no part of the layer. -/
 theorem public_finish_poll_law (p : PublicProfile) : PublicFinishPollLaw p := by
   intro before tick swept next run clocked m at_ synced
   unfold sockets.upper.SocketSet.finish_poll at run
-  obtain ⟨frame, _, all, ran⟩ := finish_egress_poll_ran (opens := fun _ => False) p.storage.tcpLayer m.base.mtu run
+  obtain ⟨frame, _, ran⟩ := finish_egress_poll_ran (opens := fun _ => False)
+    (timed := true) p.storage.tcpLayer m.base.mtu run
   rw [frame]
-  change TcpHostRan _ _ _ _ tick _ _ _ at ran
+  change TcpHostRan _ _ _ _ _ tick _ _ _ at ran
   rw [clocked] at ran
-  exact (at_.tcpRan (next := next.tcp) synced all ran).arrivalMark false
+  exact (at_.tcpRan (next := next.tcp) synced ran).arrivalMark false
 
 /-- The sweep leaves a reached state where TCP has the device MTU, whatever the clock of the TCP table. -/
 theorem public_swept_reached {p : PublicProfile} {before : p.State} {swept : Bool} {next : p.Sockets}
@@ -84,7 +88,8 @@ theorem public_swept_reached {p : PublicProfile} {before : p.State} {swept : Boo
     {m : PublicModel p} (at_ : PublicPollAt p before m) (synced : PublicSynced p before m) :
     ∃ last : PublicModel p, last.base = m.base ∧ PublicPollAt p (before.withSockets next) last ∧
       PublicSynced p (before.withSockets next) last := by
-  obtain ⟨frame, _, all, ran⟩ := finish_egress_poll_ran (opens := fun _ => False) p.storage.tcpLayer m.base.mtu run
+  obtain ⟨frame, _, ran⟩ := finish_egress_poll_ran (opens := fun _ => False)
+    (timed := true) p.storage.tcpLayer m.base.mtu run
   obtain ⟨last, base, there, mtu⟩ := at_.tcpRanReached (next := next.tcp) synced ran
   rw [frame]
   exact ⟨last, base, PublicPollAt.arrivalMark there false, mtu⟩

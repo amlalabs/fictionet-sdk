@@ -14,6 +14,7 @@ namespace StackGlue.Poll
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
+    {timed : Bool}
 
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
@@ -33,7 +34,7 @@ def tcpGiveCall (ts : TcpSocks) (nm : fictionet_interface_streams.tcp.TcpName)
 theorem tcp_give_calls {ts ts' : TcpSocks} {nm : fictionet_interface_streams.tcp.TcpName}
     {setting : fictionet_interface_streams.tcp.TcpSetting}
     (run : sockets.tcp.TcpSockets.give tcp ts nm setting = ok ts') :
-    ∃ call, tcpGiveCall tcp ts nm setting = ok call ∧ TcpTableRanCalls tcp laws mtu opens ts [call] ts' := by
+    ∃ call, tcpGiveCall tcp ts nm setting = ok call ∧ TcpTableRanCalls tcp laws mtu opens timed ts [call] ts' := by
   unfold sockets.tcp.TcpSockets.give at run
   obtain ⟨marked, mark, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨said, host⟩, call, run⟩ := Library.bind_ok_inv run
@@ -46,7 +47,7 @@ theorem tcp_give_calls {ts ts' : TcpSocks} {nm : fictionet_interface_streams.tcp
 
 theorem tcp_give_ran {ts ts' : TcpSocks} {nm : fictionet_interface_streams.tcp.TcpName}
     {setting : fictionet_interface_streams.tcp.TcpSetting}
-    (run : sockets.tcp.TcpSockets.give tcp ts nm setting = ok ts') : TcpTableRan tcp laws mtu opens ts ts' := by
+    (run : sockets.tcp.TcpSockets.give tcp ts nm setting = ok ts') : TcpTableRan tcp laws mtu opens timed ts ts' := by
   obtain ⟨_, _, named⟩ := tcp_give_calls (laws := laws) (mtu := mtu) run
   exact named.ran
 
@@ -68,7 +69,8 @@ def tcpGiveEachCalls (ts : TcpSocks) (nm : fictionet_interface_streams.tcp.TcpNa
     (old new : sockets.tcp.Settings) : Result HostCalls := do
   let s1 ← tcpGiveStep tcp ts nm
     (if new.ack_delay_ms != old.ack_delay_ms then some (.AckDelayMs new.ack_delay_ms) else none)
-  let s2 ← tcpGiveStep tcp s1.2 nm (if new.timestamps != old.timestamps then some (.Timestamps new.timestamps) else none)
+  let s2 ← tcpGiveStep tcp s1.2 nm (if new.timestamps != old.timestamps then some (.Timestamps new.timestamps) else
+    none)
   let s3 ← tcpGiveStep tcp s2.2 nm (if new.nagle != old.nagle then some (.Nagle new.nagle) else none)
   let b ← sockets.tcp.same_hop_limit new.hop_limit old.hop_limit
   let s4 ← if b then ok ([], s3.2) else do
@@ -98,7 +100,7 @@ private theorem give_step {nm : fictionet_interface_streams.tcp.TcpName} {one tw
     {setting : fictionet_interface_streams.tcp.TcpSetting}
     (step : (if cond then sockets.tcp.TcpSockets.give tcp one nm setting else ok one) = ok two) :
     ∃ calls, tcpGiveStep tcp one nm (if cond then some setting else none) = ok (calls, two) ∧
-      TcpTableRanCalls tcp laws mtu opens one calls two := by
+      TcpTableRanCalls tcp laws mtu opens timed one calls two := by
   cases cond with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step ⊢
@@ -117,7 +119,7 @@ private theorem give_or {nm : fictionet_interface_streams.tcp.TcpName} {one two 
     ∃ calls, (if same then ok ([], one) else do
         let x ← pick
         tcpGiveStep tcp one nm (some (of x))) = ok (calls, two) ∧
-      TcpTableRanCalls tcp laws mtu opens one calls two := by
+      TcpTableRanCalls tcp laws mtu opens timed one calls two := by
   cases same with
   | true =>
     simp only [↓reduceIte] at step ⊢
@@ -133,7 +135,8 @@ private theorem give_or {nm : fictionet_interface_streams.tcp.TcpName} {one two 
 theorem tcp_give_each_calls {ts ts' : TcpSocks} {nm : fictionet_interface_streams.tcp.TcpName}
     {old new : sockets.tcp.Settings}
     (run : sockets.tcp.TcpSockets.give_each tcp ts nm old new = ok ts') :
-    ∃ calls, tcpGiveEachCalls tcp ts nm old new = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+    ∃ calls, tcpGiveEachCalls tcp ts nm old new = ok calls ∧ TcpTableRanCalls tcp laws mtu opens timed ts calls ts' :=
+      by
   unfold sockets.tcp.TcpSockets.give_each at run
   obtain ⟨ts1, h1, run⟩ := Library.bind_ok_inv run
   obtain ⟨ts2, h2, run⟩ := Library.bind_ok_inv run
@@ -170,7 +173,8 @@ theorem tcp_give_each_calls {ts ts' : TcpSocks} {nm : fictionet_interface_stream
 theorem tcp_give_changed_calls {ts ts' : TcpSocks} {nm : fictionet_interface_streams.tcp.TcpName}
     {old new : sockets.tcp.Settings}
     (run : sockets.tcp.TcpSockets.give_changed tcp ts nm old new = ok ts') :
-    ∃ calls, tcpGiveChangedCalls tcp ts nm old new = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+    ∃ calls, tcpGiveChangedCalls tcp ts nm old new = ok calls ∧
+      TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
   unfold sockets.tcp.TcpSockets.give_changed at run
   obtain ⟨b, same, run⟩ := Library.bind_ok_inv run
   cases b with
@@ -185,7 +189,8 @@ theorem tcp_give_changed_calls {ts ts' : TcpSocks} {nm : fictionet_interface_str
 
 theorem tcp_give_changed_ran {ts ts' : TcpSocks} {nm : fictionet_interface_streams.tcp.TcpName}
     {old new : sockets.tcp.Settings}
-    (run : sockets.tcp.TcpSockets.give_changed tcp ts nm old new = ok ts') : TcpTableRan tcp laws mtu opens ts ts' := by
+    (run : sockets.tcp.TcpSockets.give_changed tcp ts nm old new = ok ts') :
+      TcpTableRan tcp laws mtu opens timed ts ts' := by
   obtain ⟨_, _, named⟩ := tcp_give_changed_calls (laws := laws) (mtu := mtu) run
   exact named.ran
 
@@ -228,7 +233,8 @@ def tcpSetOptionsCalls (ts : TcpSocks) (h : sockets.TcpHandle) (options : socket
 theorem public_tcp_set_options_calls {ts ts' : TcpSocks} {h : sockets.TcpHandle} {options : sockets.tcp.TcpOptions}
     {result : core.result.Result Unit sockets.tcp.OptionsError}
     (run : sockets.tcp.TcpSockets.set_options tcp ts h options = ok (result, ts')) :
-    ∃ calls, tcpSetOptionsCalls tcp ts h options = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+    ∃ calls, tcpSetOptionsCalls tcp ts h options = ok calls ∧
+      TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
   unfold sockets.tcp.TcpSockets.set_options at run
   obtain ⟨r, row, run⟩ := Library.bind_ok_inv run
   cases r with
@@ -295,7 +301,7 @@ theorem public_tcp_set_options_calls {ts ts' : TcpSocks} {h : sockets.TcpHandle}
 theorem public_tcp_set_options_ran {ts ts' : TcpSocks} {h : sockets.TcpHandle} {options : sockets.tcp.TcpOptions}
     {result : core.result.Result Unit sockets.tcp.OptionsError}
     (run : sockets.tcp.TcpSockets.set_options tcp ts h options = ok (result, ts')) :
-    TcpTableRan tcp laws mtu opens ts ts' := by
+    TcpTableRan tcp laws mtu opens timed ts ts' := by
   obtain ⟨_, _, named⟩ := public_tcp_set_options_calls (laws := laws) (mtu := mtu) run
   exact named.ran
 

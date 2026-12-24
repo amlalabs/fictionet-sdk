@@ -24,6 +24,7 @@ namespace StackGlue.Poll
 variable {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {udp : sockets.UdpMemory UM UE U P Rows Addr}
   {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
+    {timed : Bool}
 
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
@@ -35,7 +36,8 @@ local notation "OpenAnswer" => core.result.Result fictionet_interface_streams.tc
 
 /-- `add_tcp` makes no host call. -/
 theorem public_tcp_add_calls {ss ss' : Socks} {result : core.result.Result sockets.TcpHandle sockets.Full}
-    (run : sockets.SocketSet.add_tcp tcp udp ss = ok (result, ss')) : TcpTableRanCalls tcp laws mtu opens ss.tcp [] ss'.tcp := by
+    (run : sockets.SocketSet.add_tcp tcp udp ss = ok (result, ss')) : TcpTableRanCalls tcp laws mtu opens timed ss.tcp
+      [] ss'.tcp := by
   unfold sockets.SocketSet.add_tcp sockets.tcp.TcpSockets.add at run
   obtain ⟨⟨_, _⟩, added, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
@@ -76,7 +78,8 @@ def tcpFinishOpenCalls (ts : TcpSocks) (at_ : Usize) (nm : fictionet_interface_s
 theorem tcp_finish_open_calls {ts ts' : TcpSocks} {at_ : Usize} {nm : fictionet_interface_streams.tcp.TcpName}
     {listen : sockets.ListenEndpoint}
     (run : sockets.tcp.TcpSockets.finish_open tcp ts at_ nm listen = ok ts') :
-    ∃ calls, tcpFinishOpenCalls tcp ts at_ nm listen = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+    ∃ calls, tcpFinishOpenCalls tcp ts at_ nm listen = ok calls ∧
+      TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
   unfold sockets.tcp.TcpSockets.finish_open at run
   obtain ⟨settings, held, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨view, back⟩, viewed, run⟩ := Library.bind_ok_inv run
@@ -105,7 +108,8 @@ def tcpAbortBeforeOpenCalls (ts : TcpSocks) (at_ : Usize) : Result HostCalls := 
 /-- `abort_before_open` makes the host call `tcpAbortBeforeOpenCalls` names. -/
 theorem tcp_abort_before_open_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize}
     (run : sockets.tcp_calls.TcpSockets.abort_before_open tcp ts at_ = ok ts') :
-    ∃ calls, tcpAbortBeforeOpenCalls tcp ts at_ = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+    ∃ calls, tcpAbortBeforeOpenCalls tcp ts at_ = ok calls ∧ TcpTableRanCalls tcp laws mtu opens timed ts calls ts' :=
+      by
   unfold sockets.tcp_calls.TcpSockets.abort_before_open at run
   obtain ⟨⟨aborted, host⟩, abort, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
@@ -123,7 +127,8 @@ theorem tcp_abort_before_open_calls (law : RowsLawful TcpRows) {ts ts' : TcpSock
   · cases Library.ok_inj run; exact ⟨_, calls, ran⟩
 
 theorem tcp_abort_before_open_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize}
-    (run : sockets.tcp_calls.TcpSockets.abort_before_open tcp ts at_ = ok ts') : TcpTableRan tcp laws mtu opens ts ts' :=
+    (run : sockets.tcp_calls.TcpSockets.abort_before_open tcp ts at_ = ok ts') :
+      TcpTableRan tcp laws mtu opens timed ts ts' :=
   let ⟨_, _, named⟩ := tcp_abort_before_open_calls (laws := laws) (mtu := mtu) law run
   named.ran
 
@@ -145,11 +150,12 @@ def tcpOpenRefusedCalls (ts : TcpSocks) (call : fictionet_interface_streams.tcp.
 theorem tcp_open_refused_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks}
     {call : fictionet_interface_streams.tcp.TcpHostCall} {error : fictionet_interface_streams.tcp.TcpError}
     {result : OpenAnswer}
-    (again : ∀ {one : TcpSocks} {host answer}, TcpTableRan tcp laws mtu opens ts one →
+    (again : ∀ {one : TcpSocks} {host answer}, TcpTableRan tcp laws mtu opens timed ts one →
       one.host.device_mtu = ts.host.device_mtu → Tcp.host_call TcpMem one.host one.now call = ok (answer, host) →
-      TcpTableRanCalls tcp laws mtu opens one [(.inl (call, tcpNoOctets), .inl (answer, []))] { one with host })
+      TcpTableRanCalls tcp laws mtu opens timed one [(.inl (call, tcpNoOctets), .inl (answer, []))] { one with host })
     (run : sockets.tcp_calls.TcpSockets.open_refused tcp ts call error = ok (result, ts')) :
-    ∃ calls, tcpOpenRefusedCalls tcp ts call error = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+    ∃ calls, tcpOpenRefusedCalls tcp ts call error = ok calls ∧
+      TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
   unfold sockets.tcp_calls.TcpSockets.open_refused at run
   obtain ⟨b, flag, run⟩ := Library.bind_ok_inv run
   cases error with
@@ -182,11 +188,11 @@ is that try. -/
 theorem tcp_open_refused_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks}
     {call : fictionet_interface_streams.tcp.TcpHostCall} {error : fictionet_interface_streams.tcp.TcpError}
     {result : OpenAnswer}
-    (again : ∀ {one : TcpSocks} {host answer}, TcpTableRan tcp laws mtu opens ts one →
+    (again : ∀ {one : TcpSocks} {host answer}, TcpTableRan tcp laws mtu opens timed ts one →
       one.host.device_mtu = ts.host.device_mtu → Tcp.host_call TcpMem one.host one.now call = ok (answer, host) →
-      TcpTableRanCalls tcp laws mtu opens one [(.inl (call, tcpNoOctets), .inl (answer, []))] { one with host })
+      TcpTableRanCalls tcp laws mtu opens timed one [(.inl (call, tcpNoOctets), .inl (answer, []))] { one with host })
     (run : sockets.tcp_calls.TcpSockets.open_refused tcp ts call error = ok (result, ts')) :
-    TcpTableRan tcp laws mtu opens ts ts' :=
+    TcpTableRan tcp laws mtu opens timed ts ts' :=
   let ⟨_, _, named⟩ := tcp_open_refused_calls (laws := laws) (mtu := mtu) law again run
   named.ran
 
@@ -206,13 +212,14 @@ def tcpOpenPassiveCalls (ts : TcpSocks) (at_ : Usize) (port : U16) (bound : fict
 theorem tcp_open_passive_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize} {port : U16}
     {bound : fictionet_interface_streams.tcp.TcpBound} {result : OpenAnswer} (asked : opens at_)
     (run : sockets.tcp_calls.TcpSockets.open_passive tcp ts at_ port bound = ok (result, ts')) :
-    ∃ calls, tcpOpenPassiveCalls tcp ts at_ port bound = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+    ∃ calls, tcpOpenPassiveCalls tcp ts at_ port bound = ok calls ∧
+      TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
   unfold sockets.tcp_calls.TcpSockets.open_passive at run
   obtain ⟨⟨said, host⟩, called, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
   have within : ∀ row, TcpLayerTopJoin.openedRow (.OpenPassive at_ port bound) = some row → opens row :=
     fun _ same => by cases same; exact asked
-  have opened : TcpTableRanCalls tcp laws mtu opens ts
+  have opened : TcpTableRanCalls tcp laws mtu opens timed ts
       [(.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (said, []))] { ts with host } :=
     .of_host_call (call := .OpenPassive at_ port bound) ⟨nofun, nofun⟩ nofun within called
   cases said with
@@ -229,7 +236,7 @@ theorem tcp_open_passive_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {a
 theorem tcp_open_passive_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize} {port : U16}
     {bound : fictionet_interface_streams.tcp.TcpBound} {result : OpenAnswer} (asked : opens at_)
     (run : sockets.tcp_calls.TcpSockets.open_passive tcp ts at_ port bound = ok (result, ts')) :
-    TcpTableRan tcp laws mtu opens ts ts' :=
+    TcpTableRan tcp laws mtu opens timed ts ts' :=
   let ⟨_, _, named⟩ := tcp_open_passive_calls (laws := laws) (mtu := mtu) law asked run
   named.ran
 
@@ -253,13 +260,13 @@ theorem tcp_listen_after_time_wait_calls (law : RowsLawful TcpRows) {ts ts' : Tc
     {result : core.result.Result fictionet_interface_streams.tcp.TcpName sockets.tcp.ListenError} (asked : opens at_)
     (run : sockets.tcp_calls.TcpSockets.listen_after_time_wait tcp ts at_ port bound = ok (result, ts')) :
     ∃ calls, tcpListenAfterTimeWaitCalls tcp ts at_ port bound = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+      TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
   unfold sockets.tcp_calls.TcpSockets.listen_after_time_wait at run
   obtain ⟨state, state_, run⟩ := Library.bind_ok_inv run
   obtain ⟨b, flag, run⟩ := Library.bind_ok_inv run
   have idle : b = false → ∀ calls, tcpListenAfterTimeWaitCalls tcp ts at_ port bound = ok calls → calls = [] →
       ∃ calls, tcpListenAfterTimeWaitCalls tcp ts at_ port bound = ok calls ∧
-        TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+        TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
     intro no calls named none_
     subst no none_
     simp only [Bool.false_eq_true, ↓reduceIte] at run
@@ -319,7 +326,7 @@ theorem public_tcp_listen_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {
     {endpoint : sockets.ListenEndpoint} {result : core.result.Result Unit sockets.tcp.ListenError}
     (asked : ∀ at_, sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_) → opens at_)
     (run : sockets.tcp_calls.TcpSockets.listen tcp ts h endpoint = ok (result, ts')) :
-    ∃ calls, tcpListenCalls tcp ts h endpoint = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+    ∃ calls, tcpListenCalls tcp ts h endpoint = ok calls ∧ TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
   unfold sockets.tcp_calls.TcpSockets.listen at run
   obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
   cases found with

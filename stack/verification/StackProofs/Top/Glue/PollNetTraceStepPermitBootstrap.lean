@@ -51,7 +51,8 @@ theorem PublicCall.permitBootstrap_steps {p : PublicProfile} {before : p.State} 
       · exact ⟨rfl, rfl⟩
     obtain ⟨valid, there⟩ := reached.udpRewritten (next := next.udp) host (udpPermitRewrite row) keeps table rooms slots
       (fun q tagged st => by
-        rcases st.permit storage call udpNoOctets with ⟨no, _⟩ | ⟨slot', named', ⟨_, _, no, _⟩ | ⟨row', q', _, may', next⟩⟩
+        rcases st.permit storage call udpNoOctets with ⟨no, _⟩ | ⟨slot', named', ⟨_, _, no, _⟩ | ⟨row', q', _, may',
+          next⟩⟩
         · cases no
         · cases no
         · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (named.symm.trans named'))

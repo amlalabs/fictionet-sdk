@@ -113,7 +113,8 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
           (fun _ _ at_ synced => public_pull_phase_ran laws
           (state := ⟨{ ready.ifaceState with stack := cleared }, released, arrived⟩) pull at_ synced)
           fun _ y a b => ⟨y, b, by rw [a]⟩).thenNone
-            fun _ _ at_ synced => PublicPollRan.madeNone at_ (laws.finishPoll (before := ⟨final, released, pulled⟩) finish rfl _ at_ synced)
+            fun _ _ at_ synced => PublicPollRan.madeNone at_ (laws.finishPoll (before := ⟨final, released, pulled⟩)
+              finish rfl _ at_ synced)
     refine PublicPollMade.weaken (PublicPollMade.then entered (d₂ := fun events => events = [.received taken])
       (made₂ := SingleFrameSteps p acquiring active eff ready) (fun _ _ at_ synced =>
         PublicPollMade.then (d₂ := fun events => events = [.received taken])

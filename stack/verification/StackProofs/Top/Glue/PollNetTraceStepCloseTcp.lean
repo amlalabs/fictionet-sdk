@@ -16,7 +16,7 @@ theorem PublicCall.closeTcp_steps {p : PublicProfile} {before : p.State} {model 
     (PublicCall.closeTcp (p := p) (before := before) handle minted answer next ran : PublicCall p before
     (before.withTcp next)).StepsSaw model := by
   obtain ⟨calls, named, done⟩ := public_tcp_close_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) p.storage.tcpLayer.rows ran
+    (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows ran
   exact .tcpRan rfl reached named done
 
 #print axioms PublicCall.closeTcp_steps

@@ -7,7 +7,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- `poll` moves a reached state to a reached state, by a step that is quiet for Link and IP and on the clock for TCP. -/
+/-- `poll` moves a reached state to a reached state, by a step that is quiet for Link and IP and on the clock for
+  TCP. -/
 theorem PublicCall.poll_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}

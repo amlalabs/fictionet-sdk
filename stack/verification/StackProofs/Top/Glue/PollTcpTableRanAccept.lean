@@ -61,18 +61,20 @@ theorem ListenFreshRun.calls {laws : _} (law : RowsLawful TcpRows) {ss ss' : Soc
     {result : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError}
     (arm : ListenFreshRun tcp udp ss endpoint options result ss') :
     ∃ calls, tcpListenFreshCalls tcp udp ss endpoint options = ok calls ∧
-      TcpTableRanCalls tcp laws mtu (fun _ => True) ss.tcp calls ss'.tcp ∧ ss' = { ss with tcp := ss'.tcp } := by
+      TcpTableRanCalls tcp laws mtu (fun _ => True) timed ss.tcp calls ss'.tcp ∧ ss' = { ss with tcp := ss'.tcp } := by
   cases arm with
   | full add =>
     exact ⟨[], by simp only [tcpListenFreshCalls, add, Std.bind_ok], public_tcp_add_calls add, tcp_add_only add⟩
   | listening add set listen =>
     obtain ⟨first, firstNamed, ran1⟩ := public_tcp_set_options_calls (laws := laws) (mtu := mtu) set
-    obtain ⟨second, secondNamed, ran2⟩ := public_tcp_listen_calls (laws := laws) (mtu := mtu) law (fun _ _ => trivial) listen
+    obtain ⟨second, secondNamed, ran2⟩ := public_tcp_listen_calls (laws := laws) (mtu := mtu) law
+      (fun _ _ => trivial) listen
     exact ⟨first ++ second, by simp only [tcpListenFreshCalls, add, Std.bind_ok, firstNamed, set, secondNamed,
       listen], ((public_tcp_add_calls add).trans ran1).trans ran2, socks_tcp_only_trans (tcp_add_only add) rfl⟩
   | @listenRefused h _ _ _ ts1 _ _ _ add set listen _ remove =>
     obtain ⟨first, firstNamed, ran1⟩ := public_tcp_set_options_calls (laws := laws) (mtu := mtu) set
-    obtain ⟨second, secondNamed, ran2⟩ := public_tcp_listen_calls (laws := laws) (mtu := mtu) law (fun _ _ => trivial) listen
+    obtain ⟨second, secondNamed, ran2⟩ := public_tcp_listen_calls (laws := laws) (mtu := mtu) law
+      (fun _ _ => trivial) listen
     obtain ⟨third, thirdNamed, ran3⟩ := public_tcp_remove_calls (laws := laws) (mtu := mtu) law remove
     have thirdNamed' : tcpRemoveTcpCalls tcp ts1 h = ok third := thirdNamed
     exact ⟨first ++ second ++ third, by simp only [tcpListenFreshCalls, add, Std.bind_ok, firstNamed, set,
@@ -125,7 +127,7 @@ theorem public_tcp_accept_calls {laws : _} (law : RowsLawful TcpRows) {ss ss' : 
     {answer : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError}
     (run : sockets.listener.SocketSet.accept tcp udp ss listener = ok (answer, ss', kept)) :
     ∃ calls, tcpAcceptCalls tcp udp ss listener = ok calls ∧
-      TcpTableRanCalls tcp laws mtu (fun _ => True) ss.tcp calls ss'.tcp ∧ ss' = { ss with tcp := ss'.tcp } := by
+      TcpTableRanCalls tcp laws mtu (fun _ => True) timed ss.tcp calls ss'.tcp ∧ ss' = { ss with tcp := ss'.tcp } := by
   cases accept_run run with
   | unarmed row arm =>
     obtain ⟨calls, named, done⟩ := arm.calls (laws := laws) (mtu := mtu) law

@@ -12,7 +12,7 @@ import StackProofs.Top.Glue.PollReturnsTcpTableAccept
 import StackProofs.Top.Glue.PollTcpFreeUnnamedCalls
 import StackProofs.Top.Glue.PollTcpFreeUnnamedNew
 import StackProofs.Top.Glue.PollNetTraceStepTcpSendRoom
-import StackProofs.Top.Glue.PollNetTraceStepTcpSendWritten
+import StackProofs.Top.Glue.PollTcpTableRanSendWritten
 import StackProofs.Top.Glue.PollTcpTableRanConnect
 import StackProofs.Top.Glue.PollTcpTableRanConsume
 import StackProofs.Top.Glue.PollTcpTableRanRecvSlice
@@ -255,7 +255,9 @@ private theorem PublicReached.free_kept (reached : PublicReached p before m)
     | Ok _ => exact (tcp_send_room_kept entries ran _).kept
     | Err _ => exact (no_room_kept ran _).kept
   | tcpSendWritten _ _ _ _ _ ran =>
-    exact live.free_kept free (reached.tcp_send_written_ran ran) (tcp_send_written_kept entries ran).kept
+    exact live.free_kept free (public_tcp_send_written_calls entries p.storage.tcpBuffers
+      (fun _ _ place => (open_resolution_rows_ringWf reached.tcp place).1) ran).choose_spec.2.ran
+        (tcp_send_written_kept entries ran).kept
   | tcpRecvSlice _ _ _ _ _ _ ran =>
     exact live.free_kept free (public_tcp_recv_slice_ran (fun _ _ place =>
       (open_resolution_rows_ringWf reached.tcp place).2) ran) (tcp_recv_slice_kept ran).kept

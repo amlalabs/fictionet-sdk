@@ -55,7 +55,8 @@ local notation "Tick" => before.ifaceState.stack.last_now
 same history. -/
 private theorem idle_first {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop} {s : Joined p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
     {H} {T : U64} {idle : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} (joined : PublicJoinedSince m T clock s H)
-    (prepared : (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.prepare s.upper.first T = ok (none, idle)) :
+    (prepared : (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.prepare s.upper.first T = ok (none,
+      idle)) :
     PublicJoinedSince m T clock { s with upper := { s.upper with first := idle } } H := by
   obtain ⟨h₁, h₂, net, ⟨a, b, tcp, udp, merge⟩, rest⟩ := joined
   obtain ⟨o, s', h', ran, grew, kept, -⟩ := publicTcp_lawful.prepare T rfl tcp
@@ -151,7 +152,8 @@ theorem PublicPollAt.turn_wrote {went : iface.Went} (medium : isIp = isIpMediumB
   obtain ⟨ran, -⟩ := PublicTurnStep.unlimited step
   cases went with
   | Nothing =>
-    have still : after.dev = before.dev ∧ PublicJoinedSince m Tick (PublicAtClock p Tick) (publicView after control) [] := by
+    have still : after.dev = before.dev ∧ PublicJoinedSince m Tick (PublicAtClock p Tick) (publicView after control)
+      [] := by
       have whole : PublicJoinedSince m Tick (PublicAtClock p Tick) (publicView before control) [] := joined
       cases turn with
       | First =>

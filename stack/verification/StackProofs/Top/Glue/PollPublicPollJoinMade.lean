@@ -53,7 +53,8 @@ theorem PublicPollMade.weaken (ran : PublicPollMade (T := T) p a b m d₁ made e
 theorem PublicPollMade.atEnd (ran : PublicPollMade (T := T) p a b m d made e) :
     PublicPollMade (T := b.ifaceState.stack.last_now) p a b m d made e :=
   let ⟨rows, next, seen, listed, saw, here, steps⟩ := ran
-  ⟨rows, next, seen, listed, ⟨saw.follows, saw.device, saw.frames, saw.bypass, saw.read, saw.overLimit, saw.limit, saw.quiet,
+  ⟨rows, next, seen, listed, ⟨saw.follows, saw.device, saw.frames, saw.bypass, saw.read, saw.overLimit, saw.limit,
+    saw.quiet,
     ⟨rfl, by rw [saw.timed.time]; exact saw.timed.stamped⟩, saw.there⟩, here, steps⟩
 
 theorem PublicPollMade.map (ran : PublicPollMade (T := T) p a b m d made₁ e) (steps : ∀ x, made₁ x → made x) :
@@ -82,7 +83,8 @@ theorem PublicPollRan.booked {steps : List (IpStepMade p.R p.MB p.UdpTurn)} {w :
   have follows' : m.Follows seen { next with owed := owed } := { follows with }
   obtain ⟨extra, kept⟩ := keep next owed ⟨here, units⟩
   obtain ⟨rows, same, models, ends⟩ := rows reached follows' kept
-  exact ⟨rows, _, seen, by rw [same]; exact listed, ⟨follows', dev, frames, bypass, read, over, limit, quiet, timed.owed owed, reached⟩, extra,
+  exact ⟨rows, _, seen, by rw [same]; exact listed, ⟨follows', dev, frames, bypass, read, over, limit, quiet,
+    timed.owed owed, reached⟩, extra,
     by rw [same]; exact ranBy, models, ends⟩
 
 /-- A step whose calls send nothing and give IP no unit. It is not UDP's. -/

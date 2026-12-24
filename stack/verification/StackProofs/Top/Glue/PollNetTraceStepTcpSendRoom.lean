@@ -14,12 +14,12 @@ namespace StackGlue.Poll
 
 /-- `send_room` calls no host; the octets the caller wrote lie in free room. -/
 theorem PublicReached.tcp_send_room_ran {p : PublicProfile} {before : p.State} {model : PublicModel p}
-    (reached : PublicReached p before model) {opens : Usize → Prop} {handle : sockets.TcpHandle}
+    (reached : PublicReached p before model) {opens : Usize → Prop} {timed : Bool} {handle : sockets.TcpHandle}
     {answer : core.result.Result (Slice U8) sockets.tcp.SendError}
     {back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable} {written : Slice U8}
     (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (answer, back))
     (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
-    TcpTableRan p.tcp p.storage.tcpLayer model.base.mtu opens before.sockets.tcp
+    TcpTableRan p.tcp p.storage.tcpLayer model.base.mtu opens timed before.sockets.tcp
       (back (loanReturned answer written)) := by
   have clock := (StackEffect.ClockKept.send_room_leaves (tcp := p.tcp) rfl).of_run ran (loanReturned answer written)
   have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
@@ -51,7 +51,7 @@ theorem PublicCall.tcpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
       (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     (PublicCall.tcpSendRoom (p := p) (before := before) handle minted answer back written ran length : PublicCall
       p before (before.withTcp (back (loanReturned answer written)))).StepsSaw model := by
-  exact .tcpRan rfl reached rfl (reached.tcp_send_room_ran (opens := fun _ => False) ran length)
+  exact .tcpRan rfl reached rfl (reached.tcp_send_room_ran (opens := fun _ => False) (timed := true) ran length)
 
 #print axioms PublicCall.tcpSendRoom_steps
 

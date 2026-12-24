@@ -36,26 +36,27 @@ is the host's SEND, but leaves the row's clock where it was. `received` is the s
 RECEIVE: `count` unread octets, the next ones, read and consumed on the row itself. An OPEN
 asks for one of the rows `opens`. -/
 inductive TcpHostRan (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    (laws : TcpLayerTopInv.TcpStorageLaws mem) (deviceMtu : U32) (opens : Usize → Prop) (now : U64) :
+    (laws : TcpLayerTopInv.TcpStorageLaws mem) (deviceMtu : U32) (opens : Usize → Prop) (timed : Bool) (now : U64) :
     fictionet_layer_tcp.Tcp TM B G C O → List (TcpSettleCall × TcpSettleAnswer) →
       fictionet_layer_tcp.Tcp TM B G C O → Prop where
-  | nil (host : fictionet_layer_tcp.Tcp TM B G C O) : TcpHostRan mem laws deviceMtu opens now host [] host
+  | nil (host : fictionet_layer_tcp.Tcp TM B G C O) : TcpHostRan mem laws deviceMtu opens timed now host [] host
   | call {host next last : fictionet_layer_tcp.Tcp TM B G C O} {question : TcpSettleCall}
       {answer : TcpSettleAnswer} {more : List (TcpSettleCall × TcpSettleAnswer)}
       (admitted : (tcpHostApiWithSettleOn mem deviceMtu).admits host question)
       (within : OpensWithin opens question)
       (ran : (tcpHostApiWithSettleOn mem deviceMtu).call host now question = ok (answer, next))
-      (rest : TcpHostRan mem laws deviceMtu opens now next more last) :
-      TcpHostRan mem laws deviceMtu opens now host ((question, answer) :: more) last
+      (rest : TcpHostRan mem laws deviceMtu opens timed now next more last) :
+      TcpHostRan mem laws deviceMtu opens timed now host ((question, answer) :: more) last
   | rows {host last : fictionet_layer_tcp.Tcp TM B G C O} {rows : C} {more : List (TcpSettleCall × TcpSettleAnswer)}
       (same : RowsAgree mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst rows host.rows)
-      (rest : TcpHostRan mem laws deviceMtu opens now { host with rows } more last) :
-      TcpHostRan mem laws deviceMtu opens now host more last
+      (rest : TcpHostRan mem laws deviceMtu opens timed now { host with rows } more last) :
+      TcpHostRan mem laws deviceMtu opens timed now host more last
   | room {host last : fictionet_layer_tcp.Tcp TM B G C O} {rows : C} {more : List (TcpSettleCall × TcpSettleAnswer)}
       (held : TcpLayerTopFrameSendHeld.RowsHeld mem laws host rows)
-      (rest : TcpHostRan mem laws deviceMtu opens now { host with rows } more last) :
-      TcpHostRan mem laws deviceMtu opens now host more last
-  | sent {host last : fictionet_layer_tcp.Tcp TM B G C O} {nm : fictionet_interface_streams.tcp.TcpName}
+      (rest : TcpHostRan mem laws deviceMtu opens timed now { host with rows } more last) :
+      TcpHostRan mem laws deviceMtu opens timed now host more last
+  | sent (untimed : timed = false) {host last : fictionet_layer_tcp.Tcp TM B G C O}
+      {nm : fictionet_interface_streams.tcp.TcpName}
       {data : Slice U8} {row row' : fictionet_layer_tcp.conn.Conn B G}
       {back : Option (fictionet_layer_tcp.conn.Conn B G) → C} {more : List (TcpSettleCall × TcpSettleAnswer)}
       (place : fictionet_core.layer.Rows.row_mut mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
@@ -68,10 +69,11 @@ inductive TcpHostRan (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
       (written : ∀ len : Usize, len.val = row.send_buffer.len.val + data.val.length →
         TcpLayerTopDataRing.ringBytes (TcpLayerTopInv.bufLaw laws) { row.send_buffer with len } =
           TcpLayerTopDataRing.ringBytes (TcpLayerTopInv.bufLaw laws) row.send_buffer ++ data.val)
-      (rest : TcpHostRan mem laws deviceMtu opens now { host with rows := back (some row') } more last) :
-      TcpHostRan mem laws deviceMtu opens now host
+      (rest : TcpHostRan mem laws deviceMtu opens timed now { host with rows := back (some row') } more last) :
+      TcpHostRan mem laws deviceMtu opens timed now host
         ((.inl (.SendWritten nm (Slice.len data) false, data), .inl (.Taken, [])) :: more) last
-  | received {host last : fictionet_layer_tcp.Tcp TM B G C O} {nm : fictionet_interface_streams.tcp.TcpName}
+  | received (untimed : timed = false) {host last : fictionet_layer_tcp.Tcp TM B G C O}
+      {nm : fictionet_interface_streams.tcp.TcpName}
       {count : Usize} {data : Slice U8} {row row' : fictionet_layer_tcp.conn.Conn B G}
       {back : Option (fictionet_layer_tcp.conn.Conn B G) → C} {more : List (TcpSettleCall × TcpSettleAnswer)}
       (place : fictionet_core.layer.Rows.row_mut mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
@@ -81,32 +83,28 @@ inductive TcpHostRan (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
       (consumed : fictionet_layer_tcp.user.Conn.consume
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row count = ok row')
-      (rest : TcpHostRan mem laws deviceMtu opens now { host with rows := back (some row') } more last) :
-      TcpHostRan mem laws deviceMtu opens now host
+      (rest : TcpHostRan mem laws deviceMtu opens timed now { host with rows := back (some row') } more last) :
+      TcpHostRan mem laws deviceMtu opens timed now host
         ((.inl (.ReceiveRead nm count, data),
           .inl (.Received count, TcpLayerTopDataRing.ringBytes (TcpLayerTopInv.bufLaw laws) row.recv_buffer)) :: more) last
-
-/-- A call that is no SEND and no RECEIVE. Those two can be made on a row by its place, and then take no
-time. -/
-def TcpCallTimed : TcpSettleCall → Prop
-  | .inl (.SendWritten .., _) | .inl (.ReceiveRead .., _) => False
-  | _ => True
 
 /-- What the calls add to the TCP history. -/
 def tcpHostEvents (calls : List (TcpSettleCall × TcpSettleAnswer)) : List LayerEvSettle :=
   calls.flatMap fun (question, answer) => [.above (.call question), .up (.answer answer)]
 
 theorem TcpHostRan.trans {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
-    {laws : TcpLayerTopInv.TcpStorageLaws mem} {deviceMtu : U32} {opens : Usize → Prop} {now : U64}
+    {laws : TcpLayerTopInv.TcpStorageLaws mem} {deviceMtu : U32} {opens : Usize → Prop} {timed : Bool} {now : U64}
     {host middle last : fictionet_layer_tcp.Tcp TM B G C O} {one two : List (TcpSettleCall × TcpSettleAnswer)}
-    (first : TcpHostRan mem laws deviceMtu opens now host one middle) (then_ : TcpHostRan mem laws deviceMtu opens now middle two last) :
-    TcpHostRan mem laws deviceMtu opens now host (one ++ two) last := by
+    (first : TcpHostRan mem laws deviceMtu opens timed now host one middle)
+      (then_ : TcpHostRan mem laws deviceMtu opens timed now middle two last) :
+    TcpHostRan mem laws deviceMtu opens timed now host (one ++ two) last := by
   induction first with
   | nil _ => exact then_
   | call admitted within ran _ ih => exact .call admitted within ran (ih then_)
   | rows same _ ih => exact .rows same (ih then_)
   | room held _ ih => exact .room held (ih then_)
-  | sent place owned ran written _ ih => exact .sent place owned ran written (ih then_)
-  | received place owned some_ held consumed _ ih => exact .received place owned some_ held consumed (ih then_)
+  | sent untimed place owned ran written _ ih => exact .sent untimed place owned ran written (ih then_)
+  | received untimed place owned some_ held consumed _ ih => exact .received untimed place owned some_ held consumed
+      (ih then_)
 
 end StackGlue.Poll

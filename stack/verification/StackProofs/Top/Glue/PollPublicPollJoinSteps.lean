@@ -145,29 +145,36 @@ def PublicMaintenanceLaw : Prop := ∀ {before : p.State} {timestamp : time.Inst
   iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets = ok (next, nextSockets) →
     PublicQuietStep p PublicNoneSent before ((before.withIface next).withSockets nextSockets) next.stack.last_now
 
-theorem PublicQuietStep.sent {p : PublicProfile} {a b : p.State} {T : U64} (step : PublicQuietStep p PublicBookStill a b T) :
+theorem PublicQuietStep.sent {p : PublicProfile} {a b : p.State} {T : U64}
+    (step : PublicQuietStep p PublicBookStill a b T) :
     PublicQuietStep p PublicNoneSent a b T := fun m at_ =>
   let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, still⟩ := step m at_
   ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, still.sent⟩
 
 theorem PublicSyncedStep.sent {p : PublicProfile} {a b : p.State} (step : PublicSyncedStep p PublicBookStill a b) :
     PublicSyncedStep p PublicNoneSent a b := fun m at_ synced =>
-  let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, done, still⟩ := step m at_ synced
+  let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, done, still⟩ := step m at_
+    synced
   ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, done, still.sent⟩
 
 /-- The clock a quiet step was at is the stack's where it returned. -/
-theorem PublicQuietStep.atEnd {p : PublicProfile} {kept : PublicModel p → PublicModel p → Prop} {a b : p.State} {T : U64}
+theorem PublicQuietStep.atEnd {p : PublicProfile} {kept : PublicModel p → PublicModel p → Prop} {a b : p.State}
+    {T : U64}
     (step : PublicQuietStep p kept a b T) : PublicQuietStep p kept a b b.ifaceState.stack.last_now := fun m at_ =>
   let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, still⟩ := step m at_
-  ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, ⟨rfl, by rw [timed.time]; exact timed.stamped⟩, there, still⟩
+  ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, ⟨rfl, by rw [timed.time]; exact timed.stamped⟩,
+    there, still⟩
 
 /-- Two quiet steps, one after the other. -/
 theorem PublicQuietStep.then {p : PublicProfile} {kept : PublicModel p → PublicModel p → Prop}
-    (trans : ∀ {x y z}, kept x y → kept y z → kept x z) {a b c : p.State} {T : U64} (first : PublicQuietStep p kept a b T)
+    (trans : ∀ {x y z}, kept x y → kept y z → kept x z) {a b c : p.State} {T : U64}
+      (first : PublicQuietStep p kept a b T)
     (second : PublicQuietStep p kept b c) : PublicQuietStep p kept a c T := fun m at_ => by
-  obtain ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, quiet₁, timed₁, there, still₁⟩ := first m at_
+  obtain ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, quiet₁, timed₁, there, still₁⟩ :=
+    first m at_
   refine PublicPollRan.then (d₁ := PublicNoDevice a b) (d₂ := PublicNoDevice b c) (e₁ := fun next => next = mid) ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁,
-    over₁, limit₁, quiet₁, timed₁, there, rfl⟩ (fun m' at' same => ?_) fun _ _ ⟨x, d⟩ ⟨y, e⟩ => ⟨by rw [x, y]; rfl, e.trans d⟩
+    over₁, limit₁, quiet₁, timed₁, there, rfl⟩ (fun m' at' same => ?_) fun _ _ ⟨x, d⟩ ⟨y, e⟩ => ⟨by rw
+      [x, y]; rfl, e.trans d⟩
   subst same
   obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, still⟩ := second m' at'
   exact ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, trans still₁ still⟩
@@ -175,11 +182,14 @@ theorem PublicQuietStep.then {p : PublicProfile} {kept : PublicModel p → Publi
 theorem PublicSyncedStep.then {p : PublicProfile} {kept : PublicModel p → PublicModel p → Prop}
     (trans : ∀ {x y z}, kept x y → kept y z → kept x z) {a b c : p.State} (first : PublicSyncedStep p kept a b)
     (second : PublicSyncedStep p kept b c) : PublicSyncedStep p kept a c := fun m at_ synced => by
-  obtain ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, quiet₁, timed₁, there, done, still₁⟩ := first m at_ synced
+  obtain ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, quiet₁, timed₁, there, done, still₁⟩
+    := first m at_ synced
   refine PublicPollRan.then (d₁ := PublicNoDevice a b) (d₂ := PublicNoDevice b c) (e₁ := fun next => next = mid) ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁,
-    over₁, limit₁, quiet₁, timed₁, there, rfl⟩ (fun m' at' same => ?_) fun _ _ ⟨x, d⟩ ⟨y, e⟩ => ⟨by rw [x, y]; rfl, e.trans d⟩
+    over₁, limit₁, quiet₁, timed₁, there, rfl⟩ (fun m' at' same => ?_) fun _ _ ⟨x, d⟩ ⟨y, e⟩ => ⟨by rw
+      [x, y]; rfl, e.trans d⟩
   subst same
-  obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, done, still⟩ := second m' at' done
+  obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, done, still⟩ := second m'
+    at' done
   exact ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, done, trans still₁ still⟩
 
 theorem PublicBookStill.trans {p : PublicProfile} {x y z : PublicModel p} (a : PublicBookStill x y)

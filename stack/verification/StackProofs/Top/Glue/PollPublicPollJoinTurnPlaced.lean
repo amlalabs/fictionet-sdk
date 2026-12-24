@@ -547,7 +547,8 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
   have net := (turnNet_lawful (T := tick) spec linkMtu cap small).unlessoned (ci := ipLessonCall) (ai := ipLessonAnswer)
   have transports := publicTransports_lawful (m := m) (T := tick) udpLaws
   let chosen := joinedView (u.chooseTransport turn).ifaceState u.sockets control
-  have upperLive : PairInv ipUpRouted (PublicTcpSince m tick) (PublicUdpOn m) chosen.upper [] := ⟨[], [], tcpLive, udpLive, .nil⟩
+  have upperLive : PairInv ipUpRouted (PublicTcpSince m tick) (PublicUdpOn m) chosen.upper
+    [] := ⟨[], [], tcpLive, udpLive, .nil⟩
   have configured : m.base.link.Rel₁ u.ifaceState.stack.link m.linkLog m.linkEvents := ready.2.link
   rw [m.base.linkRel] at configured
   have media : u.ifaceState.stack.link.medium = if isIp then .Ip else .Ethernet := by

@@ -55,7 +55,8 @@ theorem PublicReached.timeout_set {before : p.State} {m : PublicModel p} (reache
     {made : PublicCall p before (before.withStack out)} (device : made.DeviceCalls [])
     (one : made.IpSteps
       [⟨.own, [stackCall (.setReassembly (StackEffect.millis timeout) answer) before.ifaceState.stack out]⟩]) :
-    made.Valid p m (m.lowerWent m.applied m.linkTarget [] [] [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
+    made.Valid p m (m.lowerWent m.applied m.linkTarget [] [] [.evolved (.setting (.timeout (StackEffect.millis
+      timeout) answer))]
           (timeoutCalls (StackEffect.millis timeout) answer) ⟨out.ip⟩)
         (lowerSeen p [] [] [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
           (timeoutCalls (StackEffect.millis timeout) answer)) ∧

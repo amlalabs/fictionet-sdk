@@ -50,7 +50,8 @@ theorem tcp_read_into_calls {at_ : Usize} {answer : core.result.Result Usize soc
     (ready : ∀ row, layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
         ts.host.rows at_ = ok (some row) → RingWf (bufLaw laws) row.recv_buffer)
     (run : sockets.tcp_data.TcpSockets.read_into tcp ts at_ out = ok (answer, ts', written)) :
-    ∃ calls, tcpReadIntoCalls tcp laws ts at_ out = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+    ∃ calls, tcpReadIntoCalls tcp laws ts at_ out = ok calls ∧
+      TcpTableRanCalls tcp laws mtu opens false ts calls ts' := by
   obtain ⟨said, host, read, last, _⟩ := tcp_read_into_outcome run
   cases tcp_read_recv_at_outcome laws.rows (bufLaw laws) ready read with
   | kept rows _ same nothing =>
@@ -70,16 +71,18 @@ theorem tcp_read_into_calls {at_ : Usize} {answer : core.result.Result Usize soc
       intro none_
       rw [none_] at some_
       exact absurd some_ (by decide)
-    have ran := TcpHostRan.received (laws := laws) (deviceMtu := mtu) (host := tcpAtMtu ts.host mtu)
+    have ran := TcpHostRan.received rfl (laws := laws) (deviceMtu := mtu) (host := tcpAtMtu ts.host mtu)
       (nm := ⟨at_, row.generation⟩) (data := tcpNoOctets) place ⟨rfl, owned⟩ some_ (by omega) consumed (.nil _)
-    refine ⟨_, ?_, by rw [last]; exact ran, .inl (by rw [last]), (StackEffect.ClockKept.read_into_leaves rfl).of_run run⟩
+    refine ⟨_, ?_, by rw [last]; exact ran, .inl (by rw [last]), (StackEffect.ClockKept.read_into_leaves rfl).of_run
+      run⟩
     simp only [tcpReadIntoCalls, read, held, Std.bind_ok, eq_false more, ↓reduceIte]
 
 theorem tcp_read_into_ran {at_ : Usize} {answer : core.result.Result Usize sockets.tcp.RecvError}
-    (ready : ∀ row, layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+    (ready : ∀ row, layer.Rows.row
+      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
         ts.host.rows at_ = ok (some row) → RingWf (bufLaw laws) row.recv_buffer)
     (run : sockets.tcp_data.TcpSockets.read_into tcp ts at_ out = ok (answer, ts', written)) :
-    TcpTableRan tcp laws mtu opens ts ts' := by
+    TcpTableRan tcp laws mtu opens false ts ts' := by
   obtain ⟨_, _, named⟩ := tcp_read_into_calls (laws := laws) (mtu := mtu) ready run
   exact named.ran
 
@@ -107,7 +110,8 @@ theorem public_tcp_recv_slice_calls {h : sockets.TcpHandle} {answer : core.resul
     (ready : ∀ at_ row, layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
         ts.host.rows at_ = ok (some row) → RingWf (bufLaw laws) row.recv_buffer)
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp ts h out = ok (answer, ts', written)) :
-    ∃ calls, tcpRecvSliceCalls tcp laws ts h out = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+    ∃ calls, tcpRecvSliceCalls tcp laws ts h out = ok calls ∧
+      TcpTableRanCalls tcp laws mtu opens false ts calls ts' := by
   unfold sockets.tcp_data.TcpSockets.recv_slice at run
   obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
   cases found with
@@ -133,18 +137,21 @@ theorem public_tcp_recv_slice_calls {h : sockets.TcpHandle} {answer : core.resul
           .refl _⟩
       next done =>
         rcases tcp_recv_none_cases run with ⟨listens, _, rfl, _⟩ | ⟨listens, run⟩
-        · exact ⟨[], by simp only [tcpRecvSliceCalls, row, Std.bind_ok, has, eq_false no, ↓reduceIte, may, eq_false done,
+        · exact ⟨[], by simp only [tcpRecvSliceCalls, row, Std.bind_ok, has, eq_false no, ↓reduceIte, may, eq_false
+          done,
             listens], .refl _⟩
         · obtain ⟨calls, named, ran⟩ := tcp_read_into_calls (laws := laws) (mtu := mtu) (ready at_) run
-          exact ⟨calls, by simp only [tcpRecvSliceCalls, row, Std.bind_ok, has, eq_false no, ↓reduceIte, may, eq_false done,
+          exact ⟨calls, by simp only [tcpRecvSliceCalls, row, Std.bind_ok, has, eq_false no, ↓reduceIte, may, eq_false
+            done,
             listens, Bool.false_eq_true, named], ran⟩
 
 /-- `recv_slice` makes one RECEIVE of the octets it gave, or none when it gave none. -/
 theorem public_tcp_recv_slice_ran {h : sockets.TcpHandle} {answer : core.result.Result Usize sockets.tcp.RecvError}
-    (ready : ∀ at_ row, layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+    (ready : ∀ at_ row, layer.Rows.row
+      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
         ts.host.rows at_ = ok (some row) → RingWf (bufLaw laws) row.recv_buffer)
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp ts h out = ok (answer, ts', written)) :
-    TcpTableRan tcp laws mtu opens ts ts' := by
+    TcpTableRan tcp laws mtu opens false ts ts' := by
   obtain ⟨_, _, named⟩ := public_tcp_recv_slice_calls (laws := laws) (mtu := mtu) ready run
   exact named.ran
 

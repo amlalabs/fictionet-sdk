@@ -17,7 +17,7 @@ theorem PublicCall.setTcpOptions_steps {p : PublicProfile} {before : p.State} {m
       before (before.withTcp next)).StepsSaw model := by
   obtain ⟨calls, named, done⟩ :=
     public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) ran
+    (opens := fun _ => True) (timed := true) ran
   exact .tcpRan rfl reached named done
 
 #print axioms PublicCall.setTcpOptions_steps

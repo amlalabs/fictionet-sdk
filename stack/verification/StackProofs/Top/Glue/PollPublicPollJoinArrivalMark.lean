@@ -23,7 +23,8 @@ theorem PublicPollAt.arrivalMark {state : p.State} {m : PublicModel p} (at_ : Pu
 theorem PublicPollRan.arrivalMark {before after : p.State} {m : PublicModel p}
     {device : List (PublicDeviceEvent p.D) → Prop} {extra : PublicModel p → Prop}
     (ran : PublicPollRan (T := T) p before after m device extra) (mark : Bool) :
-    PublicPollRan (T := T) p before (after.withSockets { after.sockets with arrived_changed := mark }) m device extra := by
+    PublicPollRan (T := T) p before (after.withSockets { after.sockets with arrived_changed := mark }) m device extra
+      := by
   obtain ⟨next, seen, follows, events, frames, bypass, read, over, limit, quiet, timed, at_, kept⟩ := ran
   exact ⟨next, seen, follows, events, frames, bypass, read, over, limit,
     ⟨quiet.changed, quiet.addressing, quiet.noIpSetting, quiet.linkQuiet, quiet.whenUnchanged, quiet.commitOfRoutes⟩,

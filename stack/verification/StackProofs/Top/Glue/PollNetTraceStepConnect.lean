@@ -19,7 +19,7 @@ theorem PublicCall.connect_steps {p : PublicProfile} {before : p.State} {model :
       PublicCall p before ({ before with ifaceState := { before.ifaceState with cx := context }, sockets :=
       { before.sockets with tcp := next } })).StepsSaw model := by
   obtain ⟨calls, named, done⟩ := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) p.storage.tcpLayer.rows reached.lower.deviceMtu (fun _ _ => trivial) ran
+    (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows reached.lower.deviceMtu (fun _ _ => trivial) ran
   have lower : PublicLowerReached p { before.ifaceState with cx := context } model :=
     (reached.sameStack (next := { before.ifaceState with cx := context }) rfl rfl (tcp_connect_keeps_device_mtu ran)).lower
   exact .tcpRanOn (call := .connect handle minted remote endpoint answer next context ran) lower rfl reached named done

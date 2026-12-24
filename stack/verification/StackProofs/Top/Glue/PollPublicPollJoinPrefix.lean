@@ -37,7 +37,8 @@ theorem public_poll_clock_ran {before : p.State} {timestamp eff : time.Instant} 
     (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) {m : PublicModel p}
     (at_ : PublicPollAt p before m) :
     PublicQuiet (T := timed.stack.last_now) p before
-      ((before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now)) m (RoutesSteps p timed cfg)
+      ((before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now)) m
+        (RoutesSteps p timed cfg)
       fun _ => True := by
   have timedRan : PublicQuiet (T := timed.stack.last_now) p before
       ((before.withIface timed).withSockets (clockedSockets before.sockets timed.stack.last_now)) m
@@ -167,7 +168,8 @@ theorem public_poll_before_egress_ran {start : p.State} {timestamp : time.Instan
   obtain ⟨eff, timed, cfg, acquiring, first, _, advance, owed, entry, receive, _⟩ := poll_before_egress_steps run
   have clockRan := public_poll_clock_ran laws advance owed at_
   refine PublicPollMade.atEnd (T := timed.stack.last_now) ?_
-  have entered : PublicQuiet (T := timed.stack.last_now) p start ⟨cfg, start.dev, first⟩ m (RoutesSteps p timed cfg) (PublicSynced p ⟨cfg, start.dev, first⟩) := by
+  have entered : PublicQuiet (T := timed.stack.last_now) p start ⟨cfg, start.dev, first⟩ m (RoutesSteps p timed cfg)
+    (PublicSynced p ⟨cfg, start.dev, first⟩) := by
     cases entry with
     | matched same =>
       exact clockRan.thenNone fun _ _ at_ _ => .still at_ (at_.synced_of_settled (.inr same))

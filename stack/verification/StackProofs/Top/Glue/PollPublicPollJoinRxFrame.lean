@@ -61,7 +61,8 @@ private theorem deliver_frame_keeps_config_gen {R MB : Usize} {U : Type} (above 
       cases Library.ok_inj finish; rfl
 
 /-- The joined layers where nothing has passed: each layer at its history. -/
-private theorem PublicJoinedSince.at_rest {m : PublicModel p} {T : U64} {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
+private theorem PublicJoinedSince.at_rest {m : PublicModel p} {T : U64}
+    {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
     {state : p.State} {control : Control}
     (link : ∃ es, LinkNormalFrom m.base.link.Rel₁ m.linkLog (unlimitedStack state.ifaceState.stack).link (m.linkLog ++ es) m.linkEvents)
     (ip : PublicIpKept m state.ifaceState.stack.ip m.ipLog m.ipEvents) (ready : clock state.ifaceState.stack.ip [])
@@ -150,7 +151,8 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       (by simp [PublicObservation.ofDevice]) rfl frames.symm (by simp) (.inr quiet)
       (by simpa [PublicObservation.framesRead] using fits) (by simp [PublicObservation.framesOverLimit])).weaken
         (fun _ h => h) fun _ _ _ ⟨same, sent, ⟨_, events, _, none_⟩, _⟩ => ⟨same, sent, PublicModel.units_of_none events none_⟩
-  · have rested : PublicJoinedSince m before.ifaceState.stack.last_now (PublicAtMost p before.ifaceState.stack.last_now) (publicView after initControl) [] := by
+  · have rested : PublicJoinedSince m before.ifaceState.stack.last_now
+    (PublicAtMost p before.ifaceState.stack.last_now) (publicView after initControl) [] := by
       obtain ⟨link, from_, rel, ipRel⟩ : ∃ link, PublicLinkFrom m before link ∧
           m.base.link.Rel₁ link m.linkLog m.linkEvents ∧
           IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart before.ifaceState.stack.ip m.ipLog

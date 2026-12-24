@@ -59,7 +59,8 @@ theorem tcp_send_written_replay (laws : TcpStorageLaws mem)
     (wf : ∀ row, (RowsOps).row host.rows connection.row = ok (some row) → RingWf (bufLaw laws) row.send_buffer)
     (read : (RowsOps).row host.rows connection.row = ok (some conn))
     (ran : Tcp.host_call mem host now (.SendWritten connection count false) = ok (said, next)) :
-    ∃ octets out, octets.length = count.val ∧
+    let octets := tcpWrittenOctets (bufLaw laws) conn.send_buffer count
+    ∃ out, octets.length = count.val ∧
       (count.val ≤ ((bufLaw laws).view conn.send_buffer.storage).length - conn.send_buffer.len.val →
         octets.val = tcpTail (bufLaw laws) conn.send_buffer count.val) ∧
       inPlaceCall mem { host with rows := other } now (.SendWritten connection count false, octets) =
@@ -68,8 +69,7 @@ theorem tcp_send_written_replay (laws : TcpStorageLaws mem)
   set free := ((bufLaw laws).view conn.send_buffer.storage).length - conn.send_buffer.len.val with freeEq
   let content : List U8 := (tcpTail (bufLaw laws) conn.send_buffer free ++ List.replicate count.val 0#u8).take count.val
   have size : content.length = count.val := by simp [content]
-  have small : content.length ≤ Usize.max := by rw [size]; scalar_tac
-  let octets : Slice U8 := Slice.from content small
+  intro octets
   have octetsVal : octets.val = content := Slice.from_val _ _
   have length : octets.length = count.val := by show octets.val.length = _; rw [octetsVal, size]
   have len : Slice.len octets = count := UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact length)
@@ -98,7 +98,7 @@ theorem tcp_send_written_replay (laws : TcpStorageLaws mem)
         simp only [one, two]
   have reached : RowsAgree RowsOps host.rows (back room).rows := agree.trans same.symm
   obtain ⟨out, called, agreeOut, quiet⟩ := tcp_host_call_rows laws.rows reached ran
-  refine ⟨octets, out, length, fun fits => ?_, ?_, agreeOut, quiet⟩
+  refine ⟨out, length, fun fits => ?_, ?_, agreeOut, quiet⟩
   · rw [octetsVal]
     show List.take count.val (_ ++ _) = _
     by_cases cap : 0 < ((bufLaw laws).view conn.send_buffer.storage).length

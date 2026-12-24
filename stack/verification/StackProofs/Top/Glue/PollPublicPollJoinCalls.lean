@@ -150,7 +150,8 @@ theorem PublicCall.pollEgress_made {before : p.State} {model : PublicModel p} (r
     (standalone_egress_run_iff p.driver p.tcp p.udp).mp ran
   have entered := public_standalone_egress_entered laws reached run
   have sent {m : PublicModel p} (at_ : PublicPollAt p entry m) (synced : PublicSynced p entry m) :=
-    egress_and_sweep laws (public_is_ip_medium run.medium) run.loop run.sweep (reached.standalone_entry_clock run) at_ synced
+    egress_and_sweep laws (public_is_ip_medium run.medium) run.loop run.sweep
+      (reached.standalone_entry_clock run) at_ synced
   rw [show mid.withSockets next.sockets = next from run.final.symm] at sent
   refine PublicPollMade.atEnd (PublicPollMade.then entered (fun _ _ at_ synced => sent at_ synced) ?_ ?_)
   · rintro _ _ ⟨rfl, dev⟩ ⟨writes, tx, rfl⟩

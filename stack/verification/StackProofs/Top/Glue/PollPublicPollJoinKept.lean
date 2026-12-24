@@ -29,9 +29,11 @@ def PublicSentStill (m next : PublicModel p) : Prop := ipOwedOutputs next.ipLog 
 
 theorem PublicPollRan.weaken {a b : p.State} {m : PublicModel p} {d d' : List (PublicDeviceEvent p.D) → Prop}
     {e e' : PublicModel p → Prop} (ran : PublicPollRan (T := T) p a b m d e) (device : ∀ x, d x → d' x)
-    (extra : ∀ next, next.base = m.base → PublicPollAt p b next → e next → e' next) : PublicPollRan (T := T) p a b m d' e' := by
+    (extra : ∀ next, next.base = m.base → PublicPollAt p b next → e next → e' next) : PublicPollRan
+      (T := T) p a b m d' e' := by
   obtain ⟨next, seen, follows, took, frames, bypass, read, over, limit, quiet, timed, at_, here⟩ := ran
-  exact ⟨next, seen, follows, device _ took, frames, bypass, read, over, limit, quiet, timed, at_, extra next follows.base at_ here⟩
+  exact ⟨next, seen, follows, device _ took, frames, bypass, read, over, limit, quiet, timed, at_, extra next
+    follows.base at_ here⟩
 
 /-- IP sent no message it owed, and no transport gave it a unit. -/
 structure PublicNoneSent (m next : PublicModel p) : Prop where
@@ -40,7 +42,8 @@ structure PublicNoneSent (m next : PublicModel p) : Prop where
 
 /-- The first of two facts at the state where a step returned. -/
 theorem PublicPollRan.first {a b : p.State} {m : PublicModel p} {d : List (PublicDeviceEvent p.D) → Prop}
-    {e e' : PublicModel p → Prop} (ran : PublicPollRan (T := T) p a b m d fun next => e next ∧ e' next) : PublicPollRan (T := T) p a b m d e :=
+    {e e' : PublicModel p → Prop} (ran : PublicPollRan (T := T) p a b m d fun next => e next ∧ e' next) :
+      PublicPollRan (T := T) p a b m d e :=
   let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, here⟩ := ran
   ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, here.1⟩
 

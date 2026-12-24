@@ -14,9 +14,9 @@ TCP table, TcpClockRun.lean). Here it is proved of the steps `PublicCall.Saw` na
 (RunRecords.lean) asks, from records with the model's TCP log. `MadeAsAsked.tcpRules_base` gives the
 settings of a run.
 
-NOT PROVED HERE: the clause at a call on the TCP table that made a SEND or a RECEIVE. `tcp_onClock` has
-`timed` for that, and nothing discharges it: a SEND or a RECEIVE made on a row by its place takes no time and
-leaves TCP's own clock where it was, so its step is on record at TCP's clock, not at the table's. -/
+NOT PROVED HERE: the clause at `tcpSendSlice` and `tcpRecvSlice` (`tcpByPlace`). TCP makes their SEND and
+RECEIVE on a row by its place, at no time, and leaves its own clock where it was, so the step is on record at
+TCP's clock, not at the table's. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
@@ -78,12 +78,13 @@ theorem tcp_onClock_poll (o : Offsets) {s : Settings} (settings : tcpRules o s =
   | tcp _ _ named _ _ _ _ => rw [named.no_poll] at polled; cases polled
   | udp _ _ _ named => rw [named.no_poll] at polled; cases polled
   | setting _ _ _ _ named => rw [named.no_poll] at polled; cases polled
+  | made _ _ _ _ named => rw [named.no_poll] at polled; cases polled
 
 /-- **TCP's events of any other call are on the clock of the TCP table**, at every step the call saw, but
-for one that made a SEND or a RECEIVE (`timed`). -/
+for the two that TCP makes by a row's place (`timed`). -/
 theorem tcp_onClock_other (o : Offsets) {s : Settings} (settings : tcpRules o s = m.tcpRules)
     (saw : call.Saw m next seen) (other : call.isPoll = false) (valid : call.Valid p m next seen)
-    (timed : ∀ calls, call.TcpCallsOf calls → ∀ one ∈ calls, TcpCallTimed one.1)
+    (timed : call.tcpByPlace = false)
     {r : Records} (logs : r.tcpLog = m.tcpLog) (items : List UdpItem) {time : Nat}
     (clock : callTime before.sockets.tcp.now = time) :
     OnClock (tcpRules o s) r.tcpLog (recordsSeen seen items).tcpLog time := by
@@ -91,15 +92,16 @@ theorem tcp_onClock_other (o : Offsets) {s : Settings} (settings : tcpRules o s 
   cases saw with
   | poll _ polls => rw [other] at polls; cases polls
   | nothing | receiveLimit => exact .refl _ _
-  | tcp _ calls named _ _ _ stamped => exact stamped (timed calls named)
+  | tcp _ _ _ _ _ _ stamped => exact stamped timed
   | udp _ _ record _ => cases record <;> exact .refl _ _
+  | made _ _ _ _ named => rw [named.others.1]; exact .refl _ _
   | setting _ _ _ _ named => rw [named.tcpLog]; exact .refl _ _
 
 /-- **`CallShows.tcp`** at every step a call saw, from a ledger whose TCP time is the clock of the native TCP
-table, but for a call that made a SEND or a RECEIVE (`timed`). -/
+table, but for the two calls that TCP makes by a row's place (`timed`). -/
 theorem tcp_onClock (o : Offsets) {s : Settings} (settings : tcpRules o s = m.tcpRules)
     (saw : call.Saw m next seen) (valid : call.Valid p m next seen) (there : PublicReached p after next)
-    (timed : ∀ calls, call.TcpCallsOf calls → ∀ one ∈ calls, TcpCallTimed one.1)
+    (timed : call.tcpByPlace = false)
     {r : Records} (logs : r.tcpLog = m.tcpLog) (items : List UdpItem) {step : Step} (shown : StepOf call step)
     {g : Program} (clock : callTime before.sockets.tcp.now = g.tcpNow) :
     OnClock (tcpRules o s) r.tcpLog (recordsSeen seen items).tcpLog
