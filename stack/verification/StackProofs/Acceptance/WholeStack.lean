@@ -2,14 +2,15 @@ import StackProofs.Acceptance.Late
 import StackProofs.Acceptance.Messages
 import StackProofs.Acceptance.NextHop
 import StackProofs.Acceptance.Reads
+import StackProofs.Top.Glue.PollNetTraceProgram
 
 /-! # The whole stack, from the calls a program makes
 
 `ProgramMeetsRfc` is the statement the whole-stack proof must reach. There are functions of
 the secret, the addresses and the ports, and one way to read an option that a SYN has twice (`Offsets`),
 the same in every run, such that for every network the constructors make and every finite sequence of public calls on it, with whatever
-arguments and on whatever device, there are records of link, IP, UDP and TCP that start empty and
-for which, after every call:
+arguments and each on whatever device, of whatever type, the program hands it (`ProgramTrace`), there are records of
+link, IP, UDP and TCP that start empty and for which, after every call:
 
 * each layer's record is allowed by the rules of that layer at the settings asked for, and what one
   layer handed the next is what the next one took (`Crossed`); no layer left a packet alone that its
@@ -44,7 +45,7 @@ instance of the same text. `StepOf` is the native one.
 ## What it names
 
 * From the proofs of the stack, the public interface alone: a public call with its answer
-  (`PublicCall`, `loanReturned`), a sequence of them (`PublicTrace`), what the constructors make
+  (`PublicCall`, `loanReturned`), a sequence of them (`ProgramTrace`), what the constructors make
   (`PublicNetStart`), and the storage and the device a network may have (`PublicProfile`, with the
   laws of a storage and the state `EgressState` it is over). A call carries the equation that the
   native function gave this answer, so these are what "a run" means.
@@ -591,7 +592,7 @@ structure MadeAsAsked {p : PublicProfile} {state : p.State} (o : Offsets) (start
 /-- What a stack shows the program, its device and its clock of each of its runs. -/
 abbrev Shows (p : PublicProfile) := ∀ before after : p.State, PublicCall p before after → Step → Prop
 
-/-- The steps a sequence of calls shows. -/
+/-- The steps a sequence of calls on one type of device shows. The proofs use it; the statement has `ProgramSteps`. -/
 inductive StepsOf {p : PublicProfile} (shows : Shows p) :
     {before after : p.State} → PublicTrace p before after → List Step → Prop where
   | nil (state : p.State) : StepsOf shows (.nil state) []
@@ -599,11 +600,21 @@ inductive StepsOf {p : PublicProfile} (shows : Shows p) :
       {step : Step} {steps : List Step} (shown : shows _ _ call step) (more : StepsOf shows rest steps) :
       StepsOf shows (.cons call rest) (step :: steps)
 
-/-- The statement, for a stack that shows `shows`. -/
+/-- The steps the calls of a program show, each on its own device. -/
+inductive ProgramSteps {p : PublicProfile} (shows : ∀ p, Shows p) :
+    {iface last : p.Iface} → {sockets final : p.Sockets} → ProgramTrace p iface sockets last final → List Step → Prop where
+  | nil (iface : p.Iface) (sockets : p.Sockets) : ProgramSteps shows (.nil iface sockets) []
+  | cons {iface iface' last : p.Iface} {sockets sockets' final : p.Sockets} {D : Type} {driver : device.Device D}
+      {device left : D} {call : PublicCall (p.on driver) ⟨iface, device, sockets⟩ ⟨iface', left, sockets'⟩}
+      {rest : ProgramTrace p iface' sockets' last final} {step : Step} {steps : List Step}
+      (shown : shows (p.on driver) _ _ call step) (more : ProgramSteps shows rest steps) :
+      ProgramSteps shows (.cons driver call rest) (step :: steps)
+
+/-- The statement, for a stack that shows `shows`. The device of `p` is the one the network was made with. -/
 def MeetsRfc (shows : ∀ p, Shows p) : Prop :=
-  ∃ o : Offsets, ∀ (p : PublicProfile) {initial final : p.State} (start : PublicNetStart p initial)
-    (calls : PublicTrace p initial final),
-    ∃ s steps, MadeAsAsked o start s ∧ StepsOf (shows p) calls steps ∧ Allowed o s steps
+  ∃ o : Offsets, ∀ (p : PublicProfile) {initial : p.State} (start : PublicNetStart p initial) {last : p.Iface}
+    {final : p.Sockets} (calls : ProgramTrace p initial.ifaceState initial.sockets last final),
+    ∃ s steps, MadeAsAsked o start s ∧ ProgramSteps shows calls steps ∧ Allowed o s steps
 
 /-- **The whole stack.** The stack that runs. It does not say that what waits goes in the end when the device takes one frame
 a poll and IP owes a message at every poll. -/
