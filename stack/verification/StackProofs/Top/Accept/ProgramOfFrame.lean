@@ -127,7 +127,7 @@ theorem Program.after_sockets (o : Offsets) (s : Settings) (g : Program) (step :
     (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = [])
     (tcp : more.tcpEvents = []) (udp : more.udpLog = []) :
     Program.SameSockets g (g.after o s step r more tcpNow) :=
-  .after_unnoted o s g step r more tcpNow noPoll read tcp fun _ => by rw [udp]; rfl
+  Program.after_unnoted o s g step r more tcpNow noPoll read tcp fun _ => by rw [udp]; rfl
 
 /-- The step gives the interface no group, address or route. -/
 def Step.givesNothing (step : Step) : Prop :=

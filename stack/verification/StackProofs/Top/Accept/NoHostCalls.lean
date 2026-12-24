@@ -73,7 +73,7 @@ theorem connect_busy_no_call {remote : sockets.Endpoint} {from_ : sockets.Listen
     {place : Usize} {state : sockets.tcp.State}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))
     (read : sockets.tcp.TcpSockets.state_at p.tcp before.sockets.tcp place = ok state)
-    (why : tcpConnectFrom state = false ∨ tcpConnectFrom state = true ∧
+    (why : StackEffect.tcpConnectFrom state = false ∨ StackEffect.tcpConnectFrom state = true ∧
       ∃ e, sockets.tcp_calls.active_ends before.ifaceState.cx remote from_ = ok (.Err e))
     (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx remote from_ =
       ok (answer, next, cx)) :

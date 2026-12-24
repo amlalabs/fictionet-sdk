@@ -41,7 +41,7 @@ theorem SetsNothing.kept {run : Result HostCalls} (nothing : SetsNothing run) (m
 /-- The calls of an OPEN that was answered with a name the entry then keeps. -/
 private theorem opened_sets_kept {who : TcpName} {call : TcpHostCall} {data : Slice U8} {octets : List U8}
     {pre post : HostCalls} {es : Slice sockets.TcpEntry} {e : sockets.TcpEntry} (opens : opensCall call = true)
-    (before : ∀ c ∈ pre, TcpUnopened who.row c)
+    (before : ∀ c ∈ pre, TcpUnopened (opensCall · = true) who.row c)
     (later : ∀ c ∈ post, ∃ setting answer, c = (.inl (.Set who setting, tcpNoOctets), .inl (answer, [])))
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref two.entries = ok es)
     (here : es[who.row]? = some e) (inUse : e.state = .Named) (opened : e.opened = some who.generation) :
@@ -107,7 +107,7 @@ include laws
 theorem tcpListenCalls_refused_set_nothing {endpoint error}
     (run : sockets.tcp_calls.TcpSockets.listen tcp one handle endpoint = ok (.Err error, two)) :
     SetsNothing (tcpListenCalls tcp one handle endpoint) := fun _ named c mem nm setting data =>
-  let ⟨_, _, unopened⟩ := public_tcp_listen_err_calls entries laws run named c mem
+  let ⟨_, _, unopened⟩ := public_tcp_listen_err_calls entries run named c mem
   unopened.not_set nm setting data
 
 theorem tcp_listen_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle.tag ≠ 0#u64) {endpoint answer}
@@ -118,11 +118,12 @@ theorem tcp_listen_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle
   | Ok _ =>
     obtain ⟨es, _, read, _⟩ := entries one.entries
     obtain ⟨-, -, -, -, _, nm, _, _, _, _, row, rfl, -, -, read', -, wrote, -, rfl, before, later, -⟩ :=
-      public_tcp_listen_ok_entries entries laws run named read
+      public_tcp_listen_ok_entries entries run named read
     obtain ⟨_, e, held, _, here, _⟩ := tcpSockets_row_of_ok_iff.1 row
     cases Library.ok_inj (held.symm.trans read)
-    exact opened_sets_kept rfl (fun c mem => .of_before (before c mem) fun ⟨error, is⟩ => ⟨_, error, rfl, is⟩) later
-      read' (wrote e here) (counted.named tag row read here) rfl
+    exact opened_sets_kept rfl (fun c mem => tcpUnopened_iff.mpr <|
+      (before c mem).imp_right (.imp_left fun ⟨error, is⟩ => ⟨_, error, rfl, is⟩))
+      later read' (wrote e here) (counted.named tag row read here) rfl
 
 theorem tcp_connect_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle.tag ≠ 0#u64) {cx cx'}
     {remote endpoint answer}
@@ -131,15 +132,16 @@ theorem tcp_connect_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handl
   cases answer with
   | Err _ =>
     exact fun c mem nm setting data is =>
-      let ⟨_, _, unopened⟩ := public_tcp_connect_err_calls entries laws run named c mem
+      let ⟨_, _, unopened⟩ := public_tcp_connect_err_calls entries run named c mem
       (unopened.not_set nm setting data is).elim
   | Ok _ =>
     obtain ⟨es, _, read, _⟩ := entries one.entries
     obtain ⟨-, -, -, -, -, _, nm, _, _, _, _, _, _, row, rfl, -, -, -, read', -, wrote, -, rfl, before, later, -⟩ :=
-      public_tcp_connect_ok_entries entries laws run named read
+      public_tcp_connect_ok_entries entries run named read
     obtain ⟨_, e, held, _, here, _⟩ := tcpSockets_row_of_ok_iff.1 row
     cases Library.ok_inj (held.symm.trans read)
-    exact opened_sets_kept rfl (fun c mem => .of_before (before c mem) fun ⟨_, error, is⟩ => ⟨_, error, rfl, is⟩)
+    exact opened_sets_kept rfl (fun c mem => tcpUnopened_iff.mpr <|
+      (before c mem).imp_right (.imp_left fun ⟨_, error, is⟩ => ⟨_, error, rfl, is⟩))
       later read' (wrote e here) (counted.named tag row read here) rfl
 
 /-- `listen_fresh` sets the options of its new row alone, and of none it took back. -/
