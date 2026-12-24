@@ -17,10 +17,17 @@ namespace IpLayerTop
 
 variable {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev} {now : U64} {p : List UInt8} {router : Option U128}
 
-theorem routedEv_rule : (routedEv ev now (st.takenFor6 c₀ now p) router).rule = some (ev, st.takenFor6 c₀ now p) := by
-  unfold routedEv IpEvolvedState.takenFor6
-  dsimp only
+/-- The event of the rules in `routedEv`, and the address it counts as the host's. -/
+theorem routedEv_reads (address : TakenAddress) : (routedEv ev now address router).rule =
+    some (ev, if address.v6.isSome then address else {}) := by
+  unfold routedEv
   split <;> [rfl; (cases router <;> rfl)]
+
+theorem routedEv_rule : (routedEv ev now (st.takenFor6 c₀ now p) router).rule = some (ev, st.takenFor6 c₀ now p) := by
+  rw [routedEv_reads]
+  unfold IpEvolvedState.takenFor6
+  dsimp only
+  split <;> rfl
 
 theorem routedEv_up (address : TakenAddress) :
     ipNativeRoutedUp c₀ (routedEv ev now address router) = ipNativeRoutedUp c₀ (.evolved (.normal ev)) := by

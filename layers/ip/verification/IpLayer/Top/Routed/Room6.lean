@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.Expire
 import IpLayer.Top.Routed.Aged
 import IpLayer.Top.Routed.SettleOwed
+import IpLayer.Top.Routed.Takes6
 
 /-! # Room in the ring of owed messages
 
@@ -98,9 +99,7 @@ theorem RoutedAt.makes_room {β : Type} (at_ : RoutedAt mem c₀ h s st) (again 
 /-- Such events do not change what the host takes in. -/
 theorem Quiet6.taken {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (quiet : Quiet6 mem c₀ h now s st host q) (at_ : RoutedAt mem c₀ h s st) (at_now : U64) (packet : List UInt8) :
-    ({ st with q } : IpEvolvedState).takenFor6 c₀ at_now packet = st.takenFor6 c₀ at_now packet := by
-  unfold IpEvolvedState.takenFor6 IpEvolvedState.takes6
-  dsimp only
-  rw [quiet.left.host, at_.host, quiet.same.2.1]
+    ({ st with q } : IpEvolvedState).takenFor6 c₀ at_now packet = st.takenFor6 c₀ at_now packet :=
+  takenFor6_same (quiet.left.host.trans at_.host.symm) rfl rfl quiet.same.2.1 rfl at_now
 
 end IpLayerTop

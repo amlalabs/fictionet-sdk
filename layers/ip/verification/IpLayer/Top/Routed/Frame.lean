@@ -334,7 +334,28 @@ theorem RoutedInv.owing (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
         intro f member
         exact (List.mem_append.mp member).elim (h.owedWire f) (wire f))
 
-/-- The reassembly table changes: `table` holds `kept`, a part of what it held. -/
+/-- The reassembly table changes: only an IPv6 reassembly is new in `entries`. -/
+theorem RoutedInv.with_table (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
+    {table : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {entries : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+    {cfg : HostConfig} (holds : IpLayerReassemble.ReasmInv mem cfg table entries)
+    (sound : ∀ e ∈ entries, IpLayerRuns.Sound e.2)
+    (added : ∀ e ∈ entries, e ∈ q.reasm ∨ ∃ s d i, e.1 = .v6 s d i)
+    (count : table.count = s.reasm.count) (data_max : table.data_max = s.reasm.data_max)
+    (holding : table.holding = s.reasm.holding) :
+    RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with reasm := table } { q with reasm := entries } :=
+  routedInv_frame h [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
+    (by ip_frame_same [count, data_max, holding]) (by ip_frame_same) (by
+      routed_frame_rest
+      case reasm => exact ⟨cfg, holds⟩
+      case sound => exact fun k r member => sound _ member
+      case v4Live =>
+        intro src dst proto id r member
+        rcases added _ member with old | ⟨_, _, _, six⟩
+        · exact h.v4Live src dst proto id r old
+        · cases six)
+
+/-- The table holds `kept`, a part of what it held. -/
 theorem RoutedInv.ending (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     {table : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {kept : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
@@ -342,11 +363,7 @@ theorem RoutedInv.ending (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     (count : table.count = s.reasm.count) (data_max : table.data_max = s.reasm.data_max)
     (holding : table.holding = s.reasm.holding) :
     RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with reasm := table } { q with reasm := kept } :=
-  routedInv_frame h [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
-    (by ip_frame_same [count, data_max, holding]) (by ip_frame_same) (by
-      routed_frame_rest
-      case reasm => exact ⟨cfg, holds⟩
-      case sound => exact fun k r member => h.sound k r (part _ member)
-      case v4Live => exact fun src dst proto id r member => h.v4Live src dst proto id r (part _ member))
+  h.with_table holds (fun e member => h.sound e.1 e.2 (part e member)) (fun e member => .inl (part e member)) count
+    data_max holding
 
 end IpLayerTop

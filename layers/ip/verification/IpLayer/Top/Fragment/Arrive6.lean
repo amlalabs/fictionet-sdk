@@ -1,5 +1,4 @@
-import IpLayer.Top.Rfc.AcquisitionCompletionSteps
-import IpLayer.Top.Routed.At
+import IpLayer.Top.Fragment.Gather6
 
 /-! # An IPv6 fragment arrives
 
@@ -12,68 +11,11 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines
 
 set_option autoImplicit false
-set_option warningAsError false
+open scoped Classical
 
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-
-/-- The event ends an IPv6 reassembly that is finished or that the rules drop, at `now` if it has a time. -/
-def Ends6 (now : Nat) : Whole.Ev → Prop
-  | .completeReasm6 .. | .dropReasm6 .. => True
-  | .completeReasmIcmp6 at_ .. | .completeReasmReject6 at_ .. => at_ = now
-  | _ => False
-
-/-- IP holds the packet put together: `held` gives it up, as the event that ends its reassembly says, and `release`
-lets it go. Refusing it is refusing a packet that came whole. -/
-structure Holds6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Config) (h : Hosted)
-    (now : U64) (address : TakenAddress) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (st : IpEvolvedState) : Prop where
-  gives : ∃ k full group ev above up free,
-    st.q.held = some k ∧ Completed6 st.q k full group ∧
-    ((∃ out, ev = .completeReasm6 k full group out) ∨ ∃ out act, ev = .completeReasmIcmp6 now.val k full group out act []) ∧
-    ReasonedStep c₀ st (routedEv ev now address none) { st with q := released st.q k } ∧
-    ipNativeRoutedUp c₀ (routedEv ev now address none) = [up] ∧
-    (ipCompletionNativeLayer mem).held s = ok (some above) ∧ ReadUp6 above up ∧
-    (∀ protocol d, above = .Upward (.Transport protocol d) →
-      wire d.packet.val = full ∧ (IpLayerV4.castOf d.link != .unicast) = group) ∧
-    RoutedAt mem c₀ h free { st with q := released st.q k } ∧ free.host = s.host ∧
-    ∀ at_, (ipCompletionNativeLayer mem).HoldsInst.release s at_ none = ok free ∧
-      ∀ why, RfcFormIpReading.ipBackUp why above → ∃ kept,
-        (ipCompletionNativeLayer mem).held_refused s why = ok kept ∧
-        (ipCompletionNativeLayer mem).HoldsInst.release s at_ (some kept) =
-          (ipCompletionNativeLayer mem).refused free at_ why
-
-/-- What becomes at `now` of the packet `p`, a fragment, with the answer `a`, the state `s'` and the steps `es` of the
-rules from `st` to `st'`. First reassemblies end at their deadline. Then it is dropped, or it is kept. When it finishes
-its reassembly and the packet put together is a fragment itself, that one is kept too, and so on. In the end the
-fragment waits, the last packet ends with nothing for a transport, or IP holds it for one. -/
-inductive Fragment6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Config) (h : Hosted)
-    (now : U64) (p : List UInt8) (group : Bool) (st : IpEvolvedState) :
-    fictionet_core.layer.Arrival RfcFormIpReading.IpLayerUp fictionet_interface_packets.Taken →
-      Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → List IpNativeRoutedEv → IpEvolvedState → Prop where
-  | dropped {s'} {before : List IpNativeRoutedEv} {st0 : IpEvolvedState} {ev : Whole.Ev}
-      (first : ReasonedRun c₀ st before st0) (quiet : ∀ e ∈ before, Between now.val e)
-      (kind : ev = .recv6 p group .none ∨ ev = .dropFull6 now.val p group)
-      (drop : ReasonedStep c₀ st0 (routedEv ev now (st.takenFor6 c₀ now p) none) st0)
-      (left : RoutedAt mem c₀ h s' st0) :
-      Fragment6 mem c₀ h now p group st .Done s' (before ++ [routedEv ev now (st.takenFor6 c₀ now p) none]) st0
-  | kept {a s'} {before turns after : List IpNativeRoutedEv} {st0 st1 st2 st' : IpEvolvedState} {position field : Nat}
-      (first : ReasonedRun c₀ st before st0) (quiet : ∀ e ∈ before, Between now.val e)
-      (keep : ReasonedStep c₀ st0
-        (routedEv (.frag6 now.val p group position field) now (st.takenFor6 c₀ now p) none) st1)
-      (more : ReasonedRun c₀ st1 turns st2)
-      (each : ∀ e ∈ turns, Between now.val e ∨ ∃ k full g position field,
-        e = routedEv (.completeReasmFrag6 now.val k full g position field) now (st.takenFor6 c₀ now p) none)
-      (last :
-        (a = .Done ∧ after = [] ∧ st' = st2 ∧ RoutedAt mem c₀ h s' st') ∨
-        (a = .Done ∧ RoutedAt mem c₀ h s' st' ∧ ∃ room st3 ev router,
-          after = room ++ [routedEv ev now (st.takenFor6 c₀ now p) router] ∧ ReasonedRun c₀ st2 room st3 ∧
-          (∀ e ∈ room, Between now.val e) ∧ Ends6 now.val ev ∧
-          ipNativeRoutedUp c₀ (routedEv ev now (st.takenFor6 c₀ now p) router) = [] ∧
-          ReasonedStep c₀ st3 (routedEv ev now (st.takenFor6 c₀ now p) router) st') ∨
-        (a = .Held ∧ after = [] ∧ st' = st2 ∧ Holds6 mem c₀ h now (st.takenFor6 c₀ now p) s' st')) :
-      Fragment6 mem c₀ h now p group st a s'
-        (before ++ routedEv (.frag6 now.val p group position field) now (st.takenFor6 c₀ now p) none :: (turns ++ after)) st'
 
 /-- **An IPv6 fragment arrives.** The call answers, and what it answers and leaves is `Fragment6`: steps of the rules,
 each with its reason. Only what an arrival may change has changed: the routes the rules hold, the IPv6 table and the Redirect
@@ -90,6 +32,41 @@ theorem arrive_fragment6 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
       st' = { st with q := st'.q } ∧ st'.q.paths.routes = st.q.paths.routes ∧ st'.q.six = st.q.six ∧
       redirOf s'.host = redirOf s.host ∧
       ((s'.host.now = s.host.now ∧ ∀ e ∈ es, ipNativeRoutedTime c₀ e = none) ∨ s'.host.now = callNow now) := by
-  sorry
+  obtain ⟨whole, -, -, from_, to_, -, -⟩ := decode6_readback p header decode
+  have there : destination6 (wire p.val) = natBytes 16 header.destination.val := by rw [destination6_eq _ whole.1, to_]
+  have again : callNow (callNow now) = callNow now := UScalar.eq_of_val_eq (by rw [callNow_val, callNow_val]; omega)
+  obtain ⟨s1, at1, clock, reached, redirect, -, called⟩ := at_.arrive6 forward p group
+  obtain ⟨good, ours, source, mine, meant⟩ := at1.inv.ends6 whole.1 from_ to_
+  rw [← at1.taken6 (clock.imp_left And.left) there] at meant
+  have grouped : ((if group then .Multicast else .Unicast : fictionet_interface_packets.LinkCast) != .Unicast) = group := by
+    cases group <;> simp
+  by_cases both : good = true ∧ ours = true
+  · obtain ⟨rfl, rfl⟩ := both
+    have delivers := v6_arrive_delivers (now := callNow now) (link := if group then .Multicast else .Unicast) decode source
+      mine (by rw [fragment]; nofun)
+    rw [fragment] at delivers
+    obtain ⟨a, s', es, st', run, post, same, routes, six, redirect', late⟩ :=
+      at1.gather6 (cast := if group then .Multicast else .Unicast) (clock.imp_left And.left) reached again decode fragment
+        (meant.mpr ⟨rfl, rfl⟩)
+    rw [grouped] at post
+    exact ⟨a, s', es, st', called.trans (delivers.trans run), post, same, routes, six, redirect'.trans redirect,
+      late.elim (fun stays => clock.imp (fun first => ⟨by rw [stays.1, first.2], stays.2⟩) fun at_now => stays.1.trans at_now)
+        .inr⟩
+  · have foreign := mt meant.mp both
+    obtain ⟨before, st0, first, quiet, still, drop, left, same, routes, six, -⟩ :=
+      at1.unread6 (clock.imp_left And.left) group there
+        (fun _ => recv6_silent (fun _ _ accepted => foreign accepted.2.1) fun _ input => (foreign input.2.1).elim)
+        fun _ _ _ => .inl (.inl (.inr (.inr (.inl (.inl foreign)))))
+    refine ⟨.Done, s1, _, st0, called.trans (v6_arrive_not_ours decode source fun sends => ?_),
+      .dropped first quiet (.inl rfl) drop left, same, routes, six, redirect, ?_⟩
+    · rw [mine, Bool.eq_false_iff.mpr fun is => both ⟨sends, is⟩]
+    · rcases clock with ⟨-, rfl⟩ | at_now
+      · refine still.imp (fun none_ => ⟨rfl, fun e inside => ?_⟩) id
+        subst none_
+        rw [List.mem_singleton.mp inside, (routedEv_shows _ _ _ _).2.2.2.2]
+        rfl
+      · exact .inr at_now
+
+#print axioms arrive_fragment6
 
 end IpLayerTop

@@ -21,13 +21,13 @@ open scoped Classical
 
 /-- `Ip.refused` reads the version of the refused packet `pkt`: not empty, first octet `b0`, its upper four
 bits `ver`, the packet's IP version. -/
-private structure RefusedVersion (pkt : Slice U8) (b0 ver : U8) : Prop where
+structure RefusedVersion (pkt : Slice U8) (b0 ver : U8) : Prop where
   not_empty : core.slice.Slice.is_empty pkt = ok false
   first_eq : Slice.index_usize pkt 0#usize = ok b0
   shift_eq : (b0 >>> 4#i32) = ok ver
   ver_val : ver.val = byteAt (wire pkt.val) 0 / 16
 
-private theorem ip_refused_version (pkt : Slice U8) (hne : 0 < pkt.length) :
+theorem ip_refused_version (pkt : Slice U8) (hne : 0 < pkt.length) :
     ∃ (b0 ver : U8), RefusedVersion pkt b0 ver := by
   have hempty : core.slice.Slice.is_empty pkt = ok false := by
     unfold core.slice.Slice.is_empty

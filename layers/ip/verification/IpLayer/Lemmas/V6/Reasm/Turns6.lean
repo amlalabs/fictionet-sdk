@@ -53,9 +53,20 @@ theorem Completes6.dropped (done : Completes6 k r full group) (h : WithHeld k r 
   exact ⟨r, n, z, body, code, h.mem, key, live, short, finished, bytes, ecn, made, cast, silent, no_echo, why,
     h.released.symm⟩
 
+/-- The table without another reassembly still has this one. -/
+theorem without_other {table others : List (Key × Reassembly)} (member : (k, r) ∈ table)
+    (rest : table.filter (fun e => decide (e.1 ≠ k)) = others) {k' : Key} (apart : k' ≠ k) :
+    (k, r) ∈ table.filter (fun e => decide (e.1 ≠ k')) ∧
+      (table.filter (fun e => decide (e.1 ≠ k'))).filter (fun e => decide (e.1 ≠ k)) =
+        others.filter (fun e => decide (e.1 ≠ k')) := by
+  refine ⟨List.mem_filter.mpr ⟨member, by simpa using Ne.symm apart⟩, ?_⟩
+  rw [← rest, List.filter_filter, List.filter_filter]
+  exact congrArg (fun f => table.filter f) (funext fun e => Bool.and_comm _ _)
+
 /-- Another reassembly past its deadline ends in `qx` as it does in `qy`. -/
 theorem WithHeld.expiry (h : WithHeld k r qx qy) {e : Whole.Ev} (expiry : IpLayerExpire.ExpiryAt e t)
-    (step : Whole.Step cfg ch qy e qy') : ∃ qx', Whole.Step cfg ch qx e qx' ∧ WithHeld k r qx' qy' := by
+    (step : Whole.Step cfg ch qy e qy') : ∃ qx', Whole.Step cfg ch qx e qx' ∧ WithHeld k r qx' qy' ∧
+      qx'.reasm.length ≤ qx.reasm.length ∧ qx'.slots = qx.slots := by
   obtain ⟨table, same⟩ : ∃ table, qx = { qy with reasm := table, held := some k } := ⟨_, h.state_eq⟩
   obtain ⟨-, mem, rest, none_⟩ := h
   subst same
@@ -63,24 +74,20 @@ theorem WithHeld.expiry (h : WithHeld k r qx qy) {e : Whole.Ev} (expiry : IpLaye
   have inside : ∀ {k' r'}, (k', r') ∈ qy.reasm → (k', r') ∈ table ∧ k' ≠ k := fun m => by
     rw [← rest, List.mem_filter] at m
     exact ⟨m.1, of_decide_eq_true m.2⟩
-  have swap : ∀ k', (table.filter (fun e => decide (e.1 ≠ k'))).filter (fun e => decide (e.1 ≠ k)) =
-      qy.reasm.filter (fun e => decide (e.1 ≠ k')) := fun k' => by
-    rw [← rest, List.filter_filter, List.filter_filter]
-    exact congrArg (fun f => table.filter f) (funext fun e => Bool.and_comm _ _)
   obtain ⟨k', ⟨owe, rfl⟩ | ⟨owe, rfl⟩⟩ := expiry
   · obtain ⟨r', m, key, late, open_, owes, rfl⟩ := step
     obtain ⟨m, apart⟩ := inside m
-    refine ⟨_, ⟨r', m, key, late, open_, owes, rfl⟩, ?_, ?_, ?_, ?_⟩
+    refine ⟨_, ⟨r', m, key, late, open_, owes, rfl⟩, ⟨?_, ?_, ?_, ?_⟩, List.length_filter_le _ _, rfl⟩
     · simp [Ne.symm apart]
-    · exact List.mem_filter.mpr ⟨mem, by simpa using Ne.symm apart⟩
-    · exact swap k'
+    · exact (without_other mem rest apart).1
+    · exact (without_other mem rest apart).2
     · simp [none_]
   · obtain ⟨r', m, key, late, open_, owes, rfl⟩ := step
     obtain ⟨m, apart⟩ := inside m
-    refine ⟨_, ⟨r', m, key, late, open_, owes, rfl⟩, ?_, ?_, ?_, ?_⟩
+    refine ⟨_, ⟨r', m, key, late, open_, owes, rfl⟩, ⟨?_, ?_, ?_, ?_⟩, List.length_filter_le _ _, by cases owe <;> rfl⟩
     · cases owe <;> simp [Whole.State.owe, Ne.symm apart]
-    · exact List.mem_filter.mpr ⟨mem, by simpa using Ne.symm apart⟩
-    · exact swap k'
+    · exact (without_other mem rest apart).1
+    · exact (without_other mem rest apart).2
     · simp [none_]
 
 /-- So does every one that a run ends. -/
@@ -92,7 +99,7 @@ theorem WithHeld.expiries (h : WithHeld k r qx qy) {pre : List Whole.Ev}
   | nil start => subst start; exact ⟨qx, .nil rfl, h⟩
   | snoc before step ih =>
     obtain ⟨mid, ran, held⟩ := ih fun e inside => expiries e (List.mem_append_left _ inside)
-    obtain ⟨qx', last, held'⟩ := held.expiry (expiries _ (List.mem_append_right _ List.mem_cons_self)) step
+    obtain ⟨qx', last, held', -⟩ := held.expiry (expiries _ (List.mem_append_right _ List.mem_cons_self)) step
     exact ⟨qx', ran.snoc last, held'⟩
 
 /-- The events `es` at `t` from `q` to `q'`: each packet put together is a fragment of the next reassembly, after the

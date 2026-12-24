@@ -54,6 +54,39 @@ private theorem request_reads {p : Slice U8} {header : fictionet_proto_ip.ipv6.P
          omega)
     | _ => exact absurd means (icmp6Meaning_ne_none_of_no_error _ _ _ clean)
 
+section Told
+
+variable {c₀ : Config} {h : Hosted} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState}
+  {taken : TakenAddress}
+  {header : fictionet_proto_ip.ipv6.Packet} {offset : Usize} {echo : fictionet_proto_ip.icmp.Echo} {p : Slice U8}
+  {fragments : Bool} {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {act : Icmp6Action} {owe : List StackBoundary.Frame}
+
+/-- The state after the reply agrees with the rules. -/
+theorem Echoed6.left (told : Echoed6 mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6
+      taken s st.q header offset echo p fragments host act owe) (at_ : RoutedAt mem c₀ h s st) :
+    RoutedAt mem c₀ h { s with host } { st with q := { st.q with owed := st.q.owed ++ owe } } := by
+  have limit : (hostOwed host).1 = s.host.limit := told.limit
+  have inv := at_.inv.owing (o := hostOwed host) (more := []) (by rw [limit]; exact at_.inv.limitLeNow) told.owes
+    told.count told.size (by rw [limit]; simpa using at_.inv.limit) (by
+      rw [show (hostOwed host).2.1 = s.host.limit4 from told.core.limit4]; exact at_.inv.limit4)
+    fun f member => ⟨(told.sent f member).2.2.1, (told.sent f member).2.2.2.1.tos⟩
+  rw [← told.kept, List.append_nil] at inv
+  exact at_.with_host inv (hostSameCore_redirOf told.core)
+
+/-- The reply goes to a first hop of its own path. -/
+theorem Echoed6.goes (told : Echoed6 mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6
+      taken s st.q header offset echo p fragments host act owe) (at_ : RoutedAt mem c₀ h s st) : ∀ f ∈ owe,
+      OrderedFirstHopWithStatic (hostConfigTaking h.host taken) h.routes4 h.routes6 st.q.paths s.host.now.val
+        (if byteAt f.bytes 0 / 16 = 6 then key6 f.bytes else key4 f.bytes) f.nextHop := by
+  intro f member
+  have goes := (told.sent f member).2.2.2.1
+  have first := goes.first_hop at_.inv.paths at_.entries6 (at_.inv.longest6 header.source s.host.now) h.addresses4
+    h.routes4 h.groups4 h.groups6
+  rw [ite_eq_left goes.version] at first ⊢
+  exact (ordered_first_hop6_taking rfl).mpr first
+
+end Told
+
 /-- **An Echo Request in a whole IPv6 packet arrives.** The packet is dropped, or the event says what the reply is and
 what is owed for it, or the ring of owed messages is full. -/
 theorem arrive_echo6 {c₀ : Config} {h : Hosted}
@@ -99,13 +132,6 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
   rw [v6_icmp_reads mem host _ false message reads] at run
   dsimp only at run
   rw [ran, bind_ok, bind_ok] at run
-  have limit : (hostOwed host').1 = host.limit := told.limit
-  have inv := at2.inv.owing (o := hostOwed host') (more := []) (by rw [limit]; exact at2.inv.limitLeNow) told.owes
-    told.count told.size (by rw [limit]; simpa using at2.inv.limit) (by
-      rw [show (hostOwed host').2.1 = host.limit4 from told.core.limit4]; exact at2.inv.limit4)
-    fun f member => ⟨(told.sent f member).2.2.1, (told.sent f member).2.2.2.1.tos⟩
-  rw [← told.kept, List.append_nil] at inv
-  have kept := hostSameCore_redirOf told.core
   refine ⟨_, run, .inl ⟨{ st with q }, _, .icmp6 (callNow now).val (wire p.val) group .none act owe,
     selectRoute6 h.routes6 header.source (callNow now), quiet.answered at1 redirect message accepted
       (fun gw picked => ⟨header.source.bv, by
@@ -113,7 +139,7 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
       (StepIcmp6Facts.step
         { upward := ?_, accepted := (accepted6_hostConfigWithStatic_iff _ none _ _ _ _).mpr accepted, state_eq := rfl
           answer := ?_ }) (fun _ => ?_) (fun f member => ?_)
-      (at2.with_host inv kept) kept, .inr ⟨_, _, rfl⟩⟩⟩
+      (told.left at2) (hostSameCore_redirOf told.core), .inr ⟨_, _, rfl⟩⟩⟩
   · cases act <;> first | rfl | exact absurd rfl (told.alone _ _)
   · have answer := told.answer (callNow now).val (room ⟨request, clean⟩)
     dsimp only at answer
@@ -121,13 +147,8 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
   · have silent := told.silent ⟨accepted.2.2, at2.entries6, names⟩
     dsimp only at silent ⊢
     rwa [time, ← aged] at silent
-  · have goes := (told.sent f member).2.2.2.1
+  · have goes := told.goes at2 f member
     dsimp only at goes
-    rw [time] at goes
-    have first := goes.first_hop at2.inv.paths at2.entries6 (at2.inv.longest6 header.source (callNow now))
-      h.addresses4 h.routes4 h.groups4 h.groups6
-    rw [aged]
-    rw [ite_eq_left goes.version] at first ⊢
-    exact (ordered_first_hop6_taking rfl).mpr first
+    rwa [time, ← aged] at goes
 
 end IpLayerTop

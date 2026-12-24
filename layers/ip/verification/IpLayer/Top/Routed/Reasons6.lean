@@ -5,8 +5,8 @@ import LayerIpAcceptance.Runs.Arrive6
 /-! # What holds of an event about an IPv6 packet, or about the end of a reassembly
 
 `Whole.Step` lets a host be silent with no reason given. `Reasoned6` asks for the reason, from the lists of
-`LayerIpAcceptance.Runs.Arrive6`, and that a message made owed goes to a first hop of its own path. Two reasons
-are on no list there, and are named here for what they are: `SmallSlot6` and `IpsecEnd6`. -/
+`LayerIpAcceptance.Runs.Arrive6`, and that a message made owed goes to a first hop of its own path. One reason
+is on no list there, and is named here for what it is: `SmallSlot6`. -/
 
 open Aeneas Aeneas.Std
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerAcceptance.Runs
@@ -46,12 +46,6 @@ def SmallSlot6 (cfg : HostConfig) (q : State) (p : List UInt8) : Prop :=
   cfg.mtu6 < 1280 ∧ multicast6 (destination6 p) = true ∧ ∃ position field, walked cfg p = .fragment position field ∧
     Queueable cfg p (limit6 p) position ∧ room6 cfg q < (piece6 p (limit6 p) position).finish
 
-/-- The headers of the packet `p`, put together from fragments, lead to an AH or ESP header, whole or not. The host
-does not read them. -/
-def IpsecEnd6 (cfg : HostConfig) (p : List UInt8) : Prop :=
-  (∃ protocol position, (ipv6Walk (protocolConfig6 cfg) p).result = .ok (.ipsec protocol position)) ∨
-    ∃ position, Ipv6HasError (protocolConfig6 cfg) p (.ipsecMalformed position)
-
 /-- The only reasons for no ICMPv6 error about the packet `p` that came at `now` (`group`: in a link multicast or
 broadcast frame): RFC 4443 2.4 (e) forbids it, the limit on the rate of errors (2.4 (f)), the ring of owed messages is
 full, there is no first hop to the source, or the host holds no address to send from. -/
@@ -82,7 +76,7 @@ def Reasoned6 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Pro
     match ev with
     | .recv6 p _ .none => Silent6 cfg st.q st.q.aged p ∨ SmallSlot6 cfg st.q p
     | .completeReasm6 k full _ .none =>
-        Silent6 cfg (released st.q k) st.q.aged full ∨ SmallSlot6 cfg (released st.q k) full ∨ IpsecEnd6 cfg full
+        Silent6 cfg (released st.q k) st.q.aged full ∨ SmallSlot6 cfg (released st.q k) full
     | .expireReasm6 now k none => ∃ r, (k, r) ∈ st.q.reasm ∧ QuietEnd6 (st.hostConfig c₀) st.routes4 st.routes6 st.q now r
     | .completeReasmFrag6 _ _ p .. | .icmp6 _ p .. | .completeReasmIcmp6 _ _ p .. => told p
     | _ => told []

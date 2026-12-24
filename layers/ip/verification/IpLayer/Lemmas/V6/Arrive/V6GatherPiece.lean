@@ -88,4 +88,52 @@ theorem v6_gather_piece {destined : List UInt8 → Bool} {dataMax i : Nat} {old 
       obtain ⟨f', hf', u, hu, hfb⟩ := held.data_held pos hex_old
       exact ⟨f', List.mem_append_left _ hf', u, hu, hfb⟩
 
+/-- The placement result reports overlap exactly when a stored fragment overlaps the arrival. -/
+theorem v6_gather_place_overlap
+    (dataMax start length : Nat) (dataMaxAligned : dataMax % 8 = 0)
+    (fits : start + length ≤ dataMax) (nonempty : 0 < length)
+    (q_base : Reassembly) (g : Fragment)
+    (hg_start : g.start = start) (hg_finish : g.finish = start + length)
+    (hg_aligned : g.start % 8 = 0)
+    (hqbase_pos : ∀ f ∈ q_base.fragments, f.start < f.finish)
+    (hfrags0 : ∀ f ∈ q_base.fragments, Aligned f ∧ f.start % 8 = 0 ∧
+      f.finish ≤ dataMax ∧ f.ecn < 4 ∧ (f.more = false → q_base.last = some f.finish))
+    (marked : Nat → Prop)
+    (hblks0 : ∀ b < dataMax / 8, marked b ↔
+      ∃ f ∈ q_base.fragments, f.start < f.finish ∧ f.start / 8 ≤ b ∧ b < ceilDiv8 f.finish)
+    (placed : reasm.Placed)
+    (hov_iff : placed = .Overlap ↔
+      reasm.Overlaps.Refused = reasm.Overlaps.Refused ∧ ∃ b, start / 8 ≤ b ∧
+        b < ceilDiv8 (start + length) ∧ marked b) :
+    placed = .Overlap ↔ ∃ f ∈ q_base.fragments, Overlap g f := by
+  rw [hov_iff]
+  constructor
+  · rintro ⟨_, b, hb_lo, hb_hi, hb_one⟩
+    have hb_dm : b < dataMax / 8 := by
+      have hce : ceilDiv8 (start + length) ≤ dataMax / 8 := by
+        unfold ceilDiv8; omega
+      omega
+    obtain ⟨h0, hh0, hh_pos, hh_lo, hh_hi⟩ := (hblks0 b hb_dm).mp hb_one
+    have hh_s8 := (hfrags0 h0 hh0).2.1
+    have h8b_g : 8 * b < g.finish := by rw [hg_finish]; unfold ceilDiv8 at hb_hi; omega
+    have h8b_h : 8 * b < h0.finish := by unfold ceilDiv8 at hh_hi; omega
+    exact ⟨h0, hh0, Or.inl ⟨by rw [hg_start, hg_finish]; omega, hh_pos, by rw [hg_start]; omega, by omega⟩⟩
+  · rintro ⟨h0, hh0, hov0⟩
+    have hh_pos : h0.start < h0.finish := hqbase_pos h0 hh0
+    have hg_pos : g.start < g.finish := by rw [hg_start, hg_finish]; omega
+    have hgl_hh : g.start < h0.finish ∧ h0.start < g.finish := by
+      rcases hov0 with ⟨_, _, h1, h2⟩ | ⟨h0', _, _⟩ | ⟨h0', _, _⟩
+      · exact ⟨h1, h2⟩
+      · omega
+      · omega
+    let pos := max g.start h0.start
+    have hgl : g.start ≤ pos := Nat.le_max_left _ _
+    have hhl : h0.start ≤ pos := Nat.le_max_right _ _
+    have hgh : pos < g.finish := by dsimp only [pos]; omega
+    have hhh : pos < h0.finish := by dsimp only [pos]; omega
+    refine ⟨rfl, pos / 8, by rw [← hg_start]; omega, by rw [← hg_finish]; unfold ceilDiv8; omega, ?_⟩
+    have hb_dm : pos / 8 < dataMax / 8 := by
+      have := (hfrags0 h0 hh0).2.2.1; omega
+    exact (hblks0 (pos / 8) hb_dm).mpr ⟨h0, hh0, hh_pos, by omega, by unfold ceilDiv8; omega⟩
+
 end IpLayerV6

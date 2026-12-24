@@ -27,7 +27,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {p : Slice U8} {decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error}
 
 /-- Such a packet reaches no upper layer, and no Fragment header when the host has no message for it. -/
-private theorem wrong_not_walked {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+theorem wrong_not_walked {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     (decode : fictionet_proto_ip.ipv6.decode
       fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok decoded)
     (ipsec : ∀ header, decoded = .Ok header → ∃ protocol at_, header.tail = .Ipsec protocol at_)
@@ -96,7 +96,8 @@ variable {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cast : fictionet_i
   {problem : v6.Problem} {err : Ipv6Error} {owe : Option StackBoundary.Frame}
 
 /-- The state after the report agrees with the rules. -/
-private theorem _root_.IpLayerV6.Parameter6.left {wide : HostConfig} (at_ : RoutedAt mem c₀ h { s with host } st) (clock : host.now = now)
+theorem _root_.IpLayerV6.Parameter6.left {wide : HostConfig} (at_ : RoutedAt mem c₀ h { s with host } st)
+    (clock : host.now = now)
     (made : Parameter6 mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6 wide
       { s with host } st.q now cast p problem err host' owe) :
     RoutedAt mem c₀ h { s with host := host' } { st with q := { st.q.owe st.q.paths owe with
@@ -108,6 +109,19 @@ private theorem _root_.IpLayerV6.Parameter6.left {wide : HostConfig} (at_ : Rout
       exact ⟨fits, goes.tos⟩)
   rw [← kept_of_owed (IpLayerMoves.v6_parameter_owed ..) made.run] at inv
   exact { at_ with inv, entries4 := by rw [hostSameCore_redirOf made.core]; exact at_.entries4 }
+
+/-- The message goes to a first hop of its own path. -/
+theorem _root_.IpLayerV6.Parameter6.goes {wide : HostConfig} {taken : TakenAddress} (at_ : RoutedAt mem c₀ h s st)
+    (made : Parameter6 mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6 wide s st.q now
+      cast p problem err host' owe) : ∀ f ∈ owe.toList,
+      OrderedFirstHopWithStatic (hostConfigTaking h.host taken) h.routes4 h.routes6 st.q.paths now.val
+        (if byteAt f.bytes 0 / 16 = 6 then key6 f.bytes else key4 f.bytes) f.nextHop := by
+  intro f inside
+  obtain ⟨_, _, dst, goes⟩ := made.sent f (by simpa using inside)
+  have first := goes.first_hop at_.inv.paths at_.entries6 (at_.inv.longest6 dst now) h.addresses4 h.routes4 h.groups4
+    h.groups6
+  rw [ite_eq_left goes.version] at first ⊢
+  exact (ordered_first_hop6_taking rfl).mpr first
 
 /-- The host reports the error, or has a reason to owe no message, by one event of the rules. -/
 private theorem _root_.IpLayerV6.Parameter6.answered {s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {destination : U128}
@@ -132,15 +146,20 @@ private theorem _root_.IpLayerV6.Parameter6.answered {s1 : Ip M A4 A6 R4 R6 Sl R
     rw [routedEv_rule] at rule
     cases rule
     obtain rfl := List.append_cancel_left owed
-    obtain ⟨_, _, dst, goes⟩ := made.sent f (by simpa using inside)
-    have first := goes.first_hop at_.inv.paths at_.entries6 (at_.inv.longest6 dst now) h.addresses4 h.routes4 h.groups4
-      h.groups6
-    rw [ite_eq_left goes.version] at first
     refine ⟨now.val, .inr (by unfold routedEv; split <;> rfl), ?_⟩
-    rw [at_.host, at_.routes4, at_.routes6, ite_eq_left goes.version]
-    exact (ordered_first_hop6_taking rfl).mpr first
+    rw [at_.host, at_.routes4, at_.routes6]
+    exact made.goes at_ f inside
 
 end Report
+
+/-- No upper layer reads a packet the rules drop for its options, and it is no fragment. -/
+theorem OverPadded6.unread {cfg : HostConfig} {b : List UInt8} (over : OverPadded6 cfg b) :
+    (∀ protocol position, ¬ Accepted6 cfg b protocol position) ∧ ∀ position, ¬ Frag6Input cfg b position := by
+  have unread := OverPadded6.not_read over
+  refine ⟨fun _ _ taken => ?_, fun _ fragment => ?_⟩
+  · rcases unread with ⟨_, _, _, other⟩ | other <;> cases taken.2.2.symm.trans other
+  · obtain ⟨_, walk⟩ := fragment.2.2.1
+    rcases unread with ⟨_, _, _, other⟩ | other <;> cases walk.symm.trans other
 
 /-- **An IPv6 packet with an error in its headers arrives.** The error is the packet's own, and the event says what is
 owed for it; or the packet is dropped, with a reason of the rules; or the ring of owed messages has no room. -/
@@ -162,6 +181,7 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
   have cast : ((if group then .Multicast else .Unicast : fictionet_interface_packets.LinkCast) != .Unicast) = group := by
     cases group <;> simp
   obtain ⟨s1, at1, clock, reached, redirect, waits, called⟩ := at_.arrive6 forward p group
+  replace clock := clock.imp_left And.left
   rw [called]
   obtain ⟨answer, posed, said⟩ := ok_of_spec
     (problemOf_report h.config h.addresses4 h.addresses6 h.groups4 h.groups6 p decoded decode)
@@ -241,14 +261,10 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
       fun _ _ same => by cases report.symm.trans same; exact UScalar.hBounds _
     have at3 : RoutedAt mem c₀ h { s1 with host := host' } { st with q } := by
       simpa [Whole.State.owe] using made.left at2 time
-    have unread := OverPadded6.not_read over
     obtain ⟨st0, answered⟩ := at3.silent6 (s := s) (.inr (made.core.now_eq.trans time))
       ((hostSameCore_redirOf made.core).trans (quiet.redirect.trans redirect)) group there
-      (fun _ => recv6_silent
-        (fun _ _ taken => by rcases unread with ⟨_, _, _, other⟩ | other <;> cases taken.2.2.symm.trans other)
-        fun _ fragment => by
-          obtain ⟨_, walk⟩ := fragment.2.2.1
-          rcases unread with ⟨_, _, _, other⟩ | other <;> cases walk.symm.trans other)
+      (fun _ => recv6_silent (OverPadded6.unread over).1 fun _ fragment => absurd fragment
+        ((OverPadded6.unread over).2 _))
       (.inl (.inr (.inr (.inr (.inl over)))))
     exact ⟨st0, st0, _, quiet.then_answered answered, .inl rfl⟩
   · obtain ⟨st', answered⟩ := made.answered at2 time (quiet.redirect.trans redirect) there

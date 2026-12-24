@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Reassemble.FreeSlices
 import IpLayer.Lemmas.Reassemble.ReasmFreeWfExc
+import IpLayer.Lemmas.Reassemble.SlotCalls
 import IpLayer.Lemmas.Reassemble.ReasmPlaceExc
 import IpLayer.Inv.Reasm.Builders
 import IpLayer.Lemmas.Arrive.HostMoves

@@ -1,5 +1,5 @@
-import IpLayer.Lemmas.V6.Icmp.V6AsksEcho
 import IpLayer.Lemmas.V6.Icmp.V6Told
+import IpLayer.Top.AsksEcho6
 import IpLayer.Top.Routed.Arrival6
 import IpLayer.Top.Routed.Room6
 
@@ -43,9 +43,7 @@ theorem deliver_icmp6
           v6.icmp mem host1 now1 false p) := by
   have most : (UScalar.cast .Usize core.num.U32.MAX : Usize).val = U32.max := by
     rw [U32.cast_Usize_val_eq]; simp [U32.max, U32.numBits]; rfl
-  obtain ⟨whole, limit, inside, source, destination, -, -⟩ := decode6_readback p header decode
-  obtain ⟨asks, run, means⟩ := v6_asks_echo_spec header offset p (by simpa [wire_length] using whole.1)
-    (decode6_upper_inside decode upper).2 inside source destination limit
+  obtain ⟨asks, run, means, -⟩ := asks_echo6 decode upper
   refine ⟨asks, means, ?_⟩
   unfold v6.deliver
   rw [upper]
@@ -153,6 +151,7 @@ theorem RoutedAt.arrive_message6 (at_ : RoutedAt mem c₀ h s st) (now : U64)
   have there : destination6 (wire p.val) = natBytes 16 header.destination.val := by
     rw [destination6_eq _ whole.1, to_]
   obtain ⟨s1, at1, clock, reached, redirect, waits, called⟩ := at_.arrive6 forward p group
+  replace clock := clock.imp_left And.left
   obtain ⟨good, ours, source, mine, meant⟩ := at1.inv.ends6 whole.1 from_ to_
   rw [← at1.taken6 clock there] at meant
   have silent := at1.silent6 (now := callNow now) clock redirect (p := wire p.val) group there

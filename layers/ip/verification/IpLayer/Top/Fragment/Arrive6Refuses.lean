@@ -1,4 +1,5 @@
-import IpLayer.Top.Fragment.Arrive6
+import IpLayer.Top.Fragment.Steps6
+import IpLayer.Top.Routed.Event6
 import IpLayer.Top.Runs.TakenStep
 
 /-! # Wrong answers that `Fragment6` refuses
@@ -17,16 +18,6 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {c₀ : Config} {st st' : IpEvolvedState} {now : U64}
   {address : TakenAddress} {router : Option U128} {p : List UInt8} {group : Bool} {k : Key}
 
-/-- Where `routedEv` puts the event and the address. -/
-theorem routedEv_rule (ev : Whole.Ev) (now : U64) (address : TakenAddress) (router : Option U128) :
-    ∃ read, (routedEv ev now address router).rule = some (ev, read) ∧
-      (address.v6.isSome = true → read = address) ∧ (address.v6.isSome = false → read = {}) := by
-  unfold routedEv
-  by_cases some_ : address.v6.isSome = true
-  · exact ⟨address, by simp [some_, IpNativeRoutedEv.rule], fun _ => rfl, fun none_ => by rw [some_] at none_; cases none_⟩
-  · refine ⟨{}, ?_, fun yes => absurd yes some_, fun _ => rfl⟩
-    cases router <;> simp [some_, IpNativeRoutedEv.rule]
-
 /-- A fragment that no reason of `Arrive6` drops is not lost without a word (`recv6 .none`), on a link of 1280 octets
 or more. A smaller link may drop one that is too long for its slot, and `full_with_a_free_slot_refused` is about the
 other way to drop a fragment, the full table. -/
@@ -35,27 +26,23 @@ theorem lost_fragment_refused
     (wanted : ∀ read, ¬ Silent6 (hostConfigTaking (st.hostConfig c₀) read) st.q st.q.aged p) :
     ¬ ReasonedStep c₀ st (routedEv (.recv6 p group .none) now address router) st' := by
   rintro ⟨_, reason, _⟩
-  obtain ⟨read, rule, _⟩ := routedEv_rule (.recv6 p group .none) now address router
   unfold Reasoned6 at reason
-  rw [rule] at reason
+  rw [routedEv_reads] at reason
   rcases reason with silent | small
-  · exact wanted read silent
-  · exact absurd small.1 (Nat.not_lt.mpr (large read))
+  · exact wanted _ silent
+  · exact absurd small.1 (Nat.not_lt.mpr (large _))
 
 /-- A packet put together, a fragment itself for one, that no reason of `Arrive6` drops is not lost. -/
 theorem lost_made_fragment_refused
     (large : ∀ read, 1280 ≤ (hostConfigTaking (st.hostConfig c₀) read).mtu6)
-    (read_ : ∀ read, ¬ IpsecEnd6 (hostConfigTaking (st.hostConfig c₀) read) p)
     (wanted : ∀ read, ¬ Silent6 (hostConfigTaking (st.hostConfig c₀) read) (released st.q k) st.q.aged p) :
     ¬ ReasonedStep c₀ st (routedEv (.completeReasm6 k p group .none) now address router) st' := by
   rintro ⟨_, reason, _⟩
-  obtain ⟨read, rule, _⟩ := routedEv_rule (.completeReasm6 k p group .none) now address router
   unfold Reasoned6 at reason
-  rw [rule] at reason
-  rcases reason with silent | small | unread
-  · exact wanted read silent
-  · exact absurd small.1 (Nat.not_lt.mpr (large read))
-  · exact read_ read unread
+  rw [routedEv_reads] at reason
+  rcases reason with silent | small
+  · exact wanted _ silent
+  · exact absurd small.1 (Nat.not_lt.mpr (large _))
 
 /-- The arrival of a fragment answers `Done` or `Held`: it hands nothing up and refuses nothing. -/
 theorem Fragment6.answers {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {h : Hosted}
@@ -64,7 +51,8 @@ theorem Fragment6.answers {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
     (post : Fragment6 mem c₀ h now p group st a s' es st') : a = .Done ∨ a = .Held := by
   cases post with
   | dropped => exact .inl rfl
-  | kept _ _ _ _ _ last =>
+  | kept _ _ _ rest =>
+    obtain ⟨_, _, _, _, _, _, last⟩ := rest
     rcases last with ⟨done, _⟩ | ⟨done, _⟩ | ⟨held, _⟩
     · exact .inl done
     · exact .inl done

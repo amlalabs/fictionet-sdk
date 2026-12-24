@@ -1,9 +1,12 @@
-import IpLayer.Lemmas.V6.Arrive.V6GatherFinish
+import IpLayer.Lemmas.V6.Arrive.V6GatherRun
+import IpLayer.Lemmas.V6.Reasm.ReasmNotAccOfDecodeErr
+import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
 import IpLayer.Inv.Reasm.SlotMatches
 
-/-! # IPv6 arrival, delivery, and fragment gathering (`v6.gather`, `v6.deliver`, `v6.arrive`)
+/-! # The slot of an IPv6 datagram after one more fragment
 
-This file: `reach_gt_exists`, `reach_append_singleton`, `foldl_or_append_singleton`, `v6_gather_keep_zero_spec`, and more. -/
+This file: `reach_gt_exists`, `reach_append_singleton`, `foldl_or_append_singleton`, `v6_gather_keep_zero_spec`,
+`v6_gather_nonfirst_slot_match`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble IpLayerV4
@@ -44,50 +47,18 @@ theorem foldl_or_append_singleton (codes : List Nat) (c : Nat) :
 
 /-! ## Keeping the header of the fragment at offset zero -/
 
-/-- What keeping the zero-offset fragment's headers gives: the reassembly `r5`,
-its slots `ss5` and memory `bs4`, with the slot at `atIdx` matching `r_new`. -/
+/-- What `v6.join` leaves when it keeps the headers of the first fragment: the table `r5`, its slots `ss5` and memory
+`bs4`, with the slot at `atIdx` matching `r_new`. -/
 structure GatherKeepZeroPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (g4 : List U32) (g6 : List U128) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
-    (h : fictionet_proto_ip.ipv6.Packet) (at_f : Usize) (i1 : Usize)
-    (f : fictionet_proto_ip.ipv6.Fragment) (data : Slice U8) (atIdx : Usize)
-    (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (r3 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (key : reasm.Key)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (tables host : HostConfig)
+    (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (h : fictionet_proto_ip.ipv6.Packet) (f : fictionet_proto_ip.ipv6.Fragment) (head : Slice U8) (atIdx : Usize)
+    (r0 r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (key : reasm.Key)
     (k : FictionetSpec.Ip.Host.Key) (r_new : FictionetSpec.Ip.Host.Reassembly)
     (ss0 : Slice reasm.Slot) (bs0 : Slice U8) (hvl0 : atIdx.val < ss0.val.length)
     (r5 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ss5 : Slice reasm.Slot) (bs4 : Slice U8) : Prop where
-  run_eq : (∀ (a' : fictionet_core.layer.Arrival
-          (fictionet_interface_datagrams.Up
-            (fictionet_interface_datagrams.Datagram (Slice U8))
-            (fictionet_interface_datagrams.Errored (Slice U8)))
-          fictionet_interface_packets.Taken)
-       (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-       (k_fin : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 →
-          Result (fictionet_core.layer.Arrival
-            (fictionet_interface_datagrams.Up
-              (fictionet_interface_datagrams.Datagram (Slice U8))
-              (fictionet_interface_datagrams.Errored (Slice U8)))
-            fictionet_interface_packets.Taken × Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)),
-      k_fin r5 = ok (a', s') →
-      (do
-        let s_sl ← mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r3.slots
-        let s1 ← Slice.index_usize s_sl atIdx
-        if s1.head = 0#usize then
-          let s2 ← core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeToUsizeSlice U8) p { «end» := at_f }
-          let r4 ← reasm.Reassembly.keep_headers mem r3 atIdx s2
-          let (s3, as_mut_back) ← mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut r4.slots
-          let (slot, index_mut_back) ← Slice.index_mut_usize s3 atIdx
-          let i7 := Slice.len data
-          let (s4, to_slice_mut_back) ← lift (Array.to_slice_mut slot.zero_quote)
-          let s5 ← core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeUsizeSlice U8) p { start := at_f, «end» := i1 }
-          let s6 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s4 s5
-          let a := to_slice_mut_back s6
-          let s7 := index_mut_back { slot with zero := i7, cast := cast, next := f.next_header, field := h.field, zero_quote := a }
-          let t := as_mut_back s7
-          k_fin { r4 with slots := t }
-        else k_fin r3) = ok (a', s'))
+  run : ∀ {whole}, reasm.Reassembly.complete mem r5 atIdx = ok whole →
+    v6.join mem r1 atIdx .In f h cast head = ok (whole, r5)
   wf : ReasmWf mem r5
   count : r5.count = r0.count
   data_max : r5.data_max = r0.data_max
@@ -106,17 +77,14 @@ structure GatherKeepZeroPost
   memory_other : (∀ j, j ≠ atIdx.val → ∀ pos, slotBase r0.data_max.val j ≤ pos →
       pos < slotBase r0.data_max.val (j + 1) → bs4.val[pos]? = bs0.val[pos]?)
   slot_matches : (∀ (h5 : atIdx.val < ss5.val.length),
-      SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs4 atIdx.val (ss5.val[atIdx.val]'h5) k r_new)
-  zero_ok : (∀ z, r_new.zero = some z → V6ZeroOk (hostOf c e4 e6 g4 g6) z)
+      SlotMatches tables r0.data_max.val bs4 atIdx.val (ss5.val[atIdx.val]'h5) k r_new)
+  zero_stored : (∀ z, r_new.zero = some z → V6ZeroStored (protocolConfig6 host) z)
   zero_destination : (∀ z, r_new.zero = some z → destination6 z.header = destination6 (wire p.val))
 
-/-- Offset-zero first-arrival step of `v6.gather`: saves Per-Fragment headers via
-`keep_headers`, copies the 8-byte Fragment header into `slot.zero_quote`, records
-`zero`, `cast`, `next`, `field`, and establishes `ReasmWf`, `SlotMatches`, and `V6ZeroOk`. -/
-theorem v6_gather_keep_zero_spec_at
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-   
+/-- **The first fragment.** `v6.join` keeps its headers, its Fragment header and what the link and the header before it
+said, and the slot matches the reassembly with it. -/
+theorem v6_gather_keep_zero_spec
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (tables host : HostConfig)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_f i1 : Usize) (f : fictionet_proto_ip.ipv6.Fragment)
     (h40_atf : 40 ≤ at_f.val) (hatf_128 : at_f.val ≤ 128)
@@ -124,25 +92,27 @@ theorem v6_gather_keep_zero_spec_at
     (hlim_eq : h.end.val = limit6 (wire p.val))
     (hfld_pos : h.field.val = 6 ∨ (40 ≤ h.field.val ∧ h.field.val < at_f.val))
     (hv6_p : v6Version (wire p.val) = 6)
-    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (haddr : Addressed6 host (wire p.val))
     (hf_next : f.next_header.val = fragNext (wire p.val) at_f.val)
     (hinv_insp : v6ErrorInspectLength ((wire p.val).take (limit6 (wire p.val))) = limit6 (wire p.val))
-    (hinv_fext : ∃ e ∈ (ipv6Walk (protocolConfig6 (hostOf c e4 e6 g4 g6)) ((wire p.val).take (limit6 (wire p.val)))).exts,
+    (hinv_fext : ∃ e ∈ (ipv6Walk (protocolConfig6 host) ((wire p.val).take (limit6 (wire p.val)))).exts,
       ∃ i, e.ext = .fragment 0 true i)
     (hinv_shift :
       chainUpperBy true (v6NextHeader ((wire p.val).take (limit6 (wire p.val)))) 40
         (slice ((wire p.val).take (limit6 (wire p.val))) 40 (limit6 (wire p.val) - 40)) =
         (chainUpperBy true (fragNext (wire p.val) at_f.val) 0 (((wire p.val).take (limit6 (wire p.val))).drop (at_f.val + 8))).map
           (fun pr => (pr.1, pr.2 + at_f.val + 8)))
-    (data : Slice U8)
+    (data head : Slice U8) {start : Usize} (first : start = 0#usize) (reads : GatherReads p h at_f f start i1 data)
+    (heads : HeadReads p h at_f i1 data head)
     (hdata_val : data.val = p.val.slice (at_f.val + 8) h.end.val)
     (hdata_len : data.length = h.end.val - (at_f.val + 8))
-    (atIdx : Usize) (r0 r3 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (atIdx : Usize) (r0 r1 r3 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (fits : JoinFits mem p f start data atIdx r1 r3)
     (hdata_le_dm : data.length ≤ r0.data_max.val)
     (key : reasm.Key) (hkv6 : key.version = .V6)
     (k : FictionetSpec.Ip.Host.Key) (hkey_eq : keyOf key = k)
     (r_new : FictionetSpec.Ip.Host.Reassembly)
-    (hrnew_z : r_new.zero = some (zero6of (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val)) at_f.val h.field.val (cast != .Unicast)))
+    (hrnew_z : r_new.zero = some (zero6of host (wire p.val) (limit6 (wire p.val)) at_f.val h.field.val (cast != .Unicast)))
     (g : Fragment)
     (hg_start : g.start = 0) (hg_fin : g.finish = data.length) (hg_more : g.more = true)
     (hg_ecn : g.ecn = byteAt (wire p.val) 1 / 16 % 4)
@@ -185,11 +155,11 @@ theorem v6_gather_keep_zero_spec_at
     (hecn'_fold : ecn'.val = (r_new.fragments.map Fragment.ecn).foldl (fun acc x => acc ||| 2 ^ x) 0)
     (hecn'_nmix : (ecn'.val &&& 9) ≠ 9)
     (q0 : FictionetSpec.Ip.Host.Reassembly)
-    (hm0 : SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0)
+    (hm0 : SlotMatches tables r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0)
       (keyOf key) q0)
     (hq0 : ∀ p ∈ [IpRecord.EntryPart.first, .deadline, .abandoned], p.Same q0 r_new) :
     ∃ (r5 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ss5 : Slice reasm.Slot) (bs4 : Slice U8),
-      GatherKeepZeroPost mem c e4 e6 g4 g6 cast p h at_f i1 f data atIdx r0 r3 key k r_new ss0 bs0 hvl0
+      GatherKeepZeroPost mem tables host cast p h f head atIdx r0 r1 key k r_new ss0 bs0 hvl0
         r5 ss5 bs4 := by
   have hvl3 : atIdx.val < ss3.val.length := by simp only [Slice.length] at hss3_len; omega
   have hsl3_eq : ss3.val[atIdx.val]'hvl3 =
@@ -340,7 +310,7 @@ theorem v6_gather_keep_zero_spec_at
       rw [show at_f.val + 8 + (h.end.val - (at_f.val + 8)) = h.end.val by omega] at this
       exact this.symm
     rw [hsplit1, hsplit2]
-  have hmatch5_sl5 : SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs4 atIdx.val sl5 k r_new := by
+  have hmatch5_sl5 : SlotMatches tables r0.data_max.val bs4 atIdx.val sl5 k r_new := by
     dsimp only [sl5]
     refine SlotMatches.frame hm0 [.slot .total, .slot .ecn, .slot .reach, .slot .head, .slot .zero,
         .slot .cast, .slot .next, .slot .field, .slot .zeroQuote, .entry .fragments, .entry .last, .entry .zero, .bytes]
@@ -400,7 +370,7 @@ theorem v6_gather_keep_zero_spec_at
       rw [List.getElem?_set_ne (by rcases hfld_pos with h6 | ⟨h40f, _⟩ <;> omega),
         List.getElem?_take_of_lt (by omega)]
     rw [hb1]; exact List.mem_map.mpr ⟨g, hg_mem, hg_ecn⟩
-  have hzok_new : ∀ z, r_new.zero = some z → V6ZeroOk (hostOf c e4 e6 g4 g6) z := by
+  have hzok_new : ∀ z, r_new.zero = some z → V6ZeroStored (protocolConfig6 host) z := by
     intro z hz
     rw [hrnew_z, Option.some.injEq] at hz; subst hz
     have hwl : (wire p.val).length = p.length := wire_length p.val
@@ -424,7 +394,7 @@ theorem v6_gather_keep_zero_spec_at
         exact Option.some.inj (hg1.symm.trans ((h1 (8 + j) (by omega) (by omega)).trans hg2))
     have hhdr_dst : destination6 (((wire p.val).take at_f.val).set h.field.val (UInt8.ofNat (fragNext (wire p.val) at_f.val))) =
         destination6 (wire p.val) :=
-      zero6of_destination (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val)) at_f.val h.field.val
+      zero6of_destination host (wire p.val) (limit6 (wire p.val)) at_f.val h.field.val
         (cast != .Unicast) h40_atf (by rw [wire_length]; change at_f.val ≤ p.length; omega) hfld_pos
     have hinv_src : source6 ((wire p.val).take (limit6 (wire p.val))) = source6 (wire p.val) := by
       have h40l : 40 ≤ (wire p.val).length := by omega
@@ -432,14 +402,14 @@ theorem v6_gather_keep_zero_spec_at
     have hinv_dst : destination6 ((wire p.val).take (limit6 (wire p.val))) = destination6 (wire p.val) := by
       have h40l : 40 ≤ (wire p.val).length := by omega
       rw [destination6_eq _ (by omega), destination6_eq _ h40l, hpre_inv.destination]
-    have headerAdmitted : Addressed6 (hostOf c e4 e6 g4 g6)
-        (zero6of (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val))
+    have headerAdmitted : Addressed6 host
+        (zero6of host (wire p.val) (limit6 (wire p.val))
           at_f.val h.field.val (cast != .Unicast)).header := by
       dsimp only [zero6of]
       unfold Addressed6 at haddr ⊢
       rw [hhdr_src, hhdr_dst]
       exact haddr
-    have invokingAdmitted : Addressed6 (hostOf c e4 e6 g4 g6)
+    have invokingAdmitted : Addressed6 host
         ((wire p.val).take (limit6 (wire p.val))) := by
       unfold Addressed6 at haddr ⊢
       rw [hinv_src, hinv_dst]
@@ -453,12 +423,10 @@ theorem v6_gather_keep_zero_spec_at
             List.getElem?_take_of_lt (by omega)]
           exact hv6_p
         headerSource := ⟨headerAdmitted.fields.src_not_multicast, headerAdmitted.fields.src_not_loopback⟩
-        headerAddr := headerAdmitted
         inv40 := by dsimp only [zero6of]; omega
         invV6 := by dsimp only [zero6of]; rw [hpre_inv.version]; exact hv6_p
-        invDestination := addressed6_static_dst_props (hostOf c e4 e6 g4 g6)
+        invDestination := addressed6_static_dst_props host
           ((wire p.val).take (limit6 (wire p.val))) (by rw [hinv_len]; omega) invokingAdmitted
-        invAddr := invokingAdmitted
         invInspect := by dsimp only [zero6of]; rw [hinv_insp, hinv_len]
         invFragExt := by dsimp only [zero6of]; exact hinv_fext
         invUpperShift := by
@@ -466,7 +434,7 @@ theorem v6_gather_keep_zero_spec_at
           rw [hinv_insp, List.length_set, htake_len]
           exact hinv_shift }
   refine ⟨r5, ss5, bs4,
-    { run_eq := ?_
+    { run := ?_
       wf := hwf5
       count := hcnt4.trans hcnt3
       data_max := hdm4.trans hdm3
@@ -480,14 +448,10 @@ theorem v6_gather_keep_zero_spec_at
       slot_at := ?_
       memory_other := ?_
       slot_matches := ?_
-      zero_ok := hzok_new
+      zero_stored := hzok_new
       zero_destination := ?_ }⟩
-  · intro a' s' k_fin hkfin
-    refine v6_step_bind hss3 (v6_step_bind hsl3_idx ?_)
-    simp only [hsl3_hd0, ↓reduceIte]
-    refine v6_step_bind hs2 (v6_step_bind hkeep (v6_step_bind hmutS4 (v6_step_bind hidxMut4 ?_)))
-    simp only [lift, Array.to_slice_mut, bind_ok]
-    refine v6_step_bind hs5_f (v6_step_bind hs6_c hkfin)
+  · exact fun complete => v6_join_first reads heads fits first hss3 hsl3_idx hsl3_hd0 hs2 hkeep hmutS4 hidxMut4 hs5_f
+      hs6_c complete
   · intro _ i hi hne
     simp only [hss5_val, List.getElem_set_ne (Ne.symm hne), hss4_val, hss3_set]
   · intro h5
@@ -503,98 +467,12 @@ theorem v6_gather_keep_zero_spec_at
   · intro z stored
     rw [hrnew_z, Option.some.injEq] at stored
     subst z
-    exact zero6of_destination (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val)) at_f.val h.field.val
+    exact zero6of_destination host (wire p.val) (limit6 (wire p.val)) at_f.val h.field.val
       (cast != .Unicast) h40_atf (by rw [wire_length]; change at_f.val ≤ p.length; omega) hfld_pos
 
 
-/-- `v6_gather_keep_zero_spec_at`, under the name callers use. -/
-theorem v6_gather_keep_zero_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
-    (h : fictionet_proto_ip.ipv6.Packet) (at_f i1 : Usize) (f : fictionet_proto_ip.ipv6.Fragment)
-    (h40_atf : 40 ≤ at_f.val) (hatf_128 : at_f.val ≤ 128)
-    (hi1_val : i1.val = at_f.val + 8) (hi1_le_end : at_f.val + 8 ≤ h.end.val) (hend_le : h.end.val ≤ p.length)
-    (hlim_eq : h.end.val = limit6 (wire p.val))
-    (hfld_pos : h.field.val = 6 ∨ (40 ≤ h.field.val ∧ h.field.val < at_f.val))
-    (hv6_p : v6Version (wire p.val) = 6)
-    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
-    (hf_next : f.next_header.val = fragNext (wire p.val) at_f.val)
-    (hinv_insp : v6ErrorInspectLength ((wire p.val).take (limit6 (wire p.val))) = limit6 (wire p.val))
-    (hinv_fext : ∃ e ∈ (ipv6Walk (protocolConfig6 (hostOf c e4 e6 g4 g6)) ((wire p.val).take (limit6 (wire p.val)))).exts,
-      ∃ i, e.ext = .fragment 0 true i)
-    (hinv_shift :
-      chainUpperBy true (v6NextHeader ((wire p.val).take (limit6 (wire p.val)))) 40
-        (slice ((wire p.val).take (limit6 (wire p.val))) 40 (limit6 (wire p.val) - 40)) =
-        (chainUpperBy true (fragNext (wire p.val) at_f.val) 0 (((wire p.val).take (limit6 (wire p.val))).drop (at_f.val + 8))).map
-          (fun pr => (pr.1, pr.2 + at_f.val + 8)))
-    (data : Slice U8)
-    (hdata_val : data.val = p.val.slice (at_f.val + 8) h.end.val)
-    (hdata_len : data.length = h.end.val - (at_f.val + 8))
-    (atIdx : Usize) (r0 r3 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (hdata_le_dm : data.length ≤ r0.data_max.val)
-    (key : reasm.Key) (hkv6 : key.version = .V6)
-    (k : FictionetSpec.Ip.Host.Key) (hkey_eq : keyOf key = k)
-    (r_new : FictionetSpec.Ip.Host.Reassembly)
-    (hrnew_z : r_new.zero = some (zero6of (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val)) at_f.val h.field.val (cast != .Unicast)))
-    (g : Fragment)
-    (hg_start : g.start = 0) (hg_fin : g.finish = data.length) (hg_more : g.more = true)
-    (hg_ecn : g.ecn = byteAt (wire p.val) 1 / 16 % 4)
-    (hg_mem : g ∈ r_new.fragments)
-    (ss0 bs0 ss3 bs3 : Slice _)
-    (hdm_al : r0.data_max.val % 8 = 0)
-    (hvl0 : atIdx.val < ss0.val.length)
-    (hgath0 : (ss0.val[atIdx.val]'hvl0).phase = .Gathering)
-    (hkey0 : (ss0.val[atIdx.val]'hvl0).key = key)
-    (hhd0_u : (ss0.val[atIdx.val]'hvl0).head = 0#usize)
-    (hwf3 : ReasmWf mem r3)
-    (hat_lt3 : atIdx.val < r3.count.val)
-    (hcnt3 : r3.count = r0.count) (hdm3 : r3.data_max = r0.data_max) (hearl3 : r3.earliest = r0.earliest)
-    (hhold3 : r3.holding = r0.holding)
-    (hss3 : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r3.slots = ok ss3)
-    (hbs3 : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r3.memory = ok bs3)
-    (hss3_len : ss3.length = ss0.length) (hbs3_len : bs3.length = bs0.length)
-    (newTot : Usize) (ecn' : U8) (newReach : Usize)
-    (hdata_le_nr : data.length ≤ newReach.val)
-    (hss3_set : ss3.val = ss0.val.set atIdx.val
-      { ss0.val[atIdx.val]'hvl0 with total := newTot, ecn := ecn', reach := newReach })
-    (hbs3_dt : ∀ pos < r0.data_max.val,
-      bs3.val[slotBase r0.data_max.val atIdx.val + 128 + pos]? =
-        if pos < data.length then data.val[pos]?
-        else bs0.val[slotBase r0.data_max.val atIdx.val + 128 + pos]?)
-    (hbs3_ot : ∀ j, j ≠ atIdx.val → ∀ pos, slotBase r0.data_max.val j ≤ pos →
-      pos < slotBase r0.data_max.val (j + 1) → bs3.val[pos]? = bs0.val[pos]?)
-    (htot1 : (newTot = reasm.UNKNOWN ∧ r_new.last = none) ∨ (newTot ≠ reasm.UNKNOWN ∧ r_new.last = some newTot.val))
-    (hreach_new : newReach.val = r_new.reach)
-    (hfrags_new : ∀ f ∈ r_new.fragments, Aligned f ∧ f.start % 8 = 0 ∧ f.finish ≤ r0.data_max.val ∧ f.ecn < 4 ∧
-      (f.more = false → r_new.last = some f.finish))
-    (hlw_new : ∀ n, r_new.last = some n → ∃ f ∈ r_new.fragments, f.more = false ∧ f.finish = n)
-    (hblks_new : ∀ b < r0.data_max.val / 8,
-      bs3.val[slotBlocksOff r0.data_max.val atIdx.val + b]? = some 1#u8 ↔
-        ∃ f ∈ r_new.fragments, f.start < f.finish ∧ f.start / 8 ≤ b ∧ b < ceilDiv8 f.finish)
-    (hdat_new : ∀ pos, (∃ f ∈ r_new.fragments, f.start ≤ pos ∧ pos < f.finish) →
-      ∃ f ∈ r_new.fragments, ∃ u : U8,
-        bs3.val[slotBase r0.data_max.val atIdx.val + 128 + pos]? = some u ∧
-        f.byteAt pos = some (UInt8.ofBitVec u.bv))
-    (hecn'_fold : ecn'.val = (r_new.fragments.map Fragment.ecn).foldl (fun acc x => acc ||| 2 ^ x) 0)
-    (hecn'_nmix : (ecn'.val &&& 9) ≠ 9)
-    (q0 : FictionetSpec.Ip.Host.Reassembly)
-    (hm0 : SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0)
-      (keyOf key) q0)
-    (hq0 : ∀ p ∈ [IpRecord.EntryPart.first, .deadline, .abandoned], p.Same q0 r_new) :
-    ∃ (r5 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ss5 : Slice reasm.Slot) (bs4 : Slice U8),
-      GatherKeepZeroPost mem c e4 e6 g4 g6 cast p h at_f i1 f data atIdx r0 r3 key k r_new ss0 bs0 hvl0
-        r5 ss5 bs4 :=
-  v6_gather_keep_zero_spec_at mem c e4 e6 g4 g6 cast p h at_f i1 f
-    h40_atf hatf_128 hi1_val hi1_le_end hend_le hlim_eq hfld_pos hv6_p haddr hf_next hinv_insp hinv_fext
-    hinv_shift data hdata_val hdata_len atIdx r0 r3 hdata_le_dm key hkv6 k hkey_eq r_new hrnew_z g
-    hg_start hg_fin hg_more hg_ecn hg_mem ss0 bs0 ss3 bs3 hdm_al hvl0 hgath0 hkey0 hhd0_u hwf3 hat_lt3 hcnt3
-    hdm3 hearl3 hhold3 hss3 hbs3 hss3_len hbs3_len newTot ecn' newReach hdata_le_nr hss3_set hbs3_dt hbs3_ot
-    htot1 hreach_new hfrags_new hlw_new hblks_new hdat_new hecn'_fold hecn'_nmix q0 hm0 hq0
-
-theorem v6_gather_nonfirst_slot_match
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-   
+/-- Any other fragment leaves the slot matching the reassembly with it. -/
+theorem v6_gather_nonfirst_slot_match (tables : HostConfig)
     (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (atIdx startU endU newTot newReach : Usize)
     (ecn' : U8) (key : reasm.Key) (k : FictionetSpec.Ip.Host.Key)
     (q_base r_new : FictionetSpec.Ip.Host.Reassembly) (g : Fragment)
@@ -607,7 +485,7 @@ theorem v6_gather_nonfirst_slot_match
     (hkv6 : key.version = .V6)
     (hgath0 : (ss0.val[atIdx.val]'hvl0).phase = .Gathering)
     (hkey0 : (ss0.val[atIdx.val]'hvl0).key = key)
-    (hmatch0 : SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0) k q_base)
+    (hmatch0 : SlotMatches tables r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0) k q_base)
     (hqbase_pos : ∀ f ∈ q_base.fragments, f.start < f.finish)
     (hnov : ¬ ∃ h0 ∈ q_base.fragments, Overlap g h0)
     (hg_start : g.start = startU.val) (hg_finish : g.finish = endU.val)
@@ -637,7 +515,7 @@ theorem v6_gather_nonfirst_slot_match
         bs3.val[slotBase r0.data_max.val atIdx.val + 128 + pos]? = some u ∧ f.byteAt pos = some (UInt8.ofBitVec u.bv))
     (hecn'_fold : ecn'.val = (r_new.fragments.map Fragment.ecn).foldl (fun acc x => acc ||| 2 ^ x) 0)
     (hecn'_nmix : (ecn'.val &&& 9) ≠ 9) :
-    SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'hvl3) k r_new := by
+    SlotMatches tables r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'hvl3) k r_new := by
   have hG0 := hmatch0.gathering hgath0
   have hzero0 := hG0.zero_kept
   rw [hsl3_eq]
@@ -723,12 +601,5 @@ theorem v6_gather_nonfirst_slot_match
       refine ⟨hzle, hnx, hfl, by rw [hhead_same]; exact hzh, by rw [hhead_same, hdata_same]; exact hinv_z,
         by rw [hrnew_frags, List.map_append, List.mem_append]; exact Or.inl hecn_f,
         ⟨f0, by rw [hrnew_frags]; exact List.mem_append_left _ hf0_m, hf0_s, hf0_f, hf0_more⟩⟩
-
-/-! ## `v6.gather` -/
-
-theorem hostOf_limit4_ge {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
-    {g6 : List U128} (hok : ConfigOk c e4 e6 g4 g6) : 576 ≤ limit4 (hostOf c e4 e6 g4 g6) := by
-  have := hostOf_mtu4_ge_576 hok
-  unfold limit4 hostOf RfcFormIpReading.ipHostOf; dsimp only [ipv4MinReassembly]; omega
 
 end IpLayerV6

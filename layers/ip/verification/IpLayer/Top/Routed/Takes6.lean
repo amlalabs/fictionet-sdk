@@ -94,6 +94,14 @@ theorem RoutedInv.ends6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (long : 40
   refine ⟨good, _, run, inv.for_us6 destination, (inv.addressed6 there).trans ?_⟩
   rw [source6_eq p long, there, ← from_, value]
 
+/-- What the rules take in depends on the host, its IPv6 routes, the addresses of the link and the destination. -/
+theorem takenFor6_same {st' : IpEvolvedState} (host : st'.hostConfig c₀ = st.hostConfig c₀) (anyIp : st'.anyIp = st.anyIp)
+    (routes : st'.routes6 = st.routes6) (six : st'.q.six = st.q.six) {packet : List UInt8}
+    (to_ : destination6 packet = destination6 p) (at_now : U64) :
+    st'.takenFor6 c₀ at_now packet = st.takenFor6 c₀ at_now p := by
+  unfold IpEvolvedState.takenFor6 IpEvolvedState.takes6
+  rw [host, anyIp, routes, six, to_]
+
 /-- What the rules take in for a packet at the clock of the host is what the host takes in. -/
 theorem RoutedAt.taken6 (at_ : RoutedAt mem c₀ h s st) {now : U64} (clock : h.routes6 = [] ∨ s.host.now = now)
     (to_ : destination6 p = natBytes 16 destination.val) :

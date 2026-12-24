@@ -3,6 +3,7 @@ import Library
 import IpLayer.Effect.V4.Echo
 import IpLayer.Lemmas.Arrive.IpMoves
 import IpLayer.Lemmas.Reassemble.ReasmFreeWfExc
+import IpLayer.Lemmas.Reassemble.SlotCalls
 import IpLayer.Lemmas.Reassemble.ReasmUnitMut
 import IpLayer.Lemmas.V4.Deliver.HandleRedirect
 import IpLayer.Lemmas.EchoRoom

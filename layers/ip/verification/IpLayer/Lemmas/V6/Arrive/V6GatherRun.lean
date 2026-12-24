@@ -1,8 +1,8 @@
 import IpLayer.Lemmas.V6.Base.ForUs6Loop
 import IpLayer.Lemmas.Reassemble.AnyMarkedLoop
 
-/-! What a run of `v6.gather` is on a fragment that can be read: a drop before it ends any reassembly, or the
-expiry before the fragment and then its place in a slot. -/
+/-! What a run of `v6.keep` is on a fragment that can be read: a drop before it ends any reassembly, or the expiry before
+the fragment and then its place in a slot, where `v6.join` joins it to the others. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -173,10 +173,6 @@ theorem GatherReads.head (reads : GatherReads p h at_f f start from_ data) :
     rw [x_val, y_val, head_eq]
     simp only [List.slice, List.drop_zero, Nat.sub_zero, List.drop_take]
 
-/-- The same call first, then what is the same after every answer of it. -/
-private theorem bind_next {α β : Type} {x : Result α} {g k : α → Result β} (next : ∀ a, g a = k a) :
-    Std.bind x g = Std.bind x k := congrArg _ (funext next)
-
 /-- What `v6.keep` does with a fragment that can be read, once the expiry before it and `slot_for` have run: its data
 into the slot, and the slot's record joined. -/
 theorem v6_keep_run {now eff : U64} (reads : GatherReads p h at_f f start from_ data)
@@ -196,93 +192,82 @@ theorem v6_keep_run {now eff : U64} (reads : GatherReads p h at_f f start from_ 
   simp only [fragment_of_some reads some_ near room, bind_ok, Std.uncurry_apply_pair, clock_run clock, expired, found,
     lift, reads.start, reads.data_at, reads.data, heads.run]
 
-/-- Any other is gathered after the expiry before it, in the slot that `slot_for` finds, or dropped with every slot
-in use. -/
-theorem v6_gather_run {now eff : U64} (reads : GatherReads p h at_f f start from_ data)
-    (some_ : 0 < data.length) (near : at_f.val ≤ 128) (room : start.val + data.length ≤ s.reasm.data_max.val)
-    (clock : (if now > s.host.now then now else s.host.now) = eff)
-    {end_ : Usize} (end_run : start + Slice.len data = ok end_)
-    (expired : Ip.expire_key mem s (gatherKey h f) eff = ok s1) {slot : Usize} {r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (found : v4.slot_for mem s1.reasm (gatherKey h f) eff v6.REASSEMBLY_MS = ok (slot, r0))
-    (host1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (stamped : host1 = { s1.host with now := eff }) :
-    v6.gather mem s now cast p h at_f =
-      if slot = r0.count then ok (Arrival.Done, { s1 with host := host1, reasm := r0 }) else (do
-        let (p1, r1) ← reasm.Reassembly.place mem r0 slot start data reasm.Overlaps.Refused
-        let b3 ← match p1 with | .In => ok false | .Overlap => ok true
-        if b3 then
-          let r4 ← reasm.Reassembly.abandon mem r1 slot
-          ok (Arrival.Done, { s1 with host := host1, reasm := r4 })
-        else
-          let (b1, r2) ← reasm.Reassembly.ends mem r1 slot end_ f.more
-          if b1 then
-            let i6 ← fictionet_proto_ip.ipv6.ecn p
-            let (b2, r3) ← reasm.Reassembly.mark_ecn mem r2 slot i6
-            if b2 then
-              if start = 0#usize then
-                let slots ← mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r3.slots
-                let own ← Slice.index_usize slots slot
-                if own.head = 0#usize then
-                  let s2 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p { «end» := at_f }
-                  let r4 ← reasm.Reassembly.keep_headers mem r3 slot s2
-                  let (s3, as_mut_back) ← mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut r4.slots
-                  let (own1, index_mut_back) ← Slice.index_mut_usize s3 slot
-                  let i7 := Slice.len data
-                  let (s4, to_slice_mut_back) ← lift (Array.to_slice_mut own1.zero_quote)
-                  let s5 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) p { start := at_f, «end» := from_ }
-                  let s6 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s4 s5
-                  let a := to_slice_mut_back s6
-                  let s7 := index_mut_back { own1 with zero := i7, cast := cast, next := f.next_header, field := h.field, zero_quote := a }
-                  let t_sl := as_mut_back s7
-                  let b4 ← reasm.Reassembly.complete mem { r4 with slots := t_sl } slot
-                  if b4 then v6.completed mem { s1 with host := host1, reasm := { r4 with slots := t_sl } } eff slot
-                  else ok (Arrival.Done, { s1 with host := host1, reasm := { r4 with slots := t_sl } })
-                else
-                  let b4 ← reasm.Reassembly.complete mem r3 slot
-                  if b4 then v6.completed mem { s1 with host := host1, reasm := r3 } eff slot
-                  else ok (Arrival.Done, { s1 with host := host1, reasm := r3 })
-              else
-                let b4 ← reasm.Reassembly.complete mem r3 slot
-                if b4 then v6.completed mem { s1 with host := host1, reasm := r3 } eff slot
-                else ok (Arrival.Done, { s1 with host := host1, reasm := r3 })
-            else
-              let r4 ← reasm.Reassembly.free mem r3 slot
-              ok (Arrival.Done, { s1 with host := host1, reasm := r4 })
-          else
-            let r3 ← reasm.Reassembly.free mem r2 slot
-            ok (Arrival.Done, { s1 with host := host1, reasm := r3 })) := by
-  subst stamped
-  obtain ⟨head, heads⟩ := reads.head
-  unfold v6.gather
-  rw [v6_keep_run reads some_ near room clock expired found heads]
-  by_cases full : slot = r0.count
-  · simp only [full, ↓reduceIte, bind_ok, Std.uncurry_apply_pair]
-  simp only [full, ↓reduceIte, Std.bind_assoc]
-  refine bind_next fun ⟨placed, r1⟩ => ?_
+section Join
+
+variable {r r1 r2 r3 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {slot end_ : Usize} {head : Slice U8}
+
+/-- Data that overlaps ends the gathering: the datagram is abandoned. -/
+theorem v6_join_overlap (abandoned : reasm.Reassembly.abandon mem r slot = ok r1) :
+    v6.join mem r slot .Overlap f h cast head = ok (false, r1) := by
   unfold v6.join
-  cases placed <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, Std.bind_assoc, Std.uncurry_apply_pair, lift,
-    reads.start, heads.len, end_run, heads.ecn]
-  refine bind_next fun ⟨b1, r2⟩ => ?_
-  cases b1 <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, Std.bind_assoc, Std.uncurry_apply_pair]
-  refine bind_next fun code => bind_next fun ⟨b2, r3⟩ => ?_
-  cases b2 <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, Std.bind_assoc, Std.uncurry_apply_pair]
+  simp only [bind_ok, ↓reduceIte, abandoned]
+
+/-- The slot is freed when the end of the data does not fit the other fragments. -/
+theorem v6_join_past (reads : GatherReads p h at_f f start from_ data) (heads : HeadReads p h at_f from_ data head)
+    (end_run : start + Slice.len data = ok end_) (ends : reasm.Reassembly.ends mem r slot end_ f.more = ok (false, r1))
+    (freed : reasm.Reassembly.free mem r1 slot = ok r2) :
+    v6.join mem r slot .In f h cast head = ok (false, r2) := by
+  unfold v6.join
+  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, lift, reads.start, heads.len, end_run, ends, freed,
+    Std.uncurry_apply_pair]
+
+/-- So it is when the ECN codes do not fit each other. -/
+theorem v6_join_mixed (reads : GatherReads p h at_f f start from_ data) (heads : HeadReads p h at_f from_ data head)
+    (end_run : start + Slice.len data = ok end_) (ends : reasm.Reassembly.ends mem r slot end_ f.more = ok (true, r1))
+    {code : U8} (ecn : fictionet_proto_ip.ipv6.ecn p = ok code)
+    (mark : reasm.Reassembly.mark_ecn mem r1 slot code = ok (false, r2)) (freed : reasm.Reassembly.free mem r2 slot = ok r3) :
+    v6.join mem r slot .In f h cast head = ok (false, r3) := by
+  unfold v6.join
+  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, lift, reads.start, heads.len, end_run, ends, heads.ecn, ecn, mark,
+    freed, Std.uncurry_apply_pair]
+
+/-- The end and the ECN code of the data fit the slot of `r`; `r2` has them. -/
+structure JoinFits (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (p : Slice U8) (f : fictionet_proto_ip.ipv6.Fragment)
+    (start : Usize) (data : Slice U8) (slot : Usize) (r r2 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
+  runs : ∃ end_ code r1, start + Slice.len data = ok end_ ∧ reasm.Reassembly.ends mem r slot end_ f.more = ok (true, r1) ∧
+    fictionet_proto_ip.ipv6.ecn p = ok code ∧ reasm.Reassembly.mark_ecn mem r1 slot code = ok (true, r2)
+
+/-- Then the slot may be complete, unless this is the first fragment and its headers are not kept yet. -/
+theorem v6_join_later (reads : GatherReads p h at_f f start from_ data) (heads : HeadReads p h at_f from_ data head)
+    (fits : JoinFits mem p f start data slot r r2)
+    (kept : start = 0#usize → ∃ slots own, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r2.slots = ok slots ∧
+      Slice.index_usize slots slot = ok own ∧ own.head ≠ 0#usize)
+    {whole : Bool} (complete : reasm.Reassembly.complete mem r2 slot = ok whole) :
+    v6.join mem r slot .In f h cast head = ok (whole, r2) := by
+  obtain ⟨end_, code, r1, end_run, ends, ecn, mark⟩ := fits.runs
+  unfold v6.join
+  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, lift, reads.start, heads.len, end_run, ends, heads.ecn, ecn, mark,
+    Std.uncurry_apply_pair]
   by_cases first : start = 0#usize
-  · simp only [first, ↓reduceIte, Std.bind_assoc]
-    refine bind_next fun slots => bind_next fun own => ?_
-    by_cases new_ : own.head = 0#usize
-    · simp only [new_, ↓reduceIte, Std.bind_assoc, bind_ok, heads.at_, heads.before, heads.field]
-      refine bind_next fun before => bind_next fun r4 => bind_next fun ⟨s3, back⟩ => ?_
-      simp only [Std.bind_assoc, Std.uncurry_apply_pair]
-      refine bind_next fun ⟨own1, back1⟩ => ?_
-      simp only [Std.uncurry_apply_pair]
-      rcases Array.to_slice_mut own1.zero_quote with ⟨quote, back2⟩
-      simp only [Std.bind_assoc, bind_ok, Std.uncurry_apply_pair]
-      refine bind_next fun s5 => bind_next fun s6 => bind_next fun b4 => ?_
-      cases b4 <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, Std.uncurry_apply_pair]
-    · simp only [new_, ↓reduceIte, Std.bind_assoc, bind_ok, Std.uncurry_apply_pair]
-      refine bind_next fun b4 => ?_
-      cases b4 <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, Std.uncurry_apply_pair]
-  · simp only [first, ↓reduceIte, Std.bind_assoc, bind_ok, Std.uncurry_apply_pair]
-    refine bind_next fun b4 => ?_
-    cases b4 <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, Std.uncurry_apply_pair]
+  · obtain ⟨slots, own, slots_run, own_run, some_⟩ := kept first
+    simp only [first, ↓reduceIte, slots_run, own_run, some_, complete, bind_ok]
+  · simp only [first, ↓reduceIte, complete, bind_ok]
+
+/-- The headers of the first fragment are kept with its record. -/
+theorem v6_join_first (reads : GatherReads p h at_f f start from_ data) (heads : HeadReads p h at_f from_ data head)
+    (fits : JoinFits mem p f start data slot r r2) (first : start = 0#usize) {slots slots' : Slice reasm.Slot}
+    {own own' : reasm.Slot} (slots_run : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r2.slots = ok slots)
+    (own_run : Slice.index_usize slots slot = ok own) (none_ : own.head = 0#usize) {headers quote octets : Slice U8}
+    (headers_run : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p { «end» := at_f } =
+      ok headers) (kept : reasm.Reassembly.keep_headers mem r2 slot headers = ok r3) {back : Slice reasm.Slot → Sl}
+    (slots_mut : mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut r3.slots = ok (slots', back))
+    {back' : reasm.Slot → Slice reasm.Slot} (own_mut : Slice.index_mut_usize slots' slot = ok (own', back'))
+    (quote_run : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) p
+      { start := at_f, «end» := from_ } = ok quote)
+    (copy : core.slice.Slice.copy_from_slice core.marker.CopyU8 own'.zero_quote.to_slice quote = ok octets) {whole : Bool}
+    (complete : reasm.Reassembly.complete mem { r3 with slots := back (back' { own' with
+      zero := Slice.len data, cast := cast, next := f.next_header, field := h.field,
+      zero_quote := Array.from_slice own'.zero_quote octets }) } slot = ok whole) :
+    v6.join mem r slot .In f h cast head = ok (whole, { r3 with slots := back (back' { own' with
+      zero := Slice.len data, cast := cast, next := f.next_header, field := h.field,
+      zero_quote := Array.from_slice own'.zero_quote octets }) }) := by
+  obtain ⟨end_, code, r1, end_run, ends, ecn, mark⟩ := fits.runs
+  unfold v6.join
+  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, lift, reads.start, heads.len, end_run, ends, heads.ecn, ecn, mark,
+    Std.uncurry_apply_pair]
+  simp only [first, ↓reduceIte, slots_run, own_run, none_, heads.at_, heads.before, heads.field, headers_run, kept,
+    slots_mut, own_mut, Array.to_slice_mut, quote_run, copy, complete, bind_ok, Std.uncurry_apply_pair]
+
+end Join
 
 end IpLayerV6

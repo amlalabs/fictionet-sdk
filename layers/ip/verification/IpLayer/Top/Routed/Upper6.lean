@@ -40,9 +40,14 @@ theorem walked_of_decode
   exact (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) whole.2.2 jumbo whole.1 whole.2.1
     (decode6_option_limit p header decode)).upper _ _ walk
 
-theorem _root_.FictionetSpec.Ip.Host.Accepted6.not_dropped {cfg : HostConfig} {b : List UInt8} {pr at_ : Nat}
-    (accepted : Accepted6 cfg b pr at_) (small : limit6 b < 2 ^ 32) : ¬ Dropped6 cfg cfg.loopback b := by
-  obtain ⟨⟨long, version, whole⟩, addressed, walk⟩ := accepted
+/-- A whole packet for this host that is read to an upper layer or to a fragment is not one to drop whatever it is. -/
+theorem not_dropped6 {cfg : HostConfig} {loopback : Bool} {b : List UInt8} (well : WellFormed6 b)
+    (addressed : Addressed6 cfg b)
+    (read : (∃ protocol position, walked cfg b = .upper protocol position) ∨
+      ∃ position field, walked cfg b = .fragment position field)
+    (same : loopback = cfg.loopback) (small : limit6 b < 2 ^ 32) : ¬ Dropped6 cfg loopback b := by
+  obtain ⟨long, version, whole⟩ := well
+  subst same
   rintro ((less | ⟨-, -, less⟩) | bad | (foreign | ⟨off, here⟩) | over | none_ | large)
   · omega
   · have : 40 + v6PacketPayloadLength b ≤ b.length := whole
@@ -50,8 +55,13 @@ theorem _root_.FictionetSpec.Ip.Host.Accepted6.not_dropped {cfg : HostConfig} {b
   · exact bad.2 version
   · exact foreign addressed
   · rw [addressed.2.2.2.2.2 here] at off; cases off
-  · rcases OverPadded6.not_read over with ⟨_, _, _, stop⟩ | stop <;> cases walk.symm.trans stop
-  · cases walk.symm.trans none_
+  · rcases read with ⟨_, _, walk⟩ | ⟨_, _, walk⟩ <;>
+      rcases OverPadded6.not_read over with ⟨_, _, _, stop⟩ | stop <;> cases walk.symm.trans stop
+  · rcases read with ⟨_, _, walk⟩ | ⟨_, _, walk⟩ <;> cases walk.symm.trans none_
   · omega
+
+theorem _root_.FictionetSpec.Ip.Host.Accepted6.not_dropped {cfg : HostConfig} {b : List UInt8} {pr at_ : Nat}
+    (accepted : Accepted6 cfg b pr at_) (small : limit6 b < 2 ^ 32) : ¬ Dropped6 cfg cfg.loopback b :=
+  not_dropped6 accepted.1 accepted.2.1 (.inl ⟨_, _, accepted.2.2⟩) rfl small
 
 end IpLayerTop

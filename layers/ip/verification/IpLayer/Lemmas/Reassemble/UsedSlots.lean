@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.Reassemble.PlaceWriteStep
-import IpLayer.Lemmas.Reassemble.ReasmFreeWfExc
+import IpLayer.Lemmas.Reassemble.SlotCalls
 import IpLayer.Lemmas.Reassemble.ReasmPlaceExc
 import CoreProofs.Lemmas.Loop.Admissible
 import IpLayer.Lemmas.V4.SlotFor4

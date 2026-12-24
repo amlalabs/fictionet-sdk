@@ -25,14 +25,14 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 /-- The arrival runs from a host at the time of the call, if it has IPv6 routes. -/
 theorem RoutedAt.arrive6 (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.val ≤ (callNow now).val) (p : Slice U8)
     (group : Bool) :
-    ∃ s1, RoutedAt mem c₀ h s1 st ∧ (h.routes6 = [] ∨ s1.host.now = callNow now) ∧
+    ∃ s1, RoutedAt mem c₀ h s1 st ∧ (h.routes6 = [] ∧ s1 = s ∨ s1.host.now = callNow now) ∧
       s1.host.now.val ≤ (callNow now).val ∧ redirOf s1.host = redirOf s.host ∧
       (LeftOwed mem s1.host (callNow now) → LeftOwed mem s.host (callNow now)) ∧
       (ipCompletionNativeLayer mem).arrive s now (.Packet (.Ipv6 p group)) =
         v6.arrive mem s1 (callNow now) (if group then .Multicast else .Unicast) p := by
   have called := arrive_ipv6_sets_now (mem := mem) (ip := s) now p group
   by_cases none_ : s.host.routes6_len = 0#usize
-  · refine ⟨s, at_, .inl ?_, forward, rfl, id, arrive_ipv6 none_ now p group⟩
+  · refine ⟨s, at_, .inl ⟨?_, rfl⟩, forward, rfl, id, arrive_ipv6 none_ now p group⟩
     obtain ⟨_, _, _, taken⟩ := at_.inv.routes6Take
     rw [← taken, none_]
     rfl
@@ -48,21 +48,27 @@ theorem RoutedAt.arrive6 (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.
       exact front
     · rw [ite_eq_left (by simpa using none_), run, bind_ok]
 
-/-- **The packet is dropped**, for a reason to drop it or an error that needs no message. When the host takes its destination in, the learned path MTUs age first, so that the
-state of the rules has the time at which the routes gave it. -/
-theorem RoutedAt.silent6 (at_ : RoutedAt mem c₀ h s' st) (clock : h.routes6 = [] ∨ s'.host.now = now)
-    (redirect : redirOf s'.host = redirOf s.host) {p : List UInt8} {destination : U128} (group : Bool)
-    (to_ : destination6 p = natBytes 16 destination.val)
+/-- **The packet is dropped**, for a reason that the state has whatever its learned path MTUs and its clock are. When the
+host takes its destination in, the learned path MTUs age first, so that the state of the rules has the time at which the
+routes gave it. -/
+theorem RoutedAt.unread6 (at_ : RoutedAt mem c₀ h s st) (clock : h.routes6 = [] ∨ s.host.now = now)
+    {p : List UInt8} {destination : U128} (group : Bool) (to_ : destination6 p = natBytes 16 destination.val)
     (step : ∀ q, Whole.Step (hostConfigTaking h.host (st.takenFor6 c₀ now p)) ipChoices q (.recv6 p group .none) q)
-    (reason : Dropped6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) h.config.loopback p ∨
-      NeedsNoMessage6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) p) :
-    ∃ st0, Answered6 mem c₀ h now s st (.recv6 p group .none) (st.takenFor6 c₀ now p) none st0 s' st0 := by
-  have last : ∀ {q}, RoutedAt mem c₀ h s' { st with q } →
-      ((st.takenFor6 c₀ now p).v6.isSome = true → now.val = q.aged) →
+    (reason : ∀ q : Whole.State, q.loopback = st.q.loopback → q.reassembly_data4 = st.q.reassembly_data4 →
+      Silent6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q q.aged p ∨
+        SmallSlot6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q p) :
+    ∃ before st0, ReasonedRun c₀ st before st0 ∧ (∀ e ∈ before, Between now.val e) ∧
+      (before = [] ∨ s.host.now = now) ∧
+      ReasonedStep c₀ st0 (routedEv (.recv6 p group .none) now (st.takenFor6 c₀ now p) none) st0 ∧
+      RoutedAt mem c₀ h s st0 ∧
+      st0 = { st with q := st0.q } ∧ st0.q.paths.routes = st.q.paths.routes ∧ st0.q.six = st.q.six ∧
+      st0.q.reasm = st.q.reasm := by
+  have last : ∀ {q}, RoutedAt mem c₀ h s { st with q } → q.six = st.q.six → q.loopback = st.q.loopback →
+      q.reassembly_data4 = st.q.reassembly_data4 → ((st.takenFor6 c₀ now p).v6.isSome = true → now.val = q.aged) →
       ReasonedStep c₀ { st with q } (routedEv (.recv6 p group .none) now (st.takenFor6 c₀ now p) none) { st with q } := by
-    intro q here aged
+    intro q here six loopback room aged
     have same : ({ st with q } : IpEvolvedState).takenFor6 c₀ now p = st.takenFor6 c₀ now p :=
-      (here.taken6 clock to_).trans (at_.taken6 clock to_).symm
+      takenFor6_same (here.host.trans at_.host.symm) rfl rfl six rfl now
     have moved := routedEv_step (c₀ := c₀) (st := { st with q }) (router := none) (ev := .recv6 p group .none) to_
       (by not_sets_host) id rfl (by rw [same]; rintro (taken | no); exacts [.inl (aged taken), by cases no]) nofun
       (q := q) (by rw [same, here.host]; exact step q)
@@ -70,7 +76,7 @@ theorem RoutedAt.silent6 (at_ : RoutedAt mem c₀ h s' st) (clock : h.routes6 = 
     refine ⟨moved, ?_, owedByRoute_none rfl⟩
     unfold Reasoned6
     rw [← same, routedEv_rule, same, here.host]
-    exact .inl (reason.imp (fun dropped => by rw [here.inv.loopback]; exact dropped) .inl)
+    exact reason q loopback room
   by_cases taken : (st.takenFor6 c₀ now p).v6.isSome = true
   · have routes : h.routes6 ≠ [] := by
       intro none_
@@ -80,9 +86,22 @@ theorem RoutedAt.silent6 (at_ : RoutedAt mem c₀ h s' st) (clock : h.routes6 = 
       simp [IpAdmissionView.takes6, hostView, none_, selectRoute6_nil] at takes
     have clocked := clock.resolve_left routes
     obtain ⟨e, q, ages, between, here, same⟩ := at_.ages
-    refine ⟨{ st with q }, ⟨⟨[e], .snoc (log := []) (.nil rfl) ages, by simpa [clocked] using between⟩,
-      last here fun _ => by rw [same, clocked], here, ⟨rfl, by rw [same], by rw [same], by rw [same]⟩, redirect⟩⟩
-  · exact ⟨st, ⟨[], .nil rfl, by simp⟩, last (q := st.q) at_ fun some_ => absurd some_ taken, at_, ⟨rfl, rfl, rfl, rfl⟩,
-      redirect⟩
+    refine ⟨[e], { st with q }, .snoc (log := []) (.nil rfl) ages, by simpa [clocked] using between, .inr clocked,
+      last here (by rw [same]) (by rw [same]) (by rw [same]) fun _ => by rw [same, clocked], here, rfl, ?_, ?_, ?_⟩ <;>
+      rw [same]
+  · exact ⟨[], st, .nil rfl, List.forall_mem_nil _, .inl rfl, last (q := st.q) at_ rfl rfl rfl fun some_ => absurd some_ taken, at_, rfl,
+      rfl, rfl, rfl⟩
+
+/-- So is one to drop whatever it is, or with an error that needs no message. -/
+theorem RoutedAt.silent6 (at_ : RoutedAt mem c₀ h s' st) (clock : h.routes6 = [] ∨ s'.host.now = now)
+    (redirect : redirOf s'.host = redirOf s.host) {p : List UInt8} {destination : U128} (group : Bool)
+    (to_ : destination6 p = natBytes 16 destination.val)
+    (step : ∀ q, Whole.Step (hostConfigTaking h.host (st.takenFor6 c₀ now p)) ipChoices q (.recv6 p group .none) q)
+    (reason : Dropped6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) h.config.loopback p ∨
+      NeedsNoMessage6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) p) :
+    ∃ st0, Answered6 mem c₀ h now s st (.recv6 p group .none) (st.takenFor6 c₀ now p) none st0 s' st0 := by
+  obtain ⟨before, st0, first, quiet, -, last, left, same⟩ := at_.unread6 clock group to_ step fun q loopback _ =>
+    .inl (reason.imp (fun dropped => by rw [loopback, at_.inv.loopback]; exact dropped) .inl)
+  exact ⟨st0, ⟨before, first, quiet⟩, last, left, same, redirect⟩
 
 end IpLayerTop

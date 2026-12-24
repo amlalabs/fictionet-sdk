@@ -74,6 +74,34 @@ theorem Ended.refl (at_ : RoutedAt mem c₀ h s st) : Ended mem c₀ h clock s s
 theorem Ended.kept (ended : Ended mem c₀ h clock s st es s1 st1) : ∀ e ∈ st1.q.reasm, e ∈ st.q.reasm :=
   fun _ member => (List.mem_filter.mp (ended.left ▸ member)).1
 
+/-- An event of the record that ends a reassembly at its deadline comes between two packets. -/
+private theorem between_of_end {t : Nat} {e : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ st e st1) {k : Key}
+    (ends : e.reasmEnd = some (t, k)) : Between t e := by
+  cases e with
+  | orderedExpire4 => cases ends; rfl
+  | routedRedirect4 => cases ends
+  | evolved ev =>
+    replace step : ev.byTimeout4 = false := step.2.1
+    cases ev with
+    | configuredExpire4 => cases step
+    | normal ev | routed ev | taken ev => cases ev <;> cases ends <;> rfl
+    | _ => cases ends
+
+theorem Ended.between (ended : Ended mem c₀ h clock s st es s1 st1) : ∀ e ∈ es, Between clock.val e := by
+  have ends := ended.ends
+  have run := ended.run
+  clear ended
+  generalize st1 = last at run
+  induction run with
+  | nil => exact fun _ none_ => by cases none_
+  | snoc _ step ih =>
+    intro e inside
+    rcases List.mem_append.mp inside with old | new
+    · exact ih (fun e old => ends e (List.mem_append_left _ old)) e old
+    · obtain ⟨_, _, named, -⟩ := ends e inside
+      cases List.mem_singleton.mp new
+      exact between_of_end step.1 named
+
 theorem Ended.redirect (ended : Ended mem c₀ h clock s st es s1 st1) : redirOf s1.host = redirOf s.host := by
   rw [ended.host]; rfl
 

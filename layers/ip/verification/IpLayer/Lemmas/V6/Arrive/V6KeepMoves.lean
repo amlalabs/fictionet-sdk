@@ -1,7 +1,7 @@
 import IpLayer.Lemmas.Arrive.FragmentSlot
 import IpLayer.Lemmas.Arrive.IpMoves
 import IpLayer.Lemmas.Reassemble.PlaceWriteStep
-import IpLayer.Lemmas.Reassemble.ReasmFreeWfExc
+import IpLayer.Lemmas.Reassemble.SlotCalls
 import IpLayer.Lemmas.Reassemble.ReasmPlaceExc
 
 /-! # What keeping an IPv6 fragment may do to IP
