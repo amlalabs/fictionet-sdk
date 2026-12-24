@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveLayerOps
 import StackProofs.Top.Glue.PollInstalledRoutes
 import IpLayer.Lemmas.Expire
+import IpLayer.Effect.Ip.Wrap
 
 /-! # Installed static-route preservation for non-arrival IP operations
 
@@ -479,60 +480,8 @@ theorem ip_wrap_keeps_installed_routes {R MB : Usize}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
     (h : (ipTakes R MB).LayerInst.wrap s now rq out = ok (s', out')) :
     SameInstalledRoutes s.host s'.host := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap (ipMem R MB) s now rq out = ok (s', out') at h
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at h
-  pop h; pop h
-  obtain ⟨⟨config, _⟩, chosen, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  have kept : config = s.host.config := by split at chosen <;> (cases Library.ok_inj chosen; rfl)
-  subst kept
-  cases hsrc : rq.source with
-  | V4 _ =>
-    rw [hsrc] at h
-    cases hdst : rq.destination with
-    | V6 _ => rw [hdst] at h; cases (Library.ok_pair_inj h).1; exact SameInstalledRoutes.refl _
-    | V4 _ =>
-      rw [hdst] at h; pop h; pop h
-      obtain ⟨h1, hh1, h⟩ := Library.bind_ok_inv h
-      have h1Same : SameInstalledRoutes s.host h1 := by
-        split at hh1
-        · unfold Host.cache_hop4 at hh1
-          pop2 hh1; pop hh1; pop hh1
-          split at hh1
-          · pop hh1; cases Library.ok_inj hh1; exact SameInstalledRoutes.refl _
-          · cases Library.ok_inj hh1; exact SameInstalledRoutes.refl _
-        · cases Library.ok_inj hh1; exact SameInstalledRoutes.refl _
-      obtain ⟨df, -, h⟩ := Library.bind_ok_inv h
-      cases df with
-      | Set => pop2 h; cases (Library.ok_pair_inj h).1; exact h1Same
-      | Clear =>
-        pop h
-        obtain ⟨⟨oid, _⟩, -, h⟩ := Library.bind_ok_inv h
-        simp only [Std.uncurry_apply_pair] at h
-        cases oid with
-        | none =>
-          pop h; split at h
-          · cases (Library.ok_pair_inj h).1; exact h1Same
-          · pop h; cases (Library.ok_pair_inj h).1; exact h1Same
-        | some _ => pop2 h; cases (Library.ok_pair_inj h).1; exact h1Same
-  | V6 _ =>
-    rw [hsrc] at h
-    cases hdst : rq.destination with
-    | V4 _ => rw [hdst] at h; cases (Library.ok_pair_inj h).1; exact SameInstalledRoutes.refl _
-    | V6 _ =>
-      rw [hdst] at h
-      obtain ⟨h1, hh1, h⟩ := Library.bind_ok_inv h
-      have h1Same : SameInstalledRoutes s.host h1 := by
-        split at hh1
-        · have hr := host_set_now_keeps_installed_routes hh1; exact hr
-        · cases Library.ok_inj hh1; exact SameInstalledRoutes.refl _
-      obtain ⟨⟨h2, _⟩, hw6, h⟩ := Library.bind_ok_inv h
-      simp only [Std.uncurry_apply_pair] at h
-      cases (Library.ok_pair_inj h).1
-      unfold wrap6 at hw6
-      pop hw6; pop hw6; pop hw6; pop2 hw6
-      cases (Library.ok_pair_inj hw6).1
-      exact h1Same
+  obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := IpEffect.wrap_writes h
+  exact SameInstalledRoutes.refl _
 
 theorem ip_prepare_keeps_installed_routes {R MB : Usize}
     {s s' : StackEffect.StackIp R MB} {now : U64}

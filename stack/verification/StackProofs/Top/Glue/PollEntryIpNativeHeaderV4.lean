@@ -316,29 +316,11 @@ theorem ipNativeEvolvedInv_header_v4_both
                       intro now out _ hout_len
                       obtain ⟨host_new, out', dg, hwrap, hlen, hdrop, hnow_new, _, hicmp_n, hbuilt,
                         henc, htot, _, huniq', hredir_n, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)
-                      let paths_fin : HostPaths :=
-                        if host_new.redirect4_set = s.host.redirect4_set then q.paths
-                        else { q.paths with routes := [] }
-                      have hpaths_fin : RoutedPaths c (redirOf host_new) paths_fin := by
-                        rcases hredir_n with hsame | ⟨_, _, _, _, _, hred_none, _, _⟩
-                        · have hb : host_new.redirect4_set = s.host.redirect4_set := by
-                            unfold redirOf at hsame
-                            cases h1 : host_new.redirect4_set <;> cases h2 : s.host.redirect4_set <;>
-                              first | rfl | simp [h1, h2] at hsame
-                          simp only [paths_fin, hb, ↓reduceIte]; rw [hsame]; exact hinv.paths
-                        · have hrf : host_new.redirect4_set = false := by
-                            cases h1 : host_new.redirect4_set <;> simp [redirOf, h1] at hred_none ⊢
-                          have hsf : s.host.redirect4_set = true := by
-                            cases h1 : s.host.redirect4_set <;> simp [redirOf, h1] at *
-                          simp only [paths_fin, hrf, hsf, Bool.false_eq_true, ↓reduceIte, hred_none]
-                          exact ⟨hinv.paths.failed, hinv.paths.learned, (fun _ hm => nomatch hm), (fun _ hm => nomatch hm),
-                            fun _ _ _ _ hr => nomatch hr⟩
-                      have hpmtu_eq : paths_fin.paths = q.paths.paths := by dsimp only [paths_fin]; split_ifs <;> rfl
                       exact ⟨{ s with host := host_new }, out',
-                        { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] },
+                        { q with sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] },
                         hwrap, hlen, hdrop, hnow_new, by simp [hicmp_n], rfl, rfl, rfl,
                         by simpa only [hdst_eq] using ⟨dg, _, hbuilt, henc, htot, huniq', rfl⟩,
-                        hmkInv paths_fin hpaths_fin hpmtu_eq⟩
+                        hmkInv q.paths (by rw [hredir_n]; exact hinv.paths) rfl⟩
                     later := fun h => (nomatch h), never := fun _ h => nomatch h }
                 · intro hr4nil
                   have hhop_case : hop4For c e4 (redirOf s.host) src32 dst32 rq.tos = some nh := by
@@ -358,22 +340,6 @@ theorem ipNativeEvolvedInv_header_v4_both
                         have hout_val : out.length = 20 + rq.payload.val := by simpa [hd, bytes4] using hout_len
                         obtain ⟨host_new, out', dg, hwrap, hlen, hdrop, hnow_new, hnow_eff, _, hbuilt,
                           henc, htot, htos, huniq', hredir_n, hmkInv⟩ := hWrapCore now out hout_val
-                        obtain ⟨paths_fin, hcache_fin, hpaths_fin⟩ :
-                            ∃ paths_fin,
-                              CacheAfterSend (hostOf c e4 e6 g4 g6) q.paths
-                                ⟨false, natBytes 4 src32.val, natBytes 4 dst32.val, rq.tos.val⟩
-                                (natBytes 4 nh.val) paths_fin ∧
-                              RoutedPaths c (redirOf host_new) paths_fin := by
-                          rcases hredir_n with hsame | ⟨rs, rd, rt, rg, hred_was, hred_now, _, hne_r⟩
-                          · exact ⟨paths', hcache', by rw [hsame]; exact hpaths'⟩
-                          · have hp_was : RoutedPaths c (some (rs, rd, rt, rg)) q.paths := by
-                              rw [← hred_was]; exact hinv.paths
-                            have hhop_was : hop4For c e4 (some (rs, rd, rt, rg)) src32 dst32 rq.tos = some nh := by
-                              rw [← hred_was]; exact hhop_case
-                            obtain ⟨_, paths_e, hcache_e, hpaths_e⟩ :=
-                              RoutedPaths.firstHop4_evict c e4 e6 g4 g6 rs rd rt rg q.paths hp_was
-                                src32 dst32 rq.tos hne_r nh hhop_was
-                            exact ⟨paths_e, hcache_e, by rw [hred_now]; exact hpaths_e⟩
                         let fr : StackBoundary.Frame :=
                           ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
                         have hkey_eq : sendKey (sendOf rq (wire (out.val.drop 20))) =
@@ -398,19 +364,19 @@ theorem ipNativeEvolvedInv_header_v4_both
                             ← IpLayerPmtu.ipv4CacheAt_eq_N, IpLayerPmtu.ipv4CacheAt_floorHeld]
                           rfl
                         have hsendable : Ipv4Sendable (hostOf c e4 e6 g4 g6) q.paths 0
-                            (sendOf rq (wire (out.val.drop 20))) (natBytes 4 nh.val) dg paths_fin
+                            (sendOf rq (wire (out.val.drop 20))) (natBytes 4 nh.val) dg paths'
                             (IpLayerPmtu.floorHeld4 entries s.host.path_mtu_entries.1.val
                               dst32 eff s.host.config.path_mtu_expiry_ms.1) :=
-                          ⟨by rw [asIs hr4nil] at hbuilt; exact hbuilt, hkey_eq ▸ hfh_nh, hkey_eq ▸ hcache_fin, fun h => by simp [hostOf, RfcFormIpReading.ipHostOf] at h⟩
+                          ⟨by rw [asIs hr4nil] at hbuilt; exact hbuilt, hkey_eq ▸ hfh_nh, hkey_eq ▸ hcache', fun h => by simp [hostOf, RfcFormIpReading.ipHostOf] at h⟩
                         have hfit : dg.header.totalLength.toNat ≤
                             Whole.sendLimit4 (hostOf c e4 e6 g4 g6) q.paths q.pmtu4 (sendOf rq (wire (out.val.drop 20))) := by
                           rw [currentLimit, htot, hlen, hout_val]
                           have : rq.payload.val ≤ most4.val := by scalar_tac
                           omega
-                        let q' : Whole.State := { q with paths := paths_fin, sent4 := q.sent4 ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)] }
+                        let q' : Whole.State := { q with paths := paths', sent4 := q.sent4 ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)] }
                         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
                             (.send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent) q' :=
-                          Whole.StepSend4Facts.step (paths := paths_fin)
+                          Whole.StepSend4Facts.step (paths := paths')
                             { not_local_error := fun h => by cases h
                               send := ⟨keep4, fun i drop occupied =>
                                   IpLayerPmtu.keep4At_dropped pmtuRead pmtuTimes i drop occupied,
@@ -424,7 +390,7 @@ theorem ipNativeEvolvedInv_header_v4_both
                           .send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
                           q', hwrap, hlen, hdrop, hstep, by simp [Whole.Ev.Reconfig],
                           rfl, rfl, rfl, rfl, rfl, ht_eq.symm, rfl, rfl, ?_⟩
-                        dsimp only [q']; rw [ht_eq]; exact hmkInv paths_fin hpaths_fin hcache_fin.2.2.1
+                        dsimp only [q']; rw [ht_eq]; exact hmkInv paths' (by rw [hredir_n]; exact hpaths') hcache'.2.2.1
                       · intro t why
                         refine ⟨.send4Unsent t 0 (RfcFormIpReading.ipRequestOf rq)
                             (sendRefusalOf why) (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val,

@@ -280,9 +280,8 @@ theorem Four.move {c₀ : fictionet_layer_ip.Config} {st st' : IpEvolvedState} {
     obtain ⟨-, -, -, -, -, -, q', step, rfl⟩ := step
     exact four.next (taken_step (wide := hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) address) (static_four routers sg4 sg6) four.named step)
   | routedWrap4 =>
-    obtain ⟨_, _, _, _, _, _, q', -, -, -, -, -, ⟨-, ⟨_, step, rfl⟩, rfl⟩ | ⟨-, _, _, _, _, -, -, ⟨_, step, rfl⟩, -, -, rfl⟩⟩ := step
-    · exact four.next ⟨four.named, (Whole.step_gateway4 step :)⟩
-    · exact four.next ⟨four.named.filter _, (Whole.step_gateway4 step :)⟩
+    obtain ⟨_, _, _, _, _, _, q', -, -, -, -, -, ⟨_, step, rfl⟩, rfl⟩ := step
+    exact four.next ⟨four.named, (Whole.step_gateway4 step :)⟩
   | routedWrap6 =>
     obtain ⟨_, _, _, q', -, -, -, -, ⟨_, step, rfl⟩, rfl⟩ := step
     exact four.next ⟨four.named, (Whole.step_gateway4 step :)⟩

@@ -8,6 +8,10 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+/-- The path of an IPv4 Redirect. -/
+def redirectPathKey (rs rd : U32) (rt : U8) : PathKey :=
+  ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩
+
 private theorem cacheAfterSend_cons (cfg : HostConfig) (st : HostPaths) (k : PathKey)
     (hop : List UInt8) :
     CacheAfterSend cfg st k hop { st with routes := ⟨k, hop⟩ :: st.routes } := by

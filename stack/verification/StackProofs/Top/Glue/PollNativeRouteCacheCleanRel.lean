@@ -123,9 +123,8 @@ theorem ipEvolvedStep_routes6_eq {c₀ : Config}
   | routed ev _ _ _ => obtain ⟨_, _, _, _, _, _, _, rfl⟩ := step; rfl
   | taken ev _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := step; rfl
   | setting _ => exact (IpSettingStep.kept step).routes6
-  | routedWrap4 _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hbr⟩ := step
-    rcases hbr with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ <;> rfl
+  | routedWrap4 _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step; rfl
   | routedWrap6 _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, _, _, rfl⟩ := step; rfl
   | commit _ => obtain ⟨_, rfl⟩ := step; rfl
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := step; rfl

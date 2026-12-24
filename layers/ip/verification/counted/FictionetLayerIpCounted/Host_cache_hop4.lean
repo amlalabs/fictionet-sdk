@@ -33,48 +33,16 @@ def Host.cache_hop4
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
-  let (i, b) ←
-    if self.redirect4_set
-    then
-      counted_do
-      let b1 ←
-        if self.icmp.len = 0#usize
-        then
-          if ((self.redirect4_src = source) && (self.redirect4_dst =
-            destination)) && (self.redirect4_tos = tos)
-          then _root_.Counted.C.pure self.redirect4_set
-          else _root_.Counted.C.pure false
-        else _root_.Counted.C.pure self.redirect4_set
-      _root_.Counted.C.pure (self.icmp, b1)
-    else _root_.Counted.C.pure (self.icmp, self.redirect4_set)
-  let i1 ← _root_.Counted.lift (source >>> 24#i32)
-  let i2 ← _root_.Counted.lift (source >>> 16#i32)
-  if ((((self.v4_len = 1#usize) && (¬ b)) && (self.routes4_len = 0#usize)) &&
-    (i1 != 0#u32)) && (i2 != 43518#u32)
+  let i ← _root_.Counted.lift (source >>> 24#i32)
+  let i1 ← _root_.Counted.lift (source >>> 16#i32)
+  if ((((self.v4_len = 1#usize) && (¬ self.redirect4_set)) &&
+    (self.routes4_len = 0#usize)) && (i != 0#u32)) && (i1 != 43518#u32)
   then
     let o ←
-      Host.next_hop4_for_at memoryMemoryInst
-        { self with icmp := i, redirect4_set := b } source destination tos
+      Host.next_hop4_for_at memoryMemoryInst self source destination tos
         self.now
-    _root_.Counted.C.pure
-      {
-        self
-          with
-          last4 := (destination, o),
-          icmp := i,
-          last4_until := core.num.U64.MAX,
-          redirect4_set := b
-      }
-  else
-    _root_.Counted.C.pure
-      {
-        self
-          with
-          last4 := (0#u32, none),
-          icmp := i,
-          last4_until := core.num.U64.MAX,
-          redirect4_set := b
-      }
+    _root_.Counted.C.pure { self with last4 := (destination, o), last4_until := core.num.U64.MAX }
+  else _root_.Counted.C.pure { self with last4 := (0#u32, none), last4_until := core.num.U64.MAX }
 
 theorem Host.cache_hop4.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

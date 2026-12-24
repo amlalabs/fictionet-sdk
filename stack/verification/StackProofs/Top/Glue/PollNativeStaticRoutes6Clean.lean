@@ -403,11 +403,9 @@ theorem ipEvolvedStep_preserves_routes6Clean
     | timeout =>
       obtain ⟨_, hw, rfl⟩ := step
       obtain ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := (Whole.hostStep_iff (by intro h; cases h)).1 hw <;> exact clean
-  | routedWrap4 _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hbr⟩ := step
-    rcases hbr with ⟨_, ⟨_, _, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨_, _, rfl⟩, _, _, rfl⟩
-    · exact clean.of_same_routes rfl
-    · exact clean.of_subset_routes (fun entry member => Or.inl (List.mem_filter.mp member).1)
+  | routedWrap4 _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, rfl⟩, rfl⟩ := step
+    exact clean.of_same_routes rfl
   | routedWrap6 _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, ⟨_, _, rfl⟩, rfl⟩ := step
     exact clean.of_same_routes rfl

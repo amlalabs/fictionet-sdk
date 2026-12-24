@@ -14,6 +14,7 @@ import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
 import FictionetLayerIp.Groups.wrap6
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_deferred_for
+import IpLayer.Effect.Ip.Wrap
 
 /-! Pure native IP-layer clock preservation leaves (`ip.host.now ≤ bound` and
 `ip.host.now = old`) for egress operations (`prepare`, `emit`, `wrap`,
@@ -544,58 +545,10 @@ theorem ip_wrap_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
       mem s now rq out = ok (s', out'))
     (hs : s.host.now.val ≤ bound) (hn : now.val ≤ bound) : s'.host.now.val ≤ bound := by
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at h
-  obtain ⟨n1, hct, h⟩ := Library.bind_ok_inv h
-  have hn1 : n1.val ≤ bound := (call_time_val_le hct).trans hn
-  obtain ⟨i, hi, h⟩ := Library.bind_ok_inv h
-  have hi_le : i.val ≤ bound := by
-    split at hi <;> (cases Library.ok_inj hi; first | exact hn1 | exact hs)
-  pop2 h
-  cases hsrc : rq.source with
-  | V4 _ =>
-    rw [hsrc] at h
-    cases hdst : rq.destination with
-    | V6 _ => rw [hdst] at h; cases (Library.ok_pair_inj h).1; exact hi_le
-    | V4 _ =>
-      rw [hdst] at h; pop h; pop h
-      obtain ⟨h1, hh1, h⟩ := Library.bind_ok_inv h
-      have hh1_le : h1.now.val ≤ bound := by
-        split at hh1
-        · unfold fictionet_layer_ip.Host.cache_hop4 at hh1
-          pop2 hh1; pop hh1; pop hh1
-          split at hh1
-          · pop hh1; cases Library.ok_inj hh1; exact hi_le
-          · cases Library.ok_inj hh1; exact hi_le
-        · cases Library.ok_inj hh1; exact hi_le
-      obtain ⟨df, _, h⟩ := Library.bind_ok_inv h
-      cases df with
-      | Set => pop2 h; cases (Library.ok_pair_inj h).1; exact hh1_le
-      | Clear =>
-        pop h; obtain ⟨⟨oid, _⟩, _, h⟩ := Library.bind_ok_inv h
-        simp only [Std.uncurry_apply_pair] at h
-        cases oid with
-        | none =>
-          pop h; split at h
-          · cases (Library.ok_pair_inj h).1; exact hh1_le
-          · pop h; cases (Library.ok_pair_inj h).1; exact hh1_le
-        | some _ => pop2 h; cases (Library.ok_pair_inj h).1; exact hh1_le
-  | V6 _ =>
-    rw [hsrc] at h
-    cases hdst : rq.destination with
-    | V4 _ => rw [hdst] at h; cases (Library.ok_pair_inj h).1; exact hi_le
-    | V6 _ =>
-      rw [hdst] at h
-      obtain ⟨h1, hh1, h⟩ := Library.bind_ok_inv h
-      have hh1_le : h1.now.val ≤ bound := by
-        split at hh1
-        · exact ip_host_set_now_clock_le hh1 hi_le hn1
-        · cases Library.ok_inj hh1; exact hi_le
-      obtain ⟨⟨h2, _⟩, hw6, h⟩ := Library.bind_ok_inv h
-      simp only [Std.uncurry_apply_pair] at h
-      cases (Library.ok_pair_inj h).1
-      unfold fictionet_layer_ip.wrap6 at hw6
-      pop hw6; pop hw6; pop hw6; pop2 hw6; cases (Library.ok_pair_inj hw6).1
-      exact hh1_le
+  obtain ⟨clock, _, _, _, _, _, later, _, rfl⟩ := IpEffect.wrap_writes h
+  show clock.val ≤ bound
+  rw [later, Machines.callNow_val]
+  omega
 
 /-- `Ip.unsent` leaves `ip.host.now` unchanged. -/
 theorem ip_unsent_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}

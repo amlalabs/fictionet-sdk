@@ -201,57 +201,6 @@ theorem hostOf_mdl_pos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     0 < (hostOf c e4 e6 g4 g6).mdl := by
   simp [hostOf, RfcFormIpReading.ipHostOf]
 
-/-- When `Host.cache_hop4` evicts an active IPv4 Redirect cache entry because a
-different `(src, dst, tos)` flow is sent while `icmp.len = 0`, `CacheAfterSend`
-allows dropping the old redirect from `st.routes` so `PathsInv c none st'` holds. -/
-theorem firstHop4_of_hop4For_evict (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (g4 : List U32) (g6 : List U128) (rs rd : U32) (rt : U8) (rg : U32)
-    (st : HostPaths) (hp : PathsInv c (some (rs, rd, rt, rg)) st)
-    (src dst : U32) (tos : U8) (hne : ¬ (rs = src ∧ rd = dst ∧ rt = tos))
-    (y : U32) (hhop : hop4For c e4 (some (rs, rd, rt, rg)) src dst tos = some y) :
-    let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
-    FirstHop (hostOf c e4 e6 g4 g6) st k (natBytes 4 y.val) ∧
-      ∃ st', CacheAfterSend (hostOf c e4 e6 g4 g6) st k (natBytes 4 y.val) st' ∧
-        PathsInv c none st' := by
-  have hbase := firstHop4_of_hop4For c e4 e6 g4 g6 (some (rs, rd, rt, rg)) st hp src dst tos
-  rw [hhop] at hbase
-  obtain ⟨hfh, _⟩ := hbase
-  obtain ⟨hf, hpa, _, _⟩ := hp
-  intro k
-  refine ⟨hfh, ?_⟩
-  unfold hop4For at hhop
-  have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
-      direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
-    simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
-  by_cases hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true
-  · have hdt : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = true :=
-      hd_eq.trans hdir
-    let st' : HostPaths := { st with routes := [] }
-    refine ⟨st', CacheAfterSendFields.spec
-        { failed_eq := rfl, positive_eq := rfl, paths_eq := rfl, routes_from := (fun _ h => nomatch h),
-          route_cached := (fun h => by rw [hdt] at h; exact Bool.noConfusion h) },
-      ⟨hf, hpa, (fun _ h => nomatch h), (fun _ _ _ _ h => nomatch h)⟩⟩
-  · have hdf_b : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
-      Bool.eq_false_iff.mpr hdir
-    simp only [hdf_b, Bool.false_eq_true, ↓reduceIte, hne] at hhop
-    by_cases hg : c.gateway4 = 0#u32
-    · simp [hg] at hhop
-    · simp only [hg, ↓reduceIte, gatewayHop4] at hhop
-      split at hhop
-      · cases hhop
-      simp only [Option.some.injEq] at hhop
-      subst hhop
-      let st' : HostPaths := { st with routes := [⟨k, natBytes 4 c.gateway4.val⟩] }
-      refine ⟨st', CacheAfterSendFields.spec
-          { failed_eq := rfl, positive_eq := rfl, paths_eq := rfl,
-            routes_from := (fun e he => by
-          simp only [st', List.mem_singleton] at he; exact Or.inr he),
-            route_cached := (fun _ => by simp [st', HostPaths.route, k]) },
-        ⟨hf, hpa, fun e he => by
-          simp only [st', List.mem_singleton] at he; subst he
-          exact ⟨fun h => by simp [k] at h, fun _ => Or.inr ⟨hg, rfl⟩⟩,
-          fun _ _ _ _ h => nomatch h⟩⟩
-
 /-! ## Universal recoverability and finished states -/
 
 /-- The run `l` extended by `ext`, the host's own events at `t` or later, ends in `q'` with nothing owed,

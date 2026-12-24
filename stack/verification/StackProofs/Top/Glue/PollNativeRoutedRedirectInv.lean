@@ -1,7 +1,8 @@
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalSettle
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalV4Icmp
 import StackProofs.Top.Glue.PollEntryIpNativePrepareRoutes4
-import StackProofs.Top.Glue.PollEntryIpNativeHeaderRedirectEvict
+import StackProofs.Top.Glue.PollEntryIpNativeHeader
+import StackProofs.Top.Glue.PollStaticRouteSendReplay
 import IpLayer.Top.LaterClock
 import IpLayer.Top.Routed.PathsHop
 import IpLayer.Top.Routed.StaticHop4

@@ -1574,19 +1574,11 @@ impl<M: Memory> Host<M> {
 
     /// Updates the cached IPv4 next hop and its expiry bound for `destination`
     /// at `self.now`. Only caches when a single non-link-local IPv4 address is
-    /// configured with no active Redirect entry, so the cache is exact for
-    /// every valid source and TOS.
+    /// configured and no Redirect is held, so the cache is exact for every
+    /// valid source and TOS.
     #[cold]
     #[inline(never)]
     fn cache_hop4(&mut self, source: u32, destination: u32, tos: u8) {
-        if self.redirect4_set
-            && (self.icmp.len == 0)
-            && !((self.redirect4_src == source)
-                & (self.redirect4_dst == destination)
-                & (self.redirect4_tos == tos))
-        {
-            self.redirect4_set = false;
-        }
         let simple = (self.v4_len == 1)
             & !self.redirect4_set
             & (self.routes4_len == 0)

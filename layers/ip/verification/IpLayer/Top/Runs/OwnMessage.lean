@@ -197,11 +197,9 @@ private theorem ipNativeRoutedStep_owesOwn {c₀ : Config} {st st' : IpEvolvedSt
       obtain ⟨-, -, -, -, -, -, q', step, rfl⟩ := step
       exact takenStep_owesOwn (H := st.hosts c₀) step none_ own
     | routedWrap4 =>
-      obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, step⟩ := step
-      rcases step with ⟨_, ⟨transient, step, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨transient, step, rfl⟩, _, _, rfl⟩
-      all_goals
-        obtain ⟨next, up⟩ := step_owesOwn (H := st.hosts c₀) step none_ ⟨own.reasm, own.short⟩
-        exact ⟨⟨next.reasm, next.short⟩, up⟩
+      obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨transient, step, rfl⟩, rfl⟩ := step
+      obtain ⟨next, up⟩ := step_owesOwn (H := st.hosts c₀) step none_ ⟨own.reasm, own.short⟩
+      exact ⟨⟨next.reasm, next.short⟩, up⟩
     | routedWrap6 =>
       obtain ⟨_, _, _, _, rfl, _, _, _, ⟨transient, step, rfl⟩, rfl⟩ := step
       obtain ⟨next, up⟩ := step_owesOwn (H := st.hosts c₀) step none_ ⟨own.reasm, own.short⟩

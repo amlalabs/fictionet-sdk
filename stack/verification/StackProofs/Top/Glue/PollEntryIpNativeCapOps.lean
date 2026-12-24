@@ -100,7 +100,7 @@ private theorem cap_step_reasm_entry {c s s' ev} (step : IpEvolvedStep c s ev s'
         (Whole.hostStep_iff nonConfig).2 (takenStep_plain rfl took)
       have entries := hostStep_reasm_entry native; exact entries
   | setting _ => exact fun _ h => Or.inl ((IpSettingStep.kept step).reasm ▸ h)
-  | routedWrap4 _ _ _ _ _ _ =>
+  | routedWrap4 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, hre, _, _⟩ := ipEvolvedStep_routedWrap4_frame_fields step
     exact fun _ h => Or.inl (hre ▸ h)
   | routedWrap6 _ _ _ _ =>
@@ -146,7 +146,7 @@ private theorem cap_step_v6_transport_origin {c s s' ev} (step : IpEvolvedStep c
         (Whole.hostStep_iff nonConfig).2 (takenStep_plain plain took)
       have origin := hostStep_v6_transport_origin native (pr' := pr) source; exact origin made
     · cases e <;> first | exact absurd rfl plain | cases made
-  | routedWrap4 _ _ _ _ _ _ =>
+  | routedWrap4 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; cases made
   | routedWrap6 _ _ _ _ =>
     obtain ⟨_, _, _, _, rfl, _⟩ := step; cases made

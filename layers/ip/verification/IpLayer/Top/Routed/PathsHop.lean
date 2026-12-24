@@ -170,36 +170,6 @@ theorem RoutedPaths.firstHop4_of (c : Config) (e4 : List Cidr4) (e6 : List Cidr6
       cases found
       exact h.inForce _ _ _ _ rfl
 
-/-- A send along another path may drop the Redirect, as the native cache does when no
-message is owed. -/
-theorem RoutedPaths.firstHop4_evict (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (g4 : List U32) (g6 : List U128) (rs rd : U32) (rt : U8) (rg : U32)
-    (st : HostPaths) (h : RoutedPaths c (some (rs, rd, rt, rg)) st)
-    (src dst : U32) (tos : U8) (other : ¬ (rs = src ∧ rd = dst ∧ rt = tos))
-    (y : U32) (found : hop4For c e4 (some (rs, rd, rt, rg)) src dst tos = some y) :
-    let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
-    FirstHop (hostOf c e4 e6 g4 g6) st k (natBytes 4 y.val) ∧
-      ∃ st', CacheAfterSend (hostOf c e4 e6 g4 g6) st k (natBytes 4 y.val) st' ∧
-        RoutedPaths c none st' := by
-  intro k
-  by_cases router : c.gateway4 = 0#u32
-  · refine ⟨(h.firstHop4_iff c e4 e6 g4 g6 _ st src dst tos _).mpr ⟨y, found, rfl⟩,
-      { st with routes := [] }, CacheAfterSendFields.spec
-        { failed_eq := rfl, positive_eq := rfl, paths_eq := rfl, routes_from := (fun _ inside => nomatch inside),
-          route_cached := fun off => ?_ },
-      ⟨h.failed, h.learned, (fun _ inside => nomatch inside), (fun _ inside => nomatch inside),
-        (fun _ _ _ _ none => nomatch none)⟩⟩
-    rw [hop4For_noRouter router] at found
-    have link : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
-        direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
-      simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
-    have off' : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
-      link.symm.trans off
-    simp [off', other] at found
-  · obtain ⟨first, st', after, kept⟩ := firstHop4_of_hop4For_evict c e4 e6 g4 g6 rs rd rt rg st
-      (h.pathsInv (.inr router)) src dst tos other y found
-    exact ⟨first, st', after, .of_pathsInv kept⟩
-
 /-- The same for an IPv6 path: `firstHop6` with the cache after the send. -/
 theorem RoutedPaths.firstHop6_of (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)

@@ -438,18 +438,15 @@ theorem ipNativeCleanAt_header_v4_now
     · intro now _ out hfit hsized
       have houtLen : out.length = hd.requested.bytes.val := by omega
       have ht_eq : r.clock l now = max (callTime now) s.host.now.val := hclk now
-      obtain ⟨selected, s', out', dg, ev, hwrap, _, _, hdrop, hs'Now, _, hInv1, _, _,
+      obtain ⟨selected, s', out', dg, ev, hwrap, _, _, hdrop, hs'Now, _, hInv1, _,
           hStep1, hB1, hA1, hU1, hD1, hT1, hBranch⟩ :=
         ipNativeEvolvedAt_wrap4_operative atSt clean4 empty destination header now out houtLen
       have hEvNoLegacy : ipEvolvedEvNoLegacyCacheWrite ev := by
-        rcases hBranch with ⟨_, rfl⟩ | ⟨_, _, ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, rfl⟩⟩
+        rcases hBranch with ⟨_, rfl⟩ | ⟨_, _, rfl⟩
         · unfold sendEv; split <;> trivial
         · trivial
-        · trivial
       have hs'Clock : s'.host.now.val = r.clock l now := by rw [hs'Now, ht_eq]
-      let q1 : Whole.State := { st.q with
-        paths := persistentPathsAfterWrap4 st.q.paths (redirOf s.host) (redirOf s'.host)
-        sent4 := st.q.sent4 ++ [(s'.host.now.val, (hostOf c e4 e6 st.groups4 st.groups6).mdl, dg)] }
+      let q1 : Whole.State := { st.q with sent4 := st.q.sent4 ++ [(s'.host.now.val, (hostOf c e4 e6 st.groups4 st.groups6).mdl, dg)] }
       have hle_t : q1.aged ≤ r.clock l now := by
         show st.q.aged ≤ r.clock l now
         rw [atSt.aged, ht_eq]; exact Nat.le_max_right _ _

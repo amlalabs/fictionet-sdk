@@ -114,10 +114,8 @@ theorem ipEvolvedStep_owed {c₀ : Config}
       obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.1 step
       cases ok <;> simp [owedSent, owedMade]
   | routedWrap4 ev =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, cases⟩ := step
-    rcases cases with ⟨_, ⟨_, whole, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨_, whole, rfl⟩, _, _, rfl⟩
-    · have kept := wholeStep_owed whole; exact kept
-    · have kept := wholeStep_owed whole; exact kept
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
+    have kept := wholeStep_owed whole; exact kept
   | routedWrap6 ev =>
     obtain ⟨_, _, _, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
     have kept := wholeStep_owed whole; exact kept

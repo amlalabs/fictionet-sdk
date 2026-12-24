@@ -1,7 +1,8 @@
 import StackProofs.Top.Glue.PollEntryIpRedirectRoutes
 import StackProofs.Top.Glue.PollEntryIpConfiguredArrival
 import StackProofs.Top.Glue.PollEntryIpNativePrepareRoutes4
-import StackProofs.Top.Glue.PollEntryIpNativeHeaderRedirectEvict
+import StackProofs.Top.Glue.PollEntryIpNativeHeader
+import StackProofs.Top.Glue.PollStaticRouteSendReplay
 
 open Aeneas Aeneas.Std fictionet_layer_ip
 open IpLayerHost
@@ -30,29 +31,6 @@ theorem IpNativeStaticRoutes4Clean.of_commit
   · intro r₁ member _ _ _ broadcast
     rw [legal r₁ member] at broadcast
     cases broadcast
-
-/-- The native static wrap retains the prepare invariant both when the
-Redirect is unchanged and when its full key is removed. -/
-theorem IpNativeStaticRoutes4Clean.after_wrap4
-    {e4 : List Cidr4} {r4 : List routes.Route4}
-    {s s' : StackDriven.IpState R MB} {paths : HostPaths}
-    (clean : IpNativeStaticRoutes4Clean e4 r4 s paths)
-    (transition : redirOf s'.host = redirOf s.host ∨
-      ∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧ redirOf s'.host = none) :
-    IpNativeStaticRoutes4Clean e4 r4 s'
-      (persistentPathsAfterWrap4 paths (redirOf s.host) (redirOf s'.host)) := by
-  rcases transition with same | ⟨rs, rd, rt, rg, before, after⟩
-  · refine clean.of_same_redir_routes same ?_
-    rw [same, persistentPathsAfterWrap4_same]
-  · apply IpNativeStaticRoutes4Clean.mk _ clean.noBroadcastTie
-    intro nonempty row member family
-    rw [before, after, persistentPathsAfterWrap4_cleared] at member
-    obtain ⟨original, kept⟩ := List.mem_filter.mp member
-    obtain ⟨rs', rd', rt', rg', found, key, _⟩ := clean.noStaleDefault nonempty row original family
-    rw [before] at found
-    obtain ⟨rfl, rfl, rfl, rfl⟩ := by
-      simpa only [Option.some.injEq, Prod.mk.injEq] using found
-    simp [redirectPathKey, key] at kept
 
 /-- Reuse the prepare invariant at configured arrival, with the separate
 gateway and Redirect conditions from the arrival rule. -/
@@ -92,7 +70,6 @@ theorem IpNativeStaticRoutes4Clean.cacheAfterSend_redirect
 
 #print axioms IpNativeStaticRoutes4Clean.cacheAfterSend_redirect
 #print axioms IpNativeStaticRoutes4Clean.of_commit
-#print axioms IpNativeStaticRoutes4Clean.after_wrap4
 #print axioms IpNativeStaticRoutes4Clean.arriveReady
 
 end StackGlue.Poll

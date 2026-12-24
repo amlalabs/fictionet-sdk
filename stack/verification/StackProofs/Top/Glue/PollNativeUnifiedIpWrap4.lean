@@ -49,22 +49,20 @@ theorem IpNativeUnifiedAt.wrap_v4_quiet
     exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six (atSt.inv.shadowRouted.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
   have headerShadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) :=
     IpLayerTop.header_now_any_table (ipMem R MB) s.host _ _ header
-  obtain ⟨selected, sSh', out', dg, evicted, wrapSh, wroteLen, suffix, clock, selectedRoute,
-      _, _, _, _, last6, last6Until, inv, noStale, clean, _, wrapStep⟩ :=
+  obtain ⟨selected, sSh', out', dg, wrapSh, wroteLen, suffix, clock, selectedRoute,
+      _, _, _, _, last6, last6Until, inv, noStale, wrapStep⟩ :=
     ipNativeRoutedInv_wrap4_of_header (st := shadow) atSt.inv.shadowRouted atSt.aged
       shadowConfig (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination headerShadow now out length
   obtain ⟨s', actual, six, limits, shEq⟩ := sixLim_transport_swap
     (f := fun ip => (ipLayer R MB).wrap ip now rq out)
     (fun ip configured cap => ip_layer_wrap_sixLim (ipMem R MB) ip now rq out configured cap) wrapSh
   let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
-  let q₁ : Whole.State := { shadow.q with
-    paths := persistentPathsAfterWrap4 shadow.q.paths (redirOf s.host) (redirOf sSh'.host)
-    sent4 := shadow.q.sent4 ++ [(sSh'.host.now.val, (hostOf c e4 e6 st.groups4 st.groups6).mdl, dg)] }
+  let q₁ : Whole.State := { shadow.q with sent4 := shadow.q.sent4 ++ [(sSh'.host.now.val, (hostOf c e4 e6 st.groups4 st.groups6).mdl, dg)] }
   let afterWrap : IpEvolvedState := { st with q := q₁ }
   let ev : IpNativeRoutedEv := .evolved
     (.routedWrap4
       (.send4 sSh'.host.now.val 0 (sendOf rq (wire (out.val.drop hd.len.val))) (.sent frame.nextHop [dg]) [frame] .sent)
-      shadow.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host) evicted)
+      shadow.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host))
   have wrapStep' : IpNativeRoutedStep c₀ shadow ev afterWrap := wrapStep
   have forward : q₁.aged ≤ sSh'.host.now.val := by
     change st.q.aged ≤ sSh'.host.now.val
@@ -114,7 +112,7 @@ theorem IpNativeUnifiedAt.wrap_v4_quiet
     rw [redirect]
     exact noStale.imp id (fun h entry member ipv4 => h entry (routes ▸ member) ipv4)
   have clean' : IpNativeStaticRoutes6Clean r6 q₂.paths :=
-    (clean atSt.clean6).of_same_routes routes
+    atSt.clean6.of_same_routes routes
   have reached := atSt.of_routed_shadow_suffix_with_paths localRun
     (fun e member => by
       rcases List.mem_cons.mp member with rfl | tail

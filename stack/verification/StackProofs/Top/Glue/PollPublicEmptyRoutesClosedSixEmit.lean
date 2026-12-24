@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeSixFitOps
+import IpLayer.Effect.Ip.Wrap
 
 /-! # Non-arrival IP emit/transmit operation leaves for `SameSixFit` -/
 
@@ -101,63 +102,8 @@ theorem ip_wrap_keeps_six_fit {R MB : Usize}
     {s s' : StackEffect.StackIp R MB} {now : U64}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
     (h : (ipTakes R MB).LayerInst.wrap s now rq out = ok (s', out')) : SameSixFit s.host s'.host := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap (ipMem R MB) s now rq out = ok (s', out') at h
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at h
-  pop h; pop h
-  obtain ⟨⟨c, hops⟩, hc, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  have hCfgEq : c = s.host.config := by
-    cases hhl : rq.hop_limit with
-    | none => rw [hhl] at hc; exact (Library.ok_pair_inj hc).1.symm
-    | some _ => rw [hhl] at hc; exact (Library.ok_pair_inj hc).1.symm
-  subst hCfgEq
-  cases hsrc : rq.source with
-  | V4 _ =>
-    rw [hsrc] at h
-    cases hdst : rq.destination with
-    | V6 _ => rw [hdst] at h; cases (Library.ok_pair_inj h).1; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    | V4 _ =>
-      rw [hdst] at h; pop h; pop h
-      obtain ⟨h1, hh1, h⟩ := Library.bind_ok_inv h
-      have h1Same : SameSixFit s.host h1 := by
-        split at hh1
-        · unfold Host.cache_hop4 at hh1
-          pop2 hh1; pop hh1; pop hh1
-          split at hh1
-          · pop hh1; cases Library.ok_inj hh1; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-          · cases Library.ok_inj hh1; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-        · cases Library.ok_inj hh1; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-      obtain ⟨df, -, h⟩ := Library.bind_ok_inv h
-      cases df with
-      | Set => pop2 h; cases (Library.ok_pair_inj h).1; exact h1Same
-      | Clear =>
-        pop h
-        obtain ⟨⟨oid, _⟩, -, h⟩ := Library.bind_ok_inv h
-        simp only [Std.uncurry_apply_pair] at h
-        cases oid with
-        | none =>
-          pop h; split at h
-          · cases (Library.ok_pair_inj h).1; exact h1Same
-          · pop h; cases (Library.ok_pair_inj h).1; exact h1Same
-        | some _ => pop2 h; cases (Library.ok_pair_inj h).1; exact h1Same
-  | V6 _ =>
-    rw [hsrc] at h
-    cases hdst : rq.destination with
-    | V4 _ => rw [hdst] at h; cases (Library.ok_pair_inj h).1; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    | V6 _ =>
-      rw [hdst] at h
-      obtain ⟨h1, hh1, h⟩ := Library.bind_ok_inv h
-      have h1Same : SameSixFit s.host h1 := by
-        split at hh1
-        · have hT := host_set_now_keeps_six_fit hh1; exact ⟨hT.1, hT.2.1, hT.2.2⟩
-        · cases Library.ok_inj hh1; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-      obtain ⟨⟨h2, _⟩, hw6, h⟩ := Library.bind_ok_inv h
-      simp only [Std.uncurry_apply_pair] at h
-      cases (Library.ok_pair_inj h).1
-      unfold wrap6 at hw6
-      pop hw6; pop hw6; pop hw6; pop2 hw6
-      cases (Library.ok_pair_inj hw6).1
-      exact h1Same
+  obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := IpEffect.wrap_writes h
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem ip_prepare_keeps_six_fit {R MB : Usize}
     {s s' : StackEffect.StackIp R MB} {now : U64}
