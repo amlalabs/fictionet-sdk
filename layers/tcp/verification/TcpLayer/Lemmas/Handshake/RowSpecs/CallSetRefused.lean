@@ -44,6 +44,7 @@ import TcpLayer.Effect.Conn.ApplySetting
 import TcpLayer.Effect.Conn.SetCongestionControl
 import TcpLayer.Effect.Conn.SetEcn
 import TcpLayer.Effect.Conn.SetHopLimit
+import TcpLayer.Effect.Conn.SetR2
 import TcpLayer.Effect.Conn.SetReports
 import TcpLayer.Effect.Conn.SetTos
 import TcpLayer.Lemmas.Cookie.Tag
@@ -478,8 +479,11 @@ theorem apply_setting_spec {B E : Type}
       refine ⟨_, rfl, ?_, rfl, rfl, rfl, rfl⟩
       constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
   | R2Ms ms =>
-    refine ⟨_, rfl, ?_, rfl, rfl, rfl, rfl⟩
-    constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
+    rw [conn.Conn.apply_setting_eq]
+    dsimp only
+    rw [conn.Conn.set_r2_eq]
+    exact ⟨_, rfl, { settingPreserves_refl c with
+      owes_mono := fun owed => Bool.or_eq_true_iff.mpr (.inl owed) }, rfl, rfl, rfl, rfl⟩
   | R1Ms ms => exact ⟨c, rfl, settingPreserves_refl c, rfl, rfl, rfl, rfl⟩
   | FinTimeoutMs ms =>
     rw [conn.Conn.apply_setting_eq]

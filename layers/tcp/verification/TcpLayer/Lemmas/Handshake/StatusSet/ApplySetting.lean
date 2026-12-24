@@ -29,6 +29,8 @@ import TcpLayer.Effect.Alive.SetKeepAlive
 import TcpLayer.Effect.Alive.SetKeepAliveIntvl
 import TcpLayer.Effect.Alive.SetKeepAliveProbes
 import TcpLayer.Effect.Alive.SetUserTimeout
+import TcpLayer.Effect.Conn.ApplySetting
+import TcpLayer.Effect.Conn.SetR2
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.User.ReleaseNagle
 import TcpLayer.Effect.User.SetNagle
@@ -218,9 +220,14 @@ theorem apply_setting_wf {B E : Type}
         all_goals refine hfin_nag _ hst _ _ (by rw [← hst]; exact (ok_inj hset).symm) ?_
         all_goals first | exact id | exact fun _ => rfl)
   | R2Ms ms =>
-    have eq : c' = { c with settings.r2_ms := ms } := (ok_inj hset).symm
-    subst c'
-    have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    rw [conn.Conn.apply_setting_eq] at hset
+    dsimp only at hset
+    rw [conn.Conn.set_r2_eq] at hset
+    generalize (!_ && _) = again at hset
+    obtain rfl := ok_inj hset
+    have hdl := hdl_of_eq_idle { c with settings.r2_ms := ms, owes := c.owes || again }
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      (howes := fun owed => Bool.or_eq_true_iff.mpr (.inl owed))
     exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id, (fun _ => rfl),
       (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
       hout_sync, fun _ h => h, hcms, hack_le, hchal_le, hka_ms, hut_ms, hka_intvl, hka_probes, hidle_iff, hlis_wake, htimes,
