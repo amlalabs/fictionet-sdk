@@ -6,9 +6,8 @@ import IpLayer.Top.ErrorRate
 /-! # The IPv4 errors IP owes, and the limit on their rate
 
 `errorTimes4 log` is when IP owed an ICMPv4 error for a datagram TCP and UDP refused.
-`ErrorsCounted limit now past` says the native limit on the rate of such errors has counted
-those owed at the times `past`. An event that hands no datagram back adds none
-(`errorTimes4_none`), and a call that leaves the limit keeps the count (`ErrorsCounted.after`). -/
+IP counts them (`ErrorsCounted`). An event that hands no datagram back adds none
+(`errorTimes4_none`), and a call that leaves the count alone keeps it (`errorsCounted_after`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerQueue IpLayerHost IpLayerTop
@@ -36,29 +35,12 @@ def errorTimes4 (log : List IpNativeRoutedEv) : List Nat := log.filterMap errorT
 theorem errorTimes4_append (l es : List IpNativeRoutedEv) :
     errorTimes4 (l ++ es) = errorTimes4 l ++ errorTimes4 es := List.filterMap_append
 
-/-- The limit on the rate of errors has counted those owed at the times `past`, none later than
-the tick of `now`. -/
-structure ErrorsCounted (limit : icmp.Limit) (now : Nat) (past : List Nat) : Prop where
-  counts : LimitInv limit past
-  not_later : limit.last.val / 100 ≤ now / 100
-
-/-- A host as it is made has counted none. -/
-theorem ErrorsCounted.new {limit : icmp.Limit} (made : icmp.Limit.new = ok limit) (now : Nat) :
-    ErrorsCounted limit now [] := by
-  obtain ⟨run, counts⟩ := limitInv_new
-  cases Library.ok_inj (made.symm.trans run)
-  exact ⟨counts, by simp⟩
-
-theorem ErrorsCounted.later {limit : icmp.Limit} {now later : Nat} {past : List Nat}
-    (counted : ErrorsCounted limit now past) (le : now ≤ later) : ErrorsCounted limit later past :=
-  ⟨counted.counts, counted.not_later.trans (Nat.div_le_div_right le)⟩
-
 /-- Events that owe no such error leave the count to a limit that is left as it was. -/
-theorem ErrorsCounted.after {limit limit' : icmp.Limit} {now later : Nat} {l es : List IpNativeRoutedEv}
+theorem errorsCounted_after {limit limit' : icmp.Limit} {now later : Nat} {l es : List IpNativeRoutedEv}
     (counted : ErrorsCounted limit now (errorTimes4 l)) (same : limit' = limit) (le : now ≤ later)
     (quiet : errorTimes4 es = []) : ErrorsCounted limit' later (errorTimes4 (l ++ es)) := by
-  rw [same, errorTimes4_append, quiet, List.append_nil]
-  exact counted.later le
+  rw [errorTimes4_append, quiet, List.append_nil]
+  exact counted.kept le same
 
 variable {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {es : List IpNativeRoutedEv}
   {start : IpEvolvedState → Prop}
@@ -143,8 +125,7 @@ theorem latest_le_append {E B U W D : Type} (r : Machines.Rfc E B U W D) (l es :
     r.latest l ≤ r.latest (l ++ es) := by
   rw [IpLayerTop.latest_append]; exact Nat.le_max_left _ _
 
-#print axioms ErrorsCounted.new
-#print axioms ErrorsCounted.after
+#print axioms errorsCounted_after
 #print axioms errorTimes4_none
 #print axioms errorTimes4_request
 #print axioms errorTime4_arrivalEv4

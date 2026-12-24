@@ -230,7 +230,7 @@ theorem RoutedV4Suffix.counts_none {b : List Whole.Below} {a : List Whole.FromTr
     (le : n0 ≤ t) (same : limit' = limit) (none_ : ∀ p link why, .handBack p link why ∉ a) (past : List Nat)
     (counted : ErrorsCounted limit n0 past) : ErrorsCounted limit' n1 (past ++ errorTimes4 es) := by
   rw [same, errorTimes4_none suffix.runs (List.Subset.refl _) (by rw [obs.above]; exact none_), List.append_nil]
-  exact counted.later (by rcases suffix.clock with ⟨same, _⟩ | ⟨same, _⟩ <;> omega)
+  exact counted.kept (by rcases suffix.clock with ⟨same, _⟩ | ⟨same, _⟩ <;> omega)
 
 /-- The last event time of a log extended by a suffix is the reached clock. -/
 theorem RoutedV4Suffix.latest {e4₀ : List Cidr4} {six₀ : StartSix} {l : List IpNativeRoutedEv}

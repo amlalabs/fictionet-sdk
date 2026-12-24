@@ -1,3 +1,4 @@
+import IpLayer.Top.ErrorRate
 import IpLayer.Top.Join.HostParts
 import IpLayer.Lemmas.V4.CutToFit
 import IpLayer.Lemmas.V4.Deliver.PathReport4Facts
@@ -21,7 +22,7 @@ This is IP's one file that opens `v4.report`: `v4_report_runs` runs it,
 `v4::refused` calls it, and with what. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire
+open fictionet_layer_ip IpLayerWire IpLayerQueue IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
 
@@ -45,7 +46,7 @@ structure ErrorLeaves (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   room : host.icmp.len.val < host.icmp.count.val
 
 /-- What `v4.report` of `error` does: nothing to the host unless the error can leave; then it
-takes a token, and sends the error if there was one, its quote cut to the MTU. -/
+holds the error back when one more is over the rate, and else counts it and sends it, its quote cut to the MTU. -/
 inductive ReportAnswer (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (h : fictionet_proto_ip.ipv4.Header)
@@ -53,11 +54,13 @@ inductive ReportAnswer (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) → Prop
   | silent (stays : ¬ ErrorLeaves mem host cast h d) :
       ReportAnswer mem host now cast h d error (ok host)
-  | held {limit : icmp.Limit} (leaves : ErrorLeaves mem host cast h d)
-      (limited : icmp.Limit.take host.limit4 now = ok (false, limit)) :
+  | held {limit : icmp.Limit} (leaves : ErrorLeaves mem host cast h d) (bounded : limit.tokens.val ≤ 10)
+      (counted : ∀ past, ErrorsCounted host.limit4 now.val past → ErrorsCounted limit now.val past ∧
+        ¬ Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))) :
       ReportAnswer mem host now cast h d error (ok { host with limit4 := limit })
   | sent {limit : icmp.Limit} {quote cut : Slice U8} (leaves : ErrorLeaves mem host cast h d)
-      (limited : icmp.Limit.take host.limit4 now = ok (true, limit))
+      (bounded : limit.tokens.val ≤ 10)
+      (counted : ∀ past, ErrorsCounted host.limit4 now.val past → ErrorsCounted limit now.val (past ++ [now.val]))
       (quoted : quote.val = d.val.take (min d.length (h.header_len.val + 8)))
       (fitted : v4.cut_to_fit host.config.mtu quote = ok cut) :
       ReportAnswer mem host now cast h d error
@@ -109,19 +112,28 @@ private theorem data_read {h : fictionet_proto_ip.ipv4.Header} {d : Slice U8}
     (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec { start := h.header_len } d inside)
   exact ⟨message, run, by rw [v4_is_icmp_error_spec, value]⟩
 
+/-- What one more error does to the count, from the answer of `icmp.Limit.take`. -/
+private theorem counted_take {limit limit' : icmp.Limit} {now : U64} {token : Bool} {past : List Nat}
+    (run : icmp.Limit.take limit now = ok (token, limit')) (counted : ErrorsCounted limit now.val past) :
+    LimitTakePost limit past now token limit' := by
+  obtain ⟨_, _, post⟩ := limit_take_spec limit past now counted.1 counted.2
+  cases Library.ok_inj (post.run.symm.trans run)
+  exact post
+
 /-- `v4.report` runs when the calls it makes do. -/
 theorem v4_report_runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     {cast : fictionet_interface_packets.LinkCast} {h : fictionet_proto_ip.ipv4.Header}
     {d : Slice U8} (error : fictionet_proto_ip.icmp.Message) {kind : v4.Cast4}
-    {hop : Option fictionet_core.addresses.Address} {token : Bool} {limit : icmp.Limit}
+    {hop : Option fictionet_core.addresses.Address}
     (classified : v4.Host.addressed4 mem host h.source h.destination cast = ok kind)
     (short : h.header_len.val ≤ 60)
     (reads : h.protocol = v4.ICMP → h.header_len.val ≤ d.length)
     (hopped : Host.next_hop4_for mem host h.destination h.source 0#u8 = ok hop)
-    (limited : icmp.Limit.take host.limit4 now = ok (token, limit)) :
+    (bounded : host.limit4.tokens.val ≤ 10) :
     ReportAnswer mem host now cast h d error (v4.report mem host now cast h d error) := by
   obtain ⟨may, allowed, may_iff⟩ := may_report4_answers h.source kind cast
+  obtain ⟨token, limit, limited, left⟩ := limit_take_ok host.limit4 now bounded
   unfold v4.report
   rw [classified, bind_ok, allowed, bind_ok]
   by_cases yes : may = true
@@ -185,7 +197,9 @@ theorem v4_report_runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
         hop := ⟨hop, hopped⟩
         room := by have : ¬ host.icmp.count.val ≤ host.icmp.len.val := full; omega }
     cases token with
-    | false => rw [ite_eq_right Bool.false_ne_true]; exact .held leaves limited
+    | false => rw [ite_eq_right Bool.false_ne_true]; exact .held leaves left fun _ before =>
+        let after := counted_take limited before
+        ⟨⟨(after.allowed_false rfl).1, after.last_tick.le⟩, (after.allowed_false rfl).2⟩
     | true =>
       obtain ⟨quote, quote_run⟩ : ∃ quote, core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeToUsizeSlice U8) d { «end» := quoted } = ok quote :=
@@ -193,7 +207,9 @@ theorem v4_report_runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
           (by show quoted.val ≤ d.length; omega))).imp fun _ found => found.1
       obtain ⟨cut, fitted, _⟩ := v4_cut_to_fit_runs host.config.mtu quote
       rw [ite_eq_left rfl, quote_run, bind_ok, fitted, bind_ok]
-      exact .sent leaves limited (by rw [quote_val (by omega) quote_run, quoted_eq]) fitted
+      exact .sent leaves left (fun _ before =>
+        let after := counted_take limited before
+        ⟨(after.allowed_true rfl).1, after.last_tick.le⟩) (by rw [quote_val (by omega) quote_run, quoted_eq]) fitted
 
 /-- The code of the Destination Unreachable about a refusal (RFC 792). -/
 abbrev unreachableCode : Refused → U8

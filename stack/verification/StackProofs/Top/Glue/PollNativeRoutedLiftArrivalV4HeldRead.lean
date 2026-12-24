@@ -165,7 +165,7 @@ theorem routed_v4_held_read
       (same : s'.host.limit4 = s.host.limit4) (clock : s'.host.now.val = t) (past : List Nat)
       (counted : ErrorsCounted s.host.limit4 s.host.now.val past) :
       ErrorsCounted s'.host.limit4 s'.host.now.val (past ++ errorTimes4 es) := by
-    rw [quiet, same, clock, List.append_nil]; exact counted.later atClock.le
+    rw [quiet, same, clock, List.append_nil]; exact counted.kept atClock.le
   have refuseWith (which : Refused) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (pr : U8)
       (unit : held.u = .Upward (.Transport pr dg)) :
       ∃ s' es q', (ipTakes R MB).HoldsInst.release s now (some (some which)) = ok s' ∧

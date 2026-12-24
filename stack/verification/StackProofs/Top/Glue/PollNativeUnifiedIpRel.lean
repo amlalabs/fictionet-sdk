@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
 import StackProofs.Top.Glue.PollNativeUnifiedIpOrigin
 import StackProofs.Top.Glue.PollNativeRoutedLiftRuns
 import StackProofs.Top.Glue.PollEntryIpNativeCapOps
+import StackProofs.Top.Glue.PollNativeErrorsCounted4
 import StackProofs.Top.Glue.PollNativeErrorsCounted4Start
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixArrive
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixEmit
@@ -82,7 +83,7 @@ theorem IpNativeUnifiedAt.errors_after
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (limit4 : s'.host.limit4 = s.host.limit4 := by keeps_limit4) (quiet4 : errorTimes4 es = [] := by rfl) :
     ErrorsCounted s'.host.limit4 ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) (errorTimes4 (l ++ es)) :=
-  atSt.errors.after limit4 (latest_le_append _ l es) quiet4
+  errorsCounted_after atSt.errors limit4 (latest_le_append _ l es) quiet4
 
 theorem IpNativeUnifiedAt.runsInit
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}

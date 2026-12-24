@@ -1,3 +1,4 @@
+import IpLayer.Top.ErrorRate
 import IpLayer.Top.OverPaddedReport
 import IpLayer.Top.WrongHeader6
 import StackProofs.Top.Glue.PollNativeReasmDrop6

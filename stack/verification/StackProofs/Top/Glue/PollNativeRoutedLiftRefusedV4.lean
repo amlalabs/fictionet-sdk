@@ -100,12 +100,11 @@ theorem native_v4_refused_routed
     obtain ⟨ac, hac, _, _, hours, _, _⟩ := class4_hostTaking4 hinv hinfo cast
     have ⟨hwf, hclean, _, _, hhl, htl, _, _, _, _, hfo, _, hpr, hsrc, hdst⟩ := hinfo
     have hp1v : v4Protocol (wire p.val) ≠ 1 := fun e => hp1 (UScalar.eq_of_val_eq (by rw [hpr, e]; unfold v4.ICMP; rfl))
-    obtain ⟨allowed, lim4', hlim4_ok, htok4'⟩ := limit_take_ok s.host.limit4 now hinv.limit4
-    let host1 := { s.host with limit4 := lim4' }
-    have hinv1 : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host1 } q :=
+    have rated {limit : icmp.Limit} (bounded : limit.tokens.val ≤ 10) :
+        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with limit4 := limit } } q :=
       { hinv with pmax := hinv.pmax.frame rfl rfl rfl
                   routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-                  limit4 := htok4' }
+                  limit4 := bounded }
     have hhl60 : h.header_len.val ≤ 60 := by
       rw [hhl]; unfold v4HeaderLen; have : v4Ihl (wire p.val) < 16 := by unfold v4Ihl; omega
       omega
@@ -121,14 +120,8 @@ theorem native_v4_refused_routed
       rw [← hopIs]
       exact hostTaking4_orderedFirstHop (tos := 0#u8) hinv noStale (word4_of hsrc).symm (by rw [← hdst_nb]; exact hown)
     have howedLen : s.host.icmp.len.val = q.owed.length := hinv.owed.frames_len.symm
-    have htook (past : List Nat) (counted : ErrorsCounted s.host.limit4 now.val past) :
-        LimitTakePost s.host.limit4 past now allowed lim4' := by
-      obtain ⟨_, _, post⟩ := limit_take_spec s.host.limit4 past now counted.counts counted.not_later
-      have same := Library.ok_inj (post.run.symm.trans hlim4_ok)
-      cases same
-      exact post
-    have answer := v4_report_runs (d := dslice) (.V4DestinationUnreachable (unreachableCode why) .Unused) hac hhl60
-      (fun icmp => absurd icmp hp1) hhop hlim4_ok
+    have answer := v4_report_runs (now := now) (d := dslice) (.V4DestinationUnreachable (unreachableCode why) .Unused) hac hhl60
+      (fun icmp => absurd icmp hp1) hhop hinv.limit4
     rw [← refusedIs] at answer
     generalize hran : v4.refused (ipMem R MB) s.host now cast p why = result at answer
     cases answer with
@@ -152,13 +145,13 @@ theorem native_v4_refused_routed
       obtain ⟨next, found, _⟩ := (hordered (hours.mp may.1).2.1 noStale y).mp leads
       subst found
       exact stays ⟨may.1 ▸ hac, may.2.1, may.2.2.1, may.2.2.2, first, fun icmp => absurd icmp hp1, ⟨_, hhop⟩, room⟩
-    | held leaves limited =>
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (limited.symm.trans hlim4_ok)
-      exact hnone host1 hran hinv1 rfl rfl fun _ _ =>
-        hnothing (fun _ past counted => .inr (.inr (.inr (.inl ((htook past counted).allowed_false rfl).2))))
-          fun past counted => ⟨((htook past counted).allowed_false rfl).1, (htook past counted).last_tick.le⟩
-    | @sent _ s1 cut leaves limited quoted fitted =>
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (limited.symm.trans hlim4_ok)
+    | held leaves bounded counted =>
+      exact hnone _ hran (rated bounded) rfl rfl fun _ _ =>
+        hnothing (fun _ past before => .inr (.inr (.inr (.inl (counted past before).2)))) fun past before =>
+          (counted past before).1
+    | @sent limit s1 cut leaves bounded counted quoted fitted =>
+      let host1 := { s.host with limit4 := limit }
+      have hinv1 : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host1 } q := rated bounded
       obtain ⟨haddr, hown, hcast_nb⟩ := hours.mp (Library.ok_inj (hac.symm.trans leaves.ours))
       change Addressed4 cfg (wire p.val) (castOf cast) at haddr
       change cfg.local4 (destination4 (wire p.val)) = true at hown
@@ -219,11 +212,11 @@ theorem native_v4_refused_routed
       · have h20w : 20 ≤ (wire p.val).length := hwf.1
         have hmessage (clock : now = s.host.now) (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) :
             RefusedMessage4 cfg r4 r6 q now.val (wire p.val) (castOf cast) s.host.limit4 h'.limit4 [f] := by
-          have hlimit4 : h'.limit4 = lim4' := hsend.limit4_eq
-          refine { silent := (fun no => by cases no), counted := fun past counted => ?_, routed := fun g inside => ?_
+          have hlimit4 : h'.limit4 = limit := hsend.limit4_eq
+          refine { silent := (fun no => by cases no), counted := fun past before => ?_, routed := fun g inside => ?_
                    from_ := fun g inside => ?_ }
           · rw [hlimit4]
-            exact ⟨((htook past counted).allowed_true rfl).1, (htook past counted).last_tick.le⟩
+            exact counted past before
           · obtain rfl := List.mem_singleton.mp inside
             refine ⟨?_, ?_⟩
             · obtain ⟨_, carried, _⟩ := hcar.key
@@ -336,7 +329,7 @@ theorem native_v4_refused_routed
         | Protocol =>
           have herr_for : Icmp4ErrorFor
               (errorContext4 cfg (fun n => decide (n ≠ v4Protocol (wire p.val) ∨ HandBack.noTransport ≠ .noTransport)))
-              (datagram4 (wire p.val)) .protocolUnreachable (.destinationUnreachable (unreachableCode why).bv none (wire s1.val)) :=
+              (datagram4 (wire p.val)) .protocolUnreachable (.destinationUnreachable (unreachableCode .Protocol).bv none (wire s1.val)) :=
             ⟨⟨d_orig, hdm_d, hacc_d, hfo_orig⟩, by rw [hdg.protocol]; exact hp1v, by simp [errorContext4, hdg.protocol], wire s1.val, rfl⟩
           exact ⟨h', [f], {
             run := hran.trans hsend.run
@@ -346,7 +339,7 @@ theorem native_v4_refused_routed
         | Port =>
           have herr_for : Icmp4ErrorFor
               (errorContext4 cfg (fun n => decide (n ≠ v4Protocol (wire p.val) ∨ HandBack.noPort ≠ .noTransport)))
-              (datagram4 (wire p.val)) .portUnreachable (.destinationUnreachable (unreachableCode why).bv none (wire s1.val)) :=
+              (datagram4 (wire p.val)) .portUnreachable (.destinationUnreachable (unreachableCode .Port).bv none (wire s1.val)) :=
             ⟨⟨d_orig, hdm_d, hacc_d, hfo_orig⟩, by simp [errorContext4], wire s1.val, rfl⟩
           exact ⟨h', [f], {
             run := hran.trans hsend.run

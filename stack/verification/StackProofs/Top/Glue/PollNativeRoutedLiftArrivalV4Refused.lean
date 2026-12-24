@@ -111,7 +111,7 @@ theorem routed_v4_refused_datagram
     refine ⟨[], eff, owe, tail, q, _, rfl, ?_, .nil rfl, ?_, aging.answered, List.forall_mem_nil _,
       tailObs.none_back,
       (refused.message rfl ready.noStale).answer (st := { st with q := q }) host base.routes4Eq base.routes6Eq taken version
-        (handed eff atCall) (counted.later later)⟩
+        (handed eff atCall) (counted.kept later)⟩
     · rw [← taken]; cases which <;> rfl
     · rw [← taken]; cases which <;> exact native
 

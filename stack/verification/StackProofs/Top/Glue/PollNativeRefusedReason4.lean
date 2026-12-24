@@ -57,7 +57,7 @@ theorem RefusedMessage4.counts {cfg : HostConfig} {r4 : List routes.Route4} {r6 
     (counted : ErrorsCounted limit before past) :
     ErrorsCounted limit' now
       (past ++ errorTimes4 (pre ++ [arrivalEv4 (.handBack4 now p link why owe) t address none] ++ tail)) := by
-  have after := message.counted past (counted.later le)
+  have after := message.counted past (counted.kept le)
   rw [errorTimes4_append, errorTimes4_append, quietPre, quietTail, List.nil_append, List.append_nil, errorTimes4,
     List.filterMap_cons, errorTime4_arrivalEv4]
   cases owe with

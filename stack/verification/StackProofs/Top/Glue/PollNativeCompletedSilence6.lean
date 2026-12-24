@@ -1,4 +1,3 @@
-import IpLayer.Top.ErrorRate
 import IpLayer.Top.Unreported6
 import StackProofs.Top.Glue.PollNativeRefused6
 
@@ -40,17 +39,6 @@ theorem quiet_end6 {unit : Slice U8}
   exact (quiet_error6 decode ipsec silent).imp_right fun ⟨e, named, stops, allowed⟩ =>
     ⟨e, refused6_of_stops decode ipsec named stops addressed over, allowed _⟩
 
-/-- The rules let the host refuse a packet without a message when its error needs none. -/
-theorem reject6_without_message {wide cfg : HostConfig} {now : Nat} {past : List Nat} {group : Bool} {e : Ipv6Error}
-    {limit : icmp.Limit} (addressed : Addressed6 wide p) (wrong : Ipv6HasError (protocolConfig6 cfg) p e)
-    (quiet : e.AllowedReport (v6IsMulticast (v6Dst p)) .silent) (limited : LimitInv limit past)
-    (reached : limit.last.val ≤ now) : Reject6From wide cfg ipChoices now past p group e none := by
-  refine ⟨addressed, none, ⟨wrong, by decide, by decide, ?_, limited.rate_limited, .inl (not_not.mpr quiet)⟩, trivial⟩
-  intro tick member
-  obtain ⟨sent, inside, rfl⟩ := List.mem_map.mp member
-  exact (limited.past_le_last sent inside).trans (Nat.div_le_div_right reached)
-
 #print axioms quiet_end6
-#print axioms reject6_without_message
 
 end StackGlue.Poll
