@@ -78,7 +78,8 @@ theorem StandsWith.next_row {listener : sockets.listener.Listening} {fresh : Opt
   | full add =>
     simp only [tcpListenFreshCalls, add, Std.bind_ok] at named
     cases Library.ok_inj named
-    exact ⟨g, .inl ⟨rfl, List.forall_mem_nil _, rfl, (tellsTcp_add_refused stands.program stands.table add r step).2.2⟩⟩
+    exact ⟨g, .inl ⟨rfl, List.forall_mem_nil _, rfl,
+      .inl (tellsTcp_add_refused stands.program stands.table add r step).2.2⟩⟩
   | listening add set listen =>
     obtain ⟨minted, new, apart, unnamed, -, live, -, table⟩ := fresh_row stands.program stands.reached.tcpLive add set
     have numbered := (stands.reached.tcpLive.ran (public_tcp_add_calls add).ran).numbered_set_options
