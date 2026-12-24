@@ -18,7 +18,8 @@ namespace StackGlue.Poll
 
 /-- UDP refuses a datagram only in its ordinary run. -/
 private theorem PublicUdpCrossing.refusal {old : List PublicUdpSend} {log : PublicUdpLog}
-    {crossed : List PublicUdpHistoryItem} (crossing : PublicUdpCrossing old log crossed) {f} (here : .down (.refusal f) ∈ crossed) :
+    {crossed : List PublicUdpHistoryItem} (crossing : PublicUdpCrossing old log crossed)
+    {f} (here : .down (.refusal f) ∈ crossed) :
     .down (.refusal f) ∈ log.model := by
   induction crossing with
   | nil => cases here
@@ -33,7 +34,8 @@ private theorem PublicUdpCrossing.refusal {old : List PublicUdpSend} {log : Publ
 
 /-- The datagrams of the ordinary run crossed. -/
 private theorem PublicUdpCrossing.took {old : List PublicUdpSend} {log : PublicUdpLog}
-    {crossed : List PublicUdpHistoryItem} (crossing : PublicUdpCrossing old log crossed) {b} (here : .below b ∈ log.model) : .below b ∈ crossed := by
+    {crossed : List PublicUdpHistoryItem} (crossing : PublicUdpCrossing old log crossed)
+    {b} (here : .below b ∈ log.model) : .below b ∈ crossed := by
   induction crossing with
   | nil => cases here
   | model item _ _ ih =>
