@@ -1,11 +1,9 @@
-import RfcAcceptanceCore
 import StackProofs.Acceptance.WholeStack
+import StatementPin
 
 /-! The pin of `StackAccept.MeetsRfc`, the statement about the whole stack: for each file that has a part of its text, the hash of
 the definitions it rests on there, outside the translation of the Rust. The text of a layer and of an RFC is in it too. A change to
 one of them fails this file, and the new pin goes in with the commit that changes the text. -/
-
-open Lean
 
 /--
 info: AddressesRoutes 17492511649517119631
@@ -170,10 +168,4 @@ UdpLayer.Top.Settings 935359755743349329
 WirePrelude 18155608018880453873
 -/
 #guard_msgs in
-run_cmd
-  let statement := `StackAccept.MeetsRfc
-  let context ← RfcAcceptance.context
-  let pin ← Elab.Command.liftCoreM <| RfcAcceptance.pinSection context statement (.const statement [])
-  let files := pin.entries.toList.map (·.module)
-  logInfo <| "\n".intercalate <| files.eraseDups.mergeSort.map fun file =>
-    s!"{file} {hash ((pin.entries.filter (·.module == file)).map (·.line)).toList}"
+#statement_pin StackAccept.MeetsRfc
