@@ -74,31 +74,8 @@ theorem host_call_set_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf R
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
   rw [TcpEffect.Tcp.host_call_eq] at run
-  obtain ⟨⟨now1, s1⟩, clock, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  have hR1 : s1.rows = s.rows := (step_clock_rows clock).1
-  rw [TcpEffect.Tcp.host_set_eq] at run
-  obtain ⟨⟨o, back⟩, hMut, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  cases o with
-  | none =>
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    exact (congrArg _ (laws.rows.2.2.2 _ _ _ hMut)).trans (congrArg _ hR1)
-  | some row =>
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    split at run
-    · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-      rw [(laws.rows.2.1 _ _ _ _ hMut _).1, hR1]
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      split at run
-      · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-        rw [(laws.rows.2.1 _ _ _ _ hMut _).1, hR1]
-      · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-        rw [(laws.rows.2.1 _ _ _ _ hMut _).1, hR1]
+  obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run
+  exact (rowsKept_host_set laws run).count.trans (rowsKept_step_clock clock).count
 
 /-- `host_call (.Abort nm)` keeps `Rows.count`. -/
 theorem host_call_abort_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
@@ -108,35 +85,8 @@ theorem host_call_abort_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
   rw [TcpEffect.Tcp.host_call_eq] at run
-  obtain ⟨⟨now1, s1⟩, clock, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  have hR1 : s1.rows = s.rows := (step_clock_rows clock).1
-  rw [TcpEffect.Tcp.host_abort_eq] at run
-  obtain ⟨⟨o, back⟩, hMut, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  cases o with
-  | none =>
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    exact (congrArg _ (laws.rows.2.2.2 _ _ _ hMut)).trans (congrArg _ hR1)
-  | some row =>
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    split at run
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨res, row2⟩, _, run⟩ := Library.bind_ok_inv run
-      simp only [Std.uncurry_apply_pair] at run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases res with
-      | Ok _ =>
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-        rw [(laws.rows.2.1 _ _ _ _ hMut _).1, hR1]
-      | Err _ =>
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-        rw [(laws.rows.2.1 _ _ _ _ hMut _).1, hR1]
-    · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-      rw [(laws.rows.2.1 _ _ _ _ hMut _).1, hR1]
+  obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run
+  exact (rowsKept_host_abort laws run).1.count.trans (rowsKept_step_clock clock).count
 
 /-- `host_call (.Close nm)` keeps `Rows.count`. -/
 theorem host_call_close_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
@@ -144,17 +94,9 @@ theorem host_call_close_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf
     (run : Tcp.host_call mem s now (.Close nm) = ok (ans, s')) :
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
-  rw [TcpEffect.Tcp.host_call_eq, TcpLayerStepClock.step_clock_eq, bind_ok, uncurry_apply_pair,
-    TcpLayerStepClock.stepped_eq] at run
-  obtain ⟨_, _, _, ran, found, -, vacant, stale, owned⟩ := TcpLayerTopCloseSpec.host_close_spec mem laws.rows _ _ _
-  obtain ⟨-, rfl⟩ := Library.ok_pair_inj (run.symm.trans ran)
-  cases found with
-  | none => exact congrArg _ (vacant rfl).2.1
-  | some row =>
-    by_cases is : TcpEffect.ownsName row nm.generation
-    · obtain ⟨_, _, _, wrote, -⟩ := owned row rfl is
-      exact wrote.1
-    · exact (stale row rfl is).2.2.1
+  rw [TcpEffect.Tcp.host_call_eq] at run
+  obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run
+  exact (rowsKept_host_close laws run).count.trans (rowsKept_step_clock clock).count
 
 /-- `host_call (.Release nm)` keeps `Rows.count`. -/
 theorem host_call_release_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
