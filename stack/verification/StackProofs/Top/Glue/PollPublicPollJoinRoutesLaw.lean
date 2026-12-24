@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinIpOwed
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesCall
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesExact
+import StackProofs.Top.Glue.PollPublicSettingsStamped
 
 /-! # The configuration a poll owes -/
 
@@ -42,11 +43,13 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
         obtain rfl := IpEvolvedEv.commit.inj (IpNativeRoutedEv.evolved.inj (List.mem_singleton.mp he))
         exact ⟨pending, before.ifaceState, next, ran, rfl, rfl⟩
     udpCrossed := ⟨[], by rw [udpRead]; exact .nil⟩ }
+  have clock := (routes_due_clock (timed := before.ifaceState) (cfg := next)
+    (by simp only [pending, ↓reduceIte]; exact ran)).1
+  have stamps := reached.lower.settings_stamped after.lower rfl rfl rfl adds.settingAt adds.ipUntimed
   refine ⟨_, configurationSeen link ip, m.configured_follows _ _ link ip (owed := ⟨next.stack.ip⟩), ⟨device, rfl⟩, frames,
     (fun _ here => by simp [configurationSeen] at here), (fun _ here => by rw [read] at here; cases here),
     (fun _ here => by rw [over] at here; cases here),
-    (stack_configure_unbounded run.native).2, quiet, .same (routes_due_clock (by simp only [pending, ↓reduceIte];
-      exact ran)).1 rfl, after, ?_⟩
+    (stack_configure_unbounded run.native).2, quiet, ⟨clock, stamps.1, stamps.2, .refl _ _⟩, after, ?_⟩
   have none_ := ipOwed_quiet (es := ip) (more := []) reached.lower.lower.ip (by rw [List.append_nil]; exact after.lower.lower.ip) rfl
   refine ⟨?_, rfl⟩
   change ipOwedOutputs (m.ipLog ++ ip) = _

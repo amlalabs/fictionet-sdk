@@ -56,7 +56,7 @@ theorem ConfigureWithdrawals.disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Co
     {gone : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out) (hrel : DisabledV6EthConfigRel c₀ link g₁ h₁) :
     ∃ es₁, DisabledV6EthConfigRel c₀ out (g₁ ++ es₁) h₁ ∧ out = link ∧ gone = [] ∧
-      linkRequests6 es₁ = withdrawals6 link.now gone := by
+      linkRequests6 es₁ = withdrawals6 link.now.val gone := by
   obtain ⟨_, body⟩ := id hrel
   have empty : ¬ at_ < link.nd.own_len := by
     rw [body.inv.nd_empty.own_len_zero]
@@ -72,8 +72,8 @@ theorem ConfigureInstalls.disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Confi
     {added : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : ConfigureInstalls addrs6 now len6 link j added out) (hrel : DisabledV6EthConfigRel c₀ link g₁ h₁) :
     ∃ es₁, DisabledV6EthConfigRel c₀ out (g₁ ++ es₁) h₁ ∧ out = link ∧
-      linkRequests6 es₁ = installs6 link.now added := by
-  obtain ⟨es₁, ⟨rel, same⟩, requests⟩ := calls.replay (time := link.now)
+      linkRequests6 es₁ = installs6 link.now.val added := by
+  obtain ⟨es₁, ⟨rel, same⟩, requests⟩ := calls.replay (time := link.now.val)
     (Rel := fun s l => DisabledV6EthConfigRel c₀ s l h₁ ∧ s = link)
     (fun address rel => by
       obtain ⟨rel, rfl⟩ := rel
@@ -113,10 +113,10 @@ theorem NativeStackConfigureStages.LinkCalls.disabledV6EthConfigRel {R MB : Usiz
     {gone added : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : stages.LinkCalls gone added) (hrel : DisabledV6EthConfigRel c₀ self.link g₁ h₁) :
     ∃ es₁, DisabledV6EthConfigRel c₀ out.link (g₁ ++ es₁) h₁ ∧
-      linkRequests6 es₁ = withdrawals6 self.link.now gone ++ installs6 self.link.now added ∧
+      linkRequests6 es₁ = withdrawals6 self.link.now.val gone ++ installs6 self.link.now.val added ∧
       out.link.now = self.link.now ∧ gone = [] := by
   obtain ⟨_, body⟩ := id hrel
-  obtain ⟨one, ⟨rel, clock⟩, withdrawn⟩ := calls.replay_withdrawn (time := self.link.now)
+  obtain ⟨one, ⟨rel, clock⟩, withdrawn⟩ := calls.replay_withdrawn (time := self.link.now.val)
     (Rel := fun s l => DisabledV6EthConfigRel c₀ s l h₁ ∧ s.now = self.link.now)
     disabledV6EthConfigRel_address4
     (fun addresses rel => by

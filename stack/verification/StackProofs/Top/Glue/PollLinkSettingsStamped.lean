@@ -31,6 +31,29 @@ theorem PublicBase.settings_stamped {p : PublicProfile} (base : PublicBase p) {s
     · rw [ite_eq_right size] at after
       exact after.1.onTime _ _
 
+/-- On Ethernet the last event of Link's log is at Link's clock. -/
+theorem configuredLinkRel_latest {cfg : _root_.Link.Calls.Config} {mtu : U32} {s : StackDriven.LinkState}
+    {l : List LinkConfigEv} {h : List PollLinkEv} (rel : configuredLinkRelForMedium cfg mtu .Ethernet s l h) :
+    (linkConfigRfc cfg).latest l = s.now.val := by
+  unfold configuredLinkRelForMedium at rel
+  dsimp only at rel
+  split at rel <;> obtain ⟨⟨_, body⟩, _⟩ := rel
+  · exact linkConfigRuns_latest body.runs body.inv
+  · exact linkConfigRuns_latest body.runs body.inv.shadow
+
+/-- On Ethernet a call is at the stack's clock: no event of Link's log is later. -/
+theorem PublicBase.ethernet_clock {p : PublicProfile} (base : PublicBase p) {link : StackDriven.LinkState}
+    {target now : U64} {l : List LinkConfigEv} {h : List PollLinkEv} (on : base.medium = .Ethernet)
+    (stage : base.linkClock.Stage link target l h) (early : target.val ≤ now.val) (cap : now.val < U64.max) :
+    base.link.r₁.clock l now = now.val := by
+  have rel := base.linkClock.at_target stage
+  have clock := base.linkClock.atTarget_clock stage
+  generalize base.linkClock.atTarget link target = there at rel clock
+  rw [base.linkRel, on] at rel
+  rw [base.linkRfc, Machines.Rfc.clock, configuredLinkRel_latest rel, clock, Machines.callTime]
+  omega
+
 #print axioms PublicBase.settings_stamped
+#print axioms PublicBase.ethernet_clock
 
 end StackGlue.Poll

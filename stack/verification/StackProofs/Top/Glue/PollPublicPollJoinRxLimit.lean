@@ -157,22 +157,20 @@ theorem configured_clock_step {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
     (now : U64) :
     ∃ ticks, OnlyTime ((linkConfigRfc cfg).clock log now) ticks ∧
       configuredLinkRelForMedium cfg deviceMtu .Ethernet (LinkEffect.advancedLink link now) (log ++ ticks.map .normal) h := by
-  have time (latest : (linkConfigRfc cfg).latest log = link.now.val) :
-      (LinkEffect.advancedNow link.now now).val = (linkConfigRfc cfg).clock log now := by
-    rw [LinkEffect.advancedNow_val, ← latest]; rfl
+  have time : (LinkEffect.advancedNow link.now now).val = (linkConfigRfc cfg).clock log now := by
+    rw [LinkEffect.advancedNow_val, ← configuredLinkRel_latest rel]; rfl
   unfold configuredLinkRelForMedium at rel ⊢
   dsimp only at rel ⊢
   split at rel <;> rename_i size
   · rw [ite_eq_left size]
-    obtain ⟨⟨cs, body⟩, limit⟩ := rel
-    obtain ⟨ticks, only, next⟩ := LinkConfigRel.tick_to ⟨cs, body⟩ (targetClock := LinkEffect.advancedNow link.now now)
+    obtain ⟨rel, limit⟩ := rel
+    obtain ⟨ticks, only, next⟩ := rel.tick_to (targetClock := LinkEffect.advancedNow link.now now)
       (by rw [LinkEffect.advancedNow_val]; exact Nat.le_max_right _ _)
-    exact ⟨ticks, time (linkConfigRuns_latest body.runs body.inv) ▸ only, next, limit⟩
+    exact ⟨ticks, time ▸ only, next, limit⟩
   · rw [ite_eq_right size]
-    obtain ⟨⟨cs, body⟩, limit⟩ := rel
-    obtain ⟨ticks, only, next⟩ := DisabledV6EthConfigRel.clock_step ⟨cs, body⟩ now
-    exact ⟨ticks, time ((linkConfigRuns_clock_eq_latest body.runs).symm.trans body.inv.shadow.clock_eq) ▸ only,
-      next, limit⟩
+    obtain ⟨rel, limit⟩ := rel
+    obtain ⟨ticks, only, next⟩ := rel.clock_step now
+    exact ⟨ticks, time ▸ only, next, limit⟩
 
 /-- After a frame over the limit Link is at its history again, with nothing passed: the call's clock is past the
 one the history had reached. What Link logs there is normal and on that clock. -/
