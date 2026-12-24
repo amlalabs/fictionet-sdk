@@ -19,7 +19,8 @@ constructor, the ledger `g` is true of the state (`StandsWith`), the settings `s
 since a program trace names no device between two calls.
 
 `CallRan` is one call from such a state with all that the join fixes for it: the step of the model its
-native code made (`Saw`), in the order of its device calls (`Ordered`), the step of the run
+native code made (`Saw`), in the order of its device calls (`Ordered`), with what it put on the logs of IP
+and Link named (`LowerShown`), the step of the run
 (`RunStepOf`) and the items of what UDP logged. Every clause of the join is stated of these.
 
 Nothing here is a clause of the whole-stack statement. -/
@@ -93,6 +94,7 @@ structure CallRan (o : Offsets) (s : Settings) (n : Nat) {before after : p.State
   stood : Stood o s n before m g r
   saw : call.Saw m next seen
   ordered : call.Ordered m next seen entries calls
+  low : call.LowerShown seen
   there : PublicReached p after next
   ran : RunStepOf call step
   items : UdpItemsOf (PublicObservation.udps seen) items

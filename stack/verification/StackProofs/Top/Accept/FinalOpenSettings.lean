@@ -3,8 +3,8 @@ import StackProofs.Top.Accept.FinalStands
 /-! # OPEN: the fields of `SettingsAsked` that no theorem gives for one call
 
 NOT PROVED. Each lemma is one field of `SettingsAsked` (the field `settings` of `CallShows`) for one call
-of a program, from what stands before it. `noTimeout` and `noStation` are proved (`refusedRight`), and so is
-`addresses` (`AddrsHeld.shown`); they are not here. Nothing else is in this file. -/
+of a program, from what stands before it. The ten other fields are proved (`refusedRight`, `AddrsHeld.shown`, `onlyAsked`, `joined`,
+`routesRefused`) and are not here. Nothing else is in this file. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls
@@ -19,40 +19,13 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
-theorem groups (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ change answer, (change, answer) ∈ groupsIn (recordsSeen seen items).ipLog → step.call = .group change answer := sorry
-
-theorem joined (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ change answer, step.call = .group change answer →
-      (groupsIn (recordsSeen seen items).ipLog = [(change, answer)] ∨ (answer = false ∧ groupsIn (recordsSeen seen items).ipLog = [])) ∧
-        (answer = false ↔ GroupRefused s g.groups change) := sorry
-
 theorem commits (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ change, .evolved (.commit change) ∈ (recordsSeen seen items).ipLog → CommitAsked step.addressing change := sorry
-
-theorem anyIp (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ on reading, .evolved (.setting (.anyIp on reading)) ∈ (recordsSeen seen items).ipLog → step.call = .anyIp on := sorry
-
-theorem timeout (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ ms answer, .evolved (.setting (.timeout ms answer)) ∈ (recordsSeen seen items).ipLog →
-      ∃ asked, step.call = .reassemblyTimeout asked answer ∧ ms.val = asked.micros.val / 1000 := sorry
 
 theorem noAddresses (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ asked, step.call = .addresses asked false →
       4 < (askedOf asked true).length ∨ 4 < (askedOf asked false).length ∨
         (s.mtu.val < 1280 ∧ askedOf asked true ≠ []) ∨ ∃ c ∈ asked, NotForHosts asked c := sorry
-
-theorem noRoutes (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ asked, step.call = .routes asked false → 8 < asked.length ∨
-      ∃ route ∈ asked, isV6 route.via_router = false ∧ valueOf route.via_router / 2 ^ 28 = 14 := sorry
-
-theorem station (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ new, .station new ∈ (recordsSeen seen items).linkLog → ∃ asked, step.call = .hardware (some asked) true ∧
-      new.hw = asked.val.map _root_.Link.ofWire ∧ new.mac = _root_.Link.Calls.linkMacOrDefault asked := sorry
-
-theorem learned (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ address mac, .neighbour address mac ∈ (recordsSeen seen items).linkLog → ∃ a m, step.call = .learn4 a m ∧
-      address = FictionetSpec.Ip.natBytes 4 a.val ∧ mac = m.val.map _root_.Link.ofWire := sorry
 
 theorem learns (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ a m, step.call = .learn4 a m →
