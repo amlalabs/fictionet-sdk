@@ -67,33 +67,24 @@ theorem closed_row_handshake (rel : TcpRel mem laws config key cookieKey deviceM
     (owned : TcpEffect.ownsName row nm.generation) (numbered : nm.generation ≠ 0#u64)
     (closed : row.incarnation.state = .Closed) {first second : Slice U8}
     (runs : stream.Tcp.readable mem s nm = ok (first, second))
-    (waits : first.val ≠ [] ∨ ∃ e : TcpError, stream.Tcp.read_refusal mem s nm = ok (some e) ∧
-      (e = .ConnectionClosing ∨ e = .ConnectionReset)) :
+    (waits : first.val ≠ [] ∨ ∀ e : TcpError, stream.Tcp.read_refusal mem s nm = ok (some e) →
+      e = .ConnectionClosing ∨ e = .ConnectionReset) :
     ConnectionLog config key cookieKey deviceMtu l nm fun c log =>
       established c.agreed (proj (entries log)) = true ∨ userEndedLog log = true := by
   have keeps : 0 < row.recv_buffer.len.val ∨ row.recv.fin = true ∨
       ∃ e, row.incarnation.ended = some e ∧ (e = .ConnectionClosing ∨ e = .ConnectionReset) := by
-    rcases waits with octets | ⟨e, refusal, why⟩
+    rcases waits with octets | told
     · left
       rw [← (owned_runs rel read owned runs).2, List.length_append]
       exact Nat.add_pos_left (List.length_pos_of_ne_nil octets) _
-    · rw [read_refusal_eq read] at refusal
-      have refusal := Library.ok_inj refusal
-      dsimp only at refusal
-      rw [ite_eq_left owned] at refusal
-      split at refusal
-      · cases refusal
-      · unfold readEnd TcpEffect.receiveEnd at refusal
-        split at refusal
-        · next fin => exact .inr (.inl fin)
-        · rw [closed] at refusal
-          obtain rfl := Option.some.inj refusal
-          cases ended_ : row.incarnation.ended with
-          | none => rw [ended_] at why; rcases why with is | is <;> cases is
-          | some e =>
-            rw [ended_] at why
-            refine .inr (.inr ⟨e, rfl, ?_⟩)
-            cases e <;> simp_all [toldAs]
+    rcases Nat.eq_zero_or_pos row.recv_buffer.len.val with nothing | octets
+    · refine .inr (or_iff_not_imp_left.mpr fun more => ?_)
+      have ends := told _ ((read_refusal_nothing read owned.1 owned.2 (UScalar.eq_of_val_eq nothing)).trans
+        (by rw [readEnd, TcpEffect.receiveEnd, ite_eq_right more, closed]; rfl))
+      cases ended_ : row.incarnation.ended with
+      | none => rw [ended_] at ends; rcases ends with is | is <;> cases is
+      | some e => rw [ended_] at ends; cases e <;> simp_all [toldAs]
+    · exact .inl octets
   have before := rel
   obtain ⟨-, _, base, -⟩ := before
   obtain ⟨cs, own, rows, -⟩ := base.witness
