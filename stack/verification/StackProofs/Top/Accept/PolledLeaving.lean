@@ -75,7 +75,7 @@ theorem StandsWith.leaving_polled (stands : StandsWith codeOffsets s n before m 
   refine ⟨x, member, ?_, rfl, place, number⟩
   rintro ⟨⟨_, _, _, _, reads, now, _, over⟩, nothing⟩
   rw [tcpHost_code, codeOffsets_cookie] at reads
-  obtain ⟨now_, slot⟩ := (stands.reached.tcpTableKept stands.table call).seated es held (UScalar.cast .Usize row) e
+  obtain ⟨now_, slot⟩ := (stands.reached.tcpTableKept stands.table call).seated es held (UScalar.cast .Usize x.1) e
     (by rw [slice_getElem?_eq_val, slotVal]; exact here)
   exact (stands.reached.leaving_kept reached stands.table stands.leaving call).left untouched _ now_ leaving slot
     (TcpTop.row_over rel nothing reads now over (place ▸ slot) (number now_ (place ▸ slot)))

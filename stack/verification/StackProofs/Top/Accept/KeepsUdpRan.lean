@@ -59,22 +59,23 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.udp_seen (saw : call.Saw m next see
           | obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, events, _, _, rfl⟩ := made; exact .inr ⟨_, _, _, events, rfl⟩
     | _ => exact (made : False).elim
 
-/-- The calls of UDP's user that UDP's record has with their answers, but for `bind`: `close`, a RECEIVE, and the
-two of the permission. -/
+/-- The calls of UDP's user that UDP's record has with their answers: `bind`, `close`, a RECEIVE, and the two of the
+permission. -/
 def onUdpRecord : ProgramCall → Bool
-  | .udpClose .. | .udpTaken .. | .udpPermission .. => true
+  | .udpBind .. | .udpClose .. | .udpTaken .. | .udpPermission .. => true
   | _ => false
 
-/-- Such a call added the record its native reads name. -/
+/-- Such a call added the record its native reads name, or it is a bind the layer heard. -/
 theorem _root_.StackGlue.Poll.PublicCall.Saw.udp_record (saw : call.Saw m next seen)
     (noPoll : call.isPoll = false) (on : onUdpRecord (shownBy call) = true) :
-    ∃ record, call.UdpCallsOf m record ∧ seen = record.seen := by
+    (∃ record, call.UdpCallsOf m record ∧ seen = record.seen) ∨ call.UdpMadeOf m next seen := by
   cases saw with
-  | udp _ _ record named => exact ⟨record, named, rfl⟩
+  | udp _ _ record named => exact .inl ⟨record, named, rfl⟩
+  | made _ _ _ _ made => exact .inr made
   | poll _ polls => exact nomatch noPoll.symm.trans polls
   | receiveLimit => exact nomatch on
   | nothing _ free => cases call <;> first | (cases free; done) | cases on
-  | tcp _ _ named | made _ _ _ _ named | setting _ _ _ _ named =>
+  | tcp _ _ named | setting _ _ _ _ named =>
     cases call <;> first | exact (named : False).elim | exact nomatch on
 
 /-- **The step of the ledger for a call on the UDP table**, given its UDP part. -/

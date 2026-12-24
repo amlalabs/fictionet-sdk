@@ -76,7 +76,7 @@ theorem keepsProgram_udpRecv (handle : sockets.UdpHandle) (minted : handle.tag �
   rw [shown.said] at told_
   have native := native_udp_recv_of_run p.storage.udpLayer
     (stands.reached.udp.carrier.rows.readable p.storage.udpLayer) ran
-  have record := saw.udp_record rfl rfl
+  have record := (saw.udp_record rfl rfl).resolve_right id
   cases answer with
   | Ok _ =>
     obtain ⟨_, _, _, _, _, _, _, _, head, popped, rfl, -, -⟩ := native
@@ -99,7 +99,7 @@ theorem keepsProgram_udpRecvSlice (handle : sockets.UdpHandle) (minted : handle.
   rw [shown.said] at told_
   have native := native_udp_recv_slice_of_run p.storage.udpLayer
     (stands.reached.udp.carrier.rows.readable p.storage.udpLayer) ran
-  have record := saw.udp_record rfl rfl
+  have record := (saw.udp_record rfl rfl).resolve_right id
   cases answer with
   | Ok _ =>
     obtain ⟨_, _, _, _, _, _, _, _, head, popped, rfl, -, -⟩ := native

@@ -75,7 +75,7 @@ theorem TcpPlaces.ran {one two : p.TcpTable} {mtu : U32} (places : TcpPlaces s o
   obtain ⟨⟨n, rows, count⟩, -, small⟩ := places
   refine ⟨⟨n, ?_, count⟩, length, small⟩
   unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory at rows ⊢
-  simp only [lift, Std.bind_ok] at rows ⊢
+  simp only [Std.bind_ok] at rows ⊢
   exact (tcpHostRan_keeps_count ran.1).trans rows
 
 theorem TcpRowWritten.places {set set' : p.Sockets} {old new : sockets.TcpEntry}
@@ -180,7 +180,8 @@ theorem StandsWith.keeps_written {mid : p.Sockets} {old new : sockets.TcpEntry}
     have apart {nm} (has : g.nm k = some nm) : nm.row ≠ UScalar.cast .Usize handle.row :=
       table.others_apart ((table.tcps handle).mpr ⟨_, written.was⟩) ne ((alike.nm k ne).trans has)
     exact stands.shown_after reached ran rfl rfl (taken := [])
-      (fun _ has c mem => (onRow c mem).within.mono fun _ on same => apart has (same.symm.trans on))
+      (fun nm has c mem => (onRow c mem).within.mono fun place on (same : place = nm.row) =>
+        apart has (same.symm.trans on))
       fun _ has => gave_nothing fun _ _ _ _ mem is => apart has (is ▸ (onRow _ mem).receives _ _ _ rfl)
 
 /-- What an OPEN on the handle changes of the ledger. -/
@@ -271,7 +272,7 @@ theorem StandsWith.keeps_listening {mid : p.Sockets} {before_ : Option TcpName} 
   obtain ⟨_, again, listened⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := (· = UScalar.cast .Usize handle.row)) (timed := true) p.storage.tcpLayer.rows (fun _ => tcp_row_of_slot) ran
   cases Library.ok_inj (named.symm.trans again)
-  exact stands.keeps_opened reached has made live listened listened.1.within shown tells
+  exact stands.keeps_opened (listens := some endpoint) reached has made live listened listened.1.within shown tells
     clock udp sameUdp table alike split rfl onRow
     (fun c mem => tcpUnopened_iff.mpr ((first c mem).imp_right (.imp_left fun ⟨e, is⟩ => ⟨_, e, rfl, is⟩))) given
     (written _ (here old was) rfl) toldIs once runs

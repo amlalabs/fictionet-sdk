@@ -53,7 +53,7 @@ theorem StandsWith.close_asked (stands : StandsWith codeOffsets s n before m g r
   obtain ⟨has, numbered, owned⟩ := owner.resolve_left fun is => closed is.2
   obtain ⟨said, rfl, call, answered⟩ := public_tcp_close_open p.storage.tcpLayer.rows ran named slot read closed owned
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
-  have onRecord := TcpTop.row_named rel read rfl numbered
+  have onRecord := TcpTop.row_named (nm := ⟨_, row.generation⟩) rel read rfl numbered
   obtain ⟨_, there, same, shut, outcome⟩ := TcpTop.close_open_row rel read ⟨rfl, owned⟩ closed
     ((tcp_host_call_ignores_mtu before.sockets.tcp.now (.Close _) nofun).at call s.mtu)
   obtain rfl : answer = .Ok () := answered.resolve_right (by rcases outcome with rfl | ⟨rfl, -⟩ <;> nofun)
@@ -62,7 +62,7 @@ theorem StandsWith.close_asked (stands : StandsWith codeOffsets s n before m g r
     · rw [tcpHost_code, codeOffsets_cookie] at reads
       exact nomatch (TcpTop.open_row_going rel read rfl closed _ reads _ _ now).symm.trans over
     · exact is.1
-  refine ⟨_, said, rfl, .inr ⟨rfl, has, ⟨fun is => nomatch closing is, fun is => nomatch closing is⟩,
+  refine ⟨_, said, rfl, .inr ⟨rfl, has, ⟨fun is => (nomatch closing is), fun is => nomatch closing is⟩,
     fun reached log events => ?_⟩⟩
   have rel' := rel_after stands.records stands.holds reached log events
   have now := connectionNow_of_log (TcpTop.NameShut.log rel' (named_after log onRecord) fun _ slot _ => by

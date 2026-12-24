@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.Tells
 import StackProofs.Top.Accept.NamedLookup
 import StackProofs.Top.Accept.ProgramOfFrame
+import StackProofs.Top.Accept.Put
 import StackProofs.Top.Accept.TcpAdded
 import StackProofs.Top.Accept.TcpRoomKept
 import StackProofs.Top.Glue.PollNetTraceReached
@@ -32,16 +33,12 @@ def RoomsLent (state : p.State) (g : Program) : Prop :=
   ∀ h, g.room h ≠ [] → h ∈ g.tcps ∧
     ∃ loan : TcpRoomLoan, loan.handle = h ∧ TcpRoomStands p.tcp p.storage.tcpLayer loan state.sockets.tcp
 
-/-- An OPEN leaves no octets in the room of its socket, and the other rooms as they were. -/
-private theorem room_of_opened {row : sockets.TcpHandle} (some_ : put g.room row [] h ≠ []) : g.room h ≠ [] := by
-  unfold put at some_
-  grind
-
 private theorem Relisted.room {calls : List UserCall} {row : sockets.TcpHandle} {listener : sockets.listener.Listening}
     (relisted : Relisted calls g told r row listener) (some_ : told.room h ≠ []) :
     g.room h ≠ [] ∧ (h ∈ g.tcps → h ∈ told.tcps) := by
-  obtain ⟨_, _, -, -, rfl, -⟩ := relisted
-  exact ⟨room_of_opened some_, id⟩
+  obtain ⟨_, nm, -, -, rfl, -⟩ := relisted
+  have := read_of_put (x := h) (show (g.opened row nm (some listener.local)).room = put g.room row [] from rfl)
+  grind [Program.opened]
 
 private theorem NextRow.room {calls : List UserCall} {listener kept : sockets.listener.Listening}
     (next : NextRow calls g told s r listener kept) (some_ : told.room h ≠ []) :
@@ -56,16 +53,6 @@ private theorem Tells.room {step : Step} (tells : Tells o s r more g told step) 
   obtain ⟨tcp, udp, interface⟩ := tells
   generalize step.call = call at tcp udp interface ⊢
   cases call <;> (try exact .inl (interface rfl ▸ ⟨some_, id⟩))
-  case tcpListen _ _ answer =>
-    rcases answer with ⟨⟨⟩⟩ | _
-    · obtain ⟨-, _, _, -, -, rfl, -⟩ := tcp
-      exact .inl ⟨room_of_opened some_, id⟩
-    · exact .inl (tcp.2.2 ▸ ⟨some_, id⟩)
-  case tcpConnect _ _ _ answer =>
-    rcases answer with ⟨⟨⟩⟩ | _
-    · obtain ⟨-, _, _, _, _, -, -, -, rfl, -⟩ := tcp
-      exact .inl ⟨room_of_opened some_, id⟩
-    · exact .inl (tcp.2.1 ▸ ⟨some_, id⟩)
   case tcpAccept listener answer _ =>
     rcases answer with (_ | _) | _
     · obtain ⟨-, -, next⟩ := tcp
@@ -78,8 +65,11 @@ private theorem Tells.room {step : Step} (tells : Tells o s r more g told step) 
         · exact .inl (relisted.room some_)
     · exact .inl (tcp.2.2.2.1.room some_)
     · exact .inl (tcp.2.1 ▸ ⟨some_, id⟩)
-  all_goals simp only [TellsTcp, TellsUdp] at tcp udp
-  all_goals grind [Program.withoutTcp, Program.withoutUdp, Program.ending, put]
+  all_goals
+    rename_i answer
+    have := @read_of_put _ _ g.room told.room (x := h)
+    cases answer <;> dsimp only [TellsTcp, TellsUdp] at tcp udp <;>
+      grind [Program.opened, Program.withoutTcp, Program.ending, Program.withoutUdp]
 
 /-- A room that is over has no octets in a ledger that is true of the state. -/
 private theorem ProgramOf.not_over (program : ProgramOf o s after g r) {loan : TcpRoomLoan}
@@ -135,7 +125,7 @@ theorem RoomsLent.step {step : Step} {r' : Records} {tcpNow : Nat} (lent : Rooms
     exact nomatch (program.unheld h unheld).symm.trans has
   · obtain ⟨had, still⟩ := (tells.room told_).resolve_right gave
     obtain ⟨held, loan, rfl, stands⟩ := lent h had
-    exact ⟨still held, loan, rfl, (stands.kept_or_over call (fun written is => gave ⟨written, shown.said.trans is⟩)
+    exact ⟨still held, loan, rfl, (TcpRoomStands.kept_or_over stands call (fun written is => gave ⟨written, shown.said.trans is⟩)
       fun named next add => ((TcpTableOf.added program add).2.1 _ held).symm).resolve_right
         (kept.not_over (still held) some_)⟩
 

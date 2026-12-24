@@ -94,7 +94,7 @@ private theorem keeps_close {answer : core.result.Result Unit sockets.InvalidHan
         (fun e here => by
           cases (udpEntryAt_written (set := before.sockets) place written).mp here; exact ⟨rfl, .inr rfl⟩)
         (fun j was ne found => ⟨was, by
-          rw [show _ = _ from closed.rows j, if_neg fun is : j = slot => ne (is ▸ place)]; exact found, .refl _⟩)
+          rw [show _ = _ from closed.rows j, ite_eq_right fun is : j = slot => ne (is ▸ place)]; exact found, .refl _⟩)
         (fun h ne => Program.withoutUdp_other ne) rfl (table.udpOnce.filter _)
         (fun j ne => records j fun is => ne (is ▸ place)) (by simp [Records.and])
         { held := by simp [Program.withoutUdp, gone]
@@ -110,7 +110,7 @@ theorem keepsProgram_closeUdp (handle : sockets.UdpHandle) (minted : handle.tag 
     (ran : sockets.udp_calls.UdpSockets.close p.udp before.sockets.udp handle = ok (answer, now)) :
     KeepsProgram o s (PublicCall.closeUdp (p := p) (before := before) handle minted answer now ran) :=
   fun stands saw _ _ shown read tells _ clock =>
-    keeps_close minted ran stands saw shown.1 rfl (saw.udp_record rfl rfl) read tells clock
+    keeps_close minted ran stands saw shown.1 rfl ((saw.udp_record rfl rfl).resolve_right id) read tells clock
 
 theorem keepsProgram_removeUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (now : p.Sockets)
@@ -119,7 +119,7 @@ theorem keepsProgram_removeUdp (handle : sockets.UdpHandle) (minted : handle.tag
   obtain ⟨close, rest⟩ := socketSet_remove_udp_closes ran
   obtain ⟨table, rfl⟩ : ∃ table, now = { before.sockets with udp := table } := ⟨_, rest⟩
   exact fun stands saw _ _ shown read tells _ clock =>
-    keeps_close (now := table) minted close stands saw shown.1 rfl (saw.udp_record rfl rfl) read tells clock
+    keeps_close (now := table) minted close stands saw shown.1 rfl ((saw.udp_record rfl rfl).resolve_right id) read tells clock
 
 #print axioms keepsProgram_closeUdp
 #print axioms keepsProgram_removeUdp

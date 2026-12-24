@@ -34,12 +34,7 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.udp_bind {handle : sockets.UdpHandl
     cases udpSockets_checked_bind_of_run ran with
     | checked _ _ _ _ lookup read free => exact (none_ _ _ ⟨lookup, read, free⟩).elim
     | _ => exact ⟨rfl, _, rfl⟩
-  rcases saw.cases rfl with ⟨free, _⟩ | ⟨_, _, named, _⟩ | ⟨record, ⟨rfl, none_⟩, _, rfl⟩ | set | made
-  · cases free
-  · exact (named : False).elim
-  · exact .inl ⟨rfl, unheard none_⟩
-  · exact (set : False).elim
-  · exact .inr made
+  exact (saw.udp_record rfl rfl).imp_left fun ⟨_, ⟨rfl, none_⟩, is⟩ => ⟨is, unheard none_⟩
 
 theorem keepsProgram_bindUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (endpoint : sockets.ListenEndpoint) (answer : core.result.Result Unit sockets.udp.BindError) (now : p.UdpTable)
@@ -48,7 +43,7 @@ theorem keepsProgram_bindUdp (handle : sockets.UdpHandle) (minted : handle.tag �
   intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   have told_ := tells.2.1
   rw [shown.said] at told_
-  rcases saw.udp_bind with ⟨rfl, rfl, _, rfl⟩ | ⟨slot, row, outcome, table, enters, layer, _, _, _, _, rfl⟩
+  rcases saw.udp_bind with ⟨rfl, rfl, _, rfl⟩ | ⟨slot, row, outcome, heard, enters, layer, _, _, _, _, rfl⟩
   · obtain rfl := no_items read rfl
     exact stands.keeps_udp_told_nothing saw shown rfl tells clock rfl (fun _ => rfl) told_.2.2.1 rfl
       (.of_same fun _ => rfl) (by simp)
@@ -63,7 +58,8 @@ theorem keepsProgram_bindUdp (handle : sockets.UdpHandle) (minted : handle.tag �
   | Bound port =>
     obtain ⟨-, held, free, _, _, place, calls, -, address, -, rfl⟩ := told_
     cases (calls : [UdpCall.bound _ port slot] = _)
-    have table := stands.program.udpTable.same_entries (set' := (before.withUdp _).sockets) rfl queues
+    have table := stands.program.udpTable.same_entries 
+      (set' := (before.withUdp { before.sockets.udp with udp := heard }).sockets) rfl queues
     have old := table.at_ handle
     refine stands.keeps_udp saw shown rfl tells clock rfl (fun _ => rfl) { Program.SameTcp.refl g with }
       (table.at_handle held (fun h ne => by constructor <;> simp [put, ne]) rfl table.udpOnce (fun j ne => ?_)
@@ -76,11 +72,14 @@ theorem keepsProgram_bindUdp (handle : sockets.UdpHandle) (minted : handle.tag �
           permitted := fun _ j at_ => ?_
           drafted := old.drafted.trans (by simp [Records.and]) })
     · have ne : slot ≠ j := fun is => ne (is ▸ place)
-      exact ⟨(boundAt_append_call ..).trans (if_neg ne), (permittedAt_append_call ..).trans (if_neg ne)⟩
+      exact ⟨(boundAt_append_call ..).trans (ite_eq_right ne), (permittedAt_append_call ..).trans (ite_eq_right ne)⟩
     · have is : slot = j := UScalar.eq_of_val_eq (place.trans at_.symm)
-      exact (boundAt_append_call ..).trans ((if_pos is).trans (by simp [put, address]))
+      refine (boundAt_append_call ..).trans ?_
+      exact (ite_eq_left is).trans (by simp [put, address])
     · have is : slot = j := UScalar.eq_of_val_eq (place.trans at_.symm)
-      exact (old.unbound free).2.trans ((permittedAt_append_call ..).trans (if_pos is)).symm
+      refine (old.unbound free).2.trans (Eq.symm ?_)
+      refine (permittedAt_append_call ..).trans ?_
+      exact ite_eq_left is
 
 #print axioms keepsProgram_bindUdp
 

@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.NamedLookup
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.GivenOfHeld
 import StackProofs.Top.Accept.TcpPlacesAtStart
@@ -39,9 +40,10 @@ private theorem start_udp_entries_empty (start : PublicNetStart p state) {row : 
     (at_ : UdpEntryAt state.sockets row e) : e = sockets.UdpEntry.EMPTY := by
   obtain ⟨es, read, elem⟩ := at_
   have lt := (List.getElem?_eq_some_iff.mp elem).1
+  rw [← handleRow_val row] at elem lt
   have empty := (udpSocketTableInv_of_new p.storage.udpLayer.rows p.storage.udpEntries start.udpNew
-    start.socketsNew).2 es read (UScalar.cast .Usize row) (by rwa [handleRow_val])
-  exact Option.some.inj (elem.symm.trans (handleRow_val row ▸ empty))
+    start.socketsNew).2 es read _ lt
+  exact Option.some.inj (elem.symm.trans empty)
 
 /-- **The first ledger is true of a fresh network**, for all settings that are as asked. -/
 theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Settings} (asked : MadeAsAsked o start s)
@@ -54,11 +56,13 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
   have noTcpNamed : ∀ h e, ¬ TcpNamed state.sockets h e := by
     intro h e ⟨minted, at_, tag⟩
     have empty := start_tcp_entries_empty start at_
-    exact minted (by simpa [empty, sockets.TcpEntry.EMPTY] using tag.symm)
+    rw [empty, sockets.TcpEntry.EMPTY] at tag
+    exact minted tag.symm
   have noUdpNamed : ∀ h e, ¬ UdpNamed state.sockets h e := by
     intro h e ⟨minted, at_, tag⟩
     have empty := start_udp_entries_empty start at_
-    exact minted (by simpa [empty, sockets.UdpEntry.EMPTY] using tag.symm)
+    rw [empty, sockets.UdpEntry.EMPTY] at tag
+    exact minted tag.symm
   exact
     { tcps := fun h => ⟨fun mem => (nomatch mem), fun ⟨e, named⟩ => (noTcpNamed h e named).elim⟩
       tcpOnce := List.nodup_nil
@@ -81,9 +85,9 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
         rw [start_udp_entries_empty start at_]
         simp [sockets.UdpEntry.EMPTY]
       bound := fun _ mem => nomatch mem
-      unbound := fun _ _ => ⟨rfl, rfl⟩
+      unbound := fun _ _ => rfl
       permitted := fun _ mem => nomatch mem
-      next := fun _ _ h => nomatch h
+      next := fun _ _ _ h => nomatch h
       drafted := fun _ => Nat.zero_le _
       limit := held.limit
       anyIp := held.anyIp

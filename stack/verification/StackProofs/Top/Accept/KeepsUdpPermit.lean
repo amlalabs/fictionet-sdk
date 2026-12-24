@@ -44,7 +44,7 @@ theorem keepsProgram_permitBootstrap (handle : sockets.UdpHandle) (minted : hand
   rw [shown.said] at told_
   obtain ⟨tcp, entries, queues⟩ :=
     permit_kept (socketSet_permit_ipv4_bootstrap_call p.storage.udpLayer.rows ran)
-  obtain ⟨record, named, rfl⟩ := saw.udp_record rfl rfl
+  obtain ⟨record, named, rfl⟩ := (saw.udp_record rfl rfl).resolve_right id
   cases answer with
   | Err why =>
     cases why with
@@ -71,12 +71,14 @@ theorem keepsProgram_permitBootstrap (handle : sockets.UdpHandle) (minted : hand
         { old with
           socket := fun e named => { old.socket e named with }
           bound := fun held j at_ => (boundAt_append_call ..).trans (old.bound held j at_)
-          unbound := fun free => by simp [free] at bound
+          unbound := fun free => by simp [show g.port handle = none from free] at bound
           permitted := fun _ j at_ => ?_
           drafted := old.drafted.trans (by simp [Records.and]) })
-    · exact ⟨boundAt_append_call .., (permittedAt_append_call ..).trans (if_neg fun is => ne (is ▸ place))⟩
+    · exact ⟨boundAt_append_call .., (permittedAt_append_call ..).trans (ite_eq_right fun is : slot = j => ne (is ▸ place))⟩
     · have is : slot = j := UScalar.eq_of_val_eq (place.trans at_.symm)
-      exact (if_pos rfl).trans ((permittedAt_append_call ..).trans (if_pos is)).symm
+      refine (ite_eq_left rfl).trans (Eq.symm ?_)
+      refine (permittedAt_append_call ..).trans ?_
+      exact ite_eq_left is
 
 #print axioms keepsProgram_permitBootstrap
 

@@ -1,5 +1,7 @@
 import StackProofs.Acceptance.Tells
 import StackProofs.Top.Accept.RecordsOf
+import StackProofs.Top.Accept.SettingsKept
+import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Accept.TcpRulesOfCode
 import StackProofs.Top.Glue.PollNetTraceReached
@@ -30,14 +32,8 @@ variable {p : PublicProfile} {before : p.State} {m : PublicModel p} {n : Nat}
   {s : Settings} {g : Program} {r : Records}
 
 /-- Two prefixes of the same list agree (one is a prefix of the other). -/
-theorem agree_of_prefixes {a b c : List U8} (ha : a <+: c) (hb : b <+: c) : Agree a b := by
-  by_cases h : a.length ≤ b.length
-  · left
-    rw [List.prefix_iff_eq_take] at ha hb ⊢
-    rw [ha, hb, List.take_take, Nat.min_eq_left h]
-  · right
-    rw [List.prefix_iff_eq_take] at ha hb ⊢
-    rw [ha, hb, List.take_take, Nat.min_eq_left (Nat.le_of_not_ge h)]
+theorem agree_of_prefixes {a b c : List U8} (ha : a <+: c) (hb : b <+: c) : Agree a b :=
+  List.prefix_or_prefix_of_prefix ha hb
 
 /-- `TcpTop.TcpRel` at the settings `s` and records `r` from `PublicReached`, `RecordsOf` and
 `HoldsSettings`. -/
@@ -65,6 +61,19 @@ theorem connectionNow_of_log {nm : TcpName} {P : Inc fictionet_interface_datagra
   · intro syn rest syns
     obtain ⟨hmss, hws⟩ := first syn rest syns
     exact ⟨hmss, fun h => .inl (hws h)⟩
+
+/-- The TCP layer reads "past LISTEN" of a log as the program does. -/
+theorem pastListen_log (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) :
+    pastListen log = TcpTop.pastListenLog log := by
+  refine congrArg (_ || List.any _ ·) (funext fun e => ?_)
+  cases e with
+  | user _ call => cases call <;> rfl
+  | _ => rfl
+
+/-- And so "takes data from its user". -/
+theorem takesData_log (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) :
+    takesData log = TcpTop.takesDataLog log := by
+  unfold takesData; rw [pastListen_log]; rfl
 
 /-- `Tcp::readable` always succeeds on a reached TCP state. -/
 theorem readable_ok (reached : PublicReached p before m) (records : RecordsOf n m r)
@@ -101,7 +110,7 @@ theorem readable_prefix_of_receivable {set : p.TcpTable}
   obtain ⟨count, countVal, steps, data, out, taken, kept⟩ := may
   rw [tcpRules_code] at kept
   have pref := TcpTop.readable_prefix_of_kept rel owns runs kept
-  rw [← countVal, taken] at pref
+  rw [countVal, taken] at pref
   exact pref
 
 /-- On an owned row whose `Tcp::readable` runs are both empty, `NoneWaits` holds. -/
