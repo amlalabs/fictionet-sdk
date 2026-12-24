@@ -103,7 +103,7 @@ theorem GotGaveOf.step {g told : Program} {r more : Records} {step : Step} {tcpN
   have answered : ∀ q, UserCall.unanswered q ∉ userCalls (r.and more).tcpEvents := by
     intro q mem
     change _ ∈ userCalls (r.tcpEvents ++ more.tcpEvents) at mem
-    rw [userCalls_append _ _ before.answered] at mem
+    rw [userCalls_append_answered _ _ before.answered] at mem
     exact (List.mem_append.mp mem).elim (before.answered q) (moves.answered q)
   have on (nm : TcpName) : sentOn nm (r.and more).tcpEvents =
       (userCalls more.tcpEvents).foldl (givenBy nm) (sentOn nm r.tcpEvents) :=

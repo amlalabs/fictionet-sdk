@@ -8,7 +8,7 @@ fact about how TCP chooses its names.
 
 `userCalls` reads a call together with the answer right behind it. So it is a list of its own for each
 of two pieces of a record only when the first piece ends with no call that waits for its answer
-(`userCalls_append`).
+(`userCalls_append_answered`).
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -54,7 +54,7 @@ theorem Ends.quiet {o : Offsets} {s : Settings} {r : Records} {calls : List User
     · exact refused.quiet
 
 /-- The user's calls of two pieces of a record, when every call of the first has its answer there. -/
-theorem userCalls_append (a b : List TcpLayerTopJoin.LayerEvSettle)
+theorem userCalls_append_answered (a b : List TcpLayerTopJoin.LayerEvSettle)
     (answered : ∀ q, UserCall.unanswered q ∉ userCalls a) :
     userCalls (a ++ b) = userCalls a ++ userCalls b := by
   fun_induction userCalls a with
@@ -85,7 +85,7 @@ theorem sentOn_append (nm : TcpName) (a b : List TcpLayerTopJoin.LayerEvSettle)
     (answered : ∀ q, UserCall.unanswered q ∉ userCalls a) :
     sentOn nm (a ++ b) = (userCalls b).foldl (givenBy nm) (sentOn nm a) := by
   unfold sentOn
-  rw [userCalls_append a b answered, List.foldl_append]
+  rw [userCalls_append_answered a b answered, List.foldl_append]
 
 theorem given_quiet (nm : TcpName) {calls : List UserCall} (quiet : ∀ c ∈ calls, c.Quiet) (now : List U8) :
     calls.foldl (givenBy nm) now = now := by

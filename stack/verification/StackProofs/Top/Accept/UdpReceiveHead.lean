@@ -4,8 +4,10 @@ import StackProofs.Top.Accept.ReadsUdpStatusName
 import StackProofs.Top.Accept.RecordsOfRun
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.UdpSocketThere
+import StackProofs.Top.Glue.PollNetTraceSawOne
 import StackProofs.Top.Glue.PollNetTraceStepUdpRecv
 import StackProofs.Top.Glue.PollPublicReachedSettingsRows
+import StackProofs.Top.Glue.PollUdpPublicSourceQueues
 
 /-! # The oldest datagram of a socket's queue is one that a RECEIVE may give
 
@@ -33,11 +35,11 @@ theorem receivable_head (stands : StandsWith o s n before m g r) (minted : handl
   obtain ⟨run, run', copied, record, -⟩ :=
     (stands.reached.udp.carrier.rows.received p.storage.udpLayer head popped).recorded
   obtain ⟨_, _, saw, valid, there⟩ := PublicCall.udpRecv_steps (minted := minted) stands.reached ran
-  cases saw with
-  | nothing _ no | poll _ no => cases no
-  | tcp _ _ no | made _ _ _ _ no | setting _ _ _ _ no => exact no.elim
-  | udp _ _ _ taken =>
-    obtain rfl := UdpRecvTaken.unique taken ⟨_, _, _, _, _, _, _, _, _, _, _, head, record, rfl⟩
+  have takes : UdpRecvTaken p.udp before.sockets.udp handle _ := ⟨_, _, _, _, _, _, _, _, _, _, _, head, record, rfl⟩
+  rcases saw.cases rfl with ⟨_, _, -, none_, -⟩ | ⟨_, _, no, _⟩ | ⟨_, taken, rfl, rfl⟩ | no | no
+  · exact (none_ _ takes).elim
+  · exact no.elim
+  · obtain rfl := UdpRecvTaken.unique taken takes
     have holds := stands.holds.follows valid.follows
     have kept := crossed_udp there (stands.records.step valid (.of_ran _ _)) holds.udpFacts holds.udpStart
     rw [show ordinaryIn (r.and _).udpLog = ordinaryIn r.udpLog ++ ordinaryIn _ from List.filterMap_append] at kept
@@ -47,6 +49,8 @@ theorem receivable_head (stands : StandsWith o s n before m g r) (minted : handl
       record.tells.data, kept⟩
     rw [← octets]
     rfl
+  · exact no.elim
+  · exact no.elim
 
 /-- Such a socket is bound, and the program knows its slot. -/
 theorem udp_head_bound (stands : StandsWith o s n before m g r) (names : UdpNamesHeld before g)

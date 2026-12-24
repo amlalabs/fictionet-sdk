@@ -12,6 +12,7 @@ Nothing here is a clause of the whole-stack statement. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open fictionet_interface_streams.tcp (TcpName)
 open Machines.Storage StackEffect.StorageSliceVec
+open TcpLayerTopInv (bufLaw)
 
 set_option autoImplicit false
 
