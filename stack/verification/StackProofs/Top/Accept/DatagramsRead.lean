@@ -1,15 +1,11 @@
 import StackProofs.Top.Accept.UdpItemsCrossed
 import StackProofs.Top.Glue.PollNetTraceReached
-import StackProofs.Top.Glue.PollNetTraceSteps
-import StackProofs.Top.Glue.PollNetTraceStartReached
 
-/-! # What UDP did with each datagram, at every state of every trace
+/-! # What UDP did with each datagram at a reached state
 
 `Crossed.datagrams` of the whole-stack statement (`DatagramsRead`, Acceptance/Datagrams.lean): each end on record
 is that of one accepted datagram, in order, a datagram ends once, and what passed outside the ordinary run is for
-a datagram accepted before. Here it is said of the running stack: for a network the public constructor made and
-every trace of public calls from it, every state of the trace is reached at a model, and the records of every model
-it is reached at (`RecordsOf`) have the clause. -/
+a datagram accepted before. The clause concerns the records (`RecordsOf`) of the model at a reached state. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -68,37 +64,5 @@ theorem datagrams_read_reached {state : p.State} {m : PublicModel p} {n : Nat} {
       ⟨datagramOf entry.accepted, ?_, finishes shown.2 is_⟩
     rw [records.udpLog.accepted_eq, ← aligned.sends, List.map_map, List.getElem?_map, shown.1]; rfl
   · rw [records.ended, List.map_map]; exact ledger.once
-
-/-- The state is reached at a model, and the records of every model it is reached at have the clause. -/
-def DatagramsReadAt (state : p.State) : Prop :=
-  (∃ m, PublicReached p state m) ∧
-    ∀ (m : PublicModel p) (n : Nat) (r : Records), PublicReached p state m → RecordsOf n m r →
-      DatagramsRead r.udpLog r.ended
-
-/-- `DatagramsReadAt` before every call of the trace and after its last. -/
-def DatagramsReadFrom : {before after : p.State} → PublicTrace p before after → Prop
-  | before, _, .nil _ => DatagramsReadAt before
-  | before, _, .cons _ rest => DatagramsReadAt before ∧ DatagramsReadFrom rest
-
-theorem datagrams_read_from {before after : p.State} (calls : PublicTrace p before after) :
-    ∀ {m : PublicModel p}, PublicReached p before m → DatagramsReadFrom calls := by
-  induction calls with
-  | nil state =>
-    intro m reached
-    exact ⟨⟨m, reached⟩, fun _ _ _ at_ records => datagrams_read_reached at_ records⟩
-  | cons call rest ih =>
-    intro m reached
-    obtain ⟨next, seen, -, there⟩ := public_call_steps call reached
-    exact ⟨⟨⟨m, reached⟩, fun _ _ _ at_ records => datagrams_read_reached at_ records⟩, ih there⟩
-
-/-- **The clause for the running stack.** A network the public constructor made, any trace of public calls from
-it: the records have the clause at every state of the trace. -/
-theorem datagrams_read_run {initial final : p.State} (start : PublicNetStart p initial)
-    (calls : PublicTrace p initial final) : DatagramsReadFrom calls := by
-  obtain ⟨m, -, reached⟩ := public_net_constructed_reached start
-  exact datagrams_read_from calls reached
-
-#print axioms datagrams_read_reached
-#print axioms datagrams_read_run
 
 end StackAcceptJoin
