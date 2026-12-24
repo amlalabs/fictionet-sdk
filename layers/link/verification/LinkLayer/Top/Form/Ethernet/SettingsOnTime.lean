@@ -1,4 +1,5 @@
 import LayerOnTime
+import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Top.Form.Agree
 import LinkLayer.Top.Form.Late
 import LinkLayer.Top.Form.SettingAt
@@ -14,6 +15,55 @@ open _root_.Link.Nd _root_.Link.Nd.Host
 set_option autoImplicit false
 
 namespace LinkLayerForm
+
+/-- Each address the link holds is one a host may have. -/
+private theorem own_hosts {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
+    ∀ o ∈ q.nd.own,
+      _root_.Link.Nd.isUnspecified o.address = false ∧
+      _root_.Link.Nd.isLoopback o.address = false ∧
+      _root_.Link.Nd.isMulticast o.address = false := by
+  intro o ho
+  refine (LinkLayerNdWire.sender_wellFormed inv).addresses_ok o.address ?_
+  unfold _root_.Link.Calls.NdState.sender _root_.Link.Calls.NdState.assigned
+  cases hst : o.status with
+  | assigned _ => exact .inl (List.any_eq_true.mpr ⟨o, ho, by simp [hst]⟩)
+  | tentative d =>
+    refine .inr (.inr ?_)
+    dsimp only
+    unfold _root_.Link.Calls.NdState.tentative _root_.Link.Calls.NdState.test
+    rw [Option.isSome_iff_exists]
+    cases hf : q.nd.own.findSome? _ with
+    | some d' => exact ⟨d', rfl⟩
+    | none =>
+      have hnone := List.findSome?_eq_none_iff.mp hf o ho
+      simp [hst] at hnone
+
+/-- A request to add or give up an address leaves such addresses alone. -/
+private theorem step_request_hosts {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} {t : Nat}
+    {rq : StackBoundary.AddressRequest} {own' : List _root_.Link.Nd.Host.OwnAddress}
+    {reports : List StackBoundary.AddressReport} (step : _root_.Link.Calls.Step c q (.request t rq own' reports) q')
+    {Host : _root_.Link.Nd.Ip6 → Prop}
+    (host : ∀ a, _root_.Link.Nd.isUnspecified a = false → _root_.Link.Nd.isLoopback a = false →
+      _root_.Link.Nd.isMulticast a = false → Host a)
+    (hosts : ∀ o ∈ q.nd.own, Host o.address) : ∀ o ∈ q'.nd.own, Host o.address := by
+  obtain ⟨_, _, _, ⟨_, _, _, rfl⟩ | ⟨allowed, _, _, _, _, rfl⟩⟩ := step
+  · exact hosts
+  have kept {a} : ∀ o ∈ _root_.Link.Nd.Host.without q.nd.own a, Host o.address :=
+    fun o here => hosts o (List.mem_of_mem_filter here)
+  intro o here
+  replace here : o ∈ own' := here
+  cases rq with
+  | install a anycast preferred valid =>
+    rcases allowed with ⟨addr, _, one, two, three, rest⟩ | ⟨_, same, _⟩
+    · split_ifs at rest <;> rw [rest.1] at here <;> rcases List.mem_append.mp here with old | new <;>
+        first
+        | exact kept o old
+        | (rw [List.mem_singleton.mp new]; exact host addr one two three)
+    · exact hosts o (same ▸ here)
+  | withdraw a =>
+    rcases allowed with ⟨_, _, same, _⟩ | ⟨_, same, _⟩ <;> rw [same] at here
+    · exact kept o here
+    · exact hosts o here
 
 variable {c₀ : _root_.Link.Calls.Config} {cs next : LinkConfigState} {t : Nat}
 
