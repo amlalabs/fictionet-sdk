@@ -33,13 +33,15 @@ theorem tellsCall_accept_handover {listener : sockets.listener.Listening}
   have calls_ mtu := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := mtu) (timed := true)
     p.storage.tcpLayer.rows ran
   obtain ⟨calls, named, -⟩ := calls_ 0#u32
-  refine tellsCall_tcp named @fun _ m _ _ steps step stands _ _ _ records => ?_
+  refine tellsCall_tcp named @fun _ m _ _ steps step stands _ _ reached _ => ?_
   obtain ⟨_, again, made, -⟩ := calls_ m.base.mtu
   cases Library.ok_inj (named.symm.trans again)
-  obtain ⟨told, next⟩ := stands.next_row arm ((tcpAcceptCalls_handover row status state closed).symm.trans named) made
-    steps step
-  exact ⟨told, row, rfl, rfl, next, fun listens _ has =>
-    stands.handshake_of_handover (minted h row) listens has status state closed⟩
+  have named := (tcpAcceptCalls_handover row status state closed).symm.trans named
+  obtain ⟨told, next⟩ := stands.next_row arm named made steps step
+  refine ⟨told, row, rfl, rfl, next, fun listens nm has => ?_⟩
+  obtain ⟨held, at_row⟩ := stands.program.tcpTable.name_row has
+  exact stands.handshake_of_handover (minted h row) listens has status state closed reached made rfl rfl
+    (at_row ▸ fresh_row_apart stands.program stands.reached.tcpLive arm named held)
 
 #print axioms tellsCall_accept_handover
 
