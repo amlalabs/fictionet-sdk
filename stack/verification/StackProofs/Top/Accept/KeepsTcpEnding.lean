@@ -59,7 +59,7 @@ private theorem keeps_ending {next : p.TcpTable} {call : PublicCall p before (be
     exact ⟨who, is.imp (by rintro rfl; rfl) (by rintro rfl; rfl)⟩
   obtain ⟨old, was, written⟩ := TcpRowWritten.of_entries (set' := (before.withTcp next).sockets) minted row entries
     entries' length (fun j e ne at_ => by
-      rw [others j ne, tcpEntryAfterCalls_of_no_reports j e (fun c mem _ is => by
+      rw [others j ne, tcpEntryAfterCalls_of_no_reports j e (calls := calls) (fun c mem _ is => by
         rw [one] at mem; cases List.mem_singleton.mp mem; cases is)]
       exact at_) epoch
   have written := written _ (here old was) rfl
@@ -100,7 +100,7 @@ theorem keepsProgram_abortTcp_ok (handle : sockets.TcpHandle) (minted : handle.t
     public_tcp_abort_ok_entries p.storage.tcpEntries ran named entries
   have told_ := tells.1
   rw [shown.said] at told_
-  refine keeps_ending minted one ⟨_, .inl rfl⟩ stands reached named made shown tells clock told_.2.2 epoch entries row
+  refine keeps_ending minted one ⟨_, .inl rfl⟩ stands reached (by exact named) made shown tells clock told_.2.2 epoch entries row
     entries' length here others fun over has => ?_
   obtain rfl := Option.some.inj over
   obtain ⟨_, first, asked⟩ := tcpAbortCalls_first named row
@@ -126,7 +126,7 @@ theorem keepsProgram_closeTcp (handle : sockets.TcpHandle) (minted : handle.tag 
   have told_ := tells.1
   rw [shown.said] at told_
   obtain ⟨who, said, one, outcome⟩ := stands.close_asked minted made ran named row
-  have law := fun how => keeps_ending (told := told) (how := how) minted one ⟨_, .inr rfl⟩ stands reached named made shown
+  have law := fun how => keeps_ending (told := told) (how := how) minted one ⟨_, .inr rfl⟩ stands reached (by exact named) made shown
     tells clock (epoch := epoch) (entries := entries) (row := row) (entries' := entries') (length := length)
     (here := here) (others := others)
   rcases outcome with ⟨rfl, _, over⟩ | ⟨rfl, has, _, after⟩
