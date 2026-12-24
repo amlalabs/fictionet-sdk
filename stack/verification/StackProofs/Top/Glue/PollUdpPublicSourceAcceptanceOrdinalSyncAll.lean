@@ -84,7 +84,7 @@ private theorem acceptance_not_source_and_ordinary {entry : PublicUdpOrdinalEntr
     | source =>
       simp [PublicUdpOrdinalEntry.ordinaryAt, PublicUdpOrdinalEntry.ordinaryEntry,
         PublicUdpOrdinalPosition.ordinaryEntry, h] at ordinary
-    | ordinary | bootstrap =>
+    | ordinary =>
       simp [PublicUdpOrdinalEntry.sourceEntry, PublicUdpOrdinalPosition.sourceEntry, h] at source
 
 /-- Sharing an original ordinal forces sharing the precise original native

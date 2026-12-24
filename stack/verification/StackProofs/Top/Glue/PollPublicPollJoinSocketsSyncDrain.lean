@@ -50,7 +50,6 @@ theorem PublicUdpOrdinalPosition.Holds.slot {send : PublicUdpSend} {place : Publ
   cases place with
   | source e => exact PublicSourceOccurrence.Sends.slot (occ := e.occ) holds
   | ordinary => exact holds.1
-  | bootstrap => exact holds
 
 /-- What the datagrams that ended in the sync show: one report for each, in order, read
 for the send its number was accepted with. Nothing went to IP. -/

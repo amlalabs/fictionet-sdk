@@ -60,14 +60,14 @@ theorem steps_from {iface last : p.Iface} {sockets final : p.Sockets}
     (calls : ProgramTrace p iface sockets last final) {dev : p.D} {m : PublicModel p}
     (reached : PublicReached p ⟨iface, dev, sockets⟩ m) (table : PublicTcpTableKept p sockets.tcp) :
     ∃ steps, ProgramSteps (fun _ _ _ => RunStepOf) calls steps :=
-  ProgramTrace.along (Inv := fun _ _ _ (_ : Unit) => True)
+  ProgramTrace.along (p := p) (Inv := fun _ _ _ (_ : Unit) => True)
     (Goal := fun calls _ _ => ∃ steps, ProgramSteps (fun _ _ _ => RunStepOf) calls steps)
     (fun _ _ _ => ⟨[], .nil _ _⟩)
     (fun {iface _ _ sockets _ _ _ _ _ _ call _ _ _} reached table _ ih => by
       obtain ⟨⟨step, shown⟩, next, there⟩ := run_step call reached
-      obtain ⟨steps, more⟩ := ih there (reached.tcpTableKept table call) trivial
+      obtain ⟨steps, more⟩ := ih (a' := ()) there (reached.tcpTableKept table call) trivial
       exact ⟨step :: steps, .cons shown more⟩)
-    calls reached table trivial
+    calls (a := ()) reached table trivial
 
 /-- **The steps of the running stack.** A network the public constructor made, any program trace of
 public calls from it: every call has its step of the run. -/

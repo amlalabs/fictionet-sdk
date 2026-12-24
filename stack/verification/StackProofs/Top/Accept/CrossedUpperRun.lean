@@ -50,7 +50,7 @@ theorem upper_from {iface last : p.Iface} {sockets final : p.Sockets}
     (calls : ProgramTrace p iface sockets last final) {dev : p.D} {m : PublicModel p}
     (reached : PublicReached p ⟨iface, dev, sockets⟩ m) (table : PublicTcpTableKept p sockets.tcp) :
     UpperFrom calls :=
-  ProgramTrace.along (Inv := fun _ _ _ (_ : Unit) => True) (Goal := fun calls _ _ => UpperFrom calls)
+  ProgramTrace.along (p := p) (Inv := fun _ _ _ (_ : Unit) => True) (Goal := fun calls _ _ => UpperFrom calls)
     (fun reached _ _ => fun driver dev' =>
       ⟨⟨modelOn _ driver, reached_on reached driver dev'⟩, fun _ _ _ at_ records => crossed_upper at_ records⟩)
     (fun {iface _ _ sockets _ _ _ _ _ _ call _ _ _} reached table _ ih => by
@@ -58,8 +58,8 @@ theorem upper_from {iface last : p.Iface} {sockets final : p.Sockets}
       exact ⟨fun driver dev' =>
         ⟨⟨modelOn (modelBack _) driver, reached_between reached driver dev'⟩,
           fun _ _ _ at_ records => crossed_upper at_ records⟩,
-        ih there (reached.tcpTableKept table call) trivial⟩)
-    calls reached table trivial
+        ih (a' := ()) there (reached.tcpTableKept table call) trivial⟩)
+    calls (a := ()) reached table trivial
 
 /-- **`Crossed.upper` for the running stack.** A network the public constructor made, any program
 trace of public calls from it: at every state of the trace, what IP handed up is what TCP and UDP

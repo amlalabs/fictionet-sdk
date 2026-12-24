@@ -81,7 +81,6 @@ def PublicUdpOrdinalPosition.Holds (send : PublicUdpSend) : PublicUdpOrdinalPosi
   | .source e => e.occ.Sends send
   | .ordinary slot _ packet => slot = send.slot ∧ packet.request = send.request ∧
       packet.reportedSource = some (toAddress send.source) ∧ send.check = .Held ∧ (toAddress send.source).zero = false
-  | .bootstrap slot _ => slot = send.slot
 
 /-- Each number's place holds the datagram accepted with it. -/
 def UdpLedgerHolds (accepted : List PublicUdpOrdinalEntry) : Prop :=
