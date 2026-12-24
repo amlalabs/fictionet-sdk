@@ -15,19 +15,19 @@ theorem PublicCall.udpRecvSlice_steps {p : PublicProfile} {before : p.State} {mo
       (ran : sockets.udp_calls.UdpSockets.recv_slice p.udp before.sockets.udp handle out = ok
       (answer, next, filled)) :
     (PublicCall.udpRecvSlice (p := p) (before := before) handle minted out answer next filled ran : PublicCall p
-      before (before.withUdp next)).Steps model := by
+      before (before.withUdp next)).StepsSaw model := by
   have native := native_udp_recv_slice_of_run p.storage.udpLayer
     (reached.udp.carrier.rows.readable p.storage.udpLayer) ran
   cases answer with
   | Ok _ =>
     obtain ⟨_, _, _, _, _, _, _, _, head, popped, rfl, _, _⟩ := native
-    exact .udpTaken rfl reached head popped
+    exact .udpTaken rfl reached head popped fun _ named => named
   | Err why =>
     cases why with
     | Truncated =>
       obtain ⟨_, _, _, _, _, _, _, _, head, _, rfl⟩ := native
-      exact .udpSameRows rfl reached rfl (.of_row_write_same p.storage.udpLayer.rows head.read head.access)
-    | InvalidHandle | WouldBlock => exact .udpNothing rfl reached native.2
+      exact .udpSameRows rfl reached rfl (.of_row_write_same p.storage.udpLayer.rows head.read head.access) rfl
+    | InvalidHandle | WouldBlock => exact .udpNothing rfl reached native.2 rfl
 
 #print axioms PublicCall.udpRecvSlice_steps
 

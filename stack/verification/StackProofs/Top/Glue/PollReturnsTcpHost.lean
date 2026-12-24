@@ -29,12 +29,17 @@ theorem PublicReached.tcpLive {before : p.State} {m : PublicModel p} (reached : 
 
 variable {m : PublicModel p} {one two : p.TcpTable}
 
-theorem TcpTableLive.ran (live : TcpTableLive p m one)
-    (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) one two) : TcpTableLive p m two := by
+theorem TcpTableLive.hostRan (live : TcpTableLive p m one) {opens : Usize → Prop} {now : U64}
+    (ran : ∃ calls, TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.mtu opens false now
+      (tcpAtMtu one.host m.base.mtu) calls (tcpAtMtu two.host m.base.mtu)) : TcpTableLive p m two := by
   obtain ⟨_, _, rel⟩ := live
-  obtain ⟨⟨_, calls⟩, _⟩ := ran
+  obtain ⟨_, calls⟩ := ran
   obtain ⟨_, after⟩ := calls.related rel
   exact ⟨_, _, after⟩
+
+theorem TcpTableLive.ran (live : TcpTableLive p m one)
+    (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) false one two) : TcpTableLive p m two :=
+  live.hostRan ran.1
 
 /-- The same table, or one that differs beside the host. -/
 theorem TcpTableLive.of_host (live : TcpTableLive p m one) (same : two.host = one.host) : TcpTableLive p m two := by
@@ -152,7 +157,7 @@ theorem TcpTableLive.pull_reports (live : TcpTableLive p m one) (now : U64) :
     cases taken with
     | last none_ => exact ⟨_, StackEffect.tcpSockets_pull_reports_iff.mpr (.inl ⟨rfl, none_⟩)⟩
     | more one_ rest => exact ⟨_, StackEffect.tcpSockets_pull_reports_iff.mpr (.inr ⟨rfl, _, one_, rest⟩)⟩
-  exact ⟨pulled, after, ran, live.ran (tcp_pull_reports_ran p.storage.tcpLayer.rows ran)⟩
+  exact ⟨pulled, after, ran, live.hostRan (opens := fun _ => True) (tcp_pull_reports_host_ran ran)⟩
 
 #print axioms TcpTableLive.host_call
 #print axioms TcpTableLive.open_active

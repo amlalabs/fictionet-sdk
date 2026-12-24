@@ -47,7 +47,7 @@ theorem link_ip_resolution
     obtain ⟨token, read, after⟩ := LinkLayerTop.link_rel_resolving linkShape related request
     exact ⟨token, s, read, l, after⟩
   waiting := by
-    intro _ _ _ s next _ _ _ _ _ token _ _ deferred kept _ _ _
+    intro _ _ _ s next _ _ _ _ _ token _ _ _ deferred kept _ _ _
     obtain ⟨log, related⟩ := kept
     exact ⟨s, next, rfl, deferred, log, related.record_waiting token.val⟩
 

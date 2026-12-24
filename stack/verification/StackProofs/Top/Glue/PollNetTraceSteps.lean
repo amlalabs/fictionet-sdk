@@ -73,7 +73,8 @@ import StackProofs.Top.Glue.PollNetTraceStepUdpPeekSlice
 
 /-! # Every public call steps from a reached state to a reached state
 
-One case for each constructor, each with its law from its own file. -/
+One case for each constructor, each with its law from its own file. `public_call_stepsSaw` says of the step that
+the native code of the call made it (`Saw`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -81,51 +82,45 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
-    {model : PublicModel p} (reached : PublicReached p before model) : call.Steps model := by
+/-- Every public call made a step that its native code names. -/
+theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
+    {model : PublicModel p} (reached : PublicReached p before model) : call.StepsSaw model := by
   cases call with
   | poll _ _ _ ran => exact PublicCall.poll_steps reached ran
   | pollIngressSingle _ _ _ ran => exact PublicCall.pollIngressSingle_steps reached ran
   | pollEgress _ _ _ ran => exact PublicCall.pollEgress_steps reached ran
   | pollMaintenance _ _ _ ran => exact PublicCall.pollMaintenance_steps reached ran
-  | syncSockets _ ran =>
-    rcases PublicCall.syncSockets_shows reached ran with ⟨_, _, shown⟩ | ⟨_, _, _, valid, _, _, _, _, there⟩
-    · exact ⟨_, _, shown⟩
-    · exact ⟨_, _, valid, there⟩
-  | pollAt _ _ _ ran => exact (PublicCall.pollAt_steps reached ran).steps
-  | pollDelay _ _ _ ran => exact (PublicCall.pollDelay_steps reached ran).steps
+  | syncSockets _ ran => exact PublicCall.syncSockets_steps reached ran
   | setIpAddrs _ _ _ ran => exact PublicCall.setIpAddrs_steps reached ran
-  | setRoutes _ _ _ ran => exact (PublicCall.setRoutes_steps reached ran).steps
-  | setAnyIp _ _ ran => exact ⟨_, _, (PublicCall.setAnyIp_shows reached ran).choose_spec⟩
-  | joinGroup4 _ _ _ ran => exact ⟨_, _, (PublicCall.joinGroup4_shows reached ran).choose_spec⟩
-  | joinGroup6 _ _ _ ran => exact ⟨_, _, (PublicCall.joinGroup6_shows reached ran).choose_spec⟩
-  | leaveGroup4 _ _ _ ran => exact ⟨_, _, (PublicCall.leaveGroup4_shows reached ran).choose_spec⟩
-  | leaveGroup6 _ _ _ ran => exact ⟨_, _, (PublicCall.leaveGroup6_shows reached ran).choose_spec⟩
-  | setReceiveLimit _ _ ran => exact (PublicCall.setReceiveLimit_steps reached ran).steps
-  | setReassemblyTimeout _ _ _ ran => exact ⟨_, _, (PublicCall.setReassemblyTimeout_shows reached ran).choose_spec⟩
-  | setHardwareAddr _ _ _ ran =>
-    rcases PublicCall.setHardwareAddr_shows reached ran with ⟨_, _, _, _, _, _, shown⟩ | ⟨_, _, _, shown⟩ <;>
-      exact ⟨_, _, shown⟩
-  | learnNeighbour4 _ _ _ _ ran =>
-    obtain ⟨_, _, _, shown, after, _⟩ := PublicCall.learnNeighbour4_shows reached ran
-    exact ⟨_, _, shown, after⟩
-  | drawPort _ _ ran => exact (PublicCall.drawPort_steps reached ran).steps
-  | sourceFor _ _ ran => exact (PublicCall.sourceFor_steps reached ran).steps
-  | directedBroadcast _ _ ran => exact (PublicCall.directedBroadcast_steps reached ran).steps
-  | deviceIpMtu _ ran => exact (PublicCall.deviceIpMtu_steps reached ran).steps
-  | readNow _ ran => exact (PublicCall.readNow_steps reached ran).steps
-  | readAddressing _ ran => exact (PublicCall.readAddressing_steps reached ran).steps
-  | readIpAddrs _ ran => exact (PublicCall.readIpAddrs_steps reached ran).steps
-  | readRoutes _ ran => exact (PublicCall.readRoutes_steps reached ran).steps
-  | readHardwareAddr _ ran => exact (PublicCall.readHardwareAddr_steps reached ran).steps
-  | readMedium _ ran => exact (PublicCall.readMedium_steps reached ran).steps
-  | readReceiveLimit _ ran => exact (PublicCall.readReceiveLimit_steps reached ran).steps
-  | readReassemblyTimeout _ ran => exact (PublicCall.readReassemblyTimeout_steps reached ran).steps
-  | readAnyIp _ ran => exact (PublicCall.readAnyIp_steps reached ran).steps
-  | hasGroup4 _ _ ran => exact (PublicCall.hasGroup4_steps reached ran).steps
-  | hasGroup6 _ _ ran => exact (PublicCall.hasGroup6_steps reached ran).steps
-  | udpMaxSizes _ _ _ _ ran => exact (PublicCall.udpMaxSizes_steps reached ran).steps
-  | addTcp _ _ ran => exact (PublicCall.addTcp_steps reached ran).steps
+  | learnNeighbour4 _ _ _ _ ran => exact PublicCall.learnNeighbour4_steps reached ran
+  | pollAt _ _ _ ran => exact PublicCall.pollAt_steps reached ran
+  | pollDelay _ _ _ ran => exact PublicCall.pollDelay_steps reached ran
+  | setRoutes _ _ _ ran => exact PublicCall.setRoutes_steps reached ran
+  | setAnyIp _ _ ran => exact PublicCall.setAnyIp_steps reached ran
+  | joinGroup4 _ _ _ ran => exact PublicCall.joinGroup4_steps reached ran
+  | joinGroup6 _ _ _ ran => exact PublicCall.joinGroup6_steps reached ran
+  | leaveGroup4 _ _ _ ran => exact PublicCall.leaveGroup4_steps reached ran
+  | leaveGroup6 _ _ _ ran => exact PublicCall.leaveGroup6_steps reached ran
+  | setReceiveLimit _ _ ran => exact PublicCall.setReceiveLimit_steps reached ran
+  | setReassemblyTimeout _ _ _ ran => exact PublicCall.setReassemblyTimeout_steps reached ran
+  | setHardwareAddr _ _ _ ran => exact PublicCall.setHardwareAddr_steps reached ran
+  | drawPort _ _ ran => exact PublicCall.drawPort_steps reached ran
+  | sourceFor _ _ ran => exact PublicCall.sourceFor_steps reached ran
+  | directedBroadcast _ _ ran => exact PublicCall.directedBroadcast_steps reached ran
+  | deviceIpMtu _ ran => exact PublicCall.deviceIpMtu_steps reached ran
+  | readNow _ ran => exact PublicCall.readNow_steps reached ran
+  | readAddressing _ ran => exact PublicCall.readAddressing_steps reached ran
+  | readIpAddrs _ ran => exact PublicCall.readIpAddrs_steps reached ran
+  | readRoutes _ ran => exact PublicCall.readRoutes_steps reached ran
+  | readHardwareAddr _ ran => exact PublicCall.readHardwareAddr_steps reached ran
+  | readMedium _ ran => exact PublicCall.readMedium_steps reached ran
+  | readReceiveLimit _ ran => exact PublicCall.readReceiveLimit_steps reached ran
+  | readReassemblyTimeout _ ran => exact PublicCall.readReassemblyTimeout_steps reached ran
+  | readAnyIp _ ran => exact PublicCall.readAnyIp_steps reached ran
+  | hasGroup4 _ _ ran => exact PublicCall.hasGroup4_steps reached ran
+  | hasGroup6 _ _ ran => exact PublicCall.hasGroup6_steps reached ran
+  | udpMaxSizes _ _ _ _ ran => exact PublicCall.udpMaxSizes_steps reached ran
+  | addTcp _ _ ran => exact PublicCall.addTcp_steps reached ran
   | removeTcp _ _ _ _ ran => exact PublicCall.removeTcp_steps reached ran
   | releaseTcp _ _ _ _ ran => exact PublicCall.releaseTcp_steps reached ran
   | accept _ _ _ _ _ ran => exact PublicCall.accept_steps reached ran
@@ -134,24 +129,24 @@ theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : P
   | setTcpOptions _ _ _ _ _ ran => exact PublicCall.setTcpOptions_steps reached ran
   | closeTcp _ _ _ _ ran => exact PublicCall.closeTcp_steps reached ran
   | abortTcp _ _ _ _ ran => exact PublicCall.abortTcp_steps reached ran
-  | takeTcpIcmpError _ _ _ _ ran => exact (PublicCall.takeTcpIcmpError_steps reached ran).steps
-  | takeAbandoned _ _ _ _ ran => exact (PublicCall.takeAbandoned_steps reached ran).steps
+  | takeTcpIcmpError _ _ _ _ ran => exact PublicCall.takeTcpIcmpError_steps reached ran
+  | takeAbandoned _ _ _ _ ran => exact PublicCall.takeAbandoned_steps reached ran
   | tcpSendSlice _ _ _ _ _ ran => exact PublicCall.tcpSendSlice_steps reached ran
   | tcpSendRoom _ _ _ _ _ ran length => exact PublicCall.tcpSendRoom_steps reached ran length
   | tcpSendWritten _ _ _ _ _ ran => exact PublicCall.tcpSendWritten_steps reached ran
   | tcpRecvSlice _ _ _ _ _ _ ran => exact PublicCall.tcpRecvSlice_steps reached ran
-  | tcpConsume _ _ _ _ _ ran => exact (PublicCall.tcpConsume_steps reached ran).steps
-  | tcpStatus _ _ _ ran => exact (PublicCall.tcpStatus_steps reached ran).steps
-  | tcpOptions _ _ _ ran => exact (PublicCall.tcpOptions_steps reached ran).steps
-  | tcpReadable _ _ _ ran => exact (PublicCall.tcpReadable_steps reached ran).steps
-  | tcpPeek _ _ _ _ ran => exact (PublicCall.tcpPeek_steps reached ran).steps
-  | tcpPeekSlice _ _ _ _ _ ran => exact (PublicCall.tcpPeekSlice_steps reached ran).steps
+  | tcpConsume _ _ _ _ _ ran => exact PublicCall.tcpConsume_steps reached ran
+  | tcpStatus _ _ _ ran => exact PublicCall.tcpStatus_steps reached ran
+  | tcpOptions _ _ _ ran => exact PublicCall.tcpOptions_steps reached ran
+  | tcpReadable _ _ _ ran => exact PublicCall.tcpReadable_steps reached ran
+  | tcpPeek _ _ _ _ ran => exact PublicCall.tcpPeek_steps reached ran
+  | tcpPeekSlice _ _ _ _ _ ran => exact PublicCall.tcpPeekSlice_steps reached ran
   | addUdp _ _ ran => exact PublicCall.addUdp_steps reached ran
   | removeUdp _ _ _ _ ran => exact PublicCall.removeUdp_steps reached ran
   | closeUdp _ _ _ _ ran => exact PublicCall.closeUdp_steps reached ran
   | bindUdp _ _ _ _ _ ran => exact PublicCall.bindUdp_steps reached ran
-  | setUdpOptions _ _ _ _ _ ran => exact (PublicCall.setUdpOptions_steps reached ran).steps
-  | takeUdpError _ _ _ _ ran => exact (PublicCall.takeUdpError_steps reached ran).steps
+  | setUdpOptions _ _ _ _ _ ran => exact PublicCall.setUdpOptions_steps reached ran
+  | takeUdpError _ _ _ _ ran => exact PublicCall.takeUdpError_steps reached ran
   | permitBootstrap _ _ _ _ ran => exact PublicCall.permitBootstrap_steps reached ran
   | endBootstrap _ _ _ _ ran => exact PublicCall.endBootstrap_steps reached ran
   | udpSendSlice _ _ _ _ _ _ ran => exact PublicCall.udpSendSlice_steps reached ran
@@ -159,9 +154,14 @@ theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : P
   | udpSendWritten _ _ _ _ ran => exact PublicCall.udpSendWritten_steps reached ran
   | udpRecv _ _ _ _ ran => exact PublicCall.udpRecv_steps reached ran
   | udpRecvSlice _ _ _ _ _ _ ran => exact PublicCall.udpRecvSlice_steps reached ran
-  | udpStatus _ _ _ ran => exact (PublicCall.udpStatus_steps reached ran).steps
-  | udpOptions _ _ _ ran => exact (PublicCall.udpOptions_steps reached ran).steps
-  | udpPeek _ _ _ ran => exact (PublicCall.udpPeek_steps reached ran).steps
-  | udpPeekSlice _ _ _ _ _ ran => exact (PublicCall.udpPeekSlice_steps reached ran).steps
+  | udpStatus _ _ _ ran => exact PublicCall.udpStatus_steps reached ran
+  | udpOptions _ _ _ ran => exact PublicCall.udpOptions_steps reached ran
+  | udpPeek _ _ _ ran => exact PublicCall.udpPeek_steps reached ran
+  | udpPeekSlice _ _ _ _ _ ran => exact PublicCall.udpPeekSlice_steps reached ran
+
+/-- Every public call has a step. -/
+theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
+    {model : PublicModel p} (reached : PublicReached p before model) : call.Steps model :=
+  (public_call_stepsSaw call reached).steps
 
 end StackGlue.Poll

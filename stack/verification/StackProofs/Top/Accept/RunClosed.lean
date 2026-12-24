@@ -13,10 +13,9 @@ added and what the program was told. `ClosedMeetsRfc` names each of them:
 * the offsets: `codeOffsets`, and the settings: `MadeAsRun` in place of `MadeAsAsked`
   (RunSettings.lean, part 1). The settings are bound before the calls.
 
-THE RECORDS: `RunFrom` takes at each call the step the call's native code made (`PublicCall.Saw`). That
-is stated only for the calls that call no layer; for every other call `Saw` has no case yet, so
-`ClosedMeetsRfc` as it stands here cannot be proved for a trace that holds one. RunRecords.lean says
-what is fixed and what is not.
+THE RECORDS: `RunFrom` takes at each call the step the call's native code made (`PublicCall.Saw`). Every
+public call has a case there. After a host call on TCP the steps of TCP's own log are still free, and
+the step of a poll, of a bind, of a queued datagram and of three settings is not one. RunRecords.lean says what is fixed and what is not.
 
 STILL UNDER AN EXISTS here: the settings `s` and the list `steps` (one by `MadeAsRun.one` and
 `StepsOf.unique`), and inside `RunFrom` the UDP items of a call (one by `UdpItemsOf.unique`) and

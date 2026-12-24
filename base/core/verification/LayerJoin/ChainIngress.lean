@@ -661,7 +661,7 @@ structure JoinResolution (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
     lo.LayerInst.resolving_v6 l q = ok (o, l') ∧
       I₁ l' (h ++ o.toList.map fun t => Ev.resolving t.val)
   waiting : ∀ {l l' h u u' k now u₀ k₀ hd} (t : U64), I₁ l h →
-    lo.LayerInst.resolving_v6 l hd.requested = ok (some t, l') →
+    lo.LayerInst.resolving_v6 l hd.requested = ok (some t, l') → okT now →
     up.LayerInst.deferred u now = ok u' →
     I₂ u' (k ++ [Ev.deferred (callTime now)]) →
     I₂ u₀ k₀ → up.LayerInst.prepare u₀ now = ok (some hd, u) → I₂ u k → ∃ w d,
@@ -682,7 +682,7 @@ theorem JoinResolution.defaults
   takeFailed := fun {l h} i => ⟨none, l, noFailure l, by simpa using i⟩
   failed := fun {_ _ _ u k now} t _ _ _ i => ⟨u, failedNoOp u now t, failedKept _ i⟩
   resolving := fun {l h} q i => ⟨none, l, noResolution l q, by simpa using i⟩
-  waiting := fun {l l' h u u' k now _ _ hd} t _ e _ _ _ _ _ => by
+  waiting := fun {l l' h u u' k now _ _ hd} t _ e _ _ _ _ _ _ => by
     rw [noResolution l hd.requested] at e
     simp at e
 

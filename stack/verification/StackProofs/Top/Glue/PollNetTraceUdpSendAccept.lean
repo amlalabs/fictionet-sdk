@@ -27,11 +27,11 @@ open PublicObservation
 
 variable (run : List RetainedUdpEvent) (added : PublicUdpLog)
 
-private theorem seen_udp : udpSteps (udpSendSeen (p := p) run added) = run ∧
+theorem udpSendSeen_udp : udpSteps (udpSendSeen (p := p) run added) = run ∧
     udps (udpSendSeen (p := p) run added) = added := by
   constructor <;> simp [udpSendSeen, udpSteps, udps, List.filterMap_map]
 
-private theorem seen_others : linkSteps (udpSendSeen (p := p) run added) = [] ∧
+theorem udpSendSeen_others : linkSteps (udpSendSeen (p := p) run added) = [] ∧
     links (udpSendSeen (p := p) run added) = [] ∧ ipSteps (udpSendSeen (p := p) run added) = [] ∧
     ips (udpSendSeen (p := p) run added) = [] ∧ tcpSteps (udpSendSeen (p := p) run added) = [] ∧
     tcps (udpSendSeen (p := p) run added) = [] ∧ udpEnds (udpSendSeen (p := p) run added) = [] ∧
@@ -102,8 +102,18 @@ private theorem send_items_finish {items : List PublicUdpHistoryItem} {packet : 
     simp only [publicUdpReadySendItems, List.mem_cons, List.not_mem_nil, or_false] at here
     rcases here with rfl | rfl <;> rfl
 
+/-- The model after the datagram `s` was queued, last on its row, at `pos`. -/
+abbrev PublicModel.udpQueued (model : PublicModel p) (s : PublicUdpSend) (pos : Nat) (run : List RetainedUdpEvent)
+    (added : PublicUdpLog) (queue : PublicUdpOrdinalPosition) : PublicModel p :=
+  { model with
+    udp := { model.udp with
+      ordinary := model.udp.ordinary ++ run
+      log := model.udp.log ++ added
+      entries := model.udp.entries ++ queue.sourceEntry.toList }
+    accepted := model.accepted ++ [publicUdpOrdinalBirth s pos queue] }
+
 /-- A call on the UDP table that queued the datagram `s` last on its row, at `pos`. -/
-theorem PublicCall.Steps.udpAccepted {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}
+theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     (table : UdpSocketOccupiedTable p.udp next model.base.udpRows) (rooms : UdpRoomsMade p.udp next)
     (slot : next.udp.send_error = before.sockets.udp.udp.send_error ∧
@@ -114,7 +124,9 @@ theorem PublicCall.Steps.udpAccepted {next : p.UdpTable} {call : PublicCall p be
       ∃ run added queue, UdpSendAccepted p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
         model.base.udpFacts model.base.udpRows next.udp model.udp s pos tagged run added queue)
     (ip : call.IpSteps [] := by exact rfl) :
-    call.Steps model := by
+    ∃ run added queue, UdpSendEvents s added ∧ queue.Holds s ∧
+      call.Valid p model (model.udpQueued s pos run added queue) (udpSendSeen run added) ∧
+      PublicReached p (before.withUdp next) (model.udpQueued s pos run added queue) := by
   obtain ⟨⟨⟨logged, _⟩, _, _, _⟩, ⟨q, tagged, st, ordinals⟩, ledger, _⟩ := reached.udp
   obtain ⟨run, added, queue, events, _, _, holds, q', st'⟩ := accepted q tagged st
   let history : PublicSourceHistory := { model.udp with
@@ -137,14 +149,13 @@ theorem PublicCall.Steps.udpAccepted {next : p.UdpTable} {call : PublicCall p be
     obtain ⟨e, here, rest⟩ := logged i hop some_
     exact ⟨e, List.mem_append_left _ here, rest⟩
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, none_, read, over⟩ :=
-    seen_others (p := p) run added
-  refine ⟨{ model with udp := history, accepted := model.accepted ++ [publicUdpOrdinalBirth s pos queue] },
-    udpSendSeen run added, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
+    udpSendSeen_others (p := p) run added
+  refine ⟨run, added, queue, events, holds, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
       (by rw [List.map_append]; exact List.prefix_append ..) ?_ ?_ ?_ ?_,
     ⟨{ reached.lower with }, reached.tcp,
       ⟨rows.carrier table aligned.source_positions, ⟨q', _, st', aligned⟩,
         ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept slot).born _⟩, rooms⟩, ?_, reached.synced⟩⟩
-  · obtain ⟨udpSteps, udps⟩ := seen_udp (p := p) run added
+  · obtain ⟨udpSteps, udps⟩ := udpSendSeen_udp (p := p) run added
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       history]
   · rw [links, deviceFrames]; rfl
@@ -175,6 +186,6 @@ theorem PublicReached.udpRowsPlain {p : PublicProfile} {state : p.State} {model 
   · exact ⟨.inl checks.1, plain checks.2⟩
 
 #print axioms PublicReached.udpRowsPlain
-#print axioms PublicCall.Steps.udpAccepted
+#print axioms PublicReached.udpAccepted
 
 end StackGlue.Poll

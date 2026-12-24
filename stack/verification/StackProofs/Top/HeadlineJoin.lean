@@ -223,11 +223,11 @@ theorem iface_reach_joined_real
       exact ⟨next, run, log, kept⟩
     · intro _ _ _ _ _ now token _ _ _ related
       exact UdpLayerTop.udp_resolution_failed udpRows now token related
-    · intro _ _ _ _ _ _ _ _ _ _ token _ _ before prepare ready defer
+    · intro _ _ _ _ _ _ _ _ _ _ token _ _ _ before prepare ready defer
       rw [quietRel] at before ready ⊢
       exact TcpLayerTop.closed_waiting_from_ready cfgOf secret tolPpm tcpCfg hTcpRows hTcpClock
         token before prepare ready defer
-    · intro _ _ _ _ _ _ _ _ _ _ token _ receipt before prepare ready _
+    · intro _ _ _ _ _ _ _ _ _ _ token _ receipt _ before prepare ready _
       exact udp_waiting_on_link_ip ipMem linkTold (ipLearns ipMem) hUM hURows token receipt before prepare ready
   obtain ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, -, -, -, -, j, jp⟩ :=
     iface_reach_joined_recorded m₁ m₂ m₃ m₄ (chainInv_handsOff hand₁ hand₂)
@@ -631,11 +631,11 @@ theorem iface_reach_joined_open_api
       exact TcpLayerTopJoin.tcp_resolution_failed now token nonzero related
     · intro _ _ _ _ _ now token _ _ _ related
       exact UdpLayerTop.udp_resolution_failed udpRows now token related
-    · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepare ready _
+    · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepare ready _
       have nonzero := (link_ip_resolution_token ipMem linkTold (ipLearns ipMem) hd.requested receipt).1
       exact TcpLayerTopJoin.tcp_resolution_waiting TcpLayerTopJoin.tcp_prepare_keeps
         token nonzero before prepare ready
-    · intro _ _ _ _ _ _ _ _ _ _ token _ receipt before prepare ready _
+    · intro _ _ _ _ _ _ _ _ _ _ token _ receipt _ before prepare ready _
       exact udp_waiting_on_link_ip ipMem linkTold (ipLearns ipMem) hUM hURows token receipt before prepare ready
   obtain ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, -, -, -, -, j, jp⟩ :=
     iface_reach_joined_recorded m₁ m₂ m₃ m₄ (chainInv_handsOff hand₁ hand₂)

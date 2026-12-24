@@ -123,16 +123,21 @@ theorem PollLive.sweep {s : p.State} (live : PollLive b s) : ∃ swept next,
     sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp s.sockets = ok (swept, next) ∧ PollLive b (s.withSockets next) := by
   obtain ⟨m, base, reached, synced⟩ := live
   obtain ⟨swept, next, run⟩ := sweep_returns p reached.pollTables
-  exact ⟨swept, next, run, live_after base (public_poll_step_laws p |>.sweep run m reached synced)⟩
+  obtain ⟨after, same, there, mtu⟩ := public_swept_reached run reached synced
+  exact ⟨swept, next, run, after, same.trans base, there, mtu⟩
 
 theorem PollLive.finish {s : p.State} (live : PollLive b s) (tick : U64) : ∃ swept next,
     sockets.upper.SocketSet.finish_poll p.tcp p.udp s.sockets tick = ok (swept, next) ∧ PollLive b (s.withSockets next) := by
   obtain ⟨m, base, reached, synced⟩ := live
   obtain ⟨swept, next, run⟩ := sweep_returns p (ss := { s.sockets with tcp := { s.sockets.tcp with now := tick } })
     ⟨reached.pollTables.tcp.of_host rfl, reached.pollTables.udp⟩
+  have clocked : PublicPollAt p (s.withSockets { s.sockets with tcp := { s.sockets.tcp with now := tick } }) m :=
+    reached.clocked tick
+  obtain ⟨after, same, there, mtu⟩ := public_swept_reached
+    (before := s.withSockets { s.sockets with tcp := { s.sockets.tcp with now := tick } }) run clocked synced
   have run : sockets.upper.SocketSet.finish_poll p.tcp p.udp s.sockets tick = ok (swept, next) := by
     unfold sockets.upper.SocketSet.finish_poll; exact run
-  exact ⟨swept, next, run, live_after base (public_poll_step_laws p |>.finishPoll run m reached synced)⟩
+  exact ⟨swept, next, run, after, same.trans base, there, mtu⟩
 
 /-- The octets all UDP sockets hold. -/
 theorem PollLive.rx_total {s : p.State} (live : PollLive b s) :

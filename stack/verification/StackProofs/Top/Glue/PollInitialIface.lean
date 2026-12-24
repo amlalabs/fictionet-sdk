@@ -142,7 +142,7 @@ theorem link_advanced_driven_and_inv
           linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) start
       obtain ⟨_, hRel1, _, _⟩ := LinkDriven.advance_keeps_bare initMs hRel0
       obtain ⟨q, _, _, hInv⟩ := hRel1
-      exact Or.inr ⟨_, q, hInv⟩
+      exact Or.inr ⟨_, q, hInv.to_ahead⟩
     | Ethernet =>
       have h1280 : 1280 ≤ deviceMtu.val := by
         rcases hCase with hImp | hGe

@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollConfigureLinkReplay
 import StackProofs.Top.Glue.PollEntryRoutesFactor
-import LinkLayer.Top.Form.BareIp.Rel
+import LinkLayer.Top.Form.BareIp.ClockRel
 
 /-! # `Stack.configure` on a bare IP Link
 
@@ -18,24 +18,30 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private theorem bareIpConfigRel_address4 {c₀ : _root_.Link.Calls.Config} {h₁ : LinkCrossed} {clock : U64}
+/-- The log of `link` is at `time`, and the link's own clock at `clock`. -/
+private abbrev Logged (c₀ : _root_.Link.Calls.Config) (time : Nat) (h : LinkCrossed) (clock : U64)
+    (link : StackDriven.LinkState) (events : List LinkConfigEv) : Prop :=
+  BareIpClockRel c₀ link time events h ∧ link.now = clock
+
+private theorem bareIpConfigRel_address4 {c₀ : _root_.Link.Calls.Config} {h₁ : LinkCrossed} {clock : U64} {time : Nat}
     {link : StackDriven.LinkState} {events : List LinkConfigEv}
     (request : fictionet_interface_packets.Address4Request)
-    (rel : BareIpConfigRel c₀ link events h₁ ∧ link.now = clock) :
+    (rel : Logged c₀ time h₁ clock link events) :
     ∃ next more, Link.address4 StackEffect.Tx.linkMem link request = ok next ∧
-      (BareIpConfigRel c₀ next (events ++ more) h₁ ∧ next.now = clock) ∧ linkRequests6 more = [] := by
+      Logged c₀ time h₁ clock next (events ++ more) ∧ linkRequests6 more = [] := by
   obtain ⟨next, run, after, same⟩ := rel.1.address4_step request
   exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, rfl⟩
 
-private theorem bareIpConfigRel_request6 {c₀ : _root_.Link.Calls.Config} {h₁ : LinkCrossed} {clock now : U64}
+private theorem bareIpConfigRel_request6 {c₀ : _root_.Link.Calls.Config} {h₁ : LinkCrossed}
+    {clock now : U64} {time : Nat}
     {link : StackDriven.LinkState} {events : List LinkConfigEv}
     (request : fictionet_interface_packets.AddressRequest)
-    (rel : BareIpConfigRel c₀ link events h₁ ∧ link.now = clock) :
+    (rel : Logged c₀ time h₁ clock link events) :
     ∃ next more, discovery.Link.request StackEffect.Tx.linkMem link now request = ok next ∧
-      (BareIpConfigRel c₀ next (events ++ more) h₁ ∧ next.now = clock) ∧
-        linkRequests6 more = [(clock.val, readAddressRequest request)] := by
+      Logged c₀ time h₁ clock next (events ++ more) ∧
+        linkRequests6 more = [(time, readAddressRequest request)] := by
   obtain ⟨next, _, _, run, after, same⟩ := rel.1.request6_step now request
-  exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, by rw [rel.2]; rfl⟩
+  exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, rfl⟩
 
 theorem configure_loop0_preserves_bareIpConfigRel {c₀ : _root_.Link.Calls.Config}
     {link : StackDriven.LinkState} {kept : Usize} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
@@ -44,8 +50,8 @@ theorem configure_loop0_preserves_bareIpConfigRel {c₀ : _root_.Link.Calls.Conf
     ∃ es₁, BareIpConfigRel c₀ (unpackLoop0 t) (g₁ ++ es₁) h₁ ∧
       (unpackLoop0 t).now = link.now := by
   obtain ⟨es₁, ⟨rel, clock⟩, _⟩ := (configure_loop0_calls run).replay
-    (Rel := fun s l => BareIpConfigRel c₀ s l h₁ ∧ s.now = link.now) bareIpConfigRel_address4 ⟨hrel, rfl⟩
-  exact ⟨es₁, rel, clock⟩
+    (Rel := Logged c₀ ((linkConfigRfc c₀).latest g₁) h₁ link.now) bareIpConfigRel_address4 ⟨⟨hrel, rfl⟩, rfl⟩
+  exact ⟨es₁, rel.rel, clock⟩
 
 theorem configure_loop1_preserves_bareIpConfigRel {R MB : Usize} {c₀ : _root_.Link.Calls.Config}
     {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
@@ -57,8 +63,8 @@ theorem configure_loop1_preserves_bareIpConfigRel {R MB : Usize} {c₀ : _root_.
     (hrel : BareIpConfigRel c₀ link g₁ h₁) :
     ∃ es₁, BareIpConfigRel c₀ link' (g₁ ++ es₁) h₁ ∧ link'.now = link.now := by
   obtain ⟨es₁, ⟨rel, clock⟩, _⟩ := (configure_loop1_calls run).replay
-    (Rel := fun s l => BareIpConfigRel c₀ s l h₁ ∧ s.now = link.now) bareIpConfigRel_address4 ⟨hrel, rfl⟩
-  exact ⟨es₁, rel, clock⟩
+    (Rel := Logged c₀ ((linkConfigRfc c₀).latest g₁) h₁ link.now) bareIpConfigRel_address4 ⟨⟨hrel, rfl⟩, rfl⟩
+  exact ⟨es₁, rel.rel, clock⟩
 
 /-- The withdrawals keep the relation, one request event for each. -/
 theorem ConfigureWithdrawals.bareIpConfigRel {c₀ : _root_.Link.Calls.Config}
@@ -66,10 +72,11 @@ theorem ConfigureWithdrawals.bareIpConfigRel {c₀ : _root_.Link.Calls.Config}
     {gone : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out) (hrel : BareIpConfigRel c₀ link g₁ h₁) :
     ∃ es₁, BareIpConfigRel c₀ out (g₁ ++ es₁) h₁ ∧ out.now = link.now ∧
-      linkRequests6 es₁ = withdrawals6 link.now gone := by
-  obtain ⟨es₁, ⟨rel, clock⟩, requests⟩ := calls.replay (time := link.now)
-    (Rel := fun s l => BareIpConfigRel c₀ s l h₁ ∧ s.now = link.now) (fun _ => bareIpConfigRel_request6 _) ⟨hrel, rfl⟩
-  exact ⟨es₁, rel, clock, requests⟩
+      linkRequests6 es₁ = withdrawals6 ((linkConfigRfc c₀).latest g₁) gone := by
+  obtain ⟨es₁, ⟨rel, clock⟩, requests⟩ := calls.replay
+    (Rel := Logged c₀ ((linkConfigRfc c₀).latest g₁) h₁ link.now) (fun _ => bareIpConfigRel_request6 _)
+    ⟨⟨hrel, rfl⟩, rfl⟩
+  exact ⟨es₁, rel.rel, clock, requests⟩
 
 /-- The installs keep the relation, one request event for each, at any clock. -/
 theorem ConfigureInstalls.bareIpConfigRel {c₀ : _root_.Link.Calls.Config}
@@ -77,10 +84,11 @@ theorem ConfigureInstalls.bareIpConfigRel {c₀ : _root_.Link.Calls.Config}
     {added : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : ConfigureInstalls addrs6 now len6 link j added out) (hrel : BareIpConfigRel c₀ link g₁ h₁) :
     ∃ es₁, BareIpConfigRel c₀ out (g₁ ++ es₁) h₁ ∧ out.now = link.now ∧
-      linkRequests6 es₁ = installs6 link.now added := by
-  obtain ⟨es₁, ⟨rel, clock⟩, requests⟩ := calls.replay (time := link.now)
-    (Rel := fun s l => BareIpConfigRel c₀ s l h₁ ∧ s.now = link.now) (fun _ => bareIpConfigRel_request6 _) ⟨hrel, rfl⟩
-  exact ⟨es₁, rel, clock, requests⟩
+      linkRequests6 es₁ = installs6 ((linkConfigRfc c₀).latest g₁) added := by
+  obtain ⟨es₁, ⟨rel, clock⟩, requests⟩ := calls.replay
+    (Rel := Logged c₀ ((linkConfigRfc c₀).latest g₁) h₁ link.now) (fun _ => bareIpConfigRel_request6 _)
+    ⟨⟨hrel, rfl⟩, rfl⟩
+  exact ⟨es₁, rel.rel, clock, requests⟩
 
 /-- Replay `Stack.configure_loop2`, the withdrawals, on the returned tuple. -/
 theorem configure_loop2_preserves_bareIpConfigRel {c₀ : _root_.Link.Calls.Config}
@@ -114,20 +122,21 @@ theorem NativeStackConfigureStages.LinkCalls.bareIpConfigRel {R MB : Usize}
     {gone added : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : stages.LinkCalls gone added) (hrel : BareIpConfigRel c₀ self.link g₁ h₁) :
     ∃ es₁, BareIpConfigRel c₀ out.link (g₁ ++ es₁) h₁ ∧
-      linkRequests6 es₁ = withdrawals6 self.link.now gone ++ installs6 self.link.now added ∧
+      linkRequests6 es₁ =
+        withdrawals6 ((linkConfigRfc c₀).latest g₁) gone ++ installs6 ((linkConfigRfc c₀).latest g₁) added ∧
       out.link.now = self.link.now := by
-  obtain ⟨one, ⟨rel, clock⟩, withdrawn⟩ := calls.replay_withdrawn (time := self.link.now)
-    (Rel := fun s l => BareIpConfigRel c₀ s l h₁ ∧ s.now = self.link.now)
+  obtain ⟨one, ⟨rel, _⟩, withdrawn⟩ := calls.replay_withdrawn
+    (Rel := Logged c₀ ((linkConfigRfc c₀).latest g₁) h₁ self.link.now)
     bareIpConfigRel_address4
     (fun addresses rel => by
       obtain ⟨next, run, after, same⟩ := rel.1.set_ipv4_broadcasts_step addresses
       exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, rfl⟩)
-    (fun _ => bareIpConfigRel_request6 _) ⟨hrel, rfl⟩
-  obtain ⟨two, rel, _, installed⟩ := calls.installs.bareIpConfigRel rel
-  rw [clock] at installed
+    (fun _ => bareIpConfigRel_request6 _) ⟨⟨hrel, rfl⟩, rfl⟩
+  obtain ⟨two, after, _, installed⟩ := calls.installs.bareIpConfigRel rel.rel
+  rw [rel.clock] at installed
   refine ⟨one ++ two, ?_, by rw [linkRequests6_append, withdrawn, installed], stages.linkStable.2.1⟩
   rw [stages.returned_layers.1]
-  simpa [List.append_assoc] using rel
+  simpa [List.append_assoc] using after
 
 /-- Replay the full 5-stage Link half of native `Stack.configure` into
 `BareIpConfigRel c₀` with **zero clock premise**, exposing unchanged `now`,

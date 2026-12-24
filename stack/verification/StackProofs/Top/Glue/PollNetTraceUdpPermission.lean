@@ -40,6 +40,16 @@ theorem UdpSocketOccupiedTable.rewritten {UM UE U P Rows Addr : Type} {udp : soc
     obtain ⟨old, was, same_⟩ := rows i sock now
     rw [same_]; exact empty old was
 
+/-- The model after a call that adds `run` and `items` and rewrites every queued entry by `g`. -/
+abbrev PublicModel.udpRewritten (model : PublicModel p) (run : List RetainedUdpEvent)
+    (items : List UdpPullHistoryItem) (g : PublicSourceEntry → PublicSourceEntry) : PublicModel p :=
+  { model with
+    udp := { model.udp with
+      ordinary := model.udp.ordinary ++ run
+      log := model.udp.log ++ items.map fun item => PublicUdpEvent.model (PublicUdpHistoryItem.layerEvent item)
+      entries := model.udp.entries.map g }
+    accepted := model.accepted.map (PublicUdpOrdinalEntry.mapSource g) }
+
 /-- `PublicReached.udpRan` for a call that rewrites entries of the history by `g`. -/
 theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached p before model)
     {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem} (host : UdpHostItems items)
@@ -56,8 +66,9 @@ theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached 
         (model.udp.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q' tagged (model.udp.entries.map g)
         model.udp.lookups model.udp.refusal)
     (passes : UdpFinishNothing items) :
-    ∃ after seen, (∀ {state : p.State} (call : PublicCall p before state), call.DeviceCalls [] → call.IpSteps [] →
-        call.Valid p model after seen) ∧ PublicReached p (before.withUdp next) after := by
+    (∀ {state : p.State} (call : PublicCall p before state), call.DeviceCalls [] → call.IpSteps [] →
+        call.Valid p model (model.udpRewritten run items g) (udpRanSeen run items)) ∧
+      PublicReached p (before.withUdp next) (model.udpRewritten run items g) := by
   let items' : PublicUdpLog := items.map fun item => .model (PublicUdpHistoryItem.layerEvent item)
   let history : PublicSourceHistory := { model.udp with
     ordinary := model.udp.ordinary ++ run, log := model.udp.log ++ items', entries := model.udp.entries.map g }
@@ -77,6 +88,9 @@ theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached 
   obtain ⟨q', st'⟩ := moved q tagged st
   rw [← log] at st₀' st'
   let accepted := model.accepted.map (PublicUdpOrdinalEntry.mapSource g)
+  change (∀ {state : p.State} (call : PublicCall p before state), call.DeviceCalls [] → call.IpSteps [] →
+      call.Valid p model { model with udp := history, accepted := accepted } (udpRanSeen run items)) ∧
+    PublicReached p (before.withUdp next) { model with udp := history, accepted := accepted }
   have ordinals' : PublicUdpOrdinalAlignment accepted history tagged := ordinals.of_source_map g rfl rfl sends
   have numbers : accepted.map (·.accepted) = model.accepted.map (·.accepted) ++ [] := by
     rw [List.append_nil, List.map_map]; rfl
@@ -84,7 +98,7 @@ theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached 
       { before.sockets with udp := next } := ⟨by rw [lookups]; exact logged.map g keeps, _, tagged₀, st₀'⟩
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, none_, read, over⟩ :=
     udpRan_seen_others (p := p) run items
-  refine ⟨{ model with udp := history, accepted := accepted }, udpRanSeen run items, fun call device ip =>
+  refine ⟨fun call device ip =>
     .stepless ?_ (none_ ▸ device) ip rfl rfl rfl ⟨[], numbers.symm⟩ ?_ ?_ ?_ ?_,
     ⟨{ reached.lower with }, reached.tcp, ⟨rows.carrier table ordinals'.source_positions,
       ⟨q', tagged, st', ordinals'⟩, ledger.imp fun owing held => ⟨held.1.map _ (PublicUdpOrdinalEntry.mapSource_stays

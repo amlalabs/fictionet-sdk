@@ -1,25 +1,11 @@
 import StackProofs.Top.Glue.PollNetTraceStepQuietCalls
-import StackProofs.Top.Glue.PollNetTraceStepSetIpAddrsShows
-import StackProofs.Top.Glue.PollNetTraceStepPollQuiet
-import StackProofs.Top.Glue.PollNetTraceStepSyncSockets
-import StackProofs.Top.Glue.PollNetTraceStepSetAnyIp
-import StackProofs.Top.Glue.PollNetTraceStepJoinGroup4
-import StackProofs.Top.Glue.PollNetTraceStepJoinGroup6
-import StackProofs.Top.Glue.PollNetTraceStepLeaveGroup4
-import StackProofs.Top.Glue.PollNetTraceStepLeaveGroup6
-import StackProofs.Top.Glue.PollNetTraceStepSetReassemblyTimeout
-import StackProofs.Top.Glue.PollNetTraceStepSetHardwareAddr
-import StackProofs.Top.Glue.PollNetTraceStepLearnNeighbour4
+import StackProofs.Top.Glue.PollNetTraceSteps
 
 /-! # What each public call logs at Link and at IP, in one statement
 
-Every public call has a law that says what it added to Link's log and to IP's log: the four polls
-(`poll_shows` and the three beside it), `setIpAddrs_shows`, the nine calls that set one thing, and the
-fifty-eight that log nothing there (`quiet_shows_no_lower`). `PublicCall.LowerShown` is what those laws
-say, call by call, and `PublicCall.lower_shown` is one step of the model for any call from a reached
-state that shows it.
-
-The step is the law's: nothing here says that every valid step of the model shows the same. -/
+`PublicCall.LowerShown` is what each public call adds to Link's log and to IP's log: what the law of the four
+polls says (`PublicPollQuiet`), of `setIpAddrs`, of each of the nine calls that set one thing, and that every
+other call logs nothing there. `PublicCall.Saw.lowerShown`: the step the native code of a call made shows it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open LinkLayerState
@@ -74,60 +60,56 @@ theorem setAddressEv_reads (station : Std.Array U8 6#usize)
   ⟨_, rfl, macOf_toList station,
     (_root_.Link.Calls.linkMacOrDefault_eq_of_individual station (station_individual valid)).symm⟩
 
-/-- **Every public call, from a reached state,** has a step of the model that shows what its law says of
-Link's log and of IP's. -/
-theorem PublicCall.lower_shown {before after : p.State} (call : PublicCall p before after) {model : PublicModel p}
-    (reached : PublicReached p before model) :
-    ∃ next seen, call.Valid p model next seen ∧ PublicReached p after next ∧ call.LowerShown seen := by
+/-- **The step the native code of a call made** shows what the law of the call says of Link's log and of
+IP's. -/
+theorem PublicCall.Saw.lowerShown {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
+    {seen : List (PublicObservation p)} (saw : call.Saw m next seen) : call.LowerShown seen := by
+  have set (noPoll : call.isPoll = false) (tcp : ∀ calls, ¬ call.TcpCallsOf calls)
+      (udp : ∀ record, ¬ call.UdpCallsOf m record) (made : ¬ call.UdpMadeOf m next seen) :
+      (seen = [] ∧ ∀ next shown, ¬ call.SettingOf m next shown) ∨ call.SettingOf m next seen := by
+    rcases saw.cases noPoll with ⟨_, none_, _, _, no⟩ | ⟨calls, _, named, _⟩ | ⟨record, named, _⟩ | set | sent
+    · exact .inl ⟨none_, no⟩
+    · exact (tcp calls named).elim
+    · exact (udp record named).elim
+    · exact .inr set
+    · exact (made sent).elim
   cases call with
-  | poll _ _ _ ran => exact PublicCall.poll_shows reached ran
-  | pollEgress _ _ _ ran => exact PublicCall.pollEgress_shows reached ran
-  | pollIngressSingle _ _ _ ran => exact PublicCall.pollIngressSingle_shows reached ran
-  | pollMaintenance _ _ _ ran => exact PublicCall.pollMaintenance_shows reached ran
-  | setIpAddrs _ _ _ ran => exact PublicCall.setIpAddrs_shows reached ran
-  | setAnyIp _ _ ran =>
-    obtain ⟨next, valid, there⟩ := PublicCall.setAnyIp_shows reached ran
-    exact ⟨next, _, valid, there, (configurationSeen_reads _ _).1, (configurationSeen_reads _ _).2.1⟩
-  | joinGroup4 _ _ _ ran =>
-    obtain ⟨next, valid, there⟩ := PublicCall.joinGroup4_shows reached ran
-    exact ⟨next, _, valid, there, (configurationSeen_reads _ _).1, (configurationSeen_reads _ _).2.1⟩
-  | joinGroup6 _ _ _ ran =>
-    obtain ⟨next, valid, there⟩ := PublicCall.joinGroup6_shows reached ran
-    exact ⟨next, _, valid, there, (configurationSeen_reads _ _).1, (configurationSeen_reads _ _).2.1⟩
-  | leaveGroup4 _ _ _ ran =>
-    obtain ⟨next, valid, there⟩ := PublicCall.leaveGroup4_shows reached ran
-    exact ⟨next, _, valid, there, (configurationSeen_reads _ _).1, (configurationSeen_reads _ _).2.1⟩
-  | leaveGroup6 _ _ _ ran =>
-    obtain ⟨next, valid, there⟩ := PublicCall.leaveGroup6_shows reached ran
-    exact ⟨next, _, valid, there, (configurationSeen_reads _ _).1, (configurationSeen_reads _ _).2.1⟩
-  | setReassemblyTimeout _ _ _ ran =>
-    obtain ⟨next, valid, there⟩ := PublicCall.setReassemblyTimeout_shows reached ran
-    exact ⟨next, _, valid, there,
-      by simp [lowerSeen, PublicObservation.linkSteps, List.filterMap_append, List.filterMap_map],
-      by simp [lowerSeen, PublicObservation.ipSteps, List.filterMap_append, List.filterMap_map]⟩
-  | setHardwareAddr _ _ _ ran =>
-    rcases PublicCall.setHardwareAddr_shows reached ran with
-      ⟨station, valid, given, -, yes, next, went, there⟩ | ⟨-, -, -, went, there⟩
-    · exact ⟨next, _, went, there, rfl, .inr ⟨station, valid, given, yes, rfl⟩⟩
-    · exact ⟨model, [], went, there, rfl, .inl rfl⟩
-  | learnNeighbour4 _ _ _ _ ran =>
-    obtain ⟨next, events, shown, valid, there, -⟩ := PublicCall.learnNeighbour4_shows reached ran
-    have link : PublicObservation.linkSteps (events.map (PublicObservation.linkStep (p := p))) = events := by
-      unfold PublicObservation.linkSteps
-      rw [List.filterMap_map]
-      exact List.filterMap_some
-    have ip : PublicObservation.ipSteps (events.map (PublicObservation.linkStep (p := p))) = [] := by
-      unfold PublicObservation.ipSteps
-      rw [List.filterMap_map, List.filterMap_eq_nil_iff]
-      exact fun _ _ => rfl
-    exact ⟨next, _, valid, there, ip, by rw [link]; exact shown⟩
-  | syncSockets _ ran =>
-    rcases PublicCall.syncSockets_shows reached ran with
-      ⟨-, -, valid, there⟩ | ⟨-, next, seen, valid, link, ip, -, -, there⟩
-    · exact ⟨model, [], valid, there, rfl, rfl⟩
-    · exact ⟨next, seen, valid, there, link, ip⟩
-  | _ => exact PublicCall.quiet_shows_no_lower _ reached trivial
+  | poll _ _ _ _ | pollEgress _ _ _ _ | pollIngressSingle _ _ _ _ | pollMaintenance _ _ _ _ =>
+    exact saw.of_poll rfl
+  | setIpAddrs _ _ _ _ =>
+    rcases saw.of_setting rfl with ⟨_, rfl, _, rfl⟩ | ⟨_, _, _, _, _, _, link, ip, _, _, _, _, adds, _, rfl⟩
+    · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), (fun _ => ⟨rfl, rfl⟩), (fun no => nomatch no)⟩
+    · obtain ⟨linkRead, ipRead, _⟩ := configurationSeen_reads (p := p) link ip
+      rw [PublicCall.LowerShown, linkRead, ipRead]
+      exact ⟨adds.noIpSetting, adds.linkQuiet, (by rintro rfl; exact adds), (by rintro rfl; exact adds.1)⟩
+  | learnNeighbour4 _ _ _ _ _ =>
+    obtain ⟨events, shown, _, rfl⟩ := saw.of_setting rfl
+    have reads := configurationSeen_reads (p := p) events []
+    simp only [configurationSeen, List.map_nil, List.append_nil] at reads
+    exact ⟨reads.2.1, by rw [reads.1]; exact shown⟩
+  | syncSockets _ _ =>
+    rcases saw.of_setting rfl with ⟨_, _, rfl⟩ | ⟨_, _, link, ip, _⟩
+    · exact ⟨rfl, rfl⟩
+    · exact ⟨link, ip⟩
+  | setAnyIp _ _ _ | joinGroup4 _ _ _ _ | joinGroup6 _ _ _ _ | leaveGroup4 _ _ _ _ | leaveGroup6 _ _ _ _ =>
+    rcases set rfl (fun _ => id) (fun _ => id) id with ⟨_, no⟩ | named
+    · exact (no _ _ (And.intro rfl rfl)).elim
+    · obtain ⟨_, rfl⟩ := named
+      exact ⟨(configurationSeen_reads _ _).1, (configurationSeen_reads _ _).2.1⟩
+  | setReassemblyTimeout _ _ _ _ =>
+    rcases set rfl (fun _ => id) (fun _ => id) id with ⟨_, no⟩ | named
+    · exact (no _ _ (And.intro rfl rfl)).elim
+    · obtain ⟨_, rfl⟩ := named
+      exact ⟨by simp [lowerSeen, PublicObservation.linkSteps, List.filterMap_append, List.filterMap_map],
+        by simp [lowerSeen, PublicObservation.ipSteps, List.filterMap_append, List.filterMap_map]⟩
+  | setHardwareAddr _ _ _ _ =>
+    rcases set rfl (fun _ => id) (fun _ => id) id with ⟨rfl, _⟩ | named
+    · exact ⟨rfl, .inl rfl⟩
+    · rcases named with ⟨station, valid, given, _, yes, _, rfl⟩ | ⟨_, _, rfl⟩
+      · exact ⟨rfl, .inr ⟨station, valid, given, yes, rfl⟩⟩
+      · exact ⟨rfl, .inl rfl⟩
+  | _ => exact saw.no_lower trivial
 
-#print axioms PublicCall.lower_shown
+#print axioms PublicCall.Saw.lowerShown
 
 end StackGlue.Poll

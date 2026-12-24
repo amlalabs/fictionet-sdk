@@ -11,11 +11,11 @@ open LinkLayerForm
 
 namespace StackGlue.Poll.BareTwins
 
-variable {a b : ArrayLink}
+variable {ahead : Prop} {a b : ArrayLink}
 
 /-- Neither timer pass of a pull does anything on bare IP. -/
 private theorem passes {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : BareIpInv c s q) (now : U64) :
+    (inv : BareIpInv ahead c s q) (now : U64) :
     (if (advancedLink s now).now ≥ (advancedLink s now).due then
         discovery.Link.timers Mem (advancedLink s now) (advancedLink s now).now
       else ok (advancedLink s now)) = ok (advancedLink s now) ∧
@@ -32,7 +32,7 @@ private theorem passes {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     · rfl
 
 theorem pull {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a' : ArrayLink} {now : U64} {answer}
-    (twins : BareTwins a b) (inv : BareIpInv c a q)
+    (twins : BareTwins a b) (inv : BareIpInv ahead c a q)
     (ran : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem a now = ok (answer, a')) :
     ∃ b', Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem b now = ok (answer, b') ∧ BareTwins a' b' := by
   have passesA := passes inv now

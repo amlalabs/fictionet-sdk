@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceUdpSendAccept
+import StackProofs.Top.Glue.PollNetTraceUdpSaw
 import StackProofs.Top.Glue.PollNetTraceUdpSendMade
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeFrame
 
@@ -73,13 +73,6 @@ theorem UdpSendWrittenCall.report_slot {before after : UdpSocks} {handle : socke
 
 end Native
 
-/-- The send a taken `send_written` made: the reservation of its entry, from its row, with
-the octets that lie in the run. -/
-def udpWrittenSend {U P : Type} (slot : Usize) (row : Socket U P) (entry : sockets.UdpEntry) (octets : List U8) :
-    PublicUdpSend :=
-  ⟨slot, ⟨⟨entry.pending.remote, entry.pending.port⟩, some entry.pending.local⟩, row.port, octets, entry.hop_limit,
-    entry.df_mode, entry.pending.local, entry.pending.source⟩
-
 /-- What `send_room` checked of the reservation is what native code asks of a send. -/
 theorem UdpRoomMade.shape {U P : Type} {row : Socket U P} {entry : sockets.UdpEntry} {octets : List U8}
     (made : UdpRoomMade row entry.pending) (slot : Usize) : UdpSendShape (udpWrittenSend slot row entry octets) := by
@@ -101,7 +94,7 @@ theorem PublicCall.udpSendWritten_steps {p : PublicProfile} {before : p.State} {
       sockets.udp.UdpSendError} {next : p.UdpTable}
       (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp handle = ok (answer, next)) :
     (PublicCall.udpSendWritten (p := p) (before := before) handle minted answer next ran : PublicCall p before
-    (before.withUdp next)).Steps model := by
+    (before.withUdp next)).StepsSaw model := by
   have storage := p.storage.udpLayer
   have laws := udpRowsOkOfLawful storage.rows
   have call := udpSockets_send_written_call storage p.storage.udpEntries ran
@@ -112,7 +105,7 @@ theorem PublicCall.udpSendWritten_steps {p : PublicProfile} {before : p.State} {
   cases answer with
   | Err why =>
     have same_ := call.refused
-    exact .udpRan (run := []) (items := []) rfl reached (fun _ here => nomatch here) table
+    exact .udpRan (run := []) (items := []) rfl reached rfl (fun _ here => nomatch here) table
       roomsNext slot_ fun q tagged st =>
       ⟨q, by simpa using (st.framed laws (same_.sourceFrame _)).2 (by rw [same_.sameFields])⟩
   | Ok _ =>
@@ -132,7 +125,12 @@ theorem PublicCall.udpSendWritten_steps {p : PublicProfile} {before : p.State} {
     have wrote : UdpSendRowWritten (udpMemOf p.udp) before.sockets.udp.udp next.udp slot row' { row' with tx := tx } :=
       ⟨by rw [frame], rows.count, rows.read, rows.wrote, rows.other, rfl, rfl, rfl, rfl, rfl⟩
     let s := udpWrittenSend slot row' entry (octetsOf pay.val (udpSplitMeta row' entry))
-    refine .udpAccepted rfl reached table roomsNext slot_ s es.length fun q tagged st => ?_
+    obtain ⟨run, added, queued, events, holds, valid, there⟩ :=
+      PublicReached.udpAccepted (call := .udpSendWritten handle minted (.Ok _) next ran) rfl reached table roomsNext
+        slot_ s es.length fun q tagged st => ?_
+    · exact .made ⟨slot, entry, row', es, met, pay, selected, rows.read, queue.view, run, added, _, queued, events,
+      holds,
+        rfl, rfl⟩ valid there
     refine st.pushed (s := s) model.base.udpLayer.send_facts inside wrote
       ⟨queue.view, view, rfl, fun _ _ => rfl⟩
       ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩ (made.shape slot) ?_
