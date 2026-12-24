@@ -3,7 +3,6 @@ import StackProofs.Top.Accept.ProgramTrace
 import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Accept.StartsAtStation
 import StackProofs.Top.Accept.SettingReadsRun
-import StackProofs.Top.Accept.CarriedRun
 import StackProofs.Top.Glue.PollPublicAddressesHeld
 
 /-! # What stands between two calls of a program
@@ -12,7 +11,7 @@ import StackProofs.Top.Glue.PollPublicAddressesHeld
 state is reached at the model `m`, the records `r` are the model's after the `n` Link events of the
 constructor, the ledger `g` is true of the state (`StandsWith`), the settings `s` are the model's
 (`HoldsSettings`), and what the proofs of single clauses carry from call to call (`StartsAtStation`,
-`SettingsHeld`, `MediumHeld`, `AddressesHeld`).
+`SettingsHeld`, `AddressesHeld`).
 
 `Stands` is the same with the device and the model under an exists: it has the type `CallReplays` asks,
 since a program trace names no device between two calls.
@@ -40,8 +39,12 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   holds : HoldsSettings s m
   starts : StartsAtStation n m
   settings : SettingsHeld state g
-  medium : MediumHeld state s
   addresses : AddressesHeld state.ifaceState.cx
+
+/-- The medium of the native Link is the one of the settings. -/
+theorem Stood.medium {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
+    {r : Records} (stood : Stood o s n state m g r) : state.ifaceState.stack.link.medium = s.medium :=
+  stood.with_.reached.lower.medium.trans stood.holds.medium.symm
 
 /-- What stands between two calls: on some device, at some model. -/
 def Stands (o : Offsets) (s : Settings) (n : Nat) (iface : p.Iface) (sockets : p.Sockets) (g : Program)
@@ -60,7 +63,6 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
   holds := { stood.holds with }
   starts := { stood.starts with }
   settings := { stood.settings with }
-  medium := stood.medium
   addresses := stood.addresses
 
 /-- And back to the device type of the profile. -/
@@ -76,7 +78,6 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
   holds := { stood.holds with }
   starts := { stood.starts with }
   settings := { stood.settings with }
-  medium := stood.medium
   addresses := stood.addresses
 
 /-- One call from a state that stands, with the step of the model its code made, the step of the run and

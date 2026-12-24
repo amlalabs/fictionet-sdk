@@ -1,7 +1,6 @@
 import StackProofs.Top.Accept.FinalCall
 import StackProofs.Top.Accept.FinalOpenStart
 import StackProofs.Top.Accept.RecordsOfRun
-import StackProofs.Top.Accept.MediumMade
 import StackProofs.Top.Glue.PollNetTraceStartReached
 
 /-! # The last join: the whole-stack statement from the law of one call
@@ -40,7 +39,6 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       holds := .of_start run made
       starts := starts_at_station start made reached
       settings := SettingsHeld.start run.asked made reached
-      medium := medium_made _ _ _ _ _ run.asked made
       addresses := AddressesHeld.start start }⟩
 
 /-- **The whole stack.** NOT PROVED: it rests on the open lemmas of the FinalOpen files. -/
