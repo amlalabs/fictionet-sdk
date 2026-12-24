@@ -45,7 +45,10 @@ theorem call_items {p : PublicProfile} {before after : p.State} {call : PublicCa
       exact ⟨_, by simpa using UdpItemsOf.of_items (items.map PublicUdpHistoryItem.layerEvent)⟩
     · obtain ⟨items, read, _⟩ := UdpItemsOf.of_crossing (events.crossed .nil)
       exact ⟨items, by simpa using read⟩
-  | setting _ _ _ _ named => exact ⟨[], by rw [named.udps]; exact .nil⟩
+  | setting _ _ _ _ named =>
+    obtain ⟨_, crossed⟩ := named.udpCrossed
+    obtain ⟨items, read, _⟩ := UdpItemsOf.of_crossing crossed
+    exact ⟨items, read⟩
 
 #print axioms call_items
 

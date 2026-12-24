@@ -7,8 +7,8 @@ import StackProofs.Top.Glue.PollNetTraceSaw
 (`Saw.of_free`, `Saw.of_receiveLimit`, `Saw.of_no_call`).
 
 NOT PROVED: that the step is one. Where a call made a host call on TCP, the steps added to TCP's own log
-(`tcpLog`) are free in `Saw`; so are UDP's own events of a bind and of a queued datagram, and the step of a
-poll. -/
+(`tcpLog`) are free in `Saw`; so are UDP's own events of a bind and of a queued datagram, the step of a
+poll, and what PollNetTraceSettingCalls.lean lists for `learnNeighbour4`, `setIpAddrs` and `syncSockets`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer)
@@ -100,6 +100,18 @@ theorem PublicCall.Saw.cases (noPoll : call.isPoll = false) (saw : call.Saw m a 
   | setting _ _ _ _ named => exact .inr (.inr (.inr (.inl named)))
   | made _ _ _ _ named => exact .inr (.inr (.inr (.inr named)))
   | poll _ polls => rw [noPoll] at polls; cases polls
+
+/-- The step of `learnNeighbour4`, `setIpAddrs` or `syncSockets` is one `SettingOf` names. -/
+theorem PublicCall.Saw.of_setting (several : call.oneSetting = false) (saw : call.Saw m a seen) :
+    call.SettingOf m a seen := by
+  cases saw with
+  | setting _ _ _ _ named => exact named
+  | nothing _ free => cases call <;> first | exact nomatch free | exact nomatch several
+  | receiveLimit => exact nomatch several
+  | poll _ polls => cases call <;> first | exact nomatch polls | exact nomatch several
+  | tcp _ _ named => cases call <;> first | exact (named : False).elim | exact nomatch several
+  | udp _ _ _ named => cases call <;> first | exact (named : False).elim | exact nomatch several
+  | made _ _ _ _ named => cases call <;> first | exact (named : False).elim | exact nomatch several
 
 /-- The step of a poll is quiet for Link and IP. -/
 theorem PublicCall.Saw.of_poll (polls : call.isPoll = true) (saw : call.Saw m a seen) :

@@ -74,7 +74,7 @@ import StackProofs.Top.Glue.PollNetTraceStepUdpPeekSlice
 /-! # Every public call steps from a reached state to a reached state
 
 One case for each constructor, each with its law from its own file. `public_call_stepsSaw` says of the step that
-the native code of the call made it (`Saw`), for every call that `Saw` has a case for. -/
+the native code of the call made it (`Saw`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -82,34 +82,17 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- The three calls that `PublicCall.Saw` has no case for yet. -/
-def PublicCall.sawUncased {p : PublicProfile} {before after : p.State} : PublicCall p before after → Bool
-  | .syncSockets .. | .setIpAddrs .. | .learnNeighbour4 .. => true
-  | _ => false
-
-/-- A call that `Saw` holds of has a case. -/
-theorem PublicCall.Saw.cased {p : PublicProfile} {before after : p.State} {call : PublicCall p before after}
-    {m next : PublicModel p} {seen : List (PublicObservation p)} (saw : call.Saw m next seen) :
-    call.sawUncased = false := by
-  cases saw with
-  | nothing _ free => cases call <;> first | rfl | exact nomatch free
-  | receiveLimit => rfl
-  | tcp _ _ named => cases call <;> first | rfl | exact (named : False).elim
-  | poll _ polls => cases call <;> first | rfl | exact nomatch polls
-  | udp _ _ _ named => cases call <;> first | rfl | exact (named : False).elim
-  | made _ _ _ _ named => cases call <;> first | rfl | exact (named : False).elim
-  | setting _ _ _ _ named => cases call <;> first | rfl | exact (named : False).elim
-
-/-- Every call that `Saw` has a case for made a step that its native code names. -/
+/-- Every public call made a step that its native code names. -/
 theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
-    {model : PublicModel p} (reached : PublicReached p before model) (cased : call.sawUncased = false) :
-    call.StepsSaw model := by
+    {model : PublicModel p} (reached : PublicReached p before model) : call.StepsSaw model := by
   cases call with
   | poll _ _ _ ran => exact PublicCall.poll_steps reached ran
   | pollIngressSingle _ _ _ ran => exact PublicCall.pollIngressSingle_steps reached ran
   | pollEgress _ _ _ ran => exact PublicCall.pollEgress_steps reached ran
   | pollMaintenance _ _ _ ran => exact PublicCall.pollMaintenance_steps reached ran
-  | syncSockets | setIpAddrs | learnNeighbour4 => exact nomatch cased
+  | syncSockets _ ran => exact PublicCall.syncSockets_steps reached ran
+  | setIpAddrs _ _ _ ran => exact PublicCall.setIpAddrs_steps reached ran
+  | learnNeighbour4 _ _ _ _ ran => exact PublicCall.learnNeighbour4_steps reached ran
   | pollAt _ _ _ ran => exact PublicCall.pollAt_steps reached ran
   | pollDelay _ _ _ ran => exact PublicCall.pollDelay_steps reached ran
   | setRoutes _ _ _ ran => exact PublicCall.setRoutes_steps reached ran
@@ -178,18 +161,7 @@ theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call 
 
 /-- Every public call has a step. -/
 theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
-    {model : PublicModel p} (reached : PublicReached p before model) : call.Steps model := by
-  by_cases cased : call.sawUncased = false
-  · exact (public_call_stepsSaw call reached cased).steps
-  cases call with
-  | syncSockets _ ran =>
-    rcases PublicCall.syncSockets_shows reached ran with ⟨_, _, shown⟩ | ⟨_, _, _, valid, _, _, _, _, there⟩
-    · exact ⟨_, _, shown⟩
-    · exact ⟨_, _, valid, there⟩
-  | setIpAddrs _ _ _ ran => exact PublicCall.setIpAddrs_steps reached ran
-  | learnNeighbour4 _ _ _ _ ran =>
-    obtain ⟨_, _, _, shown, after, _⟩ := PublicCall.learnNeighbour4_shows reached ran
-    exact ⟨_, _, shown, after⟩
-  | _ => exact (cased rfl).elim
+    {model : PublicModel p} (reached : PublicReached p before model) : call.Steps model :=
+  (public_call_stepsSaw call reached).steps
 
 end StackGlue.Poll

@@ -1,16 +1,11 @@
 import StackProofs.Top.Glue.PollNetTraceStepQuietCalls
 import StackProofs.Top.Glue.PollNetTraceSteps
-import StackProofs.Top.Glue.PollNetTraceStepSetIpAddrsShows
-import StackProofs.Top.Glue.PollNetTraceStepLearnNeighbour4
 
 /-! # What each public call logs at Link and at IP, in one statement
 
 `PublicCall.LowerShown` is what each public call adds to Link's log and to IP's log: what the law of the four
 polls says (`PublicPollQuiet`), of `setIpAddrs`, of each of the nine calls that set one thing, and that every
-other call logs nothing there. `PublicCall.Saw.lowerShown`: the step the native code of a call made shows it.
-
-NOT PROVED: for `setIpAddrs`, `learnNeighbour4` and `syncSockets`, which `PublicCall.Saw` has no case for: there
-it says nothing. -/
+other call logs nothing there. `PublicCall.Saw.lowerShown`: the step the native code of a call made shows it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open LinkLayerState
@@ -81,7 +76,21 @@ theorem PublicCall.Saw.lowerShown {before after : p.State} {call : PublicCall p 
   cases call with
   | poll _ _ _ _ | pollEgress _ _ _ _ | pollIngressSingle _ _ _ _ | pollMaintenance _ _ _ _ =>
     exact saw.of_poll rfl
-  | setIpAddrs _ _ _ _ | learnNeighbour4 _ _ _ _ _ | syncSockets _ _ => exact nomatch saw.cased
+  | setIpAddrs _ _ _ _ =>
+    rcases saw.of_setting rfl with ⟨_, rfl, _, rfl⟩ | ⟨_, _, _, _, _, _, link, ip, _, _, _, _, adds, _, rfl⟩
+    · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), (fun _ => ⟨rfl, rfl⟩), (fun no => nomatch no)⟩
+    · obtain ⟨linkRead, ipRead, _⟩ := configurationSeen_reads (p := p) link ip
+      rw [PublicCall.LowerShown, linkRead, ipRead]
+      exact ⟨adds.noIpSetting, adds.linkQuiet, (by rintro rfl; exact adds), (by rintro rfl; exact adds.1)⟩
+  | learnNeighbour4 _ _ _ _ _ =>
+    obtain ⟨events, shown, _, rfl⟩ := saw.of_setting rfl
+    have reads := configurationSeen_reads (p := p) events []
+    simp only [configurationSeen, List.map_nil, List.append_nil] at reads
+    exact ⟨reads.2.1, by rw [reads.1]; exact shown⟩
+  | syncSockets _ _ =>
+    rcases saw.of_setting rfl with ⟨_, _, rfl⟩ | ⟨_, _, link, ip, _⟩
+    · exact ⟨rfl, rfl⟩
+    · exact ⟨link, ip⟩
   | setAnyIp _ _ _ | joinGroup4 _ _ _ _ | joinGroup6 _ _ _ _ | leaveGroup4 _ _ _ _ | leaveGroup6 _ _ _ _ =>
     rcases set rfl (fun _ => id) (fun _ => id) id with ⟨_, no⟩ | named
     · exact (no _ _ (And.intro rfl rfl)).elim
