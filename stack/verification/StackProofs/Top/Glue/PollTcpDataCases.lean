@@ -245,7 +245,10 @@ theorem tcp_consume_cases {count : Usize} {answer : core.result.Result Unit sock
     cases looked with
     | Err e =>
       obtain rfl := tcp_recv_name_refused held
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (show ok (.Err .InvalidState, ts) = ok (answer, ts') from run)
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+        Std.bind_tc_ok] at run
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
       exact ⟨[], by simp only [tcpConsumeCalls, row, held, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok],
         .unnamed row held⟩
     | Ok nm =>
@@ -271,8 +274,8 @@ theorem tcp_consume_cases {count : Usize} {answer : core.result.Result Unit sock
           rw [Slice.len_val] at size
           refine ⟨_, by simp only [tcpConsumeCalls, row, held, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok,
               eq_false some_, ↓reduceIte, runs, eq_false fits, mark, called],
-            .took (now := marked.now) row held (Nat.pos_of_ne_zero fun zero => some_ (UScalar.eq_of_val_eq zero)) runs
-              (Nat.le_of_not_lt size) ?_⟩
+            .took (now := marked.now) (answer := said) row held
+              (Nat.pos_of_ne_zero fun zero => some_ (UScalar.eq_of_val_eq zero)) runs (Nat.le_of_not_lt size) ?_⟩
           rw [← tcp_mark_input_host mark]
           exact called
 
