@@ -177,6 +177,6 @@ impl core::ops::Deref for RouteList {
     }
 }
 
-/// The route table is full.
+/// The route table is full, or a router is an IPv4 group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RouteTableFull;

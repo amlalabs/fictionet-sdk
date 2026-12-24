@@ -1,6 +1,8 @@
 import FictionetStack
 import Library
 import LinkLayer.Effect.Decide
+import IpLayer.Top.Given.Lists
+import StackProofs.Acceptance.Wire
 
 /-! # The native runs of the interface's address and route setters
 
@@ -187,9 +189,24 @@ theorem set_routes_given {s next : iface.InterfaceOf R MB} {routes : Slice ficti
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
     exact ⟨rfl, fun no => Bool.noConfusion no, fun _ => made⟩
 
+/-- A list `GivenRoutes::of` does not take has more than eight routes, or a router that is an IPv4 group: the two
+reasons of `SettingsAsked.noRoutes`. -/
+theorem given_routes_of_refused {routes : Slice fictionet_layer_ip.given.GivenRoute}
+    (refused : fictionet_layer_ip.given.GivenRoutes.of routes = ok none) :
+    8 < routes.length ∨ ∃ route ∈ routes.val,
+      StackAccept.isV6 route.via_router = false ∧ StackAccept.valueOf route.via_router / 2 ^ 28 = 14 := by
+  by_contra why
+  rw [not_or] at why
+  obtain ⟨_, taken, -⟩ := (IpGiven.given_routes_of_spec routes).2 (Nat.not_lt.mp why.1) fun r inside group => by
+    cases router : r.via_router with
+    | V4 octets => rw [router] at group; exact why.2 ⟨r, inside, by rw [router]; exact ⟨rfl, group⟩⟩
+    | V6 octets => rw [router] at group; exact group
+  cases Library.ok_inj (refused.symm.trans taken)
+
 #print axioms set_ip_addrs_made
 #print axioms set_ip_addrs_run
 #print axioms set_routes_frame
 #print axioms set_routes_given
+#print axioms given_routes_of_refused
 
 end StackGlue.Poll
