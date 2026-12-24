@@ -73,7 +73,7 @@ theorem keepsProgram_tcpConsume_nothing (handle : sockets.TcpHandle) (minted : h
   obtain ⟨now, nowRan, at_, onDevice⟩ := shown.device
   have told_ := tells.1
   rw [said] at told_
-  obtain rfl : told = g := by
+  have same : told = g := by
     cases answer with
     | Err _ => exact told_.2.1
     | Ok _ =>
@@ -83,7 +83,9 @@ theorem keepsProgram_tcpConsume_nothing (handle : sockets.TcpHandle) (minted : h
       have : put g.shown handle ((g.shown handle).drop (0#usize : Usize).val) = g.shown := by
         funext h; unfold put; split <;> simp_all
       rw [this]
-  obtain rfl : tcpNow = told.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
+  replace same := same.symm
+  subst same
+  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
   obtain ⟨_, _, _, program, _⟩ := stands.standsAt.same_state ⟨now, nowRan, at_⟩ shown.addressing
     (by simp [Step.noPoll, said, shownBy]) onDevice.1 (by simp [said, shownBy]) (by simp [said, shownBy])
     (by simp [Step.givesNothing, said, shownBy])
