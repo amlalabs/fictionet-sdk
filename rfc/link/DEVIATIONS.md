@@ -31,9 +31,12 @@ is, why, and whether it is meant to go away. Kinds are as in
   created by a peer's ARP packet naming this host gives way, least recently
   updated first, to a new peer or to a lookup of this host's; a place this host
   resolved is never taken by a peer's packet and gives way only to another
-  lookup of this host's, least recently updated first. When the cache lacks a
-  target, an ARP request goes as soon as the one-per-second per-target spacing
-  allows, with no global hold-back.
+  lookup of this host's, least recently updated first. A pair the program names
+  (`learn_neighbour4`) is treated as one from a peer: for an address with no
+  place it takes a free one, or pushes out a peer's, and it can be pushed out
+  itself. With no such place it is not kept, and the call does not say so. When
+  the cache lacks a target, an ARP request goes as soon as the one-per-second
+  per-target spacing allows, with no global hold-back.
 - **RFC 826 (Packet Reception, Packet Generation):** assumes an unbounded
   translation table and states no rule against dropping an entry early (its
   "Related issue" section notes aging as optional). RFC 1122 section 2.3.2.1
