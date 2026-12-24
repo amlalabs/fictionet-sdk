@@ -6,7 +6,6 @@ import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveStatus
 import StackProofs.Top.Glue.PollTcpAbortAtRow
 import StackProofs.Top.Glue.PollTcpHostRanNumbers
 import StackProofs.Top.Glue.PollTcpHostRanShut
-import TcpLayer.Top.Calls.Handshake
 import TcpLayer.Top.Calls.WaitsStay
 
 /-! # What TCP's record says of a connection after the host calls of one TCP call
@@ -20,7 +19,7 @@ import TcpLayer.Top.Calls.WaitsStay
 * `StandsWith.over_release_asked`: after a RELEASE of one it is over, or its user ended it.
 * `StandsWith.not_reported`: no report of the calls is on the connection they opened.
 * `StandsWith.opened_unset`: nothing was set before them on that connection.
-* `handshake_of_status`: the handshake, from the STATUS the program is given.
+* `StandsWith.status_row`: the row whose state STATUS tells.
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -256,16 +255,13 @@ theorem StandsWith.opened_unset (stands : StandsWith o s n before m g r) {table 
   rw [stands.records.tcpLog] at named
   exact lt_irrefl _ ((ran.1.opened_above split opening stands.reached.tcp).2 nm named)
 
-/-- The handshake is not done in LISTEN and SYN-RECEIVED. In a state after them it is done, or the user ended the
-connection. SYN-SENT and CLOSED are not here. -/
-theorem handshake_of_status (stands : StandsWith codeOffsets s n before m g r)
-    {h : sockets.TcpHandle} (minted : h.tag ≠ 0#u64) (has : g.nm h = some nm)
-    {st : sockets.tcp.TcpStatus}
+/-- The state STATUS tells is that of the row of the connection. -/
+theorem StandsWith.status_row (stands : StandsWith codeOffsets s n before m g r)
+    {h : sockets.TcpHandle} (minted : h.tag ≠ 0#u64) (has : g.nm h = some nm) {st : sockets.tcp.TcpStatus}
     (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp h = ok (.Ok st)) :
-    (st.state = .Listen ∨ st.state = .SynReceived →
-      ConnectionNow codeOffsets s r nm fun c log => handshakeDone c.agreed log = false) ∧
-    (st.state ≠ .Listen → st.state ≠ .SynSent → st.state ≠ .SynReceived → st.state ≠ .Closed →
-      ConnectionNow codeOffsets s r nm fun c log => handshakeDone c.agreed log = true ∨ userEnded log = true) := by
+    ∃ row, p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+        before.sockets.tcp.host.rows nm.row = ok (some row) ∧ TcpEffect.ownsName row nm.generation ∧
+      st.state = tcpSocketState row.incarnation.state := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   obtain ⟨-, row, read, same, held⟩ := stands.program.row_owns stands.table has
   obtain ⟨held_, row_⟩ := stands.program.tcpTable.name_row has
@@ -282,25 +278,7 @@ theorem handshake_of_status (stands : StandsWith codeOffsets s n before m g r)
       opened := by rw [isOpened, same, ← named], rowAt := here ▸ read, owned := held }
   obtain ⟨_, answered, fields⟩ := tcpSockets_status_live p.storage.tcpLayer at_ (TcpTop.row_wf_of_rel rel read).1
   obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (answered.symm.trans status))
-  rw [fields.state]
-  constructor
-  · intro waits
-    refine connectionNow_of_log ((TcpTop.open_row_handshake rel read same ?_).mono fun _ _ said => said.1 ?_)
-    · intro closed
-      rw [closed] at waits
-      rcases waits with is | is <;> cases is
-    · unfold TcpTop.BeforeEstablished
-      revert waits
-      cases row.incarnation.state <;> simp [tcpSocketState]
-  · intro notListen notSent notReceived notClosed
-    refine connectionNow_of_log ((TcpTop.open_row_handshake rel read same ?_).mono fun _ _ said => said.2 ?_)
-    · intro closed
-      rw [closed] at notClosed
-      exact notClosed rfl
-    · rintro (is | is | is)
-      · rw [is] at notListen; exact notListen rfl
-      · rw [is] at notSent; exact notSent rfl
-      · rw [is] at notReceived; exact notReceived rfl
+  exact ⟨row, read, ⟨same, held⟩, fields.state⟩
 
 #print axioms StandsWith.over_kept
 #print axioms StandsWith.over_after
@@ -312,6 +290,6 @@ theorem handshake_of_status (stands : StandsWith codeOffsets s n before m g r)
 #print axioms StandsWith.shown_after
 #print axioms StandsWith.not_reported
 #print axioms StandsWith.opened_unset
-#print axioms handshake_of_status
+#print axioms StandsWith.status_row
 
 end StackAccept

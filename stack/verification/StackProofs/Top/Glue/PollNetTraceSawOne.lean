@@ -160,6 +160,18 @@ theorem PublicCall.Saw.of_no_call (none_ : call.TcpCallsOf []) (saw : call.Saw m
   · exact (set.no_tcp _ none_).elim
   · exact (none_.not_made made).elim
 
+/-- The step of a call on the TCP table is its host calls. -/
+theorem PublicCall.Saw.of_tcp {calls : List (TcpSettleCall × TcpSettleAnswer)} (saw : call.Saw m a seen)
+    (has : call.TcpCallsOf calls) :
+    ∃ steps, (calls = [] → steps = []) ∧ a = m.tcpRan steps calls ∧ seen = tcpRanSeen steps calls := by
+  rcases saw.cases has.no_poll with ⟨_, _, none_, _⟩ | ⟨_, steps, has', made⟩ | ⟨_, udp, _⟩ | set | made
+  · exact (none_ _ has).elim
+  · obtain rfl := has'.unique has
+    exact ⟨steps, made⟩
+  · exact (has.not_udp _ _ udp).elim
+  · exact (set.no_tcp _ has).elim
+  · exact (has.not_made made).elim
+
 /-- The model with a settlement that cleared nothing added to TCP's log and events. -/
 abbrev withSettledNothing (m : PublicModel p) (slot : Usize) : PublicModel p :=
   { m with
