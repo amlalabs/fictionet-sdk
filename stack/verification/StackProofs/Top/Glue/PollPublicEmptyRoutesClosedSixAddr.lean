@@ -121,7 +121,7 @@ theorem ip_deprecate6_keeps_six_fit {R MB : Usize}
     exact ⟨hA.1.trans hLen, hA.2.1, hA.2.2⟩
   | false =>
     cases Library.ok_inj hd
-    exact ⟨hLen, rfl, rfl⟩
+    exact ⟨hLen, rfl, rfl, rfl⟩
 
 theorem v4_echo_keeps_six_fit {R MB : Usize}
     {h h' : StackIpHost R MB} {hdr : fictionet_proto_ip.ipv4.Header}
@@ -139,11 +139,14 @@ theorem v4_handle_redirect_keeps_six_fit {R MB : Usize}
     (hr : v4.handle_redirect (ipMem R MB) h sender msg = ok h') : SameSixFit h h' := by
   have hEq : v4.handle_redirect (ipMem R MB) h sender msg =
       Std.bind (v4.handle_redirect (ipMem R MB) h sender msg)
-        (fun r => ok { r with six := h.six, address_limits := h.address_limits, config := h.config }) := by
+        (fun r => ok { r with
+          six := h.six, address_limits := h.address_limits, config := h.config
+          groups4 := h.groups4, groups4_len := h.groups4_len, groups6 := h.groups6, groups6_len := h.groups6_len }) := by
     unfold v4.handle_redirect
     frame_steps
   rw [hr, Std.bind_ok, ok.injEq] at hEq
-  exact ⟨congrArg (·.six.len) hEq, congrArg (·.address_limits) hEq, congrArg (·.config.mtu) hEq⟩
+  exact ⟨congrArg (·.six.len) hEq, congrArg (·.address_limits) hEq, congrArg (·.config.mtu) hEq,
+    (congrArg groupTables hEq :)⟩
 
 theorem v6_echo_keeps_six_fit {R MB : Usize}
     {h h' : StackIpHost R MB} {pkt : fictionet_proto_ip.ipv6.Packet}

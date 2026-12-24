@@ -66,7 +66,7 @@ theorem SixFitBounds.of_sameSixFit {R MB : Usize}
   limit := by rw [hSame.1, hSame.2.1]; exact hFit.limit
   arena := by rw [hSame.1]; exact hFit.arena
   mtu := fun hne => by
-    rw [hSame.2.2]
+    rw [hSame.2.2.1]
     exact hFit.mtu (by rw [← hSame.1]; exact hne)
 
 /-- `InterfaceOf.new` starts with `EmptySixFitContext` (`Addressing.NONE` has

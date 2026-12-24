@@ -1,6 +1,6 @@
 import StackProofs.Acceptance.Tells
 import StackProofs.Top.Accept.LimitHeld
-import StackProofs.Top.Accept.LimitTold
+import StackProofs.Top.Accept.SettingsTold
 import StackProofs.Top.Accept.LimitAfterCall
 
 /-! # The receive limit the program knows stays the one the stack holds

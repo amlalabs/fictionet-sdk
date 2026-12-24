@@ -379,7 +379,7 @@ private theorem v6_gather_keeps_six_fit {R MB : Usize}
                       · cases (Library.ok_pair_inj hg).2; exact h1Same
 
 /-- Every successful native `Ip.Takes.arrive` return leaves `six.len`,
-`address_limits`, and `config.mtu` unchanged. -/
+`address_limits`, `config.mtu` and the tables of groups unchanged. -/
 theorem ip_arrive_keeps_six_fit {R MB : Usize}
     {ip ip' : StackEffect.StackIp R MB} {now : U64}
     {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
@@ -525,7 +525,7 @@ theorem ip_arrive_keeps_six_fit {R MB : Usize}
         | true =>
           have hA := ip_apply6_keeps_six_fit ha6
           exact ⟨hA.1.trans hLen, hA.2.1, hA.2.2⟩
-        | false => cases Library.ok_inj ha6; exact ⟨hLen, rfl, rfl⟩
+        | false => cases Library.ok_inj ha6; exact ⟨hLen, rfl, rfl, rfl⟩
       | Duplicate _ _ =>
         obtain ⟨⟨_, len1, _, _, _, _, _, chg⟩, hloop, ha6⟩ := Library.bind_ok_inv ha6
         simp only [Std.uncurry_apply_pair] at ha6
@@ -534,7 +534,7 @@ theorem ip_arrive_keeps_six_fit {R MB : Usize}
         | true =>
           have hA := ip_apply6_keeps_six_fit ha6
           exact ⟨hA.1.trans hLen, hA.2.1, hA.2.2⟩
-        | false => cases Library.ok_inj ha6; exact ⟨hLen, rfl, rfl⟩
+        | false => cases Library.ok_inj ha6; exact ⟨hLen, rfl, rfl, rfl⟩
       | Deprecated _ => exact ip_deprecate6_keeps_six_fit ha6
       | Preferred _ => exact ip_deprecate6_keeps_six_fit ha6
       | Invalid _ =>
@@ -545,7 +545,7 @@ theorem ip_arrive_keeps_six_fit {R MB : Usize}
         | true =>
           have hA := ip_apply6_keeps_six_fit ha6
           exact ⟨hA.1.trans hLen, hA.2.1, hA.2.2⟩
-        | false => cases Library.ok_inj ha6; exact ⟨hLen, rfl, rfl⟩
+        | false => cases Library.ok_inj ha6; exact ⟨hLen, rfl, rfl, rfl⟩
     exact h1Same.trans (ip_lower_progress_keeps_six_fit hlp)
   | Unreachable _ =>
     obtain ⟨ip1, hunr, ha⟩ := Library.bind_ok_inv ha

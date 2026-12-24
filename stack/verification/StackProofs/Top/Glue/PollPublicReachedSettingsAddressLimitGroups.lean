@@ -133,9 +133,8 @@ theorem stack_leave_group6_keeps_address_limits {before after : Stack R MB} {gro
     exact kept
   · cases (Library.ok_pair_inj ran).2; rfl
 
-theorem stack_set_any_ip_keeps_address_limits {before after : Stack R MB} {any_ip : Bool}
-    (ran : Stack.set_any_ip before any_ip = ok after) :
-    after.ip.host.address_limits = before.ip.host.address_limits := by
+theorem stack_set_any_ip_keeps_six_fit {before after : Stack R MB} {any_ip : Bool}
+    (ran : Stack.set_any_ip before any_ip = ok after) : SameSixFit before.ip.host after.ip.host := by
   unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at ran
   obtain ⟨_, passes, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨host, four, passes⟩ := Library.bind_ok_inv passes
@@ -144,13 +143,18 @@ theorem stack_set_any_ip_keeps_address_limits {before after : Stack R MB} {any_i
   have first := (native_revalidate_owed_keeps_six_fit
     (before := { before with ip := { before.ip with host :=
       { before.ip.host with config := { before.ip.host.config with any_ip } } } })
-    (after := { before with ip := { before.ip with host } }) four).2.1
+    (after := { before with ip := { before.ip with host } }) four)
   have second := (native_revalidate_owed_keeps_six_fit (before := { before with ip := { before.ip with host } })
-    (after := { before with ip := { before.ip with host := host1 } }) six).2.1
+    (after := { before with ip := { before.ip with host := host1 } }) six)
   unfold Stack.copied at ran
   iterate 8 pop ran
   cases Library.ok_inj ran
-  exact second.trans first
+  exact SameSixFit.trans (h₂ := host) ⟨first.1, first.2.1, first.2.2.1, first.2.2.2⟩ second
+
+theorem stack_set_any_ip_keeps_address_limits {before after : Stack R MB} {any_ip : Bool}
+    (ran : Stack.set_any_ip before any_ip = ok after) :
+    after.ip.host.address_limits = before.ip.host.address_limits :=
+  (stack_set_any_ip_keeps_six_fit ran).2.1
 
 #print axioms stack_join_group4_keeps_address_limits
 #print axioms stack_leave_group4_keeps_address_limits

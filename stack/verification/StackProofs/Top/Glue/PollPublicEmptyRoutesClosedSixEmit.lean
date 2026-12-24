@@ -81,21 +81,21 @@ theorem ip_want_keeps_six_fit {R MB : Usize}
             · pop hc; exact (Prod.mk.inj (Library.ok_inj hc)).1.symm.trans hC1
         subst hCfgEq
         split at h
-        · cases Library.ok_inj h; exact ⟨rfl, rfl, rfl⟩
+        · cases Library.ok_inj h; exact ⟨rfl, rfl, rfl, rfl⟩
         · pop h; split at h
-          · pop h; cases Library.ok_inj h; exact ⟨rfl, rfl, rfl⟩
-          · cases Library.ok_inj h; exact ⟨rfl, rfl, rfl⟩
+          · pop h; cases Library.ok_inj h; exact ⟨rfl, rfl, rfl, rfl⟩
+          · cases Library.ok_inj h; exact ⟨rfl, rfl, rfl, rfl⟩
       | V6 _ =>
         rw [hdst] at h; pop h
         split at h
-        · pop h; cases Library.ok_inj h; exact ⟨rfl, rfl, rfl⟩
-        · cases Library.ok_inj h; exact ⟨rfl, rfl, rfl⟩
+        · pop h; cases Library.ok_inj h; exact ⟨rfl, rfl, rfl, rfl⟩
+        · cases Library.ok_inj h; exact ⟨rfl, rfl, rfl, rfl⟩
     | V6 _ =>
       rw [hsrc] at h; pop h
       split at h
-      · pop h; cases Library.ok_inj h; exact ⟨rfl, rfl, rfl⟩
-      · cases Library.ok_inj h; exact ⟨rfl, rfl, rfl⟩
-  · cases Library.ok_inj h; exact ⟨rfl, rfl, rfl⟩
+      · pop h; cases Library.ok_inj h; exact ⟨rfl, rfl, rfl, rfl⟩
+      · cases Library.ok_inj h; exact ⟨rfl, rfl, rfl, rfl⟩
+  · cases Library.ok_inj h; exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem ip_wrap_keeps_six_fit {R MB : Usize}
     {s s' : StackEffect.StackIp R MB} {now : U64}
@@ -115,7 +115,7 @@ theorem ip_wrap_keeps_six_fit {R MB : Usize}
   | V4 _ =>
     rw [hsrc] at h
     cases hdst : rq.destination with
-    | V6 _ => rw [hdst] at h; cases (Library.ok_pair_inj h).1; exact ⟨rfl, rfl, rfl⟩
+    | V6 _ => rw [hdst] at h; cases (Library.ok_pair_inj h).1; exact ⟨rfl, rfl, rfl, rfl⟩
     | V4 _ =>
       rw [hdst] at h; pop h; pop h
       obtain ⟨h1, hh1, h⟩ := Library.bind_ok_inv h
@@ -124,9 +124,9 @@ theorem ip_wrap_keeps_six_fit {R MB : Usize}
         · unfold Host.cache_hop4 at hh1
           pop2 hh1; pop hh1; pop hh1
           split at hh1
-          · pop hh1; cases Library.ok_inj hh1; exact ⟨rfl, rfl, rfl⟩
-          · cases Library.ok_inj hh1; exact ⟨rfl, rfl, rfl⟩
-        · cases Library.ok_inj hh1; exact ⟨rfl, rfl, rfl⟩
+          · pop hh1; cases Library.ok_inj hh1; exact ⟨rfl, rfl, rfl, rfl⟩
+          · cases Library.ok_inj hh1; exact ⟨rfl, rfl, rfl, rfl⟩
+        · cases Library.ok_inj hh1; exact ⟨rfl, rfl, rfl, rfl⟩
       obtain ⟨df, -, h⟩ := Library.bind_ok_inv h
       cases df with
       | Set => pop2 h; cases (Library.ok_pair_inj h).1; exact h1Same
@@ -143,14 +143,14 @@ theorem ip_wrap_keeps_six_fit {R MB : Usize}
   | V6 _ =>
     rw [hsrc] at h
     cases hdst : rq.destination with
-    | V4 _ => rw [hdst] at h; cases (Library.ok_pair_inj h).1; exact ⟨rfl, rfl, rfl⟩
+    | V4 _ => rw [hdst] at h; cases (Library.ok_pair_inj h).1; exact ⟨rfl, rfl, rfl, rfl⟩
     | V6 _ =>
       rw [hdst] at h
       obtain ⟨h1, hh1, h⟩ := Library.bind_ok_inv h
       have h1Same : SameSixFit s.host h1 := by
         split at hh1
         · have hT := host_set_now_keeps_six_fit hh1; exact ⟨hT.1, hT.2.1, hT.2.2⟩
-        · cases Library.ok_inj hh1; exact ⟨rfl, rfl, rfl⟩
+        · cases Library.ok_inj hh1; exact ⟨rfl, rfl, rfl, rfl⟩
       obtain ⟨⟨h2, _⟩, hw6, h⟩ := Library.bind_ok_inv h
       simp only [Std.uncurry_apply_pair] at h
       cases (Library.ok_pair_inj h).1
@@ -173,8 +173,9 @@ theorem ip_prepare_keeps_six_fit {R MB : Usize}
     · cases Library.ok_inj hh0; exact SameSixFit.refl _
   obtain ⟨tup, htup, h⟩ := Library.bind_ok_inv h
   have htupSame :
-      let (c, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, c1, _, _, p3, _) := tup
-      c1.len = s.host.six.len ∧ p3 = s.host.address_limits ∧ c.mtu = s.host.config.mtu := by
+      let (c, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, len4, len6, groups4, groups6, _, _, _, _, _, _, _, c1, _, _, p3, _) := tup
+      c1.len = s.host.six.len ∧ p3 = s.host.address_limits ∧ c.mtu = s.host.config.mtu ∧
+        (groups4, len4, groups6, len6) = groupTables s.host := by
     split at htup
     · split at htup
       · obtain ⟨⟨_, h1⟩, htick, htup⟩ := Library.bind_ok_inv htup
@@ -194,7 +195,8 @@ theorem ip_prepare_keeps_six_fit {R MB : Usize}
   have h1Same : SameSixFit s.host h1 :=
     ⟨(host_path_mtu_clock_keeps_six_fit hpmtu).1.trans htupSame.1,
      (host_path_mtu_clock_keeps_six_fit hpmtu).2.1.trans htupSame.2.1,
-     (host_path_mtu_clock_keeps_six_fit hpmtu).2.2.trans htupSame.2.2⟩
+     (host_path_mtu_clock_keeps_six_fit hpmtu).2.2.1.trans htupSame.2.2.1,
+     (host_path_mtu_clock_keeps_six_fit hpmtu).2.2.2.trans htupSame.2.2.2⟩
   obtain ⟨h2, hsettle, h⟩ := Library.bind_ok_inv h
   have h2Same : SameSixFit s.host h2 := by
     split at hsettle

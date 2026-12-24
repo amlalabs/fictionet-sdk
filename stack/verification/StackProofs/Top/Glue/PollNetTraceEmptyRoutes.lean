@@ -40,20 +40,11 @@ structure EmptySixFitInterface (s : iface.InterfaceOf R MB) : Prop where
 /-- IPv6's count, its limit and the MTU, as at `start`. -/
 private def SixAs (start ip : StackEffect.StackIp R MB) : Prop := SameSixFit start.host ip.host
 
-private theorem deferred_for_six {s s' : StackEffect.StackIp R MB} {now : U64} {retry : layer.Retry}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-      (ipMem R MB) s now retry = ok s') : SameSixFit s.host s'.host := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for at ran
-  obtain ⟨_, deferred, ran⟩ := Library.bind_ok_inv ran
-  have first := ip_deferred_keeps_six_fit deferred
-  obtain ⟨o, -, ran⟩ := Library.bind_ok_inv ran
-  cases o <;> (cases Library.ok_inj ran; exact first)
-
 private theorem sixKeeper (start : StackEffect.StackIp R MB) : IpKeeper (SixAs start) where
   arrive ran := fun held => held.trans (ip_arrive_keeps_six_fit ran)
   unblocked ran := fun held => held.trans (ip_unblocked_keeps_six_fit ran)
   lower_progress ran := fun held => held.trans (ip_lower_progress_keeps_six_fit ran)
-  deferred_for ran := fun held => held.trans (deferred_for_six ran)
+  deferred_for ran := fun held => held.trans (ip_deferred_for_keeps_six_fit ran)
   set_acquiring4 ran := fun held => held.trans (ip_set_acquiring4_keeps_six_fit ran)
   emit ran := fun held => held.trans (ip_emit_keeps_six_fit ran)
   unsent ran := fun held => held.trans (ip_unsent_keeps_six_fit ran)
@@ -65,7 +56,8 @@ private theorem sixKeeper (start : StackEffect.StackIp R MB) : IpKeeper (SixAs s
   release ran := fun held => held.trans (ip_release_keeps_six_fit ran)
   take_failed_v6 ran := fun held => held.trans (by
     have same := ip_take_failed_v6_keeps_now ran
-    exact ⟨congrArg (·.six.len) same, congrArg Host.address_limits same, congrArg (·.config.mtu) same⟩)
+    exact ⟨congrArg (·.six.len) same, congrArg Host.address_limits same, congrArg (·.config.mtu) same,
+      (congrArg groupTables same :)⟩)
   path_mtu_clock ran := fun held => held.trans (host_path_mtu_clock_keeps_six_fit ran)
 
 private theorem timed_changed {before timed : iface.InterfaceOf R MB} {timestamp eff : time.Instant}
