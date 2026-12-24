@@ -4,17 +4,20 @@ import StackProofs.Top.Accept.KeepsSetters
 import StackProofs.Top.Glue.PollPublicSetterFrames
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 
-/-! # The step law for the remaining interface setters
+/-! # What nine interface setters leave of the program's ledger
 
-Transport-quiet `ProgramOf` preservation for the remaining nine interface-setting calls
-(`setAnyIp`, `joinGroup4`, `joinGroup6`, `leaveGroup4`, `leaveGroup6`, `setReassemblyTimeout`,
-`setHardwareAddr`, `setIpAddrs`, and `learnNeighbour4`), plus the no-op arm of `syncSockets`.
+`ProgramOf` after `setAnyIp`, `joinGroup4`, `joinGroup6`, `leaveGroup4`, `leaveGroup6`,
+`setReassemblyTimeout`, `setHardwareAddr`, `setIpAddrs` and `learnNeighbour4`, and after a
+`syncSockets` that finds the same generation.
 
-Each theorem takes `QuietTransports seen` (no TCP or UDP observations in the call's step) rather
-than matching on `PublicCall.Saw`, so none is vacuously proved while `Saw.setting` and the `Saw`
-cases for `setIpAddrs`, `learnNeighbour4`, and `syncSockets` are still landing. Once `Saw` carries
-those cases, `KeepsProgram` follows immediately by supplying `QuietTransports seen` from `Saw`.
-The native runs are in `stack/tests/accept_interface.rs`. -/
+NOT PROVED here: `KeepsProgram` for any of these calls. Each lemma has the premise
+`QuietTransports seen`: the call's step showed nothing of TCP and UDP. `PublicCall.Saw` has no case
+for these calls yet, so nothing gives that premise from the call's native run, and a `KeepsProgram`
+stated today would hold only because `Saw` is empty. `syncSockets` with another generation has no
+lemma here.
+
+The native runs are in `stack/tests/accept_interface.rs`. Nothing here is a clause of the
+whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 

@@ -343,18 +343,24 @@ fn remaining_interface_setters_keep_and_update_given_state() {
         assert!(iface.stack().has_group4(g4b));
         assert!(iface.stack().has_group6(g6b));
 
-        assert!(iface
-            .stack_mut()
-            .set_reassembly_timeout(Duration::from_secs(20)));
-        assert!(!iface
-            .stack_mut()
-            .set_reassembly_timeout(Duration::from_micros(0)));
+        assert!(
+            iface
+                .stack_mut()
+                .set_reassembly_timeout(Duration::from_secs(20))
+        );
+        assert!(
+            !iface
+                .stack_mut()
+                .set_reassembly_timeout(Duration::from_micros(0))
+        );
         assert_eq!(iface.ip_addrs(), [cidr2]);
         assert!(one_route(iface.routes(), &route));
         assert!(iface.stack().has_group4(g4b));
         assert!(iface.stack().has_group6(g6b));
 
-        let _ = iface.stack_mut().set_hardware_addr(Some([2, 0, 0, 0, 0, 9]));
+        let _ = iface
+            .stack_mut()
+            .set_hardware_addr(Some([2, 0, 0, 0, 0, 9]));
         let _ = iface.stack_mut().set_hardware_addr(None);
         assert_eq!(iface.ip_addrs(), [cidr2]);
         assert!(one_route(iface.routes(), &route));
@@ -528,10 +534,12 @@ fn learn_neighbour4_and_sync_sockets_keep_interface_and_sockets() {
             },
             local: None,
         };
-        assert!(sockets
-            .udp_mut()
-            .send_room(iface.stack(), h_udp, 4, &to)
-            .is_ok());
+        assert!(
+            sockets
+                .udp_mut()
+                .send_room(iface.stack(), h_udp, 4, &to)
+                .is_ok()
+        );
         iface.sync_sockets(&mut sockets);
         assert!(sockets.udp_mut().send_written(h_udp).is_ok());
     }
