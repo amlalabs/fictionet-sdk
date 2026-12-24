@@ -6,16 +6,13 @@ import TcpLayer.Effect.Tcp.HostOpenPassive
 import TcpLayer.Effect.Tcp.HostReceive
 import TcpLayer.Effect.Tcp.HostSend
 import TcpLayer.Effect.Tcp.HostSet
-import TcpLayer.Effect.Tcp.PullReport
-import TcpLayer.Effect.Tcp.PullReportAt
-import TcpLayer.Lemmas.Close.Pull
 import TcpLayer.Lemmas.Close.Spec.HostCloseSpec
 import TcpLayer.Lemmas.Walk
 import TcpLayer.Top.Join.ResolutionHost
 
 /-! # The calls of the host keep the number of rows
 
-Every host call (`host_call_keeps_count`) and a pull of a report leave the row table with the count it had. -/
+Every host call (`host_call_keeps_count`) leaves the row table with the count it had. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopJoin

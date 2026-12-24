@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Tcp.PullReport
+import TcpLayer.Lemmas.Close.Pull
 import TcpLayer.Top.Calls.HostCounts
 import TcpLayer.Top.Join.NumbersKept
 
