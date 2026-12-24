@@ -38,7 +38,7 @@ theorem PublicPollAt.udpSince {state : p.State} {m : PublicModel p} (at_ : Publi
   obtain ⟨q, tagged, st, aligned⟩ := at_.udp.aligned
   obtain ⟨owing, ledger, owes⟩ := at_.udp.ledger
   exact ⟨owing, q, tagged, ⟨[], by simp⟩, by simp, rfl, .nil, by simpa using ledger, owes, .nil,
-    at_.udp.carrier.rows.1, st, aligned⟩
+    at_.udp.carrier.rows.1, st, aligned, .refl _, fun _ h => nomatch h⟩
 
 /-- The ends of the step come after those of the model, each with the item UDP passed for it. -/
 theorem PublicPollAt.endsRead {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
@@ -166,16 +166,22 @@ theorem publicStepSeen_deviceLink : deviceLinkFrames Shown = deviceLinkFrames sh
 theorem publicStepSeen_read : framesRead Shown = framesRead shown := by read_shown
 theorem publicStepSeen_over : framesOverLimit Shown = framesOverLimit shown := by read_shown
 
+theorem publicStepSeen_udps (dev : ∀ o ∈ shown, o.ofDevice) : udps Shown = log := by
+  read_shown
+  exact List.filterMap_eq_nil_iff.mp (shown_none dev (fun _ => rfl) (fun _ => rfl) fun _ => rfl)
+
 theorem publicStepSeen_follows (dev : ∀ o ∈ shown, o.ofDevice) {m : PublicModel p} {next : PublicSourceHistory}
     {accepted : List PublicUdpOrdinalEntry}
     {owed : IpOwedPoint p.R p.MB}
-    (nextRun : next.ordinary = m.udp.ordinary ++ ordinary) (nextLog : next.log = m.udp.log ++ log) :
+    (nextRun : next.ordinary = m.udp.ordinary ++ ordinary) (nextLog : next.log = m.udp.log ++ log)
+    (bootstraps : UdpBootstrapsKept m.accepted accepted) :
     m.Follows Shown { m with
       linkLog := m.linkLog ++ linkLog, linkEvents := m.linkEvents ++ link, ipLog := m.ipLog ++ ipLog
       ipEvents := m.ipEvents ++ ip, tcpLog := m.tcpLog ++ tcpLog, tcpEvents := m.tcpEvents ++ tcp, udp := next
       accepted, ended := m.ended ++ ends, owed } := by
   constructor
   · rfl
+  all_goals try exact bootstraps
   all_goals try first | rw [nextRun] | rw [nextLog]
   all_goals
     congr 1; symm; read_shown
@@ -211,7 +217,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       cameNet, downNet,
     _⟩ := reached
   obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨ordinary, nextRun⟩, nextLog, quiet, crossing, ledger, owes, read_,
-    logged, st, aligned⟩ := udpSince
+    logged, st, aligned, bootstraps, noUdpCall⟩ := udpSince
   have settled : losts netCrossed = [] := by
     rcases held with none_ | ⟨⟨t, n, b, t', run⟩, -⟩
     · exact none_
@@ -233,13 +239,15 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       linkLog := m.linkLog ++ linkLog, linkEvents := m.linkEvents ++ link, ipLog := m.ipLog ++ ipLog
       ipEvents := m.ipEvents ++ ip, tcpLog := m.tcpLog ++ tcpLog, tcpEvents := m.tcpEvents ++ tcp, udp := next
       accepted, ended := m.ended ++ ends, owed := ⟨after.ifaceState.stack.ip⟩ },
-    publicStepSeen shown linkLog link ipLog ip tcpLog tcp ordinary log ends, publicStepSeen_follows dev nextRun nextLog,
+    publicStepSeen shown linkLog link ipLog ip tcpLog tcp ordinary log ends,
+    publicStepSeen_follows dev nextRun nextLog bootstraps,
     ?_, ?_, ?_, ?_, ?_, frame.limit,
     PublicPollQuiet.of_normal frame.changed frame.addressing
       (by rw [publicStepSeen_ipSteps dev]; exact ipRel.2.extract)
       (by rw [publicStepSeen_linkSteps dev]; exact linkRel.2.extract)
       (by rw [publicStepSeen_udps dev]; exact ⟨_, crossing⟩)
-      (by rw [publicStepSeen_tcps dev]; exact noCall.noUser) (by rw [publicStepSeen_udps dev]; exact quiet),
+      (by rw [publicStepSeen_tcps dev]; exact noCall.noUser) (by rw [publicStepSeen_udps dev]; exact quiet)
+      (by rw [publicStepSeen_udps dev]; exact noUdpCall),
     ⟨?_, linkStamped, ipStamped, tcpStamped⟩, ?_, frame.synced, ?_⟩
   · rw [publicStepSeen_device]; exact native
   · rw [publicStepSeen_links dev, publicStepSeen_deviceLink, linkFrames, frames]

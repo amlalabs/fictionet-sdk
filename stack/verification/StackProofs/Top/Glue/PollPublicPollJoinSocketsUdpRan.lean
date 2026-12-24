@@ -24,17 +24,19 @@ theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before mo
     PublicPollRan p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
       (fun last => PublicSynced p (before.withUdp next) last ∧ PublicBookStill model last ∧
         PublicTransportsLogged model last [] [] ordinary log) := by
-  obtain ⟨_, logged, quiet, crossing, ledger, owes, written, lookups, st, ordinals⟩ := since
+  obtain ⟨_, logged, quiet, crossing, ledger, owes, written, lookups, st, ordinals, bootstraps, noUdpCall⟩ := since
   refine ⟨{ model with udp := history, accepted := accepted, ended := model.ended ++ ends },
     ordinary.map .udpStep ++ log.map .udp ++ ends.map (fun e => .udpEnded e.1 e.2), ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
     PublicPollQuiet.of_normal rfl rfl (by simp [PublicObservation.ipSteps, List.filterMap_map])
       (by simp [PublicObservation.linkSteps, List.filterMap_map])
       ⟨items, by simpa [PublicObservation.udps, List.filterMap_map] using crossing⟩
       (by simp [PublicObservation.tcps, List.filterMap_map])
-      (by simpa [PublicObservation.udps, List.filterMap_map] using quiet),
+      (by simpa [PublicObservation.udps, List.filterMap_map] using quiet)
+      (by simpa [PublicObservation.udps, List.filterMap_map] using noUdpCall),
     .same rfl rfl rfl rfl, ⟨{ at_.lower with }, at_.tcp, ?_, ?_, .inl synced⟩, synced, ⟨rfl, rfl, rfl⟩, rfl, rfl,
       (List.append_nil _).symm, (List.append_nil _).symm, ran, logged⟩
-  · constructor <;> simp [ran, logged, PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
+  · constructor <;> try exact bootstraps
+    all_goals simp [ran, logged, PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
       PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
       PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
   · simp [PublicObservation.device, List.filterMap_map]

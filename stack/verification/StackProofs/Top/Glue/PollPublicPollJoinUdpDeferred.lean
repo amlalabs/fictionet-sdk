@@ -38,7 +38,7 @@ private theorem entry_later {u u' : UdpState} {q : RunWithConfig} {tagged : List
     (head : e.pos = 0) (token : Option U64) (now : U64) (clear : u'.send_error = none)
     (state : PublicSourceState mem c₀ facts₀ n u' next.ordinary next.log.model q tagged (next.entries.map (·.settled))
       (next.lookups.retried e.slot (.later token)) none) :
-    UdpGoesOn mem c₀ facts₀ n next ended u'
+    UdpGoesOn mem c₀ facts₀ n next accepted ended u'
       (token.toList.map (fun hop => .waiting hop.val) ++ [.deferred (callTime now)]) := by
   let after := next.entryRetried now e (e.sendSource u) (.later token)
   have sends : after.log.sends = next.log.sends := by
@@ -48,7 +48,8 @@ private theorem entry_later {u u' : UdpState} {q : RunWithConfig} {tagged : List
     (fun item => ⟨item.settled_occ, item.settled_pos⟩) rfl at_.noRefusal.symm sends
   refine ⟨after, [], _, accepted.map (PublicUdpOrdinalEntry.mapSource PublicSourceEntry.settled), [], none,
     by simp [after, PublicSourceHistory.entryRetried, PublicSourceHistory.next], rfl, by cases token <;> rfl,
-    fun {old l crossed} _ crossing => ?_, ?_, ?_⟩
+    fun {old l crossed} _ crossing => ?_, ?_, ?_, .mapSource accepted .settled,
+    fun _ h => by cases token <;> cases h⟩
   · have asked := crossing.inside (event := .source (e.selectEvent (e.sendSource u)))
       (by rcases e with _ | _ | _ <;> exact ⟨rfl, rfl, rfl⟩)
     cases token with
@@ -80,7 +81,7 @@ private theorem entry_later {u u' : UdpState} {q : RunWithConfig} {tagged : List
 theorem UdpCarried.deferred {u : UdpState} (storage : UdpStorageLaws mem)
     (carried : UdpCarried mem c₀ facts₀ n u next accepted ended owing) (ready : RetainedReady mem u n unit)
     (now : U64) : ∃ u', udpDeferred mem u now = ok u' ∧
-      UdpGoesOn mem c₀ facts₀ n next ended u' [.deferred (callTime now)] := by
+      UdpGoesOn mem c₀ facts₀ n next accepted ended u' [.deferred (callTime now)] := by
   obtain ⟨rfl, q, tagged, at_⟩ := carried.head ready
   obtain ⟨u', run⟩ := udp_deferred_returns (udpRowsOkOfLawful storage.rows) (now := now) at_.state.body.count at_.inside
   refine ⟨u', run, ?_⟩
@@ -96,7 +97,10 @@ theorem UdpCarried.deferred {u : UdpState} (storage : UdpStorageLaws mem)
     refine ⟨after, [], publicLayerLog [.deferred (callTime now)],
       accepted.map (PublicUdpOrdinalEntry.mapSource PublicSourceEntry.settled), [], none, rfl, rfl,
       publicLayerLog_sends _,
-        fun {old l crossed} _ crossing => crossing.model (PublicUdpHistoryItem.layerEvent (.deferred (callTime now))) nofun, .nil, ?_⟩
+        fun {old l crossed} _ crossing => crossing.model
+          (PublicUdpHistoryItem.layerEvent (.deferred (callTime now))) nofun, .nil, ?_,
+      .mapSource accepted .settled,
+      by simp [(publicLayerLog_model _).1, PublicUdpHistoryItem.layerEvent, UdpUserEvent]⟩
     refine ⟨by rw [List.append_nil]; exact carried.ledger.settled,
       ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩, ?_, q, tagged, ?_, aligned⟩
     · change PublicSourceLookupsLogged _ _ (PublicUdpLog.lookups (next.log ++ _))
@@ -108,7 +112,7 @@ theorem UdpCarried.waiting {u : UdpState} (storage : UdpStorageLaws mem)
     (carried : UdpCarried mem c₀ facts₀ n u next accepted ended owing) (ready : RetainedReady mem u n unit)
     (v6 : ∃ address, unit.requested.destination = .V6 address) (now hop : U64) :
     ∃ marked u', udpWaitingV6 mem u hop = ok marked ∧ udpDeferred mem marked now = ok u' ∧
-      UdpGoesOn mem c₀ facts₀ n next ended u' [.waiting hop.val, .deferred (callTime now)] := by
+      UdpGoesOn mem c₀ facts₀ n next accepted ended u' [.waiting hop.val, .deferred (callTime now)] := by
   obtain ⟨rfl, q, tagged, at_⟩ := carried.head ready
   have laws := udpRowsOkOfLawful storage.rows
   obtain ⟨marked, mark, _⟩ := waiting_for_v6_effect mem laws u hop
@@ -151,9 +155,18 @@ theorem UdpCarried.waiting {u : UdpState} (storage : UdpStorageLaws mem)
       · rw [others j here, readA] at readB
         obtain rfl := Option.some.inj readB
         exact .mapSource a fun e => e.settled_occ
+    have boot : UdpBootstrapsKept accepted next' := by
+      refine .of_one size gone (fun t is_ => ?_) others KeepsBootstraps.settled.mapSource
+      obtain ⟨_, queued⟩ := PublicUdpOrdinalEntry.queued_packet place
+      unfold PublicUdpOrdinalEntry.waitOrdinary PublicUdpOrdinalEntry.sourceEntry at is_
+      rw [queued] at is_
+      cases is_
     refine ⟨after, _, publicLayerLog items, next', [], none, rfl, rfl,
       publicLayerLog_sends _,
-        fun {old l crossed} _ crossing => crossing.items [.waiting hop.val, .deferred (callTime now)] (by simp), .nil, ?_⟩
+        fun {old l crossed} _ crossing => crossing.items
+          [.waiting hop.val, .deferred (callTime now)] (by simp), .nil, ?_,
+      boot,
+      by simp [items, (publicLayerLog_model _).1, PublicUdpHistoryItem.layerEvent, UdpUserEvent]⟩
     refine ⟨by rw [List.append_nil]; exact ledger,
       ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩, ?_,
       udpRunWaiting q (earlier ++ (u.chosen, udpPacketWaiting packet hop) :: later), _, ?_, aligned⟩

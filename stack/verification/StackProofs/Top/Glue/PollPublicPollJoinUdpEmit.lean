@@ -62,7 +62,7 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
     (carried : UdpCarried mem c₀ facts₀ n u next accepted ended owing) (ready : RetainedReady mem u n unit)
     (now : U64) {out : Slice U8} (size : out.length = unit.len.val) :
     ∃ u' wire, udpEmit mem u now out = ok (u', wire) ∧ wire.length = unit.len.val ∧
-      UdpGoesOn mem c₀ facts₀ n next ended u' [.down (.unit unit.requested wire.val)] := by
+      UdpGoesOn mem c₀ facts₀ n next accepted ended u' [.down (.unit unit.requested wire.val)] := by
   obtain ⟨rfl, q, tagged, at_⟩ := carried.head ready
   obtain ⟨u', wire, run, length⟩ := at_.emit_returns storage ready now size
   refine ⟨u', wire, run, length, ?_⟩
@@ -87,7 +87,8 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
     refine ⟨after, [], _, accepted.map (PublicUdpOrdinalEntry.sourceHeadLeft e.slot), [(id, .sent wire.val)], none, by simp [after, PublicSourceHistory.entrySent,
       PublicSourceHistory.next], rfl, rfl, fun {old l crossed} _ crossing => ?_,
       .cons ⟨_, gone, .sent (e.asked_send (source_sends carried.ledger.holds read source) asked ready) sameIp
-        (datagram ▸ emitted.encodes)⟩ .nil, ?_⟩
+        (datagram ▸ emitted.encodes)⟩ .nil, ?_,
+      UdpBootstrapsKept.sourceHeadLeft accepted e.slot, fun _ h => by rcases e with _ | _ | _ <;> cases h⟩
     · have whole := (crossing.inside (event := .source (e.selectEvent (e.sendSource u))) (by rcases e with _ | _ | _ <;> exact ⟨rfl, rfl, rfl⟩)).wrote
         (e.emit_wrote u wire.val) (asked.asks ready) (length.trans payload.symm)
       rwa [List.append_assoc] at whole
@@ -120,7 +121,9 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
       publicLayerLog_sends _,
       fun {old l crossed} _ crossing =>
       crossing.model (PublicUdpHistoryItem.layerEvent (.down (.unit unit.requested wire.val))) nofun,
-      .cons ⟨_, gone, ordinary_shown ready selected held emitted.encodes⟩ .nil, ?_⟩
+      .cons ⟨_, gone, ordinary_shown ready selected held emitted.encodes⟩ .nil, ?_,
+      UdpBootstrapsKept.of_head_left size' gone others,
+      by simp [(publicLayerLog_model _).1, PublicUdpHistoryItem.layerEvent, UdpUserEvent]⟩
     refine ⟨ledger, ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩, ?_, _, _, state, aligned⟩
     have logged := carried.logged.settled.left u.chosen
     rw [ColdWildcardLookups.set_idle idle] at logged

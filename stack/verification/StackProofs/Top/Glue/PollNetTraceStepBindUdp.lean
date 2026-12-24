@@ -358,6 +358,7 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
     (host : UdpHostItems items) {history : PublicSourceHistory} {accepted : List PublicUdpOrdinalEntry}
     (runEq : history.ordinary = model.udp.ordinary ++ run)
     (logEq : history.log = model.udp.log ++ items.map (fun item => .model (PublicUdpHistoryItem.layerEvent item)))
+    (bootstraps : UdpBootstrapsKept model.accepted accepted)
     (udp : PublicUdpReached p { before.sockets with udp := next } { model with udp := history, accepted := accepted })
     (terminal : ∀ {past}, UdpEndsRead model.accepted model.ended past →
       UdpEndsRead accepted model.ended (past ++ items.map PublicUdpHistoryItem.layerEvent)) :
@@ -374,7 +375,8 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
   refine ⟨.stepless ?_ (noDevice ▸ deviceCall) ipCall rfl rfl rfl grows ?_ ?_ ?_ ?_,
     ⟨{ reached.lower with }, reached.tcp, udp, ?_, reached.synced⟩⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
-    constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
+    constructor <;> try exact bootstraps
+    all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       runEq, logEq]
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [udpRanSeen] at here
@@ -495,7 +497,7 @@ theorem PublicCall.bindUdp_steps {p : PublicProfile} {before : p.State} {model :
           { before.sockets with udp := next } :=
         ⟨by rw [lookupLog]; exact logged, q', tagged, advanced⟩
       obtain ⟨valid, there⟩ := public_bind_valid reached call rfl rfl host (history := history)
-        (accepted := model.accepted) rfl rfl
+        (accepted := model.accepted) rfl rfl (.refl _)
         ⟨rows'.carrier table aligned'.source_positions, ⟨q', tagged, advanced, aligned'⟩,
           ⟨owing, ledger, owed.kept slotReport⟩, rooms⟩
         (fun ended => ended.quiet quietItems)
@@ -512,7 +514,7 @@ theorem PublicCall.bindUdp_steps {p : PublicProfile} {before : p.State} {model :
           { before.sockets with udp := next } :=
         ⟨logged', q', tagged, advanced⟩
       obtain ⟨valid, there⟩ := public_bind_valid reached call rfl rfl host (history := history) (accepted := accepted)
-        rfl rfl
+        rfl rfl (.mapSource _ ((KeepsBootstraps.rechecked _ _ _).onRow slot))
         ⟨rows'.carrier table positions, ⟨q', tagged, advanced, ordinal⟩, ⟨owing, ledger', owed'⟩, rooms⟩
         (fun terminal => (frame terminal).2.2.2.2.2.1)
       exact .made ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res, reply, rfl, rfl⟩ valid there

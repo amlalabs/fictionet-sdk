@@ -77,7 +77,8 @@ theorem PublicCall.ShowsNoLower.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
     tcpRanSeen steps calls, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl List.prefix_rfl ?_ ?_ ?_ ?_,
     ⟨?_, live, ?_, ?_, ?_⟩, linkSteps, ipSteps⟩
   · obtain ⟨tcpSteps, tcps⟩ := seen_tcp (p := p) steps calls
-    constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil]
+    constructor <;> try exact .refl _
+    all_goals simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil]
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [tcpRanSeen] at here
   · intro _ here; rw [read] at here; cases here
@@ -152,7 +153,8 @@ theorem PublicReached.udpRan_quiet {next : p.UdpTable} (reached : PublicReached 
       ⟨q', tagged, st', ⟨ordinals.sources, ordinals.ordinary, ordinals.owed, ordinals.sends.trans sends.symm⟩⟩,
       ledger.imp fun _ held => ⟨held.1, held.2.kept slot⟩, rooms⟩, ?_, reached.synced⟩, linkSteps, ipSteps⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
-    constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
+    constructor <;> try exact .refl _
+    all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       history, items']
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [udpRanSeen] at here
@@ -196,6 +198,7 @@ theorem PublicCall.ShowsNoLower.udpRan {next : p.UdpTable} {call : PublicCall p 
 theorem PublicReached.udpRewritten_quiet {next : p.UdpTable} (reached : PublicReached p before model)
     {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem} (host : UdpHostItems items)
     (g : PublicSourceEntry → PublicSourceEntry) (keeps : ∀ e, (g e).occ = e.occ ∧ (g e).pos = e.pos)
+    (keepsBoot : KeepsBootstraps g)
     (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
     (rooms : UdpRoomsMade p.udp next)
     (slot : next.udp.send_error = before.sockets.udp.udp.send_error ∧
@@ -244,7 +247,8 @@ theorem PublicReached.udpRewritten_quiet {next : p.UdpTable} (reached : PublicRe
         fun e => (keeps e).1), ⟨held.2.slot.trans (by rw [slot.1]), fun id here => ?_⟩⟩, rooms⟩, ?_, reached.synced⟩,
     linkSteps, ipSteps⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
-    constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
+    constructor <;> try exact .mapSource _ keepsBoot
+    all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       history, items']
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [udpRanSeen] at here
@@ -324,7 +328,8 @@ theorem PublicCall.ShowsNoLower.udpAccepted {next : p.UdpTable} {call : PublicCa
         ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept slot).born _⟩, rooms⟩, ?_, reached.synced⟩,
     linkSteps, ipSteps⟩
   · obtain ⟨udpSteps, udps⟩ := seen_udp (p := p) run added
-    constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
+    constructor <;> try exact .append_right _ _
+    all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       history]
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [udpSendSeen] at here
