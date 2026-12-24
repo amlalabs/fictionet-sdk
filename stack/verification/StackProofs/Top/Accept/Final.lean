@@ -1,5 +1,5 @@
 import StackProofs.Top.Accept.FinalCall
-import StackProofs.Top.Accept.FinalOpenStart
+import StackProofs.Top.Accept.ProgramOfStart
 import StackProofs.Top.Accept.RecordsOfRun
 import StackProofs.Top.Glue.PollNetTraceStartReached
 
@@ -28,8 +28,7 @@ open StackGlue.Poll StackAcceptJoin
 
 variable {p : PublicProfile}
 
-/-- A made network stands at the ledger and the records of `Replay.nil`. NOT proved: the ledger
-(`FinalOpen.programOf_start`). -/
+/-- A made network stands at the ledger and the records of `Replay.nil`. -/
 theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s : Settings}
     (run : MadeAsRun codeOffsets start s) {m : PublicModel p} (made : p.InitialModel start m)
     (reached : PublicReached p initial m) :
@@ -39,7 +38,7 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
     { with_ :=
         { reached := reached
           records := RecordsOf.start made made.tcpLog made.udpOrdinary
-          program := FinalOpen.programOf_start run made reached
+          program := programOf_start run made reached
           table := start.tcpTableKept reached }
       settings := .start start run made reached
       starts := starts_at_station start made reached

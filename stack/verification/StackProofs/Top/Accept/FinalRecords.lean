@@ -4,7 +4,7 @@ import StackProofs.Top.Accept.CrossedTcp
 import StackProofs.Top.Accept.CrossedUdp
 import StackProofs.Top.Accept.CrossedUpper
 import StackProofs.Top.Accept.UdpLeft
-import StackProofs.Top.Accept.FinalDatagrams
+import StackProofs.Top.Accept.DatagramsRead
 import StackProofs.Top.Accept.TcpRulesOfCode
 
 /-! # The last join: `RecordsHold` after one call
@@ -31,7 +31,7 @@ theorem CallRan.recordsHold (c : CallRan codeOffsets s n call m next seen entrie
     { lower := FinalOpen.crossedLower c
       tcp := crossed_tcp c.there c.records (tcpRules_code s) c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
       udp := crossed_udp c.there c.records c.holds.udpFacts c.holds.udpStart
-      datagrams := c.datagramsRead
+      datagrams := datagrams_read_reached c.there c.records
       upper := crossed_upper c.there c.records }
   read := connections_read_reached c.there c.records c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
   control := FinalOpen.control c
