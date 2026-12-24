@@ -65,7 +65,7 @@ private theorem Tells.room {step : Step} (tells : Tells o s r more g told step) 
   case tcpConnect _ _ _ answer =>
     rcases answer with ⟨⟨⟩⟩ | _
     · obtain ⟨-, _, _, _, _, -, -, -, rfl, -⟩ := tcp
-      exact .inl ⟨room_of_opened some_, id⟩
+      exact .inl ⟨room_of_opened (listens := none) some_, id⟩
     · exact .inl (tcp.2.1 ▸ ⟨some_, id⟩)
   case tcpAccept listener answer _ =>
     rcases answer with (_ | _) | _
