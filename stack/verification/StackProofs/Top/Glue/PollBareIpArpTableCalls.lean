@@ -43,8 +43,8 @@ theorem table (twins : BareTwins a b) :
     b = ArpTable.withTable b.neighbours b.neighbours_used b.neighbour_hint a := twins.same
 
 /-- The invariant of bare IP reads of the table only that no row is an open lookup. -/
-theorem inv {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (twins : BareTwins a b)
-    (inv : BareIpInv c a q) : BareIpInv c b q := by
+theorem inv {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {ahead : Prop} (twins : BareTwins a b)
+    (inv : BareIpInv (ahead := ahead) c a q) : BareIpInv (ahead := ahead) c b q := by
   rw [twins.table]
   exact { inv with nb_idle := twins.idleB }
 
