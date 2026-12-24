@@ -9,6 +9,7 @@ import Ipv4Write
 import Ipv4WriteFrag
 import Ipv4Rejoin
 import Ipv6Walk
+import Ipv6DecodeField
 import Ipv6Upper
 import Ipv6Write
 import IcmpChecksum
@@ -218,7 +219,27 @@ def v6Example : Slice U8 :=
     simp [v6Example, Ipv6HasError, v6PacketPayloadLength, v6PayloadLength, be16, beNat, byteAt,
       List.range_succ]
     decide)
-  (pin := 11894231626784536866)
+  (pin := 17421407153401387164)
+
+/-- A fixed header whose Next Header, octet 6, names an ESP (50), and no octet of the ESP. -/
+def v6EspCut : Slice U8 :=
+  sl ([96#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 50#u8, 64#u8] ++ List.replicate 32 0#u8) (by simp)
+
+-- The mutant points at the ESP, octet 40, and not at the octet that names it.
+#rfc_acceptance Ipv6DecodeField.decode_ipsec_field_spec
+  (witness := ⟨v6EspCut, trivial⟩)
+  (mutant ipv6.decode := fun {R} _ _ => ok (.Err (.IpsecMalformed 40#usize 40#usize)))
+  (refutes := fun claim => by
+    have h := claim v6EspCut
+    rw [WP.spec_ok] at h
+    have field := h _ _ rfl
+    have first : (ipv6Walk ⟨fun _ => false, fun _ => true, fun _ => 0⟩
+        (List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) v6EspCut.val)).exts.length = 0 := by
+      simp only [v6EspCut, sl_val]
+      decide +kernel
+    rw [List.eq_nil_of_length_eq_zero first] at field
+    simp at field)
+  (pin := 1907606436857299727)
 
 #rfc_acceptance Ipv6Upper.ipv6_upper
   (witness := ⟨v6Example, 58#u8, 40#usize, 50, by simp [v6Example, Slice.length]⟩)
