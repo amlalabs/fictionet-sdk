@@ -1,6 +1,5 @@
 import StackProofs.Top.Accept.StandsStep
-import StackProofs.Top.Accept.MadeAsAsked
-import StackProofs.Top.Glue.PollPublicSetterFrames
+import StackProofs.Top.Accept.GivenOfHeld
 import StackProofs.Effect.Sockets.TcpEntriesMatch
 import StackProofs.Effect.Now
 
@@ -8,10 +7,10 @@ import StackProofs.Effect.Now
 
 `Replay.nil` has no record and a ledger that holds the receive limit and the starting time alone. A
 network the constructors made holds what that ledger says, for all settings that are as asked
-(`programOf_start`), and with its model everything of `StandsAt` (`standsAt_start`).
+(`programOf_start`), and with its model everything of `StandsWith` (`standsWith_start`).
 
-Every entry of the two socket tables is `EMPTY`, and the interface holds no address, no route, no group
-and no any-IP. -/
+Every entry of the two socket tables is `EMPTY`; what the program set of the interface is
+`SettingsHeld.start`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -45,10 +44,11 @@ private theorem start_udp_entries_empty (start : PublicNetStart p state) {row : 
 
 /-- **The first ledger is true of a fresh network**, for all settings that are as asked. -/
 theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Settings} (asked : MadeAsAsked o start s)
-    {m : PublicModel p} (initial : p.InitialModel start m) :
+    {m : PublicModel p} (initial : p.InitialModel start m) (reached : PublicReached p state m) :
     ProgramOf o s state { limit := s.receiveLimit, now := s.started } {} := by
-  obtain ⟨addrNone, addrsNone, routesNone, anyOff, ⟨len4, empty4⟩, ⟨len6, empty6⟩⟩ :=
-    publicNetStart_iface_fields start
+  have held : SettingsHeld state { limit := s.receiveLimit, now := s.started } := .start asked initial reached
+  have noAddress : state.ifaceState.cx.addressing = iface.Addressing.NONE := by
+    rw [start.iface]; exact (StackEffect.iface_new_addresses start.ifaceNew).1
   have fields := socket_set_new_fields start.socketsNew
   have noTcpNamed : ∀ h e, ¬ TcpNamed state.sockets h e := by
     intro h e ⟨minted, at_, tag⟩
@@ -86,42 +86,28 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
       permitted := fun _ mem => nomatch mem
       next := fun _ _ _ h => nomatch h
       drafted := fun _ => Nat.zero_le _
-      limit := asked.receiveLimit.trans initial.receiveLimit.symm
-      anyIp := anyOff.symm
+      limit := held.limit
+      anyIp := held.anyIp
       now := ⟨state.ifaceState.now, StackEffect.interface_now_eq _, by rw [initial.now]; exact asked.started⟩
-      addrs := ⟨iface.Addressing.NONE, by rw [StackEffect.interface_addressing_eq, addrNone], by
+      addrs := ⟨_, rfl, by
+        rw [noAddress]
         funext v6
         cases v6 <;> rfl⟩
-      given :=
-        { groups4 := fun n => ⟨fun mem => nomatch mem, fun ⟨g, _, ran⟩ => by
-            obtain ⟨b, ran', iff⟩ := StackEffect.has_group4_iff state.ifaceState.stack g len4
-            have hb : b = true := Library.ok_inj (ran'.symm.trans ran)
-            have mem : g ∈ IpLayerTop.groups4Of state.ifaceState.stack.ip.host := iff.mp hb
-            rw [empty4] at mem
-            cases mem⟩
-          groups6 := fun n => ⟨fun mem => nomatch mem, fun ⟨g, _, ran⟩ => by
-            obtain ⟨b, ran', iff⟩ := StackEffect.has_group6_iff state.ifaceState.stack g len6
-            have hb : b = true := Library.ok_inj (ran'.symm.trans ran)
-            have mem : g ∈ IpLayerTop.groups6Of state.ifaceState.stack.ip.host := iff.mp hb
-            rw [empty6] at mem
-            cases mem⟩
-          asked := by
-            obtain ⟨list, read, held⟩ := StackEffect.interface_ip_addrs_reads state.ifaceState
-            exact ⟨list, read, by rw [held, addrsNone]; rfl⟩
-          routes := by
-            obtain ⟨list, read, held⟩ := StackEffect.interface_routes_reads state.ifaceState
-            exact ⟨list, read, by rw [held, routesNone]; rfl⟩ }
+      given := held.givenOf
       tcpNow := by rw [fields.tcpNow]; rfl
       settled := fun _ h => nomatch h }
 
 /-- Everything that stands between two calls stands at a fresh network. -/
-theorem standsAt_start {o : Offsets} {start : PublicNetStart p state} {s : Settings} (asked : MadeAsAsked o start s)
+theorem standsWith_start {o : Offsets} {start : PublicNetStart p state} {s : Settings} (asked : MadeAsAsked o start s)
     {m : PublicModel p} (initial : p.InitialModel start m) (reached : PublicReached p state m) :
-    StandsAt o s m.linkLog.length state { limit := s.receiveLimit, now := s.started } {} :=
-  ⟨m, reached, RecordsOf.start initial initial.tcpLog initial.udpOrdinary, programOf_start asked initial,
-    (start.tcpTableKept reached).ready⟩
+    StandsWith o s m.linkLog.length state m { limit := s.receiveLimit, now := s.started } {} where
+  reached := reached
+  records := .start initial initial.tcpLog initial.udpOrdinary
+  program := programOf_start asked initial reached
+  table := start.tcpTableKept reached
+  settings := .start asked initial reached
 
 #print axioms programOf_start
-#print axioms standsAt_start
+#print axioms standsWith_start
 
 end StackAccept
