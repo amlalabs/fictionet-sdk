@@ -6,7 +6,7 @@ import StackProofs.Top.Accept.WakesForIpDuties
 `WakesFor.ip`: `∀ t, Deadline (ipRules s) r.ipLog t ∨ Deadline (ipDuties s) r.ipLog t → Before from_ due t`,
 with `from_` and `due` as `PollSays` gives them for `.wakeAt` and `.wakeIn`. It is said of the running
 stack: for a network the public constructor made, at every call of every trace, for every step of the
-model for that call and the records with what that step added (as `RunFrom` carries them, and as
+model for that call and the records with what that step added (as
 `CallShows.polled` reads them), and every step the call shows. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
