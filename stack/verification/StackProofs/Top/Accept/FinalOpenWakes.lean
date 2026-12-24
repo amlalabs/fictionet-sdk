@@ -3,8 +3,10 @@ import StackProofs.Top.Accept.FinalWakeArm
 /-! # OPEN: the fields of `WakesFor` that no theorem gives for one call
 
 NOT PROVED. Each lemma is one field of `WakesFor`, as `PollSays` asks it of a question for the next poll
-(`WakeArm`), for one call of a program, from what stands before it. `tcp` and `ip` are proved
-(`WakeTcp.of_call`, `WakeIpBoth.of_call`) and are not here. Nothing else is in this file. -/
+(`WakeArm`), for one call of a program, from what stands before it. `tcp`, `ip` and `later` are proved
+(`WakeTcp.of_call`, `WakeIpBoth.of_call`, `CallRan.wakeLater`) and are not here; `later` reads
+`ProgramOf.settled`, which is open over the calls that poll (`FinalOpen.keepsProgram`). Nothing else is in
+this file. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls
@@ -31,10 +33,5 @@ theorem wakeLate (c : CallRan codeOffsets s n call m next seen entries calls ite
 theorem wakeNow (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     WakeArm step fun from_ due =>
       due = some from_ ∨ NothingLeft codeOffsets s (r.and (recordsSeen seen items)) g False step.addressing from_ := sorry
-
-theorem wakeLater (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    WakeArm step fun from_ due =>
-      ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 63 - 1) →
-        ∀ at_, due = some at_ → msOf from_ < msOf at_ := sorry
 
 end StackAccept.FinalOpen

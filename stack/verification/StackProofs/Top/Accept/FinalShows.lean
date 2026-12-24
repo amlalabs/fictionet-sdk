@@ -14,6 +14,7 @@ import StackProofs.Top.Accept.ReadsContext
 import StackProofs.Top.Accept.ReadsSource
 import StackProofs.Top.Accept.ReadsStored
 import StackProofs.Top.Accept.TcpRulesOfCode
+import StackProofs.Top.Accept.WakesForLaterCall
 
 /-! # The last join: `CallShows` for one call
 
@@ -75,7 +76,7 @@ theorem polled (c : CallRan codeOffsets s n call m next seen entries calls items
     (.of_ip (WakeIpBoth.of_call call c.there table c.holds.ip c.records.ipLog c.ran.shown))
     (.of_tcp (WakeTcp.of_call codeOffsets call c.there table
       (by rw [tcpRules_code, c.holds.tcp, c.holds.tcpKey, c.holds.cookieKey, c.holds.mtu]) c.records.tcpLog c.ran.shown))
-    (FinalOpen.wakeLate c) (FinalOpen.wakeNow c) (FinalOpen.wakeLater c)
+    (FinalOpen.wakeLate c) (FinalOpen.wakeNow c) c.wakeLater
 
 theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (hold : RecordsHold codeOffsets s (r.and (recordsSeen seen items))) (what : Reading) (said : step.call = .reads what) :
