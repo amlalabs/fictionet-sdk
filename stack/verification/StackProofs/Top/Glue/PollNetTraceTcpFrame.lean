@@ -90,15 +90,15 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
         (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
-    ∃ steps, (calls = [] → steps = []) ∧ NamesOpened calls steps ∧
+    ∃ steps, (calls = [] → steps = []) ∧ CallsOnRecord calls steps ∧
       (timed = true →
         Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps)) ∧
       call.Valid p model (model.tcpRan steps calls) (tcpRanSeen steps calls) ∧
       PublicReached p { before.withTcp next with ifaceState := iface } (model.tcpRan steps calls) := by
-  obtain ⟨steps, live, quiet, opened, timed⟩ := ran.stepped reached.tcp
+  obtain ⟨steps, live, quiet, onRecord, timed⟩ := ran.stepped reached.tcp
   obtain ⟨linkSteps, links, ipSteps, ips, udpSteps, udps, ends, deviceFrames, none_, read, over⟩ :=
     seen_others (p := p) steps calls
-  refine ⟨steps, quiet, opened, fun all => timed all _ (.refl _ _), .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
+  refine ⟨steps, quiet, onRecord, fun all => timed all _ (.refl _ _), .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
     List.prefix_rfl ?_ ?_ ?_ ?_, ⟨?_, live, ?_, ?_, ?_⟩⟩
   · obtain ⟨tcpSteps, tcps⟩ := seen_tcp (p := p) steps calls
     constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil]
