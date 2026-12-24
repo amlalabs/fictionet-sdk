@@ -31,7 +31,9 @@ private theorem keeps_room {n : Nat} {m : PublicModel p} {g : Program} {r : Reco
     (stands : StandsWith o s n before m g r) (shown : StepOf call step)
     {handle : sockets.TcpHandle} {lent : core.result.Result (List U8) sockets.tcp.SendError}
     (said : step.call = .tcpRoom handle lent) (device : step.read = []) {held : List U8}
-    (rows : SameTcpRows before.sockets (before.withTcp next).sockets) (places : TcpPlaces s next)
+    (rows : SameTcpRows before.sockets (before.withTcp next).sockets)
+    (held_ : TcpLayerTopJoin.HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host next.host)
+    (places : TcpPlaces s next)
     (clock : next.now = before.sockets.tcp.now)
     (tcp : ∀ h e, TcpNamed (before.withTcp next).sockets h e →
       TcpSocketOf (before.withTcp next).sockets { g with room := put g.room handle held } h e) :
@@ -43,7 +45,7 @@ private theorem keeps_room {n : Nat} {m : PublicModel p} {g : Program} {r : Reco
   rw [Records.and_nothing]
   have same := Program.after_sockets o s { g with room := put g.room handle held } step r {} g.tcpNow noPoll
     device rfl rfl
-  refine stands.program.frame_tcp rfl rows places
+  refine stands.program.frame_tcp rfl rows held_ places
     ⟨same.tcps, same.nm, same.shown, same.udps, same.port, same.bound, same.draft, same.drafted, same.next,
       same.udpOptions, same.leaving, same.tcpRows, same.udpRows, same.over, same.udpError, same.permitted, same.options⟩
     (fun h e named => ?_)
@@ -104,6 +106,7 @@ theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handl
   have rows := sameTcpRows_of_written (before := before) wrote rfl rfl rfl
   obtain ⟨⟨count, places, isCount⟩, entries, small⟩ := stands.program.tcpPlaces.written wrote
   refine keeps_room stands shown said shown.device.choose_spec.2.2.1 ⟨rows.back, rows.forth⟩
+    ((TcpLayerTopJoin.RowsKept.of_rowsHeld rowsHeld).trans (.of_rows rfl)).holders
     ⟨⟨count, ?_, isCount⟩, entries, small⟩ now ?_
   · unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory at places ⊢
     simp only [lift, Std.bind_ok] at places ⊢
@@ -159,7 +162,8 @@ theorem keepsProgram_tcpSendRoom_refused_handle (handle : sockets.TcpHandle) (mi
   have call : TcpSendRoomCall p.tcp before.sockets.tcp handle written (.Err .InvalidHandle)
       (back (.Err .InvalidHandle)) := .of_run p.storage.tcpEntries ran
   obtain ⟨same, refused⟩ := room_refused_handle call
-  refine keeps_room stands shown said shown.device.choose_spec.2.2.1 ?_ (same ▸ stands.program.tcpPlaces)
+  refine keeps_room stands shown said shown.device.choose_spec.2.2.1 ?_ (.of_rows (congrArg (·.host.rows) same))
+    (same ▸ stands.program.tcpPlaces)
     (congrArg (·.now) same) ?_
   · constructor <;> rintro row e ⟨es, found, here⟩ <;> refine ⟨e, ⟨es, ?_, here⟩, rfl, rfl, rfl⟩
     · exact same ▸ found

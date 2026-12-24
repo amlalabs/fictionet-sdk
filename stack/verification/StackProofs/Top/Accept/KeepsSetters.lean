@@ -1,4 +1,3 @@
-import StackProofs.Effect.Sockets.TcpRows
 import StackProofs.Top.Accept.CrossedUdp
 import StackProofs.Top.Accept.GivenOfHeld
 import StackProofs.Top.Accept.ProgramOfRecords
@@ -142,9 +141,7 @@ private theorem sameEntries_unblocked {set told : p.Sockets}
   obtain ⟨host, us, clears, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran run
   exact
     { tcp := rfl
-      rows := by
-        simp only [StackEffect.tcpSockets_rows_eq]
-        exact (TcpLayerTopJoin.HoldersKept.of_unblocked p.storage.tcpLayer clears).count
+      rows := .of_unblocked p.storage.tcpLayer clears
       epoch := rfl
       now := rfl
       udp := StackEffect.udp_unblock_entries unblocks }
@@ -182,9 +179,7 @@ private theorem sameEntries_synced (reached : PublicReached p before m)
     have done := sync_sockets_slow_return slow
     exact
       { tcp := by rw [done.fields]
-        rows := by
-          simp only [StackEffect.tcpSockets_rows_eq]
-          exact (TcpLayerTopJoin.HoldersKept.of_unblocked p.storage.tcpLayer done.tcpHost).count
+        rows := .of_unblocked p.storage.tcpLayer done.tcpHost
         epoch := by rw [done.fields]
         now := by rw [done.fields]
         udp := sync_sockets_slow_entries p.storage.udpLayer p.storage.setAddresses m.base.udpLayer.send_facts

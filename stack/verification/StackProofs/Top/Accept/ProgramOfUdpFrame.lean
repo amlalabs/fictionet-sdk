@@ -107,7 +107,7 @@ theorem ProgramOf.frame_udp {o : Offsets} {s : Settings} {state state' : p.State
           rw [same.room, tcp]; exact old.room }
   leaving := by
     intro row e at'
-    rw [same.leaving]
+    rw [same.leaving, tcp]
     exact before.leaving row e (by simpa only [TcpEntryAt, tcp] using at')
   tcpRows := by
     intro row e at'
