@@ -95,12 +95,23 @@ def NoRoomForReset (h : sockets.TcpHandle) : Prop :=
   ∃ nm st, g.nm h = some nm ∧ owedState (TcpLayerTopJoin.project r.tcpLog) = some st ∧
     (∃ reset, (tcpNameId nm, reset) ∈ st.aborts) ∧ s.tcp.resets.val ≤ st.replies.length
 
+def UserCall.gotName : UserCall → Bool
+  | .opened .. => true
+  | _ => false
+
+/-- The host has no name left for a new connection: as many OPENs got one as a `TcpName` can count, and none comes back
+(`NoRoom` of `LayerTcpAcceptance`). "If there is no room to create a new connection, return "error: insufficient resources""
+(RFC 9293 3.10.1). -/
+def NamesUsed (r : Records) : Prop :=
+  U64.max ≤ (userCalls r.tcpEvents).countP UserCall.gotName
+
 inductive ListenRefused (h : sockets.TcpHandle) (at_ : sockets.ListenEndpoint) : sockets.tcp.ListenError → Prop where
   | handle (unknown : h ∉ g.tcps) : ListenRefused h at_ .InvalidHandle
   | port (zero : at_.port = 0#u16) : ListenRefused h at_ .Unaddressable
   | busy (has : HasConnection o s r g h) : ListenRefused h at_ .InvalidState
   /-- "If there is no room to create a new connection, return "error: insufficient resources"" (RFC 9293 3.10.1). -/
   | reset (full : NoRoomForReset s r g h) : ListenRefused h at_ .InvalidState
+  | names (used : NamesUsed r) : ListenRefused h at_ .InvalidState
 
 /-- A connection of the host, not over, has these ends. -/
 def EndsTaken (remote : sockets.Endpoint) (port : U16) : Prop :=
@@ -121,6 +132,7 @@ inductive ConnectRefused (h : sockets.TcpHandle) (remote : sockets.Endpoint) (fr
       EndsTaken o s r remote port) : ConnectRefused h remote from_ .InvalidState
   /-- A reset has not gone yet: "insufficient resources" (RFC 9293 3.10.1). -/
   | reset (owes : OwesReset r) : ConnectRefused h remote from_ .InvalidState
+  | names (used : NamesUsed r) : ConnectRefused h remote from_ .InvalidState
   | remote (bad : NoRemote remote.address ∨ DirectedBroadcast addressing remote.address ∨ remote.port = 0#u16) :
       ConnectRefused h remote from_ .Unaddressable
   | source (bad : ∃ a, from_.address = some a ∧ (Unspecified a ∨ isV6 a ≠ isV6 remote.address)) :
