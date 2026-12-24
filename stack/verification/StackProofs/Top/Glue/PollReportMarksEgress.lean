@@ -139,7 +139,8 @@ private theorem pull_after_retry_kept {s : State} {ready : Socks} (pull : pullAf
     SocketMarksKept s.sockets ready := by
   rcases pullAfterRetry_cases pull with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;> exact ⟨id, id, id⟩
 
-private theorem lower_drain_bit {s s' : Stack R MB} {dev dev' : D} {before continues marked : Bool}
+/-- The bit of a drain stays set once it is. -/
+theorem lower_drain_bit {s s' : Stack R MB} {dev dev' : D} {before continues marked : Bool}
     (run : LowerDrain driver now s dev before s' dev' continues marked) (set_ : before = true) : marked = true := by
   induction run with
   | idle | retry | blocked => exact set_
@@ -191,6 +192,11 @@ private theorem rounds_kept {isIp udpEmpty tcpIdle : Bool} {s out : State} {befo
   induction walk with
   | stop done => exact round_kept done
   | next round _ ih => exact (round_kept round).trans ih
+
+/-- The bit of a run of rounds stays set once it is. -/
+theorem until_run_bit {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed resume : Bool}
+    (walk : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before out changed resume) :
+    before = true → changed = true := (rounds_kept walk).bit
 
 private theorem until_blocked_kept {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed resume : Bool}
     (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) :
@@ -301,6 +307,16 @@ private theorem phase_no_pull {isIp udpEmpty tcpIdle resume : Bool} {s out : Sta
       | next round more =>
         cases round_no_pull round
         cases (rounds_kept more).bit rfl
+
+/-- A phase that is to be resumed says something changed. -/
+theorem until_blocked_resumed {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed : Bool}
+    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed true) : changed = true := by
+  cases before with
+  | true => exact (until_blocked_kept run).bit rfl
+  | false =>
+    cases changed with
+    | true => rfl
+    | false => exact nomatch (phase_no_pull run).1
 
 /-- An egress loop that says nothing changed pulled nothing. -/
 theorem egress_loop_no_pull {isIp udpEmpty : Bool} {s out : State}

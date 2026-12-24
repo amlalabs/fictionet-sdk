@@ -23,11 +23,12 @@ theorem PublicPollAt.tcpFacade {state : p.State} {m : PublicModel p} (at_ : Publ
 
 /-- A write of that table alone. -/
 theorem PublicPollAt.tcpFacade_ran {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
-    {next : p.TcpTable} (host : next.host = state.sockets.tcp.host) {e : PublicModel p → Prop} (extra : e m) :
+    {next : p.TcpTable} (host : next.host = state.sockets.tcp.host) {e : PublicModel p → Prop} (extra : e m)
+    (marks : SocketMarksKept state.sockets (state.withTcp next).sockets := by exact ⟨id, id, id⟩) :
     PublicQuiet p state (state.withTcp next) m (PublicNoSteps p) e :=
   PublicPollRan.madeNone at_
     ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here),
-      rfl, PublicPollQuiet.of_empty rfl rfl rfl rfl, .same rfl rfl rfl rfl, at_.tcpFacade host, extra, rfl, rfl, rfl⟩
+      rfl, PublicPollQuiet.of_empty rfl rfl rfl rfl ((PublicUnheard.of_none rfl rfl).marked marks), .same rfl rfl rfl rfl, at_.tcpFacade host, extra, rfl, rfl, rfl⟩
 
 /-- What holds at a transport turn, besides the state. -/
 structure PublicAtTurn (p : PublicProfile) (isIp : Bool) (state : p.State) (m : PublicModel p) : Prop where

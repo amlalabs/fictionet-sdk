@@ -42,6 +42,11 @@ theorem PublicUnheard.append {p : PublicProfile} {one two : List (PublicObservat
     rw [PublicObservation.udps, List.filterMap_append] at here
     exact (List.mem_append.mp here).elim (first.udp t) (then_.udp t)
 
+/-- A step that shows nothing of the transports heard nothing. -/
+theorem PublicUnheard.of_none {p : PublicProfile} {seen : List (PublicObservation p)}
+    (tcp : PublicObservation.tcps seen = []) (udp : PublicObservation.udps seen = []) : PublicUnheard seen :=
+  ⟨by rw [tcp]; rfl, by rw [tcp]; exact nofun, by rw [udp]; exact nofun⟩
+
 /-- A step that heard nothing and cleared no mark leaves the sockets marked where they were. -/
 theorem PublicUnheard.marked {p : PublicProfile} {seen : List (PublicObservation p)} {before after : p.Sockets}
     (unheard : PublicUnheard seen) (kept : SocketMarksKept before after) :
@@ -79,7 +84,7 @@ theorem PublicPollQuiet.refl {p : PublicProfile} (state : p.State) :
   whenUnchanged _ := ⟨(fun _ h => nomatch h), (fun _ h => nomatch h)⟩
   commitOfRoutes _ h := nomatch h
   udpCrossed := ⟨[], .nil⟩
-  heard := PublicUnheard.marked ⟨rfl, nofun, nofun⟩ (.refl _)
+  heard := (PublicUnheard.of_none rfl rfl).marked (.refl _)
 
 theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
     {seen : List (PublicObservation p)} {told : Prop}

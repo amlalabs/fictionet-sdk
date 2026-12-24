@@ -58,6 +58,19 @@ end Side
 
 variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 
+/-- Items that stay above TCP and hold no report are nothing heard. -/
+private theorem unheard_above (steps : List TcpLayerTopJoin.TcpSettleEv) {items : List LayerEvSettle}
+    (above : ∀ e ∈ items, EvAboveOnly e) (none_ : ∀ e ∈ items, ¬ TellsReport e) :
+    PublicUnheard (p := p) (steps.map .tcpStep ++ items.map .tcp) := by
+  have tcps : PublicObservation.tcps (p := p) (steps.map .tcpStep ++ items.map .tcp) = items := by
+    simp [PublicObservation.tcps, List.filterMap_map]
+  refine ⟨?_, by rwa [tcps], by simp [PublicObservation.udps, List.filterMap_map]⟩
+  rw [tcps]
+  refine List.filterMap_eq_nil_iff.mpr fun e here => ?_
+  cases e with
+  | below _ => cases above _ here
+  | _ => rfl
+
 /-- The state after TCP went on by items that stay above it is reached at the model with them. -/
 theorem PublicPollAt.tcpStepped {next : p.TcpTable} (at_ : PublicPollAt p before model)
     (synced : PublicSynced p (before.withTcp next) model) {steps : List TcpLayerTopJoin.TcpSettleEv}
@@ -83,20 +96,24 @@ theorem PublicPollAt.tcpStepped {next : p.TcpTable} (at_ : PublicPollAt p before
     · intro b here; rw [(above_only_below above).1] at here; cases here
     · exact (above_only_below above).2
 
-/-- The sockets' side of the state changed and no layer did. IP is not called. -/
+/-- The sockets' side of the state changed and no layer did. IP is not called. `heard` says what tells of
+a report among the items. -/
 theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before model)
     (synced : PublicSynced p (before.withTcp next) model) {steps : List TcpLayerTopJoin.TcpSettleEv}
     {items : List LayerEvSettle} (above : ∀ e ∈ items, EvAboveOnly e)
     (live : TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
       model.base.tcpCfg model.base.tcpKey model.base.cookieKey model.base.mtu next.host (model.tcpLog ++ steps)
       (model.tcpEvents ++ items))
-    (stamped : Stamped model.tcpRules model.tcpLog before.ifaceState.stack.last_now (model.tcpLog ++ steps)) :
-    PublicPollRan p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
+    (stamped : Stamped model.tcpRules model.tcpLog before.ifaceState.stack.last_now (model.tcpLog ++ steps))
+    {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ e ∈ items, TellsReport e) → told) :
+    PublicPollRan (told := told) p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
       (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last ∧ PublicTransportsLogged model last steps items []) := by
   refine ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ items },
     steps.map .tcpStep ++ items.map .tcp, ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
     .of_empty rfl rfl (by simp [PublicObservation.ipSteps, List.filterMap_map])
       (by simp [PublicObservation.linkSteps, List.filterMap_map])
+      (fun h => heard (h.imp_right fun loud => by_contra fun silent =>
+        loud (unheard_above steps above fun e here report => silent ⟨e, here, report⟩)))
       (by simp [PublicObservation.udps, List.filterMap_map]),
     ⟨rfl, .refl _ _, .refl _ _, stamped⟩,
     at_.tcpStepped synced above live, synced, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, (List.append_nil _).symm⟩

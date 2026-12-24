@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollReportMarks
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsSync
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsBootstrapRead
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsUdpRan
@@ -52,20 +53,24 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
   have nothing {a b c : p.State} (first : b.dev = a.dev) (second : c.dev = b.dev) (x y : List (PublicDeviceEvent p.D))
       (left : PublicNoDevice a b x) (right : PublicNoDevice b c y) : PublicNoDevice a c (x ++ y) :=
     ⟨by rw [left.1, right.1]; rfl, second.trans first⟩
+  have marks := sync_sockets_slow_marks run
   have mtu : next.tcp.host.device_mtu = m.base.mtu := by
     obtain ⟨_, _, top, _⟩ := id live; exact top.clock_inv.device_mtu_eq
   -- TCP first, then UDP, then the generation of the set.
   have tcp := at_.tcpStep (next := next.tcp) mtu (items := []) (fun _ no => nomatch no) live
     (by rw [List.append_nil]; exact Stamped.refl _ _)
+    (told := SocketsMarked (before.withTcp next.tcp).sockets)
+    (Or.rec (SocketMarksKept.marked ⟨id, marks.touched, marks.reported⟩) nofun)
   refine tcp.then (fun m₁ at₁ ⟨synced₁, same₁, alone₁⟩ => ?_) (nothing (b := before.withTcp next.tcp) rfl rfl)
   obtain ⟨_, _, _, on⟩ := at₁.udpSince
   obtain ⟨items, _, _, _, _, _, _, _, _, above, done, logged, shown⟩ := on.synced (ss := before.sockets) at₁.lower.sourcesValid run
-  refine (at₁.udpStep (next := next.udp) synced₁ above (by simpa using done) logged ?_ ?_).then (fun m₂ at₂ ⟨synced₂, same₂, alone₂⟩ => ?_)
+  refine (at₁.udpStep (next := next.udp) synced₁ above (by simpa using done) logged ?_ ?_
+      (told := SocketsMarked ((before.withTcp next.tcp).withUdp next.udp).sockets) (Or.rec id sorry)).then (fun m₂ at₂ ⟨synced₂, same₂, alone₂⟩ => ?_)
     (nothing (b := (before.withTcp next.tcp).withUdp next.udp) rfl rfl)
   · exact (udpSyncSlow_aged p.storage.udpLayer p.storage.udpEntries run).steady.occupied at₁.udp.carrier.table p.storage.udpLayer.rows
   · exact (udpSyncSlow_aged p.storage.udpLayer p.storage.udpEntries run).rooms p.storage.udpEntries at₁.udp.rooms
   · refine ⟨m₂, [], .refl m₂, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
-      .of_empty rfl rfl rfl rfl, .same rfl rfl rfl rfl, at₂.sameTables synced₂ rfl rfl, synced₂, same₁.trans same₂, _,
+      .of_empty rfl rfl rfl rfl ((PublicUnheard.of_none rfl rfl).marked ⟨marks.arrived, id, id⟩), .same rfl rfl rfl rfl, at₂.sameTables synced₂ rfl rfl, synced₂, same₁.trans same₂, _,
         alone₁.trans alone₂, shown⟩
 
 #print axioms public_slow_sync_law

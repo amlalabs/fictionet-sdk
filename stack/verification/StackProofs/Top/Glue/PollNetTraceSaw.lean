@@ -81,6 +81,12 @@ def PublicCall.tcpByPlace {before after : p.State} : PublicCall p before after �
   | .tcpSendSlice .. | .tcpRecvSlice .. => true
   | _ => false
 
+/-- What the answer of a poll tells: a socket changed, or no frame was read. `poll_maintenance` has none. -/
+def PublicCall.Tells {before after : p.State} : PublicCall p before after → Prop
+  | .poll _ answer .. | .pollEgress _ answer .. => answer ≠ .None
+  | .pollIngressSingle _ answer .. => answer ≠ .PacketProcessed
+  | _ => True
+
 /-- What the native code of the call did to the model, and what it showed. -/
 inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → PublicCall p before after →
     PublicModel p → PublicModel p → List (PublicObservation p) → Prop where
@@ -98,9 +104,10 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
       (timed : call.tcpByPlace = false →
         Machines.Calls.Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps)) :
       PublicCall.Saw call model (model.tcpRan steps calls) (tcpRanSeen steps calls)
-  /-- A poll is quiet for Link and IP, and TCP's events are on the clock the stack has after it. -/
+  /-- A poll is quiet for Link and IP, its answer tells of what the transports heard, and TCP's events are on
+  the clock the stack has after it. -/
   | poll {before after : p.State} (call : PublicCall p before after) (polls : call.isPoll = true)
-      (model next : PublicModel p) (seen : List (PublicObservation p)) (quiet : PublicPollQuiet before after seen)
+      (model next : PublicModel p) (seen : List (PublicObservation p)) (quiet : PublicPollQuiet before after seen call.Tells)
       (timed : PublicOnClock after.ifaceState.stack model next after.ifaceState.stack.last_now) :
       PublicCall.Saw call model next seen
   /-- A call on the UDP table added the record its native reads name, and no other. -/

@@ -22,7 +22,8 @@ variable {p : PublicProfile}
 def PublicCall.LowerShown {before after : p.State} (call : PublicCall p before after)
     (seen : List (PublicObservation p)) : Prop :=
   match call with
-  | .poll .. | .pollEgress .. | .pollIngressSingle .. | .pollMaintenance .. => PublicPollQuiet before after seen
+  | .poll .. | .pollEgress .. | .pollIngressSingle .. | .pollMaintenance .. =>
+    PublicPollQuiet before after seen call.Tells
   | .setIpAddrs _ answer next _ =>
     (∀ e ∈ PublicObservation.ipSteps seen, ∀ ev, e ≠ .evolved (.setting ev)) ∧
       (∀ e ∈ PublicObservation.linkSteps seen, LinkEvQuiet e) ∧
