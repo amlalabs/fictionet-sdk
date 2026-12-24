@@ -115,7 +115,7 @@ private theorem public_bind_valid_quiet (reached : PublicReached p before model)
       .second (items.map PublicUdpHistoryItem.layerEvent) merge
         (fun b here => by rw [(udpRan_host_items_below host).1] at here; cases here)
         (udpRan_host_items_below host).2⟩
-    · change PublicUdpCrossing history.log (crossed ++ items.map PublicUdpHistoryItem.layerEvent)
+    · change PublicUdpCrossing [] history.log (crossed ++ items.map PublicUdpHistoryItem.layerEvent)
       rw [logEq]
       exact through
     constructor

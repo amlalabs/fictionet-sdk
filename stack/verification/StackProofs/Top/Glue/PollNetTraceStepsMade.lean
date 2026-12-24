@@ -78,7 +78,7 @@ def PublicStepSent (p : PublicProfile) (row : PublicStepRow p) (k id : Nat) (wir
       row.after.transportUnits = row.before.transportUnits ++ [(request, wire)] ∧
       (row.after.accepted.map (·.accepted))[id]? = some send ∧
       (UdpOutcome.sent wire).Shown send (.written request wire) ∧
-      (∃ crossed position, PublicUdpCrossing row.after.udp.log crossed ∧
+      (∃ crossed position, PublicUdpCrossing [] row.after.udp.log crossed ∧
         PublicUdpHistoryItem.FinishAt crossed k (.written request wire) position) ∧
       (send.check = .Unspecified → ∃ asked, request = asked.requested ∧
         PublicPermittedSend p turn.sockets.udp.udp turn.nextSockets.udp.udp row.before turn.iface.stack.last_now

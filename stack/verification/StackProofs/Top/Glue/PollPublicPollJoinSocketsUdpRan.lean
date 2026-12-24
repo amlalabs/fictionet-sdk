@@ -42,7 +42,7 @@ theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before mo
     exact ⟨rows.carrier table ordinals.source_positions, ⟨q, tagged, st, ordinals⟩, ⟨owing, ledger, owes⟩, rooms⟩
   · obtain ⟨lower, ip, tcp, _, crossed, H, old, before_, linked, merge⟩ := at_.crossed
     refine ⟨lower, ip, tcp, st.kept.toKept, crossed ++ items, _, ?_, at_.endsRead logged ordinals before_ written, ?_, .second items merge ?_ ?_⟩
-    · change PublicUdpCrossing history.log _
+    · change PublicUdpCrossing [] history.log _
       rw [logged]; exact old.append crossing
     · constructor
       · rw [linked.1, came_append, (above_only_lifted above _ _ _ _ _ _).1, List.append_nil]

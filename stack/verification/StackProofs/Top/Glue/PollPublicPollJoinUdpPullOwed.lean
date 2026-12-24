@@ -30,20 +30,20 @@ theorem publicSourceRecordLog_reads
   rcases refusal with _ | ⟨_ | _, _⟩ <;> exact ⟨rfl, rfl, rfl⟩
 
 /-- It passed the report, whoever owned it. -/
-theorem PublicUdpCrossing.recorded {log : PublicUdpLog} {h : List PublicUdpHistoryItem}
-    (before : PublicUdpCrossing log h)
+theorem PublicUdpCrossing.recorded {old : List PublicUdpSend} {log : PublicUdpLog} {h : List PublicUdpHistoryItem}
+    (before : PublicUdpCrossing old log h)
     (refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal))
     (why : fictionet_interface_datagrams.SendRefusal) (row : Usize)
     (owner : ∀ r, refusal = some r → row = r.1.slot) :
-    PublicUdpCrossing (log ++ publicSourceRecordLog refusal why (.IpResult (some row) (.Refused why)))
+    PublicUdpCrossing old (log ++ publicSourceRecordLog refusal why (.IpResult (some row) (.Refused why)))
       (h ++ [.up (.record (.IpResult (some row) (.Refused why)))]) := by
   rcases refusal with _ | ⟨occ, reason⟩
   · exact before.layer [.up (.record (.IpResult (some row) (.Refused why)))] (by simp)
   · obtain rfl : row = occ.slot := owner _ rfl
     cases occ with
-    | wildcard o => exact before.passedUp (event := .wildcard (.drainUnsentRefusal o why _)) rfl
-    | named o => exact before.passedUp (event := .named (.report o why)) rfl
-    | bootstrap o => exact before.passedUp (event := .bootstrap (.report o why)) rfl
+    | wildcard o => exact before.passedUp (event := .wildcard (.drainUnsentRefusal o why _)) rfl rfl
+    | named o => exact before.passedUp (event := .named (.report o why)) rfl rfl
+    | bootstrap o => exact before.passedUp (event := .bootstrap (.report o why)) rfl rfl
 
 variable {p : PublicProfile} {m : PublicModel p}
 
