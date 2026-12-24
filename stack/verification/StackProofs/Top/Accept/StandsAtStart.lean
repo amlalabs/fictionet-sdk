@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.GivenOfHeld
+import StackProofs.Top.Accept.TcpPlacesAtStart
 import StackProofs.Effect.Sockets.TcpEntriesMatch
 import StackProofs.Effect.Now
 
@@ -63,6 +64,8 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
   exact
     { tcps := fun h => ⟨fun mem => nomatch mem, fun ⟨e, named⟩ => (noTcpNamed h e named).elim⟩
       tcpOnce := List.nodup_nil
+      unheld := fun _ _ => rfl
+      tcpPlaces := tcpPlaces_at_start asked
       tcp := fun h e named => (noTcpNamed h e named).elim
       leaving := fun row e at_ => by
         rw [start_tcp_entries_empty start at_]
@@ -72,6 +75,7 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
         simp [sockets.TcpEntry.EMPTY]
       over := fun _ _ h => absurd rfl h
       shown := fun _ h => absurd rfl h
+      runs := fun _ _ h => nomatch h
       udps := fun h => ⟨fun mem => nomatch mem, fun ⟨e, named⟩ => (noUdpNamed h e named).elim⟩
       udpOnce := List.nodup_nil
       udp := fun h e named => (noUdpNamed h e named).elim
