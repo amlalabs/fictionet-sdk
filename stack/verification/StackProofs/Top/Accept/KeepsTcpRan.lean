@@ -281,7 +281,8 @@ theorem StandsWith.keeps_listening {mid : p.Sockets} {before_ : Option TcpName} 
   obtain ⟨_, again, listened⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := (· = UScalar.cast .Usize handle.row)) (timed := true) p.storage.tcpLayer.rows (fun _ => tcp_row_of_slot) ran
   cases Library.ok_inj (named.symm.trans again)
-  exact stands.keeps_opened reached has made (live.heldBut_of listened listened.1.within) listened.1.within shown tells clock udp sameUdp table alike split rfl onRow
+  exact stands.keeps_opened reached has made (live.heldBut_of listened listened.1.within) listened.1.within shown tells
+    clock udp sameUdp table alike split rfl onRow
     (fun c mem => tcpUnopened_iff.mpr ((first c mem).imp_right (.imp_left fun ⟨e, is⟩ => ⟨_, e, rfl, is⟩))) given
     (written _ (here old was) rfl) toldIs once runs
 

@@ -104,7 +104,8 @@ private theorem keeps_data {rooms shown' gave' : sockets.TcpHandle → List U8} 
     ⟨fun nm setting data is => ((quiet c mem).2 nm setting data is).elim, receives c mem,
       (ran.1.within c mem).mono fun _ => False.elim⟩
   refine stands.keeps_written reached made ran
-    (stands.reached.tcpLive.heldBut_of ran fun c mem => (onRow c mem).within) onRow shown tells clock rfl { Program.SameUdp.refl g with } stands.program.tcpTable (.refl _ _) written ?_ rfl
+    (stands.reached.tcpLive.heldBut_of ran fun c mem => (onRow c mem).within) onRow shown tells clock rfl
+    { Program.SameUdp.refl g with } stands.program.tcpTable (.refl _ _) written ?_ rfl
     stands.program.tcpOnce
     { kept := fun _ => ⟨written.was.2.2,
         { stands.program.tcp handle old written.was with room := by rw [written.epoch]; exact held old written.was }⟩
