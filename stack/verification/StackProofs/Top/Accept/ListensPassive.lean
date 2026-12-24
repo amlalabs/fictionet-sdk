@@ -63,13 +63,14 @@ private theorem Tells.listening (tells : Tells o s r more g told step) (listens 
   case tcpListen _ _ answer =>
     rcases answer with ⟨⟨⟩⟩ | _
     · obtain ⟨-, _, _, once, at_, rfl, runs⟩ := tcp
-      exact (Relisted.listening (listener := ⟨_, none, {}⟩) ⟨_, _, once, at_, rfl, runs⟩ listens has).imp_right
+      exact (Relisted.listening (listener := ⟨none, _, newTcpOptions⟩) ⟨_, _, once, at_, rfl, runs⟩ listens has).imp_right
         (⟨.inl ⟨_, _, _, rfl⟩, ·⟩)
     · exact .inl (tcp.2.2 ▸ ⟨listens, has⟩)
-  case tcpConnect _ _ _ answer =>
+  case tcpConnect handle _ _ answer =>
     rcases answer with ⟨⟨⟩⟩ | _
     · obtain ⟨-, _, _, _, _, -, -, -, rfl, -⟩ := tcp
-      grind [Program.opened, put]
+      refine .inl ?_
+      by_cases is : h = handle <;> simp_all [Program.opened, put]
     · exact .inl (tcp.2.1 ▸ ⟨listens, has⟩)
   case tcpAccept listener answer _ =>
     refine Or.imp_right (⟨.inr ⟨_, _, _, rfl⟩, ·⟩) ?_
