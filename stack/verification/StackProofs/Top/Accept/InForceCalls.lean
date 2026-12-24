@@ -90,8 +90,8 @@ theorem inForce_along (o : Offsets) {s : Settings} {n : Nat} {before after : p.S
 
 /-- **`InForce` for the running stack, but for the polls.** A network the public constructor made and any
 trace of public calls from it. `InForceAlong` asks `RecordsHold`. -/
-theorem inForce_run (o : Offsets) (tcpPlaces udpPlaces : Nat) {initial final : p.State} (start : PublicNetStart p initial)
-    (calls : PublicTrace p initial final) : ∃ m, p.InitialModel start m ∧ PublicReached p initial m ∧
+theorem inForce_run (o : Offsets) (tcpPlaces udpPlaces : Nat) {initial final : p.State}
+    (start : PublicNetStart p initial) (calls : PublicTrace p initial final) : ∃ m, p.InitialModel start m ∧ PublicReached p initial m ∧
       InForceAlong o (startSettings start m tcpPlaces udpPlaces) m.linkLog.length calls m := by
   obtain ⟨m, made, reached⟩ := public_net_constructed_reached start
   exact ⟨m, made, reached, inForce_along o calls reached rfl rfl (starts_at_station start made reached)⟩

@@ -4,8 +4,8 @@ import StackProofs.Top.Glue.PollPublicPollJoinGroups
 
 /-! # The groups the program knows are the ones IP is in
 
-`GroupsHeld` relates the groups of the ledger of the whole-stack statement to IP's two tables. It holds when the stack is made
-(both are empty) and after each of the four group calls, whatever it answers.
+`GroupsHeld` relates the groups of the ledger of the whole-stack statement to IP's two tables. It
+holds when the stack is made (both are empty) and after each of the four group calls, whatever it answers.
 
 IP keeps no group twice, so a leave takes the group out of the table as it takes it out of the ledger.
 
