@@ -73,8 +73,8 @@ theorem poll_ingress_single_told {answer : iface.PollIngressSingleResult}
     | acquiring _ _ _ pull again => exact prepare_bootstrap_told again (pull_phase_told pull)
   | frame _ _ _ _ _ _ pull finish _ =>
     unfold sockets.upper.SocketSet.finish_poll at finish
-    rw [udpFinishEgress_same finish]
     have told := pull_phase_told pull
+    rw [udpFinishEgress_same finish]
     exact told
 
 #print axioms poll_told

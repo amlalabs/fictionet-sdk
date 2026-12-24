@@ -66,8 +66,8 @@ theorem tcpRanSeen_lower :
 
 /-- Nor does UDP's. -/
 theorem tcpRanSeen_udps : udps (tcpRanSeen (p := p) steps calls) = [] :=
-  let ⟨_, _, _, _, _, none_, _⟩ := seen_others (p := p) steps calls
-  none_
+  let ⟨_, _, _, _, _, noUdp, _⟩ := seen_others (p := p) steps calls
+  noUdp
 
 end Seen
 
