@@ -25,11 +25,8 @@ theorem udpStatusOf_queued (reached : PublicReached p before m) (records : Recor
   have isOpen := udpStatusOf_isOpen reached program names minted ran
   cases UdpStatusObserved.of_run p.storage.udpEntries p.storage.udpLayer reached.udpQueuesRead ran with
   | missing => simp [bound] at isOpen
-  | socket at_row entry _ _ _ _ _ _ _ _ _ at_ _ tx _ count =>
-    obtain ⟨entries, read, here⟩ := at_.entryAt
-    have row := (program.udp handle entry ⟨minted, ⟨entries, read, by rw [← at_.place]; exact here⟩, at_.tag⟩).slot
-      slot port bound
-    obtain rfl : at_row = slot := UScalar.eq_of_val_eq (at_.place.trans row.symm)
+  | socket _ _ _ _ _ _ _ _ _ _ _ at_ _ tx _ count =>
+    obtain rfl := program.udp_slot minted at_ bound
     exact count.trans (waiting_octets reached records unowed at_.rowAt tx)
 
 #print axioms udpStatusOf_queued

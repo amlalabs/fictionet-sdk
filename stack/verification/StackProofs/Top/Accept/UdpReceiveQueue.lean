@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.CrossedUdp
 import StackProofs.Top.Accept.ReceiveWaits
+import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Glue.PollPublicReachedSettingsRows
 import StackProofs.Top.Glue.PollUdpPublicSourceQueues
 
@@ -15,25 +16,26 @@ set_option autoImplicit false
 namespace StackAccept
 
 open StackGlue.Poll
+open StackAcceptJoin (HoldsSettings)
 
 variable {p : PublicProfile} {before : p.State} {n : Nat} {r : Records} {m : PublicModel p} {s : Settings}
 
-/-- If a RECEIVE on `slot` may give `held`, the slot's queue is not empty, and it holds as many octets at least. -/
-theorem receive_queued (reached : PublicReached p before m) (records : RecordsOf n m r)
-    (facts : s.udpFacts = m.base.udpFacts) (start : s.udpStart = m.base.udpCfg) {steps : List RetainedUdpEvent}
-    {slot : Usize} {out out' : Slice U8} {held : fictionet_interface_datagrams_with_ports.Held Usize}
-    {row : Socket p.U p.P} {queued : List Meta} {metas : Slice Meta} {octets : Slice U8}
+/-- If a RECEIVE on `slot` may give a datagram, the slot's queue is not empty, and it holds its octets at least. -/
+theorem ReceivableDatagram.queued (reached : PublicReached p before m) (records : RecordsOf n m r)
+    (holds : HoldsSettings s m) {slot : Usize} {octets : List U8} {from_ : sockets.udp.UdpTo}
+    (may : ReceivableDatagram s r slot octets from_) {row : Socket p.U p.P} {queue : List Meta} {metas : Slice Meta}
+    {stored : Slice U8}
     (at_ : p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
       before.sockets.udp.udp.rows slot = ok (some row))
     (rx : View p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-      p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst row.rx queued metas octets)
-    (may : Kept (udpRules s) udpReading (r.udpRun ++ steps) (ordinaryIn r.udpLog ++
-      [.above (.call (.inl (.inl (.Receive slot, out)))),
-        .up (.answer (.inl (.inl (some (.Received slot (some held)), out'))))])) :
-    row.rx.len > 0#usize ∧ (out'.val.take held.datagram.data.val).length ≤ (queued.map (·.len.val)).sum := by
+      p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst row.rx queue metas stored) :
+    row.rx.len > 0#usize ∧ octets.length ≤ (queue.map (·.len.val)).sum := by
+  obtain ⟨_, _, held, calls, two, -, -, -, -, kept⟩ := may
+  obtain ⟨_, _, _, rfl, rfl⟩ := receive_items calls two
   obtain ⟨q, _, state, _⟩ := reached.udp.aligned
-  have past := crossed_udp reached records facts start
-  have waits := receive_waits (q := q) (by rw [facts, start, records.udpRun]; exact state.run) past may
+  have past := crossed_udp reached records holds.udpFacts holds.udpStart
+  have waits := receive_waits (q := q)
+    (by rw [holds.udpFacts, holds.udpStart, records.udpRun]; exact state.run) past kept
   rw [records.udpLog.ordinary_eq] at waits
   obtain ⟨count, total, run, sum⟩ := receive_queue_counts state.body.port_queues
     (udp_row_inside p.storage.udpLayer.rows state.body.count at_) at_
@@ -47,6 +49,6 @@ theorem receive_queued (reached : PublicReached p before m) (records : RecordsOf
     refine le_trans ?_ most
     simp [octetsHeld, heldOf]
 
-#print axioms receive_queued
+#print axioms ReceivableDatagram.queued
 
 end StackAccept

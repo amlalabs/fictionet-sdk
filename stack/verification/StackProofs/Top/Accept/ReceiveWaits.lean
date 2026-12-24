@@ -18,6 +18,28 @@ namespace StackAccept
 
 open StackGlue.Poll
 
+/-- Two items that are read as a RECEIVE that gave a datagram are its call and its answer. -/
+theorem receive_items {items : List UdpEv} {slot : Usize}
+    {held : fictionet_interface_datagrams_with_ports.Held Usize} {octets : List U8}
+    (calls : udpCalls items = [.received slot held octets]) (two : items.length = 2) :
+    ∃ named out out', items = [.above (.call (.inl (.inl (.Receive slot, out)))),
+      .up (.answer (.inl (.inl (some (.Received named (some held)), out'))))] ∧
+        octets = out'.val.take held.datagram.data.val := by
+  obtain ⟨a, b, rfl⟩ := List.length_eq_two.mp two
+  unfold udpCalls at calls
+  split at calls
+  · rename_i call answer rest is
+    cases is
+    simp only [udpCalls, List.append_nil] at calls
+    unfold udpCallOf at calls
+    split at calls <;> simp at calls
+    obtain ⟨rfl, rfl, rfl⟩ := calls
+    exact ⟨_, _, _, rfl, rfl⟩
+  · rename_i is
+    cases is
+    simp [udpCalls] at calls
+  · cases calls
+
 /-- What the events of a RECEIVE that gave a datagram hand up is that datagram. -/
 theorem receive_given {s : Settings} {run steps : List RetainedUdpEvent} {log : List UdpEv} {asked slot : Usize}
     {out out' : Slice U8} {held : fictionet_interface_datagrams_with_ports.Held Usize}

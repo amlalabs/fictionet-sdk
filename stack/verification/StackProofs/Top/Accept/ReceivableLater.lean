@@ -18,27 +18,6 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-/-- Two items that are read as a RECEIVE that gave a datagram are its call and its answer. -/
-private theorem receive_items {items : List UdpEv} {slot : Usize}
-    {held : fictionet_interface_datagrams_with_ports.Held Usize} {octets : List U8}
-    (calls : udpCalls items = [.received slot held octets]) (two : items.length = 2) :
-    ∃ handle out out', items = [.above (.call (.inl (.inl (.Receive handle, out)))),
-      .up (.answer (.inl (.inl (some (.Received slot (some held)), out'))))] := by
-  obtain ⟨a, b, rfl⟩ := List.length_eq_two.mp two
-  unfold udpCalls at calls
-  split at calls
-  · rename_i call answer rest is
-    cases is
-    simp only [udpCalls, List.append_nil] at calls
-    unfold udpCallOf at calls
-    split at calls <;> simp at calls
-    obtain ⟨rfl, rfl, _⟩ := calls
-    exact ⟨_, _, _, rfl⟩
-  · rename_i is
-    cases is
-    simp [udpCalls] at calls
-  · cases calls
-
 /-- Such an item asks for a report or for nothing. -/
 private theorem unfit_asks {more : List UdpEv} (unfit : ∀ e ∈ more, UdpUnfitItem e) :
     ∀ done, ∀ call ∈ tookAbove udpReading done more, call = .inr () := by
@@ -76,7 +55,7 @@ theorem ReceivableDatagram.later {s : Settings} {r more : Records} {slot : Usize
     (grown : Kept (udpRules s) udpReading (r.and more).udpRun (ordinaryIn (r.and more).udpLog)) :
     ReceivableDatagram s (r.and more) slot octets from_ := by
   obtain ⟨steps, items, held, calls, two, src, port, dst, length, kept⟩ := may
-  obtain ⟨handle, out, out', rfl⟩ := receive_items calls two
+  obtain ⟨_, out, out', rfl, -⟩ := receive_items calls two
   have both : ordinaryIn (r.and more).udpLog = ordinaryIn r.udpLog ++ ordinaryIn more.udpLog := List.filterMap_append
   have grown : Kept (udpRules s) udpReading (r.udpRun ++ more.udpRun)
       (ordinaryIn r.udpLog ++ ordinaryIn more.udpLog) := by rw [← both]; exact grown
@@ -92,7 +71,7 @@ theorem ReceivableDatagram.later {s : Settings} {r more : Records} {slot : Usize
       below := by rw [List.flatMap_append, grown.below, tookBelow_append [] (_ ++ _)]; rfl
       above := by
         rw [List.flatMap_append, grown.above, tookAbove_append [] (_ ++ _)]
-        exact congrArg (_ ++ [·]) (unfit_port unfit.ordinary handle out _).symm
+        exact congrArg (_ ++ [·]) (unfit_port unfit.ordinary slot out _).symm
       up := by rw [ups_append]; unfold Rfc.madeUp; rw [List.flatMap_append]; exact List.rel_append grown.up given
       down := by
         rw [downs_append]; unfold Rfc.madeDown; rw [List.flatMap_append]; exact List.rel_append grown.down .nil }
