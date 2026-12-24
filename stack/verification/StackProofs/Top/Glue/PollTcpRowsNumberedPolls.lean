@@ -9,7 +9,7 @@ the same way. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
 open TcpLayerTopInv (SlotSome TcpStorageLaws)
-open TcpLayerTopJoin (HeldAs HoldersKept RowsHeldBut settle_held)
+open TcpLayerTopJoin (HeldAs ListensEmpty HoldersKept RowsHeldBut settle_held)
 
 set_option autoImplicit false
 
@@ -133,13 +133,20 @@ theorem TcpTablePolled.named_rows {after : sockets.SocketSet TM UM TE B G C O UE
   (tcpNamedRowsKept_frame tcpEntries laws one).polled laws tcpEntries moved
     (.of_entries (HoldersKept.refl _).heldBut rfl)
 
+omit tcpEntries in
+private theorem listensEmpty_frame : TcpRowsFrame tcp fun ts : TcpSocks => ListensEmpty Mem ts.host where
+  phase held _ empty := empty.of_holders held
+  settled := fun ⟨_, settle, _⟩ empty _ _ slot => empty.of_settle laws
+    (slot.imp fun _ held => (TcpTop.settle_others laws settle).count.symm.trans held.1) settle _ _ slot
+
 /-- A poll keeps the rows of the entries. -/
 theorem TcpTablePolled.rows_numbered {after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {reads : U64} (moved : TcpTablePolled tcp udp reads one after) (numbered : TcpRowsNumbered tcp one)
     (entries : TcpOpenedKept tcp (fun _ => False) one after.tcp) : TcpRowsNumbered tcp after.tcp :=
   ⟨(tcpFreeUnnamed_frame tcpEntries laws).polled laws tcpEntries moved numbered.free,
     numbered.named.rows_kept (moved.named_rows tcpEntries laws) entries,
-    (tcpSeated_frame tcpEntries laws).polled laws tcpEntries moved numbered.seated⟩
+    (tcpSeated_frame tcpEntries laws).polled laws tcpEntries moved numbered.seated,
+    (listensEmpty_frame laws).polled laws tcpEntries moved numbered.listens⟩
 
 end
 

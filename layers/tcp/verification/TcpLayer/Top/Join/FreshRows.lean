@@ -1,8 +1,9 @@
 import TcpLayer.Effect.Memory.BuffersFit
 import TcpLayer.Effect.Memory.ResetRows
+import TcpLayer.Top.Join.ListenEmpty
 import TcpLayer.Top.Join.NamesStart
 
-/-! # The rows of a new host have generation 0, and every place has one -/
+/-! # The rows of a new host have generation 0 and are CLOSED, and every place has one -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv
@@ -21,6 +22,30 @@ theorem fresh_rows_unnumbered {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     (slot : SlotSome mem host i row) : row.generation = 0#u64 := by
   obtain ⟨_, _, _, read⟩ := slot
   exact (RowsUntagged.on_cookie_key (TcpLayerTop.RowsUntagged.of_new rows start) installed i row read).2.1
+
+private theorem installed_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {cookieKey : Option TcpCookieKey} {fresh host : Tcp M Bf Rn Rw Ow}
+    (installed : TcpLayerTopStart.InstallsCookieKey mem fresh host cookieKey) : host.rows = fresh.rows := by
+  cases cookieKey with
+  | none => exact congrArg Tcp.rows (show host = fresh from installed)
+  | some key =>
+    change Tcp.set_cookie_key mem fresh { seed := key } = ok host at installed
+    rw [TcpEffect.set_cookie_key_eq] at installed
+    obtain rfl := Library.ok_inj installed
+    rfl
+
+/-- `Tcp::new` leaves every row CLOSED, so none is in LISTEN with something to send. -/
+theorem fresh_rows_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    {config : memory.Config} {arenas : memory.Arenas M Bf Rn Rw Ow} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {fresh host : Tcp M Bf Rn Rw Ow}
+    (start : Tcp.new mem config arenas key = ok (some fresh))
+    (installed : TcpLayerTopStart.InstallsCookieKey mem fresh host cookieKey) : ListensEmpty mem host := by
+  intro i row slot listening
+  obtain ⟨_, _, _, present⟩ := slot
+  rw [installed_rows installed] at present
+  obtain ⟨original, _, reset⟩ := TcpLayerTop.new_rows rows start present
+  exact nomatch (TcpLayerTopStart.reset_closed_in_place_spec _ _ _ _ original row reset).1.symm.trans listening
 
 /-- The reset of the rows takes none out of its place. -/
 private theorem reset_rows_seats {B E R : Type} {bR : core.convert.AsRef B (Slice U8)}
@@ -50,14 +75,7 @@ theorem fresh_rows_seated {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     (installed : TcpLayerTopStart.InstallsCookieKey mem fresh host cookieKey) {places i : Usize}
     (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok places)
     (below : i.val < places.val) : ∃ row, SlotSome mem host i row := by
-  have same : host.rows = fresh.rows := by
-    cases cookieKey with
-    | none => exact congrArg Tcp.rows (show host = fresh from installed)
-    | some key =>
-      change Tcp.set_cookie_key mem fresh { seed := key } = ok host at installed
-      rw [TcpEffect.set_cookie_key_eq] at installed
-      obtain rfl := Library.ok_inj installed
-      rfl
+  have same := installed_rows installed
   rw [same] at counted
   simp only [SlotSome, same]
   obtain ⟨-, -, -, -, fits, ⟨table, reset, rfl⟩⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp start

@@ -27,8 +27,8 @@ fit a `Duration`. A new socket set has both, and each of the 72 calls keeps them
 with what `TcpTableReady` says beside it, which the poll's proof already carries.
 
 The third fact is that the TCP row of an entry in use has the generation of the OPEN the entry keeps, and that
-of a free entry generation 0. The fourth is that every entry has a row. They hold because the states here
-start at `PublicNetStart`, whose TCP layer is fresh from `Tcp::new`. `SocketSet::new` on a TCP layer that
+of a free entry generation 0. The fourth is that every entry has a row, and that no row in LISTEN
+has something to send. They hold because the states here start at `PublicNetStart`, whose TCP layer is fresh from `Tcp::new`. `SocketSet::new` on a TCP layer that
 was used before is not covered: after `OpenPassive` and `Abort` on the layer, the new set has a free entry
 over a row with a generation. -/
 
@@ -283,7 +283,7 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
   | endBootstrap _ _ _ _ ran => rw [end_ipv4_bootstrap_tcp ran]; exact numbered
   | pollMaintenance _ _ _ ran =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
-    exact ⟨numbered.free.same rfl rfl, numbered.named.same rfl rfl, numbered.seated.same rfl rfl⟩
+    exact ⟨numbered.free.same rfl rfl, numbered.named.same rfl rfl, numbered.seated.same rfl rfl, numbered.listens⟩
   | _ => exact numbered
 
 /-- Every public call keeps the table. -/
@@ -300,7 +300,8 @@ theorem PublicNetStart.tcpTableKept {state : p.State} (start : PublicNetStart p 
     PublicTcpTableKept p state.sockets.tcp := by
   refine ⟨⟨tcpFreeUnnamed_of_new p.storage.tcpLayer.rows start.tcpNew start.installed start.socketsNew,
       tcpNamedNumbered_of_new p.storage.tcpEntries start.socketsNew,
-      tcpSeated_of_new p.storage.tcpEntries p.storage.tcpLayer.rows start.tcpNew start.installed start.socketsNew⟩, ?_,
+      tcpSeated_of_new p.storage.tcpEntries p.storage.tcpLayer.rows start.tcpNew start.installed start.socketsNew,
+      tcpListens_of_new p.storage.tcpLayer.rows start.tcpNew start.installed start.socketsNew⟩, ?_,
     socketSet_new_tcp_settings_fit p.storage.tcpEntries start.socketsNew,
     socketSet_new_tcp_named_tagged p.storage.tcpEntries start.socketsNew⟩
   exact tcpTableReady_of_new p.storage.tcpLayer.rows p.storage.tcpEntries (deviceMtu := start.tcpHost.device_mtu)
