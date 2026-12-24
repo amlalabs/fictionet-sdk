@@ -33,6 +33,9 @@ structure CallsOnRecord (calls : List (TcpSettleCall × TcpSettleAnswer)) (steps
     x.ev = .entry (.user t user) → TcpTop.Leaves user.toAsk →
     ∃ n call data out, (.inl (call, data), .inl (.Taken, out)) ∈ calls ∧ tcpNameId n = nm ∧ TcpTop.LeavesCall n call
 
+theorem CallsOnRecord.nil : CallsOnRecord [] [] :=
+  ⟨fun _ _ _ here => (List.not_mem_nil here).elim, fun _ _ _ _ entry => (List.not_mem_nil entry).elim⟩
+
 variable {TM B G C O : Type}
 
 variable {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
@@ -83,7 +86,7 @@ theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens timed now 
           (log ++ steps)) := by
   induction ran generalizing log events with
   | nil host =>
-    exact ⟨[], by simpa [tcpHostEvents] using live, fun _ => rfl, ⟨nofun, nofun⟩,
+    exact ⟨[], by simpa [tcpHostEvents] using live, fun _ => rfl, .nil,
       fun _ _ so_far => by simpa using so_far⟩
   | call admitted _ ran _ ih =>
     obtain ⟨_, _, es, native, after, at', onTime⟩ :=
