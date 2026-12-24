@@ -49,6 +49,7 @@ and no clause compares it with an answer.
   records of its layer. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open fictionet_interface_streams.tcp (TcpName)
 open UdpLayerSim UdpLayerTop
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv (SlotSome)
