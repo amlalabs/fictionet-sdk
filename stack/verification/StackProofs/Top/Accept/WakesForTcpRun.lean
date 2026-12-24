@@ -82,7 +82,7 @@ theorem WakeTcpFrom.of_reached (o : Offsets) (s : Settings) {iface last : p.Ifac
     (table : PublicTcpTableKept p sockets.tcp)
     (settings : tcpRules o s = TcpLayerTopJoin.openResolutionFormWithSettle m.base.tcpCfg m.base.mtu
       m.base.tcpKey m.base.cookieKey) (logs : r.tcpLog = m.tcpLog) : WakeTcpFrom o s calls m r :=
-  ProgramTrace.along
+  ProgramTrace.along (p := p)
     (Inv := fun _ _ m (r : Records) =>
       tcpRules o s = TcpLayerTopJoin.openResolutionFormWithSettle m.base.tcpCfg m.base.mtu
         m.base.tcpKey m.base.cookieKey ∧ r.tcpLog = m.tcpLog)
@@ -95,6 +95,7 @@ theorem WakeTcpFrom.of_reached (o : Offsets) (s : Settings) {iface last : p.Ifac
       have logs' : (r.and (recordsSeen seen items)).tcpLog = next.tcpLog := by
         show r.tcpLog ++ PublicObservation.tcpSteps seen = _
         rw [valid.follows.tcpLog, logs]
+        rfl
       exact ⟨fun step shown => WakeTcp.of_call o call there kept.ready settings' logs' shown,
         ih there kept ⟨settings', logs'⟩⟩)
     calls reached table ⟨settings, logs⟩

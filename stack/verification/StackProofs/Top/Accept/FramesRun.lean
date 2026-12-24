@@ -56,7 +56,7 @@ theorem frames_from (o : Offsets) (s : Settings) {iface last : p.Iface} {sockets
     (calls : ProgramTrace p iface sockets last final) {dev : p.D} {m : PublicModel p} {g : Program}
     (reached : PublicReached p ⟨iface, dev, sockets⟩ m) (table : PublicTcpTableKept p sockets.tcp)
     (held : LimitHeld ⟨iface, dev, sockets⟩ g) : FramesFrom o s calls g :=
-  ProgramTrace.along (Inv := fun iface _ _ (g : Program) => g.limit = iface.stack.link.receive_limit)
+  ProgramTrace.along (p := p) (Inv := fun iface _ _ (g : Program) => g.limit = iface.stack.link.receive_limit)
     (Goal := fun calls _ g => FramesFrom o s calls g)
     (fun _ _ _ => trivial)
     (fun {iface _ _ sockets _ _ _ _ _ _ call _ _ _} reached table held ih => by
