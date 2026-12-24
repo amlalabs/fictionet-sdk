@@ -95,17 +95,18 @@ theorem ReceivableDatagram.later {s : Settings} {r more : Records} {slot : Usize
   rw [gives] at given
   have again := receive_stays kept.allowed asked gives silent grown.allowed fun call here =>
     unfit_asks unfit.ordinary _ call (Eq.mp (congrArg (call ∈ ·) reports) here)
-  refine ⟨[_], _, held, calls, two, src, port, dst, length, ?_⟩
-  rw [both]
-  exact
-    { allowed := again
-      below := by rw [List.flatMap_append, grown.below, tookBelow_append [] (_ ++ _)]; rfl
-      above := by
-        rw [List.flatMap_append, grown.above, tookAbove_append [] (_ ++ _)]
-        exact congrArg (_ ++ [·]) (unfit_port unfit.ordinary handle out _).symm
-      up := by rw [ups_append]; unfold Rfc.madeUp; rw [List.flatMap_append]; exact List.rel_append grown.up given
-      down := by
-        rw [downs_append]; unfold Rfc.madeDown; rw [List.flatMap_append]; exact List.rel_append grown.down .nil }
+  refine ⟨[?event], _, held, calls, two, src, port, dst, length, ?kept⟩
+  case kept =>
+    rw [both]
+    exact
+      { allowed := again
+        below := by rw [List.flatMap_append, grown.below, tookBelow_append [] (_ ++ _)]; rfl
+        above := by
+          rw [List.flatMap_append, grown.above, tookAbove_append [] (_ ++ _)]
+          exact congrArg (_ ++ [·]) (unfit_port unfit.ordinary handle out _).symm
+        up := by rw [ups_append]; unfold Rfc.madeUp; rw [List.flatMap_append]; exact List.rel_append grown.up given
+        down := by
+          rw [downs_append]; unfold Rfc.madeDown; rw [List.flatMap_append]; exact List.rel_append grown.down .nil }
 
 /-- **The ledger over records that grew so**, with nothing of TCP. -/
 theorem ProgramOf.and_unfit {p : PublicProfile} {o : Offsets} {s : Settings} {state : p.State} {g : Program}
