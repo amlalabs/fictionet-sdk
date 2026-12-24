@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollReportMarks
 import StackProofs.Top.Glue.PollPublicPollJoinRxDeliver
 import StackProofs.Top.Glue.SocketUdpArrival
+import StackProofs.Top.Glue.PollReceiveUpperEffects
 
 /-! # The mark a delivered frame leaves on the sockets
 
@@ -104,19 +105,33 @@ theorem socket_arrive_marks {before after : Socks} {now : U64} {record : Above} 
         routed, Std.bind_ok, other, neither, ↓reduceIte] at up
       cases (Library.ok_pair_inj up).1
 
+private theorem too_big_taken_marks {before after : Socks} {lesson}
+    (run : (socketUpper tcp udp).too_big_taken before = ok (lesson, after)) : SocketMarksKept before after := by
+  change sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken tcp udp before = _ at run
+  unfold sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken at run
+  obtain ⟨⟨first, _⟩, _, run⟩ := Library.bind_ok_inv run
+  cases first with
+  | some => obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact ⟨id, id, id⟩
+  | none =>
+    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact ⟨id, id, id⟩
+
+/-- A frame delivered clears no mark. -/
+theorem deliver_frame_keeps_marks {s next : Stack R MB} {before after : Socks} {frame : Slice U8}
+    (run : Stack.deliver_frame (socketUpper tcp udp) s before frame = ok (next, after)) :
+    SocketMarksKept before after := by
+  induction deliver_frame_upper_run run with
+  | same => exact .refl _
+  | unblock told => exact unblocked_marks told
+  | arrive told => exact (socket_arrive_marks told).1
+  | learn told => exact too_big_taken_marks told
+  | trans _ _ first next => exact first.trans next
+
 private theorem error_taken_marks {ip ip' : StackDriven.IpState R MB} {now : U64} {before after : Socks}
     (run : error_taken (socketUpper tcp udp) ip before now = ok (ip', after)) : SocketMarksKept before after := by
   unfold fictionet_stack.error_taken at run
   obtain ⟨⟨lesson, next⟩, taken, run⟩ := Library.bind_ok_inv run
-  have kept : SocketMarksKept before next := by
-    change sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken tcp udp before = _ at taken
-    unfold sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken at taken
-    obtain ⟨⟨first, _⟩, _, taken⟩ := Library.bind_ok_inv taken
-    cases first with
-    | some => obtain ⟨_, rfl⟩ := Library.ok_pair_inj taken; exact ⟨id, id, id⟩
-    | none =>
-      obtain ⟨⟨_, _⟩, _, taken⟩ := Library.bind_ok_inv taken
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj taken; exact ⟨id, id, id⟩
+  have kept := too_big_taken_marks taken
   cases lesson with
   | none => obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact kept
   | some =>
@@ -199,7 +214,7 @@ private theorem network_handedIn {link : StackDriven.LinkState} {ip : StackDrive
     | Done | Refused => rcases handed with h | ⟨h, _⟩ <;> cases h
 
 /-- **A delivery that gives TCP a record, or of which UDP hands something up, marks the sockets.** -/
-theorem deliver_frame_marks {s next : Stack R MB} {before after : Socks} {frame : Slice U8} {pending} {record : Above}
+theorem deliver_frame_tells {s next : Stack R MB} {before after : Socks} {frame : Slice U8} {pending} {record : Above}
     (run : Stack.deliver_frame (socketUpper tcp udp) s before frame = ok (next, after))
     (handed : HandedIn (networkTakes R MB) ⟨s.link, s.ip, pending⟩ s.last_now { bytes := frame } record) :
     (protocolOf record = ok fictionet_layer_tcp.PROTOCOL → SocketsMarked after) ∧
@@ -212,6 +227,7 @@ theorem deliver_frame_marks {s next : Stack R MB} {before after : Socks} {frame 
   obtain ⟨-, ofTcp, ofUp⟩ := socket_arrive_marks gave
   exact ⟨fun isTcp => .inl (kept.arrived (ofTcp isTcp)), fun up => .inl (kept.arrived (ofUp up))⟩
 
-#print axioms deliver_frame_marks
+#print axioms deliver_frame_keeps_marks
+#print axioms deliver_frame_tells
 
 end StackGlue.Poll

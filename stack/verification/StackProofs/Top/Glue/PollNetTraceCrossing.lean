@@ -117,6 +117,12 @@ inductive PublicUdpCrossing : PublicUdpLog → List PublicUdpHistoryItem → Pro
         | _ => True)
       (before : PublicUdpCrossing log crossed) : PublicUdpCrossing (log ++ [event]) crossed
 
+/-- An item of the ordinary run is among what passed. -/
+theorem PublicUdpCrossing.model_mem {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem}
+    {item : PublicUdpHistoryItem} (crossing : PublicUdpCrossing log crossed) (here : .model item ∈ log) :
+    item ∈ crossed := by
+  induction crossing <;> simp_all
+
 /-- Items of the ordinary run cross as they are. -/
 theorem PublicUdpCrossing.items {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem}
     (before : PublicUdpCrossing log crossed) (items : List PublicUdpHistoryItem)

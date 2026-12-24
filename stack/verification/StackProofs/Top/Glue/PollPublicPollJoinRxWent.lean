@@ -128,10 +128,10 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
       (outs H ≠ [] → SocketsMarked after) := fun same_ => by
     obtain ⟨_, holder, arrived⟩ := delivered_view hostsRan same_
     obtain ⟨H, kept, frames, downward, made⟩ := publicJoined_arrive spec linkMtu cap udpLaws linked
-      (fun handed => (deliver_frame_marks ran handed).1) at_ arrived
+      (fun handed => (deliver_frame_tells ran handed).1) at_ arrived
     refine ⟨holder, H, by simpa only [List.nil_append] using kept, frames, downward, fun up => ?_⟩
     obtain ⟨_, _, _, handed, up⟩ := made up
-    exact (deliver_frame_marks ran handed).2 up
+    exact (deliver_frame_tells ran handed).2 up
   have run := hostsRan
   unfold Stack.deliver_frame at run
   obtain ⟨⟨answer, link⟩, linkRan, run⟩ := Library.bind_ok_inv run
@@ -196,7 +196,7 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
         obtain ⟨low, refused, kept⟩ := chain_arrive_untaught (publicNet_lawful spec linkMtu cap).unlessoned
           (publicNet_answers spec linkMtu cap).unlessoned (publicTransports_lawful udpLaws)
           (fun inv here => ⟨(publicNet_hands linked).unlessoned _ _ _ inv here,
-            (deliver_frame_marks ran ⟨_, _, network, .inl rfl⟩).1⟩)
+            (deliver_frame_tells ran ⟨_, _, network, .inl rfl⟩).1⟩)
           s.stack.last_now rfl { bytes := frame } trivial at_ network pairRan
           (transports_arrive_ne_held PTcp PUdp pairRan)
         have lowEq : low = ⟨link, ip', control.networkPending⟩ := by
@@ -227,7 +227,7 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
         rw [← view, List.nil_append] at kept
         refine ⟨_, _, kept, (answered_frames _ _).1, (answered_frames _ _).2, fun up => ?_⟩
         cases answer with
-        | Up _ => exact (deliver_frame_marks ran ⟨_, _, network, .inl rfl⟩).2 pairRan
+        | Up _ => exact (deliver_frame_tells ran ⟨_, _, network, .inl rfl⟩).2 pairRan
         | _ => exact (up rfl).elim
 
 #print axioms deliver_ip_held_none_eq

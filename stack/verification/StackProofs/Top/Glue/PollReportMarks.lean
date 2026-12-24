@@ -120,7 +120,7 @@ theorem prepare_sockets_bootstrap_marks {s : iface.InterfaceOf R MB} {before aft
   | false => obtain rfl := Library.ok_inj synced; exact .refl _
   | true => exact sync_sockets_slow_marks synced
 
-private theorem drain_link_up_marks {st out : Stack R MB} {before after : Socks}
+theorem drain_link_up_marks {st out : Stack R MB} {before after : Socks}
     (run : Stack.drain_link_up (socketUpper tcp udp) st before = ok (out, after)) : SocketMarksKept before after := by
   have walk : ∀ {start ip out tick} {b : Socks},
       StackEffect.DrainRun (R := R) (MB := MB) (socketUpper tcp udp) tick start ip b out →

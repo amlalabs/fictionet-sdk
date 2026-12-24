@@ -118,6 +118,7 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
   have ipClock : (unlimitedStack before.ifaceState.stack).ip.host.now.val ≤ Machines.callTime before.ifaceState.stack.last_now := by
     rw [callTime]; exact at_.lower.ready.ipClock
   obtain ⟨link, from_, _, joined⟩ := at_.joined synced (clock := PublicAtMost p before.ifaceState.stack.last_now) ⟨ipClock, .nil⟩ initControl
+    (heard := False)
   obtain ⟨sources, addresses⟩ := drain_link_up_keeps_udp_source_fields (socketUpper p.tcp p.udp) native
   let start : p.Iface := { before.ifaceState with stack := { unlimitedStack before.ifaceState.stack with link } }
   have routes := drain_link_up_keeps_installed_routes (socketUpper p.tcp p.udp) native
@@ -146,13 +147,13 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
         (PublicNoDevice before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩)
         (fun next => PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ next ∧
           PublicNoneSent m next) := by
-    obtain ⟨H, after, quiet⟩ := publicJoined_drain spec m.base.linkMtu cap (public_udp_lawful_since p) at_.crossed.lower.linked
+    obtain ⟨H, after, quiet, up⟩ := publicJoined_drain spec m.base.linkMtu cap (public_udp_lawful_since p) at_.crossed.lower.linked
       (s := start) (control := initControl) rfl joined native'
     have kept : PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ m := by
-      obtain ⟨_, _, _, ⟨_, _, ⟨_, ⟨_, _, top, _⟩, _⟩, _⟩, _⟩ := after
+      obtain ⟨_, _, _, ⟨⟨_, _, ⟨_, ⟨_, _, top, _⟩, _⟩, _⟩, _⟩, _⟩ := after
       exact top.clock_inv.device_mtu_eq
     exact (PublicJoinedSince.ran (before := before) (control := initControl) (H := H) (shown := []) at_ after
-      (frame kept)
+      (frame kept) (·.elim (drain_link_up_marks native).marked (·.elim False.elim up))
       (fun _ no => nomatch no) (device := PublicNoDevice before _) ⟨rfl, rfl⟩ quiet.frames.symm (fun _ no => nomatch no)
       (.inl quiet.came)
       (fun _ no => nomatch no) fun _ no => nomatch no).weaken (fun _ h => h) fun _ _ _ ⟨same, sent, ⟨_, events, _, none_⟩, _⟩ => ⟨same, sent, PublicModel.units_of_none events none_⟩
