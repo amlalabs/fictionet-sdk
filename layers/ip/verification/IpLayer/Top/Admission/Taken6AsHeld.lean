@@ -1,4 +1,4 @@
-import IpLayer.Inv.RoutedConfig
+import IpLayer.Top.Routed.Config
 import IpLayer.Lemmas.V6.Base.ForUs6Loop
 import IpLayer.Top.Admission.Accept6
 import IpLayer.Top.Runs.TakenState
