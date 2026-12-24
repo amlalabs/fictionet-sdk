@@ -168,7 +168,7 @@ theorem bare_udp_step_indexed_wildcard_of_run
   obtain ⟨ipEq, frameEq⟩ := result
   rw [packetBody, ipEq, frameEq] at reached
   exact ⟨none_, emitted, positions, remaining, (ip_wrap_length step.wrap).trans packetLen,
-    frameEq ▸ suffix.trans packetBody, es, reached, at_, onTime⟩
+    frameEq ▸ suffix.trans packetBody, es, reached, at_, onTime _ le_rfl⟩
 
 #print axioms bare_udp_step_indexed_wildcard_of_run
 
