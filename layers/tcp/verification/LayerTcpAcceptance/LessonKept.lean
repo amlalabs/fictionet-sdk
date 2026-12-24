@@ -1,9 +1,9 @@
+import LayerRfc.Restrict
 import LayerTcpAcceptance.StackCalls
 import TcpLayer.Effect.Tcp.ArriveSlow
 import TcpLayer.Effect.Tcp.CallLesson
 import TcpLayer.Effect.Tcp.LowerLesson
 import TcpLayer.Effect.Tcp.TakeLesson
-import TcpLayer.Lemmas.NoHangs.Restrict
 import TcpLayer.Lemmas.Queue.PrepareLesson
 import TcpLayer.Top.Join.SettleRel
 
