@@ -62,6 +62,19 @@ theorem connectionNow_of_log {nm : TcpName} {P : Inc fictionet_interface_datagra
     obtain ⟨hmss, hws⟩ := first syn rest syns
     exact ⟨hmss, fun h => .inl (hws h)⟩
 
+/-- The TCP layer reads "past LISTEN" of a log as the program does. -/
+theorem pastListen_log (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) :
+    pastListen log = TcpTop.pastListenLog log := by
+  refine congrArg (_ || List.any _ ·) (funext fun e => ?_)
+  cases e with
+  | user _ call => cases call <;> rfl
+  | _ => rfl
+
+/-- And so "takes data from its user". -/
+theorem takesData_log (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) :
+    takesData log = TcpTop.takesDataLog log := by
+  unfold takesData; rw [pastListen_log]; rfl
+
 /-- `Tcp::readable` always succeeds on a reached TCP state. -/
 theorem readable_ok (reached : PublicReached p before m) (records : RecordsOf n m r)
     (base : HoldsSettings s m) (nm : TcpName) :

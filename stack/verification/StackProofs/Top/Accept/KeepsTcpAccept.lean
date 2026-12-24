@@ -64,7 +64,7 @@ private theorem keeps_accept_fresh {answer : core.result.Result (Option sockets.
     have listened := fresh_row_calls stands.program stands.reached.tcpLive add set listen (asks.symm.trans named)
     obtain ⟨_, is, -, -, _, _, once, -, toldIs, runs⟩ := (takes told_).resolve_left fun is => nomatch is.1
     obtain rfl := Option.some.inj is
-    refine stands.keeps_listening reached (by exact named) made shown tells clock udp { Program.SameUdp.refl g with } of_ ?_
+    refine stands.keeps_listening (mid := { added with tcp := table }) reached (by exact named) made shown tells clock udp { Program.SameUdp.refl g with } of_ ?_
       live mintedRow listen listened (toldIs.trans ?_) once runs
     · constructor <;> intro k ne <;> simp_all [Program.withoutTcp, put]
     · have twice {A : Type} (f : sockets.TcpHandle → A) (a b : A) : put (put f fresh a) fresh b = put f fresh b := by

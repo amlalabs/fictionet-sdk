@@ -113,7 +113,7 @@ theorem tellsCall_accept_none (listener kept : sockets.listener.Listening)
     obtain rfl : [] = calls := (accept_pending_no_call (named := minted) row status waits ran).unique (by exact named)
     refine ⟨g, rfl, rfl, ?_⟩
     rw [row, Records.and_silent _ silent rfl]
-    exact ⟨row, .inl ⟨rfl, rfl, fun _ _ has => stands.handshake_waits (minted h row) has status waits⟩⟩
+    exact ⟨rfl, .inl ⟨rfl, rfl, fun _ _ has => stands.handshake_waits (minted h row) has status waits⟩⟩
   | @relisten h _ _ row status closed nothing listen =>
     obtain ⟨-, call, nm, once, listens, runs⟩ := stands.opens_listening made stands.program.tcpTable
       stands.reached.tcpLive stands.table.named (minted h row) listen
