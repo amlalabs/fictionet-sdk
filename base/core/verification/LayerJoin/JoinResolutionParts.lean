@@ -123,13 +123,13 @@ theorem JoinResolution.pairUpperResolving
       lo.LayerInst.take_failed_v6 l = ok (some t, l') → okT now → IB b h → ∃ b',
       lb.LayerInst.failed_v6 b now t = ok b' ∧ IB b' (h ++ [.failed t.val]))
     (wA : ∀ {l l' g a₀ h₀ a h a' now hd} (t : U64), I₁ l g →
-      lo.LayerInst.resolving_v6 l hd.requested = ok (some t, l') → IA a₀ h₀ →
+      lo.LayerInst.resolving_v6 l hd.requested = ok (some t, l') → okT now → IA a₀ h₀ →
       la.LayerInst.prepare a₀ now = ok (some hd, a) → IA a h →
       la.LayerInst.deferred a now = ok a' → ∃ w d,
         la.LayerInst.waiting_for_v6 a t = ok w ∧ la.LayerInst.deferred w now = ok d ∧
         IA d (h ++ [Ev.waiting t.val, Ev.deferred (callTime now)]))
     (wB : ∀ {l l' g b₀ h₀ b h b' now hd} (t : U64), I₁ l g →
-      lo.LayerInst.resolving_v6 l hd.requested = ok (some t, l') → IB b₀ h₀ →
+      lo.LayerInst.resolving_v6 l hd.requested = ok (some t, l') → okT now → IB b₀ h₀ →
       lb.LayerInst.prepare b₀ now = ok (some hd, b) → IB b h →
       lb.LayerInst.deferred b now = ok b' → ∃ w d,
         lb.LayerInst.waiting_for_v6 b t = ok w ∧ lb.LayerInst.deferred w now = ok d ∧
