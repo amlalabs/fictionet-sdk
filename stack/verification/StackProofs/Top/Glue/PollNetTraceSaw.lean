@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollNetTraceTcpFrame
 import StackProofs.Top.Glue.PollNetTraceTcpCalls
 import StackProofs.Top.Glue.PollNetTraceStepQuietPollCore
 import StackProofs.Top.Glue.PollPublicTcpTimed
+import StackProofs.Top.Glue.PollNetTraceUdpCalls
+import StackProofs.Top.Glue.PollNetTraceSettingCalls
 
 /-! # What a call saw, from its native run
 
@@ -25,9 +27,21 @@ says the same of the histories: none holds the limit, so it saw nothing and the 
 THE CALLS ON THE TCP TABLE (`tcp`): the call made the host calls `PublicCall.TcpCallsOf` names
 (PollNetTraceTcpCalls.lean), a list read off the path its native code took. TCP's history goes on by
 exactly those calls and their answers. TCP's own log (`tcpLog`) goes on by `steps`. With no host call
-`steps` is empty. With a host call `steps` is NOT FIXED here: it is whatever TCP's relation holds
+`steps` is empty. With a host call `steps` is STILL FREE here, NOT FIXED: it is whatever TCP's relation holds
 with after the calls, since no fact of the TCP layer names the step of a host call from the run.
-Stated so far for: `tcpConsume`.
+Stated so far for: `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom`, `setTcpOptions`, `tcpRecvSlice`,
+`tcpSendSlice`, `removeTcp`, `releaseTcp`, `listen`, `connect`, `accept`. NOT for `tcpSendWritten`.
+
+THE CALLS ON THE UDP TABLE (`udp`): the call added to the model the record `PublicCall.UdpCallsOf`
+names (PollNetTraceUdpCalls.lean), read off the native reads of the call and one for the call and the
+model before. Stated so far for: `addUdp`, `removeUdp`, `closeUdp`, `endBootstrap`, `permitBootstrap`,
+`udpSendRoom`, `udpRecv`, `udpRecvSlice`. NOT for `bindUdp`, `udpSendSlice`, `udpSendWritten`.
+
+THE SETTINGS (`setting`): the call made the step `PublicCall.SettingOf` names (PollNetTraceSettingCalls.lean):
+the model after and what was shown, each a function of the call's arguments, its answer and the native
+states before and after. Stated so far for: `setAnyIp`, `joinGroup4`, `joinGroup6`, `leaveGroup4`,
+`leaveGroup6`, `setReassemblyTimeout`, `setHardwareAddr`. NOT for `learnNeighbour4`, `syncSockets`,
+`setIpAddrs`.
 
 THE FOUR POLLS (`poll`): the step is quiet for Link and IP (`PublicPollQuiet`: no setting, no commit but
 from a configuration that was due) and TCP's own events are on the clock the stack has after the call
@@ -81,6 +95,12 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
       (model next : PublicModel p) (seen : List (PublicObservation p)) (quiet : PublicPollQuiet before after seen)
       (timed : PublicTcpTimed after.ifaceState.stack model next after.ifaceState.stack.last_now) :
       PublicCall.Saw call model next seen
+  /-- A call on the UDP table added the record its native reads name, and no other. -/
+  | udp {before after : p.State} (call : PublicCall p before after) (model : PublicModel p) (record : UdpRecord)
+      (named : call.UdpCallsOf model record) : PublicCall.Saw call model (record.next model) record.seen
+  /-- A settings call made the step `SettingOf` names, and no other. -/
+  | setting {before after : p.State} (call : PublicCall p before after) (model next : PublicModel p)
+      (seen : List (PublicObservation p)) (named : call.SettingOf model next seen) : PublicCall.Saw call model next seen
 
 /-- The law of one call at one reached state, with the step its native code made. -/
 def PublicCall.StepsSaw {before after : p.State} (call : PublicCall p before after) (start : PublicModel p) :
@@ -129,6 +149,13 @@ theorem PublicCall.StepsSaw.tcpRan {next : p.TcpTable} {call : PublicCall p befo
     call.StepsSaw model :=
   .tcpRanOn (iface := before.ifaceState) reached.lower device reached named ran ip
 
+/-- A settings call whose step is the one `SettingOf` names. -/
+theorem PublicCall.StepsSaw.setting {next : PublicModel p} {seen : List (PublicObservation p)}
+    (valid : call.Valid p model next seen) (reached : PublicReached p after next)
+    (named : call.SettingOf model next seen) : call.StepsSaw model :=
+  ⟨next, seen, .setting call model next seen named, valid, reached⟩
+
+#print axioms PublicCall.StepsSaw.setting
 #print axioms PublicCall.StepsSaw.tcpRan
 #print axioms PublicCall.StepsSaw.steps
 #print axioms PublicCall.StepsSaw.receiveLimit

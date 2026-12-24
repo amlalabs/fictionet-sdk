@@ -14,9 +14,12 @@ added and what the program was told. `ClosedMeetsRfc` names each of them:
   (RunSettings.lean, part 1). The settings are bound before the calls.
 
 THE RECORDS: `RunFrom` takes at each call the step the call's native code made (`PublicCall.Saw`). That
-is stated only for the calls that call no layer; for every other call `Saw` has no case yet, so
-`ClosedMeetsRfc` as it stands here cannot be proved for a trace that holds one. RunRecords.lean says
-what is fixed and what is not.
+is stated for the calls that call no layer, `setReceiveLimit`, twelve calls on the TCP table
+(all but `tcpSendWritten`), eight calls on the UDP table (not `bindUdp`, `udpSendSlice`,
+`udpSendWritten`), and seven settings (`setAnyIp`, the four group calls, `setReassemblyTimeout`,
+`setHardwareAddr`); for every other call `Saw` has no case yet, so
+`ClosedMeetsRfc` as it stands here cannot be proved for a trace that holds one. After a host call on
+TCP the steps of TCP's own log are still free. RunRecords.lean says what is fixed and what is not.
 
 STILL UNDER AN EXISTS here: the settings `s` and the list `steps` (one by `MadeAsRun.one` and
 `StepsOf.unique`), and inside `RunFrom` the UDP items of a call (one by `UdpItemsOf.unique`) and

@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceTcpFrame
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollTcpTableRanOpen
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -14,10 +14,10 @@ theorem PublicCall.listen_steps {p : PublicProfile} {before : p.State} {model : 
     {answer : core.result.Result Unit sockets.tcp.ListenError} {next : p.TcpTable}
       (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (answer, next)) :
     (PublicCall.listen (p := p) (before := before) handle minted endpoint answer next ran : PublicCall p before
-    (before.withTcp next)).Steps model := by
-  obtain ⟨⟨calls, done⟩, mtu⟩ := public_tcp_listen_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
+    (before.withTcp next)).StepsSaw model := by
+  obtain ⟨calls, named, done⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
     (opens := fun _ => True) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
-  exact .tcpRan rfl reached done mtu
+  exact .tcpRan rfl reached named done
 
 #print axioms PublicCall.listen_steps
 

@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceTcpFrame
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollTcpTableRanClose
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -14,10 +14,10 @@ theorem PublicCall.abortTcp_steps {p : PublicProfile} {before : p.State} {model 
       sockets.InvalidHandle} {next : p.TcpTable}
       (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (answer, next)) :
     (PublicCall.abortTcp (p := p) (before := before) handle minted answer next ran : PublicCall p before
-    (before.withTcp next)).Steps model := by
-  obtain ⟨⟨calls, done⟩, mtu⟩ := public_tcp_abort_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
+    (before.withTcp next)).StepsSaw model := by
+  obtain ⟨calls, named, done⟩ := public_tcp_abort_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
     (opens := fun _ => True) p.storage.tcpLayer.rows ran
-  exact .tcpRan rfl reached done mtu
+  exact .tcpRan rfl reached named done
 
 #print axioms PublicCall.abortTcp_steps
 

@@ -62,19 +62,21 @@ theorem PublicReached.grouped {before : p.State} {m : PublicModel p} (reached : 
     {made : PublicCall p before (before.withStack out)} (device : made.DeviceCalls [])
     (one : made.IpSteps [⟨.own, [stackCall op before.ifaceState.stack out]⟩])
     (given : ipCallUnit (stackCall op before.ifaceState.stack out) = none) :
-    ∃ next, made.Valid p m next
+    made.Valid p m (m.configured m.applied m.linkTarget [] [.evolved (.setting (.group (groupCallOf call before.ifaceState.stack out answer)))] ⟨out.ip⟩)
         (configurationSeen [] [.evolved (.setting (.group (groupCallOf call before.ifaceState.stack out answer)))]) ∧
-      PublicReached p (before.withStack out) next := by
-  obtain ⟨owed, calls, lower⟩ := reached.lower.grouped ran native
+      PublicReached p (before.withStack out)
+        (m.configured m.applied m.linkTarget [] [.evolved (.setting (.group (groupCallOf call before.ifaceState.stack out answer)))] ⟨out.ip⟩) := by
+  obtain ⟨⟨layer⟩, calls, lower⟩ := reached.lower.grouped ran native
+  obtain rfl : layer = out.ip := lower.owed.layer
   generalize ([.evolved (.setting (.group (groupCallOf call before.ifaceState.stack out answer)))] :
     List IpNativeRoutedEv) = ip at lower ⊢
   have linked : LinkedRecords (m.linkEvents) (m.ipEvents) := reached.crossed.lower.linked
   have joined := lower.joined linked
   obtain ⟨quiet, read, over, frames⟩ := configurationSeen_quiet (p := p) [] ip
-  exact ⟨_, {
-    follows := m.configured_follows _ _ [] ip (owed := owed)
+  exact ⟨{
+    follows := m.configured_follows _ _ [] ip (owed := ⟨out.ip⟩)
     device := quiet ▸ device, frames := frames
-    ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one, .own (m.configured_follows _ _ [] ip (owed := owed)) calls given rfl rfl List.prefix_rfl⟩
+    ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one, .own (m.configured_follows _ _ [] ip (owed := ⟨out.ip⟩)) calls given rfl rfl List.prefix_rfl⟩
     bypass := fun _ here => by simp [configurationSeen] at here
     read := fun _ here => by rw [read] at here; cases here
     overLimit := fun _ here => by rw [over] at here; cases here }, {

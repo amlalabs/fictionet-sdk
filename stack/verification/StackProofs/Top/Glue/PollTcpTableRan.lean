@@ -181,22 +181,59 @@ private theorem ran_of_replay {now : U64} {call : fictionet_interface_streams.tc
     (within : ∀ row, openedRow call = some row → opens row)
     (ran : Tcp.host_call TcpMem (tcpAtMtu one.host mtu) now call = ok (answer, { tcpAtMtu two.host mtu with rows }))
     (agree : RowsAgree TcpRows two.host.rows rows) (kept : two.host.device_mtu = one.host.device_mtu) :
-    TcpTableRan tcp laws mtu opens one two :=
-  ⟨⟨_, .call (now := now) (question := .inl (call, tcpNoOctets)) admitted within (inPlace_plain plain ran _)
-    (.rows (rows := two.host.rows) agree (.nil _))⟩, .inl kept⟩
+    TcpTableRanCalls tcp laws mtu opens one [(.inl (call, tcpNoOctets), .inl (answer, []))] two :=
+  ⟨.call (now := now) (question := .inl (call, tcpNoOctets)) admitted within (inPlace_plain plain ran _)
+    (.rows (rows := two.host.rows) agree (.nil _)), .inl kept⟩
+
+variable (tcp) in
+/-- The host call a CLOSE at the place `at_` is: CLOSE of the name `tcpPlaceName` gives for what the
+place holds, with the answer the host gives it. -/
+def tcpCloseAtCall (host : Tcp TM B G C O) (now : U64) (at_ : Usize) : Result (TcpSettleCall × TcpSettleAnswer) := do
+  let place ← layer.Rows.row_mut TcpRows host.rows at_
+  let said ← Tcp.host_call TcpMem host now (.Close (tcpPlaceName at_ place.1))
+  ok (.inl (.Close (tcpPlaceName at_ place.1), tcpNoOctets), .inl (said.1, []))
+
+variable (tcp) in
+/-- The host call an ABORT at the place `at_` is, the same way. -/
+def tcpAbortAtCall (host : Tcp TM B G C O) (now : U64) (at_ : Usize) : Result (TcpSettleCall × TcpSettleAnswer) := do
+  let place ← layer.Rows.row_mut TcpRows host.rows at_
+  let said ← Tcp.host_call TcpMem host now (.Abort (tcpPlaceName at_ place.1))
+  ok (.inl (.Abort (tcpPlaceName at_ place.1), tcpNoOctets), .inl (said.1, []))
+
+theorem TcpTableRanCalls.of_close_at (law : RowsLawful TcpRows) {now : U64} {at_ : Usize} {result}
+    (ran : stream.Tcp.close_at TcpMem one.host now at_ = ok (result, two.host)) :
+    ∃ call, tcpCloseAtCall tcp one.host now at_ = ok call ∧ TcpTableRanCalls tcp laws mtu opens one [call] two := by
+  have ignores := tcp_close_at_ignores_mtu (mem := TcpMem) now at_
+  obtain ⟨val, put, answer, rows, read, call, agree, _⟩ :=
+    tcp_close_at_to_host_call_named law (Machines.Storage.RowsAgree.refl _ _) ran
+  have native : Tcp.host_call TcpMem one.host now (.Close (tcpPlaceName at_ val)) =
+      ok (answer, { two.host with rows }) := call
+  have atMtu := (tcp_host_call_ignores_mtu (mem := TcpMem) now (.Close (tcpPlaceName at_ val)) nofun).at native mtu
+  refine ⟨_, ?_, ran_of_replay (call := .Close (tcpPlaceName at_ val)) ⟨nofun, nofun⟩ trivial nofun atMtu agree
+    (ignores.keeps ran)⟩
+  simp only [tcpCloseAtCall, read, Std.bind_ok, native]
+
+theorem TcpTableRanCalls.of_abort_at (law : RowsLawful TcpRows) {now : U64} {at_ : Usize} {result}
+    (ran : stream.Tcp.abort_at TcpMem one.host now at_ = ok (result, two.host)) :
+    ∃ call, tcpAbortAtCall tcp one.host now at_ = ok call ∧ TcpTableRanCalls tcp laws mtu opens one [call] two := by
+  have ignores := tcp_abort_at_ignores_mtu (mem := TcpMem) now at_
+  obtain ⟨val, put, answer, rows, read, call, agree, _⟩ :=
+    tcp_abort_at_to_host_call_named law (Machines.Storage.RowsAgree.refl _ _) ran
+  have native : Tcp.host_call TcpMem one.host now (.Abort (tcpPlaceName at_ val)) =
+      ok (answer, { two.host with rows }) := call
+  have atMtu := (tcp_host_call_ignores_mtu (mem := TcpMem) now (.Abort (tcpPlaceName at_ val)) nofun).at native mtu
+  refine ⟨_, ?_, ran_of_replay (call := .Abort (tcpPlaceName at_ val)) ⟨nofun, nofun⟩ trivial nofun atMtu agree
+    (ignores.keeps ran)⟩
+  simp only [tcpAbortAtCall, read, Std.bind_ok, native]
 
 theorem TcpTableRan.of_close_at (law : RowsLawful TcpRows) {now : U64} {at_ : Usize} {result}
     (ran : stream.Tcp.close_at TcpMem one.host now at_ = ok (result, two.host)) : TcpTableRan tcp laws mtu opens one two := by
-  have ignores := tcp_close_at_ignores_mtu (mem := TcpMem) now at_
-  obtain ⟨nm, answer, rows, call, agree, _⟩ :=
-    tcp_close_at_to_host_call_rows law (Machines.Storage.RowsAgree.refl _ _) (ignores.at ran mtu)
-  exact ran_of_replay (call := .Close nm) ⟨nofun, nofun⟩ trivial nofun call agree (ignores.keeps ran)
+  obtain ⟨_, _, named⟩ := TcpTableRanCalls.of_close_at (laws := laws) (mtu := mtu) law ran
+  exact named.ran
 
 theorem TcpTableRan.of_abort_at (law : RowsLawful TcpRows) {now : U64} {at_ : Usize} {result}
     (ran : stream.Tcp.abort_at TcpMem one.host now at_ = ok (result, two.host)) : TcpTableRan tcp laws mtu opens one two := by
-  have ignores := tcp_abort_at_ignores_mtu (mem := TcpMem) now at_
-  obtain ⟨nm, answer, rows, call, agree, _⟩ :=
-    tcp_abort_at_to_host_call_rows law (Machines.Storage.RowsAgree.refl _ _) (ignores.at ran mtu)
-  exact ran_of_replay (call := .Abort nm) ⟨nofun, nofun⟩ trivial nofun call agree (ignores.keeps ran)
+  obtain ⟨_, _, named⟩ := TcpTableRanCalls.of_abort_at (laws := laws) (mtu := mtu) law ran
+  exact named.ran
 
 end StackGlue.Poll

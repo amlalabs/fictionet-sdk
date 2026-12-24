@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollTcpSendInPlaceRefusalsCore
 import StackProofs.Top.Glue.PollNetTraceFrame
-import StackProofs.Top.Glue.PollNetTraceTcpFrame
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollTcpTableRan
 import StackProofs.Top.Glue.PollPublicTcpSplitSendRoom
 import StackProofs.Top.Glue.PollPublicTcpSplitSendRows
@@ -49,9 +49,8 @@ theorem PublicCall.tcpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
       (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (answer, back))
       (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     (PublicCall.tcpSendRoom (p := p) (before := before) handle minted answer back written ran length : PublicCall
-      p before (before.withTcp (back (loanReturned answer written)))).Steps model := by
-  obtain ⟨⟨_, done⟩, mtu⟩ := reached.tcp_send_room_ran (opens := fun _ => False) ran length
-  exact .tcpRan rfl reached done mtu
+      p before (before.withTcp (back (loanReturned answer written)))).StepsSaw model := by
+  exact .tcpRan rfl reached rfl (reached.tcp_send_room_ran (opens := fun _ => False) ran length)
 
 #print axioms PublicCall.tcpSendRoom_steps
 
