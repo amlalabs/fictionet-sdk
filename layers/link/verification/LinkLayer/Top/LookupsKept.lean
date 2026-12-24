@@ -1,9 +1,11 @@
+import LinkLayer.Lemmas.Arp.Clock
 import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Top.LookupOwed
 
 /-! # Calls that keep every lookup
 
-`LookupsKept a b`: what waits for a lookup at `a` waits for it at `b`. Every call keeps the lookups but one that
+`LookupsKept a b`: what waits for a lookup at `a` waits for it at `b`, and the directed broadcasts, whose addresses
+are never looked up, are the same. Every call but a new list of broadcasts keeps the lookups but one that
 reads an ARP packet, and a pull that hands IP a notice: that one keeps the waits (`WaitsUntil.pull`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
@@ -15,10 +17,15 @@ namespace LinkLayerTop
 
 variable {a b c : ArrayLink} {address : U32} {now t : U64}
 
+/-- Every call but `Link::set_ipv4_broadcasts` leaves the directed broadcasts. -/
+theorem broadcastsKeeper {held} : Keeper fun s => broadcastParts s = held :=
+  heldKeeper fun same old => (congrArg (·.2) same).trans old
+
 /-- A lookup that waits until after a time at `a` does at `b`, and one whose end IP hears of at `a` is so at `b`. -/
 structure LookupsKept (a b : ArrayLink) : Prop where
   waits : ∀ {address t}, WaitsUntil a address t → WaitsUntil b address t
   owed : ∀ {address}, LookupOwed a address → LookupOwed b address
+  broadcasts : broadcastParts b = broadcastParts a
 
 /-- A pull keeps the waits, whatever it hands up. -/
 theorem WaitsUntil.pull {answer} (waits : WaitsUntil a address t) (ran : linkTakes.pull a now = ok (answer, b)) :
@@ -27,14 +34,15 @@ theorem WaitsUntil.pull {answer} (waits : WaitsUntil a address t) (ran : linkTak
 
 namespace LookupsKept
 
-theorem refl (a : ArrayLink) : LookupsKept a a := ⟨id, id⟩
+theorem refl (a : ArrayLink) : LookupsKept a a := ⟨id, id, rfl⟩
 
 theorem trans (first : LookupsKept a b) (second : LookupsKept b c) : LookupsKept a c :=
-  ⟨second.waits ∘ first.waits, second.owed ∘ first.owed⟩
+  ⟨second.waits ∘ first.waits, second.owed ∘ first.owed, second.broadcasts.trans first.broadcasts⟩
 
 private theorem of_keeper (kept : ∀ {P : ArrayLink → Prop}, Keeper P (fun _ => False) False → P a → P b) :
     LookupsKept a b :=
-  ⟨kept { waitsKeeper with notice := fun took => took.elim }, kept lookupOwedKeeper⟩
+  ⟨kept { waitsKeeper with notice := fun took => took.elim }, kept lookupOwedKeeper,
+    kept { broadcastsKeeper with arp := fun heard => heard.elim, notice := fun took => took.elim } rfl⟩
 
 theorem step (kept : StepKept a b) : LookupsKept a b := of_keeper fun K held => K.step held kept
 
@@ -57,8 +65,9 @@ theorem wrap_resolved {request mac} {out out' : Slice U8}
 
 /-- A header writes only the hint of the table. -/
 theorem header {request answer} (ran : linkLayer.header a request = ok (answer, b)) : LookupsKept a b := by
-  have hint (table : LinkCoherent a ∧ Distinct a) := header_preserves_coherent table.1 ran
-  refine ⟨fun held => ?_, fun held => ?_⟩ <;> obtain ⟨frame, coherent⟩ := hint held.table
+  have frame := header_frame Mem ran
+  refine ⟨fun held => ?_, fun held => ?_, by rw [frame]; rfl⟩ <;>
+    have coherent := (header_preserves_coherent held.table.1 ran).2
   · exact ⟨⟨coherent, held.table.2.same (by rw [frame])⟩, EmptySpacedAt.of_rows held.spaced (by rw [frame]) (by rw [frame]),
       fun le => (held.waits (by rwa [frame] at le)).of_rows (by rw [frame])⟩
   · exact ⟨held.ready.unread (by rw [frame]; rfl), ⟨coherent, held.table.2.same (by rw [frame])⟩,
@@ -70,10 +79,11 @@ theorem send_to {request answer} (ran : Link.send_to Mem a request = ok (answer,
 /-- A frame that Link does not take itself. -/
 theorem arrive {below answer} (ran : linkTakes.arrive a now below = ok (answer, b)) (more : answer ≠ .Done) :
     LookupsKept a b :=
-  ⟨(·.arrive ran more), (·.arrive ran more)⟩
+  ⟨(·.arrive ran more), (·.arrive ran more), arrive_preserves broadcastsKeeper rfl ran⟩
 
 /-- A pull that hands nothing up. -/
-theorem pull (ran : linkTakes.pull a now = ok (.Nothing, b)) : LookupsKept a b := ⟨(·.pull ran), (·.pull ran)⟩
+theorem pull (ran : linkTakes.pull a now = ok (.Nothing, b)) : LookupsKept a b :=
+  ⟨(·.pull ran), (·.pull ran), pull_preserves broadcastsKeeper rfl ran⟩
 
 end LookupsKept
 

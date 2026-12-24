@@ -1,3 +1,4 @@
+import LinkLayer.Effect.HeaderFrame
 import LinkLayer.Lemmas.StationSend.DestinationSlot
 import LinkLayer.Lemmas.Arp.Hint.Learn
 
@@ -176,10 +177,10 @@ theorem header_preserves_coherent {s s' : ArrayLink} {rq : fictionet_interface_p
     (coh : LinkCoherent s)
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok (answer, s')) :
     s' = { s with neighbour_hint := s'.neighbour_hint } ∧ LinkCoherent s' := by
-  obtain ⟨_, native, _, frame, coherent⟩ := header_from_run_stable s rq coh answer
+  obtain ⟨_, native, _, _, coherent⟩ := header_from_run_stable s rq coh answer
     ((header_effect Mem s rq answer).mp (header_answer_of_ok Mem s s' rq answer run))
   obtain rfl := (Library.ok_pair_inj (native.symm.trans run)).2
-  exact ⟨frame, coherent⟩
+  exact ⟨header_frame Mem run, coherent⟩
 
 /-- The native Ethernet send returns the prepared Link header with its
 frame lengths and neighbour writeback. -/
