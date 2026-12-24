@@ -33,78 +33,29 @@ private theorem prefix_val {α : Type} {n : Usize} {values : Array α n} {stop :
   · rw [← Library.ok_inj run]; simp [Array.val_to_slice]
   · simp at run
 
-/-- The broadcasts `configure_loop1` computes are those of the addresses, whatever Link holds. -/
-private theorem loop1_broadcasts {addrs4 : Array Cidr4 8#usize} {len : Usize} :
-    ∀ (left : Nat) {host host' other other' : StackHost R MB} {link link' link2 link2' : StackDriven.LinkState}
-      {rows rows' rows2 : Array U32 4#usize} {count count' count2 at_ : Usize}, len.val - at_.val ≤ left →
-      IpLayerTop.SameAddrs4 (ipMem R MB) host other →
-      Stack.configure_loop1 addrs4 len host link rows count at_ = ok (host', link', rows', count') →
-      Stack.configure_loop1 addrs4 len other link2 rows count at_ = ok (other', link2', rows2, count2) →
-      rows2 = rows' ∧ count2 = count' := by
-  intro left
-  induction left with
-  | zero =>
-    intro host host' other other' link link' link2 link2' rows rows' rows2 count count' count2 at_ bound alike run run'
-    have stop : ¬ at_ < len := by intro more; have : at_.val < len.val := more; omega
-    rw [StackEffect.configure_loop1_eq, ite_eq_right stop] at run run'
-    cases Library.ok_inj run
-    cases Library.ok_inj run'
-    exact ⟨rfl, rfl⟩
-  | succ left ih =>
-    intro host host' other other' link link' link2 link2' rows rows' rows2 count count' count2 at_ bound alike run run'
-    by_cases more : at_ < len
-    · have below : at_.val < len.val := more
-      rw [StackEffect.configure_loop1_eq, ite_eq_left more] at run run'
-      obtain ⟨cidr, read, run1⟩ := Library.bind_ok_inv run
-      obtain ⟨cidr', read', run1'⟩ := Library.bind_ok_inv run'
+/-- The broadcasts the loop over the IPv4 addresses notes are those of the addresses, whatever Link holds. -/
+private theorem loop1_broadcasts {addrs4 : Array Cidr4 8#usize} {len kept kept' count count' count2 i : Usize}
+    {host host' other other' : StackHost R MB} {link link' link2 link2' : StackDriven.LinkState}
+    {rows rows' rows2 : Array U32 4#usize} (alike : IpLayerTop.SameAddrs4 (ipMem R MB) host other)
+    (run : Stack.configure_loop1 addrs4 len host link kept rows count i = ok (host', link', rows', count'))
+    (run2 : Stack.configure_loop1 addrs4 len other link2 kept' rows count i = ok (other', link2', rows2, count2)) :
+    rows2 = rows' ∧ count2 = count' := by
+  replace run := StackEffect.configure_loop1_rounds.mp run
+  replace run2 := StackEffect.configure_loop1_rounds.mp run2
+  induction run generalizing other link2 with
+  | done last =>
+    cases run2 with
+    | done _ => exact ⟨rfl, rfl⟩
+    | round _ _ more => exact absurd more last
+  | round _ _ more read add note _ _ _ step _ ih =>
+    cases run2 with
+    | done last => exact absurd more last
+    | round _ _ _ read' add' note' _ _ _ step' rest =>
       obtain rfl := Library.ok_inj (read.symm.trans read')
-      obtain ⟨⟨added, host1⟩, adds, run2⟩ := Library.bind_ok_inv run1
-      obtain ⟨⟨added', other1⟩, adds', run2'⟩ := Library.bind_ok_inv run1'
-      obtain ⟨rfl, alike1⟩ := alike.add4 StackDriven.ipMem_laws adds adds'
-      obtain ⟨⟨host2, rowsA, countA, cidrA⟩, noted, run3⟩ := Library.bind_ok_inv run2
-      obtain ⟨⟨other2, rowsB, countB, cidrB⟩, noted', run3'⟩ := Library.bind_ok_inv run2'
-      have same : rowsB = rowsA ∧ countB = countA ∧ host2 = host1 ∧ other2 = other1 := by
-        cases added' with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at noted noted'
-          cases Library.ok_inj noted
-          cases Library.ok_inj noted'
-          exact ⟨rfl, rfl, rfl, rfl⟩
-        | true =>
-          simp only [↓reduceIte] at noted noted'
-          obtain ⟨⟨_, _, _⟩, part, noted⟩ := Library.bind_ok_inv noted
-          obtain ⟨⟨_, _, _⟩, part', noted'⟩ := Library.bind_ok_inv noted'
-          cases Library.ok_inj noted
-          cases Library.ok_inj noted'
-          by_cases wide : cidr.prefix < 31#u8
-          · rw [ite_eq_left wide] at part part'
-            obtain ⟨_, slices, part⟩ := Library.bind_ok_inv part
-            obtain ⟨_, slices', part'⟩ := Library.bind_ok_inv part'
-            obtain rfl := Library.ok_inj (slices.symm.trans slices')
-            obtain ⟨⟨_, _⟩, writes, part⟩ := Library.bind_ok_inv part
-            obtain ⟨⟨_, _⟩, writes', part'⟩ := Library.bind_ok_inv part'
-            cases Library.ok_inj (writes.symm.trans writes')
-            cases Library.ok_inj part
-            cases Library.ok_inj part'
-            exact ⟨rfl, rfl, rfl, rfl⟩
-          · rw [ite_eq_right wide] at part part'
-            cases Library.ok_inj part
-            cases Library.ok_inj part'
-            exact ⟨rfl, rfl, rfl, rfl⟩
-      obtain ⟨rfl, rfl, rfl, rfl⟩ := same
-      obtain ⟨_, _, run3⟩ := Library.bind_ok_inv run3
-      obtain ⟨_, _, run3'⟩ := Library.bind_ok_inv run3'
-      obtain ⟨_, _, run4⟩ := Library.bind_ok_inv run3
-      obtain ⟨_, _, run4'⟩ := Library.bind_ok_inv run3'
-      obtain ⟨at1, step, rest⟩ := Library.bind_ok_inv run4
-      obtain ⟨at2, step', rest'⟩ := Library.bind_ok_inv run4'
+      obtain ⟨rfl, alike1⟩ := alike.add4 StackDriven.ipMem_laws add add'
+      cases Library.ok_inj (note.symm.trans note')
       obtain rfl := Library.ok_inj (step.symm.trans step')
-      have one : at1.val = at_.val + 1 := Library.add_val step
-      exact ih (at_ := at1) (by omega) alike1 rest rest'
-    · rw [StackEffect.configure_loop1_eq, ite_eq_right more] at run run'
-      cases Library.ok_inj run
-      cases Library.ok_inj run'
-      exact ⟨rfl, rfl⟩
+      exact ih alike1 rest
 
 /-- With nothing withdrawn, the Link comes back as it was. -/
 private theorem ConfigureWithdrawals.none_gone {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
@@ -175,15 +126,10 @@ theorem NativeStackConfigureStages.link4_unchanged
     have kept := (configure_loop2_keeps withdraw).trans (withdrawn ▸ configure_loop3_keeps first.install6)
     rw [first.returned_layers.1]
     exact ⟨kept.2.1, kept.2.2.1, kept.2.2.2.1, kept.2.2.2.2.1⟩
-  have set : first.withBroadcasts.addresses = first.linkV4.addresses ∧
-      first.withBroadcasts.addresses_len = first.linkV4.addresses_len :=
-    first.from_broadcasts (P := fun link => link.addresses = first.linkV4.addresses ∧
-      link.addresses_len = first.linkV4.addresses_len) ⟨rfl, rfl⟩ fun _ run =>
-      ⟨(set_ipv4_broadcasts_keeps run).2.1, (set_ipv4_broadcasts_keeps run).2.2.1⟩
   have holds : held4 later.link = held4 first.linkV4 := by
-    rw [held4, held4, still.addresses, still.count, rest.addresses, rest.count, set.1, set.2]
+    rw [held4, held4, still.addresses, still.count, first.addresses_after.1, first.addresses_after.2]
   have count : later.link.addresses_len.val ≤ 4 := by
-    rw [still.count, rest.count, set.2]
+    rw [still.count, first.addresses_after.2]
     exact few
   have link4 : again.linkV4 = later.link := again.linkV4_same count (by
     rw [← lengths, holds]
@@ -195,7 +141,7 @@ theorem NativeStackConfigureStages.link4_unchanged
       _, _, rfl, rfl, by simp [Slice.length], by simp⟩
   have address4 := again.address4
   rw [← lengths] at address4
-  obtain ⟨rows4, count4⟩ := loop1_broadcasts _ (Nat.le_refl _) alike first.address4 address4
+  obtain ⟨rows4, count4⟩ := loop1_broadcasts alike first.address4 address4
   have slices : again.broadcastSlice = first.broadcastSlice := by
     have list := again.broadcastPrefix
     rw [rows4, count4] at list

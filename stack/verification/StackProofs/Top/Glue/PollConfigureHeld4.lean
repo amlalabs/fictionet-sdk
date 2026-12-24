@@ -2,16 +2,18 @@ import LinkLayer.Top.Address4
 import StackProofs.Top.Glue.PollConfigureAsked4
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureLoops
+import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureStack
 
 /-! # The IPv4 addresses Link holds after a `Stack.configure`
 
 They are ones asked for, in the order asked, and all of them unless Link holds
-four. Asking for the same ones again returns the Link as it was. -/
+four. Asking for the same ones again returns the Link as it was, and where it
+holds them all, no call on it names an IPv4 address. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 open LinkAddress4 (held4)
+open LinkLayerForm (set_ipv4_broadcasts_keeps)
 open StackEffect.Tx (linkMem)
 
 set_option autoImplicit false
@@ -47,35 +49,39 @@ private theorem asks_all_perm {asked held : List U32}
     rw [same.mem_iff, same.length_eq]
     exact stays other (by simp [member])
 
-/-- Asking for `todo` after `done`: those held of `done` stand last, in their order. -/
-private theorem asks_all (todo : List U32) : ∀ (done ahead held : List U32), (done ++ todo).Nodup →
-    held = ahead ++ done.filter (fun address => address ∈ held) → (∀ address ∈ ahead, address ∈ todo) →
+/-- Asking for `todo` after `done`, where `front` stays: those held of `done` stand last, in their order. -/
+private theorem asks_all (front todo : List U32) : ∀ (done ahead held : List U32), (front ++ done ++ todo).Nodup →
+    held = front ++ ahead ++ done.filter (fun address => address ∈ held) → (∀ address ∈ ahead, address ∈ todo) →
     held.Nodup → (∀ address ∈ done, address ∈ held ∨ held.length = 4) →
-    Settled4 (done ++ todo) (todo.foldl asks held) := by
+    Settled4 (front ++ done ++ todo) (todo.foldl asks held) := by
   induction todo with
   | nil =>
     intro done ahead held _ order rest _ whole
     have none : ahead = [] := List.eq_nil_iff_forall_not_mem.mpr fun address member => by simpa using rest address member
     subst none
-    simp only [List.append_nil, List.foldl_nil]
-    exact ⟨by simpa using order, whole⟩
+    simp only [List.append_nil, List.foldl_nil] at order ⊢
+    have stay : ∀ address ∈ front, address ∈ held := fun address member => order ▸ List.mem_append_left _ member
+    refine ⟨?_, fun address member => (List.mem_append.mp member).elim (fun at_ => .inl (stay address at_)) (whole address)⟩
+    rw [List.filter_append, List.filter_eq_self.mpr (by simpa using stay)]
+    exact order
   | cons address todo ih =>
     intro done ahead held distinct order rest nodup whole
-    have fresh : address ∉ done := by
-      intro member
-      exact (List.nodup_append.mp distinct).2.2 _ member _ (by simp) rfl
-    have moved : done ++ address :: todo = (done ++ [address]) ++ todo := by simp
+    have new : address ∉ front ++ done := fun member =>
+      (List.nodup_append.mp distinct).2.2 _ member _ (by simp) rfl
+    have fresh : address ∉ done := fun member => new (List.mem_append_right _ member)
+    have moved : front ++ done ++ address :: todo = front ++ (done ++ [address]) ++ todo := by simp
     rw [List.foldl_cons, moved]
     rw [moved] at distinct
     by_cases member : address ∈ held
     · have step : asks held address = held.erase address ++ [address] := by rw [asks, ite_eq_left member]
       have same : (asks held address).Perm held := asks_perm (.inl member)
-      have front : address ∈ ahead := by
+      have unmoved : address ∉ front := fun member => new (List.mem_append_left _ member)
+      have inside : address ∈ ahead := by
         rw [order] at member
-        rcases List.mem_append.mp member with front | back
-        · exact front
+        rcases List.mem_append.mp member with first | back
+        · exact (List.mem_append.mp first).resolve_left unmoved
         · exact absurd (List.mem_filter.mp back).1 fresh
-      have alone : ahead.Nodup := (List.nodup_append.mp (order ▸ nodup)).1
+      have alone : ahead.Nodup := (List.nodup_append.mp (List.nodup_append.mp (order ▸ nodup)).1).2.1
       refine ih _ (ahead.erase address) _ distinct ?_ (fun other inside => ?_) (same.nodup_iff.mpr nodup)
         fun other inside => ?_
       · have again : (done ++ [address]).filter (fun other => other ∈ asks held address) =
@@ -84,7 +90,8 @@ private theorem asks_all (todo : List U32) : ∀ (done ahead held : List U32), (
             ↓reduceIte]
         rw [again, step]
         conv_lhs => rw [order]
-        rw [List.erase_append_left _ front, List.append_assoc]
+        rw [List.append_assoc front, List.erase_append_right _ unmoved, List.erase_append_left _ inside]
+        simp only [List.append_assoc]
       · have other_ := (alone.mem_erase_iff).mp inside
         rcases List.mem_cons.mp (rest other other_.2) with same | later
         · exact absurd same other_.1
@@ -101,7 +108,7 @@ private theorem asks_all (todo : List U32) : ∀ (done ahead held : List U32), (
           exact order
         · rcases List.mem_cons.mp (rest other inside) with same | later
           · subst same
-            exact absurd (by rw [order]; exact List.mem_append_left _ inside) member
+            exact absurd (by rw [order]; exact List.mem_append_left _ (List.mem_append_right _ inside)) member
           · exact later
       · have step : asks held address = held ++ [address] := by rw [asks, ite_eq_right member, ite_eq_right full]
         rw [step]
@@ -115,10 +122,10 @@ private theorem asks_all (todo : List U32) : ∀ (done ahead held : List U32), (
             simp [this]
           rw [again]
           conv_lhs => rw [order]
-          rw [List.append_assoc]
+          simp only [List.append_assoc]
         · rcases List.mem_cons.mp (rest other inside) with same | later
           · subst same
-            exact absurd (by rw [order]; exact List.mem_append_left _ inside) member
+            exact absurd (by rw [order]; exact List.mem_append_left _ (List.mem_append_right _ inside)) member
           · exact later
         · exact List.nodup_append.mpr ⟨nodup, by simp, fun a held b last same =>
             member (List.mem_singleton.mp last ▸ same ▸ held)⟩
@@ -128,16 +135,34 @@ private theorem asks_all (todo : List U32) : ∀ (done ahead held : List U32), (
             · exact absurd most full
           · exact .inl (List.mem_append_right _ last)
 
-/-- Asking again for what is settled changes nothing. -/
-private theorem asks_again {asked held : List U32} (distinct : asked.Nodup) (settled : Settled4 asked held) :
-    asked.foldl asks held = held := by
-  have same := asks_all_perm settled.whole
-  have nodup : held.Nodup := settled.ordered ▸ distinct.filter _
-  have again := asks_all asked [] held held (by simpa using distinct) (by simp)
-    (fun address member => (List.mem_filter.mp (settled.ordered ▸ member)).1) nodup (by simp)
-  rw [List.nil_append] at again
+/-- Where the first ones held stand in front of the ones asked for, asking for the rest leaves the ones asked for. -/
+private theorem asks_rest {asked held rest : List U32} {n : Nat} (distinct : asked.Nodup) (nodup : held.Nodup)
+    (named : ∀ address ∈ held, address ∈ asked) (split : held.take n ++ rest = asked) :
+    Settled4 asked (rest.foldl asks held) := by
+  have whole := List.take_append_drop n held
+  have apart := (List.nodup_append.mp (whole.symm ▸ nodup)).2.2
+  have settled := asks_all (held.take n) rest [] (held.drop n) held (by simpa [split] using distinct) (by simp)
+    (fun address member => (List.mem_append.mp (split ▸ named address (List.mem_of_mem_drop member))).resolve_left
+      fun front => apart _ front _ member rfl) nodup (by simp)
+  simpa [split] using settled
+
+/-- Asking again for the rest of what is settled changes nothing. -/
+private theorem asks_again {asked held rest : List U32} {n : Nat} (distinct : asked.Nodup)
+    (settled : Settled4 asked held) (split : held.take n ++ rest = asked) : rest.foldl asks held = held := by
+  have same := asks_all_perm fun address member => settled.whole address (split ▸ List.mem_append_right _ member)
+  have again := asks_rest distinct (settled.ordered ▸ distinct.filter _)
+    (fun address member => (List.mem_filter.mp (settled.ordered ▸ member)).1) split
   refine again.ordered.trans (Eq.trans (List.filter_congr fun address _ => ?_) settled.ordered.symm)
   simp only [same.mem_iff]
+
+/-- They are all held where four or fewer are asked for. -/
+theorem Settled4.all {asked held : List U32} (settled : Settled4 asked held) (few : asked.length ≤ 4) :
+    held = asked := by
+  have sub : held.Sublist asked := settled.ordered ▸ List.filter_sublist
+  by_cases four : held.length = 4
+  · exact sub.eq_of_length (by have := sub.length_le; omega)
+  · refine settled.ordered.trans (List.filter_eq_self.mpr fun address member => ?_)
+    simpa using (settled.whole address member).resolve_right four
 
 private theorem eraseDups_nodup (count : Nat) : ∀ asked : List U32, asked.length ≤ count → asked.eraseDups.Nodup := by
   induction count with
@@ -157,6 +182,28 @@ private theorem installs4_mem {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {add
   have none : asked4 addrs4 0#usize 0#usize = [] := by simp [asked4]
   rw [installs4, List.mem_eraseDups, List.mem_filter, none]
   simp
+
+private theorem given4_eq (asked : List U32) : StackEffect.given4 asked = asked.eraseDups.take 4 := by
+  induction asked using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton asked address ih =>
+    rw [StackEffect.given4_append, ih, StackEffect.heldWith, List.eraseDups_append]
+    by_cases full : asked.eraseDups.length < 4
+    · rw [List.take_of_length_le (by omega)]
+      by_cases again : address ∈ asked
+      · rw [ite_eq_left (.inl (List.mem_eraseDups.mpr again))]
+        simp [List.removeAll, again, List.take_of_length_le (Nat.le_of_lt full)]
+      · rw [ite_eq_right (by rintro (member | four); exacts [again (List.mem_eraseDups.mp member), by omega])]
+        rw [show [address].removeAll asked = [address] by simp [List.removeAll, again], List.take_of_length_le (by
+          simp [List.eraseDups_cons]; omega)]
+        simp [List.eraseDups_cons]
+    · rw [ite_eq_left (.inr (by rw [List.length_take]; omega)), List.take_append_of_le_length (by omega)]
+
+/-- What `kept_addrs4` calls the addresses given are the ones `configure` installs, four at the most. -/
+private theorem given4_installs (addrs4 : Array Cidr4 8#usize) (len4 : Usize) :
+    StackEffect.given4 (StackEffect.asks4 addrs4 len4.val) = (installs4 addrs4 len4 0#usize).take 4 := by
+  rw [given4_eq, installs4, List.filter_eq_self.mpr (by simp [asked4])]
+  rfl
 
 /-- `configure_loop0` keeps the addresses asked for, in their order, and no other. -/
 private theorem loop0_held4 {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize} {link : StackDriven.LinkState} {t : _}
@@ -273,6 +320,22 @@ variable {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 :
 
 private theorem unpack_eq (t) : unpackConfigureKept4 t = unpackLoop0 t := rfl
 
+/-- The addresses that stay in front of Link are the first ones asked for, and the rest are what it is asked for. -/
+private theorem NativeStackConfigureStages.asked_rest
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) (rows : before.link.addresses_len.val ≤ 4) :
+    ∃ rest, (held4 stages.linkKept4).take stages.kept.val ++ rest = installs4 v4 stages.len4 0#usize ∧
+      ((installs4 v4 stages.len4 0#usize).filter fun address =>
+        address ∉ (held4 stages.linkKept4).take stages.kept.val) = rest := by
+  obtain ⟨n, le, front⟩ := (stages.keeps rows).2.front
+  obtain ⟨more, all⟩ := StackEffect.asks4_upto v4 le
+  have ahead := StackEffect.given4_prefix (StackEffect.asks4 v4 n) more
+  rw [← all, ← front, given4_installs] at ahead
+  obtain ⟨rest, split⟩ := ahead.trans (List.take_prefix _ _)
+  refine ⟨rest, split, ?_⟩
+  have apart := (List.nodup_append.mp (split.symm ▸ installs4_nodup v4 stages.len4 0#usize)).2.2
+  rw [← split, List.filter_append, List.filter_eq_nil_iff.mpr (by simp), List.nil_append, List.filter_eq_self]
+  exact fun address member => by simpa using fun front => apart _ front _ member rfl
+
 /-- After the IPv4 stages Link holds the addresses given, or four of them. -/
 theorem NativeStackConfigureStages.held4_given (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (rows : before.link.addresses_len.val ≤ 4) (distinct : (held4 before.link).Nodup) :
@@ -281,29 +344,37 @@ theorem NativeStackConfigureStages.held4_given (stages : NativeStackConfigureSta
   obtain ⟨native, clear, cleared⟩ := stages.withdraw4
   obtain ⟨sub, asked, small, capacity, _⟩ := loop0_held4 clear rows (by simp)
   rw [← unpack_eq, ← cleared] at sub asked small capacity
-  obtain ⟨steps, course, names⟩ := configure_loop1_course before.last_now stages.address4
+  obtain ⟨steps, added, course, names, wanted⟩ := configure_loop1_course before.last_now stages.address4
+  obtain ⟨rest, split, left⟩ := stages.asked_rest rows
   obtain ⟨held, small1, capacity1, _⟩ := course_held4 course _ names small
   refine ⟨?_, small1, capacity1.trans capacity⟩
-  have settled := asks_all (installs4 v4 stages.len4 0#usize) [] (held4 stages.linkKept4) (held4 stages.linkKept4)
-    (by simpa using installs4_nodup v4 stages.len4 0#usize) (by simp)
-    (fun address member => installs4_mem.mpr (asked address member)) (sub.nodup distinct) (by simp)
-  rw [held]
-  simpa using settled
+  rw [held, wanted small (stages.keeps rows).2.le, left]
+  exact asks_rest (installs4_nodup _ _ _) (sub.nodup distinct)
+    (fun address member => installs4_mem.mpr (asked address member)) split
+
+/-- Where every address Link holds is asked for, the IPv4 withdrawals leave it as it was. -/
+private theorem NativeStackConfigureStages.linkKept4_same
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) (rows : before.link.addresses_len.val ≤ 4)
+    (asked : ∀ address ∈ held4 before.link, address ∈ asked4 v4 stages.len4 0#usize) :
+    stages.linkKept4 = before.link := by
+  obtain ⟨native, clear, cleared⟩ := stages.withdraw4
+  rw [cleared, unpack_eq]
+  exact (loop0_held4 clear rows (by simp)).2.2.2.2 asked
 
 /-- Where Link holds the addresses given, or four of them, the IPv4 stages return it as it was. -/
 theorem NativeStackConfigureStages.linkV4_same (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (rows : before.link.addresses_len.val ≤ 4)
     (held : Settled4 (installs4 v4 stages.len4 0#usize) (held4 before.link)) : stages.linkV4 = before.link := by
-  obtain ⟨native, clear, cleared⟩ := stages.withdraw4
-  obtain ⟨_, _, _, _, still⟩ := loop0_held4 clear rows (by simp)
-  have still : stages.linkKept4 = before.link := by
-    rw [cleared, unpack_eq]
-    exact still fun address member => installs4_mem.mp (List.mem_filter.mp (held.ordered ▸ member)).1
-  obtain ⟨steps, course, names⟩ := configure_loop1_course before.last_now stages.address4
-  rw [still] at course
+  have still := stages.linkKept4_same rows fun address member =>
+    installs4_mem.mp (List.mem_filter.mp (held.ordered ▸ member)).1
+  obtain ⟨steps, added, course, names, wanted⟩ := configure_loop1_course before.last_now stages.address4
+  obtain ⟨rest, split, left⟩ := stages.asked_rest rows
+  have wanted := (wanted (stages.keeps rows).1 (stages.keeps rows).2.le).trans left
+  subst wanted
+  rw [still] at course split
   obtain ⟨after, _, _, same⟩ := course_held4 course _ names rows
-  obtain ⟨frame, past⟩ := same held.whole
-  rw [asks_again (installs4_nodup _ _ _) held] at after
+  obtain ⟨frame, past⟩ := same fun address member => held.whole address (split ▸ List.mem_append_right _ member)
+  rw [asks_again (installs4_nodup _ _ _) held split] at after
   have count : stages.linkV4.addresses_len = before.link.addresses_len := by rw [frame]
   have table : stages.linkV4.addresses = before.link.addresses := by
     rw [Std.Array.eq_iff]
@@ -312,7 +383,56 @@ theorem NativeStackConfigureStages.linkV4_same (stages : NativeStackConfigureSta
       List.take_append_drop]
   rw [frame, table]
 
+/-- The stages after the IPv4 ones leave Link its IPv4 addresses. -/
+theorem NativeStackConfigureStages.addresses_after
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
+    out.link.addresses = stages.linkV4.addresses ∧ out.link.addresses_len = stages.linkV4.addresses_len := by
+  obtain ⟨native, withdraw, withdrawn⟩ := stages.withdraw6
+  have kept := (configure_loop2_keeps withdraw).trans (withdrawn ▸ configure_loop3_keeps stages.install6)
+  have set : stages.withBroadcasts.addresses = stages.linkV4.addresses ∧
+      stages.withBroadcasts.addresses_len = stages.linkV4.addresses_len :=
+    stages.from_broadcasts (P := fun link => link.addresses = stages.linkV4.addresses ∧
+      link.addresses_len = stages.linkV4.addresses_len) ⟨rfl, rfl⟩ fun _ run =>
+      ⟨(set_ipv4_broadcasts_keeps run).2.1, (set_ipv4_broadcasts_keeps run).2.2.1⟩
+  rw [stages.returned_layers.1]
+  exact ⟨kept.2.1.trans set.1, kept.2.2.1.trans set.2⟩
+
+/-- **An accepted configuration with four different IPv4 addresses or fewer leaves Link holding them**, each once, in
+the order given. -/
+theorem NativeStackConfigureStages.holds_given (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
+    (rows : before.link.addresses_len.val ≤ 4) (distinct : (held4 before.link).Nodup)
+    (few : (installs4 v4 stages.len4 0#usize).length ≤ 4) :
+    held4 out.link = installs4 v4 stages.len4 0#usize := by
+  rw [held4, stages.addresses_after.1, stages.addresses_after.2]
+  exact (stages.held4_given rows distinct).1.all few
+
+/-- **A configuration with the IPv4 addresses Link holds, in their order, makes no call that names one.** Its calls
+on Link are those for the broadcasts and the IPv6 addresses. -/
+theorem NativeStackConfigureStages.linkCourse_same
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) {gone added : List U128}
+    (calls : stages.LinkCalls gone added) (rows : before.link.addresses_len.val ≤ 4)
+    (same : held4 before.link = installs4 v4 stages.len4 0#usize) :
+    ∃ steps, ConfigureLinkCourse before.last_now before.link steps out.link ∧
+      steps.map Prod.fst =
+        (if stages.sameBroadcasts then [] else [.broadcasts stages.broadcastSlice]) ++
+        (gone.map fun address => .request (.Withdraw address)) ++
+        (added.map fun address => .request (.Install address false none none)) := by
+  have asked : ∀ address ∈ held4 before.link, address ∈ asked4 v4 stages.len4 0#usize := fun _ member =>
+    installs4_mem.mp (same ▸ member)
+  obtain ⟨steps, gone4, added4, course, names, _, none4, wanted⟩ := stages.linkCourse calls
+  have size : (held4 before.link).length = before.link.addresses_len.val := by
+    rw [List.length_take, show before.link.addresses.val.length = 4 from before.link.addresses.property]; omega
+  have keeps := (stages.keeps rows).2
+  have wanted := wanted rows
+  rw [stages.linkKept4_same rows asked] at keeps wanted
+  have all := keeps.all (by rw [given4_installs, ← same, List.take_of_length_le (by omega)])
+  rw [all, List.take_of_length_le (by omega), same, List.filter_eq_nil_iff.mpr (by simp)] at wanted
+  rw [none4 asked, wanted] at names
+  exact ⟨steps, course, names⟩
+
 #print axioms NativeStackConfigureStages.held4_given
 #print axioms NativeStackConfigureStages.linkV4_same
+#print axioms NativeStackConfigureStages.holds_given
+#print axioms NativeStackConfigureStages.linkCourse_same
 
 end StackGlue.Poll
