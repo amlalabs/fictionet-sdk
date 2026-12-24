@@ -26,7 +26,7 @@ theorem PublicPollRan.of_same_model {before after : p.State} {m : PublicModel p}
     PublicPollRan p before after m (PublicNoDevice before after) extra T :=
   ⟨m, [], .refl m, ⟨rfl, dev⟩, rfl, by simp, by simp [PublicObservation.framesRead],
     by simp [PublicObservation.framesOverLimit], limit, PublicPollQuiet.of_empty changed addressing rfl rfl, .same
-      time rfl, at_, holds⟩
+      time rfl rfl rfl, at_, holds⟩
 
 /-- The clock step does not read the receive limit. -/
 theorem MaintenanceClock.unlimited {R MB : Usize} {before timed : iface.InterfaceOf R MB} {timestamp : time.Instant}

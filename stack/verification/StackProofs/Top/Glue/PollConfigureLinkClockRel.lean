@@ -77,14 +77,14 @@ theorem ConfigureInstalls.linkClockRel {c₀ : _root_.Link.Calls.Config}
     (hMono : added = [] ∨ targetClock.val ≤ now.val)
     (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ out (if added = [] then targetClock else now) (g₁ ++ es₁) h₁ ∧
-      out.now = link.now ∧ linkRequests6 es₁ = installs6 now added ∧ (added = [] → es₁ = []) := by
+      out.now = link.now ∧ linkRequests6 es₁ = installs6 now.val added ∧ (added = [] → es₁ = []) := by
   by_cases skipped : added = []
   · subst skipped
     rw [calls.none_added]
     exact ⟨[], by simpa using hrel, rfl, rfl, fun _ => rfl⟩
   · simp only [skipped, ↓reduceIte, false_or] at hMono ⊢
     obtain ⟨ticks, -, late⟩ := hrel.later hMono
-    obtain ⟨more, ⟨rel, clock⟩, requests⟩ := calls.replay (time := now)
+    obtain ⟨more, ⟨rel, clock⟩, requests⟩ := calls.replay (time := now.val)
       (Rel := fun s l => LinkClockRel c₀ s now l h₁ ∧ s.now = link.now)
       (fun address rel => by
         obtain ⟨next, _, _, waits, run, same, -, after⟩ :=
@@ -152,9 +152,9 @@ theorem NativeStackConfigureStages.LinkCalls.linkClockRel_from_lag {R MB : Usize
     (hrel : LinkClockRel c₀ self.link t₀ g₁ h₁)
     (spaced : self.link.now.val < t₀.val → EmptySpaced self.link) :
     ∃ es₁, LinkClockRel c₀ out.link (if added = [] then t₀ else self.last_now) (g₁ ++ es₁) h₁ ∧
-      linkRequests6 es₁ = withdrawals6 t₀ gone ++ installs6 self.last_now added ∧
+      linkRequests6 es₁ = withdrawals6 t₀.val gone ++ installs6 self.last_now.val added ∧
       out.link.now = self.link.now ∧ out.link.medium = self.link.medium := by
-  obtain ⟨one, ⟨rel, clock, _⟩, withdrawn⟩ := calls.replay_withdrawn (time := t₀)
+  obtain ⟨one, ⟨rel, clock, _⟩, withdrawn⟩ := calls.replay_withdrawn (time := t₀.val)
     (Rel := fun s l => LinkClockRel c₀ s t₀ l h₁ ∧ s.now = self.link.now ∧
       (self.link.now.val < t₀.val → EmptySpaced s))
     (fun request ⟨rel, clock, spaced⟩ => by
@@ -185,7 +185,7 @@ theorem NativeStackConfigureStages.LinkCalls.linkClockRel {R MB : Usize}
     (hMono : added = [] ∨ self.link.now.val ≤ self.last_now.val)
     (hrel : LinkConfigRel c₀ self.link g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ out.link (if added = [] then self.link.now else self.last_now) (g₁ ++ es₁) h₁ ∧
-      linkRequests6 es₁ = withdrawals6 self.link.now gone ++ installs6 self.last_now added ∧
+      linkRequests6 es₁ = withdrawals6 self.link.now.val gone ++ installs6 self.last_now.val added ∧
       out.link.now = self.link.now ∧ out.link.medium = self.link.medium ∧
       (added = [] → LinkConfigRel c₀ out.link (g₁ ++ es₁) h₁) := by
   obtain ⟨es₁, rel, requests, clock, medium⟩ :=

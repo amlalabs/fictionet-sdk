@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollTcpHostRanRelated
-import StackProofs.Top.Glue.PollPublicTcpTimed
+import StackProofs.Top.Glue.PollPublicTimed
 
 /-! # Calls that reach the TCP layer
 

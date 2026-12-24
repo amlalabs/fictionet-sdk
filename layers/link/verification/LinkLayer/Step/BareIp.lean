@@ -49,12 +49,12 @@ theorem bare_ip_meets_rfc_but_arrive (c : _root_.Link.Calls.Config) :
     exact ⟨s, [], hw, ⟨q, by simpa using hrun, by simpa using hkept, inv⟩,
       (fun _ hc => by cases hc), bare_onTime (es := []) (by simpa using hrun) inv _ _⟩
   prepare := fun {s l h} now ⟨q, hrun, hkept, inv⟩ => by
-    obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick inv now
+    obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick_own inv now
     let now1 : U64 := if callNow now > s.now then callNow now else s.now
     let s1 : ArrayLink := { s with now := now1 }
     let q1 : _root_.Link.Calls.State := q.at now1.val
     change now1.val = max s.now.val (min now.val (U64.max - 1)) at hnow1
-    change BareIpInv c s1 q1 at inv1
+    change BareIpInv False c s1 q1 at inv1
     have hclk_eq := bare_clock_eq_max hrun inv now
     have hrun1 := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hstep_t)
     have hkept1 := bare_kept_extend hrun (LinkLayerProgress.runs_single_step hstep_t) hkept (xs := [])
@@ -147,7 +147,7 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
       device_mtu_eq := ⟨by simp [_root_.Link.Calls.linkLayerConfig, hdmtu],
         by simp [_root_.Link.Calls.linkLayerConfig, hdmtu]⟩
       device_mtu_le := by rw [hdmtu]; exact hdmtu_le
-      clock_eq := by rw [hnow]; rfl
+      clock := ⟨by rw [hnow]; exact Nat.zero_le _, .inr (by rw [hnow]; rfl)⟩
       arp_table_nil := rfl
       arp_owed_nil := rfl
       arp_asked_nil := rfl

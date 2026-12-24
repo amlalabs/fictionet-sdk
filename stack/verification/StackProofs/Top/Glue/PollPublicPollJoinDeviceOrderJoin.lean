@@ -122,9 +122,9 @@ private theorem saw_plain {before after : p.State} {one two : List (PublicDevice
     {call : PublicCall p before after} (polls : call.isPoll = true) {m : PublicModel p}
     {next : PublicModel p.recording} {seen : List (PublicObservation p.recording)}
     (quiet : PublicPollQuiet (PublicProfile.withEntries before one) (PublicProfile.withEntries after two) seen)
-    (timed : PublicTcpTimed after.ifaceState.stack m.recording next after.ifaceState.stack.last_now) :
+    (timed : PublicTimed after.ifaceState.stack m.recording next after.ifaceState.stack.last_now) :
     call.Saw m next.plain (seen.map PublicObservation.plain) :=
-  .poll call polls m _ _ (quiet_plain quiet) ⟨timed.time, timed.stamped⟩
+  .poll call polls m _ _ (quiet_plain quiet) ⟨timed.time, timed.link, timed.ip, timed.tcp⟩
 
 theorem PublicCall.poll_ordered {before next : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {timestamp : time.Instant} {answer : iface.PollResult}

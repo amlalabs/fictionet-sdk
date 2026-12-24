@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeUnifiedIpCallsInTime
 import StackProofs.Top.Glue.PollPublicPollJoinIpOwed
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollPullRoutes
@@ -41,7 +42,8 @@ theorem public_acquiring_law (p : PublicProfile) : PublicAcquiringLaw p := by
   refine .lower_alone (owed := ⟨ip⟩) (applied := m.applied) (target := m.linkTarget) (le := [])
     (ie := [.evolved (.normal (.setAcquiring4 mark))]) at_ ?_ alone rfl rfl rfl rfl
     (fun e he => by obtain rfl := List.mem_singleton.mp he; exact ipEvQuiet_of_normal _)
-    (fun _ h => nomatch h)
+    (fun _ h => nomatch h) (by rw [List.append_nil]; exact .refl _ _)
+    (at_.lower.lower.ip.calledInTime reached (ipNativeRouted_at_untimed rfl _)).stamped
     ⟨synced, (ipOwedOutputs_append _ _).trans (List.append_nil _), alone.units rfl⟩
   refine ⟨?_, ready, ⟨at_.lower.sources.1, at_.lower.sources.2, at_.lower.sources.3, at_.lower.sources.4⟩,
     at_.lower.anyIpCopied.trans (by rw [fields]), at_.lower.medium, at_.lower.marked, at_.lower.deviceMtu, at_.lower.maxTime,

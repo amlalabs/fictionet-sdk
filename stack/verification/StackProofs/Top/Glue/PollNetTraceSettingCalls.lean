@@ -88,7 +88,8 @@ def PublicCall.SettingOf {before after : p.State} :
       fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6) ∧
       (n4.val ≤ 4 ∧ n6.val ≤ 4 ∧ (0 < n6.val → 1280 ≤ before.ifaceState.stack.link.device_mtu.val)) ∧
       fictionet_layer_ip.given.GivenRoutes.routing before.ifaceState.cx.given_routes addrs = ok routing ∧
-      ConfigurationAdds before.ifaceState.stack next.stack { v4, n4, v6, n6, routing } answer link ip ∧
+      ConfigurationAdds (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now) before.ifaceState.stack
+        next.stack { v4, n4, v6, n6, routing } answer link ip ∧
       n = m.configured (if answer then { v4, n4, v6, n6, routing } else m.applied)
         (if answer then linkCallClock before.ifaceState.stack else m.linkTarget) link ip ⟨next.stack.ip⟩ ∧
       seen = configurationSeen link ip

@@ -26,6 +26,8 @@ set_option autoImplicit false
 
 namespace LinkLayerBareIp
 
+variable {ahead : Prop}
+
 private theorem bare_withdraw_own_loop_spec (own_len : Usize) (hlen : own_len.val ≤ 4) :
     ∀ (k : Nat) (arr : Std.Array nd.Own 4#usize) (at' : Usize),
       at'.val < own_len.val → own_len.val - 1 - at'.val = k →
@@ -98,13 +100,14 @@ private theorem bare_own_filter_map (xs : List nd.Own) (addr : U128) :
       simp [bne_iff_ne, hx, hne, ih]
 
 private theorem bare_withdraw_own_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) (addr : U128) :
+    {q : _root_.Link.Calls.State} (inv : BareIpInv ahead c s q) (addr : U128) :
     ∃ s', discovery.Link.withdraw_own Mem s addr = ok s' ∧
       s' = { s with nd := { s.nd with own := s'.nd.own, own_len := s'.nd.own_len, generation := s'.nd.generation }, due := core.num.U64.MAX } ∧
       s'.nd.own_len.val ≤ s.nd.own_len.val ∧
       s'.nd.own.val.take s'.nd.own_len.val =
         (s.nd.own.val.take s.nd.own_len.val).filter (fun o => o.address != addr) ∧
-      BareIpInv c s' { q with nd := { q.nd with own := q.nd.own.filter (fun o => o.address != ip6Of addr) } } := by
+      BareIpInv ahead c s'
+        { q with nd := { q.nd with own := q.nd.own.filter (fun o => o.address != ip6Of addr) } } := by
   obtain ⟨pl, own_place_post⟩ := LinkLayerNdCore.own_place_spec s.nd addr inv.own_len_le
   have hpl := own_place_post.run
   have hple := own_place_post.le
@@ -192,7 +195,7 @@ private theorem bare_withdraw_own_spec {c : _root_.Link.Calls.Config} {s : Array
     have hmap_flt : (arr2.val.take l1.val).map (·.address) =
         ((s.nd.own.val.take s.nd.own_len.val).map (·.address)).filter (· != addr) := by
       rw [htake2, List.filter_map]; rfl
-    have inv_mid : BareIpInv c s_mid q' :=
+    have inv_mid : BareIpInv ahead c s_mid q' :=
       (LinkBareIpFrame.inv_frame inv [.due, .ndOwn, .ndOwnLen, .ndGeneration] [.ndOwn]
         (by frame_same [hsown4])
         (by frame_same)
@@ -228,12 +231,12 @@ private theorem bare_withdraw_own_spec {c : _root_.Link.Calls.Config} {s : Array
     rw [hs_mid_eq, hnd_max, Std.bind_ok]
 
 private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : BareIpInv c s q)
+    {q : _root_.Link.Calls.State} (inv : BareIpInv False c s q)
     (rq : fictionet_interface_packets.AddressRequest) :
     ∃ s' own' reps q',
       discovery.Link.request Mem s s.now rq = ok s' ∧
       _root_.Link.Calls.Step c q (.request s.now.val (readAddressRequest rq) own' reps) q' ∧
-      BareIpInv c s' q' := by
+      BareIpInv False c s' q' := by
   have hmiss : _root_.Link.Calls.missedAt c q.nd s.now.val false := by
     simp [_root_.Link.Calls.missedAt, inv.nd_not_missed, bare_not_overdue inv s.now.val]
   have hqat : q.at s.now.val = q := LinkLayerNdWire.state_at_self inv.clock_eq
@@ -364,7 +367,7 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
               · cases h : (q.nd.own.any fun o => o.address.toList == bytes16 addr) <;> [rfl; exact absurd h hnot_in]
               · simp [inv.dups_nil]
               · rw [hqat]; have hm := inv.nd_not_missed; cases q with | mk a a4 d n => cases n; dsimp only at hm; subst hm; rfl
-            have hs1_inv : BareIpInv c s1 q := by
+            have hs1_inv : BareIpInv False c s1 q := by
               have hfq : q.nd.own.filter (fun o => o.address != ip6Of addr) = q.nd.own := by
                 rw [List.filter_eq_self]; intro o ho; simp [bne_iff_ne]; intro heq
                 apply hnot_in; rw [List.any_eq_true]; exact ⟨o, ho, by simp [heq, LinkLayerState.ip6Of_toList]⟩
@@ -491,7 +494,7 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
               refine ⟨by rw [inv.clock_eq], false, hmiss, Or.inr ⟨hallow, ⟨hqdis, ⟨ip6Of addr, LinkLayerState.ip6Of_toList addr, hvalid⟩, Or.inr ⟨rfl, rfl⟩, hcap_ok⟩, none, (fun _ h => by cases h), (fun _ => rfl), ?_⟩⟩
               simp [q', hqat, readAddressRequest, inv.dups_nil, inv.nd_owedNa_nil, inv.nd_enabled_none, inv.bareIp_true,
                 inv.nd_not_missed, _root_.Link.Calls.filterAssignedNa, _root_.Link.Calls.pushOwedUp]
-            have inv3 : BareIpInv c s3 q' := by
+            have inv3 : BareIpInv False c s3 q' := by
               rw [hs3_eq]
               exact
                 (LinkBareIpFrame.inv_frame inv1 [.owedUp, .owedUpLen, .ndOwn, .ndOwnLen, .ndGeneration] [.ndOwn, .ndStarted, .ndDadTimes, .ndOwedUp, .ndDadRefused, .ndDadNonce]
@@ -539,7 +542,7 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 /-- No neighbour is held on bare IP, so a confirmation changes nothing. -/
 theorem bare_confirm6_noop {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : BareIpInv c s q) {now : U64} {cf : fictionet_interface_packets.Confirm} :
+    (inv : BareIpInv ahead c s q) {now : U64} {cf : fictionet_interface_packets.Confirm} :
     discovery.Link.confirm6 Mem s now cf = ok s := by
   obtain ⟨pl, place_post⟩ := LinkLayerNdCore.place_spec s.nd cf.neighbor
   have hpl := place_post.run
@@ -581,12 +584,12 @@ theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
   obtain ⟨q, hrun, hkept, inv⟩ := hrel
-  obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick inv now
+  obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick_own inv now
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
   let q1 : _root_.Link.Calls.State := q.at now1.val
   change now1.val = max s.now.val (min now.val (U64.max - 1)) at hnow1
-  change BareIpInv c s1 q1 at inv1
+  change BareIpInv False c s1 q1 at inv1
   have hclk_eq := bare_clock_eq_max hrun inv now
   change ∃ x s' es, Link.call Mem s now call = ok (x, s') ∧ _
   unfold Link.call
@@ -634,7 +637,7 @@ theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     -- the confirmation clears any failure cooldown for the neighbor
     let q1' : _root_.Link.Calls.State := { q1 with nd := { q1.nd with
       failedUntil := fun x => if x = ip6Of cf.neighbor then none else q1.nd.failedUntil x } }
-    have inv1' : BareIpInv c s1 q1' := { inv1 with }
+    have inv1' : BareIpInv False c s1 q1' := { inv1 with }
     have hst : _root_.Link.Calls.Step c q1 (.confirm now1.val (readConfirm cf)) q1' := by
       refine ⟨by rw [inv1.clock_eq], false, hmiss, Or.inl ⟨ip6Of cf.neighbor, LinkLayerState.ip6Of_toList cf.neighbor, ?_⟩⟩
       have hcache := inv1.nd_cache_none (ip6Of cf.neighbor)
@@ -763,7 +766,7 @@ theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       bare_onTime hrun' inv1 _ _⟩
 
 theorem bare_pull_idle {c : _root_.Link.Calls.Config} {s q}
-    (inv : BareIpInv c s q) (now : U64) {p s'}
+    (inv : BareIpInv ahead c s q) (now : U64) {p s'}
     (run : linkTakes.pull s now = ok (p, s')) :
     match p with
     | .Taken => False
