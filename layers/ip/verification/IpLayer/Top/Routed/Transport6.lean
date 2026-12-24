@@ -11,6 +11,8 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
 
+open scoped Classical
+
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -21,16 +23,16 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 private theorem deliver_transport6 {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     (upper : header.tail = .Upper protocol offset) (other : protocol ≠ 58#u8) :
     v6.deliver mem host now header link false p =
-      if U32.max < header.end.val then ok (.Done, host)
-      else do
+      if U32.max < header.end.val then ok (fictionet_core.layer.Arrival.Done, host)
+      else (do
         let up ← v6.transport header protocol offset link p
-        ok (.Up up, host) := by
+        ok (fictionet_core.layer.Arrival.Up up, host)) := by
   have most : (UScalar.cast .Usize core.num.U32.MAX : Usize).val = U32.max := by
     rw [U32.cast_Usize_val_eq]; simp [U32.max, U32.numBits]; rfl
   unfold v6.deliver
   rw [upper]
   simp only [lift, bind_ok, gt_iff_lt, UScalar.lt_equiv, most]
-  rw [ite_eq_right (show ¬ protocol = v6.ICMP6 from other)]
+  rw [ite_eq_right (show ¬ protocol = v6.ICMP6 by unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; exact other)]
 
 /-- `v6::transport` of a packet the host accepts with an address taken in. The datagram is the packet up to its end. -/
 private theorem transport_taking {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
@@ -53,7 +55,7 @@ private theorem transport_taking {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
   have addressed := accepted.2.1
   obtain ⟨up, record, sent⟩ := v6_transport_spec c1 e4 (withTaken6 e6 taken) g4 g6 (configOk_withTaken6 ok_ unicast) header
     protocol offset link p placed.long whole.2.1 placed.after placed.fits placed.inside short placed.limit placed.source
-    placed.destination jumbo walk (addressed6_withTaken6 addressed rfl) ((accepted6_withTaken6 addressed rfl).2 accepted)
+    placed.destination jumbo walk (addressed6_withTaken6 addressed rfl) ((accepted6_withTaken6 (c' := c1) addressed rfl).2 accepted)
     fun same => other (UScalar.eq_of_val_eq same)
   obtain ⟨d, rfl⟩ : ∃ d, up = .Upward (.Transport protocol d) := by
     have read := sent.read_up
@@ -65,8 +67,8 @@ private theorem transport_taking {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
     unfold Addressed6 source6 destination6 at addressed ⊢
     rwa [delivered.packet_eq, IpLayerWireFacts.slice_take _ _ 8 16 (by omega),
       IpLayerWireFacts.slice_take _ _ 24 16 (by omega)]
-  exact ⟨d, record, sent.transport_ok, recv6_withTaken6 addressed rfl sent.recv, sent.read_up, delivered.len_ge_40,
-    delivered.version_6, ⟨_, (accepted6_withTaken6 still rfl).1 delivered.accepted⟩, delivered.limit_le⟩
+  exact ⟨d, record, sent.transport_ok, recv6_withTaken6 (c' := c1) addressed rfl sent.recv, sent.read_up, delivered.len_ge_40,
+    delivered.version_6, ⟨_, (accepted6_withTaken6 (c' := c1) still rfl).1 delivered.accepted⟩, delivered.limit_le⟩
 
 /-- **A whole IPv6 packet for a transport arrives, or one with no next header.** It is dropped, or the call hands it up: the
 packet to its end, which the host accepts for that protocol. -/
@@ -101,12 +103,17 @@ theorem arrive_transport6 {c₀ : Config} {h : Hosted}
         obtain ⟨_, here⟩ := input.2.2.1; cases walk.symm.trans here)
       (.inl (.inr (.inr (.inr (.inr (.inl walk))))))
     refine ⟨.Done, s1, st0, .none, called.trans ?_, answered, .inl ⟨rfl, rfl⟩⟩
-    rw [none_]; unfold v6.deliver; rw [none_]; rfl
+    rw [none_]
+    unfold v6.deliver
+    rw [none_]
+    dsimp only
+    rw [bind_ok]
+    rfl
   rw [upper] at called
   dsimp only at called
   rw [deliver_transport6 upper other] at called
   by_cases long : U32.max < header.end.val
-  · rw [ite_eq_left long] at called
+  · rw [ite_eq_left long, bind_ok] at called
     obtain ⟨st0, answered⟩ := at1.long6 clock redirect group decode upper long
     exact ⟨.Done, s1, st0, .none, called, answered, .inl ⟨rfl, rfl⟩⟩
   rw [ite_eq_right long] at called
@@ -114,13 +121,13 @@ theorem arrive_transport6 {c₀ : Config} {h : Hosted}
     accepted6_taking.mpr ⟨whole, addressed, walked_of_decode decode upper⟩
   obtain ⟨d, record, run, received, read, kept⟩ := transport_taking (link := if group then .Multicast else .Unicast)
     at_.inv.cfgOk (fun d named => (names d named).2) decode upper other (by omega) accepted
-  rw [run] at called
+  rw [run, bind_ok, bind_ok] at called
   have grouped : ((if group then .Multicast else .Unicast : fictionet_interface_packets.LinkCast) != .Unicast) = group := by
     cases group <;> simp
   rw [grouped] at received
   obtain ⟨st0, answered⟩ := at1.answers_recv6 (now := callNow now) clock redirect group there
     (out := .transport protocol.val record)
-    (fun _ => ⟨.inl ⟨received, fun ⟨_, icmp⟩ => other (UScalar.eq_of_val_eq (by cases accepted.2.2.symm.trans icmp.2.2; rfl)),
+    (fun _ => ⟨.inl ⟨received, fun ⟨_, icmp⟩ => other (UScalar.eq_of_val_eq (Walk.upper.inj (accepted.2.2.symm.trans icmp.2.2)).1),
       fun position kept => (Whole.Accepted6.not_fragment accepted position kept).elim⟩, rfl⟩)
     fun q loopback _ => by
       rw [loopback, at_.inv.loopback]

@@ -181,7 +181,6 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
   have cast : ((if group then .Multicast else .Unicast : fictionet_interface_packets.LinkCast) != .Unicast) = group := by
     cases group <;> simp
   obtain ⟨s1, at1, clock, reached, redirect, waits, called⟩ := at_.arrive6 forward p group
-  replace clock := clock.imp_left fun ⟨none_, same⟩ => And.intro none_ (congrArg (·.host.now) same)
   rw [called]
   obtain ⟨answer, posed, said⟩ := ok_of_spec
     (problemOf_report h.config h.addresses4 h.addresses6 h.groups4 h.groups6 p decoded decode)

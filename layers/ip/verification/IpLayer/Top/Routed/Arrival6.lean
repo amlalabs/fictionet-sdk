@@ -28,7 +28,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 /-- The arrival runs from a host at the time of the call, if it has IPv6 routes. -/
 theorem RoutedAt.arrive6 (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.val ≤ (callNow now).val) (p : Slice U8)
     (group : Bool) :
-    ∃ s1, RoutedAt mem c₀ h s1 st ∧ (h.routes6 = [] ∧ s1 = s ∨ s1.host.now = callNow now) ∧
+    ∃ s1, RoutedAt mem c₀ h s1 st ∧ (h.routes6 = [] ∧ s1.host.now = s.host.now ∨ s1.host.now = callNow now) ∧
       s1.host.now.val ≤ (callNow now).val ∧ redirOf s1.host = redirOf s.host ∧
       (LeftOwed mem s1.host (callNow now) → LeftOwed mem s.host (callNow now)) ∧
       (ipCompletionNativeLayer mem).arrive s now (.Packet (.Ipv6 p group)) =
@@ -96,8 +96,8 @@ theorem RoutedAt.recv6 (at_ : RoutedAt mem c₀ h s st) (clock : h.routes6 = [] 
     refine ⟨[e], { st with q }, .snoc (log := []) (.nil rfl) ages, by simpa [clocked] using between, .inr clocked,
       last here (by rw [same]) (by rw [same]) (by rw [same]) fun _ => by rw [same, clocked], here, rfl, ?_, ?_, ?_⟩ <;>
       rw [same]
-  · exact ⟨[], st, .nil rfl, List.forall_mem_nil _, .inl ⟨rfl, rfl⟩, last (q := st.q) at_ rfl rfl rfl fun some_ => absurd some_ taken,
-      at_, rfl, rfl, rfl, rfl⟩
+  · exact ⟨[], st, .nil rfl, List.forall_mem_nil _, .inl ⟨rfl, rfl⟩, last (q := st.q) at_ rfl rfl rfl fun some_ =>
+      absurd some_ taken, at_, rfl, rfl, rfl, rfl⟩
 
 /-- What the call leaves is `Answered6`. -/
 theorem RoutedAt.answers_recv6 (at_ : RoutedAt mem c₀ h s' st)
@@ -155,8 +155,6 @@ theorem RoutedAt.arrive_decoded6 (at_ : RoutedAt mem c₀ h s st) (now : U64)
   obtain ⟨whole, -, -, from_, to_, -, -⟩ := decode6_readback p header decode
   have there : destination6 (wire p.val) = natBytes 16 header.destination.val := by rw [destination6_eq _ whole.1, to_]
   obtain ⟨s1, at1, clock, reached, redirect, waits, called⟩ := at_.arrive6 forward p group
-  replace clock : h.routes6 = [] ∧ s1.host.now = s.host.now ∨ s1.host.now = callNow now :=
-    clock.imp_left (And.imp_right fun same => by rw [same])
   obtain ⟨good, ours, source, mine, meant⟩ := at1.inv.ends6 whole.1 from_ to_
   rw [← at1.taken6 (clock.imp_left And.left) there] at meant
   by_cases both : good = true ∧ ours = true

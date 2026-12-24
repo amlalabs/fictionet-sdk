@@ -112,6 +112,8 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
     swap
     · exact absurd error.choose_spec (asks.2 _)
     rw [v6_icmp_reads mem host _ false message reads] at run
+    dsimp only at run
+    rw [bind_ok] at run
     refine ⟨_, run, .inl ⟨{ st with q }, _, .icmp6 (callNow now).val (wire p.val) group .none .discard [], none,
       quiet.answered (host' := host) at1 redirect message accepted nofun
         (StepIcmp6Facts.step { upward := rfl, accepted, state_eq := rfl

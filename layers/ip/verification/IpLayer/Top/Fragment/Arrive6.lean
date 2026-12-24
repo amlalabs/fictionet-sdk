@@ -60,8 +60,8 @@ theorem arrive_fragment6 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
     refine ⟨.Done, s1, _, st0, called.trans (v6_arrive_not_ours decode source fun sends => ?_),
       .dropped first quiet (.inl rfl) drop left, same, routes, six, redirect, ?_⟩
     · rw [mine, Bool.eq_false_iff.mpr fun is => both ⟨sends, is⟩]
-    · rcases clock with ⟨-, rfl⟩ | at_now
-      · refine still.imp (fun none_ => ⟨rfl, fun e inside => ?_⟩) id
+    · rcases clock with ⟨-, same⟩ | at_now
+      · refine still.imp (fun none_ => ⟨same, fun e inside => ?_⟩) id
         obtain ⟨rfl, -⟩ := none_
         rw [List.mem_singleton.mp inside, (routedEv_shows _ _ _ _).2.2.2.2]
         rfl
