@@ -82,7 +82,7 @@ theorem handoff_final_witness
         ⟨some priorDonor.pair, none, .entry (.received rx more)⟩)])
       (slotRecordId listener next) initial opened →
     ∃ after, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) ∧
-      ClockInv mem laws config.receive_bytes key cookieKey deviceMtu final lf ∧ HostQueueInv mem laws final lf ∧
+      ClockInv mem laws config key cookieKey deviceMtu final lf ∧ HostQueueInv mem laws final lf ∧
       RowsInv mem laws config key cookieKey deviceMtu final after lf ∧ NotBeforeInv deviceMtu mem laws final after lf ∧
       DueInv deviceMtu mem laws final after lf ∧ OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events rx.t rx.t ∧
       (RecordsInv deviceMtu laws stepped cs → RecordsInv deviceMtu laws final after) := by
@@ -262,7 +262,7 @@ theorem public_handoff_of_accepted
       (endsToPair accepted.ends) rx more
     let lf := (l ++ beforeEvents) ++ events
     HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) →
-    ClockInv mem laws config.receive_bytes key cookieKey deviceMtu final lf →
+    ClockInv mem laws config key cookieKey deviceMtu final lf →
     HostQueueInv mem laws final lf →
     RowsInv mem laws config key cookieKey deviceMtu final after lf →
     NotBeforeInv deviceMtu mem laws final after lf →

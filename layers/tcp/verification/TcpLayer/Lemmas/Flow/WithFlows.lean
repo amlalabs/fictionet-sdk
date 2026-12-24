@@ -22,14 +22,14 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-  {receiveBytes : Usize} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+  {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {h : List LayerEv}
 
 /-- The flow table of a host, replaced. -/
 abbrev FlowTable := Array (Array Std.U32 4#usize) 256#usize
 
-theorem ClockInv.with_flows (inv : ClockInv mem laws receiveBytes key cookieKey deviceMtu s l) (f : FlowTable) :
-    ClockInv mem laws receiveBytes key cookieKey deviceMtu { s with flows := f } l := by
+theorem ClockInv.with_flows (inv : ClockInv mem laws config key cookieKey deviceMtu s l) (f : FlowTable) :
+    ClockInv mem laws config key cookieKey deviceMtu { s with flows := f } l := by
   cases inv; constructor <;> assumption
 
 theorem HostQueueInv.with_flows (inv : HostQueueInv mem laws s l) (f : FlowTable) :
@@ -72,8 +72,8 @@ theorem TcpTopInv.with_flows (rel : TcpTopInv mem laws config key cookieKey devi
 /-! Each group, both ways: a host with its table put back is the host. -/
 
 theorem clockInv_with_flows_iff (f : FlowTable) :
-    ClockInv mem laws receiveBytes key cookieKey deviceMtu { s with flows := f } l ↔
-      ClockInv mem laws receiveBytes key cookieKey deviceMtu s l :=
+    ClockInv mem laws config key cookieKey deviceMtu { s with flows := f } l ↔
+      ClockInv mem laws config key cookieKey deviceMtu s l :=
   ⟨fun inv => inv.with_flows s.flows, fun inv => inv.with_flows f⟩
 
 theorem hostQueueInv_with_flows_iff (f : FlowTable) :

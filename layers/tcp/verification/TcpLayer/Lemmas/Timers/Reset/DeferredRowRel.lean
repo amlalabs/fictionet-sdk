@@ -219,7 +219,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       exact (hslot_iff j marked).2 (Or.inl ⟨rfl, rfl⟩)
     · simp only [hj, ↓reduceIte]
       exact (hslot_iff j r0).2 (Or.inr ⟨hj, hs0⟩)
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' (l ++ [ev]) := by
+  have hClk' : ClockInv mem laws config key cookieKey deviceMtu s'' (l ++ [ev]) := by
     refine hci.frame [.key, .log, .clock, .clockLe, .owed, .owedLen, .owedStart, .turn, .count, .rows, .deferredMask, .deferredAt] ?_ ?_
     · clock_same
       case cookies => change s1.cookies = s.cookies; unfold s1 stepped; split <;> rfl
@@ -241,6 +241,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         exact le_trans (hci.host_time_le e he ta hta) hclk_le
       case owed_cap_pos => change 0 < ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_cap_pos
       case owed_cap_ok => change ((owedLaw laws).view s1.owed).length ≤ _; unfold s1 stepped; split <;> exact hci.owed_cap_ok
+      case owed_room => change config.resets.val ≤ ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_room
       case owed_len_le => change s1.owed_len.val ≤ ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_len_le
       case owed_start_lt => change s1.owed_start.val < ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_start_lt
       case turn_bound =>

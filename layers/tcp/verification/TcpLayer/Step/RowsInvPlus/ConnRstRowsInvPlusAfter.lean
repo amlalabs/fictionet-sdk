@@ -123,7 +123,7 @@ theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
     (hRows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey))
-    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ evs))
+    (hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ evs))
     (C : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) at_ row' inc2)
     (P : TcpLayerTopFrameHost.ChangedPairs mem s' at_ row')
     (live : row.state ≠ .Closed)
@@ -188,7 +188,7 @@ theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → L
     (hRows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey))
-    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev]))
+    (hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]))
     (hnew : RowRecords deviceMtu (runsLaw laws) { row with owes := ow } inc2) :
     RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) :=
   ⟨TcpLayerTopHandshakeConnRstRows.rowsInv_after H hR hRows.1 hR' hclk',

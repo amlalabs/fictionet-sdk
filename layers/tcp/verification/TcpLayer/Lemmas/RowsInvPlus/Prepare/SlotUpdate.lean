@@ -319,7 +319,7 @@ theorem rel_of_slot_update_in_cs_plus
         rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ hm => hm⟩
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' l := by
+  have hClk' : ClockInv mem laws config key cookieKey deviceMtu s' l := by
     refine hci.frame [.rows, .cookieSentAt] ?_ ?_
     · clock_same
       case key => exact hup.key_eq

@@ -294,7 +294,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
     unfold owedState; rw [owedFrom_append]; cases owedFrom OwedState.empty l <;> rfl
   have hrep_eq : pendingReports (l ++ [ev]) = pendingReports l := by
     unfold pendingReports; rw [pendingReportsFrom_append]; cases pendingReportsFrom [] l <;> rfl
-  have hclk' : DynamicClockInv mem laws config.receive_bytes key cookieKey
+  have hclk' : DynamicClockInv mem laws config key cookieKey
       (effectiveMtu initMtu (dynLog ++ [.settle (.base ev)])) s'
       (project (projectDynamicMtu (dynLog ++ [.settle (.base ev)]))) := by
     rw [effectiveMtu_append, hdyn_proj]

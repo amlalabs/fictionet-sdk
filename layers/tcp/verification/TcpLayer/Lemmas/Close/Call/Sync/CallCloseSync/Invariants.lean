@@ -256,7 +256,7 @@ theorem close_sync_invariants
     (hls' : ∀ n ∈ names (toHostLog (l ++ [.host (.conn (slotRecordId nm.row r) { pair := none, opens := none, ev := .entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close) })])),
       ∀ c ∈ TcpLayerTopRecoverable.csSnoc cs (slotRecordId nm.row r) pre inc (.entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close)) n,
       nextStart c.toConn = .listen → proj (entries (startPrefix c.agreed c.log)) = [])
-    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu ({ s with clock := now1, rows := t_rows, reports_owed := reports } : Tcp M Bf Rn Rw Ow)
+    (hclk' : ClockInv mem laws config key cookieKey deviceMtu ({ s with clock := now1, rows := t_rows, reports_owed := reports } : Tcp M Bf Rn Rw Ow)
       (l ++ [.host (.conn (slotRecordId nm.row r) { pair := none, opens := none, ev := .entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close) })]))
     (hstep : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s ({ s with clock := now1, rows := t_rows, reports_owed := reports } : Tcp M Bf Rn Rw Ow) cs
       (TcpLayerTopRecoverable.csSnoc cs (slotRecordId nm.row r) pre inc (.entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close))) l

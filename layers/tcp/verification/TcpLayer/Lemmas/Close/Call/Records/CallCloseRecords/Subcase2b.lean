@@ -406,7 +406,7 @@ theorem call_close_early_subcase2b
       · exact hrows.reopen_no_syn_data nmId hm.in_names c (by rw [hcs_eq]; exact List.mem_append_left _ hpre) y m hcar
       · exact hrows.reopen_no_syn_data nmId hm.in_names inc hinc_mem y m hcar
     · rw [hcs'_ne n hnn] at hc'; exact hrows.reopen_no_syn_data n hn0 c hc' y m hcar
-  have hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ es) := by
+  have hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es) := by
     refine hc.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
       case count => rw [show s'.rows = t_rows from rfl, hset.1]

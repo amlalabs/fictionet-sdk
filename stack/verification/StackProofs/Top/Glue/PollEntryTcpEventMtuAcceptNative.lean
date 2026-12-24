@@ -522,7 +522,7 @@ theorem mtu_listen_syn_clock_and_queue {mem : memory.Memory M Bf Rn Rw Ow}
     {s s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {ev : CallsEv Msg}
     {nm : Nat} {pair' : Lookup.Pair AddressesRoutes.Address} {rx : Rx} {more : RecvMore}
     {now eff : U64} {at_ : Usize} {row row' finalRow : conn.Conn Bf Rn} {ends : conn.Ends}
-    (clk : DynamicClockInv mem laws config.receive_bytes key cookieKey curMtu s l)
+    (clk : DynamicClockInv mem laws config key cookieKey curMtu s l)
     (hq : HostQueueInv mem laws s l)
     (hslot : SlotSome mem s at_ row)
     (hrow_rst0 : row.reset = conn.Reset.None)
@@ -543,7 +543,7 @@ theorem mtu_listen_syn_clock_and_queue {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (finalCookies : s2.cookies = s.cookies) (finalAckMtu : s2.cookie_ack_mtu = s.cookie_ack_mtu)
     (finalDeviceMtu : s2.device_mtu = s.device_mtu) :
-    DynamicClockInv mem laws config.receive_bytes key cookieKey curMtu s2 (l ++ [ev]) ∧
+    DynamicClockInv mem laws config key cookieKey curMtu s2 (l ++ [ev]) ∧
     HostQueueInv mem laws s2 (l ++ [ev]) := by
   let r := tcpHostForm config.receive_bytes 0#u32 key (tcpCookieTags cookieKey)
   let t := r.clock l now
@@ -565,44 +565,41 @@ theorem mtu_listen_syn_clock_and_queue {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hev_eq]; unfold pendingReports; rw [pendingReportsFrom_append]; cases pendingReportsFrom [] l <;> rfl
   have ⟨_, _, _, hrow_at⟩ := hslot
   refine ⟨?_, ?_⟩
-  · exact
-      { key_eq := finalKey.trans clk.key_eq
-        non_decreasing := hnd'
-        arrivals_dated := clk.arrivals_dated.append (.of_none (by rw [hev_eq]; rfl))
-        clock_eq := by rw [finalClock, hlat_eq, ← ht_eff]
-        host_time_le := fun e he' ta hta => by
-          rw [finalClock]; rw [hthl, List.mem_append, List.mem_singleton] at he'
-          rcases he' with hmem | rfl
-          · exact Nat.le_trans (clk.host_time_le e hmem ta hta) hclk_le
-          · simp only [HostEv.time, Ev.time, Entry.time, hrx_t, Option.some.injEq] at hta
-            rw [← hta]; exact Nat.le_of_eq ht_eff
-        owed_cap_pos := finalOwed.symm ▸ clk.owed_cap_pos
-        owed_cap_ok := finalOwed.symm ▸ clk.owed_cap_ok
-        owed_len_le := by rw [finalOwedLen, finalOwed]; exact clk.owed_len_le
-        owed_start_lt := by rw [finalOwedStart, finalOwed]; exact clk.owed_start_lt
-        turn_bound := fun n hn hp => by rw [finalCount] at hn; rw [finalTurn]; exact clk.turn_bound n hn hp
-        deferred_clock := fun hne => by
-          rw [finalClock, finalDeferredAt]; exact Nat.le_trans (clk.deferred_clock (by rwa [← finalDeferred])) hclk_le
-        row_now_le := fun j rj hsj => by
-          rw [finalClock]
-          rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj0⟩
-          · rw [hfinal_eq]; change row'.now.val ≤ eff.val; rw [hrowFacts.now_eq]
-          · exact Nat.le_trans (clk.row_now_le j rj hsj0) hclk_le
-        row_ecn_hold_clock := fun j rj hsj => by
-          rw [finalClock]
-          rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj0⟩
-          · rw [hfinal_eq]; exact fun _ _ hold _ => by change row'.ecn.timer_hold = true at hold; rw [hrowFacts.ecnHoldOff] at hold; cases hold
-          · exact (clk.row_ecn_hold_clock j rj hsj0).clock_mono hclk_le
-        row_fresh_isn := fun j rj hsj => by
-          rw [finalClock]
-          rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj0⟩
-          · rw [hfinal_eq]; exact FreshIsnClock.of_due hrowFacts.issued
-          · exact (clk.row_fresh_isn j rj hsj0).clock_mono hclk_le
-        clock_lt_far := by rw [finalClock, heff]; exact clk.to_clockInv.max_call_lt_far now
-        cookie_key_sync := finalCookies.trans clk.cookie_key_sync
-        cookie_ack_mtu_zero := finalAckMtu.trans clk.cookie_ack_mtu_zero
-        device_mtu_eq := finalDeviceMtu.trans clk.device_mtu_eq
-        device_mtu_range := clk.device_mtu_range }
+  · refine .of_clockInv (clk.to_clockInv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_)
+    · clock_same
+      case clockLe => rw [finalClock]; exact hclk_le
+      case resets => exact fun before => before.append (.of_none (by rw [hev_eq]; rfl))
+    · clock_rest
+      case non_decreasing => exact hnd'
+      case clock_eq =>
+        rw [finalClock, ← ht_eff, ← hlat_eq]
+        exact tcpHostForm_latest_mtu_indep ..
+      case clock_lt_far => rw [finalClock, heff]; exact clk.to_clockInv.max_call_lt_far now
+      case host_time_le =>
+        intro e he' ta hta
+        rw [finalClock]; rw [hthl, List.mem_append, List.mem_singleton] at he'
+        rcases he' with hmem | rfl
+        · exact Nat.le_trans (clk.host_time_le e hmem ta hta) hclk_le
+        · simp only [HostEv.time, Ev.time, Entry.time, hrx_t, Option.some.injEq] at hta
+          rw [← hta]; exact Nat.le_of_eq ht_eff
+      case row_now_le =>
+        intro j rj hsj; rw [finalClock]
+        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj0⟩
+        · rw [hfinal_eq]; change row'.now.val ≤ eff.val; rw [hrowFacts.now_eq]
+        · exact Nat.le_trans (clk.row_now_le j rj hsj0) hclk_le
+      case row_ecn_hold_clock =>
+        intro j rj hsj; rw [finalClock]
+        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj0⟩
+        · rw [hfinal_eq]
+          intro _ _ hold _
+          change row'.ecn.timer_hold = true at hold
+          rw [hrowFacts.ecnHoldOff] at hold; cases hold
+        · exact (clk.row_ecn_hold_clock j rj hsj0).clock_mono hclk_le
+      case row_fresh_isn =>
+        intro j rj hsj; rw [finalClock]
+        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj0⟩
+        · rw [hfinal_eq]; exact FreshIsnClock.of_due hrowFacts.issued
+        · exact (clk.row_fresh_isn j rj hsj0).clock_mono hclk_le
   · exact
       { owed_match := by
           obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hq.owed_match

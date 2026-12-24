@@ -169,7 +169,7 @@ open TcpLayerTopTimersTickReturnReads (endIncWith hostReads_append_reincarnate_e
 theorem endNext_hostReads (H : EndNextStep mem laws config key cookieKey deviceMtu s s' cs l now at_ row row' init inc x m d)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
-    (hclk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l) :
+    (hclk : ClockInv mem laws config key cookieKey deviceMtu s l) :
     HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m]))
       (endCs cs (slotRecordId at_ row) init inc x m d) (tcpCookieTags cookieKey) := by
@@ -304,8 +304,8 @@ private theorem nonDecreasing_snoc {l0 : List (CallsEv Msg)} {ev : CallsEv Msg} 
   exact hle a ha ta hta
 
 theorem endNext_clock (H : EndNextStep mem laws config key cookieKey deviceMtu s s' cs l now at_ row row' init inc x m d)
-    (hclk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l) :
-    ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'
+    (hclk : ClockInv mem laws config key cookieKey deviceMtu s l) :
+    ClockInv mem laws config key cookieKey deviceMtu s'
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
   set r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   set t := r.clock l now

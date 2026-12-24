@@ -841,7 +841,7 @@ theorem call_abort_records
           · exact hrows.reopen_no_syn_data nmId hm.in_names inc hinc_mem y m hcar
         · rw [hcs'_ne n hnn] at hc'
           exact hrows.reopen_no_syn_data n hn0 c hc' y m hcar
-      have hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ es) := by
+      have hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es) := by
         refine hc.frame [.log, .clock, .rows] ?_ ?_
         · clock_same
           case count => rw [show s'.rows = t_rows from rfl, hset.1]
