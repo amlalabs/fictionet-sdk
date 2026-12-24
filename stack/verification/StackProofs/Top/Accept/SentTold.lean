@@ -23,7 +23,7 @@ def SentTold (l : List TcpLayerTopJoin.TcpSettleEv) (events : List LayerEvSettle
 
 theorem SentTold.start : SentTold [] [] := fun _ sent => by obtain ⟨_, here, _⟩ := sent; cases here
 
-private theorem mem_userCalls (a b : List LayerEvSettle) (call data answer out) :
+private theorem userCallOf_mem (a b : List LayerEvSettle) (call data answer out) :
     userCallOf call data answer out ∈
       userCalls (a ++ .above (.call (.inl (call, data))) :: .up (.answer (.inl (answer, out))) :: b) := by
   fun_induction userCalls a with
@@ -45,20 +45,10 @@ private theorem mem_userCalls (a b : List LayerEvSettle) (call data answer out) 
 private theorem named_of_opened {events : List LayerEvSettle} {call : fictionet_interface_streams.tcp.TcpHostCall}
     {nm : TcpName} (opened : .opened call nm ∈ userCalls events) :
     ∃ out, .up (.answer (.inl (.Named nm, out))) ∈ events := by
-  fun_induction userCalls events with
-  | case1 _ _ answer out _ ih =>
-    rcases List.mem_cons.mp opened with is | later
-    · unfold userCallOf at is
-      split at is <;> cases is <;> exact ⟨out, by simp⟩
-    · obtain ⟨out, here⟩ := ih later
-      exact ⟨out, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ here)⟩
-  | case2 _ _ _ _ ih =>
-    obtain ⟨out, here⟩ := ih ((List.mem_cons.mp opened).resolve_left nofun)
-    exact ⟨out, List.mem_cons_of_mem _ here⟩
-  | case3 _ _ _ _ ih =>
-    obtain ⟨out, here⟩ := ih opened
-    exact ⟨out, List.mem_cons_of_mem _ here⟩
-  | case4 => cases opened
+  obtain ⟨_, _, -, is | ⟨answer, out, here, is⟩⟩ := mem_userCalls opened
+  · cases is
+  · unfold userCallOf at is
+    split at is <;> cases is <;> exact ⟨out, here⟩
 
 variable {g told : Program} {l l' : List TcpLayerTopJoin.TcpSettleEv} {events more : List LayerEvSettle}
 
@@ -75,7 +65,7 @@ theorem SentTold.step (before : SentTold l events) (moves : ToldGave (userCalls 
     refine (added _ sent).imp_right ?_
     rintro ⟨a, b, who, count, urgent, data, out, named, some_, rfl⟩
     cases tcpNameId_inj named
-    exact ⟨data.val, some_, mem_userCalls a b _ data _ out⟩
+    exact ⟨data.val, some_, userCallOf_mem a b _ data _ out⟩
   have old (not_ : ∀ octets, .sent nm octets ∉ userCalls more) : sentOn nm events ≠ [] :=
     before nm (sent.resolve_right fun ⟨octets, _, here⟩ => not_ octets here)
   rw [sentOn_append nm events more answered]

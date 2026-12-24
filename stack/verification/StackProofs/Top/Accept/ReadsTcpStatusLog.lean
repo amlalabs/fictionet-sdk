@@ -84,14 +84,13 @@ theorem tcpStatus_state_is (stands : StandsWith codeOffsets s n before m g r)
   · obtain ⟨cs, c, log, inNames, reads, now, first, over⟩ := connectionNow_of_log (s := s) (r := r)
       (TcpTop.closed_connectionLog rel seen.at_.rowAt seen.generation seen.numbered closed)
     refine ⟨cs, c, log, inNames, reads, now, first, ?_⟩
-    simp only [closed, tcpSocketState, stateOf, over, if_true]
+    simp only [closed, tcpSocketState, stateOf, over, ite_true]
   · refine connectionNow_of_log (TcpTop.open_connectionLog rel seen.at_.rowAt seen.generation closed
       fun _ c log reads now going state _ _ _ _ => ?_)
     unfold TcpTop.StateReads at state
     unfold stateOf
-    simp only [going, Bool.false_eq_true, if_false]
+    simp only [going, Bool.false_eq_true, ite_false]
     cases is : row.incarnation.state <;> rw [is] at state <;> dsimp only at state
-    case Closed => exact absurd is closed
     case Listen =>
       have here := (TcpTop.open_row_state rel seen.empty seen.at_.rowAt seen.generation closed reads now).2
       rw [is] at here
