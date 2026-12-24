@@ -1,5 +1,5 @@
 import StackProofs.Acceptance.Tells
-import StackProofs.Top.Accept.ProgramOf
+import StackProofs.Top.Accept.NamedLookup
 import StackProofs.Top.Accept.TcpRunsWith
 import StackProofs.Top.Glue.PollTcpTableRanSettings
 
@@ -39,7 +39,7 @@ theorem tellsTcp_options_ok (program : ProgramOf o s before g r) {handle : socke
     public_tcp_set_options_ok_entries p.storage.tcpEntries ran named read
   obtain ⟨_, entry, read', rfl, hAt, tag⟩ := tcpSockets_row_of_ok_iff.mp hRow
   obtain rfl := Library.ok_inj (read'.symm.trans read)
-  have hNamed : TcpNamed before.sockets handle entry := ⟨minted, ⟨_, read, hAt⟩, tag⟩
+  have hNamed : TcpNamed before.sockets handle entry := ⟨minted, ⟨_, read, by rw [← handleRow_val]; exact hAt⟩, tag⟩
   have hHeld : handle ∈ g.tcps := (program.tcps handle).mpr ⟨entry, hNamed⟩
   have hSock := program.tcp handle entry hNamed
   have hNewSettings : SettingsOf asked new :=
