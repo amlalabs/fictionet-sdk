@@ -115,6 +115,7 @@ private theorem quiet_plain {before after : p.State} {one two : List (PublicDevi
   whenUnchanged := by
     rw [PublicObservation.plain_ipSteps, PublicObservation.plain_linkSteps]; exact quiet.whenUnchanged
   commitOfRoutes := by rw [PublicObservation.plain_ipSteps]; exact quiet.commitOfRoutes
+  udpCrossed := by rw [PublicObservation.plain_udps]; exact quiet.udpCrossed
 
 /-- The step of a poll of the recording device, seen on the device itself, is one the poll there made. -/
 private theorem saw_plain {before after : p.State} {one two : List (PublicDeviceEntry p.D)}

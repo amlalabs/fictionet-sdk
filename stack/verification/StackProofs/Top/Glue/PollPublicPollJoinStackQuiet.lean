@@ -102,7 +102,8 @@ theorem PublicPollRan.lower_wrote {before : p.State} {next : p.Iface} {dev : p.D
   refine ⟨_, writes.map .transmitted ++ lowerSeen p le lhe ie ihe, ?_, ?_, ?_, ?_, ?_, ?_, limit,
     PublicPollQuiet.of_normal changed addressing
       (by simpa [lowerSeen, PublicObservation.ipSteps, List.filterMap_map] using ipQuiet)
-      (by simpa [lowerSeen, PublicObservation.linkSteps, List.filterMap_map] using linkNormal),
+      (by simpa [lowerSeen, PublicObservation.linkSteps, List.filterMap_map] using linkNormal)
+      ⟨[], by simpa [lowerSeen, PublicObservation.udps, List.filterMap_map] using PublicUdpCrossing.nil⟩,
     .same (next := m.lowerWent applied target le lhe ie ihe owed) (at_.sameClock lower now) rfl,
     ⟨lower, at_.tcp, ?_, at_.crossed.lowerWent alone lower, at_.synced⟩, holds⟩
   · have none_ : m.Follows (writes.map .transmitted) m := by

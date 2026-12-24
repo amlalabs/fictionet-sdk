@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollNetTraceStepQuietEventCore
+import StackProofs.Top.Glue.PollPublicPollJoinParts
 
 /-! # Quiet Link and IP event predicate for public poll steps
 
@@ -8,10 +9,11 @@ Every step inside a poll (`poll`, `pollEgress`, `pollIngressSingle`,
 `changed = false` interface dirty, emits no IP setting event, emits no Link
 station or neighbour event, emits only quiet IP and normal Link events when no
 deferred configuration was pending (`before.ifaceState.changed = false`), and
-attributes every IP configuration commit to a deferred `routes_due` call. -/
+attributes every IP configuration commit to a deferred `routes_due` call.
+What UDP logged in the step reads as what crossed its sides in the step (`PublicUdpCrossing`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open IpLayerTop LinkLayerForm
+open IpLayerTop LinkLayerForm UdpLayerTop
 
 set_option autoImplicit false
 
@@ -33,6 +35,7 @@ structure PublicPollQuiet {p : PublicProfile} (before after : p.State)
       iface.InterfaceOf.routes_due timed = ok configured ∧
       timed.cx.addressing = before.ifaceState.cx.addressing ∧
       ch = commitOf timed.stack configured.stack
+  udpCrossed : ∃ crossed, PublicUdpCrossing (PublicObservation.udps seen) crossed
 
 theorem PublicPollQuiet.refl {p : PublicProfile} (state : p.State) :
     PublicPollQuiet state state [] where
@@ -42,13 +45,15 @@ theorem PublicPollQuiet.refl {p : PublicProfile} (state : p.State) :
   linkQuiet _ h := nomatch h
   whenUnchanged _ := ⟨(fun _ h => nomatch h), (fun _ h => nomatch h)⟩
   commitOfRoutes _ h := nomatch h
+  udpCrossed := ⟨[], .nil⟩
 
 theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
     {seen : List (PublicObservation p)}
     (hch : after.ifaceState.changed = before.ifaceState.changed)
     (haddr : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
     (hip : ∀ e ∈ PublicObservation.ipSteps seen, IpEvQuiet e)
-    (hlink : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e) :
+    (hlink : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e)
+    (udp : ∃ crossed, PublicUdpCrossing (PublicObservation.udps seen) crossed) :
     PublicPollQuiet before after seen where
   changed h := hch ▸ h
   addressing := haddr
@@ -56,15 +61,18 @@ theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
   linkQuiet e he := (hlink e he).quiet
   whenUnchanged _ := ⟨hip, hlink⟩
   commitOfRoutes ch hmem := ((hip _ hmem).2 ch rfl).elim
+  udpCrossed := udp
 
 theorem PublicPollQuiet.of_empty {p : PublicProfile} {before after : p.State}
     {seen : List (PublicObservation p)}
     (hch : after.ifaceState.changed = before.ifaceState.changed)
     (haddr : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
     (hip : PublicObservation.ipSteps seen = [])
-    (hlink : PublicObservation.linkSteps seen = []) :
+    (hlink : PublicObservation.linkSteps seen = [])
+    (udp : PublicObservation.udps seen = [] := by rfl) :
     PublicPollQuiet before after seen :=
   .of_normal hch haddr (by rw [hip]; exact fun _ h => nomatch h) (by rw [hlink]; exact fun _ h => nomatch h)
+    ⟨[], by rw [udp]; exact .nil⟩
 
 theorem PublicPollQuiet.trans {p : PublicProfile} {a b c : p.State}
     {seen₁ seen₂ : List (PublicObservation p)}
@@ -104,6 +112,11 @@ theorem PublicPollQuiet.trans {p : PublicProfile} {a b c : p.State}
     · exact h₁.commitOfRoutes ch h
     · obtain ⟨hb, timed, configured, hdue, haddr, hch⟩ := h₂.commitOfRoutes ch h
       exact ⟨h₁.changed hb, timed, configured, hdue, haddr.trans h₁.addressing, hch⟩
+  udpCrossed := by
+    obtain ⟨_, first⟩ := h₁.udpCrossed
+    obtain ⟨_, next⟩ := h₂.udpCrossed
+    rw [PublicObservation.udps, List.filterMap_append]
+    exact ⟨_, first.append next⟩
 
 #print axioms PublicPollQuiet.trans
 

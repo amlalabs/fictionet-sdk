@@ -64,6 +64,11 @@ theorem tcpRanSeen_lower :
   let ⟨link, _, ip, _⟩ := seen_others (p := p) steps calls
   ⟨link, ip⟩
 
+/-- Nor does UDP's. -/
+theorem tcpRanSeen_udps : udps (tcpRanSeen (p := p) steps calls) = [] :=
+  let ⟨_, _, _, _, _, udp, _⟩ := seen_others (p := p) steps calls
+  udp
+
 end Seen
 
 /-- The model after the host calls `calls`, with the steps `steps` of TCP's own log. -/
