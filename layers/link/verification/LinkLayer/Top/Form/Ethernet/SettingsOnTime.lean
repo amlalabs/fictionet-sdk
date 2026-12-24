@@ -1,3 +1,4 @@
+import LayerOnTime
 import LinkLayer.Top.Form.Agree
 import LinkLayer.Top.Form.Late
 import LinkLayer.Top.Form.SettingAt
@@ -48,7 +49,9 @@ private theorem InTime.step (ok : InTime c₀ cs t) {e : LinkConfigEv} (setting 
   | directRequest6 t' _ _ _ =>
     obtain rfl : t' = t := setting
     have kept := step_request_preserves_not_overdue took.1 ok.met ok.due ok.hosts
-    exact ⟨kept.1, kept.2, step_request_hosts took.1 (fun _ one two three => ⟨one, two, three⟩) ok.hosts⟩
+    exact ⟨kept.1, kept.2, step_request_hosts took.1
+      (Host := fun a => isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false)
+      (fun _ one two three => ⟨one, two, three⟩) ok.hosts⟩
   | directSetIpv4Broadcasts _ | directSetAddress _ => exact ok.same (by rw [took]; rfl)
   | directLearn4 _ _ _ => exact ok.same (by rw [took.2]; rfl)
 

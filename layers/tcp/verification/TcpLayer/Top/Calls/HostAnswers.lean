@@ -34,6 +34,7 @@ theorem host_call_open_passive_answer {s s' : Tcp M Bf Rn Rw Ow}
     (∃ g, ans = .Named { row, generation := g }) ∨ ∃ e, ans = .Refused e := by
   rw [TcpEffect.Tcp.host_call_eq] at run
   obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  simp only [Std.uncurry_apply_pair] at run
   exact host_open_passive_answer run
 
 /-- An active OPEN is answered with a name of the row asked for, or refused. -/
@@ -60,6 +61,7 @@ theorem host_call_open_active_answer {s s' : Tcp M Bf Rn Rw Ow}
     (∃ g, ans = .Named { row, generation := g }) ∨ ∃ e, ans = .Refused e := by
   rw [TcpEffect.Tcp.host_call_eq] at run
   obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  simp only [Std.uncurry_apply_pair] at run
   exact host_open_active_answer run
 
 /-- `host_call (.Set nm setting)` answers either `Taken` or `Refused ConnectionDoesNotExist`. -/
