@@ -56,8 +56,8 @@ private theorem keeps_interface {n : Nat} {m : PublicModel p} {g : Program} {r :
 theorem keepsProgram_drawPort (answer : U16) (next : iface.context.Context)
     (ran : iface.context.Context.draw_port before.ifaceState.cx = ok (answer, next)) :
     KeepsProgram o s (PublicCall.drawPort (p := p) (before := before) answer next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ran read tells placed clock
-  have shown := ran.shown
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
+  have shown := ofRun.shown
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   have said := shown.said
@@ -83,8 +83,8 @@ theorem keepsProgram_drawPort (answer : U16) (next : iface.context.Context)
 theorem keepsProgram_setReceiveLimit (limit : Usize) (next : Stack p.R p.MB)
     (ran : Stack.set_receive_limit before.ifaceState.stack limit = ok next) :
     KeepsProgram o s (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ran read tells placed clock
-  have shown := ran.shown
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
+  have shown := ofRun.shown
   obtain ⟨rfl, rfl⟩ : seen = [] ∧ nx = m := by
     rcases saw.cases with ⟨rfl, rfl, _⟩ | ⟨calls, _, named, _⟩
     · exact ⟨rfl, rfl⟩
@@ -110,8 +110,8 @@ theorem keepsProgram_setReceiveLimit (limit : Usize) (next : Stack p.R p.MB)
 theorem keepsProgram_setRoutes (routes : Slice fictionet_layer_ip.given.GivenRoute) (answer : Bool) (next : p.Iface)
     (ran : iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)) :
     KeepsProgram o s (PublicCall.setRoutes (p := p) (before := before) routes answer next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ran read tells placed clock
-  have shown := ran.shown
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
+  have shown := ofRun.shown
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   have said := shown.said
