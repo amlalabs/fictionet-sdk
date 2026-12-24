@@ -24,7 +24,7 @@ private theorem waits_ordinary_entry {entry : PublicUdpOrdinalEntry} {i : Usize}
     | none => cases read
     | some position =>
       cases position with
-      | source | bootstrap => cases read
+      | source => cases read
       | ordinary slot pos p =>
         obtain ⟨rfl, rfl⟩ := Prod.mk.injEq .. |>.mp (Option.some.inj read)
         exact ⟨rfl, rfl, rfl⟩

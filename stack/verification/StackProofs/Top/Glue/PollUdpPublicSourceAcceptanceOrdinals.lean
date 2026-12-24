@@ -13,23 +13,22 @@ keeps it in the ordinary queue instead. -/
 inductive PublicUdpOrdinalPosition where
   | source (entry : PublicSourceEntry)
   | ordinary (slot : Usize) (pos : Nat) (packet : Udp.Host.PendingSend)
-  | bootstrap (slot : Usize) (pos : Nat)
 
 def PublicUdpOrdinalPosition.sourceEntry : PublicUdpOrdinalPosition → Option PublicSourceEntry
   | .source entry => some entry
-  | .ordinary .. | .bootstrap .. => none
+  | .ordinary .. => none
 
 def PublicUdpOrdinalPosition.ordinaryEntry : PublicUdpOrdinalPosition → Option (Usize × Udp.Host.PendingSend)
   | .ordinary slot _ packet => some (slot, packet)
-  | .source .. | .bootstrap .. => none
+  | .source .. => none
 
 def PublicUdpOrdinalPosition.slot : PublicUdpOrdinalPosition → Usize
   | .source entry => entry.slot
-  | .ordinary i .. | .bootstrap i _ => i
+  | .ordinary i .. => i
 
 def PublicUdpOrdinalPosition.fifo : PublicUdpOrdinalPosition → Nat
   | .source entry => entry.pos
-  | .ordinary _ pos _ | .bootstrap _ pos => pos
+  | .ordinary _ pos _ => pos
 
 /-- A reached acceptance has a permanent ledger position. Its literal
 submitted datagram and original FIFO index are kept independently of its

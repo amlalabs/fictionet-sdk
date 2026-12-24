@@ -43,9 +43,6 @@ theorem PublicUdpOrdinalEntry.headLeft_stays {slot : Usize} {entry : PublicUdpOr
     | ordinary i pos packet =>
       exact ⟨rfl, rfl, rfl, fun held place here => by
         obtain rfl := Option.some.inj here; exact held (.ordinary i pos packet) rfl⟩
-    | bootstrap i pos =>
-      exact ⟨rfl, rfl, rfl, fun held place here => by
-        obtain rfl := Option.some.inj here; exact held (.bootstrap i pos) rfl⟩
     | source e =>
       have later : ¬ (e.settled.slot = slot ∧ e.settled.pos = 0) := by
         rw [e.settled_slot, e.settled_pos]; exact behind e rfl

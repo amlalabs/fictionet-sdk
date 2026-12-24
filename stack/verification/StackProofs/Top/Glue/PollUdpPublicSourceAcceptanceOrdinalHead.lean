@@ -54,8 +54,7 @@ private def sourceAfterHead (slot : Usize) (entry : PublicSourceEntry) : Option 
 def PublicUdpOrdinalEntry.sourceHeadLeft (slot : Usize) (entry : PublicUdpOrdinalEntry) : PublicUdpOrdinalEntry :=
   { entry with queued := entry.queued.bind fun
       | .source source => (sourceAfterHead slot source.settled).map .source
-      | .ordinary i pos packet => some (.ordinary i (if i = slot then pos - 1 else pos) packet)
-      | .bootstrap i pos => some (.bootstrap i (if i = slot then pos - 1 else pos)) }
+      | .ordinary i pos packet => some (.ordinary i (if i = slot then pos - 1 else pos) packet) }
 
 theorem PublicUdpOrdinalAlignment.source_head_left
     {ledger : List PublicUdpOrdinalEntry} {history after : PublicSourceHistory}
@@ -75,7 +74,7 @@ theorem PublicUdpOrdinalAlignment.source_head_left
       | none => rfl
       | some queue =>
         cases queue with
-        | ordinary | bootstrap => rfl
+        | ordinary => rfl
         | source tracked =>
           simp only [PublicUdpOrdinalEntry.sourceHeadLeft, PublicUdpOrdinalEntry.sourceEntry, Option.bind_some,
             PublicUdpOrdinalPosition.sourceEntry]
@@ -88,7 +87,7 @@ theorem PublicUdpOrdinalAlignment.source_head_left
       | none => rfl
       | some queue =>
         cases queue with
-        | ordinary | bootstrap => rfl
+        | ordinary => rfl
         | source tracked =>
           simp only [PublicUdpOrdinalEntry.sourceHeadLeft, PublicUdpOrdinalEntry.ordinaryEntry, Option.bind_some,
             PublicUdpOrdinalPosition.ordinaryEntry]
@@ -123,7 +122,7 @@ theorem PublicUdpOrdinalEntry.named_head_left {entry : PublicUdpOrdinalEntry} {t
     | none => cases source
     | some queue =>
       cases queue with
-      | ordinary | bootstrap => cases source
+      | ordinary => cases source
       | source tracked =>
         have named : tracked = .named t := Option.some.inj source
         subst tracked

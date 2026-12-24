@@ -32,7 +32,7 @@ def PublicUdpOrdinalEntry.afterSourceSlowSync (live : UdpLiveCfg) (gone : Usize 
     | none => rfl
     | some position =>
       cases position with
-      | ordinary | bootstrap => rfl
+      | ordinary => rfl
       | source source =>
         simp only [PublicUdpOrdinalEntry.afterSourceSlowSync, PublicUdpOrdinalEntry.sourceEntry, Option.bind_some,
           PublicUdpOrdinalPosition.sourceEntry]

@@ -30,7 +30,7 @@ private theorem checked_stays (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists
   | source e =>
     change (e.rechecked s4 s6 a).occ.Sends _
     rw [e.rechecked_occ]; exact this
-  | ordinary | bootstrap => exact this
+  | ordinary => exact this
 
 private theorem checked_reads (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists) (accepted : List PublicUdpOrdinalEntry) :
     (accepted.map (·.checked s4 s6 a)).filterMap PublicUdpOrdinalEntry.sourceEntry =
