@@ -76,22 +76,36 @@ private theorem TcpHostRan.holders (ran : TcpHostRan mem laws deviceMtu opens ti
   | rows same _ ih => exact (RowsKept.of_reads same.count fun i => .inl (same.row i)).holders.trans (ih none_)
   | room held _ ih => exact (RowsKept.of_rowsHeld held).holders.trans (ih none_)
 
-/-- A run of one ABORT. If it was taken, the row has the name still. -/
+/-- A run without a call leaves each row its holder and the octets it holds to read. -/
+private theorem TcpHostRan.unread (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
+    (none_ : calls = []) {i : Usize} {row : fictionet_layer_tcp.conn.Conn B G}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows i = ok (some row)) :
+    ∃ row', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row last.rows i = ok (some row') ∧
+      row'.generation = row.generation ∧ row'.orphaned = row.orphaned ∧ row'.recv_buffer = row.recv_buffer := by
+  induction ran generalizing row with
+  | nil _ => exact ⟨row, read, rfl, rfl, rfl⟩
+  | call | sent | received => cases none_
+  | rows same _ ih => exact ih none_ ((same.row i).symm.trans read)
+  | room held _ ih =>
+    obtain ⟨_, here, _, rfl, _⟩ := held.fwd i row read
+    exact ih none_ here
+
+/-- A run of one ABORT. If it was taken, the row still holds the name, with nothing to read. -/
 theorem TcpHostRan.aborted (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last) {data : Slice U8}
     {answer : TcpSettleAnswer} (one : calls = [(.inl (.Abort nm, data), answer)])
     (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events) :
     TcpTop.NameShut mem last nm ∧ ∀ out, answer = .inl (.Taken, out) → nm.generation ≠ 0#u64 ∧
-      ∃ row, TcpLayerTopInv.SlotSome mem last nm.row row ∧ row.generation = nm.generation := by
+      ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row last.rows nm.row = ok (some row) ∧
+        TcpEffect.ownsName row nm.generation ∧ row.recv_buffer.len = 0#usize := by
   induction ran generalizing log events with
   | nil _ => cases one
   | call _ _ ran rest _ =>
     cases one
-    have kept := rest.holders rfl
-    refine ⟨(TcpTop.NameShut.of_abort live ran).of_holders kept, fun out is => ?_⟩
+    refine ⟨(TcpTop.NameShut.of_abort live ran).of_holders (rest.holders rfl), fun out is => ?_⟩
     subst is
-    obtain ⟨numbered, row, slot, same⟩ := TcpTop.aborted_row live ran
-    obtain ⟨row', slot', held⟩ := kept.forth _ row slot
-    exact ⟨numbered, row', slot', held.generation.trans same⟩
+    obtain ⟨numbered, row, slot, owned, empty⟩ := TcpTop.aborted_row live ran
+    obtain ⟨row', read, generation, orphaned, buffer⟩ := rest.unread rfl slot.choose_spec.2.2
+    exact ⟨numbered, row', read, ⟨generation.trans owned.1, orphaned.trans owned.2⟩, buffer ▸ empty⟩
   | rows same _ ih => exact ih one (TcpLayerTopJoin.openResolutionRelWithSettle_of_rowsAgree same live)
   | room held _ ih => exact ih one (live.of_rowsHeld held)
   | sent | received => cases one

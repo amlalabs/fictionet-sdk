@@ -86,13 +86,14 @@ theorem NameShut.of_abort (rel : TcpRel mem laws config key cookieKey deviceMtu 
   obtain ⟨old, prior, held⟩ := (rowsKept_step_clock clock).back i row slot
   exact held.shut (names.released i old prior (held.orphaned.symm.trans gone))
 
-/-- An ABORT that was taken leaves a row with the name it was asked for: it is taken only where a row that is not
-CLOSED has the name. -/
+/-- An ABORT that was taken leaves the row to the name it was asked for, with nothing to read: it is taken only where
+a row that is not CLOSED holds the name, and it flushes what was received (RFC 9293 3.10.5). -/
 theorem aborted_row (rel : TcpRel mem laws config key cookieKey deviceMtu before l h) {now : U64} {mtu : U32}
     {data : Slice U8} {out : List U8}
     (run : (tcpHostApiWithSettleOn mem mtu).call before now (.inl (.Abort nm, data)) =
       ok (.inl (.Taken, out), after)) :
-    nm.generation ≠ 0#u64 ∧ ∃ row, SlotSome mem after nm.row row ∧ row.generation = nm.generation := by
+    nm.generation ≠ 0#u64 ∧ ∃ row, SlotSome mem after nm.row row ∧ TcpEffect.ownsName row nm.generation ∧
+      row.recv_buffer.len = 0#usize := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨_, -, rows, -⟩ := base.witness
   obtain ⟨⟨_, _⟩, inner, run⟩ := Library.bind_ok_inv run
@@ -104,11 +105,12 @@ theorem aborted_row (rel : TcpRel mem laws config key cookieKey deviceMtu before
   rw [TcpEffect.Tcp.host_call_eq] at host
   obtain ⟨⟨_, clocked⟩, clock, host⟩ := Library.bind_ok_inv host
   simp only [uncurry_apply_pair] at host
-  have kept := (rowsKept_step_clock clock).trans (rowsKept_host_abort laws host).1
+  obtain ⟨keptAbort, emptied⟩ := rowsKept_host_abort laws host
+  have kept := (rowsKept_step_clock clock).trans keptAbort
   have sameRows : clocked.rows = before.rows := by
     rw [TcpLayerStepClock.step_clock_ite] at clock
     split at clock <;> (obtain ⟨-, rfl⟩ := Library.ok_pair_inj clock; rfl)
-  obtain ⟨old, prior, same, open_⟩ : ∃ old, SlotSome mem before nm.row old ∧ old.generation = nm.generation ∧
+  obtain ⟨old, prior, owned, open_⟩ : ∃ old, SlotSome mem before nm.row old ∧ TcpEffect.ownsName old nm.generation ∧
       old.incarnation.state ≠ .Closed := by
     rw [TcpEffect.Tcp.host_abort_eq] at host
     obtain ⟨⟨o, back⟩, select, host⟩ := Library.bind_ok_inv host
@@ -125,7 +127,7 @@ theorem aborted_row (rel : TcpRel mem laws config key cookieKey deviceMtu before
       split at host
       · next owned =>
         refine ⟨found, slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) seen,
-          ((TcpEffect.matchesName_iff found nm.generation).mp owned).1, fun closed => ?_⟩
+          (TcpEffect.matchesName_iff found nm.generation).mp owned, fun closed => ?_⟩
         obtain ⟨_, _, host⟩ := Library.bind_ok_inv host
         obtain ⟨_, _, host⟩ := Library.bind_ok_inv host
         obtain ⟨row1, ticked, host⟩ := Library.bind_ok_inv host
@@ -152,8 +154,9 @@ theorem aborted_row (rel : TcpRel mem laws config key cookieKey deviceMtu before
       · cases (Library.ok_pair_inj host).1
   have positive := (active_of_open rows.rows prior open_).choose_spec.2
   obtain ⟨row, slot, held⟩ := kept.forth nm.row old prior
-  refine ⟨fun zero => ?_, row, slot, held.generation.trans same⟩
-  rw [same, zero] at positive
+  refine ⟨fun zero => ?_, row, slot, ⟨held.generation.trans owned.1, held.orphaned.trans owned.2⟩,
+    (emptied rfl row slot).2⟩
+  rw [owned.1, zero] at positive
   exact absurd positive (by decide)
 
 end TcpTop

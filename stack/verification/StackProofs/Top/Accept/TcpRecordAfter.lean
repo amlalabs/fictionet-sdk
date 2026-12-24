@@ -4,11 +4,13 @@ import StackProofs.Top.Accept.TellsTcpIoCore
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveStatus
 import StackProofs.Top.Glue.PollTcpHostRanShut
 import TcpLayer.Top.Calls.Handshake
+import TcpLayer.Top.Calls.ReceiveAnswers
 
 /-! # What TCP's record says of a connection after the host calls of one TCP call
 
 * `StandsWith.over_after`: the clause `over` of `ProgramOf`, for a connection the program had said over before.
 * `StandsWith.over_aborted`: the same for the connection an ABORT was taken on.
+* `StandsWith.aborted_gives_nothing`: after that ABORT the rules allow no RECEIVE that gives octets.
 * `StandsWith.over_abort_asked`: an ABORT on the connection of a row, whatever it was answered.
 * `StandsWith.not_reported`: no report of the calls is on the connection they opened.
 * `handshake_of_status`: the handshake, from the STATUS the program is given.
@@ -39,7 +41,8 @@ private theorem rel_after (records : RecordsOf n m r) (base : BaseAsAsked s m)
   exact reached.tcp
 
 private theorem ran_at (base : BaseAsAsked s m)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp) :
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls
+      after.sockets.tcp) :
     TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.mtu opens timed before.sockets.tcp.now
       (tcpAtMtu before.sockets.tcp.host s.mtu) calls (tcpAtMtu after.sockets.tcp.host s.mtu) := by
   rw [base.mtu]; exact ran.1
@@ -72,9 +75,29 @@ theorem StandsWith.over_aborted (stands : StandsWith codeOffsets s n before m g 
     {data : Slice U8} {out : List U8} (one : calls = [(.inl (.Abort nm, data), .inl (.Taken, out))]) :
     ConnectionNow codeOffsets s r' nm fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true := by
   obtain ⟨shut, taken⟩ := (ran_at base ran).aborted one (tcpRel_of_reached stands.reached stands.records base)
-  obtain ⟨numbered, row, slot, same⟩ := taken out rfl
+  obtain ⟨numbered, row, read, owned, -⟩ := taken out rfl
   have rel := rel_after stands.records base reached log events
-  exact connectionNow_of_log (shut.log rel (TcpTop.row_named rel slot.choose_spec.2.2 same numbered))
+  exact connectionNow_of_log (shut.log rel (TcpTop.row_named rel read owned.1 numbered))
+
+/-- After an ABORT that was taken the rules allow no RECEIVE on the connection that gives octets, those the program
+was shown before it included (RFC 9293 3.10.5: the ABORT flushes them). -/
+theorem StandsWith.aborted_gives_nothing (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+    (reached : PublicReached p after (m.tcpRan steps calls))
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
+    (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
+    {data : Slice U8} {out : List U8} (one : calls = [(.inl (.Abort nm, data), .inl (.Taken, out))]) :
+    NoneWaits codeOffsets s r' nm := by
+  rintro octets some_ ⟨count, size, _, _, given, front, kept⟩
+  obtain ⟨-, taken⟩ := (ran_at base ran).aborted one (tcpRel_of_reached stands.reached stands.records base)
+  obtain ⟨-, row, read, owned, empty⟩ := taken out rfl
+  have rel := rel_after stands.records base reached log events
+  rw [tcpRules_code] at kept
+  have first := TcpTop.received_gives_unread rel read owned kept
+  have none_ := TcpLayerTopDataRecv.ringBytes_length (TcpLayerTopInv.bufLaw p.storage.tcpLayer) row.recv_buffer
+    (TcpTop.row_wf_of_rel rel read).2.1
+  rw [size, front] at first
+  rw [empty] at none_
+  exact some_ (List.eq_nil_of_length_eq_zero (Nat.le_zero.mp (none_ ▸ first.length_le)))
 
 /-- An ABORT on the connection a row holds. A refused one too: a row that holds the connection refuses it only in
 CLOSED, where the connection is over (RFC 9293 3.10.5). -/
@@ -176,6 +199,7 @@ theorem handshake_of_status (stands : StandsWith codeOffsets s n before m g r) (
 
 #print axioms StandsWith.over_after
 #print axioms StandsWith.over_aborted
+#print axioms StandsWith.aborted_gives_nothing
 #print axioms StandsWith.over_abort_asked
 #print axioms StandsWith.not_reported
 #print axioms handshake_of_status

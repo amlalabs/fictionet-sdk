@@ -516,6 +516,25 @@ theorem keepsProgram_abortTcp_ok (handle : sockets.TcpHandle) (minted : handle.t
     (stands.program.tcpNow.trans (congrArg UScalar.val hNow).symm)
     (by intro polled last; rw [hFields.2.2] at last; cases last)
 
+/-- The clause `shown` of `ProgramOf` is false after an ABORT that was taken, if the program had been shown octets it
+had not taken: `Program.ending` leaves them in `shown`, and the rules allow no RECEIVE that gives them. So
+`keepsProgram_abortTcp_ok` does not hold for such a state: its premise `shownKept` cannot be met. -/
+theorem shown_false_after_abort {after : p.State} {n : Nat} {m : PublicModel p} {g : Program} {r r' : Records}
+    {steps : List TcpLayerTopJoin.TcpSettleEv} {calls : List (TcpSettleCall × TcpSettleAnswer)} {nm : TcpName}
+    {opens : Usize → Prop} {timed : Bool} {data : Slice U8} {out : List U8} {handle : sockets.TcpHandle}
+    (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+    (reached : PublicReached p after (m.tcpRan steps calls))
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls
+      after.sockets.tcp)
+    (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
+    (one : calls = [(.inl (.Abort nm, data), .inl (.Taken, out))])
+    (has : g.nm handle = some nm) (seen : g.shown handle ≠ []) :
+    ¬ ShownReceivable codeOffsets s (g.ending handle (some .aborted)) r' := by
+  intro kept
+  obtain ⟨_, is, gives⟩ := kept handle seen
+  obtain rfl := Option.some.inj (has.symm.trans is)
+  exact stands.aborted_gives_nothing base reached ran log events one _ seen gives
+
 /-- Shared `ProgramOf` preservation for `removeTcp` and `releaseTcp` answering `Ok ()`, given
 the `shown` and the `leaving` clause (see file doc). -/
 private theorem keeps_withoutTcp_ok {opens : Usize → Prop} {next : p.Sockets} {handle : sockets.TcpHandle}
@@ -839,6 +858,7 @@ theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle
 #print axioms keepsProgram_setTcpOptions_ok_unopened
 #print axioms keepsProgram_abortTcp_ok
 #print axioms keepsProgram_removeTcp_ok
+#print axioms shown_false_after_abort
 #print axioms keepsProgram_releaseTcp_ok
 
 end StackAccept
