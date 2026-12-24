@@ -5,7 +5,7 @@ import TcpLayer.Effect.Tcp.HostOpenPassive
 import TcpLayer.Effect.Tcp.HostSet
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportAt
-import TcpLayer.Effect.Tcp.PullReportLoop
+import TcpLayer.Lemmas.Close.Pull
 import TcpLayer.Lemmas.Walk
 import TcpLayer.Top.Join.ResolutionHost
 
@@ -82,7 +82,7 @@ theorem host_call_set_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf R
   cases o with
   | none =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    rw [congrArg _ (laws.rows.2.2.2 _ _ _ hMut), hR1]
+    exact (congrArg _ (laws.rows.2.2.2 _ _ _ hMut)).trans (congrArg _ hR1)
   | some row =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -116,7 +116,7 @@ theorem host_call_abort_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf
   cases o with
   | none =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    rw [congrArg _ (laws.rows.2.2.2 _ _ _ hMut), hR1]
+    exact (congrArg _ (laws.rows.2.2.2 _ _ _ hMut)).trans (congrArg _ hR1)
   | some row =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     split at run
@@ -177,66 +177,6 @@ theorem host_call_release_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M 
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     rw [hRest (some closed), hR1]
 
-private theorem pull_report_loop_keeps_count (laws : TcpStorageLaws mem) (count : Usize) :
-    ∀ (left : Nat) {t t' : Rw} {b b' : Bool} {at_ : Usize}
-      {p : fictionet_core.layer.Pulled (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
-        fictionet_interface_streams.tcp.TcpError)},
-      count.val - at_.val ≤ left →
-      Tcp.pull_report_loop mem t b count at_ = ok (p, t', b') →
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t := by
-  intro left
-  induction left with
-  | zero =>
-    intro t t' b b' at_ p bound run
-    rw [TcpEffect.Tcp.pull_report_loop_eq] at run
-    have done : ¬ at_ < count := by intro h; change at_.val < count.val at h; omega
-    rw [ite_eq_right done] at run
-    obtain ⟨_, pair⟩ := Library.ok_pair_inj run
-    obtain ⟨rfl, _⟩ := Prod.mk.inj pair
-    rfl
-  | succ left ih =>
-    intro t t' b b' at_ p bound run
-    rw [TcpEffect.Tcp.pull_report_loop_eq] at run
-    split at run
-    next less =>
-      obtain ⟨⟨o, back⟩, hMut, run⟩ := Library.bind_ok_inv run
-      simp only [Std.uncurry_apply_pair] at run
-      cases o with
-      | none =>
-        obtain ⟨at1, hAdd, run⟩ := Library.bind_ok_inv run
-        have hAt1 : at1.val = at_.val + 1 := by
-          have sum := UScalar.add_equiv at_ 1#usize
-          rw [hAdd] at sum; simpa using sum.2.1
-        have hBack : back none = t := laws.rows.2.2.2 _ _ _ hMut
-        rw [hBack] at run
-        exact ih (by change at_.val < count.val at less; omega) run
-      | some row =>
-        split at run
-        · obtain ⟨⟨o1, c⟩, _, run⟩ := Library.bind_ok_inv run
-          simp only [Std.uncurry_apply_pair] at run
-          cases o1 with
-          | none =>
-            obtain ⟨at1, hAdd, run⟩ := Library.bind_ok_inv run
-            have hAt1 : at1.val = at_.val + 1 := by
-              have sum := UScalar.add_equiv at_ 1#usize
-              rw [hAdd] at sum; simpa using sum.2.1
-            exact (ih (by change at_.val < count.val at less; omega) run).trans (laws.rows.2.1 _ _ _ _ hMut _).1
-          | some report =>
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨_, pair⟩ := Library.ok_pair_inj run
-            obtain ⟨rfl, _⟩ := Prod.mk.inj pair
-            exact (laws.rows.2.1 _ _ _ _ hMut _).1
-        · obtain ⟨at1, hAdd, run⟩ := Library.bind_ok_inv run
-          have hAt1 : at1.val = at_.val + 1 := by
-            have sum := UScalar.add_equiv at_ 1#usize
-            rw [hAdd] at sum; simpa using sum.2.1
-          exact (ih (by change at_.val < count.val at less; omega) run).trans (laws.rows.2.1 _ _ _ _ hMut _).1
-    next done =>
-      obtain ⟨_, pair⟩ := Library.ok_pair_inj run
-      obtain ⟨rfl, _⟩ := Prod.mk.inj pair
-      rfl
-
 /-- `Tcp.pull_report_at` keeps `Rows.count`. -/
 theorem pull_report_at_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {p : fictionet_core.layer.Pulled (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
@@ -247,12 +187,15 @@ theorem pull_report_at_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf 
   rw [TcpEffect.Tcp.pull_report_at_eq] at run
   obtain ⟨⟨_, s1⟩, clock, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
-  rw [TcpEffect.Tcp.pull_report_eq] at run
-  obtain ⟨count, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, t', b'⟩, loop, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-  exact (pull_report_loop_keeps_count laws count _ (Nat.le_refl _) loop).trans (congrArg _ (step_clock_rows clock).1)
+  have same : s1.rows = s.rows := (step_clock_rows clock).1
+  have counts := run
+  rw [TcpEffect.Tcp.pull_report_eq] at counts
+  obtain ⟨count, read, _⟩ := Library.bind_ok_inv counts
+  obtain ⟨_, _, _, pulled, out⟩ := TcpLayerTopClosePull.pull_report_spec mem laws.rows s1 count read
+  obtain ⟨_, rfl⟩ := Library.ok_pair_inj (run.symm.trans pulled)
+  rcases out with ⟨_, _, skim⟩ | ⟨_, _, _, _, _, _, _, skim, _, _, _, _, counted, _⟩
+  · exact skim.1.trans (congrArg _ same)
+  · exact (counted.trans skim.1).trans (congrArg _ same)
 
 #print axioms host_call_open_passive_keeps_count
 #print axioms host_call_open_active_keeps_count

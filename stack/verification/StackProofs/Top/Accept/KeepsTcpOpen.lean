@@ -35,7 +35,7 @@ theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag
     (read : UdpItemsOf (PublicObservation.udps seen) items)
     (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow)
-    (base : BaseAsAsked s m) (reached : PublicReached p (before.withTcp next) nx) :
+    (reached : PublicReached p (before.withTcp next) nx) :
     ProgramOf codeOffsets s (before.withTcp next)
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
@@ -109,9 +109,9 @@ theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag
       rw [hAfter.2.1] at has
       by_cases eq : k = handle
       · subst eq; simp [g0, Program.opened, put] at over
-      · exact stands.over_after base reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (h := k)
+      · exact stands.over_after reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (h := k)
           (by simpa [g0, Program.opened, put, eq] using over) (by simpa [g0, Program.opened, put, eq] using has))
-    (stands.shown_after_others base reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
+    (stands.shown_after_others reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
       ran0.1.within (fun _ _ _ _ mem => hKeepCount _ mem)
       (fun _ _ ne has => stands.program.tcpTable.others_apart held ne has)
       (fun k ne => by simp [hAfter.2.1, hAfter.2.2.2.2.1, g0, Program.opened, put, ne])
@@ -144,7 +144,7 @@ theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.ta
     (read : UdpItemsOf (PublicObservation.udps seen) items)
     (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow)
-    (base : BaseAsAsked s m) (reached : PublicReached p (before.withTcp next) nx) :
+    (reached : PublicReached p (before.withTcp next) nx) :
     ProgramOf codeOffsets s { before.withTcp next with ifaceState := { before.ifaceState with cx := cx' } }
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
@@ -223,9 +223,9 @@ theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.ta
       rw [hAfter.2.1] at has
       by_cases eq : k = handle
       · subst eq; simp [g0, Program.opened, put] at over
-      · exact stands.over_after base reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (h := k)
+      · exact stands.over_after reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (h := k)
           (by simpa [g0, Program.opened, put, eq] using over) (by simpa [g0, Program.opened, put, eq] using has))
-    (stands.shown_after_others base reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
+    (stands.shown_after_others reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
       ran0.1.within (fun _ _ _ _ mem => hKeepCount _ mem)
       (fun _ _ ne has => stands.program.tcpTable.others_apart held ne has)
       (fun k ne => by simp [hAfter.2.1, hAfter.2.2.2.2.1, g0, Program.opened, put, ne])

@@ -28,7 +28,7 @@ local notation "TcpMem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 /-! ## `recv_slice` -/
 
 /-- TCP read the row: the octets it gave are the next ones, and the host made one RECEIVE of them, or none for none. -/
-private theorem tellsTcp_recvSlice_given (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+private theorem tellsTcp_recvSlice_given (stands : StandsWith codeOffsets s n before m g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {out filled : Slice U8} {at_ count : Usize} {owes : Bool}
     {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
@@ -38,10 +38,10 @@ private theorem tellsTcp_recvSlice_given (stands : StandsWith codeOffsets s n be
     (same : calls = [] → r' = r) (step : Step) :
     ∃ told, TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents calls)) g told
       (.tcpTaken handle out.length (.Ok (filled.val.take count.val))) := by
-  have rel := tcpRel_of_reached stands.reached stands.records base
+  have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   rcases stands.found minted row with ⟨-, unnamed⟩ | ⟨nm, has, rfl, owns⟩
   · exact nomatch TcpTop.read_recv_at_unnamed (mtu := before.sockets.tcp.host.device_mtu) rel unnamed read
-  · obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records base nm
+  · obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records stands.holds nm
     obtain ⟨-, noOctet, octets⟩ :=
       TcpTop.read_recv_at_outcome_top (mtu := before.sockets.tcp.host.device_mtu) rel owns read
     obtain ⟨held, there, number, unread⟩ := TcpTop.readable_unread rel owns runs
@@ -56,55 +56,55 @@ private theorem tellsTcp_recvSlice_given (stands : StandsWith codeOffsets s n be
       rcases Nat.eq_zero_or_pos out.length with noRoom | room
       · exact .inl noRoom
       · obtain ⟨quiet, empty⟩ := noOctet owes rfl room
-        exact .inr (noneYet_of_read_refusal_none stands.reached stands.records base stands.program has runs
+        exact .inr (noneYet_of_read_refusal_none stands.reached stands.records stands.holds stands.program has runs
           (empty _ _ runs) quiet)
     · rw [ite_eq_right zero]
       have some_ : 0 < count.val := Nat.pos_of_ne_zero fun none_ => zero (UScalar.eq_of_val_eq none_)
       obtain ⟨fits, gives⟩ := octets count owes rfl some_
       obtain ⟨is, held⟩ := gives _ _ runs
       have size : (filled.val.take count.val).length = count.val := by rw [is, List.length_take]; omega
-      refine ⟨_, size.trans_le fits, nm, has, agree_with_shown stands.reached stands.records base stands.program has
+      refine ⟨_, size.trans_le fits, nm, has, agree_with_shown stands.reached stands.records stands.holds stands.program has
         owns runs (by rw [is]; exact List.take_prefix _ _), ⟨[filled.val.take count.val],
           congrArg (fun octets => [UserCall.received nm octets]) is.symm, by simp⟩, fun nil => ?_, rfl⟩
       rw [nil] at size
       exact absurd size (Nat.ne_of_lt some_)
 
 /-- Nothing is ready and more may come. -/
-private theorem tellsTcp_recvSlice_waits (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+private theorem tellsTcp_recvSlice_waits (stands : StandsWith codeOffsets s n before m g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) (out : Slice U8) {at_ : Usize}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
     (ready : fictionet_layer_tcp.stream.Tcp.row_ready TcpMem before.sockets.tcp.host at_ = ok false)
     (may : fictionet_layer_tcp.stream.Tcp.row_may_recv TcpMem before.sockets.tcp.host at_ = ok true) (step : Step) :
     ∃ told, TellsTcp codeOffsets s r step [] g told
       (.tcpTaken handle out.length (.Ok (out.val.take (0#usize).val))) := by
-  have rel := tcpRel_of_reached stands.reached stands.records base
+  have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   rcases stands.found minted row with ⟨-, unnamed⟩ | ⟨nm, has, rfl, owns⟩
   · exact nomatch Library.ok_inj (may.symm.trans (TcpTop.row_may_recv_unnamed rel unnamed))
-  · obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records base nm
+  · obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records stands.holds nm
     obtain ⟨empty, going, log⟩ := TcpTop.row_may_recv_none_yet rel owns ready may
     have none_ := noneWaits_of_empty_readable rel owns runs (empty _ _ runs)
     exact ⟨_, by simp, nm, has, .inl (by simp), ⟨[], rfl, by simp⟩,
       fun _ => .inr ⟨shown_nil_of_noneWaits stands.program has none_ going, none_, connectionNow_of_log log⟩, rfl⟩
 
 /-- TCP refused to read the row, or it listens. -/
-private theorem receiveRefused_of_read (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+private theorem receiveRefused_of_read (stands : StandsWith codeOffsets s n before m g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {out filled : Slice U8} {at_ : Usize} {why : TcpError}
     {e : sockets.tcp.RecvError} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
     (read : fictionet_layer_tcp.stream.Tcp.read_recv_at TcpMem before.sockets.tcp.host at_ out =
       ok (.Err why, host, filled)) (mapped : sockets.tcp_data.recv_error why = ok e) :
     ReceiveRefused codeOffsets s r g handle none e := by
-  have rel := tcpRel_of_reached stands.reached stands.records base
+  have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   rcases stands.found minted row with ⟨none_, unnamed⟩ | ⟨nm, has, rfl, owns⟩
   · obtain rfl := core.result.Result.Err.inj
       (TcpTop.read_recv_at_unnamed (mtu := before.sockets.tcp.host.device_mtu) rel unnamed read)
     unfold sockets.tcp_data.recv_error at mapped
     obtain rfl := Library.ok_inj mapped
     exact .never none_
-  · obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records base nm
+  · obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records stands.holds nm
     obtain ⟨refusal, empty⟩ :=
       (TcpTop.read_recv_at_outcome_top (mtu := before.sockets.tcp.host.device_mtu) rel owns read).1 why rfl
-    exact receiveRefused_of_read_refusal stands.reached stands.records base has owns runs (empty _ _ runs) refusal
+    exact receiveRefused_of_read_refusal stands.reached stands.records stands.holds has owns runs (empty _ _ runs) refusal
       mapped none
 
 theorem tellsCall_tcpRecvSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
@@ -113,31 +113,31 @@ theorem tellsCall_tcpRecvSlice (handle : sockets.TcpHandle) (minted : handle.tag
     TellsCall codeOffsets s
       (PublicCall.tcpRecvSlice (p := p) (before := before) handle minted out answer next filled ran) := by
   obtain ⟨calls, made, case_⟩ := tcp_recv_slice_cases p.storage.tcpLayer ran
-  refine tellsCall_tcp made fun steps step stands base _ silent _ _ => ?_
+  refine tellsCall_tcp made fun steps step stands _ silent _ _ => ?_
   cases case_ with
   | unknown row =>
     exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, .handle fun held => stands.program.tcp_not_refused held row⟩
   | waits row ready may =>
     rw [Records.and_silent _ silent rfl]
-    exact tellsTcp_recvSlice_waits stands base minted _ row ready may step
+    exact tellsTcp_recvSlice_waits stands minted _ row ready may step
   | listens row listens =>
     rw [Records.and_silent _ silent rfl]
     refine ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, ?_⟩
     rcases stands.found minted row with ⟨none_, -⟩ | ⟨nm, has, rfl, owns⟩
     · exact .never none_
-    · obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records base nm
-      exact receiveRefused_of_listen stands.reached stands.records base has owns runs listens none
+    · obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records stands.holds nm
+      exact receiveRefused_of_listen stands.reached stands.records stands.holds has owns runs listens none
   | given row read named =>
-    exact tellsTcp_recvSlice_given stands base minted row read named (Records.and_silent _ silent) step
+    exact tellsTcp_recvSlice_given stands minted row read named (Records.and_silent _ silent) step
   | refused row read mapped =>
     rw [Records.and_silent _ silent rfl]
     exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl,
-      receiveRefused_of_read stands base minted row read mapped⟩
+      receiveRefused_of_read stands minted row read mapped⟩
 
 /-! ## `consume` -/
 
 /-- The host took the octets the caller had read in place, and they are what it was shown. -/
-private theorem tellsTcp_consume_took (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+private theorem tellsTcp_consume_took (stands : StandsWith codeOffsets s n before m g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {at_ count : Usize} {nm : TcpName}
     {first second : Slice U8} {now : U64} {answer : fictionet_interface_streams.tcp.TcpHostAnswer}
     {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
@@ -150,7 +150,7 @@ private theorem tellsTcp_consume_took (stands : StandsWith codeOffsets s n befor
     ∃ told, TellsTcp codeOffsets s r' step
       (userCalls (tcpHostEvents [(.inl (.ReceiveRead nm count, tcpNoOctets), .inl (answer, first.val ++ second.val))]))
       g told (.tcpConsume handle count (.Ok ())) := by
-  have rel := tcpRel_of_reached stands.reached stands.records base
+  have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   have has : g.nm handle = some nm := recv_name_says stands.program minted row name
   have owns := TcpTop.readable_nonempty_owns rel runs (List.ne_nil_of_length_pos (Nat.lt_of_lt_of_le some_ fits))
   have ignores := tcp_host_call_ignores_mtu (mem := TcpMem) now (.ReceiveRead nm count) (fun _ _ _ _ _ is => nomatch is)
@@ -158,7 +158,7 @@ private theorem tellsTcp_consume_took (stands : StandsWith codeOffsets s n befor
   have size : ((first.val ++ second.val).take count.val).length = count.val := by
     rw [List.length_take, List.length_append]; omega
   exact ⟨_, nm, _, has, size,
-    agree_with_shown stands.reached stands.records base stands.program has owns runs (List.take_prefix _ _),
+    agree_with_shown stands.reached stands.records stands.holds stands.program has owns runs (List.take_prefix _ _),
     ⟨[(first.val ++ second.val).take count.val], rfl, by simp⟩, rfl⟩
 
 theorem tellsCall_tcpConsume (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (count : Usize)
@@ -172,7 +172,7 @@ theorem tellsCall_tcpConsume (handle : sockets.TcpHandle) (minted : handle.tag �
     TellsCall codeOffsets s
       (PublicCall.tcpConsume (p := p) (before := before) handle minted count answer next ran) := by
   obtain ⟨calls, made, case_⟩ := tcp_consume_cases ran
-  refine tellsCall_tcp made fun steps step stands base _ silent _ _ => ?_
+  refine tellsCall_tcp made fun steps step stands _ silent _ _ => ?_
   cases case_ with
   | unknown row =>
     exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, .handle fun held => stands.program.tcp_not_refused held row⟩
@@ -188,11 +188,11 @@ theorem tellsCall_tcpConsume (handle : sockets.TcpHandle) (minted : handle.tag �
     refine ⟨_, fun _ no => absurd no List.not_mem_nil, rfl,
       .count count rfl fun nm is octets size => .inl fun may => ?_⟩
     obtain rfl := Option.some.inj (has.symm.trans is)
-    have front := readable_prefix_of_receivable (tcpRel_of_reached stands.reached stands.records base)
+    have front := readable_prefix_of_receivable (tcpRel_of_reached stands.reached stands.records stands.holds)
       (stands.program.row_owns stands.table is) runs may
     exact Nat.not_lt.mpr (size ▸ front.length_le) (overAll rfl _ _ _ _ row name runs)
   | took row name some_ runs fits called =>
-    exact tellsTcp_consume_took stands base minted row name some_ runs fits called _ step
+    exact tellsTcp_consume_took stands minted row name some_ runs fits called _ step
 
 #print axioms tellsCall_tcpRecvSlice
 #print axioms tellsCall_tcpConsume

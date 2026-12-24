@@ -1,5 +1,4 @@
 import StackProofs.Acceptance.Tells
-import StackProofs.Top.Accept.BaseAsAsked
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Accept.TcpRulesOfCode
@@ -10,7 +9,7 @@ import TcpLayer.Top.Calls.IoSendAnswers
 
 /-! # Shared helpers for the send and receive arms of `TellsTcp`
 
-Bridges `PublicReached`, `RecordsOf`, `BaseAsAsked` and `ProgramOf` to the boundary facts in
+Bridges `PublicReached`, `RecordsOf`, `HoldsSettings` and `ProgramOf` to the boundary facts in
 `TcpLayer.Top.Calls.IoReadAnswers` and `TcpLayer.Top.Calls.IoSendAnswers` without referencing any
 internal TCP layer module or declaration.
 
@@ -25,6 +24,7 @@ set_option autoImplicit false
 namespace StackAccept
 
 open StackGlue.Poll
+open StackAcceptJoin (HoldsSettings)
 
 variable {p : PublicProfile} {before : p.State} {m : PublicModel p} {n : Nat}
   {s : Settings} {g : Program} {r : Records}
@@ -40,9 +40,9 @@ theorem agree_of_prefixes {a b c : List U8} (ha : a <+: c) (hb : b <+: c) : Agre
     rw [ha, hb, List.take_take, Nat.min_eq_left (Nat.le_of_not_ge h)]
 
 /-- `TcpTop.TcpRel` at the settings `s` and records `r` from `PublicReached`, `RecordsOf` and
-`BaseAsAsked`. -/
+`HoldsSettings`. -/
 theorem tcpRel_of_reached (reached : PublicReached p before m) (records : RecordsOf n m r)
-    (base : BaseAsAsked s m) :
+    (base : HoldsSettings s m) :
     TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey
       s.cookieKey s.mtu (tcpAtMtu before.sockets.tcp.host s.mtu) r.tcpLog r.tcpEvents := by
   rw [base.tcp, base.tcpKey, base.cookieKey, base.mtu, records.tcpLog, records.tcpEvents]
@@ -62,7 +62,7 @@ theorem connectionNow_of_log {nm : TcpName} {P : Inc fictionet_interface_datagra
 
 /-- `Tcp::readable` always succeeds on a reached TCP state. -/
 theorem readable_ok (reached : PublicReached p before m) (records : RecordsOf n m r)
-    (base : BaseAsAsked s m) (nm : TcpName) :
+    (base : HoldsSettings s m) (nm : TcpName) :
     ∃ first second, fictionet_layer_tcp.stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst
       before.sockets.tcp.host nm = ok (first, second) :=
   TcpTop.readable_ok (tcpRel_of_reached reached records base) nm
@@ -115,7 +115,7 @@ theorem noneWaits_of_empty_readable {set : p.TcpTable}
 
 /-- Any prefix of `Tcp::readable`'s two runs agrees with `g.shown handle`. -/
 theorem agree_with_shown (reached : PublicReached p before m) (records : RecordsOf n m r)
-    (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
+    (base : HoldsSettings s m) (program : ProgramOf codeOffsets s before g r)
     {handle : sockets.TcpHandle} {nm : TcpName} (hasNm : g.nm handle = some nm)
     (owns : TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
     {first second : Slice U8}
@@ -157,7 +157,7 @@ theorem endOf_recv_error {e : TcpError} {re : sockets.tcp.RecvError}
 /-- When `read_refusal` returns `some e` on an owned empty row, `ReceiveRefused` holds for
 `recv_error e`. -/
 theorem receiveRefused_of_read_refusal (reached : PublicReached p before m) (records : RecordsOf n m r)
-    (base : BaseAsAsked s m) {handle : sockets.TcpHandle} {nm : TcpName}
+    (base : HoldsSettings s m) {handle : sockets.TcpHandle} {nm : TcpName}
     (hasNm : g.nm handle = some nm)
     (owns : TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
     {first second : Slice U8}
@@ -178,7 +178,7 @@ theorem receiveRefused_of_read_refusal (reached : PublicReached p before m) (rec
 /-- When `TcpSockets.listens` returns `true` on an owned row, `ReceiveRefused` holds for
 `.InvalidState`. -/
 theorem receiveRefused_of_listen (reached : PublicReached p before m) (records : RecordsOf n m r)
-    (base : BaseAsAsked s m) {handle : sockets.TcpHandle} {nm : TcpName}
+    (base : HoldsSettings s m) {handle : sockets.TcpHandle} {nm : TcpName}
     (hasNm : g.nm handle = some nm)
     (owns : TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
     {first second : Slice U8}
@@ -205,7 +205,7 @@ theorem receiveRefused_of_listen (reached : PublicReached p before m) (records :
 
 /-- When `read_refusal` returns `none` on an empty `Tcp::readable`, `NoneYet` holds. -/
 theorem noneYet_of_read_refusal_none (reached : PublicReached p before m) (records : RecordsOf n m r)
-    (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
+    (base : HoldsSettings s m) (program : ProgramOf codeOffsets s before g r)
     {handle : sockets.TcpHandle} {nm : TcpName} (hasNm : g.nm handle = some nm)
     {first second : Slice U8}
     (runs : fictionet_layer_tcp.stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst

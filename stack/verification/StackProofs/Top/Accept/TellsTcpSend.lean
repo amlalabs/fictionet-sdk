@@ -22,6 +22,7 @@ set_option autoImplicit false
 namespace StackAccept
 
 open StackGlue.Poll
+open StackAcceptJoin (HoldsSettings)
 
 variable {p : PublicProfile} {before : p.State} {m m' : PublicModel p} {n : Nat}
   {s : Settings} {g : Program} {r r' : Records}
@@ -29,18 +30,18 @@ variable {p : PublicProfile} {before : p.State} {m m' : PublicModel p} {n : Nat}
 local notation "TcpMem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
 /-- `send_slice` took octets: all, or as many as filled the buffer. The host made one SEND of them, or none for none. -/
-private theorem tellsTcp_sendSlice_taken (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+private theorem tellsTcp_sendSlice_taken (stands : StandsWith codeOffsets s n before m g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {data : Slice U8} {count at_ : Usize}
     {next : p.TcpTable} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
     (wrote : fictionet_layer_tcp.stream.Tcp.write_send_at TcpMem before.sockets.tcp.host at_ data =
       ok (.Ok count, next.host))
     (named : tcpWriteCalls TcpMem before.sockets.tcp.host at_ data = ok calls)
-    (reached' : PublicReached p (before.withTcp next) m') (records' : RecordsOf n m' r') (base' : BaseAsAsked s m')
+    (reached' : PublicReached p (before.withTcp next) m') (records' : RecordsOf n m' r') (holds' : HoldsSettings s m')
     (step : Step) :
     ∃ told, TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents calls)) g told
       (.tcpSend handle data.val (.Ok count)) := by
-  have rel := tcpRel_of_reached stands.reached stands.records base
+  have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   have wrote' := TcpTop.write_send_at_any_mtu wrote s.mtu
   rcases stands.found minted row with ⟨-, unnamed⟩ | ⟨nm, has, rfl, owns⟩
   · exact (TcpTop.write_send_at_unnamed rel unnamed wrote').elim
@@ -53,7 +54,7 @@ private theorem tellsTcp_sendSlice_taken (stands : StandsWith codeOffsets s n be
     · by_cases all : count.val = data.length
       · exact .inl all
       · exact .inr ⟨nm, has, connectionNow_of_log
-          (full (tcpRel_of_reached reached' records' base') (Nat.lt_of_le_of_ne fits all))⟩
+          (full (tcpRel_of_reached reached' records' holds') (Nat.lt_of_le_of_ne fits all))⟩
     · split
       next zero => exact ⟨[], rfl, by simp [zero]⟩
       next =>
@@ -61,7 +62,7 @@ private theorem tellsTcp_sendSlice_taken (stands : StandsWith codeOffsets s n be
           by simp⟩
 
 /-- `send_slice` took nothing: the connection takes no data, or its sequence numbers are used up. -/
-private theorem tellsTcp_sendSlice_refused (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+private theorem tellsTcp_sendSlice_refused (stands : StandsWith codeOffsets s n before m g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {data : Slice U8} {at_ : Usize} {why : TcpError}
     {next : p.TcpTable}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
@@ -71,7 +72,7 @@ private theorem tellsTcp_sendSlice_refused (stands : StandsWith codeOffsets s n 
   refine ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, ?_⟩
   rcases stands.found minted row with ⟨none_, -⟩ | ⟨nm, has, rfl, owns⟩
   · exact .state fun _ is => nomatch none_.symm.trans is
-  · have rel := tcpRel_of_reached stands.reached stands.records base
+  · have rel := tcpRel_of_reached stands.reached stands.records stands.holds
     rcases TcpTop.write_send_at_err_refused rel owns (TcpTop.rowSendSized rel nm.row)
       (TcpTop.write_send_at_any_mtu wrote s.mtu) with takesNone | used
     · refine .state fun _ is => ?_
@@ -85,15 +86,15 @@ theorem tellsCall_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.tag
     TellsCall codeOffsets s
       (PublicCall.tcpSendSlice (p := p) (before := before) handle minted data answer next ran) := by
   obtain ⟨calls, made, case_⟩ := tcp_send_slice_cases p.storage.tcpLayer ran
-  refine tellsCall_tcp made fun steps step stands base _ silent reached records => ?_
+  refine tellsCall_tcp made fun steps step stands _ silent reached records => ?_
   cases case_ with
   | unknown row =>
     exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, .handle fun held => stands.program.tcp_not_refused held row⟩
   | taken row wrote named =>
-    exact tellsTcp_sendSlice_taken stands base minted row wrote named reached records (base.same rfl) step
+    exact tellsTcp_sendSlice_taken stands minted row wrote named reached records (stands.holds.same rfl) step
   | refused row wrote =>
     rw [Records.and_silent _ silent rfl]
-    exact tellsTcp_sendSlice_refused stands base minted row wrote step
+    exact tellsTcp_sendSlice_refused stands minted row wrote step
 
 /-- `send_name` reads the connection the program knows for the handle. -/
 private theorem send_name_says (program : ProgramOf codeOffsets s before g r) {handle : sockets.TcpHandle}
@@ -115,12 +116,12 @@ private theorem send_name_says (program : ProgramOf codeOffsets s before g r) {h
     · cases Library.ok_inj ran
 
 /-- `send_room` lent room: the connection takes data. -/
-private theorem tellsTcp_sendRoom_ok (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+private theorem tellsTcp_sendRoom_ok (stands : StandsWith codeOffsets s n before m g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {lent written : Slice U8} {after : p.TcpTable}
     (call : TcpSendRoomCall p.tcp before.sockets.tcp handle written (.Ok lent) after)
     (length : written.length = lent.length) (step : Step) :
     ∃ told, TellsTcp codeOffsets s r step [] g told (.tcpRoom handle (.Ok written.val)) := by
-  have rel := tcpRel_of_reached stands.reached stands.records base
+  have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   cases call with
   | room selected names state _ nonempty _ _ =>
     have has := send_name_says stands.program minted selected.selected names.ran
@@ -131,7 +132,7 @@ private theorem tellsTcp_sendRoom_ok (stands : StandsWith codeOffsets s n before
       ⟨_, has, connectionNow_of_log takes⟩, rfl⟩
 
 /-- `send_room` had no room: the buffer is full. -/
-private theorem tellsTcp_sendRoom_full (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+private theorem tellsTcp_sendRoom_full (stands : StandsWith codeOffsets s n before m g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {written : Slice U8} {after : p.TcpTable}
     (call : TcpSendRoomCall p.tcp before.sockets.tcp handle written (.Err .WouldBlock) after) (step : Step) :
     ∃ told, TellsTcp codeOffsets s r step [] g told (.tcpRoom handle (.Err .WouldBlock)) := by
@@ -144,18 +145,18 @@ private theorem tellsTcp_sendRoom_full (stands : StandsWith codeOffsets s n befo
       | some pair => exact .inr ⟨pair.1, pair.2, rfl, empty pair.1 pair.2 rfl⟩
     obtain ⟨_, lends'⟩ := TcpTop.send_room_any_mtu lends s.mtu
     exact ⟨_, rfl, rfl, .full ⟨_, has, connectionNow_of_log (TcpTop.send_room_full_log
-      (tcpRel_of_reached stands.reached stands.records base)
+      (tcpRel_of_reached stands.reached stands.records stands.holds)
       (stands.program.row_owns stands.table has) (by rw [names.row]; exact state) lends' none_)⟩ rfl⟩
 
 /-- `send_room` found a connection that takes no data. -/
-private theorem tellsTcp_sendRoom_state (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+private theorem tellsTcp_sendRoom_state (stands : StandsWith codeOffsets s n before m g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {written : Slice U8} {after : p.TcpTable}
     (notOpening : ∀ at_, sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_) →
       fictionet_layer_tcp.stream.Tcp.row_state TcpMem before.sockets.tcp.host at_ ≠ ok (some .SynSent) ∧
       fictionet_layer_tcp.stream.Tcp.row_state TcpMem before.sockets.tcp.host at_ ≠ ok (some .SynReceived))
     (call : TcpSendRoomCall p.tcp before.sockets.tcp handle written (.Err .InvalidState) after) (step : Step) :
     ∃ told, TellsTcp codeOffsets s r step [] g told (.tcpRoom handle (.Err .InvalidState)) := by
-  have rel := tcpRel_of_reached stands.reached stands.records base
+  have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   refine ⟨_, rfl, rfl, .state fun nm has => ?_⟩
   cases call with
   | @noConnection slot entry selected unnamed =>
@@ -187,11 +188,11 @@ theorem tellsCall_tcpSendRoom (handle : sockets.TcpHandle) (minted : handle.tag 
         fictionet_layer_tcp.stream.Tcp.row_state TcpMem before.sockets.tcp.host at_ ≠ ok (some .SynReceived)) :
     TellsCall codeOffsets s
       (PublicCall.tcpSendRoom (p := p) (before := before) handle minted answer back written ran length) := by
-  refine tellsCall_tcp (calls := []) rfl fun steps step stands base _ silent _ _ => ?_
+  refine tellsCall_tcp (calls := []) rfl fun steps step stands _ silent _ _ => ?_
   rw [Records.and_silent _ silent rfl]
   have call := TcpSendRoomCall.of_run p.storage.tcpEntries (written := written) ran
   cases answer with
-  | Ok lent => exact tellsTcp_sendRoom_ok stands base minted call (length lent rfl) step
+  | Ok lent => exact tellsTcp_sendRoom_ok stands minted call (length lent rfl) step
   | Err e =>
     cases e with
     | InvalidHandle =>
@@ -199,8 +200,8 @@ theorem tellsCall_tcpSendRoom (handle : sockets.TcpHandle) (minted : handle.tag 
       cases call with
       | invalidHandle row =>
         exact ⟨_, rfl, rfl, .handle fun held => stands.program.tcp_not_refused held row⟩
-    | WouldBlock => exact tellsTcp_sendRoom_full stands base minted call step
-    | InvalidState => exact tellsTcp_sendRoom_state stands base minted (notOpening rfl) call step
+    | WouldBlock => exact tellsTcp_sendRoom_full stands minted call step
+    | InvalidState => exact tellsTcp_sendRoom_state stands minted (notOpening rfl) call step
     | InvalidCount =>
       generalize back _ = after at call
       cases call

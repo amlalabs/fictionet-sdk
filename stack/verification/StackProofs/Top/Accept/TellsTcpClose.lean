@@ -73,7 +73,7 @@ private theorem ends_of_abort (program : ProgramOf o s before g r) (reached : Pu
     | some nm => exact .inr ⟨refused, over nm held⟩
 
 /-- The `Ok ()` arm of `TellsTcp` for `.tcpAbort`. -/
-theorem tellsTcp_abort_ok (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+theorem tellsTcp_abort_ok (stands : StandsWith codeOffsets s n before m g r)
     (minted : handle.tag ≠ 0#u64) {next : p.TcpTable}
     (reached : PublicReached p (before.withTcp next) (m.tcpRan steps calls))
     (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Ok (), next))
@@ -93,10 +93,10 @@ theorem tellsTcp_abort_ok (stands : StandsWith codeOffsets s n before m g r) (ba
   refine ⟨hHeld, ends_of_abort (pre := []) stands.program stands.reached stands.table minted hRow made nofun said
     fun nm has => ?_, rfl⟩
   rw [tcp_row_of_slot hRow, ← (stands.program.tcpTable.name_row has).2] at asked
-  exact stands.over_abort_at base reached made log events has asked first
+  exact stands.over_abort_at reached made log events has asked first
 
 /-- The `Ok ()` arm of `TellsTcp` for `.tcpRemove`. -/
-theorem tellsTcp_remove_ok (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+theorem tellsTcp_remove_ok (stands : StandsWith codeOffsets s n before m g r)
     (minted : handle.tag ≠ 0#u64) {next : p.Sockets}
     (reached : PublicReached p { before with sockets := next } (m.tcpRan steps calls))
     (ran : sockets.SocketSet.remove_tcp p.tcp p.udp before.sockets handle = ok (.Ok (), next))
@@ -118,10 +118,10 @@ theorem tellsTcp_remove_ok (stands : StandsWith codeOffsets s n before m g r) (b
   refine ends_of_abort (pre := []) stands.program stands.reached stands.table minted hRow made nofun said
     fun nm has => ?_
   rw [tcp_row_of_slot hRow, ← (stands.program.tcpTable.name_row has).2] at asked
-  exact stands.over_abort_at base reached made log events has asked first
+  exact stands.over_abort_at reached made log events has asked first
 
 /-- The `Ok ()` arm of `TellsTcp` for `.tcpRelease`. -/
-theorem tellsTcp_release_ok (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
+theorem tellsTcp_release_ok (stands : StandsWith codeOffsets s n before m g r)
     (minted : handle.tag ≠ 0#u64) {next : p.Sockets}
     (reached : PublicReached p { before with sockets := next } (m.tcpRan steps calls))
     (ran : sockets.SocketSet.release_tcp p.tcp p.udp before.sockets handle = ok (.Ok (), next))
@@ -147,7 +147,7 @@ theorem tellsTcp_release_ok (stands : StandsWith codeOffsets s n before m g r) (
       · cases mem
       · cases List.mem_singleton.mp mem; trivial) said fun nm has => by
         rcases hPref with ⟨-, hNa⟩ | ⟨_, hNa, rfl⟩ <;> cases has.symm.trans (Library.ok_inj (hNameAt.symm.trans hNa))
-        exact stands.over_end_asked base reached made log events has rfl rfl
+        exact stands.over_end_asked reached made log events has rfl rfl
     rcases hPref with ⟨rfl, hNa⟩ | ⟨nm, hNa, rfl⟩
     · rw [show g.nm handle = none from Library.ok_inj (hNameAt.symm.trans hNa)] at hEnds ⊢
       rw [List.nil_append, userCalls_abort_settle hPulls]

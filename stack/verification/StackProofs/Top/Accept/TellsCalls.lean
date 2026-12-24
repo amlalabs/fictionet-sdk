@@ -1,4 +1,3 @@
-import StackProofs.Top.Accept.BaseAsAsked
 import StackProofs.Top.Accept.KeepsTcpRan
 import StackProofs.Top.Accept.NoHostCalls
 import StackProofs.Top.Accept.QuietSettings
@@ -12,7 +11,7 @@ import StackProofs.Top.Accept.TellsTcpTakes
 
 `TellsCall o s call`: from what stands before the call, and at the step its native code made, there is a
 ledger after the call with which the clause `Tells` holds. It is the shape the last join asks for every
-call. Its premises are those of `KeepsProgram` and `BaseAsAsked`, which the join has at every state of a run.
+call. Its premises are those of `KeepsProgram`, which the join has at every state of a run.
 Here it is proved for
 
 * the calls that call no layer and are on no socket (the reads, `pollAt`, `pollDelay`, `setRoutes`,
@@ -42,7 +41,7 @@ code made (`PublicCall.Saw`). -/
 def TellsCall (o : Offsets) (s : Settings) {before after : p.State} (call : PublicCall p before after) : Prop :=
   ∀ {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)} {g : Program} {r : Records}
     {step : Step} {items : List UdpItem},
-    StandsWith o s n before m g r → BaseAsAsked s m → call.Saw m next seen → call.Valid p m next seen →
+    StandsWith o s n before m g r → call.Saw m next seen → call.Valid p m next seen →
     PublicReached p after next → StepOf call step → UdpItemsOf (PublicObservation.udps seen) items →
     ∃ told, Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step ∧
       DraftAsPlaced after.sockets told step.call
@@ -52,13 +51,13 @@ theorem tellsCall_quiet {call : PublicCall p before after}
     (quiet : ∀ {m next : PublicModel p} {seen : List (PublicObservation p)}, call.Saw m next seen → seen = [])
     (placed : ∀ told, DraftAsPlaced after.sockets told (shownBy call))
     (tells : ∀ {n : Nat} {m : PublicModel p} {g : Program} {r : Records} (step : Step),
-      StandsWith o s n before m g r → BaseAsAsked s m → ∃ told, TellsTcp o s (r.and {}) step [] g told (shownBy call) ∧
+      StandsWith o s n before m g r → ∃ told, TellsTcp o s (r.and {}) step [] g told (shownBy call) ∧
         TellsUdp s (r.and {}) step.addressing [] [] g told (shownBy call) ∧
         (onInterface (shownBy call) = true → told = g)) : TellsCall o s call := by
-  intro n m next seen g r step items stands base saw _ _ shown read
+  intro n m next seen g r step items stands saw _ _ shown read
   obtain rfl := quiet saw
   obtain rfl := no_items read rfl
-  obtain ⟨told, onTcp, onUdp, same⟩ := tells step stands base
+  obtain ⟨told, onTcp, onUdp, same⟩ := tells step stands
   rw [← shown.said] at onTcp onUdp same
   exact ⟨told, ⟨onTcp, onUdp, same⟩, by rw [shown.said]; exact placed told⟩
 
@@ -133,18 +132,18 @@ nothing to TCP's record. -/
 theorem tellsCall_tcp {call : PublicCall p before after} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (has : call.TcpCallsOf calls)
     (tells : ∀ {n : Nat} {m : PublicModel p} {g : Program} {r : Records} (steps : List TcpLayerTopJoin.TcpSettleEv)
-      (step : Step), StandsWith o s n before m g r → BaseAsAsked s m → StepOf call step →
+      (step : Step), StandsWith o s n before m g r → StepOf call step →
       (calls = [] → steps = []) → PublicReached p after (m.tcpRan steps calls) →
       RecordsOf n (m.tcpRan steps calls) (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) →
       ∃ told, TellsTcp o s (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) step
         (userCalls (tcpHostEvents calls)) g told (shownBy call)) : TellsCall o s call := by
-  intro n m next seen g r step items stands base saw valid reached shown read
+  intro n m next seen g r step items stands saw valid reached shown read
   obtain ⟨_, steps, has', silent, rfl, rfl⟩ := saw_tcp_step saw has
   obtain rfl := has'.unique has
   obtain rfl := no_items read (udps_tcpRanSeen steps _)
   have records := stands.records.step valid read
   rw [recordsSeen_tcpRanSeen] at records
-  obtain ⟨told, onTcp⟩ := tells steps step stands base shown silent reached records
+  obtain ⟨told, onTcp⟩ := tells steps step stands shown silent reached records
   obtain ⟨onUdp, onSocket, placed⟩ := tcpCall_elsewhere (s := s) has
   rw [recordsSeen_tcpRanSeen, Tells, shown.said]
   exact ⟨told, ⟨onTcp, onUdp _ _ g told, by rw [onSocket]; exact nofun⟩, placed told⟩
