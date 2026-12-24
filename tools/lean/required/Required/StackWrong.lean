@@ -1,5 +1,6 @@
 import RestsOnFoundations
 import StackProofs.Acceptance.LateWrong
+import StackProofs.Acceptance.EchoWrong
 import StackProofs.Acceptance.WrongWake
 import StackProofs.Acceptance.WrongData
 import StackProofs.Acceptance.WrongFirstHop
@@ -82,6 +83,8 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.swapsErrors_refuted
   StackAccept.keepsLong_refuted
   StackAccept.neverOverrides_refuted
+  StackAccept.stopsAtEveryEcho_refuted
+  StackAccept.neverResends_refuted
   StackAccept.neverNamesATime_refuted
   StackAccept.by_broadcast_refuted
   StackAccept.silent_refuted

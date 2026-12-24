@@ -28,7 +28,7 @@ theorem held_waits : Waits agreed held ∧ 0 < queued agreed held ∧ zeroWindow
 theorem quiet_waits_not : ¬ 0 < queued agreed quiet := by decide +kernel
 
 theorem held_free (now : Nat) : ¬ EcnHeld agreed held now := by
-  rintro ⟨i, x, m, at_, ⟨-, ece, -⟩, -⟩
+  rintro ⟨i, x, m, at_, ⟨⟨-, ece, -⟩, -⟩, -⟩
   have all : ∀ e ∈ held, ∀ x m, e = .received x m → x.seg.header.flags.ece = false := by
     intro e mem x m is; subst is
     simp only [held, quiet, List.cons_append, List.nil_append, List.mem_cons, reduceCtorEq, List.not_mem_nil, or_false, false_or, Entry.received.injEq] at mem
