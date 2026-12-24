@@ -22,6 +22,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.replies_far
   StackAccept.first_excused
   StackAccept.room_no_reason
+  StackAccept.aborted_refused_wrongly
   StackAccept.right_unreachable
 
 #rests_on_foundations
