@@ -9,7 +9,8 @@ use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Recovery, Repair, Resend};
 use crate::conn::{
     COLD_IW, COLD_LIMITED, COLD_RX, CloseReport, Conn, Crossing, DEFAULT_MSS_V4, DEFAULT_MSS_V6,
-    Ecn, Fin, FirstSynAck, Opened, PartialAck, Sack, Scaling, Stamps, State, floored_send_mss,
+    Ecn, EcnState, Fin, FirstSynAck, Opened, PartialAck, Sack, Scaling, Stamps, State,
+    floored_send_mss,
 };
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, le32, lift_seq, lt32, max64, min64, sub0, wire};
 use crate::user::CallError;
@@ -1579,14 +1580,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 // The hold this ECN-Echo starts runs for the current RTO (RFC
                 // 6298 section 5.3): the sample of the same ACK may have ended
                 // a back-off (section 5). An earlier hold is not cut short.
-                let at = self.now.saturating_add(self.rto_ms());
-                let end = if ecn.timer_hold {
-                    max64(ecn.hold_end, at)
-                } else {
-                    at
-                };
-                self.incarnation.ecn.hold_end = end;
-                self.set_retransmit(end);
+                self.hold_for_rto(ecn);
+                self.set_retransmit(self.incarnation.ecn.hold_end);
             }
         } else if (ack == una)
             & (seg.text == 0)
@@ -1717,6 +1712,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
+    /// The hold that an ECN-Echo starts ends one RTO after now, or with the
+    /// hold of `before`, the ECN state ahead of it, if that ends later (RFC
+    /// 3168 section 6.1.2). Returns the time one RTO after now.
+    const fn hold_for_rto(&mut self, before: EcnState) -> u64 {
+        let at = self.now.saturating_add(self.rto_ms());
+        self.incarnation.ecn.hold_end = if before.timer_hold {
+            max64(before.hold_end, at)
+        } else {
+            at
+        };
+        at
+    }
+
     /// RFC 3168 sections 5 and 6.1.2: handles an incoming ECN-Echo ACK.
     /// Reduces `cwnd` and `ssthresh` at most once per window of data; when
     /// `cwnd <= SMSS`, resets the retransmit timer and holds new data until
@@ -1744,15 +1752,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if self.incarnation.congestion.cwnd <= self.incarnation.congestion.mss {
             // Under an earlier hold a FAR deadline is the saturated one, not
             // a stopped timer: it is kept.
-            let held = self.incarnation.ecn.timer_hold;
+            let before = self.incarnation.ecn;
             self.incarnation.ecn.timer_hold = true;
-            let at = self.now.saturating_add(self.rto_ms());
-            self.incarnation.ecn.hold_end = if held {
-                max64(self.incarnation.ecn.hold_end, at)
-            } else {
-                at
-            };
-            if ((self.incarnation.timers.retransmit == FAR) & !held)
+            let at = self.hold_for_rto(before);
+            if ((self.incarnation.timers.retransmit == FAR) & !before.timer_hold)
                 | (at > self.incarnation.timers.retransmit)
             {
                 self.set_retransmit(at);
