@@ -8,7 +8,7 @@ use crate::common::{B_TO_A, F_ACK, F_FIN, F_PSH, F_SYN, ack_of, bytes_of, flags_
 use fictionet_core::Address;
 use fictionet_core::layer::Layer;
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName, TcpSetting, TcpState};
-use fictionet_proto_tcp::segment::{Outgoing, Summary};
+use fictionet_proto_tcp::segment::{Outgoing, Permitted, SackBlock, Summary};
 
 /// The host 0, connected to a peer the test writes.
 struct Run {
@@ -28,6 +28,22 @@ impl Run {
 
     /// A segment of the peer arrives.
     fn peer_sends(&mut self, flags: u8, window: u16, text: &[u8]) {
+        self.peer_sends_with(flags, window, text, Summary::absent());
+    }
+
+    /// An ACK arrives that has a SACK block from `left` to `right`, counted from what it
+    /// acknowledges.
+    fn peer_sacks(&mut self, window: u16, left: u32, right: u32) {
+        let mut options = Summary::absent();
+        options.sack[0] = SackBlock {
+            left: self.ack.wrapping_add(left),
+            right: self.ack.wrapping_add(right),
+        };
+        options.sack_len = 1;
+        self.peer_sends_with(F_ACK, window, &[], options);
+    }
+
+    fn peer_sends_with(&mut self, flags: u8, window: u16, text: &[u8], options: Summary) {
         let out = Outgoing {
             source_port: 80,
             destination_port: 1000,
@@ -36,7 +52,7 @@ impl Run {
             flags,
             window,
             urgent: 0,
-            options: Summary::absent(),
+            options,
         };
         let _ = self.w.arrive(0, &bytes_of(&B_TO_A, &out, text));
         let controls = u32::from(flags & F_SYN != 0) + u32::from(flags & F_FIN != 0);
@@ -68,7 +84,9 @@ impl Run {
         let syn = run.w.send_one(0).expect("the SYN");
         run.ack = seq_of(&syn).wrapping_add(1);
         run.w.now += rtt;
-        run.peer_sends(F_SYN | F_ACK, window, &[]);
+        let mut options = Summary::absent();
+        options.sack_permitted = Permitted::Yes;
+        run.peer_sends_with(F_SYN | F_ACK, window, &[], options);
         let _ = run.all();
         assert_eq!(run.state(), Some(TcpState::Established));
         run
@@ -104,6 +122,37 @@ impl Run {
         assert_eq!(flags_of(sent.last().expect("the FIN")) & F_FIN, F_FIN);
         self.ack = self.ack.wrapping_add(1);
     }
+}
+
+/// The timer expires after a fast retransmit, with the window shut, and a SACK
+/// block arrives before the next segment goes: the first segment goes again and
+/// not the next hole (RFC 6298 5.4; RFC 6675 section 2, `HighRxt` is of the
+/// current recovery).
+#[test]
+fn the_first_segment_goes_again_after_an_expiry_that_follows_a_fast_retransmit() {
+    let mut r = Run::open(0, 4000, &[TcpSetting::Nagle(false)]);
+    r.w.now = 1000;
+    for _ in 0..4 {
+        r.send(100);
+        assert_eq!(r.all().len(), 1);
+    }
+    r.w.now = 1100;
+    for right in [200, 300, 400] {
+        r.peer_sacks(4000, 100, right);
+    }
+    let fast = r.all();
+    assert_eq!(fast.len(), 1);
+    assert_eq!(seq_of(&fast[0]), r.ack);
+    r.w.now = 1500;
+    r.peer_sends(F_ACK, 0, &[]);
+    let _ = r.all();
+    r.w.now = 2500;
+    r.peer_sends(F_ACK, 4000, &[]);
+    r.peer_sacks(4000, 200, 300);
+    let sent = r.all();
+    r.quiet();
+    assert!(!sent.is_empty(), "the timer expired");
+    assert_eq!(seq_of(&sent[0]), r.ack);
 }
 
 /// The user timeout of a connection nothing waits below for.

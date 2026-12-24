@@ -2021,6 +2021,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.sacked.clear();
         self.incarnation.karn.active = false;
         self.incarnation.ecn.timer_hold = false;
+        self.incarnation.send_cold.rxt = self.incarnation.send.una;
         self.incarnation.send_cold.sack_resent = 0;
         self.incarnation.send_cold.sack_dups = 0;
         self.incarnation.send_cold.ep_seg_budget = 0;
