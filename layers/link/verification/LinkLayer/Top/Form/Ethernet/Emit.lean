@@ -77,7 +77,7 @@ theorem linkConfig_deferred_keeps {c₀ : _root_.Link.Calls.Config}
       (h ++ [.deferred (Machines.callTime now)]) :=
     ⟨{ cs with state := q'' },
       { runs := linkConfigRuns_append_normal body.runs (runs_single hstep)
-        kept := hkept'', inv := inv'', solicit_at := body.solicit_at,
+        kept := hkept'', typed := body.typed.event, inv := inv'', solicit_at := body.solicit_at,
         cap_fresh := ⟨body.cap_fresh.1.frame rfl rfl (le_refl _), body.cap_fresh.2⟩,
         quiet := quiet'', ns_late := late'', quiet_next := qnext'' }⟩
   refine ⟨LinkEffect.markDeferred s', [.normal (.deferred N)], ?_,

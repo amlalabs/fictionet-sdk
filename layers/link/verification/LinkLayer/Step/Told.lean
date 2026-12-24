@@ -130,10 +130,7 @@ theorem LinkTold.rows {told : List (Nat × List U8)} {s : ArrayLink} (h : LinkTo
   | @arrive told s now frame answer s_ before ran ih =>
     refine (arrive_heard (toldKeeper _) ⟨before.called.ready.2.1, ih.more (List.subset_append_right _ _)⟩
       (fun arp p data => List.mem_append_left _ ?_) ran).2
-    have shift (i : Nat) : octet (frame.bytes.val.drop 14) i = octet frame.bytes.val (14 + i) := by
-      simp only [octet, List.getElem?_drop]
-    rw [claim, ite_eq_left arp, Option.toList_some, List.mem_singleton]
-    simp only [data, packetClaim, word, shift, List.drop_drop, Nat.reduceAdd]
+    rw [claim_of_arp arp, Option.toList_some, List.mem_singleton, data]
   | other before call ih => exact other_told before.called ih call
 
 end LinkLayerTop

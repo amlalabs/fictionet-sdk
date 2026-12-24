@@ -401,7 +401,7 @@ theorem LinkClockRel.arrive_recovers {c₀ : _root_.Link.Calls.Config}
             · rw [hu]; exact .nil
             · rw [hu]; exact .cons rfl .nil)
         (by rcases post.cases with rfl | ⟨x, rfl⟩ <;> (rw [post.down_nil]; exact .nil))
-        post.inv hsol' hcap' hnowLe hnodef hclean'
+        post.inv hsol' hcap' hnowLe hnodef hclean' (.inr post.typedFrame)
     exact ⟨a, s', es_all, hrun_s, post.cases, Or.inl ⟨{ cs with state := qf }, body'⟩⟩
   · have hnodef : ∀ e ∈ es, ∀ t, e ≠ .deferred t :=
       LinkLayerProgress.no_deferred_of_below_nil (List.flatMap_eq_nil_iff.mp hb)

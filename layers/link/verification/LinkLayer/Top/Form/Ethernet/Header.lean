@@ -88,7 +88,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
         (by rw [inv.clock_eq]; exact (le_max_left _ _).trans le) id
     exact ⟨[ev].map LinkConfigEv.normal,
       ⟨cs, { runs := linkConfigRuns_append_normal body.runs hrun_es
-             kept := hkept', inv := inv, solicit_at := hsol, cap_fresh := ⟨hcap, hfresh⟩,
+             kept := hkept', typed := body.typed.event, inv := inv, solicit_at := hsol, cap_fresh := ⟨hcap, hfresh⟩,
              quiet := hquiet, ns_late := hlate, quiet_next := hqn }⟩,
       linkConfig_at_of_normal_time_eq (cs := cs) (by simp [ev, hte]), hon, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core hkept') (by simp) (by simp)⟩
   cases hhop : rq.next_hop with
@@ -141,7 +141,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
         hcap.frame (by rw [hs'_f]) (congrArg nd.Nd.cache (by rw [hs'_f])) (by rw [hs'_f])
       exact ⟨s', out', [ev].map LinkConfigEv.normal, hwr, hlen', by rw [h14]; exact hdrop, hpad_len,
         ⟨cs, { runs := linkConfigRuns_append_normal body.runs hrun_es
-               kept := hkept', inv := inv', solicit_at := hsol', cap_fresh := ⟨hcap', hfresh⟩,
+               kept := hkept', typed := body.typed.event, inv := inv', solicit_at := hsol', cap_fresh := ⟨hcap', hfresh⟩,
                quiet := by unfold Quiet; rw [show s'.now = s.now by rw [hs'_f]]; exact hquiet,
                ns_late := by unfold NsLate; rw [show s'.now = s.now by rw [hs'_f]]; exact hlate,
                quiet_next := by unfold QuietNext; rw [show s'.now = s.now by rw [hs'_f]]; exact hqn }⟩,
@@ -228,6 +228,9 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
       refine ⟨(esF ++ [ev]).map LinkConfigEv.normal,
         ⟨{ cs with state := qF }, { runs := linkConfigRuns_append_normal body.runs hrun_es
                                     kept := hkept', inv := invF, solicit_at := hsol,
+                                    typed := body.typed.extend fun e there => (List.mem_append.mp there).elim
+                                      (fun first => LinkLayerArp.typedFrame_of_silent (hsilF e first).below_nil)
+                                      fun last => by rw [List.mem_singleton.mp last]; trivial,
                                     cap_fresh := ⟨hcap, hfreshF⟩, quiet := hquietF,
                                     ns_late := hlateF, quiet_next := hqnF }⟩,
         linkConfig_at_of_normal_time_eq (cs := cs) (fun e he => ?_), hon, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core hkept') (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | rfl <;> exact ⟨_, rfl⟩) (by simp)⟩
@@ -334,7 +337,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
           (by rw [inv.clock_eq]; exact (le_max_left _ _).trans le) id
       exact ⟨[ev].map LinkConfigEv.normal,
         ⟨cs, { runs := linkConfigRuns_append_normal body.runs hrun_es
-               kept := hkept', inv := inv, solicit_at := hsol, cap_fresh := ⟨hcap, hfresh⟩,
+               kept := hkept', typed := body.typed.event, inv := inv, solicit_at := hsol, cap_fresh := ⟨hcap, hfresh⟩,
                quiet := hquiet, ns_late := hlate, quiet_next := hqn }⟩,
         linkConfig_at_of_normal_time_eq (cs := cs) (by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]), hon, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core hkept') (by simp) (by simp)⟩
 
@@ -351,7 +354,7 @@ theorem linkConfigRel_header_spec {c₀ : _root_.Link.Calls.Config}
   obtain ⟨prepared, header, stable, frame, coh⟩ :=
     LinkLayerArp.header_from_run_stable s rq (LinkLayerArp.LinkCoherent.of_stateInv related.inv) answer read
   have stillRelated : LinkConfigRel c₀ prepared l h :=
-    ⟨cs, { runs := related.runs, kept := related.kept,
+    ⟨cs, { runs := related.runs, kept := related.kept, typed := related.typed,
            inv := by rw [frame]; exact LinkLayerArp.stateInv_with_hint related.inv _ (by rwa [← frame]),
            solicit_at := by rw [frame]; exact related.solicit_at,
            cap_fresh := by rw [frame]; exact related.cap_fresh,
