@@ -26,7 +26,7 @@ structure TcpTableOf (o : Offsets) (s : Settings) (set : p.Sockets) (g : Program
   unheld : ∀ h, h ∉ g.tcps → g.nm h = none
   tcpPlaces : TcpPlaces s set.tcp
   tcp : ∀ h e, TcpNamed set h e → TcpSocketOf set g h e
-  leaving : ∀ row e, TcpEntryAt set row e → e.state = .Leaving → ∃ x ∈ g.leaving, x.1 = row
+  leaving : ∀ row e, TcpEntryAt set row e → e.state = .Leaving → ∃ x ∈ g.leaving, x.1 = row ∧ LeftRow set.tcp x
   tcpRows : ∀ row e, TcpEntryAt set row e → e.generation.val = g.tcpRows.count row
   over : ∀ {how} h nm, g.over h = some how → g.nm h = some nm → ConnectionNow o s r nm fun _ log => OverAs how log
   shown : ShownReceivable o s g r
@@ -87,7 +87,7 @@ theorem TcpTableOf.same_table {o : Offsets} {s : Settings} {set set' : p.Sockets
       tcp := fun h e ⟨minted, at_, tag⟩ => by
         have old := table.tcp h e ⟨minted, back _ _ at_, tag⟩
         exact ⟨old.named, old.nm, old.listens, old.icmp, old.abandoned, old.options, by rw [epoch]; exact old.room⟩
-      leaving := fun row e at_ => table.leaving row e (back _ _ at_)
+      leaving := fun row e at_ => by simpa only [LeftRow, host] using table.leaving row e (back _ _ at_)
       tcpRows := fun row e at_ => table.tcpRows row e (back _ _ at_)
       over := table.over
       shown := table.shown

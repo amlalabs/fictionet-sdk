@@ -2,7 +2,7 @@ import StackProofs.Effect.Sockets.TcpGiveUp
 import StackProofs.Effect.Sockets.TcpRows
 import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
-import TcpLayer.Top.Join.SettleCount
+import TcpLayer.Top.Join.SettleOthers
 
 /-! # The frame of a poll over the rows and the entries of the TCP table
 
@@ -134,7 +134,7 @@ theorem TcpTablePolled.rows {after : sockets.SocketSet TM UM TE B G C O UE U P R
         exact held.count.trans same
       settled := fun ⟨_, settle, _⟩ same => by
         rw [StackEffect.tcpSockets_rows_eq] at same ⊢
-        exact (TcpTop.settle_keeps_count laws settle).trans same }
+        exact (TcpTop.settle_others laws settle).count.trans same }
   exact frame.polled laws tcpEntries moved rfl
 
 #print axioms TcpRowsFrame.polled

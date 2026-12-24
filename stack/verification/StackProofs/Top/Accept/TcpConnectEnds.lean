@@ -142,102 +142,25 @@ theorem source_for_holdsNow {cx : iface.context.Context} {remote source : addres
           exact List.mem_map.mpr ⟨cidr, hMem, rfl⟩
         · simp only [valueOf, AddressOctets.u128_from_to, hVal]
 
-/-- `active_ends` accepting `(remote, from_)` yields `ConnectsTo` for any nonzero local port matching
-`from_.port` when `drawn = false`. -/
+/-- `active_ends` accepting `(remote, from_)` yields `ConnectsTo` for the port asked for, or for a nonzero one where
+it is to be drawn. -/
 theorem connectsTo_of_active_ends {cx : iface.context.Context} {remote : sockets.Endpoint}
     {from_ : sockets.ListenEndpoint} {source : addresses.Address} {drawn : Bool}
     {slot : Usize} {port : U16}
     (run : sockets.tcp_calls.active_ends cx remote from_ = ok (.Ok (source, drawn)))
-    (hPort : port ≠ 0#u16) (hFixed : drawn = false → port = from_.port) :
+    (chosen : drawn = true → port ≠ 0#u16) (fixed : drawn = false → port = from_.port) :
     ConnectsTo cx.addressing remote from_ (.OpenActive slot source port remote.address remote.port) := by
-  unfold sockets.tcp_calls.active_ends at run
-  have hExtract :
-      (match from_.address with | some a => source = a | none => HoldsNow cx.addressing source) ∧
+  have ends : (match from_.address with | some a => source = a | none => HoldsNow cx.addressing source) ∧
       isV6 source = isV6 remote.address ∧ drawn = decide (from_.port = 0#u16) := by
-    cases hRem : remote.address with
-    | V4 o =>
-      rw [hRem] at run
-      simp only [lift, Std.bind_ok] at run
-      obtain ⟨b, _, run⟩ := Library.bind_ok_inv run
-      split at run
-      · cases Library.ok_inj run
-      · cases hFrom : from_.address with
-        | none =>
-          rw [hFrom] at run
-          obtain ⟨o1, hSf, run⟩ := Library.bind_ok_inv run
-          cases o1 with
-          | none => cases Library.ok_inj run
-          | some a =>
-            obtain ⟨same, hSame, run⟩ := Library.bind_ok_inv run
-            obtain ⟨b1, _, run⟩ := Library.bind_ok_inv run
-            split at run
-            · cases Library.ok_inj run
-            · rename_i hOk
-              obtain ⟨rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj run))
-              have ⟨hHolds, hFam⟩ := source_for_holdsNow hSf
-              exact ⟨hHolds, by rw [hRem]; exact hFam, rfl⟩
-        | some a =>
-          rw [hFrom] at run
-          obtain ⟨b1, _, run⟩ := Library.bind_ok_inv run
-          split at run
-          · cases Library.ok_inj run
-          · obtain ⟨same, hSame, run⟩ := Library.bind_ok_inv run
-            obtain ⟨b2, _, run⟩ := Library.bind_ok_inv run
-            split at run
-            · cases Library.ok_inj run
-            · rename_i hOk
-              obtain ⟨rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj run))
-              have hSameT : same = true := by
-                cases same with
-                | true => rfl
-                | false => exfalso; exact hOk (by simp)
-              have hFam : isV6 source = false := by
-                cases source <;> simp_all [isV6]
-              exact ⟨rfl, by rw [hRem]; exact hFam, rfl⟩
-    | V6 o =>
-      rw [hRem] at run
-      obtain ⟨i, _, run⟩ := Library.bind_ok_inv run
-      split at run
-      · cases Library.ok_inj run
-      · cases hFrom : from_.address with
-        | none =>
-          rw [hFrom] at run
-          obtain ⟨o1, hSf, run⟩ := Library.bind_ok_inv run
-          cases o1 with
-          | none => cases Library.ok_inj run
-          | some a =>
-            obtain ⟨same, hSame, run⟩ := Library.bind_ok_inv run
-            obtain ⟨b1, _, run⟩ := Library.bind_ok_inv run
-            split at run
-            · cases Library.ok_inj run
-            · rename_i hOk
-              obtain ⟨rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj run))
-              have ⟨hHolds, hFam⟩ := source_for_holdsNow hSf
-              exact ⟨hHolds, by rw [hRem]; exact hFam, rfl⟩
-        | some a =>
-          rw [hFrom] at run
-          obtain ⟨b1, _, run⟩ := Library.bind_ok_inv run
-          split at run
-          · cases Library.ok_inj run
-          · obtain ⟨same, hSame, run⟩ := Library.bind_ok_inv run
-            obtain ⟨b2, _, run⟩ := Library.bind_ok_inv run
-            split at run
-            · cases Library.ok_inj run
-            · rename_i hOk
-              obtain ⟨rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj run))
-              have hSameT : same = true := by
-                cases same with
-                | true => rfl
-                | false => exfalso; exact hOk (by simp)
-              have hFam : isV6 source = true := by
-                cases source <;> simp_all [isV6]
-              exact ⟨rfl, by rw [hRem]; exact hFam, rfl⟩
-  obtain ⟨hAddr, hFam, hDrawn⟩ := hExtract
-  refine ⟨slot, source, port, rfl, hAddr, hFam, hPort, ?_⟩
-  intro hNonZero
-  apply hFixed
-  rw [hDrawn]
-  exact decide_eq_false hNonZero
+    have held := @source_for_holdsNow cx
+    simp only [sockets.tcp_calls.active_ends, lift, Std.bind_ok] at run
+    repeat' first | split at run | obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    all_goals grind [isV6]
+  obtain ⟨address, family, rfl⟩ := ends
+  refine ⟨slot, source, port, rfl, address, family, ?_, fun asked => fixed (decide_eq_false asked)⟩
+  by_cases zero : from_.port = 0#u16
+  · exact chosen (decide_eq_true zero)
+  · rwa [fixed (decide_eq_false zero)]
 
 #print axioms draw_port_ne_zero
 #print axioms next_ephemeral_ne_zero

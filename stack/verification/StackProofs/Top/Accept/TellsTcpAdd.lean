@@ -53,7 +53,7 @@ theorem tellsTcp_add_refused (program : ProgramOf o s before g r)
   | Named =>
     have minted := table.tagged.tagged es read row.val entry found state
     exact .inl ⟨⟨entry.tag, row⟩, (program.tcps _).2 ⟨entry, minted, at_, rfl⟩, rfl⟩
-  | Leaving => exact .inr (.inl (program.leaving row entry at_ state))
+  | Leaving => exact .inr (.inl ((program.leaving row entry at_ state).imp fun _ x => ⟨x.1, x.2.1⟩))
   | Free =>
     rcases taken with used | spent
     · exact absurd state used

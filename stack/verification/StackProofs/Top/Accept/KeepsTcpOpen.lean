@@ -27,7 +27,7 @@ theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag
   rw [shown.said] at told_
   obtain ⟨-, _, _, once, -, toldIs, runs⟩ := told_
   exact stands.keeps_listening reached named made shown tells clock rfl (.refl g) stands.program.tcpTable (.refl _ _)
-    minted ran named toldIs once runs
+    stands.reached.tcpLive minted ran named toldIs once runs
 
 theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint)
@@ -51,7 +51,7 @@ theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.ta
   have told_ := tells.1
   rw [shown.said] at told_
   obtain ⟨-, _, _, _, _, once, -, -, toldIs, runs⟩ := told_
-  exact stands.keeps_opened reached named made made.1.within shown tells clock rfl (.refl g)
+  exact stands.keeps_opened reached named made (stands.reached.tcpLive.heldBut_of made made.1.within) made.1.within shown tells clock rfl (.refl g)
     stands.program.tcpTable (.refl _ _) split rfl onRow
     (fun c mem => tcpUnopened_iff.mpr ((first c mem).imp_right (.imp_left fun ⟨_, e, is⟩ => ⟨_, e, rfl, is⟩))) given
     (written _ (here old was) rfl) toldIs once runs

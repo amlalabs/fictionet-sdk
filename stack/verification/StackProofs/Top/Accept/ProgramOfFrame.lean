@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.TcpRows
 import StackProofs.Top.Accept.ProgramOf
 
 /-! # The frame of `ProgramOf`
@@ -199,16 +200,16 @@ theorem GivenOf.after {R MB : Usize} {face : iface.InterfaceOf R MB} {g : Progra
 
 variable {p : PublicProfile}
 
-/-- The two sets have the same entries, the same number of TCP rows, and the same epoch and clock of the TCP
+/-- The two sets have the same entries, TCP rows held by the same connections, and the same epoch and clock of the TCP
 table. -/
 structure SameEntries (set set' : p.Sockets) : Prop where
   tcp : set'.tcp.entries = set.tcp.entries
-  rows : sockets.tcp.TcpSockets.rows p.tcp set'.tcp = sockets.tcp.TcpSockets.rows p.tcp set.tcp
+  rows : TcpLayerTopJoin.HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host set'.tcp.host
   epoch : set'.tcp.epoch = set.tcp.epoch
   now : set'.tcp.now = set.tcp.now
   udp : set'.udp.entries = set.udp.entries
 
-theorem SameEntries.refl (set : p.Sockets) : SameEntries set set := ⟨rfl, rfl, rfl, rfl, rfl⟩
+theorem SameEntries.refl (set : p.Sockets) : SameEntries set set := ⟨rfl, .refl _, rfl, rfl, rfl⟩
 
 /-- A call that leaves the entries of the sockets and the records as they were, with a ledger that says the
 same of the sockets, keeps `ProgramOf`, once the interface's parts hold of the new state. -/
@@ -235,7 +236,9 @@ theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.S
   unheld := by rw [same.tcps, same.nm]; exact before.unheld
   tcpPlaces := by
     obtain ⟨⟨n, rows, count⟩, table, small⟩ := before.tcpPlaces
-    exact ⟨⟨n, entries.rows.trans rows, count⟩, by rw [entries.tcp]; exact table, small⟩
+    rw [StackEffect.tcpSockets_rows_eq] at rows
+    exact ⟨⟨n, (StackEffect.tcpSockets_rows_eq ..).trans (entries.rows.count.trans rows), count⟩,
+      by rw [entries.tcp]; exact table, small⟩
   tcp := by
     intro h e named
     have old := before.tcp h e (by simpa only [TcpNamed, TcpEntryAt, entries.tcp] using named)
@@ -248,9 +251,10 @@ theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.S
         options := by rw [same.options]; exact old.options
         room := by rw [same.room, entries.epoch]; exact old.room }
   leaving := by
-    intro row e at_
+    intro row e at_ left
     rw [same.leaving]
-    exact before.leaving row e (by simpa only [TcpEntryAt, entries.tcp] using at_)
+    obtain ⟨x, mem, is, held⟩ := before.leaving row e (by simpa only [TcpEntryAt, entries.tcp] using at_) left
+    exact ⟨x, mem, is, held.step (opens := fun _ => False) entries.rows.heldBut id⟩
   tcpRows := by
     intro row e at_
     rw [same.tcpRows]

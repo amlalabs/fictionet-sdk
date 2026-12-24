@@ -134,6 +134,13 @@ theorem tcpAcceptCalls_handover {ss : Socks} {listener : sockets.listener.Listen
     | exact absurd rfl state.2
     | simp only [tcpAcceptCalls, row, status, Std.bind_ok, hs, tcpAcceptWay, closed, Bool.false_eq_true, ↓reduceIte]
 
+theorem tcpAcceptCalls_relisten {ss : Socks} {listener : sockets.listener.Listening} {h : sockets.TcpHandle}
+    {st : sockets.tcp.TcpStatus} (row : listener.row = some h)
+    (status : sockets.tcp.TcpSockets.status tcp ss.tcp h = ok (.Ok st)) (closed : st.state = .Closed)
+    (nothing : sockets.listener.SocketSet.nothing_to_hand_over tcp udp ss h = ok true) :
+    tcpAcceptCalls tcp udp ss listener = tcpListenCalls tcp ss.tcp h listener.«local» := by
+  simp only [tcpAcceptCalls, row, status, closed, tcpAcceptWay, nothing, Std.bind_ok, ↓reduceIte]
+
 /-- `accept` makes the host calls `tcpAcceptCalls` names, and changes the TCP table alone. -/
 theorem public_tcp_accept_calls {laws : _} (law : RowsLawful TcpRows) {ss ss' : Socks}
     {listener kept : sockets.listener.Listening}
