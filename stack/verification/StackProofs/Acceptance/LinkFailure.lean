@@ -92,7 +92,7 @@ theorem applied (n : NdState) (cap : Option Nat) (hold t : Nat) (a : _root_.Link
   simp only [NdState.applyNud]
   split
   · exact same _
-  · have acted := act (n.setEntry t a (nudStep (n.cache a) ev).1 false) a (nudStep (n.cache a) ev).2 cap
+  · have acted := act (clock := clock) (n.setEntry t a (nudStep (n.cache a) ev).1 false) a (nudStep (n.cache a) ev).2 cap
     split <;> cases ev <;> exact acted
 
 theorem nud (n : NdState) (c : Config) (t : Nat) (a : _root_.Link.Nd.Ip6) (ev : Event) (router : Option _root_.Link.Nd.Ip6) :
@@ -120,7 +120,7 @@ theorem accepts {c : Config} {n n' : NdState} {t : Nat} {ip : IpFields} {icmp : 
           · exact ends is
         · split at is
           · rw [is]; exact same _
-          · have ended := ends is
+          · have ended := ends (clock := clock) is
             exact ended
     · split at is
       · obtain ⟨-, is⟩ := is
@@ -268,7 +268,7 @@ theorem step_moves {c : Config} {q q' : State} {e : Ev} (step : _root_.Link.Call
     obtain ⟨after, _, -, ⟨-, -, -, rfl⟩ | ⟨-, -, _, -, -, rfl⟩⟩ := step
     · exact .timed after rfl (.same _)
     · refine .timed after rfl ?_
-      show AddsTold _ _ (if _ then _ else _)
+      show AddsTold t _ (if _ then _ else _)
       split
       · exact .same _
       · exact .append (AddsTold.reports _)
