@@ -118,7 +118,7 @@ theorem wholeStep_owed {cfg : HostConfig} {ch : Choices} {q q' : Whole.State} {e
     simp only [owedSentBy, owedMadeBy, List.nil_append, List.append_nil]
     exact List.filter_sublist.map _
   | _ =>
-    simp only [Whole.Step, Whole.Aged] at step
+    simp only [Whole.Step, Whole.Aged, Whole.Queued6] at step
     grind [owedSentBy, owedMadeBy, Whole.State.owe]
 
 theorem hostStep_owed {H : Whole.Hosts} {ch : Choices} {q q' : Whole.State} {ev : Whole.Ev}

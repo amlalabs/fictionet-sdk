@@ -37,7 +37,7 @@ theorem HeldAt.wrong (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h 
   obtain ⟨err, has, code, report, groups, named, -⟩ := said
   have stops := stops6_of_decode (cfg := hostConfigTaking h.host (sty.takenFor6 c₀ now (wire made.val)))
     named has report
-  rcases v6_parameter_routed mem _ _ _ _ _ _ _ _ sty.q now cast made problem err at_.inv at_.entries6
+  rcases v6_parameter_routed mem _ _ _ _ _ _ _ _ sty.q now cast made problem err at_.inv
       (congrArg _ clock.symm) long version addressed has code report groups with ⟨host, owe, told⟩ | ⟨run, full⟩
   swap
   · obtain ⟨-, -, -, -, key, -⟩ := id done
