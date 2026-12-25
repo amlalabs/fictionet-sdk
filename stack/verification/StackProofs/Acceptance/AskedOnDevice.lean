@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.AskedEach
+import StackProofs.Acceptance.WentOut
 
 /-! # The ARP requests that a program saw on the device
 
@@ -18,10 +19,6 @@ namespace StackAccept
 noncomputable section
 
 /-! ## The frames -/
-
-def wentOf : Passed → Option (List U8)
-  | .went frame => some frame
-  | .came _ => none
 
 /-- The address that a frame on the device asks for. -/
 def asksFor (frame : List U8) : Option _root_.Link.Bytes := asksOf (.frame (frame.map _root_.Link.ofWire))
