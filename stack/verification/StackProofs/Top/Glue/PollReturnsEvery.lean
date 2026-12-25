@@ -55,7 +55,7 @@ def PublicAsk.Needs (before : p.State) : PublicAsk p → Prop
 /-- What the tables hold after every call, beside what `PublicReached` says. -/
 structure PublicTablesKept (p : PublicProfile) (state : p.State) : Prop where
   tcp : PublicTcpTableKept p state.sockets.tcp
-  link : LinkLayerTop.LinkCalled state.ifaceState.stack.link
+  link : LinkLayerTop.LinkCalled 4#usize False state.ifaceState.stack.link
 
 theorem PublicNetStart.tablesKept {state : p.State} (start : PublicNetStart p state)
     (reached : PublicReached p state m) : PublicTablesKept p state :=

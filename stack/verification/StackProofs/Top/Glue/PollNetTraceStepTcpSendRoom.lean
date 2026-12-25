@@ -24,7 +24,7 @@ theorem PublicReached.tcp_send_room_calls {p : PublicProfile} {before : p.State}
   have clock := (((StackEffect.Kept.send_room_leaves (tcp := p.tcp) (StackEffect.Kept.TableKept.refl _)).of_run ran)
       (loanReturned answer written)).clock
   have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
-    fun _ _ read => (open_resolution_rows_ringWf reached.tcp read).1
+    fun _ _ read => (open_resolution_rows_ringWf reached.tcp.1 read).1
   cases answer with
   | Err refusal =>
     obtain ⟨host, agree⟩ := tcp_send_room_refused_rows_agree p.storage.tcpLayer p.storage.tcpBuffers rings ran

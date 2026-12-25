@@ -99,14 +99,14 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
 
 /-- Every public call is a sequence of calls on the link. -/
 theorem PublicCall.keeps_linkCalled (call : PublicCall p before after)
-    (called : LinkCalled before.ifaceState.stack.link) : LinkCalled after.ifaceState.stack.link := by
+    (called : LinkCalled 4#usize False before.ifaceState.stack.link) : LinkCalled 4#usize False after.ifaceState.stack.link := by
   obtain ⟨_, step, same⟩ := call.interface_step
   rw [← same]
   exact step.keeps_linkCalled called
 
 /-- Link learns, IP's `unblocked` always returns, and the sockets' does on the tables of a reached state. -/
 theorem PublicAsk.learnNeighbour4_returns {m : PublicModel p} (reached : PublicReached p before m)
-    (called : LinkCalled before.ifaceState.stack.link) (address : U32)
+    (called : LinkCalled 4#usize False before.ifaceState.stack.link) (address : U32)
     (link : Std.Array U8 6#usize) : (PublicAsk.learnNeighbour4 address link : PublicAsk p).Returns before := by
   obtain ⟨told, heard, _⟩ := reached.pollTables.unblocked
   obtain ⟨_, _, learned, _⟩ := called.learned before.ifaceState.stack.last_now address link

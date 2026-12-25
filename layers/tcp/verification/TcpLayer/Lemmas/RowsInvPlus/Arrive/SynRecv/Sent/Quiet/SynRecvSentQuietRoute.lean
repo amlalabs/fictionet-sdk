@@ -316,7 +316,7 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hret : segIn.facts.returnRoute = none)
-    (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (hprep : 0 < s.owed_len.val → OwesReply mem s now)
     (hsent : row.send.iss.val < row.send.max.val)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (pending : row.incarnation.send_cold.crossing ≠ .Awaited)
@@ -472,7 +472,7 @@ theorem synRecv_sent_quiet_route {mem : memory.Memory M Bf Rn Rw Ow}
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨sent, wake, pending⟩ := cond
   have rel := H.toRel
-  have hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) :=
+  have hprep : 0 < s.owed_len.val → OwesReply mem s now :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now rel pos (prepareTotal now H)
   have hgo : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey deviceMtu) :=

@@ -2,17 +2,17 @@ import LinkLayer.Top.Given6
 import LinkLayer.Top.Form.BareIp.Meets
 import LinkLayer.Top.Form.DisabledV6.Pull
 import LinkLayer.Top.Form.Ethernet.Rel
+import LinkLayer.Top.Form.StartTick
 import LinkLayer.Top.Nd.Bridge
 
 /-! # No deadline of Neighbor Discovery has passed
 
-`Ahead c₀ l t`: at every state the rules reach by the history `l`, nothing is overdue at `t`, whatever slack
-the timers have and whatever the device put off, and also when an earlier deadline was missed. It holds at the
-next time after a `prepare` that has nothing to send (`LinkConfigRel.ahead_of_prepare`), also when packets were
-taken from above after it in the same millisecond (`LinkConfigRel.quiet_of_prepare`, then
-`LinkConfigRel.quiet_of_wrap` for each packet, then `LinkConfigRel.ahead_of_quiet`), and at every later time
-up to the one the link asks to be woken at (`LinkConfigRel.ahead_of_wake`). The first and the last ask that the device put
-nothing off at the link's time.
+`Ahead c₀ l t`: at every state the rules reach by the history `l`, nothing is overdue at `t`, whatever slack the
+timers have and whatever the device put off, and also when an earlier deadline was missed. It holds at the next time
+after a `prepare` that has nothing to send (`LinkConfigRel.ahead_of_prepare`), also when packets were taken from
+above after it in the same millisecond (`LinkConfigRel.quiet_of_prepare`, then `LinkConfigRel.quiet_of_wrap` for
+each packet, then `LinkConfigRel.ahead_of_quiet`), and at every time up to the one the link asks to be woken at
+(`LinkConfigRel.ahead_of_wake`). The first and the last ask that the device put nothing off at the link's time.
 
 The link drops an answer for an anycast address that it could not send in its second. The rules then owe it
 for ever, so here no anycast address was asked for (`NoAnycast`). -/
@@ -44,7 +44,7 @@ def NoAnycast (l : List LinkConfigEv) : Prop := ∀ e ∈ l, asksAnycast e = fal
 theorem NoAnycast.own (none_ : NoAnycast l)
     (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs) :
     ∀ o ∈ cs.state.nd.own, o.anycast = false := by
-  suffices all : ∀ p ∈ cs.state.nd.own.map given, p.2 = false from
+  suffices all : ∀ p ∈ cs.state.nd.own.map addressKind, p.2 = false from
     fun o member => all _ (List.mem_map_of_mem member)
   induction runs with
   | nil start => subst start; intro p found; cases found
@@ -54,7 +54,7 @@ theorem NoAnycast.own (none_ : NoAnycast l)
     have requested : ∀ {c : _root_.Link.Calls.Config} {q' : _root_.Link.Calls.State} {time rq own reports},
         _root_.Link.Calls.Step c before.state (.request time rq own reports) q' →
         (∀ b anycast preferred valid, rq = .install b anycast preferred valid → anycast = false) →
-        ∀ p ∈ q'.nd.own.map given, p.2 = false := by
+        ∀ p ∈ q'.nd.own.map addressKind, p.2 = false := by
       intro c q' time rq own reports step plain p found
       rcases given_of_request step found with ⟨b, preferred, valid, eq⟩ | old
       · exact plain _ _ _ _ eq
@@ -65,23 +65,39 @@ theorem NoAnycast.own (none_ : NoAnycast l)
       · obtain ⟨time, rq, own, reports, rfl⟩ := request
         exact requested step.1 (by rintro b anycast preferred valid rfl; exact asked)
       · exact fun p found => before_ p ((owned_of_step step.1
-          fun time rq own reports eq => request ⟨time, rq, own, reports, eq⟩).1 p found)
-    | directAddress4 _ => exact fun p found => before_ p ((owned_of_step step.1 (by simp)).1 p found)
+          fun time rq own reports eq => request ⟨time, rq, own, reports, eq⟩).own.source p found)
+    | directAddress4 _ => exact fun p found => before_ p ((owned_of_step step.1 (by simp)).own.source p found)
     | directRequest6 _ _ _ _ => exact requested step.1 (by rintro b anycast preferred valid rfl; exact asked)
     | directSetIpv4Broadcasts _ | directSetAddress _ => rw [step]; exact before_
     | directLearn4 _ _ _ => rw [step.2]; exact before_
 
 /-- One state of the history speaks for all. -/
-private theorem ahead_of (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
-    (timers : ¬ TimerPassed (effectiveConfig c₀ cs) cs.state.nd t) (answers : ¬ AnswerPassed cs.state.nd t) :
-    Ahead c₀ l t := by
+theorem ahead_of_run (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
+    (ahead : ∀ (slack : Nat) (deferrals : Nat → Option Bool),
+      ¬ ({ cs.state.nd with deferrals } : _root_.Link.Calls.NdState).Overdue
+        { effectiveConfig c₀ cs with timerSlack := slack } t) : Ahead c₀ l t := by
   intro cs' runs' slack deferrals overdue
   obtain ⟨settings, agree⟩ := linkConfigRuns_agree runs runs'
   have same : effectiveConfig c₀ cs' = effectiveConfig c₀ cs := by simp only [effectiveConfig, settings.1, settings.2]
   rw [same] at overdue
   have moved : StateAgree { cs.state with nd := { cs.state.nd with deferrals } }
       { cs'.state with nd := { cs'.state.nd with deferrals } } := { agree with deferrals_eq := rfl }
-  exact (passed_of_overdue_under ((moved.overdue_iff t).mpr overdue)).elim timers answers
+  exact ahead slack deferrals ((moved.overdue_iff t).mpr overdue)
+
+theorem ahead_of (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
+    (timers : ¬ TimerPassed (effectiveConfig c₀ cs) cs.state.nd t) (answers : ¬ AnswerPassed cs.state.nd t) :
+    Ahead c₀ l t :=
+  ahead_of_run runs fun _ _ overdue => (passed_of_overdue_under overdue).elim timers answers
+
+/-- What is ahead for a history is ahead for the one without the ticks a link starts with. -/
+theorem Ahead.left_out {start : List LinkConfigEv} (ahead : Ahead c₀ (start ++ l) t) (ticks : OnlyTicks start)
+    (late : TaughtLate c₀ l) (allowed : (linkConfigRfc c₀).Allowed (start ++ l)) : Ahead c₀ l t := by
+  obtain ⟨cs, runs⟩ := allowed
+  obtain ⟨cs', runs', rfl | ⟨-, -, -, unused, -⟩⟩ := ticks_left_out ticks late runs
+  · exact ahead_of_run runs' (ahead _ runs)
+  · refine ahead_of_run runs' fun slack deferrals => ?_
+    rw [unused]
+    exact start_not_overdue _ deferrals t
 
 /-- With no row's deadline reached, nothing is overdue at the next time. -/
 theorem LinkConfigRel.ahead_of_quiet (rel : LinkConfigRel c₀ s l h) (rows : LinkLayerNdCore.RowsQuiet s)
@@ -144,14 +160,14 @@ theorem LinkConfigRel.ahead_of_prepare {now : U64} (before : LinkConfigRel c₀ 
     Ahead c₀ l' (s'.now.val + 1) :=
   after.ahead_of_quiet (before.quiet_of_prepare run after free) none_
 
-/-- Nothing is overdue at any later time up to the one the link asks to be woken at. -/
+/-- Nothing is overdue at any time up to the one the link asks to be woken at. -/
 theorem LinkConfigRel.ahead_of_wake {w : U64} (rel : LinkConfigRel c₀ s l h) (wakes : linkLayer.wake s = ok w)
     (free : LinkEffect.deferredAt s.deferred s.now = false) (none_ : NoAnycast l)
-    (later : s.now.val < t) (le : w.val = U64.max ∨ t ≤ w.val) : Ahead c₀ l t := by
+    (pos : 0 < t) (le : w.val = U64.max ∨ t ≤ w.val) : Ahead c₀ l t := by
   obtain ⟨cs, body⟩ := rel
   have plain : w = LinkEffect.plainWake s :=
     (Library.ok_inj ((LinkEffect.wake_plain Mem s free).symm.trans wakes)).symm
-  exact ahead_of body.runs (wake_before_timers body.inv plain later le).2
+  exact ahead_of body.runs (wake_before_timers body.inv plain pos le).2
     (no_answer_of_no_anycast (none_.own body.runs))
 
 /-- Without IPv6 nothing is ever overdue. -/
@@ -163,7 +179,7 @@ theorem DisabledV6EthConfigRel.ahead (rel : DisabledV6EthConfigRel c₀ s l h) :
   exact absurd overdue.1 (by change ¬ cs'.state.nd.ipv6Disabled = false; rw [← off]; decide)
 
 /-- On bare IP nothing is ever overdue: no address is tested, and no neighbor asked for. -/
-theorem BareIpConfigRel.ahead (rel : BareIpConfigRel c₀ s l h) : Ahead c₀ l t := by
+theorem BareIpLogRel.ahead {ahead : Prop} (rel : BareIpLogRel ahead c₀ s l h) : Ahead c₀ l t := by
   obtain ⟨cs, body⟩ := rel
   have inv := body.inv
   refine ahead_of body.runs ?_ ?_

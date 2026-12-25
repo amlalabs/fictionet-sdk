@@ -20,13 +20,9 @@ variable {R MB : Usize} {time : Nat} {before after : Stack R MB} {requested : if
 /-- Every event of a configuration passes time or is what one of its calls logs. -/
 theorem ConfigurationLogged.of_call {calls : List ConfigureLinkCall} {event : LinkConfigEv}
     (logged : ConfigurationLogged time before calls link) (here : event ∈ link) :
-    (∃ own, event = .normal own) ∨ ∃ call ∈ calls, call.Logs before.link.broadcasts_capacity.val time event := by
-  obtain ⟨own, asked, -, rfl, logs⟩ := logged
-  rcases List.mem_append.mp here with here | here
-  · obtain ⟨e, -, rfl⟩ := List.mem_map.mp here
-    exact .inl ⟨e, rfl⟩
-  · obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem here
-    exact .inr ⟨_, List.getElem_mem (logs.length_eq ▸ inside), logs.get (logs.length_eq ▸ inside) inside⟩
+    (∃ own, event = .normal own) ∨ ∃ call ∈ calls, call.Logs before.link.broadcasts_capacity.val time event :=
+  logged.each (P := fun event => (∃ own, event = .normal own) ∨ ∃ call ∈ calls, call.Logs _ time event)
+    (fun own _ e here => .inl (linkEvNormal_map_normal own e here)) (fun mem logs => .inr ⟨_, mem, logs⟩) event here
 
 /-- **A broadcast setting** names the broadcasts of the networks asked for, and Link held others. -/
 theorem ConfigurationAdds.broadcasts (adds : ConfigurationAdds time before after requested accepted link ip)
@@ -54,7 +50,7 @@ theorem ConfigurationAdds.broadcasts (adds : ConfigurationAdds time before after
 /-- **An IPv6 request** installs an address asked for that Link did not hold, or withdraws one it held that is left
 out. -/
 theorem ConfigurationAdds.requests6 (adds : ConfigurationAdds time before after requested accepted link ip)
-    (called : LinkLayerTop.LinkCalled before.link) {t : Nat} {request : StackBoundary.AddressRequest}
+    (called : LinkLayerTop.LinkCalled 4#usize False before.link) {t : Nat} {request : StackBoundary.AddressRequest}
     {own : List _root_.Link.Nd.Host.OwnAddress} {reports : List StackBoundary.AddressReport}
     (here : .directRequest6 t request own reports ∈ link) :
     ∃ address, request = readAddressRequest (.Install address false none none) ∧

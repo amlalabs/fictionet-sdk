@@ -8,7 +8,7 @@ import LinkLayer.Top.LeftAlone
 
 `LinkConfigRel.arrive_left`, `DisabledV6EthConfigRel.arrive_left`: a frame that `arrive` leaves alone leaves a
 history that is not finished, whatever the link had to send. On bare IP the link has nothing of its own to send
-(`BareIpConfigRel.nothing_to_prepare`, `BareIpConfigRel.nothing_held_back`), so it leaves no frame alone.
+(`BareIpLogRel.nothing_to_prepare`, `BareIpLogRel.nothing_held_back`), so it leaves no frame alone.
 
 To have a frame to send is not enough for that: a finished history says nothing of Router Solicitations.
 `LinkConfigRel.finished_of_empty` gives the finished history of a link at time 0 with empty tables and nothing
@@ -49,10 +49,10 @@ theorem DisabledV6EthConfigRel.arrive_left (rel : DisabledV6EthConfigRel c₀ s 
   · exact ⟨a, s', es, ran, .inr ⟨done, after, after.not_finished waits⟩⟩
 
 /-- Bare IP: the device's "later" holds back no frame of the link's own. -/
-theorem BareIpConfigRel.nothing_held_back (rel : BareIpConfigRel c₀ s l h) (now : U64) :
+theorem BareIpLogRel.nothing_held_back {ahead : Prop} (rel : BareIpLogRel ahead c₀ s l h) (now : U64) :
     ¬ Machines.Calls.HeldBack linkTakes s now := by
   rintro ⟨s₁, ran, owes⟩
-  obtain ⟨s₂, ran', after⟩ := (bareIpConfig_logsOwn c₀).unblocked rel
+  obtain ⟨s₂, ran', after⟩ := (bareIpLog_logsOwn c₀).unblocked rel
   cases Library.ok_inj (ran.symm.trans ran')
   exact after.nothing_to_prepare now owes
 

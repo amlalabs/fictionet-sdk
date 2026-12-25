@@ -13,21 +13,8 @@ theorem PublicCall.setReceiveLimit_steps {p : PublicProfile} {before : p.State} 
     {limit : Usize} {next : Stack p.R p.MB}
       (ran : Stack.set_receive_limit before.ifaceState.stack limit = ok next) :
     (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran : PublicCall p before
-    (before.withStack next)).StepsSaw model := by
-  have called := StackStep.keeps_linkCalled (.set_receive_limit ran) reached.lower.called
-  unfold Stack.set_receive_limit fictionet_layer_link.Link.set_receive_limit at ran
-  simp only [Std.bind_ok] at ran
-  cases Library.ok_inj ran
-  have lower := reached.lower
-  exact .receiveLimit { reached with
-    lower := { lower with
-      lower := lower.lower
-      ready := ⟨lower.ready.linkDue, lower.ready.linkClock, lower.ready.ipClock⟩
-      sources := { lower.sources with }
-      called
-      held := lower.held.of_same }
-    tcp := reached.tcp
-    udp := { reached.udp with } }
+    (before.withStack next)).StepsSaw model :=
+  .receiveLimit (reached.receiveLimit ran)
 
 #print axioms PublicCall.setReceiveLimit_steps
 

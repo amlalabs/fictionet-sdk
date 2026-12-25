@@ -188,7 +188,7 @@ theorem clean_owedNa_of_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLin
       exfalso
       have hx := hdrop x List.mem_cons_self
       rw [hnm] at hx
-      rcases hx with h | ⟨ha, hr, ht, hnd⟩
+      rcases hx with ⟨⟨-, ha⟩, h | ⟨hr, ht, hnd⟩⟩
       · cases h
       · exact hno ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x,
           hperm.mem_iff.mpr (List.mem_append_left lv List.mem_cons_self),

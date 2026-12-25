@@ -92,7 +92,8 @@ theorem PublicReached.withStation (reached : PublicReached p before model)
       held := reached.lower.held.of_same }
     tcp := reached.tcp
     udp := { reached.udp with }
-    crossed := { reached.crossed with lower := { reached.crossed.lower with lower := publicLower_kept lower } } }
+    crossed := { reached.crossed with lower := { reached.crossed.lower with lower := publicLower_kept lower } }
+    linkLeft := reached.linkLeft.append_log }
 
 /-- A call that makes no call of IP and takes no device may show one event of the Link rule. -/
 theorem station_valid {after : p.State} {address : Std.Array U8 6#usize}

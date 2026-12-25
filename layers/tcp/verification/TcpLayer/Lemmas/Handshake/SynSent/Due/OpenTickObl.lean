@@ -184,7 +184,7 @@ theorem arriveObl_of_open_tick_owed_pos
     (hslot_s : SlotSome mem s slot row)
     (hss_s : row.state = .SynSent) (hsent_s : row.send.iss.val < row.send.max.val)
     (howed_pos : 0 < s.owed_len.val)
-    (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (hprep : 0 < s.owed_len.val → OwesReply mem s now)
     (hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0))
     (hafter_clk : after.clock = eff)
     (heff_clk : eff.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)

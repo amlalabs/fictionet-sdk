@@ -50,8 +50,9 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
         (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed →
       (∃ dropped live1 live2,
         q.nd.owedNa.Perm (dropped ++ (live1 ++ live2)) ∧
-        (∀ x ∈ dropped, q.nd.missedDeadline = true ∨
-          ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+        (∀ x ∈ dropped, (q.nd.assigned x.target = true ∧
+            (q.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+          (q.nd.missedDeadline = true ∨
             (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
               (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
             x.received + 1000 < s.now.val ∧
@@ -81,8 +82,9 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
           (owedArps (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) q'.arp.owed ∧
         (∃ dropped live,
           q'.nd.owedNa.Perm (dropped ++ live) ∧
-          (∀ x ∈ dropped, q'.nd.missedDeadline = true ∨
-            ((q'.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+          (∀ x ∈ dropped, (q'.nd.assigned x.target = true ∧
+              (q'.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+            (q'.nd.missedDeadline = true ∨
               (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
                 (q'.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
               x.received + 1000 < s'.now.val ∧
@@ -210,7 +212,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
                 (by rw [hs1_addr, harps1]; exact harp)
                 ⟨sol :: dropped, live1, live2', hperm1, fun x hx => by
                   rcases List.mem_cons.mp hx with rfl | hx'
-                  · refine Or.inr ⟨hanyc.1, Or.inr ?_, by rw [hs1_now]; omega, ?_⟩
+                  · refine ⟨⟨hrel_out.target_assigned, hanyc.1⟩, Or.inr ⟨Or.inr ?_, by rw [hs1_now]; omega, ?_⟩⟩
                     · rw [← hsrc_eq, hdeq, hcache]; simp [hre_ne]
                     · rw [hs1_now]
                       have hmem : out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
@@ -304,17 +306,18 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
             rw [← hs1_len_eq] at hk1le hk1rem
             have hperm1 : q1.nd.owedNa.Perm (dropped ++ ((live1 ++ [{ sol with replyMac := some (macOf en.link) }]) ++ live2')) := by
               simpa [List.append_assoc] using hperm1_mid
-            have hdrop1 : ∀ x ∈ dropped, q1.nd.missedDeadline = true ∨
-                ((q1.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+            have hdrop1 : ∀ x ∈ dropped, (q1.nd.assigned x.target = true ∧
+                  (q1.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+                (q1.nd.missedDeadline = true ∨
                   (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
                     (q1.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
                   x.received + 1000 < s1.now.val ∧
           ∀ t, s1.now.val ≤ t + 1 → q1.nd.deferrals t = none) := by
               intro x hx
-              rcases hdrop x hx with hm0 | h2
-              · exact Or.inl (hmd1 hm0)
-              · have hq1_def : q1.nd.deferrals = q.nd.deferrals := by rw [hq1_eq]
-                exact Or.inr (by rw [hq1_own, hq1_cache, hq1_def]; exact h2)
+              have hq1_def : q1.nd.deferrals = q.nd.deferrals := by rw [hq1_eq]
+              unfold _root_.Link.Calls.NdState.assigned
+              rw [hq1_own, hq1_cache, hq1_def]
+              exact (hdrop x hx).imp_right (.imp_left hmd1)
             obtain ⟨s', es, q', hs', hruns, hsil, hs'_eq, hq'_eq, hmd', hst', hlen', harp', hnd', hdnf'⟩ :=
               ih s1 q1 k1 (by rw [hq1_clk]; exact hclk) hq1_dis (by rw [hq1_cache]; exact hcache)
                 hs hlen (by rw [hq1_arp, harps1]; exact harp)
@@ -365,8 +368,9 @@ structure ResolveOwedNaRepairSpecPost (c : _root_.Link.Calls.Config) (s : ArrayL
       (owedArps (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) q'.arp.owed
   nd_rel : (∃ dropped live,
       q'.nd.owedNa.Perm (dropped ++ live) ∧
-      (∀ x ∈ dropped, q'.nd.missedDeadline = true ∨
-        ((q'.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+      (∀ x ∈ dropped, (q'.nd.assigned x.target = true ∧
+          (q'.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+        (q'.nd.missedDeadline = true ∨
           (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
             (q'.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
           x.received + 1000 < s'.now.val ∧
@@ -386,8 +390,9 @@ theorem resolve_owed_na_repair_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
       (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed)
     (hnd : ∃ dropped live,
       q.nd.owedNa.Perm (dropped ++ live) ∧
-      (∀ x ∈ dropped, q.nd.missedDeadline = true ∨
-        ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+      (∀ x ∈ dropped, (q.nd.assigned x.target = true ∧
+          (q.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+        (q.nd.missedDeadline = true ∨
           (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
             (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
           x.received + 1000 < s.now.val ∧

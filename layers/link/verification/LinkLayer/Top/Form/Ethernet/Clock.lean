@@ -67,11 +67,11 @@ theorem LinkClockRel.pending_reports_eq {c₀ : _root_.Link.Calls.Config}
 
 /-- Silent RFC clock advancement for `LinkConfigRel` from `s.now` to any
 `targetClock` with `s.now.val ≤ targetClock.val` (via `.tick` and
-`flush_expired_clean`, leaving `h` verbatim). -/
+`flush_expired_clean`, leaving `h` verbatim). The `.tick` is among them, also when no time passes. -/
 theorem LinkConfigRel.tick_to {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {targetClock : U64} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkConfigRel c₀ s l h) (hle : s.now.val ≤ targetClock.val) :
-    ∃ es_tick : List _root_.Link.Calls.Ev, OnlyTime targetClock.val es_tick ∧
+    ∃ es_tick : List _root_.Link.Calls.Ev, (OnlyTime targetClock.val es_tick ∧ .tick targetClock.val ∈ es_tick) ∧
       LinkConfigRel c₀ { s with now := targetClock } (l ++ es_tick.map LinkConfigEv.normal) h := by
   obtain ⟨cs, body⟩ := rel
   let c := effectiveConfig c₀ cs
@@ -95,7 +95,7 @@ theorem LinkConfigRel.tick_to {c₀ : _root_.Link.Calls.Config}
         · exact hcl.2.1 h2
     exact cleanAt_of_not_overdue hinv1 (le_refl _) hm_f
       (by change ¬ cs.state.nd.Overdue c targetClock.val; exact hcl.2.1)
-  obtain ⟨es_all, qf, body', just⟩ :=
+  obtain ⟨es_all, qf, body', all, just⟩ :=
     body.normal_extend (xs := []) (runs_single hstep)
       (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, Machines.Calls.tookBelow])
       (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, Machines.Calls.tookAbove])
@@ -103,13 +103,13 @@ theorem LinkConfigRel.tick_to {c₀ : _root_.Link.Calls.Config}
       (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, Machines.Calls.downs])
       hinv1 body.solicit_at body.cap_fresh.1 hle
       (fun e he _ hc => by simp at he; subst he; cases hc) hclean
-  exact ⟨es_all, fun e he => (just e he).imp_left List.mem_singleton.mp, { cs with state := qf }, by simpa using body'⟩
+  exact ⟨es_all, ⟨fun e he => (just e he).imp_left List.mem_singleton.mp, all _ (List.mem_singleton_self _)⟩, { cs with state := qf }, by simpa using body'⟩
 
 /-- Time passes with no call. -/
 theorem LinkClockRel.later {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
     {targetClock later : U64} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkClockRel c₀ s targetClock l h) (hle : targetClock.val ≤ later.val) :
-    ∃ ticks : List _root_.Link.Calls.Ev, OnlyTime later.val ticks ∧
+    ∃ ticks : List _root_.Link.Calls.Ev, (OnlyTime later.val ticks ∧ .tick later.val ∈ ticks) ∧
       LinkClockRel c₀ s later (l ++ ticks.map LinkConfigEv.normal) h := by
   obtain ⟨cs, body⟩ := rel
   obtain ⟨ticks, just, cs', after⟩ := LinkConfigRel.tick_to ⟨cs, body.at_target⟩ hle
@@ -160,7 +160,7 @@ theorem LinkClockRel.request6_step {c₀ : _root_.Link.Calls.Config}
       LinkClockRel c₀ s' reqNow
         (l ++ es_tick.map LinkConfigEv.normal ++ [.directRequest6 reqNow.val (readAddressRequest rq) own' reports]) h := by
   obtain ⟨cs, body⟩ := rel
-  obtain ⟨es_tick, just, hrel_tick⟩ := LinkConfigRel.tick_to ⟨cs, body.at_target⟩ (by exact hle)
+  obtain ⟨es_tick, ⟨just, -⟩, hrel_tick⟩ := LinkConfigRel.tick_to ⟨cs, body.at_target⟩ (by exact hle)
   have h_eta : ({ { s with now := targetClock } with now := reqNow } : ArrayLink) =
       { s with now := reqNow } := rfl
   rw [h_eta] at hrel_tick
@@ -230,7 +230,7 @@ theorem LinkClockRel.recover_by_advance {c₀ : _root_.Link.Calls.Config}
       LinkConfigRel c₀ s' (l ++ es.map LinkConfigEv.normal) h := by
   obtain ⟨cs, body⟩ := rel
   obtain ⟨-, -, hadv, -⟩ := link_advance_agrees_with_target body.clock_le hreach
-  obtain ⟨es, just, hrel'⟩ := LinkConfigRel.tick_to ⟨cs, body.at_target⟩ (by exact hreach)
+  obtain ⟨es, ⟨just, -⟩, hrel'⟩ := LinkConfigRel.tick_to ⟨cs, body.at_target⟩ (by exact hreach)
   exact ⟨{ s with now := Machines.callNow pollNow }, es, hadv, rfl, just, hrel'⟩
 
 /-- **Supported boundary before recovery:** when `(Machines.callNow pollNow).val < targetClock.val`,
@@ -401,7 +401,7 @@ theorem LinkClockRel.arrive_recovers {c₀ : _root_.Link.Calls.Config}
             · rw [hu]; exact .nil
             · rw [hu]; exact .cons rfl .nil)
         (by rcases post.cases with rfl | ⟨x, rfl⟩ <;> (rw [post.down_nil]; exact .nil))
-        post.inv hsol' hcap' hnowLe hnodef hclean'
+        post.inv hsol' hcap' hnowLe hnodef hclean' (.inr post.typedFrame)
     exact ⟨a, s', es_all, hrun_s, post.cases, Or.inl ⟨{ cs with state := qf }, body'⟩⟩
   · have hnodef : ∀ e ∈ es, ∀ t, e ≠ .deferred t :=
       LinkLayerProgress.no_deferred_of_below_nil (List.flatMap_eq_nil_iff.mp hb)

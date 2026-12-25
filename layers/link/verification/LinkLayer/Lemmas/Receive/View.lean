@@ -887,8 +887,7 @@ theorem set_ipv4_broadcasts_agrees (s next : ArrayLink) (cfg : _root_.Link.Stati
   have hp1Eq : next.ipv4_broadcasts.to_slice = places1 := Result.ok_injective href
   rw [← hp1Eq, Array.val_to_slice] at htake
   rw [hplacesLen] at hblen
-  apply arpBroadcastsAgree_of_read
-  unfold readArpBroadcasts
+  unfold ArpBroadcastsAgree readArpBroadcasts
   rw [htake, hblen]
   dsimp only
   congr 1

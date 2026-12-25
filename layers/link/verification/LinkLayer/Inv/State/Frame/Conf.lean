@@ -223,7 +223,7 @@ theorem ConfFld.frame (f : ConfFld) {c : _root_.Link.Calls.Config} {s s' : Array
     have e0 : s'.ipv4_broadcasts = s.ipv4_broadcasts := ha .ipv4Broadcasts (by decide)
     have e1 : s'.broadcasts_len = s.broadcasts_len := ha .broadcastsLen (by decide)
     simp only [ConfFld.holds] at h ⊢
-    unfold ArpBroadcastsAgree at h ⊢
+    unfold ArpBroadcastsAgree readArpBroadcasts at h ⊢
     simp only [e0, e1]
     exact h
   | keepMsEq =>

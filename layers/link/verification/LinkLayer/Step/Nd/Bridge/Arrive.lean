@@ -346,7 +346,8 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
               inv := inv1
               now_eq := hnow1_val
               clean := hclean1
-              below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
+              below_eq := Or.inl ⟨rfl, rfl⟩
+              typed := .inl ⟨f, _, _, hrec_f, hf_typed⟩ }⟩
         · by_cases hk6 : kind = IPV6
           · rw [ho6 hk6] at hE
             have hdis_f : Link.ipv6_disabled Mem s1 = ok false :=
@@ -385,7 +386,8 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   inv := inv1
                   now_eq := hnow1_val
                   clean := hclean1
-                  below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
+                  below_eq := Or.inl ⟨rfl, rfl⟩
+                  typed := .inl ⟨f, _, _, hrec_f, hf_typed⟩ }⟩
             | some env =>
               obtain ⟨hstart, hlt, hend, -, hsize, hmatch, hkind⟩ := henv_spec
               have hcarries :
@@ -460,6 +462,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     inv := inv_out
                     now_eq := hs_out_now
                     clean := ?_
+                    typed := .inl ⟨f, _, _, hrec_f, hf_typed⟩
                     below_eq := Or.inl ⟨by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_below hsil_t, hbel_d]; rfl,
                         by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_up hsil_t, hup_d]; rfl⟩ }⟩
                 · exact hE0.trans <| hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
@@ -511,6 +514,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                       inv := inv_out
                       now_eq := hs_out_now
                       clean := hcl_out
+                      typed := .inl ⟨f, _, _, hrec_f, hf_typed⟩
                       below_eq := Or.inl ⟨by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_below hsil_t, hbel_d]; rfl,
                           by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_up hsil_t, hup_d]; rfl⟩ }⟩
                   exact hE0.trans <| hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
@@ -543,6 +547,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                       inv := inv_out
                       now_eq := hs_out_now
                       clean := hcl_out
+                      typed := .inl ⟨f, _, _, hrec_f, hf_typed⟩
                       below_eq := Or.inr ⟨rfl, howes_ns, by omega, hctrl_nd,
                           by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_below hsil_t, hbel_nil]; rfl,
                           by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_up hsil_t, hup_d]; rfl⟩ }⟩
@@ -653,6 +658,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                       inv := inv_p
                       now_eq := by rw [hs_p_now]; exact hnow1_val
                       clean := fun hclean => hnow1_val ▸ hcl_pre (hnow1_val.symm ▸ hclean1 hclean)
+                      typed := .inl ⟨f, _, _, hrec_f, hf_typed⟩
                       below_eq := Or.inr ⟨rfl, howes_arp, by rw [hsp_full]; decide, hctrl_arp,
                           by rw [List.flatMap_append, hbel_pre]; rfl,
                           by rw [List.flatMap_append, hup_pre]; rfl⟩ }⟩
@@ -690,6 +696,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                       inv := inv'
                       now_eq := hs'_now
                       clean := ?_
+                      typed := .inl ⟨f, _, _, hrec_f, hf_typed⟩
                       below_eq := Or.inl ⟨by rw [List.flatMap_append, List.flatMap_append, hbel_pre, hbel_a]; rfl,
                           by rw [List.flatMap_append, List.flatMap_append, hup_pre, hup_a]; rfl⟩ }⟩
                   intro hclean
@@ -715,6 +722,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     inv := inv'
                     now_eq := hs'_now
                     clean := ?_
+                    typed := .inl ⟨f, _, _, hrec_f, hf_typed⟩
                     below_eq := Or.inl ⟨by rw [List.flatMap_append, hbel2]; rfl, by rw [List.flatMap_append, hup2]; rfl⟩ }⟩
                 intro hclean
                 have hcl1 := hclean1 hclean

@@ -53,6 +53,18 @@ theorem ColdWildcardLowerCrossed.device_frames {s out : Stack R MB} {dev dev' : 
   | link prepared => rw [linkDeviceFrames_append, still prepared]; rfl
   | ip => rfl
 
+/-- No lower step leaves a frame alone. -/
+theorem ColdWildcardLowerCrossed.no_offered {s out : Stack R MB} {dev dev' : D} {went : iface.Went}
+    {lhe : List PollLinkEv} {ihe : List IpEv} {frames : List (List U8)}
+    (crossed : ColdWildcardLowerCrossed driver now s out dev dev' went lhe ihe frames) :
+    ∀ b, .offered b ∉ lhe := by
+  have prep : ∀ {mid : Stack R MB} {plan lhe ihe}, ColdWildcardLowerPrepared s mid plan lhe ihe →
+      ∀ b, .offered b ∉ lhe := fun p b mem => by cases p <;> simp at mem
+  cases crossed with
+  | nothing p | full p => exact prep p
+  | link p => intro b mem; simp [prep p b] at mem
+  | ip => intro b mem; simp at mem
+
 end Crossed
 
 variable {p : PublicProfile}
@@ -130,6 +142,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
         returned.lower.link.2.extract crossed.alone.linked ip.2.extract }
     crossed.alone frames (fun op here => (linked op here).elim) ⟨ops, trace.device, rfl⟩ limit
     rfl rfl ip.2.extract returned.lower.link.2.extract ⟨le, rfl, returned.linkAt, returned.linkOnTime⟩ ipStamped
+    crossed.no_offered
     ⟨fun sent read => by
       change ipOwedOutputs (m.ipLog ++ ie') = _
       rw [ipOwedOutputs_append, outputs, crossed.sent ready read], crossed.alone.units rfl⟩

@@ -164,7 +164,7 @@ private theorem disabledV6EthConfigBundlePack_of_new_ticks
   obtain ⟨below, above, up, down⟩ := silent_chronology_of_kept_nil (meets.kept recovered)
   obtain ⟨⟨_, invariant⟩, unlimited⟩ := recovered
   have latest := (linkConfigRuns_clock_eq_latest invariant.runs).symm.trans invariant.inv.shadow.clock_eq
-  exact ⟨_, ⟨⟨⟨_, invariant⟩, unlimited⟩, below, above, up, down, latest⟩, onlyTicks_of_start onlyTime invariant.runs⟩
+  exact ⟨_, ⟨⟨⟨_, invariant⟩, unlimited⟩, below, above, up, down, latest⟩, onlyTicks_of_start onlyTime.1 invariant.runs⟩
 
 theorem disabledV6EthConfigBundlePack_of_new
     (config : fictionet_layer_link.memory.Config)

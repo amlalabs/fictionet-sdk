@@ -83,8 +83,9 @@ def OwedFld.holds (f : OwedFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
         (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed
   | .owedNdRel => ∃ dropped live,
         q.nd.owedNa.Perm (dropped ++ live) ∧
-        (∀ x ∈ dropped, q.nd.missedDeadline = true ∨
-          ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+        (∀ x ∈ dropped, (q.nd.assigned x.target = true ∧
+            (q.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+          (q.nd.missedDeadline = true ∨
             (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
               (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
             x.received + 1000 < s.now.val ∧
@@ -196,7 +197,7 @@ theorem OwedFld.frame (f : OwedFld) {c : _root_.Link.Calls.Config} {s s' : Array
     have g4 : q'.nd.missedDeadline = q.nd.missedDeadline := hq .ndMissedDeadline (by decide)
     have g5 : q'.nd.deferrals = q.nd.deferrals := hq .ndDeferrals (by decide)
     simp only [OwedFld.holds] at h ⊢
-    unfold NdNaRel at h ⊢
+    unfold NdNaRel _root_.Link.Calls.NdState.assigned at h ⊢
     simp only [e0, e1, e2, e3, e4, g0, g1, g2, g3, g4, g5]
     exact h
   | owedUpStartLt =>

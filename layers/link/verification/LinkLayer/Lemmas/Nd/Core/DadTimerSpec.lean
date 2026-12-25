@@ -195,9 +195,9 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
             case owedNdRel =>
               obtain ⟨dr, lv, hp, hd, hl⟩ := inv.owed_nd_rel
               refine ⟨dr, lv, hp, fun x hx => ?_, ?_⟩
-              · rcases hd x hx with hmd | ⟨ha, hb, hc⟩
-                · exact Or.inl (hm.mpr (Or.inl hmd))
-                · exact Or.inr ⟨by rw [hany_eq]; exact ha, hb, by rw [hs'_eq]; exact hc⟩
+              · obtain ⟨⟨held, ha⟩, late⟩ := hd x hx
+                exact ⟨⟨hass_mono x.target held, by rw [hany_eq]; exact ha⟩,
+                  late.imp (fun hmd => hm.mpr (Or.inl hmd)) fun ⟨hb, hc⟩ => ⟨hb, by rw [hs'_eq]; exact hc⟩⟩
               · rw [hs'_eq]; dsimp only [s1_pre]
                 refine hl.imp fun out sol hrel => ?_
                 have hany_n : ndNaAnycastOf q'.nd.own sol = ndNaAnycastOf q.nd.own sol := by

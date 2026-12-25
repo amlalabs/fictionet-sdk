@@ -89,7 +89,7 @@ theorem linkConfigBundlePack_of_new_ticks
   have hlat : (linkConfigRfc c₀).latest (es_tick.map LinkConfigEv.normal) =
       (LinkEffect.advancedLink link0 initMs).now.val := by
     rw [← linkConfigRuns_clock_eq_latest body.runs, body.inv.clock_eq]
-  exact ⟨_, ⟨⟨⟨cs, body⟩, hstart.2⟩, hb, ha, hu, hd, hlat⟩, onlyTicks_of_start onlyTime body.runs⟩
+  exact ⟨_, ⟨⟨⟨cs, body⟩, hstart.2⟩, hb, ha, hu, hd, hlat⟩, onlyTicks_of_start onlyTime.1 body.runs⟩
 
 theorem linkConfigBundlePack_of_new
     (config : fictionet_layer_link.memory.Config)

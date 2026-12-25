@@ -104,7 +104,7 @@ structure CloseArrivalInputs
         row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
           (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val
-  prepare_owed : 0 < s.owed_len.val → (Machines.Calls.OwesPrepare (tcpTakes mem) s now ∨ Machines.Calls.HeldBack (tcpTakes mem) s now)
+  prepare_owed : 0 < s.owed_len.val → OwesReply mem s now
   closing : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
     row.state = .Closing → ArriveObl mem laws config key cookieKey deviceMtu s l h now b
   last_ack : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
