@@ -120,6 +120,7 @@ theorem user_timeout_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
         at elapsed until_
       change conn.r2SynMs.val ≤ _ at elapsed
       change _ ≤ _ + conn.r2SynMs.val at until_
+      have := conn.r2SynMs_val
       omega
 
 /-- What holds of the user timeout of every row in the invariant's own reading holds in every reading of the

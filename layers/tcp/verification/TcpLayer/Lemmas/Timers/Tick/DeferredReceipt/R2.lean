@@ -142,6 +142,7 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
       change 4 ≤ (rtoExpiryCount row).val ∧ row.retrans.retry_since.val + conn.r2SynMs.val ≤ now.val
       have hcnt4 : 4 ≤ (rtoExpiryCount row).val := by have := hr2.2.1; omega
       have hel : conn.r2SynMs.val ≤ now.val - row.retrans.retry_since.val := hr2.2.2.2.1
+      have := conn.r2SynMs_val
       exact ⟨hcnt4, by omega⟩
   · have hzwIff := zeroWindowRegime_iff_window_zero hrm hft hntw hiss huna hsyn
     by_cases hr2Far : row.settings.r2_ms = seq.FAR
