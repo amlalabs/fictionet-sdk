@@ -1,0 +1,79 @@
+import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Accept.IpDutiesOnTime
+import StackProofs.Top.Accept.TcpOnClock
+import StackProofs.Top.Glue.PollDeadlineIp
+import StackProofs.Top.Glue.PollNetTraceStepLowerStamped
+
+/-! # The last join: what one call put on record is on the clock
+
+The fields `ip` and `tcp` of `CallShows`, for one call. NOT here: `tcp` at `tcpSendSlice` and `tcpRecvSlice`
+(`tcpByPlace`), which TCP makes on a row by its place, at no time; and the field `link`, whose record leaves
+out the ticks of Link's start (`lowerStamped` has the fact of the model's whole log). -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Machines Machines.Calls
+
+set_option autoImplicit false
+
+namespace StackAccept.CallRan
+
+open StackGlue.Poll StackAcceptJoin
+
+variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {call : PublicCall p before after}
+  {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
+  {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
+
+/-- The text's rules of IP are the model's. -/
+theorem ipRules_eq (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    ipRules s = m.ipRules := by
+  show IpLayerTop.ipNativeRoutedRfc s.ip [] [] [] publicInitialSix = _
+  rw [c.stood.settings.model.ip]
+
+/-- The text's rules of TCP are the model's. -/
+theorem tcpRules_eq (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    tcpRules codeOffsets s = m.tcpRules := by
+  rw [tcpRules_code, c.stood.settings.model.tcp, c.stood.settings.model.tcpKey, c.stood.settings.model.cookieKey, c.stood.settings.model.mtu]
+
+/-- What the call added to the model's logs of Link and IP is on their clock at the time of the step. -/
+theorem lowerStamped (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    ∃ T, callTime T = msOf step.now ∧ Stamped m.linkRules m.linkLog T next.linkLog ∧
+      Stamped m.ipRules m.ipLog T next.ipLog := by
+  cases kind : call.isPoll with
+  | true =>
+    have clock := (c.saw.of_poll kind).2
+    exact ⟨_, callTime_after c.there c.ran.shown, clock.link, clock.ip⟩
+  | false =>
+    exact ⟨_, callTime_before c.stood.with_.reached kind c.ran.shown,
+      c.saw.lowerStamped kind c.ordered.valid.follows c.stood.with_.reached c.there⟩
+
+/-- `CallShows.ip`. -/
+theorem ipOnClock (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    OnClock (ipRules s) r.ipLog (recordsSeen seen items).ipLog (msOf step.now) ∧
+      OnClock (ipDuties s) r.ipLog (recordsSeen seen items).ipLog (msOf step.now) := by
+  obtain ⟨T, time, -, stamped⟩ := c.lowerStamped
+  have grown : next.ipLog = m.ipLog ++ (recordsSeen seen items).ipLog := c.ordered.valid.follows.ipLog
+  have on := onClock_of_stamped time stamped grown
+  have rel := c.there.ipRel.1
+  have base : next.base = m.base := c.ordered.valid.follows.base
+  rw [grown, base] at rel
+  rw [c.stood.with_.records.ipLog, show ipDuties s = withAsked (ipRules s) ipAsked from rfl, c.ipRules_eq]
+  refine ⟨on, ?_, ?_⟩ <;> rw [withAsked_latest]
+  · exact on.at
+  · exact ip_onTime_duties rel on.onTime
+
+/-- `CallShows.tcp`, but for the two calls TCP makes by a row's place. -/
+theorem tcpOnClock (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
+    (timed : call.tcpByPlace = false) :
+    OnClock (tcpRules codeOffsets s) r.tcpLog (recordsSeen seen items).tcpLog
+      (if polls step.call then msOf step.now else g.tcpNow) := by
+  have clock : callTime before.sockets.tcp.now = g.tcpNow := by
+    rw [callTime, ← c.stood.with_.program.tcpNow]
+    exact Nat.min_eq_left (c.stood.tcp.inTime.clock.trans (Nat.min_le_right _ _))
+  exact tcp_onClock codeOffsets c.tcpRules_eq c.saw c.ordered.valid c.there timed c.stood.with_.records.tcpLog items
+    c.ran.shown clock
+
+#print axioms lowerStamped
+#print axioms ipOnClock
+#print axioms tcpOnClock
+
+end StackAccept.CallRan

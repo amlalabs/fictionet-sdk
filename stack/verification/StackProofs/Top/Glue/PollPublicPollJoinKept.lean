@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {T : U64}
+variable {p : PublicProfile} {T : U64} {told : Prop}
 
 /-- IP was not called: it is at the same point, its log is as it was, and no transport gave it a
 unit. -/
@@ -28,12 +28,19 @@ structure PublicBookStill (m next : PublicModel p) : Prop where
 def PublicSentStill (m next : PublicModel p) : Prop := ipOwedOutputs next.ipLog = ipOwedOutputs m.ipLog
 
 theorem PublicPollRan.weaken {a b : p.State} {m : PublicModel p} {d d' : List (PublicDeviceEvent p.D) → Prop}
-    {e e' : PublicModel p → Prop} (ran : PublicPollRan (T := T) p a b m d e) (device : ∀ x, d x → d' x)
+    {e e' : PublicModel p → Prop} (ran : PublicPollRan (T := T) (told := told) p a b m d e) (device : ∀ x, d x → d' x)
     (extra : ∀ next, next.base = m.base → PublicPollAt p b next → e next → e' next) : PublicPollRan
-      (T := T) p a b m d' e' := by
+      (T := T) (told := told) p a b m d' e' := by
   obtain ⟨next, seen, follows, took, frames, bypass, read, over, limit, quiet, timed, at_, here⟩ := ran
   exact ⟨next, seen, follows, device _ took, frames, bypass, read, over, limit, quiet, timed, at_, extra next
     follows.base at_ here⟩
+
+/-- What tells of the step may say less. -/
+theorem PublicPollRan.tells {a b : p.State} {m : PublicModel p} {d : List (PublicDeviceEvent p.D) → Prop}
+    {e : PublicModel p → Prop} {told' : Prop} (ran : PublicPollRan (T := T) (told := told) p a b m d e)
+    (tells : told → told') : PublicPollRan (T := T) (told := told') p a b m d e :=
+  let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, here⟩ := ran
+  ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet.tells tells, timed, there, here⟩
 
 /-- IP sent no message it owed, and no transport gave it a unit. -/
 structure PublicNoneSent (m next : PublicModel p) : Prop where
@@ -42,14 +49,15 @@ structure PublicNoneSent (m next : PublicModel p) : Prop where
 
 /-- The first of two facts at the state where a step returned. -/
 theorem PublicPollRan.first {a b : p.State} {m : PublicModel p} {d : List (PublicDeviceEvent p.D) → Prop}
-    {e e' : PublicModel p → Prop} (ran : PublicPollRan (T := T) p a b m d fun next => e next ∧ e' next) :
-      PublicPollRan (T := T) p a b m d e :=
+    {e e' : PublicModel p → Prop} (ran : PublicPollRan (T := T) (told := told) p a b m d fun next => e next ∧ e' next) :
+      PublicPollRan (T := T) (told := told) p a b m d e :=
   let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, here⟩ := ran
   ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, here.1⟩
 
 /-- The step alone. -/
 theorem PublicPollRan.alone {a b : p.State} {m : PublicModel p} {d : List (PublicDeviceEvent p.D) → Prop}
-    {e : PublicModel p → Prop} (ran : PublicPollRan (T := T) p a b m d e) : PublicPollRan (T := T) p a b m d :=
+    {e : PublicModel p → Prop} (ran : PublicPollRan (T := T) (told := told) p a b m d e) : PublicPollRan (T
+    := T) (told := told) p a b m d :=
   let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, _⟩ := ran
   ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, trivial⟩
 

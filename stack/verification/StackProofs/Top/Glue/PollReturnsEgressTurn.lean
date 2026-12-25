@@ -184,7 +184,7 @@ theorem AtTurn.tcp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver
       obtain ⟨n, count⟩ := stands.reached.pollTables.tcp.count
       rw [StackEffect.tcp_quiet_wake_eq, count, Std.bind_ok, quiet]
       split <;> (rw [Std.bind_ok]; exact ⟨_, rfl⟩)
-  have host := public_egress_done_host done
+  have host := (public_egress_done done).1
   refine ⟨went, next.withTcp table, _, tcp_turn_of_run run done, live.facade host, ?_, udp⟩
   have same : egressLeft b tick (next.withTcp table) = tcpLeft next + udpLeft b tick s := by
     unfold egressLeft tcpLeft udpLeft

@@ -88,13 +88,18 @@ def PublicUdpLawfulSince (p : PublicProfile) : Prop := ∀ m : PublicModel p,
         PublicUdpOn m d (h ++ [.waiting token.val, .deferred (callTime now)])) ∧
     ∀ {u h}, PublicUdpOn m u h → PublicUdpOn m { u with too_big := none } h
 
+/-- A record IP hands up is TCP's only where `heard`. -/
+abbrev TcpHears (heard : Prop) (record : fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Datagram (Slice U8)) (fictionet_interface_datagrams.Errored (Slice U8))) : Prop :=
+  ipUpRouted.protocol record = ok fictionet_layer_tcp.PROTOCOL → heard
+
 /-- The four layers of the joined state `s`, from the model `m` where the step began,
 with what passed between them since, and the events of Link, IP and TCP on the clock `T`. No step that joins the
 transports calls IP's `prepare`, so IP is the one with no packet of its own, and its log sends no owed message. `clock` is what the step has of IP's clock and
-route cache, and of what passed at IP: the ceiling for an arrival or a lower step, the fresh cache for a turn. `H` is
-what passed below Link and above TCP and UDP. -/
+route cache, and of what passed at IP: the ceiling for an arrival or a lower step, the fresh cache for a turn. TCP got a
+record only where `heard`. `H` is what passed below Link and above TCP and UDP. -/
 def PublicJoinedSince (m : PublicModel p) (T : U64) (clock : StackDriven.IpState p.R p.MB → List IpEv → Prop)
-    (s : Joined p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr)
+    (heard : Prop) (s : Joined p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr)
     (H : List (StackEv (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
         fictionet_interface_streams.tcp.TcpError)
@@ -109,9 +114,9 @@ def PublicJoinedSince (m : PublicModel p) (T : U64) (clock : StackDriven.IpState
       (ChainInv linkTakes (ipStill p.R p.MB)
         (LayerTimed (LinkNormalFrom m.base.link.Rel₁ m.linkLog) m.linkRules T m.linkLog m.linkEvents)
         (fun ip h => LayerTimed (PublicIpKept m) m.ipRules T m.ipLog m.ipEvents ip h ∧ clock ip h)))
-    (PairInv ipUpRouted
+    (fun pair h => PairInv ipUpRouted
       (LayerTimed (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
         p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpRules T m.tcpLog m.tcpEvents)
-      (PublicUdpOn m)) s H
+      (PublicUdpOn m) pair h ∧ FromBelow (TcpHears heard) h) s H
 
 end StackGlue.Poll
