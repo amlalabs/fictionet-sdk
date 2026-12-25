@@ -48,7 +48,7 @@ theorem SameWait.waitsClosed {a : Agreed} {log grown : List (Entry M)} (same : S
 private theorem no_segment {e : Entry M} (quiet : NoSegment e) {ev : Event} (event : e.event? = some ev) :
     ev.tx? = none ∧ ev.rx? = none := by
   unfold Entry.event? at event
-  split at event <;> cases event <;> try exact quiet.elim
+  split at event <;> cases event <;> try first | exact quiet.elim | exact ⟨rfl, rfl⟩
   cases ev <;> first | exact quiet.elim | exact ⟨rfl, rfl⟩
 
 private theorem segments_snoc (a : Agreed) (log : List (Entry M)) {e : Entry M} (none_ : NoSegment e) :
