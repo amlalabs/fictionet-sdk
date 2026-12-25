@@ -55,8 +55,8 @@ theorem tcpTopInvPlus_of_rowsAgree
           H.host_queue.deferred_rows_sync ⟨i, row, (hslot i row).mp hs, hst, hcm⟩
         deferred_row_logged := fun i row hs hst hcm =>
           H.host_queue.deferred_row_logged i row ((hslot i row).mp hs) hst hcm
-        deferred_tw_live := fun i row hs hst hcm =>
-          H.host_queue.deferred_tw_live i row ((hslot i row).mp hs) hst hcm
+        deferred_timers := fun i row hs hst hcm =>
+          H.host_queue.deferred_timers i row ((hslot i row).mp hs) hst hcm
         deferred_owed_imp := H.host_queue.deferred_owed_imp
         deferred_mask_bits := H.host_queue.deferred_mask_bits
         deferred_at_far := H.host_queue.deferred_at_far

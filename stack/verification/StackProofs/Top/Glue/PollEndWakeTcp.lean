@@ -351,6 +351,7 @@ theorem tcp_loop_kept {afterFull : Prop} :
     (lower_drain_keeps_last_now_of_step (fun _ _ _ _ _ step => (lower_step_keeps_last_now p.driver now step).1) drain)
   pull := pull_tcp
   pullTurn := pull_tcp
+  textWaits := fun _ over _ here => ⟨.inl over, fun idle => absurd over (Nat.not_le.mpr (here.idle idle))⟩
   quiet := fun {s set _ _} here reads => by
     obtain ⟨tcp, _⟩ := round_reads_tcp reads
     exact ⟨by show TcpDueCovers p set.tcp _; rw [tcp]; exact here.covers,

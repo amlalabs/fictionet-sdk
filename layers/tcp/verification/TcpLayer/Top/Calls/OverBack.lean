@@ -1,4 +1,5 @@
 import TcpLayer.Top.Calls.RowOver
+import TcpLayer.Top.Join.InPlace.HeldTextWaits
 import TcpLayer.Top.Join.Learned
 import TcpLayer.Top.Join.RowsKeptResolution
 
@@ -6,7 +7,7 @@ import TcpLayer.Top.Join.RowsKeptResolution
 
 `OverBack mem before after`: a row with nothing left after the step had nothing left before it. It holds of the calls
 that a stack makes without an arrival or a segment to send: a pull, a lookup that failed, what TCP learned, the MTU of
-the device. -/
+the device, the wait of held text. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopJoin
@@ -66,7 +67,15 @@ theorem OverBack.of_pull (laws : TcpStorageLaws mem) {now : U64} {up}
     (run : (tcpTakes mem).pull before now = ok (up, after)) : OverBack mem before after :=
   .of_rel (.of_pull laws run) fun _ _ _ ⟨_, same⟩ over => by subst same; exact over
 
+theorem OverBack.of_held_text_waits (laws : TcpStorageLaws mem) {now : U64}
+    (run : Tcp.held_text_waits mem before now = ok after) : OverBack mem before after :=
+  .of_rel (held_text_waits_rows laws (R := fun _ old row => RowOver row → RowOver old) (fun _ _ => id)
+    (fun _ _ _ _ first second over => first (second over)) (fun _ row over => by
+      obtain ⟨_, _, _, -, shape, -⟩ := TcpEffect.heldRow_shape (TcpLayerStepClock.effNow before now) row
+      rwa [shape] at over) run) fun _ _ _ back => back
+
 #print axioms OverBack.of_failed
 #print axioms OverBack.of_pull
+#print axioms OverBack.of_held_text_waits
 
 end TcpTop

@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Handshake.Listen.Still
+import TcpLayer.Lemmas.Handshake.Listen.RowReadsMtu
 import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Flags
 import FictionetLayerTcp
@@ -380,25 +382,9 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row1 s0.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce
-        (TcpEffect.rowSynOffer row1 sg) eff deviceMtu = ok (.None, row_ts) := by
-    simp only [TcpEffect.arrive_row_with_mtu_eq]
-    have hng : ¬ (eff > row1.now) := by dsimp only [row1]; intro h; exact Nat.lt_irrefl _ h
-    simp only [hng, ↓reduceIte, bind_ok]
-    have hwk1 : seq.reached row1.timers.wake eff = ok false := hwk_rch
-    rw [hwk1, bind_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-    have hr1_id : ({ row1 with now := row1.now } : conn.Conn Bf Rn) = row1 := rfl
-    rw [hr1_id]
-    have hr1_st : row1.incarnation.state = .Listen := hlis
-    rw [hr1_st]
-    have same : ({ row1 with incarnation.state := .Listen } : conn.Conn Bf Rn) = row1 := by
-      rw [← hr1_st]
-    simp only [hends, bind_ok, same]
-    split
-    · rename_i hz
-      subst hz
-      exact hl_ok
-    · exact hl_ok
+        (TcpEffect.rowSynOffer row1 sg) eff deviceMtu = ok (.None, row_ts) :=
+    TcpLayerListenMtu.listener_row_reads_with_mtu _ _ _ _ row1 s0.key decoded sg bytes net ce eff deviceMtu ends hends
+      hlis hwk_far le_rfl (TcpLayerListenMtu.accepted_still laws (accepted := row') hacc_syn) hl_ok
   have hrep_idem : (if row_ts.reports.pending = true then ok true else ok s0.reports_owed) = ok s0.reports_owed := by
     change (if row'.reports.pending = true then ok true else ok s0.reports_owed) = ok s0.reports_owed
     rw [hr'_rep]; exact hrep_row_idem

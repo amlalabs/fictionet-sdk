@@ -64,7 +64,7 @@ theorem wake_before_time_wait_over (rel : TcpTopRel mem laws config key cookieKe
   have over := exact_.1
   have row_ := wake_row rows rel.host_queue active.1 active.2.1 run
   by_cases putOff : RowPutOff s row
-  · have after := (rel.host_queue.deferred_tw_live at_ row active.1 active.2.1 putOff.1).lt_anchor state exact_
+  · have after := (rel.host_queue.deferred_timers at_ row active.1 active.2.1 putOff.1).closing.lt_anchor state exact_
     have := (row_.2 putOff).1
     omega
   · have := (row_.1 putOff).1

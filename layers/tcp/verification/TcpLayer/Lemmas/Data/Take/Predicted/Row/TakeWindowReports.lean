@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Data.General.Predicted.Spec
 import TcpLayer.Lemmas.Data.General.Predicted.Window
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.WaitedStill
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.UpdateWindow
@@ -179,6 +180,19 @@ theorem owing_reports (c : conn.Conn B E) (u : U64) : (Owing c u).reports = c.re
 theorem tsAfter_reports (x : conn.Conn B E) (st : Option (U32 × U32)) :
     (tsAfter x st).reports = x.reports := by
   rw [tsAfter_frame]
+
+/-- `Owing` and `tsAfter` leave a row `start_wait` leaves alone. -/
+theorem owing_waited {c : conn.Conn B E} (still : TcpEffect.waitedRow c = c) (u : U64) :
+    TcpEffect.waitedRow (Owing c u) = Owing c u := by
+  unfold Owing
+  split
+  · exact TcpLayerTopInv.waitedRow_still still rfl rfl rfl rfl rfl rfl
+  · exact still
+
+theorem tsAfter_waited {x : conn.Conn B E} (still : TcpEffect.waitedRow x = x) (st : Option (U32 × U32)) :
+    TcpEffect.waitedRow (tsAfter x st) = tsAfter x st := by
+  rw [tsAfter_frame]
+  exact TcpLayerTopInv.waitedRow_still still rfl rfl rfl rfl rfl rfl
 
 end reports
 

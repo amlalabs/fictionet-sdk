@@ -11,6 +11,7 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets_settings_at
 public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 public import FictionetStack.Groups.sockets_tcp_ack_delay_ms
+public import FictionetStack.Groups.sockets_tcp_user_timeout_us
 public import FictionetStack.Groups.sockets_tcp_millis_or_far
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -63,7 +64,7 @@ def sockets.tcp.TcpSockets.set_options
     else
       let old ← sockets.tcp.TcpSockets.settings_at TcpMemoryInst self «at»
       let i ← sockets.tcp.ack_delay_ms options.ack_delay
-      let i1 ← sockets.tcp.millis_or_far options.timeout
+      let i1 ← sockets.tcp.user_timeout_us options.timeout
       let i2 ← sockets.tcp.millis_or_far options.keep_alive
       let (s, as_mut_back) ←
         TcpMemoryInst.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut
@@ -89,7 +90,7 @@ def sockets.tcp.TcpSockets.set_options
                       hop_limit := o,
                       tos := options.tos,
                       algorithm := options.congestion_control,
-                      user_timeout_ms := i1,
+                      user_timeout_us := i1,
                       keep_alive_ms := i2
                     }
               })
@@ -110,7 +111,7 @@ def sockets.tcp.TcpSockets.set_options
               hop_limit := o,
               tos := options.tos,
               algorithm := options.congestion_control,
-              user_timeout_ms := i1,
+              user_timeout_us := i1,
               keep_alive_ms := i2
             }
         ok (core.result.Result.Ok (), self1)

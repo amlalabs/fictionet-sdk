@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -368,7 +369,8 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
           exact (hRows.slot_wf at_ row hslot).flight,
         (hRows.slot_wf at_ row hslot).initial_none.of_frame hA_iss (TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native_flight _ _ _ _ row clock mss ws sack seg bytes row.agreed.receive_shift
           v noAck noRst synSet room positive o_rs14 hst after harr).2 (by rw [hA_max]),
-        fun h => by rw [hA_st] at h; cases h⟩
+        .of_four (by rw [hA_st]; trivial),
+        by rw [n_retrans, hA_una, hA_max]; exact (hRows.slot_wf at_ row hslot).deferred_first⟩
       have hus : after.retrans.una_since.val = row.retrans.una_since.val := by rw [n_retrans]
       have hosv : after.outstanding_since.val = row.outstanding_since.val := by rw [n_os]
       have hfrA : finRoom after.send.fin = finRoom row.send.fin := by rw [hA_fin]
@@ -396,7 +398,6 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       rw [hA_tp] at hne ⊢
       obtain ⟨t, h1, h2⟩ := hNB.persist_floor at_ row inc hact hne
       exact ⟨t, by omega, h2⟩
-    persist_at_una := fun _ => Or.inl (by rw [hA_next, hA_una, huna0])
     time_wait_exact := fun hh => by rw [hA_st] at hh; cases hh
     time_wait_only := fun _ => by
       obtain ⟨t1, t2⟩ := hNB.time_wait_only at_ row hslot (by simp [ClosingTimerInactive, hst])
@@ -435,7 +436,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
     fin_queued_ready := fun _ _ _ _ => .inl (Or.inl hA_owes)
     text_kept := .of_ready (Or.inl hA_owes)
-    resend_kept := .of_ready (Or.inl hA_owes)
+    resend_owed := .of_ready (Or.inl hA_owes)
     unsent_progress := fun _ _ _ _ => Or.inl (Or.inl hA_owes)
     pending_reset_tracked := fun _ => hA_owes
     pending_report_pullable := fun hh => absurd hmatchA.no_pending_obl hh

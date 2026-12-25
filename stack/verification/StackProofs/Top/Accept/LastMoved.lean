@@ -1,9 +1,9 @@
 import StackProofs.Acceptance.Late
 
-/-! # The words of the first keep-alive in the text, against TCP's
+/-! # The words of the first keep-alive and of what waits in the text, against TCP's
 
 `lastMoved` of the text is the latest time of a segment sent or received or of a user call, so none is
-after it. The text names a CLOSE call as TCP's rules do (`closeCall_eq`). -/
+after it. The text names a CLOSE call as TCP's rules do (`closeCall_eq`), and so what waits (`waits_in_tcp`). -/
 
 open TcpProtoSpec
 
@@ -58,5 +58,10 @@ theorem user_le_lastMoved {at_ : Nat} {call : TcpProtoSpec.UserCall} (there : .u
 theorem closeCall_eq : (fun e : Entry fictionet_interface_datagrams.IcmpMessage =>
     match e with | .user _ .close => true | _ => false) = Entry.closeCall :=
   funext fun e => by cases e with | user _ call => cases call <;> rfl | _ => rfl
+
+theorem waits_in_tcp {a : Agreed} (waits : Waits a log) : established a (proj log) = true ∧
+    (sndState a (proj log)).una = (sndState a (proj log)).nxt ∧
+      (0 < queued a log ∨ (log.any Entry.closeCall = true ∧ ourFinSeq (proj log) = none)) :=
+  ⟨waits.1, waits.2.1, waits.2.2.imp_right fun fin => ⟨closeCall_eq ▸ fin.1, fin.2⟩⟩
 
 end StackAccept

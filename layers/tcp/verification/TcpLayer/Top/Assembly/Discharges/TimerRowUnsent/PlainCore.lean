@@ -39,7 +39,6 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
 import TcpLayer.Lemmas.Timers.AuxRfc.ValidTraceUntimedSnocCwndReduced
-import TcpLayer.Lemmas.Timers.Burst.Host.BuildHeaderLen
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
@@ -49,8 +48,8 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
-import TcpLayer.Lemmas.Timers.Reset.UnsentResetRel
 import TcpLayer.Lemmas.Timers.Row.Emit.EcnHoldClock
+import TcpLayer.Lemmas.Timers.Row.Emit.SentTimersPast
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowEmitStepResidual
@@ -79,6 +78,7 @@ import TcpLayer.Effect.Tcp.TooLargeChosen
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Lowered
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.Run
 import TcpLayer.Lemmas.Timers.Row.Emit.ChosenRow
+import TcpLayer.Top.Assembly.Discharges.TimerRowUnsent.Segment
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -95,7 +95,7 @@ open TcpLayerTopRowsInvPlus (RowRecords RecordsInv RowsInvPlus TcpTopInvPlus
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val)
-open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len)
+open TcpLayerTopTimersBurstHost (PreparedRowReady)
 open TcpLayerTopTimersRowEmit (ChosenRow)
 open TcpLayerTopTimersSendEndpoint (endpointTraceUntimed_and_noPending_snoc_sent)
 open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitSentTag emitCallsEvs
@@ -198,7 +198,7 @@ theorem plain_unsent_core
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built s'.clock = ok after ∧
       tx.t = s'.clock.val ∧
       List.Forall₂ tcpReading.down (downs ([.down (.request hd.requested), .unsent f] : List LayerEv))
-        ([CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more reason].flatMap
+        ([CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more reason true].flatMap
           (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).down) ∧
       PlainOut mem laws config key cookieKey deviceMtu s'
         { s' with
@@ -207,12 +207,12 @@ theorem plain_unsent_core
           turn := turn', prepared := .Nothing }
         cs (TcpLayerTopTimersTickReads.csAppend cs (slotRecordId at_ row) init inc
           [.entry (.sent tx more)])
-        L (CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more reason)
+        L (CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more reason true)
         s'.clock.val at_ row
         (TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared (TcpLayerTopTimersBurst.planOccupies s'.built.plan)
           after)
         init inc (Inc.appendOwn inc [.entry (.sent tx more)]) tx
-        (.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f)) := by
+        (.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f) true) := by
   let res : RowEmitPlusResidual mem laws config key cookieKey deviceMtu := rowEmitPlusResidual_of_minimal
   have rel' := H'.toRel
   have hslot := C.slot
@@ -220,19 +220,7 @@ theorem plain_unsent_core
   have hfinOk0 := C.finOk
   have hspan0 := C.span
   have hrow_now0 := C.rowNow
-  obtain ⟨tos, _, hsend, htos_div⟩ := C.send
   have hRows := hRowsP.1
-  let out0 : Slice U8 := Slice.from (List.replicate hd.len.val 0#u8)
-    (by rw [List.length_replicate]; scalar_tac)
-  have hout0 : out0.length = hd.len.val := by
-    show out0.val.length = hd.len.val
-    simp [out0]
-  -- the segment's bytes and the row `Conn::sent` leaves, as an emit would put them
-  obtain ⟨out', hwr, hout'_len⟩ := TcpLayerTopTimersRowEmit.write_total_of_ready
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) row s'.built hd.len out0 ready0 (hRows.slot_wf at_ row hslot).send_ring hspan0
-    hout0
   obtain ⟨after, hsent, hcore_after, _⟩ := TcpLayerTopTimersRowEmit.prepared_sent_total_of_slot
     rel' hslot ready0 hspan0 (hRows.flight_wf at_ row hslot)
   have ⟨cnt, hcnt, hat_lt, hr_at⟩ := hslot
@@ -281,9 +269,9 @@ theorem plain_unsent_core
   have hlast_inc : (cs nm).getLast? = some inc := by rw [hcs_nm]; simp
   obtain rfl : inc = inc0 := Option.some.inj (hlast_inc.symm.trans hlast0)
   have hpair_eq : endsToPair row.ends = inc.pair := hrm0.pair_eq ready0.live
-  obtain ⟨seg, hencs, _, hseq, hack, hdlen, hsyn, hfin, _⟩ :=
-    TcpLayerTopTimersRowEmit.row_wire_spec hd at_ row inc.pair out0 out' hRows hslot ready0
-      hspan0 tos hsend htos_div hpair_eq hout'_len hwr
+  -- the segment's bytes, as an emit would put them
+  obtain ⟨out0, out', seg, hout'_len, hwr, hout0, hencs, hseq, hack, hdlen, hsyn, hfin, hdown⟩ :=
+    chosen_segment hRows C hpair_eq
   have hstepP := res.step hR hRowsP hNB hDue hslot hslot_emit hcnt_emit hother_emit
     hs_emit_clk hs_emit_ro hs_emit_ao ready0 hfinOk0 hspan0 hrow_now0 hwr hsent hcore_after
     hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin ⟨h, rel'⟩ C.plan C.selected C.twLive
@@ -309,8 +297,8 @@ theorem plain_unsent_core
       dontFragment := true
       loc := loc
       isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
-  let ev : CallsEv Msg := CallsEv.unsentSeg nm inc.pair tx more reason
-  let queueEv : CallsEv Msg := CallsEv.unsentSeg nm inc.pair tx more (tcpRefusalOf f)
+  let ev : CallsEv Msg := CallsEv.unsentSeg nm inc.pair tx more reason true
+  let queueEv : CallsEv Msg := CallsEv.unsentSeg nm inc.pair tx more (tcpRefusalOf f) true
   set sfx : List (Ev Msg) := [.entry (.sent tx more)]
   set inc2 := Inc.appendOwn inc sfx
   set cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc sfx
@@ -333,10 +321,12 @@ theorem plain_unsent_core
     have unaNext := (hCR_e.slot_wf.connected hft_after).una_le_next
     have nextMax := (hCR_e.slot_wf.connected hft_after).next_le_max
     exact ⟨unaNext, nextMax⟩
-  -- a refused segment that occupied sequence space left SND.NXT past ISS
-  have cursorPast : TcpLayerTopTimersBurst.planOccupies s'.built.plan = true →
-      after.state ≠ .TimeWait → after.send.next ≠ after.send.iss := by
-    intro occupies _ atIss
+  have starts := C.plan.held.2.1 (runsLaw laws) ready0.iss_una
+    ((hRows.slot_wf at_ row hslot).connected ready0.live).una_le_next ready0.next_max
+  -- a refused segment that occupied sequence space left SND.NXT past SND.UNA
+  have moved : TcpLayerTopTimersBurst.planOccupies s'.built.plan = true →
+      after.send.una.val < after.send.next.val := by
+    intro occupies
     obtain ⟨end1, cur⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ _ _ _ _ hsent
     have hz : (0#u64 : U64).val = 0 := rfl
     have occupied : 0 < s'.built.plan.text.val ∨
@@ -346,23 +336,20 @@ theorem plain_unsent_core
       · have positive : (0#u64 : U64).val < s'.built.plan.text.val := of_decide_eq_true text
         exact Or.inl (by omega)
       · exact Or.inr (bne_iff_ne.mp flags)
-    have moved := cur.end_ne.mpr occupied
+    have ends := cur.end_ne.mpr occupied
     have endVal := cur.end_val
     have nextVal := cur.next_val
-    rw [ite_eq_right moved] at nextVal
-    have issEq : after.incarnation.send.iss.val = row.incarnation.send.iss.val :=
-      congrArg UScalar.val hcore_after.send_iss_eq
-    have atIss' : after.incarnation.send.next.val = after.incarnation.send.iss.val :=
-      congrArg UScalar.val atIss
-    rcases ready0.plan_facts.seq_ge_una_or_ka with lower | ⟨_, noText, noFlags, _, _⟩
-    · have differs : end1.val ≠ s'.built.plan.seq.val := fun same => moved (UScalar.eq_of_val_eq same)
-      omega
-    · rcases occupied with text | flags
-      · rw [noText] at text
-        omega
-      · exact flags noFlags
+    rw [ite_eq_right ends] at nextVal
+    have una : after.incarnation.send.una.val = row.incarnation.send.una.val := congrArg UScalar.val cur.una
+    have first := starts occupied
+    have differs : end1.val ≠ s'.built.plan.seq.val := fun same => ends (UScalar.eq_of_val_eq same)
+    change after.incarnation.send.una.val < after.incarnation.send.next.val
+    omega
+  have cursorPast : TcpLayerTopTimersBurst.planOccupies s'.built.plan = true →
+      after.state ≠ .TimeWait → after.send.next ≠ after.send.iss := fun occupies _ atIss =>
+    ((hCR_e.slot_wf.connected hft_after).iss_le_una.trans_lt (moved occupies)).ne' (congrArg UScalar.val atIss)
   have hrm_unsent' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
-      (L ++ [CallsEv.unsentSeg (slotRecordId at_ after) inc.pair tx more reason])
+      (L ++ [CallsEv.unsentSeg (slotRecordId at_ after) inc.pair tx more reason true])
       (slotRecordId at_ after) row' inc2 :=
     rowMatchesInc_unsent_of_emit hrm_emit' sendBounds cursorPast
   have hrm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (L ++ [ev]) nm row' inc2 := by
@@ -401,7 +388,7 @@ theorem plain_unsent_core
     have h := changedDue_unsent_of_emit (occ := TcpLayerTopTimersBurst.planOccupies s'.built.plan)
       (s'' := s'') (refusal := reason)
       (_old := row) hslot_emit hs_emit_clk.symm
-      hft_after hgl_after hrm_emit' hCR_e' hCDue_e' cursorPast
+      hft_after hgl_after hrm_emit' hCR_e' hCDue_e' moved
     simpa only [hrec_id_after] using h
   have hci := rel'.clock_inv
   have hq := rel'.host_queue
@@ -832,13 +819,14 @@ theorem plain_unsent_core
               (row.cold_mask.val &&& conn.COLD_DEFERRED.val) from hcore.deferred_bit_eq] at hbit
           exact List.mem_append_left _ (hq.deferred_row_logged at_ row hslot hlive0 hbit)
         · exact List.mem_append_left _ (hq.deferred_row_logged j r0 hs_old hst0 hbit)
-      deferred_tw_live := fun j r0 hs0 hst0 hbit => by
+      deferred_timers := fun j r0 hs0 hst0 hbit => by
         rcases slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, hs_old⟩
         · subst j; subst r0
           rw [show (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
               (row.cold_mask.val &&& conn.COLD_DEFERRED.val) from hcore.deferred_bit_eq] at hbit
-          exact hcore.deferredTwLive (hq.deferred_tw_live at_ row hslot hlive0 hbit)
-        · deferred_tw (hq.deferred_tw_live j r0 hs_old hst0 hbit)
+          exact ((hcore_after.timersPast hsent ready0 starts hci.clock_lt_far (C.twLive row hslot)).frame (row' := row') rfl rfl rfl).mono
+            (hq.put_off_le hci hslot hlive0 hbit)
+        · deferred_tw (hq.deferred_timers j r0 hs_old hst0 hbit)
       deferred_owed_imp := hq.deferred_owed_imp
       deferred_mask_bits := hq.deferred_mask_bits
       deferred_at_far := hq.deferred_at_far
@@ -886,28 +874,7 @@ theorem plain_unsent_core
     simp only [downs, List.filterMap_cons, List.filterMap_nil, Machines.Calls.Ev.asDown,
       List.flatMap_cons, List.flatMap_nil, List.append_nil,
       tcpHostForm, HostCalls.form, CallsEv.down, ev]
-    refine List.Forall₂.cons ?_ List.Forall₂.nil
-    have hbh := build_header_and_len _ _ _ _ row s'.built.plan s'.built
-      ready0.cold_tx_sound ready0.tx_ok ready0.built_ok
-    have hcast_le : (UScalar.cast UScalarTy.Usize s'.built.plan.text).val ≤
-        s'.built.plan.text.val := by
-      rw [UScalar.cast_val_eq]; exact Nat.mod_le _ _
-    have hlen_le4 : hd.len.val ≤ 4294967295 := by
-      have := ready0.len_eq; have := hbh.1; have := hbh.2.2.1; omega
-    obtain ⟨hrq_src, hrq_dst, hrq_proto, hrq_tos, hrq_hop, hrq_df, hrq_pay⟩ :=
-      TcpLayerTopTimersReset.send_of_owed_fields
-        ⟨row.ends, 0#u32, 0#u32, 0#u8, 0#u16, tos, row.settings.hop_limit, false, 0#u32, 0#u32⟩
-        hd.len hlen_le4 hd.requested hsend
-    simp only [tcpReading]
-    refine ⟨?_, ?_, hrq_proto, ?_, ?_, ?_, rfl, ?_⟩
-    · rw [hrq_src, ← hpair_eq]; dsimp only [endsToPair]; cases row.ends.network <;> rfl
-    · rw [hrq_dst, ← hpair_eq]; dsimp only [endsToPair]; cases row.ends.network <;> rfl
-    · exact hrq_df
-    · rw [hrq_tos, htos_div]; rfl
-    · intro v hv
-      have hv' : row.settings.hop_limit = some v := hrq_hop.symm.trans hv
-      simp only [more, rowSendMore, hv']
-    · rw [hrq_pay, ← hout'_len]; simp [tx, tcpOcts]
+    exact List.Forall₂.cons hdown List.Forall₂.nil
   exact ⟨after, tx, more, hsent, rfl, downOk,
     { reads := hR', rows := hRows'', records := hRec'', notBefore := hNB'', due := hDue''
       clock := hClk'', queue := hQ'', step := hStep, matched := hrm', owns := howned

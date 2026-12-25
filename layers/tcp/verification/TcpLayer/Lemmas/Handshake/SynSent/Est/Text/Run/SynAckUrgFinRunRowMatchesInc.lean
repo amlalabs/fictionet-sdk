@@ -162,7 +162,7 @@ theorem synAck_plainPast_after
     hacked
   set Y := { acked with
       incarnation := { acked.incarnation with
-        ack_owed := true, timers := TcpEffect.waitTimers acked },
+        ack_owed := true },
       changed := true }
     with hY
   obtain ⟨e0, hshape⟩ := TcpLayerTopHandshakeSynSentEstRow.offer_window_shape bR bM eR eM _ _ hoffered
@@ -480,7 +480,7 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
     hacked
   set Y := { acked with
       incarnation := { acked.incarnation with
-        ack_owed := true, timers := TcpEffect.waitTimers acked },
+        ack_owed := true },
       changed := true }
     with hY
   obtain ⟨e0, hshape⟩ := TcpLayerTopHandshakeSynSentEstRow.offer_window_shape bR bM eR eM _ _ hoffered

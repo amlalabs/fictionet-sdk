@@ -6,6 +6,7 @@ import TcpLayer.Lemmas.Close.Arrive.TimeWait.FinishReset
 import TcpLayer.Lemmas.Close.Arrive.TimeWait.FinishStay
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Classify.TwBranchClassify
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.WaitedStill
 
 /-! # The retained TIME-WAIT donor processes the arrival itself
 
@@ -117,7 +118,7 @@ theorem retained_time_wait_taken
   have hW_le := (hwf0.connected h4t).window_limit
   have hshift_wnd := (hwf0.connected h4t).window_fits_shift
   have hedge_lim := (hwf0.connected h4t).edge_lt_limit
-  obtain ⟨huna_max, -, -, hka_far, hidle_eq, hrecv_fin, -, hiss_lt_una, -⟩ :=
+  obtain ⟨huna_max, nextUna, noText, hka_far, hidle_eq, hrecv_fin, -, hiss_lt_una, finAt, finSent, -, finAcked⟩ :=
     timeWait_send_facts hR hRows hNb hact htw
   have hnss : row.state ≠ .SynSent := by rw [htw]; exact conn.State.noConfusion
   obtain ⟨receive, hreceive, _, hreceiveDone, _, _, _, hsent, _⟩ := hrmi.rcv_sync h4t hnss
@@ -249,6 +250,11 @@ theorem retained_time_wait_taken
       · exact (hrep_sound_i hp).symm
     rw [hrep_stay] at harr0
     exact harr0
+  -- Nothing is left to send, so no wait starts.
+  have staySlot : ∀ {x : Rx}, TwStayRel deviceMtu row c' now1 inc x →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some c') := fun stays => by
+    rw [hget_fi, waitedRow_sent (by rw [stays.send_buf]; exact noText) (stays.send_fin.trans finSent)
+      (by rw [stays.send_next, nextUna]; exact finAcked)]
   cases discarded : TcpLayerTier1.timeWaitDonorDiscards row2 seg offers
   · -- The ordinary TIME-WAIT receive.
     obtain ⟨x, hxt, hxb, hxarr, hnsyn, hrecv_ok, hag_ok, ⟨rs, hrs, hq, hdone⟩,
@@ -314,7 +320,7 @@ theorem retained_time_wait_taken
     rcases hstay_or_rst with ⟨hact_stay, hstay⟩ | ⟨hact_rst, hrst⟩
     · exact finish_tw_stay mem laws config key now b hrel hR hRows hNb hDue hact hcs_eq htw
         huna_max hiss_lt hclk_le hnow1_clk hb_eq haddr hnet hbytes hrem_a.symm hloc_a.symm hloc_port hrem_port
-        hnet_pair (stayRun hstay.reports) hcnt_f hget_fi hget_fne hxt hxb hxarr hnsyn hact_stay hrecv_ok
+        hnet_pair (stayRun hstay.reports) hcnt_f (staySlot hstay) hget_fne hxt hxb hxarr hnsyn hact_stay hrecv_ok
         offerDropped offerOwn challenge hag_ok hrs hq hdone hstay (hports x hxs)
         (by rw [hxt]; exact htw_lt) h2g.crossing_settled (hopen c' x now1 hstay) (ingress x hxarr)
     · have hrep_rst : (if c'.reports.pending = true then true else s.reports_owed) = true := by
@@ -323,12 +329,14 @@ theorem retained_time_wait_taken
           ok (.Done, { s with clock := now1, rows := rows_final, reports_owed := true }) := by
         rw [hrep_rst] at harr0
         exact harr0
+      have resetSlot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some c') := by
+        rw [hget_fi, TcpEffect.waitedRow_idle (by rw [hrst.send_buf]) (TcpEffect.finUnsent_none c' hrst.send_fin)]
       have ownOffer : x.d.timestampOffer =
           tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened :=
         offerOwn (by rw [dropRead, hact_rst]; simp)
       exact finish_tw_reset mem laws config key now b hrel hR hRows hNb hDue hact hcs_eq htw
         huna_max hiss_lt hclk_le hnow1_clk hb_eq haddr hnet hbytes hrem_a.symm hloc_a.symm hloc_port hrem_port
-        hnet_pair harr hcnt_f hget_fi hget_fne hxt hxb hxarr hact_rst hrecv_ok ownOffer challenge hag_ok hrs hdone hrst
+        hnet_pair harr hcnt_f resetSlot hget_fne hxt hxb hxarr hact_rst hrecv_ok ownOffer challenge hag_ok hrs hdone hrst
         (hports x hxs) (by rw [hxt]; exact htw_lt) (ingress x hxarr)
   · -- The donor discards the SYN and the row stays as its wake check left it.
     obtain rfl : c' = row2 := quiet discarded
@@ -412,7 +420,7 @@ theorem retained_time_wait_taken
     have openFacts : TwStayOpen row c' inc x := hopen c' x now1 stays
     exact finish_tw_stay mem laws config key now b hrel hR hRows hNb hDue hact hcs_eq htw
       huna_max hiss_lt hclk_le hnow1_clk hb_eq haddr hnet hbytes hrem_a.symm hloc_a.symm
-      hloc_port hrem_port hnet_pair (stayRun stays.reports) hcnt_f hget_fi hget_fne hxt hxb hxarr
+      hloc_port hrem_port hnet_pair (stayRun stays.reports) hcnt_f (staySlot stays) hget_fne hxt hxb hxarr
       (.inr notProcess) (.inl silent) hrecv_ok
       (fun _ => offered.trans (hostOffer xSynSet))
       (fun kept => by rw [dropped] at kept; cases kept)

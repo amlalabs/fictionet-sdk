@@ -11,6 +11,7 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -51,7 +52,7 @@ reached), releases an ECN timer hold (timer reached with `send.una = send.max`:
 `timers.ack := FAR`), stops a reached persist timer, and settles `timers.wake`.
 * `rmi_tick_tail`, `rmi_wake_set`: `RowMatchesInc` across the tail and across a new
   `timers.wake`;
-* `tick_ack_cases`, `ite_eq_cases`: the tail's two `if`s as disjunctions;
+* `tick_ack_cases`: the delayed-ACK step as a disjunction;
 * `slotInv_ecn_hold_clear`: `SlotInv` across the ECN timer-hold release (with the
   wake settled again);
 * `slotInv_tick_tail`: `SlotInv` across the tail.
@@ -132,13 +133,6 @@ theorem tick_ack_cases {Bf Rn : Type} {row : conn.Conn Bf Rn} {now : U64}
     exact Or.inl ⟨hc.1, hc.2, h⟩
   · exact Or.inr h
 
-/-- An `if` choosing between two values of one variable, as a disjunction. -/
-theorem ite_eq_cases {c : Prop} {inst : Decidable c} {x y z : U64}
-    (h : @ite _ c inst (x = y) (x = z)) : x = y ∨ x = z := by
-  split at h
-  · exact Or.inl h
-  · exact Or.inr h
-
 /-- `RowMatchesInc` across the tick tail, with the delayed-ACK step as in
 `tick_ack_cases`. When the delayed-ACK timer fires on a row that owed no ACK, the row
 (outside SYN-SENT) holds a positive count of segments not yet acknowledged
@@ -190,7 +184,7 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hack : (row.timers.ack.val ≤ now.val ∧ row.timers.ack.val < seq.FAR.val ∧
         ack_owed' = true ∧ ack_t' = seq.FAR) ∨
       (ack_owed' = row.ack_owed ∧ ack_t' = row.timers.ack))
-    (hpers : persist_t' = seq.FAR ∨ persist_t' = row.timers.persist)
+    (hpers : (persist_t' = seq.FAR ∧ TcpLayerNothingLeft.Stopped row) ∨ persist_t' = row.timers.persist)
     (hwake : wake_t'.val = min row.timers.retransmit.val
       (min ack_t'.val (min row.timers.time_wait.val (min persist_t'.val row.timers.idle.val)))) :
     SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i
@@ -204,26 +198,7 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         conn.Conn Bf Rn) := Or.inl howes
   have hfr := h.slot_wf.connected
   exact
-    { row_now_le := h.row_now_le
-      row_ecn_hold_clock := h.row_ecn_hold_clock
-      row_fresh_isn := h.row_fresh_isn
-      reports_owed_sound := h.reports_owed_sound
-      advice_owed_sound := h.advice_owed_sound
-      cold_mask_sound := h.cold_mask_sound
-      live_no_reset := h.live_no_reset
-      live_no_close_report := h.live_no_close_report
-      est_fin_none := h.est_fin_none
-      est_recv_fin := h.est_recv_fin
-      closed_fin_none := h.closed_fin_none
-      iss_lt := h.iss_lt
-      rx_shift_eq := h.rx_shift_eq
-      retrans_limits_wf := h.retrans_limits_wf
-      next_rtt_default := h.next_rtt_default
-      syn_una_iss_sync := h.syn_una_iss_sync
-      ts_offset_sync := h.ts_offset_sync
-      receive_shift_sync := h.receive_shift_sync
-      pre_sync_clean := h.pre_sync_clean
-      send_max_le_buf := h.send_max_le_buf
+    { h with
       slot_wf := { h.slot_wf with
           closed := fun hc => absurd hc (ne_closed_of_ft hft)
           listener := fun hl => absurd hl (ne_listen_of_ft hft)
@@ -236,19 +211,14 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (activeAt_back' h ha rfl rfl)
       rto_floor := fun inc ha => h.rto_floor inc (activeAt_back' h ha rfl rfl)
       persist_floor := fun inc ha hne => by
-        rcases hpers with rfl | rfl
+        rcases hpers with ⟨rfl, _⟩ | rfl
         · exact (hne rfl).elim
         · exact h.persist_floor inc (activeAt_back' h ha rfl rfl) hne
       persist_at_una := fun inc ha hne => by
-        rcases hpers with rfl | rfl
+        rcases hpers with ⟨rfl, _⟩ | rfl
         · exact (hne rfl).elim
         · exact h.persist_at_una inc (activeAt_back' h ha rfl rfl) hne
       time_wait_exact := fun inc ha => h.time_wait_exact inc (activeAt_back' h ha rfl rfl)
-      time_wait_only := h.time_wait_only
-      user_timeout_valid := h.user_timeout_valid
-      idle_positive_and_eligible := h.idle_positive_and_eligible
-      idle_deadlines_exact := h.idle_deadlines_exact
-      rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := hwake
       owed_conn_replies := fun _ _ _ => Or.inl hrd
       active_open_syn_due := fun _ _ _ _ => Or.inl hrd
@@ -263,12 +233,17 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       unacked_retransmit_armed := fun inc ha hlt =>
         h.unacked_retransmit_armed inc (activeAt_back' h ha rfl rfl) hlt
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl hrd, fun _ => Or.inl hrd⟩
+      window_waits := fun inc ha => by
+        have live := activeAt_back' h ha rfl rfl
+        rcases hpers with ⟨far, stopped⟩ | rfl
+        · exact (h.window_waits inc live).unwaited (TcpLayerNothingLeft.not_dataWaits live.2.2 hft (hfr hft) stopped)
+            (persist := .inl far)
+        · exact (h.window_waits inc live).of_frame id
       fin_queued_progress := fun _ _ _ => Or.inl hrd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl hrd
       text_kept := fun _ _ => .of_ready hrd
-      resend_kept := fun _ _ => .of_ready hrd
+      resend_kept := fun inc ha => (h.resend_kept inc (activeAt_back' h ha rfl rfl)).of_frame fun _ => hrd
       unsent_progress := fun _ _ _ _ _ _ => Or.inl hrd
-      pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (activeAt_back' h ha rfl rfl) }
 
 end
@@ -277,7 +252,6 @@ end
 #print axioms rmi_wake_set
 #print axioms rmi_tick_tail_of
 #print axioms tick_ack_cases
-#print axioms ite_eq_cases
 #print axioms slotInv_tick_tail
 
 end TcpLayerTopTimersTickCalmTail

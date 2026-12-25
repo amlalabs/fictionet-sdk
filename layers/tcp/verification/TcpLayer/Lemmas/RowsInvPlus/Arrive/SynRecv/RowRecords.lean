@@ -77,7 +77,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 /-! # The processed SYN-RECEIVED row's records: the run as the ACK stage reads it
 
 `synRecvGo_ctx`: from the premises of
-`TcpLayerTopRowsInvPlusArriveSynRecvJoin.SynRecvGoRowRecords`, the facts every
+`TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.GoRowRecords`, the facts every
 `TcpLayerTopHandshakeSynRecvGoMatch` / `TcpLayerTopHandshakeSynRecvGoRecords` lemma takes about
 the row after its clock step `{ row with now := eff }` (as `synRecvGoStep` derives them):
 the segment has no SYN or an old one (`TcpLayerOldSyn.PastSyn`), the row is well formed, the receive

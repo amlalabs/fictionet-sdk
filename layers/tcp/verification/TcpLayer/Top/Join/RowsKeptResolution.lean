@@ -17,33 +17,53 @@ namespace TcpLayerTopJoin
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {origin before after : Tcp M Bf Rn Rw Ow}
 
+/-- A failed lookup writes the rows that waited for it, and no other. -/
+theorem RowsRel.of_failed_rows {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop} (laws : TcpStorageLaws mem)
+    {count : Usize} {now token : U64} (written : ∀ row, R row
+      (if token ≠ 0#u64 ∧ row.incarnation.wait_v6 = token then TcpEffect.failedResolutionRow row else row))
+    (countRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok count)
+    (run : (tcpTakes mem).LayerInst.failed_v6 before now token = ok after) : RowsRel mem (fun _ => R) before after := by
+  by_cases zero : token = 0#u64
+  · subst zero
+    obtain rfl := Library.ok_inj ((TcpEffect.failed_v6_zero mem before now).symm.trans run)
+    exact .of_rows (fun _ row => by simpa using written row) rfl
+  obtain ⟨next, native, _, counted, _, reads⟩ :=
+    TcpEffect.failed_v6_effect mem laws.rows before now zero countRead
+  obtain rfl := Library.ok_inj (native.symm.trans run)
+  have slots := failed_slots (token := token) laws.rows (counted.trans countRead.symm) reads
+  have written (row : conn.Conn Bf Rn) : R row (TcpEffect.failIfWaiting token row) := by
+    simpa only [ne_eq, zero, not_false_eq_true, true_and] using written row
+  refine ⟨fun i row slot => ?_, fun i old slot => ⟨_, (slots i _).mpr ⟨old, slot, rfl⟩, written old⟩,
+    counted.trans countRead.symm⟩
+  obtain ⟨old, prior, rfl⟩ := (slots i row).mp slot
+  exact ⟨old, prior, written old⟩
+
 /-- A failed lookup leaves each row with whoever held it, and ends the waits for it alone. -/
 theorem RowsRel.of_failed (laws : TcpStorageLaws mem) {count : Usize} {now token : U64}
     (countRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok count)
     (run : (tcpTakes mem).LayerInst.failed_v6 before now token = ok after) :
     RowsRel mem (fun _ old row => HeldFront old row ∧ row.incarnation.wait_v6 =
-      if old.incarnation.wait_v6 = token then 0#u64 else old.incarnation.wait_v6) before after := by
-  by_cases zero : token = 0#u64
-  · subst zero
-    obtain rfl := Library.ok_inj ((TcpEffect.failed_v6_zero mem before now).symm.trans run)
-    have same : ∀ row : conn.Conn Bf Rn, HeldFront row row ∧ row.incarnation.wait_v6 =
-        if row.incarnation.wait_v6 = 0#u64 then 0#u64 else row.incarnation.wait_v6 := fun row =>
-      ⟨.refl row, by split <;> simp only [*]⟩
-    exact ⟨fun _ row slot => ⟨row, slot, same row⟩, fun _ row slot => ⟨row, slot, same row⟩, rfl⟩
-  obtain ⟨next, native, _, counted, _, reads⟩ :=
-    TcpEffect.failed_v6_effect mem laws.rows before now zero countRead
-  obtain rfl := Library.ok_inj (native.symm.trans run)
-  have slots := failed_slots (token := token) laws.rows (counted.trans countRead.symm) reads
-  have same : ∀ row : conn.Conn Bf Rn, HeldFront row (TcpEffect.failIfWaiting token row) ∧
-      (TcpEffect.failIfWaiting token row).incarnation.wait_v6 =
-        if row.incarnation.wait_v6 = token then 0#u64 else row.incarnation.wait_v6 := by
-    intro row
-    unfold TcpEffect.failIfWaiting
-    split <;> exact ⟨⟨⟨rfl, rfl, id, id, fun _ => id, id⟩, le_rfl⟩, rfl⟩
-  refine ⟨fun i row slot => ?_, fun i old slot => ⟨_, (slots i _).mpr ⟨old, slot, rfl⟩, same old⟩,
-    counted.trans countRead.symm⟩
-  obtain ⟨old, prior, rfl⟩ := (slots i row).mp slot
-  exact ⟨old, prior, same old⟩
+      if old.incarnation.wait_v6 = token then 0#u64 else old.incarnation.wait_v6) before after :=
+  .of_failed_rows laws (fun row => by
+    split
+    · rename_i waited
+      exact ⟨⟨⟨rfl, rfl, id, id, fun _ => id, id⟩, le_rfl⟩, (ite_eq_left waited.2).symm⟩
+    · rename_i other
+      refine ⟨.refl row, ?_⟩
+      split
+      · rename_i same
+        exact same.trans (by_contra fun some_ => other ⟨some_, same⟩)
+      · rfl) countRead run
+
+/-- The mark of a lookup is written on the row that `prepare` chose, and on no other. -/
+theorem RowsRel.of_marked {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop} (laws : TcpStorageLaws mem) {token : U64}
+    (refl : ∀ row, R row row) (marked : ∀ row, R row { row with incarnation.wait_v6 := token })
+    (run : (tcpTakes mem).LayerInst.waiting_for_v6 before token = ok after) : RowsRel mem (fun _ => R) before after := by
+  rcases TcpEffect.waiting_v6_effect mem run with rfl | ⟨_, row, _, select, rfl⟩
+  · exact .of_rows (fun _ => refl) rfl
+  cases row with
+  | none => exact .of_rows (fun _ => refl) (laws.rows.2.2.2 _ _ _ select)
+  | some row => exact .of_write laws select rfl (fun _ => refl) (marked row)
 
 /-- A deferral of the prepared output. -/
 theorem RowsKept.of_deferred_chosen (laws : TcpStorageLaws mem) {now : U64}

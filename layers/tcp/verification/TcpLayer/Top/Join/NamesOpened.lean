@@ -76,6 +76,11 @@ theorem setting_of_mem (member : x ∈ subLog nm (toHostLog es)) {y : Entry Mess
     | pathLimited n pair t limit tx more lost =>
       cases lost <;> simp only [toHostLog, subLog, Bool.false_eq_true, ↓reduceIte, List.nil_append,
         List.cons_append] at at_ <;> split at at_ <;> simp_all
+    | unsentSeg _ _ _ _ _ lost =>
+      cases lost
+      · cases at_
+      · simp only [toHostLog, subLog, ↓reduceIte, List.cons_append, List.nil_append] at at_
+        split at at_ <;> simp_all
     | _ =>
       simp only [toHostLog, subLog] at at_
       first
@@ -107,6 +112,11 @@ theorem time_of_mem (member : x ∈ subLog nm (toHostLog es)) {y : Entry Message
   | pathLimited n pair t limit tx more lost =>
     cases lost <;> simp only [toHostLog, subLog, Bool.false_eq_true, ↓reduceIte, List.nil_append,
       List.cons_append] at at_ <;> split at at_ <;> rcases kind with ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩ <;> simp at at_
+  | unsentSeg _ _ _ _ _ lost =>
+    cases lost
+    · cases at_
+    · simp only [toHostLog, subLog, ↓reduceIte, List.cons_append, List.nil_append] at at_
+      split at at_ <;> rcases kind with ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩ <;> simp at at_
   | _ =>
     simp only [toHostLog, subLog] at at_
     first

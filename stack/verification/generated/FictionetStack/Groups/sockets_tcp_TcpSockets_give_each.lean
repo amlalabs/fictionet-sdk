@@ -11,6 +11,7 @@ public import FictionetStack.Groups.sockets_tcp_same_algorithm
 public import FictionetStack.Groups.sockets_tcp_same_hop_limit
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_give
 public import FictionetStack.Groups.sockets_tcp_hop_limit_setting
+public import FictionetStack.Groups.sockets_tcp_counted_user_timeout
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -86,11 +87,12 @@ def sockets.tcp.TcpSockets.give_each
       sockets.tcp.TcpSockets.give TcpMemoryInst self5 «name»
         (fictionet_interface_streams.tcp.TcpSetting.Cubic b2)
   let self7 ←
-    if new.user_timeout_ms != old.user_timeout_ms
+    if new.user_timeout_us != old.user_timeout_us
     then
+      do
+      let i ← sockets.tcp.counted_user_timeout new.user_timeout_us
       sockets.tcp.TcpSockets.give TcpMemoryInst self6 «name»
-        (fictionet_interface_streams.tcp.TcpSetting.UserTimeoutMs
-        new.user_timeout_ms)
+        (fictionet_interface_streams.tcp.TcpSetting.UserTimeoutMs i)
     else ok self6
   if new.keep_alive_ms != old.keep_alive_ms
   then

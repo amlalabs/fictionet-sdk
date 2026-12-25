@@ -34,14 +34,14 @@ theorem Tcp.earliest_deferred_eq
               self.owed_start self.owed_len self.key self.cookies self.cookie_sent_at
               self.cookie_ack_mtu self.generation self.turn self.prepared self.built
               self.reports_owed self.advice_owed self.too_big self.device_mtu self.deferred_mask
-              self.deferred_at self.clock self.flows self.sizes true (i != 0#u8) floor
+              self.deferred_at self.text_untimed self.clock self.flows self.sizes true (i != 0#u8) floor
               (self.owed_len < Slice.len s) count seq.FAR 0#usize
           else
             Tcp.earliest_deferred_loop1 memoryMemoryInst i1 self.rows self.owed
               self.owed_start self.owed_len self.key self.cookies self.cookie_sent_at
               self.cookie_ack_mtu self.generation self.turn self.prepared self.built
               self.reports_owed self.advice_owed self.too_big self.device_mtu self.deferred_mask
-              self.deferred_at self.clock self.flows self.sizes false (i != 0#u8) floor
+              self.deferred_at self.text_untimed self.clock self.flows self.sizes false (i != 0#u8) floor
               (self.owed_len < Slice.len s) count seq.FAR 0#usize
       ) : Result Std.U64) := by
   unfold fictionet_layer_tcp.Tcp.earliest_deferred

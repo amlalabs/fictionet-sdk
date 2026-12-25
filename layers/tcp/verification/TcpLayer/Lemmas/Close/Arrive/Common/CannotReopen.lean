@@ -715,7 +715,7 @@ theorem arrive_row_with_mtu_time_wait_reduce (row live : conn.Conn B E)
       else ok { row with now := now }) = ok live) :
     arrive_row_with_mtu iR iM eR eM row key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce twOffers now mtu =
-      arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ce twOffers := by
+      TcpEffect.thenWaits (arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ce twOffers) := by
   simp only [TcpEffect.arrive_row_with_mtu_eq]
   have clock : (if now > row.now then ok now else ok row.now) = ok now := by
     rw [time]; simp
@@ -734,7 +734,7 @@ theorem arrive_row_with_time_wait_reduce (row live : conn.Conn B E)
       else ok { row with now := now }) = ok live) :
     arrive_row_with iR iM eR eM row key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce twOffers now =
-      arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ce twOffers :=
+      TcpEffect.thenWaits (arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ce twOffers) :=
   arrive_row_with_mtu_time_wait_reduce iR iM eR eM row live key decoded seg bytes net ce twOffers now
     0#u32 time state notDue tick
 

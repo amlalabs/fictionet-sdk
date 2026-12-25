@@ -48,7 +48,7 @@ private theorem resolutionInputs_log (log : List (CallsEv Msg)) :
     have head : e.below.filterMap resolutionInput = (resolutions [e]).map ResolutionEvent.input := by
       cases e with
       | host _ => simp [CallsEv.below, resolutions, List.filterMap_map, plainHost]
-      | unsentReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _ | unsentSeg _ _ _ _ _ =>
+      | unsentReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _ | unsentSeg _ _ _ _ _ _ =>
         simp [CallsEv.below, resolutions, plainRefusal]
       | _ => simp [CallsEv.below, resolutions, resolutionInput]
     change (([e] ++ rest).flatMap CallsEv.below).filterMap resolutionInput =

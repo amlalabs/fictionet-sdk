@@ -153,7 +153,7 @@ theorem predicted_data_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c1 seg bytes = ok (rep, X)) :
-    rep = .None ∧ X.reports = row.reports ∧
+    rep = .None ∧ X.reports = row.reports ∧ TcpEffect.waitedRow X = X ∧
     ((do
           let i35 ← if now1 > row.now
                       then ok now1
@@ -308,7 +308,7 @@ theorem predicted_data_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
       changed := true
       incarnation.recv := { y.recv with next := nxt }
       recv_buffer := { r with len := n } }
-  obtain ⟨c2', hc2', hc2eq, -⟩ := TcpLayerTopDataArriveCore.arrive_text_taken_spec
+  obtain ⟨c2', hc2', hc2eq, -, -, -, persist, -⟩ := TcpLayerTopDataArriveCore.arrive_text_taken_spec
     memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
     memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
     memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
@@ -321,10 +321,12 @@ theorem predicted_data_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
     intro hge; have := (uscalar_le_iff _ _).mp hge; rw [hc2next, hnxtv] at this; omega
   obtain ⟨u, hu, hX⟩ := hL2 hnlim
   subst hX
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · rw [owing_reports, hc2eq]
     show (tsAfter y seg.stamps).reports = row.reports
     rw [tsAfter_reports, hyeq, hc1]
+  · have still := tsAfter_waited (TcpLayerTopInv.update_window_waited _ _ _ _ windowed) seg.stamps
+    refine owing_waited (TcpLayerTopInv.waitedRow_still still ?_ ?_ ?_ ?_ ?_ persist) u <;> rw [hc2eq]
   -- the predicted path's run
   have hoff' : core.convert.num.FromU64U16.from window <<< a.send_shift = ok off := by
     rw [← hseg_w, ha]; rw [hc1] at hoff; exact hoff
@@ -441,7 +443,7 @@ theorem predicted_ack_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c1 seg bytes = ok (rep, X)) :
-    rep = .None ∧ X.reports = row.reports ∧
+    rep = .None ∧ X.reports = row.reports ∧ TcpEffect.waitedRow X = X ∧
     ((do
           let i32 ← if now1 > row.now
                       then ok now1
@@ -597,7 +599,7 @@ theorem predicted_ack_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
     intro hge; have := (uscalar_le_iff _ _).mp hge; rw [hyrecv'] at this; omega
   obtain ⟨u, hu, hX⟩ := hL2 hnlim
   subst hX
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, owing_waited (tsAfter_waited (TcpLayerTopInv.take_window_waited _ _ _ _ hy) _) u, ?_⟩
   · rw [owing_reports, tsAfter_reports,
       take_window_reports _ _ _ _ _ _ _ _ _ _ hy]
     rw [TcpLayerTopDataGeneralPredictedSpec.advance_una_eq] at hz

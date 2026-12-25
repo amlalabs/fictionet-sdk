@@ -126,6 +126,7 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets_tx_len
 public import FictionetStack.Groups.sockets_udp_UdpSockets_first_waiting_loop
 public import FictionetStack.Groups.sockets_udp_UdpSockets_waiting
 public import FictionetStack.Groups.iface_egress_InterfaceOf_quiet
+public import FictionetStack.Groups.iface_egress_InterfaceOf_full
 public import FictionetStack.Groups.iface_egress_InterfaceOf_turn
 public import FictionetStack.Groups.iface_egress_InterfaceOf_egress_until_blocked_loop
 public import FictionetStack.Groups.iface_egress_InterfaceOf_resume_egress_loop
@@ -325,6 +326,7 @@ public import FictionetStack.Groups.sockets_tcp_same_hop_limit
 public import FictionetStack.Groups.sockets_tcp_same_settings
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_give
 public import FictionetStack.Groups.sockets_tcp_hop_limit_setting
+public import FictionetStack.Groups.sockets_tcp_counted_user_timeout
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_give_each
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_give_changed
 public import FictionetStack.Groups.sockets_tcp_Settings_NEW
@@ -343,6 +345,8 @@ public import FictionetStack.Groups.sockets_tcp_TcpStatus
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_status
 public import FictionetStack.Groups.sockets_tcp_MAX_ACK_DELAY_MS
 public import FictionetStack.Groups.sockets_tcp_ack_delay_ms
+public import FictionetStack.Groups.time_Duration_total_micros
+public import FictionetStack.Groups.sockets_tcp_user_timeout_us
 public import FictionetStack.Groups.sockets_tcp_millis_or_far
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_set_options
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_free_if_settled
@@ -454,6 +458,7 @@ public import FictionetStack.Groups.sockets_tcp_OptionsError_Insts_CoreCmpPartia
 public import FictionetStack.Groups.sockets_tcp_EPHEMERAL_COUNT
 public import FictionetStack.Groups.sockets_tcp_Settings_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.sockets_tcp_duration_or_none
+public import FictionetStack.Groups.sockets_tcp_user_timeout
 public import FictionetStack.Groups.sockets_tcp_next_ephemeral
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_options
@@ -564,7 +569,6 @@ public import FictionetStack.Groups.time_Duration_from_secs
 public import FictionetStack.Groups.time_Duration_millis
 public import FictionetStack.Groups.time_Duration_impl_micros
 public import FictionetStack.Groups.time_Duration_secs
-public import FictionetStack.Groups.time_Duration_total_micros
 public import FictionetStack.Groups.time_Duration_Insts_CoreOpsArithAddDurationDuration_add
 public import FictionetStack.Groups.time_Duration_Insts_CoreOpsArithAddAssignDuration_add_assign
 public import FictionetStack.Groups.time_Duration_Insts_CoreOpsArithSubDurationDuration_sub

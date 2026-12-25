@@ -9,11 +9,13 @@
 //! (`PlaceCallsOk` of the layer's acceptance).
 
 use crate::common::two_hosts::{World, address};
-use crate::common::{B_TO_A, F_ACK, F_ECE, F_FIN, F_SYN, bytes_of, flags_of, seq_of, text_len};
+use crate::common::{
+    B_TO_A, F_ACK, F_ECE, F_FIN, F_RST, F_SYN, bytes_of, flags_of, seq_of, text_len,
+};
 use fictionet_core::Address;
 use fictionet_core::layer::Layer;
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName, TcpSetting, TcpState};
-use fictionet_proto_tcp::segment::{Outgoing, Summary};
+use fictionet_proto_tcp::segment::{Outgoing, Summary, Timestamps};
 
 /// The host 0, connected to a peer the test writes.
 struct Run {
@@ -22,6 +24,8 @@ struct Run {
     /// The peer's next sequence number, and what it acknowledges.
     seq: u32,
     ack: u32,
+    /// The peer's `TSval`, once `Timestamps` is set.
+    stamp: Option<u32>,
 }
 
 impl Run {
@@ -33,6 +37,8 @@ impl Run {
 
     /// A segment of the peer arrives.
     fn peer_sends(&mut self, flags: u8, window: u16, text: &[u8]) {
+        let mut options = Summary::absent();
+        options.timestamps = self.stamp.map(|value| Timestamps { value, echo: 0 });
         let out = Outgoing {
             source_port: 80,
             destination_port: 1000,
@@ -41,7 +47,7 @@ impl Run {
             flags,
             window,
             urgent: 0,
-            options: Summary::absent(),
+            options,
         };
         let _ = self.w.arrive(0, &bytes_of(&B_TO_A, &out, text));
         let controls = u32::from(flags & F_SYN != 0) + u32::from(flags & F_FIN != 0);
@@ -71,6 +77,9 @@ impl Run {
             name,
             seq: 5000,
             ack: 0,
+            stamp: before
+                .contains(&TcpSetting::Timestamps(true))
+                .then_some(1000),
         };
         for s in before {
             run.set(*s);
@@ -625,5 +634,45 @@ fn a_read_in_the_last_half_of_the_clock_brings_the_wake_forward() {
         r.quiet();
         assert_eq!(r.state(), Some(TcpState::FinWait2));
         assert_eq!(wakes_of_read(&mut r, now), (u64::MAX, after), "at {now}");
+    }
+}
+
+/// Text is held back for a larger window, and a segment comes that TCP refuses,
+/// answers with an ACK alone, or takes nothing from. The text has waited since
+/// that segment all the same, so a poll 4 s later sends what fits (RFC 9293
+/// 3.8.6.2.1).
+#[test]
+fn text_held_back_waits_from_a_segment_that_changes_nothing() {
+    // What comes, its flags, and how far its SEG.SEQ and SEG.ACK lie from
+    // RCV.NXT and SND.UNA.
+    let segments: [(&str, u8, i32, i32, &[u8]); 10] = [
+        ("the SYN,ACK again", F_SYN | F_ACK, -1, 0, &[]),
+        ("an octet again", F_ACK, -1, 0, &[1]),
+        ("an octet past the window", F_ACK, 1 << 30, 0, &[1]),
+        ("a SYN in the window", F_SYN, 0, 0, &[]),
+        ("a reset past RCV.NXT", F_RST, 1, 0, &[]),
+        ("a reset past the window", F_RST, 1 << 30, 0, &[]),
+        ("no ACK", 0, 0, 0, &[]),
+        ("an ACK of octets never sent", F_ACK, 0, 1, &[]),
+        ("an older ACK", F_ACK, 0, -5, &[]),
+        ("an old timestamp", F_ACK, 0, 0, &[]),
+    ];
+    for (what, flags, seq, ack, text) in segments {
+        let old_stamp = what == "an old timestamp";
+        let mut r = Run::open(0, 500, &[TcpSetting::Timestamps(old_stamp)]);
+        r.w.now = 1000;
+        r.send(10);
+        assert_eq!(r.all().len(), 1);
+        r.ack = r.ack.wrapping_add(10);
+        r.peer_sends(F_ACK, 100, &[]);
+        r.quiet();
+        r.send(400);
+        r.seq = r.seq.wrapping_add_signed(seq);
+        r.ack = r.ack.wrapping_add_signed(ack);
+        r.stamp = r.stamp.map(|value| value - 1);
+        r.peer_sends(flags, 100, text);
+        r.w.now = 5000;
+        let sent: usize = r.all().iter().map(|s| text_len(s)).sum();
+        assert_eq!(sent, 100, "{what}");
     }
 }

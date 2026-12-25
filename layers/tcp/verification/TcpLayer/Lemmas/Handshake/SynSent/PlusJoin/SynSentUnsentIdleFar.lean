@@ -344,7 +344,8 @@ theorem take_general_synSent_unsent_zeroMss_bare
     (hnow : clock.val = max (callTime now) s.clock.val) (oldClock : row.now.val ≤ clock.val)
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
-    (huna : row.send.una.val < 2 ^ 62) (textBound : sg.text.val < 4294967296)
+    (huna : row.send.una.val < 2 ^ 62) (sameUna : rowSeat.send.una = rowSeat.send.iss)
+    (textBound : sg.text.val < 4294967296)
     (noAck : ((sg.flags &&& arrive.ACK) != 0#u8) = false)
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((sg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -352,11 +353,11 @@ theorem take_general_synSent_unsent_zeroMss_bare
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } s.key decoded sg bytes
       net decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) clock =
-      arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { rowSeat with now := clock } decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted sg bytes
-        rowSeat.agreed.receive_shift)
+        rowSeat.agreed.receive_shift))
     (zeroSeat : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { rowSeat with now := clock, owes := true }
@@ -400,7 +401,8 @@ theorem take_general_synSent_unsent_zeroMss_bare
   rw [TcpLayerTopHandshakeSynSentProcessStep.arrive_syn_sent_zeroMss_bare_spec _ _ _ _
     { rowSeat with now := clock } decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg bytes rowSeat.agreed.receive_shift noAck noRst synSet
-    zeroSeat, replyRun, bind_ok] at rowWith
+    zeroSeat, replyRun, bind_ok, TcpEffect.thenWaits_ok,
+    waitedRow_syn (row := { rowSeat with now := clock, owes := true }) sameUna] at rowWith
   obtain ⟨rowsTick, back, ends, present, ecr, take, rowMut, count, other, endRead, stamp⟩ :=
     TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_quiet_front_of_lookup
       (wouldReset := false) mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst

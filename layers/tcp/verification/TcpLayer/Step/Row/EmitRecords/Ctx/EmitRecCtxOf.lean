@@ -115,7 +115,7 @@ theorem emitRecCtx_of
     (hrel : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey deviceMtu s' l h)
     (hprepare : TcpLayerTopTimersRowEmitResidual.PreparedRowPlan mem s' hd row)
     (hselected : s'.prepared = .Row at_)
-    (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) :
+    (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.TimersPast s'.clock c) :
     ∃ end1, EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg
       { t := s'.clock.val
         seg := seg

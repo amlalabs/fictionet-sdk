@@ -14,6 +14,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
@@ -51,6 +52,7 @@ import TcpLayer.Effect.Tcp.TcpErrorOf
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Inv.TopInv.RowDefs.SlotWfEnded
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -337,28 +339,12 @@ theorem call_close_early_subcase2b
     exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (by rwa [htx_eq] at htx))),
       (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
   have hwf_r1 : SlotWf laws config deviceMtu cs' (l ++ es) nm.row r1 := by
-    refine { recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_, early_rows := ?_, sacked_rows := ?_, sack_board := ?_, early_runs := ?_, ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_, keep_alive_intvl_ms_ok := ?_, keep_alive_probes_ok := ?_, idle_off_iff := ?_, closed := ?_, listener := ?_, connected := ?_, flight := (by rw [hr1_eq']; exact FlightSlotWf.of_cleared _ _ _ _ _ _), initial_none := (by rw [hr1_eq']; exact hwfI.initial_none), listener_empty := (fun h => by rw [hst1] at h; cases h) }
-    · rw [hr1_eq']; exact hwfI.recv_ring
-    · rw [hr1_eq']; rcases hearly with hst | hst
-      · rw [hst]; exact hwfI.send_ring
-      · rw [hst]; exact ringWf_clear hwfI.send_ring
-    · rw [hr1_eq']; exact hwfI.recv_storage
-    · rw [hr1_eq']; rcases hearly with hst | hst <;> (rw [hst]; exact hwfI.send_storage)
-    · rw [hr1_eq']; exact hwfI.early_rows
-    · rw [hr1_eq']; exact hwfI.sacked_rows
-    · rw [hr1_eq']; exact hwfI.sack_board
-    · rw [hr1_eq']; exact hwfI.early_runs
-    · rw [hr1_eq']; exact hwfI.ack_delay_le
-    · rw [hr1_eq']; exact hwfI.challenge_le
-    · rw [hr1_eq']; exact hwfI.keep_alive_ms_ok
-    · rw [hr1_eq']; exact hwfI.user_timeout_ms_ok
-    · rw [hr1_eq']; exact hwfI.keep_alive_intvl_ms_ok
-    · rw [hr1_eq']; exact hwfI.keep_alive_probes_ok
-    · rw [hr1_eq']; exact hwfI.idle_off_iff
-    · intro _; refine ⟨by rw [hr1_eq']; simp [hlive_nr], by rw [htim1]; simp [conn.Timers.NONE_eq],
-        by rw [hcm1]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩
-    · intro hlis; rw [hst1] at hlis; cases hlis
-    · intro hft; rw [hst1] at hft; exact False.elim hft
+    rw [hr1_eq']
+    rcases hearly with hst | hst <;> rw [hst]
+    · exact hwfI.ended hwfI.recv_ring hwfI.send_ring (hwfI.unconnected_empty.listen hst) hwfI.sack_board
+        hwfI.early_runs (by simp [hlive_nr]) (coldMask_clear_deferred_iw r.cold_mask).1
+    · exact hwfI.ended hwfI.recv_ring (ringWf_clear hwfI.send_ring) rfl hwfI.sack_board hwfI.early_runs
+        (by simp [hlive_nr]) (coldMask_clear_deferred_iw r.cold_mask).1
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
       TcpProtoSpec.crossingSyns c.proto = false →
       ∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
@@ -453,10 +439,10 @@ theorem call_close_early_subcase2b
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · exact absurd hst1 hst'
       · exact List.mem_append_left _ (hq.deferred_row_logged j r' hsl0 hst' hcd')
-    deferred_tw_live := fun j r' hsl hst' hcd' => by
+    deferred_timers := fun j r' hsl hst' hcd' => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · exact absurd hst1 hst'
-      · deferred_tw (hq.deferred_tw_live j r' hsl0 hst' hcd')
+      · deferred_tw (hq.deferred_timers j r' hsl0 hst' hcd')
     deferred_owed_imp := hq.deferred_owed_imp
     deferred_mask_bits := hq.deferred_mask_bits
     deferred_at_far := hq.deferred_at_far
@@ -686,66 +672,13 @@ theorem call_close_early_subcase2b
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · rw [htim1]; exact timers_none_wake_eq
           · exact hnb.timers_wake_eq j r' hsl0 }
-    · exact {
-        owed_conn_replies := fun j r' c hact ho =>
-          owedHeld_mono (hdue.owed_conn_replies j r' c (hactBack j r' c hact).2 ho) hle
-        active_open_syn_due := fun j r' c hact hst hni =>
-          (hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by change seq.FAR.val ≤ now1.val + _; omega)⟩)
-        fin_queued_ready := fun j r' c hact h1 h2 h3 hfree =>
-          hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3 hfree
-        text_kept := fun j r' c hact =>
-          hdue.text_kept j r' c (hactBack j r' c hact).2
-        resend_kept := fun j r' c hact =>
-          (hdue.resend_kept j r' c (hactBack j r' c hact).2).mono hle
-        ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
-          obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed j r' c idx rx (hactBack j r' c hact).2 hrx hna hno
-          refine ⟨h1, h2, h3, ?_⟩
-          rcases hdisj with h | ⟨a, b0, hd⟩ | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl ⟨a, b0, hd.imp (ackDeferredBelow_mono (fun _ _ hx => List.mem_append_left _ hx)) (fun h0 => Nat.le_trans h0 hle)⟩)
-          · exact Or.inr (Or.inr h)
-        unacked_rto_armed := fun j r' c t0 hact heo => by
-          obtain ⟨h1, hdisj⟩ := hdue.unacked_rto_armed j r' c t0 (hactBack j r' c hact).2 heo
-          refine ⟨h1, ?_⟩
-          rcases hdisj with h | h | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl h)
-          · exact Or.inr (Or.inr (h.clock_mono hle))
-        unacked_retransmit_armed := fun j r' c hact hlt => by
-          rcases hdue.unacked_retransmit_armed j r' c (hactBack j r' c hact).2 hlt with h | h | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl (h.clock_mono hle))
-          · exact Or.inr (Or.inr h)
-        zwp_armed := fun j r' c b0 hact hpw hlen0 => by
-          obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 (hactBack j r' c hact).2 hpw hlen0
-          refine ⟨fun h => ?_, fun h => ?_⟩
-          · rcases h1 h with h0 | h0 | hrt_zwp | h0
-            · exact Or.inl h0
-            · exact Or.inr (Or.inl h0)
-            · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-            · exact Or.inr (Or.inr (Or.inr (h0.clock_mono hle)))
-          · rcases h2 h with h0 | h0 | h0
-            · exact Or.inl h0
-            · exact Or.inr (Or.inl h0)
-            · exact Or.inr (Or.inr (h0.clock_mono hle))
-        fin_queued_progress := fun j r' c hact hfq => by
-          rcases hdue.fin_queued_progress j r' c (hactBack j r' c hact).2 hfq with h | h | h | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl h)
-          · exact Or.inr (Or.inr (Or.inl h))
-          · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega)))
-        unsent_progress := fun j r' c hact hft hne hbuf huna => by
-          rcases hdue.unsent_progress j r' c (hactBack j r' c hact).2 hft hne hbuf huna with h | h | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl h)
-          · exact Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega))
-        pending_reset_tracked := fun j r' hsl hrst' => by
-          rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-          · rw [hr1_eq', hlive_nr] at hrst'; exact absurd rfl hrst'
-          · exact hdue.pending_reset_tracked j r' hsl0 hrst'
-        pending_report_pullable := fun j r' c hact hnp => by
-          obtain ⟨h1, h2⟩ := hdue.pending_report_pullable j r' c (hactBack j r' c hact).2 hnp
-          exact ⟨h1, by rw [show s'.reports_owed = b from rfl, hb_eq]; exact h2⟩ }
+    · exact
+        TcpLayerTopFrameHostDue.due_after_rows hle (fun _ _ => List.mem_append_left _) hdue
+          (fun j r' c hact => .inr (hactBack j r' c hact).2)
+          (fun j r' hsl hrst' => by
+            rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+            · rw [hr1_eq', hlive_nr] at hrst'; exact absurd rfl hrst'
+            · exact hdue.pending_reset_tracked j r' hsl0 hrst')
   have hrel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es)
       (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) := by
     refine

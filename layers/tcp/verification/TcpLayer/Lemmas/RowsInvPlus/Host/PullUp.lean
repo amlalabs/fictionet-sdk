@@ -212,7 +212,7 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j :=
         TcpLayerTopClosePullStep.skimmed_rows_eq H.toRel hsk
       have hneu : TcpLayerTopCloseLog.Neutral (.clockTick tEv) :=
-        ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
+        TcpLayerTopClosePullStep.neutral_clockTick tEv
       have hlatle : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤
           (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [.clockTick tEv]) := by
         rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
@@ -279,7 +279,7 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   let t' := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now
   have hlt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es) ≤ t' := Nat.le_max_right _ _
   have hneu : TcpLayerTopCloseLog.Neutral (.upperRefusal t') :=
-    ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
+    TcpLayerTopClosePullStep.neutral_upperRefusal t'
   have hnow_le := TcpLayerTopClosePullStep.pull_up_clock config.receive_bytes key now
     H.kept (by simpa only [pulled] using hPlus'.kept) hAt
   have ht'_eq : t' = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es) := by

@@ -95,6 +95,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpLayer.Lemmas.Timers.Waited
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -265,7 +266,9 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hst1] at h0
     rcases h0 with h0 | h0 <;> cases h0
   obtain ⟨sfT, htake, hobsT⟩ := ((SynRecvFront.take_spec F hsr false present ecr hmarks hrw).2 hnot_full
-    (.Reset sg.ack) c1' (row.tos &&& 252#u8) row.hop_limit hopen hmarksR).2 s4
+    (.Reset sg.ack) c1' (row.tos &&& 252#u8) row.hop_limit
+    (by rw [hopen, TcpEffect.thenWaits_ok, waitedRow_syn (row := c1')
+      ((hRows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr hsr))]) hmarksR).2 s4
     (fun h0 => by cases h0) howe
   have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sfT) :=
     htake_arr _ sfT htake
@@ -927,7 +930,7 @@ theorem synRecv_unsent_deferred_waiting_carried_of
         ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
           (row.retrans.first_handoff = .Deferred ∧ ¬ DeferredDeadlineDue row (effNow s now)))) ∧
         ¬ (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) →
+          row.retrans.retry_since.val + conn.r2SynMs.val ≤ max (callTime now) s.clock.val)) →
       TcpEffect.V6Device net deviceMtu →
       ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have clock : (effNow s now).val = max (callTime now) s.clock.val :=

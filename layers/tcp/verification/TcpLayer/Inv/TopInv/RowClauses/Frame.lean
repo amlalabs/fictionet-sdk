@@ -107,7 +107,7 @@ def RowFld.holds (row : conn.Conn Bf Rn) : RowFld → Prop
   | .rxShiftEq =>
     tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
-  | .retransLimitsWf => row.retrans.r2_syn_ms = 180000#u64
+  | .retransLimitsWf => row.retrans.r2_syn_ms = conn.r2SynMs
   | .nextRttDefault => row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   | .synUnaIssSync => HasFourTuple row.state →
     ((row.state = .SynSent ∨ row.state = .SynReceived) → row.send.una = row.send.iss) ∧

@@ -176,9 +176,9 @@ private theorem turn_full {due waits before marked : Bool} {s s' : iface.Interfa
 private abbrev Ended (driver : device.Device D) (now : time.Instant) (out : State) : Prop :=
   DeviceRefused driver now out.dev ∨ StackEffect.owesNow out.ifaceState.stack = false
 
-private theorem round_ended {start out : State} {before changed : Bool}
-    (step : egressRound isIp udpEmpty tcpIdle driver now tcp udp start before = ok (.stop out changed false)) :
-    Ended driver now out := by
+private theorem round_ended {start out : State} {before changed : Bool} {ended : EgressEnd}
+    (step : egressRound isIp udpEmpty tcpIdle driver now tcp udp start before = ok (.stop out changed ended))
+    (ends : ended.resumes = false) : Ended driver now out := by
   unfold egressRound egressRoundBody at step
   obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
   obtain ⟨due, _, step⟩ := Library.bind_ok_inv step
@@ -190,12 +190,12 @@ private theorem round_ended {start out : State} {before changed : Bool}
     | Sent => cases Library.ok_inj step
     | Nothing =>
       obtain ⟨_, on, step⟩ := Library.bind_ok_inv step
-      injection Library.ok_inj step with out _ off; subst out off; exact .inr (StackEffect.goesOn_false on).1
+      cases Library.ok_inj step; subst ends; exact .inr (StackEffect.goesOn_false on).1
     | Full => cases Library.ok_inj step; exact .inl (turn_full turn)
     | Retry =>
       obtain ⟨⟨lower, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
       cases lower with
-      | Nothing | Retry => cases Library.ok_inj step
+      | Nothing | Retry => cases Library.ok_inj step; cases ends
       | Full =>
         obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
         cases Library.ok_inj step; exact .inl (lower_step_full sent)
@@ -205,21 +205,23 @@ private theorem round_ended {start out : State} {before changed : Bool}
         cases continues with
         | false => cases Library.ok_inj step; exact .inl (lower_drain_full (lower_drain_to_run drain))
         | true => cases Library.ok_inj step
-  · injection Library.ok_inj step with out _ owes; subst out; exact .inr owes
+  · cases Library.ok_inj step; exact .inr ends
 
-private theorem until_ended {start out : State} {before changed resume : Bool}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed resume)
-    (ends : resume = false) : Ended driver now out := by
+private theorem until_ended {start out : State} {before changed : Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed ended)
+    (ends : ended.resumes = false) : Ended driver now out := by
   induction run with
-  | stop done => subst ends; exact round_ended done
+  | stop done => exact round_ended done ends
   | next _ _ ih => exact ih ends
 
 private theorem phase_ended {start out : State} {before changed : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed false) :
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed false) :
     Ended driver now out := by
+  refine run.keeps_end (Holds := fun out resume => resume = false → Ended driver now out) (fun run ends => ?_)
+    (fun _ _ kept => kept) rfl
   cases run with
   | full lower => exact .inl (lower_drain_full lower)
-  | ready _ turns => exact until_ended turns rfl
+  | ready _ turns => exact until_ended turns ends
 
 private theorem resume_ended {start out : State} (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
     Ended driver now out := by

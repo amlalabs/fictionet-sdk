@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Arrive.TakeWindow
+import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 
 /-! # A row with nothing to send starts no timer
 
@@ -41,6 +42,12 @@ theorem no_wait_row {row : conn.Conn B E} (text : row.send_buffer.len = 0#usize)
     TcpEffect.waitedRow row = row :=
   TcpEffect.waitedRow_idle text fin.unsent
 
+/-- As the answer to a segment that leaves such a row. -/
+theorem no_wait_answer {A : Type} {handled : Result (A × conn.Conn B E)} {answer : A} {row : conn.Conn B E}
+    (run : handled = ok (answer, row)) (text : row.send_buffer.len = 0#usize) (fin : FinSent row) :
+    TcpEffect.thenWaits handled = ok (answer, row) := by
+  rw [run, TcpEffect.thenWaits_ok, no_wait_row text fin]
+
 /-- As the row an ACK leaves whose window it did not close. -/
 theorem no_wait_taken {row taken : conn.Conn B E}
     (open_ : row.incarnation.send.window ≠ 0#u64 → taken.incarnation.send.window ≠ 0#u64)
@@ -49,6 +56,7 @@ theorem no_wait_taken {row taken : conn.Conn B E}
   rw [TcpEffect.closedSince_open open_, no_wait_row text fin]
 
 #print axioms no_wait_row
+#print axioms no_wait_answer
 #print axioms no_wait_taken
 
 end TcpLayerAnswers

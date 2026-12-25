@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.Outer.OpenGeneralDeferredFirst
 import TcpLayer.Inv.TopInv.RtoFloor
 import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralInitialNone
@@ -543,7 +544,8 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
     flight := (TcpLayerTopHandshakeSynRecvGoFlight.synRecv_go_flight_post state wf hlo hwnd hruns
       hroom hnot hseg hrst past hack hverd hrfin hnoKept hbytes hgo hrun).2,
     initial_none := TcpLayerOuter.open_general_initial_none wf.initial_none hrun k.iss k.max,
-    listener_empty := fun h => absurd h hnl',
+    unconnected_empty := .of_live hncl' hnl',
+    deferred_first := TcpLayerOuter.open_general_deferred_first wf.deferred_first hrun (fun _ => hui) (r_un.trans r_nm),
     connected := fun _ => ?_ }
   have hfrk : finRoom c'.send.fin = finRoom c.send.fin := by rw [k.fin]
   have hceil : sendEnd c' + 3 + isnRoom c' ≤ seq.LIMIT.val := by
@@ -621,7 +623,6 @@ theorem synRecv_go_procRowOk
         min (t_arm + 1000) seq.FAR.val ≤ c.ecn.hold_end.val)
     (old_persist_floor : c.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c.timers.persist.val)
-    (old_persist_wake : PersistWake clk c)
     (old_tw_only : c.timers.time_wait = seq.FAR ∧ c.incarnation.tw_at_far = false)
     (old_idle : c.timers.idle.val = min c.keep_alive_at.val c.user_timeout_at.val ∧
       (c.keep_alive_ms = seq.FAR → c.keep_alive_owed = conn.KeepAlive.No) ∧
@@ -684,7 +685,6 @@ theorem synRecv_go_procRowOk
     (hone : ∀ i t c, es[i]? = some (.congestion t c) →
       ∀ e ∈ es.take i, ∀ t' c', e ≠ .congestion t' c')
     (hwire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log)
-    (hclk : clk.val ≤ s'.clock.val)
     -- no endpoint obligation pending after the arrival and its reactions
     (hnpo : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
@@ -714,12 +714,12 @@ theorem synRecv_go_procRowOk
       hlo hwnd hruns hroom
       hnot hseg hrst past hack hverd hrfin hnoKept hbytes hgo hrun hxseg hdata hact hacc hnxt
       hrwnd hq htsv hinv hinw hxt hes hone hwire hnpo hawaits fields hclock hxp
-  obtain ⟨t_rto, t_persist, t_wake_p, t_tw, t_utv, t_idle_pos, t_idle_exact, t_wake, t_from_tw,
+  obtain ⟨t_rto, t_persist, t_tw, t_utv, t_idle_pos, t_idle_exact, t_wake, t_from_tw,
     t_kam, t_utm, t_iff, t_rlo, t_rhi, t_kaf, t_us, t_os, t_lh, t_ps⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (clk' := s'.clock) state wf
-      old_hold_floor old_persist_floor old_persist_wake old_tw_only old_idle old_wake old_kam old_utm old_iff
+    TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses state wf
+      old_hold_floor old_persist_floor old_tw_only old_idle old_wake old_kam old_utm old_iff
       old_kaf old_os old_lh old_ps hlo hwnd hruns hroom hnot hseg hrst past hack
-      (fun _ => hfin0) hverd hrfin hnoKept hbytes hgo hrun old_cfg.2 hclk
+      (fun _ => hfin0) hverd hrfin hnoKept hbytes hgo hrun old_cfg.2
   have hntw : c'.state ≠ .TimeWait := by
     rcases k.live_state with h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hft' : HasFourTuple c'.state := by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> trivial
@@ -765,7 +765,6 @@ theorem synRecv_go_procRowOk
         t_lh t_ps hgen hrm
       rto_floor := t_rto
       persist_floor := t_persist
-      persist_at_una := t_wake_p
       time_wait_exact := fun h => absurd h hntw
       time_wait_only := t_tw
       user_timeout_valid := t_utv
@@ -823,7 +822,9 @@ theorem synRecv_go_procRowOk
       fin_queued_progress := fun hq => Or.inl (Or.inl (hfinOwes (by rw [hq]; intro h; cases h)))
       fin_queued_ready := fun hq _ _ _ => .inl (Or.inl (hfinOwes (by rw [hq]; intro h; cases h)))
       text_kept := fun _ _ _ buffered _ _ _ => .inl (Or.inl (hbuffered buffered))
-      resend_kept := .of_state (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h')
+      resend_owed := .of_waits (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> nofun) (by omega) hsmb'
+        (fun start => by have := congrArg UScalar.val start; omega) (fun _ buffered => .inl (hbuffered buffered))
+        fun _ sent => .inl (hfinOwes (by rw [sent]; nofun))
       unsent_progress := fun _ _ buffered _ => Or.inl (Or.inl (hbuffered buffered))
       pending_reset_tracked := r_reset_owes
       pending_report_pullable := fun h => absurd

@@ -553,7 +553,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
         · simp only [h, ↓reduceIte]; exact Nat.le_of_lt h
         · simp only [h, ↓reduceIte]; exact Nat.le_refl _
       · exact hpaws_r
-    obtain ⟨hrep, hXrep, htail⟩ := TcpLayerTopDataTakePredictedRow.predicted_data_tail mem s1 back at_ row
+    obtain ⟨hrep, hXrep, waited, htail⟩ := TcpLayerTopDataTakePredictedRow.predicted_data_tail mem s1 back at_ row
       { row with now := if now1 > row.now then now1 else row.now } X rep .Established .Off row.agreed .None
       r' now1 (UScalar.cast .U16 (w3 &&& 65535#u32)) text (UScalar.cast .U64 text) stamps seg bytes n rwnd rm
       hst.symm hidl.symm rfl hfin.symm rfl hsegw hsegs hsegt rfl hst hfin hidl hka
@@ -571,6 +571,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
       · convert htail using 30
       · simp only [uncurry_apply_pair, hs3, bind_ok]
     obtain ⟨harr, rows2, hsg, hcnt2, hrow2, hother2⟩ := hpost hrep
+    rw [waited] at hrow2
     have obs := obs_accept mem laws s1 at_ row X back rows2 hmut hcnt2 hrow2 hother2
       (fun h => hq.reports_owed_sound (by rw [← hs1rep]; exact h) at_ row (hslot1 at_ row hslotr))
       (fun h => hq.advice_owed_sound (by rw [← hs1adv]; exact h) at_ row (hslot1 at_ row hslotr)) hXrep
@@ -634,7 +635,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
         · simp only [h, ↓reduceIte]; exact Nat.le_of_lt h
         · simp only [h, ↓reduceIte]; exact Nat.le_refl _
       · exact hpaws_r
-    obtain ⟨hrep, hXrep, htail⟩ := TcpLayerTopDataTakePredictedRow.predicted_ack_tail mem s1 back at_ row
+    obtain ⟨hrep, hXrep, waited, htail⟩ := TcpLayerTopDataTakePredictedRow.predicted_ack_tail mem s1 back at_ row
       { row with now := if now1 > row.now then now1 else row.now } X rep .Established .Off row.agreed .None
       now1 (UScalar.cast .U16 (w3 &&& 65535#u32)) stamps seg bytes ack
       hst.symm hidl.symm rfl hfin.symm rfl hsegw hsegs hst hfin hidl hka
@@ -654,6 +655,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
       · convert htail using 30
       · simp only [uncurry_apply_pair, hs3, bind_ok]
     obtain ⟨harr, rows2, hsg, hcnt2, hrow2, hother2⟩ := hpost hrep
+    rw [waited] at hrow2
     have obs := obs_accept mem laws s1 at_ row X back rows2 hmut hcnt2 hrow2 hother2
       (fun h => hq.reports_owed_sound (by rw [← hs1rep]; exact h) at_ row (hslot1 at_ row hslotr))
       (fun h => hq.advice_owed_sound (by rw [← hs1adv]; exact h) at_ row (hslot1 at_ row hslotr)) hXrep

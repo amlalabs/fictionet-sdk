@@ -1,3 +1,4 @@
+import TcpLayer.Top.Join.ResolutionDeferred
 import TcpLayer.Top.Join.ResolutionEmit
 import TcpLayer.Top.Join.ResolutionHost.WaiterCalls
 
@@ -58,42 +59,39 @@ theorem WaitersAccounted.of_unsent
     (prep : (tcpTakes mem).LayerInst.prepare before now = ok (some hd, prepared))
     (run : (tcpTakes mem).LayerInst.unsent prepared now why = ok after) :
     WaitersAccounted (mem := mem) after waits := by
-  obtain ⟨_, _, readChosen⟩ := prepare_retry_flight_spec now rel prep
-  have ready : prepared.prepared = .Reset ∨
-      ∃ i row, prepared.prepared = .Row i ∧ SlotSome mem prepared i row :=
-    (readChosen hd rfl).imp_right fun ⟨i, row, selected, present, _⟩ => ⟨i, row, selected, present⟩
+  obtain ⟨_, _, chosen⟩ := prepare_retry_flight_spec now rel prep
+  rcases chosen hd rfl with reset | ⟨i, row, selected, present, _⟩
+  · exact accounted.of_unsent_chosen (laws := laws) (.inl reset) ((TcpEffect.Tcp.layer_unsent_not_row mem prepared
+      now why fun _ row => nomatch reset.symm.trans row).symm.trans run)
+  by_cases waits : TcpEffect.PutsOff prepared why
+  · exact accounted.of_waiterKept (.of_rowsKept ((RowsKept.refl prepared).of_deferred rel prep
+      ((TcpEffect.Tcp.layer_unsent_puts_off waits).symm.trans run)))
   cases why with
-  | Arguments | NoRoute | LocalNetwork =>
-    exact accounted.of_unsent_chosen (laws := laws) ready run
+  | Arguments | NoRoute => exact (waits ⟨⟨i, selected⟩, by simp⟩).elim
+  | LocalNetwork =>
+    exact accounted.of_unsent_chosen (laws := laws) (.inr ⟨i, row, selected, present⟩) run
   | AddressUnreachable6 =>
-    rcases ready with reset | ⟨i, row, selected, present⟩
-    · have native := (TcpEffect.Tcp.layer_unsent_not_row mem prepared now .AddressUnreachable6
-        (fun _ conflict => by rw [reset] at conflict; cases conflict)).symm.trans run
-      exact accounted.of_unsent_chosen (laws := laws) (Or.inl reset) native
-    · obtain ⟨_, _, read, edit⟩ := laws.read_row_mut prepared.rows i
-      obtain rfl := Library.ok_inj (read.symm.trans present.choose_spec.2.2)
-      have native := (TcpEffect.Tcp.layer_unsent_unreachable_row mem prepared now selected edit).symm.trans run
-      exact accounted.of_written_unsent (laws := laws) native selected present edit rfl (.inr rfl)
+    obtain ⟨_, _, read, edit⟩ := laws.read_row_mut prepared.rows i
+    obtain rfl := Library.ok_inj (read.symm.trans present.choose_spec.2.2)
+    have native := (TcpEffect.Tcp.layer_unsent_unreachable_row mem prepared now selected edit).symm.trans run
+    exact accounted.of_written_unsent (laws := laws) native selected present edit rfl (.inr rfl)
   | TooLarge limit =>
     change Tcp.too_large_chosen mem prepared now (.Segment limit) = ok after at run
-    rcases ready with reset | ⟨i, row, selected, present⟩
-    · rw [TcpEffect.Tcp.too_large_chosen_eq, reset] at run
-      exact accounted.of_unsent_chosen (laws := laws) (Or.inl reset) run
-    · obtain ⟨_, _, read, edit⟩ := laws.read_row_mut prepared.rows i
-      obtain rfl := Library.ok_inj (read.symm.trans present.choose_spec.2.2)
-      obtain ⟨checked, limitRun, _, action⟩ := too_large_chosen_row_readback selected edit run
-      have kept : checked.generation = row.generation ∧
-          checked.incarnation.wait_v6 = row.incarnation.wait_v6 := by
-        obtain ⟨_, _, _, _, shaped, _⟩ := segment_limit_written limitRun
-        rw [shaped]
-        exact ⟨rfl, rfl⟩
-      split at action
-      · obtain ⟨⟨_, _⟩, clock, action⟩ := Library.bind_ok_inv action
-        simp only [uncurry_apply_pair] at action
-        obtain rfl := Library.ok_inj action
-        exact accounted.of_waiterKept ((WaiterKept.of_token laws edit rfl (.inl kept)).trans
-          (.of_rowsKept (rowsKept_step_clock clock)))
-      · exact accounted.of_written_unsent (laws := laws) action selected present edit rfl (.inl kept)
+    obtain ⟨_, _, read, edit⟩ := laws.read_row_mut prepared.rows i
+    obtain rfl := Library.ok_inj (read.symm.trans present.choose_spec.2.2)
+    obtain ⟨checked, limitRun, _, action⟩ := too_large_chosen_row_readback selected edit run
+    have kept : checked.generation = row.generation ∧
+        checked.incarnation.wait_v6 = row.incarnation.wait_v6 := by
+      obtain ⟨_, _, _, _, shaped, _⟩ := segment_limit_written limitRun
+      rw [shaped]
+      exact ⟨rfl, rfl⟩
+    split at action
+    · obtain ⟨⟨_, _⟩, clock, action⟩ := Library.bind_ok_inv action
+      simp only [uncurry_apply_pair] at action
+      obtain rfl := Library.ok_inj action
+      exact accounted.of_waiterKept ((WaiterKept.of_token laws edit rfl (.inl kept)).trans
+        (.of_rowsKept (rowsKept_step_clock clock)))
+    · exact accounted.of_written_unsent (laws := laws) action selected present edit rfl (.inl kept)
 
 #print axioms WaitersAccounted.of_unsent
 

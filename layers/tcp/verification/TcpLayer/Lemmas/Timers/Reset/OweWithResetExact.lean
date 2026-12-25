@@ -25,6 +25,7 @@ import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.TakeOwed
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Cookie.SentAt
+import TcpLayer.Lemmas.Row.Path.SizeRefusal.LimitSnoc
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -141,7 +142,7 @@ theorem kept_append_same_host_silent {receiveBytes : Usize} {key : Std.Array U8 
       cases hbelow
     · exact ⟨by simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2.1,
         pathAndReceiveOk_append hKept.allowed.2.2.2.2.2.2 (fun x hx => by
-          simp only [List.mem_singleton] at hx; subst hx; exact CallsEv.sizeQuiet_of_hostless hhost)
+          simp only [List.mem_singleton] at hx; subst hx; exact CallsEv.sizeQuiet_of_below_nil hbelow)
           (fun x hx => by
             simp only [List.mem_singleton] at hx; subst hx
             exact CallsEv.receiveQuiet_of_above_nil habove)⟩
@@ -199,7 +200,7 @@ theorem kept_append_down_unit {receiveBytes : Usize} {key : Std.Array U8 32#usiz
       cases hbelow
     · exact ⟨by simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2.1,
         pathAndReceiveOk_append hKept.allowed.2.2.2.2.2.2 (fun x hx => by
-          simp only [List.mem_singleton] at hx; subst hx; exact CallsEv.sizeQuiet_of_hostless hhost)
+          simp only [List.mem_singleton] at hx; subst hx; exact CallsEv.sizeQuiet_of_below_nil hbelow)
           (fun x hx => by
             simp only [List.mem_singleton] at hx; subst hx
             exact CallsEv.receiveQuiet_of_above_nil habove)⟩
@@ -239,7 +240,10 @@ theorem kept_append_down_unsent {receiveBytes : Usize} {key : Std.Array U8 32#us
     (hrd : tcpReading.down (.request rq) d)
     (howed : ∃ ost', owedState (l ++ [ev]) = some ost')
     (hprs : ∃ prs', pendingReports (l ++ [ev]) = some prs')
-    (hnd : NonDecreasing (l ++ [ev])) :
+    (hnd : NonDecreasing (l ++ [ev]))
+    (sized : ∀ cs, HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+        (tcpCookieTags cookieKey) →
+      sizeRefusalOk (tcpLocalConfigOf receiveBytes deviceMtu key) cs (toHostLog l) ev) :
     Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev])
       (h ++ [.down (.request rq), .unsent f]) := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
@@ -255,11 +259,10 @@ theorem kept_append_down_unsent {receiveBytes : Usize} {key : Std.Array U8 32#us
       rw [eq] at hbelow
       cases f <;> simp [tcpRefusalOf, IpRefusal.below, CallsEv.below] at hbelow
     · exact ⟨by simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2.1,
-        pathAndReceiveOk_append hKept.allowed.2.2.2.2.2.2 (fun x hx => by
-          simp only [List.mem_singleton] at hx; subst hx; exact CallsEv.sizeQuiet_of_hostless hhost)
-          (fun x hx => by
-            simp only [List.mem_singleton] at hx; subst hx
-            exact CallsEv.receiveQuiet_of_above_nil habove)⟩
+        TcpLayerSizeRefusal.pathLimitOk_snoc_read hKept.allowed.2.2.2.2.2.2.1 sized,
+        hostReceiveRefusedOk_append hKept.allowed.2.2.2.2.2.2.2 (fun x hx => by
+          simp only [List.mem_singleton] at hx; subst hx
+          exact CallsEv.receiveQuiet_of_above_nil habove)⟩
   · rw [List.flatMap_append, tookBelow_append]
     change l.flatMap CallsEv.below ++ (ev.below ++ []) =
       tookBelow tcpReading [] h ++ ([] ++ ([(tcpRefusalOf f).below] ++ []))

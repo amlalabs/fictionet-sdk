@@ -1,5 +1,6 @@
 import Library
 import StackProofs.Effect.Iface.Quiet
+import StackProofs.Top.Glue.PollEgressEnd
 import StackProofs.Top.Glue.PollEgressState
 import FictionetStack.Groups.iface_egress_InterfaceOf_egress_until_blocked_loop
 import FictionetStack.Groups.iface_egress_InterfaceOf_lower_drain_loop
@@ -8,7 +9,7 @@ import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_due
 import FictionetStack.Groups.sockets_udp_UdpSockets_waiting
 
 /-! A round of the egress loop either keeps going or returns with the
-actual changed and resume bits. -/
+actual changed bit and the way it ended. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -23,7 +24,7 @@ variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 /-- The next action of the scheduler, including its entire writeback. -/
 inductive EgressAdvance (S : Type) where
   | next (state : S) (changed : Bool)
-  | stop (state : S) (changed resume : Bool)
+  | stop (state : S) (changed : Bool) (ended : EgressEnd)
 
 /-- One round, with the recursive and terminal continuations left open.
 The retry leg sends the lower frame first and drains any remaining lower
@@ -36,7 +37,7 @@ def egressRoundBody {Out : Type}
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) (changed : Bool)
     (next : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → Result Out)
-    (stop : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → Bool → Result Out) :
+    (stop : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → EgressEnd → Result Out) :
     Result Out := do
   let tick ← Stack.impl.last_now s.ifaceState.stack
   let due ← if tcpIdle then ok false else
@@ -63,18 +64,19 @@ def egressRoundBody {Out : Type}
           driver lowerState.ifaceState now lowerState.dev true
         let drained := { lowerState with ifaceState, dev }
         let sockets ← pullAfterRetry udp drained
-        if continues then next { drained with sockets } marked else stop { drained with sockets } marked false
-      | .Retry => stop lowerState true true
-      | .Nothing => stop lowerState true true
+        if continues then next { drained with sockets } marked else stop { drained with sockets } marked .full
+      | .Retry => stop lowerState true (.quiet true)
+      | .Nothing => stop lowerState true (.quiet true)
       | .Full =>
         let sockets ← pullAfterRetry udp lowerState
-        stop { lowerState with sockets } true false
+        stop { lowerState with sockets } true .full
     | .Nothing =>
       let resume ← StackEffect.goesOn udp turned.ifaceState.stack turned.sockets.udp.udp waits
-      stop turned (marked || resume) resume
-    | .Full => stop turned marked false
+      stop turned (marked || resume) (.quiet resume)
+    | .Full => stop turned marked .full
   else
-    stop ready (changed || StackEffect.owesNow ready.ifaceState.stack) (StackEffect.owesNow ready.ifaceState.stack)
+    stop ready (changed || StackEffect.owesNow ready.ifaceState.stack)
+      (.quiet (StackEffect.owesNow ready.ifaceState.stack))
 
 /-- A round with its result retained for the loop invariant. -/
 def egressRound
@@ -83,7 +85,7 @@ def egressRound
     (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) (changed : Bool) :
     Result (EgressAdvance (EgressState R MB D TM UM TE UE B G C O U P Rows Addr)) :=
   egressRoundBody isIp udpEmpty tcpIdle driver now tcp udp s changed
-    (fun state marked => ok (.next state marked)) (fun state marked resume => ok (.stop state marked resume))
+    (fun state marked => ok (.next state marked)) (fun state marked ended => ok (.stop state marked ended))
 
 /-- Interpreting a round's result runs the corresponding continuation.
 This lets the finite-round proof reason about the scheduler once, without
@@ -93,11 +95,11 @@ theorem egressRound_bind {Out : Type}
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) (changed : Bool)
     (next : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → Result Out)
-    (stop : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → Bool → Result Out) :
+    (stop : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → EgressEnd → Result Out) :
     Std.bind (egressRound isIp udpEmpty tcpIdle driver now tcp udp s changed)
       (fun result => match result with
         | .next state marked => next state marked
-        | .stop state marked resume => stop state marked resume) =
+        | .stop state marked ended => stop state marked ended) =
       egressRoundBody isIp udpEmpty tcpIdle driver now tcp udp s changed next stop := by
   unfold egressRound egressRoundBody
   simp only [Std.bind_assoc]
@@ -135,7 +137,7 @@ theorem choose_either {Out : Type} (a b : Bool) (yes no : Out) :
   cases a <;> cases b <;> rfl
 
 /-- The translated loop performs one scheduler round, using its own
-recursion for the continuation. -/
+recursion for the continuation. A round that stops settles its end. -/
 theorem egress_until_blocked_unroll
     (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -145,11 +147,13 @@ theorem egress_until_blocked_unroll
     egressRoundBody isIp udpEmpty tcpIdle driver now tcp udp s changed
       (fun next marked => iface.egress.InterfaceOf.egress_until_blocked_loop
         isIp udpEmpty tcpIdle driver tcp udp next.ifaceState now next.dev next.sockets marked)
-      (fun stop marked resume => ok ((marked, resume), stop.toTuple)) := by
+      (fun stop marked ended => do
+        let out ← ended.settle tcp stop
+        ok ((marked, ended.resumes), out.toTuple)) := by
   rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
   simp only [StackEffect.quiet_unasked]
-  simp only [egressRoundBody, pullAfterRetry, udpPulled, choose_either, EgressState.toTuple, StackEffect.quiet_eq, Std.bind_ok,
-    Std.bind_assoc]
+  simp only [egressRoundBody, pullAfterRetry, udpPulled, choose_either, EgressState.toTuple, StackEffect.quiet_eq,
+    StackEffect.full_eq, EgressEnd.settle, EgressEnd.resumes, Std.bind_ok, Std.bind_assoc]
   congr 1
 
 /-- A continuing scheduler round sent a transport frame or sent a lower frame

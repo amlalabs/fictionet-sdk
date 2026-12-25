@@ -69,7 +69,7 @@ private theorem record_waiting
   let event : CallsEv Msg := .resolution (.waiting token record)
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   have neutral : TcpLayerTopCloseLog.Neutral event :=
-    ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h => nomatch h⟩
+    ⟨rfl, fun _ => rfl, fun _ => rfl, nofun, rfl⟩
   have sameHost : toHostLog (log ++ [event]) = toHostLog log := by
     rw [toHostLog_append]
     exact List.append_nil _

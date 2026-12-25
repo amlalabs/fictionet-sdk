@@ -80,7 +80,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The SYN retry reaches R2 exactly when the selected row already has at least
-three retries and its SYN retry origin is at least 180 seconds old. -/
+three retries and its SYN retry origin is at least R2 for a SYN old. -/
 theorem synRecv_r2_hit_iff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -89,14 +89,12 @@ theorem synRecv_r2_hit_iff
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (selected : SlotSome mem s slot row) (state : row.state = .SynReceived) :
     RtoR2Hit row eff ↔
-      3 ≤ row.retrans.retransmissions.val ∧ row.retrans.retry_since.val + 180000 ≤ eff.val := by
+      3 ≤ row.retrans.retransmissions.val ∧ row.retrans.retry_since.val + conn.r2SynMs.val ≤ eff.val := by
   have four : HasFourTuple row.state := by rw [state]; trivial
   have unaIss := (rows.syn_una_iss_sync slot row selected four).1 (.inr state)
   have limit := rows.retrans_limits_wf slot row selected
-  have finiteLimit : (180000#u64).val < seq.FAR.val := by
-    rw [seq.FAR_val]
-    change 180000 < 18446744073709551615
-    omega
+  have finiteLimit := conn.r2SynMs_lt_far
+  have limitValue := conn.r2SynMs_val
   have threshold : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
   have nowBound := TcpLayerTopTimersTickRow.u64_val_le_far eff
   have count (finite : row.retrans.retry_since.val < seq.FAR.val) :
@@ -114,7 +112,7 @@ theorem synRecv_r2_hit_iff
     not_false_eq_true, and_true]
   change (row.retrans.retry_since.val < seq.FAR.val ∧
       3 < (TcpLayerTopTimersTickRto.rtoExpiryCount row).val ∧
-      180000 ≤ eff.val - row.retrans.retry_since.val) ↔ _
+      conn.r2SynMs.val ≤ eff.val - row.retrans.retry_since.val) ↔ _
   constructor
   · rintro ⟨finite, retry, elapsed⟩
     rw [count finite] at retry

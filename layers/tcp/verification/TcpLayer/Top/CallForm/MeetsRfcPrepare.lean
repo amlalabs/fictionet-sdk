@@ -107,18 +107,18 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
       TcpProtoSpec.HostCalls.pendingReports l = some [] →
       TcpProtoSpec.HostCalls.NonDecreasing l →
       ∀ t,
-      (recv : TcpProtoSpec.HostCalls.HostReceiveRefusedOk l
-        (fun _ _ => False) := by recv_kept) →
-      rfc.Recoverable l t := fun hnc hq hprs hnd t recv =>
-    topRel_recoverable cfgOf secret tolPpm cfg hnc hq hprs hnd recv t
+      (last : TcpProtoSpec.HostCalls.PathAndReceiveOk cfgOf secret tolPpm cfg l none
+        (fun _ _ => False) := by last_kept) →
+      rfc.Recoverable l t := fun hnc hq hprs hnd t last =>
+    topRel_recoverable cfgOf secret tolPpm cfg hnc hq hprs hnd last t
   have allowedOf : ∀ {l q}, HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l) →
       TcpProtoSpec.HostCalls.owedState l = some { replies := q, aborts := [] } →
       TcpProtoSpec.HostCalls.pendingReports l = some [] →
       TcpProtoSpec.HostCalls.NonDecreasing l →
-      (recv : TcpProtoSpec.HostCalls.HostReceiveRefusedOk l
-        (fun _ _ => False) := by recv_kept) →
-      rfc.Allowed l := fun hnc hq hprs hnd recv =>
-    topRel_allowed cfgOf secret tolPpm cfg hnc hq hprs hnd recv
+      (last : TcpProtoSpec.HostCalls.PathAndReceiveOk cfgOf secret tolPpm cfg l none
+        (fun _ _ => False) := by last_kept) →
+      rfc.Allowed l := fun hnc hq hprs hnd last =>
+    topRel_allowed cfgOf secret tolPpm cfg hnc hq hprs hnd last
   -- A call that steps the clock logs an event at the call's clock, which keeps the clock in the log.
   have clkStep : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
       {e : TcpProtoSpec.HostCalls.CallsEv Msg} (now : U64) (s' : Tcp M Bf Rn Rw Ow),
@@ -182,7 +182,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
       exact ⟨⟨cs, hreads,
         (fun nm hm => by rw [hnames] at hm; cases hm),
         (fun nm hm => by rw [hnames] at hm; cases hm)⟩, hoq, hprs, hnd,
-        unmatchedIcmp_of_noConn hnc, hostThrottle_of_noConn hnc, pathLimit_of_noConn hnc (by recv_kept)⟩
+        unmatchedIcmp_of_noConn hnc, hostThrottle_of_noConn hnc, by last_kept⟩
   | cons head rest =>
     have h0_raw := hqm.entry 0 (by simp)
     obtain ⟨a, r, bs, hhead_eq, -, -, -, -⟩ := h0_raw

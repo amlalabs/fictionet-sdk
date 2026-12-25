@@ -54,9 +54,8 @@ theorem active_first_of_activeOpen {Secret Message : Type}
   rw [active] at this
   cases this
 
-/-- An active OPEN in the log of a log of a reading after the first is
-carried: such a log neither starts afresh nor reopened, nor in LISTEN for an
-actively opened record, and one that resumes TIME-WAIT is synchronized. -/
+/-- No log of a reading after the first is of an active OPEN: such a log neither starts afresh nor reopened, nor
+in LISTEN for an actively opened record. -/
 theorem later_activeOpen {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {zs : List (Inc Message)}
@@ -64,16 +63,16 @@ theorem later_activeOpen {Secret Message : Type}
     (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
     (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
     (noPassiveIcmp : ActiveNoPassiveIcmp tl)
-    {k : Nat} {z : Inc Message} (atZ : zs[k]? = some z) (later : 1 ≤ k)
-    (active : activeOpen z.log = true) : phase z.agreed z.proto ≠ .start := by
+    {k : Nat} {z : Inc Message} (atZ : zs[k]? = some z) (later : 1 ≤ k) : activeOpen z.log = false := by
+  by_contra active
+  rw [Bool.not_eq_false] at active
   obtain ⟨x₀, t₀, la₀, b₀, r₀, first, call⟩ := active_first_of_activeOpen reads openFirst passiveFirst atZ active
   unfold activeOpen at active
   obtain ⟨t, c, member, read⟩ := lastCall_some (beq_iff_eq.mp active)
   cases c <;> simp at read
   case openActive la b r =>
-  exact (no_openActive_in_later reads openFirst passiveFirst first call
-    (noPassiveIcmp x₀ t₀ la₀ b₀ r₀ first call) k z atZ later t la b r member).elim
-
+  exact no_openActive_in_later reads openFirst passiveFirst first call
+    (noPassiveIcmp x₀ t₀ la₀ b₀ r₀ first call) k z atZ later t la b r member
 
 /-- The log is in LISTEN: it has not ended, no connection began, and its
 latest OPEN is passive (`stateOf`). -/
@@ -240,7 +239,7 @@ theorem last_holds_eq {Secret Message : Type}
       cases hn : xs.length - 1 with
       | succ n' =>
         rw [hn] at atC
-        exact ((later_activeOpen left openFirst passiveFirst noPassiveIcmp atC (by omega) activeC) synced).elim
+        rw [later_activeOpen left openFirst passiveFirst noPassiveIcmp atC (by omega)] at activeC; cases activeC
       | zero =>
         rw [hn] at atC
         have singleX : xs = [c] := by
@@ -439,8 +438,7 @@ theorem last_holds_eq {Secret Message : Type}
               by_contra no
               simp [tcbsOf, empty, no] at tcb
               cases h : listens c.log <;> simp_all
-            exact (later_activeOpen left openFirst passiveFirst noPassiveIcmp atNext (by omega) active
-              startPhase).elim
+            rw [later_activeOpen left openFirst passiveFirst noPassiveIcmp atNext (by omega)] at active; cases active
         obtain ⟨t, call, member, read⟩ := lastCall_some (beq_iff_eq.mp listensC)
         cases call <;> simp at read
         case openPassive la =>

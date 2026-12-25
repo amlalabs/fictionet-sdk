@@ -2,7 +2,8 @@ import TcpLayer.Inv.TopInv.RowDefs.SendEnds
 import TcpLayer.Inv.TopInv.RowDefs.RowMatchesInc
 import TcpLayer.Inv.TopInv.RowDefs.PlanningFlightWf
 import TcpLayer.Inv.TopInv.RowDefs.InitialNone
-import TcpLayer.Inv.TopInv.RowDefs.ListenerEmpty
+import TcpLayer.Inv.TopInv.RowDefs.DeferredFirst
+import TcpLayer.Inv.TopInv.RowDefs.UnconnectedEmpty
 
 /-! # Slot well-formedness: `RowSlotWfWith`, its frame and `RowSlotWf` -/
 
@@ -102,9 +103,12 @@ structure RowSlotWfWith
   /-- No segment of the initial window is counted before text goes. A step that keeps the send positions and
   the count leaves this clause to its default. -/
   initial_none : InitialNone row.send.iss row.send.max row.send_cold.iw_sent := by initial_kept
-  /-- A listener holds no text. A step that keeps the state and the length of the send buffer, or leaves the
-  row in another state, leaves this clause to its default. -/
-  listener_empty : ListenerEmpty row.state row.send_buffer.len := by listener_empty_kept
+  /-- A row in LISTEN or in CLOSED holds no text. A step that keeps the state and the length of the send buffer,
+  or leaves the row in another state, leaves this clause to its default. -/
+  unconnected_empty : UnconnectedEmpty row.state row.send_buffer.len := by unconnected_empty_kept
+  /-- A first segment put off by the layer below leaves nothing in flight. A step that keeps the send positions
+  and the note leaves this clause to its default. -/
+  deferred_first : DeferredFirst row.retrans.first_handoff row.send.una row.send.max := by deferred_first_kept
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -129,9 +133,11 @@ theorem RowSlotWfWith.frame
     (connected : HasFourTuple row'.state → ConnectedRowWfWith laws matched' row')
     (flight : row'.flight = row.flight := by rfl)
     (initial : row'.send_cold.iw_sent = row.send_cold.iw_sent := by rfl)
-    (listens : row'.state = .Listen → row.state = .Listen := by exact id) :
+    (ends : ¬ HasFourTuple row'.state → ¬ HasFourTuple row.state := by exact id)
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff := by rfl) :
     RowSlotWfWith laws config matched' row' where
-  listener_empty := h.listener_empty.of_frame listens (by rw [send_buffer])
+  deferred_first := by rw [handoff, send]; exact h.deferred_first
+  unconnected_empty := h.unconnected_empty.of_frame ends (by rw [send_buffer])
   initial_none := h.initial_none.of_frame (by rw [send]) initial (by rw [send])
   recv_ring := by rw [recv_buffer]; exact h.recv_ring
   send_ring := by rw [send_buffer]; exact h.send_ring

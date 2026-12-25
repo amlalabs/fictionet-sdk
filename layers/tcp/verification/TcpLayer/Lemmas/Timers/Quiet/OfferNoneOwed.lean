@@ -307,16 +307,17 @@ theorem hold_quiet_timers {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (eff eff2 : U64) (row row' : conn.Conn B E)
-    (heff : eff.val ≤ eff2.val)
+    (heff : eff.val < seq.FAR.val → eff.val ≤ eff2.val)
     (hrto : 1000 ≤ row.incarnation.rtt.rto.val)
-    (hack_gt : row.incarnation.timers.ack ≠ seq.FAR → eff.val < row.incarnation.timers.ack.val)
+    (hack_gt : eff.val < seq.FAR.val → row.incarnation.timers.ack ≠ seq.FAR → eff.val < row.incarnation.timers.ack.val)
     (h4_gt : eff.val < seq.FAR.val →
       eff.val < row.incarnation.timers.retransmit.val ∧ eff.val < row.incarnation.timers.ack.val ∧
       eff.val < row.incarnation.timers.time_wait.val ∧ eff.val < row.incarnation.timers.idle.val)
     (h : output.Conn.hold iR iM eR eM row eff2 = ok row') :
     row'.owes = row.owes ∧
     (eff.val < seq.FAR.val → eff.val < row'.incarnation.timers.wake.val) ∧
-    (row'.incarnation.timers.ack ≠ seq.FAR → eff.val < row'.incarnation.timers.ack.val) := by
+    (eff.val < seq.FAR.val → row'.incarnation.timers.ack ≠ seq.FAR →
+      eff.val < row'.incarnation.timers.ack.val) := by
   match (TcpEffect.hold_effect iR iM eR eM row eff2 row').mp h with
   | .mk (self1 := self1) (room := room) (settled := t)
       (arm_ok := hs1) (settle_ok := ht) .. =>
@@ -341,11 +342,13 @@ theorem hold_quiet_timers {B E : Type}
             · rw [output.SWS_OVERRIDE_MS_eq]; decide
             · rw [hr_msv, seq.FAR_val]; omega
         refine ⟨rfl, rfl, rfl, rfl, rfl, fun hlt => ?_⟩
+        have heff := heff hlt
         rw [core.num.U64.saturating_add_val_eq]
         have hu64 : UScalar.max UScalarTy.U64 = seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
         rw [hu64]; omega
       | .kept (due_ok := hb_ap) (not_arm := hnot_ap) .. =>
         refine ⟨rfl, rfl, rfl, rfl, rfl, fun hlt => ?_⟩
+        have heff := heff hlt
         rw [TcpLayerTier1.reached_eq_le_lt] at hb_ap
         obtain rfl := ok_inj hb_ap
         have hne_far : row.incarnation.timers.persist ≠ seq.FAR := fun hf =>
@@ -375,6 +378,7 @@ theorem hold_quiet_timers {B E : Type}
       by_cases adjust : short = true
       · simp only [adjust, ↓reduceIte]
         refine ⟨True.intro, True.intro, True.intro, True.intro, fun hlt => ?_⟩
+        have heff := heff hlt
         have hnext_gt : eff.val < (core.num.U64.saturating_add eff2 1#u64).val := by
           rw [core.num.U64.saturating_add_val_eq]
           have hu64 : UScalar.max UScalarTy.U64 = seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
@@ -385,14 +389,14 @@ theorem hold_quiet_timers {B E : Type}
         · exact persistLater hlt
       · simp only [adjust, Bool.false_eq_true, ↓reduceIte]
         exact ⟨True.intro, True.intro, True.intro, True.intro, persistLater⟩
-    refine ⟨hs1_p.1, fun hlt => ?_, fun hne => ?_⟩
+    refine ⟨hs1_p.1, fun hlt => ?_, fun hlt hne => ?_⟩
     · obtain ⟨h1, h2, h3, h4⟩ := h4_gt hlt
       have h5 := ht_pre_p.2.2.2.2 hlt
       rw [ht_wake, ht_pre_p.1, ht_pre_p.2.1, ht_pre_p.2.2.1, ht_pre_p.2.2.2.1,
         hs1_p.2.1, hs1_p.2.2.1, hs1_p.2.2.2.1, hs1_p.2.2.2.2.1]
       omega
     · rw [ht_eq, ht_pre_p.2.1, hs1_p.2.2.1] at hne ⊢
-      exact hack_gt hne
+      exact hack_gt hlt hne
 
 /-- What `tick_quiet_timers` proves of a row ticked at `eff`, and what the plan step of
 `Tcp.offer` needs of the row it plans to leave it quiet. -/
@@ -400,7 +404,7 @@ def RowTickedQuiet {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (eff : U64) (row1 : conn.Conn B E) : Prop :=
-  (row1.incarnation.timers.ack ≠ seq.FAR → eff.val < row1.incarnation.timers.ack.val) ∧
+  (eff.val < seq.FAR.val → row1.incarnation.timers.ack ≠ seq.FAR → eff.val < row1.incarnation.timers.ack.val) ∧
   (eff.val < seq.FAR.val →
     eff.val < row1.incarnation.timers.retransmit.val ∧
     eff.val < row1.incarnation.timers.ack.val ∧
@@ -435,7 +439,7 @@ theorem rowTickedQuiet_of_closed {B E : Type} {bR : core.convert.AsRef B (Slice 
     (waits : WaitsOpen row) : RowTickedQuiet bR bM eR eM eff row := by
   unfold RowTickedQuiet
   rw [ht, hs]
-  refine ⟨fun hne => ?_, fun hlt => ?_, fun hft => by simp [HasFourTuple] at hft,
+  refine ⟨fun _ hne => ?_, fun hlt => ?_, fun hft => by simp [HasFourTuple] at hft,
     fun hft => by simp [HasFourTuple] at hft, fun hne => (hne rfl).elim, by simp [conn.Timers.NONE_eq], waits⟩
   · exact (hne (by simp [conn.Timers.NONE_eq])).elim
   · simp only [conn.Timers.NONE_eq]

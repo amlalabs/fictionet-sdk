@@ -1826,18 +1826,27 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// An arrival left text or the FIN waiting with nothing unacknowledged:
-    /// the persist timer runs from here, not from the next pull, so a late
-    /// pull does not put it off. A window that opened again brings a zero
-    /// window's deadline forward to the override timeout. A call starts no
-    /// wait, since the time of the last poll may be older than the call: its
-    /// text waits from the next pull or arrival. Text the layer below put off
-    /// waits for that layer, not for this timer.
+    /// Text or the FIN waits with nothing unacknowledged after an arrival, also
+    /// one that changed nothing: the persist timer runs from here, not from
+    /// the next pull, so a late pull does not put it off. A window that opened
+    /// again brings a zero window's deadline forward to the override timeout.
+    /// A call starts no wait, since the time of the last poll may be older than
+    /// the call: its text waits from the next pull or arrival. Text the layer
+    /// below put off waits for that layer, not for this timer.
     #[inline]
     pub(crate) const fn start_wait(&mut self) {
         if matches!(self.incarnation.retrans.first_handoff, FirstHandoff::None) {
             self.wait_from(self.now);
         }
+    }
+
+    /// Text waits with nothing in flight, and the persist timer does not run
+    /// for it.
+    #[inline]
+    pub(crate) const fn text_untimed(&self) -> bool {
+        (self.incarnation.send.max == self.incarnation.send.una)
+            & (self.incarnation.timers.persist == FAR)
+            & (self.send_buffer.len > 0)
     }
 
     /// A pull finds what has waited for the window since before it: behind a

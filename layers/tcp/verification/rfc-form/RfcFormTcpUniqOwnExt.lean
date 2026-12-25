@@ -124,7 +124,7 @@ theorem own_ext_no_received {Secret Message : Type}
       | keepAliveAbortOwe _ _ _ _ _ =>
         simp only [toHostLog, List.mem_cons, List.not_mem_nil, or_false] at hy
         rcases hy with hy | hy | hy <;> cases hy <;> rfl
-      | unsentSeg _ _ _ _ _ =>
+      | unsentSeg _ _ _ _ _ _ =>
         have hb := ho.1; simp [HostCalls.form, CallsEv.below] at hb
       | pathLimited _ _ _ _ _ _ _ =>
         have hb := ho.1; simp [HostCalls.form, CallsEv.below] at hb

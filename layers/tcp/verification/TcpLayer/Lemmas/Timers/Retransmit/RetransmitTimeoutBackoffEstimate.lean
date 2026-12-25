@@ -381,9 +381,9 @@ theorem retransmit_timeout_active_syn_close {B E : Type}
     (opening : row.incarnation.state = .SynSent)
     (syn : row.incarnation.send.una = row.incarnation.send.iss)
     (finite : row.incarnation.retrans.retry_since.val < seq.FAR.val)
-    (r2 : row.incarnation.retrans.r2_syn_ms.val = 180000)
+    (r2 : row.incarnation.retrans.r2_syn_ms.val = conn.r2SynMs.val)
     (enough : 4 ≤ (rtoExpiryCount row).val ∧
-      row.incarnation.retrans.retry_since.val + 180000 ≤ now.val)
+      row.incarnation.retrans.retry_since.val + conn.r2SynMs.val ≤ now.val)
     (run : output.Conn.retransmit_timeout bR bM eR eM row now = ok after) :
     after.incarnation.state = .Closed ∧ after.incarnation.timers = conn.Timers.NONE ∧
       after.incarnation.retrans.retransmissions = rtoExpiryCount row ∧

@@ -394,8 +394,11 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
             exact pn.of_frame (by rw [TcpLayerStepClock.stepped_eq]) (by rw [TcpLayerStepClock.stepped_eq])
               (by rw [TcpLayerStepClock.stepped_eq])
           · exact chosen _ s' pb e'
-    | Arguments => exact chosen s s' p e'
-    | NoRoute => exact chosen s s' p e'
+    | Arguments | NoRoute =>
+      dsimp only at e'
+      split at e'
+      · exact deferred_fixed laws p e'
+      all_goals exact chosen s s' p e'
     | LocalNetwork => exact chosen s s' p e'
     | AddressUnreachable6 =>
       cases selected : s.prepared with

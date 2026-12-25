@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Lemmas.Timers.Waits
 import TcpProtoSpec.SendStream
 import FictionetLayerTcp
@@ -279,7 +280,7 @@ theorem tick_ecn_shape_native_exact
   · intro notReached
     simpa only [ite_eq_right notReached] using hpers_s
 
-/-- The persist deadline is cleared or preserved by the native release. -/
+/-- The native release keeps the persist deadline, or clears it when nothing waits for the window. -/
 theorem tick_ecn_shape_native
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
@@ -297,7 +298,7 @@ theorem tick_ecn_shape_native
       (if r2.timers.ack.val ≤ now.val ∧ r2.timers.ack.val < seq.FAR.val
        then a' = true ∧ at' = seq.FAR
        else a' = r2.ack_owed ∧ at' = r2.timers.ack) ∧
-      (pt' = seq.FAR ∨ pt' = r2.timers.persist) ∧
+      (pt' = seq.FAR ∧ TcpLayerNothingLeft.Stopped r2 ∨ pt' = r2.timers.persist) ∧
       wt'.val = min r2.timers.retransmit.val
         (min at'.val (min r2.timers.time_wait.val (min pt'.val r2.timers.idle.val))) ∧
       row1 = { r2 with
@@ -308,7 +309,7 @@ theorem tick_ecn_shape_native
   refine ⟨four, idleRow, ready, ack, ackAt, persist, wake, kept, release, ackStep, ?_,
     wakeStep, settled⟩
   rcases Classical.em _ with reached | notReached
-  · exact Or.inl (persistStep.1 reached)
+  · exact Or.inl ⟨persistStep.1 reached, reached.2⟩
   · exact Or.inr (persistStep.2 notReached)
 
 /-- Releasing a hold before any retry leaves the selected SYN-RECEIVED row
@@ -411,7 +412,7 @@ theorem tick_ecn_shape
       (if r2.timers.ack.val ≤ now.val ∧ r2.timers.ack.val < seq.FAR.val
        then a' = true ∧ at' = seq.FAR
        else a' = r2.ack_owed ∧ at' = r2.timers.ack) ∧
-      (pt' = seq.FAR ∨ pt' = r2.timers.persist) ∧
+      (pt' = seq.FAR ∧ TcpLayerNothingLeft.Stopped r2 ∨ pt' = r2.timers.persist) ∧
       wt'.val = min r2.timers.retransmit.val
         (min at'.val (min r2.timers.time_wait.val (min pt'.val r2.timers.idle.val))) ∧
       row1 = { r2 with

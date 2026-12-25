@@ -18,7 +18,11 @@ SEND, RECEIVE, CLOSE, ABORT, SET and STATUS write back at most the named row,
 through `row_mut` or `named_mut`, as the row calls leave it, and those keep the
 row's generation, release and resolution marker (`ConnWaiter`, `SettingWaiter`).
 The caller's write into the send room changes only the send buffer's octets.
-RELEASE is in `HostRelease`. -/
+RELEASE is in `HostRelease`.
+
+Each call is walked once, for any relation `R` of the row it reads to the row it writes back
+(`RowsRel.of_host_send` and the like): `R` holds of a row that stays, and `one` answers for the row call at the
+later clock. The relation of a RECEIVE may also read the place, and `one` how much was taken. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv
@@ -34,126 +38,155 @@ theorem rowsKept_step_clock {s s' : Tcp M Bf Rn Rw Ow} {now t : U64}
   rw [TcpLayerStepClock.step_clock_ite] at run
   split at run <;> (obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact .of_rows rfl)
 
-/-- `named_mut`'s write-back keeps the rows when the row it writes is
-held as the row it handed out. -/
-theorem rowsKept_named_mut (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
-    {slot : fictionet_interface_streams.tcp.TcpName} {o : Option (conn.Conn Bf Rn)}
-    {restore : Option (conn.Conn Bf Rn) → Tcp M Bf Rn Rw Ow}
-    (run : stream.Tcp.named_mut mem s slot = ok (o, restore)) (r : Option (conn.Conn Bf Rn))
-    (same : ∀ row r', o = some row → r = some r' → TcpEffect.Keeps r' row) :
-    RowsKept mem s (restore r) := by
-  cases (TcpEffect.named_mut_effect mem s slot o restore).mp run with
-  | missing lookup => exact .of_vacant laws lookup rfl
-  | stale lookup _ => exact .of_write laws lookup rfl (.of_waiter (by keeps_row))
+section walks
+
+variable {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {nm : fictionet_interface_streams.tcp.TcpName}
+  {x : fictionet_interface_streams.tcp.TcpHostAnswer} {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
+
+/-- The clock a call gives the row it was made on. -/
+private theorem later_clock {old at_ : U64} (run : (if now > old then ok now else ok old : Result U64) = ok at_) :
+    old.val ≤ at_.val := by
+  split at run <;> (obtain rfl := Library.ok_inj run; scalar_tac)
+
+/-- `row_mut`'s write-back of nothing where it read nothing. -/
+private theorem RowsRel.of_vacant (laws : TcpStorageLaws mem) (all : ∀ row, R row row) {at_ : Usize}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (none, back))
+    (written : s'.rows = back none) : RowsRel mem (fun _ => R) s s' :=
+  .of_rows (fun _ => all) (written.trans (laws.rows.2.2.2 _ _ _ select))
+
+/-- `named_mut`'s write-back, of a row in relation to the row it handed out. -/
+theorem RowsRel.of_named_mut (laws : TcpStorageLaws mem) (all : ∀ row, R row row) {o : Option (conn.Conn Bf Rn)}
+    {restore : Option (conn.Conn Bf Rn) → Tcp M Bf Rn Rw Ow} (run : stream.Tcp.named_mut mem s nm = ok (o, restore))
+    (r : Option (conn.Conn Bf Rn)) (one : ∀ old row, o = some old → r = some row → R old row) :
+    RowsRel mem (fun _ => R) s (restore r) := by
+  cases (TcpEffect.named_mut_effect mem s nm o restore).mp run with
+  | missing lookup => exact .of_vacant laws all lookup rfl
+  | stale lookup _ => exact .of_write laws lookup rfl (fun _ => all) (all _)
   | live lookup _ =>
     cases r with
-    | none => exact .of_write laws lookup rfl (.of_waiter (by keeps_row))
-    | some r' => exact .of_write laws lookup rfl (.of_waiter (same _ _ rfl rfl))
+    | none => exact .of_write laws lookup rfl (fun _ => all) (all _)
+    | some row => exact .of_write laws lookup rfl (fun _ => all) (one _ _ rfl rfl)
 
-/-- The caller's write into the send room keeps the rows. -/
-theorem rowsKept_send_room (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
-    {slot : fictionet_interface_streams.tcp.TcpName} {room : Option (Slice U8 × Slice U8)}
+/-- The caller's write into the send room changes the octets of the send buffer and no more. -/
+theorem RowsRel.of_send_room (laws : TcpStorageLaws mem) {room : Option (Slice U8 × Slice U8)}
     {back : Option (Slice U8 × Slice U8) → Tcp M Bf Rn Rw Ow}
-    (run : stream.Tcp.send_room mem s slot = ok (room, back)) (written : Option (Slice U8 × Slice U8)) :
-    RowsKept mem s (back written) := by
-  cases (TcpEffect.send_room_effect mem s slot room back).mp run with
-  | missing named => exact rowsKept_named_mut laws named none (fun _ _ _ h => by cases h)
+    (run : stream.Tcp.send_room mem s nm = ok (room, back)) (written : Option (Slice U8 × Slice U8)) :
+    RowsRel mem (fun _ old row => ∃ held, held.len = old.send_buffer.len ∧ row = { old with send_buffer := held })
+      s (back written) := by
+  have all (row : conn.Conn Bf Rn) : ∃ held, held.len = row.send_buffer.len ∧ row = { row with send_buffer := held } :=
+    ⟨_, rfl, rfl⟩
+  cases (TcpEffect.send_room_effect mem s nm room back).mp run with
+  | missing named =>
+    exact .of_named_mut (R := fun old row => ∃ held, _ ∧ row = { old with send_buffer := held }) laws all named none
+      fun _ _ _ hr => by cases hr
   | live named free =>
     have len := ((TcpEffect.free_runs_mut_effect _ _ _ _).mp free).len written
-    exact rowsKept_named_mut laws named _ fun _ _ hrow hr => by
-      cases hrow
-      cases hr
-      exact TcpEffect.Keeps.of_same rfl rfl rfl id fun _ => len.trans
+    exact .of_named_mut (R := fun old row => ∃ held, _ ∧ row = { old with send_buffer := held }) laws all named _
+      fun _ _ hrow hr => by cases hrow; cases hr; exact ⟨_, len, rfl⟩
 
-theorem rowsKept_host_send (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
-    {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize} {urgent : Bool}
-    {x : fictionet_interface_streams.tcp.TcpHostAnswer}
-    (run : Tcp.host_send mem s now nm count urgent = ok (x, s')) : RowsKept mem s s' := by
+theorem RowsRel.of_host_send (laws : TcpStorageLaws mem) (all : ∀ row, R row row)
+    {count : Usize} {urgent : Bool}
+    (one : ∀ {old : conn.Conn Bf Rn} {at_ : U64} {answer}, old.now.val ≤ at_.val →
+      user.Conn.send_written_urgent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst { old with now := at_ } count urgent =
+        ok answer → R old answer.2)
+    (run : Tcp.host_send mem s now nm count urgent = ok (x, s')) :
+    RowsRel mem (fun _ => R) s s' := by
   rw [TcpEffect.Tcp.host_send_eq] at run
   obtain ⟨⟨o, back⟩, slot, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   cases o with
   | none =>
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact .of_vacant laws slot rfl
+    exact .of_vacant laws all slot rfl
   | some row =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     split at run
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    · obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run
       obtain ⟨⟨_, c⟩, sent, run⟩ := Library.bind_ok_inv run
-      have kept := TcpEffect.send_written_urgent_keeps_waiter sent
+      have kept := one (later_clock clock) sent
       simp only [uncurry_apply_pair] at run
-      split at run
-      · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        exact .of_write laws slot rfl (.of_waiter kept)
+      split at run <;>
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        exact .of_write laws slot rfl (.of_waiter kept)
+        exact .of_write laws slot rfl (fun _ => all) kept
     · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact .of_write laws slot rfl (.of_waiter (by keeps_row))
+      exact .of_write laws slot rfl (fun _ => all) (all _)
 
-/-- A RECEIVE keeps the rows, and moves the start of the receive ring of its place up by no more than it took. -/
-theorem rowsTaken_host_receive (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
-    {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize}
-    {x : fictionet_interface_streams.tcp.TcpHostAnswer}
+theorem RowsRel.of_host_receive (laws : TcpStorageLaws mem) {R : Usize → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
+    (all : ∀ i row, R i row row) {count : Usize}
+    (one : ∀ {old row : conn.Conn Bf Rn} {at_ : U64} {taken : Usize}, x = .Received taken → old.now.val ≤ at_.val →
+      user.Conn.consume mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst { old with now := at_ } taken = ok row →
+        R nm.row old row)
+    (clocked : ∀ {old : conn.Conn Bf Rn} {at_ : U64}, old.now.val ≤ at_.val →
+      R nm.row old { old with now := at_ })
     (run : Tcp.host_receive mem s now nm count = ok (x, s')) :
-    RowsTaken mem (takenAt (.ReceiveRead nm count) x) s s' := by
+    RowsRel mem R s s' := by
   rw [TcpEffect.Tcp.host_receive_eq] at run
   obtain ⟨⟨o, back⟩, slot, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   cases o with
   | none =>
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact (RowsKept.of_vacant laws slot rfl).taken
+    exact .of_rows all (laws.rows.2.2.2 _ _ _ slot)
   | some row =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     split at run
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    · obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, consumed, run⟩ := Library.bind_ok_inv run
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-        obtain ⟨same, moved⟩ := HeldStill.of_consume consumed
-        exact .of_write laws slot rfl ⟨{ same with }, moved⟩
+        exact .of_write laws slot rfl all (one rfl (later_clock clock) consumed)
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        exact (RowsKept.of_write laws slot rfl (.of_waiter (by keeps_row))).taken
+        exact .of_write laws slot rfl all (clocked (later_clock clock))
     · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact (RowsKept.of_write laws slot rfl (.of_waiter (by keeps_row))).taken
+      exact .of_write laws slot rfl all (all _ _)
 
-theorem rowsKept_host_close (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
-    {nm : fictionet_interface_streams.tcp.TcpName}
-    {x : fictionet_interface_streams.tcp.TcpHostAnswer}
-    (run : Tcp.host_close mem s now nm = ok (x, s')) : RowsKept mem s s' := by
+theorem RowsRel.of_host_close (laws : TcpStorageLaws mem) (all : ∀ row, R row row)
+    (one : ∀ {old : conn.Conn Bf Rn} {at_ : U64} {answer}, old.now.val ≤ at_.val →
+      user.Conn.close mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst { old with now := at_ } = ok answer → R old answer.2)
+    (run : Tcp.host_close mem s now nm = ok (x, s')) :
+    RowsRel mem (fun _ => R) s s' := by
   rw [TcpEffect.Tcp.host_close_eq] at run
   obtain ⟨⟨o, back⟩, slot, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   cases o with
   | none =>
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact .of_vacant laws slot rfl
+    exact .of_vacant laws all slot rfl
   | some row =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     split at run
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    · obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run
       obtain ⟨⟨_, c⟩, closed, run⟩ := Library.bind_ok_inv run
-      have kept := TcpEffect.close_keeps_waiter closed
+      have kept := one (later_clock clock) closed
       simp only [uncurry_apply_pair] at run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run
       · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        exact .of_write laws slot rfl (.of_waiter kept)
+        exact .of_write laws slot rfl (fun _ => all) kept
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        exact .of_write laws slot rfl (.of_waiter kept)
+        exact .of_write laws slot rfl (fun _ => all) kept
     · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact .of_write laws slot rfl (.of_waiter (by keeps_row))
+      exact .of_write laws slot rfl (fun _ => all) (all _)
 
-theorem rowsKept_host_abort (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
-    {nm : fictionet_interface_streams.tcp.TcpName}
-    {x : fictionet_interface_streams.tcp.TcpHostAnswer}
-    (run : Tcp.host_abort mem s now nm = ok (x, s')) : RowsKept mem s s' ∧
+/-- An ABORT first moves the row to the clock, and one at the end of its TIME-WAIT past it. -/
+theorem RowsRel.of_host_abort (laws : TcpStorageLaws mem) (all : ∀ row, R row row)
+    (one : ∀ {old row : conn.Conn Bf Rn} {answer}, TcpEffect.Keeps row old →
+      user.Conn.abort mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok answer → R old answer.2)
+    (run : Tcp.host_abort mem s now nm = ok (x, s')) : RowsRel mem (fun _ => R) s s' ∧
       (x = .Taken → ∀ row, SlotSome mem s' nm.row row →
         row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize) := by
   rw [TcpEffect.Tcp.host_abort_eq] at run
@@ -162,7 +195,7 @@ theorem rowsKept_host_abort (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
   cases o with
   | none =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    exact ⟨.of_vacant laws slot rfl, fun taken => by cases taken⟩
+    exact ⟨.of_vacant laws all slot rfl, fun taken => by cases taken⟩
   | some row =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     split at run
@@ -175,49 +208,96 @@ theorem rowsKept_host_abort (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
         · obtain rfl := Library.ok_inj ticked
           keeps_row
       obtain ⟨⟨res, c⟩, aborted, run⟩ := Library.bind_ok_inv run
-      have kept := (TcpEffect.abort_keeps_waiter aborted).trans first
+      have kept := one first aborted
       simp only [uncurry_apply_pair] at run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases res with
       | Ok u =>
         obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        refine ⟨.of_write laws slot rfl (.of_waiter kept), fun _ found there => ?_⟩
+        refine ⟨.of_write laws slot rfl (fun _ => all) kept, fun _ found there => ?_⟩
         obtain ⟨rfl, -⟩ := (slot_write laws slot rfl).2.1 found there
         exact TcpEffect.abort_closed aborted
       | Err e =>
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-        exact ⟨.of_write laws slot rfl (.of_waiter kept), fun taken => by cases taken⟩
+        exact ⟨.of_write laws slot rfl (fun _ => all) kept, fun taken => by cases taken⟩
     · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-      exact ⟨.of_write laws slot rfl (.of_waiter (by keeps_row)), fun taken => by cases taken⟩
+      exact ⟨.of_write laws slot rfl (fun _ => all) (all _), fun taken => by cases taken⟩
 
-theorem rowsKept_host_set (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
-    {nm : fictionet_interface_streams.tcp.TcpName}
+theorem RowsRel.of_host_set (laws : TcpStorageLaws mem) (all : ∀ row, R row row)
     {setting : fictionet_interface_streams.tcp.TcpSetting}
-    {x : fictionet_interface_streams.tcp.TcpHostAnswer}
-    (run : Tcp.host_set mem s now nm setting = ok (x, s')) : RowsKept mem s s' := by
+    (one : ∀ {old row : conn.Conn Bf Rn} {at_ : U64} (ts_offset), old.now.val ≤ at_.val →
+      conn.Conn.apply_setting mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst { old with now := at_ } setting = ok row →
+        R old row ∧ R old { row with incarnation.send_cold.ts_offset := ts_offset })
+    (run : Tcp.host_set mem s now nm setting = ok (x, s')) :
+    RowsRel mem (fun _ => R) s s' := by
   rw [TcpEffect.Tcp.host_set_eq] at run
   obtain ⟨⟨o, back⟩, slot, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   cases o with
   | none =>
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact .of_vacant laws slot rfl
+    exact .of_vacant laws all slot rfl
   | some row =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     split at run
     · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact .of_write laws slot rfl (.of_waiter (by keeps_row))
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      exact .of_write laws slot rfl (fun _ => all) (all _)
+    · obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run
       obtain ⟨row1, applied, run⟩ := Library.bind_ok_inv run
-      have kept := TcpEffect.apply_setting_keeps_waiter applied
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        exact .of_write laws slot rfl (.of_waiter kept)
+        exact .of_write laws slot rfl (fun _ => all) (one _ (later_clock clock) applied).2
       · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        exact .of_write laws slot rfl (.of_waiter kept)
+        exact .of_write laws slot rfl (fun _ => all) (one 0#u32 (later_clock clock) applied).1
+
+theorem rowsKept_send_room (laws : TcpStorageLaws mem) {room : Option (Slice U8 × Slice U8)}
+    {back : Option (Slice U8 × Slice U8) → Tcp M Bf Rn Rw Ow}
+    (run : stream.Tcp.send_room mem s nm = ok (room, back)) (written : Option (Slice U8 × Slice U8)) :
+    RowsKept mem s (back written) :=
+  (RowsRel.of_send_room laws run written).mono fun _ _ _ ⟨_, len, same⟩ => by
+    subst same; exact .of_waiter (.of_same rfl rfl rfl id fun _ => len.trans)
+
+theorem rowsKept_host_send (laws : TcpStorageLaws mem) {count : Usize} {urgent : Bool}
+    (run : Tcp.host_send mem s now nm count urgent = ok (x, s')) : RowsKept mem s s' :=
+  .of_host_send laws .refl (fun _ sent =>
+    have kept := TcpEffect.send_written_urgent_keeps_waiter sent
+    .of_waiter kept) run
+
+/-- A RECEIVE keeps the rows, and moves the start of the receive ring of its place up by no more than it took. -/
+theorem rowsTaken_host_receive (laws : TcpStorageLaws mem) {count : Usize}
+    (run : Tcp.host_receive mem s now nm count = ok (x, s')) :
+    RowsTaken mem (takenAt (.ReceiveRead nm count) x) s s' :=
+  .of_host_receive laws (fun _ row => ⟨.refl row, Nat.le_add_right _ _⟩)
+    (fun given _ consumed => by
+      obtain ⟨same, moved⟩ := HeldStill.of_consume consumed
+      subst given
+      exact ⟨{ same with }, by simpa [takenAt] using moved⟩)
+    (fun _ => ⟨{ HeldStill.refl _ with }, Nat.le_add_right _ _⟩) run
+
+theorem rowsKept_host_close (laws : TcpStorageLaws mem) (run : Tcp.host_close mem s now nm = ok (x, s')) :
+    RowsKept mem s s' :=
+  .of_host_close laws .refl (fun _ closed =>
+    have kept := TcpEffect.close_keeps_waiter closed
+    .of_waiter kept) run
+
+theorem rowsKept_host_abort (laws : TcpStorageLaws mem) (run : Tcp.host_abort mem s now nm = ok (x, s')) :
+    RowsKept mem s s' ∧ (x = .Taken → ∀ row, SlotSome mem s' nm.row row →
+      row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize) :=
+  RowsRel.of_host_abort laws .refl
+    (fun first aborted => .of_waiter ((TcpEffect.abort_keeps_waiter aborted).trans first)) run
+
+theorem rowsKept_host_set (laws : TcpStorageLaws mem) {setting : fictionet_interface_streams.tcp.TcpSetting}
+    (run : Tcp.host_set mem s now nm setting = ok (x, s')) : RowsKept mem s s' :=
+  .of_host_set laws .refl (fun _ _ applied =>
+    have kept := TcpEffect.apply_setting_keeps_waiter applied
+    ⟨.of_waiter kept, .of_waiter kept⟩) run
+
+end walks
 
 end TcpLayerTopJoin

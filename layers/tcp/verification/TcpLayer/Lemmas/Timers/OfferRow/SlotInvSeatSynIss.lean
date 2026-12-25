@@ -12,6 +12,8 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.NothingLeft.RowAcked
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -104,6 +106,10 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
     rw [show slotRecordId i seated = slotRecordId i row by simp [slotRecordId, hEq]]
     exact rmi_seat_syn_iss ha.2.2 trace.1 trace.events_ok
       hState hUnaIss hMaxIss hStartLo hStartHi hNow hRed (hNoRed inc ha.2.1) (hUrg inc) hPassive hEq
+  have finUnsent : ∀ inc, ActiveAt deviceMtu laws cs l i row inc → ∀ at', row.send.fin = .Sent at' → False := by
+    intro inc ha
+    obtain ⟨_, _, _, trace⟩ := (reads.1 _ ha.2.2.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? ha.2.1)
+    exact fin_not_sent_of_pre_sync ha.2.2 trace.events_ok hState hMaxIss
   have rd : RowReadyOrDeferred seated := Or.inl (by rw [hEq]; exact hOwes)
   have hSack : TcpLayerSackInv.SackBoardInv (runsLaw laws) seated := by
     have hS := h.slot_wf.sack_board
@@ -155,35 +161,26 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
       · simp [hua]
   subst hEq
   refine
-    { row_now_le := Nat.le_refl _
+    { h with
+      row_now_le := Nat.le_refl _
       row_ecn_hold_clock := h.row_ecn_hold_clock.of_frame rfl id rfl hClk (now := hNow)
       row_fresh_isn := fun f _ _ => ⟨hFresh f, Nat.le_refl _⟩
-      reports_owed_sound := h.reports_owed_sound
-      advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := hCold
-      live_no_reset := h.live_no_reset
-      live_no_close_report := h.live_no_close_report
-      est_fin_none := h.est_fin_none
-      est_recv_fin := h.est_recv_fin
-      closed_fin_none := h.closed_fin_none
       iss_lt := by show start.val < _; omega
-      rx_shift_eq := h.rx_shift_eq
-      retrans_limits_wf := h.retrans_limits_wf
-      next_rtt_default := h.next_rtt_default
       syn_una_iss_sync := fun _ => ⟨fun _ => rfl, fun _ => hState.imp id Or.inl⟩
       ts_offset_sync := fun hft => by
         dsimp only [conn.Conn.send_cold]
         cases row.incarnation.send_cold.urgent_active <;> exact h.ts_offset_sync hft
-      receive_shift_sync := h.receive_shift_sync
       pre_sync_clean := ?_
       send_max_le_buf := ?_
       slot_wf := ?_
       reopen_saved_sync := ?_
       rto_floor := ?_
       persist_floor := ?_
-      persist_at_una := fun _ _ _ => Or.inl rfl
+      persist_at_una := fun inc ha finite => (h.persist_at_una inc (hback inc ha) finite).imp
+        (fun rest => ⟨rfl, rest.2.mono le_rfl (Nat.sub_self start.val ▸ Nat.zero_le _) rfl fun at_ sent =>
+          (finUnsent inc (hback inc ha) at_ sent).elim⟩) (·.trans (Nat.add_le_add_right hClk 1))
       time_wait_exact := fun _ _ htw => by rcases hState with hs | hs <;> rw [hs] at htw <;> cases htw
-      time_wait_only := h.time_wait_only
       user_timeout_valid := fun hne => by
         obtain ⟨u1, u2, u3⟩ := h.user_timeout_valid hne
         refine ⟨u1, u2, ?_⟩
@@ -193,8 +190,6 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
         · exact Or.inr hka
       idle_positive_and_eligible := ?_
       idle_deadlines_exact := ?_
-      rtt_min_floor := h.rtt_min_floor
-      timers_wake_eq := h.timers_wake_eq
       owed_conn_replies := fun _ _ _ => Or.inl rd
       active_open_syn_due := fun _ _ _ _ => Or.inl rd
       ack_deadline_armed := ?_
@@ -204,10 +199,15 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
         omega
       unacked_retransmit_armed := fun _ _ hlt => (Nat.lt_irrefl start.val hlt).elim
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl rd, fun _ => Or.inl rd⟩
+      window_waits := fun _ active => .of_opening active.2.2 (.inr hState)
       fin_queued_progress := fun _ _ _ => Or.inl rd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl rd
       text_kept := fun _ _ => .of_ready rd
-      resend_kept := fun _ _ => .of_ready rd
+      resend_kept := fun inc ha => .of_idle rfl
+        ((h.resend_kept inc (hback inc ha)).answered (hUnaIss.trans hMaxIss.symm)) fun _ => by
+          dsimp only [conn.Conn.send_cold]
+          cases row.incarnation.send_cold.urgent_active <;>
+            exact ((h.resend_kept inc (hback inc ha)).stamps.come four).trans hNow
       unsent_progress := fun _ _ _ _ _ _ => Or.inl rd
       pending_reset_tracked := fun _ => hOwes
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
@@ -224,6 +224,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
           have none_ := h.slot_wf.initial_none (by rw [hMaxIss]; exact Nat.le_succ _)
           dsimp only [conn.Conn.send_cold] at none_ ⊢
           cases row.incarnation.send_cold.urgent_active <;> exact none_
+        deferred_first := fun _ => rfl
         closed := fun hc => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four hc).elim
         listener := fun hl => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four hl).elim
         connected := ?_ }
@@ -233,9 +234,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
       inc, last, matched, generation⟩ := bounds ft
     have hact : ActiveAt deviceMtu laws cs l i row inc :=
       ⟨TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four, last, matched⟩
-    have hmem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? last
-    obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
-    have hfinNotSent := fin_not_sent_of_pre_sync matched trace.events_ok hState hMaxIss
+    have hfinNotSent := finUnsent inc hact
     refine ⟨hStartLo, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _,
       by dsimp only [conn.Conn.send]; omega,
       ⟨room_span_le _ (by dsimp only [conn.Conn.send]; omega),
@@ -378,26 +377,7 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
         exact Or.inr (Or.inr (h.row_ecn_hold_clock.rto_progress four notTw hhold far))
       · exact Or.inr (Or.inl far)
   refine
-    { row_now_le := h.row_now_le
-      row_ecn_hold_clock := h.row_ecn_hold_clock
-      row_fresh_isn := h.row_fresh_isn
-      reports_owed_sound := h.reports_owed_sound
-      advice_owed_sound := h.advice_owed_sound
-      cold_mask_sound := h.cold_mask_sound
-      live_no_reset := h.live_no_reset
-      live_no_close_report := h.live_no_close_report
-      est_fin_none := h.est_fin_none
-      est_recv_fin := h.est_recv_fin
-      closed_fin_none := h.closed_fin_none
-      iss_lt := h.iss_lt
-      rx_shift_eq := h.rx_shift_eq
-      retrans_limits_wf := h.retrans_limits_wf
-      next_rtt_default := h.next_rtt_default
-      syn_una_iss_sync := h.syn_una_iss_sync
-      ts_offset_sync := h.ts_offset_sync
-      receive_shift_sync := h.receive_shift_sync
-      pre_sync_clean := h.pre_sync_clean
-      send_max_le_buf := h.send_max_le_buf
+    { h with
       slot_wf := ?_
       reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (hback inc ha)
       rto_floor := fun inc ha => h.rto_floor inc (hback inc ha)
@@ -407,17 +387,13 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
         exact ⟨at_, before, by rw [kept]; exact fl⟩
       persist_at_una := fun inc ha finite => by
         have kept := persistKept finite
-        exact (h.persist_at_una inc (hback inc ha) (by rw [← kept]; exact finite)).imp_right
-          fun ⟨st, bd⟩ => ⟨st, by rw [kept]; exact bd⟩
+        exact (h.persist_at_una inc (hback inc ha) (by rw [← kept]; exact finite)).imp_right fun soon => by
+          rw [kept]; exact soon
       time_wait_exact := fun inc ha => h.time_wait_exact inc (hback inc ha)
-      time_wait_only := h.time_wait_only
-      user_timeout_valid := h.user_timeout_valid
-      idle_positive_and_eligible := h.idle_positive_and_eligible
       idle_deadlines_exact := by
         obtain ⟨i1, i2, i3, i4, _⟩ := h.idle_deadlines_exact
         exact ⟨i1, i2, i3, i4, fun _ none =>
           (Nat.ne_of_lt unaLtMax (congrArg UScalar.val none).symm).elim⟩
-      rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := settled
       owed_conn_replies := fun inc ha owed => by
         have live := hback inc ha
@@ -520,10 +496,17 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
         exact ⟨fun _ => (retransmitProgress (hback inc ha)).imp id
             (fun armed => Or.inr (armed.imp (fun r => ⟨unaLtMax, r⟩) id)),
           fun _ => retransmitProgress (hback inc ha)⟩
+      window_waits := fun inc ha =>
+        .of_flight (hback inc ha).2.2 four (h.slot_wf.connected four) unaLtMax
       fin_queued_progress := fun _ _ _ => Or.inr (Or.inl unaLtMax)
       fin_queued_ready := fun _ _ _ hsame _ _ => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       text_kept := fun _ _ => .of_flight (fun hsame => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim)
-      resend_kept := fun _ _ => .of_blocked (blocked.frame rfl rfl rfl rfl)
+      resend_kept := fun inc ha =>
+        have held := Or.inr (blocked.frame rfl rfl rfl rfl)
+        have kept := h.resend_kept inc (hback inc ha)
+        .of_owed ⟨fun _ _ _ _ => held, fun _ _ => held⟩
+          (kept.back.imp_right fun back => ⟨back.next, back.out, back.rxt, back.stamps, back.probe⟩)
+          ⟨kept.stamps.come, kept.stamps.over⟩
       unsent_progress := fun _ _ _ _ _ hsame => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }

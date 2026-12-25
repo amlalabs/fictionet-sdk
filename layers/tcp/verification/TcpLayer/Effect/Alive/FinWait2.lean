@@ -2,6 +2,7 @@ import FictionetLayerTcp.Groups.conn_TCP_FIN_TIMEOUT_MAX_MS
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Seq.FullLimit
 import TcpLayer.Effect.Seq.Max64
 import Library
 import FictionetLayerTcp.Groups.alive_Conn_set_fin_timeout
@@ -39,10 +40,10 @@ theorem fin_wait_2_state_step_eq (state : conn.State) :
       ok (state, finWait2State state) := by
   cases state <;> rfl
 
-/-- The configured delay with a floor of three and a half retransmission intervals. -/
+/-- The full configured delay, with a floor of three and a half retransmission intervals. -/
 def finWait2Delay (timeout rto : U64) : U64 :=
-  greater timeout (UScalar.ofNatCore
-    (min (3 * rto.val + (rto.val - rto.val / 2)) U64.max) (Nat.lt_of_le_of_lt (Nat.min_le_right ..) (by rw [U64.max_eq]; decide)))
+  fullLimit (greater timeout (UScalar.ofNatCore
+    (min (3 * rto.val + (rto.val - rto.val / 2)) U64.max) (Nat.lt_of_le_of_lt (Nat.min_le_right ..) (by rw [U64.max_eq]; decide))))
 
 /-- The exact timer update, including the resulting wake time. -/
 def armedFinWait2 (row : conn.Conn B E) : conn.Conn B E :=
@@ -83,7 +84,7 @@ theorem arm_fin_wait_2_eq (row : conn.Conn B E) :
       simp only [Library.u64_saturating_add_val, UScalar.ofNatCore_val_eq, tail_val, half_value]
       omega
     rw [half_run, bind_ok, tail_run, bind_ok]
-    rw [floor, max64_eq, bind_ok]
+    rw [floor, max64_eq, bind_ok, full_limit_eq, bind_ok]
     have within : row.now.val ≤ seq.FAR.val := by
       rw [seq.FAR_val_max]
       scalar_tac
@@ -111,7 +112,10 @@ theorem finWait2Delay_bounds {timeout rto : U64} (bounded : rto.val ≤ 60000) :
     timeout.val ≤ (finWait2Delay timeout rto).val ∧
       7 * rto.val ≤ 2 * (finWait2Delay timeout rto).val := by
   unfold finWait2Delay
-  rw [greater_val, UScalar.ofNatCore_val_eq, U64.max_eq]
+  have most : timeout.val ≤ U64.max := by scalar_tac
+  rw [fullLimit_val, greater_val, UScalar.ofNatCore_val_eq, seq.FAR_val_max]
+  unfold fullMs
+  rw [U64.max_eq] at most ⊢
   omega
 
 /-- Exact readback of the saturated deadline and the final-clock flag. -/

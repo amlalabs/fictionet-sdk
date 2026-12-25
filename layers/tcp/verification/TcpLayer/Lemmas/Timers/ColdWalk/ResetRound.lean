@@ -255,7 +255,7 @@ theorem offer_moved_reset
       · show (effNow s now).val < x'.incarnation.timers.wake.val
         rw [htm]; exact hwake
       · rw [htm]; exact hwake
-      · rw [htm] at hne ⊢; exact hack hne
+      · rw [htm] at hne ⊢; exact hack hfar hne
       · rw [hoth j hj, hoth1 j hj, hoth0 j hj]
       · rw [hcnt, hcnt1, hcnt0]
       · exact hroom

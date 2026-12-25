@@ -24,7 +24,11 @@ theorem Tcp.layer_unsent_not_row
       Tcp.unsent_chosen mem s now := by
   rw [Tcp.layer_unsent_eq]
   cases why with
-  | Arguments | NoRoute | LocalNetwork => rfl
+  | LocalNetwork => rfl
+  | Arguments | NoRoute =>
+    cases prepared : s.prepared with
+    | Nothing | Reset => rfl
+    | Row r => exact absurd prepared (notRow r)
   | AddressUnreachable6 =>
     cases prepared : s.prepared with
     | Nothing | Reset =>

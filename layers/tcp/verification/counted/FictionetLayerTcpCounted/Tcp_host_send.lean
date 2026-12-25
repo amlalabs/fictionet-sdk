@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.Tcp_host_send
 import all FictionetLayerTcp.Groups.Tcp_host_send
 public import FictionetLayerTcpCounted.conn_Conn_matches_name
+public import FictionetLayerTcpCounted.output_Conn_text_untimed
 public import FictionetLayerTcpCounted.tcp_error_of
 public import FictionetLayerTcpCounted.user_Conn_send_written_urgent
 public import CoreProofs.Lemmas.CountedBound
@@ -50,7 +51,7 @@ def Tcp.host_send
       let i ← if now > row.now
                 then _root_.Counted.C.pure now
                 else _root_.Counted.C.pure row.now
-      let (r, c) ←
+      let (r, row1) ←
         user.Conn.send_written_urgent
           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -59,12 +60,18 @@ def Tcp.host_send
           { row with now := i } count urgent
       match r with
       | core.result.Result.Ok _ =>
-        let t := row_mut_back (some c)
+        let b1 ←
+          output.Conn.text_untimed
+            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
+        let t := row_mut_back (some row1)
         _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Taken,
-          { self with rows := t })
+          { self with rows := t, text_untimed := (self.text_untimed || b1) })
       | core.result.Result.Err e =>
         let te ← tcp_error_of e
-        let t := row_mut_back (some c)
+        let t := row_mut_back (some row1)
         _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
           { self with rows := t })
     else
@@ -83,6 +90,7 @@ theorem Tcp.host_send.up
     Up (fictionet_layer_tcp.Tcp.host_send memoryMemoryInst self now «name» count urgent) (Tcp.host_send memoryMemoryInst self now «name» count urgent) := by
   have := @fictionet_layer_tcp.Counted.conn.Conn.matches_name.up
   have := @fictionet_layer_tcp.Counted.user.Conn.send_written_urgent.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.text_untimed.up
   have := @fictionet_layer_tcp.Counted.tcp_error_of.up
   unfold fictionet_layer_tcp.Tcp.host_send Tcp.host_send
   count_walk
@@ -97,6 +105,7 @@ theorem Tcp.host_send.down
     Down (fictionet_layer_tcp.Tcp.host_send memoryMemoryInst self now «name» count urgent) (Tcp.host_send memoryMemoryInst self now «name» count urgent) := by
   have := @fictionet_layer_tcp.Counted.conn.Conn.matches_name.down
   have := @fictionet_layer_tcp.Counted.user.Conn.send_written_urgent.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.text_untimed.down
   have := @fictionet_layer_tcp.Counted.tcp_error_of.down
   unfold fictionet_layer_tcp.Tcp.host_send Tcp.host_send
   count_walk

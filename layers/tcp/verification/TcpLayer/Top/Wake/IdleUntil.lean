@@ -36,7 +36,7 @@ theorem IdleUntil.rests (idle : IdleUntil mem s wake) {t : Nat} (before : t < wa
   owed := .inl idle.owed
   putOff some_ := absurd idle.mask some_
   timeouts some_ := absurd idle.mask some_
-  rows i row slot _ := ⟨.inl (idle.rows i row slot).1, before.trans_le (idle.rows i row slot).2.2⟩
+  rows i row slot := ⟨.inl (idle.rows i row slot).1, fun _ => before.trans_le (idle.rows i row slot).2.2⟩
 
 /-- A step that owes no more and puts nothing off keeps the host idle, when each row is idle or has the debts
 and the wake of an old one. -/
@@ -90,8 +90,7 @@ theorem RestsAt.idle_until {t : Nat} (rests : RestsAt mem s t)
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
       row.owes = true → ∃ p, TcpLayerTopTimersWake.planOf mem row = ok p := fun j row _ inside found _ =>
     TcpLayerTopTimersPlan.planOf_total mem laws config key rows ⟨count, counted, inside, found⟩
-  refine rel.idle_until owed free fun i row slot => ⟨(rests.rows i row slot fun put => by
-    simp [free, TcpLayerTopTimersWakeStep.isDefRow] at put).1.resolve_right fun put => put.2.1 noMark, ?_⟩
+  refine rel.idle_until owed free fun i row slot => ⟨(rests.rows i row slot).1.resolve_right fun put => put.2.1 noMark, ?_⟩
   rcases TcpLayerTopTimersWake.earliest_loop_spec mem laws.rows s count.val count 0#usize seq.FAR (by simp) plans with
     ⟨-, zero⟩ | ⟨-, least, below, ends⟩
   · obtain rfl := Library.ok_inj (read.symm.trans zero)

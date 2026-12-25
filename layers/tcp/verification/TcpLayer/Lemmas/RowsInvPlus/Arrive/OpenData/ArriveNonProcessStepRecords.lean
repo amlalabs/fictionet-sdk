@@ -95,7 +95,7 @@ open TcpLayerTopHandshakeHostSpecs TcpLayerTopHandshakeConnOps TcpLayerTopHandsh
 open TcpLayerTopHandshakeHostLog TcpLayerTopHandshakeArriveDispatch TcpLayerTopHandshakeListenSynTrace
 open TcpLayerTopHandshakeArriveListenSyn
 open TcpLayerTopFrameHost TcpLayerTopFrameHostDue
-open TcpLayerTopCloseArriveTwListener (listener_dispatch ends_pair listener_row_reads OfferTimestampsRead)
+open TcpLayerTopCloseArriveTwListener (listener_dispatch ends_pair OfferTimestampsRead)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
@@ -159,7 +159,7 @@ theorem arrive_nonProcess_step_records
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
-      ok (some (owing row ak ow ch ece cm invAt)))
+      ok (some (TcpEffect.waitedRow (owing row ak ow ch ece cm invAt))))
     (hece_eq : ece = row.ecn.ece_owed)
     (hchal_le : ch.count.val ≤ row.settings.challenge_limit.val)
     (hchal_sync : ch = row.challenge ∨
@@ -171,7 +171,7 @@ theorem arrive_nonProcess_step_records
         (TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable row = true →
           ∀ (rb' : Usize) (k' : Std.Array U8 32#usize),
             challengeAnswered (tcpLocalConfigOf rb' deviceMtu k') inc.agreed inc.proto x = true))
-    (hnow' : row.now.val ≤ s'.clock.val)
+    (hnow' : row.now.val = s'.clock.val)
     (hdef' : (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hcold' : ColdMaskSound (owing row ak ow ch ece cm invAt))
     (howes_mono : row.owes = true → ow = true)
@@ -484,7 +484,6 @@ theorem arrive_nonProcess_step_records
             matched := ⟨hmatch', hgen_pos⟩ }
       rto_floor := hNB.rto_floor at_ row inc hact0
       persist_floor := hNB.persist_floor at_ row inc hact0
-      persist_at_una := (hNB.persist_at_una at_ row inc hact0).clock_mono (by rw [hs'_clk]; omega)
       time_wait_exact := fun htw => absurd htw hne_st.2.1
       time_wait_only := hNB.time_wait_only at_ row hslot
       user_timeout_valid := hNB.user_timeout_valid at_ row hslot
@@ -568,7 +567,11 @@ theorem arrive_nonProcess_step_records
       fin_queued_ready := fun hfin huna hlen hfree =>
         (hDue.fin_queued_ready at_ row inc hact0 hfin huna hlen hfree).imp_left hrow_rd_mono
       text_kept := (hDue.text_kept at_ row inc hact0).of_frame hrow_rd_mono
-      resend_kept := .of_state hne_st.2.2.2.1
+      resend_owed := ⟨fun state => absurd state hne_st.2.2.2.1, fun _ late =>
+        ((hDue.resend_kept at_ row inc hact0).expiry fun answered => late (TcpLayerLetGo.answered_kept hent_inc'
+          (fun _ member => by simp at member)
+          (fun _ out => by rwa [hproto_inc', sndState_snoc_nonProcess _ _ _ hne] at out) answered)).imp hrow_rd_mono
+          fun held => (held.frame rfl rfl rfl rfl).mono (by rw [hs'_clk]; omega)⟩
       unsent_progress := fun hft_i hne_ss hpos heq => by
         rcases hDue.unsent_progress at_ row inc hact0 hft_i hne_ss hpos heq with hrd | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)
@@ -585,7 +588,10 @@ theorem arrive_nonProcess_step_records
     (pawsKept := (hRows.paws_used.of_last hmatch0.in_names hcs_nm :))
     (agreedKept := fun _ => TcpLayerTopAgreedSameBase.same_refl _ _)
     (takesFirst := fun none_ => by rw [none_] at hpeer; cases hpeer)
-    (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne hne_st.2.1)
+    (step := ((by timer_row : TcpEffect.TimerKept row' { row with owes := ow, incarnation.cold_mask := cm }).trans
+      ((TcpEffect.cold_mask_timer { row with owes := ow } cm hdef').trans (TcpEffect.owes_timer row ow howes_mono))).toStep)
+    (burst := ⟨[], hent_inc', fun _ h0 => nomatch h0⟩)
+    (closing := fun _ => TcpLayerTopInv.TwLive.of_ne hne_st.2.1)
     (handoffIssued := Or.inl hne_st.2.2.2.1)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb
     (fun _ he => by cases he) (fun _ _ he => by cases he) (fun _ h0 => by cases h0)
@@ -660,7 +666,7 @@ theorem arrive_reset_step_records
     (hka_ms : row'.keep_alive_ms = row.keep_alive_ms)
     (hidle : row'.idle = row.idle)
     (hack_delay : row'.ack_delay_ms = row.ack_delay_ms)
-    (hchal : row'.challenge.count.val ≤ row'.settings.challenge_limit.val)
+    (hchal : row'.challenge = row.challenge)
     (htw_far : row'.tw_at_far = false)
     (hreports : row'.reports = { row.reports with close := .Aborted, pending := true })
     (hrecv_edge : row'.recv = row.recv)
@@ -679,8 +685,8 @@ theorem arrive_reset_step_records
     (queued : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
-    (hka_intvl : row'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by first | rfl | assumption)
-    (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
+    (hsettings : row'.settings = row.settings := by first | rfl | assumption)
+    (htx_empty : row'.send_buffer.len = 0#usize := by first | rfl | assumption)
     (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
@@ -688,7 +694,8 @@ theorem arrive_reset_step_records
     (hfin_none : row'.send.fin = conn.Fin.None := by first | rfl | assumption)
     (hiss_kept : row'.send.iss = row.send.iss := by first | rfl | assumption)
     (hmax_kept : row'.send.max = row.send.max := by first | rfl | assumption)
-    (hinitial_kept : row'.send_cold.iw_sent = row.send_cold.iw_sent := by first | rfl | assumption) :
+    (hinitial_kept : row'.send_cold.iw_sent = row.send_cold.iw_sent := by first | rfl | assumption)
+    (hfirst : row'.retrans.first_handoff = .None := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -716,7 +723,7 @@ theorem arrive_reset_step_records
     (Or.inl ⟨rfl, rfl⟩) (by unfold resetReport; rw [hph_sync]; rfl) hreports
     (congrArg (·.edge) hrecv_edge) (congrArg (·.next) hrecv_edge)
     hring_recv hring_send hrx_st htx_st hearly_rows hsacked_rows hearly_len hsacked_len
-    hdef0 hcold' hnow' hs'_gen hnext_rtt hka_intvl hka_probes (hflight := hflight)
+    hdef0 hcold' hnow' hs'_gen hnext_rtt hsettings (hflight := hflight)
   exact ⟨hRel', hAt', hOT', arrive_reset_recordsStep hs'_cnt hs'_other hslot hs'_at hstate hgen hStepWit
     (TcpLayerTopCloseRowEnd.rowEnd_of_accepted_reset hR hRows hslot hft hcs_nm hmatch0 hrst queued
       keeps hgen)⟩

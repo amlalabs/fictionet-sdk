@@ -43,6 +43,25 @@ private theorem zero_read {ms : U64} {span : Option time.Duration}
   · rfl
   · simp [micros]
 
+/-- The user timeout read is the one asked for, in whole milliseconds. -/
+private theorem timeout_read {us : U64} {asked span : Option time.Duration}
+    (kept : us.val = asked.elim U64.max (fun d => min d.micros.val (U64.max - 1)))
+    (read : TcpTimeoutRead us span) : millisOf span = millisOf asked := by
+  have never : sockets.tcp.FAR.val = U64.max := by simp [sockets.tcp.FAR]; simp [U64.max, U64.rMax, U64.numBits]
+  cases asked with
+  | none =>
+    rcases read with ⟨-, rfl⟩ | ⟨_, some_, -⟩
+    · rfl
+    · exact absurd (UScalar.eq_of_val_eq (kept.trans never.symm)) some_
+  | some d =>
+    have most : d.micros.val ≤ U64.max := by scalar_tac
+    simp only [Option.elim_some] at kept
+    rw [U64.max_eq] at kept never most
+    rcases read with ⟨rfl, -⟩ | ⟨_, -, rfl, micros⟩
+    · omega
+    · simp only [millisOf, micros]
+      omega
+
 /-- `options` of a TCP socket answers the options the program set, and refuses a handle it does not hold. -/
 theorem readsTrue_tcpOptions (program : ProgramOf o s before g r) (table : PublicTcpTableKept p before.sockets.tcp)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64)
@@ -65,7 +84,7 @@ theorem readsTrue_tcpOptions (program : ProgramOf o s before g r) (table : Publi
     have named : TcpNamed before.sockets handle entry := ⟨minted, ⟨es, entries, by rw [← at_.place]; exact here⟩, at_.tag⟩
     have kept := (program.tcp handle entry named).options
     exact ⟨(program.tcps handle).mpr ⟨entry, named⟩,
-      { timeout := (far_read read.timeout).trans kept.userTimeout
+      { timeout := timeout_read kept.userTimeout read.timeout
         keepAlive := (far_read read.keep_alive).trans kept.keepAlive
         ackDelay := (zero_read read.ack_delay).trans kept.ackDelay
         nagle := read.nagle.trans kept.nagle

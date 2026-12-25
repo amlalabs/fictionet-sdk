@@ -29,10 +29,11 @@ namespace StackGlue.Poll
 
 /-- Separate scheduler call for an actual idle prepare of exactly one
 addressed transport member (`tcp` = first, `udp` = second) at the observed
-clock. -/
+clock, or for the start of the wait of the text TCP holds back. -/
 inductive TransportIdleCall where
   | tcp (tick : U64)
   | udp (tick : U64)
+  | textWaits
 
 section GenericApi
 
@@ -49,12 +50,13 @@ Updates only the addressed member when `tick = now` and `prepare` returns
 `none`; preserves the untouched member, both protocol numbers, `holder`,
 persistent `turn`, lower state, and incoming outer reservation (`pending`). -/
 def chainTransportIdleApiOf
-    (first : layer.Layer A Rq₁ Rd N) (second : layer.Layer B Rq₂ Rd N)
+    (first : layer.Layer A Rq₁ Rd N) (second : layer.Layer B Rq₂ Rd N) (waits : A → U64 → Result A)
     (api : Api ChainS Q A') : Api ChainS (Sum Q TransportIdleCall) (Sum A' Bool) where
   admits state request := match request with
     | .inl q => api.admits state q
     | .inr (.tcp tick) => ∃ written, first.prepare state.upper.first tick = ok (none, written)
     | .inr (.udp tick) => ∃ written, second.prepare state.upper.second tick = ok (none, written)
+    | .inr .textWaits => True
   call state now request := match request with
     | .inl q => do
       let (answer, next) ← api.call state now q
@@ -73,20 +75,23 @@ def chainTransportIdleApiOf
         | none => ok (.inr true, { state with upper := { state.upper with second := prepared } })
         | some _ => ok (.inr false, state)
       else ok (.inr false, state)
+    | .inr .textWaits => do
+      let waiting ← waits state.upper.first now
+      ok (.inr true, { state with upper := { state.upper with first := waiting } })
 
 theorem chainTransportIdleApiOf.call_tcp
-    {first : layer.Layer A Rq₁ Rd N} {second : layer.Layer B Rq₂ Rd N}
+    {first : layer.Layer A Rq₁ Rd N} {second : layer.Layer B Rq₂ Rd N} {waits : A → U64 → Result A}
     {api : Api ChainS Q A'} {state : ChainS} {written : A} {tick : U64}
     (idle : first.prepare state.upper.first tick = ok (none, written)) :
-    (chainTransportIdleApiOf first second api).call state tick (.inr (.tcp tick)) =
+    (chainTransportIdleApiOf first second waits api).call state tick (.inr (.tcp tick)) =
       ok (.inr true, { state with upper := { state.upper with first := written } }) := by
   simp [chainTransportIdleApiOf, idle]
 
 theorem chainTransportIdleApiOf.call_udp
-    {first : layer.Layer A Rq₁ Rd N} {second : layer.Layer B Rq₂ Rd N}
+    {first : layer.Layer A Rq₁ Rd N} {second : layer.Layer B Rq₂ Rd N} {waits : A → U64 → Result A}
     {api : Api ChainS Q A'} {state : ChainS} {written : B} {tick : U64}
     (idle : second.prepare state.upper.second tick = ok (none, written)) :
-    (chainTransportIdleApiOf first second api).call state tick (.inr (.udp tick)) =
+    (chainTransportIdleApiOf first second waits api).call state tick (.inr (.udp tick)) =
       ok (.inr true, { state with upper := { state.upper with second := written } }) := by
   simp [chainTransportIdleApiOf, idle]
 
@@ -104,7 +109,8 @@ abbrev chainTransportIdleApi
     {Q A : Type} (api : Api Layers Q A) : Api Layers (Sum Q TransportIdleCall) (Sum A Bool) :=
   chainTransportIdleApiOf
     (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst)
-    (udpLayer udp.fictionet_layer_udpmemoryMemoryInst) api
+    (udpLayer udp.fictionet_layer_udpmemoryMemoryInst)
+    (fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst) api
 
 /-- Open poll API extended with single-member addressed idle-prepare calls for TCP and UDP. -/
 abbrev openPollTransportIdleApi
@@ -145,7 +151,7 @@ namespace Machines.Calls
 /-- Lift any joined-chain `Reach` trace into `chainTransportIdleApiOf`. -/
 theorem Reach.withTransportIdleCallsOf
     {L A B Bl₀ Bl Ab₁ Ab₂ Rf₀ Rf Ur₁ Ur₂ Rq₁ Rq₂ Rd₀ Rd N KA KB KChain Q A' : Type}
-    {first : layer.Layer A Rq₁ Rd N} {second : layer.Layer B Rq₂ Rd N}
+    {first : layer.Layer A Rq₁ Rd N} {second : layer.Layer B Rq₂ Rd N} {waits : A → U64 → Result A}
     {chain : layer.Takes (layer.Chain L
         (layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂) (layer.Either Rq₁ Rq₂) Rd N)
       Bl₀ (layer.Either Ab₁ Ab₂) Rf₀ (layer.Either Ur₁ Ur₂) (layer.Either Rq₁ Rq₂) Rd₀ N KChain}
@@ -156,9 +162,9 @@ theorem Reach.withTransportIdleCallsOf
     {initial final : layer.Chain L (layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂)
       (layer.Either Rq₁ Rq₂) Rd N}
     (run : Reach chain api backUp initial sized final) :
-    Reach chain (StackGlue.Poll.chainTransportIdleApiOf first second api) backUp initial sized final := by
+    Reach chain (StackGlue.Poll.chainTransportIdleApiOf first second waits api) backUp initial sized final := by
   refine run.oneCall
-    (P := Reach chain (StackGlue.Poll.chainTransportIdleApiOf first second api) backUp initial sized)
+    (P := Reach chain (StackGlue.Poll.chainTransportIdleApiOf first second waits api) backUp initial sized)
     .start ?_
   intro before after tick kind reached step
   cases step with
@@ -226,6 +232,16 @@ theorem udp_idle_prepare_reaches {Q A : Type} {api : Api Layers Q A} {initial cu
       { current with upper := { current.upper with second := written } } :=
   Reach.call (now := tick) (q := .inr (.udp tick)) (x := .inr true)
     prior ⟨written, idle⟩ (chainTransportIdleApi.call_udp idle)
+
+/-- Replay TCP's call that starts the wait of held text, updating only TCP. -/
+theorem tcp_text_waits_reaches {Q A : Type} {api : Api Layers Q A} {initial current : Layers}
+    {written : fictionet_layer_tcp.Tcp TM B G C O} {tick : U64}
+    (prior : PollReach tcp udp (chainTransportIdleApi tcp udp api) initial current)
+    (waits : fictionet_layer_tcp.Tcp.held_text_waits Tcp current.upper.first tick = ok written) :
+    PollReach tcp udp (chainTransportIdleApi tcp udp api) initial
+      { current with upper := { current.upper with first := written } } :=
+  Reach.call (now := tick) (q := .inr .textWaits) (x := .inr true)
+    prior trivial (by simp [chainTransportIdleApiOf, waits])
 
 /-- Replay an idle lower prepare under `chainTransportIdleApi` wrapped around `chainScheduleApi`. -/
 theorem lower_idle_reaches_with_transport_idle {Q A : Type} {api : Api Layers Q A}
@@ -325,6 +341,20 @@ theorem chain_pair_second_prepare_none
         { state with upper := { state.upper with second := written } } nextHistory :=
   chain_upper_writeback inv (fun _ related => pair_second_prepare_none hB timeOk related idle)
 
+/-- A call on the first pair member that hands nothing up or down keeps its histories, whatever its log gains. -/
+abbrev TextWaitsStep (waits : A → U64 → Result A) (I : A → List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁ N) → Prop) : Prop :=
+  ∀ {s s' : A} {h} {now : U64}, I s h → waits s now = ok s' → I s' h
+
+/-- Such a call on the first pair member keeps every history of the outer `ChainInv`. -/
+theorem chain_pair_first_text_waits {waits : A → U64 → Result A} (hW : TextWaitsStep waits IA)
+    {state : ChainS} {now : U64} {written : A} {history : ChainH}
+    (inv : ChainInv lo (pairT num lb la) lowerInv (PairInv num IA IB) state history)
+    (ran : waits state.upper.first now = ok written) :
+    ChainInv lo (pairT num lb la) lowerInv (PairInv num IA IB)
+      { state with upper := { state.upper with first := written } } history := by
+  obtain ⟨_, _, lower, ⟨_, _, first, second, merge⟩, frame⟩ := inv
+  exact ⟨_, _, lower, ⟨_, _, hW first ran, second, merge⟩, frame⟩
+
 /-! ## Section 4: Composable `Reach` preservation and four-layer headline -/
 
 /-- Completely API-generic `Reach` preservation for `chainTransportIdleApiOf`:
@@ -339,12 +369,13 @@ theorem chain_transport_idle_reach_of
     {sizedUp : layer.Either Rq₁ Rq₂ → Nat → Prop}
     (hA : Lawful la a₁ bA backMid u₁ IA szA szMid (fun _ => True) dA okA)
     (hB : Lawful lb a₂ bB backMid u₂ IB szB szMid (fun _ => True) dB okB)
+    {waits : A → U64 → Result A} (hW : TextWaitsStep waits IA)
     (baseStep : ∀ {before after history},
       Reach chain baseApi backUp before sizedUp after →
       ChainInv lo (pairT num lb la) lowerInv (PairInv num IA IB) before history →
       ∃ nextHistory, ChainInv lo (pairT num lb la) lowerInv (PairInv num IA IB) after nextHistory)
     {initial final : ChainS}
-    (run : Reach chain (chainTransportIdleApiOf la.LayerInst lb.LayerInst baseApi)
+    (run : Reach chain (chainTransportIdleApiOf la.LayerInst lb.LayerInst waits baseApi)
       backUp initial sizedUp final)
     {history : ChainH}
     (start : ChainInv lo (pairT num lb la) lowerInv (PairInv num IA IB) initial history) :
@@ -392,6 +423,10 @@ theorem chain_transport_idle_reach_of
         · simp [chainTransportIdleApiOf, current] at returned
           obtain ⟨_, rfl⟩ := returned
           exact ⟨h, inv⟩
+      | textWaits =>
+        obtain ⟨_, ran, done⟩ := Library.bind_ok_inv returned
+        obtain ⟨-, rfl⟩ := Library.ok_pair_inj done
+        exact ⟨h, chain_pair_first_text_waits hW inv ran⟩
   | arrive e neq => exact baseStep (.arrive .start e neq) inv
   | refused arrive backs refuse => exact baseStep (.refused .start arrive backs refuse) inv
   | release arrive release => exact baseStep (.release .start arrive release) inv
@@ -423,6 +458,7 @@ theorem chain_transport_idle_schedule_reach
       (fun _ => True) lowerInside)
     (hA : Lawful la a₁ bA backMid u₁ IA szA szMid (fun _ => True) dA okA)
     (hB : Lawful lb a₂ bB backMid u₂ IB szB szMid (fun _ => True) dB okB)
+    {waits : A → U64 → Result A} (hW : TextWaitsStep waits IA)
     (upperLaws : Lawful (pairT num lb la) upperApi upperBound (pairBack backMid) backUp
       (PairInv num IA IB) sizedUp szMid (fun _ => True) upperInside upperArrival)
     (res : JoinResolution lo (pairT num lb la) lowerInv (PairInv num IA IB) (fun _ => True))
@@ -432,13 +468,13 @@ theorem chain_transport_idle_schedule_reach
     (answers : Answers chain backUp (ChainInv lo (pairT num lb la) lowerInv (PairInv num IA IB)))
     {initial final : ChainS}
     (run : Reach chain
-      (chainTransportIdleApiOf la.LayerInst lb.LayerInst
+      (chainTransportIdleApiOf la.LayerInst lb.LayerInst waits
         (chainScheduleApi lo (pairT num lb la).LayerInst baseApi))
       backUp initial sizedUp final)
     {history : ChainH}
     (start : ChainInv lo (pairT num lb la) lowerInv (PairInv num IA IB) initial history) :
     ∃ nextHistory, ChainInv lo (pairT num lb la) lowerInv (PairInv num IA IB) final nextHistory :=
-  chain_transport_idle_reach_of hA hB
+  chain_transport_idle_reach_of hA hB hW
     (fun one inv => chain_schedule_reach lowerLaws upperLaws res chainLaws answers one inv)
     run start
 
@@ -501,9 +537,10 @@ theorem iface_reach_joined_recorded_with_transport_idle
     (res : JoinResolution (chainT l₂ l₁ ti rix) (pairT num u₂ u₁)
       (ChainInv l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h))
       (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)) (fun _ => True))
+    {waits : A₀ → U64 → Result A₀} (hW : TextWaitsStep waits (fun s h => ∃ l, Rel₃ s l h))
     {s₀ s}
     (run : Reach (chainT (pairT num u₂ u₁) (chainT l₂ l₁ ti rix) t rx)
-      (chainTransportIdleApiOf u₁.LayerInst u₂.LayerInst
+      (chainTransportIdleApiOf u₁.LayerInst u₂.LayerInst waits
         (chainScheduleApi (chainT l₂ l₁ ti rix) (pairT num u₂ u₁).LayerInst (chainApi (pairApi a₃ a₄))))
       (pairBackUp u₃ u₄) s₀ (pairSized sz₃ sz₄) s)
     (start₁ : Rel₁ s₀.lower.lower [] []) (start₂ : Rel₂ s₀.lower.upper [] [])
@@ -525,7 +562,7 @@ theorem iface_reach_joined_recorded_with_transport_idle
     hand.unlessoned
   obtain ⟨_, -, H, ⟨hC', ⟨h₁, h₂, ⟨g₁, rel₁⟩, ⟨g₂, rel₂⟩, lk₁, -, -, -, eu, ea, eh₁, -, -⟩, rfl⟩,
       ⟨h₃, h₄, ⟨g₃, rel₃⟩, ⟨g₄, rel₄⟩, mg⟩, lk, -, -, -, -, -, -⟩ :=
-    chain_transport_idle_schedule_reach hC.unlessoned m₃.lawful m₄.lawful hP
+    chain_transport_idle_schedule_reach hC.unlessoned m₃.lawful m₄.lawful hW hP
       (res.unlessoned ci ai) hc ha run (history := [])
       ⟨[], [], ⟨[], ⟨[], [], ⟨[], start₁⟩, ⟨[], start₂⟩, Linked.nil, rfl, rfl,
         rfl, rfl, rfl, Or.inl rfl, KeepsDeferrals.nil⟩, rfl⟩,
@@ -608,7 +645,7 @@ theorem layerStatesLive_of_reach_transport_idle_of {QBase ABase : Type}
     (seed : OuterChainInv bundle pre := by exact (layerStatesLive_start (bundle := bundle)).outerInv) :
     LayerStatesLive bundle s := by
   obtain ⟨H₀, hStart⟩ := seed
-  obtain ⟨H, hInv⟩ := chain_transport_idle_reach_of bundle.m₃.lawful bundle.m₄.lawful
+  obtain ⟨H, hInv⟩ := chain_transport_idle_reach_of bundle.m₃.lawful bundle.m₄.lawful bundle.textWaits
     (fun one inv => baseStep one ⟨_, inv⟩) run hStart
   exact layerStatesLive_of_outerChainInv ⟨H, hInv⟩
 
@@ -657,6 +694,8 @@ end ParametricLive
 #print axioms pair_second_prepare_none
 #print axioms chain_pair_first_prepare_none
 #print axioms chain_pair_second_prepare_none
+#print axioms tcp_text_waits_reaches
+#print axioms chain_pair_first_text_waits
 #print axioms chain_transport_idle_reach_of
 #print axioms chain_transport_idle_schedule_reach
 #print axioms iface_reach_joined_recorded_with_transport_idle

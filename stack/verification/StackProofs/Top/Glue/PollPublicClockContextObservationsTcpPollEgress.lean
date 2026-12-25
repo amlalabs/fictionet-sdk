@@ -276,14 +276,18 @@ private theorem egress_round_polled {isIp udpEmpty tcpIdle : Bool} {s : State} {
     exact .marks rfl rfl rfl rfl (fun _ => rfl) id
 
 private theorem until_blocked_polled {isIp udpEmpty tcpIdle : Bool} {start out : State} {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     EgressTcpPolled tcp start.ifaceState start.sockets out.ifaceState out.sockets := by
-  have rounds {a b : State} {x y z : Bool}
+  have rounds {a b : State} {x y : Bool} {z : EgressEnd}
       (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) a x b y z) :
       EgressTcpPolled tcp a.ifaceState a.sockets b.ifaceState b.sockets := by
     induction run with
     | stop ran => exact egress_round_polled tcpRows ran
     | next ran _ ih => exact (egress_round_polled tcpRows ran).trans ih
+  refine run.keeps (fun run => ?_) fun called kept => kept.trans ⟨rfl, fun bound =>
+    .of_host rfl rfl rfl (.of_held_text_waits · called) id
+      (fun idle => idle.held_text_waits tcpRows (stack_time_low bound) called)
+      fun laws same => ⟨same, .of_held_text_waits laws called⟩⟩
   cases run with
   | full lower _ =>
     exact (EgressTcpPolled.of_tcp (b := { start.ifaceState with stack := _ }) (lower_drain_polled lower) rfl).trans

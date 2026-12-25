@@ -305,12 +305,12 @@ theorem fw1_kept_adv_procRowOk
     rw [hclk, hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
   have hnow_le : c.now.val ≤ s'.clock.val := by rw [hnow, hclk]
   obtain ⟨hcms', howes', hgen, hst_or, htw_t, hntw_k, hackt_k, hrto_fl, hpers_fl,
-    hpers_w, hut_v, hidle_pos, hidle_ex, hwake_eq, hftw, hkam_wf, hutm_wf, hidle_iff, hrlo, hrhi,
+    hut_v, hidle_pos, hidle_ex, hwake_eq, hftw, hkam_wf, hutm_wf, hidle_iff, hrlo, hrhi,
     hkaf, hus, hos, hlh, hps, hidle', had_eq, hch_eq, hsum_eq, hlen_eq, hnag', hop', htos',
     hhop', hkam', hutm', hkao', hon_pr, hpa_eq, hpr_off_eq, hout_since⟩ :=
     kept_join_timers_fw hRows hNB hslot hcs_nm hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes
       hkf1 hrfin htext (fun h0 => by rw [hfw1] at h0; cases h0)
-      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot)
   have hst3 : c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .TimeWait := Or.inr hst_or
   have hft' : HasFourTuple c'.state := by rcases hst_or with h0 | h0 <;> rw [h0] <;> trivial
   have hesE : ∀ e ∈ es, ReactEntry e :=
@@ -857,7 +857,7 @@ theorem fw1_kept_adv_procRowOk
         rw [h1] at h0 <;> cases h0),
       (fun hui' => by
         exfalso; have := congrArg UScalar.val hui'; have := congrArg UScalar.val g_iss; omega)⟩)
-    hrto_fl hpers_fl hpers_w htw_ex
+    hrto_fl hpers_fl htw_ex
     (fun hntw => ⟨(hntw_k hntw).2.2.1, (hntw_k hntw).2.2.2⟩) hut_v hidle_pos ⟨hidle_ex.1, hidle_ex.2.1, hidle_ex.2.2.1, hidle_ex.2.2.2,
       KaOwedDue.of_no hkao'⟩ hwake_eq
     hftw hkam_wf hutm_wf hidle_iff hrlo hrhi hkaf hus hos hlh hps hmatch'

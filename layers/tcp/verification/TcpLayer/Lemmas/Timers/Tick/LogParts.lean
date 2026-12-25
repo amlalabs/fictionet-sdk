@@ -210,6 +210,7 @@ theorem slotInv_append_other_mono {cs cs' : Nat → List (Inc Msg)} {l es : List
       unacked_rto_armed := fun inc t0 ha => h0.unacked_rto_armed inc t0 (hback inc ha)
       unacked_retransmit_armed := fun inc ha => h0.unacked_retransmit_armed inc (hback inc ha)
       zwp_armed := fun inc b ha => h0.zwp_armed inc b (hback inc ha)
+      window_waits := fun inc ha => (h0.window_waits inc (hback inc ha)).of_frame id
       fin_queued_progress := fun inc ha => h0.fin_queued_progress inc (hback inc ha)
       fin_queued_ready := fun inc ha => h0.fin_queued_ready inc (hback inc ha)
       text_kept := fun inc ha => (h0.text_kept inc (hback inc ha)).of_frame id

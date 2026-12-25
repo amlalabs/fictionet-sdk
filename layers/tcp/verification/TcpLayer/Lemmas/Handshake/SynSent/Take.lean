@@ -105,9 +105,9 @@ theorem arrive_row_with_synSent_without_seating {B E : Type}
     (hst : row.state = .SynSent)
     (noSeating : row.send.iss.val < row.send.max.val ∨ ((seg.flags &&& arrive.ACK) != 0#u8) = true) :
     arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce twOffers now =
-      arrive.Conn.arrive_syn_sent bR bM eR eM row decoded.options.mss
+      TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent bR bM eR eM row decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted seg bytes
-        row.agreed.receive_shift := by
+        row.agreed.receive_shift) := by
   obtain ⟨unsent, unsentRun, seating⟩ :
       ∃ unsent, user.Conn.syn_unsent bR bM eR eM row = ok unsent ∧
         (unsent = false ∨ ((seg.flags &&& arrive.ACK) != 0#u8) = true) := by
@@ -146,9 +146,9 @@ theorem arrive_row_with_synSent_spec {B E : Type}
     (hwake : seq.reached row.timers.wake now = ok false)
     (hst : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val) :
     arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce twOffers now =
-      arrive.Conn.arrive_syn_sent bR bM eR eM row decoded.options.mss
+      TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent bR bM eR eM row decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted seg bytes
-        row.agreed.receive_shift :=
+        row.agreed.receive_shift) :=
   arrive_row_with_synSent_without_seating bR bM eR eM row key decoded seg bytes net sp dp ce twOffers now
     hnow hwake hst (Or.inl sent)
 

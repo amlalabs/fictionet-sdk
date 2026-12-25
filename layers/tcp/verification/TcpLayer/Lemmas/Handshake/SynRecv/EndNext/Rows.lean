@@ -15,9 +15,11 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Host
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
+import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
@@ -496,7 +498,7 @@ theorem endNext_notBefore (H : EndNextStep mem laws config key cookieKey deviceM
     · exact hNB.persist_floor i r0 inc0 hact0 hpe
   · intro i r0 inc0 hact_i hpe
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
-    · exact Or.inl (H.persist_at_una hpe)
+    · exact H.persist_at_una hpe
     · have clock : s.clock.val ≤ s'.clock.val := by rw [H.clk]; omega
       exact (hNB.persist_at_una i r0 inc0 hact0).clock_mono clock hpe
   · intro i r0 inc0 hact_i htw
@@ -532,7 +534,13 @@ theorem endNext_notBefore (H : EndNextStep mem laws config key cookieKey deviceM
 
 theorem endNext_due (H : EndNextStep mem laws config key cookieKey deviceMtu s s' cs l now at_ row row' init inc x m d)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (hDue : DueInv deviceMtu mem laws s cs l) :
+    (hDue : DueInv deviceMtu mem laws s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m]))
+      (endCs cs (slotRecordId at_ row) init inc x m d) (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' (endCs cs (slotRecordId at_ row) init inc x m d)
+      (l ++ [endEv (slotRecordId at_ row) inc.pair x m]))
+    (notBefore : NotBeforeInv deviceMtu mem laws s' (endCs cs (slotRecordId at_ row) init inc x m d)
+      (l ++ [endEv (slotRecordId at_ row) inc.pair x m])) :
     DueInv deviceMtu mem laws s' (endCs cs (slotRecordId at_ row) init inc x m d)
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
   have hne_cl : row.state ≠ .Closed := by rw [H.syn_recv]; intro h; cases h
@@ -542,7 +550,7 @@ theorem endNext_due (H : EndNextStep mem laws config key cookieKey deviceMtu s s
     fun _ h => List.mem_append_left _ h
   refine
     { owed_conn_replies := ?_, active_open_syn_due := ?_, ack_deadline_armed := ?_,
-      unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_,
+      unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_, window_waits := ?_,
       fin_queued_progress := ?_, fin_queued_ready := ?_, text_kept := ?_, resend_kept := ?_,
       unsent_progress := ?_, pending_reset_tracked := ?_, pending_report_pullable := ?_ }
   · intro i r0 inc0 hact_i how
@@ -591,6 +599,14 @@ theorem endNext_due (H : EndNextStep mem laws config key cookieKey deviceMtu s s
         bound.clock_mono hclk_le
       exact ⟨fun h => (equal h).imp id (Or.imp id (Or.imp id carry)),
         fun h => (ahead h).imp id (Or.imp id carry)⟩
+  · intro i r0 inc0 hact_i
+    rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
+    · rcases H.next_state with listens | over
+      · exact .of_opening hact_i.2.2.2 (.inl listens)
+      · have four : HasFourTuple r0.state := by rw [over]; trivial
+        exact .of_timeWait hact_i.2.2.2 four (rows.connected hact_i.1 four) over
+          (TcpLayerTopCloseArriveCommon.timeWait_send_clean reads rows notBefore hact_i over).2.2.1
+    · exact hDue.window_waits i r0 inc0 hact0
   · intro i r0 inc0 hact_i hfin
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · exact H.fin_progress hfin
@@ -609,7 +625,7 @@ theorem endNext_due (H : EndNextStep mem laws config key cookieKey deviceMtu s s
     · exact hDue.text_kept i r0 inc0 hact0
   · intro i r0 inc0 hact_i
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
-    · exact .of_state (by rcases H.next_state with h | h <;> rw [h] <;> nofun)
+    · exact H.resend_ready
     · exact (hDue.resend_kept i r0 inc0 hact0).mono hclk_le
   · intro i r0 inc0 hact_i hft_i hne_ss hpos heq
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩

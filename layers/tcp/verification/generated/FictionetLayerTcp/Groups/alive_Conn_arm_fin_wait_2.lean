@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.seq_full_limit
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.conn_Timers_settle
@@ -45,17 +46,18 @@ def alive.Conn.arm_fin_wait_2
     let i2 ← rto / 2#u64
     let i3 ← rto - i2
     let floor ← lift (core.num.U64.saturating_add i1 i3)
-    let delay ← seq.max64 self.settings.fin_timeout_ms floor
-    let i4 ← lift (core.num.U64.saturating_add self.now delay)
-    let i5 ← seq.FAR - self.now
+    let i4 ← seq.max64 self.settings.fin_timeout_ms floor
+    let delay ← seq.full_limit i4
+    let i5 ← lift (core.num.U64.saturating_add self.now delay)
+    let i6 ← seq.FAR - self.now
     let t ←
-      conn.Timers.settle { self.incarnation.timers with time_wait := i4 }
+      conn.Timers.settle { self.incarnation.timers with time_wait := i5 }
     ok
       {
         self
           with
           incarnation :=
-            { self.incarnation with timers := t, tw_at_far := (delay = i5) }
+            { self.incarnation with timers := t, tw_at_far := (delay = i6) }
       }
   else ok self
 

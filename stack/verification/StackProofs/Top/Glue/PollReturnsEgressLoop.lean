@@ -78,8 +78,8 @@ theorem AtTurn.round (steps : TransportSteps p) (sends : DeviceSends p.driver Ho
       egressRound (isIpMediumBool b.medium) udpEmpty tcpIdle p.driver now p.tcp p.udp s before = ok result ∧
       match result with
       | .next out _ => AtTurn b Holds tick out ∧ egressLeft b tick out < egressLeft b tick s
-      | .stop out _ resume => InEgress b Holds tick out ∧ egressLeft b tick out ≤ egressLeft b tick s ∧
-          (resume = true → Resumes b tick s out) := by
+      | .stop out _ ended => InEgress b Holds tick out ∧ egressLeft b tick out ≤ egressLeft b tick s ∧
+          (ended.resumes = true → Resumes b tick s out) := by
   unfold egressRound egressRoundBody
   simp only [StackEffect.last_now_eq, Std.bind_ok]
   obtain ⟨due, asked⟩ : ∃ due, (if tcpIdle then ok false else sockets.tcp.TcpSockets.egress_due p.tcp
@@ -153,39 +153,59 @@ theorem AtTurn.round (steps : TransportSteps p) (sends : DeviceSends p.driver Ho
         exact ⟨_, pullAfterRetry_then pulled rfl, ⟨m, stands, ready rfl _ _ stands.reached⟩, fewer⟩
 
 private theorem AtTurn.rounds (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
-    (udpEmpty tcpIdle before : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ out changed resume,
-      UntilRun (egressRound (isIpMediumBool b.medium) udpEmpty tcpIdle p.driver now p.tcp p.udp) s before out changed resume ∧
+    (udpEmpty tcpIdle before : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ out changed ended,
+      UntilRun (egressRound (isIpMediumBool b.medium) udpEmpty tcpIdle p.driver now p.tcp p.udp) s before out changed ended ∧
       InEgress b Holds tick out ∧ egressLeft b tick out ≤ egressLeft b tick s ∧
-      (resume = true → Resumes b tick s out) := by
+      (ended.resumes = true → Resumes b tick s out) := by
   induction left : egressLeft b tick s using Nat.strong_induction_on generalizing s before with
   | _ n again =>
   subst left
   obtain ⟨result, run, after⟩ := at_.round steps sends now udpEmpty tcpIdle before
   cases result with
-  | stop out changed resume => exact ⟨out, changed, resume, .stop run, after⟩
+  | stop out changed ended => exact ⟨out, changed, ended, .stop run, after⟩
   | next mid changed =>
     obtain ⟨live, fewer⟩ := after
-    obtain ⟨out, marked, resume, rest, live', le, _⟩ := again _ fewer changed live rfl
-    exact ⟨out, marked, resume, .next run rest, live', by omega, fun _ => .inl (by omega)⟩
+    obtain ⟨out, marked, ended, rest, live', le, _⟩ := again _ fewer changed live rfl
+    exact ⟨out, marked, ended, .next run rest, live', by omega, fun _ => .inl (by omega)⟩
+
+/-- What a phase does last. -/
+private theorem InEgress.settle {s : p.State} (live : InEgress b Holds tick s) : ∀ ended : EgressEnd, ∃ out,
+    ended.settle p.tcp s = ok out ∧ InEgress b Holds tick out
+  | .quiet _ => ⟨s, rfl, live⟩
+  | .full => by
+    obtain ⟨m, stands⟩ := live
+    obtain ⟨host, _, waits, _⟩ := TcpTop.held_text_waits_step
+      (stands.reached.tcpLive stands.synced).1 s.ifaceState.stack.last_now
+    obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, synced, _⟩ :=
+      public_poll_step_laws p |>.textWaits waits m stands.reached stands.synced
+    simp only [EgressEnd.settle, StackEffect.heldTextWaits, sockets.tcp.TcpSockets.egress_due, waits, Std.bind_ok]
+    split
+    · exact ⟨_, rfl, next, follows.base.trans stands.base, there, synced, stands.holds, stands.clock⟩
+    · exact ⟨_, rfl, m, stands⟩
 
 /-- A phase: the drain, and rounds until the egress is blocked. -/
 private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
     (udpEmpty tcpIdle before : Bool) {s : p.State} (live : InEgress b Holds tick s) : ∃ out changed resume,
-      UntilBlockedRun p.driver now p.tcp p.udp (isIpMediumBool b.medium) udpEmpty tcpIdle s before out changed resume ∧
-      InEgress b Holds tick out ∧ egressLeft b tick out ≤ egressLeft b tick s ∧
-      (resume = true → Less (phaseLeft b tick out) (phaseLeft b tick s) ∨
-        ¬ UdpLayerTop.UdpSettled p.udp.fictionet_layer_udpmemoryMemoryInst tick s.sockets.udp.udp) := by
+      PhaseRun p.driver now p.tcp p.udp (isIpMediumBool b.medium) udpEmpty tcpIdle s before out changed resume ∧
+      InEgress b Holds tick out ∧ (resume = true → egressLeft b tick out ≤ egressLeft b tick s ∧
+        (Less (phaseLeft b tick out) (phaseLeft b tick s) ∨
+          ¬ UdpLayerTop.UdpSettled p.udp.fictionet_layer_udpmemoryMemoryInst tick s.sockets.udp.udp)) := by
   have retrans := live.retrans_pos
   obtain ⟨stack, dev, continues, changed, drained, live, ready⟩ := live.drain sends now before
   cases continues with
   | false =>
     obtain ⟨ip, ended, live⟩ := live.expire
-    exact ⟨_, changed, false, .full drained ended, live, Nat.le_refl _, nofun⟩
+    obtain ⟨out, settled, live⟩ := live.settle .full
+    exact ⟨out, changed, false, ⟨_, _, .full drained ended, settled, rfl⟩, live, nofun⟩
   | true =>
     obtain ⟨m, stands⟩ := live
-    obtain ⟨out, marked, resume, rounds, live, le, resumes⟩ :=
+    obtain ⟨mid, marked, ended, rounds, live, le, resumes⟩ :=
       AtTurn.rounds steps sends now udpEmpty tcpIdle changed ⟨m, stands, ready rfl _ _ stands.reached⟩
-    refine ⟨out, marked, resume, .ready drained rounds, live, le, fun on => ?_⟩
+    obtain ⟨out, settled, live⟩ := live.settle ended
+    refine ⟨out, marked, ended.resumes, ⟨mid, ended, .ready drained rounds, settled, rfl⟩, live, fun on => ?_⟩
+    cases ended with | full => cases on | quiet => ?_
+    obtain rfl := Library.ok_inj settled
+    refine ⟨le, ?_⟩
     rcases resumes on with less | ⟨same, owes | unsettled⟩
     · exact .inl (.left _ _ less)
     · left
@@ -215,9 +235,9 @@ theorem InEgress.loop (steps : TransportSteps p) (sends : DeviceSends p.driver H
       (driver := p.driver) (now := now) (tcp := p.tcp) (udp := p.udp) (isIp := isIpMediumBool b.medium) (udpEmpty := udpEmpty)
       (tcpIdle := idle) (InEgress b Holds tick) (phaseLeft b tick) (fun start live => by
         obtain ⟨set, pulled, live, le, settled⟩ := live.pulled steps
-        obtain ⟨out, changed, resume, phase, live, _, less⟩ := live.phase steps sends now udpEmpty idle true
+        obtain ⟨out, changed, resume, phase, live, less⟩ := live.phase steps sends now udpEmpty idle true
         refine ⟨set, out, changed, resume, pulled, phase, live, fun on => ?_⟩
-        rcases Prod.lex_def.mp ((less on).resolve_right (· settled)) with less | ⟨same, less⟩
+        rcases Prod.lex_def.mp ((less on).2.resolve_right (· settled)) with less | ⟨same, less⟩
         · exact .left _ _ (Nat.lt_of_lt_of_le less le)
         · rcases Nat.lt_or_eq_of_le (Nat.le_trans (Nat.le_of_eq same) le) with fewer | equal
           · exact .left _ _ fewer

@@ -67,6 +67,12 @@ theorem DuplicateLimited.writes {self1 self2 : conn.Conn B E} {eceBlock newSack 
   | grant => exact ⟨_, _, rfl⟩
   | no_grant => exact ⟨_, _, rfl⟩
 
+/-- The hold of an ECN-Echo stays. -/
+theorem duplicateEcnState_hold (row : conn.Conn B E) :
+    (duplicateEcnState row).timer_hold = row.incarnation.ecn.timer_hold := by
+  unfold duplicateEcnState
+  split <;> rfl
+
 /-- A fast retransmit owes the first segment, stops the RTT sample, owes CWR when ECN is
 agreed, starts the loss episode at `flight` and writes `rxt`; any other answer writes nothing. -/
 theorem DuplicateResend.changes {self1 self2 self3 : conn.Conn B E} {flight : U64}
@@ -142,11 +148,14 @@ theorem DuplicateSackTail.writes {recovery : congestion.Recovery} {row out : con
 variable (iR iM eR eM)
 
 /-- `duplicate` writes the congestion state, what is owed, the RTT sample, the ECN answer, the
-loss episode in `send_cold` and the cold mask, and nothing else. -/
+loss episode in `send_cold` and the cold mask, and nothing else. A first segment owed stays owed, HighRxt stays or
+goes to SND.UNA, and the hold of an ECN-Echo stays. -/
 theorem duplicate_writes {self out : conn.Conn B E} {window : U16} {eceBlock newSack : Bool}
     (h : arrive.Conn.duplicate iR iM eR eM self window eceBlock newSack = ok out) :
     ∃ congestion cc resend active ecn flight resent dups rxt limited credit budget sent part
-        room mask,
+        room mask, (self.incarnation.resend = .First → resend = .First) ∧
+      (rxt = self.incarnation.send_cold.rxt ∨ rxt = self.incarnation.send.una) ∧
+      ecn.timer_hold = self.incarnation.ecn.timer_hold ∧
       out = { self with
         incarnation.congestion := congestion, incarnation.cc := cc
         incarnation.resend := resend
@@ -160,13 +169,14 @@ theorem duplicate_writes {self out : conn.Conn B E} {window : U16} {eceBlock new
   cases duplicate_to_run iR iM eR eM h with
   | window_update ep _ tail =>
     obtain ⟨_, rfl, -⟩ := ep.writes
-    obtain ⟨_, _, _, _, rfl, -⟩ := tail.writes
-    exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+    obtain ⟨_, _, _, _, rfl, -, first, -⟩ := tail.writes
+    exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, first.mpr, .inl rfl, rfl, rfl⟩
   | duplicate ep _ _ _ _ _ limited resend tail =>
     obtain ⟨_, rfl, -⟩ := ep.writes
     obtain ⟨_, _, rfl⟩ := limited.writes
-    obtain ⟨_, _, _, _, rfl, -⟩ := tail.writes
-    obtain ⟨-, rfl⟩ | ⟨-, _, _, _, _, _, _, _, _, rfl⟩ := resend.changes <;>
-      exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+    obtain ⟨_, _, _, _, rfl, -, first, -⟩ := tail.writes
+    obtain ⟨-, rfl⟩ | ⟨-, _, _, _, _, _, _, _, _, rfl⟩ := resend.changes
+    · exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, first.mpr, .inl rfl, rfl, rfl⟩
+    · exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, fun _ => first.mpr rfl, .inr rfl, duplicateEcnState_hold _, rfl⟩
 
 end TcpEffect

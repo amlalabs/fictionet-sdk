@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Burst.Host.RefusedPreparedRow
 import TcpLayer.Lemmas.Timers.Burst.Host.TooLargeBurstLt
 import TcpLayer.Effect.Tcp.LayerUnsent
+import TcpLayer.Effect.Tcp.PutsOff
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
@@ -94,6 +95,7 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (nextRel : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h)
+    (lost : ¬ TcpEffect.PutsOff s' f)
     (hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'') :
     retryBurst mem s'' < retryBurst mem s := by
   have run := (TcpEffect.Tcp.layer_unsent_eq mem s' now f).symm.trans hunsent
@@ -113,7 +115,11 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
       row.incarnation.send_cold.path_mss 0#u64 row.incarnation.soft_error row.changed row.reports sent
   cases f with
   | Arguments | NoRoute | LocalNetwork =>
-    change Tcp.unsent_chosen mem s' now = ok s'' at run
+    replace run : Tcp.unsent_chosen mem s' now = ok s'' := by
+      dsimp only at run
+      first
+      | exact run
+      | split at run <;> first | exact run | exact (lost ⟨⟨_, ‹_›⟩, by simp⟩).elim
     rcases chosen hd rfl with reset | ⟨at_, row, selected, present, ready⟩
     · exact lt_of_lt_of_le
         (retryBurst_lt_of_burst mem (unsent_chosen_reset_progress mem s' s'' now reset run).burst_lt) bound

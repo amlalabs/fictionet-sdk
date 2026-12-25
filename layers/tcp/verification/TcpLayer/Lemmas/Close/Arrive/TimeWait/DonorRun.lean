@@ -124,7 +124,7 @@ theorem tick_row_for_take_timeWait_live_step
 
 /-- The retained donor's whole arrival against the host before it. The donor row
 runs its wake check and the open-row receive under the offer the host read; the
-received row is written to slot `i` and the host owes reports when the row does. A
+received row starts its wait for the window and is written to slot `i`, and the host owes reports when the row does. A
 segment the donor discards leaves the row as its wake check left it. -/
 theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -154,7 +154,8 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
           reports_owed := if after.reports.pending then true else s.reports_owed }) ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rowsFinal =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal i = ok (some after) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal i =
+        ok (some (TcpEffect.waitedRow after)) ∧
       (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
   obtain ⟨start, stepped, ticked, proto, dg, src, dst, net, bytes, syns, ce, decoded, seg, offers,
@@ -265,20 +266,22 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       ticked liveRow clocked.key decoded seg bytes net ce offers clock deviceMtu hostStep.pres.now
-      rowStep.pres.state future rowTick).trans arrived)
-  obtain ⟨count2, read2⟩ := laws.rows.2.1 rows1 i ticked back changeRow after
+      rowStep.pres.state future rowTick).trans (by rw [arrived, TcpEffect.thenWaits_ok]))
+  obtain ⟨count2, read2⟩ := laws.rows.2.1 rows1 i ticked back changeRow (TcpEffect.waitedRow after)
   have final :
-      (if after.reports.pending then
+      (if (TcpEffect.waitedRow after).reports.pending then
           ({ ({ clocked with rows := rows1 } : Tcp M Bf Rn Rw Ow) with
-            rows := back (some after), reports_owed := true } : Tcp M Bf Rn Rw Ow)
-        else { ({ clocked with rows := rows1 } : Tcp M Bf Rn Rw Ow) with rows := back (some after) }) =
+            rows := back (some (TcpEffect.waitedRow after)), reports_owed := true } : Tcp M Bf Rn Rw Ow)
+        else { ({ clocked with rows := rows1 } : Tcp M Bf Rn Rw Ow) with
+          rows := back (some (TcpEffect.waitedRow after)) }) =
       { s with
         clock := clock,
-        rows := back (some after),
+        rows := back (some (TcpEffect.waitedRow after)),
         reports_owed := if after.reports.pending then true else s.reports_owed } := by
+    change (if after.reports.pending then _ else _) = _
     cases after.reports.pending <;> rfl
   rw [final] at result
-  refine ⟨liveRow, after, back (some after), hostStep.trans rowStep, arrived, discarded,
+  refine ⟨liveRow, after, back (some (TcpEffect.waitedRow after)), hostStep.trans rowStep, arrived, discarded,
     publicRun _ _ result, ?_, ?_, ?_⟩
   · exact count2.trans (count1.trans sameRows.1)
   · simpa using read2 i

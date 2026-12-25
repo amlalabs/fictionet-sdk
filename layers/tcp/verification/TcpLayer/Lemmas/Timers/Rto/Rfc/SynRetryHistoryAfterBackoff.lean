@@ -114,7 +114,7 @@ theorem thresholds_of_row {Bf Rn : Type}
     (hft : HasFourTuple row.state)
     (hiss : row.send.iss.val ≤ row.send.una.val)
     (hmax : row.send.una.val < row.send.max.val)
-    (hr2s : row.retrans.r2_syn_ms = 180000#u64)
+    (hr2s : row.retrans.r2_syn_ms = conn.r2SynMs)
     (hsyn_acked : (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss) :
     let y := UInt32.ofNat row.send.una.val
     let r2 : U64 := if decide (row.send.una = row.send.iss) then row.retrans.r2_syn_ms else row.settings.r2_ms
@@ -128,12 +128,7 @@ theorem thresholds_of_row {Bf Rn : Type}
   rw [hproto, hss.1]
   by_cases hsyn : row.send.una = row.send.iss
   · have hsa_f : (sndState inc.agreed inc.proto).synAcked = false := hsyn_acked.mpr hsyn
-    have hr2_ne : (180000#u64) ≠ seq.FAR := by
-      intro h
-      have hv := congrArg UScalar.val h
-      rw [seq.FAR_val] at hv
-      have h180 : (180000#u64).val = 180000 := rfl
-      omega
+    have hr2_ne : conn.r2SynMs ≠ seq.FAR := fun same => conn.r2SynMs_lt_far.ne (congrArg UScalar.val same)
     simp only [hsyn, decide_true, beq_self_eq_true, hsa_f, Bool.not_false, Bool.and_true, ↓reduceIte,
       hr2s, hr2_ne, tcpEndpointConfig, r2AboveR1]
     rfl
@@ -161,7 +156,7 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
     (hiss : row.send.iss.val ≤ row.send.una.val)
     (hmax : row.send.una.val < row.send.max.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
-    (hr2s : row.retrans.r2_syn_ms = 180000#u64)
+    (hr2s : row.retrans.r2_syn_ms = conn.r2SynMs)
     (hsyn_acked : (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss)
     (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
 
@@ -252,13 +247,13 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
       simpa [rtoStallSince, zeroWindowRegime, hnsyn', hsyn_eq] using clock
     rw [ordinary] at hf
     have hf_le : f ≤ row.retrans.retry_since.val := by cases hf; exact Nat.le_refl _
-    have hr2_val : r2.val = 180000 := by
+    have hr2_val : r2.val = conn.r2SynMs.val := by
       simp [r2, syn, hsyn_eq, hr2s]
     have hsince_eq : (if (!syn && (row.send.window == 0#u64)) = true
         then row.retrans.probe_since else row.retrans.retry_since) = row.retrans.retry_since := by
       simp [syn, hsyn_eq]
     have hge := hr2_hit.2.2.1
-    rw [hsince_eq, hr2_val] at hge
+    rw [hsince_eq, hr2_val, conn.r2SynMs_val] at hge
     omega
 
 #print axioms r2_timeout_close_of_logical_clock

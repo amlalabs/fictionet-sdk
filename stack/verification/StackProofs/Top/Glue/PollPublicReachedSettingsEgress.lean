@@ -198,14 +198,15 @@ private theorem egress_round_entries {isIp udpEmpty tcpIdle : Bool} {s : State} 
     cases Library.ok_inj round; exact ⟨rfl, rfl, rfl⟩
 
 private theorem until_blocked_entries {isIp udpEmpty tcpIdle : Bool} {start out : State} {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     TcpEntriesSame out.sockets.tcp start.sockets.tcp := by
-  have rounds {a b : State} {x y z : Bool}
+  have rounds {a b : State} {x y : Bool} {z : EgressEnd}
       (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) a x b y z) :
       TcpEntriesSame b.sockets.tcp a.sockets.tcp := by
     induction run with
     | stop ran => exact egress_round_entries ran
     | next ran _ ih => exact ih.trans (egress_round_entries ran)
+  refine run.keeps (fun run => ?_) fun _ kept => ⟨kept.entries, kept.receive, kept.send⟩
   cases run with
   | full _ => exact ⟨rfl, rfl, rfl⟩
   | ready _ turns => have kept := rounds turns; exact ⟨kept.entries, kept.receive, kept.send⟩

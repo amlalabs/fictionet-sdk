@@ -36,7 +36,7 @@
 use crate::assemble::Run;
 use crate::conn::{Answered, COLD_DEFERRED, CloseReport, Conn, Idle, KeepAlive, State};
 use crate::output::Plan;
-use crate::seq::{FAR, max64, min64, reached};
+use crate::seq::{FAR, full_limit, max64, min64, reached};
 use crate::user::CallError;
 
 /// Maximum finite keep-alive or user-timeout interval in milliseconds
@@ -132,19 +132,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let keep_alive = if (self.settings.keep_alive_ms == FAR) | !self.keep_alive_eligible() {
             FAR
         } else {
-            let by_idle = self
-                .incarnation
-                .keep_alive_from
-                .saturating_add(self.settings.keep_alive_ms);
+            let idle = full_limit(self.settings.keep_alive_ms);
+            let by_idle = self.incarnation.keep_alive_from.saturating_add(idle);
             let by_probe = if self.incarnation.probes_unanswered > 0 {
                 // Nothing heard for the interval (MUST-26), as Linux checks
                 // before each probe, and `keep_alive_intvl_ms`, at least an
                 // RTO, after the last one.
-                let by_heard = self
-                    .incarnation
-                    .last_heard
-                    .saturating_add(self.settings.keep_alive_ms);
-                let interval = max64(self.settings.keep_alive_intvl_ms, self.rto_ms());
+                let by_heard = self.incarnation.last_heard.saturating_add(idle);
+                let interval = full_limit(max64(self.settings.keep_alive_intvl_ms, self.rto_ms()));
                 let by_intvl = self.incarnation.keep_alive_from.saturating_add(interval);
                 max64(by_heard, by_intvl)
             } else {
@@ -160,7 +155,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     by_probe,
                     self.incarnation
                         .last_keep_alive
-                        .saturating_add(self.rto_ms()),
+                        .saturating_add(full_limit(self.rto_ms())),
                 )
             }
         };
@@ -209,7 +204,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let by_rto = self
                 .incarnation
                 .keep_alive_from
-                .saturating_add(self.rto_ms());
+                .saturating_add(full_limit(self.rto_ms()));
             return max64(by_idle, by_rto);
         }
         FAR
@@ -530,7 +525,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             .saturating_add(rto)
             .saturating_add(rto)
             .saturating_add(rto - rto / 2);
-        let delay = max64(ms, floor);
+        let delay = full_limit(max64(ms, floor));
         self.incarnation.timers.time_wait = self.now.saturating_add(delay);
         self.incarnation.tw_at_far = delay == FAR - self.now;
         self.incarnation.timers.settle();
