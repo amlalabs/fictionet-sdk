@@ -51,13 +51,9 @@ private theorem wake_or_put_off (rel : TcpRel mem laws config key cookieKey devi
   have clause := due.window_waits i row inc active
   rcases clause.closed waits with owes | kept | soon
   · exact .inl (now (TcpLayerLate.owes_now host rows.rows active four waits.1 owes))
-  · have timed : row.state ≠ .TimeWait := by
-      rcases (TcpLayerLate.waits_open host rows.rows active four waits.1).2 with is | is | is | is | is | is <;>
-        rw [is] <;> nofun
-    obtain ⟨_, _, _, _, _, ends⟩ := (host.clock_inv.row_ecn_hold_clock i row active.1 four timed kept.1).2
+  · obtain ⟨ends, echo⟩ := TcpLayerLate.hold_ends host rows active four waits.1 kept.1
     have := kept.2
-    exact .inr ⟨row.ecn.hold_end.val, by omega, by omega,
-      .inl (held ((rows.recovery active.1 active.2.2.1).hold_start.held ⟨four, timed⟩ kept.1))⟩
+    exact .inr ⟨_, by omega, ends, .inl (held echo)⟩
   · have wf := (rows.rows.slot_wf i row active.1).connected four
     have most := (active.2.2.2.rto_sync four).2.2
     rw [whole] at most

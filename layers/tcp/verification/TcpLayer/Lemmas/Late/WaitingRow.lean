@@ -10,11 +10,11 @@ import TcpLayer.Lemmas.Timers.Quiet.QuietRowWfOfRel
 `row_of_wait`: the invariant's reading of the row's log shows what waits as any other reading does. The two logs
 share their tail, and after every part of it both show the same window, the same data in flight and the same text
 queued. So a condition on these stands in both from the same entry on (`stood_alike`). The row is open, and what it
-owes may go (`owes_now`). -/
+owes may go (`owes_now`); where the hold of an ECN-Echo keeps it, the log has the echo (`hold_ends`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopJoin TcpLayerLetGo TcpLayerRtoWhole
+open TcpLayerTopInv TcpLayerTopJoin TcpLayerLetGo TcpLayerRtoWhole TcpLayerEcnEcho
 
 set_option autoImplicit false
 
@@ -117,5 +117,18 @@ theorem owes_now (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
   subst nothing
   exact TcpLayerTopTimersPlan.plan_ne_nothing_of_waits _ _ _ _ row _ open_ (conn.Conn.unsent_eq _ _ _ _ row)
     ((TcpLayerTopTimersWaits.waitsWith_iff (TcpEffect.unsent_val row)).mpr waiting) plan
+
+/-- The hold of an ECN-Echo (RFC 3168 6.1.2) ends within the longest timeout, and the log has the echo. -/
+theorem hold_ends (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (rows : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s own l) {i : Usize}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} (active : ActiveRowInc deviceMtu mem laws s own l i row inc)
+    (four : HasFourTuple row.state) (waits : DataWaits inc.agreed (entries inc.log))
+    (hold : row.ecn.timer_hold = true) : row.ecn.hold_end.val ≤ s.clock.val + 60000 ∧
+      EchoHoldsUntil tcpEndpointConfig.rto inc.agreed (entries inc.log) row.ecn.hold_end.val := by
+  have timed : row.state ≠ .TimeWait := by
+    rcases (waits_open rel rows.rows active four waits).2 with is | is | is | is | is | is <;> rw [is] <;> nofun
+  obtain ⟨_, _, _, _, _, ends⟩ := (rel.clock_inv.row_ecn_hold_clock i row active.1 four timed hold).2
+  have := rel.clock_inv.row_now_le i row active.1
+  exact ⟨by omega, (rows.recovery active.1 active.2.2.1).hold_start.held ⟨four, timed⟩ hold⟩
 
 end TcpLayerLate
