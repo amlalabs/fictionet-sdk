@@ -155,6 +155,25 @@ def OnNetworkFrom (addressing : iface.Addressing) (source remote : addresses.Add
   ∃ c ∈ heldBy addressing (isV6 remote), (isV6 remote = false → c.1 = valueOf source) ∧
     Shares (isV6 remote) c (valueOf remote)
 
+/-- `x` went, and the time to send it again has not come: "When the retransmission timer expires, do the following: (5.4)
+Retransmit the earliest segment that has not been acknowledged by the TCP receiver" (RFC 6298 5). -/
+def WaitsForTimer (a : Agreed) (log : List (Entry fictionet_interface_datagrams.IcmpMessage)) (x : Tx) (more : SendMore)
+    (now : Nat) : Prop :=
+  ∃ before after, log = before ++ .sent x more :: after ∧ 0 < x.seg.segLen ∧ (∀ t, .timerExpired t ∉ after) ∧
+    (now : Rat) < x.t + wholeRto tcpEndpointConfig.rto a log + 1
+
+/-- IP refused the segment `x` of `d` because `hop`, the next hop of its path, did not answer: a SEND on that path is on IP's
+record as refused for that hop. TCP has the segment as sent and lost. -/
+def RefusedFor (d : Dial) (hop : List UInt8) (x : Tx) : Prop :=
+  (∃ e ∈ r.ipLog, ∃ req bytes tos, .request req ∈ (ipRules s).above e ∧ req.source = (d.path r).source ∧
+    req.destination = (d.path r).destination ∧ .request hop bytes tos ∈ (ipRules s).down e ∧
+    .refused .localNetwork ∈ (ipRules s).up e) ∧
+  ∃ pair more, .unsentSeg (tcpNameId d.nm) pair x more (.refused .localNetwork) ∈ TcpLayerTopJoin.project r.tcpLog
+
+/-- A segment lost for `hop` waits for its timer. -/
+def LostBelow (now : Nat) (d : Dial) (hop : List UInt8) : Prop :=
+  ConnectionNow o s r d.nm fun c log => ∃ x more, WaitsForTimer c.agreed (entries log) x more now ∧ RefusedFor s r d hop x
+
 /-- Why a segment of `d` is not among the frames that went out, by what the program knows of its addresses
 and of the frames. -/
 inductive Unsent (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop where
@@ -166,6 +185,9 @@ inductive Unsent (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop
   or had none since the dial. -/
   | asked (hop : List UInt8) (goes : GoesTo s r (msOf clock) (d.path r) hop)
       (went : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop) (no : LinkWaits s r hop ∨ Unanswered s r d.link hop)
+  /-- The host asked for the link address of a next hop, on the device, and had no answer, and a segment is lost for it. -/
+  | lost (hop : List UInt8) (went : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop) (no : Unanswered s r 0 hop)
+      (waits : LostBelow o s r (msOf clock) d hop)
   | refused (no : noRoom)
 
 /-- What ends the connection of `d` without a frame of the peer: nobody answered for the hop its packets went to, or three
@@ -184,7 +206,7 @@ inductive NoSyn (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop 
   | over (over : Over o s r d.nm) (cause : g.got.length ≠ d.got ∨ (∃ hop, Unanswered s r d.link hop) ∨
       d.now + 180000000 ≤ clock ∨ ∃ wait, g.timeout d.handle = some wait ∧ d.now + wait.micros.val ≤ clock) :
       NoSyn addressing clock d
-  | unsent (why : Unsent s r g noRoom addressing clock d) : NoSyn addressing clock d
+  | unsent (why : Unsent o s r g noRoom addressing clock d) : NoSyn addressing clock d
 
 /-- The SYN of this very connection went, after the dial: it has the connection's own ISS. -/
 def SynGone (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop :=
@@ -212,7 +234,7 @@ def StreamGone (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop :
   ∀ window, g.answered d.handle = some window → 0 < window → g.gave d.handle ≠ [] → (g.got.drop d.got).length = 1 →
     (∃ syn ∈ g.sent.drop d.sent, ∃ data ∈ g.sent.drop d.sent, ∃ seq, CarriesSyn s.medium syn.2 d.toFlow seq ∧
       CarriesFirst s.medium data.2 d.toFlow ((seq + 1) % 2 ^ 32) (g.gave d.handle)) ∨
-    (Over o s r d.nm ∧ EndedAlone s r clock d) ∨ Unsent s r g noRoom addressing clock d
+    (Over o s r d.nm ∧ EndedAlone s r clock d) ∨ Unsent o s r g noRoom addressing clock d
 
 /-- The user closed the connection. -/
 def closed (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : Bool :=
