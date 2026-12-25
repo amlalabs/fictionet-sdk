@@ -467,7 +467,7 @@ theorem openData_classified_step_records
       (fun net' hnet' => by rw [hnet_pair] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
       hclk_s' rfl rfl rfl rfl rfl hrep_s' rfl rfl rfl ecount hother' hat'
       hece_eq hrowN.challenge_le hchal_sync
-      (by change row0.now.val ≤ s.clock.val; rw [hnow_row, hclk_s])
+      (by change row0.now.val = s.clock.val; rw [hnow_row, hclk_s])
       hrowN.deferred hrowN.cold hrowN.owes_mono hrowN.ack_mono
       (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) hts' hece' hrowN.limited hrowN.iw
       (TcpLayerTopInv.invalidAckSync_snoc_received_proto hmatch.invalid_ack_sync h4t0 hrow0_far

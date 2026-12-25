@@ -588,7 +588,8 @@ theorem arrive_nonProcess_step_records
     (pawsKept := (hRows.paws_used.of_last hmatch0.in_names hcs_nm :))
     (agreedKept := fun _ => TcpLayerTopAgreedSameBase.same_refl _ _)
     (takesFirst := fun none_ => by rw [none_] at hpeer; cases hpeer)
-    (step := by timer_row) (burst := ⟨[], hent_inc', fun _ h0 => nomatch h0⟩)
+    (step := ((by timer_row : TcpEffect.TimerKept row' { row with owes := ow }).trans
+      (TcpEffect.owes_timer row ow howes_mono)).toStep) (burst := ⟨[], hent_inc', fun _ h0 => nomatch h0⟩)
     (closing := fun _ => TcpLayerTopInv.TwLive.of_ne hne_st.2.1)
     (handoffIssued := Or.inl hne_st.2.2.2.1)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb
