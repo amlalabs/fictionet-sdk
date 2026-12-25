@@ -82,7 +82,7 @@ theorem IpOwesFirst.emit {head : layer.Header (fictionet_interface_packets.Frame
   obtain ⟨left', more', f_, eq, six'⟩ := first_of six at_.selected
   refine ⟨f, left', f_, bytes, ⟨more', eq ▸ owes, six'⟩, ?_, ?_, ?_, ?_⟩
   · rw [same]; exact first.gathers
-  · rw [same]; exact ⟨first.waits.retry, first.waits.deferred⟩
+  · rw [same]; exact first.waits
   · have := first.clock
     rw [clock]; omega
   · rw [same]; exact first.payload
@@ -98,19 +98,19 @@ theorem IpOwesFirst.unsent {head : layer.Header (fictionet_interface_packets.Fra
     native_owed_unsent_id (now := now) (why := why) (placed (rest ++ more)) (by rwa [placed_frames]) (placed_unique _) front ran
   obtain ⟨left', more', f_, eq, six'⟩ := first_of six at_.selected
   refine ⟨f, left', f_, ⟨more', eq ▸ owes, six'⟩, ?_, ?_, ?_, ?_⟩ <;> rw [same]
-  exacts [first.gathers, ⟨first.waits.retry, first.waits.deferred⟩, first.clock, first.payload]
+  exacts [first.gathers, first.waits, first.clock, first.payload]
 
 theorem IpOwesFirst.pathMtuClock {host : StackDifftest.StackHost R MB} {now : U64} (first : IpOwesFirst rest before)
     (ran : Host.path_mtu_clock (ipMem R MB) before.host now = ok host) : IpOwesFirst rest { before with host } := by
   have frame := mtu_clock_preserves_frame ran
-  exact ⟨by dsimp only; rw [frame.ring]; exact first.owes, first.gathers, ⟨first.waits.retry, first.waits.deferred⟩, frame.clock first.clock,
+  exact ⟨by dsimp only; rw [frame.ring]; exact first.owes, first.gathers, first.waits, frame.clock first.clock,
     by dsimp only; rw [frame.payload]; exact first.payload⟩
 
 theorem IpOwesFirst.wrap {now : U64} {request : fictionet_interface_datagrams.IpSend U32 Unit} {room written : Slice U8}
     (first : IpOwesFirst rest before) (ran : (ipTakes R MB).LayerInst.wrap before now request room = ok (after, written)) :
     IpOwesFirst rest after := by
   have kept := ip_wrap_fields_preserved ran
-  refine ⟨kept.icmp ▸ first.owes, ?_, ⟨kept.retry.trans first.waits.retry, kept.deferred_at.trans first.waits.deferred⟩, ?_,
+  refine ⟨kept.icmp ▸ first.owes, ?_, wrap_no_wait ran first.waits, ?_,
     kept.payload_max ▸ first.payload⟩
   · unfold GathersSix; rw [kept.reasm]; exact first.gathers
   · have := first.clock
@@ -120,6 +120,6 @@ theorem IpOwesFirst.want {now : U64} {request : fictionet_interface_datagrams.Ip
     (first : IpOwesFirst rest before) (ran : (ipTakes R MB).LayerInst.want before now request = ok after) :
     IpOwesFirst rest after := by
   obtain ⟨_, _, rfl⟩ := ip_want_wake_fields ran
-  exact ⟨first.owes, first.gathers, ⟨first.waits.retry, first.waits.deferred⟩, first.clock, first.payload⟩
+  exact ⟨first.owes, first.gathers, first.waits, first.clock, first.payload⟩
 
 end StackGlue.Poll

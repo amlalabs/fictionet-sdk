@@ -1,6 +1,8 @@
 import IpLayer.Top.Join.V6TimedOutOwes
+import IpLayer.Top.PutOff
 import Ipv6Walk
-import StackProofs.Top.Glue.PollIpNoWait
+import StackProofs.Top.Glue.PollIpPrepareIdleLeaves
+import StackProofs.Top.Glue.PollNativeOwedPrepareQueue
 
 /-! # The messages IP owes while a poll writes
 
@@ -28,7 +30,7 @@ def GathersSix (ip : StackIp R MB) : Prop :=
 structure IpOwesFirst (rest : List StackBoundary.Frame) (ip : StackIp R MB) : Prop where
   owes : OwesThenSix (ipMem R MB) ip.host.icmp rest
   gathers : GathersSix ip
-  waits : IpNoWait ip
+  waits : NoWait ip
   clock : ip.host.now.val < U64.max
   payload : ip.host.payload_max.1.val ≤ 65515 ∧ ip.host.payload_max.2.val ≤ 65535
 
@@ -56,10 +58,10 @@ private theorem drop_six {q : icmp.Icmp _ _ _ _ _ _ _ _ _ _ _} {more : List Stac
 private theorem end_slot_first {at_ : Usize} {now : U64} (within : at_ < before.reasm.count)
     (run : Ip.end_slot (ipMem R MB) before at_ now = ok after) (first : IpOwesFirst rest before) :
     IpOwesFirst rest after := by
-  obtain ⟨frame, clock, -, -, count, four, slots, -⟩ :=
+  obtain ⟨frame, clock, deferred, retry, count, four, slots, -⟩ :=
     end_slot_keeps_frame_and_head (entries := Slice.from [] (by simp)) run
   obtain ⟨more, owes, six⟩ := first.owes
-  refine ⟨?_, fun j here less phase => ?_, .end_slot run first.waits, ?_, ?_⟩
+  refine ⟨?_, fun j here less phase => ?_, ⟨retry.trans first.waits.1, deferred.trans first.waits.2⟩, ?_, ?_⟩
   · obtain ⟨_, moved, slot, _, _, read, writer, -⟩ := native_ip_end_slot_writer run
     cases writer with
     | none _ host => rw [host]; exact first.owes
@@ -105,7 +107,7 @@ theorem IpOwesFirst.prepare {now : U64} {offer : Option (layer.Header (fictionet
   obtain ⟨more, owes, six⟩ := first.owes
   obtain ⟨n, gone, owes, frame'⟩ := native_prepare_settle_queue (frame.ring ▸ owes) settle
   have settled_ : IpOwesFirst rest { before with host := settled } := by
-    refine ⟨drop_six four six (fun f here => ?_) owes, first.gathers, ⟨first.waits.retry, first.waits.deferred⟩,
+    refine ⟨drop_six four six (fun f here => ?_) owes, first.gathers, first.waits,
       frame'.clock (frame.clock first.clock), ?_⟩
     · cases gone with
       | empty => cases here
@@ -116,7 +118,7 @@ theorem IpOwesFirst.prepare {now : U64} {offer : Option (layer.Header (fictionet
     cases scan with
     | idle | waits => exact settled_
     | expires _ _ _ _ slots => exact slots_first slots settled_
-  obtain ⟨rfl, rfl⟩ := (offered expired_.waits.retry expired_.waits.deferred).2.2 expired_.clock
+  obtain ⟨rfl, rfl⟩ := (offered expired_.waits.1 expired_.waits.2).2.2 expired_.clock
   exact ⟨expired_, read⟩
 
 end StackGlue.Poll
