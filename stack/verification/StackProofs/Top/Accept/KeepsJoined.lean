@@ -22,7 +22,7 @@ import StackProofs.Top.Accept.SettledKept
 `ledgerJoined` names them, by what the program sees of the call. `keepsProgram_joined` is `KeepsProgram` for
 each, whatever it answers.
 
-NOT PROVED, so `false` in `ledgerJoined`: the four polls; `send_written` of TCP; taking back the permission of a UDP socket. -/
+NOT PROVED, so `false` in `ledgerJoined`: the four polls; `send_written` of TCP. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -35,13 +35,14 @@ open StackGlue.Poll
 /-- The calls whose ledger is proved for every answer. -/
 def ledgerJoined : ProgramCall → Bool
   | .poll .. | .pollOne .. | .pollEgress .. | .maintenance _ => false
-  | .tcpWritten .. | .udpPermission _ false _ => false
+  | .tcpWritten .. => false
   | _ => true
 
-theorem keepsProgram_joined {p : PublicProfile} {before after : p.State} {s : Settings} (call : PublicCall p before after)
+theorem keepsProgram_joined {p : PublicProfile} {before after : p.State} {s : Settings}
+    (call : PublicCall p before after)
     (joined : ledgerJoined (shownBy call) = true) : KeepsProgram codeOffsets s call := by
   cases call with
-  | poll | pollIngressSingle | pollEgress | pollMaintenance | tcpSendWritten | endBootstrap => cases joined
+  | poll | pollIngressSingle | pollEgress | pollMaintenance | tcpSendWritten => cases joined
   | syncSockets => exact keepsProgram_syncSockets ..
   | pollAt => exact keepsProgram_pollAt ..
   | pollDelay => exact keepsProgram_pollDelay ..
@@ -89,6 +90,7 @@ theorem keepsProgram_joined {p : PublicProfile} {before after : p.State} {s : Se
   | setUdpOptions => exact keepsProgram_setUdpOptions ..
   | takeUdpError => exact keepsProgram_takeUdpError ..
   | permitBootstrap => exact keepsProgram_permitBootstrap ..
+  | endBootstrap => exact keepsProgram_endBootstrap ..
   | udpSendSlice => exact keepsProgram_udpSendSlice ..
   | udpSendRoom => exact keepsProgram_udpSendRoom ..
   | udpSendWritten => exact keepsProgram_udpSendWritten ..

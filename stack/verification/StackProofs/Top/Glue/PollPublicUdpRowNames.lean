@@ -129,8 +129,7 @@ theorem UdpEndCall.names {TM TE B G C O : Type} {set next : sockets.SocketSet TM
     {answer : core.result.Result Unit sockets.InvalidHandle} (call : UdpEndCall udp set handle answer next) :
     udpNameAt (udpMemOf udp) next.udp.udp.rows = udpNameAt (udpMemOf udp) set.udp.udp.rows := by
   cases call with
-  | invalidHandle => rfl
-  | noRow _ _ _ frame => rw [frame]
+  | invalidHandle | noRow => rfl
   | ended _ rows => exact udpNameAt_written rows.read rows.wrote rows.other rfl rfl
 
 /-- A RECEIVE writes the receive queue of its row. -/

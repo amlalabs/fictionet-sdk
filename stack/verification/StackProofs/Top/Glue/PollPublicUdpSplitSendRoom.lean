@@ -61,7 +61,7 @@ private inductive UdpSendRoomRun (udp : sockets.UdpMemory UM UE U P Rows Addr) (
       (cut : core.slice.index.SliceIndexRangeUsizeSlice.index_mut { start := place, «end» := last } old =
         ok (first, put))
       (wrote : UdpSplitEntryWritten udp before.entries entries slot entry
-        (udpEntryReserved entry ⟨to_, place, len, udpFromZero check⟩))
+        (udpEntryReserved entry ⟨to_, place, len⟩))
       (after : ∀ returned, back returned = { before with
         udp := { before.udp with rows := rowBack (some { row with
           tx := { row.tx with payload := octetsBack (put (udpRoomLeft first returned)) } }) }, entries := entries }) :
@@ -93,9 +93,12 @@ private theorem send_room_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
     have now := ends_now_iff.1 now
     cases judged with
     | Err why =>
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from] at ran
+      obtain ⟨rfl, rfl⟩ := ran
       exact .refused selected now fun _ => rfl
     | Ok ends =>
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
       obtain ⟨loc, rem, check⟩ := ends
       cases now with
       | @taken row _ read found goes =>
@@ -112,8 +115,7 @@ private theorem send_room_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
           simp only [mutEs, core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, here] at ran
           obtain ⟨entries, stored, ran⟩ := Library.bind_ok_inv ran
           obtain rfl : entriesBack (es.set_opt slot
-              (some (udpEntryReserved entry ⟨to_, place, len, udpFromZero check⟩))) = entries := by
-            cases check <;> exact Library.ok_inj stored
+              (some (udpEntryReserved entry ⟨to_, place, len⟩))) = entries := Library.ok_inj stored
           obtain ⟨last, hlast, ran⟩ := Library.bind_ok_inv ran
           obtain ⟨⟨old, octetsBack⟩, mutOld, ran⟩ := Library.bind_ok_inv ran
           simp only [uncurry_apply_pair] at ran
@@ -213,7 +215,7 @@ theorem udpSockets_send_room_writes {udp : sockets.UdpMemory UM UE U P Rows Addr
         UdpSplitRowWritten udp before.udp.rows (back returned).udp.rows slot row
           { row with tx := { row.tx with payload := payload } } ∧
         UdpSplitEntryWritten udp before.entries (back returned).entries slot entry
-          (udpEntryReserved entry ⟨to_, place, len, udpFromZero check⟩) ∧
+          (udpEntryReserved entry ⟨to_, place, len⟩) ∧
         back returned = { before with
           udp := { before.udp with rows := (back returned).udp.rows }, entries := (back returned).entries } := by
   cases send_room_run rows entriesLaw ran with

@@ -63,7 +63,7 @@ structure UdpPendingRoomReceipt (udp : sockets.UdpMemory UM UE U P Rows Addr)
   pendingStored : ∃ esE e',
     udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref usStaged.entries = ok esE ∧
     esE[slot]? = some e' ∧
-    e'.pending = sockets.udp.Pending.mk to_ place len (udpFromZero sc)
+    e'.pending = sockets.udp.Pending.mk to_ place len
 
 /-- Native `UdpSockets.send_room` indexed by its exact return value `res` and
 any writeback `w`:
@@ -265,7 +265,7 @@ theorem udpSockets_send_room_cancelled_all_paths
       UdpRowsExtEq (udpMemOf udp) usStaged.udp (back2 w2).udp ∧
       ∃ es' e', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref (back2 w2).entries = ok es' ∧
         es'[rec.slot]? = some e' ∧
-        e'.pending = sockets.udp.Pending.mk to_ rec.place len (udpFromZero rec.sc)) ∧
+        e'.pending = sockets.udp.Pending.mk to_ rec.place len) ∧
     -- (3) Subsequent `send_slice` (ok or err) clears `pending.len = Usize.MAX`.
     (∀ data2 to2 res2 us2,
       sockets.udp_calls.UdpSockets.send_slice udp usStaged st h data2 to2 = ok (res2, us2) →

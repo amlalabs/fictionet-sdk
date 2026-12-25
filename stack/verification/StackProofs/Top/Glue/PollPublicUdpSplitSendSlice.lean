@@ -30,7 +30,7 @@ inductive UdpSendSliceGivesUp (udp : sockets.UdpMemory UM UE U P Rows Addr) (bef
   | invalidHandle (refused : sockets.udp.UdpSockets.row_of udp before handle = ok (.Err ())) (same_ : after = before)
   | named {slot : Usize} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp before handle slot entry)
       (entries : UdpSplitEntryWritten udp before.entries after.entries slot entry
-        (udpEntryReserved entry { entry.pending with len := core.num.Usize.MAX, bootstrap := false }))
+        (udpEntryReserved entry { entry.pending with len := core.num.Usize.MAX }))
       (rows : ∀ j, j ≠ slot → (rowsOf udp).row after.udp.rows j = (rowsOf udp).row before.udp.rows j)
 
 theorem udpSockets_send_slice_gives_up {udp : sockets.UdpMemory UM UE U P Rows Addr}

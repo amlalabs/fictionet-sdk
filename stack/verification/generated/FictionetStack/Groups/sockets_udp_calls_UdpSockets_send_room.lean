@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Queue_place
-public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Endpoint
@@ -63,9 +62,9 @@ def sockets.udp_calls.UdpSockets.send_room
       let r1 ←
         sockets.udp_calls.UdpSockets.ends_now UdpMemoryInst self stack «at»
           e.df_mode «to» len
-      match r1 with
-      | core.result.Result.Ok t =>
-        let (_, _, source) := t
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
         let (o1, row_mut_back) ←
           UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
             self.udp.rows «at»
@@ -73,8 +72,8 @@ def sockets.udp_calls.UdpSockets.send_room
         | none =>
           let back :=
             fun r2 =>
-              let t1 := row_mut_back none
-              { self with udp := { self.udp with rows := t1 } }
+              let t := row_mut_back none
+              { self with udp := { self.udp with rows := t } }
           ok (core.result.Result.Err sockets.udp.UdpSendError.InvalidHandle,
             back)
         | some row =>
@@ -89,8 +88,8 @@ def sockets.udp_calls.UdpSockets.send_room
           | none =>
             let back :=
               fun r2 =>
-                let t1 := row_mut_back o1
-                { self with udp := { self.udp with rows := t1 } }
+                let t := row_mut_back o1
+                { self with udp := { self.udp with rows := t } }
             ok (core.result.Result.Err sockets.udp.UdpSendError.WouldBlock,
               back)
           | some place =>
@@ -100,57 +99,15 @@ def sockets.udp_calls.UdpSockets.send_room
             let (o3, get_mut_back) ←
               core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
                 sockets.UdpEntry) s1 «at»
-            let t1 ←
+            let t ←
               match o3 with
               | none => let s2 := get_mut_back none
                         ok (as_mut_back s2)
               | some e1 =>
-                match source with
-                | fictionet_layer_udp.SourceCheck.Unchecked =>
-                  let s2 :=
-                    get_mut_back (some
-                      {
-                        e1
-                          with
-                          pending := { «to», place, len, bootstrap := false }
-                      })
-                  ok (as_mut_back s2)
-                | fictionet_layer_udp.SourceCheck.Held =>
-                  let s2 :=
-                    get_mut_back (some
-                      {
-                        e1
-                          with
-                          pending := { «to», place, len, bootstrap := false }
-                      })
-                  ok (as_mut_back s2)
-                | fictionet_layer_udp.SourceCheck.Unspecified =>
-                  let s2 :=
-                    get_mut_back (some
-                      {
-                        e1
-                          with
-                          pending := { «to», place, len, bootstrap := true }
-                      })
-                  ok (as_mut_back s2)
-                | fictionet_layer_udp.SourceCheck.Revoked =>
-                  let s2 :=
-                    get_mut_back (some
-                      {
-                        e1
-                          with
-                          pending := { «to», place, len, bootstrap := false }
-                      })
-                  ok (as_mut_back s2)
-                | fictionet_layer_udp.SourceCheck.Withdrawn =>
-                  let s2 :=
-                    get_mut_back (some
-                      {
-                        e1
-                          with
-                          pending := { «to», place, len, bootstrap := false }
-                      })
-                  ok (as_mut_back s2)
+                let s2 :=
+                  get_mut_back (some
+                    { e1 with pending := { «to», place, len } })
+                ok (as_mut_back s2)
             let «end» ← place + len
             let (s2, as_mut_back1) ←
               UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst.as_mut
@@ -166,16 +123,19 @@ def sockets.udp_calls.UdpSockets.send_room
                   | core.result.Result.Ok s5 => s5
                   | _ => s3
                 let s5 := index_mut_back s4
-                let t2 := as_mut_back1 s5
-                let t3 :=
+                let t1 := as_mut_back1 s5
+                let t2 :=
                   row_mut_back (some
-                    { row with tx := { row.tx with payload := t2 } })
-                { self with udp := { self.udp with rows := t3 }, entries := t1
-                }
+                    { row with tx := { row.tx with payload := t1 } })
+                { self with udp := { self.udp with rows := t2 }, entries := t }
             ok (core.result.Result.Ok s3, back)
-      | core.result.Result.Err e1 =>
-        let back := fun r2 => self
-        ok (core.result.Result.Err e1, back)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let (r2, _) ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (Slice Std.U8) (core.convert.FromSame sockets.udp.UdpSendError)
+            residual
+        let back := fun r3 => self
+        ok (r2, back)
   | core.result.Result.Err _ =>
     let back := fun r1 => self
     ok (core.result.Result.Err sockets.udp.UdpSendError.InvalidHandle, back)
