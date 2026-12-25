@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
 import StackProofs.Top.Glue.PollEgressNetworkQuiet
 import IpLayer.Lemmas.Wire
+import IpLayer.Effect.Ip.Wrap
 
 /-! Native operation decomposition, field-framing, and active zero-source
 IPv4-broadcast bootstrap leaves for every `.Sent` `InterfaceOf.udp_step` on
@@ -53,62 +54,8 @@ theorem ip_wrap_preserves_acquiring4 {ip ip' : StackDriven.IpState R MB} {now : 
     {req : fictionet_interface_datagrams.IpSend U32 Unit} {sIn sOut : Slice U8}
     (hw : (ipLayer R MB).wrap ip now req sIn = ok (ip', sOut)) :
     ip'.host.acquiring4 = ip.host.acquiring4 := by
-  dsimp only [ipLayer] at hw
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at hw
-  iterate 2 obtain ⟨_, -, hw⟩ := Library.bind_ok_inv hw
-  obtain ⟨⟨_, _⟩, -, hw⟩ := Library.bind_ok_inv hw; simp only [Std.uncurry_apply_pair] at hw
-  cases hsrc : req.source with
-  | V4 _ =>
-    rw [hsrc] at hw
-    cases hdst : req.destination with
-    | V6 _ => rw [hdst] at hw; cases (Library.ok_pair_inj hw).1; rfl
-    | V4 _ =>
-      rw [hdst] at hw; iterate 2 obtain ⟨_, -, hw⟩ := Library.bind_ok_inv hw
-      obtain ⟨h1, hh1, hw⟩ := Library.bind_ok_inv hw
-      have hacq : h1.acquiring4 = ip.host.acquiring4 := by
-        rcases if_ok_cases hh1 with hh1 | hh1
-        · unfold fictionet_layer_ip.Host.cache_hop4 at hh1
-          obtain ⟨⟨_, _⟩, -, hh1⟩ := Library.bind_ok_inv hh1; simp only [Std.uncurry_apply_pair] at hh1
-          iterate 2 obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
-          rcases if_ok_cases hh1 with hh1 | hh1
-          · obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1; cases Library.ok_inj hh1; rfl
-          · cases Library.ok_inj hh1; rfl
-        · cases Library.ok_inj hh1; rfl
-      obtain ⟨df, -, hw⟩ := Library.bind_ok_inv hw
-      cases df with
-      | Set =>
-        obtain ⟨⟨_, _⟩, -, hw⟩ := Library.bind_ok_inv hw; cases (Library.ok_pair_inj hw).1; exact hacq
-      | Clear =>
-        obtain ⟨_, -, hw⟩ := Library.bind_ok_inv hw
-        obtain ⟨⟨o, _⟩, -, hw⟩ := Library.bind_ok_inv hw; simp only [Std.uncurry_apply_pair] at hw
-        cases o with
-        | none =>
-          obtain ⟨b, -, hw⟩ := Library.bind_ok_inv hw
-          cases b with
-          | true => cases (Library.ok_pair_inj hw).1; exact hacq
-          | false => obtain ⟨_, -, hw⟩ := Library.bind_ok_inv hw; cases (Library.ok_pair_inj hw).1; exact hacq
-        | some _ =>
-          obtain ⟨⟨_, _⟩, -, hw⟩ := Library.bind_ok_inv hw; cases (Library.ok_pair_inj hw).1; exact hacq
-  | V6 _ =>
-    rw [hsrc] at hw
-    cases hdst : req.destination with
-    | V4 _ => rw [hdst] at hw; cases (Library.ok_pair_inj hw).1; rfl
-    | V6 _ =>
-      rw [hdst] at hw; obtain ⟨h1, hh1, hw⟩ := Library.bind_ok_inv hw
-      have hacq1 : h1.acquiring4 = ip.host.acquiring4 := by
-        rcases if_ok_cases hh1 with hh1 | hh1
-        · unfold fictionet_layer_ip.Host.set_now at hh1
-          obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
-          obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
-          obtain ⟨⟨_, _⟩, -, hh1⟩ := Library.bind_ok_inv hh1; simp only [Std.uncurry_apply_pair] at hh1
-          rcases if_ok_cases hh1 with hh1 | hh1 <;> (cases Library.ok_inj hh1; rfl)
-        · cases Library.ok_inj hh1; rfl
-      obtain ⟨⟨h2, _⟩, hw6, hw⟩ := Library.bind_ok_inv hw; simp only [Std.uncurry_apply_pair] at hw
-      cases (Library.ok_pair_inj hw).1
-      unfold fictionet_layer_ip.wrap6 at hw6
-      iterate 3 obtain ⟨_, -, hw6⟩ := Library.bind_ok_inv hw6
-      obtain ⟨⟨_, _⟩, -, hw6⟩ := Library.bind_ok_inv hw6; simp only [Std.uncurry_apply_pair] at hw6
-      cases (Library.ok_pair_inj hw6).1; exact hacq1
+  obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := IpEffect.wrap_writes hw
+  rfl
 
 /-- `Link.wrap_resolved` leaves the link state completely unchanged on any IPv4
 next hop. -/

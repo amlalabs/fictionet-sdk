@@ -564,7 +564,7 @@ private theorem reasmV6_witness :
       hdm, hmod, hhold, hat, hss, hbs, hcnt, hblen, hvl, hv6, htot, hhd, htle, h40, hhead, hhdr,
       hfld, hfpos, hnxt, hpl, hecn, hnmix, hf1, hf0, hl1, hlm, hls, hsame, hnoov, hle, hleq, hcov,
       hwin, hbm, hdel, trivial⟩)
-  (mutant v6.reassembled := fun _ s _ _ => ok (.Done, s))
+  (mutant v6.reassembled := fun _ s _ _ => ok ((.Done, none), s))
   (refutes := fun claim => by
     obtain ⟨s₀, hstart, hdm, hmod, hhold, hat, hss, hbs, hcnt, hblen, hvl,
       _, hv6, htot, hhd, htle, h40, hhead, hhdr, hfld, hfpos, hnxt, hpl, hecn, hnmix,
@@ -582,7 +582,7 @@ private theorem reasmV6_witness :
         hdm hmod hhold hat hss hbs hcnt hblen hvl hv6 htot hhd htle h40 hhead hhdr hfld hfpos hnxt hpl hecn hnmix
         hf1 hf0 hl1 hlm hls hsame hnoov hle hleq hcov hwin hbm hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 5969826200316728337)
+  (pin := 17780637584564218902)
 
 
 end IpLayerAcceptance

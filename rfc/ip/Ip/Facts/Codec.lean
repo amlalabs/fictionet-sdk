@@ -110,17 +110,17 @@ theorem echo6_encodes : Icmp6Encodes doc6a doc6b (.echoRequest 0 1 1 [0x68, 0x69
 /-- `example6` is what a sender emits for its meaning, under every
 recognition profile. -/
 theorem example6_encodes (cfg : Ipv6Config) : ∃ p, Ipv6Encodes cfg p example6 := by
-  have walk := example6_walk cfg
+  have walk := example6_walk cfg.withIpsec
   have len : ¬ example6.length < 40 := by decide +kernel
   have ver : ¬ v6Version example6 ≠ 6 := by decide +kernel
   have pl : ¬ example6.length < 40 + v6PacketPayloadLength example6 := by decide +kernel
-  obtain ⟨p, hp⟩ := meaning6_some (cfg := cfg) len ver pl (tail := .upper 58 40) (by rw [walk])
+  obtain ⟨p, hp⟩ := meaning6_some (cfg := cfg.withIpsec) len ver pl (tail := .upper 58 40) (by rw [walk])
   have shape : p.exts = [] ∧ p.tail = .upper 58 40 := by
     unfold ipv6Meaning at hp
     rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨by omega, by omega, by omega⟩), walk] at hp
     obtain rfl := Option.some.inj hp
     exact ⟨rfl, rfl⟩
-  refine ⟨p, example6_valid cfg, by decide +kernel, hp, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨p, example6_valid cfg.withIpsec, by decide +kernel, hp, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro h; exact absurd (by decide +kernel : v6JumboField example6 = none) h
   · intro off h; rw [shape.2] at h; cases h
   · intro e he; rw [shape.1] at he; cases he

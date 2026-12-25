@@ -3,8 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusals
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuPackets
 
 /-! Direct lift of the operative `.routedWrap4` IPv4 wrap transition into
-`IpNativeHeaderClause`, `IpNativeStaticHeaderRouteObligation`, and
-`ipNativeEvolvedRel_admittedClockSpec_full_range`:
+`IpNativeHeaderClause`:
 1. `ipNativeEvolvedAt_header_v4_now`: discharges the complete `.Now` branch
    (both `wrap` + `age` and `headerRefusal`) of `IpNativeHeaderClause` on
    `IpNativeEvolvedRel` across `68..65535` and arbitrary live static routes
@@ -15,11 +14,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuPackets
 3. `ipNativeEvolvedAt_header_v4_of_clean`: discharges ALL IPv4 `Host.header_for`
    outcomes (`.Now`, `.Later`, `.Never f`) into `IpNativeHeaderClause` on
    `IpNativeEvolvedRel` under `IpNativeStaticRoutes4Clean` plus the residual
-   `.TooLarge _` check when `r4 ≠ []`;
-4. `ipNativeStaticHeaderRouteObligation_of_v4_clean`: directly supplies
-   `IpNativeStaticHeaderRouteObligation.routedV4` for consumption by
-   `ipNativeEvolvedRel_header_of_static_obligation` and
-   `ipNativeEvolvedRel_admittedClockSpec_full_range`. -/
+   `.TooLarge _` check when `r4 ≠ []`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
@@ -79,13 +74,11 @@ theorem ipNativeEvolvedAt_header_v4_now
     · intro now _ out hfit hsized
       have houtLen : out.length = hd.requested.bytes.val := by omega
       have ht_eq : r.clock l now = max (callTime now) s.host.now.val := hclk now
-      obtain ⟨selected, s', out', dg, ev, hwrap, _, _, hdrop, hs'Now, _, hInv1, _, _,
+      obtain ⟨selected, s', out', dg, ev, hwrap, _, _, hdrop, hs'Now, _, hInv1, _,
           hStep1, hB1, hA1, hU1, hD1, hT1, _⟩ :=
         ipNativeEvolvedAt_wrap4_operative atSt clean empty destination header now out houtLen
       have hs'Clock : s'.host.now.val = r.clock l now := by rw [hs'Now, ht_eq]
-      let q1 : Whole.State := { st.q with
-        paths := persistentPathsAfterWrap4 st.q.paths (redirOf s.host) (redirOf s'.host)
-        sent4 := st.q.sent4 ++ [(s'.host.now.val, (hostOf c e4 e6 st.groups4 st.groups6).mdl, dg)] }
+      let q1 : Whole.State := { st.q with sent4 := st.q.sent4 ++ [(s'.host.now.val, (hostOf c e4 e6 st.groups4 st.groups6).mdl, dg)] }
       have hle_t : q1.aged ≤ r.clock l now := by
         show st.q.aged ≤ r.clock l now
         rw [atSt.aged, ht_eq]; exact Nat.le_max_right _ _
@@ -264,79 +257,10 @@ theorem ipNativeEvolvedAt_header_v4_of_clean
     | LocalNetwork => exact ipNativeEvolvedAt_header_never_v4 atSt destination hHeader trivial
     | AddressUnreachable6 => exact ipNativeEvolvedAt_header_never_v4 atSt destination hHeader trivial
 
-/-- Direct `IpNativeStaticHeaderRouteObligation` assembly consuming the new
-`.routedWrap4` transition for the entire `routedV4` field (plugged directly into
-`ipNativeEvolvedRel_header_of_static_obligation`, `IpNativeHighMtuLiveRouteObligations`,
-and `ipNativeEvolvedRel_admittedClockSpec_full_range`). -/
-theorem ipNativeStaticHeaderRouteObligation_of_v4_clean
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
-    {rq : IpSend U32 Unit}
-    (v4Clean : ∀ c e4 e6 r4 r6 st,
-      IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
-    (v4TooLargeReady : ∀ c e4 e6 r4 r6 st da most4,
-      rq.destination = .V4 da → liveRoutes4 s ≠ [] →
-      IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      Host.header_for (ipMem R MB) s.host rq = ok (.Never (.TooLarge most4)) →
-      IpNativeV4RefusalOperativeReady c e4 r4 st rq (.TooLarge most4))
-    (routedV6 : ∀ da, rq.destination = .V6 da → liveRoutes6 s ≠ [] →
-      (∀ c e4 e6 r4 r6 st o,
-        IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-        IpNativeHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
-        IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)) :
-    IpNativeStaticHeaderRouteObligation c₀ e4₀ g4 g6 six₀ ctor s l h rq where
-  routedV4 := fun da hdst hne c e4 e6 r4 r6 st _ atSt _ =>
-    ipNativeEvolvedAt_header_v4_of_clean atSt (v4Clean c e4 e6 r4 r6 st atSt) hdst
-      (fun most4 hTL => v4TooLargeReady c e4 e6 r4 r6 st da most4 hdst hne atSt hTL)
-  routedV6 := routedV6
-
-/-- Direct consumption of the operative `.routedWrap4` header lift inside
-`ipNativeEvolvedRel_admittedClockSpec_full_range`: constructs
-`IpNativeHighMtuLiveRouteObligations` with `headerStatic`'s IPv4 routed branch
-discharged via `ipNativeStaticHeaderRouteObligation_of_v4_clean`. -/
-theorem ipNativeHighMtuLiveRouteObligations_of_v4_operative_wrap
-    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (arriveReady : ∀ {c e4 e6 r4 r6 s l h st} (now : U64),
-      IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      s.host.now.val ≤ callTime now →
-      IpEvolvedArriveReady c e4 r4 r6 s st now)
-    (sixFit : ∀ {s l h},
-      IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-      SixFitBounds s)
-    (prepareClean : ∀ {c e4 e6 r4 r6 s l h st},
-      IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
-    (v4TooLargeReady : ∀ {c e4 e6 r4 r6 s l h st} (rq : IpSend U32 Unit) (da : Array U8 4#usize) (most4 : U32),
-      rq.destination = .V4 da → liveRoutes4 s ≠ [] →
-      IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      Host.header_for (ipMem R MB) s.host rq = ok (.Never (.TooLarge most4)) →
-      IpNativeV4RefusalOperativeReady c e4 r4 st rq (.TooLarge most4))
-    (routedV6 : ∀ {s l h} (rq : IpSend U32 Unit),
-      IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-      ∀ da, rq.destination = .V6 da → liveRoutes6 s ≠ [] →
-        (∀ c e4 e6 r4 r6 st o,
-          IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-          IpNativeHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
-          IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)) :
-    IpNativeHighMtuLiveRouteObligations R MB c₀ e4₀ g4 g6 six₀ ctor where
-  arriveReady := arriveReady
-  sixFit := sixFit
-  headerStatic := fun rq rel =>
-    ipNativeStaticHeaderRouteObligation_of_v4_clean
-      (fun _ _ _ _ _ _ atSt => prepareClean atSt)
-      (fun _ _ _ _ _ _ da most4 hdst hne atSt hTL => v4TooLargeReady rq da most4 hdst hne atSt hTL)
-      (routedV6 rq rel)
-  prepareClean := prepareClean
-
 end NativeRoute4OperativeHeader
 
 #print axioms ipNativeEvolvedAt_header_v4_now
 #print axioms ipNativeV4RefusalOperativeReady_noRoute_of_clean
 #print axioms ipNativeEvolvedAt_header_v4_of_clean
-#print axioms ipNativeStaticHeaderRouteObligation_of_v4_clean
-#print axioms ipNativeHighMtuLiveRouteObligations_of_v4_operative_wrap
 
 end StackGlue.Poll

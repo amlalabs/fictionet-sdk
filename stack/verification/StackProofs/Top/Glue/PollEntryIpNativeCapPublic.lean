@@ -654,7 +654,7 @@ theorem public_full_range_empty_routes_cap_poll_first_exact_tx
 /-- Contrast between execution reached through a medium's link tables (which
 never hands IPv6 link notices below `1280` for the exact device MTU) and
 standalone native `apply6` capacity witnesses (five-address truncation refuting
-`SixRel`, and synthetic low-MTU assigned addresses refuting `NativeConfigOk`). -/
+`SixRel`, and synthetic low-MTU assigned addresses refuting `RoutedConfigOk`). -/
 theorem reached_medium_vs_standalone_apply6_contrast
     {c₀ : _root_.Link.Calls.Config} {deviceMtu : U32}
     (medium : fictionet_layer_link.Medium)
@@ -684,7 +684,7 @@ theorem reached_medium_vs_standalone_apply6_contrast
       s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max →
       ∃ s', Apply6StaticTruncPost s now r6 fs s' ∧
         1 ≤ s'.host.v6_len.val ∧
-        ∀ e4 g4 g6, ¬ NativeConfigOk s'.host.config e4 (installedAssigned6 s s.host.six) g4 g6) :=
+        ∀ e4 g4 g6, ¬ RoutedConfigOk s'.host.config e4 (installedAssigned6 s s.host.six) g4 g6) :=
   ⟨configuredLinkRelForMedium_hands_six_notice_mtu medium hMtu,
    fun s now r6 fs hl hs hl4 hf hv hr6 ho hc =>
      standalone_apply6_five_assigned_truncates_and_refutes_sixRel s now r6 hl hs hl4 hf hv hr6 fs ho hc,

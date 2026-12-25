@@ -18,9 +18,8 @@ namespace StackGlue.Poll
 
 /-- UDP refuses a datagram only in its ordinary run. -/
 private theorem PublicUdpCrossing.refusal {old : List PublicUdpSend} {log : PublicUdpLog}
-    {crossed : List PublicUdpHistoryItem} (crossing : PublicUdpCrossing old log crossed)
-    {f} (here : .down (.refusal f) ∈ crossed) :
-    .down (.refusal f) ∈ log.model := by
+    {crossed : List PublicUdpHistoryItem} (crossing : PublicUdpCrossing old log crossed) {f}
+    (here : .down (.refusal f) ∈ crossed) : .down (.refusal f) ∈ log.model := by
   induction crossing with
   | nil => cases here
   | model item _ _ ih =>
@@ -34,8 +33,8 @@ private theorem PublicUdpCrossing.refusal {old : List PublicUdpSend} {log : Publ
 
 /-- The datagrams of the ordinary run crossed. -/
 private theorem PublicUdpCrossing.took {old : List PublicUdpSend} {log : PublicUdpLog}
-    {crossed : List PublicUdpHistoryItem} (crossing : PublicUdpCrossing old log crossed)
-    {b} (here : .below b ∈ log.model) : .below b ∈ crossed := by
+    {crossed : List PublicUdpHistoryItem} (crossing : PublicUdpCrossing old log crossed) {b}
+    (here : .below b ∈ log.model) : .below b ∈ crossed := by
   induction crossing with
   | nil => cases here
   | model item _ _ ih =>
@@ -57,8 +56,7 @@ private theorem PublicUdpCrossing.took {old : List PublicUdpSend} {log : PublicU
     exact (List.mem_append.mp here).elim (List.mem_append_left _ <| ih ·) fun new => nomatch new
 
 private theorem udp_took_arrival {h : List PublicUdpHistoryItem} {a : Udp.Host.Arrival} :
-    ∀ {done : List PublicUdpHistoryItem}, .inl (.arrival a) ∈ tookBelow publicUdpReading done h →
-      ∃ b, .below b ∈ h := by
+    ∀ {done : List PublicUdpHistoryItem}, .inl (.arrival a) ∈ tookBelow publicUdpReading done h → ∃ b, .below b ∈ h := by
   induction h with
   | nil => intro _ here; cases here
   | cons e rest ih =>
@@ -142,7 +140,5 @@ theorem PublicReached.long_offer {p : PublicProfile} {state : p.State} {m : Publ
   · exact came
   · obtain ⟨x, up⟩ := reached.crossed.refused_after_up refused
     exact absurd up (none_ x)
-
-#print axioms PublicReached.long_offer
 
 end StackGlue.Poll

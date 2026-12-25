@@ -72,16 +72,16 @@ theorem v4.fragment_actual_work
       ok (bytes, back) → bytes.length ≤ N) :
     Bounded (v4.fragment memoryMemoryInst ip now link p)
       (20000 + 1000 * N + 1000 * p.length + 100 * ip.reasm.count.val +
-        maintenanceHostBound N ip.host.icmp.size.val ip.host.v4_len.val
+        expiryBound N ip.reasm.count.val ip.host.icmp.size.val ip.host.v4_len.val
           ip.host.routes4_len.val ip.host.groups4_len.val ip.host.v6_len.val
           ip.host.routes6_len.val +
         v4.reassembledBound N ip.reasm.count.val ip.host.icmp.size.val
-          (ip.host.icmp.len.val + 1) ip.host.v4_len.val ip.host.routes4_len.val
+          (ip.host.icmp.len.val + (ip.reasm.count.val + 1)) ip.host.v4_len.val ip.host.routes4_len.val
           ip.host.groups4_len.val) := by
-  let E := maintenanceHostBound N ip.host.icmp.size.val ip.host.v4_len.val
+  let E := expiryBound N ip.reasm.count.val ip.host.icmp.size.val ip.host.v4_len.val
     ip.host.routes4_len.val ip.host.groups4_len.val ip.host.v6_len.val ip.host.routes6_len.val
   let R := v4.reassembledBound N ip.reasm.count.val ip.host.icmp.size.val
-    (ip.host.icmp.len.val + 1) ip.host.v4_len.val ip.host.routes4_len.val ip.host.groups4_len.val
+    (ip.host.icmp.len.val + (ip.reasm.count.val + 1)) ip.host.v4_len.val ip.host.routes4_len.val ip.host.groups4_len.val
   change Bounded _ (20000 + 1000 * N + 1000 * p.length + 100 * ip.reasm.count.val + E + R)
   unfold v4.fragment
   apply Bounded.bind_tick_sub
@@ -125,7 +125,7 @@ theorem v4.fragment_actual_work
                   obtain ⟨hc, hs, hl, hv4, hr4, hg4, hv6, hr6, hg6⟩ :=
                     Ip.expire_key_capacity_sizes memoryMemoryInst ip _ _ hExpired
                   apply Bounded.bind_sub (K₁ := 200 + 2 * N + 40 * ip.reasm.count.val)
-                  · apply Bounded.mono (v4.slot_for.work memoryMemoryInst ip1.reasm _ _ _ hMut)
+                  · apply Bounded.mono (v4.slot_for.work memoryMemoryInst ip1.reasm _ _ _)
                     rw [hc]
                     scalar_tac
                   · intro slot _ hSlot

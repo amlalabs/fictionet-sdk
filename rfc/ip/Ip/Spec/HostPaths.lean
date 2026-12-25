@@ -281,6 +281,16 @@ itself), it may be taken as negative advice about it. -/
 def LinkFailureReceived (st : HostPaths) (f : StackBoundary.LinkFailure) (st' : HostPaths) : Prop :=
   st' = st ∨ (f.ipv6 = false ∧ f.nextHop ≠ f.destination ∧ GatewayAdvice st .negative f.nextHop st')
 
+/-- The link gave up next hop `g`: no address resolution for it succeeded. RFC
+1122 3.3.1.4: "The IP layer MUST be able to detect the failure of a "next-hop"
+gateway that is listed in its route cache and to choose an alternate gateway".
+The host forgets the IPv4 route cache entries through `g`, or takes it as
+negative advice about `g`. For IPv6 this is Neighbor Discovery's (RFC 4861
+7.3.3). -/
+def NextHopUnresolved (st : HostPaths) (g : List UInt8) (st' : HostPaths) : Prop :=
+  st' = { st with routes := st.routes.filter (fun e => e.key.ipv6 || decide (e.gateway ≠ g)) } ∨
+    (g.length = 4 ∧ GatewayAdvice st .negative g st')
+
 /-- RFC 1122 3.3.1.4: the IP layer may send an Echo Request of its own to
 first-hop gateway `g` only while it is sending traffic to `g`
 (`sendingTo`) and has no positive indication that `g` is functioning. -/
@@ -293,8 +303,8 @@ arrives. Code 4 (fragmentation needed and DF set) is a Datagram Too Big
 message is reported to the transport (RFC 1122 3.2.2.1; `Icmp4AllowedAction`),
 which may give advice (`AdviceReceived`), and codes 0, 1 and 5 are "only a
 hint, not proof" and "MUST NOT be used as proof of a dead gateway". The route
-cache changes only by sending (RFC 1122 3.3.1.2 (a)), Redirects (3.3.1.2 (c))
-and advice (3.3.1.4). -/
+cache changes only by sending (RFC 1122 3.3.1.2 (a)), Redirects (3.3.1.2 (c)),
+advice and a next hop the link gave up (3.3.1.4). -/
 def UnreachableReceived4 (code : Nat) (st st' : HostPaths) : Prop :=
   code ≠ 4 → st' = st
 

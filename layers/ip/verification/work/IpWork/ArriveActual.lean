@@ -24,14 +24,14 @@ def toIpInputLength (below : fictionet_interface_packets.ToIp (Slice U8)) : Nat 
   | _ => 0
 
 theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive_actual_work
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  {M : Type} {Clause0_Addresses4 : Type} {Clause0_Addresses6 : Type}
+  {Clause0_Routes4 : Type} {Clause0_Routes6 : Type} {Clause0_Slots :
+  Type} {Clause0_Reassembly : Type} {Clause0_Messages : Type}
+  {Clause0_MessageBytes : Type} {Clause0_PathMtu4 : Type} {Clause0_PathMtu6
+  : Type} {memoryMemoryInst : memory.Memory M Clause0_Addresses4
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
+  Clause0_PathMtu6} (laws : IpLayerWire.MemLaws memoryMemoryInst)
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
@@ -52,7 +52,7 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
           self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val
           self.host.routes6_len.val self.host.groups6_len.val) := by
   have h4 := fun st t l p => v4.arrive_actual_work memoryMemoryInst st t l p N hRead hMut
-  have h6 := fun st t l p => v6.arrive_actual_work memoryMemoryInst st t l p N hRead hMut
+  have h6 := fun st t l p => v6.arrive_actual_work laws st t l p N hRead hMut
   have hU := Ip.unreachable_capacity_work memoryMemoryInst self
   have hU' : ∀ hop resolution, Bounded (Ip.unreachable memoryMemoryInst self hop resolution)
       (20 + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N))) :=

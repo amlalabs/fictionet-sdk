@@ -2,9 +2,9 @@
 module
 public import FictionetLayerIp.Groups.v6_echo_whole
 import all FictionetLayerIp.Groups.v6_echo_whole
+public import FictionetLayerIpCounted.Host_settle_owed
 public import FictionetLayerIpCounted.v6_echo
 public import FictionetLayerIpCounted.v6_message_of
-public import FictionetLayerIpCounted.v6_multicast
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,7 +28,7 @@ def v6.echo_whole
   Clause0_PathMtu6)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize) (d : Slice Std.U8)
   :
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
@@ -57,10 +57,11 @@ def v6.echo_whole
     | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V6EchoRequest _ request =>
-      let b ← v6.multicast h.destination
-      if b
-      then _root_.Counted.C.pure host
-      else v6.echo memoryMemoryInst host h «at» request d
+      let host1 ←
+        if host.icmp.len >= host.icmp.count
+        then Host.settle_owed memoryMemoryInst host now
+        else _root_.Counted.C.pure host
+      v6.echo memoryMemoryInst host1 h «at» request d
     | fictionet_proto_ip.icmp.Message.V6EchoReply _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V6Unknown _ _ => _root_.Counted.C.pure host
@@ -76,12 +77,12 @@ theorem v6.echo_whole.up
   Clause0_PathMtu6)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize) (d : Slice Std.U8)
    :
-    Up (fictionet_layer_ip.v6.echo_whole memoryMemoryInst host h «at» d) (v6.echo_whole memoryMemoryInst host h «at» d) := by
+    Up (fictionet_layer_ip.v6.echo_whole memoryMemoryInst host now h «at» d) (v6.echo_whole memoryMemoryInst host now h «at» d) := by
   have := @fictionet_layer_ip.Counted.v6.message_of.up
-  have := @fictionet_layer_ip.Counted.v6.multicast.up
+  have := @fictionet_layer_ip.Counted.Host.settle_owed.up
   have := @fictionet_layer_ip.Counted.v6.echo.up
   unfold fictionet_layer_ip.v6.echo_whole v6.echo_whole
   count_walk
@@ -97,12 +98,12 @@ theorem v6.echo_whole.down
   Clause0_PathMtu6)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize) (d : Slice Std.U8)
    :
-    Down (fictionet_layer_ip.v6.echo_whole memoryMemoryInst host h «at» d) (v6.echo_whole memoryMemoryInst host h «at» d) := by
+    Down (fictionet_layer_ip.v6.echo_whole memoryMemoryInst host now h «at» d) (v6.echo_whole memoryMemoryInst host now h «at» d) := by
   have := @fictionet_layer_ip.Counted.v6.message_of.down
-  have := @fictionet_layer_ip.Counted.v6.multicast.down
+  have := @fictionet_layer_ip.Counted.Host.settle_owed.down
   have := @fictionet_layer_ip.Counted.v6.echo.down
   unfold fictionet_layer_ip.v6.echo_whole v6.echo_whole
   count_walk
@@ -118,10 +119,10 @@ theorem v6.echo_whole.erase
   Clause0_PathMtu6)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize) (d : Slice Std.U8)
    :
-    Erases (fictionet_layer_ip.v6.echo_whole memoryMemoryInst host h «at» d) (v6.echo_whole memoryMemoryInst host h «at» d) :=
-  Erases.of (v6.echo_whole.up memoryMemoryInst host h «at» d) (v6.echo_whole.down memoryMemoryInst host h «at» d)
+    Erases (fictionet_layer_ip.v6.echo_whole memoryMemoryInst host now h «at» d) (v6.echo_whole memoryMemoryInst host now h «at» d) :=
+  Erases.of (v6.echo_whole.up memoryMemoryInst host now h «at» d) (v6.echo_whole.down memoryMemoryInst host now h «at» d)
 
 end fictionet_layer_ip.Counted

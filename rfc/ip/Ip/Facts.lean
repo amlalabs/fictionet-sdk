@@ -1,4 +1,5 @@
 import Ip.Facts.EncodeUnique
+import Ip.Facts.HeaderWalk
 import Ip.Facts.Icmp6Report
 import Ip.Facts.IdentificationUnique
 import Ip.Facts.Machines

@@ -10,8 +10,8 @@ import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixEmit
 `IpPlaces six₀ ip`: IP's tables have the size they were made with, and it is the one the start `six₀`
 names. A step keeps it when it keeps the limits of the tables (`IpPlaces.kept`), which every call of IP
 does; `keeps_places` finds the call.
-In the RFC state the number is the start's after any run (`ipEvolvedRuns_places6`,
-`ipNativeEvolvedRuns_places6`, `ipNativeRoutedRuns_places6`). -/
+In the RFC state the number is the start's after any run (`ipNativeEvolvedRuns_places6`,
+`ipNativeRoutedRuns_places6`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
 open IpLayerTop FictionetSpec.Ip.Host
@@ -55,8 +55,8 @@ macro "keeps_places" : tactic =>
     | exact (ip_emit_keeps_six_fit (by assumption)).2.1
     | exact (ip_unsent_keeps_six_fit (by assumption)).2.1
     | exact (ip_prepare_keeps_six_fit (by assumption)).2.1
-    | exact (ip_refused_keeps_six_fit (by assumption)).2.1
-    | exact (ip_release_keeps_six_fit (by assumption)).2.1
+    | exact (ip_refused_keeps_six_room (by assumption)).2.1
+    | exact (ip_release_keeps_six_room (by assumption)).2.1
     | exact (ip_path_too_big_keeps_six_fit (by assumption)).2.1
     | exact (ip_set_acquiring4_keeps_six_fit (by assumption)).2.1
     | exact (ip_unblocked_keeps_six_fit (by assumption)).2.1
@@ -100,11 +100,6 @@ private theorem runs_places6 {Ev : Type} {Step : IpEvolvedState → Ev → IpEvo
   induction runs with
   | nil start => exact start.1.2.2.2.2.2
   | snoc _ step ih => exact (keeps step).trans ih
-
-theorem ipEvolvedRuns_places6 {l : List IpEvolvedEv}
-    (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st) :
-    st.places6 = six₀.places :=
-  runs_places6 ipEvolvedStep_places6 runs
 
 theorem ipNativeEvolvedRuns_places6 {l : List IpEvolvedEv}
     (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st) :

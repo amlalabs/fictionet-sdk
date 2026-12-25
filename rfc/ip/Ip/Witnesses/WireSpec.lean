@@ -51,12 +51,22 @@ example : ((ahMeaning true [59, 2, 1, 2, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0]).ma
 
 /-- RFC 8200 section 4 and RFC 4303 section 2: configuration cannot bypass
 the security boundary by declaring ESP to be an ordinary upper protocol. -/
-example (cfg : Ipv6Config) :
+example (cfg : Ipv6Config) (ipsec : cfg.recognizesUpper 50 = true) :
     (walkChain cfg 8 50 6 true 40 [0, 0, 1, 0, 0, 0, 0, 1]).result =
       .ok (.ipsec 50 40) := by
   have present : (espMeaning [0, 0, 1, 0, 0, 0, 0, 1]).isSome = true := by decide
   rw [walkChain]
-  simp [nhNoNext, nhHopByHop, nhRouting, nhDestination, nhFragment, nhAuth, present]
+  simp [nhNoNext, nhHopByHop, nhRouting, nhDestination, nhFragment, nhAuth, present, ipsec]
+
+/-- RFC 8200 section 4: at a node without IPsec, ESP and AH are Next Header
+values it does not recognize, whatever follows. The pointer is the Next Header
+field that named the header. -/
+example (cfg : Ipv6Config) (nh pl nhPos pos : Nat) (first : Bool) (l : Bytes)
+    (ipsec : nh = 50 ∨ nh = 51) (none : cfg.recognizesUpper nh = false) :
+    (walkChain cfg pl nh nhPos first pos l).result = .error [.nextHeaderUnrecognized nhPos] := by
+  rw [walkChain]
+  rcases ipsec with rfl | rfl <;>
+    simp [nhNoNext, nhHopByHop, nhRouting, nhDestination, nhFragment, nhAuth, none]
 
 /-- RFC 8200 4.5 and RFC 9293 3.1: configuration cannot make an empty TCP
 header into a complete first-fragment header. -/

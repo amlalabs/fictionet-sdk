@@ -19,17 +19,11 @@ theorem v4.slot_for_count
     (out : Usize × reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Nat)
     (run : (v4.slot_for mem self key now timeout).run = ok (out, c)) :
     out.2.count = self.count := by
-  unfold v4.slot_for v4.evict_for at run
+  unfold v4.slot_for at run
   run_walk run
   all_goals
     first
-    | (rw [(Counted.run_pure_value_ok run).1]; done)
-    | (rw [(Counted.run_pure_value_ok run).1]
-       dsimp only
-       exact reasm.Reassembly.open_count mem self key now timeout _ _ (by assumption))
-    | (have h3 := reasm.Reassembly.open_count mem _ key now timeout out _ run
-       have h2 := reasm.Reassembly.free_count mem _ _ (by assumption)
-       have h1 := reasm.Reassembly.open_count mem self key now timeout _ _ (by assumption)
-       exact h3.trans (h2.trans h1))
+    | rw [(Counted.run_pure_value_ok run).1]
+    | exact reasm.Reassembly.open_count mem self key now timeout _ _ run
 
 end fictionet_layer_ip.Counted

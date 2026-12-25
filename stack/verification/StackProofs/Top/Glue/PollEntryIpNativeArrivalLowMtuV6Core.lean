@@ -4,12 +4,8 @@ import IpLayer.Top.LaterClock
 
 /-! Core low-MTU (`68..575`) IPv6 arrival primitives directly on
 `IpNativeEvolvedInv` and `IpNativeEvolvedAt`:
-- `addressed6_multicast_of_lt_1280` proves every accepted IPv6 packet under
-  `c.mtu.val < 1280` targets a multicast destination (since `e6 = []`);
-- `v6_for_us6_of_lt_1280`, `v6_parameter_eq_host_of_v6_len_zero`,
-  `v6_parameter_step_of_e6_nil`, and `v6_timed_out_eq_host_of_v6_len_zero`
-  establish that `v6.parameter` and `v6.timed_out` are silent no-ops when
-  `v6_len = 0#usize`;
+- `v6_timed_out_eq_host_of_v6_len_zero` establishes that `v6.timed_out` is a silent
+  no-op when `v6_len = 0#usize`;
 - `IpNativeEvolvedInv.with_reasm_eq`, `ipNativeEvolved_close_le`,
   `controlOnly_of_nativeEvolvedAt`, and `native_leftOwed_of_set_now` provide
   clock-closing and reassembly-update utilities on `IpNativeEvolvedAt`. -/
@@ -48,22 +44,7 @@ theorem v6_low_bind {α β : Type} {x : Result α} {a : α} {f : α → Result �
     (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by
   rw [hx, bind_ok, hf]
 
-/-! ## Section 1: Multicast destination and silent low-MTU ICMPv6 error paths -/
-
-/-- Whenever `c.mtu.val < 1280` (forcing `e6 = []`), every packet accepted by
-`Addressed6 (hostOf c e4 e6 g4 g6)` targets a multicast IPv6 address. -/
-theorem addressed6_multicast_of_lt_1280
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    (hOk : NativeConfigOk c e4 e6 g4 g6) (hlt : c.mtu.val < 1280)
-    {p : Bytes} (_h40 : 40 ≤ p.length)
-    (hAddr : Addressed6 (hostOf c e4 e6 g4 g6) p) :
-    multicast6 (destination6 p) = true := by
-  have he6 : e6 = [] := hOk.e6_nil_of_lt_1280 hlt
-  have hownF : (hostOf c e4 e6 g4 g6).own6 (destination6 p) = false := by
-    rw [hostOf_own6, he6]; rfl
-  have h2 := hAddr.2.1
-  rw [hownF, Bool.false_or, Bool.and_eq_true] at h2
-  exact h2.1
+/-! ## Section 1: Silent low-MTU ICMPv6 error path -/
 
 private theorem match_u8_58 {α : Type} (x : U8) (a b : α) :
     (match x with | UScalar.mk 58#8 => a | _ => b) = if x = 58#u8 then a else b := by
@@ -72,110 +53,6 @@ private theorem match_u8_58 {α : Type} (x : U8) (a b : α) :
     · subst h; rfl
     · have hne : UScalar.mk (ty := .U8) bv ≠ 58#u8 := fun e => h (by injection e)
       simp [h, hne]
-
-/-- Whenever `host.v6_len = 0#usize`, `v6.parameter` always returns `ok host`
-unchanged without queueing any ICMPv6 error or touching `host.limit`. -/
-theorem v6_parameter_eq_host_of_v6_len_zero
-    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s6 : Slice Cidr6) (now : U64) (cast : fictionet_interface_packets.LinkCast)
-    (p : Slice U8) (problem : v6.Problem)
-    (has6 : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6)
-    (hZero : host.v6_len = 0#usize) :
-    v6.parameter mem host now cast p problem = ok host := by
-  unfold v6.parameter
-  obtain ⟨ofix, hfix, hfix_spec⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read Ipv6Walk.C p)
-  refine v6_low_bind hfix ?_
-  cases ofix with
-  | none => rfl
-  | some fixed =>
-    dsimp only
-    have hfx := Ipv6FixedFields.of hfix_spec
-    have h40p : 40 ≤ p.length := by simpa [wire_length] using hfx.len_ge_40
-    obtain ⟨pl, hpl_ok, _, _⟩ := ok_of_spec
-      (packet_payload_len_spec p fixed.next_header fixed.payload_length h40p hfx.next_header_eq hfx.payload_length_eq)
-    refine v6_low_bind hpl_ok ?_
-    have h40_hdr : v6.HEADER = 40#usize := by unfold v6.HEADER fictionet_proto_ip.ipv6.HEADER; rfl
-    have hsat : ∃ inv : Slice U8,
-        (do
-          let «end» ← lift (core.num.Usize.saturating_add v6.HEADER pl)
-          if «end» < Slice.len p then
-            core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p { «end» }
-          else ok p) = ok inv ∧ 40 ≤ inv.length := by
-      set endU : Usize := core.num.Usize.saturating_add v6.HEADER pl
-      have hend_ge : 40 ≤ endU.val := by
-        dsimp only [endU]; rw [h40_hdr, core.num.Usize.saturating_add_val_eq]
-        have h40v : (40#usize : Usize).val = 40 := rfl
-        have hmax : 40 ≤ UScalar.max UScalarTy.Usize := by scalar_tac
-        rw [h40v]; exact le_min hmax (by omega)
-      by_cases hlt : endU < Slice.len p
-      · have hlt_v : endU.val < p.length := by scalar_tac
-        obtain ⟨inv, hinv_ok, _, hinv_l⟩ := ok_of_spec
-          (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := endU } p (le_of_lt hlt_v))
-        dsimp only at hinv_l
-        exact ⟨inv, by simp only [lift, bind_ok, hlt, ↓reduceIte]; exact hinv_ok, by omega⟩
-      · exact ⟨p, by simp only [lift, bind_ok, hlt, ↓reduceIte], h40p⟩
-    obtain ⟨inv, hinv_ok, hinv_40⟩ : ∃ inv : Slice U8,
-        (if fixed.payload_length = 0#u16 then
-           if fixed.next_header = 0#u8 then
-             if pl = 0#usize then ok p
-             else do
-               let «end» ← lift (core.num.Usize.saturating_add v6.HEADER pl)
-               if «end» < Slice.len p then
-                 core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p { «end» }
-               else ok p
-           else do
-             let «end» ← lift (core.num.Usize.saturating_add v6.HEADER pl)
-             if «end» < Slice.len p then
-               core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p { «end» }
-             else ok p
-         else do
-           let «end» ← lift (core.num.Usize.saturating_add v6.HEADER pl)
-           if «end» < Slice.len p then
-             core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p { «end» }
-           else ok p) = ok inv ∧ 40 ≤ inv.length := by
-      split_ifs
-      · exact ⟨p, rfl, h40p⟩
-      · exact hsat
-      · exact hsat
-      · exact hsat
-    refine v6_low_bind hinv_ok ?_
-    obtain ⟨ou, hou_ok, _⟩ := ok_of_spec (Ipv6Upper.ipv6_upper_skipping_ah inv fixed.next_header v6.HEADER (inv.length + 1) (by omega))
-    refine v6_low_bind hou_ok ?_
-    have hrep := fun inv0 => v6_report_eq_host_of_v6_len_zero mem host s6 now cast inv0
-      { error := .V6ParameterProblem problem.code problem.pointer, group := problem.group } has6 hZero
-    cases ou with
-    | none =>
-      simp only [lift, bind_ok]; exact hrep _
-    | some p1 =>
-      rcases p1 with ⟨i, upper⟩
-      refine (match_u8_58 i _ _).trans ?_
-      by_cases h58 : i = 58#u8
-      · simp only [h58, ↓reduceIte]
-        by_cases hlt : upper < Slice.len inv
-        · simp only [hlt, ↓reduceIte]
-          have hlt_v : upper.val < inv.length := by scalar_tac
-          obtain ⟨b, hb_ok, _⟩ := ok_of_spec (Slice.index_usize_spec inv upper hlt_v)
-          refine v6_low_bind hb_ok ?_
-          split_ifs
-          · rfl
-          · simp only [lift, bind_ok]; exact hrep _
-        · simp only [hlt, ↓reduceIte, lift, bind_ok]; exact hrep _
-      · simp only [h58, ↓reduceIte, lift, bind_ok]; exact hrep _
-
-/-- When `e6 = []`, the RFC `Whole.Step` for `.reject6 ... err none` holds
-immediately for any addressed packet without changing state. -/
-theorem v6_parameter_step_of_e6_nil
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    (he6 : e6 = []) (q : Whole.State) (t : Nat) (p : Bytes) (group : Bool) (err : Ipv6Error)
-    (hAddr : Addressed6 (hostOf c e4 e6 g4 g6) p) :
-    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.reject6 t p group err none) q := by
-  refine ⟨Or.inr ⟨rfl, hAddr, Or.inl ?_⟩, by cases q; simp [Whole.State.owe]⟩
-  rintro ⟨addr, hown⟩
-  simp only [nodeAddresses] at hown
-  rw [hostOf_own6, he6] at hown
-  cases hown
 
 /-- Whenever `host.v6_len = 0#usize`, `v6.timed_out` on a gathering IPv6 slot
 always returns `ok host` unchanged. -/
@@ -276,33 +153,9 @@ theorem IpNativeEvolvedInv.with_reasm_eq
   { hinv with
     pmax := hinv.pmax.frame rfl rfl rfl, routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
     reasm := ⟨rCfg, hrinv⟩, slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen
-    dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hdm]; exact hinv.dataRoom
+    dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20 ∧ (1280 ≤ c.mtu.val → 1460 ≤ r1.data_max.val); rw [hdm]; exact hinv.dataRoom
     reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hdm]; exact hinv.reassemblyData4
     sound := hsound, v4Live := hv4, holdNone := by show r1.holding = r1.count; rw [hhold, hcnt]; exact hinv.holdNone }
-
-/-- Lift a `Whole.Step` run over non-reconfiguring events into `IpEvolvedStep`
-via `.normal`. -/
-theorem runs_normal_of_whole_native
-    {c₀ : Config} {g4 : List U32} {g6 : List U128}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {st : IpEvolvedState} {q' : Whole.State} {evs : List Whole.Ev}
-    (hHostCfg : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (hNr : ∀ ev ∈ evs, ¬ ev.Reconfig) (hNs : ∀ ev ∈ evs, ¬ ev.SetsHost)
-    (hRuns : Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) evs q') :
-    Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) (evs.map .normal) { st with q := q' } :=
-  runs_normal_of_whole hHostCfg hNr hNs hRuns
-
-/-- Append a relative `IpEvolvedStep` run onto a rooted run. -/
-theorem ipNativeEvolved_runs_append
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {l es : List IpEvolvedEv} {st st' : IpEvolvedState}
-    (h1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st)
-    (h2 : Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es st') :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ es) st' := by
-  induction h2 with
-  | nil h0 => subst h0; simpa using h1
-  | snoc _ hstep ih => rw [← List.append_assoc]; exact .snoc ih hstep
 
 /-- Close a native evolved arrival trace at clock `t`, optionally appending one
 silent `.normal (.age t k4 k6)` event to synchronize `q.aged` and `r.latest`. -/
@@ -417,117 +270,12 @@ theorem native_leftOwed_of_set_now
     rw [← this]; exact h2e
   · rw [← hfields.2.2.2.1, ← hfields.2.2.2.2.1, ← hfields.2.2.2.2.2.1, ← hmax_eq]; exact h3e
 
-/-- `Answer6` for `.toUpperLayer pr x` with empty owed frames and unchanged
-paths is independent of `c.mtu` under `ipChoices`. -/
-theorem answer6_toUpperLayer_of_with_mtu
-    (c : Config) (m : Usize) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (q : Whole.State) (now : Nat) (st : HostPaths)
-    (sent6 : List (List UInt8 × List UInt8))
-    (sent6Frag : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes))
-    (p : Bytes) (pos pr : Nat) (x : Icmp6Message) (frag : Bool)
-    (h : Answer6 (q.cfg6 (hostOf { c with mtu := m } e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag
-      p pos (.toUpperLayer pr x) [] sent6Frag st frag q.pmtu6Slots) :
-    Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag
-      p pos (.toUpperLayer pr x) [] sent6Frag st frag q.pmtu6Slots := by
-  refine ⟨fun hno => ?_, h.2⟩
-  obtain ⟨x', refused, hmean, href, hact, hrest⟩ := h.1 hno
-  refine ⟨x', refused, hmean, href, ?_, ?_⟩
-  · have hpc : protocolConfig6 (q.cfg6 (hostOf c e4 e6 g4 g6)) =
-        protocolConfig6 (q.cfg6 (hostOf { c with mtu := m } e4 e6 g4 g6)) := rfl
-    have hna : nodeAddresses (q.cfg6 (hostOf c e4 e6 g4 g6)) =
-        nodeAddresses (q.cfg6 (hostOf { c with mtu := m } e4 e6 g4 g6)) := rfl
-    rw [hpc, hna]; exact hact
-  · cases x <;> simp [ipChoices, RfcFormIpReading.ipHostChoices]
-
-private theorem optionsRaw_congr {cfg1 cfg2 : HostConfig}
-    (hko : cfg1.knownOption6 = cfg2.knownOption6)
-    (p : Bytes) (mc hbh : Bool) :
-    ∀ fuel pos fin, optionsRaw cfg1 p mc hbh fuel pos fin = optionsRaw cfg2 p mc hbh fuel pos fin
-  | 0, _, _ => rfl
-  | fuel + 1, pos, fin => by
-    unfold optionsRaw
-    have ih := fun a => optionsRaw_congr hko p mc hbh fuel a fin
-    simp only [hko, ih]
-
-private theorem options_congr {cfg1 cfg2 : HostConfig}
-    (hko : cfg1.knownOption6 = cfg2.knownOption6)
-    (p : Bytes) (mc hbh : Bool) (fuel pos fin : Nat) :
-    options cfg1 p mc hbh fuel pos fin = options cfg2 p mc hbh fuel pos fin := by
-  simp only [options, optionsRaw_congr hko]
-
-private theorem walk_congr {cfg1 cfg2 : HostConfig}
-    (hko : cfg1.knownOption6 = cfg2.knownOption6)
-    (hu6 : cfg1.upper6 = cfg2.upper6)
-    (p : Bytes) (lim : Nat) (mc : Bool) :
-    ∀ fuel nh pos field first,
-      walk cfg1 p lim mc fuel nh pos field first = walk cfg2 p lim mc fuel nh pos field first
-  | 0, _, _, _, _ => rfl
-  | fuel + 1, nh, pos, field, first => by
-    unfold walk
-    have ih := fun a b c d => walk_congr hko hu6 p lim mc fuel a b c d
-    simp only [hu6, options_congr hko, ih]
-
-/-- `Accepted6` is independent of `c.mtu`. -/
-theorem accepted6_with_mtu_iff
-    (c : Config) (m : Usize) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (p : Bytes) (pr pos : Nat) :
-    Accepted6 (hostOf { c with mtu := m } e4 e6 g4 g6) p pr pos ↔
-      Accepted6 (hostOf c e4 e6 g4 g6) p pr pos := by
-  unfold Accepted6 walkFrom
-  rw [hostOf_with_mtu_addressed6,
-    walk_congr (cfg1 := hostOf { c with mtu := m } e4 e6 g4 g6) (cfg2 := hostOf c e4 e6 g4 g6) rfl rfl]
-
-/-- `Recv6` is independent of `c.mtu`. -/
-theorem recv6_with_mtu_iff
-    (c : Config) (m : Usize) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (p : Bytes) (lg : Bool) (out : FictionetSpec.Ip.Host.Upward) :
-    Recv6 (hostOf { c with mtu := m } e4 e6 g4 g6) p lg out ↔
-      Recv6 (hostOf c e4 e6 g4 g6) p lg out := by
-  cases out with
-  | none =>
-    unfold Recv6
-    constructor <;> intro h ⟨pr, pos, ha, h58, h50, h51, hu⟩
-    · exact h ⟨pr, pos, (accepted6_with_mtu_iff c m e4 e6 g4 g6 p pr pos).mpr ha, h58, h50, h51, hu⟩
-    · exact h ⟨pr, pos, (accepted6_with_mtu_iff c m e4 e6 g4 g6 p pr pos).mp ha, h58, h50, h51, hu⟩
-  | error _ _ => rfl
-  | transport pr d =>
-    unfold Recv6 SpecDest InterfaceAddresses received6 mayReport6
-    constructor <;> rintro ⟨pos, ha, h58, h50, h51, hu, spec, ifaces, hsp, hif, hd⟩
-    · exact ⟨pos, (accepted6_with_mtu_iff c m e4 e6 g4 g6 p pr pos).mp ha, h58, h50, h51, hu, spec, ifaces, hsp, hif, hd⟩
-    · exact ⟨pos, (accepted6_with_mtu_iff c m e4 e6 g4 g6 p pr pos).mpr ha, h58, h50, h51, hu, spec, ifaces, hsp, hif, hd⟩
-
-/-- `RecvIcmp6` is independent of `c.mtu`. -/
-theorem recvIcmp6_with_mtu_iff
-    (c : Config) (m : Usize) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (p : Bytes) (out : FictionetSpec.Ip.Host.Upward) (frag : Bool) :
-    RecvIcmp6 (hostOf { c with mtu := m } e4 e6 g4 g6) p out frag ↔
-      RecvIcmp6 (hostOf c e4 e6 g4 g6) p out frag := by
-  cases out with
-  | transport _ _ => rfl
-  | error pr e =>
-    unfold RecvIcmp6 SpecDest
-    constructor <;> rintro ⟨pos, ha, hrest⟩
-    · exact ⟨pos, (accepted6_with_mtu_iff c m e4 e6 g4 g6 p 58 pos).mp ha, hrest⟩
-    · exact ⟨pos, (accepted6_with_mtu_iff c m e4 e6 g4 g6 p 58 pos).mpr ha, hrest⟩
-  | none =>
-    unfold RecvIcmp6
-    constructor <;> intro h ⟨pos, q, pr, up, ha, hrest⟩
-    · exact h ⟨pos, q, pr, up, (accepted6_with_mtu_iff c m e4 e6 g4 g6 p 58 pos).mpr ha, hrest⟩
-    · exact h ⟨pos, q, pr, up, (accepted6_with_mtu_iff c m e4 e6 g4 g6 p 58 pos).mp ha, hrest⟩
-
 end NativeArrivalLowMtuV6Core
 
-#print axioms addressed6_multicast_of_lt_1280
-#print axioms v6_for_us6_of_lt_1280
-#print axioms v6_parameter_eq_host_of_v6_len_zero
-#print axioms v6_parameter_step_of_e6_nil
 #print axioms v6_timed_out_eq_host_of_v6_len_zero
 #print axioms IpNativeEvolvedInv.with_reasm_eq
-#print axioms runs_normal_of_whole_native
-#print axioms ipNativeEvolved_runs_append
 #print axioms ipNativeEvolved_close_le
 #print axioms controlOnly_of_nativeEvolvedAt
 #print axioms native_leftOwed_of_set_now
-#print axioms answer6_toUpperLayer_of_with_mtu
 
 end StackGlue.Poll

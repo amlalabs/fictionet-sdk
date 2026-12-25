@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedExpire
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedRows
+import IpLayer.Effect.Host.CacheHop4
 
 /-! # IP's `wrap`, the call that writes an identification
 
@@ -110,11 +111,7 @@ theorem ip_wrap_timed {s s' : StackEffect.StackIp R MB} {now : U64}
       obtain ⟨h1, cache, h⟩ := Library.bind_ok_inv h
       have kept : HostKept { s.host with now := i } h1 := by
         split at cache
-        · unfold Host.cache_hop4 at cache
-          pop2 cache; pop cache; pop cache
-          split at cache
-          · pop cache; cases Library.ok_inj cache; exact HostKept.refl _
-          · cases Library.ok_inj cache; exact HostKept.refl _
+        · obtain ⟨_, _, rfl⟩ := IpEffect.cache_hop4_writes cache; exact HostKept.refl _
         · cases Library.ok_inj cache; exact HostKept.refl _
       obtain ⟨df, -, h⟩ := Library.bind_ok_inv h
       cases df with

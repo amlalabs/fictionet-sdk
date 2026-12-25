@@ -2,7 +2,7 @@
 module
 public import FictionetLayerIp.Groups.reasm_Reassembly_place_ipv4
 import all FictionetLayerIp.Groups.reasm_Reassembly_place_ipv4
-public import FictionetLayerIpCounted.reasm_Placed
+public import FictionetLayerIpCounted.reasm_Overlaps
 public import FictionetLayerIpCounted.reasm_Reassembly_covers
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

@@ -303,7 +303,7 @@ theorem v4_echo_evolved
     have hlim' : h'.limit.last = s.host.limit.last := by rw [hsend.same_non_icmp]
     have hnow' : h'.now = s.host.now := by rw [hsend.same_non_icmp]
     rcases hsend.outcome with ⟨hfail, hinv'⟩ | ⟨_, f, out, hq⟩
-    · rcases hfail with ⟨hbig, _⟩ | ⟨⟨sg, hlpm, hhop_n⟩, _, _⟩ | hfull
+    · rcases hfail with hbig | ⟨⟨sg, hlpm, hhop_n⟩, _⟩ | hfull
       · exfalso; omega
       · rw [lpm4_toSpecRoute4_eq] at hlpm
         obtain ⟨out, bout, hreply⟩ :=

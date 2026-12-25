@@ -2,8 +2,8 @@ import StackProofs.Top.Glue.UdpStackHolds
 import LinkLayer.Top.Nd.AssignedSource
 import StackProofs.Top.Glue.PollReturnsIp
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
-import StackProofs.Top.Glue.PollAnyIpTakes
 import UdpLayer.Top.Holds
+import IpLayer.Top.Admission.Takes
 
 /-! # The send check returns on every state whose IP and Link read
 

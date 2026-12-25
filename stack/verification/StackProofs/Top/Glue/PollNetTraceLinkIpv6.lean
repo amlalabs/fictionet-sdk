@@ -1,4 +1,5 @@
 import StackProofs.Lemmas.LinkedRecords
+import StackProofs.Top.Glue.PollNativeUnifiedIpOrigin
 import StackProofs.Top.Glue.PollEntryLinkNoticeReachability
 import StackProofs.Top.Glue.PollNetTraceReached
 import LayerIpAcceptance.Runs.Ipv6Link
@@ -9,6 +10,7 @@ import LayerIpAcceptance.Runs.Ipv6Link
 The rules on IP ask for this as an open condition, `Ipv6OnlyFrom1280`. The stack keeps it. -/
 
 open Aeneas.Std
+open FictionetSpec.Ip.Host
 open Machines.Calls
 open IpLayerAcceptance.Runs
 
@@ -44,6 +46,16 @@ theorem link_hands_ipv6_only_from_1280 {p : PublicProfile} {state : p.State} {m 
   · exact small notice
   · exact six
   · exact small notice
+
+/-- At a state that public calls reach, the record of IP has an event about an IPv6 packet that came, or
+about the end of an IPv6 reassembly, only when the interface was made with an MTU of 1280 or more. So no
+fragment is left out for the room of a slot made for a smaller link: IP never sees one there. -/
+theorem ipv6_events_only_from_1280 {p : PublicProfile} {state : p.State} {m : PublicModel p}
+    (reached : PublicReached p state m) {e : IpLayerTop.IpNativeRoutedEv} (logged : e ∈ m.ipLog) {ev : Whole.Ev}
+    (whole : StackAccept.wholeEvent e = some ev) (six : IpLayerTop.aboutSix ev = true) :
+    1280 ≤ m.base.ipCfg.mtu.val := by
+  obtain ⟨bytes, group, below⟩ := ipNativeRouted_kept_six_from_below reached.crossed.ip logged whole six
+  exact link_hands_ipv6_only_from_1280 reached (List.mem_filterMap.mpr ⟨_, below, rfl⟩) trivial
 
 end StackGlue.Poll
 

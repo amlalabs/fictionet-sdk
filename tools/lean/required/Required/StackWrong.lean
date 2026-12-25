@@ -2,6 +2,7 @@ import RestsOnFoundations
 import StackProofs.Acceptance.LateWrong
 import StackProofs.Acceptance.EchoWrong
 import StackProofs.Acceptance.WrongAfterR2
+import StackProofs.Acceptance.LinkHandsNoFailure
 import StackProofs.Acceptance.WrongWake
 import StackProofs.Acceptance.WrongData
 import StackProofs.Acceptance.WrongFirstHop
@@ -54,6 +55,8 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.other_datagram_unsent_refuted
   StackAccept.other_unsent_error_refuted
   StackAccept.silent_unsent_refuted
+  StackAccept.link_hands_no_failure
+  StackAccept.ip_gets_no_advice
   StackAccept.jumbo_fragment_dropped_refuted
   StackAccept.refusesGroups_refuted
   StackAccept.alwaysNow_refuted

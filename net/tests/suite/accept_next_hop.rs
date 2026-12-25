@@ -332,3 +332,164 @@ fn accept_next_hop_of_every_frame() {
     assert!(seen[..5].iter().all(|&n| n > 50));
     assert!(waited > 0);
 }
+
+/// An IPv4 packet of a peer in a frame, with the header's `options`, at `offset` octets of the datagram `id`.
+fn piece(id: u16, protocol: u8, options: &[u8], offset: u16, more: bool, data: &[u8]) -> Vec<u8> {
+    let head = 20 + options.len();
+    let mut p = vec![0x40 | (head / 4) as u8, 0];
+    p.extend(((head + data.len()) as u16).to_be_bytes());
+    p.extend(id.to_be_bytes());
+    p.extend(((u16::from(more) << 13) | (offset / 8)).to_be_bytes());
+    p.extend([64, protocol, 0, 0, 10, 0, 1, 9, 10, 0, 1, 1]);
+    p.extend(options);
+    let check = sum(&[&p]).to_be_bytes();
+    p[10..12].copy_from_slice(&check);
+    p.extend(data);
+    let mut f = OUR_MAC.to_vec();
+    f.extend(mac([10, 0, 1, 9]));
+    f.extend([8, 0]);
+    f.extend(p);
+    f.resize(f.len().max(60), 0);
+    f
+}
+
+/// An Echo Request of 24 octets.
+fn echo_request(identifier: u16, sequence: u16) -> Vec<u8> {
+    let mut m = vec![8, 0, 0, 0];
+    m.extend(identifier.to_be_bytes());
+    m.extend(sequence.to_be_bytes());
+    m.extend([7; 16]);
+    let check = sum(&[&m]).to_be_bytes();
+    m[2..4].copy_from_slice(&check);
+    m
+}
+
+fn beside_a_peer() -> (Wire, OwnedNet) {
+    let mut wire = Wire::new(Medium::Ethernet);
+    let mut net = network(&mut wire);
+    net.set_ip_addrs(&[IpCidr::new(v4([10, 0, 1, 1]), 24).unwrap()])
+        .unwrap();
+    learn_the_peer(&mut net);
+    (wire, net)
+}
+
+fn learn_the_peer(net: &mut OwnedNet) {
+    let peer = [10, 0, 1, 9];
+    net.learn_neighbour4(Ipv4Address::from(peer), EthernetAddress(mac(peer)));
+}
+
+/// Every answer goes to the peer about the packet that caused it: a whole one, or of a datagram in fragments the one
+/// that brought offset 0, in any order. Of a fragment that came twice the first one counts.
+#[test]
+fn accept_next_hop_answers_the_packet_that_came() {
+    let echo = echo_request(0x1234, 0x5678);
+    let other = echo_request(0x4321, 0x8765);
+    let datagram = [&[0, 53, 27, 88, 0, 24, 0, 0][..], &[3; 16]].concat();
+    let options = [1, 1, 1, 0];
+    // The packets, the one that is answered, and whether the answer comes when the reassembly ends by its timeout.
+    let cases: [(Vec<Vec<u8>>, usize, bool); 11] = [
+        (vec![piece(1, 1, &[], 0, false, &echo)], 0, false),
+        (vec![piece(2, 17, &[], 0, false, &datagram)], 0, false),
+        (vec![piece(3, 1, &options, 0, false, &echo)], 0, false),
+        (vec![piece(4, 17, &options, 0, false, &datagram)], 0, false),
+        (
+            vec![
+                piece(5, 1, &[], 16, false, &echo[16..]),
+                piece(5, 1, &options, 0, true, &echo[..16]),
+            ],
+            1,
+            false,
+        ),
+        (
+            vec![
+                piece(6, 17, &[], 16, false, &datagram[16..]),
+                piece(6, 17, &options, 0, true, &datagram[..16]),
+            ],
+            1,
+            false,
+        ),
+        (
+            vec![
+                piece(7, 1, &[], 0, true, &echo[..16]),
+                piece(7, 1, &[], 0, true, &other[..16]),
+                piece(7, 1, &[], 16, false, &echo[16..]),
+            ],
+            0,
+            false,
+        ),
+        (
+            vec![
+                piece(8, 1, &[], 0, true, &[]),
+                piece(8, 1, &[], 0, true, &echo[..16]),
+                piece(8, 1, &[], 16, false, &echo[16..]),
+            ],
+            1,
+            false,
+        ),
+        (
+            vec![
+                piece(9, 17, &options, 0, true, &datagram[..16]),
+                piece(9, 17, &[], 24, false, &datagram[..8]),
+            ],
+            0,
+            true,
+        ),
+        (
+            vec![
+                piece(10, 17, &[], 24, false, &datagram[..8]),
+                piece(10, 17, &[], 0, true, &datagram[..16]),
+            ],
+            1,
+            true,
+        ),
+        (
+            vec![
+                piece(7, 1, &[], 0, true, &echo[..16]),
+                piece(7, 1, &[], 16, false, &echo[16..]),
+                piece(7, 1, &[], 0, true, &other[..16]),
+            ],
+            0,
+            false,
+        ),
+    ];
+    for (n, (came, cause, late)) in cases.iter().enumerate() {
+        let (mut wire, mut net) = beside_a_peer();
+        wire.rx.extend(came.iter().cloned());
+        net.poll(Instant::ZERO, &mut wire);
+        if *late {
+            let ends = net.reassembly_timeout().total_millis() as i64;
+            net.poll(Instant::from_millis(ends - 1), &mut wire);
+            assert!(wire.tx.is_empty(), "case {n}: {:?}", wire.tx);
+            learn_the_peer(&mut net);
+            net.poll(Instant::from_millis(ends), &mut wire);
+        }
+        println!("case {n}: {:?}", wire.tx);
+        assert_eq!(wire.tx.len(), 1, "case {n}");
+        let answer = &wire.tx[0];
+        assert_eq!((&answer[12..14], answer[23]), (&[8, 0][..], 1), "case {n}");
+        assert!(replies_to(&came[*cause], answer), "case {n}");
+        // Wrong ones: another station, another request or datagram, and the packets of the other cases.
+        for at in [33, 34 + 4, 34 + 7, 34 + 12, 34 + 13] {
+            if (answer[34] == 0) != (at < 34 + 8) && at != 33 {
+                continue;
+            }
+            let mut wrong = answer.clone();
+            wrong[at] ^= 1;
+            assert!(!replies_to(&came[*cause], &wrong), "case {n}, octet {at}");
+        }
+        if [6, 10].contains(&n) {
+            let copy = if n == 6 { 1 } else { 2 };
+            assert!(!replies_to(&came[copy], answer), "the second copy");
+        }
+    }
+
+    // A fragment over octets of which some are held and some are not ends the reassembly without an answer.
+    let (mut wire, mut net) = beside_a_peer();
+    wire.rx.extend([
+        piece(11, 1, &[], 0, true, &echo[..8]),
+        piece(11, 1, &[], 0, true, &other[..16]),
+        piece(11, 1, &[], 16, false, &echo[16..]),
+    ]);
+    net.poll(Instant::ZERO, &mut wire);
+    assert!(wire.tx.is_empty(), "{:?}", wire.tx);
+}

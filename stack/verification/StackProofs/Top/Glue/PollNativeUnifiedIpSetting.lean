@@ -60,7 +60,8 @@ theorem IpNativeUnifiedAt.kept_setting
     Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       (l ++ [.evolved (.setting ev)]) h ∧
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ [.evolved (.setting ev)]) =
-      (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l := by
+      (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l ∧
+    Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ [.evolved (.setting ev)]) st' := by
   have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [.evolved (.setting ev)]) st' := .snoc atSt.runs ⟨step, IpEvolvedEv.noEnd4 rfl⟩
   have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.evolved (.setting ev)]) st' :=
@@ -82,7 +83,7 @@ theorem IpNativeUnifiedAt.kept_setting
       by simpa [Machines.Rfc.madeUp, ipNativeRoutedRfc, Machines.Rfc.ofSteps, up,
           List.flatMap_append] using atSt.kept.up,
       by simpa [Machines.Rfc.madeDown, ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedDown,
-          ipEvolvedDown, List.flatMap_append] using atSt.kept.down⟩, ?_⟩
+          ipEvolvedDown, List.flatMap_append] using atSt.kept.down⟩, ?_, atSt.control.step ⟨step, IpEvolvedEv.noEnd4 rfl⟩⟩
   rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
 
 /-- The addresses the relation names are the live ones. -/
@@ -143,7 +144,7 @@ theorem IpNativeUnifiedAt.group_step
                 rw [← mtu]; exact (whole.cfgOk.groups6_ok g inside).2.2.2) st.addrs4 change.addrs6
               |>.trans (by rw [mtu]), rfl⟩
           · cases added)
-  obtain ⟨runs, history, latest⟩ := atSt.kept_setting (ev := .group change)
+  obtain ⟨runs, history, latest, control⟩ := atSt.kept_setting (ev := .group change)
     (st' := change.state st) ⟨tables, by rw [whole.six.held, ← live6]; rfl,
       groupCallOf_born atSt.multicastReady (live4.trans atSt.addrs4Eq.symm) whole.ringFrozen, rfl⟩
     (fun _ _ same => by cases same)
@@ -151,7 +152,8 @@ theorem IpNativeUnifiedAt.group_step
     places := atSt.places.kept (by rw [kept]; rfl), runs := runs, inv := IpNativeRoutedInv.toUnified inv
     noStale4 := by rw [redirect]; exact atSt.noStale4
     lt1280NoV6 := by rw [six]; exact atSt.lt1280NoV6
-    kept := history
+    kept := history, control := control, left := atSt.left.append_log
+    errors := atSt.errors_after (by rw [kept])
     now_eq := by rw [latest, now]; exact atSt.now_eq
     aged := by rw [now]; exact atSt.aged }
 

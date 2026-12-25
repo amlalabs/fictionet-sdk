@@ -2,18 +2,14 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredRecover
 import StackProofs.Top.Glue.PollIpHeader
 import StackProofs.Top.Glue.PollLowerStepReplay
 import IpLayer.Lemmas.Host.StaticRouteLifetime
-import IpLayer.Lemmas.Age
 import IpLayer.Effect.Ip.Deferred
 import FictionetStack.Groups.facade_MAX_INSTANT_MS
 import IpLayer.Top.SetNow
-import StackProofs.Effect.Time.MaxInstantMs
 
 /-! Evolved configured IP send invariant (`IpConfiguredSendInv`) with live static
 route selection (`ConfiguredHop4`/`ConfiguredHop6` over `LongestPrefixRoute4`/`6`
 and `hop4WithStatic`/`hop6Of`), route-cache refresh/lifetime tracking
-(`last4`/`last6`/`last6_until`), public poll monotonic-clock discharge
-(`LowerStackReady` + `facade.MAX_INSTANT_MS`), bare-IP offer fit without frozen
-`IpInv`, and PMTU6/age lifts. -/
+(`last4`/`last6`/`last6_until`), bare-IP offer fit without frozen `IpInv`, and PMTU6 lifts. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -175,7 +171,7 @@ structure IpConfiguredSendInv
   limit4 : s.host.limit4.tokens.val ≤ 10
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
   nowBelowMax : s.host.now.val < U64.max
-  paths : ConfiguredPaths c (redirOf s.host) q.paths
+  paths : RoutedPaths c (redirOf s.host) q.paths
   ident4Valid : IpLayerId4.Valid s.host.ident4
   ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val
   ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + U64.max / 2
@@ -191,7 +187,8 @@ structure IpConfiguredSendInv
   agedLe : q.aged ≤ s.host.now.val
   slotsFrozen : q.slots = s.reasm.count.val
   ringFrozen : q.ring = s.host.icmp.count.val
-  dataRoom : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20
+  dataRoom : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20 ∧
+    (1280 ≤ c.mtu.val → 1460 ≤ s.reasm.data_max.val)
   reassemblyData4 : q.reassembly_data4 = some s.reasm.data_max.val
   sound : ∀ k r, (k, r) ∈ q.reasm → IpLayerRuns.Sound r
   v4Live : ∀ src dst proto id r, (Key.v4 src dst proto id, r) ∈ q.reasm → r.abandoned = false
@@ -231,22 +228,6 @@ theorem of_configured (h : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
 theorem of_ipInv (h : IpInv (ipMem R MB) c e4 e6 g4 g6 s q) (off : c.any_ip = false) :
     IpConfiguredSendInv c e4 e6 [] [] g4 g6 s q :=
   of_configured (IpConfiguredInv.of_ipInv h off) (fun hne => absurd rfl hne) (fun hne => absurd rfl hne)
-
-/-- Every post-`Stack.configure` state embeds unconditionally into
-`IpConfiguredSendInv` (since `Stack.configure` clears both `last4` and `last6`). -/
-theorem of_post_commit
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (hPrev : IpConfiguredInv c e4 e6 r4 r6 g4 g6 before.ip q)
-    (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out)
-    (post : IpConfiguredPostCommit before addrs6 addrs6_len routing out)
-    (hOwedOut : Owes (ipMem R MB) out.ip.host.icmp (stages.rechecked q.owed)) :
-    let c' : Config :=
-      { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-    IpConfiguredSendInv c' (liveAddrs4 out.ip) (liveAddrs6 out.ip) (liveRoutes4 out.ip) (liveRoutes6 out.ip)
-      g4 g6 out.ip (configuredState q out.ip (stages.rechecked q.owed)) :=
-  of_configured (ipConfiguredInv_of_post_commit hPrev stages post hOwedOut)
-    (fun _ => by rw [post.last4Cleared]) (fun _ => by rw [post.last6Cleared.1])
 
 /-- Project back to `IpConfiguredInv` whenever `r6 = []` or `last6` is empty. -/
 theorem to_ipConfiguredInv (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
@@ -429,24 +410,9 @@ end IpConfiguredSendInv
 
 end ConfiguredSendInv
 
-section PollClockAndBareIp
+section BareIp
 
 variable {R MB : Usize}
-
-/-- At every public poll call (`LowerStackReady` + `last_now ≤ MAX_INSTANT_MS`),
-the native IP host clock is bounded by `Machines.callTime s.last_now`,
-discharging the conditional monotonic-clock guard with zero extra caller
-assumptions. -/
-theorem ip_clock_le_callTime_of_lowerStackReady {s : Stack R MB}
-    (ready : LowerStackReady s) (publicTime : s.last_now ≤ facade.MAX_INSTANT_MS) :
-    s.ip.host.now.val ≤ Machines.callTime s.last_now := by
-  have hT : s.last_now.val ≤ facade.MAX_INSTANT_MS.val := publicTime
-  have hM : facade.MAX_INSTANT_MS.val = 9223372036854775 := by
-    simp only [StackTime.max_instant_ms_eq]; rfl
-  have hU : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
-  have hEq : Machines.callTime s.last_now = s.last_now.val := by
-    unfold Machines.callTime; omega
-  rw [hEq]; exact ready.ipClock
 
 /-- On bare IP, any ready IP header under `IpConfiguredSendInv` fits the link
 MTU without requiring frozen `IpInv` or empty static routes. -/
@@ -505,9 +471,9 @@ theorem bare_ip_offer_fits_link_of_ipConfiguredInv
     have high := ip.pmax.mtu6_le
     omega
 
-end PollClockAndBareIp
+end BareIp
 
-section Pmtu6AndAge
+section Pmtu6
 
 variable {R MB : Usize}
 
@@ -586,57 +552,13 @@ theorem ipConfiguredSendInv_payload_max6_at
     (le_trans (by decide : 68 ≤ 576) (hostOf_mtu4_ge_576 hinv.cfgOk).1)
     hinv.pmax hinv.pmtu T aged d src tos
 
-/-- Silent timed PMTU age step (`Whole.Ev.age`) lifted to `IpConfiguredSendInv`
-(zero empty-route precondition). -/
-theorem ipConfiguredSendInv_age
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
-    (t : Nat) (after : q.aged ≤ t) (by_now : t ≤ s.host.now.val) :
-    ∃ keep4 keep6 qa,
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.age t keep4 keep6) qa ∧
-      qa = { q with pmtu4 := Whole.Pmtu4Cache.keep q.pmtu4 keep4,
-                    paths := { q.paths with paths := q.paths.paths.filter keep6 },
-                    aged := t } ∧
-      IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s qa := by
-  obtain ⟨entries4, view4, cache4, floor4, times4⟩ := hinv.pmtu4
-  obtain ⟨entries6, view6, count6, paths6, table6⟩ := hinv.pmtu
-  let keep4 := IpLayerPmtu.keep4At entries4 t s.host.config.path_mtu_expiry_ms.1
-  let keep6 := IpLayerPmtu.keep6At t s.host.config.path_mtu_expiry_ms.2
-  let qa : Whole.State :=
-    { q with pmtu4 := Whole.Pmtu4Cache.keep q.pmtu4 keep4,
-             paths := { q.paths with paths := q.paths.paths.filter keep6 },
-             aged := t }
-  have floor6 : 300000 ≤ s.host.config.path_mtu_expiry_ms.2.val := by
-    have := hinv.expiry6Min; rw [← hinv.cfgEq] at this; exact this
-  have hAged : Whole.Aged q t keep4 keep6 qa :=
-    ⟨fun i hdrop hsome => IpLayerPmtu.keep4At_dropped cache4 times4 i hdrop hsome,
-     fun e he hdrop => by rw [paths6] at he; exact IpLayerPmtu.keep6At_dropped floor6 _ 0 e he hdrop,
-     rfl⟩
-  refine ⟨keep4, keep6, qa, hAged, rfl, {
-    hinv with
-    pmax := ⟨hinv.pmax.payload4, hinv.pmax.payload6, hinv.pmax.mtu6_eq,
-      hinv.pmax.mtu6_floor, hinv.pmax.mtu6_le⟩
-    agedLe := by_now
-    paths := { hinv.paths with learned := fun e he => hinv.paths.learned e (List.mem_of_mem_filter he) }
-    pmtu := ⟨entries6, view6, count6, by
-      change q.paths.paths.filter keep6 = _
-      rw [paths6]; exact (IpLayerPmtu.pmtuPaths_held6_age after _).symm, table6⟩
-    pmtu4 := ⟨entries4, view4, by
-      change IpLayerPmtu.estimates4 (Whole.Pmtu4Cache.keep q.pmtu4 keep4) = _
-      rw [IpLayerPmtu.estimates4_keep, cache4]
-      exact (IpLayerPmtu.ipv4CacheAtN_age after _ _ _).symm,
-      floor4, IpLayerPmtu.times4_later after times4⟩ }⟩
-
-end Pmtu6AndAge
+end Pmtu6
 
 #print axioms configuredHop4_empty
 #print axioms configuredHop6_empty
 #print axioms IpSendRouteCache.last6_hop_at_now
 #print axioms IpConfiguredSendInv.of_configured
 #print axioms IpConfiguredSendInv.of_ipInv
-#print axioms IpConfiguredSendInv.of_post_commit
 #print axioms IpConfiguredSendInv.to_ipConfiguredInv
 #print axioms IpConfiguredSendInv.bounds
 #print axioms IpConfiguredSendInv.routes4_empty_iff
@@ -646,10 +568,8 @@ end Pmtu6AndAge
 #print axioms IpConfiguredSendInv.set_now_monotone
 #print axioms IpConfiguredSendInv.next_hop4_lookup
 #print axioms IpConfiguredSendInv.next_hop6_lookup
-#print axioms ip_clock_le_callTime_of_lowerStackReady
 #print axioms bare_ip_offer_fits_link_configured
 #print axioms bare_ip_offer_fits_link_of_ipConfiguredInv
 #print axioms ipConfiguredSendInv_payload_max6_at
-#print axioms ipConfiguredSendInv_age
 
 end StackGlue.Poll

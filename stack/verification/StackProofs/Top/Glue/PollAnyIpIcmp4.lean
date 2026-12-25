@@ -113,7 +113,7 @@ theorem native_v4_deliver_icmp_taken
         ¬ IsLocal4 (withTaken4 e4 d) h.destination :=
     ⟨fun no => (by cases no), fun yes => absurd yes.2.1 wide⟩
   have valid : ConfigOk (ownSources { c with mtu := 1280#usize, any_ip := false }) (withTaken4 e4 d) e6 g4 g6 :=
-    configOk_withTaken4 inv.cfgOk.asConfigOk unicastD narrow
+    configOk_withTaken4 inv.cfgOk.at1280 unicastD narrow
   have result := native_v4_deliver_icmp_quiet (cs := ownSources c) (es := withTaken4 e4 d) inv now t link p h .Ours taken
     info.well_formed info.clean whole info.meaning info.header_len_eq info.total_len_eq info.protocol_eq
     info.destination_eq (by nofun) (by nofun) addressed' broadcast

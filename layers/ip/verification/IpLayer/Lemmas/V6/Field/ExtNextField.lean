@@ -86,12 +86,14 @@ private theorem walkChain_upper_pos_le :
   rw [v6_if_f c4] at hr
   by_cases c5 : nh = nhAuth
   · rw [v6_if_t c5] at hr
-    cases h : (ahMeaning true l).isSome <;> simp [h] at hr
+    cases h : (ahMeaning true l).isSome <;> simp [h, Ipv6Walk.C] at hr
   rw [v6_if_f c5] at hr
   by_cases c6 : nh = 50
   · rw [v6_if_t c6] at hr
-    cases h : (espMeaning l).isSome <;> simp [h] at hr
+    cases h : (espMeaning l).isSome <;> simp [h, Ipv6Walk.C] at hr
   rw [v6_if_f c6] at hr
+  have recognized : ¬ ((nh = nhAuth ∨ nh = 50) ∧ ¬ Ipv6Walk.C.recognizesUpper nh = true) := fun other => other.2 rfl
+  rw [v6_if_f recognized] at hr
   have hrec : nh = nhIcmpv6 ∨ Ipv6Walk.C.recognizesUpper nh = true := Or.inr rfl
   rw [v6_if_t hrec] at hr
   injection hr with h1; injection h1 with _ h2; omega
@@ -152,11 +154,15 @@ theorem walkChain_unrecognized_of_upper (cfg : Ipv6Config) (pr : Nat)
       exact frag_nonatom_not_upper hres
   rw [v6_if_f h44] at hres ⊢
   by_cases h51 : nh = nhAuth
-  · rw [v6_if_t h51] at hres; cases h : (ahMeaning true l).isSome <;> simp [h] at hres
+  · rw [v6_if_t h51] at hres; cases h : (ahMeaning true l).isSome <;> simp [h, Ipv6Walk.C] at hres
   rw [v6_if_f h51] at hres ⊢
   by_cases h50 : nh = 50
-  · rw [v6_if_t h50] at hres; cases h : (espMeaning l).isSome <;> simp [h] at hres
+  · rw [v6_if_t h50] at hres; cases h : (espMeaning l).isSome <;> simp [h, Ipv6Walk.C] at hres
   rw [v6_if_f h50] at hres ⊢
+  have recognized : ¬ ((nh = nhAuth ∨ nh = 50) ∧ ¬ Ipv6Walk.C.recognizesUpper nh = true) := fun other => other.2 rfl
+  have plain : ¬ ((nh = nhAuth ∨ nh = 50) ∧ ¬ cfg.recognizesUpper nh = true) := fun other => other.1.elim h51 h50
+  rw [v6_if_f recognized] at hres
+  rw [v6_if_f plain]
   have hrec_c : nh = nhIcmpv6 ∨ Ipv6Walk.C.recognizesUpper nh = true := Or.inr rfl
   rw [v6_if_t hrec_c] at hres
   injection hres with h1; injection h1 with hpr_eq _

@@ -1,7 +1,7 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import IpLayer.Lemmas.V4.Echo.V4Echo
+import IpLayer.Top.Routed.PathsHop
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -45,7 +45,7 @@ private structure ReplyMaySendEv (cfg : Ipv4HostConfig) (out : Ipv4Datagram) : P
   dst_not_multicast : ¬ v4IsMulticast out.header.dst
 
 private theorem native_local4_facts {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {g4 : List U32} {g6 : List U128} (config : NativeConfigOk c e4 e6 g4 g6)
+    {g4 : List U32} {g6 : List U128} (config : RoutedConfigOk c e4 e6 g4 g6)
     (dest : U32) (localDest : IsLocal4 e4 dest) :
     ¬ IsBcast4 e4 dest ∧ dest.val / 268435456 < 14 ∧ dest.val / 16777216 ≠ 0 ∧
       dest.val / 16777216 ≠ 127 := by

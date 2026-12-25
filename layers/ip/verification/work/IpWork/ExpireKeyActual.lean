@@ -1,14 +1,24 @@
 import IpWork.ExpiryActual
-import IpWork.ExpiryQueueLengthFrame
-import IpWork.ExpireKeyCapacity
+import IpWork.ExpirySizes
+import IpWork.ReassemblyScans
+import FictionetLayerIpCounted.Ip_expire_key
 
-/-! # Work and configured state frames for a single abstract maintenance scan -/
+/-! # Work and sizes of the expiry before a fragment is taken
+
+`Ip::expire_key` ends the reassembly of the fragment's key, or scans the whole table when the key has none. -/
 
 open Aeneas Aeneas.Std Result Counted
 
 set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
+
+/-- The work of ending one reassembly and of one scan that ends every expired one. -/
+noncomputable def expiryBound (n count size v4 r4 g4 v6 r6 : Nat) : Nat :=
+  maintenanceHostBound n size v4 r4 g4 v6 r6 +
+  (1 + fictionet_core.Counted.layer.call_time.cost +
+    count * (1 + reasm.Reassembly.expired.cost +
+      (40 + n + count + maintenanceHostBound n size v4 r4 g4 v6 r6)))
 
 theorem Ip.expire_key_actual_work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -29,11 +39,12 @@ theorem Ip.expire_key_actual_work
       ok (bytes, back) → bytes.length ≤ N) :
     Bounded (Ip.expire_key memoryMemoryInst self key now)
       (70 + N + 4 * self.reasm.count.val +
-        maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val
+        expiryBound N self.reasm.count.val self.host.icmp.size.val self.host.v4_len.val
           self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val
           self.host.routes6_len.val) := by
   have hEnd := fun j => Ip.end_slot_actual_work memoryMemoryInst self j now N hRead hMut
-  unfold Ip.expire_key
+  have hAll := Ip.expire_actual_work memoryMemoryInst self now N hRead hMut
+  unfold Ip.expire_key expiryBound
   bound_done_split
 
 theorem Ip.expire_key_capacity_sizes
@@ -54,7 +65,7 @@ theorem Ip.expire_key_capacity_sizes
     (h : (Ip.expire_key memoryMemoryInst self key now).run = ok (out, cost)) :
     out.reasm.count = self.reasm.count ∧
       out.host.icmp.size = self.host.icmp.size ∧
-      out.host.icmp.len.val ≤ self.host.icmp.len.val + 1 ∧
+      out.host.icmp.len.val ≤ self.host.icmp.len.val + (self.reasm.count.val + 1) ∧
       out.host.v4_len = self.host.v4_len ∧ out.host.routes4_len = self.host.routes4_len ∧
       out.host.groups4_len = self.host.groups4_len ∧ out.host.v6_len = self.host.v6_len ∧
       out.host.routes6_len = self.host.routes6_len ∧ out.host.groups6_len = self.host.groups6_len := by
@@ -62,12 +73,12 @@ theorem Ip.expire_key_capacity_sizes
   run_walk h
   all_goals
     first
-    | have hc := Ip.end_slot_count memoryMemoryInst self _ now h
-      have hs := Ip.end_slot_queue_size memoryMemoryInst self _ now h
-      have hl := Ip.end_slot_queue_len_le memoryMemoryInst self _ now h
-      obtain ⟨h4, h6, hr4, hr6, hg4, hg6⟩ :=
-        Ip.end_slot_table_sizes memoryMemoryInst self _ now h
-      exact ⟨hc, hs, hl, h4, hr4, hg4, h6, hr6, hg6⟩
+    | have hk := Ip.end_slot_capacity_sizes memoryMemoryInst self _ now h
+      obtain ⟨hc, hs, hl, hrest⟩ := hk
+      exact ⟨hc, hs, by omega, hrest⟩
+    | have hk := Ip.expire_capacity_sizes memoryMemoryInst self now h
+      obtain ⟨hc, hs, hl, hrest⟩ := hk
+      exact ⟨hc, hs, by omega, hrest⟩
     | rw [(Counted.run_pure_value_ok h).1]
       exact ⟨rfl, rfl, by omega, rfl, rfl, rfl, rfl, rfl, rfl⟩
 

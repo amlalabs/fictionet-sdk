@@ -37,6 +37,16 @@ theorem ip_lower_progress_effect (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb 
   · exact Or.inr (by simp [bind_ok,
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked])
 
+/-- After `lower_progress` no retry waits on the layer below. -/
+theorem ip_lower_progress_timed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s = ok s')
+    (hop : fictionet_core.addresses.Address) : s'.retry ≠ some (hop, .OnLowerProgress) := by
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress at run
+  rcases s with ⟨host, reasm, deferred, _ | ⟨_, _ | _⟩, failed⟩ <;>
+    simp [bind_ok, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked] at run <;>
+    simp [← run]
+
 /-- Pulling the local failure delivers the recorded IPv6 hop and clears it. -/
 theorem ip_take_failed_v6_effect (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :

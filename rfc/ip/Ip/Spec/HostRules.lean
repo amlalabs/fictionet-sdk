@@ -1392,7 +1392,8 @@ RFC 4443 3.4:
   pointing to the unrecognized Routing Type" (4.4).
 * Fragment (44): 8 octets, handled by reassembly (4.5).
 * No Next Header (59): nothing follows (4.7).
-* Anything else is an upper-layer header if the node has that protocol, and
+* Anything else, ESP (50) and AH (51) included, is an upper-layer header if the
+  node has that protocol, and
   otherwise "unrecognized": "discard the packet and send an ICMP Parameter Problem
   message ... Code value of 1 ... Pointer field containing the offset of the
   unrecognized value within the original packet" (4).
@@ -1462,7 +1463,7 @@ def walk (cfg : HostConfig) (p : List UInt8) (limit : Nat) (multicastDestination
           | .discard => .discard
           | .problem pointer exempt => .problem 2 pointer exempt
           | .malformed pointer => .problem 0 pointer false
-      else if nh = 50 ∨ nh = 51 ∨ nh = 58 ∨ cfg.upper6 nh = true then .upper nh position
+      else if nh = 58 ∨ cfg.upper6 nh = true then .upper nh position
       else .problem 1 field false
 
 /- RFC text (verbatim):

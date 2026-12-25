@@ -1,7 +1,11 @@
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
 import IpLayer.Lemmas.V6.Reasm.V6Held
 import IpLayer.Lemmas.V6.EndSlot
 import IpLayer.Top.LaterClock
+import StackProofs.Top.Glue.PollIpPrepareIdleLeaves
+import StackProofs.Top.Glue.PollNativeOwedHop6
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
 
 /-! Evolved IPv6 reassembly expiry (`v6.timed_out`, `Ip.end_slot`, `Ip.expire_key`)
 directly on `IpEvolvedInv` with arbitrary live static routes `r4`/`r6`, producing
@@ -57,7 +61,7 @@ theorem IpEvolvedInv.with_reasm_eq
   { hinv with
     pmax := hinv.pmax.frame rfl rfl rfl, routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
     reasm := ⟨rCfg, hrinv⟩, slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen
-    dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hdm]; exact hinv.dataRoom
+    dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20 ∧ (1280 ≤ c.mtu.val → 1460 ≤ r1.data_max.val); rw [hdm]; exact hinv.dataRoom
     reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hdm]; exact hinv.reassemblyData4
     sound := hsound, v4Live := hv4, holdNone := by show r1.holding = r1.count; rw [hhold, hcnt]; exact hinv.holdNone }
 
@@ -83,6 +87,11 @@ structure V6TimedOutEvolvedPost
   last6_until : h'.last6_until = s.host.last6_until
   icmp_len_le : h'.icmp.len.val ≤ s.host.icmp.len.val + 1
   owe_size : ∀ f, owe = some f → f.bytes.length ≤ 1280
+  /-- With no message owed the reassembly that ends has a reason of `QuietEnd6`. -/
+  silent : owe = none → ∃ r, (k, r) ∈ q.reasm ∧
+    QuietEnd6 (hostOf c e4 e6 g4 g6) r4 r6 q now.val r
+  /-- The message owed goes over the longest static route to its destination. -/
+  routed : ∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 (redirOf s.host) now.val sg6 f
 
 /-- Native `v6.timed_out` on `IpEvolvedInv` with arbitrary live static routes `r4`/`r6`. -/
 theorem v6_timed_out_evolved
@@ -225,9 +234,10 @@ theorem v6_timed_out_evolved
       (hl6u' : h'.last6_until = s.host.last6_until)
       (hlast : h'.limit.last.val ≤ max s.host.limit.last.val now.val)
       (howes' : Owes mem h'.icmp q.owed) (hcnt' : h'.icmp.count = s.host.icmp.count)
-      (hsz' : h'.icmp.size = s.host.icmp.size) (hlim' : LimitInv h'.limit q.errors6),
+      (hsz' : h'.icmp.size = s.host.icmp.size) (hlim' : LimitInv h'.limit q.errors6)
+      (hquiet : QuietError6 (hostOf c e4 e6 g4 g6) r4 r6 q now.val z.invoking z.linkGroup),
       ∃ h'_ owe sg6, V6TimedOutEvolvedPost c e4 e6 r4 r6 g4 g6 s q atIdx now k h'_ owe sg6 := by
-    intro h' hrun hcore' hr4' hr6' hl6u' hlast howes' hcnt' hsz' hlim'
+    intro h' hrun hcore' hr4' hr6' hl6u' hlast howes' hcnt' hsz' hlim' hquiet
     have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.now_eq]; omega
     have hinv' := ipEvolvedInv_of_hostSameCore hinv h' hcore' hr4' hr6' hl6u' rfl
       howes' hcnt' hsz' hinv.owedWire hlim' hlimNow'
@@ -241,7 +251,9 @@ theorem v6_timed_out_evolved
         inv := by simpa [Whole.State.owe] using hinv'
         core := hcore', routes4 := hr4', routes6 := hr6', last6_until := hl6u'
         icmp_len_le := by omega
-        owe_size := fun _ h => by cases h }⟩
+        owe_size := (fun _ h => by cases h)
+        silent := fun _ => ⟨r, hmem, .inr (.inr ⟨z, hz, hquiet⟩)⟩
+        routed := fun _ h => by cases h }⟩
   let rep : v6.Report6 := { error := .V6TimeExceeded 1#u8, group := false }
   have hcall_report : ¬ carriesIcmp6ErrorOrRedirect ⟨z.invoking, z.linkGroup, (hostOf c e4 e6 g4 g6).anycast6 (source6 z.header), false⟩ →
       v6.timed_out mem s.host s.reasm atIdx now =
@@ -255,10 +267,22 @@ theorem v6_timed_out_evolved
     rw [← hto_eq] at hrep_ok
     cases owe with
     | none =>
-      exact hnone_done h' hrep_ok hcore' hr4' hr6' hl6u' hlast (by simpa using howes') hcnt' hsz' (by simpa using hlim')
+      exact hnone_done h' hrep_ok hcore' hr4' hr6' hl6u' hlast (by simpa using howes') hcnt' hsz' (by simpa using hlim') (by
+        rw [hlg_eq]
+        rw [hinv_v6_src_dst.2.1, hinv_v6_src_dst.2.2, ← UScalar.eq_of_val_eq hnow_eq] at hpost
+        classical
+        have linked : (linkOf sl.cast != .unicast) = (sl.cast != .Unicast) := by
+          rw [Bool.eq_iff_iff, bne_iff_ne, bne_iff_ne]; cases sl.cast <;> simp [linkOf]
+        rw [linked]
+        exact .of_report hinv.toNative.routed now hzok.inv40 (source := ⟨BitVec.ofNat 128 (v6Src z.invoking)⟩)
+          (Nat.mod_eq_of_lt (IpLayerWire.beNat_lt _ 8 16)) hpost)
     | some f =>
-      obtain ⟨hs_nz, hs_nl, hs_nm, hallow, hrl', hflen1280, hflenMtu, hftos, hftc, hfdst_f, _, hsrc_a,
+      obtain ⟨hs_nz, hs_nl, hs_nm, hallow, hrl', hflen1280, hflenMtu, hftos, hftc, hfdst_f, howed, hsrc_a,
         pk, x, hx_eq, henc, hmay, hexts, htail_pk, hi_enc⟩ := hpost
+      have hrouted : RoutedFrame6 c e4 e6 r6 g4 g6 (redirOf s.host) s.host.now.val
+          (selectRoute6 r6 ⟨BitVec.ofNat 128 (v6Src (wire inv.val))⟩ s.host.now) f :=
+        .of_encodes hinv (henc Ipv6Walk.C (fun _ => rfl)) (hfdst_f.trans
+          (Nat.mod_eq_of_lt (IpLayerWire.beNat_lt _ 8 16)).symm) howed
       rw [hinv_v6_src_dst.2.1] at hs_nz hs_nl hs_nm hfdst_f
       rw [hinv_v6_src_dst.2.2] at hallow hsrc_a
       dsimp only [rep] at hallow hx_eq
@@ -329,7 +353,9 @@ theorem v6_timed_out_evolved
           step := hstep, inv := hinv'
           core := hcore', routes4 := hr4', routes6 := hr6', last6_until := hl6u'
           icmp_len_le := by omega
-          owe_size := fun f' h => by cases h; exact hflen1280 }⟩
+          owe_size := (fun f' h => by cases h; exact hflen1280)
+          silent := (fun none => by cases none)
+          routed := fun f' h => by cases h; rw [hnow_eq]; exact hrouted }⟩
   have hto_eval : v6.timed_out mem s.host s.reasm atIdx now =
       match ou with
       | none => v6.report mem s.host now sl.cast (Array.make 3#usize [inv, Array.to_slice sl.zero_quote, tail]) rep
@@ -389,7 +415,17 @@ theorem v6_timed_out_evolved
           rw [← h2, htail_drop]; unfold byteAt; rw [List.getElem?_drop, Nat.add_comm]
         by_cases hcond_i : ((b_up < 128#u8) || (b_up = 137#u8)) = true
         · rw [v6_if_t hcond_i] at hto_eval
-          exact hnone_done s.host hto_eval (hostSameCore_refl s.host) rfl rfl rfl (le_max_left _ _) hinv.owed rfl rfl hinv.limit
+          exact hnone_done s.host hto_eval (hostSameCore_refl s.host) rfl rfl rfl (le_max_left _ _) hinv.owed rfl rfl hinv.limit (by
+            have size : tail.length = z.invoking.length - (z.header.length + 8) := by
+              have := congrArg List.length htail_drop; rw [wire_length, List.length_drop] at this; exact this
+            have about : b_up.val < 128 ∨ b_up.val = 137 := by
+              simp only [Bool.or_eq_true, decide_eq_true_eq] at hcond_i
+              exact hcond_i.imp id (congrArg UScalar.val)
+            rw [hb_byte, ← Nat.add_assoc] at about
+            refine .inl (.inl ⟨up_u.val + z.header.length + 8, ?_, ?_, ?_, about⟩)
+            · rw [hzok.invUpperShift, ← hou_eq]; rfl
+            · dsimp only; rw [hzok.invInspect]; omega
+            · dsimp only; omega)
         · have hncar : ¬ carriesIcmp6ErrorOrRedirect ⟨z.invoking, z.linkGroup, (hostOf c e4 e6 g4 g6).anycast6 (source6 z.header), false⟩ := by
             rintro ⟨off, hcu, _, _, hb_bad⟩
             rw [hzok.invUpperShift, ← hou_eq] at hcu; simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hcu
@@ -447,6 +483,11 @@ structure EndSlot6EvolvedPost
   last6_until : h1.last6_until = s.host.last6_until
   icmp_len_le : h1.icmp.len.val ≤ s.host.icmp.len.val + 1
   owe_size : ∀ f, owe = some f → f.bytes.length ≤ 1280
+  /-- With no message owed the reassembly that ends has a reason of `QuietEnd6`. -/
+  silent : owe = none → ∃ r, (keyOf (ss.val[atIdx.val]'hvl).key, r) ∈ q.reasm ∧
+    QuietEnd6 (hostOf c e4 e6 g4 g6) r4 r6 q eff.val r
+  /-- The message owed goes over the longest static route to its destination. -/
+  routed : ∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 (redirOf s.host) eff.val sg6 f
   slots_freed : ∀ ss1, (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok ss1 →
         ss1.val = ss.val.set atIdx.val { ss.val[atIdx.val]'hvl with phase := .Free }
 
@@ -531,7 +572,8 @@ theorem end_slot6_evolved
       { end_slot_ok := ?_, route_ok := hto_p.route_ok, step := hto_p.step, inv := hinv1
         count := hcnt1, data_max := hdm1, holding := hhold1, core := hto_p.core
         routes4 := hto_p.routes4, routes6 := hto_p.routes6, last6_until := hto_p.last6_until
-        icmp_len_le := hto_p.icmp_len_le, owe_size := hto_p.owe_size, slots_freed := hslices }⟩
+        icmp_len_le := hto_p.icmp_len_le, owe_size := hto_p.owe_size
+        silent := hto_p.silent, routed := hto_p.routed, slots_freed := hslices }⟩
     have hto_ok' : v6.timed_out mem { s.host with now := eff } s.reasm atIdx eff = ok h1 := hto_p.timed_out_ok
     unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
     refine exp_bind hslot_ok (exp_bind hb1_ok ?_)
@@ -558,125 +600,23 @@ theorem end_slot6_evolved
         count := hcnt1, data_max := hdm1, holding := hhold1, core := hostSameCore_refl _
         routes4 := rfl, routes6 := rfl, last6_until := rfl
         icmp_len_le := by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega
-        owe_size := (fun _ h => by cases h), slots_freed := hslices }⟩
+        owe_size := (fun _ h => by cases h), slots_freed := hslices
+        silent := fun _ => ⟨r_ent, hmem, ?_⟩, routed := (fun _ h => by cases h) }⟩
+    rotate_left
+    · rcases hmatch.phaseMatch with ⟨gathering, _⟩ | ⟨_, abandoned⟩
+      · refine .inl ((hmatch.gathering gathering).head_zero_iff.mp ?_)
+        have : b1 = true := by dsimp only [b1, sl]; rw [gathering]
+        rw [this, Bool.true_and, decide_eq_false_iff_not] at hcond_f
+        scalar_tac
+      · exact .inr (.inl abandoned)
     unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
     refine exp_bind hslot_ok (exp_bind hb1_ok ?_)
     simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, bind_ok]; exact exp_bind hfree_ok rfl
-
-/-- Postcondition of `Ip.expire_key` on an IPv6 key in `IpEvolvedInv`. -/
-structure ExpireKey6EvolvedPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) (key : reasm.Key) (eff : U64)
-    (s1 : StackDriven.IpState R MB) (q0 : Whole.State) (pre : List IpEvolvedEv) : Prop where
-  expire_key_ok : Ip.expire_key (StackEffect.Tx.ipMem R MB) s key eff = ok s1
-  pre_cases : (pre = [] ∧ s1 = s ∧ q0 = q) ∨
-    (∃ owe sg6, pre = [.routed (.expireReasm6 eff.val (keyOf key) owe) eff.val none sg6] ∧
-      (∀ gw, sg6 = some gw → ∃ dst6, LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 eff.val (some gw.bv)) ∧
-      Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
-        (.expireReasm6 eff.val (keyOf key) owe) q0 ∧
-      s1.host.now = eff ∧ q0.sent4 = q.sent4)
-  inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q0
-  reasm6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm
-  count : s1.reasm.count = s.reasm.count
-  data_max : s1.reasm.data_max = s.reasm.data_max
-  holding : s1.reasm.holding = s.reasm.holding
-  config : s1.host.config = s.host.config
-  now_le : s1.host.now.val ≤ eff.val
-  sent4 : q0.sent4 = q.sent4
-  reasm_subset : ∀ e ∈ q0.reasm, e ∈ q.reasm
-  key_unexpired : ∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.deadline
-
-/-- Native `Ip.expire_key` on an IPv6 key in `IpEvolvedInv`. -/
-theorem expire_key6_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    (s : StackDriven.IpState R MB) (q : Whole.State)
-    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
-    (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (key : reasm.Key) (hcanon : KeyCanonical key) (hv6 : key.version = .V6)
-    (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max) :
-    ∃ s1 q0 pre, ExpireKey6EvolvedPost c e4 e6 r4 r6 g4 g6 s q key eff s1 q0 pre := by
-  let mem := StackEffect.Tx.ipMem R MB
-  obtain ⟨rCfg, hreasm⟩ := hinv.reasm
-  have hk6 : ∃ sv dv iv, keyOf key = .v6 sv dv iv := by unfold keyOf; rw [hv6]; exact ⟨_, _, _, rfl⟩
-  obtain ⟨ss, bs, idx, hfind_post⟩ := reasm_find_spec mem rCfg s.reasm q.reasm key hreasm hcanon
-  have hss := hfind_post.slots_ref; have hbs := hfind_post.memory_ref
-  have hfind := hfind_post.ok_eq; have hle := hfind_post.le_count; have hmiss := hfind_post.missing
-  by_cases hlt : idx.val < s.reasm.count.val
-  · obtain ⟨r_ent, hfound_at⟩ := hfind_post.found_at hlt
-    have hact := hfound_at.active; have hkey := hfound_at.key_eq
-    have hmemq := hfound_at.mem; have hmatch := hfound_at.slot_matches
-    obtain ⟨ss', bs', b, hexp_at⟩ := reasm_expired_at mem rCfg s.reasm q.reasm idx eff hreasm hlt
-    have hvl' := hexp_at.idx_lt; have hexp_post := hexp_at.post
-    have hss' := hexp_post.slots_ref; have hbs' := hexp_post.memory_ref
-    have hexp_ok := hexp_post.ok_eq; have hb_iff := hexp_post.expired_iff
-    rw [hss, Result.ok.injEq] at hss'; subst hss'
-    rw [hbs, Result.ok.injEq] at hbs'; subst hbs'
-    cases b with
-    | false =>
-      have hnot : ¬ ((ss.val[idx.val]'hvl').phase.isActive = true ∧
-          (ss.val[idx.val]'hvl').first.val + (ss.val[idx.val]'hvl').timeout_ms.val ≤ eff.val) := by
-        intro h; have := hb_iff.mpr h; cases this
-      refine ⟨s, q, [],
-        { expire_key_ok := by
-            unfold Ip.expire_key; refine exp_bind hfind ?_
-            simp only [show idx < s.reasm.count from by scalar_tac, ↓reduceIte]
-            refine exp_bind hexp_ok ?_; simp
-          pre_cases := Or.inl ⟨rfl, rfl, rfl⟩, inv := hinv, reasm6 := hinv6
-          count := rfl, data_max := rfl, holding := rfl, config := rfl, now_le := heff_ge, sent4 := rfl
-          reasm_subset := fun _ he => he
-          key_unexpired := fun r hr => by
-            have hq_eq : r = r_ent := pairwise_unique_val hreasm.pairwise hr hmemq; subst hq_eq
-            have h1 := hmatch.firstEq; have h2 := hmatch.timeoutEq
-            have hn2 : ¬ ((ss.val[idx.val]'hvl').first.val + (ss.val[idx.val]'hvl').timeout_ms.val ≤ eff.val) :=
-              fun h => hnot ⟨hact, h⟩
-            omega }⟩
-    | true =>
-      obtain ⟨hsl_act, _⟩ := hb_iff.mp rfl
-      obtain ⟨r_e2, hentry⟩ := hexp_post.on_expired rfl
-      have hmem2 := hentry.mem; have hmatch2 := hentry.slot_matches
-      have hexp2 : r_e2.deadline ≤ eff.val := by
-        exact hentry.past_timeout
-      have hkey_eq : (ss.val[idx.val]'hvl').key = key := hkey
-      have hmem3 : (keyOf (ss.val[idx.val]'hvl').key, r_ent) ∈ q.reasm := by rw [hkey_eq]; exact hmemq
-      have hq_eq : r_e2 = r_ent := pairwise_unique_val hreasm.pairwise hmem2 hmem3; subst hq_eq
-      have hv6' : (ss.val[idx.val]'hvl').key.version = .V6 := by rw [hkey_eq]; exact hv6
-      obtain ⟨h1, r1, owe, sg6, hes⟩ :=
-        end_slot6_evolved s q hinv (reasmV6Inv_stored hinv6) idx eff heff_ge heff_lt hlt ss bs hss hbs hvl'
-          hsl_act hv6' r_e2 hmem2 hreasm hmatch2 (hunf _ hmem2) hexp2
-      have hstep := hes.step; have hinv1 := hes.inv
-      rw [hkey_eq] at hstep hinv1
-      have hnow1 : h1.now = eff := hes.core.now_eq
-      refine ⟨{ s with host := h1, reasm := r1 }, _,
-        [.routed (.expireReasm6 eff.val (keyOf key) owe) eff.val none sg6],
-        { expire_key_ok := by
-            unfold Ip.expire_key; refine exp_bind hfind ?_
-            simp only [show idx < s.reasm.count from by scalar_tac, ↓reduceIte]
-            refine exp_bind hexp_ok ?_; simp only [↓reduceIte]; exact hes.end_slot_ok
-          pre_cases := Or.inr ⟨owe, sg6, rfl, hes.route_ok, hstep, hnow1, rfl⟩
-          inv := hinv1
-          reasm6 := fun k0 r0 hm0 hk0 => hinv6 k0 r0 (List.mem_filter.mp hm0).1 hk0
-          count := hes.count, data_max := hes.data_max, holding := hes.holding
-          config := hes.core.config, now_le := le_of_eq (by rw [hnow1]), sent4 := rfl
-          reasm_subset := fun _ he => (List.mem_filter.mp he).1
-          key_unexpired := fun r hr => by have := (List.mem_filter.mp hr).2; simp at this }⟩
-  · have hidx : idx = s.reasm.count := UScalar.eq_of_val_eq (by omega)
-    refine ⟨s, q, [],
-      { expire_key_ok := by
-          unfold Ip.expire_key; refine exp_bind hfind ?_
-          simp only [show ¬ (idx < s.reasm.count) from by scalar_tac, ↓reduceIte]
-        pre_cases := Or.inl ⟨rfl, rfl, rfl⟩, inv := hinv, reasm6 := hinv6
-        count := rfl, data_max := rfl, holding := rfl, config := rfl, now_le := heff_ge, sent4 := rfl
-        reasm_subset := fun _ he => he
-        key_unexpired := fun r hr => absurd hr (hmiss hidx r) }⟩
 
 end V6ExpireEvolved
 
 #print axioms IpEvolvedInv.with_reasm_eq
 #print axioms v6_timed_out_evolved
 #print axioms end_slot6_evolved
-#print axioms expire_key6_evolved
 
 end StackGlue.Poll

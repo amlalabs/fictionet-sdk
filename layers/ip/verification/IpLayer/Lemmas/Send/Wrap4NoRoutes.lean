@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.Send.Ipv6BuiltOfWrite
 import IpLayer.Effect.Identification4
+import IpLayer.Effect.Host.CacheHop4
 import IpLayer.Effect.Host.HeaderAnyIp4
 import IpLayer.Effect.Ip.Wake
 import IpLayer.Lemmas.SpecFields.HostPaths
@@ -17,7 +18,7 @@ namespace IpLayerSend
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-! ## `wrap` helpers for IPv4 (with `cache_hop4` & optional redirect eviction) and IPv6 -/
+/-! ## `wrap` helpers for IPv4 and IPv6 -/
 
 /-- The native mode selector agrees with the requested mode and floor tag. -/
 theorem select_df4
@@ -54,12 +55,120 @@ theorem identification_lifetime_spec
     change 120000 = max 120000 (max 1 host.config.reassembly_timeout_ms.val)
     omega
 
-/-- `wrap` writes the IPv4 header and updates the clock, cached first hop,
-redirect state when appropriate, and identification state for a non-atomic send. -/
+/-- `wrap` of an IPv4 request writes the header and leaves the clock, the last-route cache and the
+identifications changed. The cache is the one before, empty, or the next hop to the destination for
+every source held and every TOS: that last one only with no Redirect and no static route. -/
+theorem wrap4_writes
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {e4 : List Cidr4} {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+    {sa da : Std.Array U8 4#usize} {now : U64} {out out' : Slice U8} (laws : MemLaws mem)
+    (addr4 : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref ip.host.v4 = ok s4 ∧
+      ip.host.v4_len.val ≤ s4.length ∧ s4.val.take ip.host.v4_len.val = e4)
+    {entries : Slice PathMtu4} (cache : IpLayerPmtu.Pmtu4View mem ip.host entries) {floorHeld : Bool}
+    (floor : floorHeld = IpLayerPmtu.floorHeld4 entries ip.host.path_mtu_entries.1.val
+      (core.num.U32.from_be_bytes da) (if callNow now > ip.host.now then callNow now else ip.host.now)
+      ip.host.config.path_mtu_expiry_ms.1)
+    (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
+    (held : IpEffect.OneHop4 ip.host (core.num.U32.from_be_bytes sa) →
+      e4.any (fun e => decide (e.address = core.num.U32.from_be_bytes sa)) = true)
+    {id : U16} {after : id4.Identifications}
+    (allocation :
+      let eff := if callNow now > ip.host.now then callNow now else ip.host.now
+      let tuple : id4.Tuple := ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
+      if (sendOf rq []).df4 floorHeld then id = 0#u16 ∧ after = ip.host.ident4
+      else ∃ (lifetime : U64) (issued : Nat),
+        Host.identification_lifetime mem ip.host = ok lifetime ∧
+        lifetime.val = max 120000 (max 1 ip.host.config.reassembly_timeout_ms.val) ∧
+        id4.Identifications.take ip.host.ident4 tuple eff lifetime = ok (some id, after) ∧
+        IpLayerId4.Issue ip.host.ident4 after tuple eff lifetime id issued)
+    (write : fictionet_proto_ip.ipv4.write out
+        { tos := rq.tos, identification := id,
+          dont_fragment := (sendOf rq []).df4 floorHeld, ttl := rq.hop_limit.getD ip.host.config.hop_limit,
+          protocol := rq.protocol, source := core.num.U32.from_be_bytes sa,
+          destination := core.num.U32.from_be_bytes da } = ok (true, out')) :
+    let eff := if callNow now > ip.host.now then callNow now else ip.host.now
+    ∃ last until_,
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now rq out =
+        ok ({ ip with host := { ip.host with
+          now := eff, last4 := last, last4_until := until_, ident4 := after } }, out') ∧
+      (last = ip.host.last4 ∨ last = (0#u32, none) ∨ ∃ dst hop, last = (dst, hop) ∧
+        ip.host.redirect4_set = false ∧ ip.host.routes4_len = 0#usize ∧
+        ∀ src tos, e4.any (fun e => decide (e.address = src)) = true →
+          hop4For ip.host.config e4 none src dst tos = hop) ∧
+      ((sendOf rq []).df4 floorHeld = true ∧ after = ip.host.ident4 ∨
+        ∃ (lifetime : U64) (issued : Nat),
+          lifetime.val = max 120000 (max 1 ip.host.config.reassembly_timeout_ms.val) ∧
+          IpLayerId4.Issue ip.host.ident4 after
+            ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
+            eff lifetime id issued) := by
+  obtain ⟨s4, read, fits, same⟩ := addr4
+  set src := core.num.U32.from_be_bytes sa
+  set dst := core.num.U32.from_be_bytes da
+  intro eff
+  have clock : (if callNow now > ip.host.now then ok (callNow now) else ok ip.host.now) = ok eff := by
+    dsimp only [eff]; split_ifs <;> rfl
+  let base : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { ip.host with now := eff }
+  obtain ⟨last, until_, cached, hops⟩ : ∃ last until_,
+      (if (ip.host.last4.1 != dst) = true then Host.cache_hop4 mem base src dst rq.tos else ok base) =
+        ok { base with last4 := last, last4_until := until_ } ∧
+      (last = ip.host.last4 ∨ last = (0#u32, none) ∨ ∃ dst hop, last = (dst, hop) ∧
+        ip.host.redirect4_set = false ∧ ip.host.routes4_len = 0#usize ∧
+        ∀ src tos, e4.any (fun e => decide (e.address = src)) = true →
+          hop4For ip.host.config e4 none src dst tos = hop) := by
+    split
+    · by_cases one : IpEffect.OneHop4 base src
+      · have own := held { one with }
+        obtain ⟨hop, route, value⟩ := ok_of_spec (next_hop4_for_at_spec mem base s4 read fits one.noRoute
+          src dst rq.tos eff (IpLayerNoRoutes.ownSource4_noRoutes laws one.noRoute src))
+        have noRedirect : ip.host.redirect4_set = false := one.noRedirect
+        rw [show redirOf base = none by simp [redirOf, base, noRedirect],
+          show s4.val.take base.v4_len.val = e4 from same] at value
+        refine ⟨_, _, IpEffect.cache_hop4_effect.mpr (.filled one route),
+          .inr (.inr ⟨dst, hop, rfl, noRedirect, one.noRoute, fun src' tos' own' => ?_⟩)⟩
+        obtain ⟨address, rfl⟩ := List.length_eq_one_iff.mp (show e4.length = 1 by
+          have len : ip.host.v4_len.val = 1 := congrArg UScalar.val one.address
+          rw [← same, List.length_take, len]
+          rw [len] at fits
+          exact Nat.min_eq_left fits)
+        simp only [List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq] at own own'
+        rw [← own', own]
+        -- With no Redirect the next hop does not depend on the TOS.
+        simpa [hop4For] using value.symm
+      · exact ⟨_, _, IpEffect.cache_hop4_effect.mpr (.emptied one), .inr (.inl rfl)⟩
+    · exact ⟨ip.host.last4, ip.host.last4_until, rfl, .inl rfl⟩
+  have select := select_df4 mem { base with last4 := last, last4_until := until_ } rq entries cache dst
+  rw [← show floorHeld = IpLayerPmtu.floorHeld4 entries base.path_mtu_entries.1.val dst base.now
+    base.config.path_mtu_expiry_ms.1 from floor] at select
+  refine ⟨last, until_, ?_, hops, ?_⟩
+  · unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+    rw [call_time_eq, bind_ok, clock, bind_ok]
+    refine (congrArg (Std.bind · _) (?_ :
+      _ = ok (ip.host.config, rq.hop_limit.getD ip.host.config.hop_limit))).trans ?_
+    · cases rq.hop_limit <;> rfl
+    simp only [bind_ok, Std.uncurry_apply_pair, source, destination, lift]
+    refine (congrArg (Std.bind · _) cached).trans ?_
+    rw [bind_ok, select, bind_ok]
+    cases atomic : (sendOf rq []).df4 floorHeld <;>
+      simp only [atomic, Bool.false_eq_true, ↓reduceIte] at allocation write ⊢
+    · obtain ⟨lifetime, _, lifetimeCall, _, take, _⟩ := allocation
+      rw [show Host.identification_lifetime mem { base with last4 := last, last4_until := until_ } =
+        ok lifetime from lifetimeCall, bind_ok, take, bind_ok]
+      simp only [Std.uncurry_apply_pair]
+      rw [write, bind_ok]; rfl
+    · obtain ⟨rfl, rfl⟩ := allocation
+      rw [write, bind_ok]; rfl
+  · cases atomic : (sendOf rq []).df4 floorHeld <;>
+      simp only [atomic, Bool.false_eq_true, ↓reduceIte] at allocation
+    · obtain ⟨lifetime, issued, _, value, _, issue⟩ := allocation
+      exact .inr ⟨lifetime, issued, value, issue⟩
+    · exact .inl ⟨rfl, allocation.2⟩
+
+/-- `wrap` writes the IPv4 header and updates the clock, the cached first hop and, for a
+non-atomic send, the identification state. -/
 structure Wrapped4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (sa da : Std.Array U8 4#usize) (now : U64) (out out' : Slice U8)
     (host_new : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (floorHeld : Bool) (id : U16) : Prop where
@@ -106,11 +215,7 @@ structure Wrapped4
       hop4For c e4 none src' d' tos' = some nh'
   /-- `IpInv0.last4Redir` for the new host. -/
   last4_redir : host_new.redirect4_set = true → host_new.last4 = (0#u32, none)
-  /-- The redirect is kept, or dropped with nothing owed and the request not the redirected one. -/
-  redir : redirOf host_new = redirOf s.host ∨
-    (∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
-      redirOf host_new = none ∧ q.owed = [] ∧
-      ¬ (rs = core.num.U32.from_be_bytes sa ∧ rd = core.num.U32.from_be_bytes da ∧ rt = rq.tos))
+  redir : redirOf host_new = redirOf s.host
 
 theorem wrap4_no_routes
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -148,288 +253,27 @@ theorem wrap4_no_routes
           protocol := rq.protocol, source := core.num.U32.from_be_bytes sa,
           destination := core.num.U32.from_be_bytes da } = ok (true, out')) :
     ∃ host_new : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6,
-      Wrapped4 mem c e4 s q rq sa da now out out' host_new floorHeld id := by
-  obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
-  have hcfg := hinv.cfgEq
-  set src32 := core.num.U32.from_be_bytes sa
-  set dst32 := core.num.U32.from_be_bytes da
-  let eff : U64 := if callNow now > s.host.now then callNow now else s.host.now
-  have heff_ok : (if callNow now > s.host.now then ok (callNow now) else ok s.host.now) = ok eff := by
-    dsimp only [eff]; split_ifs <;> rfl
-  have heff_ge : eff.val = max (min now.val (U64.max - 1)) s.host.now.val :=
-    ipEff_val now s.host.now
-  let hBase : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with config := s.host.config, now := eff }
-  let df := (sendOf rq []).df4 floorHeld
-  let tuple : id4.Tuple := ⟨src32, dst32, rq.protocol⟩
-  let write4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (flag : Bool) (identification : U16) := do
-    let (_, bytes) ← fictionet_proto_ip.ipv4.write out
-      { tos := rq.tos, identification, dont_fragment := flag,
-        ttl := rq.hop_limit.getD c.hop_limit, protocol := rq.protocol,
-        source := src32, destination := dst32 }
-    ok ({ s with host }, bytes)
-  let finish (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) := do
-    let selected ← Host.send_df4 mem host rq.df_mode dst32
-    match selected with
-    | .Set => write4 host true 0#u16
-    | .Clear =>
-      let lifetime ← Host.identification_lifetime mem host
-      let (got, ids) ← id4.Identifications.take host.ident4 tuple host.now lifetime
-      match got with
-      | none =>
-        let empty ← core.slice.Slice.is_empty out
-        if empty then ok ({ s with host := { host with ident4 := ids } }, out)
-        else
-          let bytes ← Slice.update out 0#usize 0#u8
-          ok ({ s with host := { host with ident4 := ids } }, bytes)
-      | some identification => write4 { host with ident4 := ids } false identification
-  let sentHost (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) := { host with ident4 := after }
-  have finish_eq (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-      (view : IpLayerPmtu.Pmtu4View mem host entries)
-      (hhostFloor : floorHeld = IpLayerPmtu.floorHeld4 entries host.path_mtu_entries.1.val
-        dst32 host.now host.config.path_mtu_expiry_ms.1)
-      (hConfig : host.config = s.host.config) (hNow : host.now = eff)
-      (hTable : host.ident4 = s.host.ident4) :
-      finish host = ok ({ s with host := sentHost host }, out') := by
-    have select := select_df4 mem host rq entries view dst32
-    rw [← hhostFloor] at select
-    unfold finish
-    rw [select, bind_tc_ok]
-    by_cases atomic : df = true
-    · have mode : (sendOf rq []).df4 floorHeld = true := atomic
-      have allocation := hAllocation
-      simp only [mode, ↓reduceIte] at allocation
-      obtain ⟨idZero, unchanged⟩ := allocation
-      simp only [mode, ↓reduceIte, write4]
-      have write := hw
-      rw [mode, idZero] at write
-      rw [write, bind_tc_ok]
-      simp only [sentHost, unchanged, ← hTable]
-    · have mode : (sendOf rq []).df4 floorHeld = false := Bool.eq_false_iff.mpr atomic
-      have allocation := hAllocation
-      simp only [mode, Bool.false_eq_true, ↓reduceIte] at allocation
-      obtain ⟨lifetime, _, lifetimeCall, _, take, _⟩ := allocation
-      have lifeSame : Host.identification_lifetime mem host = ok lifetime := by
-        unfold Host.identification_lifetime at lifetimeCall ⊢
-        rwa [hConfig]
-      have takeThis : id4.Identifications.take host.ident4 tuple host.now lifetime =
-          ok (some id, after) := by rwa [hTable, hNow]
-      simp only [mode, Bool.false_eq_true, ↓reduceIte, lifeSame, bind_tc_ok, takeThis]
-      change write4 (sentHost host) false id = _
-      unfold write4
-      have write := hw
-      rw [mode] at write
-      rw [write, bind_tc_ok]
-  have identification (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hNow : host.now = eff) :
-      (df = true ∧ (sentHost host).ident4 = s.host.ident4) ∨
-      ∃ (lifetime : U64) (issued : Nat),
-        lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
-        IpLayerId4.Issue s.host.ident4 (sentHost host).ident4 tuple host.now lifetime id issued := by
-    by_cases atomic : df = true
-    · have mode : (sendOf rq []).df4 floorHeld = true := atomic
-      have allocation := hAllocation
-      simp only [mode, ↓reduceIte] at allocation
-      obtain ⟨_, unchanged⟩ := allocation
-      exact .inl ⟨atomic, unchanged⟩
-    · have mode : (sendOf rq []).df4 floorHeld = false := Bool.eq_false_iff.mpr atomic
-      have allocation := hAllocation
-      simp only [mode, Bool.false_eq_true, ↓reduceIte] at allocation
-      obtain ⟨lifetime, count, _, lifeVal, _, issue⟩ := allocation
-      exact .inr ⟨lifetime, count, lifeVal, by rwa [hNow]⟩
-  have hstep0 : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-      mem s now rq out = (do
-        let host ←
-          if (s.host.last4.1 != dst32) = true then
-            Host.cache_hop4 mem hBase src32 dst32 rq.tos
-          else ok hBase
-        finish host) := by
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-    rw [call_time_eq, bind_ok, heff_ok, bind_ok]
-    cases hhl : rq.hop_limit with
-    | none =>
-      simp only [bind_ok, hsrc_eq, hdst_eq, lift, hBase, src32, dst32, finish, write4, hhl, Option.getD_none]
-      have hhl_eq : s.host.config.hop_limit = c.hop_limit := by rw [hcfg]
-      rw [hhl_eq]
-      rcases s.host.last4 with ⟨a, b⟩
-      rfl
-    | some h =>
-      simp only [bind_ok, hsrc_eq, hdst_eq, lift, hBase, src32, dst32, finish, write4, hhl, Option.getD_some]
-      rcases s.host.last4 with ⟨a, b⟩
-      rfl
-  by_cases hne_l : (s.host.last4.1 != dst32) = true
-  · -- `cache_hop4` runs on `hBase`
-    let bNew : Bool :=
-      if s.host.redirect4_set then
-        if s.host.icmp.len = 0#usize then
-          if ((s.host.redirect4_src = src32) && (s.host.redirect4_dst = dst32)) &&
-              (s.host.redirect4_tos = rq.tos)
-          then true else false
-        else true
-      else false
-    have hbNew_step :
-        (if hBase.redirect4_set then do
-          let b1 ←
-            if hBase.icmp.len = 0#usize then
-              if ((hBase.redirect4_src = src32) && (hBase.redirect4_dst = dst32)) &&
-                  (hBase.redirect4_tos = rq.tos)
-              then ok hBase.redirect4_set else ok false
-            else ok hBase.redirect4_set
-          ok (hBase.icmp, b1)
-         else ok (hBase.icmp, hBase.redirect4_set)) = ok (s.host.icmp, bNew) := by
-      dsimp only [bNew, hBase]
-      cases hset : s.host.redirect4_set with
-      | false => simp
-      | true =>
-        simp only [↓reduceIte]
-        by_cases hlen0 : s.host.icmp.len = 0#usize
-        · simp only [hlen0, ↓reduceIte]
-          split_ifs <;> simp
-        · simp [hlen0]
-    obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show src32 >>> 24#i32 ⦃ r => r.val = src32.val / 2 ^ 24 ⦄ by
-      step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
-    obtain ⟨s16, hs16, _⟩ := ok_of_spec (show src32 >>> 16#i32 ⦃ r => r.val = src32.val / 2 ^ 16 ⦄ by
-      step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
-    have hredir_rel :
-        (bNew = s.host.redirect4_set) ∨
-        (s.host.redirect4_set = true ∧ bNew = false ∧ q.owed = [] ∧
-          ¬ (s.host.redirect4_src = src32 ∧ s.host.redirect4_dst = dst32 ∧ s.host.redirect4_tos = rq.tos)) := by
-      dsimp only [bNew]
-      cases hset : s.host.redirect4_set with
-      | false => exact Or.inl rfl
-      | true =>
-        simp only [↓reduceIte]
-        by_cases hlen0 : s.host.icmp.len = 0#usize
-        · simp only [hlen0, ↓reduceIte]
-          by_cases hm : (((s.host.redirect4_src = src32) && (s.host.redirect4_dst = dst32)) &&
-              (s.host.redirect4_tos = rq.tos)) = true
-          · simp [hm]
-          · right
-            have hqlen : q.owed.length = s.host.icmp.len.val := hinv.owed.frames_len
-            have hqz : q.owed = [] := List.eq_nil_of_length_eq_zero (by rw [hqlen, hlen0]; rfl)
-            refine ⟨trivial, by simp [hm], hqz, ?_⟩
-            rintro ⟨h1, h2, h3⟩; apply hm; simp [h1, h2, h3]
-        · simp [hlen0]
-    let cond : Bool :=
-      ((((s.host.v4_len = 1#usize) && (¬ bNew)) && (s.host.routes4_len = 0#usize)) &&
-        (s24 != 0#u32)) && (s16 != 43518#u32)
-    by_cases hcond : cond = true
-    · -- `cache_hop4` populates `last4 := (dst32, o)` with `bNew = false`, `v4_len = 1`, `src32 / 2^24 ≠ 0`
-      have hcond' := hcond
-      simp only [cond, Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] at hcond'
-      obtain ⟨⟨⟨⟨hv4_1, hbNew_f⟩, _⟩, hs24_ne⟩, _⟩ := hcond'
-      have hbNew_eq : bNew = false := Bool.eq_false_iff.mpr (by simpa using hbNew_f)
-      let hMid : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
-        { hBase with icmp := s.host.icmp, redirect4_set := bNew }
-      obtain ⟨o1, ho1, ho1v⟩ :=
-        ok_of_spec (next_hop4_for_at_spec mem hMid s4 hs4 hs4le hinv.routes4Empty src32 dst32 rq.tos eff
-          (IpLayerNoRoutes.ownSource4_noRoutes hinv.memLaws (h := hMid) hinv.routes4Empty _))
-      have hredir_mid : redirOf hMid = none := by simp [redirOf, hMid, hbNew_eq]
-      rw [hredir_mid, show hMid.config = c from hcfg, show s4.val.take hMid.v4_len.val = e4 from hs4eq] at ho1v
-      let host_new : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
-        { hBase with last4 := (dst32, o1), icmp := s.host.icmp,
-                     last4_until := core.num.U64.MAX, redirect4_set := bNew }
-      have hcache_ok : Host.cache_hop4 mem hBase src32 dst32 rq.tos = ok host_new := by
-        unfold Host.cache_hop4
-        rw [hbNew_step, bind_ok]
-        change (src32 >>> 24#i32 >>= fun i1 => src32 >>> 16#i32 >>= fun i2 =>
-          if (((((hBase.v4_len = 1#usize) && !bNew) && (hBase.routes4_len = 0#usize)) &&
-            (i1 != 0#u32)) && (i2 != 43518#u32)) = true then
-            Host.next_hop4_for_at mem hMid src32 dst32 rq.tos hBase.now >>= fun o =>
-              ok { hBase with last4 := (dst32, o), icmp := s.host.icmp,
-                              last4_until := core.num.U64.MAX, redirect4_set := bNew }
-          else
-            ok { hBase with last4 := (0#u32, none), icmp := s.host.icmp,
-                            last4_until := core.num.U64.MAX, redirect4_set := bNew }) = ok host_new
-        rw [hs24, bind_tc_ok, hs16, bind_tc_ok]
-        have hcond_eq : (((((hBase.v4_len = 1#usize) && !bNew) && (hBase.routes4_len = 0#usize)) &&
-            (s24 != 0#u32)) && (s16 != 43518#u32)) = true := by
-          simpa [cond, hBase, Bool.not_eq_true'] using hcond
-        rw [hcond_eq]; simp only [↓reduceIte]; rw [ho1, bind_tc_ok]
-      -- Since `v4_len = 1` and `src32 / 2^24 ≠ 0`, `e4 = [e0]` with `e0.address = src32`!
-      have he4_len : e4.length = 1 := by
-        rw [← hs4eq, List.length_take, hv4_1]
-        have h1 : (1#usize : Usize).val = 1 := rfl
-        have hs4le' : 1 ≤ s4.val.length := by
-          have := hs4le; rw [hv4_1, h1] at this; exact this
-        rw [h1]; omega
-      have hsrc_nz : src32.val / 2 ^ 24 ≠ 0 := fun e =>
-        hs24_ne (UScalar.eq_of_val_eq (by rw [hs24v, e]; rfl))
-      have hsrc_held : e4.any (fun e => e.address == src32) = true := by
-        rcases hsrc_ok with ⟨hz, _⟩ | ⟨_, hh⟩
-        · exact absurd hz hsrc_nz
-        · exact hh
-      refine ⟨sentHost host_new, {
-        wrap_eq := ?_, routes4_len := rfl, routes6_len := rfl, config := rfl, payload_max := rfl,
-        pmtu6 := rfl, path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl, link_mtu6 := rfl, pmtu4 := rfl,
-        ident4_wake := rfl, identification := identification _ rfl, acquiring4 := rfl, v4 := rfl, v4_len := rfl,
-        v6 := rfl, v6_len := rfl, groups4 := rfl, groups4_len := rfl, groups6 := rfl,
-        groups6_len := rfl, last6 := rfl, icmp := rfl, limit := rfl, limit4 := rfl, now_val := heff_ge,
-        last4 := ?_, last4_redir := ?_, redir := ?_ }⟩
-      · rw [hstep0, hne_l]; simp only [↓reduceIte]; rw [hcache_ok, bind_ok]
-        exact finish_eq host_new cache hfloor rfl rfl rfl
-      · intro d' nh' heq'
-        injection heq' with hd' hnh'
-        subst hd'; rw [ho1v] at hnh'
-        refine ⟨hbNew_eq, fun src' tos' _ hheld' => ?_⟩
-        -- Because `e4.length = 1`, both `src32` and `src'` equal the unique element's address!
-        cases he4 : e4 with
-        | nil => rw [he4] at he4_len; simp at he4_len
-        | cons e0 rest =>
-          have hrest : rest = [] := by rw [he4] at he4_len; simpa using he4_len
-          subst hrest
-          rw [he4] at hsrc_held hheld' hnh'
-          simp only [List.any_cons, List.any_nil, Bool.or_false, beq_iff_eq, decide_eq_true_eq] at hsrc_held hheld'
-          have hseq : src' = src32 := hheld'.symm.trans hsrc_held
-          subst hseq
-          -- `hop4For c e4 none` does not depend on `tos`!
-          simpa [hop4For] using hnh'
-      · intro ht; rw [show host_new.redirect4_set = false from hbNew_eq] at ht; cases ht
-      · rcases hredir_rel with hsame | ⟨hset, hbf, hqz, hnm⟩
-        · left; simp [redirOf, sentHost, host_new, hBase, hsame]
-        · right
-          exact ⟨s.host.redirect4_src, s.host.redirect4_dst, s.host.redirect4_tos, s.host.redirect4_gw,
-            by simp [redirOf, hset], by simp [redirOf, sentHost, host_new, hbf], hqz, hnm⟩
-    · -- `cache_hop4` takes the `else` branch: `last4 := (0#u32, none)`
-      let host_new : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
-        { hBase with last4 := (0#u32, none), icmp := s.host.icmp,
-                     last4_until := core.num.U64.MAX, redirect4_set := bNew }
-      have hcache_ok : Host.cache_hop4 mem hBase src32 dst32 rq.tos = ok host_new := by
-        unfold Host.cache_hop4
-        rw [hbNew_step, bind_ok]
-        change (src32 >>> 24#i32 >>= fun i1 => src32 >>> 16#i32 >>= fun i2 =>
-          if (((((hBase.v4_len = 1#usize) && !bNew) && (hBase.routes4_len = 0#usize)) &&
-            (i1 != 0#u32)) && (i2 != 43518#u32)) = true then _ else ok host_new) = ok host_new
-        rw [hs24, bind_tc_ok, hs16, bind_tc_ok]
-        have hcond_f : (((((hBase.v4_len = 1#usize) && !bNew) && (hBase.routes4_len = 0#usize)) &&
-            (s24 != 0#u32)) && (s16 != 43518#u32)) = false := by
-          have : cond = false := Bool.eq_false_iff.mpr hcond
-          simpa [cond, hBase, Bool.not_eq_true'] using this
-        rw [hcond_f]; simp only [Bool.false_eq_true, ↓reduceIte]
-      refine ⟨sentHost host_new, {
-        wrap_eq := ?_, routes4_len := rfl, routes6_len := rfl, config := rfl, payload_max := rfl,
-        pmtu6 := rfl, path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl, link_mtu6 := rfl, pmtu4 := rfl,
-        ident4_wake := rfl, identification := identification _ rfl, acquiring4 := rfl, v4 := rfl, v4_len := rfl,
-        v6 := rfl, v6_len := rfl, groups4 := rfl, groups4_len := rfl, groups6 := rfl,
-        groups6_len := rfl, last6 := rfl, icmp := rfl, limit := rfl, limit4 := rfl, now_val := heff_ge,
-        last4 := ?_, last4_redir := ?_, redir := ?_ }⟩
-      · rw [hstep0, hne_l]; simp only [↓reduceIte]; rw [hcache_ok, bind_ok]
-        exact finish_eq host_new cache hfloor rfl rfl rfl
-      · intro d' nh' heq'; cases heq'
-      · intro _; rfl
-      · rcases hredir_rel with hsame | ⟨hset, hbf, hqz, hnm⟩
-        · left; simp [redirOf, sentHost, host_new, hBase, hsame]
-        · right
-          exact ⟨s.host.redirect4_src, s.host.redirect4_dst, s.host.redirect4_tos, s.host.redirect4_gw,
-            by simp [redirOf, hset], by simp [redirOf, sentHost, host_new, hbf], hqz, hnm⟩
-  · -- `last4.1 == dst32`: `cache_hop4` does not run (`host_new = hBase`)
-    refine ⟨sentHost hBase, {
-        wrap_eq := ?_, routes4_len := rfl, routes6_len := rfl, config := rfl, payload_max := rfl,
-        pmtu6 := rfl, path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl, link_mtu6 := rfl, pmtu4 := rfl,
-        ident4_wake := rfl, identification := identification _ rfl, acquiring4 := rfl, v4 := rfl, v4_len := rfl,
-        v6 := rfl, v6_len := rfl, groups4 := rfl, groups4_len := rfl, groups6 := rfl,
-        groups6_len := rfl, last6 := rfl, icmp := rfl, limit := rfl, limit4 := rfl, now_val := heff_ge,
-        last4 := hinv.last4, last4_redir := hinv.last4Redir, redir := Or.inl rfl }⟩
-    rw [hstep0, ite_eq_right_iff.mpr (fun h => absurd h hne_l), bind_ok]
-    exact finish_eq hBase cache hfloor rfl rfl rfl
+      Wrapped4 mem c e4 s rq sa da now out out' host_new floorHeld id := by
+  obtain rfl := hinv.cfgEq
+  obtain ⟨last, until_, run, hops, identification⟩ := wrap4_writes hinv.memLaws hinv.addr4 cache hfloor hsrc_eq hdst_eq
+    (fun one => by simpa using (hsrc_ok.resolve_left fun zero => one.assigned zero.1).2) hAllocation hw
+  refine ⟨_, {
+    wrap_eq := run, routes4_len := rfl, routes6_len := rfl, config := rfl, payload_max := rfl,
+    pmtu6 := rfl, path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl, link_mtu6 := rfl, pmtu4 := rfl,
+    ident4_wake := rfl, identification := identification, acquiring4 := rfl, v4 := rfl, v4_len := rfl,
+    v6 := rfl, v6_len := rfl, groups4 := rfl, groups4_len := rfl, groups6 := rfl,
+    groups6_len := rfl, last6 := rfl, icmp := rfl, limit := rfl, limit4 := rfl,
+    now_val := ipEff_val now s.host.now, last4 := fun d nh same => ?_, last4_redir := fun redirect => ?_,
+    redir := rfl }⟩
+  · rcases hops with rfl | rfl | ⟨_, _, rfl, noRedirect, _, hop⟩
+    · exact hinv.last4 d nh same
+    · cases same
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
+      exact ⟨noRedirect, fun src tos _ own => hop src tos own⟩
+  · rcases hops with rfl | rfl | ⟨_, _, _, noRedirect, _⟩
+    · exact hinv.last4Redir redirect
+    · rfl
+    · cases redirect.symm.trans noRedirect
 
 /-- `wrap` of an IPv6 request on a host with no static routes: it writes the header into `out` and
 changes only the clock, to `eff`, and the cached first hop, to `last6_new`, which stays correct. -/

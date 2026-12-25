@@ -1,5 +1,8 @@
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveLayerOps
 import StackProofs.Top.Glue.PollInstalledRoutes
+import IpLayer.Lemmas.Expire
+import IpLayer.Effect.Ip.Wrap
 
 /-! # Installed static-route preservation for non-arrival IP operations
 
@@ -318,18 +321,6 @@ theorem ip_end_slot_keeps_installed_routes {R MB : Usize}
     | V6 => simp only [hver] at hh1; have hr := v6_timed_out_keeps_installed_routes hh1; exact hr
   · cases Library.ok_inj hh1; exact SameInstalledRoutes.refl _
 
-theorem ip_expire_key_keeps_installed_routes {R MB : Usize}
-    {ip ip' : StackEffect.StackIp R MB} {key : reasm.Key} {now : U64}
-    (he : Ip.expire_key (ipMem R MB) ip key now = ok ip') : SameInstalledRoutes ip.host ip'.host := by
-  unfold Ip.expire_key at he
-  pop he
-  split at he
-  · obtain ⟨b, -, he⟩ := Library.bind_ok_inv he
-    cases b with
-    | false => cases Library.ok_inj he; exact SameInstalledRoutes.refl _
-    | true => exact ip_end_slot_keeps_installed_routes he
-  · cases Library.ok_inj he; exact SameInstalledRoutes.refl _
-
 theorem ip_expire_keeps_installed_routes {R MB : Usize}
     {s s' : StackEffect.StackIp R MB} {now : U64}
     (h : Ip.expire (ipMem R MB) s now = ok s') : SameInstalledRoutes s.host s'.host := by
@@ -357,6 +348,14 @@ theorem ip_expire_keeps_installed_routes {R MB : Usize}
   simp only [Std.uncurry_apply_pair] at h
   cases Library.ok_inj h
   exact hLoop n1 s 0#usize _ hrun
+
+theorem ip_expire_key_keeps_installed_routes {R MB : Usize}
+    {ip ip' : StackEffect.StackIp R MB} {key : reasm.Key} {now : U64}
+    (he : Ip.expire_key (ipMem R MB) ip key now = ok ip') : SameInstalledRoutes ip.host ip'.host := by
+  rcases ip_expire_key_cases he with he | rfl | ⟨_, he⟩
+  · exact ip_expire_keeps_installed_routes he
+  · exact .refl _
+  · exact ip_end_slot_keeps_installed_routes he
 
 end HostOpsInstalledRoutes
 
@@ -481,60 +480,8 @@ theorem ip_wrap_keeps_installed_routes {R MB : Usize}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
     (h : (ipTakes R MB).LayerInst.wrap s now rq out = ok (s', out')) :
     SameInstalledRoutes s.host s'.host := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap (ipMem R MB) s now rq out = ok (s', out') at h
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at h
-  pop h; pop h
-  obtain ⟨⟨config, _⟩, chosen, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  have kept : config = s.host.config := by split at chosen <;> (cases Library.ok_inj chosen; rfl)
-  subst kept
-  cases hsrc : rq.source with
-  | V4 _ =>
-    rw [hsrc] at h
-    cases hdst : rq.destination with
-    | V6 _ => rw [hdst] at h; cases (Library.ok_pair_inj h).1; exact SameInstalledRoutes.refl _
-    | V4 _ =>
-      rw [hdst] at h; pop h; pop h
-      obtain ⟨h1, hh1, h⟩ := Library.bind_ok_inv h
-      have h1Same : SameInstalledRoutes s.host h1 := by
-        split at hh1
-        · unfold Host.cache_hop4 at hh1
-          pop2 hh1; pop hh1; pop hh1
-          split at hh1
-          · pop hh1; cases Library.ok_inj hh1; exact SameInstalledRoutes.refl _
-          · cases Library.ok_inj hh1; exact SameInstalledRoutes.refl _
-        · cases Library.ok_inj hh1; exact SameInstalledRoutes.refl _
-      obtain ⟨df, -, h⟩ := Library.bind_ok_inv h
-      cases df with
-      | Set => pop2 h; cases (Library.ok_pair_inj h).1; exact h1Same
-      | Clear =>
-        pop h
-        obtain ⟨⟨oid, _⟩, -, h⟩ := Library.bind_ok_inv h
-        simp only [Std.uncurry_apply_pair] at h
-        cases oid with
-        | none =>
-          pop h; split at h
-          · cases (Library.ok_pair_inj h).1; exact h1Same
-          · pop h; cases (Library.ok_pair_inj h).1; exact h1Same
-        | some _ => pop2 h; cases (Library.ok_pair_inj h).1; exact h1Same
-  | V6 _ =>
-    rw [hsrc] at h
-    cases hdst : rq.destination with
-    | V4 _ => rw [hdst] at h; cases (Library.ok_pair_inj h).1; exact SameInstalledRoutes.refl _
-    | V6 _ =>
-      rw [hdst] at h
-      obtain ⟨h1, hh1, h⟩ := Library.bind_ok_inv h
-      have h1Same : SameInstalledRoutes s.host h1 := by
-        split at hh1
-        · have hr := host_set_now_keeps_installed_routes hh1; exact hr
-        · cases Library.ok_inj hh1; exact SameInstalledRoutes.refl _
-      obtain ⟨⟨h2, _⟩, hw6, h⟩ := Library.bind_ok_inv h
-      simp only [Std.uncurry_apply_pair] at h
-      cases (Library.ok_pair_inj h).1
-      unfold wrap6 at hw6
-      pop hw6; pop hw6; pop hw6; pop2 hw6
-      cases (Library.ok_pair_inj hw6).1
-      exact h1Same
+  obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := IpEffect.wrap_writes h
+  exact SameInstalledRoutes.refl _
 
 theorem ip_prepare_keeps_installed_routes {R MB : Usize}
     {s s' : StackEffect.StackIp R MB} {now : U64}

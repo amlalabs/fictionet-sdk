@@ -38,27 +38,27 @@ structure EmptySixFitInterface (s : iface.InterfaceOf R MB) : Prop where
   room : 4 ≤ s.stack.ip.host.address_limits.2.val
 
 /-- IPv6's count, its limit and the MTU, as at `start`. -/
-private def SixAs (start ip : StackEffect.StackIp R MB) : Prop := SameSixFit start.host ip.host
+private def SixAs (start ip : StackEffect.StackIp R MB) : Prop := SameSixRoom start.host ip.host
 
 private theorem sixKeeper (start : StackEffect.StackIp R MB) : IpKeeper (SixAs start) where
-  arrive ran := fun held => held.trans (ip_arrive_keeps_six_fit ran)
-  unblocked ran := fun held => held.trans (ip_unblocked_keeps_six_fit ran)
-  lower_progress ran := fun held => held.trans (ip_lower_progress_keeps_six_fit ran)
-  deferred_for ran := fun held => held.trans (ip_deferred_for_keeps_six_fit ran)
-  set_acquiring4 ran := fun held => held.trans (ip_set_acquiring4_keeps_six_fit ran)
-  emit ran := fun held => held.trans (ip_emit_keeps_six_fit ran)
-  unsent ran := fun held => held.trans (ip_unsent_keeps_six_fit ran)
-  want ran := fun held => held.trans (ip_want_keeps_six_fit ran)
-  wrap ran := fun held => held.trans (ip_wrap_keeps_six_fit ran)
-  prepare ran := fun held => held.trans (ip_prepare_keeps_six_fit ran)
-  path_too_big ran := fun held => held.trans (ip_path_too_big_keeps_six_fit ran)
-  refused ran := fun held => held.trans (ip_refused_keeps_six_fit ran)
-  release ran := fun held => held.trans (ip_release_keeps_six_fit ran)
+  arrive ran := fun held => held.trans (ip_arrive_keeps_six_fit ran).room
+  unblocked ran := fun held => held.trans (ip_unblocked_keeps_six_fit ran).room
+  lower_progress ran := fun held => held.trans (ip_lower_progress_keeps_six_fit ran).room
+  deferred_for ran := fun held => held.trans (ip_deferred_for_keeps_six_fit ran).room
+  set_acquiring4 ran := fun held => held.trans (ip_set_acquiring4_keeps_six_fit ran).room
+  emit ran := fun held => held.trans (ip_emit_keeps_six_fit ran).room
+  unsent ran := fun held => held.trans (ip_unsent_keeps_six_fit ran).room
+  want ran := fun held => held.trans (ip_want_keeps_six_fit ran).room
+  wrap ran := fun held => held.trans (ip_wrap_keeps_six_fit ran).room
+  prepare ran := fun held => held.trans (ip_prepare_keeps_six_fit ran).room
+  path_too_big ran := fun held => held.trans (ip_path_too_big_keeps_six_fit ran).room
+  refused ran := fun held => held.trans (ip_refused_keeps_six_room ran)
+  release ran := fun held => held.trans (ip_release_keeps_six_room ran)
   take_failed_v6 ran := fun held => held.trans (by
     have same := ip_take_failed_v6_keeps_now ran
     exact ⟨congrArg (·.six.len) same, (congrArg tableLimits same :), congrArg (·.config.mtu) same,
       (congrArg programSet same :)⟩)
-  path_mtu_clock ran := fun held => held.trans (host_path_mtu_clock_keeps_six_fit ran)
+  path_mtu_clock ran := fun held => held.trans (host_path_mtu_clock_keeps_six_fit ran).room
 
 private theorem timed_changed {before timed : iface.InterfaceOf R MB} {timestamp eff : time.Instant}
     (ran : iface.InterfaceOf.advance_time before timestamp = ok (eff, timed)) : timed.changed = before.changed := by
@@ -77,7 +77,7 @@ private theorem poll_keeps_six {D TM UM TE UE B G C O U P Rows Addr : Type} {dri
     {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {timestamp : time.Instant}
     {answer : iface.PollResult} (applied : start.ifaceState.changed = false)
     (run : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
-      ok (answer, out.toTuple)) : SameSixFit start.ifaceState.stack.ip.host out.ifaceState.stack.ip.host := by
+      ok (answer, out.toTuple)) : SameSixRoom start.ifaceState.stack.ip.host out.ifaceState.stack.ip.host := by
   have keep := sixKeeper start.ifaceState.stack.ip
   obtain ⟨input, mid, _, _, prepared, egress, _, _, same, _⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 run
@@ -166,7 +166,7 @@ theorem polled {p : PublicProfile} {before after : p.State} (at_ : EmptySixFitIn
       ok (answer, after.toTuple)) : EmptySixFitInterface after.ifaceState := by
   obtain ⟨routes, cx, applied⟩ := poll_keeps_installed_routes at_.applied ran
   have six := poll_keeps_six at_.applied ran
-  refine ⟨applied, by rw [cx]; exact at_.context, ⟨?_, ?_⟩, at_.six.of_sameSixFit six, ?_⟩
+  refine ⟨applied, by rw [cx]; exact at_.context, ⟨?_, ?_⟩, at_.six.of_sameSixRoom six, ?_⟩
   · rw [routes.liveRoutes4_eq]; exact at_.routes.1
   · rw [routes.liveRoutes6_eq]; exact at_.routes.2
   · rw [address_limits_eq six.2.1]; exact at_.room

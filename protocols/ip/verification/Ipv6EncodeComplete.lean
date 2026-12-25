@@ -328,7 +328,7 @@ theorem sendable_of_encodes (cfg : Ipv6Config) (q : Ipv6Packet) (b : Bytes)
   case isFalse => cases hmean
   rename_i hc
   obtain ⟨h40, hfit, hver⟩ := hc
-  cases hres : (ipv6Walk cfg b).result with
+  cases hres : (ipv6Walk cfg.withIpsec b).result with
   | error es => rw [hres] at hmean; cases hmean
   | ok t =>
   rw [hres] at hmean
@@ -345,16 +345,16 @@ theorem sendable_of_encodes (cfg : Ipv6Config) (q : Ipv6Packet) (b : Bytes)
     · split at hres
       · simp at hres
       · dsimp only at hres; split at hres <;> simp at hres
-  have hW : ipv6Walk cfg b = walkChain cfg pl (v6NextHeader b) 6 true 40 (v6Payload b) base := by
+  have hW : ipv6Walk cfg.withIpsec b = walkChain cfg.withIpsec pl (v6NextHeader b) 6 true 40 (v6Payload b) base := by
     unfold ipv6Walk; rw [if_f hspecial]
   -- the reserved fields of the Fragment headers, over the payload
   have hplen : (v6Payload b).length = pl := by
     unfold v6Payload slice; simp; omega
-  have hfr : ∀ e ∈ (walkChain cfg pl (v6NextHeader b) 6 true 40 (v6Payload b) base).exts,
+  have hfr : ∀ e ∈ (walkChain cfg.withIpsec pl (v6NextHeader b) 6 true 40 (v6Payload b) base).exts,
       ∀ o m i, e.ext = .fragment o m i →
         byteAt (v6Payload b) (e.pos - 40 + 1) = 0 ∧ (be16 (v6Payload b) (e.pos - 40 + 2) / 2) % 4 = 0 := by
     intro e he o m i hext
-    obtain ⟨hp1, hp2, -⟩ := Ipv6Fragment.walkChain_fragment_ident cfg pl base _ _ _ _ _ e he o m i hext
+    obtain ⟨hp1, hp2, -⟩ := Ipv6Fragment.walkChain_fragment_ident cfg.withIpsec pl base _ _ _ _ _ e he o m i hext
     have hq := hfrag e (by simp only; rw [hW]; exact he) o m i hext
     have hv : v6Payload b = (b.drop 40).take pl := rfl
     rw [hv, Ipv6FragmentOf.byteAt_take'' _ _ _ (by omega), Ipv6Write.be16_eq,
@@ -375,7 +375,7 @@ theorem sendable_of_encodes (cfg : Ipv6Config) (q : Ipv6Packet) (b : Bytes)
     rw [← hl]
     unfold v6Payload slice
     exact (List.take_of_length_le (by simp; omega)).symm
-  have hex : (ipv6Walk cfg b).exts = entries cfg base 40 hs := by rw [hW, hwalk]
+  have hex : (ipv6Walk cfg.withIpsec b).exts = entries cfg base 40 hs := by rw [hW, hwalk]
   -- no soft error
   have hsoft : softs cfg base body 40 hs = [] := by
     apply List.eq_nil_iff_forall_not_mem.mpr

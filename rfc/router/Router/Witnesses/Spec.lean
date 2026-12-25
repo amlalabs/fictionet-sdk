@@ -117,6 +117,14 @@ theorem r3_c7_link_local_src_for_global_dst_arrival_refused
     rw [this] at hdst
     exact absurd hdst (by simp only [routerGlobal, ll0]; decide)
 
+/-- Silence about that option is not allowed: its action is `10`, and a Pointer can name octet 42. -/
+private theorem mcHbh_not_silent : ¬ Ipv6Error.AllowedReport (v6IsMulticast (v6Dst mcHbhArrival.octets))
+    (.optionUnrecognized 42 2) .silent := by
+  rintro (⟨-, _, _, same, far⟩ | hs)
+  · obtain ⟨-, rfl⟩ : 2 = _ ∧ 42 = _ := by simpa [Ipv6Error.report] using same
+    exact absurd far (by decide)
+  · cases hs
+
 /-- **Positive witness:** on a router with `inspectHopByHop = true`, a packet
 addressed to non-joined multicast group `ff0e::1234` (scope `0xE ≠ 0`) with a
 Hop-by-Hop unrecognized option `0x9F` (action `10`) satisfies `Forward6` with
@@ -134,7 +142,7 @@ theorem r3_m1_mc_hbh_param_problem_forward6 :
     rw [show r3Cfg.inspectHopByHop = true from rfl, mcHbhPkt_transitErrors]; simp, ?_⟩
   unfold HeaderReport6
   dsimp only
-  refine ⟨(fun h => by cases h), fun _ => ⟨Or.inr paramProbPkt_error6, (fun h => by cases h)⟩⟩
+  refine ⟨fun h => absurd h mcHbh_not_silent, fun _ => ⟨Or.inr paramProbPkt_error6, (fun h => by cases h)⟩⟩
 
 /-- **Negative witness 1:** silently dropping that multicast packet with
 `dec.fate = .discard .address` and no originated error is rejected by `Forward6`. -/
@@ -164,10 +172,7 @@ theorem r3_m1_mc_hbh_silent_discard_header_refused (p : Nat) (wires : List (Nat 
   rw [show r3Cfg.inspectHopByHop = true from rfl, mcHbhPkt_transitErrors] at he
   simp only [List.mem_singleton] at he
   subst he
-  have hnotSilent : ¬ Ipv6Error.AllowedReport (v6IsMulticast (v6Dst mcHbhArrival.octets))
-      (.optionUnrecognized 42 2) .silent := by
-    intro hs; cases hs
-  have hmust := hrep.2 hnotSilent
+  have hmust := hrep.2 mcHbh_not_silent
   exact hmust.2 rfl ⟨.error6 paramProbPkt, [(0, paramProbPkt)], paramProbPkt_error6,
     paramProbPkt_fits⟩
 

@@ -107,8 +107,7 @@ private theorem step_owesOwn {cfg : HostConfig} {q q' : Whole.State} {ev : Whole
     obtain ⟨rest, front, _, _, rfl⟩ := step
     exact ⟨own.tail front rfl, fun _ => List.not_mem_nil⟩
   case linkUnreachable =>
-    simp only [Whole.Step] at step
-    subst step
+    obtain ⟨_, _, rfl⟩ := step
     exact ⟨own.same rfl (List.map_subset _ fun _ member => (List.mem_filter.mp member).1), fun _ => List.not_mem_nil⟩
   case releaseHeld =>
     obtain ⟨_, _, _, _, _, _, member, _⟩ := step
@@ -197,11 +196,9 @@ private theorem ipNativeRoutedStep_owesOwn {c₀ : Config} {st st' : IpEvolvedSt
       obtain ⟨-, -, -, -, -, -, q', step, rfl⟩ := step
       exact takenStep_owesOwn (H := st.hosts c₀) step none_ own
     | routedWrap4 =>
-      obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, step⟩ := step
-      rcases step with ⟨_, ⟨transient, step, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨transient, step, rfl⟩, _, _, rfl⟩
-      all_goals
-        obtain ⟨next, up⟩ := step_owesOwn (H := st.hosts c₀) step none_ ⟨own.reasm, own.short⟩
-        exact ⟨⟨next.reasm, next.short⟩, up⟩
+      obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨transient, step, rfl⟩, rfl⟩ := step
+      obtain ⟨next, up⟩ := step_owesOwn (H := st.hosts c₀) step none_ ⟨own.reasm, own.short⟩
+      exact ⟨⟨next.reasm, next.short⟩, up⟩
     | routedWrap6 =>
       obtain ⟨_, _, _, _, rfl, _, _, _, ⟨transient, step, rfl⟩, rfl⟩ := step
       obtain ⟨next, up⟩ := step_owesOwn (H := st.hosts c₀) step none_ ⟨own.reasm, own.short⟩
@@ -335,7 +332,5 @@ theorem packet_of_long_owed {l : List IpNativeRoutedEv} {st : IpEvolvedState} {h
   obtain ⟨u, made, reads⟩ := forall₂_left_mem kept.up (List.mem_filterMap.mpr ⟨_, member, rfl⟩)
   obtain ⟨v, rfl⟩ := reads_record reads
   exact up v made
-
-#print axioms packet_of_long_owed
 
 end IpLayerTop

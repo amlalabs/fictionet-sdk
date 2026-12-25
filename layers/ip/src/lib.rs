@@ -1574,19 +1574,11 @@ impl<M: Memory> Host<M> {
 
     /// Updates the cached IPv4 next hop and its expiry bound for `destination`
     /// at `self.now`. Only caches when a single non-link-local IPv4 address is
-    /// configured with no active Redirect entry, so the cache is exact for
-    /// every valid source and TOS.
+    /// configured and no Redirect is held, so the cache is exact for every
+    /// valid source and TOS.
     #[cold]
     #[inline(never)]
     fn cache_hop4(&mut self, source: u32, destination: u32, tos: u8) {
-        if self.redirect4_set
-            && (self.icmp.len == 0)
-            && !((self.redirect4_src == source)
-                & (self.redirect4_dst == destination)
-                & (self.redirect4_tos == tos))
-        {
-            self.redirect4_set = false;
-        }
         let simple = (self.v4_len == 1)
             & !self.redirect4_set
             & (self.routes4_len == 0)
@@ -2596,13 +2588,19 @@ impl<M: Memory> Ip<M> {
 
     /// The link could not resolve `hop` (RFC 4861 section 7.2.2): the ICMP
     /// messages owed to it are dropped, so they no longer hold up the ones
-    /// behind them.
+    /// behind them. A Redirect to `hop` ends (RFC 1122 section 3.3.1.4), so
+    /// its path goes by its route again.
     #[cold]
     #[inline(never)]
     fn unreachable(&mut self, hop: Address, resolution: u64) {
         self.host.icmp.drop_to(hop);
-        if matches!(hop, Address::V6(_)) {
-            self.failed_v6 = resolution;
+        match hop {
+            Address::V4(router) => {
+                if self.host.redirect4_gw == u32::from_be_bytes(router) {
+                    self.host.redirect4_set = false;
+                }
+            }
+            Address::V6(_) => self.failed_v6 = resolution,
         }
     }
 
@@ -2627,10 +2625,15 @@ impl<M: Memory> Ip<M> {
     /// Ends the reassembly of `key` if its deadline has come by `now`, so a
     /// fragment that comes after the deadline starts a new datagram and
     /// never completes the old one (RFC 1122 section 3.3.2, RFC 8200
-    /// section 4.5).
+    /// section 4.5). When `key` has no reassembly, every one whose deadline
+    /// has come ends first, with the Time Exceeded it owes, as at a pull, so
+    /// its slot is free for the new datagram (Linux ends each at its
+    /// deadline, `ip_expire`).
     pub(crate) fn expire_key(&mut self, key: &Key, now: u64) {
         let at = self.reasm.find(key);
-        if (at < self.reasm.count) && self.reasm.expired(at, now) {
+        if at == self.reasm.count {
+            self.expire(now);
+        } else if self.reasm.expired(at, now) {
             self.end_slot(at, now);
         }
     }

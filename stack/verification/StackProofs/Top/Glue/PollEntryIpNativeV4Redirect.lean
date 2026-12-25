@@ -1,13 +1,13 @@
 import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Echo
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
-import StackProofs.Top.Glue.PollNativeRoutedFirstHop4
 import IpLayer.Lemmas.Redirect
 import IpLayer.Lemmas.V4.Base.SpecDestChoice
 import IpLayer.Lemmas.SpecFields.Deliver4
 import IpLayer.Lemmas.SpecFields.HostPaths
 import IpLayer.Lemmas.SpecFields.HostRules
 import StackProofs.Top.Glue.RedirectLowGateway
+import IpLayer.Top.Routed.StaticHop4
 
 /-! Native IPv4 Redirect handling (`native_v4_handle_redirect`) directly on
 `IpNativeEvolvedInv` with arbitrary live static routes `r4`/`r6`, preserving retained
@@ -588,7 +588,7 @@ theorem native_v4_handle_redirect
               redirect4_set := true, redirect4_gw := gw }
           let st' : HostPaths := { q.paths with routes := [⟨kq, natBytes 4 gw.val⟩] }
           let owed' : List StackBoundary.Frame := owed1.map (rerouteFrame kq (natBytes 4 gw.val))
-          have hp' : ConfiguredPaths c (redirOf h') st' := hinv.paths.configured rfl
+          have hp' : RoutedPaths c (redirOf h') st' := hinv.paths.configured rfl
           have hwire' : ∀ f ∈ owed', f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := by
             intro f' hf'; obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'
             exact ⟨by rw [rerouteFrame_bytes]; exact (hwire21 f hf).1,
@@ -646,7 +646,7 @@ theorem native_v4_handle_redirect
                   · right
                     rw [rerouteFrame_of _ _ _ hon1, frameKey_of_onPath4 hon1]
                     have hcfg0 : hostConfigWithStatic (hostOf c e4 e6 g4 g6) none none = hostOf c e4 e6 g4 g6 := rfl
-                    rw [hcfg0, ConfiguredPaths.firstHop4_iff c e4 e6 g4 g6 _ _ hp']
+                    rw [hcfg0, RoutedPaths.firstHop4_iff c e4 e6 g4 g6 _ _ hp']
                     refine ⟨back, ?_, rfl⟩
                     have hne_old : ¬ (qsrc = s.host.redirect4_src ∧ qdst = s.host.redirect4_dst ∧ qtos = s.host.redirect4_tos) := by
                       simp only [repCond, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne] at hrep_t
@@ -672,7 +672,7 @@ theorem native_v4_handle_redirect
               rw [hnibv, Nat.shiftRight_eq_div_pow]; exact h))
             refine ⟨rfl, hbon_spec.symm, hndir, ?_, legal_of_not_bcastHop4 c e4 e6 g4 g6 kq rfl gw hgw_nb,
               by rw [hhead]; exact h24, by rw [hhead, Nat.div_div_eq_div_mul]; exact h28, hfrom, hown, ?_⟩
-            · rw [hsrc_nb]; exact (firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed hinv.paths hinv.redirUsable hns sg4
+            · rw [hsrc_nb]; exact (firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed hinv.paths (redirUnicast_of_host hinv.redirGateway) hns sg4
                 (fun empty => by rcases sg4 with _ | g; · rfl
                                  · subst empty; obtain ⟨_, hm, _⟩ := hsg4; cases hm) qsrc qdst qtos _).mpr ⟨hop, hhop, rfl⟩
             · rw [hsrc_nb]; exact fun h => hself (UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) h))

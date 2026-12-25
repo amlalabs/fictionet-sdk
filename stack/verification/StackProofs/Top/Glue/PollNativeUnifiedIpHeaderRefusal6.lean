@@ -1,6 +1,6 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollNativeUnifiedIpWrap6
 import StackProofs.Top.Glue.PollAnyIpSend6Unified
+import IpLayer.Top.Routed.PathsHop
 
 /-! Recording an actual selected IPv6 header refusal on the unified relation. -/
 
@@ -35,7 +35,7 @@ private theorem firstHop6_of_routed_header
         obtain ⟨row, belongs, _⟩ := longest
         cases belongs
     subst selected
-    have first := ConfiguredPaths.firstHop6_of c e4 e6 g4 g6 none _ inv.toEvolvedV6Only.paths src dst tos
+    have first := RoutedPaths.firstHop6_of c e4 e6 g4 g6 none _ inv.toEvolvedV6Only.paths src dst tos
     change hop6Of c.gateway6 e6 dst = some hop at native
     rw [native] at first
     exact (firstHop_v6_filter_iff rfl).mp first.1
@@ -92,7 +92,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v6_quiet
   let xs : List IpEv := [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]
   have reached := atSt.of_routed_shadow_suffix (xs := xs) localRun
     (fun _ member => by obtain rfl := List.mem_singleton.mp member; exact sendEv_preservesSix)
-    atSt.inv.shadowRouted rfl rfl rfl rfl atSt.v6_entries
+    atSt.inv.shadowRouted rfl rfl rfl rfl rfl atSt.v6_entries
     (by rw [IpLayerTop.latest_append, latest_singleton_none _ _ untimed, Nat.max_zero]; exact atSt.now_eq)
     atSt.aged
     (by rw [List.flatMap_singleton, show ipNativeRoutedBelow c₀ ev = _ from readBelow]
@@ -105,6 +105,8 @@ theorem IpNativeUnifiedAt.headerRefusal_v6_quiet
         exact .cons (by simp [RfcFormIpReading.ipReading, ipSendRefusalOf_eq, reason]) .nil)
     (by rw [List.flatMap_singleton, show ipNativeRoutedDown c₀ ev = _ from readDown]
         exact .cons (by simp [RfcFormIpReading.ipReading, ipAddrOf_eq]) .nil)
+    (errorTimes4_request step (readAbove.trans rfl))
+    (.inl (unjudged_of_request (readAbove.trans rfl))) (by simp [xs])
   have timed : r.At (r.clock l now) [ev] := by
     intro e member t time
     rw [List.mem_singleton.mp member, show r.time ev = none from untimed] at time

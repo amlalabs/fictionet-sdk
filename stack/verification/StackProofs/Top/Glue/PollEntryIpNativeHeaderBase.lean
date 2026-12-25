@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollIpPrepareIdleLeaves
 import IpLayer.Top.SetNow
 
 /-! Shared native `68..65535` header and send helpers on `IpNativeEvolvedInv`:
-1. `ipv4_built_of_write_ge_68`: IPv4 datagram construction over `NativeConfigOk`
+1. `ipv4_built_of_write_ge_68`: IPv4 datagram construction over `RoutedConfigOk`
    across the full `68..65535` link MTU range;
 2. Live route-table lookup, `payload_max6` readback, `Last6Fresh` cache coherence,
    and monotonic `Host.set_now` preservation on `IpNativeEvolvedInv`;
@@ -28,12 +28,12 @@ section NativeHeaderBase
 
 variable {R MB : Usize}
 
-/-- IPv4 datagram construction over `NativeConfigOk` across the full native
+/-- IPv4 datagram construction over `RoutedConfigOk` across the full native
 `68..65535` link MTU range (`Ipv4Built` does not depend on `c.mtu`). -/
 theorem ipv4_built_of_write_ge_68
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (hok : NativeConfigOk c e4 e6 g4 g6)
+    (hok : RoutedConfigOk c e4 e6 g4 g6)
     (rq : IpSend U32 Unit) (s d : Std.Array U8 4#usize)
     (out : Slice U8) (clockMs : Nat)
     (hsrc_eq : rq.source = .V4 s) (hdst_eq : rq.destination = .V4 d)

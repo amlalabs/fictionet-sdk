@@ -105,14 +105,14 @@ theorem IpNativeUnifiedAt.wrap_v6_quiet
       · trivial
       · obtain rfl := List.mem_singleton.mp tail
         simp [ageEv, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig])
-    (shEq.symm ▸ after) six (ip_wrap_keeps_six_fit actual).2.1 (by
+    (shEq.symm ▸ after) six (ip_wrap_keeps_six_fit actual).2.1 (ip_wrap_keeps_six_fit actual).limit4_eq (by
       change redirOf (withShadowSix s' e6).host = redirOf s.host
       rw [shEq]; exact redirect)
     (by rw [shape]; rfl) (by rw [shape]; exact atSt.v6_entries) (by
       change (withShadowSix s' e6).host.now.val = _
       rw [shEq]; exact latest)
     (by change q₂.aged = (withShadowSix s' e6).host.now.val; rw [shEq, shape])
-    below above up down
+    below above up down (taken := by simp [xs])
   have freshReal : Last6Fresh r6 s' := by
     change Last6Fresh r6 (withShadowSix s' e6)
     rwa [shEq]

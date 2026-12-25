@@ -94,7 +94,8 @@ theorem ipNativeUnifiedRel_prepareAt_quiet
             by simpa [tookBelow_append, tookBelow, RfcFormIpReading.ipReading] using post.kept.below,
             by simpa [tookAbove_append, tookAbove] using post.kept.above,
             by simpa [ups_append, ups, Ev.asUp, List.filterMap_cons, List.filterMap_nil] using post.kept.up,
-            by simpa [downs_append, downs, Ev.asDown, List.filterMap_cons, List.filterMap_nil] using post.kept.down⟩ }⟩, htail'⟩
+            by simpa [downs_append, downs, Ev.asDown, List.filterMap_cons, List.filterMap_nil] using post.kept.down⟩
+          left := post.left.append_events (by simp) }⟩, htail'⟩
       exact ⟨next, [], run, ⟨reachedNext, Or.inl (fun _ member => nomatch member)⟩,
         (fun _ member => nomatch member), fun recoverable => by simpa using recoverable⟩
 
