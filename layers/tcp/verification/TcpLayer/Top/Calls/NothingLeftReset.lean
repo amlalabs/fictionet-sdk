@@ -1,14 +1,14 @@
-import TcpLayer.Lemmas.NothingLeft.PutOff
-import TcpLayer.Top.Calls.Relation
+import TcpLayer.Top.Wake.Now
+import TcpLayer.Top.Wake.PutOff
 
-/-! # Once the host has no segment left, the first reset it owes waits for the layer below
+/-! # Before the host wakes, the first reset it owes waits for the layer below
 
-RFC 9293 3.10.7.1 and 3.5.2: the resets the host owes leave in order. After a `prepare` with no segment
-the first of them, a reply or the reset of an ABORT, is one the layer below put off. -/
+RFC 9293 3.10.7.1 and 3.5.2: the resets the host owes leave in order. At a time before the wake the first of them, a
+reply or the reset of an ABORT, is one the layer below put off at the host's clock. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopJoin
+open TcpLayerTop TcpLayerTopInv TcpLayerTopJoin
 
 set_option autoImplicit false
 
@@ -16,18 +16,43 @@ namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
-  {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h h' : List LayerEvSettle}
+  {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {w : U64} {t : Nat}
 
 /-- The first reset still owed is put off: `DEFERRED_OWED` is the mark of that reset alone. -/
-theorem nothing_left_reset (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {now : U64}
-    (none_ : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
-    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') {st : OwedState}
-    (state : owedState (project (l ++ es)) = some st) {q : QueuedReply} {rest : List QueuedReply}
+theorem nothing_left_reset (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (run : (tcpTakes mem).LayerInst.wake s = ok w) (later : t < w.val) {st : OwedState}
+    (state : owedState (project l) = some st) {q : QueuedReply} {rest : List QueuedReply}
     (first : st.replies ++ st.aborts.map Prod.snd = q :: rest) :
-    Tcp.waits_below mem s' = ok true ∧ (s'.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 := by
-  obtain ⟨-, _, inv, -⟩ := rel
-  obtain ⟨-, _, inv', -⟩ := rel'
-  have put := TcpLayerNothingLeft.first_reset_put_off inv.toRel none_ inv'.toRel state first
-  exact ⟨TcpLayerLetGo.waits_of_mask fun zero => put (by rw [zero]; simp), put⟩
+    ResetPutOff s := by
+  have asleep : (tcpTakes mem).LayerInst.wake s ≠ ok 0#u64 := fun zero => by
+    rw [Library.ok_inj (run.symm.trans zero)] at later; exact absurd later (Nat.not_lt_zero _)
+  obtain ⟨-, _, inv, -⟩ := id rel
+  obtain ⟨_, same, length, -, -, aborts, -⟩ := inv.toRel.host_queue.owed_match
+  obtain rfl := Option.some.inj (state.symm.trans same)
+  have waits : s.owed_len > 0#usize := by
+    by_contra none_
+    have empty : s.owed_len.val = 0 := Nat.eq_zero_of_not_pos none_
+    have noReply : st.replies = [] := List.eq_nil_of_length_eq_zero (length.trans empty)
+    -- An abort reset stands on a CLOSED row, which the layer below never puts off.
+    cases waiting : st.aborts with
+    | nil => rw [noReply, waiting] at first; cases first
+    | cons p _ =>
+      obtain ⟨i, row, _, _, _, _, _, _, _, present, -, reset, -⟩ :=
+        aborts p.1 p.2 (by rw [waiting]; exact List.mem_cons_self)
+      have reset : row.reset ≠ conn.Reset.None := by rw [reset]; exact nofun
+      obtain ⟨_, -, rows, -, due⟩ := inv.toRel.witness
+      have closed : row.incarnation.state = .Closed := by
+        by_contra open_; exact reset (rows.live_no_reset i row present open_)
+      have free := ((rows.slot_wf i row present).closed closed).2.2
+      obtain ⟨count, counted, inside, found⟩ := id present
+      refine asleep (wake_ready_row rel counted inside found (due.pending_reset_tracked i row present reset)
+        (.inr (UScalar.eq_of_val_eq ((UScalar.val_and _ _).trans free)))
+        (.inr ⟨reset, .inr ⟨_, (owedLaw laws).as_ref s.owed, ?_⟩⟩))
+      have room := inv.toRel.clock_inv.owed_cap_pos
+      change s.owed_len.val < _
+      rw [empty]
+      exact room
+  exact ⟨by_contra fun moved => asleep (wake_deferred_clock_moved_reset mem waits moved),
+    fun free => asleep (wake_owed_reset mem waits free)⟩
 
 end TcpTop

@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Late.KeepAlive
 import TcpLayer.Lemmas.Late.Quiet
 import TcpLayer.Lemmas.Late.Resend
 import TcpLayer.Lemmas.Late.Wake
+import TcpLayer.Top.Calls.OpenNow
 
 /-! # TCP's wake comes no later than an ACK, a resend or a keep-alive is late or a connection should end
 

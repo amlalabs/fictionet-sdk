@@ -13,13 +13,6 @@ namespace TcpLayerEcnEcho
 open TcpLayerRtoWhole
 variable {Message : Type} {p : RtoProfile} {a : Agreed} {tr es : List (Entry Message)} {ends : Rat}
 
-/-- An echo of the log, the first of its window, started a hold that ends no later than `ends`, and no
-timer ran out since. -/
-def EchoHoldsUntil (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) (ends : Rat) : Prop :=
-  ∃ i x m, tr[i]? = some (.received x m) ∧ EchoAtOneSegment a (tr.take i) x ∧
-    ends ≤ (x.t : Rat) + wholeRto p a (tr.take (reactionEnd tr i)) ∧
-    ∀ k, i < k → tr[k]?.bind Entry.ecnHoldExpiry? = none
-
 /-- The hold goes on over entries that are no expiry and set off no sample next. -/
 theorem EchoHoldsUntil.append (held : EchoHoldsUntil p a tr ends)
     (noExpiry : ∀ e ∈ es, e.ecnHoldExpiry? = none)

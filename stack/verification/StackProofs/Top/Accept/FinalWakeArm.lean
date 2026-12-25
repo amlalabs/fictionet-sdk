@@ -39,6 +39,16 @@ theorem WakeArm.of_ip {s : Settings} {r : Records} {step : Step} (wake : WakeIpB
   unfold WakeArm
   cases said : step.call <;> simp only [said] at wake ⊢ <;> exact wake
 
+/-- A call that reaches no layer adds nothing to the records. -/
+theorem CallRan.adds_nothing {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {before after : p.State}
+    {call : PublicCall p before after} {m next : PublicModel p} {seen : List (PublicObservation p)}
+    {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program}
+    {r : Records} {step : Step} (c : CallRan o s n call m next seen entries calls items g r step)
+    (free : call.layerFree = true) : r.and (recordsSeen seen items) = r := by
+  obtain ⟨rfl, -⟩ := c.saw.of_free free
+  obtain rfl := no_items c.items rfl
+  exact r.and_nothing
+
 /-- The six fields, and the clause for every other call, give `PollSays`. -/
 theorem PollSays.of_arms {o : Offsets} {s : Settings} {r more : Records} {g : Program} {step : Step}
     (others : (∀ asked due, step.call ≠ .wakeAt asked due) → (∀ asked wait, step.call ≠ .wakeIn asked wait) →

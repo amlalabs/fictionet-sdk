@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.NothingLeft.AllAcked
 import TcpLayer.Lemmas.NothingLeft.OpenRow
 import TcpLayer.Lemmas.Row.Edge.Inside
 
@@ -30,44 +31,23 @@ theorem fin_owed (rows : RowsInv mem laws config key cookieKey deviceMtu s own l
     {base : UInt32} {window : Nat} (seen : peerAckWindow inc.agreed inc.proto = some (base, window))
     (room : 0 < window)
     (ahead : (maxOfferedEdge inc.agreed inc.proto).all (lt32 (sndState inc.agreed inc.proto).una) = true)
-    (noHold : row.ecn.timer_hold = false) : RowReadyOrDeferred row := by
+    (noHold : row.ecn.timer_hold = false) :
+    RowReadyOrDeferred row ∧ row.send.fin = .Queued ∧ row.send.una = row.send.max := by
   have same := active.2.2.2
-  have wf := (rows.slot_wf i row active.1).connected four
-  have := wf.iss_le_una; have := wf.una_le_next; have := wf.next_le_max
-  have sent : row.send.iss.val < row.send.max.val := by
-    by_contra unsent
-    have none_ := (same.unsent_syn_no_syns four (by omega)).1
-    rw [sndState_synAcked_false_of_ourSyns_nil inc.agreed inc.proto none_] at acked
-    cases acked
-  obtain ⟨-, una, nxt, past, -⟩ := same.snd_sync four sent
-  rw [acked] at past
-  have past := of_decide_eq_true past.symm
+  obtain ⟨past, all, held⟩ := all_acked rows active four acked idle
+  obtain ⟨-, una, -⟩ := same.snd_sync four (all ▸ past)
   have fin : row.send.fin = .Queued := by
     cases state : row.send.fin with
     | None => exact absurd state ((same.fin_called_iff four).mpr asked)
     | Queued => rfl
     | Sent at_ => rw [(same.fin_sent_iff four).1 at_ state] at noFin; cases noFin
-  have all : row.send.una = row.send.max := by
-    have bound := wf.send_room.1
-    rw [una, nxt, TcpLayerArrive.ofNat32_eq] at idle
-    exact UScalar.eq_of_val_eq (by omega)
-  have empty : row.send_buffer.len = 0#usize := by
-    have split_ := same.written_eq four
-    have start : textStart row = row.send.max.val := by unfold textStart; rw [all] at past ⊢; omega
-    unfold queued at noText
-    rw [start, max_self] at split_
-    exact UScalar.eq_of_val_eq (by change _ = 0; omega)
-  refine (due.fin_queued_ready i row inc active fin all empty noHold).resolve_right fun shut => ?_
-  have live : row.state ≠ .TimeWait := fun waits => by
-    have over := (same.state_sync four).2.2.2
-    rw [waits] at over
-    unfold ourFinAcked at over
-    rw [noFin] at over
-    cases over
+  have empty : row.send_buffer.len = 0#usize := UScalar.eq_of_val_eq (held.symm.trans noText)
+  refine ⟨(due.fin_queued_ready i row inc active fin all empty noHold).resolve_right fun shut => ?_, fin, all⟩
   unfold peerAckWindow at seen
   obtain ⟨last, set_, is⟩ := Option.map_eq_some_iff.mp seen
   have wide : last.2.2 = window := congrArg Prod.snd is
-  obtain ⟨_, best, behind⟩ := (same.edge_sync four live).edge_of_shut set_ (by rw [wide]; exact room) shut
+  obtain ⟨_, best, behind⟩ := (same.edge_sync four (not_timeWait_of_no_fin active four noFin)).edge_of_shut set_
+    (by rw [wide]; exact room) shut
   rw [best, Option.all_some, una] at ahead
   exact absurd (behind.symm.trans ahead) (by decide)
 
