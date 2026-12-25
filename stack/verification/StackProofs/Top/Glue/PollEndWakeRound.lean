@@ -1,0 +1,360 @@
+import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
+import StackProofs.Top.Glue.PollPublicPollJoinSent
+import StackProofs.Top.Glue.PollRefusedLoopRun
+import StackProofs.Top.Glue.PollRefusedRun
+import StackProofs.Effect.Time.MaxInstantMs
+
+/-! # The last round of the egress loop starts at a public state
+
+`EgressLoopAnswered.last_round`: when no step of the loop answered Full, the loop ended with a round that
+asked for no other phase, and that round started ready for a turn, at a state that some model reaches. A
+layer's proof says with `LoopKept` what it carries through the loop to that round. `EgressLoopAnswered.keeps`:
+what outlasts a Full too holds where any loop ends. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile}
+
+/-- Some model reaches the state, and the state is ready for a turn of the transports. -/
+def PublicTurnState (p : PublicProfile) (isIp : Bool) (state : p.State) : Prop :=
+  ∃ m, PublicPollAt p state m ∧ PublicAtTurn p isIp state m
+
+/-- The same between two phases, where the clock of Link may be behind. -/
+def PublicLoopState (p : PublicProfile) (isIp : Bool) (state : p.State) : Prop :=
+  ∃ m, PublicPollAt p state m ∧ PublicSynced p state m ∧ isIp = isIpMediumBool m.base.medium
+
+theorem PublicTurnState.between {isIp : Bool} {state : p.State} :
+    PublicTurnState p isIp state → PublicLoopState p isIp state
+  | ⟨m, at_, turn⟩ => ⟨m, at_, turn.synced, turn.medium⟩
+
+/-- What the pull of UDP's reports keeps, the pull after a retry keeps. -/
+private theorem pull_after_retry_keeps {At : p.State → Prop}
+    (pull : ∀ {s : p.State} {set : p.Sockets}, At s → udpPulled p.udp s = ok set → At (s.withSockets set))
+    {s : p.State} {set : p.Sockets} (held : At s) (run : pullAfterRetry p.udp s = ok set) : At (s.withSockets set) := by
+  obtain ⟨_, rfl⟩ | ⟨_, run⟩ := pullAfterRetry_pulled run
+  · exact held
+  · exact pull held run
+
+variable (laws : PublicPollStepLaws p) {now : time.Instant} {isIp udpEmpty tcpIdle : Bool}
+
+include laws
+
+omit laws in
+/-- The clock of a public state is far from the end of the times. -/
+theorem PublicPollAt.clock_early {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m) :
+    state.ifaceState.stack.last_now.val < U64.max / 2 := by
+  have most : state.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := at_.lower.maxTime
+  rw [StackTime.max_instant_ms_eq] at most
+  have : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
+  change _ ≤ 9223372036854775 at most
+  omega
+
+/-- One step below the transports. -/
+theorem PublicLoopState.lower_step {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : Stack p.R p.MB}
+    {went : iface.Went} (here : PublicLoopState p isIp ⟨s, dev, set⟩)
+    (run : iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (went, stack, dev')) :
+    PublicLoopState p isIp ⟨{ s with stack }, dev', set⟩ := by
+  obtain ⟨m, at_, synced, medium⟩ := here
+  obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, _⟩ := laws.lowerStep (before := ⟨s, dev, set⟩) run m at_
+  exact ⟨next, there, by unfold PublicSynced at *; rw [follows.base]; exact synced, by rw [follows.base]; exact medium⟩
+
+theorem PublicLoopState.lower_drain {s : p.Iface} {stack stack' : Stack p.R p.MB} {dev dev' : p.D} {set : p.Sockets}
+    {marked continues changed : Bool} (run : LowerDrain p.driver now stack dev marked stack' dev' continues changed)
+    (here : PublicLoopState p isIp ⟨{ s with stack }, dev, set⟩) :
+    PublicLoopState p isIp ⟨{ s with stack := stack' }, dev', set⟩ := by
+  induction run with
+  | idle step | retry step | blocked step => exact here.lower_step laws (s := { s with stack := _ }) step
+  | sent step _ ih => exact ih (here.lower_step laws (s := { s with stack := _ }) step)
+
+/-- A drain that goes on leaves the state ready for a turn. -/
+theorem PublicLoopState.drained {start : p.State} {stack : Stack p.R p.MB} {dev : p.D} {marked changed : Bool}
+    (run : LowerDrain p.driver now start.ifaceState.stack start.dev marked stack dev true changed)
+    (here : PublicLoopState p isIp start) :
+    PublicTurnState p isIp ⟨{ start.ifaceState with stack }, dev, start.sockets⟩ := by
+  obtain ⟨_, before, _⟩ := id here
+  obtain ⟨m, at_, synced, medium⟩ := here.lower_drain laws (s := start.ifaceState) (set := start.sockets) run
+  exact ⟨m, at_, synced, laws.drainReady before.lower.ready before.lower.maxTime run at_, medium⟩
+
+/-- The pull of UDP's reports. -/
+theorem PublicLoopState.pull {start : p.State} {set : p.Sockets} (here : PublicLoopState p isIp start)
+    (run : udpPulled p.udp start = ok set) : PublicLoopState p isIp (start.withSockets set) := by
+  obtain ⟨_, _, _, clock, pulled, rfl⟩ := udpPulled_ran run
+  obtain ⟨m, at_, synced, medium⟩ := here
+  obtain rfl := Library.ok_inj clock
+  obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, after, _⟩ := laws.udpPull pulled m at_ synced
+  exact ⟨next, there, after, by rw [follows.base]; exact medium⟩
+
+/-- Readiness for a turn is of the stack alone, so the pull keeps it. -/
+theorem PublicTurnState.pull {start : p.State} {set : p.Sockets} (here : PublicTurnState p isIp start)
+    (ready : ∀ m, PublicPollAt p (start.withSockets set) m → PublicTurnReady p (start.withSockets set) m)
+    (run : pullAfterRetry p.udp start = ok set) : PublicTurnState p isIp (start.withSockets set) := by
+  obtain ⟨m, at_, synced, medium⟩ := pull_after_retry_keeps (PublicLoopState.pull laws) here.between run
+  exact ⟨m, at_, synced, ready m at_, medium⟩
+
+omit laws in
+/-- What a round reads leaves the state ready for its turn. -/
+theorem PublicTurnState.reads {s : p.State} {set : p.Sockets} {due waits : Bool} (here : PublicTurnState p isIp s)
+    (reads : egressRoundReads udpEmpty tcpIdle p.tcp p.udp s = ok (due, waits, set)) :
+    PublicTurnState p isIp { s with sockets := set } := by
+  obtain ⟨m, at_, turn⟩ := here
+  have same : set = { s.sockets with tcp := { s.sockets.tcp with now := s.ifaceState.stack.last_now } } := by
+    unfold egressRoundReads at reads
+    obtain ⟨tick, clock, reads⟩ := Library.bind_ok_inv reads
+    obtain rfl := Library.ok_inj clock
+    obtain ⟨_, _, reads⟩ := Library.bind_ok_inv reads
+    obtain ⟨⟨udpState, _⟩, waiting, reads⟩ := Library.bind_ok_inv reads
+    simp only [Std.uncurry_apply_pair] at reads
+    have udp : udpState = s.sockets.udp := by
+      split at waiting
+      · cases Library.ok_inj waiting; rfl
+      · obtain ⟨_, _, waiting⟩ := Library.bind_ok_inv waiting
+        cases Library.ok_inj waiting; rfl
+    cases Library.ok_inj reads
+    rw [udp]
+  subst same
+  exact ⟨m, at_.tcpFacade (next := { s.sockets.tcp with now := s.ifaceState.stack.last_now }) rfl,
+    turn.synced, turn.ready, turn.medium⟩
+
+/-- One turn of the transports. -/
+theorem PublicTurnState.turn {start after : p.State} {due may changed marked : Bool} {went : iface.Went}
+    (here : PublicTurnState p isIp start)
+    (run : iface.egress.InterfaceOf.turn isIp p.driver p.tcp p.udp start.ifaceState now start.dev start.sockets
+      (due, may) changed = ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
+    PublicTurnState p isIp after := by
+  obtain ⟨m, at_, turn⟩ := here
+  obtain ⟨_, next, _, _, saw, there, _⟩ := public_turn_sent laws run at_ turn
+  exact ⟨next, saw.there, there⟩
+
+/-- A round that goes on is ready for the next one. -/
+theorem PublicTurnState.next {s next : p.State} {before after noFull : Bool} (here : PublicTurnState p isIp s)
+    (round : EgressRoundAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp s before (.next next after) noFull) :
+    PublicTurnState p isIp next := by
+  cases round with
+  | sent reads _ turn =>
+    exact (here.reads reads).turn laws (after := ⟨_, _, _⟩) turn
+  | @retryDrained _ set' _ _ _ _ _ _ st dev nextDev lastDev stack last reads _ turn step drain pulled =>
+    have turned : PublicTurnState p isIp ⟨st, dev, set'⟩ :=
+      (here.reads reads).turn laws (after := ⟨_, _, _⟩) turn
+    have stepped := turned.between.lower_step laws step
+    have ready := stepped.drained laws (start := ⟨{ st with stack }, nextDev, set'⟩) drain
+    refine ready.pull laws (fun m at_ => ?_) pulled
+    obtain ⟨_, before, _⟩ := stepped
+    rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, after, _, _, _, rfl⟩
+    · exact laws.drainReady (before := ⟨{ st with stack }, nextDev, set'⟩) before.lower.ready before.lower.maxTime drain at_
+    · exact laws.drainReady (before := ⟨{ st with stack }, nextDev, { set' with udp := after }⟩) before.lower.ready
+        before.lower.maxTime drain at_
+
+/-- A round that stops leaves a public state. -/
+theorem PublicTurnState.stop {s out : p.State} {before changed resume noFull : Bool} (here : PublicTurnState p isIp s)
+    (round : EgressRoundAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp s before (.stop out changed resume) noFull) :
+    PublicLoopState p isIp out := by
+  cases round with
+  | quiet reads => exact (here.reads reads).between
+  | nothing reads _ turn | full reads _ turn =>
+    exact ((here.reads reads).turn laws (after := ⟨_, _, _⟩) turn).between
+  | @retryIdle _ set' _ _ _ _ st dev _ _ _ reads _ turn step =>
+    have turned : PublicTurnState p isIp ⟨st, dev, set'⟩ := (here.reads reads).turn laws (after := ⟨_, _, _⟩) turn
+    exact turned.between.lower_step laws step
+  | @retryFull _ set' _ _ _ _ _ st dev _ _ reads _ turn step pulled =>
+    have turned : PublicTurnState p isIp ⟨st, dev, set'⟩ := (here.reads reads).turn laws (after := ⟨_, _, _⟩) turn
+    exact pull_after_retry_keeps (PublicLoopState.pull laws) (turned.between.lower_step laws step) pulled
+  | @retryBlocked _ set' _ _ _ _ _ _ st dev nextDev _ stack _ reads _ turn step drain pulled =>
+    have turned : PublicTurnState p isIp ⟨st, dev, set'⟩ := (here.reads reads).turn laws (after := ⟨_, _, _⟩) turn
+    exact pull_after_retry_keeps (PublicLoopState.pull laws)
+      ((turned.between.lower_step laws step).lower_drain laws (s := st) drain) pulled
+
+omit laws in
+/-- What the loop carries from round to round: `Between` holds between two phases and `Turn` where a turn of
+the transports starts. It outlasts a turn that answered Full only when `afterFull` is asked. -/
+structure LoopKept (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : time.Instant)
+    (Between Turn : p.State → Prop) (afterFull : Prop := False) : Prop where
+  lower : ∀ {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : Stack p.R p.MB} {went : iface.Went},
+    PublicLoopState p isIp ⟨s, dev, set⟩ → Between ⟨s, dev, set⟩ →
+    iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (went, stack, dev') →
+    Between ⟨{ s with stack }, dev', set⟩
+  drained : ∀ {s : p.State} {stack : Stack p.R p.MB} {dev : p.D} {marked changed : Bool},
+    PublicLoopState p isIp s → Between s →
+    LowerDrain p.driver now s.ifaceState.stack s.dev marked stack dev true changed →
+    Turn ⟨{ s.ifaceState with stack }, dev, s.sockets⟩
+  pull : ∀ {s : p.State} {set : p.Sockets}, Between s → udpPulled p.udp s = ok set → Between (s.withSockets set)
+  pullTurn : ∀ {s : p.State} {set : p.Sockets}, Turn s → udpPulled p.udp s = ok set → Turn (s.withSockets set)
+  quiet : ∀ {s : p.State} {set : p.Sockets} {due waits : Bool}, Turn s →
+    egressRoundReads udpEmpty tcpIdle p.tcp p.udp s = ok (due, waits, set) → Between { s with sockets := set }
+  turn : ∀ {s after : p.State} {set : p.Sockets} {due waits before marked : Bool} {went : iface.Went},
+    PublicTurnState p isIp { s with sockets := set } → Turn s →
+    egressRoundReads udpEmpty tcpIdle p.tcp p.udp s = ok (due, waits, set) →
+    iface.egress.InterfaceOf.turn isIp p.driver p.tcp p.udp s.ifaceState now s.dev set (due, waits) before =
+      ok (went, after.ifaceState, after.dev, after.sockets, marked) → (went = .Full → afterFull) →
+    Between after ∧ (went = .Sent → Turn after)
+
+variable {Between Turn : p.State → Prop} {afterFull : Prop}
+  (kept : LoopKept p isIp udpEmpty tcpIdle now Between Turn afterFull)
+
+omit laws in
+/-- A loop that carries nothing. -/
+theorem LoopKept.nothing : LoopKept p isIp udpEmpty tcpIdle now (fun _ => True) (fun _ => True) afterFull :=
+  ⟨fun _ _ _ => trivial, fun _ _ _ => trivial, fun _ _ => trivial, fun _ _ => trivial, fun _ _ => trivial,
+    fun _ _ _ _ _ => ⟨trivial, fun _ => trivial⟩⟩
+
+omit laws in
+/-- A round that ended the loop, with the public state it started from and what the loop carried to it. -/
+def EndedByRound (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : time.Instant) (Turn : p.State → Prop)
+    (out : p.State) : Prop :=
+  ∃ s before changed, PublicTurnState p isIp s ∧ Turn s ∧
+    EgressRoundAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp s before (.stop out changed false) true
+
+omit laws in
+/-- That round had no transport due, or a turn that answered Nothing. IP has no message to send now, and UDP,
+when it was asked for a datagram, wants no poll now. -/
+theorem EndedByRound.cases {Turn : p.State → Prop} {out : p.State} (ended : EndedByRound p isIp udpEmpty tcpIdle now Turn out) :
+    StackEffect.owesNow out.ifaceState.stack = false ∧ ∃ s set due waits, PublicTurnState p isIp s ∧ Turn s ∧
+      egressRoundReads udpEmpty tcpIdle p.tcp p.udp s = ok (due, waits, set) ∧
+      (waits = true → udpLayerWake p.udp out.sockets ≠ ok 0#u64) ∧
+      ((due || waits) = false ∧ out = { s with sockets := set } ∨ ∃ before marked,
+        iface.egress.InterfaceOf.turn isIp p.driver p.tcp p.udp s.ifaceState now s.dev set (due, waits) before =
+          ok (.Nothing, out.ifaceState, out.dev, out.sockets, marked)) := by
+  obtain ⟨s, before, _, public_, carried, round⟩ := ended
+  generalize stops : EgressAdvance.stop out _ false = answer at round
+  cases round with
+  | quiet reads idle =>
+    obtain ⟨rfl, -, owes⟩ := EgressAdvance.stop.inj stops
+    exact ⟨owes.symm, s, _, _, _, public_, carried, reads, fun asked => (idle (by simp [asked])).elim,
+      .inl ⟨by simpa using idle, rfl⟩⟩
+  | nothing reads _ turn goes =>
+    obtain ⟨rfl, -, rfl⟩ := EgressAdvance.stop.inj stops
+    obtain ⟨owes, asked⟩ := StackEffect.goesOn_false goes
+    exact ⟨owes, s, _, _, _, public_, carried, reads, asked, .inr ⟨_, _, turn⟩⟩
+  | sent | retryIdle | retryDrained => cases stops
+
+include kept
+
+private theorem drain_kept {s : p.Iface} {stack stack' : Stack p.R p.MB} {dev dev' : p.D} {set : p.Sockets}
+    {marked continues changed : Bool} (run : LowerDrain p.driver now stack dev marked stack' dev' continues changed)
+    (here : PublicLoopState p isIp ⟨{ s with stack }, dev, set⟩) (carried : Between ⟨{ s with stack }, dev, set⟩) :
+    Between ⟨{ s with stack := stack' }, dev', set⟩ := by
+  induction run with
+  | @idle stack _ _ _ _ step | @retry stack _ _ _ _ step | @blocked stack _ _ _ _ step =>
+    exact kept.lower (s := { s with stack }) here carried step
+  | @sent stack _ _ _ _ _ _ _ _ step _ ih =>
+    exact ih (here.lower_step laws (s := { s with stack }) step) (kept.lower (s := { s with stack }) here carried step)
+
+private theorem round_next {s next : p.State} {before after noFull : Bool} (here : PublicTurnState p isIp s) (carried : Turn s)
+    (round : EgressRoundAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp s before (.next next after) noFull) :
+    Turn next := by
+  cases round with
+  | sent reads _ turn =>
+    exact (kept.turn (after := ⟨_, _, _⟩) (here.reads reads) carried reads turn nofun).2 rfl
+  | @retryDrained _ set' _ _ _ _ _ _ st dev nextDev _ stack _ reads _ turn step drain pulled =>
+    have ready := here.reads reads
+    have public_ : PublicLoopState p isIp ⟨st, dev, set'⟩ := (ready.turn laws (after := ⟨_, _, _⟩) turn).between
+    have between := (kept.turn (after := ⟨st, dev, set'⟩) ready carried reads turn nofun).1
+    exact pull_after_retry_keeps kept.pullTurn (kept.drained (s := ⟨{ st with stack }, nextDev, set'⟩) (public_.lower_step laws step)
+      (kept.lower public_ between step) drain) pulled
+
+private theorem round_stop {s out : p.State} {before changed resume noFull : Bool} (full : noFull = false → afterFull)
+    (here : PublicTurnState p isIp s) (carried : Turn s)
+    (round : EgressRoundAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp s before (.stop out changed resume) noFull) :
+    Between out := by
+  cases round with
+  | quiet reads => exact kept.quiet carried reads
+  | nothing reads _ turn =>
+    exact (kept.turn (after := ⟨_, _, _⟩) (here.reads reads) carried reads turn nofun).1
+  | full reads _ turn =>
+    exact (kept.turn (after := ⟨_, _, _⟩) (here.reads reads) carried reads turn fun _ => full rfl).1
+  | @retryIdle _ set' _ _ _ _ st dev _ _ _ reads _ turn step =>
+    have ready := here.reads reads
+    exact kept.lower (ready.turn laws (after := ⟨st, dev, set'⟩) turn).between
+      (kept.turn (after := ⟨st, dev, set'⟩) ready carried reads turn nofun).1 step
+  | @retryFull _ set' _ _ _ _ _ st dev _ _ reads _ turn step pulled =>
+    have ready := here.reads reads
+    exact pull_after_retry_keeps kept.pull (kept.lower (ready.turn laws (after := ⟨st, dev, set'⟩) turn).between
+      (kept.turn (after := ⟨st, dev, set'⟩) ready carried reads turn nofun).1 step) pulled
+  | @retryBlocked _ set' _ _ _ _ _ _ st dev nextDev _ stack _ reads _ turn step drain pulled =>
+    have ready := here.reads reads
+    have public_ : PublicLoopState p isIp ⟨st, dev, set'⟩ := (ready.turn laws (after := ⟨_, _, _⟩) turn).between
+    have between := (kept.turn (after := ⟨st, dev, set'⟩) ready carried reads turn nofun).1
+    exact pull_after_retry_keeps kept.pull (drain_kept laws kept (s := st) drain (public_.lower_step laws step)
+      (kept.lower public_ between step)) pulled
+
+private theorem rounds_kept {s out : p.State} {before changed resume noFull : Bool}
+    (run : EgressRoundsAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp s before out changed resume noFull)
+    (full : noFull = false → afterFull) (here : PublicTurnState p isIp s) (carried : Turn s) :
+    PublicLoopState p isIp out ∧ Between out ∧
+      (noFull = true → resume = false → EndedByRound p isIp udpEmpty tcpIdle now Turn out) := by
+  induction run with
+  | stop done =>
+    refine ⟨here.stop laws done, round_stop laws kept full here carried done, fun none once => ?_⟩
+    subst once none
+    exact ⟨_, _, _, here, carried, done⟩
+  | next advanced _ ih =>
+    obtain ⟨out, between, last⟩ := ih (fun later => full (by simp [later])) (here.next laws advanced)
+      (round_next laws kept here carried advanced)
+    exact ⟨out, between, fun none => last (noFull_and.mpr none).2⟩
+
+private theorem phase_kept {start out : p.State} {before changed resume noFull : Bool}
+    (phase : EgressPhaseAnswered p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before out changed resume noFull)
+    (full : noFull = false → afterFull) (here : PublicLoopState p isIp start) (carried : Between start) :
+    PublicLoopState p isIp out ∧ Between out ∧
+      (noFull = true → resume = false → EndedByRound p isIp udpEmpty tcpIdle now Turn out) := by
+  cases phase with
+  | full lower => exact ⟨here.lower_drain laws lower, drain_kept laws kept lower here carried, nofun⟩
+  | ready lower turns => exact rounds_kept laws kept turns full (here.drained laws lower) (kept.drained here carried lower)
+
+private theorem resume_kept {start out : p.State} {noFull : Bool}
+    (run : EgressResumeAnswered p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start out noFull)
+    (full : noFull = false → afterFull) (here : PublicLoopState p isIp start) (carried : Between start) :
+    PublicLoopState p isIp out ∧ Between out ∧
+      (noFull = true → EndedByRound p isIp udpEmpty tcpIdle now Turn out) := by
+  induction run with
+  | stop pulled phase =>
+    obtain ⟨out, between, last⟩ := phase_kept laws kept phase full (here.pull laws pulled) (kept.pull carried pulled)
+    exact ⟨out, between, fun none => last none rfl⟩
+  | again pulled phase _ ih =>
+    obtain ⟨mid, carried, _⟩ := phase_kept laws kept phase (fun one => full (by simp [one])) (here.pull laws pulled)
+      (kept.pull carried pulled)
+    obtain ⟨out, between, last⟩ := ih (fun later => full (by simp [later])) mid carried
+    exact ⟨out, between, fun none => last (noFull_and.mpr none).2⟩
+
+omit kept in
+private theorem loop_kept {start out : p.State} {before changed noFull : Bool}
+    (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
+    (full : noFull = false → afterFull) (here : PublicLoopState p isIp start) {Between Turn : Bool → p.State → Prop}
+    (kept : ∀ tcpIdle, LoopKept p isIp udpEmpty tcpIdle now (Between tcpIdle) (Turn tcpIdle) afterFull)
+    (carried : ∀ tcpIdle, EgressQueueChoice p.tcp start udpEmpty tcpIdle → Between tcpIdle start) :
+    PublicLoopState p isIp out ∧ ∃ tcpIdle, Between tcpIdle out ∧
+      (noFull = true → EndedByRound p isIp udpEmpty tcpIdle now (Turn tcpIdle) out) := by
+  cases run with
+  | once choice phase =>
+    obtain ⟨out, between, last⟩ := phase_kept laws (kept _) phase full here (carried _ choice)
+    exact ⟨out, _, between, fun none => last none rfl⟩
+  | resumed choice phase tail =>
+    obtain ⟨mid, carried, _⟩ := phase_kept laws (kept _) phase (fun one => full (by simp [one])) here (carried _ choice)
+    obtain ⟨out, between, last⟩ := resume_kept laws (kept _) tail (fun later => full (by simp [later])) mid carried
+    exact ⟨out, _, between, fun none => last (noFull_and.mpr none).2⟩
+
+omit kept in
+/-- **The last round of a loop in which no step answered Full**, with what the loop carried to it. -/
+theorem EgressLoopAnswered.last_round {start out : p.State} {before changed noFull : Bool}
+    (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
+    (none : noFull = true) (here : PublicLoopState p isIp start) {Between Turn : Bool → p.State → Prop}
+    (kept : ∀ tcpIdle, LoopKept p isIp udpEmpty tcpIdle now (Between tcpIdle) (Turn tcpIdle))
+    (carried : ∀ tcpIdle, EgressQueueChoice p.tcp start udpEmpty tcpIdle → Between tcpIdle start) :
+    PublicLoopState p isIp out ∧ ∃ tcpIdle, EndedByRound p isIp udpEmpty tcpIdle now (Turn tcpIdle) out := by
+  obtain ⟨out, tcpIdle, _, last⟩ := loop_kept laws run (by simp [none]) here kept carried
+  exact ⟨out, tcpIdle, last none⟩
+
+omit kept in
+/-- What outlasts every step holds where the loop ends, a Full or not. -/
+theorem EgressLoopAnswered.keeps {start out : p.State} {before changed noFull : Bool}
+    (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
+    (here : PublicLoopState p isIp start) {Between Turn : Bool → p.State → Prop}
+    (kept : ∀ tcpIdle, LoopKept p isIp udpEmpty tcpIdle now (Between tcpIdle) (Turn tcpIdle) True)
+    (carried : ∀ tcpIdle, EgressQueueChoice p.tcp start udpEmpty tcpIdle → Between tcpIdle start) :
+    PublicLoopState p isIp out ∧ ∃ tcpIdle, Between tcpIdle out :=
+  (loop_kept laws run (fun _ => trivial) here kept carried).imp_right (·.imp fun _ => And.left)
+
+end StackGlue.Poll
