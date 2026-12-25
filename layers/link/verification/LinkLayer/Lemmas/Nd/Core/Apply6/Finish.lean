@@ -703,7 +703,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             case nbArpCounted =>
               exact harpf.counted
             case nbHoldEnds =>
-              exact harpf.hold_ends
+              rw [hs'_keep.neighbours, hs'_keep.now, hs'_keep.unreachable_ms]; exact inv.nb_hold_ends
             case nbArpWaiting =>
               exact harpf.waiting
             case nbArpCooldown =>

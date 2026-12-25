@@ -25,31 +25,35 @@ def ArpCounted (rows : List Neighbour) (unanswered failed4 : List (_root_.Link.B
 
 variable {rows next : List Neighbour} {unanswered failed4 unanswered' failed4' : List (_root_.Link.Bytes × Nat)}
 
-/-- It lasts where each address has no more on record than it had, and the row that counts for it stays. -/
+theorem arpAttempts_nil {hop : _root_.Link.Bytes} (none_ : ∀ e ∈ unanswered, e.1 ≠ hop) :
+    arpAttempts unanswered failed4 hop = [] :=
+  List.filter_eq_nil_iff.mpr fun e member counted => none_ e member (of_decide_eq_true counted).1
+
+/-- It lasts where each address has none on record any more, or as many as before and the row that counts them. -/
 theorem ArpCounted.kept (counted : ArpCounted rows unanswered failed4)
     (step : ∀ address : U32, arpAttempts unanswered' failed4' (bytes4 address) = [] ∨
-      (arpAttempts unanswered' failed4' (bytes4 address)).Sublist (arpAttempts unanswered failed4 (bytes4 address)) ∧
+      arpAttempts unanswered' failed4' (bytes4 address) = arpAttempts unanswered failed4 (bytes4 address) ∧
         ∀ row ∈ rows, row.kept = .Unresolved → row.address = address →
           ∃ after ∈ next, after.kept = row.kept ∧ after.address = row.address ∧ after.sent = row.sent ∧
             after.asked = row.asked) :
     ArpCounted next unanswered' failed4' := by
   intro address
-  rcases step address with none_ | ⟨fewer, stays⟩
+  rcases step address with none_ | ⟨same, stays⟩
   · exact .inl none_
-  · rcases counted address with none_ | ⟨row, member, counts⟩
-    · exact .inl (List.sublist_nil.mp (none_ ▸ fewer))
-    · obtain ⟨after, there, kept, named, sent, asked⟩ := stays row member counts.unresolved counts.named
-      exact .inr ⟨after, there, {
-        unresolved := kept.trans counts.unresolved
-        named := named.trans counts.named
-        enough := sent ▸ fewer.length_le.trans counts.enough
-        latest := fun x found => asked ▸ counts.latest x (fewer.subset found) }⟩
+  · rw [same]
+    refine (counted address).imp_right fun ⟨row, member, counts⟩ => ?_
+    obtain ⟨after, there, kept, named, sent, asked⟩ := stays row member counts.unresolved counts.named
+    exact ⟨after, there, {
+      unresolved := kept.trans counts.unresolved
+      named := named.trans counts.named
+      enough := sent ▸ counts.enough
+      latest := asked ▸ counts.latest }⟩
 
 /-- One row written: an unresolved one is written only as one that counts the same. -/
 theorem ArpCounted.set (counted : ArpCounted rows unanswered failed4) {i : Nat} {old new : Neighbour}
     (here : rows[i]? = some old) (same : old.kept = .Unresolved → new.kept = old.kept ∧ new.address = old.address ∧
       new.sent = old.sent ∧ new.asked = old.asked) : ArpCounted (rows.set i new) unanswered failed4 := by
-  refine counted.kept fun _ => .inr ⟨.refl _, fun row member unresolved _ => ?_⟩
+  refine counted.kept fun _ => .inr ⟨rfl, fun row member unresolved _ => ?_⟩
   obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
   by_cases this : j = i
   · subst this
@@ -63,5 +67,20 @@ more than `hold` after its first request, for its requests are a second apart. -
 def HoldEnds (now hold : Nat) (row : Neighbour) : Prop :=
   row.failed.until.val ≤ now + hold ∧ (LinkEffect.isPending row.kept → 0 < row.sent.val → ∀ last : U64,
     row.asked = .At last → row.failed.until.val + (row.sent.val - 1) * 1000 ≤ last.val + hold)
+
+/-- One row written with the failure its place remembers, and with no request that the row before did not count. -/
+theorem HoldEnds.set {now hold : Nat} (ends : ∀ row ∈ rows, HoldEnds now hold row) {i : Nat} {old new : Neighbour}
+    (here : rows[i]? = some old) (failed : new.failed = old.failed)
+    (same : LinkEffect.isPending new.kept → 0 < new.sent.val →
+      LinkEffect.isPending old.kept ∧ new.sent = old.sent ∧ new.asked = old.asked) :
+    ∀ row ∈ rows.set i new, HoldEnds now hold row := by
+  intro row member
+  rcases List.mem_or_eq_of_mem_set member with prior | rfl
+  · exact ends row prior
+  · obtain ⟨soon, spaced⟩ := ends old (List.mem_of_getElem? here)
+    refine ⟨failed ▸ soon, fun pending counted => ?_⟩
+    obtain ⟨was, sent, asked⟩ := same pending counted
+    rw [failed, sent, asked]
+    exact spaced was (sent ▸ counted)
 
 end LinkLayerState

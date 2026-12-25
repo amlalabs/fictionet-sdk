@@ -432,6 +432,20 @@ theorem StateInv.no_failed_of_used {c : _root_.Link.Calls.Config} {s : ArrayLink
   have found := (inv.nb_arp_cooldown used.address _ live).mpr ⟨row, inside, same, rfl⟩
   exact absurd (inv.nb_unfailed used member nonempty _ found) (Nat.not_le.mpr live)
 
+/-- The row in use for an address counts all the requests for it since its last failure on record. -/
+theorem StateInv.row_counts {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) {row : Neighbour} (member : row ∈ s.neighbours.val) (used : row.kept ≠ .Empty) :
+    arpAttempts q.arp.unanswered q.failed4 (bytes4 row.address) = [] ∨
+      RowCounts row row.address (arpAttempts q.arp.unanswered q.failed4 (bytes4 row.address)) := by
+  refine (inv.nb_arp_counted row.address).imp_right fun ⟨other, there, counts⟩ => ?_
+  obtain ⟨i, insideI, rfl⟩ := List.getElem_of_mem member
+  obtain ⟨j, insideJ, rfl⟩ := List.getElem_of_mem there
+  by_cases same : j = i
+  · subst same
+    exact counts
+  · exact absurd counts.named (inv.nb_nodup j i (by simpa using insideJ) (by simpa using insideI) same _ _
+      (List.getElem?_eq_getElem insideJ) (List.getElem?_eq_getElem insideI) (by rw [counts.unresolved]; nofun) used)
+
 /-- Taking away the failures of an address of which none is in force changes no hold. -/
 theorem StateInv.arp_cooldown_filter {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (sender : U32)

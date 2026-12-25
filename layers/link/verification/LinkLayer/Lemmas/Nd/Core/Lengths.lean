@@ -629,6 +629,7 @@ structure ArpFieldsAgree (c : _root_.Link.Calls.Config) (s' : ArrayLink)
   unresolved_wanted : ∀ row ∈ s'.neighbours.val, LinkEffect.isPending row.kept → row.want = .Yes
   attempts : ∀ row ∈ s'.neighbours.val, LinkEffect.isPending row.kept →
     row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q' row)
+  counted : ArpCounted s'.neighbours.val q'.arp.unanswered q'.failed4
   unfailed : ∀ row ∈ s'.neighbours.val, row.kept ≠ .Empty →
     ∀ expiry, (bytes4 row.address, expiry) ∈ q'.failed4 → expiry ≤ s'.now.val
   waiting : ∀ row ∈ s'.neighbours.val, LinkEffect.isPending row.kept →
@@ -647,19 +648,13 @@ theorem arp_fields_congr {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (hnow : s'.now = s.now) (hk : s'.keep_ms = s.keep_ms)
     (hf : q'.failed4 = q.failed4) (harp : q'.arp = q.arp) :
     ArpFieldsAgree c s' q' := by
-  have hhist : ∀ row, ArpFailureAttemptHistory q' row ↔ ArpFailureAttemptHistory q row := by
-    intro row; unfold ArpFailureAttemptHistory
-    constructor <;> rintro ⟨last, hb'⟩ <;> exact ⟨last, {
-      asked := hb'.asked
-      last_attempt := by simpa only [hf, harp] using hb'.last_attempt
-      sent_le := by simpa only [hf, harp] using hb'.sent_le
-      expiry_le := by simpa only [hf] using hb'.expiry_le }⟩
-  refine { broadcasts := ?_, unresolved_wanted := ?_, attempts := ?_, unfailed := ?_, waiting := ?_, cooldown := ?_ }
+  refine { broadcasts := ?_, unresolved_wanted := ?_, attempts := ?_, counted := ?_, unfailed := ?_, waiting := ?_, cooldown := ?_ }
   · unfold ArpBroadcastsAgree readArpBroadcasts; rw [hb, hbl]; exact inv.station_broadcasts
   · rw [hn]; exact inv.nb_arp_unresolved_wanted
   · rw [hn]; intro row hr hk'
     obtain ⟨h1, h2⟩ := inv.nb_arp_attempts row hr hk'
-    exact ⟨h1, fun h => ⟨(h2 h).1, (hhist row).mpr (h2 h).2⟩⟩
+    exact ⟨h1, fun h => ⟨(h2 h).1, (h2 h).2.congr (by rw [harp]) (by rw [hf])⟩⟩
+  · rw [hn, hf, harp]; exact inv.nb_arp_counted
   · rw [hn, hf, hnow]; exact inv.nb_unfailed
   · rw [hn, harp, hnow, hk]; exact inv.nb_arp_waiting
   · rw [hn, hf, hnow]; exact inv.nb_arp_cooldown
