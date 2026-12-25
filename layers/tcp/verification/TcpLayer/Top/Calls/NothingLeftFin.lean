@@ -1,4 +1,3 @@
-import TcpLayer.Lemmas.Late.Connection
 import TcpLayer.Lemmas.Late.HoldInLog
 import TcpLayer.Lemmas.Late.RowReading
 import TcpLayer.Lemmas.NothingLeft.LastFin
@@ -6,6 +5,8 @@ import TcpLayer.Lemmas.NothingLeft.Plans
 import TcpLayer.Lemmas.NothingLeft.PutOff
 import TcpLayer.Lemmas.NothingLeft.SameScale
 import TcpLayer.Lemmas.NothingLeft.Text
+import TcpLayer.Top.Calls.OpenNow
+import TcpLayer.Top.Calls.Relation
 
 /-! # Before the host wakes, a FIN that may go was put off
 
@@ -52,7 +53,7 @@ theorem nothing_left_fin (rel : TcpRel mem laws config key cookieKey deviceMtu s
     PutOff mem s nm ∨
       EchoHoldsUntil tcpEndpointConfig.rto c.agreed (entries log) ((t + 1 : Nat) : Rat) := by
   obtain ⟨-, _, inv, -⟩ := rel
-  obtain ⟨member, rfl⟩ := TcpLayerLetGo.open_now reads named now_
+  obtain ⟨member, rfl⟩ := open_now reads named now_
   rw [show proj (entries c.log) = c.proto from rfl] at live open_ idle noFin took offered ahead
   obtain ⟨own, reads₀, plus, notBefore, due⟩ := inv.witness
   have rows := plus.rows

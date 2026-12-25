@@ -1,4 +1,5 @@
 import TcpLayer.Top.Wake.Now
+import TcpLayer.Top.Wake.PutOff
 
 /-! # Before the host wakes, the first reset it owes waits for the layer below
 
@@ -22,7 +23,7 @@ theorem nothing_left_reset (rel : TcpRel mem laws config key cookieKey deviceMtu
     (run : (tcpTakes mem).LayerInst.wake s = ok w) (later : t < w.val) {st : OwedState}
     (state : owedState (project l) = some st) {q : QueuedReply} {rest : List QueuedReply}
     (first : st.replies ++ st.aborts.map Prod.snd = q :: rest) :
-    s.clock = s.deferred_at ∧ (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 := by
+    ResetPutOff s := by
   have asleep : (tcpTakes mem).LayerInst.wake s ≠ ok 0#u64 := fun zero => by
     rw [Library.ok_inj (run.symm.trans zero)] at later; exact absurd later (Nat.not_lt_zero _)
   obtain ⟨-, _, inv, -⟩ := id rel

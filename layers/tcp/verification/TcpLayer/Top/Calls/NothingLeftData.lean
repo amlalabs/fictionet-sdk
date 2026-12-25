@@ -1,5 +1,4 @@
 import TcpLayer.Lemmas.Data.Reclaim.Core.ValidTraceUntimedSnocClosed
-import TcpLayer.Lemmas.Late.Connection
 import TcpLayer.Lemmas.Late.HoldInLog
 import TcpLayer.Lemmas.Late.RowReading
 import TcpLayer.Lemmas.Late.SameStamps
@@ -9,12 +8,14 @@ import TcpLayer.Lemmas.NothingLeft.SameScale
 import TcpLayer.Lemmas.NothingLeft.SameTerms
 import TcpLayer.Lemmas.NothingLeft.Text
 import TcpLayer.Lemmas.NothingLeft.TickSpent
+import TcpLayer.Top.Calls.OpenNow
+import TcpLayer.Top.Calls.Relation
 
 /-! # Before the host wakes, text that may go was put off, or has a named reason to stay -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopJoin TcpLayerNothingLeft TcpLayerEcnEcho TcpLayerLetGo TcpLayerTopTimersTickSlot
+open TcpLayerTopInv TcpLayerTopJoin TcpLayerNothingLeft TcpLayerEcnEcho TcpLayerTopTimersTickSlot
 
 set_option autoImplicit false
 
@@ -78,7 +79,7 @@ theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookie
     (rule : RuleLets net.version c window) : PutOff mem s nm ∨ TextLeft t c := by
   have opened : 0 < window := Nat.pos_of_ne_zero fun zero => free (.inl ⟨base, by rw [offered, zero]⟩)
   obtain ⟨-, _, inv, -⟩ := rel
-  obtain ⟨member, rfl⟩ := TcpLayerLetGo.open_now reads named now_
+  obtain ⟨member, rfl⟩ := open_now reads named now_
   rw [show proj (entries c.log) = c.proto from rfl] at live open_ idle free offered took
   obtain ⟨own, reads₀, plus, notBefore, due⟩ := inv.witness
   have rows := plus.rows

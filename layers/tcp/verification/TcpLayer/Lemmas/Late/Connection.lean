@@ -18,19 +18,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
 
-/-- The connection a named record has after its last event, and its log then: all of it. -/
-theorem open_now {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
-    {cfg : EndpointConfig} {log : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
-    {cookies : Option Cookie.Tag} {nm : Nat} {c : Inc Msg} {own : List (Ev Msg)}
-    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log)
-    (now : current (cs nm) (subLog nm log).length = some (c, own)) : c ∈ cs nm ∧ own = c.log := by
-  cases last : (cs nm).getLast? with
-  | none => rw [List.getLast?_eq_none_iff.mp last] at now; cases now
-  | some z =>
-    rw [TcpLayerTopRecoverable.current_of_recReads_last (reads.1 nm named) last] at now
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj now)
-    exact ⟨List.mem_of_getLast? last, rfl⟩
-
 /-- The row of a connection whose FIN is acknowledged in some reading, and what both readings say. -/
 theorem row_after_fin {own cs : Nat → List (Inc Msg)}
     (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig

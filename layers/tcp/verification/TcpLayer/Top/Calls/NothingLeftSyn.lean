@@ -1,5 +1,5 @@
-import TcpLayer.Lemmas.Late.Connection
 import TcpLayer.Lemmas.NothingLeft.FirstSyn
+import TcpLayer.Top.Calls.OpenNow
 import TcpLayer.Top.Calls.Relation
 
 /-! # Before the host wakes, a first SYN that did not go was put off
@@ -30,7 +30,7 @@ theorem nothing_left_syn_ack (rel : TcpRel mem laws config key cookieKey deviceM
     (live : ended (proj (entries log)) = false) (asked : phase c.agreed (proj (entries log)) = .synReceived)
     (unsent : ourSyns (proj (entries log)) = []) : PutOff mem s nm := by
   obtain ⟨-, _, inv, -⟩ := rel
-  obtain ⟨member, rfl⟩ := TcpLayerLetGo.open_now reads named now_
+  obtain ⟨member, rfl⟩ := open_now reads named now_
   exact first_syn_put_off inv.toRel run later reads named member live
     (.inl fun start => by cases asked.symm.trans start) unsent
 
@@ -44,7 +44,7 @@ theorem nothing_left_dial (rel : TcpRel mem laws config key cookieKey deviceMtu 
     (live : ended (proj (entries log)) = false) (dialled : activeOpen log = true)
     (unsent : ourSyns (proj (entries log)) = []) : PutOff mem s nm := by
   obtain ⟨-, _, inv, -⟩ := rel
-  obtain ⟨member, rfl⟩ := TcpLayerLetGo.open_now reads named now_
+  obtain ⟨member, rfl⟩ := open_now reads named now_
   exact first_syn_put_off inv.toRel run later reads named member live (.inr dialled) unsent
 
 end TcpTop

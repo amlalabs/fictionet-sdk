@@ -1,6 +1,5 @@
-import TcpProtoSpec.Progress
 import TcpProtoSpec.SendStream
-import RfcFormTcpReading
+import TcpLayer.Top.Wake.EchoHold
 
 /-! # The ECN-Echo that starts a hold
 
@@ -14,22 +13,10 @@ set_option autoImplicit false
 namespace TcpLayerEcnEcho
 variable {Message : Type} {a : Agreed} {tr es : List (Entry Message)}
 
-/-- An ECN-Echo at a congestion window of one segment, with no reduction yet for its window of data. -/
-def EchoAtOne (a : Agreed) (before : List (Entry Message)) (x : Rx) : Prop :=
-  x.d.action = .process ∧ x.seg.header.flags.ece = true ∧ ecnMayMark (proj before) = true ∧
-    reducedThisWindow a before = false ∧ ∃ w, congestionNow before = some w ∧ w.cwnd ≤ w.smss
-
 /-- Without a congestion window there is no echo at one segment. -/
 theorem not_echo_of_no_window (none_ : congestionNow tr = none) {x : Rx} : ¬ EchoAtOne a tr x := by
   rintro ⟨-, -, -, -, w, now, -⟩
   exact nomatch none_.symm.trans now
-
-/-- The echo is the first of its window: since every earlier one new data went, and all that had gone
-by then is acknowledged. -/
-def EchoAtOneSegment (a : Agreed) (before : List (Entry Message)) (x : Rx) : Prop :=
-  EchoAtOne a before x ∧ ∀ j y m, before[j]? = some (.received y m) → EchoAtOne a (before.take j) y →
-    sentNew a (before.take j) < sentNew a before ∧
-      sentNew a (before.take j) ≤ ackedStreamOffset a (proj before)
 
 /-- The last reduction covers the first `sent` octets of new data. -/
 def CountedAt (a : Agreed) (tr : List (Entry Message)) (sent : Nat) : Prop :=
