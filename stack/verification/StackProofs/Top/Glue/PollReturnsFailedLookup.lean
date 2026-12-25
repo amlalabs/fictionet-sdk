@@ -40,11 +40,11 @@ variable {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
 
 /-- UDP fails the sockets that wait for the lookup, and takes one of their datagrams back. -/
 private theorem udp_failed_reads (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {n : Usize}
-    {u : Udp UM U P Rows Addr} (table : UdpTableReads mem n u) (now hop : U64) :
+    {u : Udp UM U P Rows Addr} (table : TableReads mem n u) (now hop : U64) :
     ∃ next, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem u now hop = ok next ∧
-      UdpTableReads mem n next := by
+      TableReads mem n next := by
   obtain ⟨after, read, count, run⟩ := failed_resolution_effect mem laws u now hop n table.count
-  have marked : UdpTableReads mem n { u with rows := after } := by
+  have marked : TableReads mem n { u with rows := after } := by
     refine ⟨count, fun i sock inside row => ?_, table.addresses, table.bootstrap⟩
     rw [read i inside] at row
     obtain ⟨o, old, row⟩ := Library.bind_ok_inv row

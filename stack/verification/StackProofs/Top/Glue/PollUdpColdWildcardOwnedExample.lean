@@ -168,10 +168,10 @@ theorem owned_cold_wildcard_public_poll_returns_retained
     rw [remote, size4, size6]
     change fictionet_layer_udp.fits payLen LENGTH4_MAX 1480#usize = ok true
     obtain ⟨answer, ran, hSpec⟩ := UdpLayerSend.fits_spec payLen LENGTH4_MAX 1480#usize
-      (by rw [UdpLayerSend.length4_val]; decide)
+      (by rw [UdpLayerTop.length4_max_val]; decide)
     have y : answer = true := hSpec.2 (by
       dsimp only [payLen]
-      rw [UScalar.ofNatCore_val_eq, bytes, UdpLayerSend.length4_val]
+      rw [UScalar.ofNatCore_val_eq, bytes, UdpLayerTop.length4_max_val]
       change data.length + 8 ≤ 65515 ∧ data.length + 8 ≤ 1480
       omega)
     rwa [y] at ran
