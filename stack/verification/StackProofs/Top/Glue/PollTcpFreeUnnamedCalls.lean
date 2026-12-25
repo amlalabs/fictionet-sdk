@@ -80,7 +80,7 @@ variable {p : PublicProfile} {m : PublicModel p} {one two : p.TcpTable}
 
 /-- A call that opens no row and keeps the state of every entry. -/
 theorem TcpTableLive.free_kept (live : TcpTableLive p m one) (free : TcpFreeUnnamed p.tcp one)
-    (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => False) false one two)
+    (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => False) one two)
     (kept : TcpTableKept p.tcp one two) : TcpFreeUnnamed p.tcp two :=
   free.keep p.storage.tcpEntries (live.numbers ran) kept.entries fun _ no => no.elim
 
@@ -88,7 +88,7 @@ theorem TcpTableLive.free_kept (live : TcpTableLive p m one) (free : TcpFreeUnna
 theorem TcpTableLive.free_opened (live : TcpTableLive p m one) (counted : TcpEntriesCounted p.tcp one)
     (free : TcpFreeUnnamed p.tcp one) {handle : sockets.TcpHandle} (tag : handle.tag ≠ 0#u64)
     (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu
-      (fun i => sockets.tcp.TcpSockets.row_of p.tcp one handle = ok (.Ok i)) false one two)
+      (fun i => sockets.tcp.TcpSockets.row_of p.tcp one handle = ok (.Ok i)) one two)
     (kept : TcpTableKept p.tcp one two) : TcpFreeUnnamed p.tcp two :=
   free.keep p.storage.tcpEntries (live.numbers ran) kept.entries fun _ row => counted.in_use tag row
 
@@ -117,7 +117,7 @@ theorem TcpTableLive.free_release (live : TcpTableLive p m one) (free : TcpFreeU
   rcases StackEffect.tcpSockets_release_iff.mp run with ⟨_, removed⟩ | ⟨who, _, host, _, call, last⟩
   · exact live.free_remove free removed
   have ran {called : Bool} {opens} :
-      TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu opens false one { one with host, called } :=
+      TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu opens one { one with host, called } :=
     .of_host_call (call := .Release who) ⟨nofun, nofun⟩ nofun nofun call
   have free {called : Bool} : TcpFreeUnnamed p.tcp { one with host, called } :=
     live.free_kept free ran (.same rfl rfl)

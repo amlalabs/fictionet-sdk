@@ -66,9 +66,12 @@ theorem consume_in_place_open (now : U64)
     ∃ es, OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu
       { s with clock := effNow s now, rows := back (some row') } (log ++ es)
       (h ++ [.above (.call (.inl (.ReceiveRead nm count, data))),
-        .up (.answer (.inl (.Received count, ringBytes (bufLaw laws) row.recv_buffer)))]) :=
-  let ⟨es, after, _⟩ := receive_in_place_open now related data place owned
-    (.given some_ (Nat.min_eq_left held).symm consumed rfl)
-  ⟨es, after⟩
+        .up (.answer (.inl (.Received count, ringBytes (bufLaw laws) row.recv_buffer)))]) ∧
+      (openResolutionFormWithSettle config deviceMtu key cookieKey).At
+        ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log now) es ∧
+      OnTime (openResolutionFormWithSettle config deviceMtu key cookieKey) log es
+        ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log now)
+        ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log now) :=
+  receive_in_place_open now related data place owned (.given some_ (Nat.min_eq_left held).symm consumed rfl)
 
 end TcpLayerTopJoin

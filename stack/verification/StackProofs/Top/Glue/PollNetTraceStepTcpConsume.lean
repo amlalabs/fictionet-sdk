@@ -16,7 +16,7 @@ theorem PublicCall.tcpConsume_steps {p : PublicProfile} {before : p.State} {mode
     (PublicCall.tcpConsume (p := p) (before := before) handle minted count answer next ran : PublicCall p before
     (before.withTcp next)).StepsSaw model := by
   obtain ⟨calls, named, done⟩ := public_tcp_consume_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) (timed := true) ran
+    (opens := fun _ => True) ran
   exact .tcpRan rfl reached named done
 
 #print axioms PublicCall.tcpConsume_steps

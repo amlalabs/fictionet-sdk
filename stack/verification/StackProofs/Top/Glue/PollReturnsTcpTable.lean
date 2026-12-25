@@ -226,7 +226,7 @@ private theorem PublicReached.free_kept (reached : PublicReached p before m)
   | accept _ minted _ _ _ ran => exact live.free_accept kept.ready free minted ran
   | listen _ minted _ _ _ ran => exact live.free_listen kept.ready.entries free minted ran
   | connect _ minted _ _ _ _ _ ran =>
-    have ⟨_, _, calls⟩ := public_tcp_connect_calls (laws := p.storage.tcpLayer) (timed := false) rows
+    have ⟨_, _, calls⟩ := public_tcp_connect_calls (laws := p.storage.tcpLayer) rows
       reached.lower.deviceMtu (fun _ row => row) ran
     exact live.free_opened kept.ready.entries free minted calls.ran (tcp_connect_kept entries ran).kept
   | setTcpOptions _ _ _ _ _ ran => exact live.free_set_options free ran

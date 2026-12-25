@@ -52,7 +52,6 @@ theorem public_reports_ran {before : p.State} {pulled : p.Sockets}
   rw [← host] at steps
   have tcp : PublicSyncedStep p PublicBookStill before (before.withTcp table) := fun m at_ synced => by
     obtain ⟨_, ran⟩ := steps.hostRan (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (opens := fun _ => False)
-      (timed := true)
     exact at_.tcpRan synced ran
   refine PublicSyncedStep.then .trans tcp ?_
   obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
