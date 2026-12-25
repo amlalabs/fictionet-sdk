@@ -96,7 +96,7 @@ theorem InEgress.expire {s : p.State} (live : InEgress b Holds tick s) : ∃ ip,
       InEgress b Holds tick (s.withIp ip) := by
   obtain ⟨m, base, reached, synced, holds, clock⟩ := live
   obtain ⟨ip, ended⟩ := reached.expire_returns
-  obtain ⟨next, _, follows, _, _, _, _, _, _, _, there, _⟩ := public_poll_step_laws p |>.expire ended m reached
+  obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, _⟩ := public_poll_step_laws p |>.expire ended m reached
   refine ⟨ip, ended, next, follows.base.trans base, there, ?_, holds, clock⟩
   unfold PublicSynced at synced ⊢
   rw [follows.base]; exact synced

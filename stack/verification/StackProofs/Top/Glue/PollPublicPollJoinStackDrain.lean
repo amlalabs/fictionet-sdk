@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
 import StackProofs.Top.Glue.LowerDrain
+import StackProofs.Top.Glue.LowerStepNothing
 import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollLowerStepReplay
@@ -132,28 +133,6 @@ theorem prepare_lower_none_at_call {s next : Stack R MB}
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       exact now
-
-/-- A step sends nothing only where the preparation offers nothing. -/
-theorem lower_step_nothing_prepared {D : Type} {driver : device.Device D} {s next : Stack R MB} {now : time.Instant}
-    {dev dev' : D} (run : iface.egress.InterfaceOf.lower_step driver s now dev = ok (.Nothing, next, dev')) :
-    tx.Stack.prepare_lower s = ok (none, next) := by
-  unfold iface.egress.InterfaceOf.lower_step at run
-  obtain ⟨⟨offer, after⟩, prepare, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  cases offer with
-  | none => cases Library.ok_inj run; exact prepare
-  | some step =>
-    unfold iface.egress.InterfaceOf.lower_send at run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨buffer, _⟩, _, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    cases buffer with
-    | none => cases (Library.ok_pair_inj run).1
-    | some _ =>
-      obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-      simp only [uncurry_apply_pair] at run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases (Library.ok_pair_inj run).1
 
 /-- The last step of a drain that goes on. -/
 theorem _root_.StackGlue.LowerDrain.last_step {D : Type} {driver : device.Device D} {now : time.Instant} {s next : Stack R MB}

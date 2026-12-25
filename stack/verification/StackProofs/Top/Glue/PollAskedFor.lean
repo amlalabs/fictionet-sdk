@@ -345,7 +345,7 @@ theorem LoopPoint.loop {out : p.recording.State} {now : time.Instant} {isIp udpE
           before.reached.lower.ready before.reached.lower.maxTime run cur.reached, asks⟩
       expire := fun ⟨m, cur, asks⟩ ended =>
         have ⟨next, cur', _⟩ := cur.ran ((public_poll_step_laws p.recording).expire ended m cur.reached)
-          (fun _ none_ _ here => by rw [none_] at here; cases here)
+          (fun _ none_ _ here => by rw [none_.1] at here; cases here)
           (fun _ base _ => by unfold PublicSynced; rw [base]; exact cur.synced) (.refl _)
         ⟨next, cur', asks⟩
       here := fun ⟨m, cur, _, asks⟩ => ⟨m, cur, asks⟩
