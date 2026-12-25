@@ -39,12 +39,25 @@ theorem TextSince.of_prepare (from_ : TextSince mem s nm since)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
     (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since := sorry
 
-/-- `emit`, which writes the segment `prepare` chose. -/
-theorem TextSince.of_emit (from_ : TextSince mem s nm since)
-    (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {out out' : Slice U8}
-    (run : (tcpTakes mem).LayerInst.emit s now out = ok (s', out'))
-    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
-    (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since := sorry
+/-- `emit`, which writes the segment that `prepare` chose at the same time. -/
+theorem TextSince.of_emit {s₀ : Tcp M Bf Rn Rw Ow} {chose : List TcpSettleEv} (from_ : TextSince mem s nm since)
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s₀ l h)
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    (prep : (tcpTakes mem).LayerInst.prepare s₀ now = ok (some hd, s))
+    (prepared : TcpRel mem laws config key cookieKey deviceMtu s (l ++ chose) h) {out out' : Slice U8}
+    (len : out.length = hd.len.val) (run : (tcpTakes mem).LayerInst.emit s now out = ok (s', out'))
+    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ chose ++ es) h')
+    (waited : WaitedOn config key cookieKey deviceMtu (l ++ chose) es nm) : TextSince mem s' nm since := sorry
+
+/-- `unsent`, by which the layer below refuses the segment that `prepare` chose at the same time. -/
+theorem TextSince.of_unsent {s₀ : Tcp M Bf Rn Rw Ow} {chose : List TcpSettleEv} (from_ : TextSince mem s nm since)
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s₀ l h)
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    (prep : (tcpTakes mem).LayerInst.prepare s₀ now = ok (some hd, s))
+    (prepared : TcpRel mem laws config key cookieKey deviceMtu s (l ++ chose) h)
+    {why : fictionet_interface_datagrams.SendRefusal} (run : (tcpTakes mem).LayerInst.unsent s now why = ok s')
+    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ chose ++ es) h')
+    (waited : WaitedOn config key cookieKey deviceMtu (l ++ chose) es nm) : TextSince mem s' nm since := sorry
 
 /-- `deferred`, by which the layer below puts the segment off. -/
 theorem TextSince.of_deferred (from_ : TextSince mem s nm since)
