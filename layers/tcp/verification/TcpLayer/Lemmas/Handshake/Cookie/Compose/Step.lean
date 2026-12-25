@@ -302,6 +302,8 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
       rfl rfl rfl rfl (cookieEs_ackObs y.t optUrg cv)
       (cookieEs_one y.t optUrg cv) (npo ym ctx) hawaits (seatFieldsHyp ym ctx htr)
       (by show clock.val ≤ after.clock.val; rw [F.clock_after]) clockFar
+  have timed := TcpEffect.arrive_open_general_with_timer hrun fun _ => by rw [hc, hseat]; exact rowFacts.una_iss
+  have rowNow : c'.now = after.clock := hostF.clock.trans (Eq.trans (show c.now = clock from now0) F.clock_after.symm)
   -- The host groups.
   obtain ⟨hclk', hq', hNB', hDue', logged, openFirst⟩ :=
     TcpLayerCookieInv.seated_groups (s' := final) (now := clock) (init := init) (urg := optUrg)
@@ -321,7 +323,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
           simp
         | true => simp)
       rfl rfl rfl rfl rfl rfl hs2_cnt hs2_ne hs2_at hgen
-      (by rw [hostF.clock, show c.now = clock from now0, F.clock_after])
+      (congrArg UScalar.val rowNow).le
       (by rw [show c'.state = .Established from hest]; intro h0; cases h0)
       (by rw [hostF.deferred, hseat]; exact rowFacts.notDeferred)
       (fun _ => by rw [hostF.advice, hseat]; exact rowFacts.noAdvice)
@@ -332,13 +334,13 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
         rw [h'])
       (fun n hn => hreports ▸ hrepSome n hn)
       hok
+      (rowNow ▸ TcpEffect.settled_iff.mp (timed.settled fun finite => absurd run.seatedFacts.timerPersist finite))
       (by
         rw [TcpLayerCookieHost.openInc_entries, List.append_assoc]
         refine TcpLayerLetGo.answered_of_start hclean.1 fun t member => ?_
         obtain ⟨⟩ | ⟨_, ⟨⟩ | ⟨_, ⟨⟩ | ⟨_, again⟩⟩⟩ := member
         rcases cookieEs_ackObs y.t optUrg cv _ again with h | h | h | h | h <;> simp at h)
-      ((TcpEffect.arrive_open_general_with_timer hrun fun _ => by
-          rw [hc, hseat]; exact rowFacts.una_iss).stamps.trans (by
+      (timed.stamps.trans (by
         rw [hc, hseat]; exact rowFacts.stamped))
       (TcpLayerCookieFinal.seated_window_waits run op localPort hrun hok hest hostF.deferred
         (cookieEs_ackObs y.t optUrg cv) fun e member => by

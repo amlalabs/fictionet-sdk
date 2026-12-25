@@ -477,8 +477,7 @@ theorem slotInv_denied_ack_selected
   · intro inc active finite
     have kept := persistKept finite
     have old := (h.persist_at_una inc (hback inc active)).clock_mono clock
-    exact old (by rw [← kept]; exact finite) |>.imp_right fun ⟨stamps, bound⟩ =>
-      ⟨stamps, by rw [kept]; exact bound⟩
+    exact old (by rw [← kept]; exact finite) |>.imp_right fun soon => by rw [kept]; exact soon
   · intro finite
     obtain ⟨eligible, at_, before, bound⟩ := h.idle_positive_and_eligible finite
     exact ⟨eligible, at_, before.trans nowLe, bound⟩

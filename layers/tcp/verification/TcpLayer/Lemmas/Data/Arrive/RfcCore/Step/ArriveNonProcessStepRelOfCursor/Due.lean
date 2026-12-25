@@ -59,7 +59,7 @@ theorem arrive_nonProcess_step_due
     (hprobe_ans : row'.probe_answered = row.probe_answered)
     (htimers : { row'.timers with
       persist := row.timers.persist, idle := row.timers.idle, wake := row.timers.wake } = row.timers)
-    (persisted : PersistWaited row row')
+    (persisted : PersistWaited row row') (wakes : ∀ {clock : U64}, PersistWake clock row → PersistWake clock row')
     (hreset : row'.reset = row.reset)
     (hrtt : row'.rtt = row.rtt)
     (hecn_hold : row'.ecn.timer_hold = row.ecn.timer_hold)
@@ -157,7 +157,7 @@ theorem arrive_nonProcess_step_due
         have untaken : Untaken row row' nx :=
           { state := hstate, send := hsend, cursor := cursor.imp (·.1) fun rewound => ⟨rewound.1, rewound.2.1⟩
             buffer := hsendBuf, sendCold := hscold, retrans := hretrans, resend := hresend, retransmit := hret
-            persist := persisted.le, rtt := hrtt, hold := hecn_hold, owes := howes_mono }
+            persist := persisted.le, wakes := wakes, rtt := hrtt, hold := hecn_hold, owes := howes_mono }
         have wf := hRows.slot_wf at_ row H.slot
         exact (hDue.window_waits at_ row inc was).of_untaken untaken H.match0 hmatch' hft hnot_tw wf wf' started hdef'
           (hRows.syn_una_iss_sync at_ row H.slot hft).1 ((hDue.resend_kept at_ row inc was).stamps.come hft) hnow_ge

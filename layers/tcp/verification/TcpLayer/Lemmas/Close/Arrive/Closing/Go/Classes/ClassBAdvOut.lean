@@ -287,7 +287,7 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, t_rlo, t_rhi, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses hRows H.nb H.slot H.cs_nm H.match0
       H.env hst3 hrfin hseg H.rst H.syn H.ackf hverd H.go H.run
-      (H.rel.clock_inv.row_ecn_hold_clock at_ c H.slot) hs_le
+      (H.rel.clock_inv.row_ecn_hold_clock at_ c H.slot)
   have hecn_hold_clock : EcnHoldClock c' s'.clock :=
     TcpLayerTopCloseArriveClosingGoTiming.close_go_ecn_hold_clock (bufLaw laws) (runsLaw laws) H.env
       hst3 hrfin hseg H.rst H.syn H.ackf hverd H.go H.run

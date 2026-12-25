@@ -725,9 +725,10 @@ theorem live_dataUser_step_invs
     · intro i r0 inc' hact
       have clock : s.clock.val ≤ s'.clock.val := by rw [hclk, hnow1]; exact Nat.le_max_right _ _
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
-      · unfold PersistWake
-        rw [hr_next, hr_una, hr_agreed, hr_timers]
-        exact (hnb.persist_at_una nm.row row last hact0).clock_mono clock
+      · intro finite
+        rw [hr_max, hr_una, hr_timers]
+        exact ((hnb.persist_at_una nm.row row last hact0).clock_mono clock (hr_timers ▸ finite)).imp_left (.imp_right
+          (·.mono hr_sbuf_le (by rw [hr_next, hr_una]) hr_fin fun _ _ => (congrArg UScalar.val hr_next).le.trans))
       · exact (hnb.persist_at_una i r0 inc' hact0).clock_mono clock
     · intro i r0 inc' hact htw
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩

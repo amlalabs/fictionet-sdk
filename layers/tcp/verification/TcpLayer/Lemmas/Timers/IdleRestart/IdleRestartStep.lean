@@ -259,8 +259,7 @@ theorem slotInv_after_idleRestart
           hold.persist_floor inc ha_old (by rw [← hframe.timers]; exact hf)
       persist_at_una := fun inc0 ha => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
-        simpa only [PersistWake, hframe.timers, hframe.send, hframe.agreed, hframe.now] using
-          hold.persist_at_una inc ha_old
+        exact (hold.persist_at_una inc ha_old).of_frame (by rw [hframe.timers]) hframe.send (by rw [hframe.send_buffer])
       time_wait_exact := fun inc0 ha htw => by
         rw [hframe.state] at htw
         exact (noTw htw).elim

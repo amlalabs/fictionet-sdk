@@ -176,6 +176,7 @@ theorem synRecv_nonProcess_step_plus
   obtain ⟨hRel', hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
     TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_cursor (nx := row.send.next) (hs'_ck := hs'_ck) (hs'_am := hs'_am)
       (hs'_dev := hs'_dev) (hdrop_ack := fun drop _ sent flag => hnoFlag drop sent flag) (persisted := .of_eq rfl)
+      (wakes := (·.of_frame))
       (started := fun _ _ acked => absurd (congrArg UScalar.val syn).symm acked.ne)
       hrel hR hRows hNB hDue hslot hft (by rw [hsr]; nofun) (.inl hph_ne) hcs_nm hmatch0 hact
       (.inl ⟨rfl, fun answered => ⟨ordinary answered, hreply_ack answered⟩⟩) hnc hq hxt hb hfits

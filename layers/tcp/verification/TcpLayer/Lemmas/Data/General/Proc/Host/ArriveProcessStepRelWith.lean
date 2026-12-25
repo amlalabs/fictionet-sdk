@@ -800,11 +800,14 @@ theorem arrive_process_step_rel_with
         exact hRows.reopen_saved_sync i r0 inc0 hact0 hftw
   -- 5. `NotBeforeInv`.
   have clock : s.clock.val ≤ s'.clock.val := by rw [hs'_clk]; exact Nat.le_max_right _ _
+  have was : ActiveRowInc deviceMtu mem laws s cs l at_ row inc := ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hmatch0⟩
+  have wake : PersistWake s'.clock row' :=
+    (step.persistWake (hNB.persist_at_una at_ row inc was) (hnow' ▸ clock)).clock_mono hnow'.le
   have hNB' : NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) := by
     have changed : TcpLayerTopFrameHostDue.ChangedNotBefore deviceMtu mem laws s' cs' (l ++ es) at_ row' inc' :=
       { rto_floor := fun _ => hok.rto_floor
         persist_floor := fun _ => hok.persist_floor
-        persist_at_una := fun _ => hok.persist_at_una
+        persist_at_una := fun _ => wake
         time_wait_exact := fun _ => hok.time_wait_exact
         time_wait_only := hok.time_wait_only
         user_timeout_valid := hok.user_timeout_valid
@@ -820,7 +823,6 @@ theorem arrive_process_step_rel_with
       exact ⟨_, changed⟩
   -- 6. `DueInv`.
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ es) := by
-    have was : ActiveRowInc deviceMtu mem laws s cs l at_ row inc := ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hmatch0⟩
     have changed : TcpLayerTopFrameHostDue.ChangedDue deviceMtu mem laws s' cs' (l ++ es) at_ row' inc' :=
       { owed_conn_replies := fun _ => hok.owed_conn_replies
         active_open_syn_due := fun _ => hok.active_open_syn_due

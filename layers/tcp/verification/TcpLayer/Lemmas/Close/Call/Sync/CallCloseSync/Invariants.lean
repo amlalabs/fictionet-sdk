@@ -416,7 +416,8 @@ theorem close_sync_invariants
         persist_at_una := fun j r' c hact => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, ha0⟩ | ⟨_, ha0⟩
           · have wake := (hnb.persist_at_una nm.row r inc ha0).clock_mono (after := now1) hle
-            simpa only [PersistWake, hr1_eq', conn.Conn.timers, conn.Conn.send, conn.Conn.agreed, htm_per] using wake
+            rw [hr1_eq']
+            exact fun finite => (wake (htm_per ▸ finite)).imp (fun rest => ⟨rest.1, .of_queued rfl⟩) (htm_per ▸ ·)
           · exact (hnb.persist_at_una j r' c ha0).clock_mono hle
         time_wait_exact := fun j r' c hact htw => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩

@@ -378,11 +378,10 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     unfold TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe TcpLayerTopDataGeneralGo.tailEcn
     repeat' split
     all_goals rfl
-  obtain ⟨persist, persistWake, closingFrame, -, -, configEq⟩ :=
-    go_slice_persist_wake (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+  obtain ⟨persist, closingFrame, -, -, configEq⟩ :=
+    go_slice_persist (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun
       hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
-      (hwf.connected hft).una_le_next (hwf.connected hft).next_le_max s.clock (hNB.persist_at_una at_ c inc hact)
   have frame := go_slice_ack_view (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
     hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun
     hest hrfin hgeometry hfin hverd hbytes
@@ -887,7 +886,6 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     persist_floor := fun finite => by
       exact (persist.resolve_right finite).floor (le_of_eq (by rw [k_now])) (by have := rtoRange.1; omega)
         (hNB.persist_floor at_ c inc hact) finite
-    persist_at_una := persistWake.clock_mono hclk
     time_wait_exact := fun tw => absurd tw ht'.ne_timeWait
     time_wait_only := fun inactive => by
       obtain ⟨a, b⟩ := hNB.time_wait_only at_ c hslot (by

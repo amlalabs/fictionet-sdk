@@ -671,9 +671,7 @@ theorem deferred_backoff_branch
         intro hne
         rcases hwf.timers_persist_cases with ⟨hfar, _⟩ | hsame
         · exact (hne hfar).elim
-        · rcases hS.persist_at_una inc hact0 (fun h0 => hne (hsame.trans h0)) with hnu | ⟨hst, hbd⟩
-          · exact Or.inl (by rw [hwf.send]; exact hnu)
-          · exact Or.inr ⟨by rw [hwf.agreed]; exact hst, by rw [hsame]; exact hbd⟩
+        · exact (hS.persist_at_una inc hact0).of_frame hsame hwf.send (by rw [hwf.send_buffer]) hne
       have howed : RowReadyOrDeferred row1 := Or.inl hwf.owes
       have hr2SynEq : row1.retrans.r2_syn_ms = row.retrans.r2_syn_ms := by
         rw [hwf.retrans]

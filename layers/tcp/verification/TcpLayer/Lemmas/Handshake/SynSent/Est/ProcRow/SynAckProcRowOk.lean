@@ -600,7 +600,6 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       rw [hp] at hne ⊢
       obtain ⟨t, h1, h2⟩ := hNB.persist_floor at_ row inc hact hne
       exact ⟨t, by rw [hA_now]; omega, h2⟩
-    persist_at_una := fun _ => Or.inl (UScalar.eq_of_val_eq (by rw [hA_next, hA_una]))
     time_wait_exact := fun h => by rw [hA_st] at h; cases h
     time_wait_only := fun _ => by
       obtain ⟨t1, t2⟩ := hNB.time_wait_only at_ row hslot (by simp [ClosingTimerInactive, hst])

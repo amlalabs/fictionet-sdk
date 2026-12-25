@@ -219,7 +219,7 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
   persist_floor : row'.timers.persist ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row'.now.val ∧
       min (t_arm + 1) seq.FAR.val ≤ row'.timers.persist.val
-  persist_at_una : row'.timers.persist ≠ seq.FAR → row'.send.next = row'.send.una
+  persist_at_una : PersistWake s'.clock row'
   fin_ready : row'.send.fin = conn.Fin.Queued → row'.send.una = row'.send.max →
     row'.send_buffer.len = 0#usize → RowReadyOrDeferred row'
   text_ready : TextKept row'

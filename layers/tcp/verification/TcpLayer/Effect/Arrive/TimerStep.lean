@@ -11,7 +11,8 @@ import TcpLayer.Lemmas.Timers.Waited
 An arriving segment sends nothing: SND.MAX, the row's clock and the millisecond whose octets are counted for
 Timestamps stay, and SND.UNA never goes back. The retransmission timer keeps its time and its RTO, or runs for one RTO
 from now at least. An acknowledgment of everything may leave the end of an ECN-Echo's hold on it, which may have
-passed; then SND.UNA moved and nothing is in flight.
+passed; then SND.UNA moved and nothing is in flight. The persist timer runs only with nothing in flight and for what
+waits, or for one more millisecond (`TimerView.Settled`).
 
 SND.NXT stays back at SND.UNA after a timeout, and the octet that goes into a closed window stays owed, until SND.UNA
 moves (`TimerView.Rewound`). Three steps in the middle of the receive path do not keep that by themselves: the new
@@ -95,6 +96,18 @@ def TimerView.Rewound (row : TimerView) : Prop :=
   row.sndNxt = row.una ∧ row.una.val < row.max.val ∧ row.rxt.val ≤ row.una.val ∧
     (row.una ≠ row.iss → row.window = 0#u64 ∨ row.count = 0#u8 → row.resend = .First ∨ row.len = 0#usize)
 
+/-- The persist timer runs with nothing in flight, for what waits, or runs out within a millisecond
+(`TcpLayerTopInv.PersistWake`). -/
+def TimerView.Settled (row : TimerView) : Prop :=
+  row.persist ≠ seq.FAR → (row.max = row.una ∧ row.waits) ∨ row.persist.val ≤ row.now.val + 1
+
+theorem TimerView.Settled.of_same {next row : TimerView} (settled : row.Settled) (persist : next.persist = row.persist)
+    (now : next.now = row.now) (max : next.max = row.max) (una : next.una = row.una)
+    (waits : next.waits = row.waits) : next.Settled := by
+  unfold Settled
+  rw [persist, now, max, una, waits]
+  exact settled
+
 /-- What a step of the receive path leaves of the send side: see the head of the file. -/
 structure TimerView.Runs (next row : TimerView) : Prop where
   now : next.now = row.now
@@ -106,6 +119,7 @@ structure TimerView.Runs (next row : TimerView) : Prop where
   timer : next.una.val < next.max.val ∨ next.una = row.una →
     next.due.val ≤ next.timer.val ∨ (next.timer = row.timer ∧ next.due = row.due)
   since : next.unaSince = row.unaSince ∨ next.unaSince = row.now
+  settled : row.Settled → next.Settled
 
 /-- What waits keeps waiting: a first segment stays put off, the row owes no less, its persist timer runs out no later, and the hold of an ECN-Echo
 ends no earlier. -/
@@ -171,6 +185,7 @@ theorem Runs.trans (second : last.Runs next) (first : next.Runs row) : last.Runs
   una := first.una.trans second.una
   handoff := first.handoff ∘ second.handoff
   since := second.since.elim (fun same => first.since.imp same.trans same.trans) fun now => .inr (now.trans first.now)
+  settled := second.settled ∘ first.settled
   timer runs := by
     have older := first.una
     have newer := second.una
@@ -280,8 +295,18 @@ theorem TimerKept.trans {last next row : conn.Conn B E} (second : TimerKept last
     TimerKept last row :=
   TimerView.Kept.trans second first
 
+theorem settled_iff {row : conn.Conn B E} : (timerView row).Settled ↔ TcpLayerTopInv.PersistWake row.now row :=
+  imp_congr_right fun _ => or_congr_left (and_congr_right fun _ =>
+    TcpLayerTopTimersWaits.waitsWith_iff (unsent_val row))
+
+/-- **A segment keeps the clause of the persist timer** (`NotBeforeInv.persist_at_una`). -/
+theorem TimerStep.persistWake {next row : conn.Conn B E} {clock : U64} (step : TimerStep next { row with now := next.now })
+    (wake : TcpLayerTopInv.PersistWake clock row) (later : clock.val ≤ next.now.val) :
+    TcpLayerTopInv.PersistWake next.now next :=
+  settled_iff.mp (step.settled (settled_iff.mpr (wake.clock_mono later)))
+
 /-- The row has closed, or went back to LISTEN, or to TIME-WAIT: its timers are stopped. -/
-theorem TimerKept.of_ended {next row : conn.Conn B E} (stopped : next.timers.retransmit = seq.FAR)
+theorem TimerKept.of_ended {next row : conn.Conn B E} (stopped : next.timers.retransmit = seq.FAR ∧ next.timers.persist = seq.FAR)
     (ended : ¬ Live next.state) (handoff : next.retrans.first_handoff = .Deferred → row.retrans.first_handoff = .Deferred)
     (back : (timerView row).Rewound → (timerView next).Rewound := by exact id)
     (now : next.now = row.now := by rfl) (stamps : next.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at := by rfl)
@@ -290,7 +315,8 @@ theorem TimerKept.of_ended {next row : conn.Conn B E} (stopped : next.timers.ret
     (una_since : next.retrans.una_since = row.retrans.una_since := by rfl)
     (retry_since : next.retrans.retry_since = row.retrans.retry_since := by rfl) : TimerKept next row :=
   ⟨⟨⟨now, stamps, max, iss, (congrArg UScalar.val una).ge, handoff,
-      fun _ => .inl (stopped.symm ▸ TcpLayerTopInv.le_far _ : _ ≤ next.timers.retransmit.val), .inl una_since⟩,
+      fun _ => .inl (stopped.1.symm ▸ TcpLayerTopInv.le_far _ : _ ≤ next.timers.retransmit.val), .inl una_since,
+      fun _ finite => absurd stopped.2 finite⟩,
     fun _ => back, fun moved => absurd (congrArg UScalar.val una).symm moved.ne, fun _ _ live => absurd live ended,
     fun _ _ => .inl retry_since⟩,
     fun _ => ⟨window, una_since, retry_since⟩⟩
@@ -306,7 +332,7 @@ theorem TimerStep.of_syn {next row : conn.Conn B E} (runs : TimerRuns next row) 
 
 /-- A step that writes nothing `TimerRuns` reads. -/
 macro "timer_runs" : tactic =>
-  `(tactic| exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inr ⟨rfl, rfl⟩, .inl rfl⟩)
+  `(tactic| exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inr ⟨rfl, rfl⟩, .inl rfl, id⟩)
 
 /-- The step from the row whose clock is set to the arrival's. -/
 theorem TimerStep.at_now {next row : conn.Conn B E} (step : TimerStep next row) :
@@ -347,7 +373,8 @@ theorem TimerKept.of_state {next row : conn.Conn B E} {state : conn.State} (live
 /-- `start_wait` moves the persist timer to an earlier time. -/
 theorem waitedRow_timer (row : conn.Conn B E) : TimerKept (waitedRow row) row := by
   have waited := TcpLayerTopInv.TimersWaited.of_waited row
-  exact ⟨⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inr ⟨waited.retransmit, rfl⟩, .inl rfl⟩, fun _ => id,
+  exact ⟨⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inr ⟨waited.retransmit, rfl⟩, .inl rfl,
+      fun settled => settled_iff.mpr (settled_iff.mp settled).waited⟩, fun _ => id,
     fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live =>
       ⟨live, id, id, waited.persist.le, fun on => ⟨on, (congrArg UScalar.val waited.retransmit).ge⟩, rfl, rfl⟩,
     fun _ _ => .inl rfl⟩,
@@ -377,7 +404,7 @@ theorem close_row_timer {row next : conn.Conn B E} (run : arrive.Conn.close_row 
     TimerKept next row := by
   rw [close_row_eq] at run
   obtain rfl := Library.ok_inj run
-  exact .of_ended (by unfold conn.Timers.NONE; rfl) (fun live => live.1 rfl) nofun
+  exact .of_ended (by unfold conn.Timers.NONE; exact ⟨rfl, rfl⟩) (fun live => live.1 rfl) nofun
 
 theorem passive_back_to_listen_timer {row next : conn.Conn B E}
     (run : arrive.Conn.passive_back_to_listen iR iM eR eM row = ok next) : TimerKept next row := by
@@ -386,7 +413,7 @@ theorem passive_back_to_listen_timer {row next : conn.Conn B E}
     rw [listen_again_eq] at listen
     obtain rfl := Library.ok_inj listen
     unfold TcpLayerPassiveBackToListen.abandon
-    split <;> exact .of_ended (by unfold conn.Timers.NONE; rfl) (fun live => live.2.1 rfl) nofun
+    split <;> exact .of_ended (by unfold conn.Timers.NONE; exact ⟨rfl, rfl⟩) (fun live => live.2.1 rfl) nofun
       fun old => ⟨old.1, old.2.1, old.2.2.1, fun _ _ => .inr rfl⟩
 
 theorem reset_timer {row next : conn.Conn B E} (run : arrive.Conn.reset iR iM eR eM row = ok next) :
@@ -403,7 +430,7 @@ theorem reset_timer {row next : conn.Conn B E} (run : arrive.Conn.reset iR iM eR
     refine masked.trans (.trans ?_ kept)
     rw [close_row_eq] at closed
     obtain rfl := Library.ok_inj closed
-    exact .of_ended (by unfold conn.Timers.NONE; rfl) (fun live => live.1 rfl) id
+    exact .of_ended (by unfold conn.Timers.NONE; exact ⟨rfl, rfl⟩) (fun live => live.1 rfl) id
       fun old => ⟨old.1, old.2.1, old.2.2.1, fun _ _ => .inr rfl⟩
 
 theorem enter_time_wait_timer {row next : conn.Conn B E} {now : U64}
@@ -413,6 +440,6 @@ theorem enter_time_wait_timer {row next : conn.Conn B E} {now : U64}
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain rfl := Library.ok_inj run
-  exact .of_ended (by unfold conn.Timers.NONE; rfl) (fun live => live.2.2 rfl) id
+  exact .of_ended (by unfold conn.Timers.NONE; exact ⟨rfl, rfl⟩) (fun live => live.2.2 rfl) id
 
 end TcpEffect

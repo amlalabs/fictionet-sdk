@@ -84,9 +84,8 @@ private theorem slotInv_waitedFrom {since : U64}
     rto_floor := fun inc active => h.rto_floor inc (back inc active)
     persist_floor := fun _ _ _ => ⟨since.val, past four settled.symm,
       persistFrom_later (Nat.le_trans (by decide) wf.rto_min)⟩
-    persist_at_una := fun _ _ _ => .inl (UScalar.eq_of_val_eq (by
-      have same : row.send.max.val = row.send.una.val := congrArg UScalar.val settled
-      exact Nat.le_antisymm (wf.next_le_max.trans same.le) wf.una_le_next))
+    persist_at_una := fun _ _ _ =>
+      .inl ⟨settled, (TcpLayerTopTimersWaits.waitsWith_iff (TcpEffect.unsent_val row)).mp waits⟩
     time_wait_exact := fun inc active => h.time_wait_exact inc (back inc active)
     timers_wake_eq := TcpEffect.wakeOf_val _
     owed_conn_replies := fun _ _ _ => .inl (.inl owes)

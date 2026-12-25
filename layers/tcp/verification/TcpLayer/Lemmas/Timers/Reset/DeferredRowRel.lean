@@ -593,7 +593,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           (by rw [hs1_clk]; exact hclk_le)
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact wake
-        · exact TcpLayerTopTimersChosen.deferRow_wake hRows slot hlive arm wake
+        · exact TcpLayerTopTimersChosen.deferRow_wake arm wake
       time_wait_exact := fun j r' inc ha htw => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩

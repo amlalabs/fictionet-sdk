@@ -304,7 +304,7 @@ theorem changedNotBefore_unsent_of_emit {occ : Bool}
         exact hCNB.persist_floor hact_emit armed
       persist_at_una := fun _ => by
         rw [hclk_eq]
-        exact unsentAfterSent_persistWake (hCNB.persist_at_una hact_emit)
+        exact unsentAfterSent_persistWake wf.una_le_next (hCNB.persist_at_una hact_emit)
       time_wait_exact := fun _ => hCNB.time_wait_exact hact_emit
       time_wait_only := hCNB.time_wait_only
       user_timeout_valid := hCNB.user_timeout_valid

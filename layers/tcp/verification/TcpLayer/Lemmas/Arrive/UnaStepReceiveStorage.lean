@@ -82,7 +82,7 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
       ackReceiveStorage full d = ackReceiveStorage full x ∧
       AdvanceUnaFlightPost iR iM eR eM x d ack ∧
       (d.generation.val, d.incarnation.wait_v6, d.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) ∧
-      d.incarnation.retrans.una_since = x.now := by
+      d.incarnation.retrans.una_since = x.now ∧ d.incarnation.timers.persist = x.incarnation.timers.persist := by
   let base (tracked : Bool × flight.Flight E) (sendBuf : ring.Ring B) :=
     TcpEffect.advanceUnaBase (TcpEffect.advanceUnaFlight x tracked) ack sendBuf
   have handshake {issNext : U64} {sendBuf : ring.Ring B} {tracked : Bool × flight.Flight E}
@@ -119,12 +119,12 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
         ackReceiveStorage full row = ackReceiveStorage full x ∧
         AdvanceUnaFlightPost iR iM eR eM x row ack ∧
         (row.generation.val, row.incarnation.wait_v6, row.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) ∧
-        row.incarnation.retrans.una_since = x.now := by
+        row.incarnation.retrans.una_since = x.now ∧ row.incarnation.timers.persist = x.incarnation.timers.persist := by
     obtain ⟨pending, stored⟩ := tracked
     have storedBuffer : row.send_buffer = sendBuf := frame.sendBuffer
     have flightNow : row.flight = stored := frame.flight
     have owesNow : row.owes = (if pending then true else x.owes) := frame.owes
-    refine ⟨frame.recv, frame.state, frame.receiveStorage, ?_, frame.waiter, frame.unaSince⟩
+    refine ⟨frame.recv, frame.state, frame.receiveStorage, ?_, frame.waiter, frame.unaSince, frame.persist⟩
     have iss := congrArg conn.Sending.iss frame.send
     have una := congrArg conn.Sending.una frame.send
     have max := congrArg conn.Sending.max frame.send
@@ -184,9 +184,18 @@ theorem advance_una_inner_una_since {row next : conn.Conn B E} {ack : U64}
     {stamps : Option (U32 × U32)} {eceBlock : Bool}
     (run : arrive.Conn.advance_una_inner iR iM eR eM row ack stamps eceBlock = ok next) :
     next.incarnation.retrans.una_since = row.now := by
-  obtain ⟨_, _, _, _, _, since⟩ :=
+  obtain ⟨_, _, _, _, _, since, _⟩ :=
     advance_una_inner_reads iR iM eR eM row next ack stamps eceBlock true run (fun impossible => Bool.noConfusion impossible)
   exact since
+
+/-- An acknowledgment of new data leaves the persist timer. -/
+theorem advance_una_inner_persist {row next : conn.Conn B E} {ack : U64}
+    {stamps : Option (U32 × U32)} {eceBlock : Bool}
+    (run : arrive.Conn.advance_una_inner iR iM eR eM row ack stamps eceBlock = ok next) :
+    next.incarnation.timers.persist = row.incarnation.timers.persist := by
+  obtain ⟨_, _, _, _, _, _, persist⟩ :=
+    advance_una_inner_reads iR iM eR eM row next ack stamps eceBlock true run (fun impossible => Bool.noConfusion impossible)
+  exact persist
 
 theorem advance_una_inner_flight_post (x d : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (eceBlock : Bool)

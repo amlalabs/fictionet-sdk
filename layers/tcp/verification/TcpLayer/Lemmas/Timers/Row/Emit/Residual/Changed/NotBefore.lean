@@ -208,23 +208,8 @@ theorem changedNotBefore_after_emit
         rw [harm]
         exact Nat.le_min.mpr ⟨(Nat.min_le_left _ _).trans (Nat.add_le_add_left hpd_ge _), Nat.min_le_right _ _⟩
   · -- `persist_at_una`
-    have hp := hpost.persist_eq
-    dsimp only [conn.Conn.timers, conn.Conn.send] at hne ⊢
-    left
-    by_contra hne_nu
-    have hbnd' : row'.incarnation.send.una.val ≤ row'.incarnation.send.next.val ∧
-        row'.incarnation.send.next.val ≤ row'.incarnation.send.max.val := by
-      refine ⟨?_, ?_⟩
-      · rw [hcore.send_una_eq, hcur.next_val]
-        have h1 : row.send.una.val ≤ row.send.next.val :=
-          ((hRows.slot_wf at_ row hslot).connected hft).una_le_next
-        split; exact h1; exact le_trans h1 (Nat.le_max_right _ _)
-      · rw [hcur.next_val, hcur.max_val]
-        have hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max
-        split <;> omega
-    refine hne (hp.1 (Or.inr fun hmx => hne_nu (UScalar.eq_of_val_eq ?_)))
-    have := congrArg UScalar.val hmx
-    omega
+    exact .inl ⟨not_not.mp fun flight => hne (hpost.persist_eq.1 (.inr flight)),
+      not_not.mp fun none_ => hne (hpost.persist_eq.1 (.inl none_))⟩
   · -- `time_wait_exact`
     have htw : row.state = .TimeWait := htw_iff.mp htw'
     have htw_proto : timeWait inc.agreed inc.proto = true := by

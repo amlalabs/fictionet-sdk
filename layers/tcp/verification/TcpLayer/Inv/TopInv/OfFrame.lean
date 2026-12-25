@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.OweKeepAlive
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Timers.Waits
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -812,17 +813,24 @@ theorem KaOwedDue.of_no {Bf Rn : Type} {row : conn.Conn Bf Rn}
     (h : row.keep_alive_owed = conn.KeepAlive.No) : KaOwedDue row := by
   intro ho; rw [h] at ho; cases ho
 
-/-- The persist field can also hold a retry at the next host millisecond
-when the negotiated timestamp byte budget holds back output. -/
+/-- The persist timer runs with nothing in flight, for what waits to be sent. It can also hold a retry at the next
+host millisecond, when the byte budget of the timestamps holds back output. -/
 def PersistWake {Bf Rn : Type} (clock : U64) (row : conn.Conn Bf Rn) : Prop :=
   row.timers.persist ≠ seq.FAR →
-    row.send.next = row.send.una ∨
-      (row.agreed.stamps = .On ∧ row.timers.persist.val ≤ clock.val + 1)
+    (row.send.max = row.send.una ∧ TcpLayerTopTimersWaits.Waits row) ∨ row.timers.persist.val ≤ clock.val + 1
 
 theorem PersistWake.clock_mono {Bf Rn : Type} {before after : U64} {row : conn.Conn Bf Rn}
     (wake : PersistWake before row) (clock : before.val ≤ after.val) : PersistWake after row :=
-  fun finite => (wake finite).imp_right fun ⟨stamps, bound⟩ =>
-    ⟨stamps, bound.trans (Nat.add_le_add_right clock 1)⟩
+  fun finite => (wake finite).imp_right (·.trans (Nat.add_le_add_right clock 1))
+
+/-- Frame: the row keeps its persist timer and what waits. -/
+theorem PersistWake.of_frame {Bf Rn : Type} {clock : U64} {before after : conn.Conn Bf Rn}
+    (wake : PersistWake clock before) (persist : after.timers.persist = before.timers.persist := by rfl)
+    (send : after.send = before.send := by rfl) (len : after.send_buffer.len = before.send_buffer.len := by rfl) :
+    PersistWake clock after := fun finite => by
+  rw [persist, send]
+  exact (wake (persist ▸ finite)).imp_left (.imp_right (·.of_frame len (congrArg (·.una) send)
+    (congrArg (·.next) send) (congrArg (·.fin) send)))
 
 /-- The timer that serves queued output is armed: the persist timer, or,
 while an ECN hold keeps new data back until the retransmission timer expires

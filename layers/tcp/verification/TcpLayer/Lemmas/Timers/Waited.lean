@@ -112,18 +112,22 @@ theorem later (waited : PersistWaited before after) {clock : Nat} (ahead : clock
   · have far : before.timers.persist.val ≤ seq.FAR.val := by rw [seq.FAR_val_max]; scalar_tac
     exact Nat.lt_of_lt_of_le (Nat.lt_min.mpr ⟨Nat.lt_succ_of_le now, Nat.lt_of_lt_of_le ahead far⟩) (later rto)
 
-/-- The persist timer runs from SND.UNA (`NotBeforeInv.persist_at_una`): the case where the timer moved is
-the step's own, the other the caller's. -/
-theorem wake {clock : U64} (waited : PersistWaited before after)
-    (low : after.send.una.val ≤ after.send.next.val) (high : after.send.next.val ≤ after.send.max.val)
-    (kept : after.timers.persist = before.timers.persist → PersistWake clock after) : PersistWake clock after := by
-  rcases waited with same | ⟨-, -, settled, -⟩
-  · exact kept same
-  · intro _
-    have top : after.send.max.val = after.send.una.val := congrArg UScalar.val settled
-    exact .inl (UScalar.eq_of_val_eq (by omega))
-
 end PersistWaited
+
+/-- `wait_from` starts the persist timer only for what waits with nothing in flight (`NotBeforeInv.persist_at_una`). -/
+theorem PersistWake.waitedFrom {clock : U64} {row : conn.Conn B E} (wake : PersistWake clock row) (since : U64) :
+    PersistWake clock (TcpEffect.waitedFrom row since) := by
+  rcases TcpEffect.waitTimersFrom_cases row since with same | ⟨idle, -, waits, -⟩
+  · exact wake.of_frame (congrArg (·.persist) same)
+  · exact fun _ => .inl ⟨idle, (TcpLayerTopTimersWaits.waitsWith_iff (TcpEffect.unsent_val row)).mp waits⟩
+
+/-- `start_wait`. -/
+theorem PersistWake.waited {clock : U64} {row : conn.Conn B E} (wake : PersistWake clock row) :
+    PersistWake clock (TcpEffect.waitedRow row) := by
+  unfold TcpEffect.waitedRow TcpEffect.waitTimers
+  split
+  · exact wake.waitedFrom row.now
+  · exact wake
 
 /-- From `before` to `after` no timer moves but the persist timer (`PersistWaited`), and the wake time is settled
 again when it did. -/

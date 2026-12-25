@@ -106,6 +106,10 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
     rw [show slotRecordId i seated = slotRecordId i row by simp [slotRecordId, hEq]]
     exact rmi_seat_syn_iss ha.2.2 trace.1 trace.events_ok
       hState hUnaIss hMaxIss hStartLo hStartHi hNow hRed (hNoRed inc ha.2.1) (hUrg inc) hPassive hEq
+  have finUnsent : ∀ inc, ActiveAt deviceMtu laws cs l i row inc → ∀ at', row.send.fin = .Sent at' → False := by
+    intro inc ha
+    obtain ⟨_, _, _, trace⟩ := (reads.1 _ ha.2.2.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? ha.2.1)
+    exact fin_not_sent_of_pre_sync ha.2.2 trace.events_ok hState hMaxIss
   have rd : RowReadyOrDeferred seated := Or.inl (by rw [hEq]; exact hOwes)
   have hSack : TcpLayerSackInv.SackBoardInv (runsLaw laws) seated := by
     have hS := h.slot_wf.sack_board
@@ -173,7 +177,9 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
       reopen_saved_sync := ?_
       rto_floor := ?_
       persist_floor := ?_
-      persist_at_una := fun _ _ _ => Or.inl rfl
+      persist_at_una := fun inc ha finite => (h.persist_at_una inc (hback inc ha) finite).imp
+        (fun rest => ⟨rfl, rest.2.mono le_rfl (Nat.sub_self start.val ▸ Nat.zero_le _) rfl fun at_ sent =>
+          (finUnsent inc (hback inc ha) at_ sent).elim⟩) (·.trans (Nat.add_le_add_right hClk 1))
       time_wait_exact := fun _ _ htw => by rcases hState with hs | hs <;> rw [hs] at htw <;> cases htw
       user_timeout_valid := fun hne => by
         obtain ⟨u1, u2, u3⟩ := h.user_timeout_valid hne
@@ -228,9 +234,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
       inc, last, matched, generation⟩ := bounds ft
     have hact : ActiveAt deviceMtu laws cs l i row inc :=
       ⟨TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four, last, matched⟩
-    have hmem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? last
-    obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
-    have hfinNotSent := fin_not_sent_of_pre_sync matched trace.events_ok hState hMaxIss
+    have hfinNotSent := finUnsent inc hact
     refine ⟨hStartLo, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _,
       by dsimp only [conn.Conn.send]; omega,
       ⟨room_span_le _ (by dsimp only [conn.Conn.send]; omega),
@@ -383,8 +387,8 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
         exact ⟨at_, before, by rw [kept]; exact fl⟩
       persist_at_una := fun inc ha finite => by
         have kept := persistKept finite
-        exact (h.persist_at_una inc (hback inc ha) (by rw [← kept]; exact finite)).imp_right
-          fun ⟨st, bd⟩ => ⟨st, by rw [kept]; exact bd⟩
+        exact (h.persist_at_una inc (hback inc ha) (by rw [← kept]; exact finite)).imp_right fun soon => by
+          rw [kept]; exact soon
       time_wait_exact := fun inc ha => h.time_wait_exact inc (hback inc ha)
       idle_deadlines_exact := by
         obtain ⟨i1, i2, i3, i4, _⟩ := h.idle_deadlines_exact

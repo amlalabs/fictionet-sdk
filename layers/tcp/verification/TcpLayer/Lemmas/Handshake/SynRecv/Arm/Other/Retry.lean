@@ -185,6 +185,8 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
         change TcpEffect.KeepAliveEligible row.state at eligible
         rw [hsr] at eligible
         rcases eligible with is | is | is <;> cases is)) held.timers_wake_eq
+  have synFirst : row.send.iss.val ≤ row.send.next.val :=
+    (congrArg UScalar.val env.una_iss).symm.le.trans (hRows.connected hslot hft).una_le_next
   have step := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_cursor
     (nx := row.send.iss) (x := x) (m := segIn.ip) (s' := s') (row' := row') (now := now)
     (b := .Upward (.Transport proto dg))
@@ -234,7 +236,10 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
       hm.invalid_ack_sync hft heff_far rfl (fun rb' key' => by
         rw [eligible rb' key', unpaced]; rfl))
-    (persisted := .of_eq rfl) (started := fun _ _ acked => absurd (congrArg UScalar.val env.una_iss).symm acked.ne)
+    (persisted := .of_eq rfl)
+    (wakes := fun wake finite => (wake finite).imp_left fun rest => ⟨rest.1, rest.2.mono le_rfl
+      (Nat.sub_le_sub_right synFirst _) rfl fun _ _ => synFirst.trans⟩)
+    (started := fun _ _ acked => absurd (congrArg UScalar.val env.una_iss).symm acked.ne)
     (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2)
   exact step
 

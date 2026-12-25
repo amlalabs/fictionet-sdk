@@ -652,12 +652,13 @@ theorem backoff_timer_bounds {cs : Nat → List (Inc Msg)} {l : List (CallsEv Ms
     (branch : TickRtoBackoff r clk) (fields : BackoffHostFields r row clk)
     (deadline : row.timers.retransmit.val = min (clk.val + row.rtt.rto.val) seq.FAR.val)
     (next : row.send.next = (if r.send.una = r.send.iss then r.send.iss else r.send.una))
-    (una : row.send.una = r.send.una) :
+    (una : row.send.una = r.send.una) (low : r.send.una.val ≤ r.send.next.val) (max : row.send.max = r.send.max) (fin : row.send.fin = r.send.fin)
+    (buffer : row.send_buffer = r.send_buffer) :
     (row.timers.retransmit ≠ seq.FAR → ∃ t, t ≤ row.now.val ∧
       min (t + rtoFloorOf row) seq.FAR.val ≤ row.timers.retransmit.val) ∧
     (row.timers.persist ≠ seq.FAR → ∃ t, t ≤ row.now.val ∧
       min (t + 1) seq.FAR.val ≤ row.timers.persist.val) ∧
-    row.send.next = row.send.una := by
+    PersistWake clk row := by
   refine ⟨fun _ => ⟨clk.val, ?_, ?_⟩, ?_, ?_⟩
   · rw [fields.clock_eq]
   · have floor := rtoFloorOf_le row
@@ -685,10 +686,15 @@ theorem backoff_timer_bounds {cs : Nat → List (Inc Msg)} {l : List (CallsEv Ms
         exact (Nat.min_le_left _ _).trans (by omega)
     · obtain ⟨t, armedAt, armed⟩ := slot.persist_floor inc active (fun far => finite (old.trans far))
       exact ⟨t, by rw [fields.clock_eq]; exact armedAt.trans slot.row_now_le, old ▸ armed⟩
-  · rw [next, una]
-    split <;> rename_i same
-    · exact same.symm
-    · rfl
+  · intro finite
+    have cursor : row.send.next = r.send.una := by rw [next]; split <;> simp_all
+    rcases fields.persist_eq with far | ⟨current, -⟩ | old
+    · exact (finite far).elim
+    · exact .inr (current ▸ Nat.le_succ _)
+    · refine (slot.persist_at_una inc active fun far => finite (old.trans far)).imp (fun rest => ⟨?_, ?_⟩) (old ▸ ·)
+      · rw [max, una]; exact rest.1
+      · exact rest.2.mono (by rw [buffer]) (by simp only [conn.Conn.send] at cursor una; rw [cursor, una]; omega) fin
+          fun _ _ => (show row.send.next.val ≤ r.send.next.val by rw [cursor]; exact low).trans
 
 /-- The arrival tick writes the live timeout result in its original slot
 and extends just that slot's incarnation. -/

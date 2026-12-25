@@ -481,7 +481,6 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val)
     (hpers_fl : c'.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val)
-    (hpers_w : PersistWake s'.clock c')
     (htw_ex : let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       let inc' := procInc inc (Entry.received x m :: es)
       c'.state = .TimeWait →
@@ -671,7 +670,6 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           by rw [hrid]; exact hmatch', by rw [hgen]; exact o_gen⟩ }
       rto_floor := hrto_fl
       persist_floor := hpers_fl
-      persist_at_una := hpers_w
       time_wait_exact := htw_ex
       time_wait_only := fun inactive => htw_only inactive.1
       user_timeout_valid := hut_v

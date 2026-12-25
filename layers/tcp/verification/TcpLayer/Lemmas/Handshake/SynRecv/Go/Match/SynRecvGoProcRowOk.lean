@@ -623,7 +623,6 @@ theorem synRecv_go_procRowOk
         min (t_arm + 1000) seq.FAR.val ≤ c.ecn.hold_end.val)
     (old_persist_floor : c.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c.timers.persist.val)
-    (old_persist_wake : PersistWake clk c)
     (old_tw_only : c.timers.time_wait = seq.FAR ∧ c.incarnation.tw_at_far = false)
     (old_idle : c.timers.idle.val = min c.keep_alive_at.val c.user_timeout_at.val ∧
       (c.keep_alive_ms = seq.FAR → c.keep_alive_owed = conn.KeepAlive.No) ∧
@@ -716,12 +715,12 @@ theorem synRecv_go_procRowOk
       hlo hwnd hruns hroom
       hnot hseg hrst past hack hverd hrfin hnoKept hbytes hgo hrun hxseg hdata hact hacc hnxt
       hrwnd hq htsv hinv hinw hxt hes hone hwire hnpo hawaits fields hclock hxp
-  obtain ⟨t_rto, t_persist, t_wake_p, t_tw, t_utv, t_idle_pos, t_idle_exact, t_wake, t_from_tw,
+  obtain ⟨t_rto, t_persist, t_tw, t_utv, t_idle_pos, t_idle_exact, t_wake, t_from_tw,
     t_kam, t_utm, t_iff, t_rlo, t_rhi, t_kaf, t_us, t_os, t_lh, t_ps⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (clk' := s'.clock) state wf
-      old_hold_floor old_persist_floor old_persist_wake old_tw_only old_idle old_wake old_kam old_utm old_iff
+    TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses state wf
+      old_hold_floor old_persist_floor old_tw_only old_idle old_wake old_kam old_utm old_iff
       old_kaf old_os old_lh old_ps hlo hwnd hruns hroom hnot hseg hrst past hack
-      (fun _ => hfin0) hverd hrfin hnoKept hbytes hgo hrun old_cfg.2 hclk
+      (fun _ => hfin0) hverd hrfin hnoKept hbytes hgo hrun old_cfg.2
   have hntw : c'.state ≠ .TimeWait := by
     rcases k.live_state with h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hft' : HasFourTuple c'.state := by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> trivial
@@ -767,7 +766,6 @@ theorem synRecv_go_procRowOk
         t_lh t_ps hgen hrm
       rto_floor := t_rto
       persist_floor := t_persist
-      persist_at_una := t_wake_p
       time_wait_exact := fun h => absurd h hntw
       time_wait_only := t_tw
       user_timeout_valid := t_utv

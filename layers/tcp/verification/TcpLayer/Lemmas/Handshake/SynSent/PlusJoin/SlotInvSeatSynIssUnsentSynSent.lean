@@ -371,6 +371,11 @@ theorem slotInv_seat_syn_iss_unsent_synSent
     exact TcpLayerTopTimersOfferRow.rmi_seat_syn_iss ha.2.2 trace.1
       trace.events_ok hOrState hUnaIss hMaxIss hStartLo hStartHi
       (Nat.le_refl _) hRed (hNoRed inc ha.2.1) hUrg (fun hs => absurd (hState.symm.trans hs) (fun h => conn.State.noConfusion h)) hEqNow
+  have finUnsent : ∀ inc, TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs l i row inc →
+      ∀ at', row.send.fin = .Sent at' → False := by
+    intro inc ha
+    obtain ⟨_, _, _, trace⟩ := (reads.1 _ ha.2.2.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? ha.2.1)
+    exact fin_not_sent_of_unsent_synSent ha.2.2 trace.events_ok hState hMaxIss
   have hNextIss : row.send.next = row.send.iss := by
     have unaNext := (h.slot_wf.connected four).una_le_next
     have nextMax := (h.slot_wf.connected four).next_le_max
@@ -447,7 +452,9 @@ theorem slotInv_seat_syn_iss_unsent_synSent
         cases e
       rto_floor := fun inc active finite => h.rto_floor inc (hback inc active) finite
       persist_floor := fun inc active finite => h.persist_floor inc (hback inc active) finite
-      persist_at_una := fun _ _ _ => Or.inl rfl
+      persist_at_una := fun inc ha finite => (h.persist_at_una inc (hback inc ha) finite).imp_left fun rest =>
+        ⟨rfl, rest.2.mono le_rfl (Nat.sub_self start.val ▸ Nat.zero_le _) rfl fun at_ sent =>
+          (finUnsent inc (hback inc ha) at_ sent).elim⟩
       time_wait_exact := fun _ _ htw => by rw [hState] at htw; cases htw
       user_timeout_valid := fun hne => by
         obtain ⟨u1, u2, u3⟩ := h.user_timeout_valid hne
@@ -497,10 +504,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
       inc, last, matched, generation⟩ := bounds ft
     have hact : TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs l i row inc :=
       ⟨TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four, last, matched⟩
-    have hmem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? last
-    obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
-    have hfinNotSent := fin_not_sent_of_unsent_synSent matched
-      trace.events_ok hState hMaxIss
+    have hfinNotSent := finUnsent inc hact
     refine ⟨hStartLo, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _,
       by dsimp only [conn.Conn.send]; omega,
       ⟨room_span_le _ (by dsimp only [conn.Conn.send]; omega),

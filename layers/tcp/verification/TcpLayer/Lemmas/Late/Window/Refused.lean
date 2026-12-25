@@ -27,6 +27,7 @@ structure Untaken (row next : conn.Conn Bf Rn) (nx : U64) : Prop where
   retransmit : next.timers.retransmit = row.timers.retransmit
   persist : next.timers.persist.val ≤ row.timers.persist.val
   rtt : next.rtt = row.rtt
+  wakes : ∀ {clock : U64}, PersistWake clock row → PersistWake clock next
   hold : next.ecn.timer_hold = row.ecn.timer_hold
   owes : row.owes = true → next.owes = true
 
@@ -43,7 +44,8 @@ theorem Untaken.step {nx : U64} (kept : Untaken row next nx) : TimerStep next { 
       una := (congrArg UScalar.val una).ge
       handoff := (congrArg (·.first_handoff) kept.retrans).symm.trans
       timer := fun _ => .inr ⟨kept.retransmit, congrArg (core.num.U64.saturating_add next.now) rto⟩
-      since := .inl (congrArg (·.una_since) kept.retrans) }
+      since := .inl (congrArg (·.una_since) kept.retrans)
+      settled := TcpEffect.settled_iff.mpr ∘ kept.wakes ∘ TcpEffect.settled_iff.mp }
   have back (nxt : row.send.next = row.send.una → next.send.next = next.send.una)
       (old : (TcpEffect.timerView { row with now := next.now }).Rewound) : (TcpEffect.timerView next).Rewound := by
     refine ⟨nxt old.1, ?_, ?_, ?_⟩ <;> dsimp only [TcpEffect.timerView]

@@ -309,7 +309,7 @@ theorem peerFin_fw1_close_rt {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
   obtain ⟨_, _, _, hntw_t, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hidle', had_eq, hch_eq, hsum_eq, hlen_eq, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ :=
     TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_timers hRows hNB hslot hcs_nm hmatch0 env (Or.inr (Or.inl hfw1))
       hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks hgo hrun
-      htaken (fun h2 => by rw [hfw1] at h2; cases h2) holdClock hclk
+      htaken (fun h2 => by rw [hfw1] at h2; cases h2) holdClock
   obtain ⟨-, -, -, -, -, g_iss, g_max, _, _, _, -, -, -, -, -, -, -, _, _, _, _, _⟩ :=
     peerFin_slot_rows hRows hslot hopen env hgo htk had_eq hch_eq hsum_eq hlen_eq
   have hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →

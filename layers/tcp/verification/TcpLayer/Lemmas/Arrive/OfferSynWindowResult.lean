@@ -292,6 +292,7 @@ structure AckStorageReadback (B E : Type) where
   owes : Bool
   waiter : Nat × U64 × Bool
   unaSince : U64
+  persist : U64
 
 abbrev ackStorageReadback {B E : Type} (full : Bool) (row : conn.Conn B E) : AckStorageReadback B E where
   recv := row.incarnation.recv
@@ -303,6 +304,7 @@ abbrev ackStorageReadback {B E : Type} (full : Bool) (row : conn.Conn B E) : Ack
   owes := row.owes
   waiter := (row.generation.val, row.incarnation.wait_v6, row.orphaned)
   unaSince := row.incarnation.retrans.una_since
+  persist := row.incarnation.timers.persist
 
 abbrev AckStorageFrame {B E : Type} (full : Bool) (before after : conn.Conn B E) : Prop :=
   ackStorageReadback full after = ackStorageReadback full before
@@ -352,6 +354,10 @@ theorem waiter (frame : AckStorageFrame full a b) :
 theorem unaSince (frame : AckStorageFrame full a b) :
     b.incarnation.retrans.una_since = a.incarnation.retrans.una_since :=
   congrArg AckStorageReadback.unaSince frame
+
+theorem persist (frame : AckStorageFrame full a b) :
+    b.incarnation.timers.persist = a.incarnation.timers.persist :=
+  congrArg AckStorageReadback.persist frame
 
 end AckStorageFrame
 

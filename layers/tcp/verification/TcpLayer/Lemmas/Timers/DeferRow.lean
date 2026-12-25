@@ -123,20 +123,13 @@ theorem deferRow_floor (rows : RowsInv mem laws config key cookieKey deviceMtu s
     exact ((deferRow_waited arm).resolve_left running).floor (Nat.le_of_eq (congrArg UScalar.val now_.symm))
       (by rw [rto]; omega) floor running
 
-/-- The persist timer runs from SND.UNA (`NotBeforeInv.persist_at_una`). -/
-theorem deferRow_wake (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s i row)
-    (live : row.state ≠ .Closed) (arm : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed)
-    {clock : U64} (wake : PersistWake clock row) : PersistWake clock (deferRow armed) := by
-  obtain ⟨-, send, agreed, -⟩ := deferRow_kept arm
-  have kept (same : (deferRow armed).timers.persist = row.timers.persist) : PersistWake clock (deferRow armed) := by
-    unfold PersistWake
-    rw [same, send, agreed]
-    exact wake
-  by_cases listen : row.state = .Listen
-  · exact kept (congrArg (·.persist) (deferRow_listen rows slot arm listen))
-  · intro running
-    have wf := (rows.slot_wf i row slot).connected (four_of_live live listen)
-    exact ((deferRow_waited arm).resolve_left running).wake (by rw [send]; exact wf.una_le_next)
-      (by rw [send]; exact wf.next_le_max) kept running
+/-- The persist timer runs for what waits with nothing in flight (`NotBeforeInv.persist_at_una`). -/
+theorem deferRow_wake (arm : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) {clock : U64}
+    (wake : PersistWake clock row) : PersistWake clock (deferRow armed) := by
+  obtain ⟨_, run, shape⟩ := arm_deferred_first_fields iR iM eR eM row plan now
+  obtain rfl := Library.ok_inj (run.symm.trans arm)
+  rcases shape with rfl | ⟨_, _, _, _, rfl, _, _⟩
+  · exact wake.waited
+  · exact (armDeferredPersist_or row now).elim (fun kept => wake.of_frame kept) fun far finite => absurd far finite
 
 end TcpLayerTopTimersChosen

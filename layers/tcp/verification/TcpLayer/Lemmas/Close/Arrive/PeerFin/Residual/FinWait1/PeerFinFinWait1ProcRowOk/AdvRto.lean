@@ -305,7 +305,7 @@ theorem peerFin_fw1_adv_rto {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_timers hRows hNB hslot hcs_nm hmatch0 env (Or.inr (Or.inl hfw1))
       hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks hgo hrun
       htaken (fun h2 => by rw [hfw1] at h2; cases h2)
-      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot)
   obtain ⟨-, -, -, -, -, g_iss, g_max, _, _, _, -, -, -, -, -, -, -, g_agr, _, _, _, _⟩ :=
     peerFin_slot_rows hRows hslot hopen env hgo htk had_eq hch_eq hsum_eq hlen_eq
   obtain ⟨ack1, hlift1, hlo1, hhi1⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
