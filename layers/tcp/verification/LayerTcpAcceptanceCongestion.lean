@@ -408,7 +408,7 @@ namespace TcpLayerAcceptance
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns nrRow nrRow 0#u64 200#u64 0 (by decide) rfl).2.1
     simp [nrRow, nrFast] at h)
-  (pin := 15948206295951312203)
+  (pin := 1204159524470246395)
 
 
 #rfc_acceptance TcpLayerNewReno.duplicate_ack_newreno_rfc
@@ -696,7 +696,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
     have h1 := (h.1 ⟨by simp [exConn], hroom, 10, ex_rule1_10⟩).1
     have h2 := congrArg conn.Conn.resend h1
     simp [exConn] at h2)
-  (pin := 3660863118212250275)
+  (pin := 6490785376395587547)
 
 
 #rfc_acceptance TcpLayerSackRecovery.resent_rfc
@@ -710,7 +710,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
       (by simp) (by simp)
     have h1 : (10 : Nat) = 10 + 2 := h.1
     omega)
-  (pin := 11407254583238103702)
+  (pin := 244421593735652347)
 
 
 #rfc_acceptance TcpLayerSackRecovery.plan_first_rfc
@@ -728,7 +728,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
       rfl (ex_apart rowA _ _) (ex_una_le_max rowA _ _)
     have h1 : 24 + 1 ≤ 24 := h.2.1
     omega)
-  (pin := 12100433916692133827)
+  (pin := 5444124521147860719)
 
 
 end SackRecovery

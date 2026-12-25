@@ -33,7 +33,7 @@ spec TcpWireSpec TcpProtoSpec.TcpOption.unknown 3393029884017589129
 spec TcpWireSpec TcpProtoSpec.TcpOption.windowScale 80931561279594232
 
 theorem TcpLayerArrive.arrive_rfc
-statement 390593080
+statement 1835902972
 spec SerialArithmetic SerialArithmetic.Comparison 16143433015946422129
 spec SerialArithmetic SerialArithmetic.Valid 16578348737108389969
 spec SerialArithmetic SerialArithmetic.classify 15415133448961051440
@@ -1526,7 +1526,7 @@ spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.IcmpError.sourceQuench 2775564954628
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.IcmpError.type 13231997468147133928
 
 theorem TcpLayerSegmentOut.segment_out_rfc
-statement 575841063
+statement 4217189047
 framework Pool PoolProofs.Lawful 18166132196017193502
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036

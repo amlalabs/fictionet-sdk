@@ -150,7 +150,7 @@ namespace TcpLayerAcceptance
     rw [hcr _ (hst0 _), ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 5704390049861695643)
+  (pin := 11233220146279264230)
 
 
 /-! ## The segment out -/
@@ -171,7 +171,7 @@ namespace TcpLayerAcceptance
     revert hs
     simp [rowT, rowA, v4, TcpProtoSpec.decode, TcpProtoSpec.parseHeader, TcpProtoSpec.byteAt,
       TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 3503311018776089610)
+  (pin := 12647472220480049485)
 
 
 #rfc_acceptance TcpLayerSegmentOut.segment_written_rfc
