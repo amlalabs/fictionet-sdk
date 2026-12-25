@@ -52,8 +52,8 @@ theorem NativeInterfaceConfigureRun.accepted_configure {before after : iface.Int
     (run : NativeInterfaceConfigureRun before after requested deferred true) :
     iface.InterfaceOf.configure before requested = ok (true, after) := by
   unfold iface.InterfaceOf.configure
-  rw [run.native, run.returned]
-  rfl
+  rw [run.native, Std.bind_ok]
+  exact congrArg (fun next => ok (true, next)) run.returned.symm
 
 theorem native_interface_routes_due_of_run
     {before after : iface.InterfaceOf R MB}
