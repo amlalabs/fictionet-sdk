@@ -50,7 +50,7 @@ theorem PublicModel.configured_follows (m : PublicModel p) (applied : iface.Addr
     configurationSeen_reads (p := p) link ip
   constructor <;>
     simp only [PublicModel.configured, linkSteps, ipSteps, links, ips, tcpSteps, tcps, udpSteps, udps, ends,
-      List.append_nil]
+      List.append_nil, UdpBootstrapsKept.refl]
 
 /-- Link and IP after the run, with the routes asked for in force when it was accepted. -/
 theorem PublicLowerReached.configured {before next : p.Iface} {m : PublicModel p}
