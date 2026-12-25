@@ -84,6 +84,7 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
         table := tcpTableKept_on stood.with_.table driver
         holds := { stood.with_.holds with }
         settings := { stood.with_.settings with }
+        answered := { stood.with_.answered with }
         names := stood.with_.names.on driver device }
     settings := stood.settings.on driver device
     sizes := { stood.sizes with }
@@ -108,6 +109,7 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
         table := tcpTableKept_back (driver := driver) stood.with_.table
         holds := { stood.with_.holds with }
         settings := { stood.with_.settings with }
+        answered := { stood.with_.answered with }
         names := stood.with_.names.back device }
     settings := stood.settings.back device
     sizes := { stood.sizes with }

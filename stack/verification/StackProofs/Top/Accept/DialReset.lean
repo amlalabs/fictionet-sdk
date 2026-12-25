@@ -26,7 +26,7 @@ theorem StandsWith.reset_polled (stands : StandsWith codeOffsets s n before m g 
     {d : Dial} (dialled : d ∈ g.dials) (came : ResetCame s g step d) :
     ConnectionNow codeOffsets s (r.and (recordsSeen seen items)) d.nm fun _ log => OverAs .reset log := by
   obtain ⟨ip, takes, none_, _, _, _, _, _, went, brought, fits, resets⟩ := came
-  have on := stands.dial_on dialled went (none_ ▸ Nat.le_refl 0)
+  have on := stands.dial_on dialled went (k := 0) (by simp [none_])
   obtain ⟨frames, _, _, is, run⟩ := frames_read stands.reached ran finished (by rw [brought]; nofun)
   obtain ⟨frame, _, rfl, rfl, -⟩ := List.map_eq_cons_iff.mp (is.symm.trans brought)
   cases run with | frame here synced delivered rest =>

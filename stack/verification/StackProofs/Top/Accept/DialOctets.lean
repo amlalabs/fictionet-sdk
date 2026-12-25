@@ -28,7 +28,7 @@ theorem StandsWith.taken_shown (stands : StandsWith codeOffsets s n before m g r
     (valid : call.Valid p m next seen) (reached : PublicReached p after next)
     (read : UdpItemsOf (PublicObservation.udps seen) items) (dialled : d ∈ g.dials) (mid : PublicReached p at_ last)
     (synced : PublicSynced p at_ last) (ends : PollEnds at_ after)
-    (named : tcpNameId d.nm ∈ names (toHostLog (TcpLayerTopJoin.project m.tcpLog))) {octets : List U8}
+    (named : tcpNameId d.nm ∈ TcpProtoSpec.HostForm.names (toHostLog (TcpLayerTopJoin.project m.tcpLog))) {octets : List U8}
     (taken : NameTaken p.storage.tcpLayer at_.sockets.tcp.host d.nm (tcpOcts octets)) :
     ShownWaits codeOffsets s (r.and (recordsSeen seen items)) (some d.nm) octets := by
   intro some_
@@ -66,7 +66,8 @@ theorem StandsWith.taken_shown (stands : StandsWith codeOffsets s n before m g r
     prior.choose_spec.2.2 slot.choose_spec.2.2 was numbered held runs runs'
     (.inl (TcpTop.tcpOcts_injective (waits ▸ List.prefix_rfl))) with shown | ⟨nothing, _, _, _, -, reads, now, -, ended⟩
   · exact .inl (receivable_of_readable rel runs' shown some_)
-  · exact .inr (over (.of_reading rel₂ reads now ended) nothing)
+  · have closed := TcpTop.NameClosed.of_reading rel₂ reads now ended
+    exact .inr (over closed nothing)
 
 /-- **The first octets**, as the last frame of a poll, where the row of the dial took the answer alone. -/
 theorem StandsWith.text_shown (stands : StandsWith codeOffsets s n before m g r)
@@ -90,7 +91,7 @@ theorem StandsWith.text_shown (stands : StandsWith codeOffsets s n before m g r)
   rw [← bytes] at flagsIs seqIs ackIs
   have length : x.bytes.length = frame.val.length - 20 := by simp [bytes]
   have taken := TcpTop.text_arrives (tcp_synced here.reached synced) on answered brought
-    (flags.imp (fun is => is ▸ flagsIs) fun is => is ▸ flagsIs)
+    (flags.imp (flagsIs.trans <| congrArg _ ·) (flagsIs.trans <| congrArg _ ·))
     (seqIs.trans (congrArg (· + 1) (UInt32.toNat_inj.mp (by simp)))) ackIs (by omega) (by omega)
   rw [bytes, segmentOf, TcpSegmentRfc.tb, ← List.map_drop, List.drop_drop] at taken
   cases rest with | over here' synced' ends =>
@@ -120,7 +121,7 @@ theorem StandsWith.octets_polled (stands : StandsWith codeOffsets s n before m g
     have ⟨fits, takes⟩ := each _ (.head _)
     have ⟨fits', _⟩ := each _ (.tail _ (.head _))
     have went := went.of_take
-    have on := stands.dial_on dialled went (before_ ▸ Nat.le_refl 0)
+    have on := stands.dial_on dialled went (k := 0) (by simp [before_])
     rw [all]
     cases run with | frame here synced run rest =>
     cases rest with | frame here' synced' run' rest =>
@@ -135,17 +136,18 @@ theorem StandsWith.octets_polled (stands : StandsWith codeOffsets s n before m g
     obtain rfl : more = [] := List.length_eq_zero_iff.mp (by omega)
     rw [before_] at all paired
     obtain ⟨x, settings⟩ := List.length_eq_one_iff.mp paired
-    obtain ⟨rfl, all⟩ := List.cons.inj all
-    rw [settings, all] at isFirst each
+    obtain ⟨rfl, alone⟩ := List.cons.inj all
+    change step.read = [data] at alone
+    rw [settings, alone] at isFirst each
     obtain rfl := (Option.some.inj isFirst).symm
-    obtain ⟨_, rfl, rfl⟩ := List.map_eq_singleton_iff.mp (is.symm.trans all)
+    obtain ⟨_, rfl, rfl⟩ := List.map_eq_singleton_iff.mp (is.symm.trans alone)
     have ⟨fits, takes⟩ := each _ (.head _)
     have ⟨fits', takes'⟩ := each _ (.tail _ (.head _))
     have answered := stands.answered.rows d dialled theirs window
-      ⟨ip, time, seq, one.2, x, by rw [before_]; rfl, settings, went, fits, takes, answers⟩
+      ⟨ip, time, seq, one.2, first, by rw [before_]; rfl, settings, went, fits, takes, answers⟩
     have went := went.of_take
-    have on := stands.dial_on dialled went (before_ ▸ Nat.le_refl 1)
-    rw [all]
+    have on := stands.dial_on dialled went (k := 1) (by simp [before_])
+    rw [alone]
     cases run with | frame here synced run rest =>
     obtain ⟨_, follows, few⟩ := here.follows
     exact stands.text_shown finished valid reached ran read ip dialled went takes' fits' text here synced
