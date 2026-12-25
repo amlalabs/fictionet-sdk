@@ -101,14 +101,14 @@ theorem same_pair (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h
     holds live₀ past₀] at tcbs
   exact (List.singleton_inj.mp tcbs).symm
 
-/-- The row of a connection that sent no SYN yet owes it: the SYN of a dial, or the SYN,ACK. -/
+/-- The row of a connection that sent no SYN yet owes it: the SYN of a dial, or the SYN,ACK. SND.NXT is ISS. -/
 theorem first_syn_owed
     (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s own l) (due : DueInv deviceMtu mem laws s own l)
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (active : ActiveRowInc deviceMtu mem laws s own l i row inc) (four : HasFourTuple row.state)
-    (none_ : ourSyns inc.proto = []) : RowReadyOrDeferred row := by
+    (none_ : ourSyns inc.proto = []) : RowReadyOrDeferred row ∧ row.send.next = row.send.iss := by
   have same := active.2.2.2
   have noIss := SendStream.iss_none_of_ourSyns_nil (a := inc.agreed) inc.proto none_
   have wf := (rows.slot_wf i row active.1).connected four
@@ -118,6 +118,7 @@ theorem first_syn_owed
   have next : row.send.next = row.send.iss := by
     have := wf.iss_le_una; have := wf.una_le_next; have := wf.next_le_max
     exact UScalar.eq_of_val_eq (by omega)
+  refine ⟨?_, next⟩
   cases peer : (peerSyn inc.proto).isSome with
   | true =>
     -- The SYN of the peer asks for a SYN,ACK.

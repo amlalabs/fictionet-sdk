@@ -72,6 +72,14 @@ theorem reactionEnd_past (front tail : List (Entry Message)) (m : Nat) :
   rw [Nat.add_assoc front.length m 1, List.drop_length_add_append]
   omega
 
+/-- What an entry of the tail set off leaves one timeout in both logs. -/
+theorem whole_alike {p : RtoProfile}
+    (along : ∀ n, SameProto a₁ a₂ (proj (front₁ ++ tail.take n)) (proj (front₂ ++ tail.take n)) ∧
+      SameView a₁ a₂ (front₁ ++ tail.take n) (front₂ ++ tail.take n)) (m : Nat) :
+    wholeRto p a₁ ((front₁ ++ tail).take (reactionEnd (front₁ ++ tail) (front₁.length + m))) =
+      wholeRto p a₂ ((front₂ ++ tail).take (reactionEnd (front₂ ++ tail) (front₂.length + m))) := by
+  rw [reactionEnd_past, reactionEnd_past, List.take_length_add_append, List.take_length_add_append, (along _).2.whole]
+
 /-- The timer of the segment at `y`, started by an entry of one log, was started by an entry of the other, for
 as long. -/
 theorem started_alike {p : RtoProfile} {y : UInt32} {timer : Rat} (one : Uniq.Front front₁)
@@ -86,9 +94,8 @@ theorem started_alike {p : RtoProfile} {y : UInt32} {timer : Rat} (one : Uniq.Fr
     exact absurd is_ (no_start_in_front one at_)
   obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le (Nat.not_lt.mp early)
   rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at at_
-  rw [reactionEnd_past, List.take_length_add_append, (along _).2.whole] at bound
   rw [List.take_length_add_append] at is_
-  refine ⟨front₂.length + m, e, ?_, ?_, ?_⟩
+  refine ⟨front₂.length + m, e, ?_, ?_, bound.trans_eq (by rw [whole_alike along])⟩
   · rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]; exact at_
   · dsimp only
     rw [List.take_length_add_append]
@@ -97,6 +104,5 @@ theorem started_alike {p : RtoProfile} {y : UInt32} {timer : Rat} (one : Uniq.Fr
     have next := (along (m + 1)).1
     rwa [(List.take_concat_get' _ _ inside).symm, got, is, ← List.append_assoc, ← List.append_assoc,
       SendStream.proj_append, SendStream.proj_append (front₂ ++ _)] at next
-  · rwa [reactionEnd_past, List.take_length_add_append]
 
 end TcpLayerLate
