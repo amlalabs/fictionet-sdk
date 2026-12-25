@@ -47,7 +47,8 @@ theorem held_text_waits_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   obtain ⟨count, counted, -⟩ := rows.count_ok
   obtain ⟨ticked, timed, onTime, reads', rows', notBefore', due'⟩ :=
-    TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now [] rfl rfl rfl rfl H.toRel reads rows notBefore due
+    TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now [] (by simp [tookBelow]) (by simp [tookAbove]) rfl rfl
+      H.toRel reads rows notBefore due
   have start := TcpTopInvPlus.of_step ticked
     ⟨cs, reads', rows', notBefore', due', fun old => recordsInv_of_rows_eq old (by rw [stepped_eq])⟩ records
   rw [stepped_eq] at start
@@ -61,7 +62,8 @@ theorem held_text_waits_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     ⟨.of_rows rfl, start⟩
     (fun i _ rows inside _ ⟨kept, inv⟩ => by
       obtain ⟨slot, back, _, read⟩ := laws.rows.1 rows i
-      refine ⟨_, .read read, kept.trans ?_, held_row inv (kept.count.trans counted) inside read⟩
+      refine ⟨back (slot.map (TcpEffect.heldRow (effNow s now))), .read read, kept.trans ?_,
+        held_row (s := at_ rows) inv (kept.count.trans counted) inside read⟩
       cases slot with
       | none => exact .of_vacant laws read rfl
       | some row => exact .of_write laws read rfl (heldRow_holder _ row))
