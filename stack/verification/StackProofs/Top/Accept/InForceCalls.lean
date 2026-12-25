@@ -138,18 +138,24 @@ theorem ethernet_addressing_in_record {state : p.State} {m : PublicModel p} {s :
   have nativeRows : ∃ cs,
       Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) m.linkLog cs ∧
       cs.state.addrs4.Perm ((LinkAddress4.held4 native).map fun address => (0x0800, bytes4 address)) ∧
-      cs.broadcasts = readArpBroadcasts native ∧
+      cs.broadcasts = (givenBroadcasts native).map bytes4 ∧
       ∀ own ∈ cs.state.nd.own, ∃ address ∈ heldAddrs6 native, own.address.toList = bytes16 address := by
-    by_cases six : 1280 ≤ m.base.mtu.val <;> simp only [configuredLinkLogRelForMedium, six, ↓reduceIte] at related
-    · obtain ⟨cs, body⟩ := related.1
-      refine ⟨cs, body.runs, body.inv.addrs4_perm, body.inv.station_broadcasts, ?_⟩
-      intro own member
-      rw [body.inv.own_eq] at member
-      obtain ⟨row, here, read⟩ := List.mem_filterMap.mp member
-      refine ⟨row.address, List.mem_map_of_mem here, ?_⟩
-      cases kept : row.state <;> rw [kept] at read <;> cases read <;> exact ip6Of_toList _
-    · obtain ⟨cs, run, reads, _, empty, _, _⟩ := related.1.reads
-      exact ⟨cs, run, reads.addrs4, reads.broadcasts, fun own member => by rw [empty] at member; cases member⟩
+    obtain ⟨cs, run, rows⟩ := link_own6_from_rows related
+    have checked : ∃ other,
+        Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) m.linkLog other ∧
+        other.state.addrs4.Perm ((LinkAddress4.held4 native).map fun address => (0x0800, bytes4 address)) ∧
+        other.broadcasts = (givenBroadcasts native).map bytes4 := by
+      by_cases six : 1280 ≤ m.base.mtu.val <;> simp only [configuredLinkLogRelForMedium, six, ↓reduceIte] at related
+      · obtain ⟨other, readRun, read⟩ := related.1.reads
+        exact ⟨other, readRun, read.addrs4, read.broadcasts⟩
+      · obtain ⟨other, readRun, read, _, _, _, _⟩ := related.1.reads
+        exact ⟨other, readRun, read.addrs4, read.broadcasts⟩
+    obtain ⟨other, readRun, four, broadcast⟩ := checked
+    refine ⟨cs, run, ?_, ?_, rows⟩
+    · rw [linkConfigRuns_addrs4 run readRun]
+      exact four
+    · rw [(linkConfigRuns_agree run readRun).1.1]
+      exact broadcast
   obtain ⟨cs, nativeRun, four, broadcast, six⟩ := nativeRows
   obtain ⟨q, replay, sameBroadcast, sameFour, sameSix⟩ := link_record_settings reached holds starts records nativeRun
   refine ⟨q, replay, ?_, ?_, ?_⟩
@@ -169,7 +175,7 @@ theorem ethernet_addressing_in_record {state : p.State} {m : PublicModel p} {s :
       exact List.mem_map.mpr ⟨cidr.address, List.mem_eraseDups.mpr (List.mem_map_of_mem asked), (four_octets _).symm⟩
   · intro address
     rw [sameBroadcast, broadcast, broadcasts4_eq, ← given.broadcasts]
-    simp only [readArpBroadcasts, List.map_map]
+    simp only [givenBroadcasts, List.map_map]
     rw [List.map_congr_left fun ip _ => (four_octets ip).symm]
     rfl
   · intro own member
