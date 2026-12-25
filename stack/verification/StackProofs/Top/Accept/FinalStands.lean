@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.CauseStand
+import StackProofs.Top.Accept.IpHeldStep
 import StackProofs.Top.Accept.SizesHeld
 import StackProofs.Top.Accept.StaleHeld
 import StackProofs.Top.Accept.StandsStep
@@ -18,7 +19,8 @@ import StackProofs.Top.Accept.TcpStand
 field a group: the state is reached at the model `m`, with the records `r` and the ledger `g` true of it
 (`StandsWith`); the settings (`SettingsStand`); where the record of Link started (`StartsWithTicks`); the
 clock and the dials of TCP (`TcpStand`); what a long frame can be of (`CauseStand`);
-that no datagram whose permission was withdrawn may go (`StaleHeld`).
+that no datagram whose permission was withdrawn may go (`StaleHeld`); that IP has only addresses the interface
+shows (`HeldIn`).
 
 `Stands` is the same with the device and the model under an exists: it has the type `CallReplays` asks,
 since a program trace names no device between two calls.
@@ -52,6 +54,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   tcpDue : TcpDueKept state
   cause : CauseStand g r
   stale : StaleHeld state m g.stale
+  ipHeld : HeldIn state.ifaceState.stack.ip (heldBy state.ifaceState.cx.addressing)
 
 /-- The medium of the native Link is the one of the settings. -/
 theorem Stood.medium {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}

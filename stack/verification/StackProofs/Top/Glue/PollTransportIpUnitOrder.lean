@@ -1,4 +1,5 @@
 import LayerJoin.Pair.Merge
+import StackProofs.Lemmas.FilterMapRank
 
 /-! Written transport units at their joined IP crossing, in order. -/
 
@@ -22,22 +23,6 @@ def writtenUnitsAbove {Bl Ab Rq Ur Rd Rf Q A N : Type}
     | .unit request bytes => some (request, bytes)
     | _ => none
 
-private theorem filtered_item_at_its_rank {A B : Type} (f : A → Option B)
-    {events : List A} {index : Nat} {event : A} {item : B}
-    (found : events[index]? = some event) (mapped : f event = some item) :
-    (events.filterMap f)[((events.take index).filterMap f).length]? = some item := by
-  induction events generalizing index with
-  | nil => simp at found
-  | cons head rest ih =>
-    cases index with
-    | zero =>
-      cases Option.some.inj found
-      simp [mapped]
-    | succ index =>
-      have read := ih (index := index) found
-      simp only [List.take_succ_cons, List.filterMap_cons]
-      cases f head <;> simp [read]
-
 /-- Locate the exact unit of a full crossing at its rank among written
 units. The rank counts preceding units and does not compare their bytes. -/
 theorem writtenUnitsDown.at_crossing_index {Bl Ab Rq Ur Rd Rf Q A N : Type}
@@ -47,7 +32,7 @@ theorem writtenUnitsDown.at_crossing_index {Bl Ab Rq Ur Rd Rf Q A N : Type}
       some (request, bytes) := by
   unfold writtenUnitsDown downs
   simp only [List.filterMap_filterMap]
-  exact filtered_item_at_its_rank _ found rfl
+  exact List.filterMap_at_rank found rfl
 
 theorem writtenUnitsDown_append {Bl Ab Rq Ur Rd Rf Q A N : Type}
     (xs ys : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :

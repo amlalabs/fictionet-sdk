@@ -24,6 +24,7 @@ import StackProofs.Top.Accept.FinalClock
 import StackProofs.Top.Accept.CommitsAsked
 import StackProofs.Top.Accept.LinkAsked
 import StackProofs.Top.Accept.LinkGivenRecord
+import StackProofs.Top.Accept.SourcesShown
 
 /-! # The last join: `CallShows` for one call
 
@@ -130,7 +131,10 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
     exact bound
   cause := refused_cause c.stood.with_ c.stood.sizes c.stood.cause c.ran
   arp := arp_shown c.stood.with_.reached c.saw c.ordered c.there c.stood.medium c.stood.settings.held.limit c.ran items
-  sources := FinalOpen.sources c
+  sources := by
+    rw [c.stood.settings.held.anyIp, c.ran.shown.addressing_eq]
+    exact sources_shown c.stood.with_.reached c.ordered.valid c.there c.low c.stood.ipHeld c.stood.with_.records.udpLog
+      c.records.udpLog
   stale := c.stood.stale.not_sent c.stood.with_.reached c.ordered.valid c.saw
   messages := FinalOpen.messages c
   stations := FinalOpen.stations c

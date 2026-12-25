@@ -56,7 +56,8 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       tcp := .start
       tcpDue := .start start reached
       cause := .start _ _
-      stale := .start made reached }⟩
+      stale := .start made reached
+      ipHeld := .start made reached _ }⟩
 
 /-- **The whole stack, for the steps the code made.** NOT PROVED: it rests on the open lemmas of the
 FinalOpen files. -/
