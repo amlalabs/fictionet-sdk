@@ -281,7 +281,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
               exact { hwf with
                   closed := (fun _ => ⟨rfl, hcl_old.2.1, hcl_old.2.2⟩)
                   listener := (fun h => by cases h)
-                  listener_empty := (fun h => by cases h)
+                  unconnected_empty := fun _ => hwf.unconnected_empty.closed hcl
                   connected := (fun h => False.elim h) }
             · have hwf := hrows.slot_wf j rj hsj
               refine { hwf with

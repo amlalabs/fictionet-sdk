@@ -498,7 +498,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
               closed := (fun _ => ⟨by simp [r2], htim, hcm⟩)
               listener := (fun hl => by cases hl)
               connected := (fun hf => False.elim hf)
-              listener_empty := (fun hl => by cases hl) }
+              unconnected_empty := fun _ => hwf.unconnected_empty.closed hclosed }
         · have hwf := hRows.slot_wf j r' hs0
           have hli := hwf.listener
           have hft := hwf.connected

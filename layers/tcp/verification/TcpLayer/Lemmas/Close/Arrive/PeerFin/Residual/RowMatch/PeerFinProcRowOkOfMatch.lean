@@ -645,7 +645,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           exact (hRows.slot_wf at_ c hslot).keep_alive_probes_ok,
         idle_off_iff := hidle_iff,
         closed := fun h => absurd h hncl', listener := fun h => absurd h hnl',
-        listener_empty := fun h => absurd h hnl',
+        unconnected_empty := .of_live hncl' hnl',
         flight := hflight',
         initial_none := (hRows.slot_wf at_ c hslot).initial_none.of_run
           (by

@@ -21,7 +21,7 @@ theorem listener_still {config : memory.Config} {key : Std.Array U8 32#usize} {c
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s at_ row)
     (listens : row.state = .Listen) :
     row.send_buffer.len = 0#usize ∧ row.incarnation.send.fin = .None :=
-  ⟨(rows.slot_wf at_ row slot).listener_empty listens, ((rows.pre_sync_clean at_ row slot).2.1 listens).1⟩
+  ⟨(rows.slot_wf at_ row slot).unconnected_empty.listen listens, ((rows.pre_sync_clean at_ row slot).2.1 listens).1⟩
 
 theorem accepted_still (laws : TcpStorageLaws mem) {row accepted : conn.Conn Bf Rn} {mss : Option U16}
     {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends}

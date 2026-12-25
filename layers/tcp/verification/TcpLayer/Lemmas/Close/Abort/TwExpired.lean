@@ -24,6 +24,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Close.Abort.Helpers
+import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitEmpty
 import TcpLayer.Lemmas.Close.Frame
 import TcpLayer.Lemmas.Close.Helpers.OnTimeOfCloseAbortStep
 import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
@@ -459,7 +460,8 @@ theorem call_abort_tw_expired
       flight := by rw [hr1_eq]; exact FlightSlotWf.of_cleared _ _ _ _ _ _
       initial_none := by rw [hr1_eq]; exact hwfI.initial_none
       deferred_first := by rw [hr1_eq]; exact fun put => nomatch put
-      listener_empty := fun h0 => by rw [hst1] at h0; cases h0 }
+      unconnected_empty := fun _ => by
+        rw [hr1_eq]; exact TcpLayerTopCloseArriveCommon.timeWait_empty hreads hrows hnb hslI htw_st }
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
       TcpProtoSpec.crossingSyns c.proto = false →
       ∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,

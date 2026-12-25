@@ -607,7 +607,7 @@ theorem receive_taken
           fun hst => ⟨by rw [hr_timers]; exact (hwf0.listener (hr_state ▸ hst)).1,
                       by rw [hr_gen]; exact hgen_pos⟩,
           fun hft => ?_, by rw [hrow'_eq]; exact hwf0.flight,
-          by rw [hrow'_eq]; exact hwf0.initial_none, by rw [hrow'_eq]; exact hwf0.listener_empty,
+          by rw [hrow'_eq]; exact hwf0.initial_none, by rw [hrow'_eq]; exact hwf0.unconnected_empty,
           by rw [hrow'_eq]; exact hwf0.deferred_first⟩
         have hfw := hwf0.connected (hr_state ▸ hft)
         have receiveRoom := hfw.window_storage

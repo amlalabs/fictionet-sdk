@@ -593,7 +593,7 @@ theorem AcceptedHandoff.donor_slot_inv
       previous next closed prepared accepted)
     (before : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l
       host.clock host.reports_owed host.advice_owed donor previous)
-    (timeWait : previous.state = .TimeWait) :
+    (timeWait : previous.state = .TimeWait) (empty : previous.send_buffer.len = 0#usize) :
     TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu after lf
       final.clock final.reports_owed final.advice_owed donor closed := by
   have hEnd := run.donor_end
@@ -623,7 +623,7 @@ theorem AcceptedHandoff.donor_slot_inv
     (fun impossible => by cases impossible) before.advice_owed_sound cold
     rfl rfl rfl rfl oldWf.recv_ring oldWf.send_ring oldWf.sack_board oldWf.early_runs
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (hnext_rtt := rfl) closeOwes rfl
-    (clear_deferred_iw_bits previous.cold_mask).1 rfl rfl rfl rfl
+    (clear_deferred_iw_bits previous.cold_mask).1 rfl rfl rfl rfl (hempty := empty)
 
 /-- Inheriting the floor changes the cold mask and leaves the ordinary
 accepted listener's row clauses intact. -/
@@ -664,7 +664,7 @@ theorem AcceptedHandoff.listener_slot_wf
     (by rw [shape]) (by rw [shape]) (by rw [shape]) (by rw [shape]) (by rw [shape])
     (by rw [shape]) (by rw [shape]) (by rw [shape])
     (fun h => (notClosed h).elim) (fun h => (notListen h).elim) ?_ (by rw [shape])
-    (initial := by rw [shape]) (listens := fun h => (notListen h).elim)
+    (initial := by rw [shape]) (ends := fun gone _ => gone (four_of_live notClosed notListen))
   intro connected
   have before := ordinary.connected (by rw [shape] at connected; exact connected)
   have matched := liftMatch before.matched

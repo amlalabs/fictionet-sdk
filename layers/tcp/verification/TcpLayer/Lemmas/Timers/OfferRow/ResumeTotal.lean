@@ -44,7 +44,7 @@ theorem send_edge_fits
   have four : HasFourTuple row.state := by
     cases state : row.state with
     | Closed => exact absurd state notClosed
-    | Listen => exact absurd (wf.listener_empty state) text
+    | Listen => exact absurd (wf.unconnected_empty.listen state) text
     | _ => trivial
   have live := wf.connected four
   obtain ⟨inc, last, matched, -⟩ := live.matched

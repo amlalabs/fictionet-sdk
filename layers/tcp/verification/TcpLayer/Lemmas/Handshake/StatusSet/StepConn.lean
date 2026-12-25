@@ -532,8 +532,8 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
               hwf_i.initial_none.of_frame (by rw [hpres.send])
                 (by have same := congrArg conn.SendCold.iw_sent hpres.send_cold; exact same) (by rw [hpres.send]),
               by
-                change ListenerEmpty shape.state shape.send_buffer.len
-                rw [hpres.state, hpres.send_buffer]; exact hwf_i.listener_empty,
+                change UnconnectedEmpty shape.state shape.send_buffer.len
+                rw [hpres.state, hpres.send_buffer]; exact hwf_i.unconnected_empty,
               by
                 change DeferredFirst shape.retrans.first_handoff shape.send.una shape.send.max
                 rw [hpres.retrans_first, hpres.send]; exact hwf_i.deferred_first⟩

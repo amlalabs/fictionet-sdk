@@ -44,7 +44,7 @@ private theorem listener_idle (h : SlotInv laws config key cookieKey deviceMtu c
     (listens : row.state = .Listen) : TcpEffect.waitsWith row (TcpEffect.unsentOf row) = false := by
   refine TcpEffect.waitsWith_eq_false.mpr ⟨UScalar.eq_of_val_eq ?_, TcpEffect.finUnsent_none row
     (h.pre_sync_clean.2.1 listens).1⟩
-  have empty : row.send_buffer.len = 0#usize := h.slot_wf.listener_empty listens
+  have empty : row.send_buffer.len = 0#usize := h.slot_wf.unconnected_empty.listen listens
   dsimp only [TcpEffect.unsentOf]
   rw [Library.u64_saturating_sub_val, empty]
   simp

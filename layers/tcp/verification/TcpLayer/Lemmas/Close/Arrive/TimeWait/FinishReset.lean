@@ -600,7 +600,7 @@ theorem finish_tw_reset
         exact FlightSlotWf.of_cleared _ _ _ _ _ _,
       initial_none := hwf0.initial_none.of_frame hrst.send_iss (by rw [hrst.send_cold]) (by rw [hrst.send_max]),
       deferred_first := by rw [hrst.retrans]; exact fun put => nomatch put,
-      listener_empty := (fun h0 => by rw [hrst.state] at h0; cases h0) }
+      unconnected_empty := fun _ => by rw [hrst.send_buf] }
   -- `RowsInv`
   have hreop_no_data' : ∀ nm ∈ names (toHostLog l'), ∀ inc0 ∈ cs' nm,
       ∀ y0 m0, (inc0.start = .reopened ∧
