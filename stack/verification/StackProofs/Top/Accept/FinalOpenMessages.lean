@@ -17,7 +17,7 @@ open IpLayerTop
 
 set_option autoImplicit false
 
-namespace StackAccept.RestOpen
+namespace StackAccept.FinalOpen
 
 open StackGlue.Poll StackAcceptJoin
 
@@ -37,4 +37,4 @@ theorem put_off_waits6 (stood : Stood o s n state m g r) (rest : AtRest state t.
     {hop : Std.Array U8 16#usize} (put : PutOff state.ifaceState.stack.ip t (IpLayerWire.addrOf (.V6 hop))) :
     LinkWaits s r (IpLayerWire.addrOf (.V6 hop)) := sorry
 
-end StackAccept.RestOpen
+end StackAccept.FinalOpen

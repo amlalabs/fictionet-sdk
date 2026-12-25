@@ -3,7 +3,7 @@ import StackProofs.Top.Accept.AtRest
 import StackProofs.Top.Accept.FinalStands
 import TcpLayer.Top.Wake.PutOff
 
-/-! # WORK: what TCP put off is held, in a stack at rest
+/-! # OPEN: what TCP put off is held, in a stack at rest
 
 NOT PROVED: `put_off_held` is a `sorry`. It is also false of the code of this commit in cases that are known, each a
 bug in the code or a gap in the text, with its number. None is a premise here:

@@ -5,12 +5,12 @@ import TcpLayer.Top.Wake.PutOff
 /-! # OPEN: what is left of a stack at rest
 
 NOT PROVED. Each lemma is one field of `NothingLeft` with no frame refused, or what a field rests on, for a stack that
-stands and is at rest at the time `clock` (`AtRest`). `nothing_left_at_rest` reads them, and from it come `PollDoes.left` and `WakesFor.now`. The field
-`answers` is proved (`answers_at_rest`); `connections` rests on `put_off_held`, and `messages` on the lemmas of
-`AtRestMessagesOpen`. Nothing else is in this file. What each waits for:
+stands and is at rest at the time `clock` (`AtRest`). `nothing_left_at_rest` reads them, and from it come `PollDoes.left`
+and `WakesFor.now`. The field `answers` is proved (`answers_at_rest`). `connections` rests on `put_off_held`, and `messages`
+on the lemmas of `FinalOpenMessages`. Nothing else is in this file. What each waits for:
 
 * `syns`, `stream`: `DialSyns` in `Stood` (#865), and that what TCP put off waits for its hop (below).
-* `reset_put_off_held`: the issues that `PutOffHeld` names. `resets_at_rest` reads it.
+* `reset_put_off_held`: the issues that `FinalOpenPutOff` names. `resets_at_rest` reads it.
 * `datagrams`: false of the code when the last address goes (#898), and on a host with two IPv4 networks and a router for a
   datagram that names 0.0.0.0 (#897). -/
 

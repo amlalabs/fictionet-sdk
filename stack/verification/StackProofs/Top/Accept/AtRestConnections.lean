@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.EcnHeldOfHold
 import StackProofs.Top.Accept.LastMoved
-import StackProofs.Top.Accept.PutOffHeld
+import StackProofs.Top.Accept.FinalOpenPutOff
 import StackProofs.Top.Accept.TcpAtRest
 import TcpLayer.Top.Calls.NothingLeftData
 import TcpLayer.Top.Calls.NothingLeftFin
