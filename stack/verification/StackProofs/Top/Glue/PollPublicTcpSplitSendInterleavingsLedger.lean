@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicClockContextObservationsSequence
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsCalls
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsCommit
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsPolls
@@ -85,30 +86,6 @@ theorem tcpSockets_abort_err_spec {table after : TcpSocks} {handle : sockets.Tcp
     simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     exact ⟨found, ((Library.ok_pair_inj run).2).symm⟩
-
-theorem permit_ipv4_bootstrap_tcp {before after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {handle : sockets.UdpHandle} {answer}
-    (ran : sockets.SocketSet.permit_ipv4_bootstrap tcp udp before handle = ok (answer, after)) :
-    after.tcp = before.tcp := by
-  unfold sockets.SocketSet.permit_ipv4_bootstrap at ran
-  obtain ⟨found, _, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Err _ => cases (Library.ok_pair_inj ran).2; rfl
-  | Ok _ =>
-    obtain ⟨⟨said, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    cases said with
-    | Ok _ =>
-      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      cases (Library.ok_pair_inj ran).2
-      rfl
-    | Err _ => cases (Library.ok_pair_inj ran).2; rfl
-
-theorem end_ipv4_bootstrap_tcp {before after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {handle : sockets.UdpHandle} {answer}
-    (ran : sockets.SocketSet.end_ipv4_bootstrap tcp udp before handle = ok (answer, after)) :
-    after.tcp = before.tcp :=
-  socketSet_end_ipv4_bootstrap_tcp ran
 
 /-- A `send_room` that answered a room gave one that stands, with the caller's octets. -/
 theorem NativeTcpRoomCall.gives (laws : TcpStorageLaws TcpMem) (entries : SliceLawful EntriesRef EntriesMut)
