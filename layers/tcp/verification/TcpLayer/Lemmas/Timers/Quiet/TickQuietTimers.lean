@@ -737,7 +737,7 @@ theorem tick_quiet_timers {B E : Type}
           rw [ht_eq, hi1_far, hi3_far, hnone2]; rewrite [conn.Timers.NONE_eq]
           exact ⟨hnow_lt, hnow_lt, hnow_lt, hnow_lt, Or.inl hnow_lt⟩
         · have hidle_p := idle_due_false_gt iR iM eR eM now { row with owes := true, now := i_now } self1
-            hnow_lt (hwf_now.burst.ka_ms_ok hft) (fun hi => (hwf_now.burst.idle_off_iff.1 hi).1) hrto
+            hnow_lt (fun hi => (hwf_now.burst.idle_off_iff.1 hi).1) hrto
             (fun _ => hiss) hwf_now.idle_exact (by rw [hid_sp])
           have htw_gt : now.val < row.incarnation.timers.time_wait.val := by
             by_cases htw_st : row.incarnation.state = .TimeWait
