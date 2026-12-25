@@ -1,5 +1,6 @@
 import TcpLayer.Inv.TopInv.SynAckHeld
 import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
+import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
 import TcpLayer.Lemmas.Timers.Rto.Rfc.SynRetryHistoryAfterBackoff
 import TcpLayer.Lemmas.Timers.Tick.RecordInputs
 import TcpLayer.Lemmas.Timers.Tick.Rto.Cond.TimeoutStepOk
@@ -30,10 +31,10 @@ variable {deviceMtu : U32} {Bf Rn : Type}
 theorem r2_reached_of_blocked (held : R2Blocked row now) (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (recovery : TcpLayerTopRowRecovery.RowRecovery row inc) (four : HasFourTuple row.state)
     (order : row.send.iss.val ≤ row.send.una.val) (flight : row.send.una.val < row.send.max.val)
-    (limit : row.retrans.r2_syn_ms = 180000#u64) (retried : row.retrans.retry_since.val ≤ now.val)
-    (probed : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val) :
+    (limit : row.retrans.r2_syn_ms = 180000#u64) (times : ∀ e ∈ entries inc.log, e.time ≤ now.val)
+    {t : Nat} (later : now.val ≤ t) :
     (∃ r2, (thresholds tcpEndpointConfig inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 = some r2 ∧
-      reached inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) now.val r2 = true) ∧
+      reached inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) t r2 = true) ∧
       probesAnswered inc.agreed inc.proto = false := by
   obtain ⟨unanswered, started, finite, elapsed, enough⟩ := held
   have open_ : row.state ≠ .TimeWait := fun over => flight.ne (congrArg UScalar.val (matched.tw_una_max over))
@@ -46,20 +47,18 @@ theorem r2_reached_of_blocked (held : R2Blocked row now) (matched : RowMatchesIn
   · rw [conn.R1_RETRANSMISSIONS_val] at enough
     simp only [reached, Bool.and_eq_true, decide_eq_true_eq, Option.any_eq_true]
     refine ⟨by have := count ▸ enough; omega, ?_⟩
-    unfold rtoStallSince
-    rw [show proj (entries inc.log) = inc.proto from rfl, regime]
     change _ ≤ now.val - UScalar.val (if TcpLayerTopTimersTickRtoCond.rtoZwp row then _ else _) at elapsed
-    cases zero : TcpLayerTopTimersTickRtoCond.rtoZwp row with
-    | false =>
-      rw [zero] at elapsed
-      exact ⟨_, clock, Nat.add_le_of_le_sub' retried elapsed⟩
-    | true =>
-      rw [zero] at elapsed
-      have running : row.retrans.probe_since ≠ seq.FAR := fun far =>
-        started ⟨zero, (if_pos zero).trans far⟩
-      have shut : row.send.window = 0#u64 := by
-        simpa using (Bool.and_eq_true_iff.mp zero).2
-      exact ⟨_, (probes shut).trans (if_neg running), Nat.add_le_of_le_sub' (probed.resolve_left running) elapsed⟩
+    have since : rtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) = some
+        (if TcpLayerTopTimersTickRtoCond.rtoZwp row then row.retrans.probe_since else row.retrans.retry_since).val := by
+      unfold rtoStallSince
+      rw [show proj (entries inc.log) = inc.proto from rfl, regime]
+      cases zero : TcpLayerTopTimersTickRtoCond.rtoZwp row with
+      | false => exact clock
+      | true =>
+        have shut : row.send.window = 0#u64 := by simpa using (Bool.and_eq_true_iff.mp zero).2
+        exact (probes shut).trans (if_neg fun far => started ⟨zero, (if_pos zero).trans far⟩)
+    have come := TcpLayerTopTimersRtoRfc.rto_stall_time_le times since
+    exact ⟨_, since, by omega⟩
   · refine Bool.eq_false_iff.mpr fun answered => ?_
     obtain ⟨shut, yes⟩ := ((matched.alive_sync four).2.2.1 open_).mpr answered
     refine unanswered ⟨fun syn => ?_, shut, yes⟩

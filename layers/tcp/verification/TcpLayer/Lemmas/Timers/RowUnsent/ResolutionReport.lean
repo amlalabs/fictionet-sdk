@@ -369,7 +369,7 @@ theorem resolution_reports_queue
     rcases fromNew held with ⟨here, same⟩ | ⟨_, otherHeld⟩
     · subst j
       subst r
-      exact (queue.deferred_timers i row slot live bit).frame rfl rfl rfl rfl id
+      exact (queue.deferred_timers i row slot live bit).frame rfl rfl rfl (runs := fun due => due)
     · exact queue.deferred_timers j r otherHeld live bit
   · simpa only [mask, owedLen] using queue.deferred_owed_imp
   · simpa only [mask] using queue.deferred_mask_bits

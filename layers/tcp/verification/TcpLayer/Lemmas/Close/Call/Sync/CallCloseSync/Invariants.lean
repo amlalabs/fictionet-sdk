@@ -603,11 +603,12 @@ theorem close_sync_invariants
             have answered := TcpLayerLetGo.answered_kept (inc := inc) hinc1_ent (by simp) fun y out => by
               rwa [hinc1_proto, sndState_snoc_closeRequested] at out
             rw [hr1_eq']
-            exact kept.of_frame (fun _ => .inl rfl) hle (blocked := fun _ => .inl (.inl rfl)) (answered := answered)
-              (state := fun received => by
+            exact kept.of_frame (fun _ => .inl rfl) hle (state := fun received => by
                 change TcpLayerTopCloseSpec.finQueuedState r.state = _ at received
-                rcases hsync_st with hst | hst | hst <;> rw [hst] at received ⊢ <;> cases received)
-              (over := fun early => early.trans_le hX.1)
+                refine hsync_st.resolve_right ?_
+                rintro (is | is) <;> rw [is] at received <;> cases received)
+              (blocked := fun held => .inr (held.frame_fields rfl rfl rfl rfl rfl rfl rfl rfl rfl))
+              (answered := answered) (over := fun early => early.trans_le hX.1)
               (stamps := fun behind => ⟨fun _ => (behind.come hft_r).trans hX.1, fun flight runs => by
                 dsimp only [conn.Conn.timers] at runs ⊢
                 rw [htm_rto] at runs ⊢
