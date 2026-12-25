@@ -94,7 +94,7 @@ StackProofs.Acceptance.PublicCall 2829073342282432423
 StackProofs.Acceptance.PublicNetStart 1744938079304218580
 StackProofs.Acceptance.PublicProfile 1228187411273769825
 StackProofs.Acceptance.Reads 3331066327590947671
-StackProofs.Acceptance.Refused 8119166445103437689
+StackProofs.Acceptance.Refused 11777789202799443723
 StackProofs.Acceptance.Rules 16410274650420877386
 StackProofs.Acceptance.Sent 711801512446368240
 StackProofs.Acceptance.Tells 18181393064585318640
