@@ -1,4 +1,6 @@
 import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Accept.CommitsAsked
+import StackProofs.Top.Accept.LinkAsked
 
 /-! # OPEN: the fields of `SettingsAsked` that no theorem gives for one call
 
@@ -20,7 +22,8 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
 theorem commits (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ change, .evolved (.commit change) ∈ (recordsSeen seen items).ipLog → CommitAsked step.addressing change := sorry
+    ∀ change, .evolved (.commit change) ∈ (recordsSeen seen items).ipLog → CommitAsked step.addressing change :=
+  commits_asked c.stood.with_.reached c.saw c.ran.shown
 
 theorem learns (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ a m, step.call = .learn4 a m →
@@ -29,7 +32,8 @@ theorem learns (c : CallRan codeOffsets s n call m next seen entries calls items
 
 theorem link4 (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ asked, .address4 asked ∈ (recordsSeen seen items).linkLog → Resets g step.call ∧
-      ∀ a, asked = .install a → a ∈ shown4 step.addressing := sorry
+      ∀ a, asked = .install a → a ∈ shown4 step.addressing :=
+  StackAcceptJoin.link4_asked c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown
 
 theorem link6 (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ t asked own reports, .address6 t asked own reports ∈ (recordsSeen seen items).linkLog → Resets g step.call ∧
@@ -39,6 +43,7 @@ theorem link6 (c : CallRan codeOffsets s n call m next seen entries calls items 
         | .withdraw a => a ∉ shown6 step.addressing) := sorry
 
 theorem broadcasts (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ all, .broadcasts all ∈ (recordsSeen seen items).linkLog → Resets g step.call ∧ ∀ a, a ∈ all ↔ a ∈ broadcasts4 step.addressing := sorry
+    ∀ all, .broadcasts all ∈ (recordsSeen seen items).linkLog → Resets g step.call ∧ ∀ a, a ∈ all ↔ a ∈ broadcasts4 step.addressing :=
+  StackAcceptJoin.broadcasts_asked c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown
 
 end StackAccept.FinalOpen

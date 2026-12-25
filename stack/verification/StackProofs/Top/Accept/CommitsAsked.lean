@@ -76,6 +76,7 @@ theorem commits_asked {before after : p.State} {call : PublicCall p before after
   have low := saw.lowerShown
   cases call <;> simp only [PublicCall.LowerShown] at low
   case poll | pollEgress | pollIngressSingle | pollMaintenance =>
+    obtain ⟨_, low⟩ := low
     obtain ⟨-, timed, _, _, at_, due, same, rfl⟩ := low.commitOfRoutes change here
     obtain ⟨accepted, run⟩ := native_interface_routes_due_of_run due
     have held := at_.lower.held

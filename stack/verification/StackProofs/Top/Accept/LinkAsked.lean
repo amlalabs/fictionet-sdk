@@ -45,7 +45,9 @@ private theorem address_event_asked (reached : PublicReached p before m) (there 
   rw [← Library.ok_inj shown.addressing, shown.said]
   have low := saw.lowerShown
   cases call <;> simp only [PublicCall.LowerShown] at low
-  case poll | pollEgress | pollIngressSingle | pollMaintenance => exact (direct (low.linkNormal e here)).elim
+  case poll | pollEgress | pollIngressSingle | pollMaintenance =>
+    obtain ⟨_, low⟩ := low
+    exact (direct (low.linkNormal e here)).elim
   case setHardwareAddr =>
     obtain ⟨-, none_ | ⟨station, valid, -, -, link⟩⟩ := low
     · rw [none_] at here; cases here
