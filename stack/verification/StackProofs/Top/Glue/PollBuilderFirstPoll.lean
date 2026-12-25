@@ -437,7 +437,7 @@ theorem public_full_range_cold_builder_poll_sequence_native_tx
         GrantPollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ ((timestamp, answer) :: calls) out) := by
   have hInit := initial_sockets_of_builder_cold tcpLaws.rows udpLaws.rows entries cold
   have hMarked := hInit.2.2.2.2.2.1
-  have hColdGen := hInit.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hColdGen := hInit.2.2.2.2.2.2.2.2.2.2.2.1
   have adjusted := builder_cold_first_poll_reduces_to_device_mtu
     (by rw [hColdGen]; decide) hMarked returned
   have hOnDev : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu =
@@ -593,7 +593,7 @@ theorem builder_cold_first_poll_then_routed_mixed_sequence_at_reached_clock
         out.ifaceState out.sockets controlOut final := by
   have ctor := initial_sockets_of_builder_cold tcpRows udpLaws.rows entries cold
   have hMarked := ctor.2.2.2.2.2.1
-  have hColdGen := ctor.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hColdGen := ctor.2.2.2.2.2.2.2.2.2.2.2.1
   have adjusted := builder_cold_first_poll_reduces_to_device_mtu
     (by rw [hColdGen]; decide) hMarked returned
   let sized := withTcpMtu ss s.cx.device_ip_mtu

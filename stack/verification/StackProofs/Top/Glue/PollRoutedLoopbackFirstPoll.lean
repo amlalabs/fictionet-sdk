@@ -64,7 +64,7 @@ theorem routed_first_poll_ready (r0 r1 : routes.Route4)
     routed_loopback_interface_configure_restack r0 r1 sources ports stamp
   obtain ⟨ss, start⟩ := standard_owned_socket_constructor_at_mtu id tcpKey udpKey initialTcpMtu
   have start' := start
-  obtain ⟨_, _, _, _, _, _, _, _, newSet, tcpCount, udpCount, _, _, _, _, udpRowsEq, _, _, _, idle⟩ := start'
+  obtain ⟨_, _, _, _, _, _, _, _, newSet, tcpCount, udpCount, _, _, _, _, udpRowsEq, _, _, idle⟩ := start'
   have fields := socket_set_new_fields newSet
   obtain ⟨x, rowsNow, addr, empty⟩ : ∃ x : RoutedUdpRow,
       ss.udp.udp.rows.slice.val = [x, x] ∧ x.address = none ∧ x.tx.len = 0#usize := by

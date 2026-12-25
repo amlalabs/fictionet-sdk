@@ -366,8 +366,8 @@ theorem builder_cold_start_borrowed (boot : fictionet_layer_udp.Bootstrap)
     (borrowUdpEntriesLawful boot) hCold
   obtain ⟨hOpen, hEvt, c, facts, n, _, hLf, _, _, hUdpRel⟩ :=
     builder_cold_tcp_udp_relations_of_new borrowTcpStorageLaws (borrowUdpStorageLaws boot) hCold
-  exact ⟨hCold, hInit.2.2.2.2.2.2.1, hInit.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    hInit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hOpen, hEvt, c, facts, n, hLf, hUdpRel⟩
+  exact ⟨hCold, hInit.2.2.2.2.2.2.1, hInit.2.2.2.2.2.2.2.2.2.2.2.1,
+    hInit.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hOpen, hEvt, c, facts, n, hLf, hUdpRel⟩
 
 /-- Owned `Vec<T>` cold builder specialization (any `boot` and optional
 `cookieKey`) with zero storage-law premises. -/
@@ -417,8 +417,8 @@ theorem builder_cold_start_owned (boot : fictionet_layer_udp.Bootstrap)
     (vecUdpEntriesLawful boot) hCold
   obtain ⟨hOpen, hEvt, c, facts, n, _, hLf, _, _, hUdpRel⟩ :=
     builder_cold_tcp_udp_relations_of_new vecTcpStorageLaws (vecUdpStorageLaws boot) hCold
-  exact ⟨hCold, hInit.2.2.2.2.2.2.1, hInit.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    hInit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hOpen, hEvt, c, facts, n, hLf, hUdpRel⟩
+  exact ⟨hCold, hInit.2.2.2.2.2.2.1, hInit.2.2.2.2.2.2.2.2.2.2.2.1,
+    hInit.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hOpen, hEvt, c, facts, n, hLf, hUdpRel⟩
 
 /-- Connect `StandardOwnedSocketStartBeforeSync` directly into the generic
 `BuilderColdStart` witness and both cold transport relations. -/
@@ -441,7 +441,7 @@ theorem standard_owned_before_sync_to_builder_cold
     ∃ (c : Cfg) (facts : Udp.Host.Facts) (n : Usize),
       LayerFactsOf c facts ∧
       UdpConfiguredStableRel (vecUdpMemory .Off) c facts n ss.udp.udp [] [] := by
-  obtain ⟨_, tcp, udp, startTcp, startUdp, sockNew, hTcpEq, hUdpEq, hMtu0, _, _, _, _, _, _, _, hIdle⟩ := owned
+  obtain ⟨_, tcp, udp, startTcp, startUdp, sockNew, hTcpEq, hUdpEq, hMtu0, _, _, _, _, _, hIdle⟩ := owned
   have hMarked := iface_new_config_gen_marked ifaceNew
   have hSync := cold_config_gen_needs_sync (ssGen := ss.config_gen) (by rw [hIdle.generation]; decide) hMarked
   have hTcp0 := tcp_new_device_mtu_zero (tcp := vecTcpSocketsMemory) startTcp

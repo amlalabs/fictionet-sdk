@@ -32,7 +32,7 @@ theorem standard_owned_add_udp_pair {id : U32} {tcpKey udpKey : Array U8 32#usiz
     {mtu : U32} {ss : AppVecSockets}
     (start : StandardOwnedSocketStart id tcpKey udpKey mtu ss) :
     ∃ (a b : sockets.UdpHandle) (s₁ s₂ : AppVecSockets), StandardOwnedUdpPair ss s₁ s₂ a b := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, count, _, rows, _, initial, _, _, _, _, idle⟩ := start
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, count, _, rows, _, initial, _, _, _, idle⟩ := start
   obtain ⟨u₁, u₂, a, b, adds⟩ := owned_udp_two_adds ss.udp rows count initial
   obtain ⟨entries₂, rfl⟩ : ∃ e, u₂ = { ss.udp with entries := e, count := 2#usize } := ⟨_, adds.secondFields⟩
   let s₁ : AppVecSockets := { ss with udp := u₁ }
@@ -41,7 +41,7 @@ theorem standard_owned_add_udp_pair {id : U32} {tcpKey udpKey : Array U8 32#usiz
     rw [adds.firstRow, adds.secondRow] at row
     exact (by decide : (0#u32 : U32) ≠ 1#u32) row
   exact ⟨a, b, s₁, _, ⟨socketSet_add_udp_of_add adds.first, socketSet_add_udp_of_add (before := s₁) adds.second,
-    adds.firstRow, adds.secondRow, distinct, rfl, rfl, rfl, adds.secondEntries,
+    adds.firstRow, adds.secondRow, distinct, rfl, rfl, adds.secondEntries,
     ⟨idle.tcpDeferred, idle.tcpReports, idle.udpDeferred, idle.udpError, idle.generation, idle.tcpIdle, idle.tcpFacade⟩⟩⟩
 
 /-- Each of the two adds is the native scan from row zero. The physical

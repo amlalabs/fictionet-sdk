@@ -309,7 +309,7 @@ theorem public_wake_observed_cold
     (fun ready₁ ready₂ => medium ready₁ ready₂) ipPayload
     (fun isIp linkLive ipLive => bareMtu isIp linkLive ipLive)
     (fun isEth linkLive => ether isEth linkLive) (fun rel => tcp_host_sound_of_open_resolution rel)
-    live ctor.2.2.2.2.2.1 (by rw [ctor.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; decide)
+    live ctor.2.2.2.2.2.1 (by rw [ctor.2.2.2.2.2.2.2.2.2.2.2.1]; decide)
     (InstalledRoutesFrom.of_context (installedContextRoutes_of_iface_new cold.ifaceNew)) tcpTable startup shape
     startupTagged first calls tagged).2
 
