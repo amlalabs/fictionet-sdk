@@ -145,6 +145,7 @@ private theorem loop_rests :
   pullTurn := fun rests _ => rests
   quiet := fun _ _ => trivial
   turn := fun _ rests _ run _ => ⟨trivial, fun sent => turn_rests kept rests (.inl sent) run⟩
+  expire := fun _ _ => trivial
 
 /-- **Where a loop ends in which no step answered Full**, `Rest` holds, and IP has no message to send now. -/
 theorem EgressLoopAnswered.rests {start out : p.State} {before changed noFull : Bool}

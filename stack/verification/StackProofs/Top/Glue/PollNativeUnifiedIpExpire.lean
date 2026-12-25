@@ -18,7 +18,7 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- `Ip.expire` at a clock not before IP's own keeps the relation, by quiet events. -/
+/-- `Ip.expire` at a clock not before IP's own keeps the relation, by quiet events at the clock of the call. -/
 theorem ipNativeUnifiedAt_expire
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -30,7 +30,7 @@ theorem ipNativeUnifiedAt_expire
     (hClk : s.host.now.val ≤ callTime now) :
     ∃ s' es st', Ip.expire (ipMem R MB) s now = ok s' ∧
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) h st' ∧
-      ∀ e ∈ es, IpEvQuiet e := by
+      (∀ e ∈ es, IpEvQuiet e) ∧ (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) es := by
   let stSh : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
   obtain ⟨hHeld, hRouter, hConfig⟩ := atSt.shadow_config
   have hSpec := ipNativeRoutedRuns_specInv atSt.runsInit
@@ -53,7 +53,7 @@ theorem ipNativeUnifiedAt_expire
   let last : IpEvolvedState := { lastSh with q := { lastSh.q with six := st.q.six } }
   have samePost : post'.host.now = postSh.host.now := congrArg (·.host.now) hShadow
   have rest {α : Type} (read : IpEvolvedState → α) := congrArg read ended.rest
-  obtain ⟨es, final, reached, quiet, _⟩ := atSt.timed_tail hClk (s3 := post') (st2 := last) (E := events) {
+  obtain ⟨es, final, reached, quiet, -, -, timed, -⟩ := atSt.timed_tail hClk (s3 := post') (st2 := last) (E := events) {
     fitted := SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)
     six_eq := hSix
     runs_E := ipNativeRouted_runs_append atSt.runs suffixReal
@@ -72,7 +72,7 @@ theorem ipNativeUnifiedAt_expire
       exact ended.idle.imp (fun same => congrArg (·.host.now) same.2) (·.2)
     moves_now := fun some_ => samePost.trans (ended.now_eq some_)
     explained := (AccountedRun.lift_six timed hHeld hRouter ended.accounted).2 }
-  exact ⟨post', es, final, ran, reached, quiet⟩
+  exact ⟨post', es, final, ran, reached, quiet, timed⟩
 
 /-- `Ip.expire` keeps the relation, and every event it logs is quiet. -/
 theorem ipNativeUnifiedRel_expireAt_quiet
@@ -84,7 +84,7 @@ theorem ipNativeUnifiedRel_expireAt_quiet
     ∃ s' es, Ip.expire (ipMem R MB) s now = ok s' ∧
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) h := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, reached⟩, tail⟩ := rel
-  obtain ⟨s', es, st', ran, after, quiet⟩ := ipNativeUnifiedAt_expire now reached clock
+  obtain ⟨s', es, st', ran, after, quiet, -⟩ := ipNativeUnifiedAt_expire now reached clock
   exact ⟨s', es, ran, .step tail ⟨c, e4, e6, r4, r6, st', after⟩ quiet⟩
 
 theorem ipNativeUnifiedRel_expireAt
@@ -98,7 +98,7 @@ theorem ipNativeUnifiedRel_expireAt
   obtain ⟨s', es, ran, after, _⟩ := ipNativeUnifiedRel_expireAt_quiet now ⟨rel, .refl⟩ clock
   exact ⟨s', es, ran, after⟩
 
-/-- The same of a call that returned, with the clock it left and its quiet events. -/
+/-- The same of a call that returned, with the clock it left and its quiet events, at the clock of the call. -/
 theorem ipNativeUnifiedRel_expired
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -106,10 +106,11 @@ theorem ipNativeUnifiedRel_expired
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (clock : s.host.now.val ≤ callTime now)
     (ran : Ip.expire (ipMem R MB) s now = ok s') :
     ∃ es, IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h ∧ s'.host.now.val ≤ callTime now ∧
-      ∀ e ∈ es, IpEvQuiet e := by
-  obtain ⟨_, es, again, after, tail⟩ := ipNativeUnifiedRel_expireAt_quiet (l₀ := l) now ⟨rel, .refl⟩ clock
+      (∀ e ∈ es, IpEvQuiet e) ∧ (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) es := by
+  obtain ⟨c, e4, e6, r4, r6, st, reached⟩ := rel
+  obtain ⟨_, es, st', again, after, quiet, timed⟩ := ipNativeUnifiedAt_expire now reached clock
   cases Library.ok_inj (again.symm.trans ran)
-  exact ⟨es, after, (ip_expire_keeps ran clock (Nat.le_refl _)).1, tail.extract⟩
+  exact ⟨es, ⟨c, e4, e6, r4, r6, st', after⟩, (ip_expire_keeps ran clock (Nat.le_refl _)).1, quiet, timed⟩
 
 #print axioms ipNativeUnifiedAt_expire
 #print axioms ipNativeUnifiedRel_expireAt_quiet

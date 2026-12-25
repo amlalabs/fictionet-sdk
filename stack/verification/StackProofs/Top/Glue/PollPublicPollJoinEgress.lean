@@ -123,7 +123,6 @@ private theorem expire_sent {start : p.State} {ip : StackEffect.StackIp p.R p.MB
   obtain rfl := List.mem_singleton.mp listed
   exact IpOp.plain.idle trivial
 
-/-- One native round, with its list. It starts ready for a turn, and is ready again when it goes on. -/
 /-- One native round, with its list. It starts ready for a turn, and is ready again when it goes on. What was
 heard in it is told by the marks or by its bit. -/
 private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdvance p.State}

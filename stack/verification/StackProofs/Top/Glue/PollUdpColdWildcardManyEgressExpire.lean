@@ -26,20 +26,20 @@ theorem ColdWildcardIngressLower.expire
     (lower : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor stack ll lh il ih)
     (ended : Ip.expire (ipMem R MB) stack.ip stack.last_now = ok ip) :
     ∃ ie, ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor { stack with ip } ll lh (il ++ ie) ih ∧
-      ∀ e ∈ ie, IpEvQuiet e := by
-  obtain ⟨ie, rel, clock, quiet⟩ := ipNativeUnifiedRel_expired lower.ip lower.clock ended
-  exact ⟨ie, ⟨lower.link, rel, clock⟩, quiet⟩
+      (∀ e ∈ ie, IpEvQuiet e) ∧ (ipNativeRoutedRfc cfg [] g4 g6 six).At ((ipNativeRoutedRfc cfg [] g4 g6 six).clock il stack.last_now) ie := by
+  obtain ⟨ie, rel, clock, told⟩ := ipNativeUnifiedRel_expired lower.ip lower.clock ended
+  exact ⟨ie, ⟨lower.link, rel, clock⟩, told⟩
 
 theorem ColdWildcardLowerAt.expire
     (lower : ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor stack target ll lh il ih)
     (ended : Ip.expire (ipMem R MB) stack.ip stack.last_now = ok ip) :
     ∃ ie, ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor { stack with ip } target ll lh (il ++ ie) ih ∧
-      ∀ e ∈ ie, IpEvQuiet e := by
+      (∀ e ∈ ie, IpEvQuiet e) ∧ (ipNativeRoutedRfc cfg [] g4 g6 six).At ((ipNativeRoutedRfc cfg [] g4 g6 six).clock il stack.last_now) ie := by
   rcases lower with staged | aligned
-  · obtain ⟨ie, rel, clock, quiet⟩ := ipNativeUnifiedRel_expired staged.ip staged.clock ended
-    exact ⟨ie, .inl ⟨staged.link, staged.targetTime, rel, clock⟩, quiet⟩
-  · obtain ⟨ie, next, quiet⟩ := aligned.expire ended
-    exact ⟨ie, .inr next, quiet⟩
+  · obtain ⟨ie, rel, clock, told⟩ := ipNativeUnifiedRel_expired staged.ip staged.clock ended
+    exact ⟨ie, .inl ⟨staged.link, staged.targetTime, rel, clock⟩, told⟩
+  · obtain ⟨ie, next, told⟩ := aligned.expire ended
+    exact ⟨ie, .inr next, told⟩
 
 #print axioms ColdWildcardLowerAt.expire
 
