@@ -212,7 +212,9 @@ private def StepPassed (m : PublicModel p) (T : U64) (turn : layer.Turn) (unit :
     Merge (Bl := PollIpUp) ipUpRouted fictionet_layer_tcp.PROTOCOL fictionet_layer_udp.PROTOCOL U tcp udp ∧
     LinkedRecords L U ∧ came L = [] ∧ framesOf L = frames ∧ writtenUnitsDown U = unit.toList ∧
     (writtenUnitsDown tcp = match turn with | .First => unit.toList | .Second => []) ∧
-    (writtenUnitsDown udp = match turn with | .First => [] | .Second => unit.toList) ∧ arrivals U = [] ∧ ups U = []
+    (writtenUnitsDown udp = match turn with | .First => [] | .Second => unit.toList) ∧
+    (turn = .First → ∀ handed, unit = some handed → tcp = [.down (.unit handed.1 handed.2)]) ∧
+    arrivals U = [] ∧ ups U = []
 
 /-- The step of the model, with the unit. -/
 private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64} {turn : layer.Turn}
@@ -240,7 +242,7 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
   obtain ⟨_, pairCrossed, tcp, udp, ⟨netCrossed, ⟨link, ip, ⟨linkLog, linkRel, linkStamped⟩,
     ⟨⟨ipLog, ⟨ipRel, sentNone⟩, ipStamped⟩, _⟩, inner, _, cameLink, downLink, upIp, aboveIp, held, _⟩, rfl⟩,
     ⟨⟨tcpLog, tcpRel, tcpStamped⟩, noCall⟩, udpSince, merged, outer, cameNet, framesNet, units, tcpUnits, udpUnits,
-    arrivedNone, upNone⟩ := passed
+    alone, arrivedNone, upNone⟩ := passed
   obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨⟨ordinary, nextRun, _⟩, nextLog, quiet, crossing, ledger, owes, read_,
     logged, st, aligned, bootstraps, noUdpCall⟩, holds⟩ := udpSince
   have settled : losts netCrossed = [] := by
@@ -305,7 +307,8 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
     · exact .inl frame.synced
     · exact linkRel.2
   · exact ⟨linkRel.1.1, ipRel.1, by rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock⟩
-  · refine ⟨sent, octets, ?_, ?_, ?_, fun {crossed pair} was => ⟨udp, pairCrossed, ⟨?_, ?_, ?_, ?_⟩, by cases turn <;> exact udpUnits⟩⟩
+  · refine ⟨sent, octets, ?_, ?_, ?_, fun first handed is => by rw [alone first handed is],
+      fun {crossed pair} was => ⟨udp, pairCrossed, ⟨?_, ?_, ?_, ?_⟩, by cases turn <;> exact udpUnits⟩⟩
     · rw [← units, ← passed.written_units]
       simp [PublicModel.transportUnits, writtenUnitsAbove]
     · refine (linkDeviceFrames_append _ _).trans ?_
@@ -440,7 +443,8 @@ private theorem none_passed {m : PublicModel p} {T : U64} {turn : layer.Turn} {l
   obtain ⟨one, two⟩ : writtenUnitsDown tcp = [] ∧ writtenUnitsDown udp = [] := by
     generalize writtenUnitsDown tcp = a, writtenUnitsDown udp = b at split
     cases split; exact ⟨rfl, rfl⟩
-  refine ⟨L, U, tcp, udp, below, tcpLive, kept_of_on udpLive, merged, linked, cameNone, ?_, units, ?_, ?_, silent⟩
+  refine ⟨L, U, tcp, udp, below, tcpLive, kept_of_on udpLive, merged, linked, cameNone, ?_, units, ?_, ?_, nofun,
+    silent⟩
   · rw [framesOf_wrote (by rw [cameNone]; rfl), downNone]; rfl
   · rw [one]; cases turn <;> rfl
   · rw [two]; cases turn <;> rfl
@@ -460,10 +464,10 @@ private theorem unit_passed {m : PublicModel p} {T : U64} {turn : layer.Turn} {l
   cases turn with
   | First =>
     exact ⟨_, _, _, _, below, tcpLive, udpLive, Merge.first [.down (.unit request octets)] .nil
-      (fun _ no => nomatch no), ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      (fun _ no => nomatch no), ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, fun _ _ is => by cases is; rfl, rfl, rfl⟩
   | Second =>
     exact ⟨_, _, _, _, below, tcpLive, udpLive, Merge.second [.down (.unit request octets)] .nil
-      (fun _ no => nomatch no), ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      (fun _ no => nomatch no), ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, nofun, rfl, rfl⟩
 
 end Passed
 
@@ -602,7 +606,8 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
         obtain rfl := grew.eq_of_not id
         unfold publicView
         rw [sameIface, sockets]
-        exact ⟨[], [], [], [], lowerLive, kept, kept_of_on udpLive, .nil, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact ⟨[], [], [], [], lowerLive, kept, kept_of_on udpLive, .nil, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, nofun,
+          rfl, rfl⟩
       | Second =>
         obtain ⟨sameIface, _, idle, prepared, sockets⟩ := udp_step_nothing_inv step
         obtain ⟨_, _, _, again, grew, kept, _⟩ := (udpLaws m).1.prepare tick trivial udpLive
@@ -610,7 +615,8 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
         obtain rfl := grew.eq_of_not id
         unfold publicView
         rw [sameIface, sockets]
-        exact ⟨[], [], [], [], lowerLive, tcpLive, kept_of_on kept, .nil, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact ⟨[], [], [], [], lowerLive, tcpLive, kept_of_on kept, .nil, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, nofun,
+          rfl, rfl⟩
     exact finish [] passed (unsent_trace order nofun).1 (unsent_trace order nofun).2 (by simp) (by simp)
       (unsentUnits nofun) fun _ _ _ _ no => nomatch no
   | Retry =>

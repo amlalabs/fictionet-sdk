@@ -55,6 +55,9 @@ structure PublicStepRow.Stands {p : PublicProfile} (row : PublicStepRow p) : Pro
     IpLast6FreshAtPollClock turn.iface.stack ∧
     row.before.base.link.Rel₁ (unlimitedStack turn.iface.stack).link row.before.linkLog row.before.linkEvents ∧
     ∃ dev, PublicReached p ⟨turn.nextIface, dev, turn.nextSockets⟩ row.after
+  /-- Where a step of TCP gave IP a unit, nothing else passed TCP in it. -/
+  alone : ∀ turn, row.step.kind = .tcp turn → ∀ unit ∈ ipCallsUnits row.step.calls,
+    row.after.tcpEvents = row.before.tcpEvents ++ [.down (.unit unit.1 unit.2)]
 
 /-- The rows of a run, one for each step, in order. Each model goes on from the one before it by what
 was seen between them, and all of this together, in order, is `seen`. A row of a step that
@@ -156,7 +159,8 @@ theorem PublicStepRows.plain {steps : List (IpStepMade p.R p.MB p.TransportTurn)
   | cons step rest ih =>
     exact .step (until_ := []) (during := []) (row := ⟨step, m, m⟩) (.refl m) (.refl m)
       ⟨fun _ is_ => (nomatch (others step (List.mem_cons_self ..)).symm.trans is_),
-        fun _ is_ => (nomatch (others step (List.mem_cons_self ..)).symm.trans (IpStepKind.states_of_turn is_))⟩
+        fun _ is_ => (nomatch (others step (List.mem_cons_self ..)).symm.trans (IpStepKind.states_of_turn is_)),
+        fun _ is_ => (nomatch (others step (List.mem_cons_self ..)).symm.trans (congrArg IpStepKind.states is_))⟩
       (ih fun one here => others one (List.mem_cons_of_mem _ here))
 
 /-- No datagram was sent in steps that are not UDP's. -/
