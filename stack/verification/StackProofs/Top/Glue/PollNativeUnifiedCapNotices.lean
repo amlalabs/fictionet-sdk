@@ -109,7 +109,7 @@ theorem IpNativeUnifiedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
   rw [hInstEq] at addrs
   have old := inv.shadowRouted
   have hCfgEq : s.host.config = c := old.cfgEq
-  have hCfgOk' : NativeConfigOk { c with gateway6 := gatewayOf six1 } e4 e6' g4 g6 :=
+  have hCfgOk' : RoutedConfigOk { c with gateway6 := gatewayOf six1 } e4 e6' g4 g6 :=
     { old.cfgOk with
       mtu_ge := by
         show (if e6' = [] then 68 else 1280) ≤ c.mtu.val
@@ -145,7 +145,7 @@ theorem IpNativeUnifiedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
         icmpSizeMtu := by show c.mtu.val ≤ I.size.val; rw [hsize]; exact old.icmpSizeMtu
         icmpSizeMax := by show I.size.val ≤ 65535; rw [hsize]; exact old.icmpSizeMax
         owedWire := hOwedWire'
-        paths := ConfiguredPaths.strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl old.paths
+        paths := RoutedPaths.strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl old.paths
         ringFrozen := by show q.ring = I.count.val; rw [hcount]; exact old.ringFrozen
         sixLen := by show (shadowSixOf e6' _ _ _).len.val ≤ 8; rw [shadowSixOf_len hLe8]; exact hLe8
         six := .of_sixRel_held (shadowSixOf_sixRel hLe8 (gatewayOf_eq six1)) (installedAssigned6_length_le_cap s six1)
@@ -282,6 +282,10 @@ theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
       kept := kept_native_routed_append (runs_start_imp (fun _ hi =>
           ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns) atSt.kept
         ((List.flatMap_singleton ..).trans hB) rfl .nil .nil
+      control := atSt.control.step hStep (by rcases hCase with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl)
+      left := atSt.left.append (by simp)
+      errors := atSt.errors_after (ip_arrive_keeps_six_fit (run s3 hlower)).limit4_eq
+        (by rcases hCase with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl)
       now_eq := by rw [hnow3, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
       aged := by show q1.aged = s3.host.now.val; rw [haged1, hnow3]; exact atSt.aged }
 

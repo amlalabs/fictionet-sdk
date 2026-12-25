@@ -147,7 +147,7 @@ private theorem stack_configure_keeps {before after : Stack R MB} {addrs4 n4 add
       unfold Ip.configure6 at ran
       obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
       have same := ip_apply6_keeps_six_fit ran
-      exact congrArg₂ Prod.mk same.2.1 same.2.2.2
+      exact congrArg₂ Prod.mk same.2.1 same.2.2.2.1
     exact six.trans (gateway.trans (configured.trans
       ((install_routes_kept stages.routes).trans ((install4_kept stages.address4).trans taken))))
 

@@ -54,8 +54,7 @@ private theorem send4_step_iff_cache_after_restoring_routes
 
 /-- The operative IPv4 send with the exact native wrap state exists when
 an off-link send already has the required cached first hop. On-link sends
-need no cache entry. The criterion applies whether the native wrap retains
-or clears a Redirect. -/
+need no cache entry. -/
 theorem ipNativeEvolvedAt_wrap4_iff_cached_firstHop
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -72,9 +71,7 @@ theorem ipNativeEvolvedAt_wrap4_iff_cached_firstHop
       let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) selected none) (senderOf c e4 e6 r4 r6 s.host.now rq)
       let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
       let send := Whole.Ev.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent
-      let after := { st.q with
-        paths := persistentPathsAfterWrap4 st.q.paths (redirOf s.host) (redirOf s'.host)
-        sent4 := st.q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] }
+      let after := { st.q with sent4 := st.q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] }
       (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
       (wire out'.val).length = hd.requested.bytes.val ∧
       out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
@@ -83,33 +80,20 @@ theorem ipNativeEvolvedAt_wrap4_iff_cached_firstHop
       (IpEvolvedStep c₀ st (sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none) { st with q := after } ↔
         (direct cfg req.ipv6 req.source req.destination = false →
           st.q.paths.route (sendKey req) = some ⟨sendKey req, frame.nextHop⟩)) := by
-  obtain ⟨selected, s', out', dg, wrap, _, bytes, payload, clock, longest, inv, cleanAfter, keyKept, branch⟩ :=
+  obtain ⟨selected, s', out', dg, wrap, _, bytes, payload, clock, longest, inv, sameRedir, replay⟩ :=
     ipNative_route4_wrap_of_offered_header atSt.inv atSt.aged destination header now out size
   let req := sendOf rq (wire (out.val.drop hd.len.val))
   let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) selected none) (senderOf c e4 e6 r4 r6 s.host.now rq)
   let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
   let send := Whole.Ev.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent
-  let after := { st.q with
-    paths := persistentPathsAfterWrap4 st.q.paths (redirOf s.host) (redirOf s'.host)
-    sent4 := st.q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] }
+  let after := { st.q with sent4 := st.q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] }
   have view := clean.pathView_eq installed
-  have restored : ∃ transient routes, Whole.Step cfg ipChoices st.q send transient ∧
-      after = { transient with paths := { transient.paths with routes := routes } } ∧
-      ∀ entry ∈ routes, entry ∈ st.q.paths.routes := by
-    rcases branch with ⟨_, _, replay⟩ | ⟨rs, rd, rt, rg, redirect, _, _, _, _, replay⟩
-    · obtain ⟨transient, step, restore⟩ := replay
-      exact ⟨transient, st.q.paths.routes, by simpa only [view] using step, restore, fun _ mem => mem⟩
-    · obtain ⟨transient, step, restore⟩ := replay
-      refine ⟨transient, (redirectEvictedPaths st.q.paths rs rd rt).routes, ?_, restore, ?_⟩
-      · rw [← redirect, view] at step
-        exact step
-      · intro entry member
-        exact (List.mem_filter.mp member).1
-  obtain ⟨transient, routes, step, restore, subset⟩ := restored
-  have whole := send4_step_iff_cache_after_restoring_routes step restore subset
-  refine ⟨selected, s', out', dg, wrap, bytes, payload, clock, inv, cleanAfter clean, ?_⟩
+  obtain ⟨transient, step, restore⟩ := replay
+  have whole := send4_step_iff_cache_after_restoring_routes (by simpa only [view] using step) restore
+    fun _ member => member
+  refine ⟨selected, s', out', dg, wrap, bytes, payload, clock, inv, clean.of_same_redir_routes sameRedir rfl, ?_⟩
   dsimp only
-  rw [← keyKept, ← whole]
+  rw [← whole]
   constructor
   · intro routed
     obtain ⟨modeled, step, eq⟩ := sendEv_step_inv rfl routed

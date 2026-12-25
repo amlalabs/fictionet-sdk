@@ -34,16 +34,22 @@ def Ip.unreachable
   := counted_do
   _root_.Counted.tick.{0}
   let i ← icmp.Icmp.drop_to memoryMemoryInst self.host.icmp hop
-  let b ←
-    match hop with
-    | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure false
-    | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure true
-  if b
-  then
+  match hop with
+  | fictionet_core.addresses.Address.V4 router =>
+    let i1 ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes router))
+    if self.host.redirect4_gw = i1
+    then
+      _root_.Counted.C.pure
+        {
+          self
+            with
+            host := { self.host with icmp := i, redirect4_set := false }
+        }
+    else _root_.Counted.C.pure { self with host := { self.host with icmp := i } }
+  | fictionet_core.addresses.Address.V6 _ =>
     _root_.Counted.C.pure
       { self with host := { self.host with icmp := i }, failed_v6 := resolution
       }
-  else _root_.Counted.C.pure { self with host := { self.host with icmp := i } }
 
 theorem Ip.unreachable.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

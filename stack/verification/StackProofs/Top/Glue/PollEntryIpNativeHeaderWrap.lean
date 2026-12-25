@@ -81,269 +81,32 @@ theorem ipNativeEvolvedInv_wrap4_exact
           hop4For c e4 none src d tos = some nh) ∧
       IpConfiguredRouteCache c e6 r4 r6 { s with host := host_new } ∧
       (host_new.redirect4_set = true → host_new.last4 = (0#u32, none)) ∧
-      (redirOf host_new = redirOf s.host ∨
-        (∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
-          redirOf host_new = none ∧ q.owed = [] ∧
-          ¬ (rs = core.num.U32.from_be_bytes sa ∧ rd = core.num.U32.from_be_bytes da ∧ rt = rq.tos))) := by
-  obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
-  have hcfg := hinv.cfgEq
-  set src32 := core.num.U32.from_be_bytes sa
-  set dst32 := core.num.U32.from_be_bytes da
-  let eff : U64 := if callNow now > s.host.now then callNow now else s.host.now
-  have heff_ok : (if callNow now > s.host.now then ok (callNow now) else ok s.host.now) = ok eff := by
-    dsimp only [eff]; split_ifs <;> rfl
-  have heff_val : eff.val = max (Machines.callTime now) s.host.now.val := by
-    simpa [eff, Machines.callTime] using ipEff_val now s.host.now
-  have heff_ge : s.host.now.val ≤ eff.val := by omega
-  let hBase := { s.host with config := s.host.config, now := eff }
-  let df := (sendOf rq []).df4 floorHeld
-  let tuple : id4.Tuple := ⟨src32, dst32, rq.protocol⟩
-  let write4 (host : _) (flag : Bool) (identification : U16) := do
-    let (_, bytes) ← fictionet_proto_ip.ipv4.write out
-      { tos := rq.tos, identification, dont_fragment := flag,
-        ttl := rq.hop_limit.getD c.hop_limit, protocol := rq.protocol,
-        source := src32, destination := dst32 }
-    ok ({ s with host }, bytes)
-  let finish (host : _) := do
-    let selected ← Host.send_df4 (ipMem R MB) host rq.df_mode dst32
-    match selected with
-    | .Set => write4 host true 0#u16
-    | .Clear =>
-      let lifetime ← Host.identification_lifetime (ipMem R MB) host
-      let (got, ids) ← id4.Identifications.take host.ident4 tuple host.now lifetime
-      match got with
-      | none =>
-        let empty ← core.slice.Slice.is_empty out
-        if empty then ok ({ s with host := { host with ident4 := ids } }, out)
-        else
-          let bytes ← Slice.update out 0#usize 0#u8
-          ok ({ s with host := { host with ident4 := ids } }, bytes)
-      | some identification => write4 { host with ident4 := ids } false identification
-  let sentHost (host : Host (IpArena R MB) (Std.Array Cidr4 4#usize)
-      (Std.Array Cidr6 4#usize) (Std.Array routes.Route4 8#usize) (Std.Array routes.Route6 8#usize)
-      (Std.Array reasm.Slot 4#usize) (Std.Array U8 R) (Std.Array icmp.Message 4#usize)
-      (Std.Array U8 MB) (Std.Array PathMtu4 61#usize) (Std.Array Pmtu6 61#usize)) :=
-    { host with ident4 := after }
-  have finish_eq (host : _) (view : IpLayerPmtu.Pmtu4View (ipMem R MB) host entries)
-      (hhostFloor : floorHeld = IpLayerPmtu.floorHeld4 entries host.path_mtu_entries.1.val
-        dst32 host.now host.config.path_mtu_expiry_ms.1)
-      (hConfig : host.config = s.host.config) (hNow : host.now = eff)
-      (hTable : host.ident4 = s.host.ident4) :
-      finish host = ok ({ s with host := sentHost host }, out') := by
-    have select := select_df4 (ipMem R MB) host rq entries view dst32
-    rw [← hhostFloor] at select; unfold finish; rw [select, bind_tc_ok]
-    by_cases atomic : df = true
-    · have mode : (sendOf rq []).df4 floorHeld = true := atomic
-      have allocation := hAllocation; simp only [mode, ↓reduceIte] at allocation
-      obtain ⟨idZero, unchanged⟩ := allocation
-      simp only [mode, ↓reduceIte, write4]
-      have write := hw; rw [mode, idZero] at write; rw [write, bind_tc_ok]
-      simp only [sentHost, unchanged, ← hTable]
-    · have mode : (sendOf rq []).df4 floorHeld = false := Bool.eq_false_iff.mpr atomic
-      have allocation := hAllocation; simp only [mode, Bool.false_eq_true, ↓reduceIte] at allocation
-      obtain ⟨lifetime, _, lifetimeCall, _, take, _⟩ := allocation
-      have lifeSame : Host.identification_lifetime (ipMem R MB) host = ok lifetime := by
-        unfold Host.identification_lifetime at lifetimeCall ⊢; rwa [hConfig]
-      have takeThis : id4.Identifications.take host.ident4 tuple host.now lifetime =
-          ok (some id, after) := by rwa [hTable, hNow]
-      simp only [mode, Bool.false_eq_true, ↓reduceIte, lifeSame, bind_tc_ok, takeThis]
-      change write4 (sentHost host) false id = _; unfold write4
-      have write := hw; rw [mode] at write; rw [write, bind_tc_ok]
-  have identification (host : _) (hNow : host.now = eff) :
-      (df = true ∧ (sentHost host).ident4 = s.host.ident4) ∨
-      ∃ (lifetime : U64) (issued : Nat),
-        lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
-        IpLayerId4.Issue s.host.ident4 (sentHost host).ident4 tuple host.now lifetime id issued := by
-    by_cases atomic : df = true
-    · have allocation := hAllocation; simp only [df] at atomic; simp only [atomic, ↓reduceIte] at allocation
-      exact .inl ⟨atomic, allocation.2⟩
-    · have mode : (sendOf rq []).df4 floorHeld = false := Bool.eq_false_iff.mpr atomic
-      have allocation := hAllocation; simp only [mode, Bool.false_eq_true, ↓reduceIte] at allocation
-      obtain ⟨lifetime, count, _, lifeVal, _, issue⟩ := allocation
-      exact .inr ⟨lifetime, count, lifeVal, by rwa [hNow]⟩
-  have hlast6_keep (host : Host (IpArena R MB) (Std.Array Cidr4 4#usize)
-      (Std.Array Cidr6 4#usize) (Std.Array routes.Route4 8#usize) (Std.Array routes.Route6 8#usize)
-      (Std.Array reasm.Slot 4#usize) (Std.Array U8 R) (Std.Array icmp.Message 4#usize)
-      (Std.Array U8 MB) (Std.Array PathMtu4 61#usize) (Std.Array Pmtu6 61#usize))
-      (hNow : host.now = eff) (hL6 : host.last6 = s.host.last6)
-      (hU6 : host.last6_until = s.host.last6_until) :
-      ∀ src dst nh, host.last6 = (src, dst, some nh) →
-        e6.any (fun e => decide (e.address = src)) = true ∧
-        ∃ t₀ : U64, t₀.val ≤ host.now.val ∧
-          hop6Of ((selectRoute6 r6 dst t₀).getD c.gateway6) e6 dst = some nh ∧
-          (r6 ≠ [] → t₀.val < host.last6_until.val ∧
-            ∀ r ∈ r6, t₀.val < r.expires_at.val → host.last6_until.val ≤ r.expires_at.val) := by
-    intro src dst nh heq; rw [hL6] at heq
-    obtain ⟨hHeld, t₀, ht₀, hhop, hlim⟩ := hinv.routeCache.last6_valid src dst nh heq
-    exact ⟨hHeld, t₀, by rw [hNow]; exact ht₀.trans heff_ge, hhop, fun hne => by
-      rw [hU6]; exact hlim hne⟩
-  have hstep0 : (ipLayer R MB).wrap s now rq out = (do
-      let host ← if (s.host.last4.1 != dst32) = true then
-          Host.cache_hop4 (ipMem R MB) hBase src32 dst32 rq.tos else ok hBase
-      finish host) := by
-    change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-      (ipMem R MB) s now rq out = _
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-    rw [call_time_eq, bind_ok, heff_ok, bind_ok]
-    cases hhl : rq.hop_limit with
-    | none =>
-      simp only [bind_ok, hsrc_eq, hdst_eq, lift, hBase, src32, dst32, finish, write4, hhl, Option.getD_none]
-      rw [show s.host.config.hop_limit = c.hop_limit by rw [hcfg]]; rcases s.host.last4 with ⟨a, b⟩; rfl
-    | some h =>
-      simp only [bind_ok, hsrc_eq, hdst_eq, lift, hBase, src32, dst32, finish, write4, hhl, Option.getD_some]
-      rcases s.host.last4 with ⟨a, b⟩; rfl
-  by_cases hne_l : (s.host.last4.1 != dst32) = true
-  · let bNew : Bool :=
-      if s.host.redirect4_set then
-        if s.host.icmp.len = 0#usize then
-          if ((s.host.redirect4_src = src32) && (s.host.redirect4_dst = dst32)) &&
-              (s.host.redirect4_tos = rq.tos) then true else false
-        else true
-      else false
-    have hbNew_step :
-        (if hBase.redirect4_set then do
-          let b1 ← if hBase.icmp.len = 0#usize then
-              if ((hBase.redirect4_src = src32) && (hBase.redirect4_dst = dst32)) &&
-                  (hBase.redirect4_tos = rq.tos)
-              then ok hBase.redirect4_set else ok false
-            else ok hBase.redirect4_set
-          ok (hBase.icmp, b1)
-         else ok (hBase.icmp, hBase.redirect4_set)) = ok (s.host.icmp, bNew) := by
-      dsimp only [bNew, hBase]
-      cases hset : s.host.redirect4_set with
-      | false => simp
-      | true =>
-        simp only [↓reduceIte]
-        by_cases hlen0 : s.host.icmp.len = 0#usize
-        · simp only [hlen0, ↓reduceIte]; split_ifs <;> simp
-        · simp [hlen0]
-    obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show src32 >>> 24#i32 ⦃ r => r.val = src32.val / 2 ^ 24 ⦄ by
-      step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
-    obtain ⟨s16, hs16, _⟩ := ok_of_spec (show src32 >>> 16#i32 ⦃ r => r.val = src32.val / 2 ^ 16 ⦄ by
-      step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
-    have hredir_rel :
-        (bNew = s.host.redirect4_set) ∨
-        (s.host.redirect4_set = true ∧ bNew = false ∧ q.owed = [] ∧
-          ¬ (s.host.redirect4_src = src32 ∧ s.host.redirect4_dst = dst32 ∧ s.host.redirect4_tos = rq.tos)) := by
-      dsimp only [bNew]
-      cases hset : s.host.redirect4_set with
-      | false => exact Or.inl rfl
-      | true =>
-        simp only [↓reduceIte]
-        by_cases hlen0 : s.host.icmp.len = 0#usize
-        · simp only [hlen0, ↓reduceIte]
-          by_cases hm : (((s.host.redirect4_src = src32) && (s.host.redirect4_dst = dst32)) &&
-              (s.host.redirect4_tos = rq.tos)) = true
-          · simp [hm]
-          · right
-            have hqz : q.owed = [] := List.eq_nil_of_length_eq_zero (by
-              have := hinv.owed.frames_len; rw [hlen0] at this; exact this)
-            exact ⟨trivial, by simp [hm], hqz, fun ⟨h1, h2, h3⟩ => hm (by simp [h1, h2, h3])⟩
-        · simp [hlen0]
-    let cond : Bool :=
-      ((((s.host.v4_len = 1#usize) && (¬ bNew)) && (s.host.routes4_len = 0#usize)) &&
-        (s24 != 0#u32)) && (s16 != 43518#u32)
-    by_cases hcond : cond = true
-    · have hcond' := hcond
-      simp only [cond, Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] at hcond'
-      obtain ⟨⟨⟨⟨hv4_1, hbNew_f⟩, hr4_0⟩, hs24_ne⟩, _⟩ := hcond'
-      have hbNew_eq : bNew = false := Bool.eq_false_iff.mpr (by simpa using hbNew_f)
-      have hr4_empty : r4 = [] := hinv.routes4_empty_iff.mp hr4_0
-      let hMid := { hBase with icmp := s.host.icmp, redirect4_set := bNew }
-      have hsrc_nz : src32.val / 2 ^ 24 ≠ 0 := fun e => hs24_ne (UScalar.eq_of_val_eq (by rw [hs24v, e]; rfl))
-      have hsrc_held : e4.any (fun e => e.address == src32) = true :=
-        hsrc_ok.elim (fun h => absurd h.1 hsrc_nz)
-          fun h => h.2.resolve_right (by rw [hr4_empty, takenSender4_nil]; simp)
-      obtain ⟨o1, ho1, ho1v⟩ :=
-        ok_of_spec (next_hop4_for_at_spec (ipMem R MB) hMid s4 hs4 hs4le hr4_0 src32 dst32 rq.tos eff
-          (own_source4_of_any (host := hMid) ⟨s4, hs4, hs4le, hs4eq⟩ hsrc_held))
-      have hredir_mid : redirOf hMid = none := by simp [redirOf, hMid, hbNew_eq]
-      rw [hredir_mid, show hMid.config = c from hcfg,
-        show s4.val.take hMid.v4_len.val = e4 from hs4eq] at ho1v
-      change o1 = hop4For c e4 none src32 dst32 rq.tos at ho1v
-      let host_new :=
-        { hBase with last4 := (dst32, o1), icmp := s.host.icmp,
-                     last4_until := core.num.U64.MAX, redirect4_set := bNew }
-      have hcache_ok : Host.cache_hop4 (ipMem R MB) hBase src32 dst32 rq.tos = ok host_new := by
-        unfold Host.cache_hop4; rw [hbNew_step, bind_ok]
-        change (src32 >>> 24#i32 >>= fun i1 => src32 >>> 16#i32 >>= fun i2 =>
-          if (((((hBase.v4_len = 1#usize) && !bNew) && (hBase.routes4_len = 0#usize)) &&
-            (i1 != 0#u32)) && (i2 != 43518#u32)) = true then
-            Host.next_hop4_for_at (ipMem R MB) hMid src32 dst32 rq.tos hBase.now >>= fun o =>
-              ok { hBase with last4 := (dst32, o), icmp := s.host.icmp,
-                              last4_until := core.num.U64.MAX, redirect4_set := bNew }
-          else
-            ok { hBase with last4 := (0#u32, none), icmp := s.host.icmp,
-                            last4_until := core.num.U64.MAX, redirect4_set := bNew }) = ok host_new
-        rw [hs24, bind_tc_ok, hs16, bind_tc_ok]
-        have hcond_eq : (((((hBase.v4_len = 1#usize) && !bNew) && (hBase.routes4_len = 0#usize)) &&
-            (s24 != 0#u32)) && (s16 != 43518#u32)) = true := by
-          simpa [cond, hBase, Bool.not_eq_true'] using hcond
-        rw [hcond_eq]; simp only [↓reduceIte]; rw [ho1, bind_tc_ok]
-      have he4_len : e4.length = 1 := by
-        rw [← hs4eq, List.length_take, hv4_1]
-        have h1 : (1#usize : Usize).val = 1 := rfl
-        have : 1 ≤ s4.val.length := by have := hs4le; rw [hv4_1, h1] at this; exact this
-        rw [h1]; omega
-      refine ⟨sentHost host_new, ?_, heff_val,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        identification _ rfl, ?_, ⟨fun hne => absurd hr4_empty hne, hlast6_keep _ rfl rfl rfl⟩,
-        (fun ht => by
-          have : (sentHost host_new).redirect4_set = false := hbNew_eq
-          rw [this] at ht; cases ht), ?_⟩
-      · rw [hstep0, hne_l]; simp only [↓reduceIte]; rw [hcache_ok, bind_ok]
-        exact finish_eq host_new cache hfloor rfl rfl rfl
-      · intro d' nh' heq'; injection heq' with hd' hnh'; subst hd'; rw [ho1v] at hnh'
-        refine ⟨hbNew_eq, fun src' tos' _ hheld' => ?_⟩
-        cases he4 : e4 with
-        | nil => rw [he4] at he4_len; simp at he4_len
-        | cons e0 rest =>
-          have hrest : rest = [] := by rw [he4] at he4_len; simpa using he4_len
-          subst hrest; rw [he4] at hsrc_held hheld' hnh'
-          simp only [List.any_cons, List.any_nil, Bool.or_false, beq_iff_eq, decide_eq_true_eq] at hsrc_held hheld'
-          have hseq : src' = src32 := hheld'.symm.trans hsrc_held; subst hseq
-          simpa [hop4For] using hnh'
-      · rcases hredir_rel with hsame | ⟨hset, hbf, hqz, hnm⟩
-        · exact Or.inl (by simp [redirOf, sentHost, host_new, hBase, hsame])
-        · exact Or.inr ⟨s.host.redirect4_src, s.host.redirect4_dst, s.host.redirect4_tos, s.host.redirect4_gw,
-            by simp [redirOf, hset], by simp [redirOf, sentHost, host_new, hbf], hqz, hnm⟩
-    · let host_new :=
-        { hBase with last4 := (0#u32, none), icmp := s.host.icmp,
-                     last4_until := core.num.U64.MAX, redirect4_set := bNew }
-      have hcache_ok : Host.cache_hop4 (ipMem R MB) hBase src32 dst32 rq.tos = ok host_new := by
-        unfold Host.cache_hop4; rw [hbNew_step, bind_ok]
-        change (src32 >>> 24#i32 >>= fun i1 => src32 >>> 16#i32 >>= fun i2 =>
-          if (((((hBase.v4_len = 1#usize) && !bNew) && (hBase.routes4_len = 0#usize)) &&
-            (i1 != 0#u32)) && (i2 != 43518#u32)) = true then _ else ok host_new) = ok host_new
-        rw [hs24, bind_tc_ok, hs16, bind_tc_ok]
-        have hcond_f : (((((hBase.v4_len = 1#usize) && !bNew) && (hBase.routes4_len = 0#usize)) &&
-            (s24 != 0#u32)) && (s16 != 43518#u32)) = false := by
-          have : cond = false := Bool.eq_false_iff.mpr hcond
-          simpa [cond, hBase, Bool.not_eq_true'] using this
-        rw [hcond_f]; simp only [Bool.false_eq_true, ↓reduceIte]
-      refine ⟨sentHost host_new, ?_, heff_val,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        identification _ rfl, (fun _ _ h => by cases h),
-        ⟨fun _ => rfl, hlast6_keep _ rfl rfl rfl⟩, fun _ => rfl, ?_⟩
-      · rw [hstep0, hne_l]; simp only [↓reduceIte]; rw [hcache_ok, bind_ok]
-        exact finish_eq host_new cache hfloor rfl rfl rfl
-      · rcases hredir_rel with hsame | ⟨hset, hbf, hqz, hnm⟩
-        · exact Or.inl (by simp [redirOf, sentHost, host_new, hBase, hsame])
-        · exact Or.inr ⟨s.host.redirect4_src, s.host.redirect4_dst, s.host.redirect4_tos, s.host.redirect4_gw,
-            by simp [redirOf, hset], by simp [redirOf, sentHost, host_new, hbf], hqz, hnm⟩
-  · refine ⟨sentHost hBase, ?_, heff_val,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      identification _ rfl, hinv.last4,
-      ⟨hinv.routeCache.last4_empty, hlast6_keep _ rfl rfl rfl⟩,
-      hinv.last4Redir, Or.inl rfl⟩
-    rw [hstep0, ite_eq_right_iff.mpr (fun h => absurd h hne_l), bind_ok]
-    exact finish_eq hBase cache hfloor rfl rfl rfl
+      redirOf host_new = redirOf s.host := by
+  obtain rfl := hinv.cfgEq
+  obtain ⟨last, until_, run, hops, identification⟩ := wrap4_writes hinv.memLaws hinv.addr4 cache hfloor hsrc_eq hdst_eq
+    (fun one => by
+      obtain rfl := hinv.routes4_empty_iff.mp one.noRoute
+      simpa [takenSender4_nil] using (hsrc_ok.resolve_left fun zero => one.assigned zero.1).2) hAllocation hw
+  have clock := ipEff_val now s.host.now
+  refine ⟨_, run, clock,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    identification, fun d nh same => ?_, ⟨fun routed => ?_, fun src dst nh same => ?_⟩, fun redirect => ?_, rfl⟩
+  · rcases hops with rfl | rfl | ⟨_, _, rfl, noRedirect, _, hop⟩
+    · exact hinv.last4 d nh same
+    · cases same
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
+      exact ⟨noRedirect, fun src tos _ own => hop src tos own⟩
+  · rcases hops with rfl | rfl | ⟨_, _, _, _, noRoute, _⟩
+    · exact hinv.routeCache.last4_empty routed
+    · rfl
+    · exact absurd (hinv.routes4_empty_iff.mp noRoute) routed
+  · obtain ⟨own, asked, before, rest⟩ := hinv.routeCache.last6_valid src dst nh same
+    exact ⟨own, asked, before.trans (clock ▸ le_max_right _ _), rest⟩
+  · rcases hops with rfl | rfl | ⟨_, _, _, noRedirect, _⟩
+    · exact hinv.last4Redir redirect
+    · rfl
+    · cases redirect.symm.trans noRedirect
 
 /-- Exact native IPv6 `Ip.wrap` writeback on `IpNativeEvolvedInv` across the
 full `68..65535` link MTU range with arbitrary live static routes `r4`/`r6`,

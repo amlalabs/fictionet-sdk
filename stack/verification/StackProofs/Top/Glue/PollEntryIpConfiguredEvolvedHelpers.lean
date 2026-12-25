@@ -485,12 +485,12 @@ theorem IpEvolvedInv.with_owed_push
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
       (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
       (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)}
-    {f : StackBoundary.Frame}
-    (howes : Owes (StackEffect.Tx.ipMem R MB) ic' (q.owed ++ [f]))
+    {frames : List StackBoundary.Frame}
+    (howes : Owes (StackEffect.Tx.ipMem R MB) ic' (q.owed ++ frames))
     (hcnt : ic'.count = s.host.icmp.count) (hsz : ic'.size = s.host.icmp.size)
-    (hwire : f.bytes.length ≤ c.mtu.val ∧ f.tos = 0) :
+    (hwire : ∀ f ∈ frames, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0) :
     IpEvolvedInv c e4 e6 r4 r6 g4 g6
-      { s with host := { s.host with icmp := ic' } } { q with owed := q.owed ++ [f] } :=
+      { s with host := { s.host with icmp := ic' } } { q with owed := q.owed ++ frames } :=
   { hinv with
     pmax := hinv.pmax.frame rfl rfl rfl
     routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
@@ -498,10 +498,7 @@ theorem IpEvolvedInv.with_owed_push
     icmpCountHalf := by rw [hcnt]; exact hinv.icmpCountHalf
     icmpSizeMtu := by rw [hsz]; exact hinv.icmpSizeMtu
     icmpSizeMax := by rw [hsz]; exact hinv.icmpSizeMax
-    owedWire := fun g hg => by
-      rcases List.mem_append.mp hg with hg | hg
-      · exact hinv.owedWire g hg
-      · rw [List.mem_singleton.mp hg]; exact hwire
+    owedWire := fun f member => (List.mem_append.mp member).elim (hinv.owedWire f) (hwire f)
     ringFrozen := by show q.ring = ic'.count.val; rw [hcnt]; exact hinv.ringFrozen }
 
 end EvolvedInvHelpers

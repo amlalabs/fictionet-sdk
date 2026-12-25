@@ -77,20 +77,6 @@ private theorem count_within (count : Usize) (small : count < 8#usize) :
   unfold address_count
   simp only [maximum, Std.bind_ok, small, ↓reduceIte]
 
-private theorem empty_prefix {α : Type} {n : Usize} (a : Array α n) :
-    core.array.Array.index (core.ops.index.IndexSlice
-      (core.slice.index.SliceIndexRangeToUsizeSlice α)) a { «end» := 0#usize } =
-      ok (initEmptySlice α) := by
-  obtain ⟨part, run, value⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := 0#usize }
-      a.to_slice (by simp [Slice.length, Array.val_to_slice]))
-  change core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := 0#usize } a.to_slice = _
-  rw [run]
-  congr 1
-  apply Slice.ext
-  rw [value.1]
-  simp [initEmptySlice, List.slice]
-
 /-- The configured routed loopback stack: the readbacks the first poll and the
 next-hop selection use. -/
 structure RoutedLoopbackReady (r0 r1 : routes.Route4) (s : Stack R0 MB0) : Prop where

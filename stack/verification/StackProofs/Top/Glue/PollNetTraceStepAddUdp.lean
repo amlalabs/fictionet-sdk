@@ -29,7 +29,7 @@ theorem PublicCall.addUdp_stepsSaw {p : PublicProfile} {before : p.State} {model
     exact reached.udp.rooms.added p.storage.udpEntries
       (udpSockets_add_added p.storage.udpLayer p.storage.udpEntries reached.udp.carrier.table inner).1
   obtain ⟨valid, there⟩ := PublicReached.udpRanExact reached (run := []) (items := [])
-    (fun _ here => nomatch here) table rooms (by rw [frame.fields]; exact ⟨rfl, rfl⟩)
+    (fun _ here => nomatch here) table rooms (by rw [frame.fields]; exact ⟨rfl, rfl, rfl⟩)
     fun q tagged st => ⟨q, by simpa using frame.source_state rows st⟩
   exact ⟨_, _, .udp _ model (.ran [] []) rfl, valid _ rfl rfl, there⟩
 

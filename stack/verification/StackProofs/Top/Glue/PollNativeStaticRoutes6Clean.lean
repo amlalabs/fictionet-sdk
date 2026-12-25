@@ -281,21 +281,22 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, paths, _, hans, _, rfl⟩ := hstep
     exact answer4_routes_subset hans
   | dropReasm4 _ => obtain ⟨_, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
-  | evictReasm4 _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := hstep <;> exact fun _ hm => Or.inl hm
+  | dropFull4 _ _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
   | expireReasm4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
+  | dropFull6 _ _ _ => obtain ⟨_, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
   | frag6 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := hstep <;> exact fun _ hm => Or.inl hm
   | completeReasm6 _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
+  | completeReasmFrag6 _ _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := hstep <;>
+      exact fun _ hm => Or.inl hm
   | completeReasmIcmp6 _ _ _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, paths, _, _, hans, rfl⟩ := hstep
     rw [answer6_routes_eq hans]; exact fun _ hm => Or.inl hm
   | completeReasmReject6 _ _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
   | dropReasm6 _ => obtain ⟨_, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
-  | evictReasm6 _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := hstep <;> exact fun _ hm => Or.inl hm
   | releaseHeld now k packet4 =>
     obtain ⟨_, _, _, _, paths, _, _, _, hrel, _, rfl⟩ := hstep
     split_ifs at hrel
@@ -318,7 +319,10 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
     rcases hfail with rfl | ⟨_, _, hadv⟩
     · exact fun _ hm => Or.inl hm
     · rw [hadv.1]; exact fun _ hm => Or.inl hm
-  | linkUnreachable _ => rw [hstep]; exact fun _ hm => Or.inl hm
+  | linkUnreachable _ =>
+    obtain ⟨_, rfl | ⟨_, gone⟩, rfl⟩ := hstep
+    · exact fun _ left => .inl (List.mem_filter.mp left).1
+    · rw [gone.1]; exact fun _ hm => Or.inl hm
   | raise _ _ _ => obtain ⟨paths, hraise, rfl⟩ := hstep; rw [hraise.2.2.2.2.2.2.1]; exact fun _ hm => Or.inl hm
   | forget _ _ => obtain ⟨paths, hforg, rfl⟩ := hstep; rw [hforg.2.2.2.1]; exact fun _ hm => Or.inl hm
   | maxSizes _ _ _ => rw [hstep.2]; exact fun _ hm => Or.inl hm
@@ -405,11 +409,9 @@ theorem ipEvolvedStep_preserves_routes6Clean
     | timeout =>
       obtain ⟨_, hw, rfl⟩ := step
       obtain ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := (Whole.hostStep_iff (by intro h; cases h)).1 hw <;> exact clean
-  | routedWrap4 _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hbr⟩ := step
-    rcases hbr with ⟨_, ⟨_, _, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨_, _, rfl⟩, _, _, rfl⟩
-    · exact clean.of_same_routes rfl
-    · exact clean.of_subset_routes (fun entry member => Or.inl (List.mem_filter.mp member).1)
+  | routedWrap4 _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, rfl⟩, rfl⟩ := step
+    exact clean.of_same_routes rfl
   | routedWrap6 _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, ⟨_, _, rfl⟩, rfl⟩ := step
     exact clean.of_same_routes rfl

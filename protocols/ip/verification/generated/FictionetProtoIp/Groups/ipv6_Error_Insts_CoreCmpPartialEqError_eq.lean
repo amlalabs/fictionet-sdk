@@ -46,7 +46,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.FragmentMisaligned => ok true
       | ipv6.Error.FragmentTooLong _ => ok true
       | ipv6.Error.FirstFragmentIncomplete => ok true
-      | ipv6.Error.IpsecMalformed _ => ok true
+      | ipv6.Error.IpsecMalformed _ _ => ok true
       | ipv6.Error.JumboMalformed _ => ok true
     | ipv6.Error.FragmentCut __self_0 =>
       match other with
@@ -63,7 +63,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.FragmentMisaligned => ok true
       | ipv6.Error.FragmentTooLong _ => ok true
       | ipv6.Error.FirstFragmentIncomplete => ok true
-      | ipv6.Error.IpsecMalformed _ => ok true
+      | ipv6.Error.IpsecMalformed _ _ => ok true
       | ipv6.Error.JumboMalformed _ => ok true
     | ipv6.Error.OptionOverrun __self_0 =>
       match other with
@@ -80,7 +80,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.FragmentMisaligned => ok true
       | ipv6.Error.FragmentTooLong _ => ok true
       | ipv6.Error.FirstFragmentIncomplete => ok true
-      | ipv6.Error.IpsecMalformed _ => ok true
+      | ipv6.Error.IpsecMalformed _ _ => ok true
       | ipv6.Error.JumboMalformed _ => ok true
     | ipv6.Error.OptionUnrecognized __self_0 __self_1 =>
       match other with
@@ -100,7 +100,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.FragmentMisaligned => ok true
       | ipv6.Error.FragmentTooLong _ => ok true
       | ipv6.Error.FirstFragmentIncomplete => ok true
-      | ipv6.Error.IpsecMalformed _ => ok true
+      | ipv6.Error.IpsecMalformed _ _ => ok true
       | ipv6.Error.JumboMalformed _ => ok true
     | ipv6.Error.OptionLimit __self_0 =>
       match other with
@@ -117,7 +117,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.FragmentMisaligned => ok true
       | ipv6.Error.FragmentTooLong _ => ok true
       | ipv6.Error.FirstFragmentIncomplete => ok true
-      | ipv6.Error.IpsecMalformed _ => ok true
+      | ipv6.Error.IpsecMalformed _ _ => ok true
       | ipv6.Error.JumboMalformed _ => ok true
     | ipv6.Error.HopByHopMisplaced __self_0 =>
       match other with
@@ -134,7 +134,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.FragmentMisaligned => ok true
       | ipv6.Error.FragmentTooLong _ => ok true
       | ipv6.Error.FirstFragmentIncomplete => ok true
-      | ipv6.Error.IpsecMalformed _ => ok true
+      | ipv6.Error.IpsecMalformed _ _ => ok true
       | ipv6.Error.JumboMalformed _ => ok true
     | ipv6.Error.RoutingUnrecognized __self_0 =>
       match other with
@@ -151,7 +151,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.FragmentMisaligned => ok true
       | ipv6.Error.FragmentTooLong _ => ok true
       | ipv6.Error.FirstFragmentIncomplete => ok true
-      | ipv6.Error.IpsecMalformed _ => ok true
+      | ipv6.Error.IpsecMalformed _ _ => ok true
       | ipv6.Error.JumboMalformed _ => ok true
     | ipv6.Error.FragmentMisaligned => ok true
     | ipv6.Error.FragmentTooLong __self_0 =>
@@ -169,10 +169,10 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.FragmentTooLong __arg1_0 =>
         lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
       | ipv6.Error.FirstFragmentIncomplete => ok true
-      | ipv6.Error.IpsecMalformed _ => ok true
+      | ipv6.Error.IpsecMalformed _ _ => ok true
       | ipv6.Error.JumboMalformed _ => ok true
     | ipv6.Error.FirstFragmentIncomplete => ok true
-    | ipv6.Error.IpsecMalformed __self_0 =>
+    | ipv6.Error.IpsecMalformed __self_0 __self_1 =>
       match other with
       | ipv6.Error.Truncated => ok true
       | ipv6.Error.BadVersion => ok true
@@ -186,8 +186,11 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.FragmentMisaligned => ok true
       | ipv6.Error.FragmentTooLong _ => ok true
       | ipv6.Error.FirstFragmentIncomplete => ok true
-      | ipv6.Error.IpsecMalformed __arg1_0 =>
-        lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
+      | ipv6.Error.IpsecMalformed __arg1_0 __arg1_1 =>
+        let b ← lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
+        if b
+        then lift (core.cmp.impls.PartialEqUsize.eq __self_1 __arg1_1)
+        else ok false
       | ipv6.Error.JumboMalformed _ => ok true
     | ipv6.Error.JumboMalformed __self_0 =>
       match other with
@@ -203,7 +206,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.FragmentMisaligned => ok true
       | ipv6.Error.FragmentTooLong _ => ok true
       | ipv6.Error.FirstFragmentIncomplete => ok true
-      | ipv6.Error.IpsecMalformed _ => ok true
+      | ipv6.Error.IpsecMalformed _ _ => ok true
       | ipv6.Error.JumboMalformed __arg1_0 =>
         lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
   else ok false

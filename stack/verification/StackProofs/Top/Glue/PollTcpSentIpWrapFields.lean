@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEgressNetworkQuiet
 import IpLayer.Top.LaterClock
+import IpLayer.Effect.Host.CacheHop4
 
 /-! Unconditional same-tick IP quiet-prepare transfer across `Ip.wrap` and
 native TCP `.Sent` steps on both bare-IP and Ethernet media.
@@ -160,24 +161,9 @@ private theorem cache_hop4_fields {h h' : IpWrapStackHost R MB} {src dst : U32} 
     h' = {
       h with
       last4 := h'.last4,
-      last4_until := core.num.U64.MAX,
-      redirect4_set := h'.redirect4_set
+      last4_until := core.num.U64.MAX
     } := by
-  unfold Host.cache_hop4 at hc
-  obtain ⟨⟨ic, b⟩, hic, hc⟩ := Library.bind_ok_inv hc
-  simp only [uncurry_apply_pair] at hc
-  have hicEq : ic = h.icmp := by
-    split at hic
-    · obtain ⟨_, _, hic⟩ := Library.bind_ok_inv hic
-      exact (Library.ok_pair_inj hic).1.symm
-    · exact (Library.ok_pair_inj hic).1.symm
-  subst hicEq
-  obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-  obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-  split at hc
-  · obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-    cases Library.ok_inj hc; rfl
-  · cases Library.ok_inj hc; rfl
+  cases IpEffect.cache_hop4_effect.mp hc <;> rfl
 
 /-- Exact field preservation and cache-expiry bounds for `(ipLayer R MB).wrap`. -/
 theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64}
@@ -228,7 +214,7 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
           host = {
             ip.host with
             now := i, last4 := host.last4,
-            last4_until := host.last4_until, redirect4_set := host.redirect4_set
+            last4_until := host.last4_until
           } ∧
           (Machines.callNow tick < ip.host.last4_until → Machines.callNow tick < host.last4_until) := by
         split at hhost

@@ -18,17 +18,17 @@ noncomputable def v6.arriveBound (n bytes count size len v4 r4 g4 v6 r6 g6 : Nat
       icmp.Icmp.front.cost + icmp.Icmp.pop.cost) +
     v6 * (40 + 2 * g6 + 4 * r6 + 2 * v6) + (40 + 2 * g6 + 4 * r6 + 2 * v6) +
     3 * fictionet_layer_ip.Counted.v6.reportBound size v6 r6 +
-    fictionet_layer_ip.Counted.v6.gatherBound n bytes count size v4 r4 g4 v6 r6
+    fictionet_layer_ip.Counted.v6.gatherBound n bytes count size len v4 r4 g4 v6 r6
 
 theorem v6.arrive_actual_work
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  {M : Type} {Clause0_Addresses4 : Type} {Clause0_Addresses6 : Type}
+  {Clause0_Routes4 : Type} {Clause0_Routes6 : Type} {Clause0_Slots :
+  Type} {Clause0_Reassembly : Type} {Clause0_Messages : Type}
+  {Clause0_MessageBytes : Type} {Clause0_PathMtu4 : Type} {Clause0_PathMtu6
+  : Type} {memoryMemoryInst : memory.Memory M Clause0_Addresses4
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
+  Clause0_PathMtu6} (laws : IpLayerWire.MemLaws memoryMemoryInst)
   (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
@@ -42,7 +42,7 @@ theorem v6.arrive_actual_work
         ip.host.v4_len.val ip.host.routes4_len.val ip.host.groups4_len.val ip.host.v6_len.val
         ip.host.routes6_len.val ip.host.groups6_len.val) := by
   have hDecode := fictionet_proto_ip.Counted.ipv6.decode.work p
-  have hGather := fun st t cast bytes h atF => v6.gather_capacity_work memoryMemoryInst st t cast bytes h atF N hRead hMut
+  have hGather := fun st t cast bytes h atF => v6.gather_capacity_work laws st t cast bytes h atF N hRead hMut
   have hDeliver := v6.deliver_capacity_work memoryMemoryInst
   have hParameter := v6.parameter_capacity_work memoryMemoryInst
   have hSettle := Host.settle_owed_capacity_sizes memoryMemoryInst

@@ -116,8 +116,7 @@ abbrev PublicModel.udpQueued (model : PublicModel p) (s : PublicUdpSend) (pos : 
 theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     (table : UdpSocketOccupiedTable p.udp next model.base.udpRows) (rooms : UdpRoomsMade p.udp next)
-    (slot : next.udp.send_error = before.sockets.udp.udp.send_error ∧
-      next.udp.send_error_at = before.sockets.udp.udp.send_error_at) (s : PublicUdpSend) (pos : Nat)
+    (slot : UdpCallKept before.sockets.udp.udp next.udp) (s : PublicUdpSend) (pos : Nat)
     (accepted : ∀ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
         model.base.udpFacts model.base.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
         model.udp.entries model.udp.lookups model.udp.refusal →
@@ -154,9 +153,11 @@ theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p befor
       (by rw [List.map_append]; exact List.prefix_append ..) ?_ ?_ ?_ ?_,
     reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp
       ⟨rows.carrier table aligned.source_positions, ⟨q', _, st', aligned⟩,
-        ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept slot).born _⟩, rooms⟩ ?_ reached.synced⟩
+        ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept ⟨slot.1, slot.2.1⟩).born _⟩, rooms⟩ ?_
+      (reached.synced.imp_left (·.withUdp slot.2.2))⟩
   · obtain ⟨udpSteps, udps⟩ := udpSendSeen_udp (p := p) run added
-    constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil]
+    constructor <;> try exact .append_right _ _
+    all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil]
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [udpSendSeen] at here
   · intro _ here; rw [read] at here; cases here
@@ -173,8 +174,7 @@ theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p befor
 theorem PublicCall.Steps.udpAccepted {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     (table : UdpSocketOccupiedTable p.udp next model.base.udpRows) (rooms : UdpRoomsMade p.udp next)
-    (slot : next.udp.send_error = before.sockets.udp.udp.send_error ∧
-      next.udp.send_error_at = before.sockets.udp.udp.send_error_at) (s : PublicUdpSend) (pos : Nat)
+    (slot : UdpCallKept before.sockets.udp.udp next.udp) (s : PublicUdpSend) (pos : Nat)
     (accepted : ∀ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
         model.base.udpFacts model.base.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
         model.udp.entries model.udp.lookups model.udp.refusal →

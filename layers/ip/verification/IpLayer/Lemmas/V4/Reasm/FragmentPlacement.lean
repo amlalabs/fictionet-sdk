@@ -36,8 +36,8 @@ theorem fragment_placement_in
     (hss3 : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r3.slots = ok ss3)
     (hbs3 : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r3.memory = ok bs3) :
     ∃ writes : Bool, ¬ g.PartialOverlap q_base.fragments ∧
-    (writes = false → ∀ pos, startU.val ≤ pos → pos < endU.val →
-      ∃ f ∈ q_base.fragments, f.start ≤ pos ∧ pos < f.finish) ∧
+    (∀ pos, startU.val ≤ pos → pos < endU.val →
+      (writes = false ↔ ∃ f ∈ q_base.fragments, f.start ≤ pos ∧ pos < f.finish)) ∧
     ss3.length = ss2.length ∧ bs3.length = bs0.length ∧
     (∀ (h : atIdx.val < ss2.val.length), ∃ newReach : Usize,
       newReach.val = max (ss2.val[atIdx.val]'h).reach.val (startU.val + data.length) ∧
@@ -66,7 +66,7 @@ theorem fragment_placement_in
       · rwa [hg_finish]
     have hss3_eq : ss3 = ss2 := by rw [hss2, Result.ok.injEq] at hss3; exact hss3.symm
     have hbs3_eq : bs3 = bs0 := by rw [hbs2_read, Result.ok.injEq] at hbs3; exact hbs3.symm
-    refine ⟨false, ?_, fun _ => covered, congrArg Slice.length hss3_eq, congrArg Slice.length hbs3_eq,
+    refine ⟨false, ?_, fun pos lo hi => iff_of_true rfl (covered pos lo hi), congrArg Slice.length hss3_eq, congrArg Slice.length hbs3_eq,
       ?_, fun p _ _ => by rw [hbs3_eq], fun pos _ => by simp [hbs3_eq],
       ?_, fun j _ p _ _ => by rw [hbs3_eq]⟩
     · rintro ⟨_, pos, lo, hi, missing⟩
@@ -91,7 +91,7 @@ theorem fragment_placement_in
     · obtain ⟨_, hmem_eq, hss_rel⟩ := post.on_empty hdl0
       have hbs3_eq : bs3 = bs0 := by rw [hmem_eq, hbs2_read, Result.ok.injEq] at hbs3; exact hbs3.symm
       obtain ⟨hlen_ss, hss_rel2⟩ := hss_rel ss2 ss3 hss2 hss3
-      refine ⟨true, ?_, (fun h => Bool.noConfusion h), hlen_ss, by rw [hbs3_eq], fun h => ?_,
+      refine ⟨true, ?_, fun pos lo hi => by omega, hlen_ss, by rw [hbs3_eq], fun h => ?_,
         fun p _ _ => by rw [hbs3_eq], fun pos _ => ?_, fun b _ => ?_, fun j _ p _ _ => by rw [hbs3_eq]⟩
       · rintro ⟨⟨pos, lo, hi, _⟩, _⟩
         rw [hg_start] at lo; rw [hg_finish] at hi; omega
@@ -100,14 +100,17 @@ theorem fragment_placement_in
       · simp only [hbs3_eq, true_and, show ¬ (startU.val ≤ pos ∧ pos < startU.val + data.length) by omega, ↓reduceIte]
       · simp only [hbs3_eq, show ¬ (startU.val / 8 ≤ b ∧ b < ceilDiv8 (startU.val + data.length)) by unfold ceilDiv8; omega, ↓reduceIte]
     · obtain ⟨overlap, _, inside⟩ := post.on_data (by omega) ss2 bs0 ss3 bs3 hss2 hbs2_read hss3 hbs3
-      refine ⟨true, ?_, (fun h => Bool.noConfusion h), ?_⟩
-      · rintro ⟨⟨pos, lo, hi, f, present, flo, fhi⟩, _⟩
-        rw [hg_start] at lo; rw [hg_finish] at hi
+      have free : ∀ pos, startU.val ≤ pos → pos < endU.val →
+          ¬ ∃ f ∈ q_base.fragments, f.start ≤ pos ∧ pos < f.finish := by
+        rintro pos lo hi ⟨f, present, flo, fhi⟩
         have blockFit : pos / 8 < capacity.val / 8 := by omega
         have marked := (hG0.blocks_marked _ blockFit).mpr ⟨f, present, by omega, by omega, by unfold ceilDiv8; omega⟩
         have refused := overlap.mpr ⟨rfl, pos / 8, by omega, by unfold ceilDiv8; omega,
           by simpa only [hdm] using marked⟩
         exact reasm.Placed.noConfusion (hp.symm.trans refused)
+      refine ⟨true, ?_, fun pos lo hi => iff_of_false (by simp) (free pos lo hi), ?_⟩
+      · rintro ⟨⟨pos, lo, hi, covers⟩, _⟩
+        exact free pos (by rwa [hg_start] at lo) (by rwa [hg_finish] at hi) covers
       · simpa only [eq_self, true_and] using inside hp
 
 theorem fragment_placement_overlap

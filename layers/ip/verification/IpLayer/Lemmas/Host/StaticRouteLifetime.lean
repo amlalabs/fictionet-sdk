@@ -3,6 +3,8 @@ import FictionetLayerIp.Groups.Host_set_now
 import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
 import FictionetLayerIp.Groups.wrap6
+import IpLayer.Lemmas.Arrive.HostMoves
+import IpLayer.Top.LaterClock
 
 /-! Cache lifetime for host static routes. -/
 
@@ -232,3 +234,25 @@ theorem wrap6_static_route_cache_eq
 #print axioms longestPrefixRoute6_before_deadline
 
 end IpLayerHost
+
+/-! ### What these calls may do to the host -/
+
+namespace IpLayerMoves
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem host_set_now_moves (ran : Host.set_now mem h now = ok h') : HostMoves now h h' := by
+  unfold Host.set_now at ran
+  obtain ⟨read, time, ran⟩ := Library.bind_ok_inv ran
+  have le := call_time_le time
+  obtain ⟨clock, pick, ran⟩ := Library.bind_ok_inv ran
+  have value := IpLayerHost.later_clock_val pick
+  obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+  simp only [Std.uncurry_apply_pair] at ran
+  split at ran <;> cases Library.ok_inj ran
+  · exact ⟨rfl, by simp only; omega, by simp only; omega, .inr ⟨rfl, rfl⟩, rfl⟩
+  · exact ⟨rfl, by simp only; omega, by simp only; omega, .inl ⟨rfl, rfl⟩, rfl⟩
+
+end IpLayerMoves

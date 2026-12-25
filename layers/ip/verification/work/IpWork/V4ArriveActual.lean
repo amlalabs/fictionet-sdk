@@ -17,8 +17,8 @@ noncomputable def v4.arriveBound (n bytes count size len v4 r4 g4 v6 r6 _g6 : Na
   20000 + 2000 * bytes + 100 * v4 +
     v4 * (40 + 4 * r4 + 2 * g4 + 2 * v4) + (40 + 4 * r4 + 2 * g4 + 2 * v4) +
     (20000 + 1000 * n + 1000 * bytes + 100 * count +
-      maintenanceHostBound n size v4 r4 g4 v6 r6 +
-      fictionet_layer_ip.Counted.v4.reassembledBound n count size (len + 1) v4 r4 g4) +
+      expiryBound n count size v4 r4 g4 v6 r6 +
+      fictionet_layer_ip.Counted.v4.reassembledBound n count size (len + (count + 1)) v4 r4 g4) +
     (100100 + 5000 * (size + bytes) + 1000 * (v4 + r4) +
       len * (1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost +
         icmp.Icmp.front.cost + icmp.Icmp.pop.cost) +

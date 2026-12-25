@@ -83,6 +83,9 @@ theorem IpNativeUnifiedAt.commit_step
           ipEvolvedUp, List.flatMap_append] using atSt.kept.up,
       by simpa [Machines.Rfc.madeDown, ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedDown,
           ipEvolvedDown, List.flatMap_append] using atSt.kept.down⟩
+    control := atSt.control.step (st' := after) ⟨⟨fits, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+    left := atSt.left.append_log
+    errors := atSt.errors_after post.aux.limit4Eq
     now_eq := by
       rw [now, atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
     aged := by show st.q.aged = out.ip.host.now.val; rw [now]; exact atSt.aged }, unassigned⟩

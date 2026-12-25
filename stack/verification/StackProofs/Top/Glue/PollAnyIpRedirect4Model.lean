@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollAnyIpRedirectEvent
-import StackProofs.Top.Glue.PollAnyIpNextHop4
 import StackProofs.Top.Glue.RedirectLowGateway
+import IpLayer.Top.Admission.NextHop4
 
 /-! # Which IPv4 Redirect the host accepts, with `any_ip` on or off
 

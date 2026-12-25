@@ -112,7 +112,8 @@ theorem tcp_step_retry_crossed_of_run {isIp : Bool} {driver : device.Device D}
     exact ⟨_, _, some why, [], [], ie, _, prepared, (fun _ told => by cases told; rw [sockets]; exact unsent),
       .ipRefused never rfl rfl,
       { lower := by simp only [List.append_nil]; exact ⟨lower.link, ip, lower.clock⟩
-        linkAt := linkQuiet.1, linkOnTime := linkQuiet.2, ipAt, ipOnTime, stack := rfl, ready := readyOut }, rfl⟩
+        linkAt := linkQuiet.1, linkOnTime := linkQuiet.2, ipAt,
+        ipOnTime := ipOnTime _ le_rfl, stack := rfl, ready := readyOut }, rfl⟩
   | @familyDisabled _ _ _ _ _ _ _ _ unit _ _ hop prepared _ _ _ headed _ unsent iface _ _ sockets _ =>
     subst iface
     obtain ⟨_, read, now_, _, _⟩ := clause unit.requested
@@ -124,7 +125,8 @@ theorem tcp_step_retry_crossed_of_run {isIp : Bool} {driver : device.Device D}
     exact ⟨_, _, some .LocalNetwork, [], [], ie, _, prepared,
       (fun _ told => by cases told; rw [sockets]; exact unsent), .familyDisabled headed rfl rfl,
       { lower := by simp only [List.append_nil]; exact ⟨lower.link, ip, lower.clock⟩
-        linkAt := linkQuiet.1, linkOnTime := linkQuiet.2, ipAt, ipOnTime, stack := rfl, ready := readyOut }, rfl⟩
+        linkAt := linkQuiet.1, linkOnTime := linkQuiet.2, ipAt,
+        ipOnTime := ipOnTime _ le_rfl, stack := rfl, ready := readyOut }, rfl⟩
   | @ethLinkWait _ _ _ _ _ _ _ _ _ _ _ hop waiting token prepared _ headed _ _ later wanted resolving _ _ iface
       _ _ _ _ =>
     subst iface
@@ -157,7 +159,8 @@ theorem tcp_step_retry_crossed_of_run {isIp : Bool} {driver : device.Device D}
     exact ⟨_, _, some told, le, _, ie, _, prepared, (fun _ eq => by cases eq; rw [sockets]; exact unsent),
       .linkRefused headed never passed rfl rfl,
       { lower := ⟨link, ip, lower.clock⟩
-        linkAt, linkOnTime, ipAt, ipOnTime, stack := rfl, ready := readyOut }, rfl⟩
+        linkAt, linkOnTime, ipAt,
+        ipOnTime := ipOnTime _ le_rfl, stack := rfl, ready := readyOut }, rfl⟩
 
 #print axioms tcp_step_retry_crossed_of_run
 

@@ -110,7 +110,7 @@ theorem ipNativeEvolvedInv_reconfig_static
     · rename_i hne
       have hl : six1.len.val ≠ 0 := fun h0 => hne (assignedFrom_nil h0)
       have := hfit.mtu hl; rw [hinv.mtuEq] at this; exact this
-  have hCfgOk' : NativeConfigOk { c with gateway6 := gatewayOf six1 } e4 (assignedFrom six1 0) g4 g6 :=
+  have hCfgOk' : RoutedConfigOk { c with gateway6 := gatewayOf six1 } e4 (assignedFrom six1 0) g4 g6 :=
     { mtu_ge := hMtuGe, mtu_le := hinv.cfgOk.mtu_le, hop_limit_pos := hinv.cfgOk.hop_limit_pos,
       reassembly_timeout_pos := hinv.cfgOk.reassembly_timeout_pos,
       addrs4_ok := hinv.cfgOk.addrs4_ok,

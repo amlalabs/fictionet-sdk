@@ -22,6 +22,4 @@ theorem retainedUdpForm_unreachable {facts₀ : Udp.Host.Facts} {c₀ : UdpLayer
     all_goals cases gives
   all_goals simp [retainedUdpForm, RetainedUdpEvent.down, udpConfiguredForm, udpPullForm, Machines.Rfc.ofSteps] at gives
 
-#print axioms retainedUdpForm_unreachable
-
 end UdpLayerTop

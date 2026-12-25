@@ -59,7 +59,7 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
       rw [same]
       split <;> exact kept
   case setRoutes ran => exact congrArg (fun s : Stack p.R p.MB => programSet s.ip.host) (set_routes_frame ran).1
-  case setAnyIp ran => exact (stack_set_any_ip_six_fit ran).2.2.2
+  case setAnyIp ran => exact (stack_set_any_ip_six_fit ran).2.2.2.1
   case joinGroup4 => exact absurd rfl (other _ _)
   case joinGroup6 => exact absurd rfl (other _ _)
   case leaveGroup4 => exact absurd rfl (other _ _)

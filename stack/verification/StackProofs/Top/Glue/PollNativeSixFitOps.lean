@@ -1,12 +1,16 @@
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
 import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 import IpLayer.Lemmas.NativeApply6Owed
+import IpLayer.Lemmas.Expire
+import IpLayer.Top.Join.OwedSameLimit4
 
 /-! # Host and IP operations that keep the IPv6 table fit
 
-`SameSixFit` (configured IPv6 count, address limits, link MTU and `programSet`) for the clock,
-settling, link parameter, recheck, `Ip.apply6`, expiry and progress operations,
-from the native runs alone. -/
+`SameSixFit` (configured IPv6 count, table limits, link MTU, `programSet` and
+the IPv4 error rate limit) for the clock, settling, link parameter, recheck, `Ip.apply6`,
+expiry and progress operations, from the native runs alone. `SameSixRoom` is the same
+without the IPv4 error rate limit, which a refused IPv4 datagram counts in. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerQueue
@@ -40,29 +44,66 @@ theorem address_limits_eq {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
   congrArg Prod.fst same
 
 /-- Two IP hosts have identical configured IPv6 count, table limits, link MTU and `programSet`. -/
-def SameSixFit {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+def SameSixRoom {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
   h'.six.len = h.six.len ∧ tableLimits h' = tableLimits h ∧ h'.config.mtu = h.config.mtu ∧
     programSet h' = programSet h
 
+theorem SameSixRoom.refl {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
+    SameSixRoom h h :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+theorem SameSixRoom.trans {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    {h₁ h₂ h₃ : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (h12 : SameSixRoom h₁ h₂) (h23 : SameSixRoom h₂ h₃) :
+    SameSixRoom h₁ h₃ :=
+  ⟨h23.1.trans h12.1, h23.2.1.trans h12.2.1, h23.2.2.1.trans h12.2.2.1, h23.2.2.2.trans h12.2.2.2⟩
+
+/-- Two IP hosts have identical configured IPv6 count, table limits, link MTU,
+`programSet` and IPv4 error rate limit. -/
+def SameSixFit {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
+  h'.six.len = h.six.len ∧ tableLimits h' = tableLimits h ∧ h'.config.mtu = h.config.mtu ∧
+    programSet h' = programSet h ∧ h'.limit4 = h.limit4
+
+theorem SameSixFit.room {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (same : SameSixFit h h') : SameSixRoom h h' :=
+  ⟨same.1, same.2.1, same.2.2.1, same.2.2.2.1⟩
+
+theorem SameSixFit.limit4_eq {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (same : SameSixFit h h') : h'.limit4 = h.limit4 :=
+  same.2.2.2.2
+
 theorem SameSixFit.refl {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     SameSixFit h h :=
-  ⟨rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem SameSixFit.trans {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {h₁ h₂ h₃ : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (h12 : SameSixFit h₁ h₂) (h23 : SameSixFit h₂ h₃) :
     SameSixFit h₁ h₃ :=
-  ⟨h23.1.trans h12.1, h23.2.1.trans h12.2.1, h23.2.2.1.trans h12.2.2.1, h23.2.2.2.trans h12.2.2.2⟩
+  ⟨h23.1.trans h12.1, h23.2.1.trans h12.2.1, h23.2.2.1.trans h12.2.2.1, h23.2.2.2.1.trans h12.2.2.2.1,
+    h23.2.2.2.2.trans h12.2.2.2.2⟩
 
-theorem owed_only_keeps_six_fit {R MB : Usize}
+theorem owed_only_keeps_six_room {R MB : Usize}
     {h h' : StackIpHost R MB} {x : Result (StackIpHost R MB)}
     (hf : x = Std.bind x (fun r => ok (IpLayerTop.withOwed h (IpLayerTop.hostOwed r))))
-    (hx : x = ok h') : SameSixFit h h' := by
+    (hx : x = ok h') : SameSixRoom h h' := by
   rw [hx, Std.bind_ok, ok.injEq] at hf
   exact ⟨congrArg (·.six.len) hf, (congrArg tableLimits hf :), congrArg (·.config.mtu) hf,
     (congrArg programSet hf :)⟩
+
+theorem owed_same_limit4_keeps_six_fit {R MB : Usize}
+    {h h' : StackIpHost R MB} {x : Result (StackIpHost R MB)}
+    (hf : x = Std.bind x (fun r => ok (IpLayerTop.withOwedSameLimit4 h r)))
+    (hx : x = ok h') : SameSixFit h h' := by
+  rw [hx, Std.bind_ok, ok.injEq] at hf
+  exact ⟨congrArg (·.six.len) hf, (congrArg tableLimits hf :), congrArg (·.config.mtu) hf,
+    (congrArg programSet hf :), congrArg (·.limit4) hf⟩
 
 theorem paths_only_keeps_six_fit {R MB : Usize}
     {h h' : StackIpHost R MB} {x : Result (StackIpHost R MB)}
@@ -70,7 +111,7 @@ theorem paths_only_keeps_six_fit {R MB : Usize}
     (hx : x = ok h') : SameSixFit h h' := by
   rw [hx, Std.bind_ok, ok.injEq] at hf
   exact ⟨congrArg (·.six.len) hf, (congrArg tableLimits hf :), congrArg (·.config.mtu) hf,
-    (congrArg programSet hf :)⟩
+    (congrArg programSet hf :), congrArg (·.limit4) hf⟩
 
 theorem host_tick_keeps_six_fit {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -130,13 +171,13 @@ theorem host_link_parameters_keeps_six_fit {R MB : Usize}
     exact SameSixFit.refl h
 
 /-- A pass of either family over the owed messages keeps the configured IPv6 count,
-the address limits and the link MTU. -/
+the table limits, the link MTU and the IPv4 error rate limit. -/
 theorem native_revalidate_owed_keeps_six_fit {R MB : Usize} {before after : Stack R MB}
     {now : U64} {family : reasm.Version}
     (run : Host.revalidate_owed (ipMem R MB) before.ip.host now family = ok after.ip.host) :
     SameSixFit before.ip.host after.ip.host := by
   rw [native_revalidate_owed_host_frame run]
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The address table, gateway, lookup cache, owed ring and change counter are
 all that `Ip.apply6` writes. -/
@@ -144,27 +185,27 @@ theorem ip_apply6_keeps_six_fit {R MB : Usize}
     {ip ip' : StackEffect.StackIp R MB} {now : U64}
     (ha : Ip.apply6 (ipMem R MB) ip now = ok ip') : SameSixFit ip.host ip'.host := by
   rw [IpLayerDropTo.native_apply6_field_frame (ipMem R MB) now ha]
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem v4_timed_out_keeps_six_fit {R MB : Usize}
     {h h' : StackIpHost R MB} {rsm} {at_ : Usize} {now : U64}
     (ht : v4.timed_out (ipMem R MB) h rsm at_ now = ok h') : SameSixFit h h' := by
   have hEq : v4.timed_out (ipMem R MB) h rsm at_ now =
       Std.bind (v4.timed_out (ipMem R MB) h rsm at_ now)
-        (fun r => ok (IpLayerTop.withOwed h (IpLayerTop.hostOwed r))) := by
+        (fun r => ok (IpLayerTop.withOwedSameLimit4 h r)) := by
     unfold v4.timed_out
-    frame_steps closing (IpLayerTop.v4_send_owed _ _ _ _ _)
-  exact owed_only_keeps_six_fit hEq ht
+    frame_steps closing (IpLayerTop.v4_send_same_limit4 _ _ _ _ _)
+  exact owed_same_limit4_keeps_six_fit hEq ht
 
 theorem v6_timed_out_keeps_six_fit {R MB : Usize}
     {h h' : StackIpHost R MB} {rsm} {at_ : Usize} {now : U64}
     (ht : v6.timed_out (ipMem R MB) h rsm at_ now = ok h') : SameSixFit h h' := by
   have hEq : v6.timed_out (ipMem R MB) h rsm at_ now =
       Std.bind (v6.timed_out (ipMem R MB) h rsm at_ now)
-        (fun r => ok (IpLayerTop.withOwed h (IpLayerTop.hostOwed r))) := by
+        (fun r => ok (IpLayerTop.withOwedSameLimit4 h r)) := by
     unfold v6.timed_out
-    frame_steps closing (IpLayerTop.v6_report_owed _ _ _ _ _ _)
-  exact owed_only_keeps_six_fit hEq ht
+    frame_steps closing (IpLayerTop.v6_report_same_limit4 _ _ _ _ _ _)
+  exact owed_same_limit4_keeps_six_fit hEq ht
 
 theorem ip_end_slot_keeps_six_fit {R MB : Usize}
     {ip ip' : StackEffect.StackIp R MB} {at_ : Usize} {now : U64}
@@ -188,18 +229,6 @@ theorem ip_end_slot_keeps_six_fit {R MB : Usize}
       have hT := v6_timed_out_keeps_six_fit hh1
       exact ⟨hT.1, hT.2.1, hT.2.2⟩
   · cases Library.ok_inj hh1; exact SameSixFit.refl _
-
-theorem ip_expire_key_keeps_six_fit {R MB : Usize}
-    {ip ip' : StackEffect.StackIp R MB} {key : reasm.Key} {now : U64}
-    (he : Ip.expire_key (ipMem R MB) ip key now = ok ip') : SameSixFit ip.host ip'.host := by
-  unfold Ip.expire_key at he
-  pop he
-  split at he
-  · obtain ⟨b, -, he⟩ := Library.bind_ok_inv he
-    cases b with
-    | false => cases Library.ok_inj he; exact SameSixFit.refl _
-    | true => exact ip_end_slot_keeps_six_fit he
-  · cases Library.ok_inj he; exact SameSixFit.refl _
 
 theorem ip_expire_keeps_six_fit {R MB : Usize}
     {s s' : StackEffect.StackIp R MB} {now : U64}
@@ -228,6 +257,14 @@ theorem ip_expire_keeps_six_fit {R MB : Usize}
   simp only [Std.uncurry_apply_pair] at h
   cases Library.ok_inj h
   exact hLoop n1 s 0#usize _ hrun
+
+theorem ip_expire_key_keeps_six_fit {R MB : Usize}
+    {ip ip' : StackEffect.StackIp R MB} {key : reasm.Key} {now : U64}
+    (he : Ip.expire_key (ipMem R MB) ip key now = ok ip') : SameSixFit ip.host ip'.host := by
+  rcases ip_expire_key_cases he with he | rfl | ⟨_, he⟩
+  · exact ip_expire_keeps_six_fit he
+  · exact .refl _
+  · exact ip_end_slot_keeps_six_fit he
 
 theorem ip_unblocked_keeps_six_fit {R MB : Usize}
     {s s' : StackEffect.StackIp R MB}

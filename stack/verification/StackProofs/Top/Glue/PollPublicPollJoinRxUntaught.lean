@@ -30,8 +30,9 @@ def handedOn : layer.Arrival Ab' Ur → layer.Arrival Ab' Rf
 
 theorem chain_arrive_untaught (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo)
     (ha : Answers lo backM I₁ okT okL) (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
-    (hand : HandsOff I₁ okU) {s : layer.Chain L U Rq' Rq N} {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64)
-    (hok : okT now) (b : Bl) (okb : okL b) (inv : ChainInv lo up I₁ I₂ s H) {x : Ab} {s₁ : L}
+    {x : Ab} (hand : ∀ {l h}, I₁ l h → Ev.up (.record x) ∈ h → okU x)
+    {s : layer.Chain L U Rq' Rq N} {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now) (b : Bl)
+    (okb : okL b) (inv : ChainInv lo up I₁ I₂ s H) {s₁ : L}
     (e₁ : lo.arrive s.lower now b = ok (.Up x, s₁)) {a₂ : layer.Arrival Ab' Ur} {s₂ : U}
     (e₂ : up.arrive s.upper now x = ok (a₂, s₂)) (settled : a₂ ≠ .Held) :
     ∃ low, (match a₂ with | .Refused why => lo.refused s₁ now why | _ => ok s₁) = ok low ∧
@@ -42,7 +43,7 @@ theorem chain_arrive_untaught (hl : Lawful lo api₁ b₁ back backM I₁ szM sz
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (e₁.symm.trans run₁)
   obtain ⟨ls₁, j₁, -⟩ := j₁.resolve_right (fun h => by cases h.1)
   have j₁ := j₁ (by intro c; cases c)
-  obtain ⟨_, _, run₂, hb₂, j₂⟩ := hu.arrive now hok x (hand _ _ x j₁ (by simp [answer])) i₂
+  obtain ⟨_, _, run₂, hb₂, j₂⟩ := hu.arrive now hok x (hand j₁ (by simp [answer])) i₂
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (e₂.symm.trans run₂)
   rcases j₂ with ⟨ls₂, j₂, -⟩ | ⟨rfl, j₂⟩
   · have j₂ := j₂ settled

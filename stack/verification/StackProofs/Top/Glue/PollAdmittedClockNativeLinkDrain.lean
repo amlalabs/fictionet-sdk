@@ -77,7 +77,7 @@ private theorem udp_error_drain_reaches_at {deviceMtu : U32}
 
 private theorem failed_v6_report_replays_at {initial : Layers} {deviceMtu : U32} :
     FailedV6ReportReplay tcp udp
-      (fun tick => PollReachAt tcp udp (openPollApi tcp udp deviceMtu) (· = tick) initial) := by
+      (fun tick _ => PollReachAt tcp udp (openPollApi tcp udp deviceMtu) (· = tick) initial) := by
   intro l0 l1 i0 i1 i2 s middle after control turn now hop rec
     _ _ _ prior pull delivered read _ _ _ callback resume
   let before : Layers := ⟨⟨l0, i0, control.networkPending⟩,
@@ -136,8 +136,8 @@ theorem drain_link_up_reaches_at_current_time
       after.udp.udp.too_big = before.udp.udp.too_big := by
   obtain ⟨_, drained, stopped, clock, turn, due, tcpNotice, udpNotice⟩ :=
     drain_link_up_replays tcp udp (control := control)
-      (Inv := fun tick => PollReachAt tcp udp (openPollApi tcp udp deviceMtu) (· = tick) initial)
-      (fun live read => .step live rfl (.pull read))
+      (Inv := fun tick _ => PollReachAt tcp udp (openPollApi tcp udp deviceMtu) (· = tick) initial)
+      (fun live _ read _ => .step live rfl (.pull read))
       prior ran (failed_v6_report_replays_at)
   exact ⟨idle_link_pull_reaches_at drained stopped, clock, turn, due, tcpNotice, udpNotice⟩
 
@@ -181,7 +181,7 @@ private theorem failed_v6_reports_keep_ceiling
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial} :
     FailedV6ReportReplay tcp udp
-      (fun tick state => tick.val < U64.max ∧ OuterChainInvAtIpCeiling bundle tick state) := by
+      (fun tick _ state => tick.val < U64.max ∧ OuterChainInvAtIpCeiling bundle tick state) := by
   intro l0 l1 i0 i1 i2 s middle after control turn now hop rec
     _ _ _ ⟨cap, live⟩ pull delivered read _ _ _ callback resume
   let before : Layers := ⟨⟨l0, i0, control.networkPending⟩,
@@ -237,8 +237,8 @@ theorem drain_link_up_keeps_ceiling
       (joinedView { s with stack := next } after control) := by
   obtain ⟨_, ⟨_, _, chain⟩, stopped, _, _, _⟩ :=
     drain_link_up_replays tcp udp (control := control)
-      (Inv := fun tick state => tick.val < U64.max ∧ OuterChainInvAtIpCeiling bundle tick state)
-      (fun live read => ⟨live.1, bundle.outerPullAtCeiling _ live.1 live.2 read⟩)
+      (Inv := fun tick _ state => tick.val < U64.max ∧ OuterChainInvAtIpCeiling bundle tick state)
+      (fun live _ read _ => ⟨live.1, bundle.outerPullAtCeiling _ live.1 live.2 read⟩)
       ⟨cap, live⟩ ran (failed_v6_reports_keep_ceiling)
   have native := network_pull_nothing_of_link_pull (ip := next.ip)
     (inner := control.networkPending) stopped
@@ -321,7 +321,7 @@ theorem admitted_staged_outer_drain_link_up
         have ceiling := OuterChainInvAtIpCeiling.of_outer_of_cap targetLive ipClock cap
         rw [same] at ceiling
         exact (drain_link_up_keeps_ceiling (s := shifted) cap ceiling nativeAtTarget).to_outer
-  obtain ⟨sources, addresses⟩ := drain_link_up_keeps_udp_source_fields (socketUpper tcp udp) ran
+  obtain ⟨sources, addresses, _⟩ := drain_link_up_keeps_udp_source_fields (socketUpper tcp udp) ran
   have nextReady : AdmittedNativePollReady udp { s with stack := next } after :=
     ⟨PrefixUdp.drain_link_ready udpRows ready.socketsReady ran,
       (drain_link_up_keeps_ready (socketUpper tcp udp) ran ready.lowerReady).1,

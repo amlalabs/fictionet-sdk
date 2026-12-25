@@ -89,9 +89,8 @@ theorem sendLimit6_entry {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     exact limit.trans estimate
 
 theorem fitsCurrentLink6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {g4 : List U32} {g6 : List U128} {redir : Option (U32 × U32 × U8 × U32)}
-    {q : Whole.State} {k : PathKey} (hk : k.ipv6 = true) {n : Nat}
-    (paths : PathsInv c redir q.paths) (small : n ≤ min c.mtu.val 1280)
+    {g4 : List U32} {g6 : List U128} {q : Whole.State} {k : PathKey} (hk : k.ipv6 = true) {n : Nat}
+    (learned : IpLayerPmtu.PmtuShape c.mtu.val q.paths.paths) (small : n ≤ min c.mtu.val 1280)
     (floor : min c.mtu.val 1280 ≤ (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6)
     (bounded : (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 ≤ c.mtu.val) :
     n ≤ min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
@@ -102,26 +101,27 @@ theorem fitsCurrentLink6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     simp [HostPaths.sendLimit, discovers, hk, discover]
   refine Nat.le_min.mpr ⟨small.trans floor, ?_⟩
   rw [limit]
-  exact small.trans (IpLayerPmtu.estimate_bounds_effective cfg floor bounded paths.2.1 hk).1
+  exact small.trans (IpLayerPmtu.estimate_bounds_effective cfg floor bounded learned hk).1
 
 theorem payloadWithinLinkCap {p cap link path : Nat}
     (hcap : cap = min (link - 40) 65535) (payload : p + 40 = min 65575 (min link path)) :
     p ≤ cap := by omega
 
-/-- `Host.payload_max6` read at the clock `T` the estimates were last aged to, under `IpInv`: the
-least of the link MTU and the estimate of any IPv6 path to `d`, less the 40-octet header
+/-- `Host.payload_max6` read at the clock `T` the estimates were last aged to: the least of the
+link MTU and the estimate of any IPv6 path to `d`, less the 40-octet header
 (RFC 8201 5.4). With nothing learned the estimates read the same at every clock. -/
-theorem payload_max6_at
+theorem payload_max6_read
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
+    (pmtu : Pmtu6Related mem s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths) (pmax : PayloadMax c e4 e6 g4 g6 s q)
+    (least : 68 ≤ c.mtu.val)
     (T : U64) (aged : s.host.has_pmtu6 = true → q.aged = T.val)
     (d : U128) (src : List UInt8) (tos : Nat) :
     ∃ r : U32, Host.payload_max6 mem { s.host with now := T } d = ok r ∧
       r.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
         (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩)) := by
-  obtain ⟨hlo, _⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
-  obtain ⟨entries, view, sameCount, records, bounds⟩ := hinv.pmtu
+  obtain ⟨entries, view, sameCount, records, bounds⟩ := pmtu
   let t := entries.val.take s.host.path_mtu_entries.2.val
   have size : t.length = q.pmtu6Slots := by
     simp [t, List.length_take, sameCount, Nat.min_eq_left view.fits]
@@ -148,8 +148,8 @@ theorem payload_max6_at
   dsimp only at hrv ⊢
   have hslot := IpLayerPmtu.slotOf_natBytes q.pmtu6Slots d.val (by have := d.hmax; simpa using this)
   rw [hslot, sameCount, IpLayerPmtu.slot_held6]
-  have hm2 := hinv.pmax.payload6
-  have floor := hinv.pmax.mtu6_floor
+  have hm2 := pmax.payload6
+  have floor := pmax.mtu6_floor
   change r.val = (if IpLayerPmtu.holds6Spec (IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val))
       T s.host.config.path_mtu_expiry_ms.2
     then min ((IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val)).mtu.val - 40)
@@ -165,12 +165,23 @@ theorem payload_max6_at
     have bounds' : IpLayerPmtu.TableOk c.mtu.val t := by simpa [t, sameCount] using bounds
     have hbound := bounds' _ (IpLayerPmtu.slot_mem hin) holds.1
     simp only [holds, ↓reduceIte, holds.1] at hrv ⊢
-    have hlo' := hinv.cfgOk.mtu_ge
-    have hc := hinv.cfgEq
-    split at hlo' <;> omega
+    omega
   · simp only [holds, ↓reduceIte] at hrv ⊢
     simp only [show IpLayerPmtu.none6.mtu.val = 0 from rfl, ↓reduceIte]
     omega
+
+/-- The same under `IpInv`. -/
+theorem payload_max6_at
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (T : U64) (aged : s.host.has_pmtu6 = true → q.aged = T.val)
+    (d : U128) (src : List UInt8) (tos : Nat) :
+    ∃ r : U32, Host.payload_max6 mem { s.host with now := T } d = ok r ∧
+      r.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
+        (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩)) :=
+  payload_max6_read mem c e4 e6 g4 g6 s q hinv.pmtu hinv.pmax
+    ((by decide : 68 ≤ 576).trans (hostOf_mtu4_ge_576 hinv.cfgOk).1) T aged d src tos
 
 /-- `Host.payload_max6` under `IpInv` with the estimates aged to the host clock: the least of the
 link MTU and the estimate of any IPv6 path to `d`, less the 40-octet header (RFC 8201 5.4). -/
@@ -189,57 +200,6 @@ theorem hostOf_mdl_pos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) :
     0 < (hostOf c e4 e6 g4 g6).mdl := by
   simp [hostOf, RfcFormIpReading.ipHostOf]
-
-/-- When `Host.cache_hop4` evicts an active IPv4 Redirect cache entry because a
-different `(src, dst, tos)` flow is sent while `icmp.len = 0`, `CacheAfterSend`
-allows dropping the old redirect from `st.routes` so `PathsInv c none st'` holds. -/
-theorem firstHop4_of_hop4For_evict (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (g4 : List U32) (g6 : List U128) (rs rd : U32) (rt : U8) (rg : U32)
-    (st : HostPaths) (hp : PathsInv c (some (rs, rd, rt, rg)) st)
-    (src dst : U32) (tos : U8) (hne : ¬ (rs = src ∧ rd = dst ∧ rt = tos))
-    (y : U32) (hhop : hop4For c e4 (some (rs, rd, rt, rg)) src dst tos = some y) :
-    let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
-    FirstHop (hostOf c e4 e6 g4 g6) st k (natBytes 4 y.val) ∧
-      ∃ st', CacheAfterSend (hostOf c e4 e6 g4 g6) st k (natBytes 4 y.val) st' ∧
-        PathsInv c none st' := by
-  have hbase := firstHop4_of_hop4For c e4 e6 g4 g6 (some (rs, rd, rt, rg)) st hp src dst tos
-  rw [hhop] at hbase
-  obtain ⟨hfh, _⟩ := hbase
-  obtain ⟨hf, hpa, _, _⟩ := hp
-  intro k
-  refine ⟨hfh, ?_⟩
-  unfold hop4For at hhop
-  have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
-      direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
-    simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
-  by_cases hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true
-  · have hdt : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = true :=
-      hd_eq.trans hdir
-    let st' : HostPaths := { st with routes := [] }
-    refine ⟨st', CacheAfterSendFields.spec
-        { failed_eq := rfl, positive_eq := rfl, paths_eq := rfl, routes_from := (fun _ h => nomatch h),
-          route_cached := (fun h => by rw [hdt] at h; exact Bool.noConfusion h) },
-      ⟨hf, hpa, (fun _ h => nomatch h), (fun _ _ _ _ h => nomatch h)⟩⟩
-  · have hdf_b : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
-      Bool.eq_false_iff.mpr hdir
-    simp only [hdf_b, Bool.false_eq_true, ↓reduceIte, hne] at hhop
-    by_cases hg : c.gateway4 = 0#u32
-    · simp [hg] at hhop
-    · simp only [hg, ↓reduceIte, gatewayHop4] at hhop
-      split at hhop
-      · cases hhop
-      simp only [Option.some.injEq] at hhop
-      subst hhop
-      let st' : HostPaths := { st with routes := [⟨k, natBytes 4 c.gateway4.val⟩] }
-      refine ⟨st', CacheAfterSendFields.spec
-          { failed_eq := rfl, positive_eq := rfl, paths_eq := rfl,
-            routes_from := (fun e he => by
-          simp only [st', List.mem_singleton] at he; exact Or.inr he),
-            route_cached := (fun _ => by simp [st', HostPaths.route, k]) },
-        ⟨hf, hpa, fun e he => by
-          simp only [st', List.mem_singleton] at he; subst he
-          exact ⟨fun h => by simp [k] at h, fun _ => Or.inr ⟨hg, rfl⟩⟩,
-          fun _ _ _ _ h => nomatch h⟩⟩
 
 /-! ## Universal recoverability and finished states -/
 

@@ -122,13 +122,13 @@ theorem r3_c5_positive_send6_df_mtu6_below_pmtu :
       unfold v6NextHeader; rw [hbyte 6 (by omega)]; unfold oversizeHdr6; decide +kernel
     have hppl : v6PacketPayloadLength oversizeBytes6 = 1360 := by
       unfold v6PacketPayloadLength; simp [hpl]
-    have hwalk : ipv6Walk (protocolConfig6 testCfg) oversizeBytes6 =
+    have hwalk : ipv6Walk (protocolConfig6 testCfg).withIpsec oversizeBytes6 =
         { exts := [], soft := [], result := .ok (.upper 17 40) } := by
       unfold ipv6Walk
       simp only [hpl, hnh, Nat.reduceEqDiff, false_and, ↓reduceIte]
       unfold walkChain
       simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth, nhIcmpv6,
-        protocolConfig6, testCfg]
+        Ipv6Config.withIpsec, protocolConfig6, testCfg]
     have hbody : slice oversizeBytes6 40 1360 = List.replicate 1360 0 := by
       unfold slice oversizeBytes6
       rw [List.drop_left' hhdrLen,
@@ -155,7 +155,7 @@ theorem r3_c5_positive_send6_df_mtu6_below_pmtu :
       { trafficClass := 0#8, flowLabel := 0#20, payloadLength := 1360#16,
         nextHeader := 17#8, hopLimit := 64#8, src := addr6 hostIp6, dst := addr6 peerIp6 }
     let pk : Ipv6Packet := ⟨hdr, [], .upper 17 40, List.replicate 1360 0⟩
-    have hpk : ipv6Meaning (protocolConfig6 testCfg) oversizeBytes6 = some pk := by
+    have hpk : ipv6Meaning (protocolConfig6 testCfg).withIpsec oversizeBytes6 = some pk := by
       unfold ipv6Meaning
       simp only [hlen, hppl, hv6, hwalk, htc, hfl, hpl, hnh, hhl, hsrc, hdst, Ipv6Tail.offset,
         hbody, Option.some.injEq, ge_iff_le, Nat.reduceAdd, Nat.reduceLeDiff, and_self, ↓reduceIte]
@@ -169,7 +169,7 @@ theorem r3_c5_positive_send6_df_mtu6_below_pmtu :
     refine ⟨pk, 40, ?_, ?_, rfl, hslice40,
       (fun _ => ⟨rfl, rfl⟩), rfl, rfl, rfl, rfl, rfl, rfl⟩
     · exact ipv6Encodes_plain (protocolConfig6 testCfg) pk oversizeBytes6 17
-        (ipv6Valid_plain (protocolConfig6 testCfg) oversizeBytes6 17
+        (ipv6Valid_plain (protocolConfig6 testCfg).withIpsec oversizeBytes6 17
           (by rw [hlen, hppl]) hv6 (by omega) hwalk)
         (by rw [hlen, hppl]) hpk rfl rfl (by omega) (by decide)
     · dsimp only [Ipv6NodeMaySend, pk, hdr]
@@ -193,7 +193,7 @@ theorem r3_c5_positive_send6_df_mtu6_below_pmtu :
     have hbody_eq : pk.body = slice f.bytes off (40 + v6PacketPayloadLength f.bytes - off) := by
       unfold ipv6Meaning at hmean
       split_ifs at hmean with hc
-      cases hw : (ipv6Walk (protocolConfig6 testCfg) f.bytes).result with
+      cases hw : (ipv6Walk (protocolConfig6 testCfg).withIpsec f.bytes).result with
       | error e => simp [hw] at hmean
       | ok t =>
         simp only [hw, Option.some.injEq] at hmean

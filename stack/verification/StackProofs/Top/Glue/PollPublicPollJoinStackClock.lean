@@ -23,11 +23,11 @@ theorem PublicPollRan.of_same_model {before after : p.State} {m : PublicModel p}
     (limit : after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit)
     (changed : after.ifaceState.changed = before.ifaceState.changed)
     (addressing : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
-    (at_ : PublicPollAt p after m) (holds : extra m) (time : after.ifaceState.stack.last_now = T := by rfl) :
+    (at_ : PublicPollAt p after m) (holds : extra m) (time : after.ifaceState.stack.last_now = T := by rfl)
+    (kept : SocketsKept before.sockets after.sockets := by exact ⟨⟨id, id, id⟩, rfl, rfl⟩) :
     PublicPollRan p before after m (PublicNoDevice before after) extra T :=
   ⟨m, [], .refl m, ⟨rfl, dev⟩, rfl, by simp, by simp [PublicObservation.framesRead],
-    by simp [PublicObservation.framesOverLimit], limit, PublicPollQuiet.of_empty changed addressing rfl rfl, .same
-      time rfl rfl rfl, at_, holds⟩
+    by simp [PublicObservation.framesOverLimit], limit, .of_none changed addressing kept, .same time rfl rfl rfl, at_, holds⟩
 
 /-- The clock step does not read the receive limit. -/
 theorem MaintenanceClock.unlimited {R MB : Usize} {before timed : iface.InterfaceOf R MB} {timestamp : time.Instant}
@@ -50,7 +50,7 @@ theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
     cases maintenanceClock_iff.mp ⟨_, advance⟩ <;> rfl
   have lower : PublicLowerReached p timed m := by
     refine { at_.lower with
-      ready, maxTime, timeRead, lower := ?_, sources := ?_, anyIpCopied := ?_, owed := ?_, medium := ?_, marked := ?_
+      ready, maxTime, timeRead, lower := ?_, sources := ?_, anyIpCopied := ?_, sizesCopied := ?_, owed := ?_, medium := ?_, marked := ?_
       deviceMtu := ?_, installed := ?_, called := StackStep.keeps_linkCalled (.untouched (by rw [stack])) at_.lower.called
       held := at_.lower.held.same_link (by rw [stack]) (by rw [stack]) (by rw [stack]) (by rw [cx]) changed (by rw [stack]) }
     · obtain ⟨_, advanced⟩ := maintenanceClock_iff.mpr (maintenanceClock_iff.mp ⟨_, advance⟩).unlimited
@@ -59,6 +59,7 @@ theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
         at_.lower.lower ⟨at_.lower.ready.linkDue, at_.lower.ready.linkClock, at_.lower.ready.ipClock⟩ advanced
     · rw [stack]; exact ⟨at_.lower.sources.1, at_.lower.sources.2, at_.lower.sources.3, at_.lower.sources.4⟩
     · rw [stack]; exact at_.lower.anyIpCopied
+    · rw [stack]; exact at_.lower.sizesCopied
     · rw [stack]; exact at_.lower.medium
     · rw [stack]; exact at_.lower.marked
     · rw [cx]; exact at_.lower.deviceMtu

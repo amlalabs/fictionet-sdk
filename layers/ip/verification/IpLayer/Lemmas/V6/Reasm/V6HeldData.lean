@@ -1,10 +1,11 @@
 import IpLayer.Lemmas.V6.Reasm.V6Held
 import IpLayer.Lemmas.V6.Send.V6Parameter
 import IpLayer.Lemmas.SpecFields.HostStep
+import IpLayer.Top.Join.AgedRun6
 
 /-! # What a held IPv6 reassembly carries
 
-This file: `V6HeldStoredData`, `V6HeldData`, `V6HeldCarried`, `v6HeldCarried_live`, `SilentStep6`, `AgedRun6`. -/
+This file: `V6HeldStoredData`, `V6HeldData`, `V6HeldCarried`, `v6HeldCarried_live`, `SilentStep6`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble IpLayerV4
@@ -112,6 +113,8 @@ structure SilentStep6
     (tableOk : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly) → Prop)
     (q1 : Whole.State) (ev : Whole.Ev) (q2 : Whole.State) : Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 ev q2
+  silent : IpLayerFrontFitting.SilentForPath (hostOf c e4 e6 g4 g6) q1 ev := by exact trivial
+  not_kept : ∀ t k p group position field, ev ≠ .completeReasmFrag6 t k p group position field := by nofun
   below : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
   above : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = []
   up : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = []
@@ -121,28 +124,5 @@ structure SilentStep6
   inv : IpInv mem c e4 e6 g4 g6 s' q2
   table : tableOk q2.reasm
   sent4_eq : q2.sent4 = q.sent4
-
-/-- The silent `age` events `ag` at `t` from `q1` to `qa` logged ahead of a completion that sizes
-an Echo Reply at `t` (none for any other): only the learned estimates change. -/
-structure AgedRun6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (t : Nat) (q1 : Whole.State) (ag : List Whole.Ev) (qa : Whole.State) : Prop where
-  runs : Machines.Rfc.Runs (· = q1) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) ag qa
-  silent : ∀ e ∈ ag,
-    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
-    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = [] ∧
-    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [] ∧
-    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
-    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t
-  state_eq : qa = { q1 with pmtu4 := qa.pmtu4, paths := { q1.paths with paths := qa.paths.paths }, aged := qa.aged }
-
-/-- No `age` event. -/
-theorem AgedRun6.nil {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {t : Nat} {q1 : Whole.State} : AgedRun6 c e4 e6 g4 g6 t q1 [] q1 :=
-  { runs := .nil rfl, silent := fun _ h => (by cases h), state_eq := rfl }
-
-theorem AgedRun6.reasm_eq {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {t : Nat} {q1 qa : Whole.State} {ag : List Whole.Ev} (h : AgedRun6 c e4 e6 g4 g6 t q1 ag qa) :
-    qa.reasm = q1.reasm := by
-  rw [h.state_eq]
 
 end IpLayerV6

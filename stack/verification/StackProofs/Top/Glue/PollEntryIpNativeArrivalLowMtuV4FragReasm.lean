@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollAnyIpNothingTakenHeld4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV4FragHeldSpec
 import StackProofs.Top.Glue.PollEntryIpNativeV4Echo
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Settle
 import StackProofs.Top.Glue.PollEntryIpNativeV4Redirect
 import IpLayer.Lemmas.V4.Reasm.V4Reassembled
 import IpLayer.Lemmas.Redirect
@@ -68,7 +69,7 @@ structure V4ReassembledNativePost
 
 private theorem answer4_reassembled_other_native
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    (hcfgOk : NativeConfigOk c e4 e6 g4 g6) (q : Whole.State) (t : Nat) (sl : reasm.Slot)
+    (hcfgOk : RoutedConfigOk c e4 e6 g4 g6) (q : Whole.State) (t : Nat) (sl : reasm.Slot)
     (unit1 : Slice U8) (h1 : fictionet_proto_ip.ipv4.Header)
     (hdst1 : h1.destination.val = v4Dst (wire unit1.val)) (ac : v4.Cast4)
     (hbc1 : ac = .Broadcast ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast) ∧
@@ -143,13 +144,13 @@ theorem v4_reassembled_native
     (hfin : Finished r (ss.val[atIdx.val]'hvl).total.val z)
     (hreasm_body : Reassembles r.fragments (ss.val[atIdx.val]'hvl).total.val
       (wire (slotDataBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).total.val)))
-    (plain4 : c.any_ip = false ∨ r4 = []) :
+    (plain4 : c.any_ip = false ∨ r4 = []) (small : c.mtu.val < 1280) :
     ∃ a s', V4ReassembledNativePost c e4 e6 r4 r6 g4 g6 s q now t atIdx k a s' := by
   let mem := ipMem R MB
   let sl := ss.val[atIdx.val]'hvl
   let qrRest := q.reasm.filter (fun e => decide (e.1 ≠ k))
   let c1280 : Config := { c with mtu := 1280#usize }
-  have hok1280 : ConfigOk c1280 e4 e6 g4 g6 := hinv.cfgOk.toConfigOkWithMtu1280
+  have hok1280 : ConfigOk c1280 e4 e6 g4 g6 := hinv.cfgOk.at1280
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨hvl0, hslot⟩ := reasm_slot_spec mem s.reasm atIdx hreasm.wf hat ss hss
   have hsl0 : ss.val[atIdx.val]'hvl0 = sl := rfl
@@ -500,9 +501,11 @@ theorem v4_reassembled_native
                   hot, bind_ok, hicmp_n, hp1, hac, hmsg_op, hcsum_op, hok_mc_t, hkind_op, hac_ours,
                   IpEffect.castNot, IpEffect.castOurs, hk8, decide_true, Bool.and_self,
                   hi7, hi8, hi10, hi11, lift, r_mut, hfree]
-                change (do let h ← v4.echo mem s.host h1 { identifier := idU, sequence := sqU } unit1
+                change (do let h ← (do
+                             let h2 ← _
+                             v4.echo mem h2 h1 { identifier := idU, sequence := sqU } unit1)
                            ok (fictionet_core.layer.Arrival.Done, { s with host := h, reasm := r1 })) = _
-                rw [hec, bind_tc_ok]
+                rw [settle_owed_of_lt_1280 (s := s) hinv small now, ite_self, bind_tc_ok, hec, bind_tc_ok]
               have hred_h' : redirOf h' = redirOf s.host := hecho_post.redirect_kept
               rcases hecho_post.outcome with ⟨hpos, hinv'⟩ | ⟨act, owe, sg4, hrok, hans, hinv'⟩
               · have hq_ne : q.ring ≤ q.owed.length := by

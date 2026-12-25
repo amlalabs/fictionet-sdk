@@ -54,7 +54,7 @@ theorem _root_.IpLayerTop.IpAdmissionView.survivors_then {Id : Type}
 /-- One family's recheck returns and changes only the ring, whose size and start stay.
 The ring then holds exactly the messages the host's own reading keeps, each with its
 name, its octets and its order, going to the next hop the reading gives. -/
-theorem IpAdmissionReads.recheck_run {Id : Type} {mem : Mem} (laws : MemLaws mem)
+theorem _root_.IpLayerTop.IpAdmissionReads.recheck_run {Id : Type} {mem : Mem} (laws : MemLaws mem)
     {host : HostState} {view : IpAdmissionView} (reads : IpAdmissionReads mem host view)
     (now : U64) (family : reasm.Version) (pending : List (Id × StackBoundary.Frame))
     (owed : Owes mem host.icmp (pending.map Prod.snd))

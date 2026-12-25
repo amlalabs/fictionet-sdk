@@ -108,7 +108,7 @@ ff02::1. -/
     rw [WP.spec_ok] at h2
     obtain ⟨fr, hfr, -⟩ := h2
     cases hfr)
-  (pin := 8523134104555805301)
+  (pin := 4459010716597410215)
 
 /-- An Authentication Header as a sender writes it (RFC 4302 2.2 to 2.4): Next
 Header 17, Payload Len 4 (24 octets), reserved zero, SPI 256, sequence 1, and
@@ -150,7 +150,7 @@ def nodeC : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0⟩
     rw [WP.spec_ok] at hw
     obtain ⟨n, hn, -⟩ := hw
     cases hn)
-  (pin := 5068148495866512853)
+  (pin := 14879823020608224513)
 
 /-- An ESP packet: SPI 256 (the least a sender may use, RFC 4303 2.1), sequence
 number 1, and two sealed octets. -/

@@ -22,8 +22,7 @@ theorem PublicCall.StepsSaw.udpRan {next : p.UdpTable} {call : PublicCall p befo
     (host : UdpHostItems items)
     (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
     (rooms : UdpRoomsMade p.udp next)
-    (slot : next.udp.send_error = before.sockets.udp.udp.send_error ∧
-      next.udp.send_error_at = before.sockets.udp.udp.send_error_at)
+    (slot : UdpCallKept before.sockets.udp.udp next.udp)
     (moved : ∀ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
         model.base.udpFacts model.base.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
         model.udp.entries model.udp.lookups model.udp.refusal →
@@ -41,7 +40,7 @@ theorem PublicCall.StepsSaw.udpRan {next : p.UdpTable} {call : PublicCall p befo
 theorem PublicCall.StepsSaw.udpStays {call : PublicCall p before (before.withUdp before.sockets.udp)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     (named : call.UdpCallsOf model (.ran [] [])) (ip : call.IpSteps [] := by exact rfl) : call.StepsSaw model :=
-  .udpRan device reached named (fun _ here => nomatch here) reached.udp.carrier.table reached.udp.rooms ⟨rfl, rfl⟩
+  .udpRan device reached named (fun _ here => nomatch here) reached.udp.carrier.table reached.udp.rooms ⟨rfl, rfl, rfl⟩
     (fun q _ st => ⟨q, by simpa using st⟩) (ip := ip)
 
 /-- A successful push names the same datagram in the native receipt and the model step. -/

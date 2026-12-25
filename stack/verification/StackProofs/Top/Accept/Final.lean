@@ -53,7 +53,8 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       sizes := .start run
       idle := start.udp_unbound_idle
       starts := .of_start start made reached
-      tcp := .start }⟩
+      tcp := .start
+      cause := .start _ _ }⟩
 
 /-- **The whole stack, for the steps the code made.** NOT PROVED: it rests on the open lemmas of the
 FinalOpen files. -/

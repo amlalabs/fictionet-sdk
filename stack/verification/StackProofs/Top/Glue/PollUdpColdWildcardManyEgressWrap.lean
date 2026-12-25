@@ -149,7 +149,7 @@ theorem coldWildcard_wrap_emitted_of_run
     rw [prefixOpen, Std.bind_ok, uncurry_apply_pair, nativeWrap, Std.bind_ok, uncurry_apply_pair]
     exact congrArg (fun bytes => ok ({ stack with ip, turn := .First }, next, bytes)) restored
   rw [packetBody] at reached
-  exact ⟨ip, frame, es, actual, frameFits, suffix.trans packetBody, native, reached, timed, ordered⟩
+  exact ⟨ip, frame, es, actual, frameFits, suffix.trans packetBody, native, reached, timed, ordered _ le_rfl⟩
 
 /-- Wrap the actual emission of the indexed wildcard chosen by native
 prepare. The same UDP call removes just that occurrence. The other tracked

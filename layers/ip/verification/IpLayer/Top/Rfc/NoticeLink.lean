@@ -3,6 +3,7 @@ import IpLayer.Top.Rfc.IpReadingBridge
 import IpLayer.Step.DropTo
 import IpLayer.Lemmas.SpecFields.HostStep
 import IpLayer.Effect.Apply6
+import IpLayer.Effect.Router6
 
 /-! # The link's notices of a failed frame, an unresolved next hop, and its parameters
 
@@ -81,15 +82,7 @@ theorem notice_unreachable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     IpLayerDropTo.unreachable_spec mem c e4 e6 g4 g6 s q hinv u_.next_hop u_.resolution
   obtain ⟨s', hlower, hhost, hinv'⟩ := ipInv_lower_progress hinv1
   have hnow' : s'.host.now = s.host.now := by rw [hhost]; exact hnow1
-  have hfil : q.owed.filter (IpLayerDropTo.Keep u_.next_hop) =
-      q.owed.filter (fun f => decide (f.nextHop ≠ RfcFormIpReading.ipAddrOf u_.next_hop)) := by
-    rw [ipAddrOf_eq]; rfl
-  have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
-      (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop))
-      { q with owed := q.owed.filter (IpLayerDropTo.Keep u_.next_hop) } := by
-    show _ = _
-    exact congrArg (fun o => ({ q with owed := o } : Whole.State)) hfil
-  obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host)
+  obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc (step_hopLost _ q u_.next_hop) (by not_reconfig) (by not_sets_host)
   have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
   have harr : m.arrive s now (.Unreachable u_) = ok (.Done, s') := by
     show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Unreachable u_) = ok (.Done, s')
@@ -138,9 +131,8 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
   have hq'six : q'.six = q.six := Whole.step_six hstep
   by_cases hsame : host.six.router = p_.router
   · -- The link names the router it named before: `router6` changes nothing.
-    have hr6 : Ip.router6 mem { s with host := host } (callNow now) p_.router = ok { s with host := host } := by
-      unfold Ip.router6
-      simp [hsame]
+    have hr6 : Ip.router6 mem { s with host := host } (callNow now) p_.router = ok { s with host := host } :=
+      IpLayerSix.router6_same hsame
     obtain ⟨s', hlower, hhost, hinv'⟩ := ipInv_lower_progress hinv1
     have hnow' : s'.host.now = s.host.now := by rw [hhost]; exact hnow1
     have hrouter : (RfcFormIpReading.ipLinkParametersOf p_).router = q.six.router := by
@@ -186,11 +178,8 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
       { s with host := { host with six := { host.six with router := p_.router } } } (callNow now)
       hinv1.sixLen ⟨hinv1.sixFit.valid, hinv1.sixFit.limit, hinv1.sixFit.arena, hinv1.sixFit.mtu⟩
       s6 hs6 hinv1.routes6Empty q'.owed hinv1.owed hinv1.icmpCountHalf
-    have hr6 : Ip.router6 mem { s with host := host } (callNow now) p_.router = ok s2 := by
-      unfold Ip.router6
-      have hb : (host.six.router != p_.router) = true := by simpa using hne
-      simp only [hb, ↓reduceIte]
-      exact post.run
+    have hr6 : Ip.router6 mem { s with host := host } (callNow now) p_.router = ok s2 :=
+      (IpLayerSix.router6_new hne).trans post.run
     have hq1 : ({ q with linkMtu6 := linkMtuAfter (H.now q).mtu6 q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p_) } : Whole.State) = q' := by
       rw [hHq.now]; exact hstep.symm
     have hrouter : (RfcFormIpReading.ipLinkParametersOf p_).router ≠ q.six.router := by

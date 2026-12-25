@@ -3,6 +3,7 @@ import StackProofs.Effect.GivenReads
 import StackProofs.Effect.Iface.Addresses
 import StackProofs.Top.Accept.SettingsTold
 import StackProofs.Top.Glue.PollNativeGivenSetters
+import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollPublicContextKept
 
 /-! # The addresses and routes the program knows are the lists the interface keeps

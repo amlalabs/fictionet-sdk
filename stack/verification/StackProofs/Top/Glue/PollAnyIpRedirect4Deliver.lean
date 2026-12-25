@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollAnyIpRedirect4
-import StackProofs.Top.Glue.PollNativeIpAdmissionRoute4
+import IpLayer.Top.Routes.Select4
 
 /-! # Delivery of a whole IPv4 Redirect, with `any_ip` on or off
 
@@ -56,7 +56,7 @@ theorem RoutedRedirectTaken.event {w : List UInt8} {link : StackBoundary.LinkCas
     (ipAdmissionView s.host).redirectTaking arrived asked w, run, now_, limit, rfl, rfl, ?_, inv', stale, keep,
     fun cfg anyIp addresses routes4 paths_ askedOk => ?_⟩
   · intro gw is
-    have longest := selectRoute4_longest_prefix s.host.routes4.to_slice s.host.routes4_len
+    have longest := selectRoute4_longest (s.host.routes4.to_slice.val.take s.host.routes4_len.val)
       (wireDestination4 ((payload4 w).drop 8)) s.host.now
     have listed : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
       rw [Array.val_to_slice]; exact inv.routes4Take
@@ -97,7 +97,7 @@ theorem native_v4_deliver_redirect_taking
     ∃ host state pre host',
       RoutedArrivalSettlePost c e4 e6 r4 r6 g4 g6 s q now host state pre ∧
       v4.deliver (ipMem R MB) s.host now h { cast := cast, link := link } p = ok (.Done, host') ∧
-      ((host' = host ∧ LeftOwed (ipMem R MB) s.host now) ∨
+      ((host' = host ∧ 0 < host.icmp.len.val ∧ LeftOwed (ipMem R MB) s.host now) ∨
         ∃ (sg : Option U32) (action : Icmp4Action) (paths : HostPaths) (owed : List StackBoundary.Frame)
           (taking : RedirectTaking),
           taking.arrived = s.host.now ∧ taking.asked = takenFor4 s.host (wire p.val) ∧ state.owed = [] ∧
@@ -157,7 +157,7 @@ theorem native_v4_deliver_redirect_taking
       · rw [← (settled.unchanged noEvents).1]; exact left
       · have := settled.dropped noEvents; omega
     exact ⟨host, state, pre, host, settled, by rw [deliveryPrefix, ite_eq_left start]; exact routed_bind settledRun (ite_eq_left left),
-      Or.inl ⟨rfl, settled.left left⟩⟩
+      Or.inl ⟨rfl, left, settled.left left⟩⟩
   · have hzero : host.icmp.len.val = 0 := by change ¬ 0 < host.icmp.len.val at left; omega
     obtain ⟨eff, host1, ticks, clock, effVal, _, _, limit, _, ring, redirect, beforeRedirect⟩ := native_routed_tick_and_set_now4 settled.inv now
     have atTime : host1.now.val = t := by

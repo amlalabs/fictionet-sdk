@@ -74,10 +74,7 @@ theorem SlotMatches.placed_nonfirst4
     (hblks_new : ∀ b < r0.data_max.val / 8,
       bs3.val[slotBlocksOff r0.data_max.val atIdx.val + b]? = some 1#u8 ↔
         ∃ f ∈ r_new.fragments, f.start < f.finish ∧ f.start / 8 ≤ b ∧ b < ceilDiv8 f.finish)
-    (hdat_new : ∀ pos, (∃ f ∈ r_new.fragments, f.start ≤ pos ∧ pos < f.finish) →
-      ∃ f ∈ r_new.fragments, ∃ u : U8,
-        bs3.val[slotBase r0.data_max.val atIdx.val + 128 + pos]? = some u ∧
-        f.byteAt pos = some (UInt8.ofBitVec u.bv))
+    (hdat_new : HoldsFirst bs3 (slotBase r0.data_max.val atIdx.val + 128) r_new.fragments)
     (hecn'_fold : ecn'.val = (r_new.fragments.map Fragment.ecn).foldl (fun acc x => acc ||| 2 ^ x) 0)
     (hecn'_nmix : ecn'.val &&& 9 ≠ 9)
     (hlw_new : ∀ n, r_new.last = some n → ∃ f ∈ r_new.fragments, f.more = false ∧ f.finish = n)

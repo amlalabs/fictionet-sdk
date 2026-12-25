@@ -28,6 +28,7 @@ import IpWork.RouteCalls
 import IpWork.SendCalls
 import IpWork.Loops.NestedAddress
 import IpWork.Loops.SourceScan
+import IpWork.Loops.SourceSelect
 import IpWork.ReassemblyScans
 import IpWork.NestedAddressCalls
 import IpWork.Loops.VariableScan
@@ -72,7 +73,7 @@ import IpWork.VersionArriveWork
 import IpWork.ArriveCapacity
 import IpWork.ReassemblyAllocate
 import IpWork.ReassemblyWork
-import IpWork.ExpireKeyCapacity
+import IpWork.ExpirySizes
 import IpWork.VersionOtherReads
 import IpWork.QueueRerouteCalls
 import IpWork.QueueRerouteFrame
@@ -120,6 +121,11 @@ import IpWork.HostQueueLengthFrame
 import IpWork.ReportQueueLengthFrame
 import IpWork.ExpiryQueueLengthFrame
 import IpWork.ExpireKeyActual
+import IpWork.JoinWork
+import IpWork.NestedWork
+import IpWork.KeepWork
+import IpWork.CompletedWork
+import IpWork.Loops.Shift
 import IpWork.V6ReassembledCapacity
 import IpWork.V6GatherActual
 import IpWork.V6ArriveActual

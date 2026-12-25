@@ -437,7 +437,8 @@ theorem heldThen_v6_entries
     · refine ⟨.completeReasm6 hd.k (wire hd.unit.val) (hd.cast != .Unicast) (.transport pr rec6),
         .upward (.transport pr rec6), ?_, rfl, rfl, rfl, rfl, Or.inl rfl, hru, ?_, ?_⟩
       · exact ⟨hd.r, hd.n, hd.z, hd.body, hd.code, hd.memQ, hd.kV6, hd.notAbandoned, hd.notTooLong,
-          hd.finished, hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, hrecv, hno58, by simp [q_filt, hd.heldEq]⟩
+          hd.finished, hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, hrecv, hno58,
+          fun position kept => (Whole.Accepted6.not_fragment hrecv.choose_spec.1 position kept).elim, by simp [q_filt, hd.heldEq]⟩
       · refine ⟨hd.heldEq, hd.r, hd.n, hd.z, q.paths, q.pmtu4, hd.memQ, hd.finished,
           by simp [RfcFormIpReading.ipHostChoices], by simp [RfcFormIpReading.ipHostChoices], rfl⟩
       · intro pr' dg' hu_eq
@@ -564,7 +565,7 @@ theorem heldThen_v6_entries
           simp [hng]
         obtain ⟨h', owe, q_fin, hrf⟩ :=
           v6_refused_spec mem c e4 e6 g4 g6 { s with host := s.host, reasm := r' } q_filt s.host.now
-            hd.cast hd.unit which hinv_r' rfl hacc0 hlim32
+            hd.cast hd.unit which hinv_r' rfl hacc0
         have hrel_ok_full :
             Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem s now (some (some which)) =
               ok { s with host := h', reasm := r' } := by
@@ -583,7 +584,7 @@ theorem heldThen_v6_entries
         have hH_fin : HostIs H q_fin (hostOf c e4 e6 g4 g6) := by
           cases which <;> exact (runs_snoc_nr hrun_comp'C hH_comp hrf.step id id).2
         have hrun_fin := runs_start_imp (fun _ h => h.1) hrun_finC
-        have hinv6_fin := (reasmV6Entries_of_step hrf.step (fun _ _ _ _ _ h => by cases h) hinv6_filt).resolve_right (fun ⟨_, _, _, _, _, _, _, h, _⟩ => by cases h)
+        have hinv6_fin := reasmV6Entries_of_step hrf.step (by nofun) (by nofun) hinv6_filt
         have habv_rf : RfcFormIpReading.ipReading.above (Machines.Calls.ups h ++ [.record hd.u]) (.refusal why) =
             .handBack (wire hd.unit.val) (castOf hd.cast) hb := by
           rcases hwhich with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
@@ -730,6 +731,7 @@ theorem held_v6_onTime
     · refine ⟨.completeReasm6 hd.k (wire hd.unit.val) (hd.cast != .Unicast) (.transport pr rec6), s, q_filt,
         ⟨hd.r, hd.n, hd.z, hd.body, hd.code, hd.memQ, hd.kV6, hd.notAbandoned, hd.notTooLong,
           hd.finished, hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, hrecv, hno58,
+          fun position kept => (Whole.Accepted6.not_fragment hrecv.choose_spec.1 position kept).elim,
           by simp [q_filt, hd.heldEq]⟩,
         hd.hostInv, ⟨rfl, rfl⟩, Or.inl rfl⟩
     · refine ⟨.completeReasmIcmp6 t hd.k (wire hd.unit.val) (hd.cast != .Unicast) out (.toUpperLayer pr x) [],

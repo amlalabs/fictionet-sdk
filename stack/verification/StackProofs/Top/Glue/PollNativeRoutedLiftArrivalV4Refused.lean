@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Suffix
+import StackProofs.Top.Glue.PollNativeHanded4
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4GatherHeld
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4IcmpFull
 import IpLayer.Lemmas.Redirect
@@ -36,23 +37,28 @@ variable {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
   {s : StackDriven.IpState R MB} {st : IpEvolvedState} {q : Whole.State}
 
-/-- A call that returns an upper delivery to IP, read as a routed suffix. -/
+/-- A call that returns an upper delivery to IP, read as a routed suffix. `limit` is the limit on the
+rate of IPv4 errors before the call. -/
 structure RoutedV4Returned (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (st : IpEvolvedState) (before t : Nat) (q : Whole.State) (above : List Whole.FromTransport) (up : List Whole.Up)
+    (st : IpEvolvedState) (limit : icmp.Limit) (before t : Nat) (q : Whole.State) (above : List Whole.FromTransport) (up : List Whole.Up)
     (s' : StackDriven.IpState R MB) (es : List IpNativeRoutedEv) (q' : Whole.State) : Prop where
   suffix : RoutedV4Suffix c₀ { st with q := q } before t es s'.host.now.val q'
   obs : RoutedV4Obs c₀ es [] above up
   ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s' q'
+  counted : ∀ past, ErrorsCounted limit before past →
+    ErrorsCounted s'.host.limit4 s'.host.now.val (past ++ errorTimes4 es)
+  answered : ∀ past, ErrorsCounted limit before past → RefusalsAnswered4 c₀ { st with q := q } past above es q'
 
 /-- The upper layer hands a delivered IPv4 datagram back. -/
 theorem routed_v4_refused_datagram
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s q) (now : U64)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (which : Refused) (why : V4Why)
     (nonempty : 0 < dg.packet.length) (version : byteAt (wire dg.packet.val) 0 / 16 = 4)
-    (reads : refusal_of why = ok (some (dg, which))) :
+    (reads : refusal_of why = ok (some (dg, which)))
+    (handed : HandedUp4 c e4 e6 st.groups4 st.groups6 s.host now (wire dg.packet.val)) :
     ∃ s' es q', (ipTakes R MB).refused s now why = ok s' ∧
-      RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.now.val (max (callTime now) s.host.now.val) q
+      RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.limit4 s.host.now.val (max (callTime now) s.host.now.val) q
         [.handBack (wire dg.packet.val) (castOf dg.link)
           (match which with | .Protocol => .noTransport | .Port => .noPort)] [] s' es q' := by
   obtain ⟨eff, _, tick⟩ := host_tick_val (ipMem R MB) s.host now
@@ -84,27 +90,45 @@ theorem routed_v4_refused_datagram
   have one := RoutedV4Suffix.at_clock (st := { st with q := q }) (n0 := s.host.now.val) (t := eff.val)
     native (arrivalEv4_preservesSix ordinary _ _ _) (reads4.2.2.2.2.trans rfl)
   rw [← clock] at one
-  obtain ⟨tail, q', suffix, tailObs, ready'⟩ := RoutedV4Suffix.close (s' := s') (base.at_state q) one refused.inv
+  obtain ⟨tail, q', suffix, tailObs, ready', aging⟩ := RoutedV4Suffix.close (s' := s') (base.at_state q) one refused.inv
     ready.v6_entries (by rw [v4_refused_keeps_redirect refused.run]; exact ready.noStale) ready.clean6 (Or.inr rfl)
   refine ⟨s', [ev] ++ tail, q',
     ip_refused_step_ev s now eff _ host' why dg which b0 ver reads tickRun nonEmptyRun first shift
-    (by simp only [ipv4, ↓reduceIte]; exact refused.run), ?_, ?_, ready'⟩
+    (by simp only [ipv4, ↓reduceIte]; exact refused.run), ?_, ?_, ready', fun past counted => ?_, fun past counted => ?_⟩
   · rw [← atCall, ← clock]; simpa only [clock] using suffix
   · exact (RoutedV4Obs.one (reads4.1.trans rfl) (reads4.2.1.trans (by cases which <;> rfl)) (reads4.2.2.1.trans rfl)
       (reads4.2.2.2.1.trans rfl)).quiet tailObs
+  · change ErrorsCounted host'.limit4 host'.now.val _
+    rw [clock]
+    exact (refused.message rfl ready.noStale).counts (pre := []) later rfl
+      (errorTimes4_silent suffix.runs (List.subset_append_right _ _) tailObs.above) past counted
+  · intro p link why member
+    have same := List.mem_singleton.mp member
+    injection same with packet cast back
+    subst packet cast back
+    have taken := takenFor4_state (st := { st with q := q }) (ready.inv.with_now later bounded) host (by rw [base.cfgBase])
+      base.addrs4Eq base.routes4Eq (wire dg.packet.val)
+    refine ⟨[], eff, owe, tail, q, _, rfl, ?_, .nil rfl, ?_, aging.answered, List.forall_mem_nil _,
+      tailObs.none_back,
+      (refused.message rfl ready.noStale).answer (st := { st with q := q }) host base.routes4Eq base.routes6Eq taken version
+        (handed eff atCall) (counted.kept later)⟩
+    · rw [← taken]; cases which <;> rfl
+    · rw [← taken]; cases which <;> exact native
 
 /-- The upper layer hands a delivered ICMP error back. -/
 theorem routed_v4_refused_error
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s q) (now : U64) (t : Nat)
     (pr : U8) (err : fictionet_interface_datagrams.Errored (Slice U8)) :
     (ipTakes R MB).refused s now (.Neither (.Upward (.Error pr err))) = ok s ∧
-      RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.now.val t q
+      RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.limit4 s.host.now.val t q
         [.errorBack pr.val (RfcFormIpReading.ipErrorOf err)] [] s
         [.evolved (.normal (.errorBack pr.val (RfcFormIpReading.ipErrorOf err)))] q := by
   have ordinary : ¬ (Whole.Ev.errorBack pr.val (RfcFormIpReading.ipErrorOf err)).Reconfig := by
     simp [Whole.Ev.Reconfig]
   refine ⟨?_, .untimed (st := { st with q := q }) (base.normal ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4 ordinary rfl) ordinary rfl,
-    .one rfl rfl rfl rfl, ready⟩
+    .one rfl rfl rfl rfl, ready, fun past counted => by
+      change ErrorsCounted _ _ (past ++ [])
+      rw [List.append_nil]; exact counted, fun _ _ _ _ _ no => by simp at no⟩
   dsimp only [ipTakes]
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
   simp [refusal_of]

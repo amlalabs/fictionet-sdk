@@ -26,16 +26,17 @@ namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::esp]:
     Source: 'protocols/ip/src/ipv6.rs' -/
 def ipv6.esp
-  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize) :
+  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)
+  (field : Std.Usize) :
   Result ipv6.Step
   := do
   let i ← «end» - «at»
   if i < 8#usize
-  then ok (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+  then ok (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at» field))
   else
     let i1 ← ipv6.be32 p «at»
     if i1 = 0#u32
-    then ok (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+    then ok (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at» field))
     else ok (ipv6.Step.End (ipv6.Tail.Ipsec ipv6.ESP «at»))
 
 end fictionet_proto_ip

@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollAnyIpRedirectEvent
-import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollNativeRoutedArrivalV4Redirect
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
 import StackProofs.Top.Glue.PollNativeStaticRoutes6Clean
@@ -8,11 +7,12 @@ import StackProofs.Top.Glue.PollIpv4StaticCacheObligations
 import StackProofs.Top.Glue.PollIpv6StaticCacheObligations
 import StackProofs.Top.Glue.PollStaticRouteCacheIsolation
 import StackProofs.Top.Glue.PollEntryIpTimeoutRuns
-import StackProofs.Top.Glue.PollEntryIpEndOwes4
 import IpLayer.Top.Runs.EndOwes4
+import IpLayer.Top.Routed.PathsHop
+import IpLayer.Top.Runs.QuietEnd4
 
 /-! Base routed-Redirect invariant lift on `IpNativeRoutedInv`:
-1. `ConfiguredPaths` counterparts for static-route path isolation, Redirect
+1. `RoutedPaths` counterparts for static-route path isolation, Redirect
    eviction, off-link send-cache preservation, and first-hop/refusal equivalences.
 2. Facts of IP's `IpNativeRoutedEv` / `IpNativeRoutedStep` / `ipNativeRoutedRfc`
    (`IpLayer.Top.Form.Rfc`),
@@ -40,9 +40,9 @@ section RoutedLiftBase
 
 variable {R MB : Usize}
 
-/-! ## Section 1: `ConfiguredPaths` static-view, eviction, and cache lemmas -/
+/-! ## Section 1: `RoutedPaths` static-view, eviction, and cache lemmas -/
 
-/-- Operational IPv4 positive first-hop bridge on `ConfiguredPaths`: lifts a
+/-- Operational IPv4 positive first-hop bridge on `RoutedPaths`: lifts a
 selected `ConfiguredHop4 ... (some gw)` to `FirstHop (hostConfigWithStatic ...)`
 for arbitrary `r4` and `c.gateway4` (including `0#u32`). -/
 theorem routed_firstHop4_of_configuredHop4_some_operative
@@ -50,7 +50,7 @@ theorem routed_firstHop4_of_configuredHop4_some_operative
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src dst gw : U32} {tos : U8}
-    (valid : ConfiguredPaths c redir st) (usable : RedirUnicast e4 redir)
+    (valid : RoutedPaths c redir st) (usable : RedirUnicast e4 redir)
     (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos (some gw))
     (hNoStale : r4 = [] ∨ NoStaleRoute4 redir st) :
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
@@ -66,14 +66,14 @@ theorem routed_firstHop4_of_configuredHop4_some_operative
   exact ⟨sg, hlpm, (firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed (e6 := e6) (g4 := g4) (g6 := g6)
     valid usable hNoStale sg hsg_nil src dst tos (natBytes 4 gw.val)).mpr ⟨gw, hhop.symm, rfl⟩⟩
 
-/-- Provisional IPv4 positive first-hop bridge on `ConfiguredPaths` using
+/-- Provisional IPv4 positive first-hop bridge on `RoutedPaths` using
 `staticRoutePathView st redir false` (zero stale-route premise). -/
 theorem routed_firstHop4_of_configuredHop4_some_provisional
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src dst gw : U32} {tos : U8}
-    (valid : ConfiguredPaths c redir st) (usable : RedirUnicast e4 redir)
+    (valid : RoutedPaths c redir st) (usable : RedirUnicast e4 redir)
     (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos (some gw)) :
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
     ∃ sg : Option U32,
@@ -81,7 +81,7 @@ theorem routed_firstHop4_of_configuredHop4_some_provisional
       FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none)
         (staticRoutePathView st redir false) k (natBytes 4 gw.val) := by
   dsimp only
-  have hview : ConfiguredPaths c redir (staticRoutePathView st redir false) :=
+  have hview : RoutedPaths c redir (staticRoutePathView st redir false) :=
     staticRoutePathView_pathsInv false valid
   have hns : NoStaleRoute4 redir (staticRoutePathView st redir false) := by
     intro e hm hv4
@@ -96,14 +96,14 @@ theorem routed_firstHop4_of_configuredHop4_some_provisional
         exact ⟨rs, rd, rt, rg, rfl, by rw [← hact]; exact ⟨rfl, rfl⟩⟩
   exact routed_firstHop4_of_configuredHop4_some_operative hview usable hConf (Or.inr hns)
 
-/-- Operational IPv4 `NoRoute` bridge on `ConfiguredPaths` for arbitrary `r4`
+/-- Operational IPv4 `NoRoute` bridge on `RoutedPaths` for arbitrary `r4`
 and `c.gateway4` (including `0#u32`). -/
 theorem routed_no_firstHop4_of_configuredHop4_none_operative
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src dst : U32} {tos : U8}
-    (valid : ConfiguredPaths c redir st) (usable : RedirUnicast e4 redir)
+    (valid : RoutedPaths c redir st) (usable : RedirUnicast e4 redir)
     (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos none)
     (hNoStale : r4 = [] ∨ NoStaleRoute4 redir st) :
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
@@ -121,14 +121,14 @@ theorem routed_no_firstHop4_of_configuredHop4_none_operative
     valid usable hNoStale sg hsg_nil src dst tos hop).mp hfh
   rw [← hhop] at hgw; cases hgw
 
-/-- Provisional IPv4 `NoRoute` bridge on `ConfiguredPaths` using
+/-- Provisional IPv4 `NoRoute` bridge on `RoutedPaths` using
 `staticRoutePathView st redir false` (zero stale-route premise). -/
 theorem routed_no_firstHop4_of_configuredHop4_none_provisional
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src dst : U32} {tos : U8}
-    (valid : ConfiguredPaths c redir st) (usable : RedirUnicast e4 redir)
+    (valid : RoutedPaths c redir st) (usable : RedirUnicast e4 redir)
     (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos none) :
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
     ∃ sg : Option U32,
@@ -136,7 +136,7 @@ theorem routed_no_firstHop4_of_configuredHop4_none_provisional
       ¬ ∃ hop, FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none)
         (staticRoutePathView st redir false) k hop := by
   dsimp only
-  have hview : ConfiguredPaths c redir (staticRoutePathView st redir false) :=
+  have hview : RoutedPaths c redir (staticRoutePathView st redir false) :=
     staticRoutePathView_pathsInv false valid
   have hns : NoStaleRoute4 redir (staticRoutePathView st redir false) := by
     intro e hm hv4

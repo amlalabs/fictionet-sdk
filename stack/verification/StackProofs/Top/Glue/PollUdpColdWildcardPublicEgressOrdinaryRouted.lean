@@ -41,7 +41,7 @@ theorem ip_wrap_routed_of_run {ip ip' : StackDriven.IpState R MB} {now : U64}
     (wrap header answer).1 now admitted packet (by omega) (by omega)
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (actual.symm.trans run)
   rw [payload] at suffix reached
-  exact ⟨ip_wrap_length run, suffix, es, reached, timed, ordered⟩
+  exact ⟨ip_wrap_length run, suffix, es, reached, timed, ordered _ le_rfl⟩
 
 #print axioms ip_wrap_routed_of_run
 

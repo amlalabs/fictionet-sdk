@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEntryUdpConfiguredAdmission
-import StackProofs.Top.Glue.PollEntryNativeConfigureStages
+import StackProofs.Top.Glue.PollStackConstructorConfigured
 
 /-! # The stack's copy of `any_ip` is IP's setting when the copy is made
 
@@ -63,53 +63,9 @@ theorem iface_new_any_ip {D : Type} {driver : device.Device D}
     {s : iface.InterfaceOf R MB}
     (made : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
     (addressListsOf s.stack.addresses).any_ip = s.stack.ip.host.config.any_ip := by
-  have facts := iface_new_initial_facts driver address linkSources ports dev dev' now s made
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, configured, _⟩ := facts.readback
-  have off : s.stack.ip.host.config.any_ip = false := by rw [configured]; rfl
-  unfold iface.InterfaceOf.new at made
-  obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-  obtain ⟨⟨_, _, _⟩, _, made⟩ := Library.bind_ok_inv made
-  obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-  obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-  obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-  obtain ⟨stack, new, made⟩ := Library.bind_ok_inv made
-  cases stack with
-  | none => cases (Prod.mk.inj (Library.ok_inj made)).1
-  | some stack =>
-    obtain ⟨_, loop, made⟩ := Library.bind_ok_inv made
-    obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-    obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-    cases Option.some.inj (Prod.mk.inj (Library.ok_inj made)).1
-    rw [StackEffect.set_loopback_eq] at loop
-    cases Library.ok_inj loop
-    rw [StackEffect.new_eq] at new
-    obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
-    obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
-    split at new
-    · cases Library.ok_inj new
-    obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
-    obtain ⟨link, _, new⟩ := Library.bind_ok_inv new
-    cases link with
-    | none => cases Library.ok_inj new
-    | some _ =>
-      obtain ⟨ip, _, new⟩ := Library.bind_ok_inv new
-      cases ip with
-      | none => cases Library.ok_inj new
-      | some _ =>
-        obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
-        obtain ⟨⟨accepted, _⟩, configure, new⟩ := Library.bind_ok_inv new
-        cases Option.some.inj (Library.ok_inj new)
-        cases accepted with
-        | true =>
-          have taken := stack_configure_taken_any_ip configure
-          exact taken
-        | false =>
-          have same := (stack_configure_return_fields configure).1 rfl
-          refine Eq.trans ?_ off.symm
-          change (addressListsOf stack.addresses).any_ip = false
-          rw [same]
-          unfold addressListsOf fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
-          rfl
+  obtain ⟨_, _, _, _, _, configured, stack⟩ := iface_new_configured made
+  have copied := stack_configure_taken_any_ip configured
+  rw [stack]; exact copied
 
 #print axioms iface_new_any_ip
 #print axioms stack_copied_any_ip

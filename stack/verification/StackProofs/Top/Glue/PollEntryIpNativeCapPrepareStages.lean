@@ -380,9 +380,9 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
         · congr 1; exact UScalar.eq_of_val_eq (by have : ¬ h1.now.val < (callNow now).val := hgt; omega)
       by_cases hdue : sSh.reasm.earliest ≤ callNow now
       · obtain ⟨s2Sh, st2Sh, es2, hp⟩ := ipNativeEvolvedInv_expire (plain4 := (.inr rfl)) (callNow now)
-          (by rw [same1.settings c₀, hst1_meta.1]; exact atSt.cfgBase) hHost1
-          (hst1_meta.2.1.trans atSt.addrs4Eq) (hst1_meta.2.2.1.trans atSt.routes4Eq) (hst1_meta.2.2.2.1.trans atSt.routes6Eq)
-          hinv1 hinv6_1 hclean1 hunf1 h1_le hcall_lt
+          (by rw [atSt.cfgBase]) hHost1
+          (hst1_meta.2.2.1.trans atSt.routes4Eq) (hst1_meta.2.2.2.1.trans atSt.routes6Eq)
+          hinv1 hinv6_1 hclean1.noStaleRoute4 hclean1.toRoutes4NoBcastTie hunf1 h1_le hcall_lt
         have h2_or' : s2Sh.host.now = sSh.host.now ∨ s2Sh.host.now = callNow now := by
           by_cases he : es2 = []
           · rw [(hp.none_expired he).1]; exact h1_or

@@ -82,8 +82,15 @@ theorem mem_subLog_hostLog {x : Tagged Message} (member : x ∈ subLog nm (toHos
       exact ⟨found, List.mem_cons_of_mem _ inside, at_⟩
 
 /-- An OPEN of a record is an event of its own. -/
+<<<<<<< HEAD
 theorem conn_of_opened {e : CallsEv Message} {x : Tagged Message} (member : x ∈ subLog nm (toHostLog [e]))
     (opened : x.ev.isOpen = true) : e = .host (.conn nm x) := by
+=======
+theorem host_of_open {x : Tagged Message} (member : x ∈ subLog nm (toHostLog es)) (opened : x.ev.isOpen = true) :
+    .host (.conn nm x) ∈ es := by
+  obtain ⟨e, inside, at_⟩ := mem_subLog_hostLog member
+  suffices same : e = .host (.conn nm x) from same ▸ inside
+>>>>>>> refs/remotes/build-keep/work/prove-tells-saw-join
   cases e with
   | host he =>
     cases he with
@@ -91,9 +98,15 @@ theorem conn_of_opened {e : CallsEv Message} {x : Tagged Message} (member : x �
       simp only [toHostLog, subLog] at member
       split at member
       · rename_i same
+<<<<<<< HEAD
         rw [List.mem_singleton.mp member, same]
       · cases member
     | _ => simp [toHostLog, subLog] at member
+=======
+        rw [List.mem_singleton.mp at_, same]
+      · cases at_
+    | _ => simp [toHostLog, subLog] at at_
+>>>>>>> refs/remotes/build-keep/work/prove-tells-saw-join
   | release t n closes =>
     cases closes <;> simp only [toHostLog, subLog, Bool.false_eq_true, ↓reduceIte, List.nil_append,
       List.cons_append] at member <;> split at member <;> simp_all [Ev.isOpen]
@@ -118,6 +131,11 @@ theorem named_of_nameGiven (given : NameGiven es nm) : Up.named nm ∈ es.flatMa
   obtain ⟨_, inside, at_⟩ := mem_subLog_hostLog member
   obtain rfl := conn_of_opened at_ opened
   exact List.mem_flatMap.mpr ⟨_, inside, by simp [CallsEv.up, HostEv.up, Tagged.up, opened]⟩
+
+/-- A name is given with the answer that names it. -/
+theorem named_of_nameGiven (given : NameGiven es nm) : Up.named nm ∈ es.flatMap CallsEv.up := by
+  obtain ⟨x, member, opened⟩ := given
+  exact List.mem_flatMap.mpr ⟨_, host_of_open member opened, by simp [CallsEv.up, HostEv.up, Tagged.up, opened]⟩
 
 /-- The answer that names a connection gives the name. -/
 theorem nameGiven_of_named (named : Up.named nm ∈ es.flatMap CallsEv.up) : NameGiven es nm := by
@@ -155,6 +173,7 @@ def asksOpen : Above → Bool
 
 /-- A name is given to an OPEN the program made. -/
 theorem asked_of_nameGiven (given : NameGiven es nm) : ∃ a ∈ es.flatMap CallsEv.above, asksOpen a = true := by
+<<<<<<< HEAD
   obtain ⟨x, member, opened⟩ := given
   obtain ⟨_, inside, at_⟩ := mem_subLog_hostLog member
   obtain rfl := conn_of_opened at_ opened
@@ -162,13 +181,23 @@ theorem asked_of_nameGiven (given : NameGiven es nm) : ∃ a ∈ es.flatMap Call
     obtain ⟨a, asks, is⟩ := one
     exact ⟨a, List.mem_flatMap.mpr ⟨_, inside, asks⟩, is⟩
   obtain ⟨pair, opens, ev⟩ := x
+=======
+  obtain ⟨⟨pair, opens, ev⟩, member, opened⟩ := given
+  have here := host_of_open member opened
+  suffices one : ∃ a ∈ Tagged.above nm ⟨pair, opens, ev⟩, asksOpen a = true from
+    one.imp fun _ ⟨asks, is⟩ => ⟨List.mem_flatMap.mpr ⟨_, here, asks⟩, is⟩
+>>>>>>> refs/remotes/build-keep/work/prove-tells-saw-join
   cases ev with
   | entry y =>
     cases y with
     | user t c =>
       cases c <;> first
+<<<<<<< HEAD
         | (cases opens <;>
             simp [Tagged.above, TcpProtoSpec.Ev.above, UserCall.toAsk, asksOpen]; done)
+=======
+        | (cases opens <;> simp [Tagged.above, TcpProtoSpec.Ev.above, UserCall.toAsk, asksOpen]; done)
+>>>>>>> refs/remotes/build-keep/work/prove-tells-saw-join
         | cases opened
     | _ => cases opened
   | _ => cases opened

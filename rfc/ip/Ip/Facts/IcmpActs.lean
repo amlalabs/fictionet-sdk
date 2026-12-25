@@ -225,7 +225,7 @@ theorem reply6_meaning (cfg : Ipv6Config) : ipv6Meaning cfg reply6 = some reply6
   simp only [reply6Packet, Ipv6Tail.offset, ppl]
 
 theorem reply6_encodes (cfg : Ipv6Config) : Ipv6Encodes cfg reply6Packet reply6 := by
-  refine ⟨reply6_valid cfg, by decide +kernel, reply6_meaning cfg, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨reply6_valid cfg.withIpsec, by decide +kernel, reply6_meaning cfg.withIpsec, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro h; exact absurd (by decide +kernel : v6JumboField reply6 = none) h
   · intro off h; cases h
   · intro e he; cases he

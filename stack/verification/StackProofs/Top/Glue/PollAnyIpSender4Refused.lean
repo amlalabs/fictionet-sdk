@@ -30,7 +30,7 @@ private theorem near_hop {hop : Option U32}
   obtain ⟨_, _, same⟩ := found
   simpa [senderHop4, near] using same
 
-theorem sender4_firstHop_some (valid : ConfiguredPaths c redir st)
+theorem sender4_firstHop_some (valid : RoutedPaths c redir st)
     (found : SenderHop4 c e4 r4 redir now src dst tos (some nh))
     (clean : (c.gateway4 ≠ 0#u32 → bcastHop4 e4 c.gateway4 = false) ∨
       ∀ entry, st.route ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ = some entry →
@@ -47,7 +47,7 @@ theorem sender4_firstHop_some (valid : ConfiguredPaths c redir st)
     · exact ⟨none, hop, (fun _ h => nomatch h), (firstHop4_sender_far near).mpr first⟩
     · exact ⟨some gw, _, (fun _ h => by cases h; exact longest), (firstHop4_sender_far near).mpr first⟩
 
-theorem sender4_firstHop_none (valid : ConfiguredPaths c redir st)
+theorem sender4_firstHop_none (valid : RoutedPaths c redir st)
     (found : SenderHop4 c e4 r4 redir now src dst tos none)
     (fresh : (∃ gw : U32, LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (some gw.bv)) →
       st.route ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ = none ∨
@@ -65,7 +65,7 @@ theorem sender4_firstHop_none (valid : ConfiguredPaths c redir st)
     · exact ⟨some gw, (fun _ h => by cases h; exact longest),
         fun ⟨hop, first⟩ => noHop ⟨hop, (firstHop4_sender_far near).mp first⟩⟩
 
-theorem sender4_firstHop_some_view (valid : ConfiguredPaths c redir st)
+theorem sender4_firstHop_some_view (valid : RoutedPaths c redir st)
     (found : SenderHop4 c e4 r4 redir now src dst tos (some nh)) :
     ∃ sg4, (∀ gw, sg4 = some gw →
         LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (some gw.bv)) ∧
@@ -81,7 +81,7 @@ theorem sender4_firstHop_some_view (valid : ConfiguredPaths c redir st)
       (e6 := e6) (g4 := g4) (g6 := g6) valid (configured_of_far near found)
     exact ⟨sg4, longest, (firstHop4_sender_far near).mpr first⟩
 
-theorem sender4_firstHop_none_view (valid : ConfiguredPaths c redir st)
+theorem sender4_firstHop_none_view (valid : RoutedPaths c redir st)
     (found : SenderHop4 c e4 r4 redir now src dst tos none) :
     ∃ sg4, (∀ gw, sg4 = some gw →
         LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (some gw.bv)) ∧

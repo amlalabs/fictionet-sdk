@@ -45,15 +45,17 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     (placed : DraftAsPlaced after.sockets told step.call) :
     Stood codeOffsets s n after next
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step))
-      (r.and (recordsSeen seen items)) where
-  with_ := c.stood.with_.step (keepsProgram_every s call) c.saw c.ordered.valid c.there c.ran c.items tells placed
+      (r.and (recordsSeen seen items)) :=
+  have with_ := c.stood.with_.step (keepsProgram_every s call) c.saw c.ordered.valid c.there c.ran c.items tells placed
     (tcpClock g step)
-  settings := c.stood.settings.step c.stood.with_.reached c.ran.shown tells
-  sizes := c.stood.sizes.step c.stood.with_.reached call
-  idle := udpUnboundIdle_step c.stood.idle c.stood.with_.reached c.stood.with_.program c.stood.with_.names
-    c.ran.shown tells
-  starts := c.starts
-  tcp := c.stood.tcp.step shows tells
+  { with_
+    settings := c.stood.settings.step c.stood.with_.reached c.ran.shown tells
+    sizes := c.stood.sizes.step c.stood.with_.reached call
+    idle := udpUnboundIdle_step c.stood.idle c.stood.with_.reached c.stood.with_.program c.stood.with_.names
+      c.ran.shown tells
+    starts := c.starts
+    tcp := c.stood.tcp.step shows tells
+    cause := c.stood.cause.step c.stood.with_ c.saw c.ordered.valid c.there c.ran.shown shows.frames tells with_.program }
 
 /-- **The law of one call.** NOT proved: see the FinalOpen files. -/
 theorem callReplays (s : Settings) (n : Nat) :

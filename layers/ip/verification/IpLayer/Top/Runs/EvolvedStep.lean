@@ -20,20 +20,18 @@ variable {c₀ : Config}
 
 theorem ipEvolvedStep_routedWrap4_frame_fields
     {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {address : TakenAddress} {sg4 : Option U32}
-    {redirBefore : Option (U32 × U32 × U8 × U32)} {evictedRedirect : Bool}
+    {redir : Option (U32 × U32 × U8 × U32)}
     (hs : IpEvolvedStep c₀ st
-      (.routedWrap4 ev lookupNow address sg4 redirBefore evictedRedirect) st') :
+      (.routedWrap4 ev lookupNow address sg4 redir) st') :
     st'.gateway4 = st.gateway4 ∧ st'.addrs4 = st.addrs4 ∧
     st'.routes4 = st.routes4 ∧ st'.routes6 = st.routes6 ∧
     st'.q.reasm = st.q.reasm ∧ st'.q.held = st.q.held ∧ st'.q.six = st.q.six := by
-  obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, hbr⟩ := hs
-  rcases hbr with ⟨_, ⟨transient, hst, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨transient, hst, rfl⟩, _, _, rfl⟩
-  all_goals
-    obtain ⟨_, hfacts⟩ := Whole.step_send4_facts hst
-    have htr := hfacts.state_eq
-    dsimp only at htr
-    rw [htr]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨transient, hst, rfl⟩, rfl⟩ := hs
+  obtain ⟨_, hfacts⟩ := Whole.step_send4_facts hst
+  have htr := hfacts.state_eq
+  dsimp only at htr
+  rw [htr]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem ipEvolvedStep_routedWrap6_frame_fields
     {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {address : TakenAddress} {sg6 : Option U128}
@@ -50,13 +48,12 @@ theorem ipEvolvedStep_routedWrap6_frame_fields
 
 theorem ipEvolvedStep_routedWrap4_lbto
     {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {address : TakenAddress} {sg4 : Option U32}
-    {redirBefore : Option (U32 × U32 × U8 × U32)} {evictedRedirect : Bool}
+    {redir : Option (U32 × U32 × U8 × U32)}
     (hs : IpEvolvedStep c₀ st
-      (.routedWrap4 ev lookupNow address sg4 redirBefore evictedRedirect) st') :
+      (.routedWrap4 ev lookupNow address sg4 redir) st') :
     st'.q.loopback = st.q.loopback ∧ st'.q.timeout4 = st.q.timeout4 := by
-  obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, hbr⟩ := hs
-  rcases hbr with ⟨_, ⟨transient, hst, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨transient, hst, rfl⟩, _, _, rfl⟩
-  all_goals exact ⟨Whole.step_loopback hst, Whole.step_timeout4 hst⟩
+  obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨transient, hst, rfl⟩, rfl⟩ := hs
+  exact ⟨Whole.step_loopback hst, Whole.step_timeout4 hst⟩
 
 theorem ipEvolvedStep_routedWrap6_lbto
     {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {address : TakenAddress} {sg6 : Option U128}
@@ -67,13 +64,13 @@ theorem ipEvolvedStep_routedWrap6_lbto
 
 theorem ipEvolvedStep_routedWrap4_gateway4
     {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {address : TakenAddress} {sg4 : Option U32}
-    {redirBefore : Option (U32 × U32 × U8 × U32)} {evictedRedirect : Bool}
+    {redir : Option (U32 × U32 × U8 × U32)}
     (hs : IpEvolvedStep c₀ st
-      (.routedWrap4 ev lookupNow address sg4 redirBefore evictedRedirect) st') :
+      (.routedWrap4 ev lookupNow address sg4 redir) st') :
     st'.q.gateway4 = st.q.gateway4 := by
-  obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, hbr⟩ := hs
-  rcases hbr with ⟨_, ⟨transient, hst, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨transient, hst, rfl⟩, _, _, rfl⟩
-  all_goals (have kept := Whole.step_gateway4 hst; exact kept)
+  obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨transient, hst, rfl⟩, rfl⟩ := hs
+  have kept := Whole.step_gateway4 hst
+  exact kept
 
 theorem ipEvolvedStep_routedWrap6_gateway4
     {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {address : TakenAddress} {sg6 : Option U128}
@@ -90,7 +87,7 @@ theorem ipEvolvedStep_specInv {st st' : IpEvolvedState} {e : IpEvolvedEv}
   | normal ev => obtain ⟨⟨_, q', hst, rfl⟩, -⟩ := hs; exact IpLayerRuns.specInv_hostStep hinv hst
   | routed ev _ sg4 sg6 => obtain ⟨_, _, _, _, _, q', hst, rfl⟩ := hs; exact IpLayerRuns.specInv_step hinv hst
   | taken ev _ _ _ _ => obtain ⟨_, _, _, _, _, _, q', hst, rfl⟩ := hs; exact takenStep_specInv hinv hst
-  | routedWrap4 _ _ _ _ _ _ =>
+  | routedWrap4 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, hre, hhe, _⟩ := ipEvolvedStep_routedWrap4_frame_fields hs
     exact IpLayerRuns.specInv_frame hinv hre hhe
   | routedWrap6 _ _ _ _ =>
@@ -136,10 +133,8 @@ theorem ipEvolvedStep_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
   | routed _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
   | taken _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
-  | routedWrap4 _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hc⟩ := hs
-    rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ <;>
-      exact ⟨rfl, rfl, rfl, rfl⟩
+  | routedWrap4 _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
   | routedWrap6 _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
   | commit _ => obtain ⟨_, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
@@ -251,7 +246,7 @@ theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     exact ⟨hgw, he4, hr4, hr6, a, b, by rw [takenStep_six hs1, takenStep_six hs2, hsi],
       by rw [d1, d2, hlb], by rw [e1, e2, hto4],
       by rw [ipEvolved_takenStep_gateway4 hs1, ipEvolved_takenStep_gateway4 hs2, hqg]⟩
-  | routedWrap4 _ _ _ _ _ _ =>
+  | routedWrap4 _ _ _ _ _ =>
     obtain ⟨a1, b1, c1, d1, e1, f1, g1⟩ := ipEvolvedStep_routedWrap4_frame_fields h1
     obtain ⟨a2, b2, c2, d2, e2, f2, g2⟩ := ipEvolvedStep_routedWrap4_frame_fields h2
     obtain ⟨l1, t1⟩ := ipEvolvedStep_routedWrap4_lbto h1

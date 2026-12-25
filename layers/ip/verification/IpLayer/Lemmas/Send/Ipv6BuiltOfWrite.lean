@@ -342,7 +342,7 @@ theorem ipv6_encodes_tail_props (cfg : Ipv6Config) (pk : Ipv6Packet) (b : Bytes)
   unfold ipv6Meaning at hmean
   by_cases hcond : b.length ≥ 40 ∧ b.length ≥ 40 + v6PacketPayloadLength b ∧ v6Version b = 6
   · simp only [hcond, and_self, ↓reduceIte] at hmean
-    cases hw : (ipv6Walk cfg b).result with
+    cases hw : (ipv6Walk cfg.withIpsec b).result with
     | error e => simp [hw] at hmean
     | ok t =>
       simp only [hw, Option.some.injEq] at hmean
@@ -350,9 +350,9 @@ theorem ipv6_encodes_tail_props (cfg : Ipv6Config) (pk : Ipv6Packet) (b : Bytes)
       subst ht
       unfold ipv6Walk at hw
       split_ifs at hw
-      · cases hstop : (walkOptions cfg true 40 0 42 (slice b 42 (6 + 8 * byteAt b 41))).stop <;>
+      · cases hstop : (walkOptions cfg.withIpsec true 40 0 42 (slice b 42 (6 + 8 * byteAt b 41))).stop <;>
           simp only [hstop] at hw <;> cases hw
-      · exact walkChain_upper_props cfg _ _ _ _ (le_refl _) _ _ _ _ _ _ hw
+      · exact walkChain_upper_props cfg.withIpsec _ _ _ _ (le_refl _) _ _ _ _ _ _ hw
   · simp [hcond] at hmean
 
 theorem chainHasFragment_nonext (nh : Nat) (b : Bytes)

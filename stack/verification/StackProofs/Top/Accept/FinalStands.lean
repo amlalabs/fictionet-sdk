@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.CauseStand
 import StackProofs.Top.Accept.SizesHeld
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.UdpNamesStart
@@ -14,7 +15,7 @@ import StackProofs.Top.Accept.TcpStand
 `Stood o s n state m g r` is all that the clauses proved for one call read of the state before it, one
 field a group: the state is reached at the model `m`, with the records `r` and the ledger `g` true of it
 (`StandsWith`); the settings (`SettingsStand`); where the record of Link started (`StartsWithTicks`); the
-clock and the dials of TCP (`TcpStand`).
+clock and the dials of TCP (`TcpStand`); what a long frame can be of (`CauseStand`).
 
 `Stands` is the same with the device and the model under an exists: it has the type `CallReplays` asks,
 since a program trace names no device between two calls.
@@ -45,6 +46,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   idle : UdpUnboundIdle p.udp state.sockets.udp
   starts : StartsWithTicks n state.ifaceState.stack.last_now m
   tcp : TcpStand o s g r
+  cause : CauseStand g r
 
 /-- The medium of the native Link is the one of the settings. -/
 theorem Stood.medium {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}

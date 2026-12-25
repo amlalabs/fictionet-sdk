@@ -52,7 +52,7 @@ theorem TcpHostRan.stepped_left {opens : Usize → Prop} {timed : Bool} {now : U
     (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
     (live : TcpLeftRel mem laws config key cookieKey deviceMtu host log events) :
     ∃ steps, TcpLeftRel mem laws config key cookieKey deviceMtu last (log ++ steps) (events ++ tcpHostEvents calls) ∧
-      (calls = [] → steps = []) ∧
+      (calls = [] → steps = []) ∧ CallsOnRecord calls steps ∧
       (timed = true → ∀ from_,
         Stamped (TcpTop.tcpForm config key cookieKey deviceMtu) from_ now log →
         Stamped (TcpTop.tcpForm config key cookieKey deviceMtu) from_ now (log ++ steps)) := by

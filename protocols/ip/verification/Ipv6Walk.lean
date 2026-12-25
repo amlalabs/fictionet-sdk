@@ -100,21 +100,23 @@ theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) 
   rw [StepRel_eq]
   exact Ipv6WalkInternal.frag_spec hrep p bd at' nhPos first hE h40 hpos hend
 
-theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)
+include hup in
+theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first : Bool)
     (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val) :
-    ipv6.ah p bd.end at' ⦃ s =>
-      StepRel cfg p bd (WC cfg p bd nhAuth nhPos first at'.val)
-        (WL cfg p bd nhAuth nhPos first at'.val) at'.val s ⦄ := by
+    ipv6.ah p bd.end at' field ⦃ s =>
+      StepRel cfg p bd (WC cfg p bd nhAuth field.val first at'.val)
+        (WL cfg p bd nhAuth field.val first at'.val) at'.val s ⦄ := by
   rw [StepRel_eq]
-  exact Ipv6WalkInternal.ah_spec (cfg := cfg) p bd at' nhPos first hE hpos
+  exact Ipv6WalkInternal.ah_spec hup p bd at' field first hE hpos
 
-theorem esp_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)
+include hup in
+theorem esp_spec (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first : Bool)
     (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val) :
-    ipv6.esp p bd.end at' ⦃ s =>
-      StepRel cfg p bd (WC cfg p bd 50 nhPos first at'.val)
-        (WL cfg p bd 50 nhPos first at'.val) at'.val s ⦄ := by
+    ipv6.esp p bd.end at' field ⦃ s =>
+      StepRel cfg p bd (WC cfg p bd 50 field.val first at'.val)
+        (WL cfg p bd 50 field.val first at'.val) at'.val s ⦄ := by
   rw [StepRel_eq]
-  exact Ipv6WalkInternal.esp_spec (cfg := cfg) p bd at' nhPos first hE hpos
+  exact Ipv6WalkInternal.esp_spec hup p bd at' field first hE hpos
 
 include hrep hup in
 theorem step_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) (first : Bool)
@@ -187,6 +189,15 @@ structure DecodeShows (inst : ipv6.Recognizes R) (cfg : Ipv6Config) (p : Slice U
       bd.payload.val = v6PacketPayloadLength (wire p.val) ∧ bd.base.val = v6PayloadLength (wire p.val) ∧
       ipv6.walk inst p bd = ok (.Ok (k.tail, k.field)) ∧ WalkShows cfg p bd k.tail k.field
 
+/-- What a packet `ipv6::decode` refuses for a malformed AH or ESP shows about its walk: the bounds it walked in,
+no Jumbo Payload option missing, and `MalformedShows` for the field that names the header. -/
+structure DecodeMalformed (cfg : Ipv6Config) (p : Slice U8) (field : Usize) : Prop where
+  no_missing_jumbo : ¬ (v6PayloadLength (wire p.val) = 0 ∧ v6NextHeader (wire p.val) = nhHopByHop ∧
+      v6ValidJumboField (wire p.val) = none)
+  bounds : ∃ bd : ipv6.Bounds, bd.end.val ≤ p.length ∧ bd.end.val = 40 + bd.payload.val ∧
+      bd.payload.val = v6PacketPayloadLength (wire p.val) ∧ bd.base.val = v6PayloadLength (wire p.val) ∧
+      MalformedShows cfg p bd field
+
 /-- The spec's walk of the whole packet is its walk in the bounds of the packet. -/
 theorem walk_in_bounds {p : Slice U8} {bd : ipv6.Bounds} (hend : bd.end.val = 40 + bd.payload.val)
     (hpay : bd.payload.val = v6PacketPayloadLength (wire p.val)) (hbase : bd.base.val = v6PayloadLength (wire p.val))
@@ -258,7 +269,8 @@ theorem decode_tail_spec (p : Slice U8) (base : Usize) (nh : U8)
       | .Err (.OptionLimit q) => ipv6OptionLimitAt cfg 8 (wire p.val) = some q.val
       | .Err e =>
           (match spec6 e with | some err => Ipv6HasError cfg (wire p.val) err | none => False) ∧
-          ipv6OptionLimitAt cfg 8 (wire p.val) = none ⦄ := by
+          ipv6OptionLimitAt cfg 8 (wire p.val) = none ∧
+          ∀ at_ field, e = .IpsecMalformed at_ field → DecodeMalformed cfg p field ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   rw [ProtoIp.ipv6_HEADER_eq, ProtoIp.ipv6_HOP_BY_HOP_eq, ProtoIp.ipv6_PAYLOAD_MAX_eq]
   step with payload_length_spec p base h40' bv as ⟨payload, hpay⟩
@@ -268,7 +280,7 @@ theorem decode_tail_spec (p : Slice U8) (base : Usize) (nh : U8)
     have hshort : (wire p.val).length < 40 + v6PacketPayloadLength (wire p.val) := by
       rw [hb, ← hpay]; scalar_tac
     simp only [WP.spec_ok, spec6, Ipv6HasError]
-    refine ⟨Or.inr ⟨v6, hearly, hshort⟩, ?_⟩
+    refine ⟨Or.inr ⟨v6, hearly, hshort⟩, ?_, nofun⟩
     unfold ipv6OptionLimitAt
     simp only [show ¬ ((wire p.val).length < 40 ∨ v6Version (wire p.val) ≠ 6) by omega,
       ↓reduceIte, hearly_lim, hshort, or_true]
@@ -299,11 +311,15 @@ theorem decode_tail_spec (p : Slice U8) (base : Usize) (nh : U8)
     | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
     | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
     | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
-    | IpsecMalformed _ | JumboMalformed _ =>
+    | IpsecMalformed _ _ | JumboMalformed _ =>
       simp only [spec6] at he
       obtain ⟨href, hlim⟩ := he
       simp only [WP.spec_ok, spec6]
-      refine ⟨hasError_of_refuses _ _ (by rw [hb]; exact h40') hfit v6 href, ?_⟩
+      refine ⟨hasError_of_refuses _ _ (by rw [hb]; exact h40') hfit v6 href, ?_,
+        fun _ _ h => by
+          first
+          | cases h; done
+          | cases h; exact (missing_jumbo_ne_ipsec cfg _ pl0 nh0 hvj _ href).elim⟩
       unfold ipv6OptionLimitAt
       simp only [show ¬ ((wire p.val).length < 40 ∨ v6Version (wire p.val) ≠ 6) by omega,
         ↓reduceIte, hearly_lim, hearly, ne_eq, not_true_eq_false, false_or,
@@ -351,11 +367,15 @@ theorem decode_tail_spec (p : Slice U8) (base : Usize) (nh : U8)
     | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
     | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
     | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
-    | IpsecMalformed _ | JumboMalformed _ =>
+    | IpsecMalformed _ _ | JumboMalformed _ =>
       simp only [spec6] at hr
       obtain ⟨href, hlim⟩ := hr
       simp only [WP.spec_ok, spec6]
-      exact ⟨hasError_of_refuses _ _ (by rw [hb]; exact h40') hfit v6 href, hlim⟩
+      exact ⟨hasError_of_refuses _ _ (by rw [hb]; exact h40') hfit v6 href, hlim, fun _ _ h => by
+        first
+        | cases h; done
+        | cases h
+          exact ⟨hnot, _, inside, hi7, hpay, bv, walk_malformed_shows hrep p _ inside (by rw [hi7]; omega) run⟩⟩
 
 include hrep hup in
 private theorem decode_all (p : Slice U8) :
@@ -369,7 +389,8 @@ private theorem decode_all (p : Slice U8) :
       | .Err (.OptionLimit q) => ipv6OptionLimitAt cfg 8 (wire p.val) = some q.val
       | .Err e =>
           (match spec6 e with | some err => Ipv6HasError cfg (wire p.val) err | none => False) ∧
-          ipv6OptionLimitAt cfg 8 (wire p.val) = none ⦄ := by
+          ipv6OptionLimitAt cfg 8 (wire p.val) = none ∧
+          ∀ at_ field, e = .IpsecMalformed at_ field → DecodeMalformed cfg p field ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   unfold ipv6.decode
   simp only []
@@ -378,7 +399,7 @@ private theorem decode_all (p : Slice U8) :
     rw [ProtoIp.ipv6_HEADER_eq] at h
     have hlt : (wire p.val).length < 40 := by rw [hb]; scalar_tac
     simp only [WP.spec_ok, spec6, Ipv6HasError]
-    exact ⟨Or.inl hlt, by unfold ipv6OptionLimitAt; split; rfl; rename_i hn; exact (hn (Or.inl hlt)).elim⟩
+    exact ⟨Or.inl hlt, by unfold ipv6OptionLimitAt; split; rfl; rename_i hn; exact (hn (Or.inl hlt)).elim, nofun⟩
   rename_i h40
   rw [ProtoIp.ipv6_HEADER_eq] at h40
   have h40' : 40 ≤ p.length := by scalar_tac
@@ -390,7 +411,7 @@ private theorem decode_all (p : Slice U8) :
   · rename_i hv
     have hne6 : v6Version (wire p.val) ≠ 6 := by rw [← vv]; simpa using hv
     simp only [WP.spec_ok, spec6, Ipv6HasError]
-    exact ⟨⟨by rw [hb]; omega, hne6⟩, by unfold ipv6OptionLimitAt; split; rfl; rename_i hn; exact (hn (Or.inr hne6)).elim⟩
+    exact ⟨⟨by rw [hb]; omega, hne6⟩, by unfold ipv6OptionLimitAt; split; rfl; rename_i hn; exact (hn (Or.inr hne6)).elim, nofun⟩
   rename_i hv
   have v6 : v6Version (wire p.val) = 6 := by rw [← vv]; simpa using hv
   step with be16_spec p 4#usize (by scalar_tac) as ⟨i3, hi3⟩
@@ -473,7 +494,7 @@ private theorem decode_all (p : Slice U8) :
         | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
         | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
         | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
-        | IpsecMalformed _ | JumboMalformed _ =>
+        | IpsecMalformed _ _ | JumboMalformed _ =>
           simp only [OptRel, spec6] at hr
           rw [show (0#usize : Usize).val = 0 from rfl, show (42#usize : Usize).val = 42 from rfl] at hr
           obtain ⟨hstop, hlim⟩ := hr
@@ -488,7 +509,11 @@ private theorem decode_all (p : Slice U8) :
             | some rej => rw [hls] at hlim; simp [hlim]
           simp only [WP.spec_ok, spec6]
           refine ⟨hasError_of_early _ _ (by rw [hb]; exact h40') v6 hearly_eq
-            (fun h => hn.1 (by rw [h])) (fun h => hn.2 (by rw [h])), ?_⟩
+            (fun h => hn.1 (by rw [h])) (fun h => hn.2 (by rw [h])), ?_,
+            fun _ _ h => by
+              first
+              | cases h; done
+              | cases h; exact (walkOptions_stop_ne_ipsec _ _ _ _ _ _ _ hstop).elim⟩
           unfold ipv6OptionLimitAt
           simp only [show ¬ ((wire p.val).length < 40 ∨ v6Version (wire p.val) ≠ 6) by omega,
             ↓reduceIte, hlim_none, hearly_eq, ne_eq, reduceCtorEq, not_false_eq_true, true_or]
@@ -539,7 +564,7 @@ theorem decode_spec (p : Slice U8) :
   | Ok k =>
     obtain ⟨result, len, fits, version, ends, source, destination, early, hlim, -⟩ := shown
     exact ⟨result, len, fits, version, ends, source, destination, early, hlim⟩
-  | Err e => cases e <;> simpa [spec6] using shown
+  | Err e => cases e <;> first | exact shown | exact ⟨shown.1, shown.2.1⟩
 
 include hrep hup in
 /-- What an accepted packet shows about its walk. -/
@@ -548,6 +573,14 @@ theorem decode_shows (p : Slice U8) {k : ipv6.Packet} (run : ipv6.decode inst p 
   rw [run, WP.spec_ok] at shown
   obtain ⟨-, -, -, -, -, -, -, -, -, walked⟩ := shown
   exact walked
+
+include hrep hup in
+/-- What a packet refused for a malformed AH or ESP shows about its walk. -/
+theorem decode_malformed (p : Slice U8) {at_ field : Usize}
+    (run : ipv6.decode inst p = ok (.Err (.IpsecMalformed at_ field))) : DecodeMalformed cfg p field := by
+  have shown := decode_all hrep hup p
+  rw [run, WP.spec_ok] at shown
+  exact shown.2.2 at_ field rfl
 
 /-- **The IPv6 packet over a slice.** `ipv6::decode` over the octets the link
 hands up, for a node that recognizes no option beyond Pad1, PadN, Router
@@ -599,7 +632,7 @@ theorem ipv6_packet_decode (p : Slice U8) :
         Ipv6HasError ⟨fun _ => false, fun _ => true, fun _ => 0⟩ (wire p.val) (.fragmentTooLong q.val)
       | .Err .FirstFragmentIncomplete =>
         Ipv6HasError ⟨fun _ => false, fun _ => true, fun _ => 0⟩ (wire p.val) .firstFragmentIncomplete
-      | .Err (.IpsecMalformed q) =>
+      | .Err (.IpsecMalformed q _) =>
         Ipv6HasError ⟨fun _ => false, fun _ => true, fun _ => 0⟩ (wire p.val) (.ipsecMalformed q.val)
       | .Err (.JumboMalformed q) =>
         Ipv6HasError ⟨fun _ => false, fun _ => true, fun _ => 0⟩ (wire p.val) (.jumboMalformed q.val) ⦄ := by
@@ -625,7 +658,7 @@ theorem ipv6_packet_decode (p : Slice U8) :
     | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
     | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
     | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
-    | IpsecMalformed _ | JumboMalformed _ => exact hr.1
+    | IpsecMalformed _ _ | JumboMalformed _ => exact hr.1
 
 include hrep in
 /-- One option, other than Pad1 and PadN, of `data` octets of data at `at'`:

@@ -63,34 +63,27 @@ private theorem deliver_frame_keeps_config_gen {R MB : Usize} {U : Type} (above 
 /-- The joined layers where nothing has passed: each layer at its history. -/
 private theorem PublicJoinedSince.at_rest {m : PublicModel p} {T : U64}
     {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
-    {state : p.State} {control : Control}
+    {heard : Prop} {state : p.State} {control : Control}
     (link : ∃ es, LinkLeftNormalFrom m.base.link.r₁ m.base.link.Rel₁ m.linkLog
       (unlimitedStack state.ifaceState.stack).link (m.linkLog ++ es) m.linkEvents ∧
       Stamped m.linkRules m.linkLog T (m.linkLog ++ es))
     (ip : PublicIpKept m state.ifaceState.stack.ip m.ipLog m.ipEvents) (ready : clock state.ifaceState.stack.ip [])
-    (pair : PairInv ipUpRouted
-      (LayerTimed (TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst
-        p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpRules T m.tcpLog m.tcpEvents)
-      (PublicUdpOn m) (publicView state control).upper []) :
-    PublicJoinedSince m T clock (publicView state control) [] := by
+    (pair : PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m) (publicView state control).upper []) :
+    PublicJoinedSince m T clock heard (publicView state control) [] := by
   obtain ⟨es, link⟩ := link
   exact ⟨[], [], ⟨[], ⟨[], [], ⟨es, by rw [List.append_nil]; exact link⟩,
     ⟨.start ip, ready⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
-    KeepsDeferrals.nil⟩, rfl⟩, pair, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩
+    KeepsDeferrals.nil⟩, rfl⟩, ⟨pair, fromBelow_nil⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩
 
 /-- Both transports where a step starts. -/
 private theorem PublicPollAt.transports {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
     (synced : PublicSynced p state m) (control : Control) {T : U64} :
-    PairInv ipUpRouted
-      (LayerTimed (TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst
-        p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpRules T m.tcpLog m.tcpEvents)
-      (PublicUdpOn m) (publicView state control).upper [] := by
-  refine ⟨[], [], LayerTimed.start ?_, ⟨_, _, _, _, at_.udpSince⟩, .nil⟩
+    PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m) (publicView state control).upper [] := by
+  refine ⟨[], [], ⟨LayerTimed.start ?_, .nil⟩, ⟨_, _, _, _, at_.udpSince⟩, .nil⟩
   have live := at_.tcp
   unfold PublicTcpReached at live
   have equal : tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host := by
-    unfold PublicSynced at synced
-    rw [← synced]
+    rw [← synced.1]
   rw [equal] at live
   exact live
 
@@ -102,7 +95,7 @@ private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicM
     (synced : PublicSynced p ⟨{ before.ifaceState with stack }, dev, set⟩ m) :
     PublicStepFrame before ⟨{ before.ifaceState with stack }, dev, set⟩ m := by
   obtain ⟨ready, clock⟩ := deliver_frame_keeps_ready (socketUpper p.tcp p.udp) run at_.lower.ready
-  obtain ⟨sources, addresses⟩ := deliver_frame_keeps_udp_source_fields (socketUpper p.tcp p.udp) run
+  obtain ⟨sources, addresses, sizes⟩ := deliver_frame_keeps_udp_source_fields (socketUpper p.tcp p.udp) run
   have table := udpDeliverFrame_aged p.storage.udpLayer p.storage.udpEntries run
   exact {
     ready
@@ -111,6 +104,7 @@ private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicM
       change (addressListsOf stack.addresses).any_ip = stack.ip.host.config.any_ip
       rw [addresses, (deliver_frame_keeps_installed_routes (socketUpper p.tcp p.udp) run).anyIp]
       exact at_.lower.anyIpCopied
+    sizesCopied := by change PayloadsAt _ stack.sizes; rw [sizes]; exact at_.lower.sizesCopied
     medium := (deliver_frame_keeps_fields (socketUpper p.tcp p.udp) run).2.2
     marked := by
       change StackConfigGenMarked stack.config_gen
@@ -135,7 +129,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
   let after : p.State := ⟨{ before.ifaceState with stack }, released, set⟩
   rcases deliver_frame_limit run with ⟨fits, limit, free⟩ | ⟨long, over⟩
   · obtain ⟨link, from_, _, joined⟩ := at_.joined synced (clock := PublicAtMost p before.ifaceState.stack.last_now)
-      ceiling initControl
+      ceiling initControl (heard := SocketsMarked set)
     let start : p.Iface := { before.ifaceState with stack := { unlimitedStack before.ifaceState.stack with link } }
     have whole : Stack.deliver_frame (socketUpper p.tcp p.udp) start.stack before.sockets frame =
         ok (unlimitedStack stack, set) := by
@@ -143,15 +137,16 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       · exact free
       · exact (deliver_frame_eq_of_link_arrive_eq (stack := unlimitedStack before.ifaceState.stack)
           (m.base.linkClock.arrive_bridge _ staged reached)).symm.trans free
-    obtain ⟨holder, H, reached, frames, quiet⟩ := publicJoined_deliver spec m.base.linkMtu cap
-      (public_udp_lawful_since p) at_.crossed.lower.linked (s := start) (control := initControl) rfl joined whole
+    obtain ⟨holder, H, reached, frames, quiet, up, written⟩ := publicJoined_deliver spec m.base.linkMtu cap
+      (public_udp_lawful_since p) at_.crossed.lower.linked (s := start) (control := initControl) rfl whole joined
     exact (PublicJoinedSince.ran (after := after) (shown := [.received frame])
-      (device := fun events => events = [.received frame]) at_ reached (at_.deliver_frame_facts run limit reached.synced)
+      (device := fun events => events = [.received frame]) at_ reached (at_.deliver_frame_facts run limit (reached.synced at_ synced))
+      (·.elim (deliver_frame_keeps_marks run).marked (·.elim id up)) written
       (by simp [PublicObservation.ofDevice]) rfl frames.symm (by simp) (.inr quiet)
       (by simpa [PublicObservation.framesRead] using fits) (by simp [PublicObservation.framesOverLimit])).weaken
         (fun _ h => h) fun _ _ _ ⟨same, sent, ⟨_, events, _, none_⟩, _⟩ => ⟨same, sent, PublicModel.units_of_none events none_⟩
   · have rested : PublicJoinedSince m before.ifaceState.stack.last_now
-        (PublicAtMost p before.ifaceState.stack.last_now) (publicView after initControl) [] := by
+        (PublicAtMost p before.ifaceState.stack.last_now) False (publicView after initControl) [] := by
       obtain ⟨link, from_, rel, ipRel⟩ : ∃ link, PublicLinkFrom m before link ∧
           m.base.link.Rel₁ link m.linkLog m.linkEvents ∧
           IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart before.ifaceState.stack.ip m.ipLog
@@ -161,8 +156,8 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
         · exact ⟨_, .inl rfl, aligned.link, aligned.ip⟩
       obtain ⟨_, told, ipNext⟩ := (spec m).unblocked ⟨ipRel, .refl⟩
       obtain rfl := Library.ok_inj (told.symm.trans over.ip)
-      obtain ⟨_, heard, pair⟩ := (publicTransports_lawful (m := m) (T := before.ifaceState.stack.last_now)
-        (public_udp_lawful_since p)).unblocked (at_.transports synced initControl)
+      obtain ⟨_, heard, pair, _⟩ := (publicTransports_lawful (m := m) (T := before.ifaceState.stack.last_now)
+        (public_udp_lawful_since p)).unblocked ⟨at_.transports synced initControl, fromBelow_nil (P := TcpHears False)⟩
       obtain rfl := Library.ok_inj (heard.symm.trans
         (pair_unblocked_socket_eq p.tcp p.udp before.ifaceState.stack.turn initControl.holder over.told).1)
       obtain ⟨es, linkNext, linkNorm, linkStamped⟩ := over.linkWent at_.lower.medium from_ rel
@@ -179,7 +174,9 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       · rw [same_]
       · rw [same_]; rfl
     exact (PublicJoinedSince.ran (after := after) (shown := [.overLimit frame]) (H := [])
-      (device := fun events => events = [.received frame]) at_ rested (at_.deliver_frame_facts run limit rested.synced)
+      (device := fun events => events = [.received frame]) at_ rested (at_.deliver_frame_facts run limit (rested.synced at_ synced))
+      (·.elim (deliver_frame_keeps_marks run).marked (·.elim False.elim (absurd rfl)))
+      (.none (unblocked_kept over.told))
       (by simp [PublicObservation.ofDevice]) rfl rfl (by simp) (.inl rfl)
       (by simp [PublicObservation.framesRead]) (by simpa [PublicObservation.framesOverLimit] using long)).weaken
         (fun _ h => h) fun _ _ _ ⟨same, sent, ⟨_, events, _, none_⟩, _⟩ => ⟨same, sent, PublicModel.units_of_none events none_⟩
