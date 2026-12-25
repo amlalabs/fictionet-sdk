@@ -1,3 +1,4 @@
+import IpLayer.Top.Rfc.NoticeDone
 import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Top.Glue.PollNativeOwedExpireConfig
 import StackProofs.Top.Glue.PollNativeLowerIpFrame
@@ -80,17 +81,9 @@ private theorem prepare_keeps_config
 private theorem progress_keeps_config {before after : StackIp R MB}
     (ran : (ipTakes R MB).LayerInst.lower_progress before = ok after) :
     after.host.config = before.host.config := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
-    (ipMem R MB) before = _ at ran
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress at ran
-  obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  simp only [uncurry_apply_pair] at ran
-  split at ran
-  · unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked at ran
-    cases Library.ok_inj ran
-    rfl
-  · cases Library.ok_inj ran
-    rfl
+  have same := congrArg (fun ip : StackIp R MB => ip.host.config)
+    (IpLayerTop.lower_progress_shape (ipMem R MB) ran)
+  exact same
 
 private theorem defer_keeps_config {before after : StackIp R MB} {now : U64} {retry : layer.Retry}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for

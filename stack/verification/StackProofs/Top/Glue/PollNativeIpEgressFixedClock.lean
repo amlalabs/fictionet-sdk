@@ -1,3 +1,4 @@
+import IpLayer.Top.Rfc.NoticeDone
 import StackProofs.Top.Glue.IpWrapReading
 import StackProofs.Top.Glue.PollNativeMixedPollClockFresh
 import StackProofs.Top.Glue.PollEntryIpNativePrepareCache
@@ -175,14 +176,8 @@ theorem IpEgressClockReadyAt.of_lower_progress {tick : U64}
     {s next : StackDriven.IpState R MB}
     (h : IpEgressClockReadyAt tick s)
     (ran : (ipLayer R MB).lower_progress s = ok next) : IpEgressClockReadyAt tick next := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
-    (ipMem R MB) s = ok next at ran
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress at ran
-  obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  simp only [Std.uncurry_apply_pair] at ran
-  split at ran
-  · exact h.of_same_host (ip_unblocked_keeps_now ran)
-  · cases Library.ok_inj ran; exact h.of_same_host rfl
+  rw [lower_progress_shape (ipMem R MB) ran]
+  exact h.of_same_host rfl
 
 theorem IpEgressClockReadyAt.of_deferred_for {tick now : U64}
     {s next : StackDriven.IpState R MB} {retry : layer.Retry}
