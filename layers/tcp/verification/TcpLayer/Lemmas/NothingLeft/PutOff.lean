@@ -48,6 +48,22 @@ theorem owing_row_put_off (rel : TcpTopRel mem laws config key cookieKey deviceM
     · exact put
   exact (TcpLayerLetGo.put_off_now rel run queue present open_ put).2
 
+/-- With no segment to give, `prepare` leaves every timer of a connection ahead, or the layer below put the connection
+off at this time. -/
+theorem put_off_or_ahead (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, s')) (queue : HostQueueInv mem laws s' l')
+    {i : Usize} {row : conn.Conn Bf Rn} (present : SlotSome mem s' i row) (open_ : row.state ≠ .Closed) :
+    (Tcp.waits_below mem s' = ok true ∧
+      CallsEv.deferred (max s.clock.val (callTime now)) (slotRecordId i row) ∈ l') ∨
+      max s.clock.val (callTime now) < row.timers.wake.val := by
+  by_cases put : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
+  · obtain ⟨-, later, -⟩ := TcpLayerTopTimersQuiet.prepare_none_quiet mem now rel run i row present
+      fun deferred => deferred.2 put
+    have far := rel.clock_inv.clock_lt_far
+    have call := TcpLayerStepClock.callTime_lt_far now
+    exact .inr (later (by omega))
+  · exact .inl (owing_row_put_off rel run queue present open_ (.inr put))
+
 /-- While the host owes a reset, the layer below put the first one off. -/
 theorem first_reset_put_off (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
