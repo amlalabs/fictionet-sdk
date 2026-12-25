@@ -6,8 +6,8 @@ import TcpLayer.Top.Calls.IoAnswersCore
 
 `ranIn log nm`: the protocol events on the record `nm`. While each segment behind the first one carries an ACK, the
 record has one connection log and it holds these events (`sole_log`): RFC 9293 3.10.7.4 reopens a connection only in
-TIME-WAIT, on a SYN without ACK. `DialledRow`: a row that has the name of an active OPEN and is not CLOSED matches that log
-(`dialledRow_of_open`). -/
+TIME-WAIT, on a SYN without ACK. `DialledRow`: a row that has the name of an active OPEN and is not CLOSED matches
+that log (`dialledRow_of_open`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.HostCalls.Uniq
@@ -74,7 +74,8 @@ theorem sole_log (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs
       · exact nomatch reopens.symm.trans recv
       · obtain ⟨syn, -, -, past⟩ := actionOk_reopen_isInitialSyn _ _ _ _ recv reopens
         have := acked (proj (entries before)) x _ (by
-          rw [ranIn, events, whole, List.append_assoc, TcpLayerTopJoin.entries_append, proj_append]; rfl) fun none_ => by
+          rw [ranIn, events, whole, List.append_assoc, TcpLayerTopJoin.entries_append, proj_append]
+          rfl) fun none_ => by
           have := (received_of_unheard (a := c.agreed) none_).2
           simp only [phase, established, this, Option.isSome_none, Bool.false_and, Bool.or_self, Bool.false_eq_true,
             ↓reduceIte] at past
