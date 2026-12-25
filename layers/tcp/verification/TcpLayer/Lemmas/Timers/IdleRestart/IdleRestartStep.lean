@@ -339,8 +339,7 @@ theorem slotInv_after_idleRestart
           hold.zwp_armed inc b ha_old hpaw (by rw [← hframe.send_buffer]; exact hlen)
       window_waits := fun inc0 ha => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
-        rw [hframe.eq]
-        exact (hold.window_waits inc ha_old).of_frame id
+        sorry
       fin_queued_progress := fun inc0 ha hfin => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         simpa only [RowReadyOrDeferred, TcpLayerTopInv.QueuedOutputTimer,

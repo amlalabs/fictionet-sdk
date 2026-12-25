@@ -596,7 +596,8 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
           · subst j; subst r; exact hdue.zwp_armed at_ row inc b hab
           · exact hdue.zwp_armed j r inc b hab
         window_waits := fun j r inc ha => (hact_to_b j r inc ha).elim
-          (fun ⟨hja, hr2e, hab⟩ => by subst j; subst r; exact (hdue.window_waits at_ row inc hab).of_frame id)
+          (fun ⟨hja, hr2e, hab⟩ => by subst j; subst r; exact (hdue.window_waits at_ row inc hab).of_frame id
+            (now := (hR.clock_inv.row_now_le at_ row hab.1).trans (Nat.le_of_eq (by rw [h_cb]))))
           (fun ⟨_, hab⟩ => hdue.window_waits j r inc hab)
         fin_queued_ready := fun j r inc ha => (hact_to_b j r inc ha).elim
           (fun ⟨hja, hr2e, hab⟩ => by subst j; subst r; exact hdue.fin_queued_ready at_ row inc hab)
