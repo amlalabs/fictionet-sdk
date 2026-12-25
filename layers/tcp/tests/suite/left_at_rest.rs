@@ -1,4 +1,4 @@
-//! A run for #865: when the wake of the host is later than `t`, no work that may go at `t` is left,
+//! When the wake of the host is later than `t`, no work that may go at `t` is left,
 //! but for what the layer below put off at the host's clock, and text or a FIN with a reason of RFC
 //! 3168 section 6.1.2, or RFC 7323 sections 2.4 or 5.4. `wake` is asked after every single call, so
 //! no `prepare` need stand between a SEND and the question. What may go is read from the segments.
@@ -148,12 +148,13 @@ fn call(run: &mut Run, closed: &mut bool, fin_sent: &mut bool) -> &'static str {
         }
         _ => {
             let wake = Layer::wake(&run.a);
-            let to = if run.now < wake && wake < run.now + 100_000 && run.below(2) == 0 {
-                wake
-            } else {
-                run.now
-                    .saturating_add([1, 50, 1_000][run.below(3) as usize])
-            };
+            let to =
+                if run.now < wake && wake < run.now.saturating_add(100_000) && run.below(2) == 0 {
+                    wake
+                } else {
+                    run.now
+                        .saturating_add([1, 50, 1_000][run.below(3) as usize])
+                };
             run.later(to.min(LAST));
             "time"
         }
@@ -334,7 +335,10 @@ impl Several {
             6 | 7 => self.sent(),
             _ => {
                 let wake = Layer::wake(&self.a);
-                self.now = if self.now < wake && wake < self.now + 100_000 && self.below(2) == 0 {
+                self.now = if self.now < wake
+                    && wake < self.now.saturating_add(100_000)
+                    && self.below(2) == 0
+                {
                     wake
                 } else {
                     self.now
@@ -435,7 +439,7 @@ fn no_syn_and_no_reset_is_left_before_the_wake() {
         let mut run = Several {
             a: made_rows(ROWS, 1 << 12, seed),
             now: if seed % 8 == 0 { LAST - 5_000 } else { 1 },
-            draw: (u64::from(seed) * 0x9e37_79b9_7f4a_7c15) | 1,
+            draw: u64::from(seed).wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1,
             port: 0,
             places: [(Place::Free, 0, 0); ROWS],
         };
