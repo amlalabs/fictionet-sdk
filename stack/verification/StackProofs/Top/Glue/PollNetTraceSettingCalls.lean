@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.PublicCall
+import StackProofs.Top.Glue.PollPublicSlowSyncLogged
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesReached
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollNativeUnifiedIpTimeoutSet
@@ -101,7 +102,7 @@ def PublicCall.SettingOf {before after : p.State} :
       PublicObservation.tcpSteps seen = [] ∧ PublicObservation.tcps seen = [] ∧
       SlowSyncRun before.ifaceState.stack before.sockets.udp.udp.size4_max before.sockets.udp.udp.size6_max
         (PublicObservation.udpSteps seen) ∧
-      ∃ crossed, PublicUdpCrossing m.udp.log.sends (PublicObservation.udps seen) crossed)
+      UdpSilentLog (PublicObservation.udps seen))
   | _, _, _, _ => False
 
 /-- The settings calls whose step is one. -/
