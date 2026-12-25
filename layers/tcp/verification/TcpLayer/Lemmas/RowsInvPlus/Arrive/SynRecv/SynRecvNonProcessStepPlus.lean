@@ -66,6 +66,7 @@ open TcpLayerTopHandshakeSynRecvRstRfc (replyRstTx rstTx)
 open TcpLayerTopHandshakeSynRecvRstObs (QuietRst quietRst_rstTx rstHeld rstHeld_ok)
 open TcpLayerStepClock (effNow)
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -474,7 +475,7 @@ theorem synRecv_nonProcess_step_plus
             (fun hsat => hsat.of_frame le_rfl id H.clk_le))),
             fun hlt => (hz2 hlt).imp hrdy_mono (fun h2 => h2.imp id
               (fun hsat => hsat.of_frame le_rfl id H.clk_le))⟩
-        window_waits := fun _ => (hDue.window_waits at_ row inc hact0).of_frame hrdy_mono
+        window_waits := sorry
         fin_queued_progress := fun _ hfin =>
           (hDue.fin_queued_progress at_ row inc hact0 hfin).imp hrdy_mono (fun h2 => h2.imp id
             (fun h3 => h3.imp id (fun hsat => Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _))))

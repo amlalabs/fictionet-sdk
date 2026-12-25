@@ -55,7 +55,10 @@ private theorem sameWait_snoc (a : Agreed) (log : List (Entry M)) {e : Entry M} 
       simp only [List.filterMap_cons, event, List.filterMap_nil]
       unfold sndState
       rw [Progress.withPrefix_append, List.foldl_append]
-      cases ev <;> first | rfl | exact nomatch no_tx | exact nomatch no_rx
+      cases ev with
+      | sent => cases no_tx
+      | received => cases no_rx
+      | _ => rfl
   have no_sent : ∀ s m, e ≠ .sent s m := by rintro s m rfl; exact quiet
   refine ⟨by unfold established peerSyn; rw [read.2.1, read.2.2], read.2.2, ?_, ?_, by unfold ourFinSeq; rw [read.1]⟩
   · have sent : sentNew a (log ++ [e]) = sentNew a log := by
