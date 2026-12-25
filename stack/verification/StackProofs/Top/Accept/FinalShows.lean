@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.ArpShown
 import StackProofs.Top.Accept.FinalOpenShows
 import StackProofs.Top.Accept.FinalOpenSettings
 import StackProofs.Top.Accept.FinalOpenWakes
@@ -127,7 +128,7 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
     rw [← c.stood.with_.holds.medium, ← c.stood.with_.holds.mtu] at bound
     exact bound
   cause := FinalOpen.cause c
-  arp := FinalOpen.arp c
+  arp := arp_shown c.stood.with_.reached c.saw c.ordered c.there c.stood.medium c.stood.settings.held.limit c.ran items
   sources := FinalOpen.sources c
   stale := FinalOpen.stale c
   messages := FinalOpen.messages c

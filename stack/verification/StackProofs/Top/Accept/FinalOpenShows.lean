@@ -27,10 +27,6 @@ theorem cause (c : CallRan codeOffsets s n call m next seen entries calls items 
     ∀ len ∈ step.refused, 310 < len →
       g.got.map Prod.snd ++ step.read ≠ [] ∨ g.udpRows ≠ [] ∨ g.leaving ≠ [] ∨ ∃ h, g.gave h ≠ [] := sorry
 
-theorem arp (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    s.medium = .Ethernet → ∀ frame ∈ step.wrote, ∀ a, saysOurs frame = some a →
-      a ∈ (heldBy step.addressing false).map Prod.fst := sorry
-
 theorem sources (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ request wire, .down (.unit request wire) ∈ passedIn (recordsSeen seen items).udpLog → request.initializing = false →
       g.anyIp = true ∨ HoldsNow step.addressing request.source := sorry

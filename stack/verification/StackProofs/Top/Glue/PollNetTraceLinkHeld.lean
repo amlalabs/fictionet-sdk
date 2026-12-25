@@ -1,3 +1,4 @@
+import LinkLayer.Top.StateReads
 import LinkLayer.Top.Form.DeviceMtu
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesLower
@@ -69,7 +70,21 @@ theorem PublicReached.link_device_mtu {p : PublicProfile} {state : p.State} {m :
   · exact held.1.device_mtu
   · split at held <;> exact held.1.device_mtu
 
+/-- On Ethernet the fields of Link read a state its rules reach over the whole log. -/
+theorem PublicReached.link_reads {p : PublicProfile} {state : p.State} {m : PublicModel p}
+    (reached : PublicReached p state m) (ethernet : state.ifaceState.stack.link.medium = .Ethernet) :
+    ∃ cs, Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) m.linkLog cs ∧
+      ∃ now, EthernetReads { (unlimitedStack state.ifaceState.stack).link with now } cs := by
+  obtain ⟨now, -, held⟩ := reached.link_log_held
+  rw [reached.lower.medium.symm.trans ethernet] at held
+  by_cases six : 1280 ≤ m.base.mtu.val <;> simp only [configuredLinkLogRelForMedium, six, ↓reduceIte] at held
+  · obtain ⟨cs, runs, reads⟩ := LinkConfigRel.reads held.1
+    exact ⟨cs, runs, now, reads⟩
+  · obtain ⟨cs, runs, reads, -⟩ := DisabledV6EthConfigRel.reads held.1
+    exact ⟨cs, runs, now, reads⟩
+
 #print axioms PublicReached.link_log_held
 #print axioms PublicReached.link_device_mtu
+#print axioms PublicReached.link_reads
 
 end StackGlue.Poll
