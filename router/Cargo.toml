@@ -1,0 +1,32 @@
+[package]
+name = "fictionet-router"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "An IPv4 and IPv6 router as a plain value."
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["alloc"]
+# `OwnedRouter`, and `Vec` as a container.
+alloc = []
+
+[dependencies]
+fictionet-codec = { path = "../base/codec" }
+fictionet-core = { path = "../base/core" }
+fictionet-interface-frames = { path = "../interfaces/frames" }
+fictionet-interface-packets = { path = "../interfaces/packets" }
+fictionet-layer-ip = { path = "../layers/ip" }
+fictionet-layer-link = { path = "../layers/link" }
+fictionet-net = { path = "../net", default-features = false, features = ["socket-tcp-cubic"] }
+fictionet-stack = { path = "../stack", default-features = false }
+fictionet-proto-ip = { path = "../protocols/ip" }
+fictionet-proto-link = { path = "../protocols/link" }
+
+[dev-dependencies]
+fictionet-net = { path = "../net" }
+fictionet-router-examples = { path = "examples" }
