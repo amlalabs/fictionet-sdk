@@ -1,3 +1,5 @@
+import LinkLayer.Top.Form.DisabledV6.Clock
+import LinkLayer.Top.Form.StartTick
 import LinkLayer.Step.Driven.Advance.BareIp
 import StackProofs.Top.Glue.PollConfiguredBundleMediaPacks
 import StackProofs.Top.Glue.PollEntryBareIpConfiguredLink
@@ -120,6 +122,50 @@ theorem bareIpConfigBundlePack_of_new
 
 /-- The IPv6-disabled Ethernet bundle uses its evolving Link relation from
 construction and through the initial silent native clock advance. -/
+private theorem disabledV6EthConfigBundlePack_of_new_ticks
+    (config : fictionet_layer_link.memory.Config)
+    (arenas : ArrayLinkArenas)
+    (address : Std.Array U8 6#usize)
+    (sources : fictionet_layer_link.Sources)
+    (deviceMtu : U32) (link : StackDriven.LinkState)
+    (mtu : deviceMtu.val < 1280)
+    (constructed : fictionet_layer_link.Link.new linkMem config arenas .Ethernet address sources deviceMtu =
+      ok (some link)) :
+    let cfg := _root_.Link.Calls.linkLayerConfig address sources.nd false
+      fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
+      config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
+      (_root_.Link.Calls.linkRouterPlaces
+        linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) deviceMtu
+    ∃ pack : LinkBundlePack link deviceMtu LinkConfigEv,
+      pack.r₁ = linkConfigRfc cfg ∧ pack.Rel₁ = Unlimited (DisabledV6EthConfigRel cfg) ∧
+      ∀ now : U64, ∃ events,
+        LinkSilentAdvance (linkConfigRfc cfg) (Unlimited (DisabledV6EthConfigRel cfg)) link now events ∧ OnlyTicks events := by
+  intro cfg
+  obtain ⟨_, start, meets⟩ := disabledV6EthConfigRel_start_of_new config arenas .Ethernet
+    address sources deviceMtu link rfl mtu constructed
+  refine ⟨{ r₁ := linkConfigRfc cfg
+            Rel₁ := Unlimited (DisabledV6EthConfigRel cfg)
+            start₁ := start
+            m₁ := meets
+            resolving := fun request live =>
+              let ⟨token, ran, after⟩ := disabledV6EthConfigRel_resolving_v6 live.1 request
+              ⟨token, ran, after, live.2⟩
+            handsV6 := fun _ s h x ⟨l, rel⟩ => disabledV6EthConfigRel_hands_v6_ok deviceMtu s h x ⟨l, rel.1⟩ },
+    rfl, rfl, ?_⟩
+  intro now
+  have belowMax : link.now.val < U64.max := by
+    obtain ⟨_, atStart⟩ := start.1
+    exact atStart.inv.now_lt_max
+  have value := LinkEffect.advancedNow_val link.now now
+  obtain ⟨events, onlyTime, after⟩ := start.1.tick_to
+    (later := LinkEffect.advancedNow link.now now) (by omega) (by omega)
+  have recovered : Unlimited (DisabledV6EthConfigRel cfg) (LinkEffect.advancedLink link now)
+      (events.map LinkConfigEv.normal) [] := ⟨after, start.2⟩
+  obtain ⟨below, above, up, down⟩ := silent_chronology_of_kept_nil (meets.kept recovered)
+  obtain ⟨⟨_, invariant⟩, unlimited⟩ := recovered
+  have latest := (linkConfigRuns_clock_eq_latest invariant.runs).symm.trans invariant.inv.shadow.clock_eq
+  exact ⟨_, ⟨⟨⟨_, invariant⟩, unlimited⟩, below, above, up, down, latest⟩, onlyTicks_of_start onlyTime invariant.runs⟩
+
 theorem disabledV6EthConfigBundlePack_of_new
     (config : fictionet_layer_link.memory.Config)
     (arenas : ArrayLinkArenas)
@@ -139,28 +185,11 @@ theorem disabledV6EthConfigBundlePack_of_new
       ∀ now : U64, ∃ events,
         LinkSilentAdvance (linkConfigRfc cfg) (Unlimited (DisabledV6EthConfigRel cfg)) link now events := by
   intro cfg
-  obtain ⟨_, start, meets⟩ := disabledV6EthConfigRel_start_of_new config arenas .Ethernet
-    address sources deviceMtu link rfl mtu constructed
-  obtain ⟨_, _, _, advance⟩ := disabledV6LinkBundlePack_of_new config arenas .Ethernet address sources
-    deviceMtu link rfl mtu constructed
-  refine ⟨{ r₁ := linkConfigRfc cfg
-            Rel₁ := Unlimited (DisabledV6EthConfigRel cfg)
-            start₁ := start
-            m₁ := meets
-            resolving := fun request live =>
-              let ⟨token, ran, after⟩ := disabledV6EthConfigRel_resolving_v6 live.1 request
-              ⟨token, ran, after, live.2⟩
-            handsV6 := fun _ s h x ⟨l, rel⟩ => disabledV6EthConfigRel_hands_v6_ok deviceMtu s h x ⟨l, rel.1⟩ },
-    rfl, rfl, ?_⟩
-  intro now
-  obtain ⟨events, silent⟩ := advance now
-  have recovered : Unlimited (DisabledV6EthConfigRel cfg) (LinkEffect.advancedLink link now)
-      (events.map LinkConfigEv.normal) [] :=
-    ⟨DisabledV6EthConfigRel.of_disabledV6EthRel silent.rel.1, silent.rel.2⟩
-  obtain ⟨below, above, up, down⟩ := silent_chronology_of_kept_nil (meets.kept recovered)
-  obtain ⟨⟨_, invariant⟩, unlimited⟩ := recovered
-  have latest := (linkConfigRuns_clock_eq_latest invariant.runs).symm.trans invariant.inv.shadow.clock_eq
-  exact ⟨_, ⟨⟨_, invariant⟩, unlimited⟩, below, above, up, down, latest⟩
+  obtain ⟨pack, form, rel, advance⟩ :=
+    disabledV6EthConfigBundlePack_of_new_ticks config arenas address sources deviceMtu link mtu constructed
+  refine ⟨pack, form, rel, fun now => ?_⟩
+  obtain ⟨events, receipt, _⟩ := advance now
+  exact ⟨events, receipt⟩
 
 /-- Choose the evolving Link relation for the native interface medium and MTU, of a link with no receive limit. -/
 def configuredLinkRelForMedium
@@ -200,7 +229,7 @@ def LinkMadeWith {D : Type} (driver : device.Device D) (address : Option (Std.Ar
 
 /-- The evolving Link bundle of the interface `InterfaceOf::new` made, for its medium and on the configuration it was
 made with, and Link's silent advance to the start time. -/
-theorem made_link_log_pack_of_iface_new
+theorem made_link_log_pack_of_iface_new_ticks
     {R MB : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
@@ -214,7 +243,7 @@ theorem made_link_log_pack_of_iface_new
       (s.stack.last_now = 0#u64 → s.stack.link = link) ∧
       pack.r₁ = linkConfigRfc cfg ∧
       pack.Rel₁ = configuredLinkLogRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium ahead ∧
-      ∃ events, LinkSilentAdvance pack.r₁ pack.Rel₁ link s.stack.last_now events := by
+      ∃ events, LinkSilentAdvance pack.r₁ pack.Rel₁ link s.stack.last_now events ∧ OnlyTicks events := by
   have ifaceFacts := iface_new_initial_facts driver address sources ports dev dev' now s constructed
   obtain ⟨caps, medium, linkAddr, _, arenas, link, _, _, _, capable, ⟨deviceMtu, linked⟩, arrays, linkNew, linkEq,
       linkZero, _⟩ :=
@@ -238,27 +267,47 @@ theorem made_link_log_pack_of_iface_new
   cases medium with
   | Ip =>
     obtain ⟨pack, form, related, advance⟩ :=
-      bareIpLogBundlePack_of_new config arenas linkAddr sources s.cx.device_ip_mtu link linkNew ahead
+      bareIpLogBundlePack_of_new_tick config arenas linkAddr sources s.cx.device_ip_mtu link linkNew ahead
     refine ⟨cfg true, link, pack, madeWith, rfl, linkEq, linkZero, form, ?_, ?_⟩
     · simpa only [actualMedium, configuredLinkLogRelForMedium] using related
     · rw [form, related]
-      exact advance s.stack.last_now
+      obtain ⟨t, receipt⟩ := advance s.stack.last_now
+      exact ⟨_, receipt, fun e member => ⟨t, List.mem_singleton.mp member⟩⟩
   | Ethernet =>
     by_cases supportsV6 : 1280 ≤ s.cx.device_ip_mtu.val
     · obtain ⟨pack, form, related, advance⟩ :=
-        linkConfigBundlePack_of_new config arenas .Ethernet linkAddr sources
+        linkConfigBundlePack_of_new_ticks config arenas .Ethernet linkAddr sources
           s.cx.device_ip_mtu link rfl supportsV6 linkNew
       refine ⟨cfg false, link, pack, madeWith, rfl, linkEq, linkZero, form, ?_, ?_⟩
       · simpa only [actualMedium, configuredLinkLogRelForMedium, supportsV6, ↓reduceIte] using related
       · rw [form, related]
         exact advance s.stack.last_now
     · obtain ⟨pack, form, related, advance⟩ :=
-        disabledV6EthConfigBundlePack_of_new config arenas linkAddr sources s.cx.device_ip_mtu link
+        disabledV6EthConfigBundlePack_of_new_ticks config arenas linkAddr sources s.cx.device_ip_mtu link
           (Nat.lt_of_not_ge supportsV6) linkNew
       refine ⟨cfg false, link, pack, madeWith, rfl, linkEq, linkZero, form, ?_, ?_⟩
       · simpa only [actualMedium, configuredLinkLogRelForMedium, supportsV6, ↓reduceIte] using related
       · rw [form, related]
         exact advance s.stack.last_now
+
+theorem made_link_log_pack_of_iface_new
+    {R MB : Usize} {D : Type} {driver : device.Device D}
+    {address : Option (Std.Array U8 6#usize)}
+    {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
+    (constructed : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev')) (ahead : Prop := False) :
+    ∃ (cfg : _root_.Link.Calls.Config) (link : StackDriven.LinkState)
+      (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
+      LinkMadeWith driver address sources dev s.stack.link.medium s.cx.device_ip_mtu cfg ∧
+      cfg.deviceMtu = s.cx.device_ip_mtu.val ∧
+      s.stack.link = LinkEffect.advancedLink link s.stack.last_now ∧
+      (s.stack.last_now = 0#u64 → s.stack.link = link) ∧
+      pack.r₁ = linkConfigRfc cfg ∧
+      pack.Rel₁ = configuredLinkLogRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium ahead ∧
+      ∃ events, LinkSilentAdvance pack.r₁ pack.Rel₁ link s.stack.last_now events := by
+  obtain ⟨cfg, link, pack, given, mtu, moved, zero, form, rel, events, receipt, _⟩ :=
+    made_link_log_pack_of_iface_new_ticks constructed ahead
+  exact ⟨cfg, link, pack, given, mtu, moved, zero, form, rel, events, receipt⟩
 
 private theorem configuredLinkLogRelForMedium_exact (cfg : _root_.Link.Calls.Config)
     (deviceMtu : U32) (medium : fictionet_layer_link.Medium) :
