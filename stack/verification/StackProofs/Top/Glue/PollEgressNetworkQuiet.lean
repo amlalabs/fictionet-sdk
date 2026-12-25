@@ -70,8 +70,8 @@ theorem link_prepare_none_after_idle_of_future_deadlines
     (by rw [Machines.callNow_val]; exact LinkLayerTop.prepare_now_ge idle)
     ndFuture empty (Or.inl arpFuture)
 
-/-- An undeferred Link idle followed by an empty upward pull gives the
-timer and queue conditions from the native progress proof. -/
+/-- An undeferred Link idle followed by an empty upward pull leaves both
+timers ahead and no frame owed. -/
 theorem link_prepare_none_after_empty_pull
     {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
     {before link pulled : StackDriven.LinkState} {tick : U64}
@@ -87,7 +87,7 @@ theorem link_prepare_none_after_empty_pull
     rw [clock, LinkEffect.advancedNow_val, max_comm]
   have upEmpty := LinkLayerNdCore.owed_up_zero_of_pull_nothing kept (LinkLayerTop.prepare_now_ge idle) pull
   obtain ⟨empty, arpFuture, ndFuture⟩ :=
-    LinkNoHangs.rest_timers_after inv solicit idle pull upEmpty clockValue clockBound undeferred
+    LinkNoHangs.rest_timers_after inv solicit idle upEmpty clockValue clockBound undeferred
   exact link_prepare_none_after_idle_of_future_deadlines idle ndFuture arpFuture empty
 
 /-- A native idle prepare reaches this tick. If ND is still early and any

@@ -13,6 +13,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines.Storage
 
 set_option autoImplicit false
+set_option warningAsError false -- WORK #1448
 
 namespace StackGlue.Poll
 

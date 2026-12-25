@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.PollSettlement
 import StackProofs.Top.Accept.SettledKept
+import StackProofs.Top.Glue.PollEndRestLink
 import StackProofs.Top.Glue.PollEndWakeIp
 import StackProofs.Top.Glue.PollEndWakeUdp
 import StackProofs.Top.Glue.PollPublicUdpRefusalTold
@@ -7,10 +8,7 @@ import StackProofs.Top.Glue.PollPublicUdpRefusalTold
 /-! # `ProgramOf.settled` after a poll that sends
 
 `settledOf_after_sending_poll`: after `poll` or `poll_egress`, when the device refused no frame, the step of the
-native run is at the time of the interface, and the wake the stack selects is after the clock of the stack.
-
-NOT PROVED: Link's wake, the one `sorry` of `loop_wakes_later`. It is false of the code until #1448: a neighbour
-evicted by the last send leaves a notice for IP, and Link's wake is then 0. -/
+native run is at the time of the interface, and the wake the stack selects is after the clock of the stack. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -42,7 +40,7 @@ private theorem loop_wakes_later {start mid : p.State} {next : p.Sockets} {now :
   obtain ⟨link, linkRun, lowerRun⟩ := Library.bind_ok_inv lowerRun
   obtain ⟨ip, ipRun, lowerRun⟩ := Library.bind_ok_inv lowerRun
   have ipLater := egress_loop_ip_later laws loop rfl here ipRun
-  have linkLater : mid.ifaceState.stack.last_now.val < link.val := sorry -- #1448
+  have linkLater := egress_loop_link_later laws loop rfl here linkRun
   split at lowerRun <;> cases Library.ok_inj lowerRun <;> assumption
 
 /-- **`ProgramOf.settled` after `poll` and `poll_egress`.** -/

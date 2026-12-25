@@ -4,9 +4,8 @@ import StackProofs.Top.Accept.FinalWakeArm
 
 NOT PROVED. Each lemma is one field of `WakesFor`, as `PollSays` asks it of a question for the next poll
 (`WakeArm`), for one call of a program, from what stands before it. `link`, `tcp`, `ip` and `later` are proved
-(`CallRan.wakeLink`, `WakeTcp.of_call`, `WakeIpBoth.of_call`, `CallRan.wakeLater`) and are not here; `later` reads
-`ProgramOf.settled`, which is open over the calls that poll (`FinalOpen.keepsProgram`). Nothing else is in
-this file. -/
+(`CallRan.wakeLink`, `WakeTcp.of_call`, `WakeIpBoth.of_call`, `CallRan.wakeLater`) and are not here.
+Nothing else is in this file. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls

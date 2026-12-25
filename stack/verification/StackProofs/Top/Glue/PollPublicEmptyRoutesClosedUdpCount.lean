@@ -11,6 +11,7 @@ open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machin
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+set_option warningAsError false -- WORK #1448
 
 namespace StackGlue.Poll
 

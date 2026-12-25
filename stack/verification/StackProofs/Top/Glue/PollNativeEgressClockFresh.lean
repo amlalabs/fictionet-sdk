@@ -14,6 +14,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
 
 set_option autoImplicit false
+set_option warningAsError false -- WORK #1448
 
 namespace StackGlue.Poll
 

@@ -146,7 +146,8 @@ theorem phase (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : St
   | ready lower turns => exact keep.rounds turns (keep.drain lower holds)
 
 variable (keep : EgressStepsKeep Q isIp driver now tcp udp)
-  (pull : ∀ {s s' : iface.InterfaceOf R MB} {set set' : Socks} {quiet : Bool} {dev : D},
+  (pull : ∀ {s s' : iface.InterfaceOf R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {quiet : Bool} {dev : D},
     iface.InterfaceOf.pull_phase tcp udp s set = ok (quiet, s', set') → Q s dev → Q s' dev)
 include keep pull
 

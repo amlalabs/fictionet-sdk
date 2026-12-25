@@ -1,3 +1,4 @@
+import StorageLaws
 import TcpLayer.Effect.Stream.CloseAt
 
 /-! # What `close_at` does at the row of its place
@@ -36,13 +37,8 @@ theorem close_at_open
     (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (holds : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows place = ok (some row))
     (open_ : row.incarnation.state ≠ .Closed) (run : stream.Tcp.close_at mem s now place = ok (said, s')) :
-    Tcp.host_call mem s now (.Close ⟨place, row.generation⟩) =
-      ok (match said with
-        | some (.Ok _) => .Taken
-        | some (.Err why) => .Refused why
-        | none => .Refused .ConnectionDoesNotExist, s') := by
+    Tcp.host_call mem s now (.Close ⟨place, row.generation⟩) = ok (TcpEffect.closeSaid said, s') := by
   obtain ⟨_, lent⟩ := row_lent (now := now) rows holds
   rw [TcpEffect.close_at_seated _ _ _ _ lent fun is => absurd is open_, run, bind_ok, uncurry_apply_pair]
-  rfl
 
 end TcpLayerAnswers

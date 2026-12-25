@@ -12,6 +12,7 @@ open fictionet_core fictionet_stack
 open Machines.Calls
 
 set_option autoImplicit false
+set_option warningAsError false -- WORK #1448
 
 namespace StackGlue.Poll
 

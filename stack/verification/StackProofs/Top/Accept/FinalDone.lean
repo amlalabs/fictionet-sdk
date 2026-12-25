@@ -51,7 +51,7 @@ theorem allDoneTcp (c : CallRan codeOffsets s n call m next seen entries calls i
   refine tcp_allDone_of_wake codeOffsets c.there nextRules c.records.tcpLog onClock fun wake read => ?_
   have until_ := c.stood.tcp.inTime.record.trans (c.stood.tcp.inTime.clock.trans c.later)
   rw [Nat.max_eq_left until_, c.ran.shown.clock_after, ← last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead]
-  exact tcp_wake_after_sending_poll c.stood.tcpDue c.stood.with_.reached c.there c.ran sending took read
+  exact tcp_wake_after_sending_poll c.stood.with_.tcpDue c.stood.with_.reached c.there c.ran sending took read
 
 /-- No event in the prior IP record is later than the call. -/
 theorem ipUntil (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
@@ -73,11 +73,11 @@ private theorem sending_loop (c : CallRan codeOffsets s n call m next seen entri
   cases call with
   | poll _ _ _ ran =>
     obtain ⟨_, _, _, _, entry, loop, answered, _, same⟩ := answered_loop_after_poll c.ran took
-    exact ⟨_, _, _, _, _, _, _, (c.stood.tcpDue.at_loop c.stood.with_.reached c.there ran entry loop same).1,
+    exact ⟨_, _, _, _, _, _, _, (c.stood.with_.tcpDue.at_loop c.stood.with_.reached c.there ran entry loop same).1,
       congrArg (·.ifaceState) same, answered⟩
   | pollEgress _ _ _ ran =>
     obtain ⟨_, _, _, _, _, _, _, _, _, egress, answered⟩ := answered_loop_after_poll_egress c.ran took
-    exact ⟨_, _, _, _, _, _, _, (c.stood.tcpDue.at_egress_loop c.stood.with_.reached c.there egress).1,
+    exact ⟨_, _, _, _, _, _, _, (c.stood.with_.tcpDue.at_egress_loop c.stood.with_.reached c.there egress).1,
       (congrArg (·.ifaceState) egress.final).symm, answered⟩
   | _ => cases sending
 

@@ -11,6 +11,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link
 open StackDriven.Prepare (linkTakes)
 open StackEffect.Tx (linkMem)
+open LinkEffect (LinkQuietFields link_sending6_preserves_quiet_fields)
 
 set_option autoImplicit false
 

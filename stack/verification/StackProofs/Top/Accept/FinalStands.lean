@@ -12,7 +12,6 @@ import StackProofs.Top.Accept.MessagesStand
 import StackProofs.Top.Accept.StartsWithTicks
 import StackProofs.Top.Accept.StationsStand
 import StackProofs.Top.Accept.SettingsStand
-import StackProofs.Top.Accept.SettledPollDue
 import StackProofs.Top.Accept.TcpStand
 
 /-! # What stands between two calls of a program
@@ -53,7 +52,6 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   sizes : SizesHeld s state
   starts : StartsWithTicks n state.ifaceState.stack.last_now m
   tcp : TcpStand o s g r
-  tcpDue : TcpDueKept state
   link : LinkStand state m
   messages : MessagesStand state m g
   cause : CauseStand g r
@@ -82,6 +80,7 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
         records := { stood.with_.records with }
         program := { stood.with_.program with tcp := fun h e named => { stood.with_.program.tcp h e named with } }
         table := tcpTableKept_on stood.with_.table driver
+        tcpDue := { stood.with_.tcpDue with }
         holds := { stood.with_.holds with }
         settings := { stood.with_.settings with }
         answered := { stood.with_.answered with }
@@ -89,7 +88,6 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
     settings := stood.settings.on driver device
     sizes := { stood.sizes with }
     starts := { stood.starts with }
-    tcpDue := ⟨stood.tcpDue.covers, stood.tcpDue.behind⟩
     link := { stood.link with }
     messages := stood.messages.on driver device
     stations := stood.stations.on driver device
@@ -107,6 +105,7 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
         records := { stood.with_.records with }
         program := { stood.with_.program with tcp := fun h e named => { stood.with_.program.tcp h e named with } }
         table := tcpTableKept_back (driver := driver) stood.with_.table
+        tcpDue := { stood.with_.tcpDue with }
         holds := { stood.with_.holds with }
         settings := { stood.with_.settings with }
         answered := { stood.with_.answered with }
@@ -114,7 +113,6 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
     settings := stood.settings.back device
     sizes := { stood.sizes with }
     starts := { stood.starts with }
-    tcpDue := ⟨stood.tcpDue.covers, stood.tcpDue.behind⟩
     link := { stood.link with }
     messages := stood.messages.back device
     stations := stood.stations.back device
