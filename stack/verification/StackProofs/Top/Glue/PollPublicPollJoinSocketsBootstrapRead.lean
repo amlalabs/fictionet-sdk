@@ -14,6 +14,13 @@ namespace StackGlue.Poll
 variable {p : PublicProfile}
 
 /-- A step that writes nothing of either table. -/
+theorem PublicSynced.sameTables {before : p.State} {m : PublicModel p} {next : p.Sockets}
+    (synced : PublicSynced p before m) (tcp : next.tcp = before.sockets.tcp) (udp : next.udp = before.sockets.udp) :
+    PublicSynced p (before.withSockets next) m := by
+  unfold PublicSynced
+  change next.tcp.host.device_mtu = _ ∧ PayloadsAt _ (udpSizes next.udp.udp)
+  rw [tcp, udp]; exact synced
+
 theorem PublicPollAt.sameTables {before : p.State} {m : PublicModel p} {next : p.Sockets}
     (at_ : PublicPollAt p before m) (synced : PublicSynced p before m) (tcp : next.tcp = before.sockets.tcp)
     (udp : next.udp = before.sockets.udp) : PublicPollAt p (before.withSockets next) m where
@@ -29,7 +36,7 @@ theorem PublicPollAt.sameTables {before : p.State} {m : PublicModel p} {next : p
     · rw [udp]; exact ledger
     · rw [udp]; exact rooms
   crossed := at_.crossed
-  synced := .inl (by change next.tcp.host.device_mtu = _; rw [tcp]; exact synced)
+  synced := .inl (synced.sameTables tcp udp)
 
 theorem public_bootstrap_read_law (p : PublicProfile) : PublicBootstrapReadLaw p := by
   intro before active next run m at_ synced
@@ -41,9 +48,8 @@ theorem public_bootstrap_read_law (p : PublicProfile) : PublicBootstrapReadLaw p
     exact ⟨rfl, rfl⟩
   refine ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
     .of_empty rfl rfl rfl rfl ((PublicUnheard.of_none rfl rfl).marked (refresh_ipv4_bootstrap_marks run)),
-      .same rfl rfl rfl rfl, at_.sameTables synced fields.1 fields.2, ?_, rfl, rfl, rfl⟩
-  change next.tcp.host.device_mtu = _
-  rw [fields.1]; exact synced
+      .same rfl rfl rfl rfl, at_.sameTables synced fields.1 fields.2,
+      synced.sameTables fields.1 fields.2, rfl, rfl, rfl⟩
 
 #print axioms PublicPollAt.sameTables
 #print axioms public_bootstrap_read_law

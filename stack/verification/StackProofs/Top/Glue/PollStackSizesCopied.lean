@@ -70,7 +70,8 @@ theorem iface_new_sizes {D : Type} {driver : device.Device D} {address : Option 
     PayloadsAt mtu s.stack.sizes := by
   obtain ⟨_, _, _, _, _, configured, stack⟩ := iface_new_configured made
   rw [stack] at ip link ⊢
-  exact stack_configure_taken_sizes configured ip link
+  have sizes := stack_configure_taken_sizes configured ip link
+  exact sizes
 
 #print axioms stack_copied_sizes
 #print axioms stack_configure_sizes

@@ -85,7 +85,7 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
         (unique j other e' readJ sourceJ slot (pos.trans head.symm)).symm) fun j _ => get j)
     have clear : u'.send_error = none := by rw [emitted.frame]; exact at_.free
     refine ⟨after, [], _, accepted.map (PublicUdpOrdinalEntry.sourceHeadLeft e.slot), [(id, .sent wire.val)], none, by simp [after, PublicSourceHistory.entrySent,
-      PublicSourceHistory.next], rfl, rfl, fun {old l crossed} _ crossing => ?_,
+      PublicSourceHistory.next], rfl, rfl, rfl, fun {old l crossed} _ crossing => ?_,
       .cons ⟨_, gone, .sent (e.asked_send (source_sends carried.ledger.holds read source) asked ready) sameIp
         (datagram ▸ emitted.encodes)⟩ .nil, ?_,
       UdpBootstrapsKept.sourceHeadLeft accepted e.slot, fun _ h => by rcases e with _ | _ | _ <;> cases h⟩
@@ -117,7 +117,7 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
     refine ⟨next.next [.retainedSend (udpSendFactsAt c₀ q packet) packet.request src sent]
       (publicLayerLog [.down (.unit unit.requested wire.val)])
       (publicSourceLeft (next.entries.map (·.settled)) u.chosen) none next.lookups, _,
-      publicLayerLog [.down (.unit unit.requested wire.val)], next', [(id, .sent wire.val)], none, rfl, rfl,
+      publicLayerLog [.down (.unit unit.requested wire.val)], next', [(id, .sent wire.val)], none, rfl, rfl, rfl,
       publicLayerLog_sends _,
       fun {old l crossed} _ crossing =>
       crossing.model (PublicUdpHistoryItem.layerEvent (.down (.unit unit.requested wire.val))) nofun,

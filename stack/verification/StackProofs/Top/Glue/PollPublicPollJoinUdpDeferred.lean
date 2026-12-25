@@ -47,7 +47,7 @@ private theorem entry_later {u u' : UdpState} {q : RunWithConfig} {tagged : List
   have ⟨aligned, _, _, _⟩ := at_.aligned.source_frame (after := after) PublicSourceEntry.settled
     (fun item => ⟨item.settled_occ, item.settled_pos⟩) rfl at_.noRefusal.symm sends
   refine ⟨after, [], _, accepted.map (PublicUdpOrdinalEntry.mapSource PublicSourceEntry.settled), [], none,
-    by simp [after, PublicSourceHistory.entryRetried, PublicSourceHistory.next], rfl, by cases token <;> rfl,
+    by simp [after, PublicSourceHistory.entryRetried, PublicSourceHistory.next], rfl, rfl, by cases token <;> rfl,
     fun {old l crossed} _ crossing => ?_, ?_, ?_, .mapSource accepted .settled,
     fun _ h => by cases token <;> cases h⟩
   · have asked := crossing.inside (event := .source (e.selectEvent (e.sendSource u)))
@@ -95,7 +95,7 @@ theorem UdpCarried.deferred {u : UdpState} (storage : UdpStorageLaws mem)
       (fun item => ⟨item.settled_occ, item.settled_pos⟩) rfl at_.noRefusal.symm
       (by simp [after, PublicSourceHistory.next, publicLayerLog]; rfl)
     refine ⟨after, [], publicLayerLog [.deferred (callTime now)],
-      accepted.map (PublicUdpOrdinalEntry.mapSource PublicSourceEntry.settled), [], none, rfl, rfl,
+      accepted.map (PublicUdpOrdinalEntry.mapSource PublicSourceEntry.settled), [], none, rfl, rfl, rfl,
       publicLayerLog_sends _,
         fun {old l crossed} _ crossing => crossing.model
           (PublicUdpHistoryItem.layerEvent (.deferred (callTime now))) nofun, .nil, ?_,
@@ -161,7 +161,7 @@ theorem UdpCarried.waiting {u : UdpState} (storage : UdpStorageLaws mem)
       unfold PublicUdpOrdinalEntry.waitOrdinary PublicUdpOrdinalEntry.sourceEntry at is_
       rw [queued] at is_
       cases is_
-    refine ⟨after, _, publicLayerLog items, next', [], none, rfl, rfl,
+    refine ⟨after, _, publicLayerLog items, next', [], none, rfl, rfl, rfl,
       publicLayerLog_sends _,
         fun {old l crossed} _ crossing => crossing.items
           [.waiting hop.val, .deferred (callTime now)] (by simp), .nil, ?_,

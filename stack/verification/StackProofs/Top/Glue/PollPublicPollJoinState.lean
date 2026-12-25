@@ -21,10 +21,6 @@ namespace StackGlue.Poll
 /-- What holds between two native calls of a poll is what holds between two public calls. -/
 abbrev PublicPollAt (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop := PublicReached p state m
 
-/-- TCP has the device MTU. The first sync gives it, and nothing takes it away. -/
-def PublicSynced (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop :=
-  state.sockets.tcp.host.device_mtu = m.base.mtu
-
 /-- What a transport turn needs besides: the IPv6 route cache is of this clock, and
 Link is at its clock. A lower drain that goes on gives it. -/
 def PublicTurnReady (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop :=

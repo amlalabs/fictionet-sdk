@@ -19,7 +19,7 @@ theorem PublicPollAt.tcpFacade {state : p.State} {m : PublicModel p} (at_ : Publ
   udp := ⟨⟨at_.udp.carrier.rows, at_.udp.carrier.table, at_.udp.carrier.eligible, at_.udp.carrier.aligned⟩,
     at_.udp.aligned, at_.udp.ledger, at_.udp.rooms⟩
   crossed := at_.crossed
-  synced := by rw [show (state.withTcp next).sockets.tcp.host = state.sockets.tcp.host from host]; exact at_.synced
+  synced := at_.synced.imp_left (·.withTcp (congrArg (·.device_mtu) host))
 
 /-- A write of that table alone. -/
 theorem PublicPollAt.tcpFacade_ran {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
@@ -99,7 +99,7 @@ private theorem facade_turn {a : p.State} {next : p.TcpTable} (host : next.host 
     (marks : SocketMarksKept a.sockets (a.withTcp next).sockets := by exact ⟨id, id, id⟩) :
     PublicSent p now a (a.withTcp next) m (PublicNoSteps p) (PublicAtTurn p isIp (a.withTcp next)) :=
   .quiet (at_.tcpFacade_ran host
-    ⟨by have := turn.synced; unfold PublicSynced at *; rw [← this]; exact congrArg (·.device_mtu) host, turn.ready,
+    ⟨turn.synced.withTcp (congrArg (·.device_mtu) host), turn.ready,
       turn.medium⟩ marks)
 
 private theorem tcp_run_sent {udpMay sent finalSent : Bool} {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}

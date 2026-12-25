@@ -59,8 +59,8 @@ theorem public_udp_pull_law (p : PublicProfile) : PublicUdpPullLaw p := by
   have start : PublicUdpAboveSince m [] before.sockets.udp.udp := ⟨⟨_, _, _, _, at_.udpSince⟩, fun _ here => nomatch here⟩
   obtain ⟨reports, pulls, _, told⟩ := pull_all_pulled run
   obtain ⟨⟨_, _, _, _, _, _, _, on⟩, above⟩ := start.pulls pulls
-  obtain ⟨_, ran⟩ := on.run
-  refine (at_.udpStep synced above on ran table rooms (Or.imp_right ?_)).weaken (fun _ h => h)
+  obtain ⟨_, ran, _⟩ := on.run
+  refine (at_.udpStep ⟨synced.1, on.sizes at_ synced.2⟩ above on ran table rooms (Or.imp_right ?_)).weaken (fun _ h => h)
     fun _ _ _ h => ⟨h.1, h.2.1⟩
   rintro ⟨_, here⟩
   exact told (by rintro rfl; cases here)

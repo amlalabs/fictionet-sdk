@@ -257,7 +257,7 @@ def UdpGoesOn (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg) (facts₀ : Ud
     (items : List PublicUdpHistoryItem) : Prop :=
   ∃ (after : PublicSourceHistory) (ordinary : List RetainedUdpEvent) (log : PublicUdpLog)
     (accepted : List PublicUdpOrdinalEntry) (ends : List (Nat × UdpOutcome)) (owing : Option Nat),
-    after.ordinary = next.ordinary ++ ordinary ∧ after.log = next.log ++ log ∧ log.sends = [] ∧
+    after.ordinary = next.ordinary ++ ordinary ∧ ordinary.filterMap writtenSettings = [] ∧ after.log = next.log ++ log ∧ log.sends = [] ∧
     (∀ {old l crossed}, old ++ l.sends = next.log.sends → PublicUdpCrossing old l crossed →
       PublicUdpCrossing old (l ++ log) (crossed ++ items)) ∧
     UdpEndsRead accepted ends items ∧ UdpCarried mem c₀ facts₀ n u after accepted (ended ++ ends) owing ∧
@@ -282,7 +282,7 @@ variable {p : PublicProfile} {m : PublicModel p}
 theorem PublicUdpOn.carried {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHistoryItem}
     (on : PublicUdpOn m u h) : ∃ (next : PublicSourceHistory) (log : PublicUdpLog)
       (accepted : List PublicUdpOrdinalEntry) (ends : List (Nat × UdpOutcome)) (owing : Option Nat),
-      (∃ ordinary, next.ordinary = m.udp.ordinary ++ ordinary) ∧ (next.log = m.udp.log ++ log ∧ log.sends = []) ∧
+      UdpRunOn m next ∧ (next.log = m.udp.log ++ log ∧ log.sends = []) ∧
       PublicUdpCrossing m.udp.log.sends log h ∧ UdpSentRead next ends h ∧
       UdpBootstrapsKept m.accepted accepted ∧ (∀ item ∈ log.model, ¬ UdpUserEvent item) ∧
       UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows u next
@@ -296,7 +296,7 @@ theorem UdpCarried.on {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHi
     {next : PublicSourceHistory} {log : PublicUdpLog} {accepted : List PublicUdpOrdinalEntry}
     {ends : List (Nat × UdpOutcome)} {owing : Option Nat}
     (carried : UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows u
-      next accepted (m.ended ++ ends) owing) (run : ∃ ordinary, next.ordinary = m.udp.ordinary ++ ordinary)
+      next accepted (m.ended ++ ends) owing) (run : UdpRunOn m next)
     (logged : next.log = m.udp.log ++ log ∧ log.sends = []) (crossing : PublicUdpCrossing m.udp.log.sends log h)
     (written : UdpSentRead next ends h) (bootstraps : UdpBootstrapsKept m.accepted accepted)
     (noUdpCall : ∀ item ∈ log.model, ¬ UdpUserEvent item) :
@@ -312,17 +312,16 @@ theorem UdpGoesOn.on {u' : Udp p.UM p.U p.P p.Rows p.Addr} {h items : List Publi
     {next : PublicSourceHistory} {log : PublicUdpLog} {accepted₀ : List PublicUdpOrdinalEntry}
     {ends : List (Nat × UdpOutcome)}
     (step : UdpGoesOn p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows next
-      accepted₀ (m.ended ++ ends) u' items) (run : ∃ ordinary, next.ordinary = m.udp.ordinary ++ ordinary)
+      accepted₀ (m.ended ++ ends) u' items) (run : UdpRunOn m next)
     (logged : next.log = m.udp.log ++ log ∧ log.sends = []) (crossing : PublicUdpCrossing m.udp.log.sends log h)
     (written : UdpSentRead next ends h) (bootstraps : UdpBootstrapsKept m.accepted accepted₀)
     (noUdpCall : ∀ item ∈ log.model, ¬ UdpUserEvent item) :
     PublicUdpOn m u' (h ++ items) := by
-  obtain ⟨after, ordinary', log', accepted, ends', owing, run', logged', quiet, crosses, written', carried,
+  obtain ⟨after, ordinary', log', accepted, ends', owing, run', unset, logged', quiet, crosses, written', carried,
     boot', noUdpCall'⟩ := step
-  obtain ⟨ordinary, run⟩ := run
   obtain ⟨_, sends, reads⟩ := written
   refine UdpCarried.on (ends := ends ++ ends') (List.append_assoc .. ▸ carried)
-    ⟨ordinary ++ ordinary', by rw [run', run, List.append_assoc]⟩ ⟨by rw [logged', logged.1, List.append_assoc], by
+    (run.more run' (.none unset)) ⟨by rw [logged', logged.1, List.append_assoc], by
       rw [PublicUdpLog.sends_append, logged.2, quiet]; rfl⟩
     (crosses (by rw [logged.1, PublicUdpLog.sends_append]) crossing)
     ⟨accepted, UdpCarried.sends carried, (reads.kept (more := log'.sends) (by

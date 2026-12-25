@@ -35,6 +35,16 @@ def PublicIpRel (m : PublicModel p) (ip : StackDriven.IpState p.R p.MB) (l : Lis
 abbrev PublicIpKept (m : PublicModel p) : StackDriven.IpState p.R p.MB → List IpNativeRoutedEv → List IpEv → Prop :=
   IpOwedSent (PublicIpRel m) (ipOwedOutputs m.ipLog)
 
+/-- UDP's run went on from that of `m`, and the settings written since have the payload sizes of the interface's MTU. -/
+def UdpRunOn (m : PublicModel p) (next : PublicSourceHistory) : Prop :=
+  ∃ ordinary, next.ordinary = m.udp.ordinary ++ ordinary ∧ SizesWritten m.base.mtu.val ordinary
+
+theorem UdpRunOn.more {m : PublicModel p} {next after : PublicSourceHistory} (run : UdpRunOn m next)
+    {events : List RetainedUdpEvent} (same : after.ordinary = next.ordinary ++ events)
+    (written : SizesWritten m.base.mtu.val events) : UdpRunOn m after := by
+  obtain ⟨ordinary, ran, before⟩ := run
+  exact ⟨ordinary ++ events, by rw [same, ran, List.append_assoc], before.append written⟩
+
 /-- The UDP host `u` went on from `m.udp`, and `h` passed since. `next` is its history now,
 `log` and `ends` are what was added. The rows may be in use or not. Each accepted datagram
 keeps its number, and `owing` is the one whose report the native slot alone holds. -/
@@ -42,7 +52,7 @@ structure PublicUdpAt (m : PublicModel p) (u : fictionet_layer_udp.Udp p.UM p.U 
     (h : List PublicUdpHistoryItem) (next : PublicSourceHistory) (log : PublicUdpLog)
     (accepted : List PublicUdpOrdinalEntry) (ends : List (Nat × UdpOutcome)) (owing : Option Nat) (q : RunWithConfig)
     (tagged : List (Usize × Udp.Host.PendingSend)) : Prop where
-  run : ∃ ordinary, next.ordinary = m.udp.ordinary ++ ordinary
+  run : UdpRunOn m next
   logged : next.log = m.udp.log ++ log
   /-- The program sent nothing. -/
   quiet : log.sends = []
@@ -60,6 +70,19 @@ structure PublicUdpAt (m : PublicModel p) (u : fictionet_layer_udp.Udp p.UM p.U 
 def PublicUdpOn (m : PublicModel p) (u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr)
     (h : List PublicUdpHistoryItem) : Prop :=
   ∃ next log accepted ends owing q tagged, PublicUdpAt m u h next log accepted ends owing q tagged
+
+/-- Between calls UDP keeps the payload sizes of the interface's MTU. -/
+theorem PublicUdpAt.sizes {m : PublicModel p} {u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
+    {h : List PublicUdpHistoryItem} {next : PublicSourceHistory} {log : PublicUdpLog}
+    {accepted : List PublicUdpOrdinalEntry} {ends : List (Nat × UdpOutcome)} {owing : Option Nat} {q : RunWithConfig}
+    {tagged : List (Usize × Udp.Host.PendingSend)} (since : PublicUdpAt m u h next log accepted ends owing q tagged)
+    {state : p.State} (at_ : PublicPollAt p state m)
+    (was : PayloadsAt m.base.mtu.val (udpSizes state.sockets.udp.udp)) : PayloadsAt m.base.mtu.val (udpSizes u) := by
+  obtain ⟨_, ran, written⟩ := since.run
+  obtain ⟨_, _, start, _⟩ := at_.udp.aligned
+  have now := since.state
+  rw [ran] at now
+  exact start.sizes_kept now written was
 
 /-- Without calls of TCP's API there are none of the program. -/
 theorem NoCallAbove.noUser {h : List TcpLayerTopJoin.LayerEvSettle} (none_ : NoCallAbove h) :

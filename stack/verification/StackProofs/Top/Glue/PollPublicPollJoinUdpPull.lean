@@ -58,7 +58,8 @@ theorem PublicUdpAt.refuses {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
       m.base.udpRows u' after.ordinary after.log.model q' tagged' after.entries after.lookups after.refusal)
     (aligned : PublicUdpOrdinalAlignment accepted' after tagged')
-    (noUdpCall : ∀ item ∈ added.model, ¬ UdpUserEvent item) :
+    (noUdpCall : ∀ item ∈ added.model, ¬ UdpUserEvent item)
+    (written : SizesWritten m.base.mtu.val events := by exact .none rfl) :
     PublicUdpOn m u' (h ++ [.up (.record (.Unsent i why to_))]) := by
   subst row destination
   obtain rfl : owing = none := Option.not_isSome_iff_eq_none.mp (by rw [at_.owing.slot, free]; simp)
@@ -68,9 +69,8 @@ theorem PublicUdpAt.refuses {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
     have := at_.ledger.queued_free left.at_ left.queued
     obtain ⟨_, _, _, _⟩ := entry; cases this; rfl
   rw [same_, list_set_same left.left, List.append_assoc] at moved
-  obtain ⟨before, ran⟩ := at_.run
   exact ⟨after, log ++ added, accepted', ends ++ [(id, .refused why)], none, q', tagged', {
-    run := ⟨before ++ events, by rw [ordinary, ran, List.append_assoc]⟩
+    run := at_.run.more ordinary written
     logged := by rw [logged, at_.logged, List.append_assoc]
     quiet := by rw [PublicUdpLog.sends_append, at_.quiet, quiet]; rfl
     crossing

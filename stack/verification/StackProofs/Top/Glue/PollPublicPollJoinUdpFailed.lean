@@ -197,10 +197,9 @@ theorem PublicUdpOn.failed {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Public
       { packet with resolution := packet.resolution.recordFailure token.val })) :=
     .map accepted fun ⟨_, _, queued, _⟩ t' is_ => by
       rcases queued with _ | _ | _ <;> exact ⟨t', is_, rfl, .inl rfl⟩
-  obtain ⟨ordinary, ran⟩ := at_.run
   refine ⟨after, log ++ added, accepted', ends, owing', q', tagged', {
-    run := ⟨ordinary ++ retainedFailedV6 token :: publicSourceRefillEvents drops, by
-      change next.ordinary ++ _ = _; rw [ran, List.append_assoc]⟩
+    run := at_.run.more rfl (.append (first := [retainedFailedV6 token]) (.none rfl)
+      (.none (publicSourceRefillEvents_unset drops)))
     logged := by change next.log ++ added = _; rw [at_.logged, List.append_assoc]
     quiet := by
       simp only [added, PublicUdpLog.sends_append, at_.quiet, publicLayerLog_sends, publicSourceLookupFailures_sends,

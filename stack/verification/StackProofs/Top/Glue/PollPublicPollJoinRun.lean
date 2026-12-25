@@ -39,7 +39,7 @@ theorem PublicPollAt.udpSince {state : p.State} {m : PublicModel p} (at_ : Publi
     ∃ owing q tagged, PublicUdpAt m state.sockets.udp.udp [] m.udp [] m.accepted [] owing q tagged := by
   obtain ⟨q, tagged, st, aligned⟩ := at_.udp.aligned
   obtain ⟨owing, ledger, owes⟩ := at_.udp.ledger
-  exact ⟨owing, q, tagged, ⟨[], by simp⟩, by simp, rfl, .nil, by simpa using ledger, owes, .nil,
+  exact ⟨owing, q, tagged, ⟨[], by simp, .none rfl⟩, by simp, rfl, .nil, by simpa using ledger, owes, .nil,
     at_.udp.carrier.rows.1, st, aligned, .refl _, fun _ h => nomatch h⟩
 
 /-- The ends of the step come after those of the model, each with the item UDP passed for it. -/
@@ -80,8 +80,7 @@ theorem PublicPollAt.joined {state : p.State} {m : PublicModel p} (at_ : PublicP
   · have live := at_.tcp
     unfold PublicTcpReached at live
     have equal : tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host := by
-      unfold PublicSynced at synced
-      rw [← synced]
+      rw [← synced.1]
     rw [equal] at live
     exact live
   · exact ⟨_, _, _, _, at_.udpSince⟩
@@ -205,14 +204,14 @@ theorem unheard_of_calls {shown : List (PublicObservation p)} (dev : ∀ o ∈ s
   · rw [publicStepSeen_udps dev] at here
     exact List.eq_nil_iff_forall_not_mem.mp udpUps t (List.mem_filterMap.mpr ⟨_, crossing.model_mem here, rfl⟩)
 
-/-- TCP has the interface's device MTU, by its own relation. -/
-theorem PublicJoinedSince.synced {m : PublicModel p} {T : U64}
+/-- TCP has the interface's device MTU, by its own relation, and UDP keeps the payload sizes. -/
+theorem PublicJoinedSince.synced {before : p.State} {m : PublicModel p} {T : U64}
     {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop}
     {heard : Prop} {after : p.State} {control : Control} {H}
-    (joined : PublicJoinedSince m T clock heard (publicView after control) H) :
-    PublicSynced p after m := by
-  obtain ⟨_, _, _, ⟨⟨_, _, ⟨⟨_, ⟨⟨_, _, top, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := joined
-  exact top.clock_inv.device_mtu_eq
+    (joined : PublicJoinedSince m T clock heard (publicView after control) H) (at_ : PublicPollAt p before m)
+    (was : PublicSynced p before m) : PublicSynced p after m := by
+  obtain ⟨_, _, _, ⟨⟨_, _, ⟨⟨_, ⟨⟨_, _, top, _⟩, _⟩, _⟩, _⟩, ⟨_, _, _, _, _, _, _, since⟩, _⟩, _⟩, _⟩ := joined
+  exact ⟨top.clock_inv.device_mtu_eq, since.sizes at_ was.2⟩
 
 /-- The step of the model. Every event of the four layers comes from the one joined run
 that passed `H`. `shown` is what the native step took from the device and wrote to it; a
@@ -245,7 +244,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       outer, _,
       cameNet, downNet, outNet,
     _⟩ := reached
-  obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨ordinary, nextRun⟩, nextLog, quiet, crossing, ledger, owes, read_,
+  obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨ordinary, nextRun, _⟩, nextLog, quiet, crossing, ledger, owes, read_,
     logged, st, aligned, bootstraps, noUdpCall⟩ := udpSince
   have settled : losts netCrossed = [] := by
     rcases held with none_ | ⟨⟨t, n, b, t', run⟩, -⟩
@@ -296,9 +295,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
     rw [now] at read
     exact Library.ok_inj (read.symm.trans at_.lower.timeRead)
   · have synced : tcpAtMtu after.sockets.tcp.host m.base.mtu = after.sockets.tcp.host := by
-      have equal := frame.synced
-      unfold PublicSynced at equal
-      rw [← equal]
+      rw [← frame.synced.1]
     have ipNow : after.ifaceState.stack.ip.host.now.val ≤ callTime after.ifaceState.stack.last_now := by
       rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock
     constructor

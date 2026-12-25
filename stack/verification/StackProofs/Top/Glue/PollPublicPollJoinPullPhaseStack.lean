@@ -28,9 +28,8 @@ private theorem same_tables_ran {before : p.State} {m : PublicModel p} {next : p
     (marks : SocketMarksKept before.sockets next) :
     PublicPollRan p before (before.withSockets next) m (PublicNoDevice before (before.withSockets next))
       (fun last => PublicSynced p (before.withSockets next) last ∧ PublicBookStill m last) := by
-  refine .of_same_model rfl rfl rfl rfl (at_.sameTables synced tcp udp) ⟨?_, rfl, rfl, rfl⟩ rfl marks
-  change next.tcp.host.device_mtu = _
-  rw [tcp]; exact synced
+  refine .of_same_model rfl rfl rfl rfl (at_.sameTables synced tcp udp)
+    ⟨synced.sameTables tcp udp, rfl, rfl, rfl⟩ rfl marks
 
 /-- TCP's reports, then UDP's unless it owes none and nothing waits. -/
 theorem public_reports_ran {before : p.State} {pulled : p.Sockets}

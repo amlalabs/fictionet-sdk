@@ -118,7 +118,7 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
     · intro b here; rw [(app_events_below calls).1] at here; cases here
     · exact (app_events_below calls).2
   · rcases mtu with same | set
-    · exact reached.synced.imp same.trans id
+    · exact reached.synced.imp_left (·.withTcp same)
     · exact .inl set
 
 /-- A call on the TCP table whose host calls are `calls`, on a host that reads the

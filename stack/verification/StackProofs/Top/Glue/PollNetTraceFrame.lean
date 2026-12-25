@@ -35,7 +35,7 @@ theorem PublicReached.tcpFacade (reached : PublicReached p before model) {next :
   tcp := by have := reached.tcp; unfold PublicTcpReached at this ⊢; rw [host]; exact this
   udp := reached.udp.withTcp next
   crossed := reached.crossed
-  synced := by have := reached.synced; rw [← host] at this; exact this
+  synced := reached.synced.imp_left (·.withTcp (congrArg (·.device_mtu) host))
 
 /-- A call on the UDP table that leaves the UDP layer as it was, and the count of the
 entries with it. -/
@@ -53,7 +53,7 @@ theorem PublicReached.udpFacade (reached : PublicReached p before model) {next :
     · simpa only [layer] using sends
     · simpa only [layer] using ledger
   crossed := reached.crossed
-  synced := reached.synced
+  synced := reached.synced.imp_left (·.withUdp (congrArg udpSizes layer))
 
 /-- A call that leaves the stack, the clock and the device MTU. The requested
 addressing may change: what is installed is the stack's. -/

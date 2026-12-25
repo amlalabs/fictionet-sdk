@@ -56,7 +56,8 @@ private theorem finish_ip_packet_keeps_udp_source_fields {S : Type} (upper : Upp
     obtain ⟨rfl, _⟩ := Library.ok_pair_inj finish
     exact kept
   | some why =>
-    exact kept.trans (ip_refused_keeps_udp_source_fields upper finish)
+    have refused := ip_refused_keeps_udp_source_fields upper finish
+    exact kept.trans refused
 
 /-- Native Link delivery retains the cached UDP sources and addresses. -/
 theorem deliver_frame_keeps_udp_source_fields {S : Type} (upper : Upper S)
@@ -90,7 +91,8 @@ theorem deliver_frame_keeps_udp_source_fields {S : Type} (upper : Upper S)
       obtain ⟨rfl, _⟩ := Library.ok_pair_inj finish
       exact kept
     | some why =>
-      exact kept.trans (ip_refused_keeps_udp_source_fields upper finish)
+      have refused := ip_refused_keeps_udp_source_fields upper finish
+      exact kept.trans refused
 
 theorem deliver_frame_eth_keeps_udp_source_fields {S : Type} (upper : Upper S)
     {before out : Stack R MB} {ss ss' : S} {frame : Slice U8}

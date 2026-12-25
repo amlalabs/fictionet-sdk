@@ -90,8 +90,7 @@ theorem PublicReached.udpRanExact {next : p.UdpTable} (reached : PublicReached p
     {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem} (host : UdpHostItems items)
     (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
     (rooms : UdpRoomsMade p.udp next)
-    (slot : next.udp.send_error = before.sockets.udp.udp.send_error ∧
-      next.udp.send_error_at = before.sockets.udp.udp.send_error_at)
+    (slot : UdpCallKept before.sockets.udp.udp next.udp)
     (moved : ∀ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
         model.base.udpFacts model.base.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
         model.udp.entries model.udp.lookups model.udp.refusal →
@@ -132,7 +131,8 @@ theorem PublicReached.udpRanExact {next : p.UdpTable} (reached : PublicReached p
     .stepless ?_ (none_ ▸ device) ip rfl rfl rfl List.prefix_rfl ?_ ?_ ?_ ?_,
     ⟨{ reached.lower with }, reached.tcp, ⟨rows.carrier table aligned,
       ⟨q', tagged, st', ⟨ordinals.sources, ordinals.ordinary, ordinals.owed, ordinals.sends.trans sends.symm⟩⟩,
-      ledger.imp fun _ held => ⟨held.1, held.2.kept slot⟩, rooms⟩, ?_, reached.synced⟩⟩
+      ledger.imp fun _ held => ⟨held.1, held.2.kept ⟨slot.1, slot.2.1⟩⟩, rooms⟩, ?_,
+      reached.synced.imp_left (·.withUdp slot.2.2)⟩⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       history, items', UdpBootstrapsKept.refl]
@@ -157,8 +157,7 @@ theorem PublicReached.udpRan {next : p.UdpTable} (reached : PublicReached p befo
     {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem} (host : UdpHostItems items)
     (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
     (rooms : UdpRoomsMade p.udp next)
-    (slot : next.udp.send_error = before.sockets.udp.udp.send_error ∧
-      next.udp.send_error_at = before.sockets.udp.udp.send_error_at)
+    (slot : UdpCallKept before.sockets.udp.udp next.udp)
     (moved : ∀ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
         model.base.udpFacts model.base.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
         model.udp.entries model.udp.lookups model.udp.refusal →
@@ -178,8 +177,7 @@ theorem PublicCall.Steps.udpRan {next : p.UdpTable} {call : PublicCall p before 
     {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem} (host : UdpHostItems items)
     (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
     (rooms : UdpRoomsMade p.udp next)
-    (slot : next.udp.send_error = before.sockets.udp.udp.send_error ∧
-      next.udp.send_error_at = before.sockets.udp.udp.send_error_at)
+    (slot : UdpCallKept before.sockets.udp.udp next.udp)
     (moved : ∀ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
         model.base.udpFacts model.base.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
         model.udp.entries model.udp.lookups model.udp.refusal →

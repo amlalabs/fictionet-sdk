@@ -40,8 +40,7 @@ theorem PublicPollAt.tcpLive {before : p.State} {model : PublicModel p} (at_ : P
   have live := at_.tcp
   unfold PublicTcpReached at live
   have same : tcpAtMtu before.sockets.tcp.host model.base.mtu = before.sockets.tcp.host := by
-    change before.sockets.tcp.host.device_mtu = model.base.mtu at synced
-    rw [tcpAtMtu, ← synced]
+    rw [tcpAtMtu, ← synced.1]
   rw [same] at live
   exact live
 
@@ -60,7 +59,7 @@ theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p
   exact (at_.tcpStep top.clock_inv.device_mtu_eq tcpHostEvents_above quiet after (stamped rfl _ (.refl _ _))
     (heard ∘ Or.imp_right tcpHostEvents_tells)).weaken
     (fun _ h => h)
-    fun _ _ _ h => ⟨h.1, h.2.1⟩
+    fun _ base _ h => ⟨by unfold PublicSynced; rw [base]; exact ⟨top.clock_inv.device_mtu_eq, synced.2⟩, h.2.1⟩
 
 /-- The state after host calls on the TCP table at any times is reached, and TCP still has the device MTU. -/
 theorem PublicPollAt.tcpRanReached {before : p.State} {model : PublicModel p} {next : p.TcpTable}
@@ -73,7 +72,7 @@ theorem PublicPollAt.tcpRanReached {before : p.State} {model : PublicModel p} {n
   obtain ⟨steps, after, _⟩ := ran.stepped_left (at_.tcpLive synced)
   obtain ⟨⟨_, _, top, _⟩, _⟩ := id after
   exact ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ tcpHostEvents calls }, rfl,
-    at_.tcpStepped top.clock_inv.device_mtu_eq tcpHostEvents_above after, top.clock_inv.device_mtu_eq⟩
+    at_.tcpStepped top.clock_inv.device_mtu_eq tcpHostEvents_above after, top.clock_inv.device_mtu_eq, synced.2⟩
 
 theorem public_sweep_law (p : PublicProfile) : PublicSweepLaw p := by
   intro before swept next run clocked m at_ synced

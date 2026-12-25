@@ -241,7 +241,7 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
     ⟨⟨ipLog, ⟨ipRel, sentNone⟩, ipStamped⟩, _⟩, inner, _, cameLink, downLink, upIp, aboveIp, held, _⟩, rfl⟩,
     ⟨⟨tcpLog, tcpRel, tcpStamped⟩, noCall⟩, udpSince, merged, outer, cameNet, framesNet, units, tcpUnits, udpUnits,
     arrivedNone, upNone⟩ := passed
-  obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨⟨ordinary, nextRun⟩, nextLog, quiet, crossing, ledger, owes, read_,
+  obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨⟨ordinary, nextRun, _⟩, nextLog, quiet, crossing, ledger, owes, read_,
     logged, st, aligned, bootstraps, noUdpCall⟩, holds⟩ := udpSince
   have settled : losts netCrossed = [] := by
     rcases held with none_ | ⟨⟨t, n, b, t', run⟩, -⟩
@@ -287,9 +287,7 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
   · rw [publicStepSeen_over]; intro taken here
     simp [shown, PublicObservation.framesOverLimit, List.filterMap_map] at here
   · have synced : tcpAtMtu after.sockets.tcp.host m.base.mtu = after.sockets.tcp.host := by
-      have equal := frame.synced
-      unfold PublicSynced at equal
-      rw [← equal]
+      rw [← frame.synced.1]
     have ipNow : after.ifaceState.stack.ip.host.now.val ≤ callTime after.ifaceState.stack.last_now := by
       rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock
     constructor
@@ -333,8 +331,7 @@ private theorem step_start {state : p.State} {m : PublicModel p} (at_ : PublicPo
   have live := at_.tcp
   unfold PublicTcpReached at live
   have equal : tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host := by
-    unfold PublicSynced at synced
-    rw [← synced]
+    rw [← synced.1]
   rw [equal] at live
   exact live
 
@@ -503,7 +500,7 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
   obtain ⟨lowerLive, tcpLive, udpLive⟩ := step_start at_ synced ready clock control
   -- the step, and what it leaves of the interface and the tables
   obtain ⟨_, _, _, joinedAfter, _⟩ := at_.turn_wrote spec udpLaws linkMtu medium step synced ready
-  obtain ⟨frame, sameClock⟩ := at_.turn_frame spec step joinedAfter
+  obtain ⟨frame, sameClock⟩ := at_.turn_frame spec step synced joinedAfter
   have fresh : IpLast6FreshAtPollClock after.ifaceState.stack := by
     obtain ⟨_, _, ⟨_, ⟨_, _, _, ⟨_, clock⟩, _⟩, _⟩, _⟩ := joinedAfter
     exact ⟨fun live => by rw [sameClock]; exact clock.settled live, clock.fresh⟩

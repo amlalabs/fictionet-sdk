@@ -15,7 +15,7 @@ variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 /-- The step of the model when UDP went on by items that stay above it. IP is not called. `heard` says what
 tells of a report among the items. -/
 theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before model)
-    (synced : PublicSynced p before model) {items : List PublicUdpHistoryItem} (above : ∀ e ∈ items, EvAboveOnly e)
+    (synced : PublicSynced p (before.withUdp next) model) {items : List PublicUdpHistoryItem} (above : ∀ e ∈ items, EvAboveOnly e)
     {history : PublicSourceHistory} {log : PublicUdpLog} {accepted : List PublicUdpOrdinalEntry}
     {ends : List (Nat × UdpOutcome)} {owing : Option Nat} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)}

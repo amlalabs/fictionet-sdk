@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollTcpHostRan
 import StackProofs.Top.Glue.PollNetTraceTcpLeftOnly
-import StackProofs.Top.Glue.PollStackSizesCopied
+import StackProofs.Top.Glue.PollUdpSizesWritten
 import StackProofs.Top.Glue.PollNetTraceModel
 import StackProofs.Top.Glue.PollNetTraceCrossing
 import StackProofs.Top.Glue.PollNetTraceUdpEndsKept
@@ -95,13 +95,28 @@ structure PublicCrossed (p : PublicProfile) (m : PublicModel p) : Prop where
     LinkedRecords (unlesson ipLessonCall ipLessonAnswer m.ipEvents) H ∧
     Merge (Bl := PollIpUp) ipUpRouted fictionet_layer_tcp.PROTOCOL fictionet_layer_udp.PROTOCOL H m.tcpEvents crossed
 
+/-- The transports hold what the interface's MTU gives: TCP the device MTU, and UDP the payload sizes. The first sync
+gives both, and nothing takes them away. -/
+def PublicSynced (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop :=
+  state.sockets.tcp.host.device_mtu = m.base.mtu ∧ PayloadsAt m.base.mtu.val (udpSizes state.sockets.udp.udp)
+
+theorem PublicSynced.withTcp {state : p.State} {m : PublicModel p} (synced : PublicSynced p state m) {next : p.TcpTable}
+    (kept : next.host.device_mtu = state.sockets.tcp.host.device_mtu) : PublicSynced p (state.withTcp next) m :=
+  ⟨kept.trans synced.1, synced.2⟩
+
+theorem PublicSynced.withUdp {state : p.State} {m : PublicModel p} (synced : PublicSynced p state m) {next : p.UdpTable}
+    (kept : udpSizes next.udp = udpSizes state.sockets.udp.udp) : PublicSynced p (state.withUdp next) m := by
+  refine ⟨synced.1, ?_⟩
+  change PayloadsAt _ (udpSizes next.udp)
+  rw [kept]; exact synced.2
+
 structure PublicReached (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop where
   lower : PublicLowerReached p state.ifaceState m
   tcp : PublicTcpReached p state.sockets.tcp m
   udp : PublicUdpReached p state.sockets m
   crossed : PublicCrossed p m
-  /-- TCP has the interface's device MTU, or the sockets have never synced with the
+  /-- The transports hold what the interface's MTU gives, or the sockets have never synced with the
   interface. Then the next poll syncs them first. -/
-  synced : state.sockets.tcp.host.device_mtu = m.base.mtu ∨ state.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64
+  synced : PublicSynced p state m ∨ state.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64
 
 end StackGlue.Poll

@@ -61,9 +61,12 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
     (by rw [List.append_nil]; exact Stamped.refl _ _)
     (told := SocketsMarked (before.withTcp next.tcp).sockets)
     (Or.rec (SocketMarksKept.marked ⟨id, marks.touched, marks.reported⟩) nofun)
-  refine tcp.then (fun m₁ at₁ ⟨synced₁, same₁, alone₁⟩ => ?_) (nothing (b := before.withTcp next.tcp) rfl rfl)
+  refine tcp.then (fun m₁ at₁ ⟨base₁, same₁, alone₁⟩ => ?_) (nothing (b := before.withTcp next.tcp) rfl rfl)
   obtain ⟨_, _, _, on⟩ := at₁.udpSince
-  obtain ⟨_, _, _, _, _, _, _, _, done, logged, shown⟩ := on.synced (ss := before.sockets) at₁.lower.sourcesValid run
+  obtain ⟨_, _, _, _, _, _, _, _, done, logged, shown, sizes⟩ :=
+    on.synced (ss := before.sockets) at₁.lower.sourcesValid at₁.lower.sizesCopied run
+  have synced₁ : PublicSynced p ((before.withTcp next.tcp).withUdp next.udp) m₁ :=
+    ⟨by rw [base₁]; exact mtu, by change PayloadsAt _ (udpSizes next.udp.udp); rw [sizes]; exact at₁.lower.sizesCopied⟩
   refine (at₁.udpStep (next := next.udp) synced₁ (items := []) (fun _ no => nomatch no) done logged ?_ ?_
       (told := SocketsMarked ((before.withTcp next.tcp).withUdp next.udp).sockets) (Or.rec id nofun)).then
       (fun m₂ at₂ ⟨synced₂, same₂, alone₂⟩ => ?_)

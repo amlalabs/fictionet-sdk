@@ -73,7 +73,7 @@ private theorem unheard_above (steps : List TcpLayerTopJoin.TcpSettleEv) {items 
 
 /-- The state after TCP went on by items that stay above it is reached at the model with them. -/
 theorem PublicPollAt.tcpStepped {next : p.TcpTable} (at_ : PublicPollAt p before model)
-    (synced : PublicSynced p (before.withTcp next) model) {steps : List TcpLayerTopJoin.TcpSettleEv}
+    (mtu : next.host.device_mtu = model.base.mtu) {steps : List TcpLayerTopJoin.TcpSettleEv}
     {items : List LayerEvSettle} (above : ∀ e ∈ items, EvAboveOnly e)
     (live : TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
       model.base.tcpCfg model.base.tcpKey model.base.cookieKey model.base.mtu next.host (model.tcpLog ++ steps)
@@ -81,9 +81,8 @@ theorem PublicPollAt.tcpStepped {next : p.TcpTable} (at_ : PublicPollAt p before
     PublicPollAt p (before.withTcp next)
       { model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ items } := by
   have same : tcpAtMtu next.host model.base.mtu = next.host := by
-    change next.host.device_mtu = model.base.mtu at synced
-    rw [tcpAtMtu, ← synced]
-  refine ⟨{ at_.lower with }, ?_, ?_, ?_, .inl synced⟩
+    rw [tcpAtMtu, ← mtu]
+  refine ⟨{ at_.lower with }, ?_, ?_, ?_, at_.synced.imp_left fun synced => ⟨mtu, synced.2⟩⟩
   · change TcpLeftRel _ _ _ _ _ _ (tcpAtMtu next.host model.base.mtu) _ _
     rw [same]; exact live
   · have udp := at_.udp.withTcp next
@@ -99,7 +98,7 @@ theorem PublicPollAt.tcpStepped {next : p.TcpTable} (at_ : PublicPollAt p before
 /-- The sockets' side of the state changed and no layer did. IP is not called. `heard` says what tells of
 a report among the items. -/
 theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before model)
-    (synced : PublicSynced p (before.withTcp next) model) {steps : List TcpLayerTopJoin.TcpSettleEv}
+    (mtu : next.host.device_mtu = model.base.mtu) {steps : List TcpLayerTopJoin.TcpSettleEv}
     {items : List LayerEvSettle} (above : ∀ e ∈ items, EvAboveOnly e)
     (quiet : ∀ e ∈ items, ¬ TcpUserEvent e)
     (live : TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
@@ -108,7 +107,7 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
     (stamped : Stamped model.tcpRules model.tcpLog before.ifaceState.stack.last_now (model.tcpLog ++ steps))
     {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ e ∈ items, TellsReport e) → told) :
     PublicPollRan (told := told) p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
-      (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last ∧
+      (fun last => last.base = model.base ∧ PublicBookStill model last ∧
         PublicTransportsLogged model last steps items [] []) := by
   refine ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ items },
     steps.map .tcpStep ++ items.map .tcp, ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
@@ -119,7 +118,7 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
       (by simp [PublicObservation.udps, List.filterMap_map])
       (by simpa [PublicObservation.tcps, List.filterMap_map] using quiet),
     ⟨rfl, .refl _ _, .refl _ _, stamped⟩,
-    at_.tcpStepped synced above live, synced, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, (List.append_nil _).symm,
+    at_.tcpStepped mtu above live, rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, (List.append_nil _).symm,
     (List.append_nil _).symm⟩
   · constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
       PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,

@@ -24,10 +24,11 @@ variable {p : PublicProfile} {m : PublicModel p} {before after : p.State} {turn 
 /-- What a transport step leaves of the interface and the socket tables. -/
 theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
     (step : PublicTurnStep turn isIp p.driver now before after went) (at_ : PublicPollAt p before m)
+    (was : PublicSynced p before m)
     {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop} {control : Control} {H} {T : U64} {heard : Prop}
     (joined : PublicJoinedSince m T clock heard (publicView after control) H) :
     PublicStepFrame before after m ∧ after.ifaceState.stack.last_now = before.ifaceState.stack.last_now := by
-  have synced := joined.synced
+  have synced := joined.synced at_ was
   obtain ⟨_, _, ⟨_, ⟨_, _, ⟨_, link, _⟩, _⟩, _⟩, _⟩ := joined
   obtain ⟨_, limit, generation⟩ := PublicTurnStep.unlimited step
   have medium : after.ifaceState.stack.link.medium = before.ifaceState.stack.link.medium := by

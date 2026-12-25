@@ -55,7 +55,7 @@ theorem UdpCarried.unsent {u : UdpState} (storage : UdpStorageLaws mem) (sendFac
     have error : u'.send_error = some why := by rw [write.frame]
     refine ⟨after, [], _, (accepted.map (PublicUdpOrdinalEntry.sourceHeadLeft e.slot)).set id
       { entry with queued := none, reportOwed := some (e.occ, why) }, [], none, by simp [after, PublicSourceHistory.entryRetried, PublicSourceHistory.next],
-      rfl, rfl, fun {old l crossed} same_ crossing => crossing.refused (e.select_selects u) (e.unsent_refused why)
+      rfl, rfl, rfl, fun {old l crossed} same_ crossing => crossing.refused (e.select_selects u) (e.unsent_refused why)
         (asked.asks ready) ⟨entry.accepted, by
           rw [same_, ← carried.sends]; exact List.mem_map_of_mem (List.mem_of_getElem? read),
           e.asked_send (source_sends carried.ledger.holds read source) asked ready⟩,
@@ -79,7 +79,7 @@ theorem UdpCarried.unsent {u : UdpState} (storage : UdpStorageLaws mem) (sendFac
       (keeps_behind (no_source_head at_.aligned ordinary) others)
     have error : u'.send_error = some why := by rw [write.frame]
     have owedRow : u'.send_error_at = u.chosen := by rw [write.frame]
-    refine ⟨after, _, _, next', [], some id, rfl, rfl, publicLayerLog_sends _, fun {old l crossed} _ crossing => ?_,
+    refine ⟨after, _, _, next', [], some id, rfl, rfl, rfl, publicLayerLog_sends _, fun {old l crossed} _ crossing => ?_,
       .nil, ?_, .of_head_left size' gone others,
       by simp [(publicLayerLog_model _).1, PublicUdpHistoryItem.layerEvent, UdpUserEvent]⟩
     · have whole := crossing.items ([.down (.request unit.requested), .unsent why] : List PublicUdpHistoryItem) (by simp)

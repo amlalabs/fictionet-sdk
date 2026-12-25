@@ -54,7 +54,7 @@ theorem permitted_kept {state : p.State} {m : PublicModel p} (at_ : PublicPollAt
       goes size wrote
     obtain ⟨q, tagged, state, aligned⟩ := left.state
     exact ⟨after, log, accepted, [(id, .sent wire.val)], none, q, tagged,
-      ⟨⟨[], by rw [sameRun, List.append_nil]⟩, sameLog, quiet, crossing, left.ledger, left.owes, read_, left.logged, state,
+      ⟨⟨[], by rw [sameRun, List.append_nil], .none rfl⟩, sameLog, quiet, crossing, left.ledger, left.owes, read_, left.logged, state,
         aligned, bootstraps, by rw [emptyModel]; exact fun _ h => nomatch h⟩,
       id, rfl, fun _ => ⟨ready, lent, wire, t, entry, addrs, run, here, is_, send, size, wrote, rfl, sameIp, emitted,
         gone⟩⟩

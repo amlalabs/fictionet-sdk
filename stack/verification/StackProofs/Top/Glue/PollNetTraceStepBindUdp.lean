@@ -361,7 +361,8 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
     (bootstraps : UdpBootstrapsKept model.accepted accepted)
     (udp : PublicUdpReached p { before.sockets with udp := next } { model with udp := history, accepted := accepted })
     (terminal : ∀ {past}, UdpEndsRead model.accepted model.ended past →
-      UdpEndsRead accepted model.ended (past ++ items.map PublicUdpHistoryItem.layerEvent)) :
+      UdpEndsRead accepted model.ended (past ++ items.map PublicUdpHistoryItem.layerEvent))
+    (sizes : udpSizes next.udp = udpSizes before.sockets.udp.udp) :
     call.Valid p model { model with udp := history, accepted } (udpRanSeen run items) ∧
       PublicReached p (before.withUdp next) { model with udp := history, accepted } := by
   have grows : model.accepted.map (·.accepted) <+: accepted.map (·.accepted) := by
@@ -373,7 +374,7 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, noDevice, read, over⟩ :=
     udpRan_seen_others (p := p) run items
   refine ⟨.stepless ?_ (noDevice ▸ deviceCall) ipCall rfl rfl rfl grows ?_ ?_ ?_ ?_,
-    ⟨{ reached.lower with }, reached.tcp, udp, ?_, reached.synced⟩⟩
+    ⟨{ reached.lower with }, reached.tcp, udp, ?_, reached.synced.imp_left (·.withUdp sizes)⟩⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> try exact bootstraps
     all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
@@ -481,6 +482,7 @@ theorem PublicCall.bindUdp_steps {p : PublicProfile} {before : p.State} {model :
     have slotReport : final.send_error = before.sockets.udp.udp.send_error ∧
         final.send_error_at = before.sockets.udp.udp.send_error_at := by
       rw [(bind_at_frame rows layer).fields]; exact ⟨rfl, rfl⟩
+    have sizes : udpSizes final = udpSizes before.sockets.udp.udp := by rw [(bind_at_frame rows layer).fields]
     obtain ⟨owing, ledger, owed⟩ := reached.udp.ledger
     have host := selectedBindItems_host slot req result out
     have quiet := selectedBindItems_quiet slot req result out
@@ -500,7 +502,7 @@ theorem PublicCall.bindUdp_steps {p : PublicProfile} {before : p.State} {model :
         (accepted := model.accepted) rfl rfl (.refl _)
         ⟨rows'.carrier table aligned'.source_positions, ⟨q', tagged, advanced, aligned'⟩,
           ⟨owing, ledger, owed.kept slotReport⟩, rooms⟩
-        (fun ended => ended.quiet quietItems)
+        (fun ended => ended.quiet quietItems) sizes
       exact .made ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res, reply, rfl, rfl⟩ valid there
     | Bound port =>
       let recheck : PublicSourceEntry → PublicSourceEntry := .onRow slot (·.rechecked cfg.s4 cfg.s6 cfg.addrs)
@@ -516,7 +518,7 @@ theorem PublicCall.bindUdp_steps {p : PublicProfile} {before : p.State} {model :
       obtain ⟨valid, there⟩ := public_bind_valid reached call rfl rfl host (history := history) (accepted := accepted)
         rfl rfl (.mapSource _ ((KeepsBootstraps.rechecked _ _ _).onRow slot))
         ⟨rows'.carrier table positions, ⟨q', tagged, advanced, ordinal⟩, ⟨owing, ledger', owed'⟩, rooms⟩
-        (fun terminal => (frame terminal).2.2.2.2.2.1)
+        (fun terminal => (frame terminal).2.2.2.2.2.1) sizes
       exact .made ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res, reply, rfl, rfl⟩ valid there
 
 #print axioms PublicCall.bindUdp_steps

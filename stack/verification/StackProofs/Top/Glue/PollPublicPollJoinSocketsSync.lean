@@ -50,20 +50,23 @@ theorem PublicUdpAt.synced {s : p.Iface} {ss ss' : p.Sockets} {h : List PublicUd
     {ends : List (Nat × UdpOutcome)} {owing : Option Nat} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)}
     (at_ : PublicUdpAt m ss.udp.udp h next log accepted ends owing q tagged) (sources : StackUdpSourcesValid s.stack)
+    (sizes : PayloadsAt m.base.mtu.val s.stack.sizes)
     (run : iface.InterfaceOf.sync_sockets_slow p.tcp p.udp s ss = ok ss') :
     ∃ run last log' accepted' ends' owing' q' tagged',
       PublicUdpAt m ss'.udp.udp h last log' accepted' ends' owing' q' tagged' ∧ last.ordinary = next.ordinary ++ run ∧
       SlowSyncRun s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max run ∧
-      ∃ added, log' = log ++ added ∧ UdpSilentLog added := by
+      (∃ added, log' = log ++ added ∧ UdpSilentLog added) ∧ udpSizes ss'.udp.udp = s.stack.sizes := by
   obtain ⟨⟨_, _, _, _, _, _, _, _, table, cleared⟩, state⟩ :=
     at_.state.sync_sockets_slow p.storage.udpLayer p.storage.setAddresses sources run
   obtain ⟨crossing, looks⟩ := rechecks_pass_nothing (udpSyncLive s.stack) next.entries at_.crossing
   exact ⟨_, _, _, _, _, _, _, _, at_.silent _ (fun e => ⟨e.rechecked_occ _ _ _, e.rechecked_pos _ _ _⟩)
     (.rechecked _ _ _) crossing
     ⟨publicSourceSyncRechecks_model .., publicSourceSyncRechecks_sends .., looks⟩
-    ⟨by rw [cleared.fields, table.fields], by rw [cleared.fields, table.fields]⟩ state, rfl, rfl, _, rfl,
-    ⟨publicSourceSyncRechecks_sends .., publicSourceSyncRechecks_model ..,
-      fun _ => (rechecks_pass_nothing _ next.entries .nil).1⟩⟩
+    ⟨by rw [cleared.fields, table.fields], by rw [cleared.fields, table.fields]⟩ state
+    fun _ last => by cases Option.some.inj last; exact sizes, rfl, rfl, ⟨_, rfl,
+    publicSourceSyncRechecks_sends .., publicSourceSyncRechecks_model ..,
+      fun _ => (rechecks_pass_nothing _ next.entries .nil).1⟩, state.sizes.trans (by
+        rw [List.filterMap_append, List.getLast?_append]; rfl)⟩
 
 #print axioms PublicUdpAt.synced
 

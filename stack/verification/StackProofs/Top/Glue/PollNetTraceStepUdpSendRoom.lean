@@ -48,7 +48,7 @@ theorem PublicCall.udpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
   exact .udpRan (run := []) (items := []) rfl reached rfl (fun _ here => nomatch here)
     (call.occupied p.storage.udpLayer.rows reached.udp.carrier.table minted)
     (call.rooms_made p.storage.udpEntries (fun i row read => (reached.udpRowsPlain i row read).1) reached.udp.rooms)
-    (by rw [(call.filled length).fields]; exact ⟨rfl, rfl⟩)
+    (by rw [(call.filled length).fields]; exact ⟨rfl, rfl, rfl⟩)
     fun q tagged st => ⟨q, by simpa using st.filled p.storage.udpLayer (call.filled length)⟩
 
 #print axioms PublicCall.udpSendRoom_steps

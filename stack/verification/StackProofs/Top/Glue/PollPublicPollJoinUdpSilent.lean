@@ -26,16 +26,15 @@ theorem PublicUdpAt.silent {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pub
     (quiet : added.model = [] ∧ added.sends = [] ∧ added.lookups = [])
     (slot : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at)
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
-      m.base.udpRows u' (next.ordinary ++ events) next.log.model q' tagged (next.entries.map f) next.lookups next.refusal) :
+      m.base.udpRows u' (next.ordinary ++ events) next.log.model q' tagged (next.entries.map f) next.lookups next.refusal)
+    (written : SizesWritten m.base.mtu.val events := by exact .none rfl) :
     PublicUdpAt m u' h (next.next events added (next.entries.map f) next.refusal next.lookups) (log ++ added)
       (accepted.map (PublicUdpOrdinalEntry.mapSource f)) ends owing q' tagged := by
   obtain ⟨model, sends, looks⟩ := quiet
   let after := next.next events added (next.entries.map f) next.refusal next.lookups
   have owes := at_.owing.kept slot
   exact {
-    run := by
-      obtain ⟨ordinary, ran⟩ := at_.run
-      exact ⟨ordinary ++ events, by change next.ordinary ++ events = _; rw [ran, List.append_assoc]⟩
+    run := at_.run.more rfl written
     logged := by change next.log ++ added = _; rw [at_.logged, List.append_assoc]
     quiet := by rw [PublicUdpLog.sends_append, at_.quiet, sends]; rfl
     crossing

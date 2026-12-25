@@ -110,10 +110,9 @@ theorem PublicUdpOn.pull_owed {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List 
   obtain ⟨accepted', owing', aligned, ledger, owes, boot₂⟩ := ledger₁.scanned (u := { u with send_error := none })
     (after := after) ⟨rfl, fun _ no => nomatch no⟩ aligned₁ at_.state.body.ordered (fun _ => rfl) scan tags
     rfl rfl sends
-  obtain ⟨ordinary, ran⟩ := at_.run
   refine ⟨after, log ++ added, accepted', ends ++ [(id, .reported why)], owing', q', tagged', {
-    run := ⟨ordinary ++ (publicSourceRecordEvents next.refusal why ++ publicSourceRefillEvents drops), by
-      change next.ordinary ++ _ = _; rw [ran, List.append_assoc]⟩
+    run := at_.run.more rfl (.append (.none (by unfold publicSourceRecordEvents; split <;> rfl))
+      (.none (publicSourceRefillEvents_unset drops)))
     logged := by change next.log ++ added = _; rw [at_.logged, List.append_assoc]
     quiet := by
       simp only [added, PublicUdpLog.sends_append, at_.quiet, readSends, publicSourceLeftLogs_sends, List.append_nil]
