@@ -350,7 +350,7 @@ section DynamicMtuInv
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {receiveBytes : Usize}
+  {config : memory.Config}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
 
 /-- `tcpHostForm.latest` reads only `CallsEv.time`, which is independent of `deviceMtu`. -/
@@ -367,16 +367,17 @@ theorem tcpHostForm_latest_mtu_indep
 deferred, fresh-ISN, and cookie-codec invariants while decoupling live
 `s.device_mtu = curMtu` (`ValidDeviceMtu curMtu`) from any fixed historical MTU. -/
 structure DynamicClockInv (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (receiveBytes : Usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (curMtu : U32) (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : Prop where
   key_eq : s.key = key
   non_decreasing : NonDecreasing l
   arrivals_dated : ArrivalsDated l
-  clock_eq : s.clock.val = (tcpHostForm receiveBytes 0#u32 key (tcpCookieTags cookieKey)).latest l
+  clock_eq : s.clock.val = (tcpHostForm config.receive_bytes 0#u32 key (tcpCookieTags cookieKey)).latest l
   host_time_le : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ s.clock.val
   owed_cap_pos : 0 < ((owedLaw laws).view s.owed).length
   owed_cap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2
+  owed_room : config.resets.val ≤ ((owedLaw laws).view s.owed).length
   owed_len_le : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length
   owed_start_lt : s.owed_start.val < ((owedLaw laws).view s.owed).length
   turn_bound : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n →
@@ -393,23 +394,23 @@ structure DynamicClockInv (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- Embed fixed-MTU `ClockInv` into `DynamicClockInv`. -/
 theorem DynamicClockInv.of_clockInv {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    (c : ClockInv mem laws receiveBytes key cookieKey deviceMtu s l) :
-    DynamicClockInv mem laws receiveBytes key cookieKey deviceMtu s l :=
-  { c with clock_eq := c.clock_eq.trans (tcpHostForm_latest_mtu_indep receiveBytes deviceMtu 0#u32 key _ l) }
+    (c : ClockInv mem laws config key cookieKey deviceMtu s l) :
+    DynamicClockInv mem laws config key cookieKey deviceMtu s l :=
+  { c with clock_eq := c.clock_eq.trans (tcpHostForm_latest_mtu_indep config.receive_bytes deviceMtu 0#u32 key _ l) }
 
 /-- Recover fixed-MTU `ClockInv` from `DynamicClockInv` at `curMtu`. -/
 theorem DynamicClockInv.to_clockInv {curMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    (c : DynamicClockInv mem laws receiveBytes key cookieKey curMtu s l) :
-    ClockInv mem laws receiveBytes key cookieKey curMtu s l :=
-  { c with clock_eq := c.clock_eq.trans (tcpHostForm_latest_mtu_indep receiveBytes 0#u32 curMtu key _ l) }
+    (c : DynamicClockInv mem laws config key cookieKey curMtu s l) :
+    ClockInv mem laws config key cookieKey curMtu s l :=
+  { c with clock_eq := c.clock_eq.trans (tcpHostForm_latest_mtu_indep config.receive_bytes 0#u32 curMtu key _ l) }
 
 /-- `DynamicClockInv` is preserved unconditionally across `Tcp.set_device_mtu`
 for any `ValidDeviceMtu newMtu` (including `oldMtu ≠ newMtu`). -/
 theorem DynamicClockInv.set_device_mtu {oldMtu newMtu : U32} {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)}
-    (c : DynamicClockInv mem laws receiveBytes key cookieKey oldMtu s l)
+    (c : DynamicClockInv mem laws config key cookieKey oldMtu s l)
     (hValid : ValidDeviceMtu newMtu) (run : Tcp.set_device_mtu mem s newMtu = ok s') :
-    DynamicClockInv mem laws receiveBytes key cookieKey newMtu s' l := by
+    DynamicClockInv mem laws config key cookieKey newMtu s' l := by
   rw [tcp_set_device_mtu_eq] at run; subst run
   exact { c with device_mtu_eq := rfl, device_mtu_range := hValid }
 
@@ -486,7 +487,7 @@ theorem DynamicMtuOpenRelWithSettle.to_fixed_of_same_mtu {lastLogMtu curMtu : U3
 theorem DynamicMtuOpenRelWithSettle.to_dynamicClockInv {lastLogMtu curMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {dynLog : List TcpDynamicMtuEv} {h : List LayerEvSettle}
     (rel : DynamicMtuOpenRelWithSettle mem laws config key cookieKey lastLogMtu curMtu s dynLog h) :
-    DynamicClockInv mem laws config.receive_bytes key cookieKey curMtu s
+    DynamicClockInv mem laws config key cookieKey curMtu s
       (project (projectDynamicMtu dynLog)) := by
   obtain ⟨_, _, topInv, _⟩ := rel.priorBase
   have hBack : Tcp.set_device_mtu mem { s with device_mtu := lastLogMtu } curMtu = ok s :=

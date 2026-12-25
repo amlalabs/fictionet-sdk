@@ -39,7 +39,8 @@ pub enum PollResult {
 /// What a poll of one received frame did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PollIngressSingleResult {
-    /// No frame was received.
+    /// No frame was received. If a socket changed, the next poll that takes
+    /// a frame, or else the next `poll` or `poll_egress`, says so.
     None,
     /// A frame was taken; no socket changed.
     PacketProcessed,

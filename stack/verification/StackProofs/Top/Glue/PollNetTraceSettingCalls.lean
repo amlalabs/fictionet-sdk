@@ -25,12 +25,13 @@ layer the call left (`owed`).
 `learnNeighbour4` (the pair in Link's log, or nothing where the call changed no row; on Ethernet time passes in
 Link's log first), `setIpAddrs` (a refused list or a refused configuration logs nothing; an accepted one logs IP's
 one commit and, in Link's log, one event for each call the native loops made on Link, `ConfigurationAdds`) and
-`syncSockets` (nothing when the sockets hold the stack's generation, else what one slow sync logs, `SlowSyncRun`).
+`syncSockets` (nothing when the sockets hold the stack's generation, else what one slow sync logs, `SlowSyncRun`, with
+nothing past UDP's sides, `UdpSilentLog`).
 
 NOT FIXED: which ARP entries are dropped as time passes in Link's log (`learnNeighbour4` and `setIpAddrs` on
-Ethernet), what Link's rules say an IPv6 request leaves (`setIpAddrs`), and, of a slow sync, the reports UDP hands
-up and the model after it, but for the logs of Link, IP and TCP. So the step is one (`SettingOf.unique`) for the
-other seven only (`oneSetting`).
+Ethernet), what Link's rules say an IPv6 request leaves (`setIpAddrs`), and, of a slow sync, which sources
+UDP checks and the model after it, but for the logs of Link, IP and TCP. So the step is one
+(`SettingOf.unique`) for the other seven only (`oneSetting`).
 
 For every call not named above it is `False`. -/
 

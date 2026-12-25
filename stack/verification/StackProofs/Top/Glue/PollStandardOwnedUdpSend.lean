@@ -107,7 +107,7 @@ private theorem mutable_row (s : OwnedUdp) (row : Row)
 private def afterSend (s : OwnedUdp) (row : Row) (entry : sockets.UdpEntry) (q : TxQueue) : OwnedUdp :=
   let rows := alloc.vec.Vec.mk (s.udp.rows.slice.set_opt 0#usize (some { row with tx := q }))
   let t := alloc.vec.Vec.mk (s.entries.slice.set_opt 0#usize
-    (some { entry with pending := { entry.pending with len := core.num.Usize.MAX, bootstrap := false } }))
+    (some { entry with pending := { entry.pending with len := core.num.Usize.MAX } }))
   { s with udp := { s.udp with rows }, entries := t }
 
 private theorem send_slice_first (s : OwnedUdp) (h : sockets.UdpHandle) (row : Row)
@@ -129,7 +129,7 @@ private theorem send_slice_first (s : OwnedUdp) (h : sockets.UdpHandle) (row : R
   exact udpSockets_send_slice_of_push (es := s.entries.slice) (entriesBack := alloc.vec.Vec.mk) handle rfl entryRead
     (.of_not_do mode (rowsLawful_row_of_row_mut (vecUdpStorageLaws .Off).rows mutRow)
       ((udpEndsFrom_every (asked := ⟨⟨.V4 ip, toPort⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩) loc ⟨rfl, ordinary⟩).trans ends)
-      (.inr (udpStackHolds_v4_zero hSrc))) mutRow push
+      (by simp) (udpStackHolds_v4_zero hSrc)) mutRow push
 
 /-- Call public `send_slice` through the owned socket set's mutable UDP view. -/
 def ownedUdpSend (ss : AppVecSockets) {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) (h : sockets.UdpHandle) (data : Slice U8)
@@ -218,9 +218,9 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
     apply congrArg alloc.vec.Vec.mk
     apply Slice.ext
     change (s₄.udp.entries.slice.set_opt 0#usize
-      (some { e with pending := { e.pending with len := core.num.Usize.MAX, bootstrap := false } })).val =
+      (some { e with pending := { e.pending with len := core.num.Usize.MAX } })).val =
       s₂.udp.entries.slice.val
-    have noPlace : { e.pending with len := core.num.Usize.MAX, bootstrap := false } = e.pending := by
+    have noPlace : { e.pending with len := core.num.Usize.MAX } = e.pending := by
       unfold e sockets.UdpEntry.EMPTY sockets.udp.Pending.NONE
       rfl
     rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some, entries, pair.entries, noPlace]

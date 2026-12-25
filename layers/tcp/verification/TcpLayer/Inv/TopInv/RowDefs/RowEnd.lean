@@ -26,7 +26,7 @@ namespace TcpLayerTopInv
 /-- The application gave the connection of `inc` up (`Entry.discards`). -/
 def gaveUp (inc : Inc Msg) : Bool := (entries inc.log).any Entry.discards
 
-private theorem mem_prefixes_split {α : Type} (before after : List α) (e : α) :
+theorem mem_prefixes_split {α : Type} (before after : List α) (e : α) :
     (before, e) ∈ prefixes (before ++ e :: after) := by
   unfold prefixes
   rw [prefixesAux_append]
@@ -175,6 +175,7 @@ theorem RowEndOk.of_bytes (old : RowEndOk lwB row inc)
             cases h : row.incarnation.ended with
             | none => rw [h] at why; exact fun noFin => why (fin.symm.trans noFin)
             | some e => rw [h] at why; exact why
+          reset := by rw [ended]; exact keeps.reset
           told := by rw [ended]; exact keeps.told
           after_end := keeps.after_end }
     · rw [len, ended]
@@ -362,6 +363,8 @@ theorem RowEnd.of_closing {init' : List (Inc Msg)} {es : List (Entry Msg)}
       | some e => ∃ e', endError e = some e' ∧ endsWith inc'.agreed inc'.proto e' = true
       | none => row'.recv.fin = false → ∀ e, e.isEnd = true →
           endsWith inc'.agreed inc'.proto e = false)
+    (reset : row'.incarnation.ended = some .ConnectionReset →
+      (sndState inc'.agreed inc'.proto).synAcked = true)
     (notBack : nextStart inc'.toConn ≠ .listen) (numbered : row'.generation ≠ 0#u64)
     (start : inc'.start = inc.start := by rfl) :
     RowEnd lwB row' (init' ++ [inc']) := by
@@ -383,6 +386,7 @@ theorem RowEnd.of_closing {init' : List (Inc Msg)} {es : List (Entry Msg)}
         bytes := by rw [same.peer, same.accepted, same.given, buffer]; exact held.2.1
         fin := by rw [same.fin]; exact held.2.2.trans fin.symm
         why := why
+        reset := reset
         told := fun t d e listed isEnd => by rw [untold t d e listed] at isEnd; cases isEnd
         after_end := fun front rest split =>
           after_end_of_last (log.symm.trans split)
@@ -451,6 +455,7 @@ theorem RowEnd.of_closed_refused {init init' : List (Inc Msg)} {t : Nat} {c : Us
       bytes := by rw [proto, agreed, given]; exact keeps.bytes
       fin := by rw [proto, agreed]; exact keeps.fin
       why := by rw [proto, agreed]; exact keeps.why
+      reset := by rw [proto, agreed]; exact keeps.reset
       told := by
         intro t' d e listed isEnd
         rw [log, List.mem_append, List.mem_singleton] at listed
@@ -511,6 +516,7 @@ theorem RowEnd.of_closed_read {init init' : List (Inc Msg)} {t : Nat} {d : Bytes
           cases h : row.incarnation.ended with
           | none => rw [h] at why; exact fun noFin => why (fin.symm.trans noFin)
           | some e => rw [h] at why; exact why
+        reset := by rw [proto, agreed, ended]; exact keeps.reset
         told := by
           intro t' d' e listed isEnd
           rw [log, List.mem_append, List.mem_singleton] at listed

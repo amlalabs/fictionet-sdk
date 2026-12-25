@@ -52,17 +52,11 @@ theorem agree_same_waiter {row next : conn.Conn B E} {mss : Option U16}
 theorem agree_waiter {row next : conn.Conn B E} {mss : Option U16}
     {scaling : Option U8} {stamps : Option (U32 × U32)}
     {sack : fictionet_proto_tcp.segment.Permitted} {shift : U8}
-    (run : arrive.Conn.agree iR iM eR eM row mss scaling stamps sack shift = ok next) :
-    Keeps next row := by
+    (run : arrive.Conn.agree iR iM eR eM row mss scaling stamps sack shift = ok next)
+    (opening : row.incarnation.state = .SynSent) : Keeps next row := by
   match agree_to_run iR iM eR eM run with
   | .agreed (refresh_ok := refresh) .. =>
-    have kept := refresh_cold_mask_waiter refresh
-    exact kept
-
-theorem offer_syn_window_waiter {row next : conn.Conn B E}
-    (run : arrive.Conn.offer_syn_window iR iM eR eM row = ok next) : Keeps next row := by
-  cases (offer_syn_window_effect iR iM eR eM row next).mp run
-  keeps_row
+    exact (refresh_cold_mask_waiter refresh).trans (Keeps.of_opening rfl rfl rfl (.inl opening))
 
 theorem offer_syn_window_same_waiter {row next : conn.Conn B E}
     (run : arrive.Conn.offer_syn_window iR iM eR eM row = ok next) : waiter next = waiter row := by
@@ -93,7 +87,8 @@ theorem accept_syn_with_mtu_waiter {row next : conn.Conn B E} {mss : Option U16}
     (run : user.Conn.accept_syn_with_mtu iR iM eR eM row mss scaling sack seg ends now mtu = ok next)
     (listening : row.incarnation.state = .Listen) : Keeps next row := by
   obtain ⟨same, opened⟩ := accept_syn_with_mtu_same_waiter run
-  refine .of_unshut same (by rw [opened]; nofun) (fun over => ?_) fun now => nomatch opened.symm.trans now
+  refine .of_unshut same (by rw [opened]; nofun) (fun over => ?_) (fun past => past.2.1 listening)
+    fun now => nomatch opened.symm.trans now
   rcases over with closed | past
   · rw [listening] at closed; cases closed
   · exact past.1 listening
@@ -102,7 +97,7 @@ theorem reset_waiter {row next : conn.Conn B E}
     (run : arrive.Conn.reset iR iM eR eM row = ok next) : Keeps next row := by
   cases (TcpLayerReset.reset_effect iR iM eR eM row next).mp run with
   | listen state returns back refresh =>
-    have old := passive_back_to_listen_waiter back returns (by rw [state]; nofun)
+    have old := passive_back_to_listen_waiter back returns (.inr state)
     exact (refresh_cold_mask_waiter refresh).trans old
   | close _ _ closed _ _ _ refresh =>
     rw [close_row_eq] at closed

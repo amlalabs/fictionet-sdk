@@ -58,7 +58,7 @@ theorem settingsAsked (c : CallRan codeOffsets s n call m next seen entries call
   joined :=
     joined c.stood.with_.reached
       (by rw [native_ip_mtu c.stood.with_.reached, ← c.stood.with_.holds.ip]; exact c.stood.settings.ipMtu)
-      c.stood.settings.held.groups c.stood.settings.groups c.low c.ran.shown items
+      c.stood.with_.settings.groups c.stood.settings.groups c.low c.ran.shown items
   commits := commits_asked c.stood.with_.reached c.saw c.ran.shown
   anyIp := (onlyAsked c.low c.ran.shown items).anyIp
   timeout := (onlyAsked c.low c.ran.shown items).timeout
@@ -95,7 +95,7 @@ theorem polled (c : CallRan codeOffsets s n call m next seen entries calls items
 theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (hold : RecordsHold codeOffsets s (r.and (recordsSeen seen items))) (what : Reading) (said : step.call = .reads what) :
     ReadsTrue codeOffsets s (r.and (recordsSeen seen items)) g step what := by
-  have setting : SettingReadsTrue codeOffsets s g step := c.stood.settings.held.readsTrue c.ran.shown
+  have setting : SettingReadsTrue codeOffsets s g step := c.stood.with_.settings.readsTrue c.ran.shown
   have context := contextReadsTrue codeOffsets (s := s) c.stood.with_.reached c.stood.with_.holds.medium
     c.stood.with_.holds.mtu
     call c.ran.shown
@@ -122,8 +122,8 @@ theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items 
 theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (hold : RecordsHold codeOffsets s (r.and (recordsSeen seen items))) :
     CallShows codeOffsets s g r (recordsSeen seen items) step (CallRan.tcpNow g step) where
-  frames := run_frames c.ordered c.stood.settings.held.limit c.ran items
-  carried := run_carried c.stood.with_.reached c.ordered c.there c.stood.medium c.stood.settings.held.limit c.ran items
+  frames := run_frames c.ordered c.stood.with_.settings.limit c.ran items
+  carried := run_carried c.stood.with_.reached c.ordered c.there c.stood.medium c.stood.with_.settings.limit c.ran items
   link := c.linkOnClock
   ip := c.ipOnClock
   tcp := c.tcpOnClock
@@ -131,16 +131,16 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
     have bound := StackAcceptJoin.asked c.stood.with_.reached c.ran
     rw [← c.stood.with_.holds.medium, ← c.stood.with_.holds.mtu] at bound
     exact bound
-  cause := refused_cause c.stood.with_ c.stood.sizes c.stood.cause c.ran
-  arp := arp_shown c.stood.with_.reached c.saw c.ordered c.there c.stood.medium c.stood.settings.held.limit c.ran items
+  cause := refused_cause c.stood.with_ c.stood.cause c.ran
+  arp := arp_shown c.stood.with_.reached c.saw c.ordered c.there c.stood.medium c.stood.with_.settings.limit c.ran items
   sources := by
-    rw [c.stood.settings.held.anyIp, c.ran.shown.addressing_eq]
+    rw [c.stood.with_.settings.anyIp, c.ran.shown.addressing_eq]
     exact sources_shown c.stood.with_.reached c.ordered.valid c.there c.low c.stood.ipHeld c.stood.with_.records.udpLog
       c.records.udpLog
   stale := c.stood.stale.not_sent c.stood.with_.reached c.ordered.valid c.saw
   messages := messages_answered c.ordered c.ran fun ip idle whole =>
     c.stood.messages.rested c.stood.with_.reached c.stood.with_.program c.stood.with_.holds c.stood.with_.table.ready
-      c.stood.settings.held.given c.stood.with_.names ip idle whole
+      c.stood.with_.settings.given c.stood.with_.names ip idle whole
   stations := c.stationsRight
   clock := clocked_of_stands c.stood.with_.standsAt call c.ran.shown
   tcpClock := tcpClock g step

@@ -127,7 +127,7 @@ theorem udpCheckSources_no_late {mem : memory.Memory UM U P Rows Addr} (storage 
     UdpNoLate mem u' ∧ UdpQueuesPlain mem u' ∧
       ∀ i k m, UdpQueuedAt mem u i k m → ∃ m', UdpQueuedAt mem u' i k m' ∧
         QueueRechecked u'.source4 u'.source6 a m m' := by
-  have aged := udpCheckSources_aged storage ran
+  have aged := (udpCheckSources_aged storage ran).rows
   have each : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok (some row) →
       ∀ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
         row.tx es met pay → u'.addresses = u.addresses ∧ ∃ row' es' met',
@@ -188,9 +188,9 @@ theorem udpSyncSlow_no_late {tcp : sockets.TcpMemory TM TE B G C O} {udp : socke
     · unfold sockets.udp.UdpSockets.unblock_cold at unblocked
       obtain ⟨_, cleared, unblocked⟩ := Library.bind_ok_inv unblocked
       cases Library.ok_inj unblocked
-      exact udpUnblocked_aged storage cleared
+      exact (udpUnblocked_aged storage cleared).rows
     · cases Library.ok_inj unblocked; exact .refl _
-  refine ⟨?_, plain.aged storage.rows ((udpCheckSources_aged storage sync.checks).trans opened)⟩
+  refine ⟨?_, plain.aged storage.rows ((udpCheckSources_aged storage sync.checks).rows.trans opened)⟩
   have stored : UdpQueuesPlain (memOf udp) (syncedUdp cfg before.udp.udp addresses) := plain
   obtain ⟨a, reads⟩ := lists addresses
   have none_ := (udpCheckSources_no_late storage stored reads sync.checks).1

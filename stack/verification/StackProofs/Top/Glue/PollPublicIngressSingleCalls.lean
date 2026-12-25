@@ -38,6 +38,8 @@ inductive IngressSingleCall where
   | release
   /-- `finish_poll`, at the stack's clock, with its answer. -/
   | finish (changed : Bool)
+  /-- The mark that a socket changed, written for the next poll to tell. -/
+  | keep (changed : Bool)
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
@@ -97,6 +99,8 @@ inductive IngressSingleCall.Ran (driver : device.Device D) (tcp : sockets.TcpMem
       (run : sockets.upper.SocketSet.finish_poll tcp udp s.sockets s.ifaceState.stack.last_now =
         ok (changed, next)) :
       Ran driver tcp udp (.finish changed) s { s with sockets := next }
+  | keep {s : State} {changed : Bool} :
+      Ran driver tcp udp (.keep changed) s { s with sockets := { s.sockets with arrived_changed := changed } }
 
 /-- Native calls one after the other, each from the state the one before returned. -/
 inductive IngressSingleCalls (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)

@@ -219,7 +219,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
   have hrow_rst0 : row.reset = conn.Reset.None := by
     obtain ⟨_, _, _, hrows_ex, _, _, _⟩ := rel.witness
     exact (hrows_ex.rows at_ row hslot).live_no_reset (by rw [hlis]; simp)
-  have ⟨hclk', hhq'⟩ : DynamicClockInv mem laws config.receive_bytes key cookieKey
+  have ⟨hclk', hhq'⟩ : DynamicClockInv mem laws config key cookieKey
       (effectiveMtu initMtu (dynLog ++ [.settle (.base ev)])) s2
       (project (projectDynamicMtu (dynLog ++ [.settle (.base ev)]))) ∧
       HostQueueInv mem laws s2 (project (projectDynamicMtu (dynLog ++ [.settle (.base ev)]))) := by

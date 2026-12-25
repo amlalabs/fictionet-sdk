@@ -35,10 +35,10 @@ theorem NativeUdpRoomCall.room (storage : UdpStorageLaws (memOf udp)) (entriesLa
     {capacity : Usize} (table : UdpSocketOccupiedTable udp before.sockets.udp capacity) {handle : sockets.UdpHandle}
     (named : handle.tag ≠ 0#u64) {slot : Usize} {row : Socket U P} {pending : sockets.udp.Pending} {written : Slice U8}
     (live : UdpRoomLive udp before.sockets.udp handle slot row pending written) :
-    (¬ call.Ends handle pending → (∀ w, ¬ call.Gives handle w) →
+    (¬ call.Ends handle → (∀ w, ¬ call.Gives handle w) →
       ∃ next, UdpRowAged (memOf udp) row next ∧
         UdpRoomLive udp after.sockets.udp handle slot next pending written) ∧
-    (call.Ends handle pending → UdpRoomOver udp after.sockets.udp handle) := by
+    (call.Ends handle → UdpRoomOver udp after.sockets.udp handle) := by
   obtain ⟨stays, ended⟩ := (call.effect storage entriesLaw minted table).room table named live
   exact ⟨fun no none_ => stays no fun h => h.elim none_, ended⟩
 
@@ -79,7 +79,7 @@ theorem NativeUdpRoomCall.given (storage : UdpStorageLaws (memOf udp)) (entriesL
         have now : udpTxPlace (memOf udp) tx len = ok (some place) := (filled.place len).trans placed
         obtain ⟨fits, inside⟩ := filled.inside view'.hpay
         rw [size] at fits inside
-        exact ⟨slot, { row with tx := tx }, ⟨to_, place, len, udpFromZero check⟩,
+        exact ⟨slot, { row with tx := tx }, ⟨to_, place, len⟩,
           ⟨⟨_, entries.selects selected rfl, rfl⟩, count, size, rows.wrote, ⟨pay', view'.hpay, fits, inside⟩⟩,
           (udpSplitEnds_source (udpSendEnds_taken found)).1, tx, es, met, pay', view', now, .refl _⟩
 
@@ -116,10 +116,10 @@ inductive UdpRoomLedger (handle : sockets.UdpHandle) {start : State} :
   | kept {middle last : State} {calls : NativeUdpRoomCalls driver tcp udp start middle}
       {call : NativeUdpRoomCall driver tcp udp middle last} {slot pending written}
       (ledger : UdpRoomLedger handle calls (some (slot, pending, written))) (none_ : ∀ w, ¬ call.Gives handle w)
-      (keeps : ¬ call.Ends handle pending) : UdpRoomLedger handle (calls.step call) (some (slot, pending, written))
+      (keeps : ¬ call.Ends handle) : UdpRoomLedger handle (calls.step call) (some (slot, pending, written))
   | ended {middle last : State} {calls : NativeUdpRoomCalls driver tcp udp start middle}
       {call : NativeUdpRoomCall driver tcp udp middle last} {slot pending written}
-      (ledger : UdpRoomLedger handle calls (some (slot, pending, written))) (ends : call.Ends handle pending) :
+      (ledger : UdpRoomLedger handle calls (some (slot, pending, written))) (ends : call.Ends handle) :
       UdpRoomLedger handle (calls.step call) none
   | still {middle last : State} {calls : NativeUdpRoomCalls driver tcp udp start middle}
       {call : NativeUdpRoomCall driver tcp udp middle last} (ledger : UdpRoomLedger handle calls none)
@@ -162,7 +162,7 @@ theorem udp_room_ledger (storage : UdpStorageLaws (memOf udp)) (entriesLaw : Ent
         obtain ⟨slot, pending, written⟩ := loan
         obtain ⟨row, live⟩ := holds
         obtain ⟨stays, ended⟩ := call.room storage entriesLaw minted.2 before_ named live
-        by_cases ends : call.Ends handle pending
+        by_cases ends : call.Ends handle
         · exact ⟨none, .ended ledger ends, ended ends⟩
         · obtain ⟨next, _, live'⟩ := stays ends none_
           exact ⟨some (slot, pending, written), .kept ledger none_ ends, next, live'⟩

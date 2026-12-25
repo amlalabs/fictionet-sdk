@@ -22,7 +22,8 @@ private theorem named_cons {e : CallsEv Message} {rest : List (CallsEv Message)}
 
 /-! ## Resets -/
 
-private theorem mem_of_erased {nm : Nat} {p : Nat × QueuedReply} {held : List (Nat × QueuedReply)}
+/-- Taking a reset out leaves only what was there. -/
+theorem mem_of_erased {nm : Nat} {p : Nat × QueuedReply} {held : List (Nat × QueuedReply)}
     (member : p ∈ eraseFirstAbort nm held) : p ∈ held := by
   induction held with
   | nil => cases member

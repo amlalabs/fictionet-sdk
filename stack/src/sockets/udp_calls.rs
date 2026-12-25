@@ -5,7 +5,7 @@ use fictionet_core::Address;
 use fictionet_core::layer::Rows;
 use fictionet_interface_datagrams::DfMode;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRefusal, BindRequest};
-use fictionet_layer_udp::{Entry, Meta, SourceCheck};
+use fictionet_layer_udp::{Entry, Meta, SourceCheck, bootstrap_send};
 
 use super::udp::{
     BindError, Pending, UdpError, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError,
@@ -226,8 +226,9 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     /// `len` octets to `to` from the socket at `at`, in mode `df_mode`, is
     /// queued with now (`ends_of`, under the limits now in force). A
     /// source the host does not hold now, or one left to a host with no
-    /// address of its family now, is refused (`unheld`). A send that names
-    /// no source goes from the one chosen here (`sourced`).
+    /// address of its family now, is refused (`unheld`), and so is 0.0.0.0
+    /// to any address but the limited broadcast one (`bootstrap_send`). A
+    /// send that names no source goes from the one chosen here (`sourced`).
     fn ends_now<const R: usize, const MB: usize>(
         &self,
         stack: &Stack<R, MB>,
@@ -242,7 +243,12 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         };
         let to = sourced(stack, row.address, to);
         let (local, remote, source) = ends_of(row, &to, len, limits)?;
-        if !matches!(source, SourceCheck::Unspecified) && unheld(stack, &local) {
+        let refused = if matches!(source, SourceCheck::Unspecified) {
+            !bootstrap_send(row.bootstrap, &local, &remote)
+        } else {
+            unheld(stack, &local)
+        };
+        if refused {
             return Err(UdpSendError::Unaddressable);
         }
         Ok((local, remote, source))
@@ -276,7 +282,6 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             Some(e) => {
                 // The place `send_room` gave, if any, is given up.
                 e.pending.len = usize::MAX;
-                e.pending.bootstrap = false;
                 (e.hop_limit, e.df_mode)
             }
             None => return Err(UdpSendError::InvalidHandle),
@@ -322,10 +327,10 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             Some(e) => e.df_mode,
             None => return Err(UdpSendError::InvalidHandle),
         };
-        let source = match self.ends_now(stack, at, df_mode, to, len) {
-            Ok((_, _, source)) => source,
-            Err(e) => return Err(e),
-        };
+        // `?` has no translation in a function that lends a place.
+        if let Err(e) = self.ends_now(stack, at, df_mode, to, len) {
+            return Err(e);
+        }
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
@@ -337,7 +342,6 @@ impl<UM: UdpMemory> UdpSockets<UM> {
                 to: *to,
                 place,
                 len,
-                bootstrap: matches!(source, SourceCheck::Unspecified),
             };
         }
         let end = place + len;
@@ -346,8 +350,8 @@ impl<UM: UdpMemory> UdpSockets<UM> {
 
     /// Queues the datagram [`Self::send_room`] last placed, which the
     /// caller wrote, as [`Self::send_slice`] queues it now: the host's
-    /// addresses, the path's MTU or the socket's mode may have changed
-    /// since the place was given.
+    /// addresses, the path's MTU, the socket's mode or its bootstrap
+    /// permission may have changed since the place was given.
     ///
     /// # Errors
     ///

@@ -4,10 +4,7 @@ import TcpLayer.Effect.Arrive.OpenWithWaiter
 import TcpLayer.Top.Join.ResolutionTakeGeneral
 import TcpLayer.Top.Join.ResolutionTakePredicted
 import TcpLayer.Top.Join.ResolutionReport
-import TcpLayer.Effect.Tcp.File
-import TcpLayer.Effect.Tcp.Take
-import TcpLayer.Effect.Tcp.TakeUnfiled
-import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Top.Join.SegmentRoute
 import TcpLayer.Effect.Tcp.TakesArrive
 
 /-! Keep the row waiters through TCP's typed arrival entry, including header
@@ -23,124 +20,19 @@ namespace TcpLayerTopJoin
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {origin : Tcp M Bf Rn Rw Ow}
 
-section segment
-
-variable {before after : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
-  {bytes : Slice U8} {syns : Syns} {now : U64} {out : Arrived}
-
--- Both prediction callers read the same five header words, perform three
--- shifts and compute the header length before choosing a connection slot.
-set_option hygiene false in
-local macro "read_prediction_header" : tactic => `(tactic| (
-  simp only [lift, bind_ok] at run
-  iterate 9 (obtain ⟨_, _, run⟩ := Library.bind_ok_inv run)))
-
-include laws in
-private theorem RowsKept.of_take_unfiled (takeRow : ArriveRowKeepsWaiter mem)
-    (held : RowsKept mem origin before)
-    (run : Tcp.take_unfiled mem before network bytes syns now = ok (out, after)) :
-    RowsKept mem origin after := by
-  rw [TcpEffect.Tcp.take_unfiled_eq] at run
-  read_prediction_header
-  obtain ⟨slot, _, run⟩ := Library.bind_ok_inv run
-  cases slot with
-  | none => exact held.of_take_general_looked (laws := laws) takeRow run
-  | some i =>
-    obtain ⟨⟨predicted, next⟩, read, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    have kept := held.of_take_predicted (laws := laws) read
-    cases predicted with
-    | none => exact kept.of_take_general_looked (laws := laws) takeRow run
-    | some out =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      split at run
-      · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, file, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-        rw [TcpEffect.file_flows_of_run _ _ _ _ file]
-        exact kept.of_same_rows rfl
-      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-        exact kept
-
-include laws in
-private theorem RowsKept.of_take (takeRow : ArriveRowKeepsWaiter mem)
-    (held : RowsKept mem origin before)
-    (run : Tcp.take mem before network bytes syns now = ok (out, after)) :
-    RowsKept mem origin after := by
-  rw [TcpEffect.Tcp.take_eq] at run
-  obtain ⟨⟨_, clocked⟩, clock, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  have clockedWaiters := held.of_step_clock clock
-  split at run
-  · read_prediction_header
-    split at run
-    · obtain ⟨slot, _, run⟩ := Library.bind_ok_inv run
-      cases slot with
-      | none => exact clockedWaiters.of_take_unfiled (laws := laws) takeRow run
-      | some i =>
-        obtain ⟨⟨predicted, next⟩, read, run⟩ := Library.bind_ok_inv run
-        simp only [uncurry_apply_pair] at run
-        have kept := clockedWaiters.of_take_predicted (laws := laws) read
-        cases predicted with
-        | none => exact kept.of_take_general_looked (laws := laws) takeRow run
-        | some out =>
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-          exact kept
-    · exact clockedWaiters.of_take_general_looked (laws := laws) takeRow run
-  · exact clockedWaiters.of_take_general_looked (laws := laws) takeRow run
-
-include laws in
-private theorem RowsKept.of_take_with_ce (takeRow : ArriveRowKeepsWaiter mem) {ce : Bool}
-    (held : RowsKept mem origin before)
-    (run : Tcp.take_with_ce mem before network bytes syns ce now = ok (out, after)) :
-    RowsKept mem origin after := by
-  rw [TcpLayerTakeWithCe.take_with_ce_eq] at run
-  split at run
-  · exact held.of_take_general_with_mtu (laws := laws) takeRow run
-  · exact held.of_take (laws := laws) takeRow run
-
-include laws in
-private theorem RowsKept.of_take_cookie_ack (takeRow : ArriveRowKeepsWaiter mem)
-    {ce : Bool} {mtu : U32} (held : RowsKept mem origin before)
-    (run : Tcp.take_cookie_ack mem before network bytes syns ce now mtu = ok (out, after)) :
-    RowsKept mem origin after := by
-  rw [TcpEffect.Tcp.take_cookie_ack_eq] at run
-  split at run
-  · exact held.of_take_with_ce (laws := laws) takeRow run
-  · simp only [lift, bind_ok] at run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    split at run
-    · exact held.of_take_with_ce (laws := laws) takeRow run
-    · split at run
-      · exact held.of_take_general_with_mtu (laws := laws) takeRow run
-      · obtain ⟨⟨_, next⟩, take, run⟩ := Library.bind_ok_inv run
-        simp only [uncurry_apply_pair] at run
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-        have clocked : RowsKept mem origin {before with cookie_ack_mtu := mtu} :=
-          held.of_same_rows rfl
-        have kept := clocked.of_take (laws := laws) takeRow take
-        exact kept.of_same_rows rfl
-
 include laws in
 private theorem RowsKept.of_take_with_mtu (takeRow : ArriveRowKeepsWaiter mem)
-    {ce : Bool} {mtu : U32} (held : RowsKept mem origin before)
+    {before after : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {syns : Syns} {ce : Bool} {now : U64} {mtu : U32} {out : Arrived} (held : RowsKept mem origin before)
     (run : Tcp.take_with_mtu mem before network bytes syns ce now mtu = ok (out, after)) :
     RowsKept mem origin after := by
-  rw [TcpEffect.Tcp.take_with_mtu_eq] at run
-  split at run
-  · exact held.of_take_with_ce (laws := laws) takeRow run
-  · dsimp only at run
-    split at run
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      simp only [lift, bind_ok] at run
-      split at run
-      · split at run
-        · exact held.of_take_with_ce (laws := laws) takeRow run
-        · exact held.of_take_cookie_ack (laws := laws) takeRow run
-      · exact held.of_take_general_with_mtu (laws := laws) takeRow run
-    · exact held.of_take_general_with_mtu (laws := laws) takeRow run
-
-end segment
+  cases segmentRoute_of_take laws run with
+  | general start _ run rows =>
+    exact ((held.trans (.of_reads start.1 fun i => .inl (start.2 i))).of_take_general_looked
+      (laws := laws) takeRow run).of_same_rows rows.symm
+  | predicted start _ _ run rows =>
+    exact ((held.trans (.of_reads start.1 fun i => .inl (start.2 i))).of_take_predicted
+      (laws := laws) run).of_same_rows rows.symm
 
 include laws in
 theorem RowsKept.of_arrive_with_row_frame (takeRow : ArriveRowKeepsWaiter mem)
@@ -188,17 +80,19 @@ theorem RowsKept.of_arrive_with_row_frame (takeRow : ArriveRowKeepsWaiter mem)
           obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
           exact held.of_step_clock step
 
+/-- The code of a row keeps the row waiters. -/
+theorem arriveRowKeepsWaiter : ArriveRowKeepsWaiter mem := fun rowRun =>
+  TcpEffect.arrive_row_with_mtu_waiter_of_states
+    (TcpEffect.arrive_syn_sent_waiter_of_text TcpEffect.arrive_text_waiter)
+    TcpEffect.arrive_open_with_waiter rowRun
+
 include laws in
 theorem RowsKept.of_arrive
     {before after : Tcp M Bf Rn Rw Ow} {now : U64} {b answer}
     (held : RowsKept mem origin before)
     (run : (tcpTakes mem).arrive before now b = ok (answer, after)) :
-    RowsKept mem origin after := by
-  apply held.of_arrive_with_row_frame (laws := laws) _ run
-  intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ rowRun
-  exact TcpEffect.arrive_row_with_mtu_waiter_of_states
-    (TcpEffect.arrive_syn_sent_waiter_of_text TcpEffect.arrive_text_waiter)
-    TcpEffect.arrive_open_with_waiter rowRun
+    RowsKept mem origin after :=
+  held.of_arrive_with_row_frame (laws := laws) arriveRowKeepsWaiter run
 
 #print axioms RowsKept.of_arrive
 

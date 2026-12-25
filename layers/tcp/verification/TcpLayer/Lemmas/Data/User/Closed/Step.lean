@@ -71,7 +71,7 @@ theorem closed_dataUser_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hclock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (hclock : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hqueue : HostQueueInv mem laws s l)
     (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
     (pathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
@@ -128,7 +128,7 @@ theorem closed_dataUser_step
     let cs' : Nat → List (Inc Msg) := fun n =>
       if n = tcpNameId nm then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
     r.Allowed (l ++ [ev]) ∧
-    ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev]) ∧
+    ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) ∧
     HostQueueInv mem laws s' (l ++ [ev]) ∧
     HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) ∧
@@ -332,7 +332,7 @@ theorem closed_dataUser_step
         (hother_id_ne i r0 hne) (by simp [cs', hother_id_ne i r0 hne])
         (slotInv_of_invs hclock hqueue hrows hnb hdue hs) clockLe
         (fun h => hrep.trans h) (fun h => hadv.trans h)
-  have hclock' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev]) := by
+  have hclock' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) := by
     refine hclock.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
     · clock_rest

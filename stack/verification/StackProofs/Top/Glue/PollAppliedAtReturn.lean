@@ -16,7 +16,7 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-private theorem routes_clear {R MB : Usize} {timed configured : iface.InterfaceOf R MB}
+theorem routes_clear {R MB : Usize} {timed configured : iface.InterfaceOf R MB}
     (run : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok configured) :
     configured.changed = false := by
   cases pending : timed.changed with

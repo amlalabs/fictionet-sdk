@@ -30,12 +30,6 @@ open Machines Machines.Calls Machines.Storage
 open UdpLayerTop (UdpPullHistoryItem)
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer tcpHostApiWithSettleOn)
 
-private theorem list_set_opt_some {α : Type} (l : List α) (i : Nat) (x : α) :
-    l.set_opt i (some x) = l.set i x := by
-  induction l generalizing i with
-  | nil => simp
-  | cons _ _ ih => cases i <;> simp_all
-
 section TcpIoOps
 
 variable {R MB : Usize}

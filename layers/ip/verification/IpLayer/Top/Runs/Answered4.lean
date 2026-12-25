@@ -97,21 +97,21 @@ theorem takenStep_answers4 {wide cfg : HostConfig} {H : Whole.Hosts} {came : Lis
     exact absurd (answer6_held (c := q.cfg6 wide) accepted.1 accepted.2.1 rfl answer f member).version version
   case reject6 =>
     obtain ⟨⟨_, _, sent, shape⟩ | silent, _⟩ := step
-    · exact absurd (report6_packet shape sent.2 f member).2 version
+    · exact absurd (report6_packet shape sent.2 f member).version version
     · rw [silent.1] at member; cases member
   case handBack6 =>
     obtain ⟨⟨_, _, _, _, _, _, _, sent, shape⟩ | silent, _⟩ := step
-    · exact absurd (report6_packet shape sent f member).2 version
+    · exact absurd (report6_packet shape sent f member).version version
     · rw [silent.1] at member; cases member
   case completeReasmReject6 =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, sent, shape⟩ | silent, _⟩ := step
-    · exact absurd (report6_packet shape sent.2 f member).2 version
+    · exact absurd (report6_packet shape sent.2 f member).version version
     · rw [silent.1] at member; cases member
   case expireReasm6 =>
     obtain ⟨_, _, _, _, _, answer, _⟩ := step
     obtain rfl := Option.mem_toList.mp member
     obtain ⟨_, report, out, x, _, _, sent, rfl, same⟩ := answer
-    exact absurd (report6_packet (owe := some f) same sent f member).2 version
+    exact absurd (report6_packet (owe := some f) same sent f member).version version
   all_goals cases member
 
 /-- Each IPv4 message that an event of a run makes answers a packet that came, or is the error about the datagram

@@ -103,9 +103,13 @@ theorem PublicReached.poll_ingress_single_polled (reached : PublicReached p befo
       exact ⟨((prepare_sockets_bootstrap_tcp_polled rows prepare).trans pulled).trans
         (prepare_sockets_bootstrap_tcp_polled rows again), clock⟩
   cases receive with
-  | empty _ =>
+  | empty _ _ finish _ =>
+    unfold sockets.upper.SocketSet.finish_poll at finish
     dsimp only
-    rw [clock]; exact .polled polled
+    rw [clock]
+    refine .swept ?_ finish
+    exact polled.trans (.of_host rfl rfl rfl (fun _ => .refl _) (fun _ => clock) id
+      fun _ same => ⟨same, .refl _⟩)
   | frame _ _ enter deliver leave _ pull finish _ =>
     have acquired : ∀ {a b : Stack p.R p.MB} {active : Bool}, (if acquiring then Stack.set_acquiring4 a active
         else ok a) = ok b → b.last_now = a.last_now := by

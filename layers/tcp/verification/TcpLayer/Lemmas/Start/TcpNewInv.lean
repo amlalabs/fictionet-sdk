@@ -80,7 +80,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
   let lwB := bufLaw laws
   let lwE := runsLaw laws
   let lwO := owedLaw laws
-  obtain ⟨receive_le, send_le, ⟨cnt, hcnt, hcnt_ge⟩, ⟨os, hos, -, owedNe, owedLe⟩, hbfit, ⟨rows', hreset, rfl⟩⟩ :=
+  obtain ⟨receive_le, send_le, ⟨cnt, hcnt, hcnt_ge⟩, ⟨os, hos, owedRoom, owedNe, owedLe⟩, hbfit, ⟨rows', hreset, rfl⟩⟩ :=
     (TcpEffect.Tcp.new_some _ _ _ _ _).mp start
   obtain ⟨hneed_rows, hneed_rx, hneed_tx, hneed_runs, -, hneed_owed⟩ := layout_spec (TcpEffect.layout_eq config)
   have hcnt_gev : (TcpEffect.layoutOf config).rows.val ≤ cnt.val := hcnt_ge
@@ -93,6 +93,9 @@ theorem tcp_new_inv_keyed_with_planning_flight
   have howed_le : (lwO.view arenas.owed).length ≤ Usize.max / 2 := by
     have : (Slice.len (lwO.view arenas.owed)).val ≤ TcpEffect.maxHalf.val := owedLe
     rwa [Slice.len_val, max_half_spec TcpEffect.max_half_eq] at this
+  have howed_room : config.resets.val ≤ (lwO.view arenas.owed).length := by
+    have : (TcpEffect.layoutOf config).owed.val ≤ (Slice.len (lwO.view arenas.owed)).val := owedRoom
+    rwa [hneed_owed, Slice.len_val] at this
   have hfit_all := buffers_fit_spec lwB lwE hcnt hbfit
   obtain ⟨hcnt', hreset_all⟩ := reset_rows_spec hRows hcnt hreset
   -- Extract per-row facts for every present slot of `s₀`.
@@ -121,6 +124,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
         case host_time_le => exact fun _ hm => by simp [toHostLog] at hm
         case owed_cap_pos => exact howed_pos
         case owed_cap_ok => exact howed_le
+        case owed_room => exact howed_room
         case owed_len_le => dsimp only [ClockFld.holds]; simp
         case owed_start_lt => dsimp only [ClockFld.holds]; simpa using howed_pos
         case turn_bound => exact fun n _ hpos => by simpa using hpos

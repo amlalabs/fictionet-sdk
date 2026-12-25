@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.ProgramOfTcpFrame
 import StackProofs.Top.Accept.NamedLookup
+import StackProofs.Top.Accept.TcpPlacesWritten
 
 /-! # `ProgramOf` over one TCP entry written with its reports changed
 
@@ -73,8 +74,10 @@ theorem ProgramOf.tcp_reports {g'' : Program} (program : ProgramOf o s before g 
   have epoch : next.epoch = before.sockets.tcp.epoch := congrArg (fun t => t.epoch) written.frame
   have clock : next.now = before.sockets.tcp.now := congrArg (fun t => t.now) written.frame
   refine program.frame_tcp rfl (sameTcpRows_of_written written rfl rfl rfl)
+    (TcpLayerTopJoin.HoldersKept.of_rows (congrArg (·.host.rows) written.frame)).heldBut
+    (program.tcpPlaces.written written)
     ⟨same.tcps, same.nm, same.shown, same.udps, same.port, same.bound, same.draft, same.drafted, same.next,
-      same.udpOptions, same.leaving, same.tcpRows, same.udpRows, same.over, same.udpError, same.permitted⟩
+      same.udpOptions, same.leaving, same.tcpRows, same.udpRows, same.over, same.udpError, same.permitted, same.options⟩
     ?_ limit anyIp now addrs given (by rw [tcpNow]; exact congrArg (·.val) clock.symm)
     (by intro polled last; rw [settled] at last; cases last)
   rintro h e' ⟨minted', ⟨es, read, here⟩, tag'⟩
@@ -102,7 +105,8 @@ theorem ProgramOf.tcp_reports {g'' : Program} (program : ProgramOf o s before g 
           options := by rw [same.options]; exact was.options
           room := by
             show (g''.room h).length = if entry.room_epoch = next.epoch then entry.room.val else 0
-            rw [same.room, epoch]; exact was.room }
+            rw [same.room, epoch]; exact was.room
+          dated := fun some_ => (was.dated some_).trans_eq (congrArg (·.val) epoch.symm) }
     · cases here
   · rw [ite_eq_right row] at here
     have ne : h ≠ handle := by rintro rfl; exact row selected.row
@@ -116,7 +120,8 @@ theorem ProgramOf.tcp_reports {g'' : Program} (program : ProgramOf o s before g 
         options := by rw [same.options]; exact was.options
         room := by
           show (g''.room h).length = if e'.room_epoch = next.epoch then e'.room.val else 0
-          rw [same.room, epoch]; exact was.room }
+          rw [same.room, epoch]; exact was.room
+        dated := fun some_ => (was.dated some_).trans_eq (congrArg (·.val) epoch.symm) }
 
 #print axioms ProgramOf.tcp_reports
 

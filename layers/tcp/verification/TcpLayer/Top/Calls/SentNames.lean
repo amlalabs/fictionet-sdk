@@ -42,19 +42,6 @@ private theorem send_of_read {q : TcpHostCall × Slice U8} {nm : Nat} {octets : 
     · cases is
   | _ => rcases is with is | ⟨_, is⟩ <;> cases is
 
-/-- What reads as a call of the program or a refusal of it crossed. -/
-private theorem crossed_of_took {ask : Above} : ∀ (xs done : List LayerEvSettle),
-    .base ask ∈ tookAbove tcpReadingWithSettle done xs →
-      ∃ w, .above w ∈ xs ∧ tcpReadingWithSettle.above [] w = .base ask
-  | [], _, took => nomatch took
-  | x :: xs, _, took => by
-    rcases List.mem_append.mp took with here | later
-    · cases x with
-      | above w => exact ⟨w, List.mem_cons_self .., (List.mem_singleton.mp here).symm⟩
-      | _ => cases here
-    · obtain ⟨w, inside, reads⟩ := crossed_of_took xs _ later
-      exact ⟨w, List.mem_cons_of_mem _ inside, reads⟩
-
 theorem TcpRel.sent_of_step (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs)) (answered : CallsAnswered xs)
     {nm : Nat} (sent : NameSent (project (l ++ es)) nm) :

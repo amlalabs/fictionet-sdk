@@ -3,6 +3,8 @@ import StackProofs.Top.Glue.PollReceiveUpperEffects
 import StackProofs.Top.Glue.PollEntryUdpConfig
 import StackProofs.Top.Glue.PollPublicUdpSplitSendStorage
 import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Top.Glue.SliceEntryWritten
+import UdpLayer.Effect.ArriveAnswer
 
 /-! # The socket set's own calls during a poll keep every UDP reservation
 
@@ -34,16 +36,14 @@ theorem UdpEntryAged.trans {a b c : sockets.UdpEntry} (first : UdpEntryAged a b)
     · exact .inr ⟨named, j, rfl⟩
 
 /-- The same entries, count and set, and rows that aged. -/
-theorem UdpTableAged.of_rows {before after : UdpSocks} (set : after.set = before.set) (count : after.count = before.count)
+theorem UdpTableMoved.of_rows {before after : UdpSocks} (set : after.set = before.set) (count : after.count = before.count)
     (entries : after.entries = before.entries) (rows : UdpRowsAged (memOf udp) before.udp.rows after.udp.rows)
     (sizes : UdpSizesKept before after := by exact ⟨rfl, rfl⟩) :
-    UdpTableAged udp before after :=
+    UdpTableMoved udp before after :=
   ⟨set, count, sizes, fun old read => ⟨old, by rw [entries]; exact read, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩, rows⟩
 
-theorem UdpTableAged.refl (table : UdpSocks) : UdpTableAged udp table table := .of_rows rfl rfl rfl (.refl _)
-
-theorem UdpTableAged.trans {a b c : UdpSocks} (first : UdpTableAged udp a b) (second : UdpTableAged udp b c) :
-    UdpTableAged udp a c := by
+theorem UdpTableMoved.trans {a b c : UdpSocks} (first : UdpTableMoved udp a b) (second : UdpTableMoved udp b c) :
+    UdpTableMoved udp a c := by
   refine ⟨second.set.trans first.set, second.count.trans first.count,
     ⟨second.sizes.1.trans first.sizes.1, second.sizes.2.trans first.sizes.2⟩, fun old read => ?_,
       first.rows.trans second.rows⟩
@@ -54,15 +54,39 @@ theorem UdpTableAged.trans {a b c : UdpSocks} (first : UdpTableAged udp a b) (se
   obtain ⟨e'', h'', aged'⟩ := each' i e' h'
   exact ⟨e'', h'', aged.trans aged'⟩
 
+/-- The same with UDP's state aged. -/
+theorem UdpTableAged.of_rows {before after : UdpSocks} (set : after.set = before.set) (count : after.count = before.count)
+    (entries : after.entries = before.entries) (aged : UdpAged (memOf udp) before.udp after.udp)
+    (sizes : UdpSizesKept before after := by exact ⟨rfl, rfl⟩) :
+    UdpTableAged udp before after :=
+  { UdpTableMoved.of_rows set count entries aged.rows sizes with
+    idle := fun i was => ⟨aged.idle i was, fun old read => ⟨old, by rw [entries]; exact read, rfl⟩⟩ }
+
+theorem UdpTableAged.refl (table : UdpSocks) : UdpTableAged udp table table := .of_rows rfl rfl rfl (.refl _)
+
+theorem UdpEntrySame.trans {a b c : UdpSocks} {i : Usize} (first : UdpEntrySame udp a b i)
+    (second : UdpEntrySame udp b c i) : UdpEntrySame udp a c i := fun old read =>
+  let ⟨mid, readMid, same₁⟩ := first old read
+  let ⟨new, readNew, same₂⟩ := second mid readMid
+  ⟨new, readNew, same₂.trans same₁⟩
+
+theorem UdpTableAged.trans {a b c : UdpSocks} (first : UdpTableAged udp a b) (second : UdpTableAged udp b c) :
+    UdpTableAged udp a c :=
+  { first.toUdpTableMoved.trans second.toUdpTableMoved with
+    idle := fun i was =>
+      let ⟨mid, same₁⟩ := first.idle i was
+      let ⟨last, same₂⟩ := second.idle i mid
+      ⟨last, same₁.trans same₂⟩ }
+
 /-- An error is kept for a row a handle names, and dropped for any other. -/
-theorem udpNoteError_aged (entriesLaw : EntriesLaw udp) {before after : UdpSocks} {slot : Usize}
+theorem udpNoteError_moved (entriesLaw : EntriesLaw udp) {before after : UdpSocks} {slot : Usize}
     {error : sockets.udp.UdpError}
-    (run : sockets.udp.UdpSockets.note_error udp before slot error = ok after) : UdpTableAged udp before after := by
+    (run : sockets.udp.UdpSockets.note_error udp before slot error = ok after) : UdpTableMoved udp before after := by
   obtain ⟨es, back, read, mutable, keep⟩ := entriesLaw before.entries
   unfold sockets.udp.UdpSockets.note_error at run
   simp only [mutable, Std.bind_ok, uncurry_apply_pair, core.slice.Slice.get_mut] at run
   have wrote : ∀ (e : sockets.UdpEntry) (next : sockets.UdpEntry), es[slot]? = some e → UdpEntryAged e next →
-      UdpTableAged udp before { before with entries := back (es.set_opt slot (some next)) } := by
+      UdpTableMoved udp before { before with entries := back (es.set_opt slot (some next)) } := by
     intro e next at_ aged
     obtain ⟨old, new, readOld, readNew, at0, isNew⟩ := udpSplitEntryWritten_of_back read keep at_ next
     refine ⟨rfl, rfl, ⟨rfl, rfl⟩, fun old' read' => ?_, .refl _⟩
@@ -98,18 +122,48 @@ theorem udpNoteError_aged (entriesLaw : EntriesLaw udp) {before after : UdpSocks
     · exact wrote e _ at_ (.inr ⟨state, some error, by rw [← state]⟩)
     · exact wrote e _ at_ (.inl rfl)
 
-/-- UDP's new state, with its refusals noted in the entries. -/
+/-- An error noted for another row leaves the entry at `i`. -/
+theorem udpNoted_same (entriesLaw : EntriesLaw udp) {i : Usize} {notes : List UdpNote} {before after : UdpSocks}
+    (run : udpNoted udp before notes = ok after) (others : ∀ note ∈ notes, note.1 ≠ i) :
+    UdpEntrySame udp before after i := by
+  induction notes generalizing before with
+  | nil => cases Library.ok_inj run; exact fun old read => ⟨old, read, rfl⟩
+  | cons note rest ih =>
+    obtain ⟨_, first, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, read, wrote, kept⟩ := socket_note_error_eq udp entriesLaw before note.1 note.2
+    obtain rfl := Library.ok_inj (wrote.symm.trans first)
+    refine .trans (fun old readOld => ?_) (ih run fun note here => others note (List.mem_cons_of_mem _ here))
+    obtain rfl := Library.ok_inj (read.symm.trans readOld)
+    exact ⟨_, kept, (slice_set_opt_map ..).trans (by simp [others note List.mem_cons_self])⟩
+
+/-- UDP's new state, with its refusals noted in the entries. None of them is about an idle row. -/
 theorem UdpTableAged.noted (entriesLaw : EntriesLaw udp) {before after : UdpSocks} {out : Udp UM U P Rows Addr}
     {reports : List UdpLayerSim.Ab} (noted : UdpSetAfter udp before after out reports)
-    (rows : UdpRowsAged (memOf udp) before.udp.rows out.rows) : UdpTableAged udp before after :=
-  have first : UdpTableAged udp before { before with udp := out } := .of_rows rfl rfl rfl rows
-  first.trans (noted.frame .refl .trans (udpNoteError_aged entriesLaw))
+    (aged : UdpAged (memOf udp) before.udp out)
+    (others : ∀ i, UdpRowIdle (memOf udp) before.udp i →
+      ∀ note ∈ udpReportNotes (udpSizes out) reports, note.1 ≠ i) : UdpTableAged udp before after :=
+  have first : UdpTableMoved udp before { before with udp := out } := .of_rows rfl rfl rfl aged.rows
+  { first.trans (noted.frame (fun _ => .of_rows rfl rfl rfl (.refl _)) .trans (udpNoteError_moved entriesLaw)) with
+    idle := fun i was => ⟨noted.udp_eq ▸ aged.idle i was,
+      fun old read => udpNoted_same entriesLaw noted.run (others i was) old read⟩ }
+
+/-- An error noted for a row that is not idle. -/
+theorem UdpTableAged.note (entriesLaw : EntriesLaw udp) {before after : UdpSocks} {slot : Usize}
+    {error : sockets.udp.UdpError} (run : sockets.udp.UdpSockets.note_error udp before slot error = ok after)
+    (busy : ¬ UdpRowIdle (memOf udp) before.udp slot) : UdpTableAged udp before after :=
+  { udpNoteError_moved entriesLaw run with
+    idle := fun i was =>
+      ⟨by rw [note_error_fields run]; exact was, udpNoted_same entriesLaw ((udpNoted_one ..).trans run) fun note here => by
+        obtain rfl := List.mem_singleton.mp here
+        rintro rfl
+        exact busy was⟩ }
 
 theorem udpPullAll_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : UdpSocks} {tick : U64}
     {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp before tick = ok (handed, after)) : UdpTableAged udp before after :=
-  let ⟨_, _, noted, _⟩ := pull_all_pulled run
-  .noted entriesLaw noted (udpPullRun_aged storage (udp_pull_all_to_run udp run).1)
+  let ⟨_, pulls, noted, _⟩ := pull_all_pulled run
+  let ⟨aged, silent⟩ := udpPulls_aged storage pulls
+  .noted entriesLaw noted aged fun i was => silent i was _
 
 /-- The slow sync: new sources, sizes and checks. -/
 theorem udpSyncSlow_aged (storage : UdpStorageLaws (memOf udp))
@@ -125,7 +179,9 @@ theorem udpSyncSlow_aged (storage : UdpStorageLaws (memOf udp))
   cases Library.ok_inj run
   have told : UdpTableAged udp before.udp
       { before.udp with udp := checked, payload4_max := max4, payload6_max := max6 } :=
-    .of_rows rfl rfl rfl (udpCheckSources_aged storage (u := syncedUdp cfg before.udp.udp addresses) sync.checks)
+    .of_rows rfl rfl rfl
+      ((UdpAged.of_rows (u := before.udp.udp) (next := syncedUdp cfg before.udp.udp addresses) (.refl _)).trans
+        (udpCheckSources_aged storage sync.checks))
   refine told.trans ?_
   unfold sockets.udp.UdpSockets.unblock at unblocked
   split at unblocked
@@ -168,10 +224,12 @@ theorem udpSocketArrive_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw 
     cases a with
     | Done | Held | Refused => cases (Library.ok_pair_inj run).2; exact first
     | Up report =>
-      cases report <;> try (cases (Library.ok_pair_inj run).2; exact first)
+      obtain ⟨_, _, _, _, rfl, read, bound⟩ := UdpEffect.takes_arrive_up_icmp _ (udpRowsOk storage) (now := tick) arrived
       obtain ⟨_, noted, run⟩ := Library.bind_ok_inv run
       cases (Library.ok_pair_inj run).2
-      exact first.trans (udpNoteError_aged entriesLaw noted)
+      exact first.trans (.note entriesLaw noted fun ⟨⟨_, read', quiet⟩, _⟩ => by
+        obtain rfl := Library.ok_inj (read'.symm.trans read)
+        exact bound (quiet _ rfl).1)
   change sockets.SocketSet.Insts.Fictionet_stackUpper.arrive tcp udp before tick record = ok (answer, after) at run
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.arrive at run
   pop run; split at run
@@ -224,14 +282,16 @@ theorem udpSocketLearned_aged {before after : Socks} {lesson}
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLearnsTooBig.learned at run
   simp only [Std.bind_ok, Std.uncurry_apply_pair] at run
   split at run
-  · cases (Library.ok_pair_inj run).2; exact .of_rows rfl rfl rfl (.refl _)
+  · cases (Library.ok_pair_inj run).2; exact .of_rows rfl rfl rfl (.of_rows (.refl _))
   · cases (Library.ok_pair_inj run).2; exact .refl _
 
 theorem udpSocketFailedV6_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : Socks} {now hop : U64} (run : (socketUpper tcp udp).failed_v6 before now hop = ok after) :
     UdpTableAged udp before.udp after.udp := by
   obtain ⟨_, _, _, _, lost, pulls, noted, _⟩ := socket_failed_v6_eq run
-  exact .noted entriesLaw noted ((udpFailedV6_aged storage (now := now) lost).trans (udpErrorDrain_aged storage pulls.toDrain))
+  have first := udpFailedV6_aged storage (now := now) lost
+  obtain ⟨aged, silent⟩ := udpPulls_aged storage pulls.toPulls
+  exact .noted entriesLaw noted (first.trans aged) fun i was => silent i (first.idle i was) _
 
 /-- Everything one delivered frame, or a run of them, asks of the sockets. -/
 theorem udpReceiveUpper_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)

@@ -101,6 +101,7 @@ structure StandardBorrowedSocketStartBeforeSync
   tcpTouched : ss.tcp.touched = false
   tcpCalled : ss.tcp.called = false
   tcpReported : ss.tcp.reported = false
+  tcpRoomGiven : ss.tcp.room_given = false
   udpSet : ss.udp.set = id
   udpCount : ss.udp.count = 0#usize
   udpEntries : ss.udp.entries = concreteUdpEntries
@@ -413,6 +414,7 @@ theorem standard_borrowed_socket_start_before_sync
     by rw [hF.tcpHostEq]; exact hTcpAdv,
     by rw [hF.tcpHostEq]; exact hTcpDef,
     hF.tcpDueAt, hF.tcpPending, hF.tcpInput, hF.tcpTouched, hF.tcpCalled, hF.tcpReported,
+    hF.tcpRoomGiven,
     hUdpSet, hF.udpCount, hUdpEnt,
     by rw [hF.udpLayerEq]; exact hUdpRows,
     by rw [hF.udpLayerEq]; exact hUdpTurn,

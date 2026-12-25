@@ -27,18 +27,9 @@ structure TcpEntryLive (entry : sockets.TcpEntry) (conn : conn.Conn B G) : Prop 
   owned : conn.orphaned = false
   state : conn.incarnation.state ≠ .Closed
 
-/-- The connection's sequence numbers leave place for a whole buffer. -/
-def TcpSendSequenceRoom (laws : TcpStorageLaws TcpMem) (conn : conn.Conn B G) : Prop :=
-  conn.incarnation.send.una.val + ((bufLaw laws).view conn.send_buffer.storage).length + 4 + seq.CYCLE.val <
-    seq.LIMIT.val
-
-/-- The layer takes `count` octets on this row. SYN-SENT and SYN-RECEIVED queue data
-too; `send_room` gives no room there. -/
-structure TcpConnTakes (laws : TcpStorageLaws TcpMem) (conn : conn.Conn B G) (count : Usize) : Prop where
-  state : conn.incarnation.state = .SynSent ∨ conn.incarnation.state = .SynReceived ∨
-    conn.incarnation.state = .Established ∨ conn.incarnation.state = .CloseWait
-  fin : conn.incarnation.send.fin = .None
-  sequence : TcpSendSequenceRoom laws conn
+/-- The layer takes `count` octets on this row. -/
+structure TcpConnTakes (laws : TcpStorageLaws TcpMem) (conn : conn.Conn B G) (count : Usize) : Prop
+    extends TcpTop.TakesSend (bufLaw laws) conn where
   room : count.val ≤ ((bufLaw laws).view conn.send_buffer.storage).length - conn.send_buffer.len.val
 
 /-- `send_name` returns. It names the row when it is the live connection the entry opened,
@@ -147,7 +138,7 @@ theorem tcpHostCall_send_returns (laws : TcpStorageLaws TcpMem) {host : Tcp TM B
     obtain ⟨none, room, sequence, _⟩ := taken rfl
     refine ⟨_, _, whole rfl, .inl ⟨rfl, ?_⟩⟩
     obtain ⟨fin, state⟩ := open_.mp (Library.ok_inj (refusalRun.symm.trans none))
-    exact ⟨state, fin, sequence, room⟩
+    exact ⟨⟨state, fin, sequence⟩, room⟩
   | Err e =>
     obtain ⟨te, error⟩ : ∃ te, tcp_error_of e = ok te := by cases e <;> exact ⟨_, rfl⟩
     refine ⟨_, _, whole (by dsimp only; rw [error, Std.bind_ok]), .inr ⟨⟨_, rfl⟩, fun takes => ?_⟩⟩

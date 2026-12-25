@@ -37,19 +37,12 @@ theorem socketSet_end_ipv4_bootstrap_preserves_tableInv
     ss'.udp.count = ss.udp.count ∧
     ss'.udp.udp.too_big = ss.udp.udp.too_big ∧ ss'.udp.udp.chosen = ss.udp.udp.chosen ∧
     UdpSocketTableInv udp ss'.udp := by
-  have same_ : ∀ entry : sockets.UdpEntry, (udpEntryEnded entry).state = entry.state ∧
-      (udpEntryEnded entry).tag = entry.tag ∧ (udpEntryEnded entry).generation = entry.generation := by
-    intro entry; unfold udpEntryEnded; split <;> exact ⟨rfl, rfl, rfl⟩
   cases socketSet_end_ipv4_bootstrap_call udpRows entriesLaw hEnd with
-  | invalidHandle => exact ⟨rfl, rfl, rfl, rfl, rfl, inv⟩
-  | noRow selected _ entries frame =>
-    obtain ⟨kept, count, tooBig, chosen⟩ := inv.of_split_write hNz selected entries (same_ _) (by rw [frame])
-      (fun _ _ => by rw [frame]) (by rw [frame])
-    exact ⟨by rw [frame], by rw [frame], count, tooBig, chosen, kept⟩
-  | ended selected rows entries frame =>
-    obtain ⟨kept, count, tooBig, chosen⟩ := inv.of_split_write hNz selected entries (same_ _) rows.count rows.other
-      (by rw [frame])
-    exact ⟨by rw [frame], by rw [frame], count, tooBig, chosen, kept⟩
+  | invalidHandle | noRow => exact ⟨rfl, rfl, rfl, rfl, rfl, inv⟩
+  | ended selected rows frame =>
+    obtain ⟨_, es, _, _, read, _, _, here, named, _⟩ := (inv.row_of_nonzero_tag_iff hNz _).mp selected.selected
+    rw [frame]
+    exact ⟨rfl, rfl, rfl, rfl, rfl, inv.of_named_row_only read here named rows.count rows.other⟩
 
 private theorem revoke_ended_preserves_tx_len
     {mem : memory.Memory UM U P Rows Addr}
@@ -291,7 +284,7 @@ theorem socketSet_end_ipv4_bootstrap_eq_udp_call
         sockets.udp.UdpSockets.row_of udp ss.udp h = ok (.Ok slot) ∧
         Udp.call (udpMemOf udp) ss.udp.udp now (.EndBootstrap slot) out =
           ok (ans, ss'.udp.udp, out)) := by
-  rcases socketSet_end_ipv4_bootstrap_layer hEnd with ⟨_, _, rfl⟩ | ⟨slot, _, _, named, ended, _, rfl⟩
+  rcases socketSet_end_ipv4_bootstrap_layer hEnd with ⟨_, _, rfl⟩ | ⟨slot, _, named, ended, _, rfl⟩
   · exact ⟨rfl, .inl rfl⟩
   · exact ⟨rfl, .inr ⟨slot, some (.Bootstrap slot .Ended), named, by simp [Udp.call, ended]⟩⟩
 

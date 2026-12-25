@@ -135,7 +135,7 @@ theorem tcpTopRel_snoc_hostRefused_with
   have clockLe : s.clock.val ≤ s'.clock.val := by
     rw [hclk, hnow1]
     exact Nat.le_max_right _ _
-  have hclock'_clean : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev]) := by
+  have hclock'_clean : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) := by
     refine hrel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
     · clock_rest

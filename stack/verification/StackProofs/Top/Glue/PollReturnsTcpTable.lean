@@ -179,7 +179,7 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
   | addTcp _ _ ran => exact ready.add_tcp entries ran
   | removeTcp _ minted _ _ ran => exact ready.remove_tcp entries rows minted ran
   | releaseTcp _ minted _ _ ran => exact ready.release_tcp entries rows minted ran
-  | accept _ minted _ _ _ ran => exact ready.accept entries rows minted ran
+  | accept _ minted _ _ _ ran => exact ready.accept entries minted ran
   | listen _ minted _ _ _ ran => exact ready.call minted (tcp_listen_kept entries ran)
   | connect _ minted _ _ _ _ _ ran => exact ready.call minted (tcp_connect_kept entries ran)
   | setTcpOptions _ minted _ _ _ ran => exact ready.call minted (tcp_set_options_kept entries ran)

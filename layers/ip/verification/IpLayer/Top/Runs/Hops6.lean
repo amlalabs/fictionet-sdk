@@ -50,7 +50,8 @@ private theorem Hops6.taken (hops : Hops6 st) (step : TakenStep wide cfg ipChoic
   owed := takenStep_owed6 step gateways hops.routes hops.owed fun f member => by
     by_cases six : touchesHops4 ev = false
     · have packet := takenStep_makes6 six step member
-      exact .inr ⟨packet, routed (takenStep_adds6 six step member) f member packet.1 packet.2⟩
+      exact .inr ⟨⟨packet.long, packet.version⟩,
+        routed (takenStep_adds6 six step member) f member packet.long packet.version⟩
     · exact .inl (takenStep_makes4 six step member)
 
 private theorem recheck6_six {view : IpAdmissionView} {now : U64} {f f' : StackBoundary.Frame}
