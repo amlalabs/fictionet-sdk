@@ -65,7 +65,7 @@ theorem PhaseRun.keeps_end
       ∀ {resume}, P mid resume → P { mid with sockets := { mid.sockets with tcp := { mid.sockets.tcp with host } } } resume) :
     P out resume := by
   obtain ⟨mid, ended, run, settled, rfl⟩ := run
-  obtain rfl | ⟨host, called, rfl⟩ := EgressEnd.settle_cases settled
+  obtain rfl | ⟨_, host, called, rfl⟩ := EgressEnd.settle_cases settled
   · exact rounds run
   · exact waits called (rounds run)
 

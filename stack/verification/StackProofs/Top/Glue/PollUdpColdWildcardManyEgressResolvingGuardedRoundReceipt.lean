@@ -121,7 +121,7 @@ inductive ColdWildcardResolvingGuardedRound
       (atReady : ready start.clocked) (at_ : history.At udp c₀ facts₀ n start.clocked.sockets) :
       ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
         history (.stop start.clocked (before || StackEffect.owesNow start.ifaceState.stack)
-          (StackEffect.owesNow start.ifaceState.stack)) history []
+          (.quiet (StackEffect.owesNow start.ifaceState.stack))) history []
   /-- The turn sent: the loop goes on. -/
   | sent {out : State} {marked : Bool} {middle : ColdWildcardResolvingHistory}
       (turn : ColdWildcardResolvingGuardedTurn driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start
@@ -136,13 +136,13 @@ inductive ColdWildcardResolvingGuardedRound
       (asked : EgressRoundAsked tcp udp udpEmpty tcpIdle start due waits)
       (goes : StackEffect.goesOn udp out.ifaceState.stack out.sockets.udp.udp waits = ok resume) :
       ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
-        history (.stop out (marked || resume) resume) middle []
+        history (.stop out (marked || resume) (.quiet resume)) middle []
   /-- The device had no room, and the loop ends. -/
   | full {out : State} {marked : Bool} {middle : ColdWildcardResolvingHistory}
       (turn : ColdWildcardResolvingGuardedTurn driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start
         before history .Full out marked middle) :
       ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
-        history (.stop out marked false) middle []
+        history (.stop out marked .full) middle []
   /-- The turn answered `Retry` and the lower step had no frame. The loop may resume later. -/
   | lowerEnded {went : iface.Went} {out : State} {marked : Bool} {middle : ColdWildcardResolvingHistory}
       {stack : Stack R MB} {dev : D}
@@ -152,7 +152,7 @@ inductive ColdWildcardResolvingGuardedRound
       (lower : iface.egress.InterfaceOf.lower_step driver out.ifaceState.stack now out.dev = ok (went, stack, dev))
       (atReady : ready { out with ifaceState := { out.ifaceState with stack }, dev }) :
       ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
-        history (.stop { out with ifaceState := { out.ifaceState with stack }, dev } true true) middle []
+        history (.stop { out with ifaceState := { out.ifaceState with stack }, dev } true (.quiet true)) middle []
   /-- The turn answered `Retry` and the device had no room for a lower frame. The pull is made or left out
   there, and the loop ends. -/
   | lowerFull {out : State} {marked : Bool} {middle final : ColdWildcardResolvingHistory}
@@ -164,7 +164,7 @@ inductive ColdWildcardResolvingGuardedRound
       (pull : ColdWildcardResolvingGuardedPull udp c₀ facts₀ n ready
         { out with ifaceState := { out.ifaceState with stack }, dev } middle set final reports) :
       ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
-        history (.stop { ifaceState := { out.ifaceState with stack }, dev, sockets := set } true false) final reports
+        history (.stop { ifaceState := { out.ifaceState with stack }, dev, sockets := set } true .full) final reports
   /-- The turn answered `Retry`, a lower frame went out, and the device had no
   room for a later one. The pull is made or left out there, and the loop ends. -/
   | drainFull {out : State} {marked drainMarked : Bool} {middle final : ColdWildcardResolvingHistory}
@@ -179,7 +179,7 @@ inductive ColdWildcardResolvingGuardedRound
         { out with ifaceState := { out.ifaceState with stack := stack' }, dev := dev' } middle set final reports) :
       ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
         history (.stop { ifaceState := { out.ifaceState with stack := stack' }, dev := dev', sockets := set } drainMarked
-          false) final reports
+          .full) final reports
   /-- The turn answered `Retry` and the lower frames went out. The pull is made
   or left out at the stack the drain returned, and the loop goes on. -/
   | drained {out : State} {marked drainMarked : Bool} {middle final : ColdWildcardResolvingHistory}

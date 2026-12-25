@@ -185,16 +185,16 @@ private theorem round_cases {tcpIdle before : Bool} {s : State} {result : Egress
         else ok false) = ok waits ∧
       (((due || waits) = false ∧ result = .stop { s with sockets := { s.sockets with
           tcp := { s.sockets.tcp with now := s.ifaceState.stack.last_now } } }
-            (before || StackEffect.owesNow s.ifaceState.stack) (StackEffect.owesNow s.ifaceState.stack)) ∨
+            (before || StackEffect.owesNow s.ifaceState.stack) (.quiet (StackEffect.owesNow s.ifaceState.stack))) ∨
         ((due || waits) = true ∧ ∃ went s' dev' set' marked,
           iface.egress.InterfaceOf.turn isIp driver tcp udp s.ifaceState now s.dev
             { s.sockets with tcp := { s.sockets.tcp with now := s.ifaceState.stack.last_now } } (due, waits) before =
               ok (went, s', dev', set', marked) ∧
-          ((∃ goesOn, (went = .Nothing ∧ StackEffect.goesOn udp s'.stack set'.udp.udp waits = ok goesOn ∨
-                went = .Full ∧ goesOn = false) ∧
-              result = .stop ⟨s', dev', set'⟩ (marked || goesOn) goesOn) ∨
+          ((∃ ended : EgressEnd, (went = .Nothing ∧ StackEffect.goesOn udp s'.stack set'.udp.udp waits = ok ended.resumes ∧
+                ended = .quiet ended.resumes ∨ went = .Full ∧ ended = .full) ∧
+              result = .stop ⟨s', dev', set'⟩ (marked || ended.resumes) ended) ∨
             ((went = .Sent ∨ went = .Retry) ∧
-              ((∃ out, result = .next out true) ∨ ∃ out resume, result = .stop out true resume))))) := by
+              ((∃ out, result = .next out true) ∨ ∃ out ended, result = .stop out true ended))))) := by
   unfold egressRound egressRoundBody at run
   rw [StackEffect.last_now_eq, Std.bind_ok] at run
   obtain ⟨due, readDue, run⟩ := Library.bind_ok_inv run
@@ -212,8 +212,8 @@ private theorem round_cases {tcpIdle before : Bool} {s : State} {result : Egress
     cases went with
     | Nothing =>
       obtain ⟨_, goes, run⟩ := Library.bind_ok_inv run
-      exact .inl ⟨_, .inl ⟨rfl, goes⟩, (Library.ok_inj run).symm⟩
-    | Full => exact .inl ⟨false, .inr ⟨rfl, rfl⟩, by rw [Bool.or_false]; exact (Library.ok_inj run).symm⟩
+      exact .inl ⟨.quiet _, .inl ⟨rfl, goes, rfl⟩, (Library.ok_inj run).symm⟩
+    | Full => exact .inl ⟨.full, .inr ⟨rfl, rfl⟩, by rw [EgressEnd.resumes, Bool.or_false]; exact (Library.ok_inj run).symm⟩
     | Sent => exact .inr ⟨.inl rfl, .inl ⟨_, (Library.ok_inj run).symm⟩⟩
     | Retry =>
       refine .inr ⟨.inr rfl, ?_⟩

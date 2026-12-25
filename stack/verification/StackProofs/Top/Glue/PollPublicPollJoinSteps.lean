@@ -127,6 +127,12 @@ def PublicUdpPullLaw : Prop := ∀ {before : p.State} {next : p.UdpTable} {hande
   sockets.udp.UdpSockets.pull_all p.udp before.sockets.udp before.ifaceState.stack.last_now = ok (handed, next) →
     PublicSyncedStep p PublicBookStill before (before.withUdp next) (SocketsMarked before.sockets ∨ handed = true)
 
+/-- The device was full: the text TCP holds back waits from the clock of the stack. -/
+def PublicTextWaitsLaw : Prop := ∀ {before : p.State} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O},
+  fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host
+    before.ifaceState.stack.last_now = ok host →
+    PublicSyncedStep p PublicBookStill before (before.withTcp { before.sockets.tcp with host })
+
 /-- The sweep at the end of a poll pulls TCP's reports at the clock of the TCP table, which a poll has set
 to the stack's. Its answer tells of the marks it clears and of a report. -/
 def PublicSweepLaw : Prop := ∀ {before : p.State} {swept : Bool} {next : p.Sockets},
@@ -218,6 +224,7 @@ structure PublicPollStepLaws : Prop where
   tcpStep : PublicTcpStepLaw p
   udpStep : PublicUdpStepLaw p
   udpPull : PublicUdpPullLaw p
+  textWaits : PublicTextWaitsLaw p
   sweep : PublicSweepLaw p
   finishPoll : PublicFinishPollLaw p
   maintenance : PublicMaintenanceLaw p
