@@ -87,7 +87,7 @@ theorem first_text (shape : ShapeOk tr) (events : ∀ pe ∈ withPrefix (proj tr
   have finless : ourFinSeq (proj before) = none := by
     refine Option.eq_none_iff_forall_ne_some.mpr fun f fin => ?_
     have past := open_ f fin
-    rw [starts, at_, state.nxt, state.fin f fin, fin, lt32_toNat, Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at past
+    simp only [starts, at_, state.nxt, state.fin f fin, fin, lt32_toNat, Bool.and_eq_true, decide_eq_true_eq] at past
     have back := sub_pos s 2 1
     simp at past back
     omega

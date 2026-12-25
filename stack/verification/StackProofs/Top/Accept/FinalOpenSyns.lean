@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.AtRest
 import StackProofs.Top.Accept.FinalStands
-import TcpLayer.Top.Join.RecordUnheard
+import TcpLayer.Top.Calls.UnheardOver
 
 /-! # OPEN: what the SYN of a dial rests on, in a stack at rest
 
@@ -28,7 +28,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
   {clock : Int} {d : Dial}
 
 theorem dial_not_left (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials) :
-    ∀ x ∈ recordOf r (tcpNameId d.nm), ¬ UserLeft x.ev := sorry
+    ∀ x ∈ recordOf r (tcpNameId d.nm), ¬ TcpTop.UserLeft x.ev := sorry
 
 theorem limit_passed (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
     {pre post : List (Entry fictionet_interface_datagrams.IcmpMessage)} {t : Nat}

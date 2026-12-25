@@ -31,7 +31,7 @@ private theorem maxOfferedEdge_snoc (e : Event) :
   rw [withPrefix_snoc_inv, List.foldl_append]; rfl
 
 /-- Before a segment came there is no window. -/
-private theorem peers_unheard (unheard : rxs p = []) : (sndState a p).wnd = none ∧ (sndState a p).maxWnd = 0 ∧
+theorem window_of_unheard (unheard : rxs p = []) : (sndState a p).wnd = none ∧ (sndState a p).maxWnd = 0 ∧
     (sndState a p).synAcked = false ∧ maxOfferedEdge a p = none := by
   induction p using List.reverseRecOn with
   | nil => exact ⟨rfl, rfl, rfl, rfl⟩
@@ -70,7 +70,7 @@ theorem Answers.reads (answers : Answers a p iss window) : (sndState a p).iss = 
     established a p = true ∧ peerAckWindow a p = some (iss + 1, window) ∧ (sndState a p).maxWnd = window ∧
     maxOfferedEdge a p = some (iss + 1 + UInt32.ofNat window) := by
   obtain ⟨before, x, later, rfl, unheard, quiet, selected, una, sent, processed, flags, acks, offers, -⟩ := answers
-  obtain ⟨wnd, most, acked, edge⟩ := peers_unheard (a := a) unheard
+  obtain ⟨wnd, most, acked, edge⟩ := window_of_unheard (a := a) unheard
   have none_ := (received_of_unheard (a := a) unheard).2
   have syn : x.seg.isSyn = true := by rw [Segment.isSyn, flags]; rfl
   have ack : x.seg.header.flags.ack = true := by rw [flags]; rfl
