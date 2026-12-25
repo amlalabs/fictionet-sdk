@@ -279,7 +279,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
     TcpLayerTopTimersTickShared.nonDecreasing_append_list hci.non_decreasing
       (fun ev he t ht => Nat.le_trans (TcpLayerTopTimersReset.calls_time_le_clock hci ev he t ht) hclock)
       htime
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ es) := by
+  have hClk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es) := by
     refine hci.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case key => exact hup.key_eq

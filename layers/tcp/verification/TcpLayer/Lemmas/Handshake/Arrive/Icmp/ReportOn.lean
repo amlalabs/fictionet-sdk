@@ -453,7 +453,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         rowPendingReports { row with reports.icmp := newReport } := rfl
     rw [sameQueue, rowPendingReports_replace_icmp row newReport rfl]
     simp only [newReport, rep, ie, hv6_eq, hkind_eq, hcode_eq]
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ es) := by
+  have hClk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es) := by
     refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hf_clk]; exact hclk_le

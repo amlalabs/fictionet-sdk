@@ -219,7 +219,7 @@ theorem SlotInv.connected {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
 /-- The slot facts of every present slot, read off the invariant groups. -/
 theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)}
-    (hci : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (hci : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hq : HostQueueInv mem laws s l)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l)

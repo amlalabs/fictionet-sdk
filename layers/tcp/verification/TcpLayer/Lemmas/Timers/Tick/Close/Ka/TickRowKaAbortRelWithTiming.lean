@@ -791,7 +791,7 @@ theorem tick_row_ka_abort_rel_with_timing
         simpa only [cs', csAppend, ite_eq_right hid_ne] using ha.2.2.1
       exact ⟨hj, hid_ne, hs, ha.2.1, hlast',
         rmi_last_of_slot (slotInv_of_invs hci hq hRows oldNotBefore oldDue hs) ha.2.1 hlast'⟩
-  have honTime (nextClock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ es))
+  have honTime (nextClock : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es))
       (nextQueue : HostQueueInv mem laws s' (l ++ es))
       (nextRows : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es)) :
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by

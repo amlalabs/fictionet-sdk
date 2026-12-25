@@ -153,7 +153,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
       cases hm1 : s.deferred_mask.bv[i] <;> cases hr1 : DEFERRED_ROWS.bv[i] <;>
         cases ho1 : DEFERRED_OWED.bv[i] <;> simp [hm1, hr1, ho1] at hmi ⊢
     exact congrArg BitVec.toNat hbv
-  have hClk'' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' (l ++ es) :=
+  have hClk'' : ClockInv mem laws config key cookieKey deviceMtu s'' (l ++ es) :=
     { hci1 with
       deferred_clock := fun _ => by change (effNow s now).val ≤ s1.clock.val; rw [hs1_clk] }
   have hQ'' : HostQueueInv mem laws s'' (l ++ es) :=

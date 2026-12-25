@@ -412,7 +412,7 @@ theorem timer_row_emit_plus
       (TcpLayerTopTimersReset.calls_time_le_clock hci) hevs_time
   have hlat' : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest ((l ++ es) ++ evs) = t :=
     TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm hevs_time
-  have hClk'' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' ((l ++ es) ++ evs) := by
+  have hClk'' : ClockInv mem laws config key cookieKey deviceMtu s'' ((l ++ es) ++ evs) := by
     refine hci.frame [.log, .clock, .turn, .count, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs''_clk]

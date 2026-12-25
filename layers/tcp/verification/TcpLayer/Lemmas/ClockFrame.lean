@@ -56,7 +56,7 @@ inductive ClockPart where
 /-- The fields of `ClockInv`. -/
 inductive ClockFld where
   | key_eq | non_decreasing | arrivals_dated | clock_eq | host_time_le
-  | owed_cap_pos | owed_cap_ok | owed_len_le | owed_start_lt
+  | owed_cap_pos | owed_cap_ok | owed_room | owed_len_le | owed_start_lt
   | turn_bound | deferred_clock | row_now_le | row_ecn_hold_clock | row_fresh_isn
   | clock_lt_far | cookie_key_sync | cookie_ack_mtu_zero | device_mtu_eq | device_mtu_range
   deriving DecidableEq
@@ -95,7 +95,7 @@ def ClockFld.reads : ClockFld → List ClockPart
   | .arrivals_dated => [.resets]
   | .clock_eq => [.log, .clock]
   | .host_time_le => [.log, .clockLe]
-  | .owed_cap_pos | .owed_cap_ok => [.owed]
+  | .owed_cap_pos | .owed_cap_ok | .owed_room => [.owed]
   | .owed_len_le => [.owed, .owedLen]
   | .owed_start_lt => [.owed, .owedStart]
   | .turn_bound => [.count, .turn]
@@ -107,7 +107,7 @@ def ClockFld.reads : ClockFld → List ClockPart
   | .device_mtu_eq => [.deviceMtu]
   | .device_mtu_range => []
 
-variable (laws : TcpStorageLaws mem) (receiveBytes : Usize) (key : Std.Array U8 32#usize)
+variable (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
   (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
 
 /-- Field `f` of `ClockInv` for host `s` and log `l`. -/
@@ -115,10 +115,11 @@ def ClockFld.holds (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : ClockFld �
   | .key_eq => s.key = key
   | .non_decreasing => NonDecreasing l
   | .arrivals_dated => ArrivalsDated l
-  | .clock_eq => s.clock.val = (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l
+  | .clock_eq => s.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l
   | .host_time_le => ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ s.clock.val
   | .owed_cap_pos => 0 < ((owedLaw laws).view s.owed).length
   | .owed_cap_ok => ((owedLaw laws).view s.owed).length ≤ Usize.max / 2
+  | .owed_room => config.resets.val ≤ ((owedLaw laws).view s.owed).length
   | .owed_len_le => s.owed_len.val ≤ ((owedLaw laws).view s.owed).length
   | .owed_start_lt => s.owed_start.val < ((owedLaw laws).view s.owed).length
   | .turn_bound => ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n →
@@ -143,11 +144,11 @@ section
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}
 
-theorem ClockInv.field (h : ClockInv mem laws receiveBytes key cookieKey deviceMtu s l) :
-    ∀ f : ClockFld, f.holds mem laws receiveBytes key cookieKey deviceMtu s l
+theorem ClockInv.field (h : ClockInv mem laws config key cookieKey deviceMtu s l) :
+    ∀ f : ClockFld, f.holds mem laws config key cookieKey deviceMtu s l
   | .key_eq => h.key_eq
   | .non_decreasing => h.non_decreasing
   | .arrivals_dated => h.arrivals_dated
@@ -155,6 +156,7 @@ theorem ClockInv.field (h : ClockInv mem laws receiveBytes key cookieKey deviceM
   | .host_time_le => h.host_time_le
   | .owed_cap_pos => h.owed_cap_pos
   | .owed_cap_ok => h.owed_cap_ok
+  | .owed_room => h.owed_room
   | .owed_len_le => h.owed_len_le
   | .owed_start_lt => h.owed_start_lt
   | .turn_bound => h.turn_bound
@@ -168,8 +170,8 @@ theorem ClockInv.field (h : ClockInv mem laws receiveBytes key cookieKey deviceM
   | .device_mtu_eq => h.device_mtu_eq
   | .device_mtu_range => h.device_mtu_range
 
-theorem ClockInv.ofFields (h : ∀ f : ClockFld, f.holds mem laws receiveBytes key cookieKey deviceMtu s l) :
-    ClockInv mem laws receiveBytes key cookieKey deviceMtu s l where
+theorem ClockInv.ofFields (h : ∀ f : ClockFld, f.holds mem laws config key cookieKey deviceMtu s l) :
+    ClockInv mem laws config key cookieKey deviceMtu s l where
   key_eq := h .key_eq
   non_decreasing := h .non_decreasing
   arrivals_dated := h .arrivals_dated
@@ -177,6 +179,7 @@ theorem ClockInv.ofFields (h : ∀ f : ClockFld, f.holds mem laws receiveBytes k
   host_time_le := h .host_time_le
   owed_cap_pos := h .owed_cap_pos
   owed_cap_ok := h .owed_cap_ok
+  owed_room := h .owed_room
   owed_len_le := h .owed_len_le
   owed_start_lt := h .owed_start_lt
   turn_bound := h .turn_bound
@@ -192,7 +195,7 @@ theorem ClockInv.ofFields (h : ∀ f : ClockFld, f.holds mem laws receiveBytes k
 
 /-- A field holds after a step that keeps every part it reads. -/
 theorem ClockFld.frame (f : ClockFld) (hs : ∀ p ∈ f.reads, p.Same mem s l s' l')
-    (h : f.holds mem laws receiveBytes key cookieKey deviceMtu s l) : f.holds mem laws receiveBytes key cookieKey deviceMtu s' l' := by
+    (h : f.holds mem laws config key cookieKey deviceMtu s l) : f.holds mem laws config key cookieKey deviceMtu s' l' := by
   have slots (same : s'.rows = s.rows) {i : Usize} {row : conn.Conn Bf Rn}
       (hslot : SlotSome mem s' i row) : SlotSome mem s i row := by
     unfold SlotSome at hslot ⊢; rw [same] at hslot; exact hslot
@@ -207,6 +210,7 @@ theorem ClockFld.frame (f : ClockFld) (hs : ∀ p ∈ f.reads, p.Same mem s l s'
     exact fun e he ta hta => Nat.le_trans (h e he ta hta) hs.2
   case owed_cap_pos => rw [hs]; exact h
   case owed_cap_ok => rw [hs]; exact h
+  case owed_room => rw [hs]; exact h
   case owed_len_le => rw [hs.1, hs.2]; exact h
   case owed_start_lt => rw [hs.1, hs.2]; exact h
   case turn_bound =>
@@ -230,10 +234,10 @@ theorem ClockFld.frame (f : ClockFld) (hs : ∀ p ∈ f.reads, p.Same mem s l s'
 /-- The frame theorem: a step that changes only the parts in `changed` keeps
 every field of `ClockInv` that reads none of them; the step proves the
 touched fields. -/
-theorem ClockInv.frame (h : ClockInv mem laws receiveBytes key cookieKey deviceMtu s l) (changed : List ClockPart)
+theorem ClockInv.frame (h : ClockInv mem laws config key cookieKey deviceMtu s l) (changed : List ClockPart)
     (hsame : ∀ p, p ∉ changed → p.Same mem s l s' l')
-    (hrest : ∀ f : ClockFld, f.Touched changed = true → f.holds mem laws receiveBytes key cookieKey deviceMtu s' l') :
-    ClockInv mem laws receiveBytes key cookieKey deviceMtu s' l' := by
+    (hrest : ∀ f : ClockFld, f.Touched changed = true → f.holds mem laws config key cookieKey deviceMtu s' l') :
+    ClockInv mem laws config key cookieKey deviceMtu s' l' := by
   refine ClockInv.ofFields fun f => ?_
   cases ht : f.Touched changed with
   | true => exact hrest f ht
@@ -243,17 +247,17 @@ theorem ClockInv.frame (h : ClockInv mem laws receiveBytes key cookieKey deviceM
     exact ht p hp hc
 
 /-- A call at `now` runs at a clock below `FAR`: `callTime now` is, and so is the host clock. -/
-theorem ClockInv.call_lt_far (h : ClockInv mem laws receiveBytes key cookieKey deviceMtu s l) (now : U64) :
-    (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now < seq.FAR.val := by
-  show max (callTime now) ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l) < seq.FAR.val
+theorem ClockInv.call_lt_far (h : ClockInv mem laws config key cookieKey deviceMtu s l) (now : U64) :
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now < seq.FAR.val := by
+  show max (callTime now) ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) < seq.FAR.val
   rw [← h.clock_eq]
   exact Nat.max_lt.mpr ⟨TcpLayerStepClock.callTime_lt_far now, h.clock_lt_far⟩
 
-theorem ClockInv.max_call_lt_far (h : ClockInv mem laws receiveBytes key cookieKey deviceMtu s l) (now : U64) :
+theorem ClockInv.max_call_lt_far (h : ClockInv mem laws config key cookieKey deviceMtu s l) (now : U64) :
     max s.clock.val (callTime now) < seq.FAR.val :=
   Nat.max_lt.mpr ⟨h.clock_lt_far, TcpLayerStepClock.callTime_lt_far now⟩
 
-theorem ClockInv.call_max_lt_far (h : ClockInv mem laws receiveBytes key cookieKey deviceMtu s l) (now : U64) :
+theorem ClockInv.call_max_lt_far (h : ClockInv mem laws config key cookieKey deviceMtu s l) (now : U64) :
     max (callTime now) s.clock.val < seq.FAR.val :=
   Nat.max_lt.mpr ⟨TcpLayerStepClock.callTime_lt_far now, h.clock_lt_far⟩
 

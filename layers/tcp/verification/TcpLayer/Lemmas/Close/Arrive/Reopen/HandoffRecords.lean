@@ -74,7 +74,7 @@ theorem handoff_old_name
 /-- The live donor's actual timer and endpoint read justify the closed
 record at the handoff clock. -/
 theorem handoff_close_donor
-    (clock : ClockInv mem laws config.receive_bytes tcpKey cookieKey deviceMtu host l)
+    (clock : ClockInv mem laws config tcpKey cookieKey deviceMtu host l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config tcpKey cookieKey deviceMtu host cs l)
@@ -116,7 +116,7 @@ using one final record map. -/
 theorem handoff_host_reads
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (beforeClock : ClockInv mem laws config.receive_bytes tcpKey cookieKey deviceMtu host l)
+    (beforeClock : ClockInv mem laws config tcpKey cookieKey deviceMtu host l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config tcpKey cookieKey deviceMtu host cs l)
@@ -352,7 +352,7 @@ theorem handoff_record_facts
 host history. The timed read comes from the shared closed-record proof. -/
 theorem handoff_donor_closed_inc
     {inc : Inc Msg} {n t : Nat}
-    (clock : ClockInv mem laws config.receive_bytes tcpKey cookieKey deviceMtu final lf)
+    (clock : ClockInv mem laws config tcpKey cookieKey deviceMtu final lf)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
       (toHostLog lf) after (tcpCookieTags cookieKey))
     (facts : ∀ n ∈ names (toHostLog lf), ∀ c ∈ after n,
@@ -464,7 +464,7 @@ theorem handoff_closed_inc_facts
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (afterReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
       (toHostLog lf) after (tcpCookieTags cookieKey))
-    (afterClock : ClockInv mem laws config.receive_bytes tcpKey cookieKey deviceMtu final lf)
+    (afterClock : ClockInv mem laws config tcpKey cookieKey deviceMtu final lf)
     (donorSlot : SlotSome mem host donor previous) (listenerSlot : SlotSome mem host listener next)
     {close receive report : Tagged Msg}
     (frame : HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next)

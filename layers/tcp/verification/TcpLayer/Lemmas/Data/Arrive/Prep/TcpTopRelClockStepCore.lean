@@ -133,7 +133,7 @@ theorem tcpTopRel_clock_step_core_with
   have ht_ge : s.clock.val ≤ t := by
     have := latest_le_clock (receiveBytes := config.receive_bytes) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu) l now
     rw [← hclk.clock_eq] at this; exact this
-  have hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu sClk (l ++ [.clockTick t]) := by
+  have hclk' : ClockInv mem laws config key cookieKey deviceMtu sClk (l ++ [.clockTick t]) := by
     refine hclk.frame [.log, .clock, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hsClk_val]; exact ht_ge

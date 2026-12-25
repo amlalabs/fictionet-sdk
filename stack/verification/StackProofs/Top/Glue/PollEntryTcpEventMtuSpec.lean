@@ -337,7 +337,7 @@ structure TcpEventMtuOpenRel (mem : memory.Memory M Bf Rn Rw Ow)
     (initMtu : U32) (s : Tcp M Bf Rn Rw Ow)
     (dynLog : List TcpDynamicMtuEv) (h : List LayerEvSettle) : Prop where
   kept : Kept (dynamicMtuForm config key cookieKey initMtu) tcpReadingWithSettle dynLog h
-  clock_inv : DynamicClockInv mem laws config.receive_bytes key cookieKey
+  clock_inv : DynamicClockInv mem laws config key cookieKey
     (effectiveMtu initMtu dynLog) s (project (projectDynamicMtu dynLog))
   host_queue : HostQueueInv mem laws s (project (projectDynamicMtu dynLog))
   witness : ∃ cs incMtu,
