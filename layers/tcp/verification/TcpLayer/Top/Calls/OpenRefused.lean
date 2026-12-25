@@ -76,7 +76,8 @@ theorem RowStands.of_abort (laws : TcpStorageLaws mem) {now : U64} {answer} (sta
   obtain ⟨last, row, slot, named, owned, -⟩ := stands
   rw [TcpEffect.Tcp.host_call_eq, step_clock_eq, bind_ok, uncurry_apply_pair, stepped_eq] at run
   have abort : Tcp.host_abort mem { s with clock := effNow s now } (effNow s now) nm = ok (answer, s') := run
-  have closed := NameClosed.of_host_abort laws (fun _ other => SlotSome.unique slot other ▸ owned) abort
+  have closed := NameClosed.of_host_abort (before := { s with clock := effNow s now }) laws
+    (fun _ other => SlotSome.unique slot other ▸ owned) abort
   obtain ⟨later, there, held⟩ := (rowsKept_host_abort laws abort).1.forth _ row slot
   have same := held.generation.trans named
   exact ⟨(TcpLayerGeneration.host_abort_generation abort).trans last, later, there, same, held.orphaned.trans owned,
