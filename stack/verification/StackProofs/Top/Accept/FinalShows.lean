@@ -20,13 +20,14 @@ import StackProofs.Top.Accept.WakesForLink
 import StackProofs.Top.Accept.FinalClock
 import StackProofs.Top.Accept.CommitsAsked
 import StackProofs.Top.Accept.LinkAsked
+import StackProofs.Top.Accept.LinkGivenRecord
 
 /-! # The last join: `CallShows` for one call
 
 What came on record in one call of a program is what the program, the device and the clock saw, from
 what stands before the call. Proved fields: `frames`, `carried`, `link`, `ip`, `tcp`, `asked`, `clock`,
 `tcpClock`; of
-`settings` every field but `commits`, `learns`, `link4`, `link6` and `broadcasts`; `inForce` for every call but the polls (from
+`settings` every field but `learns`; `inForce` for every call but the polls (from
 `RecordsHold` after the call); of `polled` the fields `link`, `tcp` and `ip` of `WakesFor`; of `reads` the
 readings `FinalOpen.readJoined` names. Every other field is an open lemma of a FinalOpen file, so this
 is NOT a proved clause. -/
@@ -64,7 +65,8 @@ theorem settingsAsked (c : CallRan codeOffsets s n call m next seen entries call
   learned := (onlyAsked c.low c.ran.shown items).learned
   learns := FinalOpen.learns c
   link4 := link4_asked c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown
-  link6 := FinalOpen.link6 c
+  link6 := link6_asked c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown
+    (link_own6_in_record c.stood.with_.reached c.stood.settings.model c.stood.starts c.stood.with_.records)
   broadcasts := broadcasts_asked c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown
 
 theorem inForce (c : CallRan codeOffsets s n call m next seen entries calls items g r step)

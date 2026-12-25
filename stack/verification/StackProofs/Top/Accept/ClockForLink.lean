@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.LinkClock
+import StackProofs.Top.Accept.LinkClock
 import StackProofs.Top.Accept.Clocked
 import StackProofs.Top.Accept.CountsFrom
 import StackProofs.Top.Accept.CrossedLower

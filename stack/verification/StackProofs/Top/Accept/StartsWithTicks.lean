@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollNetTraceStepTaught
 
 The text's records begin empty, so they leave out the first `n` events of the model's Link log. Those are ticks,
 none later than the stack's `clock`, and in what follows them each pair Link is taught comes after an event with a
-time. This is what it takes to leave the ticks out (Acceptance/LinkLeftOut.lean). -/
+time. This is what it takes to leave the ticks out (LinkLeftOut.lean). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open LinkLayerForm

@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.LinkLate
+import StackProofs.Top.Accept.LinkLate
 import StackProofs.Top.Accept.NoAnycast
 import StackProofs.Top.Accept.StartsWithTicks
 import StackProofs.Top.Glue.PollWakeLinkLate

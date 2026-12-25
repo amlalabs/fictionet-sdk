@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.LinkLogKept
+import StackProofs.Top.Accept.LinkLogKept
 import StackProofs.Acceptance.WholeStack
 
 /-! # What binds the link in time, under both forms the text of the whole stack asks

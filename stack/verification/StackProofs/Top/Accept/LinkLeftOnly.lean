@@ -1,6 +1,6 @@
 import LinkLayer.Top.Form.Agree
 import StackProofs.Acceptance.ControlOwed
-import StackProofs.Acceptance.LinkLeftOut
+import StackProofs.Top.Accept.LinkLeftOut
 
 /-! # Frames left alone, in the link's record as the whole stack reads it
 

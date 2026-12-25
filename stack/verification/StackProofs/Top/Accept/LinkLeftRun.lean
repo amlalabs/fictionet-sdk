@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.LinkLeftOnly
+import StackProofs.Top.Accept.LinkLeftOnly
 import StackProofs.Top.Accept.CrossedLowerLeftOut
 import StackProofs.Top.Accept.LinkLeft
 

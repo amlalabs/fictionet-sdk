@@ -1,6 +1,6 @@
 import LinkLayer.Top.Ahead
 import StackProofs.Acceptance.Late
-import StackProofs.Acceptance.LinkLog
+import StackProofs.Top.Accept.LinkLog
 
 /-! # What the text calls late is a deadline of Link's log that passed
 
