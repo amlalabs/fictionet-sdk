@@ -15,6 +15,7 @@ A frame that a call writes is of a lower step or of a step of a transport, and e
 right station (`LowerProduced.station`, `TransportFrame.station`): `CallRan.station`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open FictionetSpec.Ip (v4Src)
 open StackGlue.Poll
 
 set_option autoImplicit false
@@ -44,7 +45,8 @@ theorem CallRan.settings (c : CallRan o s n call m next seen entries calls items
 /-- **On Ethernet, with no Redirect, an IPv4 frame that a call writes from an address of the interface goes to the right
 station.** `owes`: at each step that can write, an IPv4 message in IP's ring from an address of the
 interface has the hop the routes gave. -/
-theorem CallRan.station (c : CallRan o s n call m next seen entries calls items g r step) (named : NamedHeld m g) (ethernet : s.medium = .Ethernet)
+theorem CallRan.station (c : CallRan o s n call m next seen entries calls items g r step) (named : NamedHeld m g)
+    (ethernet : s.medium = .Ethernet)
     (plain : ∀ f ∈ g.got.map Prod.snd ++ step.read, ¬ Redirects f)
     (owes : ∀ {turn : p.TransportTurn} {dev : p.D} {part : List (PublicObservation p)} {at_ : PublicModel p},
       TurnStarts after.ifaceState turn → part <+: seen → m.Follows part at_ →
@@ -57,13 +59,13 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
     {frame : List U8} (wrote : frame ∈ step.wrote) (ipv4 : word frame 12 = 0x0800)
     (own : long frame 26 ∈ (heldBy step.addressing false).map Prod.fst) : RightStation g step frame := by
   obtain ⟨rows, listed, steps⟩ := c.ordered.valid.ipSteps
-  obtain ⟨⟨_, made⟩, writing, _, _, by_, rfl⟩ := LinkMtu.forall₂_mem_right (steps_wrote listed c.ran) wrote
+  obtain ⟨⟨_, made⟩, writing, _, _, by_, rfl⟩ := LinkMtu.forall₂_mem_left (steps_wrote listed c.ran).flip wrote
   obtain ⟨row, inside, rfl, -⟩ := row_of_writing writing
   obtain ⟨stands, part, _, within, follows, -⟩ := rows_stand steps.models row inside
   have first := (List.prefix_append ..).trans within
   have limit := c.stood.with_.settings.limit
   have medium : row.before.base.medium = .Ethernet := by
-    rw [follows.base, ← c.stood.settings.model.medium]; exact ethernet
+    rw [follows.base, ← c.stood.with_.holds.medium]; exact ethernet
   have heard {turn : p.TransportTurn} (states : row.step.kind.states = some turn) {pair : Nat × List U8}
       (there : LinkLayerForm.Named row.before.linkLog row.before.linkEvents pair) :
       pair ∈ g.named ++ (g.got.map Prod.snd ++ step.read).filterMap claims := by
@@ -79,7 +81,8 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
     obtain ⟨_, at_⟩ := stands.starts turn states
     exact LowerProduced.station made (by simp [ipCallsWriting, by_.1]) at_.lower.called
       (at_.lower.medium.trans medium) (c.settings starts at_)
-      (fun _ member live => heard states (at_.row_named medium member live)) (owes starts first follows at_) ipv4 own c.stood.with_.settings.given.single
+      (fun _ member live => heard states (at_.row_named medium member live)) (owes starts first follows at_) ipv4 own
+      c.stood.with_.settings.given.single
   · have states := IpStepKind.states_of_turn kind
     obtain ⟨_, _, _, _, -, -, frame⟩ := stands.frame kind by_
     obtain ⟨_, at_⟩ := stands.starts turn states
@@ -88,7 +91,7 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
     obtain ⟨_, called⟩ := at_.lower.called.told
     obtain ⟨_, clocked, now, -⟩ := c.ran.shown.device
     obtain rfl : after.ifaceState.now = _ := Library.ok_inj clocked
-    have ticks := last_now_eq_msOf at_.lower.maxTime at_.lower.timeRead
+    have ticks := StackAcceptJoin.last_now_eq_msOf at_.lower.maxTime at_.lower.timeRead
     rw [show turn.iface.now = after.ifaceState.now from congrArg (·.2.2) starts.apart, ← now] at ticks
     have soon : step.now.toNat / 1000 < U64.max - 1 := by rw [now]; scalar_tac
     rw [msOf, Nat.min_eq_left soon.le] at ticks

@@ -28,7 +28,8 @@ theorem _root_.StackGlue.Poll.PublicLowerReached.hasSettings {p : PublicProfile}
     valid := addresses ▸ fun e there =>
       Nat.lt_of_not_le fun group => held.context.valid e there (.inr (.inr (.inr (.inl group))))
     broadcasts := fun a => by
-      rw [addresses, ← (UScalar.bv_injective).mem_map (f := UScalar.bv), broadcasts]
+      have alone : Function.Injective fun a : U32 => a.bv := fun ⟨_⟩ ⟨_⟩ same => congrArg _ same
+      rw [addresses, ← List.mem_map_of_injective alone, broadcasts]
       simp [directedOf, eq_comm, and_assoc]
     few := (List.length_take_le' _ _).trans (by simp)
     routes := ⟨_, rows.trans (congrArg rowsOf table.symm), gateway.trans (congrArg (·.gateway4) table.symm)⟩ }

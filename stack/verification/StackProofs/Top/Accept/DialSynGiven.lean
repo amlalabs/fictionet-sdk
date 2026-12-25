@@ -1,7 +1,6 @@
 import IpLayer.Top.FrontWritten
 import IpLayer.Top.HeaderDestination4
 import IpLayer.Top.Runs.NotTcp
-import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Top.PreparedFrame
 import StackProofs.Top.Accept.StepsWrote
 import StackProofs.Top.Accept.SynInFrame
@@ -127,7 +126,7 @@ theorem gave_syn {before after : p.State} {call : PublicCall p before after} {m 
     (wrote : frame ∈ step.wrote) (syn : CarriesSyn m.base.medium frame flow seq) :
     GaveSyn (PublicObservation.tcpSteps seen) flow seq ∧ flow.LeavesHost := by
   obtain ⟨rows, listed, steps⟩ := ordered.valid.ipSteps
-  obtain ⟨⟨_, _⟩, writing, _, _, by_, rfl⟩ := LinkMtu.forall₂_mem_right (steps_wrote listed ran) wrote
+  obtain ⟨⟨_, _⟩, writing, _, _, by_, rfl⟩ := LinkMtu.forall₂_mem_left (steps_wrote listed ran).flip wrote
   obtain ⟨row, inside, rfl, among⟩ := row_of_writing writing
   obtain ⟨stands, part, during, within, first, follows⟩ := rows_stand steps.models row inside
   rw [← first.base] at syn

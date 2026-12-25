@@ -99,7 +99,7 @@ theorem LowerProduced.station {D : Type} {s' : Stack R MB} {now at_ : time.Insta
     obtain ⟨f, rest, rfl, hop, bytes⟩ := IpLayerTop.emit_front holds front (asked.trans size) ran
     have offset : plan.link_len.val = 14 := by
       rw [linkLen, native_link_header_payload_offset headed, link_header_keeps_medium headed, medium]
-    have long : 14 ≤ wire_.val.length := by
+    have headerFits : 14 ≤ wire_.val.length := by
       have same : wire_.val.length = _ := (link_wrap_length wrapped).trans filled
       omega
     have typed : word wire_.val 12 = 0x0800 := by
@@ -107,8 +107,9 @@ theorem LowerProduced.station {D : Type} {s' : Stack R MB} {now at_ : time.Insta
     obtain ⟨to_, isV4⟩ := wrap_ipv4 called medium headed wrapped typed
     rw [← request, isV4] at hop
     obtain ⟨header, answers⟩ := answers f (.head _) (by rw [← hop]; simp [addrOf])
-    have carried : ipWire (write.emitted.val.drop 14) = f.bytes ++ ipWire (List.replicate _ 0#u8) := by
-      rw [is, List.drop_append_of_le_length long, ← offset, carries, ← bytes]; exact wire_append ..
+    have carried : ipWire (write.emitted.val.drop 14) =
+        f.bytes ++ ipWire (List.replicate (plan.frame_len.val - plan.total.val) 0#u8) := by
+      rw [is, List.drop_append_of_le_length headerFits, ← offset, carries, ← bytes]; exact wire_append ..
     have source : long write.emitted.val 26 = v4Src f.bytes := long_carried (i := 12) carried (by omega)
     obtain ⟨made, right⟩ := answers (source ▸ own)
     obtain ⟨chosen, hopIs, goes⟩ := right.goes

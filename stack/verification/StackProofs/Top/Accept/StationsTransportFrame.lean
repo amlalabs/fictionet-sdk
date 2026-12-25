@@ -89,8 +89,8 @@ theorem TransportFrame.station (made : TransportFrame turn request head room pac
   obtain ⟨sa, _, hop, from_, -, -, -, goes⟩ := id chosen
   unfold PacketOf at holds
   simp only [to_, from_, isV6, Bool.false_eq_true, ↓reduceIte, octetsOf] at holds
-  have source : long frame 26 = _ := long_in is holds.2.2.2.2.1
-  have destination : long frame 30 = _ := long_in is holds.2.2.2.2.2
+  have source : long frame 26 = _ := long_in (i := 12) is holds.2.2.2.2.1
+  have destination : long frame 30 = _ := long_in (i := 16) is holds.2.2.2.2.2
   have right := nativeWrap4_right settings.few settings.sizes soon gateway (fun some_ => by
     rw [timed (.of_routes4 (rows ▸ some_)), callTime_eq_val_of_lt_max (now ▸ soon), now]) (rows ▸ chosen) from_ to_ goes (by
       rw [settings.held, source] at own

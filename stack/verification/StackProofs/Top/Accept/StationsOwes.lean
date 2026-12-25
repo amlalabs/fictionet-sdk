@@ -1,4 +1,3 @@
-import IpLayer.Top.Routed.Uncut4
 import StackProofs.Top.Accept.ClockedOfStands
 import StackProofs.Top.Accept.FinalClock
 import StackProofs.Top.Accept.StationsCall
@@ -32,6 +31,9 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
+open Classical in
+/-- **At each step of a call that can write**, IP's ring is a list `owed`, and an IPv4 message in it from an address of the
+interface has the hop the routes gave. -/
 theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (ethernet : m.base.medium = .Ethernet) (plain : ∀ f ∈ g.got.map Prod.snd ++ step.read, ¬ Redirects f)
     {turn : p.TransportTurn} {dev : p.D} {part : List (PublicObservation p)} {at_ : PublicModel p}
@@ -56,11 +58,11 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
   cases Library.ok_inj (ran'.symm.trans ran)
   refine ⟨_, atEnd.inv.shadowRouted.owed, fun f owed hop => ?_⟩
   have run := accounted.extends (atSt.control reached.covered)
-  have four := (run.hops6 (c₀ := at_.base.ipCfg) fun start => .start start (by simp [RfcFormIpReading.ipSixOf])).owed4 owed hop
+  have four := (run.hops6 (c₀ := at_.base.ipCfg) fun start => .start start fun _ no => by cases no).owed4 owed hop
   refine ⟨four.long, fun source => ?_⟩
   -- The clock of the stack at this step is the time of the step.
   have now : Machines.callTime turn.iface.stack.last_now = msOf step.now := by
-    rw [callTime_now reached, show turn.iface.now = after.ifaceState.now from congrArg (·.2.2) starts.apart,
+    rw [StackAcceptJoin.callTime_now reached, show turn.iface.now = after.ifaceState.now from congrArg (·.2.2) starts.apart,
       c.ran.shown.clock_after]
   have latest : (ipNativeRoutedRfc at_.base.ipCfg [] [] [] publicInitialSix).clock at_.ipLog turn.iface.stack.last_now =
       msOf step.now := by
@@ -79,9 +81,23 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
     (congrArg (·.gateway4) atSt.inv.toRoutedInv.cfgEq).trans (congrArg (·.gateway4) atEnd.cfgBase)
   have routes : st.routes4 = liveRoutes4 turn.iface.stack.ip :=
     atEnd.routes4Eq.trans atSt.inv.shadowRouted.routes4Take.symm
+  have by_ : t.val ≤ msOf step.now := by
+    refine chosen.le (fun e inside t time => ?_) fun e inside t is => ?_ <;> rcases List.mem_append.mp inside with old | new
+    · exact now ▸ reached.ip_times old time
+    · exact (more e new t time).le
+    · rw [follows.ipLog] at old
+      have late : t.val ≤ after.ifaceState.stack.last_now.val := (List.mem_append.mp old).elim
+        (fun old => (stand.clocks e old t is).trans (StackAcceptJoin.last_now_grows c.stood.with_.reached call))
+        fun new => setting_clock_le c.stood.with_.reached c.low ((first.filterMap _).subset new) is
+      rwa [StackAcceptJoin.last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead, ← c.ran.shown.clock_after] at late
+    · cases e with
+      | evolved e =>
+        cases e <;> first | exact absurd rfl ((quiet _ new).1 _) | exact absurd rfl ((quiet _ new).2 _) | cases is
+      | _ => cases is
+  rw [ms] at by_
   obtain ⟨hop, chose, is⟩ := goes (by
     rw [settings.held] at source
-    simpa [IpEvolvedState.holds4, addrs, UScalar.ext_iff, wireSource4_val, netsOf] using source)
+    simpa [IpEvolvedState.holds4, addrs, UScalar.eq_equiv, wireSource4_val, netsOf] using source)
   obtain ⟨own, rows, router⟩ := settings.routes
   -- What the routes gave at any clock that reads as the time the hop was chosen.
   have right (made : Int) (reads : made.toNat / 1000 = t.val) := by
@@ -89,11 +105,11 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
     rw [← reads, routes, rows] at best
     rw [IpEvolvedState.hop4, addrs, routes, rows] at chose
     exact hop4_right settings.few settings.sizes (by scalar_tac) (gateway.symm.trans router) best chose
-  simp only [wireSource4_val, wireDestination4_val] at right
+  simp only [UScalar.eq_equiv, wireSource4_val, wireDestination4_val] at right
   by_cases group : v4Dst f.bytes / 2 ^ 28 = 14
   · have straight := right (t.val * 1000 : Nat) (by omega)
     rw [ite_eq_left (.inr (.inr (.inr group)))] at straight
-    exact ⟨_, .group group (by rw [is, straight, wireDestination4_val])⟩
+    exact ⟨_, .group group (by rw [is, straight])⟩
   have mtu : 34 ≤ at_.base.ipCfg.mtu.val := by
     have least := atEnd.inv.toRoutedInv.cfgOk.mtu_ge
     rw [show _ = at_.base.ipCfg.mtu from congrArg (·.mtu) atEnd.cfgBase] at least
@@ -106,29 +122,15 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
     · exact (stand.past came old).trans clock.after
     · obtain ⟨_, -, rfl⟩ := List.mem_map.mp new
       exact le_rfl
-  have by_ : t.val ≤ msOf step.now := by
-    refine chosen.le (fun e inside t time => ?_) fun e inside t is => ?_ <;> rcases List.mem_append.mp inside with old | new
-    · exact now ▸ reached.ip_times old time
-    · exact (more e new t time).le
-    · rw [follows.ipLog] at old
-      have late : t.val ≤ after.ifaceState.stack.last_now.val := (List.mem_append.mp old).elim
-        (fun old => (stand.clocks e old t is).trans (StackAcceptJoin.last_now_grows c.stood.with_.reached call))
-        fun new => setting_clock_le c.stood.with_.reached c.low ((first.filterMap _).subset new) is
-      rwa [last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead, ← c.ran.shown.clock_after] at late
-    · cases e with
-      | evolved e =>
-        cases e <;> first | exact absurd rfl ((quiet _ new).1 _) | exact absurd rfl ((quiet _ new).2 _) | cases is
-      | _ => cases is
-  rw [ms] at by_
   exact ⟨min step.now (max came.1 (t.val * 1000)), answers.1.2.1, ⟨hop, is, right _ (by omega)⟩,
-    .inr ⟨atEnd.inv.toRoutedInv.uncut4 owed four.version answers.1.1, came, there, typed, answers, by omega, by omega⟩⟩
+    .inr ⟨((atEnd.inv.toRoutedInv.owedWire f owed).2.2 four.version answers.1.1).2, came, there, typed, answers, by omega, by omega⟩⟩
 
 /-- **`CallShows.stations`** -/
 theorem CallRan.stationsRight (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     StationsRight s g step := fun ethernet plain _ wrote ipv4 own =>
   c.station c.stood.stations.named ethernet plain
     (fun starts first follows reached _ _ prepared =>
-      c.owes (c.stood.settings.model.medium ▸ ethernet) plain starts first follows reached prepared) wrote ipv4 own
+      c.owes (c.stood.with_.holds.medium ▸ ethernet) plain starts first follows reached prepared) wrote ipv4 own
 
 #print axioms CallRan.stationsRight
 
