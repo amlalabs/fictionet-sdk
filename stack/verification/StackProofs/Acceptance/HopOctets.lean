@@ -190,6 +190,11 @@ theorem step_names {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} 
     obtain ⟨_, rfl | ⟨-, -, is⟩, rfl⟩ := step
     · exact named
     · exact is.1.symm ▸ named
+  case linkUnreachable =>
+    simp only [Whole.Step] at step
+    obtain ⟨_, rfl | ⟨-, is⟩, rfl⟩ := step
+    · exact named.filter _
+    · exact is.1.symm ▸ named
   case raise =>
     simp only [Whole.Step] at step
     obtain ⟨_, ⟨-, -, -, -, -, -, is, -⟩, rfl⟩ := step
