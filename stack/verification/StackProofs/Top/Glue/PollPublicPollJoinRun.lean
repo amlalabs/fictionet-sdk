@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollAppliedHeldQuiet
+import StackProofs.Top.Glue.PollLinkAddressesKept
 import StackProofs.Top.Glue.PollPublicPollJoinSince
 import StackProofs.Top.Glue.PollPublicPollJoinParts
 
@@ -99,7 +100,8 @@ structure PublicStepFrame (before after : p.State) (m : PublicModel p) : Prop wh
   limit : after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit
   changed : after.ifaceState.changed = before.ifaceState.changed
   context : after.ifaceState.cx = before.ifaceState.cx
-  called : IfaceLinkCalled after.ifaceState
+  link {P : LinkLayerState.ArrayLink → Prop} (keeps : LinkKeeps P) (stands : P before.ifaceState.stack.link) :
+    P after.ifaceState.stack.link
   table : UdpSocketOccupiedTable p.udp after.sockets.udp m.base.udpRows
   rooms : UdpRoomsMade p.udp after.sockets.udp
   synced : PublicSynced p after m
@@ -118,9 +120,11 @@ theorem PublicStepFrame.lower {before after : p.State} {m : PublicModel p} (fram
   { frame with
     lower := .inr lower
     medium := frame.medium.trans at_.medium
+    called := frame.link linkCalled_keeps at_.called
     deviceMtu := (congrArg (·.device_ip_mtu) frame.context).trans at_.deviceMtu
     owed := ⟨rfl⟩
-    held := .quiet (m := m) at_ (target := m.linkTarget) (.inr lower) normal linked quiet frame.context frame.changed }
+    held := .quiet (m := m) at_ (target := m.linkTarget) (.inr lower) (frame.link (held4_keeps _) rfl) normal linked quiet
+      frame.context frame.changed }
 
 /-- A frame taken, read or too long, or a frame written. -/
 def PublicObservation.ofDevice : PublicObservation p → Prop

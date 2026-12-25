@@ -12,7 +12,8 @@ import StackProofs.Top.Glue.PollWakeLinkBehind
 
 Link's addresses change by a setting, and a setting among Link's own events is a call from IP. IP makes none
 (`link_uncalled`). IP's change by a commit. So a step that logs Link's own events, and no commit, leaves both
-(`AppliedHeld.quiet`). -/
+(`AppliedHeld.quiet`). The logs give Link's IPv4 addresses in no order; that the list itself stays is read off the calls
+(`held4_keeps`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open FictionetSpec.Ip.Host IpLayerTop LinkLayerForm Machines Machines.Calls
@@ -71,9 +72,7 @@ private theorem link_few (rel : configuredLinkRelForMedium cfg mtu medium s l h)
   | Ip => exact rel.1.addresses_few
   | Ethernet =>
     unfold configuredLinkRelForMedium at rel
-    split at rel
-    · exact rel.1.addresses_few
-    · exact rel.1.addresses_few
+    by_cases six : 1280 ≤ mtu.val <;> simp only [six, ↓reduceIte] at rel <;> exact rel.1.addresses_few
 
 variable {p : PublicProfile}
 
@@ -94,7 +93,9 @@ end Link
 /-- Link holds four IPv4 addresses or fewer. -/
 theorem PublicLowerReached.link_addresses_few {p : PublicProfile} {s : p.Iface} {m : PublicModel p}
     (at_ : PublicLowerReached p s m) : s.stack.link.addresses_len.val ≤ 4 :=
-  let ⟨_, stands⟩ := link_stands at_.lower; link_few stands
+  have ⟨_, stands⟩ := link_stands at_.lower
+  have few := link_few stands
+  few
 
 /-- **A step that sets nothing** and shows the same keeps the addressing last applied in the layers. -/
 theorem AppliedHeld.quiet {p : PublicProfile} {before after : p.Iface} {m : PublicModel p}
@@ -102,6 +103,7 @@ theorem AppliedHeld.quiet {p : PublicProfile} {before after : p.Iface} {m : Publ
     {ie : List IpNativeRoutedEv} {ihe : List IpEv}
     (lower : ColdWildcardLowerAt m.base.link m.base.linkClock m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
       (unlimitedStack after.stack) target (m.linkLog ++ le) (m.linkEvents ++ lhe) (m.ipLog ++ ie) (m.ipEvents ++ ihe))
+    (addrs4 : LinkAddress4.held4 after.stack.link = LinkAddress4.held4 before.stack.link)
     (normal : ∀ e ∈ le, LinkEvNormal e) (linked : LinkedRecords lhe ihe) (quiet : ∀ e ∈ ie, IpEvQuiet e)
     (context : after.cx = before.cx := by rfl) (changed : after.changed = before.changed := by rfl) :
     AppliedHeld after m.applied := by
@@ -110,8 +112,8 @@ theorem AppliedHeld.quiet {p : PublicProfile} {before after : p.Iface} {m : Publ
   have plain := linkConfigKept_logs_no_setting (m.base.linkRfc ▸ at_.lower.kept.1) (m.base.linkRfc ▸ lower.kept.1)
     normal (link_uncalled linked)
   have ⟨given, mtu⟩ := link_given_kept first last plain
-  have ⟨addrs4, gateway4⟩ := at_.lower.ip.given_kept lower.ip fun _ here => (quiet _ here).2 _ rfl
-  exact at_.held.of_same given.addrs4 given.broadcasts given.addrs6 mtu addrs4 gateway4 (by rw [context]) changed
+  have ⟨ip4, gateway4⟩ := at_.lower.ip.given_kept lower.ip fun _ here => (quiet _ here).2 _ rfl
+  exact at_.held.of_same addrs4 given.broadcasts given.addrs6 mtu ip4 gateway4 (by rw [context]) changed
 
 #print axioms IpNativeUnifiedRel.given_kept
 #print axioms PublicLowerReached.link_addresses_few
