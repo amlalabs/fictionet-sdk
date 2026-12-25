@@ -47,7 +47,7 @@ theorem SetsNamed.step {o : Offsets} {s : Settings} {n : Nat} {r : Records} {ste
     obtain ⟨⟨_, _⟩, asked, is⟩ := List.mem_flatMap.mp new
     rcases List.mem_pair.mp is with is | is <;> cases is
     rw [records.tcpLog]
-    exact reached.set_named kept reached' named asked
+    exact (reached.set_named kept reached' named asked).2
   | poll _ polls =>
     refine (userCalls_ne_nil new ?_).elim
     cases call <;> first | exact told_ | cases polls

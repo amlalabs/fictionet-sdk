@@ -84,6 +84,15 @@ theorem mem_userCalls_open {pre post : List (TcpSettleCall × TcpSettleAnswer)} 
   rw [userCalls_tcpHostEvents_append, userCalls_tcpHostEvents_append, userCalls_tcpHostEvents_cons_inl]
   cases call <;> first | (simp [userCallOf]; done) | cases opening
 
+/-- A host call that was answered is a call of the user on record. -/
+theorem mem_userCalls_answered {calls : List (TcpSettleCall × TcpSettleAnswer)} {call : TcpHostCall} {data : Slice U8}
+    {answer : fictionet_interface_streams.tcp.TcpHostAnswer} {out : List U8}
+    (here : (.inl (call, data), .inl (answer, out)) ∈ calls) :
+    userCallOf call data answer out ∈ userCalls (tcpHostEvents calls) := by
+  obtain ⟨_, _, rfl⟩ := List.append_of_mem here
+  rw [userCalls_tcpHostEvents_append, userCalls_tcpHostEvents_cons_inl]
+  exact List.mem_append_right _ (List.mem_cons_self ..)
+
 theorem reportsOn_tcpHostEvents_nil (nm : TcpName) : reportsOn nm (tcpHostEvents []) = [] := rfl
 
 theorem reportsOn_tcpHostEvents_append (nm : TcpName) (a b : List (TcpSettleCall × TcpSettleAnswer)) :

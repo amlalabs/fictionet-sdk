@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceSawOne
 import StackProofs.Top.Accept.DialsAnsweredStep
+import StackProofs.Top.Accept.DialsNotLeftStep
 import StackProofs.Top.Accept.StandsReads
 import StackProofs.Top.Accept.RecordsOfRun
 import StackProofs.Top.Accept.RunRecords
@@ -18,8 +19,8 @@ is kept, IP holds what the program set (`SettingsHeld`), the model holds the set
 with octets in the ledger is lent in the code (`RoomsLent`), a row that its socket left and that is
 over waits for a sweep (`TcpLeavingKept`), each name TCP gave is that of an OPEN on record (`NamesCounted`), each
 row of UDP is bound to what the ledger has for it (`UdpNamesHeld`), and the dials of the ledger are on record
-(`DialsKept`), with the SYNs that went (`DialSyns`), what came of what they sent (`DialsSent`), what they heard (`DialsHeard`) and those
-answered (`DialsAnswered`).
+(`DialsKept`), with the SYNs that went (`DialSyns`), what came of what they sent (`DialsSent`),
+what they heard (`DialsHeard`), those answered (`DialsAnswered`), and that the user left none of them (`DialsNotLeft`).
 `StandsWith.step` is the step: from it before a call, a step of
 the model for the call, the step shown, what the call told and TCP's clock after it, it stands after the
 call, at the ledger and the records `Replay.next` goes on with.
@@ -30,7 +31,7 @@ settings (`SettingsHeld.step`, `HoldsSettings.follows`), that nothing is owed
 (`PublicReached.udpUnowed`, Glue), the SETs (`SetsNamed.step`), the listeners (`ListensPassive.step`),
 the rows left (`PublicReached.leaving_kept`), the names of TCP (`NamesCounted.step`), the names of UDP's rows
 (`UdpNamesHeld.step`), the dials (`DialsKept.step`, `DialSyns.step`, `DialsSent.step`, `DialsHeard.step`,
-`StandsWith.answered_step`, `SynsFrom.kept`), and the rooms
+`StandsWith.answered_step`, `SynsFrom.kept`, `StandsWith.not_left_step`), and the rooms
 (`RoomsLent.step`), given the ledger. The one, the ledger (`ProgramOf`), is `KeepsProgram`, one statement for
 each call. `keepsProgram_joined` (KeepsJoined) proves it for every call but `poll` and `poll_egress`.
 
@@ -105,7 +106,8 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     heard := stands.heard.step stands.records stands.reached valid.follows reached heard tells tcpNow
     answered := stands.answered_step valid.follows heard reached ran tells tcpNow
     from_ := stands.from_.kept stands.holds.medium stands.reached low ordered reached ran tells tcpNow
-    made := stands.made.step stands.reached ordered reached stands.settings.limit ran tells tcpNow }
+    made := stands.made.step stands.reached ordered reached stands.settings.limit ran tells tcpNow
+    notLeft := stands.not_left_step saw valid.follows reached (stands.records.step valid read) ran.shown tells tcpNow }
 
 theorem no_items {log : PublicUdpLog} {items : List UdpItem} (read : UdpItemsOf log items) (none_ : log = []) :
     items = [] := by

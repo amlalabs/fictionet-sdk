@@ -38,7 +38,7 @@ private theorem no_syn_of_over (stood : Stood codeOffsets s n state m g r) (rest
     have none_ := not_not.mp none_
     simpa using List.countP_eq_zero.mp (show (recordOf r (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) = 0 by omega)
   obtain ⟨pre, t, post, closed, late⟩ :=
-    TcpTop.over_unheard (tcpHost_code s ▸ reads) named unheard (FinalOpen.dial_not_left stood dialled) place over
+    TcpTop.over_unheard (tcpHost_code s ▸ reads) named unheard (stood.with_.notLeft d dialled) place over
   exact FinalOpen.limit_passed stood rest dialled ⟨cs, c, _, named, reads, now, took, closed⟩ late
 
 /-- **The SYN of every dial went out after it, or there is a reason.** -/

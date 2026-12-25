@@ -64,7 +64,7 @@ private theorem Stood.given (stood : Stood codeOffsets s n state m g r) (dialled
     (now : current (cs (tcpNameId d.nm)) (recordOf r (tcpNameId d.nm)).length = some (c, log))
     (begun : phase c.agreed c.proto ≠ .start ∨ activeOpen c.log = true) :
     sendStream (entries c.log) = tcpOcts (g.gave d.handle) := by
-  obtain ⟨_, _, _, _, opened⟩ := stood.dial_opened dialled
+  obtain ⟨_, _, _, _, opened⟩ := stood.with_.records.tcpLog ▸ stood.with_.syns.opened dialled
   have heard : (recordOf r (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) ≤ 1 := by
     have := stood.with_.heard d dialled
     rw [List.length_drop] at single

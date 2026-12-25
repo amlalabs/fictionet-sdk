@@ -43,6 +43,7 @@ theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : 
   answered := .start s state
   from_ := .start s state
   made := .start s
+  notLeft := fun _ dialled => (List.not_mem_nil dialled).elim
 
 #print axioms standsWith_start
 
