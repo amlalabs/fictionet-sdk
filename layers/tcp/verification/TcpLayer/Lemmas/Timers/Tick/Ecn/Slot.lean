@@ -233,7 +233,7 @@ theorem slotInv_ecn_release
       window_waits := fun inc0 ha => by
         obtain rfl := hinc inc0 ha
         rw [hag, more]
-        exact (h.window_waits inc hact0).owing (.inl owes) (by simpa using none_)
+        exact (h.window_waits inc hact0).owing owes (by simpa using none_)
           (by simpa using (hfr hft).una_since.trans dated) (held := fun held => .inr (held.2.trans over))
       fin_queued_progress := fun _ _ _ => Or.inl (Or.inl owes)
       fin_queued_ready := fun _ _ _ _ _ _ => .inl (Or.inl owes)

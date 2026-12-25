@@ -152,7 +152,7 @@ theorem WindowWaits.quiet {row : conn.Conn Bf Rn} {a : Agreed} {log es : List (E
 /-- A step without a segment that leaves the row owing a segment, as a SEND, a CLOSE or a timer does, takes the
 clause with it. A hold stays, or it is over. -/
 theorem WindowWaits.owing {before after : conn.Conn Bf Rn} {a : Agreed} {log es : List (Entry M)}
-    (kept : WindowWaits before a log) (owes : RowReadyOrDeferred after)
+    (kept : WindowWaits before a log) (owes : after.owes = true)
     (segments : ∀ e ∈ es, NoSegment e) (dated : ∀ e ∈ es, before.retrans.una_since.val ≤ e.time)
     (now : before.now.val ≤ after.now.val := by exact le_rfl)
     (una_since : after.retrans.una_since = before.retrans.una_since := by rfl)
@@ -170,13 +170,13 @@ theorem WindowWaits.owing {before after : conn.Conn Bf Rn} {a : Agreed} {log es 
     rcases waits with due | still | put_off
     · exact .inl (persist ▸ due.trans (max_le_max_right _ now))
     · exact (held still).elim (.inr ∘ .inl) fun over => .inl (over.trans (le_max_left _ _))
-    · exact .inr (.inr (by rw [first, retry]; exact ⟨put_off.1, put_off.2.1, .inl owes⟩))
+    · exact .inr (.inr (by rw [first, retry]; exact ⟨put_off.1, put_off.2.1, .inl (.inl owes)⟩))
   kept.append (fun live _ _ _ => ⟨live ∘ over, by rw [una_since]⟩)
-    (fun live rested => by rw [counted, una_since]; exact kept.counted (live ∘ over) (rested.of_append segments)) (fun _ => .inl owes)
+    (fun live rested => by rw [counted, una_since]; exact kept.counted (live ∘ over) (rested.of_append segments)) (fun _ => .inl (.inl owes))
     (fun _ _ _ => from_)
     (fun _ _ e at_ _ => una_since ▸ dated e (List.mem_of_getElem? at_))
     (fun _ _ _ at_ _ => (segments _ (List.mem_of_getElem? at_)).elim) retried
-    (fun live waits put => .of_ready owes put (retried live ⟨waits.1.1, waits.1.2.1⟩ put))
+    (fun live waits put => .of_ready (.inl owes) put (retried live ⟨waits.1.1, waits.1.2.1⟩ put))
     fun live rested none_ => (kept.timed (live ∘ over) (rested.of_append segments) (first.symm.trans none_)).of_frame
       (fun _ _ => owes) (fun waits => (from_ waits).later now) persist
 

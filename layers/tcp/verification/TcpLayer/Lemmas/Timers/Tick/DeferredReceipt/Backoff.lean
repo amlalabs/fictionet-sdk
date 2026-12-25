@@ -802,7 +802,7 @@ theorem deferred_backoff_branch
               hwf.first_handoff hretrySinceEq (hwf.state.trans ·) (.inl far)).quiet quiet (by rw [hunaSinceEq]; exact dated)
             exact TcpLayerNothingLeft.not_dataWaits hm hft (hF hft)
               (by simpa only [TcpLayerNothingLeft.Stopped, TcpLayerTopTimersWaits.Waits, TcpEffect.finUnsent, hwf.state, hwf.send, hwf.send_buffer] using stopped)
-          · exact waits.owing (.inl hwf.owes) (fun e he => (quiet e he).noSegment) dated (by rw [hwf.now]; exact hle) hunaSinceEq
+          · exact waits.owing hwf.owes (fun e he => (quiet e he).noSegment) dated (by rw [hwf.now]; exact hle) hunaSinceEq
               (fun held => .inr (by rw [same, hwf.now]; exact held.2.trans hret)) (by rw [same])
               hwf.first_handoff hretrySinceEq (congrArg (·.ts_bytes_at) hwf.send_cold) (hwf.state.trans ·)
         fin_queued_progress := fun _ _ _ => Or.inl howed
