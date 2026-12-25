@@ -57,7 +57,7 @@ theorem taken_live (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) 
       c.pair.remoteSocket = ⟨tcpToAddr ra, UInt16.ofNat rp.val⟩ := by
   obtain ⟨i, row, -, slot, four, ends⟩ := taken
   change HasFourTuple row.incarnation.state at four
-  refine ⟨⟨i, row.generation⟩, (open_row_live rel slot.choose_spec.2.2 rfl fun is => ?_).mono fun c _ live => ?_⟩
+  refine ⟨⟨i, row.generation⟩, (open_row_live rel (nm := ⟨i, row.generation⟩) slot.choose_spec.2.2 rfl fun is => ?_).mono fun c _ live => ?_⟩
   · rw [is] at four; exact four
   · have pair := (live.2.2 fun is => by rw [is] at four; exact four).2
     rw [ends] at pair

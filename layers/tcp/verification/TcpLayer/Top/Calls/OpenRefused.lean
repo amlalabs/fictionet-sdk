@@ -7,7 +7,7 @@ import TcpLayer.Top.Calls.OpenKeeps
 "If there is no room to create a new connection, return "error: insufficient resources"" (RFC 9293 3.10.1). With no
 report waiting for its user, the cause is one of these:
 
-* the host has given its last name,
+* the host has issued its last name,
 * the row owes the reset of its last connection and the ring of resets is full (`ResetHeld`), or
 * for an active OPEN also, the ring holds a reset between the same ends.
 
@@ -28,13 +28,13 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {h : List LayerEvSettle} {nm : TcpName} {state : conn.State}
-  {given : U64}
+  {issued : U64}
 
-/-- The last name the host gave is numbered `given`, and the row of `nm`, which its user did not release, is in
+/-- The last name the host gave is numbered `issued`, and the row of `nm`, which its user did not release, is in
 `state`. -/
-def RowStands (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (given : U64) (nm : TcpName)
+def RowStands (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (issued : U64) (nm : TcpName)
     (state : conn.State) : Prop :=
-  s.generation = given ∧ ∃ row, SlotSome mem s nm.row row ∧ row.generation = nm.generation ∧
+  s.generation = issued ∧ ∃ row, SlotSome mem s nm.row row ∧ row.generation = nm.generation ∧
     row.orphaned = false ∧ row.incarnation.state = state
 
 /-- The row of `nm` owes the reset of its connection, and the ring of resets is full. -/
@@ -46,8 +46,8 @@ def ResetHeld (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName)
 def OwesResets (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) : Prop :=
   0 < s.owed_len.val ∨ ∃ i row, SlotSome mem s i row ∧ row.reset ≠ .None
 
-theorem RowStands.of_keeps (stands : RowStands mem s given nm state) (keeps : OpenKeeps mem s s') :
-    RowStands mem s' given nm state := by
+theorem RowStands.of_keeps (stands : RowStands mem s issued nm state) (keeps : OpenKeeps mem s s') :
+    RowStands mem s' issued nm state := by
   obtain ⟨last, row, slot, rest⟩ := stands
   obtain ⟨_, late, _, rfl⟩ := keeps.rows.forth _ row slot
   exact ⟨keeps.generation.trans last, _, late, rest⟩
@@ -71,8 +71,8 @@ theorem TakenElsewhere.of_keeps {at_ : Usize} {ends : conn.Ends} (taken : TakenE
   exact ⟨i, _, other, late, four, same⟩
 
 /-- An ABORT leaves the names, and the row of its name CLOSED (RFC 9293 3.10.5). -/
-theorem RowStands.of_abort (laws : TcpStorageLaws mem) {now : U64} {answer} (stands : RowStands mem s given nm state)
-    (run : Tcp.host_call mem s now (.Abort nm) = ok (answer, s')) : RowStands mem s' given nm .Closed := by
+theorem RowStands.of_abort (laws : TcpStorageLaws mem) {now : U64} {answer} (stands : RowStands mem s issued nm state)
+    (run : Tcp.host_call mem s now (.Abort nm) = ok (answer, s')) : RowStands mem s' issued nm .Closed := by
   obtain ⟨last, row, slot, named, owned, -⟩ := stands
   rw [TcpEffect.Tcp.host_call_eq, step_clock_eq, bind_ok, uncurry_apply_pair, stepped_eq] at run
   have abort : Tcp.host_abort mem { s with clock := effNow s now } (effNow s now) nm = ok (answer, s') := run
@@ -112,9 +112,9 @@ theorem OwesResets.on_record (owes : OwesResets mem s)
       cases member
 
 /-- A CLOSED row with no report waiting cannot be opened: no name is left, or it holds its reset. -/
-private theorem reset_of_busy (closed : RowStands mem s given nm .Closed) (none_ : NoReports mem s) {row : conn.Conn Bf Rn}
+private theorem reset_of_busy (closed : RowStands mem s issued nm .Closed) (none_ : NoReports mem s) {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
-    (no : ¬ CanReopen laws s row) : given = core.num.U64.MAX ∨ ResetHeld laws s nm := by
+    (no : ¬ CanReopen laws s row) : issued = core.num.U64.MAX ∨ ResetHeld laws s nm := by
   obtain ⟨rfl, _, slot, named, -⟩ := closed
   cases Library.ok_inj (slot.choose_spec.2.2.symm.trans read)
   refine Classical.or_iff_not_imp_left.mpr fun left => ⟨row, slot, named, ?_⟩
@@ -122,10 +122,10 @@ private theorem reset_of_busy (closed : RowStands mem s given nm .Closed) (none_
   exact no ⟨left, none_ _ _ slot, fun owes => Nat.lt_of_not_le fun full => room ⟨owes, full⟩⟩
 
 theorem open_passive_refused (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64} {port : U16}
-    {bound : TcpBound} {e : TcpError} (closed : RowStands mem s given nm .Closed)
+    {bound : TcpBound} {e : TcpError} (closed : RowStands mem s issued nm .Closed)
     (none_ : e = .InsufficientResources → NoReports mem s)
     (run : Tcp.host_call mem s now (.OpenPassive nm.row port bound) = ok (.Refused e, s')) :
-    given = core.num.U64.MAX ∨ ResetHeld laws s nm := by
+    issued = core.num.U64.MAX ∨ ResetHeld laws s nm := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨-, row, slot, -, -, state⟩ := id closed
   have read := slot.choose_spec.2.2
@@ -146,10 +146,10 @@ theorem open_active_refused (rel : TcpRel mem laws config key cookieKey deviceMt
     {la ra : fictionet_core.addresses.Address} {lp rp : U16} {net : fictionet_proto_tcp.segment.Network} {e : TcpError}
     (one : network_of la ra = ok (some net))
     (valid : rp ≠ 0#u16 ∧ TcpEffect.unspecifiedRemote net = false ∧ TcpEffect.invalidRemote net = false)
-    (closed : RowStands mem s given nm .Closed) (none_ : e = .InsufficientResources → NoReports mem s)
+    (closed : RowStands mem s issued nm .Closed) (none_ : e = .InsufficientResources → NoReports mem s)
     (run : Tcp.host_call mem s now (.OpenActive nm.row la lp ra rp) = ok (.Refused e, s')) :
     e = .ConnectionAlreadyExists ∧ TakenElsewhere mem s nm.row ⟨net, lp, rp⟩ ∨
-      e = .InsufficientResources ∧ (given = core.num.U64.MAX ∨ OwesResets mem s) := by
+      e = .InsufficientResources ∧ (issued = core.num.U64.MAX ∨ OwesResets mem s) := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨-, row, slot, -, -, state⟩ := id closed
   have read := slot.choose_spec.2.2

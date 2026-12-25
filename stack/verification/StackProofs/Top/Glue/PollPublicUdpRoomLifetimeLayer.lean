@@ -90,8 +90,9 @@ theorem UdpTxAged.empty {mem : memory.Memory UM U P Rows Addr} {q q' : Queue U P
     exact ih
   | reread _ read ih => rw [read.queue]; exact ih
 
+variable (mem) in
 /-- A datagram waits to be sent on the row at `i`. -/
-def UdpRowWaits (mem : memory.Memory UM U P Rows Addr) (u : Udp) (i : Usize) : Prop :=
+def UdpRowWaits (u : Udp) (i : Usize) : Prop :=
   ∃ row, (RowsInst).row u.rows i = ok (some row) ∧ row.tx.len ≠ 0#usize
 
 theorem UdpRowWaits.not_idle {u : Udp} {i : Usize} (waits : UdpRowWaits mem u i) : ¬ UdpRowIdle mem u i := by
@@ -186,15 +187,15 @@ theorem udpTake_aged (storage : UdpStorageLaws mem) {u next : Udp} {d answer}
     | matched _ _ _ q =>
       cases q with
       | mk _ w => exact arrival w
-    | _ => exact .refl _
+    | _ => exact .of_rows (.refl _)
   | matched _ _ _ w => exact arrival w
-  | _ => exact .refl _
+  | _ => exact .of_rows (.refl _)
 
 theorem udpArrive_aged (storage : UdpStorageLaws mem) {u next : Udp} {tick record answer}
     (run : (udpLayerTakes mem).arrive u tick record = ok (answer, next)) : UdpAged mem u next := by
   cases UdpEffect.arrive_to_run (now := tick) run with
   | transport rec => exact udpTake_aged storage rec
-  | error _ _ | probe_due => exact .refl _
+  | error _ _ | probe_due => exact .of_rows (.refl _)
 
 theorem udpClearDeferred_aged (storage : UdpStorageLaws mem) {u next : Udp}
     (run : fictionet_layer_udp.Udp.clear_deferred mem u = ok next) : UdpAged mem u next := by
@@ -325,7 +326,7 @@ theorem udpDeferredChosen_aged (storage : UdpStorageLaws mem) {u next : Udp} {ti
       | none => cases Library.ok_inj wrote; exact .missing storage.rows row
       | some old => cases Library.ok_inj wrote; exact .write storage.rows row ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩
     split at run <;> (cases Library.ok_inj run; exact .of_rows step)
-  · cases Library.ok_inj run; exact .refl _
+  · cases Library.ok_inj run; exact .of_rows (.refl _)
 
 theorem udpNextSenderMaybeDeferred_aged (storage : UdpStorageLaws mem) {u next : Udp} {now : U64}
     {slot : Option Usize} (run : fictionet_layer_udp.Udp.next_sender_maybe_deferred mem u now = ok (slot, next)) :
