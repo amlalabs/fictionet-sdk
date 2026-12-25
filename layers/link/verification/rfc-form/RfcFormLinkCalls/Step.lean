@@ -229,7 +229,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         let s := nudStep (some en) (.send en.isRouter)
         q' = { q₁ with nd := (q₁.nd.setEntry t hop s.1 false).act hop s.2 }
   | .collect t a, q' => q.arp.clock ≤ t ∧ (q.nd.routers a).isNone = true ∧
-      ∃ en m, q.nd.cache a = some en ∧ (en.reach = .stale ∨ en.reach = .reachable) ∧
+      ∃ en m, q.nd.cache a = some en ∧ en.reach ≠ .incomplete ∧
       missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd.setEntry t a none false with missedDeadline := m } }
   | .evict t claim a, q' => q.arp.clock ≤ t ∧ c.allowClaimEviction = true ∧

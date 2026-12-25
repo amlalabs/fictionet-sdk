@@ -200,9 +200,10 @@ is, why, and whether it is meant to go away. Kinds are as in
   the reserve has no room).
   An ordinary send takes a REACHABLE place only when no place is empty or idle
   `STALE`: the one confirmed longest ago, never a listed router's
-  (`.collect`). It never takes an `INCOMPLETE` place: while each place is in a
-  lookup or a listed router's, the send waits until one lookup ends. It does not
-  wait for a place to age.
+  (`.collect`). With no such place either, it takes the one in `DELAY` or
+  `PROBE` confirmed longest ago. It never takes an `INCOMPLETE` place: while each
+  place is in a lookup or a listed router's, the send waits until one lookup
+  ends. It does not wait for a place to age.
   An eligible INCOMPLETE entry ranks ahead of a REACHABLE one for a router's
   claim, so granting that claim can terminate an unfinished resolution.
 - **RFC 4861 sections 5.3 and 7.2.2:** section 5.3 leaves Neighbor Cache
