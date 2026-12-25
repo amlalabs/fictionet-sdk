@@ -168,7 +168,7 @@ theorem borrowed_udp_cold_poll1_egress
     change { s₅.tcp with now := iface1.stack.last_now } = _
     rw [hTcpEq]
   obtain ⟨qTx', met', sSync, hSyncRun, hSyncGen, _, _, hSyncTcp, hSyncMtu1500, hSyncMtuEq,
-    hSyncSet, hSyncEnt, hSyncCnt, hSyncPay4, hSyncPay6, hSyncUdp, hView',
+    hSyncSet, hSyncEnt, hSyncCnt, hSyncUdp, hView',
     hMSyncLoc, hMSyncRem, hMSyncPort, hMSyncEnt, hOct'⟩ :=
     borrow_cold_sync_sockets_slow (s₅ := clockedSockets s₅ iface1.stack.last_now) cfg
       (by rw [clockedSockets_udp, hUdpState]) (by rw [clockedSockets_config_gen, hConfigGen0])

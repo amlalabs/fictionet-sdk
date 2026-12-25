@@ -707,15 +707,13 @@ theorem builder_owned_cold_live_udp_exchange_correspondence
     rw [from_to_u32, hZeroFrom] at hBack
     exact hCidrNz hBack
   refine ⟨fresh, s, ss, s₁, s₂, s₃, s₄, queued, synced, a, b, m, next, final, frame, packet,
-    hIfaceNew, hCfg, hBefore, ?_, ?_, ?_, ?_, ?_, ?_, hPair, hBindA, hBindB, hSend,
+    hIfaceNew, hCfg, hBefore, ?_, ?_, ?_, ?_, hPair, hBindA, hBindB, hSend,
     hSync, hMLocal, hEntry, ?_, hResolved, hNeLocal, hPoll, hFinalMtu, hIpEnc, hSrcIp, hDstIp,
     hPayEq, hDropEq, hUdpEnc⟩
   · obtain ⟨_, _, _, _, _, _, hT, _, hM, _⟩ := hBefore; rw [hT]; exact hM
   · obtain ⟨_, _, _, _, _, _, _, hU, _, hS4, _⟩ := hBefore; rw [hU]; exact hS4
   · obtain ⟨_, _, _, _, _, _, _, hU, _, _, hS6, _⟩ := hBefore; rw [hU]; exact hS6
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hP4, _⟩ := hBefore; exact hP4
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hP6, _⟩ := hBefore; exact hP6
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hIdle⟩ := hBefore; exact hIdle.generation
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hIdle⟩ := hBefore; exact hIdle.generation
   · intro c hc4
     exact builder_wildcard_placeholder_refutes_checkedSource (Or.inl ⟨hMLocal, hc4 ▸ hCidrNz⟩)
 

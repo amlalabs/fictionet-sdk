@@ -359,7 +359,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
         Nat.min_eq_left (by omega : mPre.len.val ≤ pay.val.length - mPre.offset.val)] at hO
       omega
   obtain ⟨qTx', metSync, sSync, hSyncRun, _, _, _, _, _, hSyncMtuEq,
-    _, _, _, _, _, hSyncUdp, hViewSync, hMSyncLoc, _, _, hMSyncEnt, _⟩ :=
+    _, _, _, hSyncUdp, hViewSync, hMSyncLoc, _, _, hMSyncEnt, _⟩ :=
     borrow_cold_sync_sockets_slow (s₅ := clockedSockets s₅ iface1.stack.last_now) cfg
       (by rw [clockedSockets_udp, hUdp5]) (by rw [clockedSockets_config_gen, hGen0])
       (by rw [clockedSockets_udp, hUdp5]; exact start.udpDeferredAt)

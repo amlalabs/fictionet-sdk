@@ -51,8 +51,8 @@ structure RoutedSettledSockets (ss : AppVecSockets) : Prop where
   arrival : ss.arrived_changed = false
 
 /-- What the slow synchronization of the routed loopback installs in the
-socket set and the poll leaves there: the IPv4 source, both sizes, the IPv4
-payload limit, and a TCP turn that is due with no new input. -/
+socket set and the poll leaves there: the IPv4 source, both sizes
+and a TCP turn that is due with no new input. -/
 structure RoutedSyncedSockets (ss : AppVecSockets) : Prop where
   source4 : ss.udp.udp.source4 = bareIpLoopbackCidr.address
   source6 : ss.udp.udp.source6 = 0#u128
@@ -158,7 +158,7 @@ theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0)
     change ({ ss.tcp.host with device_mtu := reconfigured.cx.device_ip_mtu } : AppVecTcpHost) = _
     rw [sameMtu]
   refine ⟨out, ?_, ?_, genCall, rfl, vec_ext _ _ (rowsVal.trans rowsNow.symm), hostSame,
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   · rw [poll_dispatch, medium]
     rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       s s reconfigured stamp stamp ⟨[], none⟩ ss effective (by simp [changed, due])]

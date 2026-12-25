@@ -311,7 +311,7 @@ theorem borrow_cold_sync_sockets_slow
         keeps := cfg.configGenNoAux
         unblocked := hUnblkCold }⟩
   exact ⟨qTx', met', sSync, hSyncRun, rfl, rfl, rfl, rfl, cfg.deviceMtu, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, hView', hLoc, hRem, rfl, rfl, hOct'⟩
+    rfl, rfl, rfl, rfl, hView', hLoc, hRem, rfl, rfl, hOct'⟩
 
 /-- Post-sync IPv4 family-zero placeholder correspondence on the borrowed UDP
 layer `sSync.udp.udp`: explicitly proves that `mSynced.local = V4 [0; 4]`

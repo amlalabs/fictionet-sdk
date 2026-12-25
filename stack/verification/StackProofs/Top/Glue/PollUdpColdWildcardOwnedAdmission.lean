@@ -66,7 +66,7 @@ theorem owned_cold_wildcard_admission
       ColdWildcardAdmissionRel ownedUdpMem c₀ facts₀ 2#usize queued.udp.udp l h occ 0 .unchecked
         [.enqueueUnchecked occ 0] := by
   obtain ⟨s₃, s₄, rowA, rowB, hBind1, hBind2, rows4, hPortA, _, _, _, _, hTxA, hTxB,
-    hAddrA, hCheckedA, _, _, _, _, _, _, hLookupA4, _, _, _, hRemoteA, _, hOrdinaryA,
+    hAddrA, hCheckedA, _, _, _, _, _, hLookupA4, _, _, _, hRemoteA, _, hOrdinaryA,
     rowEmpty, rows2, hFree, rows3, hLookupA2, hLookupB3⟩ :=
     standard_owned_udp_pair_bind start pair portA portB nonzeroA nonzeroB distinctPorts
   obtain ⟨s₃', s₄', queued, rowQueued, other, mPre, met, pay, _, hBind1', hBind2', hSend,
