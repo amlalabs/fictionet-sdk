@@ -42,6 +42,6 @@ theorem held_text_waits_step (rel : TcpRel mem laws config key cookieKey deviceM
         obtain rfl := Library.ok_inj (run.symm.trans again)
         exact ⟨_, after, timed, onTime,
           (WithNames.of_quiet TcpTopInvPlus.toRel lasting ⟨base, names⟩ after nofun kept.holders timed).2⟩
-    exact ⟨s', es, run, kept, by simpa using after, timed, onTime⟩
+    exact ⟨s', es, run, kept, by simpa [TcpRel] using after, timed, onTime⟩
 
 end TcpTop
