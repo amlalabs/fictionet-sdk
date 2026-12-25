@@ -272,8 +272,8 @@ private theorem round_keeps_context {before : State} {advance : EgressAdvance St
     rfl
 
 private theorem until_keeps_context {before after : State}
-    {isIp udpEmpty tcpIdle prior marked resume : Bool}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) before prior after marked resume) :
+    {isIp udpEmpty tcpIdle prior marked : Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) before prior after marked ended) :
     after.ifaceState.cx = before.ifaceState.cx := by
   induction run with
   | stop ran => exact round_keeps_context ran
@@ -281,8 +281,9 @@ private theorem until_keeps_context {before after : State}
 
 private theorem blocking_keeps_context {before after : State}
     {isIp udpEmpty tcpIdle prior marked resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle before prior after marked resume) :
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle before prior after marked resume) :
     after.ifaceState.cx = before.ifaceState.cx := by
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full => rfl
   | ready _ rounds =>

@@ -155,21 +155,22 @@ theorem egress_loop_keeps_installed_routes {isIp udpEmpty : Bool}
           rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
             cases cont <;> (cases Library.ok_inj hr; exact ⟨hr3, by rw [hDrEq]; exact hcx1, by rw [hDrEq]; exact hch1⟩)
     · cases Library.ok_inj hr; exact ⟨SameInstalledRoutes.refl _, rfl, rfl⟩
-  have hUntil : ∀ {tcpIdle : Bool} {s0 out0 : State} {b0 ch0 res0 : Bool},
-      UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s0 b0 out0 ch0 res0 →
+  have hUntil : ∀ {tcpIdle : Bool} {s0 out0 : State} {b0 ch0 : Bool} {ended : EgressEnd},
+      UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s0 b0 out0 ch0 ended →
       SameInstalledRoutes s0.ifaceState.stack.ip.host out0.ifaceState.stack.ip.host ∧
         out0.ifaceState.cx = s0.ifaceState.cx ∧ out0.ifaceState.changed = s0.ifaceState.changed := by
-    intro tcpIdle s0 out0 b0 ch0 res0 hu
+    intro tcpIdle s0 out0 b0 ch0 ended hu
     induction hu with
     | stop h => exact hRound h
     | next h _ ih =>
       obtain ⟨hr1, hcx1, hch1⟩ := hRound h
       exact ⟨hr1.trans ih.1, ih.2.1.trans hcx1, ih.2.2.trans hch1⟩
   have hPhase : ∀ {tcpIdle : Bool} {s0 out0 : State} {b0 ch0 res0 : Bool},
-      UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s0 b0 out0 ch0 res0 →
+      PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s0 b0 out0 ch0 res0 →
       SameInstalledRoutes s0.ifaceState.stack.ip.host out0.ifaceState.stack.ip.host ∧
         out0.ifaceState.cx = s0.ifaceState.cx ∧ out0.ifaceState.changed = s0.ifaceState.changed := by
     intro tcpIdle s0 out0 b0 ch0 res0 hp
+    refine hp.keeps (fun hp => ?_) fun _ kept => kept
     cases hp with
     | full lower => exact ⟨lower_drain_keeps_installed_routes lower, rfl, rfl⟩
     | ready lower turns =>

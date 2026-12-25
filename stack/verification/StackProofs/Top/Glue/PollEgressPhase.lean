@@ -51,6 +51,47 @@ def PhaseRun
   ∃ mid ended, UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before mid changed ended ∧
     ended.settle tcp mid = ok out ∧ ended.resumes = resume
 
+/-- What the rounds leave true, and TCP's call that lets held text wait keeps, holds after the phase. It may read
+the bit the phase answers. -/
+theorem PhaseRun.keeps_end
+    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {before changed resume : Bool}
+    {P : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → Prop}
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
+    (rounds : ∀ {mid ended}, UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before mid changed ended →
+      P mid ended.resumes)
+    (waits : ∀ {mid : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {host},
+      fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst mid.sockets.tcp.host
+        mid.ifaceState.stack.last_now = ok host →
+      ∀ {resume}, P mid resume → P { mid with sockets := { mid.sockets with tcp := { mid.sockets.tcp with host } } } resume) :
+    P out resume := by
+  obtain ⟨mid, ended, run, settled, rfl⟩ := run
+  obtain rfl | ⟨host, called, rfl⟩ := EgressEnd.settle_cases settled
+  · exact rounds run
+  · exact waits called (rounds run)
+
+/-- `keeps_end` for what does not read the bit. -/
+theorem PhaseRun.keeps
+    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {before changed resume : Bool}
+    {P : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Prop}
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
+    (rounds : ∀ {mid ended}, UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before mid changed ended → P mid)
+    (waits : ∀ {mid : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {host},
+      fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst mid.sockets.tcp.host
+        mid.ifaceState.stack.last_now = ok host →
+      P mid → P { mid with sockets := { mid.sockets with tcp := { mid.sockets.tcp with host } } }) : P out :=
+  run.keeps_end (P := fun out _ => P out) rounds fun called _ => waits called
+
+/-- The phase under another driver whose rounds take the same steps. -/
+theorem PhaseRun.under
+    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {before changed resume : Bool}
+    {other : device.Device D}
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
+    (rounds : ∀ {mid ended}, UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before mid changed ended →
+      UntilBlockedRun other now tcp udp isIp udpEmpty tcpIdle start before mid changed ended) :
+    PhaseRun other now tcp udp isIp udpEmpty tcpIdle start before out changed resume :=
+  let ⟨mid, ended, run, settled⟩ := run
+  ⟨mid, ended, rounds run, settled⟩
+
 theorem egress_phase_of_run
     {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
     {before changed resume : Bool}

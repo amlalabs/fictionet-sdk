@@ -194,12 +194,13 @@ private theorem round {s : State} {prior : Bool} {went : EgressAdvance State} (a
   · cases Library.ok_inj run; exact kept.here clocked
 
 private theorem phase {s out : State} {before changed resume : Bool} (at_ : Here s)
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) : Here out := by
-  have rounds {a b : State} {x y z : Bool}
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) : Here out := by
+  have rounds {a b : State} {x y : Bool} {z : EgressEnd}
       (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) a x b y z) : Turn a → Here b := by
     induction run with
     | stop ran => exact fun at_ => kept.round at_ ran
     | next ran _ ih => exact fun at_ => ih (kept.round at_ ran)
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full lower => exact kept.drain (face := s.ifaceState) lower at_
   | ready lower turns => exact rounds turns (kept.drained at_ lower (kept.drain (face := s.ifaceState) lower at_))

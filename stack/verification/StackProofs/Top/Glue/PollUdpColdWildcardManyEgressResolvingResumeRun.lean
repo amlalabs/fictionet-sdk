@@ -35,13 +35,13 @@ include laws
 
 /-- Rounds until one stops. -/
 theorem coldWildcardResolving_until_run
-    {start out : State} {before changed resume : Bool}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed resume)
+    {start out : State} {before changed : Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed ended)
     {history : ColdWildcardResolvingHistory}
     (startReady : ready start) (startTurn : turnReady start) (initial : history.At udp c₀ facts₀ n start.sockets) :
     ∃ calls final,
       ColdWildcardResolvingCalls driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready turnReady Round Pull
-        (.turns before) start history calls (.afterStop resume) out final ∧
+        (.turns before) start history calls (.afterStop ended) out final ∧
       ready out ∧ final.At udp c₀ facts₀ n out.sockets := by
   induction run generalizing history with
   | stop done =>

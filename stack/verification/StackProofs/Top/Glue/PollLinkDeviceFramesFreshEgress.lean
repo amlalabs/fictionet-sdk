@@ -185,8 +185,8 @@ private theorem fresh_egress_round
     exact EgressLinkDeviceReached.withoutFrames rfl clockReady
 
 private theorem fresh_until_turns
-    {start out : State} {before changed resume : Bool} {history : List PollLinkEv}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed resume)
+    {start out : State} {before changed : Bool} {ended : EgressEnd} {history : List PollLinkEv}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed ended)
     (initial : atTransport live ready start history) :
     EgressLinkDeviceReached driver now live start out history := by
   induction run generalizing history with
@@ -195,9 +195,10 @@ private theorem fresh_until_turns
 
 private theorem fresh_until_blocked
     {start out : State} {before changed resume : Bool} {history : List PollLinkEv}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     (initial : live start history) :
     EgressLinkDeviceReached driver now live start out history := by
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full drain => exact reached_mono (laws.drain drain initial) And.left
   | ready drain turns =>

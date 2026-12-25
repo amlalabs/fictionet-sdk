@@ -235,8 +235,8 @@ private theorem round_cases {tcpIdle before : Bool} {s : State} {result : Egress
   · simp only [some_, Bool.false_eq_true, ↓reduceIte] at run
     exact .inl ⟨Bool.eq_false_iff.mpr some_, (Library.ok_inj run).symm⟩
 
-private theorem until_marked {tcpIdle : Bool} {s out : State} {before changed resume : Bool}
-    (run : UntilRun (egressRound isIp false tcpIdle driver now tcp udp) s before out changed resume)
+private theorem until_marked {tcpIdle : Bool} {s out : State} {before changed : Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp false tcpIdle driver now tcp udp) s before out changed ended)
     (set_ : before = true) : changed = true := by
   induction run with
   | stop done =>

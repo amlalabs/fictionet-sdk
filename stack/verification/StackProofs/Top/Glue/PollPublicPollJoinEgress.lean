@@ -236,8 +236,8 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
     exact ((clocked.weaken (fun _ h => h) fun _ _ _ h => h.inLoop).map fun _ none_ =>
       (show _ = [] from none_) ▸ .idle asks).tells .inl
 
-private theorem rounds_sent {start out : p.State} {before changed resume : Bool}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle p.driver now p.tcp p.udp) start before out changed resume)
+private theorem rounds_sent {start out : p.State} {before changed : Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle p.driver now p.tcp p.udp) start before out changed ended)
     {m : PublicModel p} (at_ : PublicPollAt p start m) (turn : PublicAtTurn p isIp start m) :
     PublicSent (told := SocketsMarked out.sockets ∨ changed = true) p now start out m
       (RoundsSteps p isIp udpEmpty tcpIdle now start before) (PublicInLoop p isIp out) := by
@@ -248,10 +248,11 @@ private theorem rounds_sent {start out : p.State} {before changed resume : Bool}
       (fun _ _ a b => .next advanced a b) (Or.imp_right fun bit => .inr (until_run_bit more bit))
 
 private theorem phase_sent {start out : p.State} {before changed resume : Bool}
-    (run : UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before out changed resume)
+    (run : PhaseRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before out changed resume)
     {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
     PublicSent (told := SocketsMarked out.sockets ∨ changed = true) p now start out m
       (PhaseSteps p isIp udpEmpty tcpIdle now start before) (PublicInLoop p isIp out) := by
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full drain =>
     exact ((lower_drain_sent laws (s := start.ifaceState) drain at_ here).map fun _ h => .full drain h).tells .inl

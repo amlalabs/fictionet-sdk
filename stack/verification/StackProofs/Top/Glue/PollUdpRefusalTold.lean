@@ -246,17 +246,18 @@ private theorem round_told {isIp udpEmpty tcpIdle : Bool} {s : State} {changed :
         | false => cases Library.ok_inj run; exact .inl clear
 
 private theorem until_blocked_told {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume)
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume)
     (told : s.sockets.udp.udp.send_error = none) :
     out.sockets.udp.udp.send_error = none ∨ resume = true := by
-  have rounds : ∀ {s out : State} {before changed resume : Bool},
-      UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before out changed resume →
+  have rounds : ∀ {s out : State} {before changed : Bool} {ended : EgressEnd},
+      UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before out changed ended →
       s.sockets.udp.udp.send_error = none →
-      out.sockets.udp.udp.send_error = none ∨ resume = true := by
-    intro s out before changed resume walk told
+      out.sockets.udp.udp.send_error = none ∨ ended.resumes = true := by
+    intro s out before changed ended walk told
     induction walk with
     | stop done => exact round_told done told
     | next round _ ih => exact ih (round_told round told)
+  refine run.keeps_end (fun run => ?_) fun _ kept => kept
   cases run with
   | full _ => exact .inl told
   | ready _ turns => exact rounds turns told

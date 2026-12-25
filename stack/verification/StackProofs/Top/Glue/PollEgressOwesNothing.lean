@@ -207,19 +207,21 @@ private theorem round_ended {start out : State} {before changed : Bool}
         | true => cases Library.ok_inj step
   · injection Library.ok_inj step with out _ owes; subst out; exact .inr owes
 
-private theorem until_ended {start out : State} {before changed resume : Bool}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed resume)
-    (ends : resume = false) : Ended driver now out := by
+private theorem until_ended {start out : State} {before changed : Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed ended)
+    (ends : ended.resumes = false) : Ended driver now out := by
   induction run with
-  | stop done => subst ends; exact round_ended done
+  | stop done => exact round_ended done ends
   | next _ _ ih => exact ih ends
 
 private theorem phase_ended {start out : State} {before changed : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed false) :
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed false) :
     Ended driver now out := by
+  refine run.keeps_end (P := fun out resume => resume = false → Ended driver now out) (fun run ends => ?_)
+    (fun _ kept => kept) rfl
   cases run with
   | full lower => exact .inl (lower_drain_full lower)
-  | ready _ turns => exact until_ended turns rfl
+  | ready _ turns => exact until_ended turns ends
 
 private theorem resume_ended {start out : State} (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
     Ended driver now out := by

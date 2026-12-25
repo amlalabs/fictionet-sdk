@@ -57,16 +57,17 @@ theorem egress_round_answering {start : State} {prior : Bool} {result : EgressAd
   · rw [ite_eq_right enabled] at returned ⊢
     exact returned
 
-theorem egress_rounds_answering {start out : State} {before changed resume : Bool}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed resume) :
-    UntilRun (egressRound isIp udpEmpty tcpIdle (answering driver) now tcp udp) start before out changed resume := by
+theorem egress_rounds_answering {start out : State} {before changed : Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed ended) :
+    UntilRun (egressRound isIp udpEmpty tcpIdle (answering driver) now tcp udp) start before out changed ended := by
   induction run with
   | stop done => exact .stop (egress_round_answering done)
   | next advanced _ ih => exact .next (egress_round_answering advanced) ih
 
 theorem until_blocked_answering {start out : State} {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
-    UntilBlockedRun (answering driver) now tcp udp isIp udpEmpty tcpIdle start before out changed resume := by
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
+    PhaseRun (answering driver) now tcp udp isIp udpEmpty tcpIdle start before out changed resume := by
+  refine run.under fun run => ?_
   cases run with
   | full lower => exact .full (lower_drain_answering lower)
   | ready lower turns => exact .ready (lower_drain_answering lower) (egress_rounds_answering turns)

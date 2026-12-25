@@ -313,13 +313,14 @@ theorem until_blocked_history
     (hReach : PollReach tcp udp api initial startPt.joined)
     (hTx : TxDeviceTrace driver now dev0 ops0 startPt.concrete.dev)
     (hInv : inv startPt)
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle
       startPt.concrete before out changed resume) :
     ∃ final ops,
       final.concrete = out ∧
       PollReach tcp udp api initial final.joined ∧
       TxDeviceTrace driver now dev0 ops out.dev ∧
       inv final := by
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | @full stack dev _ _ lower =>
     have hDrain := lower_drain_reaches_and_tx inv spec.lowerStep lower startPt rfl rfl hReach hTx hInv

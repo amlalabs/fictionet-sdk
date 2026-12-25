@@ -80,9 +80,9 @@ variable (laws : ColdWildcardEgressGuardedLaws (R := R) (MB := MB)
 include laws
 
 theorem coldWildcardMany_guarded_until_run
-    {start out : State} {before changed resume : Bool}
+    {start out : State} {before changed : Bool} {ended : EgressEnd}
     (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
-      start before out changed resume)
+      start before out changed ended)
     {history : ColdWildcardEgressHistory}
     (startReady : ready start) (initial : history.At udp c₀ facts₀ n start.sockets) :
     history.ReachesGuarded ready udp c₀ facts₀ n out := by
@@ -97,10 +97,11 @@ theorem coldWildcardMany_guarded_until_run
 
 theorem coldWildcardMany_guarded_until_blocked_run
     {start out : State} {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     {history : ColdWildcardEgressHistory}
     (startReady : ready start) (initial : history.At udp c₀ facts₀ n start.sockets) :
     history.ReachesGuarded ready udp c₀ facts₀ n out := by
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full lower =>
     exact ⟨laws.lower lower startReady, ColdWildcardEgressHistory.reaches_self initial⟩

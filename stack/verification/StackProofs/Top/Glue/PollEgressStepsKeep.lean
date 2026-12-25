@@ -131,16 +131,17 @@ private theorem round (keep : EgressStepsKeep Q isIp driver now tcp udp) {start 
       rw [(Prod.mk.inj (Prod.mk.inj same).2).1] at holds
       cases continues <;> (cases Library.ok_inj ran; exact holds)
 
-theorem rounds (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : State} {before changed resume : Bool}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed resume)
+theorem rounds (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : State} {before changed : Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed ended)
     (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev := by
   induction run with
   | stop done => exact keep.round done holds
   | next advanced _ ih => exact ih (keep.round advanced holds)
 
 theorem phase (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : State} {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev := by
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full lower => exact keep.drain lower holds
   | ready lower turns => exact keep.rounds turns (keep.drain lower holds)

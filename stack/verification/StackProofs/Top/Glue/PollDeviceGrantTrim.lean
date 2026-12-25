@@ -548,15 +548,16 @@ private theorem until_blocked_trimmed_of_native {isIp udpEmpty tcpIdle : Bool}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
-    UntilBlockedRun (trimmedDriver driver) now tcp udp isIp udpEmpty tcpIdle start before out changed resume := by
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
+    PhaseRun (trimmedDriver driver) now tcp udp isIp udpEmpty tcpIdle start before out changed resume := by
+  refine run.under fun run => ?_
   cases run with
   | full lower => exact .full (lower_drain_trimmed_of_native lower)
   | ready lower turns =>
-    have hTurns : ∀ {s0 : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {b0},
-        UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s0 b0 out changed resume →
-        UntilRun (egressRound isIp udpEmpty tcpIdle (trimmedDriver driver) now tcp udp) s0 b0 out changed resume := by
-      intro s0 b0 t; clear turns; induction t with
+    have hTurns : ∀ {s0 : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {b0 mid ended},
+        UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s0 b0 mid changed ended →
+        UntilRun (egressRound isIp udpEmpty tcpIdle (trimmedDriver driver) now tcp udp) s0 b0 mid changed ended := by
+      intro s0 b0 mid ended t; clear turns; induction t with
       | stop ran => exact .stop (egress_round_trimmed_of_native ran)
       | next ran _ ih => exact .next (egress_round_trimmed_of_native ran) ih
     exact .ready (lower_drain_trimmed_of_native lower) (hTurns turns)

@@ -241,8 +241,8 @@ unconditionally. -/
 theorem until_run_keeps_ready {isIp udpEmpty tcpIdle : Bool}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start out : State} {before changed resume : Bool}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed resume)
+    {start out : State} {before changed : Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed ended)
     (hr : LowerStackReady start.ifaceState.stack) :
     LowerStackReady out.ifaceState.stack ∧
     out.ifaceState.now = start.ifaceState.now ∧
@@ -260,11 +260,12 @@ theorem until_blocked_keeps_ready {isIp udpEmpty tcpIdle : Bool}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {start out : State} {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     (hr : LowerStackReady start.ifaceState.stack) :
     LowerStackReady out.ifaceState.stack ∧
     out.ifaceState.now = start.ifaceState.now ∧
     out.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full lower =>
     obtain ⟨hr1, hl1⟩ := lower_drain_keeps_ready lower hr

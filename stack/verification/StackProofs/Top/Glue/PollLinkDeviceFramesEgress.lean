@@ -100,9 +100,9 @@ variable (laws : EgressLinkDeviceLaws (R := R) (MB := MB) driver now tcp udp isI
 include laws
 
 theorem until_run_link_device_reached
-    {start out : State} {prior changed resume : Bool} {history : List PollLinkEv}
+    {start out : State} {prior changed : Bool} {ended : EgressEnd} {history : List PollLinkEv}
     (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
-      start prior out changed resume)
+      start prior out changed ended)
     (initial : live start history) :
     EgressLinkDeviceReached driver now live start out history := by
   induction run generalizing history with
@@ -113,9 +113,10 @@ theorem until_run_link_device_reached
 
 theorem until_blocked_link_device_reached
     {start out : State} {prior changed resume : Bool} {history : List PollLinkEv}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start prior out changed resume)
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start prior out changed resume)
     (initial : live start history) :
     EgressLinkDeviceReached driver now live start out history := by
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full lower =>
     exact lowerDrain_link_device_reached laws.lower lower (base := start.ifaceState) initial
