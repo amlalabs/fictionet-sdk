@@ -11,8 +11,7 @@ drops that head and reports it, because it does not fit or its source is gone.
 
 A wildcard that waits for an IPv6 lookup keeps its lookup, its index and its
 occurrence through every such pull, unless it is itself the head that does not
-fit. When every queued head may stay (`UdpHeadsStay`), every answer is `Nothing`
-and the history is the same. -/
+fit. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage

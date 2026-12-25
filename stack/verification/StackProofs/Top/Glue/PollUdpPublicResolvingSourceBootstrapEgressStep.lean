@@ -4,9 +4,8 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressLower
 
 /-! # One native UDP egress step on a table that holds datagrams queued from 0.0.0.0
 
-On Ethernet and on bare IP. Link, IP and the device are those of lane 171's
-`PublicSourceSentReturn` and `PublicSourceRetryReturn`; the UDP side is the table of
-records. No history of the other datagrams is asked for. -/
+On Ethernet and on bare IP. Link, IP and the device are those of
+`PublicSourceSentReturn`; the UDP side is the table of records. No history of the other datagrams is asked for. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls

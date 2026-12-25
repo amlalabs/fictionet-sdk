@@ -2,10 +2,9 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupFailed
 
 /-! # The failed lookup and the owed pull, with what left the ordinary queue
 
-`publicSource_failed_v6_on_rows` and `publicSource_pull_owed_on_rows` say only that some
-ordinary queue matches the state after. An accepted ordinary datagram keeps its number,
-so here the queue after is the one before without the packet that left. The pull hands
-its report up as a record, which is how the composition of the layers reads it. -/
+An accepted ordinary datagram keeps its number, so the queue after is the one before
+without the packet that left. The pull hands its report up as a record, which is how the
+composition of the layers reads it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage

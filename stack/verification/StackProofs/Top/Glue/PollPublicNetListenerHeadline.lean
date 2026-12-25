@@ -3,17 +3,14 @@ import StackProofs.Top.Glue.PollPublicTcpLifecycleClosed
 
 /-! # Closed full-range (`68..65535`) and `1500`-byte standard owned `Net` listener handoff headlines
 
-Wires the generated `accept` (`stack/src/sockets/listener.rs`), `NetListenerEchoReleaseReuseTrace`, and
-`NetListenerMixedEchoReleaseReuseTrace` into the closed full-range four-layer
-RFC headlines (`AdmittedClosedEmptySixFitOutcome` and
-`AdmittedClosedMixedOutcome`) with zero protocol premises:
-1. **Per-branch acceptance closure** (`closed_full_range_net_listener_accept_branch_{native_tx,exact_tx}`):
+Wires the generated `accept` (`stack/src/sockets/listener.rs`) and `NetListenerEchoReleaseReuseTrace` into the closed
+full-range four-layer RFC headline (`AdmittedClosedEmptySixFitOutcome`) with zero protocol premises:
+1. **Per-branch acceptance closure** (`closed_full_range_net_listener_accept_branch_native_tx`):
    lifts every run of the generated `accept` (each of its arms, `AcceptRun`) after
    any `PublicTcpSixFitSequence` prefix, preserving listener configuration
    `(local, options)` verbatim.
 2. **Full echo + release + same-slot reuse closure**
-   (`closed_full_range_net_listener_echo_release_reuse_{native_tx,exact_tx}` and
-   `closed_full_range_net_listener_mixed_echo_release_reuse_{native_tx,exact_tx}`):
+   (`closed_full_range_net_listener_echo_release_reuse_{native_tx,exact_tx}`):
    simultaneously certifies:
    - exact echoed bytes `tr.hEcho.txSlice.val = tr.hEcho.rxBuf'.val.take tr.hEcho.rxCount.val`,
    - listener configuration preservation `(local, options)`,
@@ -21,8 +18,7 @@ RFC headlines (`AdmittedClosedEmptySixFitOutcome` and
    - same-slot reuse freshness (`hReuse.row = hAccepted.row`, `hReuse.tag ≠ hAccepted.tag`,
      `hReuse ≠ hAccepted`, `row_of ... hReuse = Ok _`, and stale `hAccepted` still
      rejected by `row_of` and `status` after reuse), and
-   - full four-layer configured RFC compliance (`AdmittedClosedEmptySixFitOutcome`
-     or `AdmittedClosedMixedOutcome` with `UdpSocketTableInv`).
+   - full four-layer configured RFC compliance (`AdmittedClosedEmptySixFitOutcome`).
 3. **Standard storage 18-combination matrices** (`&mut [T]` and `Vec<T>` × 3 media
    × 3 driver contracts) and **actual `1500`-byte standard owned constructor
    headlines** (`standard_owned_constructed_net_listener_echo_release_reuse_{eth_v6,bare_ip}`,

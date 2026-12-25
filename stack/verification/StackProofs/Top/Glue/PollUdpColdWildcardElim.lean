@@ -1,27 +1,11 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardSync
 
-/-! # Cold UDP wildcard source selection (`prepare`) and native eliminations into `RetainedUdpBundleRel`
+/-! # A refused cold wildcard send leaves the queue
 
-Proves the source-selection and elimination transitions on a single tracked
-cold wildcard occurrence (`ColdWildcardAdmissionRel`), covering both IPv4 and
-IPv6:
-1. `coldWildcardAdmission_prepare_select_source`: from `.syncedHeld` at head
-   `(occ.slot, 0)`, actual native `Udp.prepare` resolves family-zero `m.local`
-   to the reached nonzero unicast `resolvedAddr ≠ m.local`, skips
-   `prepare_unspecified` (`unspecified_source = ok false`), sets `chosen := occ.slot`,
-   and enters `.prepared resolvedAddr` (still outside `RetainedTableAccepted`).
-2. `coldWildcardAdmission_emit_enters_retained`: from `.prepared resolvedAddr`,
-   actual native `Udp.emit` pops `m` from row `occ.slot`, emits exact
-   `Udp.Encodes` at `resolvedAddr` with `wireOut.val.drop 8 = occ.payload`,
-   advances `turn := occ.slot + 1`, clears `chosen := Usize.MAX`, preserves all
-   remaining entries and every other row `j ≠ occ.slot`, and proves the
-   post-emit state enters `RetainedUdpBundleRel`.
-3. `coldWildcardAdmission_unsent_to_pending` and
-   `coldWildcardAdmission_drain_unsent_enters_retained`: from `.prepared resolvedAddr`,
-   actual native `Udp.unsent` pops `m` into `.pendingUnsentRefusal why`, and
-   actual native `Udp.pull` drains `send_error` yielding exact
-   `.IpResult (some occ.slot) (.Refused why)` and re-entering
-   `RetainedUdpSyncRel` (and `RetainedUdpBundleRel` when `u''.send_error = none`). -/
+From `.prepared resolvedAddr`, native `Udp.unsent` pops the datagram into `.pendingUnsentRefusal why`
+(`coldWildcardAdmission_unsent_to_pending`). Native `Udp.pull` then drains `send_error`, hands up
+`.IpResult (some occ.slot) (.Refused why)`, and the state is in `RetainedUdpSyncRel` again
+(`coldWildcardAdmission_drain_unsent_enters_retained`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage

@@ -11,7 +11,7 @@ import StackProofs.Top.Glue.PollUdpPublicEgressSentSockets
 of the run. Each result says which, what the SEND asked for, what native code did
 to the rows, and the history at the returned sockets:
 - `PublicSourceSent`: the datagram was written and its entry left;
-- `PublicSourceRetried`: IP or Link has to wait, and the same entry stays first
+- `publicSourceRetried`: IP or Link has to wait, and the same entry stays first
   on its row, with the lookup Link named if it named one; or it was refused, its
   entry left, and the report is owed. A later pull hands the report up;
 - `PublicSourceUnsent`: `prepare` had nothing, or the device had no room.

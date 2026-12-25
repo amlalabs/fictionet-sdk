@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllNative
 
 /-! # Native `pull_all` on the history of every public SEND: the statement
 
-`PublicSourcePullStep` is one native pull. `PublicSourcePullTotals` is what pulls add
+`PublicSourcePullTotals` is what pulls add
 up to: every entry queued before either left, as the `k`-th of its row, or is still queued, and
 every report is handed up once. Ordinary packets are counted on the native rows.
 

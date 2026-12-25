@@ -21,10 +21,7 @@ configured bare-IP loopback interface (`192.0.2.1/32`, MTU `1500`):
    `config_gen = iface1.stack.config_gen`;
 3. `Udp.check_sources` promotes both rows' `checked4` from `.Unchecked` to
    `.Held` and rewrites row 0's queued outbound entry from `.Unchecked` to
-   `.Held` while keeping its source, which stands for `192.0.2.1`, and the exact queued bytes.
-
-For a queued `V4 [0; 4]`, `borrow_cold_synced_placeholder_correspondence` tells the stored source
-from the `192.0.2.1` that native `Udp.prepare` selects and `Udp.emit` sends. -/
+   `.Held` while keeping its source, `192.0.2.1`, and the exact queued bytes. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec

@@ -1,20 +1,10 @@
 import StackProofs.Top.Glue.PollUdpRetainedBundleSync
 import StackProofs.Top.Glue.PollPublicBuilderStartupIpEvidence
 
-/-! Reached-clock sequence, deferred-call, and cold/warm routed application
-wiring for live retained UDP bundles (`RetainedUdpBundleRel`):
-1. Constructs
-   `RouteLifecycleBatchLaws` directly (`retainedUdpRouteLifecycleBatchLaws`,
-   `retainedUdpRouteLifecycleBatchLaws_openTcp`) with zero `AllFrontsFitBelow`,
-   zero `QueueSourcesCompatible`, and zero source-exclusion premise.
-2. Wires `RetainedUdpBundleRel` into `admitted_mixed_deferred_sequence_at_reached_clock`,
-   `admitted_recorded_mixed_deferred_calls_at_reached_clock`, and
-   `admitted_recorded_mixed_deferred_calls_then_poll_at_reached_clock`, with no
-   premise on what is queued at a poll.
-3. Wires any `UdpBundlePack` over `RetainedUdpBundleRel` (and any constructor
-   builder `RetainedUdpPackFromNew`) directly into
-   `admitted_cold_recorded_routed_application` and
-   `admitted_warm_recorded_routed_application`. -/
+/-! # The laws of a route batch for live retained UDP bundles
+
+`RouteLifecycleBatchLaws` for `RetainedUdpBundleRel`, with no premise on what is queued or on the
+sources queued datagrams name. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link fictionet_layer_ip fictionet_layer_udp

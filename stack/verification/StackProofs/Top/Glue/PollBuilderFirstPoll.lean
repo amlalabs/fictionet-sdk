@@ -21,8 +21,7 @@ Proves the complete first-poll correspondence starting from `BuilderColdStart`
 (`ss.tcp.host.device_mtu = 0#u32`, `ss.config_gen = 0#u64`, cold `HostConfig.ZERO`
 UDP state, both borrowed `&mut [T]` and owned `Vec<T>` storage, optional TCP
 cookie key `cookieKey : Option TcpCookieKey`, all three link media):
-1. First-sync order (`builder_first_poll_forces_sync_slow` and
-   `builder_first_poll_eq_with_device_mtu`): proves that after `advance_time`
+1. First-sync order (`builder_first_poll_eq_with_device_mtu`): proves that after `advance_time`
    and optional deferred `routes_due` (recording the native `Stack.configure`
    result), `ss.config_gen ≠ s.stack.config_gen` and `needs_config_sync = ok true`
    hold unconditionally on both the ordinary path (`sync_sockets_slow`) and the

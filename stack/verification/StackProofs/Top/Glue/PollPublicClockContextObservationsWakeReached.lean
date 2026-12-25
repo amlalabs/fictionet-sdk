@@ -6,8 +6,7 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpMtu
 
 `PublicWakeObserved` is the whole observation: the joined deadline, where it
 comes from, and what `poll_at` and `poll_delay` answer at every timestamp, each
-with the interface it was called on. `public_wake_observed_after_calls` proves it
-after any recorded sequence of public calls, and the startup theorem before and
+with the interface it was called on. `public_wake_observed_after_startup` proves it before and
 after the first poll of a builder that has not installed the device MTU yet. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack

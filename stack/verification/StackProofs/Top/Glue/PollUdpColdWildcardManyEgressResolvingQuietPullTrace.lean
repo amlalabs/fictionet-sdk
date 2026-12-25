@@ -3,9 +3,8 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyPullRun
 
 /-! # The pulls of a drain with no SEND error owed, and what they keep
 
-`ColdWildcardResolvingPullMove` is one pull, `ColdWildcardResolvingPullTrace` the
-pulls of one drain in order, and `ColdWildcardResolvingPullKeeps` what they leave
-of the lookups. -/
+`ColdWildcardResolvingPullMove` is one pull, and `ColdWildcardResolvingPullKeeps` what
+the pulls of one drain leave of the lookups. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage

@@ -4,9 +4,7 @@ import StackProofs.Top.Glue.PollUdpRetainedBundleSelect
 /-! # Frame for the pull steps that keep every queue's length
 
 Sender selection, deferral, and a row's source recheck write rows back without
-changing a socket's binding, receive queue, or queue length.
-`ColdWildcardBody.with_rows` carries the wildcard body over any such write; the
-caller gives only the rows' own queues. -/
+changing a socket's binding, receive queue, or queue length (`UdpRowsKept`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage

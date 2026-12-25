@@ -4,11 +4,8 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingGuardedRoundPa
 import StackProofs.Top.Glue.PollEgressRound
 import StackProofs.Top.Glue.LowerDrain
 
-/-! # What one native egress round did while cold wildcards wait
+/-! # The pull in an egress round while cold wildcards wait
 
-`ColdWildcardResolvingGuardedRound` has one case for each way native
-`egress_round` ends. Each case holds the native calls it made, the state each
-call returned, the whole-stack condition there, and the history at its sockets.
 `ColdWildcardResolvingGuardedPull` is the pull before the scheduler goes on,
 whether native code made it or left it out. -/
 

@@ -7,9 +7,7 @@ import StackProofs.Top.Glue.PollUdpPublicPollDeviceHistory
 /-! # One native UDP egress step with the layers below it, on both media
 
 Link's, IP's and the device's histories at the interface and device one native
-step returned, and the history of every public SEND at its sockets. The lower
-results are those of `udp_step_sent_public_of_run` and
-`udp_step_retry_public_of_run`, which read no UDP history. -/
+step returned, and the history of every public SEND at its sockets. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls

@@ -12,7 +12,7 @@ The native code reads the entry again at these places:
   whole row is checked again; any other is dropped and refused, and the entries
   behind it are checked again.
 So a poll with no address change moves an unchecked entry only when a pull
-reaches its row. `udp_explicit_unchecked_recheck_of_run` reads back each case. -/
+reaches its row. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage

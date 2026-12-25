@@ -1,16 +1,11 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardManyAppendReadyBody
 import StackProofs.Top.Glue.PollPublicRoutedUdpReadySend
 
-/-! # A successful public ordinary ready send next to any number of queued cold wildcards
+/-! # The boundary history of an ordinary ready send
 
-`coldWildcardMany_append_ready_from_send_slice`: from the many-wildcard relation,
-a successful public `UdpSockets.send_slice` of an ordinary ready packet gives the
-relation on the returned sockets. The tracked wildcards, the pending local
-refusal, and the wildcard log are the same; the ordinary run gains the one
-enqueue event `nativeReadyTake`, whose step `nativeReadyTake_step` proves.
-
-The event's part of the boundary history is the caller's (`OrdinaryReadyHistory`):
-the public send is not a call of the UDP layer, and none is made up here. -/
+A successful public `UdpSockets.send_slice` adds one enqueue event to the ordinary run. Its part
+of the boundary history is the caller's (`OrdinaryReadyHistory`): the public send is not a call of
+the UDP layer, and none is made up here. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage

@@ -7,7 +7,7 @@ Carries `ColdWildcardTableState` over a successful public
 `UdpSockets.send_slice` of an ordinary ready packet. The caller gives the
 enqueue's `rfc/udp` run and history and the state that run reaches
 (`UdpReadyEnqueueReadback`); the table, queue, and tag facts come from the
-native call (`ColdWildcardBody.send_slice_ready_queue`). -/
+native call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
