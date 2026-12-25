@@ -1,6 +1,7 @@
 import IpLayer.Top.FrontWritten
 import IpLayer.Top.HeaderDestination4
 import IpLayer.Top.Runs.NotTcp
+import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Top.PreparedFrame
 import StackProofs.Top.Accept.StepsWrote
 import StackProofs.Top.Accept.SynInFrame
@@ -24,7 +25,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostCalls
 open TcpLayerTopJoin (project IsPathLimited segmentsOf SynBetween TcpSettleEv)
 open LinkLayerTop LinkEffect IpLayerWire
-open FictionetSpec.Ip (byteAt)
+open StackEffect.Tx (ipMem)
 open StackGlue.Poll
 
 set_option autoImplicit false
@@ -72,8 +73,9 @@ private theorem gave_of_transport {row : PublicStepRow p} (stands : row.Stands) 
 
 /-- No frame of a lower step carries a SYN. -/
 private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicModel p}
-    (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ m) {now at_ : time.Instant} {calls : List (IpCallAt p.R p.MB)}
-    {went : iface.Went} {write : DeviceTransmitFrame p.D} (writes : ipCallsWriting calls ≠ [])
+    (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ m) {now at_ : time.Instant}
+    {calls : List (IpCallAt p.R p.MB)} {went : iface.Went} {write : DeviceTransmitFrame p.D}
+    (writes : ipCallsWriting calls ≠ [])
     (made : LowerProduced turn.iface.stack turn.nextIface.stack now calls went [.wrote at_ write]) :
     ¬ CarriesSyn turn.iface.stack.link.medium write.operation.emitted.val flow seq := by
   rintro ⟨names, -⟩
@@ -92,23 +94,23 @@ private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicMo
           exact emit_not_tcp6 prep emit (is ▸ typed) (is ▸ named)
         · exact emit_not_ipv4 prep emit (is ▸ names.1)
   | @ip write ready plan room written framed wire_ prepared _ used fits ran _ _ header carries _ is =>
-    change (if isV6 flow.remote.address then _ ∧ octet (packetIn _ write.emitted.val) 0 / 16 = 6 ∧ _ else _) at names
     obtain ⟨_, planned, ip, clock, -⟩ := native_prepare_lower_owed_plan_with_entry prepared
     obtain ⟨_, _, ipRan, front, _, _, _, size⟩ := planned.headers
     rw [ip, clock] at ipRan
     obtain ⟨⟨_, _, _, _, _, _, atSt⟩, hostClock⟩ := reached.ipRel
-    obtain ⟨_, _, _, _, ipRan', atEnd, -⟩ := ipNativeUnifiedAt_prepare_spec_quiet _ atSt hostClock
+    obtain ⟨_, _, _, last, ipRan', atEnd, -⟩ := ipNativeUnifiedAt_prepare_spec_quiet _ atSt hostClock
     cases Library.ok_inj (ipRan'.symm.trans ipRan)
     have asked : room.length = plan.total.val - plan.link_len.val := by
       rw [Slice.length, used, List.length_drop, List.length_take, Nat.min_eq_left fits]
-    obtain ⟨f, _, owed, -, bytes⟩ :=
-      IpLayerTop.emit_front atEnd.inv.shadowRouted.owed front (asked.trans size) ran
+    have owes : IpLayerQueue.Owes (ipMem p.R p.MB) ready.ip.host.icmp last.q.owed := atEnd.inv.shadowRouted.owed
+    obtain ⟨f, _, owed, -, bytes⟩ := IpLayerTop.emit_front owes front (asked.trans size) ran
     have plain := IpLayerTop.ipNativeRoutedRuns_notTcp atEnd.runsInit f (by rw [owed]; exact List.mem_cons_self ..)
     have room_ : linkHeader turn.iface.stack.link.medium = plan.link_len.val := by
       rw [header, prepare_lower_keeps_medium prepared]
-      cases turn.iface.stack.link.medium <;> rfl
-    have reads (i : Nat) : octet (packetIn turn.iface.stack.link.medium write.emitted.val) i = byteAt f.bytes i := by
-      rw [packetIn, octet_drop, is, octet_zeros, room_, ← octet_drop, carries, ← bytes]
+      cases turn.iface.stack.link.medium <;> simp [linkHeader, linkRoom, isIpMediumBool, fictionet_layer_link.HEADER]
+    have reads (i : Nat) : octet (packetIn turn.iface.stack.link.medium
+        (DeviceTransmitFrame.throughLink write).operation.emitted.val) i = FictionetSpec.Ip.byteAt f.bytes i := by
+      rw [show (DeviceTransmitFrame.throughLink write).operation.emitted = write.emitted from rfl, packetIn, octet_drop, is, octet_zeros, room_, ← octet_drop, carries, ← bytes]
       exact (byteAt_ipWire ..).symm
     simp only [reads] at names
     unfold IpLayerTop.NotTcp at plain

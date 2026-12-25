@@ -47,7 +47,8 @@ theorem steps_wrote {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (listed
 
 /-- A call of a layer that writes is one of the step of a row. -/
 theorem row_of_writing {rows : List (PublicStepRow p)} {by_ : IpStepKind p.TransportTurn × IpCallAt p.R p.MB}
-    (writing : by_ ∈ stepsWriting (rows.map (·.step))) : ∃ row ∈ rows, by_.1 = row.step.kind ∧ by_.2 ∈ row.step.calls := by
+    (writing : by_ ∈ stepsWriting (rows.map (·.step))) :
+    ∃ row ∈ rows, by_.1 = row.step.kind ∧ by_.2 ∈ row.step.calls := by
   obtain ⟨_, listed, is⟩ := List.mem_flatMap.mp writing
   obtain ⟨row, inside, rfl⟩ := List.mem_map.mp listed
   obtain ⟨_, among, rfl⟩ := List.mem_map.mp is
@@ -65,8 +66,8 @@ theorem rows_stand {rows : List (PublicStepRow p)} (models : PublicStepRows p ro
     rcases List.mem_cons.mp inside with rfl | later
     · exact ⟨stands, _, _, by rw [← List.append_assoc]; exact List.prefix_append .., follows, made⟩
     · obtain ⟨stands, part, during, within, more, last⟩ := ih row later
-      exact ⟨stands, _, during, by
-        simpa only [List.append_assoc, List.prefix_append_right_inj] using within, follows.trans (made.trans more), last⟩
+      exact ⟨stands, _, during, by simpa only [List.append_assoc, List.prefix_append_right_inj] using within,
+        follows.trans (made.trans more), last⟩
 
 #print axioms steps_wrote
 #print axioms rows_stand

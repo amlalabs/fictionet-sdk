@@ -84,8 +84,9 @@ private theorem opened_quiet {step : Step} (saw : call.Saw m next seen) (shown :
 
 /-- **Every call keeps it.** -/
 theorem DialSyns.step {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)} {step : Step}
-    (syns : DialSyns s.medium g r) (kept : DialsKept s g r) (records : RecordsOf n m r) (medium : s.medium = m.base.medium)
-    (saw : call.Saw m next seen) (ordered : call.Ordered m next seen entries calls) (ran : RunStepOf call step)
+    (syns : DialSyns s.medium g r) (kept : DialsKept s g r) (records : RecordsOf n m r)
+    (medium : s.medium = m.base.medium) (saw : call.Saw m next seen)
+    (ordered : call.Ordered m next seen entries calls) (ran : RunStepOf call step)
     (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (tcpNow : Nat) :
     DialSyns s.medium (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
@@ -101,9 +102,9 @@ theorem DialSyns.step {entries : List (PublicDeviceEntry p.D)} {calls : List (Pu
     · rw [← List.append_assoc, ← split]; rfl
     · rw [List.drop_append_of_le_length (kept.each d old).sent] at inside
       rcases List.mem_append.mp inside with was | now
-      · exact (syns x was seq carries).imp_left fun gave => gave.mono (List.subset_append_left ..)
+      · exact (syns x was seq carries).imp_left (·.mono (List.subset_append_left ..))
       · obtain ⟨frame, wrote, rfl⟩ := List.mem_map.mp now
-        exact (gave_syn ordered ran wrote (medium ▸ carries)).imp_left fun gave => gave.mono (List.subset_append_right ..)
+        exact (gave_syn ordered ran wrote (medium ▸ carries)).imp_left (·.mono (List.subset_append_right ..))
   · obtain ⟨none_, past, later, split, quiet⟩ := opened_quiet (flow := d.toFlow) saw ran.shown tells opened
     refine ⟨r.tcpLog ++ past, later, ?_, records.tcpLog ▸ quiet, fun x inside => ?_⟩
     · rw [List.append_assoc, ← split]; rfl

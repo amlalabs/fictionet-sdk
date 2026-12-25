@@ -166,7 +166,7 @@ theorem PublicTcpStepMade.of_turn {went : iface.Went} {now : time.Instant} {isIp
     (at_ : PublicPollAt p a m) (made : PublicTurnUnit .First went device m next unit)
     (native : PublicTurnNative p .First isIp now a b m next unit)
     (listed : turnStepCalls p .First isIp now a = ok calls) : PublicTcpStepMade p calls m next :=
-  ⟨by rw [← native.listed calls listed]; exact made.units, fun _ _ _ sent => nomatch (ended_in_turn at_ made sent).1,
+  ⟨by rw [← native.listed calls listed]; exact made.units, fun _ _ _ sent => (nomatch (ended_in_turn at_ made sent).1),
     fun unit given => made.alone rfl unit (Option.mem_toList.mp (by rwa [native.listed calls listed]))⟩
 
 theorem PublicUdpStepMade.of_turn {went : iface.Went} {now : time.Instant} {isIp : Bool}

@@ -41,7 +41,7 @@ private theorem TurnProduced.frame {turn : p.TransportTurn} {m : PublicModel p} 
       prepared writer went [.wrote now write]) (writes : call.op.writes = true)
     (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ m)
     {Asked : IpSend U32 Unit → Prop}
-    (says : ∀ unit, prepared unit → unit.len.val = unit.requested.payload.val ∧ Asked unit.requested) :
+    (gives : ∀ unit, prepared unit → unit.len.val = unit.requested.payload.val ∧ Asked unit.requested) :
     ∃ request head room packet, ipCallUnit call = some (request, room.val.drop head.len.val) ∧ Asked request ∧
       TransportFrame turn request head room packet write.operation.emitted.val := by
   have alone : ipCallsWriting [call] = [call] := by simp [ipCallsWriting, writes]
@@ -52,10 +52,10 @@ private theorem TurnProduced.frame {turn : p.TransportTurn} {m : PublicModel p} 
     have ready := ((IpEffect.header_effect _ _ _ _ _).mp header).1
     obtain ⟨live, clock⟩ := reached.ipRel
     have size : room.length = head.requested.bytes.val := by
-      rw [sized, (says unit asked).1]
+      rw [sized, (gives unit asked).1]
       exact (IpLayerPads.header_shape (ipMem p.R p.MB) _ _ _ ready).2.2.symm
     obtain ⟨_, _, _, _, step, event, _⟩ := live.transport_wrap_route ready (fun _ _ => clock) size ran
-    exact ⟨_, head, room, packet, ipCallUnit_wrap header, (says unit asked).2, ready, size, ran,
+    exact ⟨_, head, room, packet, ipCallUnit_wrap header, (gives unit asked).2, ready, size, ran,
       by rw [publicWriteOf_operation]; exact frame, event.packetOf step⟩
 
 /-- **What a transport's step wrote is the frame of the unit it gave IP**, and UDP's unit has UDP's protocol number. -/
@@ -82,7 +82,7 @@ theorem _root_.StackGlue.Poll.PublicStepRow.Stands.frame {row : PublicStepRow p}
       refine TurnProduced.frame made writes reached fun unit asked => ?_
       obtain ⟨_, _, ran, sends⟩ := tcp
       cases Library.ok_inj (ran.symm.trans asked)
-      exact ⟨(sends unit rfl).size, nofun⟩
+      exact ⟨(sends unit rfl).size, fun _ is => by cases is⟩
     | udp medium _ _ made =>
       cases kind
       subst medium
