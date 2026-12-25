@@ -52,6 +52,13 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : ArrayL
     LinkLearn.learned_of_table ⟨LinkCoherent.of_stateInv inv, inv.nb_nodup⟩ s.now address mac
   cases Library.ok_inj (returned.symm.trans ran)
   refine ⟨learned, ?_⟩
+  suffices taught : out = s ∨
+      StateInv c out { q with arp := { q.arp with table := taughtTable q.arp.table address mac s.now } } from
+    taught.imp_right fun taught => by
+      simpa [_root_.Link.Station.State.unansweredAfter, _root_.Link.Eth.etherTypeIPv4, taughtTable, taughtState, bne,
+        beq_eq_decide] using
+        record_arp_learning taught { q.arp with table := [] } (bytes4 address) s.now.val
+          (inv.clock_eq.symm.trans taught.clock_eq) rfl
   obtain ⟨isGroup, read, _⟩ := LinkStationSend.ok_of_spec
     (LinkStationSend.arp_group4_spec Mem s s.ipv4_broadcasts.to_slice rfl address)
   cases isGroup with

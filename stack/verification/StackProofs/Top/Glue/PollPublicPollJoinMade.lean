@@ -79,7 +79,7 @@ theorem PublicPollRan.booked {steps : List (IpStepMade p.R p.MB p.UdpTurn)} {w :
   have lower : PublicLowerReached p b.ifaceState { next with owed := owed } := { there.lower with
     owed := ⟨rfl⟩ }
   have reached : PublicPollAt p b { next with owed := owed } :=
-    ⟨lower, there.tcp, { there.udp with }, { there.crossed with }, there.synced⟩
+    there.of_same_link rfl rfl rfl lower there.tcp { there.udp with } { there.crossed with } there.synced
   have follows' : m.Follows seen { next with owed := owed } := { follows with }
   obtain ⟨extra, kept⟩ := keep next owed ⟨here, units⟩
   obtain ⟨rows, same, models, ends⟩ := rows reached follows' kept

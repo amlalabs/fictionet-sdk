@@ -68,7 +68,7 @@ theorem IpNativeUnifiedAt.commit_step
     cfgBase := by
       show { c with gateway4 := change.gateway4, gateway6 := change.gateway6 } = _
       rw [atSt.cfgBase]
-    addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := atSt.places.kept (stack_configure_keeps_address_limits returned)
+    addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := atSt.places.kept (stack_configure_keeps_table_limits returned)
     runs := runs, inv := IpNativeRoutedInv.toUnified inv
     noStale4 := Or.inr fun entry member _ => by rw [redirect]; exact mem_redirectRoutes member
     clean6 := fun _ _ member => redirectRoutes_ipv4 member

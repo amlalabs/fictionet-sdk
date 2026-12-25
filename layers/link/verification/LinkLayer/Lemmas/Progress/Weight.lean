@@ -171,7 +171,7 @@ private theorem arp_scan_fields {now : U64} {i : Nat}
   | expire step _ ih =>
     exact ih.trans (by rw [step.fields])
 
-private theorem arp_scan_queue_length {now : U64} {i : Nat}
+theorem arp_scan_queue_length {now : U64} {i : Nat}
     {s final : ArrayLink} {failed : List U32} (scan : ArpFailureScan now i s final failed) :
     final.owed_up_len.val = s.owed_up_len.val + failed.length := by
   induction scan with
@@ -179,7 +179,7 @@ private theorem arp_scan_queue_length {now : U64} {i : Nat}
   | skip _ _ _ ih => exact ih
   | expire step _ ih => rw [ih, step.length]; simp only [List.length_cons]; omega
 
-private theorem arp_scan_unchanged {now : U64} {i : Nat} {s final : ArrayLink}
+theorem arp_scan_unchanged {now : U64} {i : Nat} {s final : ArrayLink}
     (scan : ArpFailureScan now i s final []) : final = s := by
   generalize empty : ([] : List U32) = failed at scan
   induction scan with

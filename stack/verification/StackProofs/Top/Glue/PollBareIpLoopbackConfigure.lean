@@ -218,7 +218,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
   have hostReset : ({ s.ip.host with v4_len := 0#usize } : StackHost R0 MB0) = s.ip.host := by
     rw [← fresh.host4Empty]
   let broadcasts := Array.repeat 4#usize 0#u32
-  obtain ⟨hostPlaces, linkPlaces, installed, hostHead, _⟩ :=
+  obtain ⟨kept, hostPlaces, linkPlaces, keeps, installed, hostHead, _⟩ :=
     bare_ip_loopback_install_address s.ip.host s.link broadcasts fresh.host4Empty
       (by rw [fresh.addressLimit]; decide) (.inl fresh.linkEmpty) fresh.neighbours
   let h : StackHost R0 MB0 := { s.ip.host with v4 := hostPlaces, v4_len := 1#usize }
@@ -345,7 +345,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     rw [hostReset]
     have installedOne := installed
     rw [n4] at installedOne
-    refine thenOk installedOne ?_
+    refine thenOk keeps (thenOk installedOne ?_)
     refine thenOk (empty_prefix broadcasts) (thenOk (LinkLayerTop.has_no_ipv4_broadcasts link fresh.noBroadcasts _ rfl)
       (thenOk (a := link) rfl (thenOk hc2 (thenOk hc3 ?_))))
     have written : gatewayWritten configuredIp.host fictionet_layer_ip.given.Routing.NONE.gateway4 = configuredIp.host := by

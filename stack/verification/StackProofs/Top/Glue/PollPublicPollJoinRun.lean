@@ -1,3 +1,5 @@
+import StackProofs.Top.Glue.PollAppliedHeldQuiet
+import StackProofs.Top.Glue.PollLinkAddressesKept
 import StackProofs.Top.Glue.PollPublicPollJoinSince
 import StackProofs.Top.Glue.PollPublicPollJoinParts
 
@@ -71,7 +73,7 @@ theorem PublicPollAt.joined {state : p.State} {m : PublicModel p} (at_ : PublicP
           m.base.linkClock.at_target staged.link,
           staged.ip⟩
       · exact ⟨_, .inl rfl, fun _ => rfl, aligned.link, aligned.ip⟩
-  refine ⟨link, from_, native, [], [], ⟨[], ⟨[], [], LayerTimed.start ⟨rel, .refl⟩,
+  refine ⟨link, from_, native, [], [], ⟨[], ⟨[], [], LayerTimed.start ⟨⟨rel, .refl⟩, at_.linkLeft⟩,
     ⟨LayerTimed.start ⟨⟨ip, .refl⟩, rfl⟩, ready⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
     KeepsDeferrals.nil⟩, rfl⟩, ⟨[], [], LayerTimed.start ?_, ?_, .nil⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
     KeepsDeferrals.nil⟩
@@ -92,16 +94,37 @@ structure PublicStepFrame (before after : p.State) (m : PublicModel p) : Prop wh
   anyIpCopied : (addressListsOf after.ifaceState.stack.addresses).any_ip = after.ifaceState.stack.ip.host.config.any_ip
   medium : after.ifaceState.stack.link.medium = before.ifaceState.stack.link.medium
   marked : StackConfigGenMarked after.ifaceState.stack.config_gen
-  deviceMtu : after.ifaceState.cx.device_ip_mtu = before.ifaceState.cx.device_ip_mtu
   maxTime : after.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS
   timeRead : fictionet_core.clock.micros_to_ms after.ifaceState.now.micros = ok after.ifaceState.stack.last_now
   installed : InstalledRoutesFrom after.ifaceState m.applied
   limit : after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit
   changed : after.ifaceState.changed = before.ifaceState.changed
-  addressing : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing
+  context : after.ifaceState.cx = before.ifaceState.cx
+  link {P : LinkLayerState.ArrayLink → Prop} (keeps : LinkKeeps P) (stands : P before.ifaceState.stack.link) :
+    P after.ifaceState.stack.link
   table : UdpSocketOccupiedTable p.udp after.sockets.udp m.base.udpRows
   rooms : UdpRoomsMade p.udp after.sockets.udp
   synced : PublicSynced p after m
+
+/-- Link and IP at the logs a step of the poll made, with what the step leaves of the interface. -/
+theorem PublicStepFrame.lower {before after : p.State} {m : PublicModel p} (frame : PublicStepFrame before after m)
+    (at_ : PublicLowerReached p before.ifaceState m) {linkLog : List LinkConfigEv} {link : List PollLinkEv}
+    {ipLog : List IpNativeRoutedEv} {ip : List IpEv} {tcpLog tcpEvents udp accepted ended}
+    (lower : ColdWildcardIngressLower m.base.link m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
+      (unlimitedStack after.ifaceState.stack) (m.linkLog ++ linkLog) (m.linkEvents ++ link) (m.ipLog ++ ipLog)
+      (m.ipEvents ++ ip))
+    (normal : ∀ e ∈ linkLog, LinkEvNormal e) (linked : LinkedRecords link ip) (quiet : ∀ e ∈ ipLog, IpEvQuiet e) :
+    PublicLowerReached p after.ifaceState { m with
+      linkLog := m.linkLog ++ linkLog, linkEvents := m.linkEvents ++ link, ipLog := m.ipLog ++ ipLog
+      ipEvents := m.ipEvents ++ ip, tcpLog, tcpEvents, udp, accepted, ended, owed := ⟨after.ifaceState.stack.ip⟩ } :=
+  { frame with
+    lower := .inr lower
+    medium := frame.medium.trans at_.medium
+    called := frame.link linkCalled_keeps at_.called
+    deviceMtu := (congrArg (·.device_ip_mtu) frame.context).trans at_.deviceMtu
+    owed := ⟨rfl⟩
+    held := .quiet (m := m) at_ (target := m.linkTarget) (.inr lower) (frame.link (held4_keeps _) rfl) normal linked quiet
+      frame.context frame.changed }
 
 /-- A frame taken, read or too long, or a frame written. -/
 def PublicObservation.ofDevice : PublicObservation p → Prop
@@ -181,8 +204,7 @@ theorem publicStepSeen_follows (dev : ∀ o ∈ shown, o.ofDevice) {m : PublicMo
 end Seen
 
 /-- TCP has the interface's device MTU, by its own relation. -/
-theorem PublicJoinedSince.synced {m : PublicModel p} {T : U64}
-    {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop}
+theorem PublicJoinedSince.synced {m : PublicModel p} {T : U64} {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop}
     {after : p.State} {control : Control} {H} (joined : PublicJoinedSince m T clock (publicView after control) H) :
     PublicSynced p after m := by
   obtain ⟨_, _, _, ⟨_, _, ⟨_, ⟨⟨_, _, top, _⟩, _⟩, _⟩, _⟩, _⟩ := joined
@@ -232,7 +254,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
     constructor
     · rw [← outer.up, ups_unlesson, ups_unlesson, ← upIp, outs_of_losts _ settled]
     · rw [← outer.down, aboves_unlesson, aboves_unlesson, aboveIp]
-  have linkKept := m.base.link.m₁.kept linkRel.1
+  have linkKept := m.base.link.m₁.kept linkRel.1.1
   obtain ⟨crossedBefore, Hbefore, wasCrossing, wasRead, wasLinked, wasMerged⟩ := at_.crossed.upper
   refine ⟨{ m with
       linkLog := m.linkLog ++ linkLog, linkEvents := m.linkEvents ++ link, ipLog := m.ipLog ++ ipLog
@@ -240,9 +262,9 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       accepted, ended := m.ended ++ ends, owed := ⟨after.ifaceState.stack.ip⟩ },
     publicStepSeen shown linkLog link ipLog ip tcpLog tcp ordinary log ends, publicStepSeen_follows dev nextRun nextLog,
     ?_, ?_, ?_, ?_, ?_, frame.limit,
-    PublicPollQuiet.of_normal frame.changed frame.addressing
+    PublicPollQuiet.of_normal frame.changed (congrArg (·.addressing) frame.context)
       (by rw [publicStepSeen_ipSteps dev]; exact ipRel.2.extract)
-      (by rw [publicStepSeen_linkSteps dev]; exact linkRel.2.extract)
+      (by rw [publicStepSeen_linkSteps dev]; exact linkRel.1.2.extract)
       (by rw [publicStepSeen_udps dev]; exact ⟨_, crossing⟩),
     ⟨?_, linkStamped, ipStamped, tcpStamped⟩, ?_, frame.synced, ?_⟩
   · rw [publicStepSeen_device]; exact native
@@ -261,8 +283,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
     have ipNow : after.ifaceState.stack.ip.host.now.val ≤ callTime after.ifaceState.stack.last_now := by
       rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock
     constructor
-    · exact ⟨.inr ⟨linkRel.1, ipRel.1, ipNow⟩, frame.ready, frame.sources, frame.anyIpCopied, frame.medium.trans at_.lower.medium,
-        frame.marked, frame.deviceMtu.trans at_.lower.deviceMtu, frame.maxTime, frame.timeRead, frame.installed, ⟨rfl⟩⟩
+    · exact frame.lower at_.lower ⟨linkRel.1.1, ipRel.1, ipNow⟩ linkRel.1.2.extract inner.records ipRel.2.extract
     · unfold PublicTcpReached; rw [synced]; exact tcpRel
     · exact ⟨PublicSourceHistory.OnRows.carrier ⟨logged, q, tagged, st⟩ frame.table aligned.source_positions,
         ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms⟩
@@ -271,7 +292,8 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
         _, _, by rw [nextLog]; exact wasCrossing.append crossing, at_.endsRead nextLog aligned wasRead read_,
         by rw [unlesson_append]; exact LinkedRecords.append wasLinked passed, Merge.append wasMerged merged⟩
     · exact .inl frame.synced
-  · exact ⟨sent, ⟨ip, rfl, passedIp⟩, linkRel.1, ipRel.1, by rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock⟩
+    · exact linkRel.2
+  · exact ⟨sent, ⟨ip, rfl, passedIp⟩, linkRel.1.1, ipRel.1, by rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock⟩
 
 #print axioms PublicPollAt.joined
 #print axioms PublicJoinedSince.synced

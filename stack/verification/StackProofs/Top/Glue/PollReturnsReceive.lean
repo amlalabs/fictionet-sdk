@@ -27,7 +27,7 @@ theorem PollLive.receive_loop {Holds : p.D → Prop} {waiting : p.D → Nat} (de
   | none =>
     obtain ⟨m, base, reached, synced⟩ := live
     exact ⟨received, ⟨s.ifaceState, lent, s.sockets⟩, rfl,
-      ⟨m, base, ⟨reached.lower, reached.tcp, reached.udp, reached.crossed, reached.synced⟩, synced⟩, idle rfl⟩
+      ⟨m, base, reached.of_same_link rfl rfl rfl reached.lower reached.tcp reached.udp reached.crossed reached.synced, synced⟩, idle rfl⟩
   | some frame =>
     obtain ⟨released, release, holds', fewer⟩ := more (by exact nofun)
     obtain ⟨stack, set, deliver, live'⟩ := live.frame premises receive release

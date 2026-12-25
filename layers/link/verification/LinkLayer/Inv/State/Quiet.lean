@@ -89,7 +89,7 @@ theorem StateInv.no_dropped_of_deferral {c : _root_.Link.Calls.Config} {s : Arra
   | nil => exact ⟨live, by simpa using hperm, hlive⟩
   | cons x rest =>
     exfalso
-    rcases hdrop x List.mem_cons_self with hm | ⟨-, -, -, hnone⟩
+    rcases hdrop x List.mem_cons_self with ⟨-, hm | ⟨-, -, hnone⟩⟩
     · rw [hnm] at hm; cases hm
     · rw [hnone s.now.val (by omega)] at hsome; cases hsome
 

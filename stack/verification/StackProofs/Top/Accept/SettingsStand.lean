@@ -60,7 +60,7 @@ theorem SettingsStand.step {before after : p.State} {call : PublicCall p before 
       show GroupsSound _ (groupsAfter told.groups step.call)
       rw [tells.groups, shown.said]
       exact GroupsSound.step reached stand.held.groups stand.groups
-    addrs := stand.addrs.step stand.addresses shown }
+    addrs := .step shown }
 
 variable {state : p.State} {m : PublicModel p} {g : Program}
 

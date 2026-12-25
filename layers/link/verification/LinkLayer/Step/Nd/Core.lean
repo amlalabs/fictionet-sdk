@@ -39,8 +39,9 @@ theorem dropped_forces_missed {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {dropped live : List _root_.Link.Calls.Solicited}
     (hdis : q.nd.ipv6Disabled = false)
     (hperm : q.nd.owedNa.Perm (dropped ++ live))
-    (hdrop : ∀ x ∈ dropped, q.nd.missedDeadline = true ∨
-      ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+    (hdrop : ∀ x ∈ dropped, (q.nd.assigned x.target = true ∧
+        (q.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+      (q.nd.missedDeadline = true ∨
         (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
           (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
         x.received + 1000 < s.now.val ∧
@@ -49,7 +50,7 @@ theorem dropped_forces_missed {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {x : _root_.Link.Calls.Solicited} (hx : x ∈ dropped) :
     m = true := by
   apply hm.mpr
-  rcases hdrop x hx with hmd | ⟨h1, h2, h3, hnd⟩
+  rcases hdrop x hx with ⟨⟨-, h1⟩, hmd | ⟨h2, h3, hnd⟩⟩
   · exact Or.inl hmd
   · right
     refine ⟨hdis, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, h1, h2, by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega,

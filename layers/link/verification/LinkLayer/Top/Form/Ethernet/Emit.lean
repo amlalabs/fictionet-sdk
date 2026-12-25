@@ -77,7 +77,7 @@ theorem linkConfig_deferred_keeps {c₀ : _root_.Link.Calls.Config}
       (h ++ [.deferred (Machines.callTime now)]) :=
     ⟨{ cs with state := q'' },
       { runs := linkConfigRuns_append_normal body.runs (runs_single hstep)
-        kept := hkept'', inv := inv'', solicit_at := body.solicit_at,
+        kept := hkept'', typed := body.typed.event, inv := inv'', solicit_at := body.solicit_at,
         cap_fresh := ⟨body.cap_fresh.1.frame rfl rfl (le_refl _), body.cap_fresh.2⟩,
         quiet := quiet'', ns_late := late'', quiet_next := qnext'' }⟩
   refine ⟨LinkEffect.markDeferred s', [.normal (.deferred N)], ?_,
@@ -341,11 +341,12 @@ theorem linkConfig_owed_emit_core {c : _root_.Link.Calls.Config}
               rw [howed_arps'']; exact hrel_rest
             case owedNdRel =>
               change ∃ dropped live, q_r.nd.owedNa.Perm (dropped ++ live) ∧
-                (∀ x ∈ dropped, q_r.nd.missedDeadline = true ∨
-                  (q_r.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+                (∀ x ∈ dropped, (q_r.nd.assigned x.target = true ∧
+                    (q_r.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+                  (q_r.nd.missedDeadline = true ∨
                   (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
                     Option.any (fun x => x.reach != _root_.Link.Nd.Host.Reach.incomplete) (q_r.nd.cache x.ip.src) = true) ∧
-                  x.received + 1000 < s3.now.val ∧ ∀ t, s3.now.val ≤ t + 1 → q_r.nd.deferrals t = none) ∧
+                  x.received + 1000 < s3.now.val ∧ ∀ t, s3.now.val ≤ t + 1 → q_r.nd.deferrals t = none)) ∧
                 List.Forall₂ (NdNaRel c q_r s3.address) (owedNds (ringElems s''.owed.val s''.owed_start.val s''.owed_len.val 8)) live
               rw [howed_nds'']; exact inv_r.owed_nd_rel)
         have hsol'' : SolicitAtInv s'' := by rw [hs''_eq]; exact hsol_r

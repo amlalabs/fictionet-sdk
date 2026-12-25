@@ -29,10 +29,20 @@ def programSet {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
   (h.groups4, h.groups4_len, h.groups6, h.groups6_len, h.config.any_ip)
 
-/-- Two IP hosts have identical configured IPv6 count, address limits, link MTU and `programSet`. -/
+/-- How many addresses and how many routes of each family IP has places for. -/
+def tableLimits {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
+  (h.address_limits, h.route_limits)
+
+theorem address_limits_eq {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (same : tableLimits h' = tableLimits h) : h'.address_limits = h.address_limits :=
+  congrArg Prod.fst same
+
+/-- Two IP hosts have identical configured IPv6 count, table limits, link MTU and `programSet`. -/
 def SameSixFit {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
-  h'.six.len = h.six.len ∧ h'.address_limits = h.address_limits ∧ h'.config.mtu = h.config.mtu ∧
+  h'.six.len = h.six.len ∧ tableLimits h' = tableLimits h ∧ h'.config.mtu = h.config.mtu ∧
     programSet h' = programSet h
 
 theorem SameSixFit.refl {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
@@ -51,7 +61,7 @@ theorem owed_only_keeps_six_fit {R MB : Usize}
     (hf : x = Std.bind x (fun r => ok (IpLayerTop.withOwed h (IpLayerTop.hostOwed r))))
     (hx : x = ok h') : SameSixFit h h' := by
   rw [hx, Std.bind_ok, ok.injEq] at hf
-  exact ⟨congrArg (·.six.len) hf, congrArg (·.address_limits) hf, congrArg (·.config.mtu) hf,
+  exact ⟨congrArg (·.six.len) hf, (congrArg tableLimits hf :), congrArg (·.config.mtu) hf,
     (congrArg programSet hf :)⟩
 
 theorem paths_only_keeps_six_fit {R MB : Usize}
@@ -59,7 +69,7 @@ theorem paths_only_keeps_six_fit {R MB : Usize}
     (hf : x = Std.bind x (fun r => ok (IpLayerTop.withPaths h (IpLayerTop.hostPaths r))))
     (hx : x = ok h') : SameSixFit h h' := by
   rw [hx, Std.bind_ok, ok.injEq] at hf
-  exact ⟨congrArg (·.six.len) hf, congrArg (·.address_limits) hf, congrArg (·.config.mtu) hf,
+  exact ⟨congrArg (·.six.len) hf, (congrArg tableLimits hf :), congrArg (·.config.mtu) hf,
     (congrArg programSet hf :)⟩
 
 theorem host_tick_keeps_six_fit {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}

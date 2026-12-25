@@ -118,7 +118,7 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
                ok (fictionet_core.layer.Arrival.Done, sb)) = _
     rw [unreachable, bind_tc_ok, lower, bind_tc_ok]
   exact atSt.notice_arrives_quiet (ev := ev) htail (ipEvQuiet_of_normal _) rfl actual (st' := { st with q := q₁ }) { atSt with
-    places := atSt.places.kept (by rw [host])
+    places := atSt.places.kept (by rw [host]; rfl)
     runs, inv := inv'
     noStale4 := by rw [host]; exact atSt.noStale4
     lt1280NoV6 := by rw [host]; exact atSt.lt1280NoV6

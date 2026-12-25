@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 import StackProofs.Top.Glue.PollNativeSetGateway4Stages
@@ -37,52 +38,15 @@ private theorem configure_add4_address_frame {before after : StackDifftest.Stack
       rfl
 
 /-- Installing the IPv4 addresses writes the IPv4 address table only. -/
-theorem configure_loop1_address_frame (addrs : Array Cidr4 8#usize) (len : Usize) :
-    ∀ (fuel : Nat) (host : StackDifftest.StackHost R MB)
-      (link : _) (broadcasts : Array U32 4#usize) (broadcastCount cursor : Usize) {out : _},
-      len.val - cursor.val ≤ fuel →
-      Stack.configure_loop1 addrs len host link broadcasts broadcastCount cursor = ok out →
-      out.1 = { host with v4 := out.1.v4, v4_len := out.1.v4_len } := by
-  intro fuel
-  induction fuel using Nat.strong_induction_on with
-  | h fuel ih =>
-    intro host link broadcasts broadcastCount cursor out enough run
-    rw [Stack.configure_loop1] at run
-    split at run
-    · rename_i active
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨added, afterAdd⟩, addedRun, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨after, broadcastNext, countNext, _⟩, prepared, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨linkNext, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨next, increment, run⟩ := Library.bind_ok_inv run
-      have same : after = afterAdd := by
-        cases added
-        · exact (congrArg Prod.fst (Library.ok_inj prepared)).symm
-        · simp only [↓reduceIte] at prepared
-          obtain ⟨⟨assembled, _, _⟩, assembledRun, prepared⟩ := Library.bind_ok_inv prepared
-          have reads : assembled = afterAdd := by
-            split at assembledRun
-            · obtain ⟨_, _, assembledRun⟩ := Library.bind_ok_inv assembledRun
-              obtain ⟨⟨_, _⟩, _, assembledRun⟩ := Library.bind_ok_inv assembledRun
-              exact (congrArg Prod.fst (Library.ok_inj assembledRun)).symm
-            · exact (congrArg Prod.fst (Library.ok_inj assembledRun)).symm
-          rw [← reads]
-          exact (congrArg Prod.fst (Library.ok_inj prepared)).symm
-      have nextVal : next.val = cursor.val + 1 := by
-        obtain ⟨nextFound, increments, val⟩ := ok_of_spec
-          (Usize.add_spec (x := cursor) (y := 1#usize) (by scalar_tac))
-        have eq := Library.ok_inj (increment.symm.trans increments)
-        exact eq ▸ val
-      have less : len.val - next.val < fuel := by
-        have activeVal : cursor.val < len.val := active
-        rw [nextVal]
-        omega
-      have nextFrame := ih _ less after linkNext broadcastNext countNext next (Nat.le_refl _) run
-      have addedFrame := configure_add4_address_frame addedRun
-      exact nextFrame.trans (by rw [same, addedFrame])
-    · cases Library.ok_inj run
-      rfl
+theorem configure_loop1_address_frame {addrs : Array Cidr4 8#usize} {len kept count count' i : Usize}
+    {host host' : StackDifftest.StackHost R MB} {link link'}
+    {broadcasts broadcasts' : Array U32 4#usize}
+    (run : Stack.configure_loop1 addrs len host link kept broadcasts count i = ok (host', link', broadcasts', count')) :
+    host' = { host with v4 := host'.v4, v4_len := host'.v4_len } := by
+  replace run := StackEffect.configure_loop1_rounds.mp run
+  induction run with
+  | done _ => rfl
+  | round _ _ _ _ add _ _ _ _ _ _ ih => exact ih.trans (by rw [configure_add4_address_frame add])
 
 theorem NativeStackConfigureStages.keeps_owed_before_recheck {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
@@ -99,8 +63,7 @@ theorem NativeStackConfigureStages.keeps_owed_before_recheck {before out : Stack
       exact queueEq
     · have queueEq := congrArg (fun host : StackDifftest.StackHost R MB => host.icmp) hostEq
       exact queueEq
-  have addresses := configure_loop1_address_frame v4 stages.len4 stages.len4.val _ _ _ _ 0#usize
-    (by simp) stages.address4
+  have addresses := configure_loop1_address_frame stages.address4
   have addressesQueue := congrArg (fun host : StackDifftest.StackHost R MB => host.icmp) addresses
   have addrsFrame : stages.hostV4.icmp = stages.hostTaken.icmp := addressesQueue
   obtain ⟨_, _, _, _, routeRun, _⟩ := StackEffect.install_routes_readback stages.hostV4 routing
@@ -139,8 +102,7 @@ theorem NativeStackConfigureStages.keeps_learned_mtu {before out : Stack R MB}
       exact projected
     · have projected := congrArg configurePathMtu hostEq
       exact projected
-  have addresses := configure_loop1_address_frame v4 stages.len4 stages.len4.val _ _ _ _ 0#usize
-    (by simp) stages.address4
+  have addresses := configure_loop1_address_frame stages.address4
   have addressMtu := congrArg configurePathMtu addresses
   have addressFrame : configurePathMtu stages.hostV4 = configurePathMtu stages.hostTaken :=
     addressMtu
@@ -190,8 +152,7 @@ theorem NativeStackConfigureStages.returned_static_routes {before out : Stack R 
       exact projected
     · have projected := congrArg (fun host : StackDifftest.StackHost R MB => host.route_limits) hostEq
       exact projected
-  have addresses := configure_loop1_address_frame v4 stages.len4 stages.len4.val _ _ _ _ 0#usize
-    (by simp) stages.address4
+  have addresses := configure_loop1_address_frame stages.address4
   have addressLimits := congrArg (fun host : StackDifftest.StackHost R MB => host.route_limits) addresses
   let routeInput := stages.hostV4
   obtain ⟨route4, len4, route6, len6, installed, limits4, limits6, prefix4, prefix6⟩ :=

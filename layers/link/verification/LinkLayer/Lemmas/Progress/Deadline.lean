@@ -760,8 +760,9 @@ theorem dropped_not_finishable {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     {dropped live : List _root_.Link.Calls.Solicited}
     (hperm : q.nd.owedNa.Perm (dropped ++ live))
-    (hdrop : ∀ x ∈ dropped, q.nd.missedDeadline = true ∨
-      ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+    (hdrop : ∀ x ∈ dropped, (q.nd.assigned x.target = true ∧
+        (q.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+      (q.nd.missedDeadline = true ∨
         (isUnspecified x.ip.src = true ∨
           (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
         x.received + 1000 < s.now.val ∧
@@ -772,7 +773,7 @@ theorem dropped_not_finishable {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (∀ e ∈ ext, (_root_.Link.Calls.rfc c).Own e) →
       (_root_.Link.Calls.rfc c).From t ext →
       ¬ _root_.Link.Calls.Done c q' := by
-  rcases hdrop x hx with hm | ⟨hany, hready, hlt, hnod⟩
+  rcases hdrop x hx with ⟨⟨-, hany⟩, hm | ⟨hready, hlt, hnod⟩⟩
   · intro ext q' hruns _ _
     exact missedDeadline_not_finishable hm ext q' hruns
   · have hod : q.nd.Overdue c t := by

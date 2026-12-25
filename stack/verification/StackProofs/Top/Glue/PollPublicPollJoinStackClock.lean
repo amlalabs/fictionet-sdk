@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
 import StackProofs.Top.Glue.PollUdpPublicPollResolvingPrefixLower
 import StackProofs.Top.Glue.PollPublicMaintenanceFields
@@ -45,8 +46,13 @@ theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
     (maintenanceClock_iff.mp ⟨_, advance⟩).times at_.lower.maxTime at_.lower.timeRead
   have cx : timed.cx = before.ifaceState.cx := by
     cases maintenanceClock_iff.mp ⟨_, advance⟩ <;> rfl
+  have changed : timed.changed = before.ifaceState.changed := by
+    cases maintenanceClock_iff.mp ⟨_, advance⟩ <;> rfl
   have lower : PublicLowerReached p timed m := by
-    refine { at_.lower with ready, maxTime, timeRead, lower := ?_, sources := ?_, anyIpCopied := ?_, owed := ?_, medium := ?_, marked := ?_, deviceMtu := ?_, installed := ?_ }
+    refine { at_.lower with
+      ready, maxTime, timeRead, lower := ?_, sources := ?_, anyIpCopied := ?_, owed := ?_, medium := ?_, marked := ?_
+      deviceMtu := ?_, installed := ?_, called := StackStep.keeps_linkCalled (.untouched (by rw [stack])) at_.lower.called
+      held := at_.lower.held.same_link (by rw [stack]) (by rw [stack]) (by rw [stack]) (by rw [cx]) changed (by rw [stack]) }
     · obtain ⟨_, advanced⟩ := maintenanceClock_iff.mpr (maintenanceClock_iff.mp ⟨_, advance⟩).unlimited
       exact ColdWildcardLowerAt.advance_time
         (before := { before.ifaceState with stack := unlimitedStack before.ifaceState.stack })
@@ -58,10 +64,8 @@ theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
     · rw [cx]; exact at_.lower.deviceMtu
     · exact at_.lower.installed.of_same (by rw [stack]; exact .refl _)
     · rw [stack]; exact at_.lower.owed
-  have changed : timed.changed = before.ifaceState.changed := by
-    cases maintenanceClock_iff.mp ⟨_, advance⟩ <;> rfl
   exact .of_same_model rfl (by change timed.stack.link.receive_limit = _; rw [stack]) changed (by rw [cx])
-    (PublicReached.clocked (state := before.withIface timed) ⟨lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩
+    (PublicReached.clocked (state := before.withIface timed) (at_.of_same_link rfl rfl rfl lower at_.tcp at_.udp at_.crossed at_.synced)
       timed.stack.last_now) ⟨rfl, rfl, rfl⟩
 
 #print axioms public_clock_law

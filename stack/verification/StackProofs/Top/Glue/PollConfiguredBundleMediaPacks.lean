@@ -1,3 +1,4 @@
+import LinkLayer.Top.Form.StartTick
 import StackProofs.Top.Glue.PollConfiguredBundlePacks
 import StackProofs.Top.Glue.PollInitialIface
 import IpLayer.Top.Join.Retries
@@ -39,6 +40,57 @@ namespace StackGlue.Poll
 
 /-- Evolving IPv6-capable Ethernet Link pack (`LinkConfigRel c₀`) and its
 arbitrary-clock silent `Link.advance` receipt directly from `Link.new`. -/
+theorem linkConfigBundlePack_of_new_ticks
+    (config : fictionet_layer_link.memory.Config)
+    (arenas : ArrayLinkArenas)
+    (medium : fictionet_layer_link.Medium)
+    (address : Std.Array U8 6#usize)
+    (sources : fictionet_layer_link.Sources)
+    (deviceMtu : U32) (link0 : StackDriven.LinkState)
+    (hEth : medium = .Ethernet) (h1280 : 1280 ≤ deviceMtu.val)
+    (hNew : fictionet_layer_link.Link.new linkMem config arenas medium address sources deviceMtu =
+      ok (some link0)) :
+    let c₀ := _root_.Link.Calls.linkLayerConfig address sources.nd false
+      fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
+      config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
+      (_root_.Link.Calls.linkRouterPlaces
+        linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+      deviceMtu
+    ∃ (pack : LinkBundlePack link0 deviceMtu LinkConfigEv),
+      pack.r₁ = linkConfigRfc c₀ ∧
+      pack.Rel₁ = Unlimited (LinkConfigRel c₀) ∧
+      ∀ initMs : U64, ∃ es, LinkSilentAdvance (linkConfigRfc c₀) (Unlimited (LinkConfigRel c₀)) link0 initMs es ∧ OnlyTicks es := by
+  intro c₀
+  obtain ⟨_, hstart, hmeets⟩ :=
+    linkConfigRel_start_of_new config arenas medium address sources deviceMtu link0 hEth h1280 hNew
+  have hnow0 : link0.now = 0#u64 := by
+    match LinkEffect.link_new_to_run linkMem config arenas medium address sources deviceMtu
+        (some link0) hNew with
+    | .created (fields := f) .. => exact f.nowEq
+  refine ⟨
+    { r₁ := linkConfigRfc c₀
+      Rel₁ := Unlimited (LinkConfigRel c₀)
+      start₁ := hstart
+      m₁ := hmeets
+      resolving := fun rq hrel =>
+        let ⟨token, ran, after⟩ := linkConfigRel_resolving_v6 hrel.1 rq
+        ⟨token, ran, after, hrel.2⟩
+      handsV6 := fun hlt => (Nat.not_lt_of_ge h1280 hlt).elim },
+    rfl, rfl, ?_⟩
+  intro initMs
+  have hle : link0.now.val ≤ (LinkEffect.advancedNow link0.now initMs).val := by
+    rw [hnow0]; exact Nat.zero_le _
+  obtain ⟨es_tick, onlyTime, hrel⟩ := LinkConfigRel.tick_to hstart.1 hle
+  have hrel' : LinkConfigRel c₀ (LinkEffect.advancedLink link0 initMs)
+      (es_tick.map LinkConfigEv.normal) [] := by
+    simpa [LinkEffect.advancedLink] using hrel
+  obtain ⟨cs, body⟩ := hrel'
+  obtain ⟨hb, ha, hu, hd⟩ := silent_chronology_of_kept_nil body.kept
+  have hlat : (linkConfigRfc c₀).latest (es_tick.map LinkConfigEv.normal) =
+      (LinkEffect.advancedLink link0 initMs).now.val := by
+    rw [← linkConfigRuns_clock_eq_latest body.runs, body.inv.clock_eq]
+  exact ⟨_, ⟨⟨⟨cs, body⟩, hstart.2⟩, hb, ha, hu, hd, hlat⟩, onlyTicks_of_start onlyTime.1 body.runs⟩
+
 theorem linkConfigBundlePack_of_new
     (config : fictionet_layer_link.memory.Config)
     (arenas : ArrayLinkArenas)
@@ -60,35 +112,11 @@ theorem linkConfigBundlePack_of_new
       pack.Rel₁ = Unlimited (LinkConfigRel c₀) ∧
       ∀ initMs : U64, ∃ es, LinkSilentAdvance (linkConfigRfc c₀) (Unlimited (LinkConfigRel c₀)) link0 initMs es := by
   intro c₀
-  obtain ⟨_, hstart, hmeets⟩ :=
-    linkConfigRel_start_of_new config arenas medium address sources deviceMtu link0 hEth h1280 hNew
-  have hnow0 : link0.now = 0#u64 := by
-    match LinkEffect.link_new_to_run linkMem config arenas medium address sources deviceMtu
-        (some link0) hNew with
-    | .created (fields := f) .. => exact f.nowEq
-  refine ⟨
-    { r₁ := linkConfigRfc c₀
-      Rel₁ := Unlimited (LinkConfigRel c₀)
-      start₁ := hstart
-      m₁ := hmeets
-      resolving := fun rq hrel =>
-        let ⟨token, ran, after⟩ := linkConfigRel_resolving_v6 hrel.1 rq
-        ⟨token, ran, after, hrel.2⟩
-      handsV6 := fun hlt => (Nat.not_lt_of_ge h1280 hlt).elim },
-    rfl, rfl, ?_⟩
-  intro initMs
-  have hle : link0.now.val ≤ (LinkEffect.advancedNow link0.now initMs).val := by
-    rw [hnow0]; exact Nat.zero_le _
-  obtain ⟨es_tick, -, hrel⟩ := LinkConfigRel.tick_to hstart.1 hle
-  have hrel' : LinkConfigRel c₀ (LinkEffect.advancedLink link0 initMs)
-      (es_tick.map LinkConfigEv.normal) [] := by
-    simpa [LinkEffect.advancedLink] using hrel
-  obtain ⟨cs, body⟩ := hrel'
-  obtain ⟨hb, ha, hu, hd⟩ := silent_chronology_of_kept_nil body.kept
-  have hlat : (linkConfigRfc c₀).latest (es_tick.map LinkConfigEv.normal) =
-      (LinkEffect.advancedLink link0 initMs).now.val := by
-    rw [← linkConfigRuns_clock_eq_latest body.runs, body.inv.clock_eq]
-  exact ⟨es_tick.map LinkConfigEv.normal, ⟨⟨cs, body⟩, hstart.2⟩, hb, ha, hu, hd, hlat⟩
+  obtain ⟨pack, form, rel, advance⟩ :=
+    linkConfigBundlePack_of_new_ticks config arenas medium address sources deviceMtu link0 hEth h1280 hNew
+  refine ⟨pack, form, rel, fun now => ?_⟩
+  obtain ⟨events, receipt, _⟩ := advance now
+  exact ⟨events, receipt⟩
 
 /-- Static IPv6-disabled Ethernet Link pack (`DisabledV6EthRel c₀`) and its
 arbitrary-clock silent `Link.advance` receipt directly from `Link.new`. -/

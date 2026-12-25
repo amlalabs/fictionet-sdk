@@ -843,8 +843,9 @@ theorem dropped_not_recoverable {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c) (_root_.Link.Calls.Step c) l q)
     {dropped live : List _root_.Link.Calls.Solicited}
     (hperm : q.nd.owedNa.Perm (dropped ++ live))
-    (hdrop : ∀ x ∈ dropped, q.nd.missedDeadline = true ∨
-      ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+    (hdrop : ∀ x ∈ dropped, (q.nd.assigned x.target = true ∧
+        (q.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+      (q.nd.missedDeadline = true ∨
         (isUnspecified x.ip.src = true ∨
           (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
         x.received + 1000 < s.now.val ∧
@@ -854,7 +855,7 @@ theorem dropped_not_recoverable {c : _root_.Link.Calls.Config} {s : ArrayLink}
   intro t ht ⟨ext, hown, hfrom, q_fin, hrun_all, hdone⟩
   obtain ⟨q₁, hrun₁, hrun_ext⟩ := runs_split_append hrun_all
   have hag := runs_agree hrun hrun₁
-  rcases hdrop x hx with hm | ⟨hany, hready, hlt, hnod⟩
+  rcases hdrop x hx with ⟨⟨-, hany⟩, hm | ⟨hready, hlt, hnod⟩⟩
   · have hm₁ : q₁.nd.missedDeadline = true := by rw [← hag.missedDeadline_eq]; exact hm
     exact missedDeadline_not_finishable hm₁ ext q_fin hrun_ext hdone
   · have hod : q.nd.Overdue c t := by

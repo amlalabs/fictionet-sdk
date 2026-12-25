@@ -24,6 +24,7 @@ theorem PublicReached.withConfigGen (reached : PublicReached p before model) {ge
     reached.udp.rooms⟩
   crossed := reached.crossed
   synced := reached.synced.imp id count.trans
+  linkLeft := reached.linkLeft
 
 /-- What `aux_gen_set` writes. -/
 theorem PublicReached.withAuxGen (reached : PublicReached p before model) {gen : U64} {on : Bool}

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollConfigureAsked4
 import StackProofs.Top.GivenTime.IpSettings
 import StackProofs.Effect.AddressCount
 import StackProofs.Effect.Stack.ConfigureLoops
@@ -20,56 +21,18 @@ namespace StackAccept
 variable {R MB : Usize}
 
 /-- The loop of `configure` over the IPv4 addresses gives them to the host one by one. -/
-private theorem loop_adds {v4 : Array Cidr4 8#usize} {len : Usize} (fits : len.val ≤ 8) :
-    ∀ (i : Usize) (host : IpHost R MB) (link : StackDriven.LinkState) (casts : Array U32 4#usize) (count : Usize)
-      (r : IpHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-      Stack.configure_loop1 v4 len host link casts count i = ok r →
-      addEach4 ((v4.val.take len.val).drop i.val) host = ok r.1 := by
-  intro i
-  generalize distance : len.val - i.val = n
-  induction n using Nat.strong_induction_on generalizing i with
-  | _ n ih =>
-  subst n
-  intro host link casts count r run
-  have size : v4.val.length = 8 := v4.property
-  have whole : (v4.val.take len.val).length = len.val := by rw [List.length_take]; omega
-  rw [StackEffect.configure_loop1_eq] at run
-  by_cases inRange : i < len
-  · have lt : i.val < len.val := inRange
-    rw [ite_eq_left inRange] at run
-    obtain ⟨cidr, read, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨added, host1⟩, add, run⟩ := Library.bind_ok_inv run
-    dsimp only at run
-    obtain ⟨⟨host2, casts1, count1, cidr1⟩, inner, run⟩ := Library.bind_ok_inv run
-    have same : host2 = host1 := by
-      cases added with
-      | false => exact (Prod.mk.inj (Library.ok_inj inner)).1.symm
-      | true =>
-        simp only [↓reduceIte] at inner
-        obtain ⟨⟨h0, _, _⟩, sub, inner⟩ := Library.bind_ok_inv inner
-        have h0Eq : h0 = host1 := by
-          split at sub
-          · obtain ⟨_, _, sub⟩ := Library.bind_ok_inv sub
-            obtain ⟨⟨_, _⟩, _, sub⟩ := Library.bind_ok_inv sub
-            exact (Prod.mk.inj (Library.ok_inj sub)).1.symm
-          · exact (Prod.mk.inj (Library.ok_inj sub)).1.symm
-        exact (Prod.mk.inj (Library.ok_inj inner)).1.symm.trans h0Eq
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨link1, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨next, added', last⟩ := Library.bind_ok_inv run
-    have nextVal : next.val = i.val + 1 := Library.add_val added'
-    obtain ⟨c, cRun, cVal⟩ := Library.ok_of_spec (Array.index_usize_spec v4 i (by simp; omega))
-    obtain rfl := Library.ok_inj (cRun.symm.trans read)
-    rw [same] at last
-    have rest := ih _ (by omega) next rfl host1 link1 casts1 count1 r last
-    rw [List.drop_eq_getElem_cons (by omega), List.getElem_take, ← cVal, addEach4, add, Std.bind_ok]
-    rw [nextVal] at rest
-    exact rest
-  · rw [ite_eq_right inRange] at run
-    cases Library.ok_inj run
-    have : ¬ i.val < len.val := inRange
-    rw [List.drop_eq_nil_iff.mpr (by omega)]
+private theorem loop_adds {v4 : Array Cidr4 8#usize} {len kept count count' i : Usize} {host host' : IpHost R MB}
+    {link link' : StackDriven.LinkState} {casts casts' : Array U32 4#usize}
+    (run : Stack.configure_loop1 v4 len host link kept casts count i = ok (host', link', casts', count')) :
+    addEach4 ((v4.val.take len.val).drop i.val) host = ok host' := by
+  replace run := StackEffect.configure_loop1_rounds.mp run
+  induction run with
+  | done last =>
+    rw [List.drop_eq_nil_iff.mpr ((List.length_take_le _ _).trans (Nat.le_of_not_lt last))]
     rfl
+  | round _ _ more read add _ _ _ _ step _ ih =>
+    rw [cidrs4_next more read (Library.add_val step), addEach4, add, Std.bind_ok]
+    exact ih
 
 /-- The count `configure` takes of a list: its length, at most the eight there are. -/
 private theorem counted {n len : Usize} (run : address_count n = ok len) :
@@ -112,7 +75,7 @@ theorem shipped_passes : PassesClock shippedSetters where
       obtain ⟨stages⟩ := Stack_configure_native_stages run
       have ip : after.ip = stages.configuredV6 := stages.returned_layers.2.1
       have short : stages.len4.val ≤ 8 := by have := StackEffect.address_count_val stages.length4; omega
-      have adds := loop_adds short 0#usize _ _ _ _ _ stages.address4
+      have adds := loop_adds stages.address4
       rw [show (0#usize).val = 0 from rfl, List.drop_zero, ← part_value short stages.prefix4] at adds
       have four := stages.prefix4
       have six := stages.prefix6

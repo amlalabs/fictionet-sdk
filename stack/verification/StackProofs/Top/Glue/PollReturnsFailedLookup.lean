@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollReturnsUdpDrain
 import StackProofs.Top.Glue.PollReturnsSteps
-import StackProofs.Top.Glue.PollPublicPollJoinRxTcp
+import TcpLayer.Top.Join.ResolutionSettleMeets
 import StackProofs.Top.Glue.SocketUdpDrains
 import TcpLayer.Top.Calls.FailedV6
 
@@ -24,7 +24,7 @@ theorem TcpTableLive.failed_v6 (live : TcpTableLive p m one) (now hop : U64) (so
       p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host now hop = ok next ∧
         TcpTableLive p m { one with host := next } := by
   obtain ⟨_, _, rel⟩ := live
-  obtain ⟨next, _, run, after⟩ := tcp_lookup_failed_grows now hop some_ rel
+  obtain ⟨next, _, run, after, _⟩ := TcpLayerTopJoin.tcp_resolution_failed_with_settle now hop some_ rel
   suffices own : ∃ host, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
       p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host now hop = ok host ∧ tcpAtMtu host m.base.mtu = next by
     obtain ⟨host, own, rfl⟩ := own

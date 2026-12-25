@@ -3,8 +3,8 @@ import StackProofs.Top.Accept.FinalWakeArm
 /-! # OPEN: the fields of `WakesFor` that no theorem gives for one call
 
 NOT PROVED. Each lemma is one field of `WakesFor`, as `PollSays` asks it of a question for the next poll
-(`WakeArm`), for one call of a program, from what stands before it. `tcp`, `ip` and `later` are proved
-(`WakeTcp.of_call`, `WakeIpBoth.of_call`, `CallRan.wakeLater`) and are not here; `later` reads
+(`WakeArm`), for one call of a program, from what stands before it. `link`, `tcp`, `ip` and `later` are proved
+(`CallRan.wakeLink`, `WakeTcp.of_call`, `WakeIpBoth.of_call`, `CallRan.wakeLater`) and are not here; `later` reads
 `ProgramOf.settled`, which is open over the calls that poll (`FinalOpen.keepsProgram`). Nothing else is in
 this file. -/
 
@@ -20,10 +20,6 @@ open StackGlue.Poll StackAccept
 variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {call : PublicCall p before after}
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
-
-theorem wakeLink (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    WakeArm step fun from_ due =>
-      ∀ t, Deadline (linkRules s) (r.and (recordsSeen seen items)).linkLog t ∨ Deadline (linkDuties s) (r.and (recordsSeen seen items)).linkLog t → Before from_ due t := sorry
 
 theorem wakeLate (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     WakeArm step fun from_ due =>

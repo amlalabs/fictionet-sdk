@@ -31,7 +31,7 @@ private theorem prepared_station (h : LinkTold told s) (ethernet : s.medium = .E
     (prepared : Link.prepare_header Mem s request = ok (.Now ⟨len, mac, least⟩, ready)) :
     ready.medium = .Ethernet ∧ Link.destination_for_send Mem ready request.next_hop = ok (some mac, ready) ∧
       Station told s (core.num.U32.from_be_bytes hop) mac.val := by
-  have coherent := h.called.ready.2.1.1
+  have coherent := h.called.choose_spec.ready.2.1.1
   obtain ⟨_, chosen, medium⟩ := ethernet_header_destination coherent ethernet prepared
   have headed := (send_to_header_now Mem s ready request len least mac prepared).2
   have after : LinkTold told ready := h.other (.header headed)

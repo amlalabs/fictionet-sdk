@@ -225,7 +225,7 @@ theorem emptySpaced_at_of_stateInv_false {c : _root_.Link.Calls.Config} {q : _ro
     (by decide : (5500 : Nat) ≤ 6000))
 
 /-- No calls lead to the link. -/
-theorem not_called (s₀ : ArrayLink) : ¬ LinkCalled (at5500 s₀) := fun called => not_spaced s₀ called.emptySpaced
+theorem not_called (places : Usize) (defers : Prop) (s₀ : ArrayLink) : ¬ LinkCalled places defers (at5500 s₀) := fun called => not_spaced s₀ called.emptySpaced
 
 /-! ## The calls of a configuration return on the link -/
 

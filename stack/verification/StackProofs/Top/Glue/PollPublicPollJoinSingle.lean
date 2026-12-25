@@ -77,7 +77,7 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
       (d₂ := fun events => events = []) (made₂ := SingleFrameSteps p acquiring active eff ready) (fun m' _ at_ _ => ?_) ?_ listed
     · refine PublicPollMade.map (PublicPollRan.madeNone at_ (e := fun _ => True) ⟨m', [], .refl m', rfl, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here),
         (fun _ here => nomatch here), rfl, PublicPollQuiet.of_empty rfl rfl rfl rfl, .same rfl rfl rfl rfl,
-        ⟨at_.lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩, trivial, rfl, rfl, rfl⟩)
+        at_.of_same_link rfl rfl rfl at_.lower at_.tcp at_.udp at_.crossed at_.synced, trivial, rfl, rfl, rfl⟩)
           fun _ none => by rw [show _ = [] from none]; exact .empty none_
     · rintro _ _ ⟨rfl, _⟩ rfl
       exact device _ rfl

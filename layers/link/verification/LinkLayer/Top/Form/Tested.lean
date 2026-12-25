@@ -143,7 +143,7 @@ theorem owed_na_live {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
   obtain ⟨dropped, live, same, late, rows⟩ := inv.owed_nd_rel
   have none_ : dropped = [] := by
     refine List.eq_nil_iff_forall_not_mem.mpr fun x mem => ?_
-    rcases late x mem with missed | ⟨_, _, early, _⟩
+    rcases (late x mem).2 with missed | ⟨_, early, _⟩
     · rw [clean] at missed; cases missed
     · omega
   subst none_

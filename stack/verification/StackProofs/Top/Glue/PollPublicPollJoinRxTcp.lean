@@ -1,11 +1,9 @@
 import StackProofs.Top.Glue.PollPublicPollJoinSince
 import TcpLayer.Top.Join.ResolutionSettleMeets
 
-/-! # TCP's lookups, with the log before kept in front
+/-! # TCP's lookups offer it no packet
 
-The two steps of TCP at an IPv6 lookup only add to its log. The theorems of the layer
-say that some log follows; a step of the model needs to know that it goes on from the
-one before. -/
+The two steps of TCP at an IPv6 lookup keep `TcpLeftRel`: they take nothing from below. -/
 
 open Aeneas Aeneas.Std Result fictionet_core
 open Machines Machines.Calls
@@ -21,33 +19,28 @@ variable {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Opt
 
 theorem tcp_lookup_failed_grows {s : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {h : List LayerEvSettle}
     (now token : U64) (nonzero : token ≠ 0#u64)
-    (related : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h) :
+    (related : TcpLeftRel mem laws config key cookieKey deviceMtu s log h) :
+    let r := openResolutionFormWithSettle config deviceMtu key cookieKey
     ∃ next es, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
-      OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ [.failed token.val]) := by
-  obtain ⟨hk, hBase, baseRel⟩ := related
-  obtain ⟨next, names, run, _, baseAfter⟩ := baseRel.failed (lasting_settledBefore log) now token nonzero
-  exact ⟨next, [.base (.resolution (.failed token.val names))], run,
-    step_base hk baseRel baseAfter⟩
+      TcpLeftRel mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ [.failed token.val]) ∧
+      r.At (r.clock log now) es ∧ OnTime r log es (r.clock log now) (r.clock log now) :=
+  let ⟨next, es, run, after, timed⟩ := tcp_resolution_failed_with_settle now token nonzero related.1
+  ⟨next, es, run, ⟨after, related.2.append (by simp)⟩, timed⟩
 
 theorem tcp_lookup_waiting_grows {s selected : Tcp M Bf Rn Rw Ow} {priorLog log : List TcpSettleEv}
     {prior h : List LayerEvSettle} {now : U64} {hd} (token : U64) (nonzero : token ≠ 0#u64)
-    (before : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s priorLog prior)
+    (before : TcpLeftRel mem laws config key cookieKey deviceMtu s priorLog prior)
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, selected))
-    (related : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu selected log h) :
+    (related : TcpLeftRel mem laws config key cookieKey deviceMtu selected log h) :
+    let r := openResolutionFormWithSettle config deviceMtu key cookieKey
     ∃ marked next es, (tcpTakes mem).LayerInst.waiting_for_v6 selected token = ok marked ∧
       (tcpTakes mem).LayerInst.deferred marked now = ok next ∧
-      OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu next (log ++ es)
-        (h ++ [.waiting token.val, .deferred (callTime now)]) := by
-  obtain ⟨_, _, priorBase⟩ := before
-  obtain ⟨hk, hBase, readyBase⟩ := related
-  obtain ⟨marked, next, events, record, waitRun, deferRun, _, kept, _, _⟩ :=
-    waiting_v6_extends_resolution_trace tcp_prepare_keeps token nonzero
-      ⟨project priorLog, priorBase.1⟩ prepared readyBase (lasting_settledBefore log)
-  have baseAfter : OpenResolutionRelOf mem laws config key cookieKey deviceMtu (SettledBefore log) next
-      (project log ++ (events ++ [.resolution (.waiting token.val record)]))
-      (hBase ++ [.waiting token.val, .deferred (callTime now)]) := by
-    simpa only [List.append_assoc] using kept
-  exact ⟨marked, next, _, waitRun, deferRun, step_base hk readyBase baseAfter⟩
+      TcpLeftRel mem laws config key cookieKey deviceMtu next (log ++ es)
+        (h ++ [.waiting token.val, .deferred (callTime now)]) ∧
+      r.At (r.clock log now) es ∧ OnTime r log es (r.clock log now) (r.clock log now) :=
+  let ⟨marked, next, es, waits, defers, after, timed⟩ :=
+    tcp_resolution_waiting_with_settle tcp_prepare_keeps token nonzero ⟨_, before.1⟩ prepared related.1
+  ⟨marked, next, es, waits, defers, ⟨after, related.2.append (by simp)⟩, timed⟩
 
 #print axioms tcp_lookup_failed_grows
 #print axioms tcp_lookup_waiting_grows

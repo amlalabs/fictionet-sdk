@@ -216,7 +216,7 @@ theorem neighbourReadyKeeper : Keeper fun l => LinkCoherent l ∧ Distinct l whe
     cases (destination_for_send_effect Mem _ _ _).mp ran with
     | kept => exact ready.2
     | remembered _ _ remember => exact ready.2.same (remember_rows remember)⟩
-  resolve4 ready ran := ⟨coherentKeeper.resolve4 ready.1 ran, resolve4_distinct ready ran⟩
+  resolve4 ready clock ran := ⟨coherentKeeper.resolve4 ready.1 clock ran, resolve4_distinct ready ran⟩
   requestHeader {a b o} ready ran := ⟨coherentKeeper.requestHeader ready.1 ran, by
     cases (request_header_effect Mem a o b).mp ran with
     | early _ => exact ready.2
@@ -240,6 +240,7 @@ theorem neighbourReadyKeeper : Keeper fun l => LinkCoherent l ∧ Distinct l whe
   failDueArp ready clock ran := ⟨coherentKeeper.failDueArp ready.1 clock ran,
     fail_due_arp_distinct ready.2 ran⟩
   arp heard ready ran := ⟨coherentKeeper.arp heard ready.1 ran, arp_distinct ready ran⟩
+  notice took fewer ready := ⟨coherentKeeper.notice took fewer ready.1, ready.2.same rfl⟩
 
 /-- A new link has no row in use. -/
 theorem new_table {config : memory.Config} {arenas : ArrayArenas} {medium : Medium} {address : Std.Array U8 6#usize}

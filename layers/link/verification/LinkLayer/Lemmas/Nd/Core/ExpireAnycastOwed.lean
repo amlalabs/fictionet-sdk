@@ -225,7 +225,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                       rw [hs1_f.address, harps_after]; exact inv.owed_arp_rel
                     case owedNdRel =>
                       exact ⟨dr, l1 ++ l2, hperm1, fun x hx =>
-                          Or.inl (missedAt_of_dropped_mem inv hm_e hperm hdrop_inv hx),
+                          ⟨(hdrop_inv x hx).1, Or.inl (missedAt_of_dropped_mem inv hm_e hperm hdrop_inv hx)⟩,
                           by rw [hs1_f.address, hnds_after]; exact hrel_rest⟩))
             · have hready : _root_.Link.Nd.isUnspecified sol.ip.src = true ∨
                   (q.nd.cache sol.ip.src).any (·.reach != .incomplete) = true := by
@@ -277,7 +277,8 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                     case owedNdRel =>
                       exact ⟨sol :: dr, l1 ++ l2, hperm1, fun x hx => by
                           rcases List.mem_cons.mp hx with rfl | hx'
-                          · exact Or.inr ⟨hanyc.1, hready, by rw [hs1_f.now]; omega, by rw [hs1_f.now]; exact hnod_from⟩
+                          · exact ⟨⟨hrel_sol.target_assigned, hanyc.1⟩,
+                              Or.inr ⟨hready, by rw [hs1_f.now]; omega, by rw [hs1_f.now]; exact hnod_from⟩⟩
                           · simpa [hs1_f.now] using hdrop_inv x hx',
                           by rw [hs1_f.address, hnds_after]; exact hrel_rest⟩))
           obtain ⟨es1, q1, hruns1, hsil1, hclean1, hinv1⟩ := hstep_exp

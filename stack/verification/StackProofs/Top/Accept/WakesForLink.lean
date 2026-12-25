@@ -1,21 +1,19 @@
-import StackProofs.Top.Accept.WakeLeast
+import StackProofs.Acceptance.LinkLeftOut
+import StackProofs.Top.Accept.CrossedLower
+import StackProofs.Top.Accept.FinalWakeArm
+import StackProofs.Top.Accept.WakesForDeadlines
+import StackProofs.Top.Glue.PollNetTraceLinkHeld
 
-/-! # `WakesFor.link` of the whole-stack statement: a join that waits
+/-! # `poll_at` and `poll_delay` answer before every deadline of Link's record
 
-NOT A PROVED CLAUSE. The two private theorems give the field `link` of `WakesFor` as the text types
-it, for `poll_at` and `poll_delay` from a state that stands, from one fact about the link layer
-alone that is not on this tree:
+`WakesFor.link` of the whole-stack statement, for one call at a reached state: the deadlines under `linkRules` and
+those under `linkDuties`, for the records with what the call added.
 
-`L5`: the link's own wake comes before every deadline of the text's Link record, under the text's
-`linkRules` and under its `linkDuties`. It is LINK_PROOF's (`link_wake`), and to be said of
-`r.linkLog` it needs L3 (the text's form of the link's log), L2 (the start left out of the record)
-and the start's settings (`s.link` is the link's configuration).
-
-What the stack adds, proved here: the answer both calls give is read from a wake no later than the
-link's (`selected_le_lower`). -/
+The model after the call has its Link log begin with the constructor's ticks (`StartsWithTicks`), which the records
+leave out. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open Machines Machines.Calls
+open Machines Machines.Calls LinkLayerForm
 
 set_option autoImplicit false
 
@@ -23,48 +21,50 @@ namespace StackAcceptJoin
 
 open StackGlue.Poll StackAccept
 
-variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {n : Nat} {g : Program} {r : Records}
+variable {p : PublicProfile} {n : Nat} {clock : U64}
 
-/-- `WakesFor.link` for `poll_at`, from L5. -/
-private theorem L5_wakeAt_link (stands : StandsAt o s n before g r)
-    (L5 : ∃ w, StackHeadlineJoin.linkTakes.LayerInst.wake before.ifaceState.stack.link = ok w ∧
-      ∀ t, Deadline (linkRules s) r.linkLog t ∨ Deadline (linkDuties s) r.linkLog t →
-        w.val ≠ U64.max ∧ w.val < t)
-    {asked : time.Instant} {due : Option time.Instant} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_at p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next))
-    {step : Step} (shown : StepOf (PublicCall.pollAt (p := p) (before := before) asked due next ran) step) :
-    ∀ t, Deadline (linkRules s) r.linkLog t ∨ Deadline (linkDuties s) r.linkLog t →
-      Before (countsFrom step.now asked.micros.val) (due.map (·.micros.val)) t := by
-  obtain ⟨m, reached, -, -, table⟩ := stands
-  obtain ⟨w, linkRun, early⟩ := L5
-  obtain ⟨ip, ipRun, -⟩ := reached.ip_wake_before
-  obtain ⟨wake, selected, reads, -⟩ := reached.wake_in_time table
-  obtain ⟨due', _, atRun, -, read⟩ := (reads asked).reads
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans atRun)
-  intro t deadline
-  rw [shown.clock_after, countsFrom_eq_readMicros asked reached.lower.maxTime reached.lower.timeRead]
-  exact before_under read (selected_le_lower selected linkRun ipRun).1 (early t deadline)
+/-- A deadline of the record is one of the model's whole log. -/
+theorem link_deadline_of_model {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
+    (starts : StartsWithTicks n clock m) {s : Settings} (settings : s.link = m.base.linkCfg) {log : List LinkEvent}
+    (logs : log = (m.linkLog.drop n).map linkEventOf) {t : Nat}
+    (due : Deadline (linkRules s) log t ∨ Deadline (linkDuties s) log t) :
+    Deadline m.base.link.r₁ m.linkLog t := by
+  obtain ⟨_, -, rel⟩ := reached.link_log_held
+  have quiet := noAddressCall_of_linked reached.crossed.lower.linked
+  have setters : BySetters (m.linkLog.drop n) := fun e there =>
+    bySetters_of_kept (configured_kept rel) quiet e (List.mem_of_mem_drop there)
+  have late := starts.late
+  rw [logs, linkEventOf_eq setters] at due
+  rw [m.base.linkRfc]
+  rw [← settings] at rel late ⊢
+  rw [← List.take_append_drop n m.linkLog] at rel ⊢
+  exact deadline_left_out rel quiet starts.ticks late due
 
-/-- `WakesFor.link` for `poll_delay`, from L5. -/
-private theorem L5_wakeIn_link (stands : StandsAt o s n before g r)
-    (L5 : ∃ w, StackHeadlineJoin.linkTakes.LayerInst.wake before.ifaceState.stack.link = ok w ∧
-      ∀ t, Deadline (linkRules s) r.linkLog t ∨ Deadline (linkDuties s) r.linkLog t →
-        w.val ≠ U64.max ∧ w.val < t)
-    {asked : time.Instant} {wait : Option time.Duration} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_delay p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next))
-    {step : Step} (shown : StepOf (PublicCall.pollDelay (p := p) (before := before) asked wait next ran) step) :
-    ∀ t, Deadline (linkRules s) r.linkLog t ∨ Deadline (linkDuties s) r.linkLog t →
-      Before (countsFrom step.now asked.micros.val)
-        (wait.map fun d => countsFrom step.now asked.micros.val + (d.micros.val : Int)) t := by
-  obtain ⟨m, reached, -, -, table⟩ := stands
-  obtain ⟨w, linkRun, early⟩ := L5
-  obtain ⟨ip, ipRun, -⟩ := reached.ip_wake_before
-  obtain ⟨wake, selected, reads, -⟩ := reached.wake_in_time table
-  obtain ⟨due, wait', -, delayRun, read⟩ := (reads asked).reads
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans delayRun)
-  intro t deadline
-  rw [shown.clock_after, countsFrom_eq_readMicros asked reached.lower.maxTime reached.lower.timeRead,
-    delay_from read]
-  exact before_under read (selected_le_lower selected linkRun ipRun).1 (early t deadline)
+/-- **`WakesFor.link`**, for one call of a program. -/
+theorem _root_.StackAccept.CallRan.wakeLink {o : Offsets} {s : Settings} {before after : p.State}
+    {call : PublicCall p before after} {m next : PublicModel p} {seen : List (PublicObservation p)}
+    {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program}
+    {r : Records} {step : Step} (c : CallRan o s n call m next seen entries calls items g r step) :
+    WakeArm step fun from_ due =>
+      ∀ t, Deadline (linkRules s) (r.and (recordsSeen seen items)).linkLog t ∨
+        Deadline (linkDuties s) (r.and (recordsSeen seen items)).linkLog t → Before from_ due t := by
+  have table := (c.stood.with_.reached.tcpTableKept c.stood.with_.table call).ready
+  have shown := c.ran.shown
+  unfold WakeArm
+  rw [shown.said]
+  cases call with
+  | pollAt _ _ _ ran =>
+    obtain ⟨-, rfl⟩ := PollAtRead.of_run ran
+    have here : PublicReached p before next := c.there
+    have inTime := wakeAt_in_time here table ran shown
+    exact fun t deadline => inTime.link t (link_deadline_of_model here c.starts c.holds.link c.records.linkLog deadline)
+  | pollDelay _ _ _ ran =>
+    obtain ⟨-, rfl⟩ := PollDelayRead.of_run ran
+    have here : PublicReached p before next := c.there
+    have inTime := wakeIn_in_time here table ran shown
+    exact fun t deadline => inTime.link t (link_deadline_of_model here c.starts c.holds.link c.records.linkLog deadline)
+  | _ => exact True.intro
+
+#print axioms StackAccept.CallRan.wakeLink
 
 end StackAcceptJoin

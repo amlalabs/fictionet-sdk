@@ -12,22 +12,17 @@ set_option autoImplicit false
 
 namespace LinkInUse
 
-/-- Calls lead to the link, and the device MTU and the room for directed broadcasts are the constructor's. -/
+/-- Calls lead to the link, and its device MTU is the constructor's. -/
 structure Settled (mtu : U32) (room : Usize) (s : ArrayLink) : Prop where
-  called : LinkCalled s
-  settings : settingParts s = (mtu, room)
+  called : LinkCalled room True s
+  device_mtu : s.device_mtu = mtu
 
 variable {mtu : U32} {room : Usize} {s s' : ArrayLink}
 
-theorem Settled.device_mtu (settled : Settled mtu room s) : s.device_mtu = mtu := congrArg (·.1) settled.settings
-
-theorem Settled.broadcasts_capacity (settled : Settled mtu room s) : s.broadcasts_capacity = room :=
-  congrArg (·.2) settled.settings
-
-/-- A call that is made of the link's steps, and so keeps the settings. -/
-theorem Settled.after (settled : Settled mtu room s) (called : LinkCalled s → LinkCalled s')
+/-- A call that is made of the link's steps, and so keeps its MTU. -/
+theorem Settled.after (settled : Settled mtu room s) (called : LinkCalled room True s → LinkCalled room True s')
     (keeps : ∀ {P : ArrayLink → Prop}, Keeper P → P s → P s') : Settled mtu room s' :=
-  ⟨called settled.called, keeps (settingsKeeper (R := (· = (mtu, room)))) settled.settings⟩
+  ⟨called settled.called, keeps (heldKeeper fun same old => (congrArg (·.1.1) same).trans old) settled.device_mtu⟩
 
 /-- Every call of the layer keeps it. -/
 theorem settled_keeps (R : ArrayLink → Prop) :
@@ -39,14 +34,14 @@ theorem settled_keeps (R : ArrayLink → Prop) :
   pull _ p ran := p.after (.pull · ran) fun K old => pull_preserves K old ran
   header _ p ran := ⟨.header p.called ran, by
     obtain ⟨frame, -⟩ := header_preserves_coherent p.called.ready.2.1.1 ran
-    rw [frame]; exact p.settings⟩
+    rw [frame]; exact p.device_mtu⟩
   wrap _ p ran := p.after (.wrap · ran) fun K old => wrap_preserves K old ran
   want _ p ran := p.after (.want · ran) fun K old => want_preserves K old ran
   prepare _ p ran := p.after (.prepare · ran) fun K old => prepare_preserves K old ran
   emit _ p ran := p.after (.emit · ran) fun K old => emit_preserves K old ran
   unsent {_ _ _ why} _ p ran :=
     p.after (.unsent (why := why) · ran) fun K old => unsent_preserves (why := why) K old ran
-  deferred _ p ran := p.after (.deferred · ran) fun K old => deferred_preserves K old ran
+  deferred _ p ran := p.after (.deferred trivial · ran) fun K old => deferred_preserves K old ran
   unblocked _ p ran := p.after (.unblocked · ran) fun K old => unblocked_preserves K old ran
   release {_ _ _ _} p ran := Library.ok_inj ran ▸ p
 

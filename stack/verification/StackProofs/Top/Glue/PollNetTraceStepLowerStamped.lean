@@ -22,7 +22,7 @@ theorem LearnShown.settingAt {R MB : Usize} {medium : fictionet_layer_link.Mediu
   | Ip => obtain rfl := shown; exact fun _ no => nomatch no
   | Ethernet =>
     rw [clock rfl]
-    obtain ⟨own, just, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := shown
+    obtain ⟨own, ⟨just, -⟩, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := shown
     · exact onlyTime_settings just
     · intro e here
       rcases List.mem_append.mp here with here | here

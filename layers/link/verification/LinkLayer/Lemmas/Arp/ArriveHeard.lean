@@ -15,7 +15,8 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
-private theorem typed_received {w : _root_.Link.Bytes} {f : _root_.Link.Eth.Frame} {kind : Nat} {data : _root_.Link.Bytes}
+/-- The type and the data of an untagged frame with a type field. -/
+theorem typed_received {w : _root_.Link.Bytes} {f : _root_.Link.Eth.Frame} {kind : Nat} {data : _root_.Link.Bytes}
     (received : _root_.Link.Eth.Receives w (.ok f)) (untagged : f.tag = none) (typed : f.payload = .typed kind data) :
     kind = _root_.Link.be16At w 12 ∧ data = w.drop 14 := by
   obtain ⟨limit, enforce, read⟩ := received
@@ -31,7 +32,7 @@ private theorem typed_received {w : _root_.Link.Bytes} {f : _root_.Link.Eth.Fram
     split_ifs at read <;> cases read <;> cases typed
     exact ⟨rfl, rfl⟩
 
-private theorem word_eq (frame : List U8) (i : Nat) :
+theorem word_eq (frame : List U8) (i : Nat) :
     word frame i = _root_.Link.be16At (frame.map _root_.Link.ofWire) i := by
   rw [LinkLayerReceive.be16At_map]
   simp only [word, octet, List.getD_eq_getElem?_getD]

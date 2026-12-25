@@ -5,10 +5,11 @@ import StackProofs.Top.Driven.Call
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixArrive
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixEmit
 
-/-! # How many IPv6 addresses IP has places for
+/-! # How many addresses and routes IP has places for
 
-`IpPlaces six₀ ip`: IP has the places the start `six₀` names. A step keeps it when it keeps IP's
-limits on addresses (`IpPlaces.kept`), which every call of IP does; `keeps_places` finds the call.
+`IpPlaces six₀ ip`: IP's tables have the size they were made with, and it is the one the start `six₀`
+names. A step keeps it when it keeps the limits of the tables (`IpPlaces.kept`), which every call of IP
+does; `keeps_places` finds the call.
 In the RFC state the number is the start's after any run (`ipEvolvedRuns_places6`,
 `ipNativeEvolvedRuns_places6`, `ipNativeRoutedRuns_places6`). -/
 
@@ -21,20 +22,29 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- IP has places for as many IPv6 addresses as the start `six₀` names: the length of its arena,
-or the user's limit when that is lower (native `Host::add6`). -/
-def IpPlaces (six₀ : StartSix) (ip : StackDriven.IpState R MB) : Prop :=
-  min 4 ip.host.address_limits.2.val = six₀.places
+/-- IP has places for four addresses and eight routes of each family, as it was made, and the start
+`six₀` names the four IPv6 addresses. -/
+abbrev IpPlaces (six₀ : StartSix) (ip : StackDriven.IpState R MB) : Prop :=
+  tableLimits ip.host = ((4#usize, 4#usize), (8#usize, 8#usize)) ∧ six₀.places = 4
 
 /-- The IPv6 side of the stack's IP as it is made: no address, no router, and places for 4 addresses
 (`Limits::new`, `ADDRESSES`). -/
 abbrev publicInitialSix : StartSix := ⟨RfcFormIpReading.ipSixOf 0#u128 [], 4⟩
 
 theorem IpPlaces.kept {six₀ : StartSix} {ip ip' : StackDriven.IpState R MB} (places : IpPlaces six₀ ip)
-    (same : ip'.host.address_limits = ip.host.address_limits) : IpPlaces six₀ ip' := by
-  unfold IpPlaces; rw [same]; exact places
+    (same : tableLimits ip'.host = tableLimits ip.host) : IpPlaces six₀ ip' :=
+  ⟨same.trans places.1, places.2⟩
 
-/-- IP's limits on addresses are the same after a call of IP among the hypotheses. -/
+/-- Any IP with the limits it is made with has them, and one with fewer places for routes does not. -/
+example (ip : StackDriven.IpState R MB) : IpPlaces publicInitialSix { ip with host := { ip.host with
+    address_limits := (4#usize, 4#usize), route_limits := (8#usize, 8#usize) } } :=
+  ⟨rfl, rfl⟩
+
+example {six₀ : StartSix} (ip : StackDriven.IpState R MB) :
+    ¬ IpPlaces six₀ { ip with host := { ip.host with route_limits := (8#usize, 4#usize) } } :=
+  fun places => absurd (show (4 : Nat) = 8 from congrArg (·.2.2.val) places.1) (by decide)
+
+/-- The limits of IP's tables are the same after a call of IP among the hypotheses. -/
 macro "keeps_places" : tactic =>
   `(tactic| first
     | rfl
@@ -114,7 +124,8 @@ theorem IpPlaces.reported {ip : StackDriven.IpState R MB} {v : Whole.Six} {ev : 
     (differs : v ≠ st.q.six) :
     SixAfterReport st.places6 st.q.six ev { v with held := v.assigned.take cap } := by
   subst made
-  exact ⟨differs, by rw [start, ← places, has]⟩
+  have six : ip.host.address_limits.2 = 4#usize := congrArg (·.1.2) places.1
+  exact ⟨differs, by rw [start, places.2, has, six]; rfl⟩
 
 /-- A router other than the one held is another table. -/
 theorem router_differs {six : Whole.Six} {old new : U128}

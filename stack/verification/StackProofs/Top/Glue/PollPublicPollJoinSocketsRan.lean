@@ -70,7 +70,7 @@ theorem PublicPollAt.tcpStepped {next : p.TcpTable} (at_ : PublicPollAt p before
   have same : tcpAtMtu next.host model.base.mtu = next.host := by
     change next.host.device_mtu = model.base.mtu at synced
     rw [tcpAtMtu, ← synced]
-  refine ⟨{ at_.lower with }, ?_, ?_, ?_, .inl synced⟩
+  refine at_.of_same_link rfl rfl rfl { at_.lower with } ?_ ?_ ?_ (.inl synced)
   · change TcpLeftRel _ _ _ _ _ _ (tcpAtMtu next.host model.base.mtu) _ _
     rw [same]; exact live
   · have udp := at_.udp.withTcp next

@@ -548,9 +548,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
           obtain ⟨d, lv, h1, h2, h3⟩ := inv1.owed_nd_rel
           refine ⟨d, lv, h1, fun x hx => ?_,
             h3.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned, q', hq1_clk] using h⟩
-          rcases h2 x hx with hmd | hrest
-          · exact Or.inl (hm.mpr (Or.inl hmd))
-          · exact Or.inr hrest))
+          exact (h2 x hx).imp_right (.imp_left fun hmd => hm.mpr (Or.inl hmd))))
   refine ⟨s', out', es1 ++ [ev_req], q', { run := ?_, out_len := hout'_len, runs := .snoc hruns1 hstep_req, below_out := ?_, above_out := ?_, up_out := ?_, down_frame := ?_, time_ok := ?_, inv := hinv', nd_eq := rfl, now_eq := rfl, nd_same := ?_, not_dad := ?_ }⟩
   · unfold fictionet_layer_link.Link.write_request
     rw [hwanted, Std.bind_ok, neighbours_len_eq, Std.bind_ok]
