@@ -63,6 +63,10 @@ theorem frame {before' after' : conn.Conn B E} (waited : PersistWaited before af
   rw [persist, persist', rto, now, max_, una, iss]
   exact waited
 
+/-- The persist timer comes no later. -/
+theorem le (waited : PersistWaited before after) : after.timers.persist.val ≤ before.timers.persist.val :=
+  waited.elim (fun same => Nat.le_of_eq (congrArg UScalar.val same)) fun sooner => Nat.le_of_lt sooner.1
+
 /-- An armed persist timer stays armed. -/
 theorem armed (waited : PersistWaited before after) (armed : before.timers.persist ≠ seq.FAR) :
     after.timers.persist ≠ seq.FAR := by
@@ -173,5 +177,13 @@ theorem wake_eq (waited : TimersWaited before after)
   · exact (congrArg UScalar.val settled).trans (TcpEffect.wakeOf_val _)
 
 end TimersWaited
+
+/-- While our SYN is not acknowledged nothing starts to wait. -/
+theorem waitedRow_syn {row : conn.Conn B E} (syn : row.send.una = row.send.iss) : TcpEffect.waitedRow row = row := by
+  have same : TcpEffect.waitTimers row = row.incarnation.timers :=
+    (TcpEffect.waitTimers_cases row).resolve_right fun moved =>
+      absurd (congrArg UScalar.val syn) (Nat.ne_of_gt moved.2.1)
+  unfold TcpEffect.waitedRow
+  rw [same]
 
 end TcpLayerTopInv

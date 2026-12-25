@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.Outer.OpenGeneralDeferredFirst
 import TcpLayer.Lemmas.Row.Edge.GoEdge
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Rest.CloseGoProcRowOk.FinAndSent
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralInitialNone
@@ -674,7 +675,9 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         (close_go_flight (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst hsyn hack hverd
           hgo hrun).slot,
         TcpLayerOuter.open_general_initial_none (hRows.slot_wf at_ c hslot).initial_none hrun k.iss k.max,
-        fun h => absurd h hnl'⟩
+        fun h => absurd h hnl',
+        TcpLayerOuter.open_general_deferred_first (hRows.slot_wf at_ c hslot).deferred_first hrun env.syn_una
+          (g_un.trans g_nm)⟩
       rto_floor := t_rto
       persist_floor := t_persist
       persist_at_una := t_pw
@@ -710,7 +713,19 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           have := g_nm
           omega
         · exact .inl (Or.inl (rc.owes_of_ne_closeWait hcw))
-      resend_kept := .of_state (fun h => by rcases k.state with h0 | h0 | h0 | h0 <;> rw [h0] at h <;> cases h)
+      resend_owed := by
+        by_cases hcw : c.state = .CloseWait
+        · refine .of_waits (fun h => by rcases k.state with h0 | h0 | h0 | h0 <;> rw [h0] at h <;> cases h)
+            ((congrArg UScalar.val k.iss).le.trans (env.iss_le_una.trans k.una_ge)) f_smb (fun start => ?_)
+            (fun back buffered => .inl ((hcw_ready hcw).2.1 (by rw [back]; omega)))
+            fun at' sent => absurd (k.fin.symm.trans sent)
+              (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hmatch0 hrfin hcw at')
+          have := congrArg UScalar.val (start.trans k.iss)
+          have := k.una_ge
+          have := env.iss_le_una
+          rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 (UScalar.eq_of_val_eq (by omega)) with h | h | h | h <;>
+            rw [hcw] at h <;> cases h
+        · exact .of_ready (.inl (rc.owes_of_ne_closeWait hcw))
       unsent_progress := fun four nss buffered same => by
         by_cases hcw : c.state = .CloseWait
         · obtain ⟨-, hu, -⟩ := hcw_ready hcw

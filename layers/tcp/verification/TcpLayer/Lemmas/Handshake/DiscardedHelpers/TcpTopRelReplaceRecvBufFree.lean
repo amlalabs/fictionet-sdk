@@ -253,11 +253,11 @@ theorem tcpTopRel_replace_recv_buf_free
             rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
             · subst j; subst r; exact hR.host_queue.deferred_row_logged at_ row hsb hne hcd
             · exact hR.host_queue.deferred_row_logged j r hsb hne hcd
-          deferred_tw_live := fun j r hs hne hcd => by
+          deferred_timers := fun j r hs hne hcd => by
             rw [h_da]
             rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-            · subst j; subst r; exact hR.host_queue.deferred_tw_live at_ row hsb hne hcd
-            · deferred_tw (hR.host_queue.deferred_tw_live j r hsb hne hcd)
+            · subst j; subst r; exact (hR.host_queue.deferred_timers at_ row hsb hne hcd).frame rfl rfl rfl
+            · deferred_tw (hR.host_queue.deferred_timers j r hsb hne hcd)
           deferred_owed_imp := by rw [h_dm, h_ol]; exact hR.host_queue.deferred_owed_imp
           deferred_mask_bits := by rw [h_dm]; exact hR.host_queue.deferred_mask_bits
           deferred_at_far := by rw [h_dm, h_da]; exact hR.host_queue.deferred_at_far
@@ -394,7 +394,8 @@ theorem tcpTopRel_replace_recv_buf_free
           rcases hslot_cases j r hs with ⟨rfl, rfl, hsb⟩ | ⟨-, hsb⟩
           · have was := (⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩ : ActiveRowInc deviceMtu mem laws _ cs l' j row inc)
             exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hdue hsb (fun _ => was) (by rw [h_clk]) (fun _ _ => id)
-              fun _ => (hdue.window_waits j row inc was).of_frame id)
+              (fun _ => (hdue.window_waits j row inc was).of_frame id)
+              fun _ => (hdue.resend_kept j row inc was).of_frame id (by rw [h_clk]))
           · exact .inr ⟨hsb, hne, hlast, hrm⟩)
         (fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩

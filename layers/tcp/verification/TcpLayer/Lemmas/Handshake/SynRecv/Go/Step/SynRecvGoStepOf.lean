@@ -551,7 +551,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
   have hok := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_procRowOk (cookieKey := cookieKey) (deviceMtu := deviceMtu) (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
     (hawaits := TcpLayerTopCloseArriveClosingGoClasses.awaitsAt_proc_advRest_any _ _ l inc.pair _ segIn.ip _
       optRtt optUrg optCong emitCwndRed [] (fun _ h => nomatch h))
-    (s' := ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with reports_owed := c'.reports.pending || s2.reports_owed })) (x := x) (m := segIn.ip)
+    (s' := ({ ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with reports_owed := c'.reports.pending || s2.reports_owed })) (x := x) (m := segIn.ip)
     (es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ []) (rest := (advRest (slotRecordId at_ ({ row with now := eff } : conn.Conn Bf Rn)) x.t optRtt optUrg optCong emitCwndRed []))
     (clk := s.clock)
     htrR hsr timedSlot hm1.butKarn (hm1.karnSeqLe hft)
@@ -577,17 +577,17 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
         (TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem)
         (by rw [kk.agreed]) (fun _ => UScalar.eq_of_val_eq hack_eq) rfl off cleared act adv cov))
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
-    (s' := ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+    (s' := ({ ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }))
     (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
-    (rs := []) (hloss := fun _ _ h => nomatch h)
+    (rs := []) (hloss := fun _ _ h => nomatch h) (step := TcpEffect.arrive_open_general_with_timer hgen (fun _ => env.una_iss))
     hRel hR hRows hcs_nm hm1 F.clock_eq.symm rfl kept hfresh (fun _ he => nomatch he)
     hreads hostF.generation hostF.ends hnc' hnl' hostF.clock hostF.deferred hostF.advice hnone
     hsome hok fields.rto_est
   exact ⟨_, _, _, _, _, _,
     ⟨hout.time, hout.rest_internal, hout.rest_reports, hout.rest_urgent, hout.reads,
       hout.carried, hout.agreed, hout.takesFirst, hout.syns, hout.acks, hout.gen, hout.ends, hout.not_closed,
-      hout.not_listen, hout.now_le, hout.deferred, hout.reports_none, hout.reports_some,
+      hout.not_listen, hout.now_eq, hout.timer, hout.deferred, hout.reports_none, hout.reports_some,
       hout.advice, hout.ok, hout.burst, hout.rto_est, hout.karn_settle, hout.loss_una,
       hout.own_rebuilt⟩⟩
 

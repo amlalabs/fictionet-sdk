@@ -787,7 +787,7 @@ def PeerFinGoStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
-    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some (TcpEffect.waitedRow c')) →
     Nonempty (PeerFinProcessed mem laws config key cookieKey deviceMtu s' cs l
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc bts arv m)
 

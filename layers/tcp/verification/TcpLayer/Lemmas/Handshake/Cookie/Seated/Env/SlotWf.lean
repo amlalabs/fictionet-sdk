@@ -59,7 +59,8 @@ theorem seated_slotWfWith
     TcpLayerTopHandshakeArriveListenSyn.runsInv_zero (runsLaw laws) _ _ _ acc.sackedLen,
     TcpLayerTopHandshakeArriveListenSyn.runsInv_zero (runsLaw laws) _ _ _ acc.earlyLen,
     acc.facts.ackDelay, acc.facts.challengeBound, acc.facts.keepAliveBound,
-    acc.facts.userTimeoutBound, ?_, ?_, acc.facts.idlePolicy, ?_, ?_, ?_, ?_, ?_, ?_⟩, genPos'⟩
+    acc.facts.userTimeoutBound, ?_, ?_, acc.facts.idlePolicy, ?_, ?_, ?_, ?_, ?_, ?_,
+    fun put => nomatch acc.firstHandoff.symm.trans put⟩, genPos'⟩
   · rw [hset]; exact hwf.keep_alive_intvl_ms_ok
   · rw [hset]; exact hwf.keep_alive_probes_ok
   · intro h; rw [st] at h; cases h

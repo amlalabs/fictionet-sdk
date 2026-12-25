@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.Outer.OpenGeneralDeferredFirst
 import TcpLayer.Inv.TopInv.RtoFloor
 import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralInitialNone
@@ -545,6 +546,7 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
       hroom hnot hseg hrst past hack hverd hrfin hnoKept hbytes hgo hrun).2,
     initial_none := TcpLayerOuter.open_general_initial_none wf.initial_none hrun k.iss k.max,
     listener_empty := fun h => absurd h hnl',
+    deferred_first := TcpLayerOuter.open_general_deferred_first wf.deferred_first hrun (fun _ => hui) (r_un.trans r_nm),
     connected := fun _ => ?_ }
   have hfrk : finRoom c'.send.fin = finRoom c.send.fin := by rw [k.fin]
   have hceil : sendEnd c' + 3 + isnRoom c' ≤ seq.LIMIT.val := by
@@ -825,7 +827,9 @@ theorem synRecv_go_procRowOk
       fin_queued_progress := fun hq => Or.inl (Or.inl (hfinOwes (by rw [hq]; intro h; cases h)))
       fin_queued_ready := fun hq _ _ _ => .inl (Or.inl (hfinOwes (by rw [hq]; intro h; cases h)))
       text_kept := fun _ _ _ buffered _ _ _ => .inl (Or.inl (hbuffered buffered))
-      resend_kept := .of_state (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h')
+      resend_owed := .of_waits (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> nofun) (by omega) hsmb'
+        (fun start => by have := congrArg UScalar.val start; omega) (fun _ buffered => .inl (hbuffered buffered))
+        fun _ sent => .inl (hfinOwes (by rw [sent]; nofun))
       unsent_progress := fun _ _ buffered _ => Or.inl (Or.inl (hbuffered buffered))
       pending_reset_tracked := r_reset_owes
       pending_report_pullable := fun h => absurd

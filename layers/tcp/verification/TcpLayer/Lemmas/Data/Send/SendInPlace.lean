@@ -31,7 +31,7 @@ theorem send_in_place_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64)
+    (now : U64) (untimed : Bool)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {nm : fictionet_interface_streams.tcp.TcpName} {data : Slice U8}
     {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -47,7 +47,7 @@ theorem send_in_place_plus
     ∃ es, es = sendSteps mem s nm (Slice.len data) false data
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (.Taken, []) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu
-        { s with clock := effNow s now, rows := back (some row') } (l ++ es)
+        { s with text_untimed := untimed, clock := effNow s now, rows := back (some row') } (l ++ es)
       (h ++ [.above (.call (.SendWritten nm (Slice.len data) false, data)), .up (.answer (.Taken, []))]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
@@ -73,7 +73,7 @@ theorem send_in_place_plus
   have id_ : slotRecordId nm.row row = tcpNameId nm := by
     unfold slotRecordId tcpNameId; rw [owned.1]
   obtain ⟨es, named, after, timed, onTime, step⟩ := send_written_live_step
-    (s2 := { s with clock := effNow s now, rows := back (some row') }) (now1 := effNow s now) (at_ := row.now) now nm (Slice.len data) false data related reads rows notBefore due
+    (s2 := { s with text_untimed := untimed, clock := effNow s now, rows := back (some row') }) (now1 := effNow s now) (at_ := row.now) now nm (Slice.len data) false data related reads rows notBefore due
     (effNow_val s now) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl count
     others slot owned live ran there id_ matched positive split trace time (Nat.le_refl _)
     ((related.clock_inv.row_now_le nm.row row slot).trans

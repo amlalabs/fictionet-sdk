@@ -87,7 +87,7 @@ theorem TextGoes.sendable (goes : TextGoes row) {unsent mss text : U64}
 /-- So the window leaves some of the text to go in a segment of any length. -/
 theorem TextGoes.fits (goes : TextGoes row) : TextFits iR iM eR eM row := by
   have unsent : (TcpEffect.unsentOf row).val = row.send_buffer.len.val := by
-    have := TcpEffect.unsent_val row
+    have left_ : (TcpEffect.unsentOf row).val = _ := TcpEffect.unsent_val row
     have := congrArg UScalar.val goes.next
     omega
   exact { goes with

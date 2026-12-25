@@ -251,7 +251,7 @@ theorem synRecvCrossing_procRowOk_of_run {mem : memory.Memory M Bf Rn Rw Ow}
         rs.queued)]) = true → ecnMayMark inc.proto = true)
     (hquiet : row.ecn.ece_owed = false ∧ ectEver inc.proto = false) :
     ProcRowOk mem laws config key cookieKey deviceMtu
-      { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+      { ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }
       (l ++ [procEv (slotRecordId at_ row) inc.pair
         (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival

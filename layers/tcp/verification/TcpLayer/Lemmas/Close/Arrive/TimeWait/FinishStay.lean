@@ -439,7 +439,7 @@ theorem finish_tw_stay
     obtain ⟨prs, hprs, hpnd, hp1, hp2⟩ := hQ.pending_reports_match
     refine
       { owed_match := ⟨ost, by rw [howed_l']; exact host, hlen, hk1, hnd, ?_, ?_⟩
-        deferred_rows_sync := ?_, deferred_row_logged := ?_, deferred_tw_live := ?_,
+        deferred_rows_sync := ?_, deferred_row_logged := ?_, deferred_timers := ?_,
         deferred_owed_imp := hQ.deferred_owed_imp, deferred_mask_bits := hQ.deferred_mask_bits,
         deferred_at_far := hQ.deferred_at_far, reports_owed_sound := ?_,
         advice_owed_sound := fun hao j r' hsl' => by
@@ -473,19 +473,26 @@ theorem finish_tw_stay
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
       · -- A TIME-WAIT arrival: the anchor stays (and the arrival came below its
         -- deadline) or moves to the arrival; `deferred_at` is at most the clock.
-        have hdm : s.deferred_mask ≠ 0#u8 := fun h0 => by
-          apply hQ.deferred_rows_sync ⟨j, row, hslot, (by rw [htw]; intro h1; cases h1),
-            by rwa [← hstay.cold_def_eq]⟩
-          rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
         have hda : s.deferred_at.val ≤ x.t := by
-          rw [hxt]; exact Nat.le_trans (hClk.deferred_clock hdm) hclk_le
-        refine TcpLayerTopInv.DeferredTwLive.of_exact hstay.tw_exact ?_
+          rw [hxt]
+          exact (hQ.put_off_le hClk hslot (by rw [htw]; nofun) (by rwa [← hstay.cold_def_eq])).trans hclk_le
+        refine ⟨fun waits => ?_, TcpLayerTopInv.TwLive.of_exact hstay.tw_exact ?_⟩
+        · obtain flight | put := waits
+          · rw [hstay.send_una, hstay.send_max, (timeWait_send_clean hR hRows hNb hact htw).1] at flight
+            exact absurd flight (Nat.lt_irrefl _)
+          · obtain same | far := hstay.retx_eq_or_far
+            · rw [same]
+              exact (hQ.deferred_timers j row hslot (by rw [htw]; nofun) (by rwa [← hstay.cold_def_eq])).retransmit
+                (.inr (by rwa [hstay.retrans] at put))
+            · rw [far]
+              exact (hQ.put_off_le hClk hslot (by rw [htw]; nofun) (by rwa [← hstay.cold_def_eq])).trans_lt
+                hClk.clock_lt_far
         have hmsl : 0 < 2 * mslMs := by decide
         have hda' : s'.deferred_at.val ≤ x.t := hda
         rcases TcpLayerTopCloseArriveRfc.twAnchor_snoc_received_cases inc.agreed inc.proto x with h | h
         · rw [h]; omega
         · rw [h]; omega
-      · exact hQ.deferred_tw_live j r' hsl0 hst' hdef'
+      · exact hQ.deferred_timers j r' hsl0 hst' hdef'
     · intro hro j r' hsl'
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
       · rw [hstay.reports]; exact hQ.reports_owed_sound hro j row hslot
@@ -639,6 +646,18 @@ theorem finish_tw_stay
             rw [hstay.idle_far.2.1, hstay.idle_far.2.2.1, hkd, hut]; exact ⟨rfl, rfl⟩
         rtt_min_floor := by rw [hstay.rtt_config]; exact hNb.rtt_min_floor i row hslot
         timers_wake_eq := hstay.wake_eq }
+  have noneLeft : earliestOutstanding inc'.agreed inc'.proto = none := by
+    have hst' := sndState_snoc_tw (x := x) (by rw [hsnd_iss]; rfl) huna_nxt_p hnsyn_i
+    have hun : (sndState inc'.agreed (inc.proto ++ [.received x])).una =
+        (sndState inc'.agreed (inc.proto ++ [.received x])).nxt := by
+      show (sndState inc.agreed (inc.proto ++ [.received x])).una =
+        (sndState inc.agreed (inc.proto ++ [.received x])).nxt
+      rw [hst'.2.1, hst'.2.2.1, huna_nxt_p]
+    rw [hinc'_proto]
+    unfold earliestOutstanding
+    dsimp only
+    rw [hun]
+    simp
   -- `DueInv`
   have hDue' : DueInv deviceMtu mem laws s' cs' l' :=
     TcpLayerTopFrameHostDue.due_after hstep hRows hDue
@@ -685,16 +704,7 @@ theorem finish_tw_stay
           · rcases hstay.ack_eq_or_owed with hak_eq | ⟨_, hao, how⟩
             · exact Or.inr (Or.inr ⟨by rw [hak_eq]; exact ht_ne, by rw [hak_eq]; exact ht_lt⟩)
             · exact Or.inl ⟨hao, how⟩
-        unacked_rto_armed := fun t0 _ heo => by
-          rw [hinc'_proto] at heo
-          unfold earliestOutstanding at heo
-          have hst' := sndState_snoc_tw (x := x) (by rw [hsnd_iss]; rfl) huna_nxt_p hnsyn_i
-          have hun : (sndState inc'.agreed (inc.proto ++ [.received x])).una =
-              (sndState inc'.agreed (inc.proto ++ [.received x])).nxt := by
-            show (sndState inc.agreed (inc.proto ++ [.received x])).una =
-              (sndState inc.agreed (inc.proto ++ [.received x])).nxt
-            rw [hst'.2.1, hst'.2.2.1, huna_nxt_p]
-          dsimp only at heo; rw [hun] at heo; simp at heo
+        unacked_rto_armed := fun t0 _ heo => nomatch noneLeft.symm.trans heo
         unacked_retransmit_armed := fun _ hlt => by
           rw [hstay.send_una, hstay.send_max, (timeWait_send_clean hR hRows hNb hact htw).1] at hlt
           exact absurd hlt (Nat.lt_irrefl _)
@@ -717,7 +727,12 @@ theorem finish_tw_stay
           unfold ourFinAcked at hofa; rw [hnone] at hofa; cases hofa
         text_kept := fun _ => .of_empty (by
           rw [hstay.send_buf_len, (timeWait_send_clean hR hRows hNb hact htw).2.2.1]; rfl)
-        resend_kept := fun _ => .of_state (by rw [hstay.state]; nofun)
+        resend_kept := fun _ => .of_idle
+          (by rw [hstay.send_una, hstay.send_max]; exact (timeWait_send_clean hR hRows hNb hact htw).1)
+          (TcpLayerLetGo.answered_of_idle noneLeft)
+          fun _ => by
+            rw [hstay.send_cold, hstay.now]
+            exact ((hDue.resend_kept i row inc hact).stamps.come h4t).trans ((hClk.row_now_le i row hslot).trans hclk_le)
         unsent_progress := fun _ _ _ hbuf _ => by
           rw [hstay.send_buf_len] at hbuf
           have hbuf0 := (timeWait_send_clean hR hRows hNb hact htw).2.2.1

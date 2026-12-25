@@ -479,8 +479,8 @@ theorem closing_due_kept_plus
       mem.coreconvertAsMutSelf_RunsSliceRunInst cT0 after1.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
       (TcpEffect.rowSynOffer cT0 sg) now1 =
-        ok (arrive.Reply.None, final) := by
-    rw [hrow_arr, hroute]; exact hrun
+        ok (arrive.Reply.None, TcpEffect.waitedRow final) := by
+    rw [hrow_arr, hroute, hrun, TcpEffect.thenWaits_ok]
   have hcT0_far : cT0.now.val < seq.FAR.val :=
     Nat.lt_of_le_of_lt (rel1.clock_inv.row_now_le i cT0 curSlot) rel1.clock_inv.clock_lt_far
   have outcome := TcpLayerTopRowsInvPlusArriveOpenData.classify_general_plus config.receive_bytes key
@@ -557,6 +557,9 @@ theorem closing_due_kept_plus
       rw [hpos] at hp; obtain rfl := ok_inj hp
       rw [hpv]; exact (TcpLayerAcceptable.at_next _ _ env.next_lo hsq).mpr hseq'
     obtain ⟨cm, hc', hdef0, hsound⟩ := hat (UScalar.eq_of_val_eq hpos_v)
+    have idle : TcpEffect.waitedRow final = final := TcpEffect.waitedRow_idle (by subst hc'; rfl)
+      (TcpEffect.finUnsent_none final (by subst hc'; rfl))
+    rw [idle] at harr
     subst hc'
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ :=
       TcpLayerTopCloseArriveClosingDueSurvive.take_general_closing_after_tick mem laws start net
@@ -708,9 +711,9 @@ theorem closing_due_kept_plus
       have hcurSlot2 := curSlot
       obtain ⟨-, -, -, hr1⟩ := hcurSlot2
       rw [hr1] at erow'; obtain rfl := ok_inj erow'
-      obtain ⟨ecount', eread'⟩ := laws.rows.2.1 after1.rows i cT0 back' emut' final
+      obtain ⟨ecount', eread'⟩ := laws.rows.2.1 after1.rows i cT0 back' emut' (TcpEffect.waitedRow final)
       let s' : Tcp M Bf Rn Rw Ow := { after1 with
-        rows := back' (some final)
+        rows := back' (some (TcpEffect.waitedRow final))
         reports_owed := final.reports.pending || after1.reports_owed }
       have hrep' : s'.reports_owed = (after1.reports_owed || cT0.reports.pending || final.reports.pending) := by
         change (final.reports.pending || after1.reports_owed) =
@@ -728,10 +731,10 @@ theorem closing_due_kept_plus
       have hother' : ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows j := by
         intro j hj
-        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) j = _
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some (TcpEffect.waitedRow final))) j = _
         rw [eread']; simp only [hj, ↓reduceIte]
-      have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i = ok (some final) := by
-        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) i = _
+      have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i = ok (some (TcpEffect.waitedRow final)) := by
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some (TcpEffect.waitedRow final))) i = _
         rw [eread']; simp
       let go : (CloseGoStep cookieKey deviceMtu) := TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs closeGoInputs
       obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :=
@@ -934,6 +937,7 @@ theorem closing_due_kept_plus
               laws config hwf_cT0 env hla hreset1 (now1 := now1) (by rw [hnow1]) hack0 hlift ⟨hlo, hhi⟩ hfin_at
             obtain ⟨-, hframe0⟩ := hstop0 (by rw [hdrop0]; exact arrive.Step.noConfusion)
             rw [hframe0]; exact hcl0
+          rw [hclose.waited] at harr
           obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ :=
             TcpLayerTopCloseArriveClosingDueSurvive.take_general_closing_after_tick mem laws start net
               bytes sy (dgCeBit dg) now now1 hdec hseg hign_seg hfind0 hclk0 htick0 curSlot (.inr hla)

@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.OfferRow.BuiltLengthTotal
 import TcpLayer.Lemmas.Timers.OfferRow.HeldTextKept
 import TcpLayer.Lemmas.Timers.OfferRow.SentOctetsNilOfSentNewZero
 import TcpLayer.Lemmas.Timers.Plan.PlanOfTotal
+import TcpLayer.Lemmas.Timers.Plan.AnsweredOfPlan
 import TcpLayer.Lemmas.Timers.Progress.PlanNothingExcludesQueuedFin
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Rto.Rfc.SynRetryHistoryAfterBackoff
@@ -491,14 +492,16 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
     (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
-    (atTime : row.now = s.clock) (floor : TcpLayerTopRowReads.CwndFloor row)
-    (mssPos : TcpLayerTopRowReads.MssPos row)
+    (atTime : row.now = s.clock)
+    (records : HasFourTuple row.state → ∃ last,
+      TcpLayerTopRowRecovery.RowRecovery row last ∧ TcpLayerTopRowReads.RowReads deviceMtu row last)
     (spentWake : TcpLayerTopTimersPlan.StampSpent row → persist.val ≤ s.clock.val + 1) :
     SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i
       { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } := by
   let after : conn.Conn Bf Rn :=
     { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
   obtain ⟨notClosed, notListen, notSyn, notTimeWait, four⟩ := plan_held_four_tuple mem row held
+  obtain ⟨_, -, kept⟩ := records four
   have hback : ∀ inc, ActiveAt deviceMtu laws cs l i after inc → ActiveAt deviceMtu laws cs l i row inc := fun inc ha =>
     TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha rfl rfl
   have nextBounds : row.send.una.val ≤ row.send.next.val ∧ row.send.next.val ≤ row.send.max.val := by
@@ -599,8 +602,11 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
           exact (persistProgress same.symm (.of_queued queued)).imp id Or.inr
       fin_queued_ready := fun inc ha queued same empty free =>
         .inr (windowClosed inc (hback inc ha) queued same empty free)
-      text_kept := fun inc ha => textKept_held reads h (hback inc ha) floor mssPos held atTime spentWake
-      resend_kept := fun _ _ => .of_state (plan_held_not_synReceived mem row held)
+      text_kept := fun inc ha => textKept_held reads h (hback inc ha) kept.cwnd_floor kept.mss_pos held atTime spentWake
+      resend_kept := fun inc ha =>
+        have stamps := (h.resend_kept inc (hback inc ha)).stamps
+        .of_state (plan_held_not_synReceived mem row held)
+          (TcpLayerTopTimersPlan.answered_of_plan reads h (hback inc ha) records held nofun) ⟨stamps.come, stamps.over⟩
       unsent_progress := fun _ _ _ _ buffered same =>
         persistProgress same.symm (textWaits (nextUna same) buffered)
       pending_reset_tracked := fun reset => (reset noReset).elim

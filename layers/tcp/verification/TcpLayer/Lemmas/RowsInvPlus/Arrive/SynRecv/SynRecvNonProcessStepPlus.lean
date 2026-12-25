@@ -54,6 +54,7 @@ import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Waited
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -128,7 +129,7 @@ theorem synRecv_nonProcess_step_plus
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
-      ok (some (owing { row with now := eff } ak ow ch ece cm invAt)))
+      ok (some (TcpEffect.waitedRow (owing { row with now := eff } ak ow ch ece cm invAt))))
     (hchal_le : ch.count.val ≤ row.settings.challenge_limit.val)
     (hnow' : eff.val ≤ s'.clock.val)
     (hle : row.now.val ≤ eff.val)
@@ -195,6 +196,7 @@ theorem synRecv_nonProcess_step_plus
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl rfl rfl hchal_le hnow' hle hdef' hcold' howes_mono hack_mono hreply_owes hreply_ack
     hts_sync' hece_sync' hinv_sync'
+  rw [waitedRow_syn (row := row') ((hRows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr hsr))] at hs'_at
   have hclk := hrel.clock_inv
   have ht_val : t = max (callTime now) s.clock.val := by
     show (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val

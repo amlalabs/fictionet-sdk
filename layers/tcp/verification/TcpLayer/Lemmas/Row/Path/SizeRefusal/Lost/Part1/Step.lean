@@ -301,6 +301,7 @@ theorem lost_part1
         (sizeNext_snd inc t limit.val none)
         (TcpLayerTopHandshakeArriveIcmpEnd.no_new_ack_after_path_reduction
           (sizeNext_proto inc t limit.val none) rfl)
+        (sizeNext_answered inc t limit.val none)
         (by
           rw [sizeNext_entries]
           exact (hDue.window_waits at_ row inc oldActive).host hRows (hci.row_now_le at_ row hslot) oldActive

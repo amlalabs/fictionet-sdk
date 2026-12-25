@@ -60,8 +60,8 @@ or FIN-WAIT-2 row reaches `Conn::arrive_fin`, read from the translated code:
   (`segment.decode_received`), `seg_of`, `find_for` and the row's quiet tick
   writes back the row `arrive_row_with` leaves (`TakeOut`, as for the
   LAST-ACK row in `TcpLayerTopHandshakeTakeRow`).
-* `arrive_row_with_fin_spec`: `arrive_row_with` on such a row runs
-  `arrive_open_with` (`TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec`).
+* `arrive_row_with` on such a row runs `arrive_open_with`, then `start_wait`
+  (`TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec`).
 * `fin_not_predicted`, `arrive_open_fin`: a segment with <FIN> is never
   header-predicted, so `arrive_open` is `arrive_open_general_with` with no
   SACK blocks and no CE mark; `arrive_open_with` runs `arrive_open_general_with`

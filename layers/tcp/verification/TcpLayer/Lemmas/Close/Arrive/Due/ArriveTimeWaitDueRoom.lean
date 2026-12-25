@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Handshake.Listen.Still
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -296,7 +297,8 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
     TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨back, mutate, raw⟩ := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_ignore
     mem laws starting clocked after net bytes sy ce now clock mtu decoded seg initial index row ends
-    advance decode segment admitted find tick next readEnds slot listens wakeFar localTime ignore
+    advance decode segment admitted find tick next readEnds slot listens wakeFar localTime
+    (TcpLayerListenMtu.listener_still rows slot listens) ignore
   exact onIgnored back arriving mutate pair inputLocal accepted eligible ignores below (publicRun _ _ raw)
 
 /-- A listener selected after expiry consumes an ignored segment using

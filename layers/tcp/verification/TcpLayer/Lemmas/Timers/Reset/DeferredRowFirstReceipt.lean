@@ -74,7 +74,7 @@ theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
     (issUna : row.send.iss.val ≤ row.send.una.val)
     (preparedClock : (effNow s now).val ≤ row.now.val)
     (sameClock : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now)
-    (hdtw : TcpLayerTopInv.DeferredTwLive (effNow s now) row)
+    (hdtw : TcpLayerTopInv.TimersPast (effNow s now) row)
     (ready : TcpLayerTopTimersChosen.canArmDeferredFirst row s.built.plan = true)
     (fresh : deferredRtoOrigin inc.agreed (entries inc.log) = none) :
     let tick := effNow s now

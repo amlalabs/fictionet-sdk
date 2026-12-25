@@ -105,9 +105,9 @@ private theorem rel_invs_of_slot_update_in_cs
       s.advice_owed at_ row →
       TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l s'.clock s'.reports_owed
         s'.advice_owed at_ row')
-    (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
-      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
+    (hdtw : ∀ da, TcpLayerTopInv.TimersPast da row → row'.state ≠ .Closed →
+      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → da.val ≤ s.clock.val →
+      TcpLayerTopInv.TimersPast da row' := by dtw_step) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsInv mem laws config key cookieKey deviceMtu s' cs l ∧
       NotBeforeInv deviceMtu mem laws s' cs l ∧ DueInv deviceMtu mem laws s' cs l := by
   have hall : ∀ j r, SlotSome mem s' j r →
@@ -133,8 +133,8 @@ private theorem rel_invs_of_slot_update_in_cs
         r.reports.pending = r0.reports.pending ∧ rowPendingReports r = rowPendingReports r0 ∧
         (r.cold_mask.val &&& conn.COLD_DEFERRED.val) =
           (r0.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-        (∀ da, TcpLayerTopInv.DeferredTwLive da r0 → r.state ≠ .Closed →
-          (r.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → TcpLayerTopInv.DeferredTwLive da r) := by
+        (∀ da, TcpLayerTopInv.TimersPast da r0 → r.state ≠ .Closed →
+          (r.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → da.val ≤ s.clock.val → TcpLayerTopInv.TimersPast da r) := by
     intro j r hs
     by_cases hji : j = at_
     · subst hji
@@ -145,7 +145,7 @@ private theorem rel_invs_of_slot_update_in_cs
       rw [hup.other j hji] at hread
       exact ⟨r, ⟨cnt, hup.count.symm.trans hcnt, hlt, hread⟩,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        fun _ h _ _ => h⟩
+        fun _ h _ _ _ => h⟩
   have hfwd : ∀ j r0, SlotSome mem s j r0 →
       ∃ r, SlotSome mem s' j r ∧ slotRecordId j r = slotRecordId j r0 ∧ r.state = r0.state ∧
         r.reset = r0.reset ∧ r.reports.pending = r0.reports.pending ∧
@@ -216,11 +216,12 @@ private theorem rel_invs_of_slot_update_in_cs
         rw [hup.deferred_at, hid']
         exact hq.deferred_row_logged j r0 hs0 (by rw [← hst']; exact hst)
           (by rw [← hdef']; exact hbit)
-      deferred_tw_live := fun j r hs hst hbit => by
+      deferred_timers := fun j r hs hst hbit => by
         obtain ⟨r0, hs0, -, hst', _, _, _, _, _, hdef', hdtw'⟩ := hback j r hs
         rw [hup.deferred_at]
-        exact hdtw' _ (hq.deferred_tw_live j r0 hs0 (by rw [← hst']; exact hst)
+        exact hdtw' _ (hq.deferred_timers j r0 hs0 (by rw [← hst']; exact hst)
           (by rw [← hdef']; exact hbit)) hst hbit
+          (hq.put_off_le hci hs0 (by rw [← hst']; exact hst) (by rw [← hdef']; exact hbit))
       deferred_owed_imp := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.owed_len]; exact hq.deferred_owed_imp hm
       deferred_mask_bits := by rw [hup.deferred_mask]; exact hq.deferred_mask_bits

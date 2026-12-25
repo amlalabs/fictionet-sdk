@@ -34,6 +34,8 @@ theorem arrive_icmp_path_mtu_no_reduce_due
     (sizeOwes : smss.val < row.agreed.send_mss.val → ow = true)
     (hinc'_agreed : inc'.agreed = inc.agreed)
     (hinc'_proto : inc'.proto = inc.proto)
+    (answered : RetransmittedOnExpiry inc.agreed (entries inc.log) →
+      RetransmittedOnExpiry inc'.agreed (entries inc'.log))
     (waits : WindowWaits row inc'.agreed (entries inc'.log))
     (hslot_cases : ∀ j rj, SlotSome mem s' j rj ↔
       (at_ = j ∧
@@ -64,7 +66,9 @@ theorem arrive_icmp_path_mtu_no_reduce_due
       (fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hdue hslot (fun _ => ⟨hslot, hne_cl, hinc_last, hrm⟩) (by rw [hf_clk]; exact hclk_le)
-              (fun _ _ => List.mem_append_left _) (fun _ => waits.of_frame (·.imp how id)) (by rw [hinc'_agreed, hinc'_proto])
+              (fun _ _ => List.mem_append_left _) (fun _ => waits.of_frame (·.imp how id))
+              (fun _ => (hdue.resend_kept at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_frame (·.imp how id) (by rw [hf_clk]; exact hclk_le)
+                (answered := answered)) (by rw [hinc'_agreed, hinc'_proto])
               (by rw [hinc'_agreed, hinc'_proto]) (.of_same hinc'_agreed hinc'_proto) how
               (mss := (Nat.lt_or_ge smss.val row.agreed.send_mss.val).symm.imp_right sizeOwes))
         · exact .inr ha0)

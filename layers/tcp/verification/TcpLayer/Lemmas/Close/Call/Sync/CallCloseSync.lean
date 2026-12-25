@@ -587,11 +587,16 @@ theorem close_sync_transition
         rw [show slotRecordId nm.row r' = slotRecordId nm.row r from by unfold slotRecordId; rw [hgen1]]
         exact List.mem_append_left _ (hq.deferred_row_logged nm.row r hslI hne_cl hcd')
       · exact List.mem_append_left _ (hq.deferred_row_logged j r' hsl0 hst' hcd')
-    deferred_tw_live := fun j r' hsl hst' hcd' => by
+    deferred_timers := fun j r' hsl hst' hcd' => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · exact TcpLayerTopInv.DeferredTwLive.of_ne (by
-          rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0]; intro h1; cases h1))
-      · deferred_tw (hq.deferred_tw_live j r' hsl0 hst' hcd')
+      · refine ⟨fun waits => ?_, TcpLayerTopInv.TwLive.of_ne (by
+          rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0]; intro h1; cases h1))⟩
+        rw [hr1_eq'] at hcd' waits ⊢
+        dsimp only at hcd'
+        rw [TcpLayerTopCloseSpec.closeIwMask_bits r _ (Or.inr (Or.inr rfl))] at hcd'
+        exact ((hq.deferred_timers nm.row r hslI hne_cl hcd').retransmit waits).trans_eq
+          (congrArg UScalar.val htm_rto).symm
+      · deferred_tw (hq.deferred_timers j r' hsl0 hst' hcd')
     deferred_owed_imp := hq.deferred_owed_imp
     deferred_mask_bits := hq.deferred_mask_bits
     deferred_at_far := hq.deferred_at_far

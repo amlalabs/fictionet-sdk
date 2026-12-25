@@ -171,7 +171,9 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (hopened : row'.opened = row.opened)
     (hcong : row'.congestion = row.congestion)
     (hkarn : row'.karn = row.karn)
-    (htimers : { row'.timers with idle := row.timers.idle, wake := row.timers.wake } = row.timers)
+    (htimers : { row'.timers with
+      persist := row.timers.persist, idle := row.timers.idle, wake := row.timers.wake } = row.timers)
+    (persisted : PersistWaited row row')
     (idleTimers : TcpLayerRowTimers.RowTimers row')
     (hreset : row'.reset = row.reset)
     (htw_at_far : row'.tw_at_far = row.tw_at_far)
@@ -248,7 +250,6 @@ theorem arrive_nonProcess_step_rel_of_cursor
   intro r t nm ev
   have hret : row'.timers.retransmit = row.timers.retransmit := by simpa using congrArg conn.Timers.retransmit htimers
   have hackAt : row'.timers.ack = row.timers.ack := by simpa using congrArg conn.Timers.ack htimers
-  have hper : row'.timers.persist = row.timers.persist := by simpa using congrArg conn.Timers.persist htimers
   have htw : row'.timers.time_wait = row.timers.time_wait := by simpa using congrArg conn.Timers.time_wait htimers
   have hs_next : row'.send.next = nx := by rw [hsend]
   have hs_una : row'.send.una = row.send.una := by rw [hsend]
@@ -471,7 +472,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
   -- 4. `HostQueueInv`:
   have hq' : HostQueueInv mem laws s' (l ++ [ev]) :=
     hostQueueInv_snoc_received_slot hq_inv hslot hs'_owed hs'_start hs'_len hs'_rep hs'_adv hs'_dm
-      hs'_da hs'_cnt hs'_other hs'_at hstate hgen hreset hreports hretrans htw htw_at_far hdef'
+      hs'_da hs'_cnt hs'_other hs'_at hstate hgen hreset hreports hretrans htw htw_at_far hret hs_una hs_max hdef'
   -- 5. `RowMatchesInc` for `row'` and unchanged other rows:
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 := by
@@ -606,7 +607,8 @@ theorem arrive_nonProcess_step_rel_of_cursor
         fun hlis => absurd (hstate ▸ hlis) hnot_lis,
         fun _ => ?_, by rw [hflight, hs_iss, hs_una, hs_max, hsendBuf]; exact hwf0.flight,
         hwf0.initial_none.of_frame hs_iss (by rw [hscold]) (by rw [hs_max]),
-        fun h => absurd (hstate ▸ h) hnot_lis⟩
+        fun h => absurd (hstate ▸ h) hnot_lis,
+        by rw [hretrans, hs_una, hs_max]; exact hwf0.deferred_first⟩
       have hfw := hwf0.connected hft
       have clocks := (hRows.connected hslot hft)
       have receiveBounds := (hRows.connected hslot hft)
@@ -664,6 +666,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     exact active_after H hRows
   have hact0_at : ActiveRowInc deviceMtu mem laws s cs l at_ row inc :=
     ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hmatch0⟩
+  have wf := (hRows.slot_wf at_ row hslot).connected hft
   -- 7. `NotBeforeInv`:
   have hNB' : NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -678,20 +681,22 @@ theorem arrive_nonProcess_step_rel_of_cursor
     · intro i r0 inc0 hact_i hper_ne
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0
-        rw [hper] at hper_ne ⊢
-        obtain ⟨ta, hta1, hta2⟩ := hNB.persist_floor at_ row inc hact0_at hper_ne
-        exact ⟨ta, Nat.le_trans hta1 hnow_ge, hta2⟩
+        exact persisted.floor hnow_ge (by rw [hrtt]; exact Nat.le_trans (by decide) wf.rto_min)
+          (hNB.persist_floor at_ row inc hact0_at) hper_ne
       · exact hNB.persist_floor i r0 inc0 hact0 hper_ne
     · intro i r0 inc0 hact_i
       have clock : s.clock.val ≤ s'.clock.val := by rw [hs'_clk]; exact Nat.le_max_right _ _
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0
-        have old := (hNB.persist_at_una at_ row inc hact0_at).clock_mono clock
-        unfold PersistWake at old ⊢
-        rw [hper, hs_next, hs_una, hagreed]
         rcases cursor with kept | rewound
-        · rw [kept.1]; exact old
-        · exact fun _ => Or.inl (rewound.1.trans rewound.2.1.symm)
+        · refine persisted.wake (by rw [hs_una, hs_next, kept.1]; exact wf.una_le_next)
+            (by rw [hs_max, hs_next, kept.1]; exact wf.next_le_max) fun same => ?_
+          unfold PersistWake
+          rw [same, hs_next, hs_una, hagreed, kept.1]
+          exact (hNB.persist_at_una at_ row inc hact0_at).clock_mono clock
+        · unfold PersistWake
+          rw [hs_next, hs_una]
+          exact fun _ => Or.inl (rewound.1.trans rewound.2.1.symm)
       · exact (hNB.persist_at_una i r0 inc0 hact0).clock_mono clock
     · intro i r0 inc0 hact_i htw
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
@@ -729,8 +734,8 @@ theorem arrive_nonProcess_step_rel_of_cursor
   -- 8. `DueInv`:
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ [ev]) :=
     arrive_nonProcess_step_due (inc' := inc') hDue hslot hft hact hne cursor hs'_clk hs'_rep
-      hstate hsend hsendBuf hagreed hsettings hscold hretrans hprobe_ans htimers hreset hrtt hecn_hold
-      hdef' howes_mono hack_mono hreply_owes hdrop_ack hslot_rel hrec_id' rfl hproto_inc' hmatch'
+      hstate hsend hsendBuf hagreed hsettings hscold hretrans hresend hnow_ge hprobe_ans htimers persisted hreset hrtt hecn_hold
+      hdef' howes_mono hack_mono hreply_owes hdrop_ack hslot_rel hrec_id' rfl hproto_inc' hent_inc' hmatch'
       hact_to_old hact0_at
   -- 9. `Allowed` & `Kept`:
   have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig

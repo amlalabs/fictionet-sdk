@@ -151,7 +151,7 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
               rw [bne_iff_ne] at this
               exact Classical.byContradiction this
             exact absurd hz (hq.deferred_rows_sync ⟨i, row, hrow, hst, hbit⟩)
-        deferred_tw_live := fun i row' hs hst hbit => by
+        deferred_timers := fun i row' hs hst hbit => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           rw [walkRow_state] at hst
           by_cases hb : b = true

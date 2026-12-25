@@ -126,34 +126,6 @@ theorem ends_pair {net : fictionet_proto_tcp.segment.Network}
       subst net
       simp [endsToPair, endsNet, endsLocal, endsRemote, tcpToAddr]
 
-/-- The listener reached after the timer close reads the arrival at the
-actual clock: `arrive_row_with` on the stored listener is `listen` on the
-listener at that clock. -/
-theorem listener_row_reads {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (key : Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (seg : arrive.Seg) (bytes : Slice U8) (net : fictionet_proto_tcp.segment.Network) (ce : Bool)
-    (clock : U64) (ends : conn.Ends)
-    (readEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
-    (listens : row.state = .Listen)
-    (wakeFar : row.incarnation.timers.wake = seq.FAR) (rowClock : row.now.val ≤ clock.val) :
-    arrive_row_with bR bM eR eM row key decoded seg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock =
-      listen bR bM eR eM { row with now := clock } key decoded.options.mss decoded.options.window_scale
-        decoded.options.sack_permitted seg ends clock := by
-  simp only [TcpEffect.arrive_row_with_eq]
-  have bump : (if clock > row.now then (ok clock : Result U64) else ok row.now) = ok clock := by
-    split
-    · rfl
-    · congr 1
-      exact UScalar.eq_of_val_eq (Nat.le_antisymm rowClock (Nat.le_of_not_gt ‹_›))
-  have wake : seq.reached row.incarnation.timers.wake clock = ok false := by
-    rw [wakeFar]; exact TcpLayerTier1.reached_far _
-  rw [bump, bind_ok, wake, bind_ok]
-  simp only [Bool.false_eq_true, ↓reduceIte, bind_ok,
-    show row.incarnation.state = .Listen from listens, readEnds]
-
 /-- Compose the timeout burst with the listener's own record. -/
 theorem finish_after_listener {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}

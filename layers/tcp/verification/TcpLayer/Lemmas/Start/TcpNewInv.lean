@@ -151,7 +151,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
             exact absurd (hrow_facts i row _ hslot rfl).state hne
           deferred_row_logged := fun i row hslot hne _ =>
             absurd (hrow_facts i row _ hslot rfl).state hne
-          deferred_tw_live := fun i row hslot hne _ =>
+          deferred_timers := fun i row hslot hne _ =>
             absurd (hrow_facts i row _ hslot rfl).state hne
           deferred_owed_imp := fun h => by simp [DEFERRED_OWED_eq] at h
           deferred_mask_bits := by
@@ -205,7 +205,8 @@ theorem tcp_new_inv_keyed_with_planning_flight
             (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.1),
             (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.2),
             by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_, facts.flight_wf.slot,
-              fun _ => facts.sending.2.2, fun listens => by rw [facts.state] at listens; cases listens⟩
+              fun _ => facts.sending.2.2, (fun listens => by rw [facts.state] at listens; cases listens),
+              fun put => by rw [facts.retrans] at put; simp [conn.RetransLimits.DEFAULT_eq] at put⟩
           · rw [facts.ack_delay]; decide
           · rw [facts.default_settings.1, facts.default_settings.2]
             (rewrite [conn.ChallengeLimit.DEFAULT_eq]; rewrite [conn.Settings.DEFAULT_eq]; rewrite [conn.DEFAULT_CHALLENGE_LIMIT_eq])

@@ -1,4 +1,7 @@
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
+import TcpLayer.Effect.Arrive.ListenAgain
+import TcpLayer.Lemmas.Handshake.Listen.Still
+import TcpLayer.Lemmas.Handshake.Listen.RowReadsMtu
 import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Cookie.QuietOfFlags
 import FictionetLayerTcp
@@ -217,13 +220,6 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerDispatch.reset_for_spec sg wire sequence flags text textBound
   obtain ⟨ack, rfl, ackValue⟩ := answer noRst noAck
   obtain ⟨offset, offsetRun, _⟩ := TcpLayerTopTimersEmitRow.ts_offset_spec clocked.key ends
-  have acceptedEmpty : accepted.send_buffer.len = 0#usize := by
-    obtain ⟨c', run', facts⟩ := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_spec bR bM eR eM (bufLaw laws)
-      atClock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu
-    rw [acceptedRun] at run'
-    rw [TcpLayerArrive.ok_inj run']
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, empty, _⟩ := facts
-    exact empty
   have endsNet : ends.network = swapNet net := by
     obtain ⟨ends', endsRead', _, _, endsNet'⟩ :=
       ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
@@ -237,25 +233,17 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
       rstBit ackBit synBit finBit offsetRun
       (TcpLayerMappedPeer.mapped_peer_of_source endsNet unmapped)
       acceptedRun acceptedState (opened.trans passive)
-      zero acceptedEmpty resetRun
+      zero (TcpLayerListenMtu.accepted_still laws acceptedRun).1 resetRun
+  have still : listener.send_buffer.len = 0#usize ∧ listener.incarnation.send.fin = .None := by
+    obtain rfl := ok_inj ((TcpEffect.listen_again_eq bR bM eR eM _).symm.trans restoreRun)
+    rw [restoredShape]
+    exact ⟨rfl, rfl⟩
   have step :
       arrive_row_with_mtu bR bM eR eM row clocked.key decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) eff
-        deviceMtu = ok (.ResetAck ack, listener) := by
-    simp only [TcpEffect.arrive_row_with_mtu_eq]
-    have current : (if eff > row.now then ok eff else ok row.now) = ok eff := by
-      split
-      · rfl
-      · rename_i notLater
-        exact congrArg Result.ok (UScalar.eq_of_val_eq (Nat.le_antisymm rowTime (Nat.le_of_not_gt notLater)))
-    have idle : seq.reached row.incarnation.timers.wake eff = ok false := by
-      rw [wake]; exact TcpLayerTier1.reached_far _
-    simp only [current, bind_ok, idle, Bool.false_eq_true, ↓reduceIte, listening, endsRead]
-    split
-    · rename_i zeroMtu
-      subst zeroMtu
-      exact returned
-    · exact returned
+        deviceMtu = ok (.ResetAck ack, listener) :=
+    TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM row clocked.key decoded sg bytes net ce eff deviceMtu
+      ends endsRead listening wake rowTime still returned
   have notFull : clocked.owed_len ≠ Slice.len ((owedLaw laws).view clocked.owed) := by
     intro full
     have lengthEq := congrArg UScalar.val full
@@ -590,7 +578,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [shape, layout]; exact keepSettings)
     (by rw [shape, layout]; exact opened)
     (by rw [shape, layout]; exact accept_syn_with_mtu_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu listening accepts (TcpLayerTopFrame.probeAt_listen_far oldMatches.probe_at_sync listening))
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear acceptedFacts.recvRing
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear acceptedFacts.sendRing
   · rw [shape, layout]; exact acceptedFacts.receiveCapacity
@@ -617,6 +605,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     have counted := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_none_counted accepts
     exact fun _ => counted
   · rw [shape, layout]; exact fun _ => rfl
+  · rw [shape, layout]; exact fun put => nomatch put
 
 /-- Every row-local obligation still holds after the rejected SYN
 returns the selected slot to LISTEN. -/
@@ -783,7 +772,8 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       fin_queued_progress := ?_
       fin_queued_ready := ?_
       text_kept := fun _ _ => .of_empty (by rw [shape, layout]; rfl)
-      resend_kept := fun _ _ => .of_state (by rw [state]; nofun)
+      resend_kept := fun inc h => .of_listen state (by rw [shape, layout]; simp [conn.Timers.NONE_eq])
+        (TcpLayerLetGo.answered_of_idle (by rw [noProto inc h]; rfl))
       unsent_progress := fun _ _ h => (noTuple h).elim
       pending_reset_tracked := fun h => by rw [shape, layout] at h; exact (h reset).elim
       pending_report_pullable := fun inc h pending => by
@@ -879,7 +869,10 @@ theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     rw [newReports]
   have noTuple : ¬ HasFourTuple listener.state := by rw [state]; exact id
   refine (TcpLayerTopTimersTickFrame.rel_of_slot_update_observed_unreopened
-    (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [state]; intro h0; cases h0))
+    (hdtw := fun _ _ _ put => by
+      change (listener.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 at put
+      rw [shape] at put
+      exact (put clear).elim)
     rel reads rows notBefore due selected update (fun h => reports.trans h) (fun h => advice.trans h)
     newGen (fun h => (noTuple h).elim) (fun _ => newPort) newBound
     (state.trans listening.symm) newReset (congrArg conn.Reports.pending newReports)

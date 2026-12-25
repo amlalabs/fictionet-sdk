@@ -147,7 +147,7 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
     row'.ecn.timer_hold = false →
     RowReadyOrDeferred row' ∨ WindowShut row'.send
   text_kept : TextKept row'
-  resend_kept : ResendKept row' s'.clock
+  resend_owed : ResendOwed row' inc' s'.clock
   unsent_progress : HasFourTuple row'.state →
     row'.state ≠ .SynSent →
     0 < row'.send_buffer.len.val →

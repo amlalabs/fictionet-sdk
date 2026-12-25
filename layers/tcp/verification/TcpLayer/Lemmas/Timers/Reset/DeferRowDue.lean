@@ -26,21 +26,19 @@ theorem changedDue_deferRow {deviceMtu : U32} {M Bf Rn Rw Ow : Type} {mem : memo
     (clock : s.clock.val ≤ s'.clock.val) (calls : ∀ t nm, CallsEv.deferred t nm ∈ l → CallsEv.deferred t nm ∈ l')
     (put : CallsEv.deferred s'.clock.val (slotRecordId at_ row) ∈ l') (reset : row.reset = .None)
     (ack : timers.ack = row.timers.ack)
-    (flight : row.send.una.val < row.send.max.val → timers.retransmit = row.timers.retransmit)
-    (waits : WindowWaits { row with
+    (flight : row.send.una.val < row.send.max.val → timers.retransmit = row.timers.retransmit) :
+    let after : conn.Conn Bf Rn := { row with
       owes := false
       incarnation := { row.incarnation with
         retrans := retrans, timers := timers, keep_alive_at := keepAlive, user_timeout_at := userTimeout
-        cold_mask := row.incarnation.cold_mask ||| conn.COLD_DEFERRED } } inc.agreed (entries inc.log)) :
-    ChangedDue deviceMtu mem laws s' cs l' at_ { row with
-      owes := false
-      incarnation := { row.incarnation with
-        retrans := retrans, timers := timers, keep_alive_at := keepAlive, user_timeout_at := userTimeout
-        cold_mask := row.incarnation.cold_mask ||| conn.COLD_DEFERRED } } inc := by
+        cold_mask := row.incarnation.cold_mask ||| conn.COLD_DEFERRED } }
+    WindowWaits after inc.agreed (entries inc.log) → ResendKept after inc s'.clock →
+      ChangedDue deviceMtu mem laws s' cs l' at_ after inc := by
+  intro after waits resends
   have mark := TcpEffect.cold_mark row.cold_mask
   refine changedDue_of_ready (.inr mark) (fun idx rx _ arrived needs unanswered => ?_)
     (fun t0 _ outstanding => (due.unacked_rto_armed at_ row inc t0 was outstanding).1) (fun _ outstanding => ?_)
-    (fun _ => waits) (absurd reset)
+    (fun _ => waits) (fun _ => resends) (absurd reset)
   · obtain ⟨open_, noListen, noSyn, armed⟩ := due.ack_deadline_armed at_ row inc idx rx was arrived needs unanswered
     refine ⟨open_, noListen, noSyn, ?_⟩
     rcases armed with ⟨owed, _⟩ | ⟨owed, _, below⟩ | timer

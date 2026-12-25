@@ -100,7 +100,8 @@ theorem changedDue_of_log
     (deferred : ∀ time n, CallsEv.deferred time n ∈ l → CallsEv.deferred time n ∈ l')
     (slot : SlotSome mem s at_ row) :
     ChangedDue deviceMtu mem laws s cs l' at_ row inc :=
-  changedDue_of_frame due slot (ActiveRowInc.of_hostLog same) le_rfl deferred fun active =>
-    due.window_waits at_ row inc (ActiveRowInc.of_hostLog same active)
+  changedDue_of_frame due slot (ActiveRowInc.of_hostLog same) le_rfl deferred
+    (fun active => due.window_waits at_ row inc (ActiveRowInc.of_hostLog same active))
+    fun active => due.resend_kept at_ row inc (ActiveRowInc.of_hostLog same active)
 
 end TcpLayerSizeRefusal

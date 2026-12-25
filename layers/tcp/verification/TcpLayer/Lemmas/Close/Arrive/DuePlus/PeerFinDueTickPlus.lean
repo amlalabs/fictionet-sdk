@@ -350,7 +350,10 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
           obtain ⟨_, hframe, currentSlot, reportFlags, adviceFlags, step⟩ :=
             slot_step_backoff hinv hslot hmut hcs_last hbranch hrun0 hselectedTick
           have update := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row1) hmut
-          have goodSlot := slot_inv_backoff hinv hbranch hrun0 reportFlags adviceFlags step matchAfter
+          have holdRec : RowRecords deviceMtu (runsLaw laws) row inc := (hRec.records slot row hslot).last inc hlast
+          have goodSlot := slot_inv_backoff hinv hbranch
+            (fun _ far => hbranch.retransmit_due.2.ne (congrArg UScalar.val (holdRec.1.una_since_far hft (.inl hbranch.outstanding) far)))
+            hrun0 reportFlags adviceFlags step matchAfter
           have logEq : afterInc.proto = cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) s0.clock.val inc.proto := by
             change proj (entries (Inc.appendOwn inc ((rtoEntries inc row row1.congestion s0.clock).map Ev.entry)).log) = _
             rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
@@ -381,7 +384,6 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               (List.mem_map (f := TcpLayerTopTimersTickReads.tickTag inc.pair)).1 found
             obtain ⟨_, _, _, _, _, openCall, time, _⟩ := facts entry member
             exact ⟨openCall, time⟩
-          have holdRec : RowRecords deviceMtu (runsLaw laws) row inc := (hRec.records slot row hslot).last inc hlast
           have hlastRec1 : LastRecords deviceMtu (runsLaw laws) row1 (records (slotRecordId slot row1)) := by
             rw [recordId_of_generation fields.generation_eq]
             change LastRecords deviceMtu (runsLaw laws) row1
@@ -408,10 +410,11 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               (stillReopen := fun _ => fields.reopen_eq)
               (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
               (way := TcpLayerTopTimersTickCloseLog.closeEvs_oneWay TcpLayerTopTimersTickRtoRmiLog.backoff_oneWay)
-              (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by
+              (hdtw := fun _ _ _ _ le => ⟨fun _ => le.trans_lt (backoffRun.effects.later hRel.clock_inv.clock_lt_far),
+                .of_ne (by
                 rw [hstate]; intro htw
                 exact (Nat.ne_of_lt hbranch.retransmit_due.2)
-                  (congrArg UScalar.val (matched.tw_retransmit_clear htw))))
+                  (congrArg UScalar.val (matched.tw_retransmit_clear htw)))⟩)
               hRel hslot update
               TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
               fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))
@@ -665,8 +668,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
         fun h0 => by simpa only [List.append_nil] using h0⟩
 
 /-- **Arrival-level 7-branch due-tick producer over `TcpTopInvPlus`:**
-steps the host clock (`Tcp.step_clock`) and runs `close_open_due_tick_plus`, upgrading
-`TcpLayerTopTimersTickRtoOk.arrival_due_tick_records` to carry `RowsInvPlus` and `TcpTopInvPlus`
+steps the host clock (`Tcp.step_clock`) and runs `close_open_due_tick_plus`, with `RowsInvPlus` and `TcpTopInvPlus`
 across every branch for any `IsCloseOrOpenState` row. -/
 theorem close_open_arrival_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize}

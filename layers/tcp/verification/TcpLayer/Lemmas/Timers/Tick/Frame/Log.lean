@@ -186,9 +186,9 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (stillReopen : row'.state ≠ .Closed → row'.reopen = row.reopen)
     (ordinary : ∀ n tag t, HostEv.conn n tag ∈ toHostLog es →
       tag.ev ≠ .entry (.wire (.closed t .handOff)))
-    (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
-      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
+    (hdtw : ∀ da, TcpLayerTopInv.TimersPast da row → row'.state ≠ .Closed →
+      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → da.val ≤ s.clock.val →
+      TcpLayerTopInv.TimersPast da row' := by dtw_step)
     (quiet : ∀ e ∈ es, e.sizeQuiet = true := by size_quiet)
     (receiveQuiet : ∀ e ∈ es, e.receiveQuiet = true := by receive_quiet)
     (way : ∀ {p : List Event}, HostOneWay p (toHostLog es) := by exact Or.inl rfl)
@@ -362,12 +362,12 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           rw [hid]
           exact List.mem_append_left _ (hq.deferred_row_logged _ row hslot h1 h2)
         · exact List.mem_append_left _ (hq.deferred_row_logged j r hs0 hst hbit)
-      deferred_tw_live := fun j r hs hst hbit => by
+      deferred_timers := fun j r hs hst hbit => by
         rw [hup.deferred_at]
         rcases (hcases j r).1 hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
         · obtain ⟨h1, h2⟩ := hdefer hst hbit
-          exact hdtw _ (hq.deferred_tw_live _ row hslot h1 h2) hst hbit
-        · deferred_tw (hq.deferred_tw_live j r hs0 hst hbit)
+          exact hdtw _ (hq.deferred_timers _ row hslot h1 h2) hst hbit (hq.put_off_le hci hslot h1 h2)
+        · deferred_tw (hq.deferred_timers j r hs0 hst hbit)
       deferred_owed_imp := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.owed_len]; exact hq.deferred_owed_imp hm
       deferred_mask_bits := by rw [hup.deferred_mask]; exact hq.deferred_mask_bits

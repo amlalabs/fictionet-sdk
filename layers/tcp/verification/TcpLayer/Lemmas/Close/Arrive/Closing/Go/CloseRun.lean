@@ -233,7 +233,7 @@ def CloseGoStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) :
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
-    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some (TcpEffect.waitedRow c')) →
     -- the SACK arguments the run hands the ACK check (`runSack_arg`)
     ((sack = decoded.options.sack ∧ sack_len = decoded.options.sack_len) ∨
       (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ decoded.options.sack_len = 0#u8))) →

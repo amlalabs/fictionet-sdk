@@ -2,6 +2,7 @@ import TcpLayer.Inv.TopInv.RowDefs.SendEnds
 import TcpLayer.Inv.TopInv.RowDefs.RowMatchesInc
 import TcpLayer.Inv.TopInv.RowDefs.PlanningFlightWf
 import TcpLayer.Inv.TopInv.RowDefs.InitialNone
+import TcpLayer.Inv.TopInv.RowDefs.DeferredFirst
 import TcpLayer.Inv.TopInv.RowDefs.ListenerEmpty
 
 /-! # Slot well-formedness: `RowSlotWfWith`, its frame and `RowSlotWf` -/
@@ -105,6 +106,9 @@ structure RowSlotWfWith
   /-- A listener holds no text. A step that keeps the state and the length of the send buffer, or leaves the
   row in another state, leaves this clause to its default. -/
   listener_empty : ListenerEmpty row.state row.send_buffer.len := by listener_empty_kept
+  /-- A first segment put off by the layer below leaves nothing in flight. A step that keeps the send positions
+  and the note leaves this clause to its default. -/
+  deferred_first : DeferredFirst row.retrans.first_handoff row.send.una row.send.max := by deferred_first_kept
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -129,8 +133,10 @@ theorem RowSlotWfWith.frame
     (connected : HasFourTuple row'.state → ConnectedRowWfWith laws matched' row')
     (flight : row'.flight = row.flight := by rfl)
     (initial : row'.send_cold.iw_sent = row.send_cold.iw_sent := by rfl)
-    (listens : row'.state = .Listen → row.state = .Listen := by exact id) :
+    (listens : row'.state = .Listen → row.state = .Listen := by exact id)
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff := by rfl) :
     RowSlotWfWith laws config matched' row' where
+  deferred_first := by rw [handoff, send]; exact h.deferred_first
   listener_empty := h.listener_empty.of_frame listens (by rw [send_buffer])
   initial_none := h.initial_none.of_frame (by rw [send]) initial (by rw [send])
   recv_ring := by rw [recv_buffer]; exact h.recv_ring

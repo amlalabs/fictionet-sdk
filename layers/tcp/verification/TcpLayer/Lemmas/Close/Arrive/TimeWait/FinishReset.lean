@@ -492,7 +492,7 @@ theorem finish_tw_reset
       · exact hne_nm_other j rj hji hidj
     refine
       { owed_match := ⟨ost, howed_l', hlen, hk1, hnd, ?_, ?_⟩
-        deferred_rows_sync := ?_, deferred_row_logged := ?_, deferred_tw_live := ?_,
+        deferred_rows_sync := ?_, deferred_row_logged := ?_, deferred_timers := ?_,
         deferred_owed_imp := hQ.deferred_owed_imp, deferred_mask_bits := hQ.deferred_mask_bits,
         deferred_at_far := hQ.deferred_at_far,
         reports_owed_sound := (fun h0 => by cases h0),
@@ -527,7 +527,7 @@ theorem finish_tw_reset
     · intro j r' hsl' hst' hdef'
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
       · exact absurd hrst.state hst'
-      · deferred_tw (hQ.deferred_tw_live j r' hsl0 hst' hdef')
+      · deferred_tw (hQ.deferred_timers j r' hsl0 hst' hdef')
     · intro j r' hsl'
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
       · rw [hrst.reports]
@@ -599,6 +599,7 @@ theorem finish_tw_reset
         rw [cleared]
         exact FlightSlotWf.of_cleared _ _ _ _ _ _,
       initial_none := hwf0.initial_none.of_frame hrst.send_iss (by rw [hrst.send_cold]) (by rw [hrst.send_max]),
+      deferred_first := by rw [hrst.retrans]; exact fun put => nomatch put,
       listener_empty := (fun h0 => by rw [hrst.state] at h0; cases h0) }
   -- `RowsInv`
   have hreop_no_data' : ∀ nm ∈ names (toHostLog l'), ∀ inc0 ∈ cs' nm,

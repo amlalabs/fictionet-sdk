@@ -324,7 +324,7 @@ theorem resolution_reports_queue
     owed_match := ?_
     deferred_rows_sync := ?_
     deferred_row_logged := ?_
-    deferred_tw_live := ?_
+    deferred_timers := ?_
     deferred_owed_imp := ?_
     deferred_mask_bits := ?_
     deferred_at_far := ?_
@@ -369,8 +369,8 @@ theorem resolution_reports_queue
     rcases fromNew held with ⟨here, same⟩ | ⟨_, otherHeld⟩
     · subst j
       subst r
-      exact queue.deferred_tw_live i row slot live bit
-    · exact queue.deferred_tw_live j r otherHeld live bit
+      exact (queue.deferred_timers i row slot live bit).frame rfl rfl rfl rfl id
+    · exact queue.deferred_timers j r otherHeld live bit
   · simpa only [mask, owedLen] using queue.deferred_owed_imp
   · simpa only [mask] using queue.deferred_mask_bits
   · simpa only [mask, time] using queue.deferred_at_far

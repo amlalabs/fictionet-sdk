@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.SynSentTimerStep
 import TcpLayer.Lemmas.Handshake.SynSent.FirstValues
 import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.ArriveSynSentUnsentCrossingTaken.Rest
 import TcpLayer.Lemmas.Handshake.ReplyWithheld
@@ -835,7 +836,8 @@ theorem arrive_synSent_unsent_crossing_taken
       (by show base.deferred_at = baseSeated.deferred_at; exact sb.deferred_at_eq.symm)
       (count.trans sb.count_eq.symm)
       (fun j ne => (other j ne).trans (sb.other_eq j ne).symm)
-      atRow genAfter endsAfter stateAfter (by rw [nowAfter]) deferredAfter
+      atRow genAfter endsAfter stateAfter (by rw [nowAfter])
+      (TcpEffect.arrive_syn_sent_timer arrival unaSeat).at_now deferredAfter
       reportsAfter adviceAfter rowClauses hrecStep
       (TcpLayerTopHandshakeSynSentCrossingRetry.crossing_retry noAck noRst synSet roomSeat positive
         shiftBound sb.state_eq arrival (sb.rows.slot_wf at_ rowSeat sb.slot).flight unaSeat

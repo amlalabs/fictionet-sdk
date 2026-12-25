@@ -614,7 +614,7 @@ theorem endNext_due (H : EndNextStep mem laws config key cookieKey deviceMtu s s
     · exact hDue.text_kept i r0 inc0 hact0
   · intro i r0 inc0 hact_i
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
-    · exact .of_state (by rcases H.next_state with h | h <;> rw [h] <;> nofun)
+    · exact H.resend_ready
     · exact (hDue.resend_kept i r0 inc0 hact0).mono hclk_le
   · intro i r0 inc0 hact_i hft_i hne_ss hpos heq
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩

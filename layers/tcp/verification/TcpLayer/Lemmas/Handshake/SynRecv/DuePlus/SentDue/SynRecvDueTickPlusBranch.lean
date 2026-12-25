@@ -410,7 +410,9 @@ theorem synRecv_due_tick_plus_branch
         obtain ⟨_, hframe, currentSlot, reportFlags, adviceFlags, step⟩ :=
           slot_step_backoff hinv hslot hmut hcs_last hbranch hrun0 hselectedTick
         have update := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row1) hmut
-        have goodSlot := slot_inv_backoff hinv hbranch hrun0 reportFlags adviceFlags step matchAfter
+        have goodSlot := slot_inv_backoff hinv hbranch
+          (fun _ far => hbranch.retransmit_due.2.ne (congrArg UScalar.val (holdRec.1.una_since_far hft (.inl hbranch.outstanding) far)))
+          hrun0 reportFlags adviceFlags step matchAfter
         obtain ⟨_, _, _, pending, _⟩ := hRel.host_queue.pending_reports_match
         obtain ⟨pendingAfter, reportsAfter⟩ := backoff_reports fields (pending slot row hslot)
         have facts : ∀ e ∈ es,
@@ -477,7 +479,8 @@ theorem synRecv_due_tick_plus_branch
             (stillReopen := fun _ => fields.reopen_eq)
             (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
             (way := TcpLayerTopTimersTickCloseLog.closeEvs_oneWay TcpLayerTopTimersTickRtoRmiLog.backoff_oneWay)
-            (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hstSr]; intro h0; cases h0))
+            (hdtw := fun _ _ _ _ le => ⟨fun _ => le.trans_lt (backoffRun.effects.later hRel.clock_inv.clock_lt_far),
+              .of_ne (by rw [hstSr]; intro h0; cases h0)⟩)
             hRel hslot update
             TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
             fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))

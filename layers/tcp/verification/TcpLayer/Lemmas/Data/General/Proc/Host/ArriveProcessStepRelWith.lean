@@ -27,7 +27,10 @@ import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Data.General.Proc.Host.ActiveRowIncOld
+import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
 import TcpLayer.Lemmas.Data.General.Proc.Row
+import TcpLayer.Lemmas.Data.General.Proc.Waited
+import TcpLayer.Lemmas.Late.Arrival
 import TcpLayer.Lemmas.Data.HostBurst.InternalConnEvFlatMapEmpty
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Data.RelOnTime
@@ -65,7 +68,8 @@ open TcpLayerArrive (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- `arrive_process_step_rel` with the witness facts of the grown log at `cs'`. -/
+/-- `arrive_process_step_rel` with the witness facts of the grown log at `cs'`. The clauses are of the row `row'`
+that the handling left; the slot holds it once what waits there has started to wait. -/
 theorem arrive_process_step_rel_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -126,21 +130,24 @@ theorem arrive_process_step_rel_with
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
+      ok (some (TcpEffect.waitedRow row')))
     -- The row after the arrival:
     (hgen : row'.generation = row.generation)
     (hends : row'.ends = row.ends)
     (hst'_cl : row'.state ≠ .Closed)
     (hst'_lis : row'.state ≠ .Listen)
-    (hnow' : row'.now.val ≤ s'.clock.val)
+    (hnow' : row'.now.val = s'.clock.val)
     (hdef' : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hrep_row : urg = none → row'.reports.pending = row.reports.pending ∧
       rowPendingReports row' = rowPendingReports row)
     (hurgent_row : ∀ n, urg = some n → TcpLayerTopDataGeneralGo.UrgentSet row.reports row'.reports n)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
-    (hdtw : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive s.deferred_at row')
+    (step : TcpEffect.TimerStep row' { row with now := row'.now })
+    (closing : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → TwLive s.deferred_at row')
+    (burst : ∃ es, entries inc'.log = entries inc.log ++ .received x m :: es ∧
+      ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e)
     (hok : ProcRowOk mem laws config key cookieKey deviceMtu s'
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc')
     (pawsKept : inc'.agreed.pawsEnabled = true)
@@ -161,6 +168,29 @@ theorem arrive_process_step_rel_with
     RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧ NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧
       DueInv deviceMtu mem laws s' cs' (l ++ es) := by
   intro r t es
+  replace hok := hok.waited hst'_cl
+  replace hs'_rep : _ = (_ || (TcpEffect.waitedRow row').reports.pending) := hs'_rep
+  replace hgen : (TcpEffect.waitedRow row').generation = _ := hgen
+  replace hends : (TcpEffect.waitedRow row').ends = _ := hends
+  replace hst'_cl : (TcpEffect.waitedRow row').state ≠ _ := hst'_cl
+  replace hst'_lis : (TcpEffect.waitedRow row').state ≠ _ := hst'_lis
+  replace hnow' : (TcpEffect.waitedRow row').now.val = _ := hnow'
+  replace hdef' : ((TcpEffect.waitedRow row').cold_mask.val &&& _) = _ := hdef'
+  replace hrep_row : _ → (TcpEffect.waitedRow row').reports.pending = _ ∧
+    rowPendingReports (TcpEffect.waitedRow row') = _ := hrep_row
+  replace hurgent_row : ∀ n, _ → TcpLayerTopDataGeneralGo.UrgentSet _ (TcpEffect.waitedRow row').reports n :=
+    hurgent_row
+  replace hadv_row : (TcpEffect.waitedRow row').retrans.negative_advice_owed = _ := hadv_row
+  have view : TcpEffect.timerView (TcpEffect.waitedRow row') = TcpEffect.timerView row' :=
+    congrArg (fun timer => { TcpEffect.timerView row' with timer := timer }) (TimersWaited.of_waited row').retransmit
+  replace step : TcpEffect.TimerStep (TcpEffect.waitedRow row') { row with now := (TcpEffect.waitedRow row').now } := by
+    unfold TcpEffect.TimerStep
+    rw [view]
+    exact step
+  replace closing : ((TcpEffect.waitedRow row').cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      TwLive s.deferred_at (TcpEffect.waitedRow row') :=
+    fun deferred => (closing deferred).frame rfl (TimersWaited.of_waited row').time_wait rfl
+  generalize TcpEffect.waitedRow row' = row' at *
   set nm := slotRecordId at_ row with hnm_def
   have hne_cl : row.state ≠ .Closed := by
     intro hc; rw [hc] at hft; exact hft
@@ -255,7 +285,7 @@ theorem arrive_process_step_rel_with
       case row_now_le =>
         intro i r0 hs0
         rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-        · subst i; subst r0; exact hnow'
+        · subst i; subst r0; exact hnow'.le
         · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [hs'_clk]; omega)
       case row_ecn_hold_clock =>
         intro i r0 hs0
@@ -272,6 +302,7 @@ theorem arrive_process_step_rel_with
     cases hs : row'.state <;> simp_all [HasFourTuple]
   have hrow_live : row.reset = conn.Reset.None := hRows.live_no_reset at_ row hslot hne_cl
   have hrow'_live : row'.reset = conn.Reset.None := hok.live_no_reset hst'_cl
+  have hwf' := hok.slot_wf.connected hst'_ft
   have hq' : HostQueueInv mem laws s' (l ++ es) := by
     obtain ⟨ost, host, hlen_ost, hrep_ost, hnodup_ab, hab_fwd, hab_bwd⟩ := hq_inv.owed_match
     obtain ⟨prs, hprs, hnodup_prs, hpend_iff, hprs_iff⟩ := hq_inv.pending_reports_match
@@ -306,8 +337,12 @@ theorem arrive_process_step_rel_with
       rw [hs'_da]
       rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
       · subst i; subst r0
-        exact hdtw hdef0
-      · exact hq_inv.deferred_tw_live i r0 hsi0 hne0 hdef0
+        have put := hdef'.symm.trans_ne hdef0
+        have before := hq_inv.put_off_le hclk hslot hne_cl put
+        exact (hq_inv.deferred_timers at_ row hslot hne_cl put).of_arrival step (closing hdef0)
+          (hRows.slot_wf at_ row hslot).deferred_first hwf'.rto_min (by rw [hnow', hs'_clk]; omega)
+          (before.trans_lt hclk.clock_lt_far) (hwf'.una_le_next.trans hwf'.next_le_max)
+      · exact hq_inv.deferred_timers i r0 hsi0 hne0 hdef0
     · intro hdo; rw [hs'_len]; exact hq_inv.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)
     · rw [hs'_dm]; exact hq_inv.deferred_mask_bits
     · intro hdm0; rw [hs'_da]; exact hq_inv.deferred_at_far (by rw [← hs'_dm]; exact hdm0)
@@ -877,7 +912,24 @@ theorem arrive_process_step_rel_with
       · exact hDue.text_kept i r0 inc0 hact0
     · intro i r0 inc0 hact_i
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
-      · subst i; subst r0; subst inc0; exact hok.resend_kept
+      · subst i; subst r0; subst inc0
+        obtain ⟨react, log, reacts⟩ := burst
+        have trace' := (hR'.1 nm hmatch'.in_names).2.2.2.2.2.2.2.2 inc' (by rw [hcs'_nm]; simp)
+        obtain ⟨_, -, -, trace'⟩ := trace'
+        have wf := (hRows.slot_wf at_ row hslot).connected hft
+        have max : row'.send.max = row.send.max := step.max
+        refine (hDue.resend_kept at_ row inc ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hmatch0⟩).of_arrival step
+          hok.resend_owed hft ((hclk.row_now_le at_ row hslot).trans (by rw [hnow', hs'_clk]; omega)) hwf'.rto_min log (fun _ member => ?_) (fun _ member => ?_) trace'.1 trace'.events_ok
+          fun moved flight => ?_
+        · obtain ⟨⟩ | ⟨_, again⟩ := member
+          rcases reacts _ again with h | h | h | h | h <;> simp at h
+        · obtain ⟨⟩ | ⟨_, again⟩ := member
+          obtain ⟨_, same⟩ := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj reacts _ again
+          cases same
+        · rw [(hmatch0.snd_sync hft (wf.iss_le_una.trans_lt flight)).2.1]
+          have room := wf.send_room.1
+          exact hmatch'.acked hst'_ft (hwf'.iss_le_una.trans (hwf'.una_le_next.trans hwf'.next_le_max)) moved
+            (hwf'.una_le_next.trans hwf'.next_le_max) (by rw [max]; omega)
       · exact (hDue.resend_kept i r0 inc0 hact0).mono (by rw [hs'_clk]; omega)
     · intro i r0 inc0 hact_i hft0 hnss hbuf heq
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩

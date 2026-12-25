@@ -244,7 +244,14 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         obtain rfl := (HostEv.conn.inj same).2
         dsimp only [tag, release] at impossible
         cases impossible)
-      (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [g1]; exact notTimeWait))
+      (hdtw := fun _ _ _ _ le => ⟨fun _ => by
+        have time := hRel.clock_inv.clock_lt_far
+        have notDue : ¬ (_ ≤ _ ∧ _ < _) := notDue
+        rw [hrow1, hr2eq]
+        change _ < deadline.val
+        rw [hdeadline]
+        change _ < min (row.retrans.retry_since.val + row.rtt.rto.val) _
+        omega, .of_ne (by rw [g1]; exact notTimeWait)⟩)
       hRel hslot hup raiseFlags_ro raiseFlags_ao g2 g3 g4 (Or.inl g5)
       (ne_closed_of_ft hft) (Or.inl g1)
       (fun _ hb => ⟨ne_closed_of_ft hft, by rw [← gbit]; exact hb⟩)

@@ -199,13 +199,17 @@ theorem slotInv_tick_calm
     by rw [g8], fun inc hm => rmi_tick_tail_of (hrmiI inc hm) (tick_ack_cases hack_s)⟩
 
 
-structure CalmTimeWaitFrame {B E : Type} (row row' : conn.Conn B E) : Prop where
+/-- What a calm tick keeps: the timers past a row that was put off, what the retransmission timer runs for, and the
+recorded handoff. -/
+structure CalmTimersFrame {B E : Type} (row row' : conn.Conn B E) : Prop where
+  retransmit : row'.timers.retransmit = row.timers.retransmit
+  send : row'.send = row.send
+  retrans : row'.retrans = row.retrans
   deadline : row'.timers.time_wait = row.timers.time_wait
   atFar : row'.tw_at_far = row.tw_at_far
   reopen : row'.reopen = row.reopen
 
-/-- A calm tick preserves the TIME-WAIT deadline and the recorded handoff. -/
-theorem tick_calm_tw_keep
+theorem tick_calm_timers_keep
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -215,7 +219,7 @@ theorem tick_calm_tw_keep
     (hnow : now = clk)
     (hcalm : TickCalm row now)
     (hrun : output.Conn.tick bR bM eR eM row now = ok row1) :
-    CalmTimeWaitFrame row row1 := by
+    CalmTimersFrame row row1 := by
   subst hnow
   have hfr := h.slot_wf.connected
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, a21, _, _, _,
@@ -246,7 +250,7 @@ theorem tick_calm_tw_keep
   swap
   · have heq := hearly ⟨hw, hcalm.timeWait⟩
     subst heq
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨hut, hfar, hka, hret⟩ := hcalm.timers hw
   obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hw, hcalm.timeWait, hcalm.orphan⟩
   obtain ⟨rI', hI'⟩ := idle_due_kept_of bR bM eR eM
@@ -276,7 +280,7 @@ theorem tick_calm_tw_keep
     rw [ite_eq_right_of_eq_false _ _ (eq_false noRto)] at hstep
     exact hstep
   subst hstep'
-  exact ⟨keptIdleFields.timers_time_wait, hfarI, keptIdleFields.reopen⟩
+  exact ⟨g15, keptIdleFields.send, keptIdleFields.retrans, keptIdleFields.timers_time_wait, hfarI, keptIdleFields.reopen⟩
 end
 
 #print axioms slotInv_tick_calm

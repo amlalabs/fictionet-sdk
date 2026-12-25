@@ -87,21 +87,24 @@ theorem arrive_process_step_rel
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
+      ok (some (TcpEffect.waitedRow row')))
     -- The row after the arrival:
     (hgen : row'.generation = row.generation)
     (hends : row'.ends = row.ends)
     (hst'_cl : row'.state ≠ .Closed)
     (hst'_lis : row'.state ≠ .Listen)
-    (hnow' : row'.now.val ≤ s'.clock.val)
+    (hnow' : row'.now.val = s'.clock.val)
     (hdef' : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hrep_row : urg = none → row'.reports.pending = row.reports.pending ∧
       rowPendingReports row' = rowPendingReports row)
     (hurgent_row : ∀ n, urg = some n → TcpLayerTopDataGeneralGo.UrgentSet row.reports row'.reports n)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
-    (hdtw : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive s.deferred_at row')
+    (step : TcpEffect.TimerStep row' { row with now := row'.now })
+    (closing : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → TwLive s.deferred_at row')
+    (burst : ∃ es, entries inc'.log = entries inc.log ++ .received x m :: es ∧
+      ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e)
     (hok : ProcRowOk mem laws config key cookieKey deviceMtu s'
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc')
     (pawsKept : inc'.agreed.pawsEnabled = true)
@@ -124,7 +127,7 @@ theorem arrive_process_step_rel
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb hrest hno_rep hurgent_events hcs'_nm
     hcs'_other hR' hcarried' hsyns' hack' hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
     hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hgen hends hst'_cl hst'_lis hnow' hdef'
-    hrep_row hurgent_row hadv_row hdtw hok pawsKept agreedKept takesFirst handoffIssued
+    hrep_row hurgent_row hadv_row step closing burst hok pawsKept agreedKept takesFirst handoffIssued
   exact ⟨hrel', hat, hot⟩
 
 #print axioms arrive_process_step_rel_with

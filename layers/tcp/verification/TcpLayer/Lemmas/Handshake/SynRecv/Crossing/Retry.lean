@@ -48,7 +48,7 @@ theorem crossing_retry {Bf Rn : Type}
     (fun _ old pos low high => by
       rw [crossingInc_entries, TcpLayerTopDataRfcRx.proj_snoc_received,
         outstanding_snoc_received_nonProcess _ _ _ unprocessed,
-        outstanding_agreed _ inc.agreed]
+        TcpLayerTopDataAgreedIndep.outstanding_agreed _ inc.agreed]
       exact old pos low high)
 
 end TcpLayerTopHandshakeSynRecvCrossingRetry

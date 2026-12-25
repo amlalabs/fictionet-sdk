@@ -558,7 +558,7 @@ theorem close_sync_invariants
       · rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, ha0⟩ | ⟨_, ha0⟩
         · refine .inl (TcpLayerTopFrameHostDue.changedDue_of_ready (.inl (by rw [hr1_eq']))
             (fun idx rx _ hrx hna hno => ?_) (fun t0 _ heo => ?_) (fun _ hlt => ?_) (fun _ => ?_)
-            fun _ => by rw [hr1_eq'])
+            (fun _ => ?_) fun _ => by rw [hr1_eq'])
           · rw [hinc1_proto] at hrx hna hno
             have hidx_lt : idx < inc.proto.length := by
               by_contra hge
@@ -599,6 +599,15 @@ theorem close_sync_invariants
                 rw [List.mem_singleton.mp added]
                 exact ((((hwfI.connected hft_r).una_since.trans hX.1).trans clocked).trans called))
               (now := hX.1) (persist := (congrArg UScalar.val htm_per).le)
+          · have kept := hdue.resend_kept nm.row r inc ha0
+            have answered := TcpLayerLetGo.answered_kept (inc := inc) hinc1_ent (by simp) fun y out => by
+              rwa [hinc1_proto, sndState_snoc_closeRequested] at out
+            rw [hr1_eq']
+            exact kept.of_frame (fun _ => .inl rfl) hle (state := fun _ => by assumption) (answered := answered)
+              (stamps := fun behind => ⟨fun _ => (behind.come hft_r).trans hX.1, fun flight runs => by
+                dsimp only [conn.Conn.timers] at runs ⊢
+                rw [htm_rto] at runs ⊢
+                exact behind.over flight runs⟩)
         · exact .inr ha0
       · rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
         · rw [hr1_eq']

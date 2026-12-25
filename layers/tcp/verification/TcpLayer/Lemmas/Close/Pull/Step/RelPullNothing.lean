@@ -322,8 +322,8 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           hq.deferred_rows_sync ⟨i, r, (hslotIff i r).mp hsl, hst, hcold⟩
         deferred_row_logged := fun i r hsl hst hcold =>
           hsub _ _ (hq.deferred_row_logged i r ((hslotIff i r).mp hsl) hst hcold)
-        deferred_tw_live := fun i r hsl hst hcold =>
-          (hq.deferred_tw_live i r ((hslotIff i r).mp hsl) hst hcold)
+        deferred_timers := fun i r hsl hst hcold =>
+          (hq.deferred_timers i r ((hslotIff i r).mp hsl) hst hcold)
         deferred_owed_imp := hq.deferred_owed_imp
         deferred_mask_bits := hq.deferred_mask_bits
         deferred_at_far := hq.deferred_at_far

@@ -283,7 +283,7 @@ theorem synSent_arrival_due_tick
         obtain ⟨out, _, _, _, currentSlot, kept, atNow, _, frame, onTime', cs', reads', rows',
           nb', due', _⟩ :=
           TcpLayerTopTimersTickRtoOk.tick_row_out_backoff hRel hR hRows hNB hDue hslot hmut hcs_last
-            hbranch hrun0 htick (hinputs.1 hbranch init inc hcs_last).1
+            hbranch (absurd hunaEq) hrun0 htick (hinputs.1 hbranch init inc hcs_last).1
             (hinputs.1 hbranch init inc hcs_last).2
         obtain ⟨_, _, _, _, _, _, cur', currentSlot', closedIff, _⟩ := out
         obtain rfl := (TcpLayerTopHandshakeSynSentDue.slot_row_eq currentSlot' currentSlot).symm

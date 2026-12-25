@@ -97,6 +97,7 @@ theorem slotInv_closed_user {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
           listener := fun state => absurd state notListen
           connected := fun four => absurd four no4
           flight := h.slot_wf.flight
+          deferred_first := h.slot_wf.deferred_first
           listener_empty := fun state => absurd state notListen }
       reopen_saved_sync := fun _ active => absurd active inactive
       rto_floor := fun _ active => absurd active inactive

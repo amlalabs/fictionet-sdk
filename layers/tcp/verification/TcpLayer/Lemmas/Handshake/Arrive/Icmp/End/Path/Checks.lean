@@ -304,7 +304,7 @@ theorem path_reduction_queue_to
   refine
     { owed_match := ?_
       deferred_rows_sync := ?_
-      deferred_row_logged := ?_, deferred_tw_live := ?_
+      deferred_row_logged := ?_, deferred_timers := ?_
       deferred_owed_imp := by rw [deferredMask, owedLen]; exact oldQueue.deferred_owed_imp
       deferred_mask_bits := by rw [deferredMask]; exact oldQueue.deferred_mask_bits
       deferred_at_far := by rw [deferredMask, deferredAt]; exact oldQueue.deferred_at_far
@@ -360,8 +360,8 @@ theorem path_reduction_queue_to
     rcases TcpLayerTopFrameHost.slot_after step j c slot with
       ⟨_, cRead⟩ | ⟨_, old⟩
     · rw [cRead, rowShape] at live deferred ⊢
-      exact oldQueue.deferred_tw_live at_ row hslot live deferred
-    · exact oldQueue.deferred_tw_live j c ((clockSlot j c).mp old) live deferred
+      exact (oldQueue.deferred_timers at_ row hslot live deferred).frame rfl rfl rfl
+    · exact oldQueue.deferred_timers j c ((clockSlot j c).mp old) live deferred
   · intro off j c slot
     have older := oldQueue.reports_owed_sound (finalReportsOff off)
     rcases TcpLayerTopFrameHost.slot_after step j c slot with
@@ -483,6 +483,8 @@ theorem path_reduction_due_checks
     (repliesRead : owedReplies next.agreed next.proto = owedReplies incPath.agreed incPath.proto)
     (sndRead : sndState next.agreed next.proto = sndState incPath.agreed incPath.proto)
     (dueAck : TcpLayerTopFrameHostDue.NoNewAck incPath next)
+    (answered : RetransmittedOnExpiry incPath.agreed (entries incPath.log) →
+      RetransmittedOnExpiry next.agreed (entries next.log))
     (waits : WindowWaits row next.agreed (entries next.log))
     (L' : List (CallsEv Msg) := clockLog ++ batch)
     (deferredLog : ∀ time n, CallsEv.deferred time n ∈ clockLog → CallsEv.deferred time n ∈ L' := by
@@ -490,7 +492,9 @@ theorem path_reduction_due_checks
     TcpLayerTopFrameHostDue.ChangedDue deviceMtu mem laws final csNext L' at_ row1 next := by
   subst rowShape
   exact TcpLayerTopFrameHostDue.changedDue_of_frame pathDue selectedPath (fun _ => oldActive) step.clk_le deferredLog
-    (fun _ => waits.of_frame (·.imp keepsOwes id)) repliesRead sndRead dueAck keepsOwes
+    (fun _ => waits.of_frame (·.imp keepsOwes id))
+    (fun _ => (pathDue.resend_kept at_ row incPath oldActive).of_frame (·.imp keepsOwes id) step.clk_le (answered := answered))
+    repliesRead sndRead dueAck keepsOwes
     (mss := (Nat.lt_or_ge sendMss.val row.agreed.send_mss.val).symm.imp_right lowered)
 
 theorem path_reduction_row_checks

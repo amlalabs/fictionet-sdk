@@ -65,6 +65,7 @@ import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Frame.SmssLeSendMss
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.PathMtu.SmssLeSendMss
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -677,11 +678,11 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact List.mem_append_left _ (hQ.deferred_row_logged at_ row hslot hne hcd)
         · exact List.mem_append_left _ (hQ.deferred_row_logged j rj hsj hne hcd)
-      deferred_tw_live := fun j rj hsj hne hcd => by
+      deferred_timers := fun j rj hsj hne hcd => by
         rw [hf_da]
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · deferred_tw (hQ.deferred_tw_live at_ row hslot hne hcd)
-        · deferred_tw (hQ.deferred_tw_live j rj hsj hne hcd)
+        · deferred_tw (hQ.deferred_timers at_ row hslot hne hcd)
+        · deferred_tw (hQ.deferred_timers j rj hsj hne hcd)
       deferred_owed_imp := fun hne => by rw [hf_ol]; exact hQ.deferred_owed_imp (by rwa [← hf_dm])
       deferred_mask_bits := by rw [hf_dm]; exact hQ.deferred_mask_bits
       deferred_at_far := fun hz => by rw [hf_da]; exact hQ.deferred_at_far (by rwa [← hf_dm])
@@ -825,6 +826,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ es) :=
     arrive_icmp_path_mtu_no_reduce_due (inc' := inc') hdue hslot hne_cl hinc_last hrm hf_clk
       hclk_le (fun old => how (.inl old)) (fun less => how (.inr less)) rfl hinc'_proto
+      (TcpLayerLetGo.answered_kept hinc'_ent (by simp) (by rw [hinc'_proto]; exact fun _ => id))
       (by
         rw [hinc'_ent]
         exact (hdue.window_waits at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).host hrows (hClk.row_now_le at_ row hslot)

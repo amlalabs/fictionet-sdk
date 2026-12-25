@@ -401,7 +401,7 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
           rw [hrowEq, hcdef, hc]; exact ctx.run.acceptedFacts.fin
         rw [h0] at hfin; cases hfin
       text_kept := .of_ready (Or.inl ctx.ack.owes)
-      resend_kept := .of_ready (Or.inl ctx.ack.owes)
+      resend_owed := .of_ready (Or.inl ctx.ack.owes)
       unsent_progress := fun _ _ hbuf => by
         have h0 : c'.send_buffer.len = 0#usize := by
           rw [hrowEq, hcdef, hc]; exact ctx.run.acceptedFacts.sendLen

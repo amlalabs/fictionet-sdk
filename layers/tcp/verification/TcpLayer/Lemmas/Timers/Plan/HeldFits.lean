@@ -209,10 +209,11 @@ theorem TextFits.new_tx (goes : TextFits iR iM eR eM row) {counted : Bool}
 
 private theorem cold_tx_clear {mask : U8} (clear : mask &&& TcpEffect.planNewColdMask = 0#u8) :
     mask &&& conn.COLD_TX = 0#u8 := by
-  have part : conn.COLD_TX = TcpEffect.planNewColdMask &&& conn.COLD_TX := by
+  have part : conn.COLD_TX.val = TcpEffect.planNewColdMask.val &&& conn.COLD_TX.val := by
     rw [TcpEffect.planNewColdMask_eq, conn.COLD_TX_eq]; decide
-  rw [part, ← UScalar.and_assoc, clear]
-  decide
+  refine UScalar.eq_of_val_eq ?_
+  rw [UScalar.val_and, part, ← Nat.land_assoc, ← UScalar.val_and, clear]
+  exact Nat.zero_and _
 
 theorem TextFits.new_ (goes : TextFits iR iM eR eM row)
     (run : output.Conn.plan_new iR iM eR eM row = ok .Held) : StampSpent row := by

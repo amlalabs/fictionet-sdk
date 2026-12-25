@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -215,7 +216,8 @@ theorem slotInv_after_idleRestart
           fun hl => by rw [hframe.state] at hl; exact (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four hl).elim,
           fun hft => ?_, by rw [hframe.eq]; exact hold.slot_wf.flight,
           by rw [hframe.eq]; exact hold.slot_wf.initial_none,
-          by rw [hframe.eq]; exact hold.slot_wf.listener_empty⟩
+          by rw [hframe.eq]; exact hold.slot_wf.listener_empty,
+          by rw [hframe.eq]; exact hold.slot_wf.deferred_first⟩
         · simpa only [TcpLayerSackInv.SackBoardInv, hframe.sacked, hframe.send] using w7
         · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
             a17, a18, a19, a20, a21, a22, a23, a24, a25, _, a27, a28, a29,
@@ -363,6 +365,7 @@ theorem slotInv_after_idleRestart
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         rw [hframe.eq]
         exact (hold.resend_kept inc ha_old).of_frame id
+          (answered := TcpLayerLetGo.answered_kept hlog' (by simp) (by rw [hagr', hproto']; exact fun _ => id))
       unsent_progress := fun inc0 ha hft hns hlen huna => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         simpa only [RowReadyOrDeferred, TcpLayerTopInv.QueuedOutputTimer,
@@ -534,7 +537,7 @@ theorem idleRestart_step
         have same := List.mem_singleton.mp member
         dsimp only [eIdle] at same
         cases same))
-      (hdtw := fun _ h _ _ => by rw [hframe.eq]; exact h) hRel hslot hup id id
+      (hdtw := fun _ h _ _ _ => by rw [hframe.eq]; exact h.frame rfl rfl rfl) hRel hslot hup id id
       hframe.generation hframe.ends hframe.bound (Or.inl hframe.reset) hlive (Or.inl hframe.state)
       (fun _ hd => ⟨hlive, by simpa only [hframe.cold_mask] using hd⟩)
       (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair [eIdle])

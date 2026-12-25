@@ -137,7 +137,8 @@ theorem arrive_reset_step_rel
     (hfin_none : row'.send.fin = conn.Fin.None := by first | rfl | assumption)
     (hiss_kept : row'.send.iss = row.send.iss := by first | rfl | assumption)
     (hmax_kept : row'.send.max = row.send.max := by first | rfl | assumption)
-    (hinitial_kept : row'.send_cold.iw_sent = row.send_cold.iw_sent := by first | rfl | assumption) :
+    (hinitial_kept : row'.send_cold.iw_sent = row.send_cold.iw_sent := by first | rfl | assumption)
+    (hfirst : row'.retrans.first_handoff = .None := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row

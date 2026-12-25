@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Data.General.Predicted.AckState
 import TcpLayer.Lemmas.Data.General.Predicted.AckStateSteps
+import TcpLayer.Lemmas.Data.Take.Predicted.AckStateWaited
 import TcpLayer.Lemmas.Data.Take.Predicted.Decode
 import TcpLayer.Lemmas.Data.Take.Predicted.Host
 import TcpLayer.Lemmas.Data.Take.Predicted.HostAckState
@@ -263,7 +264,7 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
       { row with now := if now1 > row.now then now1 else row.now } X seg bytes ack rep
       hrw.next_lo hrw.next_lim hrw.wnd hrw.iss_una hrw.send_shift hst0 hflg' hseqc hidl hsw hwinseg hpawsc htz
       hlu hack_lt hack_le hgen
-  have hres := TcpLayerTopDataGeneralPredictedAckState.arrive_open_general_ack_state _ _ _ _
+  obtain ⟨hack, hyfin, hyst, hres⟩ := TcpLayerTopDataGeneralPredictedAckState.arrive_open_general_ack_state _ _ _ _
     { row with now := if now1 > row.now then now1 else row.now } c1 z y w seg bytes ack off st
     hrw.next_lo hrw.next_lim hrw.wnd hrw.iss_una hrw.send_shift hst0 hflg' hseqc hidl hka hsw hwinseg hpawsc htz
     hlu hack_lt hack_le hopen hoff hz hy hw
@@ -277,10 +278,16 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
       exact Or.inl ⟨hgo, u, hu, rfl⟩
     · obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj (hgen.symm.trans hgen'))
       exact Or.inr ⟨⟨hdrop, rfl⟩, trivial⟩
+  have hstill := ack_state_waited hRows hslot0 (take_window_waited _ _ _ _ hy) hyfin hyst hw hack hlu hack_lt hack_le
+  have hwaited : TcpEffect.waitedRow X = X := by
+    rcases hX with ⟨-, u, -, rfl⟩ | ⟨⟨-, rfl⟩, -⟩
+    · exact owedAfter_waited (TcpLayerTopDataTakePredictedRow.tsAfter_waited hstill _) u
+    · exact waitedRow_still hstill rfl rfl rfl rfl rfl rfl
   have hrep : rep = .None := by
     rcases hres with ⟨_, _, _, hgen'⟩ | ⟨_, hgen'⟩ <;>
       exact (Prod.mk.inj (ok_inj (hgen.symm.trans hgen'))).1
   obtain ⟨harr, rows2, hsg', hcnt2, hrow2, hother2⟩ := hpost hrep
+  rw [hwaited] at hrow2
   obtain ⟨host, hhost⟩ : ∃ host : Tcp M Bf Rn Rw Ow,
       host = { ({ s1 with rows := back (some row) } : Tcp M Bf Rn Rw Ow) with
         rows := back2 (some X),

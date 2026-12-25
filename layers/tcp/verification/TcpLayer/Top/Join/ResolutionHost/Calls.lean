@@ -83,9 +83,7 @@ theorem rowsKept_host_send (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow
       obtain ⟨⟨_, c⟩, sent, run⟩ := Library.bind_ok_inv run
       have kept := TcpEffect.send_written_urgent_keeps_waiter sent
       simp only [uncurry_apply_pair] at run
-      split at run
-      · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        exact .of_write laws slot rfl (.of_waiter kept)
+      split at run <;>
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
         exact .of_write laws slot rfl (.of_waiter kept)

@@ -176,7 +176,7 @@ open TcpLayerTopHandshakeHostSpecs TcpLayerTopHandshakeConnOps TcpLayerTopHandsh
 open TcpLayerTopHandshakeHostLog TcpLayerTopHandshakeArriveDispatch TcpLayerTopHandshakeListenSynTrace
 open TcpLayerTopHandshakeArriveListenSyn
 open TcpLayerTopFrameHost TcpLayerTopFrameHostDue
-open TcpLayerTopCloseArriveTwListener (listener_dispatch ends_pair listener_row_reads OfferTimestampsRead)
+open TcpLayerTopCloseArriveTwListener (listener_dispatch ends_pair OfferTimestampsRead)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
@@ -245,7 +245,7 @@ theorem openData_classified_step_records
         reports_owed := final.reports.pending || s.reports_owed }
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final at_ = ok (some final) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final at_ = ok (some (TcpEffect.waitedRow final)) ∧
       (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       (final.state = .Closed ∨ (final.state ≠ .Closed ∧ final.state ≠ .Listen)) ∧
@@ -322,14 +322,14 @@ theorem openData_classified_step_records
   have hread0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row0) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   rw [hread0] at erow; obtain rfl := ok_inj erow
-  obtain ⟨ecount, eread⟩ := laws.rows.2.1 s.rows at_ row0 back emut final
-  let rows_final : Rw := back (some final)
+  obtain ⟨ecount, eread⟩ := laws.rows.2.1 s.rows at_ row0 back emut (TcpEffect.waitedRow final)
+  let rows_final : Rw := back (some (TcpEffect.waitedRow final))
   have hother' : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := fun j hj => by
-    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some final)) j = _
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some (TcpEffect.waitedRow final))) j = _
     rw [eread]; simp [hj]
-  have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final at_ = ok (some final) := by
-    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some final)) at_ = _
+  have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final at_ = ok (some (TcpEffect.waitedRow final)) := by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some (TcpEffect.waitedRow final))) at_ = _
     rw [eread]; simp
   let s' : Tcp M Bf Rn Rw Ow := { s with
     rows := rows_final
@@ -374,6 +374,10 @@ theorem openData_classified_step_records
       rw [hpos] at hp0; obtain rfl := ok_inj hp0
       rw [hpv]; exact (TcpLayerAcceptable.at_next _ _ env.next_lo hsq).mpr hseq'
     obtain ⟨cm, hc', hdef0, hsound⟩ := hat (UScalar.eq_of_val_eq hpos_v)
+    have idle : TcpEffect.waitedRow final = final := TcpEffect.waitedRow_idle (by subst hc'; rfl)
+      (TcpEffect.finUnsent_none final (by subst hc'; rfl))
+    have at_final := hat'
+    rw [idle] at at_final
     subst hc'
     let xR : Rx := openRx row0 now1.val (tcpOcts bytes.val) arv .reset false rs.queued none
     have hb_read : tcpReading.below (downs h) (.record b) =
@@ -396,7 +400,7 @@ theorem openData_classified_step_records
       ⟨hnd, rfl, (mem_held_tcbs_iff hR hRows inc.pair).mpr ⟨at_, row0, hslot, h4t0, hpair_eq⟩⟩
       hchallenge
       (fun net' hnet' => by rw [hnet_pair] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvR)
-      hclk_s' rfl rfl rfl rfl rfl rfl rfl rfl rfl ecount hother' hat'
+      hclk_s' rfl rfl rfl rfl rfl rfl rfl rfl rfl ecount hother' at_final
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row0.reset = false; rw [hnr0]; rfl)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hwf.challenge_le rfl rfl rfl
       hwf.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)

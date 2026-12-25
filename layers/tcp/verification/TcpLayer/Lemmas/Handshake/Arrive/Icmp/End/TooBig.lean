@@ -90,6 +90,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Armed
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Retry
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.PathMtu.SmssLeSendMss
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: arrive_icmp_too_big_records -/
 
@@ -687,7 +688,10 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       no_new_ack_after_path_reduction (reductionTailProto reported current) rfl
     have dueChecks :=
       path_reduction_due_checks step pathDue oldActive selectedPath
-        rowShape keepsOwes lowered repliesRead sndRead dueAck (by
+        rowShape keepsOwes lowered repliesRead sndRead dueAck
+        (TcpLayerLetGo.answered_kept entriesRead (by cases current <;> simp [suffix, congestionTail])
+          (by rw [sndRead]; exact fun _ => id))
+        (by
           rw [show entries next.log = _ from reductionTailEntries reported current, List.append_assoc]
           exact (pathDue.window_waits at_ row incPath oldActive).host pathRows.1
             (clockedRel.clock_inv.row_now_le at_ row selectedPath) oldActive

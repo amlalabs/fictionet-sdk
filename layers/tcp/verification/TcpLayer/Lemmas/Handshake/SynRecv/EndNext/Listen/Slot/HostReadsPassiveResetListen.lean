@@ -609,6 +609,7 @@ theorem listenRow_slotWf {mem : memory.Memory M Bf Rn Rw Ow}
       send_ring := ringWf_clear _ _ a2
       flight := FlightSlotWf.of_cleared _ _ _ _ _ _
       listener_empty := fun _ => rfl
+      deferred_first := fun put => nomatch put
       early_runs := TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl
       challenge_le := Nat.zero_le _
       closed := (fun h => by cases h)

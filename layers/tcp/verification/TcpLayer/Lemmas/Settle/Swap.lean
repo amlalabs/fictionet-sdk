@@ -152,9 +152,9 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
           rcases back i r hs with hs0 | hf
           · exact hq.deferred_row_logged i r hs0 hne hbit
           · exact absurd hf.state hne
-        deferred_tw_live := fun i r hs hne hbit => by
+        deferred_timers := fun i r hs hne hbit => by
           rcases back i r hs with hs0 | hf
-          · exact hq.deferred_tw_live i r hs0 hne hbit
+          · exact hq.deferred_timers i r hs0 hne hbit
           · exact absurd hf.state hne
         deferred_owed_imp := hq.deferred_owed_imp
         deferred_mask_bits := hq.deferred_mask_bits
@@ -208,7 +208,8 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
               (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.1),
               (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.2),
               by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_, facts.flight_wf.slot,
-              fun _ => facts.sending.2.2, fun listens => by rw [facts.state] at listens; cases listens⟩
+              fun _ => facts.sending.2.2, (fun listens => by rw [facts.state] at listens; cases listens),
+              fun put => by rw [facts.retrans] at put; simp [conn.RetransLimits.DEFAULT_eq] at put⟩
             · rw [facts.ack_delay]; decide
             · rw [facts.default_settings.1, facts.default_settings.2]
               (rewrite [conn.ChallengeLimit.DEFAULT_eq]; rewrite [conn.Settings.DEFAULT_eq]; rewrite [conn.DEFAULT_CHALLENGE_LIMIT_eq])

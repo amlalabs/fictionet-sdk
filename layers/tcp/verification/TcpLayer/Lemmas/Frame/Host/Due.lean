@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 /-! # `NotBeforeInv` and `DueInv` across a host step that changes one row slot
 
@@ -174,7 +175,7 @@ structure ChangedDue (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn R
     row'.ecn.timer_hold = false →
     RowReadyOrDeferred row' ∨ WindowShut row'.send
   text_kept : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → TextKept row'
-  resend_kept : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → ResendKept row' s'.clock
+  resend_kept : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → ResendKept row' inc2 s'.clock
   unsent_progress : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     HasFourTuple row'.state →
     row'.state ≠ .SynSent →
@@ -319,6 +320,7 @@ theorem changedDue_of_frame {l' : List (CallsEv Msg)} (due : DueInv deviceMtu me
     (clock : s.clock.val ≤ s'.clock.val) (calls : ∀ t nm, CallsEv.deferred t nm ∈ l → CallsEv.deferred t nm ∈ l')
     (waits : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
       WindowWaits row' inc2.agreed (entries inc2.log))
+    (resends : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → ResendKept row' inc2 s'.clock)
     (replies : owedReplies inc2.agreed inc2.proto = owedReplies inc.agreed inc.proto := by rfl)
     (sent : sndState inc2.agreed inc2.proto = sndState inc.agreed inc.proto := by rfl)
     (acks : NoNewAck inc inc2 := by exact .of_same rfl rfl)
@@ -395,8 +397,7 @@ theorem changedDue_of_frame {l' : List (CallsEv Msg)} (due : DueInv deviceMtu me
           (congrArg (·.una) send) (congrArg (·.max) send) (congrArg (·.taken) send) (congrArg (·.edge) send)
           (by rw [send]) buffer more stamps octets counted (hold.trans ·) (by rw [persist]) (state ▸ ·))
         fun now => .of_ready (.inl now)
-      resend_kept := fun active => (due.resend_kept at_ row inc (was active)).of_frame ready clock (state ▸ ·)
-        (congrArg (·.iss) send) (congrArg (·.una) send) (congrArg (·.next) send) (congrArg (·.max) send) since r2 count
+      resend_kept := resends
       unsent_progress := fun active four opened text same => by
         rw [state] at four opened
         rw [buffer] at text
@@ -419,6 +420,7 @@ theorem changedDue_of_ready {l' : List (CallsEv Msg)} (ready : RowReadyOrDeferre
     (flight : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row inc → row.send.una.val < row.send.max.val →
       row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row s'.clock ∨ row.state = .Listen)
     (waits : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row inc → WindowWaits row inc.agreed (entries inc.log))
+    (resends : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row inc → ResendKept row inc s'.clock)
     (reset : row.reset ≠ .None → row.owes = true) : ChangedDue deviceMtu mem laws s' cs' l' at_ row inc where
   owed_conn_replies := fun _ _ => .inl ready
   active_open_syn_due := fun _ _ _ => .inl ready
@@ -430,7 +432,7 @@ theorem changedDue_of_ready {l' : List (CallsEv Msg)} (ready : RowReadyOrDeferre
   fin_queued_progress := fun _ _ => .inl ready
   fin_queued_ready := fun _ _ _ _ _ => .inl ready
   text_kept := fun _ => .of_ready ready
-  resend_kept := fun _ => .of_ready ready
+  resend_kept := resends
   unsent_progress := fun _ _ _ _ _ => .inl ready
   pending_reset_tracked := reset
 
@@ -482,7 +484,8 @@ theorem due_after_rows {l' : List (CallsEv Msg)} (clock : s.clock.val ≤ s'.clo
     (reset : ∀ i row, SlotSome mem s' i row → row.reset ≠ .None → row.owes = true) :
     DueInv deviceMtu mem laws s' cs' l' :=
   due_of_changed (fun i row inc here => (active i row inc here).elim id fun was =>
-    changedDue_of_frame before was.1 (fun _ => was) clock calls fun _ => before.window_waits i row inc was) reset
+    changedDue_of_frame before was.1 (fun _ => was) clock calls (fun _ => before.window_waits i row inc was)
+      fun _ => (before.resend_kept i row inc was).mono clock) reset
 
 /-- `DueInv` after a step, from the clauses of the slots that changed. -/
 theorem due_after_slots {l' : List (CallsEv Msg)}
@@ -565,8 +568,8 @@ theorem changedNotBefore_now {n' : U64} {ow : Bool}
   timers_wake_eq := hNB.timers_wake_eq at_ row H.slot
 
 /-- `ChangedDue` for a row that changes only its clock `now` and `owes`, with `owes`
-only growing, when the record's owed replies and send state are unchanged and the
-new log adds no ACK obligation. -/
+only growing, when the record's owed replies and send state are unchanged, the
+new log adds no ACK obligation and no expiry. -/
 theorem changedDue_now_owes {n' : U64} {ow : Bool}
     (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row { row with now := n', owes := ow }
       init inc inc2)
@@ -574,10 +577,13 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     (how : row.owes = true → ow = true)
     (howed : owedReplies inc2.agreed inc2.proto = owedReplies inc.agreed inc.proto)
     (hsnd : sndState inc2.agreed inc2.proto = sndState inc.agreed inc.proto)
-    (hack : NoNewAck inc inc2)
+    (hack : NoNewAck inc inc2) (hnow : row.now.val ≤ n'.val) {es : List (Entry Msg)}
+    (log : entries inc2.log = entries inc.log ++ es) (quiet : ∀ t, .timerExpired t ∉ es)
     (waits : WindowWaits { row with now := n', owes := ow } inc2.agreed (entries inc2.log)) :
     ChangedDue deviceMtu mem laws s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 :=
   changedDue_of_frame hDue H.slot (fun here => active_before H here.2.1) H.clk_le (fun _ _ => List.mem_append_left _) (fun _ => waits)
+    (fun here => (hDue.resend_kept at_ row inc (active_before H here.2.1)).of_frame (ready_mono how) H.clk_le
+      (answered := TcpLayerLetGo.answered_kept log quiet fun _ out => hsnd ▸ out))
     howed hsnd hack how
 
 end

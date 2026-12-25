@@ -160,7 +160,8 @@ theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usiz
         (fun i r₁ inc ha => by
           obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
           exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hdue ha0.1 (fun _ => ha0) le_rfl (fun _ _ => id)
-            fun _ => (hdue.window_waits i r inc ha0).of_frame id))
+            (fun _ => (hdue.window_waits i r inc ha0).of_frame id)
+            fun _ => (hdue.resend_kept i r inc ha0).of_frame id))
         (fun i r₁ hs => by
           obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
           exact hdue.pending_reset_tracked i r hs0)
@@ -207,9 +208,9 @@ theorem tcpTopRel_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#us
         deferred_row_logged := fun i r₁ hs => by
           obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
           exact hRel.host_queue.deferred_row_logged i r hs0
-        deferred_tw_live := fun i r₁ hs => by
+        deferred_timers := fun i r₁ hs => by
           obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact hRel.host_queue.deferred_tw_live i r hs0
+          exact fun live bit => (hRel.host_queue.deferred_timers i r hs0 live bit).frame rfl rfl rfl
         deferred_owed_imp := hRel.host_queue.deferred_owed_imp
         deferred_mask_bits := hRel.host_queue.deferred_mask_bits
         deferred_at_far := hRel.host_queue.deferred_at_far

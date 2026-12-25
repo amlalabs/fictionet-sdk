@@ -15,6 +15,8 @@ import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Admitted
 import TcpLayer.Effect.Conn.V6Arrival
 import TcpLayer.Lemmas.Handshake.Cookie.Probe.Step
+import TcpLayer.Lemmas.Late.AnsweredKept
+import TcpLayer.Effect.Arrive.OpenTimerStep
 
 /-!
 # The seated cookie step, composed
@@ -329,6 +331,14 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
         rw [h'])
       (fun n hn => hreports ▸ hrepSome n hn)
       hok
+      (by
+        rw [TcpLayerCookieHost.openInc_entries, List.append_assoc]
+        refine TcpLayerLetGo.answered_of_start hclean.1 fun t member => ?_
+        obtain ⟨⟩ | ⟨_, ⟨⟩ | ⟨_, ⟨⟩ | ⟨_, again⟩⟩⟩ := member
+        rcases cookieEs_ackObs y.t optUrg cv _ again with h | h | h | h | h <;> simp at h)
+      ((TcpEffect.arrive_open_general_with_timer hrun fun _ => by
+          rw [hc, hseat]; exact rowFacts.una_iss).stamps.trans (by
+        rw [hc, hseat]; exact rowFacts.stamped))
   -- The host half.
   obtain ⟨hkept, hR', hAt, hOnTime⟩ :=
     TcpLayerCookieHost2.cookie_seat_host_and_ontime (s2 := final) (row' := c') (now := clock)

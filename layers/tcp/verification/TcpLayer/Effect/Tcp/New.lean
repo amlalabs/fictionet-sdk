@@ -48,6 +48,7 @@ abbrev Tcp.fresh (config : memory.Config) (rows : Rw) (owed : Ow) (key : Array S
     device_mtu := 0#u32
     deferred_mask := 0#u8
     deferred_at := seq.FAR
+    text_untimed := false
     clock := 0#u64
     flows := Array.repeat 256#usize (Array.repeat 4#usize FLOW_NONE)
     sizes := { receive_bytes := config.receive_bytes, send_bytes := config.send_bytes } }
@@ -139,6 +140,7 @@ theorem Tcp.new_eq
                   device_mtu := 0#u32,
                   deferred_mask := 0#u8,
                   deferred_at := seq.FAR,
+                  text_untimed := false,
                   clock := 0#u64,
                   flows := a1,
                   sizes :=

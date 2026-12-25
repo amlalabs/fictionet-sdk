@@ -43,7 +43,6 @@ open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerTopTimersProgress (offerTail offer_reset_facts offer_none_facts cycDist
   choose_len_loop1_eq_loop0 choose_len_facts)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
-open TcpLayerTopTimersTickTwLive (TwLive)
 
 set_option autoImplicit false
 
@@ -61,7 +60,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- **The walk.** The row `choose_len` prepares is live at `effNow s now`. -/
+/-- **The walk.** The timers of the row `choose_len` prepares lie past `effNow s now`. -/
 theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (now : U64) (o : Option Usize) (count ridx : Usize)
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
@@ -69,8 +68,9 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     (hprep : s1.prepared = Prepared.Row ridx) :
     s1.clock = effNow s now ∧
     ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
-      TwLive (effNow s now) c := by
+      TimersPast (effNow s now) c := by
   have hRows := laws.rows
+  have before := TcpLayerStepClock.effNow_lt_far s now rel.clock_inv.clock_lt_far
   simp only [TcpEffect.Tcp.choose_len_eq] at hcl
   rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
   by_cases hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true
@@ -110,7 +110,7 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         exact ⟨⟨_, _, relSt⟩, stepped_clock s now, fun hn => absurd hdm0 hn, by rw [hst_rows]; exact hcnt⟩
     obtain ⟨⟨l2, h2, rel2⟩, hs2_clk, hs2_da, hs2_cnt⟩ := hs2_fields
     have huv0 : ∀ at_, UnvisitedTw mem s2 (effNow s now) count at_ 0#usize :=
-      fun at_ j r hj _ hr => rowTw_of_rel rel2 (effNow s now) hs2_da j r (slotSome_of_count hs2_cnt hj hr)
+      fun at_ j r hj _ hr => rowTw_of_rel rel2 (effNow s now) (congrArg UScalar.val hs2_clk).le before hs2_da j r (slotSome_of_count hs2_cnt hj hr)
     by_cases how : s2.owed_len > 0#usize
     · simp only [how, ↓reduceIte, lift, bind_ok] at hcl
       by_cases hdo : ((s2.deferred_mask &&& DEFERRED_OWED) != 0#u8) = true
@@ -143,12 +143,11 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             apply UScalar.eq_of_val_eq; rw [effNow_val, hs2_clk]; omega
           have hcold' : Tcp.choose_rows_cold_loop mem s2 (TcpLayerStepClock.clockAt (effNow s now)) count at0
               0#usize = ok (some p, s3) := by
-            have hlt := TcpLayerStepClock.effNow_lt_far s now rel.clock_inv.clock_lt_far
             have hmax : U64.max = 18446744073709551615 := U64.max_eq
             have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
             rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]; exact hcold
           exact choose_rows_cold_loop_tw mem hRows (effNow s now) (runsLaw laws)
-            (TcpLayerStepClock.effNow_lt_far s now rel.clock_inv.clock_lt_far) count.val s2 s3 (effNow s now)
+            before count.val s2 s3 (effNow s now)
             count at0 0#usize (some p) (by simp) (fun h0 => hat0_lt (by omega)) heff2 (huv0 at0)
             (fun j r hj _ hr => TcpLayerTopTimersQuiet.quietRowWf_of_rel rel2 (slotSome_of_count hs2_cnt hj hr))
             hcold' p.1 p.2 rfl
@@ -166,9 +165,9 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
         have heff2 : effNow s2 now = effNow s now := by
           apply UScalar.eq_of_val_eq; rw [effNow_val, hs2_clk, effNow_val]; omega
-        exact choose_len_loop0_tw mem hRows (effNow s now) count.val s2 s1 now count at0 at0 o
+        exact choose_len_loop0_tw mem hRows (effNow s now) before count.val s2 s1 now count at0 at0 o
           hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) heff2
-          (fun j r hj _ hr => rowTw_of_rel rel2 (effNow s now) hs2_da j r (slotSome_of_count hs2_cnt hj hr))
+          (fun j r hj _ hr => rowTw_of_rel rel2 (effNow s now) (congrArg UScalar.val hs2_clk).le before hs2_da j r (slotSome_of_count hs2_cnt hj hr))
           hcl ridx hprep
       · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
         cases hprep
@@ -184,21 +183,21 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       obtain ⟨at0, hat0, hcl⟩ := bind_ok_inv hcl
       have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hat0
       rw [choose_len_loop1_eq_loop0 mem s now count at0 at0 hslt hslt] at hcl
-      exact choose_len_loop0_tw mem hRows (effNow s now) count.val s s1 now count at0 at0 o
+      exact choose_len_loop0_tw mem hRows (effNow s now) before count.val s s1 now count at0 at0 o
         hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) rfl
-        (fun j r hj _ hr => rowTw_of_rel rel (effNow s now) (fun hn => absurd hdm0 hn) j r
+        (fun j r hj _ hr => rowTw_of_rel rel (effNow s now) (TcpLayerStepClock.clock_le_effNow s now) before (fun hn => absurd hdm0 hn) j r
           (slotSome_of_count hcnt hj hr)) hcl ridx hprep
     · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
       cases hprep
 
-/-- **The prepared row is live in TIME-WAIT** at the prepared host's clock. -/
+/-- **The timers of the prepared row have not run out** at the prepared host's clock. -/
 theorem prepare_row_tw_live {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {at_ : Usize}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_) :
-    effNow s' now = s'.clock ∧ ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c := by
+    effNow s' now = s'.clock ∧ ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.TimersPast s'.clock c := by
   obtain ⟨_, _, hRows, _, _⟩ := rel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =

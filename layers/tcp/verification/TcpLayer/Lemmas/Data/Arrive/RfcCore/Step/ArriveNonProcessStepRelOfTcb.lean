@@ -78,7 +78,8 @@ theorem arrive_nonProcess_step_rel_of_tcb
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
+      ok (some (TcpEffect.waitedRow row')))
     -- Row-field preservation on `row'`:
     (hstate : row'.state = row.state)
     (hgen : row'.generation = row.generation)
@@ -188,10 +189,12 @@ theorem arrive_nonProcess_step_rel_of_tcb
       hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hstate hgen hends hbound
       (hsend.trans rfl) hrecv_f hsendBuf hrecvBuf hearly hsettings hrcold hscold hsacked hagreed
       hnagle hcc hretrans hut_ms hka_ms hka_owed hidle hprobes hprobe_ans hreports
-      htos hhop hopened hcong hkarn (by rw [htimers])
+      htos hhop hopened hcong hkarn
+      (by rw [(TimersWaited.of_waited row').others, htimers])
+      ((PersistWaited.of_waited row').frame (by rw [htimers]) rfl rfl rfl rfl rfl rfl)
       ((TcpLayerRowTimers.RowTimers.of_inv hNB hslot).kept hstate hsend hsettings hretrans hut_ms hka_ms
         hut_at hka_at hka_owed hidle hprobes hprobe_ans hopened htimers hrtt hka_from hlast_ka hout_since
-        hlast_heard hnow_ge hdef' howes_mono)
+        hlast_heard hnow_ge hdef' howes_mono).waited
       hreset htw_at_far hreopen hrtt hrtt_cfg hack_delay
       htx_base htx_max hka_from hlast_ka hout_since hlast_heard hoffer_ts hecn_en hhas_rxw hlast_rxw
       hecn_cwr hecn_red hecn_hold hchal hnow' hnow_ge hdef' hcold' howes_mono hack_mono hreply_owes

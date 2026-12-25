@@ -139,6 +139,7 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   rtt_config_eq : after.rtt_config = row.rtt_config
   close_report_eq : after.reports.close = row.reports.close
   syn_limit_eq : after.retrans.r2_syn_ms = row.retrans.r2_syn_ms
+  handoff_eq : after.retrans.first_handoff = row.retrans.first_handoff
   next_rtt_eq : after.next_rtt_config = row.next_rtt_config
   ack_delay_eq : after.ack_delay_ms = row.ack_delay_ms
   challenge_eq : after.challenge = row.challenge
@@ -148,6 +149,9 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   keep_alive_from_le : after.keep_alive_from.val ≤ now.val
   ts_offset_eq : after.send_cold.ts_offset = row.send_cold.ts_offset
   resend_none : after.resend = .No ∨ (after.resend = .First ∧ after.congestion.recovery = .None)
+  /-- A closed window takes one octet of the text that waits. -/
+  probe_first : row.send.una ≠ row.send.iss → row.send.window = 0#u64 →
+    after.resend = .First ∨ row.send_buffer.len = 0#usize
   rxt_una : after.send_cold.rxt = row.send.una
   counted_expiry : after.retrans.retransmissions = rtoExpiryCount row
   handoff_eq : after.retrans.first_handoff = row.retrans.first_handoff

@@ -178,12 +178,12 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row row' ends eff hpos hcl (hrows0.next_rtt_default at_ row hslot) href hoa
+  obtain ⟨-, -, -, -, -, -, stamped, -, -, -, -, -, active, -⟩ :=
+    TcpLayerTopHandshakeOpenMtu.open_active_mtu_records_fields
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      (bufLaw laws) row row' ends eff hpos hcl href hoa
   have hr'_noOffer : ¬ TsMay row' := by
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, active, -⟩ :=
-      TcpLayerTopHandshakeOpenMtu.open_active_mtu_records_fields
-        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        (bufLaw laws) row row' ends eff hpos hcl href hoa
     rintro (on | ⟨-, offer⟩)
     · rw [hr'_stamps_off] at on; cases on
     · simp only [TcpLayerUser.connSynTimestampOffer, conn.Conn.offer_timestamps, active, hr'_set]
@@ -588,7 +588,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                   have cleared := TcpLayerTopHandshakeOpenMtu.open_active_mtu_flight _ _ _ _ hoa
                   exact (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq cleared.1,
                 fun _ => (TcpLayerTopHandshakeOpenMtu.open_active_mtu_flight _ _ _ _ hoa).2,
-                fun h => by rw [hr'_st] at h; cases h⟩
+                (fun h => by rw [hr'_st] at h; cases h),
+                fun _ => by rw [hr'_una, hr'_max]⟩
               · refine ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
                   fun hpos => by rw [hr'_rbst]; exact hpos, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
               · refine ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,
@@ -717,7 +718,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
           active_open_syn_due := fun ha => by intro _ _; exact Or.inl (Or.inl hr'_owes)
           fin_queued_ready := fun ha hq => by rw [hr'_sfin] at hq; cases hq
           text_kept := fun ha => .of_ready (Or.inl hr'_owes)
-          resend_kept := fun ha => .of_ready (Or.inl hr'_owes)
+          resend_kept := fun _ => .of_idle (hr'_una.trans hr'_max.symm) (TcpLayerLetGo.answered_of_idle (by rw [hinc_proto]; rfl))
+            fun _ => by rw [stamped]; exact Nat.zero_le _
           ack_deadline_armed := fun idx rx ha hidx hna hno => by rw [hinc_proto] at hidx; cases hidx
           unacked_rto_armed := fun t0 ha heo => by rw [hinc_proto] at heo; cases heo
           unacked_retransmit_armed := fun ha hlt => by
@@ -804,11 +806,11 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact False.elim (hcd hr'_cd)
               · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged j rj hsj hne hcd)
-            deferred_tw_live := fun j rj hsj hne hcd => by
+            deferred_timers := fun j rj hsj hne hcd => by
               dsimp only [s']; rw [hi_da]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact False.elim (hcd hr'_cd)
-              · deferred_tw (hRel.host_queue.deferred_tw_live j rj hsj hne hcd)
+              · deferred_tw (hRel.host_queue.deferred_timers j rj hsj hne hcd)
             deferred_owed_imp := fun hne => by
               dsimp only [s'] at hne ⊢; rw [hi_ol]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hi_dm])
             deferred_mask_bits := by dsimp only [s']; rw [hi_dm]; exact hRel.host_queue.deferred_mask_bits

@@ -95,7 +95,7 @@ open TcpLayerTopHandshakeHostSpecs TcpLayerTopHandshakeConnOps TcpLayerTopHandsh
 open TcpLayerTopHandshakeHostLog TcpLayerTopHandshakeArriveDispatch TcpLayerTopHandshakeListenSynTrace
 open TcpLayerTopHandshakeArriveListenSyn
 open TcpLayerTopFrameHost TcpLayerTopFrameHostDue
-open TcpLayerTopCloseArriveTwListener (listener_dispatch ends_pair listener_row_reads OfferTimestampsRead)
+open TcpLayerTopCloseArriveTwListener (listener_dispatch ends_pair OfferTimestampsRead)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
@@ -160,7 +160,7 @@ theorem arrive_nonProcess_step_records
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
-      ok (some (owing row ak ow ch ece cm invAt)))
+      ok (some (TcpEffect.waitedRow (owing row ak ow ch ece cm invAt))))
     (hece_eq : ece = row.ecn.ece_owed)
     (hchal_le : ch.count.val ≤ row.settings.challenge_limit.val)
     (hchal_sync : ch = row.challenge ∨
@@ -172,7 +172,7 @@ theorem arrive_nonProcess_step_records
         (TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable row = true →
           ∀ (rb' : Usize) (k' : Std.Array U8 32#usize),
             challengeAnswered (tcpLocalConfigOf rb' deviceMtu k') inc.agreed inc.proto x = true))
-    (hnow' : row.now.val ≤ s'.clock.val)
+    (hnow' : row.now.val = s'.clock.val)
     (hdef' : (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hcold' : ColdMaskSound (owing row ak ow ch ece cm invAt))
     (howes_mono : row.owes = true → ow = true)
@@ -570,7 +570,11 @@ theorem arrive_nonProcess_step_records
       fin_queued_ready := fun hfin huna hlen hfree =>
         (hDue.fin_queued_ready at_ row inc hact0 hfin huna hlen hfree).imp_left hrow_rd_mono
       text_kept := (hDue.text_kept at_ row inc hact0).of_frame hrow_rd_mono
-      resend_kept := .of_state hne_st.2.2.2.1
+      resend_owed := ⟨fun state => absurd state hne_st.2.2.2.1, fun _ late =>
+        ((hDue.resend_kept at_ row inc hact0).expiry fun answered => late (TcpLayerLetGo.answered_kept hent_inc'
+          (fun _ member => by simp at member)
+          (fun _ out => by rwa [hproto_inc', sndState_snoc_nonProcess _ _ _ hne] at out) answered)).imp hrow_rd_mono
+          fun held => (held.frame rfl rfl rfl rfl).mono (by rw [hs'_clk]; omega)⟩
       unsent_progress := fun hft_i hne_ss hpos heq => by
         rcases hDue.unsent_progress at_ row inc hact0 hft_i hne_ss hpos heq with hrd | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)
@@ -587,7 +591,8 @@ theorem arrive_nonProcess_step_records
     (pawsKept := (hRows.paws_used.of_last hmatch0.in_names hcs_nm :))
     (agreedKept := fun _ => TcpLayerTopAgreedSameBase.same_refl _ _)
     (takesFirst := fun none_ => by rw [none_] at hpeer; cases hpeer)
-    (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne hne_st.2.1)
+    (step := by timer_row) (burst := ⟨[], hent_inc', fun _ h0 => nomatch h0⟩)
+    (closing := fun _ => TcpLayerTopInv.TwLive.of_ne hne_st.2.1)
     (handoffIssued := Or.inl hne_st.2.2.2.1)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb
     (fun _ he => by cases he) (fun _ _ he => by cases he) (fun _ h0 => by cases h0)
@@ -690,7 +695,8 @@ theorem arrive_reset_step_records
     (hfin_none : row'.send.fin = conn.Fin.None := by first | rfl | assumption)
     (hiss_kept : row'.send.iss = row.send.iss := by first | rfl | assumption)
     (hmax_kept : row'.send.max = row.send.max := by first | rfl | assumption)
-    (hinitial_kept : row'.send_cold.iw_sent = row.send_cold.iw_sent := by first | rfl | assumption) :
+    (hinitial_kept : row'.send_cold.iw_sent = row.send_cold.iw_sent := by first | rfl | assumption)
+    (hfirst : row'.retrans.first_handoff = .None := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row

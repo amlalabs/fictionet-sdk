@@ -88,7 +88,8 @@ theorem call_abort_r1_cold_and_slot_wf
     exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (htx_imp htx))),
       (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
   · intro cs' l'
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+      by rw [hr1_eq]; exact fun put => nomatch put⟩
     · rw [hr1_eq]; exact ringWf_clear hwfI.recv_ring
     · rw [hr1_eq]; exact ringWf_clear hwfI.send_ring
     · rw [hr1_eq]; exact hwfI.recv_storage
@@ -176,10 +177,10 @@ theorem call_abort_sends_host_queue
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · exact absurd hst1 hst
       · exact List.mem_append_left _ (hq.deferred_row_logged j r' hsl0 hst hcm)
-    deferred_tw_live := fun j r' hsl hst hcm => by
+    deferred_timers := fun j r' hsl hst hcm => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · exact absurd hst1 hst
-      · deferred_tw (hq.deferred_tw_live j r' hsl0 hst hcm)
+      · deferred_tw (hq.deferred_timers j r' hsl0 hst hcm)
     deferred_owed_imp := hq.deferred_owed_imp
     deferred_mask_bits := hq.deferred_mask_bits
     deferred_at_far := hq.deferred_at_far

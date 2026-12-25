@@ -378,6 +378,7 @@ theorem size_refusal_send_lowered_step
         (sizeNext_snd inc t limit.val current)
         (TcpLayerTopHandshakeArriveIcmpEnd.no_new_ack_after_path_reduction
           (sizeNext_proto inc t limit.val current) rfl)
+        (sizeNext_answered inc t limit.val current)
         (by
           rw [sizeNext_entries]
           exact (hDue.window_waits at_ row inc oldActive).host hRows (hci.row_now_le at_ row hslot) oldActive

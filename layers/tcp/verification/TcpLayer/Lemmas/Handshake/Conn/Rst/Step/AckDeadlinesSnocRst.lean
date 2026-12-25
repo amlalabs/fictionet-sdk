@@ -15,7 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
-import TcpLayer.Lemmas.Recoverable.Entry
+import TcpLayer.Lemmas.Recoverable.ConnLogs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -55,6 +55,12 @@ and SYN-RECEIVED keep different row fields in step with the log.
 def rstInc (inc : Inc Msg) (x : Rx) (m : RecvMore) (tx : Tx) (more : SendMore) : Inc Msg :=
   TcpLayerTopRecoverable.extendLast { inc with own := inc.own ++ [.entry (.received x m)] }
     (.entry (.sent tx more))
+
+theorem rstInc_entries (inc : Inc Msg) (x : Rx) (m : RecvMore) (tx : Tx) (more : SendMore) :
+    entries (rstInc inc x m tx more).log = entries inc.log ++ [.received x m, .sent tx more] := by
+  change entries (inc.carried ++ (inc.own ++ _ ++ _)) = entries (inc.carried ++ inc.own) ++ _
+  rw [List.append_assoc, ← List.append_assoc, TcpLayerTopRecoverable.entries_append]
+  rfl
 
 /-- The log with the unprocessed arrival and the reset meets the ACK deadlines
 the log before it met. -/

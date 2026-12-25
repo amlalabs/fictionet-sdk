@@ -197,7 +197,11 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
       fin_queued_progress := fun _ _ _ => Or.inl rd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl rd
       text_kept := fun _ _ => .of_ready rd
-      resend_kept := fun _ _ => .of_ready rd
+      resend_kept := fun inc ha => .of_idle rfl
+        ((h.resend_kept inc (hback inc ha)).answered (hUnaIss.trans hMaxIss.symm)) fun _ => by
+          dsimp only [conn.Conn.send_cold]
+          cases row.incarnation.send_cold.urgent_active <;>
+            exact ((h.resend_kept inc (hback inc ha)).stamps.come four).trans hNow
       unsent_progress := fun _ _ _ _ _ _ => Or.inl rd
       pending_reset_tracked := fun _ => hOwes
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
@@ -214,6 +218,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
           have none_ := h.slot_wf.initial_none (by rw [hMaxIss]; exact Nat.le_succ _)
           dsimp only [conn.Conn.send_cold] at none_ ⊢
           cases row.incarnation.send_cold.urgent_active <;> exact none_
+        deferred_first := fun _ => rfl
         closed := fun hc => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four hc).elim
         listener := fun hl => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four hl).elim
         connected := ?_ }
@@ -494,7 +499,12 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
       fin_queued_progress := fun _ _ _ => Or.inr (Or.inl unaLtMax)
       fin_queued_ready := fun _ _ _ hsame _ _ => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       text_kept := fun _ _ => .of_flight (fun hsame => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim)
-      resend_kept := fun _ _ => .of_blocked (blocked.frame rfl rfl rfl rfl)
+      resend_kept := fun inc ha =>
+        have held := Or.inr (blocked.frame rfl rfl rfl rfl)
+        have kept := h.resend_kept inc (hback inc ha)
+        .of_owed ⟨fun _ _ _ _ => held, fun _ _ => held⟩
+          (kept.back.imp_right fun back => ⟨back.next, back.out, back.rxt, back.stamps, back.probe⟩)
+          ⟨kept.stamps.come, kept.stamps.over⟩
       unsent_progress := fun _ _ _ _ _ hsame => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
