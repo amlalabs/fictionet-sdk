@@ -3,7 +3,8 @@ import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 /-! # The row of a connection with nothing in flight
 
 The log says that all sent is acknowledged. Then so does the row, and what the log has queued is what the row's
-buffer holds. With text queued, or with its FIN unsent, the row is not in TIME-WAIT. -/
+buffer holds. With text queued, or with its FIN unsent, the row is not in TIME-WAIT. After CLOSE, a FIN not sent is
+queued (`fin_queued`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -45,6 +46,15 @@ theorem all_acked (rows : RowsInv mem laws config key cookieKey deviceMtu s own 
   unfold queued
   rw [start, max_self] at split_
   omega
+
+theorem fin_queued (active : ActiveRowInc deviceMtu mem laws s own l i row inc) (four : HasFourTuple row.state)
+    (asked : (entries inc.log).any Entry.closeCall = true) (noFin : ourFinSeq inc.proto = none) :
+    row.send.fin = .Queued := by
+  have same := active.2.2.2
+  cases state : row.send.fin with
+  | None => exact absurd state ((same.fin_called_iff four).mpr asked)
+  | Queued => rfl
+  | Sent at_ => rw [(same.fin_sent_iff four).1 at_ state] at noFin; cases noFin
 
 theorem not_timeWait_of_text (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
       tcpEndpointConfig (toHostLog l) own (tcpCookieTags cookieKey))

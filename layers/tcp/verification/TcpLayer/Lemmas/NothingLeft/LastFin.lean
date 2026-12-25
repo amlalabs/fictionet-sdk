@@ -35,13 +35,8 @@ theorem fin_owed (rows : RowsInv mem laws config key cookieKey deviceMtu s own l
   have same := active.2.2.2
   obtain ⟨past, all, held⟩ := all_acked rows active four acked idle
   obtain ⟨-, una, -⟩ := same.snd_sync four (all ▸ past)
-  have fin : row.send.fin = .Queued := by
-    cases state : row.send.fin with
-    | None => exact absurd state ((same.fin_called_iff four).mpr asked)
-    | Queued => rfl
-    | Sent at_ => rw [(same.fin_sent_iff four).1 at_ state] at noFin; cases noFin
   have empty : row.send_buffer.len = 0#usize := UScalar.eq_of_val_eq (held.symm.trans noText)
-  refine (due.fin_queued_ready i row inc active fin all empty noHold).resolve_right fun shut => ?_
+  refine (due.fin_queued_ready i row inc active (fin_queued active four asked noFin) all empty noHold).resolve_right fun shut => ?_
   unfold peerAckWindow at seen
   obtain ⟨last, set_, is⟩ := Option.map_eq_some_iff.mp seen
   have wide : last.2.2 = window := congrArg Prod.snd is
