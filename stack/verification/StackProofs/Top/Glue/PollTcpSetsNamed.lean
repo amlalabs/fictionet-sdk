@@ -176,36 +176,33 @@ theorem ListenFreshRun.sets_kept (ready : TcpTableReady tcp ss.tcp) {endpoint op
     exact fun c mem => (List.mem_append.mp mem).elim
       ((tcpListenCalls_refused_set_nothing entries listen).kept listened c)
       ((tcpRemoveTcpCalls_set_nothing entries).kept removed c)
-  | optionsRefused add set =>
-    simp only [add, set, Std.bind_ok] at named
-    obtain ⟨_, first, named⟩ := Library.bind_ok_inv named
-    cases tcpSetOptionsCalls_added entries add set first
-    obtain ⟨_, removed, named⟩ := Library.bind_ok_inv named
-    cases Library.ok_inj named
-    exact (tcpRemoveTcpCalls_set_nothing entries).kept removed
 
 theorem tcp_accept_sets_kept (ready : TcpTableReady tcp ss.tcp) {listener kept : sockets.listener.Listening} {answer}
     (minted : ∀ h, listener.row = some h → h.tag ≠ 0#u64)
     (run : sockets.listener.SocketSet.accept tcp udp ss listener = ok (answer, after, kept))
     (named : tcpAcceptCalls tcp udp ss listener = ok calls) : SetsKept tcp calls after.tcp := by
   cases accept_run run with
-  | unarmed row arm | unarmedRefused row arm =>
-    simp only [tcpAcceptCalls, row] at named
+  | port zero | hopLimit _ zero =>
+    simp only [tcpAcceptCalls, zero, true_or, or_true, ↓reduceIte] at named
+    cases Library.ok_inj named
+    exact List.forall_mem_nil _
+  | unarmed row arm usable =>
+    simp only [tcpAcceptCalls, usable.1, usable.2, or_self, row, ↓reduceIte] at named
     exact arm.sets_kept entries ready named
-  | handover row status state closed arm =>
-    exact arm.sets_kept entries ready ((tcpAcceptCalls_handover row status state closed).symm.trans named)
+  | handover row status state closed arm usable =>
+    exact arm.sets_kept entries ready ((tcpAcceptCalls_handover row status state closed usable).symm.trans named)
   | stale row status =>
-    simp only [tcpAcceptCalls, row, status, Std.bind_ok] at named
+    simp only [tcpAcceptCalls, row, status, Std.bind_ok, ite_self] at named
     cases Library.ok_inj named
     exact List.forall_mem_nil _
   | pending row status state =>
     rcases state with state | state <;>
-    · simp only [tcpAcceptCalls, row, status, Std.bind_ok, state, tcpAcceptWay] at named
+    · simp only [tcpAcceptCalls, row, status, Std.bind_ok, state, tcpAcceptWay, ite_self] at named
       cases Library.ok_inj named
       exact List.forall_mem_nil _
-  | relisten row status closed nothing listen | relistenRefused row status closed nothing listen =>
-    simp only [tcpAcceptCalls, row, status, Std.bind_ok, closed, tcpAcceptWay, nothing, ↓reduceIte] at named
-    exact tcp_listen_sets_kept entries ready.entries (minted _ row) listen named
+  | relisten row status closed nothing listen usable | relistenRefused row status closed nothing listen _ usable =>
+    exact tcp_listen_sets_kept entries ready.entries (minted _ row) listen
+      ((tcpAcceptCalls_relisten row status closed nothing usable).symm.trans named)
 
 end
 

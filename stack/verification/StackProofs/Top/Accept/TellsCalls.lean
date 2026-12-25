@@ -245,18 +245,12 @@ theorem tellsCall_accept_unknown {handle : sockets.TcpHandle} {listener : socket
   tellsCall_no_call (accept_unknown_no_call held status ran) fun r' step program =>
     ⟨_, tellsTcp_accept_unknown program held status r' step⟩
 
-theorem tellsCall_accept_port {handle : sockets.TcpHandle} {listener : sockets.listener.Listening}
-    {named : ∀ h, listener.row = some h → h.tag ≠ 0#u64}
-    {next : p.Sockets} {st : sockets.tcp.TcpStatus} {place : Usize}
-    (zero : listener.«local».port = 0#u16) (held : listener.row = some handle)
-    (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Ok st)) (closed : st.state =
-    .Closed)
-    (nothing : sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets handle = ok true)
-    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))
+theorem tellsCall_accept_port {listener : sockets.listener.Listening}
+    {named : ∀ h, listener.row = some h → h.tag ≠ 0#u64} {next : p.Sockets} (zero : listener.«local».port = 0#u16)
     (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener =
       ok (.Err .Unaddressable, next, listener)) :
     TellsCall o s (PublicCall.accept (p := p) (before := before) listener named _ next _ ran) :=
-  tellsCall_no_call (accept_port_no_call zero held status closed nothing row ran) fun r' step _ =>
+  tellsCall_no_call (accept_unusable_no_call (.inl zero) ran) fun r' step _ =>
     ⟨_, tellsTcp_accept_port zero r' step⟩
 
 theorem tellsCall_close_unknown {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {next : p.TcpTable}

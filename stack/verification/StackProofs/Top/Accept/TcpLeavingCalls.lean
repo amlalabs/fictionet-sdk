@@ -146,17 +146,15 @@ theorem _root_.StackGlue.Poll.TcpLeavingKept.listen_fresh (kept : TcpLeavingKept
     TcpLeavingKept tcp after.tcp := by
   cases arm with
   | full add => exact kept.add_tcp tcpEntries add
-  | @listening _ _ ts _ add set listen =>
+  | @listening _ _ ts _ _ add set listen =>
     have added := kept.add_tcp tcpEntries add
     have marks := ((set_options_leaves (.refl _)).of_run set).marks.trans ((listen_leaves (.refl _)).of_run listen).marks
     have same := (tcp_set_options_kept tcpEntries set).kept.trans (tcp_listen_kept tcpEntries listen).kept
     exact added.step (fun _ => leaving_of_meta tcpEntries same.entries) marks.2.2 marks.2.1
       fun off => nomatch (listen_touches listen).symm.trans off
-  | listenRefused add set listen _ remove =>
+  | listenRefused add set listen remove =>
     have same := (tcp_set_options_kept tcpEntries set).kept.trans (tcp_listen_kept tcpEntries listen).kept
     exact .remove_added tcpEntries add same.entries remove
-  | optionsRefused add set _ remove =>
-    exact .remove_added tcpEntries add (tcp_set_options_kept tcpEntries set).kept.entries remove
 
 theorem _root_.StackGlue.Poll.TcpLeavingKept.accept (kept : TcpLeavingKept tcp before.tcp)
     (ready : TcpTableReady tcp before.tcp) (seated : TcpSeated tcp before.tcp) (laws : TcpStorageLaws Mem)
@@ -164,8 +162,8 @@ theorem _root_.StackGlue.Poll.TcpLeavingKept.accept (kept : TcpLeavingKept tcp b
     (run : sockets.listener.SocketSet.accept tcp udp before listener = ok (answer, after, left)) :
     TcpLeavingKept tcp after.tcp := by
   cases accept_run run with
-  | unarmed _ arm | unarmedRefused _ arm | handover _ _ _ _ arm => exact kept.listen_fresh tcpEntries arm
-  | stale | pending => exact kept
+  | unarmed _ arm | handover _ _ _ _ arm => exact kept.listen_fresh tcpEntries arm
+  | port | hopLimit | stale | pending => exact kept
   | relisten row _ _ _ listen | relistenRefused row _ _ _ listen _ =>
     exact kept.call seated ready.entries (minted _ row) tcpEntries (tcp_listen_kept tcpEntries listen)
       ((listen_leaves (.refl _)).of_run listen).marks fun _ other => tcpSockets_listen_other laws tcpEntries other listen
