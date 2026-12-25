@@ -52,7 +52,7 @@ private theorem HeldAt.unread
       (g4 := h.groups4) (g6 := h.groups6) decode ipsec formed
     refine ⟨_, into.silent reads decode posed (fun header read => .inl (ipsec header read)) frees,
       held.silent at_ clock aged packet.completes to_ (fun _ _ accepted => ?_) (fun position fragment => ?_)
-        ((quiet_error6 decode ipsec posed).imp_right fun ⟨e, _, stops, allowed⟩ => ⟨e, stops, allowed _⟩)⟩
+        ((quiet_error6 decode ipsec posed).imp_right fun ⟨e, _, stops, allowed, known⟩ => ⟨e, stops, allowed _, known⟩)⟩
     · exact (unread accepted.1).1 _ _ (accepted6_taking.mp accepted).2.2
     · obtain ⟨formed, _, ⟨field, walk⟩, _⟩ := fragment
       rw [walkFrom_taking] at walk
