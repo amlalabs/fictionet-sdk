@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Late.ByClock
-import TcpLayer.Lemmas.Late.Connection
+import TcpLayer.Top.Calls.OpenNow
 import TcpLayer.Top.Calls.Relation
 
 /-! # No reading of the log is ahead of the host's clock
