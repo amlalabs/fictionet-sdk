@@ -375,8 +375,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
       obtain ⟨r', hrel_post⟩ := reasm_release_spec (ipMem R MB) hhd.rCfg s'.reasm
         (q1.reasm.filter (fun e => decide (e.1 ≠ hhd.k))) hhd.idx hhd.k hhd.heldInv
       have hinvRel := hhd.invAfterRelease r' hrel_post.inv hrel_post.count_eq hrel_post.data_max_eq hrel_post.holding_count
-      have howedRel : ∀ f ∈ qRel.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 := fun f hf => by
-        rw [← hmtu0]; exact hinvRel.owedWire f hf
+      have howedRel : ∀ f ∈ qRel.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 := hinvRel.owedFits hmtu0
       have hAtEvD : r.At t [evD] := fun x hx tx htx => by
         have hxe := List.mem_singleton.mp hx; rw [hxe] at htx; change ipEvolvedTime c₀ evD = some tx at htx
         rcases htmC with htn | hts

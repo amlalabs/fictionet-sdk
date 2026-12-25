@@ -64,21 +64,22 @@ theorem ip_ready_header_least_length {host : _} {rq : IpSend U32 Unit} {hd : lay
         cases pick with
         | lookup _ _ lookup => cases lookup with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
 
-private theorem send_of_with_length {net : fictionet_proto_tcp.segment.Network} {len : Usize} {tos : U8}
+private theorem send_of_with_request {net : fictionet_proto_tcp.segment.Network} {len : Usize} {tos : U8}
     {hop : Option U8} {request : IpSend U32 Unit}
     (sent : fictionet_layer_tcp.send_of_with net len tos hop = ok request) :
-    fictionet_interface_datagrams.length len = ok request.payload := by
+    fictionet_interface_datagrams.length len = ok request.payload ∧ request.protocol = fictionet_layer_tcp.PROTOCOL := by
   rw [TcpEffect.send_of_with_eq] at sent
   obtain ⟨⟨_, _⟩, _, sent⟩ := Library.bind_ok_inv sent
   obtain ⟨_, length, sent⟩ := Library.bind_ok_inv sent
   cases Library.ok_inj sent
-  exact length
+  exact ⟨length, rfl⟩
 
-/-- TCP's request carries the native length of what it prepared. -/
-private theorem tcp_unit_length {mem : fictionet_layer_tcp.memory.Memory T B G C O}
+/-- TCP's request carries the native length of what it prepared, and TCP's number. -/
+theorem tcp_unit_request {mem : fictionet_layer_tcp.memory.Memory T B G C O}
     {host next : fictionet_layer_tcp.Tcp T B G C O} {now : U64} {unit : layer.Header (IpSend U32 Unit)}
     (prepared : (tcpLayer mem).prepare host now = ok (some unit, next)) :
-    fictionet_interface_datagrams.length unit.len = ok unit.requested.payload := by
+    fictionet_interface_datagrams.length unit.len = ok unit.requested.payload ∧
+      unit.requested.protocol = fictionet_layer_tcp.PROTOCOL := by
   change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     mem host now = _ at prepared
   rw [TcpEffect.Tcp.layer_prepare_eq] at prepared
@@ -97,7 +98,7 @@ private theorem tcp_unit_length {mem : fictionet_layer_tcp.memory.Memory T B G C
       obtain ⟨_, sent, prepared⟩ := Library.bind_ok_inv prepared
       cases Option.some.inj (Library.ok_pair_inj prepared).1
       rw [TcpEffect.send_of_owed_eq] at sent
-      exact send_of_with_length sent
+      exact send_of_with_request sent
     | Row index =>
       rw [selection] at prepared
       obtain ⟨row, _, prepared⟩ := Library.bind_ok_inv prepared
@@ -108,7 +109,7 @@ private theorem tcp_unit_length {mem : fictionet_layer_tcp.memory.Memory T B G C
         obtain ⟨⟨_, ⟨_, _⟩⟩, _, prepared⟩ := Library.bind_ok_inv prepared
         obtain ⟨_, sent, prepared⟩ := Library.bind_ok_inv prepared
         cases Option.some.inj (Library.ok_pair_inj prepared).1
-        exact send_of_with_length sent
+        exact send_of_with_request sent
 
 /-- TCP's request names exactly the length it prepared. -/
 theorem tcp_unit_payload_of_ready {mem : fictionet_layer_tcp.memory.Memory T B G C O}
@@ -117,7 +118,7 @@ theorem tcp_unit_payload_of_ready {mem : fictionet_layer_tcp.memory.Memory T B G
     (prepared : (tcpLayer mem).prepare host now = ok (some unit, next))
     (ready : Host.header_for (ipMem R MB) ip.host unit.requested = ok (.Now hd)) :
     unit.requested.payload.val = unit.len.val := by
-  have length := tcp_unit_length prepared
+  have length := (tcp_unit_request prepared).1
   have least := ip_ready_header_least_length ready
   obtain ⟨_, _, bytes⟩ := IpLayerPads.header_shape (ipMem R MB) ip _ _ ready
   have cap : hd.requested.bytes.val ≤ 4294967295 := by scalar_tac

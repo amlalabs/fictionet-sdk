@@ -42,7 +42,7 @@ theorem IpNativeUnifiedRel.finishes_of_recoverable {s : StackDriven.IpState R MB
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   exact ipNativeRouted_finishes_of_recoverable atSt.runsInit
     (fun k r inside _ => atSt.inv.shadowRouted.sound k r inside) atSt.inv.shadowRouted.heldNone
-    (fun f inside => by rw [← atSt.mtu_eq_base]; exact atSt.inv.shadowRouted.owedWire f inside) can
+    (atSt.inv.shadowRouted.owedFits atSt.mtu_eq_base) can
 
 #print axioms ipNativeRouted_finishes_of_recoverable
 #print axioms IpNativeUnifiedRel.finishes_of_recoverable

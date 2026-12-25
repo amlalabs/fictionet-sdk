@@ -241,13 +241,14 @@ theorem BarePlan.produced {plan : tx.IpPlan} (planned : BarePlan s plan unit hea
     (roomIs : room.val = write.grantBuf.val.take plan.hdr_len.val ++ body.val)
     (one : ipCallsWriting calls = [⟨.wrap plan.request room written, s.last_now, s.ip, s'.ip⟩])
     (ran : (ipTakes R MB).LayerInst.wrap s.ip s.last_now plan.request room = ok (s'.ip, written))
-    (frame : write.emitted.val = written.val) :
+    (long : written.length = plan.total.val) (frame : write.emitted.val = written.val) :
     TurnProduced true s s' now calls prepared writer .Sent [.wrote now (publicWriteOf true write)] := by
   have whole : plan.total.val ≤ write.grantBuf.val.length := fits
   have total := planned.total
   have headLen : plan.hdr_len.val = head.len.val := congrArg UScalar.val planned.headLen
   rw [planned.request] at one ran
-  refine .wrap asked planned.header ?_ ?_ wrote one ran (unit_of planned.header roomIs ?_) (frame ▸ .bare)
+  refine .wrap asked planned.header ?_ ?_ wrote ((ip_wrap_length ran).symm.trans (long.trans total)) one ran
+    (unit_of planned.header roomIs ?_) (frame ▸ .bare)
   · rw [used, total, headLen]; simp [linkRoom]
   · rw [Slice.length, used, List.length_drop, List.length_take]; omega
   · rw [List.length_take]; omega
@@ -274,9 +275,12 @@ theorem EthernetPlan.produced {plan : tx.EthPlan} {link : StackDriven.LinkState}
     rw [frame, Machines.Calls.pad, wireLen, planned.frame]
     congr 2
     omega
-  refine .wrap asked planned.header ?_ ?_ wrote one ran (unit_of planned.header roomIs ?_) ?_
+  refine .wrap asked planned.header ?_ ?_ wrote ?_ one ran (unit_of planned.header roomIs ?_) ?_
   · rw [used, total, headLen]; simp [linkRoom]
   · rw [Slice.length, used, List.length_drop, List.length_take]; omega
+  · have long := (congrArg List.length wireIs).symm.trans (wireLen.trans total)
+    simp only [List.length_append, headLen, fourteen] at long
+    exact (ip_wrap_length ran).symm.trans (by change written.val.length = _; scalar_tac)
   · rw [List.length_drop, List.length_take]; omega
   · rw [padded, wireIs]; exact .ethernet planned.resolved
 

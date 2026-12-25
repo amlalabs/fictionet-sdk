@@ -18,8 +18,6 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
-theorem messages (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    sends step.call = true → MessagesAnswered s g step := sorry
 
 theorem stations (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     StationsRight s g step := sorry

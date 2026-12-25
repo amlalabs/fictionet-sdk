@@ -33,6 +33,14 @@ theorem IpCallsRan.trans {a b : List (IpCallAt R MB)} {ip middle after : StackEf
   | none => exact then_
   | call ran _ ih => exact .call ran (ih then_)
 
+theorem IpCallsRan.split {a b : List (IpCallAt R MB)} {ip after : StackEffect.StackIp R MB} (ran : IpCallsRan (a ++ b) ip after) :
+    ∃ middle, IpCallsRan a ip middle ∧ IpCallsRan b middle after := by
+  induction a generalizing ip with
+  | nil => exact ⟨ip, .none _, ran⟩
+  | cons _ _ ih =>
+    cases ran with
+    | call one rest => exact have ⟨middle, first, second⟩ := ih rest; ⟨middle, .call one first, second⟩
+
 /-- The owed messages the calls sent: for each `emit` the message its ring offered, as written,
 with IP's clock after it. No other call sends one. -/
 def ipCallsSent (calls : List (IpCallAt R MB)) : List (Nat × StackBoundary.Frame) :=

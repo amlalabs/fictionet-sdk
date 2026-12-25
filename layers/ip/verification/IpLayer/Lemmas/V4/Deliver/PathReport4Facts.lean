@@ -85,7 +85,7 @@ theorem match_cast_not : ∀ (c : v4.Cast4), c ≠ .Not →
   | .Not, h => absurd rfl h
   | .Acquiring, _ => rfl
 
-private theorem be32_from_octets (w : List UInt8) (i : Nat) (a b c d : U8)
+theorem be32_from_octets (w : List UInt8) (i : Nat) (a b c d : U8)
     (ha : byteAt w i = a.val) (hb : byteAt w (i + 1) = b.val)
     (hc : byteAt w (i + 2) = c.val) (hd : byteAt w (i + 3) = d.val) :
     (core.num.U32.from_be_bytes (Array.make 4#usize [a, b, c, d])).val = be32 w i := by

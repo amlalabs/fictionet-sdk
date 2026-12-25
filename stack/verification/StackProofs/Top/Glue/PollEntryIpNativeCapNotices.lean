@@ -139,7 +139,7 @@ private theorem ipNativeCapEvolvedAt_reconfig6_arrives
     now_eq := by rw [hnow3, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
     aged := by show q1.aged = s3.host.now.val; rw [haged1, hnow3]; exact atSt.aged }⟩,
     hAt, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.shadowInv.sound k r hm) hRunInit'
-      hinv3.shadowInv.heldNone (fun f hf => by rw [← hMtu']; exact hinv3.shadowInv.owedWire f hf) hAt,
+      hinv3.shadowInv.heldNone (hinv3.shadowInv.owedFits hMtu') hAt,
     ⟨(fun h => by cases h), (fun _ h => by cases h)⟩⟩⟩
 
 /-- **Link parameters (`ToIp.Parameters p_`) with ZERO `SixFitBounds`**:
@@ -201,7 +201,7 @@ theorem ipNativeCapEvolvedRel_notice_parameters
         now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
         aged := by show st.q.aged = s'.host.now.val; rw [hnow']; exact atSt.aged }⟩,
       hAt, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.shadowInv.sound k r hm) hRunInit'
-        hinv'.shadowInv.heldNone (fun f hf => by rw [← hMtuBase]; exact hinv'.shadowInv.owedWire f hf) hAt,
+        hinv'.shadowInv.heldNone (hinv'.shadowInv.owedFits hMtuBase) hAt,
       ⟨(fun h => by cases h), (fun _ h => by cases h)⟩⟩⟩
   · have hne : s.host.six.router ≠ p_.router := by rw [← hsix1]; exact hsame
     let six1 : Configured6 := { host.six with router := p_.router }
@@ -275,7 +275,7 @@ private theorem ipNativeCapEvolvedAt_address_unchanged
       now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
       aged := by rw [hnow']; exact atSt.aged }⟩,
     hAt, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.shadowInv.sound k r hm) hRunInit'
-      hinv'.shadowInv.heldNone (fun f hf => by rw [← hMtu]; exact hinv'.shadowInv.owedWire f hf) hAt,
+      hinv'.shadowInv.heldNone (hinv'.shadowInv.owedFits hMtu) hAt,
     ⟨(fun h => by cases h), (fun _ h => by cases h)⟩⟩⟩
 
 private theorem ipNativeCapEvolvedAt_address_changed

@@ -221,7 +221,7 @@ theorem ipNativeEvolvedCleanRel_prepare_spec
         hAt_fin, by dsimp only [st_fin]; rw [hqFinEq], by dsimp only [st_fin]; rw [hqFinEq]⟩
   have hOnTime0 : OnTime r l es (r.clock l now) (r.clock l now) :=
     ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => hinv.sound k r0 hm)
-      hAtFin.runsInit hAtFin.inv.heldNone (fun f hf => by rw [← hMtu]; exact hAtFin.inv.owedWire f hf) hAt_es
+      hAtFin.runsInit hAtFin.inv.heldNone (hAtFin.inv.owedFits hMtu) hAt_es
   refine ⟨o, s3, es, sp.prep_ok, ⟨c, e4, e6, r4, r6, st_fin, hAtFin, hCleanFin⟩, hAt_es, ?_, ?_⟩
   · -- `o = some hd`: `OnTime` and `1280 < mtu → IpNativePreparedFrameFits`.
     intro hd ho
@@ -264,7 +264,7 @@ theorem ipNativeEvolvedCleanRel_prepare_spec
       obtain ⟨hlog1, _⟩ := ipNativeEvolved_not_overdue_of_recoverable hAtFin.runsInit
         (fun k r0 hm _ => hAtFin.inv.sound k r0 hm) (r.clock l now) hrec1
       refine ipNativeEvolved_recoverable_of_not_overdue hAtFin.runsInit hlog1 hAtFin.inv.heldNone
-        (fun f hf => by rw [← hMtu]; exact hAtFin.inv.owedWire f hf) (r.clock l now + 1) ?_
+        (hAtFin.inv.owedFits hMtu) (r.clock l now + 1) ?_
       rintro ⟨k0, r0, hm0, _, hlt0⟩
       have hnd := sp.not_due (k0, r0) (by rw [← hFinReasm]; exact hm0)
       dsimp only at hnd; rw [hclk] at hlt0; omega

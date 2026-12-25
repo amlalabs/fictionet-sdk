@@ -89,7 +89,7 @@ theorem AddressesHeld.set_ip_addrs (held : AddressesHeld before.cx) {cidrs : Sli
 
 theorem AddressesHeld.set_routes (held : AddressesHeld before.cx) {routes : Slice given.GivenRoute} {answer : Bool}
     (ran : iface.InterfaceOf.set_routes before routes = ok (answer, after)) : AddressesHeld after.cx := by
-  rcases StackEffect.iface_set_routes_made ran with rfl | ⟨_, _, _, _, _, routing, split, routed, rfl⟩
+  rcases StackEffect.iface_set_routes_made ran with ⟨-, rfl⟩ | ⟨-, _, _, _, _, _, routing, split, routed, rfl⟩
   · exact held
   · cases Library.ok_inj (held.asGiven.symm.trans split)
     exact ⟨held.asGiven, routed, held.valid, held.valid6⟩

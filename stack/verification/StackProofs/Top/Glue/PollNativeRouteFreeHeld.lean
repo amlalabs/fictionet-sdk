@@ -86,7 +86,7 @@ theorem IpNativeEvolvedAt.held_arrival (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g
     rw [atSt.clocked admitted]
     have whole := ipNativeEvolved_onTime_of_runs atSt.runsInit atSt.record.sound
       (runs_append_list atSt.runsInit (ran.snoc step.1)) inv.heldNone
-      (fun f owed => by rw [← atSt.mtu_eq_base, atSt.inv.cfgEq]; exact inv.owedWire f owed)
+      (inv.owedFits (by rw [← atSt.mtu_eq_base, atSt.inv.cfgEq]))
       (at_append fsAt fun e inside stamp when => by
         rw [List.mem_singleton.mp inside] at when
         exact time.elim (fun none_ => by cases none_.symm.trans when)

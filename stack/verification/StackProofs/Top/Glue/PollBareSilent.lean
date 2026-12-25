@@ -1,0 +1,80 @@
+import LinkLayer.Effect.ArriveIp
+import LinkLayer.Top.BareQuiet
+import StackProofs.Top.Glue.PollNetTraceIpPartsRan
+import StackProofs.Top.Glue.PollPublicPollJoinPullPhaseNative
+import StackProofs.Top.Glue.PollRankLowerIp
+import StackProofs.Top.Glue.PollReceiveLoopFrame
+
+/-! # A Link on bare IP that has no notice for IP
+
+A received frame leaves such a Link as it was, and a pull phase does not reach IP. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open LinkLayerForm
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+
+theorem deliver_frame_bare_link {U : Type} (upper : Upper U) {st st' : Stack R MB} {u u' : U} {frame : Slice U8}
+    (bare : st.link.medium = .Ip) (ran : Stack.deliver_frame upper st u frame = ok (st', u')) : st'.link = st.link := by
+  unfold Stack.deliver_frame at ran
+  obtain ⟨⟨a, _⟩, arrived, ran⟩ := Library.bind_ok_inv ran
+  obtain rfl := LinkEffect.arrive_bare_link bare arrived
+  obtain ⟨⟨_, _⟩, taken, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, synced, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  rw [(sync_link_due_frame synced).1]
+  cases a with
+  | Done =>
+    unfold Stack.link_took at taken
+    obtain ⟨_, -, taken⟩ := Library.bind_ok_inv taken
+    obtain ⟨_, -, taken⟩ := Library.bind_ok_inv taken
+    cases Library.ok_inj taken; rfl
+  | Up =>
+    obtain ⟨⟨refused, _, _⟩, -, taken⟩ := Library.bind_ok_inv taken
+    cases refused with
+    | none => cases Library.ok_inj taken; rfl
+    | some =>
+      unfold Stack.ip_refused at taken
+      simp only [uncurry_apply_pair] at taken
+      rw [LinkEffect.refused_eq, Std.bind_ok] at taken
+      obtain ⟨_, -, taken⟩ := Library.bind_ok_inv taken
+      cases Library.ok_inj taken; rfl
+  | Held => obtain ⟨_, -, taken⟩ := Library.bind_ok_inv taken; cases Library.ok_inj taken; rfl
+  | Refused => cases Library.ok_inj taken; rfl
+
+theorem pull_phase_silent {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {start final : iface.InterfaceOf R MB}
+    {before after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {idle : Bool} (quiet : BareQuiet start.stack.link)
+    (none_ : start.stack.link.owed_up_len = 0#usize)
+    (ran : iface.InterfaceOf.pull_phase tcp udp start before = ok (idle, final, after)) :
+    final.stack.ip = start.stack.ip ∧ final.stack.last_now = start.stack.last_now ∧
+      final.stack.link.owed_up_len = 0#usize := by
+  obtain ⟨drained, copied, _, _, _, calls⟩ := pull_phase_calls ran
+  have first : drained.ip = start.stack.ip ∧ drained.last_now = start.stack.last_now ∧ drained.link.owed_up_len = 0#usize := by
+    cases calls.notices with
+    | idle => exact ⟨rfl, rfl, none_⟩
+    | drained _ loop synced =>
+      obtain ⟨link, ip, now⟩ := sync_link_due_frame synced
+      cases loop with
+      | stop pull => exact ⟨ip, now, by rw [link]; exact (quiet.pull none_ pull).2⟩
+      | up pull => cases (quiet.pull none_ pull).1
+      | taken pull => cases (quiet.pull none_ pull).1
+  have copy := calls.copy
+  rw [StackGlue.sync6_readback_eq] at copy
+  obtain ⟨_, _, copy⟩ := Library.bind_ok_inv copy
+  rw [calls.returned]
+  split at copy
+  · rw [← (Library.ok_pair_inj copy).2]; exact first
+  · obtain ⟨_, copied, copy⟩ := Library.bind_ok_inv copy
+    obtain ⟨_, rfl⟩ := Library.ok_pair_inj copy
+    obtain ⟨link, ip, -, now, -⟩ := copied_preserves_layers copied
+    exact ⟨ip.trans first.1, now.trans first.2.1, link ▸ first.2.2⟩
+
+#print axioms deliver_frame_bare_link
+#print axioms pull_phase_silent
+
+end StackGlue.Poll

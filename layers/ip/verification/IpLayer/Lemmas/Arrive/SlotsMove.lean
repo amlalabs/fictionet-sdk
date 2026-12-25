@@ -46,6 +46,16 @@ theorem SameLifetime.trans {a b c : reasm.Slot} (one : SameLifetime a b) (two : 
 def SlotUsed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (slots : Sl) (i : Nat) : Prop :=
   ∃ slot, SlotAt mem slots i slot ∧ slot.phase ≠ .Free
 
+/-- `slots` holds a slot in use at `i`, for a datagram of `version`. -/
+def SlotOf (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (slots : Sl) (i : Nat)
+    (version : reasm.Version) : Prop :=
+  ∃ slot, SlotAt mem slots i slot ∧ slot.phase ≠ .Free ∧ slot.key.version = version
+
+theorem SlotOf.used {slots : Sl} {i : Nat} {version : reasm.Version} (here : SlotOf mem slots i version) :
+    SlotUsed mem slots i :=
+  have ⟨slot, read, busy, _⟩ := here
+  ⟨slot, read, busy⟩
+
 /-- Every slot times what it did, and none was opened. -/
 def SlotsKept (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (before after : Sl) : Prop :=
   ∀ i slot, SlotAt mem after i slot →
@@ -76,12 +86,12 @@ theorem OpenedBetween.same {setting e l : U64} {a b : reasm.Slot} (o : OpenedBet
   after := by rw [s.first]; exact o.after
   before := by rw [s.first]; exact o.before
 
-/-- Every slot in use times what it did, or was opened between `earliest` and `latest`. -/
+/-- Every slot in use times what it did, or was opened between `earliest` and `latest`: one for IPv4 only if `opens4`. -/
 def SlotsMove (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (setting earliest latest : U64)
-    (before after : Sl) : Prop :=
+    (before after : Sl) (opens4 : Prop := False) : Prop :=
   ∀ i slot, SlotAt mem after i slot → slot.phase ≠ .Free →
     (∃ old, SlotAt mem before i old ∧ old.phase ≠ .Free ∧ SameLifetime old slot) ∨
-      OpenedBetween setting earliest latest slot
+      (OpenedBetween setting earliest latest slot ∧ (slot.key.version = .V4 → opens4))
 
 theorem SlotsKept.refl (s : Sl) : SlotsKept mem s s := fun _ slot read => ⟨slot, read, .refl _, id⟩
 
@@ -96,21 +106,42 @@ theorem SlotsEdited.refl (s : Sl) : SlotsEdited mem s s := ⟨.refl _, fun _ => 
 theorem SlotsEdited.trans {a b c : Sl} (first : SlotsEdited mem a b) (next : SlotsEdited mem b c) :
     SlotsEdited mem a c := ⟨first.kept.trans next.kept, fun i u => next.used i (first.used i u)⟩
 
-theorem SlotsKept.move {a b : Sl} (kept : SlotsKept mem a b) (setting e l : U64) :
-    SlotsMove mem setting e l a b := fun i slot read used =>
+/-- An edited slot is still for the datagram it was for. -/
+theorem SlotsEdited.slotOf {a b : Sl} (edited : SlotsEdited mem a b) {i : Nat} {version : reasm.Version}
+    (here : SlotOf mem a i version) : SlotOf mem b i version := by
+  obtain ⟨slot, read, busy⟩ := edited.used i here.used
+  obtain ⟨old, was, same, -⟩ := edited.kept i slot read
+  obtain ⟨live, liveRead, -, known⟩ := here
+  cases was.unique liveRead
+  exact ⟨slot, read, busy, by rw [same.key, known]⟩
+
+theorem SlotsKept.move {a b : Sl} {opens4 : Prop} (kept : SlotsKept mem a b) (setting e l : U64) :
+    SlotsMove mem setting e l a b opens4 := fun i slot read used =>
   have ⟨old, oldRead, same, was⟩ := kept i slot read
   .inl ⟨old, oldRead, was used, same⟩
 
-theorem SlotsMove.trans {setting e l e' l' : U64} {a b c : Sl} (first : SlotsMove mem setting e l a b)
-    (next : SlotsMove mem setting e' l' b c) (le : e.val ≤ e'.val) (le' : l.val ≤ l'.val) :
-    SlotsMove mem setting e l' a c := by
+theorem SlotsMove.imp {setting e l : U64} {a b : Sl} {opens4 brings4 : Prop} (moves : SlotsMove mem setting e l a b opens4)
+    (gives : opens4 → brings4) : SlotsMove mem setting e l a b brings4 := fun i slot read used =>
+  (moves i slot read used).imp_right (.imp_right (gives ∘ ·))
+
+/-- An IPv4 slot in use after was in use before, or `opens4`. -/
+theorem SlotsMove.four {setting e l : U64} {a b : Sl} {opens4 : Prop} (moves : SlotsMove mem setting e l a b opens4)
+    {i : Nat} (here : SlotOf mem b i .V4) : SlotOf mem a i .V4 ∨ opens4 := by
+  obtain ⟨slot, read, used, four⟩ := here
+  rcases moves i slot read used with ⟨old, was, busy, same⟩ | ⟨-, gives⟩
+  · exact .inl ⟨old, was, busy, same.key ▸ four⟩
+  · exact .inr (gives four)
+
+theorem SlotsMove.trans {setting e l e' l' : U64} {a b c : Sl} {opens4 : Prop} (first : SlotsMove mem setting e l a b opens4)
+    (next : SlotsMove mem setting e' l' b c opens4) (le : e.val ≤ e'.val) (le' : l.val ≤ l'.val) :
+    SlotsMove mem setting e l' a c opens4 := by
   intro i slot read used
-  rcases next i slot read used with ⟨mid, midRead, midUsed, same⟩ | o
-  · rcases first i mid midRead midUsed with ⟨old, oldRead, oldUsed, was⟩ | o
+  rcases next i slot read used with ⟨mid, midRead, midUsed, same⟩ | ⟨o, four⟩
+  · rcases first i mid midRead midUsed with ⟨old, oldRead, oldUsed, was⟩ | ⟨o, four⟩
     · exact .inl ⟨old, oldRead, oldUsed, was.trans same⟩
     · have o := o.same same
-      exact .inr { o with before := o.before.trans le' }
-  · exact .inr { o with after := le.trans o.after }
+      exact .inr ⟨{ o with before := o.before.trans le' }, same.key ▸ four⟩
+  · exact .inr ⟨{ o with after := le.trans o.after }, four⟩
 
 /-- Slot `i` written, no other. -/
 structure SlotSet (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (before : Sl) (i : Nat)

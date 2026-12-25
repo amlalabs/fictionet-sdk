@@ -399,7 +399,7 @@ theorem v6_arrive_moves (laws : MemLaws mem) {link : fictionet_interface_packets
   answer_steps
   all_goals first
     | exact .refl _
-    | exact fun _ ran => v6_gather_moves laws ran
+    | exact fun _ ran => (v6_gather_moves laws ran).1
     | (rename_i ran; exact .of_host (v6_deliver_moves ran) rfl)
     | (rename_i ran _; exact .of_host (host_settle_owed_moves ran) rfl)
     | (rename_i settled _ _ _ tick _ ran

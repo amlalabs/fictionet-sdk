@@ -36,7 +36,7 @@ theorem IpNativeUnifiedRel.waiting_deadline (rel : IpNativeUnifiedRel c₀ e4₀
   constructor
   · rw [latest]
     refine ipNativeRouted_recoverable_of_not_overdue atSt.runsInit (fun pre e post q t split _ timed => ?_) inv.heldNone
-      (fun f owed => by rw [← mtu]; exact inv.owedWire f owed) 0 (never _)
+      (inv.owedFits mtu) 0 (never _)
     have early := IpLayerTop.le_latest_of_mem (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) t l ⟨e, by rw [split]; simp, timed⟩
     obtain rfl : t = 0 := by omega
     exact never _

@@ -216,7 +216,7 @@ theorem ipNativeEvolvedRel_call_maxSizes
     kept := hKept'
     now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩, hAt,
     ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-      hRunsInit' atSt.inv.heldNone (fun f hf => by rw [← hMtu]; exact atSt.inv.owedWire f hf) hAt⟩
+      hRunsInit' atSt.inv.heldNone (atSt.inv.owedFits hMtu) hAt⟩
 
 theorem ipNativeEvolvedRel_call_pathTooBig
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -314,7 +314,7 @@ theorem ipNativeEvolvedRel_call_pathTooBig
         latest_singleton_some _ _ eff.val rfl, ← atSt.now_eq, hnow']; omega
     aged := by rw [haged', hShapeA, hnow'] }⟩, hAt,
     ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-      hRunsInit' hInv'.heldNone (fun f hf => by rw [← hMtu]; exact hInv'.owedWire f hf) hAt⟩
+      hRunsInit' hInv'.heldNone (hInv'.owedFits hMtu) hAt⟩
 
 theorem ipNativeEvolvedRel_call_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -432,7 +432,7 @@ theorem ipNativeEvolvedRel_wake_spec
   have hov : st.q.Overdue t := by
     by_contra hno
     exact hnot (ipNativeEvolved_recoverable_of_not_overdue atSt.runsInit hlog atSt.inv.heldNone
-      (fun f hf => by rw [← hMtu]; exact atSt.inv.owedWire f hf) t hno)
+      (atSt.inv.owedFits hMtu) t hno)
   obtain ⟨k, r0, hm, _, hlt⟩ := hov
   obtain ⟨hle, hlt_max⟩ := ipNativeEvolvedInv_earliest_le_first_timeout atSt.inv (k, r0) hm
   dsimp only at hle

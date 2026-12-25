@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
 import StackProofs.Top.Glue.PollAppliedHeldStart
+import StackProofs.Top.Glue.PollIpIdle
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceStartTcp
 import StackProofs.Top.Glue.PollNetTraceStartReceivePolicy
@@ -45,11 +46,13 @@ theorem made_ip_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D
     {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     (made : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev')) :
     ∃ caps mtu ipStart, driver.capabilities dev = ok caps ∧ s.cx.device_ip_mtu.val = mtu.val ∧
-      IpNativeUnifiedRel (initStackIpConfig mtu caps.loopback) [] [] [] publicInitialSix ipStart s.stack.ip [] [] := by
+      IpNativeUnifiedRel (initStackIpConfig mtu caps.loopback) [] [] [] publicInitialSix ipStart s.stack.ip [] [] ∧
+      ∀ q, ipStart q → q.ring = 4 := by
   obtain ⟨mtu, loopback, mtuEq, _, _, _, _, _, live⟩ :=
     ipNativeUnifiedRel_start_of_iface_new driver address sources ports dev dev' now s made
+  have facts := iface_new_initial_facts driver address sources ports dev dev' now s made
   obtain ⟨caps, _, _, _, _, _, _, _, _, capable, _, _, _, _, _, _, _, _, _, _, _, _, given, _⟩ :=
-    (iface_new_initial_facts driver address sources ports dev dev' now s made).readback
+    facts.readback
   obtain rfl : loopback = caps.loopback := by
     obtain ⟨c, _, _, _, _, st, atStart⟩ := live
     have read : c.loopback = loopback := by
@@ -57,7 +60,7 @@ theorem made_ip_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D
       rfl
     rw [← read, ← atStart.inv.shadowRouted.cfgEq]
     exact congrArg fictionet_layer_ip.Config.loopback given
-  exact ⟨caps, mtu, _, capable, mtuEq, live⟩
+  exact ⟨caps, mtu, _, capable, mtuEq, live, fun q is => by rw [is]; exact congrArg UScalar.val facts.ip_ring⟩
 
 /-- Every successful construction is a reached state, given UDP's part. -/
 theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStart p state)
@@ -69,7 +72,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
     congrArg iface.InterfaceOf.stack unlimited
   obtain ⟨linkCfg, link, pack, linkMade, linkMtu, linkEq, _, form, related, events, silent, ticks⟩ :=
     made_link_log_pack_of_iface_new_ticks start.ifaceNew True
-  obtain ⟨caps, mtu, ipStart, capable, mtuEq, ipLive⟩ := made_ip_of_iface_new start.ifaceNew
+  obtain ⟨caps, mtu, ipStart, capable, mtuEq, ipLive, ring⟩ := made_ip_of_iface_new start.ifaceNew
   have linkLive : pack.Rel₁ start.fresh.stack.link events [] := by rw [linkEq]; exact silent.rel
   have linkKept := pack.m₁.kept linkLive
   obtain ⟨_, _, _, _, _, _, ipAt⟩ := ipLive
@@ -117,7 +120,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
             latest := by
               rw [clockEq]
               exact silent.latest.trans (by rw [← linkEq]; exact link_now_of_made facts) }
-        link := rfl, ipLog := rfl, ip := rfl, tcpLog := rfl, tcp := rfl, udp := udp.log, udpOrdinary := udp.ordinary
+        link := rfl, ring, ipLog := rfl, ip := rfl, tcpLog := rfl, tcp := rfl, udp := udp.log, udpOrdinary := udp.ordinary
         accepted := rfl, ended := rfl, owed := by rw [ipEq] }
   · refine ⟨?_, ⟨tcpLive, StackAccept.LeftOnly.nil _⟩, udpReached, ?_, ?_, StackAccept.LeftOnly.nil _⟩
     · exact

@@ -156,7 +156,7 @@ theorem EndedSlot6.routed_inv {tableCfg : HostConfig}
   have at_ := (hinv.withNow heff_ge heff_lt).owing (o := hostOwed h1) ended.last ended.owes ended.core.icmp_count
     ended.size ended.limit (by show h1.limit4.tokens.val ≤ 10; rw [ended.core.limit4]; exact hinv.limit4) (fun f same => by
       obtain ⟨_, fits, _, goes⟩ := ended.sent f (by simpa using same)
-      exact ⟨fits, goes.tos⟩)
+      exact ⟨fits, goes.tos, goes.header4⟩)
   rw [← ended.kept] at at_
   exact at_.ending ended.table (fun _ member => (List.mem_filter.mp member).1) ended.count ended.data_max
     ended.holding

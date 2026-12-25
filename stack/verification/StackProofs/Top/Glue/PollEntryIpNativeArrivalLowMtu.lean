@@ -173,7 +173,7 @@ theorem ipNativeEvolved_v4_done_close
     runs := hRuns1, inv := hinv1, v6_entries := by rw [hq1Reasm]; exact atSt.v6_entries
     kept := hKept1, now_eq := hNowAged.1, aged := hNowAged.2 }⟩,
     hAt1, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm) hRunInit1
-      hinv1.heldNone (fun f hf => by rw [← hMtu]; exact hinv1.owedWire f hf) hAt1,
+      hinv1.heldNone (hinv1.owedFits hMtu) hAt1,
     ⟨(fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩⟩
 
 /-- One untimed step at the entered layer `s1`, from `q1` to `q'`, after the steps `pre` of
@@ -258,7 +258,7 @@ theorem ipNativeEvolvedAt_v4_entered_untimed
     runs := hRuns1, inv := hinv', v6_entries := by rw [hq'Reasm]; exact atSt.v6_entries
     kept := hKept1, now_eq := hNow1, aged := haged' },
     hAt1, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm) hRunInit1
-      hinv'.heldNone (fun f hf => by rw [← hMtu]; exact hinv'.owedWire f hf) hAt1⟩
+      hinv'.heldNone (hinv'.owedFits hMtu) hAt1⟩
 
 /-- The entered layer as an `IpNativeEvolvedAt` at the log grown by the steps `pre` of entering,
 which happen at the later of the clock and the call's time and leave the call's time unchanged. -/

@@ -335,7 +335,7 @@ theorem ipNativeCapEvolvedRel_prepared_emit
     have wireSize := related.inv.shadowInv.owedWire frame (by change frame ∈ state.q.owed; rw [queue]; simp)
     have mtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
     have step : IpEvolvedStep c₀ state ev { state with q := q } :=
-      ⟨rest, queue, by simpa only [mtu] using wireSize.1, wireSize.2, fits related frame rest queue, rfl⟩
+      ⟨rest, queue, by simpa only [mtu] using wireSize.1, wireSize.2.1, fits related frame rest queue, rfl⟩
     have timed := related.inv.shadowInv.with_now effGe effLt
     have invSh : IpNativeEvolvedInv c e4 e6 r4 r6 state.groups4 state.groups6 (withShadowSix s' e6) qSh :=
       { timed with
@@ -410,7 +410,7 @@ theorem ipNativeCapEvolvedRel_prepared_emit
           rw [IpLayerTop.latest_append, latest, ← related.now_eq, Nat.max_eq_right effGe] }
     · exact ipNativeEvolved_onTime_of_runs related.runsInit
         (fun k a member _ => related.inv.shadowInv.sound k a member) fromStart agedInvSh.heldNone
-        (fun f member => by simpa only [mtu] using agedInvSh.owedWire f member) atTime
+        (agedInvSh.owedFits mtu) atTime
 
 /-- Discard the prepared ICMP head on `IpNativeCapEvolvedRel`, recording its
 request and refusal while preserving `s'.host.six = s.host.six`. -/
@@ -448,7 +448,7 @@ theorem ipNativeCapEvolvedRel_prepared_unsent
     have wireSize := related.inv.shadowInv.owedWire frame (by change frame ∈ state.q.owed; rw [queue]; simp)
     have mtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
     have step : IpEvolvedStep c₀ state ev next :=
-      ⟨rest, queue, by simpa only [mtu] using wireSize.1, wireSize.2, rfl⟩
+      ⟨rest, queue, by simpa only [mtu] using wireSize.1, wireSize.2.1, rfl⟩
     have runs := related.runs.snoc step
     have fromStart : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) next :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
@@ -493,8 +493,7 @@ theorem ipNativeCapEvolvedRel_prepared_unsent
           rw [related.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }
     · exact ipNativeEvolved_onTime_of_runs related.runsInit
         (fun k a member _ => related.inv.shadowInv.sound k a member)
-        fromStart related.inv.shadowInv.heldNone (fun f hf => by
-          have hKeep := invSh.owedWire f hf; simpa only [mtu] using hKeep) atTime
+        fromStart related.inv.shadowInv.heldNone (invSh.owedFits mtu) atTime
 
 /-- Native deferral updates retry state on `IpNativeCapEvolvedRel` without
 mutating `host.six` or emitting an IP event. -/

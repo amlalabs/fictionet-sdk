@@ -341,7 +341,7 @@ theorem ipEvolvedRel_call_maxSizes
     kept := hKept'
     now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩, hAt,
     ipEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-      hRunsInit' atSt.inv.heldNone (fun f hf => by rw [← hMtu]; exact atSt.inv.owedWire f hf) hAt⟩
+      hRunsInit' atSt.inv.heldNone (atSt.inv.owedFits hMtu) hAt⟩
 
 /-- Complete `MeetsRfc.call` clause for `.pathTooBig` on `IpEvolvedRel` (unconditional
 for arbitrary `now : U64` and arbitrary nonempty static routes). -/
@@ -441,7 +441,7 @@ theorem ipEvolvedRel_call_pathTooBig
         latest_singleton_some _ _ eff.val rfl, ← atSt.now_eq, hnow']; omega
     aged := by rw [haged', hShapeA, hnow'] }⟩, hAt,
     ipEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-      hRunsInit' hInv'.heldNone (fun f hf => by rw [← hMtu]; exact hInv'.owedWire f hf) hAt⟩
+      hRunsInit' hInv'.heldNone (hInv'.owedFits hMtu) hAt⟩
 
 /-- Complete `MeetsRfc.call` clause for `StackIpLessons.ipApi` on `IpEvolvedRel`. -/
 theorem ipEvolvedRel_call_spec

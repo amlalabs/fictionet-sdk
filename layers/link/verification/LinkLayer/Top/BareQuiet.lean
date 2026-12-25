@@ -1,7 +1,10 @@
 import LinkLayer.Effect.Header
 import LinkLayer.Effect.ReceiveLimit.EgressPrepare
+import LinkLayer.Effect.ReceiveLimit.EgressPull
+import LinkLayer.Effect.ReceiveLimit.EgressWake
 import LinkLayer.Effect.Wrap
 import LinkLayer.Lemmas.Arp.Hint.Header
+import LinkLayer.Lemmas.BareIp.Call
 import LinkLayer.Lemmas.BareIp.Inv
 import LinkLayer.Top.Form.BareIp.Rel
 
@@ -65,10 +68,28 @@ theorem BareQuiet.wrap {now : U64} {request : fictionet_interface_packets.Frame 
     (quiet : BareQuiet s) (ran : linkLayer.wrap s now request out = ok (s', out')) : s' = s ∧ out' = out :=
   Library.ok_pair_inj (ran.symm.trans (LinkEffect.wrap_bare Mem quiet.medium now request out))
 
+/-- The link asks for a call at once when it has a notice for IP, else never. -/
+theorem BareQuiet.wake (quiet : BareQuiet s) :
+    linkLayer.wake s = ok (if s.owed_up_len > 0#usize then 0#u64 else core.num.U64.MAX) := by
+  obtain ⟨_, _, inv⟩ := quiet
+  exact (unboundedReceive_wake s).symm.trans (bare_wake_eq inv)
+
+/-- With no notice for IP a pull hands nothing up, and there is none after it. -/
+theorem BareQuiet.pull {now : U64} {answer} (quiet : BareQuiet s) (none_ : s.owed_up_len = 0#usize)
+    (ran : linkTakes.pull s now = ok (answer, s')) : answer = .Nothing ∧ s'.owed_up_len = 0#usize := by
+  obtain ⟨_, _, inv⟩ := quiet
+  have held := bare_pull_idle inv now (unboundedReceive_pull ran).1
+  cases answer with
+  | Nothing => exact ⟨rfl, held.2.trans held.1⟩
+  | Up _ => exact (held none_).elim
+  | Taken => exact held.elim
+
 #print axioms BareIpLogRel.quiet
 #print axioms BareQuiet.advance
 #print axioms BareQuiet.prepare
 #print axioms BareQuiet.header
 #print axioms BareQuiet.wrap
+#print axioms BareQuiet.wake
+#print axioms BareQuiet.pull
 
 end LinkLayerForm

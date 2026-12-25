@@ -47,7 +47,7 @@ local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Input" => PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-private theorem advance_time_fields {before timed : iface.InterfaceOf R MB}
+theorem advance_time_fields {before timed : iface.InterfaceOf R MB}
     {timestamp eff : time.Instant}
     (hAdv : iface.InterfaceOf.advance_time before timestamp = ok (eff, timed)) :
     timed.cx = before.cx ∧ timed.changed = before.changed ∧ timed.stack.ip = before.stack.ip := by
@@ -153,7 +153,7 @@ private theorem poll_before_egress_route_commit_and_keep
   · obtain ⟨hR, hCx, hC⟩ := hRxPull hPre
     exact ⟨hR, hCx.trans hCfgFields.1, hC.trans hCfgFields.2⟩
 
-private theorem public_poll_route_commit_and_keep {driver : device.Device D}
+theorem public_poll_route_commit_and_keep {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
     (run : iface.InterfaceOf.poll driver tcp udp before.ifaceState timestamp before.dev before.sockets =

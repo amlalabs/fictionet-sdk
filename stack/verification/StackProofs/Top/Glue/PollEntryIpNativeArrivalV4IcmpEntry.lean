@@ -263,7 +263,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
         atSt with places := places, runs := runs, inv := inv, now_eq := nowEq, kept := kept
                   aged := ageEq, v6_entries := by change IpLayerV6.ReasmV6Inv cfg qF.reasm; rw [reasmEq]; exact atE.v6_entries }⟩, ?_⟩
       exact ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k value mem _ => atSt.inv.sound k value mem)
-        (initRuns runs) inv.heldNone (fun f hf => by rw [← mtu]; exact inv.owedWire f hf) atTime
+        (initRuns runs) inv.heldNone (inv.owedFits mtu) atTime
     refine ⟨.Done, s', ran, trivial, ?_⟩
     rcases result with ⟨sameHost, left⟩ | ⟨sg, action, owe, paths, owed, selected, received, clock, inv⟩
     · subst host'

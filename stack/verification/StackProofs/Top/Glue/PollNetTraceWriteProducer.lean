@@ -81,6 +81,7 @@ inductive TurnProduced (isIp : Bool) (s s' : Stack R MB) (now : time.Instant) (c
       (asked : prepared unit) (header : (ipTakes R MB).LayerInst.header s.ip unit.requested = ok (.Now head, s.ip))
       (used : lent.val = (write.grantBuf.val.take (linkRoom isIp + head.len.val + unit.len.val)).drop
         (linkRoom isIp + head.len.val)) (length : lent.length = unit.len.val) (wrote : writer lent body)
+      (sized : room.length = head.len.val + unit.len.val)
       (one : ipCallsWriting calls = [⟨.wrap unit.requested room written, s.last_now, s.ip, s'.ip⟩])
       (ran : (ipTakes R MB).LayerInst.wrap s.ip s.last_now unit.requested room = ok (s'.ip, written))
       (unitOf : ipCallUnit ⟨.wrap unit.requested room written, s.last_now, s.ip, s'.ip⟩ =

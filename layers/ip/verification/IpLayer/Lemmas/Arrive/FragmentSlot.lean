@@ -23,11 +23,12 @@ theorem fragment_slot (laws : MemLaws mem) {ip1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P
     (pick : (if now > ip.host.now then (ok now : Result U64) else ok ip.host.now) = ok eff)
     (expire : Ip.expire_key mem ip key' eff = ok ip1)
     (time : timeout = slotTimeout ip1.host.config.reassembly_timeout_ms key.version)
-    (slot : v4.slot_for mem ip1.reasm key eff timeout = ok (i, r)) :
+    (slot : v4.slot_for mem ip1.reasm key eff timeout = ok (i, r)) {opens4 : Prop} (opens : key.version = .V4 → opens4) :
     ip1.host.now.val ≤ eff.val ∧ r.count = ip1.reasm.count ∧ i.val ≤ r.count.val ∧
-      (i ≠ r.count → SlotUsed mem r.slots i.val) ∧
-      ∀ {r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}, SlotsKept mem r.slots r'.slots →
-        IpMoves mem now ip { ip1 with host := { ip1.host with now := eff }, reasm := r' } := by
+      (i ≠ r.count → SlotOf mem r.slots i.val key.version) ∧
+      ∀ {r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {learns : Prop},
+        SlotsKept mem r.slots r'.slots →
+        IpMoves mem now ip { ip1 with host := { ip1.host with now := eff }, reasm := r' } learns opens4 := by
   subst time
   have first := ip_expire_key_moves laws expire
   have value := IpLayerHost.later_clock_val pick
@@ -41,6 +42,6 @@ theorem fragment_slot (laws : MemLaws mem) {ip1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P
   · rw [← count]
     exact Nat.lt_of_le_of_ne (count ▸ within) fun same => ne (UScalar.eq_of_val_eq same)
   · exact first.of_found le rfl clock
-      (found.moves.trans (kept.move _ eff eff) (Nat.le_refl _) (Nat.le_refl _))
+      ((found.moves.imp opens).trans (kept.move _ eff eff) (Nat.le_refl _) (Nat.le_refl _))
 
 end IpLayerMoves

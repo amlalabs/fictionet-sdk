@@ -72,7 +72,7 @@ theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : Stack
     cases Library.ok_inj (native.symm.trans dropped)
     exact ⟨.quiet (es := es ++ es') rel (by rw [← List.append_assoc]; exact left_)
       (by rw [← List.append_assoc]; exact stamped.grow at_ onTime) rfl, rfl, fun _ none_ => (link _ _ none_).elim⟩
-  | @deferred _ _ _ _ unit _ retry _ _ ready _ _ _ kept' =>
+  | @deferred _ _ _ _ unit _ retry _ _ ready _ _ _ kept' _ _ =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans ready)
     obtain ⟨_, es', native, ⟨waits, _⟩, at_, onTime⟩ := (some_ unit rfl).2.2.2.2.2
     obtain ⟨_, again, stays⟩ := (publicIpBoundary m).deferredFor retry native waits

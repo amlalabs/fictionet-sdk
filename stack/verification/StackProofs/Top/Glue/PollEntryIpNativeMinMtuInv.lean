@@ -222,7 +222,7 @@ structure IpNativeEvolvedInv
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   icmpSizeMtu : c.mtu.val ≤ s.host.icmp.size.val
   icmpSizeMax : s.host.icmp.size.val ≤ 65535
-  owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0
+  owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)
   limit : LimitInv s.host.limit q.errors6
   limit4 : s.host.limit4.tokens.val ≤ 10
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
@@ -259,6 +259,12 @@ structure IpNativeEvolvedInv
 theorem IpNativeEvolvedInv.mtuEq {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
     s.host.config.mtu = c.mtu := by rw [h.cfgEq]
+
+/-- The owed messages fit the MTU, and ask no type of service. -/
+theorem IpNativeEvolvedInv.owedFits {c c₀ : Config} {e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (mtu : c.mtu = c₀.mtu) :
+    ∀ f ∈ q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 :=
+  fun f member => mtu ▸ ⟨(h.owedWire f member).1, (h.owedWire f member).2.1⟩
 
 theorem IpNativeEvolvedInv.expiryEq {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :

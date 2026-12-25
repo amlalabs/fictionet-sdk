@@ -18,9 +18,9 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-/-- What the program set of the interface, as the ledger has it. -/
+/-- What the program set of the interface, the frames that came and what the last polls left, as the ledger has them. -/
 def Program.settings (g : Program) :=
-  (g.limit, g.anyIp, g.groups, g.asked, g.routes)
+  (g.limit, g.anyIp, g.groups, g.got, g.asked, g.routes, g.routesSet, g.settledAt, g.idle)
 
 /-- The settings, and the datagrams whose permission was withdrawn. -/
 def Program.kept (g : Program) := (g.settings, g.stale)
@@ -111,6 +111,9 @@ theorem Tells.limit {o : Offsets} {s : Settings} {r more : Records} {g told : Pr
 
 theorem Tells.groups {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
     (tells : Tells o s r more g told step) : told.groups = g.groups := congrArg (·.2.2.1) tells.settings
+
+theorem Tells.got {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
+    (tells : Tells o s r more g told step) : told.got = g.got := congrArg (·.2.2.2.1) tells.settings
 
 #print axioms Tells.kept
 
