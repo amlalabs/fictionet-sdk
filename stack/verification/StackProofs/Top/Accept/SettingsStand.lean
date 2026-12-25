@@ -7,10 +7,10 @@ import StackProofs.Top.Accept.AddressesShown
 
 /-! # The settings stand between two calls
 
-`SettingsStand s state g` is what the clauses on settings read of the state before a call: the ledger `g` has what the native state holds
-(`SettingsHeld`, `AddressesHeld`, `GroupsSound`, `AddrsHeld`), and IP has the MTU of the settings. It
-holds of a made network (`SettingsStand.start`), one call keeps it (`SettingsStand.step`), and it does
-not read the device (`SettingsStand.on`, `SettingsStand.back`).
+`SettingsStand s state g` is what the clauses on settings read of the state before a call: the ledger
+`g` has what the native state holds (`SettingsHeld`, `AddressesHeld`, `GroupsSound`, `AddrsHeld`), and
+IP has the MTU of the settings. It holds of a made network (`SettingsStand.start`), one call keeps it
+(`SettingsStand.step`), and it does not read the device (`SettingsStand.on`, `SettingsStand.back`).
 
 Nothing here is a clause of the whole-stack statement. -/
 

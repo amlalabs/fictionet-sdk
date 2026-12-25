@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.NamedLookup
 import StackProofs.Top.Accept.ReadsTcpStatusFlags
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.TcpReadable
