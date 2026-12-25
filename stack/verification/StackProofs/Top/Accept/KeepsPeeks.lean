@@ -58,8 +58,8 @@ private theorem keeps_same {n : Nat} {m : PublicModel p} {g : Program} {r : Reco
     (anyIp : ∀ on, step.call ≠ .anyIp on) (nothing : step.givesNothing) :
     ProgramOf o s before (g.after o s step (r.and {}) {} g.tcpNow) (r.and {}) := by
   obtain ⟨now, nowRan, at_, _⟩ := shown.device
-  have stands : StandsWith o s n before m g r := ⟨reached, records, program, table⟩
-  obtain ⟨_, _, _, after, _⟩ := stands.standsAt.same_state ⟨now, nowRan, at_⟩ shown.addressing noPoll read
+  have stands : StandsAt o s n before g r := ⟨m, reached, records, program, table.ready⟩
+  obtain ⟨_, _, _, after, _⟩ := stands.same_state ⟨now, nowRan, at_⟩ shown.addressing noPoll read
     limit anyIp nothing
   exact after
 
