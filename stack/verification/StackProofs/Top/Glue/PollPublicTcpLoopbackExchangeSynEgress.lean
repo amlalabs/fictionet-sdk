@@ -414,8 +414,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
     rw [hTouched, ite_eq_left rfl]
     apply thenOk2 (a := tsDone.entries) (b := (tsDone.epoch, false))
       (by rw [hRoom', ite_eq_right (by decide : ¬ false = true)])
-    rw [hPend', ite_eq_right (by decide : ¬ false = true)]
-    congr 1; simp [hRoom', hPend']
+    simp [hRoom', hPend']
   apply thenOk2 hFinPoll
   rw [Bool.true_or]
   rw [StackEffect.poll_result_of_eq, ite_eq_left rfl, Std.bind_ok]

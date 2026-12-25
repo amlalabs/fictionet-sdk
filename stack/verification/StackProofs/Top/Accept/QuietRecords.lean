@@ -29,7 +29,7 @@ theorem NoTcpCall.userCalls_append {new : List TcpLayerTopJoin.LayerEvSettle} (n
       rw [userCalls.eq_3, later]
       · rintro call data _ _ _ rfl -; exact none_.calls (call, data) (.head _)
       · rintro call data rfl; exact none_.calls (call, data) (.head _)
-  rw [StackAccept.userCalls_append (fun a first => none_.answers a (List.mem_of_mem_head? first)), empty,
+  rw [userCalls_append_of_start (fun a first => none_.answers a (List.mem_of_mem_head? first)), empty,
     List.append_nil]
 
 /-- UDP's events hold no call of the program and no answer to one. -/

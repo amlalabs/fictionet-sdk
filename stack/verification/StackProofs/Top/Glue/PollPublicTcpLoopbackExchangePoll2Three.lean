@@ -171,10 +171,7 @@ theorem bare_ip_loopback_three_tcp_poll2
     apply thenOk2 (a := ssSent.tcp.entries) (b := (ssSent.tcp.epoch, false))
       (by rw [show ssSent.tcp.room_given = false from p1.ss1TcpRoomGiven,
         ite_eq_right (by decide : ¬ false = true)])
-    rw [show ssSent.tcp.pending = false from p1.ss1TcpPending,
-      ite_eq_right (by decide : ¬ false = true)]
-    congr 1
-    simp [ss2, ssSent, ssEgress, ssRx, p1.ss1TcpCalled, p1.ss1TcpReported, p1.ss1TcpRoomGiven]
+    simp [ss2, ssSent, ssEgress, ssRx, p1.ss1TcpCalled, p1.ss1TcpReported, p1.ss1TcpRoomGiven, p1.ss1TcpPending]
   have hEgress := bare_ip_loopback_egress_one_tcp_frame_multi p1.iface1 ssEgress ss2
     synAckTx.hostPrep synAckTx.hostAfter synAckTx.serverAfter p1.synTx.rowAfter (some f.closedRow)
     loopbackSynIpSend 32#usize 52#usize

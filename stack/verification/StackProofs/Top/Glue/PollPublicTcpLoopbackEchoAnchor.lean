@@ -51,8 +51,7 @@ theorem finish_egress_poll_no_pending (ss : AppVecSockets)
   rw [hTouched, ite_eq_left rfl]
   apply thenOk2 (a := ss.tcp.entries) (b := (ss.tcp.epoch, false))
     (by rw [hRoom, ite_eq_right (by decide : ¬ false = true)])
-  rw [hPend, ite_eq_right (by decide : ¬ false = true)]
-  congr 1; simp [hRoom, hPend]
+  simp [hRoom, hPend]
 
 private theorem pull_reports_quiet (ts : sockets.tcp.TcpSockets Unit (alloc.vec.Vec sockets.TcpEntry)
     (alloc.vec.Vec U8) (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)
@@ -159,7 +158,8 @@ theorem finish_egress_poll_leaving_slot0_open (ss : AppVecSockets)
   rw [hTouched, ite_eq_left rfl]
   apply thenOk2 (a := ss.tcp.entries) (b := (ss.tcp.epoch, false))
     (by rw [hRoom, ite_eq_right (by decide : ¬ false = true)])
-  rw [hPend, ite_eq_left rfl]
+  simp only [Std.uncurry_apply_pair]
+  rw [ite_eq_left hPend]
   have hTsEq : ({ ss.tcp with
       touched := false, called := false, reported := false,
       epoch := ss.tcp.epoch, room_given := false } : _) = ts0 := by
@@ -276,7 +276,8 @@ theorem finish_egress_poll_leaving_slot0_settles (ss : AppVecSockets)
   rw [hTouched, ite_eq_left rfl]
   apply thenOk2 (a := ss.tcp.entries) (b := (ss.tcp.epoch, false))
     (by rw [hRoom, ite_eq_right (by decide : ¬ false = true)])
-  rw [hPend, ite_eq_left rfl]
+  simp only [Std.uncurry_apply_pair]
+  rw [ite_eq_left hPend]
   have hTsEq : ({ ss.tcp with
       touched := false, called := false, reported := false,
       epoch := ss.tcp.epoch, room_given := false } : _) = ts0 := by

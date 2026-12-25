@@ -7,8 +7,8 @@ import TcpLayer.Top.Calls.RowStatus
 /-! # The OPEN of a name
 
 An OPEN gives its name once, so it is the first event of the record (`TcpRel.record_starts`), and a name that a step
-answers with is that of an OPEN of the step (`TcpRel.given_of_named`). A step without a call, as a poll, answers with none
-(`TcpRel.unnamed_of_no_call`).
+answers with is that of an OPEN of the step (`TcpRel.given_of_named`). A step without a call, as a poll, answers with
+none (`TcpRel.unnamed_of_no_call`).
 
 `OpenedActively`: the OPEN of the name was active. No step makes it so of a name the log has
 (`TcpRel.opened_before`), and a step does of a new name only where the active OPEN crossed in it and was answered with
@@ -31,7 +31,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h h' xs : List LayerEvSettle} {nm : TcpName}
 
 /-- A log entry that took or gave something stands for itself in the log with settlements. -/
-theorem base_of_project {es : List TcpSettleEv} {e : CallsEv Msg} (inside : e ∈ project es) {a : Above} (asks : e.above = [a]) :
+theorem base_of_project {es : List TcpSettleEv} {e : CallsEv Msg} (inside : e ∈ project es) {a : Above}
+    (asks : e.above = [a]) :
     .base e ∈ es := by
   obtain ⟨x, member, base⟩ := List.mem_flatMap.mp inside
   cases x with
@@ -58,7 +59,8 @@ theorem TcpRel.record_starts (rel' : TcpRel mem laws config key cookieKey device
   obtain ⟨-, _, base, -⟩ := rel'
   obtain ⟨cs, own, -⟩ := base.witness
   obtain ⟨j, at_⟩ := List.mem_iff_getElem?.mp member
-  have whole : (subLog id (toHostLog (project (l ++ es))))[(subLog id (toHostLog (project l))).length + j]? = some x := by
+  have whole :
+      (subLog id (toHostLog (project (l ++ es))))[(subLog id (toHostLog (project l))).length + j]? = some x := by
     rw [project_append, subLog_hostLog_append, List.getElem?_append_right (Nat.le_add_right ..),
       Nat.add_sub_cancel_left, at_]
   have first := Uniq.open_index_zero (own.1 _ (mem_names_of_conn_mem (Uniq.mem_subLog (List.mem_of_getElem? whole))))
@@ -149,16 +151,16 @@ private theorem active_of_read {c : TcpHostCall} {data : Slice U8} {id : Nat} {l
 theorem TcpRel.active_open_crossed (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs)) (answered : CallsAnswered xs)
     {out : List U8} (named : .up (.answer (.inl (.Named nm, out))) ∈ xs) (opened : OpenedActively (l ++ es) nm) :
-    ∃ a b row la lp ra rp, ∃ data : Slice U8, ∃ out, xs = a ++ .above (.call (.inl (.OpenActive row la lp ra rp, data))) ::
-      .up (.answer (.inl (.Named nm, out))) :: b := by
+    ∃ a b row la lp ra rp, ∃ data : Slice U8, ∃ out,
+      xs = a ++ .above (.call (.inl (.OpenActive row la lp ra rp, data))) ::
+        .up (.answer (.inl (.Named nm, out))) :: b := by
   obtain ⟨⟨pair, opens, _⟩, member, t, la, b, r, rfl⟩ := opened
   rw [project_append, subLog_hostLog_append] at member
   rcases List.mem_append.mp member with before | added
   · obtain ⟨_, first, isOpen⟩ := rel.given_of_named rel' named
     rw [rel'.record_starts first isOpen] at before
     cases before
-  obtain ⟨_, inside, at_⟩ := mem_subLog_hostLog added
-  obtain rfl := List.mem_singleton.mp (host_of_open at_ rfl)
+  have inside := host_of_open added rfl
   obtain ⟨above, up⟩ := crossed rel rel'
   obtain ⟨ask, asks, isActive⟩ : ∃ ask, CallsEv.above (.host (.conn (tcpNameId nm) ⟨pair, opens, .entry (.user t
       (.openActive la b r))⟩) : CallsEv Msg) = [ask] ∧

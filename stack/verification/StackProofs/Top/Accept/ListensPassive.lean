@@ -150,7 +150,7 @@ theorem ListensPassive.step {step : Step} {n : Nat} {m next : PublicModel p} {se
     obtain ⟨_, _, _, _, _, _, _, _, _, crossed⟩ :=
       rel.active_open_crossed rel' (answered_of_listen saw which) named opened
     have active := (once.eq_of_mem (c₂ := .OpenActive ..) (n₂ := nm) (by
-      rw [crossed, userCalls_append (by rintro _ ⟨⟩)]
+      rw [crossed, userCalls_append_of_start (by rintro _ ⟨⟩)]
       exact List.mem_append_right _ (List.mem_cons_self ..))).1
     cases is.symm.trans active
 

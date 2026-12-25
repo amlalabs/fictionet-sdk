@@ -3,6 +3,8 @@ import StackProofs.Top.Glue.PollReceiveUpperEffects
 import StackProofs.Top.Glue.PollEntryUdpConfig
 import StackProofs.Top.Glue.PollPublicUdpSplitSendStorage
 import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Top.Glue.SliceEntryWritten
+import UdpLayer.Effect.ArriveAnswer
 
 /-! # The socket set's own calls during a poll keep every UDP reservation
 
@@ -132,7 +134,7 @@ theorem udpNoted_same (entriesLaw : EntriesLaw udp) {i : Usize} {notes : List Ud
     obtain rfl := Library.ok_inj (wrote.symm.trans first)
     refine .trans (fun old readOld => ?_) (ih run fun note here => others note (List.mem_cons_of_mem _ here))
     obtain rfl := Library.ok_inj (read.symm.trans readOld)
-    exact ⟨_, kept, (slice_set_opt_map ..).trans (ite_eq_right (others note List.mem_cons_self))⟩
+    exact ⟨_, kept, (slice_set_opt_map ..).trans (by simp [others note List.mem_cons_self])⟩
 
 /-- UDP's new state, with its refusals noted in the entries. None of them is about an idle row. -/
 theorem UdpTableAged.noted (entriesLaw : EntriesLaw udp) {before after : UdpSocks} {out : Udp UM U P Rows Addr}
@@ -142,7 +144,8 @@ theorem UdpTableAged.noted (entriesLaw : EntriesLaw udp) {before after : UdpSock
       ∀ note ∈ udpReportNotes (udpSizes out) reports, note.1 ≠ i) : UdpTableAged udp before after :=
   have first : UdpTableMoved udp before { before with udp := out } := .of_rows rfl rfl rfl aged.rows
   { first.trans (noted.frame (fun _ => .of_rows rfl rfl rfl (.refl _)) .trans (udpNoteError_moved entriesLaw)) with
-    idle := fun i was => ⟨noted.udp_eq ▸ aged.idle i was, udpNoted_same entriesLaw noted.run (others i was)⟩ }
+    idle := fun i was => ⟨noted.udp_eq ▸ aged.idle i was,
+      fun old read => udpNoted_same entriesLaw noted.run (others i was) old read⟩ }
 
 /-- An error noted for a row that is not idle. -/
 theorem UdpTableAged.note (entriesLaw : EntriesLaw udp) {before after : UdpSocks} {slot : Usize}
@@ -177,7 +180,8 @@ theorem udpSyncSlow_aged (storage : UdpStorageLaws (memOf udp))
   have told : UdpTableAged udp before.udp
       { before.udp with udp := checked, payload4_max := max4, payload6_max := max6 } :=
     .of_rows rfl rfl rfl
-      ((UdpAged.of_rows (.refl _)).trans (udpCheckSources_aged storage (u := syncedUdp cfg before.udp.udp addresses) sync.checks))
+      ((UdpAged.of_rows (u := before.udp.udp) (next := syncedUdp cfg before.udp.udp addresses) (.refl _)).trans
+        (udpCheckSources_aged storage sync.checks))
   refine told.trans ?_
   unfold sockets.udp.UdpSockets.unblock at unblocked
   split at unblocked
@@ -220,7 +224,7 @@ theorem udpSocketArrive_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw 
     cases a with
     | Done | Held | Refused => cases (Library.ok_pair_inj run).2; exact first
     | Up report =>
-      obtain ⟨_, _, _, _, rfl, read, bound⟩ := UdpEffect.takes_arrive_up_icmp _ (udpRowsOk storage) arrived
+      obtain ⟨_, _, _, _, rfl, read, bound⟩ := UdpEffect.takes_arrive_up_icmp _ (udpRowsOk storage) (now := tick) arrived
       obtain ⟨_, noted, run⟩ := Library.bind_ok_inv run
       cases (Library.ok_pair_inj run).2
       exact first.trans (.note entriesLaw noted fun ⟨⟨_, read', quiet⟩, _⟩ => by

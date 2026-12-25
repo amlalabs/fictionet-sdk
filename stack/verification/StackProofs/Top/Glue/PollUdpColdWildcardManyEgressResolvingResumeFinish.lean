@@ -71,16 +71,14 @@ theorem egress_poll_swept_of_run {before after : Sockets} {swept : Bool}
     have rooms := StackEffect.rooms_ended marks
     obtain rfl := rooms.counted
     obtain rfl := rooms.cleared
-    cases pending : before.tcp.pending with
-    | false =>
-      rw [pending, ite_eq_right Bool.false_ne_true] at run
-      cases Library.ok_inj run
-      exact .cleared touched pending rooms
-    | true =>
-      rw [pending, ite_eq_left rfl] at run
+    by_cases pending : before.tcp.pending = true
+    · rw [ite_eq_left pending] at run
       obtain ⟨⟨_, after⟩, settle, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       exact .settled touched pending rooms settle
+    · rw [ite_eq_right pending] at run
+      cases Library.ok_inj run
+      exact .cleared touched (Bool.eq_false_iff.mpr pending) rooms
 
 /-- The sweep leaves every socket field but TCP and the arrival bit as it was. -/
 theorem EgressPollSwept.frame {before after : Sockets} {swept : Bool} (sweep : EgressPollSwept tcp before swept after) :

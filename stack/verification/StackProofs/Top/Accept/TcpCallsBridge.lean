@@ -56,27 +56,11 @@ theorem no_call_of_userCalls {events : List LayerEvSettle} (none_ : userCalls ev
     (call : TcpHostCall × Slice U8) : .above (.call (.inl call)) ∉ events := by
   fun_induction userCalls events <;> grind
 
-/-- The user calls of two lists of events joined, where the second does not begin with the answer of a call. -/
-theorem userCalls_append {b : List LayerEvSettle} (starts : ∀ a, b.head? ≠ some (.up (.answer (.inl a))))
-    (a : List LayerEvSettle) : userCalls (a ++ b) = userCalls a ++ userCalls b := by
-  induction a using userCalls.induct with
-  | case1 call data answer out rest ih => simp only [List.cons_append, userCalls, ih]
-  | case2 call data rest none_ ih =>
-    have still : ∀ answer out more, rest ++ b = .up (.answer (.inl (answer, out))) :: more → False := by
-      intro answer out more is
-      cases rest with
-      | nil => exact starts (answer, out) (by rw [← List.nil_append b, is]; rfl)
-      | cons y ys => obtain ⟨rfl, -⟩ := List.cons.inj is; exact none_ _ _ _ rfl
-    rw [List.cons_append, userCalls.eq_2 _ _ _ still, userCalls.eq_2 _ _ _ none_, ih, List.cons_append]
-  | case3 event rest _ none_ ih =>
-    rw [List.cons_append, userCalls.eq_3 _ _ (by simp_all) (by simp_all), userCalls.eq_3 _ _ (by simp_all) none_, ih]
-  | case4 => rfl
-
 /-- The host calls of a call begin with no answer, whatever was on record before. -/
 theorem userCalls_append_tcpHostEvents (prior : List LayerEvSettle)
     (calls : List (TcpSettleCall × TcpSettleAnswer)) :
     userCalls (prior ++ tcpHostEvents calls) = userCalls prior ++ userCalls (tcpHostEvents calls) :=
-  userCalls_append (by cases calls <;> rintro _ ⟨⟩) prior
+  userCalls_append_of_start (by cases calls <;> rintro _ ⟨⟩) prior
 
 theorem userCalls_tcpHostEvents_append (a b : List (TcpSettleCall × TcpSettleAnswer)) :
     userCalls (tcpHostEvents (a ++ b)) = userCalls (tcpHostEvents a) ++ userCalls (tcpHostEvents b) := by
