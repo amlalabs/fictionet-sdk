@@ -11,6 +11,7 @@ import StackProofs.Top.Accept.TcpSetsNamed
 import StackProofs.Top.Accept.UdpNamesHeld
 import StackProofs.Top.Glue.PollPublicUdpUnboundIdle
 import StackProofs.Top.Glue.PollReturnsTcpTable
+import StackProofs.Top.Glue.PollTcpLeavingKept
 
 /-! # What stands between two calls
 
