@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendRows
+import TcpLayer.Top.Calls.RowTakesSend
 
 /-! # A room between `send_room` and `send_written`
 
@@ -29,11 +30,6 @@ structure TcpConnSendKept {B G : Type} (before after : conn.Conn B G) : Prop whe
   fin : after.incarnation.send.fin = before.incarnation.send.fin
   una : after.incarnation.send.una = before.incarnation.send.una
   reset : after.reset = before.reset
-
-/-- A connection that takes data: ESTABLISHED or CLOSE-WAIT, with no CLOSE made. -/
-def TcpConnSending {B G : Type} (conn : conn.Conn B G) : Prop :=
-  (conn.incarnation.state = .Established ∨ conn.incarnation.state = .CloseWait) ∧
-    conn.incarnation.send.fin = .None
 
 /-- One room given by `send_room`: the handle, the row, the connection, the poll count,
 where the run starts in the buffer's storage, and the octets the caller left in it. The
@@ -70,7 +66,7 @@ structure TcpRoomStands (tcp : sockets.TcpMemory TM TE B G C O)
   given : table.room_given = true
   row : ∃ conn, tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
       table.host.rows loan.slot = ok (some conn) ∧ conn.generation = loan.generation ∧ conn.orphaned = false ∧
-    TcpConnSending conn ∧ TcpRoomRun (bufLaw laws) loan conn.send_buffer
+    TcpTop.TakesSend (bufLaw laws) conn ∧ TcpRoomRun (bufLaw laws) loan conn.send_buffer
 
 /-- What the table says right after a room ended: the handle is refused, or the entry
 has no room, or the room it keeps is of the poll count before. -/

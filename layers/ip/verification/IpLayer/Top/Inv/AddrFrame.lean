@@ -27,7 +27,7 @@ def addrReads : InvFld → Bool
 
 /-- A field that reads neither the configuration nor the addresses states the same of any. -/
 theorem InvFld.holds_addrs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c c' : Config} {e4 e4' : List Cidr4} {e6 e6' : List Cidr6} {g4 : List U32}
+    {c c' : Config} {e4 e4' : List Cidr4} {e6 e6' : Addresses6} {g4 : List U32}
     {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (f : InvFld)
     (hr : addrReads f = false) (h : f.holds mem c e4 e6 g4 g6 s q) :
     f.holds mem c' e4' e6' g4 g6 s q := by
@@ -41,7 +41,7 @@ configuration to `c'`, the IPv4 addresses to `e4'` and the IPv6 addresses to `e6
 every field that reads none of them. -/
 theorem inv_frame_addrs
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c c' : Config} {e4 e4' : List Cidr4}
-    {e6 e6' : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {e6 e6' : Addresses6} {g4 : List U32} {g6 : List U128}
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q' : Whole.State}
     (h : IpInv mem c e4 e6 g4 g6 s q) (changed : List Part) (specChanged : List SpecPart)
     (same : ∀ p, p ∉ changed → p.Same s s')

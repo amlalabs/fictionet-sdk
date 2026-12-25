@@ -108,6 +108,22 @@ theorem deliver_frame_tcp_polled {st st' : Stack R MB} {ss after : Socks} {frame
     exact socket_unblocked_tcp_polled tcpRows hunb
   | Refused => cases (Library.ok_pair_inj step).2; exact .refl _
 
+/-- The receive loop keeps the TCP sockets as a poll does, and the stack's clock. -/
+theorem receive_loop_tcp_polled {isIp acquiring : Bool} {driver : device.Device D} {tick : time.Instant}
+    {s : iface.InterfaceOf R MB} {d : D} {before : Socks} {received : Bool}
+    {res : Bool × iface.InterfaceOf R MB × D × Socks}
+    (run : ReceiveLoopRun isIp acquiring driver tcp udp tick s d before received res)
+    (medium : acquiring = false → (isIp = true → s.stack.link.medium = .Ip) ∧
+      (isIp = false → s.stack.link.medium = .Ethernet)) :
+    TcpSocketsPolled tcp reads before.tcp res.2.2.2.tcp ∧ res.2.1.stack.last_now = s.stack.last_now := by
+  induction run with
+  | stop _ => exact ⟨.refl _, rfl⟩
+  | @step s _ _ _ _ before _ _ frame _ _ delivered _ _ ih =>
+    rw [deliver_branch_eq isIp acquiring tcp udp s.stack before frame medium] at delivered
+    obtain ⟨sameClock, _, sameMedium⟩ := deliver_frame_keeps_fields (socketUpper tcp udp) delivered
+    obtain ⟨tail, clock⟩ := ih (sameMedium ▸ medium)
+    exact ⟨(deliver_frame_tcp_polled tcpRows delivered).trans tail, clock.trans sameClock⟩
+
 /-- Receiving keeps the TCP sockets as a poll does, and the stack's clock. -/
 theorem receive_frames_tcp_polled {isIp acquiring : Bool} {driver : device.Device D}
     {s next : iface.InterfaceOf R MB} {tick : time.Instant} {d d' : D} {before after : Socks} {received : Bool}
@@ -115,27 +131,9 @@ theorem receive_frames_tcp_polled {isIp acquiring : Bool} {driver : device.Devic
       (isIp = false → s.stack.link.medium = .Ethernet))
     (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring driver tcp udp s tick d before =
       ok (received, next, d', after)) :
-    TcpSocketsPolled tcp reads before.tcp after.tcp ∧ next.stack.last_now = s.stack.last_now := by
-  have hLoop : ∀ {s0 : iface.InterfaceOf R MB} {d0 : D} {b0 : Socks} {rec0 : Bool} {res},
-      ReceiveLoopRun isIp acquiring driver tcp udp tick s0 d0 b0 rec0 res →
-      (acquiring = false → (isIp = true → s0.stack.link.medium = .Ip) ∧
-        (isIp = false → s0.stack.link.medium = .Ethernet)) →
-      TcpSocketsPolled tcp reads b0.tcp res.2.2.2.tcp ∧ res.2.1.stack.last_now = s0.stack.last_now := by
-    intro s0 d0 b0 rec0 res hrun
-    induction hrun with
-    | stop _ => intro _; exact ⟨.refl _, rfl⟩
-    | @step s1 next1 _ _ _ b1 _ _ frame _ _ delivered _ _ ih =>
-      intro hMed
-      rw [deliver_branch_eq isIp acquiring tcp udp s1.stack b1 frame hMed] at delivered
-      have hDel := deliver_frame_tcp_polled (reads := reads) tcpRows delivered
-      obtain ⟨sameClock, _, sameMed⟩ := deliver_frame_keeps_fields (socketUpper tcp udp) delivered
-      have hMed' : acquiring = false → (isIp = true → next1.link.medium = .Ip) ∧
-          (isIp = false → next1.link.medium = .Ethernet) := by
-        intro h; obtain ⟨hi, he⟩ := hMed h
-        exact ⟨fun y => sameMed.trans (hi y), fun m => sameMed.trans (he m)⟩
-      obtain ⟨tail, clock⟩ := ih hMed'
-      exact ⟨hDel.trans tail, clock.trans sameClock⟩
-  exact hLoop ((receive_frames_loop_iff isIp acquiring driver tcp udp tick s d before false _).mp run) medium
+    TcpSocketsPolled tcp reads before.tcp after.tcp ∧ next.stack.last_now = s.stack.last_now :=
+  receive_loop_tcp_polled tcpRows ((receive_frames_loop_iff isIp acquiring driver tcp udp tick s d before false _).mp
+    run) medium
 
 variable (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)

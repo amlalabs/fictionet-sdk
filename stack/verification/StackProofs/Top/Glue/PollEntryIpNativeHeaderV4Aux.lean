@@ -25,7 +25,7 @@ variable {R MB : Usize}
 the wrapped host, datagram, identification uniqueness, the kept Redirect, and
 parametric `IpNativeEvolvedInv` rebuild for any compatible `paths_fin`. -/
 theorem ipNativeEvolvedInv_wrap4_core
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {entries : Slice PathMtu4}

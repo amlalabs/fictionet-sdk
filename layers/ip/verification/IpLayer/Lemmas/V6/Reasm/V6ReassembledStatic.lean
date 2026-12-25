@@ -31,7 +31,7 @@ open scoped Classical
 `s'`, and either the datagram held for delivery or the step the completion takes. -/
 structure V6ReassembledStaticPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (storedProtocol : FictionetSpec.Ip.Ipv6Config) (now : U64) (atIdx : Usize)
     (k : FictionetSpec.Ip.Host.Key)
@@ -50,7 +50,7 @@ structure V6ReassembledStaticPost
 /-- Such a packet at a host that is as the rules have it once the slot is freed. -/
 structure V6ReassembledNested
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (i : Usize)
     (k : FictionetSpec.Ip.Host.Key) (entry : FictionetSpec.Ip.Host.Reassembly)
     (r r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cast : fictionet_interface_packets.LinkCast)
@@ -63,7 +63,7 @@ structure V6ReassembledNested
 only their stored packet facts and original slot semantics. -/
 theorem v6_reassembled_static_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (storedProtocol : FictionetSpec.Ip.Ipv6Config) (hinv6 : ReasmV6Stored storedProtocol q.reasm)

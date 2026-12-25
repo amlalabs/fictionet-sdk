@@ -28,16 +28,14 @@ variable {p : PublicProfile}
 
 /-! ## A read -/
 
-/-- `has_group4` answers yes exactly for a group of the ledger. -/
-theorem GroupsHeld.read4 {R MB : Usize} {s : Stack R MB} {groups : List (Bool × Nat)} (held : GroupsHeld s.ip groups)
-    {group : U32} {joined : Bool} (ran : Stack.has_group4 s group = ok joined) :
-    joined = true ↔ (false, group.val) ∈ groups := by
-  unfold Stack.has_group4 fictionet_layer_ip.Host.has_group4 at ran
-  obtain ⟨answer, run, member, -⟩ := IpLayerMulticast.has_group4_rfc s.ip.host.groups4.to_slice s.ip.host.groups4_len
+/-- `has_group4` answers, and yes exactly for a group of the ledger. -/
+theorem GroupsHeld.answer4 {R MB : Usize} {s : Stack R MB} {groups : List (Bool × Nat)} (held : GroupsHeld s.ip groups)
+    (group : U32) : ∃ joined, Stack.has_group4 s group = ok joined ∧
+      (joined = true ↔ (false, group.val) ∈ groups) := by
+  unfold Stack.has_group4 fictionet_layer_ip.Host.has_group4
+  obtain ⟨joined, run, member, -⟩ := IpLayerMulticast.has_group4_rfc s.ip.host.groups4.to_slice s.ip.host.groups4_len
     group (by simpa [Array.to_slice, Slice.length] using held.room4)
-  obtain ⟨_, lifted, ran⟩ := Library.bind_ok_inv ran
-  cases Library.ok_inj lifted
-  obtain rfl := Library.ok_inj (run.symm.trans ran)
+  refine ⟨joined, by simpa only [lift, Std.bind_ok] using run, ?_⟩
   rw [member, held.same4]
   constructor
   · intro mem
@@ -47,16 +45,22 @@ theorem GroupsHeld.read4 {R MB : Usize} {s : Stack R MB} {groups : List (Bool ×
     obtain rfl : other = group := UScalar.eq_of_val_eq same
     exact List.mem_map_of_mem (by simpa [liveGroups4, Array.to_slice] using there)
 
-/-- `has_group6` answers yes exactly for a group of the ledger. -/
-theorem GroupsHeld.read6 {R MB : Usize} {s : Stack R MB} {groups : List (Bool × Nat)} (held : GroupsHeld s.ip groups)
-    {group : U128} {joined : Bool} (ran : Stack.has_group6 s group = ok joined) :
-    joined = true ↔ (true, group.val) ∈ groups := by
-  unfold Stack.has_group6 fictionet_layer_ip.Host.has_group6 at ran
-  obtain ⟨answer, run, member, -⟩ := IpLayerMulticast.has_group6_rfc s.ip.host.groups6.to_slice s.ip.host.groups6_len
-    group (by simpa [Array.to_slice, Slice.length] using held.room6)
-  obtain ⟨_, lifted, ran⟩ := Library.bind_ok_inv ran
-  cases Library.ok_inj lifted
+/-- What a run of `has_group4` answered. -/
+theorem GroupsHeld.read4 {R MB : Usize} {s : Stack R MB} {groups : List (Bool × Nat)} (held : GroupsHeld s.ip groups)
+    {group : U32} {joined : Bool} (ran : Stack.has_group4 s group = ok joined) :
+    joined = true ↔ (false, group.val) ∈ groups := by
+  obtain ⟨answer, run, member⟩ := held.answer4 group
   obtain rfl := Library.ok_inj (run.symm.trans ran)
+  exact member
+
+/-- `has_group6` answers, and yes exactly for a group of the ledger. -/
+theorem GroupsHeld.answer6 {R MB : Usize} {s : Stack R MB} {groups : List (Bool × Nat)} (held : GroupsHeld s.ip groups)
+    (group : U128) : ∃ joined, Stack.has_group6 s group = ok joined ∧
+      (joined = true ↔ (true, group.val) ∈ groups) := by
+  unfold Stack.has_group6 fictionet_layer_ip.Host.has_group6
+  obtain ⟨joined, run, member, -⟩ := IpLayerMulticast.has_group6_rfc s.ip.host.groups6.to_slice s.ip.host.groups6_len
+    group (by simpa [Array.to_slice, Slice.length] using held.room6)
+  refine ⟨joined, by simpa only [lift, Std.bind_ok] using run, ?_⟩
   rw [member, held.same6]
   constructor
   · intro mem
@@ -65,6 +69,14 @@ theorem GroupsHeld.read6 {R MB : Usize} {s : Stack R MB} {groups : List (Bool ×
   · rintro ⟨other, there, same⟩
     obtain rfl : other = group := UScalar.eq_of_val_eq same
     exact List.mem_map_of_mem (by simpa [liveGroups6, Array.to_slice] using there)
+
+/-- What a run of `has_group6` answered. -/
+theorem GroupsHeld.read6 {R MB : Usize} {s : Stack R MB} {groups : List (Bool × Nat)} (held : GroupsHeld s.ip groups)
+    {group : U128} {joined : Bool} (ran : Stack.has_group6 s group = ok joined) :
+    joined = true ↔ (true, group.val) ∈ groups := by
+  obtain ⟨answer, run, member⟩ := held.answer6 group
+  obtain rfl := Library.ok_inj (run.symm.trans ran)
+  exact member
 
 /-! ## A call -/
 
@@ -89,7 +101,7 @@ private theorem any_ip_start {initial : p.State} {start : PublicNetStart p initi
     | nil init => exact init
     | _ => simp at empty
   have native : initial.ifaceState.stack.ip.host.config.any_ip = c.any_ip :=
-    congrArg (·.any_ip) held.inv.toRoutedInv.cfgEq
+    congrArg (·.any_ip) held.inv.cfgEq
   have model : c.any_ip = st.anyIp := congrArg (·.any_ip) held.cfgBase
   rw [native, model, fresh.1.2.1, cfg]
   rfl

@@ -23,7 +23,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 events at the call's clock that take nothing, and on time. -/
 theorem ip_tick_keeps
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} (now : U64)
     {host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (hrel : IpRelCore mem H c e4 e6 g4 g6 ct s l h)

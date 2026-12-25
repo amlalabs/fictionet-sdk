@@ -185,22 +185,6 @@ theorem PublicCall.Steps.udpAccepted {next : p.UdpTable} {call : PublicCall p be
   let ⟨_, _, _, _, _, valid, there⟩ := reached.udpAccepted device table rooms slot s pos accepted ip
   ⟨_, _, valid, there⟩
 
-/-- At a reached state every row's own checks are plain, as `NativeUdpRoomCall.rooms_made`
-asks. -/
-theorem PublicReached.udpRowsPlain {p : PublicProfile} {state : p.State} {model : PublicModel p}
-    (reached : PublicReached p state model) : UdpRowsPlain p.udp state.sockets.udp := by
-  obtain ⟨_, q, tagged, st⟩ := reached.udp.carrier.rows
-  intro i row read
-  obtain ⟨boots, checks⟩ := st.checks i row read
-  refine ⟨?_, fun holds => by rw [st.body.boot.mode, boots holds]⟩
-  have plain : ∀ {c : Cfg} {a : addresses.Address} {sc : fictionet_layer_udp.SourceCheck}, UdpRowCheckTrue c a sc →
-      sc = .Unchecked ∨ sc = .Held := fun h => h.imp id And.left
-  split at checks
-  · exact ⟨plain checks.1, plain checks.2⟩
-  · exact ⟨plain checks.1, .inl checks.2⟩
-  · exact ⟨.inl checks.1, plain checks.2⟩
-
-#print axioms PublicReached.udpRowsPlain
 #print axioms PublicReached.udpAccepted
 #print axioms PublicCall.Steps.udpAccepted
 

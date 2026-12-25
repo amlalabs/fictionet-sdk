@@ -1,0 +1,37 @@
+//! A socket that acquires the host's IPv4 address sends from 0.0.0.0 to
+//! 255.255.255.255 alone: 0.0.0.0 "MUST NOT be sent, except as a source
+//! address as part of an initialization procedure" (RFC 1122 section
+//! 3.2.1.3 (a)). A send from 0.0.0.0 to another address is refused at the
+//! call.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use fictionet_net::phy::Loopback;
+use fictionet_net::phy::Medium;
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{HardwareAddress, IpAddress, IpEndpoint};
+use fictionet_net::{Error, Limits, Net, UdpMetadata};
+
+#[test]
+fn a_send_from_the_unspecified_address_goes_to_the_broadcast_address_alone() {
+    let mut link = Loopback::new(Medium::Ip);
+    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
+        .limits(Limits::new().udp(1, 4, 4096))
+        .acquiring()
+        .build(&mut link, Instant::ZERO)
+        .unwrap();
+    let s = net.bind_udp(68).unwrap();
+    let s = net.start_bootstrap(s).unwrap();
+    let zero = Some(IpAddress::v4(0, 0, 0, 0));
+    let to = |last| UdpMetadata::new(IpEndpoint::new(last, 67), zero);
+    let other = to(IpAddress::v4(10, 0, 0, 5));
+    assert_eq!(
+        net.udp_mut(&s).send_to(b"other", other),
+        Err(Error::Unaddressable)
+    );
+    assert_eq!(
+        net.udp_mut(&s).reserve(5, other).map(|room| room.len()),
+        Err(Error::Unaddressable)
+    );
+    let broadcast = to(IpAddress::v4(255, 255, 255, 255));
+    assert_eq!(net.udp_mut(&s).send_to(b"discover", broadcast), Ok(()));
+}

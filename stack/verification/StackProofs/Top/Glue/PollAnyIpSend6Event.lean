@@ -13,18 +13,18 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {st : IpEvolvedState} {rq : IpSend U32 Unit}
 
 /-- The state of the relation holds the settings, addresses and routes of the configured host. -/
-structure SendView (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r4 : List routes.Route4)
+structure SendView (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4)
     (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128) (st : IpEvolvedState) : Prop where
   host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6
   anyIp : st.anyIp = c.any_ip
   addresses : st.addrs4 = e4
   rows4 : st.routes4 = r4
   rows6 : st.routes6 = r6
-  held : st.q.six.held = e6.map cidr6Of
+  held : st.q.six.held = e6.held.map cidr6Of
 
 theorem IpNativeEvolvedAt.sendView {e4₀ g4 g6 six₀ ctor s l h}
     (atSt : IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :

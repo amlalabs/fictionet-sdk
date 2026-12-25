@@ -138,6 +138,7 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
         · clock_rest
           case owed_cap_pos => rw [hview]; exact hRel.clock_inv.owed_cap_pos
           case owed_cap_ok => rw [hview]; exact hRel.clock_inv.owed_cap_ok
+          case owed_room => rw [hview]; exact hRel.clock_inv.owed_room
           case owed_len_le => rw [hlen, hview]; exact hRel.clock_inv.owed_len_le
           case owed_start_lt => rw [hstart, hview]; exact hRel.clock_inv.owed_start_lt
           case row_now_le =>

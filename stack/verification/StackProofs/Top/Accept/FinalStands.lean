@@ -4,7 +4,6 @@ import StackProofs.Top.Accept.SizesHeld
 import StackProofs.Top.Accept.StaleHeld
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.UdpNamesStart
-import StackProofs.Top.Accept.UdpUnboundIdleHeld
 import StackProofs.Top.Accept.ProgramTrace
 import StackProofs.Top.Accept.RunSteps
 import StackProofs.Top.Accept.LastNow
@@ -52,7 +51,6 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   with_ : StandsWith o s n state m g r
   settings : SettingsStand s state g
   sizes : SizesHeld s state
-  idle : UdpUnboundIdle p.udp state.sockets.udp
   starts : StartsWithTicks n state.ifaceState.stack.last_now m
   tcp : TcpStand o s g r
   tcpDue : TcpDueKept state
@@ -79,12 +77,14 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
     Stood (p := p.on driver) o s n ⟨state.ifaceState, device, state.sockets⟩ (modelOn m driver) g r :=
   { stood with
     with_ :=
-      { reached := reached_on stood.with_.reached driver device
+      { stood.with_ with
+        reached := reached_on stood.with_.reached driver device
         records := { stood.with_.records with }
         program := { stood.with_.program with tcp := fun h e named => { stood.with_.program.tcp h e named with } }
         table := tcpTableKept_on stood.with_.table driver
         holds := { stood.with_.holds with }
-        unowed := stood.with_.unowed
+        settings := { stood.with_.settings with }
+        answered := { stood.with_.answered with }
         names := stood.with_.names.on driver device }
     settings := stood.settings.on driver device
     sizes := { stood.sizes with }
@@ -102,12 +102,14 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
     Stood (p := p) o s n ⟨state.ifaceState, device, state.sockets⟩ (modelBack m) g r :=
   { stood with
     with_ :=
-      { reached := reached_back stood.with_.reached device
+      { stood.with_ with
+        reached := reached_back stood.with_.reached device
         records := { stood.with_.records with }
         program := { stood.with_.program with tcp := fun h e named => { stood.with_.program.tcp h e named with } }
         table := tcpTableKept_back (driver := driver) stood.with_.table
         holds := { stood.with_.holds with }
-        unowed := stood.with_.unowed
+        settings := { stood.with_.settings with }
+        answered := { stood.with_.answered with }
         names := stood.with_.names.back device }
     settings := stood.settings.back device
     sizes := { stood.sizes with }

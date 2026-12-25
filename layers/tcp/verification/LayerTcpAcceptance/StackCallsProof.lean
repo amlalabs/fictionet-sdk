@@ -1,6 +1,7 @@
 import LayerTcpAcceptance.BelowProof
 import LayerTcpAcceptance.CallAnswersProof
 import LayerTcpAcceptance.InUseHold
+import LayerTcpAcceptance.NamesLeftHold
 import LayerTcpAcceptance.NamesProof
 import LayerTcpAcceptance.PlaceCallsProof
 import LayerTcpAcceptance.PlacesProof
@@ -24,7 +25,7 @@ theorem tcp_stack_calls : StackCalls tcpTakes Tcp.settle inPlaceCall stackFns :=
   have sized := given.1
   have right : Answered mem (inPlaceCall mem) c s l := sized.answered
   exact ⟨right,
-    ⟨sized.names, sized.places, sized.inUse, sized.idleWake, sized.waitsBelow,
+    ⟨sized.names, sized.places, sized.inUse, sized.namesLeft, sized.idleWake, sized.waitsBelow,
       fun _ _ _ _ prepared early deferred => sized.deferredWaits prepared early deferred⟩,
     place_calls_ok given right, below_ok given⟩
 

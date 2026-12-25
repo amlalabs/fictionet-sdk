@@ -1,11 +1,13 @@
 import FictionetLayerLink
+import LayerJoin.Contract
 import LinkLayer.Effect.Constants
 import Library
 
 /-! # The EtherType of the frames Link makes itself
 
 Each function that writes a frame of ARP or of Neighbor Discovery writes the header first, and after that only behind
-it. So the frame has the EtherType of ARP or of IPv6. -/
+it. So the frame has the EtherType of ARP or of IPv6. A frame of Neighbor Discovery does not name TCP in its IPv6
+header. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -39,6 +41,16 @@ private theorem from_mut {r : core.ops.range.RangeFrom Usize} {part : Slice U8} 
   unfold core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut at ran
   split at ran
   · obtain ⟨-, rfl⟩ := Library.ok_pair_inj ran
+    simp
+  · simp at ran
+
+private theorem from_part {r : core.ops.range.RangeFrom Usize} {part : Slice U8} {back : Slice U8 → Slice U8}
+    (ran : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out r = ok (part, back)) :
+    part.val = out.val.drop r.start.val := by
+  change core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut r out = _ at ran
+  unfold core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut at ran
+  split at ran
+  · obtain ⟨rfl, -⟩ := Library.ok_pair_inj ran
     simp
   · simp at ran
 
@@ -88,6 +100,80 @@ theorem Typed.behind_header {frame part written : Slice U8} {back : Slice U8 →
       { start := HEADER } = ok (part, back)) : Typed (back written) kind :=
   typed.behind (by simp [header_eq]) (from_mut ran written)
 
+private theorem update_val {frame next : Slice U8} {at_ : Usize} {octet : U8}
+    (ran : Slice.update frame at_ octet = ok next) :
+    at_.val < frame.val.length ∧ next.val = frame.val.set at_.val octet := by
+  unfold Slice.update at ran
+  split at ran
+  · simp at ran
+  · next found => exact ⟨(List.getElem?_eq_some_iff.mp found).1, by simp [← Library.ok_inj ran]⟩
+
+/-- `ndwire.write` keeps the length, and the header it writes does not name TCP. -/
+private theorem write_next {msg : ndwire.NdOut} {data : Std.Array U8 6#usize} {packet written : Slice U8}
+    (ran : ndwire.write msg data packet = ok written) :
+    written.val.length = packet.val.length ∧ written.val[6]? ≠ some 6#u8 := by
+  unfold ndwire.write at ran
+  obtain ⟨⟨_, _⟩, -, ran⟩ := Library.bind_ok_inv ran
+  simp only [Std.uncurry_apply_pair] at ran
+  obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨message, -, ran⟩ := Library.bind_ok_inv ran
+  cases message with
+  | Err _ =>
+    obtain ⟨_, zeros, is⟩ := Machines.Calls.fill_zero packet
+    obtain rfl := Library.ok_inj (zeros.symm.trans ran)
+    rw [is]
+    exact ⟨List.length_replicate, by rw [List.getElem?_replicate]; split <;> decide⟩
+  | Ok _ =>
+    obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+    simp only [lift, Std.bind_ok] at ran
+    obtain ⟨⟨_, _⟩, first, ran⟩ := Library.bind_ok_inv ran
+    simp only [Std.uncurry_apply_pair] at ran
+    obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨⟨_, _⟩, second, ran⟩ := Library.bind_ok_inv ran
+    simp only [Std.uncurry_apply_pair] at ran
+    obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, next, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, hops, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨⟨_, _⟩, source, ran⟩ := Library.bind_ok_inv ran
+    simp only [Std.uncurry_apply_pair] at ran
+    obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨⟨_, _⟩, destination, ran⟩ := Library.bind_ok_inv ran
+    simp only [Std.uncurry_apply_pair] at ran
+    obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨⟨_, _⟩, behind, ran⟩ := Library.bind_ok_inv ran
+    simp only [Std.uncurry_apply_pair] at ran
+    obtain ⟨⟨_, _, _⟩, -, ran⟩ := Library.bind_ok_inv ran
+    obtain rfl := Library.ok_inj ran
+    obtain ⟨inside, named⟩ := update_val next
+    rw [from_mut behind, (range_mut destination).2, (range_mut source).2, (update_val hops).2]
+    refine ⟨by simp [named, (range_mut second).2, (range_mut first).2], ?_⟩
+    rw [List.setSlice!_getElem?_prefix _ _ _ _ (by simp [ipv6_header_eq]),
+      List.setSlice!_getElem?_prefix _ _ _ _ (by simp), List.setSlice!_getElem?_prefix _ _ _ _ (by simp), named,
+      icmp6_eq]
+    simp at inside ⊢
+    simp [inside]
+
+/-- A frame of Neighbor Discovery is of IPv6, and does not name TCP in its header. -/
+structure Discovery (frame : Slice U8) : Prop where
+  typed : Typed frame IPV6
+  next : frame.val[20]? ≠ some 6#u8
+
+/-- What `ndwire.write` leaves behind a header of IPv6 is a frame of Neighbor Discovery. -/
+theorem discovery_of_write {frame part written : Slice U8} {back : Slice U8 → Slice U8} {msg : ndwire.NdOut}
+    {data : Std.Array U8 6#usize} (typed : Typed frame IPV6)
+    (ran : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeFromUsizeSlice U8) frame
+      { start := HEADER } = ok (part, back)) (wrote : ndwire.write msg data part = ok written) :
+    Discovery (back written) where
+  typed := typed.behind_header ran
+  next := by
+    obtain ⟨length, next⟩ := write_next wrote
+    have room : part.val.length = frame.val.length - 14 := by rw [from_part ran]; simp [header_eq]
+    rw [from_mut ran, header_eq]
+    by_cases inside : 20 < frame.val.length
+    · rwa [List.setSlice!_getElem?_middle _ _ _ _ ⟨by simp, by simp; omega, inside⟩]
+    · rw [List.getElem?_eq_none (by simp; omega)]; nofun
+
 /-- `write_arp` writes a frame of ARP. -/
 theorem write_arp_typed {arp : ArpOut} (ran : Link.write_arp mem s arp out = ok out_) : Typed out_ ARP := by
   unfold Link.write_arp at ran
@@ -134,9 +220,9 @@ theorem write_request_typed {place count : Usize} (wanted : Link.wanted mem s s.
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   exact (Library.ok_pair_inj ran).2 ▸ write_arp_typed wrote
 
-/-- `emit_dad` writes a frame of IPv6. -/
-theorem emit_dad_typed {place : Usize} (ran : discovery.Link.emit_dad mem s now place out = ok (s_, out_)) :
-    Typed out_ IPV6 := by
+/-- `emit_dad` writes a frame of Neighbor Discovery. -/
+theorem emit_dad_discovery {place : Usize} (ran : discovery.Link.emit_dad mem s now place out = ok (s_, out_)) :
+    Discovery out_ := by
   unfold discovery.Link.emit_dad at ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
@@ -145,7 +231,7 @@ theorem emit_dad_typed {place : Usize} (ran : discovery.Link.emit_dad mem s now 
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨_, back⟩, body, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair, lift, Std.bind_ok] at ran
-  obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, wrote, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨_, _⟩, -, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
@@ -153,11 +239,11 @@ theorem emit_dad_typed {place : Usize} (ran : discovery.Link.emit_dad mem s now 
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
-  exact (Library.ok_pair_inj ran).2 ▸ (write_header_typed header).behind_header body
+  exact (Library.ok_pair_inj ran).2 ▸ discovery_of_write (write_header_typed header) body wrote
 
-/-- `emit_ns` writes a frame of IPv6. -/
-theorem emit_ns_typed {place : Usize} (ran : discovery.Link.emit_ns mem s now place out = ok (s_, out_)) :
-    Typed out_ IPV6 := by
+/-- `emit_ns` writes a frame of Neighbor Discovery. -/
+theorem emit_ns_discovery {place : Usize} (ran : discovery.Link.emit_ns mem s now place out = ok (s_, out_)) :
+    Discovery out_ := by
   unfold discovery.Link.emit_ns at ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
@@ -167,7 +253,7 @@ theorem emit_ns_typed {place : Usize} (ran : discovery.Link.emit_ns mem s now pl
   obtain ⟨_, header, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨_, back⟩, body, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair, lift, Std.bind_ok] at ran
-  obtain ⟨written, -, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨written, wrote, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨filled, _⟩, last, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨⟨_, _⟩, -, ran⟩ := Library.bind_ok_inv ran
@@ -181,10 +267,10 @@ theorem emit_ns_typed {place : Usize} (ran : discovery.Link.emit_ns mem s now pl
       | exact (Library.ok_pair_inj last).1
       | obtain ⟨_, -, last⟩ := Library.bind_ok_inv last
         exact (Library.ok_pair_inj last).1
-  exact (Library.ok_pair_inj ran).2 ▸ same ▸ (write_header_typed header).behind_header body
+  exact (Library.ok_pair_inj ran).2 ▸ same ▸ discovery_of_write (write_header_typed header) body wrote
 
-/-- `emit_rs` writes a frame of IPv6. -/
-theorem emit_rs_typed (ran : discovery.Link.emit_rs mem s now out = ok (s_, out_)) : Typed out_ IPV6 := by
+/-- `emit_rs` writes a frame of Neighbor Discovery. -/
+theorem emit_rs_discovery (ran : discovery.Link.emit_rs mem s now out = ok (s_, out_)) : Discovery out_ := by
   unfold discovery.Link.emit_rs at ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
@@ -192,7 +278,7 @@ theorem emit_rs_typed (ran : discovery.Link.emit_rs mem s now out = ok (s_, out_
   obtain ⟨_, header, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨_, back⟩, body, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair, lift, Std.bind_ok] at ran
-  obtain ⟨written, -, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨written, wrote, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨filled, _⟩, last, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
@@ -202,12 +288,12 @@ theorem emit_rs_typed (ran : discovery.Link.emit_rs mem s now out = ok (s_, out_
     · obtain ⟨_, -, last⟩ := Library.bind_ok_inv last
       exact (Library.ok_pair_inj last).1
     · exact (Library.ok_pair_inj last).1
-  exact (Library.ok_pair_inj ran).2 ▸ same ▸ (write_header_typed header).behind_header body
+  exact (Library.ok_pair_inj ran).2 ▸ same ▸ discovery_of_write (write_header_typed header) body wrote
 
-/-- `write_nd_ready` writes a frame of IPv6 where it says so, and changes nothing where it does not. -/
-theorem write_nd_ready_typed {wrote : Bool}
+/-- `write_nd_ready` writes a frame of Neighbor Discovery where it says so, and changes nothing where it does not. -/
+theorem write_nd_ready_discovery {wrote : Bool}
     (ran : discovery.Link.write_nd_ready mem s now out = ok (wrote, s_, out_)) :
-    (wrote = true ∧ Typed out_ IPV6) ∨
+    (wrote = true ∧ Discovery out_) ∨
       (wrote = false ∧ s_ = s ∧ out_ = out ∧ discovery.Link.nd_ready_len mem s now = ok 0#usize) := by
   unfold discovery.Link.write_nd_ready at ran
   unfold discovery.Link.nd_ready_len
@@ -216,7 +302,7 @@ theorem write_nd_ready_typed {wrote : Bool}
   split at ran
   · obtain ⟨⟨_, _⟩, emitted, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    exact .inl ⟨rfl, emit_dad_typed emitted⟩
+    exact .inl ⟨rfl, emit_dad_discovery emitted⟩
   · next noDad =>
     rw [ite_eq_right noDad]
     obtain ⟨ns, readyNs, ran⟩ := Library.bind_ok_inv ran
@@ -225,7 +311,7 @@ theorem write_nd_ready_typed {wrote : Bool}
     split at ran
     · obtain ⟨⟨_, _⟩, emitted, ran⟩ := Library.bind_ok_inv ran
       cases Library.ok_inj ran
-      exact .inl ⟨rfl, emit_ns_typed emitted⟩
+      exact .inl ⟨rfl, emit_ns_discovery emitted⟩
     · next noNs =>
       rw [ite_eq_right noNs]
       obtain ⟨rs, readyRs, ran⟩ := Library.bind_ok_inv ran
@@ -234,7 +320,7 @@ theorem write_nd_ready_typed {wrote : Bool}
       | true =>
         obtain ⟨⟨_, _⟩, emitted, ran⟩ := Library.bind_ok_inv ran
         cases Library.ok_inj ran
-        exact .inl ⟨rfl, emit_rs_typed emitted⟩
+        exact .inl ⟨rfl, emit_rs_discovery emitted⟩
       | false =>
         cases Library.ok_inj ran
         exact .inr ⟨rfl, rfl, rfl, rfl⟩

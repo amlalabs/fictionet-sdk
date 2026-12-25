@@ -60,6 +60,9 @@ structure PublicTurnUnit (turn : layer.Turn) (went : iface.Went) (calls : List (
     calls.filterMap fun | .wrote _ write => some (.transmitted write.operation.emitted.val) | _ => none
   tcp : writtenUnitsDown next.tcpEvents = writtenUnitsDown m.tcpEvents ++
     match turn with | .First => unit.toList | .Second => []
+  /-- Nothing else passed TCP in a step of TCP that sent. -/
+  alone : turn = .First → ∀ handed, unit = some handed →
+    next.tcpEvents = m.tcpEvents ++ [.down (.unit handed.1 handed.2)]
   /-- What UDP passed goes on from any reading of what it had passed. -/
   udp : ∀ {crossed pair}, m.UpperAt crossed pair → ∃ items more, next.UpperAt (crossed ++ items) (pair ++ more) ∧
     writtenUnitsDown items = match turn with | .First => [] | .Second => unit.toList

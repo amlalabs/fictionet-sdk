@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.Host_next_hop6_at_loop
 import all FictionetLayerIp.Groups.Host_next_hop6_at_loop
 public import FictionetCoreCounted.addresses_Address_v6
+public import FictionetLayerIpCounted.Configured6_on_link_loop
 public import FictionetLayerIpCounted.mask6
 public import FictionetLayerIpCounted.routes_lookup6_loop
 public import CoreProofs.Lemmas.CountedBound
@@ -92,11 +93,17 @@ def Host.next_hop6_at
     then let a ← fictionet_core.Counted.addresses.Address.v6 destination
          _root_.Counted.C.pure (some a)
     else
-      let addresses ←
-        _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
-          self.v6)
-      Host.next_hop6_at_loop memoryMemoryInst self.config self.v6_len
-        self.routes6_len self.routes6 destination now addresses 0#usize
+      let b ← Configured6.on_link self.six destination
+      if b
+      then
+        let a ← fictionet_core.Counted.addresses.Address.v6 destination
+        _root_.Counted.C.pure (some a)
+      else
+        let addresses ←
+          _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
+            self.v6)
+        Host.next_hop6_at_loop memoryMemoryInst self.config self.v6_len
+          self.routes6_len self.routes6 destination now addresses 0#usize
 
 theorem Host.next_hop6_at_loop.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -185,6 +192,7 @@ theorem Host.next_hop6_at.up
   (destination : Std.U128) (now : Std.U64)  :
     Up (fictionet_layer_ip.Host.next_hop6_at memoryMemoryInst self destination now) (Host.next_hop6_at memoryMemoryInst self destination now) := by
   have := @fictionet_core.Counted.addresses.Address.v6.up
+  have := @fictionet_layer_ip.Counted.Configured6.on_link.up
   have := @fictionet_layer_ip.Counted.Host.next_hop6_at_loop.up
   unfold fictionet_layer_ip.Host.next_hop6_at Host.next_hop6_at
   count_walk
@@ -204,6 +212,7 @@ theorem Host.next_hop6_at.down
   (destination : Std.U128) (now : Std.U64)  :
     Down (fictionet_layer_ip.Host.next_hop6_at memoryMemoryInst self destination now) (Host.next_hop6_at memoryMemoryInst self destination now) := by
   have := @fictionet_core.Counted.addresses.Address.v6.down
+  have := @fictionet_layer_ip.Counted.Configured6.on_link.down
   have := @fictionet_layer_ip.Counted.Host.next_hop6_at_loop.down
   unfold fictionet_layer_ip.Host.next_hop6_at Host.next_hop6_at
   count_walk

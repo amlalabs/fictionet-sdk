@@ -3,8 +3,7 @@ import StackProofs.Top.Glue.PollNetTraceUdpSendRoomsKept
 
 /-! # What every standing reservation says, after any public calls
 
-`UdpRoomsMade` holds of every state public calls reach: a place that stands is on a row,
-and one taken from 0.0.0.0 is on a row with the permission. A fresh table has no place,
+`UdpRoomsMade` holds of every state public calls reach: a place that stands is on a row. A fresh table has no place,
 `send_room` makes one that says it, and every other call keeps it or ends it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
@@ -28,7 +27,7 @@ variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 theorem NativeUdpRoomCall.rooms_made (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : State} (call : NativeUdpRoomCall driver tcp udp before after) (minted : call.Minted)
     {capacity : Usize} (table : UdpSocketOccupiedTable udp before.sockets.udp capacity)
-    (plain : UdpRowsPlain udp before.sockets.udp) (rooms : UdpRoomsMade udp before.sockets.udp) :
+    (rooms : UdpRoomsMade udp before.sockets.udp) :
     UdpRoomsMade udp after.sockets.udp := by
   have effect := call.effect storage entriesLaw minted table
   cases effect with
@@ -42,7 +41,7 @@ theorem NativeUdpRoomCall.rooms_made (storage : UdpStorageLaws (memOf udp)) (ent
       have seen := call.observed storage entriesLaw
       cases call with
       | written => exact gives.elim
-      | room => exact seen.rooms_made entriesLaw (fun i row read => (plain i row read).1) rooms
+      | room => exact seen.rooms_made entriesLaw rooms
     | _ => exact gives.elim
 
 #print axioms NativeUdpRoomCall.rooms_made

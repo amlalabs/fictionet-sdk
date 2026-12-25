@@ -84,7 +84,7 @@ theorem ArriveSteps.report {Ready Taken : conn.Conn Bf Rn → conn.Conn Bf Rn �
           exact ⟨Library.ok_inj closed ▸ prior, fun _ => (Library.ok_inj closed).symm⟩
         | Abort =>
           obtain rfl := Library.ok_inj flag
-          exact ⟨(TcpEffect.hard_icmp_close_waiter closed (TcpEffect.icmp_abort_live icmp)).trans prior, nofun⟩
+          exact ⟨(TcpEffect.hard_icmp_close_waiter closed (TcpEffect.icmp_abort_opening icmp)).trans prior, nofun⟩
       split at run <;> obtain rfl := Library.ok_inj run <;>
         exact steps.write laws held read rfl (steps.reported (.of_waiter same.1) icmp same.2)
 

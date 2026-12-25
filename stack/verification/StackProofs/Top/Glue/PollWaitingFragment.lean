@@ -140,7 +140,7 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
     rw [Machines.callNow_of_lt (by simp [U64.max, U64.numBits])]
     simp
   -- the sockets before it
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, udpCount, _, _, _, _, udpRowsEq, _, _, _, still⟩ := set
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, udpCount, _, _, _, _, udpRowsEq, _, _, still⟩ := set
   obtain ⟨x, rowsNow, addr, empty⟩ : ∃ x : RoutedUdpRow,
       ss.udp.udp.rows.slice.val = [x, x] ∧ x.address = none ∧ x.tx.len = 0#usize := by
     rw [udpRowsEq]; exact ⟨_, rfl, rfl, rfl⟩

@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftRuns
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
-import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
+import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import IpLayer.Top.Join.RoomMade
 import StackProofs.Top.Glue.PollNativeArrivalKinds4
 import IpLayer.Top.Form.RunsBeside
@@ -8,7 +8,7 @@ import StackProofs.Top.Glue.PollNativeErrorsCounted4
 
 /-! The routed events one native IPv4 call adds, relative to the state it
 starts from, with their boundary readings and clock. The routed and the
-capacity-bearing relations both read a call through this suffix. -/
+unified relations both read a call through this suffix. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -24,7 +24,7 @@ variable {R MB : Usize}
 
 /-- The complete routed native invariant a call leaves behind. -/
 structure RoutedV4Ready
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) : Prop where
   inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q
@@ -53,7 +53,7 @@ theorem RoutedV4Base.mtu
 
 /-- The host configuration at any reached state with the same IPv6 relation. -/
 theorem RoutedV4Base.config
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {six6 : Configured6} {room : Nat} {st : IpEvolvedState} {q : Whole.State}
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (six : ConfiguredSix six6 e6 c.gateway6 room q.six)
@@ -67,7 +67,7 @@ theorem RoutedV4Base.config
 
 /-- An ordinary specification step is one routed event. -/
 theorem RoutedV4Base.normal
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {six6 : Configured6} {room : Nat} {st : IpEvolvedState} {q q' : Whole.State} {ev : Whole.Ev}
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (six : ConfiguredSix six6 e6 c.gateway6 room q.six)
@@ -111,7 +111,7 @@ variable {c₀ : Config} {g4 : List U32} {g6 : List U128} {st : IpEvolvedState} 
   {es es' : List IpNativeRoutedEv} {q1 q2 : Whole.State} {ev : IpNativeRoutedEv}
 
 theorem RoutedV4Suffix.nil : RoutedV4Suffix c₀ st n0 t [] n0 st.q :=
-  ⟨.nil rfl, fun _ no => absurd no List.not_mem_nil, fun _ no => absurd no List.not_mem_nil,
+  ⟨.nil rfl, fun _ no => absurd no List.not_mem_nil,
     Or.inl ⟨rfl, fun _ no => absurd no List.not_mem_nil⟩⟩
 
 theorem RoutedV4Suffix.append (first : RoutedV4Suffix c₀ st n0 t es n1 q1)
@@ -154,7 +154,7 @@ theorem RoutedV4Suffix.one (step : IpNativeRoutedStep c₀ st ev { st with q := 
   time.elim (.untimed step six · rule) (.at_clock step six · rule)
 
 /-- The messages that make room in a full ring go at the call clock, with no boundary observation. -/
-theorem RoutedV4Suffix.drops {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {drops left : List StackBoundary.Frame}
+theorem RoutedV4Suffix.drops {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {drops left : List StackBoundary.Frame}
     {at_ : Nat} {expiry : U64} {unanswered : Prop}
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (room : IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) at_ expiry st.q drops left unanswered) :
@@ -272,7 +272,7 @@ end Suffix
 /-- Bring the model age to the host clock, with no boundary observation and no other
 events. -/
 theorem RoutedV4Suffix.close
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s' : StackDriven.IpState R MB} {st : IpEvolvedState} {q : Whole.State} {n0 t : Nat} {es : List IpNativeRoutedEv}
     (base : RoutedV4Base c₀ c e4 r4 r6 st)
@@ -295,7 +295,7 @@ theorem RoutedV4Suffix.close
           (.evolved (.normal (.age s'.host.now.val k4 k6))) { st with q := qa } :=
         base.normal inv.six inv.gateway4 inv.loopback inv.timeout4 (by simp [Whole.Ev.Reconfig]) step
       have suffixAge := RoutedV4Suffix.at_clock (st := { st with q := q }) (n0 := s'.host.now.val) (t := t) native
-        (by intro no; cases no) (by rw [← atClock]; rfl)
+        (by rw [← atClock]; rfl)
       rw [← atClock] at suffixAge ⊢
       exact suffixAge
     refine ⟨_, qa, suffix.append aging, .one rfl rfl rfl rfl,

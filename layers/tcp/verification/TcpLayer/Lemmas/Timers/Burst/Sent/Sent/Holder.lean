@@ -1,13 +1,14 @@
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.IdleSent
+import TcpLayer.Effect.Conn.SendShut
 import TcpLayer.Effect.Output.Resent
 import TcpLayer.Effect.Output.Sent
 
 /-! # What `output::Conn::sent` keeps of its row
 
 Its generation, whether it is released, and both its buffers. Its state stays, or goes on to the state after our
-FIN. -/
+FIN; the right edge of its receive window goes at most forward. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -17,9 +18,10 @@ set_option autoImplicit false
 
 namespace TcpLayerSentFrame
 
-/-- What `sent` keeps of a row, and the state. -/
-private abbrev holderOf {B E : Type} (row : conn.Conn B E) : (U64 × Bool × ring.Ring B × ring.Ring B) × conn.State :=
-  ((row.generation, row.orphaned, row.send_buffer, row.recv_buffer), row.incarnation.state)
+/-- What `sent` keeps of a row, the state and the receive side. -/
+private abbrev holderOf {B E : Type} (row : conn.Conn B E) :
+    (U64 × Bool × ring.Ring B × ring.Ring B) × conn.State × Received :=
+  ((row.generation, row.orphaned, row.send_buffer, row.recv_buffer), row.incarnation.state, received row)
 
 theorem sent_keeps_holder {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
     {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -31,7 +33,8 @@ theorem sent_keeps_holder {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
       (next.incarnation.state = row.incarnation.state ∨
         (row.incarnation.state = .SynReceived ∧ next.incarnation.state = .FinWait1) ∨
         (row.incarnation.state = .Established ∧ next.incarnation.state = .FinWait1) ∨
-        (row.incarnation.state = .CloseWait ∧ next.incarnation.state = .LastAck)) := by
+        (row.incarnation.state = .CloseWait ∧ next.incarnation.state = .LastAck)) ∧
+      received row ≤ received next := by
   have again : ∀ {a b : conn.Conn B E} {start text prevMax : U64},
       output.Conn.resent iR iM eR eM a start text prevMax = ok b → holderOf b = holderOf a := by
     intro a b start text prevMax run
@@ -58,13 +61,15 @@ theorem sent_keeps_holder {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
         (s3.incarnation.state = s2.incarnation.state ∨
           (s2.incarnation.state = .SynReceived ∧ s3.incarnation.state = .FinWait1) ∨
           (s2.incarnation.state = .Established ∧ s3.incarnation.state = .FinWait1) ∨
-          (s2.incarnation.state = .CloseWait ∧ s3.incarnation.state = .LastAck)) := by
+          (s2.incarnation.state = .CloseWait ∧ s3.incarnation.state = .LastAck)) ∧
+        received s3 = received s2 := by
       cases ends with
-      | plain _ _ | syn_only _ _ _ _ _ => exact ⟨rfl, .inl rfl⟩
+      | plain _ _ | syn_only _ _ _ _ _ => exact ⟨rfl, .inl rfl, rfl⟩
       | with_fin _ _ _ _ _ run _ _ =>
         obtain ⟨same, step, -⟩ := TcpLayerTopTimersBurstSent.after_fin_sent_fields iR iM eR eM _ _ run
         have kept := congrArg (fun row => (holderOf row).1) same
-        exact ⟨kept, step⟩
+        have still := congrArg received same
+        exact ⟨kept, step, still⟩
     have e4 : holderOf s4 = holderOf s3 := by
       cases karn with
       | skip _ => rfl
@@ -72,17 +77,16 @@ theorem sent_keeps_holder {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
         have same := congrArg holderOf
           (TcpLayerTopTimersBurstSent.sent_karn_fields iR iM eR eM _ _ _ _ _ _ run)
         exact same
-    have e5 : holderOf s5 = holderOf s4 := by
+    have e5 : (holderOf s5).1 = (holderOf s4).1 ∧ s5.incarnation.state = s4.incarnation.state ∧
+        received s4 ≤ received s5 := by
       cases ack with
-      | no_ack _ => rfl
+      | no_ack _ => exact ⟨rfl, rfl, le_refl _⟩
       | ack_syn _ _ run =>
-        have same := congrArg holderOf
-          (TcpLayerTopTimersBurstSent.offered_syn_fields iR iM eR eM _ _ _ run)
-        exact same
+        cases (offered_syn_effect iR iM eR eM _ _ _).mp run with
+        | offered _ wider => exact ⟨rfl, rfl, received_widened wider⟩
       | ack _ _ run =>
-        have same := congrArg holderOf
-          (TcpLayerTopTimersBurstSent.offered_fields iR iM eR eM _ _ _ run)
-        exact same
+        cases (offered_effect iR iM eR eM _ _ _).mp run with
+        | offered _ _ wider => exact ⟨rfl, rfl, received_widened wider⟩
     have e6 : holderOf s6 = holderOf s5 := by
       cases retrans with
       | skip _ | empty _ _ _ | text_hot _ _ _ _ => rfl
@@ -102,7 +106,13 @@ theorem sent_keeps_holder {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
         unfold sentFinalRow
         split <;> exact a9.trans a8
     obtain ⟨early, was⟩ := Prod.mk.inj (e2.trans e1)
-    obtain ⟨late, is⟩ := Prod.mk.inj (e8.trans (e7.trans (e6.trans (e5.trans e4))))
-    exact ⟨late.trans (e3.1.trans early), by rw [is, ← was]; exact e3.2⟩
+    obtain ⟨was, before⟩ := Prod.mk.inj was
+    obtain ⟨mid, now⟩ := Prod.mk.inj e4
+    obtain ⟨now, still⟩ := Prod.mk.inj now
+    obtain ⟨late, is⟩ := Prod.mk.inj (e8.trans (e7.trans e6))
+    obtain ⟨is, after⟩ := Prod.mk.inj is
+    refine ⟨late.trans (e5.1.trans (mid.trans (e3.1.trans early))), ?_, ?_⟩
+    · rw [is, e5.2.1, now, ← was]; exact e3.2.1
+    · rw [after, ← before, ← e3.2.2, ← still]; exact e5.2.2
 
 end TcpLayerSentFrame

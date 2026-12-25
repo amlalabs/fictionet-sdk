@@ -55,7 +55,7 @@ theorem refused_kept (kept : TcpTopInvPlus mem laws config key cookieKey deviceM
   have calls : Kept r tcpReading (l ++ [ev]) (h ++ [.down (.request asked), .unsent why]) :=
     kept_append_down_unsent kept.kept rfl rfl rfl rfl tells reads (owed ▸ kept.kept.allowed.2.1)
       (reports ▸ kept.kept.allowed.2.2.1) ordered sized
-  have clock' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s (l ++ [ev]) := by
+  have clock' : ClockInv mem laws config key cookieKey deviceMtu s (l ++ [ev]) := by
     refine clock.frame [.log] ?_ ?_
     · clock_same
     · clock_rest

@@ -18,7 +18,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+variable {R MB : Usize} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
   {s s' : StackDriven.IpState R MB} {l₀ l es : List IpNativeRoutedEv} {h xs : List IpEv} {st st' : IpEvolvedState}
   {q' : Whole.State} {ev : Whole.Ev} {address : TakenAddress} {k : Key} {full : List UInt8} {group : Bool} {t : U64}
@@ -38,13 +38,13 @@ theorem IpNativeUnifiedAt.refused6
   intro r
   obtain ⟨s'', es', st', run, took⟩ := atSt.routedAt.refused6 admitted h handed back
   obtain ⟨q', rfl⟩ : ∃ q', st' = { st with q := q' } := ⟨_, took.same.1⟩
-  obtain ⟨six, limits, limit4, redirect⟩ := took.host
+  obtain ⟨limits, limit4, redirect⟩ := took.host
   have shows : UnifiedFragmentSuffix c₀ h [.above (.refusal why)] es' :=
     { took.tells with
       events := fun e inside => ⟨_, took.events e inside⟩, quiet4 := took.quiet4, taken := by simp }
   rw [show r.clock l now = callTime now from Nat.max_eq_left (atSt.now_eq ▸ admitted)]
   obtain ⟨extra, _, here, -, tail, at_, onTime⟩ := atSt.close_v6_fragment quiet took.run shows took.left took.same.2.2
-    six limits limit4 redirect took.same.2.1 admitted (at_callTime took.timed)
+    limits limit4 redirect took.same.2.1 admitted (at_callTime took.timed)
     (atSt.in_time (took.clock.imp_left fun ⟨same, still, untimed⟩ => ⟨same, congrArg (·.q) still, untimed⟩))
   exact ⟨s'', es' ++ extra, run, ⟨⟨_, _, _, _, _, _, here⟩, tail⟩, at_, onTime⟩
 
@@ -55,7 +55,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     (shows : UnifiedFragmentSuffix c₀ h xs es)
     (held : Holds6 (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) address s'
       { st with q := q' })
-    (table : q'.six = st.q.six) (six : s'.host.six = s.host.six)
+    (table : q'.six = st.q.six)
     (limits : tableLimits s'.host = tableLimits s.host) (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
     (admitted : s.host.now.val ≤ callTime now) (clock : s'.host.now = callNow now)
@@ -78,7 +78,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
   have goes {fs : List IpNativeRoutedEv} {ys : List IpEv}
       (judged : Machines.Rfc.Runs (· = st) (JudgedStep c₀) (es ++ fs) { st with q := released q' k })
       (obs : UnifiedFragmentSuffix c₀ (h ++ xs) ys fs) (at_ : r.At (callTime now) fs) :=
-    atSt.close_v6_fragment quiet judged (shows.append obs) left table (by rw [host]; exact six)
+    atSt.close_v6_fragment quiet judged (shows.append obs) left table
       (by rw [host]; exact limits) (by rw [host]; exact limit4) (by rw [host]; exact redirect) routes admitted
       (at_append timed at_) (.inr nowT)
   have clocked : r.clock (l ++ es) now = callTime now := by
@@ -90,8 +90,8 @@ theorem IpNativeUnifiedAt.held_v6_fragment
       (at_ : r.At (callTime now) fs) : OnTime r (l ++ es) fs (callTime now) (callTime now) := by
     obtain ⟨⟨_, _, _, _, _, _, final⟩, _⟩ := rel
     refine ipNativeRouted_onTime_of_runs before (fun k' r' inside open_ => ?_) final.runsInit
-      final.inv.toRoutedInv.heldNone
-      (final.inv.toRoutedInv.owedFits final.mtu_eq_base) at_
+      final.inv.heldNone
+      (final.inv.owedFits final.mtu_eq_base) at_
     by_cases same : k' = k
     · exact absurd (finishes _ inside same) open_
     · exact inv.sound k' r' (List.mem_filter.mpr ⟨inside, decide_eq_true same⟩)
@@ -119,7 +119,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     simpa only [List.append_assoc] using rel
   refine ⟨?_, ?_, some above, heldIs, fun x same => ?_⟩
   · have whole := ipNativeRouted_onTime_of_runs atSt.runsInit
-      (fun k entry member _ => atSt.inv.toRoutedInv.sound k entry member)
+      (fun k entry member _ => atSt.inv.sound k entry member)
       (runs_append_list atSt.runsInit (steps_of_judged doneRun)) inv.heldNone
       (inv.owedFits atSt.mtu_eq_base) (at_append timed doneAt)
     intro recoverable

@@ -235,7 +235,7 @@ theorem GroupsSound.start {initial : p.State} {start : PublicNetStart p initial}
 theorem native_ip_mtu {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :
     state.ifaceState.stack.ip.host.config.mtu = m.base.ipCfg.mtu := by
   obtain ⟨c, _, _, _, _, st, at_⟩ := reached.lower.lower.ip
-  exact (congrArg (·.mtu) at_.inv.toRoutedInv.cfgEq).trans (congrArg (·.mtu) at_.cfgBase)
+  exact (congrArg (·.mtu) at_.inv.cfgEq).trans (congrArg (·.mtu) at_.cfgBase)
 
 /-! ## The clause -/
 

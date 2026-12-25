@@ -142,7 +142,7 @@ theorem ipEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : 
     obtain ⟨k, r, hm, hu, hl⟩ := hov
     exact ⟨k, r, (List.mem_filter.mp hm).1, hu, hl⟩
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, _, hc⟩ := hs
+    obtain ⟨_, _, _, _, hc⟩ := hs
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ipEvolved_overdue_congr rfl hov
 
 private theorem list_snoc_split {α : Type} {l pre : List α} {e ev x : α} {xs : List α}
@@ -221,7 +221,7 @@ theorem ipEvolved_step_keeps_entry {st st' : IpEvolvedState} {e : IpEvolvedEv}
     exfalso; have hle := hfrom now rfl
     exact hnot now rfl ⟨k, r, hmem, hun, by omega⟩
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, _, hc⟩ := hs
+    obtain ⟨_, _, _, _, hc⟩ := hs
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmem
 
 /-- A recoverable evolved log kept all prior reassembly deadlines and has no

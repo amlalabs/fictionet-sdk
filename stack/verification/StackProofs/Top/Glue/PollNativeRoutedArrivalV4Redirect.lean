@@ -32,7 +32,7 @@ private theorem routed_set_now_preserves_icmp_redir {h h' : StackHost R MB} {now
   split_ifs at hs <;> (simp only [bind_ok] at hs; have := Result.ok_injective hs; subst this; exact ⟨rfl, rfl, rfl⟩)
 
 /-- Exact `Host.tick` followed by conditional `Host.set_now` on `IpNativeRoutedInv`. -/
-theorem native_routed_tick_and_set_now4 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem native_routed_tick_and_set_now4 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
     ∃ eff h',
@@ -65,7 +65,7 @@ private def clearSettleState (s : StackDriven.IpState R MB) : StackDriven.IpStat
 private def clearSettleWhole (q : Whole.State) : Whole.State :=
   { q with paths := { q.paths with routes := [] } }
 
-private theorem IpNativeRoutedInv.toNativeCleared {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+private theorem IpNativeRoutedInv.toNativeCleared {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 (clearSettleState s) (clearSettleWhole q) :=
@@ -98,7 +98,7 @@ private theorem runs_outTooBig_restore_routes {cfg : HostConfig} {ch : Choices}
 /-- Arrival checks pending responses directly on `IpNativeRoutedInv` at the
 effective call clock, advancing the clock only when an outgrown entry is dropped. -/
 structure RoutedArrivalSettlePost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (host : StackHost R MB) (state : Whole.State) (events : List Whole.Ev) : Prop where
@@ -125,7 +125,7 @@ structure RoutedArrivalSettlePost
 
 /-- Replay `Host.settle_owed` directly on `IpNativeRoutedInv` for arbitrary routes,
 default router, and active Redirects. -/
-theorem native_settle_owed_for_routed_arrival {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem native_settle_owed_for_routed_arrival {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -214,7 +214,7 @@ theorem native_settle_owed_for_routed_arrival {c : Config} {e4 : List Cidr4} {e6
 /-- Whole-datagram low-MTU IPv4 Redirect arrival at `IpNativeEvolvedAt` without `noRedir4`. -/
 theorem ipNativeEvolvedAt_arrive_v4_redirect_no_noRedir4_of_lt_576 {c₀ : Config} {e4₀ : List Cidr4}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) (low : c₀.mtu.val < 576)

@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareStages
+import StackProofs.Top.Glue.PollNativeRoutedLiftPrepareStages
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 
 /-! # A message that waits in the ring can go -/
@@ -21,7 +21,7 @@ frame, after the native release call when the link is holding it back. -/
 theorem IpNativeUnifiedAt.waiting_of_leftOwed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64)
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -33,7 +33,11 @@ theorem IpNativeUnifiedAt.waiting_of_leftOwed
       (hostEq : state.host = s.host)
       (deadline : state.deferred_at = core.num.U64.MAX) (retry : state.retry = none) :
       OwesPrepare (ipTakes R MB) state now := by
-    obtain ⟨out, s3, st1, st2, trace, stages⟩ := ipNativeUnifiedAt_prepare_stages now related (by rw [hostEq]; exact clock)
+    obtain ⟨out, s3, st1, st2, trace, stages⟩ :=
+      ipNativeRouted_prepare_stages_from now related.inv related.v6_entries related.hostConfig_eq
+          related.cfgBase related.addrs4Eq
+      related.routes4Eq related.routes6Eq (ipNativeRoutedRuns_specInv related.runsInit) related.runs related.noStale4
+          (by rw [hostEq]; exact clock)
     have owedAtStart := stages.owed_of_left (by rw [hostEq]; exact left)
     obtain ⟨extra, append, _⟩ := stages.owed_extra
     have owedAtEnd : st2.q.owed ≠ [] := by
@@ -47,7 +51,7 @@ theorem IpNativeUnifiedAt.waiting_of_leftOwed
   by_cases openLink : s.deferred_at = core.num.U64.MAX ∧ s.retry = none
   · exact Or.inl (openOwes atSt rfl openLink.1 openLink.2)
   · let cleared := { s with deferred_at := core.num.U64.MAX, retry := none }
-    have inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 cleared st.q :=
+    have inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 cleared st.q :=
       atSt.inv.with_retry _ _
     have related : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 cleared l h st :=
       { atSt with inv := inv }

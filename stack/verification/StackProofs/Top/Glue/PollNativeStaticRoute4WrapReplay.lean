@@ -18,7 +18,7 @@ variable {R MB : Usize}
 /-- Replay the native IPv4 wrap from its configured next-hop choice,
 including an initializing IPv4 sender, and retain the persistent route view. -/
 theorem ipNative_route4_wrap_replay_of_choice
-    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {gateway most : U32}
     {selected : Option U32}
@@ -134,7 +134,7 @@ theorem ipNative_route4_wrap_replay_of_choice
 native table result. The chosen hop respects on-link, Redirect, static and
 default priority. -/
 theorem ipNative_route4_wrap_replay
-    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {gateway most : U32}
     {selected : Option U32}
@@ -186,7 +186,7 @@ theorem ipNative_route4_wrap_replay
 /-- The actual native IPv4 wrap yields the exact provisional static send and
 its identification history. The persistent route table and the Redirect stay. -/
 theorem ipNative_static_route4_wrap_replay
-    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {gateway most : U32}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)

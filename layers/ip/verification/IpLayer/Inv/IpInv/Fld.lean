@@ -150,7 +150,7 @@ def Fld.Touched (f : Fld) (changed : List Part) (specChanged : List SpecPart) : 
 /-- Each field's exact statement in `IpInv0`. -/
 def Fld.holds (f : Fld)
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
-    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q : Whole.State) : Prop :=
   match f with
   | .memLaws => MemLaws mem
@@ -160,7 +160,7 @@ def Fld.holds (f : Fld)
   | .addr4 => ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
       s.host.v4_len.val ≤ s4.length ∧ s4.val.take s.host.v4_len.val = e4
   | .addr6 => ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
-      s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6
+      s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6.held
   | .groups4Len => s.host.groups4_len.val ≤ 8
   | .groups4Take => s.host.groups4.val.take s.host.groups4_len.val = g4
   | .groups6Len => s.host.groups6_len.val ≤ 8
@@ -175,10 +175,10 @@ def Fld.holds (f : Fld)
   | .redirStands => s.host.redirect4_set = true →
       (hostOf c e4 e6 g4 g6).onNet4 (natBytes 4 s.host.redirect4_gw.val) = true ∧
       e4.all (fun e => decide (e.address ≠ s.host.redirect4_gw)) = true ∧
-      direct4 (hostOf c e4 [] [] []) (natBytes 4 s.host.redirect4_src.val)
+      direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 s.host.redirect4_src.val)
         (natBytes 4 s.host.redirect4_dst.val) = false
   | .last6 => ∀ src dst nh, s.host.last6 = (src, dst, some nh) →
-      e6.any (fun e => decide (e.address = src)) = true ∧ hop6Of c.gateway6 e6 dst = some nh
+      e6.held.any (fun e => decide (e.address = src)) = true ∧ hop6Of c.gateway6 e6 dst = some nh
   | .reasm => ReasmInv mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm
   | .reasmV4Ok => ∀ k r, (k, r) ∈ q.reasm → (∃ s d p i, k = .v4 s d p i) →
       ∀ redir st, PathsInv c redir st → RedirUsable e4 c redir →
@@ -224,7 +224,7 @@ def Fld.holds (f : Fld)
 /-- Every field holds of a state satisfying `IpInv0`. -/
 theorem Fld.ofInv
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
-    {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (h : IpInv0 mem c e4 e6 g4 g6 s q) :
     ∀ f : Fld, f.holds mem c e4 e6 g4 g6 s q := by
   intro f
@@ -285,7 +285,7 @@ theorem Fld.ofInv
 /-- A field holds after a step that keeps every part it reads. -/
 theorem Fld.frame (f : Fld)
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
-    {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q' : Whole.State}
     (ha : IpAgree f.reads s s') (hq : SpecAgree f.specReads q q')
     (h : f.holds mem c e4 e6 g4 g6 s q) : f.holds mem c e4 e6 g4 g6 s' q' := by
@@ -619,7 +619,7 @@ def InvFld.Touched (f : InvFld) (changed : List Part) (specChanged : List SpecPa
 /-- Each field's exact statement in `IpInv`. -/
 def InvFld.holds (f : InvFld)
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
-    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q : Whole.State) : Prop :=
   match f with
   | .base f => f.holds mem c e4 e6 g4 g6 s q
@@ -628,7 +628,7 @@ def InvFld.holds (f : InvFld)
 /-- Every field holds of a state satisfying `IpInv`. -/
 theorem InvFld.ofInv
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
-    {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (h : IpInv mem c e4 e6 g4 g6 s q) :
     ∀ f : InvFld, f.holds mem c e4 e6 g4 g6 s q := by
   intro f
@@ -639,7 +639,7 @@ theorem InvFld.ofInv
 /-- A field holds after a step that keeps every part it reads. -/
 theorem InvFld.frame (f : InvFld)
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
-    {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q' : Whole.State}
     (ha : IpAgree f.reads s s') (hq : SpecAgree f.specReads q q')
     (h : f.holds mem c e4 e6 g4 g6 s q) : f.holds mem c e4 e6 g4 g6 s' q' := by

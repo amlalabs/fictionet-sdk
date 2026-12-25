@@ -48,7 +48,7 @@ theorem pathsInv_strip6 {c c' : Config} (hg4 : c'.gateway4 = c.gateway4) (hmtu :
 
 /-- An IPv4 first hop does not depend on IP's IPv6 addresses, its IPv6 gateway, or the IPv6
 route cache entries. -/
-theorem firstHop4_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' : List Cidr6)
+theorem firstHop4_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' : Addresses6)
     (g4 : List U32) (g6 : List U128) (st st' : HostPaths) (hf : st'.failed = st.failed)
     (k : PathKey) (hk : k.ipv6 = false) (hr : st'.route k = st.route k) (hop : List UInt8)
     (h : FirstHop (hostOf c e4 e6 g4 g6) st k hop) :
@@ -111,7 +111,7 @@ theorem not_ipv6_of_encodes {d : Ipv4Datagram} {b : List UInt8} (h : Ipv4Encodes
   exact h.1 .badVersion ⟨by omega, by unfold v4Version; omega⟩
 
 /-- An owed IPv4 frame stays ready for `Step.out` when IP's IPv6 addresses and gateway change. -/
-theorem owedFrameOk_reconfig4 (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' : List Cidr6)
+theorem owedFrameOk_reconfig4 (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32))
     (f : StackBoundary.Frame) (hv4 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false)
     (valid : OwedFrameOk c e4 e6 g4 g6 redir f) :
@@ -150,7 +150,7 @@ theorem carries4Reply_not_ipv6 {limit : Nat} {out : Ipv4Datagram} {fs : List Sta
 /-- The IPv4 reassembly time-out rule does not depend on IP's IPv6 addresses, its IPv6 gateway,
 or the IPv6 route cache entries: an entry that may expire under the old configuration and paths
 may under the new. -/
-theorem v4Expirable_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' : List Cidr6)
+theorem v4Expirable_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (r : Reassembly)
     (h : ∀ st, PathsInv c redir st → RedirUsable e4 c redir →
       V4ExpirableWith (hostOf c e4 e6 g4 g6) st (OwedFrameOk c e4 e6 g4 g6 redir) r)

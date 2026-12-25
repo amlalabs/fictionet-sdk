@@ -57,6 +57,23 @@ theorem userCalls_append_answered (a b : List TcpLayerTopJoin.LayerEvSettle)
     · exact noCall
   | case4 => rfl
 
+/-- The user calls of two lists of events joined, where the second does not begin with the answer of a call. -/
+theorem userCalls_append_of_start {b : List TcpLayerTopJoin.LayerEvSettle}
+    (starts : ∀ a, b.head? ≠ some (.up (.answer (.inl a))))
+    (a : List TcpLayerTopJoin.LayerEvSettle) : userCalls (a ++ b) = userCalls a ++ userCalls b := by
+  induction a using userCalls.induct with
+  | case1 call data answer out rest ih => simp only [List.cons_append, userCalls, ih]
+  | case2 call data rest none_ ih =>
+    have still : ∀ answer out more, rest ++ b = .up (.answer (.inl (answer, out))) :: more → False := by
+      intro answer out more is
+      cases rest with
+      | nil => exact starts (answer, out) (by rw [← List.nil_append b, is]; rfl)
+      | cons y ys => obtain ⟨rfl, -⟩ := List.cons.inj is; exact none_ _ _ _ rfl
+    rw [List.cons_append, userCalls.eq_2 _ _ _ still, userCalls.eq_2 _ _ _ none_, ih, List.cons_append]
+  | case3 event rest _ none_ ih =>
+    rw [List.cons_append, userCalls.eq_3 _ _ (by simp_all) (by simp_all), userCalls.eq_3 _ _ (by simp_all) none_, ih]
+  | case4 => rfl
+
 /-- A call of the user on record stays there. -/
 theorem userCalls_mono {call : fictionet_interface_streams.tcp.TcpHostCall} {nm : TcpName}
     (more : List TcpLayerTopJoin.LayerEvSettle) : ∀ (events : List TcpLayerTopJoin.LayerEvSettle),

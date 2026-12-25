@@ -27,7 +27,7 @@ receive event `u` it refines, and its arrival `a`. -/
 structure AcquiredPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (acquiring : Bool) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
@@ -48,7 +48,7 @@ fallback leaves the host untouched and reports the formal receive result. -/
 theorem acquired_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (h : fictionet_proto_ip.ipv4.Header)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (addresses : Slice Cidr4)
     (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok addresses)
     (fits : host.v4_len.val ≤ addresses.length)
@@ -174,7 +174,7 @@ whole host it refines (receiving `u`), and its arrival `a`. -/
 structure UnaddressedArrivePost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (now : U64) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
@@ -197,7 +197,7 @@ theorem unaddressed4_arrive_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (h : fictionet_proto_ip.ipv4.Header)
     (q : Whole.State)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (addresses : Slice Cidr4)
     (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok addresses)
     (fits : s.host.v4_len.val ≤ addresses.length)
@@ -243,7 +243,7 @@ theorem unaddressed4_arrive_spec
 
 /-- How the datagram `dg` handed up reads: the `received4` record of `w` for some specific
 destination and interface list. -/
-structure Received4Read (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+structure Received4Read (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
     (g6 : List U128) (w : List UInt8) (link : fictionet_interface_packets.LinkCast)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (spec : Option (List UInt8))
     (interfaces : List (List UInt8)) : Prop where
@@ -254,7 +254,7 @@ structure Received4Read (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : L
 /-- What `v4.datagram` builds for a whole IPv4 datagram `w` handed up in `pkt`. -/
 structure Datagram4Post
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
     (link : fictionet_interface_packets.LinkCast) (pkt : Slice U8) (w : List UInt8)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Prop where
@@ -270,7 +270,7 @@ structure Datagram4Post
 
 theorem datagram_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)

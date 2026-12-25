@@ -74,7 +74,7 @@ theorem orderedFirstHop4_iff {cfg : HostConfig} {r4 : List routes.Route4} {r6 : 
 on `RoutedPaths` + `RedirUnicast` (ZERO `Routes4NoBcastTie`, ZERO
 `redirGw4`, ZERO `noRedir4`, admitting broadcast-winning ties and `c.gateway4 = 0#u32`). -/
 theorem routed_orderedFirstHopWithStatic_iff_orderedHop4
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
     {now : U64} {sel : Option U32} {src dst : U32} {tos : U8} {hop : List UInt8}

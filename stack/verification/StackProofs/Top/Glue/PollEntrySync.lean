@@ -44,7 +44,7 @@ theorem sync_socket_fields (ready : PrefixUdp mem named ss.udp.udp)
       after.udp.udp.chosen = ss.udp.udp.chosen ∧ after.udp.udp.send_error = ss.udp.udp.send_error ∧
       after.udp.udp.too_big = ss.udp.udp.too_big ∧ after.tcp.host.too_big = ss.tcp.host.too_big ∧
       after.tcp.host.reports_owed = ss.tcp.host.reports_owed ∧ after.tcp.due_at = 0#u64 := by
-  obtain ⟨addresses, _, _, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
+  obtain ⟨addresses, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   have run := sync.unblocked
   unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input at run
   rw [Std.bind_ok] at run

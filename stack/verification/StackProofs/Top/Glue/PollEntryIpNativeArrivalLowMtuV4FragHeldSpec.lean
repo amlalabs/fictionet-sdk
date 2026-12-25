@@ -27,7 +27,7 @@ section NativeLowMtuV4FragHeldSpec
 variable {R MB : Usize}
 
 /-- How the datagram `w` stands to the host, as the configured host `hostOf c e4 ..` reads it. -/
-def V4Class (host : StackHost R MB) (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+def V4Class (host : StackHost R MB) (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (w : List UInt8) (cast : fictionet_interface_packets.LinkCast) : Prop :=
   ∀ source destination : U32, source.val = v4Src w → destination.val = v4Dst w →
     ∃ ac, v4.Host.addressed4 (ipMem R MB) host source destination cast = ok ac ∧ ac ≠ .Acquiring ∧
@@ -39,7 +39,7 @@ def V4Class (host : StackHost R MB) (c : Config) (e4 : List Cidr4) (e6 : List Ci
         ¬ IsLocal4 e4 destination ∧ ¬ IsBcast4 e4 destination)
 
 /-- With `any_ip` off it is the class of `addressed4_spec`. -/
-theorem v4Class_off {host : StackHost R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+theorem v4Class_off {host : StackHost R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
     {g6 : List U128} (hcfg : host.config = c) (hok : RoutedConfigOk c e4 e6 g4 g6) (off : c.any_ip = false)
     {s4 : Slice Cidr4} (hs4 : (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
@@ -57,7 +57,7 @@ theorem v4Class_off {host : StackHost R MB} {c : Config} {e4 : List Cidr4} {e6 :
 /-- Native `v4.held` specification across all `68..65535` device MTUs using
 `RoutedConfigOk.at1280` (since `v4.held` never reads `host.config.mtu`). -/
 theorem v4_held_class_spec
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (host : StackHost R MB) (hok : RoutedConfigOk c e4 e6 g4 g6)
     (s4 : Slice Cidr4) (hs4 : (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
@@ -273,7 +273,7 @@ theorem v4_held_class_spec
 
 /-- `v4_held_class_spec` with `any_ip` off. -/
 theorem v4_held_native_spec
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (host : StackHost R MB) (hcfg : host.config = c) (hok : RoutedConfigOk c e4 e6 g4 g6)
     (hnoany : c.any_ip = false)
     (s4 : Slice Cidr4) (hs4 : (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
@@ -294,7 +294,7 @@ theorem v4_held_native_spec
 /-- Held-datagram invariant for a completed IPv4 reassembly directly on
 `IpNativeEvolvedInv` across all `68..65535` device MTUs. -/
 structure V4HeldNative
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) where
   rCfg : HostConfig
@@ -347,7 +347,7 @@ structure V4HeldNative
 
 /-- Native `Takes.held` on `V4HeldNative` returns `ok (some hd.u)`. -/
 theorem v4_held_native_held
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hd : V4HeldNative c e4 e6 r4 r6 g4 g6 s q) :
@@ -368,7 +368,7 @@ theorem v4_held_native_held
 /-- Native `Holds.release` on `V4HeldNative` at low MTU (`c.mtu.val < 576`),
 using `native_v4_refused_of_lt_576` when the transport layer refuses the held datagram. -/
 theorem v4_held_native_release_of_lt_576
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hd : V4HeldNative c e4 e6 r4 r6 g4 g6 s q)

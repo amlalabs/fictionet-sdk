@@ -12,7 +12,7 @@ place of it is marked so (`mem_deprecated_list`), which is when `rfc/ip` reads i
 (`deprecatedAddress_eq`). -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerSend
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 set_option autoImplicit false
 
@@ -239,13 +239,13 @@ theorem source_for6_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 the host holds is `::` or a group. -/
 theorem source_for6_held {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {e6 : List Cidr6}
+    {e6 : Addresses6}
     (addresses : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
-      host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6)
+      host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6.held)
     (small : host.six.len.val ≤ 8) (dst : U128) :
     ∃ res, Host.source_for6 mem host dst = ok res ∧
-      (∀ own, res = some own → ∃ e ∈ e6, own = e.address) ∧
-      (res = none → ∀ e ∈ e6, e.address.val ≠ 0 → v6IsMulticast e.address.val = true) := by
+      (∀ own, res = some own → ∃ e ∈ e6.held, own = e.address) ∧
+      (res = none → ∀ e ∈ e6.held, e.address.val ≠ 0 → v6IsMulticast e.address.val = true) := by
   obtain ⟨s6, read, -, rfl⟩ := addresses
   obtain ⟨res, run, chosen⟩ := source_for6_spec read small dst
   refine ⟨res, run, ?_, ?_⟩
@@ -279,7 +279,7 @@ theorem source_for6_nonzero {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 RFC 6724 5 over the addresses it holds, Rule 3 avoiding the deprecated ones. -/
 theorem source_for6_rfc {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (dst : U128) :
     ∃ res, Host.source_for6 mem s.host dst = ok res ∧ q.six.Source6 dst.bv (res.map UScalar.bv) := by

@@ -86,6 +86,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     (hTcpPend : sPull.tcp.pending = false)
     (hTcpCall : sPull.tcp.called = false)
     (hTcpRep : sPull.tcp.reported = false)
+    (hTcpRoom : sPull.tcp.room_given = false)
     (hUdpCnt : sPull.udp.count = 2#usize)
     (hUdpRows : sPull.udp.udp.rows = mkSlice
       [{ concreteEmptySocket with port := portA, checked4 := .Held, tx := qTx' },
@@ -415,11 +416,9 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     (isIp := true) (udpEmpty := false) (tcpIdle := false)
     (start := ⟨iface1, ⟨[], none⟩, sPull⟩) (before := false)
     ⟨_, _, .ready hLowerDrain (.stop hRound1), rfl, rfl⟩
-  let ep6 : U64 := if sAfterUdp.tcp.room_given
-    then core.num.U64.wrapping_add sAfterUdp.tcp.epoch 1#u64 else sAfterUdp.tcp.epoch
   let s₆ : AppBorrowSockets := { sAfterUdp with
     tcp := { sAfterUdp.tcp with
-      touched := false, called := false, reported := false, epoch := ep6, room_given := false }
+      touched := false, called := false, reported := false }
     arrived_changed := false }
   have hFinishEgress : sockets.upper.SocketSet.finish_egress_poll borrowTcpSocketsMemory
       borrowUdpSockMem sAfterUdp = ok (sAfterUdp.arrived_changed, s₆) := by
@@ -429,11 +428,8 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     have hC : sAfterUdp.tcp.called = false := hTcpCall
     have hR : sAfterUdp.tcp.reported = false := hTcpRep
     rw [hT, ite_eq_left rfl]
-    have hPair : (if sAfterUdp.tcp.room_given = true
-        then do let i ← lift (core.num.U64.wrapping_add sAfterUdp.tcp.epoch 1#u64); ok (i, false)
-        else ok (sAfterUdp.tcp.epoch, sAfterUdp.tcp.room_given)) = ok (ep6, false) := by
-      cases hRg : sAfterUdp.tcp.room_given <;> simp [ep6, hRg, lift]
-    apply thenOk hPair
+    apply thenOk (a := (sAfterUdp.tcp.entries, sAfterUdp.tcp.epoch, sAfterUdp.tcp.room_given))
+      (by rw [show sAfterUdp.tcp.room_given = false from hTcpRoom, ite_eq_right (by decide)])
     rw [hP, hC, hR]
     simp only [Bool.or_self, Bool.or_false]
     rfl
@@ -462,7 +458,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     apply thenOk2 hFinishEgress
     rw [ite_eq_left (Bool.true_or _), Std.bind_ok]
   exact ⟨link', hostNow, s₆, qTxEmpty, pkt, udpOut, d, hLinkShape, hFinishCycle,
-    rfl, rfl, hTcpDue0, rfl, hTcpPend, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, hTcpDue0, rfl, hTcpPend, rfl, rfl, hTcpRoom, rfl, rfl, rfl,
     hUdpSE, hUdpDef, rfl, hQEmptyLen, rfl,
     hPktLen, hUdpOutLen, hDrop20, hIpEnc, hIhl, hTot, hDf, hMf, hFrag, hTtl, hProto,
     hSrc, hDst, hOpts, hPay, hUdpEnc, hNativeEmit⟩
@@ -585,7 +581,7 @@ theorem borrowed_udp_loopback_poll1_egress
     change { s₅.tcp with now := iface1.stack.last_now } = _
     rw [hTcpEq]
   obtain ⟨qTx', met', sSync, hSyncRun, hSyncGen, _, _, hSyncTcp, hSyncSet, hSyncEnt, hSyncCnt,
-    _, _, hSyncUdp, hView', hOct'⟩ :=
+    hSyncUdp, hView', hOct'⟩ :=
     borrow_sync_sockets_slow (s₅ := clockedSockets s₅ iface1.stack.last_now) cfg
       (by rw [clockedSockets_udp, hUdpState]) (by rw [clockedSockets_config_gen, hConfigGen0])
       (by rw [clockedSockets_udp, hUdpState]; exact start.udpDeferredAt)
@@ -653,6 +649,7 @@ theorem borrowed_udp_loopback_poll1_egress
       (by change sSync.tcp.pending = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpPending)
       (by change sSync.tcp.called = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpCalled)
       (by change sSync.tcp.reported = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpReported)
+      (by change sSync.tcp.room_given = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpRoomGiven)
       (by change sSync.udp.count = _; rw [hSyncCnt]; exact hUdpCount)
       (by change sSync.udp.udp.rows = _; rw [hSyncUdp])
       (by change sSync.udp.udp.turn = _; rw [hSyncUdp, hUdpState]; exact start.udpTurn)

@@ -60,7 +60,7 @@ under the post log's own recoverability. -/
 theorem closed_inc_timed_of_old {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
-    (hclock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (hclock : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey))
@@ -89,8 +89,8 @@ recoverability, which `OnTime` supplies, finishes the new log. -/
 theorem onTime_of_rel_names {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
-    (hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
-    (hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ es))
+    (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
+    (hClk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es))
     (hQ' : HostQueueInv mem laws s' (l ++ es))
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig

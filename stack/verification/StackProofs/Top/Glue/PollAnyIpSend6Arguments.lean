@@ -13,12 +13,12 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {clock : U64}
   {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
 
 /-- What holds of an IPv6 request from `sa` to `da` that the host's argument checks let pass. -/
-structure SendArguments6 (c : Config) (e6 : List Cidr6) (r6 : List routes.Route6) (clock : U64)
+structure SendArguments6 (c : Config) (e6 : Addresses6) (r6 : List routes.Route6) (clock : U64)
     (rq : IpSend U32 Unit) (sa da : Std.Array U8 16#usize) : Prop where
   source : rq.source = .V6 sa
   destination : rq.destination = .V6 da

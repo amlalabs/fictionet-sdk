@@ -24,7 +24,7 @@ theorem ipNativeUnified_group_kept {R MB : Usize} {c₀ : fictionet_layer_ip.Con
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h) (ran : call.run before = ok (answer, out)) :
     MulticastKept before out := by
   obtain ⟨_, _, _, _, _, st, at_⟩ := live
-  have whole := at_.inv.toRoutedInv
+  have whole := at_.inv
   exact (stack_group_call_native ran at_.multicastReady (whole.live.1.trans at_.addrs4Eq.symm) whole.groups4Take
     whole.groups6Take whole.ringFrozen).2.1
 

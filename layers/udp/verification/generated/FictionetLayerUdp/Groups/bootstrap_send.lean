@@ -24,7 +24,8 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::bootstrap_send]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'layers/udp/src/lib.rs'
+    Visibility: public -/
 def bootstrap_send
   (bootstrap : Bootstrap) («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) :

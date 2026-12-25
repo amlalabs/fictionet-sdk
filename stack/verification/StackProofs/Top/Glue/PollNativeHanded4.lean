@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState R MB}
   {q : Whole.State} {st : IpEvolvedState}
 
@@ -84,7 +84,7 @@ theorem acquired4_not_local {cfg : HostConfig} {address : TakenAddress} {acquiri
     exact source (.inr (.inr (.inr (.inr ⟨rfl, rejects, wide⟩))))
 
 /-- The datagram `w` handed up by `host`, when the transport hands it back in the call at `now`. -/
-def HandedUp4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+def HandedUp4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (host : StackDifftest.StackHost R MB) (now : U64) (w : List UInt8) : Prop :=
   ∀ at_ : U64, at_.val = max (callTime now) host.now.val →
     let cfg := hostTaking4 c e4 e6 g4 g6 { host with now := at_ } w

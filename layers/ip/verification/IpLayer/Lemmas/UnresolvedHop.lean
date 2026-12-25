@@ -97,7 +97,7 @@ theorem pathsInv_past {c : Config} {redir : Option (U32 × U32 × U8 × U32)} {s
     exact ⟨(held rs rd rt rg is).1, redirect_route_past other (held rs rd rt rg is).2⟩
 
 /-- An owed message to another next hop does not go by the Redirect that ended. -/
-theorem owedOk_past {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+theorem owedOk_past {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths} {f : StackBoundary.Frame} {hop : List UInt8}
     (paths : PathsInv c redir st) (ready : OwedFrameOk c e4 e6 g4 g6 redir f) (other : f.nextHop ≠ hop) :
     OwedFrameOk c e4 e6 g4 g6 (redirectPast hop redir) f := by

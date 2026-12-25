@@ -86,7 +86,7 @@ theorem refusesAll_refuted : ¬ AddressesMeetTheirUse refusesAll := by
     have empty : nothing.val.map givenCidr = [] := by simp [nothing]
     have none_ := (IpLayerHost.addrs_valid_taken (mem := StackEffect.Tx.ipMem 7172#usize 6000#usize)
       (addrs4 := Slice.from [] (by scalar_tac)) (addrs6 := Slice.from [] (by scalar_tac))
-      (IpLayerTop.no_addresses_valid _ (Slice.from_val ..) (Slice.from_val ..)) config groups4 groups6).mp rfl
+      (IpLayerTop.no_addresses_valid _ (Slice.from_val ..) (Slice.from_val ..)) config [] groups4 groups6).mp rfl
     simp only [empty, IpGiven.fours, IpGiven.sixes, List.filterMap_nil]
     simp only [Slice.from_val] at none_
     exact none_

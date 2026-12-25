@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {d : U32}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {d : U32}
 
 /-- The addresses with `d` held alone on its network. -/
 def withTaken4 (e4 : List Cidr4) (d : U32) : List Cidr4 := e4 ++ [⟨d, 32#u8⟩]

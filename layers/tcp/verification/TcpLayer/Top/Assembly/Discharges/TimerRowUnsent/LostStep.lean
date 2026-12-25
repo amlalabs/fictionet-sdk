@@ -257,7 +257,7 @@ theorem lost_unsent_step
       (TcpLayerTopTimersReset.calls_time_le_clock hci) evTimes
   have hlatB : r.latest (L ++ esB) = t :=
     TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm evTimes
-  have clockB : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu S2 (L ++ esB) := by
+  have clockB : ClockInv mem laws config key cookieKey deviceMtu S2 (L ++ esB) := by
     refine P.clock.frame [.log] ?_ ?_
     · clock_same
       case resets =>

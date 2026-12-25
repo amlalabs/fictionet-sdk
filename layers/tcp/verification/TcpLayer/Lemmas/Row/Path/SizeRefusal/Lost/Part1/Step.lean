@@ -239,7 +239,7 @@ theorem lost_part1
       (TcpLayerTopTimersReset.calls_time_le_clock hci) hev_time
   have hlat' : r.latest ((l ++ es) ++ es1) = t :=
     TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm hev_time
-  have hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s1 ((l ++ es) ++ es1) := by
+  have hClk : ClockInv mem laws config key cookieKey deviceMtu s1 ((l ++ es) ++ es1) := by
     refine hci.frame [.log, .rows] ?_ ?_
     · clock_same
       case count => exact step.count

@@ -81,7 +81,7 @@ theorem ipIcmpRingWf_of_owes {q : StackIcmp R MB} {fs}
 
 /-- `IpInv` supplies `IpPmtu6Floor` whenever the link MTU meets the IPv6 minimum (1280). -/
 theorem ipPmtu6Floor_of_ipInv
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : IpLayerHost.Addresses6} {g4 : List U32} {g6 : List U128}
     {s : StackIpState R MB} {q : FictionetSpec.Ip.Host.Whole.State}
     (hInv : IpLayerSend.IpInv (ipMem R MB) c e4 e6 g4 g6 s q)
     (hMtu6 : 1280 ≤ c.mtu.val) :

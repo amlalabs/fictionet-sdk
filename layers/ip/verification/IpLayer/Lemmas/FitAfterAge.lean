@@ -32,7 +32,7 @@ related to the same host, `qa` aged no earlier and differing from `q` in its pat
 records: an IPv6 path's limit in `qa` is the one in `q` or the first-hop MTU. -/
 theorem fit_after_age
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q qa : Whole.State}
     (hinvA : IpInv mem c e4 e6 g4 g6 s q) (hinvB : IpInv mem c e4 e6 g4 g6 s qa)
     (hab : q.aged ≤ qa.aged)

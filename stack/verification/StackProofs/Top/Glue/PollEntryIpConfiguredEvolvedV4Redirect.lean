@@ -32,7 +32,7 @@ variable {R MB : Usize}
 
 /-- Outcome of `v4.handle_redirect` on `IpEvolvedInv` with live `r4`/`r6`. -/
 structure V4RedirectEvolvedPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (t : Nat) (w : List UInt8)
     (link : StackBoundary.LinkCast) (sender : U32) (msg : Slice U8)
@@ -53,7 +53,7 @@ structure V4RedirectEvolvedPost
 `q.owed = [] ∨ s.host.redirect4_set = false` (automatically satisfied in
 `v4.deliver` where `q.owed = []`). -/
 theorem v4_handle_redirect_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -72,8 +72,8 @@ theorem v4_handle_redirect_evolved
   obtain ⟨h', action, paths, owed, gateway, post⟩ :=
     native_v4_handle_redirect (plain4 := plain4) hinv.toNative hns hstage1 w hw hwh hclean hp1 link haddr
       d_m hdm hdm_pay sender hsender msg hmsg h8 hcv ht5 t
-  have mtu : 576 ≤ c.mtu.val ∨ e6 ≠ [] := by
-    by_cases noV6 : e6 = []
+  have mtu : 576 ≤ c.mtu.val ∨ e6.held ≠ [] := by
+    by_cases noV6 : e6.held = []
     · exact Or.inl (by simpa only [noV6, ↓reduceIte] using hinv.cfgOk.mtu_ge)
     · exact Or.inr noV6
   exact ⟨h', action, paths, owed, gateway,

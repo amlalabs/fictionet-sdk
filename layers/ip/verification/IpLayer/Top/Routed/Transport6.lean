@@ -35,7 +35,7 @@ private theorem deliver_transport6 {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   rw [ite_eq_right (show ¬ protocol = v6.ICMP6 by unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; exact other)]
 
 /-- `v6::transport` of a packet the host accepts with an address taken in. The datagram is the packet up to its end. -/
-private theorem transport_taking {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+private theorem transport_taking {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     (ok_ : RoutedConfigOk c e4 e6 g4 g6) {taken : TakenAddress} (unicast : ∀ d, taken.v6 = some d → unicastSource6 d = true)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header)) (upper : header.tail = .Upper protocol offset) (other : protocol ≠ 58#u8)

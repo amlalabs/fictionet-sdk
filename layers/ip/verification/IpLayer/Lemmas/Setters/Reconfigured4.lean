@@ -17,7 +17,7 @@ namespace IpInvFrame
 `(ip'.host.config, baseE4')` when static routes/`owed`/`reasm` are empty
 and `baseE4'` is valid. -/
 theorem inv_reconfigured4
-    {baseC : Config} {baseE4 : List Cidr4} {baseE6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {baseC : Config} {baseE4 : List Cidr4} {baseE6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {baseE4' : List Cidr4}
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {baseIp ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}

@@ -93,7 +93,7 @@ monotonic clock `now` (`s.host.now.val ≤ callTime now`):
   `IpNativeStaticRoutes6Clean`, `IpNativeRoutes6CacheCleanStep`, and
   `Last6Fresh r6`. -/
 theorem ipNativeEvolvedAt_wrap6_operative
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -200,7 +200,7 @@ theorem ipNativeEvolvedAt_wrap6_operative
       rw [hDstBytes]; exact hDir
     have hHopOnLink : frame.nextHop = destination6 frame.bytes := by
       have hNatDir : dst.val / 2 ^ 120 = 255 ∨ dst.val / 2 ^ 118 = 1018 ∨
-          e6.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
+          e6.networks.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
             (dst.bv &&& mask6Of cidr.«prefix».val)) = true :=
         (direct6_iff c e4 e6 st.groups4 st.groups6 dst).mp (by rw [← hDstNat, hDstBytes]; exact hDir)
       have hHopEq' : hop6Of (selected.getD c.gateway6) e6 dst = some nh := hHopEq.symm
@@ -285,7 +285,7 @@ no preexisting persistent cache entry at `sendKey req`,
 4. `.routedWrap6 (.send6 ...)` succeeds with exact wrapped bytes and route binding, and
 5. the persistent route cache still has no entry at `sendKey req`. -/
 theorem ipNativeEvolvedAt_wrap6_offlink_no_preexisting_entry
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -355,7 +355,7 @@ into `IpNativeEvolvedRel` across `68..65535` and arbitrary `r4`/`r6` under
 `IpNativeStaticRoutes6Clean`, emitting
 `sendEv (.send6Unsent ...)` directly on unmodified `st.q.paths`. -/
 theorem ipNativeEvolvedAt_headerRefusal_v6
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}

@@ -524,7 +524,7 @@ theorem tcp_finish_egress_poll_idle_wake
     exact preIdle (.inl hTouched)
   | true =>
     simp only [hTouched, ↓reduceIte] at finished
-    obtain ⟨⟨epoch', room'⟩, _, finished⟩ := Library.bind_ok_inv finished
+    obtain ⟨⟨entries, epoch', room'⟩, _, finished⟩ := Library.bind_ok_inv finished
     simp only [uncurry_apply_pair] at finished
     cases hPend : ss.tcp.pending with
     | true =>

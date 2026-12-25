@@ -49,7 +49,7 @@ structure ExpireKey4Post (step : IpEvolvedState → IpEvolvedEv → IpEvolvedSta
 /-- Native `Ip.expire_key` on any `.V4` key in `IpNativeEvolvedInv` across all
 `68..65535` device MTUs. -/
 theorem expire_key4_native
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
@@ -139,7 +139,7 @@ theorem expire_key4_native
 
 /-- `Ip.expire_key` on any `.V4` key in `IpEvolvedInv`, the invariant of a host with an MTU of at least 576. -/
 theorem expire_key4_evolved
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)

@@ -19,7 +19,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {s : StackDriven.IpState R MB}
   {st : IpEvolvedState} {most : Nat} {p : Slice U8}
 
@@ -35,17 +35,19 @@ theorem echo_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
   rw [← ring] at room
   rw [← before]
   have ok1 := ready1.inv.cfgOk
-  have addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) .unicast := plain_addressed ok1 plain
-  have accepted := plain_accepted plain addressed true
-  have cfg : hostTaking4 c e4 e6 st.groups4 st.groups6 host (wire p.val) = _ := (hostTaking4_plain ready1.inv plain).2
-  obtain ⟨header, taken, info⟩ := taken_plain accepted plain
+  have addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) .unicast :=
+    plain_addressed ok1 plain.taken
+  have accepted := plain_accepted plain.taken addressed true
+  have cfg : hostTaking4 c e4 e6 st.groups4 st.groups6 host (wire p.val) = _ :=
+    (hostTaking4_plain ready1.inv plain.taken).2
+  obtain ⟨header, taken, info⟩ := taken_plain accepted plain.taken
   have to_ : header.destination = wordAt p.val 16 := UScalar.eq_of_val_eq (by
     rw [info.destination_eq, wordAt_val, v4Dst, show wire p.val = ipWire p.val from rfl, be32_ipWire])
   have from_ : header.source = wordAt p.val 12 := UScalar.eq_of_val_eq (by
     rw [info.source_eq, wordAt_val, v4Src, show wire p.val = ipWire p.val from rfl, be32_ipWire])
   have own : (hostOf c e4 e6 st.groups4 st.groups6).local4 (destination4 (wire p.val)) = true := by
     rw [show destination4 (wire p.val) = _ from (addresses_wire plain.2.2.2.1).2, ← wordAt_val, local4_hostOf_iff]
-    exact plain_held plain
+    exact plain_held plain.taken
   have icmp : v4Protocol (wire p.val) = 1 := by
     rw [show wire p.val = ipWire p.val from rfl, v4Protocol, byteAt_ipWire, protocol]
   have payload : payload4 (wire p.val) = ipWire (p.val.drop 20) := payload_plain plain
@@ -61,10 +63,10 @@ theorem echo_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
       (by rw [payload, byteAt_ipWire, octet_drop]; exact kind)
   obtain ⟨-, rfl, rfl, rfl⟩ := start.resolve_left fun full => absurd full.1 (Nat.not_le.mpr room)
   obtain ⟨later, atTime, same, redirect, inv1, answered⟩ := result.resolve_left fun full => absurd full.2.1 (Nat.not_le.mpr room)
-  have still : takenFor4 later (wire p.val) = {} := (hostTaking4_plain inv1 plain).1
+  have still : takenFor4 later (wire p.val) = {} := (hostTaking4_plain inv1 plain.taken).1
   have arrived := routed_v4_call entered (routed_v4_whole_call taken info accepted.2.1 classRun (by simp) delivered)
   obtain ⟨-, lost⟩ | ⟨action, owe, step, inv', hops⟩ := answered
-  · have holds := holds_plain inv1 plain
+  · have holds := holds_plain inv1 plain.taken
     rw [← to_] at holds
     rw [IpAdmissionView.sends4, holds] at lost
     cases lost
@@ -74,9 +76,9 @@ theorem echo_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
   rw [still, hostConfigTaking_none, from_, ← same] at answer
   have stale : r4 = [] ∨ NoStaleRoute4 (redirOf host') q1.paths := by rw [redirect]; exact ready1.noStale
   refine ⟨_, _, arrived, inv'.owed, by rw [← clock, ← atCall, callNow_val, callTime], ?_⟩
-  have own := local4_facts _ e4 e6 st.groups4 st.groups6 (ok1.at1280 (any := false)) _ (plain_held plain)
+  have own := local4_facts _ e4 e6 st.groups4 st.groups6 (ok1.at1280 (any := false)) _ (plain_held plain.taken)
   rw [wordAt_val] at own
-  rcases echo_owed echo answer.accepted.1.2.2.1 answer.answer (by omega) (plain_no_broadcast ok1 plain)
+  rcases echo_owed echo answer.accepted.1.2.2.1 answer.answer (by omega) (plain_no_broadcast ok1 plain.taken)
     (fun key four => by
       have := (nativeConfigOk_mtu4_ge_68 ready1.inv.cfgOk).1
       have := plain.2.2.2.2.1

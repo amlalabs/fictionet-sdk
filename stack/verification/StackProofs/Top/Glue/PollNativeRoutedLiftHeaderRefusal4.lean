@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftHeader4Selected
-import StackProofs.Top.Glue.PollEntryIpNativeCapPrepared
 
 /-! The actual IPv4 header whose frame the layer below refuses, as one untimed
 unsent native event on the same state. -/
@@ -22,7 +21,7 @@ variable {R MB : Usize}
 under the row the host selected: the exact request, native first hop, byte count
 and traffic class, with the state unchanged. -/
 theorem ipNativeRoutedInv_header_refusal4_selected
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
@@ -68,7 +67,7 @@ theorem ipNativeRoutedInv_header_refusal4_selected
 /-- A refusal below an actual IPv4 header is translated by the native
 `headerRefusal` and recorded as one untimed event on the same state. -/
 theorem ipNativeRoutedInv_header_refusal4_event
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}

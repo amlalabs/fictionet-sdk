@@ -31,7 +31,7 @@ private theorem end_bind_ev4 {α β : Type} {x : Result α} {a : α} {f : α →
 
 /-- Replace `s.reasm` and filter one key out of `q.reasm` inside `IpEvolvedInv`. -/
 theorem IpEvolvedInv.with_reasm_filter4
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -60,7 +60,7 @@ theorem IpEvolvedInv.with_reasm_filter4
 /-- Outcome of `v4.timed_out` on `IpEvolvedInv`, matching the exact reply
 clause of `IpEvolvedStep.configuredExpire4`. -/
 structure V4TimedOutEvolvedPost
-    (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (atIdx : Usize) (now : U64) (r : Reassembly)
@@ -111,7 +111,7 @@ private theorem key4_of_carries4 {dg : Ipv4Datagram} {f : StackBoundary.Frame}
 /-- Native `v4.timed_out` directly on `IpEvolvedInv`, matching the exact
 `Expire4ReplyOk` / silent-drop disjunction of `IpEvolvedStep.configuredExpire4`. -/
 theorem v4_timed_out_evolved
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

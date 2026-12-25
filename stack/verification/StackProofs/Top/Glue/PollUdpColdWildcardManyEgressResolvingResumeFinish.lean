@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.RoomsEnded
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingResumeRun
 
 /-! # The whole native frame cycle's egress while cold wildcards wait
@@ -29,9 +30,10 @@ variable {Pull : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → ColdWi
   sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → ColdWildcardResolvingHistory → List Ab → Prop}
 
 /-- TCP's bookkeeping after a sweep that had something to do, before any pending
-row is settled. -/
-def tcpSweepCleared (t : sockets.tcp.TcpSockets TM TE B G C O) : sockets.tcp.TcpSockets TM TE B G C O :=
-  { t with touched := false, called := false, reported := false
+row is settled, with the entries the sweep left. -/
+def tcpSweepCleared (t : sockets.tcp.TcpSockets TM TE B G C O) (entries : TE) :
+    sockets.tcp.TcpSockets TM TE B G C O :=
+  { t with entries, touched := false, called := false, reported := false
            epoch := if t.room_given then core.num.U64.wrapping_add t.epoch 1#u64 else t.epoch, room_given := false }
 
 /-- One native `finish_egress_poll`, with the bit it returned. It writes TCP and
@@ -41,13 +43,15 @@ inductive EgressPollSwept (tcp : sockets.TcpMemory TM TE B G C O) (before : Sock
   | untouched (quiet : before.tcp.touched = false) :
       EgressPollSwept tcp before before.arrived_changed { before with arrived_changed := false }
   /-- A row was touched and none is left to settle. -/
-  | cleared (touched : before.tcp.touched = true) (settled : before.tcp.pending = false) :
+  | cleared {entries : TE} (touched : before.tcp.touched = true) (settled : before.tcp.pending = false)
+      (rooms : StackEffect.RoomsEnded tcp before.tcp entries (tcpSweepCleared before.tcp entries).epoch false) :
       EgressPollSwept tcp before (before.arrived_changed || (before.tcp.called || before.tcp.reported))
-        { before with tcp := tcpSweepCleared before.tcp, arrived_changed := false }
+        { before with tcp := tcpSweepCleared before.tcp entries, arrived_changed := false }
   /-- A row was touched and the pending ones were settled. The bit has a report the settling found. -/
-  | settled {told : Bool} {after : sockets.tcp.TcpSockets TM TE B G C O} (touched : before.tcp.touched = true)
-      (pending : before.tcp.pending = true)
-      (run : sockets.tcp.TcpSockets.settle_pending tcp (tcpSweepCleared before.tcp) = ok (told, after)) :
+  | settled {entries : TE} {told : Bool} {after : sockets.tcp.TcpSockets TM TE B G C O}
+      (touched : before.tcp.touched = true) (pending : before.tcp.pending = true)
+      (rooms : StackEffect.RoomsEnded tcp before.tcp entries (tcpSweepCleared before.tcp entries).epoch false)
+      (run : sockets.tcp.TcpSockets.settle_pending tcp (tcpSweepCleared before.tcp entries) = ok (told, after)) :
       EgressPollSwept tcp before ((before.arrived_changed || (before.tcp.called || before.tcp.reported)) || told)
         { before with tcp := after, arrived_changed := false }
 
@@ -62,31 +66,19 @@ theorem egress_poll_swept_of_run {before after : Sockets} {swept : Bool}
     exact .untouched touched
   | true =>
     rw [touched, ite_eq_left rfl] at run
-    obtain ⟨⟨epoch, room⟩, marks, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨entries, epoch, room⟩, marks, run⟩ := Library.bind_ok_inv run
     simp only [Std.uncurry_apply_pair] at run
-    have same : { before.tcp with touched := false, called := false, reported := false, epoch, room_given := room } =
-        tcpSweepCleared before.tcp := by
-      unfold tcpSweepCleared
-      cases given : before.tcp.room_given with
-      | true =>
-        simp only [given, ↓reduceIte, lift, Std.bind_ok, ok.injEq, Prod.mk.injEq] at marks
-        obtain ⟨rfl, rfl⟩ := marks
-        rfl
-      | false =>
-        simp only [given, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at marks
-        obtain ⟨rfl, rfl⟩ := marks
-        rfl
-    rw [same] at run
-    cases pending : before.tcp.pending with
-    | false =>
-      rw [pending, ite_eq_right Bool.false_ne_true] at run
-      cases Library.ok_inj run
-      exact .cleared touched pending
-    | true =>
-      rw [pending, ite_eq_left rfl] at run
+    have rooms := StackEffect.rooms_ended marks
+    obtain rfl := rooms.counted
+    obtain rfl := rooms.cleared
+    by_cases pending : before.tcp.pending = true
+    · rw [ite_eq_left pending] at run
       obtain ⟨⟨_, after⟩, settle, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
-      exact .settled touched pending settle
+      exact .settled touched pending rooms settle
+    · rw [ite_eq_right pending] at run
+      cases Library.ok_inj run
+      exact .cleared touched (Bool.eq_false_iff.mpr pending) rooms
 
 /-- The sweep leaves every socket field but TCP and the arrival bit as it was. -/
 theorem EgressPollSwept.frame {before after : Sockets} {swept : Bool} (sweep : EgressPollSwept tcp before swept after) :

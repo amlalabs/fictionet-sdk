@@ -40,19 +40,19 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         received
     }
 
-    /// Delivers one frame and settles the work it brought.
+    /// Takes at most one frame, and pulls what it brought; whether there was
+    /// one.
     #[inline]
-    fn socket_ingress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const ACQUIRING: bool>(
+    fn receive_frame<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const ACQUIRING: bool>(
         &mut self,
         timestamp: Instant,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
-    ) -> PollIngressSingleResult {
-        let acquiring = ACQUIRING && self.prepare_sockets_bootstrap(socket_set);
+        acquiring: bool,
+    ) -> bool {
         let Some(frame) = device.receive(timestamp) else {
-            return PollIngressSingleResult::None;
+            return false;
         };
-        let udp_before = socket_set.udp.rx_total();
         if ACQUIRING {
             self.stack.set_acquiring4(acquiring);
             self.stack.deliver_frame(socket_set, frame);
@@ -62,9 +62,29 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         }
         device.release();
         let _ = self.pull_phase(socket_set);
+        true
+    }
+
+    /// Takes at most one frame and ends the poll. `None` says only that
+    /// there was no frame, so a socket's change is then kept until a poll
+    /// that can tell it.
+    #[inline]
+    fn socket_ingress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const ACQUIRING: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        socket_set: &mut SocketSet<TM, UM>,
+    ) -> PollIngressSingleResult {
+        let acquiring = ACQUIRING && self.prepare_sockets_bootstrap(socket_set);
+        let udp_before = socket_set.udp.rx_total();
+        let received =
+            self.receive_frame::<D, TM, UM, ACQUIRING>(timestamp, device, socket_set, acquiring);
         let changed = socket_set.finish_poll(self.stack.last_now())
             | (socket_set.udp.rx_total() != udp_before);
-        if changed {
+        if !received {
+            socket_set.arrived_changed = changed;
+            PollIngressSingleResult::None
+        } else if changed {
             PollIngressSingleResult::SocketStateChanged
         } else {
             PollIngressSingleResult::PacketProcessed

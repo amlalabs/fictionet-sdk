@@ -24,7 +24,7 @@ private theorem header4_now_fits
   | now within _ _ => exact ⟨most, limit, by scalar_tac⟩
 
 private theorem header_for_now_fits4
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 4#usize}
@@ -55,7 +55,7 @@ private theorem header_for_now_fits4
 /-- The actual IPv4 offer supplies the next hop, and payload bounds
 for replay with the same frame and persistent send history. -/
 theorem ipNative_route4_wrap_of_offered_header
-    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {rq : IpSend U32 Unit} {da : Array U8 4#usize}
     {hd : layer.Header (fictionet_interface_packets.Frame U32)}

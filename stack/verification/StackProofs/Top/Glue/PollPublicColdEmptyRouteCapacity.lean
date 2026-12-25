@@ -64,7 +64,7 @@ theorem public_full_range_empty_routes_cap_cold_first_poll
         GrantPollStepTrace driver tcp udp ⟨s, dev', ss⟩ out timestamp) := by
   have ctor := initial_sockets_of_builder_cold tcpLaws.rows udpLaws.rows entries cold
   have marked := ctor.2.2.2.2.2.1
-  have coldGen := ctor.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have coldGen := ctor.2.2.2.2.2.2.2.2.2.2.2.1
   have adjusted := builder_cold_first_poll_reduces_to_device_mtu
     (by rw [coldGen]; decide) marked first
   have onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu =
@@ -111,7 +111,7 @@ theorem public_full_range_empty_routes_cap_cold_then_poll
         GrantPollStepTrace driver tcp udp middle out finalTime) := by
   have ctor := initial_sockets_of_builder_cold tcpLaws.rows udpLaws.rows entries cold
   have marked := ctor.2.2.2.2.2.1
-  have coldGen := ctor.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have coldGen := ctor.2.2.2.2.2.2.2.2.2.2.2.1
   have adjusted := builder_cold_first_poll_reduces_to_device_mtu
     (by rw [coldGen]; decide) marked first
   have onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu =

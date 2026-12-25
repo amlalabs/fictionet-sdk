@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Close.FinNeedsClose
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Scoreboard
@@ -295,35 +296,8 @@ theorem ourFinSeq_none_of_listen {Secret : Type}
         rw [hm.not_ended] at hend_tr; cases hend_tr
       | _ => simp [Entry.closeCall] at he_cl
     | _ => simp [Entry.closeCall] at he_cl
-  unfold ourFinSeq
-  cases hf : (txs inc.proto).find? (fun tx => tx.seg.header.flags.fin && !tx.seg.header.flags.rst) with
-  | none => rfl
-  | some tx =>
-    have hmem := List.mem_of_find?_eq_some hf
-    have hpr := List.find?_some hf
-    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hpr
-    have htx_ev : Event.sent tx ∈ inc.proto := by
-      obtain ⟨ev, hev, heq⟩ := List.mem_filterMap.mp hmem
-      cases ev with
-      | sent t0 => cases heq; exact hev
-      | _ => cases heq
-    obtain ⟨en, hen_mem, hen_ev⟩ := List.mem_filterMap.mp htx_ev
-    cases en with
-    | sent tx0 m0 =>
-      simp [Entry.event?] at hen_ev; subst hen_ev
-      obtain ⟨i, hi_at⟩ := List.mem_iff_getElem?.mp hen_mem
-      have hfac : FinAfterCloseOk inc.agreed (entries inc.log) :=
-        htr_inc.fin_after_close
-      have hcl_pre := (hfac _ (mem_prefixes_of_getElem? hi_at) hpr.1 hpr.2).1
-      have hcl_all : (entries inc.log).any Entry.closeCall = true := by
-        have hsp : entries inc.log = (entries inc.log).take i ++ (entries inc.log).drop i :=
-          (List.take_append_drop i (entries inc.log)).symm
-        rw [hsp, List.any_append, hcl_pre]; rfl
-      rw [hnoclose] at hcl_all; cases hcl_all
-    | wire w =>
-      simp [Entry.event?] at hen_ev; subst hen_ev
-      exact absurd hen_mem (fun hm0 => htr_inc.1 (.wire (.sent tx)) hm0)
-    | user _ uc => cases uc <;> simp [Entry.event?] at hen_ev
-    | _ => simp [Entry.event?] at hen_ev
+  by_contra fin
+  rw [TcpLayerTopCloseFin.closeCall_of_fin htr_inc (Option.isSome_iff_ne_none.mpr fin)] at hnoclose
+  cases hnoclose
 
 end TcpLayerTopCloseAbort

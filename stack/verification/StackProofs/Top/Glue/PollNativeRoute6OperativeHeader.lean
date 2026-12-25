@@ -43,7 +43,7 @@ private theorem forall₂_snoc_wrap6 {α β : Type} {P : α → β → Prop}
 /-- Complete IPv6 `.Never f` header clause on `IpNativeEvolvedAt` across
 `68..65535` and arbitrary `r4`/`r6`. -/
 theorem ipNativeEvolvedAt_header_never_v6
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -127,7 +127,7 @@ theorem ipNativeEvolvedAt_header_never_v6
 `.normal` replay; nonempty `r6` retains `.routed` (or `.taken`) on on-link sends and emits
 `.routedWrap6` on off-link sends. -/
 theorem ipNativeEvolvedAt_header_v6_now
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -250,7 +250,7 @@ theorem ipNativeEvolvedAt_header_v6_now
 across `68..65535` and arbitrary `r4`/`r6` under `IpNativeStaticRoutes6Clean`,
 covering all 7 `Host.header_for` outcomes. -/
 theorem ipNativeEvolvedAt_header_v6_of_clean
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -270,7 +270,7 @@ across `68..65535` and arbitrary `r4`/`r6` under `IpNativeStaticRoutes4Clean`
 alone — discharging `.Now`, `.Later`, and all 5 `.Never` variants including
 `.TooLarge _` with zero residual IPv4 header premise. -/
 theorem ipNativeEvolvedAt_header_v4_of_clean_complete
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}

@@ -156,7 +156,7 @@ theorem standard_owned_udp_send_without_poll {id : U32} {tcpKey udpKey : Array U
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
-        UdpSourceFor st (.V4 ip) (some (.V4 src)) →
+        UdpSourceFor st (.V4 ip) (some (.V4 src)) → data.length ≤ (udpLimits st).1.val →
         ownedUdpSend s₄ st a data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅)) ∧
       ownedUdpRecv s₅ a out = ok (.Err .WouldBlock, s₅, out) ∧
       ownedUdpRecv s₅ b out = ok (.Err .WouldBlock, s₅, out) ∧

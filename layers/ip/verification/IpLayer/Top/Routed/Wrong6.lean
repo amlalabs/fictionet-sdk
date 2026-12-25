@@ -28,7 +28,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {p : Slice U8} {decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error}
 
 /-- Such a packet reaches no upper layer, and no Fragment header when the host has no message for it. -/
-theorem wrong_not_walked {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+theorem wrong_not_walked {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     (decode : fictionet_proto_ip.ipv6.decode
       fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok decoded)
     (ipsec : ∀ header, decoded = .Ok header → ∃ protocol at_, header.tail = .Ipsec protocol at_)
@@ -98,7 +98,7 @@ variable {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cast : fictionet_i
   {problem : v6.Problem} {err : Ipv6Error} {owe : Option StackBoundary.Frame}
 
 /-- The call writes the messages owed and the limits on errors. -/
-theorem _root_.IpLayerV6.Parameter6.wrote {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+theorem _root_.IpLayerV6.Parameter6.wrote {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
     {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {wide : HostConfig} {q : Whole.State}
     (made : Parameter6 mem c e4 e6 r4 r6 g4 g6 wide { s with host } q now cast p problem err host' owe) :
     host' = withOwed host (hostOwed host') :=

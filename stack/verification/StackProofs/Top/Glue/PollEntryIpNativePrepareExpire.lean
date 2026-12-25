@@ -25,7 +25,7 @@ variable {R MB : Usize}
 /-- Postcondition of `Ip.expire` over `IpNativeEvolvedInv` with exact silent timed
 `IpEvolvedStep` trace `es`. -/
 structure NativeExpirePost
-    (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (st : IpEvolvedState) (eff : U64)
@@ -55,7 +55,7 @@ structure NativeExpirePost
   swept : ReasmSweep eff.val s st s' st' (es.map (·.reasmEnd))
 
 private theorem ipNativeEvolvedInv_expire_loop
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (hMtu : c.mtu = c₀.mtu)
     (eff : U64)
@@ -285,7 +285,7 @@ private theorem ipNativeEvolvedInv_expire_loop
 /-- Exact `Ip.expire` specification on `IpNativeEvolvedInv` across the full
 `68..65535` device MTU range, returning the exact silent timed `IpEvolvedStep` trace. -/
 theorem ipNativeEvolvedInv_expire
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState} (eff : U64)
     (hMtu : c.mtu = c₀.mtu)

@@ -39,7 +39,8 @@ pub enum PollResult {
 /// What a poll of one received frame did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PollIngressSingleResult {
-    /// No frame was received.
+    /// No frame was received. If a socket changed, the next poll that takes
+    /// a frame, or else the next `poll` or `poll_egress`, says so.
     None,
     /// A frame was taken; no socket changed.
     PacketProcessed,
@@ -404,7 +405,9 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         udp.udp.source4 = v4;
         udp.udp.source6 = v6;
         UM::set_addresses(&mut udp.udp.addresses, self.stack.addresses());
-        udp.set_sizes(s4, s6);
+        // A queued datagram that no longer fits is refused at its socket's
+        // turn (`pull_once`).
+        udp.udp.set_sizes(s4, s6);
         udp.udp.check_sources();
         socket_set.tcp.host.set_device_mtu(self.cx.device_ip_mtu);
         let acquiring = socket_set.has_ipv4_bootstrap();

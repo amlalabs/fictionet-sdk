@@ -11,7 +11,7 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-variable {c c' : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+variable {c c' : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
 
 theorem recvIcmp6_withTaken6 {taken : TakenAddress} {p : List UInt8}
     (loopback : c'.loopback = c.loopback)

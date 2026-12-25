@@ -12,8 +12,11 @@ namespace IpLayerHost
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
+/-- The configured addresses of the native table `six`, the first `len`. -/
+def configuredCidrs (six : Configured6) : List Cidr6 := six.addresses.val.take six.len.val
+
 /-- Two hosts agree on every field the choice of a route or a source reads: the configuration, the
-addresses, the routes, the redirect and the clock. -/
+addresses, the routes, the redirect, the configured IPv6 addresses and the clock. -/
 structure SameRouting (a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   config : a.config = b.config
   now : a.now = b.now
@@ -30,6 +33,7 @@ structure SameRouting (a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   redirect4_dst : a.redirect4_dst = b.redirect4_dst
   redirect4_tos : a.redirect4_tos = b.redirect4_tos
   redirect4_gw : a.redirect4_gw = b.redirect4_gw
+  networks : configuredCidrs a.six = configuredCidrs b.six
 
 /-- The ICMP queue is not one of them. -/
 theorem SameRouting.queue (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

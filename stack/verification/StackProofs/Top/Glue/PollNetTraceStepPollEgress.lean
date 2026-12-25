@@ -17,7 +17,7 @@ theorem PublicCall.pollEgress_steps {p : PublicProfile} {before : p.State} {mode
     (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran : PublicCall p before next).StepsSaw
       model :=
   let ⟨after, seen, valid, there, kept, timed⟩ := PublicCall.pollEgress_shows reached ran
-  ⟨after, seen, .poll _ rfl model after seen kept.toPublicPollQuiet kept.tcpReports kept.udpErrors timed, valid, there⟩
+  ⟨after, seen, .poll _ rfl model after seen kept timed, valid, there⟩
 
 #print axioms PublicCall.pollEgress_steps
 
