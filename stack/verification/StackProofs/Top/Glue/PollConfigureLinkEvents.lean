@@ -224,14 +224,14 @@ theorem link_configured {p : PublicProfile} {base : PublicBase p} {before out : 
         (Rel := fun s l => LinkClockRel base.linkCfg s before.last_now l lh ∧ EmptySpaced s ∧
           s.broadcasts_capacity = before.link.broadcasts_capacity) ethernet_logs ⟨ahead, stage.1.2, rfl⟩
       exact ⟨own.map .normal ++ asked, ⟨⟨by rw [linkCallClock_ethernet on, ← List.append_assoc]; exact after, spaced⟩,
-        limit.trans stage.2⟩, own, asked, just, rfl, logs⟩
+        limit.trans stage.2⟩, own, asked, just.1, rfl, logs⟩
     · rw [configuredLinkStage_disabledV6 ipv6] at stage ⊢
       obtain ⟨own, just, ahead⟩ := stage.1.1.later early cap
       obtain ⟨asked, ⟨after, spaced, _⟩, logs⟩ := course.logged
         (Rel := fun s l => DisabledV6EthClockRel base.linkCfg s before.last_now l lh ∧ EmptySpaced s ∧
           s.broadcasts_capacity = before.link.broadcasts_capacity) disabledV6_logs ⟨ahead, stage.1.2, rfl⟩
       exact ⟨own.map .normal ++ asked, ⟨⟨by rw [linkCallClock_ethernet on, ← List.append_assoc]; exact after, spaced⟩,
-        limit.trans stage.2⟩, own, asked, just, rfl, logs⟩
+        limit.trans stage.2⟩, own, asked, just.1, rfl, logs⟩
 
 #print axioms ConfigurationLogged.quiet
 #print axioms ConfigurationLogged.settingAt
