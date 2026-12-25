@@ -58,17 +58,6 @@ theorem UdpTxAged.payload {mem : memory.Memory UM U P Rows Addr} {q q' : Queue U
   | popped _ ran ih => exact (udpQueue_pop_payload ran).trans ih
   | reread _ read ih => rw [read.queue]; exact ih
 
-/-- An empty send queue stays empty. -/
-theorem UdpTxAged.empty {mem : memory.Memory UM U P Rows Addr} {q q' : Queue U P} (aged : UdpTxAged mem q q')
-    (empty : q.len = 0#usize) : q'.len = 0#usize := by
-  induction aged with
-  | refl => exact empty
-  | @popped mid next _ ran ih =>
-    have : udpTxPop mem mid = ok mid := by simp [udpTxPop, Queue.pop, ih]
-    obtain rfl := Library.ok_inj (this.symm.trans ran)
-    exact ih
-  | reread _ read ih => rw [read.queue]; exact ih
-
 theorem UdpEntryAged.steady {before after : sockets.UdpEntry} (aged : UdpEntryAged before after) :
     UdpEntrySteady before after := by
   rcases aged with h | ⟨named, _, rfl⟩
@@ -85,7 +74,7 @@ theorem UdpRowsAged.permitted {mem : memory.Memory UM U P Rows Addr} {before aft
   obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans now))
   exact held'
 
-theorem UdpTableAged.steady {before after : UdpSocks} (aged : UdpTableAged udp before after) :
+theorem UdpTableMoved.steady {before after : UdpSocks} (aged : UdpTableMoved udp before after) :
     UdpTableSteady udp before after := by
   refine ⟨aged.set, aged.count, aged.sizes, fun old read => ?_, aged.rows.count, fun i row h => ?_, aged.rows.none_,
     fun _ _ _ _ _ _ _ _ _ was _ held now => aged.rows.permitted was held now⟩
@@ -403,6 +392,6 @@ theorem UdpTableSteady.of_rows {before after : UdpSocks} (set : after.set = befo
     (rows : UdpRowsAged (memOf udp) before.udp.rows after.udp.rows)
     (sizes : UdpSizesKept before after := by exact ⟨rfl, rfl⟩) :
     UdpTableSteady udp before after :=
-  (UdpTableAged.of_rows set count entries rows sizes).steady
+  (UdpTableMoved.of_rows set count entries rows sizes).steady
 
 end StackGlue.Poll

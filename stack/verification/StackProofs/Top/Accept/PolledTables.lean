@@ -7,14 +7,11 @@ import StackProofs.Top.Accept.UdpItemsCrossed
 /-! # The two socket tables after a poll
 
 What a poll writes in the tables is what the transports handed up in it (`PublicPollKept`), and it records no call of the
-program. So the ledger that `Program.after` makes is true of both tables after it (`StandsWith.tcpTable_polled`,
-`StandsWith.udpTable_polled`), once these are known:
+program. So the ledger that `Program.after` makes is true of the UDP table after it (`StandsWith.udpTable_polled`), and
+of the TCP table (`StandsWith.tcpTable_polled`) once these are known: how the rooms of the sockets end, which rows left
+still wait, and that a reset or octets that came in the poll for a connection the program watches are on record.
 
-* of TCP: how the rooms of the sockets end, which rows left still wait, and that a reset or octets that came in the
-  poll for a connection the program watches are on record;
-* of UDP: that a socket without a port took no error.
-
-`keepsProgram` of a poll owes them. Nothing here is a clause of the whole-stack statement. -/
+Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -95,10 +92,33 @@ theorem udp_before (isPoll : polls (shownBy call) = true) {h : sockets.UdpHandle
   have ⟨old, at_, tag, _⟩ := (SameUdpRows.of_aged (udp_aged call isPoll)).back _ e named.2.1
   ⟨old, named.1, at_, tag.symm.trans named.2.2⟩
 
+/-- A socket without a port took no error in a poll. Its row was idle: nothing waited there, and UDP held no refusal. -/
+theorem StandsWith.udpError_unbound {o : Offsets} (stands : StandsWith o s n before m g r)
+    (isPoll : polls (shownBy call) = true) {h : sockets.UdpHandle}
+    {e : sockets.UdpEntry} (named : UdpNamed after.sockets h e) (free : g.port h = none) : g.udpError h = e.error := by
+  obtain ⟨old, was⟩ := udp_before isPoll named
+  have socket := stands.program.udp h old was
+  have slot := handleRow_val h.row
+  have names := stands.names.held h ((stands.program.udps h).mpr ⟨old, was⟩) (UScalar.cast .Usize h.row) slot
+  obtain ⟨-, ⟨es, read, here⟩, -⟩ := was
+  obtain ⟨-, ⟨new, readNew, there⟩, -⟩ := named
+  rw [← slot] at here there
+  obtain ⟨held, readRow, name⟩ := Library.bind_ok_inv names
+  have quiet : ∀ row ∈ held, row.port = 0#u16 ∧ row.tx.len = 0#usize := by
+    rintro row rfl
+    have port : row.port = 0#u16 := by simpa [free] using congrArg Prod.snd (Library.ok_inj name)
+    exact ⟨port, (stands.idle es read _ old row here readRow port).resolve_left fun left =>
+      nomatch socket.named.symm.trans left⟩
+  obtain ⟨_, same⟩ := (udp_aged call isPoll).idle _
+    ⟨⟨held, readRow, quiet⟩, fun owed => by rw [stands.unowed] at owed; cases owed⟩
+  obtain ⟨_, again, same⟩ := same es read
+  obtain rfl := Library.ok_inj (readNew.symm.trans again)
+  obtain rfl := Option.some.inj (there.symm.trans (same.trans here))
+  exact socket.error
+
 theorem StandsWith.udpTable_polled {o : Offsets} (stands : StandsWith o s n before m g r)
     (isPoll : polls (shownBy call) = true) (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (kept : PublicPollKept before after seen m told)
-    (unbound : ∀ h e, UdpNamed after.sockets h e → g.port h = none → g.udpError h = e.error) :
+    (kept : PublicPollKept before after seen m told) :
     UdpTableOf after.sockets
       (g.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
@@ -116,7 +136,7 @@ theorem StandsWith.udpTable_polled {o : Offsets} (stands : StandsWith o s n befo
     refine ⟨inUse, options, ?_, slot, placed, draft⟩
     subst ledger
     cases port : g.port h with
-    | none => simpa [Program.after, port] using unbound h e named port
+    | none => simpa [Program.after, port] using stands.udpError_unbound isPoll named port
     | some at_ =>
       obtain ⟨at_, _⟩ := at_
       obtain ⟨old, was⟩ := udp_before isPoll named

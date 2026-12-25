@@ -39,7 +39,6 @@ theorem keepsProgram_pollMaintenance {p : PublicProfile} {before : p.State} {s :
     (fun _ ⟨_, _, _, _, _, _, _, _, _, _, _, _, came, _⟩ => by rw [noFrame] at came; cases came)
     (fun _ ⟨_, _, _, _, some_, _⟩ => (some_ noFrame).elim)
   have onUdp := stands.udpTable_polled (step := step) (tcpNow := tcpNow) rfl read kept
-    fun h e named _ => (stands.program.udp h e named).error
   exact { onTcp, onUdp with
     limit, anyIp, now, addrs, given, tcpNow := clocked
     settled := settledOf_after_non_poll_of_tells _ rfl stands.program.settled shown tells }

@@ -43,7 +43,6 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
     { with_ := standsWith_start run made reached
       settings := .start start run made reached
       sizes := .start run
-      idle := start.udp_unbound_idle
       starts := .of_start start made reached
       tcp := .start }⟩
 

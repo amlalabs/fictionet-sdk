@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.ProgramOfStart
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.UdpNamesStart
+import StackProofs.Top.Accept.UdpUnboundIdleCall
 
 /-! # What stands at a fresh network
 
@@ -34,6 +35,7 @@ theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : 
   leaving := start.leaving_kept
   counted := Nat.le_refl _
   names := .start start rfl fun _ => rfl
+  idle := start.udp_unbound_idle
 
 #print axioms standsWith_start
 

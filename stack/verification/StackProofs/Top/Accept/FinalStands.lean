@@ -1,7 +1,6 @@
 import StackProofs.Top.Accept.SizesHeld
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.UdpNamesStart
-import StackProofs.Top.Accept.UdpUnboundIdleHeld
 import StackProofs.Top.Accept.ProgramTrace
 import StackProofs.Top.Accept.RunSteps
 import StackProofs.Top.Accept.LastNow
@@ -42,7 +41,6 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   with_ : StandsWith o s n state m g r
   settings : SettingsStand s state g
   sizes : SizesHeld s state
-  idle : UdpUnboundIdle p.udp state.sockets.udp
   starts : StartsWithTicks n state.ifaceState.stack.last_now m
   tcp : TcpStand o s g r
 

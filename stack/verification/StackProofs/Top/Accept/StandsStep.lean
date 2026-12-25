@@ -10,7 +10,7 @@ import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Accept.TcpLeavingCalls
 import StackProofs.Top.Accept.TcpNamesCounted
 import StackProofs.Top.Accept.TcpSetsNamed
-import StackProofs.Top.Accept.UdpNamesHeld
+import StackProofs.Top.Accept.UdpUnboundIdleHeld
 import StackProofs.Top.Glue.PollPublicUdpUnowed
 import StackProofs.Top.Glue.PollReturnsTcpTable
 
@@ -71,6 +71,7 @@ structure StandsWith (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m
   leaving : TcpLeavingKept p.tcp state.sockets.tcp
   counted : NamesCounted r
   names : UdpNamesHeld state g
+  idle : UdpUnboundIdle p.udp state.sockets.udp
 
 theorem StandsWith.standsAt {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
     {g : Program} {r : Records} (stands : StandsWith o s n state m g r) : StandsAt o s n state g r :=
@@ -117,7 +118,8 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     leaving := stands.reached.leaving_kept reached stands.table stands.leaving call
     counted := stands.counted.step stands.reached stands.records saw valid.follows reached
       (stands.records.step valid read) ran.shown tells
-    names := stands.names.step stands.reached stands.program saw read ran.shown tells }
+    names := stands.names.step stands.reached stands.program saw read ran.shown tells
+    idle := udpUnboundIdle_step stands.idle stands.reached stands.program stands.names ran.shown tells }
 
 theorem no_items {log : PublicUdpLog} {items : List UdpItem} (read : UdpItemsOf log items) (none_ : log = []) :
     items = [] := by
