@@ -527,7 +527,8 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
             · obtain ⟨_, before, asks, _⟩ := (inv1.nb_arp_attempts n0 hn0_mem hku).2 positive
               have := spacedBefore hku positive before asks
               rw [asks] at hspaced
-              omega
+              clear * - this hspaced positive
+              grind
             · omega
         case nbArpWaiting =>
           exact fun row member unresolved => by
