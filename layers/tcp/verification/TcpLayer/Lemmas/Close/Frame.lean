@@ -225,7 +225,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       DueInv deviceMtu mem laws s' cs l' := by
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
-  have postClock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' l' := by
+  have postClock : ClockInv mem laws config key cookieKey deviceMtu s' l' := by
     refine hc.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case key => exact hs.key

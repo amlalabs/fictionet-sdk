@@ -29,7 +29,7 @@ theorem udpFinishEgress_same {before after : Socks} {swept : Bool}
     (run : sockets.upper.SocketSet.finish_egress_poll tcp udp before = ok (swept, after)) : after.udp = before.udp := by
   unfold sockets.upper.SocketSet.finish_egress_poll at run
   split at run
-  · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  · obtain ⟨⟨_, _, _⟩, _, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     split at run
     · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run

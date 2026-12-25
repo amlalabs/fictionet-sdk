@@ -235,7 +235,7 @@ theorem TcpEventMtuOpenRel.step_open_active
     have hrow_nil : rowPendingReports row = [] := by
       by_contra hne; have ht := (h2 at_ row hslot).mpr hne; rw [hrep0] at ht; cases ht
     exact hr'_rep.trans hrow_nil.symm
-  have hclk' : DynamicClockInv mem laws config.receive_bytes key cookieKey
+  have hclk' : DynamicClockInv mem laws config key cookieKey
       (effectiveMtu initMtu (dynLog ++ [.settle (.base ev)])) s'
       (project (projectDynamicMtu (dynLog ++ [.settle (.base ev)]))) := by
     rw [effectiveMtu_append, hdyn_proj]

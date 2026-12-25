@@ -15,15 +15,15 @@ use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use fictionet_net::{Config, Error, Limits, Net, OwnedNet, TcpListener, TcpStream, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
-const BUFFER: usize = 4096;
-const LIMITS: Limits = Limits::new().tcp(2, BUFFER, BUFFER);
-net_storage!(ram, LIMITS);
+pub(super) const BUFFER: usize = 4096;
+pub(super) const LIMITS: Limits = Limits::new().tcp(2, BUFFER, BUFFER);
+net_storage!(pub(super) ram, LIMITS);
 
 /// One end of the link.
 #[derive(Default)]
-struct Port {
-    rx: VecDeque<Vec<u8>>,
-    tx: VecDeque<Vec<u8>>,
+pub(super) struct Port {
+    pub(super) rx: VecDeque<Vec<u8>>,
+    pub(super) tx: VecDeque<Vec<u8>>,
     frame: Vec<u8>,
 }
 
@@ -49,7 +49,7 @@ impl Device for Port {
     }
 }
 
-fn config(last: u8) -> Config {
+pub(super) fn config(last: u8) -> Config {
     Config::new(
         HardwareAddress::Ip,
         IsnKey::new([last; 32]),
@@ -62,18 +62,18 @@ fn config(last: u8) -> Config {
 }
 
 /// The network under test, 10.0.0.1, and its peer, 10.0.0.2.
-struct World<TM: TcpMemory, UM: UdpMemory> {
-    net: Net<TM, UM>,
-    port: Port,
-    peer: OwnedNet,
-    peer_port: Port,
-    now: i64,
+pub(super) struct World<TM: TcpMemory, UM: UdpMemory> {
+    pub(super) net: Net<TM, UM>,
+    pub(super) port: Port,
+    pub(super) peer: OwnedNet,
+    pub(super) peer_port: Port,
+    pub(super) now: i64,
     /// The link carries frames.
     up: bool,
 }
 
 impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
-    fn new(mut net: Net<TM, UM>, port: Port) -> Self {
+    pub(super) fn new(mut net: Net<TM, UM>, port: Port) -> Self {
         let mut peer_port = Port::default();
         let mut peer = Net::builder(config(2))
             .limits(LIMITS)
@@ -93,7 +93,7 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
     }
 
     /// Polls both, a millisecond later, until the link is empty.
-    fn settle(&mut self) {
+    pub(super) fn settle(&mut self) {
         self.now += 1;
         let now = Instant::from_millis(self.now);
         for _ in 0..64 {
@@ -115,7 +115,7 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
     }
 
     /// Runs for `ms` milliseconds.
-    fn run(&mut self, ms: i64) {
+    pub(super) fn run(&mut self, ms: i64) {
         let end = self.now + ms;
         while self.now < end {
             self.now = (self.now + 99).min(end - 1);

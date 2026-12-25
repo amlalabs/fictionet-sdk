@@ -26,7 +26,7 @@ local notation "OpenAnswer" => core.result.Result fictionet_interface_streams.tc
 local notation "HostCalls" => List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)
 
 /-- `open_active_once` makes the host calls `tcpAskOpenCalls` names. -/
-private theorem tcp_open_active_once_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize}
+theorem tcp_open_active_once_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize}
     {ends : sockets.tcp_calls.Active} {result : OpenAnswer} (asked : opens at_)
     (run : sockets.tcp_calls.TcpSockets.open_active_once tcp ts at_ ends = ok (result, ts'))
     (set : ts.host.device_mtu = mtu)

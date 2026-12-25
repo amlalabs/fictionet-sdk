@@ -33,6 +33,12 @@ theorem interface_routes_of_given (same : on'.cx.given_routes = on.cx.given_rout
   unfold iface.InterfaceOf.routes
   rw [same]
 
+/-- `InterfaceOf::ip_addrs` answers the given addresses the context holds. -/
+theorem interface_ip_addrs_reads (on : iface.InterfaceOf R MB) :
+    ∃ s, iface.InterfaceOf.ip_addrs on = ok s ∧ s.val = on.cx.given_addrs.list := by
+  unfold iface.InterfaceOf.ip_addrs
+  exact IpGiven.given_addrs_as_slice on.cx.given_addrs
+
 /-- `InterfaceOf::routes` answers the given routes the context holds. -/
 theorem interface_routes_reads (on : iface.InterfaceOf R MB) :
     ∃ s, iface.InterfaceOf.routes on = ok s ∧ s.val = on.cx.given_routes.list := by

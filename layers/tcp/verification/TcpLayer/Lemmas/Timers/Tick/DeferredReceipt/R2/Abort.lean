@@ -412,7 +412,7 @@ theorem deferred_r2_abort_branch
       rw [proj_closeEntries now.val true fresh true .timeout .aborted]; exact Or.inl rfl))
     (hdtw := fun _ _ hne _ => absurd hstClosed hne)
     (recordsFit := fun cs1 =>
-      (ClockInv mem laws config.receive_bytes key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })
+      (ClockInv mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) →
       HostQueueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) (l ++ es) →
       RowsInv mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) }) cs1 (l ++ es) →

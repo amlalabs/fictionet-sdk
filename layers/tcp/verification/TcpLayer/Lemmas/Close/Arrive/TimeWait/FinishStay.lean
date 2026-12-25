@@ -389,7 +389,7 @@ theorem finish_tw_stay
       simp [es, Machines.Rfc.latest, tcpHostForm, HostCalls.form, CallsEv.time, HostEv.time,
         xTag, Ev.time, Entry.time, hxt]
     rw [hlat_es, ← hClk.clock_eq]; omega
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' l' := by
+  have hClk' : ClockInv mem laws config key cookieKey deviceMtu s' l' := by
     refine hClk.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
     · clock_rest

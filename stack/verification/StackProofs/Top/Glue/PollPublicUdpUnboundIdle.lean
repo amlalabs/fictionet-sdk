@@ -113,7 +113,7 @@ theorem UdpUnboundIdle.sendRoom (idle : UdpUnboundIdle udp before) {RS MS : Std.
     (bound : ∀ given, answer = .Ok given → UdpHandleBound udp before handle) : UdpUnboundIdle udp after := by
   cases call with
   | invalidHandle | noRow => exact idle
-  | ends _ _ _ kept | unheld _ _ _ _ _ kept | full _ _ _ _ kept =>
+  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept =>
     intro entries read slot entry row here rowAt
     exact idle entries (by rw [← read, kept.frame]) slot entry row here ((kept.rows.rows slot).symm.trans rowAt)
   | room selected _ _ _ _ _ rows entries =>

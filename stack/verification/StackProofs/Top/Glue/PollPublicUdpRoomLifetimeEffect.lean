@@ -179,7 +179,7 @@ theorem udpSendRoom_effect {before last : UdpSocks} {handle : sockets.UdpHandle}
       (fun h => ∃ written, handle = h ∧ octets = written ∧ ∃ first, answer = .Ok first) := by
   cases seen with
   | invalidHandle | noRow => exact .steady (.refl _) fun _ _ h => h.elim
-  | ends _ _ _ kept | unheld _ _ _ _ _ kept | full _ _ _ _ kept =>
+  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept =>
     exact .steady (.of_rows set count (by rw [kept.frame]) kept.rows.aged sizes) fun _ _ h => h.elim
   | room selected _ _ _ _ _ rows entries =>
     refine .gave selected ⟨entries, rows.other⟩ ?_ (fun _ _ h => h) ⟨octets, rfl, rfl, _, rfl⟩
@@ -271,10 +271,12 @@ theorem udpPermit_aged (storage : UdpStorageLaws (memOf udp)) {before after : So
   cases call with
   | invalidHandle | refused => exact .refl _
   | again _ _ _ rows _ frame =>
-    exact .of_rows (by rw [frame]) (by rw [frame]) (by rw [frame]) rows.aged (by rw [frame]; exact ⟨rfl, rfl⟩)
+    exact .of_rows (by rw [frame]) (by rw [frame]) (by rw [frame])
+      (.of_rows rows.aged (by rw [frame]) (by rw [frame])) (by rw [frame]; exact ⟨rfl, rfl⟩)
   | @fresh _ slot n row revoked tx _ _ _ count revoke rows _ frame =>
     refine .of_rows (by rw [frame]) (by rw [frame]) (by rw [frame])
-      (UdpRowsAged.trans ?_ (rows.aged ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩ fun _ => rfl))
+      (.of_rows (UdpRowsAged.trans ?_ (rows.aged ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩ fun _ => rfl))
+        (by rw [frame]) (by rw [frame]))
         (by rw [frame]; exact ⟨rfl, rfl⟩)
     have each : ∀ i row, (rowsOf udp).row before.udp.udp.rows i = ok (some row) →
         ∃ next, (rowsOf udp).row revoked i = ok (some next) ∧ UdpRowPolled (memOf udp) row next ∧

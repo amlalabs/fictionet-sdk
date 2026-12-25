@@ -133,7 +133,8 @@ theorem deafAccept_refuted : ¬ OpenCallsMeet deafAccept := by
           options := { timeout := none, keep_alive := none, ack_delay := none, nagle_enabled := true, hop_limit := none
                        tos := 0#u8, congestion_control := .Reno, timestamps := true } } }
   have run := meets.1.accept Lo n listener
-  rw [(AcceptRun.stale (listener := listener.listening) rfl (tcpSockets_status_err_of_row_of_err unknown)).run,
+  rw [(AcceptRun.stale (listener := listener.listening) rfl (tcpSockets_status_err_of_row_of_err unknown)
+      ⟨by simp [listener], nofun⟩).run,
     Std.bind_ok] at run
   cases (Prod.mk.inj (Result.ok_injective run)).1
 

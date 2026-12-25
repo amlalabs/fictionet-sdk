@@ -86,8 +86,7 @@ theorem UdpRowsAged.names (aged : UdpRowsAged mem before after)
 end Rows
 
 variable {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp)
-    (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
+local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
 variable {before after : sockets.udp.UdpSockets UM UE U P Rows Addr} {handle : sockets.UdpHandle}
 
 theorem UdpTableAdded.names (added : UdpTableAdded udp before after) (law : RowsLawful (udpRowsOf udp)) :
@@ -102,7 +101,7 @@ theorem UdpSendRoomCall.names {RS MS : Std.Usize} {st : fictionet_stack.Stack RS
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows := by
   cases call with
   | invalidHandle | noRow => rfl
-  | ends _ _ _ kept | unheld _ _ _ _ _ kept | full _ _ _ _ kept => exact udpNameAt_same kept.rows.rows
+  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept => exact udpNameAt_same kept.rows.rows
   | room _ _ _ _ _ _ rows => exact udpNameAt_written rows.read rows.wrote rows.other rfl rfl
 
 theorem UdpSendWrittenCall.names {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}

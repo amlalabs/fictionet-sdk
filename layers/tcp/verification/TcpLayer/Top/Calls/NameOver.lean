@@ -27,12 +27,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {deviceMtu : U32} {s before after : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
   {nm : TcpName}
 
-theorem ConnectionLog.mono {P Q : Inc Msg → List (Ev Msg) → Prop}
-    (log : ConnectionLog config key cookieKey deviceMtu l nm P) (weaker : ∀ c log, P c log → Q c log) :
-    ConnectionLog config key cookieKey deviceMtu l nm Q := by
-  obtain ⟨cs, c, log, named, reads, now, first, holds⟩ := log
-  exact ⟨cs, c, log, named, reads, now, first, weaker c log holds⟩
-
 /-- Each row that has the name is CLOSED, or its FIN is queued or sent. -/
 def NameShut (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) : Prop :=
   ∀ row, SlotSome mem s nm.row row → row.generation = nm.generation → TcpEffect.SendShut row

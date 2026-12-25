@@ -36,12 +36,13 @@ theorem endsWith_of_live {a : Agreed} {p : List Event} (e : CallError)
   | closed _ _ => simp at quiet
   | _ => cases told
 
-/-- The deletion `cause` is the end `e`, whatever the log before it. -/
+/-- The deletion `cause` is the end `e`, whatever the log before it. An abort is a reset or a refusal too, by whether
+our SYN was acknowledged. -/
 def tellsEnd (cause : CloseCause) (e : CallError) : Bool :=
   match cause with
   | .timeout => e == .connectionTimedOut
   | .hardIcmp _ => e == .connectionRefused
-  | .abort => e == .connectionReset || e == .connectionTimedOut
+  | .abort => e == .connectionTimedOut
   | _ => false
 
 /-- What the deletion adds to the ends of a live log. -/
@@ -120,31 +121,40 @@ theorem rowEnd_of_deleted (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (notListen : cause ≠ .toListenTimeout) (notPassive : cause ≠ .hardIcmp true)
     (why : match row'.incarnation.ended with
       | some e => ∃ e', endError e = some e' ∧ (tellsEnd cause e' = true ∨
-          (cause = .abort ∧ e' = .connectionRefused ∧ (sndState inc.agreed p).synAcked = false))
+          (cause = .abort ∧ e' = if (sndState inc.agreed p).synAcked then .connectionReset else .connectionRefused))
       | none => cause ≠ .timeout ∧ cause ≠ .abort ∧ ∀ b, cause ≠ .hardIcmp b)
     (numbered : row'.generation ≠ 0#u64) (start : inc'.start = inc.start := by rfl) :
     RowEnd lwB row' (init ++ [inc']) := by
   refine .of_closing (begun_of_match hm open_) (released_of_match hm) held same buffer fin orphaned
-    (by rw [proto]; exact ended_closed _ _ _) log live proto last quiet untold ?_
+    (by rw [proto]; exact ended_closed _ _ _) log live proto last quiet untold ?_ ?_
     (nextStart_closed proto notListen notPassive) numbered start
-  cases reason : row'.incarnation.ended with
-  | some e =>
-    rw [reason] at why
+  · cases reason : row'.incarnation.ended with
+    | some e =>
+      rw [reason] at why
+      obtain ⟨e', is, told⟩ := why
+      refine ⟨e', is, ?_⟩
+      rw [agreed, proto, endsWith_closed _ live]
+      rcases told with told | ⟨rfl, rfl⟩
+      · unfold tellsEnd at told
+        cases cause <;> first | exact told | (dsimp only at told ⊢; rw [told, Bool.or_true]; rfl)
+      · cases (sndState inc.agreed p).synAcked <;> rfl
+    | none =>
+      rw [reason] at why
+      intro _ e _
+      rw [agreed, proto, endsWith_closed _ live]
+      cases cause <;> first | rfl | exact (why.1 rfl).elim | exact (why.2.1 rfl).elim |
+        exact (why.2.2 _ rfl).elim
+  · intro reset
+    rw [reset] at why
     obtain ⟨e', is, told⟩ := why
-    refine ⟨e', is, ?_⟩
-    rw [agreed, proto, endsWith_closed _ live]
-    rcases told with told | ⟨rfl, rfl, unacked⟩
-    · unfold tellsEnd at told
-      cases cause <;> first | exact told | (dsimp only at told ⊢; rw [told]; rfl)
-    · dsimp only
-      rw [unacked]
-      rfl
-  | none =>
-    rw [reason] at why
-    intro _ e _
-    rw [agreed, proto, endsWith_closed _ live]
-    cases cause <;> first | rfl | exact (why.1 rfl).elim | exact (why.2.1 rfl).elim |
-      exact (why.2.2 _ rfl).elim
+    cases is
+    rcases told with told | ⟨-, is⟩
+    · cases cause <;> cases told
+    · rw [agreed, proto]
+      refine SendStream.sndState_synAcked_append _ _ _ ?_
+      by_contra unacked
+      rw [ite_eq_right unacked] at is
+      cases is
 
 end
 

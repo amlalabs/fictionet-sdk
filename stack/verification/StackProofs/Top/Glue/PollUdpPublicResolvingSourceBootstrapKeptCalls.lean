@@ -93,7 +93,7 @@ theorem bootstrapUdp_send_room_kept (storage : UdpStorageLaws (udpMemOf udp))
   cases call with
   | invalidHandle | noRow => exact kept
   | ends _ _ _ same_ => exact refused same_
-  | unheld _ _ _ _ _ same_ => exact refused same_
+  | source _ _ _ _ same_ => exact refused same_
   | full _ _ _ _ same_ => exact refused same_
   | @room _ slot entry row tx loc check place first old selected found placed _ shown filled rows wrote frame held =>
     have read := rows.read

@@ -1,0 +1,70 @@
+import StackProofs.Top.Accept.ProgramOfUdpTable
+
+/-! # The UDP table after a call that keeps the rows
+
+The rows are the same but for the options, the error and the reservation of an entry, and no datagram was taken
+(`SameUdpRows`). The ledger may differ in these three parts of UDP's sockets, and is true of the new table once it
+holds of each entry a handle names (`UdpSocketOf`).
+
+Nothing here is a clause of the whole-stack statement. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll
+
+/-- The two ledgers say the same of the program's sockets but for the options, the error and the
+placed datagram of a UDP socket. -/
+structure Program.SameButUdpSockets (g g' : Program) : Prop extends Program.SameTcp g g' where
+  udps : g'.udps = g.udps
+  port : g'.port = g.port
+  bound : g'.bound = g.bound
+  next : g'.next = g.next
+  udpRows : g'.udpRows = g.udpRows
+  permitted : g'.permitted = g.permitted
+
+theorem Program.SameButUdpSockets.set (g : Program) (options : sockets.UdpHandle → sockets.udp.UdpOptions)
+    (error : sockets.UdpHandle → Option sockets.udp.UdpError)
+    (draft : sockets.UdpHandle → Option (List U8 × sockets.udp.UdpTo)) (drafted : sockets.UdpHandle → Nat) :
+    Program.SameButUdpSockets g { g with udpOptions := options, udpError := error, draft, drafted } :=
+  { Program.SameTcp.refl g with
+    udps := rfl, port := rfl, bound := rfl, next := rfl, udpRows := rfl, permitted := rfl }
+
+theorem UdpTableOf.same_rows {p : PublicProfile} {set set' : p.Sockets} {g g' : Program} {r : Records}
+    (table : UdpTableOf set g r) (rows : SameUdpRows set set') (same : Program.SameButUdpSockets g g')
+    (udp : ∀ h e, UdpNamed set' h e → UdpSocketOf g' h e) (drafted : ∀ h, g'.drafted h ≤ r.ended.length) :
+    UdpTableOf set' g' r where
+  udps h := by
+    rw [same.udps, table.udps h]
+    constructor
+    · rintro ⟨e, minted, at_, tag⟩
+      obtain ⟨e', at', tag', -⟩ := rows.forth _ e at_
+      exact ⟨e', minted, at', tag'.trans tag⟩
+    · rintro ⟨e', minted, at', tag⟩
+      obtain ⟨e, at_, tag', -⟩ := rows.back _ e' at'
+      exact ⟨e, minted, at_, tag'.symm.trans tag⟩
+  udpOnce := by rw [same.udps]; exact table.udpOnce
+  udp := udp
+  udpRows row e' at' := by
+    obtain ⟨e, at_, -, generation⟩ := rows.back row e' at'
+    rw [generation, same.udpRows]
+    exact table.udpRows row e at_
+  bound := by rw [same.udps, same.port, same.bound]; exact table.bound
+  unbound := by rw [same.port, same.bound, same.permitted]; exact table.unbound
+  permitted := by rw [same.udps, same.permitted]; exact table.permitted
+  vacant := by rw [same.udps]; exact table.vacant
+  next := by rw [same.next, same.udps]; exact fun h d is => (table.next h d is).imp_right (·.same_rows rows)
+  drafted := drafted
+
+/-- The entries stay, and the receive queues only grew. -/
+theorem UdpTableOf.same_entries {p : PublicProfile} {set set' : p.Sockets} {g : Program} {r : Records}
+    (table : UdpTableOf set g r) (entries : set'.udp.entries = set.udp.entries) (queues : UdpQueuesGrown set set') :
+    UdpTableOf set' g r :=
+  table.same_rows (.of_entries entries queues) (.set g _ _ _ _)
+    (fun h e named => table.udp h e ⟨named.1, by simpa only [UdpEntryAt, entries] using named.2.1, named.2.2⟩)
+    table.drafted
+
+end StackAccept

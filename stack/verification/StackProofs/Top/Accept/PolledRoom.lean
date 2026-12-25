@@ -1,0 +1,74 @@
+import StackProofs.Top.Accept.PolledTcp
+import StackProofs.Top.Accept.RoomsLent
+import StackProofs.Top.Accept.TcpRowWritten
+
+/-! # The rooms of the TCP sockets, after a poll
+
+A finished poll ends every room: an entry keeps no room, or one that is older than the poll count, also where the count
+starts again at zero. So `room` and `dated` of `TcpSocketOf` hold after it, with no octets in the rooms of the ledger.
+
+NOT PROVED here: `room` after a `poll_ingress_single` that found no frame. The code keeps the rooms there and the ledger
+empties them (amlalabs/fictionet-sdk-build#1494).
+
+Nothing here is a clause of the whole-stack statement. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll
+
+variable {p : PublicProfile} {o : Offsets} {s : Settings} {state after : p.State} {g told : Program} {r : Records}
+
+/-- `poll`, `poll_egress`, and a `poll_ingress_single` that found a frame, finish a poll. -/
+def FinishesPoll : ProgramCall → Prop
+  | .poll .. | .pollEgress .. => True
+  | .pollOne _ answer => answer ≠ .None
+  | _ => False
+
+theorem FinishesPoll.polls {call : ProgramCall} (finished : FinishesPoll call) : polls call = true := by
+  cases call <;> first | rfl | exact finished.elim
+
+theorem tcp_slot_polled (call : PublicCall p state after) (slot : Usize) (finished : FinishesPoll (shownBy call)) : TcpSlotPolled p.tcp p.udp slot state.sockets.tcp after.sockets := by
+  have laws := p.storage.tcpLayer
+  have entries := p.storage.tcpEntries
+  cases call with
+  | poll _ _ _ ran => exact tcpSlotPolled_poll laws entries slot ran
+  | pollEgress _ _ _ ran => exact tcpSlotPolled_poll_egress laws entries slot ran
+  | pollIngressSingle _ _ _ ran =>
+    exact ((tcpSlotPolled_poll_ingress_single laws entries slot ran).resolve_left fun none_ => finished none_.1).2
+  | _ => exact finished.elim
+
+/-- `room` and `dated` of `TcpSocketOf` after a finished poll. -/
+theorem ProgramOf.tcp_room_polled (before : ProgramOf o s state g r) (lent : RoomsLent state g)
+    {h : sockets.TcpHandle} {e' : sockets.TcpEntry}
+    (aged : TcpEntriesRel p.tcp TcpEntryAged state.sockets.tcp after.sockets.tcp)
+    (polled : TcpSlotPolled p.tcp p.udp (UScalar.cast .Usize h.row) state.sockets.tcp after.sockets)
+    (named : TcpNamed after.sockets h e') (emptied : told.room h = []) :
+    (told.room h).length = (if e'.room_epoch = after.sockets.tcp.epoch then e'.room.val else 0) ∧
+      (e'.room ≠ 0#usize → e'.room_epoch.val ≤ after.sockets.tcp.epoch.val) := by
+  obtain ⟨minted, at', tag⟩ := named
+  obtain ⟨e, at_, aged⟩ := tcp_back aged at'
+  have was := before.tcp h e ⟨minted, at_, aged.tag.symm.trans tag⟩
+  obtain ⟨es, read, _⟩ := id at_
+  obtain ⟨_, _, read', here', old⟩ := polled.old p.storage.tcpEntries read ((tcpEntryAt_iff read).1 at_) was.dated
+    fun some_ now => by
+      have room := was.room
+      rw [ite_eq_left now] at room
+      obtain ⟨-, _, -, -, stands⟩ := lent h fun none_ => some_ (UScalar.eq_of_val_eq (by rw [← room, none_]; rfl))
+      exact ⟨stands.touched, stands.given⟩
+  obtain rfl := at'.unique ((tcpEntryAt_iff read').2 here')
+  refine ⟨?_, fun some_ => Nat.le_of_lt (old some_)⟩
+  rw [emptied]
+  split
+  next now =>
+    by_contra some_
+    exact Nat.ne_of_lt (old fun none_ => some_ (by rw [none_]; rfl)) (congrArg (·.val) now)
+  next => rfl
+
+#print axioms tcp_slot_polled
+#print axioms ProgramOf.tcp_room_polled
+
+end StackAccept

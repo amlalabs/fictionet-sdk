@@ -113,13 +113,10 @@ private theorem ends_now_returns (storage : UdpStorageLaws udp.fictionet_layer_u
     cases ends with
     | Err _ => exact ⟨_, .ends read found⟩
     | Ok ends =>
-      by_cases picked : ends.2.2 = .Unspecified
-      · exact ⟨_, .taken read found (.inl picked)⟩
-      · obtain ⟨u, judged⟩ := source ends.1
-        cases u with
-        | true =>
-          exact ⟨_, .unheld read found picked (source_unheld_of_unheld judged)⟩
-        | false => exact ⟨_, .taken read found (.inr (udpStackHolds_of_unheld judged))⟩
+      obtain ⟨refused, judged⟩ := udpSourceRefused_returns (bootstrap := row.bootstrap) (source ends.1)
+      cases refused with
+      | true => exact ⟨_, .source read found judged⟩
+      | false => exact ⟨_, .taken read found judged⟩
 
 theorem udpSockets_send_slice_returns (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
@@ -141,14 +138,14 @@ theorem udpSockets_send_slice_returns (storage : UdpStorageLaws udp.fictionet_la
   | Ok ends =>
     obtain ⟨loc, rem, check⟩ := ends
     cases now with
-    | @taken row _ read found held =>
+    | @taken row _ read found goes =>
       obtain ⟨_, _, readRow, mutRow⟩ := storage.rows.1 table.udp.rows slot
       obtain rfl := Library.ok_inj (read.symm.trans readRow)
       obtain ⟨_, _, _, _, view⟩ := queues slot row read
       obtain ⟨_, _, ran, _⟩ := UdpLayerTop.push_joins _ _ _ _ (UdpLayerRfc.Lawful.of_chain storage.metas)
         (UdpLayerRfc.Lawful.of_chain storage.payload) view loc rem
         to_.remote.port (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data
-      exact ⟨_, udpSockets_send_slice_of_push named mutEs here (.taken read found held) mutRow ran⟩
+      exact ⟨_, udpSockets_send_slice_of_push named mutEs here (.taken read found goes) mutRow ran⟩
 
 theorem udpSockets_send_room_returns (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
@@ -170,17 +167,17 @@ theorem udpSockets_send_room_returns (storage : UdpStorageLaws udp.fictionet_lay
     exact ⟨_, run⟩
   | Ok ends =>
     cases now with
-    | @taken row _ read found held =>
+    | @taken row _ read found goes =>
       obtain ⟨_, es, met, octets, view⟩ := queues slot row read
       obtain ⟨room, placed⟩ := place_returns
         (mutM := udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
         (mutP := udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst) view len
       cases room with
       | none =>
-        obtain ⟨_, run⟩ := udpSockets_send_room_of_full storage.rows entriesLaw selected read (.taken read found held) placed
+        obtain ⟨_, run⟩ := udpSockets_send_room_of_full storage.rows entriesLaw selected read (.taken read found goes) placed
         exact ⟨_, run⟩
       | some _ =>
-        obtain ⟨_, _, run⟩ := udpSockets_send_room_of_fits storage entriesLaw read view selected found held placed
+        obtain ⟨_, _, run⟩ := udpSockets_send_room_of_fits storage entriesLaw read view selected found goes placed
         exact ⟨_, run⟩
 
 theorem udpSockets_send_written_returns (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)

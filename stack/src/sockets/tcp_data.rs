@@ -47,6 +47,8 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     /// to send at its start; [`Self::send_written`] then says how many.
     /// Writing in the room changes nothing TCP holds. Another run may
     /// follow it, given after the octets of this one are said written.
+    /// Before the handshake is done (SYN-SENT and SYN-RECEIVED) the octets
+    /// are queued and go after it (RFC 9293 section 3.10.2).
     ///
     /// # Errors
     ///
@@ -60,7 +62,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
             Ok(name) => name,
             Err(e) => return Err(e),
         };
-        if !self.host.row_may_send(at) {
+        if !self.host.row_takes_send(at) {
             return Err(SendError::InvalidState);
         }
         let epoch = self.epoch;

@@ -183,7 +183,7 @@ theorem handoff_rows_inv
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (afterReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
       (toHostLog lf) after (tcpCookieTags cookieKey))
-    (afterClock : ClockInv mem laws config.receive_bytes tcpKey cookieKey deviceMtu final lf)
+    (afterClock : ClockInv mem laws config tcpKey cookieKey deviceMtu final lf)
     (donorSlot : SlotSome mem host donor previous) (listenerSlot : SlotSome mem host listener next)
     (donorTuple : HasFourTuple previous.state) (listenerEnds : accepted.ends = previous.ends)
     (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey cookieKey deviceMtu after lf
@@ -403,7 +403,7 @@ clock invariant through the unchanged-slot frame. -/
 theorem handoff_clock_inv {start : Tcp M B E R O}
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (before : ClockInv mem laws config.receive_bytes tcpKey cookieKey deviceMtu start l)
+    (before : ClockInv mem laws config tcpKey cookieKey deviceMtu start l)
     (hostStep : host = { start with clock := host.clock, rows := host.rows })
     (sameRows : TcpLayerTopCloseArriveUntaken.SameRows mem host.rows start.rows)
     (advanced : start.clock.val ≤ host.clock.val)
@@ -416,7 +416,7 @@ theorem handoff_clock_inv {start : Tcp M B E R O}
       final.clock final.reports_owed final.advice_owed donor closed)
     (acceptedNow : accepted.now.val ≤ host.clock.val)
     (acceptedHold : EcnHoldClock accepted host.clock) :
-    ClockInv mem laws config.receive_bytes tcpKey cookieKey deviceMtu final lf := by
+    ClockInv mem laws config tcpKey cookieKey deviceMtu final lf := by
   have closedClock : final.clock = host.clock := by rw [run.host_frame]
   have clocks : start.clock.val ≤ final.clock.val := by rwa [closedClock]
   have counts := run.count.trans sameRows.1
@@ -461,7 +461,7 @@ theorem handoff_clock_inv {start : Tcp M B E R O}
 theorem handoff_call_clock_inv {start : Tcp M B E R O}
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (before : ClockInv mem laws config.receive_bytes tcpKey cookieKey deviceMtu start l)
+    (before : ClockInv mem laws config tcpKey cookieKey deviceMtu start l)
     (hostStep : host = { start with clock := host.clock, rows := host.rows })
     (sameRows : TcpLayerTopCloseArriveUntaken.SameRows mem host.rows start.rows)
     (advanced : start.clock.val ≤ host.clock.val)
@@ -472,7 +472,7 @@ theorem handoff_call_clock_inv {start : Tcp M B E R O}
         (endsToPair accepted.ends) rx more) final.clock final.reports_owed final.advice_owed donor closed)
     (acceptedNow : accepted.now.val ≤ host.clock.val)
     (acceptedHold : EcnHoldClock accepted host.clock) :
-    ClockInv mem laws config.receive_bytes tcpKey cookieKey deviceMtu final
+    ClockInv mem laws config tcpKey cookieKey deviceMtu final
       (l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
         (endsToPair accepted.ends) rx more) := by
   let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)

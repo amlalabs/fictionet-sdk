@@ -130,7 +130,7 @@ theorem bootstrapUdp_sendable {mem : memory.Memory UM U P Rows Addr} (laws : Row
       have send : bootstrap_send .Acquiring m.local m.remote =
           ok (decide (core.num.U32.from_be_bytes t.occ.remote = core.num.U32.MAX)) := by
         rw [entry.localEq, entry.remoteEq]
-        simp [bootstrap_send, bootstrapUdpZero, lift, zero]
+        simp [UdpLayerRfc.bootstrap_send_eq, UdpLayerRfc.bootSendOf, bootstrapUdpZero, zero]
       simp only [check, ↓reduceIte, send, Std.bind_ok, decide_eq_true_eq]
       obtain ⟨found, find, holder⟩ := udpFindAcquiring_iff laws table t.occ.srcPortNz on
       split

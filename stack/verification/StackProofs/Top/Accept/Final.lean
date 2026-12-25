@@ -1,6 +1,5 @@
 import StackProofs.Top.Accept.FinalCall
-import StackProofs.Top.Accept.ProgramOfStart
-import StackProofs.Top.Accept.RecordsOfRun
+import StackProofs.Top.Accept.StandsAtStart
 import StackProofs.Top.Glue.PollNetTraceStartReached
 
 /-! # The last join: the whole-stack statement from the law of one call
@@ -41,17 +40,9 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
     Stands codeOffsets s m.linkLog.length initial.ifaceState initial.sockets
       { limit := s.receiveLimit, now := s.started } {} :=
   ⟨initial.dev, m,
-    { with_ :=
-        { reached := reached
-          records := RecordsOf.start made made.tcpLog made.udpOrdinary
-          program := programOf_start run made reached
-          table := start.tcpTableKept reached
-          holds := .of_start run made
-          unowed := start.udpUnowed
-          names := .start start rfl fun _ => rfl }
+    { with_ := standsWith_start run made reached
       settings := .start start run made reached
       sizes := .start run
-      idle := start.udp_unbound_idle
       starts := .of_start start made reached
       tcp := .start
       tcpDue := .start start reached

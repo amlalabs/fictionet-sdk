@@ -141,6 +141,7 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets_keep_reports_loop
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_pull_reports
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_sweep_leaving_loop
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_settle_pending
+public import FictionetStack.Groups.sockets_tcp_forget_rooms_loop
 public import FictionetStack.Groups.sockets_upper_SocketSet_finish_egress_poll
 public import FictionetStack.Groups.Stack_is_ip_medium
 public import FictionetStack.Groups.sockets_udp_UdpSockets_acquiring_loop
@@ -311,7 +312,6 @@ public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_listener_AcceptError
 public import FictionetStack.Groups.sockets_listener_AcceptError_Insts_CoreCmpPartialEqAcceptError_eq
 public import FictionetStack.Groups.sockets_tcp_ListenError
-public import FictionetStack.Groups.sockets_tcp_OptionsError
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_refused
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_passive
@@ -342,11 +342,7 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets_status
 public import FictionetStack.Groups.sockets_tcp_MAX_ACK_DELAY_MS
 public import FictionetStack.Groups.sockets_tcp_ack_delay_ms
 public import FictionetStack.Groups.sockets_tcp_millis_or_far
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_set_options
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_free_if_settled
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_leave
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_remove
-public import FictionetStack.Groups.sockets_SocketSet_remove_tcp
+public import FictionetStack.Groups.sockets_tcp_OptionsError
 public import FictionetStack.Groups.sockets_tag_of
 public import FictionetStack.Groups.sockets_row_u32
 public import FictionetStack.Groups.sockets_Full
@@ -404,6 +400,10 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets_leaving
 public import FictionetStack.Groups.sockets_udp_UdpSockets_free_if_settled
 public import FictionetStack.Groups.sockets_udp_UdpSockets_add_loop
 public import FictionetStack.Groups.sockets_SocketSet_add_udp
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_free_if_settled
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_leave
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_remove
+public import FictionetStack.Groups.sockets_SocketSet_remove_tcp
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_release
 public import FictionetStack.Groups.sockets_SocketSet_release_tcp
 public import FictionetStack.Groups.sockets_udp_UdpSockets_remove

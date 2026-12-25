@@ -169,7 +169,7 @@ theorem pop_owed_host_queue_and_clock
     (hs''_ck : s''.cookies = s.cookies := by first | rfl | assumption)
     (hs''_am : s''.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs''_dev : s''.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' (l ++ [ev]) ∧
+    ClockInv mem laws config key cookieKey deviceMtu s'' (l ++ [ev]) ∧
     HostQueueInv mem laws s'' (l ++ [ev]) := by
   have hci := hRel.clock_inv
   have hq := hRel.host_queue

@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.Put
 import StackProofs.Top.Accept.RunRecords
 
 /-! # What a call tells leaves one ledger
@@ -18,9 +19,6 @@ set_option autoImplicit false
 namespace StackAccept
 
 open StackGlue.Poll
-
-theorem put_same {A B : Type} (f : A → B) (a : A) : put f a (f a) = f := by
-  funext x; unfold put; split <;> simp_all
 
 /-- One call among them opened, so the OPEN and its connection are one. -/
 theorem OpensOnce.one {calls : List UserCall} {old : Option TcpName} {c₁ c₂ : TcpHostCall} {n₁ n₂ : TcpName}

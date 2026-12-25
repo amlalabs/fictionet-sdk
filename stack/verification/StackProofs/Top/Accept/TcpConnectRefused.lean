@@ -1,0 +1,113 @@
+import StackProofs.Top.Accept.TcpConnectEnds
+import StackProofs.Top.Glue.PollTcpEphemeralTries
+import StackProofs.Top.Glue.PollTcpListenHeld
+
+/-! # `connect` whose active OPEN the host refused
+
+`active_ends` chose ends a connection may have (`mayConnect_of_active_ends`), so the host refused for one of the causes of
+`Asks.open_active_refused`. Each one is `InvalidState` to the program. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll
+
+variable {cx cx' : iface.context.Context} {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint}
+  {source : addresses.Address} {drawn : Bool} {mtu : U32}
+
+/-- The last test of `active_ends` let these ends pass. -/
+private theorem active_ends_pair (run : sockets.tcp_calls.active_ends cx remote from_ = ok (.Ok (source, drawn))) :
+    remote.port ≠ 0#u16 ∧ sockets.tcp_calls.bad_remote remote.address = ok false := by
+  simp only [sockets.tcp_calls.active_ends, lift, Std.bind_ok] at run
+  repeat' first
+    | (simp only [Result.ok.injEq] at run; grind)
+    | split at run
+    | obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+
+theorem mayConnect_of_active_ends (device : cx.device_ip_mtu = mtu)
+    (run : sockets.tcp_calls.active_ends cx remote from_ = ok (.Ok (source, drawn))) :
+    ∃ net, MayConnect mtu source remote net := by
+  obtain ⟨port, good⟩ := active_ends_pair run
+  have family := (active_ends_chosen run).2.1
+  have wide a (there : remote.address = .V6 a) : TcpProtoSpec.HostCalls.tcpV6Device mtu :=
+    .inr (device ▸ tcp_active_ends_v6 run a there)
+  unfold sockets.tcp_calls.bad_remote at good
+  cases there : remote.address <;> cases source <;> simp only [there, isV6, reduceCtorEq] at family <;>
+  · simp only [there, lift, Std.bind_ok, Result.ok.injEq, Bool.or_eq_false_iff] at good
+    exact ⟨_, by rw [there]; exact TcpEffect.network_of_eq _ _, port, by simp [TcpEffect.unspecifiedRemote, good],
+      by simp [TcpEffect.invalidRemote, good], wide⟩
+
+variable {p : PublicProfile} {ts next : p.TcpTable} {config : fictionet_layer_tcp.memory.Config}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {log : List TcpLayerTopJoin.TcpSettleEv}
+  {events : List LayerEvSettle} {handle : sockets.TcpHandle} {nm : fictionet_interface_streams.tcp.TcpName}
+  {given : U64} {state : fictionet_layer_tcp.conn.State} {seen : sockets.tcp.State} {e : sockets.tcp.ConnectError}
+
+local notation "TcpMem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
+
+theorem tcp_connect_refused (device : cx.device_ip_mtu = mtu)
+    (rel : TcpTop.TcpRel TcpMem p.storage.tcpLayer config key cookieKey mtu (tcpAtMtu ts.host mtu) log events)
+    (row : sockets.tcp.TcpSockets.row_of p.tcp ts handle = ok (.Ok nm.row))
+    (stands : TcpTop.RowStands TcpMem ts.host given nm state)
+    (read : sockets.tcp.TcpSockets.state_at p.tcp ts nm.row = ok seen) (opens : StackEffect.tcpConnectFrom seen = true)
+    (chosen : sockets.tcp_calls.active_ends cx remote from_ = ok (.Ok (source, drawn)))
+    (run : sockets.tcp_calls.TcpSockets.connect p.tcp ts handle cx remote from_ = ok (.Err e, next, cx')) :
+    e = .InvalidState ∧ drawn = decide (from_.port = 0#u16) ∧
+      ((∃ net, fictionet_layer_tcp.network_of source remote.address = ok (some net) ∧
+        ∀ port : U16, (if drawn then Ephemeral port else port = from_.port) →
+          TcpLayerAnswers.TakenElsewhere TcpMem next.host nm.row ⟨net, port, remote.port⟩) ∨
+        given = core.num.U64.MAX ∨ TcpTop.OwesResets TcpMem next.host) := by
+  generalize said : core.result.Result.Err e = answer at run
+  cases StackEffect.tcpSockets_connect_ran run with
+  | stale none_ => cases Library.ok_inj (none_.symm.trans row)
+  | busy row' read' past =>
+    cases Library.ok_inj (row'.symm.trans row)
+    cases Library.ok_inj (read'.symm.trans read)
+    cases past.symm.trans opens
+  | ends _ _ _ none_ => cases Library.ok_inj (none_.symm.trans chosen)
+  | @asked _ _ _ _ context port mid host opened _ _ _ row' read' _ chosen' port_ aborted wide open_ ended =>
+    cases Library.ok_inj (row'.symm.trans row)
+    cases Library.ok_inj (read'.symm.trans read)
+    cases Library.ok_inj (chosen'.symm.trans chosen)
+    cases Library.ok_inj wide
+    obtain ⟨net, may⟩ := mayConnect_of_active_ends device chosen
+    have set : context.device_ip_mtu = mtu := (tcp_connect_keeps_device_mtu run).trans device
+    have asks : Asks p.storage.tcpLayer config key cookieKey mtu given nm
+        { mid with host := { mid.host with device_mtu := context.device_ip_mtu } } := by
+      obtain ⟨_, held, slot, -, -, is⟩ := id stands
+      obtain rfl := Library.ok_inj (read.symm.trans (tcp_state_at slot.choose_spec.2.2))
+      rw [is] at aborted opens
+      split at aborted
+      next aborts =>
+        obtain ⟨_, -, ran⟩ := tcp_abort_before_open_calls (laws := p.storage.tcpLayer) (mtu := mtu)
+          (opens := fun _ => True) p.storage.tcpLayer.rows aborted
+        exact ⟨⟨_, ran.1.related rel⟩, set, tcp_abort_before_open_left p.storage.tcpLayer stands
+          (fun closed => by rw [closed] at aborts; cases aborts) aborted⟩
+      next quiet =>
+        cases Library.ok_inj aborted
+        obtain rfl : state = .Closed := by cases state <;> first | rfl | cases opens | exact absurd rfl quiet
+        exact ⟨⟨_, _, rel⟩, set, stands⟩
+    have drew : drawn = decide (from_.port = 0#u16) ∧ (drawn = true → Ephemeral port) ∧
+        (drawn = false → port = from_.port) := by
+      refine ⟨(active_ends_chosen chosen).2.2, ?_⟩
+      rcases StackEffect.tcpConnectPort_ran port_ with ⟨rfl, rfl, -⟩ | ⟨rfl, drew⟩
+      · exact ⟨nofun, fun _ => rfl⟩
+      · exact ⟨fun _ => draw_port_ephemeral drew, nofun⟩
+    cases opened with
+    | Ok _ => cases said.trans ended.1
+    | Err why =>
+      obtain ⟨is, rfl⟩ := ended
+      cases said.trans is
+      have cause := asks.open_active_refused may drew.2.1 open_
+      refine ⟨?_, drew.1, cause.imp (fun ⟨_, taken⟩ => ⟨net, may.net, fun other asked => taken other ?_⟩) (·.2)⟩
+      · rcases cause with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
+      · cases drawn with
+        | true => exact asked
+        | false => exact asked.trans (drew.2.2 rfl).symm
+
+#print axioms mayConnect_of_active_ends
+#print axioms tcp_connect_refused
+
+end StackAccept

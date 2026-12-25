@@ -1,0 +1,164 @@
+import StackProofs.Top.Glue.PollTcpOpenHeld
+import StackProofs.Top.Glue.PollTcpTableRanConnect
+
+/-! # `open_active` the host refused, on a CLOSED row
+
+It answers "connection already exists" where another row has a connection between the ends: with the port asked for, or,
+where the port is drawn, with every ephemeral one, for `retry_ephemeral` tries them all. Else no name is
+left, or a reset has not gone. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open fictionet_interface_streams.tcp (TcpError TcpName)
+open StackEffect (activeOpen EphemeralTries)
+open TcpLayerAnswers (TakenElsewhere)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+theorem next_ephemeral_val {port next : U16} (first : 49152 ≤ port.val)
+    (run : sockets.tcp.next_ephemeral port = ok next) : next.val = 49152 + (port.val - 49152 + 1) % 16384 := by
+  have least : fictionet_layer_tcp.user.EPHEMERAL_FIRST.val = 49152 := by
+    unfold fictionet_layer_tcp.user.EPHEMERAL_FIRST; rfl
+  have most : core.num.U16.MAX.val = 65535 := by simp [core.num.U16.MAX, U16.max, U16.rMax, U16.numBits]
+  have bound : port.val < 65536 := port.hBounds
+  unfold sockets.tcp.next_ephemeral at run
+  split at run
+  · next is =>
+    obtain rfl := Library.ok_inj run
+    simp only [is, most, least]
+  · next other =>
+    have below : port.val ≠ 65535 := fun is => other (UScalar.eq_of_val_eq (is.trans most.symm))
+    obtain ⟨_, sum, value⟩ := Library.ok_of_spec (U16.add_spec (x := port) (y := 1#u16) (by scalar_tac))
+    obtain rfl := Library.ok_inj (sum.symm.trans run)
+    rw [value]
+    scalar_tac
+
+variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
+  {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst}
+  {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {mtu : U32} {ts next : sockets.tcp.TcpSockets TM TE B G C O} {log : List TcpLayerTopJoin.TcpSettleEv}
+  {events : List LayerEvSettle} {nm : TcpName} {ends : sockets.tcp_calls.Active} {e : TcpError}
+  {net : fictionet_proto_tcp.segment.Network} {given : U64}
+
+local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
+
+/-- A connection may go from `source` to `remote`, on a device with the MTU `mtu`, and these are its addresses. -/
+structure MayConnect (mtu : U32) (source : addresses.Address) (remote : sockets.Endpoint)
+    (net : fictionet_proto_tcp.segment.Network) : Prop where
+  net : fictionet_layer_tcp.network_of source remote.address = ok (some net)
+  port : remote.port ≠ 0#u16
+  specified : TcpEffect.unspecifiedRemote net = false
+  valid : TcpEffect.invalidRemote net = false
+  wide : ∀ a, remote.address = .V6 a → TcpProtoSpec.HostCalls.tcpV6Device mtu
+
+/-- A table that asks the host for an active open of the CLOSED row of `nm`. -/
+structure Asks (laws : TcpLayerTopInv.TcpStorageLaws TcpMem) (config : fictionet_layer_tcp.memory.Config)
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (mtu : U32) (given : U64)
+    (nm : TcpName) (ts : sockets.tcp.TcpSockets TM TE B G C O) : Prop where
+  rel : ∃ log events, TcpTop.TcpRel TcpMem laws config key cookieKey mtu (tcpAtMtu ts.host mtu) log events
+  set : ts.host.device_mtu = mtu
+  closed : TcpTop.RowStands TcpMem ts.host given nm .Closed
+
+theorem Asks.refused (asks : Asks laws config key cookieKey mtu given nm ts)
+    (may : MayConnect mtu ends.local.address ends.remote net)
+    (run : sockets.tcp_calls.TcpSockets.open_active_once tcp ts nm.row ends = ok (.Err e, next)) :
+    Asks laws config key cookieKey mtu given nm next ∧ TcpTop.OpenKeeps TcpMem ts.host next.host ∧
+      (e = .ConnectionAlreadyExists ∧ TakenElsewhere TcpMem next.host nm.row ⟨net, ends.local.port, ends.remote.port⟩ ∨
+        e = .InsufficientResources ∧ (given = core.num.U64.MAX ∨ TcpTop.OwesResets TcpMem next.host)) := by
+  obtain ⟨⟨_, _, rel⟩, set, closed⟩ := asks
+  have runs (one : sockets.tcp.TcpSockets TM TE B G C O)
+      (set' : one.host.device_mtu = ts.host.device_mtu ∨ one.host.device_mtu = mtu) :
+      OpenRuns laws mtu (activeOpen nm.row ends) one := fun {host _} called => by
+    have here := set'.elim (·.trans set) id
+    have there : host.device_mtu = mtu := (tcp_host_call_keeps_mtu called).trans here
+    refine ⟨?_, .of_open_active here may.wide trivial called⟩
+    rwa [show tcpAtMtu one.host mtu = one.host by rw [← here], show tcpAtMtu host mtu = host by rw [← there]]
+  obtain ⟨_, _, _, _, _, rel', first, second, last, none_⟩ := open_asked_refused rfl runs rel
+    (StackEffect.tcpSockets_open_active_once_ran run)
+  obtain ⟨_, -, ran⟩ := tcp_open_active_once_calls (laws := laws) (opens := fun _ => True) laws.rows trivial run set
+    may.wide
+  refine ⟨⟨⟨_, ran.1.related rel⟩, ran.ran.mtu_set set, (closed.of_keeps first).of_keeps second⟩, first.trans second, ?_⟩
+  exact (TcpTop.open_active_refused rel' may.net ⟨may.port, may.specified, may.valid⟩ (closed.of_keeps first) none_
+    last).imp (.imp_right (·.of_keeps second)) (.imp_right (.imp_right (·.of_keeps second)))
+
+/-- After `tries` tries from the port of `ends`, the ports of the tries left are taken, or no name is left, or a
+reset has not gone. -/
+theorem Asks.tries_refused {tries : U32} {answer} (asks : Asks laws config key cookieKey mtu given nm ts)
+    (may : MayConnect mtu ends.local.address ends.remote net) (first : 49152 ≤ ends.local.port.val)
+    (ran : EphemeralTries tcp nm.row ts ends tries answer next) (refused : answer = .Err e) :
+    TcpTop.OpenKeeps TcpMem ts.host next.host ∧
+      (e = .ConnectionAlreadyExists ∧ (∀ port : U16, ∀ more, tries.val + more < 16384 →
+          port.val = 49152 + (ends.local.port.val - 49152 + more + 1) % 16384 →
+          TakenElsewhere TcpMem next.host nm.row ⟨net, port, ends.remote.port⟩) ∨
+        e = .InsufficientResources ∧ (given = core.num.U64.MAX ∨ TcpTop.OwesResets TcpMem next.host)) := by
+  have count {n : U32} (counted : sockets.tcp.EPHEMERAL_COUNT = ok n) : n.val = 16384 := by
+    unfold sockets.tcp.EPHEMERAL_COUNT fictionet_layer_tcp.user.EPHEMERAL_FIRST at counted
+    simp only [lift, Std.bind_ok] at counted
+    obtain ⟨_, sum, value⟩ := Library.ok_of_spec (U32.sub_spec (x := 65536#u32) (y := UScalar.cast .U32 49152#u16)
+      (by scalar_tac))
+    obtain rfl := Library.ok_inj (sum.symm.trans counted)
+    scalar_tac
+  induction ran with
+  | over counted done =>
+    cases refused
+    refine ⟨.refl _, .inl ⟨rfl, fun _ more inside => absurd ?_ done⟩⟩
+    rw [UScalar.lt_equiv, count counted]
+    omega
+  | last _ _ _ _ opened free =>
+    subst refused
+    obtain ⟨-, kept, cause⟩ := asks.refused may opened
+    refine ⟨kept, .inr (cause.resolve_left ?_)⟩
+    rintro ⟨rfl, -⟩
+    cases free
+  | @more ts mid _ ends tries _ port left _ _ _ drawn add opened _ ih =>
+    obtain ⟨asks, kept, cause⟩ := asks.refused may opened
+    have at_ := next_ephemeral_val first drawn
+    obtain ⟨later, found⟩ := ih asks may (by change 49152 ≤ port.val; omega) refused
+    refine ⟨kept.trans later, found.imp_left fun ⟨is, all⟩ => ⟨is, fun other more inside value => ?_⟩⟩
+    cases more with
+    | zero =>
+      obtain rfl : other = port := UScalar.eq_of_val_eq (value.trans at_.symm)
+      exact (cause.resolve_right fun is => nomatch is.1).2.of_keeps later
+    | succ more =>
+      have step : left.val = tries.val + 1 := by
+        obtain ⟨_, sum, value⟩ := Library.ok_of_spec (U32.add_spec (x := tries) (y := 1#u32) (by scalar_tac))
+        obtain rfl := Library.ok_inj (sum.symm.trans add)
+        simpa using value
+      refine all other more (by omega) ?_
+      change other.val = 49152 + (port.val - 49152 + more + 1) % 16384
+      omega
+
+/-- The ports of the ends are the one asked for, or, where it was drawn, every ephemeral one. -/
+theorem Asks.open_active_refused {drawn : Bool} (asks : Asks laws config key cookieKey mtu given nm ts)
+    (may : MayConnect mtu ends.local.address ends.remote net) (first : drawn = true → 49152 ≤ ends.local.port.val)
+    (run : sockets.tcp_calls.TcpSockets.open_active tcp ts nm.row ends drawn = ok (.Err e, next)) :
+    e = .ConnectionAlreadyExists ∧ (∀ port : U16, (if drawn then 49152 ≤ port.val else port = ends.local.port) →
+        TakenElsewhere TcpMem next.host nm.row ⟨net, port, ends.remote.port⟩) ∨
+      e = .InsufficientResources ∧ (given = core.num.U64.MAX ∨ TcpTop.OwesResets TcpMem next.host) := by
+  obtain ⟨_, _, once, rest⟩ := StackEffect.tcpSockets_open_active_ran run
+  rcases rest with ⟨no, rfl, rfl⟩ | ⟨rfl, rfl, tries⟩
+  · refine (asks.refused may once).2.2.imp_left fun ⟨is, taken⟩ => ⟨is, fun port asked => ?_⟩
+    subst is
+    cases drawn with
+    | true => cases no
+    | false => cases asked; exact taken
+  · obtain ⟨asks, -, cause⟩ := asks.refused may once
+    obtain ⟨later, found⟩ := asks.tries_refused may (first rfl) tries rfl
+    refine found.imp_left fun ⟨is, all⟩ => ⟨is, fun port ephemeral => ?_⟩
+    have ephemeral : 49152 ≤ port.val := ephemeral
+    have bound : port.val < 65536 := port.hBounds
+    have start := first rfl
+    have bound' : ends.local.port.val < 65536 := ends.local.port.hBounds
+    refine all port ((port.val + 16384 - ends.local.port.val - 1) % 16384) ?_ ?_
+    · have := Nat.mod_lt (port.val + 16384 - ends.local.port.val - 1) (show 0 < 16384 by decide)
+      change 0 + _ < _
+      omega
+    · omega
+
+#print axioms next_ephemeral_val
+#print axioms Asks.refused
+#print axioms Asks.tries_refused
+#print axioms Asks.open_active_refused
+
+end StackGlue.Poll

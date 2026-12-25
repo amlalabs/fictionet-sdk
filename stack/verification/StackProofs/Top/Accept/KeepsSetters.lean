@@ -1,16 +1,22 @@
+import StackProofs.Top.Accept.GivenOfHeld
+import StackProofs.Top.Accept.ProgramOfRecords
+import StackProofs.Top.Accept.QuietSettings
 import StackProofs.Top.Accept.StandsStep
-import StackProofs.Top.Glue.PollNativeGivenSetters
-import StackProofs.Effect.GivenReads
-import StackProofs.Effect.Stack.SetReceiveLimit
+import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
+import StackProofs.Top.Glue.PollUdpColdWildcardManySyncReturn
+import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
+import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePolls
+import TcpLayer.Top.Join.HoldersSteps
 
-/-! # The step law for three calls on the interface
+/-! # The step law for the calls that set the interface, and for `drawPort`
 
-`KeepsProgram` for `setRoutes`, `setReceiveLimit` and `drawPort`. None of them touches the socket set.
-Each proof names what the call changes of the receive limit, of `any_ip`, of what the program gave the
-interface (`GivenOf`) and of the last poll, and takes the rest from `ProgramOf.frame`. The native run is
-`stack/tests/accept_interface.rs`.
+`KeepsProgram` for `setIpAddrs`, `setRoutes`, `setAnyIp`, the four group calls, `setReassemblyTimeout`,
+`setReceiveLimit`, `setHardwareAddr`, `learnNeighbour4`, `drawPort` and `syncSockets`. They show nothing of TCP, and
+nothing passes UDP's sides (`QuietTransports`). What the program set is held after every call
+(`SettingsHeld.step`); the sockets' part comes from `ProgramOf.frame_entries`, since only `learnNeighbour4` and
+`syncSockets` touch the socket set, and they leave the entries. The native runs are `stack/tests/accept_interface.rs`.
 
-Three of the calls of the step law, not a clause of the whole-stack statement. -/
+Calls of the step law, not a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -20,142 +26,176 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-/-- `GivenOf` moves to an interface state that answers the same on groups, addresses and routes. -/
-theorem GivenOf.of_reads {R MB : Usize} {face face' : iface.InterfaceOf R MB} {g : Program} (before : GivenOf face g)
-    (joined4 : ∀ group, Stack.has_group4 face'.stack group = Stack.has_group4 face.stack group)
-    (joined6 : ∀ group, Stack.has_group6 face'.stack group = Stack.has_group6 face.stack group)
-    (asked : iface.InterfaceOf.ip_addrs face' = iface.InterfaceOf.ip_addrs face)
-    (routes : iface.InterfaceOf.routes face' = iface.InterfaceOf.routes face) : GivenOf face' g where
-  groups4 := by simpa only [joined4] using before.groups4
-  groups6 := by simpa only [joined6] using before.groups6
-  asked := by rw [asked]; exact before.asked
-  routes := by rw [routes]; exact before.routes
+variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Settings} {call : PublicCall p before after}
+  {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)}
 
-variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings}
-
-/-- The frame of a call on the interface that leaves the socket set and shows nothing: the interface's
-parts are asked of the state after it. -/
-private theorem keeps_interface {n : Nat} {m : PublicModel p} {g : Program} {r : Records} {step : Step}
-    {after : p.State} {call : PublicCall p before after} (stands : StandsWith o s n before m g r)
-    (shown : StepOf call step) (sockets : after.sockets = before.sockets) (noPoll : step.noPoll)
-    (read : step.read = [])
-    (limit : (g.after o s step r {} g.tcpNow).limit = after.ifaceState.stack.link.receive_limit)
-    (anyIp : (g.after o s step r {} g.tcpNow).anyIp = after.ifaceState.stack.ip.host.config.any_ip)
-    (given : GivenOf after.ifaceState (g.after o s step r {} g.tcpNow))
-    (settled : ∀ polled, (g.after o s step r {} g.tcpNow).settledAt = some polled →
+/-- The frame of a call on the interface that leaves the entries of the sockets, and shows nothing of either
+transport. -/
+private theorem keeps_interface {g told : Program} {r : Records} {step : Step} {items : List UdpItem} {tcpNow : Nat}
+    (stands : StandsWith o s n before m g r) (shown : StepOf call step) (quiet : QuietTransports seen)
+    (read : UdpItemsOf (PublicObservation.udps seen) items)
+    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (clock : TcpClock g step tcpNow) (entries : SameEntries before.sockets after.sockets) (noFrame : step.read = [])
+    (onIface : onInterface step.call = true) (unpolled : polls step.call = false) (noPoll : step.noPoll)
+    (settled : ∀ polled,
+      (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow).settledAt = some polled →
       polled = after.ifaceState.now.micros.val ∧
       ∀ wake, PublicWakeSelected p.tcp p.udp after.ifaceState after.sockets wake →
         after.ifaceState.stack.last_now.val < wake.val) :
-    ProgramOf o s after (g.after o s step (r.and {}) {} g.tcpNow) (r.and {}) := by
-  obtain ⟨clock, ran, at_, _⟩ := shown.device
-  rw [Records.and_nothing]
-  exact stands.program.frame sockets (Program.after_sockets o s g step r {} g.tcpNow noPoll read rfl rfl)
-    limit anyIp ⟨clock, ran, at_⟩ ⟨_, shown.addressing, rfl⟩ given (by rw [sockets]; exact stands.program.tcpNow)
-    settled
+    ProgramOf o s after (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
+      (r.and (recordsSeen seen items)) := by
+  have held : SettingsHeld after
+      (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow) :=
+    .step stands.reached stands.settings shown tells
+  obtain rfl := quiet.no_items read
+  obtain rfl : g = told := (tells.2.2 onIface).symm
+  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, unpolled] using clock
+  obtain ⟨now, ran, at_, _⟩ := shown.device
+  have same := Program.after_unnoted o s g step (r.and (recordsSeen seen items)) (recordsSeen seen items) g.tcpNow
+    noPoll noFrame quiet.tcps fun _ _ => rfl
+  have clocked : g.tcpNow = after.sockets.tcp.now.val := by rw [entries.now]; exact stands.program.tcpNow
+  exact (stands.program.frame_entries entries same held.limit held.anyIp ⟨now, ran, at_⟩ ⟨_, shown.addressing, rfl⟩
+    held.givenOf clocked settled).and_silent quiet.tcpSteps quiet.tcps rfl
+
+/-- A call that sets the interface and leaves the entries of the sockets. -/
+private theorem keeps_setting (call : PublicCall p before after) (sets : setsInterface (shownBy call) = true)
+    (entries : SameEntries before.sockets after.sockets) : KeepsProgram o s call := by
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  have quiet := quiet_of_saw sets saw
+  have noFrame : step.read = [] := by
+    obtain ⟨_, _, _, onDevice⟩ := shown.device
+    cases call <;> first | exact onDevice.1 | exact nomatch sets
+  rw [← shown.said] at sets
+  have call_ : onInterface step.call = true ∧ polls step.call = false ∧ step.noPoll := by
+    unfold Step.noPoll
+    generalize step.call = c at sets ⊢
+    cases c <;> first | exact ⟨rfl, rfl, trivial⟩ | exact nomatch sets
+  have unsettled : (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow).settledAt =
+      none := by
+    simp only [Program.after]
+    generalize step.call = c at sets ⊢
+    cases c <;> first | rfl | exact nomatch sets
+  exact keeps_interface stands shown quiet read tells clock entries noFrame call_.1 call_.2.1 call_.2.2
+    fun _ last => nomatch (unsettled.symm.trans last)
+
+theorem keepsProgram_setIpAddrs (cidrs : Slice fictionet_layer_ip.given.GivenCidr) (answer : Bool) (next : p.Iface)
+    (ran : iface.InterfaceOf.set_ip_addrs before.ifaceState cidrs = ok (answer, next)) :
+    KeepsProgram o s (PublicCall.setIpAddrs (p := p) (before := before) cidrs answer next ran) :=
+  keeps_setting (.setIpAddrs cidrs answer next ran) rfl (.refl _)
+
+theorem keepsProgram_setRoutes (routes : Slice fictionet_layer_ip.given.GivenRoute) (answer : Bool) (next : p.Iface)
+    (ran : iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)) :
+    KeepsProgram o s (PublicCall.setRoutes (p := p) (before := before) routes answer next ran) :=
+  keeps_setting (.setRoutes routes answer next ran) rfl (.refl _)
+
+theorem keepsProgram_setAnyIp (on : Bool) (next : Stack p.R p.MB)
+    (ran : Stack.set_any_ip before.ifaceState.stack on = ok next) :
+    KeepsProgram o s (PublicCall.setAnyIp (p := p) (before := before) on next ran) :=
+  keeps_setting (.setAnyIp on next ran) rfl (.refl _)
+
+theorem keepsProgram_joinGroup4 (group : U32) (answer : Bool) (next : Stack p.R p.MB)
+    (ran : Stack.join_group4 before.ifaceState.stack group = ok (answer, next)) :
+    KeepsProgram o s (PublicCall.joinGroup4 (p := p) (before := before) group answer next ran) :=
+  keeps_setting (.joinGroup4 group answer next ran) rfl (.refl _)
+
+theorem keepsProgram_joinGroup6 (group : U128) (answer : Bool) (next : Stack p.R p.MB)
+    (ran : Stack.join_group6 before.ifaceState.stack group = ok (answer, next)) :
+    KeepsProgram o s (PublicCall.joinGroup6 (p := p) (before := before) group answer next ran) :=
+  keeps_setting (.joinGroup6 group answer next ran) rfl (.refl _)
+
+theorem keepsProgram_leaveGroup4 (group : U32) (answer : Bool) (next : Stack p.R p.MB)
+    (ran : Stack.leave_group4 before.ifaceState.stack group = ok (answer, next)) :
+    KeepsProgram o s (PublicCall.leaveGroup4 (p := p) (before := before) group answer next ran) :=
+  keeps_setting (.leaveGroup4 group answer next ran) rfl (.refl _)
+
+theorem keepsProgram_leaveGroup6 (group : U128) (answer : Bool) (next : Stack p.R p.MB)
+    (ran : Stack.leave_group6 before.ifaceState.stack group = ok (answer, next)) :
+    KeepsProgram o s (PublicCall.leaveGroup6 (p := p) (before := before) group answer next ran) :=
+  keeps_setting (.leaveGroup6 group answer next ran) rfl (.refl _)
+
+theorem keepsProgram_setReassemblyTimeout (timeout : time.Duration) (answer : Bool) (next : Stack p.R p.MB)
+    (ran : Stack.set_reassembly_timeout before.ifaceState.stack timeout = ok (answer, next)) :
+    KeepsProgram o s (PublicCall.setReassemblyTimeout (p := p) (before := before) timeout answer next ran) :=
+  keeps_setting (.setReassemblyTimeout timeout answer next ran) rfl (.refl _)
+
+theorem keepsProgram_setReceiveLimit (limit : Usize) (next : Stack p.R p.MB)
+    (ran : Stack.set_receive_limit before.ifaceState.stack limit = ok next) :
+    KeepsProgram o s (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran) :=
+  keeps_setting (.setReceiveLimit limit next ran) rfl (.refl _)
+
+theorem keepsProgram_setHardwareAddr (address : Option (Std.Array U8 6#usize)) (answer : Bool)
+    (next : Stack p.R p.MB) (ran : Stack.set_hardware_addr before.ifaceState.stack address = ok (answer, next)) :
+    KeepsProgram o s (PublicCall.setHardwareAddr (p := p) (before := before) address answer next ran) :=
+  keeps_setting (.setHardwareAddr address answer next ran) rfl (.refl _)
+
+/-- Telling the sockets that they may send leaves their entries. -/
+private theorem sameEntries_unblocked {set told : p.Sockets}
+    (run : sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked p.tcp p.udp set = ok told) :
+    SameEntries set told := by
+  obtain ⟨host, us, clears, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran run
+  exact
+    { tcp := rfl
+      rows := .of_unblocked p.storage.tcpLayer clears
+      epoch := rfl
+      now := rfl
+      udp := StackEffect.udp_unblock_entries unblocks
+      queues := (udpSocketUnblocked_aged p.storage.udpLayer run).rows }
+
+theorem keepsProgram_learnNeighbour4 (address : U32) (link : Std.Array U8 6#usize) (next : Stack p.R p.MB)
+    (told : p.Sockets) (ran : Stack.learn_neighbour4 (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
+      before.ifaceState.stack before.sockets address link = ok (next, told)) :
+    KeepsProgram o s (PublicCall.learnNeighbour4 (p := p) (before := before) address link next told ran) :=
+  keeps_setting (.learnNeighbour4 address link next told ran) rfl (sameEntries_unblocked (stack_learn_neighbour4_told ran).2)
 
 theorem keepsProgram_drawPort (answer : U16) (next : iface.context.Context)
     (ran : iface.context.Context.draw_port before.ifaceState.cx = ok (answer, next)) :
     KeepsProgram o s (PublicCall.drawPort (p := p) (before := before) answer next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
-  have shown := ofRun.shown
-  obtain ⟨rfl, rfl⟩ := saw.of_free rfl
-  obtain rfl := no_items read rfl
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  obtain ⟨rfl, -⟩ := saw.of_free rfl
   have said := shown.said
-  obtain rfl : g = told := (tells.2.2 (by rw [said]; rfl)).symm
-  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
-  have kept := StackEffect.draw_port_keeps_given ran
-  have read : step.read = [] := by
-    obtain ⟨_, _, _, onDevice⟩ := shown.device
-    exact onDevice.1
-  refine keeps_interface stands shown rfl (by simp [Step.noPoll, said, shownBy]) read ?_ ?_ ?_ ?_
-  · have told : (g.after o s step r {} g.tcpNow).limit = g.limit := by simp [Program.after, said, shownBy]
-    exact told.trans stands.program.limit
-  · have told : (g.after o s step r {} g.tcpNow).anyIp = g.anyIp := by simp [Program.after, said, shownBy]
-    exact told.trans stands.program.anyIp
-  · exact (stands.program.given.after o s step r {} g.tcpNow (by simp [Step.givesNothing, said, shownBy])).of_reads
-      (fun _ => rfl) (fun _ => rfl) (StackEffect.interface_ip_addrs_of_given kept.1)
-      (StackEffect.interface_routes_of_given kept.2)
-  · intro polled last
-    have last : g.settledAt = some polled := by simpa [Program.after, said, shownBy] using last
-    obtain ⟨at_, wakes⟩ := stands.program.settled polled last
-    exact ⟨at_, fun wake selected => wakes wake ⟨selected.layers⟩⟩
+  have onIface : onInterface step.call = true := by rw [said]; rfl
+  obtain ⟨_, _, _, onDevice⟩ := shown.device
+  refine keeps_interface stands shown .nil read tells clock (.refl _) onDevice.1 onIface
+    (by rw [said]; rfl) (by simp [Step.noPoll, said, shownBy]) fun polled last => ?_
+  obtain rfl : g = told := (tells.2.2 onIface).symm
+  have last : g.settledAt = some polled := by simpa [Program.after, said, shownBy] using last
+  obtain ⟨at_, wakes⟩ := stands.program.settled polled last
+  exact ⟨at_, fun wake selected => wakes wake ⟨selected.layers⟩⟩
 
-theorem keepsProgram_setReceiveLimit (limit : Usize) (next : Stack p.R p.MB)
-    (ran : Stack.set_receive_limit before.ifaceState.stack limit = ok next) :
-    KeepsProgram o s (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
-  have shown := ofRun.shown
-  obtain ⟨rfl, rfl⟩ : seen = [] ∧ nx = m := by
-    exact saw.of_receiveLimit
-  obtain rfl := no_items read rfl
-  have said := shown.said
-  obtain rfl : g = told := (tells.2.2 (by rw [said]; rfl)).symm
-  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
-  obtain rfl := Library.ok_inj ((StackEffect.set_receive_limit_eq before.ifaceState.stack limit).symm.trans ran)
-  have read : step.read = [] := by
-    obtain ⟨_, _, _, onDevice⟩ := shown.device
-    exact onDevice.1
-  refine keeps_interface stands shown rfl (by simp [Step.noPoll, said, shownBy]) read ?_ ?_ ?_ ?_
-  · have told : (g.after o s step r {} g.tcpNow).limit = limit := by simp [Program.after, said, shownBy]
-    exact told
-  · have told : (g.after o s step r {} g.tcpNow).anyIp = g.anyIp := by simp [Program.after, said, shownBy]
-    exact told.trans stands.program.anyIp
-  · exact (stands.program.given.after o s step r {} g.tcpNow (by simp [Step.givesNothing, said, shownBy])).of_reads
-      (StackEffect.has_group4_of_host rfl) (StackEffect.has_group6_of_host rfl) rfl rfl
-  · intro polled last
-    simp [Program.after, said, shownBy] at last
+/-- A sync leaves the entries of the sockets. -/
+private theorem sameEntries_synced {synced : p.Sockets}
+    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok synced) :
+    SameEntries before.sockets synced := by
+  obtain ⟨needs, _, slow⟩ := public_sync_sockets_of_run ran
+  cases needs with
+  | false => cases Library.ok_inj slow; exact .refl _
+  | true =>
+    have done := sync_sockets_slow_return slow
+    exact
+      { tcp := by rw [done.fields]
+        rows := .trans (.of_rows (by rfl)) (.of_unblocked p.storage.tcpLayer done.tcpHost)
+        epoch := by rw [done.fields]
+        now := by rw [done.fields]
+        udp := by rw [done.fields]
+        queues := (public_sync_udp_aged p.storage.udpLayer ran).rows }
 
-theorem keepsProgram_setRoutes (routes : Slice fictionet_layer_ip.given.GivenRoute) (answer : Bool) (next : p.Iface)
-    (ran : iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)) :
-    KeepsProgram o s (PublicCall.setRoutes (p := p) (before := before) routes answer next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
-  have shown := ofRun.shown
-  obtain ⟨rfl, rfl⟩ := saw.of_free rfl
-  obtain rfl := no_items read rfl
-  have said := shown.said
-  obtain rfl : g = told := (tells.2.2 (by rw [said]; rfl)).symm
-  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
-  have kept := set_routes_frame ran
-  obtain ⟨addrs, refused, taken⟩ := set_routes_given ran
-  have joined4 := StackEffect.has_group4_of_host (congrArg (fun st : Stack p.R p.MB => st.ip.host) kept.1)
-  have joined6 := StackEffect.has_group6_of_host (congrArg (fun st : Stack p.R p.MB => st.ip.host) kept.1)
-  have before_ := stands.program.given.of_reads (face' := next) joined4 joined6
-    (StackEffect.interface_ip_addrs_of_given addrs)
-  have read : step.read = [] := by
-    obtain ⟨_, _, _, onDevice⟩ := shown.device
-    exact onDevice.1
-  refine keeps_interface stands shown rfl (by simp [Step.noPoll, said, shownBy]) read ?_ ?_ ?_ ?_
-  · have told : (g.after o s step r {} g.tcpNow).limit = g.limit := by simp [Program.after, said, shownBy]
-    refine told.trans (stands.program.limit.trans ?_)
-    show _ = next.stack.link.receive_limit
-    rw [kept.1]
-  · have told : (g.after o s step r {} g.tcpNow).anyIp = g.anyIp := by simp [Program.after, said, shownBy]
-    refine told.trans (stands.program.anyIp.trans ?_)
-    show _ = next.stack.ip.host.config.any_ip
-    rw [kept.1]
-  · show GivenOf next (g.after o s step r {} g.tcpNow)
-    cases answer with
-    | false =>
-      have same := Program.after_given o s g step r {} g.tcpNow (by simp [Step.givesNothing, said, shownBy])
-      exact (before_ (StackEffect.interface_routes_of_given (refused rfl))).frame same.1 same.2.1 same.2.2
-    | true =>
-      have groups : (g.after o s step r {} g.tcpNow).groups = g.groups := by
-        simp [Program.after, said, shownBy, groupsAfter]
-      have asked : (g.after o s step r {} g.tcpNow).asked = g.asked := by simp [Program.after, said, shownBy]
-      have told : (g.after o s step r {} g.tcpNow).routes = routes.val := by simp [Program.after, said, shownBy]
-      obtain ⟨list, read, held⟩ := StackEffect.interface_routes_reads next
-      exact
-        { groups4 := by rw [groups]; simpa only [joined4] using stands.program.given.groups4
-          groups6 := by rw [groups]; simpa only [joined6] using stands.program.given.groups6
-          asked := by
-            rw [asked, StackEffect.interface_ip_addrs_of_given addrs]
-            exact stands.program.given.asked
-          routes := ⟨list, read, by rw [held, told, StackEffect.given_routes_of_taken (taken rfl)]⟩ }
-  · intro polled last
-    simp [Program.after, said, shownBy] at last
+theorem keepsProgram_syncSockets (next : p.Sockets)
+    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next) :
+    KeepsProgram o s (PublicCall.syncSockets (p := p) (before := before) next ran) :=
+  keeps_setting (.syncSockets next ran) rfl (sameEntries_synced ran)
 
-#print axioms keepsProgram_drawPort
-#print axioms keepsProgram_setReceiveLimit
+#print axioms keepsProgram_setIpAddrs
 #print axioms keepsProgram_setRoutes
+#print axioms keepsProgram_setAnyIp
+#print axioms keepsProgram_joinGroup4
+#print axioms keepsProgram_joinGroup6
+#print axioms keepsProgram_leaveGroup4
+#print axioms keepsProgram_leaveGroup6
+#print axioms keepsProgram_setReassemblyTimeout
+#print axioms keepsProgram_setReceiveLimit
+#print axioms keepsProgram_setHardwareAddr
+#print axioms keepsProgram_learnNeighbour4
+#print axioms keepsProgram_drawPort
+#print axioms keepsProgram_syncSockets
 
 end StackAccept

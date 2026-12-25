@@ -76,8 +76,7 @@ def SplitSendCommits (laws : TcpStorageLaws Tcp) (handle : sockets.TcpHandle) (s
   ∀ count : Usize, ∃ answer table,
     sockets.tcp_data.TcpSockets.send_written tcp state.sockets.tcp handle count = ok (answer, table) ∧
     TcpSendWrittenCall tcp state.sockets.tcp handle count answer table ∧
-    (∀ loan, last = some loan → count ≠ 0#usize → count.val ≤ loan.written.length →
-      answer = .Ok () ∨ answer = .Err .InvalidState) ∧
+    (∀ loan, last = some loan → count.val ≤ loan.written.length → answer = .Ok ()) ∧
     (answer = .Ok () → count ≠ 0#usize → ∃ slot conn conn', slot.val = handle.row.val ∧
       (TcpRows).row state.sockets.tcp.host.rows slot = ok (some conn) ∧
       (TcpRows).row table.host.rows slot = ok (some conn') ∧
@@ -142,18 +141,10 @@ theorem native_split_send_ledger_at_reached_state
   obtain ⟨last, ledger, stands⟩ := tcp_room_ledger tcpLaws entries calls.roomCalls gives (room := none) (by simp)
   refine ⟨last, ledger, stands, fun count => ?_⟩
   obtain ⟨answer, table, ran, call⟩ := tcpSockets_send_written_returns tcpLaws entries wfAfter handle count
-  refine ⟨answer, table, ran, call, fun loan given positive fits => ?_, ?_⟩
+  refine ⟨answer, table, ran, call, fun loan given fits => ?_, ?_⟩
   · obtain ⟨rfl, stood⟩ := stands loan given
-    obtain ⟨_, _, _, _, ran', _, _, _, _, past, never, _⟩ := stood.commit tcpLaws entries wfAfter count
-    obtain ⟨rfl, _⟩ := Library.ok_pair_inj (ran.symm.trans ran')
-    cases answer with
-    | Ok _ => exact .inl rfl
-    | Err e =>
-      cases e with
-      | InvalidState => exact .inr rfl
-      | InvalidCount => exact absurd (past.mp rfl) (Nat.not_lt.mpr fits)
-      | InvalidHandle => exact (never.1 rfl).elim
-      | WouldBlock => exact (never.2 rfl).elim
+    obtain ⟨_, _, _, _, ran', _, _, _, taken, _⟩ := stood.commit tcpLaws entries wfAfter count
+    exact (Library.ok_pair_inj (ran.symm.trans ran')).1.trans (taken.mpr fits)
   · rintro rfl positive
     exact ledger.commit entries (by simp) wfAfter positive ran
 

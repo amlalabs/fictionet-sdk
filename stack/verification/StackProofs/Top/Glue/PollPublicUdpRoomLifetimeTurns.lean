@@ -63,36 +63,35 @@ theorem tcpStep_udp_same {isIp : Bool}
 
 private theorem prepare_udp_ip_aged {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
     {st st' : Stack R MB} {u u' : Udp} {step : tx.UdpIpStep}
-    (h : tx.Stack.prepare_udp_ip mem st u = ok (step, st', u')) : UdpRowsAged mem u.rows u'.rows := by
+    (h : tx.Stack.prepare_udp_ip mem st u = ok (step, st', u')) : UdpAged mem u u' := by
   cases StackEffect.Tx.PrepareUdpIp.of_run h with
-  | idle offered | emit offered _ _ => exact udpPrepare_aged storage offered
-  | later offered _ _ deferred => exact (udpPrepare_aged storage offered).trans (udpDeferred_aged storage deferred)
-  | never offered _ unsent => exact (udpPrepare_aged storage offered).trans (udpUnsent_aged storage unsent)
+  | idle offered | emit offered _ _ => exact (udpPrepare_aged storage offered).1
+  | later offered _ _ deferred => exact (udpPrepare_aged storage offered).1.trans (udpDeferred_aged storage deferred)
+  | never offered _ unsent =>
+    obtain ⟨first, waits⟩ := udpPrepare_aged storage offered
+    exact first.trans (udpUnsent_aged storage (waits rfl) unsent)
 
 private theorem prepare_udp_eth_aged {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
     {st st' : Stack R MB} {u u' : Udp} {step : tx.UdpEthStep}
-    (h : tx.Stack.prepare_udp_eth mem st u = ok (step, st', u')) : UdpRowsAged mem u.rows u'.rows := by
+    (h : tx.Stack.prepare_udp_eth mem st u = ok (step, st', u')) : UdpAged mem u u' := by
   have unresolved : ∀ {st0 st1 : Stack R MB} {u0 u1 : Udp} {now : U64} {req : fictionet_interface_packets.Frame U32},
-      tx.Stack.prepare_udp_unresolved_eth mem st0 u0 now req = ok (st1, u1) → UdpRowsAged mem u0.rows u1.rows := by
+      tx.Stack.prepare_udp_unresolved_eth mem st0 u0 now req = ok (st1, u1) → UdpAged mem u0 u1 := by
     intro st0 st1 u0 u1 now req hu
     cases StackEffect.Tx.DeferUdpEth.of_run hu with
     | @waits _ _ o ua _ _ _ _ waits _ deferred =>
-      have first : UdpRowsAged mem u0.rows ua.rows := by
+      have first : UdpAged mem u0 ua := by
         cases o with
         | none => cases Library.ok_inj waits; exact .refl _
         | some _ => exact udpWaitingForV6_aged storage waits
       exact first.trans (udpDeferred_aged storage deferred)
   cases StackEffect.Tx.PrepareUdpEth.of_run h with
-  | idle prepared | emit prepared _ _ _ _ => exact udpPrepare_aged storage prepared
-  | unresolved prepared _ _ deferred =>
-    have first := udpPrepare_aged storage prepared
-    exact first.trans (unresolved deferred.run)
+  | idle prepared | emit prepared _ _ _ _ => exact (udpPrepare_aged storage prepared).1
+  | unresolved prepared _ _ deferred => exact (udpPrepare_aged storage prepared).1.trans (unresolved deferred.run)
   | refused prepared _ _ _ unsent | never prepared _ unsent =>
-    have first := udpPrepare_aged storage prepared
-    exact first.trans (udpUnsent_aged storage unsent)
+    obtain ⟨first, waits⟩ := udpPrepare_aged storage prepared
+    exact first.trans (udpUnsent_aged storage (waits rfl) unsent)
   | later prepared _ _ deferred =>
-    have first := udpPrepare_aged storage prepared
-    exact first.trans (udpDeferred_aged storage deferred)
+    exact (udpPrepare_aged storage prepared).1.trans (udpDeferred_aged storage deferred)
 
 theorem udpStep_aged {isIp : Bool}
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
@@ -105,7 +104,7 @@ theorem udpStep_aged {isIp : Bool}
     UdpTableAged udp set.udp set'.udp := by
   have hEmitIp : ∀ {st st' : Stack R MB} {u u' : Udp} {plan buf out'},
       tx.Stack.emit_udp_ip (memOf udp) st u plan buf = ok (st', u', out') →
-      UdpRowsAged (memOf udp) u.rows u'.rows := by
+      UdpAged (memOf udp) u u' := by
     intro st st' u u' plan buf out' h
     unfold tx.Stack.emit_udp_ip at h; dsimp only at h; split at h
     · pop2 h; obtain ⟨⟨u1, _⟩, hemit, h⟩ := Library.bind_ok_inv h
@@ -115,7 +114,7 @@ theorem udpStep_aged {isIp : Bool}
     · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact .refl _
   have hEmitEth : ∀ {st st' : Stack R MB} {u u' : Udp} {plan buf out'},
       tx.Stack.emit_udp_eth (memOf udp) st u plan buf = ok (st', u', out') →
-      UdpRowsAged (memOf udp) u.rows u'.rows := by
+      UdpAged (memOf udp) u u' := by
     intro st st' u u' plan buf out' h
     unfold tx.Stack.emit_udp_eth at h; dsimp only at h; split at h
     · pop2 h; obtain ⟨⟨u1, _⟩, hemit, h⟩ := Library.bind_ok_inv h

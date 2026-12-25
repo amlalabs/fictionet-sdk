@@ -196,7 +196,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       rw [downs_append, List.flatMap_append]
       exact forall₂_append hRel.kept.down (by simpa using hdown)
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hclock' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev]) := by
+  have hclock' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) := by
     refine hRel.clock_inv.frame [.log, .clock] ?_ ?_
     · clock_same
       case resets => exact fun before => before.append (.of_unrecorded hthl)

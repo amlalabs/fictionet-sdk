@@ -50,6 +50,13 @@ def ConnectionLog (config : memory.Config) (key : Std.Array U8 32#usize)
       (syn.wsValues ≠ [] → c.agreed.sndShift = effectiveShift (syn.wsValues.headD 0))) ∧
     P c log
 
+theorem ConnectionLog.mono {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {deviceMtu : U32} {l : List TcpSettleEv} {nm : TcpName} {P Q : Inc Msg → List (Ev Msg) → Prop}
+    (log : ConnectionLog config key cookieKey deviceMtu l nm P) (weaker : ∀ c log, P c log → Q c log) :
+    ConnectionLog config key cookieKey deviceMtu l nm Q := by
+  obtain ⟨cs, c, log, named, reads, now, first, holds⟩ := log
+  exact ⟨cs, c, log, named, reads, now, first, weaker c log holds⟩
+
 /-- In every reading of the log the connection `nm` is not over. -/
 def StillGoing (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (l : List TcpSettleEv) (nm : TcpName) : Prop :=
@@ -260,22 +267,22 @@ theorem closed_connectionLog (rel : TcpRel mem laws config key cookieKey deviceM
     obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans slot.choose_spec.2.2))
     exact closed
 
+/-- A row open or opening is past LISTEN: its SYN waits for an active OPEN, or a SYN went or came. -/
 theorem pastListen_of_state {row : conn.Conn Bf Rn} {c : Inc Msg} {log : List (Ev Msg)}
     (state : StateReads row c.agreed log)
-    (synActive : row.incarnation.state = .SynSent → phase c.agreed (proj (entries log)) = .synSent →
-      (entries log).any activeCall = true)
+    (begun : phase c.agreed (proj (entries log)) ≠ .start → pastListenLog log = true)
     (past : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived ∨
       row.incarnation.state = .Established ∨ row.incarnation.state = .CloseWait) :
     pastListenLog log = true := by
-  unfold StateReads at state
-  unfold pastListenLog
-  rcases past with h | h | h | h <;> rw [h] at state <;> dsimp only at state
-  · split at state
-    · exact Bool.or_eq_true _ _ |>.mpr (.inr (synActive h state))
-    · exact Bool.or_eq_true _ _ |>.mpr (.inr (asked_of_active state.2.2))
-  · exact Bool.or_eq_true _ _ |>.mpr (.inl (TcpLayerTopRowsInvPlusArriveSynRecvGoRows.peerSyn_of_synReceived state))
-  · exact Bool.or_eq_true _ _ |>.mpr (.inl (TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ state.1))
-  · exact Bool.or_eq_true _ _ |>.mpr (.inl (TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ state.1))
+  by_cases start : phase c.agreed (proj (entries log)) = .start
+  · unfold StateReads at state
+    rcases past with h | h | h | h <;> rw [h] at state <;> dsimp only at state
+    · split at state
+      · exact nomatch start.symm.trans state
+      · exact Bool.or_eq_true _ _ |>.mpr (.inr (asked_of_active state.2.2))
+    · exact nomatch start.symm.trans state
+    all_goals exact nomatch start.symm.trans state.1
+  · exact begun start
 
 theorem userEnded_false_of_open {row : conn.Conn Bf Rn} {log : List (Ev Msg)}
     (fin : row.incarnation.send.fin = .None)

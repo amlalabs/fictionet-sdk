@@ -28,7 +28,7 @@ private theorem finishUdpArrival_told {now : U64} {record answer next refusal}
   cases answer with
   | Done | Held | Refused => cases Library.ok_inj run; exact .none ⟨⟨id, id, id⟩, rfl, rfl⟩
   | Up report =>
-    obtain ⟨row, _, error, rfl⟩ := UdpEffect.takes_arrive_up_icmp _ arrived
+    obtain ⟨row, _, error, _, rfl, -⟩ := UdpEffect.takes_arrive_up_icmp _ (udpRowsOk p.storage.udpLayer) arrived
     obtain ⟨_, noted, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
     exact ⟨rfl, [_], rfl, show UdpErrorsKept mtu { before.udp with udp := next } _ _ from

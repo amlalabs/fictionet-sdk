@@ -114,7 +114,7 @@ theorem seated_groups
     (hurgent_row : ∀ n, urg = some n → TcpLayerTopDataGeneralGo.UrgentSet row.reports c'.reports n)
     (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm sx sm y ym es)) :
-    ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) ∧
+    ClockInv mem laws config key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) ∧
       HostQueueInv mem laws s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) ∧
       NotBeforeInv deviceMtu mem laws s'
         (Function.update cs nm (init ++ [openInc inc p a r rm sx sm y ym es]))
