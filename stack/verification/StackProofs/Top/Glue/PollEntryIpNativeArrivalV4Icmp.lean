@@ -506,7 +506,7 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
     have atTime : r.At t (preN ++ [ev, age]) := Machines.Calls.at_append atN' atTime0
     refine ⟨a, s', ran, hands, Or.inl ⟨preN ++ [ev, age], fun _ => ⟨c, e4, e6, r4, r6, _, arrived⟩, atTime,
       ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-        runsInit agedInv.heldNone (fun f hf => by rw [← mtu]; exact agedInv.owedWire f hf) atTime,
+        runsInit agedInv.heldNone (agedInv.owedFits mtu) atTime,
       ?_, ?_⟩⟩
     · intro held
       rcases outcome with ⟨rfl, _⟩ | ⟨_, rfl, _, _⟩ <;> cases held

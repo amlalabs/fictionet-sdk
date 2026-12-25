@@ -69,7 +69,9 @@ theorem Echoed6.left (told : Echoed6 mem h.config h.addresses4 h.addresses6 h.ro
   have inv := at_.inv.owing (o := hostOwed host) (more := []) (by rw [limit]; exact at_.inv.limitLeNow) told.owes
     told.count told.size (by rw [limit]; simpa using at_.inv.limit) (by
       rw [show (hostOwed host).2.1 = s.host.limit4 from told.core.limit4]; exact at_.inv.limit4)
-    fun f member => ⟨(told.sent f member).2.2.1, (told.sent f member).2.2.2.1.tos⟩
+    fun f member =>
+      have ⟨_, _, fits, goes, _⟩ := told.sent f member
+      ⟨fits, goes.tos, goes.header4⟩
   rw [← told.kept, List.append_nil] at inv
   exact at_.with_host inv (hostSameCore_redirOf told.core)
 

@@ -152,7 +152,7 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
         now_eq := by rw [hs'Now, hLatest2]
         aged := by show q2.aged = s'.host.now.val; rw [hq2Eq, hs'Now] }⟩, hAt2,
         ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
-          hRunsInit2 hInv2.heldNone (fun f0 hf0 => by rw [← hMtu]; exact hInv2.owedWire f0 hf0) hAt2⟩
+          hRunsInit2 hInv2.heldNone (hInv2.owedFits hMtu) hAt2⟩
     · intro f selected
       obtain ⟨g, hRef, hSameReason⟩ := configured_headerRefusal_ok s hd.len f selected
       refine ⟨g, hRef, fun now => ?_⟩
@@ -188,7 +188,7 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
         kept := hKept'
         now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r (.normal ev) hT, Nat.max_zero] }⟩, hAt,
         ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
-          hRunsInit' atSt.inv.shadowInv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.shadowInv.owedWire f0 hf0) hAt⟩
+          hRunsInit' atSt.inv.shadowInv.heldNone (atSt.inv.shadowInv.owedFits hMtu) hAt⟩
   · intro f hf now
     obtain ⟨ev, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hrfc.never f hf (r.clock l now)
     have hRuns' := atSt.snoc_normal hStep hNr (by cases ev <;> first | exact id | cases hAbv)
@@ -220,7 +220,7 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
       kept := hKept'
       now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r (.normal ev) hT, Nat.max_zero] }⟩, hAt,
       ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
-        hRunsInit' atSt.inv.shadowInv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.shadowInv.owedWire f0 hf0) hAt⟩
+        hRunsInit' atSt.inv.shadowInv.heldNone (atSt.inv.shadowInv.owedFits hMtu) hAt⟩
 
 /-- Empty-route `header` / `wrap` / `headerRefusal` specification on
 `IpNativeCapEvolvedRel` across the entire `68..65535` MTU range. -/

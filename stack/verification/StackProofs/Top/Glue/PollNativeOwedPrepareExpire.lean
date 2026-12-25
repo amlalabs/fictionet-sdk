@@ -3,6 +3,7 @@ import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Effect.Stack.DrainNotice
 import IpLayer.Effect.PathMtuClock
 import IpLayer.Lemmas.Host.IsDirect4Loop
+import IpLayer.Lemmas.Reassemble.AnyMarkedLoop
 
 /-! The actual settlement and expiration stages inside one native prepare. -/
 
@@ -87,36 +88,43 @@ structure NativeOwedPrepareExpiry (before after : IpState) (now : U64)
     (offer = none ∨ offer = front) ∧
     after.host = afterExpiry.host ∧ after.reasm = afterExpiry.reasm
 
-/-- The pre-settlement work preserves the owned ring and both address
-counts. These are the facts needed to enter the actual timeout writers. -/
+/-- What the pre-settlement work preserves: the owned ring, both address counts, the settings, the
+largest payloads, and a clock short of the last instant. -/
 structure NativePrepareHostFrame (before after : StackHost R MB) : Prop where
   ring : after.icmp = before.icmp
   len4 : after.v4_len = before.v4_len
   len6 : after.v6_len = before.v6_len
   config : after.config = before.config
+  payload : after.payload_max = before.payload_max
+  clock : before.now.val < U64.max → after.now.val < U64.max
 
-private theorem NativePrepareHostFrame.trans {first middle last : StackHost R MB}
+theorem NativePrepareHostFrame.refl (host : StackHost R MB) : NativePrepareHostFrame host host :=
+  ⟨rfl, rfl, rfl, rfl, rfl, id⟩
+
+theorem NativePrepareHostFrame.trans {first middle last : StackHost R MB}
     (a : NativePrepareHostFrame first middle) (b : NativePrepareHostFrame middle last) :
     NativePrepareHostFrame first last :=
-  ⟨b.ring.trans a.ring, b.len4.trans a.len4, b.len6.trans a.len6, b.config.trans a.config⟩
+  ⟨b.ring.trans a.ring, b.len4.trans a.len4, b.len6.trans a.len6, b.config.trans a.config,
+    b.payload.trans a.payload, b.clock ∘ a.clock⟩
 
-private theorem tick_preserves_frame {before after : StackHost R MB} {now eff : U64}
+theorem tick_preserves_frame {before after : StackHost R MB} {now eff : U64}
     (ran : Host.tick (ipMem R MB) before now = ok (eff, after)) :
     NativePrepareHostFrame before after := by
   obtain ⟨_, _, tick⟩ := IpLayerHost.host_tick_val (ipMem R MB) before now
   cases (Library.ok_pair_inj (tick.run.symm.trans ran)).2
   rw [tick.host_eq]
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, fun short => by rw [tick.eff_val]; omega⟩
 
 private theorem set_now_preserves_frame {before after : StackHost R MB} {now : U64}
     (ran : Host.set_now (ipMem R MB) before now = ok after) :
     NativePrepareHostFrame before after := by
   unfold Host.set_now at ran
   rw [Machines.call_time_eq, bind_ok] at ran
+  have called : (Machines.callNow now).val < U64.max := by rw [Machines.callNow_val]; scalar_tac
   split_ifs at ran <;>
-    (simp only [bind_ok] at ran; cases Library.ok_inj ran; exact ⟨rfl, rfl, rfl, rfl⟩)
+    (simp only [bind_ok] at ran; cases Library.ok_inj ran; exact ⟨rfl, rfl, rfl, rfl, rfl, fun short => by first | exact called | exact short⟩)
 
-private theorem mtu_clock_preserves_frame {before after : StackHost R MB} {now : U64}
+theorem mtu_clock_preserves_frame {before after : StackHost R MB} {now : U64}
     (ran : Host.path_mtu_clock (ipMem R MB) before now = ok after) :
     NativePrepareHostFrame before after := by
   rw [IpLayerPmtu.path_mtu_clock_eq] at ran
@@ -125,7 +133,7 @@ private theorem mtu_clock_preserves_frame {before after : StackHost R MB} {now :
     cases Library.ok_inj ran
     exact tick_preserves_frame tick
   · cases Library.ok_inj ran
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact .refl _
 
 private theorem unblocked_keeps_host_reasm {before after : IpState}
     (ran : (ipTakes R MB).LayerInst.unblocked before = ok after) :
@@ -134,7 +142,8 @@ private theorem unblocked_keeps_host_reasm {before after : IpState}
   cases Library.ok_inj ran
   exact ⟨rfl, rfl⟩
 
-/-- Read the native stages for any returned prepare and either answer. -/
+/-- Read the native stages for any returned prepare and either answer. An IP that waits for nothing offers
+the front. -/
 theorem native_owed_prepare_expiry_fields {before after : IpState} {now : U64}
     {offer : Option (layer.Header (fictionet_interface_packets.Frame U32))}
     (ran : (ipTakes R MB).LayerInst.prepare before now = ok (offer, after)) :
@@ -147,7 +156,10 @@ theorem native_owed_prepare_expiry_fields {before after : IpState} {now : U64}
       NativePrepareExpireScan clock { before with host := settled } afterExpiry ∧
       icmp.Icmp.front (ipMem R MB) afterExpiry.host.icmp = ok front ∧
       (offer = none ∨ offer = front) ∧
-      after.host = afterExpiry.host ∧ after.reasm = afterExpiry.reasm := by
+      after.host = afterExpiry.host ∧ after.reasm = afterExpiry.reasm ∧
+      (afterExpiry.retry = none → afterExpiry.deferred_at = core.num.U64.MAX →
+        after.retry = none ∧ after.deferred_at = core.num.U64.MAX ∧
+          (afterExpiry.host.now.val < U64.max → offer = front ∧ after = afterExpiry)) := by
   change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
     (ipMem R MB) before now = _ at ran
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at ran
@@ -158,9 +170,9 @@ theorem native_owed_prepare_expiry_fields {before after : IpState} {now : U64}
   have frame0 : NativePrepareHostFrame before.host host0 := by
     split at setNow
     · have same := set_now_preserves_frame setNow
-      exact ⟨same.ring, same.len4, same.len6, same.config⟩
+      exact ⟨same.ring, same.len4, same.len6, same.config, same.payload, same.clock⟩
     · cases Library.ok_inj setNow
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, id⟩
   obtain ⟨_, tickStage, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨aged, agedRun, ran⟩ := Library.bind_ok_inv ran
   have frameAged : NativePrepareHostFrame before.host aged := by
@@ -171,17 +183,17 @@ theorem native_owed_prepare_expiry_fields {before after : IpState} {now : U64}
         simp only [uncurry_apply_pair] at packed
         cases Library.ok_inj packed
         have fields := tick_preserves_frame tick
-        exact frame0.trans ⟨fields.ring, fields.len4, fields.len6, fields.config⟩
+        exact frame0.trans ⟨fields.ring, fields.len4, fields.len6, fields.config, fields.payload, fields.clock⟩
       · split at tickStage
         · obtain ⟨⟨_, _⟩, tick, packed⟩ := Library.bind_ok_inv tickStage
           simp only [uncurry_apply_pair] at packed
           cases Library.ok_inj packed
           have fields := tick_preserves_frame tick
-          exact frame0.trans ⟨fields.ring, fields.len4, fields.len6, fields.config⟩
+          exact frame0.trans ⟨fields.ring, fields.len4, fields.len6, fields.config, fields.payload, fields.clock⟩
         · cases Library.ok_inj tickStage
-          exact ⟨frame0.ring, frame0.len4, frame0.len6, frame0.config⟩
+          exact ⟨frame0.ring, frame0.len4, frame0.len6, frame0.config, frame0.payload, frame0.clock⟩
     · cases Library.ok_inj tickStage
-      exact ⟨frame0.ring, frame0.len4, frame0.len6, frame0.config⟩
+      exact ⟨frame0.ring, frame0.len4, frame0.len6, frame0.config, frame0.payload, frame0.clock⟩
   obtain ⟨settled, settle, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨afterExpiry, expiry, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨front, read, ran⟩ := Library.bind_ok_inv ran
@@ -191,18 +203,26 @@ theorem native_owed_prepare_expiry_fields {before after : IpState} {now : U64}
   | none =>
     obtain ⟨answer, state⟩ := Library.ok_pair_inj ran
     cases state
-    exact ⟨Or.inl answer.symm, rfl, rfl⟩
+    exact ⟨Or.inl answer.symm, rfl, rfl, fun open_ never => ⟨open_, never, fun _ => ⟨answer.symm, rfl⟩⟩⟩
   | some _ =>
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨eff, clocked, ran⟩ := Library.bind_ok_inv ran
     cases waiting : afterExpiry.retry with
     | none =>
       rw [waiting] at ran
       dsimp only at ran
       split at ran
+      · rename_i now_
+        obtain ⟨answer, rfl⟩ := Library.ok_pair_inj ran
+        refine ⟨Or.inl answer.symm, rfl, rfl, fun _ never => ⟨waiting, never, fun short => ?_⟩⟩
+        have called := Machines.callNow_val now
+        rw [Machines.call_time_eq] at callTime
+        have last := congrArg UScalar.val (never.symm.trans now_)
+        rw [← Library.ok_inj clocked, ← Library.ok_inj callTime, core.cmp.impls.OrdU64.max_val, called,
+          IpLayerReassemble.u64_max_val] at last
+        have some_ : 0 < U64.max := by scalar_tac
+        omega
       · obtain ⟨answer, rfl⟩ := Library.ok_pair_inj ran
-        exact ⟨Or.inl answer.symm, rfl, rfl⟩
-      · obtain ⟨answer, rfl⟩ := Library.ok_pair_inj ran
-        exact ⟨Or.inr answer.symm, rfl, rfl⟩
+        exact ⟨Or.inr answer.symm, rfl, rfl, fun _ never => ⟨waiting, never, fun _ => ⟨answer.symm, rfl⟩⟩⟩
     | some pending =>
       rw [waiting] at ran
       obtain ⟨_, retry⟩ := pending
@@ -215,15 +235,17 @@ theorem native_owed_prepare_expiry_fields {before after : IpState} {now : U64}
           split at ran
           · obtain ⟨_, unblocked, ran⟩ := Library.bind_ok_inv ran
             obtain ⟨answer, rfl⟩ := Library.ok_pair_inj ran
-            exact ⟨Or.inr answer.symm, unblocked_keeps_host_reasm unblocked⟩
+            have same := unblocked_keeps_host_reasm unblocked
+            exact ⟨Or.inr answer.symm, same.1, same.2, nofun⟩
           · obtain ⟨answer, rfl⟩ := Library.ok_pair_inj ran
-            exact ⟨Or.inl answer.symm, rfl, rfl⟩
+            exact ⟨Or.inl answer.symm, rfl, rfl, nofun⟩
         | OnLowerProgress =>
           obtain ⟨answer, rfl⟩ := Library.ok_pair_inj ran
-          exact ⟨Or.inl answer.symm, rfl, rfl⟩
+          exact ⟨Or.inl answer.symm, rfl, rfl, nofun⟩
       · obtain ⟨_, unblocked, ran⟩ := Library.bind_ok_inv ran
         obtain ⟨answer, rfl⟩ := Library.ok_pair_inj ran
-        exact ⟨Or.inr answer.symm, unblocked_keeps_host_reasm unblocked⟩
+        have same := unblocked_keeps_host_reasm unblocked
+        exact ⟨Or.inr answer.symm, same.1, same.2, nofun⟩
 
 /-- Read the native stages for any returned prepare and either answer. -/
 theorem native_owed_prepare_expiry {before after : IpState} {now : U64}
@@ -231,8 +253,9 @@ theorem native_owed_prepare_expiry {before after : IpState} {now : U64}
     (ran : (ipTakes R MB).LayerInst.prepare before now = ok (offer, after)) :
     NativeOwedPrepareExpiry before after now offer := by
   obtain ⟨clock, aged, settled, expired, front, callTime, beforeSettle, settle, expiry, scan,
-    read, rest⟩ := native_owed_prepare_expiry_fields ran
-  exact ⟨clock, aged, settled, expired, front, callTime, beforeSettle.ring, settle, expiry, scan, read, rest⟩
+    read, offered, host, reasm, -⟩ := native_owed_prepare_expiry_fields ran
+  exact ⟨clock, aged, settled, expired, front, callTime, beforeSettle.ring, settle, expiry, scan, read,
+    offered, host, reasm⟩
 
 #print axioms native_prepare_expire_scan
 #print axioms native_owed_prepare_expiry_fields

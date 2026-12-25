@@ -648,18 +648,18 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 theorem reasm_recount_slots (ran : reasm.Reassembly.recount mem r = ok r') :
-    r'.slots = r.slots ∧ r'.count = r.count := by
+    r'.slots = r.slots ∧ r'.count = r.count ∧ r'.holding = r.holding := by
   walk ran r'
   unfold reasm.Reassembly.recount
   answer_steps
-  exact ⟨rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl⟩
 
 theorem reasm_open_slots (laws : MemLaws mem) {key : reasm.Key} {setting now : U64} {i : Usize}
     (ran : reasm.Reassembly.open mem r key now (slotTimeout setting key.version) = ok (i, r')) :
-    SlotFound mem setting now r r' i ∧ (¬ i.val < r.count.val → r' = r) := by
+    SlotFound mem setting now key.version r r' i ∧ (¬ i.val < r.count.val → r' = r) := by
   unfold reasm.Reassembly.open at ran
   simp only [lift, Std.bind_ok] at ran
-  have stay : SlotFound mem setting now r r r.count ∧ (¬ r.count.val < r.count.val → r = r) :=
+  have stay : SlotFound mem setting now key.version r r r.count ∧ (¬ r.count.val < r.count.val → r = r) :=
     ⟨⟨rfl, (SlotsKept.refl _).move _ _ _, fun lt => absurd lt (Nat.lt_irrefl _),
       fun _ => .refl _, Nat.le_refl _⟩, fun _ => rfl⟩
   split at ran
@@ -680,12 +680,12 @@ theorem reasm_open_slots (laws : MemLaws mem) {key : reasm.Key} {setting now : U
         rw [Library.u64_saturating_add_val, Nat.min_comm]
       split at ran <;>
       · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-        refine ⟨⟨rfl, ?_, fun _ => ⟨_, (set _).here, by simp⟩, fun out => absurd inside out,
+        refine ⟨⟨rfl, ?_, fun _ => ⟨_, (set _).here, by simp, rfl⟩, fun out => absurd inside out,
           Nat.le_of_lt inside⟩, fun out => absurd inside out⟩
         intro j slot get used
         by_cases ne : free.val = j
         · subst ne; cases (set _).here.unique get
-          exact .inr ⟨rfl, deadline _, Nat.le_refl _, Nat.le_refl _⟩
+          exact .inr ⟨⟨rfl, deadline _, Nat.le_refl _, Nat.le_refl _⟩, id⟩
         · exact .inl ⟨slot, ((set _).other j slot ne).mp get, used, .refl _⟩
 
 end IpLayerMoves

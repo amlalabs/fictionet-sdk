@@ -167,7 +167,7 @@ theorem ipNativeEvolvedRel_prepared_emit
     have wireSize := related.inv.owedWire frame (by rw [queue]; simp)
     have mtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
     have step : IpEvolvedStep c₀ state ev { state with q := q } :=
-      ⟨rest, queue, by simpa only [mtu] using wireSize.1, wireSize.2, fits related frame rest queue, rfl⟩
+      ⟨rest, queue, by simpa only [mtu] using wireSize.1, wireSize.2.1, fits related frame rest queue, rfl⟩
     have timed := related.inv.with_now effGe effLt
     have inv : IpNativeEvolvedInv c e4 e6 r4 r6 state.groups4 state.groups6 s' q :=
       { timed with
@@ -257,7 +257,7 @@ theorem ipNativeEvolvedRel_prepared_emit
           rw [IpLayerTop.latest_append, latest, ← related.now_eq, Nat.max_eq_right effGe] }
     · exact ipNativeEvolved_onTime_of_runs (runs_start_imp startImp related.runs)
         (fun k a member _ => related.inv.sound k a member) fromStart agedInv.heldNone
-        (fun f member => by simpa only [mtu] using agedInv.owedWire f member) atTime
+        (agedInv.owedFits mtu) atTime
 
 #print axioms IpNativeEvolvedInv.age_step
 #print axioms ipNativePreparedFrameFits_of_mtu_le_1280

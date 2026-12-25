@@ -333,7 +333,7 @@ theorem v6_timed_out_evolved
           simp only [q', Whole.State.owe, Option.toList, List.mem_append, List.mem_singleton] at hg
           rcases hg with hg | rfl
           · exact hinv.owedWire g hg
-          · exact ⟨hflenMtu, hftos⟩)
+          · exact ⟨hflenMtu, hftos, IpLayerSend.owedHeader4_of_ipv6 (henc Ipv6Walk.C fun _ => rfl)⟩)
         (by simpa [q'] using hlim') hlimNow'
       have hlen' : h'.icmp.len.val = s.host.icmp.len.val + 1 := by
         have h1 := howes'.frames_len; have h2 := hinv.owed.frames_len; simp at h1; omega

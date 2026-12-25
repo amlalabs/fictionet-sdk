@@ -34,9 +34,10 @@ inductive NativePrepareQueueSettle (clock : U64) (aged : StackHost R MB)
           aged.config.path_mtu_expiry_ms.2 packet) :
       NativePrepareQueueSettle clock aged frames settled n
 
-private theorem settle_keeps_address_counts {aged settled : StackHost R MB} {clock : U64}
+/-- Settlement writes the ring and the clock, and nothing else. -/
+private theorem settle_preserves_frame {aged settled : StackHost R MB} {clock : U64}
     (ran : Host.settle_owed (ipMem R MB) aged clock = ok settled) :
-    settled.v4_len = aged.v4_len ∧ settled.v6_len = aged.v6_len := by
+    NativePrepareHostFrame { aged with icmp := settled.icmp } settled := by
   unfold Host.settle_owed at ran
   obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
   simp only [uncurry_apply_pair] at ran
@@ -46,30 +47,29 @@ private theorem settle_keeps_address_counts {aged settled : StackHost R MB} {clo
   split at ran
   · obtain ⟨⟨_, _⟩, tick, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    unfold Host.tick at tick
-    obtain ⟨_, _, tick⟩ := Library.bind_ok_inv tick
-    split at tick <;> (cases (Library.ok_pair_inj tick).2; exact ⟨rfl, rfl⟩)
+    have frame := tick_preserves_frame tick
+    exact ⟨rfl, frame.len4, frame.len6, frame.config, frame.payload, frame.clock⟩
   · cases Library.ok_inj ran
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, id⟩
 
-private theorem native_prepare_settle_queue {aged settled : StackHost R MB} {clock : U64}
+theorem native_prepare_settle_queue {aged settled : StackHost R MB} {clock : U64}
     {frames : List StackBoundary.Frame} (owed : Owes (ipMem R MB) aged.icmp frames)
     (ran : (if aged.icmp.len != 0#usize then Host.settle_owed (ipMem R MB) aged clock else ok aged) =
       ok settled) :
     ∃ removed, NativePrepareQueueSettle clock aged frames settled removed ∧
       Owes (ipMem R MB) settled.icmp (frames.drop removed) ∧
-      settled.v4_len = aged.v4_len ∧ settled.v6_len = aged.v6_len := by
+      NativePrepareHostFrame { aged with icmp := settled.icmp } settled := by
   by_cases active : (aged.icmp.len != 0#usize) = true
   · rw [ite_eq_left active] at ran
     obtain ⟨n, _, _, _, bound, count, read, sliced, suffix, removed⟩ :=
       native_owed_settle_suffix owed ran
-    exact ⟨n, .checked ran bound count read sliced removed, suffix, settle_keeps_address_counts ran⟩
+    exact ⟨n, .checked ran bound count read sliced removed, suffix, settle_preserves_frame ran⟩
   · rw [ite_eq_right active] at ran
     cases Library.ok_inj ran
     have zero : aged.icmp.len = 0#usize := UScalar.eq_of_val_eq (by simpa using active)
-    exact ⟨0, .empty zero, owed, rfl, rfl⟩
+    exact ⟨0, .empty zero, owed, .refl _⟩
 
-private theorem ring_count_fits {entry : StackIp R MB} {frames : List StackBoundary.Frame}
+theorem ring_count_fits {entry : StackIp R MB} {frames : List StackBoundary.Frame}
     (owed : Owes (ipMem R MB) entry.host.icmp frames) :
     entry.host.icmp.count.val + entry.host.icmp.count.val ≤ Usize.max := by
   obtain ⟨messages, _, arena⟩ := owed.slices

@@ -186,7 +186,7 @@ theorem ipNativeUnifiedRel_wake_or_finishes
     exact Or.inl ⟨finite, due.trans_lt hlt⟩
   · exact Or.inr (ipNativeRouted_finishes_of_not_overdue atSt.runsInit hlog
       atSt.inv.shadowRouted.heldNone
-      (fun f hf => by rw [← hMtu]; exact atSt.inv.shadowRouted.owedWire f hf) t hov)
+      (atSt.inv.shadowRouted.owedFits hMtu) t hov)
 
 theorem ipNativeUnifiedRel_wake_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}

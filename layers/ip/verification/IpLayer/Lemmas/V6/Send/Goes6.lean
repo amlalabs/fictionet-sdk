@@ -29,6 +29,12 @@ theorem Goes6.key {e6 : List Cidr6} {gw dst : U128} {f : StackBoundary.Frame} (g
   rw [source6_eq f.bytes goes.length_ge, destination6_eq f.bytes goes.length_ge, goes.destination,
     goes.traffic_class]
 
+/-- Such a frame is no IPv4 message. -/
+theorem Goes6.header4 {e6 : List Cidr6} {gw dst : U128} {f : StackBoundary.Frame} (goes : Goes6 e6 gw dst f)
+    (four : byteAt f.bytes 0 / 16 = 4) : OwedHeader4 f.bytes := by
+  have := goes.version
+  omega
+
 /-- By the router of the settings, the frame is ready to go. -/
 theorem Goes6.owed_ok {c : Config} {e6 : List Cidr6} {dst : U128} {f : StackBoundary.Frame}
     (goes : Goes6 e6 c.gateway6 dst f) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)

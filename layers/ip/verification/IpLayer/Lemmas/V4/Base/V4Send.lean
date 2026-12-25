@@ -58,7 +58,7 @@ theorem _root_.IpLayerTop.SentFrame4.owed_ok {c : Config} {from_ to_ nh : U32} {
   have first := first_octet carries.1.fields.meaning version header.1
   have four : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false := decide_eq_false (by omega)
   unfold OwedFrameOk
-  refine ⟨sent.fits, sent.tos, fun _ => ⟨⟨carried, ?_, header.2⟩, version, clean4_of_first first⟩, fun st paths => ?_⟩
+  refine ⟨sent.fits, sent.tos, fun _ => ⟨⟨carried, ?_, header.2⟩, version, clean4_of_first first, sent.header4⟩, fun st paths => ?_⟩
   · rw [← ipv4Meaning_sending_eq_recv_no_opts _ (by unfold v4HeaderLen v4Ihl; omega)]
     exact carries.1.fields.meaning
   · simp only [four, Bool.false_eq_true, ↓reduceIte, key, sent.next_hop]

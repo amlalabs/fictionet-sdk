@@ -59,7 +59,7 @@ theorem ipNativeEvolvedRel_prepared_unsent
     have wireSize := related.inv.owedWire frame (by rw [queue]; simp)
     have mtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
     have step : IpEvolvedStep c₀ state ev next :=
-      ⟨rest, queue, by simpa only [mtu] using wireSize.1, wireSize.2, rfl⟩
+      ⟨rest, queue, by simpa only [mtu] using wireSize.1, wireSize.2.1, rfl⟩
     have runs := related.runs.snoc step
     have fromStart : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) next :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1,
@@ -109,9 +109,7 @@ theorem ipNativeEvolvedRel_prepared_unsent
         (runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1,
           hi.2.2.2.2.2.1, trivial⟩) related.runs)
         (fun k a member _ => related.inv.sound k a member)
-        fromStart related.inv.heldNone (fun f hf => by
-          have hKeep := inv.owedWire f hf
-          simpa only [mtu] using hKeep) atTime
+        fromStart related.inv.heldNone (inv.owedFits mtu) atTime
 
 #print axioms ipNativeEvolvedRel_prepared_unsent
 

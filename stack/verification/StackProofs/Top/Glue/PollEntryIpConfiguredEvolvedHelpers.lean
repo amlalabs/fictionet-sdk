@@ -233,7 +233,8 @@ theorem ipEvolvedInv_of_hostSameCore
     (howes' : Owes (StackEffect.Tx.ipMem R MB) h'.icmp q'.owed)
     (hcnt' : h'.icmp.count = s.host.icmp.count)
     (hsz' : h'.icmp.size = s.host.icmp.size)
-    (howedWire' : ∀ f ∈ q'.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0)
+    (howedWire' : ∀ f ∈ q'.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
+      (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes))
     (hlim' : LimitInv h'.limit q'.errors6)
     (hlimNow' : h'.limit.last.val ≤ h'.now.val) :
     IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q' := by
@@ -488,7 +489,7 @@ theorem IpEvolvedInv.with_owed_push
     {frames : List StackBoundary.Frame}
     (howes : Owes (StackEffect.Tx.ipMem R MB) ic' (q.owed ++ frames))
     (hcnt : ic'.count = s.host.icmp.count) (hsz : ic'.size = s.host.icmp.size)
-    (hwire : ∀ f ∈ frames, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0) :
+    (hwire : ∀ f ∈ frames, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)) :
     IpEvolvedInv c e4 e6 r4 r6 g4 g6
       { s with host := { s.host with icmp := ic' } } { q with owed := q.owed ++ frames } :=
   { hinv with

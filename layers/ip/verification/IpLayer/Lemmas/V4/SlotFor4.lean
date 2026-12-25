@@ -272,7 +272,7 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 theorem v4_slot_for_slots (laws : MemLaws mem) {key : reasm.Key} {setting now : U64} {i : Usize}
     (ran : v4.slot_for mem r key now (slotTimeout setting key.version) = ok (i, r')) :
-    SlotFound mem setting now r r' i := by
+    SlotFound mem setting now key.version r r' i := by
   unfold v4.slot_for at ran
   obtain ⟨found, hit, ran⟩ := Library.bind_ok_inv ran
   split at ran

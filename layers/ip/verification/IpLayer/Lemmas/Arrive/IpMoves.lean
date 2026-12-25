@@ -11,7 +11,12 @@ namespace IpLayerMoves
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+  {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {learns opens4 : Prop}
+
+/-- A fragment is not handed up at once: IP answers nothing, or that it holds the datagram of `version` it completed. -/
+def FragmentAnswer (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (version : reasm.Version) {A T : Type}
+    (out : fictionet_core.layer.Arrival A T × Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
+  out.1 = .Done ∨ out.1 = .Held ∧ SlotOf mem out.2.reasm.slots out.2.reasm.holding.val version
 
 /-- The deferral and its retry are kept, or both are cleared. -/
 def DeferralKept (ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
@@ -24,36 +29,46 @@ theorem DeferralKept.trans {a b c : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   grind
 
 /-- What a call at `now` that is no setting and no report of the link may do to IP: `HostMoves`, every reassembly slot in
-use times what it did or was opened in this call, and the deferral is kept or cleared. -/
+use times what it did or was opened in this call, one for IPv4 only if `opens4`, and the deferral is kept or cleared. -/
 structure IpMoves (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
-    (ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
-  host : HostMoves now ip.host ip'.host
+    (ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (learns : Prop := False) (opens4 : Prop := False) : Prop where
+  host : HostMoves now ip.host ip'.host learns
   slots : SlotsMove mem ip.host.config.reassembly_timeout_ms ip.host.now ip'.host.now
-    ip.reasm.slots ip'.reasm.slots
+    ip.reasm.slots ip'.reasm.slots opens4
   deferral : DeferralKept ip ip'
+
+theorem HostMoves.imp {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {brings : Prop}
+    (moves : HostMoves now h h' learns) (gives : learns → brings) : HostMoves now h h' brings :=
+  { moves with redirect := moves.redirect.imp_right gives }
 
 namespace IpMoves
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
   {a b c : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-theorem of_host (host : HostMoves now a.host b.host) (slots : b.reasm.slots = a.reasm.slots)
+theorem of_host (host : HostMoves now a.host b.host learns) (slots : b.reasm.slots = a.reasm.slots)
     (deferral : DeferralKept a b := by exact .inl ⟨rfl, rfl⟩) :
-    IpMoves mem now a b := ⟨host, slots ▸ (SlotsKept.refl _).move _ _ _, deferral⟩
+    IpMoves mem now a b learns opens4 := ⟨host, slots ▸ (SlotsKept.refl _).move _ _ _, deferral⟩
 
-theorem of_kept (host : HostMoves now a.host b.host) (slots : SlotsKept mem a.reasm.slots b.reasm.slots)
+theorem of_kept (host : HostMoves now a.host b.host learns)
+    (slots : SlotsKept mem a.reasm.slots b.reasm.slots)
     (deferral : DeferralKept a b := by exact .inl ⟨rfl, rfl⟩) :
-    IpMoves mem now a b := ⟨host, slots.move _ _ _, deferral⟩
+    IpMoves mem now a b learns opens4 := ⟨host, slots.move _ _ _, deferral⟩
 
-theorem refl (a : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : IpMoves mem now a a := of_host (.refl _) rfl
+theorem refl (a : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : IpMoves mem now a a learns opens4 := of_host (.refl _) rfl
 
-theorem trans (first : IpMoves mem now a b) (next : IpMoves mem now b c) : IpMoves mem now a c := by
+theorem trans (first : IpMoves mem now a b False opens4) (next : IpMoves mem now b c learns opens4) :
+    IpMoves mem now a c learns opens4 := by
   refine ⟨first.host.trans next.host, ?_, first.deferral.trans next.deferral⟩
   have same : b.host.config.reassembly_timeout_ms = a.host.config.reassembly_timeout_ms :=
     congrArg (·.1.reassembly_timeout_ms) first.host.settings
   exact first.slots.trans (same ▸ next.slots) first.host.clock next.host.clock
 
-theorem at_time {t : U64} (moves : IpMoves mem t a b) (le : t.val ≤ max a.host.now.val now.val) :
-    IpMoves mem now a b := ⟨moves.host.at_time le, moves.slots, moves.deferral⟩
+theorem imp {brings brings4 : Prop} (moves : IpMoves mem now a b learns opens4) (gives : learns → brings)
+    (gives4 : opens4 → brings4) : IpMoves mem now a b brings brings4 :=
+  { moves with host := moves.host.imp gives, slots := moves.slots.imp gives4 }
+
+theorem at_time {t : U64} (moves : IpMoves mem t a b learns opens4) (le : t.val ≤ max a.host.now.val now.val) :
+    IpMoves mem now a b learns opens4 := ⟨moves.host.at_time le, moves.slots, moves.deferral⟩
 
 end IpMoves
 
@@ -61,24 +76,24 @@ end IpMoves
 theorem IpMoves.of_found {a b c : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {at_ : U64}
     (first : IpMoves mem at_ a b) (le : at_.val ≤ max a.host.now.val now.val)
     (host : c.host = { b.host with now := at_ }) (clock : b.host.now.val ≤ at_.val)
-    (slots : SlotsMove mem b.host.config.reassembly_timeout_ms at_ at_ b.reasm.slots c.reasm.slots)
+    (slots : SlotsMove mem b.host.config.reassembly_timeout_ms at_ at_ b.reasm.slots c.reasm.slots opens4)
     (deferral : DeferralKept b c := by exact .inl ⟨rfl, rfl⟩) :
-    IpMoves mem now a c := by
-  refine (first.trans ⟨?_, ?_, deferral⟩).at_time le
+    IpMoves mem now a c learns opens4 := by
+  refine ((first.imp id False.elim).trans ⟨?_, ?_, deferral⟩).at_time le
   · rw [host]; exact .to_clock clock (by omega)
   · rw [host]
     intro i slot read used
-    rcases slots i slot read used with kept | o
+    rcases slots i slot read used with kept | ⟨o, four⟩
     · exact .inl kept
-    · exact .inr { o with after := clock.trans o.after }
+    · exact .inr ⟨{ o with after := clock.trans o.after }, four⟩
 
 /-- `ip` with the IPv6 table `six` and the IPv6 gateway `gateway6`, which the link reports. -/
 abbrev reported (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (six : Configured6) (gateway6 : U128) :
     Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
   { ip with host := { ip.host with six, config := { ip.host.config with gateway6 } } }
 
-theorem IpMoves.reported (moves : IpMoves mem now ip ip') (six : Configured6) (gateway6 : U128) :
-    IpMoves mem now (reported ip six gateway6) (reported ip' six gateway6) := by
+theorem IpMoves.reported (moves : IpMoves mem now ip ip' learns opens4) (six : Configured6) (gateway6 : U128) :
+    IpMoves mem now (reported ip six gateway6) (reported ip' six gateway6) learns opens4 := by
   refine ⟨{ moves.host with settings := ?_ }, moves.slots, moves.deferral⟩
   have same := moves.host.settings
   simp only [hostSettings, Prod.mk.injEq] at same ⊢
@@ -88,17 +103,17 @@ theorem IpMoves.reported (moves : IpMoves mem now ip ip') (six : Configured6) (g
 /-- What a report of the link at `now` may do to IP: it sets the marks of the IPv6 table, the router
 and the gateway, not the addresses configured, and the rest is as in `IpMoves`. -/
 structure LinkMoves (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
-    (ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
-  moves : IpMoves mem now (reported ip ip'.host.six ip'.host.config.gateway6) ip'
+    (ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (learns : Prop := False) (opens4 : Prop := False) : Prop where
+  moves : IpMoves mem now (reported ip ip'.host.six ip'.host.config.gateway6) ip' learns opens4
   places : ip'.host.six.addresses = ip.host.six.addresses ∧ ip'.host.six.len = ip.host.six.len
 
-theorem IpMoves.kept (moves : IpMoves mem now ip ip') :
+theorem IpMoves.kept (moves : IpMoves mem now ip ip' learns opens4) :
     ip'.host.config = ip.host.config ∧ ip'.host.six = ip.host.six := by
   have same := moves.host.settings
   simp only [hostSettings, Prod.mk.injEq] at same
   exact ⟨same.1, same.2.2.2.2.2.2.2.1⟩
 
-theorem IpMoves.link (moves : IpMoves mem now ip ip') : LinkMoves mem now ip ip' := by
+theorem IpMoves.link (moves : IpMoves mem now ip ip' learns opens4) : LinkMoves mem now ip ip' learns opens4 := by
   obtain ⟨config, six⟩ := moves.kept
   refine ⟨?_, by rw [six]; exact ⟨rfl, rfl⟩⟩
   rw [config, six]; exact moves
@@ -109,7 +124,7 @@ variable {a b c : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 theorem before (first : IpMoves mem now a b) (next : LinkMoves mem now b c) : LinkMoves mem now a c :=
   ⟨(first.reported _ _).trans next.moves, by rw [← first.kept.2]; exact next.places⟩
 
-theorem after (first : LinkMoves mem now a b) (next : IpMoves mem now b c) : LinkMoves mem now a c := by
+theorem after (first : LinkMoves mem now a b) (next : IpMoves mem now b c learns) : LinkMoves mem now a c learns := by
   obtain ⟨config, six⟩ := next.kept
   refine ⟨?_, by rw [six]; exact first.places⟩
   rw [config, six]; exact first.moves.trans next

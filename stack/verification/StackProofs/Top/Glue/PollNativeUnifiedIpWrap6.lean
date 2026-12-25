@@ -124,7 +124,7 @@ theorem IpNativeUnifiedAt.wrap_v6_quiet
     fun _ later =>
       ipNativeRouted_onTime_from_of_runs atSt.runsInit (fun k a member _ => atSt.inv.shadowRouted.sound k a member)
         reached.runsInit after.heldNone
-        (fun f member => by rw [← atSt.mtu_eq_base]; exact after.owedWire f member) timed
+        (after.owedFits atSt.mtu_eq_base) timed
         (by rw [shape]; rfl) later⟩
 
 /-- The actual wrapped bytes are recorded at the admitted egress clock while

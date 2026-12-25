@@ -113,9 +113,9 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
-theorem v4_reassembled_moves (laws : MemLaws mem) {i : Usize} {out}
-    (used : SlotUsed mem ip.reasm.slots i.val)
-    (ran : v4.reassembled mem ip now i = ok out) : IpMoves mem now ip out.2 := by
+theorem v4_reassembled_moves (laws : MemLaws mem) {i : Usize} {version : reasm.Version} {out}
+    (used : SlotOf mem ip.reasm.slots i.val version)
+    (ran : v4.reassembled mem ip now i = ok out) : IpMoves mem now ip out.2 True := by
   unfold v4.reassembled at ran
   obtain ⟨slot, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨_, back⟩, unit, ran⟩ := Library.bind_ok_inv ran
@@ -134,18 +134,18 @@ theorem v4_reassembled_moves (laws : MemLaws mem) {i : Usize} {out}
     split at ran
     · obtain ⟨_, hold, ran⟩ := Library.bind_ok_inv ran
       cases Library.ok_inj ran
-      exact .of_kept (.refl _) ((same new).1 ▸ reasm_hold_slots laws ((same new).1 ▸ used) hold)
+      exact .of_kept (.refl _) ((same new).1 ▸ (reasm_hold_slots laws ((same new).1 ▸ used) hold).1)
     · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨h, host, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨_, free, ran⟩ := Library.bind_ok_inv ran
       cases Library.ok_inj ran
       refine .of_kept ?_ (freed free)
-      refine (?_ : ∀ r, _ = Result.ok r → HostMoves now ip.host r) _ host
+      refine (?_ : ∀ r, _ = Result.ok r → HostMoves now ip.host r True) _ host
       answer_steps
       all_goals first
         | exact .refl _
         | exact fun _ ran => .trans (echo_room_moves (by assumption)) (.of_owed (v4_echo_owed ..) ran)
-        | exact fun _ ran => v4_handle_redirect_moves ran
+        | exact fun _ ran => (v4_handle_redirect_moves ran).imp fun _ => trivial
   · obtain ⟨_, free, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
     exact .of_kept (.refl _) (freed free)

@@ -160,16 +160,22 @@ theorem ip_ready_header_six {host : _} {rq : IpSend U32 Unit} {hd : layer.Header
         | lookup _ _ lookup => cases lookup with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
   | _ => simp_all
 
+/-- A header the layer gives now is the host's own answer. -/
+theorem ip_header_ready {ip : _} {rq : IpSend U32 Unit} {head : layer.Header (Frame U32)}
+    (header : (StackDriven.Prepare.ipTakes R MB).LayerInst.header ip rq = ok (.Now head, ip)) :
+    Host.header_for (ipMem R MB) ip.host rq = ok (.Now head) := by
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header (ipMem R MB) ip rq = _ at header
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at header
+  obtain ⟨_, read, header⟩ := Library.bind_ok_inv header
+  rw [read, (Library.ok_pair_inj header).1]
+
 /-- What IP was given behind the header it announced is in the packet it wrote, behind that header. -/
 theorem ip_wrap_keeps_body {ip ip' : _} {now : U64} {rq : IpSend U32 Unit} {out out' : Slice U8}
     {head : layer.Header (Frame U32)}
     (header : (StackDriven.Prepare.ipTakes R MB).LayerInst.header ip rq = ok (.Now head, ip))
     (ran : (StackDriven.Prepare.ipTakes R MB).LayerInst.wrap ip now rq out = ok (ip', out')) :
     out'.val.drop head.len.val = out.val.drop head.len.val := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header (ipMem R MB) ip rq = _ at header
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at header
-  obtain ⟨_, read, header⟩ := Library.bind_ok_inv header
-  rw [(Library.ok_pair_inj header).1] at read
+  have read := ip_header_ready header
   exact ip_wrap_behind ran (ip_ready_header_least_length read) fun _ six => ip_ready_header_six read six
 
 #print axioms ip_wrap_behind

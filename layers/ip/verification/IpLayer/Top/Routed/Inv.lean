@@ -86,7 +86,7 @@ structure RoutedInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   icmpSizeMtu : c.mtu.val ≤ s.host.icmp.size.val
   icmpSizeMax : s.host.icmp.size.val ≤ 65535
-  owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0
+  owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes)
   limit : LimitInv s.host.limit q.errors6
   limit4 : s.host.limit4.tokens.val ≤ 10
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
@@ -134,7 +134,7 @@ theorem RoutedInv.of_ipInv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       obtain ⟨own, hop⟩ := inv.last6 src dst nh same
       exact ⟨own, s.host.now, le_rfl, by simpa [selectRoute6] using hop, fun no => absurd rfl no⟩⟩
     reasm := ⟨_, inv.reasm⟩
-    owedWire := fun f member => ⟨(inv.owedOk f member).1, (inv.owedOk f member).2.1⟩
+    owedWire := fun f member => ⟨(inv.owedOk f member).1, (inv.owedOk f member).2.1, (inv.owedOk f member).header4⟩
     paths := ⟨inv.paths.1, inv.paths.2.1, fun e member => (inv.paths.2.2.1 e member).1,
       fun e member => (inv.paths.2.2.1 e member).2, fun rs rd rt rg same => (inv.paths.2.2.2 rs rd rt rg same).2⟩
     routes4Take := ⟨rows4, table4, by rw [inv.routes4Empty]; exact Nat.zero_le _, by rw [inv.routes4Empty]; rfl⟩

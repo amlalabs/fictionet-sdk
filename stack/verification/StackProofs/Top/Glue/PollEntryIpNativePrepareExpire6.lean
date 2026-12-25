@@ -125,7 +125,8 @@ theorem ipNativeEvolvedInv_end_slot6
       (hsz : h1.icmp.size = s.host.icmp.size)
       (hlim : LimitInv h1.limit (q.errors6 ++ (owe.map (fun _ => eff.val)).toList))
       (hlim_le : h1.limit.last.val ≤ eff.val)
-      (howe_w : ∀ f, owe = some f → f.bytes.length ≤ c.mtu.val ∧ f.tos = 0),
+      (howe_w : ∀ f, owe = some f → f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
+        (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)),
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
         { q.owe q.paths owe with reasm := qr', errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } := by
     intro h1 owe hcore hroutes howes hsz hlim hlim_le howe_w
@@ -427,7 +428,9 @@ theorem ipNativeEvolvedInv_end_slot6
         exact ⟨h1, r1, some f, {
           run := by rw [hend_body]; simp only [show (b1 && (sl.head > 0#usize)) = true by simp [hgath, b1, hhd_pos], ↓reduceIte, hrep_ok, bind_ok]
           step := mkStep6 (some f) hStep6
-          inv := hmk_inv h1 (some f) hcore' hroutes' howes' hsz' hlim' hlast_le (fun g hg => by cases hg; exact ⟨hflen_mtu, hftos⟩)
+          inv := hmk_inv h1 (some f) hcore' hroutes' howes' hsz' hlim' hlast_le fun g hg => by
+            cases hg
+            exact ⟨hflen_mtu, hftos, IpLayerSend.owedHeader4_of_ipv6 (henc (protocolConfig6 (hostOf c e4 e6 g4 g6)) fun _ => rfl)⟩
           count := hfree_post.count_eq, data_max := hfree_post.data_max_eq, holding := hfree_post.holding_eq
           core := hcore', last6_until_eq := hroutes'.2.2, icmp_len := hlen_le
           owe_size := fun g hg => by cases hg; exact hflen1280, slots_free := hslices }⟩

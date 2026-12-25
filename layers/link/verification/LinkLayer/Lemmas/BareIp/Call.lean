@@ -771,7 +771,7 @@ theorem bare_pull_idle {c : _root_.Link.Calls.Config} {s q}
     match p with
     | .Taken => False
     | .Nothing => s.owed_up_len = 0#usize ∧ s'.owed_up_len = s.owed_up_len
-    | .Up _ => True := by
+    | .Up _ => s.owed_up_len ≠ 0#usize := by
   change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
     Mem s now = _ at run
   by_cases quiet : LinkEffect.Quiet s now
@@ -795,6 +795,11 @@ theorem bare_pull_idle {c : _root_.Link.Calls.Config} {s q}
       cases Library.ok_inj (nd.symm.trans passes.timers)
       have same := congrArg Link.owed_up_len (Library.ok_inj (scan.symm.trans passes.arp))
       exact ⟨same.trans empty, same.symm⟩
-    | up => trivial
+    | up passes _ _ _ _ count =>
+      cases Library.ok_inj (nd.symm.trans passes.timers)
+      have same := congrArg Link.owed_up_len (Library.ok_inj (scan.symm.trans passes.arp))
+      rintro (empty : s1.owed_up_len = 0#usize)
+      rw [← same, empty] at count
+      exact Nat.succ_ne_zero _ count
 
 end LinkLayerBareIp

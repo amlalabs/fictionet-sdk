@@ -148,7 +148,7 @@ theorem native_apply6_owed_stages (mem : Mem) {before after : IpState} (now : U6
   · rw [ite_eq_right empty] at recheck
     exact .inr ⟨empty, rechecked, recheck, rfl⟩
 
-private theorem revalidate_owed_only_queue (mem : Mem) (host after : HostState)
+theorem revalidate_owed_only_queue (mem : Mem) (host after : HostState)
     (now : U64) (family : reasm.Version)
     (run : Host.revalidate_owed mem host now family = ok after) :
     after = { host with icmp := after.icmp } := by
@@ -246,6 +246,6 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 theorem ip_apply6_moves (ran : Ip.apply6 mem ip now = ok ip') : LinkMoves mem now ip ip' := by
   have frame := IpLayerDropTo.native_apply6_field_frame mem now ran
   rw [frame]
-  exact ⟨.of_host ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inr ⟨rfl, rfl⟩, rfl⟩ rfl, rfl, rfl⟩
+  exact ⟨.of_host ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inr ⟨rfl, rfl⟩, rfl, .inl rfl⟩ rfl, rfl, rfl⟩
 
 end IpLayerMoves

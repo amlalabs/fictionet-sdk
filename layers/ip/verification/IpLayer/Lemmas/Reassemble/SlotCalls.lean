@@ -24,7 +24,7 @@ theorem reasm_free_slots (laws : MemLaws mem) {i : Usize} (ran : reasm.Reassembl
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨⟨_, _⟩, index, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
-  obtain ⟨slots, count⟩ := reasm_recount_slots ran
+  obtain ⟨slots, count, -⟩ := reasm_recount_slots ran
   obtain ⟨read, set⟩ := slot_written laws taken index
   rw [slots, count]
   exact ⟨(set _).kept read ⟨rfl, rfl, rfl, rfl⟩ (fun used => absurd rfl used), rfl⟩

@@ -260,7 +260,7 @@ theorem RoutedV4Returned.reached {a b : StackDriven.IpState R MB}
     (fun k r member _ => inv.sound k r member) returned.counted
     (fun counted held router run => returned.control (by rw [errors4_eq]; exact counted) real held router run) taken
   exact ⟨view.close reads returned.ready next.six next.runs next.kept next.latest next.errors next.control next.left next.tail, returned.suffix.at_call,
-    log.onTime next inv.heldNone (fun f member => by rw [← base.mtu]; exact inv.owedWire f member)
+    log.onTime next inv.heldNone (inv.owedFits base.mtu)
       returned.suffix.at_call⟩
 
 /-- A local native arrival is the full arrival clause on the relation. -/
@@ -295,8 +295,8 @@ theorem RoutedV4Arrival.arrives {s local_ s' : StackDriven.IpState R MB}
       before).2
   have owedWire {b : StackDriven.IpState R MB} {q' : Whole.State}
       (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 b q') :
-      ∀ f ∈ q'.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 := fun f member => by
-    rw [← base.mtu]; exact ready.inv.owedWire f member
+      ∀ f ∈ q'.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 :=
+    ready.inv.owedFits base.mtu
   have clockAfter {es : List IpNativeRoutedEv} {n' : Nat} (latest : n' = r.latest (l ++ es)) (bound : n' ≤ t)
       (called : callTime now ≤ t) (reached : n' = local_.host.now.val ∨ n' = t) : max (callTime now) n' = t := by
     rcases reached with same | same

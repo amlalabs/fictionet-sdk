@@ -60,6 +60,6 @@ theorem ipNativeRoutedAt_refused_icmp_error
     kept := kept
     now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero] }⟩,
     atTime, ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm) init
-      atSt.inv.heldNone (fun f hf => by rw [← mtu]; exact atSt.inv.owedWire f hf) atTime⟩
+      atSt.inv.heldNone (atSt.inv.owedFits mtu) atTime⟩
 
 end StackGlue.Poll

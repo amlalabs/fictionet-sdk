@@ -38,7 +38,7 @@ theorem V6ReassembledNested.settles
     (by dsimp only; rw [clock, Nat.max_self]) now_lt cast made h at_f nested.decoded nested.tail nested.long
     nested.version nested.addressed nested.source nested.destination
   have at_now : s'.host.now = now := by
-    have moves := (IpLayerMoves.v6_gather_moves nested.inv.memLaws ran).host
+    have moves := (IpLayerMoves.v6_gather_moves nested.inv.memLaws ran).1.host
     have low := moves.clock
     have high := moves.late
     dsimp only at low high

@@ -109,7 +109,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v4_quiet
   exact ⟨[ev], ⟨⟨c, e4, e6, r4, r6, _, reached⟩, htail.snoc (ipEvQuiet_of_evolved_preservesSix six)⟩, timed,
     fun _ later => ipNativeRouted_onTime_from_of_runs atSt.runsInit
       (fun k a member _ => atSt.inv.shadowRouted.sound k a member) reached.runsInit atSt.inv.shadowRouted.heldNone
-      (fun frame member => by rw [← atSt.mtu_eq_base]; exact atSt.inv.shadowRouted.owedWire frame member) timed
+      (atSt.inv.shadowRouted.owedFits atSt.mtu_eq_base) timed
       rfl later⟩
 
 theorem IpNativeUnifiedAt.headerRefusal_v4
