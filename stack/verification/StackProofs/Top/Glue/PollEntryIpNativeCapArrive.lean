@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollEntryIpNativeSixKept
+import IpLayer.Top.Addresses6Kept
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import StackProofs.Top.Glue.PollEntryIpNativeCapArriveV4
 import StackProofs.Top.Glue.PollEntryIpNativeCapPrepare
 import StackProofs.Top.Glue.PollEntryIpNativeCapHeader
@@ -19,7 +20,6 @@ open fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams (IpSend)
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble
 open IpLayerSix
-open IpLayerReconfig (assigned_configuredOf)
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
@@ -183,9 +183,19 @@ theorem ipNativeEmptyRoutesCapRel_arrive_full_range
       (ipNativeEmptyRoutesCapRel_iff_of_lt_1280 hLt).mp rel
     have hEmpty := relE.2
     have cap : ∀ {s₁ l₁ h₁}, IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s₁ l₁ h₁ →
-        IpNativeEmptyRoutes s₁ → s₁.host.six = s.host.six →
-        IpNativeEmptyRoutesCapRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s₁ l₁ h₁ :=
-      fun rel' empty six => (ipNativeEmptyRoutesCapRel_iff_of_lt_1280 hLt).mpr ⟨⟨rel', empty⟩, by rw [six]; exact unassigned⟩
+        IpNativeEmptyRoutes s₁ →
+        Keeps (fun view after => after.addresses6 = view.addresses6) (ipMem R MB) s s₁ →
+        IpNativeEmptyRoutesCapRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s₁ l₁ h₁ := by
+      intro s₁ l₁ h₁ rel' empty kept
+      have ⟨_, _, _, _, _, _, at₀⟩ := relE.1
+      have ⟨_, _, _, _, _, _, at₁⟩ := rel'
+      obtain ⟨v₀, rv₀⟩ := IpReads.exists StackDriven.ipMem_laws s
+      obtain ⟨v₁, rv₁, same6⟩ := kept v₀ rv₀
+      have h₀ := (at₀.inv.routed.addresses6_empty_iff rv₀ at₀.inv.six.held_assigned
+        (by have hlim := congrArg (·.1.2) at₀.places.1; dsimp only [tableLimits] at hlim; rw [hlim]; decide)).mpr unassigned
+      have h₁ := (at₁.inv.routed.addresses6_empty_iff rv₁ at₁.inv.six.held_assigned
+        (by have hlim := congrArg (·.1.2) at₁.places.1; dsimp only [tableLimits] at hlim; rw [hlim]; decide)).mp (same6.trans h₀)
+      exact (ipNativeEmptyRoutesCapRel_iff_of_lt_1280 hLt).mpr ⟨⟨rel', empty⟩, h₁⟩
     have other : match (generalizing := false) b with | .Address _ | .Parameters _ => False | _ => True := by
       cases b with
       | Parameters _ | Address _ =>
@@ -202,27 +212,27 @@ theorem ipNativeEmptyRoutesCapRel_arrive_full_range
       (fun _ => ipNativeLowMtuPacketObligation) |> fun hArr => by
         obtain ⟨a, s', hrun, hhands, hbody⟩ := hArr
         have hEmpty' : IpNativeEmptyRoutes s' := ip_arrive_keeps_empty_routes hrun hEmpty
-        have six := ip_arrive_keeps_six other hrun
+        have same6 := IpLayerTop.arrive_keeps_addresses6 StackDriven.ipMem_laws other hrun
         refine ⟨a, s', hrun, hhands, ?_⟩
         rcases hbody with ⟨es, hNotHeld, hAt, hOn, hHeld, hRef⟩ | ⟨rfl, hOwes, es, hCtrl, hEv', hAt, hOn⟩
         · left
-          refine ⟨es, fun hnh => cap (hNotHeld hnh) hEmpty' six, hAt, hOn,
+          refine ⟨es, fun hnh => cap (hNotHeld hnh) hEmpty' same6, hAt, hOn,
             fun hh => by
               obtain ⟨⟨s0, es0, hRel0, hEv0, hAt0, hOn0⟩, u, hH, hSome⟩ := hHeld hh
               refine ⟨⟨s0, es0, hRel0, cap hEv0 (hEmpty'.of_sameRouteLens (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel0)))
-                ((ip_release_keeps_six hRel0).trans six), hAt0, hOn0⟩, u, hH, fun x hx => ?_⟩
+                (same6.trans (fun _ _ _ h1 h2 => h2.trans h1) (IpLayerTop.release_keeps_addresses6 StackDriven.ipMem_laws hRel0)), hAt0, hOn0⟩, u, hH, fun x hx => ?_⟩
               obtain ⟨⟨s1, es1, hRel1, hEv1, hAt1, hOn1⟩, hRefH⟩ := hSome x hx
               refine ⟨⟨s1, es1, hRel1, cap hEv1 (hEmpty'.of_sameRouteLens (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel1)))
-                ((ip_release_keeps_six hRel1).trans six), hAt1, hOn1⟩, fun why hbu => ?_⟩
+                (same6.trans (fun _ _ _ h1 h2 => h2.trans h1) (IpLayerTop.release_keeps_addresses6 StackDriven.ipMem_laws hRel1)), hAt1, hOn1⟩, fun why hbu => ?_⟩
               obtain ⟨tag, hRT, s2, es2, hRel2, hEv2, hAt2, hOn2⟩ := hRefH why hbu
               exact ⟨tag, hRT, s2, es2, hRel2, cap hEv2 (hEmpty'.of_sameRouteLens (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel2)))
-                ((ip_release_keeps_six hRel2).trans six), hAt2, hOn2⟩,
+                (same6.trans (fun _ _ _ h1 h2 => h2.trans h1) (IpLayerTop.release_keeps_addresses6 StackDriven.ipMem_laws hRel2)), hAt2, hOn2⟩,
             fun u hu why hbu => ?_⟩
           obtain ⟨s'', es', hrf, hEv'', hAt', hOn'⟩ := hRef u hu why hbu
           exact ⟨s'', es', hrf, cap hEv'' (hEmpty'.of_sameRouteLens (SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws hrf)))
-            ((ip_refused_keeps_six hrf).trans six), hAt', hOn'⟩
+            (same6.trans (fun _ _ _ h1 h2 => h2.trans h1) (IpLayerTop.refused_keeps_addresses6 StackDriven.ipMem_laws hrf)), hAt', hOn'⟩
         · right
-          exact ⟨rfl, hOwes, es, hCtrl, cap hEv' hEmpty' six, hAt, hOn⟩
+          exact ⟨rfl, hOwes, es, hCtrl, cap hEv' hEmpty' same6, hAt, hOn⟩
 
 /-- Complete full-range (`68..65535`) `IpAdmittedClockSpec` for
 `IpNativeEmptyRoutesCapRel` over the unchanged `ipNativeEvolvedRfc`, carrying
