@@ -114,7 +114,8 @@ theorem TcpRowsFrame.polled {after : sockets.SocketSet TM UM TE B G C O UE U P R
     (moved : TcpTablePolled tcp udp reads one after) (holds : Q one) : Q after.tcp := by
   cases moved with
   | polled kept => exact frame.phase (kept.numbers laws) kept.entries holds
-  | swept kept sweep =>
+  | swept kept sweep same_ =>
+    rw [same_]
     have holds := frame.phase (kept.numbers laws) kept.entries holds
     rcases finish_egress_poll_tcp tcpEntries sweep with ⟨host, entries⟩ | ⟨_, host, entries, _, settle⟩
     · exact frame.phase (.of_rows (congrArg _ host)) entries holds

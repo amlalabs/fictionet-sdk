@@ -59,9 +59,9 @@ def TcpSlotPolled (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemo
 
 theorem TcpRoomStands.over_by_polled {laws : TcpStorageLaws TcpMem} (law : SliceLawful EntriesRef EntriesMut)
     {loan : TcpRoomLoan} {before after : TcpSocks} (stands : TcpRoomStands tcp laws loan before)
-    (polled : TcpSlotPolled tcp udp loan.slot before after) : TcpRoomOver tcp loan after :=
-  let ⟨_, _, _, _, marks, ran, rfl⟩ := polled
-  stands.over_by_finish law marks ran
+    (polled : TcpSlotPolled tcp udp loan.slot before after) : TcpRoomOver tcp loan after := by
+  obtain ⟨_, _, _, _, marks, ran, rfl⟩ := polled
+  exact stands.over_by_finish law marks ran
 
 /-- After a finished poll the room at the place is older than the poll count. -/
 theorem TcpSlotPolled.old (law : SliceLawful EntriesRef EntriesMut) {slot : Usize} {before after : TcpSocks}
