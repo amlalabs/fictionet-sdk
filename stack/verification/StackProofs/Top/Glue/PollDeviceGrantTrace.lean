@@ -448,34 +448,14 @@ private theorem blocking_tx_grant_trace
     obtain ⟨tail, observed⟩ := transport turns
     exact ⟨first ++ tail, lower.append observed⟩
 
-private theorem resume_tx_grant_trace
-    {start out : State} (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
-    ∃ frames, TxGrantTrace driver now start.dev frames out.dev := by
-  induction run with
-  | @stop start finish ready changed pulled phase =>
-    exact blocking_tx_grant_trace (start := { start with sockets := ready })
-      (egress_phase_to_run (start := { start with sockets := ready }) phase)
-  | @again start mid finish ready changed pulled phase _ ih =>
-    obtain ⟨first, observed⟩ := blocking_tx_grant_trace
-      (egress_phase_to_run (start := { start with sockets := ready }) phase)
-    obtain ⟨rest, tail⟩ := ih
-    exact ⟨first ++ rest, observed.append tail⟩
-
 /-- Every completed `EgressLoopRun` exposes its exact `TxGrantTrace` with zero
 `ExactTxGrant` premise. -/
 theorem egress_loop_tx_grant_trace
     {start out : State} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
-    ∃ frames, TxGrantTrace driver now start.dev frames out.dev := by
-  obtain ⟨_, _, resume, _, blocking, tail⟩ := run
-  obtain ⟨first, observed⟩ := blocking_tx_grant_trace blocking
-  cases resume with
-  | false =>
-    cases tail
-    exact ⟨first, observed⟩
-  | true =>
-    obtain ⟨rest, resumed⟩ := resume_tx_grant_trace tail
-    exact ⟨first ++ rest, observed.append resumed⟩
+    ∃ frames, TxGrantTrace driver now start.dev frames out.dev :=
+  run.keeps (Rel := fun a b => ∃ frames, TxGrantTrace driver now a.dev frames b.dev)
+    (fun ⟨_, first⟩ ⟨_, rest⟩ => ⟨_, first.append rest⟩) (fun _ => ⟨_, .nil _⟩) blocking_tx_grant_trace
 
 /-- Every returned public `InterfaceOf.poll` exposes its complete ordered RX
 and used-extent TX device traces with zero `ExactTxGrant` premise. -/

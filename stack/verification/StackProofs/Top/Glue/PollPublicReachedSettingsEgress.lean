@@ -210,30 +210,14 @@ private theorem until_blocked_entries {isIp udpEmpty tcpIdle : Bool} {start out 
   | full _ => exact ⟨rfl, rfl, rfl⟩
   | ready _ turns => have kept := rounds turns; exact ⟨kept.entries, kept.receive, kept.send⟩
 
-private theorem pulled_entries {s : State} {ready : Socks} (run : udpPulled udp s = ok ready) :
-    TcpEntriesSame ready.tcp s.sockets.tcp := by
-  obtain ⟨_, _, _, _, _, rfl⟩ := udpPulled_ran run
-  exact ⟨rfl, rfl, rfl⟩
-
-/-- The whole egress loop leaves the TCP entries and the told buffer sizes. -/
-theorem egress_loop_tcp_entries {isIp udpEmpty : Bool} {start out : State} {before changed : Bool}
-    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
-    TcpEntriesSame out.sockets.tcp start.sockets.tcp := by
-  obtain ⟨tcpIdle, mid, resume, _, blocking, tail⟩ := run
-  have again {a b : State} (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle a b) :
-      TcpEntriesSame b.sockets.tcp a.sockets.tcp := by
-    induction run with
-    | @stop st _ ready _ pulled phase =>
-      exact (until_blocked_entries (egress_phase_to_run (start := { st with sockets := ready }) phase)).trans
-        (pulled_entries pulled)
-    | @again st _ _ ready _ pulled phase _ ih =>
-      exact ih.trans ((until_blocked_entries
-        (egress_phase_to_run (start := { st with sockets := ready }) phase)).trans (pulled_entries pulled))
-  cases resume with
-  | false => cases tail; exact until_blocked_entries blocking
-  | true => exact (again tail).trans (until_blocked_entries blocking)
-
 namespace TcpPollFrame
+
+/-- The whole egress loop: a phase leaves the entries, and a pull phase is the frame's own. -/
+theorem egress_loop (frame : TcpPollFrame tcp I) {isIp udpEmpty : Bool} {start out : State} {before changed : Bool}
+    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) (held : I start.sockets.tcp) :
+    I out.sockets.tcp :=
+  run.keeps (Rel := fun a b => I a.sockets.tcp → I b.sockets.tcp) (fun first rest held => rest (first held))
+    (fun pulled => frame.phase.pull_phase pulled) (fun ran held => frame.same held (until_blocked_entries ran)) held
 
 private theorem settle_pending (frame : TcpPollFrame tcp I) {a b : sockets.tcp.TcpSockets TM TE B G C O} {told : Bool}
     (run : sockets.tcp.TcpSockets.settle_pending tcp a = ok (told, b)) (start : I a) : I b := by
@@ -263,8 +247,5 @@ theorem finish_egress_poll (frame : TcpPollFrame tcp I) {ss after : Socks} {swep
   · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact frame.same start ⟨rfl, rfl, rfl⟩
 
 end TcpPollFrame
-
-#print axioms egress_loop_tcp_entries
-#print axioms TcpPollFrame.finish_egress_poll
 
 end StackGlue.Poll

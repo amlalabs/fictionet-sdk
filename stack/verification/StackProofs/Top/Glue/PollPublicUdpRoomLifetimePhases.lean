@@ -156,29 +156,11 @@ private theorem until_blocked_aged {isIp udpEmpty tcpIdle : Bool} (storage : Udp
     have whole := rounds turns
     exact whole
 
-private theorem pulled_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {s : State} {ready : Socks}
-    (run : udpPulled udp s = ok ready) : UdpTableAged udp s.sockets.udp ready.udp := by
-  obtain ⟨_, _, _, _, pulled, rfl⟩ := udpPulled_ran run
-  exact udpPullAll_aged storage entriesLaw pulled
-
 /-- The whole egress loop, resumed as often as it asks. -/
 theorem udpEgressLoop_aged {isIp udpEmpty : Bool} (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {start out : State}
     {before changed : Bool} (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
-    UdpTableAged udp start.sockets.udp out.sockets.udp := by
-  obtain ⟨tcpIdle, mid, resume, _, blocking, tail⟩ := run
-  have first := until_blocked_aged storage entriesLaw blocking
-  have resumed : ∀ {a b : State}, ResumeRun driver now tcp udp isIp udpEmpty tcpIdle a b →
-      UdpTableAged udp a.sockets.udp b.sockets.udp := by
-    intro a b run
-    induction run with
-    | @stop st _ ready _ pulled phase =>
-      exact (pulled_aged storage entriesLaw pulled).trans
-        (until_blocked_aged storage entriesLaw (egress_phase_to_run (start := { st with sockets := ready }) phase))
-    | @again st _ _ ready _ pulled phase _ ih =>
-      exact ((pulled_aged storage entriesLaw pulled).trans
-        (until_blocked_aged storage entriesLaw (egress_phase_to_run (start := { st with sockets := ready }) phase))).trans ih
-  cases resume with
-  | false => cases tail; exact first
-  | true => exact first.trans (resumed tail)
+    UdpTableAged udp start.sockets.udp out.sockets.udp :=
+  run.keeps (Rel := fun a b => UdpTableAged udp a.sockets.udp b.sockets.udp) .trans
+    (udpPullPhase_aged storage entriesLaw) (until_blocked_aged storage entriesLaw)
 
 end StackGlue.Poll

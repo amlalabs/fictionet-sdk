@@ -48,6 +48,16 @@ theorem ResumeRun.keeps {Rel : State → State → Prop} (trans : ∀ {a b c}, R
   | stop pulled ran => exact trans (pull pulled) (phase ran)
   | again pulled ran _ rest => exact trans (trans (pull pulled) (phase ran)) rest
 
+/-- The same rounds with another driver, over which every phase runs alike. -/
+theorem ResumeRun.onDriver {other : device.Device D}
+    (phase : ∀ {a b : State} {changed resume}, UntilBlockedRun driver now tcp udp isIp false false a true b changed resume →
+      UntilBlockedRun other now tcp udp isIp false false a true b changed resume)
+    {start finish : State} (run : ResumeRun driver now tcp udp isIp start finish) :
+    ResumeRun other now tcp udp isIp start finish := by
+  induction run with
+  | stop pulled ran => exact .stop pulled (phase ran)
+  | again pulled ran _ rest => exact .again pulled (phase ran) rest
+
 /-- A finite sequence of resume rounds gives the exact translated result. -/
 theorem resume_egress_of_run {start finish : State} (run : ResumeRun driver now tcp udp isIp start finish) :
     iface.egress.InterfaceOf.resume_egress_loop isIp driver tcp udp

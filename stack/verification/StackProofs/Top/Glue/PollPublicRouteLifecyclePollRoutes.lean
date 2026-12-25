@@ -175,28 +175,10 @@ theorem egress_loop_keeps_installed_routes {isIp udpEmpty : Bool}
     | ready lower turns =>
       obtain ⟨hr2, hcx2, hch2⟩ := hUntil turns
       exact ⟨(lower_drain_keeps_installed_routes lower).trans hr2, hcx2, hch2⟩
-  have hResume : ∀ {tcpIdle : Bool} {s0 out0 : State},
-      ResumeRun driver now tcp udp isIp udpEmpty tcpIdle s0 out0 →
-      SameSettled s0.ifaceState.stack.ip out0.ifaceState.stack.ip ∧
-        out0.ifaceState.cx = s0.ifaceState.cx ∧ out0.ifaceState.changed = s0.ifaceState.changed := by
-    intro tcpIdle s0 out0 hres
-    induction hres with
-    | @stop st _ ready _ _ phase =>
-      have h := hPhase (egress_phase_to_run (start := { st with sockets := ready }) phase)
-      exact h
-    | @again st _ _ ready _ _ phase _ ih =>
-      obtain ⟨hr1, hcx1, hch1⟩ := hPhase (egress_phase_to_run (start := { st with sockets := ready }) phase)
-      exact ⟨hr1.trans ih.1, ih.2.1.trans hcx1, ih.2.2.trans hch1⟩
-  obtain ⟨tcpIdle, mid, resume, _, phase, finish⟩ := run
-  obtain ⟨hr1, hcx1, hch1⟩ := hPhase phase
-  cases resume with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at finish
-    rw [finish]; exact ⟨hr1, hcx1, hch1⟩
-  | true =>
-    simp only [↓reduceIte] at finish
-    obtain ⟨hr2, hcx2, hch2⟩ := hResume finish
-    exact ⟨hr1.trans hr2, hcx2.trans hcx1, hch2.trans hch1⟩
+  exact run.keeps (Rel := fun a b : State => SameSettled a.ifaceState.stack.ip b.ifaceState.stack.ip ∧
+      b.ifaceState.cx = a.ifaceState.cx ∧ b.ifaceState.changed = a.ifaceState.changed)
+    (fun first rest => ⟨first.1.trans rest.1, rest.2.1.trans first.2.1, rest.2.2.trans first.2.2⟩)
+    (pull_phase_keeps_installed_routes tcp udp) hPhase
 
 /-- Every completed public `InterfaceOf.poll` starting from `changed = false`
 preserves all installed IPv4/IPv6 static routes, route-table limits, interface

@@ -219,21 +219,10 @@ private theorem until_blocked_kept {isIp udpEmpty tcpIdle : Bool} {s out : State
 theorem egress_loop_keeps_marks {isIp udpEmpty : Bool} {s out : State} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty s out before changed) :
     SocketMarksKept s.sockets out.sockets ∧ (before = true → changed = true) := by
-  obtain ⟨_, _, resume, _, phase, rest⟩ := run
-  have one := until_blocked_kept phase
-  refine ⟨?_, one.bit⟩
-  cases resume with
-  | false => rw [rest]; exact one.marks
-  | true =>
-    refine one.marks.trans ?_
-    clear one phase
-    induction rest with
-    | @stop start _ ready _ pulled phase =>
-      exact (pulled_kept pulled).trans
-        (until_blocked_kept (egress_phase_to_run (start := { start with sockets := ready }) phase)).marks
-    | @again start _ _ ready _ pulled phase _ ih =>
-      exact ((pulled_kept pulled).trans
-        (until_blocked_kept (egress_phase_to_run (start := { start with sockets := ready }) phase)).marks).trans ih
+  refine ⟨run.keeps (Rel := fun a b => SocketMarksKept a.sockets b.sockets) .trans (fun pulled => (pull_phase_marks pulled).1)
+    (fun ran => (until_blocked_kept ran).marks), ?_⟩
+  obtain ⟨_, _, _, _, phase, _⟩ := run
+  exact (until_blocked_kept phase).bit
 
 /-- What the loop did to the sockets when it says nothing changed: the drain of the lower
 layers stopped it, or no transport had output, or one turn sent nothing and was not told to

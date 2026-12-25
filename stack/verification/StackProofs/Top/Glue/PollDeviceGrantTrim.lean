@@ -561,20 +561,6 @@ private theorem until_blocked_trimmed_of_native {isIp udpEmpty tcpIdle : Bool}
       | next ran _ ih => exact .next (egress_round_trimmed_of_native ran) ih
     exact .ready (lower_drain_trimmed_of_native lower) (hTurns turns)
 
-private theorem resume_trimmed_of_native {isIp udpEmpty tcpIdle : Bool}
-    {driver : device.Device D} {now : time.Instant}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-    (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
-    ResumeRun (trimmedDriver driver) now tcp udp isIp udpEmpty tcpIdle start out := by
-  induction run with
-  | @stop start finish ready changed pulled phase =>
-    exact .stop pulled (egress_phase_of_run (until_blocked_trimmed_of_native
-      (egress_phase_to_run (start := { start with sockets := ready }) phase)))
-  | @again start mid finish ready changed pulled phase _ ih =>
-    exact .again pulled (egress_phase_of_run (until_blocked_trimmed_of_native
-      (egress_phase_to_run (start := { start with sockets := ready }) phase))) ih
-
 /-- Every successful `EgressLoopRun` on `driver` is an `EgressLoopRun` on `trimmedDriver driver`. -/
 theorem egress_loop_trimmed_of_native {isIp udpEmpty : Bool}
     {driver : device.Device D} {now : time.Instant}
@@ -584,7 +570,7 @@ theorem egress_loop_trimmed_of_native {isIp udpEmpty : Bool}
     EgressLoopRun (trimmedDriver driver) now tcp udp isIp udpEmpty start out before changed := by
   obtain ⟨tcpIdle, mid, resume, hChoice, hBlock, hTail⟩ := run
   refine ⟨tcpIdle, mid, resume, hChoice, until_blocked_trimmed_of_native hBlock, ?_⟩
-  cases resume <;> [exact hTail; exact resume_trimmed_of_native hTail]
+  cases resume <;> [exact hTail; exact ResumeRun.onDriver until_blocked_trimmed_of_native hTail]
 
 /-- Every successful public `InterfaceOf.poll` on `driver` returns the exact
 same answer and full output state on `trimmedDriver driver`. -/
