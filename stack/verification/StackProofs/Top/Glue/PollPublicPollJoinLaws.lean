@@ -2,7 +2,6 @@ import StackProofs.Top.Glue.PollPublicPollJoinStackClock
 import StackProofs.Top.Glue.PollPublicPollJoinStackAcquiring
 import StackProofs.Top.Glue.PollPublicPollJoinStackDrain
 import StackProofs.Top.Glue.PollPublicPollJoinStackLower
-import StackProofs.Top.Glue.PollPublicPollJoinStackMaintenanceLaw
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesLaw
 import StackProofs.Top.Glue.PollPublicPollJoinRxFrame
 import StackProofs.Top.Glue.PollPublicPollJoinPullPhase
@@ -38,7 +37,6 @@ theorem public_poll_step_laws (p : PublicProfile) : PublicPollStepLaws p where
   udpPull := public_udp_pull_law p
   sweep := public_sweep_law p
   finishPoll := public_finish_poll_law p
-  maintenance := public_maintenance_law p
 
 #print axioms public_poll_step_laws
 

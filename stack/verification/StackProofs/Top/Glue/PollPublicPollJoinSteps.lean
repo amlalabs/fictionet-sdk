@@ -140,32 +140,11 @@ def PublicFinishPollLaw : Prop := ∀ {before : p.State} {tick : U64} {swept : B
   tick = before.ifaceState.stack.last_now →
     PublicSyncedStep p PublicBookStill before (before.withSockets next) (swept = true)
 
-/-- The stack's timers alone: what Link hands up goes to no transport. The call ends at the clock it moved
-the stack to. -/
-def PublicMaintenanceLaw : Prop := ∀ {before : p.State} {timestamp : time.Instant} {next : p.Iface}
-  {nextSockets : p.Sockets},
-  iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets = ok (next, nextSockets) →
-    PublicQuietStep p PublicNoneSent before ((before.withIface next).withSockets nextSockets) next.stack.last_now
-
-theorem PublicQuietStep.sent {p : PublicProfile} {a b : p.State} {T : U64}
-    (step : PublicQuietStep p PublicBookStill a b T) :
-    PublicQuietStep p PublicNoneSent a b T := fun m at_ =>
-  let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, still⟩ := step m at_
-  ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, still.sent⟩
-
 theorem PublicSyncedStep.sent {p : PublicProfile} {a b : p.State} (step : PublicSyncedStep p PublicBookStill a b) :
     PublicSyncedStep p PublicNoneSent a b := fun m at_ synced =>
   let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, done, still⟩ := step m at_
     synced
   ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, done, still.sent⟩
-
-/-- The clock a quiet step was at is the stack's where it returned. -/
-theorem PublicQuietStep.atEnd {p : PublicProfile} {kept : PublicModel p → PublicModel p → Prop} {a b : p.State}
-    {T : U64}
-    (step : PublicQuietStep p kept a b T) : PublicQuietStep p kept a b b.ifaceState.stack.last_now := fun m at_ =>
-  let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, still⟩ := step m at_
-  ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed.atEnd,
-    there, still⟩
 
 /-- Two quiet steps, one after the other. -/
 theorem PublicQuietStep.then {p : PublicProfile} {kept : PublicModel p → PublicModel p → Prop}
@@ -220,6 +199,5 @@ structure PublicPollStepLaws : Prop where
   udpPull : PublicUdpPullLaw p
   sweep : PublicSweepLaw p
   finishPoll : PublicFinishPollLaw p
-  maintenance : PublicMaintenanceLaw p
 
 end StackGlue.Poll

@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollReturnsConfigure
 import StackProofs.Top.Glue.PollReturnsDrawPort
 import StackProofs.Top.Glue.PollReturnsGroups
 import StackProofs.Top.Glue.PollReturnsInterface
-import StackProofs.Top.Glue.PollReturnsMaintenance
+import StackProofs.Top.Glue.PollReturnsPollMaintenance
 import StackProofs.Top.Glue.PollReturnsNeighbour
 import StackProofs.Top.Glue.PollReturnsSyncSockets
 import StackProofs.Top.Glue.PollReturnsTcpAdd

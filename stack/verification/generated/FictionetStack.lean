@@ -250,11 +250,6 @@ public import FictionetStack.Groups.iface_InterfaceOf_set_routes
 public import FictionetStack.Groups.iface_InterfaceOf_ip_addrs
 public import FictionetStack.Groups.iface_InterfaceOf_routes
 public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
-public import FictionetStack.Groups.NoTransports
-public import FictionetStack.Groups.Upper_pull_default
-public import FictionetStack.Groups.Upper_too_big_taken_default
-public import FictionetStack.Groups.Upper_failed_v6_default
-public import FictionetStack.Groups.Upper_unblocked_default
 public import FictionetStack.Groups.iface_InterfaceOf_poll_maintenance
 public import FictionetStack.Groups.iface_InterfaceOf_finish_frame_cycle
 public import FictionetStack.Groups.iface_InterfaceOf_acquisition_poll
@@ -297,6 +292,10 @@ public import FictionetStack.Groups.Stack_has_group6
 public import FictionetStack.Groups.Stack_udp_max_sizes
 public import FictionetStack.Groups.Stack_poll_maintenance
 public import FictionetStack.Groups.Stack_poll_delay_ms
+public import FictionetStack.Groups.Upper_unblocked_default
+public import FictionetStack.Groups.Upper_failed_v6_default
+public import FictionetStack.Groups.Upper_too_big_taken_default
+public import FictionetStack.Groups.Upper_pull_default
 public import FictionetStack.Groups.sockets_layout_SocketConfig
 public import FictionetStack.Groups.sockets_layout_SocketConfig_Insts_CoreCmpPartialEqSocketConfig_eq
 public import FictionetStack.Groups.sockets_layout_SocketConfig_Insts_CoreCmpEq_assert_fields_are_eq

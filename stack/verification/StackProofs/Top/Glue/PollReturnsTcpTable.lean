@@ -203,9 +203,7 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
   | permitBootstrap _ _ _ _ ran => rw [permit_ipv4_bootstrap_tcp ran]; exact ready
   | endBootstrap _ _ _ _ ran => rw [end_ipv4_bootstrap_tcp ran]; exact ready
   | pollMaintenance _ _ _ ran =>
-    obtain ⟨_, _, _, _, _, _, told⟩ := public_maintenance_iff.1 ran
-    exact (sync_sockets_polled (before := (before.withIface _).withSockets (clockedSockets before.sockets _)) told).from_start.ready
-      rows entries reached.tcp_host_sound ready
+    exact (reached.poll_maintenance_polled ran).from_start.ready rows entries reached.tcp_host_sound ready
   | _ => exact ready
 
 /-- `remove_udp` leaves the TCP table. -/
@@ -302,9 +300,8 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
   | permitBootstrap _ _ _ _ ran => rw [permit_ipv4_bootstrap_tcp ran]; exact numbered
   | endBootstrap _ _ _ _ ran => rw [end_ipv4_bootstrap_tcp ran]; exact numbered
   | pollMaintenance _ _ _ ran =>
-    obtain ⟨_, _, _, _, _, _, told⟩ := public_maintenance_iff.1 ran
-    exact (sync_sockets_polled (before := (before.withIface _).withSockets (clockedSockets before.sockets _)) told).from_start.rows_numbered
-      entries p.storage.tcpLayer numbered (frame.polled.phase.sync_sockets told start)
+    exact (reached.poll_maintenance_polled ran).from_start.rows_numbered entries p.storage.tcpLayer numbered
+      (frame.polled.phase.poll_maintenance ran start)
   | _ => exact numbered
 
 /-- Every public call keeps the table. -/

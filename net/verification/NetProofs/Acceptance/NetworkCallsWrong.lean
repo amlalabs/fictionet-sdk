@@ -426,7 +426,10 @@ theorem crowds_refuted : ¬ NetworkCallsMeet crowds := by
 /-- The clock of the TCP sockets shows that the interface was not asked to catch up. -/
 theorem late_refuted : ¬ NetworkCallsMeet late := by
   intro meets
-  obtain ⟨iface0, ss, _, ⟨e⟩⟩ := some_exchange
+  obtain ⟨iface0, ss, start, ⟨e⟩⟩ := some_exchange
+  obtain ⟨_, _, first⟩ := public_net_constructed_reached start
+  obtain ⟨_, reached, _⟩ := (PublicTrace.cons (.setIpAddrs bareIpLoopbackCidrs true e.iface1 e.setIpAddrs)
+    (.nil _)).tablesKept first (start.tablesKept first)
   let octets : Std.Array U8 4#usize := Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] (by decide)
   let mine : Slice IpCidr := Slice.from [{ address := .Ipv4 { octets }, prefix_len := 32#u8 }] (by scalar_tac)
   have given : (givenCidrs mine) = bareIpLoopbackCidrs := by
@@ -442,7 +445,9 @@ theorem late_refuted : ¬ NetworkCallsMeet late := by
       Std.bind_ok] at run
     obtain ⟨⟨core, sockets⟩, ran, told⟩ := Library.bind_ok_inv run.symm
     have same := (Prod.mk.inj (Result.ok_injective told)).2
-    have clock := poll_maintenance_sets_tcp_clock (p := Lo) (before := ⟨e.iface1, ⟨[], none⟩, n.sockets⟩) ran
+    rw [show iface.InterfaceOf.poll_maintenance Lo.tcp Lo.udp e.iface1 _ n.sockets =
+      iface.InterfaceOf.poll_maintenance Lo.tcp Lo.udp e.iface1 _ ss by simp only [poll_maintenance_eq]; rfl] at ran
+    have clock := reached.poll_maintenance_sets_tcp_clock ran
     have core_ : core = e.iface1 := congrArg (fun n : NetOf Lo => n.iface.core) same
     have sockets_ : sockets = n.sockets := congrArg (fun n : NetOf Lo => n.sockets) same
     rw [core_, sockets_] at clock

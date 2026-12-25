@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
+import StackProofs.Top.Glue.PollPublicPollEquations
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePhases
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeReceive
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
@@ -56,13 +56,14 @@ theorem public_sync_udp_aged (storage : UdpStorageLaws (memOf udp))
   | false => cases Library.ok_inj ran; exact .refl _
   | true => exact udpSyncSlow_aged storage ran
 
-theorem public_poll_maintenance_udp_aged (storage : UdpStorageLaws (memOf udp))
+theorem public_poll_maintenance_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : iface.InterfaceOf R MB} {timestamp : time.Instant} {set set' : Socks}
     (ran : iface.InterfaceOf.poll_maintenance tcp udp before timestamp set = ok (after, set')) :
     UdpTableAged udp set.udp set'.udp := by
-  obtain ⟨_, _, _, _, _, _, told⟩ := public_maintenance_iff.mp ran
+  obtain ⟨_, _, _, _, _, -, -, told, pull⟩ := poll_maintenance_ran ran
   have synced := public_sync_udp_aged storage told
-  rwa [clockedSockets_udp] at synced
+  rw [clockedSockets_udp] at synced
+  exact synced.trans (udpPullPhase_aged storage entriesLaw pull)
 
 theorem public_poll_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}

@@ -24,7 +24,7 @@ def PublicCall.IpSteps {p : PublicProfile} {before after : p.State} (call : Publ
   | .poll timestamp _ _ _ => PollSteps p before timestamp steps
   | .pollEgress timestamp _ _ _ => PollEgressSteps p before timestamp steps
   | .pollIngressSingle timestamp _ _ _ => PollIngressSingleSteps p before timestamp steps
-  | .pollMaintenance timestamp _ _ _ => PollMaintenanceSteps p before.ifaceState timestamp steps
+  | .pollMaintenance timestamp _ _ _ => PollMaintenanceSteps p before.ifaceState before.sockets timestamp steps
   | .setIpAddrs cidrs answer .. =>
     (RefusedList before.ifaceState cidrs ∧ steps = []) ∨
     ∃ addrs v4 n4 v6 n6 routing, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs) ∧

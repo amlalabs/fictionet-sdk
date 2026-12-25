@@ -1,6 +1,5 @@
 import StackProofs.Effect.Sockets.SocketSetKept
 import StackProofs.Top.Glue.PollClosingSweep
-import StackProofs.Top.Glue.PollPublicMaintenanceFields
 import StackProofs.Top.Glue.PollReturnsTcpTablePolls
 
 /-! # After each of the four polls the TCP table's clock is the stack's
@@ -37,16 +36,15 @@ theorem PublicReached.poll_ingress_single_sets_tcp_clock (reached : PublicReache
     after.sockets.tcp.now = after.ifaceState.stack.last_now :=
   (reached.poll_ingress_single_polled ran).clock p.storage.tcpLayer.rows rfl
 
-/-- `poll_maintenance` needs no reached state. -/
-theorem poll_maintenance_sets_tcp_clock {next : p.Iface} {nextSockets : p.Sockets}
+theorem PublicReached.poll_maintenance_sets_tcp_clock (reached : PublicReached p before m) {next : p.Iface}
+    {nextSockets : p.Sockets}
     (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets =
-      ok (next, nextSockets)) : nextSockets.tcp.now = next.stack.last_now := by
-  obtain ⟨_, _, _, _, _, run, told⟩ := public_maintenance_iff.1 ran
-  exact ((StackEffect.Kept.sync_sockets_leaves (.refl _)).of_run told).clock.trans run.fields.2.2.2.1.symm
+      ok (next, nextSockets)) : nextSockets.tcp.now = next.stack.last_now :=
+  (reached.poll_maintenance_polled ran).clock p.storage.tcpLayer.rows rfl
 
 #print axioms PublicReached.poll_sets_tcp_clock
 #print axioms PublicReached.poll_egress_sets_tcp_clock
 #print axioms PublicReached.poll_ingress_single_sets_tcp_clock
-#print axioms poll_maintenance_sets_tcp_clock
+#print axioms PublicReached.poll_maintenance_sets_tcp_clock
 
 end StackGlue.Poll

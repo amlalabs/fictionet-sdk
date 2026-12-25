@@ -387,7 +387,7 @@ theorem NativeUdpRoomCall.effect (storage : UdpStorageLaws (memOf udp)) (entries
   | pollEgress timestamp answer ran => exact quiet (public_poll_egress_udp_aged storage entriesLaw ran).steady
   | pollIngress timestamp answer ran => exact quiet (public_poll_ingress_single_udp_aged storage entriesLaw ran).steady
   | sync ran rest => exact quiet (public_sync_udp_aged storage ran).steady
-  | maintenance timestamp ran rest => exact quiet (public_poll_maintenance_udp_aged storage ran).steady
+  | maintenance timestamp ran rest => exact quiet (public_poll_maintenance_udp_aged storage entriesLaw ran).steady
   | beside same_ => rw [same_]; exact quiet (.refl _)
 
 end StackGlue.Poll

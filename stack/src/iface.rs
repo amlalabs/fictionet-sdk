@@ -408,9 +408,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Runs bounded interface maintenance at `timestamp`: clamps time (the
     /// socket table's clock moves with it), applies pending route updates,
-    /// pulls what the link owes IP, and tells the sockets of a new
-    /// configuration, so that what waits is due now. The transports' own
-    /// records wait for the next poll that drains the sockets.
+    /// tells the sockets of a new configuration, and pulls what the layers
+    /// owe up, as a poll does before its frames.
     pub fn poll_maintenance<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
         timestamp: Instant,
@@ -420,8 +419,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         if self.changed {
             self.routes_due();
         }
-        let _ = self.stack.poll_maintenance_now(&mut crate::NoTransports);
         self.sync_sockets(socket_set);
+        let _ = self.pull_phase(socket_set);
     }
 
     /// Brings the interface and `sockets` to `timestamp`: runs maintenance,

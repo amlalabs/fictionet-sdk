@@ -123,14 +123,8 @@ theorem poll_maintenance_keeps_ip_property (keep : IpQuietKeeper P)
     {before after : iface.InterfaceOf R MB} {timestamp : time.Instant} {ss ss' : Socks}
     (run : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss'))
     (begun : BegunWith before timestamp P) : P after.stack.ip := by
-  rw [poll_maintenance_eq] at run
-  obtain ⟨⟨_, _⟩, advance, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  obtain ⟨_, routes, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _, _⟩, maintained, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  cases Library.ok_inj run
-  exact stack_poll_maintenance_now_keeps_ip_property keep _ maintained (begun advance routes)
+  obtain ⟨_, _, _, _, _, advance, routes, -, pull⟩ := poll_maintenance_ran run
+  exact (pull_phase_keeps_ip_property keep tcp udp pull).1 (begun advance routes)
 
 #print axioms poll_egress_keeps_ip_property
 #print axioms poll_maintenance_keeps_ip_property
