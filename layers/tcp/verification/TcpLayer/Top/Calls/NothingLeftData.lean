@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Data.Reclaim.Core.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Late.Clock
 import TcpLayer.Lemmas.Late.RowReading
+import TcpLayer.Lemmas.Late.SameStamps
 import TcpLayer.Lemmas.NothingLeft.PutOff
 import TcpLayer.Lemmas.NothingLeft.SameScale
 import TcpLayer.Lemmas.NothingLeft.SameTerms
@@ -29,7 +30,7 @@ def RuleLets (version : IpVersion) (inc : Inc Msg) (window : Nat) : Prop :=
     (sndState inc.agreed inc.proto).maxWnd ≤ 2 * min (queued inc.agreed (entries inc.log)) window
 
 /-- Why text that a rule lets go is still there and does not wait for the layer below. `s` is the host, `nm` the
-connection, `now` the time, and `d` the last log of the connection in the host's own reading `ds`. -/
+connection, `now` the time, and `d` its log in the reading that is judged. -/
 inductive TextLeft (s : Tcp M Bf Rn Rw Ow) (mem : memory.Memory M Bf Rn Rw Ow) (now nm : Nat)
     (d : Inc Msg) : Prop where
   /-- An ACK too old to bring a window acknowledged all up to the highest right edge the peer ever offered.
@@ -52,8 +53,9 @@ inductive TextLeft (s : Tcp M Bf Rn Rw Ow) (mem : memory.Memory M Bf Rn Rw Ow) (
 `NothingLeft.connections` (nothing in flight, sending not held off by `sendHeld`, one of the three rules),
 waits for the layer below, or keeps the text for a reason of `TextLeft`. Of an option that the peer's SYN has
 twice the reading takes the first value, as the host does (`took`; `option` gives the first).
-`NothingLeft.connections` is stronger: it has no such reasons. It is not proved, for the code keeps to the rules
-that `TextLeft` names, and the runs of `nothing_left_data.rs` reach every one of them. -/
+`NothingLeft.connections` excuses text by the log alone: `stampLimit` is its `AwaitsTick`, and its `EcnHeld` reads
+from the segments what `ecnHold` reads from the host's field. The runs of `nothing_left_data.rs` reach every reason of
+`TextLeft`. -/
 theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {now : U64}
     (none_ : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') {cs : Nat → List (Inc Msg)}
@@ -74,9 +76,7 @@ theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookie
     (rule : RuleLets net.version inc window) :
     (Tcp.waits_below mem s' = ok true ∧
       CallsEv.deferred ((tcpForm config key cookieKey deviceMtu).clock l now) nm ∈ project (l ++ es)) ∨
-    ∃ ds d, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-        (toHostLog (project (l ++ es))) ds (tcpCookieTags cookieKey) ∧ (ds nm).getLast? = some d ∧
-      TextLeft s' mem ((tcpForm config key cookieKey deviceMtu).clock l now) nm d := by
+    TextLeft s' mem ((tcpForm config key cookieKey deviceMtu).clock l now) nm inc := by
   rw [clock_of_rel rel]
   have opened : 0 < window := Nat.pos_of_ne_zero fun zero => free (.inl ⟨base, by rw [offered, zero]⟩)
   obtain ⟨-, _, inv, -⟩ := rel
@@ -88,10 +88,6 @@ theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookie
     TcpLayerLate.row_same_events inv'.toRel reads₀ rows reads named member live (holds_tcb live (.inl past)) first
       fun syn rest is => (took syn rest is).2
   have state := sndState_same_shift scale
-  suffices found : (Tcp.waits_below mem s' = ok true ∧
-      CallsEv.deferred (max s.clock.val (callTime now)) (slotRecordId i row) ∈ project (l ++ es)) ∨
-      TextLeft s' mem (max s.clock.val (callTime now)) (slotRecordId i row) inc₀ from
-    found.imp_right fun why => ⟨own, inc₀, reads₀, active.2.2.1, why⟩
   have acked : (sndState inc.agreed inc.proto).synAcked = true := ((Bool.and_eq_true _ _).mp open_).2
   obtain ⟨net₀, on₀, _, trace₀⟩ := (reads₀.1 _ named).2.2.2.2.2.2.2.2 inc₀ (List.mem_of_getLast? active.2.2.1)
   obtain ⟨net₁, on₁, _, trace⟩ := (reads.1 _ named).2.2.2.2.2.2.2.2 inc member
@@ -107,10 +103,12 @@ theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookie
     exact (Option.some.inj on₀).symm
   obtain ⟨syn, found⟩ := Option.isSome_iff_exists.mp ((Bool.and_eq_true _ _).mp open₀).1
   obtain ⟨rest, syns⟩ := List.head?_eq_some_iff.mp (TcpLayerPeerFirstSyn.peerSyns_head trace₀.events_ok found)
+  have ok₀ := TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed trace₀.valid_trace
   have ok : AgreedOk _ _ inc.proto inc.agreed := TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed trace.valid_trace
-  rw [← same] at ok idle offered took acked
-  have mss := same_sendMss (TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed trace₀.valid_trace) ok found
-    (rows.first_values _ named inc₀ (List.mem_of_getLast? active.2.2.1) syn found).1 fun m is => by
+  have values := rows.first_values _ named inc₀ (List.mem_of_getLast? active.2.2.1)
+  have events : ∀ pe ∈ withPrefix inc.proto, EventOk _ _ inc.agreed pe := trace.events_ok
+  rw [← same] at ok idle offered took acked events open_
+  have mss := same_sendMss ok₀ ok found (values syn found).1 fun m is => by
       obtain ⟨ms, all⟩ := List.head?_eq_some_iff.mp is
       rw [← first m ms, ← all]
       exact (took _ _ syns).1 (by rw [all]; exact List.cons_ne_nil _ _)
@@ -135,6 +133,9 @@ theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookie
       offered opened rule
     by_cases shut : WindowShut row.send
     · obtain ⟨_, highest, reached⟩ := edge shut
+      rw [state] at reached
+      rw [maxOfferedEdge_same_shift scale] at highest
+      rw [same] at highest reached
       exact .inr (.olderAck highest reached)
     rcases due.text_kept i row inc₀ active four past all some_ shut hold may with ready | full
     · exact .inl (owing_row_put_off inv.toRel none_ inv'.toRel.host_queue active.1 active.2.1 ready)
@@ -149,7 +150,8 @@ theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookie
         have := full.wakes
         have spent := tick_spent active.2.2.2 four notSyn full
           ((inv'.toRel.clock_inv.row_now_le i row active.1).trans (clock_le_of_none inv.toRel none_)) (by omega)
-        exact .inr (.stampLimit spent.1 spent.2)
+        exact .inr (.stampLimit (TcpLayerLate.stamps_in_every_reading events ok₀ ok active.2.2.2.our_syns_ws values
+          open_ spent.1) (same ▸ spent.2))
       · exact .inl (owing_row_put_off inv.toRel none_ inv'.toRel.host_queue active.1 active.2.1 (.inr put))
 
 end TcpTop
