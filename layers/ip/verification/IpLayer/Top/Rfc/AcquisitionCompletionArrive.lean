@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.AcquisitionCompletionSteps
 
 /-! Native IP arrival and held continuations with the extended call history. -/
@@ -27,13 +28,14 @@ private theorem readRefusal_not_setter (prior : List IpEv)
     | ProbeDue _ _ => simp [ipReading]
   | Refused _ => simp [ipReading]
 
-private theorem replay_held
+/-- What may follow a held arrival, with the unit answers of the setters in the history. -/
+theorem ipRelWithCompletion_replay_held
     {record : fictionet_interface_packets.ToIp (Slice U8)} {now : U64}
     (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct s l h)
-    (old : HeldThen (ipCompletionNativeLayer mem) (Whole.whole hosts ipChoices)
+    (old : HeldThen (ipCompletionNativeLayer mem) (Whole.wholeAnyIds4 hosts ipChoices)
       ipBackUp (IpRelHosts mem hosts c₀ e4 g4 g6 ct) held (l ++ events)
       (h.filterMap forgetIpUnitEvent ++ [.below record]) now) :
-    HeldThen (ipCompletionNativeLayer mem) (ipRfcWithCompletion hosts ipChoices)
+    HeldThen (ipCompletionNativeLayer mem) (ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices))
       ipBackUp (IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct) held (l ++ events)
       (h ++ [.below record]) now := by
   constructor
@@ -82,7 +84,7 @@ theorem ipRelWithCompletion_arrive
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8))
     (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct s l h) :
     let m := ipCompletionNativeLayer mem
-    let r := ipRfcWithCompletion hosts ipChoices
+    let r := ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)
     let Rel := IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct
     ∃ a next, m.arrive s now b = ok (a, next) ∧ Hands ipBack b a ∧
       ((∃ es, (a ≠ .Held → Rel next (l ++ es) (h ++ .below b :: answer a)) ∧
@@ -103,7 +105,7 @@ theorem ipRelWithCompletion_arrive
   rcases result with ⟨es, related, atTime, onTime, hold, refuse⟩ |
     ⟨done, owes, control, es, related, atTime, onTime⟩
   · left
-    refine ⟨es, ?_, ?_, ?_, fun isHeld => replay_held live (hold isHeld), ?_⟩
+    refine ⟨es, ?_, ?_, ?_, fun isHeld => ipRelWithCompletion_replay_held live (hold isHeld), ?_⟩
     · intro notHeld
       have extended := ipRelWithCompletion_replay live (related notHeld)
         (by cases a <;> simp [answer, tookAbove])

@@ -134,7 +134,7 @@ theorem end_slot_keeps_frame_and_head
           (h := { s.host with now := moved }) (entries := entries) (eff := eff) hHost
         exact ⟨⟨hFr.config, hFr.last4, hFr.last6, hFr.payload_max, hFr.routes4_len, hFr.routes6_len,
             hFr.last4_until, hFr.last6_until, hFr.want_wake, hFr.pmtu6, hFr.path_mtu_entries,
-            hFr.has_pmtu4, hFr.has_pmtu6, hFr.ident4_wake⟩,
+            hFr.has_pmtu4, hFr.has_pmtu6⟩,
           hNow, fun hFl hEnt hWf hHd =>
             hRest ⟨hFl.payloadFloor, hFl.payloadAdd, hFl.pmtu6Entries⟩ hEnt hWf hHd⟩
       | V6 =>
@@ -143,12 +143,12 @@ theorem end_slot_keeps_frame_and_head
           (h := { s.host with now := moved }) (entries := entries) (eff := eff) hHost
         exact ⟨⟨hFr.config, hFr.last4, hFr.last6, hFr.payload_max, hFr.routes4_len, hFr.routes6_len,
             hFr.last4_until, hFr.last6_until, hFr.want_wake, hFr.pmtu6, hFr.path_mtu_entries,
-            hFr.has_pmtu4, hFr.has_pmtu6, hFr.ident4_wake⟩,
+            hFr.has_pmtu4, hFr.has_pmtu6⟩,
           hNow, fun hFl hEnt hWf hHd =>
             hRest ⟨hFl.payloadFloor, hFl.payloadAdd, hFl.pmtu6Entries⟩ hEnt hWf hHd⟩
     · simp only [hCond, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hHost
       cases hHost
-      exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
+      exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
         fun _ _ hw hf => ⟨hw, hf⟩⟩
   exact ⟨hHostPost.1, by rw [hHostPost.2.1]; exact hMoved, rfl, rfl, hCnt, hAt4, hSlots, hEarl, hHostPost.2.2⟩
 

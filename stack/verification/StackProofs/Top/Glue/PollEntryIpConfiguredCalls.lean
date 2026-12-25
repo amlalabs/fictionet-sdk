@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredPathCalls
-import StackProofs.Top.Glue.PollIpWantClockFrame
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv
 import IpLayer.Top.Pads
 import IpLayer.Lemmas.Expire
 import StackProofs.Lemmas.HeadlineResolution
@@ -151,7 +151,7 @@ theorem ipEvolvedInv_wake_spec
   have hnil_iff : q.owed = [] ↔ s.host.icmp.len.val = 0 := by
     rw [← hlen]; exact List.length_eq_zero_iff.symm
   have hmin : q.owed = [] →
-      w.val = min (IpEffect.identificationWake s.host.ident4_wake) (min s.host.want_wake.val s.reasm.earliest.val) :=
+      w.val = min s.host.want_wake.val s.reasm.earliest.val :=
     fun h => hrun.quiet (hnil_iff.mp h)
   refine ⟨w, {
     wake_eq := hw_ok, effect := hrun
@@ -161,12 +161,11 @@ theorem ipEvolvedInv_wake_spec
       have hw0 : s.host.want_wake.val = 0 := by rw [h0]; rfl
       have := hrun.bounded; rw [hw0] at this; omega
     le_earliest := hrun.le_earliest, min_eq := hmin
-    earliest_eq := fun hnil hmax hidmax => by
+    earliest_eq := fun hnil hmax => by
       have hw := hmin hnil
       have h1 : s.host.want_wake.val = U64.max := by rw [hmax, hmax64]
-      have hid : IpEffect.identificationWake s.host.ident4_wake = U64.max := by rw [hidmax]; rfl
       have h2 : s.reasm.earliest.val ≤ U64.max := by scalar_tac
-      have hwe : w = s.reasm.earliest := UScalar.eq_of_val_eq (by rw [hw, h1, hid]; omega)
+      have hwe : w = s.reasm.earliest := UScalar.eq_of_val_eq (by rw [hw, h1]; omega)
       exact ⟨hwe, by rw [hwe]; exact hiff⟩
     max_idle := fun hnil hwmax => by
       have hw := hmin hnil; rw [hw] at hwmax
@@ -211,15 +210,10 @@ theorem ipEvolvedInv_want_of_header
     (hHeader : ∃ o, Host.header_for (StackEffect.Tx.ipMem R MB) s.host rq = ok o) :
     ∃ s', (StackDriven.Prepare.ipTakes R MB).LayerInst.want s now rq = ok s' ∧
       s'.host.now = s.host.now ∧ IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' q := by
-  obtain ⟨s', want, rfl | ⟨wake, deadline, bound, rfl⟩⟩ :=
-    ip_want_of_header (q := q)
-      now rq hinv.cfgEq hinv.nowBelowMax hinv.ident4Clock
-      hinv.ident4Deadline hinv.pmtu4 hHeader
-  · exact ⟨_, want, rfl, hinv⟩
-  · exact ⟨_, want, rfl, { hinv with
-      pmax := hinv.pmax.frame rfl rfl rfl
-      routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-      ident4Deadline := bound }⟩
+  obtain ⟨wake, want⟩ := want_of_header (StackEffect.Tx.ipMem R MB) now hHeader
+  exact ⟨_, want, rfl, { hinv with
+    pmax := hinv.pmax.frame rfl rfl rfl
+    routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩ }⟩
 
 /-- Complete `MeetsRfc.want` clause on `IpEvolvedRel` from `Host.header_for` totality. -/
 theorem ipEvolvedRel_want_spec

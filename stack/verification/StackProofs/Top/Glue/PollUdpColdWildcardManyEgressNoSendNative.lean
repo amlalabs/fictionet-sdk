@@ -68,28 +68,12 @@ theorem ip_ready_v4_next_hop {ip next : StackDriven.IpState R MB}
     (family : request.destination = .V4 destination)
     (ready : (StackDriven.Prepare.ipLayer R MB).header ip request = ok (.Now header, next)) :
     ∃ octets, header.requested.next_hop = .V4 octets := by
-  have tail : ∀ {source target : U32} {hop : Option U32} {address : Option addresses.Address},
+  have tail : ∀ {target : U32} {hop : Option U32} {address : Option addresses.Address},
       IpEffect.Address4 hop address →
-      fictionet_layer_ip.Host.header4 (StackEffect.Tx.ipMem R MB) ip.host request source target address =
+      fictionet_layer_ip.Host.header4 (StackEffect.Tx.ipMem R MB) ip.host request target address =
         ok (.Now header) → ∃ octets, header.requested.next_hop = .V4 octets := by
-    intro source target hop address made run
-    unfold fictionet_layer_ip.Host.header4 at run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨answer, toHop, run⟩ := Library.bind_ok_inv run
-    have same_ : answer = .Now header := by
-      cases answer with
-      | Later | Never _ => simp at run
-      | Now h =>
-        simp only [bind_ok, ↓reduceIte] at run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        split at run
-        · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          split at run
-          · cases Library.ok_inj run
-          · exact Library.ok_inj run
-        · exact Library.ok_inj run
-    subst same_
+    intro target hop address made run
+    obtain ⟨_, _, toHop⟩ := IpEffect.header4_run (StackEffect.Tx.ipMem R MB) run
     cases IpEffect.header_to_to_run toHop with
     | now _ _ _ =>
       cases made with

@@ -118,16 +118,16 @@ theorem tested_set_ip_addrs {s next : iface.InterfaceOf R MB} {answer : Bool} {c
       (by rw [held_value]; decide), stages.ip_idle idle, last, link.1, rfl⟩
 
 /-- A new interface over that device at time 0. -/
-theorem tested_interface (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem tested_interface (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) :
     ∃ s : iface.InterfaceOf 7172#usize 6000#usize,
-      iface.InterfaceOf.new 7172#usize 6000#usize testedDevice (some testedStation) sources ports () ⟨0#i64⟩ =
+      iface.InterfaceOf.new 7172#usize 6000#usize testedDevice (some testedStation) sources ports ipv4Ids () ⟨0#i64⟩ =
         ok (some s, ()) ∧
       s.stack.last_now = 0#u64 ∧ s.stack.link.medium = .Ethernet ∧ s.stack.link.device_mtu = 1500#u32 ∧
       s.cx.device_ip_mtu = 1500#u32 ∧ s.stack.link.nd.own_len = 0#usize ∧
       s.stack.link.receive_limit = core.num.Usize.MAX ∧ IpLayerTop.Idle s.stack.ip := by
-  obtain ⟨s, make, mtu⟩ := standard_ethernet_interface_constructor testedDevice () false testedStation sources ports
+  obtain ⟨s, make, mtu⟩ := standard_ethernet_interface_constructor testedDevice () false testedStation sources ports ipv4Ids
     ⟨0#i64⟩ rfl (by decide)
-  have made := iface_new_initial_facts testedDevice (some testedStation) sources ports _ _ _ s make
+  have made := iface_new_initial_facts testedDevice (some testedStation) sources ports ipv4Ids _ _ _ s make
   have zero : s.stack.last_now = 0#u64 := by
     have read := made.ifaceInvariants.clockMicros
     rw [made.nowEq] at read

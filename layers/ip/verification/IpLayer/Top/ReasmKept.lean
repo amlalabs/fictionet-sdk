@@ -38,7 +38,7 @@ theorem prepare_slots4 (laws : MemLaws mem) {out} (ran : Ip.Insts.Fictionet_core
   revert here
   walk ran out
   refine answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun _ _ =>
-    answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun expired expire => ?_
+    answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun expired expire => ?_
   have expires : SlotOf mem expired.reasm.slots i .V4 → SlotOf mem ip.reasm.slots i .V4 := by
     walk expire expired
     answer_steps

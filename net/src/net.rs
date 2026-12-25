@@ -118,7 +118,7 @@
 //! client finished, with a client on the same network to talk to it.
 //!
 //! ```
-//! use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+//! use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::time::Instant;
 //! use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
@@ -132,6 +132,7 @@
 //!         IsnKey::new([1; 32]),
 //!         PortSource::new([2; 32]),
 //!         LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//!         Ipv4IdKey::new([6; 32]),
 //!     );
 //!     // The listener, one connection, and the client: three rows.
 //!     let mut net = Net::builder(config).tcp(3, 4096, 4096).build(&mut device, Instant::ZERO)?;
@@ -208,7 +209,7 @@
 //!
 //! ```compile_fail,E0382
 //! # use fictionet_net::{Net, Config};
-//! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::{HardwareAddress, IpAddress, IpEndpoint};
@@ -218,6 +219,7 @@
 //! #     IsnKey::new([1; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//! #     Ipv4IdKey::new([6; 32]),
 //! # );
 //! # let mut net = Net::builder(config).tcp(1, 2048, 2048).build(&mut device, Instant::ZERO).unwrap();
 //! let s = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80), 0).unwrap();
@@ -229,7 +231,7 @@
 //!
 //! ```compile_fail,E0308
 //! # use fictionet_net::{Net, Config};
-//! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -239,6 +241,7 @@
 //! #     IsnKey::new([1; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//! #     Ipv4IdKey::new([6; 32]),
 //! # );
 //! # let mut net = Net::builder(config).tcp(1, 2048, 2048).build(&mut device, Instant::ZERO).unwrap();
 //! let l = net.listen(80).unwrap();
@@ -249,7 +252,7 @@
 //!
 //! ```compile_fail,E0308
 //! # use fictionet_net::{Net, Config};
-//! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -259,6 +262,7 @@
 //! #     IsnKey::new([1; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//! #     Ipv4IdKey::new([6; 32]),
 //! # ).udp_ports(UdpPortSource::new([5; 32]));
 //! # let mut net = Net::builder(config).udp(1, 2, 2048).build(&mut device, Instant::ZERO).unwrap();
 //! let u = net.bind_udp(68).unwrap();
@@ -269,7 +273,7 @@
 //!
 //! ```compile_fail,E0599
 //! # use fictionet_net::{Net, Config};
-//! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::{HardwareAddress, IpAddress, IpEndpoint};
@@ -279,6 +283,7 @@
 //! #     IsnKey::new([1; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//! #     Ipv4IdKey::new([6; 32]),
 //! # );
 //! # let mut net = Net::builder(config).tcp(1, 2048, 2048).build(&mut device, Instant::ZERO).unwrap();
 //! let s = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80), 0).unwrap();
@@ -289,7 +294,7 @@
 //!
 //! ```compile_fail,E0599
 //! # use fictionet_net::{Net, Config};
-//! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -299,6 +304,7 @@
 //! #     IsnKey::new([1; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//! #     Ipv4IdKey::new([6; 32]),
 //! # );
 //! # let mut net = Net::builder(config).tcp(1, 2048, 2048).build(&mut device, Instant::ZERO).unwrap();
 //! let l = net.listen(80).unwrap();
@@ -311,7 +317,7 @@
 //!
 //! ```compile_fail,E0502
 //! # use fictionet_net::{Net, Config};
-//! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::{HardwareAddress, IpAddress, IpEndpoint};
@@ -321,6 +327,7 @@
 //! #     IsnKey::new([1; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//! #     Ipv4IdKey::new([6; 32]),
 //! # );
 //! # let mut net = Net::builder(config).tcp(1, 2048, 2048).build(&mut device, Instant::ZERO).unwrap();
 //! let s = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80), 0).unwrap();
@@ -450,6 +457,7 @@ fn interface<D: Device + ?Sized, const R: usize, const MB: usize>(
         receive_limit: config.receive_limit,
         ports: config.ports,
         link_sources: config.link,
+        ipv4_ids: config.ipv4_ids,
     };
     Ok((InterfaceOf::new(config, device, now)?, keys))
 }

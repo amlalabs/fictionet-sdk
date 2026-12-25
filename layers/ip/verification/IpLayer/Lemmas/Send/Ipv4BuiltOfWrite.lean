@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.Queue.SlotPush
 import IpLayer.Lemmas.Reassemble.Drain
 import IpLayer.Lemmas.SpecFields.HostPaths
@@ -206,11 +207,13 @@ theorem hostOf_mdl_pos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 /-- The run `l` extended by `ext`, the host's own events at `t` or later, ends in `q'` with nothing owed,
 reassembled or held. -/
 private structure DrainedOwed (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (g4 : List U32) (g6 : List U128) (t : Nat) (l ext : List Whole.Ev) (q' : Whole.State) : Prop where
+    (g4 : List U32) (g6 : List U128) (Keep : List Whole.Ev → Whole.State → Prop)
+    (t : Nat) (l ext : List Whole.Ev) (q' : Whole.State) : Prop where
   runs : IpLayerRuns.Runs H ipChoices (l ++ ext) q'
-  on_time : Whole.OnTimeLog H ipChoices (Whole.whole H ipChoices).time (l ++ ext)
-  own : ∀ e ∈ ext, (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).Own e
-  time_ge : ∀ e ∈ ext, ∀ t', (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t' → t ≤ t'
+  keep : Keep (l ++ ext) q'
+  on_time : IpLayerRuns.OnTimeLog H ipChoices (l ++ ext)
+  own : ∀ e ∈ ext, (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).Own e
+  time_ge : ∀ e ∈ ext, ∀ t', (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t' → t ≤ t'
   owed_nil : q'.owed = []
   reasm_nil : q'.reasm = []
   held_none : q'.held = none
@@ -220,33 +223,33 @@ keeps the drained state's invariants. -/
 private structure OwedStep (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (redir : Option (U32 × U32 × U8 × U32)) (t : Nat) (f : StackBoundary.Frame)
     (rest : List StackBoundary.Frame) (q : Whole.State) (ev : Whole.Ev) (q1 : Whole.State) : Prop where
-  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev q1
+  step : Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices q ev q1
   event_eq : ev = .out t f ∨ ev = .outTooBig t f
   owed_eq : q1.owed = rest
   reasm_nil : q1.reasm = []
   held_none : q1.held = none
   paths_inv : PathsInv c redir q1.paths
-  sent4_unique : Ipv4IdentificationUniqueEach q1.sent4
 
 private theorem drain_owed (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) :
+    (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32))
+    (Keep : List Whole.Ev → Whole.State → Prop)
+    (keeps : DrainKeeps H (hostOf c e4 e6 g4 g6) ipChoices (OwedFrameOk c e4 e6 g4 g6 redir) Keep) :
     ∀ (fs : List StackBoundary.Frame) (t : Nat) (l : List Whole.Ev) (q : Whole.State),
       H.now q = hostOf c e4 e6 g4 g6 →
-      IpLayerRuns.Runs H ipChoices l q →
-      Whole.OnTimeLog H ipChoices (Whole.whole H ipChoices).time l →
+      IpLayerRuns.Runs H ipChoices l q → Keep l q →
+      IpLayerRuns.OnTimeLog H ipChoices l →
       q.owed = fs → q.reasm = [] → q.held = none → PathsInv c redir q.paths →
-      Ipv4IdentificationUniqueEach q.sent4 →
       (∀ f ∈ fs, OwedFrameOk c e4 e6 g4 g6 redir f) →
-      ∃ ext q', DrainedOwed H c e4 e6 g4 g6 t l ext q' := by
+      ∃ ext q', DrainedOwed H c e4 e6 g4 g6 Keep t l ext q' := by
   intro fs
   induction fs with
   | nil =>
-    intro t l q _ hrun hlog hnil hreasm hheld _ _ _
+    intro t l q _ hrun hkeep hlog hnil hreasm hheld _ _
     exact ⟨[], q,
-      { runs := by simpa using hrun, on_time := by simpa using hlog, own := (fun _ h => by cases h),
+      { runs := by simpa using hrun, keep := by simpa using hkeep, on_time := by simpa using hlog, own := (fun _ h => by cases h),
         time_ge := (fun _ h => by cases h), owed_nil := hnil, reasm_nil := hreasm, held_none := hheld }⟩
   | cons f rest ih =>
-    intro t l q hH hrun hlog hcons hreasm hheld hpaths hat hokfs
+    intro t l q hH hrun hkeep hlog hcons hreasm hheld hpaths hokfs
     obtain ⟨hflen, _, hfv4, hfhop⟩ := hokfs f List.mem_cons_self
     obtain ⟨hfh, paths', hcache, hpaths'⟩ := hfhop q.paths hpaths
     have hstep_ex : ∃ ev q1, OwedStep c e4 e6 g4 g6 redir t f rest q ev q1 := by
@@ -257,35 +260,36 @@ private theorem drain_owed (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 
             { q with owed := rest, paths := paths',
                      sent6 := q.sent6 ++ [(source6 f.bytes, destination6 f.bytes)] }
           refine ⟨.out t f, q1,
-              { step := Whole.StepOutFacts.step (rest := rest) (paths := paths')
+              { step := Whole.StepAnyIds4.of_step (Whole.StepOutFacts.step (rest := rest) (paths := paths')
                   { owed_head := hcons, fits_link := ?_, fits_path := ?_, first_hop := hfh, cache := hcache,
-                    next_state := (by simp [his6, q1]) },
+                    next_state := (by simp [his6, q1]) }),
                 event_eq := Or.inl rfl, owed_eq := rfl, reasm_nil := hreasm, held_none := hheld,
-                paths_inv := hpaths', sent4_unique := hat }⟩
+                paths_inv := hpaths' }⟩
           · simpa only [his6, ↓reduceIte] using Nat.le_trans hfit (Nat.min_le_left _ _)
           · simpa only [his6, ↓reduceIte] using Nat.le_trans hfit (Nat.min_le_right _ _)
         · -- RFC 8201 4: the frame outgrew its path; it is dropped.
           refine ⟨.outTooBig t f, { q with owed := rest },
-              { step := Whole.StepOutTooBigFacts.step (rest := rest)
-                  { owed_head := hcons, is_ipv6 := his6, too_big := (by omega), state_eq := rfl },
+              { step := Whole.StepAnyIds4.of_step (Whole.StepOutTooBigFacts.step (rest := rest)
+                  { owed_head := hcons, is_ipv6 := his6, too_big := (by omega), state_eq := rfl }),
                 event_eq := Or.inr rfl, owed_eq := rfl, reasm_nil := hreasm, held_none := hheld,
-                paths_inv := hpaths, sent4_unique := hat }⟩
+                paths_inv := hpaths }⟩
       · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
           Bool.eq_false_iff.mpr his6
         have hflen4 : f.bytes.length ≤ c.mtu.val := hflen
         obtain ⟨dg, hdg, hdf, hmf, hfo⟩ := (hfv4 his6_f).1
         have hdg_at : Ipv4Atomic dg := ⟨hdf, hmf, hfo⟩
         have huniq1 : Ipv4IdentificationUniqueEach
-            (q.sent4 ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)]) :=
-          hat.append_atomic t (hostOf_mdl_pos c e4 e6 g4 g6) hdg_at
+            ([] ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)]) :=
+          (Whole.uniqueEach_single _ _ _).2 (hostOf_mdl_pos c e4 e6 g4 g6)
         let q1 : Whole.State :=
           { q with owed := rest, paths := paths', sent4 := q.sent4 ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)] }
         refine ⟨.out t f, q1,
-            { step := Whole.StepOutFacts.step (rest := rest) (paths := paths')
+            { step := Whole.StepAnyIds4.of_empty (q₁ := { q1 with sent4 := [] ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)] })
+                <| Whole.StepOutFacts.step (rest := rest) (paths := paths')
                 { owed_head := hcons, fits_link := ?_, fits_path := ?_, first_hop := hfh, cache := hcache,
                   next_state := ?_ },
               event_eq := Or.inl rfl, owed_eq := rfl, reasm_nil := hreasm, held_none := hheld,
-              paths_inv := hpaths', sent4_unique := huniq1 }⟩
+              paths_inv := hpaths' }⟩
         · simp [his6_f, hostOf, RfcFormIpReading.ipHostOf, hflen4]
         · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
           rw [sendLimit_cfg6_v4]; exact hflen4
@@ -298,20 +302,24 @@ private theorem drain_owed (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 
     have hr1 := hos.reasm_nil
     have hh1 := hos.held_none
     have hp1 := hos.paths_inv
-    have hat1 := hos.sent4_unique
     have hnr : ¬ ev.Reconfig := by rcases hev with rfl | rfl <;> exact id
-    have hrun1 : IpLayerRuns.Runs H ipChoices (l ++ [ev]) q1 :=
-      Machines.Rfc.Runs.snoc hrun ((Whole.hostStep_iff hnr).2 (by rw [hH]; exact hstep))
+    have hstep1 : Whole.HostStepAnyIds4 H ipChoices q ev q1 :=
+      Whole.StepAnyIds4.host (by rw [hH]; exact hstep) hnr
+    have hrun1 : IpLayerRuns.Runs H ipChoices (l ++ [ev]) q1 := Machines.Rfc.Runs.snoc hrun hstep1
+    have hkeep1 : Keep (l ++ [ev]) q1 :=
+      keeps l q ev q1 hkeep hH (by rcases hev with rfl | rfl <;> trivial) hstep1 fun x hx =>
+        Or.inl (by rw [hcons]; exact List.mem_cons_of_mem _ (ho1 ▸ hx))
     have hH1 : H.now q1 = hostOf c e4 e6 g4 g6 := by
-      rw [Whole.step_now (H := H) hstep (by rcases hev with rfl | rfl <;> exact id)]; exact hH
-    have hlog1 : Whole.OnTimeLog H ipChoices (Whole.whole H ipChoices).time (l ++ [ev]) :=
+      rw [Whole.stepAnyIds4_now (H := H) hstep (by rcases hev with rfl | rfl <;> exact id)]; exact hH
+    have hlog1 : IpLayerRuns.OnTimeLog H ipChoices (l ++ [ev]) :=
       IpLayerRuns.onTimeLog_snoc hlog hrun (fun _ _ ⟨k, r, hm, _⟩ => by
         rw [hreasm] at hm; cases hm)
     obtain ⟨ext, q', hd⟩ :=
-      ih t (l ++ [ev]) q1 hH1 hrun1 hlog1 ho1 hr1 hh1 hp1 hat1
+      ih t (l ++ [ev]) q1 hH1 hrun1 hkeep1 hlog1 ho1 hr1 hh1 hp1
         (fun x hx => hokfs x (List.mem_cons_of_mem _ hx))
     refine ⟨ev :: ext, q',
       { runs := by simpa [List.append_assoc] using hd.runs
+        keep := by simpa [List.append_assoc] using hd.keep
         on_time := by simpa [List.append_assoc] using hd.on_time
         own := ?_, time_ge := ?_
         owed_nil := hd.owed_nil, reasm_nil := hd.reasm_nil, held_none := hd.held_none }⟩
@@ -331,7 +339,7 @@ private theorem drain_owed (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 
 
 /-- `Whole.OnTimeLog` of the IP host spec's own time function. -/
 abbrev LogOnTime (H : Whole.Hosts) (l : List Whole.Ev) : Prop :=
-  Whole.OnTimeLog H ipChoices (Whole.whole H ipChoices).time l
+  IpLayerRuns.OnTimeLog H ipChoices l
 
 /-- In a related state no slot is finished (the finished slot of a run is the held one, and none is held). -/
 theorem IpInv0.unfinished
@@ -359,7 +367,7 @@ theorem IpInv.unfinished
 private theorem now_of_timed_ext (H : Whole.Hosts) {ch : Whole.Choices} :
     ∀ (ext : List Whole.Ev) {l : List Whole.Ev} {q q' : Whole.State},
       IpLayerRuns.Runs H ch l q → IpLayerRuns.Runs H ch (l ++ ext) q' →
-      (∀ e ∈ ext, ∃ te, (Whole.whole H ch).time e = some te) → H.now q' = H.now q := by
+      (∀ e ∈ ext, ∃ te, (Whole.wholeAnyIds4 H ch).time e = some te) → H.now q' = H.now q := by
   intro ext
   induction ext using List.reverseRecOn with
   | nil =>
@@ -375,13 +383,14 @@ private theorem now_of_timed_ext (H : Whole.Hosts) {ch : Whole.Choices} :
     have hr : ¬ e.Reconfig := fun hr => by rw [Whole.time_reconfig hr] at hte; cases hte
     have hset : ¬ e.SetsHost := fun hs => by
       cases e <;> first | exact hs.elim | cases hte
-    rw [Whole.step_now (H := H) ((Whole.hostStep_iff hr).1 hs0) hset]
+    rw [Whole.stepAnyIds4_now (H := H) (hs0.step hr) hset]
     exact ih h h0 (fun e' he' => hext e' (by simp [he']))
 
 /-- **A related state whose reassemblies are not past their deadline at `t` can still be finished from
 `t`**: expire the slots earliest deadline first, each at its own deadline (all are at `t` or later),
-then send what is owed. -/
-theorem recoverable_of_not_overdue
+then send what is owed. Whatever the draining events keep (`DrainKeeps`) holds of
+the finished log. -/
+theorem drain_of_not_overdue
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -389,8 +398,11 @@ theorem recoverable_of_not_overdue
     (hH : H.now q = hostOf c e4 e6 g4 g6)
     (hrun : IpLayerRuns.Runs H ipChoices l q)
     (hinv : IpInv0 mem c e4 e6 g4 g6 s q) (hlog : LogOnTime H l) (t : Nat)
-    (hno : ¬ q.Overdue t) :
-    (Whole.whole H ipChoices).Recoverable l t := by
+    (hno : ¬ q.Overdue t) (Keep : List Whole.Ev → Whole.State → Prop)
+    (keeps : DrainKeeps H (hostOf c e4 e6 g4 g6) ipChoices
+      (OwedFrameOk c e4 e6 g4 g6 (redirOf s.host)) Keep) (hkeep : Keep l q) :
+    ∃ ext q', (∀ e ∈ ext, (Whole.wholeAnyIds4 H ipChoices).Own e) ∧ (Whole.wholeAnyIds4 H ipChoices).From t ext ∧
+      Whole.WholeFinished H ipChoices (l ++ ext) q' ∧ Keep (l ++ ext) q' := by
   have hunf := hinv.unfinished hrun
   have hdl : ∀ e ∈ q.reasm, t ≤ e.2.deadline := by
     intro e he
@@ -399,7 +411,7 @@ theorem recoverable_of_not_overdue
       { mem := he, unfinished := hunf e he, past_deadline := by omega })
   obtain ⟨D⟩ :=
     reasm_drain_recoverable_with_owe H (hostOf c e4 e6 g4 g6) ipChoices
-      (OwedFrameOk c e4 e6 g4 g6 (redirOf s.host)) l q t hinv.heldNone hH hrun hlog hunf hdl
+      (OwedFrameOk c e4 e6 g4 g6 (redirOf s.host)) Keep keeps l q t hinv.heldNone hH hrun hkeep hlog hunf hdl
       (fun k r hm hk => hinv.reasmV4Ok k r hm hk (redirOf s.host) q.paths hinv.paths hinv.redir_usable)
   have hdrain_post := D.post
   have ht_le := hdrain_post.t_le
@@ -410,7 +422,6 @@ theorem recoverable_of_not_overdue
   have hreasm1 := hdrain_post.reasm_empty
   have howed1 := hdrain_post.owed_eq
   have hpaths1 := hdrain_post.paths_eq
-  have hs4_1 := hdrain_post.sent4_eq
   have hheld1 := hdrain_post.held_none
   have hok_all : ∀ f ∈ D.q'.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f := by
     intro f hf
@@ -419,16 +430,17 @@ theorem recoverable_of_not_overdue
     · exact hinv.owedOk f h1
     · exact hadded_ok f h2
   obtain ⟨ext2, q2, hd2⟩ :=
-    drain_owed H c e4 e6 g4 g6 (redirOf s.host) D.q'.owed D.T (l ++ D.ext) D.q'
+    drain_owed H c e4 e6 g4 g6 (redirOf s.host) Keep keeps D.q'.owed D.T (l ++ D.ext) D.q'
       (by
         rw [now_of_timed_ext H D.ext hrun hrun1 (fun e he => by
           obtain ⟨te, htm, _⟩ := (hio1 e he).timed; exact ⟨te, htm⟩)]
-        exact hH) hrun1 hlog1 rfl hreasm1 hheld1
-      (by rw [hpaths1]; exact hinv.paths) (by rw [hs4_1]; exact hinv.sent4Ids.unique) hok_all
-  refine ⟨D.ext ++ ext2, ?_, ?_, Whole.WholeFinished.finished (q := q2)
+        exact hH) hrun1 hdrain_post.keep hlog1 rfl hreasm1 hheld1
+      (by rw [hpaths1]; exact hinv.paths) hok_all
+  refine ⟨D.ext ++ ext2, q2, ?_, ?_,
     { runs := by simpa [List.append_assoc] using hd2.runs, owed_nil := hd2.owed_nil,
       reasm_nil := hd2.reasm_nil, held_none := hd2.held_none,
-      on_time := by rw [← List.append_assoc]; exact hd2.on_time }⟩
+      on_time := by rw [← List.append_assoc]; exact hd2.on_time },
+    by rw [← List.append_assoc]; exact hd2.keep⟩
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
     · exact ⟨(hio1 e h1).below_nil, (hio1 e h1).above_nil⟩
@@ -436,9 +448,25 @@ theorem recoverable_of_not_overdue
   · intro e he t0 ht0
     rcases List.mem_append.mp he with h1 | h2
     · obtain ⟨te, htm, hle, _⟩ := (hio1 e h1).timed
-      rw [show (Whole.whole H ipChoices).time e = _ from htm, Option.some.injEq] at ht0
+      rw [show (Whole.wholeAnyIds4 H ipChoices).time e = _ from htm, Option.some.injEq] at ht0
       omega
     · exact Nat.le_trans ht_le (hd2.time_ge e h2 t0 ht0)
+
+/-- A related state whose reassemblies are not past their deadline at `t` can still be finished from
+`t` (`drain_of_not_overdue`). -/
+theorem recoverable_of_not_overdue
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (q : Whole.State)
+    (hH : H.now q = hostOf c e4 e6 g4 g6)
+    (hrun : IpLayerRuns.Runs H ipChoices l q)
+    (hinv : IpInv0 mem c e4 e6 g4 g6 s q) (hlog : LogOnTime H l) (t : Nat)
+    (hno : ¬ q.Overdue t) :
+    (Whole.wholeAnyIds4 H ipChoices).Recoverable l t := by
+  obtain ⟨ext, q', own, from', fin, -⟩ := drain_of_not_overdue mem H c e4 e6 g4 g6 s l q hH hrun hinv hlog t
+    hno (fun _ _ => True) (fun _ _ _ _ _ _ _ _ _ => trivial) trivial
+  exact ⟨ext, own, from', fin.finished⟩
 
 /-- **Conversely**, a log that can still be finished from `t` kept its deadlines, and no unfinished reassembly of
 the table is past its deadline at `t`: an overdue unfinished slot that is `Sound` has no reason for an untimed
@@ -447,7 +475,7 @@ theorem not_overdue_of_recoverable_sound (H : Whole.Hosts)
     (l : List Whole.Ev) (q : Whole.State)
     (hrun : IpLayerRuns.Runs H ipChoices l q)
     (hsound : ∀ k r, (k, r) ∈ q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r) (t : Nat)
-    (hrec : (Whole.whole H ipChoices).Recoverable l t) :
+    (hrec : (Whole.wholeAnyIds4 H ipChoices).Recoverable l t) :
     LogOnTime H l ∧ ¬ q.Overdue t := by
   obtain ⟨ext, _, hfrom, hfin⟩ := hrec
   obtain ⟨qf, hfin⟩ := Whole.whole_finished_fields hfin
@@ -477,7 +505,7 @@ theorem not_overdue_of_recoverable_sound (H : Whole.Hosts)
       have hk0 := ih ⟨e :: rest, by rw [hext]; simp⟩ q0 h0
       by_cases hr : e.Reconfig
       · rw [(hs0.reconfig_frame hr).1]; exact hk0
-      · refine IpLayerRuns.step_keeps_entry (IpLayerRuns.specInv_of_runs h0) ((Whole.hostStep_iff hr).1 hs0)
+      · refine IpLayerRuns.stepAnyIds4_keeps_entry (IpLayerRuns.specInv_of_runs h0) (hs0.step hr)
           hk0 hun (hsound k r hm hun) ?_
           (fun te hte => hfrom e (by rw [hext]; simp) te hte)
           (fun te hte hov => hlogf (l ++ ex0) e rest q0 te (by rw [hext]; simp) h0 hte hov)
@@ -498,13 +526,13 @@ theorem onTime_of_runs_sound
     (hH : H.now q = hostOf c e4 e6 g4 g6)
     (hrun : IpLayerRuns.Runs H ipChoices (l ++ es) q)
     (hinv : IpInv0 mem c e4 e6 g4 g6 s q) (t : Nat)
-    (hat : (Whole.whole H ipChoices).At t es) :
-    Machines.Calls.OnTime (Whole.whole H ipChoices) l es t t := by
+    (hat : (Whole.wholeAnyIds4 H ipChoices).At t es) :
+    Machines.Calls.OnTime (Whole.wholeAnyIds4 H ipChoices) l es t t := by
   intro hrec
   obtain ⟨hlog, hno⟩ := not_overdue_of_recoverable_sound H l q0 hrun0 hsound0 t hrec
   obtain ⟨hlog', hno'⟩ := IpLayerRuns.onTime_extend hrun0 hrun hlog hno
     (fun e he => by
-      cases hte : (Whole.whole H ipChoices).time e with
+      cases hte : (Whole.wholeAnyIds4 H ipChoices).time e with
       | none => exact Or.inl rfl
       | some te => exact Or.inr (by rw [hat e he te hte]))
   exact recoverable_of_not_overdue mem H c e4 e6 g4 g6 s (l ++ es) q hH hrun hinv hlog' t hno'
@@ -649,6 +677,7 @@ structure Ipv4BuiltOfWrite (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   identification_eq : dg.header.identification.toNat = identification.val
   key_eq : Ipv4IdKey dg =
     ((core.num.U32.from_be_bytes s).val, (core.num.U32.from_be_bytes d).val, rq.protocol.val)
+  df_eq : dg.header.df = (sendOf rq (wire (out.val.drop 20))).df4 floorHeld
   atomic : (sendOf rq (wire (out.val.drop 20))).df4 floorHeld = true → Ipv4Atomic dg
   built : Ipv4Built (hostOf c e4 e6 g4 g6) clockMs (sendOf rq (wire (out.val.drop 20))) dg
     (floorHeld := floorHeld)
@@ -775,6 +804,6 @@ theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     { write_eq := hw, length_eq := hlen', drop_eq := hdrop_u8, encodes := henc, total_length := htot,
       tos_eq := htos, identification_eq := hid,
       key_eq := by simp only [Ipv4IdKey, hsrc_n, hdst_n, hproto, src32, dst32],
-      atomic := fun h => ⟨hdf.trans h, hmf, hfo⟩, built := hbuilt }⟩
+      df_eq := hdf, atomic := fun h => ⟨hdf.trans h, hmf, hfo⟩, built := hbuilt }⟩
 
 end IpLayerSend

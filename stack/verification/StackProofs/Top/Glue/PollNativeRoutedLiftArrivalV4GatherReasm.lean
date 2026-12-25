@@ -52,12 +52,12 @@ structure V4ReassembledWholeRouted
   routed : RoutedOwe4 (hostConfigTaking (hostOf c e4 e6 g4 g6) address) r4 r6 q.paths s.host.now.val (answer4 ev) := by exact .nil
   step : TakenStep (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) address)
     (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices { q with held := some k } ev q'
-  below_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
-  above_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = []
-  up_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = []
-  down_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = []
-  time_ok : ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∧ sg4 = none ∧ address = {}) ∨
-    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t
+  below_nil : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
+  above_nil : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = []
+  up_nil : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = []
+  down_nil : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = []
+  time_ok : ((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∧ sg4 = none ∧ address = {}) ∨
+    (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t
   inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q'
   no_stale : (r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) → r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q'.paths
   sent4_eq : q'.sent4 = q.sent4
@@ -140,7 +140,7 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
     post.step
   rcases post.time_ok with ⟨_, rfl, rfl⟩ | timed
   · rw [hostConfigTaking_none, takenStep_self] at step
-    refine ⟨(IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil post.above_nil) q' post.not_reconfig ?_), IpEvolvedEv.noEnd4 post.other⟩
+    refine ⟨(IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil post.above_nil) q' post.not_reconfig ?_ (Whole.readsIds4_of_silent post.above_nil post.down_nil)), IpEvolvedEv.noEnd4 post.other⟩
     change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
     rw [host, start]
     simpa [hostConfigWithStatic] using step
@@ -159,7 +159,7 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
     have native := arrivalEv4_step (st := st) (by rw [here]; exact host) post.not_reconfig
       (.inr (timed.trans (by rw [atTime]))) nothing taking
       (fun gw chosen => by rw [routes4]; exact post.route_ok gw chosen) step post.other
-      (Whole.not_setsHost_of_above_nil post.above_nil)
+      (Whole.not_setsHost_of_above_nil post.above_nil) (Whole.readsIds4_of_silent post.above_nil post.down_nil)
     rw [here] at native; exact native
 
 /-- Postcondition of `v4.reassembled`: the datagram is held, or the messages `drops` at the head of

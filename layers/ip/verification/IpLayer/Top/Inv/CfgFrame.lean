@@ -24,7 +24,7 @@ def cfgReads : InvFld → Bool
   | .base .cfgEq | .base .cfgOk | .base .pmax | .base .addr6 | .base .last4 | .base .last6
   | .base .reasm | .base .reasmV4Ok | .base .icmpSizeMtu | .base .owedOk | .base .paths
   | .base .anyIp | .base .expiry6Min | .base .expiry4Min | .base .dataRoom | .base .pmtu => true
-  | .base .ident4Clock | .base .ident4Deadline | .base .sent4Ids | .base .six
+  | .base .sent4Ids | .base .ident4Key | .base .six
   | .base .redirGateway | .base .redirStands | .base .loopback | .base .gateway4 | .base .timeout4 | .base .timeoutHalf => true
   | _ => false
 

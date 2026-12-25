@@ -12,6 +12,7 @@ import IpLayer.Top.WrongHeader6
 /-! # The IP layer's proofs
 
 The top theorem, `IpLayerTop.ip_meets_rfc`: the translated `Ip` meets
-`rfc/ip`'s `Whole.whole` in the call form. The proofs are under `IpLayer/`, in
+`rfc/ip`'s host in the call form, the IPv4 Identifications by the counters' rule
+(`Whole.wholeExceptIds4`). The proofs are under `IpLayer/`, in
 the six directories `Record/`, `Effect/`, `Inv/`, `Lemmas/`, `Step/` and
 `Top/`. -/

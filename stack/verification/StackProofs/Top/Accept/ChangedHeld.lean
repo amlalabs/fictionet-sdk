@@ -63,7 +63,7 @@ structure ChangedHeld (i : p.Iface) (g : Program) : Prop where
 theorem ChangedHeld.start {state : p.State} (start : PublicNetStart p state) {g : Program} (settled : g.settledAt = none)
     (idle : g.idle = false) : ChangedHeld state.ifaceState g := by
   have none_ : state.ifaceState.changed = false := by
-    rw [start.iface]; exact (iface_new_initial_facts _ _ _ _ _ _ _ _ start.ifaceNew).changedFalse
+    rw [start.iface]; exact (iface_new_initial_facts _ _ _ _ _ _ _ _ _ start.ifaceNew).changedFalse
   exact ⟨by simp [none_], by simp [settled], by simp [idle]⟩
 
 /-- **Every public call keeps it.** -/

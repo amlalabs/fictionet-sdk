@@ -172,7 +172,6 @@ structure EndSlot4Post
   now_eq : h1.now.val = eff.val
   limit_last : h1.limit.last = s.host.limit.last
   want_wake : h1.want_wake = s.host.want_wake
-  ident4_wake : h1.ident4_wake = s.host.ident4_wake
   six : h1.six = s.host.six := by rfl
   icmp_count : h1.icmp.count = s.host.icmp.count
   icmp_len : h1.icmp.len.val ≤ s.host.icmp.len.val + 1
@@ -344,7 +343,6 @@ theorem end_slot4_spec
     now_eq := by rw [ended.kept]
     limit_last := keeps (·.limit.last) rfl
     want_wake := keeps (·.want_wake) rfl
-    ident4_wake := keeps (·.ident4_wake) rfl
     six := keeps (·.six) rfl
     icmp_len := by
       have before := hinv.owed.frames_len

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use fictionet_core::{DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4, GUEST_V6};
-use fictionet_net::iface::LinkSources;
+use fictionet_net::iface::{Ipv4IdKey, LinkSources};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant as Moment;
@@ -213,6 +213,7 @@ pub(crate) fn network(mac: [u8; 6], address: IpAddr) -> Result<(OwnedNet, Port, 
             nd: NdSource::new([3; 32]),
             dad: DadSource::new([4; 32]),
         },
+        Ipv4IdKey::new([6; 32]),
     )
     .udp_ports(UdpPortSource::new([5; 32]));
     let mut port = Port::default();

@@ -6,7 +6,7 @@ import IpLayer.Top.LaterClock
 returning `none`:
 
 1. Stage 1 (`want_wake`), Stage 2 (`Host.set_now`, covering arbitrary installed
-   static routes), Stage 3 (`ident4_wake`), and Stage 4 (`Host.path_mtu_clock`).
+   static routes), and Stage 4 (`Host.path_mtu_clock`).
 2. Stage 5 (`icmp.Icmp.front_fitting` and `Host.settle_owed`): unconditional
    idempotence on its own output, plus `IpHeadFitsAt`.
 3. Stage 7 (`IpPrepareQuietHead`): unconditional extraction for empty,
@@ -104,7 +104,6 @@ theorem host_set_now_fixed
     Machines.callNow tick < h'.last4_until ∧
     Machines.callNow tick < h'.last6_until ∧
     h'.want_wake = h.want_wake ∧
-    h'.ident4_wake = h.ident4_wake ∧
     h'.routes4_len = h.routes4_len ∧
     h'.routes6_len = h.routes6_len ∧
     h'.has_pmtu4 = h.has_pmtu4 ∧
@@ -128,58 +127,18 @@ theorem host_set_now_fixed
     by_cases h6 : Machines.callNow tick ≥ h.last6_until <;>
     (simp only [h4, h6, ↓reduceIte, bind_ok, uncurry_apply_pair, ok.injEq] at hRun
      subst hRun)
-  · exact ⟨hClock, hLtMax, hLtMax, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  · exact ⟨hClock, hLtMax, hLtMax, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       host_set_now_fixed_of_fields hLater hLtMax hLtMax⟩
   · have h6' : Machines.callNow tick < h.last6_until := Nat.lt_of_not_ge h6
-    exact ⟨hClock, hLtMax, h6', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    exact ⟨hClock, hLtMax, h6', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       host_set_now_fixed_of_fields hLater hLtMax h6'⟩
   · have h4' : Machines.callNow tick < h.last4_until := Nat.lt_of_not_ge h4
-    exact ⟨hClock, h4', hLtMax, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    exact ⟨hClock, h4', hLtMax, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       host_set_now_fixed_of_fields hLater h4' hLtMax⟩
   · have h4' : Machines.callNow tick < h.last4_until := Nat.lt_of_not_ge h4
     have h6' : Machines.callNow tick < h.last6_until := Nat.lt_of_not_ge h6
-    exact ⟨hClock, h4', h6', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    exact ⟨hClock, h4', h6', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       host_set_now_fixed_of_fields hLater h4' h6'⟩
-
-/-- Stage 3 (`ident4_wake`) leaves `ident4_wake` either `0` or strictly above
-both `callNow tick` and `h'.now`, preserves `max (callNow tick) now`, and
-touches only `now` and `ident4_wake`. -/
-theorem prepare_ident4_fixed
-    {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {tick : U64}
-    (hRun :
-      (do
-        if h.ident4_wake != 0#u64 then
-          if h.ident4_wake ≤ Machines.callNow tick then do
-            let (_, next) ← Host.tick mem h (Machines.callNow tick)
-            ok { next with ident4_wake := 0#u64 }
-          else if h.ident4_wake ≤ h.now then do
-            let (_, next) ← Host.tick mem h (Machines.callNow tick)
-            ok { next with ident4_wake := 0#u64 }
-          else ok h
-        else ok h) = ok h') :
-    h' = { h with now := h'.now, ident4_wake := h'.ident4_wake } ∧
-    h.now.val ≤ h'.now.val ∧
-    max (Machines.callNow tick).val h'.now.val = max (Machines.callNow tick).val h.now.val ∧
-    (h'.ident4_wake = 0#u64 ∨
-      (Machines.callNow tick < h'.ident4_wake ∧ h'.now < h'.ident4_wake)) := by
-  obtain ⟨h1, hRun1, hDue, hIdle⟩ :=
-    IpLayerExpire.prepare_identification_clock mem h (Machines.callNow tick) (callNow_lt_u64_max tick)
-  cases Library.ok_inj (hRun1.symm.trans hRun)
-  by_cases due : IpLayerExpire.identificationDue h (Machines.callNow tick)
-  · obtain ⟨eff, hEff, hS⟩ := hDue due
-    rw [hS]
-    exact ⟨rfl, by rw [hEff]; exact Nat.le_max_right _ _,
-      by change max (Machines.callNow tick).val eff.val = _; rw [hEff]; omega, Or.inl rfl⟩
-  · rw [hIdle due]
-    refine ⟨rfl, le_rfl, rfl, ?_⟩
-    by_cases hz : h.ident4_wake = 0#u64
-    · exact Or.inl hz
-    · right
-      have hNz : h.ident4_wake.val ≠ 0 := fun e => hz (UScalar.eq_of_val_eq e)
-      have hGt : max (Machines.callNow tick).val h.now.val < h.ident4_wake.val := by
-        by_contra hNot; exact due ⟨hNz, Nat.le_of_not_lt hNot⟩
-      exact ⟨show (Machines.callNow tick).val < h.ident4_wake.val by omega,
-        show h.now.val < h.ident4_wake.val by omega⟩
 
 /-- If `has_pmtu4 || has_pmtu6 = true` implies `callNow tick ≤ h.now`, then
 `Host.path_mtu_clock mem h (callNow tick)` leaves `h` unchanged. -/
@@ -561,7 +520,6 @@ end Stage7
 #print axioms prepare_want_wake_fixed
 #print axioms host_set_now_fixed_of_fields
 #print axioms host_set_now_fixed
-#print axioms prepare_ident4_fixed
 #print axioms path_mtu_clock_fixed_of_clock
 #print axioms path_mtu_clock_fixed
 #print axioms front_fitting_loop_post

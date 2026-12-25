@@ -161,7 +161,7 @@ structure BuilderColdStart
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource)
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (dev dev' : D) (now : time.Instant)
     (id : U32) (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O)
@@ -173,7 +173,7 @@ structure BuilderColdStart
     (udpState : fictionet_layer_udp.Udp UM U P Rows Addr) (udpEntries : UE)
     (caps : sockets.Capacities)
     (s : iface.InterfaceOf R MB) (ss : Sockets) : Prop where
-  ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')
+  ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')
   startTcp : fictionet_layer_tcp.Tcp.new tcp.fictionet_layer_tcpmemoryMemoryInst tcpCfg tcpArenas tcpKey =
     ok (some tcp₀)
   installed : TcpLayerTopStart.InstallsCookieKey tcp.fictionet_layer_tcpmemoryMemoryInst tcp₀ tcp₁ cookieKey
@@ -209,7 +209,7 @@ that the first poll is forced to synchronize. -/
 theorem initial_sockets_of_builder_cold
     {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {id : U32}
     {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
@@ -223,7 +223,7 @@ theorem initial_sockets_of_builder_cold
     (hTRows : RowsLawful TcpRows) (hURows : RowsLawful UdpRows)
     (hUEntries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
+    (cold : BuilderColdStart driver tcp udp address linkSources ports ipv4Ids dev dev' now
       id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps s ss) :
     InitialSocketsFacts tcp udp tcp₁ udpState ss ∧
@@ -257,7 +257,7 @@ theorem initial_sockets_of_builder_cold
     cold.udpSize4 cold.udpSize6 hSrc4 cold.startUdp
   have hSync := cold_config_gen_needs_sync (ssGen := ss.config_gen) (stackGen := s.stack.config_gen)
     (by rw [hFields.configGen]; decide) hMarked
-  have fIface := iface_new_initial_facts driver address linkSources ports dev dev' now s cold.ifaceNew
+  have fIface := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s cold.ifaceNew
   obtain ⟨_, _, _, _, larenas, link0, _, _, _, _, _, _, hLinkNew, _⟩ := fIface.readback
   have hMin := LinkEffect.link_new_device_mtu_min StackEffect.Tx.linkMem
     fictionet_layer_link.memory.Config.DEFAULT larenas _ _ linkSources s.cx.device_ip_mtu link0 hLinkNew
@@ -280,7 +280,7 @@ directly from `BuilderColdStart`. -/
 theorem builder_cold_tcp_udp_relations_of_new
     {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {id : U32}
     {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
@@ -293,7 +293,7 @@ theorem builder_cold_tcp_udp_relations_of_new
     {caps : sockets.Capacities} {s : iface.InterfaceOf R MB} {ss : Sockets}
     (tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp)
     (udpLaws : UdpStorageLaws Udp)
-    (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
+    (cold : BuilderColdStart driver tcp udp address linkSources ports ipv4Ids dev dev' now
       id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps s ss) :
     TcpLayerTopJoin.OpenResolutionRelWithSettle Tcp tcpLaws tcpCfg tcpKey cookieKey 0#u32
@@ -327,7 +327,7 @@ variable {R MB : Usize} {D : Type} {driver : device.Device D}
 theorem builder_cold_start_borrowed (boot : fictionet_layer_udp.Bootstrap)
     {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {id : U32}
     {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : AppBorrowTcpArenas} {tcpKey : Std.Array U8 32#usize}
@@ -338,7 +338,7 @@ theorem builder_cold_start_borrowed (boot : fictionet_layer_udp.Bootstrap)
     {udpArenas : AppBorrowUdpArenas} {udpState : AppBorrowUdpState}
     {udpEntries : Slice sockets.UdpEntry} {caps : sockets.Capacities}
     {s : iface.InterfaceOf R MB} {ss : AppBorrowSockets}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new borrowTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey borrowTcpMemory tcp₀ tcp₁ cookieKey)
     (startUdp : fictionet_layer_udp.Udp.new (borrowUdpMemory boot) udpCfg udpHost udpArenas = ok (some udpState))
@@ -348,7 +348,7 @@ theorem builder_cold_start_borrowed (boot : fictionet_layer_udp.Bootstrap)
     (sockNew : sockets.SocketSet.new borrowTcpSocketsMemory (borrowUdpSocketsMemory boot) id
       (tcp₁, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss)) :
     BuilderColdStart driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      address linkSources ports dev dev' now id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁
+      address linkSources ports ipv4Ids dev dev' now id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁
       tcpEntries udpCfg udpHost udpArenas udpState udpEntries caps s ss ∧
     ss.tcp.host.device_mtu = 0#u32 ∧
     ss.config_gen = 0#u64 ∧
@@ -361,7 +361,7 @@ theorem builder_cold_start_borrowed (boot : fictionet_layer_udp.Bootstrap)
       LayerFactsOf c facts ∧
       UdpConfiguredStableRel (borrowUdpMemory boot) c facts n ss.udp.udp [] [] := by
   have hCold : BuilderColdStart driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      address linkSources ports dev dev' now id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁
+      address linkSources ports ipv4Ids dev dev' now id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁
       tcpEntries udpCfg udpHost udpArenas udpState udpEntries caps s ss :=
     { ifaceNew, startTcp, installed, startUdp, udpZero4, udpZero6, udpSize4, udpSize6,
       udpAddrsNone := by rw [udpAddrsNone]; exact ⟨rfl, rfl, rfl⟩,
@@ -378,7 +378,7 @@ theorem builder_cold_start_borrowed (boot : fictionet_layer_udp.Bootstrap)
 theorem builder_cold_start_owned (boot : fictionet_layer_udp.Bootstrap)
     {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {id : U32}
     {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : AppVecTcpArenas} {tcpKey : Std.Array U8 32#usize}
@@ -389,7 +389,7 @@ theorem builder_cold_start_owned (boot : fictionet_layer_udp.Bootstrap)
     {udpArenas : AppVecUdpArenas} {udpState : AppVecUdpState}
     {udpEntries : alloc.vec.Vec sockets.UdpEntry} {caps : sockets.Capacities}
     {s : iface.InterfaceOf R MB} {ss : AppVecSockets}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new vecTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey vecTcpMemory tcp₀ tcp₁ cookieKey)
     (startUdp : fictionet_layer_udp.Udp.new (vecUdpMemory boot) udpCfg udpHost udpArenas = ok (some udpState))
@@ -399,7 +399,7 @@ theorem builder_cold_start_owned (boot : fictionet_layer_udp.Bootstrap)
     (sockNew : sockets.SocketSet.new vecTcpSocketsMemory (vecUdpSocketsMemory boot) id
       (tcp₁, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss)) :
     BuilderColdStart driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      address linkSources ports dev dev' now id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁
+      address linkSources ports ipv4Ids dev dev' now id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁
       tcpEntries udpCfg udpHost udpArenas udpState udpEntries caps s ss ∧
     ss.tcp.host.device_mtu = 0#u32 ∧
     ss.config_gen = 0#u64 ∧
@@ -412,7 +412,7 @@ theorem builder_cold_start_owned (boot : fictionet_layer_udp.Bootstrap)
       LayerFactsOf c facts ∧
       UdpConfiguredStableRel (vecUdpMemory boot) c facts n ss.udp.udp [] [] := by
   have hCold : BuilderColdStart driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      address linkSources ports dev dev' now id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁
+      address linkSources ports ipv4Ids dev dev' now id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁
       tcpEntries udpCfg udpHost udpArenas udpState udpEntries caps s ss :=
     { ifaceNew, startTcp, installed, startUdp, udpZero4, udpZero6, udpSize4, udpSize6,
       udpAddrsNone := by rw [udpAddrsNone]; exact ⟨rfl, rfl, rfl⟩,
@@ -429,11 +429,11 @@ theorem builder_cold_start_owned (boot : fictionet_layer_udp.Bootstrap)
 theorem standard_owned_before_sync_to_builder_cold
     {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpKey udpKey : Std.Array U8 32#usize}
     {ss : AppVecSockets}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (owned : StandardOwnedSocketStartBeforeSync id tcpKey udpKey ss) :
     ss.tcp.host.device_mtu = 0#u32 ∧
     ss.config_gen = 0#u64 ∧

@@ -286,6 +286,7 @@ fn iface(wire: &mut Wire) -> Iface {
             dad: DadSource::new([2; 32]),
         },
         PortSource::new([3; 32]),
+        fictionet_core::Ipv4IdKey::new([4; 32]),
         wire,
         Instant::from_millis(0),
     )

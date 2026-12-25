@@ -8,7 +8,7 @@ import IpLayer.Top.Rfc.Reasm6Delivers
 /-! Ordinary IP refinement with every native IP request and its actual completion. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerBuild
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerBuild IpLayerSend
 open FictionetSpec.Ip.Host Machines Machines.Calls RfcFormIpReading
 
 set_option autoImplicit false
@@ -23,7 +23,7 @@ private theorem ip_meets_rfc_with_acquisition_aux
     {ct : Whole.State → Prop}
     (configured : HostsOf hosts c₀ e4 g4 g6) :
     MeetsRfc (ipCompletionNativeLayer mem) (ipTotalApi mem)
-      (ipRfcWithCompletion hosts ipChoices) ipReadingWithCompletion ipMaxPacketLen ipBack ipBackUp
+      (ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)) ipReadingWithCompletion ipMaxPacketLen ipBack ipBackUp
       (IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct)
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true := by
   have old := ip_meets_rfc_aux mem hosts c₀ e4 g4 g6 (ct := ct) configured
@@ -59,6 +59,31 @@ private theorem ip_meets_rfc_with_acquisition_aux
       exact emit now hd prep out next out' live.1 ran len writes
     · intro s l h now hd prep reason after live ran rejects
       exact unsent now hd prep reason after live.1 ran rejects
+
+/-- `ip_meets_rfc_with_acquisition_aux` with the counters' rule for the IPv4 Identification. -/
+private theorem ip_meets_rfc_with_acquisition_exceptIds4
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hosts : Whole.Hosts}
+    {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {ct : Whole.State → Prop}
+    (configured : HostsOf hosts c₀ e4 g4 g6) :
+    MeetsRfc (ipCompletionNativeLayer mem) (ipTotalApi mem)
+      (ipRfcWithCompletion (ipRfcIds4 c₀ hosts)) ipReadingWithCompletion ipMaxPacketLen ipBack ipBackUp
+      (IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct)
+      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true :=
+  (ip_meets_rfc_with_acquisition_aux (mem := mem) (ct := ct) configured).withRuns
+    (fun live => live.1.restable.allowed) ipRfcIds4_fewer
+    (fun {s l h w} live wake never rec quiet => by
+      obtain ⟨c, e6, hc, q, hrq⟩ := live.1
+      rw [ipRfcWithCompletion_latest] at rec
+      exact ip_quiet_end mem hrq.inv wake never fun owed reasm =>
+        finished_of_counted (IpRestable.counted hc hrq.runs hrq.inv.toIpInv0) owed reasm hrq.inv.heldNone
+          (not_overdue_of_recoverable mem hosts c e4 e6 g4 g6 s l q hrq.runsInit hrq.inv _ rec).1)
+    ipRfcIds4_controls (fun live => live.1.restable.finish)
+    (fun {s l h s'} now b live ran => by
+      obtain ⟨es, at', time, H⟩ := ip_arrives_held mem hosts c₀ e4 g4 g6 configured now b live.1 ran
+      refine ⟨es, ?_, ?_, ipRelWithCompletion_replay_held live H⟩
+      · rw [ipRfcWithCompletion_clock]; exact at'
+      · rw [ipRfcWithCompletion_clock]; exact time)
 
 /-- Every successful native IP build supplies an initial state of the ordinary
 form whose total API includes the actual unit return of the setter calls. The
@@ -120,13 +145,14 @@ theorem ip_meets_rfc_with_acquisition
             | .reassemblyTimeout ms => do
               let (accepted, next) ← Ip.set_reassembly_timeout_ms mem state ms
               if accepted then ok (.inr (), next) else ok (.inl .refused, next) }
-        (RfcFormIpReading.ipRfcWithCompletion
+        (RfcFormIpReading.ipRfcWithCompletion (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
           (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
             config.reassembly_timeout_ms config.loopback
             (addrs4.val.map fun e => (e.address, e.«prefix»))
             (addrs6.val.map fun e => (e.address, e.«prefix»))
-            groups4.val groups6.val)
-          RfcFormIpReading.ipHostChoices)
+            groups4.val groups6.val) RfcFormIpReading.ipHostChoices))
         RfcFormIpReading.ipReadingWithCompletion
         RfcFormIpReading.ipMaxPacketLen
         RfcFormIpReading.ipBack
@@ -149,6 +175,6 @@ theorem ip_meets_rfc_with_acquisition
       ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl⟩
   exact ⟨IpRelWithCompletion mem H config addrs4.val g4' g6' (fun _ => True),
     ⟨initial, ⟨(ipRelHosts_kept initial).allowed, rfl, rfl, .nil, .nil⟩⟩,
-    ip_meets_rfc_with_acquisition_aux hH⟩
+    ip_meets_rfc_with_acquisition_exceptIds4 hH⟩
 
 end IpLayerTop

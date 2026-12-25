@@ -27,12 +27,12 @@ private theorem LoopbackTcpEchoThirdPoll.fin_end_below_limit
   have wireBound : wireIss.val < 4294967296 := wireIss.hBounds
   omega
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
 variable {id : U32} {tcpKey udpKey : Array U8 32#usize} {serverPort clientPort : U16}
 
 /-- The concrete two-slot server can send one FIN after the six reply bytes. -/
 theorem bare_ip_loopback_two_third_fin_bound
-    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {first : BareIpLoopbackPoll1SynOutcome opened} {distinct : serverPort ≠ clientPort}
     (second : BareIpLoopbackPoll2SynAckOutcome distinct first)
@@ -45,7 +45,7 @@ theorem bare_ip_loopback_two_third_fin_bound
 
 /-- The same checked FIN bound on the three-slot server, including after rearm. -/
 theorem bare_ip_loopback_three_third_fin_bound
-    (handshake : BareIpLoopbackThreeHandshake sources ports id tcpKey udpKey serverPort clientPort)
+    (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
     {host : AppVecTcpHost} {server client spare : LoopbackTcpRow} {clientSeq : U64}
     (third : LoopbackTcpEchoThirdPoll ifc ss packet host server client (some spare)

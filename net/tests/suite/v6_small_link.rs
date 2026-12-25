@@ -5,7 +5,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{DadSource, IsnKey, NdSource, PortSource};
-use fictionet_net::iface::LinkSources;
+use fictionet_net::iface::{Ipv4IdKey, LinkSources};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
@@ -58,6 +58,7 @@ fn config(medium: Medium) -> Config {
             nd: NdSource::new([3; 32]),
             dad: DadSource::new([4; 32]),
         },
+        Ipv4IdKey::new([6; 32]),
     )
 }
 

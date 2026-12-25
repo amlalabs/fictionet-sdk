@@ -128,7 +128,7 @@ returned `iface.PollResult`, chronological RX/TX traces, projected
 `JoinedPairRecorded` histories. -/
 theorem configured_public_poll_sequence_headline
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
@@ -147,7 +147,7 @@ theorem configured_public_poll_sequence_headline
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful rowOps) (udpRows : RowsLawful udpRowOps)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -198,7 +198,7 @@ and a single returned `InterfaceOf::poll` call, preserving the actual returned
 `JoinedPairRecorded` histories. -/
 theorem configured_public_poll_first_headline
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now timestamp : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
@@ -217,7 +217,7 @@ theorem configured_public_poll_first_headline
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful rowOps) (udpRows : RowsLawful udpRowOps)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -386,7 +386,7 @@ theorem configured_public_poll_sequence_headline_borrowed (boot : fictionet_laye
     {Rel₄ : BorrowUdpState → List E₄ →
       List (PollUdpEv UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer) → Prop}
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : BorrowTcpArenas} {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
@@ -401,7 +401,7 @@ theorem configured_public_poll_sequence_headline_borrowed (boot : fictionet_laye
       (UdpLayerTop.udpApiWithPull (borrowUdpMemory boot) (StackDriven.udpApi (borrowUdpMemory boot)))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new borrowTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey borrowTcpMemory tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu borrowTcpMemory tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -450,7 +450,7 @@ theorem configured_public_poll_sequence_headline_vec (boot : fictionet_layer_udp
     {Rel₄ : VecUdpState → List E₄ →
       List (PollUdpEv UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer) → Prop}
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : VecTcpArenas} {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
@@ -465,7 +465,7 @@ theorem configured_public_poll_sequence_headline_vec (boot : fictionet_layer_udp
       (UdpLayerTop.udpApiWithPull (vecUdpMemory boot) (StackDriven.udpApi (vecUdpMemory boot)))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new vecTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey vecTcpMemory tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -514,7 +514,7 @@ theorem configured_public_poll_first_headline_borrowed (boot : fictionet_layer_u
     {Rel₄ : BorrowUdpState → List E₄ →
       List (PollUdpEv UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer) → Prop}
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now timestamp : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : BorrowTcpArenas} {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
@@ -529,7 +529,7 @@ theorem configured_public_poll_first_headline_borrowed (boot : fictionet_layer_u
       (UdpLayerTop.udpApiWithPull (borrowUdpMemory boot) (StackDriven.udpApi (borrowUdpMemory boot)))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new borrowTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey borrowTcpMemory tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu borrowTcpMemory tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -578,7 +578,7 @@ theorem configured_public_poll_first_headline_vec (boot : fictionet_layer_udp.Bo
     {Rel₄ : VecUdpState → List E₄ →
       List (PollUdpEv UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer) → Prop}
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now timestamp : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : VecTcpArenas} {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
@@ -593,7 +593,7 @@ theorem configured_public_poll_first_headline_vec (boot : fictionet_layer_udp.Bo
       (UdpLayerTop.udpApiWithPull (vecUdpMemory boot) (StackDriven.udpApi (vecUdpMemory boot)))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new vecTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey vecTcpMemory tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp₁ s.cx.device_ip_mtu = ok tcpHost)

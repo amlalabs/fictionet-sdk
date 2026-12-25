@@ -18,7 +18,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- The settings, put together again from their fields as the translated loop passes them. -/
 private theorem config_of_fields (config : Config) :
     Config.mk config.gateway4 config.gateway6 config.hop_limit config.mtu config.path_mtu_expiry_ms
-      config.reassembly_timeout_ms config.any_ip config.loopback = config := rfl
+      config.reassembly_timeout_ms config.any_ip config.loopback config.ipv4_id_key = config := rfl
 
 /-- The walk over the addresses with `any_ip` at its own setting, from the one with it off. -/
 private theorem for_us6_loop_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -28,40 +28,40 @@ private theorem for_us6_loop_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
     ∀ (n : Nat) (at_ : Usize) (known : Bool), host.v6_len.val - at_.val ≤ n →
       v6.Host.for_us6_loop mem host.config.gateway4 host.config.gateway6 host.config.hop_limit
         host.config.mtu host.config.path_mtu_expiry_ms host.config.reassembly_timeout_ms
-        false host.config.loopback host.v4 host.v4_len host.v6 host.v6_len
+        false host.config.loopback host.config.ipv4_id_key host.v4 host.v4_len host.v6 host.v6_len
         host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max host.routes4_len
         host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6 host.want_wake
         host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
         host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries
-        host.has_pmtu4 host.has_pmtu6 host.ident4 host.ident4_wake host.link_mtu6 host.six host.acquiring4
+        host.has_pmtu4 host.has_pmtu6 host.ident4 host.link_mtu6 host.six host.acquiring4
         host.pmtu4 host.address_limits host.route_limits destination addresses at_ = ok known →
       v6.Host.for_us6_loop mem host.config.gateway4 host.config.gateway6 host.config.hop_limit
         host.config.mtu host.config.path_mtu_expiry_ms host.config.reassembly_timeout_ms
-        host.config.any_ip host.config.loopback host.v4 host.v4_len host.v6 host.v6_len
+        host.config.any_ip host.config.loopback host.config.ipv4_id_key host.v4 host.v4_len host.v6 host.v6_len
         host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max host.routes4_len
         host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6 host.want_wake
         host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
         host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries
-        host.has_pmtu4 host.has_pmtu6 host.ident4 host.ident4_wake host.link_mtu6 host.six host.acquiring4
+        host.has_pmtu4 host.has_pmtu6 host.ident4 host.link_mtu6 host.six host.acquiring4
         host.pmtu4 host.address_limits host.route_limits destination addresses at_ = ok (known || taken) := by
   have last (at_ : Usize) (known : Bool) (done : ¬ at_ < host.v6_len) :
       v6.Host.for_us6_loop mem host.config.gateway4 host.config.gateway6 host.config.hop_limit
         host.config.mtu host.config.path_mtu_expiry_ms host.config.reassembly_timeout_ms
-        false host.config.loopback host.v4 host.v4_len host.v6 host.v6_len
+        false host.config.loopback host.config.ipv4_id_key host.v4 host.v4_len host.v6 host.v6_len
         host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max host.routes4_len
         host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6 host.want_wake
         host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
         host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries
-        host.has_pmtu4 host.has_pmtu6 host.ident4 host.ident4_wake host.link_mtu6 host.six host.acquiring4
+        host.has_pmtu4 host.has_pmtu6 host.ident4 host.link_mtu6 host.six host.acquiring4
         host.pmtu4 host.address_limits host.route_limits destination addresses at_ = ok known →
       v6.Host.for_us6_loop mem host.config.gateway4 host.config.gateway6 host.config.hop_limit
         host.config.mtu host.config.path_mtu_expiry_ms host.config.reassembly_timeout_ms
-        host.config.any_ip host.config.loopback host.v4 host.v4_len host.v6 host.v6_len
+        host.config.any_ip host.config.loopback host.config.ipv4_id_key host.v4 host.v4_len host.v6 host.v6_len
         host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max host.routes4_len
         host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6 host.want_wake
         host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
         host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries
-        host.has_pmtu4 host.has_pmtu6 host.ident4 host.ident4_wake host.link_mtu6 host.six host.acquiring4
+        host.has_pmtu4 host.has_pmtu6 host.ident4 host.link_mtu6 host.six host.acquiring4
         host.pmtu4 host.address_limits host.route_limits destination addresses at_ = ok (known || taken) := by
     intro run
     rw [v6.Host.for_us6_loop.eq_def] at run ⊢

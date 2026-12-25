@@ -53,7 +53,7 @@ theorem IpNativeUnifiedAt.wrap_v4_quiet
   obtain ⟨selected, sSh', out', dg, wrapSh, wroteLen, suffix, clock, selectedRoute,
       _, _, _, _, last6, last6Until, inv, noStale, wrapStep⟩ :=
     ipNativeRoutedInv_wrap4_of_header (st := shadow) atSt.inv.shadowRouted atSt.aged
-      shadowConfig (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination headerShadow now out length
+      shadowConfig (by rw [atSt.cfgBase]) (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination headerShadow now out length
   obtain ⟨s', actual, six, limits, shEq⟩ := sixLim_transport_swap
     (f := fun ip => (ipLayer R MB).wrap ip now rq out)
     (fun ip configured cap => ip_layer_wrap_sixLim (ipMem R MB) ip now rq out configured cap) wrapSh

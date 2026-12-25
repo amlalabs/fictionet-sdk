@@ -223,8 +223,7 @@ theorem drain_link_up_owed {U : Type} (UpperInst : Upper U)
           owed_up_start := l'.owed_up_start, owed_up_len := l'.owed_up_len } ∧
         l'.owed_up_len = 0#usize ∧ l'.owed_up_start.val < 32 ∧
         HandsQueued UpperInst now ip upper (items ++ drainRetry m items.length) ip' upper' ∧
-        ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
-        ip'.host.ident4_wake = ip.host.ident4_wake := by
+        ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake := by
   suffices key : ∀ (k : Nat) (items : List OwedUp) (m : ArrayLink) (ip : StackIp R MB) (upper : U),
       m.owed_up_len.val + untoldRouter m = k →
       ip.host.icmp.len = 0#usize → ip.host.six.len.val ≤ 8 →
@@ -237,8 +236,7 @@ theorem drain_link_up_owed {U : Type} (UpperInst : Upper U)
           owed_up_start := l'.owed_up_start, owed_up_len := l'.owed_up_len } ∧
         l'.owed_up_len = 0#usize ∧ l'.owed_up_start.val < 32 ∧
         HandsQueued UpperInst now ip upper (items ++ drainRetry m items.length) ip' upper' ∧
-        ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
-        ip'.host.ident4_wake = ip.host.ident4_wake by
+        ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake by
     intro items m ip upper
     exact key _ items m ip upper rfl
   intro k
@@ -266,14 +264,14 @@ theorem drain_link_up_owed {U : Type} (UpperInst : Upper U)
     have zero : m.owed_up_len = 0#usize := UScalar.eq_of_val_eq (by rw [← count]; rfl)
     have pull := (pull_slow m now m slow (by rw [same]; exact hlnow) scan).1 zero
     refine ⟨m, ip, upper, drain_link_up_loop_step_nothing UpperInst m m ip upper now pull, rfl, zero, start,
-      ?_, rfl, empty, rfl, rfl⟩
+      ?_, rfl, empty, rfl⟩
     rw [List.length_nil, drainRetry_zero]
     exact .none ip upper
   | cons item items =>
     rw [List.length_cons] at count
     obtain ⟨next, pull, frame, nextStart, nextLength, untold, nextRing⟩ :=
       pull_slow_head m now m slow (by rw [same]; exact hlnow) scan item items start ring (fun _ => by omega) place
-    obtain ⟨delivered, accept, reasm, midEmpty, wake, ident, deliveredSix⟩ :=
+    obtain ⟨delivered, accept, reasm, midEmpty, wake, deliveredSix⟩ :=
       deliver_notice_quiet ip now item empty six
     let mid := { delivered with failed_v6 := 0#u64 }
     let failure := if delivered.failed_v6 = 0#u64 then none else some delivered.failed_v6
@@ -290,7 +288,7 @@ theorem drain_link_up_owed {U : Type} (UpperInst : Upper U)
     have nextQuiet : NoArpDue next next.now := by
       intro j row read; rw [n4] at read; rw [n1]; exact quiet j row read
     have retriedLe : (retried m).length ≤ 1 := by unfold retried; split <;> simp
-    obtain ⟨l', ip', upper', tail, tailFrame, noUp, tailStart, hands, nextReasm, nextEmpty, nextWake, nextIdent⟩ :=
+    obtain ⟨l', ip', upper', tail, tailFrame, noUp, tailStart, hands, nextReasm, nextEmpty, nextWake⟩ :=
       ih (next.owed_up_len.val + untoldRouter next) (by omega) (items ++ retried m) next mid upper1 rfl midEmpty
         (by rw [midSix]; exact six) (by rw [n2]; exact arpDue) (by rw [n3]; exact hnow)
         (by rw [n1, n3]; exact hlnow) (by rw [n1]; exact still) nextQuiet nextStart (by omega) (by rw [n6]; exact place) nextRing
@@ -299,7 +297,7 @@ theorem drain_link_up_owed {U : Type} (UpperInst : Upper U)
       rw [List.length_append, ← drainRetry_step (by omega) n5 n6 untold, List.append_assoc]
       rfl
     refine ⟨l', ip', upper', ?_, ring_frame_trans frame tailFrame, noUp, tailStart, ?_, nextReasm.trans reasm,
-      nextEmpty, nextWake.trans wake, nextIdent.trans ident⟩
+      nextEmpty, nextWake.trans wake⟩
     · rw [StackEffect.drain_link_up_loop_step_up_notice UpperInst m next ip delivered mid
         upper informed upper1 now failure _ pull accept read handed told, tail]
     · rw [List.length_cons, ← order]
@@ -325,8 +323,7 @@ theorem drain_link_up_owed_unreachable4 {U : Type} (UpperInst : Upper U)
           owed_up_start := l'.owed_up_start, owed_up_len := l'.owed_up_len } ∧
         l'.owed_up_len = 0#usize ∧ l'.owed_up_start.val < 32 ∧
         HandsQueued UpperInst now ip upper (hops.map OwedUp.Unreachable4 ++ drainRetry m hops.length) ip' upper' ∧
-        ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
-        ip'.host.ident4_wake = ip.host.ident4_wake := by
+        ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake := by
   intro hops m ip upper empty six arpDue hnow hlnow still quiet start bounded place ring
   have owed := drain_link_up_owed UpperInst hupper hfailed now (hops.map OwedUp.Unreachable4) m ip upper empty six arpDue
     hnow hlnow still quiet start bounded place ring
@@ -366,8 +363,7 @@ theorem drain_link_up_loop_due_arp {U : Type} (UpperInst : Upper U)
       l'.now = clockAfter l now ∧ (clockAfter l now).val = max l.now.val now.val ∧
       l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧ l'.owed_start = l.owed_start ∧
       l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = { l.nd with router_told := l'.nd.router_told } ∧
-      ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
-      ip'.host.ident4_wake = ip.host.ident4_wake := by
+      ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake := by
   have dueBound : l.due.val ≤ U64.max := by scalar_tac
   have clock : (clockAfter l now).val = max l.now.val now.val := by
     rw [clockAfter_val]; omega
@@ -413,7 +409,7 @@ theorem drain_link_up_loop_due_arp {U : Type} (UpperInst : Upper U)
     obtain ⟨n1, n2, n3, n4, n5, n6, n7, -⟩ := scannedFields scanned rfl
     refine ⟨scanned, [], scanned, ip, upper, run, trace,
       drain_link_up_loop_step_nothing UpperInst l scanned ip upper now (pulls.1 zero), ?_, rfl, zero,
-      by rw [frame]; exact hstart, n1, clock, n2, n3, n4, n5, n6, n7, rfl, empty, rfl, rfl⟩
+      by rw [frame]; exact hstart, n1, clock, n2, n3, n4, n5, n6, n7, rfl, empty, rfl⟩
     rw [List.length_nil, drainRetry_zero]
     exact .none ip upper
   | cons hop hops =>
@@ -426,7 +422,7 @@ theorem drain_link_up_loop_due_arp {U : Type} (UpperInst : Upper U)
     obtain ⟨next, pull, keep, nextStart, nextLength, untold, nextRing⟩ :=
       pull_slow_head l now scanned slow ndQuiet scan (.Unreachable4 hop) (hops.map OwedUp.Unreachable4)
         scannedStart (by rw [ring]; rfl) fits (by rw [frame]; exact hnext)
-    obtain ⟨delivered, accept, reasm, midEmpty, wake, ident, deliveredSix⟩ :=
+    obtain ⟨delivered, accept, reasm, midEmpty, wake, deliveredSix⟩ :=
       deliver_notice_quiet ip now (.Unreachable4 hop) empty six
     let mid := { delivered with failed_v6 := 0#u64 }
     let failure := if delivered.failed_v6 = 0#u64 then none else some delivered.failed_v6
@@ -442,7 +438,7 @@ theorem drain_link_up_loop_due_arp {U : Type} (UpperInst : Upper U)
     have retriedLe : (retried scanned).length ≤ 1 := by unfold retried; split <;> simp
     have nextQuiet : NoArpDue next next.now := by
       intro j row read; rw [n1]; rw [n8] at read; exact cleared j row read
-    obtain ⟨l', ip', upper', tail, tailFrame, noUp, tailStart, hands, nextReasm, nextEmpty, nextWake, nextIdent⟩ :=
+    obtain ⟨l', ip', upper', tail, tailFrame, noUp, tailStart, hands, nextReasm, nextEmpty, nextWake⟩ :=
       drain_link_up_owed UpperInst hupper hfailed now (hops.map OwedUp.Unreachable4 ++ retried scanned) next mid upper1
         midEmpty (by rw [midSix]; exact six)
         (by rw [n6]; exact harp) (by rw [n5]; exact hnow) (by rw [n1, n5]; exact ndQuiet)
@@ -459,7 +455,7 @@ theorem drain_link_up_loop_due_arp {U : Type} (UpperInst : Upper U)
       rfl
     refine ⟨scanned, hop :: hops, l', ip', upper', run, trace, ?_, ?_,
       whole, noUp, tailStart, m1, clock, m2, m3, m4, m5, m6, m7,
-      nextReasm.trans reasm, nextEmpty, nextWake.trans wake, nextIdent.trans ident⟩
+      nextReasm.trans reasm, nextEmpty, nextWake.trans wake⟩
     · rw [StackEffect.drain_link_up_loop_step_up_notice UpperInst l next ip delivered mid
         upper informed upper1 now failure _ pull accept read handed told, tail]
     · rw [List.length_cons, ← order]
@@ -474,7 +470,7 @@ it), and advances the link's clock to `max(link.now, last_now)`. The ARP
 work left due is not slept on: unless the layer below deferred a frame at
 the link's clock, the next poll is at once (`last_now`); after such a
 deferral the link waits for its next time, so the next poll is the later
-of `last_now` and the earlier of that time and IP's identification wake.
+of `last_now` and that time.
 The premise `upward_notices ≤ 32` is new, as for `drain_link_up_quiescent_rfc`: a pull from a
 ring at the ordinary limit with an untold router retries the router report, and past the
 32-place ring that write fails, so without it the drain fails (Lean check: link owed_up_len =
@@ -509,9 +505,8 @@ theorem drain_link_up_due_arp {U : Type} (UpperInst : Upper U) (upper : U)
         Stack.next_poll_ms s' s'.last_now core.num.U64.MAX = ok (some s'.last_now)) ∧
       (LinkEffect.deferredAt s'.link.deferred s'.link.now = true →
         ∃ w, Stack.next_poll_ms s' s'.last_now core.num.U64.MAX = ok (some w) ∧
-          w.val = max s'.last_now.val (min (min (s'.link.now.val + 1) (U64.max - 1))
-            (IpEffect.identificationWake s.ip.host.ident4_wake))) := by
-  obtain ⟨l', ip', upper', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want, ident,
+          w.val = max s'.last_now.val (min (s'.link.now.val + 1) (U64.max - 1))) := by
+  obtain ⟨l', ip', upper', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want,
       lnow, _, moved⟩ :=
     drain_link_up_loop_quiet UpperInst hupper hfailed (pendingLinkDrain s.link) s.link s.ip upper s.last_now
       hicmp rfl (by omega) hlnow hnow hsix hnotices hnext
@@ -576,18 +571,12 @@ theorem drain_link_up_due_arp {U : Type} (UpperInst : Upper U) (upper : U)
       | timer _ hno => exact absurd (Or.inr (Or.inl hle)) hno
     · simp only [hle, hd, Bool.false_eq_true, ↓reduceIte]
       exact ⟨_, rfl, rfl⟩
-  -- With no ICMP message owed, IP's wake is its three clocks.
+  -- With no ICMP message owed, IP's wake is its two clocks.
   have empty : s'.ip.host.icmp.len.val = 0 := congrArg UScalar.val ipQuiet
   obtain ⟨iw, iwRun, heq⟩ := IpEffect.ip_wake_quiet (StackEffect.stackMem R MB) s'.ip empty
-  have iwVal : iw.val = IpEffect.identificationWake s.ip.host.ident4_wake := by
-    have iwBound : IpEffect.identificationWake s.ip.host.ident4_wake ≤ U64.max := by
-      simp only [IpEffect.identificationWake]
-      split <;> omega
-    have hmax := LinkLayerState.u64_max_val
-    change iw.val = min (IpEffect.identificationWake ip'.host.ident4_wake)
-      (min ip'.host.want_wake.val ip'.reasm.earliest.val) at heq
-    rw [ident, want, reasm, hwant, hreasm, hmax, Nat.min_self, Nat.min_eq_left iwBound] at heq
-    exact heq
+  have iwVal : iw.val = U64.max := by
+    change iw.val = min ip'.host.want_wake.val ip'.reasm.earliest.val at heq
+    rw [heq, want, reasm, hwant, hreasm, Nat.min_self, LinkLayerState.u64_max_val]
   let lower : U64 := if lw < iw then lw else iw
   have lowerVal : lower.val = min lw.val iw.val := by
     dsimp only [lower]

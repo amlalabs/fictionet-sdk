@@ -143,7 +143,6 @@ theorem retry_lower_idle_eq (s : Stack R MB) (inner : _)
     (linkBefore : s.link.now.val ≤ s.last_now.val)
     (ipClock : Machines.callNow s.last_now ≤ s.ip.host.now)
     (want : s.ip.host.want_wake = core.num.U64.MAX ∨ s.ip.host.now < s.ip.host.want_wake)
-    (identification : s.ip.host.ident4_wake = 0#u64 ∨ s.ip.host.now < s.ip.host.ident4_wake)
     (routes4 : s.ip.host.routes4_len = 0#usize) (routes6 : s.ip.host.routes6_len = 0#usize)
     (queued : s.ip.host.icmp.len = 0#usize)
     (fragments : s.ip.reasm.earliest = core.num.U64.MAX) :
@@ -151,7 +150,7 @@ theorem retry_lower_idle_eq (s : Stack R MB) (inner : _)
       StackDriven.Prepare.chainPrepare R MB ⟨s.link, s.ip, inner⟩ s.last_now =
         ok (none, ⟨s.link, s.ip, .Nothing⟩) :=
   StackDriven.Prepare.prepare_lower_before_ip_timers s inner linkIdle ipIdle cache linkClock
-    linkBefore ipClock want identification routes4 routes6 queued fragments
+    linkBefore ipClock want routes4 routes6 queued fragments
 
 /-- When TCP's finite wake is the earliest layer deadline, the joined
 stack wakes at the same time and the fused clock accepts that time. -/

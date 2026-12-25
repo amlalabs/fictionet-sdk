@@ -39,13 +39,13 @@ variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 `advancedNow 0 initMs ≤ initMs`), and `ip.host.now = 0 ≤ last_now`. -/
 theorem stack_new_lowerStackReady
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize)
-    (mtu : Usize) (sources : fictionet_layer_link.Sources) (initMs : U64)
+    (mtu : Usize) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (initMs : U64)
     {st : Stack R MB}
-    (hNew : Stack.new R MB medium address mtu sources initMs = ok (some st)) :
+    (hNew : Stack.new R MB medium address mtu sources ipv4Ids initMs = ok (some st)) :
     LowerStackReady st := by
   obtain ⟨⟨larenas, link0, _, hLinkNew, hLinkEq⟩, hLastNow, _, hDue, hLDue, hArp,
       _, _, _, _, _, _, _, _, _, _, _, _, _, hIpNow⟩ :=
-    stack_new_initial_parts medium address mtu sources initMs st hNew
+    stack_new_initial_parts medium address mtu sources ipv4Ids initMs st hNew
   have hLink0Now : link0.now = 0#u64 := by
     match LinkEffect.link_new_to_run StackEffect.Tx.linkMem fictionet_layer_link.memory.Config.DEFAULT
         larenas medium address sources (UScalar.cast .U32 mtu) (some link0) hLinkNew with
@@ -61,11 +61,11 @@ theorem stack_new_lowerStackReady
 unconditionally on `s.stack`. -/
 theorem iface_new_lowerStackReady
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
-    (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource)
+    (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     LowerStackReady s.stack := by
-  have facts := iface_new_initial_facts driver address linkSources ports dev dev' now s hNew
+  have facts := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
   obtain ⟨_, medium, linkAddr, _, larenas, link0, _, _, _, _, _, _, hLinkNew, hLinkEq,
       _, _, _, _, _, _, _, _, _, hIpNow⟩ := facts.readback
   have hLink0Now : link0.now = 0#u64 := by

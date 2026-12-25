@@ -153,10 +153,11 @@ theorem fresh_ip : ∃ stack : Stack 7172#usize 6000#usize, IpTablesRead stack.i
     1 ≤ stack.ip.host.address_limits.1.val := by
   let sources : Sources := { nd := { seed := Std.Array.repeat 32#usize 0#u8 }, dad := { seed := Std.Array.repeat 32#usize 0#u8 } }
   obtain ⟨ports⟩ : Nonempty fictionet_core.entropy.PortSource := ⟨{ seed := Std.Array.repeat 32#usize 0#u8 }⟩
+  obtain ⟨ipv4Ids⟩ : Nonempty fictionet_core.entropy.Ipv4IdKey := ⟨{ seed := Std.Array.repeat 32#usize 0#u8 }⟩
   obtain ⟨start⟩ : Nonempty time.Instant := ⟨{ micros := 0#i64 }⟩
-  obtain ⟨s, make, mtu⟩ := bare_ip_loopback_interface sources ports start
-  obtain ⟨_, _, _, _, _, _, _, _, rel⟩ := ipNativeUnifiedRel_start_of_iface_new _ _ _ _ _ _ _ s make
-  exact ⟨s.stack, rel.tablesRead, by rw [(routed_loopback_fresh s sources ports start make mtu).addressLimit]; decide⟩
+  obtain ⟨s, make, mtu⟩ := bare_ip_loopback_interface sources ports ipv4Ids start
+  obtain ⟨_, _, _, _, _, _, _, _, rel⟩ := ipNativeUnifiedRel_start_of_iface_new _ _ _ _ _ _ _ _ s make
+  exact ⟨s.stack, rel.tablesRead, by rw [(routed_loopback_fresh s sources ports ipv4Ids start make mtu).addressLimit]; decide⟩
 
 theorem requests_run (now : U64) : LinkRequestsRun now TakesCalls where
   address4 := fun request takes => takes.address4 request

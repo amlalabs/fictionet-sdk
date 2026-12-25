@@ -31,10 +31,10 @@ private theorem wake_deferred_keeps (ip : StackEffect.StackIp R MB) (ms : U64)
       Ip.wake_deferred (ipMem R MB) ip retry := by
   cases retry with
   | none =>
-    simp only [Ip.wake_deferred, Host.identification_wake, lift, bind_ok, Machines.call_time_eq,
+    simp only [Ip.wake_deferred, lift, bind_ok, Machines.call_time_eq,
       Std.uncurry_apply_pair]
   | some retry =>
-    simp only [Ip.wake_deferred, Host.identification_wake]
+    simp only [Ip.wake_deferred]
     cases retry <;> simp only [bind_ok, Std.uncurry_apply_pair]
 
 theorem reassembly_timeout_keeps_wake (i : iface.InterfaceOf R MB) (ms : U64) :
@@ -43,7 +43,7 @@ theorem reassembly_timeout_keeps_wake (i : iface.InterfaceOf R MB) (ms : U64) :
   congr 1
   funext link
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-  simp only [wake_deferred_keeps, Host.identification_wake]
+  simp only [wake_deferred_keeps]
 
 /-- The IPv4 identification hold is the timeout or 120 seconds, whichever is longer. -/
 theorem reassembly_timeout_identification (i : iface.InterfaceOf R MB) (ms : U64) :

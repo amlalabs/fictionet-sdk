@@ -85,11 +85,11 @@ private theorem minWake_exists_le (slots : List reasm.Slot) (t : Nat)
 /-- An event that takes nothing, gives nothing, and happens at the time `t`, by name. -/
 structure QuietAt (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (e : Whole.Ev) (t : Nat) : Prop where
-  below : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = []
-  above : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = []
-  up : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = []
-  down : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = []
-  time : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t
+  below : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = []
+  above : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = []
+  up : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = []
+  down : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = []
+  time : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t
 
 /-- `e` is the end, at the time `t`, of the reassembly of `k`, whose deadline came. It carries what that
 reassembly owes: the frames of its Time Exceeded, or none. -/
@@ -196,7 +196,6 @@ structure IpExpireStepPost
   data_max_eq : s1.reasm.data_max = s.reasm.data_max
   sent4_eq : q1.sent4 = q.sent4
   want_wake_eq : s1.host.want_wake = s.host.want_wake
-  ident4_wake_eq : s1.host.ident4_wake = s.host.ident4_wake
   deferred_eq : s1.deferred_at = s.deferred_at
   retry_eq : s1.retry = s.retry
   icmp_count_eq : s1.host.icmp.count = s.host.icmp.count
@@ -257,7 +256,7 @@ theorem ip_expire_step
     refine ⟨s, q, [],
         { run := by rw [hexp_ok, bind_ok]; rfl, inv := hinv, inv6 := hinv6, count_eq := rfl, data_max_eq := rfl, sent4_eq := rfl,
           slot_unexpired := ?_,
-          want_wake_eq := rfl, ident4_wake_eq := rfl, deferred_eq := rfl, retry_eq := rfl, icmp_count_eq := rfl, now_le := heff_ge,
+          want_wake_eq := rfl, deferred_eq := rfl, retry_eq := rfl, icmp_count_eq := rfl, now_le := heff_ge,
           none_expired := fun _ => rfl, now_eq := fun h => absurd rfl h, active_slots := by simp,
           icmp_len_le := by simp, reasm_sub := fun _ hm => hm,
           scanned := fun none_ => none_.next hss hvl hnot_exp, runs := .nil rfl,
@@ -326,7 +325,7 @@ theorem ip_expire_step
               rw [hss, Result.ok.injEq] at hss'; subst hss'
               have := (List.mem_filter.mp hr).2
               simp at this),
-            want_wake_eq := hww1, ident4_wake_eq := hend_post.ident4_wake,
+            want_wake_eq := hww1,
             deferred_eq := rfl, retry_eq := rfl, icmp_count_eq := hcnt_h1, now_le := (by simp [hnow1]),
             none_expired := (fun h => by cases h), now_eq := (fun _ => by simp [hnow1]),
             active_slots := hact_dec { s with host := h1, reasm := r1 } hcnt1 hinv1.reasm.wf hslots1, icmp_len_le := hlen_h1,
@@ -352,7 +351,7 @@ theorem ip_expire_step
               rw [hss, Result.ok.injEq] at hss'; subst hss'
               have := (List.mem_filter.mp hr).2
               simp at this),
-            want_wake_eq := hes.core.want_wake, ident4_wake_eq := hes.core.ident4_wake,
+            want_wake_eq := hes.core.want_wake,
             deferred_eq := rfl, retry_eq := rfl, icmp_count_eq := hes.core.icmp_count, now_le := (by simp [hnow1]),
             none_expired := (fun h => by cases h), now_eq := (fun _ => by simp [hnow1]),
             active_slots := hact_dec { s with host := h1, reasm := r1 } hes.count hes.inv.reasm.wf hes.slots_freed, icmp_len_le := hes.icmp_len_le,
@@ -398,7 +397,6 @@ private structure IpExpireLoopPost
   data_max_eq : s1.reasm.data_max = s.reasm.data_max
   sent4_eq : q1.sent4 = q.sent4
   want_wake_eq : s1.host.want_wake = s.host.want_wake
-  ident4_wake_eq : s1.host.ident4_wake = s.host.ident4_wake
   deferred_eq : s1.deferred_at = s.deferred_at
   retry_eq : s1.retry = s.retry
   icmp_count_eq : s1.host.icmp.count = s.host.icmp.count
@@ -429,7 +427,6 @@ structure IpExpirePost
   data_max_eq : s1.reasm.data_max = s.reasm.data_max
   sent4_eq : q1.sent4 = q.sent4
   want_wake_eq : s1.host.want_wake = s.host.want_wake
-  ident4_wake_eq : s1.host.ident4_wake = s.host.ident4_wake
   deferred_eq : s1.deferred_at = s.deferred_at
   retry_eq : s1.retry = s.retry
   icmp_count_eq : s1.host.icmp.count = s.host.icmp.count
@@ -476,7 +473,7 @@ theorem ip_expire_spec
   obtain ⟨s1, hexp_ok, q1, es, hloopPost⟩ := expire_rule (mem := mem) (now := eff) (s := s)
     (holds := fun n s1 => ∃ q1 es, IpExpireLoopPost mem c e4 e6 g4 g6 eff s q n s1 q1 es)
     ⟨q, [], { inv := hinv, inv6 := hinv6, count_eq := rfl, data_max_eq := rfl, sent4_eq := rfl, want_wake_eq := rfl
-              ident4_wake_eq := rfl, deferred_eq := rfl, retry_eq := rfl, icmp_count_eq := rfl, now_le := heff_ge
+              deferred_eq := rfl, retry_eq := rfl, icmp_count_eq := rfl, now_le := heff_ge
               none_expired := fun _ => rfl, now_eq := fun h => absurd rfl h, active_slots := by simp
               icmp_len_le := by simp, reasm_sub := fun _ hm => hm, scanned := .zero, runs := .nil rfl
               io := (fun _ h => nomatch h), expiries := (fun _ h => nomatch h), grows := grows_refl q
@@ -491,7 +488,6 @@ theorem ip_expire_spec
         { inv := step.inv, inv6 := step.inv6, count_eq := step.count_eq.trans before.count_eq
           data_max_eq := step.data_max_eq.trans before.data_max_eq, sent4_eq := step.sent4_eq.trans before.sent4_eq
           want_wake_eq := step.want_wake_eq.trans before.want_wake_eq
-          ident4_wake_eq := step.ident4_wake_eq.trans before.ident4_wake_eq
           deferred_eq := step.deferred_eq.trans before.deferred_eq, retry_eq := step.retry_eq.trans before.retry_eq
           icmp_count_eq := step.icmp_count_eq.trans before.icmp_count_eq, now_le := step.now_le
           none_expired := fun hnil => ?_, now_eq := fun hne => ?_

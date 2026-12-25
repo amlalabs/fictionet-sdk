@@ -159,15 +159,15 @@ theorem keepsData_obliges : Obliges keepsData where
     generalize step.call = c at call
     cases c <;> first | exact still_.2 | cases call
 
-theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed keepsData) := by
   intro meets
   let reply : Slice U8 := Slice.from answerFrame (by rw [answerFrame_length]; scalar_tac)
   have station_ : LinkEffect.isInvalidEthAddress .Ethernet (Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] (by decide)) = false := by decide
   obtain ⟨_, middle, start, h, minted, dial, dev, _, address, reads⟩ := dial_run_on (wholeFrames reply) true
     (some (Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] (by decide)))
-    (fun links ports now => (standard_ethernet_interface_constructor (wholeFrames reply) true false _ links ports now rfl station_).imp
-      fun _ => And.left) sources ports fromHere (by decide) fromHere_named
+    (fun links ports ids now => (standard_ethernet_interface_constructor (wholeFrames reply) true false _ links ports ids now rfl station_).imp
+      fun _ => And.left) sources ports ipv4Ids fromHere (by decide) fromHere_named
   obtain ⟨said₁, next₁, ran₁⟩ := wholeFrames_poll_returns start dial ⟨0#i64⟩
   let one := join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))
   obtain ⟨said₂, next₂, ran₂⟩ := wholeFrames_poll_returns start one ⟨1000#i64⟩

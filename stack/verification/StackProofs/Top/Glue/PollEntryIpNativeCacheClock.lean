@@ -83,9 +83,8 @@ theorem no_routes_of_skip_prepare (s : Stack R MB)
     (hSkip : tx.Stack.needs_ip_drain s = ok false) : ¬ HasRoutes s.ip := by
   rw [StackEffect.Tx.needs_ip_drain_eq] at hSkip
   obtain ⟨_, _, hSkip⟩ := Library.bind_ok_inv hSkip
-  obtain ⟨_, _, hSkip⟩ := Library.bind_ok_inv hSkip
   simp only [Result.ok.injEq, Bool.or_eq_false_iff, bne_eq_false_iff_eq] at hSkip
-  have hOr := congrArg UScalar.val hSkip.1.1.1
+  have hOr := congrArg UScalar.val hSkip.1.1
   simp only [UScalar.val_or] at hOr
   obtain ⟨others, none6⟩ := Nat.or_eq_zero_iff.mp hOr
   exact not_or.mpr ⟨not_not.mpr (UScalar.eq_of_val_eq (Nat.or_eq_zero_iff.mp others).2),

@@ -31,7 +31,7 @@ theorem IpNativeUnifiedAt.header_never_v4_quiet
         (h ++ [.above (.request rq), .up (.never why)]) ∧
       r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   obtain ⟨ev, step, six, below, above, up, down, untimed⟩ :=
-    ipNativeRoutedInv_header_never4_event atSt.inv.toRoutedInv atSt.aged atSt.hostConfig_eq
+    ipNativeRoutedInv_header_never4_event atSt.inv.toRoutedInv atSt.aged atSt.hostConfig_eq (by rw [atSt.cfgBase])
       (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination header
   exact atSt.record_header_never_quiet htail rq why now ev (ipEvQuiet_of_evolved_preservesSix six)
     step below above up down untimed
@@ -81,7 +81,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v4_quiet
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   obtain ⟨_, _, reasonSh, e, step, six, below, above, up, down, untimed⟩ :=
     ipNativeRoutedInv_header_refusal4_event (st := shadow) atSt.inv.shadowRouted atSt.aged
-      shadowConfig (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination headerSh f selectedLink (r.clock l now)
+      shadowConfig (by rw [atSt.cfgBase]) (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination headerSh f selectedLink (r.clock l now)
   let ev : IpNativeRoutedEv := .evolved e
   have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [ev] shadow := by
     have initial : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [] shadow := .nil rfl

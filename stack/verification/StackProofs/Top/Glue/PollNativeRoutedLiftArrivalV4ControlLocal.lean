@@ -65,7 +65,9 @@ private theorem silent_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st)
       (base.normal (by rw [six]; exact inv.six) (by rw [keep.2.2]; exact inv.gateway4) (by rw [keep.1]; exact inv.loopback)
         (by rw [keep.2.1]; exact inv.timeout4)
         ordinary step (other e (List.mem_append_right _ List.mem_cons_self)).1
-        (Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) above)) ordinary time
+        (Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) above)
+        (Whole.readsIds4_of_silent (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (H' := .fixed (hostOf c e4 e6 st.groups4 st.groups6))
+          (ch := ipChoices) (ch' := ipChoices) above down)) ordinary time
       (by
         obtain ⟨-, kind, silent, asks⟩ := other e (List.mem_append_right _ List.mem_cons_self)
         exact answerRule4_normal kind silent fun yes => (asks yes).elim)), obs.after (.one below above up down)⟩

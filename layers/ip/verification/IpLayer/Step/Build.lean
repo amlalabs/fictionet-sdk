@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.Build
 import IpLayer.Lemmas.BuildRoom
 import IpLayer.Lemmas.V6.Reasm.ReasmNotAccOfDecodeErr
@@ -14,9 +15,9 @@ import IpLayer.Lemmas.SpecFields.HostStep
 import IpLayer.Effect.Held6
 import IpLayer.Inv.SixBuild
 
-/-! # IP layer initialization (`Ip.build`) and initial recoverability
+/-! # IP layer initialization (`Ip.build`)
 
-This file: `ip_recoverable_empty`, `ip_build_spec`. `ip_build_spec` reads `Ip.build` and each call
+This file: `ip_build_spec`. It reads `Ip.build` and each call
 it makes (`memory.layout`, `memory.Arenas.fit`, `icmp.Icmp.new`, `Host.new`, the four install loops,
 `Ip.configured`) through their effect lemmas. -/
 
@@ -29,19 +30,6 @@ set_option autoImplicit false
 namespace IpLayerBuild
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-
-/-- The empty log is recoverable from time `0` under `Whole.whole` for any host
-configuration and choices. -/
-theorem ip_recoverable_empty (H : Whole.Hosts) (ch : Whole.Choices) :
-    (Whole.whole H ch).Recoverable [] 0 :=
-  ⟨[], (fun _ h => by cases h), (fun _ h => by cases h),
-    Whole.WholeFinished.finished
-      (q := { initialWholeState 1 1 (six := H.six₀) with
-              gateway4 := H.gateway4₀, loopback := H.loopback₀, timeout4 := H.timeout4₀ })
-      { runs := Machines.Rfc.Runs.nil ⟨initialWholeState_initial (slots := 1) (ring := 1) (pmtu4 := 61) (pmtu6 := 61)
-          (arenaData4 := none) (six := H.six₀) le_rfl le_rfl, rfl, rfl, rfl, rfl⟩,
-        owed_nil := rfl,
-        reasm_nil := rfl, held_none := rfl, on_time := IpLayerRuns.onTimeLog_nil }⟩
 
 /-- What `Ip.build` gives: the host it configures is `rfc/ip`'s host of the configuration, related to the
 initial formal state, with nothing reassembled, owed, held or waiting, a clock at 0, and a reassembly
@@ -73,7 +61,10 @@ structure IpBuilt
   /-- The reassembly timeout is one the IP layer takes (`RfcFormIpReading.reassemblyTimeoutOk`),
   the same range a call setting it is read against. -/
   timeout_ok : RfcFormIpReading.reassemblyTimeoutOk config.reassembly_timeout_ms.val = true
-  ident4_empty : s₀.host.ident4 = ⟨Std.Array.repeat 64#usize id4.EMPTY⟩
+  /-- The counters start at zero, under the configured key. -/
+  ident4_new : s₀.host.ident4 =
+    ⟨EndpointsProofs.foldKey config.ipv4_id_key, Std.Array.repeat 64#usize 0#u16,
+      Std.Array.repeat 64#usize 0#u64⟩
   groups4_any : ∀ x, g4'.any (fun g => decide (g = x)) = groups4.val.any (fun g => decide (g = x))
   groups6_any : ∀ x, g6'.any (fun g => decide (g = x)) = groups6.val.any (fun g => decide (g = x))
 
@@ -419,7 +410,9 @@ theorem ip_build_spec
     have hcall := reasmNew.symm.trans hnew0.ok_eq
     rw [Result.ok.injEq] at hcall; exact hcall
   have hr4_eq : ip4.reasm = r0 := hreasm_eq.trans hr0
-  have ids : ip4.host.ident4 = ⟨Std.Array.repeat 64#usize id4.EMPTY⟩ := by
+  have ids : ip4.host.ident4 =
+      ⟨EndpointsProofs.foldKey config.ipv4_id_key, Std.Array.repeat 64#usize 0#u16,
+      Std.Array.repeat 64#usize 0#u64⟩ := by
     rw [post3.ident4_eq, post2.ident4_eq, post1.ident4_eq, post0.ident4_eq, hostEq, rH.outEq]
     rfl
   refine ⟨g4', g6',
@@ -432,7 +425,7 @@ theorem ip_build_spec
         show 0 < ip4.reasm.count.val; rw [hr4_eq, hnew0.count_eq, hneed_sl]; exact hslots_pos
       hold_none := by
         show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hnew0.holding_eq, hnew0.count_eq]
-      timeout_ok := decide_eq_true ⟨hto_pos, hto_half⟩, ident4_empty := ids, groups4_any := hg4'_any, groups6_any := hg6'_any }⟩
+      timeout_ok := decide_eq_true ⟨hto_pos, hto_half⟩, ident4_new := ids, groups4_any := hg4'_any, groups6_any := hg6'_any }⟩
   exact
     { memLaws := hlaws
       cfgEq := hcfg4
@@ -484,18 +477,8 @@ theorem ip_build_spec
         (initialWholeState_initial (slots := ip4.reasm.count.val) (ring := ip4.host.icmp.count.val)
           (by rw [hr4_eq, hnew0.count_eq, hneed_sl]; exact hslots_pos)
           (by rw [hicmp_eq, rI.countEq, hneed_msg]; exact hmsg_pos)).1
-      ident4Valid := by
-        rw [ids]
-        exact IpLayerId4.valid_new
-      ident4Clock := by
-        rw [ids]
-        exact IpLayerId4.TableAt.new _
-      ident4Deadline := by
-        have wake := post3.ident4_wake_eq.trans (post2.ident4_wake_eq.trans
-          (post1.ident4_wake_eq.trans post0.ident4_wake_eq))
-        rw [wake, hostEq, rH.outEq]
-        exact Nat.zero_le _
-      sent4Ids := Ipv4IdHistory.empty
+      ident4Key := by rw [ids]
+      sent4Ids := Ipv4IdCountedHistory.empty (by rw [ids]; exact IpLayerId4.counters_new _)
       heldNone := rfl
       holdNone := by
         show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hnew0.holding_eq, hnew0.count_eq]

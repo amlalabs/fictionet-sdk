@@ -55,8 +55,8 @@ theorem made : ∃ (c₀ : _root_.Link.Calls.Config) (s₀ : ArrayLink), LinkCon
     s₀.nd.own_len = 0#usize := by
   let sources : Sources := { nd := { seed := Array.repeat 32#usize 0#u8 }, dad := { seed := Array.repeat 32#usize 0#u8 } }
   obtain ⟨stack, start⟩ := standard_stack_constructor .Ethernet (Array.repeat 6#usize 2#u8) (mtu := 1500#usize)
-    (by decide) (by decide) sources 0#u64 (by decide)
-  obtain ⟨⟨_, s₀, _, new, _⟩, _⟩ := stack_new_initial_parts _ _ _ _ _ _ start
+    (by decide) (by decide) sources { seed := Array.repeat 32#usize 0#u8 } 0#u64 (by decide)
+  obtain ⟨⟨_, s₀, _, new, _⟩, _⟩ := stack_new_initial_parts _ _ _ _ _ _ _ start
   exact ⟨_, s₀, (linkConfigRel_start_of_new _ _ _ _ _ _ s₀ rfl (by scalar_tac) new).2.1.1, fresh_of_new new,
     (link_new_initial_fields _ _ _ _ _ _ new).2.2.2.2.2.2.2.1⟩
 
@@ -65,8 +65,8 @@ theorem made_noV6 : ∃ (c₀ : _root_.Link.Calls.Config) (s₀ : ArrayLink), Di
     s₀.nd.own_len = 0#usize := by
   let sources : Sources := { nd := { seed := Array.repeat 32#usize 0#u8 }, dad := { seed := Array.repeat 32#usize 0#u8 } }
   obtain ⟨stack, start⟩ := standard_stack_constructor .Ethernet (Array.repeat 6#usize 2#u8) (mtu := 576#usize)
-    (by decide) (by decide) sources 0#u64 (by decide)
-  obtain ⟨⟨_, s₀, _, new, _⟩, _⟩ := stack_new_initial_parts _ _ _ _ _ _ start
+    (by decide) (by decide) sources { seed := Array.repeat 32#usize 0#u8 } 0#u64 (by decide)
+  obtain ⟨⟨_, s₀, _, new, _⟩, _⟩ := stack_new_initial_parts _ _ _ _ _ _ _ start
   exact ⟨_, s₀, (disabledV6EthConfigRel_start_of_new _ _ _ _ _ _ s₀ rfl (by scalar_tac) new).2.1.1, fresh_of_new new,
     (link_new_initial_fields _ _ _ _ _ _ new).2.2.2.2.2.2.2.1⟩
 

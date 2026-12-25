@@ -172,9 +172,9 @@ or longer than the memory it was given holds. -/
 def NoSuchMtu (R MB mtu : Usize) : Prop :=
   mtu.val < 68 ∨ 65535 < mtu.val ∨ 65535 < MB.val / 4 ∨ ∃ most, arena_mtu R MB = ok most ∧ most.val < mtu.val
 
-/-- Every IP the calls make, for every MTU, meets the rules with the clauses `asked`. -/
+/-- Every IP the calls make, for every MTU and every key of the IPv4 Identifications, meets the rules with the clauses `asked`. -/
 def MeetsRules (asked : Clauses) {R MB : Usize} (calls : Calls R MB) : Prop :=
-  ∃ pick : RoutePick, ∀ mtu : Usize, ∃ made, calls.new mtu = ok made ∧
+  ∃ pick : RoutePick, ∀ (mtu : Usize) (ipv4Ids : Array U8 32#usize), ∃ made, calls.new mtu ipv4Ids = ok made ∧
     (made = none → NoSuchMtu R MB mtu) ∧
     ∀ (c₀ : Config) (data : Usize) ip, made = some ip → Config.new mtu = ok c₀ → memory.data_in R reasm.SLOTS = ok data →
       let room : Room := ⟨reasm.SLOTS.val, icmp.QUEUE.val, data.val⟩

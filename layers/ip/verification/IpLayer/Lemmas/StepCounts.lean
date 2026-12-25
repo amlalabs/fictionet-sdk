@@ -1,5 +1,5 @@
 import RfcFormIpHost
-import IpLayer.Lemmas.SpecFields.HostStep
+import IpLayer.Lemmas.SpecFields.HostStepAnyIds4
 
 /-! # The spec's steps keep its arena counts
 
@@ -40,12 +40,13 @@ theorem hostStep_counts {H : Whole.Hosts} {ch : Whole.Choices} {q q' : Whole.Sta
 
 /-- **A run of the host rules keeps `slots` and `ring`** from its start. -/
 theorem runs_counts_host {H : Whole.Hosts} {ch : Whole.Choices} {P : Whole.State → Prop}
-    {l : List Whole.Ev} {q : Whole.State} (r : Machines.Rfc.Runs P (Whole.HostStep H ch) l q) :
+    {l : List Whole.Ev} {q : Whole.State} (r : Machines.Rfc.Runs P (Whole.HostStepAnyIds4 H ch) l q) :
     ∃ q₀, P q₀ ∧ q.slots = q₀.slots ∧ q.ring = q₀.ring := by
   induction r with
   | nil h => exact ⟨_, h, rfl, rfl⟩
   | snoc _ st ih =>
     obtain ⟨q₀, h₀, hs, hr⟩ := ih
+    obtain ⟨_, st, rfl⟩ := st
     obtain ⟨s', r'⟩ := hostStep_counts st
     exact ⟨q₀, h₀, s'.trans hs, r'.trans hr⟩
 

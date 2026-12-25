@@ -115,7 +115,6 @@ structure IpWrapFieldsPreserved (ip ip' : StackDriven.IpState R MB) (tick : U64)
   path_mtu_entries : ip'.host.path_mtu_entries = ip.host.path_mtu_entries
   has_pmtu4 : ip'.host.has_pmtu4 = ip.host.has_pmtu4
   has_pmtu6 : ip'.host.has_pmtu6 = ip.host.has_pmtu6
-  ident4_wake : ip'.host.ident4_wake = ip.host.ident4_wake
   link_mtu6 : ip'.host.link_mtu6 = ip.host.link_mtu6
   six : ip'.host.six = ip.host.six
   acquiring4 : ip'.host.acquiring4 = ip.host.acquiring4
@@ -201,7 +200,7 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
         redirect4_tos := rfl, redirect4_gw := rfl, groups4_len := rfl,
         groups6_len := rfl, groups4 := rfl, groups6 := rfl, pmtu6 := rfl,
         path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl,
-        ident4_wake := rfl, link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
+        link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
         pmtu4 := rfl, address_limits := rfl, route_limits := rfl,
         now_eq := hiEq, last4_until_gt := id, last6_until_gt := id,
         last6_fresh_at_tick := fun _ fresh => fresh }
@@ -224,28 +223,19 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
           rw [hu]; exact callNow_lt_u64_max tick
         · cases Library.ok_inj hhost; exact ⟨rfl, id⟩
       obtain ⟨df, _, h⟩ := Library.bind_ok_inv h
-      have hipShape : ip' = { ip with host := { host with ident4 := ip'.host.ident4 } } := by
+      obtain ⟨⟨host1, _⟩, drawn, h⟩ := Library.bind_ok_inv h
+      have hdrawn : host1 = { host with ident4 := host1.ident4 } := by
         cases df with
-        | Set =>
-          obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-          simp only [uncurry_apply_pair] at h
-          cases (Library.ok_pair_inj h).1; rfl
+        | Set => cases (Library.ok_pair_inj drawn).1; rfl
         | Clear =>
-          obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-          obtain ⟨⟨o, _⟩, _, h⟩ := Library.bind_ok_inv h
-          simp only [uncurry_apply_pair] at h
-          cases o with
-          | none =>
-            obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-            split at h
-            · cases (Library.ok_pair_inj h).1; rfl
-            · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-              cases (Library.ok_pair_inj h).1; rfl
-          | some _ =>
-            obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-            simp only [uncurry_apply_pair] at h
-            cases (Library.ok_pair_inj h).1; rfl
-      rw [hipShape, hhostShape.1]
+          obtain ⟨_, _, drawn⟩ := Library.bind_ok_inv drawn
+          obtain ⟨⟨_, _⟩, _, drawn⟩ := Library.bind_ok_inv drawn
+          cases (Library.ok_pair_inj drawn).1; rfl
+      simp only [uncurry_apply_pair] at h
+      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+      obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
+      cases (Library.ok_pair_inj h).1
+      rw [hdrawn, hhostShape.1]
       exact {
         reasm := rfl, deferred_at := rfl, retry := rfl, failed_v6 := rfl,
         config := rfl, v4 := rfl, v4_len := rfl, v6 := rfl, v6_len := rfl,
@@ -255,7 +245,7 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
         redirect4_tos := rfl, redirect4_gw := rfl, groups4_len := rfl,
         groups6_len := rfl, groups4 := rfl, groups6 := rfl, pmtu6 := rfl,
         path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl,
-        ident4_wake := rfl, link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
+        link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
         pmtu4 := rfl, address_limits := rfl, route_limits := rfl,
         now_eq := hiEq, last4_until_gt := hhostShape.2, last6_until_gt := id,
         last6_fresh_at_tick := fun _ fresh => fresh }
@@ -274,7 +264,7 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
         redirect4_tos := rfl, redirect4_gw := rfl, groups4_len := rfl,
         groups6_len := rfl, groups4 := rfl, groups6 := rfl, pmtu6 := rfl,
         path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl,
-        ident4_wake := rfl, link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
+        link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
         pmtu4 := rfl, address_limits := rfl, route_limits := rfl,
         now_eq := hiEq, last4_until_gt := id, last6_until_gt := id,
         last6_fresh_at_tick := fun _ fresh => fresh }
@@ -384,7 +374,7 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
         redirect4_tos := rfl, redirect4_gw := rfl, groups4_len := rfl,
         groups6_len := rfl, groups4 := rfl, groups6 := rfl, pmtu6 := rfl,
         path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl,
-        ident4_wake := rfl, link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
+        link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
         pmtu4 := rfl, address_limits := rfl, route_limits := rfl,
         now_eq := hhostShape.2.1,
         last4_until_gt := hhostShape.2.2.1,
@@ -499,7 +489,7 @@ theorem ip_wrap_keeps_ipPrepareQuietAt {ip ip' : StackDriven.IpState R MB} {tick
     omega
   have hNowGe : (Machines.callNow tick).val ≤ ip'.host.now.val := by
     rw [hNowEq, core.cmp.impls.OrdU64.max_val]; omega
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [f.want_wake]
     rcases quiet.wantFuture with hmax | ⟨ht, hh⟩
     · exact Or.inl hmax
@@ -513,15 +503,6 @@ theorem ip_wrap_keeps_ipPrepareQuietAt {ip ip' : StackDriven.IpState R MB} {tick
     rw [f.routes4_len, f.routes6_len] at hne
     obtain ⟨_, hlt4, hlt6⟩ := set_now_eq_self_inv (quiet.routeClock hne)
     exact set_now_eq_self_of_parts hNowGe (f.last4_until_gt hlt4) (f.last6_until_gt hlt6)
-  · rw [f.ident4_wake]
-    rcases quiet.identFuture with h0 | ⟨ht, hh⟩
-    · exact Or.inl h0
-    · right; refine ⟨ht, ?_⟩
-      show ip'.host.now.val < ip.host.ident4_wake.val
-      rw [hNowEq, core.cmp.impls.OrdU64.max_val]
-      have : (Machines.callNow tick).val < ip.host.ident4_wake.val := ht
-      have : ip.host.now.val < ip.host.ident4_wake.val := hh
-      omega
   · rw [IpLayerPmtu.path_mtu_clock_eq]
     split
     · unfold Host.tick

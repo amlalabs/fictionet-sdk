@@ -155,9 +155,7 @@ theorem IpNativeEvolvedInv.commit
     limitLeNow := by rw [aux.limitEq, now]; exact inv.limitLeNow
     nowBelowMax := by rw [now]; exact inv.nowBelowMax
     paths := by rw [redirect]; exact inv.paths.configured rfl
-    ident4Valid := by rw [aux.ident4Eq]; exact inv.ident4Valid
-    ident4Clock := by rw [aux.ident4Eq, now]; exact inv.ident4Clock
-    ident4Deadline := by rw [aux.ident4WakeEq, now]; exact inv.ident4Deadline
+    ident4Key := by rw [aux.ident4Eq]; exact inv.ident4Key
     sent4Ids := by rw [aux.ident4Eq, now]; exact inv.sent4Ids
     routes4Len := post.bounds.routes4Len
     routes4Take := rfl

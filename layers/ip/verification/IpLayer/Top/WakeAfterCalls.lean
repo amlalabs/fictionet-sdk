@@ -26,7 +26,6 @@ structure WaitsAfter (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   owes : Owes mem s.host.icmp q.owed
   want : max (callNow now).val s.host.now.val < s.host.want_wake.val
   reassembly : max (callNow now).val s.host.now.val < s.reasm.earliest.val
-  identification : max (callNow now).val s.host.now.val < IpEffect.identificationWake s.host.ident4_wake
   retry : ∀ unit hop retry, icmp.Icmp.front mem s.host.icmp = ok (some unit) → s.retry = some (hop, retry) →
     addrOf hop = addrOf unit.requested.next_hop ∧ RetryPending s now retry
 
@@ -41,7 +40,7 @@ theorem WaitsAfter.wake_later (waits : WaitsAfter mem s q now) (quiet : IpEffect
     · exact .inl (Option.isSome_iff_ne_none.mp held)
     · exact .inr off
   obtain ⟨value, front⟩ := wake_after_prepare mem s q now w waits.owes put early waits.retry run
-  have := waits.want; have := waits.reassembly; have := waits.identification
+  have := waits.want; have := waits.reassembly
   omega
 
 /-- The layer below put the first message off until after the clock. -/
@@ -86,7 +85,6 @@ theorem WaitsAfter.wrap (waits : WaitsAfter mem s q now)
     owes := waits.owes
     want := same ▸ waits.want
     reassembly := same ▸ waits.reassembly
-    identification := same ▸ waits.identification
     retry := fun unit hop held first kept => by
       obtain ⟨hopSame, pending⟩ := waits.retry unit hop held first kept
       refine ⟨hopSame, ?_⟩

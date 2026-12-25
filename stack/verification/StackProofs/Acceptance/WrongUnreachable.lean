@@ -112,40 +112,40 @@ theorem error_short {p f : List U8} (error : octet p 9 ≠ 1) (right : Answers4 
 
 /-- The device takes 600 octets, so it refuses no error. -/
 theorem port_refuted {wrong : List (List U8)} (no : ¬ List.Forall₂ Answers4 [forPort] (wrong.filter isIcmp4))
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) : ¬ MeetsRfc (changed (answersWith wrong)) :=
-  fun meets => no ((messages_run 600 rfl meets sources ports ofPort (by decide)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) : ¬ MeetsRfc (changed (answersWith wrong)) :=
+  fun meets => no ((messages_run 600 rfl meets sources ports ipv4Ids ofPort (by decide)
     (List.forall_mem_singleton.mpr (.inr (.inl fun _ => forPort_plain)))).each
     (List.forall_mem_singleton.mpr fun _ => error_short (by decide)))
 
 theorem both_refuted {wrong : List (List U8)} (no : ¬ List.Forall₂ Answers4 [forPort, forProtocol] (wrong.filter isIcmp4))
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) : ¬ MeetsRfc (changed (answersWith wrong)) :=
-  fun meets => no ((messages_run 600 rfl meets sources ports ofBoth (by decide)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) : ¬ MeetsRfc (changed (answersWith wrong)) :=
+  fun meets => no ((messages_run 600 rfl meets sources ports ipv4Ids ofBoth (by decide)
     (List.forall_mem_cons.mpr ⟨.inr (.inl fun _ => forPort_plain), List.forall_mem_singleton.mpr (.inr (.inr forProtocol_plain))⟩)).each
     (List.forall_mem_cons.mpr ⟨fun _ => error_short (by decide), List.forall_mem_singleton.mpr fun _ => error_short (by decide)⟩))
 
-theorem saysNothing_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [])) := port_refuted (by decide) sources ports
+theorem saysNothing_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [])) := port_refuted (by decide) sources ports ipv4Ids
 
-theorem wrongCode_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [noProtocolForPort])) := port_refuted (by decide) sources ports
+theorem wrongCode_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [noProtocolForPort])) := port_refuted (by decide) sources ports ipv4Ids
 
-theorem quotesLess_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [quotesHeader])) := port_refuted (by decide) sources ports
+theorem quotesLess_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [quotesHeader])) := port_refuted (by decide) sources ports ipv4Ids
 
-theorem garblesQuote_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [quotesOther])) := port_refuted (by decide) sources ports
+theorem garblesQuote_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [quotesOther])) := port_refuted (by decide) sources ports ipv4Ids
 
-theorem tellsEight_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [toEight])) := port_refuted (by decide) sources ports
+theorem tellsEight_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [toEight])) := port_refuted (by decide) sources ports ipv4Ids
 
-theorem asNine_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [errorFromNine])) := port_refuted (by decide) sources ports
+theorem asNine_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [errorFromNine])) := port_refuted (by decide) sources ports ipv4Ids
 
-theorem twice_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [noPort, noPort])) := port_refuted (by decide) sources ports
+theorem twice_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [noPort, noPort])) := port_refuted (by decide) sources ports ipv4Ids
 
-theorem swapsErrors_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [noProtocol, noPort])) := both_refuted (by decide) sources ports
+theorem swapsErrors_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [noProtocol, noPort])) := both_refuted (by decide) sources ports ipv4Ids
 
 end
 

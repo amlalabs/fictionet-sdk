@@ -36,6 +36,7 @@ pub use given::{
     NO_GIVEN_CIDR, NO_GIVEN_ROUTE, Routing,
 };
 pub use icmp::{BURST, Icmp, Limit, MESSAGE_MAX, Message, NO_MESSAGE, QUEUE};
+pub use id4::BUCKETS as ID4_BUCKETS;
 pub use memory::{
     Arenas, Limits, Memory, data_in, emtu_r, layout, limits_valid, reassembles, reassembly_data,
 };
@@ -56,6 +57,7 @@ use fictionet_core::layer::{
     Arrival, Header, Holds, Layer, Learns, NoLesson, PairRefusal, Pulled, Retry, Sending, Takes,
     Told, call_time,
 };
+use fictionet_core::siphash::fold_key;
 use fictionet_interface_datagrams::{
     Datagram, DfMode, Errored, IpSend, PortUnreachable, SendRefusal, TooBig, Up, Upward, length,
 };
@@ -414,6 +416,10 @@ pub struct Config {
     pub any_ip: bool,
     /// Whether the interface receives packets sent by this host.
     pub loopback: bool,
+    /// The secret key of IPv4's Identifications (`Ipv4IdKey`): which
+    /// counter a datagram without DF draws from and where a counter starts
+    /// (Linux `ip_id_key`). The stack sets it from the caller's source.
+    pub ipv4_id_key: [u8; 32],
 }
 
 impl Config {
@@ -430,6 +436,7 @@ impl Config {
             reassembly_timeout_ms: 60_000,
             any_ip: false,
             loopback: false,
+            ipv4_id_key: [0; 32],
         }
     }
 }
@@ -585,10 +592,8 @@ pub struct Host<M: Memory> {
     path_mtu_entries: (usize, usize),
     has_pmtu4: bool,
     has_pmtu6: bool,
-    // Active IPv4 tuples keep their IDs until the datagrams have aged out.
+    // The counters of IPv4 Identifications.
     ident4: id4::Identifications,
-    // Zero means no retry. A saturated deadline still has pending work.
-    ident4_wake: u64,
     /// The IPv6 link MTU the link last handed up (`LinkParameters`, RFC
     /// 4861 6.3.2 `LinkMTU`), or zero while it handed up none: then
     /// `config.mtu` (cold tail).
@@ -650,7 +655,6 @@ where
             has_pmtu4: self.has_pmtu4,
             has_pmtu6: self.has_pmtu6,
             ident4: self.ident4.clone(),
-            ident4_wake: self.ident4_wake,
             link_mtu6: self.link_mtu6,
             six: self.six,
             acquiring4: self.acquiring4,
@@ -745,8 +749,7 @@ impl<M: Memory> Host<M> {
             path_mtu_entries,
             has_pmtu4: false,
             has_pmtu6: false,
-            ident4: id4::Identifications::new(),
-            ident4_wake: 0,
+            ident4: id4::Identifications::new(fold_key(&config.ipv4_id_key)),
             link_mtu6: 0,
             six: configured6_of(config.gateway6),
             acquiring4: Acquiring::No,
@@ -1814,26 +1817,6 @@ impl<M: Memory> Host<M> {
         }
     }
 
-    /// Earliest queued IPv4 identification retry, or `u64::MAX` for none.
-    /// A saturated hold still reports the last callable time.
-    #[must_use]
-    #[inline]
-    pub const fn identification_wake(&self) -> u64 {
-        match self.ident4_wake {
-            0 => u64::MAX,
-            u64::MAX => u64::MAX - 1,
-            deadline => deadline,
-        }
-    }
-
-    /// Whether a pending IPv4 identification retry is due at `now`.
-    #[must_use]
-    #[inline]
-    pub const fn identification_retry_due(&self, now: u64) -> bool {
-        let deadline = self.ident4_wake;
-        deadline != 0 && (deadline <= now || now == u64::MAX - 1)
-    }
-
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn send_df4(&self, mode: DfMode, destination: u32) -> Df {
         if self.has_pmtu4 && matches!(mode, DfMode::Want) {
@@ -1849,24 +1832,10 @@ impl<M: Memory> Host<M> {
     fn header4(
         &self,
         send: &Send,
-        source: u32,
         destination: u32,
         hop: Option<Address>,
     ) -> Sending<Frame<u32>, SendRefusal> {
-        let header = header_to(send, v4::HEADER, self.payload_max4(destination), hop);
-        if matches!(header, Sending::Now(_))
-            && matches!(self.send_df4(send.df_mode, destination), Df::Clear)
-        {
-            let tuple = id4::Tuple {
-                source,
-                destination,
-                protocol: send.protocol,
-            };
-            if self.ident4.wait(tuple, self.now).is_some() {
-                return Sending::Later;
-            }
-        }
-        header
+        header_to(send, v4::HEADER, self.payload_max4(destination), hop)
     }
 
     /// The IPv4 header for a send from `source`, an address the host does
@@ -1893,7 +1862,7 @@ impl<M: Memory> Host<M> {
             Some(nh) => Some(Address::v4(nh)),
             None => None,
         };
-        self.header4(send, source, destination, hop)
+        self.header4(send, destination, hop)
     }
 
     /// The header for a transport's unit sent with `send`: its length and
@@ -1905,8 +1874,8 @@ impl<M: Memory> Host<M> {
     /// source outside address initialization, a this-network or loopback
     /// IPv4 destination, RFC 1122 3.2.1.3 and 3.2.1.7), a destination with
     /// no route, or a datagram longer than its length field or MTU
-    /// permits. IPv4 uses the current path MTU and delays non-atomic
-    /// datagrams when their tuple has no available identification.
+    /// permits. IPv4 uses the current path MTU, and no datagram waits for
+    /// an Identification.
     /// Under `any_ip` a source the host takes datagrams for (its route
     /// points at one of the host's own addresses) counts as assigned to
     /// it, so the host answers from the address it was asked at.
@@ -1958,7 +1927,7 @@ impl<M: Memory> Host<M> {
                     Some(nh) => Some(Address::v4(nh)),
                     None => None,
                 };
-                self.header4(send, source, destination, hop)
+                self.header4(send, destination, hop)
             }
             Address::V6(d) => match self.hop6_for(send, u128::from_be_bytes(d)) {
                 Ok(hop) => header_to(send, v6::HEADER, self.payload_max.1, hop),
@@ -2142,10 +2111,6 @@ impl<M: Memory> Ip<M> {
         if self.host.want_wake < at {
             at = self.host.want_wake;
         }
-        let ident = self.host.identification_wake();
-        if ident < at {
-            at = ident;
-        }
         at
     }
 
@@ -2204,8 +2169,8 @@ impl<M: Memory> Ip<M> {
     }
 
     /// Sets the IPv4 reassembly timeout for reassemblies that start from
-    /// now on; a reassembly under way keeps its deadline, and IPv4
-    /// identification reservations keep theirs. Refuses what
+    /// now on; a reassembly under way keeps its deadline, and an IPv4
+    /// Identification already given keeps its lifetime. Refuses what
     /// [`Ip::build`] refuses: zero, and above `u64::MAX / 2` milliseconds.
     #[must_use]
     pub const fn set_reassembly_timeout_ms(&mut self, timeout_ms: u64) -> bool {
@@ -2788,37 +2753,6 @@ impl<M: Memory> Layer for Ip<M> {
             } else {
                 self.host.now
             };
-            if let (Address::V4(source), Address::V4(destination)) =
-                (request.source, request.destination)
-            {
-                let tuple = id4::Tuple {
-                    source: u32::from_be_bytes(source),
-                    destination: u32::from_be_bytes(destination),
-                    protocol: request.protocol,
-                };
-                if let Some(mut wake) = self.host.ident4.wait(tuple, self.host.now) {
-                    let count = self.host.path_mtu_entries.0;
-                    if request.df_mode == DfMode::Want && count != 0 {
-                        // The admission check found a held floor. A Want
-                        // send can use DF again once that estimate expires.
-                        let path = self.host.pmtu4.as_ref()[(tuple.destination as usize) % count];
-                        let floor_expires = path
-                            .set_at
-                            .saturating_add(self.host.config.path_mtu_expiry_ms.0);
-                        if floor_expires < wake {
-                            wake = floor_expires;
-                        }
-                    }
-                    if self.host.ident4_wake == 0 || wake < self.host.ident4_wake {
-                        self.host.ident4_wake = wake;
-                    }
-                }
-                if eff < self.host.ident4_wake {
-                    return;
-                }
-            }
-            // Keep a wake armed if this call's prepare can clear the ID
-            // deadline.
             self.host.want_wake = if eff < u64::MAX - 1000 { eff + 1000 } else { 0 };
         }
     }
@@ -2844,12 +2778,6 @@ impl<M: Memory> Layer for Ip<M> {
         }
         if (self.host.routes4_len | self.host.routes6_len) != 0 {
             self.host.set_now(now);
-        }
-        if self.host.ident4_wake != 0
-            && (self.host.ident4_wake <= now || self.host.ident4_wake <= self.host.now)
-        {
-            let _ = self.host.tick(now);
-            self.host.ident4_wake = 0;
         }
         self.host.path_mtu_clock(now);
         if self.host.icmp.len != 0 {
@@ -2973,15 +2901,7 @@ impl<M: Memory> Layer for Ip<M> {
                             protocol: request.protocol,
                         };
                         let lifetime = host.identification_lifetime();
-                        let Some(id) = host.ident4.take(tuple, host.now, lifetime) else {
-                            // A stale plan must not leave an old IPv4 header
-                            // in a reused output buffer.
-                            if !out.is_empty() {
-                                out[0] = 0;
-                            }
-                            return;
-                        };
-                        id
+                        host.ident4.take(tuple, host.now, lifetime)
                     }
                 };
                 let header = ipv4::Outgoing {
@@ -3022,13 +2942,11 @@ impl<M: Memory> Layer for Ip<M> {
             return self.wake_deferred(None);
         }
         let rw = self.reasm.wake();
-        let want = if self.host.want_wake < rw {
+        if self.host.want_wake < rw {
             self.host.want_wake
         } else {
             rw
-        };
-        let ident = self.host.identification_wake();
-        if ident < want { ident } else { want }
+        }
     }
 }
 

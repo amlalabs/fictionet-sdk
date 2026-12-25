@@ -31,7 +31,7 @@ local notation "Layers" => Joined R MB Unit Unit (alloc.vec.Vec U8)
 /-- Replay the cold public builder and its actual reached calls with owned socket storage. -/
 theorem admitted_cold_recorded_routed_application_owned
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : AppVecTcpArenas} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ : AppVecTcpHost}
@@ -45,7 +45,7 @@ theorem admitted_cold_recorded_routed_application_owned
     {ipEvidence : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
     {ready firstOut tailOut out : State}
     {firstTime finalTime : time.Instant} {firstAnswer finalAnswer : iface.PollResult}
-    (cold : BuilderColdStart driver TcpSockets UdpSockets address linkSources ports dev dev' now
+    (cold : BuilderColdStart driver TcpSockets UdpSockets address linkSources ports ipv4Ids dev dev' now
       id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps s ss)
     (linkHands : ∀ {cfg : _root_.Link.Calls.Config}, cfg.deviceMtu = s.cx.device_ip_mtu.val →
@@ -127,7 +127,7 @@ theorem admitted_cold_recorded_routed_application_owned
 /-- Replay the warm public builder and its actual reached calls with owned socket storage. -/
 theorem admitted_warm_recorded_routed_application_owned
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : AppVecTcpArenas} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : AppVecTcpHost}
@@ -140,7 +140,7 @@ theorem admitted_warm_recorded_routed_application_owned
     {ipRel : StackDriven.IpState R MB → List IpEvent → List PollIpEv → Prop}
     {ipEvidence : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
     {tailOut out : State} {finalTime : time.Instant} {finalAnswer : iface.PollResult}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new TcpMem tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey TcpMem tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu = ok tcpHost)

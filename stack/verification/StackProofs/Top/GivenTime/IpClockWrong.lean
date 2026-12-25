@@ -70,10 +70,11 @@ private def zeroKey : Std.Array U8 32#usize := Array.repeat 32#usize 0#u8
 private def noRoutes : Slice fictionet_layer_ip.given.GivenRoute := Slice.from [] (by scalar_tac)
 
 /-- A network with owned sockets over the empty loopback, built at any time. -/
-theorem built_at (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (now : time.Instant) :
+theorem built_at (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey)
+    (now : time.Instant) :
     ∃ (fresh : OwnedLoopbackNet.State) (start : PublicNetStart OwnedLoopbackNet fresh),
       start.now = now ∧ fresh.dev = ⟨[], none⟩ := by
-  obtain ⟨iface0, set, start, _, _, at_, _⟩ := owned_loopback_exchange_runs sources ports now 0#u32 zeroKey zeroKey
+  obtain ⟨iface0, set, start, _, _, at_, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids now 0#u32 zeroKey zeroKey
     1#u16 2#u16 (by decide) (by decide) (by decide) (Slice.from [0#u8] (by scalar_tac))
     (Slice.from [0#u8] (by scalar_tac))
     (by simp [Slice.length]) (by simp [Slice.length]) (by simp [Slice.length])
@@ -132,7 +133,7 @@ private def somePorts : entropy.PortSource := ⟨zeroKey⟩
 /-- Built at 5 seconds, new routes, then a poll at 3 seconds: IP gets 3 seconds, not 5. -/
 theorem pollTimeAsGiven_refused : ¬ MeetsIpClock pollTimeAsGiven := by
   intro meets
-  obtain ⟨fresh, start, built, _⟩ := built_at someSources somePorts five
+  obtain ⟨fresh, start, built, _⟩ := built_at someSources somePorts ⟨zeroKey⟩ five
   obtain ⟨answer, next, routed⟩ := public_net_calls_return start (.nil fresh) (.setRoutes noRoutes) trivial
   obtain ⟨_, last, polled⟩ := poll_returns start (.cons (.setRoutes noRoutes answer next routed) (.nil _)) three
   have at_ := (meets.2 _ _ _ start
@@ -149,7 +150,7 @@ theorem pollTimeAsGiven_refused : ¬ MeetsIpClock pollTimeAsGiven := by
 /-- Built at 0, a poll at 5 seconds, then a setting: IP gets 0, not 5 seconds. -/
 theorem settingTimeOfBuild_refused : ¬ MeetsIpClock settingTimeOfBuild := by
   intro meets
-  obtain ⟨fresh, start, built, _⟩ := built_at someSources somePorts noTime
+  obtain ⟨fresh, start, built, _⟩ := built_at someSources somePorts ⟨zeroKey⟩ noTime
   obtain ⟨answer, mid, polled⟩ := poll_returns start (.nil fresh) five
   obtain ⟨next, set⟩ := public_net_calls_return start (.cons (.poll five answer mid polled) (.nil _))
     (.setAnyIp true) trivial
@@ -167,7 +168,7 @@ theorem settingTimeOfBuild_refused : ¬ MeetsIpClock settingTimeOfBuild := by
 not 5 seconds. -/
 theorem emptyIngressForgets_refused : ¬ MeetsIpClock emptyIngressForgets := by
   intro meets
-  obtain ⟨fresh, start, built, empty⟩ := built_at someSources somePorts noTime
+  obtain ⟨fresh, start, built, empty⟩ := built_at someSources somePorts ⟨zeroKey⟩ noTime
   obtain ⟨answer, mid, polled⟩ := public_net_calls_return start (.nil fresh) (.pollIngressSingle five)
     ⟨addressesSet_owned _ _ _ _, _, _, bareIpLoopback_receives, trivial⟩
   obtain rfl : answer = .None := by
@@ -200,12 +201,12 @@ def configureHandsZero : IpCaller := { shippedCaller with toSetters := configure
 
 theorem anyIpHandsZero_refused : ¬ MeetsIpClock anyIpHandsZero := by
   intro meets
-  obtain ⟨fresh, _⟩ := built_at someSources somePorts noTime
+  obtain ⟨fresh, _⟩ := built_at someSources somePorts ⟨zeroKey⟩ noTime
   exact anyIpAtZero_refused fresh.ifaceState.stack (by decide) meets.1
 
 theorem configureHandsZero_refused : ¬ MeetsIpClock configureHandsZero := by
   intro meets
-  obtain ⟨fresh, start, _⟩ := built_at someSources somePorts noTime
+  obtain ⟨fresh, start, _⟩ := built_at someSources somePorts ⟨zeroKey⟩ noTime
   obtain ⟨_, _, reached⟩ := public_net_constructed_reached start
   exact configureAtZero_refused fresh.ifaceState.stack (by decide) reached.ipRead.configReady meets.1
 

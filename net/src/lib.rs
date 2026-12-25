@@ -23,7 +23,7 @@
 //! [`Config::new`] takes the secret random values, one for each use.
 //!
 //! ```
-//! use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+//! use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::time::Instant;
 //! use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
@@ -38,6 +38,7 @@
 //!         IsnKey::new([1; 32]),
 //!         PortSource::new([2; 32]),
 //!         LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//!         Ipv4IdKey::new([6; 32]),
 //!     );
 //!     // Three TCP sockets (the listener, the connection it accepts and the
 //!     // client), each with 4096-octet buffers. Allocated now, never after.

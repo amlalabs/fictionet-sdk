@@ -2,7 +2,6 @@
 module
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
 import all FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
-public import FictionetLayerIpCounted.Host_identification_wake
 public import FictionetLayerIpCounted.Ip_wake_deferred
 public import FictionetLayerIpCounted.icmp_Icmp_front
 public import FictionetLayerIpCounted.icmp_same_hop
@@ -54,14 +53,9 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
         else _root_.Counted.C.pure 0#u64
   else
     let rw ← reasm.Reassembly.wake memoryMemoryInst self.reasm
-    let want ←
-      if self.host.want_wake < rw
-      then _root_.Counted.C.pure self.host.want_wake
-      else _root_.Counted.C.pure rw
-    let ident ← Host.identification_wake memoryMemoryInst self.host
-    if ident < want
-    then _root_.Counted.C.pure ident
-    else _root_.Counted.C.pure want
+    if self.host.want_wake < rw
+    then _root_.Counted.C.pure self.host.want_wake
+    else _root_.Counted.C.pure rw
 
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -80,7 +74,6 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.
   have := @fictionet_layer_ip.Counted.icmp.Icmp.front.up
   have := @fictionet_layer_ip.Counted.icmp.same_hop.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.wake.up
-  have := @fictionet_layer_ip.Counted.Host.identification_wake.up
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
   count_walk
 
@@ -101,7 +94,6 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.
   have := @fictionet_layer_ip.Counted.icmp.Icmp.front.down
   have := @fictionet_layer_ip.Counted.icmp.same_hop.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.wake.down
-  have := @fictionet_layer_ip.Counted.Host.identification_wake.down
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
   count_walk
 

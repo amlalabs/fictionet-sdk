@@ -82,15 +82,15 @@ theorem handedAnswer {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRout
         obtain ⟨_, _, _, _, rfl, -⟩ := step; cases known
       | normal ev =>
         injection known with known; subst known
-        obtain ⟨⟨-, q', ⟨owes, rfl⟩, eq⟩, -⟩ := step
+        obtain ⟨⟨-, _, ⟨⟨_, ⟨owes, rfl⟩, -⟩, -⟩, eq⟩, -⟩ := step
         exact ⟨rfl, _, rfl, owes⟩
       | routed ev =>
         injection known with known; subst known
-        obtain ⟨-, -, -, -, -, q', ⟨owes, rfl⟩, eq⟩ := step
+        obtain ⟨-, -, -, -, -, _, ⟨⟨_, ⟨owes, rfl⟩, -⟩, -⟩, eq⟩ := step
         exact ⟨rfl, _, rfl, owes⟩
       | taken ev =>
         injection known with known; subst known
-        obtain ⟨-, -, -, taking, -, -, q', ⟨owes, rfl⟩, eq⟩ := step
+        obtain ⟨-, -, -, taking, -, -, _, ⟨⟨_, ⟨owes, rfl⟩, -⟩, -⟩, eq⟩ := step
         have none_ := asItself own taking
         refine ⟨none_, _, ?_, owes⟩
         funext a

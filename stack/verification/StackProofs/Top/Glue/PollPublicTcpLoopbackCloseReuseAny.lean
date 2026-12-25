@@ -94,9 +94,9 @@ structure LoopbackAnyListenerSweepReuse (serverPort : U16) (fresh : sockets.TcpH
 pre-sweep TCP state. Run native settling and add on slot zero, preserving
 the unchanged native wildcard listener and both other occupants. -/
 theorem bare_ip_loopback_any_listener_sweep_reuse
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize} {serverPort clientPort : U16}
-    (handshake : BareIpLoopbackThreeHandshake sources ports id tcpKey udpKey serverPort clientPort)
+    (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (after : LoopbackState) (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow)
     (_rearm : sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem
       handshake.state.sockets handshake.listener =

@@ -60,25 +60,18 @@ theorem wrap_writes {ip after : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
         · exact cache_hop4_writes cached
         · cases Library.ok_inj cached; exact ⟨_, _, rfl⟩
       obtain ⟨df, _, run⟩ := Library.bind_ok_inv run
-      cases df with
-      | Set =>
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        cases (Library.ok_pair_inj run).1
-        exact ⟨_, _, _, _, _, _, later, fun _ _ => ⟨rfl, rfl⟩, rfl⟩
-      | Clear =>
-        iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        dsimp only [Std.uncurry] at run
-        split at run
-        · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          split at run
-          · cases (Library.ok_pair_inj run).1
-            exact ⟨_, _, _, _, _, _, later, fun _ _ => ⟨rfl, rfl⟩, rfl⟩
-          · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            cases (Library.ok_pair_inj run).1
-            exact ⟨_, _, _, _, _, _, later, fun _ _ => ⟨rfl, rfl⟩, rfl⟩
-        · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          cases (Library.ok_pair_inj run).1
-          exact ⟨_, _, _, _, _, _, later, fun _ _ => ⟨rfl, rfl⟩, rfl⟩
+      obtain ⟨⟨numbered, _⟩, number, run⟩ := Library.bind_ok_inv run
+      obtain ⟨ident4, rfl⟩ : ∃ ident4, numbered =
+          { ip.host with now := clock, last4 := last, last4_until := until_, ident4 := ident4 } := by
+        cases df with
+        | Set => cases (Library.ok_pair_inj number).1; exact ⟨_, rfl⟩
+        | Clear =>
+          iterate 2 obtain ⟨_, _, number⟩ := Library.bind_ok_inv number
+          cases (Library.ok_pair_inj number).1
+          exact ⟨_, rfl⟩
+      iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      cases (Library.ok_pair_inj run).1
+      exact ⟨_, _, _, _, _, _, later, fun _ _ => ⟨rfl, rfl⟩, rfl⟩
     · cases (Library.ok_pair_inj run).1
       exact ⟨_, _, _, _, _, _, later, fun _ _ => ⟨rfl, rfl⟩, rfl⟩
   · rename_i from6

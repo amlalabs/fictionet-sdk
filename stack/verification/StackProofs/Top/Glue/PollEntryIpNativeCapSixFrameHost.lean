@@ -145,13 +145,13 @@ theorem host_next_hop4_for_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
 
 private theorem v4_source_for_error4_loop_sixLim_fuel
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    {c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 i16 i17
+    {c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 i17
       c1 c1' a2 t6 p3 p3' p4 dst src addrs} :
     ∀ n (at_ : Usize), i.val - at_.val ≤ n →
       v4.source_for_error4_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14
-        a a1 t5 p2 b1 b2 i15 i16 i17 c1 a2 t6 p3 p4 dst src addrs at_ =
+        a a1 t5 p2 b1 b2 i15 i17 c1 a2 t6 p3 p4 dst src addrs at_ =
       v4.source_for_error4_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14
-        a a1 t5 p2 b1 b2 i15 i16 i17 c1' a2 t6 p3' p4 dst src addrs at_ := by
+        a a1 t5 p2 b1 b2 i15 i17 c1' a2 t6 p3' p4 dst src addrs at_ := by
   intro n
   induction n with
   | zero =>
@@ -173,7 +173,7 @@ private theorem v4_source_for_error4_loop_sixLim_fuel
           routes6 := t4, want_wake := i8, redirect4_src := i9, redirect4_dst := i10,
           redirect4_tos := i11, redirect4_set := b, redirect4_gw := i12, groups4_len := i13,
           groups6_len := i14, groups4 := a, groups6 := a1, pmtu6 := t5, path_mtu_entries := p2,
-          has_pmtu4 := b1, has_pmtu6 := b2, ident4 := i15, ident4_wake := i16, link_mtu6 := i17,
+          has_pmtu4 := b1, has_pmtu6 := b2, ident4 := i15, link_mtu6 := i17,
           six := c1', acquiring4 := a2, pmtu4 := t6, address_limits := p3', route_limits := p4 }
       have hnh : Host.next_hop4_for mem (withSixLimHost hBase c1 p3) c2.address src 0#u8 =
           Host.next_hop4_for mem hBase c2.address src 0#u8 :=
@@ -200,13 +200,13 @@ theorem v4_source_for_error4_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
 
 private theorem v4_addressed4_loop_sixLim_fuel
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    {c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 i16 i17
+    {c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 i17
       c1 c1' a2 t6 p3 p3' p4 src dst link addrs} :
     ∀ n (cast : v4.Cast4) (at_ : Usize), i.val - at_.val ≤ n →
       v4.Host.addressed4_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14
-        a a1 t5 p2 b1 b2 i15 i16 i17 c1 a2 t6 p3 p4 src dst link cast addrs at_ =
+        a a1 t5 p2 b1 b2 i15 i17 c1 a2 t6 p3 p4 src dst link cast addrs at_ =
       v4.Host.addressed4_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14
-        a a1 t5 p2 b1 b2 i15 i16 i17 c1' a2 t6 p3' p4 src dst link cast addrs at_ := by
+        a a1 t5 p2 b1 b2 i15 i17 c1' a2 t6 p3' p4 src dst link cast addrs at_ := by
   intro n
   induction n with
   | zero =>

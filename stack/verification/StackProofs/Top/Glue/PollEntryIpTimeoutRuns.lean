@@ -19,10 +19,10 @@ is unfinished and sound. -/
 theorem takenStep_untimed_keeps {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r : Reassembly}
     (hinv : IpLayerRuns.SpecInv q) (hs : TakenStep wide cfg ch q e q') (hmem : (k, r) ∈ q.reasm)
     (hun : ¬ ∃ n z, Finished r n z) (hsound : IpLayerRuns.Sound r)
-    (untimed : (Whole.whole (.fixed wide) ch).time e = none) : (k, r) ∈ q'.reasm :=
+    (untimed : (Whole.wholeAnyIds4 (.fixed wide) ch).time e = none) : (k, r) ∈ q'.reasm :=
   takenStep_keeps_entry (t := r.deadline + 1) hinv hs hmem hun hsound
-    (Nat.lt_succ_self _) (fun _ some' => by rw [untimed] at some'; cases some')
-    (fun _ some' => by rw [untimed] at some'; cases some')
+    (Nat.lt_succ_self _) (fun _ some' => by cases untimed.symm.trans some')
+    (fun _ some' => by cases untimed.symm.trans some')
 
 #print axioms takenStep_untimed_keeps
 

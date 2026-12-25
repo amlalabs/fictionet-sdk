@@ -370,7 +370,7 @@ theorem ipNativeEvolvedInv_wake_native
   have hnil_iff : q.owed = [] ↔ s.host.icmp.len.val = 0 := by
     rw [← hlen]; exact List.length_eq_zero_iff.symm
   have hmin : q.owed = [] →
-      w.val = min (IpEffect.identificationWake s.host.ident4_wake) (min s.host.want_wake.val s.reasm.earliest.val) :=
+      w.val = min s.host.want_wake.val s.reasm.earliest.val :=
     fun h => hrun.quiet (hnil_iff.mp h)
   refine ⟨w, {
     wake_eq := hw_ok, effect := hrun
@@ -380,12 +380,11 @@ theorem ipNativeEvolvedInv_wake_native
       have hw0 : s.host.want_wake.val = 0 := by rw [h0]; rfl
       have := hrun.bounded; rw [hw0] at this; omega
     le_earliest := hrun.le_earliest, min_eq := hmin
-    earliest_eq := fun hnil hmax hidmax => by
+    earliest_eq := fun hnil hmax => by
       have hw := hmin hnil
       have h1 : s.host.want_wake.val = U64.max := by rw [hmax, hmax64]
-      have hid : IpEffect.identificationWake s.host.ident4_wake = U64.max := by rw [hidmax]; rfl
       have h2 : s.reasm.earliest.val ≤ U64.max := by scalar_tac
-      have hwe : w = s.reasm.earliest := UScalar.eq_of_val_eq (by rw [hw, h1, hid]; omega)
+      have hwe : w = s.reasm.earliest := UScalar.eq_of_val_eq (by rw [hw, h1]; omega)
       exact ⟨hwe, by rw [hwe]; exact hiff⟩
     max_idle := fun hnil hwmax => by
       have hw := hmin hnil; rw [hw] at hwmax

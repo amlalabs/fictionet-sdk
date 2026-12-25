@@ -132,6 +132,7 @@ fn sources(ports: [u8; 32], isn_key: [u8; 32]) -> Config {
             nd: fictionet_core::NdSource::new([3; 32]),
             dad: fictionet_core::DadSource::new([6; 32]),
         },
+        fictionet_core::Ipv4IdKey::new([6; 32]),
     )
 }
 

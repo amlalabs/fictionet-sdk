@@ -59,7 +59,7 @@ theorem wake_put_off {f : StackBoundary.Frame} {more : List StackBoundary.Frame}
     · next same =>
       refine .inl ⟨to_, retry, waits, same, ?_⟩
       rintro a rfl
-      have value := IpEffect.wake_at_value mem ip _ _ run
+      have value := IpEffect.wake_at_value ip _ _ run
       simp only [IpEffect.wakeRetryAt] at value
       scalar_tac
     · exact (never run).elim

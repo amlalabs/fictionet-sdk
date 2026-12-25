@@ -233,7 +233,7 @@ theorem wake_step
   have hnil_iff : q.owed = [] ↔ ip.host.icmp.len.val = 0 := by
     rw [← hlen]; exact List.length_eq_zero_iff.symm
   have hmin : q.owed = [] →
-      w.val = min (IpEffect.identificationWake ip.host.ident4_wake) (min ip.host.want_wake.val ip.reasm.earliest.val) :=
+      w.val = min ip.host.want_wake.val ip.reasm.earliest.val :=
     fun h => hrun.quiet (hnil_iff.mp h)
   refine ⟨w, {
     wake_eq := hw_ok, effect := hrun
@@ -243,12 +243,11 @@ theorem wake_step
       have hw0 : ip.host.want_wake.val = 0 := by rw [h0]; rfl
       have := hrun.bounded; rw [hw0] at this; omega
     le_earliest := hrun.le_earliest, min_eq := hmin
-    earliest_eq := fun hnil hmax hidmax => by
+    earliest_eq := fun hnil hmax => by
       have hw := hmin hnil
       have h1 : ip.host.want_wake.val = U64.max := by rw [hmax, hmax64]
-      have hid : IpEffect.identificationWake ip.host.ident4_wake = U64.max := by rw [hidmax]; rfl
       have h2 : ip.reasm.earliest.val ≤ U64.max := by scalar_tac
-      have hwe : w = ip.reasm.earliest := UScalar.eq_of_val_eq (by rw [hw, h1, hid]; omega)
+      have hwe : w = ip.reasm.earliest := UScalar.eq_of_val_eq (by rw [hw, h1]; omega)
       exact ⟨hwe, by rw [hwe]; exact hiff⟩
     max_idle := fun hnil hwmax => by
       have hw := hmin hnil; rw [hw] at hwmax
@@ -302,8 +301,6 @@ theorem IpConfiguredInv.emit_owed_native
     owedOk6 := fun hr6 x hx hne => hinv.owedOk6 hr6 x (by rw [howed]; exact List.mem_cons_of_mem _ hx) hne
     limitLeNow := Nat.le_trans hinv.limitLeNow heff_ge
     nowBelowMax := by show eff.val < U64.max; have := hinv.nowBelowMax; omega
-    ident4Clock := hinv.ident4Clock.advance heff_ge
-    ident4Deadline := hinv.ident4Deadline.trans (Nat.add_le_add_right heff_ge _)
     sent4Ids := hinv.sent4Ids.advance heff_ge
     agedLe := Nat.le_trans hinv.agedLe heff_ge
     ringFrozen := by show q.ring = q_icmp.count.val; rw [hpop.count_eq]; exact hinv.ringFrozen }⟩

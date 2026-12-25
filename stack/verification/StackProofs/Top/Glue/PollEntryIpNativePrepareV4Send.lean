@@ -68,7 +68,7 @@ theorem native_v4_source_for_error4_spec
             s.host.redirect4_dst s.host.redirect4_tos s.host.redirect4_set s.host.redirect4_gw
             s.host.groups4_len s.host.groups6_len s.host.groups4 s.host.groups6 s.host.pmtu6
             s.host.path_mtu_entries s.host.has_pmtu4 s.host.has_pmtu6
-            s.host.ident4 s.host.ident4_wake s.host.link_mtu6 s.host.six s.host.acquiring4 s.host.pmtu4
+            s.host.ident4 s.host.link_mtu6 s.host.six s.host.acquiring4 s.host.pmtu4
             s.host.address_limits s.host.route_limits dst src s4 k = ok from_ ∧
           IsLocal4 e4 from_ ∧
           (Host.next_hop4_for_at (ipMem R MB) s.host from_ src 0#u8 s.host.now = ok none →
@@ -146,7 +146,6 @@ structure NativeV4SendPost
   run : v4.send (ipMem R MB) s.host (from_, to_) (.V4TimeExceeded 1#u8) data = ok h'
   now_eq : h'.now = s.host.now
   want_wake_eq : h'.want_wake = s.host.want_wake
-  ident4_wake_eq : h'.ident4_wake = s.host.ident4_wake
   limit_eq : h'.limit = s.host.limit
   last6_eq : h'.last6 = s.host.last6
   last6_until_eq : h'.last6_until = s.host.last6_until
@@ -184,7 +183,6 @@ structure NativeV4IcmpSendHopPost
   run : v4.send (ipMem R MB) s.host (from_, to_) msg data = ok h'
   now_eq : h'.now = s.host.now
   want_wake_eq : h'.want_wake = s.host.want_wake
-  ident4_wake_eq : h'.ident4_wake = s.host.ident4_wake
   limit_eq : h'.limit = s.host.limit
   limit4_eq : h'.limit4 = s.host.limit4
   last6_eq : h'.last6 = s.host.last6
@@ -242,7 +240,6 @@ theorem native_v4_icmp_send_hop
     run := sent.run
     now_eq := by rw [sent.kept]
     want_wake_eq := by rw [sent.kept]
-    ident4_wake_eq := by rw [sent.kept]
     limit_eq := by rw [sent.kept]
     limit4_eq := by rw [sent.kept]
     last6_eq := by rw [sent.kept]
@@ -275,7 +272,6 @@ structure NativeV4IcmpSendPost
   run : v4.send (ipMem R MB) s.host (from_, to_) msg data = ok h'
   now_eq : h'.now = s.host.now
   want_wake_eq : h'.want_wake = s.host.want_wake
-  ident4_wake_eq : h'.ident4_wake = s.host.ident4_wake
   limit_eq : h'.limit = s.host.limit
   last6_eq : h'.last6 = s.host.last6
   last6_until_eq : h'.last6_until = s.host.last6_until
@@ -351,9 +347,9 @@ theorem native_v4_send_time_exceeded_spec
     (by have : (65535 : Nat) ≤ Usize.max := by clear * -; scalar_tac
         omega) own
   cases result with
-  | mk run nowEq wake identWake limit last6 last6Until pmtu6 hasPmtu6 pathEntries payloadMax
+  | mk run nowEq wake limit last6 last6Until pmtu6 hasPmtu6 pathEntries payloadMax
       cfg redir count len oweSize inv outcome =>
-    refine ⟨h', owe, ⟨run, nowEq, wake, identWake, limit, last6, last6Until, pmtu6, hasPmtu6, pathEntries,
+    refine ⟨h', owe, ⟨run, nowEq, wake, limit, last6, last6Until, pmtu6, hasPmtu6, pathEntries,
       payloadMax, cfg, redir, count, len, oweSize, inv, ?_⟩⟩
     rcases outcome with empty | ⟨nh, f, out, frames, hop, nextHop, length, tos, carries,
       whole, wireTos, ttl, protocol, source, dest, icmp, _, _⟩

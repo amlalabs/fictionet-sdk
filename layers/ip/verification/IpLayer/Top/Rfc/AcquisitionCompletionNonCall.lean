@@ -21,7 +21,7 @@ theorem ipRelWithCompletion_want
     (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct ip log calls) :
     ∃ written events, (ipCompletionNativeLayer mem).LayerInst.want ip now request = ok written ∧
       IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct written (log ++ events) calls ∧
-      let rfc := ipRfcWithCompletion hosts ipChoices
+      let rfc := ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)
       rfc.At (rfc.clock log now) events ∧
         OnTime rfc log events (rfc.clock log now) (rfc.clock log now) := by
   obtain ⟨written, events, ran, reached, atTime, onTime⟩ :=
@@ -50,7 +50,7 @@ theorem ipRelWithCompletion_pull
     (now : U64) (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct ip log calls) :
     ∃ p written events, (ipCompletionNativeLayer mem).pull ip now = ok (p, written) ∧
       IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct written (log ++ events) (calls ++ pulled p) ∧
-      let rfc := ipRfcWithCompletion hosts ipChoices
+      let rfc := ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)
       rfc.At (rfc.clock log now) events ∧
         OnTime rfc log events (rfc.clock log now) (rfc.clock log now) ∧
         ∀ x, p = .Up x → ∀ why, ipBackUp why x →

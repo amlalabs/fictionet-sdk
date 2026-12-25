@@ -114,14 +114,17 @@ theorem ipNativeRoutedStep_began4 {c₀ : fictionet_layer_ip.Config} {came : Lis
     | normal ev =>
       obtain ⟨⟨_, q', host, rfl⟩, -⟩ := step
       by_cases settings : ev.Reconfig
-      · exact h.kept fun e held => by rwa [(host.reconfig_frame settings).1] at held
-      · exact wholeStep_began4 h ((Whole.hostStep_iff settings).1 host) c₀
-    | routed ev => obtain ⟨_, _, _, _, _, _, whole, rfl⟩ := step; exact wholeStep_began4 h whole c₀
+      · exact h.kept fun e held => by rwa [(Whole.HostStepAnyIds4.reconfig_frame host.1 settings).1] at held
+      · obtain ⟨⟨_, one, rfl⟩, -⟩ := host
+        exact (wholeStep_began4 (q := { st.q with sent4 := [] }) h ((Whole.hostStep_iff settings).1 one) c₀ :)
+    | routed ev =>
+      obtain ⟨_, _, _, _, _, _, ⟨⟨_, one, rfl⟩, -⟩, rfl⟩ := step
+      exact (wholeStep_began4 (q := { st.q with sent4 := [] }) h one c₀ :)
     | taken ev =>
-      obtain ⟨_, _, _, _, _, _, _, taken, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, taken, rfl⟩, -⟩, rfl⟩ := step
       cases error : sendsError6 ev with
-      | false => exact wholeStep_began4 h (takenStep_plain error taken) c₀
-      | true => exact h.kept (takenStep_error_reasm error taken)
+      | false => exact (wholeStep_began4 (q := { st.q with sent4 := [] }) h (takenStep_plain error taken) c₀ :)
+      | true => exact h.kept (takenStep_error_reasm error taken :)
     | routedWrap4 => exact h.kept fun e held => by rwa [(ipEvolvedStep_routedWrap4_frame_fields step).2.2.2.2.1] at held
     | routedWrap6 => exact h.kept fun e held => by rwa [(ipEvolvedStep_routedWrap6_frame_fields step).2.2.2.2.1] at held
     | commit => obtain ⟨_, rfl⟩ := step; exact h.kept fun _ held => held

@@ -75,28 +75,18 @@ private theorem header_to_bytes_le {send : IpSend U32 Unit} {len : Usize}
     omega
 
 private theorem ip_header4_bytes_le (s : Stack R MB) (send : IpSend U32 Unit)
-    {src dst : U32} {hop : Option addresses.Address} {header : layer.Header (Frame U32)}
-    (run : fictionet_layer_ip.Host.header4 (StackEffect.Tx.ipMem R MB) s.ip.host send src dst hop =
+    {dst : U32} {hop : Option addresses.Address} {header : layer.Header (Frame U32)}
+    (run : fictionet_layer_ip.Host.header4 (StackEffect.Tx.ipMem R MB) s.ip.host send dst hop =
       ok (.Now header)) :
     header.requested.bytes.val ≤ 20 + s.ip.host.payload_max.1.val := by
-  have ready := IpEffect.header4_ready (StackEffect.Tx.ipMem R MB) run
-  have body := run
-  unfold fictionet_layer_ip.Host.header4 at body
-  obtain ⟨most, cap, body⟩ := Library.bind_ok_inv body
-  obtain ⟨answer, read, body⟩ := Library.bind_ok_inv body
-  cases answer with
-  | Later | Never _ => simp [bind_ok] at body
-  | Now candidate =>
-    have comes := IpEffect.header4_now (StackEffect.Tx.ipMem R MB) cap read ready
-    have same := layer.Sending.Now.inj (Library.ok_inj (comes.symm.trans run))
-    subst candidate
-    have bytes := header_to_bytes_le read
-    have maximum := IpLayerPmtu.payload_max4_le cap
-    have length : fictionet_layer_ip.v4.HEADER.val = 20 := by
-      unfold fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN
-      rfl
-    rw [length] at bytes
-    omega
+  obtain ⟨most, cap, read⟩ := IpEffect.header4_run (StackEffect.Tx.ipMem R MB) run
+  have bytes := header_to_bytes_le read
+  have maximum := IpLayerPmtu.payload_max4_le cap
+  have length : fictionet_layer_ip.v4.HEADER.val = 20 := by
+    unfold fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN
+    rfl
+  rw [length] at bytes
+  omega
 
 /-- IP's ready packet is bounded by the outgoing family's cached payload limit
 plus the IP header. Path-specific reductions can only lower that bound. -/

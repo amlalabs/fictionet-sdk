@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Retry
 public import FictionetCore.Groups.layer_call_time
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Host_identification_wake
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
 public section
@@ -62,13 +61,8 @@ def Ip.wake_deferred
   let at1 ← if rw < «at»
               then ok rw
               else ok «at»
-  let at2 ←
-    if self1.host.want_wake < at1
-    then ok self1.host.want_wake
-    else ok at1
-  let ident ← Host.identification_wake memoryMemoryInst self1.host
-  if ident < at2
-  then ok ident
-  else ok at2
+  if self1.host.want_wake < at1
+  then ok self1.host.want_wake
+  else ok at1
 
 end fictionet_layer_ip

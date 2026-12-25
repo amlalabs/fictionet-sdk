@@ -11,8 +11,8 @@ import StackProofs.Effect.Time.TotalMicros
 
 From `InterfaceOf.new`, through the setter at any time and every other call that Net makes on the
 stack: each slot in use has the timeout that was set when it was opened, sixty seconds for IPv6,
-and each identification row holds at least 120 seconds and at least the setting it was written
-under. The stored setting is the last one made. -/
+and each counter of IPv4 Identifications is held to the end of one drawn from it: 120 seconds, or
+the setting it was drawn under if that is longer. The stored setting is the last one made. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.Tx (ipMem)
@@ -232,7 +232,7 @@ theorem TimeoutHistory.fits {start last : Stack R MB} {made : List ReassemblyTim
       · cases new
   | call _ _ ih => exact ih
 
-/-- A new IP: every slot free, no identification, sixty seconds, clock zero. -/
+/-- A new IP: every slot free, no Identification drawn, sixty seconds, clock zero. -/
 theorem ip_new_timeout_start {config : Config} {limits : memory.Limits} {ip : StackEffect.StackIp R MB}
     {arenas} (ran : Ip.new (ipMem R MB) config limits arenas = ok (some ip)) :
     ReassemblyTimeoutReached [⟨0#u64, config.reassembly_timeout_ms⟩] ip ∧ ip.host.now = 0#u64 := by
@@ -262,17 +262,14 @@ theorem ip_new_timeout_start {config : Config} {limits : memory.Limits} {ip : St
       rw [value] at member
       rw [List.eq_of_mem_replicate member]; unfold reasm.FREE; rfl
     · rw [hostEq, host.outEq]
-      intro row member
-      have member : row ∈ (Array.repeat 64#usize id4.EMPTY).val := member
-      simp only [Array.repeat_val, List.mem_replicate] at member
-      rw [member.2]; simp [id4.EMPTY]
+      exact fun b => IpLayerId4.counters_new _ b
 
 /-- The constructor, at any timestamp, on either medium. -/
 theorem interface_new_timeout_reached {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB}
-    (ran : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (ran : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     StackTimeoutReached [⟨0#u64, 60000#u64⟩] s.stack := by
   unfold iface.InterfaceOf.new at ran
   pop ran
@@ -296,7 +293,7 @@ theorem interface_new_timeout_reached {D : Type} {driver : device.Device D}
       obtain ⟨_, exact_, _, most⟩ := micros_to_ms_spec now.micros
       cases Library.ok_inj (exact_.symm.trans instant); exact most
     have made : StackTimeoutReached [⟨0#u64, 60000#u64⟩] stack := by
-      unfold Stack.new at stackNew
+      rw [StackEffect.new_eq] at stackNew
       pop stackNew; pop stackNew
       split at stackNew
       · cases Library.ok_inj stackNew
@@ -320,22 +317,23 @@ theorem interface_new_timeout_reached {D : Type} {driver : device.Device D}
               unfold Config.new at configNew
               cases Library.ok_inj configNew; rfl
             obtain ⟨first, now⟩ := ip_new_timeout_start ipNew
+            replace first : ReassemblyTimeoutReached [⟨0#u64, config.reassembly_timeout_ms⟩] ip := first
             rw [sixty] at first
             have zero : ip.host.now.val ≤ ms.val := by rw [now]; exact Nat.zero_le _
             refine StackTimeoutReached.call ⟨?_, ?_⟩ ((stack_configure_timed configure).call ?_)
             · exact first
             · exact ⟨zero, bound⟩
             · exact ⟨zero, bound⟩
-    exact ⟨⟨made.times.below, made.times.current, made.times.slots, made.times.rows⟩,
+    exact ⟨⟨made.times.below, made.times.current, made.times.slots, made.times.counters⟩,
       ⟨made.clock.ip, made.clock.bound⟩⟩
 
 /-- From the constructor on, after any history: the times, the clocks, and the observer returning
 the last setting. -/
 theorem interface_history_timeout {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s last : iface.InterfaceOf R MB} {made : List ReassemblyTimeoutChange}
-    (constructed : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (constructed : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (history : TimeoutHistory s.stack made last.stack) :
     StackTimeoutReached (⟨0#u64, 60000#u64⟩ :: made) last.stack ∧
       ∃ read : time.Duration,

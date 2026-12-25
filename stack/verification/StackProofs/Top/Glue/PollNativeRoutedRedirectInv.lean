@@ -69,8 +69,6 @@ theorem IpNativeRoutedInv.with_now {c e4 e6 r4 r6 g4 g6 s q}
   { h with
     pmax := h.pmax.frame rfl rfl rfl, routeCache := h.routeCache.advance_now hle
     limitLeNow := le_trans h.limitLeNow hle, nowBelowMax := hlt
-    ident4Clock := h.ident4Clock.advance hle
-    ident4Deadline := le_trans h.ident4Deadline (Nat.add_le_add_right hle _)
     sent4Ids := h.sent4Ids.advance hle, agedLe := le_trans h.agedLe hle }
 
 theorem IpNativeRoutedInv.age_step {c e4 e6 r4 r6 g4 g6 s q}

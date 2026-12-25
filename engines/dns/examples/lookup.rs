@@ -19,7 +19,9 @@ use fictionet_engine_dns::responder::{
     Server, Transport, ZoneRow, layout,
 };
 use fictionet_engine_dns::{Name, Question};
-use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+use fictionet_net::iface::{
+    DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource,
+};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
@@ -139,6 +141,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             nd: NdSource::new([3; 32]),
             dad: DadSource::new([4; 32]),
         },
+        Ipv4IdKey::new([6; 32]),
     )
     .udp_ports(UdpPortSource::new([5; 32]));
     let mut net = Net::builder(config)

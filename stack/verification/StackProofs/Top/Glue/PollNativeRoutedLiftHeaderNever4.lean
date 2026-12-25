@@ -28,6 +28,7 @@ theorem ipNativeRoutedInv_header_never4_selected
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
+    (idKey : c.ipv4_id_key = c₀.ipv4_id_key)
     (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
@@ -54,9 +55,9 @@ theorem ipNativeRoutedInv_header_never4_selected
   cases addresses.Address.V4.inj (destination'.symm.trans destination)
   have first := fun pay hop =>
     ipNativeRouted_firstHop4_selected inv noStale source destination ordered pay hop
-  refine ipEvolvedStep_routed4_of_selected host anyIp addressed rows source destination
-    (by simp [Whole.Ev.Reconfig]) rfl rfl aged.symm ordered (Whole.StepSend4RefusedFacts.step
-      ⟨fun pay length => ?_, inv.sent4Ids.unique, rfl⟩)
+  refine ipEvolvedStep_routed4_of_selected host idKey anyIp addressed rows source destination
+    (by simp [Whole.Ev.Reconfig]) rfl rfl aged.symm ordered (.of_any (.of_empty_same (Whole.StepSend4RefusedFacts.step
+      ⟨fun pay length => ?_, Whole.uniqueEach_nil, rfl⟩)) fun _ => inv.sent4Ids.sentCountedAs inv.ident4Key)
   rcases reason with ⟨rfl, rfl⟩ | ⟨most, nextHop, rfl, rfl⟩
   · have noHop : ¬ ∃ nh, FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
         (senderOf c e4 e6 r4 r6 s.host.now rq)) st.q.paths (sendKey (sendOf rq pay)) nh := by
@@ -90,6 +91,7 @@ theorem ipNativeRoutedInv_header_never4_event
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
+    (idKey : c.ipv4_id_key = c₀.ipv4_id_key)
     (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
@@ -105,19 +107,19 @@ theorem ipNativeRoutedInv_header_never4_event
     have refused := post.never _ (Library.ok_inj (post.header_eq.symm.trans header))
     simp only [NativeHeaderRefusal, destination] at refused
     rcases refused with ⟨_, invalid⟩ | ⟨bad, _⟩ | ⟨_, bad, _⟩
-    · have step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+    · have step : CountedIds4 c (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) st.q
           (.send4Refused s.host.now.val 0 (RfcFormIpReading.ipRequestOf rq) .arguments) st.q :=
-        Whole.StepSend4RefusedFacts.step ⟨fun pay length =>
+        .of_any (.of_empty_same (Whole.StepSend4RefusedFacts.step ⟨fun pay length =>
           ⟨⟨rfl, fun ⟨_, dg, _, sendable, _⟩ => invalid pay length ⟨dg, sendable.1⟩⟩,
-            Or.inl ⟨rfl, invalid pay length⟩⟩, inv.sent4Ids.unique, rfl⟩
+            Or.inl ⟨rfl, invalid pay length⟩⟩, Whole.uniqueEach_nil, rfl⟩)) fun _ => inv.sent4Ids.sentCountedAs inv.ident4Key
       exact ⟨.normal (.send4Refused s.host.now.val 0 (RfcFormIpReading.ipRequestOf rq) .arguments),
-        (IpEvolvedStep.normal id st.q (by simp [Whole.Ev.Reconfig]) (by
-          change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
-          rw [host]; exact step)),
+        (IpEvolvedStep.counted id st.q (by simp [Whole.Ev.Reconfig]) (by
+          change CountedIds4 c₀ (Whole.Step (st.hostConfig c₀) ipChoices) st.q _ st.q
+          rw [host]; exact step.of_key idKey)),
         by simp [IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
     · cases bad
     · cases bad
-  · obtain ⟨_, _, step⟩ := ipNativeRoutedInv_header_never4_selected (c₀ := c₀) inv aged host anyIp addressed rows
+  · obtain ⟨_, _, step⟩ := ipNativeRoutedInv_header_never4_selected (c₀ := c₀) inv aged host idKey anyIp addressed rows
       noStale destination header legal s.host.now.val
     obtain ⟨below, above, up, down, time⟩ := sendEv_reads (c₀ := c₀)
       (ev := .send4Refused s.host.now.val 0 (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf why))

@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.ArrivalPre
 import IpLayer.Top.Rfc.Hosts
 import IpLayer.Lemmas.Age
@@ -30,10 +31,10 @@ theorem call_path_too_big (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     ∃ s' es, Ip.path_too_big mem s now t = ok s' ∧
       IpRelHosts mem H c₀ e4 g4 g6 ct s' (l ++ es)
         (h ++ [.above (.call (.pathTooBig t)), .up (.answer .taken)]) ∧
-      (Whole.whole H ipChoices).At ((Whole.whole H ipChoices).clock l now) es ∧
-      Machines.Calls.OnTime (Whole.whole H ipChoices) l es ((Whole.whole H ipChoices).clock l now)
-        ((Whole.whole H ipChoices).clock l now) := by
-  set r := Whole.whole H ipChoices
+      (Whole.wholeAnyIds4 H ipChoices).At ((Whole.wholeAnyIds4 H ipChoices).clock l now) es ∧
+      Machines.Calls.OnTime (Whole.wholeAnyIds4 H ipChoices) l es ((Whole.wholeAnyIds4 H ipChoices).clock l now)
+        ((Whole.wholeAnyIds4 H ipChoices).clock l now) := by
+  set r := Whole.wholeAnyIds4 H ipChoices
   obtain ⟨c, e6, hc, q, hrq⟩ := hrel
   have hHq := hrq.host
   have hrunC := hrq.runs
@@ -78,27 +79,28 @@ theorem call_path_too_big (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
   let evp : Whole.Ev := .pathTooBig eff.val (RfcFormIpReading.ipReportOf t)
   have hrunA := runs_snoc_nr hrunC hHq A.step
     (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil A.above_nil) (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) A.above_nil)
+    (owedAtomic_of_ok A.inv.owedOk)
   have hrunP := runs_snoc_nr hrunA.1 hrunA.2 hstepP id id
-  have hrun'C : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices)
+  have hrun'C : DrawsRun H ct
       (l ++ [eva, evp]) q' := by
     rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
     exact hrunP.1
   have hrun'CH := hrunP.2
-  have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
+  have hrun' := hrun'C.runs
   have hkept' := kept_step (xs := [.above (.call (.pathTooBig t)), .up (.answer .taken)]) hrun' hkept
-    (by simp [Machines.Calls.tookBelow, hevA, evp, Whole.whole, Machines.Rfc.ofSteps])
-    (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, hevA, evp, Whole.whole,
+    (by simp [Machines.Calls.tookBelow, hevA, evp, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+    (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, hevA, evp, Whole.wholeAnyIds4, Whole.whole,
           Machines.Rfc.ofSteps])
     (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil,
-          RfcFormIpReading.ipReading, hevA, evp, Whole.whole, Machines.Rfc.ofSteps])
+          RfcFormIpReading.ipReading, hevA, evp, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
     (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil,
-          hevA, evp, Whole.whole, Machines.Rfc.ofSteps])
+          hevA, evp, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
   have hat_ev : r.At (r.clock l now) [eva, evp] := by
     intro x hx t' ht'
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl
     · rw [Whole.io_time A.time_eq, Option.some.injEq] at ht'; omega
-    · simp only [r, evp, Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; omega
+    · simp only [r, evp, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; omega
   have hnowP : s'.host.now.val = r.latest (l ++ [eva, evp]) := by
     rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp, latest_append, latest_append,
       latest_singleton_some _ _ _ (Whole.io_time A.time_eq), latest_singleton_some _ _ eff.val rfl, ← hnow_eq, hnow']

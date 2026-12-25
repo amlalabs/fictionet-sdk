@@ -53,8 +53,7 @@ theorem drain_link_up_due_arp_of_rel {U : Type} (UpperInst : Upper U) (upper : U
         Stack.next_poll_ms s' s'.last_now core.num.U64.MAX = ok (some s'.last_now)) ∧
       (LinkEffect.deferredAt s'.link.deferred s'.link.now = true →
         ∃ w, Stack.next_poll_ms s' s'.last_now core.num.U64.MAX = ok (some w) ∧
-          w.val = max s'.last_now.val (min (min (s'.link.now.val + 1) (U64.max - 1))
-            (IpEffect.identificationWake s.ip.host.ident4_wake))) :=
+          w.val = max s'.last_now.val (min (s'.link.now.val + 1) (U64.max - 1))) :=
   drain_link_up_due_arp UpperInst upper hupper hfailed s hstart hlnow hnow harp howed hicmp hreasm hwant
     (IpLayerTop.IpRelHosts.six_len hip) (upward_notices_le_of_inv hlink) (router_next_lt_of_inv hlink)
 

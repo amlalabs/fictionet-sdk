@@ -73,11 +73,8 @@ private theorem needs_ip_drain_true_of_offer {s : Stack R MB}
     tx.Stack.needs_ip_drain s = ok true := by
   have hTotal : ∃ b, tx.Stack.needs_ip_drain s = ok b := by
     rw [StackEffect.Tx.needs_ip_drain_eq]
-    obtain ⟨ident, hIdent, -⟩ :=
-      IpEffect.identification_wake_effect (StackEffect.stackMem R MB) s.ip.host
-    dsimp only [StackEffect.stackMem] at hIdent
     unfold fictionet_layer_ip.reasm.Reassembly.wake
-    simp only [Std.bind_ok, hIdent]
+    simp only [Std.bind_ok]
     exact ⟨_, rfl⟩
   obtain ⟨b, hb⟩ := hTotal
   cases b with
@@ -222,8 +219,6 @@ theorem refused_head_single_entry_networkPrepareQuiet
       (Machines.callNow s.last_now < ip.host.want_wake ∧ ip.host.now < ip.host.want_wake))
     (routeClock : (ip.host.routes4_len ||| ip.host.routes6_len) ≠ 0#usize →
       Host.set_now (ipMem R MB) ip.host (Machines.callNow s.last_now) = ok ip.host)
-    (identFuture : ip.host.ident4_wake = 0#u64 ∨
-      (Machines.callNow s.last_now < ip.host.ident4_wake ∧ ip.host.now < ip.host.ident4_wake))
     (pathClock : Host.path_mtu_clock (ipMem R MB) ip.host (Machines.callNow s.last_now) = ok ip.host)
     (reassemblyFuture : ip.reasm.earliest = core.num.U64.MAX ∨
       (Machines.callNow s.last_now < ip.reasm.earliest ∧ ip.host.now < ip.reasm.earliest)) :
@@ -237,7 +232,7 @@ theorem refused_head_single_entry_networkPrepareQuiet
   have hRef := (prepare_lower_ip_refused_any s link linkNext ip ipNext unit why none .Nothing
     ready.linkDue ready.linkClock ready.ipClock idle prepared refusal discarded idleAfterRefusal).1
   obtain ⟨hQuietIp, hIpPrep⟩ := ip_unsent_single_entry_ipPrepareQuietAt discarded single
-    wantFuture routeClock identFuture pathClock reassemblyFuture
+    wantFuture routeClock pathClock reassemblyFuture
   exact ⟨hRef, hQuietIp, NetworkPrepareQuiet.of_fixed_points linkFixed hIpPrep⟩
 
 /-- Necessary queue-depth lower bound for a retained ready successor after a

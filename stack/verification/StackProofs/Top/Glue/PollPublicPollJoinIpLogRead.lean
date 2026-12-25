@@ -34,10 +34,10 @@ def ipSendAbove : Whole.FromTransport → Bool
   | .send _ => true
   | _ => false
 
-private theorem owedBy_of_no_send (ev : Whole.Ev) (H : Whole.Hosts) (ch : Whole.Choices)
-    (no : ∀ asked ∈ (Whole.whole H ch).above ev, ipSendAbove asked = false) :
-    ipOwedOutputsBy ev = ((Whole.whole H ch).down ev).filterMap fun down =>
-      (ipDownFrame down).bind fun frame => ((Whole.whole H ch).time ev).map (·, frame) := by
+private theorem owedBy_of_no_send (ev : Whole.Ev)
+    (no : ∀ asked ∈ ipEvolvedAbove c₀ (.normal ev), ipSendAbove asked = false) :
+    ipOwedOutputsBy ev = (ipEvolvedDown c₀ (.normal ev)).filterMap fun down =>
+      (ipDownFrame down).bind fun frame => (ipEvolvedTime c₀ (.normal ev)).map (·, frame) := by
   cases ev <;> first
     | rfl
     | exact absurd (no _ (List.mem_singleton.mpr rfl)) (by simp [ipSendAbove])
@@ -50,14 +50,14 @@ theorem ipOwedOutputsOf_of_no_send (ev : IpNativeRoutedEv)
   cases ev with
   | evolved ev =>
     cases ev with
-    | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev => exact owedBy_of_no_send ev _ _ no
+    | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev => exact owedBy_of_no_send ev no
     | _ => rfl
   | _ => rfl
 
-private theorem send_hands {cfg : HostConfig} {ch : Whole.Choices} {H : Whole.Hosts} {q q' : Whole.State} {ev : Whole.Ev}
+private theorem send_hands {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {ev : Whole.Ev}
     (step : Whole.Step cfg ch q ev q') {request : _}
-    (asked : Whole.FromTransport.send request ∈ (Whole.whole H ch).above ev) (silent : (Whole.whole H ch).up ev = []) :
-    ipOwedOutputsBy ev = [] ∧ (Whole.whole H ch).down ev ≠ [] := by
+    (asked : Whole.FromTransport.send request ∈ ipEvolvedAbove c₀ (.normal ev)) (silent : ipEvolvedUp c₀ (.normal ev) = []) :
+    ipOwedOutputsBy ev = [] ∧ ipEvolvedDown c₀ (.normal ev) ≠ [] := by
   cases ev with
   | send4 now clock req result frames told =>
     refine ⟨rfl, fun none => ?_⟩
@@ -121,19 +121,19 @@ theorem ipOwedOutputsOf_of_send {log : List IpNativeRoutedEv}
     replace step := step.1
     cases ev with
     | normal ev =>
-      obtain ⟨⟨_, _, step, _⟩, _⟩ := step
+      obtain ⟨⟨_, _, ⟨⟨_, step, _⟩, _⟩, _⟩, _⟩ := step
       cases ev <;> first | (cases asked; done) |
         exact Whole.FromTransport.noConfusion (List.mem_singleton.mp asked) |
-        (dsimp only [Whole.HostStep] at step; exact send_hands step asked silent)
+        (dsimp only [Whole.HostStep] at step; exact send_hands (c₀ := c₀) step asked silent)
     | routed ev =>
-      obtain ⟨_, _, _, _, _, _, step, _⟩ := step
-      exact send_hands step asked silent
+      obtain ⟨_, _, _, _, _, _, ⟨⟨_, step, _⟩, _⟩, _⟩ := step
+      exact send_hands (c₀ := c₀) step asked silent
     | taken ev =>
-      obtain ⟨_, _, _, _, _, _, _, step, _⟩ := step
-      cases ev <;> first
-        | exact send_hands (cfg := hostConfigTaking _ _) (by exact step) asked silent
-        | exact Whole.FromTransport.noConfusion (List.mem_singleton.mp asked)
-        | cases asked
+      obtain ⟨_, _, _, _, _, _, _, taken, _⟩ := step
+      have plain : sendsError6 ev = false := by
+        cases ev <;> first | rfl | exact Whole.FromTransport.noConfusion (List.mem_singleton.mp asked) | cases asked
+      obtain ⟨⟨_, step, _⟩, _⟩ := taken.plain plain
+      exact send_hands (c₀ := c₀) step asked silent
     | routedWrap4 ev =>
       obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step
       exact ⟨rfl, List.cons_ne_nil _ _⟩

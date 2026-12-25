@@ -137,7 +137,8 @@ theorem decoded_fragment_part {made : Slice U8} {hd : fictionet_proto_ip.ipv6.Pa
   by_cases first : FictionetSpec.Ip.Host.fragOffset (wire made.val) at_f.val = 0
   · exact .inl ((IpLayerV6.decode_fragment_props
       { gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 0#u8, mtu := 0#usize, path_mtu_expiry_ms := (0#u64, 0#u64),
-        reassembly_timeout_ms := 0#u64, any_ip := false, loopback := false } [] [] [] [] made hd at_f decoded tail).first_fragment first).1
+        reassembly_timeout_ms := 0#u64, any_ip := false, loopback := false,
+        ipv4_id_key := Array.repeat 32#usize 0#u8 } [] [] [] [] made hd at_f decoded tail).first_fragment first).1
   · exact .inr first
 
 theorem v6_fragment_of_read {p : Slice U8} {hd : fictionet_proto_ip.ipv6.Packet} {at_f room : Usize}

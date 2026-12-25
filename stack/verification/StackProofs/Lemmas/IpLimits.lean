@@ -22,13 +22,14 @@ def configuredIpLimits (R MB : Usize) : Result fictionet_layer_ip.memory.Limits 
   let data ← fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS
   fictionet_layer_ip.memory.Limits.new message data
 
-theorem configuredIpLimits_of_ip_layer {R MB mtu : Usize} {ip : StackEffect.StackIp R MB}
-    (run : ip_layer R MB mtu = ok (some ip)) :
+theorem configuredIpLimits_of_ip_layer {R MB mtu : Usize} {ipv4Key : Std.Array U8 32#usize}
+    {ip : StackEffect.StackIp R MB}
+    (run : ip_layer R MB mtu ipv4Key = ok (some ip)) :
     ∃ limits config,
       configuredIpLimits R MB = ok limits ∧
       fictionet_layer_ip.memory.reassembles limits mtu = ok true ∧
       ¬ limits.message_bytes < mtu ∧
-      fictionet_layer_ip.Config.new mtu = ok config ∧
+      StackEffect.keyedIpConfig mtu ipv4Key = ok config ∧
       fictionet_layer_ip.Ip.new (StackEffect.stackMem R MB) config limits
         (StackEffect.stackIpArenas R MB) = ok (some ip) := by
   obtain ⟨message, data, rest⟩ := StackEffect.ip_layer_some_limits run
@@ -39,16 +40,17 @@ theorem configuredIpLimits_of_ip_layer {R MB mtu : Usize} {ip : StackEffect.Stac
 
 /-- A successful IP constructor passed `limits_valid` on its computed limits
 and the link's MTU: the check `Ip::build` makes. -/
-theorem configuredIpLimits_valid_of_ip_layer {R MB mtu : Usize} {ip : StackEffect.StackIp R MB}
-    (run : ip_layer R MB mtu = ok (some ip)) :
+theorem configuredIpLimits_valid_of_ip_layer {R MB mtu : Usize} {ipv4Key : Std.Array U8 32#usize}
+    {ip : StackEffect.StackIp R MB}
+    (run : ip_layer R MB mtu ipv4Key = ok (some ip)) :
     ∃ limits,
       configuredIpLimits R MB = ok limits ∧
       fictionet_layer_ip.memory.limits_valid limits mtu = ok true := by
   obtain ⟨limits, config, computed, _, _, configured, created⟩ := configuredIpLimits_of_ip_layer run
   have hmtu : config.mtu = mtu := by
-    unfold fictionet_layer_ip.Config.new at configured
-    obtain rfl := Result.ok_injective configured
-    rfl
+    unfold StackEffect.keyedIpConfig fictionet_layer_ip.Config.new at configured
+    simp only [Std.bind_ok, Result.ok.injEq] at configured
+    rw [← configured]
   cases IpEffect.ip_new_to_run _ _ _ _ _ created with
   | created valid =>
     rw [hmtu] at valid
@@ -56,11 +58,12 @@ theorem configuredIpLimits_valid_of_ip_layer {R MB mtu : Usize} {ip : StackEffec
 
 /-- A successful constructor reads back its computed layout and stores its
 configuration and table limits in the host. -/
-theorem configuredIpLayout_of_ip_layer {R MB mtu : Usize} {ip : StackEffect.StackIp R MB}
-    (run : ip_layer R MB mtu = ok (some ip)) :
+theorem configuredIpLayout_of_ip_layer {R MB mtu : Usize} {ipv4Key : Std.Array U8 32#usize}
+    {ip : StackEffect.StackIp R MB}
+    (run : ip_layer R MB mtu ipv4Key = ok (some ip)) :
     ∃ limits config layout,
       configuredIpLimits R MB = ok limits ∧
-      fictionet_layer_ip.Config.new mtu = ok config ∧
+      StackEffect.keyedIpConfig mtu ipv4Key = ok config ∧
       fictionet_layer_ip.memory.layout limits = ok layout ∧
       ip.host.config = config ∧
       ip.host.address_limits = (layout.addresses4, layout.addresses6) ∧

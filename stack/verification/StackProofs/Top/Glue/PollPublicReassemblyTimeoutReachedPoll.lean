@@ -9,7 +9,7 @@ import StackProofs.Top.Glue.PollPublicPollEquations
 
 `poll`, `poll_ingress_single`, `poll_egress` and `poll_maintenance`, with or without an address
 change due, on any socket storage and any device: the setting stays, and each slot and each
-identification row is as it was or was timed in this call under that setting. -/
+counter of IPv4 Identifications is as it was or was drawn from in this call under that setting. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 

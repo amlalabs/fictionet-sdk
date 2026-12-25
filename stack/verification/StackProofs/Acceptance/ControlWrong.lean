@@ -40,6 +40,11 @@ theorem Same.trans {a b c : Whole.State} (ab : Same a b) (bc : Same b c) : Same 
   ⟨bc.ring.trans ab.ring, bc.six.trans ab.six, bc.loopback.trans ab.loopback, bc.timeout4.trans ab.timeout4,
     bc.gateway4.trans ab.gateway4, bc.reasm⟩
 
+/-- The IPv4 datagrams sent are no part of what a quiet event leaves. -/
+theorem Same.sent4 {q q₁ : Whole.State} {before after : List (Nat × Nat × Ipv4Datagram)}
+    (same : Same { q with sent4 := before } q₁) : Same q { q₁ with sent4 := after } :=
+  ⟨same.ring, same.six, same.loopback, same.timeout4, same.gateway4, same.reasm⟩
+
 /-- What a quiet event does with the owed messages: nothing, or the first one leaves, or it is
 an IPv6 one that became too long for its path. -/
 inductive OwedMoves : List StackBoundary.Frame → List StackBoundary.Frame → List Whole.Down → Prop
@@ -112,17 +117,17 @@ theorem quiet {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
     obtain ⟨step, -, -⟩ := step
     cases ev with
     | normal ev =>
-      obtain ⟨⟨-, q', step, rfl⟩, -⟩ := step
+      obtain ⟨⟨-, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩, -⟩ := step
       obtain ⟨same, moves⟩ := hostStep_quiet step below above none
-      exact ⟨⟨rfl, same⟩, moves⟩
+      exact ⟨⟨rfl, same.sent4⟩, moves⟩
     | routed ev =>
-      obtain ⟨-, -, -, -, -, q', step, rfl⟩ := step
+      obtain ⟨-, -, -, -, -, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩ := step
       obtain ⟨same, moves⟩ := step_quiet (H := st.hosts c₀) step below above none
-      exact ⟨⟨rfl, same⟩, moves⟩
+      exact ⟨⟨rfl, same.sent4⟩, moves⟩
     | taken ev =>
-      obtain ⟨-, -, -, -, -, -, q', step, rfl⟩ := step
+      obtain ⟨-, -, -, -, -, -, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩ := step
       obtain ⟨same, moves⟩ := takenStep_quiet (H := st.hosts c₀) step below above none
-      exact ⟨⟨rfl, same⟩, moves⟩
+      exact ⟨⟨rfl, same.sent4⟩, moves⟩
     | routedWrap4 =>
       obtain ⟨_, _, _, _, _, _, _, rfl, -⟩ := step
       exact absurd above (List.cons_ne_nil _ _)
@@ -169,32 +174,32 @@ theorem handedBack {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRouted
       obtain ⟨_, _, _, _, rfl, -⟩ := step
       simp [ipNativeRoutedAbove, ipEvolvedAbove, Whole.whole, Rfc.ofSteps] at above
     | normal ev =>
-      obtain ⟨⟨-, q', step, rfl⟩, -⟩ := step
+      obtain ⟨⟨-, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩, -⟩ := step
       cases ev <;> simp [ipNativeRoutedAbove, ipEvolvedAbove, Whole.whole, Rfc.ofSteps] at above
       case handBack4 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
         obtain ⟨owes, rfl⟩ := step
-        exact ⟨_, _, _, rfl, owes, rfl, rfl⟩
+        exact ⟨_, _, _, rfl, owes, rfl, by simp⟩
       case handBack6 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
         exact (six rfl).elim
     | routed ev =>
-      obtain ⟨-, -, -, -, -, q', step, rfl⟩ := step
+      obtain ⟨-, -, -, -, -, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩ := step
       cases ev <;> simp [ipNativeRoutedAbove, ipEvolvedAbove, Whole.whole, Rfc.ofSteps] at above
       case handBack4 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
         obtain ⟨owes, rfl⟩ := step
-        exact ⟨_, _, _, rfl, owes, rfl, rfl⟩
+        exact ⟨_, _, _, rfl, owes, rfl, by simp⟩
       case handBack6 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
         exact (six rfl).elim
     | taken ev =>
-      obtain ⟨-, -, -, -, -, -, q', step, rfl⟩ := step
+      obtain ⟨-, -, -, -, -, -, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩ := step
       cases ev <;> simp [ipNativeRoutedAbove, ipEvolvedAbove, Whole.whole, Rfc.ofSteps] at above
       case handBack4 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
         obtain ⟨owes, rfl⟩ := step
-        exact ⟨_, _, _, rfl, owes, rfl, rfl⟩
+        exact ⟨_, _, _, rfl, owes, rfl, by simp⟩
       case handBack6 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
         exact (six rfl).elim

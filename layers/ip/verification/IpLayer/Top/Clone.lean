@@ -2,6 +2,7 @@ module
 
 public import CoreProofs.Lemmas.Copies
 public import FictionetLayerIp
+import all Aeneas.Std.Core.Core
 import all FictionetLayerIp.Groups.Acquiring
 import all FictionetLayerIp.Groups.Cidr4
 import all FictionetLayerIp.Groups.Cidr6
@@ -11,7 +12,6 @@ import all FictionetLayerIp.Groups.given_GivenAddrs
 import all FictionetLayerIp.Groups.given_GivenRoutes
 import all FictionetLayerIp.Groups.icmp_Icmp
 import all FictionetLayerIp.Groups.icmp_Message
-import all FictionetLayerIp.Groups.id4_Entry
 import all FictionetLayerIp.Groups.id4_Identifications
 import all FictionetLayerIp.Groups.reasm_Reassembly
 import all FictionetLayerIp.Groups.reasm_Reassembly_Insts_CoreCloneClone_clone
@@ -35,9 +35,12 @@ namespace IpClone
 
 theorem identifications_copies : Copies id4.Identifications.Insts.CoreCloneClone := by
   intro x
-  have h : core.array.CloneArray.clone id4.Entry.Insts.CoreCloneClone x.entries = ok x.entries :=
-    copies_array (c := id4.Entry.Insts.CoreCloneClone) (fun _ => rfl) _ x.entries
-  simp [id4.Identifications.Insts.CoreCloneClone.clone, h]
+  have next : core.array.CloneArray.clone core.clone.CloneU16 x.next = ok x.next :=
+    copies_array (c := core.clone.CloneU16) (fun _ => rfl) _ x.next
+  have «until» : core.array.CloneArray.clone core.clone.CloneU64 x.until = ok x.until :=
+    copies_array (c := core.clone.CloneU64) (fun _ => rfl) _ x.until
+  have key : (BuiltinClone (U64 × U64)).clone x.key = ok x.key := rfl
+  simp [id4.Identifications.Insts.CoreCloneClone.clone, key, next, «until»]
 
 section
 

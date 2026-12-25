@@ -21,7 +21,7 @@
 ///
 /// ```
 /// use fictionet_net::{Limits, Net, Config, net_storage};
-/// # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+/// # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
 /// # use fictionet_net::phy::{Loopback, Medium};
 /// # use fictionet_net::time::Instant;
 /// # use fictionet_net::wire::HardwareAddress;
@@ -37,6 +37,7 @@
 /// #     IsnKey::new([1; 32]),
 /// #     PortSource::new([2; 32]),
 /// #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+/// #     Ipv4IdKey::new([6; 32]),
 /// # );
 /// let mut buffers = ram::Buffers::new();
 /// for run in 0..2 {

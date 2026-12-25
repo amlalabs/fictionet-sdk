@@ -289,11 +289,11 @@ theorem stack_copied_udpSourcesValid {st st' : Stack R MB}
 `StackUdpSourcesValid` (empty IPv4/IPv6 address lists). -/
 theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     StackUdpSourcesValid s.stack := by
-  have f := iface_new_initial_facts driver address linkSources ports dev dev' now s hNew
+  have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
   obtain ⟨caps, _, _, mtu, _, _, limits, ip0, ipCfg, _, _, _, _, _, _, _, _, _, _,
     hIpNew, hIpCfg, hIpEq, _⟩ := f.readback
   have hLensS : s.stack.ip.host.v4_len = 0#usize ∧ s.stack.ip.host.v6_len = 0#usize := by

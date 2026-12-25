@@ -46,6 +46,7 @@ theorem on_settings {config : NetConfig} {cfg : sockets.layout.SocketConfig} {me
   receiveLimit := asked.receiveLimit
   linkSources := asked.linkSources
   ports := asked.ports
+  ipv4Ids := asked.ipv4Ids
   isnKey := asked.tcpKey
   cookieKey := asked.cookieKey
   udpHost := asked.udpHost.trans (UdpLayerTop.zero_host _)

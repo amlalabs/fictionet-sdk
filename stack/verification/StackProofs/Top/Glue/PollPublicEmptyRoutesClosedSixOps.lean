@@ -76,11 +76,11 @@ theorem SixFitBounds.of_sameSixRoom {R MB : Usize}
 empty static routes and `n6 = 0`). -/
 theorem emptySixFitContext_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     EmptySixFitContext s.cx := by
-  have hAddr := (iface_new_initial_facts driver address linkSources ports dev dev' now s ifaceNew).addressingNone
+  have hAddr := (iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew).addressingNone
   refine ⟨emptyContextRoutes_of_iface_new ifaceNew, ?_⟩
   apply sixFitAddressing_of_n6_zero
   rw [hAddr]
@@ -91,13 +91,13 @@ theorem emptySixFitContext_of_iface_new {R MB : Usize} {D : Type} {driver : devi
 unconditionally across the entire native `68..65535` MTU range. -/
 theorem sixFit_initial_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     s.stack.ip.host.six.len = 0#usize ∧
     s.stack.ip.host.address_limits.2 = 4#usize ∧
     SixFitBounds s.stack.ip := by
-  have f := iface_new_initial_facts driver address linkSources ports dev dev' now s ifaceNew
+  have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   obtain ⟨_, _, _, _, _, _, limits, ip0, ipCfg, _, _, _, _, _, _, _, _, hLimCfg, _, hIpNew, hIpCfg, hIpEq, _, _⟩ :=
     f.readback
   have hLim6 : limits.addresses6 = 4#usize := by

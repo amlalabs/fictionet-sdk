@@ -36,7 +36,7 @@ theorem set_acquiring4_form
       rw [step, Std.bind_ok] at set <;>
       exact (Library.ok_inj set).symm
   rw [written]
-  exact ⟨q', .snoc run post.step, post⟩
+  exact ⟨q', .snoc run (Whole.hostStepAnyIds4_of_hostStep post.step), post⟩
 
 /-- The current IP relation keeps both static route tables empty. -/
 theorem ip_join_routes_empty
