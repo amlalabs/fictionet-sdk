@@ -70,7 +70,7 @@ theorem duplicate_timer {row next : conn.Conn B E} {window : U16} {eceBlock newS
   exact ⟨⟨by timer_runs, fun _ old => ⟨old.1, old.2.1,
       rxt.elim (fun kept => (congrArg UScalar.val kept).trans_le old.2.2.1) fun atUna => (congrArg UScalar.val atUna).le,
       fun past closed => (old.2.2.2 past closed).imp_left first⟩, fun moved => absurd moved (Nat.lt_irrefl _),
-      fun _ _ live => ⟨live, id, id, Nat.le_refl _, fun on => ⟨hold.trans on, Nat.le_refl _⟩, rfl, rfl, mark⟩, fun _ _ => .inl rfl⟩,
+      fun _ _ live => ⟨live, id, id, Nat.le_refl _, fun on => ⟨hold.trans on, Nat.le_refl _⟩, rfl, rfl, mark, id⟩, fun _ _ => .inl rfl⟩,
     fun _ => ⟨rfl, rfl, rfl⟩⟩
 
 /-- The acknowledgment of our SYN takes the window it offers. -/
@@ -398,14 +398,14 @@ private theorem handle_ece_timer {row next : conn.Conn B E}
     cases timer with
     | keep =>
       exact ⟨⟨by timer_runs, fun _ => id, fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live =>
-        ⟨live, id, id, Nat.le_refl _, fun _ => ⟨rfl, Nat.le_refl _⟩, rfl, rfl, rfl⟩, fun _ _ => .inl rfl⟩,
+        ⟨live, id, id, Nat.le_refl _, fun _ => ⟨rfl, Nat.le_refl _⟩, rfl, rfl, rfl, id⟩, fun _ _ => .inl rfl⟩,
           fun _ => ⟨rfl, rfl, rfl⟩⟩
     | rearm due set =>
       rw [conn.Conn.set_retransmit_eq] at set
       obtain rfl := Library.ok_inj set
       exact ⟨⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inl (Nat.le_refl _), .inl rfl, id⟩, fun _ => id,
         fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live => ⟨live, id, id, Nat.le_refl _,
-          fun on => ⟨rfl, (due.resolve_left fun free => absurd (free.2.symm.trans on) nofun).le⟩, rfl, rfl, rfl⟩, fun _ _ => .inl rfl⟩,
+          fun on => ⟨rfl, (due.resolve_left fun free => absurd (free.2.symm.trans on) nofun).le⟩, rfl, rfl, rfl, id⟩, fun _ _ => .inl rfl⟩,
         fun _ => ⟨rfl, rfl, rfl⟩⟩
   | aboveMss _ _ _ _ _ _ _ refresh =>
     have kept := refresh_cold_mask_timer refresh
@@ -434,7 +434,7 @@ private theorem enter_sack_recovery_timer {row next : conn.Conn B E} {eceBlock a
     cases eceBlock <;>
       exact ⟨⟨by timer_runs, fun _ old => ⟨old.1, old.2.1, (counted dup).una, fun _ _ => .inl rfl⟩,
         fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live => ⟨live, id, id, Nat.le_refl _,
-          fun on => ⟨(enterSackEcnState_hold _ _).trans on, Nat.le_refl _⟩, rfl, rfl, clear_limited_mark _⟩, fun _ _ => .inl rfl⟩,
+          fun on => ⟨(enterSackEcnState_hold _ _).trans on, Nat.le_refl _⟩, rfl, rfl, clear_limited_mark _, id⟩, fun _ _ => .inl rfl⟩,
           fun _ => ⟨rfl, rfl, rfl⟩⟩
 
 /-- `accept_ack` takes SND.UNA to an acknowledgment of new data; one that goes no further has closed the row. -/
@@ -486,7 +486,7 @@ theorem accept_ack_timer {row next : conn.Conn B E} {seg : arrive.Seg}
         exact ⟨(congrArg TimerView.live same).mp live, (congrArg TimerView.waits same).mp, waits.owes, waits.persist,
           fun on => ⟨(congrArg TimerView.hold same).trans on, (congrArg UScalar.val steps.2).ge⟩,
           (congrArg TimerView.rto same :), (congrArg TimerView.handoff same :),
-          waits.mark⟩
+          waits.mark, (congrArg TimerView.len same).trans⟩
       refine ⟨last.acked (window.after entered), fun _ new inside => new.trans_le (.trans ?_
         ((last.toRuns.trans tail).trans (recoveryKept.trans kept).toRuns).una), goes⟩
       exact still.resolve_right fun past => absurd (max ▸ inside) past.not_ge

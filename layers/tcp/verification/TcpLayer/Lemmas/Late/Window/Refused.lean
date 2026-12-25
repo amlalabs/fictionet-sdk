@@ -60,7 +60,7 @@ theorem Untaken.step {nx : U64} (kept : Untaken row next nx)
     refine ⟨⟨⟨runs, fun _ => back fun at_ => by rw [send]; exact at_, fun moved => absurd (congrArg UScalar.val una).symm moved.ne,
       fun _ _ live => ?_, fun _ _ => .inl still.2.2⟩, fun _ _ _ => ⟨fun _ => still.2.1, fun _ _ => still.2.2⟩⟩, fun _ _ _ => .inl still⟩
     refine ⟨?_, fun waits => ?_, kept.owes, kept.persist, fun on => ⟨kept.hold.trans on, (congrArg UScalar.val kept.retransmit).ge⟩,
-      rto, congrArg (·.first_handoff) kept.retrans, mark⟩
+      rto, congrArg (·.first_handoff) kept.retrans, mark, (congrArg (·.len) kept.buffer).trans⟩
     · change TcpEffect.Live row.state
       rw [← kept.state]
       exact live

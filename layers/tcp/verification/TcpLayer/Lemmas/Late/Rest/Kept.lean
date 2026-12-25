@@ -74,13 +74,33 @@ theorem RestFrame.trans (first : RestFrame a b) (second : RestFrame b c) : RestF
   recovery := second.recovery.trans first.recovery
   send_mss := second.send_mss.trans first.send_mss
 
-theorem RestFrame.rests (frame : RestFrame a b) (rests : TextRests b) : TextRests a where
-  opened := frame.state ▸ rests.opened
-  acked := frame.send ▸ rests.acked
-  una := frame.send ▸ rests.una
-  next := frame.send ▸ rests.next
-  text := frame.buffer ▸ rests.text
-  window := frame.send ▸ rests.window
+/-- The row is past the handshake with nothing in flight. -/
+structure Stands (row : conn.Conn B E) : Prop where
+  open_ : TcpEffect.Opened row.incarnation.state ∨ row.incarnation.state = .TimeWait
+  acked : row.incarnation.send.iss.val < row.incarnation.send.una.val
+  una : row.incarnation.send.una = row.incarnation.send.max
+
+theorem TextRests.stands (rests : TextRests a) : Stands a := ⟨.inl rests.opened, rests.acked, rests.una⟩
+
+theorem TextRests.some_text (rests : TextRests a) : a.send_buffer.len ≠ 0#usize := fun none_ => by
+  have text := rests.text
+  simp [none_] at text
+
+theorem Stands.not_opening (stands : Stands a) : a.incarnation.state ≠ .Closed ∧ a.incarnation.state ≠ .Listen ∧
+    a.incarnation.state ≠ .SynSent ∧ a.incarnation.state ≠ .SynReceived := by
+  rcases stands.open_ with (is | is | is | is | is | is) | is <;> simp [is]
+
+theorem TextRests.of_same (rests : TextRests a) (state : b.incarnation.state = a.incarnation.state)
+    (send : b.incarnation.send = a.incarnation.send) (buffer : b.send_buffer = a.send_buffer) : TextRests b where
+  opened := state ▸ rests.opened
+  acked := send ▸ rests.acked
+  una := send ▸ rests.una
+  next := send ▸ rests.next
+  text := buffer ▸ rests.text
+  window := send ▸ rests.window
+
+theorem RestFrame.rests (frame : RestFrame a b) (rests : TextRests b) : TextRests a :=
+  rests.of_same frame.state.symm frame.send.symm frame.buffer.symm
 
 theorem RestFrame.counts {law : PoolProofs.Lawful eR eM} (frame : RestFrame a b) (counts : TextCounts law a since)
     (waits : TextWaitsFrom b since) : TextCounts law b since where

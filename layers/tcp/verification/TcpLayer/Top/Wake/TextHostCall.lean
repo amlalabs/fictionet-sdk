@@ -23,26 +23,26 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h h' : List LayerEvSettle} {now : U64} {nm since : Nat}
 
-/-- A row at rest keeps the time from which its text waits, or it is CLOSED after the step. -/
+/-- A row with nothing in flight keeps the time from which its text waits, or it is CLOSED after the step. -/
 private def RestKept (old row : conn.Conn Bf Rn) : Prop :=
-  Resting old → row.incarnation.state = .Closed ∨ TextKept old row
+  Stands old → row.incarnation.state = .Closed ∨ TextKept old row
 
 private theorem RestKept.refl (row : conn.Conn Bf Rn) : RestKept row row := fun _ => .inr (.refl row)
 
 private theorem open_kept (same : OpenSame mem s s') : RowsRel mem (fun _ => RestKept) s s' :=
-  same.mono fun _ old _ same rest => same.elim (fun closed => False.elim (closed ▸ rest.four : HasFourTuple .Closed))
+  same.mono fun _ old _ same stands => same.elim (fun closed => (stands.not_opening.1 closed).elim)
     fun same => by rw [same]; exact .inr (.refl old)
 
-/-- A setting of a row at rest, and then its TIMESTAMP offset. -/
+/-- A setting of such a row, and then its TIMESTAMP offset. -/
 private theorem setting_kept {iR iM eR eM} {old row : conn.Conn Bf Rn} {at_ : U64} {setting} (ts_offset : U32)
     (later : old.now.val ≤ at_.val) (applied : conn.Conn.apply_setting iR iM eR eM { old with now := at_ } setting = ok row) :
     RestKept old row ∧ RestKept old { row with incarnation.send_cold.ts_offset := ts_offset } := by
-  have kept (rest : Resting old) : TextKept old row := by
+  have kept (stands : Stands old) : TextKept old row := by
     obtain ⟨_, shaped, kept, -⟩ := TcpLayerTopHandshakeRowSpecs.apply_setting_spec iR iM eR eM { old with now := at_ }
-      setting fun _ => rest.past.le
+      setting fun _ => stands.acked.le
     obtain rfl := Library.ok_inj (shaped.symm.trans applied)
     exact (TextKept.of_clock later).trans (.of_setting kept)
-  exact ⟨fun rest => .inr (kept rest), fun rest => .inr ((kept rest).trans fun _ waits => waits.of_frame id)⟩
+  exact ⟨fun stands => .inr (kept stands), fun stands => .inr ((kept stands).trans fun _ waits => waits.of_frame id)⟩
 
 private theorem host_call_kept (laws : TcpStorageLaws mem) {call answer}
     (run : Tcp.host_call mem s now call = ok (answer, s')) : RowsRel mem (fun _ => RestKept) s s' := by
@@ -146,7 +146,7 @@ theorem TextSince.of_host_call (from_ : TextSince mem s nm since)
   refine from_.of_rows rel' waited fun i old row slot slot' called _ rests => ?_
   obtain ⟨_, prior, kept⟩ := (call_kept laws ⟨n, count⟩ run).back i row slot'
   obtain rfl := SlotSome.unique slot prior
-  exact (kept (waited.before rel rel' slot called)).resolve_left
+  exact (kept (waited.before rel rel' slot called).1).resolve_left
     (fun closed => by have := closed ▸ rests.opened; simp [TcpEffect.Opened] at this) since
 
 end TcpTop

@@ -12,6 +12,21 @@ set_option autoImplicit false
 
 namespace TcpLayerTopJoin
 
+/-- What two relations say of one step. -/
+theorem RowsRel.and {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {R S : Usize → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop} {before after : Tcp M Bf Rn Rw Ow}
+    (first : RowsRel mem R before after) (second : RowsRel mem S before after) :
+    RowsRel mem (fun i old row => R i old row ∧ S i old row) before after where
+  back i row slot := by
+    obtain ⟨old, prior, one⟩ := first.back i row slot
+    obtain ⟨_, same, two⟩ := second.back i row slot
+    exact ⟨old, prior, one, SlotSome.unique same prior ▸ two⟩
+  forth i old slot := by
+    obtain ⟨row, late, one⟩ := first.forth i old slot
+    obtain ⟨_, same, two⟩ := second.forth i old slot
+    exact ⟨row, late, one, SlotSome.unique same late ▸ two⟩
+  count := first.count
+
 /-- `R` goes from step to step. -/
 structure RowSteps {B E : Type} (R : conn.Conn B E → conn.Conn B E → Prop) : Prop where
   refl : ∀ row, R row row
