@@ -299,7 +299,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 change row ∈ (arrayMutBack arenas.neighbours nb1).val at member
                 rw [hnbv] at member
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
-                simp [HoldEnds, hno_nb_kept, LinkEffect.no_neighbour_eq]
+                simp [HoldEnds, LinkEffect.no_neighbour_eq]
               nb_arp_waiting := by
                 intro row member unresolved
                 change row ∈ (arrayMutBack arenas.neighbours nb1).val at member
