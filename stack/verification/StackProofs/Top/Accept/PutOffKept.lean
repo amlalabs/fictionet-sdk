@@ -1,0 +1,87 @@
+import StackProofs.Top.Accept.CallsLeaveIp
+import StackProofs.Top.Glue.PollIpIdle
+import StackProofs.Top.Glue.PollNativeHardwareSetterFrame
+import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
+import StackProofs.Top.Glue.PutOffWaitsPolls
+
+/-! # What IP put off, Link still waits for: every public call
+
+`PutOffWaits` holds of a new interface, and every public call keeps it. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open IpLayerTop LinkLayerTop StackGlue.Poll
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+variable {p : PublicProfile}
+
+/-- A new interface's IP waits for nothing. -/
+theorem put_off_start {initial : p.State} (start : PublicNetStart p initial) (medium : fictionet_layer_link.Medium) :
+    PutOffWaits medium initial.ifaceState.stack.link initial.ifaceState.stack.ip := by
+  rw [← Library.ok_inj ((StackEffect.set_receive_limit_eq _ _).symm.trans start.limited)]
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, configured, same, _⟩ :=
+    (iface_new_initial_facts _ _ _ _ _ _ _ _ start.ifaceNew).readback
+  rw [same]
+  exact .idle fun _ _ => configured_not_put_off configured
+
+/-- **Every public call keeps what IP put off waiting for Link.** -/
+theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (call : PublicCall p before after)
+    (reached : PublicReached p before m)
+    (held : PutOffWaits m.base.medium before.ifaceState.stack.link before.ifaceState.stack.ip) :
+    PutOffWaits m.base.medium after.ifaceState.stack.link after.ifaceState.stack.ip := by
+  have still {next : Stack p.R p.MB} (same : next = before.ifaceState.stack) : PutOffWaits m.base.medium next.link next.ip :=
+    same ▸ held
+  have group {call : MulticastCall} {answer : Bool} {next : Stack p.R p.MB}
+      (ran : call.run before.ifaceState.stack = ok (answer, next)) : PutOffWaits m.base.medium next.link next.ip := by
+    have kept := ipNativeUnified_group_kept (before := before.ifaceState.stack) reached.lower.lower.ip ran
+    unfold MulticastKept at kept
+    rw [kept]
+    exact held.ip (.host _)
+  have polls := PutOffWaits.polls p m.base.medium
+  cases call
+  case poll ran => exact polls.poll rfl held reached ran
+  case pollEgress ran => exact polls.poll_egress rfl held reached ran
+  case pollIngressSingle ran => exact polls.poll_ingress_single held ran
+  case pollMaintenance ran => exact polls.poll_maintenance held ran
+  case pollAt ran => exact still (congrArg (·.stack) (PollAtRead.of_run ran).2)
+  case pollDelay ran => exact still (congrArg (·.stack) (PollDelayRead.of_run ran).2)
+  case setRoutes ran => exact still (set_routes_frame ran).1
+  case setIpAddrs ran =>
+    rcases set_ip_addrs_made ran with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, configured, same⟩
+    · exact still (congrArg (·.stack) same)
+    · unfold iface.InterfaceOf.configure at configured
+      obtain ⟨⟨applied, _⟩, configured, made⟩ := Library.bind_ok_inv configured
+      have kept := held.configure configured
+      subst same
+      cases applied <;> (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj made; exact kept)
+  case setAnyIp ran =>
+    obtain ⟨_, set, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨link, ip, -⟩ := copied_preserves_layers ran
+    change PutOffWaits _ (Stack.link _) (Stack.ip _)
+    rw [link, ip]
+    exact held.ip (.set_any_ip set)
+  case joinGroup4 address _ _ ran => exact group (call := .join4 address) ran
+  case joinGroup6 address _ _ ran => exact group (call := .join6 address) ran
+  case leaveGroup4 address _ _ ran => exact group (call := .leave4 address) ran
+  case leaveGroup6 address _ _ ran => exact group (call := .leave6 address) ran
+  case setReceiveLimit ran =>
+    obtain ⟨_, limited, ran⟩ := Library.bind_ok_inv ran
+    cases Library.ok_inj ran
+    exact held.link (.set_receive_limit limited)
+  case setReassemblyTimeout ran =>
+    rcases StackEffect.set_reassembly_timeout_cases ran with ⟨-, -, rfl⟩ | ⟨-, -, same⟩
+    · exact held.ip (.host _)
+    · exact still same
+  case setHardwareAddr ran =>
+    obtain ⟨⟨_, _⟩, set, ran⟩ := Library.bind_ok_inv ran
+    cases Library.ok_inj ran
+    exact held.link (.set_hardware_addr set)
+  case learnNeighbour4 ran => exact .unblocked (stack_learn_neighbour4_told ran).1
+  all_goals exact held
+
+#print axioms put_off_start
+#print axioms PublicCall.keeps_put_off
+
+end StackAccept

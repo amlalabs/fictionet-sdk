@@ -185,7 +185,7 @@ theorem prepare_tcp_ip_keeps_link {a b : Stack R MB} {host host' step}
     Kept b.link := by
   cases StackEffect.Tx.PrepareTcpIp.of_run ran <;> exact ready
 
-theorem prepare_tcp_eth_keeps_link (K : LinkKeeps Kept) {a b : Stack R MB} {host host' step}
+theorem prepare_tcp_eth_keeps_link (K : LinkSendKeeps Kept) {a b : Stack R MB} {host host' step}
     (ran : tx.Stack.prepare_tcp_eth mem a host = ok (step, b, host')) (ready : Kept a.link) :
     Kept b.link := by
   cases StackEffect.Tx.PrepareTcpEth.of_run ran with
@@ -218,7 +218,7 @@ theorem emit_tcp_ip_keeps_link {a b : Stack R MB} {host host' plan out out'}
     · cases (Library.ok_pair_inj ran).1; exact ready
   · cases (Library.ok_pair_inj ran).1; exact ready
 
-theorem emit_tcp_eth_keeps_link (K : LinkKeeps Kept) {a b : Stack R MB} {host host' plan out out'}
+theorem emit_tcp_eth_keeps_link (K : LinkSendKeeps Kept) {a b : Stack R MB} {host host' plan out out'}
     (ran : tx.Stack.emit_tcp_eth mem a host plan out = ok (b, host', out')) (ready : Kept a.link) :
     Kept b.link := by
   unfold tx.Stack.emit_tcp_eth at ran
@@ -253,7 +253,7 @@ theorem prepare_udp_ip_keeps_link {a b : Stack R MB} {layer layer' step}
     Kept b.link := by
   cases StackEffect.Tx.PrepareUdpIp.of_run ran <;> exact ready
 
-theorem prepare_udp_eth_keeps_link (K : LinkKeeps Kept) {a b : Stack R MB} {layer layer' step}
+theorem prepare_udp_eth_keeps_link (K : LinkSendKeeps Kept) {a b : Stack R MB} {layer layer' step}
     (ran : tx.Stack.prepare_udp_eth mem a layer = ok (step, b, layer')) (ready : Kept a.link) :
     Kept b.link := by
   cases StackEffect.Tx.PrepareUdpEth.of_run ran with
@@ -283,7 +283,7 @@ theorem emit_udp_ip_keeps_link {a b : Stack R MB} {layer layer' plan out out'}
     cases (Library.ok_pair_inj ran).1; exact ready
   · cases (Library.ok_pair_inj ran).1; exact ready
 
-theorem emit_udp_eth_keeps_link (K : LinkKeeps Kept) {a b : Stack R MB} {layer layer' plan out out'}
+theorem emit_udp_eth_keeps_link (K : LinkSendKeeps Kept) {a b : Stack R MB} {layer layer' plan out out'}
     (ran : tx.Stack.emit_udp_eth mem a layer plan out = ok (b, layer', out')) (ready : Kept a.link) :
     Kept b.link := by
   unfold tx.Stack.emit_udp_eth at ran

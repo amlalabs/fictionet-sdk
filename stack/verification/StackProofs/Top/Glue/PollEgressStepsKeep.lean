@@ -4,8 +4,9 @@ import StackProofs.Top.Glue.PollUdpTurn
 
 /-! # What every step of the egress loop keeps, the loop keeps
 
-`EgressStepsKeep Q`: a lower step, a TCP step and a UDP step each keep `Q` of the interface and the device.
-The rest of the loop moves only the sockets. -/
+`TurnStepsKeep Q`: a TCP step and a UDP step each keep `Q` of the interface and the device, and so does a turn of the
+transports. `EgressStepsKeep Q`: a lower step keeps it too, and so does the loop. The rest of the loop moves only the
+sockets. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -18,11 +19,8 @@ variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 
-structure EgressStepsKeep (Q : iface.InterfaceOf R MB → D → Prop) (isIp : Bool) (driver : device.Device D) (now : time.Instant)
+structure TurnStepsKeep (Q : iface.InterfaceOf R MB → D → Prop) (isIp : Bool) (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop where
-  lower_step : ∀ {s : iface.InterfaceOf R MB} {stack : Stack R MB} {dev dev' : D} {went : iface.Went},
-    iface.egress.InterfaceOf.lower_step driver s.stack now dev = ok (went, stack, dev') →
-      Q s dev → Q { s with stack } dev'
   tcp_step : ∀ {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks} {went : iface.Went},
     iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set') →
       Q s dev → Q s' dev'
@@ -30,21 +28,19 @@ structure EgressStepsKeep (Q : iface.InterfaceOf R MB → D → Prop) (isIp : Bo
     iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set') →
       Q s dev → Q s' dev'
 
-namespace EgressStepsKeep
+structure EgressStepsKeep (Q : iface.InterfaceOf R MB → D → Prop) (isIp : Bool) (driver : device.Device D) (now : time.Instant)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop
+    extends TurnStepsKeep Q isIp driver now tcp udp where
+  lower_step : ∀ {s : iface.InterfaceOf R MB} {stack : Stack R MB} {dev dev' : D} {went : iface.Went},
+    iface.egress.InterfaceOf.lower_step driver s.stack now dev = ok (went, stack, dev') →
+      Q s dev → Q { s with stack } dev'
 
 variable {Q : iface.InterfaceOf R MB → D → Prop} {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-theorem drain (keep : EgressStepsKeep Q isIp driver now tcp udp) {s : iface.InterfaceOf R MB} {stack : Stack R MB}
-    {dev dev' : D} {before continues changed : Bool}
-    (run : LowerDrain driver now s.stack dev before stack dev' continues changed) (holds : Q s dev) :
-    Q { s with stack } dev' := by
-  generalize from_ : s.stack = start at run
-  induction run generalizing s with
-  | idle step | retry step | blocked step => subst from_; exact keep.lower_step step holds
-  | @sent _ mid _ _ _ _ _ _ _ step _ ih => subst from_; exact ih (s := { s with stack := mid }) (keep.lower_step step holds) rfl
+namespace TurnStepsKeep
 
-theorem tcpTurn (keep : EgressStepsKeep Q isIp driver now tcp udp) {s s' : iface.InterfaceOf R MB}
+theorem tcpTurn (keep : TurnStepsKeep Q isIp driver now tcp udp) {s s' : iface.InterfaceOf R MB}
     {dev dev' : D} {set set' : Socks} {udpMay before changed : Bool} {went : iface.Went}
     (ran : iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp s now dev set udpMay before =
       ok (went, s', dev', set', changed)) (holds : Q s dev) : Q s' dev' := by
@@ -55,7 +51,7 @@ theorem tcpTurn (keep : EgressStepsKeep Q isIp driver now tcp udp) {s s' : iface
   | stop _ step | sentIdle step | sentYield step | sentYieldWake step => exact keep.tcp_step step holds
   | sentMore step _ _ _ ih | sentMoreWake step _ _ _ _ _ ih => exact ih (keep.tcp_step step holds)
 
-theorem udpTurn (keep : EgressStepsKeep Q isIp driver now tcp udp) {s s' : iface.InterfaceOf R MB}
+theorem udpTurn (keep : TurnStepsKeep Q isIp driver now tcp udp) {s s' : iface.InterfaceOf R MB}
     {dev dev' : D} {set set' : Socks} {tcpDue before changed : Bool} {went : iface.Went}
     (ran : iface.egress.InterfaceOf.udp_turn isIp driver tcp udp s now dev set tcpDue before =
       ok (went, s', dev', set', changed)) (holds : Q s dev) : Q s' dev' := by
@@ -66,7 +62,7 @@ theorem udpTurn (keep : EgressStepsKeep Q isIp driver now tcp udp) {s s' : iface
   | stop _ step | sentYield step => exact keep.udp_step step holds
   | sentMore step _ _ ih => exact ih (keep.udp_step step holds)
 
-theorem turn (keep : EgressStepsKeep Q isIp driver now tcp udp) {s s' : iface.InterfaceOf R MB}
+theorem turn (keep : TurnStepsKeep Q isIp driver now tcp udp) {s s' : iface.InterfaceOf R MB}
     {dev dev' : D} {set set' : Socks} {tcpDue udpMay before changed : Bool} {went : iface.Went}
     (ran : iface.egress.InterfaceOf.turn isIp driver tcp udp s now dev set (tcpDue, udpMay) before =
       ok (went, s', dev', set', changed)) (holds : Q s dev) : Q s' dev' := by
@@ -89,6 +85,19 @@ theorem turn (keep : EgressStepsKeep Q isIp driver now tcp udp) {s s' : iface.In
        split at ran
        · first | apply keep.tcpTurn ran holds₁ | apply keep.udpTurn ran holds₁
        · cases Library.ok_inj ran; exact holds₁)
+
+end TurnStepsKeep
+
+namespace EgressStepsKeep
+
+theorem drain (keep : EgressStepsKeep Q isIp driver now tcp udp) {s : iface.InterfaceOf R MB} {stack : Stack R MB}
+    {dev dev' : D} {before continues changed : Bool}
+    (run : LowerDrain driver now s.stack dev before stack dev' continues changed) (holds : Q s dev) :
+    Q { s with stack } dev' := by
+  generalize from_ : s.stack = start at run
+  induction run generalizing s with
+  | idle step | retry step | blocked step => subst from_; exact keep.lower_step step holds
+  | @sent _ mid _ _ _ _ _ _ _ step _ ih => subst from_; exact ih (s := { s with stack := mid }) (keep.lower_step step holds) rfl
 
 abbrev reached : EgressAdvance State → State
   | .next state _ | .stop state _ _ => state

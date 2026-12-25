@@ -97,7 +97,7 @@ theorem egress_loop_run_keeps_apart {before after : State} {isIp udpEmpty prior 
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty before after prior changed) :
     apart after.ifaceState = apart before.ifaceState :=
   EgressStepsKeep.loop (Q := fun s _ => apart s = apart before.ifaceState)
-    ⟨fun _ => id, fun ran => (tcp_step_keeps_apart ran).trans, fun ran => (udp_step_keeps_apart ran).trans⟩ run rfl
+    ⟨⟨fun ran => (tcp_step_keeps_apart ran).trans, fun ran => (udp_step_keeps_apart ran).trans⟩, fun _ => id⟩ run rfl
 
 #print axioms egress_loop_run_keeps_apart
 
