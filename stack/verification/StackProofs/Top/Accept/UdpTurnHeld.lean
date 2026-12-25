@@ -85,7 +85,7 @@ theorem _root_.StackGlue.Poll.PublicStepsMade.udp_source {rows : List (PublicSte
       | udp _ _ made =>
         cases made with
         | unwritten _ none_ => rw [none_] at unit_; cases unit_
-        | wrap _ header _ _ _ one _ unitOf _ =>
+        | wrap _ header _ _ _ _ one _ unitOf _ =>
           simp only [one, ipCallsUnits, List.filterMap_cons, unitOf, List.filterMap_nil, List.mem_singleton,
             Prod.mk.injEq] at unit_
           obtain ⟨rfl, -⟩ := unit_
