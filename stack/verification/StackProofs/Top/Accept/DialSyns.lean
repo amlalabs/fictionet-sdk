@@ -103,11 +103,11 @@ theorem DialSyns.step {step : Step} (syns : DialSyns s.medium g r) (kept : Dials
     DialSyns s.medium (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
   intro d dialled
-  obtain ⟨went, from_⟩ := tells.dials
+  obtain ⟨-, went, from_⟩ := tells.dials
   have frames : (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow).sent =
       g.sent ++ step.wrote.map (step.now, ·) := congrArg (· ++ _) went
   rw [frames]
-  rcases from_ d dialled with old | ⟨sent, _, opened⟩
+  rcases from_ d dialled with old | ⟨-, sent, _, opened⟩
   · obtain ⟨past, later, split, quiet, syns⟩ := syns d old
     refine ⟨past, later ++ (recordsSeen seen items).tcpLog, ?_, quiet, fun x inside seq carries => ?_⟩
     · rw [← List.append_assoc, ← split]; rfl

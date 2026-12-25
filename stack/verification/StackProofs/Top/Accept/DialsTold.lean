@@ -11,14 +11,14 @@ set_option autoImplicit false
 namespace StackAccept
 
 /-- **A dial after a call** is one the ledger had, or the one the call made: then the record has its active OPEN, and no
-frame went since. No call tells of a frame. -/
+frame came or went since. No call tells of a frame. -/
 theorem Tells.dials {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
-    (tells : Tells o s r more g told step) : told.sent = g.sent ∧ ∀ d ∈ told.dials, d ∈ g.dials ∨
-      (d.sent = g.sent.length ∧ ∃ row, .opened (.OpenActive row d.source d.port d.remote.address d.remote.port) d.nm ∈
+    (tells : Tells o s r more g told step) : told.got = g.got ∧ told.sent = g.sent ∧ ∀ d ∈ told.dials, d ∈ g.dials ∨
+      (d.got = g.got.length ∧ d.sent = g.sent.length ∧ ∃ row, .opened (.OpenActive row d.source d.port d.remote.address d.remote.port) d.nm ∈
         userCalls more.tcpEvents) := by
   obtain ⟨tt, tu, ti⟩ := tells
   generalize step.call = call at tt tu ti
-  cases call <;> try exact (ti rfl) ▸ ⟨rfl, fun _ => .inl⟩
+  cases call <;> try exact (ti rfl) ▸ ⟨rfl, rfl, fun _ => .inl⟩
   case tcpAccept listener answer kept =>
     rcases answer with (_ | _) | _ <;> grind [TellsTcp, NextRow, Relisted, OpensOnce, Program.opened]
   case tcpClose h answer => cases answer <;> grind [TellsTcp, Program.ending]

@@ -29,6 +29,10 @@ theorem no_error {net : Network} {bs : Bytes} {seg : Segment} (accept : Received
 def arrivedFor (src dst : Address) (bs : Bytes) : Lookup.Pair Address :=
   ⟨⟨dst, (parseHeader bs).dstPort⟩, ⟨src, (parseHeader bs).srcPort⟩⟩
 
+/-- An entry of a connection in TCP's log is on the record of the connection. -/
+theorem mem_subLog_of_entry {nm : Nat} {x : Tagged Message} {log : List (HostEv Message)} (entry : .conn nm x ∈ log) :
+    x ∈ subLog nm log := TcpLayerCookie.mem_subLog_of_conn_mem' entry
+
 /-- An event of a record that took a segment from IP received it, dropped it or reset the connection for it. -/
 theorem took_segment {nm : Nat} {x : Tagged Message} {src dst : Address} {s : SegmentIn}
     (came : .segment src dst s ∈ x.below nm) :
