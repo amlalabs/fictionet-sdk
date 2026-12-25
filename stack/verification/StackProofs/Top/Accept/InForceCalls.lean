@@ -95,8 +95,7 @@ theorem _root_.StackAccept.CallRan.inForce_poll_settings {o : Offsets} {s : Sett
     {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
     {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
     (c : CallRan o s n call m next seen entries calls items g r step) (poll : polls step.call = true)
-    (control : IpNow s (r.and (recordsSeen seen items)) fun _ => True)
-    (limits : after.ifaceState.stack.ip.host.route_limits = (8#usize, 8#usize)) :
+    (control : IpNow s (r.and (recordsSeen seen items)) fun _ => True) :
     IpNow s (r.and (recordsSeen seen items)) fun st =>
       match step.call with
       | .anyIp on => st.anyIp = on
@@ -115,7 +114,8 @@ theorem _root_.StackAccept.CallRan.inForce_poll_settings {o : Offsets} {s : Sett
   refine ⟨st, run, ?_⟩
   have sameRun : ControlRun s.ip (ipStart s) next.ipLog st := c.records.ipLog ▸ run
   have asked : after.ifaceState.cx.addressing = step.addressing := Library.ok_inj shown.addressing
-  have settings := inForce_poll_ip c.there c.holds.ip sameRun (call.poll_clears_routes polled) limits
+  have routes := congrArg Prod.snd c.there.lower.table_limits
+  have settings := inForce_poll_ip c.there c.holds.ip sameRun (call.poll_clears_routes polled) routes
   rw [asked] at settings
   rw [shown.said]
   cases call <;> first | exact settings | trivial | cases polled
