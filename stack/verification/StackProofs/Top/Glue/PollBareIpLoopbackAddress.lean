@@ -1,4 +1,5 @@
 import LinkLayer.Top.Address4
+import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollBareIpLoopbackDevice
 import StackProofs.Top.Glue.PollConfigureAsked4
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
@@ -263,29 +264,45 @@ def LoopbackAddressFits (link : LinkLayerState.ArrayLink) : Prop :=
     link.addresses_len = 1#usize ∧ link.addresses.val[0]? = some bareIpLoopbackCidr.address ∧
       link.arp_due = core.num.U64.MAX
 
-/-- Installing the single loopback IPv4 host address writes the first
-address on both the IP host and the link. A /32 contributes no broadcast. -/
+/-- Installing the single loopback IPv4 host address writes the first address on the IP host, and the link holds it
+first: asked for it, or holding it before. A /32 contributes no broadcast. -/
 theorem bare_ip_loopback_install_address {R MB : Usize} (h : StackHost R MB)
     (link : LinkLayerState.ArrayLink) (broadcasts : Array U32 4#usize)
     (hostEmpty : h.v4_len = 0#usize) (capacity : 0#usize < h.address_limits.1)
     (places : LoopbackAddressFits link)
     (neighbours : link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR) :
-    ∃ hostPlaces linkPlaces,
-      Stack.configure_loop1 bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4 h link
+    ∃ kept hostPlaces linkPlaces,
+      kept_addrs4 link bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4 = ok kept ∧
+      Stack.configure_loop1 bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4 h link kept
         broadcasts 0#usize 0#usize =
       ok ({ h with v4 := hostPlaces, v4_len := 1#usize },
         { link with addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX },
         broadcasts, 0#usize) ∧
       hostPlaces.val[0]? = some bareIpLoopbackCidr ∧
       linkPlaces.val[0]? = some bareIpLoopbackCidr.address := by
+  have rows : link.addresses_len.val ≤ 4 := by rcases places with count | ⟨count, _⟩ <;> simp [count]
   obtain ⟨hostPlaces, hostRun, hostRead⟩ := install_host4 h hostEmpty capacity
-  obtain ⟨linkPlaces, linkRun, linkRead⟩ := LinkAddress4.install_alone link bareIpLoopbackCidr.address (by
-    intro n member
-    rw [neighbours, List.mem_replicate] at member
-    rw [member.2]
-    unfold fictionet_layer_link.NO_NEIGHBOUR
-    exact fun unresolved => nomatch unresolved) places
-  refine ⟨hostPlaces, linkPlaces, ?_, hostRead, linkRead⟩
+  obtain ⟨kept, keeps⟩ := StackEffect.kept_addrs4_spec rows cidrs (len := 1#usize) (by decide)
+  obtain ⟨place, found⟩ := LinkAddress4.place4_answers link bareIpLoopbackCidr.address rows
+  obtain ⟨linkPlaces, linkRun, linkRead⟩ : ∃ linkPlaces,
+      (if false = false ∧ kept ≤ place then
+        fictionet_layer_link.Link.address4 linkMem link (.Install bareIpLoopbackCidr.address) else ok link) =
+        ok { link with addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX } ∧
+      linkPlaces.val[0]? = some bareIpLoopbackCidr.address := by
+    split
+    · refine LinkAddress4.install_alone link bareIpLoopbackCidr.address (fun n member => ?_) places
+      rw [neighbours, List.mem_replicate] at member
+      rw [member.2]
+      unfold fictionet_layer_link.NO_NEIGHBOUR
+      exact fun unresolved => nomatch unresolved
+    · next stays =>
+      have held : place.val < kept.val := Nat.lt_of_not_le fun past => stays ⟨rfl, past⟩
+      rcases places with none | ⟨one, head, quiet⟩
+      · have few := keeps.le
+        rw [none] at few
+        exact absurd (Nat.lt_of_lt_of_le held few) (Nat.not_lt_zero _)
+      · exact ⟨link.addresses, by rw [← one, ← quiet], head⟩
+  refine ⟨kept, hostPlaces, linkPlaces, keeps.run, ?_, hostRead, linkRead⟩
   have get : Array.index_usize cidrs 0#usize = ok bareIpLoopbackCidr := by
     obtain ⟨cidr, run, read⟩ := Library.ok_of_spec (Array.index_usize_spec cidrs 0#usize (by decide))
     have exactCidr : cidr = bareIpLoopbackCidr := read.trans rfl
@@ -295,33 +312,10 @@ theorem bare_ip_loopback_install_address {R MB : Usize} (h : StackHost R MB)
     cases named with
     | false => exact run
     | true => exact absurd (reads.mp rfl) (by simp [asked4])
-  rw [StackEffect.configure_loop1_eq]
-  change (if (0#usize : Usize) < 1#usize then _ else _) = _
-  simp only [show (0#usize : Usize) < 1#usize by decide, ↓reduceIte]
-  apply thenOk get
-  apply thenOk hostRun
-  simp only [show ¬ bareIpLoopbackCidr.prefix < 31#u8 by decide, ↓reduceIte]
-  let installedHost := { h with v4 := hostPlaces, v4_len := 1#usize }
-  change (do
-    let (host', broadcasts', count, addr) ←
-      (do
-        let (oneHost, oneBroadcasts, oneCount) ← ok (installedHost, broadcasts, 0#usize)
-        ok (oneHost, oneBroadcasts, oneCount, bareIpLoopbackCidr))
-    let named ← contains_addr4 cidrs 0#usize addr.address
-    let link' ← (if named = true then ok link
-      else fictionet_layer_link.Link.address4 linkMem link (.Install addr.address))
-    let idx ← (0#usize : Usize) + 1#usize
-    Stack.configure_loop1 cidrs 1#usize host' link' broadcasts' count idx) = _
-  apply thenOk (thenOk (a := (installedHost, broadcasts, 0#usize)) rfl rfl :
-    (do
-      let (oneHost, oneBroadcasts, oneCount) ← ok (installedHost, broadcasts, 0#usize)
-      ok (oneHost, oneBroadcasts, oneCount, bareIpLoopbackCidr)) =
-        ok (installedHost, broadcasts, 0#usize, bareIpLoopbackCidr))
-  apply thenOk scan
-  apply thenOk ((ite_eq_right Bool.false_ne_true).trans linkRun)
-  apply thenOk (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
-  rw [StackEffect.configure_loop1_eq]
-  simp [installedHost]
+  have note : StackEffect.noteBroadcast bareIpLoopbackCidr true broadcasts 0#usize = ok (broadcasts, 0#usize) := by
+    rw [StackEffect.noteBroadcast, ite_eq_right fun wide => absurd wide.2.1 (by decide)]
+  exact StackEffect.configure_loop1_rounds.mpr (.round _ _ (by decide) get hostRun note scan found.run linkRun
+    (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) (.done (by decide)))
 
 private theorem first_cidr {n : Usize} (a : Array Cidr4 n) (inside : 0 < n.val)
     (head : a.val[0]? = some bareIpLoopbackCidr) :

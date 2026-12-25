@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryIpConfigSpec
 import StackProofs.Top.Glue.PollNativeConfigureOwed
 
@@ -255,11 +256,11 @@ native order into `IpConfigRel`, preserving `h₂`, `IpConfigStable`, `host.icmp
 `config`, `routes4`, `routes6`, `v6`, `six`, and `route_limits`. -/
 theorem configure_loop1_ip_preserves_ipConfigRel
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
-    {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
+    {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
     {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
     {ip : StackDriven.IpState R MB} {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
-    (run : Stack.configure_loop1 addrs4 len4 host link bcasts cnt i =
+    (run : Stack.configure_loop1 addrs4 len4 host link kept bcasts cnt i =
       ok (host', link', bcasts', cnt'))
     (hHost : ip.host = host)
     (rel : IpConfigRel hosts ctor ip g₂ h₂) :
@@ -269,68 +270,21 @@ theorem configure_loop1_ip_preserves_ipConfigRel
       IpConfigStable ip ip' ∧
       ip'.host.icmp = ip.host.icmp ∧
       ip'.host.route_limits = ip.host.route_limits := by
-  have hMain : ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
-      (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-      Stack.configure_loop1 addrs4 len4 host link bcasts cnt i = ok r →
-      ∀ (ip : StackDriven.IpState R MB) (g₂ : List IpConfigEv),
-        ip.host = host → IpConfigRel hosts ctor ip g₂ h₂ →
-        let ip' : StackDriven.IpState R MB := { ip with host := r.1 }
-        ∃ es₂, IpConfigRel hosts ctor ip' (g₂ ++ es₂) h₂ ∧ IpConfigStable ip ip' ∧
-          ip'.host.icmp = ip.host.icmp ∧ ip'.host.route_limits = ip.host.route_limits := by
-    refine Stack.configure_loop1.fixpoint_induct addrs4 len4
-      (motive := fun f => ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
-        (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-        f host link bcasts cnt i = ok r →
-        ∀ (ip : StackDriven.IpState R MB) (g₂ : List IpConfigEv),
-          ip.host = host → IpConfigRel hosts ctor ip g₂ h₂ →
-          let ip' : StackDriven.IpState R MB := { ip with host := r.1 }
-          ∃ es₂, IpConfigRel hosts ctor ip' (g₂ ++ es₂) h₂ ∧ IpConfigStable ip ip' ∧
-            ip'.host.icmp = ip.host.icmp ∧ ip'.host.route_limits = ip.host.route_limits)
-      (Loop.answers_admissible5 _) ?_
-    intro rec ih host link bcasts cnt i r h ip g₂ hH hrel
-    dsimp only at h
-    by_cases hlt : i < len4
-    · simp only [hlt, ↓reduceIte] at h
-      obtain ⟨cidr, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨added, host1⟩, hadd, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨host2, bcasts1, cnt1, cidr1⟩, hbr, h⟩ := Library.bind_ok_inv h
-      have hh2 : host2 = host1 := by
-        cases added with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hbr
-          exact (Prod.mk.inj (Result.ok_injective hbr)).1.symm
-        | true =>
-          simp only [↓reduceIte] at hbr
-          obtain ⟨⟨h0, _, _⟩, hsub, hbr⟩ := Library.bind_ok_inv hbr
-          have hh0 : h0 = host1 := by
-            split at hsub
-            · obtain ⟨_, _, hsub⟩ := Library.bind_ok_inv hsub
-              obtain ⟨⟨_, _⟩, _, hsub⟩ := Library.bind_ok_inv hsub
-              exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
-            · exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
-          exact (Prod.mk.inj (Result.ok_injective hbr)).1.symm.trans hh0
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨link1, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨q, liveOwed, body⟩ := hrel
-      obtain ⟨added', ip1, hadd', hcall1, hst1, hb1, hicmp1, -, -, -, -, -, -, -, -, -, -, -, -, -, hrl1, -, -, -⟩ :=
-        apply_add4_exact body.bounds cidr
-      have hIpStep : applyIpRoutesCall ip (.add4 cidr) = ok { ip with host := host1 } := by
-        simp only [applyIpRoutesCall, hH, hadd, Std.bind_ok]; rfl
-      have hIp1Eq : ip1 = { ip with host := host1 } := Result.ok_injective (hcall1.symm.trans hIpStep)
-      subst hIp1Eq
-      have hrel1 : IpConfigRel hosts ctor { ip with host := host1 } (g₂ ++ [.add4 cidr added']) h₂ :=
-        ⟨q, liveOwed, body.step_staged (fun _ hc => IpConfigEv.noConfusion hc) hst1 hb1
-          (by rw [hicmp1]; exact body.live_owed)⟩
-      obtain ⟨es2, hrel2, hst2, hicmp2, hrl2⟩ :=
-        ih host2 link1 bcasts1 cnt1 i1 r h { ip with host := host1 } (g₂ ++ [.add4 cidr added']) hh2.symm hrel1
-      exact ⟨.add4 cidr added' :: es2, by simpa only [List.append_assoc, List.singleton_append] using hrel2,
-        hst1.trans hst2, hicmp2.trans hicmp1, hrl2.trans hrl1⟩
-    · simp only [hlt, ↓reduceIte, ok.injEq] at h; subst h
-      have hEq : ({ ip with host := host } : StackDriven.IpState R MB) = ip := by cases ip; simp only [← hH]
-      exact ⟨[], by simpa only [hEq, List.append_nil] using hrel, by rw [hEq]; exact .refl ip,
-        by rw [hEq], by rw [hEq]⟩
-  exact hMain host link bcasts cnt i (host', link', bcasts', cnt') run ip g₂ hHost rel
+  replace run := StackEffect.configure_loop1_rounds.mp run
+  induction run generalizing ip g₂ with
+  | done _ => subst hHost; exact ⟨[], by simpa only [List.append_nil] using rel, .refl ip, rfl, rfl⟩
+  | round cidr host1 _ _ add _ _ _ _ _ _ ih =>
+    subst hHost
+    obtain ⟨q, liveOwed, body⟩ := rel
+    obtain ⟨added, ip1, _, ran, stable, bounds, owed, -, -, -, -, -, -, -, -, -, -, -, -, -, limits, -, -, -⟩ :=
+      apply_add4_exact body.bounds cidr
+    obtain rfl : ip1 = { ip with host := host1 } := Library.ok_inj (ran.symm.trans (by
+      simp only [applyIpRoutesCall, add, Std.bind_ok]; rfl))
+    obtain ⟨es, rel1, stable1, owed1, limits1⟩ := ih rfl
+      ⟨q, liveOwed, body.step_staged (ev := .add4 cidr added) (by rintro _ ⟨⟩) stable bounds
+        (by rw [owed]; exact body.live_owed)⟩
+    exact ⟨.add4 cidr added :: es, by simpa only [List.append_assoc, List.singleton_append] using rel1,
+      stable.trans stable1, owed1.trans owed, limits1.trans limits⟩
 
 /-- The IP state of a native configuration just before its `Ip.configure6`. -/
 def beforeSix {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {len4 : Usize}

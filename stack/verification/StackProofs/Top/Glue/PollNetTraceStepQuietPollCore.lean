@@ -6,10 +6,9 @@ import StackProofs.Top.Glue.PollPublicPollJoinParts
 
 Every step inside a poll (`poll`, `pollEgress`, `pollIngressSingle`,
 `pollMaintenance`) leaves `cx.addressing` unchanged, never turns a clean
-`changed = false` interface dirty, emits no IP setting event, emits no Link
-station or neighbour event, emits only quiet IP and normal Link events when no
-deferred configuration was pending (`before.ifaceState.changed = false`), and
-attributes every IP configuration commit to a deferred `routes_due` call.
+`changed = false` interface dirty, emits no IP setting event and only normal Link
+events, and attributes every IP configuration commit to a deferred `routes_due` call.
+Such a configuration has the addresses Link holds, so it sets nothing there.
 What UDP logged in the step reads as what crossed its sides in the step (`PublicUdpCrossing`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -25,10 +24,7 @@ structure PublicPollQuiet {p : PublicProfile} (before after : p.State)
   changed : after.ifaceState.changed = true → before.ifaceState.changed = true
   addressing : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing
   noIpSetting : ∀ e ∈ PublicObservation.ipSteps seen, ∀ ev, e ≠ .evolved (.setting ev)
-  linkQuiet : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvQuiet e
-  whenUnchanged : before.ifaceState.changed = false →
-    (∀ e ∈ PublicObservation.ipSteps seen, IpEvQuiet e) ∧
-    (∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e)
+  linkNormal : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e
   /-- A commit is that of the deferred configuration, which ran at a reached state with the addressing owed. -/
   commitOfRoutes : ∀ ch, .evolved (.commit ch) ∈ PublicObservation.ipSteps seen →
     before.ifaceState.changed = true ∧
@@ -44,8 +40,7 @@ theorem PublicPollQuiet.refl {p : PublicProfile} (state : p.State) {prior : List
   changed := id
   addressing := rfl
   noIpSetting _ h := nomatch h
-  linkQuiet _ h := nomatch h
-  whenUnchanged _ := ⟨(fun _ h => nomatch h), (fun _ h => nomatch h)⟩
+  linkNormal _ h := nomatch h
   commitOfRoutes _ h := nomatch h
   udpCrossed := ⟨[], .nil⟩
 
@@ -60,8 +55,7 @@ theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
   changed h := hch ▸ h
   addressing := haddr
   noIpSetting e he := (hip e he).1
-  linkQuiet e he := (hlink e he).quiet
-  whenUnchanged _ := ⟨hip, hlink⟩
+  linkNormal := hlink
   commitOfRoutes ch hmem := ((hip _ hmem).2 ch rfl).elim
   udpCrossed := udp
 
@@ -88,27 +82,11 @@ theorem PublicPollQuiet.trans {p : PublicProfile} {a b c : p.State}
     rcases List.mem_append.mp he with h | h
     · exact h₁.noIpSetting e h
     · exact h₂.noIpSetting e h
-  linkQuiet e he := by
+  linkNormal e he := by
     rw [PublicObservation.linkSteps, List.filterMap_append] at he
     rcases List.mem_append.mp he with h | h
-    · exact h₁.linkQuiet e h
-    · exact h₂.linkQuiet e h
-  whenUnchanged ha := by
-    have hb : b.ifaceState.changed = false := by
-      cases hbc : b.ifaceState.changed with
-      | false => rfl
-      | true => exact absurd (h₁.changed hbc) (by rw [ha]; decide)
-    obtain ⟨hip₁, hlink₁⟩ := h₁.whenUnchanged ha
-    obtain ⟨hip₂, hlink₂⟩ := h₂.whenUnchanged hb
-    refine ⟨fun e he => ?_, fun e he => ?_⟩
-    · rw [PublicObservation.ipSteps, List.filterMap_append] at he
-      rcases List.mem_append.mp he with h | h
-      · exact hip₁ e h
-      · exact hip₂ e h
-    · rw [PublicObservation.linkSteps, List.filterMap_append] at he
-      rcases List.mem_append.mp he with h | h
-      · exact hlink₁ e h
-      · exact hlink₂ e h
+    · exact h₁.linkNormal e h
+    · exact h₂.linkNormal e h
   commitOfRoutes ch he := by
     rw [PublicObservation.ipSteps, List.filterMap_append] at he
     rcases List.mem_append.mp he with h | h

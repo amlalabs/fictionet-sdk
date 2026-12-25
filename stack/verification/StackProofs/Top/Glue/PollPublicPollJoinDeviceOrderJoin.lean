@@ -111,9 +111,7 @@ private theorem quiet_plain {before after : p.State} {one two : List (PublicDevi
   changed := quiet.changed
   addressing := quiet.addressing
   noIpSetting := by rw [PublicObservation.plain_ipSteps]; exact quiet.noIpSetting
-  linkQuiet := by rw [PublicObservation.plain_linkSteps]; exact quiet.linkQuiet
-  whenUnchanged := by
-    rw [PublicObservation.plain_ipSteps, PublicObservation.plain_linkSteps]; exact quiet.whenUnchanged
+  linkNormal := by rw [PublicObservation.plain_linkSteps]; exact quiet.linkNormal
   commitOfRoutes ch here := by
     rw [PublicObservation.plain_ipSteps] at here
     obtain ⟨changed, timed, m, configured, reached, rest⟩ := quiet.commitOfRoutes ch here

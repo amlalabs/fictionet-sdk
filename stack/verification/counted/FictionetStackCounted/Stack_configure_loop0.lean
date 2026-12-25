@@ -11,6 +11,7 @@ public import FictionetLayerIpCounted.Ip_set_gateway4
 public import FictionetLayerIpCounted.mask4
 public import FictionetLayerLinkCounted.Link_address4
 public import FictionetLayerLinkCounted.Link_has_ipv4_broadcasts_loop
+public import FictionetLayerLinkCounted.Link_place4_loop
 public import FictionetLayerLinkCounted.Link_set_ipv4_broadcasts_loop0
 public import FictionetLayerLinkCounted.discovery_Link_request
 public import FictionetLayerLinkCounted.nd_Nd_own_place
@@ -20,6 +21,7 @@ public import FictionetStackCounted.address_count
 public import FictionetStackCounted.contains_addr4_loop
 public import FictionetStackCounted.contains_addr6_loop
 public import FictionetStackCounted.install_routes_loop0
+public import FictionetStackCounted.kept_addrs4_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -100,8 +102,9 @@ def Stack.configure_loop1
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize)) (broadcasts : Array Std.U32 4#usize)
-  (broadcast_count : Std.Usize) (i : Std.Usize) :
+  fictionet_layer_link.OwedUp 32#usize)) (kept : Std.Usize)
+  (broadcasts : Array Std.U32 4#usize) (broadcast_count : Std.Usize)
+  (i : Std.Usize) :
   C ((fictionet_layer_ip.Host (IpArena R MB) (Array
     fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
     (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
@@ -152,17 +155,21 @@ def Stack.configure_loop1
         _root_.Counted.C.pure (h, a, i1, cidr)
       else _root_.Counted.C.pure (host1, broadcasts, broadcast_count, cidr)
     let b ← contains_addr4 addrs4 i cidr1.address
+    let i1 ←
+      fictionet_layer_link.Counted.Link.place4
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        link cidr1.address
     let link1 ←
-      if b
-      then _root_.Counted.C.pure link
-      else
+      if (¬ b) && (i1 >= kept)
+      then
         fictionet_layer_link.Counted.Link.address4
           fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
           link (fictionet_interface_packets.Address4Request.Install
           cidr1.address)
-    let i1 ← _root_.Counted.lift (i + 1#usize)
-    Stack.configure_loop1 addrs4 len4 host2 link1 broadcasts1 broadcast_count1
-      i1
+      else _root_.Counted.C.pure link
+    let i2 ← _root_.Counted.lift (i + 1#usize)
+    Stack.configure_loop1 addrs4 len4 host2 link1 kept broadcasts1
+      broadcast_count1 i2
   else _root_.Counted.C.pure (host, link, broadcasts, broadcast_count)
 partial_fixpoint
 
@@ -300,6 +307,39 @@ def Stack.configure
     let (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, i8, n, a4, i9,
       i10, a5, i11, i12, i13, i14, i15, i16, w, w1, w2) ←
       Stack.configure_loop0 addrs4 len4 self.link 0#usize
+    let kept ←
+      kept_addrs4
+        {
+          medium := m,
+          receive_limit := i,
+          device_mtu := i1,
+          address := a,
+          addresses := a1,
+          addresses_len := i2,
+          ipv4_broadcasts := a2,
+          broadcasts_capacity := i3,
+          broadcasts_len := i4,
+          neighbours := a3,
+          neighbours_used := i5,
+          neighbour_hint := nh,
+          keep_ms := i6,
+          unreachable_ms := i7,
+          resolution_serial := i8,
+          nd := n,
+          owed := a4,
+          owed_start := i9,
+          owed_len := i10,
+          owed_up := a5,
+          owed_up_start := i11,
+          owed_up_len := i12,
+          upward_notices := i13,
+          now := i14,
+          due := i15,
+          arp_due := i16,
+          deferred := w,
+          last_deferral := w1,
+          prior_deferral := w2
+        } addrs4 len4
     let broadcasts := Array.repeat countedLength4 0#u32
     let (host1, link, broadcasts1, broadcast_count) ←
       Stack.configure_loop1 addrs4 len4 { host with v4_len := 0#usize }
@@ -333,7 +373,7 @@ def Stack.configure
           deferred := w,
           last_deferral := w1,
           prior_deferral := w2
-        } broadcasts 0#usize 0#usize
+        } kept broadcasts 0#usize 0#usize
     let broadcasts2 ←
       _root_.Counted.lift (core.array.Array.index (core.ops.index.IndexSlice
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U32)) broadcasts1
@@ -516,17 +556,19 @@ theorem Stack.configure_loop1.up
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize)) (broadcasts : Array Std.U32 4#usize)
-  (broadcast_count : Std.Usize) (i : Std.Usize)  :
-    Up (fictionet_stack.Stack.configure_loop1 addrs4 len4 host link broadcasts broadcast_count i) (Stack.configure_loop1 addrs4 len4 host link broadcasts broadcast_count i) := by
+  fictionet_layer_link.OwedUp 32#usize)) (kept : Std.Usize)
+  (broadcasts : Array Std.U32 4#usize) (broadcast_count : Std.Usize)
+  (i : Std.Usize)  :
+    Up (fictionet_stack.Stack.configure_loop1 addrs4 len4 host link kept broadcasts broadcast_count i) (Stack.configure_loop1 addrs4 len4 host link kept broadcasts broadcast_count i) := by
   have := @fictionet_layer_ip.Counted.Host.add4.up
   have := @fictionet_layer_ip.Counted.mask4.up
   have := @fictionet_stack.Counted.contains_addr4.up
+  have := @fictionet_layer_link.Counted.Link.place4.up
   have := @fictionet_layer_link.Counted.Link.address4.up
   apply (up_iff_okThen _ _).mpr
   revert host link broadcasts broadcast_count i
   apply fictionet_stack.Stack.configure_loop1.fixpoint_induct (motive := fun countedF => ∀ host link broadcasts broadcast_count i,
-    OkThen (countedF host link broadcasts broadcast_count i) (fun countedR => ∃ countedC, (Stack.configure_loop1 addrs4 len4 host link broadcasts broadcast_count i).run = ok (countedR, countedC)))
+    OkThen (countedF host link broadcasts broadcast_count i) (fun countedR => ∃ countedC, (Stack.configure_loop1 addrs4 len4 host link kept broadcasts broadcast_count i).run = ok (countedR, countedC)))
   · (iterate 4 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -554,17 +596,19 @@ theorem Stack.configure_loop1.down
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize)) (broadcasts : Array Std.U32 4#usize)
-  (broadcast_count : Std.Usize) (i : Std.Usize)  :
-    Down (fictionet_stack.Stack.configure_loop1 addrs4 len4 host link broadcasts broadcast_count i) (Stack.configure_loop1 addrs4 len4 host link broadcasts broadcast_count i) := by
+  fictionet_layer_link.OwedUp 32#usize)) (kept : Std.Usize)
+  (broadcasts : Array Std.U32 4#usize) (broadcast_count : Std.Usize)
+  (i : Std.Usize)  :
+    Down (fictionet_stack.Stack.configure_loop1 addrs4 len4 host link kept broadcasts broadcast_count i) (Stack.configure_loop1 addrs4 len4 host link kept broadcasts broadcast_count i) := by
   have := @fictionet_layer_ip.Counted.Host.add4.down
   have := @fictionet_layer_ip.Counted.mask4.down
   have := @fictionet_stack.Counted.contains_addr4.down
+  have := @fictionet_layer_link.Counted.Link.place4.down
   have := @fictionet_layer_link.Counted.Link.address4.down
   apply (down_iff_okThen _ _).mpr
   revert host link broadcasts broadcast_count i
   apply Stack.configure_loop1.fixpoint_induct (motive := fun countedG => ∀ host link broadcasts broadcast_count i,
-    OkThen (countedG host link broadcasts broadcast_count i).run (fun countedP => fictionet_stack.Stack.configure_loop1 addrs4 len4 host link broadcasts broadcast_count i = ok countedP.1))
+    OkThen (countedG host link broadcasts broadcast_count i).run (fun countedP => fictionet_stack.Stack.configure_loop1 addrs4 len4 host link kept broadcasts broadcast_count i = ok countedP.1))
   · (iterate 4 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -592,10 +636,11 @@ theorem Stack.configure_loop1.erase
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize)) (broadcasts : Array Std.U32 4#usize)
-  (broadcast_count : Std.Usize) (i : Std.Usize)  :
-    Erases (fictionet_stack.Stack.configure_loop1 addrs4 len4 host link broadcasts broadcast_count i) (Stack.configure_loop1 addrs4 len4 host link broadcasts broadcast_count i) :=
-  Erases.of (Stack.configure_loop1.up addrs4 len4 host link broadcasts broadcast_count i) (Stack.configure_loop1.down addrs4 len4 host link broadcasts broadcast_count i)
+  fictionet_layer_link.OwedUp 32#usize)) (kept : Std.Usize)
+  (broadcasts : Array Std.U32 4#usize) (broadcast_count : Std.Usize)
+  (i : Std.Usize)  :
+    Erases (fictionet_stack.Stack.configure_loop1 addrs4 len4 host link kept broadcasts broadcast_count i) (Stack.configure_loop1 addrs4 len4 host link kept broadcasts broadcast_count i) :=
+  Erases.of (Stack.configure_loop1.up addrs4 len4 host link kept broadcasts broadcast_count i) (Stack.configure_loop1.down addrs4 len4 host link kept broadcasts broadcast_count i)
 
 theorem Stack.configure_loop2.up
   (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (now : Std.U64)
@@ -741,6 +786,7 @@ theorem Stack.configure.up
   have := @fictionet_layer_ip.Counted.Ip.addrs_valid.up
   have := @fictionet_layer_ip.Counted.Host.take_redirect4.up
   have := @fictionet_stack.Counted.Stack.configure_loop0.up
+  have := @fictionet_stack.Counted.kept_addrs4.up
   have := @fictionet_stack.Counted.Stack.configure_loop1.up
   have := @fictionet_layer_link.Counted.Link.has_ipv4_broadcasts.up
   have := @fictionet_layer_link.Counted.Link.set_ipv4_broadcasts.up
@@ -765,6 +811,7 @@ theorem Stack.configure.down
   have := @fictionet_layer_ip.Counted.Ip.addrs_valid.down
   have := @fictionet_layer_ip.Counted.Host.take_redirect4.down
   have := @fictionet_stack.Counted.Stack.configure_loop0.down
+  have := @fictionet_stack.Counted.kept_addrs4.down
   have := @fictionet_stack.Counted.Stack.configure_loop1.down
   have := @fictionet_layer_link.Counted.Link.has_ipv4_broadcasts.down
   have := @fictionet_layer_link.Counted.Link.set_ipv4_broadcasts.down

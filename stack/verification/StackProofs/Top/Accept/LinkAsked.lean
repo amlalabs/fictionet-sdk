@@ -1,0 +1,166 @@
+import StackProofs.Acceptance.WholeStack
+import StackProofs.Top.Accept.LinkOctets
+import StackProofs.Top.Accept.RecordsOf
+import StackProofs.Top.Glue.PollConfigureGivenLog
+import StackProofs.Top.Glue.PollLinkUncalled
+import StackProofs.Top.Glue.PollNetTraceStepLowerShown
+import StackProofs.Top.Glue.PollReachedTables
+import StackProofs.Top.Glue.PollSetIpAddrsShown
+
+/-! # Link's addresses change on record only in the call that sets the interface's
+
+`link4_asked`, `link6_asked` and `broadcasts_asked` are `link4`, `link6` and `broadcasts` of `SettingsAsked`. A poll sets
+nothing at Link (`PublicPollQuiet.linkNormal`), so an address event is one of the configuration of an accepted
+`set_ip_addrs` (`address_event_asked`), which asks for what the interface shows after it.
+
+`link6_asked` takes as an argument that the IPv6 addresses Link's rules hold are among those of the native table. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open IpLayerTop LinkLayerForm LinkLayerState StackAccept StackGlue.Poll
+
+set_option autoImplicit false
+
+namespace StackAcceptJoin
+
+variable {p : PublicProfile} {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
+  {seen : List (PublicObservation p)} {items : List UdpItem} {step : Step} {g : Program}
+
+/-- The event gives or takes addresses of the interface. -/
+def SetsAddress : LinkEvent → Prop
+  | .address4 _ | .address6 .. | .broadcasts _ => True
+  | _ => False
+
+/-- An address event is logged by the configuration of an accepted `set_ip_addrs`, as a direct call of the stack. -/
+private theorem address_event_asked (reached : PublicReached p before m) (there : PublicReached p after next)
+    (follows : m.Follows seen next) (saw : call.Saw m next seen) (shown : StepOf call step) {event : LinkEvent}
+    (is : event ∈ (recordsSeen seen items).linkLog) (sets : SetsAddress event) :
+    (∃ asked, step.call = .addresses asked true) ∧ ∃ e time link ip, event = linkEventOf e ∧ ¬ LinkEvNormal e ∧ e ∈ link ∧
+      ConfigurationAdds time before.ifaceState.stack after.ifaceState.stack step.addressing true link ip ∧
+      FitsTables before.ifaceState.stack.link step.addressing := by
+  obtain ⟨e, here, rfl⟩ := List.mem_map.mp is
+  have direct : ¬ LinkEvNormal e := by
+    rintro ⟨own, rfl⟩
+    have plain := there.link_own_sets_nothing (own := own) (follows.linkLog ▸ List.mem_append_right _ here)
+    cases own <;> first | exact sets | exact plain (by simp)
+  rw [← Library.ok_inj shown.addressing, shown.said]
+  have low := saw.lowerShown
+  cases call <;> simp only [PublicCall.LowerShown] at low
+  case poll | pollEgress | pollIngressSingle | pollMaintenance =>
+    obtain ⟨_, low⟩ := low
+    exact (direct (low.linkNormal e here)).elim
+  case setHardwareAddr =>
+    obtain ⟨-, none_ | ⟨station, valid, -, -, link⟩⟩ := low
+    · rw [none_] at here; cases here
+    · rw [link] at here
+      obtain rfl := List.mem_singleton.mp here
+      exact sets.elim
+  case learnNeighbour4 =>
+    obtain ⟨-, shown⟩ := low
+    unfold LearnShown at shown
+    split at shown
+    · rw [shown] at here; cases here
+    · obtain ⟨own, -, ⟨-, is⟩ | ⟨-, is⟩⟩ := shown <;> rw [is] at here
+      · exact (direct (linkEvNormal_map_normal own e here)).elim
+      · rcases List.mem_append.mp here with normal | last
+        · exact (direct (linkEvNormal_map_normal own e normal)).elim
+        · obtain rfl := List.mem_singleton.mp last
+          exact sets.elim
+  case setIpAddrs cidrs answer next ran =>
+    rcases saw.of_setting rfl with ⟨-, -, -, rfl⟩ | ⟨_, _, _, _, _, _, link, ip, listed, split, fits, routed, adds, -, rfl⟩
+    · cases here
+    rw [(configurationSeen_reads link ip).1] at here
+    cases answer with
+    | false => rw [adds.1] at here; cases here
+    | true =>
+      obtain ⟨shown, -⟩ := set_ip_addrs_shown ran listed split routed
+      change (∃ asked, ProgramCall.addresses cidrs.val true = .addresses asked true) ∧ ∃ e' time link ip, _ ∧ _ ∧ _ ∧
+        ConfigurationAdds time _ next.stack next.cx.addressing true link ip ∧ FitsTables _ next.cx.addressing
+      rw [shown]
+      exact ⟨⟨_, rfl⟩, e, _, link, ip, rfl, direct, here, adds, ⟨fits.1, fits.2.1, fits.2.2⟩⟩
+  all_goals
+    rw [low.1] at here
+    cases here
+
+/-- **`link4` for one public call.** -/
+theorem link4_asked (reached : PublicReached p before m) (there : PublicReached p after next)
+    (follows : m.Follows seen next) (saw : call.Saw m next seen) (shown : StepOf call step) :
+    ∀ asked, .address4 asked ∈ (recordsSeen seen items).linkLog → Resets g step.call ∧
+      ∀ a, asked = .install a → a ∈ shown4 step.addressing := by
+  intro asked here
+  obtain ⟨accepted, e, _, _, _, is, direct, logged, adds, -⟩ := address_event_asked reached there follows saw shown here trivial
+  refine ⟨.inl accepted, ?_⟩
+  rintro a rfl
+  cases e with
+  | normal own => exact (direct ⟨own, rfl⟩).elim
+  | directAddress4 =>
+    cases is
+    obtain ⟨cidr, asks, rfl⟩ := adds.installs4 reached.lower.tablesReady.rows logged
+    simp only [shown4, heldBy, Bool.false_eq_true, ↓reduceIte, List.map_map]
+    exact List.mem_map.mpr ⟨cidr, asks, four_octets _⟩
+  | _ => cases is
+
+/-- The broadcasts of the networks asked for are the ones the text names. -/
+private theorem broadcasts4_eq (addressing : iface.Addressing) :
+    broadcasts4 addressing = (directedOf (requested4 addressing)).map fun b => FictionetSpec.Ip.natBytes 4 b.toNat := by
+  simp only [broadcasts4, heldBy, Bool.false_eq_true, ↓reduceIte, List.filter_map, List.map_map, directedOf, requested4]
+  refine List.map_congr_left fun cidr mem => ?_
+  have short : cidr.«prefix».val < 31 := by simpa using (List.mem_filter.mp mem).2
+  exact congrArg _ ((broadcastOf4_iff cidr _).mpr ⟨short, rfl⟩).2.symm
+
+/-- **`broadcasts` for one public call.** -/
+theorem broadcasts_asked (reached : PublicReached p before m) (there : PublicReached p after next)
+    (follows : m.Follows seen next) (saw : call.Saw m next seen) (shown : StepOf call step) :
+    ∀ all, .broadcasts all ∈ (recordsSeen seen items).linkLog →
+      Resets g step.call ∧ ∀ a, a ∈ all ↔ a ∈ broadcasts4 step.addressing := by
+  intro all here
+  obtain ⟨accepted, e, _, _, _, is, direct, logged, adds, fits⟩ :=
+    address_event_asked reached there follows saw shown here trivial
+  refine ⟨.inl accepted, fun a => ?_⟩
+  cases e with
+  | normal own => exact (direct ⟨own, rfl⟩).elim
+  | directSetIpv4Broadcasts =>
+    cases is
+    obtain ⟨-, set, rfl, asks⟩ := adds.broadcasts reached.lower.tablesReady fits logged
+    rw [broadcasts4_eq, ← asks, List.map_map, List.map_congr_left fun x _ => (four_octets x).symm]
+    exact .rfl
+  | _ => cases is
+
+/-- The addresses shown by the program use the same octets as Link. -/
+theorem shown6_octets (addressing : iface.Addressing) :
+    shown6 addressing = ((requested6 addressing).map (·.address)).map bytes16 := by
+  simp only [shown6, heldBy, ↓reduceIte, List.map_map, requested6]
+  exact List.map_congr_left fun cidr _ => sixteen_octets cidr.address
+
+/-- **`link6` for one public call**, from what the rules' table holds of the native one. -/
+theorem link6_asked {s : Settings} {r : Records} (reached : PublicReached p before m) (there : PublicReached p after next)
+    (follows : m.Follows seen next) (saw : call.Saw m next seen) (shown : StepOf call step)
+    (native : LinkNow s r fun q => ∀ own ∈ q.state.nd.own,
+      ∃ a ∈ heldAddrs6 before.ifaceState.stack.link, own.address.toList = bytes16 a) :
+    ∀ t asked own reports, .address6 t asked own reports ∈ (recordsSeen seen items).linkLog → Resets g step.call ∧
+      (match asked with
+        | .install a anycast preferred valid => anycast = false ∧ preferred = none ∧ valid = none ∧ a ∈ shown6 step.addressing ∧
+            LinkNow s r fun q => ∀ own ∈ q.state.nd.own, own.address.toList ≠ a
+        | .withdraw a => a ∉ shown6 step.addressing) := by
+  intro t asked own reports here
+  obtain ⟨accepted, e, _, _, _, is, direct, logged, adds, -⟩ := address_event_asked reached there follows saw shown here trivial
+  refine ⟨.inl accepted, ?_⟩
+  rw [shown6_octets]
+  cases e with
+  | normal own => exact (direct ⟨own, rfl⟩).elim
+  | directRequest6 =>
+    cases is
+    obtain ⟨address, ⟨rfl, asks, absent⟩ | ⟨rfl, left, -⟩⟩ := adds.requests6 reached.lower.called logged
+    · obtain ⟨q, runs, holds⟩ := native
+      refine ⟨rfl, rfl, rfl, List.mem_map_of_mem asks, q, runs, fun own mem same => ?_⟩
+      obtain ⟨held, inside, is⟩ := holds own mem
+      exact absent (bytes16_inj (is.symm.trans same) ▸ inside)
+    · rintro held
+      obtain ⟨other, asks, same⟩ := List.mem_map.mp held
+      exact left (bytes16_inj same ▸ asks)
+  | _ => cases is
+
+#print axioms link4_asked
+#print axioms broadcasts_asked
+#print axioms link6_asked
+
+end StackAcceptJoin

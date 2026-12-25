@@ -1,3 +1,4 @@
+import LinkLayer.Top.Form.StartTick
 import LinkLayer.Top.Settings
 import StackProofs.Top.Glue.PollNetTraceStationCallWrites
 import StackProofs.Top.Glue.PollNetTraceStartReached
@@ -18,14 +19,18 @@ open StackGlue.Poll LinkLayerForm
 
 variable {p : PublicProfile}
 
-/-- The first `n` events of the model's Link log leave the station of an Ethernet at the address of the settings. -/
+/-- The first `n` events are the constructor ticks and leave Ethernet at its configured station. -/
 structure StartsAtStation (n : Nat) (m : PublicModel p) : Prop where
   within : n ≤ m.linkLog.length
+  ticks : OnlyTicks (m.linkLog.take n)
   same : m.base.medium = .Ethernet → (linkAddress m.base.linkCfg (m.linkLog.take n)).hw = m.base.linkCfg.station.st.hw
 
 theorem StartsAtStation.step {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)}
     (starts : StartsAtStation n m) (follows : m.Follows seen next) : StartsAtStation n next where
   within := by rw [follows.linkLog, List.length_append]; exact Nat.le_add_right_of_le starts.within
+  ticks := by
+    rw [follows.linkLog, List.take_append_of_le_length starts.within]
+    exact starts.ticks
   same := by
     rw [follows.linkLog, follows.base, List.take_append_of_le_length starts.within]
     exact starts.same
@@ -51,6 +56,7 @@ theorem made_station {R MB : Usize} {D : Type} {driver : device.Device D} {addre
 theorem starts_at_station {state : p.State} {m : PublicModel p} (start : PublicNetStart p state)
     (made : p.InitialModel start m) (reached : PublicReached p state m) : StartsAtStation m.linkLog.length m where
   within := le_refl _
+  ticks := by rw [List.take_length]; exact made.linkStart.ticks
   same ethernet := by
     obtain ⟨-, unlimited, -, -⟩ := new_iface_with_receive_policy start.ifaceNew start.limited
     have address : state.ifaceState.stack.link.address = start.fresh.stack.link.address :=

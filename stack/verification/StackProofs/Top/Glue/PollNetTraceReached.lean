@@ -1,3 +1,5 @@
+import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
+import StackProofs.Top.Glue.PollAppliedHeld
 import StackProofs.Top.Glue.PollTcpHostRan
 import StackProofs.Top.Glue.PollNetTraceModel
 import StackProofs.Top.Glue.PollNetTraceCrossing
@@ -57,6 +59,10 @@ structure PublicLowerReached (p : PublicProfile) (s : p.Iface) (m : PublicModel 
   timeRead : fictionet_core.clock.micros_to_ms s.now.micros = ok s.stack.last_now
   installed : InstalledRoutesFrom s m.applied
   owed : PublicOwedAt s.stack.ip m.ipLog m.owed
+  /-- Calls lead to the interface's link. -/
+  called : IfaceLinkCalled s
+  /-- The layers hold the addressing last applied, and only the routes the interface shows may be newer. -/
+  held : AppliedHeld s m.applied
 
 /-- TCP at its history. No call before the first sync reads the device MTU, so the
 history is that of a host with the interface's from the start. -/

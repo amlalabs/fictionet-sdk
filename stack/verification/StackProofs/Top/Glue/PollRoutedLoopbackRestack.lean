@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollPublicRoutedNonemptyExampleSetup
 /-! # Routed bare-IP loopback: configure again on the configured stack
 
 `Stack.configure` on the configured routed loopback stack: `configure_loop0` leaves the one link address
-`192.0.2.1`, which is asked for again, `configure_loop1` installs it again in its place, and the rest of the
+`192.0.2.1`, which `configure_loop1` finds in its place, and the rest of the
 configure runs as on the fresh stack, with the new routes. The returned stack keeps the link apart from its
 address array, the clock, the reassembly state and the IP clock, and advances the IPv6 change count by one. -/
 

@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Lemmas.StackMemory
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Effect.Stack.DrainNotice
@@ -125,52 +126,19 @@ theorem native_hold6_fits {host after : StackDifftest.StackHost R MB} {deprecate
   rw [← Library.ok_inj run]
   exact kept
 
-private theorem configure_loop1_fits (addresses : Array Cidr4 8#usize) (len : Usize) :
-    ∀ (fuel : Nat) (host : StackDifftest.StackHost R MB) (link : _) (broadcasts : Array U32 4#usize)
-      (broadcastCount cursor : Usize) {out : _}, len.val - cursor.val ≤ fuel → host.v4_len.val ≤ 4 →
-      Stack.configure_loop1 addresses len host link broadcasts broadcastCount cursor = ok out →
-      out.1.v4_len.val ≤ 4 ∧ out.1.v6_len = host.v6_len := by
-  intro fuel
-  induction fuel using Nat.strong_induction_on with
-  | h fuel ih =>
-    intro host link broadcasts broadcastCount cursor out enough fits run
-    rw [Stack.configure_loop1] at run
-    split at run
-    · rename_i active
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨added, afterAdd⟩, addedRun, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨after, broadcastNext, countNext, _⟩, prepared, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨linkNext, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨next, increment, run⟩ := Library.bind_ok_inv run
-      have same : after = afterAdd := by
-        cases added
-        · exact (congrArg Prod.fst (Library.ok_inj prepared)).symm
-        · simp only [↓reduceIte] at prepared
-          obtain ⟨⟨assembled, _, _⟩, assembledRun, prepared⟩ := Library.bind_ok_inv prepared
-          have reads : assembled = afterAdd := by
-            split at assembledRun
-            · obtain ⟨_, _, assembledRun⟩ := Library.bind_ok_inv assembledRun
-              obtain ⟨⟨_, _⟩, _, assembledRun⟩ := Library.bind_ok_inv assembledRun
-              exact (congrArg Prod.fst (Library.ok_inj assembledRun)).symm
-            · exact (congrArg Prod.fst (Library.ok_inj assembledRun)).symm
-          rw [← reads]
-          exact (congrArg Prod.fst (Library.ok_inj prepared)).symm
-      have kept := native_add4_fits fits addedRun
-      rw [← same] at kept
-      have rest := ih _ (Nat.lt_of_lt_of_le (cursor_next active increment) enough) after linkNext
-        broadcastNext countNext next (Nat.le_refl _) kept.1 run
-      exact ⟨rest.1, rest.2.trans kept.2⟩
-    · cases Library.ok_inj run
-      exact ⟨fits, rfl⟩
-
 /-- The loop of `configure` that adds the IPv4 addresses. The count of the IPv6 ones stays. -/
-theorem native_configure_loop1_fits {addresses : Array Cidr4 8#usize} {len : Usize}
-    {host : StackDifftest.StackHost R MB} {link : _} {broadcasts : Array U32 4#usize}
-    {broadcastCount cursor : Usize} {out : _} (fits : host.v4_len.val ≤ 4)
-    (run : Stack.configure_loop1 addresses len host link broadcasts broadcastCount cursor = ok out) :
-    out.1.v4_len.val ≤ 4 ∧ out.1.v6_len = host.v6_len :=
-  configure_loop1_fits addresses len _ host link broadcasts broadcastCount cursor (Nat.le_refl _) fits run
+theorem native_configure_loop1_fits {addresses : Array Cidr4 8#usize} {len kept count count' i : Usize}
+    {host host' : StackDifftest.StackHost R MB} {link link'}
+    {broadcasts broadcasts' : Array U32 4#usize} (fits : host.v4_len.val ≤ 4)
+    (run : Stack.configure_loop1 addresses len host link kept broadcasts count i =
+      ok (host', link', broadcasts', count')) :
+    host'.v4_len.val ≤ 4 ∧ host'.v6_len = host.v6_len := by
+  replace run := StackEffect.configure_loop1_rounds.mp run
+  induction run with
+  | done _ => exact ⟨fits, rfl⟩
+  | round _ _ _ _ add _ _ _ _ _ _ ih =>
+    have added := native_add4_fits fits add
+    exact ⟨(ih added.1).1, (ih added.1).2.trans added.2⟩
 
 #print axioms native_configure_loop1_fits
 #print axioms native_hold6_fits

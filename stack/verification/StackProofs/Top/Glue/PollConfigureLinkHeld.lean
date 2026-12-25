@@ -303,6 +303,16 @@ theorem NativeStackConfigureStages.LinkCalls.returned_rows (calls : stages.LinkC
   exact List.mem_map.mpr ⟨row, List.mem_filter.mpr ⟨mem', by
     simpa [same] using (new address mem).1⟩, same⟩
 
+/-- **A configuration with the IPv6 addresses Link holds withdraws none and asks for none.** -/
+theorem NativeStackConfigureStages.LinkCalls.none_same (calls : stages.LinkCalls gone added)
+    (small : before.link.nd.own_len.val ≤ 4) (distinct : ((heldOwn before.link).map nd.Own.address).Nodup)
+    (held : ∀ address, address ∈ (heldOwn before.link).map nd.Own.address ↔ address ∈ asked6 v6 stages.len6) :
+    gone = [] ∧ added = [] := by
+  obtain ⟨-, rfl, new⟩ := calls.returned_rows small distinct
+  refine ⟨?_, List.eq_nil_iff_forall_not_mem.mpr fun address mem => (new address mem).2 ((held address).mpr (new address mem).1)⟩
+  rw [List.map_eq_nil_iff, List.filter_eq_nil_iff]
+  exact fun own mem => by simpa using (held own.address).mp (List.mem_map_of_mem mem)
+
 #print axioms contains_addr6_asked
 #print axioms request_withdraw_heldOwn
 #print axioms ConfigureWithdrawals.heldOwn_eq

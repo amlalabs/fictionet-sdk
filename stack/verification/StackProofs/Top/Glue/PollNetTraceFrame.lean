@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollNetTraceReplay
 
 /-! # Calls that leave the layers where they were
@@ -55,15 +56,16 @@ theorem PublicReached.udpFacade (reached : PublicReached p before model) {next :
   crossed := reached.crossed
   synced := reached.synced
 
-/-- A call that leaves the stack, the clock and the device MTU. The requested
-addressing may change: what is installed is the stack's. -/
+/-- A call that leaves the stack, the clock and the device MTU. The routes the interface shows may change. -/
 theorem PublicReached.sameStack (reached : PublicReached p before model) {next : p.Iface}
     (stack : next.stack = before.ifaceState.stack) (now : next.now = before.ifaceState.now)
-    (mtu : next.cx.device_ip_mtu = before.ifaceState.cx.device_ip_mtu) :
+    (mtu : next.cx.device_ip_mtu = before.ifaceState.cx.device_ip_mtu) (held : AppliedHeld next model.applied) :
     PublicReached p (before.withIface next) model where
   lower := by
-    obtain ⟨lower, ready, sources, anyIpCopied, medium, marked, deviceMtu, maxTime, timeRead, installed, owed⟩ := reached.lower
+    obtain ⟨lower, ready, sources, anyIpCopied, medium, marked, deviceMtu, maxTime, timeRead, installed, owed, called, -⟩ := reached.lower
     constructor
+    case held => exact held
+    case called => exact StackStep.keeps_linkCalled (.untouched (by rw [stack])) called
     all_goals first
       | simpa only [stack, now, mtu]
       | exact installed.of_same (by rw [stack]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)

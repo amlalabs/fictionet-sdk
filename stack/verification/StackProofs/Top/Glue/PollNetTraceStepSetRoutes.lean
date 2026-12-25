@@ -17,7 +17,7 @@ theorem PublicCall.setRoutes_steps {p : PublicProfile} {before : p.State} {model
     (PublicCall.setRoutes (p := p) (before := before) routes answer next ran : PublicCall p before
     (before.withIface next)).StepsSaw model :=
   have kept := set_routes_frame ran
-  .quiet rfl (reached.sameStack kept.1 kept.2.1 kept.2.2.1)
+  .quiet rfl (reached.sameStack kept.1 kept.2.1 kept.2.2.1 (reached.lower.held.set_routes ran))
 
 #print axioms PublicCall.setRoutes_steps
 

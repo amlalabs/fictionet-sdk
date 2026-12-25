@@ -1,0 +1,70 @@
+import IpLayer.Top.Runs.Addresses
+import StackProofs.Effect.ArrayPrefix
+import StackProofs.Top.Glue.PollAppliedHeld
+import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInit
+import StackProofs.Top.Glue.PollEntryNativeConfigureStages
+
+/-! # A new interface holds no address
+
+`InterfaceOf::new` leaves the layers and the interface with the addressing `NONE`: `AppliedHeld` holds from the
+start. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_stack fictionet_layer_ip
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+
+/-- No stack refuses to hold no address. -/
+private theorem none_taken {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {v6 : Array Cidr6 8#usize}
+    {routing : given.Routing} {accepted : Bool}
+    (ran : Stack.configure before v4 0#usize v6 0#usize routing = ok (accepted, out)) : accepted = true := by
+  cases accepted with
+  | true => rfl
+  | false =>
+    obtain ⟨len4, len6, asked4, asked6, count4, count6, front4, front6, refused⟩ :=
+      stack_configure_refused_addresses ran
+    obtain ⟨_, asks, means⟩ := IpLayerTop.addrs_valid_answers (StackEffect.Tx.ipMem R MB) asked4 asked6
+    obtain rfl := Library.ok_inj (refused.symm.trans asks)
+    have none4 : asked4.val = [] := by
+      rw [StackEffect.prefix_val front4, StackEffect.address_count_val count4]; simp
+    have none6 : asked6.val = [] := by
+      rw [StackEffect.prefix_val front6, StackEffect.address_count_val count6]; simp
+    simpa [none4, none6] using means.mp rfl
+
+/-- **`InterfaceOf::new`** makes an interface that holds no address. -/
+theorem AppliedHeld.start {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
+    {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {dev dev' : D}
+    {now : time.Instant} {s : iface.InterfaceOf R MB}
+    (new : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev')) :
+    AppliedHeld s iface.Addressing.NONE := by
+  have facts := iface_new_initial_facts driver address sources ports dev dev' now s new
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, made, link, _⟩ := facts.readback
+  obtain ⟨_, _, _, addresses, broadcasts, _, _, own, _⟩ := link_new_initial_fields _ _ _ _ _ _ made
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, ip, _⟩ :=
+    ip_native_evolved_inv_of_iface_new driver address sources ports dev dev' now s new
+  obtain ⟨_, whole, _, front⟩ := ip.addr4
+  exact {
+    link := by
+      rw [link]
+      constructor <;> simp [LinkEffect.advancedLink, LinkAddress4.held4, addresses, broadcasts, own, heldAddrs6, heldOwn, directedOf, requested4,
+        requested6, iface.Addressing.NONE]
+    addrs4 := by
+      rw [← Library.ok_inj whole] at front
+      simpa [liveAddrs4, requested4, iface.Addressing.NONE, Array.val_to_slice] using front
+    configured6 := by
+      rw [ipConfiguredCidrs6, ← IpLayerTop.configuredOf_cidrs, ← ip.six.configured]
+      simp [IpLayerBuild.initialWholeState, RfcFormIpReading.ipSixOf, requested6, iface.Addressing.NONE]
+    gateway4 := by simp [liveGateway4, ip.cfgEq, initStackIpConfig, iface.Addressing.NONE, given.Routing.NONE]
+    context := .new new
+    addresses := by rw [facts.addressingNone]
+    routing := fun _ => by rw [facts.addressingNone]
+    taken := fun ran => none_taken (by simpa only [iface.Addressing.NONE] using ran)
+    fits := by constructor <;> simp [iface.Addressing.NONE] }
+
+#print axioms AppliedHeld.start
+
+end StackGlue.Poll

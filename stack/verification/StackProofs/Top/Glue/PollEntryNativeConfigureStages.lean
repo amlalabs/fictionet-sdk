@@ -82,6 +82,7 @@ structure NativeStackConfigureStages (before : Stack R MB)
   redirect : Option Redirect4
   hostTaken : ConfigureHost R MB
   linkKept4 : ConfigureLink
+  kept : Usize
   hostV4 : ConfigureHost R MB
   linkV4 : ConfigureLink
   broadcasts : Array U32 4#usize
@@ -106,8 +107,9 @@ structure NativeStackConfigureStages (before : Stack R MB)
   takeRedirect : Host.take_redirect4 (ipMem R MB) before.ip.host before.last_now = ok (redirect, hostTaken)
   withdraw4 : ∃ native, Stack.configure_loop0 v4 len4 before.link 0#usize = ok native ∧
     linkKept4 = unpackConfigureKept4 native
+  keeps4 : kept_addrs4 linkKept4 v4 len4 = ok kept
   address4 : Stack.configure_loop1 v4 len4 { hostTaken with v4_len := 0#usize }
-    linkKept4 (Array.repeat 4#usize 0#u32) 0#usize 0#usize = ok (hostV4, linkV4, broadcasts, broadcastCount)
+    linkKept4 kept (Array.repeat 4#usize 0#u32) 0#usize 0#usize = ok (hostV4, linkV4, broadcasts, broadcastCount)
   broadcastPrefix : core.array.Array.index (core.ops.index.IndexSlice
     (core.slice.index.SliceIndexRangeToUsizeSlice U32)) broadcasts { «end» := broadcastCount } = ok broadcastSlice
   asksBroadcasts : Link.has_ipv4_broadcasts linkMem linkV4 broadcastSlice = ok sameBroadcasts
@@ -143,6 +145,7 @@ theorem Stack_configure_native_stages {before out : Stack R MB}
     simp only [↓reduceIte] at ran
     obtain ⟨⟨redirect, hostTaken⟩, takeRedirect, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨cleared, withdraw4, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨kept, keeps4, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨⟨hostV4, linkV4, broadcasts, broadcastCount⟩, address4, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨broadcastSlice, broadcastPrefix, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨sameBroadcasts, asksBroadcasts, ran⟩ := Library.bind_ok_inv ran
@@ -159,12 +162,12 @@ theorem Stack_configure_native_stages {before out : Stack R MB}
     obtain ⟨actual, deadline, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
     exact ⟨{
-      len4, len6, valid4, valid6, redirect, hostTaken, linkKept4 := unpackConfigureKept4 cleared,
+      len4, len6, valid4, valid6, redirect, hostTaken, linkKept4 := unpackConfigureKept4 cleared, kept,
       hostV4, linkV4, broadcasts, broadcastCount, broadcastSlice, sameBroadcasts, withBroadcasts,
       linkWithdrawn := unpackConfigureWithdrawals withdrawn, linkInstalled, routed, configured,
       gatewaySet, configuredV6, copied, length4, length6, prefix4, prefix6,
       valid := addressValid, takeRedirect, withdraw4 := ⟨cleared, withdraw4, rfl⟩,
-      address4, broadcastPrefix, asksBroadcasts, setBroadcasts, withdraw6 := ⟨withdrawn, withdraw6, rfl⟩,
+      keeps4, address4, broadcastPrefix, asksBroadcasts, setBroadcasts, withdraw6 := ⟨withdrawn, withdraw6, rfl⟩,
       install6, routes, configureIp, setGateway, configure6, copy, deadline }⟩
 
 /-- The Link after the broadcasts is the one before them, which held them, or the one that took them. -/
@@ -203,7 +206,7 @@ theorem stack_configure_native_refused {before out : Stack R MB}
     exact ⟨(Library.ok_pair_inj ran).2.symm, len4, len6, valid4, valid6, length4, length6, prefix4, prefix6, addressValid⟩
   | true =>
     simp only [↓reduceIte] at ran
-    iterate 15 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    iterate 16 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     exact False.elim (by cases (Library.ok_pair_inj ran).1)
 
 /-- A native refusal is IP's: it does not take the addresses. -/
@@ -226,7 +229,7 @@ theorem stack_configure_refused_addresses {before out : Stack R MB}
   | false => exact ⟨len4, len6, asked4, asked6, length4, length6, prefix4, prefix6, takes⟩
   | true =>
     simp only [↓reduceIte] at ran
-    iterate 15 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    iterate 16 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     exact False.elim (by cases (Library.ok_pair_inj ran).1)
 
 /-- The final cache and deadline calls retain the actual installed layers

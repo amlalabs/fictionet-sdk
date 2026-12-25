@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.NewTick.Step
 import LinkLayer.Top.Form.Runs
 
 /-! # The clock a link starts at
@@ -205,5 +206,108 @@ theorem taught_needs_tick (address : Aeneas.Std.U32) (mac : Aeneas.Std.Array Aen
   rw [runs_nil_iff] at runs
   subst runs
   exact absurd same (Nat.ne_of_gt late)
+
+/-- The event has a time. -/
+def Timed (c₀ : _root_.Link.Calls.Config) (e : LinkConfigEv) : Prop := (linkConfigRfc c₀).time e ≠ none
+
+/-- Each pair the caller teaches comes after an event with a time. -/
+def TaughtLate (c₀ : _root_.Link.Calls.Config) (l : List LinkConfigEv) : Prop :=
+  ∀ before address mac clock after, l = before ++ .directLearn4 address mac clock :: after →
+    ∃ e ∈ before, Timed c₀ e
+
+theorem TaughtLate.nil : TaughtLate c₀ [] := fun before _ _ _ _ is => by simp at is
+
+theorem TaughtLate.left {l es : List LinkConfigEv} (late : TaughtLate c₀ (l ++ es)) : TaughtLate c₀ l :=
+  fun before address mac clock after is => late before address mac clock (after ++ es) (by rw [is]; simp)
+
+/-- One log goes after another. -/
+theorem TaughtLate.append {es : List LinkConfigEv} (late : TaughtLate c₀ l) (more_ : TaughtLate c₀ es) :
+    TaughtLate c₀ (l ++ es) := by
+  intro before address mac clock after is
+  rcases List.append_eq_append_iff.mp is with ⟨more, rfl, here⟩ | ⟨more, rfl, here⟩
+  · obtain ⟨e, there, timed⟩ := more_ more address mac clock after here
+    exact ⟨e, List.mem_append_right _ there, timed⟩
+  · cases more with
+    | nil =>
+      obtain ⟨e, there, -⟩ := more_ [] address mac clock after here.symm
+      cases there
+    | cons first rest =>
+      obtain ⟨rfl, rfl⟩ := List.cons.inj here
+      exact late before address mac clock rest rfl
+
+/-- Events that teach no pair. -/
+theorem TaughtLate.of_none (none_ : ∀ address mac clock, .directLearn4 address mac clock ∉ l) : TaughtLate c₀ l := by
+  rintro before address mac clock after rfl
+  exact absurd (List.mem_append_right before List.mem_cons_self) (none_ address mac clock)
+
+/-- A pair taught after events that teach none, one of which has a time. -/
+theorem TaughtLate.taught (none_ : ∀ address mac clock, .directLearn4 address mac clock ∉ l) (some_ : ∃ e ∈ l, Timed c₀ e)
+    (address : Aeneas.Std.U32) (mac : Aeneas.Std.Array Aeneas.Std.U8 6#usize) (clock : Aeneas.Std.U64) :
+    TaughtLate c₀ (l ++ [.directLearn4 address mac clock]) := by
+  intro before address' mac' clock' after is
+  rcases List.eq_nil_or_concat after with rfl | ⟨more, last, rfl⟩
+  · obtain ⟨rfl, -⟩ := List.append_inj' is rfl
+    exact some_
+  · rw [List.concat_eq_append, ← List.cons_append, ← List.append_assoc] at is
+    obtain rfl := (List.append_inj' is rfl).1
+    exact absurd (List.mem_append_right before List.mem_cons_self) (none_ address' mac' clock')
+
+/-- The passing of time, and nothing else. -/
+def OnlyTicks (l : List LinkConfigEv) : Prop := ∀ e ∈ l, ∃ t, e = .normal (.tick t)
+
+/-- Nothing is overdue for a link that did nothing yet, whatever the device put off. -/
+theorem start_not_overdue (c : _root_.Link.Calls.Config) (deferrals : Nat → Option Bool) (t : Nat) :
+    ¬ ({ (_root_.Link.Calls.State.initial c₀).nd with deferrals } : _root_.Link.Calls.NdState).Overdue c t := by
+  rintro ⟨-, ⟨a, d, test, -⟩ | ⟨a, en, found, -⟩ | ⟨a, act, owed, -⟩ | ⟨s, owed, -⟩ | ⟨a, d, router, -⟩⟩
+  · cases test
+  · cases found
+  · cases owed
+  · cases owed
+  · cases router
+
+/-- A tick moves the clock of an unused link and nothing else. -/
+private theorem runs_ticks {start : List LinkConfigEv} (ticks : OnlyTicks start)
+    (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) start cs) :
+    ∃ t, cs = clocked t (linkConfigInit c₀) := by
+  induction runs with
+  | nil first => exact ⟨0, first⟩
+  | @snoc log before after e _ step ih =>
+    obtain ⟨t, rfl⟩ := ih fun e there => ticks e (List.mem_append_left _ there)
+    obtain ⟨t', rfl⟩ := ticks e (by simp)
+    obtain ⟨⟨-, m, missed, state⟩, broadcasts, address⟩ := step
+    have : m = false := by
+      cases m with
+      | false => rfl
+      | true => exact ((missed.mp rfl).elim (fun h => by cases h) (start_not_overdue _ _ t')).elim
+    subst this
+    obtain ⟨_, _, _⟩ := after
+    cases state; cases broadcasts; cases address
+    exact ⟨t', rfl⟩
+
+/-- As time passes for a link that did nothing yet, it logs ticks alone: it has no entry to flush. -/
+theorem onlyTicks_of_start {es : List _root_.Link.Calls.Ev} (just : LinkLayerState.OnlyTime t es)
+    (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (es.map .normal) cs) : OnlyTicks (es.map .normal) := by
+  have either : ∀ e ∈ es.map LinkConfigEv.normal, e = .normal (.tick t) ∨
+      ∃ entry after, e = .normal (.station (.flush t entry after)) := by
+    intro e there
+    obtain ⟨ev, member, rfl⟩ := List.mem_map.mp there
+    rcases just ev member with rfl | ⟨entry, after, rfl⟩
+    · exact .inl rfl
+    · exact .inr ⟨entry, after, rfl⟩
+  clear just
+  generalize es.map LinkConfigEv.normal = all at runs either ⊢
+  induction runs with
+  | nil _ => exact fun e there => nomatch there
+  | @snoc log before after e ran step ih =>
+    have ticks := ih fun e there => either e (List.mem_append_left _ there)
+    obtain ⟨k, rfl⟩ := runs_ticks ticks ran
+    intro e' there
+    rcases List.mem_append.mp there with there | there
+    · exact ticks e' there
+    · obtain rfl := List.mem_singleton.mp there
+      rcases either e' (by simp) with rfl | ⟨entry, learned, rfl⟩
+      · exact ⟨t, rfl⟩
+      · obtain ⟨⟨_, _, ⟨-, held, -⟩, -⟩, -⟩ := step
+        cases held
 
 end LinkLayerForm
