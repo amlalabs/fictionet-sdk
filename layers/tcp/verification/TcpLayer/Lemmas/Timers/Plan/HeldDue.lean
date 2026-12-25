@@ -1,5 +1,5 @@
 import TcpLayer.Effect.Output.FinGoes
-import TcpLayer.Lemmas.Timers.Plan.HeldTextFull
+import TcpLayer.Lemmas.Timers.Plan.HeldFits
 
 /-! # A planner that holds what the persist timer lets go has no timestamp octets left
 

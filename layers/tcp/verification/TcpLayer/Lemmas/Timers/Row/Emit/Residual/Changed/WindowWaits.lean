@@ -49,7 +49,7 @@ theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.l
   have idle : after.send.max = after.send.una := UScalar.eq_of_val_eq (by omega)
   have empty : ¬ (0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) := fun some_ => by
     have := start some_
-    have := fun same => cursor.end_ne.mpr some_ (UScalar.eq_of_val_eq same)
+    have : end_.val ≠ built.plan.seq.val := fun same => cursor.end_ne.mpr some_ (UScalar.eq_of_val_eq same)
     have := cursor.end_val
     have := congrArg UScalar.val cursor.una
     have := cursor.max_val
