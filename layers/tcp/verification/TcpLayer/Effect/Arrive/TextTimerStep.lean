@@ -6,7 +6,7 @@ import TcpLayer.Effect.Arrive.TimerStep
 import TcpLayer.Effect.Arrive.WriteUncovered
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 
-/-! # `TimerStep` through the receipt of text, urgent data and a FIN -/
+/-! # `TimerKept` through the receipt of text, urgent data and a FIN -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -19,10 +19,12 @@ variable {B E : Type}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
 private theorem arrive_fin_timer {row next : conn.Conn B E}
-    (run : arrive.Conn.arrive_fin iR iM eR eM row = ok next) : TimerStep next row := by
+    (run : arrive.Conn.arrive_fin iR iM eR eM row = ok next) : TimerKept next row := by
   rw [arrive_fin_eq] at run
   split at run
-  · obtain ⟨⟨_, again⟩, _, run⟩ := Library.bind_ok_inv run
+  · obtain ⟨⟨state, again⟩, same, run⟩ := Library.bind_ok_inv run
+    obtain rfl : row.incarnation.state = state := by
+      cases old : row.incarnation.state <;> rw [old] at same <;> exact congrArg Prod.fst (Library.ok_inj same)
     cases again
     · obtain rfl := Library.ok_inj run
       timer_row
@@ -35,23 +37,27 @@ private theorem arrive_fin_timer {row next : conn.Conn B E}
     obtain ⟨refreshed, refresh, run⟩ := Library.bind_ok_inv run
     have kept := refresh_cold_mask_timer refresh
     refine .trans (next := refreshed) ?_ kept
+    have open_ {before after : conn.State} (state : refreshed.state = before)
+        (live : Live before := by exact ⟨nofun, nofun, nofun⟩) : Live after → Live refreshed.state := fun _ => state ▸ live
     cases state : refreshed.incarnation.state <;> rw [state] at run
     case SynReceived | Established =>
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run
       · have armed := arm_idle_timer run
-        exact armed
+        exact .of_state (state := .CloseWait) (open_ state) armed
       · obtain rfl := Library.ok_inj run
-        timer_row
+        exact .of_state (state := .CloseWait) (open_ state) (by timer_row)
     case FinWait1 =>
-      obtain ⟨⟨_, acked⟩, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨fin, acked⟩, same, run⟩ := Library.bind_ok_inv run
+      obtain rfl : refreshed.incarnation.send.fin = fin := by
+        cases old : refreshed.incarnation.send.fin <;> rw [old] at same <;> exact congrArg Prod.fst (Library.ok_inj same)
       cases acked
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         split at run
         · have armed := arm_idle_timer run
-          exact armed
+          exact .of_state (state := .Closing) (open_ state) armed
         · obtain rfl := Library.ok_inj run
-          timer_row
+          exact .of_state (state := .Closing) (open_ state) (by timer_row)
       · have entered := enter_time_wait_timer (iR := iR) (iM := iM) (eR := eR) (eM := eM) run
         exact entered
     case FinWait2 =>
@@ -62,18 +68,18 @@ private theorem arrive_fin_timer {row next : conn.Conn B E}
       timer_row
 
 private theorem write_uncovered_timer {row next : conn.Conn B E} {start : U64} {data : Slice U8}
-    (run : arrive.Conn.write_uncovered iR iM eR eM row start data = ok next) : TimerStep next row := by
+    (run : arrive.Conn.write_uncovered iR iM eR eM row start data = ok next) : TimerKept next row := by
   cases (write_uncovered_effect iR iM eR eM row start data next).mp run <;> timer_row
 
 private theorem record_sack_recent_timer {row next : conn.Conn B E} {start finish : U64}
-    (run : arrive.Conn.record_sack_recent iR iM eR eM row start finish = ok next) : TimerStep next row := by
+    (run : arrive.Conn.record_sack_recent iR iM eR eM row start finish = ok next) : TimerKept next row := by
   rw [record_sack_recent_eq] at run
   obtain rfl := Library.ok_inj run
   rw [recordedSackRecent_frame]
   timer_row
 
 private theorem hold_early_timer {row next : conn.Conn B E} {at_ count : Usize} {data : Slice U8} {pos : U64}
-    (run : arrive.Conn.hold_early iR iM eR eM row at_ count data pos = ok next) : TimerStep next row := by
+    (run : arrive.Conn.hold_early iR iM eR eM row at_ count data pos = ok next) : TimerKept next row := by
   match (hold_early_effect iR iM eR eM row at_ count data pos next).mp run with
   | .past .. | .firstUnplaced .. | .refused .. => timer_row
   | .first (record := record) (refresh := refresh) .. =>
@@ -88,9 +94,9 @@ private theorem hold_early_timer {row next : conn.Conn B E} {at_ count : Usize} 
     exact (refresh_cold_mask_timer refresh).trans (recorded.trans written)
 
 private theorem join_early_held_timer {row next : conn.Conn B E}
-    (run : arrive.Conn.join_early_held iR iM eR eM row = ok next) : TimerStep next row := by
+    (run : arrive.Conn.join_early_held iR iM eR eM row = ok next) : TimerKept next row := by
   have finish {pos : U64} {mid out : conn.Conn B E} (fin : JoinEarlyHeldFin iR iM eR eM pos mid out) :
-      TimerStep out mid := by
+      TimerKept out mid := by
     cases fin with
     | arrived _ _ take => exact arrive_fin_timer take
     | kept => timer_row
@@ -104,12 +110,12 @@ private theorem join_early_held_timer {row next : conn.Conn B E}
 
 private theorem take_text_timer {row next : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8} {position : U64}
     {whole : Bool} (run : arrive.Conn.take_text iR iM eR eM row seg bytes position = ok (whole, next)) :
-    TimerStep next row := by
+    TimerKept next row := by
   cases (take_text_effect iR iM eR eM row seg bytes position whole next).mp run with
   | early _ held => exact hold_early_timer held
   | old => timer_row
   | @new _ _ _ _ _ received _ _ receive acked =>
-    have reached : TimerStep received row := by
+    have reached : TimerKept received row := by
       cases receive with
       | plain => timer_row
       | around _ _ _ _ wrote _ _ joins =>
@@ -128,10 +134,10 @@ private theorem take_text_timer {row next : conn.Conn B E} {seg : arrive.Seg} {b
     · split <;> exact reached
 
 theorem arrive_text_timer {row next : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
-    (run : arrive.Conn.arrive_text iR iM eR eM row seg bytes = ok next) : TimerStep next row := by
+    (run : arrive.Conn.arrive_text iR iM eR eM row seg bytes = ok next) : TimerKept next row := by
   cases (arrive_text_effect iR iM eR eM row seg bytes next).mp run with
   | @run _ _ _ _ row1 row2 row3 _ _ _ _ urgent text fin limit =>
-    have first : TimerStep row1 row := by
+    have first : TimerKept row1 row := by
       cases urgent with
       | kept => timer_row
       | noted _ _ _ note =>
@@ -140,11 +146,11 @@ theorem arrive_text_timer {row next : conn.Conn B E} {seg : arrive.Seg} {bytes :
           (rename_i refresh
            have kept := refresh_cold_mask_timer refresh
            exact kept)
-    have second : TimerStep row2 row1 := by
+    have second : TimerKept row2 row1 := by
       cases text with
       | taken _ _ _ _ take => exact take_text_timer take
       | _ => timer_row
-    have third : TimerStep row3 row2 := by
+    have third : TimerKept row3 row2 := by
       cases fin with
       | arrived _ _ _ close => exact arrive_fin_timer close
       | held _ _ _ _ hold =>

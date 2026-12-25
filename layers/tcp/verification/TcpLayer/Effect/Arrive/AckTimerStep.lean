@@ -22,25 +22,19 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-/-- `set_retransmit` to one RTO from now, or later. -/
-theorem set_retransmit_timer {row next : conn.Conn B E} {due : U64}
-    (run : conn.Conn.set_retransmit iR iM eR eM row due = ok next) (later : (rtoFromNow row).val ≤ due.val) :
-    TimerStep next row := by
-  rw [conn.Conn.set_retransmit_eq] at run
-  obtain rfl := Library.ok_inj run
-  exact ⟨⟨rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inl later⟩, fun _ => id⟩
-
 /-- An acknowledgment of new data stops the timer, or starts it again for the octets still in flight (RFC 6298
 section 5). -/
 theorem advance_una_inner_timer {row next : conn.Conn B E} {ack : U64} {stamps : Option (U32 × U32)} {eceBlock : Bool}
     (run : arrive.Conn.advance_una_inner iR iM eR eM row ack stamps eceBlock = ok next)
-    (new : row.send.una.val < ack.val) : TimerStep next row ∧ next.send.una = ack := by
+    (new : row.send.una.val < ack.val) : TimerKept next row ∧ next.send.una = ack := by
   have storage := advance_una_inner_ack_storage iR iM eR eM true row next ack stamps eceBlock run nofun
   have una : next.send.una = ack := (advance_una_inner_frame iR iM eR eM _ _ _ _ _ run).2.2
   have max : next.send.max = row.send.max := congrArg (·.2.2.2.2.2.2.1) storage
+  have iss : next.send.iss = row.send.iss := (advance_una_inner_flight_post iR iM eR eM _ _ _ _ _ run).iss
+  have since : next.retrans.una_since = row.now := advance_una_inner_una_since iR iM eR eM run
   have moved : row.send.una.val < next.send.una.val := una ▸ new
-  refine ⟨.of_moved ⟨congrArg (·.2.2.2.1.2.2.2.2) storage, congrArg (·.2.2.2.1.2.2.2.1) storage, max, moved.le,
-    (congrArg (·.2.2.2.1.1) storage).symm.trans, fun runs => .inl ?_⟩ moved, una⟩
+  refine ⟨.of_moved ⟨congrArg (·.2.2.2.1.2.2.2.2) storage, congrArg (·.2.2.2.1.2.2.2.1) storage, max, iss, moved.le,
+    (congrArg (·.2.2.2.1.1) storage).symm.trans, fun runs => .inl ?_, .inr since⟩ moved since, una⟩
   have flight : ack.val < next.send.max.val := by
     have flight : next.send.una.val < next.send.max.val :=
       runs.resolve_right fun same => absurd (congrArg UScalar.val same).symm moved.ne
@@ -60,11 +54,13 @@ theorem advance_una_inner_timer {row next : conn.Conn B E} {ack : U64} {stamps :
     cases idle <;> exact le_inFlightDue _ _
 
 theorem duplicate_timer {row next : conn.Conn B E} {window : U16} {eceBlock newSack : Bool}
-    (run : arrive.Conn.duplicate iR iM eR eM row window eceBlock newSack = ok next) : TimerStep next row := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, first, rxt, rfl⟩ := duplicate_writes iR iM eR eM run
-  exact ⟨by timer_runs, fun _ old => ⟨old.1, old.2.1,
-    rxt.elim (fun kept => (congrArg UScalar.val kept).trans_le old.2.2.1) fun atUna => (congrArg UScalar.val atUna).le,
-    fun past closed => (old.2.2.2 past closed).imp_left first⟩⟩
+    (run : arrive.Conn.duplicate iR iM eR eM row window eceBlock newSack = ok next) : TimerKept next row := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, first, rxt, hold, rfl⟩ := duplicate_writes iR iM eR eM run
+  exact ⟨⟨by timer_runs, fun _ old => ⟨old.1, old.2.1,
+      rxt.elim (fun kept => (congrArg UScalar.val kept).trans_le old.2.2.1) fun atUna => (congrArg UScalar.val atUna).le,
+      fun past closed => (old.2.2.2 past closed).imp_left first⟩, fun moved => absurd moved (Nat.lt_irrefl _),
+      fun _ _ live => ⟨live, id, id, Nat.le_refl _, fun on => ⟨hold.trans on, Nat.le_refl _⟩, rfl⟩⟩,
+    fun _ => ⟨rfl, rfl, rfl⟩⟩
 
 /-- The acknowledgment of our SYN takes the window it offers. -/
 theorem ack_of_syn_timer {row next : conn.Conn B E} {seq : U32} {offered : U64} {ack : U64}
@@ -85,12 +81,125 @@ theorem ack_of_syn_timer {row next : conn.Conn B E} {seq : U32} {offered : U64} 
     exact ⟨by timer_runs, rfl, rfl, rfl, rfl, rfl, fun received => absurd received other⟩
 
 /-- The steps between the entry into recovery and `after_ack` leave the timer. -/
-theorem TimerRuns.of_tail {row later : conn.Conn B E} (tail : TailStep row later) : TimerRuns later row := by
+private theorem tail_runs {row later : conn.Conn B E} (tail : TailStep row later)
+    (since : later.retrans.una_since = row.retrans.una_since ∨ later.retrans.una_since = row.now) :
+    TimerRuns later row := by
   obtain ⟨writes, timer⟩ := tail
   have same := congrArg timerView writes
   exact ⟨(congrArg TimerView.now same :), (congrArg TimerView.stamps same :), (congrArg TimerView.max same :),
-    (congrArg (·.una.val) same :).ge, (congrArg TimerView.handoff same :).symm.trans,
-    fun _ => .inr ⟨timer, (congrArg TimerView.due same :)⟩⟩
+    (congrArg TimerView.iss same :), (congrArg (·.una.val) same :).ge, (congrArg TimerView.handoff same :).symm.trans,
+    fun _ => .inr ⟨timer, (congrArg TimerView.due same :)⟩, since⟩
+
+/-- What the steps from the window to the idle timer do to the waits: with nothing in flight the time of SND.UNA moves
+only as the window closes, and the origin of a retry only while the window is or was closed. -/
+private structure TailWaits (entered later : conn.Conn B E) : Prop where
+  since : later.retrans.una_since = entered.retrans.una_since ∨ later.retrans.una_since = entered.now
+  owes : entered.owes = true → later.owes = true
+  persist : later.timers.persist.val ≤ entered.timers.persist.val
+  una_since : entered.send.una = entered.send.max → later.retrans.una_since = entered.retrans.una_since ∨
+    (entered.send.window ≠ 0#u64 ∧ later.send.window = 0#u64)
+  retry_since : later.retrans.retry_since = entered.retrans.retry_since ∨ entered.send.window = 0#u64 ∨
+    later.send.window = 0#u64
+
+private theorem zwp_acked_writes {row next : conn.Conn B E} (run : alive.Conn.zwp_acked iR iM eR eM row = ok next) :
+    next.owes = row.owes ∧ next.timers = row.timers ∧ next.send = row.send ∧ next.now = row.now ∧
+      (next.retrans.una_since = row.retrans.una_since ∨
+        (next.retrans.una_since = row.now ∧ row.send.max ≠ row.send.una)) := by
+  cases (zwp_acked_effect iR iM eR eM row next).mp run with
+  | beforeSyn _ refresh =>
+    obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
+    obtain rfl := Library.ok_inj (refresh.symm.trans shaped)
+    exact ⟨rfl, rfl, rfl, rfl, .inl rfl⟩
+  | afterSyn _ refresh =>
+    obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
+    obtain rfl := Library.ok_inj (refresh.symm.trans shaped)
+    refine ⟨rfl, rfl, rfl, rfl, ?_⟩
+    by_cases flight : (row.incarnation.send.max != row.incarnation.send.una) = true
+    · exact .inr ⟨ite_eq_left flight, bne_iff_ne.mp flight⟩
+    · exact .inl (ite_eq_right flight)
+
+private theorem window_waits {before entered windowed : conn.Conn B E} {seg : arrive.Seg} {ack offered : U64}
+    (window : AcceptAckWindow iR iM eR eM before entered seg ack offered windowed) : TailWaits entered windowed := by
+  cases window with
+  | keep => exact ⟨.inl rfl, id, Nat.le_refl _, fun _ => .inl rfl, .inl rfl⟩
+  | take _ _ _ take =>
+    obtain @⟨taken, window, rfl⟩ := (take_window_effect iR iM eR eM _ _ _ _ _ _).mp take
+    have recorded {next : conn.Conn B E} {position : U64}
+        (run : arrive.Conn.record_window iR iM eR eM (acceptAckRxWindow entered seg.window) position ack offered =
+          ok next) : (entered.owes = true → next.owes = true) ∧ next.timers = entered.timers ∧
+        next.retrans = entered.retrans ∧ next.now = entered.now ∧ next.send.una = entered.send.una ∧
+        next.send.max = entered.send.max := by
+      rw [record_window_eq] at run
+      obtain rfl := Library.ok_inj run
+      unfold recordWindow
+      split
+      · exact ⟨fun owes => by dsimp only; split_ifs <;> first | rfl | exact owes, rfl, rfl, rfl, rfl, rfl⟩
+      · exact ⟨id, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨owes, timers, now, idle, since, retry⟩ : (entered.owes = true → taken.owes = true) ∧
+        taken.timers = entered.timers ∧ taken.now = entered.now ∧
+        (taken.send.max = taken.send.una ↔ entered.send.max = entered.send.una) ∧
+        (taken.retrans.una_since = entered.retrans.una_since ∨
+          (taken.retrans.una_since = entered.now ∧ entered.send.max ≠ entered.send.una)) ∧
+        (taken.retrans.retry_since = entered.retrans.retry_since ∨ taken.send.window = 0#u64) := by
+      cases window with
+      | matched record | shrunk_nonzero record =>
+        obtain ⟨owes, timers, retrans, now, una, max⟩ := recorded record
+        exact ⟨owes, timers, now, by rw [una, max],
+          .inl (congrArg (·.una_since) retrans), .inl (congrArg (·.retry_since) retrans)⟩
+      | @shrunk_zero middle _ _ record _ _ _ zwp =>
+        obtain ⟨owes, timers, retrans, now, una, max⟩ := recorded record
+        obtain ⟨owes', timers', send', now', since⟩ := zwp_acked_writes zwp
+        change _ ∨ (_ = middle.now ∧ middle.send.max ≠ middle.send.una) at since
+        rw [una, max, now] at since
+        refine ⟨fun on => owes'.trans (owes on), timers'.trans timers, now'.trans now, ?_,
+          since.imp_left (·.trans (congrArg (·.una_since) retrans)), .inr (congrArg (·.window) send')⟩
+        rw [send']
+        change middle.send.max = middle.send.una ↔ _
+        rw [una, max]
+    have waited := (TcpLayerTopInv.TimersWaited.of_waited (closedSince (acceptAckRxWindow entered seg.window) taken))
+    have persist := waited.persist.le.trans_eq (congrArg (·.persist.val) timers)
+    have moves : (waitedRow (closedSince (acceptAckRxWindow entered seg.window) taken)).retrans.una_since =
+          taken.retrans.una_since ∨
+        ((waitedRow (closedSince (acceptAckRxWindow entered seg.window) taken)).retrans.una_since = taken.now ∧
+          entered.send.window ≠ 0#u64 ∧ taken.send.window = 0#u64) := by
+      by_cases closed : (acceptAckRxWindow entered seg.window).incarnation.send.window ≠ 0#u64 ∧
+          taken.incarnation.send.window = 0#u64 ∧ taken.incarnation.send.max = taken.incarnation.send.una
+      · exact .inr ⟨ite_eq_left closed, closed.1, closed.2.1⟩
+      · exact .inl (ite_eq_right closed)
+    refine ⟨?_, owes, persist, fun rest => ?_, retry.imp_right .inr⟩
+    · exact moves.elim (fun same => since.imp same.trans fun moved => same.trans moved.1) fun moved => .inr (moved.1.trans now)
+    · exact moves.imp (·.trans (since.resolve_right fun flight => flight.2 rest.symm)) (·.2)
+
+private theorem tail_waits {before entered windowed probed last : conn.Conn B E} {seg : arrive.Seg} {ack offered : U64}
+    (window : AcceptAckWindow iR iM eR eM before entered seg ack offered windowed)
+    (probe : AcceptAckZwp iR iM eR eM entered (resendIntoClosed windowed) probed)
+    (idle : AcceptAckIdle iR iM eR eM probed last) : TailWaits entered last := by
+  have early := (TailStep.of_window window).1
+  have now : windowed.now = entered.now := congrArg (·.now) early
+  have una : windowed.send.una = entered.send.una := congrArg (·.send.una) early
+  have max : windowed.send.max = entered.send.max := congrArg (·.send.max) early
+  have first := window_waits window
+  have second : TailWaits entered probed := by
+    cases probe with
+    | keep => exact ⟨first.since, first.owes, first.persist, first.una_since, first.retry_since⟩
+    | acked zero zwp =>
+      obtain ⟨owes, timers, send, -, since⟩ := zwp_acked_writes zwp
+      change probed.send = windowed.send at send
+      change probed.retrans.una_since = windowed.retrans.una_since ∨
+        (probed.retrans.una_since = windowed.now ∧ windowed.send.max ≠ windowed.send.una) at since
+      rw [now, una, max] at since
+      refine ⟨since.elim (fun same => first.since.imp same.trans same.trans) (.inr ·.1), owes.trans ∘ first.owes,
+        (congrArg (·.persist.val) timers).trans_le first.persist, fun rest => ?_, .inr ?_⟩
+      · rw [since.resolve_right fun flight => flight.2 rest.symm, send]
+        exact first.una_since rest
+      · rw [send]
+        exact zero
+  cases idle with
+  | off => exact second
+  | on _ arm =>
+    rw [arm_idle_eq] at arm
+    obtain rfl := Library.ok_inj arm
+    exact ⟨second.since, second.owes, second.persist, second.una_since, second.retry_since⟩
 
 /-- With nothing new acknowledged, the window step leaves the resend, and starts the count of timeouts anew only when
 the window was closed. -/
@@ -206,34 +315,40 @@ private theorem rewound_tail {before entered windowed probed last : conn.Conn B 
     exact Nat.pos_of_ne_zero fun zero => empty (UScalar.eq_of_val_eq zero)
 
 private theorem arm_fin_wait_2_timer {row next : conn.Conn B E}
-    (run : alive.Conn.arm_fin_wait_2 iR iM eR eM row = ok next) : TimerStep next row := by
+    (run : alive.Conn.arm_fin_wait_2 iR iM eR eM row = ok next) : TimerKept next row := by
   rw [arm_fin_wait_2_eq] at run
   obtain rfl := Library.ok_inj run
   unfold armedFinWait2
   split <;> timer_row
 
+/-- An acknowledgment that goes no further has closed the row. -/
 theorem after_ack_timer {row next : conn.Conn B E} {step : arrive.Step}
-    (run : arrive.Conn.after_ack iR iM eR eM row = ok (step, next)) : TimerStep next row := by
+    (run : arrive.Conn.after_ack iR iM eR eM row = ok (step, next)) :
+    TimerKept next row ∧ (step = .Go ∨ next.state = .Closed) := by
+  have open_ (state : row.state = .FinWait1) : Live .FinWait2 → Live row.state :=
+    fun _ => state ▸ ⟨nofun, nofun, nofun⟩
   cases (after_ack_effect iR iM eR eM row _).mp run with
-  | unchanged => timer_row
-  | fin_wait_1_idle_on _ _ arm _ idle =>
+  | unchanged => exact ⟨by timer_row, .inl rfl⟩
+  | fin_wait_1_idle_on _ state arm _ idle =>
+    have kept := (arm_idle_timer idle).trans (arm_fin_wait_2_timer arm)
+    exact ⟨.of_state (state := .FinWait2) (open_ state) kept, .inl rfl⟩
+  | fin_wait_1_idle_off _ state arm _ =>
     have kept := arm_fin_wait_2_timer arm
-    exact (arm_idle_timer idle).trans kept
-  | fin_wait_1_idle_off _ _ arm _ =>
-    have kept := arm_fin_wait_2_timer arm
-    exact kept
-  | closing _ _ enter => exact enter_time_wait_timer enter
+    exact ⟨.of_state (state := .FinWait2) (open_ state) kept, .inl rfl⟩
+  | closing _ _ enter => exact ⟨enter_time_wait_timer enter, .inl rfl⟩
   | last_ack _ _ close =>
     have kept := close_row_timer close
-    exact kept
+    rw [close_row_eq] at close
+    obtain rfl := Library.ok_inj close
+    exact ⟨kept, .inr rfl⟩
 
 private theorem ingest_sack_timer {row next : conn.Conn B E}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {len : U8} {inspect learned : Bool} {newUna : U64}
     (run : arrive.Conn.ingest_sack_blocks iR iM eR eM row sack len inspect newUna = ok (learned, next)) :
-    TimerStep next row := by
+    TimerKept next row := by
   cases (ingest_sack_blocks_effect iR iM eR eM row sack len inspect newUna _).mp run with
   | @run blocks covered _ _ _ refresh =>
-    have shaped : TimerStep (ingestSackPreRefresh row blocks covered) row := by
+    have shaped : TimerKept (ingestSackPreRefresh row blocks covered) row := by
       unfold ingestSackPreRefresh
       split
       · unfold epRoundCheck
@@ -243,24 +358,31 @@ private theorem ingest_sack_timer {row next : conn.Conn B E}
     exact (refresh_cold_mask_timer refresh).trans shaped
 
 private theorem handle_ece_timer {row next : conn.Conn B E}
-    (run : arrive.Conn.handle_ece iR iM eR eM row = ok next) : TimerStep next row := by
+    (run : arrive.Conn.handle_ece iR iM eR eM row = ok next) : TimerKept next row := by
   cases (handle_ece_effect iR iM eR eM row next).mp run with
   | guarded => timer_row
   | minCwnd _ _ _ _ _ _ timer _ refresh =>
     have kept := refresh_cold_mask_timer refresh
+    refine kept.trans ?_
     cases timer with
-    | keep => exact kept
-    | rearm _ set =>
-      have armed := set_retransmit_timer set (Nat.le_refl _)
-      exact kept.trans armed
+    | keep =>
+      exact ⟨⟨by timer_runs, fun _ => id, fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live =>
+        ⟨live, id, id, Nat.le_refl _, fun _ => ⟨rfl, Nat.le_refl _⟩, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
+    | rearm due set =>
+      rw [conn.Conn.set_retransmit_eq] at set
+      obtain rfl := Library.ok_inj set
+      exact ⟨⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inl (Nat.le_refl _), .inl rfl⟩, fun _ => id,
+        fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live => ⟨live, id, id, Nat.le_refl _,
+          fun on => ⟨rfl, (due.resolve_left fun free => absurd (free.2.symm.trans on) nofun).le⟩, rfl⟩⟩,
+        fun _ => ⟨rfl, rfl, rfl⟩⟩
   | aboveMss _ _ _ _ _ _ _ refresh =>
     have kept := refresh_cold_mask_timer refresh
     exact kept
 
 private theorem enter_sack_recovery_timer {row next : conn.Conn B E} {eceBlock advancing newSack : Bool}
     (run : arrive.Conn.enter_sack_recovery iR iM eR eM row eceBlock advancing newSack = ok next) :
-    TimerStep next row := by
-  have counted {out : conn.Conn B E} (step : EnterSackDupStep iR iM eR eM row newSack out) : TimerStep out row := by
+    TimerKept next row := by
+  have counted {out : conn.Conn B E} (step : EnterSackDupStep iR iM eR eM row newSack out) : TimerKept out row := by
     obtain ⟨_, _, rfl⟩ := step.exists_shape
     timer_row
   cases (enter_sack_recovery_effect iR iM eR eM row eceBlock advancing newSack next).mp run with
@@ -275,100 +397,115 @@ private theorem enter_sack_recovery_timer {row next : conn.Conn B E} {eceBlock a
     obtain rfl := Library.ok_inj budget
     refine (refresh_cold_mask_timer refresh).trans (.trans ?_ (counted dup))
     cases eceBlock <;>
-      exact ⟨by timer_runs, fun _ old => ⟨old.1, old.2.1, (counted dup).una, fun _ _ => .inl rfl⟩⟩
+      exact ⟨⟨by timer_runs, fun _ old => ⟨old.1, old.2.1, (counted dup).una, fun _ _ => .inl rfl⟩,
+        fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live => ⟨live, id, id, Nat.le_refl _,
+          fun on => ⟨(enterSackEcnState_hold _ _).trans on, Nat.le_refl _⟩, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
 
-/-- `accept_ack` is a step of the receive path, and takes SND.UNA to an acknowledgment of new data. -/
+/-- `accept_ack` takes SND.UNA to an acknowledgment of new data; one that goes no further has closed the row. -/
 theorem accept_ack_timer {row next : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {len : U8} {ack : U64} {out : arrive.Step}
     (run : arrive.Conn.accept_ack iR iM eR eM row seg sack len ack = ok (out, next)) :
-    TimerStep next row ∧ (row.state ≠ .TimeWait → row.send.una.val < ack.val → ack.val ≤ row.send.max.val →
-      row.send.una.val < next.send.una.val) := by
+    TimerAcked next row ∧ (row.state ≠ .TimeWait → row.send.una.val < ack.val → ack.val ≤ row.send.max.val →
+      row.send.una.val < next.send.una.val) ∧ (out = .Go ∨ next.state = .Closed) := by
   cases (accept_ack_effect iR iM eR eM row seg sack len ack _).mp run with
-  | time_wait _ waits => exact ⟨by timer_row, fun live => absurd waits live⟩
+  | time_wait _ waits =>
+    exact ⟨TimerView.Kept.toAcked (show TimerKept _ row by timer_row), fun live => absurd waits live, .inl rfl⟩
   | @active _ _ eceBlock sackRow eceRow ackRow recoveryRow windowRow zwpRow idleRow _ _ _
       sackStep eceStep ackStep recoveryStep windowStep zwpStep idleStep after =>
-    have sackKept : TimerStep sackRow row := by
+    have sackKept : TimerKept sackRow row := by
       cases sackStep with
       | ingest _ _ ingest =>
         have kept := ingest_sack_timer ingest
         exact kept
       | skip => timer_row
-    have eceKept : TimerStep eceRow sackRow := by
+    have eceKept : TimerKept eceRow sackRow := by
       cases eceStep with
       | ece _ _ mark => exact handle_ece_timer mark
       | plain => timer_row
-    have recoveryKept : TimerStep recoveryRow ackRow := by
+    have recoveryKept : TimerKept recoveryRow ackRow := by
       cases recoveryStep with
       | enter _ _ _ _ enter => exact enter_sack_recovery_timer enter
       | keep => timer_row
-    have tail : TimerRuns idleRow recoveryRow := .of_tail (.of_steps windowStep zwpStep idleStep)
-    have first : TimerStep eceRow row := eceKept.trans sackKept
-    have last := after_ack_timer after
+    have waits := tail_waits windowStep zwpStep idleStep
+    have steps := TailStep.of_steps windowStep zwpStep idleStep
+    have tail : TimerRuns idleRow recoveryRow := tail_runs steps waits.since
+    have first : TimerKept eceRow row := eceKept.trans sackKept
+    obtain ⟨last, goes⟩ := after_ack_timer after
     have unaFirst := first.una
     have unaRest := ((last.toRuns.trans tail).trans recoveryKept.toRuns).una
     have max := congrArg UScalar.val first.max
-    have still (kept : TimerStep ackRow eceRow)
+    have still (kept : TimerKept ackRow eceRow)
         (still : ack.val ≤ eceRow.send.una.val ∨ eceRow.send.max.val < ack.val) :
-        TimerStep next row ∧ (row.state ≠ .TimeWait → row.send.una.val < ack.val → ack.val ≤ row.send.max.val →
-          row.send.una.val < next.send.una.val) := by
+        TimerAcked next row ∧ (row.state ≠ .TimeWait → row.send.una.val < ack.val → ack.val ≤ row.send.max.val →
+          row.send.una.val < next.send.una.val) ∧ (out = .Go ∨ next.state = .Closed) := by
       have entered := recoveryKept.trans (kept.trans first)
       have rest := congrArg UScalar.val (recoveryKept.trans kept).max
-      have whole : TimerStep idleRow row := by
-        refine ⟨tail.trans entered.toRuns, fun same old => rewound_tail windowStep zwpStep idleStep
-          (still.imp_right rest.trans_lt) (entered.back ?_ old)⟩
-        have := entered.una
-        have := tail.una
-        exact UScalar.eq_of_val_eq (by have := congrArg UScalar.val same; omega)
-      refine ⟨last.trans whole, fun _ new inside => new.trans_le (.trans ?_
-        ((last.toRuns.trans tail).trans (recoveryKept.trans kept).toRuns).una)⟩
+      have same := congrArg timerView steps.1
+      have window : TimerAcked idleRow recoveryRow := by
+        refine ⟨⟨tail, fun _ => rewound_tail windowStep zwpStep idleStep (still.imp_right rest.trans_lt),
+          fun moved => absurd (congrArg (·.una.val) same) moved.ne', fun _ _ live => ?_⟩, fun _ _ idle => ⟨fun shut =>
+            (waits.una_since idle).resolve_right fun closes => closes.1 (shut.mp closes.2), fun before after =>
+            waits.retry_since.resolve_right (not_or.mpr ⟨before, after⟩)⟩⟩
+        exact ⟨(congrArg TimerView.live same).mp live, (congrArg TimerView.waits same).mp, waits.owes, waits.persist,
+          fun on => ⟨(congrArg TimerView.hold same).trans on, (congrArg UScalar.val steps.2).ge⟩, (congrArg TimerView.rto same :)⟩
+      refine ⟨last.acked (window.after entered), fun _ new inside => new.trans_le (.trans ?_
+        ((last.toRuns.trans tail).trans (recoveryKept.trans kept).toRuns).una), goes⟩
       exact still.resolve_right fun past => absurd (max ▸ inside) past.not_ge
     cases ackStep with
     | @advance advanced new _ advance =>
       obtain ⟨kept, una⟩ := advance_una_inner_timer advance new
-      have held : TimerStep (startEceHold sackRow.incarnation.ecn eceBlock advanced) advanced := by
+      have held : TimerRuns (startEceHold sackRow.incarnation.ecn eceBlock advanced) advanced := by
         unfold startEceHold eceHoldTimers
         split
-        · exact ⟨⟨rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inl (le_holdEndFrom _ _)⟩, fun _ => id⟩
-        · timer_row
+        · exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inl (le_holdEndFrom _ _), .inl rfl⟩
+        · timer_runs
       have una := congrArg UScalar.val una
-      have heldUna := held.una
       have new : eceRow.send.una.val < ack.val := new
-      have moved : row.send.una.val < next.send.una.val := by
-        change row.send.una.val ≤ eceRow.send.una.val at unaFirst
-        change (startEceHold sackRow.incarnation.ecn eceBlock advanced).send.una.val ≤ next.send.una.val at unaRest
-        change advanced.send.una.val ≤ (startEceHold sackRow.incarnation.ecn eceBlock advanced).send.una.val at heldUna
-        omega
-      exact ⟨.of_moved (last.toRuns.trans (tail.trans (recoveryKept.trans (held.trans (kept.trans first))).toRuns))
-        moved, fun _ _ _ => moved⟩
+      have rest := (last.toRuns.trans (tail.trans recoveryKept.toRuns)).trans held
+      have since := kept.moved (new.trans_eq una.symm)
+      have now := first.now
+      have moved : row.send.una.val < next.send.una.val := unaFirst.trans_lt (new.trans_le (una.symm.trans_le rest.una))
+      refine ⟨TimerView.Kept.toAcked (.of_moved (rest.trans (kept.toRuns.trans first.toRuns)) moved ?_),
+        fun _ _ _ => moved, goes⟩
+      exact rest.since.elim (fun same => same.trans (since.trans now)) fun at_ => at_.trans (kept.now.trans now)
     | duplicate at_ _ _ _ _ duplicate => exact still (duplicate_timer duplicate) (.inl (congrArg UScalar.val at_).le)
     | keep not_ => exact still (by timer_row) not_
 
+/-- The processing of an acknowledgment; one that goes no further takes no window, or has closed the row. -/
 theorem arrive_ack_with_timer {row next : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {len : U8} {out : arrive.Step}
-    (run : arrive.Conn.arrive_ack_with iR iM eR eM row seg sack len = ok (out, next)) : TimerStep next row := by
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM row seg sack len = ok (out, next)) :
+    TimerAcked next row ∧ (out = .Go ∨ TimerStep next row) := by
+  have dropped {next : conn.Conn B E} (kept : TimerKept next row) :
+      TimerAcked next row ∧ (out = .Go ∨ TimerStep next row) := ⟨kept.toAcked, .inr kept.toStep⟩
   cases (arrive_ack_with_effect iR iM eR eM row seg sack len _).mp run with
   | drop =>
     rw [dropBadAckRow_frame]
-    timer_row
-  | reset => timer_row
+    exact dropped (by timer_row)
+  | reset => exact dropped (by timer_row)
   | @accept _ opened _ _ inside _ opening accept =>
-    obtain ⟨kept, moves⟩ := accept_ack_timer accept
+    obtain ⟨kept, moves, goes⟩ := accept_ack_timer accept
+    have stops (whole : TimerAcked next row) : TimerAcked next row ∧ (out = .Go ∨ TimerStep next row) :=
+      ⟨whole, goes.imp_right fun closed => ⟨whole, fun _ _ live => absurd closed live.1⟩⟩
     cases opening with
-    | kept => exact kept
+    | kept => exact stops kept
     | ackOfSyn due _ syn =>
       obtain ⟨runs, iss, sndNxt, una, max, rxt, live⟩ := ack_of_syn_timer syn
       obtain ⟨received | unacked, new⟩ := due
-      · refine .of_moved (kept.toRuns.trans runs) ?_
-        have moved := moves (live received) (una ▸ new) (max ▸ inside.high)
+      · have moved := moves (live received) (una ▸ new) (max ▸ inside.high)
         have una := congrArg UScalar.val una
-        exact una.symm.trans_lt moved
-      · refine kept.trans ⟨runs, fun _ old => ⟨sndNxt.trans (old.1.trans una.symm), ?_, ?_, fun past => ?_⟩⟩
-        · change opened.send.una.val < opened.send.max.val
-          rw [una, max]
-          exact old.2.1
-        · change opened.send_cold.rxt.val ≤ opened.send.una.val
-          rw [rxt, una]
-          exact old.2.2.1
-        · exact absurd (una.trans (unacked.trans iss.symm)) past
+        exact stops (TimerView.Kept.toAcked (.of_moved (kept.toRuns.trans runs) (una.symm.trans_lt moved)
+          ((kept.moved moved).trans runs.now)))
+      · have before : opened.send.una = opened.send.iss := una.trans (unacked.trans iss.symm)
+        have back : (timerView row).Rewound → (timerView opened).Rewound := fun old =>
+          ⟨sndNxt.trans (old.1.trans una.symm),
+            (congrArg UScalar.val una).trans_lt (old.2.1.trans_eq (congrArg UScalar.val max).symm),
+            (congrArg UScalar.val rxt).trans_le (old.2.2.1.trans_eq (congrArg UScalar.val una).symm),
+            fun past => absurd before past⟩
+        have not_ {P : Prop} (past : row.send.iss.val < row.send.una.val) : P :=
+          absurd (congrArg UScalar.val unacked).symm past.ne
+        exact stops ⟨⟨kept.toRuns.trans runs, fun same old => kept.back (same.trans una.symm) (back old),
+          fun moved => (kept.moved ((congrArg UScalar.val una).trans_lt moved)).trans runs.now, fun _ past => not_ past⟩,
+          fun _ past => not_ past⟩
 
 end TcpEffect

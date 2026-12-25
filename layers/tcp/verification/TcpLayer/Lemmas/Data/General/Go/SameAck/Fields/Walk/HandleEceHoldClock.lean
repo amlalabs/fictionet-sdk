@@ -153,7 +153,7 @@ theorem duplicate_ecn {x d : conn.Conn B E} {window : U16} {ece newSack : Bool}
       (x.agreed.ecn = .On → d.ecn.cwr_owed = true ∧ d.ecn.reduced_until = x.send.max) ∧
       (x.agreed.ecn = .Off → d.ecn = x.ecn)) := by
   have frame : d.timers.retransmit = x.timers.retransmit ∧ d.agreed = x.agreed := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, rfl⟩ :=
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, -, rfl⟩ :=
       TcpEffect.duplicate_writes iR iM eR eM h
     exact ⟨rfl, rfl⟩
   rcases TcpLayerTopCloseArriveCcSpec.duplicate_cases hmss h with ⟨heard, last, starts⟩ | ⟨other, keeps⟩
