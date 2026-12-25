@@ -1,4 +1,7 @@
+import StackProofs.Top.Accept.CauseStand
+import StackProofs.Top.Accept.IpHeldStep
 import StackProofs.Top.Accept.SizesHeld
+import StackProofs.Top.Accept.StaleHeld
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.UdpNamesStart
 import StackProofs.Top.Accept.UdpUnboundIdleHeld
@@ -17,8 +20,9 @@ import StackProofs.Top.Accept.TcpStand
 `Stood o s n state m g r` is all that the clauses proved for one call read of the state before it, one
 field a group: the state is reached at the model `m`, with the records `r` and the ledger `g` true of it
 (`StandsWith`); the settings (`SettingsStand`); where the record of Link started (`StartsWithTicks`); the
-clock and the dials of TCP (`TcpStand`); what was asked of Link (`LinkStand`); and what the answers of a poll
-need (`MessagesStand`).
+clock and the dials of TCP (`TcpStand`); what was asked of Link (`LinkStand`); what the answers of a poll
+need (`MessagesStand`); what a long frame can be of (`CauseStand`); that no datagram whose permission was
+withdrawn may go (`StaleHeld`); that IP has only addresses the interface shows (`HeldIn`).
 
 `Stands` is the same with the device and the model under an exists: it has the type `CallReplays` asks,
 since a program trace names no device between two calls.
@@ -52,6 +56,9 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   tcpDue : TcpDueKept state
   link : LinkStand state m
   messages : MessagesStand state m g
+  cause : CauseStand g r
+  stale : StaleHeld state m g.stale
+  ipHeld : HeldIn state.ifaceState.stack.ip (heldBy state.ifaceState.cx.addressing)
 
 /-- The medium of the native Link is the one of the settings. -/
 theorem Stood.medium {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
@@ -81,7 +88,8 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
     starts := { stood.starts with }
     tcpDue := ⟨stood.tcpDue.covers, stood.tcpDue.behind⟩
     link := { stood.link with }
-    messages := stood.messages.on driver device }
+    messages := stood.messages.on driver device
+    stale := ⟨stood.stale.owns, stood.stale.never⟩ }
 
 /-- And back to the device type of the profile. -/
 theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : device.Device D}
@@ -102,7 +110,8 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
     starts := { stood.starts with }
     tcpDue := ⟨stood.tcpDue.covers, stood.tcpDue.behind⟩
     link := { stood.link with }
-    messages := stood.messages.back device }
+    messages := stood.messages.back device
+    stale := ⟨stood.stale.owns, stood.stale.never⟩ }
 
 /-- One call from a state that stands, with the step of the model its code made, the step of the run and
 the items of what UDP logged in it. -/

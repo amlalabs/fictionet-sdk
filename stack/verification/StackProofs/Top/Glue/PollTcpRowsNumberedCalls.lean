@@ -44,8 +44,10 @@ theorem TcpEntriesCounted.named (counted : TcpEntriesCounted tcp ts) {handle : s
 
 theorem TcpEntriesCounted.in_use (counted : TcpEntriesCounted tcp ts) {handle : sockets.TcpHandle}
     (tag : handle.tag ≠ 0#u64) {slot : Usize} (row : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok slot)) :
-    TcpEntryInUse tcp ts slot := fun _ read _ here isFree => by
-  cases (counted.named tag row read here).symm.trans isFree
+    TcpEntryInUse tcp ts slot := fun _ read => by
+  obtain ⟨_, e, read', _, here, _⟩ := tcpSockets_row_of_ok_iff.1 row
+  cases Library.ok_inj (read'.symm.trans read)
+  exact ⟨e, here, by rw [counted.named tag row read here]; exact nofun⟩
 
 variable (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
@@ -62,7 +64,7 @@ private theorem names_given {t last : TE} (names : StackEffect.NamesGiven tcp t 
       numbered.2.write tcpEntries (HoldersKept.refl _).heldBut lent rfl fun e here inUse => .inl ⟨e, here, inUse, rfl⟩⟩
     obtain ⟨es, _, read, lent', _⟩ := tcpEntries t
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (lent'.symm.trans lent)
-    exact numbered.1 _ read i e row here isFree slot
+    exact numbered.1.entry read here isFree slot
   | @named t _ _ _ i old _ lent there wasFree names never _ ih =>
     refine ih ⟨numbered.1.write tcpEntries (HoldersKept.refl _).numbers lent rfl fun e here isFree => ?_,
       numbered.2.write tcpEntries (HoldersKept.refl _).heldBut lent rfl fun e here _ => .inr fun row slot => ?_⟩
@@ -72,7 +74,7 @@ private theorem names_given {t last : TE} (names : StackEffect.NamesGiven tcp t 
     · cases here
       obtain ⟨es, _, read, lent', _⟩ := tcpEntries t
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (lent'.symm.trans lent)
-      have zero := numbered.1 _ read i old row there wasFree slot
+      have zero := numbered.1.entry read there wasFree slot
       rw [never]
       exact ⟨zero, nofun, (unopened i row slot zero).owned⟩
 

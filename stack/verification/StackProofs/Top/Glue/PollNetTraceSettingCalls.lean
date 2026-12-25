@@ -145,11 +145,11 @@ theorem PublicCall.SettingOf.tcpLog (named : call.SettingOf m a seen) : a.tcpLog
     · exact same
   | _ => first | exact named.elim | (obtain ⟨rfl, _⟩ := named; rfl)
 
-/-- What UDP logs in it reads as what crossed UDP's sides. All but a slow sync log nothing there. -/
-theorem PublicCall.SettingOf.udpCrossed (named : call.SettingOf m a seen) :
-    ∃ crossed, PublicUdpCrossing m.udp.log.sends (PublicObservation.udps seen) crossed := by
-  have none_ (nothing : PublicObservation.udps seen = []) :
-      ∃ crossed, PublicUdpCrossing m.udp.log.sends (PublicObservation.udps seen) crossed := ⟨[], by rw [nothing]; exact .nil⟩
+/-- UDP took no datagram in it, and nothing passed its sides. All but a slow sync log nothing there. -/
+theorem PublicCall.SettingOf.udpSilent (named : call.SettingOf m a seen) :
+    UdpSilentLog (PublicObservation.udps seen) := by
+  have none_ (nothing : PublicObservation.udps seen = []) : UdpSilentLog (PublicObservation.udps seen) := by
+    rw [nothing]; exact ⟨rfl, rfl, fun _ => .nil⟩
   cases call with
   | setHardwareAddr => exact none_ (by rcases named with ⟨_, _, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl)
   | learnNeighbour4 =>
@@ -162,7 +162,7 @@ theorem PublicCall.SettingOf.udpCrossed (named : call.SettingOf m a seen) :
   | syncSockets =>
     rcases named with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, _, silent⟩
     · exact none_ rfl
-    · exact ⟨[], silent.crossed _⟩
+    · exact silent
   | _ => first
     | exact named.elim
     | (obtain ⟨_, rfl⟩ := named

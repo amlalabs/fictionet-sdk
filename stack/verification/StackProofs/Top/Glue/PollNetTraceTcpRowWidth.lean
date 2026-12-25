@@ -50,13 +50,17 @@ omit entriesLaw
 
 variable {p : PublicProfile} {initial final : p.State}
 
+/-- No public call changes the number of entries. -/
+theorem PublicCall.tcpEntriesSized (call : PublicCall p initial final) {size : Nat}
+    (sized : TcpEntriesSized p.tcp size initial.sockets.tcp) : TcpEntriesSized p.tcp size final.sockets.tcp :=
+  (tcpEntriesSized_frame p.storage.tcpEntries size).step (tcpEntriesSized_set p.storage.tcpEntries size)
+    call.socket_step sized
+
 theorem PublicTrace.tcpEntriesSized (calls : PublicTrace p initial final) {size : Nat}
     (sized : TcpEntriesSized p.tcp size initial.sockets.tcp) : TcpEntriesSized p.tcp size final.sockets.tcp := by
   induction calls with
   | nil => exact sized
-  | cons call _ ih =>
-    exact ih ((tcpEntriesSized_frame p.storage.tcpEntries size).step (tcpEntriesSized_set p.storage.tcpEntries size)
-      call.socket_step sized)
+  | cons call _ ih => exact ih (call.tcpEntriesSized sized)
 
 theorem public_net_tcp_entries_fit (start : PublicNetStart p initial) (calls : PublicTrace p initial final)
     {entries : Slice sockets.TcpEntry}

@@ -3,6 +3,7 @@ import StackProofs.Top.Accept.FinalOpenShows
 import StackProofs.Top.Accept.FinalOpenSettings
 import StackProofs.Top.Accept.FinalOpenWakes
 import StackProofs.Top.Accept.FinalReads
+import StackProofs.Top.Accept.RefusedCause
 import StackProofs.Top.Accept.RunFrames
 import StackProofs.Top.Accept.CarriedRun
 import StackProofs.Top.Accept.AskedRun
@@ -25,12 +26,13 @@ import StackProofs.Top.Accept.CommitsAsked
 import StackProofs.Top.Accept.LinkAsked
 import StackProofs.Top.Accept.LinkGivenRecord
 import StackProofs.Top.Accept.MessagesAnswered
+import StackProofs.Top.Accept.SourcesShown
 
 /-! # The last join: `CallShows` for one call
 
 What came on record in one call of a program is what the program, the device and the clock saw, from
 what stands before the call. Proved fields: `frames`, `carried`, `link`, `ip`, `tcp`, `asked`, `clock`,
-`tcpClock`, `arp`, `messages`; of
+`tcpClock`, `cause`, `arp`, `sources`, `stale`, `messages`; of
 `settings` every field but `learns`; `inForce` (from
 `RecordsHold` after the call); `polled` but for the fields `late` and `now` of `WakesFor`; and `reads`.
 Every other field is an open lemma of a FinalOpen file, so this
@@ -129,10 +131,13 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
     have bound := StackAcceptJoin.asked c.stood.with_.reached c.ran
     rw [← c.stood.with_.holds.medium, ← c.stood.with_.holds.mtu] at bound
     exact bound
-  cause := FinalOpen.cause c
+  cause := refused_cause c.stood.with_ c.stood.sizes c.stood.cause c.ran
   arp := arp_shown c.stood.with_.reached c.saw c.ordered c.there c.stood.medium c.stood.settings.held.limit c.ran items
-  sources := FinalOpen.sources c
-  stale := FinalOpen.stale c
+  sources := by
+    rw [c.stood.settings.held.anyIp, c.ran.shown.addressing_eq]
+    exact sources_shown c.stood.with_.reached c.ordered.valid c.there c.low c.stood.ipHeld c.stood.with_.records.udpLog
+      c.records.udpLog
+  stale := c.stood.stale.not_sent c.stood.with_.reached c.ordered.valid c.saw
   messages := messages_answered c.ordered c.ran fun ip idle whole =>
     c.stood.messages.rested c.stood.with_.reached c.stood.with_.program c.stood.with_.holds c.stood.with_.table.ready
       c.stood.settings.held.given c.stood.with_.names ip idle whole
