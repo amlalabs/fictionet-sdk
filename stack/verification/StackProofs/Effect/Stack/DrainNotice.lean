@@ -408,14 +408,6 @@ theorem unreachable_empty (ip : StackIp R MB) (hop : fictionet_core.addresses.Ad
   simp [hicmp]
   rw [← hicmp]
 
-/-- Dropping the messages owed to a hop keeps IP's IPv6 configuration. -/
-theorem unreachable_six (ip ip' : StackIp R MB) (hop : fictionet_core.addresses.Address)
-    (resolution : U64)
-    (run : Ip.unreachable (StackEffect.stackMem R MB) ip hop resolution = ok ip') :
-    ip'.host.six = ip.host.six := by
-  obtain ⟨_, -, rfl⟩ := IpLayerDropTo.unreachable_ran run
-  rfl
-
 /-- IP's `arrive` of a link notice, as `deliver_link_up_notice` makes it. -/
 theorem deliver_address_eq (ip : StackIp R MB) (now : U64) (r : fictionet_interface_packets.AddressReport) :
     deliver_link_up_notice ip now (.Address r) = (do
