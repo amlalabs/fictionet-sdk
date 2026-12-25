@@ -39,9 +39,7 @@ theorem _root_.LinkLayerState.StateInv.hold_ended {c : _root_.Link.Calls.Config}
       obtain ⟨few, history⟩ := inv.nb_arp_attempts row member pending
       refine ⟨few, fun counted => (history counted).imp_right fun history => history.congr rfl (kept fun same => ?_)⟩
       obtain ⟨last, attempt⟩ := history
-      obtain ⟨entry, found, _⟩ := List.mem_map.mp (List.mem_of_getLast? attempt.last_attempt)
-      obtain ⟨asked, named⟩ := List.mem_filter.mp found
-      exact unasked entry asked (same ▸ (of_decide_eq_true named).1)
+      exact unasked _ attempt.on_record (congrArg bytes4 same)
     case nbArpCounted =>
       refine inv.nb_arp_counted.kept fun host => ?_
       by_cases same : host = address

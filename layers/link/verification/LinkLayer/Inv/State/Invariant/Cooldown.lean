@@ -358,6 +358,15 @@ structure ArpFailureAttemptBody (askedLog : List (_root_.Link.Bytes × Nat))
   sent_le : sent.val ≤ ((arpAttempts askedLog failed4 (bytes4 address)).map Prod.snd).length
   expiry_le : ∀ expiry, (bytes4 address, expiry) ∈ failed4 → expiry ≤ last.val
 
+/-- The last request is on record. -/
+theorem ArpFailureAttemptBody.on_record {askedLog failed4 : List (_root_.Link.Bytes × Nat)} {address : U32} {rowAsked : When}
+    {sent : U8} {last : U64} (attempt : ArpFailureAttemptBody askedLog failed4 address rowAsked sent last) :
+    (bytes4 address, last.val) ∈ askedLog := by
+  obtain ⟨entry, found, time⟩ := List.mem_map.mp (List.mem_of_getLast? attempt.last_attempt)
+  obtain ⟨held, counted⟩ := List.mem_filter.mp found
+  rw [← time, ← (of_decide_eq_true counted).1]
+  exact held
+
 /-- The recorded current-round attempts cover the native counter and end at
 the time stored in the row. An observed previous cooldown predates that attempt. -/
 def ArpFailureAttemptHistory (q : _root_.Link.Calls.State) (row : Neighbour) : Prop :=
