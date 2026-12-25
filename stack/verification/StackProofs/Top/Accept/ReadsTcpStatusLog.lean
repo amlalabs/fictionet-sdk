@@ -103,7 +103,7 @@ theorem tcpStatus_state_is (stands : StandsWith codeOffsets s n before m g r)
     simp only [going, Bool.false_eq_true, ite_false]
     cases is : row.incarnation.state <;> rw [is] at state <;> dsimp only at state
     case Listen =>
-      have here := (TcpTop.open_row_state rel seen.empty seen.at_.rowAt seen.generation closed reads now).2
+      have here := (TcpTop.open_row_state rel stands.table.listens seen.at_.rowAt seen.generation closed reads now).2
       rw [is] at here
       have before_ : pastListen log = false := by
         rw [pastListen_eq, TcpTop.pastListenLog, here.2.1, here.2.2]
@@ -149,7 +149,7 @@ theorem tcpStatus_queued (stands : StandsWith codeOffsets s n before m g r) (has
     have rel := tcpRel_of_reached stands.reached stands.records stands.holds
     refine connectionNow_of_log (TcpTop.open_connectionLog rel seen.at_.rowAt seen.generation open_
       fun cs c log reads now _ _ _ _ _ _ => ?_)
-    obtain ⟨-, -, all⟩ := TcpTop.open_row_reads rel seen.empty seen.at_.rowAt seen.generation open_
+    obtain ⟨-, -, all⟩ := TcpTop.open_row_reads rel stands.table.listens seen.at_.rowAt seen.generation open_
     obtain ⟨c', log', now', said⟩ := all cs reads
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (now.symm.trans now'))
     exact said.queued
