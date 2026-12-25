@@ -31,8 +31,6 @@ structure TcpSeen (p : PublicProfile) (before : p.State) (g : Program) (handle :
   at_ : TcpLiveAt p.tcp before.sockets.tcp handle nm.row entry row
   generation : row.generation = nm.generation
   numbered : nm.generation ≠ 0#u64
-  /-- In LISTEN it has nothing to send. -/
-  empty : TcpEffect.ListenEmpty row
   socket : TcpSocketOf before.sockets g handle entry
   said : TcpLiveStatus (bufLaw p.storage.tcpLayer) before.sockets.tcp entry row status
 
@@ -77,11 +75,9 @@ theorem tcpStatus_seen (stands : StandsWith codeOffsets s n before m g r)
       { place with opened := by rw [opened, same], rowAt := rowAt, owned := held.owned }
     have rel := tcpRel_of_reached stands.reached stands.records stands.holds
     have wf := TcpTop.row_wf_of_rel rel rowAt
-    have empty := stands.table.listens slot row
-      (TcpLayerTopJoin.slotSome_of_read p.storage.tcpLayer stands.reached.tcpLive.count rowAt)
     obtain ⟨status', ran', said⟩ := tcpSockets_status_live p.storage.tcpLayer at_ wf.1
     cases Library.ok_inj (ran.symm.trans ran')
-    exact ⟨entry, row, at_, same, fun zero => held.numbered (congrArg some zero), empty, socket, said⟩
+    exact ⟨entry, row, at_, same, fun zero => held.numbered (congrArg some zero), socket, said⟩
 
 /-- The connection holds the row. -/
 theorem TcpSeen.owns {handle : sockets.TcpHandle} {nm : TcpName} {entry : sockets.TcpEntry} {row : conn.Conn p.B p.G}

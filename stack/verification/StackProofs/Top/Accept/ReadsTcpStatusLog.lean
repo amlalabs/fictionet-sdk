@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.ReadsTcpStatusRow
+import TcpLayer.Top.Calls.IoAnswersCore
 import TcpLayer.Top.Calls.RowStatus
 import TcpLayer.Top.Calls.RowStatusClosed
 
@@ -75,10 +76,9 @@ theorem tcpStatus_canSend (stands : StandsWith codeOffsets s n before m g r) (ha
     have octets := (queued fin open_.2).1
     omega
 
-/-- `pastListen`, with TCP's name for an active OPEN in a log. -/
 private theorem pastListen_eq (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) :
-    pastListen log = ((peerSyn (proj (entries log))).isSome || (entries log).any TcpLayerRowAsLog.activeCall) := by
-  unfold pastListen
+    pastListen log = TcpTop.pastListenLog log := by
+  unfold pastListen TcpTop.pastListenLog
   congr 2
   funext e
   cases e with
@@ -103,14 +103,17 @@ theorem tcpStatus_state_is (stands : StandsWith codeOffsets s n before m g r)
     simp only [going, Bool.false_eq_true, ite_false]
     cases is : row.incarnation.state <;> rw [is] at state <;> dsimp only at state
     case Listen =>
-      have here := (TcpTop.open_row_state rel seen.empty seen.at_.rowAt seen.generation closed reads now).2
+      have here := (TcpTop.open_row_state rel stands.table.listens seen.at_.rowAt seen.generation closed reads now).2
       rw [is] at here
-      have before_ : pastListen log = false := by rw [pastListen_eq, here.2.1, here.2.2]; rfl
+      have before_ : pastListen log = false := by
+        rw [pastListen_eq, TcpTop.pastListenLog, here.2.1, here.2.2]
+        rfl
       simp [state.1, before_, tcpSocketState]
     case SynSent =>
       split at state
       · simp [state, tcpSocketState]
-      · have asked : pastListen log = true := by rw [pastListen_eq, TcpTop.asked_of_active state.2.2, Bool.or_true]
+      · have asked : pastListen log = true := by
+          rw [pastListen_eq, TcpTop.pastListenLog, TcpTop.asked_of_active state.2.2, Bool.or_true]
         simp [state.1, asked, tcpSocketState]
     case SynReceived => simp [state, tcpSocketState]
     all_goals
@@ -146,7 +149,7 @@ theorem tcpStatus_queued (stands : StandsWith codeOffsets s n before m g r) (has
     have rel := tcpRel_of_reached stands.reached stands.records stands.holds
     refine connectionNow_of_log (TcpTop.open_connectionLog rel seen.at_.rowAt seen.generation open_
       fun cs c log reads now _ _ _ _ _ _ => ?_)
-    obtain ⟨-, -, all⟩ := TcpTop.open_row_reads rel seen.empty seen.at_.rowAt seen.generation open_
+    obtain ⟨-, -, all⟩ := TcpTop.open_row_reads rel stands.table.listens seen.at_.rowAt seen.generation open_
     obtain ⟨c', log', now', said⟩ := all cs reads
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (now.symm.trans now'))
     exact said.queued
