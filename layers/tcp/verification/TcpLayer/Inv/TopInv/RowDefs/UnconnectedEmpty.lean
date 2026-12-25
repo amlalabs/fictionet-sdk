@@ -20,7 +20,7 @@ def UnconnectedEmpty (state : conn.State) (queued : Usize) : Prop := ¬ HasFourT
 /-- A state other than CLOSED and LISTEN has a connection. -/
 theorem four_of_live {state : conn.State} (closed : state ≠ .Closed) (listens : state ≠ .Listen) :
     HasFourTuple state := by
-  cases state <;> first | trivial | exact absurd rfl closed | exact absurd rfl listens
+  cases state <;> trivial
 
 namespace UnconnectedEmpty
 
