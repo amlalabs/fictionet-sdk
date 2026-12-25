@@ -57,6 +57,6 @@ theorem held_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List Laye
     rw [Option.map_some, shape]
     rw [shape] at kept
     exact persist_moved H.toRel reads rows notBefore due slot
-      (TcpLayerTopTimersProgress.offer_slot_update mem (laws := laws) read) later synced kept
+      (TcpLayerTopTimersProgress.offer_slot_update mem (laws := laws) read) later (synced.imp_right And.left) kept
 
 end TcpLayerTopRowsInvPlusPrepare

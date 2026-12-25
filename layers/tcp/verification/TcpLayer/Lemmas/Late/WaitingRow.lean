@@ -76,7 +76,7 @@ theorem row_of_wait (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l
     (.inl fun start => nomatch (phase_synchronized_of_established open_).symm.trans start)
   obtain ⟨at_, row, inc₀, active, rfl, four, tcb₀, proto, scale, sends, closes⟩ :=
     row_same_events rel reads₀ rows reads named member live tcb first took
-  obtain ⟨front₁, front₂, tail, log₁, log₂, one, along⟩ :=
+  obtain ⟨front₁, front₂, tail, log₁, log₂, one, -, along⟩ :=
     log_alike_of_row rel reads₀ rows reads named member live tcb active rfl tcb₀ proto scale
   rw [log₁, log₂, SendStream.sendStream_append, SendStream.sendStream_append] at sends
   have text (n : Nat) : queued inc₀.agreed (front₁ ++ tail.take n) = queued inc.agreed (front₂ ++ tail.take n) := by

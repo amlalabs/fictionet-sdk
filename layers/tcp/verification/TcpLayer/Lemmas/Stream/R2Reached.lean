@@ -42,7 +42,7 @@ theorem r2_reached_of_blocked (held : R2Blocked row now) (matched : RowMatchesIn
   have regime := TcpLayerTopTimersTickRecordInputs.zeroWindowRegime_eq_rtoZwp matched four open_ order flight
   obtain ⟨-, clock, count⟩ := recovery.retrans_origin_sync four flight
   have probes := (matched.retrans_sync four flight).2.2.1
-  refine ⟨⟨_, by rw [limits]; exact if_neg fun far => finite.ne (congrArg UScalar.val far), ?_⟩, ?_⟩
+  refine ⟨⟨_, by rw [limits]; exact ite_eq_right fun far => finite.ne (congrArg UScalar.val far), ?_⟩, ?_⟩
   · rw [conn.R1_RETRANSMISSIONS_val] at enough
     simp only [reached, Bool.and_eq_true, decide_eq_true_eq, Option.any_eq_true]
     refine ⟨by have := count ▸ enough; omega, ?_⟩
@@ -55,9 +55,10 @@ theorem r2_reached_of_blocked (held : R2Blocked row now) (matched : RowMatchesIn
       | false => exact clock
       | true =>
         have shut : row.send.window = 0#u64 := by simpa using (Bool.and_eq_true_iff.mp zero).2
-        exact (probes shut).trans (if_neg fun far => started ⟨zero, (if_pos zero).trans far⟩)
+        exact (probes shut).trans (ite_eq_right fun far => started ⟨zero, (ite_eq_left zero).trans far⟩)
     have come := TcpLayerTopTimersRtoRfc.rto_stall_time_le times since
-    exact ⟨_, since, by omega⟩
+    simp only [decide_eq_true_eq] at elapsed
+    exact ⟨_, since, ((Nat.le_sub_iff_add_le' come).mp elapsed).trans later⟩
   · refine Bool.eq_false_iff.mpr fun answered => ?_
     obtain ⟨shut, yes⟩ := ((matched.alive_sync four).2.2.1 open_).mpr answered
     refine unanswered ⟨fun syn => ?_, shut, yes⟩

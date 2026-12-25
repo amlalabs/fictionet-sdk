@@ -384,7 +384,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
         row1 s0.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce
         (TcpEffect.rowSynOffer row1 sg) eff deviceMtu = ok (.None, row_ts) :=
     TcpLayerListenMtu.listener_row_reads_with_mtu _ _ _ _ row1 s0.key decoded sg bytes net ce eff deviceMtu ends hends
-      hlis hwk_far le_rfl (TcpLayerListenMtu.accepted_still laws hacc_syn) hl_ok
+      hlis hwk_far le_rfl (TcpLayerListenMtu.accepted_still laws (accepted := row') hacc_syn) hl_ok
   have hrep_idem : (if row_ts.reports.pending = true then ok true else ok s0.reports_owed) = ok s0.reports_owed := by
     change (if row'.reports.pending = true then ok true else ok s0.reports_owed) = ok s0.reports_owed
     rw [hr'_rep]; exact hrep_row_idem

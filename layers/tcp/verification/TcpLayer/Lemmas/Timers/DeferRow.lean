@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Alive.PutOff
 import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Lemmas.Timers.RowTimers
 import TcpLayer.Lemmas.Timers.Waited
@@ -97,12 +98,12 @@ theorem deferRow_timersPast (rows : RowsInv mem laws config key cookieKey device
 /-- A row put off owes its segment again; with a first segment put off nothing is in flight. -/
 theorem deferRow_resendKept {inc : TcpProtoSpec.HostForm.Inc Msg} {clock later : U64}
     (arm : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) (kept : ResendKept row inc clock)
-    (ready : RowReadyOrDeferred (deferRow armed)) (le : clock.val ≤ later.val) :
+    (le : clock.val ≤ later.val) :
     ResendKept (deferRow armed) inc later := by
   obtain ⟨_, run, shape⟩ := arm_deferred_first_fields iR iM eR eM row plan now
   obtain rfl := Library.ok_inj (run.symm.trans arm)
   obtain rfl | ⟨empty, _, _, _, rfl, _, _⟩ := shape
-  · exact kept.of_frame (fun _ => ready)
+  · exact kept.of_frame fun _ => .inr (TcpEffect.cold_mark _)
   · exact .of_idle empty (kept.answered empty) kept.stamps.come
 
 /-- The floor of the persist timer (`NotBeforeInv.persist_floor`). -/

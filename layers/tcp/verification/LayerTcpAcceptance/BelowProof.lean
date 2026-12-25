@@ -2,7 +2,9 @@ import LayerTcpAcceptance.BelowCalls
 import LayerTcpAcceptance.BelowReads
 import LayerTcpAcceptance.LessonTold
 import LayerTcpAcceptance.PlaceRoom
+import TcpLayer.Lemmas.NoHangs.Fixed.HeldTextWaits
 import TcpLayer.Lemmas.NoHangs.Fixed.Resolution
+import TcpLayer.Top.Calls.HeldTextWaits
 
 /-! # What the layers below say, and what changes nothing the log shows
 
@@ -36,7 +38,7 @@ theorem SizedRel.of_gives (given : SizedRel mem laws c s l h) {es : List TcpSett
 
 theorem below_ok (given : LessonRel mem laws c s l h) :
     BelowOk (stackFns mem) (tcpTakes mem) c (LessonRel mem laws c) s l h := by
-  refine ⟨fun who => ?_, ?_, learned_answers given, fun now token hd s₁ nonzero prepared => ?_,
+  refine ⟨fun who => ?_, ?_, learned_answers given, fun now => ?_, fun now token hd s₁ nonzero prepared => ?_,
     fun now token nonzero => ?_⟩
   · obtain ⟨o, back, run, left⟩ := given.1.roomOk who
     have same := TcpEffect.PathLesson.send_room_keeps_lesson mem run
@@ -48,6 +50,14 @@ theorem below_ok (given : LessonRel mem laws c s l h) :
     rw [setDeviceMtu given.1.1.1] at run
     obtain rfl := Library.ok_inj run
     exact ⟨s, setDeviceMtu given.1.1.1, given⟩
+  · obtain ⟨s', es, run, rows, rel, at_, onTime⟩ := held_text_waits_step given.1.1.1 now
+    have gives := given.1.1.of_quiet (xs := []) (by rwa [List.append_nil]) rows.holders nofun
+    have kept := given.step (given.1.of_gives gives fun _ arenas => arenas.of_held_text_waits laws run)
+      ((TcpEffect.held_text_waits_effect mem).mp run).too_big
+    rw [List.append_nil] at kept
+    dsimp only [formOf]
+    rw [settleForm_clock]
+    exact ⟨s', es, run, kept, at_, onTime⟩
   · obtain ⟨row, marked, next, es, isRow, waited, deferred, kept, at_, onTime, named⟩ :=
       given.1.1.putOff nonzero prepared
     refine ⟨row, marked, next, es, isRow, waited, deferred, given.step (given.1.of_gives kept fun start arenas => ?_) ?_,

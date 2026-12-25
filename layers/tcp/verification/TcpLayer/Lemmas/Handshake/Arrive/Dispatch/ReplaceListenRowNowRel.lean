@@ -566,11 +566,11 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
         (fun j r inc ha => by
           rcases hact_to_b j r inc ha with ⟨rfl, rfl, hab⟩ | ⟨-, hab⟩
           · have later : row.now.val ≤ row2.now.val := by
-              have := hR.clock_inv.row_now_le at_ row hab.1
+              have := hR.clock_inv.row_now_le _ _ hab.1
               dsimp only [row2]; rw [h_cb] at this; exact this
             exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hdue hab.1 (fun _ => hab) (Nat.le_of_eq (by rw [h_ca, h_cb]))
               (fun _ _ => id) (fun _ => .of_opening ha.2.2.2 (.inl hlis))
-              fun _ => (hdue.resend_kept at_ row inc hab).of_frame id (Nat.le_of_eq (by rw [h_ca, h_cb])))
+              fun _ => (hdue.resend_kept _ _ inc hab).of_frame id (Nat.le_of_eq (by rw [h_ca, h_cb])))
           · exact .inr hab)
         (fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩

@@ -78,7 +78,8 @@ theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.l
     have syn := (Bool.and_eq_true_iff.mp grown.1).1
     rw [appendOwn_entries] at syn
     refine ⟨Bool.and_eq_true_iff.mpr ⟨?_, acked.trans (decide_eq_true past)⟩, una.trans ((congrArg (UInt32.ofNat ·.val) all).trans nxt.symm)⟩
-    simpa [peerSyn, rxs, proj, Entry.event?, Event.rx?] using syn
+    rwa [SendStream.proj_append, show proj (entries [.entry (.sent tx more)]) = [.sent tx] from rfl,
+      peerSyn_snoc_nonRx_keep _ (.sent tx) fun _ => nofun] at syn
   rw [appendOwn_agreed, appendOwn_entries] at waits rested ⊢
   have open_ (live : after.state ≠ .TimeWait) : row.state ≠ .TimeWait := fun over => live (by
     simp only [conn.Conn.state] at over ⊢

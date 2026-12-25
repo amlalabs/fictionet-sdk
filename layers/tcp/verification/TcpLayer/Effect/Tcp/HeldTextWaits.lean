@@ -23,12 +23,13 @@ variable {M B E R O : Type}
 def heldRow (clock : U64) (row : conn.Conn B E) : conn.Conn B E :=
   if row.owes then waitedRow { row with now := if clock > row.now then clock else row.now } else row
 
-/-- The walk moves the row's clock forward, and its persist timer only past the SYN. -/
+/-- The walk moves the row's clock forward, and its persist timer to an earlier time, only past the SYN. -/
 theorem heldRow_shape (clock : U64) (row : conn.Conn B E) :
     ∃ now persist wake, row.now.val ≤ now.val ∧
       heldRow clock row =
         { row with now, incarnation.timers := { row.incarnation.timers with persist, wake } } ∧
-      (persist = row.incarnation.timers.persist ∨ row.incarnation.send.una > row.incarnation.send.iss) := by
+      (persist = row.incarnation.timers.persist ∨
+        row.incarnation.send.una > row.incarnation.send.iss ∧ persist < row.incarnation.timers.persist) := by
   unfold heldRow
   split
   · have later : row.now.val ≤ (if clock > row.now then clock else row.now).val := by
@@ -36,9 +37,9 @@ theorem heldRow_shape (clock : U64) (row : conn.Conn B E) :
       · exact Nat.le_of_lt ‹_›
       · exact le_rfl
     rcases waitTimers_cases { row with now := if clock > row.now then clock else row.now } with
-      same | ⟨-, synced, -, moved⟩
+      same | ⟨-, synced, sooner, moved⟩
     · exact ⟨_, row.incarnation.timers.persist, row.incarnation.timers.wake, later, by rw [waitedRow, same], .inl rfl⟩
-    · exact ⟨_, _, _, later, by rw [waitedRow, moved], .inr synced⟩
+    · exact ⟨_, _, _, later, by rw [waitedRow, moved], .inr ⟨synced, sooner⟩⟩
   · exact ⟨row.now, row.incarnation.timers.persist, row.incarnation.timers.wake, le_rfl, rfl, .inl rfl⟩
 
 variable (mem : memory.Memory M B E R O)
@@ -78,26 +79,42 @@ private theorem held_text_waits_loop_effect (clock : U64) (count start : Usize) 
           simpa only [Option.map_some, heldRow, owes, Bool.false_eq_true, ↓reduceIte, ← apply_ite Result.ok, bind_ok,
             start_wait_eq, inc] using rest
 
-/-- With no text left untimed the call does nothing. -/
-theorem held_text_waits_timed {s : Tcp M B E R O} (now : U64) (timed : s.text_untimed = false) :
-    Tcp.held_text_waits mem s now = ok s := by
-  unfold Tcp.held_text_waits
-  rw [timed]
-  rfl
+/-- The call at the time `now`: nothing with no text left untimed, else the clock's step and the walk of the rows. -/
+inductive HeldTextWaits (now : U64) (s : Tcp M B E R O) : Tcp M B E R O → Prop
+  | timed (timed : s.text_untimed = false) : HeldTextWaits now s s
+  | walk (untimed : s.text_untimed = true) {count : Usize}
+      (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count) {rows : R}
+      (walk : Loop.LoopFold count (HeldTextStep mem (TcpLayerStepClock.effNow s now)) 0#usize s.rows rows) :
+      HeldTextWaits now s { s with text_untimed := false, clock := TcpLayerStepClock.effNow s now, rows }
 
-/-- The call steps the clock and walks the rows. -/
-theorem held_text_waits_walk {s : Tcp M B E R O} (now : U64) (untimed : s.text_untimed = true) {count : Usize}
-    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count) {rows : R}
-    (walk : Loop.LoopFold count (HeldTextStep mem (TcpLayerStepClock.effNow s now)) 0#usize s.rows rows) :
-    Tcp.held_text_waits mem s now =
-      ok { s with text_untimed := false, clock := TcpLayerStepClock.effNow s now, rows } := by
+theorem held_text_waits_effect {s s' : Tcp M B E R O} {now : U64} :
+    Tcp.held_text_waits mem s now = ok s' ↔ HeldTextWaits mem now s s' := by
   unfold Tcp.held_text_waits
-  rw [untimed, ite_eq_left rfl, TcpLayerStepClock.step_clock_eq, Library.bind_ok_pair, TcpLayerStepClock.stepped_eq]
-  simp only [counted, bind_ok]
-  change (do
-    let rows ← Tcp.held_text_waits_loop mem s.rows (TcpLayerStepClock.effNow s now) count 0#usize
-    _) = _
-  rw [(held_text_waits_loop_effect mem _ count _ _ _).mpr walk, bind_tc_ok]
-  rfl
+  cases untimed : s.text_untimed with
+  | false => 
+    exact ⟨fun run => Library.ok_inj run ▸ .timed untimed, fun
+      | .timed _ => rfl
+      | .walk marked .. => nomatch untimed.symm.trans marked⟩
+  | true =>
+    rw [ite_eq_left rfl, TcpLayerStepClock.step_clock_eq, Library.bind_ok_pair, TcpLayerStepClock.stepped_eq]
+    constructor
+    · intro run
+      obtain ⟨count, counted, run⟩ := Library.bind_ok_inv run
+      obtain ⟨rows, walk, run⟩ := Library.bind_ok_inv run
+      obtain rfl := Library.ok_inj run
+      exact .walk untimed counted ((held_text_waits_loop_effect mem _ count _ _ _).mp walk)
+    · rintro (timed | ⟨_, counted, walk⟩)
+      · exact nomatch untimed.symm.trans timed
+      · simp only [counted, bind_ok]
+        change (do
+          let rows ← Tcp.held_text_waits_loop mem s.rows (TcpLayerStepClock.effNow s now) _ 0#usize
+          _) = _
+        rw [(held_text_waits_loop_effect mem _ _ _ _ _).mpr walk, bind_tc_ok]
+        rfl
+
+/-- The lesson for IP stays. -/
+theorem HeldTextWaits.too_big {s s' : Tcp M B E R O} {now : U64} (ran : HeldTextWaits mem now s s') :
+    s'.too_big = s.too_big := by
+  cases ran <;> rfl
 
 end TcpEffect

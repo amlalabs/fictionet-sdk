@@ -626,7 +626,7 @@ theorem changedRows_after_emit
             exact (⟨post.wf htext_acked, post.beforeSyn (hRows.slot_wf at_ row hslot).planning.beforeSyn⟩ :
               PlanningFlightWf (runsLaw laws) row').slot,
           TcpLayerTopTimersRowEmit.initial_none_sent hwf0.initial_none f_rto_lo hsent hspan htext_acked hcore.send_iss_eq,
-          fun h => absurd h hnl',
+          .of_live hnc' hnl',
           TcpLayerTopTimersRowEmit.deferred_first_sent hwf0.deferred_first ready hsent hcur starts⟩
         · -- `SackBoardInv`
           obtain ⟨sb1, sb2, sb3⟩ := w_sack

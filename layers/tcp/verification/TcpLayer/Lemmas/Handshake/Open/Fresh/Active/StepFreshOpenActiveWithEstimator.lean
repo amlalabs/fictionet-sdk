@@ -588,7 +588,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                   have cleared := TcpLayerTopHandshakeOpenMtu.open_active_mtu_flight _ _ _ _ hoa
                   exact (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq cleared.1,
                 fun _ => (TcpLayerTopHandshakeOpenMtu.open_active_mtu_flight _ _ _ _ hoa).2,
-                (fun h => by rw [hr'_st] at h; cases h),
+                .of_four (by rw [hr'_st]; trivial),
                 fun _ => by rw [hr'_una, hr'_max]⟩
               · refine ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
                   fun hpos => by rw [hr'_rbst]; exact hpos, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
