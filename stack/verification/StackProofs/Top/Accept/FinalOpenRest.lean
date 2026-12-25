@@ -14,6 +14,7 @@ time `clock` (`AtRest`). `nothing_left_at_rest` reads them, and from it come `Po
   datagram that names 0.0.0.0 (#897). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
