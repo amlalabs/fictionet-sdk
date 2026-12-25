@@ -131,7 +131,7 @@ theorem host_call_waiter_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw
   case OpenActive => exact waiter_host_open_active laws run
   case OpenPassive => exact waiter_host_open_passive laws run
   case SendWritten => exact .of_rowsKept (rowsKept_host_send laws run)
-  case ReceiveRead => exact .of_rowsKept (rowsKept_host_receive laws run)
+  case ReceiveRead => exact .of_taken (rowsTaken_host_receive laws run)
   case Close => exact .of_rowsKept (rowsKept_host_close laws run)
   case Release => exact waiterKept_host_release laws run
   case Abort => exact .of_rowsKept (rowsKept_host_abort laws run).1

@@ -1211,7 +1211,7 @@ fn a_reachable_entry_within_reachable_time_stays_reachable_through_a_send() {
 }
 
 #[test]
-fn a_reachable_next_hop_waits_when_a_send_could_fill_the_last_active_place() {
+fn a_reachable_next_hop_is_sent_to_when_every_other_place_is_active() {
     let mut l = reachable_you();
     // Seven places active (INCOMPLETE) beside the REACHABLE one: a send that
     // finds the REACHABLE entry aged would make the eighth place active.
@@ -1221,7 +1221,9 @@ fn a_reachable_next_hop_waits_when_a_send_could_fill_the_last_active_place() {
     }
     assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Reachable));
     assert_eq!(l.nd.active_count(), 7);
-    assert!(matches!(l.header(&hop(YOU)), Sending::Later));
+    // RFC 4861 section 7.3.3: "a node continues sending packets to that
+    // neighbor using the cached link-layer address".
+    assert!(matches!(l.header(&hop(YOU)), Sending::Now(_)));
     assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Reachable));
 }
 
@@ -2171,9 +2173,9 @@ fn install_rejects_unspecified_loopback_and_multicast() {
 }
 
 #[test]
-fn stale_to_delay_preserves_evictable_cache_slot() {
-    // Keep at least one evictable slot so active entries cannot
-    // exhaust the 8-slot neighbor cache and deadlock resolution.
+fn a_stale_neighbour_turns_delay_when_every_other_place_is_active() {
+    // RFC 4861 section 7.3.3: "The first time a node sends a packet to a
+    // neighbor whose entry is STALE, the sender changes the state to DELAY".
     let mut l = assigned();
     // Fill 7 INCOMPLETE slots.
     for i in 10u128..17 {
@@ -2185,10 +2187,11 @@ fn stale_to_delay_preserves_evictable_cache_slot() {
     let f = icmp6(OURS, PEER, eighth, ME, 255, &ns(ME, Some(PEER)));
     l.arrive(3000, Wire { bytes: &f });
     assert_eq!(l.nd.entry(eighth).map(|e| e.reach), Some(Reach::Stale));
-    // `header` must return `Sending::Later` so wrapping to `eighth` does not
-    // promote it to DELAY (which would make 8/8 cache slots active).
-    assert!(matches!(l.header(&hop(eighth)), Sending::Later));
-    assert_eq!(l.nd.entry(eighth).map(|e| e.reach), Some(Reach::Stale));
+    assert!(matches!(l.header(&hop(eighth)), Sending::Now(_)));
+    let mut out = vec![0; HEADER + 40];
+    l.wrap(3000, &hop(eighth), &mut out);
+    assert_eq!(l.nd.entry(eighth).map(|e| e.reach), Some(Reach::Delay));
+    assert_eq!(l.nd.active_count(), l.nd.cache_len());
 }
 
 /// A neighbour solicited at 3100 and then made STALE by an unsolicited

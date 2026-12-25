@@ -1,5 +1,5 @@
-import TcpLayer.Lemmas.Late.Connection
 import TcpLayer.Lemmas.Late.KeepAliveShort
+import TcpLayer.Top.Calls.OpenNow
 import TcpLayer.Top.Calls.Relation
 
 /-! # A keep-alive that is on has an interval under 2^62 milliseconds

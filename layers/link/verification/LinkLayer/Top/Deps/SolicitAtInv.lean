@@ -12,6 +12,7 @@ import Library
 import LinkLayer.Lemmas.U64
 import LinkLayer.Effect.Discovery.GiveUpPlace
 import LinkLayer.Effect.Discovery.Apply6
+import LinkLayer.Effect.Discovery.Resolve6Now
 import LinkLayer.Effect.Constants
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
@@ -347,61 +348,9 @@ theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
 private theorem resolve6_now_now_rs {s s' : ArrayLink} {now : U64} {addr : U128}
     (h : discovery.Link.resolve6_now Mem s now addr = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  unfold discovery.Link.resolve6_now at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_elim h
-        split at h
-        · obtain ⟨s1, hne, h⟩ := bind_ok_elim h
-          have h1 := note_ns_evicted_now_rs hne
-          obtain ⟨⟨_, as_mut_back⟩, -, h⟩ := bind_ok_elim h
-          obtain ⟨s2, -, h⟩ := bind_ok_elim h
-          generalize as_mut_back s2 = t at h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          split at h
-          · rw [ok.injEq] at h; rw [← h]; exact ⟨h1.1, by simpa [rsFields] using h1.2⟩
-          · obtain ⟨_, -, h⟩ := bind_ok_elim h
-            obtain ⟨_, -, h⟩ := bind_ok_elim h
-            split at h
-            · rw [ok.injEq] at h; rw [← h]; exact ⟨h1.1, by simpa [rsFields] using h1.2⟩
-            · obtain ⟨_, -, h⟩ := bind_ok_elim h
-              obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-              have h2 := apply6_now_rs h
-              exact ⟨h2.1.trans h1.1, h2.2.trans (by simpa [rsFields] using h1.2)⟩
-        · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-      · obtain ⟨_, -, h⟩ := bind_ok_elim h
-        split at h
-        · obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          split at h
-          · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-          · obtain ⟨_, -, h⟩ := bind_ok_elim h
-            obtain ⟨_, -, h⟩ := bind_ok_elim h
-            split at h
-            · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-            · obtain ⟨_, -, h⟩ := bind_ok_elim h
-              obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-              exact apply6_now_rs h
-        · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
+  cases (LinkEffect.resolve6_now_effect Mem s now addr s').mp h with
+  | stays _ => exact ⟨rfl, rfl⟩
+  | asks _ _ _ _ _ _ _ run => exact apply6_now_rs run
 
 theorem resolve6_now_solicit {s s' : ArrayLink} {now : U64} {addr : U128}
     (h : discovery.Link.resolve6 Mem s now addr = ok s') :

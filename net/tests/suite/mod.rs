@@ -28,6 +28,7 @@ mod host_calls;
 #[cfg(feature = "socket-tcp-cubic")]
 mod http1_byte_stream;
 mod interface_input;
+mod ipv6_neighbour_places;
 mod late_first_solicitation;
 mod learn_without_a_free_place;
 mod link_local_broadcast_gateway;

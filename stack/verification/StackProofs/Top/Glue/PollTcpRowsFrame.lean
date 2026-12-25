@@ -100,7 +100,7 @@ include laws tcpEntries
 
 private theorem TcpRowsFrame.pull_reports {now : U64} {pulled : Bool}
     (run : sockets.tcp.TcpSockets.pull_reports tcp one now = ok (pulled, two)) (holds : Q one) : Q two :=
-  frame.phase (tcp_pull_reports_numbered laws run) (tcpSockets_pull_reports_metaEq tcpEntries run).2.2 holds
+  frame.phase (tcp_pull_reports_numbered laws run).holders (tcpSockets_pull_reports_metaEq tcpEntries run).2.2 holds
 
 theorem TcpRowsFrame.free_if_settled {slot : Usize}
     (run : sockets.tcp.TcpSockets.free_if_settled tcp one slot = ok two) (holds : Q one) : Q two := by
@@ -113,10 +113,10 @@ theorem TcpRowsFrame.free_if_settled {slot : Usize}
 theorem TcpRowsFrame.polled {after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {reads : U64}
     (moved : TcpTablePolled tcp udp reads one after) (holds : Q one) : Q after.tcp := by
   cases moved with
-  | polled kept => exact frame.phase (kept.numbers laws) kept.entries holds
+  | polled kept => exact frame.phase (kept.numbers laws).holders kept.entries holds
   | swept kept sweep same_ =>
     rw [same_]
-    have holds := frame.phase (kept.numbers laws) kept.entries holds
+    have holds := frame.phase (kept.numbers laws).holders kept.entries holds
     rcases finish_egress_poll_tcp tcpEntries sweep with ⟨host, entries⟩ | ⟨_, host, entries, _, settle⟩
     · exact frame.phase (.of_rows (congrArg _ host)) entries holds
     · obtain ⟨_, _, sweep, _, last⟩ := StackEffect.tcpSockets_settle_pending_iff.mp settle

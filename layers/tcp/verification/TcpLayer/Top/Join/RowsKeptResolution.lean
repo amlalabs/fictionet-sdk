@@ -21,12 +21,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem RowsRel.of_failed (laws : TcpStorageLaws mem) {count : Usize} {now token : U64}
     (countRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok count)
     (run : (tcpTakes mem).LayerInst.failed_v6 before now token = ok after) :
-    RowsRel mem (fun _ old row => HeldAs old row ∧ row.incarnation.wait_v6 =
+    RowsRel mem (fun _ old row => HeldFront old row ∧ row.incarnation.wait_v6 =
       if old.incarnation.wait_v6 = token then 0#u64 else old.incarnation.wait_v6) before after := by
   by_cases zero : token = 0#u64
   · subst zero
     obtain rfl := Library.ok_inj ((TcpEffect.failed_v6_zero mem before now).symm.trans run)
-    have same : ∀ row : conn.Conn Bf Rn, HeldAs row row ∧ row.incarnation.wait_v6 =
+    have same : ∀ row : conn.Conn Bf Rn, HeldFront row row ∧ row.incarnation.wait_v6 =
         if row.incarnation.wait_v6 = 0#u64 then 0#u64 else row.incarnation.wait_v6 := fun row =>
       ⟨.refl row, by split <;> simp only [*]⟩
     exact ⟨fun _ row slot => ⟨row, slot, same row⟩, fun _ row slot => ⟨row, slot, same row⟩, rfl⟩
@@ -34,12 +34,12 @@ theorem RowsRel.of_failed (laws : TcpStorageLaws mem) {count : Usize} {now token
     TcpEffect.failed_v6_effect mem laws.rows before now zero countRead
   obtain rfl := Library.ok_inj (native.symm.trans run)
   have slots := failed_slots (token := token) laws.rows (counted.trans countRead.symm) reads
-  have same : ∀ row : conn.Conn Bf Rn, HeldAs row (TcpEffect.failIfWaiting token row) ∧
+  have same : ∀ row : conn.Conn Bf Rn, HeldFront row (TcpEffect.failIfWaiting token row) ∧
       (TcpEffect.failIfWaiting token row).incarnation.wait_v6 =
         if row.incarnation.wait_v6 = token then 0#u64 else row.incarnation.wait_v6 := by
     intro row
     unfold TcpEffect.failIfWaiting
-    split <;> exact ⟨.of_eq rfl, rfl⟩
+    split <;> exact ⟨⟨.of_eq rfl, le_rfl⟩, rfl⟩
   refine ⟨fun i row slot => ?_, fun i old slot => ⟨_, (slots i _).mpr ⟨old, slot, rfl⟩, same old⟩,
     counted.trans countRead.symm⟩
   obtain ⟨old, prior, rfl⟩ := (slots i row).mp slot

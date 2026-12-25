@@ -1,0 +1,89 @@
+import AddressOctets
+import StackProofs.Acceptance.Sent
+
+/-! # A datagram kept for no reason
+
+A host at 10.0.0.1/24, with no route, router or Redirect, has a datagram for 10.0.0.9 first in a socket's queue. The program named
+0.0.0.0 as its source, so the host chooses one, and 10.0.0.9 is the first hop from it.
+
+* `kept_refuted`: the host does not wait for the link address of 10.0.0.9. No clause lets it keep the datagram, whatever other
+  hop it waits for.
+* `waits_for_hop`: it does wait for that. Then it has the reason `NothingLeft.datagrams` asks for.
+
+Both are said of the records alone: no theorem carries them to a whole run of the stack. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open IpLayerHost IpLayerTop FictionetSpec.Ip FictionetSpec.Ip.Host
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+/-- What IP's record says: 10.0.0.1/24, no route, no router, no Redirect. -/
+structure OneAddress (st : IpEvolvedState) : Prop where
+  addrs : st.addrs4 = [⟨0x0A000001#u32, 24#u8⟩]
+  routes : st.routes4 = []
+  router : st.q.gateway4 = none
+  redirects : st.q.paths.routes = []
+
+def ten1 : addresses.Address := .V4 (Array.make 4#usize [10#u8, 0#u8, 0#u8, 1#u8])
+def ten9 : addresses.Address := .V4 (Array.make 4#usize [10#u8, 0#u8, 0#u8, 9#u8])
+
+/-- The datagram `d` leaves its source to the host and goes to 10.0.0.9. -/
+structure LeftToHost (d : Datagram) : Prop where
+  source : d.source = .V4 (Array.make 4#usize [0#u8, 0#u8, 0#u8, 0#u8])
+  permitted : d.permitted = false
+  remote : d.to_.remote.address = ten9
+
+variable {o : Offsets} {s : Settings} {r : Records} {g : Program} {addressing : iface.Addressing} {clock : Int} {d : Datagram}
+
+/-- 10.0.0.9 is on the network of 10.0.0.1. -/
+theorem straight {c : fictionet_layer_ip.Config} {st : IpEvolvedState} (one : OneAddress st) :
+    direct (st.hostConfig c) false [10, 0, 0, 1] [10, 0, 0, 9] = true := by
+  simp only [direct, direct4, connected4, sameNet4, broadcastTo4, IpEvolvedState.hostConfig, IpEvolvedState.hosts,
+    hostsOfConfig, Whole.Hosts.now, RfcFormIpReading.ipHostAt, one.addrs, List.map, List.any]
+  rfl
+
+/-- 10.0.0.1 is the one source the host may choose. -/
+theorem goes_from_ten1 (left : LeftToHost d) (held : heldBy addressing false = [(0x0A000001, 24)]) (from_ : addresses.Address) :
+    GoesFrom s r addressing d from_ ↔ from_ = ten1 := by
+  have zero : Unspecified d.source ∧ d.permitted = false := ⟨by rw [left.source]; unfold Unspecified; decide, left.permitted⟩
+  rw [GoesFrom, ite_eq_left zero, left.remote]
+  constructor
+  · rintro ⟨four, ⟨c, there, value⟩, -⟩
+    cases from_ with
+    | V6 => cases four
+    | V4 octets =>
+      obtain rfl := List.mem_singleton.mp (held ▸ there)
+      exact congrArg _ (AddressOctets.u32_from_be_bytes_inj _ _ (UScalar.eq_of_val_eq (value.symm.trans (by decide))))
+  · rintro rfl
+    have there : (0x0A000001, 24) ∈ heldBy addressing false := held ▸ List.mem_singleton_self _
+    exact ⟨rfl, ⟨_, there, by decide⟩, fun _ _ => ⟨_, there, by decide, by unfold Shares; decide⟩⟩
+
+theorem kept_refuted {slot : Usize} {n : Nat} {rest : List (Nat × Datagram)}
+    (host : ∀ st, ControlRun s.ip (ipStart s) r.ipLog st → OneAddress st) (held : heldBy addressing false = [(0x0A000001, 24)])
+    (waits : waiting r slot = (n, d) :: rest) (left : LeftToHost d) (idle : ¬ LinkWaits s r [10, 0, 0, 9]) :
+    ¬ NothingLeft o s r g False addressing clock := by
+  intro nothing
+  rcases nothing.datagrams slot _ rest waits with ⟨from_, goes, hop, ⟨st, run, first⟩, asks⟩ | no | ⟨six, -⟩ | ⟨six, -⟩
+  · obtain rfl := (goes_from_ten1 left held from_).mp goes
+    rw [left.remote] at first
+    have near := straight (c := s.ip) (host st run)
+    cases first with
+    | onLink => exact idle asks
+    | cached _ far => exact absurd (near.symm.trans far) nofun
+    | static4 _ _ far => exact absurd (near.symm.trans far) nofun
+    | static6 _ six => cases six
+    | byDefault _ far => exact absurd (near.symm.trans far) nofun
+  · exact no
+  · rw [left.source] at six; cases six
+  · rw [left.source] at six; cases six
+
+theorem waits_for_hop {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r.ipLog st) (one : OneAddress st)
+    (held : heldBy addressing false = [(0x0A000001, 24)]) (left : LeftToHost d) (asks : LinkWaits s r [10, 0, 0, 9]) :
+    ∃ from_, GoesFrom s r addressing d from_ ∧ WaitsForHop s r (msOf clock)
+      (pathOf (RfcFormIpReading.ipAddrOf from_) (RfcFormIpReading.ipAddrOf d.to_.remote.address) 0) :=
+  ⟨ten1, (goes_from_ten1 left held ten1).mpr rfl, [10, 0, 0, 9], by
+    rw [left.remote]; exact ⟨st, run, .onLink (straight one)⟩, asks⟩
+
+end StackAccept

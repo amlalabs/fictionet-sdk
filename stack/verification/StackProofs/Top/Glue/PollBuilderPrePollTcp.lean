@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollBuilderPrePollTcpConnect
 import StackProofs.Top.Glue.PollPublicTcpLifecycleSliceOps
-import StackProofs.Top.Glue.PollEntryTcpEventMtuOpenPassive
+import TcpLayer.Top.DeviceMtu.OpenPassive
 
 /-! # Pre-poll TCP receipts from cold builder-order initialization -/
 

@@ -15,13 +15,14 @@ namespace LinkLayerForm
 
 variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {t : U64} {l : List LinkConfigEv} {h : LinkCrossed}
 
-/-- No advertisement is owed, however late the link was polled. -/
+/-- No advertisement is owed, however late the link was polled, by the state that the fields read. -/
 theorem LinkClockRel.none_owed (rel : LinkClockRel c₀ s t l h) (none_ : NoAnycast l)
     (sent : owedNds (owedFrames s) = []) :
-    ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧ cs.state.nd.owedNa = [] := by
+    ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧ EthernetReads s cs ∧
+      cs.state.nd.owedNa = [] := by
   obtain ⟨cs, body⟩ := rel
   have facts := body.at_target
-  refine ⟨cs, facts.runs, ?_⟩
+  refine ⟨cs, facts.runs, { reads_of_stateInv facts.inv rfl rfl rfl with }, ?_⟩
   obtain ⟨dropped, live, perm, anycast, rows⟩ := facts.inv.owed_nd_rel
   have live_nil : live = [] := by
     change owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) = [] at sent
@@ -37,8 +38,17 @@ theorem LinkClockRel.none_owed (rel : LinkClockRel c₀ s t l h) (none_ : NoAnyc
 /-- The same at the link's own clock. -/
 theorem LinkConfigRel.none_owed (rel : LinkConfigRel c₀ s l h) (none_ : NoAnycast l)
     (sent : owedNds (owedFrames s) = []) :
-    ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧ cs.state.nd.owedNa = [] :=
+    ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧ EthernetReads s cs ∧
+      cs.state.nd.owedNa = [] :=
   (LinkClockRel.of_linkConfigRel rel).none_owed none_ sent
+
+/-- A link whose queue is empty owes no ARP reply and no advertisement. -/
+theorem LinkConfigRel.none_owed_of_empty (rel : LinkConfigRel c₀ s l h) (none_ : NoAnycast l)
+    (empty : s.owed_len.val = 0) :
+    ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
+      cs.state.arp.owed = [] ∧ cs.state.nd.owedNa = [] := by
+  obtain ⟨cs, runs, reads, owed⟩ := rel.none_owed none_ (congrArg owedNds (owedFrames_nil empty))
+  exact ⟨cs, runs, reads.replies_nil empty, owed⟩
 
 #print axioms LinkClockRel.none_owed
 #print axioms LinkConfigRel.none_owed

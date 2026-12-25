@@ -660,7 +660,7 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
     (RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
       RingWf (bufLaw laws) c'.recv_buffer ∧
       RingWf (bufLaw laws) c'.send_buffer ∧
-      config.receive_bytes.val ≤ ((bufLaw laws).view c'.recv_buffer.storage).length ∧
+      ((bufLaw laws).view c'.recv_buffer.storage).length = config.receive_bytes.val ∧
       ((bufLaw laws).view c'.send_buffer.storage).length = config.send_bytes.val ∧
       config.early_runs.val ≤ ((runsLaw laws).view c'.early.rows).length ∧
       config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧

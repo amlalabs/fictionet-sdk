@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollReceiveLoopQuiet
 import StackProofs.Top.Glue.IpHeld
 import StackProofs.Top.Glue.IpUp
 import StackProofs.Top.Glue.Ingress
-import LinkLayer.Effect.ArriveOutcomes
+import LinkLayer.Top.LimitKept
 import LinkLayer.Effect.Refused
 import StackProofs.Effect.Stack.SyncLinkDue
 
@@ -295,7 +295,7 @@ theorem deliver_frame_typed_proj_eq
         StackEffect.Tx.linkMem s.stack.link s.stack.last_now { bytes := frame } = ok (arrival, link) :=
     linkRun
   cases arrival with
-  | Held => exact (LinkEffect.arrive_ne_held _ _ _ _ _ linkRun).elim
+  | Held => exact (LinkLayerTop.arrive_ne_held _ linkRun).elim
   | Refused why =>
     unfold Stack.deliver_frame StackGlue.joinedDelivery StackGlue.ifaceArrive
     rw [linkRun', Std.bind_ok]

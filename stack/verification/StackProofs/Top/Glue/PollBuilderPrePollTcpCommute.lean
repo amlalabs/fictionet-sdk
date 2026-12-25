@@ -1,12 +1,13 @@
 import StackProofs.Top.Glue.PollBuilderOrderInit
 import StackProofs.Top.Glue.PollPublicTcpLifecycleOpenOps
-import StackProofs.Top.Glue.PollEntryTcpMtuSpec
+import TcpLayer.Top.DeviceMtu.AfterWrite
 import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 
 /-! # Device-MTU commutation for cold pre-sync TCP operations -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open Machines Machines.Calls Machines.Storage
+open TcpDeviceMtu
 
 set_option autoImplicit false
 

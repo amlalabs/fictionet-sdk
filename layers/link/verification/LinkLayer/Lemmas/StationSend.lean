@@ -364,7 +364,7 @@ theorem wrap_sends (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
       rw [hop] at hop'
       cases hop'
       cases send with
-      | resolved dest _ => exact ⟨_, dest, rfl⟩
+      | resolved dest => exact ⟨_, dest, rfl⟩
     | v6 _ _ _ hop' _ => rw [hop] at hop'; cases hop'
   obtain ⟨x, er, rfl⟩ := resolved
   unfold Link.destination at er
@@ -506,7 +506,7 @@ theorem wrap_sends_up_to (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
       rw [hop] at hop'
       cases hop'
       cases send with
-      | resolved dest _ => exact ⟨_, dest, rfl⟩
+      | resolved dest => exact ⟨_, dest, rfl⟩
     | v6 _ _ _ hop' _ => rw [hop] at hop'; cases hop'
   obtain ⟨x, er, rfl⟩ := resolved
   unfold Link.destination at er

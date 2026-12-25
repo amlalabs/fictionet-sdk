@@ -453,7 +453,7 @@ theorem StandardBorrowedSocketStartBeforeSync.toBuilderColdStart
     facade.needs_config_sync ss.config_gen s.stack.config_gen = ok true ∧
     TcpLayerTopJoin.OpenResolutionRelWithSettle borrowTcpMemory borrowTcpStorageLaws
       concreteTcpCfg tcpKey none 0#u32 ss.tcp.host [] [] ∧
-    TcpEventMtuOpenRel borrowTcpMemory borrowTcpStorageLaws concreteTcpCfg tcpKey none
+    TcpDeviceMtu.TcpEventMtuOpenRel borrowTcpMemory borrowTcpStorageLaws concreteTcpCfg tcpKey none
       0#u32 ss.tcp.host [] [] ∧
     ∃ (c : UdpLayerSim.Cfg) (facts : Udp.Host.Facts) (n : Usize),
       UdpLayerTop.LayerFactsOf c facts ∧

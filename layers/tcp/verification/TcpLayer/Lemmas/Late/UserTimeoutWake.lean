@@ -1,5 +1,4 @@
-import TcpLayer.Effect.Output.Plan
-import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Lemmas.Late.PlansSyn
 import TcpLayer.Lemmas.Late.RowWake
 import TcpLayer.Lemmas.Late.UserTimeout
 
@@ -19,15 +18,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {w : U64}
   {cs : Nat → List (Inc Msg)}
-
-/-- A row in SYN-RECEIVED with SND.NXT at ISS plans its SYN,ACK. -/
-theorem plans_syn_ack {row : conn.Conn Bf Rn} (state : row.state = .SynReceived)
-    (atIss : row.send.next = row.send.iss) : Plans mem row := by
-  intro p plan
-  change output.Conn.plan _ _ _ _ row = ok p at plan
-  rw [TcpEffect.plan_of_synReceived _ _ _ _ state, TcpEffect.plan_syn_received_at_iss _ _ _ _ atIss] at plan
-  cases TcpLayerScoreboard.ok_inj plan
-  nofun
 
 /-- A user timeout that has run out by `t` is not before the wake, or not before the host's clock. -/
 theorem wake_before_user_timeout_over (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -64,7 +54,7 @@ theorem wake_before_user_timeout_over (rel : TcpTopInvPlus mem laws config key c
       omega
     · have := (row_.1 putOff).1
       omega
-  · have := (row_.1 fun putOff => putOff.1 stays).2 (.inl ⟨plans_syn_ack state atIss, owes⟩)
+  · have := (row_.1 fun putOff => putOff.1 stays).2 (.inl ⟨plans_first_syn four (by rw [state]; nofun) atIss, owes⟩)
     omega
 
 /-- While a user timeout runs the host has a wake: what is outstanding has a retransmission timer. The clock is

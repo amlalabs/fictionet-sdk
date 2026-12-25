@@ -5,7 +5,6 @@ import all FictionetLayerLink.Groups.Link_decide
 public import FictionetLayerLinkCounted.Link_destination_slot
 public import FictionetLayerLinkCounted.Link_fits_mtu
 public import FictionetLayerLinkCounted.Link_mtu_for
-public import FictionetLayerLinkCounted.Link_stale_would_fill_active
 public import FictionetLayerLinkCounted.Link_supports_family
 public import FictionetLayerLinkCounted.Link_unresolved
 public import CoreProofs.Lemmas.CountedBound
@@ -65,18 +64,9 @@ def Link.decide
             Link.unresolved memoryMemoryInst { self with medium := m }
               request.next_hop
           | some «to» =>
-            let b3 ←
-              Link.stale_would_fill_active memoryMemoryInst
-                { self with medium := m } request.next_hop
-            if b3
-            then _root_.Counted.C.pure fictionet_core.layer.Sending.Later
-            else
-              _root_.Counted.C.pure (fictionet_core.layer.Sending.Now
-                {
-                  len := HEADER,
-                  requested := («to», slot),
-                  least := MIN_FRAME
-                })
+            _root_.Counted.C.pure (fictionet_core.layer.Sending.Now
+              { len := HEADER, requested := («to», slot), least := MIN_FRAME
+              })
         | fictionet_core.addresses.Address.V6 a =>
           let addr ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
           if (addr = 0#u128) || (addr = 1#u128)
@@ -92,18 +82,12 @@ def Link.decide
               Link.unresolved memoryMemoryInst { self with medium := m }
                 request.next_hop
             | some «to» =>
-              let b3 ←
-                Link.stale_would_fill_active memoryMemoryInst
-                  { self with medium := m } request.next_hop
-              if b3
-              then _root_.Counted.C.pure fictionet_core.layer.Sending.Later
-              else
-                _root_.Counted.C.pure (fictionet_core.layer.Sending.Now
-                  {
-                    len := HEADER,
-                    requested := («to», slot),
-                    least := MIN_FRAME
-                  })
+              _root_.Counted.C.pure (fictionet_core.layer.Sending.Now
+                {
+                  len := HEADER,
+                  requested := («to», slot),
+                  least := MIN_FRAME
+                })
     else
       let i ← Link.mtu_for memoryMemoryInst self request.next_hop
       _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
@@ -127,7 +111,6 @@ theorem Link.decide.up
   have := @fictionet_layer_link.Counted.Link.fits_mtu.up
   have := @fictionet_layer_link.Counted.Link.destination_slot.up
   have := @fictionet_layer_link.Counted.Link.unresolved.up
-  have := @fictionet_layer_link.Counted.Link.stale_would_fill_active.up
   have := @fictionet_layer_link.Counted.Link.mtu_for.up
   unfold fictionet_layer_link.Link.decide Link.decide
   count_walk
@@ -147,7 +130,6 @@ theorem Link.decide.down
   have := @fictionet_layer_link.Counted.Link.fits_mtu.down
   have := @fictionet_layer_link.Counted.Link.destination_slot.down
   have := @fictionet_layer_link.Counted.Link.unresolved.down
-  have := @fictionet_layer_link.Counted.Link.stale_would_fill_active.down
   have := @fictionet_layer_link.Counted.Link.mtu_for.down
   unfold fictionet_layer_link.Link.decide Link.decide
   count_walk

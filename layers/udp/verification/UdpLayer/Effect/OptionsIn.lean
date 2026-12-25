@@ -1,4 +1,4 @@
-import UdpLayer.Effect.Length6Max
+import UdpLayer.Top.Limits
 import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_datagram_options
 import DatagramsInterface.Effect.DatagramHasIpv6Header
 import FictionetLayerUdp.Groups.LENGTH6_MAX
@@ -70,7 +70,7 @@ inductive OptionsInRun (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
 
 private theorem options_max_eq : UScalar.cast .Usize core.num.U16.MAX = LENGTH6_MAX := by
   apply UScalar.eq_of_val_eq
-  rw [U16.cast_Usize_val_eq, UdpLayerSend.length6_val]
+  rw [U16.cast_Usize_val_eq, UdpLayerTop.length6_max_val]
   rfl
 
 theorem options_in_to_run {d : fictionet_interface_datagrams.Datagram (Slice U8)}

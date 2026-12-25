@@ -1,7 +1,7 @@
 import LayerTcpAcceptance.SettledGone
 import TcpLayer.Lemmas.Calls.PastListen
-import TcpLayer.Top.Calls.ActiveLog
 import TcpLayer.Top.Calls.CallsAnswered
+import TcpLayer.Top.Calls.IoAnswersCore
 import TcpLayer.Top.Calls.RowStatus
 
 /-! # The OPEN of a name
@@ -182,21 +182,22 @@ theorem TcpRel.openedActively_of_synSent (rel : TcpRel mem laws config key cooki
     {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (named : row.generation = nm.generation) (sent : row.incarnation.state = .SynSent) : OpenedActively l nm := by
-  obtain ⟨cs, c, log, inNames, reads, now, -, going⟩ := active_connectionLog (P := fun _ _ => True) rel read named
-    (by rw [sent]; exact nofun) fun _ _ _ _ _ => trivial
-  obtain ⟨-, state⟩ := open_row_state rel (fun is => nomatch sent.symm.trans is) read named (by rw [sent]; exact nofun)
-    reads now
+  obtain ⟨cs, c, log, inNames, reads, now, -, state⟩ :=
+    open_connectionLog rel read named (by rw [sent]; exact nofun) (P := fun c log => StateReads row c.agreed log)
+      fun _ _ _ _ _ _ state _ _ _ _ => state
+  unfold StateReads at state
   rw [sent] at state
+  dsimp only at state
   have record := reads.1 _ inNames
   obtain ⟨inside, rfl⟩ := TcpLayerRowAsLog.current_is_last record now
   obtain ⟨t, la, b, r, asked⟩ : ∃ t la b r, Entry.user t (.openActive la b r) ∈ entries c.log := by
-    rcases state with phase_ | ⟨-, asked⟩
+    split at state
     · obtain ⟨_, -, -, trace⟩ := record.2.2.2.2.2.2.2.2 c inside
-      refine (TcpLayerCalls.past_listen_of_phase trace (by rw [phase_]; decide)).resolve_left fun syn => ?_
-      unfold phase at phase_
-      rw [syn] at phase_
-      split at phase_ <;> cases phase_
-    · obtain ⟨e, member, is⟩ := List.any_eq_true.mp asked
+      refine (TcpLayerCalls.past_listen_of_phase trace (by rw [state]; decide)).resolve_left fun syn => ?_
+      unfold phase at state
+      rw [syn] at state
+      split at state <;> cases state
+    · obtain ⟨e, member, is⟩ := List.any_eq_true.mp (asked_of_active state.2.2)
       cases e with
       | user t call => cases call <;> first | exact ⟨_, _, _, _, member⟩ | cases is
       | _ => cases is

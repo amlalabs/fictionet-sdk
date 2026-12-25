@@ -251,7 +251,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
     refine ⟨o, ho, ?_, ?_, ?_⟩
     · intro hd heq
       subst heq
-      obtain ⟨rfl, hle_mtu, -, -, -, -⟩ := header_v6_post.now _ rfl
+      obtain ⟨rfl, hle_mtu, -, -, -⟩ := header_v6_post.now _ rfl
       have hmtu_le : s.nd.link_mtu.val ≤ c₀.station.deviceMtu := by
         change s.nd.link_mtu.val ≤ c.station.deviceMtu
         rw [inv.station_device_mtu_eq]; exact inv.mtu_bounds.2
@@ -323,7 +323,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
     · intro hlat now s' hwant hguard
       subst hlat
       obtain ⟨-, hcond6⟩ := header_v6_post.later rfl
-      exact linkConfig_header_v6_later (hdeps c) inv rq a hhop ho hcond6 now hwant hguard
+      exact linkConfig_header_v6_later (hdeps c) inv rq a hhop ho hcond6 now hwant
     · intro f heq now
       subst heq
       have hstep := header_v6_post.never f rfl

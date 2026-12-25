@@ -412,102 +412,9 @@ theorem nd_resolved_spec (addr : U128) :
       · unfold nd.Nd.resolved; rw [he, Std.bind_ok]; simp [hr]
       · intro m hm; cases hm; exact ⟨en, he, by simp [hr], rfl⟩
 
-def isActiveNb (n : nd.Neighbour6) : Bool :=
-  n.address != 0#u128 && decide (n.failed ≠ true) && match n.entry.reach with
-    | .Incomplete | .Delay | .Probe => true
-    | _ => false
-
-/-- The native active-entry count excludes cooled rows. -/
-def liveActiveCount (cache : List nd.Neighbour6) : Nat := cache.countP isActiveNb
-
-theorem liveActiveCount_le (cache : List nd.Neighbour6) : liveActiveCount cache ≤ activeCount cache := by
-  apply List.countP_mono_left
-  intro n _ active
-  unfold isActiveNb at active
-  rw [show decide (n.failed ≠ true) = !n.failed by cases n.failed <;> rfl] at active
-  exact active
-
-theorem nd_active_count_loop_spec (cache : Slice nd.Neighbour6) (cnt k : Usize)
-    (hlen : cache.val.length = 8) (hk : k.val ≤ 8)
-    (hcnt : cnt.val + (cache.val.drop k.val).countP isActiveNb ≤ 8) :
-    ∃ res, nd.Nd.active_count_loop cache cnt k = ok res ∧
-      res.val = cnt.val + (cache.val.drop k.val).countP isActiveNb := by
-  suffices ∀ (m : Nat) (cnt k : Usize), k.val ≤ 8 → 8 - k.val = m →
-      cnt.val + (cache.val.drop k.val).countP isActiveNb ≤ 8 →
-      ∃ res, nd.Nd.active_count_loop cache cnt k = ok res ∧
-        res.val = cnt.val + (cache.val.drop k.val).countP isActiveNb from
-    this (8 - k.val) cnt k hk rfl hcnt
-  intro m
-  induction m with
-  | zero =>
-    intro cnt k hk hdiff hcnt
-    have hkeq : k.val = 8 := by omega
-    have hlt : ¬ (k < Slice.len cache) := by
-      intro h; have : k.val < (Slice.len cache).val := by scalar_tac
-      simp only [Slice.len_val, Slice.length, hlen] at this; omega
-    have hdrop : cache.val.drop k.val = [] := List.drop_of_length_le (by omega)
-    refine ⟨cnt, ?_, by rw [hdrop]; simp⟩
-    unfold nd.Nd.active_count_loop; simp only [hlt, ↓reduceIte]
-  | succ m ih =>
-    intro cnt k hk hdiff hcnt
-    have hklt : k.val < 8 := by omega
-    have hlt : k < Slice.len cache := by
-      have hlen8 : (Slice.len cache).val = 8 := by simp [hlen]
-      scalar_tac
-    obtain ⟨n, hn, hn_eq⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec cache k (by simp [Slice.length, hlen]; exact hklt))
-    have hdrop : cache.val.drop k.val = n :: cache.val.drop (k.val + 1) := by
-      rw [hn_eq]; exact List.drop_eq_getElem_cons (by omega)
-    rw [hdrop, List.countP_cons] at hcnt ⊢
-    obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-    have hk1_eq : k1.val = k.val + 1 := hk1v
-    cases ha : isActiveNb n with
-    | true =>
-      simp only [ha, ↓reduceIte] at hcnt ⊢
-      obtain ⟨cnt1, hcnt1, hcnt1v⟩ := LinkStationSend.ok_of_spec
-        (Usize.add_spec (x := cnt) (y := 1#usize) (by scalar_tac))
-      have hcnt1_eq : cnt1.val = cnt.val + 1 := hcnt1v
-      obtain ⟨res, hrec, hresv⟩ := ih cnt1 k1 (by omega) (by omega) (by rw [hk1_eq]; omega)
-      refine ⟨res, ?_, by rw [hk1_eq] at hresv; omega⟩
-      unfold nd.Nd.active_count_loop
-      simp only [hlt, ↓reduceIte, hn, Std.bind_ok]
-      cases hr : n.entry.reach <;> (
-        simp only [isActiveNb, hr, Bool.and_true, Bool.and_false] at ha
-        simp only [Std.bind_ok, Bool.and_true, Bool.and_false]
-        simp only [ha, ↓reduceIte, hcnt1, Std.bind_ok, hk1]
-        exact hrec)
-    | false =>
-      simp only [ha, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at hcnt ⊢
-      obtain ⟨res, hrec, hresv⟩ := ih cnt k1 (by omega) (by omega) (by rw [hk1_eq]; omega)
-      refine ⟨res, ?_, by rw [hk1_eq] at hresv; exact hresv⟩
-      unfold nd.Nd.active_count_loop
-      simp only [hlt, ↓reduceIte, hn, Std.bind_ok]
-      cases hr : n.entry.reach <;> (
-        simp only [isActiveNb, hr, Bool.and_true, Bool.and_false] at ha
-        simp only [Std.bind_ok, Bool.and_true, Bool.and_false]
-        simp only [ha, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, hk1]
-        exact hrec)
-
-theorem nd_active_count_spec :
-    ∃ cnt, nd.Nd.active_count Mem ndState = ok cnt ∧ cnt.val = liveActiveCount ndState.cache.val := by
-  have hle8 : (ndState.cache.to_slice.val.drop 0).countP isActiveNb ≤ 8 := by
-    have := List.countP_le_length (p := isActiveNb) (l := ndState.cache.val)
-    simp only [List.drop_zero, Array.val_to_slice, ndState.cache.property] at this ⊢
-    exact this
-  obtain ⟨cnt, hloop, hcntv⟩ := nd_active_count_loop_spec ndState.cache.to_slice 0#usize 0#usize
-    (by simp [Array.val_to_slice, ndState.cache.property]) (by decide) (by simpa using hle8)
-  refine ⟨cnt, ?_, ?_⟩
-  · unfold nd.Nd.active_count
-    simp only [array_as_ref_eq, Std.bind_ok]
-    exact hloop
-  · have h0 : (0#usize).val = 0 := rfl
-    rw [h0, Nat.zero_add, Array.val_to_slice, List.drop_zero] at hcntv
-    exact hcntv
-
 end NdState
 
-/-! ### `destination_v6_spec`, `stale_would_fill_active_spec`, `header_v6_spec` -/
+/-! ### `destination_v6_spec`, `header_v6_spec` -/
 
 theorem from_be_bytes_get (a : Std.Array U8 16#usize) (j : Nat) (hj : j < 16) :
     (ip6Of (core.num.U128.from_be_bytes a))[j] =
@@ -562,60 +469,6 @@ theorem destination_v6_spec (s : ArrayLink) (a : Std.Array U8 16#usize)
       (LinkEffect.destination_effect Mem s _ _).mpr ⟨_, LinkEffect.destination_slot_v6_host Mem s a hdis_f hff hom⟩
     exact ⟨om, hrun, fun h => absurd h hff, fun _ => by rw [hrun, hom]⟩
 
-theorem stale_would_fill_active_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :
-    let ha : a.val.length = 16 := a.property
-    ∃ b, Link.stale_would_fill_active Mem s (.V6 a) = ok b ∧
-      (b = true ↔ a.val[0]'(by omega) ≠ 255#u8 ∧
-        (∃ en, nd.Nd.entry Mem s.nd (core.num.U128.from_be_bytes a) = ok (some en) ∧
-          (en.reach = .Stale ∨ en.reach = .Reachable)) ∧
-        liveActiveCount s.nd.cache.val + 1 ≥ 8) := by
-  intro ha
-  obtain ⟨b0, hb0, hb0_eq⟩ := LinkStationSend.ok_of_spec
-    (Array.index_usize_spec a 0#usize (by simp [ha]))
-  by_cases hff : a.val[0]'(by omega) = 255#u8
-  · have hb0_ff : b0 = 255#u8 := by rw [hb0_eq]; exact hff
-    refine ⟨false, ?_, ?_⟩
-    · unfold Link.stale_would_fill_active
-      simp only [hb0, Std.bind_ok, hb0_ff, ↓reduceIte]
-    · simp only [Bool.false_eq_true, false_iff, not_and]; intro h; exact absurd hff h
-  · have hb0_ne : b0 ≠ 255#u8 := by rw [hb0_eq]; exact hff
-    obtain ⟨oe, hoe, -, -⟩ := nd_entry_spec s.nd (core.num.U128.from_be_bytes a)
-    cases oe with
-    | none =>
-      refine ⟨false, ?_, ?_⟩
-      · unfold Link.stale_would_fill_active
-        simp only [hb0, Std.bind_ok, hb0_ne, ↓reduceIte, lift, hoe]
-      · simp only [Bool.false_eq_true, false_iff, not_and]
-        rintro - ⟨en, hen, -⟩; rw [hoe, ok.injEq] at hen; cases hen
-    | some en =>
-      obtain ⟨cnt, hcnt, hcntv⟩ := nd_active_count_spec s.nd
-      have hcnt_le8 : cnt.val ≤ 8 := by
-        rw [hcntv]; unfold liveActiveCount
-        have := List.countP_le_length (l := s.nd.cache.val) (p := isActiveNb)
-        rw [s.nd.cache.property] at this; exact this
-      obtain ⟨cnt1, hcnt1, hcnt1v⟩ := LinkStationSend.ok_of_spec
-        (Usize.add_spec (x := cnt) (y := 1#usize) (by scalar_tac))
-      have hcnt1_eq : cnt1.val = liveActiveCount s.nd.cache.val + 1 := by
-        have : cnt1.val = cnt.val + 1 := hcnt1v
-        omega
-      let isStale : Bool := match en.reach with | .Stale | .Reachable => true | _ => false
-      refine ⟨isStale && decide (cnt1 ≥ 8#usize), ?_, ?_⟩
-      · unfold Link.stale_would_fill_active
-        simp only [hb0, Std.bind_ok, hb0_ne, ↓reduceIte, lift, hoe]
-        cases hr : en.reach <;> simp only [hr, isStale, Std.bind_ok, hcnt, hcnt1, LinkLayerNdCore.cache_len_eq]
-      · simp only [Bool.and_eq_true, decide_eq_true_eq]
-        constructor
-        · rintro ⟨hst, hge⟩
-          refine ⟨hff, ⟨en, hoe, ?_⟩, ?_⟩
-          · dsimp only [isStale] at hst; cases hr : en.reach <;> simp [hr] at hst ⊢
-          · have : cnt1.val ≥ (8#usize).val := by scalar_tac
-            simp at this; omega
-        · rintro ⟨-, ⟨en', hen', hr'⟩, hge⟩
-          rw [hoe, ok.injEq] at hen'; cases hen'
-          refine ⟨by rcases hr' with h | h <;> simp [isStale, h], ?_⟩
-          have : cnt1.val ≥ (8#usize).val := by simp; omega
-          scalar_tac
-
 /-- A live cooldown causes the native header to refuse an unresolved IPv6
 next hop before checking for an assigned or tentative source. -/
 theorem header_v6_cooldown (s : ArrayLink) (rq : fictionet_interface_packets.Frame U32)
@@ -647,16 +500,14 @@ structure HeaderV6SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _
       rq.bytes.val ≤ s.nd.link_mtu.val ∧
       core.num.U128.from_be_bytes a ≠ 0#u128 ∧
       core.num.U128.from_be_bytes a ≠ 1#u128 ∧
-      (∃ toMac, Link.destination Mem s (.V6 a) = ok (some toMac)) ∧
-      Link.stale_would_fill_active Mem s (.V6 a) = ok false)
+      (∃ toMac, Link.destination Mem s (.V6 a) = ok (some toMac)))
   later : (o = .Later →
       rq.bytes.val ≤ s.nd.link_mtu.val ∧
-      ((Link.stale_would_fill_active Mem s (.V6 a) = ok true ∧ activeCount s.nd.cache.val = 7) ∨
-       (Link.destination Mem s (.V6 a) = ok none ∧
-        let addr := core.num.U128.from_be_bytes a
-        addr ≠ 0#u128 ∧ addr ≠ 1#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff ∧
-        (∃ src, nd.Nd.assigned_source Mem s.nd = ok src ∧
-          (src ≠ 0#u128 ∨ nd.Nd.has_tentative Mem s.nd = ok true)))))
+      Link.destination Mem s (.V6 a) = ok none ∧
+      let addr := core.num.U128.from_be_bytes a
+      addr ≠ 0#u128 ∧ addr ≠ 1#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff ∧
+      (∃ src, nd.Nd.assigned_source Mem s.nd = ok src ∧
+        (src ≠ 0#u128 ∨ nd.Nd.has_tentative Mem s.nd = ok true)))
   never : (∀ f, o = .Never f →
       _root_.Link.Calls.Step c q
         (.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val (readSendRefusal f)) q)
@@ -715,37 +566,13 @@ theorem header_v6_spec
       obtain ⟨om, hdst, hmcast_dst, hunicast_dst⟩ := destination_v6_spec s a h1280
       cases om with
       | some toMac =>
-        obtain ⟨b2, hst, hst_iff⟩ := stale_would_fill_active_spec s a
-        cases b2 with
-        | true =>
-          have hac7 : activeCount s.nd.cache.val = 7 := by
-            obtain ⟨_, ⟨en, hen_ok, hrc_en⟩, hge⟩ := hst_iff.mp rfl
-            have hcount := liveActiveCount_le s.nd.cache.val
-            have hlt : activeCount s.nd.cache.val < 8 := by
-              obtain ⟨r, hr_ok, hsome, -⟩ := nd_entry_spec s.nd (core.num.U128.from_be_bytes a)
-              rw [hen_ok, ok.injEq] at hr_ok; subst hr_ok
-              obtain ⟨-, i, -, nb, hnb_get, -, hnb_en, -⟩ := hsome en rfl
-              have hle : activeCount s.nd.cache.val ≤ s.nd.cache.val.length := List.countP_le_length
-              have hne : activeCount s.nd.cache.val ≠ s.nd.cache.val.length := by
-                intro heq
-                have hall := List.countP_eq_length.mp heq nb (List.mem_of_getElem? hnb_get)
-                rw [hnb_en] at hall
-                rcases hrc_en with h | h <;> simp [h] at hall
-              have hlen8 : s.nd.cache.val.length = 8 := s.nd.cache.property
-              omega
-            omega
-          exact ⟨.Later, { run := ofRun _ (.v6 hnot_lt within inv.medium hhop (.stale usable hdst hst)),
-                            now := (fun _ h => by cases h),
-                            later := fun _ => ⟨hle_mtu, Or.inl ⟨hst, hac7⟩⟩,
-                            never := (fun _ h => by cases h) }⟩
-        | false =>
-          refine ⟨.Now ⟨HEADER, (), MIN_FRAME⟩, { run := (ofRun _ (.v6 hnot_lt within inv.medium hhop
-                                                    (.resolved usable hdst hst))),
-                                                  now := ?_,
-                                                  later := (fun h => by cases h),
-                                                  never := (fun _ h => by cases h) }⟩
-          · intro hd hhd; cases hhd
-            exact ⟨rfl, hle_mtu, hne0, hne1, ⟨toMac, hdst⟩, hst⟩
+        refine ⟨.Now ⟨HEADER, (), MIN_FRAME⟩, { run := ofRun _ (.v6 hnot_lt within inv.medium hhop
+                                                  (.resolved usable hdst)),
+                                                now := ?_,
+                                                later := (fun h => by cases h),
+                                                never := (fun _ h => by cases h) }⟩
+        intro hd hhd; cases hhd
+        exact ⟨rfl, hle_mtu, hne0, hne1, ⟨toMac, hdst⟩⟩
       | none =>
         have ha0_ne : a.val[0]'(by omega) ≠ 255#u8 := by
           intro hff
@@ -837,7 +664,7 @@ theorem header_v6_spec
                                 now := (fun _ h => by cases h),
                                 later := fun _ => ?_,
                                 never := (fun _ h => by cases h) }⟩
-              · refine ⟨hle_mtu, Or.inr ⟨hdst, hne0, hne1, hdiv_ne, src, hsrc, ?_⟩⟩
+              · refine ⟨hle_mtu, hdst, hne0, hne1, hdiv_ne, src, hsrc, ?_⟩
                 rcases hcond_neg with hs_nz | hbt
                 · exact Or.inl hs_nz
                 · exact Or.inr (by rw [← hbt]; exact htent)

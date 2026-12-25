@@ -410,7 +410,7 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
     refine TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_open (x := X) H.match0
       hft hntw (fun _ => hnoCong) (fun h0 => by rw [hnest] at h0; cases h0)
       rfl H.syn hun rfl ?_ ragr runa rmax hfinS hiss_max ?_
-      (hreads.ecn_off_quiet hft) ?_ rhold rmono ?_ hissK hsynS ?_ ?_
+      (hreads.ecn_off_quiet hft) ?_ rhold (.of_later rmono) ?_ hissK hsynS ?_ ?_
       (fun _ t cv h0 => by
         cases hd : decide (eceCut c sg) <;> rw [hd] at h0 <;>
           simp [TcpLayerTopDataProcBurst.optCwnd] at h0) ?_

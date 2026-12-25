@@ -40,15 +40,25 @@ theorem open_active_with_mtu_listening {row next : conn.Conn B E} {ends : conn.E
   cases (open_active_with_mtu_effect iR iM eR eM row ends now generation mtu _).mp run with
   | opened _ _ _ _ _ _ _ _ refresh => exact (refresh_cold_mask_waiter refresh).listening nofun
 
-/-- A passive OPEN leaves nothing to send. -/
+/-- An active OPEN clears the receive ring. -/
+theorem open_active_with_mtu_front {row next : conn.Conn B E} {ends : conn.Ends} {now generation : U64}
+    {mtu : U32} {done : Unit}
+    (run : user.Conn.open_active_with_mtu iR iM eR eM row ends now generation mtu = ok (.Ok done, next)) :
+    next.recv_buffer.start = 0#usize := by
+  cases (open_active_with_mtu_effect iR iM eR eM row ends now generation mtu _).mp run with
+  | opened _ _ _ _ _ _ startSending _ refresh =>
+    exact UScalar.eq_of_val_eq (Nat.le_zero.mp
+      ((refresh_cold_mask_waiter refresh).front.trans (congrArg UScalar.val (start_sending_front startSending)).le))
+
+/-- A passive OPEN leaves nothing to send, and the receive ring clear. -/
 theorem open_passive_listening {row next : conn.Conn B E} {port : U16} {bound : conn.Bound} {generation : U64}
     (run : user.Conn.open_passive iR iM eR eM row port bound generation = ok (.Ok (), next)) :
-    ListenEmpty next := by
+    ListenEmpty next ∧ next.recv_buffer.start = 0#usize := by
   cases (open_passive_effect iR iM eR eM row port bound generation _).mp run with
   | listening _ _ _ listen =>
     rw [listen_again_eq] at listen
     obtain rfl := Library.ok_inj listen
-    exact fun _ => rfl
+    exact ⟨fun _ => rfl, rfl⟩
 
 /-- A run of `open_passive`: refused, the row as it was; taken, the row in
 `generation` with a zero resolution token, not released. -/

@@ -1,7 +1,6 @@
 import IpLayer.Top.PutOff
 import LinkLayer.Top.BareQuiet
 import StackProofs.Top.Accept.WakeLeast
-import StackProofs.Top.Glue.PollIpNoWait
 import StackProofs.Top.Glue.PollNetTraceLinkStage
 import StackProofs.Top.Glue.PollWakeInTime
 
@@ -23,7 +22,7 @@ theorem nothing_waits (reached : PublicReached p state m) (bare : state.ifaceSta
     (table : TcpTableReady p.tcp state.sockets.tcp)
     (later : ∀ wake, PublicWakeSelected p.tcp p.udp state.ifaceState state.sockets wake →
       state.ifaceState.stack.last_now.val < wake.val)
-    (waits : IpNoWait state.ifaceState.stack.ip) :
+    (waits : NoWait state.ifaceState.stack.ip) :
     state.ifaceState.stack.link.owed_up_len = 0#usize ∧
       Owes (StackEffect.Tx.ipMem p.R p.MB) state.ifaceState.stack.ip.host.icmp [] := by
   obtain ⟨wake, selected, -⟩ := reached.wake_in_time table
@@ -38,10 +37,10 @@ theorem nothing_waits (reached : PublicReached p state m) (bare : state.ifaceSta
   · obtain ⟨-, owed, owes⟩ := ipNativeUnifiedRel_commitReadback reached.lower.lower.ip
     cases owed with
     | nil => exact owes
-    | cons =>
-      rcases wake_put_off owes ipRan (t := state.ifaceState.stack.last_now) (Nat.lt_of_lt_of_le past least.2) with ⟨_, _, put, -⟩ | unnamed
-      · rw [waits.retry] at put; cases put
-      · exact absurd waits.deferred unnamed.2
+    | cons head _ =>
+      have none_ := waits.not_put_off (t := state.ifaceState.stack.last_now) (hop := head.nextHop)
+      exact False.elim ((wake_put_off owes ipRan (t := state.ifaceState.stack.last_now) (Nat.lt_of_lt_of_le past least.2)).elim
+        none_.1 none_.2)
 
 #print axioms nothing_waits
 

@@ -164,6 +164,10 @@ theorem echoAt (h : SameView a₁ a₂ t₁ t₂) (q : SameProto a₁ a₂ (proj
   unfold EchoAtOne
   rw [q.marks, h.reducedNow q, h.cong]
 
+theorem firstEcho (h : SameView a₁ a₂ t₁ t₂) (q : SameProto a₁ a₂ (proj t₁) (proj t₂)) (x : Rx) :
+    EchoAtOneSegment a₁ t₁ x ↔ EchoAtOneSegment a₂ t₂ x :=
+  and_congr (h.echoAt q x) (by rw [← h.sent, ← q.acked]; exact h.echoes _ _)
+
 theorem counts (h : SameView a₁ a₂ t₁ t₂) (q : SameProto a₁ a₂ (proj t₁) (proj t₂)) (y : UInt32) :
     rtoCounts a₁ t₁ y = rtoCounts a₂ t₂ y := by
   unfold rtoCounts rtoStallSince ordinaryRtoStallSince rtoProbeSince
@@ -189,12 +193,10 @@ theorem starts (h : SameView a₁ a₂ t₁ t₂) (q : SameProto a₁ a₂ (proj
     unfold startsTimer at is_ ⊢
     rwa [← h.position q]
   | received x m =>
-    refine is_.imp (fun new => (q.new x).symm.trans new) (Or.imp (fun first => ⟨(h.echoAt q x).mp first.1, ?_⟩) ?_)
-    · rw [← h.sent, ← q.acked]
-      exact (h.echoes _ _).mp first.2
-    · unfold ClosesWindow
-      rw [q.zero, (next x m rfl).zero, q.outstanding]
-      exact id
+    refine is_.imp (fun new => (q.new x).symm.trans new) (Or.imp (h.firstEcho q x).mp ?_)
+    unfold ClosesWindow
+    rw [q.zero, (next x m rfl).zero, q.outstanding]
+    exact id
   | _ => exact is_
 
 end SameView

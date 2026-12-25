@@ -1,5 +1,5 @@
-import TcpLayer.Lemmas.Late.Connection
 import TcpLayer.Lemmas.Late.UserTimeoutWake
+import TcpLayer.Top.Calls.OpenNow
 import TcpLayer.Top.Wake.ByClock
 
 /-! # TCP's wake comes no later than a user timeout

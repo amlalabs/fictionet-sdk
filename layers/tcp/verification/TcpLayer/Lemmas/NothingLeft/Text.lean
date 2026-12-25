@@ -1,7 +1,7 @@
 import TcpLayer.Lemmas.Late.SameSegments
+import TcpLayer.Lemmas.NothingLeft.AllAcked
 import TcpLayer.Lemmas.NothingLeft.SameScale
 import TcpLayer.Inv.TopInv.RowDefs.TextKept
-import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import TcpLayer.Lemmas.Data.Send.SendDataIwKept
 import TcpLayer.Lemmas.Row.Edge.Inside
@@ -75,30 +75,9 @@ theorem text_of_log (reads : HostReads (tcpLocalConfigOf config.receive_bytes de
       TextMayGo row ∧ (WindowShut row.send → ∃ edge, maxOfferedEdge inc.agreed inc.proto = some edge ∧
         lt32 (sndState inc.agreed inc.proto).una edge = false) := by
   have same := active.2.2.2
-  have wf := (rows.slot_wf i row active.1).connected four
-  have := wf.iss_le_una; have := wf.una_le_next; have := wf.next_le_max
-  have sent : row.send.iss.val < row.send.max.val := by
-    by_contra unsent
-    have none_ := (same.unsent_syn_no_syns four (by omega)).1
-    rw [sndState_synAcked_false_of_ourSyns_nil inc.agreed inc.proto none_] at acked
-    cases acked
-  obtain ⟨-, una, nxt, past, most, -⟩ := same.snd_sync four sent
-  rw [acked] at past
-  have past := of_decide_eq_true past.symm
-  have all : row.send.una = row.send.max := by
-    have bound := wf.send_room.1
-    rw [una, nxt, TcpLayerArrive.ofNat32_eq] at idle
-    exact UScalar.eq_of_val_eq (by omega)
-  have len : queued inc.agreed (entries inc.log) = row.send_buffer.len.val := by
-    have split_ := same.written_eq four
-    have start : textStart row = row.send.max.val := by unfold textStart; rw [all] at past ⊢; omega
-    unfold queued
-    rw [start, max_self] at split_
-    omega
-  have live : row.state ≠ .TimeWait := fun waits => by
-    have empty := congrArg UScalar.val (TcpLayerTopCloseArriveCommon.timeWait_send_clean reads rows notBefore active waits).2.2.1
-    rw [← len] at empty
-    exact absurd text (by rw [empty]; decide)
+  obtain ⟨past, all, len⟩ := all_acked rows active four acked idle
+  obtain ⟨-, una, -, -, most, -⟩ := same.snd_sync four (all ▸ past)
+  have live := not_timeWait_of_text reads rows notBefore active (len ▸ text)
   unfold peerAckWindow at seen
   obtain ⟨last, set_, is⟩ := Option.map_eq_some_iff.mp seen
   have sync := same.edge_sync four live

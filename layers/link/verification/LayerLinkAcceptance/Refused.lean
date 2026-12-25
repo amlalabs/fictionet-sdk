@@ -2,7 +2,6 @@ import LayerLinkAcceptance.InUse
 import LayerLinkAcceptance.Start
 import LinkLayer.Effect.Advance
 import LinkLayer.Effect.Header
-import LinkLayer.Effect.StaleWouldFillActive
 import LinkLayer.Effect.WrapResolved
 
 /-! # Wrong links `LinkInUse.Meets` refuses
@@ -56,8 +55,7 @@ theorem started_header {s : ArrayLink} (start : Started s) :
   have ready : LinkEffect.HeaderRun Mem s toEveryone (.Now LinkEffect.resolvedHeader) :=
     .v4 (by simp [toEveryone, LinkEffect.sendMtu, start.device_mtu, MTU]) start.medium rfl
       (.resolved (LinkStationSend.destination_broadcast _ _ _ rfl
-        (Or.inl (by rw [start.hint]; unfold NeighbourHint.EMPTY; rfl)))
-        (LinkEffect.stale_v4 Mem s everyone))
+        (Or.inl (by rw [start.hint]; unfold NeighbourHint.EMPTY; rfl))))
   have decided := LinkEffect.decide_of_run Mem (.now ready start.medium slot)
   rw [LinkEffect.header_prepared_now Mem s toEveryone HEADER MIN_FRAME BROADCAST core.num.Usize.MAX decided]
   simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]

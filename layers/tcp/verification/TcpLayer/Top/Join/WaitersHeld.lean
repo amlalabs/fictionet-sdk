@@ -125,7 +125,7 @@ theorem WaitersHeld.step (held : WaitersHeld mem before log)
     · exact (unrefused refused).elim
 
 /-- A row held as before that is not CLOSED was not CLOSED, and has its mark. -/
-theorem SameHolder.told {old row : conn.Conn Bf Rn} (same : SameHolder old row) (i : Usize)
+theorem HeldStill.told {old row : conn.Conn Bf Rn} (same : HeldStill old row) (i : Usize)
     (live : row.incarnation.state ≠ .Closed) :
     slotRecordId i row = slotRecordId i old ∧ old.incarnation.state ≠ .Closed ∧ MarkTold es i old row :=
   ⟨same.id_eq i, fun over => live (same.closed over), .inl (same.marker.resolve_left fun gone => live gone.1)⟩
@@ -142,10 +142,15 @@ theorem WaitersHeld.of_rel {R : Usize → conn.Conn Bf Rn → conn.Conn Bf Rn �
     obtain ⟨same, told⟩ := why i old row prior slot how live
     exact ⟨old, prior, same.id_eq i, fun over => live (same.closed over), told⟩
 
+theorem WaitersHeld.of_taken {taken : Usize → Nat} (held : WaitersHeld mem before log)
+    (quiet : ∀ token nm, .resolution (.waiting token (some nm)) ∉ es) (kept : RowsTaken mem taken before after) :
+    WaitersHeld mem after (log ++ es) :=
+  held.of_rel quiet kept fun i _ _ _ _ same live => ⟨same.1.toHeldAs, (same.1.told i live).2.2⟩
+
 theorem WaitersHeld.of_rowsKept (held : WaitersHeld mem before log)
     (quiet : ∀ token nm, .resolution (.waiting token (some nm)) ∉ es) (kept : RowsKept mem before after) :
     WaitersHeld mem after (log ++ es) :=
-  held.of_rel quiet kept fun i _ _ _ _ same live => ⟨same.toHeldAs, (same.told i live).2.2⟩
+  held.of_taken quiet (kept.taken (taken := 0))
 
 /-- The frame of a step that is not in the log. -/
 theorem WaitersHeld.of_same_log (held : WaitersHeld mem before log) (kept : RowsKept mem before after) :

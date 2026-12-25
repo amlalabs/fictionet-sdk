@@ -14,7 +14,6 @@ import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Top.Nd.Bridge
 import RfcFormLinkClassWitnesses
 import LinkLayer.Effect.Nd.Source
-import LinkLayer.Effect.StaleWouldFillActive
 import LinkLayer.Effect.Constants
 
 /-! # RFC acceptance: the link layer
@@ -138,8 +137,7 @@ theorem x_header : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.
     LinkEffect.destination_slot_broadcast Mem x allOnes broadcast cold
   have ready : LinkEffect.HeaderRun Mem x toAll (.Now LinkEffect.resolvedHeader) :=
     .v4 (by simp [toAll, LinkEffect.sendMtu, x]) rfl rfl
-      (.resolved (LinkStationSend.destination_broadcast _ _ _ rfl (Or.inl (by unfold x NeighbourHint.EMPTY; rfl)))
-        (LinkEffect.stale_v4 Mem x allOnes))
+      (.resolved (LinkStationSend.destination_broadcast _ _ _ rfl (Or.inl (by unfold x NeighbourHint.EMPTY; rfl))))
   have decided := LinkEffect.decide_of_run Mem (.now ready rfl slot)
   rw [LinkEffect.header_prepared_now Mem x toAll HEADER MIN_FRAME BROADCAST core.num.Usize.MAX decided]
   simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]

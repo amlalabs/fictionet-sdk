@@ -26,7 +26,7 @@ theorem rowsKept_flush_row_reset (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn
   | quiet slot _ => exact ⟨.of_same_back laws slot rfl, rfl, (laws.rows.2.1 _ _ _ _ slot _).1⟩
   | owed slot _ owe =>
     obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem owe
-    exact ⟨.of_write laws slot rfl ⟨.of_eq rfl, .inr rfl⟩, rfl, (laws.rows.2.1 _ _ _ _ slot _).1⟩
+    exact ⟨.of_write laws slot rfl (.of_waiter (by keeps_row)), rfl, (laws.rows.2.1 _ _ _ _ slot _).1⟩
 
 theorem waiter_flush_row_reset (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     (flush : Tcp.flush_row_reset mem s at_ = ok s1) : WaiterKept mem s s1 :=
@@ -40,7 +40,7 @@ theorem CallRows.of_open (laws : TcpStorageLaws mem) {s s1 after : Tcp M Bf Rn R
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows at_ =
       ok (some old, back))
     (written : after.rows = back (some row)) (holder : TcpEffect.waiter row = (g.val, 0#u64, false))
-    (listening : TcpEffect.ListenEmpty row)
+    (listening : TcpEffect.ListenEmpty row) (front : row.recv_buffer.start = 0#usize)
     (answered : answer = .Named { row := at_, generation := g })
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :
     CallRows mem s after call answer := by
@@ -49,7 +49,7 @@ theorem CallRows.of_open (laws : TcpStorageLaws mem) {s s1 after : Tcp M Bf Rn R
   obtain rfl := congrArg Prod.fst (Library.ok_inj (edit.symm.trans select))
   have mid := slotSome_of_read laws (counted.imp fun _ => count.trans) read
   refine .opened answered ?_ ((kept.but at_).trans (.of_write laws select written))
-    ((slot_write laws select written).2.2 _ mid).2 holder listening
+    ((slot_write laws select written).2.2 _ mid).2 holder listening front
   have grown := TcpLayerScoreboard.add_ok _ _ _ next
   rw [generation] at grown
   exact grown
@@ -60,17 +60,16 @@ theorem callRows_host_open_passive (laws : TcpStorageLaws mem) {s s' : Tcp M Bf 
     {x : fictionet_interface_streams.tcp.TcpHostAnswer} {call}
     (run : Tcp.host_open_passive mem s at_ port bound = ok (x, s')) : CallRows mem s s' call x := by
   cases (TcpLayerHostOpenPassive.host_open_passive_effect mem s at_ port bound x s').mp run with
-  | vacant | refused | busy => exact .kept (.refl s) (fun _ _ named => by cases named) fun _ _ taken => by cases taken
+  | vacant | refused | busy => exact .of_rowsKept (.refl s) (fun _ _ named => by cases named) fun _ _ taken => by cases taken
   | gone _ _ _ flush _ slot =>
-    exact .kept ((rowsKept_flush_row_reset laws flush).1.trans (.of_vacant laws slot rfl))
+    exact .of_rowsKept ((rowsKept_flush_row_reset laws flush).1.trans (.of_vacant laws slot rfl))
       (fun _ _ named => by cases named) fun _ _ taken => by cases taken
   | opened _ _ _ flush next slot _ opened =>
     exact .of_open laws flush next slot rfl ((TcpEffect.open_passive_waiter opened).2 rfl)
-      (TcpEffect.open_passive_listening opened) rfl
-      counted
+      (TcpEffect.open_passive_listening opened).1 (TcpEffect.open_passive_listening opened).2 rfl counted
   | failed _ _ _ flush _ slot _ failed _ =>
     have same := (TcpEffect.open_passive_waiter failed).1 _ rfl
-    exact .kept ((rowsKept_flush_row_reset laws flush).1.trans
+    exact .of_rowsKept ((rowsKept_flush_row_reset laws flush).1.trans
       (.of_write laws slot rfl (.of_waiter (TcpEffect.Keeps.of_eq same))))
       (fun _ _ named => by cases named) fun _ _ taken => by cases taken
 

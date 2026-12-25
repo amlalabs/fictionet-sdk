@@ -158,8 +158,7 @@ theorem link_header_never_iff (link link' : StackDriven.LinkState)
                 ⟨slot, by rw [hHop]; exact hDest⟩
                 (by rw [hHop]; exact hd)
             | some mac =>
-              obtain ⟨b3, _, hd⟩ := Library.bind_ok_inv hd
-              cases b3 <;> simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hd <;> cases hd
+              cases Library.ok_inj hd
           | V6 a =>
             simp only [hHop, lift, Std.bind_ok] at hd
             by_cases hSpec : core.num.U128.from_be_bytes a = 0#u128 ∨
@@ -187,8 +186,7 @@ theorem link_header_never_iff (link link' : StackDriven.LinkState)
                   ⟨slot, by rw [hHop]; exact hDest⟩
                   (by rw [hHop]; exact hd)
               | some mac =>
-                obtain ⟨b3, _, hd⟩ := Library.bind_ok_inv hd
-                cases b3 <;> simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hd <;> cases hd
+                cases Library.ok_inj hd
       · have hFitF : ¬ (decide (req.bytes ≤ linkMtuFor link req.next_hop) = true) := by
           intro ht; exact hFit (of_decide_eq_true ht)
         rw [ite_eq_right hFitF, link_mtu_for_eq, Std.bind_ok, ok.injEq] at hd
