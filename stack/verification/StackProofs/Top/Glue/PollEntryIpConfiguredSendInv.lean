@@ -172,10 +172,9 @@ structure IpConfiguredSendInv
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
   nowBelowMax : s.host.now.val < U64.max
   paths : RoutedPaths c (redirOf s.host) q.paths
-  ident4Valid : IpLayerId4.Valid s.host.ident4
-  ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val
-  ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + U64.max / 2
-  sent4Ids : Ipv4IdHistory U64.max s.host.now.val (IpLayerId4.windows s.host.ident4) q.sent4
+  ident4Key : s.host.ident4.key = EndpointsProofs.foldKey c.ipv4_id_key
+  sent4Ids : Ipv4IdCountedHistory U64.max (EndpointsProofs.ipv4IdCounter s.host.ident4.key 64) s.host.now.val
+    (IpLayerId4.counters s.host.ident4) q.sent4
   heldNone : q.held = none
   anyIpOff : c.any_ip = false
   routes4Len : s.host.routes4_len.val ≤ 8
@@ -308,8 +307,6 @@ theorem with_now (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
         exact ⟨t₀, ht0.trans hge, hlt0, hhop, hsafe⟩ }
     limitLeNow := h.limitLeNow.trans hge
     nowBelowMax := hlt
-    ident4Clock := h.ident4Clock.advance hge
-    ident4Deadline := h.ident4Deadline.trans (Nat.add_le_add_right hge _)
     sent4Ids := h.sent4Ids.advance hge
     agedLe := h.agedLe.trans hge }
 

@@ -34,20 +34,30 @@ theorem stack_learn_neighbour4_unlimited (ran : Stack.learn_neighbour4 above bef
   exact StackEffect.learn_neighbour4_of (s := { before with link := unboundedReceive before.link })
     (unbounded_receive_learn_neighbour learned).1 told heard
 
-/-- The call writes the ARP table, its used count and its hint, tells IP that it may send, and writes no other
-field, whatever is in the table. -/
+/-- The call writes the ARP table, its used count, its hint and its next work, notes when Link is next due, tells IP
+that it may send, and writes no other field, whatever is in the table. -/
 theorem stack_learn_neighbour4_frame (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
     after = { before with
       link := { before.link with
         neighbours := after.link.neighbours
         neighbours_used := after.link.neighbours_used
-        neighbour_hint := after.link.neighbour_hint }
+        neighbour_hint := after.link.neighbour_hint
+        arp_due := after.link.arp_due }
+      link_due := after.link_due
       ip := { before.ip with deferred_at := core.num.U64.MAX, retry := none } } := by
   obtain ⟨merged, link, ip, learned, told, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
   have kept := learn_neighbour4_frame learned
   obtain rfl := Library.ok_inj ((IpEffect.ip_unblocked_effect (StackEffect.stackMem R MB) before.ip).symm.trans told)
-  exact congrArg (fun link => { before with link, ip := { before.ip with deferred_at := core.num.U64.MAX, retry := none } })
-    kept
+  exact congrArg (fun kept => { before with
+    link := kept, link_due := if link.due < link.arp_due then link.due else link.arp_due
+    ip := { before.ip with deferred_at := core.num.U64.MAX, retry := none } }) kept
+
+/-- After the call the stack's time for Link is the earlier of Link's two. -/
+theorem stack_learn_neighbour4_due (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
+    after.link_due.val = min after.link.due.val after.link.arp_due.val := by
+  obtain ⟨_, _, _, -, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
+  dsimp only
+  split <;> scalar_tac
 
 /-- The call tells IP and the transports that they may send what they were told to wait for, as the stack does
 after an ARP packet Link took (`Stack::link_took`). -/
@@ -66,8 +76,7 @@ def LearnShownWithForget (medium : Medium) (before after : Stack R MB) (address 
       (after.link = before.link ∧ events = own.map .normal ∨
         after.link ≠ before.link ∧ ∃ forgot : List _root_.Link.Calls.Ev,
           events = (own.map .normal ++ [.directLearn4 address mac before.last_now]) ++ forgot.map .normal ∧
-          (∀ e ∈ forgot, ArpForgetShown { before.link with now := before.last_now }
-            { after.link with now := before.last_now } e))
+          (∀ e ∈ forgot, ArpForgetShown { after.link with now := before.last_now } e))
 
 /-- Every event of teaching is a normal Link event or the pair named by the program. -/
 theorem LearnShownWithForget.event {medium : Medium} {e : LinkConfigEv} {events : List LinkConfigEv}
@@ -91,8 +100,7 @@ theorem LearnShownWithForget.of_taught {events : List LinkConfigEv} {own : List 
     (taught : after.link = before.link ∧ events = [] ∨
       after.link ≠ before.link ∧ ∃ forgot : List _root_.Link.Calls.Ev,
         events = [.directLearn4 address mac before.last_now] ++ forgot.map .normal ∧
-        ∀ e ∈ forgot, ArpForgetShown { before.link with now := before.last_now }
-            { after.link with now := before.last_now } e) :
+        ∀ e ∈ forgot, ArpForgetShown { after.link with now := before.last_now } e) :
     LearnShownWithForget .Ethernet before after address mac (own.map .normal ++ events) := by
   rcases taught with ⟨same, rfl⟩ | ⟨other, forgot, rfl, lost⟩
   · exact ⟨own, time, .inl ⟨same, List.append_nil _⟩⟩
@@ -122,32 +130,31 @@ theorem stack_learn_neighbour4_stage_with_forget {cfg : _root_.Link.Calls.Config
     rw [List.append_nil]
     exact ⟨rel, clock.trans (linkCallClock_ip on).symm⟩
   | Ethernet =>
-    obtain ⟨_, learned⟩ := stack_learn_neighbour4_call ran
     rw [linkCallClock_ethernet on]
     by_cases six : 1280 ≤ mtu.val
     · rw [configuredLinkStage_ethernet six] at stage ⊢
-      obtain ⟨_, time, now_, clockTable⟩ := stage.1.1.later_with_arp_table early cap
+      obtain ⟨_, time, now_, clockTable⟩ := stage.1.later_with_arp_table early cap
       obtain ⟨events, shown, rel, taughtTable, taughtRequests⟩ := stack_learn_neighbour4_with_forget now_
         (now_.learn_step_with_forget address mac) ran
-      refine ⟨_, .of_taught time shown, ⟨⟨?_, stage.1.2.taught learned⟩, limit.trans stage.2⟩, ?_, ?_⟩
+      refine ⟨_, .of_taught time shown, ⟨?_, limit.trans stage.2⟩, ?_, ?_⟩
       · rw [← List.append_assoc]
         exact rel
       · intro _ held
         rw [← List.append_assoc]
-        exact taughtTable cap (clockTable held)
+        exact taughtTable (clockTable held)
       · intro _ requests
         rw [← List.append_assoc]
         exact taughtRequests (requests.after_time rfl time.1 now_.choose_spec.at_target.runs)
     · rw [configuredLinkStage_disabledV6 six] at stage ⊢
-      obtain ⟨_, time, now_, clockTable⟩ := stage.1.1.later_with_arp_table early cap
+      obtain ⟨_, time, now_, clockTable⟩ := stage.1.later_with_arp_table early cap
       obtain ⟨events, shown, rel, taughtTable, taughtRequests⟩ := stack_learn_neighbour4_with_forget now_
         (now_.learn_step_with_forget address mac) ran
-      refine ⟨_, .of_taught time shown, ⟨⟨?_, stage.1.2.taught learned⟩, limit.trans stage.2⟩, ?_, ?_⟩
+      refine ⟨_, .of_taught time shown, ⟨?_, limit.trans stage.2⟩, ?_, ?_⟩
       · rw [← List.append_assoc]
         exact rel
       · intro _ held
         rw [← List.append_assoc]
-        exact taughtTable cap (clockTable held)
+        exact taughtTable (clockTable held)
       · intro _ requests
         rw [← List.append_assoc]
         exact taughtRequests (requests.after_time rfl time.1 now_.at_target.choose_spec.runs)
@@ -156,6 +163,7 @@ theorem stack_learn_neighbour4_stage_with_forget {cfg : _root_.Link.Calls.Config
 
 #print axioms stack_learn_neighbour4_unlimited
 #print axioms stack_learn_neighbour4_frame
+#print axioms stack_learn_neighbour4_due
 #print axioms stack_learn_neighbour4_told
 
 end StackGlue.Poll

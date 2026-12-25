@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollRankLowerIp
 import FictionetStack
 import LinkLayer.Top.Constants
 import StackProofs.Effect.SetLoopback
+import StackProofs.Effect.Stack.New
 
 /-! # A new interface, a configuration and the clock are sequences of link calls -/
 
@@ -68,9 +69,9 @@ theorem advance_time_link {before after : iface.InterfaceOf R MB} {timestamp now
     · cases Library.ok_inj clock; rfl
 
 /-- Calls lead to the link of a new interface. -/
-theorem iface_new_linkCalled {D : Type} {driver : device.Device D} {address sources ports}
+theorem iface_new_linkCalled {D : Type} {driver : device.Device D} {address sources ports ipv4Ids}
     {dev dev' : D} {now : time.Instant} {made : iface.InterfaceOf R MB}
-    (ran : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some made, dev')) :
+    (ran : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some made, dev')) :
     LinkCalled 4#usize False made.stack.link := by
   unfold iface.InterfaceOf.new at ran
   pop ran
@@ -87,7 +88,7 @@ theorem iface_new_linkCalled {D : Type} {driver : device.Device D} {address sour
     rw [StackEffect.set_loopback_eq, ok.injEq] at loopback
     subst loopback
     change LinkCalled 4#usize False stack.link
-    unfold Stack.new at stacked
+    rw [StackEffect.new_eq] at stacked
     pop stacked; pop stacked
     split at stacked
     · cases Library.ok_inj stacked

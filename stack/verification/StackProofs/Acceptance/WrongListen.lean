@@ -73,10 +73,10 @@ theorem aborted_refused_wrongly {o : Offsets} {s : Settings} {r : Records} {g : 
   | reset full => exact room_no_reason owes room h full
   | names used => exact left used
 
-theorem refusesListen_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem refusesListen_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (saying refusesListen) := by
   intro meets
-  obtain ⟨_, _, start, h, minted, add, is⟩ := add_run sources ports
+  obtain ⟨_, _, start, h, minted, add, is⟩ := add_run sources ports ipv4Ids
   obtain ⟨answer, next, ran⟩ := public_net_calls_return start (.cons add (.nil _)) (.listen h minted ⟨none, 80#u16⟩) trivial
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, callX, callY, _, tells, _, tellsY⟩ :=
     two_calls meets start add (.listen h minted ⟨none, 80#u16⟩ answer next ran)

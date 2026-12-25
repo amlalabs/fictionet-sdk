@@ -86,6 +86,10 @@ theorem release_held4 {why : Option (Option Refused)}
     | exact fun _ ran => (owed_only ran (v4_refused_owed ..)).trans (ticked ‹_›)
     | exact fun _ ran => (owed_only ran (v6_refused_owed ..)).trans (ticked ‹_›)
 
+/-- The end of the reassemblies past their deadline changes no setting and no Redirect. -/
+theorem expire_held4 (laws : MemLaws mem) (ran : Ip.expire mem ip now = ok ip') : held4 ip'.host = held4 ip.host :=
+  moved_held4 (ip_expire_moves laws ran).host
+
 theorem prepare_held4 (laws : MemLaws mem) {out}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok out) :
     held4 out.2.host = held4 ip.host := by
@@ -96,15 +100,8 @@ theorem prepare_held4 (laws : MemLaws mem) {out}
     answer_steps
     · exact fun _ ran => (moved_held4 (host_set_now_moves ran) :)
     · rfl
-  refine answers_bind fun fields waited => answers_bind fun aged age => ?_
-  have ages : held4 aged = held4 clocked := by
-    refine (path_mtu_clock_held4 age).trans ?_
-    clear age
-    walk waited fields
-    answer_steps
-    all_goals first
-      | rfl
-      | exact (ticked ‹Host.tick mem clocked _ = _› :)
+  refine answers_bind fun aged age => ?_
+  have ages : held4 aged = held4 clocked := path_mtu_clock_held4 age
   refine answers_bind fun settled settle => ?_
   have settles : held4 settled = held4 aged := by
     walk settle settled
@@ -117,7 +114,7 @@ theorem prepare_held4 (laws : MemLaws mem) {out}
     answer_steps
     all_goals first
       | rfl
-      | exact fun _ ran => moved_held4 (ip_expire_moves laws ran).host
+      | exact fun _ ran => expire_held4 laws ran
   rw [← clocks, ← ages, ← settles, ← expires]
   answer_steps
   all_goals first
@@ -149,7 +146,16 @@ theorem wrap_held4 {request room out}
         obtain ⟨_, _, rfl⟩ := IpEffect.cache_hop4_writes ran
         rfl
       · rfl
-    answer_steps <;> exact caches
+    refine answers_bind fun _ _ => answers_bind_pair fun numbered _ number => ?_
+    have numbers : held4 numbered = held4 ip.host := by
+      split at number
+      · cases Library.ok_inj number; exact caches
+      · obtain ⟨_, _, number⟩ := Library.bind_ok_inv number
+        obtain ⟨⟨_, _⟩, _, number⟩ := Library.bind_ok_inv number
+        cases Library.ok_inj number
+        exact caches
+    answer_steps
+    exact numbers
   · exact answers_ok rfl
   · exact answers_ok rfl
   · refine answers_bind fun host clock => answers_bind_pair fun _ _ written => answers_ok ((wrap6_held4 written).trans ?_)
@@ -164,19 +170,7 @@ theorem want_held4 {request}
     held4 ip'.host = held4 ip.host := by
   walk ran ip'
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-  refine answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun _ _ => answers_ite (fun _ => ?_) fun _ => answers_ok rfl
-  refine answers_bind fun _ _ => ?_
-  split
-  · split
-    · refine answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun _ _ =>
-        answers_fst (a := ip.host.config) ?_ fun _ => ?_
-      · split
-        · exact answers_ok rfl
-        · refine answers_bind fun _ _ => answers_fst (a := ip.host.config) ?_ fun _ => answers_bind fun _ _ => answers_ok rfl
-          answer_steps <;> rfl
-      · answer_steps <;> rfl
-    · answer_steps <;> rfl
-  · answer_steps <;> rfl
+  answer_steps <;> rfl
 
 theorem emit_held4 {out out'}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :

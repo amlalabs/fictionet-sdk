@@ -48,12 +48,14 @@ inductive StandaloneEgressLoop (driver : device.Device D) (now : time.Instant)
       (step : iface.egress.InterfaceOf.lower_step driver start.ifaceState.stack now start.dev =
         ok (.Sent, stack, dev)) :
       StandaloneEgressLoop driver now tcp udp isIp start mid true
-  /-- The device took no frame, and the loop ended at that step. -/
-  | lowerBlocked {stack : Stack R MB} {dev : D}
+  /-- The device took no frame, the loop ended at that step, and IP ended its overdue
+  reassemblies. -/
+  | lowerBlocked {stack : Stack R MB} {ip : StackEffect.StackIp R MB} {dev : D}
       (step : iface.egress.InterfaceOf.lower_step driver start.ifaceState.stack now start.dev =
-        ok (.Full, stack, dev)) :
+        ok (.Full, stack, dev))
+      (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) stack.ip stack.last_now = ok ip) :
       StandaloneEgressLoop driver now tcp udp isIp start
-        { start with ifaceState := { start.ifaceState with stack }, dev } false
+        { start with ifaceState := { start.ifaceState with stack := { stack with ip } }, dev } false
   /-- The lower layers sent nothing, no transport had anything due, and IP has no message to send now. -/
   | noWork {went : iface.Went} {stack : Stack R MB} {dev : D}
       (step : iface.egress.InterfaceOf.lower_step driver start.ifaceState.stack now start.dev = ok (went, stack, dev))
@@ -319,11 +321,11 @@ theorem standalone_egress_loop_of_run {start mid : State} {changed : Bool}
         subst set_
         exact .turnWorked step unsent (asked a b) some_ turn (worked.imp (turn_marked turn).1 .inl)
   cases phase with
-  | full lower =>
+  | full lower ended =>
     simp only [Bool.false_eq_true, ↓reduceIte] at rest
     subst rest
     cases lower with
-    | blocked step => exact .lowerBlocked step
+    | blocked step => exact .lowerBlocked step ended
     | sent step more => rw [lower_drain_marked more rfl]; exact .lowerSent step
   | ready lower turns =>
     cases lower with

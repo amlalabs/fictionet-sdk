@@ -52,6 +52,17 @@ theorem InEgress.lower_step (sends : DeviceSends p.driver Holds b.frameMost) (no
   unfold PublicSynced at synced ⊢
   rw [follows.base]; exact synced
 
+/-- The end of the reassemblies past their deadline. -/
+theorem InEgress.expire {s : p.State} (live : InEgress b Holds tick s) : ∃ ip,
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) s.ifaceState.stack.ip s.ifaceState.stack.last_now = ok ip ∧
+      InEgress b Holds tick (s.withIp ip) := by
+  obtain ⟨m, base, reached, synced, holds, clock⟩ := live
+  obtain ⟨ip, ended⟩ := reached.expire_returns
+  obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, _⟩ := public_poll_step_laws p |>.expire ended m reached
+  refine ⟨ip, ended, next, follows.base.trans base, there, ?_, holds, clock⟩
+  unfold PublicSynced at synced ⊢
+  rw [follows.base]; exact synced
+
 /-- All of them, until the device is full or nothing is left. -/
 theorem InEgress.drain (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant) (before : Bool)
     {s : p.State} (live : InEgress b Holds tick s) : ∃ stack dev continues changed,

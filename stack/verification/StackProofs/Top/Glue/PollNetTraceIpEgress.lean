@@ -46,11 +46,14 @@ inductive RoundsSteps : p.State → Bool → Steps → Prop
       (made : RoundSteps p isIp udpEmpty tcpIdle now start before steps) (then_ : RoundsSteps mid after rest) :
       RoundsSteps start before (steps ++ rest)
 
-/-- `egress_until_blocked`: the lower drain, and the rounds unless the device was full. -/
+/-- `egress_until_blocked`: the lower drain, then the rounds, or the end of the overdue
+reassemblies when the device was full. -/
 inductive PhaseSteps (start : p.State) (before : Bool) : Steps → Prop
-  | full {stack : Stack p.R p.MB} {dev : p.D} {changed : Bool} {lower : Steps}
+  | full {stack : Stack p.R p.MB} {ip : StackEffect.StackIp p.R p.MB} {dev : p.D} {changed : Bool} {lower : Steps}
       (drained : LowerDrain p.driver now start.ifaceState.stack start.dev before stack dev false changed)
-      (made : LowerSteps p now start lower) : PhaseSteps start before lower
+      (made : LowerSteps p now start lower)
+      (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) stack.ip stack.last_now = ok ip) :
+      PhaseSteps start before (lower ++ [⟨.expire, [⟨.expire, stack.last_now, stack.ip, ip⟩]⟩])
   | ready {stack : Stack p.R p.MB} {dev : p.D} {changed : Bool} {lower rounds : Steps}
       (drained : LowerDrain p.driver now start.ifaceState.stack start.dev before stack dev true changed)
       (made : LowerSteps p now start lower)

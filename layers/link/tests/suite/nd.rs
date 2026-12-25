@@ -38,6 +38,20 @@ const ME: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
 const YOU: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
 const ROUTER: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_00fe;
 
+/// How many neighbours are INCOMPLETE, DELAY or PROBE.
+fn active<M: Memory>(link: &Link<M>) -> usize {
+    let cache = link.nd.cache.as_ref().iter();
+    cache
+        .filter(|n| n.address != 0 && !n.failed)
+        .filter(|n| {
+            matches!(
+                n.entry.reach,
+                Reach::Incomplete | Reach::Delay | Reach::Probe
+            )
+        })
+        .count()
+}
+
 fn checksum(source: u128, destination: u128, message: &[u8]) -> u16 {
     let mut bytes = Vec::new();
     bytes.extend_from_slice(&source.to_be_bytes());
@@ -760,9 +774,11 @@ fn spoofed_solicitations_keep_the_routers_entry() {
     }
 }
 
-/// An ordinary send leaves one place available for a router.
+/// Sends take every place. A router takes the place of a neighbour's lookup at
+/// once, and is asked for one `RetransTimer` after that neighbour was: the
+/// place no longer says whom it asked (RFC 4861 section 7.3.3).
 #[test]
-fn the_router_uses_the_place_reserved_by_unresolved_neighbours() {
+fn a_router_is_looked_up_while_all_places_have_a_lookup() {
     let mut l = assigned();
     let f = icmp6(
         group_mac(ALL_NODES),
@@ -777,11 +793,12 @@ fn the_router_uses_the_place_reserved_by_unresolved_neighbours() {
     for offset in 0..16u128 {
         l.want(3000, &hop(YOU + offset));
     }
-    assert_eq!(l.nd.active_count() + 1, l.nd.cache_len());
+    assert_eq!(active(&l), l.nd.cache_len());
     drain(&mut l, 3000);
     l.want(3010, &hop(ROUTER));
     assert_eq!(l.nd.entry(ROUTER).map(|e| e.reach), Some(Reach::Incomplete));
-    assert!(solicited(drain(&mut l, 3010)).contains(&ROUTER));
+    assert!(solicited(drain(&mut l, 3999)).is_empty());
+    assert!(solicited(drain(&mut l, 4000)).contains(&ROUTER));
 }
 
 #[test]
@@ -863,8 +880,10 @@ fn a_router_in_a_full_cache_evicts_the_oldest_incomplete_neighbour() {
     assert!(solicited(drain(&mut l, 3010)).contains(&ROUTER));
 }
 
+/// Every place is REACHABLE. A send to a new neighbour takes one of them (RFC
+/// 4861 section 7.2.2), and only one.
 #[test]
-fn a_send_preserves_reachable_neighbours_when_the_cache_is_full() {
+fn a_send_takes_one_reachable_place_when_the_cache_is_full() {
     let mut l = assigned();
     for offset in 0..l.nd.cache_len() {
         let address = YOU + offset as u128;
@@ -884,9 +903,10 @@ fn a_send_preserves_reachable_neighbours_when_the_cache_is_full() {
 
     let next = YOU + l.nd.cache_len() as u128;
     l.want(3001, &hop(next));
-    assert_eq!(l.nd.entry(next), None);
-    assert!(not_rs(drain(&mut l, 3001)).is_empty());
-    for offset in 0..l.nd.cache_len() {
+    assert_eq!(l.nd.entry(next).map(|e| e.reach), Some(Reach::Incomplete));
+    assert_eq!(l.nd.entry(YOU), None);
+    assert!(solicited(drain(&mut l, 4000)).contains(&next));
+    for offset in 1..l.nd.cache_len() {
         assert_eq!(
             l.nd.entry(YOU + offset as u128).map(|e| e.reach),
             Some(Reach::Reachable)
@@ -896,8 +916,8 @@ fn a_send_preserves_reachable_neighbours_when_the_cache_is_full() {
 
 /// Seven REACHABLE neighbours and one place left: two sends to two new
 /// hops, wanted in turn, must not take that place from each other at every
-/// call (neither would ever resolve). The second send waits; the first
-/// one's resolution keeps its place and fails no one.
+/// call (neither would ever resolve). The second send takes a REACHABLE
+/// place; the first one's resolution keeps its own and fails no one.
 #[test]
 fn a_send_does_not_take_another_sends_incomplete_place() {
     let mut l = assigned();
@@ -926,7 +946,11 @@ fn a_send_does_not_take_another_sends_incomplete_place() {
     assert_eq!(l.nd.entry(first).map(|e| e.reach), Some(Reach::Incomplete));
     for _ in 0..3 {
         l.want(3001, &hop(second));
-        assert_eq!(l.nd.entry(second), None, "the second send waits");
+        assert_eq!(
+            l.nd.entry(second).map(|e| e.reach),
+            Some(Reach::Incomplete),
+            "the second send has a place of its own"
+        );
         assert_eq!(
             l.nd.entry(first).map(|e| e.reach),
             Some(Reach::Incomplete),
@@ -1220,7 +1244,7 @@ fn a_reachable_next_hop_is_sent_to_when_every_other_place_is_active() {
         l.want(3000, &hop(addr));
     }
     assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Reachable));
-    assert_eq!(l.nd.active_count(), 7);
+    assert_eq!(active(&l), 7);
     // RFC 4861 section 7.3.3: "a node continues sending packets to that
     // neighbor using the cached link-layer address".
     assert!(matches!(l.header(&hop(YOU)), Sending::Now(_)));
@@ -2191,7 +2215,7 @@ fn a_stale_neighbour_turns_delay_when_every_other_place_is_active() {
     let mut out = vec![0; HEADER + 40];
     l.wrap(3000, &hop(eighth), &mut out);
     assert_eq!(l.nd.entry(eighth).map(|e| e.reach), Some(Reach::Delay));
-    assert_eq!(l.nd.active_count(), l.nd.cache_len());
+    assert_eq!(active(&l), l.nd.cache_len());
 }
 
 /// A neighbour solicited at 3100 and then made STALE by an unsolicited
@@ -2387,13 +2411,31 @@ fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<Neighbo
     link
 }
 
+/// A cache of one place resolves the neighbour that takes it.
+#[test]
+fn a_cache_of_one_place_looks_its_neighbour_up() {
+    let mut link = assigned_with_neighbours::<1, 1>();
+    link.want(3000, &hop(YOU));
+    assert_eq!(solicited(drain(&mut link, 3000)), [YOU]);
+    let reply = icmp6(
+        OURS,
+        PEER,
+        YOU,
+        ME,
+        255,
+        &na(false, true, true, YOU, Some(PEER)),
+    );
+    link.arrive(3010, Wire { bytes: &reply });
+    assert!(matches!(link.header(&hop(YOU)), Sending::Now(_)));
+}
+
 #[test]
 fn a_large_neighbour_cache_can_report_each_failed_resolution() {
     let mut link = assigned_with_neighbours::<1, 21>();
     for offset in 0..20 {
         link.want(3000, &hop(YOU + offset));
     }
-    assert_eq!(link.nd.active_count(), 20);
+    assert_eq!(active(&link), 20);
 
     for now in [3000, 4000, 5000, 6000] {
         drain(&mut link, now);
@@ -2451,7 +2493,7 @@ fn ipv6_resolutions_release_credits_after_the_last_ipv6_address_is_withdrawn() {
     for offset in 0..16 {
         link.want(3000, &hop(YOU + offset));
     }
-    assert_eq!(link.nd.active_count(), 16);
+    assert_eq!(active(&link), 16);
     link.call(3000, LinkCall::Address(AddressRequest::Withdraw(ME)));
     link.call(
         3000,
@@ -2472,7 +2514,7 @@ fn ipv6_resolutions_release_credits_after_the_last_ipv6_address_is_withdrawn() {
     for now in [4000, 5000, 6000] {
         drain(&mut link, now);
     }
-    assert_eq!(link.nd.active_count(), 0);
+    assert_eq!(active(&link), 0);
     let mut failed6 = Vec::new();
     while let Pulled::Up(record) = link.pull(6000) {
         if let ToIp::Unreachable(report) = record
@@ -3325,4 +3367,116 @@ fn sends_to_dead_addresses_do_not_starve_a_moved_neighbour() {
         beside >= alone,
         "a dead address each 500 ms: {beside} sends arrived, {alone} without"
     );
+}
+
+/// The arrays of a host's link, for a router's.
+struct RouterArrays;
+
+impl Memory for RouterArrays {
+    type Addresses = <Arrays as Memory>::Addresses;
+    type Neighbours = <Arrays as Memory>::Neighbours;
+    type Own = <Arrays as Memory>::Own;
+    type Neighbours6 = <Arrays as Memory>::Neighbours6;
+    type Routers6 = <Arrays as Memory>::Routers6;
+    type Destinations6 = <Arrays as Memory>::Destinations6;
+    type Owed = <Arrays as Memory>::Owed;
+    type OwedUp = <Arrays as Memory>::OwedUp;
+    const IS_ROUTER: bool = true;
+}
+
+fn made_router() -> Link<RouterArrays> {
+    let host = Arenas::arrays();
+    Link::new(
+        &Config::DEFAULT,
+        Arenas {
+            addresses: host.addresses,
+            broadcasts: host.broadcasts,
+            neighbours: host.neighbours,
+            own: host.own,
+            neighbours6: host.neighbours6,
+            routers6: host.routers6,
+            destinations6: host.destinations6,
+            owed: host.owed,
+            owed_up: host.owed_up,
+        },
+        Medium::Ethernet,
+        OURS,
+        super::link_sources(7),
+        fictionet_layer_link::MTU,
+    )
+    .expect("the default layout")
+}
+
+/// A router's link with `ME` on it, its test over.
+fn assigned_router() -> Link<RouterArrays> {
+    let mut l = made_router();
+    install(&mut l, ME);
+    drain(&mut l, 0);
+    drain(&mut l, 1000);
+    drain(&mut l, 2000);
+    assert!(l.nd.own_in(ME, OwnState::Assigned));
+    l
+}
+
+#[test]
+fn a_router_solicits_no_routers() {
+    let mut l = made_router();
+    install(&mut l, ME);
+    for now in (0..60_000).step_by(100) {
+        for f in drain(&mut l, now) {
+            assert_ne!(read(&f).kind, 133, "RFC 4861 6.3.7: a host does");
+        }
+    }
+}
+
+#[test]
+fn a_router_says_so_when_it_answers_a_solicitation() {
+    let mut l = assigned_router();
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
+    l.arrive(3000, Wire { bytes: &f });
+    let sent = not_rs(drain(&mut l, 3000));
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        (sent[0].kind, sent[0].flags),
+        (136, 0xe0),
+        "RFC 4861 4.4: router, solicited, override"
+    );
+}
+
+#[test]
+fn a_router_does_not_learn_from_an_advertisement_or_a_redirect() {
+    let mut l = assigned_router();
+    let f = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, Some(PEER), Some(1400)),
+    );
+    l.arrive(3000, Wire { bytes: &f });
+    assert_eq!((l.nd.default_router(), l.nd.entry(ROUTER)), (0, None));
+    assert_ne!(l.nd.link_mtu, 1400);
+
+    // The neighbour `ROUTER` is the first hop of a packet it passes on.
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, ROUTER, g, 255, &ns(ME, Some(PEER)));
+    l.arrive(3000, Wire { bytes: &f });
+    drain(&mut l, 3000);
+    let far: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0009;
+    let mut out = vec![0u8; HEADER + 40];
+    out[HEADER + 24..].copy_from_slice(&far.to_be_bytes());
+    assert!(matches!(l.header(&hop(ROUTER)), Sending::Now(_)));
+    l.wrap(3000, &hop(ROUTER), &mut out);
+    assert_eq!(l.nd.first_hop(far), Some(ROUTER));
+    let m = redirect(YOU, far, Some(OTHER));
+    let f = icmp6(OURS, PEER, ROUTER, ME, 255, &m);
+    l.arrive(3000, Wire { bytes: &f });
+    assert_eq!(
+        l.nd.first_hop(far),
+        Some(ROUTER),
+        "RFC 4861 8.2: a router must not update its tables for a Redirect"
+    );
+    assert_eq!(l.nd.entry(YOU), None);
 }

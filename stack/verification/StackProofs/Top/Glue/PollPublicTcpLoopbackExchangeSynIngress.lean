@@ -157,9 +157,9 @@ theorem bare_ip_loopback_receive_one_tcp_frame
 (`Listen -> SynReceived`) followed by exact 52-byte IPv4+TCP SYN-ACK egress into
 `bareIpLoopbackDevice`. -/
 structure BareIpLoopbackPoll2SynAckOutcome
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (hPortsNe : serverPort ≠ clientPort)
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
@@ -225,9 +225,9 @@ structure BareIpLoopbackPoll2SynAckOutcome
         (loopbackSynAckSpec serverPort clientPort synAckTx.srvIss32 synAckTx.cliAck32)
 
 theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (hPortsNe : serverPort ≠ clientPort)
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
@@ -363,9 +363,9 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     hServer.lastKeepAlive.trans hKeepAlive, hAfterStorage hStorage⟩
 
 theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_guards
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (hPortsNe : serverPort ≠ clientPort)
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
@@ -379,9 +379,9 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_guards
   exact ⟨p2, hFields, hEarly, hKeep⟩
 
 theorem bare_ip_loopback_tcp_poll2_syn_ack_with_server_fields
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (hPortsNe : serverPort ≠ clientPort)
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
@@ -395,9 +395,9 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_server_fields
 frame emitted by the first poll: delivers the SYN to server `row 0` (`Listen -> SynReceived`),
 empties the receive queue, and emits the exact 52-byte IPv4+TCP SYN-ACK frame. -/
 theorem bare_ip_loopback_tcp_poll2_syn_ack
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (hPortsNe : serverPort ≠ clientPort)
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
@@ -412,10 +412,10 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack
 The first poll (exact 52-byte IPv4+TCP SYN egress) and the second poll (SYN delivery to server
 `row 0`, `Listen -> SynReceived`, and exact 52-byte IPv4+TCP SYN-ACK egress). -/
 structure BareIpLoopbackTcpSynCrossingWitness
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (hPortsNe : serverPort ≠ clientPort) where
-  fixture : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey
+  fixture : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey
   opened : BareIpLoopbackTcpOpenedState fixture serverPort clientPort
   poll1 : BareIpLoopbackPoll1SynOutcome opened
   poll2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe poll1
@@ -425,16 +425,16 @@ interface, two-row socket set, listen/connect pair, negative checks, the first p
 SYN egress, and the second poll SYN ingress + SYN-ACK egress with zero caller setup or
 poll premises (requiring only nonzero distinct ports). -/
 theorem bare_ip_loopback_tcp_syn_crossing
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16)
     (hServerPortNz : serverPort ≠ 0#u16)
     (hClientPortNz : clientPort ≠ 0#u16)
     (hPortsNe : serverPort ≠ clientPort) :
-    Nonempty (BareIpLoopbackTcpSynCrossingWitness sources ports id tcpKey udpKey
+    Nonempty (BareIpLoopbackTcpSynCrossingWitness sources ports ipv4Ids id tcpKey udpKey
       serverPort clientPort hPortsNe) := by
   obtain ⟨fixture⟩ :=
-    bare_ip_loopback_tcp_pair_fixture sources ports loopbackZeroInstant id tcpKey udpKey
+    bare_ip_loopback_tcp_pair_fixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey
   obtain ⟨opened⟩ :=
     bare_ip_loopback_tcp_open_pair fixture serverPort clientPort hServerPortNz hClientPortNz
   obtain ⟨poll1⟩ := bare_ip_loopback_tcp_poll1_syn_egress opened
@@ -444,11 +444,11 @@ theorem bare_ip_loopback_tcp_syn_crossing
 /-- Concrete zero-port-premise instantiation of `bare_ip_loopback_tcp_syn_crossing`
 at server port `8080` and client port `49152`. -/
 theorem bare_ip_loopback_tcp_syn_crossing_concrete
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey udpKey : Array U8 32#usize) :
-    Nonempty (BareIpLoopbackTcpSynCrossingWitness sources ports id tcpKey udpKey
+    Nonempty (BareIpLoopbackTcpSynCrossingWitness sources ports ipv4Ids id tcpKey udpKey
       8080#u16 49152#u16 (by decide)) :=
-  bare_ip_loopback_tcp_syn_crossing sources ports id tcpKey udpKey 8080#u16 49152#u16
+  bare_ip_loopback_tcp_syn_crossing sources ports ipv4Ids id tcpKey udpKey 8080#u16 49152#u16
     (by decide) (by decide) (by decide)
 
 #print axioms ipv4_encodes_drop20_eq_payload

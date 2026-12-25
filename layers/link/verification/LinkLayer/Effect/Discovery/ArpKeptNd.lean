@@ -173,7 +173,7 @@ theorem resolve6_now_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6_now Mem s now address = ok s') : StepKept s s' := by
   cases (LinkEffect.resolve6_now_effect Mem s now address s').mp h with
   | stays _ => exact .kept rfl
-  | asks _ _ _ _ _ _ _ run => exact apply6_step_kept run
+  | asks _ _ _ _ _ run => exact apply6_step_kept run
 
 theorem resolve6_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6 Mem s now address = ok s') : StepKept s s' := by

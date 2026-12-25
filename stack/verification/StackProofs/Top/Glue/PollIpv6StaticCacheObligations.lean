@@ -83,13 +83,14 @@ private theorem routed_send6_handsLink
       (.routed (.send6 now request [frame] result) lookupNow sg4 sg6) after) :
     HandsLink6 (before.q.cfg6 (hostConfigWithStatic (before.hostConfig c₀) sg4 sg6))
       before.q.paths now frame after.q.paths := by
-  obtain ⟨_, _, _, _, _, afterState, step, rfl⟩ := hStep
+  obtain ⟨_, _, _, _, _, _, ⟨⟨afterState, step, rfl⟩, -⟩, rfl⟩ := hStep
   obtain ⟨paths, _, facts⟩ := Whole.step_send6_facts step
   rcases facts.frames_sent with ⟨empty, _⟩ | ⟨sent, hFrame, _, handed, _⟩ | ⟨fragmented, _⟩
   · cases empty
   · obtain rfl := List.cons.inj hFrame |>.1
     have hAfter : afterState.paths = paths := by rw [facts.state_eq]
-    rwa [hAfter]
+    show HandsLink6 _ _ _ _ afterState.paths
+    rw [hAfter]; exact handed
   · rw [hUnfragmented] at fragmented
     cases fragmented
 

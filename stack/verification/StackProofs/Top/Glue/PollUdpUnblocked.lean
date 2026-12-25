@@ -40,7 +40,7 @@ structure UdpUnblocked (mem : memory.Memory UM U P Rows Addr) (s next : UdpState
   quiet : s.deferred_at = core.num.U64.MAX → next = s
 
 /-- The native run of `Layer.unblocked`, on any table that counts its rows. -/
-private theorem unblocked_runs {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (uRowsMt mem))
+theorem unblocked_runs {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (uRowsMt mem))
     {n : Usize} {s : UdpState} (count : (uRowsMt mem).count s.rows = ok n) :
     ∃ next, (UdpLayer mem).unblocked s = ok next ∧ UdpUnblocked mem s next := by
   change ∃ next, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok next ∧ _

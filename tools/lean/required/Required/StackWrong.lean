@@ -17,6 +17,7 @@ import StackProofs.Acceptance.WrongQuestions
 import StackProofs.Acceptance.WrongReads
 import StackProofs.Acceptance.WrongRedial
 import StackProofs.Acceptance.WrongRefusal
+import StackProofs.Acceptance.WrongSilentHosts
 import StackProofs.Acceptance.WrongSocket
 import StackProofs.Acceptance.WrongTaught
 import StackProofs.Acceptance.WrongUnreachable
@@ -77,6 +78,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.garbles_refuted
   StackAccept.givesTos_refuted
   StackAccept.wrongHop_refuted
+  StackAccept.asksEight_refuted
   StackAccept.byOldRoute_refuted
   StackAccept.hidesGroups_refuted
   StackAccept.hidesAddresses_refuted

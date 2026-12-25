@@ -162,9 +162,9 @@ theorem LoopbackTcpEchoServerReceive.of_first
 /-- The actual fourth-poll server receives the first native echo request on
 the same named pair after the real options and data calls. -/
 theorem bare_ip_loopback_tcp_echo_first_to_server_with_server_name
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackPoll1SynOutcome opened}
@@ -197,9 +197,9 @@ theorem bare_ip_loopback_tcp_echo_first_to_server_with_server_name
   exact p4.hostCookieSentAt
 
 theorem bare_ip_loopback_tcp_echo_first_to_server
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackPoll1SynOutcome opened}

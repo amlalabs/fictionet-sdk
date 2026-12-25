@@ -17,15 +17,11 @@ private theorem reasm_step_bind {α β : Type} {x : Result α} {a : α} {f : α 
     (hx : x = ok a) (hf : f a = ok y) : (x >>= f) = ok y := by
   rw [hx, bind_tc_ok, hf]
 
-/-- A nonzero identification deadline can wake the layer once before it clears. -/
-def identificationWeight (raw : U64) : Nat := if raw.val = 0 then 0 else 1
-
 /-- Combined well-founded progress rank for `MeetsRfc.progress`. -/
 noncomputable def ipRank
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Nat :=
-  2 * activeSlots mem s + wantWeight s.host.want_wake + s.host.icmp.len.val +
-    identificationWeight s.host.ident4_wake
+  2 * activeSlots mem s + wantWeight s.host.want_wake + s.host.icmp.len.val
 
 /-- Per-instant burst measure for `MeetsRfc.progress` (`emit`/`unsent`). -/
 noncomputable def ipBurst

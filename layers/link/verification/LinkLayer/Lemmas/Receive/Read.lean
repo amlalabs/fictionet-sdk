@@ -15,7 +15,7 @@ local notation "wire " p => List.map _root_.Link.ofWire (Slice.val p)
 /-- What `ndp_feed_loop_drive` gives about `s1`, `input1`, `did1`. -/
 private theorem arpFailure_elapsed {row : Neighbour} {now when : U64}
     (due : ArpFailureDue row now) (last : row.asked = .At when) : when.val + 1000 ≤ now.val := by
-  have spacedAt := due.2.2
+  have spacedAt := due.2.2.1
   rw [last] at spacedAt
   rw [LinkLayerArp.spaced_spec] at spacedAt
   simpa using Result.ok_injective spacedAt
@@ -54,12 +54,11 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       nd := { q.nd with owedUp := q.nd.owedUp ++ [.unreachable target] } }
     _root_.Link.Calls.Step c q (.arpResolutionFailed target) q' ∧
       StateInv c after q' ∧
-      (∃ cooled, after.neighbours.val[index]? = some cooled ∧ cooled.address = row.address ∧
-        cooled.kept = .Empty ∧ cooled.want = .No ∧ cooled.until.val = cooldown) ∧
+      (∃ cooled, after.neighbours.val[index]? = some cooled ∧ cooled.failed.address = row.address ∧
+        cooled.kept = .Empty ∧ cooled.want = .No ∧ cooled.failed.until.val = cooldown) ∧
       (∀ j, j ≠ index → after.neighbours.val[j]? = before.neighbours.val[j]?) := by
   intro target cooldown q'
-  let cooled : Neighbour :=
-    { row with kept := .Empty, «until» := core.num.U64.saturating_add now before.unreachable_ms, want := .No }
+  let cooled : Neighbour := LinkEffect.failedRow row (core.num.U64.saturating_add now before.unreachable_ms)
   have inside := (List.getElem?_eq_some_iff.mp run.entry).1
   have slot : after.neighbours.val[index]? = some cooled := by
     rw [run.neighbours, List.getElem?_set_self inside]
@@ -116,7 +115,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
   have bound : after.owed_up_len.val ≤ 32 := by rw [run.length]; have := run.room; omega
   have start : after.owed_up_start = before.owed_up_start := by
     conv_lhs => rw [run.fields]
-  have cooldownValue : cooled.until.val = cooldown := by
+  have cooldownValue : cooled.failed.until.val = cooldown := by
     change (core.num.U64.saturating_add now before.unreachable_ms).val = cooldown
     simp only [Library.u64_saturating_add_val, u64_max_nat, cooldown, clockEq, inv.unreachable_eq]
   have currentHistory (n : Neighbour) (different : bytes4 n.address ≠ target)
@@ -153,9 +152,8 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       rcases List.mem_cons.mp member with head | tail
       · exact False.elim (different (congrArg Prod.fst head))
       · exact previousAt expiry (List.mem_of_mem_filter tail)
-  have otherWaiting (n : Neighbour) (member : n ∈ after.neighbours.val) (unresolved : LinkEffect.isPending n.kept) :
+  have others (n : Neighbour) (member : n ∈ after.neighbours.val) (kept : n.kept ≠ .Empty) :
       n ∈ before.neighbours.val ∧ bytes4 n.address ≠ target := by
-    have kept : n.kept ≠ .Empty := LinkEffect.isPending_ne_empty unresolved
     obtain ⟨index', within, found⟩ := List.getElem_of_mem member
     have read : after.neighbours.val[index']? = some n := List.getElem?_eq_some_iff.mpr ⟨within, found⟩
     have otherIndex : index' ≠ index := by
@@ -178,22 +176,23 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     refine LinkStateFrame.inv_frame inv [.neighbours, .owedUp, .owedUpLen] [.failed4, .ndOwedUp]
       (by frame_same) (by frame_same) ?_
     state_frame_rest
-    case nbClaimsDistinct =>
-      change ArpClaimsDistinct after.neighbours.val before.now
-      rw [run.neighbours]
-      exact inv.nb_claims_distinct.replace run.entry rfl
-        (fun _ => .inl (LinkEffect.isPending_ne_empty run.due.1))
+    case nbUnfailed =>
+      intro n member kept expiry found
+      obtain ⟨prior, different⟩ := others n member kept
+      rcases List.mem_cons.mp found with head | tail
+      · exact absurd (congrArg Prod.fst head) different
+      · exact inv.nb_unfailed n prior kept expiry (List.mem_of_mem_filter tail)
     case nbArpUnresolvedWanted =>
       exact fun row member unresolved =>
-        inv.nb_arp_unresolved_wanted row (otherWaiting row member unresolved).1 unresolved
-    case nbEmptySpaced =>
-      intro n member empty a askedAt
+        inv.nb_arp_unresolved_wanted row (oldMember row member (LinkEffect.isPending_ne_empty unresolved)) unresolved
+    case nbArpWaiting =>
+      exact fun n member unresolved =>
+        inv.nb_arp_waiting n (oldMember n member (LinkEffect.isPending_ne_empty unresolved)) unresolved
+    case nbEmptyCleared =>
+      intro n member empty
       rcases List.mem_or_eq_of_mem_set (by rwa [run.neighbours] at member) with old | rfl
-      · exact inv.nb_empty_spaced n old empty a askedAt
-      · obtain rfl : last = a := When.At.inj (asked.symm.trans askedAt)
-        change last.val + 1000 ≤ before.now.val
-        rw [clock]
-        omega
+      · exact inv.nb_empty_cleared n old empty
+      · exact ⟨rfl, rfl⟩
     case nbUsedBound =>
       refine ⟨inv.nb_used_bound.1, fun j hge hlt8 n hn => ?_⟩
       have hne_idx : index ≠ j := by
@@ -238,7 +237,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     · intro n mem askedAt readTime
       rcases List.mem_or_eq_of_mem_set (by rwa [run.neighbours] at mem) with old | rfl
       · exact inv.nb_asked_le n old askedAt readTime
-      · exact inv.nb_asked_le row (List.mem_of_getElem? run.entry) askedAt readTime
+      · cases readTime
     · intro nonempty n mem unresolved want
       have keeps : n.kept ≠ .Empty := LinkEffect.isPending_ne_empty unresolved
       exact inv.arp_due_bound nonempty n (oldMember n mem keeps) unresolved want
@@ -246,19 +245,11 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       have keeps : n.kept ≠ .Empty := LinkEffect.isPending_ne_empty unresolved
       exact inv.nb_want_unicast n (oldMember n mem keeps) unresolved want
     · intro n member unresolved
-      obtain ⟨prior, different⟩ := otherWaiting n member unresolved
+      obtain ⟨prior, different⟩ := others n member (LinkEffect.isPending_ne_empty unresolved)
       obtain ⟨bound, history⟩ := inv.nb_arp_attempts n prior unresolved
       refine ⟨bound, fun positive => ?_⟩
       obtain ⟨want, traces⟩ := history positive
       exact ⟨want, currentHistory n different traces⟩
-    · intro n member unresolved
-      obtain ⟨prior, different⟩ := otherWaiting n member unresolved
-      obtain ⟨noCooldown, table⟩ := inv.nb_arp_waiting n prior unresolved
-      refine ⟨fun expiry found => ?_, table⟩
-      change (bytes4 n.address, expiry) ∈ (target, cooldown) :: q.failed4.filter _ at found
-      rcases List.mem_cons.mp found with head | tail
-      · exact False.elim (different (congrArg Prod.fst head))
-      · exact noCooldown expiry (List.mem_of_mem_filter tail)
     · intro address expiry active
       have cooledMember : cooled ∈ after.neighbours.val := List.mem_of_getElem? slot
       constructor
@@ -266,17 +257,19 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
         change (bytes4 address, expiry) ∈ (target, cooldown) :: q.failed4.filter _ at member
         rcases List.mem_cons.mp member with head | tail
         · obtain ⟨addressEq, expiryEq⟩ := Prod.mk.inj head
-          exact ⟨cooled, cooledMember, rfl, (bytes4_inj addressEq).symm, cooldownValue.trans expiryEq.symm⟩
-        · obtain ⟨old, oldMember, empty, same, date⟩ :=
+          exact ⟨cooled, cooledMember, (bytes4_inj addressEq).symm, cooldownValue.trans expiryEq.symm⟩
+        · obtain ⟨old, oldMember, same, date⟩ :=
             (inv.nb_arp_cooldown address expiry active).mp (List.mem_of_mem_filter tail)
           have distinct : old ≠ row := by
-            intro same
-            exact LinkEffect.isPending_ne_empty run.due.1 (same ▸ empty)
-          exact ⟨old, newMember old oldMember distinct, empty, same, date⟩
-      · rintro ⟨new, member, empty, same, date⟩
+            rintro rfl
+            have over : old.failed.until.val ≤ now.val := run.due.2.2.2
+            rw [date, ← clock] at over
+            exact absurd active (Nat.not_lt.mpr over)
+          exact ⟨old, newMember old oldMember distinct, same, date⟩
+      · rintro ⟨new, member, same, date⟩
         change (bytes4 address, expiry) ∈ (target, cooldown) :: q.failed4.filter _
         rcases List.mem_or_eq_of_mem_set (by rwa [run.neighbours] at member) with old | rfl
-        · have formal := (inv.nb_arp_cooldown address expiry active).mpr ⟨new, old, empty, same, date⟩
+        · have formal := (inv.nb_arp_cooldown address expiry active).mpr ⟨new, old, same, date⟩
           have different : bytes4 address ≠ target := by
             intro eq
             apply noCooldown

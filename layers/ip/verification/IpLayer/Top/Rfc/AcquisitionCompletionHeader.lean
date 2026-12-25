@@ -20,7 +20,7 @@ theorem ipRelWithCompletion_header
     (request : fictionet_interface_datagrams.IpSend U32 Unit)
     (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct ip log calls) :
     let m := ipCompletionNativeLayer mem
-    let r := ipRfcWithCompletion hosts ipChoices
+    let r := ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)
     let Rel := IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct
     ∃ o prepared, m.LayerInst.header ip request = ok (o, prepared) ∧ Rel prepared log calls ∧
       m.LayerInst.header prepared request = ok (o, prepared) ∧

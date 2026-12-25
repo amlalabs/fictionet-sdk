@@ -38,10 +38,10 @@ def Host.hold6_loop
     Clause0_Routes6 × Std.U64 × Std.U32 × Std.U32 × Std.U8 × Bool ×
     Std.U32 × Std.Usize × Std.Usize × (Array Std.U32 8#usize) × (Array
     Std.U128 8#usize) × Clause0_PathMtu6 × (Std.Usize × Std.Usize) × Bool
-    × Bool × id4.Identifications × Std.U64 × Std.U32 × (Array Cidr6
-    8#usize) × Std.Usize × (Array Bool 8#usize) × (Array Bool 8#usize) ×
-    Std.U128 × Std.U128 × Std.U64 × Acquiring × Clause0_PathMtu4 ×
-    (Std.Usize × Std.Usize) × (Std.Usize × Std.Usize))
+    × Bool × id4.Identifications × Std.U32 × (Array Cidr6 8#usize) ×
+    Std.Usize × (Array Bool 8#usize) × (Array Bool 8#usize) × Std.U128 ×
+    Std.U128 × Std.U64 × Acquiring × Clause0_PathMtu4 × (Std.Usize ×
+    Std.Usize) × (Std.Usize × Std.Usize))
   := counted_do
   if «at» < self.six.len
   then
@@ -67,10 +67,9 @@ def Host.hold6_loop
       self.redirect4_set, self.redirect4_gw, self.groups4_len,
       self.groups6_len, self.groups4, self.groups6, self.pmtu6,
       self.path_mtu_entries, self.has_pmtu4, self.has_pmtu6, self.ident4,
-      self.ident4_wake, self.link_mtu6, self.six.addresses, self.six.len,
-      self.six.assigned, self.six.deprecated, self.six.gateway,
-      self.six.router, self.six.changes, self.acquiring4, self.pmtu4,
-      self.address_limits, self.route_limits)
+      self.link_mtu6, self.six.addresses, self.six.len, self.six.assigned,
+      self.six.deprecated, self.six.gateway, self.six.router, self.six.changes,
+      self.acquiring4, self.pmtu4, self.address_limits, self.route_limits)
 partial_fixpoint
 
 def Host.hold6
@@ -91,8 +90,8 @@ def Host.hold6
   := counted_do
   _root_.Counted.tick.{0}
   let (c, t, i, t1, i1, p, t2, l, l1, i2, p1, i3, i4, i5, i6, i7, t3, t4, i8,
-    i9, i10, i11, b, i12, i13, i14, a, a1, t5, p2, b1, b2, i15, i16, i17, a2,
-    i18, a3, a4, i19, i20, i21, a5, t6, p3, p4) ←
+    i9, i10, i11, b, i12, i13, i14, a, a1, t5, p2, b1, b2, i15, i16, a2, i17,
+    a3, a4, i18, i19, i20, a5, t6, p3, p4) ←
     Host.hold6_loop memoryMemoryInst self deprecated 0#usize
   _root_.Counted.C.pure
     {
@@ -129,17 +128,16 @@ def Host.hold6
       has_pmtu4 := b1,
       has_pmtu6 := b2,
       ident4 := i15,
-      ident4_wake := i16,
-      link_mtu6 := i17,
+      link_mtu6 := i16,
       six :=
         {
           addresses := a2,
-          len := i18,
+          len := i17,
           assigned := a3,
           deprecated := a4,
-          gateway := i19,
-          router := i20,
-          changes := i21
+          gateway := i18,
+          router := i19,
+          changes := i20
         },
       acquiring4 := a5,
       pmtu4 := t6,

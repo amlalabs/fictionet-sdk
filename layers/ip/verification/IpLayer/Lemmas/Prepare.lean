@@ -13,57 +13,6 @@ namespace IpLayerExpire
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- The pending ID deadline is due on the monotonic clock of this call. -/
-abbrev identificationDue (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) : Prop :=
-  h.ident4_wake.val ≠ 0 ∧ h.ident4_wake.val ≤ max now.val h.now.val
-
-/-- Clearing the retry also moves the native clock to the deadline or later. -/
-theorem prepare_identification_clock
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (bounded : now.val < U64.max) :
-    ∃ h',
-      (do
-        if h.ident4_wake != 0#u64 then
-          if h.ident4_wake ≤ now then do
-            let (_, next) ← Host.tick mem h now
-            ok { next with ident4_wake := 0#u64 }
-          else if h.ident4_wake ≤ h.now then do
-            let (_, next) ← Host.tick mem h now
-            ok { next with ident4_wake := 0#u64 }
-          else ok h
-        else ok h) = ok h' ∧
-      (identificationDue h now → ∃ eff : U64, eff.val = max now.val h.now.val ∧
-        h' = { h with now := eff, ident4_wake := 0#u64 }) ∧
-      (¬ identificationDue h now → h' = h) := by
-  by_cases zero : h.ident4_wake = 0#u64
-  · refine ⟨h, by simp [zero], ?_, fun _ => rfl⟩
-    intro due
-    exact False.elim (due.1 (congrArg UScalar.val zero))
-  · have nonzero : h.ident4_wake.val ≠ 0 := fun eq => zero (UScalar.eq_of_val_eq eq)
-    have guard : (h.ident4_wake != 0#u64) = true := by simp [zero]
-    by_cases called : h.ident4_wake ≤ now
-    · obtain ⟨eff, out, post⟩ := host_tick_val mem h now
-      have effVal : eff.val = max now.val h.now.val := by
-        rw [post.eff_val, Nat.min_eq_left (by omega), Nat.max_comm]
-      have due : identificationDue h now := ⟨nonzero, Nat.le_trans called (Nat.le_max_left _ _)⟩
-      refine ⟨{ out with ident4_wake := 0#u64 }, ?_, ?_, fun never => absurd due never⟩
-      · simp only [guard, called, ↓reduceIte, post.run, bind_ok]; rfl
-      · exact fun _ => ⟨eff, effVal, by rw [post.host_eq]⟩
-    · by_cases already : h.ident4_wake ≤ h.now
-      · obtain ⟨eff, out, post⟩ := host_tick_val mem h now
-        have effVal : eff.val = max now.val h.now.val := by
-          rw [post.eff_val, Nat.min_eq_left (by omega), Nat.max_comm]
-        have due : identificationDue h now := ⟨nonzero, Nat.le_trans already (Nat.le_max_right _ _)⟩
-        refine ⟨{ out with ident4_wake := 0#u64 }, ?_, ?_, fun never => absurd due never⟩
-        · simp only [guard, called, already, ↓reduceIte, post.run, bind_ok]; rfl
-        · exact fun _ => ⟨eff, effVal, by rw [post.host_eq]⟩
-      · refine ⟨h, by simp only [guard, called, already, ↓reduceIte], ?_, fun _ => rfl⟩
-        intro due
-        have hcall : ¬ h.ident4_wake.val ≤ now.val := called
-        have hprev : ¬ h.ident4_wake.val ≤ h.now.val := already
-        have := due.2
-        omega
-
 /-- What the wake update of `Ip.prepare` answers: the wake `ww1` after, from the wake `ww`, the
 call time `now` and the clock `hnow`. -/
 structure PrepareWantWakePost
@@ -230,7 +179,6 @@ structure PrepareSettlePost
   rest : q1.owed = q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6))
     q.paths)
   want_wake_eq : h1.want_wake = h0.want_wake
-  ident4_wake_eq : h1.ident4_wake = h0.ident4_wake
   icmp_count_eq : h1.icmp.count = h0.icmp.count
   /-- Each drop takes one message off the ring. -/
   icmp_len : h1.icmp.len.val + ds.length = h0.icmp.len.val
@@ -270,7 +218,7 @@ theorem prepare_settle_part
     have hinv1 := settled.inv
     exact ⟨{ h0 with icmp := settled.ring, now := settled.clock }, settled.state, settled.drops,
         { run := by simp only [hz, ↓reduceIte]; exact hsettle, inv := hinv1, runs := hft.runs,
-          state_eq := hft.stateEq, rest := hfr.rest, want_wake_eq := rfl, ident4_wake_eq := rfl,
+          state_eq := hft.stateEq, rest := hfr.rest, want_wake_eq := rfl,
           icmp_count_eq := hft.count, icmp_len := hft.len, now_kept := hnnil, now_eq := hncons,
           fits := hfr.fits, left := fun hl => settled.ring_pos hl }⟩
   · have hz0 : h0.icmp.len.val = 0 := by
@@ -282,7 +230,7 @@ theorem prepare_settle_part
       exact List.eq_nil_of_length_eq_zero (by change q.owed.length = h0.icmp.len.val at this; omega)
     exact ⟨h0, q, [],
         { run := by simp only [hz, Bool.false_eq_true, ↓reduceIte], inv := hinv0, runs := .nil rfl,
-          state_eq := rfl, rest := by rw [hq]; rfl, want_wake_eq := rfl, ident4_wake_eq := rfl, icmp_count_eq := rfl,
+          state_eq := rfl, rest := by rw [hq]; rfl, want_wake_eq := rfl, icmp_count_eq := rfl,
           icmp_len := by simp, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
           fits := fun f rest h => (by rw [hq] at h; cases h),
           left := fun hl => by
@@ -310,7 +258,6 @@ structure PrepareExpirePost
   /-- The IPv6 reassembly records stay well formed. -/
   inv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm
   want_wake_eq : s2.host.want_wake = s1.host.want_wake
-  ident4_wake_eq : s2.host.ident4_wake = s1.host.ident4_wake
   deferred_eq : s2.deferred_at = s1.deferred_at
   retry_eq : s2.retry = s1.retry
   icmp_count_eq : s2.host.icmp.count = s1.host.icmp.count
@@ -375,7 +322,7 @@ theorem prepare_expire_part
           { run := by
               simp only [hne, ↓reduceIte]; rw [heff_ok, bind_ok, hrw, bind_ok]
               simp only [hdue, ↓reduceIte]; exact hexp, inv := hinv2, inv6 := hinv6_2, want_wake_eq := hww2,
-            ident4_wake_eq := hexpPost.ident4_wake_eq, deferred_eq := hexpPost.deferred_eq,
+            deferred_eq := hexpPost.deferred_eq,
             retry_eq := hexpPost.retry_eq, icmp_count_eq := hcnt2, now_kept := fun h => by rw [hnil2 h],
             now_eq := fun h => by rw [hcons2 h, heff_val], active_slots := hact2,
             icmp_len_le := hlen2, reasm_sub := hsub2,
@@ -392,7 +339,7 @@ theorem prepare_expire_part
         omega
       exact ⟨s1, q1, [],
           { run := by
-              simp only [hne, ↓reduceIte]; rw [heff_ok, bind_ok, hrw, bind_ok]; simp [hdue], inv := hinv1, inv6 := hinv6_1, want_wake_eq := rfl, ident4_wake_eq := rfl, deferred_eq := rfl, retry_eq := rfl, icmp_count_eq := rfl, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
+              simp only [hne, ↓reduceIte]; rw [heff_ok, bind_ok, hrw, bind_ok]; simp [hdue], inv := hinv1, inv6 := hinv6_1, want_wake_eq := rfl, deferred_eq := rfl, retry_eq := rfl, icmp_count_eq := rfl, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
             active_slots := by simp, icmp_len_le := by omega, reasm_sub := fun _ hm => hm,
             earliest_after := fun _ => by rw [← heff_val]; exact hlt_e,
             earliest_late := fun hle => by rw [← heff_val] at hle; have := hlt_e; omega,
@@ -408,7 +355,7 @@ theorem prepare_expire_part
     have hemax_v : s1.reasm.earliest.val = U64.max := by
       rw [hemax]; simp [U64.max, U64.numBits]; rfl
     exact ⟨s1, q1, [],
-        { run := by simp [hne], inv := hinv1, inv6 := hinv6_1, want_wake_eq := rfl, ident4_wake_eq := rfl, deferred_eq := rfl, retry_eq := rfl, icmp_count_eq := rfl, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
+        { run := by simp [hne], inv := hinv1, inv6 := hinv6_1, want_wake_eq := rfl, deferred_eq := rfl, retry_eq := rfl, icmp_count_eq := rfl, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
           active_slots := by simp, icmp_len_le := by omega, reasm_sub := fun _ hm => hm,
           earliest_after := fun hlt => by rw [hemax_v]; omega,
           earliest_late := fun _ => by rw [hemax_v]; omega,

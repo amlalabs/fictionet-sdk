@@ -46,9 +46,7 @@ def Link.free
         self.neighbours
     let n ← Slice.index_usize s «at»
     match n.kept with
-    | Kept.Empty => if now >= n.until
-                    then spaced n.asked now
-                    else ok false
+    | Kept.Empty => ok true
     | Kept.Wanted => ok false
     | Kept.Unresolved => ok false
     | Kept.Resolved => spaced n.asked now

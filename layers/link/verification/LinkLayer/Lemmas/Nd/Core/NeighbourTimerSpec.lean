@@ -93,13 +93,6 @@ theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink
           rw [hc_val]
           exact cacheTokens_set _ _ n1 inv.cache_tokens (fun valid live incomplete =>
             inv.cache_tokens n hn_mem valid live incomplete)
-        case activeCountLt =>
-          change activeCount c_arr.val ≤ 8; rw [hc_val]
-          have h1 := activeCount_set s.nd.cache.val place.val n1 (by rw [cache_len_8]; exact hpl)
-          rw [hn_el] at h1
-          have : activeCount (s.nd.cache.val.set place.val n1) = activeCount s.nd.cache.val :=
-            Nat.add_right_cancel h1
-          rw [this]; exact inv.active_count_le
         case cacheNodup =>
           intro i j hi hj hij x y hx hy h1nz h2nz
           change c_arr.val[i]? = some x at hx; change c_arr.val[j]? = some y at hy; rw [hc_val] at hx hy

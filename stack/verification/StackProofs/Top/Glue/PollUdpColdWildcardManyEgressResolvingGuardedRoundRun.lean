@@ -36,6 +36,10 @@ structure ColdWildcardResolvingGuardedNativeLaws
     iface.egress.InterfaceOf.lower_step driver before now dev = ok (went, after, dev') →
     ready ⟨{ base with stack := before }, dev, set⟩ →
     ready ⟨{ base with stack := after }, dev', set⟩
+  /-- The reassemblies past their deadline end when the device refuses a frame of the drain. -/
+  expire : ∀ {start : State} {ip : StackEffect.StackIp R MB},
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) start.ifaceState.stack.ip start.ifaceState.stack.last_now = ok ip →
+    ready start → ready (start.withIp ip)
   turn : ∀ {start : State} {s' : iface.InterfaceOf R MB} {dev' : D}
     {set' : Sockets} {tcpDue udpMay changed marked : Bool} {went : iface.Went}
     {history : ColdWildcardResolvingHistory},

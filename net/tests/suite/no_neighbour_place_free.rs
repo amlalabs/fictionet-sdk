@@ -18,7 +18,7 @@ const PLACES: u8 = 8;
 const TO_CLOSED_PORT: &[u8] = b"to a closed port";
 const TO_THE_GROUP: &[u8] = b"to the group";
 
-fn on_link(v6: bool, host: u8) -> IpAddress {
+pub fn on_link(v6: bool, host: u8) -> IpAddress {
     if v6 {
         IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(host))
     } else {
@@ -102,9 +102,7 @@ fn rests(v6: bool) {
     }
     net.poll(now, &mut port);
     let lookups = frames(&mut wire).len();
-    // The link keeps one IPv6 place for a router (`resolve6_now`).
-    let places = usize::from(PLACES) - usize::from(v6);
-    assert_eq!(lookups, places, "control: one lookup a place");
+    assert_eq!(lookups, usize::from(PLACES), "control: one lookup a place");
 
     put(&mut wire, &to_closed_port(v6));
     net.poll(now, &mut port);

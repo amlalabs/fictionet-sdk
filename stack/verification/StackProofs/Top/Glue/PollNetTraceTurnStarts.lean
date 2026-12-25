@@ -86,10 +86,11 @@ private theorem SingleFrameSteps.no_turns {acquiring active : Bool} {ready : p.S
 /-! ## The egress loop -/
 
 private theorem along_kept (s : p.Iface) :
-    EgressStepsKeep (fun (next : p.Iface) _ => apart next = apart s) isIp p.driver now p.tcp p.udp where
+    EgressLoopKeep (fun (next : p.Iface) _ => apart next = apart s) isIp p.driver now p.tcp p.udp where
   lower_step _ along := along
   tcp_step ran along := (tcp_step_keeps_apart ran).trans along
   udp_step ran along := (udp_step_keeps_apart ran).trans along
+  expire _ along := along
 
 private theorem LowerSteps.along {s : p.State} (made : LowerSteps p now s steps) : TurnsAlong s.ifaceState steps := by
   induction made with
@@ -144,7 +145,7 @@ private theorem RoundsSteps.along {start : p.State} {before : Bool}
 private theorem PhaseSteps.along {start : p.State} {before : Bool}
     (made : PhaseSteps p isIp udpEmpty tcpIdle now start before steps) : TurnsAlong start.ifaceState steps := by
   cases made with
-  | full _ made => exact made.along
+  | full _ made _ => exact .append made.along (by simp [TurnsAlong])
   | ready drained made rounds =>
     exact .append made.along (rounds.along.after ((along_kept (isIp := isIp) _).drain drained rfl))
 
@@ -214,10 +215,10 @@ theorem PublicCall.IpSteps.turn_starts {before after : p.State} {call : PublicCa
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, -, -, routes, pull, single, rfl⟩ := listed
     exact (never ((routes.no_turns.append pull.no_turns).append single.no_turns)).elim
   | pollMaintenance =>
-    obtain ⟨_, _, _, _, _, -, -, routes, -, rfl⟩ := listed
-    exact (never (routes.no_turns.append (by simp [NoTurns]))).elim
+    obtain ⟨_, _, _, _, _, _, -, -, -, routes, pull, rfl⟩ := listed
+    exact (never (routes.no_turns.append pull.no_turns)).elim
   | setIpAddrs =>
-    rcases listed with ⟨-, rfl⟩ | ⟨_, _, _, _, _, _, -, -, -, -, rfl⟩ <;> exact (never (by simp [NoTurns])).elim
+    rcases listed with ⟨-, rfl⟩ | ⟨_, _, _, _, _, _, -, -, -, -, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩ <;> exact (never (by simp [NoTurns])).elim
   | _ => cases listed; exact (never (by simp [NoTurns])).elim
 
 #print axioms PublicCall.IpSteps.turn_starts

@@ -1,5 +1,6 @@
 import LinkLayer.Effect.Pending
 import LinkLayer.Effect.WhenReadyAt
+import LinkLayer.Effect.Emptied
 import LinkLayer.Effect.Learn
 import Library
 
@@ -41,9 +42,9 @@ def pendingAt (at_ count : Usize) (before : Neighbour) : Bool :=
   else isPending before.kept
 
 /-- The row a lookup starts from: a new one for the address in a fresh
-place, else the place's own. -/
+place, which goes on remembering a failure, else the place's own. -/
 def startRow (at_ count : Usize) (address : U32) (n : Neighbour) : Neighbour :=
-  if at_ = count then { NO_NEIGHBOUR with address } else n
+  if at_ = count then { emptiedRow n with address } else n
 
 /-- The row a round starts from: `n` as it is while it is pending, else with
 its request to be written and none sent. -/
@@ -54,6 +55,9 @@ theorem roundRow_address (pending : Bool) (n : Neighbour) : (roundRow pending n)
   cases pending <;> rfl
 
 theorem roundRow_asked (pending : Bool) (n : Neighbour) : (roundRow pending n).asked = n.asked := by
+  cases pending <;> rfl
+
+theorem roundRow_failed (pending : Bool) (n : Neighbour) : (roundRow pending n).failed = n.failed := by
   cases pending <;> rfl
 
 /-- A round leaves its row pending. -/
@@ -168,10 +172,12 @@ private theorem flag_eq (flagOf : Neighbour → Result Bool) (at_ count : Usize)
     flagOf before = ok (pendingAt at_ count before) := flag before
 
 private theorem start_eq (at_ count : Usize) (address : U32) (n : Neighbour) :
-    (if at_ = count then ok { NO_NEIGHBOUR with address } else ok n : Result Neighbour) =
+    (if at_ = count then (do let n2 ← emptied n; ok { n2 with address }) else ok n : Result Neighbour) =
       ok (startRow at_ count address n) := by
   unfold startRow
-  split <;> rfl
+  split
+  · rw [emptied_eq, Std.bind_ok]
+  · rfl
 
 private theorem round_eq (pending : Bool) (n : Neighbour) :
     (if pending then ok n else ok { n with kept := .Wanted, «until» := 0#u64, sent := 0#u8 } : Result Neighbour) =
@@ -193,7 +199,7 @@ private theorem write_of {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {a
       let (s1, as_mut_back) ←
         mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
       let (n, index_mut_back) ← Slice.index_mut_usize s1 p
-      let n1 ← if at_ = count then ok { NO_NEIGHBOUR with address } else ok n
+      let n1 ← if at_ = count then (do let n2 ← emptied n; ok { n2 with address }) else ok n
       let n2 ←
         if pending then ok n1 else ok { n1 with kept := .Wanted, «until» := 0#u64, sent := 0#u8 }
       let s2 := index_mut_back { n2 with want := .Yes, origin := .Ours }
@@ -246,7 +252,7 @@ private theorem of_write {s s1 s' : Link M A N O N6 R6 D6 Ow OU} {address : U32}
       let (s1, as_mut_back) ←
         mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
       let (n, index_mut_back) ← Slice.index_mut_usize s1 p
-      let n1 ← if at_ = count then ok { NO_NEIGHBOUR with address } else ok n
+      let n1 ← if at_ = count then (do let n2 ← emptied n; ok { n2 with address }) else ok n
       let n2 ←
         if pending then ok n1 else ok { n1 with kept := .Wanted, «until» := 0#u64, sent := 0#u8 }
       let s2 := index_mut_back { n2 with want := .Yes, origin := .Ours }
@@ -276,7 +282,7 @@ private theorem tail_of {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at
         let (s1, as_mut_back) ←
           mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
         let (n, index_mut_back) ← Slice.index_mut_usize s1 p
-        let n1 ← if at_ = count then ok { NO_NEIGHBOUR with address } else ok n
+        let n1 ← if at_ = count then (do let n2 ← emptied n; ok { n2 with address }) else ok n
         let n2 ←
           if unresolved then ok n1 else ok { n1 with kept := .Wanted, «until» := 0#u64, sent := 0#u8 }
         let s2 := index_mut_back { n2 with want := .Yes, origin := .Ours }
@@ -292,7 +298,7 @@ private theorem tail_of {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at
           let (s1, as_mut_back) ←
             mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
           let (n, index_mut_back) ← Slice.index_mut_usize s1 p
-          let n1 ← if at_ = count then ok { NO_NEIGHBOUR with address } else ok n
+          let n1 ← if at_ = count then (do let n2 ← emptied n; ok { n2 with address }) else ok n
           let n2 ←
             if unresolved then ok n1 else ok { n1 with kept := .Wanted, «until» := 0#u64, sent := 0#u8 }
           let s2 := index_mut_back { n2 with want := .Yes, origin := .Ours }
@@ -338,7 +344,7 @@ private theorem of_tail {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at
         let (s1, as_mut_back) ←
           mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
         let (n, index_mut_back) ← Slice.index_mut_usize s1 p
-        let n1 ← if at_ = count then ok { NO_NEIGHBOUR with address } else ok n
+        let n1 ← if at_ = count then (do let n2 ← emptied n; ok { n2 with address }) else ok n
         let n2 ←
           if unresolved then ok n1 else ok { n1 with kept := .Wanted, «until» := 0#u64, sent := 0#u8 }
         let s2 := index_mut_back { n2 with want := .Yes, origin := .Ours }
@@ -354,7 +360,7 @@ private theorem of_tail {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at
           let (s1, as_mut_back) ←
             mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
           let (n, index_mut_back) ← Slice.index_mut_usize s1 p
-          let n1 ← if at_ = count then ok { NO_NEIGHBOUR with address } else ok n
+          let n1 ← if at_ = count then (do let n2 ← emptied n; ok { n2 with address }) else ok n
           let n2 ←
             if unresolved then ok n1 else ok { n1 with kept := .Wanted, «until» := 0#u64, sent := 0#u8 }
           let s2 := index_mut_back { n2 with want := .Yes, origin := .Ours }

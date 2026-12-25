@@ -19,14 +19,15 @@ namespace StackAccept
 open StackGlue.Poll
 
 /-- A frame Link counted, as the text names it. -/
-def asPassed : LinkDeviceFrame → Passed
-  | .received frame => .came frame
-  | .transmitted frame => .went frame
+def asPassed : LinkDeviceFrame → Option Passed
+  | .received frame => some (.came frame)
+  | .transmitted frame => some (.went frame)
+  | .refused => none
 
 /-- The text reads the frames off the events of Link as the trace theorem does. -/
-theorem framesPassed_eq (events : List LinkEv) : framesPassed events = (linkDeviceFrames events).map asPassed := by
+theorem framesPassed_eq (events : List LinkEv) : framesPassed events = (linkDeviceFrames events).filterMap asPassed := by
   unfold framesPassed linkDeviceFrames
-  rw [List.map_filterMap]
+  rw [List.filterMap_filterMap]
   congr 1
   funext event
   cases event with
@@ -62,19 +63,19 @@ theorem deviceLinkFrames_keptAt {p : PublicProfile} {limit : Nat} : ∀ (seen : 
     | _ => simp [deviceLinkFrames, device] at ih ⊢; exact ih
 
 theorem kept_received {D : Type} (limit : Nat) (rx : List (Slice U8)) :
-    ((rx.map (PublicDeviceEvent.received (D := D))).filterMap (keptAt limit)).map asPassed =
+    ((rx.map (PublicDeviceEvent.received (D := D))).filterMap (keptAt limit)).filterMap asPassed =
       ((rx.map (·.val)).filter (·.length ≤ limit)).map Passed.came := by
   induction rx with
   | nil => rfl
   | cons f rest ih =>
-    by_cases short : f.val.length ≤ limit <;> simp [keptAt, asPassed, short] at ih ⊢ <;> exact ih
+    by_cases short : f.val.length ≤ limit <;> simpa [keptAt, asPassed, short] using ih
 
 theorem kept_transmitted {D : Type} (limit : Nat) (tx : List (DeviceTransmitFrame D)) :
-    ((tx.map PublicDeviceEvent.transmitted).filterMap (keptAt limit)).map asPassed =
+    ((tx.map PublicDeviceEvent.transmitted).filterMap (keptAt limit)).filterMap asPassed =
       (tx.map (·.operation.emitted.val)).map Passed.went := by
   induction tx with
   | nil => rfl
-  | cons w rest ih => simp [keptAt, asPassed] at ih ⊢; exact ih
+  | cons w rest ih => simpa [keptAt, asPassed] using ih
 
 /-- The device events of a call are frames taken, then frames written. -/
 theorem device_in_order {p : PublicProfile} {before after : p.State} {call : PublicCall p before after}
@@ -101,7 +102,7 @@ theorem frames_shown {p : PublicProfile} {before after : p.State} {call : Public
       ((rx.map (·.val)).filter (·.length ≤ before.ifaceState.stack.link.receive_limit.val)).map .came ++
         (tx.map (·.operation.emitted.val)).map .went := by
   rw [framesPassed_eq, valid.frames, deviceLinkFrames_keptAt seen valid.read valid.overLimit, order,
-    List.filterMap_append, List.map_append, kept_received, kept_transmitted]
+    List.filterMap_append, List.filterMap_append, kept_received, kept_transmitted]
 
 /-- The same at the receive limit the program knows before the call: the clause as the text has it,
 for the Link events the call showed. -/

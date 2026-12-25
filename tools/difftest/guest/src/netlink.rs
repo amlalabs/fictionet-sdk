@@ -33,10 +33,12 @@ const AF_INET: u8 = 2;
 const AF_INET6: u8 = 10;
 const RTA_DST: u16 = 1;
 const RTA_OIF: u16 = 4;
+const RTA_GATEWAY: u16 = 5;
 const RTA_PRIORITY: u16 = 6;
 const RTA_PREFSRC: u16 = 7;
 const RTA_METRICS: u16 = 8;
 const RTPROT_KERNEL: u8 = 2;
+const RTPROT_BOOT: u8 = 3;
 const TCA_KIND: u16 = 1;
 const TCA_OPTIONS: u16 = 2;
 const TCA_NETEM_RATE: u16 = 6;
@@ -173,6 +175,30 @@ impl Socket {
             attribute(&mut body, IFA_LOCAL, address);
         }
         self.request(RTM_NEWADDR, NLM_F_CREATE | NLM_F_EXCL, &body)
+    }
+
+    /// Adds the route to `dst/prefix` through the router `via` on `dev`.
+    ///
+    /// # Errors
+    ///
+    /// The kernel's.
+    pub fn add_route(&self, dev: &str, dst: &[u8], prefix: u8, via: &[u8]) -> io::Result<()> {
+        let family = if dst.len() == 4 { AF_INET } else { AF_INET6 };
+        let mut body = vec![
+            family,
+            prefix,
+            0,
+            0,
+            RT_TABLE_MAIN,
+            RTPROT_BOOT,
+            REACH_ANYWHERE,
+            RTN_UNICAST,
+        ];
+        body.extend_from_slice(&0u32.to_ne_bytes());
+        attribute(&mut body, RTA_DST, dst);
+        attribute(&mut body, RTA_OIF, &index(dev)?.to_ne_bytes());
+        attribute(&mut body, RTA_GATEWAY, via);
+        self.request(RTM_NEWROUTE, NLM_F_CREATE | NLM_F_EXCL, &body)
     }
 
     /// Gives the route to the link's own net `dst/prefix` these metrics and

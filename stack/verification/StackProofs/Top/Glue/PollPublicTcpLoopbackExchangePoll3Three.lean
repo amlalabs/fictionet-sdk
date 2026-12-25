@@ -23,9 +23,9 @@ private theorem thenOk2 {α β γ : Type} {run : Result (α × β)} {a : α} {b 
   rw [first, Std.bind_ok]; exact rest
 
 structure BareIpLoopbackThreePoll3Outcome
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackThreePoll1Outcome opened}
@@ -89,9 +89,9 @@ structure BareIpLoopbackThreePoll3Outcome
 /-- The third actual public poll receives the second poll's native SYN-ACK
 and emits the exact IPv4 pure ACK from the established client. -/
 theorem bare_ip_loopback_three_tcp_poll3_with_fields
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackThreePoll1Outcome opened}
     (p2 : BareIpLoopbackThreePoll2Outcome p1) (portsDistinct : serverPort ≠ clientPort)
@@ -210,9 +210,9 @@ theorem bare_ip_loopback_three_tcp_poll3_with_fields
 /-- The third public poll consumes the exact reached SYN-ACK and emits the
 native ACK, using the client row of the first public poll. -/
 theorem bare_ip_loopback_three_tcp_poll3
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackThreePoll1Outcome opened}
     (p2 : BareIpLoopbackThreePoll2Outcome p1) (portsDistinct : serverPort ≠ clientPort)

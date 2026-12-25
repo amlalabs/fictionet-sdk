@@ -22,7 +22,8 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::{impl core::ops::function::FnOnce<(fictionet_net::wire::IpAddress,), fictionet_core::addresses::Address> for fictionet_net::iface::address_of}::call_once]:
-    Source: 'net/src/iface.rs' -/
+    Source: 'net/src/iface.rs'
+    Visibility: public -/
 def P.Insts.CoreOpsFunctionFnOnceTupleIpAddressAddress.call_once
   (state : wire.IpAddress → Result fictionet_core.addresses.Address)
   (args : wire.IpAddress) :

@@ -38,7 +38,7 @@ local macro "new_link_record" : tactic => `(tactic| (
          routersSlice := arenas.routers6.to_slice, routersFilled := r1
          routersBack := arrayMutBack arenas.routers6
          destsSlice := arenas.destinations6.to_slice, destsFilled := ds1
-         destsBack := arrayMutBack arenas.destinations6 },
+         destsBack := arrayMutBack arenas.destinations6, isRouter := false },
        { intoStream := hinto, sampleCall := hsam, dadIntoStream := hdad, ownMut := rfl, ownFill := ho1, cacheMut := rfl
          cacheFill := hc1, routersMut := rfl, routersFill := hr1, destsMut := rfl,
          destsFill := hds1, ownEq := rfl, ownLenEq := rfl
@@ -46,7 +46,8 @@ local macro "new_link_record" : tactic => `(tactic| (
          retransEq := rfl, curHopLimitEq := rfl, linkMtuEq := rfl, routerToldEq := rfl, routerNextEq := rfl, dadTransmitsEq := rfl
          solicitationsEq := rfl, solicitAtEq := rfl, randomEq := rfl, noncesEq := rfl
          generationEq := rfl, destsEq := rfl, enabledEq := rfl, enabledAtEq := rfl
-         rsDelayEq := rfl, lastRsEq := rfl, nsUnheldEq := rfl, destNextEq := rfl }⟩
+         rsDelayEq := rfl, lastRsEq := rfl, nsUnheldEq := rfl, destNextEq := rfl
+         isRouterEq := mem_is_router }⟩
   have hnd_eq := Result.ok_injective (hnd_run.symm.trans hnd)
   simp only [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at hnb_mut
   obtain ⟨hnb_slice, hnb_back⟩ := hnb_mut
@@ -251,12 +252,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 rw [hnbv] at hn1
                 have := List.mem_replicate.mp (List.mem_of_getElem? hn1)
                 exact absurd (by rw [this.2, hno_nb_kept]) hne
-              nb_claims_distinct := by
-                intro i j distinct n m read other claim _
-                change (arrayMutBack arenas.neighbours nb1).val[i]? = some n at read
-                rw [hnbv] at read
-                obtain ⟨_, rfl⟩ := List.mem_replicate.mp (List.mem_of_getElem? read)
-                simp [ArpPlaceClaimed, LinkEffect.no_neighbour_eq] at claim
+              nb_unfailed := by intro _ _ _ _ found; simp [_root_.Link.Calls.State.initial] at found
               nb_resolved_in_table := by
                 intro n hn hres
                 change n ∈ (arrayMutBack arenas.neighbours nb1).val at hn
@@ -273,12 +269,12 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 rw [hnbv] at hn
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
                 simp [LinkEffect.no_neighbour_eq] at ha
-              nb_empty_spaced := by
-                intro n hn _ a ha
+              nb_empty_cleared := by
+                intro n hn _
                 change n ∈ (arrayMutBack arenas.neighbours nb1).val at hn
                 rw [hnbv] at hn
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
-                simp [LinkEffect.no_neighbour_eq] at ha
+                simp [LinkEffect.no_neighbour_eq]
               arp_due_bound := by intro h0; simp at h0
               nb_want_unicast := by
                 intro n hn hu
@@ -310,9 +306,9 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                   ∃ row ∈ (arrayMutBack arenas.neighbours nb1).val, _
                 rw [hnbv]
                 simp only [List.not_mem_nil, false_iff]
-                rintro ⟨row, member, -, -, time⟩
+                rintro ⟨row, member, -, time⟩
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
-                have zero : NO_NEIGHBOUR.until.val = 0 := by simp [LinkEffect.no_neighbour_eq]
+                have zero : NO_NEIGHBOUR.failed.until.val = 0 := by simp [LinkEffect.no_neighbour_eq]
                 omega
               nb_used_bound := by
                 refine ⟨by simp, ?_⟩
@@ -350,9 +346,6 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               own_dad_inv := by intro i hi; simp [nd₀] at hi
               own_refused_inv := by intro i hi; simp [nd₀] at hi
               own_nonce_inv := by intro i hi; simp [nd₀] at hi
-              active_count_le := by
-                change activeCount (arrayMutBack arenas.neighbours6 c1).val ≤ 8
-                simp [activeCount, hcv, hno_nb6_addr]
               cache_nodup := by
                 intro i j hi _ _ n1 _ hn1 _ hne
                 change (arrayMutBack arenas.neighbours6 c1).val[i]? = some n1 at hn1

@@ -8,9 +8,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
 variable {id : U32} {tcpKey udpKey : Array U8 32#usize}
-variable {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+variable {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
 variable {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
 variable {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
 variable {p1 : BareIpLoopbackPoll1SynOutcome opened}

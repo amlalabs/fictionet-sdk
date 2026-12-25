@@ -245,17 +245,17 @@ theorem LayerStatesLive.configuredNetworkLive
 initialized joined network history. -/
 theorem configured_network_live_of_iface_new
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {s : iface.InterfaceOf R MB}
     {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {bundleInitial : Layers}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (created : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (created : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (seed : LayerStatesLive bundle (joinedView s ss initControl) := by exact layerStatesLive_start) :
     ConfiguredNetworkLive Rel₁ Rel₂ s.stack (joinedView s ss initControl).lower := by
-  have facts := iface_new_initial_facts driver address linkSources ports dev dev' now s created
+  have facts := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s created
   have own := facts.own ⟨ss.tcp.host, ss.udp.udp⟩
   exact seed.configuredNetworkLive
     ⟨own.link_due, own.link_clock.trans (Nat.min_le_left _ _), own.ip_clock⟩
@@ -322,6 +322,7 @@ theorem configured_egress_history_of_native_steps
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (udpHooks : UdpActiveNetworkHooks driver now bundle isIp stackReady)
+    (stackExpires : StackReadyExpires stackReady)
     (keepsLowerReady : ∀ {s s' : Stack R MB} {dev dev' : D} {answer : iface.Went},
       stackReady s →
       iface.egress.InterfaceOf.lower_step driver s now dev = ok (answer, s', dev') →
@@ -334,7 +335,8 @@ theorem configured_egress_history_of_native_steps
       (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) isIp dev0) :
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
       initial (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) := by
-  refine egress_history_of_addressed_config_with_network udpHooks.tcpRows udpHooks.udpRows ?_ tcpOutcome udpReplay
+  refine egress_history_of_addressed_config_with_network udpHooks.tcpRows udpHooks.udpRows
+    (networkExpires_of_ready bundle.expires₂ stackExpires) ?_ tcpOutcome udpReplay
   intro point answer stack dev live step
   obtain ⟨⟨history, network⟩, ready⟩ := live.2
   have frameBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max :=
@@ -509,6 +511,7 @@ theorem configured_egress_history_of_scheduled_sends
       LayerStatesLive bundle s)
     (tcpHooks : TcpActiveNetworkHooks driver now tcp udp isIp bundle stackReady)
     (udpHooks : UdpActiveNetworkHooks driver now bundle isIp stackReady)
+    (stackExpires : StackReadyExpires stackReady)
     (keepsLowerReady : ∀ {s s' : Stack R MB} {dev dev' : D} {answer : iface.Went},
       stackReady s →
       iface.egress.InterfaceOf.lower_step driver s now dev = ok (answer, s', dev') →
@@ -517,7 +520,7 @@ theorem configured_egress_history_of_scheduled_sends
     (keepsUdpReady : UdpStepKeepsStackReady isIp driver tcp udp now stackReady) :
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
       initial (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) := by
-  refine configured_egress_history_of_native_steps udpHooks keepsLowerReady ?_ ?_
+  refine configured_egress_history_of_native_steps udpHooks stackExpires keepsLowerReady ?_ ?_
   · intro _ start after went cursor active step
     cases went with
     | Sent => exact tcp_sent_outcome_at_cursor_of_addressed_config extract tcpHooks keepsTcpReady cursor step
@@ -560,7 +563,7 @@ theorem configured_egress_history_of_bounded_native_steps
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (openPollAddressedConfigApi tcp udp deviceMtu)
       initial (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂
         (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))) := by
-  refine configured_egress_history_of_native_steps udpHooks ?_
+  refine configured_egress_history_of_native_steps udpHooks boundedReady_expires ?_
     (fun {_} => TcpActiveReplayAtCursor.activeOutcome
       (tcpActiveReplayAtCursor_of_addressed_config_with_network extract tcpHooks ?_ exactLowerQuiet))
     (fun {_} => udpStepOutcomeAtCursor_of_addressed_config_with_network udpHooks
@@ -581,19 +584,19 @@ theorem configured_egress_history_of_bounded_native_steps
 required by the configured egress replay. -/
 theorem configured_bounded_network_live_of_iface_new
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {s : iface.InterfaceOf R MB}
     {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {bundleInitial : Layers}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (created : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (created : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (seed : LayerStatesLive bundle (joinedView s ss initControl) := by exact layerStatesLive_start) :
     NetworkReadyHistory Rel₁ Rel₂ (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)
       s.stack (joinedView s ss initControl).lower := by
   have live := configured_network_live_of_iface_new (bundle := bundle) created seed
-  have facts := iface_new_initial_facts driver address linkSources ports dev dev' now s created
+  have facts := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s created
   exact ⟨live.2, live.1, facts.ifaceInvariants.lastNowLeMax⟩
 
 /-- The native prefix gives the joined network history, the bounded clock,
@@ -735,7 +738,7 @@ def PollStepReceiptsOf.of_bounded_configured_scheduled_network
       (configured_bounded_egress_point_after_prefix extract (WithPollContext.ready state.startLive).2.2.1 run reached entry).2)
     (fun {_ _ input _ _ _ _} state run => by
       obtain ⟨tcpHooks, udpHooks⟩ := hooks state run
-      refine configured_egress_history_of_scheduled_sends extract tcpHooks udpHooks ?_ ?_ ?_
+      refine configured_egress_history_of_scheduled_sends extract tcpHooks udpHooks boundedReady_expires ?_ ?_ ?_
       · intro _ _ _ _ _ ready step
         obtain ⟨kept, clock⟩ := lower_step_keeps_ready step ready.1
         exact ⟨kept, clock.symm ▸ ready.2⟩

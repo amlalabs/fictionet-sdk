@@ -4,8 +4,8 @@
 use fictionet_net::Config as RustConfig;
 use fictionet_net::Net as RustNet;
 use fictionet_net::iface::{
-    CookieKey, DadSource, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IsnKey, LinkSources,
-    NdSource, PollResult, PortSource, Route, UdpPortSource,
+    CookieKey, DadSource, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Ipv4IdKey, IsnKey,
+    LinkSources, NdSource, PollResult, PortSource, Route, UdpPortSource,
 };
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, Ipv4Address};
@@ -32,6 +32,7 @@ const fn settings(c: &Config, ethernet: bool) -> RustConfig {
             nd: NdSource::new(c.nd),
             dad: DadSource::new(c.dad),
         },
+        Ipv4IdKey::new(c.ipv4_ids),
     );
     if c.has_udp_ports != 0 {
         config = config.udp_ports(UdpPortSource::new(c.udp_ports));

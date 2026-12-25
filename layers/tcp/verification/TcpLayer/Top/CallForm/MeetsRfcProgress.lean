@@ -18,15 +18,13 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.LayerEmit
 import TcpLayer.Effect.Tcp.LayerPrepare
-import TcpLayer.Effect.Tcp.LayerWake
 import TcpLayer.Effect.Tcp.TakeOwed
-import TcpLayer.Effect.Tcp.TakesPull
+import TcpLayer.Top.Calls.Pull
 import TcpLayer.Effect.Tcp.UnsentChosen
 import TcpLayer.Effect.Tcp.WriteReset
 import TcpLayer.Effect.Tcp.OwedWireLen
 import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Effect.Tcp.ChooseLen
-import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Top.CallForm.SendOfOwedFacts
 import TcpLayer.Top.CallForm.TopRel
 import TcpSegmentRfc.Constants
@@ -99,15 +97,7 @@ theorem tcp_meets_rfc_progress {Secret : Type}
   refine ⟨fun _ => 0, fun s => s.owed_len.val, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- pull = .Taken impossible while reports_owed = false
     intro s l h now s' ⟨_, _, hrep_s, _, _, _, _, _, _, _, _⟩ hpull
-    have hpull' : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-        mem s now = ok (.Nothing, s) := by
-      simp only [TcpEffect.Tcp.takes_pull_eq]
-      simp [hrep_s]
-    have hpull0 : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-        mem s now = ok (.Taken, s') := hpull
-    rw [hpull'] at hpull0
-    simp only [Result.ok.injEq, Prod.mk.injEq] at hpull0
-    cases hpull0.1
+    cases (Prod.mk.inj (ok_inj ((TcpTop.pull_nothing mem (now := now) hrep_s).symm.trans hpull))).1
   · intro _ _ _ _ _ _ _; exact Nat.le_refl 0
   · intro _ _ _ _ _ _ _; exact Nat.le_refl 0
   · -- prepare = none ∧ pull = .Nothing ⇒ wake = seq.FAR = U64.max
@@ -134,14 +124,7 @@ theorem tcp_meets_rfc_progress {Secret : Type}
           mem s now = ok (none, s') := hprep
       rw [hprep'] at hprep0
       obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hprep0)
-      have hm0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by rewrite [DEFERRED_OWED_eq]; decide
-      have hw' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-          mem { s with rows := t', prepared := .Nothing } = ok seq.FAR := by
-        simp only [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq]
-        simp only [hnotpos, hdef0, hm0, lift, bind_ok, decide_false, Bool.false_and,
-          bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hcl'.1]
-        simpa [hdef0, TcpLayerHostWalks.walk] using earliest_loop_closed hRows' { s with rows := t', prepared := .Nothing }
-          n hcl' n.val 0#usize (by simp)
+      have hw' := wake_closed_idle hRows' { s with rows := t', prepared := .Nothing } n hcl' hlen0 hdef0
       have hw0 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
           mem { s with rows := t', prepared := .Nothing } = ok w := hwake
       rw [hw'] at hw0

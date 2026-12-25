@@ -23,22 +23,24 @@ theorem ipEvolvedStep_reasm_entry
   cases ev with
   | normal e =>
     obtain ⟨⟨_, q, took, rfl⟩, -⟩ := step
-    have entries := hostStep_reasm_entry took
+    have entries := hostStep_reasm_entry took.1
     exact entries
   | routed e now sg4 sg6 =>
     obtain ⟨_, nonConfig, _, _, _, q, took, rfl⟩ := step
-    have native : Whole.HostStep (.fixed (hostConfigWithStatic (s.hostConfig c) sg4 sg6))
+    have native : Whole.HostStepAnyIds4 (.fixed (hostConfigWithStatic (s.hostConfig c) sg4 sg6))
         RfcFormIpReading.ipHostChoices s.q e q :=
-      (Whole.hostStep_iff nonConfig).2 took
+      took.toAny.host (H := .fixed _) nonConfig
     have entries := hostStep_reasm_entry native
     exact entries
   | taken e lookup address sg4 sg6 =>
     obtain ⟨_, nonConfig, _, _, _, _, q, took, rfl⟩ := step
     cases error : sendsError6 e with
-    | true => exact fun _ held => .inl (takenStep_error_reasm error took _ held)
+    | true =>
+      obtain ⟨⟨_, one, rfl⟩, -⟩ := took
+      have kept := takenStep_error_reasm error one
+      exact fun _ held => .inl (kept _ held)
     | false =>
-      have entries := hostStep_reasm_entry ((Whole.hostStep_iff (H := .fixed _) nonConfig).2
-        (takenStep_plain error took))
+      have entries := hostStep_reasm_entry ((took.plain error).toAny.host (H := .fixed _) nonConfig)
       exact entries
   | setting _ =>
     intro kr held
@@ -102,13 +104,13 @@ theorem ipEvolvedStep_v6_transport_origin
   cases ev with
   | normal e =>
     obtain ⟨⟨_, q, took, rfl⟩, -⟩ := step
-    have origin := hostStep_v6_transport_origin took (pr' := pr) source
+    have origin := hostStep_v6_transport_origin took.1 (pr' := pr) source
     exact origin made
   | routed e now sg4 sg6 =>
     obtain ⟨_, nonConfig, _, _, _, q, took, rfl⟩ := step
-    have native : Whole.HostStep (.fixed (hostConfigWithStatic (s.hostConfig c) sg4 sg6))
+    have native : Whole.HostStepAnyIds4 (.fixed (hostConfigWithStatic (s.hostConfig c) sg4 sg6))
         RfcFormIpReading.ipHostChoices s.q e q :=
-      (Whole.hostStep_iff nonConfig).2 took
+      took.toAny.host (H := .fixed _) nonConfig
     have origin := hostStep_v6_transport_origin native (pr' := pr) source
     exact origin made
   | taken e lookup address sg4 sg6 =>
@@ -116,8 +118,8 @@ theorem ipEvolvedStep_v6_transport_origin
     cases error : sendsError6 e with
     | true => cases e <;> first | (cases error; done) | cases made
     | false =>
-      have origin := hostStep_v6_transport_origin ((Whole.hostStep_iff (H := .fixed _) nonConfig).2
-        (takenStep_plain error took)) (pr' := pr) source
+      have origin := hostStep_v6_transport_origin ((took.plain error).toAny.host (H := .fixed _) nonConfig)
+        (pr' := pr) source
       exact origin made
   | routedWrap4 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step

@@ -5,6 +5,7 @@ import all FictionetLayerLink.Groups.Link_fail_due_arp_loop
 public import FictionetLayerLinkCounted.Link_neighbours_len
 public import FictionetLayerLinkCounted.Link_queue_up
 public import FictionetLayerLinkCounted.Link_up_capacity
+public import FictionetLayerLinkCounted.emptied
 public import FictionetLayerLinkCounted.pending
 public import FictionetLayerLinkCounted.spaced
 public import CoreProofs.Lemmas.CountedBound
@@ -51,28 +52,32 @@ def Link.fail_due_arp_loop
           let b1 ← spaced n.asked now
           if b1
           then
-            let i1 ← Link.up_capacity memoryMemoryInst self
-            let (b2, self2) ←
-              Link.queue_up memoryMemoryInst self (OwedUp.Unreachable4
-                n.address) i1
-            if b2
+            if now >= n.failed.until
             then
-              let (s1, as_mut_back) ←
-                _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
-                  self2.neighbours)
-              let (n1, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 «at»)
-              let i2 ←
-                _root_.Counted.lift (lift (core.num.U64.saturating_add now self2.unreachable_ms))
-              let s2 :=
-                index_mut_back
-                  {
-                    n1
-                      with
-                      kept := Kept.Empty, «until» := i2, want := Want.No
-                  }
-              let t := as_mut_back s2
-              _root_.Counted.C.pure { self2 with neighbours := t }
-            else _root_.Counted.C.pure self2
+              let i1 ← Link.up_capacity memoryMemoryInst self
+              let (b2, self2) ←
+                Link.queue_up memoryMemoryInst self (OwedUp.Unreachable4
+                  n.address) i1
+              if b2
+              then
+                let (s1, as_mut_back) ←
+                  _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
+                    self2.neighbours)
+                let (n1, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 «at»)
+                let i2 ←
+                  _root_.Counted.lift (lift (core.num.U64.saturating_add now self2.unreachable_ms))
+                let n2 ←
+                  emptied
+                    {
+                      n1
+                        with
+                        failed := { address := n1.address, «until» := i2 }
+                    }
+                let s2 := index_mut_back n2
+                let t := as_mut_back s2
+                _root_.Counted.C.pure { self2 with neighbours := t }
+              else _root_.Counted.C.pure self2
+            else _root_.Counted.C.pure self
           else _root_.Counted.C.pure self
         else _root_.Counted.C.pure self
       else _root_.Counted.C.pure self
@@ -114,6 +119,7 @@ theorem Link.fail_due_arp_loop.up
   have := @fictionet_layer_link.Counted.spaced.up
   have := @fictionet_layer_link.Counted.Link.up_capacity.up
   have := @fictionet_layer_link.Counted.Link.queue_up.up
+  have := @fictionet_layer_link.Counted.emptied.up
   apply (up_iff_okThen _ _).mpr
   revert self «at»
   apply fictionet_layer_link.Link.fail_due_arp_loop.fixpoint_induct (motive := fun countedF => ∀ self «at»,
@@ -144,6 +150,7 @@ theorem Link.fail_due_arp_loop.down
   have := @fictionet_layer_link.Counted.spaced.down
   have := @fictionet_layer_link.Counted.Link.up_capacity.down
   have := @fictionet_layer_link.Counted.Link.queue_up.down
+  have := @fictionet_layer_link.Counted.emptied.down
   apply (down_iff_okThen _ _).mpr
   revert self «at»
   apply Link.fail_due_arp_loop.fixpoint_induct (motive := fun countedG => ∀ self «at»,

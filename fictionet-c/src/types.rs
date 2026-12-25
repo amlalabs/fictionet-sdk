@@ -64,6 +64,8 @@ pub struct Config {
     pub nd: [u8; 32],
     /// Duplicate address detection's source (RFC 7527).
     pub dad: [u8; 32],
+    /// The key of IPv4's Identifications (RFC 6864).
+    pub ipv4_ids: [u8; 32],
     /// The SYN cookie key, read when `has_cookie_key`.
     pub cookie_key: [u8; 32],
     /// The Ethernet address, read when the device's medium is Ethernet.

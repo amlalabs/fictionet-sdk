@@ -5,6 +5,7 @@ import LinkLayer.Effect.TrimNeighbours
 import LinkLayer.Effect.NeighboursMut
 import LinkLayer.Effect.Constants
 import LinkLayer.Lemmas.ResCap.Helpers
+import LinkLayer.Lemmas.Broadcasts.Visit
 
 /-! # IPv4 neighbour-hint coherence across directed-broadcast reconfiguration
 
@@ -28,7 +29,7 @@ private theorem trim_neighbours_loop_preserves {s : ArrayLink} {i iFinal : Usize
     (hloop : TrimNeighboursLoopRun s.neighbours.to_slice i iFinal)
     (hi_le : i.val ≤ 8)
     (htail : ∀ j, i.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
-      n.kept = .Empty ∧ n.until = 0#u64)
+      n.kept = .Empty ∧ n.failed.until = 0#u64)
     (hhint : s.neighbour_hint.until ≠ 0#u64 →
       s.neighbour_hint.at.val < i.val ∧
       ∃ n, s.neighbours.val[s.neighbour_hint.at.val]? = some n ∧
@@ -36,7 +37,7 @@ private theorem trim_neighbours_loop_preserves {s : ArrayLink} {i iFinal : Usize
         n.link = s.neighbour_hint.link ∧ n.until = s.neighbour_hint.until) :
     iFinal.val ≤ 8 ∧
     (∀ j, iFinal.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
-      n.kept = .Empty ∧ n.until = 0#u64) ∧
+      n.kept = .Empty ∧ n.failed.until = 0#u64) ∧
     (s.neighbour_hint.until ≠ 0#u64 →
       s.neighbour_hint.at.val < iFinal.val ∧
       ∃ n, s.neighbours.val[s.neighbour_hint.at.val]? = some n ∧
@@ -79,52 +80,45 @@ private theorem set_ipv4_broadcasts_loop_preserves {cur final : ArrayLink} {at_ 
     (hloop : SetIpv4BroadcastsLoopRun Mem cur at_ final)
     (coh : LinkCoherent cur) :
     LinkCoherent final := by
-  induction hloop with
+  classical
+  have visits := LinkLayerBroadcasts.visits_of_run hloop
+  clear hloop
+  induction visits with
   | done _ => exact coh
-  | @clear cur mid final at_ atNext s sMut back entry row put hlt href hidx _ hforget hmut hput _ rest ih =>
-    rw [forget_neighbour_hint_eq, ok.injEq] at hforget
-    subst hforget
-    change Mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut cur.neighbours = ok (sMut, back) at hmut
-    rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at hmut
-    obtain ⟨rfl, rfl⟩ := hmut
-    have hnb_val := (LinkLayerResCap.slice_index_mut_ok_bounds cur.neighbours at_ row put hput).2.2
-      (clearedRow row cur.now)
-    apply ih
-    dsimp only [forgottenHintLink]
-    refine ⟨?_, ?_, ?_⟩
-    · rw [slice_len_8]
-      have h2 := coh.used_le
-      rw [slice_len_8] at h2
-      exact h2
-    · intro j hj_ge hj8 n hn
-      dsimp only at hj_ge
-      rw [slice_len_8] at hj8
-      rw [slice_getElem_eq_array] at hn
-      change (arrayMutBack cur.neighbours (put _)).val[j]? = some n at hn
-      rw [hnb_val] at hn
-      have h1 : at_.val < cur.neighbours_used.val := hlt
-      have hne : at_.val ≠ j := by omega
-      rw [List.getElem?_set_ne hne] at hn
-      exact coh.tail_empty j hj_ge (by rw [slice_len_8]; exact hj8) n
-        (by rw [slice_getElem_eq_array]; exact hn)
-    · intro hnz
-      change (forgottenHint cur.neighbour_hint at_).until ≠ 0#u64 at hnz
-      unfold forgottenHint at hnz
-      by_cases hsame : cur.neighbour_hint.at = at_
-      · rw [ite_eq_left hsame] at hnz
-        exact absurd rfl hnz
-      · rw [ite_eq_right hsame] at hnz
-        obtain ⟨hlt_u, n, hget, row⟩ := coh.hint_valid hnz
-        have hne : at_.val ≠ cur.neighbour_hint.at.val := fun heq =>
-          hsame (UScalar.eq_of_val_eq heq.symm)
-        have hfg : forgottenHint cur.neighbour_hint at_ = cur.neighbour_hint := by
-          unfold forgottenHint; rw [ite_eq_right hsame]
-        dsimp only
-        rw [hfg]
-        refine ⟨hlt_u, n, ?_, row⟩
-        rw [Array.val_to_slice, hnb_val, List.getElem?_set_ne hne]
-        simpa [Array.val_to_slice] using hget
-  | keep _ _ _ _ _ _ ih => exact ih coh
+  | @step cur final at_ next old rows inside there _ wrote _ ih =>
+    have inside : at_.val < cur.neighbours_used.val := inside
+    have below := (List.getElem?_eq_some_iff.mp there).1
+    refine ih ⟨by simpa [Array.val_to_slice, rows.property, cur.neighbours.property] using coh.used_le,
+      fun j past high n here => ?_, fun live => ?_⟩
+    · have here : rows.val[j]? = some n := by rwa [slice_getElem_eq_array] at here
+      have past : cur.neighbours_used.val ≤ j := past
+      rw [wrote, List.getElem?_set_ne (by omega)] at here
+      exact coh.tail_empty j past
+        (by simpa [Array.val_to_slice, rows.property, cur.neighbours.property] using high) n
+        (by rw [slice_getElem_eq_array]; exact here)
+    · dsimp only at live ⊢
+      rw [Array.val_to_slice, wrote]
+      by_cases broadcast : Link.broadcast_hop4 Mem cur old.address = ok true
+      · rw [ite_eq_left broadcast] at live ⊢
+        unfold forgottenHint at live ⊢
+        by_cases named : cur.neighbour_hint.at = at_
+        · rw [ite_eq_left named] at live
+          exact absurd rfl live
+        · rw [ite_eq_right named] at live ⊢
+          obtain ⟨low, n, here, row⟩ := coh.hint_valid live
+          rw [Array.val_to_slice] at here
+          exact ⟨low, n, by rw [List.getElem?_set_ne fun eq => named (UScalar.eq_of_val_eq eq.symm)]; exact here, row⟩
+      · rw [ite_eq_right broadcast] at live ⊢
+        obtain ⟨low, n, here, row⟩ := coh.hint_valid live
+        rw [Array.val_to_slice] at here
+        by_cases named : at_.val = cur.neighbour_hint.at.val
+        · obtain rfl := Option.some.inj (there.symm.trans (named ▸ here))
+          refine ⟨low, _, by rw [← named, List.getElem?_set_self below], ?_⟩
+          rcases LinkLayerBroadcasts.visited_cases cur old with ⟨_, is⟩ | ⟨bad, _⟩ | ⟨bad, _⟩
+          · rw [is]; exact row
+          · exact absurd bad broadcast
+          · exact absurd bad broadcast
+        · exact ⟨low, n, by rw [List.getElem?_set_ne named]; exact here, row⟩
 
 /-- Directed-broadcast reconfiguration (`Link::set_ipv4_broadcasts`) preserves
 `LinkCoherent`, including clearing newly broadcast entries, forgetting a
@@ -148,7 +142,7 @@ theorem set_ipv4_broadcasts_preserves_coherent {s s' : ArrayLink}
     have hused_le8 : w.afterLoop.neighbours_used.val ≤ 8 := by
       have := coh1.used_le; rwa [slice_len_8] at this
     have htail8 : ∀ j, w.afterLoop.neighbours_used.val ≤ j → j < 8 →
-        ∀ n, w.afterLoop.neighbours.val[j]? = some n → n.kept = .Empty ∧ n.until = 0#u64 :=
+        ∀ n, w.afterLoop.neighbours.val[j]? = some n → n.kept = .Empty ∧ n.failed.until = 0#u64 :=
       fun j hge hlt n hn => coh1.tail_empty j hge (by rw [slice_len_8]; exact hlt) n
         (by rw [slice_getElem_eq_array]; exact hn)
     have hhint8 : w.afterLoop.neighbour_hint.until ≠ 0#u64 →

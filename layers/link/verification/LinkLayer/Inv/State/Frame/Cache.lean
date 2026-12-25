@@ -21,7 +21,7 @@ namespace LinkStateFrame
 
 /-- One field of `StateInv` in this group. -/
 inductive CacheFld where
-  | resolutionSerialEq | resolutionSerialNonzero | cacheTokens | activeCountLt | cacheNodup | cacheNonmcast | cacheEq | cacheFields | cacheFailed
+  | resolutionSerialEq | resolutionSerialNonzero | cacheTokens | cacheNodup | cacheNonmcast | cacheEq | cacheFields | cacheFailed
   | ndCooldown | owedNsPerm | nsTimesBound | nsUnheldLe | cacheSpacedLeSince
   | retransChangedAtLe
   deriving DecidableEq, Repr
@@ -30,7 +30,6 @@ inductive CacheFld where
 def CacheFld.reads : CacheFld → List Part
   | .resolutionSerialEq | .resolutionSerialNonzero => [.resolutionSerial]
   | .cacheTokens => [.ndCache]
-  | .activeCountLt => [.ndCache]
   | .cacheNodup => [.ndCache]
   | .cacheNonmcast => [.ndCache]
   | .cacheEq => [.ndCache]
@@ -47,7 +46,6 @@ def CacheFld.reads : CacheFld → List Part
 def CacheFld.specReads : CacheFld → List SpecPart
   | .resolutionSerialEq => [.ndResolutionSerial]
   | .resolutionSerialNonzero | .cacheTokens => []
-  | .activeCountLt => []
   | .cacheNodup => []
   | .cacheNonmcast => []
   | .cacheEq => [.ndCache]
@@ -71,7 +69,6 @@ def CacheFld.holds (f : CacheFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink
   | .resolutionSerialNonzero => s.resolution_serial ≠ 0#u64
   | .cacheTokens => ∀ row ∈ s.nd.cache.val, row.address ≠ 0#u128 → row.failed = false →
       row.entry.reach = .Incomplete → row.resolution ≠ 0#u64
-  | .activeCountLt => activeCount s.nd.cache.val ≤ 8
   | .cacheNodup => ∀ i j, i < 8 → j < 8 → i ≠ j →
         ∀ n1 n2, s.nd.cache.val[i]? = some n1 → s.nd.cache.val[j]? = some n2 →
           n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address
@@ -108,7 +105,6 @@ theorem CacheFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | resolutionSerialEq => exact h.resolution_serial_eq
   | resolutionSerialNonzero => exact h.resolution_serial_nonzero
   | cacheTokens => exact h.cache_tokens
-  | activeCountLt => exact h.active_count_le
   | cacheNodup => exact h.cache_nodup
   | cacheNonmcast => exact h.cache_nonmcast
   | cacheEq => exact h.cache_eq
@@ -137,11 +133,6 @@ theorem CacheFld.frame (f : CacheFld) {c : _root_.Link.Calls.Config} {s s' : Arr
   | cacheTokens =>
     have cache : s'.nd.cache = s.nd.cache := ha .ndCache (by decide)
     simpa only [CacheFld.holds, cache] using h
-  | activeCountLt =>
-    have e0 : s'.nd.cache = s.nd.cache := ha .ndCache (by decide)
-    simp only [CacheFld.holds] at h ⊢
-    simp only [e0]
-    exact h
   | cacheNodup =>
     have e0 : s'.nd.cache = s.nd.cache := ha .ndCache (by decide)
     simp only [CacheFld.holds] at h ⊢

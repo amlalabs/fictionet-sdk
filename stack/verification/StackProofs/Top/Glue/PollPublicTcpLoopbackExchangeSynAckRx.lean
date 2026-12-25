@@ -925,9 +925,9 @@ theorem bare_ip_loopback_tcp_syn_ack_rx_in_table
   exact ⟨client, edge, advice, edgeValue, take, fields⟩
 
 theorem bare_ip_loopback_tcp_syn_ack_rx_and_mask
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (hPortsNe : serverPort ≠ clientPort)
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
@@ -963,9 +963,9 @@ theorem bare_ip_loopback_tcp_syn_ack_rx_and_mask
     p2.synAckTx.afterState p2.synAckTx.afterEnds (loopback_syn_tx_row_after_fields opened p1.synTx)
     synAckBytes hLen32 hEnc
 theorem bare_ip_loopback_tcp_syn_ack_rx
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (hPortsNe : serverPort ≠ clientPort)
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}

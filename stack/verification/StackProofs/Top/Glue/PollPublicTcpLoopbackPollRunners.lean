@@ -313,7 +313,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame_multi
   let plan : tx.IpPlan := { hdr_len := 20#usize, total := total, request := req }
   obtain ⟨_, _, hTxHdr⟩ :=
     bare_ip_loopback_tx_ip_header_tcp { ifc.stack with turn := .First } req
-      { hQuiet with } hSrc hDst hHop hDf (by change req.payload.val ≤ 1480; omega)
+      { hQuiet with } hSrc hDst hHop (by change req.payload.val ≤ 1480; omega)
   have hPrepIp : tx.Stack.prepare_tcp_ip vecTcpMemory ifc.stack ss.tcp.host =
       ok (.Emit plan, { ifc.stack with turn := .First }, hostPrep) := by
     exact (StackEffect.Tx.PrepareTcpIp.emit (by rw [hQuiet.lastNow]; exact hPrep)

@@ -9,8 +9,7 @@ import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MS
 import FictionetLayerIp.Groups.SOLICITED_NODE_PREFIX
 import FictionetLayerIp.Groups.UDP
 import FictionetLayerIp.Groups.icmp_BURST
-import FictionetLayerIp.Groups.id4_IDS
-import FictionetLayerIp.Groups.id4_SLOTS
+import FictionetLayerIp.Groups.id4_BUCKETS
 import FictionetLayerIp.Groups.igmp_ALL_HOSTS
 import FictionetLayerIp.Groups.igmp_ALL_ROUTERS
 import FictionetLayerIp.Groups.igmp_HEADER_LEN
@@ -75,9 +74,7 @@ theorem UDP_eq : UDP = 17#u8 := by unfold UDP; rfl
 
 theorem icmp_BURST_eq : icmp.BURST = 10#u64 := by unfold icmp.BURST; rfl
 
-theorem id4_IDS_eq : id4.IDS = 65536#u32 := by unfold id4.IDS; rfl
-
-theorem id4_SLOTS_eq : id4.SLOTS = 64#usize := by unfold id4.SLOTS; rfl
+theorem id4_BUCKETS_eq : id4.BUCKETS = 64#usize := by unfold id4.BUCKETS; rfl
 
 theorem igmp_ALL_HOSTS_eq : igmp.ALL_HOSTS = 3758096385#u32 := by unfold igmp.ALL_HOSTS; rfl
 

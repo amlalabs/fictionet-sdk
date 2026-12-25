@@ -79,7 +79,6 @@ private theorem routed_ip_prepare (st : Stack R0 MB0) (r0 r1 : routes.Route4)
         Host.set_now (ipMem R0 MB0) st.ip.host now else ok st.ip.host) = ok h' := by
     simp only [routesOn, ↓reduceIte]
     exact routed_set_now st.ip.host st.last_now ready.last4Until ready.last6Until ready.ipClock
-  have ident : (st.ip.host.ident4_wake != 0#u64) = false := by simp [ready.identRetry]
   have icmpOff : (st.ip.host.icmp.len != 0#usize) = false := by simp [ready.icmpEmpty]
   have reasmOff : (st.ip.reasm.earliest != core.num.U64.MAX) = false := by simp [ready.reassembly]
   have front : icmp.Icmp.front (ipMem R0 MB0) h'.icmp = ok none := by
@@ -89,7 +88,7 @@ private theorem routed_ip_prepare (st : Stack R0 MB0) (r0 r1 : routes.Route4)
   rw [Machines.call_time_eq, Std.bind_ok, want, Std.bind_ok]
   simp only [lift, bind_ok]
   rw [routes, Std.bind_ok]
-  simp only [h', ident, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
+  simp only [h']
   have n4 := ready.noPmtu4
   have n6 := ready.noPmtu6
   simp (disch := simp only [n4, n6]) only [IpLayerPmtu.path_mtu_clock_idle, Std.bind_ok, bind_ok]
@@ -116,15 +115,12 @@ theorem routed_loopback_lower_drain (s : iface.InterfaceOf R0 MB0) (r0 r1 : rout
       unfold LinkEffect.advancedLink
       rw [clock]
     rw [unchanged]
-  have retry : Host.identification_retry_due (ipMem R0 MB0) s.stack.ip.host s.stack.last_now = ok false := by
-    unfold Host.identification_retry_due
-    simp [ready.identRetry]
   have ipRead : tx.Stack.needs_ip_drain s.stack = ok true := by
     unfold tx.Stack.needs_ip_drain
     have combine : (((0#usize : Usize) ||| 2#usize) ||| 0#usize) = 2#usize := by decide
     have twoOn : ((2#usize : Usize) != 0#usize) = true := by decide
     have wake : reasm.Reassembly.wake (ipMem R0 MB0) s.stack.ip.reasm = ok s.stack.ip.reasm.earliest := rfl
-    simp [wake, retry, ready.icmpEmpty, ready.routes4Len, ready.routes6Len, combine, twoOn, lift]
+    simp [wake, ready.icmpEmpty, ready.routes4Len, ready.routes6Len, combine, twoOn, lift]
   have ipStep : tx.Stack.prepare_ip s.stack = ok (none, (routedPolled s).stack) :=
     prepare_ip_empty s.stack _ (routed_ip_prepare s.stack r0 r1 ready)
   have lower : tx.Stack.prepare_lower s.stack = ok (none, (routedPolled s).stack) := by
@@ -179,7 +175,7 @@ theorem routed_loopback_next_hop (r0 r1 : routes.Route4) (s : iface.InterfaceOf 
     (routedPolled s).stack.ip.host (routedPolled s).stack.ip.host.v4.to_slice
     (routedPolled s).stack.ip.host.routes4.to_slice rfl (by simp [ready.v4Len]) rfl
     bareIpLoopbackCidr.address dst 0#u8 (routedPolled s).stack.ip.host.now
-    (.of_off _ (by rw [show (routedPolled s).stack.ip.host.config = routedHopConfig from ready.config]; rfl) _)
+    (.of_off _ (by rw [show (routedPolled s).stack.ip.host.config = _ from ready.config]; rfl) _)
   obtain rfl : sel' = sel := Library.ok_inj (run.symm.trans lookup)
   obtain ⟨hop, hopRun, hopEq⟩ := Library.ok_of_spec spec
   have addrs : (routedPolled s).stack.ip.host.v4.to_slice.val.take (routedPolled s).stack.ip.host.v4_len.val =
@@ -194,9 +190,10 @@ theorem routed_loopback_next_hop (r0 r1 : routes.Route4) (s : iface.InterfaceOf 
       subst head
       simp
   have redir : redirOf (routedPolled s).stack.ip.host = none := by simp [redirOf, ready.noRedirect]
-  have config : (routedPolled s).stack.ip.host.config = routedHopConfig := ready.config
+  have config : (routedPolled s).stack.ip.host.config = _ := ready.config
   refine ⟨lookup, ?_⟩
   rw [hopRun, hopEq, addrs, redir, config]
+  rfl
 
 end Hops
 

@@ -98,19 +98,11 @@ def Link.freed_at_loop
               last_deferral := w1,
               prior_deferral := w2
             } «at»
-        let i21 ← lift (core.num.U64.saturating_add i20 retry_ms)
-        ok (core.num.U64.saturating_add i21 i7)
-      else
-        do
-        let b1 ←
-          match n1.kept with
-          | Kept.Empty => ok true
-          | Kept.Wanted => ok false
-          | Kept.Unresolved => ok false
-          | Kept.Resolved => ok false
-        if b1 && (n1.until > free_at)
-        then ok n1.until
-        else ok free_at
+        let free_at2 ← lift (core.num.U64.saturating_add i20 retry_ms)
+        if n1.failed.until > free_at2
+        then ok n1.failed.until
+        else ok free_at2
+      else ok free_at
     let earliest1 ← if free_at1 < earliest
                       then ok free_at1
                       else ok earliest

@@ -41,9 +41,10 @@ theorem nd_new_answers (arenas : ArrayArenas) (sources : Sources) (mtu : U32) :
       last_rs := .Never, ns_unheld := .Never, dest_next := 0#usize }
     (w := ⟨random, reachable, next, nonce, arenas.own.to_slice, own, arrayMutBack arenas.own,
       arenas.neighbours6.to_slice, cache, arrayMutBack arenas.neighbours6, arenas.routers6.to_slice, routers,
-      arrayMutBack arenas.routers6, arenas.destinations6.to_slice, dests, arrayMutBack arenas.destinations6⟩)
+      arrayMutBack arenas.routers6, arenas.destinations6.to_slice, dests, arrayMutBack arenas.destinations6,
+      false⟩)
     ⟨into, sample, dad, rfl, ownFill, rfl, cacheFill, rfl, routersFill, rfl, destsFill, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, mem_is_router⟩⟩
 
 private def defaultLayout : memory.Layout :=
   ⟨4#usize, 8#usize, 4#usize, 8#usize, 2#usize, 8#usize, 8#usize, 16#usize, 32#usize⟩

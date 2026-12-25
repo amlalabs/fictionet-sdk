@@ -175,6 +175,7 @@ theorem admitted_stable_egress_history_of_turn
       live.2.2.1, bundle.udp_pull_run_keeps_outer_at steps live.2.2.2⟩
   refine {
     lowerStep := ?_
+    lowerExpire := ?_
     setTcpNow := ?_
     udpPullAll := ?_
     udpPullAfterIdle := ?_
@@ -192,6 +193,15 @@ theorem admitted_stable_egress_history_of_turn
     have clock := (lower_step_keeps_ready returned live.2.1.lowerReady).2
     exact ⟨control, joined, output, replay, rows, nativeReady, clock.trans live.2.2.1,
       live.2.2.1 ▸ history⟩
+  · intro point ip live ended
+    have native := live.2.1
+    have clock := native.lowerReady.ip_call_clock native.lastNowLeMax
+    have same := live.1.ip_eq
+    exact ⟨_, _, lower_expire_history (addressed_transport_replays_expire _) live.1 clock ended,
+      live.1.withIp ip,
+      ⟨native.socketsReady, native.lowerReady.expire ended, native.lastNowLeMax,
+        native.udpSources.of_cache_eq rfl rfl⟩, live.2.2.1,
+      live.2.2.2.expire (congrArg callTime live.2.2.1).le (by rw [same]; exact clock) (by rw [same]; exact ended)⟩
   · intro _ live
     have native := live.2.1
     exact ⟨live.1, ⟨native.socketsReady, native.lowerReady, native.lastNowLeMax, native.udpSources⟩,

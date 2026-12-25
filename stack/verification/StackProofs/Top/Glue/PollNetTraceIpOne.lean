@@ -239,9 +239,12 @@ theorem PhaseSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R
     (x : PhaseSteps p isIp udpEmpty tcpIdle now s before a) (y : PhaseSteps p isIp udpEmpty tcpIdle now s before b) :
     a = b := by
   cases x with
-  | full drained made =>
+  | full drained made ended =>
     cases y with
-    | full _ made' => exact made.one made'
+    | full drained' made' ended' =>
+      obtain ⟨_, rfl, rfl, rfl⟩ := drained_one drained drained'
+      cases Library.ok_inj (ended.symm.trans ended')
+      rw [made.one made']
     | ready drained' => cases (drained_one drained drained').1
   | ready drained made then_ =>
     cases y with

@@ -131,10 +131,16 @@ theorem LookupOwed.arrive {below : fictionet_interface_frames.Wire (Slice U8)}
   · exact held
   · exact lookupOwedKeeper.step held (advance_step_kept advance)
 
-/-- Where Link has an address, its ARP timer is set to the next request of every open row. -/
+/-- Where Link has an address, its ARP timer is set to the next request, or the end, of every open row. -/
 def RowsDue (link : ArrayLink) : Prop :=
   0 < link.addresses_len.val → ∀ n ∈ link.neighbours.val, isPending n.kept →
-    link.arp_due.val ≤ activeAt (whenReady n.asked 1000)
+    link.arp_due.val ≤ activeAt (arpRetryAt n)
+
+/-- An open row rests until the timer. -/
+theorem RowsDue.rests (due : RowsDue a) (addressed : 0 < a.addresses_len.val) {n : Neighbour} (row : n ∈ a.neighbours.val)
+    (open_ : isPending n.kept) {t : U64} (soon : t.val < a.arp_due.val) : t.val < restsUntil n := by
+  rw [restsUntil, ite_eq_left open_]
+  exact (soon.trans_le (due addressed n row open_)).trans_le (Nat.min_le_left _ _)
 
 /-- Until Link's wake the lookup waits. -/
 theorem LookupOwed.waits (held : LookupOwed a address) (due : RowsDue a) (addressed : 0 < a.addresses_len.val)
@@ -142,6 +148,6 @@ theorem LookupOwed.waits (held : LookupOwed a address) (due : RowsDue a) (addres
     (wakes : linkLayer.wake a = ok wake) (soon : t.val < wake.val) : Waits4 a address t := by
   obtain ⟨-, none_, timer, -⟩ := link_quiet free wakes soon
   obtain ⟨n, row, open_, named⟩ := held.owed.resolve_left (by omega)
-  exact .inl ⟨n, row, open_, named, (timer.trans_le (due addressed n row open_)).trans_le (Nat.min_le_left _ _)⟩
+  exact .inl ⟨n, row, open_, named, due.rests addressed row open_ timer⟩
 
 end LinkLayerTop

@@ -49,14 +49,14 @@ theorem broadcasts_rows_idle {s s' : ArrayLink} {addresses : Slice U32} (idle : 
     have here := List.getElem?_eq_getElem (l := s.neighbours.val) (i := place)
       (by rw [s.neighbours.property]; rwa [s'.neighbours.property] at inside)
     have before := idle _ (List.mem_of_getElem? here)
-    obtain ⟨struck, others⟩ :=
+    obtain ⟨visited, others⟩ :=
       LinkLayerTop.set_ipv4_broadcasts_row ran place _ _ here (List.getElem?_eq_getElem inside)
-    by_cases broadcast : place < s.neighbours_used.val ∧
-        Link.broadcast_hop4 Mem s' (s.neighbours.val[place]'(List.getElem?_eq_some_iff.mp here).1).address = ok true
-    · rcases struck broadcast.1 broadcast.2 with ⟨gone, _⟩ | ⟨_, _, asked, _⟩
-      · rw [gone]; simp [NO_NEIGHBOUR]
+    by_cases used : place < s.neighbours_used.val
+    · rcases (visited used).2 with ⟨_, stays⟩ | ⟨_, _, gone⟩ | ⟨_, ⟨_, asked, _⟩, _⟩
+      · rw [stays]; exact before
+      · rw [gone]; simp [emptiedRow]
       · rw [before.2.2] at asked; cases asked
-    · rw [others broadcast]; exact before
+    · rw [others used]; exact before
   have due : s'.arp_due = core.num.U64.MAX := by
     have out := run.outEq
     have rows : w.afterTrim.neighbours = s'.neighbours := by rw [out]

@@ -161,17 +161,19 @@ theorem PollTables.sync_sockets_slow {ss : p.Sockets} (tables : PollTables p m s
     { stored := keeps, checks
       flag := flags, keeps := generations, unblocked := unblocks }⟩, after⟩
 
-theorem PublicReached.syncSockets_returns (reached : PublicReached p before m) (set : AddressesSet p) :
-    (PublicAsk.syncSockets : PublicAsk p).Returns before := by
-  change ∃ next, iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next
+theorem PollTables.sync_sockets {ss : p.Sockets} (tables : PollTables p m ss) (set : AddressesSet p) (s : p.Iface) :
+    ∃ next, iface.InterfaceOf.sync_sockets p.tcp p.udp s ss = ok next := by
   unfold iface.InterfaceOf.sync_sockets
-  simp only [StackEffect.config_gen_eq]
-  obtain ⟨needs, asks⟩ := needs_config_sync_returns before.sockets.config_gen before.ifaceState.stack.config_gen
-  simp only [asks, Std.bind_ok]
+  obtain ⟨needs, asks⟩ := needs_config_sync_returns ss.config_gen s.stack.config_gen
+  simp only [StackEffect.config_gen_eq, asks, Std.bind_ok]
   split
-  · obtain ⟨next, run, _⟩ := reached.pollTables.sync_sockets_slow set before.ifaceState
+  · obtain ⟨next, run, _⟩ := tables.sync_sockets_slow set s
     exact ⟨next, run⟩
   · exact ⟨_, rfl⟩
+
+theorem PublicReached.syncSockets_returns (reached : PublicReached p before m) (set : AddressesSet p) :
+    (PublicAsk.syncSockets : PublicAsk p).Returns before :=
+  reached.pollTables.sync_sockets set before.ifaceState
 
 #print axioms tcp_unblocked_at_mtu
 #print axioms PollTables.sync_sockets_slow

@@ -39,7 +39,7 @@ def Reads (filled data out : Slice U8) : Prop := filled.val = data.val ++ out.va
 
 /-- What every constructed start has: the caller's choices, 8192 octets of buffer each way for each
 of `rows` connections, and no cookie key. -/
-structure Started (rows : Usize) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (id : U32)
+structure Started (rows : Usize) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (id : U32)
     (tcpKey : Std.Array U8 32#usize) {iface0 : Net.Iface} {ss : Net.Sockets}
     (start : PublicNetStart Net (rest iface0 ss)) : Prop where
   now : start.now = ⟨0#i64⟩
@@ -123,7 +123,7 @@ def StillListens (listener : Option sockets.TcpHandle) (ss : Net.Sockets) : Prop
 
 /-- The whole run on a network of `rows` TCP rows, to either end. `listener` is the listener's fresh
 row, if it found one. -/
-def Runs (rows : Usize) (listens : Bool) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+def Runs (rows : Usize) (listens : Bool) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey : Std.Array U8 32#usize) (serverPort clientPort : U16)
     (scratch out : Slice U8) : Prop :=
   ∃ (iface0 : Net.Iface) (ss : Net.Sockets)
@@ -131,7 +131,7 @@ def Runs (rows : Usize) (listens : Bool) (sources : fictionet_layer_link.Sources
     (listener : Option sockets.TcpHandle) (open_ : Net.Sockets)
     (_rearm : Rearm serverPort listenerOptions o.s₄ listener open_)
     (e : Echo o.server o.client ackAtOnce hello scratch out o.iface5 open_),
-    Started rows sources ports id tcpKey start ∧ o.Facts ∧ listener.isSome = listens ∧ e.Facts ∧
+    Started rows sources ports ipv4Ids id tcpKey start ∧ o.Facts ∧ listener.isSome = listens ∧ e.Facts ∧
     (∃ last : ReleasedEnd o.server o.client hello out e.iface5 e.s₅,
       last.Facts ∧ StillListens listener last.reuse.reused) ∧
     (∃ last : UnreadEnd o.server o.client hello out e.iface5 e.s₅,

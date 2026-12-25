@@ -2,16 +2,12 @@ import IpWork.RouteCalls
 import IpWork.ClockFrame
 import IpWork.FixedWrites
 import CoreProofs.Lemmas.Loop.For
+import FictionetLayerIpCounted.id4_Identifications_bucket
 import FictionetLayerIpCounted.id4_Identifications_new
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 import FictionetLayerIpCounted.routes_earliest_expiry6_loop
-import FictionetLayerIpCounted.id4_Entry_deadline
-import FictionetLayerIpCounted.id4_Identifications_slot_loop
 import FictionetLayerIpCounted.id4_Identifications_take
-import FictionetLayerIpCounted.id4_Identifications_wait
-import FictionetLayerIpCounted.id4_Tuple_bucket
-import FictionetLayerIpCounted.id4_Tuple_matches
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
 import FictionetLayerIpCounted.wrap6
 import IpLayer.Effect.Constants
@@ -20,40 +16,6 @@ import IpLayer.Effect.Constants
 
 open Aeneas Aeneas.Std Result Counted
 
-namespace fictionet_layer_ip.Counted
-
-/-- At most one deadline read, one comparison and one loop tick per entry. -/
-theorem id4.Identifications.slot_loop.work (table : id4.Identifications) (tuple : id4.Tuple)
-    (now : U64) (start probe available : Usize) (wake : U64) :
-    Bounded (id4.Identifications.slot_loop table tuple now start probe available wake)
-      ((64 - probe.val) * (1 + id4.Entry.deadline.cost + id4.Tuple.matches.cost)) := by
-  generalize fuelEq : 64 - probe.val = fuel
-  induction fuel using Nat.strong_induction_on generalizing probe available wake with
-  | h fuel ih =>
-    subst fuelEq
-    rw [id4.Identifications.slot_loop]
-    bound_ite
-    · rename_i remaining
-      have slots : id4.SLOTS = 64#usize := by rw [IpEffect.id4_SLOTS_eq]
-      obtain ⟨next, nextCall, nextVal⟩ := Loop.loopIndex_next probe 64#usize (by rwa [← slots])
-      have bound : ∀ free time,
-          Bounded (id4.Identifications.slot_loop table tuple now start next free time)
-            ((64 - next.val) * (1 + id4.Entry.deadline.cost + id4.Tuple.matches.cost)) :=
-        fun free time => ih _ (by rw [slots] at remaining; scalar_tac) next free time rfl
-      clear ih
-      bound_done_split
-    · bound_done
-
-theorem id4.Identifications.slot.work (table : id4.Identifications) (tuple : id4.Tuple)
-    (now : U64) :
-    Bounded (id4.Identifications.slot table tuple now)
-      (1 + id4.Tuple.bucket.cost + 64 * (1 + id4.Entry.deadline.cost + id4.Tuple.matches.cost)) := by
-  unfold id4.Identifications.slot
-  bound_done
-
-end fictionet_layer_ip.Counted
-
-counted_work fictionet_layer_ip.Counted.id4.Identifications.wait
 counted_work fictionet_layer_ip.Counted.id4.Identifications.take
 counted_work fictionet_layer_ip.Counted.Host.header4
 counted_work fictionet_layer_ip.Counted.Host.header_any_ip4

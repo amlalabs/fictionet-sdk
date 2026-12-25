@@ -56,18 +56,19 @@ section Frames
 
 variable {Ab Rq Ur Rf Q A N : Type}
 
-/-- The frames a history took from below or wrote down. -/
+/-- The frames a history took from below or wrote down, and the refusals of the device. -/
 def framesOf (h : List (Ev (fictionet_interface_frames.Wire (Slice U8)) Ab Rq Ur fictionet_interface_frames.Device
     Rf Q A N)) : List LinkDeviceFrame :=
   h.filterMap fun
     | .below frame | .offered frame => some (.received frame.bytes.val)
     | .down (.unit _ frame) => some (.transmitted frame)
+    | .unsent _ => some .refused
     | _ => none
 
-/-- The frames from below alone, and the frames down alone. -/
+/-- What came from below alone, and the frames down alone. -/
 def cameFrame : Took (fictionet_interface_frames.Wire (Slice U8)) N → Option LinkDeviceFrame
   | .record frame => some (.received frame.bytes.val)
-  | .never _ => none
+  | .never _ => some .refused
 
 def wentFrame : Item fictionet_interface_frames.Device Rf → Option LinkDeviceFrame
   | .unit _ frame => some (.transmitted frame)
@@ -104,7 +105,7 @@ theorem framesOf_wrote {h : List LinkEv} (none_ : (came h).filterMap cameFrame =
     rw [framesOf_append, ih none_.2, downs_append, List.filterMap_append]
     congr 1
     cases e with
-    | below | offered => exact absurd none_.1 (by simp [came, cameFrame])
+    | below | offered | unsent => exact absurd none_.1 (by simp [came, cameFrame])
     | down d => cases d <;> rfl
     | _ => rfl
 

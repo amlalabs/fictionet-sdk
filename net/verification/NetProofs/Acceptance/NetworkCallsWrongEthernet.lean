@@ -50,12 +50,12 @@ private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) �
     n.iface.core.stack.link.nd.dad_transmits = 1#u8 ∧ n.iface.core.stack.link.broadcasts_len = 0#usize ∧
     n.iface.core.stack.link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR := by
   obtain ⟨iface0, ss, ⟨old⟩⟩ := some_start
-  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor quiet () false station old.linkSources old.ports old.now
-    rfl (by decide)
+  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor quiet () false station old.linkSources old.ports
+    old.ipv4Ids old.now rfl (by decide)
   let limited : Eth.Iface := { fresh with stack := { fresh.stack with
     link := { fresh.stack.link with receive_limit := 1514#usize } } }
   let start : PublicNetStart Eth ⟨limited, (), ss⟩ :=
-    { address := some station, linkSources := old.linkSources, ports := old.ports, device := (), now := old.now, fresh
+    { address := some station, linkSources := old.linkSources, ports := old.ports, ipv4Ids := old.ipv4Ids, device := (), now := old.now, fresh
       receiveLimit := 1514#usize, id := old.id, tcpCfg := old.tcpCfg, tcpArenas := old.tcpArenas, tcpKey := old.tcpKey
       cookieKey := old.cookieKey, tcpFresh := old.tcpFresh, tcpHost := old.tcpHost, tcpEntries := old.tcpEntries
       udpCfg := old.udpCfg, udpHost := old.udpHost, udpArenas := old.udpArenas, udp := old.udp
@@ -63,7 +63,7 @@ private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) �
       limited := by unfold Stack.set_receive_limit fictionet_layer_link.Link.set_receive_limit; rw [Std.bind_ok]
       iface := rfl, tcpNew := old.tcpNew, installed := old.installed, udpNew := old.udpNew, socketsNew := old.socketsNew }
   obtain ⟨caps, medium, _, _, _, link0, _, _, _, capable, ⟨_, linked⟩, _, linkNew, link, _, _, _, _, _, _, _, _, config, _⟩ :=
-    (iface_new_initial_facts _ _ _ _ _ _ _ _ made).readback
+    (iface_new_initial_facts _ _ _ _ _ _ _ _ _ made).readback
   obtain ⟨linkMedium, _, _, _, broadcasts, rows, _⟩ := link_new_initial_fields _ _ _ _ _ _ linkNew
   have ethernet : medium = .Ethernet := by
     obtain rfl := Library.ok_inj capable

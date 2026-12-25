@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpNativeExpire
 import StackProofs.Top.Glue.PollAdmittedClockNativeConcrete
 import StackProofs.Top.Glue.PollEntryIpNativeHeader
 import StackProofs.Top.Glue.PollEntryIpNativePrepare
@@ -82,6 +83,8 @@ theorem ipNativeAdmittedOperations_of_empty_routes
       IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       IpNativeEmptyRoutes s) :
     IpNativeAdmittedOperations R MB c₀ e4₀ g4 g6 six₀ ctor where
+  expire := fun now rel hClk => ipNativeEvolvedRel_expire_of_routes4_empty now rel hClk
+    (routes4_len_eq_zero_of_liveRoutes4_nil (emptyRoutes rel).1)
   arrive := arrive
   header := fun rq rel =>
     ipNativeEvolvedRel_header_of_empty_routes rq rel (emptyRoutes rel).1 (emptyRoutes rel).2

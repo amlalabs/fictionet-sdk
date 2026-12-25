@@ -6,7 +6,7 @@ import StackProofs.Top.Accept.WakesForIpBothRun
 
 `WakeArm step F` is `F` of the time a question for the next poll counts from and of its answer, as
 `PollSays` reads them off the step, and nothing for any other call. `WakeTcp` and `WakeIpBoth` are two
-of them. `PollSays.of_arms` puts the six fields together.
+of them. `PollSays.of_arms` puts the eight fields together.
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -49,7 +49,7 @@ theorem CallRan.adds_nothing {p : PublicProfile} {o : Offsets} {s : Settings} {n
   obtain rfl := no_items c.items rfl
   exact r.and_nothing
 
-/-- The six fields, and the clause for every other call, give `PollSays`. -/
+/-- The eight fields, and the clause for every other call, give `PollSays`. -/
 theorem PollSays.of_arms {o : Offsets} {s : Settings} {r more : Records} {g : Program} {step : Step}
     (others : (∀ asked due, step.call ≠ .wakeAt asked due) → (∀ asked wait, step.call ≠ .wakeIn asked wait) →
       PollSays o s r more g step)
@@ -62,20 +62,27 @@ theorem PollSays.of_arms {o : Offsets} {s : Settings} {r more : Records} {g : Pr
       ∀ t, msOf from_ ≤ t →
         Late o s r (g.polledAt ++ [(msOf from_, r)]) False t → Before from_ due (t + 1))
     (now : WakeArm step fun from_ due => due = some from_ ∨ NothingLeft o s r g False step.addressing from_)
+    (spaced : WakeArm step fun from_ due =>
+      ∀ hop, Wants o s r g step.addressing (msOf from_) hop → NoRequestYet s r (msOf from_) hop → ¬ LinkWaits s r hop →
+        ∀ t, msOf from_ < t → ¬ NoRequestYet s r t hop → Before from_ due (t + 1))
+    (spacedMessage : WakeArm step fun from_ due =>
+      IpNow s r fun st => ∀ f rest, st.q.owed = f :: rest →
+        NoRequestYet s r (msOf from_) f.nextHop → ¬ LinkWaits s r f.nextHop →
+          ∀ t, msOf from_ < t → ¬ NoRequestYet s r t f.nextHop → Before from_ due (t + 1))
     (later : WakeArm step fun from_ due =>
       ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 63 - 1) →
         ∀ at_, due = some at_ → msOf from_ < msOf at_) :
     PollSays o s r more g step := by
-  unfold WakeArm at link ip tcp late now later
+  unfold WakeArm at link ip tcp late now spaced spacedMessage later
   cases said : step.call with
   | wakeAt asked due =>
     unfold PollSays
-    simp only [said] at link ip tcp late now later ⊢
-    exact ⟨link, ip, tcp, late, now, later⟩
+    simp only [said] at link ip tcp late now spaced spacedMessage later ⊢
+    exact ⟨link, ip, tcp, late, now, spaced, spacedMessage, later⟩
   | wakeIn asked wait =>
     unfold PollSays
-    simp only [said] at link ip tcp late now later ⊢
-    exact ⟨link, ip, tcp, late, now, later⟩
+    simp only [said] at link ip tcp late now spaced spacedMessage later ⊢
+    exact ⟨link, ip, tcp, late, now, spaced, spacedMessage, later⟩
   | _ => exact others (by simp [said]) (by simp [said])
 
 end StackAccept

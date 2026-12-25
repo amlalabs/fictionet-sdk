@@ -61,7 +61,9 @@ private theorem address_event_asked (there : PublicReached p after next)
     · exact (direct ⟨ev, rfl⟩).elim
     · exact sets.elim
   case setIpAddrs cidrs answer next ran =>
-    rcases saw.of_setting rfl with ⟨-, -, -, rfl⟩ | ⟨_, _, _, _, _, _, link, ip, listed, split, fits, routed, adds, -, rfl⟩
+    rcases saw.of_setting rfl with ⟨-, -, -, rfl⟩ |
+      ⟨_, _, _, _, _, _, listed, split, fits, routed, ⟨-, -, -, rfl⟩ | ⟨-, link, ip, adds, -, rfl⟩⟩
+    · cases here
     · cases here
     rw [(configurationSeen_reads link ip).1] at here
     cases answer with

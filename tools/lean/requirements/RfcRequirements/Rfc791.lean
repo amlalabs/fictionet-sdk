@@ -27,6 +27,7 @@ in `rfc/texts/rfc791.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 791" "§2.3 s23"
   "Fragmentation Fragmentation of an internet datagram is necessary when it originates in a local net that allows a large packet size and must traverse a local net that limits packets to a smaller size to reach its destination." => not_applicable "RFC 791 §2.3: states a fact, 'Fragmentation of an internet datagram is necessary when it originates in a local net that allows a large packet size and must traverse a local net that limits packets to a smaller size'; 'must traverse' describes the path, it places no requirement on anyone"
 
+-- The host departs from this sentence, as Linux does (rfc/ip/DEVIATIONS.md, "IPv4 Identification repeats once a counter wraps"): rfc/ip states it (`Ipv4IdentificationUniqueEach`), and the IP theorem names the departure (`Whole.wholeExceptIds4`).
 #rfc_requirement "RFC 791" "§2.3 s35"
   "The originating protocol module of an internet datagram sets the identification field to a value that must be unique for that source-destination pair and protocol for the time the datagram will be active in the internet system." => stated FictionetSpec.Ip.Ipv4IdentificationUnique
 
@@ -120,6 +121,7 @@ in `rfc/texts/rfc791.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 791" "§3.2 s35"
   "Every internet destination must be able to receive a datagram of 576 octets either in one piece or in fragments to be reassembled." => stated FictionetSpec.Ip.Ipv4ReceiverContract FictionetSpec.Ip.Ipv4ReassemblyContract FictionetSpec.Ip.Host.HostConfig.Valid.emtu4
 
+-- The host departs from this sentence, as Linux does (rfc/ip/DEVIATIONS.md, "IPv4 Identification repeats once a counter wraps"): rfc/ip states it (`Ipv4IdentificationUniqueEach`), and the IP theorem names the departure (`Whole.wholeExceptIds4`).
 #rfc_requirement "RFC 791" "§3.2 s77"
   "Thus, the sender must choose the Identifier to be unique for this source, destination pair and protocol for the time the datagram (or any fragment of it) could be alive in the internet." => stated FictionetSpec.Ip.Ipv4IdentificationUnique
 

@@ -77,8 +77,8 @@ private theorem cold_row_of_same_table (s₁ s₂ : AppBorrowSockets) (h : socke
 
 theorem borrowed_udp_cold_poll1_egress
     {s0 iface1 : iface.InterfaceOf R0 MB0}
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {stamp : time.Instant}
-    (cfg : BareIpLoopbackConfigured s0 iface1 sources ports stamp)
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {stamp : time.Instant}
+    (cfg : BareIpLoopbackConfigured s0 iface1 sources ports ipv4Ids stamp)
     {id : U32} {tcpKey udpKey : Std.Array U8 32#usize}
     {tcpHost : AppBorrowTcpHost} {udpState : AppBorrowUdpState} {ss s₅ : AppBorrowSockets}
     (start : StandardBorrowedSocketStartBeforeSync id tcpKey udpKey tcpHost udpState ss)
@@ -261,7 +261,7 @@ theorem borrowed_udp_cold_poll1_egress
       cfg.linkOwedLen cfg.linkOwedUpLen cfg.stackLinkDue cfg.lastNowLeMax cfg.turnEq cfg.ipV4Len cfg.ipV4Head
       (by rw [cfg.ipConfig]; rfl) cfg.ipLast4 cfg.ipRedirect4 cfg.ipRoutes4Len cfg.ipRoutes6Len
       cfg.ipIcmpLen cfg.ipHasPmtu4 cfg.ipHasPmtu6 cfg.ipPayloadMax4 cfg.ipWantWake
-      cfg.ipIdent4Wake cfg.ipReasmEarliest
+      cfg.ipReasmEarliest
       (by change sSync.tcp.host.rows = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpRows)
       (by change sSync.tcp.host.owed_len = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpOwedLen)
       (by change sSync.tcp.host.deferred_mask = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpDeferredMask)
@@ -327,7 +327,7 @@ theorem borrowed_udp_cold_poll1_egress
       cfg.stackLinkDue, rfl, cfg.lastNowLeMax,
       hGen6.trans hSyncGen, cfg.generationEq, rfl, cfg.ipConfig, cfg.ipV4Len, cfg.ipV4Head, cfg.ipV6Len,
       cfg.ipIcmpLen, cfg.ipRoutes4Len, cfg.ipRoutes6Len, cfg.ipHasPmtu4, cfg.ipHasPmtu6,
-      cfg.ipWantWake, cfg.ipIdent4Wake, cfg.ipGroups4Len, cfg.ipAcquiring4, cfg.ipReasmEarliest,
+      cfg.ipWantWake, cfg.ipGroups4Len, cfg.ipAcquiring4, cfg.ipReasmEarliest,
       by rw [hTcpHost6]; change sSync.tcp.host.rows = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpRows,
       by rw [hTcpHost6]; change sSync.tcp.host.owed_len = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpOwedLen,
       by rw [hTcpHost6]; change sSync.tcp.host.deferred_mask = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpDeferredMask,
@@ -345,7 +345,7 @@ UDP exchange for arbitrary `(id, tcpKey, udpKey)`, any nonempty payload
 ports (`portA ≠ portB`), with zero staged UDP source, zero preceding
 `Tcp.set_device_mtu`, and zero poll-success or receive-success premises. -/
 theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Std.Array U8 32#usize)
     (portA portB : U16)
     (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16) (distinctPorts : portA ≠ portB)
@@ -358,13 +358,13 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
       (pkt udpOut buf : Slice U8) (count : Usize)
       (d : FictionetSpec.Ip.Ipv4Datagram),
       -- Actual `InterfaceOf.new` and `InterfaceOf.configure` at `7172/6000` (`192.0.2.1/32`).
-      iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports
+      iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ipv4Ids
         ⟨[], none⟩ stamp = ok (some iface0, ⟨[], none⟩) ∧
       iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1) ∧
       -- Actual cold borrowed `&mut [T]` construction (`device_mtu = 0`, `HostConfig.ZERO`, `NONE`).
       StandardBorrowedSocketStartBeforeSync id tcpKey udpKey tcpHost udpState ss ∧
       BuilderColdStart bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
-        none sources ports ⟨[], none⟩ ⟨[], none⟩ stamp id concreteTcpCfg concreteTcpArenas
+        none sources ports ipv4Ids ⟨[], none⟩ ⟨[], none⟩ stamp id concreteTcpCfg concreteTcpArenas
         tcpKey none tcpHost tcpHost (Slice.new _) concreteUdpCfg (coldBorrowedUdpHost udpKey)
         coldBorrowedUdpArenas udpState concreteUdpEntries concreteCapacities iface0 ss ∧
       ss.tcp.host.device_mtu = 0#u32 ∧
@@ -440,7 +440,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
         data.val ∧
       -- Negative check (c): post-drain second `recv_slice` on `hB` yields `WouldBlock`.
       borrowedUdpRecv s₈ hB out = ok (.Err .WouldBlock, s₈, out) := by
-  obtain ⟨iface0, iface1, cfg⟩ := bare_ip_loopback_configured sources ports stamp
+  obtain ⟨iface0, iface1, cfg⟩ := bare_ip_loopback_configured sources ports ipv4Ids stamp
   obtain ⟨tcpHost, udpState, ss, start⟩ := standard_borrowed_socket_start_before_sync id tcpKey udpKey
   have hCold := (start.toBuilderColdStart cfg.ifaceNew).1
   have hRemoteValid : core.num.U32.from_be_bytes borrowedBareIpLoopbackOctets ≠ 0#u32 := by
@@ -511,7 +511,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
 builder-order borrowed `&mut [T]` bare-IP loopback UDP exchange
 (`192.0.2.1:5000 -> 192.0.2.1:5001`) for arbitrary `(id, tcpKey, udpKey)`. -/
 theorem concrete_borrowed_cold_udp_bare_ip_loopback_exchange_hi
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Std.Array U8 32#usize) :
     let payload : Slice U8 := mkSlice [0x48#u8, 0x69#u8] (by simp)
     let outBuf : Slice U8 := mkSlice [0#u8, 0#u8, 0#u8, 0#u8] (by simp)
@@ -521,7 +521,7 @@ theorem concrete_borrowed_cold_udp_bare_ip_loopback_exchange_hi
       (hA hB : sockets.UdpHandle) (mPre mSynced : Meta)
       (pkt udpOut buf : Slice U8) (count : Usize)
       (d : FictionetSpec.Ip.Ipv4Datagram),
-      iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports
+      iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ipv4Ids
         ⟨[], none⟩ stamp = ok (some iface0, ⟨[], none⟩) ∧
       iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1) ∧
       StandardBorrowedSocketStartBeforeSync id tcpKey udpKey tcpHost udpState ss ∧
@@ -582,7 +582,7 @@ theorem concrete_borrowed_cold_udp_bare_ip_loopback_exchange_hi
     hSyncRun, hSyncMtu, _, _, _, _, hSyncLoc, hSyncEnt, _, _, _,
     hPoll1, hMtu6, hIpEnc, _, _, _, hIpPay, hDrop20, hDrop8, hUdpEnc,
     hPoll2, hRecvA7, _, hRecvB7, hCountEq, hPrefix, _, hRecvB8⟩ :=
-    standard_borrowed_cold_udp_bare_ip_loopback_exchange sources ports stamp id tcpKey udpKey
+    standard_borrowed_cold_udp_bare_ip_loopback_exchange sources ports ipv4Ids stamp id tcpKey udpKey
       5000#u16 5001#u16 (by decide) (by decide) (by decide) payload outBuf
       (by omega) (by omega) (by omega)
   have hCnt2 : count.val = 2 := by rw [hCountEq, hLenP]

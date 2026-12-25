@@ -129,11 +129,7 @@ theorem walkRow_cold_mask_sound {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn)
 /-- `clrRow` changes only `owes` and what `put_off` writes. -/
 theorem clrRow_eq {Bf Rn : Type} (r : conn.Conn Bf Rn) :
     ∃ o c, clrRow r = { TcpEffect.withMark r c with owes := o } := by
-  unfold clrRow
-  split
-  · exact ⟨_, _, rfl⟩
-  · exact ⟨r.owes, ⟨r.incarnation.cold_mask, r.incarnation.keep_alive_at, r.incarnation.user_timeout_at,
-      r.incarnation.timers.idle, r.incarnation.timers.wake⟩, rfl⟩
+  exact TcpEffect.clearDeferredRow_frame r
 
 theorem walkRow_eq {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn) :
     ∃ o c, walkRow b r = { TcpEffect.withMark r c with owes := o } := by
@@ -239,29 +235,6 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- The host after `clear_deferred`, with the walked rows `t'`. -/
 abbrev cleared (s : Tcp M Bf Rn Rw Ow) (t' : Rw) : Tcp M Bf Rn Rw Ow :=
   { s with rows := t', deferred_mask := 0#u8, deferred_at := seq.FAR }
-
-/-- One turn of the walk: the row at `at_` written back cleared. -/
-theorem clear_deferred_loop_step (t : Rw) (count at_ at1 : Usize)
-    (o0 : Option (conn.Conn Bf Rn)) (back0 : Option (conn.Conn Bf Rn) → Rw)
-    (hlt : at_ < count)
-    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t at_ = ok (o0, back0))
-    (hat1 : at_ + 1#usize = ok at1) :
-    Tcp.clear_deferred_loop mem t count at_ =
-      Tcp.clear_deferred_loop mem (back0 (o0.map clrRow)) count at1 := by
-  cases o0 with
-  | none =>
-    conv_lhs => rw [TcpEffect.Tcp.clear_deferred_loop_eq]
-    simp only [hlt, ↓reduceIte, hmut, bind_ok]
-    simp [hat1]
-  | some row =>
-    conv_lhs => rw [TcpEffect.Tcp.clear_deferred_loop_eq]
-    simp only [hlt, ↓reduceIte, hmut, bind_ok]
-    by_cases hc : ((row.cold_mask &&& conn.COLD_DEFERRED) != 0#u8) = true
-    · have hcv := (deferred_bit_iff row.cold_mask).1 hc
-      simp [hc, hcv, hat1, clrRow, lift, TcpEffect.put_off_eq]
-    · have hcv : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-        rw [deferred_bit_iff] at hc; exact Classical.byContradiction hc
-      simp [hc, hcv, hat1, clrRow, lift, TcpEffect.put_off_eq]
 
 theorem clear_deferred_loop_spec
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :

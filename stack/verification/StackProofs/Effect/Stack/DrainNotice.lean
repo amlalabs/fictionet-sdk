@@ -37,14 +37,13 @@ structure KeepsQuiet (ip ip' : StackIp R MB) : Prop where
   reasm : ip'.reasm = ip.reasm
   icmp : ip'.host.icmp = ip.host.icmp
   want : ip'.host.want_wake = ip.host.want_wake
-  ident : ip'.host.ident4_wake = ip.host.ident4_wake
   sixLen : ip'.host.six.len = ip.host.six.len
 
-theorem KeepsQuiet.refl (ip : StackIp R MB) : KeepsQuiet ip ip := ⟨rfl, rfl, rfl, rfl, rfl⟩
+theorem KeepsQuiet.refl (ip : StackIp R MB) : KeepsQuiet ip ip := ⟨rfl, rfl, rfl, rfl⟩
 
 theorem KeepsQuiet.trans {a b c : StackIp R MB} (h1 : KeepsQuiet a b) (h2 : KeepsQuiet b c) :
     KeepsQuiet a c :=
-  ⟨h2.reasm.trans h1.reasm, h2.icmp.trans h1.icmp, h2.want.trans h1.want, h2.ident.trans h1.ident,
+  ⟨h2.reasm.trans h1.reasm, h2.icmp.trans h1.icmp, h2.want.trans h1.want,
     h2.sixLen.trans h1.sixLen⟩
 
 /-- Telling IP the lower layer moved changes only its retry state. -/
@@ -92,7 +91,7 @@ abbrev hold6Fields (h : StackHost R MB) :=
     h.payload_max, h.routes4_len, h.routes6_len, h.now, h.last4_until, h.last6_until, h.routes4,
     h.routes6, h.want_wake, h.redirect4_src, h.redirect4_dst, h.redirect4_tos, h.redirect4_set,
     h.redirect4_gw, h.groups4_len, h.groups6_len, h.groups4, h.groups6, h.pmtu6, h.path_mtu_entries,
-    h.has_pmtu4, h.has_pmtu6, h.ident4, h.ident4_wake, h.link_mtu6, h.six.addresses, h.six.len,
+    h.has_pmtu4, h.has_pmtu6, h.ident4, h.link_mtu6, h.six.addresses, h.six.len,
     h.six.assigned, h.six.deprecated, h.six.gateway, h.six.router, h.six.changes, h.acquiring4,
     h.pmtu4, h.address_limits, h.route_limits)
 
@@ -158,9 +157,8 @@ theorem apply6_quiet (ip : StackIp R MB) (now : U64)
   rw [run1, bind_ok, run2, bind_ok]
   simp only [hi, hicmp, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
   have hw : H.want_wake = ip.host.want_wake := by rw [hH]
-  have hid : H.ident4_wake = ip.host.ident4_wake := by rw [hH]
   have hs : H.six.len = ip.host.six.len := by rw [hH]
-  split <;> simp only [bind_ok] <;> exact ⟨_, rfl, rfl, rfl, hw, hid, hs⟩
+  split <;> simp only [bind_ok] <;> exact ⟨_, rfl, rfl, rfl, hw, hs⟩
 
 /-- `Ip.address6`'s first scan marks the reported address assigned and keeps
 the rest of the IPv6 configuration. -/
@@ -286,10 +284,10 @@ theorem deprecate6_quiet (ip : StackIp R MB) (now : U64) (a : U128) (deprecated 
   simp only [Ip.deprecate6]
   rw [run, bind_ok]
   cases ch
-  · exact ⟨_, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+  · exact ⟨_, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
   · obtain ⟨ip', run', q⟩ := apply6_quiet
       { ip with host := { ip.host with six := { ip.host.six with deprecated := dep } } } now hicmp hsix
-    exact ⟨ip', run', q.reasm, q.icmp, q.want, q.ident, q.sixLen⟩
+    exact ⟨ip', run', q.reasm, q.icmp, q.want, q.sixLen⟩
 
 /-- With no ICMP message owed, an address report keeps IP quiet. -/
 theorem address6_quiet (ip : StackIp R MB) (now : U64) (r : fictionet_interface_packets.AddressReport)
@@ -301,19 +299,19 @@ theorem address6_quiet (ip : StackIp R MB) (now : U64) (r : fictionet_interface_
     simp only [Ip.address6]
     rw [run, bind_ok]
     cases ch
-    · exact ⟨_, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+    · exact ⟨_, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
     · obtain ⟨ip', run', q⟩ := apply6_quiet
         { ip with host := { ip.host with six := { ip.host.six with assigned := asg } } } now hicmp hsix
-      exact ⟨ip', run', q.reasm, q.icmp, q.want, q.ident, q.sixLen⟩
+      exact ⟨ip', run', q.reasm, q.icmp, q.want, q.sixLen⟩
   | Duplicate a _ =>
     obtain ⟨asg, ch, run⟩ := address6_loop1_frame a _ ip.host.six false 0#usize hsix rfl
     simp only [Ip.address6]
     rw [run, bind_ok]
     cases ch
-    · exact ⟨_, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+    · exact ⟨_, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
     · obtain ⟨ip', run', q⟩ := apply6_quiet
         { ip with host := { ip.host with six := { ip.host.six with assigned := asg } } } now hicmp hsix
-      exact ⟨ip', run', q.reasm, q.icmp, q.want, q.ident, q.sixLen⟩
+      exact ⟨ip', run', q.reasm, q.icmp, q.want, q.sixLen⟩
   | Deprecated a => exact deprecate6_quiet ip now a true hicmp hsix
   | Preferred a => exact deprecate6_quiet ip now a false hicmp hsix
   | Invalid a =>
@@ -321,10 +319,10 @@ theorem address6_quiet (ip : StackIp R MB) (now : U64) (r : fictionet_interface_
     simp only [Ip.address6]
     rw [run, bind_ok]
     cases ch
-    · exact ⟨_, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+    · exact ⟨_, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
     · obtain ⟨ip', run', q⟩ := apply6_quiet
         { ip with host := { ip.host with six := { ip.host.six with assigned := asg } } } now hicmp hsix
-      exact ⟨ip', run', q.reasm, q.icmp, q.want, q.ident, q.sixLen⟩
+      exact ⟨ip', run', q.reasm, q.icmp, q.want, q.sixLen⟩
 
 /-- With no ICMP message owed, a router notice keeps IP quiet. -/
 theorem router6_quiet (ip : StackIp R MB) (now : U64) (router : U128)
@@ -334,7 +332,7 @@ theorem router6_quiet (ip : StackIp R MB) (now : U64) (router : U128)
   split
   · obtain ⟨ip', run', q⟩ := apply6_quiet
       { ip with host := { ip.host with six := { ip.host.six with router } } } now hicmp hsix
-    exact ⟨ip', run', q.reasm, q.icmp, q.want, q.ident, q.sixLen⟩
+    exact ⟨ip', run', q.reasm, q.icmp, q.want, q.sixLen⟩
   · exact ⟨ip, rfl, KeepsQuiet.refl ip⟩
 
 /-- The same router leaves IP as it is. -/
@@ -370,7 +368,7 @@ private theorem payload_limits_exists (mtu : Usize) :
 theorem link_parameters_frame (h : StackHost R MB) (p : fictionet_interface_packets.LinkParameters) :
     ∃ host, Host.link_parameters (StackEffect.stackMem R MB) h p = ok host ∧
       host.icmp = h.icmp ∧ host.want_wake = h.want_wake ∧
-      host.ident4_wake = h.ident4_wake ∧ host.six = h.six := by
+      host.six = h.six := by
   unfold Host.link_parameters
   simp only [lift, Std.bind_ok]
   by_cases valid : (UScalar.cast .Usize p.link_mtu : Usize) ≥ v6.MTU_MIN
@@ -389,9 +387,9 @@ theorem link_parameters_frame (h : StackHost R MB) (p : fictionet_interface_pack
     rw [mtuRead, Std.bind_ok]
     obtain ⟨⟨_, six⟩, hsize⟩ := payload_limits_exists mtu
     rw [hsize, Std.bind_ok]
-    exact ⟨{ h with payload_max := (h.payload_max.1, six), link_mtu6 := cap }, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨{ h with payload_max := (h.payload_max.1, six), link_mtu6 := cap }, rfl, rfl, rfl, rfl⟩
   · rw [ite_eq_right valid]
-    exact ⟨h, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨h, rfl, rfl, rfl, rfl⟩
 
 /-- With no ICMP message owed, a failure ends a Redirect through the hop and changes the IPv6 handoff field. -/
 theorem unreachable_empty (ip : StackIp R MB) (hop : fictionet_core.addresses.Address)
@@ -407,14 +405,6 @@ theorem unreachable_empty (ip : StackIp R MB) (hop : fictionet_core.addresses.Ad
   rw [icmp.Icmp.drop_to_loop]
   simp [hicmp]
   rw [← hicmp]
-
-/-- Dropping the messages owed to a hop keeps IP's IPv6 configuration. -/
-theorem unreachable_six (ip ip' : StackIp R MB) (hop : fictionet_core.addresses.Address)
-    (resolution : U64)
-    (run : Ip.unreachable (StackEffect.stackMem R MB) ip hop resolution = ok ip') :
-    ip'.host.six = ip.host.six := by
-  obtain ⟨_, -, rfl⟩ := IpLayerDropTo.unreachable_ran run
-  rfl
 
 /-- IP's `arrive` of a link notice, as `deliver_link_up_notice` makes it. -/
 theorem deliver_address_eq (ip : StackIp R MB) (now : U64) (r : fictionet_interface_packets.AddressReport) :
@@ -452,7 +442,7 @@ theorem deliver_unreachable_eq (ip : StackIp R MB) (now : U64)
 /-- A step that keeps the host and the reassembly keeps IP quiet. -/
 private theorem keepsQuiet_of_host {ip ip' : StackIp R MB} (host : ip'.host = ip.host)
     (reasm : ip'.reasm = ip.reasm) : KeepsQuiet ip ip' :=
-  ⟨reasm, by rw [host], by rw [host], by rw [host], by rw [host]⟩
+  ⟨reasm, by rw [host], by rw [host], by rw [host]⟩
 
 /-- **With no ICMP message owed and at most eight configured IPv6 addresses,
 IP takes every link notice and stays quiet.** -/
@@ -468,8 +458,8 @@ theorem deliver_quiet (ip : StackIp R MB) (now : U64) (record : fictionet_interf
     refine ⟨ip2, ?_, q1.trans (keepsQuiet_of_host host2 reasm2)⟩
     rw [deliver_address_eq, run1, bind_ok, run2, bind_ok]
   | Parameters p =>
-    obtain ⟨host, run0, icmpEq, wantEq, identEq, sixEq⟩ := link_parameters_frame ip.host p
-    have q0 : KeepsQuiet ip { ip with host } := ⟨rfl, icmpEq, wantEq, identEq, by
+    obtain ⟨host, run0, icmpEq, wantEq, sixEq⟩ := link_parameters_frame ip.host p
+    have q0 : KeepsQuiet ip { ip with host } := ⟨rfl, icmpEq, wantEq, by
       change host.six.len = ip.host.six.len
       rw [sixEq]⟩
     obtain ⟨ip1, run1, q1⟩ := router6_quiet { ip with host } (Machines.callNow now) p.router
@@ -483,7 +473,7 @@ theorem deliver_quiet (ip : StackIp R MB) (now : U64) (record : fictionet_interf
       failed_v6 := match u.next_hop with
         | .V4 _ => ip.failed_v6
         | .V6 _ => u.resolution }
-    have quiet : KeepsQuiet ip ip1 := ⟨rfl, rfl, rfl, rfl, rfl⟩
+    have quiet : KeepsQuiet ip ip1 := ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨ip2, run2, host2, reasm2⟩ := lower_progress_frame ip1
     refine ⟨ip2, ?_, quiet.trans (keepsQuiet_of_host host2 reasm2)⟩
     rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop u.resolution hicmp, bind_ok]

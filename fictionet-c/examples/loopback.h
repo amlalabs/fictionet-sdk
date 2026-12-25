@@ -85,6 +85,7 @@ static fnet_config_t example_config(uint8_t seed) {
         c.udp_ports[i] = seed ^ 2;
         c.nd[i] = seed ^ 3;
         c.dad[i] = seed ^ 4;
+        c.ipv4_ids[i] = seed ^ 5;
     }
     c.has_udp_ports = 1;
     return c;

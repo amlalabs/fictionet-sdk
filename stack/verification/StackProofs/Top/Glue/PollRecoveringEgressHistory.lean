@@ -114,7 +114,10 @@ theorem recovering_phase_history
     ∃ final ops, final.concrete = out ∧ PollReach tcp udp api initial final.joined ∧
       TxDeviceTrace driver now start.concrete.dev ops out.dev ∧ inv final := by
   cases run with
-  | full lower => exact recovering_lower_drain_history embed spec recover reach lower
+  | full lower ended =>
+    obtain ⟨_, ops, same, drained, sent, live⟩ := recovering_lower_drain_history embed spec recover reach lower
+    obtain ⟨final, atEnd, reached, kept⟩ := spec.expired same drained live ended
+    exact ⟨final, ops, atEnd, reached, sent, kept⟩
   | ready lower turns =>
     obtain ⟨post, ops, same, reached, sent, live⟩ := recovering_lower_drain_history embed spec recover reach lower
     refine until_run_history spec turns ?_ (firstReady lower)

@@ -1,6 +1,7 @@
 import LinkLayer.Top.Called.NeverDeferred
 import LinkLayer.Top.NoneDue
 import LinkLayer.Top.TimersRest
+import StackProofs.Top.Glue.LowerStepNothing
 import StackProofs.Top.Glue.PollEndRest
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
 import StackProofs.Top.Glue.PollPublicPollJoinStackLowerLimit

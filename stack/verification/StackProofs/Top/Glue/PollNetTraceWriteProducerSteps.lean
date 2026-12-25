@@ -51,9 +51,9 @@ inductive TransportProduced (now : time.Instant) (calls : List (IpCallAt p.R p.M
 
 /-- What one step left on the device, from the device before it to the one after. -/
 inductive StepProduced (now : time.Instant) : IpStepMade p.R p.MB p.TransportTurn → p.D → Entries → DeviceCalls → p.D → Prop
-  /-- A configure, an acquisition, a pull and a setter do not touch the device. -/
+  /-- A configure, an acquisition, a pull, a setter and the end of a reassembly do not touch the device. -/
   | still {kind : IpStepKind p.TransportTurn} {calls : List (IpCallAt p.R p.MB)} (dev : p.D)
-      (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull)
+      (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull ∨ kind = .expire)
       (none_ : ipCallsWriting calls = []) : StepProduced now ⟨kind, calls⟩ dev [] [] dev
   | frame {frame : Slice U8} {calls : List (IpCallAt p.R p.MB)} {dev lent next : p.D} {limit : Usize}
       (receive : p.driver.receive dev now = ok (some frame, lent)) (release : p.driver.release lent = ok next)

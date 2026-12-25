@@ -40,7 +40,7 @@ theorem tcpClock_after_poll {p : PublicProfile} {before after : p.State} {m : Pu
   | poll _ _ _ ran => exact congrArg (·.val) (reached.poll_sets_tcp_clock ran)
   | pollEgress _ _ _ ran => exact congrArg (·.val) (reached.poll_egress_sets_tcp_clock ran)
   | pollIngressSingle _ _ _ ran => exact congrArg (·.val) (reached.poll_ingress_single_sets_tcp_clock ran)
-  | pollMaintenance _ _ _ ran => exact congrArg (·.val) (poll_maintenance_sets_tcp_clock ran)
+  | pollMaintenance _ _ _ ran => exact congrArg (·.val) (reached.poll_maintenance_sets_tcp_clock ran)
   | _ => simp [polls, shownBy] at isPoll
 
 end StackAcceptJoin

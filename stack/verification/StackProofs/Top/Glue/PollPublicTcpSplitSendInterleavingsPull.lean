@@ -74,6 +74,16 @@ theorem sync_sockets_slow_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {s
   refine TcpSlotFrame.trans ?_ last
   exact .of_host (.of_rows rfl) rfl rfl id id
 
+theorem sync_sockets_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {s : iface.InterfaceOf R MB}
+    {before after : Socks} (run : iface.InterfaceOf.sync_sockets tcp udp s before = ok after) :
+    TcpSlotFrame tcp slot before.tcp after.tcp := by
+  unfold iface.InterfaceOf.sync_sockets at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  split at run
+  · exact sync_sockets_slow_frame laws slot run
+  · obtain rfl := Library.ok_inj run; exact .refl slot _
+
 theorem refresh_ipv4_bootstrap_tcp {before after : Socks} {active : Bool}
     (run : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp before = ok (active, after)) :
     after.tcp = before.tcp := by

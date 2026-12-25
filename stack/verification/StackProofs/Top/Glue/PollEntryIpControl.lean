@@ -75,8 +75,8 @@ private theorem host_inputs (before calls : List IpLayerTop.IpEv) :
 /-- Existing IP histories embed with the very same RFC log. -/
 theorem ip_control_of_kept
     {hosts : Whole.Hosts} {log : List Whole.Ev} {calls : List IpLayerTop.IpEv}
-    (kept : Kept (Whole.whole hosts ipChoices) ipReading log calls) :
-    Kept (Whole.whole hosts ipChoices) ipControlReading log (calls.map ipHostEvent) where
+    (kept : Kept (Whole.wholeAnyIds4 hosts ipChoices) ipReading log calls) :
+    Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading log (calls.map ipHostEvent) where
   allowed := kept.allowed
   below := kept.below.trans (host_inputs [] calls).1.symm
   above := kept.above.trans (host_inputs [] calls).2.symm
@@ -104,13 +104,13 @@ theorem set_acquiring4_kept
     {hosts : Whole.Hosts} {log : List Whole.Ev} {q : Whole.State} {calls : List IpControlEv}
     (run : IpLayerRuns.Runs hosts ipChoices log q)
     (inv : IpInv (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 s.ip q)
-    (kept : Kept (Whole.whole hosts ipChoices) ipControlReading log calls)
+    (kept : Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading log calls)
     (set : Stack.set_acquiring4 s active = ok after) :
     let enabled := match s.link.medium with | .Ethernet => active | .Ip => false
     let log' := log ++ [.setAcquiring4 enabled]
     ∃ q', IpLayerRuns.Runs hosts ipChoices log' q' ∧
       SetAcquiring4Post (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 s.ip q enabled after.ip q' ∧
-      Kept (Whole.whole hosts ipChoices) ipControlReading log'
+      Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading log'
         (calls ++ [.above (.call (.acquiring enabled))]) := by
   intro enabled log'
   obtain ⟨q', run', post⟩ := set_acquiring4_form run inv set
@@ -122,15 +122,15 @@ theorem set_acquiring4_kept
     rw [List.flatMap_append, kept.above, tookAbove_append, List.nil_append]
     rfl
   · rw [ups_append]
-    change List.Forall₂ _ (ups calls ++ []) (log'.flatMap (Whole.whole hosts ipChoices).up)
+    change List.Forall₂ _ (ups calls ++ []) (log'.flatMap (Whole.wholeAnyIds4 hosts ipChoices).up)
     rw [List.append_nil, List.flatMap_append]
-    change List.Forall₂ _ _ ((Whole.whole hosts ipChoices).madeUp log ++ [])
+    change List.Forall₂ _ _ ((Whole.wholeAnyIds4 hosts ipChoices).madeUp log ++ [])
     rw [List.append_nil]
     exact kept.up
   · rw [downs_append]
-    change List.Forall₂ _ (downs calls ++ []) (log'.flatMap (Whole.whole hosts ipChoices).down)
+    change List.Forall₂ _ (downs calls ++ []) (log'.flatMap (Whole.wholeAnyIds4 hosts ipChoices).down)
     rw [List.append_nil, List.flatMap_append]
-    change List.Forall₂ _ _ ((Whole.whole hosts ipChoices).madeDown log ++ [])
+    change List.Forall₂ _ _ ((Whole.wholeAnyIds4 hosts ipChoices).madeDown log ++ [])
     rw [List.append_nil]
     exact kept.down
 
@@ -181,15 +181,15 @@ private theorem ip_host_aboves (calls : List IpLayerTop.IpEv) :
 The change of call type preserves every record passed to another layer. -/
 theorem ip_control_of_joined
     {calls : List IpLayerTop.IpEv} {read₁ read₃ read₄ routed n₃ n₄ merged}
-    (lower : Machines.Calls.Joined link read₁ (Whole.whole hosts ipChoices) ipReading
+    (lower : Machines.Calls.Joined link read₁ (Whole.wholeAnyIds4 hosts ipChoices) ipReading
       l₁ h₁ log calls)
     (upper : JoinedPairRecorded StackIpTold.ipLessonCall StackIpTold.ipLessonAnswer
-      (Whole.whole hosts ipChoices) ipReading tcp read₃ udp read₄ routed n₃ n₄
+      (Whole.wholeAnyIds4 hosts ipChoices) ipReading tcp read₃ udp read₄ routed n₃ n₄
       log calls l₃ h₃ l₄ h₄ merged) :
-    Machines.Calls.Joined link read₁ (Whole.whole hosts ipChoices) ipControlReading
+    Machines.Calls.Joined link read₁ (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading
       l₁ h₁ log (calls.map ipHostEvent) ∧
     JoinedPairRecorded ipControlOnly StackIpTold.ipLessonAnswer
-      (Whole.whole hosts ipChoices) ipControlReading tcp read₃ udp read₄ routed n₃ n₄
+      (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading tcp read₃ udp read₄ routed n₃ n₄
       log (calls.map ipHostEvent) l₃ h₃ l₄ h₄ merged := by
   have kept := ip_control_of_kept lower.upper
   refine ⟨⟨lower.lower, kept, ⟨?_, ?_⟩⟩,
@@ -211,10 +211,10 @@ theorem set_acquiring4_joined
     {q : Whole.State} {calls : List IpControlEv} {read₁ read₃ read₄ routed n₃ n₄ merged}
     (run : IpLayerRuns.Runs hosts ipChoices log q)
     (inv : IpInv (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 s.ip q)
-    (lower : Machines.Calls.Joined link read₁ (Whole.whole hosts ipChoices) ipControlReading
+    (lower : Machines.Calls.Joined link read₁ (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading
       l₁ h₁ log calls)
     (upper : JoinedPairRecorded ipControlOnly StackIpTold.ipLessonAnswer
-      (Whole.whole hosts ipChoices) ipControlReading tcp read₃ udp read₄ routed n₃ n₄
+      (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading tcp read₃ udp read₄ routed n₃ n₄
       log calls l₃ h₃ l₄ h₄ merged)
     (set : Stack.set_acquiring4 s active = ok after) :
     let enabled := match s.link.medium with | .Ethernet => active | .Ip => false
@@ -222,10 +222,10 @@ theorem set_acquiring4_joined
     let calls' := calls ++ [.above (.call (.acquiring enabled))]
     ∃ q', IpLayerRuns.Runs hosts ipChoices log' q' ∧
       SetAcquiring4Post (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 s.ip q enabled after.ip q' ∧
-      Machines.Calls.Joined link read₁ (Whole.whole hosts ipChoices) ipControlReading
+      Machines.Calls.Joined link read₁ (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading
         l₁ h₁ log' calls' ∧
       JoinedPairRecorded ipControlOnly StackIpTold.ipLessonAnswer
-        (Whole.whole hosts ipChoices) ipControlReading tcp read₃ udp read₄ routed n₃ n₄
+        (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading tcp read₃ udp read₄ routed n₃ n₄
         log' calls' l₃ h₃ l₄ h₄ merged := by
   intro enabled log' calls'
   obtain ⟨q', run', post, kept⟩ := set_acquiring4_kept run inv lower.upper set

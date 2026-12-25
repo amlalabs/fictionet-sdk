@@ -63,7 +63,7 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
       n.sockets.udp.udp.deferred_at = core.num.U64.MAX ∧
       n.sockets.udp.udp.rows.slice.val = [rowA, rowB] ∧ rowA.tx.len ≠ 0#usize := by
   obtain ⟨fresh, next, make, configured, _, _, source, _, _, _, _, sizes, now, _⟩ :=
-    bare_ip_loopback_interface_configure keys ports ⟨0#i64⟩
+    bare_ip_loopback_interface_configure keys ports ipv4Ids ⟨0#i64⟩
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf make set
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair set
@@ -93,7 +93,7 @@ theorem resting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
       OwnedTcpIdle n.sockets.tcp.host ∧ n.sockets.udp.count = 0#usize ∧
       Stack.sync_link_due n.iface.core.stack = ok n.iface.core.stack := by
   obtain ⟨fresh, next, make, configured, _, _, _, _, _, _, _, _, _, _, _, up, _, _, _, _, lower, _, sync⟩ :=
-    bare_ip_loopback_interface_configure keys ports ⟨0#i64⟩
+    bare_ip_loopback_interface_configure keys ports ipv4Ids ⟨0#i64⟩
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf make set
   have idle := set.before_sync
@@ -204,8 +204,8 @@ theorem always_refuted : ¬ WakesMeet always := by
       (Nat.lt_of_le_of_lt reached.lower.maxTime (by rw [StackTime.max_instant_ms_eq]; scalar_tac))
     have reasm : n.iface.core.stack.last_now.val < n.iface.core.stack.ip.reasm.earliest.val := lower.reassemblyLater
     have want : n.iface.core.stack.last_now.val < n.iface.core.stack.ip.host.want_wake.val := lower.resolutionLater
-    obtain ⟨ip, ipRun, ipVal⟩ := IpLayerTop.wake_later (StackEffect.Tx.ipMem _ _) lower.icmpEmpty
-      lower.noIdentificationRetry (by omega) (by omega)
+    obtain ⟨ip, ipRun, ipVal⟩ := IpLayerTop.wake_later (StackEffect.Tx.ipMem _ _)
+      (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) lower.icmpEmpty (by omega) (by omega)
     rw [StackEffect.lower_wake_eq, linkRun, Std.bind_ok, ipRun, Std.bind_ok] at lowerRun
     split at lowerRun
     · exact Library.ok_inj lowerRun ▸ (by omega)

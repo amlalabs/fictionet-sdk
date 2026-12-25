@@ -1,4 +1,3 @@
-import LinkLayer.Inv.State.NewTick.Step
 import LinkLayer.Lemmas.Arp.Table
 import LinkLayer.Lemmas.Arp.Teach
 
@@ -46,32 +45,27 @@ inductive NeighbourLearned (l : ArrayLink) (now : U64) (address : U32)
       (written : NeighbourWritten l i
         { row with link := mac, «until» := learnUntil now l.keep_ms, updated := now } out) :
       NeighbourLearned l now address mac out
-  /-- No row has the address and none may be given up: ignored. -/
-  | full (ordinary : Link.arp_group4 Mem l address = ok false)
+  /-- No row has the address and none may be given up: ignored, and the hold on the address ends. -/
+  | full {out : ArrayLink} (ordinary : Link.arp_group4 Mem l address = ok false)
       (unknown : ∀ n ∈ l.neighbours.val, n.kept ≠ .Empty → n.address ≠ address)
-      (noPlace : Link.place_to_teach Mem l now = ok 8#usize) : NeighbourLearned l now address mac l
-  /-- The address's own row, unresolved or past its time, is written anew. -/
-  | renewed {i : Usize} {row : Neighbour} {out : ArrayLink}
-      (ordinary : Link.arp_group4 Mem l address = ok false)
-      (at_ : l.neighbours.val[i.val]? = some row) (kept : row.kept ≠ .Empty)
+      (forgotten : FailureForgotten l address out)
+      (noPlace : Link.place_to_teach Mem out now = ok 8#usize) : NeighbourLearned l now address mac out
+  /-- The address's own row, unresolved or past its time, is written anew once the hold is over. -/
+  | renewed {i : Usize} {row : Neighbour} {l₁ out : ArrayLink}
+      (ordinary : Link.arp_group4 Mem l address = ok false) (forgotten : FailureForgotten l address l₁)
+      (at_ : l₁.neighbours.val[i.val]? = some row) (kept : row.kept ≠ .Empty)
       (named : row.address = address) (stale : ¬ (row.kept = .Resolved ∧ now.val < row.until.val))
-      (written : NeighbourWritten l i
-        (learnedRow address mac (learnUntil now l.keep_ms) now row.asked row.origin) out) :
+      (written : NeighbourWritten l₁ i
+        (learnedRow row address mac (learnUntil now l.keep_ms) now row.asked row.origin) out) :
       NeighbourLearned l now address mac out
-  /-- An actual teaching ends the active failure in this address's own row. -/
-  | recovered {i : Usize} {row : Neighbour} {out : ArrayLink}
-      (ordinary : Link.arp_group4 Mem l address = ok false)
-      (at_ : l.neighbours.val[i.val]? = some row) (empty : row.kept = .Empty)
-      (named : row.address = address) (active : now.val < row.until.val)
-      (written : NeighbourWritten l i
-        (learnedRow address mac (learnUntil now l.keep_ms) now row.asked row.origin) out) :
-      NeighbourLearned l now address mac out
-  /-- A new address takes the place `place_to_teach` answers. -/
-  | added {i : Usize} {out : ArrayLink} (ordinary : Link.arp_group4 Mem l address = ok false)
+  /-- A new address takes the place `place_to_teach` answers once the hold is over. -/
+  | added {i : Usize} {row : Neighbour} {l₁ out : ArrayLink} (ordinary : Link.arp_group4 Mem l address = ok false)
       (unknown : ∀ n ∈ l.neighbours.val, n.kept ≠ .Empty → n.address ≠ address)
-      (chosen : Link.place_to_teach Mem l now = ok i)
-      (written : NeighbourWritten l i
-        (learnedRow address mac (learnUntil now l.keep_ms) now .Never .Peer) out) :
+      (forgotten : FailureForgotten l address l₁)
+      (at_ : l₁.neighbours.val[i.val]? = some row)
+      (chosen : Link.place_to_teach Mem l₁ now = ok i)
+      (written : NeighbourWritten l₁ i
+        (learnedRow row address mac (learnUntil now l.keep_ms) now .Never .Peer) out) :
       NeighbourLearned l now address mac out
 
 /-- A native teaching keeps the request time of the same address, or starts a fresh row. -/
@@ -80,16 +74,18 @@ theorem NeighbourLearned.requests_recorded {l out : ArrayLink} {now : U64} {addr
     (learned : NeighbourLearned l now address mac out) (prior : ArpRequestsRecorded l q) :
     ArpRequestsRecorded out q := by
   cases learned with
-  | group _ | locked _ _ _ _ _ _ | full _ _ _ => exact prior
+  | group _ | locked _ _ _ _ _ _ => exact prior
+  | full _ _ forgotten _ => exact forgotten.requests_recorded prior
   | merged _ at_ _ _ _ _ written =>
     exact prior.write written.rows (fun time asked => prior _ (List.mem_of_getElem? at_) time asked)
-  | renewed _ at_ _ named _ written | recovered _ at_ _ named _ written =>
-    refine prior.write written.rows (fun time asked => ?_)
+  | renewed _ forgotten at_ _ named _ written =>
+    have recorded := forgotten.requests_recorded prior
+    refine recorded.write written.rows (fun time asked => ?_)
     change (bytes4 address, time.val) ∈ q.arp.asked
     rw [← named]
-    exact prior _ (List.mem_of_getElem? at_) time asked
-  | added _ _ _ written =>
-    refine prior.write written.rows (fun time asked => ?_)
+    exact recorded _ (List.mem_of_getElem? at_) time asked
+  | added _ _ forgotten _ _ written =>
+    refine (forgotten.requests_recorded prior).write written.rows (fun time asked => ?_)
     change When.Never = .At time at asked
     cases asked
 
@@ -112,7 +108,7 @@ private theorem written_of_remember {l rowed out : ArrayLink} {i : Usize} {row :
 
 private theorem table_tail {l : ArrayLink} (ready : LinkCoherent l ∧ Distinct l) :
     ∀ j, l.neighbours_used.val ≤ j → j < 8 → ∀ n, l.neighbours.val[j]? = some n →
-      n.kept = .Empty ∧ n.until = 0#u64 := fun j low high n at_ =>
+      n.kept = .Empty ∧ n.failed.until = 0#u64 := fun j low high n at_ =>
   ready.1.tail_empty j low (by rw [slice_len_8]; exact high) n
     (by rw [slice_getElem_eq_array]; exact at_)
 
@@ -146,6 +142,10 @@ theorem neighbourLearned_of_run {l out : ArrayLink} {now : U64} {address : U32}
     · rintro rfl n at_
       rw [at_, ok.injEq, decide_eq_false_iff_not] at held
       exact held
+  have unknown (none_ : found = 8#usize) : ∀ n ∈ l.neighbours.val, n.kept ≠ .Empty → n.address ≠ address := by
+    intro n member
+    obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
+    exact foundAt.none_before j (by rw [none_]; rwa [nb_len_8] at inside) _ (List.getElem?_eq_getElem inside)
   cases (learn_effect Mem l address mac now .Yes .No merged out).mp ran with
   | group isGroup => exact .group isGroup
   | refused _ _ _ _ refuse => cases refuse
@@ -182,73 +182,52 @@ theorem neighbourLearned_of_run {l out : ArrayLink} {now : U64} {address : U32}
       rw [resolved] at empty; cases empty
     exact .merged ordinary at_ resolved named until_ unlocked
       (written_of_remember inside (written _) (by dsimp only; omega) rfl remember)
-  | @full count i home before ordinary len place held _ preferred kept noPlace =>
+  | @full count i before l₁ ordinary len place held _ forget _ noPlace =>
     cases Result.ok_injective (len.symm.trans (neighbours_len_eq l))
     cases Result.ok_injective (place.symm.trans foundAt.run)
     cases noPlace with
     | own has => exact absurd rfl has
     | peer _ untaught _ => exact absurd rfl untaught
-    | taught lacks _ none =>
-      subst lacks
-      have missing : found = 8#usize := by
-        by_contra has
-        exact has (Library.ok_inj (by simpa only [preferredPlace, ite_eq_right has] using preferred))
-      refine .full ordinary ?_ none
-      intro n mem
-      obtain ⟨j, high, rfl⟩ := List.getElem_of_mem mem
-      exact foundAt.none_before j (by rw [missing]; rwa [nb_len_8] at high) _ (List.getElem?_eq_getElem high)
-  | @added count i home at1 used1 before rows rows' back _ ordinary len place held _ preferred kept taken room nextUsed asMut write remember =>
+    | taught lacks _ none => exact .full ordinary (unknown lacks) (.of_run forget) none
+  | @added count i at1 used1 before rows back n put l₁ _ ordinary len place held _ forget kept taken room nextUsed asMut write remember =>
     cases Result.ok_injective (len.symm.trans (neighbours_len_eq l))
     obtain ⟨same, -, stale⟩ := live place held
     subst same
+    have forgotten := FailureForgotten.of_run forget
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
-    obtain ⟨inside, written⟩ := LinkLayerResCap.slice_update_ok_bounds l.neighbours at1 _ rows' write
+    obtain ⟨inside, there, written⟩ := LinkLayerResCap.slice_index_mut_ok_bounds l₁.neighbours at1 n put write
     rw [nb_len_8] at inside
     obtain ⟨next, nextRun, nextVal⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := at1) (y := 1#usize) (by scalar_tac))
     cases Result.ok_injective (nextUsed.symm.trans nextRun)
     have one : (1#usize : Usize).val = 1 := rfl
-    have grown : (grownUsed l.neighbours_used used1).val = max l.neighbours_used.val (at1.val + 1) := by
+    have grown : (grownUsed l₁.neighbours_used used1).val = max l₁.neighbours_used.val (at1.val + 1) := by
       unfold grownUsed
       split
-      · rename_i more; have : l.neighbours_used.val < used1.val := more; omega
-      · rename_i less; have : ¬ l.neighbours_used.val < used1.val := less; omega
-    have row := written_of_remember (l := l) inside written grown rfl remember
+      · rename_i more; have : l₁.neighbours_used.val < used1.val := more; omega
+      · rename_i less; have : ¬ l₁.neighbours_used.val < used1.val := less; omega
+    have row := written_of_remember (l := l₁) inside (written _) grown rfl remember
     cases taken with
     | own has =>
       cases kept with
-      | none outside => exact absurd (show home < 8#usize from inside) outside
-      | @own rows old _ asRef read =>
+      | none outside => exact absurd (show i < 8#usize from inside) outside
+      | own _ asRef read =>
         rw [mem_nb_ref, ok.injEq] at asRef
         subst asRef
-        have at_ := (LinkLayerResCap.slice_index_ok_bounds l.neighbours home old read).2
-        by_cases missing : i = 8#usize
-        · obtain ⟨selected, found, _, cooled, _⟩ := failed4_place_read_at l now address
-          have actual : Link.failed4_place Mem l now address = ok home := by
-            simpa only [preferredPlace, ite_eq_left missing] using preferred
-          obtain rfl : selected = home := Library.ok_inj (found.symm.trans actual)
-          obtain ⟨bound, same⟩ := List.getElem?_eq_some_iff.mp at_
-          obtain ⟨empty, named, active⟩ := cooled bound
-          rw [same] at empty named active
-          exact .recovered ordinary at_ empty named active row
-        · obtain rfl : i = home := Library.ok_inj (by simpa only [preferredPlace, ite_eq_right missing] using preferred)
-          obtain ⟨n, was, some_, named⟩ := foundAt.found inside
-          obtain rfl : n = old := Option.some.inj (was.symm.trans at_)
-          exact .renewed ordinary at_ some_ named (stale rfl _ at_) row
+        obtain rfl := Option.some.inj
+          ((LinkLayerResCap.slice_index_ok_bounds l₁.neighbours i _ read).2.symm.trans there)
+        have at_ := there
+        rw [forgotten.read] at at_
+        obtain ⟨old, was, rfl⟩ := Option.map_eq_some_iff.mp at_
+        obtain ⟨n, found, some_, named⟩ := foundAt.found inside
+        obtain rfl := Option.some.inj (was.symm.trans found)
+        exact .renewed ordinary forgotten there some_ named (stale rfl old was) row
     | peer _ untaught _ => exact absurd rfl untaught
     | taught lacks _ given =>
-      subst lacks
-      have missing : i = 8#usize := by
-        by_contra has
-        exact has (Library.ok_inj (by simpa only [preferredPlace, ite_eq_right has] using preferred))
-      have unknown : ∀ n ∈ l.neighbours.val, n.kept ≠ .Empty → n.address ≠ address := by
-        intro n mem
-        obtain ⟨j, high, rfl⟩ := List.getElem_of_mem mem
-        exact foundAt.none_before j (by rw [missing]; rwa [nb_len_8] at high) _ (List.getElem?_eq_getElem high)
       cases kept with
-      | own inside' _ _ => exact absurd (show (8#usize : Usize).val < 8 from inside') (by decide)
-      | none _ => exact .added ordinary unknown given row
+      | own inside' _ _ => rw [lacks] at inside'; exact absurd inside' (by decide)
+      | none _ => exact .added ordinary (unknown lacks) forgotten there given row
 
 private theorem remember_returns (l : ArrayLink) (i : Usize) (low : i.val < 8) :
     ∃ out, Link.remember_neighbour Mem l i = ok out := by
@@ -273,31 +252,30 @@ theorem neighbour_learn_returns {l : ArrayLink} (ready : LinkCoherent l ∧ Dist
     rw [mem_nb_mut, array_as_mut_eq]
   have length : l.neighbours.to_slice.length = 8 := slice_len_8 l
   obtain ⟨isHeld, held⟩ : ∃ b, Link.held Mem l found now = ok b := ⟨_, held_eq_spec l found now⟩
-  have write : ∀ (home at1 : Usize) (before : When × Origin), at1.val < 8 →
-      preferredPlace Mem l now address found 8#usize = ok home →
-      LearnBefore Mem l home 8#usize before → LearnPlace Mem l now .Yes home 8#usize at1 →
+  obtain ⟨l₁, forget, _⟩ := forget_failure_spec l address
+  have length₁ : l₁.neighbours.to_slice.length = 8 := slice_len_8 l₁
+  have write : ∀ (at1 : Usize) (before : When × Origin), at1.val < 8 →
+      LearnBefore Mem l₁ found 8#usize before → LearnPlace Mem l₁ now .Yes found 8#usize at1 →
       isHeld = false → ∃ merged out, Link.learn Mem l address mac now .Yes .No = ok (merged, out) := by
-    rintro home at1 before low preferred kept taken rfl
+    rintro at1 before low kept taken rfl
     obtain ⟨used, next, _⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := at1) (y := 1#usize) (by scalar_tac))
-    obtain ⟨rows, put, _⟩ := LinkStationSend.ok_of_spec
-      (Slice.update_spec l.neighbours.to_slice at1
-        (learnedRow address mac (learnUntil now l.keep_ms) now before.1 before.2)
-        (by rw [length]; exact low))
+    obtain ⟨⟨n, put⟩, index, _⟩ := LinkStationSend.ok_of_spec
+      (Slice.index_mut_usize_spec l₁.neighbours.to_slice at1 (by rw [length₁]; exact low))
     obtain ⟨out, remember⟩ := remember_returns
-      { l with neighbours := arrayMutBack l.neighbours rows
-               neighbours_used := grownUsed l.neighbours_used used } at1 low
+      { l₁ with neighbours := arrayMutBack l₁.neighbours
+                 (put (learnedRow n address mac (learnUntil now l.keep_ms) now before.1 before.2))
+                neighbours_used := grownUsed l₁.neighbours_used used } at1 low
     exact ⟨_, out, (learn_effect Mem l address mac now .Yes .No _ _).mpr
-      (.added group len foundAt.run held nofun preferred kept taken
-        (fun eq => by subst eq; exact absurd low (by decide)) next asMut put remember)⟩
+      (.added group len foundAt.run held nofun forget kept taken
+        (fun eq => by subst eq; exact absurd low (by decide)) next (by rw [mem_nb_mut, array_as_mut_eq]) index remember)⟩
   by_cases low : found.val < 8
   · have notEnd : found ≠ 8#usize := fun eq => by subst eq; exact absurd low (by decide)
     cases isHeld with
     | false =>
       obtain ⟨n, read, _⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_usize_spec l.neighbours.to_slice found (by rw [length]; exact low))
-      exact write found found _ low (by simp [preferredPlace, notEnd])
-        (.own low (mem_nb_ref l.neighbours) read) (.own notEnd) rfl
+        (Slice.index_usize_spec l₁.neighbours.to_slice found (by rw [length₁]; exact low))
+      exact write found _ low (.own low (mem_nb_ref l₁.neighbours) read) (.own notEnd) rfl
     | true =>
       obtain ⟨⟨n, put⟩, index, _⟩ := LinkStationSend.ok_of_spec
         (Slice.index_mut_usize_spec l.neighbours.to_slice found (by rw [length]; exact low))
@@ -319,37 +297,41 @@ theorem neighbour_learn_returns {l : ArrayLink} (ready : LinkCoherent l ∧ Dist
     obtain rfl : isHeld = false := by
       rw [held_eq_spec, List.getElem?_eq_none (by rw [nb_len_8]; decide)] at held
       exact (Library.ok_inj held).symm
-    obtain ⟨home, readHome, bound, _, _⟩ := failed4_place_read_at l now address
-    rw [nb_len_8] at bound
-    have preferred : preferredPlace Mem l now address 8#usize 8#usize = ok home := by
-      rw [preferredPlace, ite_eq_left (show (8#usize : Usize) = 8#usize by rfl)]
-      exact readHome
-    by_cases inside : home.val < 8
-    · have notEnd : home ≠ 8#usize := fun eq => by subst eq; exact absurd inside (by decide)
-      obtain ⟨n, read, _⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_usize_spec l.neighbours.to_slice home (by rw [length]; exact inside))
-      exact write home home _ inside preferred (.own inside (mem_nb_ref l.neighbours) read) (.own notEnd) rfl
-    · obtain rfl : home = 8#usize := UScalar.eq_of_val_eq (by change home.val = 8; omega)
-      obtain ⟨given, place⟩ := place_to_teach_spec l now
-      have taken : LearnPlace Mem l now .Yes 8#usize 8#usize given := .taught rfl rfl place.run
-      by_cases room : given.val < 8
-      · exact write 8#usize given _ room preferred (.none past) taken rfl
-      · obtain rfl : given = 8#usize := UScalar.eq_of_val_eq (by
-          have := place.le
-          change given.val = 8
-          omega)
-        exact ⟨_, _, (learn_effect Mem l address mac now .Yes .No _ _).mpr
-          (.full group len foundAt.run held nofun preferred (.none past) taken)⟩
+    obtain ⟨given, place⟩ := place_to_teach_spec l₁ now
+    have taken : LearnPlace Mem l₁ now .Yes 8#usize 8#usize given := .taught rfl rfl place.run
+    by_cases room : given.val < 8
+    · exact write given _ room (.none past) taken rfl
+    · obtain rfl : given = 8#usize := UScalar.eq_of_val_eq (by
+        have := place.le
+        change given.val = 8
+        omega)
+      exact ⟨_, _, (learn_effect Mem l address mac now .Yes .No _ _).mpr
+        (.full group len foundAt.run held nofun forget (.none past) taken)⟩
 
-/-- Every outcome changes the ARP table, its used prefix and its hint alone. -/
+/-- Every outcome changes the ARP table, its used prefix, its hint and when its next work is due alone. -/
 theorem NeighbourLearned.frame {l out : ArrayLink} {now : U64} {address : U32}
     {mac : Std.Array U8 6#usize} (learned : NeighbourLearned l now address mac out) :
     out = { l with
       neighbours := out.neighbours
       neighbours_used := out.neighbours_used
-      neighbour_hint := out.neighbour_hint } := by
+      neighbour_hint := out.neighbour_hint
+      arp_due := out.arp_due } := by
   cases learned with
-  | group | locked | full => rfl
-  | merged _ _ _ _ _ _ written | renewed _ _ _ _ _ written | recovered _ _ _ _ _ written | added _ _ _ written => exact written.kept
+  | group | locked => rfl
+  | merged _ _ _ _ _ _ written => rw [written.kept]
+  | full _ _ forgotten _ => rw [forgotten.rest]
+  | renewed _ forgotten _ _ _ _ written | added _ _ forgotten _ _ written => rw [written.kept, forgotten.rest]
+
+/-- The next ARP work is due no later than before. -/
+theorem NeighbourLearned.sooner {l out : ArrayLink} {now : U64} {address : U32}
+    {mac : Std.Array U8 6#usize} (learned : NeighbourLearned l now address mac out) :
+    out.arp_due.val ≤ l.arp_due.val := by
+  cases learned with
+  | group | locked => exact le_refl _
+  | merged _ _ _ _ _ _ written => rw [written.kept]
+  | full _ _ forgotten _ => exact forgotten.sooner
+  | renewed _ forgotten _ _ _ _ written | added _ _ forgotten _ _ written =>
+    rw [written.kept]
+    exact forgotten.sooner
 
 end LinkLayerArp

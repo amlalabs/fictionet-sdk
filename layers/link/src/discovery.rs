@@ -138,7 +138,7 @@ impl<M: Memory> Link<M> {
         let after = nd::ns_learn(source, slla, self.nd.entry(source));
         self.apply6(now, source, after, nd::NO_ACTIONS, Confirmed::No);
         let reply = nd::na_reply(
-            false,
+            M::IS_ROUTER,
             self.address,
             source,
             envelope.destination,
@@ -236,6 +236,9 @@ impl<M: Memory> Link<M> {
     /// entry, the host variables, and the Default Router List. One with a
     /// nonzero Router Lifetime ends the solicitations (section 6.3.7).
     fn router_advertised(&mut self, now: u64, envelope: &Envelope, read: &Read) {
+        if M::IS_ROUTER {
+            return;
+        }
         let ndp::Header::RouterAdvertisement {
             cur_hop_limit,
             router_lifetime,
@@ -515,17 +518,18 @@ impl<M: Memory> Link<M> {
             entry: en,
             since: before.since,
             deadline: before.deadline,
-            sent: before.sent,
+            sent: if moved { 0 } else { before.sent },
             failed: false,
             want_ns,
             ns_spaced_from,
+            confirmed: if fresh { When::Never } else { before.confirmed },
         };
         let confirms = matches!(confirmed, Confirmed::Yes) & matches!(en.reach, Reach::Reachable);
         let re_solicit = !moved & !matches!(actions.solicit, Solicit::Nothing);
         if moved | confirms | re_solicit {
             place.since = now;
-            if moved {
-                place.sent = 0;
+            if matches!(en.reach, Reach::Reachable) {
+                place.confirmed = When::At(now);
             }
             place.deadline = match en.reach {
                 Reach::Reachable => active_at(now.saturating_add(self.nd.reachable_ms)),
@@ -740,17 +744,15 @@ impl<M: Memory> Link<M> {
         {
             return;
         }
-        // A router's resolution always finds a place (its places are kept
-        // for it); another's leaves one place inactive.
-        let listed = self.nd.is_router(address);
-        if !listed & (self.nd.active_count() + 1 >= self.nd.cache_len()) {
-            return;
-        }
         let claim = self.claim_of(address, Solicit::Multicast);
         if self.nd.victim(claim) == self.nd.cache_len() {
             return;
         }
-        let router = if listed { IsRouter::Yes } else { IsRouter::No };
+        let router = if self.nd.is_router(address) {
+            IsRouter::Yes
+        } else {
+            IsRouter::No
+        };
         let (after, actions) = nd::nud_step(None, Event::Send(router));
         self.apply6(now, address, after, actions, Confirmed::No);
     }
@@ -759,6 +761,9 @@ impl<M: Memory> Link<M> {
     /// (`redirect_learn`), and the destination's next hop in the
     /// Destination Cache.
     fn redirected(&mut self, now: u64, target: u128, destination: u128, tlla: Option<[u8; 6]>) {
+        if M::IS_ROUTER {
+            return;
+        }
         let before = self.nd.entry(target);
         let after = nd::redirect_learn(target, destination, tlla, before);
         self.apply6(now, target, after, nd::NO_ACTIONS, Confirmed::No);

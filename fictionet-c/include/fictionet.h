@@ -115,6 +115,7 @@ typedef struct {
     uint8_t udp_ports[32];  /* UDP ephemeral ports, read when has_udp_ports */
     uint8_t nd[32];         /* neighbor discovery (RFC 4861) */
     uint8_t dad[32];        /* duplicate address detection (RFC 7527) */
+    uint8_t ipv4_ids[32];   /* IPv4 Identifications (RFC 6864) */
     uint8_t cookie_key[32]; /* SYN cookies, read when has_cookie_key */
     uint8_t mac[6];         /* read when the device's medium is Ethernet */
     uint8_t has_udp_ports;  /* 1: needed when the network has UDP sockets */

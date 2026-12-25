@@ -88,11 +88,11 @@ theorem deliver_link_up_notice_parameters
     (sameRouter : p.router = ip.host.six.router) :
     ∃ ip', deliver_link_up_notice ip now (.Parameters p) = ok (true, ip') ∧
       ip'.reasm = ip.reasm ∧ ip'.host.icmp = ip.host.icmp ∧
-      ip'.host.want_wake = ip.host.want_wake ∧ ip'.host.ident4_wake = ip.host.ident4_wake := by
+      ip'.host.want_wake = ip.host.want_wake := by
   let mem := (StackEffect.stackMem R MB)
   have readback : ∃ host, fictionet_layer_ip.Host.link_parameters mem ip.host p = ok host ∧
       host.icmp = ip.host.icmp ∧ host.want_wake = ip.host.want_wake ∧
-      host.ident4_wake = ip.host.ident4_wake ∧ host.six = ip.host.six := by
+      host.six = ip.host.six := by
     unfold fictionet_layer_ip.Host.link_parameters
     simp only [lift, Std.bind_ok]
     by_cases valid : (UScalar.cast .Usize p.link_mtu : Usize) ≥ fictionet_layer_ip.v6.MTU_MIN
@@ -111,17 +111,16 @@ theorem deliver_link_up_notice_parameters
       rw [mtuRead, Std.bind_ok]
       obtain ⟨⟨_, six⟩, hsize⟩ := payload_limits_exists mtu
       rw [hsize, Std.bind_ok]
-      exact ⟨{ ip.host with payload_max := (ip.host.payload_max.1, six), link_mtu6 := cap }, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨{ ip.host with payload_max := (ip.host.payload_max.1, six), link_mtu6 := cap }, rfl, rfl, rfl, rfl⟩
     · rw [ite_eq_right valid]
-      exact ⟨ip.host, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨host, run, queue, wake, ident, six⟩ := readback
-  refine ⟨afterLowerProgress { ip with host := host }, ?_, ?_, ?_, ?_, ?_⟩
+      exact ⟨ip.host, rfl, rfl, rfl, rfl⟩
+  obtain ⟨host, run, queue, wake, six⟩ := readback
+  refine ⟨afterLowerProgress { ip with host := host }, ?_, ?_, ?_, ?_⟩
   · rw [deliver_link_up_notice_parameters_eq, run, bind_ok]
     simp [fictionet_layer_ip.Ip.router6, six, sameRouter]
   · unfold afterLowerProgress; split <;> rfl
   · unfold afterLowerProgress; split <;> exact queue
   · unfold afterLowerProgress; split <;> exact wake
-  · unfold afterLowerProgress; split <;> exact ident
 
 theorem deliver_link_up_notice_unreachable
     (ip : fictionet_layer_ip.Ip (IpArena R MB) (Std.Array fictionet_layer_ip.Cidr4 4#usize)

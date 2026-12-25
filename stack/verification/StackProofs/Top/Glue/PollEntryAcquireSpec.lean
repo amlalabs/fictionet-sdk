@@ -234,7 +234,7 @@ theorem ipControlRel_kept {R MB : Usize} {hosts : Whole.Hosts}
     {ct : Whole.State → Prop} {ip : StackDriven.IpState R MB}
     {log : List Whole.Ev} {calls : List IpControlEv}
     (rel : IpControlRel R MB hosts c₀ e4 g4 g6 ct ip log calls) :
-    Kept (Whole.whole hosts ipChoices) ipControlReading log calls := by
+    Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading log calls := by
   obtain ⟨_, _, _, _, live⟩ := rel
   exact live.kept
 
@@ -262,25 +262,26 @@ theorem ipControlRel_acquireStep (R MB : Usize) (hosts : Whole.Hosts)
     unfold Ip.set_acquiring4 at h
     split at h <;> rw [← Library.ok_inj h]
   obtain ⟨runs, host⟩ := runs_snoc_nr live.runs live.host post.step (by simp [Whole.Ev.Reconfig]) (by simp [Whole.Ev.SetsHost])
-  have kept : Kept (Whole.whole hosts ipChoices) ipControlReading
+    (owedAtomic_of_ok post.inv.owedOk)
+  have kept : Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading
       (log ++ [Whole.Ev.setAcquiring4 enabled]) (calls ++ [.above (.call (.acquiring enabled))]) := by
-    refine ⟨⟨q', runs_start_imp (fun _ h => h.1) runs⟩, ?_, ?_, ?_, ?_⟩
+    refine ⟨⟨q', runs.runs⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, live.kept.below, tookBelow_append, List.nil_append]
       rfl
     · rw [List.flatMap_append, live.kept.above, tookAbove_append, List.nil_append]
       rfl
     · rw [ups_append]
       change List.Forall₂ _ (ups calls ++ [])
-        ((log ++ [Whole.Ev.setAcquiring4 enabled]).flatMap (Whole.whole hosts ipChoices).up)
+        ((log ++ [Whole.Ev.setAcquiring4 enabled]).flatMap (Whole.wholeAnyIds4 hosts ipChoices).up)
       rw [List.append_nil, List.flatMap_append]
-      change List.Forall₂ _ _ ((Whole.whole hosts ipChoices).madeUp log ++ [])
+      change List.Forall₂ _ _ ((Whole.wholeAnyIds4 hosts ipChoices).madeUp log ++ [])
       rw [List.append_nil]
       exact live.kept.up
     · rw [downs_append]
       change List.Forall₂ _ (downs calls ++ [])
-        ((log ++ [Whole.Ev.setAcquiring4 enabled]).flatMap (Whole.whole hosts ipChoices).down)
+        ((log ++ [Whole.Ev.setAcquiring4 enabled]).flatMap (Whole.wholeAnyIds4 hosts ipChoices).down)
       rw [List.append_nil, List.flatMap_append]
-      change List.Forall₂ _ _ ((Whole.whole hosts ipChoices).madeDown log ++ [])
+      change List.Forall₂ _ _ ((Whole.wholeAnyIds4 hosts ipChoices).madeDown log ++ [])
       rw [List.append_nil]
       exact live.kept.down
   refine ⟨ip', post.set_eq, c, e6, q', cfgRel, runs, host, post.inv, ?_, kept, ?_, ?_, live.anyIpOff⟩

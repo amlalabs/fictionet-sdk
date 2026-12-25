@@ -59,13 +59,24 @@ private theorem remember_rows {i : Usize} (ran : Link.remember_neighbour Mem a i
   cases (remember_neighbour_effect Mem a b i).mp ran
   rfl
 
+/-- A place that forgets a failure keeps its pair. -/
+theorem ToldRows.forgotten {address : U32} (h : ToldRows told a) (forgotten : FailureForgotten a address b) :
+    ToldRows told b := by
+  intro m member live
+  rw [forgotten.rows] at member
+  obtain ⟨n, there, rfl⟩ := List.mem_map.mp member
+  rw [show b.now = a.now by rw [forgotten.rest]] at live
+  rw [group_same (by rw [forgotten.rest])]
+  exact h n there live
+
 theorem ToldRows.learn {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert : Insert}
     {announced : Announced} {merged : Bool} (h : ToldRows told a) (ready : LinkCoherent a ∧ Distinct a)
     (named : (address.val, mac.val) ∈ told)
     (ran : Link.learn Mem a address mac now insert announced = ok (merged, b)) : ToldRows told b := by
   have parts := learn_clockParts ran
   cases (learn_effect Mem a address mac now insert announced merged b).mp ran with
-  | group _ | refused _ _ _ _ _ | full _ _ _ _ _ _ _ _ => exact h
+  | group _ | refused _ _ _ _ _ => exact h
+  | full _ _ _ _ _ forget _ _ => exact h.forgotten (.of_run forget)
   | @locked count i rows back n put _ _ _ _ asMut write _ =>
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
@@ -83,12 +94,15 @@ theorem ToldRows.learn {address : U32} {mac : Std.Array U8 6#usize} {now : U64} 
     refine h.written (row := { m with link := mac, «until» := learnUntil now a.keep_ms, updated := now }) parts
       (by rw [remember_rows remember]; exact wrote _) fun _ => ?_
     exact ⟨is ▸ not_group ordinary, is ▸ named⟩
-  | @added count i _ at1 used1 before rows rows_ back _ ordinary _ _ _ _ _ _ _ _ _ asMut write remember =>
+  | @added count i at1 used1 before rows back n put s₁ _ ordinary _ _ _ _ forget _ _ _ _ asMut write remember =>
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
-    obtain ⟨_, wrote⟩ := LinkLayerResCap.slice_update_ok_bounds a.neighbours at1 _ rows_ write
-    exact h.written (row := learnedRow address mac (learnUntil now a.keep_ms) now before.1 before.2) parts
-      (by rw [remember_rows remember]; exact wrote) fun _ => ⟨not_group ordinary, named⟩
+    obtain ⟨_, _, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds s₁.neighbours at1 n put write
+    have forgotten := FailureForgotten.of_run forget
+    have lists : broadcastParts s₁ = broadcastParts a := by rw [forgotten.rest]; rfl
+    have base : clockParts b = clockParts s₁ := parts.trans (by rw [forgotten.rest]; rfl)
+    exact (h.forgotten forgotten).written (row := learnedRow n address mac (learnUntil now a.keep_ms) now before.1 before.2)
+      base (by rw [remember_rows remember]; exact wrote _) fun _ => ⟨mt (group_same lists _).mp (not_group ordinary), named⟩
 
 theorem ToldRows.resolve4 {now : U64} {address : U32} (h : ToldRows told a)
     (ran : Link.resolve4 Mem a now address = ok b) : ToldRows told b := by
@@ -161,19 +175,14 @@ theorem ToldRows.set_ipv4_broadcasts {broadcasts : Slice U32} (h : ToldRows told
   have old := List.getElem?_eq_getElem low
   obtain ⟨struck, others⟩ := LinkLayerTop.set_ipv4_broadcasts_row ran i _ _ old (List.getElem?_eq_getElem inside)
   rw [(set_ipv4_broadcasts_settings ran).1] at live
-  by_cases is : i < a.neighbours_used.val ∧ Link.broadcast_hop4 Mem b (a.neighbours.val[i]).address = ok true
-  · exfalso
-    rcases struck is.1 is.2 with ⟨gone, _⟩ | ⟨stays, _⟩
-    · rw [gone, LinkEffect.no_neighbour_eq] at live
-      cases live.1
-    · rw [stays] at live
-      exact Nat.lt_irrefl _ live.2
-  · rw [others is] at live ⊢
-    have used : i < a.neighbours_used.val := by
-      by_contra past
-      have empty := (coherent.tail_empty i (Nat.le_of_not_lt past)
-        (by rw [slice_len_8]; exact nb_len_8 a ▸ low) _ (by rw [slice_getElem_eq_array]; exact old)).1
-      cases empty.symm.trans live.1
+  have used : i < a.neighbours_used.val := by
+    by_contra past
+    rw [others past] at live
+    have empty := (coherent.tail_empty i (Nat.le_of_not_lt past)
+      (by rw [slice_len_8]; exact nb_len_8 a ▸ low) _ (by rw [slice_getElem_eq_array]; exact old)).1
+    cases empty.symm.trans live.1
+  rcases (struck used).2 with ⟨plain, stays⟩ | ⟨_, _, gone⟩ | ⟨_, _, stays⟩
+  · rw [stays] at live ⊢
     obtain ⟨ordinary, pair⟩ := h _ (List.getElem_mem low) live
     refine ⟨fun group => ?_, pair⟩
     rcases group with multicast | broadcast
@@ -183,6 +192,10 @@ theorem ToldRows.set_ipv4_broadcasts {broadcasts : Slice U32} (h : ToldRows told
       have yes : answer = true := iff.mpr (by
         rw [Array.val_to_slice]
         exact broadcast_iff.mpr broadcast)
-      exact is ⟨used, LinkStationSend.broadcast_hop4_of_broadcast4 Mem b _ (by rw [run, yes])⟩
+      exact plain (LinkStationSend.broadcast_hop4_of_broadcast4 Mem b _ (by rw [run, yes]))
+  · rw [gone] at live
+    cases live.1
+  · rw [stays] at live
+    exact absurd live.2 (Nat.lt_irrefl _)
 
 end LinkLayerArp

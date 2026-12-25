@@ -9,6 +9,7 @@ public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.ArpOut
+public import FictionetLayerLink.Groups.Failure
 public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Origin
 public section
@@ -51,6 +52,7 @@ structure Neighbour where
   want : Want
   asked : When
   origin : Origin
+  failed : Failure
 
 /-- Trait declaration: [fictionet_layer_link::memory::Memory]
     Source: 'layers/link/src/memory.rs'
@@ -59,6 +61,7 @@ structure memory.Memory (Self : Type _) (Self_Addresses : Type _)
   (Self_Neighbours : Type _) (Self_Own : Type _) (Self_Neighbours6 : Type _)
   (Self_Routers6 : Type _) (Self_Destinations6 : Type _) (Self_Owed : Type _)
   (Self_OwedUp : Type _) where
+  IS_ROUTER : Result Bool
   coreconvertAsRefSelf_AddressesSliceU32Inst : core.convert.AsRef
     Self_Addresses (Slice Std.U32)
   coreconvertAsMutSelf_AddressesSliceU32Inst : core.convert.AsMut

@@ -23,7 +23,8 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::ip_of]:
-    Source: 'net/src/iface.rs' -/
+    Source: 'net/src/iface.rs'
+    Visibility: public -/
 def iface.ip_of
   (a : fictionet_core.addresses.Address) : Result wire.IpAddress := do
   match a with

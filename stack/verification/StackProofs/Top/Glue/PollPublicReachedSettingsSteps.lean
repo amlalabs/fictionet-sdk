@@ -2,7 +2,6 @@ import StackProofs.Top.Glue.PollPublicReachedSettingsCalls
 import StackProofs.Top.Glue.PollPublicReachedSettingsNamed
 import StackProofs.Top.Glue.PollPublicNetAcceptCases
 import StackProofs.Top.Glue.PollPublicReachedSettingsPolls
-import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 
 /-! # Any sequence of public calls that get the socket set
 
@@ -166,9 +165,7 @@ theorem step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {befo
     exact frame.entry.polled.phase.poll_ingress_single frame.entry.polled.finish_egress_poll (start := ⟨s, dev, before⟩) ran start
   | @poll_egress _ _ _ _ s dev _ _ _ ran =>
     exact frame.entry.polled.poll_egress (start := ⟨s, dev, before⟩) ran start
-  | poll_maintenance ran =>
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
-    exact frame.same start ⟨rfl, rfl, rfl⟩
+  | poll_maintenance ran => exact frame.entry.polled.phase.poll_maintenance ran start
 
 theorem history (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {start reached : Socks}
     (steps : Relation.ReflTransGen (SocketSetStep tcp udp) start reached) (held : I start.tcp) : I reached.tcp := by

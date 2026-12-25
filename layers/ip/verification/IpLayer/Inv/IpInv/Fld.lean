@@ -28,7 +28,7 @@ inductive Fld where
   | memLaws | cfgEq | cfgOk | pmax | addr4 | addr6 | groups4Len | groups4Take | groups6Len
   | groups6Take | last4 | last4Redir | redirGateway | redirStands | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
   | icmpSizeMtu | icmpSizeMax | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
-  | ident4Valid | ident4Clock | ident4Deadline | sent4Ids | heldNone | anyIp | routes4Empty | routes6Empty | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen
+  | ident4Key | sent4Ids | heldNone | anyIp | routes4Empty | routes6Empty | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen
   | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4 | loopback | gateway4 | timeout4 | timeoutHalf | sixLen | six | sixFit
   deriving DecidableEq, Repr
 
@@ -61,9 +61,7 @@ def Fld.reads : Fld → List Part
   | .limitLeNow => [.limit, .now]
   | .nowBelowMax => [.now]
   | .paths => [.redirect4Src, .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw]
-  | .ident4Valid => [.ident4]
-  | .ident4Clock => [.ident4, .now]
-  | .ident4Deadline => [.ident4Wake, .now]
+  | .ident4Key => [.ident4]
   | .sent4Ids => [.ident4, .now]
   | .heldNone => []
   | .anyIp => []
@@ -118,7 +116,7 @@ def Fld.specReads : Fld → List SpecPart
   | .limitLeNow => []
   | .nowBelowMax => []
   | .paths => [.paths]
-  | .ident4Valid | .ident4Clock | .ident4Deadline => []
+  | .ident4Key => []
   | .sent4Ids => [.sent4]
   | .heldNone => [.held]
   | .anyIp => [.anyIp]
@@ -195,10 +193,9 @@ def Fld.holds (f : Fld)
   | .limitLeNow => s.host.limit.last.val ≤ s.host.now.val
   | .nowBelowMax => s.host.now.val < U64.max
   | .paths => PathsInv c (redirOf s.host) q.paths
-  | .ident4Valid => IpLayerId4.Valid s.host.ident4
-  | .ident4Clock => IpLayerId4.TableAt s.host.ident4 s.host.now.val
-  | .ident4Deadline => s.host.ident4_wake.val ≤ s.host.now.val + U64.max / 2
-  | .sent4Ids => Ipv4IdHistory U64.max s.host.now.val (IpLayerId4.windows s.host.ident4) q.sent4
+  | .ident4Key => s.host.ident4.key = EndpointsProofs.foldKey c.ipv4_id_key
+  | .sent4Ids => Ipv4IdCountedHistory U64.max (EndpointsProofs.ipv4IdCounter s.host.ident4.key 64) s.host.now.val
+    (IpLayerId4.counters s.host.ident4) q.sent4
   | .heldNone => q.held = none
   | .anyIp => q.anyIp = c.any_ip
   | .routes4Empty => s.host.routes4_len = 0#usize
@@ -259,9 +256,7 @@ theorem Fld.ofInv
   | limitLeNow => exact h.limitLeNow
   | nowBelowMax => exact h.nowBelowMax
   | paths => exact h.paths
-  | ident4Valid => exact h.ident4Valid
-  | ident4Clock => exact h.ident4Clock
-  | ident4Deadline => exact h.ident4Deadline
+  | ident4Key => exact h.ident4Key
   | sent4Ids => exact h.sent4Ids
   | heldNone => exact h.heldNone
   | anyIp => exact h.anyIp
@@ -465,19 +460,9 @@ theorem Fld.frame (f : Fld)
     simp only [Fld.holds] at h ⊢
     simp only [g0, ed]
     exact h
-  | ident4Valid =>
+  | ident4Key =>
     have ids : s'.host.ident4 = s.host.ident4 := ha .ident4 (by decide)
     simp only [Fld.holds, ids] at h ⊢
-    exact h
-  | ident4Clock =>
-    have ids : s'.host.ident4 = s.host.ident4 := ha .ident4 (by decide)
-    have clock : s'.host.now = s.host.now := ha .now (by decide)
-    simp only [Fld.holds, ids, clock] at h ⊢
-    exact h
-  | ident4Deadline =>
-    have wake : s'.host.ident4_wake = s.host.ident4_wake := ha .ident4Wake (by decide)
-    have clock : s'.host.now = s.host.now := ha .now (by decide)
-    simp only [Fld.holds, wake, clock] at h ⊢
     exact h
   | sent4Ids =>
     have ids : s'.host.ident4 = s.host.ident4 := ha .ident4 (by decide)

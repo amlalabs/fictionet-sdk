@@ -23,12 +23,13 @@ open StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- **The mark after a public call.** -/
+/-- **The mark after a public call.** Routes given are the one case it leaves open: they wait for a poll only when they
+make another addressing. -/
 theorem PublicCall.changed_after {before after : p.State} {m : PublicModel p} (call : PublicCall p before after)
     (reached : PublicReached p before m) :
     after.ifaceState.changed = match shownBy call with
       | .poll .. | .pollEgress .. | .pollOne .. | .maintenance .. | .addresses _ true => false
-      | .routes _ true => true
+      | .routes _ true => after.ifaceState.changed
       | _ => before.ifaceState.changed := by
   cases call
   case poll ran => exact (public_poll_route_commit_and_keep ran).2.1
@@ -39,8 +40,10 @@ theorem PublicCall.changed_after {before after : p.State} {m : PublicModel p} (c
   case pollDelay ran => exact congrArg (·.changed) (StackEffect.poll_delay_keeps_iface ran)
   case setIpAddrs answer next ran =>
     change next.changed = _
-    rcases set_ip_addrs_made ran with ⟨-, rfl, same⟩ | ⟨_, _, _, _, _, _, mid, -, -, -, -, set, same⟩
+    rcases set_ip_addrs_made ran with ⟨-, rfl, same⟩ | ⟨_, _, _, _, _, _, mid, -, -, -, -, taken, same⟩
     · exact congrArg (·.changed) same
+    rcases taken with ⟨⟨clear, -⟩, rfl, rfl⟩ | ⟨-, set⟩
+    · exact (congrArg (·.changed) same).trans clear
     subst same
     cases answer with
     | false => exact congrArg (·.changed) (public_configure_refused set)
@@ -49,8 +52,9 @@ theorem PublicCall.changed_after {before after : p.State} {m : PublicModel p} (c
       exact congrArg (·.changed) (iface_configure_accepted_readback bounds owed set).2.1
   case setRoutes answer next ran =>
     change next.changed = _
-    rcases StackEffect.iface_set_routes_made ran with ⟨rfl, same⟩ | ⟨rfl, _, _, _, _, _, _, -, -, same⟩ <;>
-      exact congrArg (·.changed) same
+    rcases StackEffect.iface_set_routes_made ran with ⟨rfl, -, same⟩ | ⟨rfl, -⟩
+    · exact congrArg (·.changed) same
+    · rfl
   all_goals rfl
 
 structure ChangedHeld (i : p.Iface) (g : Program) : Prop where
@@ -63,7 +67,7 @@ structure ChangedHeld (i : p.Iface) (g : Program) : Prop where
 theorem ChangedHeld.start {state : p.State} (start : PublicNetStart p state) {g : Program} (settled : g.settledAt = none)
     (idle : g.idle = false) : ChangedHeld state.ifaceState g := by
   have none_ : state.ifaceState.changed = false := by
-    rw [start.iface]; exact (iface_new_initial_facts _ _ _ _ _ _ _ _ start.ifaceNew).changedFalse
+    rw [start.iface]; exact (iface_new_initial_facts _ _ _ _ _ _ _ _ _ start.ifaceNew).changedFalse
   exact ⟨by simp [none_], by simp [settled], by simp [idle]⟩
 
 /-- **Every public call keeps it.** -/

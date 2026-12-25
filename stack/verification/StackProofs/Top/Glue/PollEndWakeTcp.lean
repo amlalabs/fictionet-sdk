@@ -387,6 +387,7 @@ private theorem tcp_loop_kept {afterFull : Prop} :
         exact ⟨by rw [same, clock]; show TcpDueCovers p set.tcp _; rw [tcp]; exact here.covers,
           fun idle => by rw [same, clock]; show _ < set.tcp.due_at.val; rw [tcp]; exact here.idle idle⟩
     exact ⟨kept, fun _ => kept⟩
+  expire := fun here _ => lower_tcp here rfl
 
 private theorem tcp_loop_carries {afterFull : Prop} :
     LoopCarries p isIp now (TcpInLoop p) (TcpInLoop p) afterFull where

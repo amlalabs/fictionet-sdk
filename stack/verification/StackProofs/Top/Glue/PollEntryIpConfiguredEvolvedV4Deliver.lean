@@ -86,16 +86,16 @@ structure V4DeliverStepEvolved
   route_ok : ∀ gw, sg4 = some gw →
     ∃ dst4, LongestPrefixRoute4 (r4.map toSpecRoute4) dst4 (max (min now.val (U64.max - 1)) s.host.now.val) (some gw.bv)
   step : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices q0 ev q1
-  below : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = [.input (.ipv4 (wire p.val) (castOf link))]
-  above : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = []
+  below : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = [.input (.ipv4 (wire p.val) (castOf link))]
+  above : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = []
   up : match a with
-    | .Done => (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = []
-    | .Up u => ∃ u', (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [u'] ∧ ReadUp4 u u' ∧
+    | .Done => (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = []
+    | .Up u => ∃ u', (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [u'] ∧ ReadUp4 u u' ∧
         ∀ pr d, u = .Upward (.Transport pr d) → 20 ≤ d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 4
     | .Held | .Refused _ => False
-  down : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = []
-  time : ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∧ h'.now = s.host.now ∧ sg4 = none ∧ drops = [] ∧ q1.aged = q.aged) ∨
-    ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val)
+  down : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = []
+  time : ((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∧ h'.now = s.host.now ∧ sg4 = none ∧ drops = [] ∧ q1.aged = q.aged) ∨
+    ((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val)
   inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q1
   no_stale : (r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) → r4 = [] ∨ NoStaleRoute4 (redirOf h') q1.paths
   limit_last : h'.limit.last = s.host.limit.last

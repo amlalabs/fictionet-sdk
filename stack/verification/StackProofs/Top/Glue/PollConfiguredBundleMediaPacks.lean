@@ -1,4 +1,5 @@
 import LinkLayer.Top.Form.StartTick
+import StackProofs.Top.Glue.PollIpStaticExpire
 import StackProofs.Top.Glue.PollConfiguredBundlePacks
 import StackProofs.Top.Glue.PollInitialIface
 import IpLayer.Top.Join.Retries
@@ -248,20 +249,19 @@ MTU (`576 ≤ s.cx.device_ip_mtu.val`), discharging all ten array storage laws
 via `StackDriven.ipMem_laws` and preserving `six.changes = 1#u64`. -/
 theorem staticIpBundlePack_of_new {R MB : Usize} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (hMtuLo : 576 ≤ s.cx.device_ip_mtu.val) :
     ∃ (mtu : Usize) (loopback : Bool) (g4 : List U32) (g6 : List U128)
       (pack : IpBundlePack R MB s.stack.ip s.cx.device_ip_mtu FictionetSpec.Ip.Host.Whole.Ev),
       s.cx.device_ip_mtu.val = mtu.val ∧
-      pack.r₂ = FictionetSpec.Ip.Host.Whole.whole
-        (RfcFormIpReading.ipHostsOf 0#u32 0#u128 64#u8 mtu 60000#u64 loopback [] [] [] [])
-        RfcFormIpReading.ipHostChoices ∧
+      pack.r₂ = IpLayerTop.ipRfcIds4 (initStackIpConfig mtu loopback ipv4Ids.seed)
+        (RfcFormIpReading.ipHostsOf 0#u32 0#u128 64#u8 mtu 60000#u64 loopback [] [] [] []) ∧
       pack.Rel₂ = IpLayerTop.IpRelHosts (ipMem R MB)
         (RfcFormIpReading.ipHostsOf 0#u32 0#u128 64#u8 mtu 60000#u64 loopback [] [] [] [])
-        (initStackIpConfig mtu loopback) [] g4 g6 (fun _ => True) := by
-  have f := iface_new_initial_facts driver address linkSources ports dev dev' now s ifaceNew
+        (initStackIpConfig mtu loopback ipv4Ids.seed) [] g4 g6 (fun _ => True) := by
+  have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   obtain ⟨caps, _, _, mtu, _, _, limits, ip0, ipCfg,
       _, _, _, _, _, _, _, hMtuVal, _, hLimValid, hIpNew, hIpCfg, hIpEq, _, _⟩ := f.readback
   have hBuild := ip_build_of_stack_ip_new mtu caps.loopback limits ip0 ipCfg
@@ -271,7 +271,7 @@ theorem staticIpBundlePack_of_new {R MB : Usize} {D : Type}
     IpLayerTop.ip_meets_rfc_with_changes (ipMem R MB)
       hLaws.law4 hLaws.law6 hLaws.lawR4 hLaws.lawR6 hLaws.lawSl hLaws.lawRe
       hLaws.lawM hLaws.lawB hLaws.lawP4 hLaws.lawP6
-      (initStackIpConfig mtu caps.loopback) limits (StackEffect.stackIpArenas R MB)
+      (initStackIpConfig mtu caps.loopback ipv4Ids.seed) limits (StackEffect.stackIpArenas R MB)
       (initEmptySlice fictionet_layer_ip.Cidr4)
       (initEmptySlice fictionet_layer_ip.Cidr6)
       (initEmptySlice U32)
@@ -281,14 +281,14 @@ theorem staticIpBundlePack_of_new {R MB : Usize} {D : Type}
   subst Rel
   rw [← hIpEq] at hStart
   let pack : IpBundlePack R MB s.stack.ip s.cx.device_ip_mtu FictionetSpec.Ip.Host.Whole.Ev :=
-    { r₂ := FictionetSpec.Ip.Host.Whole.whole
+    { r₂ := IpLayerTop.ipRfcIds4 (initStackIpConfig mtu caps.loopback ipv4Ids.seed)
         (RfcFormIpReading.ipHostsOf 0#u32 0#u128 64#u8 mtu 60000#u64 caps.loopback [] [] [] [])
-        RfcFormIpReading.ipHostChoices
       Rel₂ := IpLayerTop.IpRelHosts (ipMem R MB)
         (RfcFormIpReading.ipHostsOf 0#u32 0#u128 64#u8 mtu 60000#u64 caps.loopback [] [] [] [])
-        (initStackIpConfig mtu caps.loopback) [] g4 g6 (fun _ => True)
+        (initStackIpConfig mtu caps.loopback ipv4Ids.seed) [] g4 g6 (fun _ => True)
       start₂ := hStart
       m₂ := hMeets
+      expires₂ := ipRelHosts_expireStep
       deferredFor := fun retry d hrel => IpLayerTop.ipRelHosts_deferred_for d hrel retry
       lowerProgress := fun hrel => IpLayerTop.ipRelHosts_lower_progress hrel
       takeFailedV6 := fun hrel => hrel.take_failed_v6
@@ -299,8 +299,8 @@ theorem staticIpBundlePack_of_new {R MB : Usize} {D : Type}
         exact IpLayerTop.ip_v6_transport_from_below
           (Rel := IpLayerTop.IpRelHosts (ipMem R MB)
             (RfcFormIpReading.ipHostsOf 0#u32 0#u128 64#u8 mtu 60000#u64 caps.loopback [] [] [] [])
-            (initStackIpConfig mtu caps.loopback) [] g4 g6 (fun _ => True))
-          (fun _ _ _ r => hMeets.kept r) hrel hmem hv6 }
+            (initStackIpConfig mtu caps.loopback ipv4Ids.seed) [] g4 g6 (fun _ => True))
+          (fun _ _ _ r => IpLayerTop.kept_anyIds4 (hMeets.kept r)) hrel hmem hv6 }
   exact ⟨mtu, caps.loopback, g4, g6, pack, hMtuVal, rfl, rfl⟩
 
 /-- Static UDP pack directly from `Udp.new` and `UdpStorageLaws`. -/

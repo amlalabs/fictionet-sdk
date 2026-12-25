@@ -91,7 +91,7 @@ theorem ipNativeUnifiedRel_header_later
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
   have inv := atSt.inv.shadowRouted
   obtain ⟨armed, wake, wakeRun, finite⟩ :=
-    header_spec_later (ipMem R MB) s rq later inv.owed now s' wanted
+    header_spec_later (ipMem R MB) s rq (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) later inv.owed now s' wanted
   have sameClock := ip_want_keeps_now wanted
   refine ⟨Or.inl ⟨wake, wakeRun, finite⟩, fun s'' quiet => ?_⟩
   exact ipNative_prepare_none_wake_finite_of_armed (by rw [sameClock]; exact inv.nowBelowMax)

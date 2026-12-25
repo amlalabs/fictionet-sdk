@@ -274,7 +274,6 @@ theorem ip_wrap_keeps_prepare_none {ip ip' : StackDriven.IpState R MB} {tick : U
   obtain ⟨iw, hiw, hprep⟩ := Library.bind_ok_inv hprep
   simp only [lift, bind_ok] at hprep
   obtain ⟨hr, hhr, hprep⟩ := Library.bind_ok_inv hprep
-  obtain ⟨hid, hhid, hprep⟩ := Library.bind_ok_inv hprep
   obtain ⟨h1, hh1, hprep⟩ := Library.bind_ok_inv hprep
   obtain ⟨h2, hh2, hprep⟩ := Library.bind_ok_inv hprep
   obtain ⟨self1, hself1, hprep⟩ := Library.bind_ok_inv hprep
@@ -354,67 +353,25 @@ theorem ip_wrap_keeps_prepare_none {ip ip' : StackDriven.IpState R MB} {tick : U
   obtain ⟨h2Eq, hReasmTr⟩ := h2AndReasm
   subst h2Eq
   have hh2Mono : h1.now.val ≤ ip.host.now.val ∧
-      ip.host.want_wake = h1.want_wake ∧ ip.host.ident4_wake = h1.ident4_wake ∧
+      ip.host.want_wake = h1.want_wake ∧
       ip.host.last4 = h1.last4 ∧ ip.host.last4_until = h1.last4_until ∧
       ip.host.last6 = h1.last6 ∧ ip.host.last6_until = h1.last6_until := by
     split at hh2
     · obtain ⟨heq, hle⟩ := host_settle_owed_monotone hh2
-      exact ⟨hle, by rw [heq], by rw [heq], by rw [heq], by rw [heq], by rw [heq], by rw [heq]⟩
-    · cases Library.ok_inj hh2; exact ⟨le_refl _, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨hle, by rw [heq], by rw [heq], by rw [heq], by rw [heq], by rw [heq]⟩
+    · cases Library.ok_inj hh2; exact ⟨le_refl _, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨hh1Eq, hh1Le⟩ := host_path_mtu_clock_monotone hh1
-  have h1Fields : h1.want_wake = hid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 ∧
-      h1.ident4_wake = hid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 ∧
-      h1.last4 = hid.2.2.2.2.2.1 ∧ h1.last4_until = hid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 ∧
-      h1.last6 = hid.2.2.2.2.2.2.1 ∧ h1.last6_until = hid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 := by
-    rw [hh1Eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hidShape : hid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = hr.want_wake ∧
-      hid.2.2.2.2.2.1 = hr.last4 ∧ hid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = hr.last4_until ∧
-      hid.2.2.2.2.2.2.1 = hr.last6 ∧ hid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = hr.last6_until ∧
-      hr.now.val ≤ hid.2.2.2.2.2.2.2.2.2.2.2.2.2.1.val ∧
-      (hr.ident4_wake = 0#u64 ∨ (now1 < hr.ident4_wake ∧ hr.now < hr.ident4_wake)) := by
-    by_cases hz : hr.ident4_wake = 0#u64
-    · simp only [hz, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hhid
-      subst hhid; exact ⟨rfl, rfl, rfl, rfl, rfl, le_refl _, Or.inl hz⟩
-    · have hne : (hr.ident4_wake != 0#u64) = true := by simp [hz]
-      simp only [hne, ↓reduceIte] at hhid
-      by_cases hle1 : hr.ident4_wake ≤ now1
-      · exfalso; simp only [hle1, ↓reduceIte] at hhid
-        obtain ⟨⟨_, _⟩, _, hhid⟩ := Library.bind_ok_inv hhid
-        simp only [uncurry_apply_pair, ok.injEq] at hhid; subst hhid
-        have : ip.host.ident4_wake = 0#u64 := hh2Mono.2.2.1.trans h1Fields.2.1
-        have hhrId : hr.ident4_wake = ip.host.ident4_wake := by
-          split at hhr
-          · unfold Host.set_now at hhr; rw [Machines.call_time_eq, callNow_callNow_eq, bind_ok] at hhr
-            obtain ⟨_, _, hhr⟩ := Library.bind_ok_inv hhr; obtain ⟨⟨_, _⟩, _, hhr⟩ := Library.bind_ok_inv hhr; simp only [uncurry_apply_pair] at hhr
-            split at hhr <;> (cases Library.ok_inj hhr; rfl)
-          · cases Library.ok_inj hhr; rfl
-        exact hz (hhrId.trans this)
-      · simp only [hle1, ↓reduceIte] at hhid
-        by_cases hle2 : hr.ident4_wake ≤ hr.now
-        · exfalso; simp only [hle2, ↓reduceIte] at hhid
-          obtain ⟨⟨_, _⟩, _, hhid⟩ := Library.bind_ok_inv hhid
-          simp only [uncurry_apply_pair, ok.injEq] at hhid; subst hhid
-          have : ip.host.ident4_wake = 0#u64 := hh2Mono.2.2.1.trans h1Fields.2.1
-          have hhrId : hr.ident4_wake = ip.host.ident4_wake := by
-            split at hhr
-            · unfold Host.set_now at hhr; rw [Machines.call_time_eq, callNow_callNow_eq, bind_ok] at hhr
-              obtain ⟨_, _, hhr⟩ := Library.bind_ok_inv hhr; obtain ⟨⟨_, _⟩, _, hhr⟩ := Library.bind_ok_inv hhr; simp only [uncurry_apply_pair] at hhr
-              split at hhr <;> (cases Library.ok_inj hhr; rfl)
-            · cases Library.ok_inj hhr; rfl
-          exact hz (hhrId.trans this)
-        · simp only [hle2, ↓reduceIte, ok.injEq] at hhid; subst hhid
-          have hlt1 : now1 < hr.ident4_wake := by
-            have : ¬ (hr.ident4_wake.val ≤ now1.val) := hle1; show now1.val < hr.ident4_wake.val; omega
-          have hlt2 : hr.now < hr.ident4_wake := by
-            have : ¬ (hr.ident4_wake.val ≤ hr.now.val) := hle2; show hr.now.val < hr.ident4_wake.val; omega
-          exact ⟨rfl, rfl, rfl, rfl, rfl, le_refl _, Or.inr ⟨hlt1, hlt2⟩⟩
+  have h1Fields : h1.want_wake = hr.want_wake ∧
+      h1.last4 = hr.last4 ∧ h1.last4_until = hr.last4_until ∧
+      h1.last6 = hr.last6 ∧ h1.last6_until = hr.last6_until := by
+    rw [hh1Eq]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   have hhrWant : hr.want_wake = iw := by
     split at hhr
     · unfold Host.set_now at hhr; rw [Machines.call_time_eq, callNow_callNow_eq, bind_ok] at hhr
       obtain ⟨_, _, hhr⟩ := Library.bind_ok_inv hhr; obtain ⟨⟨_, _⟩, _, hhr⟩ := Library.bind_ok_inv hhr; simp only [uncurry_apply_pair] at hhr
       split at hhr <;> (cases Library.ok_inj hhr; rfl)
     · cases Library.ok_inj hhr; rfl
-  have hiwEq : iw = ip.host.want_wake := (hh2Mono.2.1.trans (h1Fields.1.trans (hidShape.1.trans hhrWant))).symm
+  have hiwEq : iw = ip.host.want_wake := (hh2Mono.2.1.trans (h1Fields.1.trans hhrWant)).symm
   subst hiwEq
   have hWantFut : ip.host.want_wake = core.num.U64.MAX ∨
       (now1 < ip.host.want_wake ∧ ip.host.now < ip.host.want_wake) := by
@@ -467,18 +424,17 @@ theorem ip_wrap_keeps_prepare_none {ip ip' : StackDriven.IpState R MB} {tick : U
         obtain ⟨⟨p4, u4⟩, hp4, hhr⟩ := Library.bind_ok_inv hhr; simp only [uncurry_apply_pair] at hhr
         have hhrNow : hr.now = clock := by split at hhr <;> (cases Library.ok_inj hhr; rfl)
         have hnowEq : ip.host.now = hr.now := by
-          have hle1 : hr.now.val ≤ h1.now.val := Nat.le_trans hidShape.2.2.2.2.2.1 hh1Le
+          have hle1 : hr.now.val ≤ h1.now.val := hh1Le
           have hle2 : h1.now.val ≤ ip.host.now.val := hh2Mono.1
           rw [hhrNow] at hle1 ⊢
           dsimp only at hClock
           exact UScalar.eq_of_val_eq (by omega)
-        have hl4 : hr.last4 = ip.host.last4 := (hh2Mono.2.2.2.1.trans (h1Fields.2.2.1.trans hidShape.2.1)).symm
+        have hl4 : hr.last4 = ip.host.last4 := (hh2Mono.2.2.1.trans h1Fields.2.1).symm
         have hu4 : hr.last4_until = ip.host.last4_until :=
-          (hh2Mono.2.2.2.2.1.trans (h1Fields.2.2.2.1.trans hidShape.2.2.1)).symm
-        have hl6 : hr.last6 = ip.host.last6 :=
-          (hh2Mono.2.2.2.2.2.1.trans (h1Fields.2.2.2.2.1.trans hidShape.2.2.2.1)).symm
+          (hh2Mono.2.2.2.1.trans h1Fields.2.2.1).symm
+        have hl6 : hr.last6 = ip.host.last6 := (hh2Mono.2.2.2.2.1.trans h1Fields.2.2.2.1).symm
         have hu6 : hr.last6_until = ip.host.last6_until :=
-          (hh2Mono.2.2.2.2.2.2.trans (h1Fields.2.2.2.2.2.trans hidShape.2.2.2.2.1)).symm
+          (hh2Mono.2.2.2.2.2.trans h1Fields.2.2.2.2).symm
         split at hhr
         · cases Library.ok_inj hhr
           cases ip with | mk hst r d rt fv =>
@@ -492,30 +448,9 @@ theorem ip_wrap_keeps_prepare_none {ip ip' : StackDriven.IpState R MB} {tick : U
       exact ⟨hhrEq, fun _ => set_now_eq_self_inv (by rw [← hnow1_def]; exact hhr)⟩
   obtain ⟨hhrEq, hRouteParts⟩ := hRouteEq
   subst hhrEq
-  have hidEq : hid.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = ip.host.now := by
-    rcases hidShape.2.2.2.2.2.2 with hzId | ⟨hlt1, hlt2⟩
-    · simp only [hzId, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hhid
-      subst hhid; rfl
-    · have hneId : (ip.host.ident4_wake != 0#u64) = true := by
-        have hne0 : ip.host.ident4_wake ≠ 0#u64 := by
-          intro h0; have : now1.val < ip.host.ident4_wake.val := hlt1; rw [h0] at this; simp at this
-        simp [hne0]
-      simp only [hneId, not_le_of_gt hlt1, not_le_of_gt hlt2, ↓reduceIte, ok.injEq] at hhid
-      subst hhid; rfl
-  have hh1NowEq : h1.now = ip.host.now := by
-    apply UScalar.eq_of_val_eq
-    have hleA := hh1Le; dsimp only at hleA; rw [hidEq] at hleA
-    have hleB := hh2Mono.1; omega
-  have hh1Full : h1 = ip.host := by
-    rcases hidShape.2.2.2.2.2.2 with hzId | ⟨hlt1, hlt2⟩
-    · simp only [hzId, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hhid
-      subst hhid; rw [hh1Eq, hh1NowEq]; rw [← hzId]
-    · have hneId : (ip.host.ident4_wake != 0#u64) = true := by
-        have hne0 : ip.host.ident4_wake ≠ 0#u64 := by
-          intro h0; have : now1.val < ip.host.ident4_wake.val := hlt1; rw [h0] at this; simp at this
-        simp [hne0]
-      simp only [hneId, not_le_of_gt hlt1, not_le_of_gt hlt2, ↓reduceIte, ok.injEq] at hhid
-      subst hhid; rw [hh1Eq, hh1NowEq]
+  have hh1NowEq : h1.now = ip.host.now :=
+    UScalar.eq_of_val_eq (Nat.le_antisymm hh2Mono.1 hh1Le)
+  have hh1Full : h1 = ip.host := by rw [hh1Eq, hh1NowEq]
   subst hh1Full
   -- Now construct Ip.prepare (ipMem R MB) ip' tick = ok (none, ip') directly!
   have hNowEq : ip'.host.now = core.cmp.impls.OrdU64.max now1 ip.host.now := f.now_eq
@@ -598,58 +533,38 @@ theorem ip_wrap_keeps_prepare_none {ip ip' : StackDriven.IpState R MB} {tick : U
   rw [Machines.call_time_eq, ← hnow1_def, bind_ok, hWant', bind_ok]
   simp only [lift, bind_ok]
   rw [hRoutes', bind_ok]
-  rcases hidShape.2.2.2.2.2.2 with h0 | ⟨ht, hh⟩
-  case' inl =>
-    have h0' : ip'.host.ident4_wake = 0#u64 := f.ident4_wake.trans h0
-    simp only [h0', bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
-    rw [← h0']
-  case' inr =>
-    have hlt' : ip'.host.now < ip'.host.ident4_wake := by
-      rw [f.ident4_wake]; show ip'.host.now.val < ip.host.ident4_wake.val
-      rw [hNowEq, core.cmp.impls.OrdU64.max_val]
-      have : now1.val < ip.host.ident4_wake.val := ht
-      have : ip.host.now.val < ip.host.ident4_wake.val := hh; omega
-    have hlt1' : now1 < ip'.host.ident4_wake := by rw [f.ident4_wake]; exact ht
-    have hneId : (ip'.host.ident4_wake != 0#u64) = true := by
-      have hne0 : ip'.host.ident4_wake ≠ 0#u64 := by
-        intro h0; have : now1.val < ip'.host.ident4_wake.val := hlt1'; rw [h0] at this; simp at this
-      simp [hne0]
-    simp only [hneId, ↓reduceIte, not_le_of_gt hlt1', not_le_of_gt hlt', bind_ok, uncurry_apply_pair]
-  all_goals
-    change (do let h1 ← Host.path_mtu_clock (ipMem R MB) ip'.host now1; _) = ok (none, ip')
-    rw [hPmtu', bind_ok, hOwed', bind_ok, hReasm', bind_ok, f.icmp, ho, bind_ok]
-    cases o with
-    | none => rfl
-    | some unit =>
-      rw [hEffEq, f.retry, f.deferred_at]
-      cases hret : ip.retry with
-      | none =>
-        simp only [hret] at hprep ⊢
-        by_cases heq : ip.deferred_at = core.cmp.impls.OrdU64.max now1 ip.host.now
-        · simp only [heq, ↓reduceIte]
-        · simp only [heq, ↓reduceIte] at hprep
-          cases (Library.ok_pair_inj hprep).1
-      | some p =>
-        rcases p with ⟨hop, retry⟩
-        simp only [hret] at hprep ⊢
-        obtain ⟨b3, hb3, hprep⟩ := Library.bind_ok_inv hprep
-        refine bind_eq_of_eq hb3 ?_
-        cases b3 with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hprep
-          obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep
-          cases (Library.ok_pair_inj hprep).1
-        | true =>
-          simp only [↓reduceIte] at hprep ⊢
-          cases retry with
-          | OnLowerProgress => rfl
-          | At due =>
-            by_cases hge : core.cmp.impls.OrdU64.max now1 ip.host.now ≥ due
-            · simp only [hge, ↓reduceIte] at hprep
-              obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep
-              cases (Library.ok_pair_inj hprep).1
-            · simp only [hge, ↓reduceIte]
-
+  rw [hPmtu', bind_ok, hOwed', bind_ok, hReasm', bind_ok, f.icmp, ho, bind_ok]
+  cases o with
+  | none => rfl
+  | some unit =>
+    rw [hEffEq, f.retry, f.deferred_at]
+    cases hret : ip.retry with
+    | none =>
+      simp only [hret] at hprep ⊢
+      by_cases heq : ip.deferred_at = core.cmp.impls.OrdU64.max now1 ip.host.now
+      · simp only [heq, ↓reduceIte]
+      · simp only [heq, ↓reduceIte] at hprep
+        cases (Library.ok_pair_inj hprep).1
+    | some p =>
+      rcases p with ⟨hop, retry⟩
+      simp only [hret] at hprep ⊢
+      obtain ⟨b3, hb3, hprep⟩ := Library.bind_ok_inv hprep
+      refine bind_eq_of_eq hb3 ?_
+      cases b3 with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at hprep
+        obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep
+        cases (Library.ok_pair_inj hprep).1
+      | true =>
+        simp only [↓reduceIte] at hprep ⊢
+        cases retry with
+        | OnLowerProgress => rfl
+        | At due =>
+          by_cases hge : core.cmp.impls.OrdU64.max now1 ip.host.now ≥ due
+          · simp only [hge, ↓reduceIte] at hprep
+            obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep
+            cases (Library.ok_pair_inj hprep).1
+          · simp only [hge, ↓reduceIte]
 
 #print axioms ip_wrap_keeps_prepare_none
 

@@ -2,6 +2,7 @@ import TcpLayer.Top.Join.ResolutionHost.ConnWaiter
 import TcpLayer.Effect.Conn.ApplySetting
 import TcpLayer.Effect.Conn.SetR2
 import TcpLayer.Effect.Conn.SetTos
+import TcpLayer.Effect.Conn.Unblocked
 import TcpLayer.Effect.Conn.SetChallengeAckLimit
 import TcpLayer.Effect.Conn.SetChallengeAckInterval
 import TcpLayer.Effect.Conn.SetCongestionControl
@@ -120,8 +121,12 @@ theorem apply_setting_keeps_waiter {row out : conn.Conn B E}
   case tos =>
     rename_i setting
     rw [conn.Conn.set_tos_eq] at setting
-    simp only [lift, bind_ok] at setting
-    exact (refresh_cold_mask_keeps_waiter setting).trans (.refl _)
+    obtain ⟨row1, refresh, cleared⟩ := Library.bind_ok_inv setting
+    obtain rfl := Library.ok_inj cleared
+    refine HolderKept.trans ?_ ((refresh_cold_mask_keeps_waiter refresh).trans (.refl _))
+    obtain ⟨_, _, frame⟩ := clearDeferredRow_frame row1
+    rw [frame]
+    keeps_row
   case timestamps =>
     rename_i setting
     cases (conn.Conn.set_timestamps_effect iR iM eR eM _ _ _).mp setting <;> keeps_row

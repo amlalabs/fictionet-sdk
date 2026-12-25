@@ -49,6 +49,9 @@ structure IpQuietKeeper (P : StackEffect.StackIp R MB → Prop) : Prop extends I
   take_failed_v6 : ∀ {ip ip' : StackEffect.StackIp R MB} {failure : Option U64}
     (_ : (ipTakes R MB).LayerInst.take_failed_v6 ip = ok (failure, ip')),
     IpKept P ip ip'
+  expire : ∀ {ip ip' : StackEffect.StackIp R MB} {now : U64}
+    (_ : Ip.expire (ipMem R MB) ip now = ok ip'),
+    IpKept P ip ip'
 
 /-- `IpQuietKeeper`, and the two calls that give IP a refused datagram back keep `P`. -/
 structure IpAnswerKeeper (P : StackEffect.StackIp R MB → Prop) : Prop extends IpQuietKeeper P where
@@ -83,6 +86,7 @@ theorem IpQuietKeeper.under {P : StackEffect.StackIp R MB → Prop} (keep : IpQu
   path_too_big ran held at_ := keep.path_too_big ran (held at_)
   take_failed_v6 ran held at_ := keep.take_failed_v6 ran (held at_)
   path_mtu_clock ran held at_ := keep.path_mtu_clock ran (held at_)
+  expire ran held at_ := keep.expire ran (held at_)
 
 theorem IpQuietKeeper.and {P Q : StackEffect.StackIp R MB → Prop} (one : IpQuietKeeper P) (two : IpQuietKeeper Q) :
     IpQuietKeeper fun ip => P ip ∧ Q ip where
@@ -98,5 +102,6 @@ theorem IpQuietKeeper.and {P Q : StackEffect.StackIp R MB → Prop} (one : IpQui
   path_too_big ran held := ⟨one.path_too_big ran held.1, two.path_too_big ran held.2⟩
   take_failed_v6 ran held := ⟨one.take_failed_v6 ran held.1, two.take_failed_v6 ran held.2⟩
   path_mtu_clock ran held := ⟨one.path_mtu_clock ran held.1, two.path_mtu_clock ran held.2⟩
+  expire ran held := ⟨one.expire ran held.1, two.expire ran held.2⟩
 
 end StackGlue.Poll

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -118,7 +119,7 @@ theorem settingRecordsKept_refl {B E : Type} (c : conn.Conn B E) :
     SettingRecordsKept c c :=
   ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h => Or.inl h, id, rfl, id⟩
 
-private theorem settingRecordsKept_trans {B E : Type} {a b c : conn.Conn B E}
+theorem settingRecordsKept_trans {B E : Type} {a b c : conn.Conn B E}
     (h1 : SettingRecordsKept a b) (h2 : SettingRecordsKept b c)
     (hprobes_le : c.probes_unanswered.val ≤ b.probes_unanswered.val) :
     SettingRecordsKept a c :=
@@ -167,6 +168,15 @@ theorem settingRecordsKept_start_keeping {B E : Type}
     exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩, rfl, rfl, rfl⟩
   | Off =>
     exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl, id, rfl, id⟩, rfl, rfl, rfl⟩
+
+theorem settingRecordsKept_unblocked {B E : Type} (c : conn.Conn B E) :
+    SettingRecordsKept c (TcpEffect.clearDeferredRow c) := by
+  have limited := TcpLayerTopTimersDeferred.walkRow_limited true c
+  have iw := TcpLayerTopTimersDeferred.walkRow_iw true c
+  change ((TcpEffect.clearDeferredRow c).cold_mask.val &&& _) = _ at limited iw
+  obtain ⟨_, _, frame⟩ := TcpEffect.clearDeferredRow_frame c
+  rw [frame] at limited iw ⊢
+  exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, .inl, (ne_of_eq_of_ne limited ·), rfl, (ne_of_eq_of_ne iw ·)⟩
 
 theorem settingRecordsKept_refresh {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

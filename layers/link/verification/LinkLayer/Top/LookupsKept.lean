@@ -72,7 +72,7 @@ theorem header {request answer} (ran : linkLayer.header a request = ok (answer, 
   have frame := header_frame Mem ran
   refine ⟨fun held => ?_, fun held => ?_, by rw [frame]; rfl⟩ <;>
     have coherent := (header_preserves_coherent held.table.1 ran).2
-  · exact ⟨⟨coherent, held.table.2.same (by rw [frame])⟩, EmptySpacedAt.of_rows held.spaced (by rw [frame]) (by rw [frame]),
+  · exact ⟨⟨coherent, held.table.2.same (by rw [frame])⟩, by rw [frame]; exact held.cleared,
       fun le => (held.waits (by rwa [frame] at le)).of_rows (by rw [frame])⟩
   · exact ⟨held.ready.unread (by rw [frame]; rfl), ⟨coherent, held.table.2.same (by rw [frame])⟩,
       held.owed_of (by rw [frame]) (rowOpen_of_rows (by rw [frame]))⟩

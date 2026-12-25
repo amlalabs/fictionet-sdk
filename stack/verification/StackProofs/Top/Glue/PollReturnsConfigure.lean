@@ -217,7 +217,9 @@ theorem PublicReached.setIpAddrs_returns (reached : PublicReached p before m)
         rw [run, Std.bind_ok, uncurry_apply_pair]
         cases accepted <;> exact ⟨_, _, rfl⟩
       obtain ⟨b, mid, configured⟩ := configured
-      exact ⟨b, _, set_ip_addrs_of_configure listed split fits routed configured⟩
+      by_cases holds : InterfaceHolds before.ifaceState { v4, n4, v6, n6, routing }
+      · exact ⟨_, _, set_ip_addrs_of_takes listed split fits routed (.inl ⟨holds, rfl, rfl⟩)⟩
+      · exact ⟨b, _, set_ip_addrs_of_takes listed split fits routed (.inr ⟨holds, configured⟩)⟩
 
 #print axioms PublicReached.setIpAddrs_returns
 #print axioms PublicReached.routes_due_returns

@@ -9,8 +9,10 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Arp.Cache
 import LinkLayer.Lemmas.Arp.Emit
+import LinkLayer.Lemmas.Arp.ForgetFailure
 import LinkLayer.Lemmas.Arp.Place
 import LinkLayer.Lemmas.Arp.Ring
+import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Effect.Constants
@@ -204,7 +206,7 @@ theorem request_header_after_scan_spec
   by_cases h8 : idx = 8#usize
   · obtain ⟨due, hdue, hdue0, hduepos⟩ := next_arp_spec s
     have hdue1_bound : s.addresses_len.val > 0 → ∀ n ∈ s.neighbours.val, isPending n.kept →
-        n.want = .Yes → due.val ≤ activeAt (whenReady n.asked 1000) :=
+        n.want = .Yes → due.val ≤ activeAt (arpRetryAt n) :=
       fun hp n hn hku hwy => (hduepos hp).below n hn hku hwy
     have hdue1_gt : s.now.val < U64.max / 2 → s.now.val < due.val ∨ ExhaustedArpRow s := by
       intro hhalf
@@ -218,7 +220,7 @@ theorem request_header_after_scan_spec
         · have tries : n.sent.val < 3 := by
             by_contra h
             exact exhausted ⟨n, hn, hku, hwy, by omega⟩
-          rw [heq, arpRetryAt]
+          rw [heq, arpRetryAt_of_unspent (by omega)]
           rcases hno (by rw [h8]; rfl) with h0' | hall
           · omega
           · obtain ⟨t, ht, htl⟩ := hall n hn hku hwy tries
@@ -292,43 +294,38 @@ theorem learn_insert_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#us
     (hnodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
       ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
         n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address)
-    (hclaims : ArpClaimsDistinct s.neighbours.val s.now)
     (hused : s.neighbours_used.val ≤ 8 ∧
       ∀ j, s.neighbours_used.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
-        n.kept = .Empty ∧ n.until = 0#u64)
+        n.kept = .Empty ∧ n.failed.until = 0#u64)
     (hhint : s.neighbour_hint.until ≠ 0#u64 →
       s.neighbour_hint.at.val < s.neighbours_used.val ∧
       ∃ n, s.neighbours.val[s.neighbour_hint.at.val]? = some n ∧
         n.kept = .Resolved ∧ n.address = s.neighbour_hint.address ∧
         n.link = s.neighbour_hint.link ∧ n.until = s.neighbour_hint.until) :
-    ∃ s', fictionet_layer_link.Link.learn Mem s addr link s.now insert announced = ok (false, s') ∧
-      s' = { s with
+    ∃ s₁, FailureForgotten s addr s₁ ∧ ∃ s', fictionet_layer_link.Link.learn Mem s addr link s.now insert announced = ok (false, s') ∧
+      s' = { s₁ with
         neighbours := s'.neighbours
         neighbours_used := s'.neighbours_used
         neighbour_hint := s'.neighbour_hint } ∧
       (s'.neighbours_used.val ≤ 8 ∧
         ∀ j, s'.neighbours_used.val ≤ j → j < 8 → ∀ n, s'.neighbours.val[j]? = some n →
-          n.kept = .Empty ∧ n.until = 0#u64) ∧
+          n.kept = .Empty ∧ n.failed.until = 0#u64) ∧
       (s'.neighbour_hint.until ≠ 0#u64 →
         s'.neighbour_hint.at.val < s'.neighbours_used.val ∧
         ∃ n, s'.neighbours.val[s'.neighbour_hint.at.val]? = some n ∧
           n.kept = .Resolved ∧ n.address = s'.neighbour_hint.address ∧
           n.link = s'.neighbour_hint.link ∧ n.until = s'.neighbour_hint.until) ∧
-      ((s'.neighbours = s.neighbours ∧ (∀ n ∈ s.neighbours.val, ArpPlaceClaimed s.now n → n.address ≠ addr)) ∨
+      ((s' = s₁ ∧ (∀ n ∈ s₁.neighbours.val, n.kept ≠ .Empty → n.address ≠ addr)) ∨
         (∃ idx < 8, ∃ old asked origin,
-          s.neighbours.val[idx]? = some old ∧
+          s₁.neighbours.val[idx]? = some old ∧
           (old.kept = .Empty ∨ old.address = addr ∨
             ((isPending old.kept → insert = .Yes ∧ old.kept = .Wanted) ∧
-              (match old.asked with | .Never => True | .At t => t.val + 1000 ≤ s.now.val))) ∧
-          (old.kept = .Empty → old.until.val ≤ s.now.val ∨ old.address = addr) ∧
-          (old.address = addr ∧ (old.kept ≠ .Empty ∨ s.now.val < old.until.val) →
-            asked = old.asked ∧ origin = old.origin) ∧
-          (¬ (old.address = addr ∧ (old.kept ≠ .Empty ∨ s.now.val < old.until.val)) →
-            asked = .Never ∧ origin = .Peer ∧
-            ∀ m ∈ s.neighbours.val, m.kept ≠ .Empty → m.address ≠ addr) ∧
-          s'.neighbours.val = s.neighbours.val.set idx
-            (learnedRow addr link (learnUntil s.now s.keep_ms) s.now asked origin) ∧
-          (∀ j, idx ≠ j → ∀ n, s.neighbours.val[j]? = some n → ArpPlaceClaimed s.now n → n.address ≠ addr))) := by
+              (match old.asked with | .Never => True | .At t => t.val + 1000 ≤ s₁.now.val))) ∧
+          (old.kept ≠ .Empty ∧ old.address = addr → asked = old.asked ∧ origin = old.origin) ∧
+          (¬ (old.kept ≠ .Empty ∧ old.address = addr) → asked = .Never ∧ origin = .Peer ∧
+            ∀ m ∈ s₁.neighbours.val, m.kept ≠ .Empty → m.address ≠ addr) ∧
+          s'.neighbours.val = s₁.neighbours.val.set idx
+            (learnedRow old addr link (learnUntil s₁.now s₁.keep_ms) s₁.now asked origin))) := by
   obtain ⟨idx, place_of_post⟩ := place_of_spec s addr hnodup hused hhint
   have hidx := place_of_post.run
   have hidx_le := place_of_post.idx_le
@@ -349,68 +346,84 @@ theorem learn_insert_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#us
       obtain ⟨n', hn', -, haddr⟩ := hidx_ok hlt8
       rw [hget] at hn'; cases hn'
       simp [hnot_held n (List.mem_of_getElem? hget) haddr]
+  obtain ⟨s₁, forget, forgotten⟩ := forget_failure_spec s addr
+  have now₁ : s₁.now = s.now := by rw [forgotten.rest]
+  have keep₁ : s₁.keep_ms = s.keep_ms := by rw [forgotten.rest]
+  refine ⟨s₁, forgotten, ?_⟩
+  simp only [now₁, keep₁]
+  replace hidx_ok (low : idx.val < 8) : ∃ n, s₁.neighbours.val[idx.val]? = some n ∧ n.kept ≠ .Empty ∧ n.address = addr := by
+    obtain ⟨n, there, facts⟩ := hidx_ok low
+    exact ⟨unfailed addr n, by rw [forgotten.read, there]; rfl, facts⟩
+  replace hidx_prev (j : Nat) (before : j < idx.val) (m : Neighbour) (there : s₁.neighbours.val[j]? = some m) :
+      m.kept ≠ .Empty → m.address ≠ addr := by
+    rw [forgotten.read] at there
+    obtain ⟨n, found, rfl⟩ := Option.map_eq_some_iff.mp there
+    exact hidx_prev j before n found
+  replace hused := forgotten.used_bound hused
+  replace hhint := forgotten.hint hhint
+  have hnb8 : s₁.neighbours.val.length = 8 := nb_len_8 s₁
   -- The write + remember at `at1 < 8`.
-  have hwrite : ∀ (at1 : Usize) (asked : When) (origin : Origin), at1.val < 8 →
-      ∃ used1 rows' s',
+  have hwrite : ∀ (at1 : Usize) (old : Neighbour) (asked : When) (origin : Origin), at1.val < 8 →
+      s₁.neighbours.val[at1.val]? = some old →
+      ∃ used1 put s',
         at1 + 1#usize = ok used1 ∧
-        Slice.update s.neighbours.to_slice at1
-          (learnedRow addr link (learnUntil s.now s.keep_ms) s.now asked origin) = ok rows' ∧
+        Slice.index_mut_usize s₁.neighbours.to_slice at1 = ok (old, put) ∧
         Link.remember_neighbour Mem
-          { s with
-            neighbours := arrayMutBack s.neighbours rows'
-            neighbours_used := grownUsed s.neighbours_used used1 } at1 = ok s' ∧
-        s' = { s with
+          { s₁ with
+            neighbours := arrayMutBack s₁.neighbours
+              (put (learnedRow old addr link (learnUntil s.now s.keep_ms) s.now asked origin))
+            neighbours_used := grownUsed s₁.neighbours_used used1 } at1 = ok s' ∧
+        s' = { s₁ with
           neighbours := s'.neighbours
           neighbours_used := s'.neighbours_used
           neighbour_hint := s'.neighbour_hint } ∧
-        s'.neighbours.val = s.neighbours.val.set at1.val
-          (learnedRow addr link (learnUntil s.now s.keep_ms) s.now asked origin) ∧
+        s'.neighbours.val = s₁.neighbours.val.set at1.val
+          (learnedRow old addr link (learnUntil s.now s.keep_ms) s.now asked origin) ∧
         (s'.neighbours_used.val ≤ 8 ∧
           ∀ j, s'.neighbours_used.val ≤ j → j < 8 → ∀ n, s'.neighbours.val[j]? = some n →
-            n.kept = .Empty ∧ n.until = 0#u64) ∧
+            n.kept = .Empty ∧ n.failed.until = 0#u64) ∧
         (s'.neighbour_hint.until ≠ 0#u64 →
           s'.neighbour_hint.at.val < s'.neighbours_used.val ∧
           ∃ n, s'.neighbours.val[s'.neighbour_hint.at.val]? = some n ∧
             n.kept = .Resolved ∧ n.address = s'.neighbour_hint.address ∧
             n.link = s'.neighbour_hint.link ∧ n.until = s'.neighbour_hint.until) := by
-    intro at1 asked origin hat1_lt
-    let row := learnedRow addr link (learnUntil s.now s.keep_ms) s.now asked origin
+    intro at1 old asked origin hat1_lt oldAt
+    let row := learnedRow old addr link (learnUntil s.now s.keep_ms) s.now asked origin
     obtain ⟨used1, hused1, hused1_val⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := at1) (y := 1#usize) (by scalar_tac))
     have h1v : (1#usize : Usize).val = 1 := rfl
     have hu1_eq : used1.val = at1.val + 1 := by omega
-    have hgu_le : (grownUsed s.neighbours_used used1).val ≤ 8 := by
+    have hgu_le : (grownUsed s₁.neighbours_used used1).val ≤ 8 := by
       unfold grownUsed
       split <;> omega
-    have hgu_ge_old : s.neighbours_used.val ≤ (grownUsed s.neighbours_used used1).val := by
+    have hgu_ge_old : s₁.neighbours_used.val ≤ (grownUsed s₁.neighbours_used used1).val := by
       unfold grownUsed
       split
-      · rename_i hgt; have : s.neighbours_used.val < used1.val := hgt; omega
+      · rename_i hgt; have : s₁.neighbours_used.val < used1.val := hgt; omega
       · exact le_refl _
-    have hgu_gt_at : at1.val < (grownUsed s.neighbours_used used1).val := by
+    have hgu_gt_at : at1.val < (grownUsed s₁.neighbours_used used1).val := by
       unfold grownUsed
       split
       · omega
       · rename_i hle
-        have : ¬ (s.neighbours_used.val < used1.val) := hle
+        have : ¬ (s₁.neighbours_used.val < used1.val) := hle
         omega
-    obtain ⟨rows', write, hrows⟩ := LinkStationSend.ok_of_spec
-      (Slice.update_spec s.neighbours.to_slice at1 row
+    obtain ⟨⟨n, put⟩, write, _⟩ := LinkStationSend.ok_of_spec
+      (Slice.index_mut_usize_spec s₁.neighbours.to_slice at1
         (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hat1_lt))
-    have hbuf : rows'.val = s.neighbours.val.set at1.val row := by
-      rw [hrows, slice_set_val, Array.val_to_slice]
-    have hnb_val : (arrayMutBack s.neighbours rows').val = s.neighbours.val.set at1.val row := by
-      rw [arrayMutBack_val s.neighbours rows' (by rw [hbuf, List.length_set, hnb8]; rfl), hbuf]
+    obtain ⟨_, there, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds s₁.neighbours at1 n put write
+    obtain rfl := Option.some.inj (oldAt.symm.trans there)
+    have hnb_val : (arrayMutBack s₁.neighbours (put row)).val = s₁.neighbours.val.set at1.val row := wrote row
     let mid : ArrayLink :=
-      { s with
-        neighbours := arrayMutBack s.neighbours rows'
-        neighbours_used := grownUsed s.neighbours_used used1 }
+      { s₁ with
+        neighbours := arrayMutBack s₁.neighbours (put row)
+        neighbours_used := grownUsed s₁.neighbours_used used1 }
     obtain ⟨nr, hnr, hnr_val⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec mid.neighbours.to_slice at1
         (by simp [Slice.length, Array.val_to_slice, mid.neighbours.property]; exact hat1_lt))
     have hnr_eq : nr = row := by
       have hget : mid.neighbours.val[at1.val]? = some row := by
-        show (arrayMutBack s.neighbours rows').val[at1.val]? = some row
+        show (arrayMutBack s₁.neighbours (put row)).val[at1.val]? = some row
         rw [hnb_val, List.getElem?_set_self (by rw [hnb8]; exact hat1_lt)]
       simp only [Array.val_to_slice] at hnr_val
       rw [List.getElem?_eq_getElem (by rw [mid.neighbours.property]; exact hat1_lt)] at hget
@@ -419,120 +432,81 @@ theorem learn_insert_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#us
     let s' : ArrayLink := { mid with neighbour_hint := hintOf at1 row }
     have hrem : Link.remember_neighbour Mem mid at1 = ok s' :=
       (remember_neighbour_effect Mem mid s' at1).mpr (.ok (mem_nb_ref mid.neighbours) hnr)
-    refine ⟨used1, rows', s', hused1, write, hrem, rfl, hnb_val, ⟨hgu_le, ?_⟩, ?_⟩
+    refine ⟨used1, put, s', hused1, write, hrem, rfl, hnb_val, ⟨hgu_le, ?_⟩, ?_⟩
     · intro j hj_ge hj8 n hn
-      have hsu' : s'.neighbours_used = grownUsed s.neighbours_used used1 := rfl
+      have hsu' : s'.neighbours_used = grownUsed s₁.neighbours_used used1 := rfl
       rw [hsu'] at hj_ge
       have hne_at : at1.val ≠ j := by omega
-      change (arrayMutBack s.neighbours rows').val[j]? = some n at hn
+      change (arrayMutBack s₁.neighbours (put row)).val[j]? = some n at hn
       rw [hnb_val, List.getElem?_set_ne hne_at] at hn
       exact hused.2 j (by omega) hj8 n hn
     · intro _
       refine ⟨hgu_gt_at, row, ?_, rfl, rfl, rfl, rfl⟩
-      change (arrayMutBack s.neighbours rows').val[at1.val]? = some row
+      change (arrayMutBack s₁.neighbours (put row)).val[at1.val]? = some row
       rw [hnb_val, List.getElem?_set_self (by rw [hnb8]; exact hat1_lt)]
-  have asMut : Mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
-      ok (s.neighbours.to_slice, arrayMutBack s.neighbours) := by
+  have asMut : Mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s₁.neighbours =
+      ok (s₁.neighbours.to_slice, arrayMutBack s₁.neighbours) := by
     rw [mem_nb_mut, array_as_mut_eq]
   by_cases hlt8 : idx.val < 8
   · have hlt_u : idx < 8#usize := by scalar_tac
     have hne_u : idx ≠ 8#usize := fun e => by rw [e] at hlt8; simp at hlt8
     obtain ⟨old, hold_get, hold_ne, hold_addr⟩ := hidx_ok hlt8
     obtain ⟨n0, hn0, hn0v⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.neighbours.to_slice idx (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hlt8))
+      (Slice.index_usize_spec s₁.neighbours.to_slice idx (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hlt8))
     have hn0_eq : n0 = old := by
       simp only [Array.val_to_slice] at hn0v
       rw [List.getElem?_eq_getElem (by rw [hnb8]; exact hlt8)] at hold_get
       exact hn0v.trans (Option.some.inj hold_get)
     subst hn0_eq
-    obtain ⟨used1, rows', s', hused1, write, hrem, hframe, hnb_val, hused', hhint'⟩ :=
-      hwrite idx n0.asked n0.origin hlt8
+    obtain ⟨used1, put, s', hused1, write, hrem, hframe, hnb_val, hused', hhint'⟩ :=
+      hwrite idx n0 n0.asked n0.origin hlt8 hold_get
+    simp only [now₁, keep₁] at hframe
     refine ⟨s',
       (learn_effect Mem s addr link s.now insert announced false s').mpr
-        (.added ordinary hlen hidx notHeld adds (by simp [preferredPlace, hne_u]) (.own hlt_u (mem_nb_ref s.neighbours) hn0) (.own hne_u)
+        (.added ordinary hlen hidx notHeld adds forget (.own hlt_u (mem_nb_ref s₁.neighbours) hn0) (.own hne_u)
           hne_u hused1 asMut write hrem), hframe, hused', hhint',
       Or.inr ⟨idx.val, hlt8, n0, n0.asked, n0.origin, hold_get, Or.inr (Or.inl hold_addr),
-        fun empty => False.elim (hold_ne empty), fun _ => ⟨rfl, rfl⟩,
-        fun hc => absurd ⟨hold_addr, Or.inl hold_ne⟩ hc, hnb_val,
-        fun j apart row read claim same => hclaims idx.val j apart n0 row hold_get read (.inl hold_ne) claim
-          (hold_addr.trans same.symm)⟩⟩
+        fun _ => ⟨rfl, rfl⟩,
+        fun hc => absurd ⟨hold_ne, hold_addr⟩ hc, hnb_val⟩⟩
   · have hidx8 : idx = 8#usize := UScalar.eq_of_val_eq (by change idx.val = 8; omega)
-    obtain ⟨home, homeRun, homeBound, homeRow, homeFound⟩ := failed4_place_read_at s s.now addr
-    have preferred : preferredPlace Mem s s.now addr idx 8#usize = ok home := by
-      simpa only [preferredPlace, ite_eq_left hidx8] using homeRun
-    rw [hnb8] at homeBound
-    by_cases active : home.val < 8
-    · have inside : home < 8#usize := active
-      have has : home ≠ 8#usize := fun same => by cases same; exact (Nat.lt_irrefl 8) active
-      obtain ⟨row, read, at_⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_usize_spec s.neighbours.to_slice home (by simpa [Slice.length, Array.val_to_slice, hnb8]))
-      have bound : home.val < s.neighbours.val.length := by rwa [hnb8]
-      have position : s.neighbours.val[home.val]? = some row := by
-        rw [List.getElem?_eq_getElem bound]
-        exact congrArg some (by simpa only [Array.val_to_slice] using at_.symm)
-      obtain ⟨empty, named, live⟩ := homeRow bound
-      have same := (List.getElem?_eq_some_iff.mp position).2
-      rw [same] at empty named live
-      obtain ⟨used1, rows', s', hused1, write, hrem, frame, written, used', hint'⟩ :=
-        hwrite home row.asked row.origin active
-      exact ⟨s', (learn_effect Mem s addr link s.now insert announced false s').mpr
-        (.added ordinary hlen hidx notHeld adds preferred (.own inside (mem_nb_ref s.neighbours) read)
-          (.own has) has hused1 asMut write hrem), frame, used', hint',
-        .inr ⟨home.val, active, row, row.asked, row.origin, position, .inl empty, fun _ => .inr named,
-          fun _ => ⟨rfl, rfl⟩, fun no => (no ⟨named, .inr live⟩).elim, written,
-          fun j apart old read claim same => hclaims home.val j apart row old position read (.inr live) claim
-            (named.trans same.symm)⟩⟩
-    obtain rfl : home = 8#usize := UScalar.eq_of_val_eq (by change home.val = 8; omega)
-    have hall_ne : ∀ m ∈ s.neighbours.val, m.kept ≠ .Empty → m.address ≠ addr := by
+    have hnot_lt : ¬ (idx < 8#usize) := by rw [hidx8]; scalar_tac
+    obtain ⟨fp, place_post⟩ := place_for_spec s₁ s.now .Peer
+    have hall_ne : ∀ m ∈ s₁.neighbours.val, m.kept ≠ .Empty → m.address ≠ addr := by
       intro m hm hmk
       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
       have hj8 : j < 8 := by rw [hnb8] at hj; exact hj
       exact hidx_prev j (by rw [hidx8]; exact hj8) _ (List.getElem?_eq_getElem hj) hmk
-    have noClaim (row : Neighbour) (member : row ∈ s.neighbours.val)
-        (claimed : ArpPlaceClaimed s.now row) : row.address ≠ addr := by
-      intro named
-      rcases claimed with used | cooling
-      · exact hall_ne row member used named
-      · by_cases empty : row.kept = .Empty
-        · have found := homeFound.mpr ⟨row, member, empty, named, cooling⟩
-          rw [hnb8] at found
-          exact (Nat.lt_irrefl 8) found
-        · exact hall_ne row member empty named
-    have picks : LearnPlace Mem s s.now insert 8#usize 8#usize 8#usize ∨ ∃ (at1 : Usize) (old : Neighbour),
-        at1.val < 8 ∧ LearnPlace Mem s s.now insert 8#usize 8#usize at1 ∧
-        s.neighbours.val[at1.val]? = some old ∧
+    have picks : LearnPlace Mem s₁ s.now insert idx 8#usize 8#usize ∨ ∃ (at1 : Usize) (old : Neighbour),
+        at1.val < 8 ∧ LearnPlace Mem s₁ s.now insert idx 8#usize at1 ∧
+        s₁.neighbours.val[at1.val]? = some old ∧
         (old.kept = .Empty ∨ (isPending old.kept → insert = .Yes ∧ old.kept = .Wanted) ∧
-          (match old.asked with | .Never => True | .At t => t.val + 1000 ≤ s.now.val)) ∧
-        (old.kept = .Empty → old.until.val ≤ s.now.val) := by
-      have gone {n : Neighbour} (unused : Unused n s.now ∨ givesWay n .Peer s.now = true) :
-          (n.kept = .Empty ∨ (isPending n.kept → insert = .Yes ∧ n.kept = .Wanted) ∧
-            (match n.asked with | .Never => True | .At t => t.val + 1000 ≤ s.now.val)) ∧
-          (n.kept = .Empty → n.until.val ≤ s.now.val) := by
-        rcases unused with (⟨hk, fresh⟩ | ⟨notWaiting, expired, spaced⟩) | gives
-        · exact ⟨.inl hk, fun _ => by rw [fresh]; exact Nat.zero_le _⟩
-        · refine ⟨.inr ⟨fun waits => absurd waits notWaiting, ?_⟩, fun _ => expired⟩
+          (match old.asked with | .Never => True | .At t => t.val + 1000 ≤ s.now.val)) := by
+      have gone {n : Neighbour} (unused : ArpSlotReusable n s.now ∨ givesWay n .Peer s.now = true) :
+          n.kept = .Empty ∨ (isPending n.kept → insert = .Yes ∧ n.kept = .Wanted) ∧
+            (match n.asked with | .Never => True | .At t => t.val + 1000 ≤ s.now.val) := by
+        rcases unused with (empty | ⟨resolved, -, spaced⟩) | gives
+        · exact .inl empty
+        · refine .inr ⟨fun waits => (by rw [resolved] at waits; cases waits), ?_⟩
           cases asked : n.asked with
           | Never => trivial
           | At t => simpa [asked, LinkEffect.retry_ms_eq] using spaced
         · obtain ⟨resolved, -, spaced⟩ := givesWay_true gives
-          exact ⟨.inr ⟨fun waits => (by rw [resolved] at waits; cases waits), (spacedNow_iff _ _).mp spaced⟩,
-            fun empty => by rw [resolved] at empty; cases empty⟩
+          exact .inr ⟨fun waits => (by rw [resolved] at waits; cases waits), (spacedNow_iff _ _).mp spaced⟩
       by_cases yes : insert = .Yes
-      · obtain ⟨at1, teach⟩ := place_to_teach_spec s s.now
-        have taken : LearnPlace Mem s s.now insert 8#usize 8#usize at1 := .taught rfl yes teach.run
+      · obtain ⟨at1, teach⟩ := place_to_teach_spec s₁ s.now
+        have taken := LearnPlace.taught hidx8 yes teach.run
         by_cases low : at1.val < 8
         · obtain ⟨old, hold_get, unused | ⟨-, may | ⟨gives, -⟩⟩⟩ := teach.found low
           · exact .inr ⟨at1, old, low, taken, hold_get, gone (.inl unused)⟩
-          · exact .inr ⟨at1, old, low, taken, hold_get, .inr ⟨fun _ => ⟨yes, may.1⟩, (spacedNow_iff _ _).mp may.2⟩,
-              fun empty => by rw [may.1] at empty; cases empty⟩
+          · exact .inr ⟨at1, old, low, taken, hold_get, .inr ⟨fun _ => ⟨yes, may.1⟩, (spacedNow_iff _ _).mp may.2⟩⟩
           · exact .inr ⟨at1, old, low, taken, hold_get, gone (.inr gives)⟩
         · obtain rfl : at1 = 8#usize := UScalar.eq_of_val_eq (by
             have := teach.le
             change at1.val = 8
             omega)
           exact .inl taken
-      · obtain ⟨fp, place_post⟩ := place_for_spec s s.now .Peer
-        have taken : LearnPlace Mem s s.now insert 8#usize 8#usize fp := .peer rfl yes place_post.run
+      · obtain ⟨fp, place_post⟩ := place_for_spec s₁ s.now .Peer
+        have taken := LearnPlace.peer hidx8 yes place_post.run
         by_cases low : fp.val < 8
         · obtain ⟨old, hold_get, unused | gives | ⟨ours, -⟩⟩ := place_post.found low
           · exact .inr ⟨fp, old, low, taken, hold_get, gone (.inl unused)⟩
@@ -543,26 +517,21 @@ theorem learn_insert_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#us
             change fp.val = 8
             omega)
           exact .inl taken
-    rcases picks with none_ | ⟨at1, old, low, taken, hold_get, goes, cooled⟩
-    · exact ⟨s, (learn_effect Mem s addr link s.now insert announced false _).mpr
-          (.full ordinary hlen hidx notHeld adds preferred (.none (by decide)) none_),
-        rfl, hused, hhint, Or.inl ⟨rfl, noClaim⟩⟩
-    · obtain ⟨used1, rows', s', hused1, write, hrem, hframe, hnb_val, hused', hhint'⟩ :=
-        hwrite at1 .Never .Peer low
+    rcases picks with none_ | ⟨at1, old, low, taken, hold_get, goes⟩
+    · exact ⟨s₁, (learn_effect Mem s addr link s.now insert announced false _).mpr
+          (.full ordinary hlen hidx notHeld adds forget (.none hnot_lt) none_),
+        by rw [← now₁, ← keep₁], hused, hhint, Or.inl ⟨rfl, hall_ne⟩⟩
+    · obtain ⟨used1, put, s', hused1, write, hrem, hframe, hnb_val, hused', hhint'⟩ :=
+        hwrite at1 old .Never .Peer low hold_get
+      simp only [now₁, keep₁] at hframe
       exact ⟨s',
         (learn_effect Mem s addr link s.now insert announced false s').mpr
-          (.added ordinary hlen hidx notHeld adds preferred (.none (by decide)) taken
+          (.added ordinary hlen hidx notHeld adds forget (.none hnot_lt) taken
             (fun eq => by rw [eq] at low; exact absurd low (by decide)) hused1 asMut write hrem),
         hframe, hused', hhint',
-        Or.inr ⟨at1.val, low, old, .Never, .Peer, hold_get, goes.imp id Or.inr, fun empty => .inl (cooled empty),
-          fun ⟨same, own⟩ => by
-            rcases own with used | live
-            · exact (hall_ne old (List.mem_of_getElem? hold_get) used same).elim
-            · by_cases empty : old.kept = .Empty
-              · exact (Nat.not_lt_of_ge (cooled empty) live).elim
-              · exact (hall_ne old (List.mem_of_getElem? hold_get) empty same).elim,
-          fun _ => ⟨rfl, rfl, hall_ne⟩, hnb_val,
-          fun _ _ row read claim => noClaim row (List.mem_of_getElem? read) claim⟩⟩
+        Or.inr ⟨at1.val, low, old, .Never, .Peer, hold_get, goes.imp id Or.inr,
+          fun ⟨hne, heq⟩ => absurd heq (hall_ne old (List.mem_of_getElem? hold_get) hne),
+          fun _ => ⟨rfl, rfl, hall_ne⟩, hnb_val⟩⟩
 
 theorem destination_v4_none_group_spec (s : ArrayLink) (a : Std.Array U8 4#usize)
     (hnodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
@@ -570,7 +539,7 @@ theorem destination_v4_none_group_spec (s : ArrayLink) (a : Std.Array U8 4#usize
         n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address)
     (hused : s.neighbours_used.val ≤ 8 ∧
       ∀ j, s.neighbours_used.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
-        n.kept = .Empty ∧ n.until = 0#u64)
+        n.kept = .Empty ∧ n.failed.until = 0#u64)
     (hhint : s.neighbour_hint.until ≠ 0#u64 →
       s.neighbour_hint.at.val < s.neighbours_used.val ∧
       ∃ n, s.neighbours.val[s.neighbour_hint.at.val]? = some n ∧
@@ -712,7 +681,7 @@ theorem destination_v4_none_spec (s : ArrayLink) (a : Std.Array U8 4#usize)
         n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address)
     (hused : s.neighbours_used.val ≤ 8 ∧
       ∀ j, s.neighbours_used.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
-        n.kept = .Empty ∧ n.until = 0#u64)
+        n.kept = .Empty ∧ n.failed.until = 0#u64)
     (hhint : s.neighbour_hint.until ≠ 0#u64 →
       s.neighbour_hint.at.val < s.neighbours_used.val ∧
       ∃ n, s.neighbours.val[s.neighbour_hint.at.val]? = some n ∧

@@ -8,7 +8,6 @@ import LinkLayer.Lemmas.Arp.Table
 import LinkLayer.Lemmas.ReadySteps
 import LinkLayer.Step.Arp.TableBroadcasts
 import LinkLayer.Top.Called
-import LinkLayer.Top.EmptySpaced.Calls
 import LinkLayer.Top.Hardware
 import LinkLayer.Top.WantRetry
 
@@ -31,21 +30,21 @@ private theorem Places.held {places : Usize} {s s' : ArrayLink} (same : heldPart
 
 private theorem LinkCalled.ready_and_requests {places : Usize} {defers : Prop} {s : ArrayLink}
     (called : LinkCalled places defers s) :
-    (LinkReady s ∧ (LinkCoherent s ∧ Distinct s) ∧ EmptySpaced s ∧ s.now.val < U64.max ∧ Places places s) ∧
+    (LinkReady s ∧ (LinkCoherent s ∧ Distinct s) ∧ EmptyCleared s.neighbours ∧ s.now.val < U64.max ∧ Places places s) ∧
       UnresolvedRequestsSent s := by
-  have K := (linkReadyKeeper.both (neighbourReadyKeeper.both (emptySpacedKeeper.both
+  have K := (linkReadyKeeper.both (neighbourReadyKeeper.both (emptyClearedKeeper.both
     ((clockKeeper (R := fun clock => clock.val < U64.max) fun on => on.below_max).both
       (heldKeeper (R := Places places) .held))))).both unresolvedRequestsKeeper
   have hintOnly {s s' : ArrayLink} {request answer}
-      (before : (LinkReady s ∧ (LinkCoherent s ∧ Distinct s) ∧ EmptySpaced s ∧ s.now.val < U64.max ∧ Places places s) ∧
+      (before : (LinkReady s ∧ (LinkCoherent s ∧ Distinct s) ∧ EmptyCleared s.neighbours ∧ s.now.val < U64.max ∧ Places places s) ∧
         UnresolvedRequestsSent s)
       (ran : linkLayer.header s request = ok (answer, s')) :
-      (LinkReady s' ∧ (LinkCoherent s' ∧ Distinct s') ∧ EmptySpaced s' ∧ s'.now.val < U64.max ∧ Places places s') ∧
+      (LinkReady s' ∧ (LinkCoherent s' ∧ Distinct s') ∧ EmptyCleared s'.neighbours ∧ s'.now.val < U64.max ∧ Places places s') ∧
         UnresolvedRequestsSent s' := by
-    obtain ⟨⟨ready, table, spaced, clock, held⟩, sent⟩ := before
+    obtain ⟨⟨ready, table, cleared, clock, held⟩, sent⟩ := before
     obtain ⟨frame, coherent⟩ := header_preserves_coherent table.1 ran
     exact ⟨⟨ready.unread (by rw [frame]; rfl), ⟨coherent, table.2.same (by rw [frame])⟩,
-      EmptySpacedAt.of_rows spaced (by rw [frame]) (by rw [frame]), by rw [frame]; exact clock,
+      by rw [frame]; exact cleared, by rw [frame]; exact clock,
       .held (by rw [frame]; rfl) held⟩, sent.same (by rw [frame])⟩
   induction called with
   | @new config arenas medium address sources deviceMtu s ran room =>
@@ -53,7 +52,7 @@ private theorem LinkCalled.ready_and_requests {places : Usize} {defers : Prop} {
       match link_new_to_run Mem config arenas medium address sources deviceMtu (some s) ran with
       | .created (fields := f) .. =>
         exact ⟨f.nowEq, f.broadcastsCapacityEq.trans room, by rw [f.broadcastsLenEq]; exact Nat.zero_le _⟩
-    exact ⟨⟨.of_new ran, new_table ran, EmptySpacedAt.new ran, by rw [made.1]; scalar_tac, made.2⟩,
+    exact ⟨⟨.of_new ran, new_table ran, EmptyCleared.new ran, by rw [made.1]; scalar_tac, made.2⟩,
       unresolvedRequests_new ran⟩
   | advance _ ran ih => exact K.step ih (advance_step_kept ran)
   | arrive _ ran ih => exact arrive_preserves K ih ran
@@ -73,17 +72,17 @@ private theorem LinkCalled.ready_and_requests {places : Usize} {defers : Prop} {
   | send_to _ ran ih => exact hintOnly ih (header_of_send_to Mem _ _ _ _ ran).choose_spec
   | wrap_resolved _ ran ih => exact wrap_resolved_preserves K.sending ih ran
   | learn _ ran ih =>
-    obtain ⟨⟨ready, table, spaced, clock, held⟩, sent⟩ := ih
-    exact ⟨⟨learn_ready ready ran, learn_table table ran, EmptySpacedAt.learn spaced ran,
+    obtain ⟨⟨ready, table, cleared, clock, held⟩, sent⟩ := ih
+    exact ⟨⟨learn_ready ready ran, learn_table table ran, cleared.learn ran,
       clock_of_clockParts (learn_clockParts ran) ▸ clock, .held (held_of_clockParts (learn_clockParts ran)) held⟩,
       sent.learn ran⟩
   | call _ ran ih => exact call_preserves K ih ran
   | address4 _ ran ih => exact K.step ih (address4_step_kept ran) id
   | request _ ran ih => exact K.step ih (request_step_kept ran)
   | set_ipv4_broadcasts _ ran ih =>
-    obtain ⟨⟨ready, table, spaced, clock, held⟩, sent⟩ := ih
-    exact ⟨⟨ready.set_ipv4_broadcasts ran, set_ipv4_broadcasts_table table spaced ran,
-      spaced.set_ipv4_broadcasts ran, (set_ipv4_broadcasts_settings ran).1 ▸ clock,
+    obtain ⟨⟨ready, table, cleared, clock, held⟩, sent⟩ := ih
+    exact ⟨⟨ready.set_ipv4_broadcasts ran, set_ipv4_broadcasts_table table cleared ran,
+      cleared.set_ipv4_broadcasts ran, (set_ipv4_broadcasts_settings ran).1 ▸ clock,
       (congrArg (·.2) (set_ipv4_broadcasts_settings ran).2).trans held.1, by
         rw [(set_ipv4_broadcasts_list ran).1, held.1]; exact Nat.min_le_right _ _⟩, sent.broadcasts ran⟩
   | set_hardware_addr _ ran ih =>
@@ -102,10 +101,10 @@ private theorem LinkCalled.ready_and_requests {places : Usize} {defers : Prop} {
       keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd,
       keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
 
-/-- Every link calls lead to is ready, and so is its ARP table. An empty row's last request is a second old,
-the clock is below the largest `u64`, and the directed broadcasts have the room they were given. -/
+/-- Every link calls lead to is ready, and so is its ARP table. An empty row names no request and no
+time, the clock is below the largest `u64`, and the directed broadcasts have the room they were given. -/
 theorem LinkCalled.ready {places : Usize} {defers : Prop} {s : ArrayLink} (called : LinkCalled places defers s) :
-    LinkReady s ∧ (LinkCoherent s ∧ Distinct s) ∧ EmptySpaced s ∧ s.now.val < U64.max ∧ Places places s :=
+    LinkReady s ∧ (LinkCoherent s ∧ Distinct s) ∧ EmptyCleared s.neighbours ∧ s.now.val < U64.max ∧ Places places s :=
   called.ready_and_requests.1
 
 /-- At every reached link, an unresolved row has counted a request. -/

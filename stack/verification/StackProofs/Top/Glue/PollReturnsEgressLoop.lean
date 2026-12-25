@@ -179,7 +179,9 @@ private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p
   have retrans := live.retrans_pos
   obtain ⟨stack, dev, continues, changed, drained, live, ready⟩ := live.drain sends now before
   cases continues with
-  | false => exact ⟨_, changed, false, .full drained, live, Nat.le_refl _, nofun⟩
+  | false =>
+    obtain ⟨ip, ended, live⟩ := live.expire
+    exact ⟨_, changed, false, .full drained ended, live, Nat.le_refl _, nofun⟩
   | true =>
     obtain ⟨m, stands⟩ := live
     obtain ⟨out, marked, resume, rounds, live, le, resumes⟩ :=

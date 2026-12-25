@@ -142,6 +142,16 @@ impl Link {
             assert_eq!(self.poll(ms), [], "at {ms}");
         }
     }
+
+    /// `host` has no place, and each of `others` has one: a datagram to it
+    /// goes at once. `host` is asked for last, since that takes a place.
+    fn gave_up(&mut self, host: u8, others: &[u8]) {
+        for other in others {
+            assert_eq!(self.send(*other), [Sent::Datagram(*other)]);
+        }
+        self.poll(self.now + 1000);
+        assert_eq!(self.send(host), [Sent::Lookup(host)]);
+    }
 }
 
 /// RFC 4861 section 7.3.3: "The first time a node sends a packet to a
@@ -157,17 +167,14 @@ fn a_stale_neighbour_is_sent_to_while_all_others_are_in_delay() {
     }
 }
 
-/// While all eight places are in use the lookup of a ninth neighbour waits.
-/// It is made, and its datagram goes, whether the eight answer the probes
-/// they get after the delay (RFC 4861 section 7.3.3) or not.
+/// Eight lookups are under way, and the lookup of a ninth neighbour waits. It
+/// is made, and its datagram goes, whether the eight answer or not.
 #[test]
 fn a_ninth_neighbour_is_looked_up_in_the_end() {
     for answering in [true, false] {
         let mut link = Link::new();
-        link.meet_all(&[11, 12, 13, 14, 15, 16, 17, 18]);
-        link.age();
-        for host in [11, 12, 13, 14, 15, 16, 17, 18] {
-            assert_eq!(link.send(host), [Sent::Datagram(host)]);
+        for host in 11..=18 {
+            assert_eq!(link.send(host), [Sent::Lookup(host)]);
         }
         assert_eq!(link.send(19), [], "no place is free");
 
@@ -176,8 +183,8 @@ fn a_ninth_neighbour_is_looked_up_in_the_end() {
             let mut sent = link.poll(ms);
             while let Some(frame) = sent.pop() {
                 match frame {
-                    Sent::Probe(host) if answering => sent.extend(link.answer(host)),
                     Sent::Lookup(19) => sent.extend(link.answer(19)),
+                    Sent::Lookup(host) if answering => sent.extend(link.answer(host)),
                     Sent::Datagram(19) => went = true,
                     _ => {}
                 }
@@ -185,4 +192,210 @@ fn a_ninth_neighbour_is_looked_up_in_the_end() {
         }
         assert!(went, "answering: {answering}");
     }
+}
+
+/// Seven silent hosts are looked up, and a router of the Default Router List
+/// has the eighth place. An Echo Reply to a ninth neighbour waits: its first
+/// solicitation goes when the seven had their three solicitations (RFC 4861
+/// section 7.2.2) and their places are free. `poll_at` names each of the
+/// times until then.
+#[test]
+fn an_echo_reply_to_a_ninth_neighbour_waits_for_a_place() {
+    let mut link = Link::new();
+    let router = (0xfe80 << 112) | 0xfe;
+    let all_nodes = (0xff02 << 112) | 1;
+    // Router Lifetime 1800 s and a Source Link-Layer Address option.
+    let mut advertisement = vec![134, 0, 0, 0, 64, 0, 7, 8, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1];
+    advertisement.extend(mac(0xfe));
+    let group = [0x33, 0x33, 0, 0, 0, 1];
+    let frame = eth_icmpv6(group, mac(0xfe), router, all_nodes, advertisement);
+    put(&mut link.wire, &frame);
+    link.poll(5000);
+    for host in 11..=17 {
+        assert_eq!(link.send(host), [Sent::Lookup(host)]);
+    }
+    let far = IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 99);
+    link.net
+        .udp_mut(&link.sockets[2])
+        .send_to(b"hello", IpEndpoint::new(far, 9000))
+        .unwrap();
+    assert_eq!(link.poll(5000), [Sent::Datagram(99)], "the router is known");
+
+    let echo = vec![128, 0, 0, 0, 0, 1, 0, 1];
+    let frame = eth_icmpv6(OUR_MAC, mac(19), address(19), address(1), echo);
+    put(&mut link.wire, &frame);
+    for ms in [5000, 6000, 7000] {
+        assert!(!link.poll(ms).contains(&Sent::Lookup(19)), "at {ms}");
+        let next = link.net.poll_at(Instant::from_millis(ms));
+        assert_eq!(next, Some(Instant::from_millis(ms + 1000)), "at {ms}");
+    }
+    assert_eq!(link.poll(8000), [Sent::Lookup(19)]);
+}
+
+/// Seven neighbours are in DELAY and one place is empty. The new neighbour
+/// takes that one (RFC 4861 section 7.2.2), so each of the seven keeps its
+/// own.
+#[test]
+fn a_new_neighbour_is_looked_up_in_the_last_empty_place() {
+    let known = [11, 12, 13, 14, 15, 16, 17];
+    let mut link = Link::new();
+    link.meet_all(&known);
+    link.age();
+    for host in known {
+        assert_eq!(link.send(host), [Sent::Datagram(host)]);
+    }
+    link.meet(61_000, 26);
+    for host in known {
+        assert_eq!(link.send(host), [Sent::Datagram(host)]);
+    }
+}
+
+/// Eight silent hosts are looked up at once, one in each place.
+#[test]
+fn every_place_takes_a_lookup() {
+    let mut link = Link::new();
+    for host in 11..=18 {
+        assert_eq!(link.send(host), [Sent::Lookup(host)]);
+    }
+}
+
+/// Every neighbour is REACHABLE.
+#[test]
+fn a_new_neighbour_is_looked_up_while_all_places_are_reachable() {
+    let mut link = Link::new();
+    link.meet_all(&[11, 12, 13, 14, 15, 16, 17, 18]);
+    link.meet(7000, 26);
+}
+
+/// Of REACHABLE neighbours the one confirmed longest ago goes, whatever its
+/// place.
+#[test]
+fn a_new_neighbour_takes_the_place_of_the_reachable_one_confirmed_longest_ago() {
+    let mut link = Link::new();
+    link.meet_all(&[11, 12, 13, 14, 15, 16, 17, 18]);
+    link.meet(7000, 19);
+    link.meet(9000, 20);
+    link.gave_up(12, &[13, 14, 15, 16, 17, 18, 19, 20]);
+}
+
+/// A STALE neighbour goes before a REACHABLE one.
+#[test]
+fn a_new_neighbour_takes_a_stale_place_before_a_reachable_one() {
+    let mut link = Link::new();
+    link.meet_all(&[11, 12, 13, 14, 15, 16, 17, 18]);
+    link.age();
+    // Seven are confirmed again, by the probe of the DELAY a send starts.
+    for host in [11, 12, 13, 15, 16, 17, 18] {
+        assert_eq!(link.send(host), [Sent::Datagram(host)]);
+    }
+    let mut probed = link.poll(65_000);
+    probed.sort_by_key(|sent| match sent {
+        Sent::Lookup(host) | Sent::Probe(host) | Sent::Datagram(host) => *host,
+    });
+    assert_eq!(probed, [11, 12, 13, 15, 16, 17, 18].map(Sent::Probe));
+    for host in [11, 12, 13, 15, 16, 17, 18] {
+        link.answer(host);
+    }
+    link.meet(65_100, 26);
+    link.gave_up(14, &[11, 12, 13, 15, 16, 17, 18, 26]);
+}
+
+/// Every neighbour is in DELAY. The one confirmed longest ago goes, not the
+/// one a datagram was sent to first.
+#[test]
+fn a_new_neighbour_is_looked_up_while_all_places_are_in_delay() {
+    let mut link = Link::new();
+    link.meet_all(&[14, 11, 12, 13, 15, 16, 17, 18]);
+    link.age();
+    for host in [18, 17, 16, 15, 14, 13, 12, 11] {
+        assert_eq!(link.send(host), [Sent::Datagram(host)]);
+        link.poll(link.now + 10);
+    }
+    link.meet(61_000, 26);
+    link.gave_up(14, &[11, 12, 13, 15, 16, 17, 18, 26]);
+}
+
+/// Every neighbour is in PROBE.
+#[test]
+fn a_new_neighbour_is_looked_up_while_all_places_are_in_probe() {
+    let mut link = Link::new();
+    link.meet_all(&[14, 11, 12, 13, 15, 16, 17, 18]);
+    link.age();
+    for host in [18, 17, 16, 15, 14, 13, 12, 11] {
+        assert_eq!(link.send(host), [Sent::Datagram(host)]);
+    }
+    let probed = link.poll(65_000);
+    assert_eq!(probed.len(), 8, "{probed:?}");
+    assert!(probed.iter().all(|sent| matches!(sent, Sent::Probe(_))));
+    assert_eq!(link.send(26), []);
+    // One solicitation a neighbour each RetransTimer: the new one takes over
+    // the time of the last to the place it took.
+    let mut later = link.poll(66_000);
+    later.retain(|sent| matches!(sent, Sent::Lookup(_)));
+    assert_eq!(later, [Sent::Lookup(26)]);
+}
+
+/// A lookup under way keeps its place while another neighbour can go.
+#[test]
+fn a_new_neighbour_does_not_end_the_lookup_of_another() {
+    let mut link = Link::new();
+    link.meet_all(&[11, 12, 13, 14, 15, 16, 17]);
+    link.poll(7000);
+    assert_eq!(link.send(18), [Sent::Lookup(18)]);
+    link.meet(7100, 26);
+    assert_eq!(link.answer(18), [Sent::Datagram(18)]);
+    link.gave_up(11, &[12, 13, 14, 15, 16, 17, 18, 26]);
+}
+
+/// Seven REACHABLE neighbours and two new ones, sent to in turn: neither
+/// lookup takes the place of the other, so both are found when they answer.
+#[test]
+fn two_new_neighbours_at_one_time_are_both_found() {
+    let mut link = Link::new();
+    link.meet_all(&[11, 12, 13, 14, 15, 16, 17]);
+    let (mut found, mut answers) = (Vec::new(), Vec::new());
+    for ms in (6000..=6100).step_by(10) {
+        let mut sent = link.poll(ms);
+        if ms % 100 == 0 {
+            for host in [20, 21] {
+                sent.extend(link.send(host));
+            }
+        }
+        // A lookup is answered 50 ms later.
+        answers.retain(|(at, host)| {
+            let due = *at == ms;
+            if due {
+                sent.extend(link.answer(*host));
+            }
+            !due
+        });
+        for one in sent {
+            match one {
+                Sent::Lookup(host) | Sent::Probe(host) => answers.push((ms + 50, host)),
+                Sent::Datagram(host) if !found.contains(&host) => found.push(host),
+                Sent::Datagram(_) => {}
+            }
+        }
+    }
+    found.sort_unstable();
+    assert_eq!(found, [20, 21]);
+}
+
+/// Eight lookups are under way. The ninth neighbour ends none of them (RFC
+/// 4861 section 7.2.2): it waits until one of the eight answers, and takes that
+/// place. Its first solicitation goes one `RetransTimer` after the last to the
+/// host that had the place.
+#[test]
+fn a_ninth_lookup_waits_for_the_first_answer() {
+    let mut link = Link::new();
+    for host in 11..=18 {
+        assert_eq!(link.send(host), [Sent::Lookup(host)]);
+    }
+    assert_eq!(link.send(19), []);
+    for host in 11..=18 {
+        assert_eq!(link.answer(host), [Sent::Datagram(host)]);
+    }
+    assert_eq!(link.poll(5990), []);
+    assert_eq!(link.poll(6000), [Sent::Lookup(19)]);
+    assert_eq!(link.answer(19), [Sent::Datagram(19)]);
 }

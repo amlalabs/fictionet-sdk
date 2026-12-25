@@ -5,6 +5,7 @@ import StackProofs.Effect.Iface.Addresses
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollPublicContextKept
 import StackProofs.Top.Glue.PollPublicAddressesHeld
+import StackProofs.Top.Glue.PollSetIpAddrsShown
 import StackProofs.Top.Accept.GivenAsked
 
 /-! # The interface shows the addresses the program gave
@@ -58,18 +59,18 @@ theorem _root_.StackGlue.Poll.PublicCall.addresses_after {before after : p.State
   | setIpAddrs cidrs answer next ran =>
     change ∀ v6, heldBy next.cx.addressing v6 = _
     rcases set_ip_addrs_made ran with
-      ⟨-, rfl, rfl⟩ | ⟨addrs, v4, n4, v6, n6, routing, mid, listed, split, -, -, configured, same⟩
+      ⟨-, rfl, rfl⟩ | ⟨addrs, v4, n4, v6, n6, routing, mid, listed, split, -, routed, taken, same⟩
     · exact fun _ => rfl
-    · obtain ⟨_, -, context⟩ := StackEffect.iface_configure_context configured
-      cases answer with
+    · cases answer with
       | false =>
+        obtain ⟨-, no, -⟩ | ⟨-, configured⟩ := taken
+        · cases no
+        obtain ⟨_, -, context⟩ := StackEffect.iface_configure_context configured
         obtain rfl : next = mid := same
         have kept' : next.cx = before.ifaceState.cx := context
         rw [kept']
         exact fun _ => rfl
       | true =>
-        obtain rfl : next = { mid with cx := { mid.cx with given_addrs := addrs } } := same
-        have made : mid.cx = { before.ifaceState.cx with addressing := { v4, n4, v6, n6, routing } } := context
         obtain ⟨four, six⟩ := split_takes split
         have taken : addrs.list = cidrs.val := by
           rcases Nat.lt_or_ge 8 cidrs.length with long | short
@@ -79,8 +80,8 @@ theorem _root_.StackGlue.Poll.PublicCall.addresses_after {before after : p.State
             cases Library.ok_inj (listed'.symm.trans listed)
             exact same
         intro family
-        show heldBy mid.cx.addressing family = askedOf cidrs.val family
-        rw [made]
+        show heldBy next.cx.addressing family = askedOf cidrs.val family
+        rw [(set_ip_addrs_shown ran listed split routed).1]
         cases family
         · simp only [heldBy, Bool.false_eq_true, ↓reduceIte]
           rw [four, taken]
@@ -90,7 +91,7 @@ theorem _root_.StackGlue.Poll.PublicCall.addresses_after {before after : p.State
           exact sixes_asked cidrs.val
   | setRoutes routes answer next ran =>
     change ∀ v6, heldBy next.cx.addressing v6 = heldBy before.ifaceState.cx.addressing v6
-    rcases StackEffect.iface_set_routes_made ran with ⟨-, rfl⟩ | ⟨-, _, _, _, _, _, routing, split, -, rfl⟩
+    rcases StackEffect.iface_set_routes_made ran with ⟨-, -, rfl⟩ | ⟨-, _, _, _, _, _, _, _, -, split, -, -, rfl⟩
     · exact fun _ => rfl
     · cases Library.ok_inj (held.asGiven.symm.trans split)
       exact fun _ => rfl

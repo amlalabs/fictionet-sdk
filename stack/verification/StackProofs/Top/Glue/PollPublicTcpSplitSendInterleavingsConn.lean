@@ -150,6 +150,11 @@ theorem start_keeping_keeps_send {row out : conn.Conn B E}
   repeat' split
   all_goals rfl
 
+theorem clearDeferredRow_keeps_send (row : conn.Conn B E) :
+    tcpSendView (clearDeferredRow row) = tcpSendView row := by
+  unfold clearDeferredRow
+  split <;> rfl
+
 theorem apply_setting_keeps_send {row out : conn.Conn B E}
     {setting : fictionet_interface_streams.tcp.TcpSetting}
     (run : conn.Conn.apply_setting iR iM eR eM row setting = ok out) : tcpSendView out = tcpSendView row := by
@@ -216,8 +221,9 @@ theorem apply_setting_keeps_send {row out : conn.Conn B E}
   case tos =>
     rename_i setting
     rw [conn.Conn.set_tos_eq] at setting
-    simp only [lift, bind_ok] at setting
-    exact (refresh_cold_mask_keeps_send setting).trans rfl
+    obtain ⟨_, refresh, cleared⟩ := Library.bind_ok_inv setting
+    obtain rfl := Library.ok_inj cleared
+    exact (clearDeferredRow_keeps_send _).trans ((refresh_cold_mask_keeps_send refresh).trans rfl)
   case timestamps =>
     rename_i setting
     cases (conn.Conn.set_timestamps_effect iR iM eR eM _ _ _).mp setting <;> rfl
@@ -267,10 +273,5 @@ theorem take_report_keeps_send {row out : conn.Conn B E} {report : Option conn.R
 
 theorem failedResolutionRow_keeps_send (row : conn.Conn B E) :
     tcpSendView (failedResolutionRow row) = tcpSendView row := rfl
-
-theorem clearDeferredRow_keeps_send (row : conn.Conn B E) :
-    tcpSendView (clearDeferredRow row) = tcpSendView row := by
-  unfold clearDeferredRow
-  split <;> rfl
 
 end StackGlue.Poll

@@ -56,6 +56,7 @@ structure nd.Neighbour6 where
   failed : Bool
   want_ns : nd.Solicit
   ns_spaced_from : When
+  confirmed : When
 
 /-- [fictionet_layer_link::ndwire::View]
     Source: 'layers/link/src/ndwire.rs'

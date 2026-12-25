@@ -101,6 +101,7 @@ private theorem redirected_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     (hr : ResCapInv s) (h : discovery.Link.redirected Mem s now target dst tlla = ok s') :
     ResCapInv s' := by
   unfold discovery.Link.redirected at h
+  rw [LinkLayerState.host_does] at h
   obtain ⟨bef, hbef, h⟩ := result_bind_eq_ok h
   obtain ⟨aft, haft, h⟩ := result_bind_eq_ok h
   have hred : ∀ en, aft = some en → en.reach = .Incomplete → ∃ b, bef = some b ∧ b.reach = .Incomplete := by
@@ -198,6 +199,16 @@ private theorem discovery_preserves_resCapInv {s s' : ArrayLink} {now : U64}
             rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
             exact redirected_preserves_resCapInv hr2 hs3
 
+private theorem forgotten_preserves_resCapInv {s s₁ : ArrayLink} {address : U32} (hr : ResCapInv s)
+    (forgotten : FailureForgotten s address s₁) : ResCapInv s₁ := by
+  have same : pendingArpCount s₁ = pendingArpCount s := by
+    unfold pendingArpCount
+    rw [forgotten.rows, List.countP_map]
+    rfl
+  unfold ResCapInv ResolutionCapacity at hr ⊢
+  rw [same, forgotten.rest]
+  exact hr
+
 private theorem learn_preserves_resCapInv {s s' : ArrayLink} {addr : U32}
     {link : Std.Array U8 6#usize} {now : U64} {ins : Insert} {ann : Announced} {b : Bool}
     (hr : ResCapInv s) (h : Link.learn Mem s addr link now ins ann = ok (b, s')) :
@@ -218,16 +229,16 @@ private theorem learn_preserves_resCapInv {s s' : ArrayLink} {addr : U32}
     obtain ⟨cap, nodup⟩ := hr
     exact ⟨cap.replace_arp hread (hback _) rfl (Nat.le_of_eq rfl), nodup⟩
   | refused _ _ _ _ _ => exact hr
-  | full _ _ _ _ _ _ _ _ => exact hr
-  | @added count at_ _ at1 used1 before rows rows' back s2 group len place held add _ kept taken room
+  | full _ _ _ _ _ forget _ _ => exact forgotten_preserves_resCapInv hr (.of_run forget)
+  | @added count at_ at1 used1 before rows back n put s₁ s2 group len place held add forget kept taken room
       nextUsed asMut write rem =>
     rw [mem_nb_mut, array_as_mut_eq] at asMut
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
-    obtain ⟨inside, hset⟩ := slice_update_ok_bounds s.neighbours at1 _ rows' write
+    obtain ⟨_, here, hset⟩ := slice_index_mut_ok_bounds s₁.neighbours at1 n put write
     have hrem := ((LinkEffect.remember_neighbour_effect Mem _ _ _).mp rem).frame
     rw [hrem]
-    obtain ⟨cap, nodup⟩ := hr
-    exact ⟨cap.replace_arp (List.getElem?_eq_getElem inside) hset rfl
+    obtain ⟨cap, nodup⟩ := forgotten_preserves_resCapInv hr (.of_run forget)
+    exact ⟨cap.replace_arp here (hset _) rfl
       (by simp [isPendingArp, LinkEffect.learnedRow]), nodup⟩
 
 private theorem arp_preserves_resCapInv {s s' : ArrayLink} {now : U64} {p : Slice U8}

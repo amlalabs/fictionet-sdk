@@ -384,31 +384,6 @@ private theorem step_failure_requests {c : _root_.Link.Calls.Config}
   | bareIpIn _ _ | bareIpOut _ => obtain ⟨_, rfl, _⟩ := step; exact prior
 termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
 
-/-- A recorded IPv4 failure has an unanswered request in the same reached RFC run. -/
-theorem linkConfigRuns_failure_request {c : _root_.Link.Calls.Config}
-    {events : List LinkConfigEv} {cs : LinkConfigState}
-    (run : Machines.Rfc.Runs (· = linkConfigInit c) (LinkConfigStep c) events cs)
-    {address : _root_.Link.Bytes} {expiry : Nat} (held : (address, expiry) ∈ cs.state.failed4) :
-    ∃ t, (address, t) ∈ cs.state.arp.unanswered := by
-  have reached : FailureRequests cs.state := by
-    clear held
-    induction run with
-    | nil start =>
-      subst start
-      exact fun _ _ no => nomatch no
-    | @snoc _ before after ev _ step prior =>
-      cases ev with
-      | normal _ | directAddress4 _ | directRequest6 _ _ _ _ => exact step_failure_requests prior step.1
-      | directSetAddress _ => rw [step]; exact prior
-      | directSetIpv4Broadcasts addresses =>
-        rw [step]
-        exact filter_failure_requests prior
-          (fun address => !isIpv4BroadcastBool (withBroadcasts c addresses).station address)
-      | directLearn4 address _ _ =>
-        rw [step.2]
-        exact filter_failure_requests prior (fun sender => decide (sender ≠ bytes4 address))
-  exact reached address expiry held
-
 /-- At the returned native link, each entry of the same recorded ARP table has a live row. -/
 def LinkArpTableHeld (c : _root_.Link.Calls.Config) (s : ArrayLink)
     (events : List LinkConfigEv) : Prop :=

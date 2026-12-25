@@ -16,9 +16,9 @@ namespace NetTopCore
 
 /-- The native initialization calls that supply the stack used by `Interface::new`. -/
 def netStackNew (R MB : Usize) (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize)
-    (mtu : Usize) (loopback : Bool) (sources : fictionet_layer_link.Sources) :
+    (mtu : Usize) (loopback : Bool) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) :
     Result (Option (Stack R MB)) := do
-  let created ← Stack.new R MB medium address mtu sources 0#u64
+  let created ← Stack.new R MB medium address mtu sources ipv4Ids 0#u64
   match created with
   | none => ok none
   | some initialized =>
@@ -27,9 +27,9 @@ def netStackNew (R MB : Usize) (medium : fictionet_layer_link.Medium) (address :
 
 /-- The facade constructor keeps both successful native initialization calls. -/
 theorem netStackNew_some {R MB mtu : Usize} {medium : fictionet_layer_link.Medium}
-    {address : Std.Array U8 6#usize} {loopback : Bool} {sources : fictionet_layer_link.Sources}
-    {st : Stack R MB} (run : netStackNew R MB medium address mtu loopback sources = ok (some st)) :
-    ∃ initialized, Stack.new R MB medium address mtu sources 0#u64 = ok (some initialized) ∧
+    {address : Std.Array U8 6#usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
+    {st : Stack R MB} (run : netStackNew R MB medium address mtu loopback sources ipv4Ids = ok (some st)) :
+    ∃ initialized, Stack.new R MB medium address mtu sources ipv4Ids 0#u64 = ok (some initialized) ∧
       Stack.set_loopback initialized loopback = ok st := by
   unfold netStackNew at run
   obtain ⟨created, hcreated, run⟩ := Library.bind_ok_inv run
@@ -43,9 +43,9 @@ theorem netStackNew_some {R MB mtu : Usize} {medium : fictionet_layer_link.Mediu
 
 /-- The facade constructor modifies only the initial IP loopback configuration. -/
 theorem netStackNew_loopback {R MB mtu : Usize} {medium : fictionet_layer_link.Medium}
-    {address : Std.Array U8 6#usize} {loopback : Bool} {sources : fictionet_layer_link.Sources}
-    {st : Stack R MB} (run : netStackNew R MB medium address mtu loopback sources = ok (some st)) :
-    ∃ initialized, Stack.new R MB medium address mtu sources 0#u64 = ok (some initialized) ∧
+    {address : Std.Array U8 6#usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
+    {st : Stack R MB} (run : netStackNew R MB medium address mtu loopback sources ipv4Ids = ok (some st)) :
+    ∃ initialized, Stack.new R MB medium address mtu sources ipv4Ids 0#u64 = ok (some initialized) ∧
       st = { initialized with ip := IpLayerBuild.withLoopback initialized.ip loopback } := by
   obtain ⟨initialized, created, applied⟩ := netStackNew_some run
   rw [StackEffect.set_loopback_eq] at applied

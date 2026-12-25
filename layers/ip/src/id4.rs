@@ -1,10 +1,32 @@
-//! Identifications for non-atomic IPv4 datagrams, scoped to each source,
-//! destination and protocol (RFC 6864 section 4.1).
+//! Identifications for non-atomic IPv4 datagrams, as Linux chooses them
+//! (`__ip_select_ident`): a keyed hash of the source, destination and
+//! protocol picks one of [`BUCKETS`] counters, and the datagram takes the
+//! counter's next value. Nothing waits for an Identification.
+//!
+//! RFC 6864 section 4.3: "Sources emitting non-atomic datagrams MUST NOT
+//! repeat IPv4 ID values within one MDL for a given source
+//! address/destination address/protocol tuple." A counter steps by one for
+//! each datagram while an Identification it gave may still be alive, so a
+//! tuple's Identification repeats within one lifetime only after 65,536
+//! datagrams drew from its counter. Linux also adds a random step after
+//! each pause, below the pause's length in clock ticks; at 1,000 ticks a
+//! second these steps alone can take a counter round within one lifetime.
+//! Here a counter starts at a keyed random value only once every
+//! Identification it gave has outlived its lifetime. Section 5.2's "MUST
+//! rate-limit their output" is not met: past 65,536 datagrams in one
+//! lifetime the counter wraps, as in Linux, and the datagram goes at once.
 
-const SLOTS: usize = 64;
-const IDS: u32 = 65_536;
+use fictionet_core::endpoints::{ipv4_id_bucket, ipv4_id_start};
 
-/// The IPv4 fields that scope identification uniqueness.
+/// How many counters.
+///
+/// Linux sizes its table by memory, at least 2048
+/// (`ip_idents_mask` + 1); here it is fixed at 64, 640 octets, so the
+/// stack held by value fits a debug build's default thread stack. Fewer
+/// counters only make unrelated tuples share one more often.
+pub const BUCKETS: usize = 64;
+
+/// The IPv4 fields that pick a counter.
 #[derive(Clone, Copy)]
 pub struct Tuple {
     pub(crate) source: u32,
@@ -12,129 +34,48 @@ pub struct Tuple {
     pub(crate) protocol: u8,
 }
 
-impl Tuple {
-    const fn matches(self, other: Self) -> bool {
-        (self.source == other.source)
-            & (self.destination == other.destination)
-            & (self.protocol == other.protocol)
-    }
-
-    const fn bucket(self) -> usize {
-        ((self.source ^ self.destination ^ self.protocol as u32) as usize) % SLOTS
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Entry {
-    last_at: u64,
-    hold_for: u64,
-    tuple: Tuple,
-    issued: u32,
-}
-
-impl Entry {
-    const fn deadline(self) -> u64 {
-        self.last_at.saturating_add(self.hold_for)
-    }
-}
-
-const EMPTY: Entry = Entry {
-    last_at: 0,
-    hold_for: 0,
-    tuple: Tuple {
-        source: 0,
-        destination: 0,
-        protocol: 0,
-    },
-    issued: 0,
-};
-
-/// Bounded storage for the identification sequences of active tuples.
+/// The counters, in memory fixed at setup.
 #[derive(Clone)]
 pub struct Identifications {
-    entries: [Entry; SLOTS],
+    /// The folded secret key of the hash (`Ipv4IdKey`).
+    key: (u64, u64),
+    /// Each counter's next Identification.
+    next: [u16; BUCKETS],
+    /// The time from which every Identification a counter gave has
+    /// outlived its lifetime; zero for a counter never used.
+    until: [u64; BUCKETS],
 }
 
 impl Identifications {
-    pub(crate) const fn new() -> Self {
+    /// The counters of the folded `key`, none used.
+    pub(crate) const fn new(key: (u64, u64)) -> Self {
         Self {
-            entries: [EMPTY; SLOTS],
+            key,
+            next: [0; BUCKETS],
+            until: [0; BUCKETS],
         }
     }
 
-    /// An available slot or the first time one can become available. Search
-    /// for the matching tuple before recycling an idle slot, so a live tuple
-    /// always has a single sequence, even when several keys hash together.
-    const fn slot(&self, tuple: Tuple, now: u64) -> Result<usize, u64> {
-        let start = tuple.bucket();
-        let mut probe = 0;
-        let mut available = SLOTS;
-        let mut wake = u64::MAX;
-        while probe < SLOTS {
-            let at = (start + probe) % SLOTS;
-            let entry = self.entries[at];
-            let deadline = entry.deadline();
-            if entry.issued != 0 && entry.tuple.matches(tuple) {
-                return if entry.issued < IDS || now >= deadline {
-                    Ok(at)
-                } else {
-                    Err(deadline)
-                };
-            }
-            if (entry.issued == 0 || now >= deadline) && available == SLOTS {
-                available = at;
-            }
-            if deadline < wake {
-                wake = deadline;
-            }
-            probe += 1;
-        }
-        if available == SLOTS {
-            Err(wake)
+    /// The counter `tuple` draws from.
+    const fn bucket(&self, tuple: Tuple) -> usize {
+        (ipv4_id_bucket(self.key, tuple.source, tuple.destination, tuple.protocol) as usize)
+            % BUCKETS
+    }
+
+    /// The Identification of a non-atomic datagram of `tuple` sent at `now`,
+    /// alive for `lifetime` milliseconds.
+    pub(crate) const fn take(&mut self, tuple: Tuple, now: u64, lifetime: u64) -> u16 {
+        let at = self.bucket(tuple);
+        let id = if now >= self.until[at] {
+            ipv4_id_start(self.key, at as u32, now)
         } else {
-            Ok(available)
-        }
-    }
-
-    /// The time to retry when this tuple cannot send yet.
-    pub(crate) const fn wait(&self, tuple: Tuple, now: u64) -> Option<u64> {
-        match self.slot(tuple, now) {
-            Ok(_) => None,
-            Err(deadline) => Some(deadline),
-        }
-    }
-
-    /// Draw an ID from the tuple's current sequence. A new sequence starts
-    /// only after the last datagram of the old one has aged out.
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "the on-wire ID is the low sixteen bits, with zero the last ID of a full sequence"
-    )]
-    pub(crate) const fn take(&mut self, tuple: Tuple, now: u64, lifetime: u64) -> Option<u16> {
-        let Ok(at) = self.slot(tuple, now) else {
-            return None;
+            self.next[at]
         };
-        let prior = self.entries[at];
-        let remaining = prior.deadline().saturating_sub(now);
-        let (issued, hold_for) =
-            if prior.issued != 0 && prior.tuple.matches(tuple) && remaining != 0 {
-                // Keep the older IDs until their original deadline. The new
-                // lifetime applies to this issuance, even after reconfiguration.
-                let hold_for = if lifetime > remaining {
-                    lifetime
-                } else {
-                    remaining
-                };
-                (prior.issued + 1, hold_for)
-            } else {
-                (1, lifetime)
-            };
-        self.entries[at] = Entry {
-            last_at: now,
-            hold_for,
-            tuple,
-            issued,
-        };
-        Some(issued as u16)
+        self.next[at] = id.wrapping_add(1);
+        let end = now.saturating_add(lifetime);
+        if end > self.until[at] {
+            self.until[at] = end;
+        }
+        id
     }
 }

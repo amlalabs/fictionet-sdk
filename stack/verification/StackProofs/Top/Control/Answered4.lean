@@ -41,16 +41,18 @@ private theorem step_answer {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e
     more = answer4 ev := by
   have ordinary : ¬ ev.Reconfig := by
     cases ev <;> first | exact absurd rfl answers | simp [Whole.Ev.Reconfig]
+  have silent : ev.readsIds4 = false := by cases ev <;> first | exact absurd rfl answers | rfl
   cases e with
   | evolved e =>
     obtain ⟨moved, -⟩ := step
     cases e with
     | normal => cases is_; obtain ⟨⟨_, _, host, rfl⟩, -⟩ := moved
-                exact wholeStep_answer answers ((Whole.hostStep_iff ordinary).1 host) added
-    | routed => cases is_; obtain ⟨_, _, _, _, _, _, whole, rfl⟩ := moved; exact wholeStep_answer answers whole added
+                exact wholeStep_answer answers ((Whole.hostStep_iff ordinary).1 (host.silentHost silent)) added
+    | routed => cases is_; obtain ⟨_, _, _, _, _, _, whole, rfl⟩ := moved
+                exact wholeStep_answer answers (whole.silentStep ordinary silent) added
     | taken =>
       cases is_; obtain ⟨_, _, _, _, _, _, _, taken, rfl⟩ := moved
-      refine wholeStep_answer answers (takenStep_plain ?_ taken) added
+      refine wholeStep_answer answers ((taken.plain ?_).silentStep ordinary silent) added
       cases ev <;> first | exact absurd rfl answers | rfl
     | routedWrap4 =>
       cases is_; obtain ⟨_, _, _, _, _, _, _, same, _⟩ := moved

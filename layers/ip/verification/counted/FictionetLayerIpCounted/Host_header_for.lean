@@ -100,8 +100,7 @@ def Host.header_for
                   let a ← fictionet_core.Counted.addresses.Address.v4 nh
                   _root_.Counted.C.pure (some a)
               Host.header4 memoryMemoryInst { self1 with last4 := p }
-                { send with hop_limit := o, options := () } source destination
-                hop1
+                { send with hop_limit := o, options := () } destination hop1
           else
             _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
               fictionet_interface_datagrams.SendRefusal.Arguments)
@@ -146,8 +145,7 @@ def Host.header_for
                   let a ← fictionet_core.Counted.addresses.Address.v4 nh
                   _root_.Counted.C.pure (some a)
               Host.header4 memoryMemoryInst { self1 with last4 := p }
-                { send with hop_limit := o, options := () } source destination
-                hop1
+                { send with hop_limit := o, options := () } destination hop1
           else
             let b1 ← v4.Host.any_ip_ours4 memoryMemoryInst self1 source
             if b1

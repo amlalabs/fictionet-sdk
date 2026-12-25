@@ -102,7 +102,8 @@ theorem PhaseSteps.clocked {s : p.State} {before : Bool} {steps : Steps}
     (made : PhaseSteps p isIp udpEmpty tcpIdle now s before steps) (ready : LowerStackReady s.ifaceState.stack) :
     IpCallsAt s.ifaceState.stack.last_now (ipCallsOf steps) := by
   cases made with
-  | full _ made => exact made.clocked ready
+  | full drained made _ =>
+    exact .steps (made.clocked ready) (.step (.cons (lower_drain_keeps_ready drained ready).2 (.none _)) .noSteps)
   | @ready stack _ _ _ _ drained made then_ =>
     obtain ⟨ready', same⟩ := lower_drain_keeps_ready drained ready
     have rounds := then_.clocked (s := ⟨{ s.ifaceState with stack }, _, s.sockets⟩) ready'

@@ -103,7 +103,7 @@ theorem startSettings_device (start : PublicNetStart p state) {m : PublicModel p
         gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8
         mtu := (startSettings start m tcpPlaces udpPlaces).ip.mtu
         path_mtu_expiry_ms := (startSettings start m tcpPlaces udpPlaces).ip.path_mtu_expiry_ms
-        reassembly_timeout_ms := 60000#u64, any_ip := false, loopback := caps.loopback }) ∧
+        reassembly_timeout_ms := 60000#u64, any_ip := false, loopback := caps.loopback, ipv4_id_key := start.ipv4Ids.seed }) ∧
       (startSettings start m tcpPlaces udpPlaces).ip.path_mtu_expiry_ms = (600000#u64, 600000#u64) := by
   obtain ⟨caps, mac, _, arenas, capable, linked, _, _⟩ := initial.linkCfg
   have medium := link_picks_medium caps start.address m.base.medium ⟨_, _, linked⟩
@@ -120,7 +120,7 @@ theorem startSettings_device (start : PublicNetStart p state) {m : PublicModel p
     unfold usedMtu StackGlue.Poll.deviceMtu
     generalize caps.medium = cm
     cases cm <;> cases start.address <;> rfl
-  · have held : (startSettings start m tcpPlaces udpPlaces).ip = initStackIpConfig mtu caps.loopback := ip
+  · have held : (startSettings start m tcpPlaces udpPlaces).ip = initStackIpConfig mtu caps.loopback start.ipv4Ids.seed := ip
     rw [held]
     rfl
   · change m.base.ipCfg.path_mtu_expiry_ms = _
@@ -147,8 +147,8 @@ theorem link_as_made (start : PublicNetStart p state) {m : PublicModel p} (initi
       15000 ≤ drawnReachableTime start m.base.medium m.base.mtu ∧
       drawnReachableTime start m.base.medium m.base.mtu ≤ 45000 ∧
       (m.base.medium = .Ethernet → start.address = some (givenAddress start m.base.medium)) := by
-  have facts := iface_new_initial_facts p.driver start.address start.linkSources start.ports start.device state.dev
-    start.now start.fresh start.ifaceNew
+  have facts := iface_new_initial_facts p.driver start.address start.linkSources start.ports start.ipv4Ids
+    start.device state.dev start.now start.fresh start.ifaceNew
   obtain ⟨caps, medium, mac, _, arenas, link, _, _, _, capable, ⟨_, linked⟩, arrays, new, _⟩ := facts.readback
   obtain ⟨caps', mac', _, arenas', capable', linked', arrays', cfg⟩ := initial.linkCfg
   cases Library.ok_inj (capable.symm.trans capable')

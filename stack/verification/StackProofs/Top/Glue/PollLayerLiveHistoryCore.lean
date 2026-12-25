@@ -159,7 +159,7 @@ theorem link_exists_cfg_now_eq_latest
   · exact ⟨c, link_now_eq_latest_of_linkRelShape (Or.inr (Or.inr rfl)) live⟩
 
 /-- Extract `IpLayerSend.IpInv`, `GatewayOf`, `s.host.config.mtu = ipCfg.mtu`,
-and `s.host.now.val = (Whole.whole H ipChoices).latest l` from `IpRelHosts`. -/
+and `s.host.now.val = (Whole.wholeAnyIds4 H ipChoices).latest l` from `IpRelHosts`. -/
 theorem ipInv_of_ipRelHosts
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -173,7 +173,7 @@ theorem ipInv_of_ipRelHosts
       IpLayerSend.IpInv mem c e4 e6 g4 g6 s q ∧
       s.host.config.mtu = ipCfg.mtu ∧
       s.host.now.val =
-        (FictionetSpec.Ip.Host.Whole.whole H RfcFormIpReading.ipHostChoices).latest l := by
+        (FictionetSpec.Ip.Host.Whole.wholeAnyIds4 H RfcFormIpReading.ipHostChoices).latest l := by
   obtain ⟨c, e6, hGw, q, hAt⟩ := live
   have hMtu : s.host.config.mtu = ipCfg.mtu := by
     rw [hAt.inv.cfgEq, hGw]
@@ -315,8 +315,7 @@ theorem ip_prepare_keeps_clock_le
     {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
     {bound : Nat} {back backUp sized sizedDown allowWait arrEv}
-    (hm₂ : MeetsRfc (ipTakes R MB) ipApi
-      (FictionetSpec.Ip.Host.Whole.whole H RfcFormIpReading.ipHostChoices)
+    (hm₂ : MeetsRfc (ipTakes R MB) ipApi (IpLayerTop.ipRfcIds4 ipCfg H)
       RfcFormIpReading.ipReading bound back backUp
       (IpLayerTop.IpRelHosts (ipMem R MB) H ipCfg e4 g4 g6 ct)
       sized sizedDown allowWait arrEv)
@@ -329,12 +328,12 @@ theorem ip_prepare_keeps_clock_le
       s'.host.now.val ≤ tick.val := by
   obtain ⟨-, -, -, -, -, -, hNow⟩ := ipInv_of_ipRelHosts live
   have hLat :
-      (FictionetSpec.Ip.Host.Whole.whole H RfcFormIpReading.ipHostChoices).latest l ≤ tick.val := by
-    rw [← hNow]; exact hClock
+      (IpLayerTop.ipRfcIds4 ipCfg H).latest l ≤ tick.val :=
+    (IpLayerTop.ipRfcIds4_latest l).trans_le (hNow.symm.trans_le hClock)
   obtain ⟨es, hRel', hLat'⟩ :=
     meetsRfc_prepare_latest_le hm₂ live prep hLat (Nat.min_le_left _ _)
   obtain ⟨-, -, -, -, -, -, hNow'⟩ := ipInv_of_ipRelHosts hRel'
-  exact ⟨es, hRel', by rw [hNow']; exact hLat'⟩
+  exact ⟨es, hRel', hNow'.trans_le ((IpLayerTop.ipRfcIds4_latest _).symm.trans_le hLat')⟩
 
 /-- Assemble `StackDriven.Own` on a native `EgressPoint` from its explicitly
 separated sources: scheduler-local `link_due`, scheduler-local clock bounds,

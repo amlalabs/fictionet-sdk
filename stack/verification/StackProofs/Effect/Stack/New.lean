@@ -1,5 +1,6 @@
 import FictionetStack.Groups.IpArena
 import FictionetLayerIp.Groups.routes_ROUTES
+import CoreProofs.Effect.Entropy.Ipv4IdKeyIntoKey
 import StackProofs.Lemmas.EffectSupport
 import IpLayer.Effect.New
 import IpLayer.Lemmas.LimitsValid
@@ -35,16 +36,21 @@ def stackIpArenas (R MB : Usize) : StackIpArenas R MB :=
     path_mtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
     path_mtu6 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6 }
 
+/-- The settings `ip_layer` gives IP: `Config::new`, with the key of the IPv4 Identifications. -/
+def keyedIpConfig (mtu : Usize) (ipv4Key : Std.Array U8 32#usize) : Result fictionet_layer_ip.Config := do
+  let config ← fictionet_layer_ip.Config.new mtu
+  ok { config with ipv4_id_key := ipv4Key }
+
 /-- A successful IP constructor uses the limits computed from its configured arenas. -/
-theorem ip_layer_some_limits {R MB mtu : Usize} {ip : StackIp R MB}
-    (run : ip_layer R MB mtu = ok (some ip)) :
+theorem ip_layer_some_limits {R MB mtu : Usize} {ipv4Key : Std.Array U8 32#usize} {ip : StackIp R MB}
+    (run : ip_layer R MB mtu ipv4Key = ok (some ip)) :
     ∃ message data limits config,
       MB / fictionet_layer_ip.icmp.QUEUE = ok message ∧
       fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS = ok data ∧
       fictionet_layer_ip.memory.Limits.new message data = ok limits ∧
       fictionet_layer_ip.memory.reassembles limits mtu = ok true ∧
       ¬ limits.message_bytes < mtu ∧
-      fictionet_layer_ip.Config.new mtu = ok config ∧
+      keyedIpConfig mtu ipv4Key = ok config ∧
       fictionet_layer_ip.Ip.new (stackMem R MB) config limits (stackIpArenas R MB) = ok (some ip) := by
   unfold ip_layer at run
   rw [StackDifftest.do_eq_ok_iff] at run
@@ -55,12 +61,16 @@ theorem ip_layer_some_limits {R MB mtu : Usize} {ip : StackIp R MB}
   obtain ⟨limits, hlimits, run⟩ := run
   simp only at run
   rw [StackDifftest.do_eq_ok_iff] at run
-  obtain ⟨config, hconfig, run⟩ := run
+  obtain ⟨plain, hplain, run⟩ := run
+  let config : fictionet_layer_ip.Config := { plain with ipv4_id_key := ipv4Key }
+  have hconfig : keyedIpConfig mtu ipv4Key = ok config := by
+    unfold keyedIpConfig
+    rw [hplain, Std.bind_ok]
   have hnew : fictionet_layer_ip.Ip.new (stackMem R MB) config limits (stackIpArenas R MB) =
-      ok (some ip) := by simpa [stackIpArenas, stackMem] using run
+      ok (some ip) := by simpa [stackIpArenas, stackMem, config] using run
   have hmtu : config.mtu = mtu := by
-    unfold fictionet_layer_ip.Config.new at hconfig
-    obtain rfl := Result.ok_injective hconfig
+    unfold fictionet_layer_ip.Config.new at hplain
+    obtain rfl := Result.ok_injective hplain
     rfl
   cases IpEffect.ip_new_to_run _ _ _ _ _ hnew with
   | created valid =>
@@ -73,9 +83,9 @@ theorem ip_layer_some_limits {R MB mtu : Usize} {ip : StackIp R MB}
 theorem new_eq
   (R MB : Usize)
   (medium : fictionet_layer_link.Medium) (address : Array Std.U8 6#usize)
-  (mtu : Std.Usize) (sources : fictionet_layer_link.Sources)
+  (mtu : Std.Usize) (sources : fictionet_layer_link.Sources) (ipv4_ids : fictionet_core.entropy.Ipv4IdKey)
   (initial_now_ms : Std.U64) :
-    Stack.new R MB medium address mtu sources initial_now_ms = (
+    Stack.new R MB medium address mtu sources ipv4_ids initial_now_ms = (
   do
     let i ← fictionet_layer_link.MAX_DEVICE_MTU
     let i1 ← lift (UScalar.cast .Usize i)
@@ -87,7 +97,7 @@ theorem new_eq
       match o with
       | none => ok none
       | some link =>
-        let o1 ← ip_layer R MB mtu
+        let o1 ← ip_layer R MB mtu ipv4_ids.seed
         match o1 with
         | none => ok none
         | some ip =>
@@ -113,6 +123,8 @@ theorem new_eq
                 turn := fictionet_core.layer.Turn.First
               } a1 0#usize a2 0#usize fictionet_layer_ip.given.Routing.NONE
           ok (some stack)) := by
+  unfold Stack.new
+  simp only [CoreEffect.Entropy.ipv4_id_key_into_key_eq, Std.bind_ok]
   rfl
 
 end StackEffect

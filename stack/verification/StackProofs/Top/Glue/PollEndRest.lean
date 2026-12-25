@@ -16,25 +16,6 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty tcpIdle : Bool}
 
-/-- A step that had nothing to send only prepared. -/
-theorem lower_step_nothing_prepared {R MB : Usize} {D : Type} {driver : device.Device D} {s next : Stack R MB}
-    {dev dev' : D} (run : iface.egress.InterfaceOf.lower_step driver s now dev = ok (.Nothing, next, dev')) :
-    tx.Stack.prepare_lower s = ok (none, next) := by
-  unfold iface.egress.InterfaceOf.lower_step at run
-  obtain ⟨⟨plan, _⟩, prepared, run⟩ := Library.bind_ok_inv run
-  cases plan with
-  | none => cases Library.ok_inj run; exact prepared
-  | some =>
-    unfold iface.egress.InterfaceOf.lower_send at run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨buffer, _⟩, _, run⟩ := Library.bind_ok_inv run
-    cases buffer with
-    | none => cases Library.ok_inj run
-    | some =>
-      obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run
-
 /-- What a layer's proof gives for `EgressLoopAnswered.rests`. -/
 structure RestKept (p : PublicProfile) (isIp : Bool) (now : time.Instant) (Rest : Stack p.R p.MB → Prop) : Prop where
   lower : ∀ {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : Stack p.R p.MB},
@@ -145,6 +126,7 @@ private theorem loop_rests :
   pullTurn := fun rests _ => rests
   quiet := fun _ _ => trivial
   turn := fun _ rests _ run _ => ⟨trivial, fun sent => turn_rests kept rests (.inl sent) run⟩
+  expire := fun _ _ => trivial
 
 /-- **Where a loop ends in which no step answered Full**, `Rest` holds, and the layers below have nothing to do now. -/
 theorem EgressLoopAnswered.rests {start out : p.State} {before changed noFull : Bool}

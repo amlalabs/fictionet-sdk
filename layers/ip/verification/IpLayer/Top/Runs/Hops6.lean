@@ -173,20 +173,21 @@ theorem Hops6.step (hops : Hops6 st) (step : IpNativeRoutedStep c₀ st e st')
       exact ⟨hops.router, routes, redirected_six moved hops routes hops.owed⟩
   | evolved ev =>
     replace step := step.1
+    have emptied : Hops6 { st with q := { st.q with sent4 := [] } } := { hops with }
     cases ev with
     | normal ev =>
-      obtain ⟨⟨quiet, _, host, rfl⟩, same⟩ := step
+      obtain ⟨⟨quiet, _, ⟨⟨_, host, rfl⟩, -⟩, rfl⟩, same⟩ := step
       by_cases settings : ev.Reconfig
-      · exact hops.reported host same settings quiet
-      · exact hops.taken (takenStep_self.2 ((hostStep_iff settings).1 host)) hops.gateways (routed _ _ rfl)
+      · exact { emptied.reported host same settings quiet with }
+      · exact { emptied.taken (takenStep_self.2 ((hostStep_iff settings).1 host)) hops.gateways (routed _ _ rfl) with }
     | routed =>
-      obtain ⟨_, _, _, _, _, _, whole, rfl⟩ := step
-      exact hops.taken (takenStep_self.2 whole) (hops.gateways.static _ _) (routed _ _ rfl)
+      obtain ⟨_, _, _, _, _, _, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩ := step
+      exact { emptied.taken (takenStep_self.2 whole) (hops.gateways.static _ _) (routed _ _ rfl) with }
     | taken _ _ _ sg4 sg6 =>
-      obtain ⟨_, _, _, _, _, _, _, taken, rfl⟩ := step
-      exact hops.taken taken (hops.gateways.static sg4 sg6) (routed _ _ rfl)
+      obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, taken, rfl⟩, -⟩, rfl⟩ := step
+      exact { emptied.taken taken (hops.gateways.static sg4 sg6) (routed _ _ rfl) with }
     | routedWrap4 =>
-      obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩, rfl⟩ := step
       obtain ⟨-, _, -, -, -, -, rfl⟩ := whole
       exact { hops with }
     | routedWrap6 =>

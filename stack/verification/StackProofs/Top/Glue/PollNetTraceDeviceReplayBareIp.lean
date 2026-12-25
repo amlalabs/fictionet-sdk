@@ -140,7 +140,7 @@ variable {p : PublicProfile}
 /-- The octets of the frames written, of a Link history. -/
 private def writtenOf : LinkDeviceFrame → Option (List U8)
   | .transmitted octets => some octets
-  | .received _ => none
+  | .received _ | .refused => none
 
 /-- A bare IP relation is one of a configuration that says so. -/
 private theorem bare_of_reached {state : p.State} {m : PublicModel p} (at_ : PublicReached p state m)

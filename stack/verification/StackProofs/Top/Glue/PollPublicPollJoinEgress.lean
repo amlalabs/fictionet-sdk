@@ -110,6 +110,21 @@ private theorem retry_pull_sent {start : p.State} {set : p.Sockets} (run : pullA
   · exact .quiet (PublicPollMade.tells (.still at_ here) fun _ => trivial)
   · exact pulled_sent laws pulled at_ here
 
+private theorem expire_sent {start : p.State} {ip : StackEffect.StackIp p.R p.MB}
+    (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) start.ifaceState.stack.ip
+      start.ifaceState.stack.last_now = ok ip) {m : PublicModel p}
+    (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
+    PublicSent p now start (start.withIp ip) m
+      (· = [⟨.expire, [⟨.expire, start.ifaceState.stack.last_now, start.ifaceState.stack.ip, ip⟩]⟩])
+      (PublicInLoop p isIp (start.withIp ip)) := by
+  refine .quiet (PublicPollRan.still_ at_ ((laws.expire ended m at_).weaken (fun _ h => h)
+    fun _ base _ sent => ⟨here.keep rfl base, sent⟩) (by rw [ipCallsOf_one]; exact .one (.expire ended)) ?_ rfl
+    fun _ _ h => ⟨h.synced, h.medium⟩)
+  intro call listed
+  rw [ipCallsOf_one] at listed
+  obtain rfl := List.mem_singleton.mp listed
+  exact IpOp.plain.idle trivial
+
 /-- One native round, with its list. It starts ready for a turn, and is ready again when it goes on. What was
 heard in it is told by the marks or by its bit. -/
 private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdvance p.State}
@@ -257,8 +272,9 @@ private theorem phase_sent {start out : p.State} {before changed resume : Bool}
     PublicSent (told := SocketsMarked out.sockets ∨ changed = true) p now start out m
       (PhaseSteps p isIp udpEmpty tcpIdle now start before) (PublicInLoop p isIp out) := by
   cases run with
-  | full drain =>
-    exact ((lower_drain_sent laws (s := start.ifaceState) drain at_ here).map fun _ h => .full drain h).tells .inl
+  | full drain ended =>
+    exact ((lower_drain_sent laws (s := start.ifaceState) drain at_ here).then
+      (fun _ _ at_ here => expire_sent laws ended at_ here) fun _ _ a b => b ▸ .full drain a ended).tells .inl
   | ready drain turns =>
     exact (lower_drain_ready laws drain at_ here).then (fun _ _ at_ turn => rounds_sent laws turns at_ turn)
       fun _ _ a b => .ready drain a b

@@ -85,7 +85,7 @@ run of the generated `accept` and a closing `InterfaceOf.poll` into
 `AdmittedClosedEmptySixFitOutcome`, while preserving `(local, options)`. -/
 theorem closed_full_range_net_listener_accept_branch_native_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now timestamp : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -106,7 +106,7 @@ theorem closed_full_range_net_listener_accept_branch_native_tx
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new TcpMem tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey TcpMem tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -138,7 +138,7 @@ echo → release → same-slot reuse headline (native-TX driver, zero protocol
 premises). -/
 theorem closed_full_range_net_listener_echo_release_reuse_native_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -156,7 +156,7 @@ theorem closed_full_range_net_listener_echo_release_reuse_native_tx
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new TcpMem tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey TcpMem tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -185,7 +185,7 @@ echo → release → same-slot reuse headline (exact-TX driver: `LoopbackStorage
 or `FixedLoopbackStorageSpec`). -/
 theorem closed_full_range_net_listener_echo_release_reuse_exact_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -204,7 +204,7 @@ theorem closed_full_range_net_listener_echo_release_reuse_exact_tx
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
     (exactTx : ∀ t, ExactTxGrant driver t)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new TcpMem tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey TcpMem tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -233,7 +233,7 @@ echo → release → same-slot reuse headline (native-TX driver, allowing live U
 rows `out.sockets.udp.count > 0` via `AdmittedClosedMixedOutcome`). -/
 theorem closed_full_range_net_listener_mixed_echo_release_reuse_native_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -251,7 +251,7 @@ theorem closed_full_range_net_listener_mixed_echo_release_reuse_native_tx
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new TcpMem tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey TcpMem tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -292,12 +292,12 @@ local notation "MB0" => (6000#usize)
 constructor premises and zero protocol premises. -/
 theorem standard_owned_constructed_net_listener_echo_release_reuse_eth_v6
     (driver : device.Device D) (dev : D) (loopback : Bool) (mac : Std.Array U8 6#usize)
-    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (now : time.Instant) (id : U32) (tcpKey udpKey : Std.Array U8 32#usize)
     (capabilities : driver.capabilities dev = ok ⟨.Ethernet, 1514#usize, loopback⟩)
     (valid : LinkEffect.isInvalidEthAddress .Ethernet mac = false) :
     ∃ (s : iface.InterfaceOf R0 MB0) (ss : AppVecSockets),
-      iface.InterfaceOf.new R0 MB0 driver (some mac) sources ports dev now = ok (some s, dev) ∧
+      iface.InterfaceOf.new R0 MB0 driver (some mac) sources ports ipv4Ids dev now = ok (some s, dev) ∧
       s.stack.link.medium = .Ethernet ∧
       s.cx.device_ip_mtu = 1500#u32 ∧
       StandardOwnedSocketStart id tcpKey udpKey s.cx.device_ip_mtu ss ∧
@@ -315,7 +315,7 @@ theorem standard_owned_constructed_net_listener_echo_release_reuse_eth_v6
             GrantPollStepTrace driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
               tr.stPreFinal out tr.tFinal) := by
   obtain ⟨s, ss, made, hMed, mtu, ownedStart, hRun⟩ :=
-    standard_owned_constructed_tcp_lifecycle_closed_eth_v6 driver dev loopback mac sources ports
+    standard_owned_constructed_tcp_lifecycle_closed_eth_v6 driver dev loopback mac sources ports ipv4Ids
       now id tcpKey udpKey capabilities valid
   refine ⟨s, ss, made, hMed, mtu, ownedStart, fun tr => ?_⟩
   have ⟨hE, hO⟩ := accept_keeps_config tr.hAccept
@@ -331,11 +331,11 @@ theorem standard_owned_constructed_net_listener_echo_release_reuse_eth_v6
 and zero protocol premises. -/
 theorem standard_owned_constructed_net_listener_echo_release_reuse_bare_ip
     (driver : device.Device D) (dev : D) (loopback : Bool)
-    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (now : time.Instant) (id : U32) (tcpKey udpKey : Std.Array U8 32#usize)
     (capabilities : driver.capabilities dev = ok ⟨.Ip, 1500#usize, loopback⟩) :
     ∃ (s : iface.InterfaceOf R0 MB0) (ss : AppVecSockets),
-      iface.InterfaceOf.new R0 MB0 driver none sources ports dev now = ok (some s, dev) ∧
+      iface.InterfaceOf.new R0 MB0 driver none sources ports ipv4Ids dev now = ok (some s, dev) ∧
       s.stack.link.medium = .Ip ∧
       s.cx.device_ip_mtu = 1500#u32 ∧
       StandardOwnedSocketStart id tcpKey udpKey s.cx.device_ip_mtu ss ∧
@@ -353,7 +353,7 @@ theorem standard_owned_constructed_net_listener_echo_release_reuse_bare_ip
             GrantPollStepTrace driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
               tr.stPreFinal out tr.tFinal) := by
   obtain ⟨s, ss, made, hMed, mtu, ownedStart, hRun⟩ :=
-    standard_owned_constructed_tcp_lifecycle_closed_bare_ip driver dev loopback sources ports
+    standard_owned_constructed_tcp_lifecycle_closed_bare_ip driver dev loopback sources ports ipv4Ids
       now id tcpKey udpKey capabilities
   refine ⟨s, ss, made, hMed, mtu, ownedStart, fun tr => ?_⟩
   have ⟨hE, hO⟩ := accept_keeps_config tr.hAccept
@@ -370,7 +370,7 @@ contracts (`native_tx`, `LoopbackStorageSpec`, `FixedLoopbackStorageSpec`). -/
 theorem concrete_closed_net_listener_echo_reuse_borrowed_matrix
     (boot : fictionet_layer_udp.Bootstrap)
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R0 MB0} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : AppBorrowTcpArenas} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : AppBorrowTcpHost}
@@ -378,7 +378,7 @@ theorem concrete_closed_net_listener_echo_reuse_borrowed_matrix
     {udpHost : fictionet_layer_udp.memory.HostConfig} {udpArenas : AppBorrowUdpArenas}
     {udpState : AppBorrowUdpState} {udpEntries : Slice sockets.UdpEntry}
     {caps : sockets.Capacities} {ss : AppBorrowSockets} {out : AppBorrowState R0 MB0 D}
-    (ifaceNew : iface.InterfaceOf.new R0 MB0 driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R0 MB0 driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new borrowTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey borrowTcpMemory tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu borrowTcpMemory tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -469,7 +469,7 @@ contracts (`native_tx`, `LoopbackStorageSpec`, `FixedLoopbackStorageSpec`). -/
 theorem concrete_closed_net_listener_echo_reuse_vec_matrix
     (boot : fictionet_layer_udp.Bootstrap)
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R0 MB0} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : AppVecTcpArenas} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : AppVecTcpHost}
@@ -477,7 +477,7 @@ theorem concrete_closed_net_listener_echo_reuse_vec_matrix
     {udpHost : fictionet_layer_udp.memory.HostConfig} {udpArenas : AppVecUdpArenas}
     {udpState : AppVecUdpState} {udpEntries : alloc.vec.Vec sockets.UdpEntry}
     {caps : sockets.Capacities} {ss : AppVecSockets} {out : AppVecState R0 MB0 D}
-    (ifaceNew : iface.InterfaceOf.new R0 MB0 driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R0 MB0 driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new vecTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey vecTcpMemory tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp₁ s.cx.device_ip_mtu = ok tcpHost)

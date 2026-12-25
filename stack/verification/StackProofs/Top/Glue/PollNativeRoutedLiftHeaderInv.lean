@@ -133,7 +133,7 @@ structure IpNativeRoutedHeaderPost
            ∃ dg, ∃ floorHeld : Bool,
              Ipv4Built (sendHost c e4 e6 g4 g6 r4 r6 s.host.now rq) 0 (sendOf rq (wire (out.val.drop 20))) dg (floorHeld := floorHeld) ∧
              Ipv4Encodes dg (wire out'.val) ∧ dg.header.totalLength.toNat = out'.length ∧
-             Ipv4IdentificationUniqueEach q'.sent4 ∧
+             SentCounted4 (EndpointsProofs.foldKey c.ipv4_id_key) q'.sent4 ∧
              q'.sent4 = q.sent4 ++ [(s'.host.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)]
          | .V6 da =>
            ∃ sa, rq.source = .V6 sa ∧
@@ -175,26 +175,26 @@ structure IpNativeRoutedHeaderRfcPost
       ∃ s' out' e q',
         (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
         out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q' ∧ ¬ e.Reconfig ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
+        CountedIds4 c (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) q e q' ∧ ¬ e.Reconfig ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
           [.send (sendOf rq (wire (out.val.drop hd.len.val)))] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e =
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [] ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e =
           [.frame ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t ∧
         s'.host.now.val = t ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged ∧
         (IpNativeStaticRoutes6Clean r6 q.paths → IpNativeStaticRoutes6Clean r6 q'.paths) ∧
         IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q') ∧
     (∀ (_t : Nat) (why : fictionet_interface_datagrams.SendRefusal),
-      ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧ ¬ e.Reconfig ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
+      ∃ e, CountedIds4 c (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) q e q ∧ ¬ e.Reconfig ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
           [.request (RfcFormIpReading.ipRequestOf rq)] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused (sendRefusalOf why)] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e =
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused (sendRefusalOf why)] ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e =
           [.request (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none)
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none)
   later : o = .Later →
     let m := ipTakes R MB
     ∀ (now : U64) s'', m.LayerInst.want s now rq = ok s'' →
@@ -203,13 +203,13 @@ structure IpNativeRoutedHeaderRfcPost
       Busy m s'' now ∧ ∀ s3, m.LayerInst.prepare s'' now = ok (none, s3) →
         ∃ w, m.LayerInst.wake s3 = ok w ∧ w.val ≠ U64.max
   never : ∀ f, o = .Never f → ∀ (_t : Nat),
-    ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧ ¬ e.Reconfig ∧
-      (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
-      (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
+    ∃ e, CountedIds4 c (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) q e q ∧ ¬ e.Reconfig ∧
+      (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
+      (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
         [.request (RfcFormIpReading.ipRequestOf rq)] ∧
-      (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused (sendRefusalOf f)] ∧
-      (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
-      (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none
+      (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused (sendRefusalOf f)] ∧
+      (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
+      (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none
 
 /-- Full native `68..65535` IPv4 `header` specification on `IpNativeRoutedInv`
 for arbitrary live static routes `r4`/`r6` and arbitrary `c.gateway4`. -/
@@ -351,37 +351,28 @@ theorem ipNativeRoutedInv_header_v4
               let hd : layer.Header (Frame U32) := ⟨20#usize, ⟨.V4 (core.num.U32.to_be_bytes nh), bytes4, rq.tos⟩, 0#usize⟩
               have hheader : header_to rq v4.HEADER most4 (some (.V4 (core.num.U32.to_be_bytes nh))) = ok (.Now hd) := by
                 rw [hhdr4]; exact (IpEffect.header_to_effect _ _ _ _ _).mpr (.now hbig hlu hadd)
-              rcases header4_admit s rq src32 dst32 hinv.nowBelowMax cap hheader
-                  (select_df4 (ipMem R MB) s.host rq entries pmtuView dst32) with
-                  ⟨_, postponed, _, _⟩ | ready
-              · have hhf := hrun _ (.routed hd24 hne0 hne127 hhop (.some (addrOf_v4 nh).1) postponed)
-                exact ⟨.Later,
-                  { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
-                    now := fun _ h => nomatch h
-                    later := fun _ => ipNativeRoutedInv_header_later_clause hinv hhf
-                    never := fun _ h => nomatch h }⟩
-              · have hhf := hrun _ (.routed hd24 hne0 hne127 hhop (.some (addrOf_v4 nh).1)
-                    (IpEffect.header4_now (ipMem R MB) cap hheader ready))
-                have hWrapCore := ipNativeEvolvedInv_wrap4_core hinv pmtuView hsrc_eq hdst_eq
-                  httl_nz hsrc_ok hdst0 hdst_nlb hle_pay ready
-                refine ⟨.Now hd, {
-                  header_eq := hhf, layer_header_eq := layer_header_of_host hhf
-                  now := fun hd' heq => by
-                    injection heq with heq; subst heq
-                    refine ⟨by simp [hd]; omega, by simp [hd, RfcFormIpReading.ipMaxPacketLen],
-                      rfl, by simp [hd, bytes4], rfl,
-                      by simpa only [hdst_eq] using ⟨sa, nh, hsrc_eq, rfl, rfl, hConfHop⟩, ?_,
-                      configured_headerRefusal_ok s hd.len⟩
-                    intro now out _ hout_len
-                    obtain ⟨host_new, out', dg, hwrap, hlen, hdrop, hnow_new, _, hicmp_n, hbuilt,
-                      henc, htot, _, huniq', hredir_n, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)
-                    exact ⟨{ s with host := host_new }, out',
-                      { q with sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] },
-                      hwrap, hlen, hdrop, hnow_new, by simp [hicmp_n], rfl, rfl, rfl,
-                      id,
-                      by simpa only [hdst_eq] using ⟨dg, _, hbuilt, henc, htot, huniq', rfl⟩,
-                      hmkInv q.paths (by rw [hredir_n]; exact hinv.paths) rfl⟩
-                  later := fun h => (nomatch h), never := fun _ h => nomatch h }⟩
+              have hhf := hrun _ (.routed hd24 hne0 hne127 hhop (.some (addrOf_v4 nh).1)
+                  (IpEffect.header4_now (ipMem R MB) cap hheader))
+              have hWrapCore := ipNativeEvolvedInv_wrap4_core hinv pmtuView hsrc_eq hdst_eq
+                httl_nz hsrc_ok hdst0 hdst_nlb hle_pay
+              refine ⟨.Now hd, {
+                header_eq := hhf, layer_header_eq := layer_header_of_host hhf
+                now := fun hd' heq => by
+                  injection heq with heq; subst heq
+                  refine ⟨by simp [hd]; omega, by simp [hd, RfcFormIpReading.ipMaxPacketLen],
+                    rfl, by simp [hd, bytes4], rfl,
+                    by simpa only [hdst_eq] using ⟨sa, nh, hsrc_eq, rfl, rfl, hConfHop⟩, ?_,
+                    configured_headerRefusal_ok s hd.len⟩
+                  intro now out _ hout_len
+                  obtain ⟨host_new, out', dg, hwrap, hlen, hdrop, hnow_new, _, hicmp_n, hbuilt,
+                    henc, htot, _, huniq', hredir_n, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)
+                  exact ⟨{ s with host := host_new }, out',
+                    { q with sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] },
+                    hwrap, hlen, hdrop, hnow_new, by simp [hicmp_n], rfl, rfl, rfl,
+                    id,
+                    by simpa only [hdst_eq] using ⟨dg, _, hbuilt, henc, htot, huniq', rfl⟩,
+                    hmkInv q.paths (by rw [hredir_n]; exact hinv.paths) rfl⟩
+                later := fun h => (nomatch h), never := fun _ h => nomatch h }⟩
       by_cases hs0 : src32.val / 2 ^ 24 = 0
       · have heq0 : s24 = 0#u32 := UScalar.eq_of_val_eq (by rw [hs24v, hs0]; rfl)
         by_cases hinit : boot4 = true
@@ -503,11 +494,13 @@ theorem ipNativeRoutedInv_header_v4_rfc
         cases e with
         | send4 t0 cl req res frs u =>
           have hreq : req = sendOf rq (wire (out.val.drop hd.len.val)) := by
-            simp only [Whole.whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Whole.FromTransport.send.injEq] at ha
+            simp only [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Whole.FromTransport.send.injEq] at ha
             simpa only [wire_drop] using ha
           subst hreq
-          obtain ⟨paths', hsf⟩ := Whole.step_send4_facts hst
-          have hpeq : q'.paths = paths' := congrArg Whole.State.paths hsf.state_eq
+          obtain ⟨⟨_, step, sent⟩, -⟩ := hst
+          obtain ⟨paths', hsf⟩ := Whole.step_send4_facts step
+          have hpeq : q'.paths = paths' :=
+            (congrArg Whole.State.paths sent).trans (congrArg Whole.State.paths hsf.state_eq)
           rw [hpeq]
           cases res with
           | sent hop wire4 =>
@@ -520,19 +513,19 @@ theorem ipNativeRoutedInv_header_v4_rfc
               · left; exact hwas
               · right; rw [hsame]; exact hfv4
           | refused =>
-            rw [hsf.hands_link] at hdw; simp [Whole.whole, Machines.Rfc.ofSteps] at hdw
+            rw [hsf.hands_link] at hdw; simp [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps] at hdw
           | localError =>
             exact absurd rfl hsf.not_local_error
         | send6 t0 req frs u =>
           exfalso
           have hreq : req = sendOf rq (wire (out.val.drop hd.len.val)) := by
-            simp only [Whole.whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Whole.FromTransport.send.injEq] at ha
+            simp only [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Whole.FromTransport.send.injEq] at ha
             simpa only [wire_drop] using ha
           subst hreq
-          obtain ⟨_, _, hsf6⟩ := Whole.step_send6_facts hst
+          obtain ⟨_, _, hsf6⟩ := Whole.step_send6_facts (hst.silentStep hnr rfl)
           have h16 := hsf6.ipv6
           simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire] at h16
-        | _ => simp [Whole.whole, Machines.Rfc.ofSteps] at ha
+        | _ => simp [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps] at ha
       exact ⟨s', out', e, q', hw, hl, hd', hst, hnr, hb, ha, hu, hdw, ht, hnow', hre, hag, hclean6, hinv'⟩
     later := hr.later
     never := hr.never }⟩

@@ -80,16 +80,21 @@ theorem unbounded_receive_redirected (apply : ReceivePolicyApplySix)
   unfold discovery.Link.redirected at run ⊢
   have nd (before : ArrayLink) : (unboundedReceive before).nd = before.nd := rfl
   rw [nd]
-  iterate 2
-    obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
-    rw [read, Std.bind_ok]
-  obtain ⟨_, updated, run⟩ := Library.bind_ok_inv run
-  obtain ⟨projected, kept⟩ := apply updated
-  rw [projected, Std.bind_ok, nd]
-  obtain ⟨_, destination, run⟩ := Library.bind_ok_inv run
-  rw [destination, Std.bind_ok]
-  obtain rfl := (Library.ok_inj run).symm
-  exact ⟨rfl, kept⟩
+  obtain ⟨_, role, run⟩ := Library.bind_ok_inv run
+  rw [role, Std.bind_ok]
+  split at run <;> rename_i router <;> simp only [router, Bool.false_eq_true, ↓reduceIte]
+  · obtain rfl := (Library.ok_inj run).symm
+    exact ⟨rfl, rfl⟩
+  · iterate 2
+      obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
+      rw [read, Std.bind_ok]
+    obtain ⟨_, updated, run⟩ := Library.bind_ok_inv run
+    obtain ⟨projected, kept⟩ := apply updated
+    rw [projected, Std.bind_ok, nd]
+    obtain ⟨_, destination, run⟩ := Library.bind_ok_inv run
+    rw [destination, Std.bind_ok]
+    obtain rfl := (Library.ok_inj run).symm
+    exact ⟨rfl, kept⟩
 
 theorem unbounded_receive_advertised (apply : ReceivePolicyApplySix)
     {link out : ArrayLink} {now : U64} {target : U128} {flags : Bool × Bool × Bool}

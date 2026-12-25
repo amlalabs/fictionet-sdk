@@ -30,7 +30,7 @@ def otherMac : Std.Array U8 6#usize := Std.Array.make 6#usize [2#u8, 0#u8, 0#u8,
 /-- The row of a pair that was updated at 0 and is kept until `until_`. -/
 def pairRow (address : U32) (mac : Std.Array U8 6#usize) (until_ : U64) : Neighbour :=
   { kept := .Resolved, address, link := mac, «until» := until_, updated := 0#u64, sent := 0#u8, want := .No
-    asked := .Never, origin := .Peer }
+    asked := .Never, origin := .Peer, failed := NO_NEIGHBOUR.failed }
 
 /-- `s` with that row in its first place. -/
 def keeping (s : LinkOfArrays) (address : U32) (mac : Std.Array U8 6#usize) (until_ : U64) : LinkOfArrays :=

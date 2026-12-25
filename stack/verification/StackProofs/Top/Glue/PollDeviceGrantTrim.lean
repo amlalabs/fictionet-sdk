@@ -70,9 +70,9 @@ theorem trimmedDriver_exactTxGrant (driver : device.Device D) (ts : time.Instant
 theorem iface_new_trimmed (driver : device.Device D)
     (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource) (dev : D) (now : time.Instant) :
-    iface.InterfaceOf.new R MB (trimmedDriver driver) address linkSources ports dev now =
-      iface.InterfaceOf.new R MB driver address linkSources ports dev now := by
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (dev : D) (now : time.Instant) :
+    iface.InterfaceOf.new R MB (trimmedDriver driver) address linkSources ports ipv4Ids dev now =
+      iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now := by
   unfold iface.InterfaceOf.new
   rfl
 
@@ -551,7 +551,7 @@ private theorem until_blocked_trimmed_of_native {isIp udpEmpty tcpIdle : Bool}
     (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     UntilBlockedRun (trimmedDriver driver) now tcp udp isIp udpEmpty tcpIdle start before out changed resume := by
   cases run with
-  | full lower => exact .full (lower_drain_trimmed_of_native lower)
+  | full lower ended => exact .full (lower_drain_trimmed_of_native lower) ended
   | ready lower turns =>
     have hTurns : ∀ {s0 : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {b0},
         UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s0 b0 out changed resume →

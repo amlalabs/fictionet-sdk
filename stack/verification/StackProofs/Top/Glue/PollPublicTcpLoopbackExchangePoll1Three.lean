@@ -41,9 +41,9 @@ private theorem thenOk4 {α β γ δ ε : Type} {run : Result (α × β × γ ×
   rw [first, Std.bind_ok]; exact rest
 
 structure BareIpLoopbackThreePoll1Outcome
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort) where
   synTx : BareIpLoopbackNativeSynTxOutcome opened.ssConnect.tcp.host opened.listenRow
@@ -102,9 +102,9 @@ structure BareIpLoopbackThreePoll1Outcome
 /-- The actual first poll emits the exact 52-byte IPv4+TCP SYN frame from
 the reached native three-slot fixture with its original closed-slot timer. -/
 theorem bare_ip_loopback_three_tcp_poll1
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort)
     (closedWake : f.closedRow.incarnation.timers.wake = seq.FAR) :
@@ -128,7 +128,7 @@ theorem bare_ip_loopback_three_tcp_poll1
       opened.hostTurn opened.hostOwedLen opened.hostDeferredMask ⟨listenFields.1, listenFields.2.2.1⟩
       ready receiveReady spareQuiet
   obtain ⟨hQuiet0, hNow0, hChg0⟩ :=
-    bare_ip_loopback_configured_interface_quiet sources ports loopbackZeroInstant f.iface0 f.iface1
+    bare_ip_loopback_configured_interface_quiet sources ports ipv4Ids loopbackZeroInstant f.iface0 f.iface1
       f.ifaceNew f.ifaceSetIpAddrs f.deviceMtu f.mediumIp f.sources4 f.stackSizes f.v4Head f.v4Len
       loopback_zero_instant_ms
   have hGenNe0 : f.iface1.stack.config_gen ≠ 0#u64 := hQuiet0.configGenNz
@@ -229,13 +229,13 @@ theorem bare_ip_loopback_three_tcp_poll1
 /-- Construct the native three-slot interface and socket set, open both
 endpoints, then execute the first public poll and return its exact output. -/
 theorem bare_ip_loopback_three_tcp_construct_poll1
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16) (clientNonzero : clientPort ≠ 0#u16) :
-    ∃ (f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey)
+    ∃ (f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey)
       (opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort),
       f.closedRow.incarnation.timers.wake = seq.FAR ∧ Nonempty (BareIpLoopbackThreePoll1Outcome opened) := by
-  obtain ⟨f, wake⟩ := bare_ip_loopback_tcp_three_fixture_with_wake sources ports loopbackZeroInstant id tcpKey udpKey
+  obtain ⟨f, wake⟩ := bare_ip_loopback_tcp_three_fixture_with_wake sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey
   obtain ⟨opened⟩ := bare_ip_loopback_tcp_open_three f serverPort clientPort serverNonzero clientNonzero
   exact ⟨f, opened, wake, bare_ip_loopback_three_tcp_poll1 opened wake⟩
 

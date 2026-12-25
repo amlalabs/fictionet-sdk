@@ -161,7 +161,7 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
         hInv1.age_step (r.clock l now) (by rw [hq1Aged]; exact hle_t) (by rw [hs'Now])
       let eva : IpEvolvedEv := .normal (.age (r.clock l now) keep4 keep6)
       let es : List IpEvolvedEv := [.normal e, eva]
-      have hRuns1 := atSt.snoc_normal hStep1 hNr1 (by cases e <;> first | exact id | cases hAbv1)
+      have hRuns1 := atSt.snoc_counted hStep1 hNr1 (by cases e <;> first | exact id | cases hAbv1)
       have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
         unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
         rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six (hInv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hInv1.loopback hInv1.timeout4
@@ -233,15 +233,15 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
       refine ⟨g, hRef, fun now => ?_⟩
       obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hunsentSpec (r.clock l now) f
       have step : IpEvolvedStep c₀ st (.normal e) st := by
-        refine (IpEvolvedStep.normal (by cases e <;> first | exact id | cases hAbv) st.q hNr ?_)
-        change Whole.Step (st.hostConfig c₀) ipChoices st.q e st.q
+        refine IpEvolvedStep.counted (by cases e <;> first | exact id | cases hAbv) st.q hNr ?_
+        change CountedIds4 c₀ (Whole.Step (st.hostConfig c₀) ipChoices) st.q e st.q
         rw [atSt.hostConfig_eq]
-        exact hStep
+        exact hStep.of_key (by rw [atSt.cfgBase])
       exact ⟨[.normal e], ipNativeEvolvedRel_headerRefusal_of_step atSt hSameReason
         step hBel hAbv hDwn hUp hTime now⟩
   · intro f ho now
     obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hrfc.never f ho (r.clock l now)
-    have hRuns' := atSt.snoc_normal hStep hNr (by cases e <;> first | exact id | cases hAbv)
+    have hRuns' := atSt.snoc_counted hStep hNr (by cases e <;> first | exact id | cases hAbv)
     have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal e]) st :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
         hRuns'
@@ -296,8 +296,8 @@ private theorem ipNative_arguments_rfcPost
       rcases refused with ⟨_, invalid⟩ | ⟨bad, _⟩ | ⟨_, bad, _⟩
       · refine ⟨.send4Refused now 0 (RfcFormIpReading.ipRequestOf rq) .arguments,
           ?_, by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
-        apply Whole.StepSend4RefusedFacts.step
-        refine ⟨?_, inv.sent4Ids.unique, rfl⟩
+        refine .of_any (.of_empty_same (Whole.StepSend4RefusedFacts.step ?_)) fun _ => inv.sent4Ids.sentCountedAs inv.ident4Key
+        refine ⟨?_, Whole.uniqueEach_nil, rfl⟩
         intro pay length
         have unbuilt := invalid pay length
         exact ⟨⟨rfl, fun ⟨_, dg, _, sendable, _⟩ => unbuilt ⟨dg, sendable.1⟩⟩,
@@ -309,8 +309,7 @@ private theorem ipNative_arguments_rfcPost
       rcases refused with ⟨_, invalid⟩ | ⟨bad, _⟩ | ⟨_, bad, _⟩
       · refine ⟨.send6Refused (RfcFormIpReading.ipRequestOf rq) .arguments,
           ?_, by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
-        apply Whole.StepSend6RefusedFacts.step
-        refine ⟨?_, rfl⟩
+        refine .quiet (Whole.StepSend6RefusedFacts.step ⟨?_, rfl⟩) rfl
         intro pay length
         have family : ((RfcFormIpReading.ipRequestOf rq).send pay).ipv6 = true := by
           simp [Whole.SendRequest.send, RfcFormIpReading.ipRequestOf, destination]

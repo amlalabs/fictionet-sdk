@@ -60,8 +60,8 @@ theorem linkConfig_header_v4_later {c : _root_.Link.Calls.Config} (deps : TopDep
     cases read with
     | false => exact result
     | true =>
-      obtain ⟨row, member, empty, address, live⟩ := witnessed.mp rfl
-      have earlier := reflected.mpr ⟨row, member, empty, address, Nat.lt_of_le_of_lt hle live⟩
+      obtain ⟨row, member, address, live⟩ := witnessed.mp rfl
+      have earlier := reflected.mpr ⟨row, member, address, Nat.lt_of_le_of_lt hle live⟩
       rw [← original] at earlier
       cases earlier
   by_cases hcond1 : s1.addresses_len.val > 0
@@ -189,9 +189,7 @@ theorem linkConfig_header_v4_later {c : _root_.Link.Calls.Config} (deps : TopDep
               rw [neighbours3d] at member
               have beforeClock : s3d.now = s1.now := by rw [now3d, hs'_f]
               rw [beforeClock] at eligible
-              rcases eligible with freshSlot | old
-              · exact (capacity row member).1 freshSlot
-              · exact (capacity row member).2 old
+              exact capacity row member eligible
             have eight : index = 8#usize := UScalar.eq_of_val_eq atEnd
             rwa [eight] at read
       have hs''_arp := request_header_busy_of_resolve4 inv3d (by rw [arpDue3d]; exact harp_lt) hreq_or_lt hcond3

@@ -18,8 +18,6 @@ translated upper it is driven with, `Transports` (the TCP and UDP hosts);
   `deliverEth` on Ethernet only, as `net` calls them;
 * `maintenance`: `poll_maintenance_now` with the transports (`pull_phase`,
   `:455`), which pulls what the link owes up and tells the upper;
-  `maintenanceWith`: the same entrance with another upper whose state the
-  facade drops (`poll_maintenance`, `:490`, with `NoTransports`);
 * `sync6Same`: `sync6` when the link's Neighbor Discovery has not moved
   (`:448` and the rest); a change of IPv6 configuration is Stage B;
 * `lower`, `lowerEmit`: the link's own output, else IP's own
@@ -129,11 +127,6 @@ inductive Call (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
       {up' : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD} :
       Stack.poll_maintenance_now (transportsUpper tmem umem) s.stack s.up = ok (changed, st', up') →
       Call tmem umem s ⟨st', up'⟩ .quiet
-  /-- The same pull with another upper, whose state the facade drops. -/
-  | maintenanceWith {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {U : Type} (UpperInst : Upper U)
-      {u u' : U} {changed : Bool} {st' : Stack R MB} :
-      Stack.poll_maintenance_now UpperInst s.stack u = ok (changed, st', u') →
-      Call tmem umem s { s with stack := st' } .quiet
   /-- `sync6` when the IPv6 configuration has not moved. -/
   | sync6Same {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st' : Stack R MB} :
       Stack.sync6 s.stack = ok (false, st') → Call tmem umem s { s with stack := st' } .quiet

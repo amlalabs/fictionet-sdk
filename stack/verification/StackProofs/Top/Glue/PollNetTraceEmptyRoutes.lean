@@ -58,6 +58,7 @@ private theorem sixKeeper (start : StackEffect.StackIp R MB) : IpKeeper (SixAs s
   release ran := fun held => held.trans (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws ran))
   take_failed_v6 ran := fun held => held.trans (SameFitted.of_host (ip_take_failed_v6_keeps_now ran)).settled
   path_mtu_clock ran := fun held => held.trans ((SameFitted.of (IpLayerTop.path_mtu_clock_reads StackDriven.ipMem_laws ran)).settled)
+  expire ran := fun held => held.trans ((SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)).settled)
 
 /-- A poll with no addressing left to apply keeps the count, the limit and the MTU. -/
 private theorem poll_keeps_six {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D}
@@ -94,12 +95,12 @@ namespace EmptySixFitInterface
 
 /-- A fresh interface. -/
 theorem made {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {dev dev' : D}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
     {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (ran : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (ran : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     EmptySixFitInterface s := by
   obtain ⟨_, room, six⟩ := sixFit_initial_of_iface_new ran
-  have made_ := iface_new_initial_facts driver address linkSources ports dev dev' now s ran
+  have made_ := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ran
   have context := emptySixFitContext_of_iface_new ran
   obtain ⟨len4, len6, _, _⟩ := installedContextRoutes_of_iface_new ran
   rw [context.1.1] at len4
@@ -143,11 +144,12 @@ theorem ipAddrsSet {p : PublicProfile} {before : p.State} {m : PublicModel p} (r
     (fits : answer = true → EmptySixFitAddressing before.ifaceState.cx.device_ip_mtu next.cx.addressing) :
     EmptySixFitInterface next := by
   rcases set_ip_addrs_run ran with
-    ⟨rfl, rfl⟩ | ⟨rfl, _, refused⟩ | ⟨rfl, addressing, mid, addrs, configured, installed, rfl⟩
+    ⟨rfl, rfl⟩ | ⟨rfl, _, refused⟩ | ⟨rfl, addressing, mid, addrs, configured, installed, rfl⟩ | ⟨rfl, -, _, rfl⟩
   · exact at_
   · rw [iface_configure_false_eq refused]; exact at_
   · have kept := at_.configured reached configured (fun _ => installed ▸ fits rfl)
     exact ⟨kept.applied, kept.context, kept.routes, kept.six, kept.room⟩
+  · exact ⟨at_.applied, at_.context, at_.routes, at_.six, at_.room⟩
 
 theorem polled {p : PublicProfile} {before after : p.State} (at_ : EmptySixFitInterface before.ifaceState)
     {timestamp : time.Instant} {answer : iface.PollResult}
@@ -215,7 +217,7 @@ theorem public_trace_empty_routes
     · rw [start.iface]; exact fresh.context
   have last := calls.keeps_empty_six_fit laws fits reached first
   exact ⟨last.context, last.routes, last.six, (iface_new_initial_facts p.driver start.address start.linkSources
-    start.ports start.device initial.dev start.now start.fresh start.ifaceNew).devEq⟩
+    start.ports start.ipv4Ids start.device initial.dev start.now start.fresh start.ifaceNew).devEq⟩
 
 #print axioms PublicTrace.keeps_empty_six_fit
 #print axioms public_trace_empty_routes

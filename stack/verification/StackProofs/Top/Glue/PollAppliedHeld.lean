@@ -142,8 +142,13 @@ theorem AppliedHeld.set_ip_addrs (held : AppliedHeld before a) (ready : TablesRe
     (ran : iface.InterfaceOf.set_ip_addrs before cidrs = ok (answer, after)) :
     AppliedHeld after (if answer then after.cx.addressing else a) := by
   have context := held.context.set_ip_addrs ran
-  rcases set_ip_addrs_made ran with ⟨-, rfl, rfl⟩ | ⟨_, v4, n4, v6, n6, routing, mid, -, -, fits, -, configured, rfl⟩
+  rcases set_ip_addrs_made ran with ⟨-, rfl, rfl⟩ | ⟨_, v4, n4, v6, n6, routing, mid, -, -, fits, -, taken, same⟩
   · exact held
+  rcases taken with ⟨⟨clear, -⟩, rfl, kept⟩ | ⟨-, configured⟩
+  · cases held.addressing_of_clear clear
+    subst same kept
+    exact { held with context }
+  subst same
   have run := native_interface_configure_of_run configured
   cases answer with
   | false => rw [show mid = before from run.returned]; exact held
@@ -157,10 +162,15 @@ theorem AppliedHeld.set_ip_addrs (held : AppliedHeld before a) (ready : TablesRe
 theorem AppliedHeld.set_routes (held : AppliedHeld before a) {routes : Slice given.GivenRoute} {answer : Bool}
     (ran : iface.InterfaceOf.set_routes before routes = ok (answer, after)) : AppliedHeld after a := by
   have context := held.context.set_routes ran
-  rcases StackEffect.iface_set_routes_made ran with ⟨-, rfl⟩ | ⟨-, _, _, _, _, _, _, split, -, rfl⟩
+  rcases StackEffect.iface_set_routes_made ran with ⟨-, -, rfl⟩ | ⟨-, _, _, _, _, _, _, _, -, split, -, marks, rfl⟩
   · exact held
   cases Library.ok_inj (held.context.asGiven.symm.trans split)
-  exact { held with context, addresses := by rw [held.addresses], routing := fun no => nomatch no }
+  exact { held with
+    context
+    addresses := by rw [held.addresses]
+    routing := fun clear => by
+      obtain ⟨clear, same⟩ := marks.mp clear
+      rw [same]; exact held.routing clear }
 
 #print axioms AppliedHeld.of_same
 #print axioms AppliedHeld.routes_due

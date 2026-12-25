@@ -61,6 +61,10 @@ def nd.Nd.new
   := do
   let random ← fictionet_core.entropy.NdSource.into_stream source
   let (reachable_ms, random1) ← nd.sample_from random nd.REACHABLE_TIME_MS
+  let b ← memoryMemoryInst.IS_ROUTER
+  let e ← if b
+            then ok nd.Enabled.Yes
+            else ok nd.Enabled.No
   let s ← fictionet_core.entropy.DadSource.into_stream dad
   let (s1, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut own
@@ -104,7 +108,7 @@ def nd.Nd.new
       router_told := 0#u128,
       router_next := 0#usize,
       dests := dests1,
-      enabled := nd.Enabled.No,
+      enabled := e,
       enabled_at := 0#u64,
       rs_delay := 0#u64,
       last_rs := When.Never,

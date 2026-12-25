@@ -33,7 +33,7 @@ evidence, in every state IP's relation relates (`kept` is IP's
 `MeetsRfc.kept`). -/
 theorem udp_evidence_of_ip_rel {S : Type} {hosts : Hosts} {choices : Choices}
     {Rel : S → List Whole.Ev → List IpHistEv → Prop}
-    (kept : ∀ ⦃s l h⦄, Rel s l h → Machines.Calls.Kept (whole hosts choices) ipReading l h)
+    (kept : ∀ ⦃s l h⦄, Rel s l h → Machines.Calls.Kept (wholeAnyIds4 hosts choices) ipReading l h)
     {s : S} {l : List Whole.Ev} {pre suffix : List IpHistEv} {input : IpUp}
     (rel : Rel s l (pre ++ .up (.record input) :: suffix)) :
     Udp.Host.udpArrivalEvidence input :=
@@ -42,7 +42,7 @@ theorem udp_evidence_of_ip_rel {S : Type} {hosts : Hosts} {choices : Choices}
 /-- The same, for any record IP's history hands up. -/
 theorem udp_evidence_of_ip_up {S : Type} {hosts : Hosts} {choices : Choices}
     {Rel : S → List Whole.Ev → List IpHistEv → Prop}
-    (kept : ∀ ⦃s l h⦄, Rel s l h → Machines.Calls.Kept (whole hosts choices) ipReading l h)
+    (kept : ∀ ⦃s l h⦄, Rel s l h → Machines.Calls.Kept (wholeAnyIds4 hosts choices) ipReading l h)
     {s : S} {l : List Whole.Ev} {h : List IpHistEv} {input : IpUp}
     (rel : Rel s l h) (handed : (Machines.Calls.Ev.up (.record input) : IpHistEv) ∈ h) :
     Udp.Host.udpArrivalEvidence input := by

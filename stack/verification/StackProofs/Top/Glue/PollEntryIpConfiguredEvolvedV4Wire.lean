@@ -97,7 +97,7 @@ private theorem source_for_error4_loop_evolved
           s.host.want_wake s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos
           s.host.redirect4_set s.host.redirect4_gw s.host.groups4_len s.host.groups6_len
           s.host.groups4 s.host.groups6 s.host.pmtu6 s.host.path_mtu_entries
-          s.host.has_pmtu4 s.host.has_pmtu6 s.host.ident4 s.host.ident4_wake
+          s.host.has_pmtu4 s.host.has_pmtu6 s.host.ident4
           s.host.link_mtu6 s.host.six s.host.acquiring4 s.host.pmtu4
           s.host.address_limits s.host.route_limits dst src s4 k = ok from_ ∧
         IsLocal4 e4 from_ ∧

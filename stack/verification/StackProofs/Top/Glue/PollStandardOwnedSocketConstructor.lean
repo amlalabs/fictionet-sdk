@@ -641,18 +641,18 @@ the same device MTU, with the interface's capability and address checks explicit
 theorem standard_owned_interface_and_sockets
     {D : Type} (driver : device.Device D) (dev : D)
     (address : Option (Array U8 6#usize)) (sources : fictionet_layer_link.Sources)
-    (ports : entropy.PortSource) (now : time.Instant)
+    (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     {caps : device.DeviceCapabilities} {medium : fictionet_layer_link.Medium} {mac : Array U8 6#usize}
     (capabilities : driver.capabilities dev = ok caps)
     (linkConfig : iface.link_of caps address = ok (medium, mac, 1500#usize))
     (valid : LinkEffect.isInvalidEthAddress medium mac = false) :
     ∃ (s : iface.InterfaceOf 7172#usize 6000#usize) (ss : AppVecSockets),
-      iface.InterfaceOf.new 7172#usize 6000#usize driver address sources ports dev now =
+      iface.InterfaceOf.new 7172#usize 6000#usize driver address sources ports ipv4Ids dev now =
         ok (some s, dev) ∧ s.cx.device_ip_mtu = 1500#u32 ∧
       StandardOwnedSocketStart id tcpKey udpKey s.cx.device_ip_mtu ss := by
   obtain ⟨s, makesInterface, mtu⟩ :=
-    standard_interface_constructor driver dev address sources ports now capabilities linkConfig valid
+    standard_interface_constructor driver dev address sources ports ipv4Ids now capabilities linkConfig valid
   obtain ⟨ss, makesSockets⟩ := standard_owned_socket_constructor id tcpKey udpKey
   exact ⟨s, ss, makesInterface, mtu, mtu ▸ makesSockets⟩
 

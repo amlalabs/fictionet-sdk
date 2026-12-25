@@ -43,9 +43,9 @@ theorem until_blocked_answered {start out : State} {before changed resume : Bool
         UntilBlockedRun (recordingDevice driver) now tcp udp isIp udpEmpty tcpIdle (start.recorded a) before
           (out.recorded b) changed resume := by
   cases run with
-  | full lower =>
-    exact ⟨false, .full lower, (lower_drain_answered lower).imp Iff.rfl
-      fun a _ again => .full (start := start.recorded a) again⟩
+  | full lower ended =>
+    exact ⟨false, .full lower ended, (lower_drain_answered lower).imp Iff.rfl
+      fun a _ again => .full (start := start.recorded a) again ended⟩
   | ready lower turns =>
     obtain ⟨noFull, rounds, calls⟩ := egress_rounds_answered turns
     exact ⟨noFull, .ready lower rounds, (lower_drain_answered lower).then calls ⟨fun h => h.2, fun h => ⟨rfl, h⟩⟩

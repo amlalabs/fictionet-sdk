@@ -193,9 +193,9 @@ theorem stack_set_any_ip_six_fit {before after : Stack R MB} {any_ip : Bool}
   exact first.trans second
 
 /-- IP of a new interface has places for four addresses and eight routes of each family. -/
-theorem iface_new_table_limits {D : Type} {driver : device.Device D} {address sources ports}
+theorem iface_new_table_limits {D : Type} {driver : device.Device D} {address sources ports ipv4Ids}
     {dev dev' : D} {now : time.Instant} {made : iface.InterfaceOf R MB}
-    (ran : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some made, dev')) :
+    (ran : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some made, dev')) :
     tableLimits made.stack.ip.host = ((4#usize, 4#usize), (8#usize, 8#usize)) := by
   unfold iface.InterfaceOf.new at ran
   pop ran
@@ -212,7 +212,7 @@ theorem iface_new_table_limits {D : Type} {driver : device.Device D} {address so
     rw [StackEffect.set_loopback_eq, ok.injEq] at loopback
     subst loopback
     change tableLimits stack.ip.host = _
-    unfold Stack.new at stacked
+    rw [StackEffect.new_eq] at stacked
     pop stacked; pop stacked
     split at stacked
     · cases Library.ok_inj stacked

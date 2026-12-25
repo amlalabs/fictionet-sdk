@@ -82,17 +82,17 @@ theorem IpEvolvedAt.snoc_routed
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hNr : ¬ ev.Reconfig)
     (hTime : lookupNow = st.q.aged ∨
-      (Whole.whole (hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) ipChoices).time ev = some lookupNow)
+      (Whole.wholeAnyIds4 (hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) ipChoices).time ev = some lookupNow)
     (hR4 : ∀ gw, sg4 = some gw → ∃ dst4,
       LongestPrefixRoute4 (r4.map toSpecRoute4) dst4 lookupNow (some gw.bv))
     (hR6 : ∀ gw, sg6 = some gw → ∃ dst6,
       LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 lookupNow (some gw.bv))
     (hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 sg6) ipChoices st.q ev q')
-    (quiet : ¬ ev.SetsHost := by not_sets_host) :
+    (quiet : ¬ ev.SetsHost := by not_sets_host) (silent : ev.readsIds4 = false := by reads_no_ids4) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.routed ev lookupNow sg4 sg6]) { st with q := q' } :=
   .snoc atSt.runs ⟨quiet, hNr, hTime, by rw [atSt.routes4Eq]; exact hR4, by rw [atSt.routes6Eq]; exact hR6,
-    q', by rw [atSt.hostConfig_eq]; exact hStep, rfl⟩
+    q', .quiet (by rw [atSt.hostConfig_eq]; exact hStep) silent, rfl⟩
 
 /-- Append an arbitrary event suffix `es` and call suffix `xs` to `Kept`,
 given that the new trace runs to `st'` and the four I/O channels match. -/
@@ -160,7 +160,8 @@ theorem runs_normal_of_whole
     {st : IpEvolvedState} {q' : Whole.State} {evs : List Whole.Ev}
     (hHostCfg : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hNr : ∀ ev ∈ evs, ¬ ev.Reconfig) (hNs : ∀ ev ∈ evs, ¬ ev.SetsHost)
-    (hRuns : Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) evs q') :
+    (hRuns : Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) evs q')
+    (hRd : ∀ e ∈ evs, e.readsIds4 = false) :
     Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) (evs.map .normal) { st with q := q' } := by
   induction hRuns with
   | nil h0 => subst h0; exact .nil rfl
@@ -170,10 +171,12 @@ theorem runs_normal_of_whole
     have hns_pre : ∀ ev ∈ es, ¬ ev.SetsHost := fun ev hm => hNs ev (List.mem_append_left _ hm)
     have hnr_e : ¬ e.Reconfig := hNr e (List.mem_append_right _ (List.mem_singleton_self _))
     rw [List.map_append, List.map_singleton]
-    refine .snoc (ih hnr_pre hns_pre) (IpEvolvedStep.normal (hNs e (List.mem_append_right _ (List.mem_singleton_self _))) q2 hnr_e ?_)
+    refine .snoc (ih hnr_pre hns_pre fun x hx => hRd x (List.mem_append_left _ hx))
+      (IpEvolvedStep.normal (hNs e (List.mem_append_right _ (List.mem_singleton_self _))) q2 hnr_e ?_
+        (hRd e (List.mem_append_right _ (List.mem_singleton_self _))))
     have hhc : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
       have h6 : q1.six = st.q.six ∧ (st.hosts c₀).now q1 = (st.hosts c₀).now st.q := by
-        clear hNr hNs ih hstep hnr_e hnr_pre
+        clear hNr hNs hRd ih hstep hnr_e hnr_pre
         induction hpre with
         | nil h0 => subst h0; exact ⟨rfl, rfl⟩
         | @snoc _ _ _ e' _ hst' ih' =>
@@ -248,7 +251,7 @@ theorem ipEvolvedInv_of_hostSameCore
   have hlm := hcore.link_mtu6_acquiring4.1; have hpm := hcore.payload_max
   have hlim4 := hcore.limit4; have hpm4 := hcore.pmtu4; have hpm6 := hcore.pmtu6
   have hpe := hcore.path_mtu_entries; have hhp4 := hcore.has_pmtu4; have hhp6 := hcore.has_pmtu6
-  have hid := hcore.ident4; have hidw := hcore.ident4_wake
+  have hid := hcore.ident4
   have hacq := hcore.link_mtu6_acquiring4.2; have hsix := hcore.six
   have hred := hostSameCore_redirOf hcore
   have hredS := hcore.redirect4_set; have hredG := hcore.redirect4_gw
@@ -306,9 +309,7 @@ theorem ipEvolvedInv_of_hostSameCore
     limit4 := by rw [hlim4]; exact h.limit4
     limitLeNow := hlimNow', nowBelowMax := by rw [hnow]; exact h.nowBelowMax
     paths := by rw [hqPaths, hred]; exact h.paths
-    ident4Valid := by rw [hid]; exact h.ident4Valid
-    ident4Clock := by rw [hid, hnow]; exact h.ident4Clock
-    ident4Deadline := by rw [hidw, hnow]; exact h.ident4Deadline
+    ident4Key := by rw [hid]; exact h.ident4Key
     sent4Ids := by rw [hqSent4, hid, hnow]; exact h.sent4Ids
     heldNone := by rw [hqHeld]; exact h.heldNone
     routes4Len := by rw [hr4l]; exact h.routes4Len

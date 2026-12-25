@@ -60,6 +60,10 @@ structure ColdWildcardEgressGuardedLaws
   lower : ∀ {start : State} {stack : Stack R MB} {dev : D} {before continues changed : Bool},
     LowerDrain driver now start.ifaceState.stack start.dev before stack dev continues changed →
     ready start → ready { start with ifaceState := { start.ifaceState with stack }, dev }
+  /-- The reassemblies past their deadline end when the device refuses a frame of the drain. -/
+  expire : ∀ {start : State} {ip : StackEffect.StackIp R MB},
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) start.ifaceState.stack.ip start.ifaceState.stack.last_now = ok ip →
+    ready start → ready (start.withIp ip)
   round : ∀ idle {start : State} {before : Bool} {result : EgressAdvance State}
     {history : ColdWildcardEgressHistory},
     egressRound isIp udpEmpty idle driver now tcp udp start before = ok result →
@@ -103,8 +107,8 @@ theorem coldWildcardMany_guarded_until_blocked_run
     (startReady : ready start) (initial : history.At udp c₀ facts₀ n start.sockets) :
     history.ReachesGuarded ready udp c₀ facts₀ n out := by
   cases run with
-  | full lower =>
-    exact ⟨laws.lower lower startReady, ColdWildcardEgressHistory.reaches_self initial⟩
+  | full lower ended =>
+    exact ⟨laws.expire ended (laws.lower lower startReady), ColdWildcardEgressHistory.reaches_self initial⟩
   | ready lower turns =>
     exact coldWildcardMany_guarded_until_run laws turns (laws.lower lower startReady) initial
 

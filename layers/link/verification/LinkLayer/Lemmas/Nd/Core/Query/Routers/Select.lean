@@ -2,7 +2,7 @@ import LinkLayer.Effect.Discovery.Parameters
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.Schedule
 
-/-! # Neighbor Discovery active-count, empty-slot, and default-router selection proofs -/
+/-! # Neighbor Discovery empty-slot and default-router selection proofs -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -20,18 +20,6 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqRouters_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
-
-theorem active_count_spec (n : ArrayNd) :
-    ∃ r, nd.Nd.active_count Mem n = ok r ∧ r.val = activeCount n.cache.val ∧ r.val ≤ 8 := by
-  unfold nd.Nd.active_count
-  simp only [array_as_ref_eq, Std.bind_ok]
-  obtain ⟨r, hr, hrv⟩ := active_count_loop_spec n 8 0#usize 0#usize (by decide) (by decide) (by decide)
-  have hle : activeCount n.cache.val ≤ 8 := by
-    unfold activeCount
-    have := List.countP_le_length (l := n.cache.val) (p := fun nb => nb.address != 0#u128 && !nb.failed && match nb.entry.reach with
-      | .Incomplete | .Delay | .Probe => true | _ => false)
-    rw [cache_len_8] at this; exact this
-  exact ⟨r, hr, by simpa using hrv, by simp at hrv; omega⟩
 
 /-- What `first_empty_loop_spec` gives about `idx`. -/
 structure FirstEmptyLoopSpecPost (n : ArrayNd) (at' : Usize) (idx : Aeneas.Std.Usize) : Prop where

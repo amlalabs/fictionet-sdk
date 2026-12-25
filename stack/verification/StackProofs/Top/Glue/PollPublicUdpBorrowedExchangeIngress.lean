@@ -66,7 +66,6 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
     (hPmtu4 : iface2.stack.ip.host.has_pmtu4 = false)
     (hPmtu6 : iface2.stack.ip.host.has_pmtu6 = false)
     (hWant : iface2.stack.ip.host.want_wake = core.num.U64.MAX)
-    (hIdWake : iface2.stack.ip.host.ident4_wake = 0#u64)
     (hReasm : iface2.stack.ip.reasm.earliest = core.num.U64.MAX)
     (hTcpRows : sPull.tcp.host.rows = Slice.new _)
     (hTcpOwed : sPull.tcp.host.owed_len = 0#usize)
@@ -83,8 +82,8 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
         borrowUdpSockMem iface2 iface2.now ⟨[], none⟩ sPull true true =
         ok (.SocketStateChanged, iface3, ⟨[], none⟩, s₇) ∧
       s₇.udp = sPull.udp := by
-  obtain ⟨link', _, hLinkShape, hLowerDrain⟩ := borrow_lower_drain_idle iface2.stack iface2.now
-    ⟨[], none⟩ true hLinkOwed hLinkDue hLastLe hIdWake hIcmp hR4 hR6 hReasm hWant hPmtu4 hPmtu6
+  obtain ⟨link', _, _, hLowerDrain⟩ := borrow_lower_drain_idle iface2.stack iface2.now
+    ⟨[], none⟩ true hLinkOwed hLinkDue hLastLe hIcmp hR4 hR6 hReasm hWant hPmtu4 hPmtu6
   let iface3 : iface.InterfaceOf R MB := { iface2 with stack := { iface2.stack with link := link' } }
   let sReady : AppBorrowSockets := { sPull with tcp := { sPull.tcp with now := iface2.stack.last_now } }
   let sAfterTcp : AppBorrowSockets :=
@@ -385,7 +384,7 @@ theorem borrowed_udp_loopback_poll2_ingress
   obtain ⟨iface3, s₇, hFinishCycle, hUdpEq7⟩ :=
     borrow_poll2_finish_cycle iface2 sPull p1.linkOwedLen p1.linkOwedUpLen p1.stackLinkDue p1.lastNowLeMax
       p1.turnFirst p1.ipIcmpLen p1.ipRoutes4Len p1.ipRoutes6Len p1.ipHasPmtu4 p1.ipHasPmtu6
-      p1.ipWantWake p1.ipIdent4Wake p1.ipReasmEarliest p1.tcpRows p1.tcpOwedLen p1.tcpDefMask
+      p1.ipWantWake p1.ipReasmEarliest p1.tcpRows p1.tcpOwedLen p1.tcpDefMask
       p1.tcpPrep p1.tcpDueAt p1.tcpInput p1.tcpPending p1.tcpCalled p1.tcpReported p1.tcpRoomGiven
   have hPoll2 : iface.InterfaceOf.poll bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
       iface2 iface2.now ⟨[pkt], none⟩ s₆ =

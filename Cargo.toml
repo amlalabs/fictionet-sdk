@@ -20,6 +20,8 @@ members = [
     "fictionet-c",
     "tls-rustls",
     "wire",
+    "router",
+    "router/examples",
     "fictionet",
     "tools/bench/checksum",
     "tools/bench/net",

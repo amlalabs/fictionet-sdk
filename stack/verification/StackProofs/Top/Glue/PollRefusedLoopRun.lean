@@ -36,11 +36,12 @@ inductive EgressRoundsAnswered (isIp udpEmpty tcpIdle : Bool) (driver : device.D
 inductive EgressPhaseAnswered (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty tcpIdle : Bool) : State → Bool → State → Bool → Bool → Bool → Prop
-  /-- A step of the first drain answered Full. -/
-  | full {start : State} {stack : Stack R MB} {dev : D} {before changed : Bool}
-      (lower : LowerDrain driver now start.ifaceState.stack start.dev before stack dev false changed) :
+  /-- A step of the first drain answered Full, and the reassemblies past their deadline end. -/
+  | full {start : State} {stack : Stack R MB} {ip : StackEffect.StackIp R MB} {dev : D} {before changed : Bool}
+      (lower : LowerDrain driver now start.ifaceState.stack start.dev before stack dev false changed)
+      (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) stack.ip stack.last_now = ok ip) :
       EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start before
-        { start with ifaceState := { start.ifaceState with stack }, dev } changed false false
+        { start with ifaceState := { start.ifaceState with stack := { stack with ip } }, dev } changed false false
   | ready {start out : State} {stack : Stack R MB} {dev : D} {before after changed resume noFull : Bool}
       (lower : LowerDrain driver now start.ifaceState.stack start.dev before stack dev true after)
       (turns : EgressRoundsAnswered isIp udpEmpty tcpIdle driver now tcp udp

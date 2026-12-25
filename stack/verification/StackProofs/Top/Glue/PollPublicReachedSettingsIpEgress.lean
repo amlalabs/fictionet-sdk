@@ -23,7 +23,7 @@ theorem egress_loop_keeps_ip_property (keep : IpQuietKeeper P) {isIp udpEmpty : 
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     IpKept P start.ifaceState.stack.ip out.ifaceState.stack.ip ∧
       out.ifaceState.cx = start.ifaceState.cx ∧ out.ifaceState.changed = start.ifaceState.changed := by
-  have steps : EgressStepsKeep (fun s _ => s.stack.link.medium = start.ifaceState.stack.link.medium ∧
+  have steps : EgressLoopKeep (fun s _ => s.stack.link.medium = start.ifaceState.stack.link.medium ∧
       IpKept P start.ifaceState.stack.ip s.stack.ip ∧ s.cx = start.ifaceState.cx ∧
       s.changed = start.ifaceState.changed) isIp driver now tcp udp :=
     { lower_step := fun ran ⟨on, kept, cx, mark⟩ => ⟨(lower_step_keeps_medium ran).trans on,
@@ -33,7 +33,8 @@ theorem egress_loop_keeps_ip_property (keep : IpQuietKeeper P) {isIp udpEmpty : 
         ⟨(tcp_step_keeps_medium isIp driver tcp udp ran).trans on, kept.trans kept', cx'.trans cx, mark'.trans mark⟩
       udp_step := fun ran ⟨on, kept, cx, mark⟩ =>
         have ⟨kept', cx', mark'⟩ := udp_step_keeps_ip_property keep.toIpSendKeeper isIp driver tcp udp ran
-        ⟨(udp_step_keeps_medium isIp driver tcp udp ran).trans on, kept.trans kept', cx'.trans cx, mark'.trans mark⟩ }
+        ⟨(udp_step_keeps_medium isIp driver tcp udp ran).trans on, kept.trans kept', cx'.trans cx, mark'.trans mark⟩
+      expire := fun ran ⟨on, kept, cx, mark⟩ => ⟨on, kept.trans (keep.expire ran), cx, mark⟩ }
   exact (steps.loop (fun ran ⟨on, kept, cx, mark⟩ =>
     have ⟨kept', cx', mark'⟩ := pull_phase_keeps_ip_property keep tcp udp ran
     ⟨(pull_phase_keeps_medium tcp udp ran).trans on, kept.trans kept', cx'.trans cx, mark'.trans mark⟩) run ⟨rfl, .refl _, rfl, rfl⟩).2

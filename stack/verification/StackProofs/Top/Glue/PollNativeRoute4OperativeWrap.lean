@@ -88,6 +88,8 @@ theorem ipNativeEvolvedAt_wrap4_operative
   have hLongestSt : LongestPrefixRoute4 (st.routes4.map toSpecRoute4) (addr4 req.destination)
       st.q.aged (selected.map UScalar.bv) := by
     rw [atSt.routes4Eq]; exact longest
+  have counted : SentCounted4 (EndpointsProofs.foldKey c₀.ipv4_id_key) after.sent4 :=
+    inv'.sent4Ids.sentCountedAs (inv'.ident4Key.trans (by rw [atSt.cfgBase]))
   have hHostCfg : hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) selected none)
       (senderOf c e4 e6 r4 r6 s.host.now rq) = cfg := by rw [atSt.hostConfig_eq]
   have hTaking : ∃ at_ : U64, at_.val = st.q.aged ∧
@@ -101,16 +103,11 @@ theorem ipNativeEvolvedAt_wrap4_operative
     have hStepRouted : IpEvolvedStep c₀ st (sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none)
         { st with q := after } := by
       have view := clean.pathView_eq installed
-      have hWhole : Whole.Step cfg ipChoices st.q send after := by
-        obtain ⟨_, hst, -⟩ := replay
+      have hWhole : CountedIds4 c (Whole.Step cfg ipChoices) st.q send after := by
+        obtain ⟨_, hst, restored⟩ := replay
         rw [view] at hst
-        obtain ⟨_, facts⟩ := Whole.step_send4_facts hst
-        obtain ⟨keep, mayForget, built, valid, fits⟩ := facts.send
-        have newCache : CacheAfterSend cfg st.q.paths (sendKey req) frame.nextHop after.paths :=
-          ⟨rfl, rfl, rfl, fun _ => .inl, hCached⟩
-        exact Whole.StepSend4Facts.step ⟨facts.not_local_error,
-          ⟨keep, mayForget, built, ⟨valid.1, valid.2.1, newCache, valid.2.2.2⟩, fits⟩,
-          facts.hands_link, facts.result_up, facts.ident_unique, rfl⟩
+        exact .of_any ((send4_anyIds4_iff_cache_after_restoring_routes hst restored fun _ => id).2 hCached)
+          fun _ => inv'.sent4Ids.sentCountedAs inv'.ident4Key
       apply atSt.step_send (by simp [send, Whole.Ev.Reconfig]) rfl rfl ?_ (fun _ bad => by cases bad) hWhole
       intro gw hgw
       refine ⟨addr4 req.destination, ?_⟩
@@ -129,7 +126,7 @@ theorem ipNativeEvolvedAt_wrap4_operative
     have hNoMatch : st.q.paths.route (sendKey req) ≠ some ⟨sendKey req, frame.nextHop⟩ :=
       fun heq => hCached (fun _ => heq)
     have hStep := ipEvolvedStep_routedWrap4_of_replay (c₀ := c₀) hTaking
-      hLongestSt hRedirBound (by rw [hHostCfg]; exact replay)
+      hLongestSt hRedirBound (by rw [hHostCfg]; exact replay) counted
     exact ⟨selected, s', out', dg, .routedWrap4 send st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host),
       wrap, outLen, bytes, payload, clock, longest, inv', clean.of_same_redir_routes sameRedir rfl, hStep,
       rfl, rfl, rfl, rfl, rfl, Or.inr ⟨hRemote, hNoMatch, rfl⟩⟩
@@ -190,9 +187,11 @@ theorem ipNativeEvolvedAt_wrap4_offlink_no_preexisting_entry
     obtain ⟨modeled, hWhole, hEq⟩ := sendEv_step_inv rfl hR
     have hSame : modeled = after := (congrArg IpEvolvedState.q hEq).symm
     rw [hSame, atSt.hostConfig_eq] at hWhole
-    obtain ⟨paths, facts⟩ := Whole.step_send4_facts hWhole
+    obtain ⟨⟨_, step, sent⟩, -⟩ := hWhole
+    obtain ⟨paths, facts⟩ := Whole.step_send4_facts step
     obtain ⟨_, _, _, valid, _⟩ := facts.send
-    have hPathsEq : after.paths = paths := congrArg Whole.State.paths facts.state_eq
+    have hPathsEq : after.paths = paths :=
+      (congrArg Whole.State.paths sent).trans (congrArg Whole.State.paths facts.state_eq)
     have hCached := valid.2.2.1.2.2.2.2 hDirCfg
     rw [← hPathsEq, noEntry] at hCached
     cases hCached

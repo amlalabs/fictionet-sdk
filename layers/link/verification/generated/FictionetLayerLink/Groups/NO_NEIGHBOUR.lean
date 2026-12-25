@@ -37,7 +37,8 @@ def NO_NEIGHBOUR : Neighbour :=
     sent := 0#u8,
     want := Want.No,
     asked := When.Never,
-    origin := Origin.Peer
+    origin := Origin.Peer,
+    failed := { address := 0#u32, «until» := 0#u64 }
   }
 
 end fictionet_layer_link

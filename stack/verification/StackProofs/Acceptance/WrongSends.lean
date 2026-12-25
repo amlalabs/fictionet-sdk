@@ -57,11 +57,11 @@ theorem sending_obliges {frames : Step → List (List U8)} {lengths : List Nat}
 /-- A program dials and polls at 0. With no refusal, the SYN is among the frames that went. -/
 theorem first_poll {frames : Step → List (List U8)}
     (none_ : ∀ step, step.wrote = [] → frames step = []) (meets : MeetsRfc (changed (sending frames [])))
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (at_ : sockets.ListenEndpoint)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) (at_ : sockets.ListenEndpoint)
     (port : at_.port ≠ 0#u16) (named : ∀ a, at_.address = some a → a = here) :
     ∃ (d : Dial) (step : Step) (seq : Nat), step.now = 0 ∧ d.remote = there ∧ isV6 d.source = false ∧
       valueOf d.source = 3221225985 ∧ ∃ frame ∈ frames step, CarriesSyn .Ip frame d.toFlow seq := by
-  obtain ⟨_, middle, start, h, _, dial, dev, reads⟩ := dial_run sources ports silent idle at_ port named
+  obtain ⟨_, middle, start, h, _, dial, dev, reads⟩ := dial_run sources ports ipv4Ids silent idle at_ port named
   obtain ⟨said, next, ran⟩ := peer_poll_returns start dial ⟨0#i64⟩
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start (join dial (.cons (.poll ⟨0#i64⟩ said next ran) (.nil _)))
@@ -78,7 +78,7 @@ theorem first_poll {frames : Step → List (List U8)}
   have w := k.waiting.next (o := o) (s := s) (step := sending frames [] p) (r := r) (more := more) (n := n) quiet held
   rcases (does.left.syns d (by rw [w.dials]; exact List.mem_singleton.mpr rfl)).1 with
     ⟨at_', seq, window, ⟨frame, went, syn, _⟩, _⟩ | why
-  · refine ⟨d, p, seq, now, k.remote, k.source4, k.source, frame, ?_, bare ▸ syn⟩
+  · refine ⟨d, p, seq, now, k.remote, k.source4, k.source, frame, ?_, bare.medium ▸ syn⟩
     have went := List.mem_of_mem_drop went
     change _ ∈ g₀.sent ++ (frames p).map _ at went
     rw [k.fresh.sent, List.nil_append] at went
@@ -87,18 +87,18 @@ theorem first_poll {frames : Step → List (List U8)}
     exact mem
   · exact absurd why (w.no_excuse bare rfl (absurd rfl) (by show p.now < _; rw [now, k.now]; decide))
 
-theorem neverSends_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem neverSends_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed neverSends) := by
   intro meets
   obtain ⟨_, _, _, _, _, _, _, _, went, _⟩ :=
-    first_poll (fun _ _ => rfl) meets sources ports fromHere (by decide) fromHere_named
+    first_poll (fun _ _ => rfl) meets sources ports ipv4Ids fromHere (by decide) fromHere_named
   cases went
 
 /-- Neither the frames that came nor what the program gave the sockets makes a frame of 1000 octets. -/
-theorem stopsAt_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem stopsAt_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed stopsAt) := by
   intro meets
-  obtain ⟨_, _, start, h, _, dial, dev, reads⟩ := dial_run sources ports silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, _, start, h, _, dial, dev, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨said, next, ran⟩ := peer_poll_returns start dial ⟨0#i64⟩
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start (join dial (.cons (.poll ⟨0#i64⟩ said next ran) (.nil _)))
@@ -116,10 +116,10 @@ theorem stopsAt_refuted (sources : fictionet_layer_link.Sources) (ports : entrop
   · exact gave (k.short.2.2 h)
 
 /-- The device carries packets of 1500 octets. -/
-theorem asksTooMuch_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem asksTooMuch_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed asksTooMuch) := by
   intro meets
-  obtain ⟨_, _, start, h, _, dial, _, reads⟩ := dial_run sources ports silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, _, start, h, _, dial, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨said, next, ran⟩ := peer_poll_returns start dial ⟨1000#i64⟩
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start (join dial (.cons (.poll ⟨1000#i64⟩ said next ran) (.nil _)))
@@ -142,15 +142,15 @@ theorem asksTooMuch_refuted (sources : fictionet_layer_link.Sources) (ports : en
     simp only [asksTooMuch]
     rw [ite_eq_right (by rw [now]; rintro ⟨_, no⟩; cases no)]
     exact List.mem_singleton.mpr rfl)
-  rw [made_mtu made bare, bare] at few
+  rw [made_mtu made bare.medium, bare.medium] at few
   revert few; decide
 
 /-- The program named no source, so it has to be the host's own, and the SYN has to carry it. -/
-theorem wrongSource_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem wrongSource_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed wrongSource) := by
   intro meets
   obtain ⟨d, step, seq, _, remote, source4, source, frame, went, syn⟩ :=
-    first_poll (fun _ none_ => by rw [none_]; rfl) meets sources ports ⟨none, 1024#u16⟩ (by decide)
+    first_poll (fun _ none_ => by rw [none_]; rfl) meets sources ports ipv4Ids ⟨none, 1024#u16⟩ (by decide)
       (fun _ no => by cases no)
   obtain ⟨real, _, rfl⟩ := List.mem_map.mp went
   unfold CarriesSyn at syn
@@ -219,7 +219,7 @@ structure OnePoll (s : Settings) (frames : Step → List (List U8)) (d : Dial) (
     ∀ last most, g.sent.length ≤ most → 0 ≤ last → (∀ x ∈ g.sent, x.1 ≤ last) → t < last + 1000 * (1000 * 2 ^ (most - 1) + 1)
 
 theorem one_poll {o : Offsets} {s : Settings} {frames : Step → List (List U8)} {t : time.Instant}
-    {said : iface.PollResult} {x : List Step} {p : Step} {g : Program} {r : Records} (bare : s.medium = .Ip)
+    {said : iface.PollResult} {x : List Step} {p : Step} {g : Program} {r : Records} (bare : OnBareIp s)
     (replay : Replay o s (x ++ [sending frames [] p]) g r) (call : p.call = .poll t said) (quiet : p.read = []) :
     ∃ g₀ r₀, Replay o s x g₀ r₀ ∧ ∀ d, Waiting g₀ d → g₀.now ≤ t.micros.val → OnePoll s frames d t.micros.val p g₀ g := by
   obtain ⟨g₀, r₀, more, n, before, rfl, now, held, does, rfl⟩ := polled (t := t) (answer := said) replay
@@ -233,7 +233,7 @@ theorem one_poll {o : Offsets} {s : Settings} {frames : Step → List (List U8)}
   obtain ⟨gone, again⟩ := does.left.syns d (by rw [w.dials]; exact List.mem_singleton.mpr rfl)
   obtain ⟨at_, seq, window, syn, _⟩ := gone.resolve_right not_
   refine ⟨⟨at_, seq, window, syn⟩, fun last most few from0 early => ?_⟩
-  have := (due_again bare w.got ⟨at_, seq, window, syn⟩ few from0 early again).resolve_right not_
+  have := (due_again bare.medium w.got ⟨at_, seq, window, syn⟩ few from0 early again).resolve_right not_
   rw [← now]
   exact this
 
@@ -250,10 +250,10 @@ theorem take_few (P : Prop) [Decidable P] (list : List (List U8)) : (if P then l
   · exact Nat.zero_le _
 
 /-- The SYN went at 0. At ten seconds nobody answered, and it did not go again. -/
-theorem oneSyn_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem oneSyn_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed oneSyn) := by
   intro meets
-  obtain ⟨_, middle, start, h, _, dial, dev, reads⟩ := dial_run sources ports silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, middle, start, h, _, dial, dev, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨said₁, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#i64⟩
   obtain ⟨said₂, next₂, ran₂⟩ := peer_poll_returns start (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨10000000#i64⟩
   obtain ⟨o, meets⟩ := meets.onOne
@@ -281,10 +281,10 @@ theorem oneSyn_refuted (sources : fictionet_layer_link.Sources) (ports : entropy
   revert late; decide
 
 /-- The SYN went at 0 and again at ten seconds. A hundred seconds later it did not go a third time. -/
-theorem lateForEver_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem lateForEver_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed lateForEver) := by
   intro meets
-  obtain ⟨_, middle, start, h, _, dial, dev, reads⟩ := dial_run sources ports silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, middle, start, h, _, dial, dev, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨said₁, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#i64⟩
   obtain ⟨said₂, next₂, ran₂⟩ := peer_poll_returns start (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨10000000#i64⟩
   obtain ⟨said₃, next₃, ran₃⟩ := peer_poll_returns start (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁)

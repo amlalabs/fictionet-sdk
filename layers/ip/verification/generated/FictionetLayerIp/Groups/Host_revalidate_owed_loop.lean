@@ -58,11 +58,10 @@ def Host.revalidate_owed_loop
   (i12 : Std.U32) (i13 : Std.Usize) (i14 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i15 : id4.Identifications) (i16 : Std.U64) (i17 : Std.U32)
-  (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
-  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
-  (family : reasm.Version) (now : Std.U64) (kept : Std.Usize)
-  (index : Std.Usize) :
+  (b2 : Bool) (i15 : id4.Identifications) (i16 : Std.U32) (c1 : Configured6)
+  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
+  (p4 : (Std.Usize × Std.Usize)) (family : reasm.Version) (now : Std.U64)
+  (kept : Std.Usize) (index : Std.Usize) :
   Result (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
     Std.Usize × Std.Usize)
   := do
@@ -109,8 +108,7 @@ def Host.revalidate_owed_loop
           has_pmtu4 := b1,
           has_pmtu6 := b2,
           ident4 := i15,
-          ident4_wake := i16,
-          link_mtu6 := i17,
+          link_mtu6 := i16,
           six := c1,
           acquiring4 := a2,
           pmtu4 := t6,
@@ -122,25 +120,24 @@ def Host.revalidate_owed_loop
       let index1 ← index + 1#usize
       Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
         i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 i16
-        i17 c1 a2 t6 p3 p4 family now kept index1
+        c1 a2 t6 p3 p4 family now kept index1
     | some hop1 =>
       let «to» ← icmp.Icmp.place memoryMemoryInst i2 kept
-      let i18 ←
+      let i17 ←
         if kept != index
         then icmp.Icmp.move_message memoryMemoryInst i2 «from» «to»
         else ok i2
       let (s1, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut
-          i18.queue
+          i17.queue
       let (m, index_mut_back) ← Slice.index_mut_usize s1 «to»
       let kept1 ← kept + 1#usize
       let index1 ← index + 1#usize
       let s2 := index_mut_back { m with hop := hop1 }
       let t7 := as_mut_back s2
       Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1
-        { i18 with queue := t7 } p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12
-        i13 i14 a a1 t5 p2 b1 b2 i15 i16 i17 c1 a2 t6 p3 p4 family now kept1
-        index1
+        { i17 with queue := t7 } p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12
+        i13 i14 a a1 t5 p2 b1 b2 i15 i16 c1 a2 t6 p3 p4 family now kept1 index1
   else ok (i2.queue, i2.bytes, i2.count, i2.size, i2.start, kept)
 partial_fixpoint
 
@@ -173,9 +170,9 @@ def Host.revalidate_owed
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
       self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
-      self.has_pmtu6 self.ident4 self.ident4_wake self.link_mtu6 self.six
-      self.acquiring4 self.pmtu4 self.address_limits self.route_limits family
-      now1 0#usize 0#usize
+      self.has_pmtu6 self.ident4 self.link_mtu6 self.six self.acquiring4
+      self.pmtu4 self.address_limits self.route_limits family now1 0#usize
+      0#usize
   ok
     {
       self

@@ -22,7 +22,7 @@ namespace LinkTaught
 /-- The row of `address` at `neighbourMac`, updated at `t`. -/
 def held (address : U32) (t : U64) (origin : Origin) : Neighbour :=
   { kept := .Resolved, address, link := neighbourMac, «until» := core.num.U64.saturating_add t KEEP_MS, updated := t
-    sent := 0#u8, want := .No, asked := .Never, origin }
+    sent := 0#u8, want := .No, asked := .Never, origin, failed := NO_NEIGHBOUR.failed }
 
 /-- The rows of the full table. -/
 def fullRows : List Neighbour :=
@@ -36,12 +36,25 @@ theorem held_until (address : U32) (t : U64) (origin : Origin) (early : t.val �
   rw [core.num.U64.saturating_add_val_eq, LinkEffect.keep_ms_eq]
   scalar_tac
 
-/-- A link reached with the rows `used`, in some order, and `free` places never used. -/
+/-- A link reached with the rows `used`, in some order, and `free` places never used. No place remembers a failure. -/
 structure Filled (s : LinkOfArrays) (used : List Neighbour) (free : Nat) : Prop where
   reached : Reached s
   now : s.now.val = 0
   keep_ms : s.keep_ms = KEEP_MS
   rows : s.neighbours.val.Perm (used ++ List.replicate free NO_NEIGHBOUR)
+  unfailed : ∀ n ∈ used, n.failed = NO_NEIGHBOUR.failed
+
+private theorem unfailed_same (address : U32) {n : Neighbour} (none_ : n.failed = NO_NEIGHBOUR.failed) :
+    LinkEffect.unfailed address n = n := by
+  rw [LinkEffect.unfailed, none_, ite_self, ← none_]
+
+/-- Where no place remembers a failure, there is none to forget. -/
+private theorem Filled.forgets_none {s : LinkOfArrays} {used : List Neighbour} {free : Nat} (filled : Filled s used free)
+    (address : U32) : (LinkLearn.rows s).map (LinkEffect.unfailed address) = LinkLearn.rows s := by
+  refine (List.map_congr_left fun n mem => ?_).trans (List.map_id _)
+  rcases List.mem_append.mp (filled.rows.mem_iff.mp mem) with old | blank
+  · exact unfailed_same address (filled.unfailed n old)
+  · exact unfailed_same address (congrArg (·.failed) (List.mem_replicate.mp blank).2)
 
 private theorem set_perm {α : Type} {l rest : List α} {i : Nat} {old new : α} (at_ : l[i]? = some old)
     (perm : l.Perm (old :: rest)) : (l.set i new).Perm (new :: rest) := by
@@ -70,7 +83,7 @@ theorem Filled.teach {s : LinkOfArrays} {used : List Neighbour} {free : Nat} (fi
     rcases member (List.mem_of_getElem? at_) with old | rfl
     · exact (busy n old).2.2 named
     · exact used_ unused.1
-  have free_ : LinkLearn.Free NO_NEIGHBOUR t := .inl unused
+  have free_ : LinkLearn.Free NO_NEIGHBOUR t := .inl unused.1
   have rows : (LinkLearn.rows s').Perm (held address t .Peer :: used ++ List.replicate free NO_NEIGHBOUR) := by
     have table := learned.table
     generalize LinkLearn.rows s' = after at table ⊢
@@ -78,26 +91,23 @@ theorem Filled.teach {s : LinkOfArrays} {used : List Neighbour} {free : Nat} (fi
     | group group => exact absurd group one
     | locked _ at_ named live | merged _ at_ named live => exact (new at_ named (by rw [live.1]; nofun)).elim
     | renewed _ at_ named used_ => exact (new at_ named used_).elim
-    | recovered _ at_ _ empty active =>
-      rcases member (List.mem_of_getElem? at_) with old | rfl
-      · exact absurd empty (by rw [(busy _ old).1]; nofun)
-      · rw [unused.2] at active; omega
     | full _ _ none_ => exact absurd (.inl free_) (none_ _ blank).1
     | @added i n _ _ at_ first =>
       have isFree : LinkLearn.Free n t := first.elim id fun no => absurd free_ (no.1 _ blank)
       have : n = NO_NEIGHBOUR := by
         rcases member (List.mem_of_getElem? at_) with old | same
         · obtain ⟨kept, live, _⟩ := busy n old
-          rcases isFree with ⟨empty, _⟩ | ⟨_, late, _⟩
+          rcases isFree with empty | ⟨_, late, _⟩
           · rw [kept] at empty; cases empty
           · omega
         · exact same
       subst this
-      have row : LinkLearn.taught s address neighbourMac t .Never .Peer = held address t .Peer := by
-        simp [LinkLearn.taught, held, filled.keep_ms]
-      rw [row]
+      have row : LinkLearn.taught s NO_NEIGHBOUR address neighbourMac t .Never .Peer = held address t .Peer := by
+        simp [LinkLearn.taught, held, filled.keep_ms, LinkEffect.no_neighbour_eq]
+      rw [filled.forgets_none, unfailed_same address rfl, row]
       exact set_perm at_ (filled.rows.trans (by rw [List.replicate_succ]; exact List.perm_middle))
-  exact ⟨s', .learn filled.reached ran, by rw [learned.rest]; exact filled.now, by rw [learned.rest]; exact filled.keep_ms, rows⟩
+  exact ⟨s', .learn filled.reached ran, by rw [learned.rest]; exact filled.now, by rw [learned.rest]; exact filled.keep_ms, rows,
+    List.forall_mem_cons.mpr ⟨rfl, filled.unfailed⟩⟩
 
 /-- 10.0.0.2, being resolved: its request waits to be written. -/
 def resolving : Neighbour := { NO_NEIGHBOUR with address := neighbour, kept := .Wanted, want := .Yes, origin := .Ours }
@@ -147,9 +157,9 @@ theorem resolves : ∃ s, Filled s [resolving] 7 := by
     cases failed with
     | false => exact failedRead
     | true =>
-      obtain ⟨row, mem, _, _, late⟩ := assessed.mp rfl
-      rw [blank mem, unused.2] at late
-      omega
+      obtain ⟨row, mem, _, late⟩ := assessed.mp rfl
+      rw [blank mem] at late
+      simp [LinkEffect.no_neighbour_eq] at late
   obtain ⟨idx, place⟩ := neighbour_place ready.2.1 neighbour
   have nowhere : idx = 8#usize := by
     by_contra other
@@ -164,7 +174,7 @@ theorem resolves : ∃ s, Filled s [resolving] 7 := by
   have low : p.val < 8 := by
     by_contra no
     have none_ := offer.none (by have := offer.le; omega) NO_NEIGHBOUR (by rw [rows]; simp)
-    exact none_.1 ⟨unused.1, UScalar.eq_of_val_eq unused.2⟩
+    exact none_.1 (.inl unused.1)
   have eight : s.neighbours.val.length = 8 := by rw [rows]; rfl
   obtain ⟨before, read, _⟩ := LinkStationSend.ok_of_spec
     (Slice.index_usize_spec s.neighbours.to_slice p (by simp only [Slice.length, Array.val_to_slice, eight]; exact low))
@@ -183,9 +193,12 @@ theorem resolves : ∃ s, Filled s [resolving] 7 := by
   let hinted := LinkEffect.forgottenHintLink { s with neighbours_used := LinkEffect.grownUsed s.neighbours_used used1 } p
   obtain ⟨⟨n, put⟩, write, -, puts⟩ := LinkStationSend.ok_of_spec
     (Slice.index_mut_usize_spec s.neighbours.to_slice p (by simp only [Slice.length, Array.val_to_slice, eight]; exact low))
-  let row := LinkEffect.lookupRow 8#usize 8#usize (LinkEffect.pendingAt 8#usize 8#usize before) neighbour n
+  obtain rfl : n = NO_NEIGHBOUR :=
+    blank (List.mem_of_getElem? (LinkLayerResCap.slice_index_mut_ok_bounds s.neighbours p n put write).2.1)
+  let row := LinkEffect.lookupRow 8#usize 8#usize (LinkEffect.pendingAt 8#usize 8#usize before) neighbour NO_NEIGHBOUR
   have isRow : row = resolving := by
-    simp [row, settled, LinkEffect.lookupRow, LinkEffect.roundRow, LinkEffect.startRow, resolving, LinkEffect.no_neighbour_eq]
+    simp [row, settled, LinkEffect.lookupRow, LinkEffect.roundRow, LinkEffect.startRow, LinkEffect.emptiedRow, resolving,
+      LinkEffect.no_neighbour_eq]
   let written : LinkOfArrays := { hinted with neighbours := arrayMutBack s.neighbours (put row) }
   obtain ⟨due, readyAt, -⟩ := ready_at_spec written p low
   obtain ⟨s', ask⟩ := ask_at_spec written due
@@ -203,7 +216,7 @@ theorem resolves : ∃ s, Filled s [resolving] 7 := by
     exact run
   have wrote : (put row).val = s.neighbours.val.set p.val row := by
     rw [show put row = s.neighbours.to_slice.set p row from congrFun puts row, slice_set_val, Array.val_to_slice]
-  refine ⟨s', .want reached1 ran, by rw [ask.frame]; exact now, ?_, ?_⟩
+  refine ⟨s', .want reached1 ran, by rw [ask.frame]; exact now, ?_, ?_, List.forall_mem_singleton.mpr rfl⟩
   · rw [ask.frame]
     show s1.keep_ms = _
     rw [frame]; exact start.keep_ms
@@ -234,18 +247,15 @@ theorem resolved : ∃ s, Filled s [held neighbour 0#u64 .Ours] 7 := by
       rw [this] at live
       cases live.1
     | full _ new _ | added _ new _ _ => exact absurd rfl (new _ mine nofun)
-    | recovered _ at_ _ empty active =>
-      rcases member (List.mem_of_getElem? at_) with rfl | rfl
-      · cases empty
-      · rw [unused.2] at active; omega
     | renewed _ at_ _ used_ _ =>
       obtain rfl := is at_ used_
-      have row : LinkLearn.taught s neighbour neighbourMac 0#u64 resolving.asked resolving.origin =
+      have row : LinkLearn.taught s resolving neighbour neighbourMac 0#u64 resolving.asked resolving.origin =
           held neighbour 0#u64 .Ours := by
         simp [LinkLearn.taught, held, filled.keep_ms, resolving, LinkEffect.no_neighbour_eq]
-      rw [row]
+      rw [filled.forgets_none, unfailed_same neighbour (n := resolving) rfl, row]
       exact set_perm at_ filled.rows
-  exact ⟨s', .learn filled.reached ran, by rw [learned.rest]; exact filled.now, by rw [learned.rest]; exact filled.keep_ms, rows⟩
+  exact ⟨s', .learn filled.reached ran, by rw [learned.rest]; exact filled.now, by rw [learned.rest]; exact filled.keep_ms, rows,
+    List.forall_mem_singleton.mpr rfl⟩
 
 /-- Seven more pairs fill the table. -/
 theorem full : ∃ s, Filled s fullRows 0 := by

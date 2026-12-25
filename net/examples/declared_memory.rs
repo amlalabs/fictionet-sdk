@@ -9,7 +9,9 @@
 //! cargo run -p fictionet-net --example declared_memory --no-default-features
 //! ```
 
-use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+use fictionet_net::iface::{
+    DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource,
+};
 use fictionet_net::phy::{FixedLoopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
@@ -34,6 +36,7 @@ fn main() -> Result<(), Error> {
             nd: NdSource::new([3; 32]),
             dad: DadSource::new([4; 32]),
         },
+        Ipv4IdKey::new([6; 32]),
     )
     .udp_ports(UdpPortSource::new([5; 32]));
 

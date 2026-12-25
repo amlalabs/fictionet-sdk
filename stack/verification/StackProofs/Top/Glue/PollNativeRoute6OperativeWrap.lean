@@ -258,7 +258,7 @@ private theorem routed_send6_singleton_handsLink
     HandsLink6 (before.q.cfg6 (hostConfigTaking (hostConfigWithStatic (before.hostConfig c₀) sg4 sg6) address))
       before.q.paths now frame after.q.paths := by
   obtain ⟨afterState, step, rfl⟩ := sendEv_step_inv rfl hStep
-  obtain ⟨paths, _, facts⟩ := Whole.step_send6_facts step
+  obtain ⟨paths, _, facts⟩ := Whole.step_send6_facts (step.silentStep (by simp [Whole.Ev.Reconfig]) rfl)
   have hAfter : afterState.paths = paths := by rw [facts.state_eq]
   rcases facts.frames_sent with ⟨empty, _⟩ | ⟨sent, hFrame, _, handed, _⟩ |
       ⟨_, _, _, _, _, _, pkts, _, _, _, hLen, hZip, _, _⟩

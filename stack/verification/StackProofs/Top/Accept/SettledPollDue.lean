@@ -159,10 +159,10 @@ theorem TcpDueKept.poll_maintenance (kept : TcpDueKept before) (reached : Public
     (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets =
       ok (next, nextSockets)) : TcpDueKept ((before.withIface next).withSockets nextSockets) := by
   have later := last_now_later reached there (.pollMaintenance _ _ _ ran)
-  refine .of_poll (poll_maintenance_sets_tcp_clock ran) (covers_later ?_ (kept.behind.trans later))
-  obtain ⟨_, _, _, _, _, _, same⟩ := public_maintenance_iff.mp ran
-  rw [same]
-  exact (tcp_due_covers_frame _).same kept.covers ⟨rfl, rfl, rfl⟩ rfl rfl
+  refine .of_poll (reached.poll_maintenance_sets_tcp_clock ran) (covers_later ?_ (kept.behind.trans later))
+  obtain ⟨_, _, _, _, _, -, -, told, pull⟩ := poll_maintenance_ran ran
+  exact (tcp_due_covers_frame _).pull_phase pull ((tcp_due_covers_frame _).sync_sockets told
+    ((tcp_due_covers_frame _).same kept.covers ⟨rfl, rfl, rfl⟩ rfl rfl))
 
 /-- A call that does not poll marks the table due, or leaves TCP as idle as it was. -/
 private theorem TcpDueKept.no_poll (kept : TcpDueKept before) (reached : PublicReached p before m)

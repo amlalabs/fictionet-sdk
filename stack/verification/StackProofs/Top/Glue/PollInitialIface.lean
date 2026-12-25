@@ -61,16 +61,16 @@ for any transport state `up`, on both Ethernet and bare-IP media and for any
 initial millisecond clock `initMs`. -/
 theorem stack_new_own {R MB : Usize}
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize)
-    (mtu : Usize) (sources : fictionet_layer_link.Sources) (initMs : U64) (loopback : Bool)
+    (mtu : Usize) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (initMs : U64) (loopback : Bool)
     {st0 st : Stack R MB}
-    (start : Stack.new R MB medium address mtu sources initMs = ok (some st0))
+    (start : Stack.new R MB medium address mtu sources ipv4Ids initMs = ok (some st0))
     (setLb : Stack.set_loopback st0 loopback = ok st)
     {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD) :
     StackDriven.Own ⟨st, up⟩ := by
   obtain ⟨⟨larenas, link0, _, hlinkNew, hlinkEq⟩, hnow, _, hdue, hldue, harp,
       _, hdmtu, hlmtu, hcast, _, _, _, _, _, _, _, _, hcfgEq, hipNow⟩ :=
-    stack_new_set_loopback_parts medium address mtu sources initMs loopback start setLb
+    stack_new_set_loopback_parts medium address mtu sources ipv4Ids initMs loopback start setLb
   have hlink0Now : link0.now = 0#u64 := by
     match LinkEffect.link_new_to_run linkMem fictionet_layer_link.memory.Config.DEFAULT
         larenas medium address sources (UScalar.cast .U32 mtu) (some link0) hlinkNew with
@@ -174,14 +174,15 @@ theorem link_advanced_driven_and_inv
 
 /-- Upgrade `Ip.new` + `Ip.configured` from `Stack::new` to `Ip.build` on empty
 address and multicast lists once the RFC 791 minimum IPv4 MTU (`576 ≤ mtu`) holds. -/
-theorem ip_build_of_stack_ip_new {R MB : Usize} (mtu : Usize) (loopback : Bool)
+theorem ip_build_of_stack_ip_new {R MB : Usize} {ipv4Key : Std.Array U8 32#usize}
+    (mtu : Usize) (loopback : Bool)
     (limits : fictionet_layer_ip.memory.Limits) (ip ipCfg : StackEffect.StackIp R MB)
     (hmtuLo : 576 ≤ mtu.val)
     (hvalid : fictionet_layer_ip.memory.limits_valid limits mtu = ok true)
-    (hnew : fictionet_layer_ip.Ip.new (ipMem R MB) (initStackIpConfig mtu loopback) limits
+    (hnew : fictionet_layer_ip.Ip.new (ipMem R MB) (initStackIpConfig mtu loopback ipv4Key) limits
       (StackEffect.stackIpArenas R MB) = ok (some ip))
     (hcfg : fictionet_layer_ip.Ip.configured (ipMem R MB) ip = ok ipCfg) :
-    fictionet_layer_ip.Ip.build (ipMem R MB) (initStackIpConfig mtu loopback) limits
+    fictionet_layer_ip.Ip.build (ipMem R MB) (initStackIpConfig mtu loopback ipv4Key) limits
       (StackEffect.stackIpArenas R MB)
       (initEmptySlice fictionet_layer_ip.Cidr4)
       (initEmptySlice fictionet_layer_ip.Cidr6)
@@ -202,7 +203,7 @@ theorem ip_build_of_stack_ip_new {R MB : Usize} (mtu : Usize) (loopback : Bool)
       rw [fictionet_layer_ip.Ip.addrs_valid_loop1]; simp [initEmptySlice, Slice.len]
     rw [hl0, Std.bind_ok, hl1]
   obtain ⟨_, _, _, hchecks⟩ := IpEffect.buildChecks_of_limits_valid
-    (config := initStackIpConfig mtu loopback) (limits := limits)
+    (config := initStackIpConfig mtu loopback ipv4Key) (limits := limits)
     (addrs6 := initEmptySlice fictionet_layer_ip.Cidr6)
     hvalid hhalf64
     (by show (64#u8 : U8) ≠ 0#u8; decide)
@@ -262,7 +263,7 @@ theorem stack_ip_rel_hosts_of_build {R MB : Usize}
 /-- Constructor readback witnesses for `InterfaceOf::new`. -/
 def InitialIfaceReadback {R MB : Usize} {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
-    (linkSources : fictionet_layer_link.Sources)
+    (linkSources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (dev : D) (s : iface.InterfaceOf R MB) : Prop :=
   ∃ (caps : device.DeviceCapabilities) (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize) (mtu : Usize)
@@ -280,18 +281,18 @@ def InitialIfaceReadback {R MB : Usize} {D : Type}
     s.cx.device_ip_mtu.val = mtu.val ∧
     StackDifftest.configuredIpLimits R MB = ok limits ∧
     fictionet_layer_ip.memory.limits_valid limits mtu = ok true ∧
-    fictionet_layer_ip.Ip.new (ipMem R MB) (initStackIpConfig mtu caps.loopback) limits
+    fictionet_layer_ip.Ip.new (ipMem R MB) (initStackIpConfig mtu caps.loopback ipv4Ids.seed) limits
       (StackEffect.stackIpArenas R MB) = ok (some ip0) ∧
     fictionet_layer_ip.Ip.configured (ipMem R MB) ip0 = ok ipCfg ∧
     s.stack.ip =
       { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } } ∧
-    s.stack.ip.host.config = initStackIpConfig mtu caps.loopback ∧
+    s.stack.ip.host.config = initStackIpConfig mtu caps.loopback ipv4Ids.seed ∧
     s.stack.ip.host.now = 0#u64
 
 /-- Complete initial interface and network facts produced by `InterfaceOf::new`. -/
 structure InitialIfaceFacts {R MB : Usize} {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
-    (linkSources : fictionet_layer_link.Sources)
+    (linkSources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (dev : D) (now : time.Instant) (s : iface.InterfaceOf R MB) (dev' : D) : Prop where
   devEq : dev' = dev
   nowEq : s.now = now
@@ -303,16 +304,16 @@ structure InitialIfaceFacts {R MB : Usize} {D : Type}
   own : ∀ {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD),
     StackDriven.Own ⟨s.stack, up⟩
-  readback : InitialIfaceReadback driver address linkSources dev s
+  readback : InitialIfaceReadback driver address linkSources ipv4Ids dev s
 
 /-- Unconditional readback of `InterfaceOf::new` for arbitrary `now : time.Instant`
 and both Ethernet and bare-IP media. -/
 theorem iface_new_initial_facts {R MB : Usize} {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
-    (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource)
+    (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (dev dev' : D) (now : time.Instant) (s : iface.InterfaceOf R MB)
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
-    InitialIfaceFacts driver address linkSources dev now s dev' := by
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    InitialIfaceFacts driver address linkSources ipv4Ids dev now s dev' := by
   unfold iface.InterfaceOf.new at hNew
   obtain ⟨caps, hCaps, hNew⟩ := Library.bind_ok_inv hNew
   obtain ⟨⟨medium, linkAddr, mtu0⟩, hLinkOf, hNew⟩ := Library.bind_ok_inv hNew
@@ -340,7 +341,7 @@ theorem iface_new_initial_facts {R MB : Usize} {D : Type}
     subst msSpec
     obtain ⟨⟨larenas, link0, hArenas, hLinkNew, hLinkEq⟩, hNow, hTurn, hDue, hLDue, hArp,
         _, _, _, hCast, ip0, ipCfg, limits, hLim, hValid, hIpNew, hIpCfg, hIpEq, hIpCfgEq, hIpNow⟩ :=
-      stack_new_set_loopback_parts medium linkAddr mtu1 linkSources initMs caps.loopback hStackNew hSetLb
+      stack_new_set_loopback_parts medium linkAddr mtu1 linkSources ipv4Ids initMs caps.loopback hStackNew hSetLb
     have hLink0Now : link0.now = 0#u64 := by
       match LinkEffect.link_new_to_run linkMem fictionet_layer_link.memory.Config.DEFAULT
           larenas medium linkAddr linkSources (UScalar.cast .U32 mtu1) (some link0) hLinkNew with
@@ -356,7 +357,7 @@ theorem iface_new_initial_facts {R MB : Usize} {D : Type}
             linkDue := by dsimp only; rw [hDue, hLDue, hArp, min_self] }
         turnFirst := hTurn
         isIpMedium := (stack_is_ip_medium_spec st1).1
-        own := fun up => stack_new_own medium linkAddr mtu1 linkSources initMs caps.loopback
+        own := fun up => stack_new_own medium linkAddr mtu1 linkSources ipv4Ids initMs caps.loopback
           hStackNew hSetLb up
         readback := ⟨caps, medium, linkAddr, mtu1, larenas, link0, limits, ip0, ipCfg,
           hCaps, ⟨mtu0, hLinkOf⟩, hArenas, hLinkNew,
@@ -377,9 +378,9 @@ theorem iface_new_initial_facts {R MB : Usize} {D : Type}
 `InterfaceOf::new`. -/
 theorem iface_new_poll_invariants {R MB : Usize} {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
-    (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource)
+    (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (dev dev' : D) (now : time.Instant) (s : iface.InterfaceOf R MB)
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     PollIfaceInvariants s ∧
     s.changed = false ∧
     s.stack.turn = fictionet_core.layer.Turn.First ∧
@@ -387,7 +388,7 @@ theorem iface_new_poll_invariants {R MB : Usize} {D : Type}
     ∀ {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD),
       StackDriven.Own ⟨s.stack, up⟩ := by
-  have f := iface_new_initial_facts driver address linkSources ports dev dev' now s hNew
+  have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
   exact ⟨f.ifaceInvariants, f.changedFalse, f.turnFirst, f.isIpMedium, f.own⟩
 
 /-- Network-layer invariants (`LinkDriven` + `LinkInvOf` / `DisabledV6EthInv`,
@@ -395,9 +396,9 @@ plus `Ip.build` and `IpRelHosts` under RFC 791's `576 ≤ device_ip_mtu`) direct
 from `InterfaceOf::new`. -/
 theorem iface_new_network_invariants {R MB : Usize} {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
-    (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource)
+    (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (dev dev' : D) (now : time.Instant) (s : iface.InterfaceOf R MB)
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (hMtuLo : 576 ≤ s.cx.device_ip_mtu.val) :
     ((s.stack.link.medium = .Ip ∨ 1280 ≤ s.cx.device_ip_mtu.val) →
       StackDifftest.LinkInvOf s.stack.link) ∧
@@ -406,7 +407,7 @@ theorem iface_new_network_invariants {R MB : Usize} {D : Type}
     ∃ (mtu : Usize) (loopback : Bool) (limits : fictionet_layer_ip.memory.Limits)
       (ipCfg : StackEffect.StackIp R MB) (g4 : List U32) (g6 : List U128),
       s.cx.device_ip_mtu.val = mtu.val ∧
-      fictionet_layer_ip.Ip.build (ipMem R MB) (initStackIpConfig mtu loopback) limits
+      fictionet_layer_ip.Ip.build (ipMem R MB) (initStackIpConfig mtu loopback ipv4Ids.seed) limits
         (StackEffect.stackIpArenas R MB)
         (initEmptySlice fictionet_layer_ip.Cidr4)
         (initEmptySlice fictionet_layer_ip.Cidr6)
@@ -416,8 +417,8 @@ theorem iface_new_network_invariants {R MB : Usize} {D : Type}
         { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } } ∧
       IpLayerTop.IpRelHosts (ipMem R MB)
         (RfcFormIpReading.ipHostsOf 0#u32 0#u128 64#u8 mtu 60000#u64 loopback [] [] [] [])
-        (initStackIpConfig mtu loopback) [] g4 g6 (fun _ => True) s.stack.ip [] [] := by
-  have f := iface_new_initial_facts driver address linkSources ports dev dev' now s hNew
+        (initStackIpConfig mtu loopback ipv4Ids.seed) [] g4 g6 (fun _ => True) s.stack.ip [] [] := by
+  have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
   obtain ⟨caps, medium, linkAddr, mtu, larenas, link0, limits, ip0, ipCfg,
       _, _, _, hLinkNew, hLinkEq, _, _, hMtuVal, _, hLimValid, hIpNew, hIpCfg, hIpEq, _, _⟩ :=
     f.readback
@@ -431,7 +432,7 @@ theorem iface_new_network_invariants {R MB : Usize} {D : Type}
   have hBuild := ip_build_of_stack_ip_new mtu caps.loopback limits ip0 ipCfg
     (by rw [← hMtuVal]; exact hMtuLo) hLimValid hIpNew hIpCfg
   obtain ⟨g4, g6, hIpRel⟩ :=
-    stack_ip_rel_hosts_of_build (initStackIpConfig mtu caps.loopback) limits ipCfg hBuild
+    stack_ip_rel_hosts_of_build (initStackIpConfig mtu caps.loopback ipv4Ids.seed) limits ipCfg hBuild
   refine ⟨fun h => by rw [hLinkEq]; exact hLinkInv (by rwa [← hLinkMed]),
     fun h => by rw [hLinkEq]; exact hDisInv (by rwa [← hLinkMed]),
     mtu, caps.loopback, limits, ipCfg, g4, g6, hMtuVal, hBuild, hIpEq, ?_⟩
@@ -443,16 +444,16 @@ matches `s.stack.link`, `s.stack.ip`, `Pending.Nothing`, and `Turn.First`. -/
 theorem iface_new_joinedView_lower {R MB : Usize}
     {D TM UM TE UE B G C O U P Rows Addr : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
-    (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource)
+    (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (dev dev' : D) (now : time.Instant) (s : iface.InterfaceOf R MB)
     (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     (joinedView s ss initControl).lower = ⟨s.stack.link, s.stack.ip, .Nothing⟩ ∧
     (joinedView s ss initControl).upper.turn = fictionet_core.layer.Turn.First ∧
     (joinedView s ss initControl).upper.holder = fictionet_core.layer.Turn.First ∧
     (joinedView s ss initControl).pending = .Nothing ∧
     Related s ss initControl (joinedView s ss initControl) := by
-  have f := iface_new_initial_facts driver address linkSources ports dev dev' now s hNew
+  have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
   exact ⟨rfl, f.turnFirst, rfl, rfl, rfl⟩
 
 end StackGlue.Poll

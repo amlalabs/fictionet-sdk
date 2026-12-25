@@ -101,19 +101,18 @@ private theorem owed_loop_on {start out : State}
     ∃ calls left, Asked driver start.dev calls out.dev ∧ SendsOwed rest calls left ∧ RefusedNext calls left := by
   obtain ⟨tcpIdle, mid, resume, -, blocking, tail⟩ := run
   cases blocking with
-  | full lower =>
+  | full lower _ =>
     cases tail
     obtain ⟨calls, left, asked, sends, -, refused, -⟩ := owed_drain lower owes
     exact ⟨calls, left, asked, sends, refused⟩
   | @ready _ _ dev _ _ _ _ lower turns =>
     obtain ⟨calls, left, asked, sends, owes, -, done⟩ := owed_drain lower owes
     cases done rfl
-    have silent : Silent driver dev out.ifaceState out.dev := by
+    have ⟨more, asked', none_⟩ : ∃ calls, Asked driver dev calls out.dev ∧ NoIcmp4 calls := by
       have first := (silent_kept dev).rounds turns ⟨owes, [], ⟨_, .done _⟩, rfl⟩
       cases resume with
-      | false => cases tail; exact first
-      | true => exact (silent_kept dev).resume silent_pulled tail first
-    obtain ⟨-, more, asked', none_⟩ := silent
+      | false => cases tail; exact first.2
+      | true => rcases (silent_kept dev).resume silent_pulled tail first with silent | ⟨_, _, silent, -, -⟩ <;> exact silent.2
     exact ⟨_, [], asked.append asked', sends.append ⟨[], rfl, by rw [none_]; rfl⟩, .inl rfl⟩
 
 /-- **The egress loop on bare IP**, for the entries that the recording device leaves. -/

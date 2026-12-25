@@ -78,7 +78,10 @@ theorem poll_transport_choice_reachAt_invariant {Q A : Type} {api : Api Layers Q
     (run : PollReachAt tcp udp (pollTransportChoiceApi api) okT s₀ s)
     (start : Invariant s₀)
     (keeps : ∀ {pre post}, PollReachAt tcp udp api okT pre post → Invariant pre → Invariant post)
-    (choose : ∀ pre turn, Invariant pre → Invariant (chooseTransport pre turn)) :
+    (choose : ∀ pre turn, Invariant pre → Invariant (chooseTransport pre turn))
+    (expire : ∀ {pre ip tick}, okT tick → pre.lower.upper.host.now.val ≤ callTime tick →
+      fictionet_layer_ip.Ip.expire (ipMem R MB) pre.lower.upper tick = ok ip →
+      Invariant pre → Invariant (joinedWithIp pre ip)) :
     Invariant s := by
   induction run with
   | start => exact start
@@ -90,10 +93,21 @@ theorem poll_transport_choice_reachAt_invariant {Q A : Type} {api : Api Layers Q
       obtain ⟨⟨_, post'⟩, replayed, returned⟩ := Library.bind_ok_inv called
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj returned
       exact keeps (.step .start htick (.call admitted replayed)) ih
-    | inr turn =>
-      simp [pollTransportChoiceApi] at called
-      obtain ⟨_, rfl⟩ := called
-      exact choose pre turn ih
+    | inr request =>
+      cases request with
+      | turn turn =>
+        simp [pollTransportChoiceApi] at called
+        obtain ⟨_, rfl⟩ := called
+        exact choose pre turn ih
+      | expire tick' =>
+        simp only [pollTransportChoiceApi] at called
+        split at called
+        · next same =>
+          obtain ⟨ip, ended, returned⟩ := Library.bind_ok_inv called
+          obtain ⟨_, rfl⟩ := Library.ok_pair_inj returned
+          exact expire (same ▸ htick) admitted ended ih
+        · obtain ⟨_, rfl⟩ := Library.ok_pair_inj called
+          exact ih
 
 /-- `Ip.set_acquiring4` never alters `ip.host.now`. -/
 theorem ip_set_acquiring4_keeps_now {ip ip' : StackDriven.IpState R MB} {active : Bool}
@@ -267,6 +281,7 @@ theorem AdmittedClockJoinedBundle.outerChainInvAtIpCeiling_of_configured_reachAt
     intro a b r h0
     exact poll_transport_choice_reachAt_invariant r h0
       (fun {_ _} sub cur => hRoutes sub cur) (fun _ turn cur => cur.chooseTransport turn)
+      (fun same clock ended cur => cur.expire (le_of_eq (congrArg callTime same)) clock ended)
   obtain ⟨H, hStart⟩ := before
   exact chain_transport_idle_reachAt_of
     (Lawful.weaken_okT (okT' := fun now => now = T) (fun _ _ => trivial) bundle.m₃.lawful)

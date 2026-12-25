@@ -587,6 +587,7 @@ fn one(seed: u64) -> Outcome {
             nd: fictionet_core::NdSource::new([1; 32]),
             dad: fictionet_core::DadSource::new([2; 32]),
         },
+        fictionet_core::Ipv4IdKey::new([3; 32]),
         0,
     )
     .expect("a stack");

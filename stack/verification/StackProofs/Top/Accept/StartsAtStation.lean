@@ -37,15 +37,16 @@ theorem StartsAtStation.step {n : Nat} {m next : PublicModel p} {seen : List (Pu
 
 /-- The interface as made has the address of the settings it was made with. -/
 theorem made_station {R MB : Usize} {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {dev dev' : D}
+    {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
     {now : time.Instant} {s : iface.InterfaceOf R MB} {medium : fictionet_layer_link.Medium} {mtu : U32}
     {cfg : _root_.Link.Calls.Config}
-    (made : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev'))
+    (made : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some s, dev'))
     (given : LinkMadeWith driver address sources dev medium mtu cfg) :
     cfg.station.st.hw = s.stack.link.address.val.map _root_.Link.ofWire := by
   obtain ⟨caps, mac, _, _, capable, linked, _, rfl⟩ := given
   obtain ⟨caps', medium', mac', _, arenas, link, _, _, _, capable', ⟨_, linked'⟩, _, linkNew, linkEq, _, _⟩ :=
-    (iface_new_initial_facts driver address sources ports dev dev' now s made).readback
+    (iface_new_initial_facts driver address sources ports ipv4Ids dev dev' now s made).readback
   obtain rfl := Library.ok_inj (capable.symm.trans capable')
   obtain rfl : mac = mac' := congrArg (·.2.1) (Library.ok_inj (linked.symm.trans linked'))
   have same : s.stack.link.address = mac := by

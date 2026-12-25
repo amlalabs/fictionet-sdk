@@ -338,7 +338,7 @@ private theorem egress_loop_keeps_link (K : LinkSends Kept) {isIp udpEmpty : Boo
     {before changed : Bool} (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     Kept start.ifaceState.stack.last_now start.ifaceState.stack.link →
       Kept out.ifaceState.stack.last_now out.ifaceState.stack.link :=
-  K.steps.loop (pull_phase_keeps_link K) run
+  EgressLoopKeep.loop ⟨K.steps, fun _ => id⟩ (pull_phase_keeps_link K) run
 
 private theorem cfg_ready {s timed cfg : iface.InterfaceOf R MB} {timestamp eff}
     (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed))
@@ -415,13 +415,8 @@ theorem poll_ingress_single_linkCalled {start out : State} {timestamp : time.Ins
 theorem poll_maintenance_linkCalled {before after : iface.InterfaceOf R MB} {timestamp : time.Instant}
     {ss ss' : Socks} (run : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss'))
     (ready : IfaceLinkCalled before) : IfaceLinkCalled after := by
-  rw [poll_maintenance_eq] at run
-  obtain ⟨⟨_, _⟩, advance, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  obtain ⟨_, routes, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _, _⟩, maintained, run⟩ := Library.bind_ok_inv run
-  cases Library.ok_inj run
-  exact maintenance_now_keeps_link linkCalled_keeps.toLinkSends maintained (cfg_ready advance routes ready)
+  obtain ⟨_, _, _, _, _, advance, routes, -, pull⟩ := poll_maintenance_ran run
+  exact pull_phase_keeps_link linkCalled_keeps.toLinkSends pull (cfg_ready advance routes ready)
 
 #print axioms poll_linkCalled
 #print axioms poll_egress_linkCalled

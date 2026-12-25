@@ -506,6 +506,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       down_nil := by rw [List.flatMap_append, flatMap_silent_down hsil2]; rfl,
       time_ok := ?_, clean := ?_, preserved := ?_, inv := inv' }⟩
   · unfold discovery.Link.redirected
+    rw [LinkLayerState.host_does]
     rw [hbefore_ok, Std.bind_ok, hrl_ok, Std.bind_ok, happ_ok, Std.bind_ok, hset_ok, Std.bind_ok]
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
