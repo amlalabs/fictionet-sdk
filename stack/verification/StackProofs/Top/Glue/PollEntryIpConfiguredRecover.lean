@@ -97,7 +97,8 @@ theorem configured_commit_recovers_ip_control_of_staged
     (hAuxBase : IpConfigAuxPreserved baseIp before.ip)
     (hPmtu4 : before.ip.host.has_pmtu4 = baseIp.host.has_pmtu4 ∧ before.ip.host.pmtu4 = baseIp.host.pmtu4)
     (hSixMtu : SomeUnique before.ip.host.six → 1280 ≤ baseC.mtu.val)
-    (hOwedWire : ∀ f ∈ liveOwed, f.bytes.length ≤ baseC.mtu.val ∧ f.tos = 0) :
+    (hOwedWire : ∀ f ∈ liveOwed, f.bytes.length ≤ baseC.mtu.val ∧ f.tos = 0 ∧
+      (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)) :
     let c' : Config :=
       { baseC with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
     ∃ (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out) (es₂ : List IpConfigEv),
@@ -113,14 +114,16 @@ theorem configured_commit_recovers_ip_control_of_staged
     rw [post.payloadMax4, hAuxBase.mtuEq]
   have hPay6 : out.ip.host.payload_max.2.val = min (IpLayerPmtu.hostMtu6 baseIp.host - 40) 65535 := by
     rw [post.payloadMax6, hAuxBase.hostMtu6Eq]
-  have hWire : ∀ f ∈ stages.rechecked liveOwed, f.bytes.length ≤ baseC.mtu.val ∧ f.tos = 0 := fun f hf => by
+  have hWire : ∀ f ∈ stages.rechecked liveOwed, f.bytes.length ≤ baseC.mtu.val ∧ f.tos = 0 ∧
+    (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes) := fun f hf => by
     obtain ⟨old, inside, bytes, tos⟩ := stages.rechecked_octets hf
     rw [bytes, tos]; exact hOwedWire old inside
   have hInvBuilt := build_post_commit_inv (IpConfiguredInv.of_ipInv baseAt.inv baseAt.anyIpOff) hAuxAll post.bounds
     rfl post.gateway6Eq post.v4Ok post.addrs6Eq (fun held => hSixMtu (post.unique_before held))
     post.sixValid post.redirectGateway post.last4Cleared post.last6Cleared.1
     ⟨post.pmtu4Kept.1.trans hPmtu4.1, post.pmtu4Kept.2.trans hPmtu4.2⟩ hPay4 hPay6 body'.live_owed hWire
-    (fun noRoutes => stages.rechecked_owed_ok post.bounds noRoutes post.gateway6Eq hOwedWire)
+    (fun noRoutes => stages.rechecked_owed_ok post.bounds noRoutes post.gateway6Eq
+      fun f hf => ⟨(hOwedWire f hf).1, (hOwedWire f hf).2.1⟩)
   have hRel' : IpConfigRel hosts ctor out.ip (g₂ ++ es₂) h₂ := ⟨q, _, body'⟩
   refine ⟨stages, es₂, post, {
     rel := hRel'

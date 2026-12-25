@@ -46,15 +46,23 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     (placed : DraftAsPlaced after.sockets told step.call) :
     Stood codeOffsets s n after next
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step))
-      (r.and (recordsSeen seen items)) where
-  with_ := c.stood.with_.step (keepsProgram_every s call) c.saw c.ordered.valid c.there c.ran c.items tells placed
+      (r.and (recordsSeen seen items)) :=
+  have with_ := c.stood.with_.step (keepsProgram_every s call) c.saw c.ordered.valid c.there c.ran c.items tells placed
     (tcpClock g step)
-  settings := c.stood.settings.step c.stood.with_.reached c.ran.shown tells
-  sizes := c.stood.sizes.step c.stood.with_.reached call
-  starts := c.starts
-  tcp := c.stood.tcp.step shows tells
-  tcpDue := c.stood.tcpDue.step c.stood.with_.reached c.there call
-  link := c.stood.link.step c.low c.ordered.valid.follows
+  { with_
+    settings := c.stood.settings.step c.stood.with_.reached c.ran.shown tells
+    sizes := c.stood.sizes.step c.stood.with_.reached call
+    idle := udpUnboundIdle_step c.stood.idle c.stood.with_.reached c.stood.with_.program c.stood.with_.names
+      c.ran.shown tells
+    starts := c.starts
+    tcp := c.stood.tcp.step shows tells
+    tcpDue := c.stood.tcpDue.step c.stood.with_.reached c.there call
+    link := c.stood.link.step c.low c.ordered.valid.follows
+    messages := c.stood.messages.step c.stood.with_.reached c.ordered c.there c.ran tells
+    cause := c.stood.cause.step c.stood.with_ c.saw c.ordered.valid c.there c.ran.shown shows.frames tells
+      with_.program
+    stale := (c.stood.stale.step c.stood.with_ c.ordered.valid c.saw c.there c.ran.shown c.items tells :)
+    ipHeld := c.stood.ipHeld.step c.stood.with_.reached c.stood.settings.addresses c.ordered.valid c.there c.low }
 
 /-- **The law of one call.** NOT proved: see the FinalOpen files. -/
 theorem callReplays (s : Settings) (n : Nat) :
@@ -74,8 +82,8 @@ theorem callReplays (s : Settings) (n : Nat) :
       { late := FinalOpen.late c tells sending
         left :=
           if took : step.refused = [] then FinalOpen.left c tells sending took else left_of_refused hold took _
-        link := FinalOpen.allDoneLink c tells sending
-        ip := FinalOpen.allDoneIp c tells sending
+        link := c.allDoneLink sending
+        ip := c.allDoneIp sending
         tcp := fun took _ => c.allDoneTcp sending took },
     dev, modelBack next, (c.stoodAfter (c.callShows hold) tells placed).back dev⟩
 

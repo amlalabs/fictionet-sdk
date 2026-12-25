@@ -1,5 +1,6 @@
-import StackProofs.Top.Accept.QuietSettings
+import StackProofs.Acceptance.ProgramCall
 import StackProofs.Top.Glue.PollNetTraceBootstrapKept
+import StackProofs.Top.Glue.PollNetTraceSaw
 
 /-! # Only the call that gives the permission to send from 0.0.0.0 logs one
 
@@ -8,6 +9,7 @@ What the native code of any other call showed of UDP holds no such call (`noPerm
 Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open UdpLayerTop
 
 set_option autoImplicit false
 
@@ -93,9 +95,7 @@ theorem noPermit_of_saw (no : asksPermission (shownBy call) = false) (saw : call
   | udp _ _ _ named => exact record_noPermit no named
   | made _ _ _ _ made => exact made_noPermit made
   | setting _ _ _ _ named =>
-    have sets : setsInterface (shownBy call) = true := by
-      cases call <;> first | rfl | exact (named : False).elim
-    rw [(quiet_of_saw sets (.setting _ _ _ _ named)).udps.model]
+    rw [named.udpSilent.model]
     exact fun _ h => nomatch h
 
 #print axioms noPermit_of_saw

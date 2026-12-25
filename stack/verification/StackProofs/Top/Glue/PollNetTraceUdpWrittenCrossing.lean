@@ -1,10 +1,8 @@
-import Batteries.Tactic.OpenPrivate
 import StackProofs.Top.Glue.PollNetTraceUdpSentIpPosition
 
 set_option autoImplicit false
 
 open Aeneas Aeneas.Std
-open private filtered_item_at_its_rank from StackProofs.Top.Glue.PollTransportIpUnitOrder
 
 namespace StackGlue.Poll
 
@@ -20,7 +18,7 @@ theorem UdpEndsRead.sent_at_written_item {accepted : List PublicUdpOrdinalEntry}
       accepted[id]? = some entry ∧ (UdpOutcome.sent wire).Shown entry.accepted (.written request wire) := by
   let rank := ((crossed.take index).filterMap PublicUdpHistoryItem.finish).length
   have finishAt : (crossed.filterMap PublicUdpHistoryItem.finish)[rank]? =
-      some (.written request wire) := filtered_item_at_its_rank _ found rfl
+      some (.written request wire) := List.filterMap_at_rank found rfl
   have rankInside : rank < ended.length := by
     rw [List.Forall₂.length_eq reads]
     exact (List.getElem?_eq_some_iff.mp finishAt).1

@@ -1,15 +1,11 @@
 import StackProofs.Acceptance.WholeStack
-import StackProofs.Top.Accept.TcpCallsBridge
+import StackProofs.Top.Accept.UserCalls
 
 /-! # The octets a connection was given, read off TCP's record
 
 `sentOn nm events` are the octets of the SENDs on `nm` that TCP took, since the last OPEN that was
 answered with that name. `Program.gave` starts anew at an OPEN too, so the two can be compared with no
 fact about how TCP chooses its names.
-
-`userCalls` reads a call together with the answer right behind it. So it is a list of its own for each
-of two pieces of a record only when the first piece ends with no call that waits for its answer
-(`userCalls_append_answered`).
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -53,23 +49,6 @@ theorem Ends.quiet {o : Offsets} {s : Settings} {r : Records} {calls : List User
       obtain rfl := List.mem_singleton.mp mem
       exact quiet n
     · exact refused.quiet
-
-/-- The user's calls of two pieces of a record, when every call of the first has its answer there. -/
-theorem userCalls_append_answered (a b : List TcpLayerTopJoin.LayerEvSettle)
-    (answered : ∀ q, UserCall.unanswered q ∉ userCalls a) :
-    userCalls (a ++ b) = userCalls a ++ userCalls b := by
-  fun_induction userCalls a with
-  | case1 call data answer out rest ih =>
-    simp only [List.cons_append, userCalls]
-    rw [ih fun q mem => answered q (List.mem_cons_of_mem _ mem)]
-  | case2 call data rest other ih => exact (answered call List.mem_cons_self).elim
-  | case3 e rest noPair noCall ih =>
-    rw [← ih answered, List.cons_append]
-    rw [userCalls]
-    · intro call data answer out rest' eq
-      exact (noCall call data eq).elim
-    · exact noCall
-  | case4 => rfl
 
 open Classical in
 /-- What the connection `nm` was given by now, after one more call. -/

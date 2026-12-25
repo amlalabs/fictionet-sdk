@@ -18,20 +18,6 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
-theorem cause (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ len ∈ step.refused, 310 < len →
-      g.got.map Prod.snd ++ step.read ≠ [] ∨ g.udpRows ≠ [] ∨ g.leaving ≠ [] ∨ ∃ h, g.gave h ≠ [] := sorry
-
-theorem sources (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ request wire, .down (.unit request wire) ∈ passedIn (recordsSeen seen items).udpLog → request.initializing = false →
-      g.anyIp = true ∨ HoldsNow step.addressing request.source := sorry
-
-theorem stale (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ n wire, (n, .sent wire) ∈ (recordsSeen seen items).ended → n ∉ g.stale := sorry
-
-theorem messages (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    sends step.call = true → MessagesAnswered s g step := sorry
-
 theorem stations (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     StationsRight s g step := sorry
 

@@ -138,7 +138,7 @@ theorem recheck4_gateway (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (
       unfold OwedSourceHeld at heldF
       rw [ite_eq_right ipv4] at heldF
       obtain ⟨formed, source⟩ := heldF
-      have clean : Clean4 (wire packet.val) := (good.2.2.1 is4).2.2
+      have clean : Clean4 (wire packet.val) := (good.2.2.1 is4).2.2.1
       obtain ⟨s, d, t, key⟩ := IpLayerRedirect.key4_form (wire packet.val) formed.1
       have run := owed_hop4_now mem laws h read fits same empty clock packet formed clean source
         s d t key

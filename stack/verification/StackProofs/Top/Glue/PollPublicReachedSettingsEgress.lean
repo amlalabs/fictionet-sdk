@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicReachedSettingsFrame
+import StackProofs.Top.Glue.PollPublicReachedSettingsTable
 import StackProofs.Top.Glue.PollEgressFrame
 import StackProofs.Top.Glue.PollUdpRetryClock
 import StackProofs.Top.Glue.PollRankTcp
@@ -9,7 +9,7 @@ import StackProofs.Effect.Tx.SendTcpEth
 
 /-! # The egress loop and the closing sweep of a poll, for a fact about the TCP entries
 
-No step of egress writes an entry or a told buffer size. The sweep is the one `TcpEntriesFrame` names. -/
+No step of egress writes an entry or a told buffer size. The sweep is the one `TcpPollFrame` names. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
@@ -233,16 +233,16 @@ theorem egress_loop_tcp_entries {isIp udpEmpty : Bool} {start out : State} {befo
   | false => cases tail; exact until_blocked_entries blocking
   | true => exact (again tail).trans (until_blocked_entries blocking)
 
-namespace TcpEntriesFrame
+namespace TcpPollFrame
 
-private theorem settle_pending (frame : TcpEntriesFrame tcp I) {a b : sockets.tcp.TcpSockets TM TE B G C O} {told : Bool}
+private theorem settle_pending (frame : TcpPollFrame tcp I) {a b : sockets.tcp.TcpSockets TM TE B G C O} {told : Bool}
     (run : sockets.tcp.TcpSockets.settle_pending tcp a = ok (told, b)) (start : I a) : I b := by
   obtain ⟨_, _, sweep, _, ends⟩ := StackEffect.tcpSockets_settle_pending_iff.mp run
-  have first := frame.sweep sweep start
+  have first := frame.sweep_leaving sweep start
   rcases ends with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact frame.same first ⟨rfl, rfl, rfl⟩
 
 /-- The sweep that ends a poll. -/
-theorem finish_egress_poll (frame : TcpEntriesFrame tcp I) {ss after : Socks} {swept : Bool}
+theorem finish_egress_poll (frame : TcpPollFrame tcp I) {ss after : Socks} {swept : Bool}
     (run : sockets.upper.SocketSet.finish_egress_poll tcp udp ss = ok (swept, after)) (start : I ss.tcp) :
     I after.tcp := by
   unfold sockets.upper.SocketSet.finish_egress_poll at run
@@ -262,9 +262,9 @@ theorem finish_egress_poll (frame : TcpEntriesFrame tcp I) {ss after : Socks} {s
       exact frame.same mid ⟨rfl, rfl, rfl⟩
   · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact frame.same start ⟨rfl, rfl, rfl⟩
 
-end TcpEntriesFrame
+end TcpPollFrame
 
 #print axioms egress_loop_tcp_entries
-#print axioms TcpEntriesFrame.finish_egress_poll
+#print axioms TcpPollFrame.finish_egress_poll
 
 end StackGlue.Poll

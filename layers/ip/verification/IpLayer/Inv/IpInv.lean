@@ -30,11 +30,14 @@ namespace IpLayerSend
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
+/-- The header of an ICMPv4 message that the host owes: no options (first octet 0x45), and Don't Fragment set. -/
+def OwedHeader4 (b : List UInt8) : Prop := v4Protocol b = 1 → byteAt b 0 = 69 ∧ v4DF b = true
+
 /-- An owed ICMP frame `f` is ready for `Whole.Step.out`: within the host's
 link MTU `c.mtu` (an IPv6 one must also fit its path when it goes, `out`, or is
 dropped, `outTooBig`), with TOS 0,
 carrying an atomic unfragmented IPv4 datagram (`DF=1, MF=0, FO=0`) with no wrong option
-(`Clean4`) when IPv4,
+(`Clean4`) and an `OwedHeader4` when IPv4,
 and its next hop is a valid `FirstHop` with `CacheAfterSend` preserving
 `PathsInv c redir` from any `PathsInv c redir` state. -/
 def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
@@ -45,9 +48,14 @@ def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
   (is6 = false → (∃ d, ipv4Meaning f.bytes false true = some d ∧
     d.header.df = true ∧ d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0) ∧
-    byteAt f.bytes 0 / 16 = 4 ∧ Clean4 f.bytes) ∧
+    byteAt f.bytes 0 / 16 = 4 ∧ Clean4 f.bytes ∧ OwedHeader4 f.bytes) ∧
   ∀ st, PathsInv c redir st → FirstHop (hostOf c e4 e6 g4 g6) st k f.nextHop ∧
     ∃ st', CacheAfterSend (hostOf c e4 e6 g4 g6) st k f.nextHop st' ∧ PathsInv c redir st'
+
+theorem OwedFrameOk.header4 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {redir : Option (U32 × U32 × U8 × U32)} {f : StackBoundary.Frame} (ok : OwedFrameOk c e4 e6 g4 g6 redir f)
+    (version : byteAt f.bytes 0 / 16 = 4) : OwedHeader4 f.bytes :=
+  (ok.2.2.1 (decide_eq_false fun six => by omega)).2.2.2
 
 /-- The host's payload limits and its IPv6 link MTU: the IPv4 payload limit is the link MTU less
 the 20-octet header; the IPv6 one is the records' IPv6 MTU less the 40-octet header, at most

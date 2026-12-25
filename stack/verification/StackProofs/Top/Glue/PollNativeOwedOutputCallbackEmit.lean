@@ -180,7 +180,7 @@ theorem ipNativeUnifiedAt_owed_emit
       aged := by show afterSh.q.aged = sSh'.host.now.val; rw [hAgedSh', hNowSh'] }
   · exact ipNativeRouted_onTime_of_runs related.runsInit
       (fun k a member _ => related.inv.shadowRouted.sound k a member) hRunsInit invSh'.heldNone
-      (fun f member => by simpa only [hMtu] using invSh'.owedWire f member) hAt
+      (invSh'.owedFits hMtu) hAt
 
 #print axioms ipNativeUnifiedAt_owed_emit
 

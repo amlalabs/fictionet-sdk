@@ -1,8 +1,8 @@
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollNetTraceStart
+import StackProofs.Top.Glue.PollPublicContextKept
 import StackProofs.Top.Glue.PollPublicWakeReads
-import StackProofs.Top.Glue.PollReturnsContextFrame
 import StackProofs.Top.Glue.PollReturnsDrawPort
 import StackProofs.Top.Glue.PollTcpTableRanConnect
 
@@ -69,6 +69,7 @@ private theorem configure_ports {R MB : Usize} {before after : iface.InterfaceOf
 private theorem PublicCall.drawn (call : PublicCall p before after) {draws : Nat}
     (drawn : Drawn before.ifaceState.cx.ports draws) :
     Drawn after.ifaceState.cx.ports (draws + call.portDraws) := by
+  have kept := call.context_kept
   have left (same : after.ifaceState.cx.ports = before.ifaceState.cx.ports) :
       Drawn after.ifaceState.cx.ports (draws + 0) := by rw [same]; exact drawn
   cases call with
@@ -77,12 +78,8 @@ private theorem PublicCall.drawn (call : PublicCall p before after) {draws : Nat
     · exact drawn.more
     · exact drawn.draw drew
   | drawPort _ _ ran => exact drawn.draw ran
-  | pollAt _ _ _ ran => obtain ⟨_, rfl⟩ := PollAtRead.of_run ran; exact left rfl
-  | pollDelay _ _ _ ran => obtain ⟨_, rfl⟩ := PollDelayRead.of_run ran; exact left rfl
-  | poll _ _ _ ran => exact left (congrArg (·.ports) (public_poll_keeps_context ran))
-  | pollIngressSingle _ _ _ ran => exact left (congrArg (·.ports) (poll_ingress_single_keeps_context ran))
-  | pollEgress _ _ _ ran => exact left (congrArg (·.ports) (poll_egress_keeps_context ran))
-  | pollMaintenance _ _ _ ran => exact left (congrArg (·.ports) (poll_maintenance_keeps_context ran))
+  | poll | pollIngressSingle | pollEgress | pollMaintenance | pollAt | pollDelay =>
+    exact left (congrArg (·.ports) kept)
   | setRoutes _ _ _ ran => exact left (set_routes_frame ran).2.2.2
   | setIpAddrs _ answer _ ran =>
     refine left ?_

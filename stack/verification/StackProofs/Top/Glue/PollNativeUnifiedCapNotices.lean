@@ -120,7 +120,8 @@ theorem IpNativeUnifiedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
         have hm := mem_installedAssigned6 he
         rw [haddr, hlen] at hm
         exact inv.sixValid e hm }
-  have hOwedWire' : ∀ f ∈ q.owed.filterMap check, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := by
+  have hOwedWire' : ∀ f ∈ q.owed.filterMap check, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
+    (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes) := by
     intro f hf
     obtain ⟨a, ha, hSurv⟩ := List.mem_filterMap.mp hf
     have hbt := hKeeps a f hSurv
@@ -180,7 +181,7 @@ theorem IpNativeUnifiedAt.notice_arrives_quiet
     fun _ => ⟨⟨_, _, _, _, _, _, next⟩, htail.append fun x hx => by simp at hx; subst hx; exact hquiet⟩, hAt,
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.shadowRouted.sound k r hm)
       next.runsInit next.inv.shadowRouted.heldNone
-      (fun f hf => by rw [← next.mtu_eq_base]; exact next.inv.shadowRouted.owedWire f hf) hAt,
+      (next.inv.shadowRouted.owedFits next.mtu_eq_base) hAt,
     (fun held => by cases held), (fun _ up => by cases up)⟩⟩
 
 /-- The arrival clause of a notice that answers `Done` and adds one event without a time. -/
@@ -199,7 +200,7 @@ theorem IpNativeUnifiedAt.notice_arrives
   exact ⟨.Done, s', run, trivial, Or.inl ⟨[ev], fun _ => ⟨_, _, _, _, _, _, next⟩, hAt,
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.shadowRouted.sound k r hm)
       next.runsInit next.inv.shadowRouted.heldNone
-      (fun f hf => by rw [← next.mtu_eq_base]; exact next.inv.shadowRouted.owedWire f hf) hAt,
+      (next.inv.shadowRouted.owedFits next.mtu_eq_base) hAt,
     (fun held => by cases held), (fun _ up => by cases up)⟩⟩
 
 /-- Quiet-tail notice that changes Six: adds one `configuredReconfig6` event (which is `IpEvQuiet`). -/

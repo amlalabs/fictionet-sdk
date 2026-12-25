@@ -37,7 +37,7 @@ private theorem sync_keeps_medium {s s' : Stack R MB} (h : Stack.sync_link_due s
   rw [StackEffect.sync_link_due_eq] at h
   split at h <;> (cases Library.ok_inj h; rfl)
 
-private theorem prepare_link_keeps_medium {s mid : Stack R MB} {o : Option tx.LinkPlan}
+theorem prepare_link_keeps_medium {s mid : Stack R MB} {o : Option tx.LinkPlan}
     (h : tx.Stack.prepare_link s = ok (o, mid)) : mid.link.medium = s.link.medium := by
   unfold tx.Stack.prepare_link at h
   obtain ⟨⟨next, _⟩, prepared, h⟩ := Library.bind_ok_inv h

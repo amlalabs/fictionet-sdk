@@ -91,7 +91,7 @@ theorem ipNativeCap_close_le
       runs := hruns', inv := hinv', v6_entries := hinv6', kept := hkept'
       now_eq := hnow_eq, aged := haged }, hAt,
       ipNativeEvolved_onTime_of_runs hrun0 hsound0 hrunInit' hinv'.shadowInv.heldNone
-        (fun f hf => by rw [← hMtu]; exact hinv'.shadowInv.owedWire f hf) hAt, rfl, rfl⟩
+        (hinv'.shadowInv.owedFits hMtu) hAt, rfl, rfl⟩
   · obtain ⟨k4, k6, qaSh, hStepSh, hInvQaSh, hShape⟩ :=
       hinv'.shadowInv.age_step s'.host.now.val hinv'.shadowInv.agedLe le_rfl
     obtain ⟨hQaSix, hStep⟩ := wholeStep_lift_six hStepSh st'.q.six
@@ -137,7 +137,7 @@ theorem ipNativeCap_close_le
       v6_entries := by change ReasmV6Inv _ qaSh.reasm; rw [hShape]; exact hinv6'
       kept := hkeptA, now_eq := hnowA, aged := by change qaSh.aged = _; rw [hShape] },
       hAtA, ipNativeEvolved_onTime_of_runs hrun0 hsound0 hrunInitA hInvQaSh.heldNone
-        (fun f hf => by rw [← hMtu]; exact hInvQaSh.owedWire f hf) hAtA, rfl, rfl⟩
+        (hInvQaSh.owedFits hMtu) hAtA, rfl, rfl⟩
 
 /-- Transport refusal for IPv4 upward records on `IpNativeCapEvolvedAt` for
 `576 ≤ c₀.mtu.val`, preserving `s''.host.six = s.host.six`. -/
@@ -300,7 +300,7 @@ theorem ipNativeCapEvolvedRel_notice_failure
         runs := hRuns', kept := hKept'
         now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero] }⟩,
     hAt, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.shadowInv.sound k r hm) hRunInit'
-      atSt.inv.shadowInv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.shadowInv.owedWire f0 hf0) hAt,
+      atSt.inv.shadowInv.heldNone (atSt.inv.shadowInv.owedFits hMtu) hAt,
     ⟨(fun h => by cases h), (fun _ h => by cases h)⟩⟩⟩
 
 /-- Link unreachable notice (`ToIp.Unreachable u_`) on `IpNativeCapEvolvedRel`
@@ -336,7 +336,7 @@ theorem ipNativeCapEvolvedRel_notice_unreachable
         now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
         aged := by change st.q.aged = s'.host.now.val; rw [hnow']; exact atSt.aged }⟩,
       hAt, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.shadowInv.sound k r hm) hRunInit'
-        left.heldNone (fun f0 hf0 => by rw [← hMtu]; exact left.owedWire f0 hf0) hAt,
+        left.heldNone (left.owedFits hMtu) hAt,
       ⟨(fun h => by cases h), (fun _ h => by cases h)⟩⟩⟩
 
 end CapArriveRefuse

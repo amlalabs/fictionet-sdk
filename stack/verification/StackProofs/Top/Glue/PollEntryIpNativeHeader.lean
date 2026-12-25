@@ -129,7 +129,7 @@ theorem ipNativeEvolvedRel_headerRefusal_of_step
     runs := hRuns', kept := hKept'
     now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r ev hT, Nat.max_zero] }⟩, hAt,
     ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-      hRunsInit' atSt.inv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.owedWire f0 hf0) hAt⟩
+      hRunsInit' atSt.inv.heldNone (atSt.inv.owedFits hMtu) hAt⟩
 
 private theorem ipNativeEvolvedRel_header_of_rfcPost
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -227,7 +227,7 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
           aged := by rw [hq2Eq]; dsimp only; exact hs'Now.symm }⟩,
         hAt, ipNativeEvolved_onTime_of_runs atSt.runsInit
           (fun k r0 hm _ => atSt.inv.sound k r0 hm) hRunsInit2 hInv2.heldNone
-          (fun f hf => by rw [← hMtu]; exact hInv2.owedWire f hf) hAt⟩
+          (hInv2.owedFits hMtu) hAt⟩
     · intro f selected
       obtain ⟨g, hRef, hSameReason⟩ := configured_headerRefusal_ok s hd.len f selected
       refine ⟨g, hRef, fun now => ?_⟩
@@ -273,7 +273,7 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
       runs := hRuns', kept := hKept'
       now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r (.normal e) hT, Nat.max_zero] }⟩, hAt,
       ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-        hRunsInit' atSt.inv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.owedWire f0 hf0) hAt⟩
+        hRunsInit' atSt.inv.heldNone (atSt.inv.owedFits hMtu) hAt⟩
 
 private theorem ipNative_arguments_rfcPost
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}

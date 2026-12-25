@@ -916,7 +916,8 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
 theorem v4_fragment_moves (laws : MemLaws mem) {link : fictionet_interface_packets.LinkCast}
-    {p : Slice U8} {out} (ran : v4.fragment mem ip now link p = ok out) : IpMoves mem now ip out.2 := by
+    {p : Slice U8} {out} (ran : v4.fragment mem ip now link p = ok out) :
+    IpMoves mem now ip out.2 True True := by
   unfold v4.fragment at ran
   obtain ⟨o, _, ran⟩ := Library.bind_ok_inv ran
   split at ran
@@ -934,16 +935,16 @@ theorem v4_fragment_moves (laws : MemLaws mem) {link : fictionet_interface_packe
   obtain ⟨ip1, expire, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨i, r⟩, slot, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
-  obtain ⟨later, count, within, used, moved⟩ := fragment_slot laws pick expire rfl slot
+  obtain ⟨later, count, within, used, moved⟩ := fragment_slot laws pick expire rfl slot fun _ => trivial
   rcases ite_inv ran with ⟨none_, ran⟩ | ⟨some_, ran⟩
   · cases Library.ok_inj ran
     exact moved (.refl _)
   have whole : ∀ {r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {out},
       SlotsEdited mem r.slots r'.slots →
       v4.reassembled mem { ip1 with host := { ip1.host with now := eff }, reasm := r' } eff i = ok out →
-      IpMoves mem now ip out.2 := fun edits ran =>
-    (moved edits.kept).trans ((v4_reassembled_moves laws (edits.used _ (used some_)) ran).at_time
-      (Nat.le_max_left _ _))
+      IpMoves mem now ip out.2 True True := fun edits ran =>
+    (moved edits.kept).trans (((v4_reassembled_moves laws (edits.slotOf (used some_)) ran).at_time
+      (Nat.le_max_left _ _)).imp id False.elim)
   have zero_quote : ∀ {slots : Sl} {table : Slice reasm.Slot} {back : Slice reasm.Slot → Sl}
       {old : reasm.Slot} {put : reasm.Slot → Slice reasm.Slot} {zero : Usize} {quote : Array U8 8#usize},
       mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut slots = ok (table, back) →
@@ -951,7 +952,7 @@ theorem v4_fragment_moves (laws : MemLaws mem) {link : fictionet_interface_packe
       SlotsEdited mem slots (back (put { old with zero, cast := link, zero_quote := quote })) :=
     fun taken index => slot_edited laws taken index ⟨rfl, rfl, rfl, rfl⟩ rfl
   clear pick expire slot
-  refine (?_ : ∀ r, _ = Result.ok r → IpMoves mem now ip r.2) _ ran
+  refine (?_ : ∀ r, _ = Result.ok r → IpMoves mem now ip r.2 True True) _ ran
   answer_steps
   all_goals first
     | (intro _ ran

@@ -1,10 +1,10 @@
 import StackProofs.Top.Glue.PollTcpRowsFrame
 import TcpLayer.Top.Join.NumbersKept
 
-/-! # The TCP row of a free entry was named by no OPEN
+/-! # The TCP row of a place without an entry in use was named by no OPEN
 
-`TcpFreeUnnamed` says that the row of an entry in state Free has generation 0. An OPEN writes the
-next generation on its row, which is never 0, and a settlement writes 0 back: the table frees an
+`TcpFreeUnnamed` says that the row of a place has generation 0 where no entry lies, or one in state Free.
+An OPEN writes the next generation on its row, which is never 0, and a settlement writes 0 back: the table frees an
 entry once TCP settled its row, and opens only the row of an entry in use. A poll keeps it (`tcpFreeUnnamed_frame`).
 
 This is no fact of every socket set. `SocketSet::new` takes any TCP layer and reads none of its
@@ -24,32 +24,39 @@ variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 local notation "Mem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 
-/-- The row of a free entry has generation 0. -/
+/-- The row of a place where no entry in use lies has generation 0. -/
 def TcpFreeUnnamed (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) : Prop :=
   ∀ es, tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es →
-    ∀ (i : Usize) e row, es[i]? = some e → e.state = .Free →
+    ∀ (i : Usize) row, (∀ e, es[i]? = some e → e.state = .Free) →
       SlotSome tcp.fictionet_layer_tcpmemoryMemoryInst ts.host i row → row.generation = 0#u64
 
 /-- An entry in use lies at `i`. -/
 def TcpEntryInUse (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) (i : Usize) : Prop :=
   ∀ es, tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es →
-    ∀ e, es[i]? = some e → e.state ≠ .Free
+    ∃ e, es[i]? = some e ∧ e.state ≠ .Free
 
 variable {one two : sockets.tcp.TcpSockets TM TE B G C O} {opens : Usize → Prop}
 
-/-- The frame: a free entry after the step was free before it and its row was not opened, or the step
-left its row with generation 0. -/
+/-- The row of a free entry has generation 0. -/
+theorem TcpFreeUnnamed.entry (free : TcpFreeUnnamed tcp one) {es : Slice sockets.TcpEntry} {i : Usize}
+    {e : sockets.TcpEntry} {row : fictionet_layer_tcp.conn.Conn B G}
+    (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref one.entries = ok es) (here : es[i]? = some e)
+    (isFree : e.state = .Free) (slot : SlotSome Mem one.host i row) : row.generation = 0#u64 :=
+  free es read i row (fun _ there => by cases here.symm.trans there; exact isFree) slot
+
+/-- The frame: a place without an entry in use after the step had none before it and its row was not opened, or the
+step left its row with generation 0. -/
 theorem TcpFreeUnnamed.step (free : TcpFreeUnnamed tcp one) (numbers : NumbersKept Mem opens one.host two.host)
     (entries : ∀ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref two.entries = ok es' →
       ∃ es, tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref one.entries = ok es ∧
-        ∀ (i : Usize) e', es'[i]? = some e' → e'.state = .Free →
-          ((∃ e, es[i]? = some e ∧ e.state = .Free) ∧ ¬ opens i) ∨
+        ∀ i : Usize, (∀ e', es'[i]? = some e' → e'.state = .Free) →
+          ((∀ e, es[i]? = some e → e.state = .Free) ∧ ¬ opens i) ∨
             ∀ row, SlotSome Mem two.host i row → row.generation = 0#u64) :
     TcpFreeUnnamed tcp two := by
-  intro es' read' i e' row here' isFree slot
+  intro es' read' i row unused' slot
   obtain ⟨es, read, back⟩ := entries es' read'
-  rcases back i e' here' isFree with ⟨⟨e, here, wasFree⟩, other⟩ | zero
-  · exact numbers.zero other (fun old held => free es read i e old here wasFree held) slot
+  rcases back i unused' with ⟨unused, other⟩ | zero
+  · exact numbers.zero other (fun old held => free es read i old unused held) slot
   · exact zero row slot
 
 section
@@ -66,15 +73,16 @@ theorem TcpFreeUnnamed.keep (free : TcpFreeUnnamed tcp one) (numbers : NumbersKe
   obtain ⟨es, _, read, _⟩ := tcpEntries one.entries
   obtain ⟨es'', read'', length, same⟩ := entries es read
   obtain rfl := Library.ok_inj (read''.symm.trans read')
-  refine ⟨es, read, fun i e' here' isFree => .inl ?_⟩
-  have lt : i.val < es.val.length := by
-    have : i.val < es''.val.length := (List.getElem?_eq_some_iff.mp here').1
-    have : es''.val.length = es.val.length := length
-    omega
-  have here : es[i]? = some (es.val[i.val]'lt) := by
-    rw [slice_getElem?_eq_val]; exact List.getElem?_eq_getElem lt
-  have wasFree := (same i _ e' here here').1.symm.trans isFree
-  exact ⟨⟨_, here, wasFree⟩, fun asked => opened i asked es read _ here wasFree⟩
+  refine ⟨es, read, fun i unused' => ?_⟩
+  have unused (e) (here : es[i]? = some e) : e.state = .Free := by
+    have lt : i.val < es''.val.length := by
+      have : i.val < es.val.length := (List.getElem?_eq_some_iff.mp here).1
+      have : es''.val.length = es.val.length := length
+      omega
+    have here' : es''[i]? = some (es''.val[i.val]'lt) := by
+      rw [slice_getElem?_eq_val]; exact List.getElem?_eq_getElem lt
+    exact (same i e _ here here').1.symm.trans (unused' _ here')
+  exact .inl ⟨unused, fun asked => let ⟨e, here, used⟩ := opened i asked es read; used (unused e here)⟩
 
 /-- A step that writes one entry, on a row it left with generation 0 if the new entry is free. -/
 theorem TcpFreeUnnamed.write (free : TcpFreeUnnamed tcp one)
@@ -90,22 +98,17 @@ theorem TcpFreeUnnamed.write (free : TcpFreeUnnamed tcp one)
   have again := view (esRef.set_opt at_ next) (by simp [Slice.length])
   rw [← wrote] at again
   obtain rfl := Library.ok_inj (again.symm.trans read')
-  refine ⟨esRef, read, fun i e' here' isFree => ?_⟩
+  refine ⟨esRef, read, fun i unused' => ?_⟩
   cases next with
-  | none =>
-    rw [slice_set_opt_none_getElem?] at here'
-    exact .inl ⟨⟨e', here', isFree⟩, id⟩
+  | none => exact .inl ⟨fun e here => unused' e (by rw [slice_set_opt_none_getElem?]; exact here), id⟩
   | some new =>
     by_cases eq : i = at_
     · subst eq
-      have lt : i.val < esRef.val.length := by
-        have : i.val < (esRef.set_opt i (some new)).val.length := (List.getElem?_eq_some_iff.mp here').1
-        simpa using this
-      rw [slice_set_opt_some_getElem?_self esRef i new lt] at here'
-      cases Option.some.inj here'
-      exact .inr (zero e' rfl isFree)
-    · rw [slice_set_opt_some_getElem?_ne esRef at_ i new (Ne.symm eq)] at here'
-      exact .inl ⟨⟨e', here', isFree⟩, id⟩
+      by_cases lt : i.val < esRef.val.length
+      · exact .inr (zero new rfl (unused' new (slice_set_opt_some_getElem?_self esRef i new lt)))
+      · exact .inl ⟨fun _ here => (lt (List.getElem?_eq_some_iff.mp here).1).elim, id⟩
+    · exact .inl ⟨fun e here => unused' e
+        (by rw [slice_set_opt_some_getElem?_ne esRef at_ i new (Ne.symm eq)]; exact here), id⟩
 
 theorem tcpFreeUnnamed_frame (laws : TcpLayerTopInv.TcpStorageLaws Mem) : TcpRowsFrame tcp (TcpFreeUnnamed tcp) where
   phase held entries free := free.keep (opens := fun _ => False) tcpEntries held.numbers entries fun _ no => no.elim

@@ -34,12 +34,14 @@ structure EgressKept (driver : device.Device D) (now : time.Instant) (tcp : sock
     Here ⟨{ s.ifaceState with stack }, dev, set⟩ → Turn ⟨{ s.ifaceState with stack }, dev, set⟩
   here : ∀ {s}, Turn s → Here s
   tcpStep : ∀ {s out : State} {went}, Turn s →
-    iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s.ifaceState now s.dev s.sockets = ok (went, out.toTuple) → Turn out
+    iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s.ifaceState now s.dev s.sockets = ok (went, out.toTuple) →
+      Turn out
   udpStep : ∀ {s out : State} {went}, Turn s →
-    iface.egress.InterfaceOf.udp_step isIp driver tcp udp s.ifaceState now s.dev s.sockets = ok (went, out.toTuple) → Turn out
+    iface.egress.InterfaceOf.udp_step isIp driver tcp udp s.ifaceState now s.dev s.sockets = ok (went, out.toTuple) →
+      Turn out
   /-- The socket table's own clock and deadline are not TCP's. -/
   facade : ∀ {s : State} {next : sockets.tcp.TcpSockets TM TE B G C O}, Turn s → next.host = s.sockets.tcp.host →
-    Turn { s with sockets := { s.sockets with tcp := next } }
+    next.entries = s.sockets.tcp.entries → Turn { s with sockets := { s.sockets with tcp := next } }
   pull : ∀ {s : State} {handed next}, Here s →
     sockets.udp.UdpSockets.pull_all udp s.sockets.udp s.ifaceState.stack.last_now = ok (handed, next) →
     Here { s with sockets := { s.sockets with udp := next } }
@@ -67,18 +69,18 @@ private theorem tcp_turn {s out : State} {may before after : Bool} {went : iface
     | @stop _ s' _ d' _ set' _ _ _ step | @sentYield _ s' _ d' _ set' _ step =>
       exact fun at_ => kept.tcpStep (out := ⟨s', d', set'⟩) at_ step
     | @sentIdle _ s' _ d' _ set' _ _ step | @sentYieldWake _ s' _ d' _ set' _ _ step =>
-      exact fun at_ => kept.facade (kept.tcpStep (out := ⟨s', d', set'⟩) at_ step) rfl
-    | @sentMore _ mid _ _ d _ _ set _ _ _ _ step _ _ _ ih => exact fun at_ => ih (kept.tcpStep (out := ⟨mid, d, set⟩) at_ step)
+      exact fun at_ => kept.facade (kept.tcpStep (out := ⟨s', d', set'⟩) at_ step) rfl rfl
+    | @sentMore _ mid _ _ d _ _ set _ _ _ _ step _ _ _ ih =>
+      exact fun at_ => ih (kept.tcpStep (out := ⟨mid, d, set⟩) at_ step)
     | @sentMoreWake _ mid _ _ d _ _ set _ _ _ _ _ step _ _ _ _ _ ih =>
-      exact fun at_ => ih (kept.facade (kept.tcpStep (out := ⟨mid, d, set⟩) at_ step) rfl)
+      exact fun at_ => ih (kept.facade (kept.tcpStep (out := ⟨mid, d, set⟩) at_ step) rfl rfl)
   obtain ⟨i, d, _⟩ := out
   obtain ⟨_, _, _, ran, done, rfl, _⟩ := tcp_turn_to_run run
-  refine kept.facade (turns ran at_) ?_
   unfold sockets.tcp.TcpSockets.egress_done at done
   split at done
-  · cases Library.ok_inj done; rfl
+  · cases Library.ok_inj done; exact kept.facade (turns ran at_) rfl rfl
   · obtain ⟨_, _, done⟩ := Library.bind_ok_inv done
-    cases Library.ok_inj done; rfl
+    cases Library.ok_inj done; exact kept.facade (turns ran at_) rfl rfl
 
 private theorem udp_turn {s out : State} {due before after : Bool} {went : iface.Went} (at_ : Turn s)
     (run : iface.egress.InterfaceOf.udp_turn isIp driver tcp udp s.ifaceState now s.dev s.sockets due before =
@@ -88,7 +90,8 @@ private theorem udp_turn {s out : State} {due before after : Bool} {went : iface
     induction run with
     | @stop _ s' _ d' _ set' _ _ _ step | @sentYield _ s' _ d' _ set' _ step =>
       exact fun at_ => kept.udpStep (out := ⟨s', d', set'⟩) at_ step
-    | @sentMore _ mid _ _ d _ _ set _ _ _ _ step _ _ ih => exact fun at_ => ih (kept.udpStep (out := ⟨mid, d, set⟩) at_ step)
+    | @sentMore _ mid _ _ d _ _ set _ _ _ _ step _ _ ih =>
+      exact fun at_ => ih (kept.udpStep (out := ⟨mid, d, set⟩) at_ step)
   obtain ⟨_, ran, _⟩ := udp_turn_to_run run
   exact turns ran at_
 
@@ -96,7 +99,8 @@ private theorem turn {s out : State} {due waits before after : Bool} {went : ifa
     (run : iface.egress.InterfaceOf.turn isIp driver tcp udp s.ifaceState now s.dev s.sockets (due, waits) before =
       ok (went, out.ifaceState, out.dev, out.sockets, after)) : Turn out := by
   have tcpLeg {s out : State} {may before after : Bool} {went : iface.Went} (at_ : Turn s)
-      (run : (if due then iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp s.ifaceState now s.dev s.sockets may before
+      (run : (if due then iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp s.ifaceState now s.dev s.sockets
+          may before
         else ok (.Nothing, s.ifaceState, s.dev, s.sockets, before)) =
           ok (went, out.ifaceState, out.dev, out.sockets, after)) : Turn out := by
     split at run
@@ -104,7 +108,8 @@ private theorem turn {s out : State} {due waits before after : Bool} {went : ifa
     · obtain ⟨⟩ := out
       cases Library.ok_inj run; exact at_
   have udpLeg {s out : State} {due before after : Bool} {went : iface.Went} (at_ : Turn s)
-      (run : (if waits then iface.egress.InterfaceOf.udp_turn isIp driver tcp udp s.ifaceState now s.dev s.sockets due before
+      (run : (if waits then iface.egress.InterfaceOf.udp_turn isIp driver tcp udp s.ifaceState now s.dev s.sockets
+          due before
         else ok (.Nothing, s.ifaceState, s.dev, s.sockets, before)) =
           ok (went, out.ifaceState, out.dev, out.sockets, after)) : Turn out := by
     split at run
@@ -154,7 +159,7 @@ private theorem round {s : State} {prior : Bool} {went : EgressAdvance State} (a
     · cases Library.ok_inj waiting; rfl
     · obtain ⟨_, _, waiting⟩ := Library.bind_ok_inv waiting
       cases Library.ok_inj waiting; rfl
-  have clocked := kept.facade (next := { s.sockets.tcp with now := tick }) at_ rfl
+  have clocked := kept.facade (next := { s.sockets.tcp with now := tick }) at_ rfl rfl
   split at run
   · obtain ⟨⟨went, face, dev, set, _⟩, turned, run⟩ := Library.bind_ok_inv run
     have after : Turn ⟨face, dev, set⟩ := kept.turn clocked turned
@@ -207,7 +212,8 @@ theorem loop {s out : State} {before changed : Bool} (at_ : Here s)
   have again {a b : State} (run : ResumeRun driver now tcp udp isIp udpEmpty idle a b) : Here a → Here b := by
     induction run with
     | @stop s _ set _ pulled phase =>
-      exact fun at_ => kept.phase (kept.pulled at_ pulled) (egress_phase_to_run (start := { s with sockets := set }) phase)
+      exact fun at_ => kept.phase (kept.pulled at_ pulled)
+        (egress_phase_to_run (start := { s with sockets := set }) phase)
     | @again s _ _ set _ pulled phase _ ih =>
       exact fun at_ => ih (kept.phase (kept.pulled at_ pulled)
         (egress_phase_to_run (start := { s with sockets := set }) phase))

@@ -35,6 +35,9 @@ structure Flow where
 
 def octet (frame : List U8) (at_ : Nat) : Nat := ((frame[at_]?).map (·.val)).getD 0
 
+theorem octet_drop (frame : List U8) (a i : Nat) : octet (frame.drop a) i = octet frame (a + i) := by
+  unfold octet; rw [List.getElem?_drop]
+
 /-- Two octets, and four, as a number. -/
 def word (frame : List U8) (at_ : Nat) : Nat := octet frame at_ * 256 + octet frame (at_ + 1)
 

@@ -343,7 +343,7 @@ theorem ipNativeCapEvolvedRel_call_maxSizes
     kept := hKept'
     now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩, hAt,
     ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
-      hRunsInit' atSt.inv.shadowInv.heldNone (fun f hf => by rw [← hMtu]; exact atSt.inv.shadowInv.owedWire f hf) hAt⟩
+      hRunsInit' atSt.inv.shadowInv.heldNone (atSt.inv.shadowInv.owedFits hMtu) hAt⟩
 
 theorem ipNativeCapEvolvedRel_call_pathTooBig
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -456,7 +456,7 @@ theorem ipNativeCapEvolvedRel_call_pathTooBig
         latest_singleton_some _ _ eff.val rfl, ← atSt.now_eq, hnow']; omega
     aged := by show qSh'.aged = s'.host.now.val; rw [haged', hShapeA, hnow'] }⟩, hAt,
     ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
-      hRunsInit' hInvSh'.heldNone (fun f hf => by rw [← hMtu]; exact hInvSh'.owedWire f hf) hAt⟩
+      hRunsInit' hInvSh'.heldNone (hInvSh'.owedFits hMtu) hAt⟩
 
 theorem ipNativeCapEvolvedRel_unblocked_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -489,7 +489,7 @@ theorem ipNativeCapEvolvedRel_wake_spec
   have hov : st.q.Overdue t := by
     by_contra hno
     exact hnot (ipNativeEvolved_recoverable_of_not_overdue atSt.runsInit hlog atSt.inv.shadowInv.heldNone
-      (fun f hf => by rw [← hMtu]; exact atSt.inv.shadowInv.owedWire f hf) t hno)
+      (atSt.inv.shadowInv.owedFits hMtu) t hno)
   obtain ⟨k, r0, hm, _, hlt⟩ := hov
   obtain ⟨hle, hlt_max⟩ := ipNativeEvolvedInv_earliest_le_first_timeout atSt.inv.shadowInv (k, r0) hm
   change s.reasm.earliest.val ≤ r0.deadline at hle

@@ -111,7 +111,7 @@ structure IpConfiguredInv
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   icmpSizeMtu : c.mtu.val ≤ s.host.icmp.size.val
   icmpSizeMax : s.host.icmp.size.val ≤ 65535
-  owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0
+  owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)
   owedOk6 : r6 = [] → ∀ f ∈ q.owed, f.nextHop.length ≠ 4 →
     OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f
   limit : LimitInv s.host.limit q.errors6
@@ -159,7 +159,7 @@ theorem IpConfiguredInv.of_ipInv
     redirGateway := fun hs => (h.redirGateway hs).2
     anyIpOff := off
     reasm := ⟨_, h.reasm⟩
-    owedWire := fun f hf => ⟨(h.owedOk f hf).1, (h.owedOk f hf).2.1⟩
+    owedWire := fun f hf => ⟨(h.owedOk f hf).1, (h.owedOk f hf).2.1, (h.owedOk f hf).header4⟩
     owedOk6 := fun _ f hf _ => h.owedOk f hf
     paths := .of_pathsInv h.paths
     routes4Len := by rw [h.routes4Empty]; decide
@@ -316,7 +316,8 @@ theorem build_post_commit_inv
     (hPay4 : outIp.host.payload_max.1.val = baseIp.host.config.mtu.val - 20)
     (hPay6 : outIp.host.payload_max.2.val = min (IpLayerPmtu.hostMtu6 baseIp.host - 40) 65535)
     (hOwedOut : Owes (StackEffect.Tx.ipMem R MB) outIp.host.icmp owed)
-    (hOwedWire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0)
+    (hOwedWire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
+      (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes))
     (hOwedOk6 : liveRoutes6 outIp = [] → ∀ f ∈ owed, f.nextHop.length ≠ 4 →
       OwedFrameOk { c with gateway4 := liveGateway4 outIp, gateway6 := IpLayerSix.gatewayOf outIp.host.six }
         (liveAddrs4 outIp) (liveAddrs6 outIp) g4 g6 (redirOf outIp.host) f) :
@@ -459,13 +460,15 @@ theorem ipConfiguredInv_of_post_commit
         (List.map_eq_nil_iff.mp (empty.resolve_left room))
     have := hPrev.cfgOk.mtu_ge
     rwa [ite_eq_right had] at this
-  have hWire : ∀ f ∈ stages.rechecked q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := fun f hf => by
+  have hWire : ∀ f ∈ stages.rechecked q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
+    (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes) := fun f hf => by
     obtain ⟨old, inside, bytes, tos⟩ := stages.rechecked_octets hf
     rw [bytes, tos]; exact hPrev.owedWire old inside
   have hBuilt := build_post_commit_inv hPrev post.aux post.bounds rfl post.gateway6Eq
     post.v4Ok post.addrs6Eq hMtu6 post.sixValid post.redirectGateway post.last4Cleared
     post.last6Cleared.1 post.pmtu4Kept post.payloadMax4 post.payloadMax6 hOwedOut hWire
-    (fun noRoutes => stages.rechecked_owed_ok post.bounds noRoutes post.gateway6Eq hPrev.owedWire)
+    (fun noRoutes => stages.rechecked_owed_ok post.bounds noRoutes post.gateway6Eq
+      fun f hf => ⟨(hPrev.owedWire f hf).1, (hPrev.owedWire f hf).2.1⟩)
   simpa only [post.gateway4Eq] using hBuilt
 
 end BuildersAndFrozenBridge

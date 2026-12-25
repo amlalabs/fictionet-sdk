@@ -202,7 +202,7 @@ theorem v6_nested_fewer (laws : MemLaws mem) {made : Slice U8} {cast : fictionet
   have edits := reasm_bring_slots laws bring
   have brought := reasm_bring_count bring
   have joined := v6_join_count laws join
-  have live := edits.used _ (found.used (found.count ▸ within))
+  have live := edits.slotOf (found.used (found.count ▸ within))
   have fewer : SlotsFewer mem r1 r3 :=
     ⟨joined.trans brought, edits.kept.trans (v6_join_slots laws live join).1⟩
   have less := fewer.le

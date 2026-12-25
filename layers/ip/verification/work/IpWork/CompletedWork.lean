@@ -25,7 +25,7 @@ theorem v6.completed_loop.work (laws : MemLaws mem) (N : Nat)
     (hMut : ∀ a bytes back, mem.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a = ok (bytes, back) →
       bytes.length ≤ N) (now : U64) (len : Nat) :
     ∀ (turns : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) («at» : Usize), ip.host.now = now →
-      «at».val < ip.reasm.count.val → SlotUsed mem ip.reasm.slots «at».val → usedSlots mem ip.reasm ≤ turns →
+      «at».val < ip.reasm.count.val → SlotOf mem ip.reasm.slots «at».val .V6 → usedSlots mem ip.reasm ≤ turns →
       ip.host.icmp.len.val + turns * (ip.reasm.count.val + 1) ≤ len →
       Bounded (v6.completed_loop mem ip now «at»)
         ((turns + 1) * v6.turnBound N ip.reasm.count.val ip.host.icmp.size.val len ip.host.v4_len.val
@@ -34,7 +34,7 @@ theorem v6.completed_loop.work (laws : MemLaws mem) (N : Nat)
   induction turns with
   | zero =>
     intro ip «at» _ inside used none_ _
-    exact absurd (usedSlots_pos inside used) (by omega)
+    exact absurd (usedSlots_pos inside used.used) (by omega)
   | succ turns ih =>
     intro ip «at» clock inside used few room
     have grow : (turns + 1) * (ip.reasm.count.val + 1) = turns * (ip.reasm.count.val + 1) + (ip.reasm.count.val + 1) :=
@@ -56,8 +56,8 @@ theorem v6.completed_loop.work (laws : MemLaws mem) (N : Nat)
       | none => exact Bounded.pure_le _ _
       | some next =>
         have ran := (v6.reassembled.erase mem ip now «at» _).2 ⟨c, run⟩
-        obtain ⟨moves, live⟩ := v6_reassembled_moves laws (by rw [clock]) used ran
-        obtain ⟨fewer, inside1⟩ := v6_reassembled_fewer laws inside used ran
+        obtain ⟨⟨moves, live⟩, -⟩ := v6_reassembled_moves laws (by rw [clock]) used ran
+        obtain ⟨fewer, inside1⟩ := v6_reassembled_fewer laws inside used.used ran
         have sizes := v6.reassembled_sizes mem ip now «at» arrival next ip1 c run
         have clock1 : ip1.host.now = now := UScalar.eq_of_val_eq (by
           have low := moves.host.clock
@@ -80,7 +80,7 @@ theorem v6.completed.work (laws : MemLaws mem) (ip : Ip M A4 A6 R4 R6 Sl Re Ms M
     (hRef : ∀ a bytes, mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref a = ok bytes → bytes.length ≤ N)
     (hMut : ∀ a bytes back, mem.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a = ok (bytes, back) →
       bytes.length ≤ N)
-    (clock : ip.host.now = now) (inside : first.val < ip.reasm.count.val) (used : SlotUsed mem ip.reasm.slots first.val) :
+    (clock : ip.host.now = now) (inside : first.val < ip.reasm.count.val) (used : SlotOf mem ip.reasm.slots first.val .V6) :
     Bounded (v6.completed mem ip now first)
       (v6.completedBound N ip.reasm.count.val ip.host.icmp.size.val ip.host.icmp.len.val ip.host.v4_len.val
         ip.host.routes4_len.val ip.host.groups4_len.val ip.host.v6_len.val ip.host.routes6_len.val) := by

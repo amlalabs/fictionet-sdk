@@ -1,0 +1,85 @@
+import LinkLayer.Effect.ArriveIp
+import StackProofs.Top.Accept.MessagesLeft
+import StackProofs.Top.Accept.MessagesUpper
+import StackProofs.Top.Glue.PollNetTraceIpReceiveRan
+
+/-! # What one plain frame on bare IP leaves
+
+`frame_left`: the delivery of a plain Echo Request, or of a plain packet that is for no socket, leaves the answer to it
+behind the messages that IP owed. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop
+open FictionetSpec.Ip.Host
+open IpLayerQueue (Owes)
+open StackEffect.Tx (ipMem)
+open StackGlue.Poll
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+variable {p : PublicProfile} {m : PublicModel p} {s s' : Stack p.R p.MB} {set set' : p.Sockets} {frame : Slice U8}
+  {told : List PublicUdpHistoryItem} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
+  {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState} {most : Nat} {owed : List StackBoundary.Frame}
+
+/-- A link on bare IP hands up a plain packet that is no longer than its receive limit. -/
+theorem link_hands_plain (bare : s.link.medium = .Ip) (fits : frame.length ≤ s.link.receive_limit.val)
+    (first : octet frame.val 0 = 0x45) :
+    ∃ link, StackDriven.Prepare.linkTakes.arrive s.link s.last_now { bytes := frame } =
+      ok (.Up (.Packet (.Ipv4 frame .Unicast)), link) := by
+  refine ⟨_, (LinkEffect.arrive_effect _ _ _ _ _).mpr
+    (.ip (Machines.call_time_eq _) bare (Nat.not_lt.mpr fits) (LinkEffect.arrive_ip_four ?_ _))⟩
+  cases bytes : frame.val with
+  | nil => rw [bytes] at first; cases first
+  | cons head _ =>
+    rw [bytes] at first
+    exact ⟨head, rfl, by rw [show head.val = 0x45 from first]⟩
+
+theorem frame_left (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s.ip l h st)
+    (on : PublicUdpOn m set.udp.udp told) (bare : s.link.medium = .Ip)
+    (fits : frame.length ≤ s.link.receive_limit.val) (owes : Owes (ipMem p.R p.MB) s.ip.host.icmp owed)
+    (room : s.ip.host.icmp.len.val < s.ip.host.icmp.count.val)
+    (is : PlainEcho (netsOf e4) most frame.val ∨
+      ForNone p.udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp.rows (netsOf e4) most frame.val ∧
+        ErrorsWithin s.ip.host.limit4 9)
+    (ran : Stack.deliver_frame (socketUpper p.tcp p.udp) s set frame = ok (s', set')) :
+    ∃ owed', Left s.ip s'.ip s.last_now frame.val owed owed' := by
+  obtain ⟨calls, made, went⟩ := deliver_frame_calls ran
+  obtain ⟨_, up⟩ := link_hands_plain bare fits (by rcases is with echo | none_ <;> [exact echo.1.1; exact none_.1.1.1])
+  unfold frameCalls at made
+  rw [up] at made
+  simp only [bind_ok, uncurry_apply_pair] at made
+  unfold packetCalls at made
+  rcases is with echo | ⟨none_, within⟩
+  · obtain ⟨_, owed', arrives, left⟩ := echo_left atSt owes room echo s.last_now
+    rw [arrives] at made
+    simp only [bind_ok, uncurry_apply_pair] at made
+    cases Library.ok_inj made
+    cases went with
+    | call _ rest => cases rest; exact ⟨owed', left⟩
+  · have other : octet frame.val 9 ≠ 1 := by
+      rcases none_.2 with udp | other
+      · rw [udp.1]; decide
+      · exact fun one => other (by simp [one])
+    obtain ⟨_, _, _, arrives, carries, hands, answered⟩ :=
+      refused_left atSt owes room within le_rfl none_.1 other s.last_now
+    obtain ⟨why, _, refuses, reason⟩ := plain_refused on atSt.inv.shadowRouted.cfgOk none_ carries hands s.last_now
+    obtain ⟨_, owed', refused, left⟩ := answered why reason
+    rw [arrives] at made
+    simp only [bind_ok, uncurry_apply_pair] at made
+    obtain ⟨error, flag, made⟩ := Library.bind_ok_inv made
+    cases Library.ok_inj flag
+    obtain ⟨_, refuses', made⟩ := Library.bind_ok_inv made
+    cases Library.ok_inj (refuses.symm.trans refuses')
+    obtain ⟨_, refused', made⟩ := Library.bind_ok_inv made
+    cases Library.ok_inj (refused.symm.trans refused')
+    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at made
+    cases Library.ok_inj made
+    cases went with
+    | call _ rest => cases rest with | call _ rest => cases rest; exact ⟨owed', left⟩
+
+#print axioms frame_left
+
+end StackAccept

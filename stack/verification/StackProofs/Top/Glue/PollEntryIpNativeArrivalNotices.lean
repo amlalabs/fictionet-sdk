@@ -122,7 +122,7 @@ private theorem ipNativeEvolvedAt_reconfig6_arrives
     now_eq := by rw [hnow3, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
     aged := by show q1.aged = s3.host.now.val; rw [haged1, hnow3]; exact atSt.aged }⟩,
     hAt, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.sound k r hm) hRunInit'
-      hinv3.heldNone (fun f hf => by rw [← hMtu']; exact hinv3.owedWire f hf) hAt,
+      hinv3.heldNone (hinv3.owedFits hMtu') hAt,
     ⟨(fun h => by cases h), (fun _ h => by cases h)⟩⟩⟩
 
 /-- Link notice 1: failed frame (`ToIp.Packet (.Failure f)`), unconditional
@@ -166,7 +166,7 @@ theorem ipNativeEvolvedRel_notice_failure
         kept := hKept'
         now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero] }⟩,
     hAt, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.sound k r hm) hRunInit'
-      atSt.inv.heldNone (fun f hf => by rw [← hMtu]; exact atSt.inv.owedWire f hf) hAt,
+      atSt.inv.heldNone (atSt.inv.owedFits hMtu) hAt,
     ⟨(fun h => by cases h), (fun _ h => by cases h)⟩⟩⟩
 
 /-- Link notice 2: unresolved next hop (`ToIp.Unreachable u_`), unconditional
@@ -203,7 +203,7 @@ theorem ipNativeEvolvedRel_notice_unreachable
       now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
       aged := by show st.q.aged = s'.host.now.val; rw [hnow']; exact atSt.aged }⟩,
     hAt, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.sound k r hm) hRunInit'
-      hinv'.heldNone (fun f hf => by rw [← hMtu]; exact hinv'.owedWire f hf) hAt,
+      hinv'.heldNone (hinv'.owedFits hMtu) hAt,
     ⟨(fun h => by cases h), (fun _ h => by cases h)⟩⟩⟩
 
 /-- Link notice 3: link parameters (`ToIp.Parameters p_`) across the full
@@ -267,7 +267,7 @@ theorem ipNativeEvolvedRel_notice_parameters
         now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
         aged := by show st.q.aged = s'.host.now.val; rw [hnow']; exact atSt.aged }⟩,
       hAt, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.sound k r hm) hRunInit'
-        hinv'.heldNone (fun f hf => by rw [← hMtu]; exact hinv'.owedWire f hf) hAt,
+        hinv'.heldNone (hinv'.owedFits hMtu) hAt,
       ⟨(fun h => by cases h), (fun _ h => by cases h)⟩⟩⟩
   · have hne : s.host.six.router ≠ p_.router := by rw [← hsix1]; exact hsame
     have hfit0 := hFit hne
@@ -343,7 +343,7 @@ private theorem ipNativeEvolvedAt_address_unchanged
       now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
       aged := by rw [hnow']; exact atSt.aged }⟩,
     hAt, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.sound k r hm) hRunInit'
-      hinv'.heldNone (fun f hf => by rw [← hMtu]; exact hinv'.owedWire f hf) hAt,
+      hinv'.heldNone (hinv'.owedFits hMtu) hAt,
     ⟨(fun h => by cases h), (fun _ h => by cases h)⟩⟩⟩
 
 private theorem ipNativeEvolvedAt_address_changed

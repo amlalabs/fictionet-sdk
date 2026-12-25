@@ -193,7 +193,7 @@ theorem ipEvolvedRel_wake_spec
   have hov : st.q.Overdue t := by
     by_contra hno
     exact hnot (ipEvolved_recoverable_of_not_overdue atSt.runsInit hlog atSt.inv.heldNone
-      (fun f hf => by rw [← hMtu]; exact atSt.inv.owedWire f hf) t hno)
+      (atSt.inv.owedFits hMtu) t hno)
   obtain ⟨k, r0, hm, _, hlt⟩ := hov
   obtain ⟨hle, hlt_max⟩ := ipEvolvedInv_earliest_le_first_timeout atSt.inv (k, r0) hm
   dsimp only at hle

@@ -144,7 +144,7 @@ private theorem timed_put_off (kept : DeferralKept ip ip')
 theorem lower_progress_put_off
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem ip = ok ip')
     (put : PutOff ip' t hop) : PutOff ip t hop ∧ ∃ later, ¬ PutOff ip later hop :=
-  timed_put_off (ip_lower_progress_moves (now := t) run).deferral (IpEffect.ip_lower_progress_timed run) put
+  timed_put_off (ip_lower_progress_moves (now := t) (learns := False) run).deferral (IpEffect.ip_lower_progress_timed run) put
 
 /-- After a notice of the layer below IP waits only if it did before, and to a time. -/
 theorem notice_put_off (laws : MemLaws mem) {below : fictionet_interface_packets.ToIp (Slice U8)} {a}

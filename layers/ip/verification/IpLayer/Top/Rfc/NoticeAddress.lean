@@ -477,21 +477,34 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
+/-- What the arrival `below` may have done to the Redirect in force on `h`: an IPv4 packet brought one, or a report of
+the link ended it. -/
+abbrev bringsRedirect (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
+    fictionet_interface_packets.ToIp (Slice U8) → Prop
+  | .Packet (.Ipv4 p _) => IpLayerTop.BringsRedirect4 (wire p.val) h
+  | .Packet _ => False
+  | _ => IpLayerHost.redirOf h = none
+
+/-- The arrival `below` may have opened an IPv4 reassembly: only an IPv4 fragment does. -/
+abbrev bringsFragment4 : fictionet_interface_packets.ToIp (Slice U8) → Prop
+  | .Packet (.Ipv4 p _) => ¬ Whole4 (wire p.val)
+  | _ => False
+
 theorem ip_arrive_moves (laws : MemLaws mem) {below : fictionet_interface_packets.ToIp (Slice U8)} {out}
     (ran : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       mem ip now below = ok out) :
-    LinkMoves mem (Machines.callNow now) ip out.2 ∧
+    LinkMoves mem (Machines.callNow now) ip out.2 (bringsRedirect out.2.host below) (bringsFragment4 below) ∧
       match below with
-      | .Packet _ => IpMoves mem (Machines.callNow now) ip out.2
+      | .Packet _ => IpMoves mem (Machines.callNow now) ip out.2 (bringsRedirect out.2.host below) (bringsFragment4 below)
       | _ => ∀ hop, out.2.retry ≠ some (hop, .OnLowerProgress) := by
-  have both : ∀ {b}, IpMoves mem (Machines.callNow now) ip b →
-      LinkMoves mem (Machines.callNow now) ip b ∧ IpMoves mem (Machines.callNow now) ip b :=
+  have both : ∀ {b learns opens4}, IpMoves mem (Machines.callNow now) ip b learns opens4 →
+      LinkMoves mem (Machines.callNow now) ip b learns opens4 ∧ IpMoves mem (Machines.callNow now) ip b learns opens4 :=
     fun moves => ⟨moves.link, moves⟩
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive at ran
   rw [Machines.call_time_eq, bind_ok] at ran
-  have clocked : ∀ {c : Bool} {h}, (if c then Host.set_now mem ip.host (Machines.callNow now) else ok ip.host) = ok h →
-      IpMoves mem (Machines.callNow now) ip { ip with host := h } := by
-    intro c h ran
+  have clocked : ∀ {c : Bool} {h} {opens4 : Prop}, (if c then Host.set_now mem ip.host (Machines.callNow now) else ok ip.host) = ok h →
+      IpMoves mem (Machines.callNow now) ip { ip with host := h } False opens4 := by
+    intro c h opens4 ran
     split at ran
     · exact .of_host (host_set_now_moves ran) rfl
     · cases Library.ok_inj ran; exact .refl _
@@ -510,7 +523,7 @@ theorem ip_arrive_moves (laws : MemLaws mem) {below : fictionet_interface_packet
   · obtain ⟨_, first, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, next, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    exact ⟨((ip_unreachable_moves first).trans (ip_lower_progress_moves next)).link, IpEffect.ip_lower_progress_timed next⟩
+    exact ⟨((ip_unreachable_moves first).progressed (learns := (IpLayerHost.redirOf · = none)) next).link, IpEffect.ip_lower_progress_timed next⟩
   · obtain ⟨h, link, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, first, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, next, ran⟩ := Library.bind_ok_inv ran

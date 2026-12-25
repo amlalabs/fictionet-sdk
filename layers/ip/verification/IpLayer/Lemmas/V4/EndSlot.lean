@@ -193,12 +193,12 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c c₀ : Config}
 
 theorem EndedSlot4.frame (ended : EndedSlot4 mem c e4 e6 r4 r6 g4 g6 tableCfg s q atIdx eff ss hvl r h1 r1 owe)
     {f : StackBoundary.Frame} (member : f ∈ owe) :
-    f.bytes.length ≤ 96 ∧ f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := by
+    f.bytes.length ≤ 96 ∧ f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes) := by
   rcases ended.outcome with ⟨rfl, _⟩ | ⟨z, f', rfl, _, _, _, report⟩
   · cases member
   · obtain rfl := List.mem_singleton.mp member
     obtain ⟨_, _, _, _, _, _, _, sent⟩ := report.sent
-    exact ⟨report.small, sent.fits, sent.tos⟩
+    exact ⟨report.small, sent.fits, sent.tos, fun _ => sent.header4⟩
 
 /-- With static routes the state after the end is again one between two calls. -/
 theorem EndedSlot4.routed_inv (ended : EndedSlot4 mem c e4 e6 r4 r6 g4 g6 tableCfg s q atIdx eff ss hvl r h1 r1 owe)

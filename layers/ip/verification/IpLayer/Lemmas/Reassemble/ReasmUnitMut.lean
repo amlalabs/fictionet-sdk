@@ -860,8 +860,9 @@ theorem reasm_release_slots (laws : MemLaws mem) (ran : reasm.Reassembly.release
   · cases Library.ok_inj ran; exact .refl _
   · exact (reasm_free_slots (r := { r with holding := r.count }) laws ran).1
 
-theorem reasm_hold_slots (laws : MemLaws mem) {i : Usize} (used : SlotUsed mem r.slots i.val)
-    (ran : reasm.Reassembly.hold mem r i = ok r') : SlotsKept mem r.slots r'.slots := by
+theorem reasm_hold_slots (laws : MemLaws mem) {i : Usize} {version : reasm.Version}
+    (used : SlotOf mem r.slots i.val version) (ran : reasm.Reassembly.hold mem r i = ok r') :
+    SlotsKept mem r.slots r'.slots ∧ SlotOf mem r'.slots r'.holding.val version := by
   unfold reasm.Reassembly.hold at ran
   obtain ⟨mid, release, ran⟩ := Library.bind_ok_inv ran
   have first : SlotsKept mem r.slots mid.slots := by
@@ -872,15 +873,16 @@ theorem reasm_hold_slots (laws : MemLaws mem) {i : Usize} (used : SlotUsed mem r
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨⟨_, _⟩, index, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
-  rw [(reasm_recount_slots ran).1]
+  obtain ⟨slots, -, holding⟩ := reasm_recount_slots ran
+  rw [slots, holding]
   obtain ⟨read, set⟩ := slot_written laws taken index
-  intro j slot get
+  obtain ⟨was, wasRead, same, _⟩ := first i.val _ read
+  obtain ⟨live, liveRead, liveUsed, known⟩ := used
+  cases wasRead.unique liveRead
+  refine ⟨fun j slot get => ?_, _, (set _).here, by simp, by rw [← known, ← same.key]⟩
   by_cases ne : i.val = j
   · subst ne
     cases (set _).here.unique get
-    obtain ⟨was, wasRead, same, _⟩ := first i.val _ read
-    obtain ⟨live, liveRead, liveUsed⟩ := used
-    cases wasRead.unique liveRead
     exact ⟨_, wasRead, ⟨same.key, same.first, same.timeout, same.deadline⟩, fun _ => liveUsed⟩
   · exact first j slot (((set _).other j slot ne).mp get)
 

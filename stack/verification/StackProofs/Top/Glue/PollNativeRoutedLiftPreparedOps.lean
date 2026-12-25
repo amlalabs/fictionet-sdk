@@ -86,7 +86,7 @@ theorem ipNativeRoutedInv_prepared_emit
     have hmtu : c.mtu = c₀.mtu := by rw [hcfgBase]
     have hwire := hinv.owedWire frame (by rw [queue]; simp)
     have step1 : IpNativeRoutedStep c₀ st (.evolved (.configuredOut effVal frame)) { st with q := q1 } :=
-      ⟨⟨rest, queue, by simpa only [hmtu] using hwire.1, hwire.2, hfit6 frame rest queue, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+      ⟨⟨rest, queue, by simpa only [hmtu] using hwire.1, hwire.2.1, hfit6 frame rest queue, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
     have timed := hinv.with_now effGe effLt
     have inv1 : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q1 :=
       { timed with
@@ -145,7 +145,7 @@ theorem ipNativeRoutedInv_prepared_unsent
     have hmtu : c.mtu = c₀.mtu := by rw [hcfgBase]
     have hwire := hinv.owedWire frame (by rw [queue]; simp)
     have step : IpNativeRoutedStep c₀ st (.evolved (.configuredOutUnsent frame (RfcFormIpReading.ipSendRefusalOf why))) next :=
-      ⟨⟨rest, queue, by simpa only [hmtu] using hwire.1, hwire.2, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+      ⟨⟨rest, queue, by simpa only [hmtu] using hwire.1, hwire.2.1, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
     have inv' : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' next.q :=
       { hinv with
         pmax := hinv.pmax.frame rfl rfl rfl, owed := pop.owes

@@ -30,9 +30,10 @@ theorem reasm_bring_slots (laws : MemLaws mem) {i start from_ len : Usize} {b : 
 
 /-- A joined fragment changes the slot's record, or ends the slot; a datagram it finishes stays in its slot. -/
 theorem v6_join_slots (laws : MemLaws mem) {i : Usize} {placed : reasm.Placed}
-    {f : fictionet_proto_ip.ipv6.Fragment} {head : Slice U8} {out} (used : SlotUsed mem r.slots i.val)
+    {f : fictionet_proto_ip.ipv6.Fragment} {head : Slice U8} {version : reasm.Version} {out}
+    (used : SlotOf mem r.slots i.val version)
     (ran : v6.join mem r i placed f hd cast head = ok out) :
-    SlotsKept mem r.slots out.2.slots ∧ (out.1 = true → SlotUsed mem out.2.slots i.val) := by
+    SlotsKept mem r.slots out.2.slots ∧ (out.1 = true → SlotOf mem out.2.slots i.val version) := by
   have zero_quote : ∀ {slots : Sl} {table : Slice reasm.Slot} {back : Slice reasm.Slot → Sl}
       {old : reasm.Slot} {put : reasm.Slot → Slice reasm.Slot} {zero : Usize} {next : U8} {quote : Array U8 8#usize},
       mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut slots = ok (table, back) →
@@ -40,18 +41,18 @@ theorem v6_join_slots (laws : MemLaws mem) {i : Usize} {placed : reasm.Placed}
       SlotsEdited mem slots (back (put { old with zero, cast := cast, next, field := hd.field, zero_quote := quote })) :=
     fun taken index => slot_edited laws taken index ⟨rfl, rfl, rfl, rfl⟩ rfl
   have edited : ∀ {slots : Sl}, SlotsEdited mem r.slots slots →
-      SlotsKept mem r.slots slots ∧ ∀ b : Bool, (b = true → SlotUsed mem slots i.val) :=
-    fun edits => ⟨edits.kept, fun _ _ => edits.used _ used⟩
+      SlotsKept mem r.slots slots ∧ ∀ b : Bool, (b = true → SlotOf mem slots i.val version) :=
+    fun edits => ⟨edits.kept, fun _ _ => edits.slotOf used⟩
   have ended : ∀ {slots : Sl} {b : Bool}, SlotsKept mem r.slots slots → b = false →
-      SlotsKept mem r.slots slots ∧ (b = true → SlotUsed mem slots i.val) :=
+      SlotsKept mem r.slots slots ∧ (b = true → SlotOf mem slots i.val version) :=
     fun kept no => ⟨kept, fun yes => by rw [no] at yes; cases yes⟩
   refine (?_ : ∀ out, _ = Result.ok out → SlotsKept mem r.slots out.2.slots ∧
-    (out.1 = true → SlotUsed mem out.2.slots i.val)) _ ran
+    (out.1 = true → SlotOf mem out.2.slots i.val version)) _ ran
   clear ran out
   unfold v6.join
   answer_steps
   all_goals first
-    | exact ended (reasm_abandon_slots laws used (by assumption)) rfl
+    | exact ended (reasm_abandon_slots laws used.used (by assumption)) rfl
     | (refine ⟨(edited ?_).1, (edited ?_).2 _⟩ <;>
        (moves_back [reasm_ends_slots laws (by assumption), reasm_mark_ecn_slots laws (by assumption),
           reasm_keep_headers_slots laws (by assumption), zero_quote (by assumption) (by assumption)]
@@ -69,12 +70,12 @@ theorem v6_fragment_of_version {p : Slice U8} {room : Usize} {f : fictionet_prot
   all_goals (intro _ _ same; cases same; try rfl)
 
 /-- What `v6.keep` and `v6.nested` leave: IP moved, at the time of the call, and a slot in use for a finished
-datagram. -/
+IPv6 datagram. -/
 structure KeptMoves (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
     (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (out : Option Usize × Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   moves : IpMoves mem now ip out.2
-  used : ∀ i, out.1 = some i → SlotUsed mem out.2.reasm.slots i.val
+  used : ∀ i, out.1 = some i → SlotOf mem out.2.reasm.slots i.val .V6
 
 theorem v6_keep_moves (laws : MemLaws mem) {p : Slice U8} {out}
     (ran : v6.keep mem ip now cast p hd at_f = ok out) : KeptMoves mem now ip out := by
@@ -90,7 +91,7 @@ theorem v6_keep_moves (laws : MemLaws mem) {p : Slice U8} {out}
   obtain ⟨⟨i, r⟩, slot, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨-, -, -, used, moved⟩ := fragment_slot laws pick expire (timeout := v6.REASSEMBLY_MS) (key := key)
-    (by rw [v6_fragment_of_version read]; simp [slotTimeout, v6.REASSEMBLY_MS]) slot
+    (by rw [v6_fragment_of_version read]; simp [slotTimeout, v6.REASSEMBLY_MS]) slot fun four => by cases (v6_fragment_of_version read).symm.trans four
   rcases ite_inv ran with ⟨none_, ran⟩ | ⟨some_, ran⟩
   · cases Library.ok_inj ran
     exact ⟨moved (.refl _), fun _ no => by cases no⟩
@@ -104,9 +105,9 @@ theorem v6_keep_moves (laws : MemLaws mem) {p : Slice U8} {out}
   obtain ⟨⟨b, _⟩, join, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   have edits := reasm_place_slots laws place
-  obtain ⟨kept, live⟩ := v6_join_slots laws (edits.used _ (used some_)) join
+  obtain ⟨kept, live⟩ := v6_join_slots laws (edits.slotOf (used some_)) join
   rcases ite_inv ran with ⟨yes, ran⟩ | ⟨_, ran⟩ <;> cases Library.ok_inj ran
-  · exact ⟨moved (edits.kept.trans kept), fun _ same => by cases same; exact live yes⟩
+  · exact ⟨moved (edits.kept.trans kept), fun _ same => by cases same; exact v6_fragment_of_version read ▸ live yes⟩
   · exact ⟨moved (edits.kept.trans kept), fun _ no => by cases no⟩
 
 theorem v6_nested_moves (laws : MemLaws mem) {i : Usize} {out}
@@ -136,7 +137,7 @@ theorem v6_nested_moves (laws : MemLaws mem) {i : Usize} {out}
   have freed : IpMoves mem now ip { ip with reasm := table } := .of_kept (.refl _) (reasm_free_slots laws free).1
   obtain ⟨-, -, -, used, moved⟩ := fragment_slot (now := now) laws (by rw [same]; exact ite_self _) expire
     (timeout := v6.REASSEMBLY_MS) (key := key)
-    (by rw [v6_fragment_of_version read]; simp [slotTimeout, v6.REASSEMBLY_MS]) slot
+    (by rw [v6_fragment_of_version read]; simp [slotTimeout, v6.REASSEMBLY_MS]) slot fun four => by cases (v6_fragment_of_version read).symm.trans four
   have at_now : ({ ip1.host with now := now } : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) = ip1.host := by
     have first := (ip_expire_key_moves laws expire).host
     have low := first.clock
@@ -157,9 +158,9 @@ theorem v6_nested_moves (laws : MemLaws mem) {i : Usize} {out}
   obtain ⟨⟨b, _⟩, join, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   have edits := reasm_bring_slots laws bring
-  obtain ⟨kept, live⟩ := v6_join_slots laws (edits.used _ (used some_)) join
+  obtain ⟨kept, live⟩ := v6_join_slots laws (edits.slotOf (used some_)) join
   rcases ite_inv ran with ⟨yes, ran⟩ | ⟨_, ran⟩ <;> cases Library.ok_inj ran
-  · exact ⟨freed.trans (moved (edits.kept.trans kept)), fun _ same => by cases same; exact live yes⟩
+  · exact ⟨freed.trans (moved (edits.kept.trans kept)), fun _ same => by cases same; exact v6_fragment_of_version read ▸ live yes⟩
   · exact ⟨freed.trans (moved (edits.kept.trans kept)), fun _ no => by cases no⟩
 
 end IpLayerMoves

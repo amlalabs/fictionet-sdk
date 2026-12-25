@@ -37,6 +37,16 @@ theorem allDone_of_wake {E B U W D : Type} {rules : Machines.Rfc E B U W D} {log
   have held : OnTimeAt rules log (max now (rules.latest log)) := ⟨Nat.le_max_right _ _, can⟩
   exact (OnTimeAt.wait before (held.step onClock.«at» onClock.onTime) (Nat.le_succ _) later).2
 
+/-- A call on the clock left nothing due at its time when the next millisecond is no deadline of the log. -/
+theorem allDone_of_no_deadline {E B U W D : Type} {rules : Machines.Rfc E B U W D} {log more : List E} {now : Nat}
+    (onClock : OnClock rules log more now)
+    (none_ : ¬ Deadline rules (log ++ more) (max now (rules.latest log) + 1)) : AllDone rules log more now := by
+  intro can
+  have held : OnTimeAt rules log (max now (rules.latest log)) := ⟨Nat.le_max_right _ _, can⟩
+  obtain ⟨last, still⟩ := held.step onClock.«at» onClock.onTime
+  by_contra missed
+  exact none_ ⟨still.mono last, missed⟩
+
 variable {p : PublicProfile}
 
 /-- TCP after a call on the clock that left its wake past the call's time. -/
@@ -53,6 +63,7 @@ theorem tcp_allDone_of_wake (o : Offsets) {s : Settings} {state : p.State} {next
   exact allDone_of_wake onClock before (later wake run)
 
 #print axioms allDone_of_wake
+#print axioms allDone_of_no_deadline
 #print axioms tcp_allDone_of_wake
 
 end StackAcceptJoin

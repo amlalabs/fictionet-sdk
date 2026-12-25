@@ -1,14 +1,15 @@
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpEgress
-import StackProofs.Top.Glue.PollPublicIngressSingleRun
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
+import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Top.Glue.PollReceivePrepPull
+import StackProofs.Top.Glue.PollUdpColdWildcardPublicPrefixSources
 import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Top.Glue.PollPublicPollEquations
 
-/-! # Every public poll keeps what every IP call keeps
+/-! # The polls that read no frame keep what every IP call outside a frame keeps
 
-A poll can also apply a changed configuration first, so `P` has to be kept by
-`Stack.configure` as well. -/
+A poll applies a changed configuration first. `P` has to hold from there on (`BegunWith`), as it does
+when `Stack.configure` keeps it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open LinkLayerState
@@ -74,97 +75,63 @@ theorem advance_time_keeps_ip {before after : iface.InterfaceOf R MB} {timestamp
 variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P' Rows Addr}
 
-private theorem cfg_ready {s timed cfg : iface.InterfaceOf R MB} {timestamp eff}
-    (configure : ConfigureKeepsIp R MB P)
+/-- `P` holds of IP once a poll at `timestamp` has applied the configuration it applies first. -/
+def BegunWith (s : iface.InterfaceOf R MB) (timestamp : time.Instant) (P : StackEffect.StackIp R MB → Prop) : Prop :=
+  ∀ ⦃eff timed cfg⦄, iface.InterfaceOf.advance_time s timestamp = ok (eff, timed) →
+    (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg → P cfg.stack.ip
+
+theorem ConfigureKeepsIp.begun {s : iface.InterfaceOf R MB} {timestamp} (configure : ConfigureKeepsIp R MB P)
+    (ready : P s.stack.ip) : BegunWith s timestamp P := fun _ _ _ advance routes =>
+  configure.routes_due routes (advance_time_keeps_ip advance ▸ ready)
+
+/-- A poll begins on the medium the interface has. -/
+theorem begun_medium {s timed cfg : iface.InterfaceOf R MB} {timestamp eff : time.Instant}
+    (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed))
+    (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) :
+    cfg.stack.link.medium = s.stack.link.medium := by
+  have same : timed.stack.link.medium = s.stack.link.medium := by rw [iface_advance_time_stack advance]
+  split at routes
+  · exact (routes_due_keeps_medium routes).trans same
+  · rw [← Library.ok_inj routes, same]
+
+/-- `poll_egress` up to its egress loop. -/
+theorem egress_entry_keeps_ip_property (keep : IpQuietKeeper P)
+    {s timed cfg entry : iface.InterfaceOf R MB} {timestamp eff : time.Instant} {set synced ready : Socks}
     (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg)
-    (ready : P s.stack.ip) : P cfg.stack.ip := by
-  refine configure.routes_due routes ?_
-  rw [advance_time_keeps_ip advance]
-  exact ready
+    (entered : StandaloneEgressEntry tcp udp cfg set synced entry ready) (begun : BegunWith s timestamp P) :
+    P entry.stack.ip ∧ entry.stack.link.medium = s.stack.link.medium := by
+  have configured := begun advance routes
+  have on := begun_medium advance routes
+  cases entered with
+  | matched _ pull | regular _ _ _ pull | acquiring _ _ _ _ _ pull _ =>
+    exact ⟨(pull_phase_keeps_ip_property keep tcp udp pull).1 configured, (pull_phase_keeps_medium tcp udp pull).trans on⟩
 
-/-- The public poll. -/
-theorem poll_keeps_ip_property (keep : IpKeeper P) (configure : ConfigureKeepsIp R MB P)
-    {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (run : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
-      ok (answer, out.toTuple)) (ready : P start.ifaceState.stack.ip) :
-    P out.ifaceState.stack.ip := by
-  obtain ⟨input, mid, _, _, prepared, egress, _, _, same, _⟩ :=
-    (public_poll_run_iff driver tcp udp start out timestamp answer).1 run
-  rw [← same]
-  refine (egress_loop_keeps_ip_property keep egress).1 ?_
-  obtain ⟨_, _, cfg, _, advance, routes, _, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp prepared
-  have configured := cfg_ready configure advance routes ready
-  cases rest with
-  | regular firstPull rx pull =>
-    exact (pull_phase_keeps_ip_property keep tcp udp pull).1
-      ((receive_frames_keeps_ip_property keep _ _ driver tcp udp rx).1
-        ((pull_phase_keeps_ip_property keep tcp udp firstPull).1 configured))
-  | bootstrap _ firstPull _ acquire rx clear lastPull _ =>
-    have first := (pull_phase_keeps_ip_property keep tcp udp firstPull).1 configured
-    refine (pull_phase_keeps_ip_property keep tcp udp lastPull).1 ?_
-    refine set_acquiring4_keeps_ip_property keep clear ?_
-    refine (receive_frames_keeps_ip_property keep _ _ driver tcp udp rx).1 ?_
-    exact set_acquiring4_keeps_ip_property keep acquire first
-
-theorem poll_egress_keeps_ip_property (keep : IpKeeper P) (configure : ConfigureKeepsIp R MB P)
-    {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem poll_egress_keeps_ip_property (keep : IpQuietKeeper P)
+    {start out : State} (deferral : DeferralKeeps start.ifaceState.stack.link.medium P) {timestamp : time.Instant}
+    {answer : iface.PollResult}
     (run : iface.egress.InterfaceOf.poll_egress driver tcp udp start.ifaceState timestamp start.dev start.sockets =
-      ok (answer, out.toTuple)) (ready : P start.ifaceState.stack.ip) :
+      ok (answer, out.toTuple)) (begun : BegunWith start.ifaceState timestamp P) :
     P out.ifaceState.stack.ip := by
   obtain ⟨_, _, _, _, _, _, _, _, _, advance, routes, entered, _, _, loop, _, _, final⟩ :=
     (standalone_egress_run_iff driver tcp udp).1 run
   rw [final]
-  dsimp only
-  refine (egress_loop_keeps_ip_property keep loop).1 ?_
-  have configured := cfg_ready configure advance routes ready
-  cases entered with
-  | matched _ pull => exact (pull_phase_keeps_ip_property keep tcp udp pull).1 configured
-  | regular _ _ _ pull => exact (pull_phase_keeps_ip_property keep tcp udp pull).1 configured
-  | acquiring _ _ _ _ _ pull _ => exact (pull_phase_keeps_ip_property keep tcp udp pull).1 configured
+  obtain ⟨holds, on⟩ := egress_entry_keeps_ip_property keep advance routes entered begun
+  exact (egress_loop_keeps_ip_property keep (on ▸ deferral) loop).1 holds
 
-theorem poll_ingress_single_keeps_ip_property (keep : IpKeeper P) (configure : ConfigureKeepsIp R MB P)
-    {start out : State} {timestamp : time.Instant}
-    {answer : iface.PollIngressSingleResult}
-    (run : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp start.ifaceState timestamp start.dev
-      start.sockets = ok (answer, out.toTuple)) (ready : P start.ifaceState.stack.ip) :
-    P out.ifaceState.stack.ip := by
-  obtain ⟨_, _, _, _, _, asked, _, advance, routes, entry, _, receive⟩ := ingress_single_run_iff.1 run
-  have configured := cfg_ready configure advance routes ready
-  have first : P asked.ifaceState.stack.ip := by
-    cases entry with
-    | matched _ pull => exact (pull_phase_keeps_ip_property keep tcp udp pull).1 configured
-    | regular _ _ _ pull => exact (pull_phase_keeps_ip_property keep tcp udp pull).1 configured
-    | acquiring _ _ _ pull _ => exact (pull_phase_keeps_ip_property keep tcp udp pull).1 configured
-  cases receive with
-  | empty _ => exact first
-  | @frame _ _ _ entered delivered cleared _ _ _ _ _ _ _ _ _ _ enter deliver leave _ pull _ _ =>
-    refine (pull_phase_keeps_ip_property keep tcp udp pull).1 ?_
-    change P cleared.ip
-    have into : P entered.ip := by
-      split at enter
-      · exact set_acquiring4_keeps_ip_property keep enter first
-      · cases Library.ok_inj enter; exact first
-    have got := deliver_frame_keeps_ip_property keep _ deliver into
-    split at leave
-    · exact set_acquiring4_keeps_ip_property keep leave got
-    · cases Library.ok_inj leave; exact got
-
-theorem poll_maintenance_keeps_ip_property (keep : IpKeeper P) (configure : ConfigureKeepsIp R MB P)
+theorem poll_maintenance_keeps_ip_property (keep : IpQuietKeeper P)
     {before after : iface.InterfaceOf R MB} {timestamp : time.Instant} {ss ss' : Socks}
     (run : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss'))
-    (ready : P before.stack.ip) : P after.stack.ip := by
+    (begun : BegunWith before timestamp P) : P after.stack.ip := by
   rw [poll_maintenance_eq] at run
   obtain ⟨⟨_, _⟩, advance, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
   obtain ⟨_, routes, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _, _⟩, maintained, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
-  exact stack_poll_maintenance_now_keeps_ip_property keep _ maintained (cfg_ready configure advance routes ready)
+  exact stack_poll_maintenance_now_keeps_ip_property keep _ maintained (begun advance routes)
 
-#print axioms poll_keeps_ip_property
 #print axioms poll_egress_keeps_ip_property
-#print axioms poll_ingress_single_keeps_ip_property
 #print axioms poll_maintenance_keeps_ip_property
 
 end StackGlue.Poll

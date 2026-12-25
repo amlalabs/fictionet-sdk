@@ -3,9 +3,9 @@ import StackProofs.Top.Accept.FinalStands
 /-! # OPEN: `Tells`, `PollDoes` and the ledger after one call
 
 NOT PROVED. `tells` is the clause `Tells` of `Replay.next` for one call of a program, with the arm of its
-one "or" that the native state names (`DraftAsPlaced`). `late`, `left`, `allDoneLink` and `allDoneIp` are the open fields of `PollDoes`;
-its TCP field is proved (`CallRan.allDoneTcp`) and is not here. `left` is open for a poll in which the device took every
-frame, and proved for the others (`left_of_refused`). `keepsProgram` is the ledger after the call
+one "or" that the native state names (`DraftAsPlaced`). `late` and `left` are the open fields of `PollDoes`;
+its Link, IP and TCP fields are proved (`CallRan.allDoneLink`, `allDoneIp`, `allDoneTcp`) and are not here.
+`left` is open for a poll in which the device took every frame, and proved for the others (`left_of_refused`). `keepsProgram` is the ledger after the call
 (`KeepsProgram`, the part of what stands that is not proved for every call) for the calls the text does
 not show as a read. Nothing else is in this file. -/
 
@@ -33,16 +33,6 @@ theorem left (c : CallRan codeOffsets s n call m next seen entries calls items g
     (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) (sending : sends step.call = true)
     (took : step.refused = []) :
     NothingLeft codeOffsets s (r.and (recordsSeen seen items)) (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step)) step.noRoom step.addressing step.now := sorry
-
-theorem allDoneLink (c : CallRan codeOffsets s n call m next seen entries calls items g r step) {told : Program}
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) (sending : sends step.call = true) :
-    step.refused = [] → AllDone (linkRules s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) ∧
-      AllDone (linkDuties s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) := sorry
-
-theorem allDoneIp (c : CallRan codeOffsets s n call m next seen entries calls items g r step) {told : Program}
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) (sending : sends step.call = true) :
-    step.refused = [] → AllDone (ipRules s) r.ipLog (recordsSeen seen items).ipLog (msOf step.now) ∧
-      AllDone (ipDuties s) r.ipLog (recordsSeen seen items).ipLog (msOf step.now) := sorry
 
 theorem keepsProgram (s : Settings) {before after : p.State} (call : PublicCall p before after)
     (notRead : ∀ what, shownBy call ≠ .reads what) : KeepsProgram codeOffsets s call := sorry

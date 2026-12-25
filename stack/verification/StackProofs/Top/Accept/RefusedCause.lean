@@ -1,10 +1,8 @@
+import StackProofs.Top.Accept.CauseStand
 import LinkLayer.Top.Form.PacketsUp
-import StackProofs.Top.Accept.GotGave
 import StackProofs.Top.Accept.RefusedAskedFor
-import StackProofs.Top.Accept.SentTold
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.TcpRowKnown
-import StackProofs.Top.Accept.UdpUnused
 import StackProofs.Top.Glue.PollNetTraceOwnMessage
 import StackProofs.Top.Glue.PollUdpReadySent
 import TcpLayer.Top.Calls.LongSegmentSent
@@ -71,15 +69,14 @@ private theorem segment_sent (point : LoopPoint p start m₀ read state m) (reac
     ∃ at_ row, SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst start.sockets.tcp.host at_ row ∧
       row.generation ≠ 0#u64 ∧ NameSent (project m₀.tcpLog) (slotRecordId at_ row) := by
   obtain ⟨_, _, seen⟩ := point.seen
-  have rel := point.reached.tcp
-  unfold PublicTcpReached at rel
-  rw [show tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host by rw [← point.synced]] at rel
+  have rel := point.reached.tcp.1
+  rw [show tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host by rw [← point.synced.1]] at rel
   obtain ⟨at_, row, -, slot, -, opened, sent⟩ := TcpTop.long_segment_sent rel ready long
   obtain ⟨old, held, same⟩ := point.rows.back at_ row slot
   rw [seen.follows.base, seen.follows.tcpLog, seen.follows.tcpEvents] at rel
   rw [seen.follows.tcpLog, same.id_eq] at sent
   exact ⟨at_, old, held, same.generation ▸ opened,
-    TcpTop.TcpRel.sent_of_no_send reached.tcp rel (fun _ _ _ _ here => seen.quiet.noUserCall _ here trivial) sent⟩
+    TcpTop.TcpRel.sent_of_no_send reached.tcp.1 rel (fun _ _ _ _ here => seen.quiet.noUserCall _ here trivial) sent⟩
 
 end Point
 
@@ -87,13 +84,12 @@ variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Setting
   {g : Program} {r : Records}
 
 /-- **Each refused length over 310 has a cause.** -/
-theorem refused_cause (stands : StandsWith o s n before m g r) (link : IfaceLinkCalled before.ifaceState)
-    (ledger : GotGaveOf g r) (udp : UdpUnused g r) (told : SentTold r.tcpLog r.tcpEvents)
-    {call : PublicCall p before after} {step : Step} (ran : RunStepOf call step) :
+theorem refused_cause (stands : StandsWith o s n before m g r) (sizes : SizesHeld s before)
+    (stand : CauseStand g r) {call : PublicCall p before after} {step : Step} (ran : RunStepOf call step) :
     ∀ len ∈ step.refused, 310 < len →
       g.got.map Prod.snd ++ step.read ≠ [] ∨ g.udpRows ≠ [] ∨ g.leaving ≠ [] ∨ ∃ h, g.gave h ≠ [] := by
   intro len refused long
-  cases refused_asked_for stands.reached link ran len refused with
+  cases refused_asked_for stands.reached ran len refused with
   | short most => omega
   | ip point ready long =>
     have lower := point.reached.lower
@@ -101,17 +97,17 @@ theorem refused_cause (stands : StandsWith o s n before m g r) (link : IfaceLink
       ((callTime_eq_val_of_le_max_instant lower.maxTime).2.2 ▸ lower.ready.ipClock) ready (by omega)
     obtain ⟨frame, old | new⟩ := packet_frame point got
     · exact .inl (List.append_ne_nil_of_left_ne_nil
-        (List.ne_nil_of_mem (ledger.got frame (stands.records.linkEvents ▸ old))) _)
+        (List.ne_nil_of_mem (stand.ledger.got frame (stands.records.linkEvents ▸ old))) _)
     · exact .inl (List.append_ne_nil_of_right_ne_nil _ (List.ne_nil_of_mem new))
   | udp point ready =>
     refine .inr (.inl fun none_ => datagram_sent point ready ?_)
-    exact List.map_eq_nil_iff.mp (stands.records.udpLog.accepted_eq.symm.trans (udp none_).2.2)
+    exact List.map_eq_nil_iff.mp (stands.records.udpLog.accepted_eq.symm.trans (stand.udp none_).2.2)
   | tcp point ready long =>
     obtain ⟨at_, row, slot, opened, sent⟩ :=
       segment_sent point (stands.reached.recording []) ready (by omega)
-    refine .inr (.inr ((stands.program.row_known stands.table slot opened).imp_right fun ⟨h, named⟩ => ⟨h, ?_⟩))
-    rw [ledger.gave h _ named]
-    exact told _ (stands.records.tcpLog ▸ sent)
+    refine .inr (.inr ((stands.program.row_known stands.table sizes slot opened).imp_right fun ⟨h, named⟩ => ⟨h, ?_⟩))
+    rw [stand.ledger.gave h _ named]
+    exact stand.sent _ (stands.records.tcpLog ▸ sent)
 
 #print axioms refused_cause
 

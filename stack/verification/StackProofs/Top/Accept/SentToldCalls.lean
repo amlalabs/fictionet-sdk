@@ -1,13 +1,14 @@
-import StackProofs.Top.Accept.KeepsTcpRan
+import StackProofs.Top.Accept.ReadsTcpStatusRow
 import StackProofs.Top.Accept.SentTold
-import StackProofs.Top.Accept.TcpHandleRow
+import StackProofs.Top.Glue.PollPublicNetAcceptCases
 import TcpLayer.Top.Calls.SentNames
 
 /-! # `SentTold` over one public call
 
-`SentTold.of_call`: what stands of the octets TCP's log holds goes on over every public call, from what the call told
-the program (`Tells`) and from the step its native code made (`PublicCall.Saw`). A call on TCP's sockets made host calls,
-each with its answer behind it; any other call, a poll too, has no call of the user on TCP's record.
+`SentTold.of_call`: what stands of the octets TCP's log holds goes on over every public call, from what the
+call told the program (`Tells`) and from the step its native code made (`PublicCall.Saw`). A call on TCP's
+sockets made host calls, each with its answer behind it; any other call, a poll too, has no call of the user
+on TCP's record.
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -36,9 +37,8 @@ theorem ProgramOf.accept_known (program : ProgramOf o s before g r) (call : Publ
       cases accept_run ran with
       | unarmed none_ => rw [row] at none_; cases none_
       | pending row' status | relisten row' status => cases row.symm.trans row'; exact ⟨_, status⟩
-    obtain ⟨_, at_, -⟩ := tcpSockets_status_ok_spec status
-    obtain ⟨_, _, -, -, held, -⟩ := program.tcp_row (minted h row) at_
-    exact held
+    obtain ⟨_, entry, place⟩ := tcpStatus_at status
+    exact (program.tcps h).mpr ⟨entry, tcpNamed_of_at (minted h row) place⟩
   | _ => cases is
 
 /-- A call that is not on TCP's sockets has no call of the user on TCP's record. -/
@@ -54,7 +54,7 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.tcp_calls (saw : call.Saw m next se
     (∃ calls, PublicObservation.tcps seen = tcpHostEvents calls) ∨ onTcp (shownBy call) = false := by
   cases saw with
   | nothing | receiveLimit => exact .inl ⟨[], rfl⟩
-  | tcp _ calls _ steps => exact .inl ⟨calls, congrArg Records.tcpEvents (recordsSeen_tcpRanSeen steps calls)⟩
+  | tcp _ calls _ steps => exact .inl ⟨calls, tcpRanSeen_tcps steps calls⟩
   | poll _ polls => cases call <;> first | exact .inr rfl | cases polls
   | udp _ _ _ named | made _ _ _ _ named | setting _ _ _ _ named =>
     cases call <;> first | exact .inr rfl | exact (named : False).elim
@@ -78,9 +78,8 @@ theorem SentTold.of_call (sent : SentTold r.tcpLog r.tcpEvents) (stands : Stands
     (valid : call.Valid p m next seen) (reached : PublicReached p after next) (shown : StepOf call step)
     (tells : Tells o s r' (recordsSeen seen items) g told step) :
     SentTold (r.and (recordsSeen seen items)).tcpLog (r.and (recordsSeen seen items)).tcpEvents := by
-  have rel := stands.reached.tcp
-  have rel' := reached.tcp
-  unfold PublicTcpReached at rel rel'
+  have rel := stands.reached.tcp.1
+  have rel' := reached.tcp.1
   rw [valid.follows.base, valid.follows.tcpLog, valid.follows.tcpEvents] at rel'
   rw [← stands.records.tcpLog, ← stands.records.tcpEvents] at rel rel'
   obtain ⟨moves, -⟩ := tells.toldGave (by rw [shown.said]; exact stands.program.accept_known call)

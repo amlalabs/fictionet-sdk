@@ -36,7 +36,7 @@ theorem ip_arrive_keeps_six {s s' : StackDriven.IpState R MB} {now : U64}
     obtain ⟨dropped, drop, run⟩ := Library.bind_ok_inv run
     obtain ⟨cleared, lower, run⟩ := Library.bind_ok_inv run
     cases (Library.ok_pair_inj run).2
-    exact (IpLayerMoves.ip_lower_progress_moves (now := now) lower).kept.2.trans
+    exact (IpLayerMoves.ip_lower_progress_moves (now := now) (learns := False) lower).kept.2.trans
       (IpLayerMoves.ip_unreachable_moves (now := now) drop).kept.2
 
 theorem ip_refused_keeps_six {s s' : StackDriven.IpState R MB} {now : U64} {why}

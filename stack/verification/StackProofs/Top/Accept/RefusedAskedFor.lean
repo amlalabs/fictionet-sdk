@@ -18,8 +18,8 @@ variable {p : PublicProfile} {before after : p.State} {m : PublicModel p}
 
 /-- **Each refused length of a step** is of a frame `AskedFor` tells of, in the call as it runs over the recording
 device. -/
-theorem refused_asked_for (reached : PublicReached p before m) (called : IfaceLinkCalled before.ifaceState)
-    {call : PublicCall p before after} {step : Step} (shown : RunStepOf call step) :
+theorem refused_asked_for (reached : PublicReached p before m) {call : PublicCall p before after} {step : Step}
+    (shown : RunStepOf call step) :
     ∀ len ∈ step.refused, AskedFor p.recording (PublicProfile.withEntries before []) m.recording step.read len := by
   obtain ⟨entries, calls, order, native, read, -, refused⟩ := shown.run
   suffices asked : AllAskedFor p.recording (PublicProfile.withEntries before []) m.recording step.read entries by
@@ -50,11 +50,12 @@ theorem refused_asked_for (reached : PublicReached p before m) (called : IfaceLi
     obtain ⟨plain, _, list, rxOrder'⟩ := trace'.entries 0#usize
     obtain ⟨rfl, -⟩ := plain.unique trace
     have point : LoopPoint p.recording (PublicProfile.withEntries before []) m.recording step.read _ next :=
-      ⟨synced, pollBeforeEgress_linkCalled (start := before) prepared called, ⟨_, _, { saw with
+      ⟨synced, ⟨_, _, { saw with
         device := fun frame here => by
           rw [took] at here
           obtain ⟨_, inside, same⟩ := List.mem_map.mp here
-          cases same; exact given frame inside }⟩,
+          cases same; exact given frame inside
+        quiet := saw.quiet.tells fun _ => trivial }⟩,
         (poll_before_egress_tcp_polled p.storage.tcpLayer.rows p.storage.tcpEntries start.lower.maxTime
           start.lower.timeRead prepared').1.numbers p.storage.tcpLayer⟩
     have done := point.loop (fun ask here => ?_) (by
@@ -69,8 +70,9 @@ theorem refused_asked_for (reached : PublicReached p before m) (called : IfaceLi
     obtain ⟨_, next, _, _, saw, synced, _⟩ :=
       public_standalone_egress_entered (public_poll_step_laws p.recording) start run
     have point : LoopPoint p.recording (PublicProfile.withEntries before []) m.recording step.read entry next :=
-      ⟨synced, standalone_egress_entry_linkCalled run called, ⟨_, _, { saw with
-        device := fun frame here => by rw [saw.device.1] at here; cases here }⟩,
+      ⟨synced, ⟨_, _, { saw with
+        device := fun frame here => by rw [saw.device.1] at here; cases here
+        quiet := saw.quiet.tells fun _ => trivial }⟩,
         (start.egress_entered_polled run).1.numbers p.storage.tcpLayer⟩
     have done := point.loop (fun ask here => by rw [run.device] at here; cases here)
       (public_is_ip_medium run.medium) run.loop
