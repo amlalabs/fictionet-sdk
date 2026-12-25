@@ -47,7 +47,7 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
           program := programOf_start run made reached
           table := start.tcpTableKept reached }
       settings := .start start run made reached
-      starts := starts_at_station start made reached
+      starts := .of_start start made reached
       tcp := .start }⟩
 
 /-- **The whole stack, for the steps the code made.** NOT PROVED: it rests on the open lemmas of the

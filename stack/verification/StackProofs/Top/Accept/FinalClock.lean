@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.ClockForLink
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.IpDutiesOnTime
 import StackProofs.Top.Accept.TcpOnClock
@@ -7,7 +8,7 @@ import StackProofs.Top.Glue.PollNetTraceStepLowerStamped
 /-! # The last join: what one call put on record is on the clock
 
 `lowerStamped`: what the call added to the model's logs of Link and IP is on the clock of the call.
-`ipOnClock`: the field `ip` of `CallShows`, for one call. -/
+`linkOnClock` and `ipOnClock`: the fields `link` and `ip` of `CallShows`, for one call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
@@ -40,6 +41,14 @@ theorem lowerStamped (c : CallRan codeOffsets s n call m next seen entries calls
     exact ⟨_, callTime_before c.stood.with_.reached kind c.ran.shown,
       c.saw.lowerStamped kind c.ordered.valid.follows c.stood.with_.reached c.there⟩
 
+/-- `CallShows.link`. -/
+theorem linkOnClock (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    OnClock (linkRules s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) ∧
+      OnClock (linkDuties s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) := by
+  obtain ⟨_, time, stamped, -⟩ := c.lowerStamped
+  exact link_onClock_of_call c.stood.with_.reached c.there c.ordered.valid.follows c.stood.settings.model
+    c.stood.starts c.starts c.stood.with_.records items c.ran.shown time stamped
+
 /-- `CallShows.ip`. -/
 theorem ipOnClock (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     OnClock (ipRules s) r.ipLog (recordsSeen seen items).ipLog (msOf step.now) ∧
@@ -56,6 +65,7 @@ theorem ipOnClock (c : CallRan codeOffsets s n call m next seen entries calls it
   · exact ip_onTime_duties rel on.onTime
 
 #print axioms lowerStamped
+#print axioms linkOnClock
 #print axioms ipOnClock
 
 end StackAccept.CallRan
