@@ -407,7 +407,7 @@ theorem until_blocked_run_header_sites_and_fresh
 `start.ifaceState.stack.last_now` and preserves `LowerStackReady`, `last_now`,
 and `< U64.max`. -/
 theorem resume_run_header_sites_and_fresh
-    {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
+    {isIp : Bool} {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {start finish : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
     (run : ResumeRun driver now tcp udp isIp start finish)

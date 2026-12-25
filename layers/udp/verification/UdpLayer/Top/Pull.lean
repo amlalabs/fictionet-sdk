@@ -47,6 +47,13 @@ theorem udp_failed_v6_keeps_host {s s' : Udp X M P R AD} {now hop : U64}
     HostKept s s' :=
   .of_settings (failed_v6_settings mem run)
 
+/-- So does a check of the sockets' sources. -/
+theorem udp_check_sources_keeps_host {s s' : Udp X M P R AD} (run : Udp.check_sources mem s = ok s') : HostKept s s' := by
+  unfold Udp.check_sources at run
+  iterate 3 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 /-- A pull that answers `Nothing` found no SEND error owed and leaves none. -/
 theorem udp_pull_nothing_no_error {s s' : Udp X M P R AD} {now : U64}
     (run : (UdpTakes mem).pull s now = ok (.Nothing, s')) : s.send_error = none ∧ s'.send_error = none := by

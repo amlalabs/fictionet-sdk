@@ -42,11 +42,12 @@ section Upper
 variable {V : Type} {upper : Upper V}
 
 private theorem refused_link {a b : Stack R MB} {u u' : V} {now why}
-    (ran : Stack.ip_refused upper a u now why = ok (b, u')) : b.link = a.link := by
+    (ran : Stack.ip_refused upper a u now why = ok (b, u')) :
+    b.last_now = a.last_now ∧ b.link = a.link := by
   unfold Stack.ip_refused at ran
   rw [refused_eq, Std.bind_ok] at ran
   pop ran
-  cases (Library.ok_pair_inj ran).1; rfl
+  cases (Library.ok_pair_inj ran).1; exact ⟨rfl, rfl⟩
 
 theorem deliver_frame_keeps_link (K : LinkKeeps Kept) {a b : Stack R MB} {u u' : V} {octets}
     (ran : Stack.deliver_frame upper a u octets = ok (b, u')) (ready : Kept a.last_now a.link) :
@@ -69,17 +70,18 @@ theorem deliver_frame_keeps_link (K : LinkKeeps Kept) {a b : Stack R MB} {u u' :
     cases o with
     | none => cases (Library.ok_pair_inj step).1; exact first
     | some _ =>
-      have same := refused_link step
-      rw [same]; exact first
+      obtain ⟨clock, same⟩ := refused_link step
+      rw [clock, same]; exact first
   | Held => pop step; cases (Library.ok_pair_inj step).1; exact first
   | Refused _ => cases (Library.ok_pair_inj step).1; exact first
 
 private theorem packet_link {a b : Stack R MB} {u u' : V} {now answer}
     (ran : (match (generalizing := false) answer with
       | none => ok (a, u)
-      | some why => Stack.ip_refused upper a u now why) = ok (b, u')) : b.link = a.link := by
+      | some why => Stack.ip_refused upper a u now why) = ok (b, u')) :
+    b.last_now = a.last_now ∧ b.link = a.link := by
   cases answer with
-  | none => cases (Library.ok_pair_inj ran).1; rfl
+  | none => cases (Library.ok_pair_inj ran).1; exact ⟨rfl, rfl⟩
   | some _ => exact refused_link ran
 
 theorem deliver_frame_ip_keeps_link (K : LinkKeeps Kept) {a b : Stack R MB} {u u' : V} {octets}
@@ -98,8 +100,8 @@ theorem deliver_frame_ip_keeps_link (K : LinkKeeps Kept) {a b : Stack R MB} {u u
         obtain ⟨_, due, ran⟩ := Library.bind_ok_inv ran
         cases (Library.ok_pair_inj ran).1
         refine sync_link_due_keeps_link due ?_
-        have same := packet_link told
-        rw [same]; exact ready
+        obtain ⟨clock, same⟩ := packet_link told
+        rw [clock, same]; exact ready
       · exact deliver_frame_keeps_link K ran ready
     · exact deliver_frame_keeps_link K ran ready
 
@@ -122,8 +124,8 @@ theorem deliver_frame_eth_keeps_link (K : LinkKeeps Kept) {a b : Stack R MB} {u 
           obtain ⟨_, due, ran⟩ := Library.bind_ok_inv ran
           cases (Library.ok_pair_inj ran).1
           refine sync_link_due_keeps_link due ?_
-          have same := packet_link told
-          rw [same]; exact first
+          obtain ⟨clock, same⟩ := packet_link told
+          rw [clock, same]; exact first
         · exact deliver_frame_keeps_link K ran ready
       · exact deliver_frame_keeps_link K ran ready
     · exact deliver_frame_keeps_link K ran ready
@@ -133,7 +135,7 @@ theorem drain_link_up_keeps_link (K : LinkSends Kept)
     {a b : Stack R MB} {u u' : V} (ran : Stack.drain_link_up upper a u = ok (b, u'))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
   have drain : ∀ {l i w r} {now : U64}, StackEffect.DrainRun (R := R) (MB := MB) upper now l i w r →
-      Kept a.last_now l → Kept r.1 := by
+      Kept now l → Kept now r.1 := by
     intro l i w r now run
     induction run with
     | stop pull => exact fun h => K.pull h pull
@@ -250,7 +252,7 @@ theorem tcp_step_keeps_link (K : LinkSends Kept)
     {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set'))
-    (ready : Kept s.stack.last_now s.stack.link) : Kept s'.stack.link := by
+    (ready : Kept s.stack.last_now s.stack.link) : Kept s'.stack.last_now s'.stack.link := by
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases isIp with
   | true =>
@@ -290,7 +292,7 @@ theorem udp_step_keeps_link (K : LinkSends Kept)
     {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set'))
-    (ready : Kept s.stack.last_now s.stack.link) : Kept s'.stack.link := by
+    (ready : Kept s.stack.last_now s.stack.link) : Kept s'.stack.last_now s'.stack.link := by
   unfold iface.egress.InterfaceOf.udp_step at step
   cases isIp with
   | true =>
@@ -328,7 +330,8 @@ theorem udp_step_keeps_link (K : LinkSends Kept)
 
 /-- What Link's calls keep, the steps of an egress loop keep. -/
 theorem LinkSends.steps (K : LinkSends Kept) {isIp : Bool} :
-    EgressStepsKeep (fun s _ => Kept s.stack.last_now s.stack.link) isIp driver now tcp udp :=
+    EgressStepsKeep (fun (s : iface.InterfaceOf R MB) _ => Kept s.stack.last_now s.stack.link)
+      isIp driver now tcp udp :=
   ⟨lower_step_keeps_link K, tcp_step_keeps_link K, udp_step_keeps_link K⟩
 
 private theorem egress_loop_keeps_link (K : LinkSends Kept) {isIp udpEmpty : Bool} {start out : State}

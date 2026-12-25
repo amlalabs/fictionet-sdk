@@ -1,16 +1,18 @@
 import StackProofs.Top.Glue.PollEgressPathNoticeSpec
 import StackProofs.Top.Glue.PollEgressFrame
 import StackProofs.Top.Glue.PollClosingRelated
+import StackProofs.Top.Glue.PollEntryPrefixPull
+import StackProofs.Top.Glue.PollPublicPollJoinPullPhaseNative
+import UdpLayer.Top.Pull
 
 /-! Unconditional preservation of the TCP and UDP `too_big` option fields
-across native egress turn loops, rounds, resume phases, full `EgressLoopRun`,
+across native egress turn loops, rounds, pull phases, full `EgressLoopRun`,
 and the closing sweep (`finish_egress_poll`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
 
 set_option autoImplicit false
-set_option warningAsError false -- WORK #1448
 
 namespace StackGlue.Poll
 
@@ -245,16 +247,32 @@ theorem until_blocked_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
   | full _ => exact ⟨rfl, rfl⟩
   | ready _ turns => simpa only using until_run_keeps_too_big turns
 
-/-- Every returned `ResumeRun` preserves both `tcp.host.too_big` and
-`udp.udp.too_big` unconditionally. -/
-theorem resume_run_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
-    {driver : device.Device D} {now : time.Instant}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start out : State}
-    (run : ResumeRun driver now tcp udp isIp start out) :
-    out.sockets.tcp.host.too_big = start.sockets.tcp.host.too_big ∧
-    out.sockets.udp.udp.too_big = start.sockets.udp.udp.too_big := by
-  sorry -- WORK #1448
+/-- A pull phase leaves both path notices alone: Link's notices, the reports and a sync of the sockets do. -/
+theorem pull_phase_keeps_too_big {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {s final : iface.InterfaceOf R MB} {before after : Sockets} {quiet : Bool}
+    (run : iface.InterfaceOf.pull_phase tcp udp s before = ok (quiet, final, after)) :
+    after.tcp.host.too_big = before.tcp.host.too_big ∧ after.udp.udp.too_big = before.udp.udp.too_big := by
+  obtain ⟨_, _, heard, pulled, _, calls⟩ := pull_phase_calls run
+  have told : heard.tcp.host.too_big = before.tcp.host.too_big ∧ heard.udp.udp.too_big = before.udp.udp.too_big := by
+    cases calls.notices with
+    | idle _ => exact ⟨rfl, rfl⟩
+    | drained _ loop deadline =>
+      have ran : Stack.drain_link_up (socketUpper tcp udp) s.stack before = ok (_, heard) := by
+        unfold Stack.drain_link_up
+        rw [(StackEffect.drain_link_up_loop_iff ..).2 loop, Std.bind_ok]
+        simp only [Std.uncurry_apply_pair, deadline, Std.bind_ok]
+      obtain ⟨_, _, _, _, _, _, same⟩ := drain_link_up_replays tcp udp (Inv := fun _ _ _ => True)
+        (control := ⟨.First, .None, .None⟩) (by intros; trivial) trivial ran (by intro; intros; trivial)
+      exact same
+  obtain ⟨_, tcpPulled, udpPulled, _⟩ := pull_transports_facts tcp udp calls.reports
+  have synced : after.tcp.host.too_big = pulled.tcp.host.too_big ∧ after.udp.udp.too_big = pulled.udp.udp.too_big := by
+    cases calls.sync with
+    | same | current _ => exact ⟨rfl, rfl⟩
+    | synced _ sync =>
+      obtain ⟨_, _, _, _, _, _, parts⟩ := sync_sockets_slow_iff.1 sync
+      obtain ⟨_, tcpKept, udpKept⟩ := pair_unblocked_socket_eq tcp udp .First .First parts.unblocked
+      exact ⟨tcpKept, udpKept.trans (UdpLayerTop.udp_check_sources_keeps_host _ parts.checks).tooBig⟩
+  exact ⟨synced.1.trans (tcpPulled.trans told.1), synced.2.trans (udpPulled.trans told.2)⟩
 
 /-- Every returned `EgressLoopRun` preserves both `tcp.host.too_big` and
 `udp.udp.too_big` unconditionally from actual egress entry to the pre-closing
@@ -265,16 +283,10 @@ theorem egress_loop_keeps_too_big {isIp udpEmpty : Bool}
     {start out : State} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     out.sockets.tcp.host.too_big = start.sockets.tcp.host.too_big ∧
-    out.sockets.udp.udp.too_big = start.sockets.udp.udp.too_big := by
-  obtain ⟨_, _, resume, _, blocking, tail⟩ := run
-  obtain ⟨ht1, hu1⟩ := until_blocked_keeps_too_big blocking
-  cases resume with
-  | false =>
-    cases tail
-    exact ⟨ht1, hu1⟩
-  | true =>
-    obtain ⟨ht2, hu2⟩ := resume_run_keeps_too_big tail
-    exact ⟨ht2.trans ht1, hu2.trans hu1⟩
+    out.sockets.udp.udp.too_big = start.sockets.udp.udp.too_big :=
+  run.keeps (Rel := fun a b : State => b.sockets.tcp.host.too_big = a.sockets.tcp.host.too_big ∧
+      b.sockets.udp.udp.too_big = a.sockets.udp.udp.too_big)
+    (fun first next => ⟨next.1.trans first.1, next.2.trans first.2⟩) pull_phase_keeps_too_big until_blocked_keeps_too_big
 
 /-- Empty TCP and UDP `too_big` notices at egress entry remain empty at the
 pre-closing state after any successful native egress loop. -/
@@ -324,7 +336,7 @@ theorem egress_and_closing_keep_empty_notices {isIp udpEmpty : Bool}
 #print axioms egress_round_keeps_too_big
 #print axioms until_run_keeps_too_big
 #print axioms until_blocked_keeps_too_big
-#print axioms resume_run_keeps_too_big
+#print axioms pull_phase_keeps_too_big
 #print axioms egress_loop_keeps_too_big
 #print axioms egress_loop_keeps_empty_notices
 #print axioms egress_and_closing_keep_too_big

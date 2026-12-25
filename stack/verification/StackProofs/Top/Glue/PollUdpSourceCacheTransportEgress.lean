@@ -612,7 +612,7 @@ private theorem blocking_keeps_cache {before after : State}
   | ready lower rounds =>
     exact (until_keeps_cache rounds).trans (lower_drain_keeps_udp_source_fields lower)
 
-private theorem resume_keeps_cache {before after : State} {isIp udpEmpty tcpIdle : Bool}
+private theorem resume_keeps_cache {before after : State} {isIp : Bool}
     (run : ResumeRun driver now tcp udp isIp before after) :
     UdpSourceCacheEq before.ifaceState.stack after.ifaceState.stack := by
   sorry -- WORK #1448
