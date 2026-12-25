@@ -388,6 +388,16 @@ theorem arpAttempts_congr (asks : ofHop unanswered' hop = ofHop unanswered hop)
     simp only [arpAttempts, ofHop, List.head?_filter, List.filter_filter, beq_eq_decide, Bool.decide_and, Bool.and_comm]
   rw [read, read, asks, fails]
 
+/-- The requests that count start no later than a time that all failures of `hop` end by. -/
+theorem lastFailure_le {t : Nat} (past : ∀ expiry, (hop, expiry) ∈ failed4 → expiry ≤ t) :
+    ((failed4.find? fun e => e.1 == hop).map Prod.snd).getD 0 ≤ t := by
+  cases failure : failed4.find? (fun e => e.1 == hop) with
+  | none => exact Nat.zero_le _
+  | some old =>
+    have named : old.1 = hop :=
+      beq_iff_eq.mp (List.find?_some (p := fun e : _root_.Link.Bytes × Nat => e.1 == hop) failure)
+    exact past old.2 (named ▸ List.mem_of_find?_eq_some failure)
+
 /-- What happens to the entries of other addresses leaves this row's current request round as it is. -/
 theorem ArpFailureAttemptHistory.congr {q q' : _root_.Link.Calls.State} {row : Neighbour}
     (history : ArpFailureAttemptHistory q row)

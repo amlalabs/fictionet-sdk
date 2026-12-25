@@ -100,7 +100,8 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
   have attempts : q.ArpRetriesExhausted target := by
     refine ⟨?_, last.val, latest, ?_⟩
     · have three : row.sent.val = 3 := by rw [run.due.2.1, LinkEffect.arp_attempts_eq]; rfl
-      simpa only [target, three] using count
+      rw [three] at count
+      exact count
     · rwa [clockEq]
   have later : last.val < cooldown := by
     have := now.hBounds
@@ -169,16 +170,8 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
           rw [same, List.find?_cons_of_pos (by exact beq_self_eq_true target)] at since
           exact since
         have attempted : x ∈ arpAttempts q.arp.unanswered q.failed4 (bytes4 row.address) := by
-          refine List.mem_filter.mpr ⟨member, decide_eq_true ⟨same ▸ named, ?_⟩⟩
-          cases failure : q.failed4.find? (fun e => e.1 == bytes4 row.address) with
-          | none => exact Nat.zero_le _
-          | some old =>
-            have was : (bytes4 row.address, old.2) ∈ q.failed4 := by
-              rw [← beq_iff_eq.mp (List.find?_some failure)]
-              exact List.mem_of_find?_eq_some failure
-            have := previous old.2 was
-            change old.2 ≤ x.2
-            omega
+          have started := lastFailure_le previous
+          exact List.mem_filter.mpr ⟨member, decide_eq_true ⟨same ▸ named, by omega⟩⟩
         rcases inv.row_counts (List.mem_of_getElem? run.entry) (LinkEffect.isPending_ne_empty run.due.1) with none_ | counts
         · rw [none_] at attempted
           cases attempted

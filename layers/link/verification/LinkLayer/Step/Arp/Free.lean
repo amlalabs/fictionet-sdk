@@ -347,14 +347,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
     simpa [n_new] using countValue
   have attempts : arpAttempts q'.arp.unanswered q'.failed4 (bytes4 n0.address) =
       arpAttempts q1.arp.unanswered q1.failed4 (bytes4 n0.address) ++ [(bytes4 n0.address, s.now.val)] := by
-    have since : ((q1.failed4.find? fun e => e.1 == bytes4 n0.address).map Prod.snd).getD 0 ≤ s.now.val := by
-      cases failure : q1.failed4.find? (fun e => e.1 == bytes4 n0.address) with
-      | none => exact Nat.zero_le _
-      | some old =>
-        refine over old.2 ?_
-        rw [← beq_iff_eq.mp (List.find?_some failure)]
-        exact List.mem_of_find?_eq_some failure
-    simp [q', arpAttempts, List.filter_append, since]
+    simp [q', arpAttempts, List.filter_append, lastFailure_le over]
   have otherAsks {hop : _root_.Link.Bytes} (different : bytes4 n0.address ≠ hop) :
       ofHop q'.arp.unanswered hop = ofHop q1.arp.unanswered hop := by
     simp [q', ofHop, List.filter_append, different]
