@@ -442,7 +442,8 @@ theorem chain_held {headerUp : Option (U → Prop)} (lessons : HeldLessons lo up
     (k₁ : HeldOn lo backM I₁ s₁ (h₁ ++ .below b :: answer .Held ++ ls₁.map Ev.lost) now) :
     ∃ l' u', layer.held_through lo tells up learns s₁ s.upper now = ok (l', u') ∧
       ∃ ls : List (Told Ab' A' N),
-        (ls ≠ [] → ∃ x y u', lo.held s₁ = ok (some x) ∧ up.arrive s.upper now x = ok (.Up y, u')) ∧
+        (lo.held s₁ = ok none ∧ ls = [] ∨
+          ∃ x a u', lo.held s₁ = ok (some x) ∧ up.arrive s.upper now x = ok (a, u') ∧ ls = handedUp a) ∧
         ChainInv lo up I₁ I₂ ({ s with lower := l', upper := u' } : layer.Chain L U Rq' Rq N)
           (H ++ [.below b] ++ ls.map Ev.lost) := by
   obtain ⟨o, eo, ko⟩ := k₁.held
@@ -450,7 +451,7 @@ theorem chain_held {headerUp : Option (U → Prop)} (lessons : HeldLessons lo up
   | none =>
     obtain ⟨s₁', er, j₁⟩ := k₁.drop
     obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er j₁ (i₂)
-    refine ⟨l', u', ?_, [], nofun, _, h₂, il, iu, ⟨?_, ?_, ?_, ?_⟩,
+    refine ⟨l', u', ?_, [], .inl ⟨eo, rfl⟩, _, h₂, il, iu, ⟨?_, ?_, ?_, ?_⟩,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp [layer.held_through, et, rel, eo, er]
     all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
@@ -461,7 +462,7 @@ theorem chain_held {headerUp : Option (U → Prop)} (lessons : HeldLessons lo up
     · cases a₂ with
       | Done =>
         obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er j₁ (j₂ (by intro c; cases c))
-        refine ⟨l', u', ?_, [], nofun, _, _, il, iu, ⟨?_, ?_, ?_, ?_⟩,
+        refine ⟨l', u', ?_, [], .inr ⟨x, _, s₂, eo, e₂, rfl⟩, _, _, il, iu, ⟨?_, ?_, ?_, ?_⟩,
           ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.held_through, et, rel, eo, e₂, er]
         all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
@@ -469,32 +470,33 @@ theorem chain_held {headerUp : Option (U → Prop)} (lessons : HeldLessons lo up
         have canUp : ∃ t now b y t', up.arrive t now b = ok (.Up y, t') :=
           ⟨s.upper, now, x, y, s₂, e₂⟩
         obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er j₁ (j₂ (by intro c; cases c))
-        refine ⟨l', u', ?_, [Told.record y], fun _ => ⟨x, y, s₂, eo, e₂⟩, _, _, il, iu,
+        refine ⟨l', u', ?_, [Told.record y], 
+          .inr ⟨x, _, s₂, eo, e₂, rfl⟩, _, _, il, iu,
           ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.held_through, et, rel, eo, e₂, er]
         all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, canHold, canUp]
       | Held =>
         obtain ⟨s₂', er₂, j₂'⟩ := (hk₂ rfl).drop
         obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er j₁ (j₂')
-        refine ⟨l', u', ?_, [], nofun, _, _, il, iu, ⟨?_, ?_, ?_, ?_⟩,
+        refine ⟨l', u', ?_, [], .inr ⟨x, _, s₂, eo, e₂, rfl⟩, _, _, il, iu, ⟨?_, ?_, ?_, ?_⟩,
           ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.held_through, et, rel, eo, e₂, er₂, er]
         all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
       | Refused why =>
         obtain ⟨kk, ek, s₁'', er', j₁'⟩ := kr why hb₂
         obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er' j₁' (j₂ (by intro c; cases c))
-        refine ⟨l', u', ?_, [], nofun, _, _, il, iu, ⟨?_, ?_, ?_, ?_⟩,
+        refine ⟨l', u', ?_, [], .inr ⟨x, _, s₂, eo, e₂, rfl⟩, _, _, il, iu, ⟨?_, ?_, ?_, ?_⟩,
           ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.held_through, et, rel, eo, e₂, ek, er']
         all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
     · obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er j₁ (j₂)
-      refine ⟨l', u', ?_, [], nofun, _, _, il, iu, ⟨?_, ?_, ?_, ?_⟩,
+      refine ⟨l', u', ?_, [], .inr ⟨x, _, s₂, eo, e₂, rfl⟩, _, _, il, iu, ⟨?_, ?_, ?_, ?_⟩,
         ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · simp [layer.held_through, et, rel, eo, e₂, er]
       all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
 
 /-- An arrival at a chain. `hand` is asked of the records this arrival hands to the upper layer, and what the
-chain hands up or lets go is the upper layer's answer to one of them. -/
+chain hands up or lets go is the upper layer's answer to such a record. -/
 theorem chain_arrive_handed {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid)
     (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo) (ha : Answers lo backM I₁ okT okL)
     (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
@@ -504,23 +506,24 @@ theorem chain_arrive_handed {headerLo : Option (L → Prop)} {headerUp : Option 
     (inv : ChainInv lo up I₁ I₂ s H) :
     ∃ a s', (chainT up lo tells learns).arrive s now b = ok (a, s') ∧ Hands back b a ∧
       ((∃ ls : List (Told Ab' A' N),
-          ((∃ y, a = .Up y) ∨ ls ≠ [] → ∃ x y u', HandedIn lo s.lower now b x ∧ up.arrive s.upper now x = ok (.Up y, u')) ∧
+          HandsOn lo up s.lower s.upper now b (handedUp a ++ ls) ∧
           (a ≠ .Held → ChainInv lo up I₁ I₂ s' (H ++ .below b :: answer a ++ ls.map Ev.lost)) ∧
           (a = .Held → HeldOn (chainT up lo tells learns) backU (ChainInv lo up I₁ I₂) s'
             (H ++ .below b :: answer a ++ ls.map Ev.lost) now)) ∨
-        (a = .Done ∧ ChainInv lo up I₁ I₂ s' (H ++ [.offered b]))) := by
+        (a = .Done ∧ HandsOn lo up s.lower s.upper now b ([] : List (Told Ab' A' N)) ∧
+          ChainInv lo up I₁ I₂ s' (H ++ [.offered b]))) := by
   obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh, dk⟩ := inv
   obtain ⟨a₁, s₁, e₁, hb₁, j₁⟩ := hl.arrive now hok b okb i₁
   rcases j₁ with ⟨ls₁, j₁, hk₁⟩ | ⟨rfl, j₁⟩
   · cases a₁ with
     | Done =>
       obtain ⟨u', eu', i₂'⟩ := hu.unblocked i₂
-      refine ⟨.Done, { s with lower := s₁, upper := u' }, ?_, trivial, Or.inl ⟨[], by simp, fun _ => ⟨_, h₂, j₁ (by intro c; cases c), i₂',
+      refine ⟨.Done, { s with lower := s₁, upper := u' }, ?_, trivial, Or.inl ⟨[], .kept e₁ nofun nofun, fun _ => ⟨_, h₂, j₁ (by intro c; cases c), i₂',
         ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
       · exact chain_arrive_effect.2 (.done e₁ eu')
       all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
     | Refused f =>
-      refine ⟨.Refused f, { s with lower := s₁ }, ?_, hb₁, Or.inl ⟨[], by simp, fun _ => ⟨_, h₂, j₁ (by intro c; cases c), i₂,
+      refine ⟨.Refused f, { s with lower := s₁ }, ?_, hb₁, Or.inl ⟨[], .kept e₁ nofun nofun, fun _ => ⟨_, h₂, j₁ (by intro c; cases c), i₂,
         ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
       · exact chain_arrive_effect.2 (.refused e₁)
       all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
@@ -528,9 +531,13 @@ theorem chain_arrive_handed {headerLo : Option (L → Prop)} {headerUp : Option 
       obtain ⟨l', u', eht, ls, told, inv'⟩ := chain_held lessons hu now hok b i₂ lk eb ev ed eu ea eh dk
         (fun held => hand ⟨_, _, e₁, .inr ⟨rfl, held⟩⟩) ls₁ ⟨_, _, _, _, e₁⟩ (hk₁ rfl)
       refine ⟨.Done, { s with lower := l', upper := u' }, ?_, trivial,
-        Or.inl ⟨ls, fun up => have ⟨x, y, u, held, arrived⟩ := told (by simpa using up)
-          ⟨x, y, u, ⟨_, _, e₁, .inr ⟨rfl, held⟩⟩, arrived⟩, fun _ => by simpa [answer] using inv', fun h => by cases h⟩⟩
-      exact chain_arrive_effect.2 (.held e₁ eht)
+        Or.inl ⟨ls, ?_, fun _ => by simpa [answer] using inv', fun h => by cases h⟩⟩
+      · exact chain_arrive_effect.2 (.held e₁ eht)
+      rcases told with ⟨none_, rfl⟩ | ⟨x, a, u, held, arrived, rfl⟩
+      · refine .inl ⟨fun x ⟨_, _, ran, handed⟩ => ?_, rfl⟩
+        cases e₁.symm.trans ran
+        exact handed.elim nofun fun ⟨_, some_⟩ => nomatch none_.symm.trans some_
+      · exact .inr ⟨x, a, u, ⟨_, _, e₁, .inr ⟨rfl, held⟩⟩, arrived, rfl⟩
     | Up x =>
       have j₁ := j₁ (by intro c; cases c)
       obtain ⟨a₂, s₂, e₂, hb₂, j₂⟩ := hu.arrive now hok x (hand ⟨_, _, e₁, .inl rfl⟩ j₁ (by simp [answer])) i₂
@@ -538,18 +545,18 @@ theorem chain_arrive_handed {headerLo : Option (L → Prop)} {headerUp : Option 
       · cases a₂ with
         | Done =>
           obtain ⟨l',u',et,il,iu⟩ := lessons.toLessons.teach hok j₁ (j₂ (by intro c; cases c))
-          refine ⟨.Done, { s with lower := l', upper := u' }, ?_, trivial, Or.inl ⟨[], by simp, fun _ => ⟨_, _, il, iu, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
+          refine ⟨.Done, { s with lower := l', upper := u' }, ?_, trivial, Or.inl ⟨[], .inr ⟨x, _, s₂, ⟨_, _, e₁, .inl rfl⟩, e₂, rfl⟩, fun _ => ⟨_, _, il, iu, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
           · exact chain_arrive_effect.2 (.up e₁ e₂ rfl et)
           all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
         | Refused why =>
           obtain ⟨s₃, e₃, j₃⟩ := ha.refused now hok b x why okb i₁ e₁ hb₂
           obtain ⟨l',u',et,il,iu⟩ := lessons.toLessons.teach hok j₃ (j₂ (by intro c; cases c))
-          refine ⟨.Done, { s with lower := l', upper := u' }, ?_, trivial, Or.inl ⟨[], by simp, fun _ => ⟨_, _, il, iu, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
+          refine ⟨.Done, { s with lower := l', upper := u' }, ?_, trivial, Or.inl ⟨[], .inr ⟨x, _, s₂, ⟨_, _, e₁, .inl rfl⟩, e₂, rfl⟩, fun _ => ⟨_, _, il, iu, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
           · exact chain_arrive_effect.2 (.up e₁ e₂ e₃ et)
           all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
         | Up y =>
           obtain ⟨l',u',et,il,iu⟩ := lessons.toLessons.teach hok j₁ (j₂ (by intro c; cases c))
-          refine ⟨.Up y, { s with lower := l', upper := u' }, ?_, trivial, Or.inl ⟨[], fun _ => ⟨x, y, s₂, ⟨_, _, e₁, .inl rfl⟩, e₂⟩, fun _ => ⟨_, _, il, iu, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
+          refine ⟨.Up y, { s with lower := l', upper := u' }, ?_, trivial, Or.inl ⟨[], .inr ⟨x, _, s₂, ⟨_, _, e₁, .inl rfl⟩, e₂, rfl⟩, fun _ => ⟨_, _, il, iu, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
           · exact chain_arrive_effect.2 (.up e₁ e₂ rfl et)
           all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
         | Held =>
@@ -561,15 +568,15 @@ theorem chain_arrive_handed {headerLo : Option (L → Prop)} {headerUp : Option 
             (by simp [answer, ea]) (by simp [answer, eh]) ⟨by simp [answer, dk.lower],
             by simp [answer, dk.upper], by simp [answer, dk.resolving], by simp [answer, dk.failed]⟩ iu
           refine ⟨.Held, { s with lower := l', upper := u' }, ?_, trivial,
-            Or.inl ⟨[], by simp, fun h => absurd rfl h, fun _ => by simpa [answer] using hon⟩⟩
+            Or.inl ⟨[], .inr ⟨x, _, s₂, ⟨_, _, e₁, .inl rfl⟩, e₂, rfl⟩, fun h => absurd rfl h, fun _ => by simpa [answer] using hon⟩⟩
           exact chain_arrive_effect.2 (.up e₁ e₂ rfl et)
       · obtain ⟨l',u',et,il,iu⟩ := lessons.toLessons.teach hok j₁ (j₂)
-        refine ⟨.Done, { s with lower := l', upper := u' }, ?_, trivial, Or.inl ⟨[], by simp, fun _ => ⟨_, _, il, iu,
+        refine ⟨.Done, { s with lower := l', upper := u' }, ?_, trivial, Or.inl ⟨[], .inr ⟨x, _, s₂, ⟨_, _, e₁, .inl rfl⟩, e₂, rfl⟩, fun _ => ⟨_, _, il, iu,
           ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
         · exact chain_arrive_effect.2 (.up e₁ e₂ rfl et)
         all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
   · obtain ⟨u', eu', i₂'⟩ := hu.unblocked i₂
-    refine ⟨.Done, { s with lower := s₁, upper := u' }, ?_, trivial, Or.inr ⟨rfl, _, h₂, j₁, i₂',
+    refine ⟨.Done, { s with lower := s₁, upper := u' }, ?_, trivial, Or.inr ⟨rfl, .kept e₁ nofun nofun, _, h₂, j₁, i₂',
       ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
     · exact chain_arrive_effect.2 (.done e₁ eu')
     all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
@@ -589,7 +596,7 @@ theorem chain_arrive {headerLo : Option (L → Prop)} {headerUp : Option (U → 
   obtain ⟨a, s', ran, hands, ⟨ls, -, kept⟩ | offered⟩ := chain_arrive_handed lessons hl ha hu now hok b okb
     (fun _ rel here => hand _ _ _ rel here) inv
   · exact ⟨a, s', ran, hands, .inl ⟨ls, kept⟩⟩
-  · exact ⟨a, s', ran, hands, .inr offered⟩
+  · exact ⟨a, s', ran, hands, .inr ⟨offered.1, offered.2.2⟩⟩
 
 /-- One step of what a chain owes up: a record its lower layer owes goes to
 the upper layer, which takes it, refuses it (the lower layer answers),

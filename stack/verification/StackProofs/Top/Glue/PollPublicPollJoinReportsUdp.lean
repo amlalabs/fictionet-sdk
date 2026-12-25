@@ -44,7 +44,9 @@ theorem UdpErrorsKept.noted {row : Usize} {error : sockets.udp.UdpError}
   obtain rfl := Library.ok_inj (read.symm.trans readOld)
   refine ⟨_, kept, fun slot e here named => ?_⟩
   rw [slice_set_opt_map, here, told]
-  by_cases same : row = slot <;> simp [same, named]
+  by_cases same : row = slot
+  · simp [same, named]
+  · simp only [same, ↓reduceIte, Option.map_some]; rfl
 
 /-- The longest datagram UDP sends with these sizes is the longest the rules let through. -/
 theorem udpLongest_eq {sizes : Usize × Usize} (at_ : PayloadsAt mtu sizes) (remote : addresses.Address) :
@@ -57,7 +59,7 @@ theorem udpLongest_eq {sizes : Usize × Usize} (at_ : PayloadsAt mtu sizes) (rem
   | V6 _ =>
     unfold udpLongest StackAccept.longestTo
     dsimp only
-    split at six <;> split <;> simp only [*, ↓reduceIte] <;> scalar_tac
+    split at six <;> split <;> simp only [*] <;> scalar_tac
 
 theorem udpUnsentError_eq {sizes : Usize × Usize} (at_ : PayloadsAt mtu sizes) (remote : addresses.Address) (why) :
     udpUnsentError sizes remote why = .Refused (StackAccept.unsentError mtu why remote) := by
@@ -85,7 +87,9 @@ private theorem one_noted {sizes : Usize × Usize} (at_ : PayloadsAt mtu sizes) 
       cases result with
       | Refused why =>
         refine .noted ((udpNoted_one before row _).symm.trans run) fun slot => ?_
-        by_cases same : row = slot <;> cases why <;> simp [StackAccept.errorsOn, same, udpRefusalError] <;> rfl
+        by_cases same : row = slot <;> cases why <;> 
+          simp [StackAccept.errorsOn, same, udpRefusalError,
+            fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6]
       | _ => exact quiet rfl fun _ => rfl
   | Unsent row why remote =>
     refine .noted ((udpNoted_one before row _).symm.trans run) fun slot => ?_
@@ -104,7 +108,7 @@ theorem UdpErrorsKept.pulled {now : U64} {start out} {reports : List Ab}
     induction pulls with
     | nil _ => exact List.not_mem_nil
     | cons pull _ ih =>
-      refine List.not_mem_append.mpr ⟨fun here => ?_, ih⟩
+      refine fun here => (List.mem_append.mp here).elim (fun here => ?_) ih
       unfold pulledReports at here
       split at here
       · obtain rfl := List.mem_singleton.mp here
@@ -112,7 +116,8 @@ theorem UdpErrorsKept.pulled {now : U64} {start out} {reports : List Ab}
       · cases here
   suffices all : ∀ (reports : List Ab) (a b : p.UdpTable), udpNoted p.udp a (udpReportNotes (udpSizes out) reports) = ok b →
       (∀ row sent error, .Icmp row sent error ∉ reports) →
-      UdpErrorsKept mtu a b (reports.map fun report => .up (.record report)) from all reports _ _ noted.run plain
+      UdpErrorsKept mtu a b (reports.map fun report => .up (.record report)) from
+    all reports { before with udp := out } after noted.run plain
   intro reports
   induction reports with
   | nil => intro a b run _; cases Library.ok_inj run; exact .of_entries rfl fun _ => rfl

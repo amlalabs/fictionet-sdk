@@ -61,6 +61,26 @@ def HandedIn {S Bl Ab Rf Ur Rq Rd N K : Type} (m : layer.Takes S Bl Ab Rf Ur Rq 
     (b : Bl) (x : Ab) : Prop :=
   ∃ a s', m.arrive s now b = ok (a, s') ∧ (a = .Up x ∨ a = .Held ∧ m.held s' = ok (some x))
 
+/-- What an arrival's answer hands up. -/
+def handedUp {Ab Rf A N : Type} : layer.Arrival Ab Rf → List (Told Ab A N)
+  | .Up x => [.record x]
+  | _ => []
+
+/-- `told` is what the layer `up` hands up of the record that an arrival at `lo` hands it, if it hands one. -/
+def HandsOn {L U Bl Ab Ab' Rf Ur Ur' Rq Rq' Rd N KL KU A : Type} (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
+    (up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU) (l : L) (u : U) (now : U64) (b : Bl) (told : List (Told Ab' A N)) :
+    Prop :=
+  (∀ x, ¬ HandedIn lo l now b x) ∧ told = [] ∨
+    ∃ x a u', HandedIn lo l now b x ∧ up.arrive u now x = ok (a, u') ∧ told = handedUp a
+
+theorem HandsOn.kept {L U Bl Ab Ab' Rf Ur Ur' Rq Rq' Rd N KL KU A : Type} {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU} {l l' : L} {u : U} {now : U64} {b : Bl} {a : layer.Arrival Ab Rf}
+    (run : lo.arrive l now b = ok (a, l')) (up_ : ∀ x, a ≠ .Up x) (held : a ≠ .Held) :
+    HandsOn (A := A) lo up l u now b [] := by
+  refine .inl ⟨fun x ⟨_, _, ran, handed⟩ => ?_, rfl⟩
+  cases run.symm.trans ran
+  exact handed.elim (up_ x) (held ·.1)
+
 theorem withArrivalEvidence_map {S : Type} {ev : Option (S → Prop)} {s : S} {P Q : Prop}
     (imp : P → Q) (before : withArrivalEvidence ev s P) : withArrivalEvidence ev s Q := by
   cases ev with
