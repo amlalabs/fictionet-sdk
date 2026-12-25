@@ -219,6 +219,11 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
     (answer : core.result.Result Unit sockets.tcp.RecvError) (next : p.TcpTable)
       (ran : sockets.tcp_data.TcpSockets.consume p.tcp before.sockets.tcp handle count = ok (answer, next)) :
       PublicCall p before (before.withTcp next)
+  | tcpPeekSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
+    (answer : core.result.Result Usize sockets.tcp.RecvError) (next : p.TcpTable) (filled : Slice U8)
+      (ran : sockets.tcp_data.TcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok
+      (answer, next, filled)) :
+      PublicCall p before (before.withTcp next)
   -- What reads a TCP socket.
   | tcpStatus (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result sockets.tcp.TcpStatus sockets.InvalidHandle)
@@ -235,10 +240,6 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
   | tcpPeek (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (max : Usize) (answer : core.result.Result
     (Slice U8) sockets.tcp.RecvError)
       (ran : sockets.tcp_data.TcpSockets.peek p.tcp before.sockets.tcp handle max = ok answer) :
-      PublicCall p before before
-  | tcpPeekSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
-    (answer : core.result.Result Usize sockets.tcp.RecvError) (filled : Slice U8)
-      (ran : sockets.tcp_data.TcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok (answer, filled)) :
       PublicCall p before before
   -- UDP sockets: their life, options and reports.
   | addUdp (answer : core.result.Result sockets.UdpHandle sockets.Full) (next : p.Sockets)
