@@ -59,7 +59,8 @@ inductive ColdWildcardLowerPrepared (s mid : Stack R MB) :
         [.above (.request unit.requested), .up (.never why)]
         [.down (.request unit.requested), .unsent why]
   /-- Link has to resolve the next hop first. IP keeps the frame and Link is
-  asked again, now for its neighbour request. -/
+  asked again, now for its neighbour request. A retry at a time is after the clock. It is the one Link gave, or
+  Link's next wake where Link gave no time. -/
   | deferred {link headed waiting : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
       {unit : layer.Header (fictionet_interface_packets.Frame U32)} {first retry : layer.Retry}
       {next : Option (layer.Header fictionet_interface_frames.Device)}
@@ -68,7 +69,10 @@ inductive ColdWildcardLowerPrepared (s mid : Stack R MB) :
       (later : linkTakes.LayerInst.header link unit.requested = ok (.Later, headed))
       (wanted : linkTakes.LayerInst.want_retry headed s.last_now unit.requested = ok (some first, waiting))
       (again : linkTakes.LayerInst.prepare waiting s.last_now = ok (next, mid.link))
-      (kept : (ipTakes R MB).LayerInst.deferred_for ip s.last_now retry = ok mid.ip) :
+      (kept : (ipTakes R MB).LayerInst.deferred_for ip s.last_now retry = ok mid.ip)
+      (after : ∀ target, retry = .At target → s.last_now.val < target.val)
+      (chosen : retry = first ∨ first = .OnLowerProgress ∧
+        ∃ wake, linkTakes.LayerInst.wake mid.link = ok wake ∧ retry = .At wake) :
       ColdWildcardLowerPrepared s mid (next.map fun hd => .Link { len := hd.len, frame_len := hd.len })
         [] [.deferred (callTime s.last_now)]
 

@@ -2,9 +2,7 @@ import StackProofs.Top.Accept.FinalStands
 
 /-! # OPEN: the fields of `CallShows` that no theorem gives for one call
 
-NOT PROVED. Each lemma is one field of `CallShows` for one call of a program, from what stands before it;
-`pollSays` is the field `polled` for every call but the
-two questions for the next poll.
+NOT PROVED. Each lemma is one field of `CallShows` for one call of a program, from what stands before it.
 The fields of `SettingsAsked` and of `WakesFor` are in files of their own. Nothing else is in this file. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -20,25 +18,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
-theorem cause (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ len ∈ step.refused, 310 < len →
-      g.got.map Prod.snd ++ step.read ≠ [] ∨ g.udpRows ≠ [] ∨ g.leaving ≠ [] ∨ ∃ h, g.gave h ≠ [] := sorry
-
-theorem sources (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ request wire, .down (.unit request wire) ∈ passedIn (recordsSeen seen items).udpLog → request.initializing = false →
-      g.anyIp = true ∨ HoldsNow step.addressing request.source := sorry
-
-theorem stale (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ n wire, (n, .sent wire) ∈ (recordsSeen seen items).ended → n ∉ g.stale := sorry
-
-theorem messages (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    sends step.call = true → MessagesAnswered s g step := sorry
-
 theorem stations (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     StationsRight s g step := sorry
-
-theorem pollSays (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    (notAt : ∀ asked due, step.call ≠ .wakeAt asked due) (notIn : ∀ asked wait, step.call ≠ .wakeIn asked wait) :
-    PollSays codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g step := sorry
 
 end StackAccept.FinalOpen

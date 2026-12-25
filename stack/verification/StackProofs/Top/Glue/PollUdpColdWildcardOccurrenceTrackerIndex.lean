@@ -1,3 +1,4 @@
+import StackProofs.Lemmas.FilterMapRank
 import StackProofs.Top.Glue.PollUdpColdWildcardOccurrenceAlignment
 
 set_option autoImplicit false
@@ -8,19 +9,6 @@ namespace StackGlue.Poll
 ledger ID. This number is a native tracker index only if the ID is queued. -/
 def coldWildcardTrackerIndex (ledger : List ColdWildcardLedgerEntry) (id : Nat) : Nat :=
   ((ledger.take id).filterMap ColdWildcardLedgerEntry.tracked).length
-
-private theorem filterMap_at_rank {α β : Type} {project : α → Option β}
-    {entries : List α} {id : Nat} {entry : α} {picked : β}
-    (read : entries[id]? = some entry) (tracked : project entry = some picked) :
-    (entries.filterMap project)[((entries.take id).filterMap project).length]? = some picked := by
-  obtain ⟨bound, same⟩ := List.getElem?_eq_some_iff.mp read
-  have split : entries = entries.take id ++ entry :: entries.drop (id + 1) := by
-    conv_lhs => rw [← List.take_append_drop id entries]
-    rw [List.drop_eq_getElem_cons bound, same]
-  have projection := congrArg (List.filterMap project) split
-  rw [List.filterMap_append, List.filterMap_cons_some tracked] at projection
-  rw [projection, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
-  rfl
 
 private theorem filterMap_rank_increases {α β : Type} {project : α → Option β}
     {entries : List α} {i j : Nat} {entry : α} {picked : β}
@@ -50,7 +38,7 @@ theorem ColdWildcardLedgerAlignment.tracker_at_id
     (read : ledger[id]? = some ⟨t.occ, .queued t.pos t.phase⟩) :
     tracked[coldWildcardTrackerIndex ledger id]? = some t := by
   rw [← aligned.queue]
-  exact filterMap_at_rank read (by cases t; rfl)
+  exact List.filterMap_at_rank read (by cases t; rfl)
 
 /-- Two queued entries of one ledger with the same projected rank have the
 same immutable ID, even if their occurrence values repeat byte for byte. -/

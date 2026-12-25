@@ -27,7 +27,7 @@ theorem tcpFreeUnnamed_of_new
     (installed : TcpLayerTopStart.InstallsCookieKey tcp.fictionet_layer_tcpmemoryMemoryInst fresh host cookieKey)
     (new : sockets.SocketSet.new tcp udp id (host, entries) (udpLayer, udpEntries) caps = ok (.Ok ss)) :
     TcpFreeUnnamed tcp ss.tcp := by
-  intro _ _ i _ row _ _ slot
+  intro _ _ i row _ slot
   rw [(socket_set_new_fields new).tcpHostEq] at slot
   exact TcpLayerTopJoin.fresh_rows_unnumbered rows start installed slot
 

@@ -198,12 +198,16 @@ theorem sweep_leaving (frame : TcpPollFrame tcp I) {a b : TcpSocks} {now : U64} 
   obtain ⟨_, _, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp run
   exact frame.swept walk (frame.pull_reports pull start)
 
-/-- Such a fact goes through every part of a poll. -/
-theorem entries (frame : TcpPollFrame tcp I) : TcpEntriesFrame tcp I :=
-  ⟨frame.same, frame.pull_reports, frame.sweep_leaving⟩
+/-- An entries-and-sizes fact supplies the native TCP phase frame. -/
+theorem phase (frame : TcpPollFrame tcp I) : TcpPhaseFrame tcp I where
+  same start entries _ _ := frame.same start entries
+  marked start entries _ := frame.same start entries
+  learned start _ := frame.same start ⟨rfl, rfl, rfl⟩
+  failed start _ := frame.same start ⟨rfl, rfl, rfl⟩
+  reports := frame.pull_reports
 
 end TcpPollFrame
 
-#print axioms TcpPollFrame.entries
+#print axioms TcpPollFrame.phase
 
 end StackGlue.Poll

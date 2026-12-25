@@ -1,6 +1,9 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerState
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollLowerPrepare
+import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedKeeps
+import LinkLayer.Top.SameButNeighbours
+import LinkLayer.Top.WantRetry
 
 /-! # The native branch of one lower preparation -/
 
@@ -37,6 +40,24 @@ theorem prepare_link_native {s mid : Stack R MB} {plan : Option tx.LinkPlan}
     simp only [fits, ↓reduceIte] at run
     cases Library.ok_inj run
     exact ⟨some hd, by rw [fields.1]; exact prepared, rfl, fields.2⟩
+
+/-- The time at which Link asks for a waiting frame again is after the clock. -/
+private theorem want_retry_after {before link headed waiting : StackDriven.LinkState} {now target : U64}
+    {request : fictionet_interface_packets.Frame U32}
+    (idle : linkTakes.LayerInst.prepare before now = ok (none, link))
+    (header : linkTakes.LayerInst.header link request = ok (.Later, headed))
+    (wanted : linkTakes.LayerInst.want_retry headed now request = ok (some (.At target), waiting)) :
+    now.val < target.val := by
+  obtain ⟨wake, wakes⟩ := LinkLayerTop.wake_runs waiting
+  have answer := (Library.ok_pair_inj ((LinkLayerTop.want_retry_of_want _
+    (LinkLayerTop.want_of_want_retry _ wanted) wakes).symm.trans wanted)).1
+  have prepared := LinkLayerTop.prepare_now_ge idle
+  have kept := (StationKeeps.want_retry_later wanted).now
+  rw [link_header_keeps_now header] at kept
+  unfold LinkLayerTop.retryAt at answer
+  split at answer
+  · cases answer; scalar_tac
+  · cases answer
 
 /-- The IP half, once Link's own preparation had nothing. -/
 private theorem prepare_lower_ip_native {s from_ mid : Stack R MB} {plan : Option tx.LowerStep}
@@ -129,17 +150,30 @@ private theorem prepare_lower_ip_native {s from_ mid : Stack R MB} {plan : Optio
       obtain ⟨⟨same, retry⟩, choose, hold⟩ := Library.bind_ok_inv keep
       clear keep
       simp only [uncurry_apply_pair] at hold
-      have sameEq : same = last := by
+      have first_after : ∀ target, first = .At target → s.last_now.val < target.val := fun _ at_ =>
+        want_retry_after idle header (at_ ▸ wanted)
+      obtain ⟨sameEq, retry_after, chosen⟩ : same = last ∧ (∀ target, retry = .At target → s.last_now.val < target.val) ∧
+          (retry = first ∨ first = .OnLowerProgress ∧
+            ∃ wake, linkTakes.LayerInst.wake last.link = ok wake ∧ retry = .At wake) := by
         split at choose
-        · obtain ⟨b, _, choose⟩ := Library.bind_ok_inv choose
+        · obtain ⟨b, untimed, choose⟩ := Library.bind_ok_inv choose
           cases b with
           | true =>
             simp only [↓reduceIte] at choose
-            obtain ⟨_, _, choose⟩ := Library.bind_ok_inv choose
-            obtain ⟨_, _, choose⟩ := Library.bind_ok_inv choose
-            exact (Library.ok_pair_inj choose).1.symm
-          | false => exact (Library.ok_pair_inj choose).1.symm
-        · exact (Library.ok_pair_inj choose).1.symm
+            have progress : first = .OnLowerProgress := by
+              cases first with
+              | At _ => cases Library.ok_inj untimed
+              | OnLowerProgress => rfl
+            obtain ⟨wake, wakes, choose⟩ := Library.bind_ok_inv choose
+            obtain ⟨_, chosen, choose⟩ := Library.bind_ok_inv choose
+            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj choose
+            split_ifs at chosen with later <;> obtain rfl := Library.ok_inj chosen
+            · refine ⟨rfl, fun target at_ => ?_, .inr ⟨progress, wake, wakes, rfl⟩⟩
+              cases at_
+              rw [← lastNow]; exact later
+            all_goals exact ⟨rfl, first_after, .inl rfl⟩
+          | false => obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj choose; exact ⟨rfl, first_after, .inl rfl⟩
+        · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj choose; exact ⟨rfl, first_after, .inl rfl⟩
       subst sameEq
       obtain ⟨ip₂, kept, hold⟩ := Library.bind_ok_inv hold
       cases Library.ok_inj hold
@@ -150,7 +184,7 @@ private theorem prepare_lower_ip_native {s from_ mid : Stack R MB} {plan : Optio
         subst planEq
         cases next <;> (cases Library.ok_inj run; exact ⟨rfl, rfl⟩)
       obtain ⟨rfl, rfl⟩ := done
-      exact ⟨⟨_, _, .deferred idle ipRun header wanted second kept⟩,
+      exact ⟨⟨_, _, .deferred idle ipRun header wanted second kept retry_after chosen⟩,
         congrArg (fun x : Stack R MB => { x with ip := ip₂ }) whole⟩
 
 /-- Link's preparation had nothing, and IP is asked or only its clock moves. -/

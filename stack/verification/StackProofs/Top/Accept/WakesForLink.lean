@@ -23,6 +23,22 @@ open StackGlue.Poll StackAccept
 
 variable {p : PublicProfile} {n : Nat} {clock : U64}
 
+/-- No call of the link's API that gives or takes an address is in the log of a reached state. -/
+private theorem log_by_setters {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :
+    BySetters m.linkLog :=
+  let ⟨_, _, rel⟩ := reached.link_log_held
+  bySetters_of_kept (configured_kept rel) (noAddressCall_of_linked reached.crossed.lower.linked)
+
+/-- No event of the record is later than the last of the model's whole log. -/
+theorem link_latest_of_model {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) {s : Settings}
+    (settings : s.link = m.base.linkCfg) {log : List LinkEvent} (logs : log = (m.linkLog.drop n).map linkEventOf)
+    {W : Type} {duties : Machines.Rfc LinkEvent _root_.Link.Calls.Below _root_.Link.Calls.Up W _root_.Link.Calls.Down}
+    (of_ : Duties s.link duties) : duties.latest log ≤ m.base.link.r₁.latest m.linkLog := by
+  rw [logs, linkEventOf_eq fun e there => log_by_setters reached e (List.mem_of_mem_drop there), duties_latest of_,
+    settings, m.base.linkRfc]
+  conv_rhs => rw [← List.take_append_drop n m.linkLog, latest_append]
+  exact Nat.le_max_right _ _
+
 /-- A deadline of the record is one of the model's whole log. -/
 theorem link_deadline_of_model {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
     (starts : StartsWithTicks n clock m) {s : Settings} (settings : s.link = m.base.linkCfg) {log : List LinkEvent}
@@ -31,8 +47,7 @@ theorem link_deadline_of_model {state : p.State} {m : PublicModel p} (reached : 
     Deadline m.base.link.r₁ m.linkLog t := by
   obtain ⟨_, -, rel⟩ := reached.link_log_held
   have quiet := noAddressCall_of_linked reached.crossed.lower.linked
-  have setters : BySetters (m.linkLog.drop n) := fun e there =>
-    bySetters_of_kept (configured_kept rel) quiet e (List.mem_of_mem_drop there)
+  have setters : BySetters (m.linkLog.drop n) := fun e there => log_by_setters reached e (List.mem_of_mem_drop there)
   have late := starts.late
   rw [logs, linkEventOf_eq setters] at due
   rw [m.base.linkRfc]

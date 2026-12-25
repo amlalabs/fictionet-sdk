@@ -7,12 +7,7 @@ import StackProofs.Top.Glue.SocketSync
 
 `TcpPhaseFrame` asks a fact to be kept by the writes to the TCP table before
 egress. The theorems here carry any such fact through the sync, an arrival and
-the pull phase.
-
-A poll writes the TCP entries in two places only: it pulls the layer's reports,
-and it sweeps the leaving sockets. `TcpEntriesFrame` asks a fact to be kept by
-these two and by everything that leaves the entries as they are, so it is a
-`TcpPhaseFrame` too. -/
+the pull phase. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
@@ -41,14 +36,6 @@ theorem TcpEntriesSame.trans {a b c : TcpSocks} (last : TcpEntriesSame c b) (fir
     TcpEntriesSame c a :=
   ⟨last.entries.trans first.entries, last.receive.trans first.receive, last.send.trans first.send⟩
 
-/-- `I` reads the entries and the told buffer sizes only, and the two native writers a poll runs keep it. -/
-structure TcpEntriesFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks → Prop) : Prop where
-  same : ∀ {a b : TcpSocks}, I a → TcpEntriesSame b a → I b
-  reports : ∀ {a b : TcpSocks} {now : U64} {more : Bool},
-    sockets.tcp.TcpSockets.pull_reports tcp a now = ok (more, b) → I a → I b
-  sweep : ∀ {a b : TcpSocks} {now : U64} {freed : Bool},
-    sockets.tcp.TcpSockets.sweep_leaving tcp a now = ok (freed, b) → I a → I b
-
 local notation "tcpLearned" => fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLearnsTooBig.learned
 local notation "tcpFailedV6" =>
   fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
@@ -67,13 +54,6 @@ structure TcpPhaseFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks �
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {I : sockets.tcp.TcpSockets TM TE B G C O → Prop}
-
-theorem TcpEntriesFrame.phase (frame : TcpEntriesFrame tcp I) : TcpPhaseFrame tcp I where
-  same start entries _ _ := frame.same start entries
-  marked start entries _ := frame.same start entries
-  learned start _ := frame.same start ⟨rfl, rfl, rfl⟩
-  failed start _ := frame.same start ⟨rfl, rfl, rfl⟩
-  reports := frame.reports
 
 namespace TcpPhaseFrame
 
@@ -407,73 +387,7 @@ theorem pull_phase (frame : TcpPhaseFrame tcp I) {s s' : iface.InterfaceOf R MB}
 
 end TcpPhaseFrame
 
-theorem TcpEntriesFrame.unblocked (frame : TcpEntriesFrame tcp I) {ss after : Socks}
-    (run : (socketUpper tcp udp).unblocked ss = ok after) (start : I ss.tcp) : I after.tcp :=
-  frame.phase.unblocked (udp := udp) run start
-
-theorem TcpEntriesFrame.sync_sockets (frame : TcpEntriesFrame tcp I) {s : iface.InterfaceOf R MB} {ss after : Socks}
-    (run : iface.InterfaceOf.sync_sockets tcp udp s ss = ok after) (start : I ss.tcp) : I after.tcp :=
-  frame.phase.sync_sockets run start
-
-namespace TcpEntriesFrame
-
-theorem unblocked_cold (frame : TcpEntriesFrame tcp I) {ss after : Socks}
-    (run : sockets.upper.SocketSet.unblocked_cold tcp udp ss = ok after) (start : I ss.tcp) : I after.tcp :=
-  frame.phase.unblocked_cold run start
-
-theorem sync_sockets_slow (frame : TcpEntriesFrame tcp I) {s : iface.InterfaceOf R MB} {ss after : Socks}
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok after) (start : I ss.tcp) : I after.tcp :=
-  frame.phase.sync_sockets_slow run start
-
-theorem refresh_ipv4_bootstrap (frame : TcpEntriesFrame tcp I) {ss next : Socks} {active : Bool}
-    (run : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp ss = ok (active, next)) (start : I ss.tcp) :
-    I next.tcp :=
-  frame.same start ((TcpPhaseFrame.refresh_ipv4_bootstrap_tcp run) ▸ .refl _)
-
-theorem prepare_sockets_bootstrap (frame : TcpEntriesFrame tcp I) {s : iface.InterfaceOf R MB} {ss next : Socks}
-    {active : Bool} (run : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s ss = ok (active, next))
-    (start : I ss.tcp) : I next.tcp :=
-  frame.phase.prepare_sockets_bootstrap run start
-
-theorem arrive (frame : TcpEntriesFrame tcp I) {ss after : Socks} {tick : U64} {record answer}
-    (run : (socketUpper tcp udp).arrive ss tick record = ok (answer, after)) (start : I ss.tcp) : I after.tcp :=
-  frame.phase.arrive run start
-
-theorem too_big_taken (frame : TcpEntriesFrame tcp I) {ss after : Socks} {lesson}
-    (run : (socketUpper tcp udp).too_big_taken ss = ok (lesson, after)) (start : I ss.tcp) : I after.tcp :=
-  frame.phase.too_big_taken run start
-
-theorem failed_v6 (frame : TcpEntriesFrame tcp I) {ss after : Socks} {now hop : U64}
-    (run : (socketUpper tcp udp).failed_v6 ss now hop = ok after) (start : I ss.tcp) : I after.tcp :=
-  frame.phase.failed_v6 run start
-
-theorem deliver_frame (frame : TcpEntriesFrame tcp I) {st st' : Stack R MB} {ss after : Socks} {octets}
-    (run : Stack.deliver_frame (socketUpper tcp udp) st ss octets = ok (st', after)) (start : I ss.tcp) :
-    I after.tcp :=
-  frame.phase.deliver_frame run start
-
-theorem deliver_frame_ip (frame : TcpEntriesFrame tcp I) {st st' : Stack R MB} {ss after : Socks} {octets}
-    (run : Stack.deliver_frame_ip (socketUpper tcp udp) st ss octets = ok (st', after)) (start : I ss.tcp) :
-    I after.tcp :=
-  frame.phase.deliver_frame_ip run start
-
-theorem deliver_frame_eth (frame : TcpEntriesFrame tcp I) {st st' : Stack R MB} {ss after : Socks} {octets}
-    (run : Stack.deliver_frame_eth (socketUpper tcp udp) st ss octets = ok (st', after)) (start : I ss.tcp) :
-    I after.tcp :=
-  frame.phase.deliver_frame_eth run start
-
-theorem pull_transports (frame : TcpEntriesFrame tcp I) {ss after : Socks} {now : U64}
-    (run : sockets.upper.SocketSet.pull_transports tcp udp ss now = ok after) (start : I ss.tcp) : I after.tcp :=
-  frame.phase.pull_transports run start
-
-theorem pull_phase (frame : TcpEntriesFrame tcp I) {s s' : iface.InterfaceOf R MB} {ss after : Socks} {udpEmpty : Bool}
-    (run : iface.InterfaceOf.pull_phase tcp udp s ss = ok (udpEmpty, s', after)) (start : I ss.tcp) :
-    I after.tcp :=
-  frame.phase.pull_phase run start
-
-end TcpEntriesFrame
-
-#print axioms TcpEntriesFrame.deliver_frame_eth
-#print axioms TcpEntriesFrame.pull_phase
+#print axioms TcpPhaseFrame.deliver_frame_eth
+#print axioms TcpPhaseFrame.pull_phase
 
 end StackGlue.Poll

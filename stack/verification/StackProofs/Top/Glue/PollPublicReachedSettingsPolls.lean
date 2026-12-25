@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.ClockedSockets
 
 /-! # A fact about the TCP entries through every public poll
 
-`poll`, `poll_ingress_single` and `poll_egress` keep what `TcpEntriesFrame`
+`poll`, `poll_ingress_single` and `poll_egress` keep what `TcpPollFrame`
 carries, at any time, on any interface and with any device. Up to the egress
 loop, or the sweep where there is none, they keep what `TcpPhaseFrame` carries. -/
 
@@ -114,9 +114,9 @@ theorem poll_ingress_single (frame : TcpPhaseFrame tcp I)
 
 end TcpPhaseFrame
 
-namespace TcpEntriesFrame
+namespace TcpPollFrame
 
-theorem poll (frame : TcpEntriesFrame tcp I) {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem poll (frame : TcpPollFrame tcp I) {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
     (run : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (held : I start.sockets.tcp) : I out.sockets.tcp := by
   obtain ⟨input, mid, changed, swept, prepared, egress, sweep, _, _, _⟩ :=
@@ -124,7 +124,7 @@ theorem poll (frame : TcpEntriesFrame tcp I) {start out : State} {timestamp : ti
   exact frame.finish_egress_poll sweep
     (frame.same (frame.phase.before_egress prepared held) (egress_loop_tcp_entries egress))
 
-theorem poll_egress (frame : TcpEntriesFrame tcp I) {start out : State} {timestamp : time.Instant}
+theorem poll_egress (frame : TcpPollFrame tcp I) {start out : State} {timestamp : time.Instant}
     {answer : iface.PollResult}
     (run : iface.egress.InterfaceOf.poll_egress driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (held : I start.sockets.tcp) : I out.sockets.tcp := by
@@ -134,16 +134,10 @@ theorem poll_egress (frame : TcpEntriesFrame tcp I) {start out : State} {timesta
   exact frame.finish_egress_poll sweep
     (frame.same (frame.phase.egress_entry entered held) (egress_loop_tcp_entries loop))
 
-theorem poll_ingress_single (frame : TcpEntriesFrame tcp I) {start out : State} {timestamp : time.Instant}
-    {answer : iface.PollIngressSingleResult}
-    (run : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp start.ifaceState timestamp start.dev
-      start.sockets = ok (answer, out.toTuple)) (held : I start.sockets.tcp) : I out.sockets.tcp :=
-  frame.phase.poll_ingress_single frame.finish_egress_poll run held
+end TcpPollFrame
 
-end TcpEntriesFrame
-
-#print axioms TcpEntriesFrame.poll
-#print axioms TcpEntriesFrame.poll_egress
-#print axioms TcpEntriesFrame.poll_ingress_single
+#print axioms TcpPollFrame.poll
+#print axioms TcpPollFrame.poll_egress
+#print axioms TcpPhaseFrame.poll_ingress_single
 
 end StackGlue.Poll
