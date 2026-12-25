@@ -1,5 +1,5 @@
-import RfcFormTcpReading
 import TcpLayer.Effect.Output.StartWait
+import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Timers.Waits
 
 /-! # The wait for the window that `start_wait` starts -/
