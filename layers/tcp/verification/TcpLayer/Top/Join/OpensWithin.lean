@@ -26,7 +26,8 @@ def OpensWithin (opens : Usize → Prop) : TcpSettleCall → Prop
 /-- A call with its answer: only an OPEN that was answered with a name, a RELEASE that was taken and
 a settlement change who holds a row, and it is one of the rows `opens`. -/
 def NumbersWithin (opens : Usize → Prop) : TcpSettleCall → TcpSettleAnswer → Prop
-  | .inl (call, _), .inl (.Named _, _) | .inl (call, _), .inl (.Taken, _) => ∀ row, holderRow call = some row → opens row
+  | .inl (call, _), .inl (.Named _, _) | .inl (call, _), .inl (.Taken, _) =>
+    ∀ row, holderRow call = some row → opens row
   | .inr (.inl at_), _ => opens at_
   | _, _ => True
 

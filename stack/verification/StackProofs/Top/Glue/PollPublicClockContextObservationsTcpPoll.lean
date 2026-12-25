@@ -130,7 +130,8 @@ theorem sync_sockets_slow_tcp_polled {s : iface.InterfaceOf R MB} {ss after : So
   exact (TcpSocketsPolled.of_host (before := ss.tcp)
     (after := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } }) rfl rfl rfl
     (fun _ => .of_device_mtu rfl) id
-    (fun idle => idle.set_device_mtu rfl) fun _ same => ⟨same, .of_device_mtu rfl⟩).trans (unblocked_cold_tcp_polled tcpRows sync.unblocked)
+    (fun idle => idle.set_device_mtu rfl) fun _ same => ⟨same, .of_device_mtu rfl⟩).trans
+      (unblocked_cold_tcp_polled tcpRows sync.unblocked)
 
 theorem prepare_sockets_bootstrap_tcp_polled {s : iface.InterfaceOf R MB} {ss next : Socks} {active : Bool}
     (ran : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s ss = ok (active, next)) :

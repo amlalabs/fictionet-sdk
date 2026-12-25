@@ -45,7 +45,7 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
   | pollMaintenance _ _ _ ran =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
     exact ⟨rfl, rfl⟩
-  | syncSockets _ ran => exact (public_sync_udp_aged storage entriesLaw ran).sizes
+  | syncSockets _ ran => exact (public_sync_udp_aged storage ran).sizes
   | learnNeighbour4 _ _ _ _ ran => exact (udpSocketUnblocked_aged storage (stack_learn_neighbour4_told ran).2).sizes
   | addTcp _ _ ran => exact unwritten (add_tcp_keeps_host ran).1
   | removeTcp _ _ _ _ ran => exact unwritten (tcp_remove_only ran)

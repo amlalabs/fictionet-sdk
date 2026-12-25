@@ -22,17 +22,17 @@ local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
 
 private theorem finishUdpArrival_told {now : U64} {record answer next refusal}
-    (arrived : (udpTakes PUdp).arrive before.udp.udp now record = ok (answer, next))
+    (arrived : (StackHeadlineJoin.udpTakes PUdp).arrive before.udp.udp now record = ok (answer, next))
     (run : finishUdpArrival p.udp before answer next = ok (refusal, after)) :
-    ∃ reports, handedUp (A := A) (N := N) answer = reports.map .record ∧ EntriesTold (A := A) (N := N) mtu before after (udpTold reports) := by
+    EntriesTold (A := A) (N := N) mtu before after (udpTold (match answer with | .Up report => [report] | _ => [])) := by
   cases answer with
-  | Done | Held | Refused => cases Library.ok_inj run; exact ⟨[], rfl, .none ⟨⟨id, id, id⟩, rfl, rfl⟩⟩
+  | Done | Held | Refused => cases Library.ok_inj run; exact .none ⟨⟨id, id, id⟩, rfl, rfl⟩
   | Up report =>
     obtain ⟨row, _, error, rfl⟩ := UdpEffect.takes_arrive_up_icmp _ arrived
     obtain ⟨_, noted, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
-    exact ⟨[_], rfl, rfl, [_], rfl, UdpErrorsKept.noted noted fun slot => by
-      by_cases same : row = slot <;> simp [StackAccept.errorsOn, same]⟩
+    exact ⟨rfl, [_], rfl, show UdpErrorsKept mtu { before.udp with udp := next } _ _ from
+      .noted noted fun slot => by by_cases same_ : row = slot <;> simp [StackAccept.errorsOn, same_]⟩
 
 /-- A record given to the sockets: what the pair of the transports hands up for it is in the entries. -/
 private theorem socket_arrive_told {now : U64} {record refusal turn holder answer pair}
@@ -60,9 +60,9 @@ private theorem socket_arrive_told {now : U64} {record refusal turn holder answe
       subst isUdp
       rw [ite_eq_left rfl] at ran
       obtain ⟨⟨answer, _⟩, arrived, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨reports, handed, told⟩ := finishUdpArrival_told (A := A) (N := N) (mtu := mtu) arrived
+      have told := finishUdpArrival_told (A := A) (N := N) (mtu := mtu) (now := now) arrived
         ((socket_arrive_udp_eq p.tcp p.udp before now record _ _ routed arrived).symm.trans whole)
-      cases answer <;> (obtain ⟨rfl, _⟩ := Library.ok_pair_inj ran; cases reports <;> simp_all [handedUp, udpTold])
+      cases answer <;> (obtain ⟨rfl, _⟩ := Library.ok_pair_inj ran; exact told)
     · rename_i neither
       rw [ite_eq_right neither] at ran
       obtain ⟨rfl, _⟩ := Library.ok_pair_inj ran
@@ -71,7 +71,7 @@ private theorem socket_arrive_told {now : U64} {record refusal turn holder answe
 
 /-- What the joined layers hand up for a frame is in the entries after its delivery, and it marks the sockets. -/
 theorem deliver_frame_told {s next : Stack p.R p.MB} {frame : Slice U8} {pending turn holder}
-    {told : List (Told (layer.Either TcpNotice UdpLayerSim.Ab) A N)}
+    {told : List (Told (layer.Either TcpNotice UdpLayerSim.Ab) A fictionet_interface_datagrams.SendRefusal)}
     (run : Stack.deliver_frame (socketUpper p.tcp p.udp) s before frame = ok (next, after))
     (hands : HandsOn (networkTakes p.R p.MB) (transportsTakes PTcp PUdp) ⟨s.link, s.ip, pending⟩
       (socketPair before turn holder) s.last_now { bytes := frame } told) :

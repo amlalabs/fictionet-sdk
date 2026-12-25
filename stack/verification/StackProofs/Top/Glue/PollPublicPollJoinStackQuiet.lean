@@ -106,12 +106,15 @@ theorem PublicPollRan.lower_wrote {before : p.State} {next : p.Iface} {dev : p.D
     simp [lowerSeen, PublicObservation.tcps, List.filterMap_map]
   have noUdp : PublicObservation.udps (writes.map .transmitted ++ lowerSeen p le lhe ie ihe) = [] := by
     simp [lowerSeen, PublicObservation.udps, List.filterMap_map]
-  refine ⟨m.lowerWent applied target le lhe ie ihe owed, writes.map .transmitted ++ lowerSeen p le lhe ie ihe, ?_, ?_, ?_, ?_, ?_, ?_, limit,
-    (PublicPollQuiet.of_normal changed addressing
+  have quiet : PublicPollQuiet before ⟨next, dev, before.sockets⟩
+      (writes.map .transmitted ++ lowerSeen p le lhe ie ihe) m.udp.log.sends :=
+    .of_normal changed addressing
       (by simpa [lowerSeen, PublicObservation.ipSteps, List.filterMap_map] using ipQuiet)
       (by simpa [lowerSeen, PublicObservation.linkSteps, List.filterMap_map] using linkNormal)
-      ⟨[], by rw [noUdp]; exact .nil⟩ (by simp [noTcp]) (by rw [noUdp]; rfl) (by rw [noUdp]; exact nofun)
-      ((PublicUnheard.of_none noTcp noUdp).marked (.refl _))).kept noTcp noUdp rfl rfl,
+      ⟨[], by rw [noUdp]; exact .nil⟩ (by simp [noTcp]) (by rw [noUdp]; rfl)
+      (by rw [noUdp]; exact List.forall_mem_nil _) ((PublicUnheard.of_none noTcp noUdp).marked (.refl _))
+  refine ⟨m.lowerWent applied target le lhe ie ihe owed, writes.map .transmitted ++ lowerSeen p le lhe ie ihe,
+    ?_, ?_, ?_, ?_, ?_, ?_, limit, quiet.kept noTcp noUdp rfl rfl,
     ⟨at_.sameClock lower now, linkStamped, ipStamped, .refl _ _⟩,
     at_.of_link_quiet rfl rfl rfl noOffered lower at_.tcp ?_ (at_.crossed.lowerWent alone lower) at_.synced, holds⟩
   · have none_ : m.Follows (writes.map .transmitted) m := by

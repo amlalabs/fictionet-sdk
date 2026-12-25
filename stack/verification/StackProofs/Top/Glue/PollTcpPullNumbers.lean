@@ -16,7 +16,8 @@ namespace StackGlue.Poll
 variable {TM TE B G C O : Type}
 
 theorem TcpPullRun.numbered {mem : fictionet_layer_tcp.memory.Memory TM B G C O} (laws : TcpStorageLaws mem) {now : U64}
-    {host last : fictionet_layer_tcp.Tcp TM B G C O} (run : TcpPullRun mem now host last) : HoldersKept mem host last := by
+    {host last : fictionet_layer_tcp.Tcp TM B G C O} (run : TcpPullRun mem now host last) :
+    HoldersKept mem host last := by
   induction run with
   | stop empty => exact .of_pull laws empty
   | step _ pull _ ih => exact (HoldersKept.of_pull laws pull).trans ih

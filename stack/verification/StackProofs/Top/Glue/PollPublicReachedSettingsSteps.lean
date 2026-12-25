@@ -141,7 +141,8 @@ theorem accept (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {be
     cases arm with
     | full add => exact frame.add_tcp add held
     | listening add s l => exact frame.listen l (set s (frame.add_tcp add held))
-    | listenRefused add s l _ remove => exact frame.entry.remove_tcp remove (frame.listen l (set s (frame.add_tcp add held)))
+    | listenRefused add s l _ remove =>
+      exact frame.entry.remove_tcp remove (frame.listen l (set s (frame.add_tcp add held)))
     | optionsRefused add s _ remove => exact frame.entry.remove_tcp remove (set s (frame.add_tcp add held))
   cases accept_run ran with
   | unarmed _ arm => exact fresh arm start
@@ -166,7 +167,8 @@ theorem step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {befo
   | @poll _ _ _ _ s dev _ _ _ ran => exact frame.entry.polled.entries.poll (start := ⟨s, dev, before⟩) ran start
   | @poll_ingress_single _ _ _ _ s dev _ _ _ ran =>
     exact frame.entry.polled.entries.poll_ingress_single (start := ⟨s, dev, before⟩) ran start
-  | @poll_egress _ _ _ _ s dev _ _ _ ran => exact frame.entry.polled.entries.poll_egress (start := ⟨s, dev, before⟩) ran start
+  | @poll_egress _ _ _ _ s dev _ _ _ ran =>
+    exact frame.entry.polled.entries.poll_egress (start := ⟨s, dev, before⟩) ran start
   | poll_maintenance ran =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
     exact frame.same start ⟨rfl, rfl, rfl⟩

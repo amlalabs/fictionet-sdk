@@ -29,7 +29,7 @@ private theorem tellsUdp_taken (stands : StandsWith o s n before m g r) (minted 
   have once := fun d' (shown : g.next handle = some d') => (stands.program.next handle d' shown).2.unique head
   obtain ⟨_, ⟨slot, _, _, _, _, _, _, _, _, _, copied, found, record, rfl⟩, rfl⟩ := record
   obtain rfl := head.unique ⟨_, _, _, _, _, _, _, found, rfl⟩
-  have ⟨port, bound⟩ := udp_head_bound stands minted found
+  have ⟨port, bound⟩ := udp_head_bound stands stands.names minted found
   rw [items_of_ran read]
   refine ⟨_, rfl, fits, once, ⟨slot, port, copied, bound, ?_, record.tells.data, record.tells.src, record.tells.port,
     congrArg some record.tells.dst⟩, rfl⟩

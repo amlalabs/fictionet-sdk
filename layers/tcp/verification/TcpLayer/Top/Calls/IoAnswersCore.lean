@@ -153,7 +153,8 @@ theorem open_row_core (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
         rw [ite_eq_right unsent]
         have tcb := tcbs (by rw [st]; exact nofun)
         unfold Uniq.tcbsOf at tcb
-        change (if ended d.proto then _ else if phase d.agreed (proj (entries d.log)) == .start then _ else _) = _ at tcb
+        change (if ended d.proto then _
+          else if phase d.agreed (proj (entries d.log)) == .start then _ else _) = _ at tcb
         rw [going, stage] at tcb
         refine ⟨stage, ?_⟩
         cases one : listens d.log <;> cases two : activeOpen d.log <;> simp [one, two] at tcb ⊢

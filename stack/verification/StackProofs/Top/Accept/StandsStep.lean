@@ -126,7 +126,8 @@ theorem no_items {log : PublicUdpLog} {items : List UdpItem} (read : UdpItemsOf 
 /-- A call the text shows as a read keeps the ledger: its law is quiet. -/
 theorem keepsProgram_reads {o : Offsets} {s : Settings} {before after : p.State} (call : PublicCall p before after)
     {what : Reading} (reads : shownBy call = .reads what) : KeepsProgram o s call := by
-  intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m next seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
+  have shown := ofRun.shown
   have free : call.layerFree = true := by cases call <;> first | rfl | cases reads
   obtain ⟨rfl, rfl⟩ := saw.of_free free
   obtain rfl := no_items read rfl

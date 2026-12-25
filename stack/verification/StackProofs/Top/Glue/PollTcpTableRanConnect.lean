@@ -1,4 +1,4 @@
-import StackProofs.Effect.Iface.DrawPort
+import StackProofs.Effect.Iface.Addresses
 import StackProofs.Effect.Sockets.TcpConnect
 import StackProofs.Top.Glue.PollTcpTableRanOpen
 
@@ -182,7 +182,7 @@ theorem tcp_connect_context_frame {ts ts' : TcpSocks} {cx cx' : iface.context.Co
     cx' = { cx with ports := cx'.ports } := by
   rcases tcp_connect_context run with rfl | ⟨_, drew⟩
   · rfl
-  · exact StackEffect.draw_port_frame drew
+  · exact StackEffect.draw_port_moves_ports drew
 
 theorem tcp_connect_keeps_device_mtu {ts ts' : TcpSocks} {cx cx' : iface.context.Context}
     {h : sockets.TcpHandle} {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint}

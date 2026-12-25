@@ -1,5 +1,6 @@
 import LayerJoin.Pair.Silent
 import StackProofs.Top.Glue.PollPublicPollJoinReports
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllTcp
 import StackProofs.Top.Glue.SocketMarks
 
 /-! # What the entries got of the reports of the joined transports
@@ -63,8 +64,10 @@ theorem EntriesTold.merged {before after : p.Sockets} {num n₁ n₂ pair} {tcp 
     TcpReportsKept before.tcp after.tcp tcp ∧ UdpErrorsKept mtu before.udp after.udp udp := by
   obtain ⟨entries, reports, same, errors⟩ := told
   obtain ⟨silent, ofUdp⟩ := merged.ups_second same
-  refine ⟨(TcpReportsKept.of_entries entries).silent (tcpEntryTold_silent silent), ?_⟩
-  unfold UdpErrorsKept
-  simpa only [errorsOn_ups _ udp, ofUdp, List.map_map] using errors
+  have same_ slot : StackAccept.errorsOn mtu slot udp =
+      StackAccept.errorsOn mtu slot (reports.map fun report => .up (.record report)) := by
+    rw [errorsOn_ups, ofUdp, List.map_map]; rfl
+  exact ⟨(TcpReportsKept.of_entries entries).silent (tcpEntryTold_silent silent),
+    fun old read => by simpa only [same_] using errors old read⟩
 
 end StackGlue.Poll

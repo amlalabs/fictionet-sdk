@@ -39,7 +39,8 @@ structure UdpTableAdded (udp : sockets.UdpMemory UM UE U P Rows Addr) (before af
   none_ : ∀ i, (rowsOf udp).row before.udp.rows i = ok none → (rowsOf udp).row after.udp.rows i = ok none
 
 theorem UdpTableAdded.refl (table : UdpSocks) : UdpTableAdded udp table table :=
-  ⟨⟨rfl, rfl⟩, fun old h => ⟨old, h, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩, fun _ row h => ⟨row.deferred, h⟩, fun _ h => h⟩
+  ⟨⟨rfl, rfl⟩, fun old h => ⟨old, h, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩, fun _ row h => ⟨row.deferred, h⟩,
+    fun _ h => h⟩
 
 theorem UdpTableAdded.trans {a b c : UdpSocks} (first : UdpTableAdded udp a b) (second : UdpTableAdded udp b c) :
     UdpTableAdded udp a c := by
@@ -136,7 +137,8 @@ theorem UdpAddScan.added (rowsLaw : RowsLawful (rowsOf udp)) (entriesLaw : Entri
     refine (reclaim_added rowsLaw entriesLaw reclaim).trans (UdpTableAdded.trans ?_ ih)
     obtain ⟨entries, _, readMid, _, _, readNext⟩ := read
     have rows := congrArg sockets.udp.UdpSockets.udp fields
-    refine ⟨by rw [fields]; exact ⟨rfl, rfl⟩, fun old h => ?_, fun _ row h => ⟨row.deferred, by rw [rows]; exact h⟩, fun _ h => by rw [rows]; exact h⟩
+    refine ⟨by rw [fields]; exact ⟨rfl, rfl⟩, fun old h => ?_,
+      fun _ row h => ⟨row.deferred, by rw [rows]; exact h⟩, fun _ h => by rw [rows]; exact h⟩
     obtain rfl := Library.ok_inj (readMid.symm.trans h)
     exact ⟨_, readNext, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩
   | unrepresentable _ _ reclaim _ mint _ ih =>

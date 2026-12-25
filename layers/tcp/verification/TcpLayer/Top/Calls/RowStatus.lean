@@ -12,7 +12,8 @@ import TcpLayer.Top.Calls.RowReads
 * `open_row_room`: its send buffer has room exactly while the octets given to SEND and not acknowledged are fewer
   than the buffer holds.
 
-Each is for every reading of the log, of a row that has nothing queued in LISTEN (`ListensEmpty`). A CLOSED row is in `RowStatusClosed`. -/
+Each is for every reading of the log, of a row that has nothing queued in LISTEN (`ListensEmpty`). A CLOSED
+row is in `RowStatusClosed`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -101,7 +102,8 @@ theorem open_row_state (rel : TcpRel mem laws config key cookieKey deviceMtu s l
     simp_all
 
 /-- A row that is open and not released may send exactly while its user has not ended the connection. -/
-theorem open_row_may_send (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (empty : TcpEffect.ListenEmpty row)
+theorem open_row_may_send (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (empty : TcpEffect.ListenEmpty row)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (owned : TcpEffect.ownsName row nm.generation) (open_ : row.incarnation.state ≠ .Closed)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig

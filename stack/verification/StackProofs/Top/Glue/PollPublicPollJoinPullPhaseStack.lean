@@ -47,7 +47,7 @@ theorem public_reports_ran {before : p.State} {pulled : p.Sockets}
     refine at_.tcpRan synced (steps.hostRan (opens := fun _ => False)) (pullCalls_no_user _) ?_ ?_
     swap
     · have entries : table.entries = read.entries := by cases more <;> (cases Library.ok_inj marked; rfl)
-      simpa using kept.reported.trans (.of_entries entries)
+      exact List.append_nil (tcpHostEvents _) ▸ kept.reported.trans (.of_entries entries)
     rintro (mark | tells)
     · refine SocketMarksKept.marked ?_ mark
       cases more <;> (cases Library.ok_inj marked; exact ⟨id, by simp [touched], by simp [reported]⟩)

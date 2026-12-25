@@ -1,5 +1,7 @@
+import StackProofs.Top.Accept.NamedLookup
 import StackProofs.Top.Accept.ReadsTcpStatusFlags
-import StackProofs.Top.Accept.TellsTcpIoCore
+import StackProofs.Top.Accept.StandsStep
+import StackProofs.Top.Accept.TcpReadable
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLive
 
 /-! # The status of a TCP socket: the row its connection is on
@@ -61,17 +63,26 @@ theorem tcpStatus_seen (stands : StandsWith codeOffsets s n before m g r)
   | some generation =>
     rw [opened] at is
     obtain rfl : (⟨slot, generation⟩ : TcpName) = nm := Option.some.inj is
-    obtain ⟨numbered, row, rowAt, same, owned⟩ := stands.program.row_owns stands.table hasNm
-    dsimp only at same rowAt numbered
+    obtain ⟨row, there⟩ := stands.table.seated es read slot entry here
+    have held := stands.table.named es read slot entry row here socket.named there
+    rw [opened] at held
+    have same : row.generation = generation := held.generation
+    obtain ⟨_, _, _, rowAt⟩ := there
     have at_ : TcpLiveAt p.tcp before.sockets.tcp handle slot entry row :=
-      { place with opened := by rw [opened, same], rowAt := rowAt, owned := owned }
+      { place with opened := by rw [opened, same], rowAt := rowAt, owned := held.owned }
     have rel := tcpRel_of_reached stands.reached stands.records stands.holds
     have wf := TcpTop.row_wf_of_rel rel rowAt
     have empty := stands.table.listens slot row
       (TcpLayerTopJoin.slotSome_of_read p.storage.tcpLayer stands.reached.tcpLive.count rowAt)
     obtain ⟨status', ran', said⟩ := tcpSockets_status_live p.storage.tcpLayer at_ wf.1
     cases Library.ok_inj (ran.symm.trans ran')
-    exact ⟨entry, row, at_, same, numbered, empty, socket, said⟩
+    exact ⟨entry, row, at_, same, fun zero => held.numbered (congrArg some zero), empty, socket, said⟩
+
+/-- The connection holds the row. -/
+theorem TcpSeen.owns {handle : sockets.TcpHandle} {nm : TcpName} {entry : sockets.TcpEntry} {row : conn.Conn p.B p.G}
+    {status : sockets.tcp.TcpStatus} (seen : TcpSeen p before g handle nm entry row status) :
+    TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm :=
+  ⟨seen.numbered, row, seen.at_.rowAt, seen.generation, seen.at_.owned⟩
 
 /-- The unread octets of the row are the two runs `readable` gives. -/
 theorem TcpSeen.runs (stands : StandsWith codeOffsets s n before m g r)

@@ -40,7 +40,7 @@ theorem udpStatusOf_ready (stands : StandsWith o s n before m g r) (minted : han
   | socket _ _ row _ _ _ _ _ _ _ _ at_ =>
     have some_ : row.rx.len > 0#usize := of_decide_eq_true shows
     obtain ⟨_, _, _, _, _, head⟩ := udp_head_found stands.reached at_ (by scalar_tac)
-    obtain ⟨port, bound⟩ := udp_head_bound stands minted head
+    obtain ⟨port, bound⟩ := udp_head_bound stands stands.names minted head
     exact ⟨_, port, _, _, bound, receivable_head stands minted head⟩
 
 theorem udpStatusOf_readable (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)

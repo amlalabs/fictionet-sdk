@@ -203,7 +203,8 @@ private theorem listen_refusal_allowed {log : List (CallsEv Msg)} {before : List
   have goesOn : ({ last with own := last.own ++
       [.entry (.refused (form.clock log 0#u64) (.receive []) .insufficientResources)] } : Inc Msg).Ok
       (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (hostStaleOffer (toHostLog log) cs (tcpNameId nm) last) (hostHandedOff (toHostLog log) cs (tcpNameId nm) last) := by
+      (hostStaleOffer (toHostLog log) cs (tcpNameId nm) last)
+        (hostHandedOff (toHostLog log) cs (tcpNameId nm) last) := by
     obtain ⟨net, known, shape, -⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 last (by rw [split]; simp)
     refine ⟨net, known, fun e member => ?_, ?_⟩
     · rcases List.mem_append.mp member with old | new
@@ -281,7 +282,8 @@ theorem read_refusal_none_log (rel : TcpRel mem laws config key cookieKey device
     · rename_i owned
       have length := (owned_runs rel read owned runs).2
       rw [empty, readable_second_nil_of_first_nil rel runs empty] at length
-      rw [ite_eq_right (show ¬ row.recv_buffer.len > 0#usize from Nat.not_lt.mpr (Nat.le_of_eq length.symm))] at noRefusal
+      rw [ite_eq_right (show ¬ row.recv_buffer.len > 0#usize from
+        Nat.not_lt.mpr (Nat.le_of_eq length.symm))] at noRefusal
       have goesOn := Option.map_eq_none_iff.mp noRefusal
       unfold TcpEffect.receiveEnd at goesOn
       split at goesOn

@@ -59,7 +59,7 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
     obtain ⟨needs, _, synced⟩ := public_sync_sockets_of_run ran
     cases needs with
     | false => cases Library.ok_inj synced; exact unowed
-    | true => exact kept (sync_sockets_slow_keeps_send_error synced
+    | true => exact kept (sync_sockets_slow_keeps_send_error synced)
   | learnNeighbour4 _ _ _ _ ran =>
     obtain ⟨_, _, _, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran (stack_learn_neighbour4_told ran).2
     unfold sockets.udp.UdpSockets.unblock sockets.udp.UdpSockets.unblock_cold at unblocks
@@ -79,7 +79,8 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
     rw [socketSet_release_tcp_keeps_udp ran]; exact unowed
   | accept _ _ _ next _ ran =>
     obtain ⟨_, _, _, alone⟩ :=
-      public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (timed := false) p.storage.tcpLayer.rows ran
+      public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (timed := false)
+        p.storage.tcpLayer.rows ran
     change next.udp.udp.send_error = none
     rw [alone]; exact unowed
   | addUdp _ next ran =>

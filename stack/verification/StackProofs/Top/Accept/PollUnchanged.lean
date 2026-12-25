@@ -8,7 +8,7 @@ Its answer tells nothing (`PublicCall.Tells`), so TCP took no segment and neithe
 up in it: `NoSocketChanged` of the text, for the records of the call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open Machines
+open Machines Machines.Calls
 
 set_option autoImplicit false
 
@@ -21,7 +21,10 @@ theorem UdpItemsOf.ups_nil {log : PublicUdpLog} {items : List UdpItem} (read : U
     (none_ : ∀ told, .model (.up told) ∉ log) : ups (ordinaryIn items) = [] := by
   induction read with
   | nil => rfl
-  | model item _ ih => cases item <;> simp_all [ordinaryIn, Ev.asUp]
+  | model item =>
+    cases item with
+    | up t => exact (none_ t (by simp)).elim
+    | _ => simp_all [ordinaryIn, Ev.asUp]
   | _ => simp_all [ordinaryIn]
 
 /-- **No socket changed** in a poll whose answer says so. -/

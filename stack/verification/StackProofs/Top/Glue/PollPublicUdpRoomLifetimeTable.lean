@@ -252,7 +252,8 @@ theorem udpSockets_send_slice_fields (storage : UdpStorageLaws (memOf udp)) (ent
   cases udpSockets_send_slice_call storage.rows entriesLaw ran with
   | invalidHandle => exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl⟩
   | refused _ _ _ frame => rw [frame]; exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl⟩
-  | full _ _ _ _ _ mutRow _ frame => rw [frame]; exact ⟨rfl, rfl, ⟨rfl, rfl⟩, (udpSplitRowsSame_of_back storage.rows mutRow).count⟩
+  | full _ _ _ _ _ mutRow _ frame =>
+    rw [frame]; exact ⟨rfl, rfl, ⟨rfl, rfl⟩, (udpSplitRowsSame_of_back storage.rows mutRow).count⟩
   | queued _ _ _ _ rows _ frame => rw [frame]; exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rows.count⟩
 
 /-- What `close` leaves: for a refused handle the table as it was, else an entry that

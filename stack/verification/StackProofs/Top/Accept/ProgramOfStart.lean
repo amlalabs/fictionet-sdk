@@ -1,14 +1,16 @@
-import StackProofs.Effect.Now
-import StackProofs.Effect.Sockets.TcpEntriesMatch
+import StackProofs.Top.Accept.GivenOfHeld
 import StackProofs.Top.Accept.NamedLookup
-import StackProofs.Top.Accept.SettingReadsRun
 import StackProofs.Top.Accept.RunSettings
-import StackProofs.Top.Glue.PollNetTraceStart
+import StackProofs.Top.Accept.SettingReadsRun
+import StackProofs.Top.Accept.TcpPlacesAtStart
+import StackProofs.Effect.Sockets.TcpEntriesMatch
+import StackProofs.Effect.Now
 
 /-! # The first ledger is true of a fresh network
 
-The native state made by the public constructors has no named or leaving sockets, and
-its interface reads agree with the first ledger. -/
+`Replay.nil` has no record and a ledger that holds the receive limit and the starting time alone. A network the
+constructors made holds what that ledger says: every entry of the two socket tables is `EMPTY`, and what the
+program set of the interface is `SettingsHeld.start`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -23,7 +25,7 @@ variable {p : PublicProfile} {state : p.State}
 /-- Every TCP entry of a freshly constructed socket set is `TcpEntry.EMPTY`. -/
 private theorem start_tcp_entries_empty (start : PublicNetStart p state) {row : U32} {e : sockets.TcpEntry}
     (at_ : TcpEntryAt state.sockets row e) : e = sockets.TcpEntry.EMPTY := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, tcpMatch, _, _, _, _, _, _, _, eq⟩ :=
+  obtain ⟨_, _, tcp2, _, _, _, _, _, _, _, tcpMatch, _, _, _, _, _, _, _, _, eq⟩ :=
     StackEffect.socketSet_new_ok_iff.mp start.socketsNew
   obtain ⟨es0, _, read0, _, _, empty0⟩ := StackEffect.tcpSockets_entries_match_true p.storage.tcpEntries tcpMatch
   obtain ⟨es, read, elem⟩ := at_
@@ -41,20 +43,20 @@ private theorem start_udp_entries_empty (start : PublicNetStart p state) {row : 
     start.socketsNew).2 es read _ lt
   exact Option.some.inj (elem.symm.trans empty)
 
-theorem programOf_start {initial : p.State} {start : PublicNetStart p initial} {s : Settings}
-    (run : MadeAsRun codeOffsets start s) {m : PublicModel p} (made : p.InitialModel start m)
-    (reached : PublicReached p initial m) :
-    ProgramOf codeOffsets s initial { limit := s.receiveLimit, now := s.started } {} := by
-  have held : SettingsHeld initial { limit := s.receiveLimit, now := s.started } := .start run.asked made reached
-  have noAddress : initial.ifaceState.cx.addressing = iface.Addressing.NONE := by
+/-- **The first ledger is true of a fresh network**, for all settings that are as asked. -/
+theorem programOf_start {start : PublicNetStart p state} {s : Settings} (run : MadeAsRun codeOffsets start s)
+    {m : PublicModel p} (made : p.InitialModel start m) (reached : PublicReached p state m) :
+    ProgramOf codeOffsets s state { limit := s.receiveLimit, now := s.started } {} := by
+  have held : SettingsHeld state { limit := s.receiveLimit, now := s.started } := .start run.asked made reached
+  have noAddress : state.ifaceState.cx.addressing = iface.Addressing.NONE := by
     rw [start.iface]; exact (StackEffect.iface_new_addresses start.ifaceNew).1
   have fields := socket_set_new_fields start.socketsNew
-  have noTcpNamed : ∀ h e, ¬ TcpNamed initial.sockets h e := by
+  have noTcpNamed : ∀ h e, ¬ TcpNamed state.sockets h e := by
     intro h e ⟨minted, at_, tag⟩
     have empty := start_tcp_entries_empty start at_
     rw [empty, sockets.TcpEntry.EMPTY] at tag
     exact minted tag.symm
-  have noUdpNamed : ∀ h e, ¬ UdpNamed initial.sockets h e := by
+  have noUdpNamed : ∀ h e, ¬ UdpNamed state.sockets h e := by
     intro h e ⟨minted, at_, tag⟩
     have empty := start_udp_entries_empty start at_
     rw [empty, sockets.UdpEntry.EMPTY] at tag
@@ -62,6 +64,8 @@ theorem programOf_start {initial : p.State} {start : PublicNetStart p initial} {
   exact
     { tcps := fun h => ⟨fun mem => (nomatch mem), fun ⟨e, named⟩ => (noTcpNamed h e named).elim⟩
       tcpOnce := List.nodup_nil
+      unheld := fun _ _ => rfl
+      tcpPlaces := tcpPlaces_at_start run.asked
       tcp := fun h e named => (noTcpNamed h e named).elim
       leaving := fun row e at_ => by
         rw [start_tcp_entries_empty start at_]
@@ -69,43 +73,29 @@ theorem programOf_start {initial : p.State} {start : PublicNetStart p initial} {
       tcpRows := fun row e at_ => by
         rw [start_tcp_entries_empty start at_]
         simp [sockets.TcpEntry.EMPTY]
-      over := fun _ _ h => absurd rfl h
+      over := fun _ _ h => nomatch h
       shown := fun _ h => absurd rfl h
+      runs := fun _ _ h => nomatch h
       udps := fun h => ⟨fun mem => (nomatch mem), fun ⟨e, named⟩ => (noUdpNamed h e named).elim⟩
       udpOnce := List.nodup_nil
       udp := fun h e named => (noUdpNamed h e named).elim
       udpRows := fun row e at_ => by
         rw [start_udp_entries_empty start at_]
         simp [sockets.UdpEntry.EMPTY]
-      udpWaits := fun row e _ at_ _ leaving => by
-        rw [start_udp_entries_empty start at_] at leaving
-        simp [sockets.UdpEntry.EMPTY] at leaving
       bound := fun _ mem => nomatch mem
-      unbound := fun _ _ => rfl
+      unbound := fun _ _ => ⟨rfl, rfl⟩
+      vacant := fun _ _ => ⟨rfl, rfl⟩
       permitted := fun _ mem => nomatch mem
-      next := fun _ _ _ h => nomatch h
+      next := fun _ _ h => nomatch h
       drafted := fun _ => Nat.zero_le _
       limit := held.limit
       anyIp := held.anyIp
-      now := ⟨initial.ifaceState.now, StackEffect.interface_now_eq _, by rw [made.now]; exact run.asked.started⟩
+      now := ⟨state.ifaceState.now, StackEffect.interface_now_eq _, by rw [made.now]; exact run.asked.started⟩
       addrs := ⟨_, rfl, by
         rw [noAddress]
         funext v6
         cases v6 <;> simp [heldBy, iface.Addressing.NONE]⟩
-      given :=
-        { groups4 := fun n => ⟨nofun, fun ⟨_, same, read⟩ => by
-            rw [← same]
-            exact (held.groups.read4 read).mp rfl⟩
-          groups6 := fun n => ⟨nofun, fun ⟨_, same, read⟩ => by
-            rw [← same]
-            exact (held.groups.read6 read).mp rfl⟩
-          asked := by
-            obtain ⟨list, read, same⟩ :=
-              IpGiven.given_addrs_as_slice initial.ifaceState.cx.given_addrs
-            exact ⟨list, read, same.trans held.given.addresses⟩
-          routes := by
-            obtain ⟨list, read, same⟩ := StackEffect.interface_routes_reads initial.ifaceState
-            exact ⟨list, read, same.trans held.given.routes⟩ }
+      given := held.givenOf
       tcpNow := by rw [fields.tcpNow]; rfl
       settled := fun _ h => nomatch h }
 

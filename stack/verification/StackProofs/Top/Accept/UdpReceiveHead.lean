@@ -58,7 +58,8 @@ theorem receivable_head (stands : StandsWith o s n before m g r) (minted : handl
   · exact no.elim
 
 /-- Such a socket is bound, and the program knows its slot. -/
-theorem udp_head_bound (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
+theorem udp_head_bound (stands : StandsWith o s n before m g r) (names : UdpNamesHeld before g)
+    (minted : handle.tag ≠ 0#u64)
     (head : UdpHeadFound p.udp before.sockets.udp handle slot row back d rest met pay) :
     ∃ port, g.port handle = some (slot, port) := by
   obtain ⟨_, _, at_⟩ := udp_socket_there stands.reached stands.holds head.rowOf
@@ -69,7 +70,7 @@ theorem udp_head_bound (stands : StandsWith o s n before m g r) (minted : handle
   have bound : row.port ≠ 0#u16 := fun free => by
     cases ring.unbound free
     cases (view_det head.view ring.view).1
-  have known := stands.names.held handle (stands.program.udp_held minted at_) slot at_.place
+  have known := names.held handle (stands.program.udp_held minted at_) slot at_.place
   simp only [udpNames, udpNameAt, head.read, Std.bind_ok, Option.elim_some, ok.injEq, Prod.mk.injEq] at known
   cases here : g.port handle with
   | none => rw [here] at known; exact (bound known.2).elim

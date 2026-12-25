@@ -48,7 +48,7 @@ private theorem nothing_found (stands : StandsWith o s n before m g r) (minted :
       exact absurd some_ (by decide)
     refine ⟨.none_ no, fun _ => Option.eq_none_iff_forall_ne_some.mpr fun shown here => ?_⟩
     obtain ⟨_, _, _, _, _, _, _, head, -⟩ := (stands.program.next handle shown here).2
-    obtain ⟨port, bound⟩ := udp_head_bound stands minted head
+    obtain ⟨port, bound⟩ := udp_head_bound stands stands.names minted head
     exact no _ port bound _ _ (receivable_head stands minted head)
 
 /-- A buffer too short for the oldest datagram. -/
@@ -57,7 +57,7 @@ private theorem too_short (stands : StandsWith o s n before m g r) (minted : han
     {met : Slice Meta} {pay : Slice U8}
     (head : UdpHeadFound p.udp before.sockets.udp handle slot row back d rest met pay) {most : Nat}
     (short : most < (udpReadOctets pay.val d).length) : TellsReadRefused s r g handle most .Truncated :=
-  have ⟨port, bound⟩ := udp_head_bound stands minted head
+  have ⟨port, bound⟩ := udp_head_bound stands stands.names minted head
   ⟨.short slot port bound _ _ (receivable_head stands minted head) short, nofun⟩
 
 theorem udpRecv_refused (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)

@@ -49,7 +49,7 @@ theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.Stat
   | poll _ _ _ ran => exact aged (public_poll_udp_aged storage entries ran)
   | pollIngressSingle _ _ _ ran => exact aged (public_poll_ingress_single_udp_aged storage entries ran)
   | pollEgress _ _ _ ran => exact aged (public_poll_egress_udp_aged storage entries ran)
-  | syncSockets _ ran => exact aged (public_sync_udp_aged storage entries ran)
+  | syncSockets _ ran => exact aged (public_sync_udp_aged storage ran)
   | pollMaintenance _ _ _ ran =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
     exact idle

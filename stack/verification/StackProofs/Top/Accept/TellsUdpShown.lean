@@ -26,7 +26,7 @@ private theorem tellsUdp_head (stands : StandsWith o s n before m g r) (minted :
     TellsUdp s r addressing [] [] g { g with next := put g.next handle (some d) } (.udpShown handle most (.Ok d)) := by
   have once := fun d' (shown : g.next handle = some d') => (stands.program.next handle d' shown).2.unique head
   obtain ⟨slot, _, _, _, _, _, _, found, rfl⟩ := head
-  have ⟨port, bound⟩ := udp_head_bound stands minted found
+  have ⟨port, bound⟩ := udp_head_bound stands stands.names minted found
   exact ⟨rfl, rfl, fits, once, ⟨slot, port, bound, receivable_head stands minted found⟩, rfl⟩
 
 theorem tellsCall_udpPeek (minted : handle.tag ≠ 0#u64)

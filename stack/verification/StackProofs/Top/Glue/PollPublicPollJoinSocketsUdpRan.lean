@@ -27,22 +27,24 @@ theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before mo
     PublicPollRan (told := told) p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
       (fun last => PublicSynced p (before.withUdp next) last ∧ PublicBookStill model last ∧
         PublicTransportsLogged model last [] [] ordinary log) := by
-  obtain ⟨_, logged, quiet, crossing, ledger, owes, written, lookups, st, ordinals, bootstraps, noUdpCall⟩ := since
+  obtain ⟨_, logged, noSend, crossing, ledger, owes, written, lookups, st, ordinals, bootstraps, noUdpCall⟩ := since
   have shown : PublicObservation.udps (p := p)
       (ordinary.map .udpStep ++ log.map .udp ++ ends.map fun e => .udpEnded e.1 e.2) = log := by
     simp [PublicObservation.udps, List.filterMap_map]
   have noTcp : PublicObservation.tcps (p := p)
       (ordinary.map .udpStep ++ log.map .udp ++ ends.map fun e => .udpEnded e.1 e.2) = [] := by
     simp [PublicObservation.tcps, List.filterMap_map]
+  have quiet : PublicPollQuiet (told := told) before (before.withUdp next)
+      (ordinary.map .udpStep ++ log.map .udp ++ ends.map fun e => .udpEnded e.1 e.2) model.udp.log.sends :=
+    .of_normal rfl rfl (by simp [PublicObservation.ipSteps, List.filterMap_map])
+      (by simp [PublicObservation.linkSteps, List.filterMap_map])
+      ⟨items, by rwa [shown]⟩ (by rw [noTcp]; exact List.forall_mem_nil _) (by rwa [shown]) (by rwa [shown])
+      (fun h => heard (h.imp_right fun loud => by_contra fun silent => loud
+        ⟨by rw [noTcp]; rfl, by rw [noTcp]; exact List.forall_mem_nil _,
+          fun t here => silent ⟨t, crossing.model_mem (by rwa [shown] at here)⟩⟩))
   refine ⟨{ model with udp := history, accepted := accepted, ended := model.ended ++ ends },
     ordinary.map .udpStep ++ log.map .udp ++ ends.map (fun e => .udpEnded e.1 e.2), ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
-    ⟨.of_normal rfl rfl (by simp [PublicObservation.ipSteps, List.filterMap_map])
-      (by simp [PublicObservation.linkSteps, List.filterMap_map])
-      ⟨items, by rwa [shown]⟩ (by rw [noTcp]; exact nofun) (by rwa [shown]) (by rwa [shown])
-      (fun h => heard (h.imp_right fun loud => by_contra fun silent => loud
-        ⟨by rw [noTcp]; rfl, by rw [noTcp]; exact nofun,
-          fun t here => silent ⟨t, crossing.model_mem (by rwa [shown] at here)⟩⟩)),
-      .of_entries rfl noTcp, items, by rwa [shown], errors⟩,
+    ⟨quiet, .of_entries rfl noTcp, items, by rwa [shown], errors⟩,
     .same rfl rfl rfl rfl, at_.of_same_link rfl rfl rfl { at_.lower with } at_.tcp ?_ ?_ (.inl synced),
       synced, ⟨rfl, rfl, rfl⟩, rfl, rfl,
       (List.append_nil _).symm, (List.append_nil _).symm, ran, logged⟩

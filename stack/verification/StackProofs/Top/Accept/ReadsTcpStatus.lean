@@ -83,9 +83,10 @@ theorem readsTrue_tcpStatus (stands : StandsWith codeOffsets s n before m g r) (
     (minted : handle.tag ≠ 0#u64)
     (ran : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Ok status)) (step : Step) :
     ReadsTrue codeOffsets s r g step (.tcpStatus handle (.Ok status)) := by
-  obtain ⟨_, _, place⟩ := tcpStatus_at ran
-  obtain ⟨-, -, -, -, held, -⟩ := stands.program.tcp_row minted place.selected
-  exact ⟨held, tcpStatusOf stands sizes minted ran⟩
+  obtain ⟨_, entry, place⟩ := tcpStatus_at ran
+  obtain ⟨es, read, here⟩ := place.entryAt
+  exact ⟨(stands.program.tcps handle).mpr ⟨entry, minted, ⟨es, read, by rw [← place.place]; exact here⟩, place.tag⟩,
+    tcpStatusOf stands sizes minted ran⟩
 
 #print axioms readsTrue_tcpStatus
 

@@ -28,10 +28,9 @@ theorem tcpStatus_ready (stands : StandsWith codeOffsets s n before m g r)
   refine ⟨tcpStatus_ready_empty seen.said, fun nm' hasNm' => ?_⟩
   obtain rfl := Option.some.inj (hasNm.symm.trans hasNm')
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
-  have owns := stands.program.row_owns stands.table hasNm
   obtain ⟨first, second, run, total⟩ := seen.runs stands
   refine ⟨fun octets may => ?_, fun some_ => ⟨first.val ++ second.val, total, ?_⟩⟩
-  · exact total ▸ (readable_prefix_of_receivable rel owns run may).length_le
+  · exact total ▸ (readable_prefix_of_receivable rel seen.owns run may).length_le
   · refine receivable_of_readable rel run (List.prefix_refl _) fun none_ => some_ ?_
     rw [none_] at total
     exact UScalar.eq_of_val_eq total.symm
@@ -56,8 +55,8 @@ theorem tcpStatus_canRecv (stands : StandsWith codeOffsets s n before m g r)
     obtain ⟨first, second, run, total⟩ := seen.runs stands
     rw [zero] at total
     have empty := List.append_eq_nil_iff.mp (List.eq_nil_of_length_eq_zero total)
-    exact some_ (noneWaits_of_empty_readable (tcpRel_of_reached stands.reached stands.records stands.holds)
-      (stands.program.row_owns stands.table hasNm) run empty)
+    exact some_ (noneWaits_of_empty_readable (tcpRel_of_reached stands.reached stands.records stands.holds) seen.owns
+      run empty)
 
 #print axioms tcpStatus_ready
 #print axioms tcpStatus_canRecv

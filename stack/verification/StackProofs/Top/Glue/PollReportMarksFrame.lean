@@ -143,7 +143,7 @@ private theorem deliver_ip_packet_given {ip ip' : StackDriven.IpState R MB} {bef
     SocketsGiven tcp udp (HandedIn (ipTakes R MB) ip now packet) now before after := by
   unfold deliver_ip_packet at run
   obtain ⟨⟨answer, got⟩, arrived, run⟩ := Library.bind_ok_inv run
-  have only {record} (handed : HandedIn (ipTakes R MB) ip now packet record) :
+  have sole {record} (handed : HandedIn (ipTakes R MB) ip now packet record) :
       answer = .Up record ∨ answer = .Held ∧ (ipTakes R MB).held got = ok (some record) := by
     obtain ⟨_, _, again, handed⟩ := handed
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (arrived.symm.trans again)
@@ -152,10 +152,10 @@ private theorem deliver_ip_packet_given {ip ip' : StackDriven.IpState R MB} {bef
   | Done =>
     obtain ⟨_, told, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
-    exact .inl ⟨fun _ handed => by simpa using only handed, unblocked_kept told⟩
+    exact .inl ⟨fun _ handed => by simpa using sole handed, unblocked_kept told⟩
   | Refused =>
     cases Library.ok_inj run
-    exact .inl ⟨fun _ handed => by simpa using only handed, .refl _⟩
+    exact .inl ⟨fun _ handed => by simpa using sole handed, .refl _⟩
   | Up record =>
     obtain ⟨isError, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨_, _⟩, gave, run⟩ := Library.bind_ok_inv run
@@ -180,7 +180,7 @@ private theorem deliver_ip_packet_given {ip ip' : StackDriven.IpState R MB} {bef
     | none =>
       cases Library.ok_inj gave
       refine .inl ⟨fun _ handed => ?_, kept⟩
-      rcases only handed with same_ | ⟨_, again⟩
+      rcases sole handed with same_ | ⟨_, again⟩
       · cases same_
       · cases Library.ok_inj (held.symm.trans again)
     | some record =>
@@ -210,7 +210,9 @@ private theorem network_handedIn {link : StackDriven.LinkState} {ip : StackDrive
                 exact .inr ⟨rfl, held⟩
       | Done | Refused => rcases handed with h | ⟨h, _⟩ <;> cases h
   · rintro ⟨_, link', lower, answer, ip', upper, handed⟩
-    refine ⟨arriveAnswer answer, ⟨link', ip', pending⟩, chain_arrive_effect.2 (.up (l₂ := link') lower upper ?_ rfl), ?_⟩
+    refine ⟨arriveAnswer answer, ⟨link', ip', pending⟩, chain_arrive_effect.2 (.up (l₂ := link') lower upper ?_ (by
+      simp only [layer.teach, Std.bind_ok, uncurry_apply_pair,
+        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson.learned])), ?_⟩
     · rcases handed with rfl | ⟨rfl, _⟩ <;> rfl
     · rcases handed with rfl | ⟨rfl, held⟩
       · exact .inl rfl
@@ -226,7 +228,7 @@ theorem deliver_frame_given {s next : Stack R MB} {before after : Socks} {frame 
   obtain ⟨⟨_, _⟩, went, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-  have only {record} (handed : HandedIn (networkTakes R MB) ⟨s.link, s.ip, pending⟩ s.last_now { bytes := frame } record) :
+  have sole {record} (handed : HandedIn (networkTakes R MB) ⟨s.link, s.ip, pending⟩ s.last_now { bytes := frame } record) :
       ∃ packet, answer = .Up packet ∧ HandedIn (ipTakes R MB) s.ip s.last_now packet record := by
     obtain ⟨packet, _, again, handed⟩ := network_handedIn.1 handed
     exact ⟨packet, (Library.ok_pair_inj (lower.symm.trans again)).1, handed⟩
@@ -236,19 +238,20 @@ theorem deliver_frame_given {s next : Stack R MB} {before after : Socks} {frame 
     obtain ⟨_, _, went⟩ := Library.bind_ok_inv went
     obtain ⟨_, told, went⟩ := Library.bind_ok_inv went
     cases Library.ok_inj went
-    exact .inl ⟨fun _ handed => by simpa using only handed, unblocked_kept told⟩
+    exact .inl ⟨fun _ handed => by simpa using sole handed, unblocked_kept told⟩
   | Held =>
     obtain ⟨_, told, went⟩ := Library.bind_ok_inv went
     cases Library.ok_inj went
-    exact .inl ⟨fun _ handed => by simpa using only handed, unblocked_kept told⟩
+    exact .inl ⟨fun _ handed => by simpa using sole handed, unblocked_kept told⟩
   | Refused =>
     cases Library.ok_inj went
-    exact .inl ⟨fun _ handed => by simpa using only handed, .refl _⟩
+    exact .inl ⟨fun _ handed => by simpa using sole handed, .refl _⟩
   | Up packet =>
     obtain ⟨⟨refusal, _, _⟩, packetRun, went⟩ := Library.bind_ok_inv went
-    have given := (deliver_ip_packet_given packetRun).imp
+    have given : SocketsGiven tcp udp (HandedIn (networkTakes R MB) ⟨s.link, s.ip, pending⟩ s.last_now
+        { bytes := frame }) s.last_now before _ := (deliver_ip_packet_given packetRun).imp
       (.imp_left fun none_ record handed => by
-        obtain ⟨_, same_, handed⟩ := only handed
+        obtain ⟨_, same_, handed⟩ := sole handed
         obtain rfl := layer.Arrival.Up.inj same_
         exact none_ record handed)
       fun ⟨_, _, _, handed, rest⟩ => ⟨_, _, _, network_handedIn.2 ⟨_, _, lower, handed⟩, rest⟩
@@ -265,7 +268,7 @@ theorem deliver_frame_given {s next : Stack R MB} {before after : Socks} {frame 
 theorem deliver_frame_keeps_marks {s next : Stack R MB} {before after : Socks} {frame : Slice U8}
     (run : Stack.deliver_frame (socketUpper tcp udp) s before frame = ok (next, after)) :
     SocketMarksKept before after := by
-  rcases deliver_frame_given run .None with ⟨_, kept⟩ | ⟨_, _, _, _, gave, kept⟩
+  rcases deliver_frame_given run .Nothing with ⟨_, kept⟩ | ⟨_, _, _, _, gave, kept⟩
   · exact kept.toSocketMarksKept
   · exact (socket_arrive_marks gave).1.trans kept.toSocketMarksKept
 

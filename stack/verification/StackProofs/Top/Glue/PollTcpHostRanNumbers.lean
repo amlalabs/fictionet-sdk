@@ -31,7 +31,8 @@ section
 
 variable {mem : fictionet_layer_tcp.memory.Memory TM B G C O} {laws : TcpLayerTopInv.TcpStorageLaws mem}
   {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
-  {deviceMtu : U32} {opens but : Usize → Prop} {timed : Bool} {now : U64} {host last : fictionet_layer_tcp.Tcp TM B G C O}
+  {deviceMtu : U32} {opens but : Usize → Prop} {timed : Bool} {now : U64}
+    {host last : fictionet_layer_tcp.Tcp TM B G C O}
   {calls : List (TcpSettleCall × TcpSettleAnswer)}
 
 local notation "Related" => TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu
@@ -81,12 +82,15 @@ theorem TcpHostRan.heldBut (ran : TcpHostRan mem laws deviceMtu opens timed now 
       (ih (openResolutionRelWithSettle_of_rowsAgree same live) within)
   | room held _ ih => exact (RowsKept.of_rowsHeld held).holders.heldBut.trans (ih (live.of_rowsHeld held) within)
   | sent _ place owned ran written _ ih =>
-    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open (now := 0#u64) (Nat.zero_le _) live place owned ran written
-    exact (RowsKept.of_write laws place rfl (.of_waiter (TcpEffect.send_written_urgent_keeps_waiter ran))).holders.heldBut.trans
+    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open (now := 0#u64) (Nat.zero_le _) live place
+      owned ran written
+    exact (RowsKept.of_write laws place rfl (.of_waiter
+      (TcpEffect.send_written_urgent_keeps_waiter ran))).holders.heldBut.trans
       (ih after fun c more => within c (List.mem_cons_of_mem _ more))
   | @received _ _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     obtain ⟨_, after⟩ := TcpLayerTopJoin.consume_in_place_open live data place owned some_ held consumed
-    exact (RowsKept.of_write laws place rfl (.of_waiter (TcpEffect.consume_keeps_waiter consumed))).holders.heldBut.trans
+    exact (RowsKept.of_write laws place rfl (.of_waiter
+      (TcpEffect.consume_keeps_waiter consumed))).holders.heldBut.trans
       (ih after fun c more => within c (List.mem_cons_of_mem _ more))
 
 theorem TcpHostRan.seats (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
@@ -102,7 +106,8 @@ theorem TcpHostRan.seats (ran : TcpHostRan mem laws deviceMtu opens timed now ho
       (ih (openResolutionRelWithSettle_of_rowsAgree same live))
   | room held _ ih => exact (RowsKept.of_rowsHeld held).seats.trans (ih (live.of_rowsHeld held))
   | sent _ place owned ran written _ ih =>
-    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open (now := 0#u64) (Nat.zero_le _) live place owned ran written
+    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open (now := 0#u64) (Nat.zero_le _) live place
+      owned ran written
     exact (HoldersKept.of_send_written laws place ran rfl).seats.trans (ih after)
   | @received _ _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     obtain ⟨_, after⟩ := TcpLayerTopJoin.consume_in_place_open live data place owned some_ held consumed
@@ -121,7 +126,8 @@ theorem TcpHostRan.listens (ran : TcpHostRan mem laws deviceMtu opens timed now 
       (empty.of_holders (RowsKept.of_reads same.count fun i => .inl (same.row i)).holders)
   | room held _ ih => exact ih (live.of_rowsHeld held) (empty.of_holders (RowsKept.of_rowsHeld held).holders)
   | sent _ place owned ran written _ ih =>
-    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open (now := 0#u64) (Nat.zero_le _) live place owned ran written
+    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open (now := 0#u64) (Nat.zero_le _) live place
+      owned ran written
     exact ih after (empty.of_holders (.of_send_written laws place ran rfl))
   | @received _ _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     obtain ⟨_, after⟩ := TcpLayerTopJoin.consume_in_place_open live data place owned some_ held consumed
@@ -204,7 +210,8 @@ theorem TcpHostRan.keeps_generation {question : TcpSettleCall} {answer : TcpSett
 theorem TcpHostRan.opened {who : fictionet_interface_streams.tcp.TcpName} {call} {data : Slice U8} {octets : List U8}
     (opening : TcpLayerTopJoin.opensCall call = true) {pre post : List (TcpSettleCall × TcpSettleAnswer)}
     {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle} (live : Related host log events)
-    (ran : TcpHostRan mem laws deviceMtu opens timed now host (pre ++ (.inl (call, data), .inl (.Named who, octets)) :: post) last)
+    (ran : TcpHostRan mem laws deviceMtu opens timed now host
+      (pre ++ (.inl (call, data), .inl (.Named who, octets)) :: post) last)
     (later : ∀ c ∈ post, NumbersWithin (· ≠ who.row) c.1 c.2) :
     ∀ row, SlotSome mem last who.row row → HeldFor (some who.generation) row := by
   obtain ⟨_, _, first, admitted, run, rest⟩ := ran.at_call
