@@ -2,7 +2,8 @@ import StackProofs.Top.Accept.WakesForDeadlines
 
 /-! # A stack at rest, and the two ways to it
 
-`AtRest state t`: the wake the stack selects is past the millisecond `t`, and its clock is not. It is what
+`AtRest state t`: the wake the stack selects is never or past the millisecond `t`, and its clock is not
+past `t`. A stack whose wake is never rests at every time from its clock on. It is what
 two clauses of the whole-stack statement start from:
 
 * `WakesFor.now`: `poll_at` and `poll_delay` answer the time they count from, or the stack is at rest at
@@ -22,19 +23,23 @@ open StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- The wake the stack selects is past `t` milliseconds, and the stack's clock is not. -/
+/-- The wake the stack selects is never or past `t` milliseconds, and the stack's clock is not past `t`. -/
 structure AtRest (state : p.State) (t : Nat) : Prop where
   clock : state.ifaceState.stack.last_now.val ≤ t
-  past : ∀ wake, PublicWakeSelected p.tcp p.udp state.ifaceState state.sockets wake → t < wake.val
+  past : ∀ wake, PublicWakeSelected p.tcp p.udp state.ifaceState state.sockets wake →
+    wake.val = U64.max ∨ t < wake.val
 
-/-- At rest, the wake of each layer is past `t`. -/
+/-- At rest, the wake of each layer is never or past `t`. -/
 theorem AtRest.layers {state : p.State} {t : Nat} (rest : AtRest state t) {wake : U64}
     (selected : PublicWakeSelected p.tcp p.udp state.ifaceState state.sockets wake) :
-    ∃ lower tcp udp, Stack.lower_wake state.ifaceState.stack = ok lower ∧ t < lower.val ∧
-      tcpHostWake p.tcp state.sockets = ok tcp ∧ t < tcp.val ∧
-      udpLayerWake p.udp state.sockets = ok udp ∧ t < udp.val := by
+    ∃ lower tcp udp, Stack.lower_wake state.ifaceState.stack = ok lower ∧ (lower.val = U64.max ∨ t < lower.val) ∧
+      tcpHostWake p.tcp state.sockets = ok tcp ∧ (tcp.val = U64.max ∨ t < tcp.val) ∧
+      udpLayerWake p.udp state.sockets = ok udp ∧ (udp.val = U64.max ∨ t < udp.val) := by
   have past := rest.past wake selected
   obtain ⟨lower, tcp, udp, _, lowerRun, tcpRun, udpRun, -, -, value⟩ := selected.layers
+  have lowerTop : lower.val ≤ U64.max := by scalar_tac
+  have tcpTop : tcp.val ≤ U64.max := by scalar_tac
+  have udpTop : udp.val ≤ U64.max := by scalar_tac
   exact ⟨lower, tcp, udp, lowerRun, by omega, tcpRun, by omega, udpRun, by omega⟩
 
 /-- The deadline that `lower_wake`, TCP and UDP give is one. -/
@@ -93,7 +98,7 @@ theorem wakeAt_now_or_rest (reached : PublicReached p before m) (table : TcpTabl
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans atRun)
   rw [shown.clock_after, StackAcceptJoin.countsFrom_eq_readMicros asked reached.lower.maxTime reached.lower.timeRead]
   exact (now_or_past read reached.lower.maxTime).imp_right fun past =>
-    ⟨past.1, fun other also => wake_selected_one also selected ▸ past.2⟩
+    ⟨past.1, fun other also => .inr (wake_selected_one also selected ▸ past.2)⟩
 
 /-- `poll_delay` answers no wait, or the stack is at rest at the time it counts from. -/
 theorem wakeIn_now_or_rest (reached : PublicReached p before m) (table : TcpTableReady p.tcp before.sockets.tcp)
@@ -109,7 +114,7 @@ theorem wakeIn_now_or_rest (reached : PublicReached p before m) (table : TcpTabl
   rw [shown.clock_after, StackAcceptJoin.countsFrom_eq_readMicros asked reached.lower.maxTime reached.lower.timeRead,
     StackAcceptJoin.delay_from read]
   exact (now_or_past read reached.lower.maxTime).imp_right fun past =>
-    ⟨past.1, fun other also => wake_selected_one also selected ▸ past.2⟩
+    ⟨past.1, fun other also => .inr (wake_selected_one also selected ▸ past.2)⟩
 
 /-! ## From a poll in which the device refused nothing -/
 
@@ -124,6 +129,6 @@ theorem atRest_of_settled {o : Offsets} {s : Settings} {after : p.State} {g : Pr
   obtain ⟨at_, past⟩ := program.settled step.now last
   have clock := StackAcceptJoin.last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead
   rw [at_, ← clock]
-  exact ⟨Nat.le_refl _, past⟩
+  exact ⟨Nat.le_refl _, fun wake selected => .inr (past wake selected)⟩
 
 end StackAccept

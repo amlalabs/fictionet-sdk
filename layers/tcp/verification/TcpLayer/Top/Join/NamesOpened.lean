@@ -41,13 +41,13 @@ variable {Message : Type} {es : List (CallsEv Message)} {nm : Nat} {x : Tagged M
 /-- A setting in a record is the program's call on its name, taken. -/
 theorem setting_of_mem (member : x ∈ subLog nm (toHostLog es)) {y : Entry Message} (is : x.ev = .entry y)
     (setting : y.setting = true) :
-    Up.user nm .taken ∈ es.flatMap CallsEv.up ∧ ∃ c : UserCall, c.isSetting = true ∧
+    Up.user nm .taken ∈ es.flatMap CallsEv.up ∧ ∃ t c, y = .user t c ∧ c.isSetting = true ∧
       (Above.call nm c.toAsk ∈ es.flatMap CallsEv.above ∨ ∃ o, Above.opens o c.toAsk ∈ es.flatMap CallsEv.above) := by
   obtain ⟨e, inside, at_⟩ := mem_subLog_hostLog member
-  suffices one : Up.user nm .taken ∈ CallsEv.up e ∧ ∃ c : UserCall, c.isSetting = true ∧
+  suffices one : Up.user nm .taken ∈ CallsEv.up e ∧ ∃ t c, y = .user t c ∧ c.isSetting = true ∧
       (Above.call nm c.toAsk ∈ CallsEv.above e ∨ ∃ o, Above.opens o c.toAsk ∈ CallsEv.above e) by
-    obtain ⟨up, c, set, asked⟩ := one
-    exact ⟨List.mem_flatMap.mpr ⟨e, inside, up⟩, c, set,
+    obtain ⟨up, t, c, same, set, asked⟩ := one
+    exact ⟨List.mem_flatMap.mpr ⟨e, inside, up⟩, t, c, same, set,
       asked.imp (fun a => List.mem_flatMap.mpr ⟨e, inside, a⟩)
         fun ⟨o, a⟩ => ⟨o, List.mem_flatMap.mpr ⟨e, inside, a⟩⟩⟩
   obtain ⟨pair, opens, ev⟩ := x
@@ -63,7 +63,7 @@ theorem setting_of_mem (member : x ∈ subLog nm (toHostLog es)) {y : Entry Mess
         · rename_i same
           obtain rfl := List.mem_singleton.mp at_
           subst same
-          refine ⟨?_, c, setting, ?_⟩
+          refine ⟨?_, t, c, rfl, setting, ?_⟩
           · cases c <;> first | (cases setting; done) | simp [CallsEv.up, HostEv.up, Tagged.up, TcpProtoSpec.Ev.up, Ev.isOpen]
           · cases opens <;> simp [CallsEv.above, HostEv.above, Tagged.above, TcpProtoSpec.Ev.above]
         · cases at_
