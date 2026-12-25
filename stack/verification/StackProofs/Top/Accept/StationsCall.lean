@@ -54,8 +54,7 @@ theorem CallRan.settings (c : CallRan o s n call m next seen entries calls items
   rwa [context, same, ← c.ran.shown.addressing_eq] at has
 
 /-- **On Ethernet, with no Redirect, an IPv4 frame that a call writes from an address of the interface goes to the right
-station.** `owes`: at each step that can write, an IPv4 message in IP's ring from an address of the
-interface has the hop the routes gave. -/
+station.** `owes`: at each step that can write, the message that IP writes next has the hop the routes gave. -/
 theorem CallRan.station (c : CallRan o s n call m next seen entries calls items g r step) (named : NamedHeld m g)
     (ethernet : s.medium = .Ethernet)
     (plain : ∀ f ∈ g.got.map Prod.snd ++ step.read, ¬ Redirects f)
@@ -63,10 +62,7 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
       TurnStarts after.ifaceState turn → part <+: seen → m.Follows part at_ →
       PublicReached p ⟨turn.iface, dev, turn.sockets⟩ at_ →
       ∀ {plan ready}, tx.Stack.prepare_lower turn.iface.stack = ok (some (.Ip plan), ready) →
-        ∃ owed, IpLayerQueue.Owes (StackEffect.Tx.ipMem p.R p.MB) ready.ip.host.icmp owed ∧
-          ∀ f ∈ owed, f.nextHop.length = 4 → 20 ≤ f.bytes.length ∧
-            (v4Src f.bytes ∈ (heldBy step.addressing false).map Prod.fst →
-              ∃ made, OwedRight g step (liveAddrs4 turn.iface.stack.ip) f made))
+        IpLayerTop.NextOwed (StackEffect.Tx.ipMem p.R p.MB) ready.ip (HopRight g step (liveAddrs4 turn.iface.stack.ip)))
     {frame : List U8} (wrote : frame ∈ step.wrote) (ipv4 : word frame 12 = 0x0800)
     (own : long frame 26 ∈ (heldBy step.addressing false).map Prod.fst) : RightStation g step frame := by
   obtain ⟨rows, listed, steps⟩ := c.ordered.valid.ipSteps
