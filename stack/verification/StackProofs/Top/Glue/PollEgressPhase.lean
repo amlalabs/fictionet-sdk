@@ -147,12 +147,13 @@ theorem egress_phase_to_run
       Std.bind_ok] at rest
     obtain ⟨ip, ended, rest⟩ := Library.bind_ok_inv rest
     obtain ⟨sockets, waits, rest⟩ := Library.bind_ok_inv rest
+    obtain ⟨_, _, _⟩ := out
     have same := Library.ok_inj rest
     simp only [EgressState.toTuple, Prod.mk.injEq] at same
     obtain ⟨⟨rfl, rfl⟩, rfl, rfl, rfl⟩ := same
     refine ⟨_, .full, .full lower ended, ?_, rfl⟩
-    rw [frame]
     simp only [EgressEnd.settle, waits, Std.bind_ok]
+    exact congrArg (fun face => ok ((EgressState.mk face dev sockets).withIp ip)) frame
   | true =>
     obtain ⟨mid, ended, run, settled⟩ := egress_until_blocked_to_run state dev start.sockets marked _ rest
     exact ⟨mid, ended, .ready lower (frame ▸ run), settled⟩
