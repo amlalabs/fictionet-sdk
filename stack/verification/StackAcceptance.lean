@@ -365,7 +365,7 @@ theorem ready_owed_prepares :
     obtain ⟨hs, -⟩ := hok
     subst hs
     simp [stackWithOwedUp] at hup0)
-  (pin := 13615830336932441105)
+  (pin := 17442596479845890218)
 
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 
