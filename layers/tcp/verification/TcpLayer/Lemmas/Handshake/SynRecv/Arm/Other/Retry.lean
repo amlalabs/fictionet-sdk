@@ -234,7 +234,7 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
       hm.invalid_ack_sync hft heff_far rfl (fun rb' key' => by
         rw [eligible rb' key', unpaced]; rfl))
-    (persisted := .of_eq rfl)
+    (persisted := .of_eq rfl) (started := fun _ _ acked => absurd (congrArg UScalar.val env.una_iss).symm acked.ne)
     (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2)
   exact step
 

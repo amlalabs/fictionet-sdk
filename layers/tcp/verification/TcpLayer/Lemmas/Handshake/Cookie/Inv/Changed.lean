@@ -50,7 +50,8 @@ theorem changedNotBefore_of_procRowOk
 counted for Timestamps yet. -/
 theorem changedDue_of_procRowOk
     (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ row' inc')
-    (answered : RetransmittedOnExpiry inc'.agreed (entries inc'.log)) (stamps : row'.send_cold.ts_bytes_at = 0#u64) :
+    (answered : RetransmittedOnExpiry inc'.agreed (entries inc'.log)) (stamps : row'.send_cold.ts_bytes_at = 0#u64)
+    (waits : WindowWaits row' inc'.agreed (entries inc'.log)) :
     ChangedDue deviceMtu mem laws s' cs' l' at_ row' inc' where
   owed_conn_replies := fun _ => hok.owed_conn_replies
   active_open_syn_due := fun _ => hok.active_open_syn_due
@@ -58,7 +59,7 @@ theorem changedDue_of_procRowOk
   unacked_rto_armed := fun t0 _ => hok.unacked_rto_armed t0
   unacked_retransmit_armed := fun _ => hok.unacked_retransmit_armed
   zwp_armed := fun b _ => hok.zwp_armed b
-  window_waits := fun _ => hok.window_waits
+  window_waits := fun _ => waits
   fin_queued_progress := fun _ => hok.fin_queued_progress
   fin_queued_ready := fun _ => hok.fin_queued_ready
   text_kept := fun _ => hok.text_kept

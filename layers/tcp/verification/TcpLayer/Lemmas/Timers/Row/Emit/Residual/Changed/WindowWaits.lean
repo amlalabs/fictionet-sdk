@@ -80,15 +80,26 @@ theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.l
     refine ⟨Bool.and_eq_true_iff.mpr ⟨?_, acked.trans (decide_eq_true past)⟩, una.trans ((congrArg (UInt32.ofNat ·.val) all).trans nxt.symm)⟩
     simpa [peerSyn, rxs, proj, Entry.event?, Event.rx?] using syn
   rw [appendOwn_agreed, appendOwn_entries] at waits rested ⊢
-  refine kept.append (fun _ _ _ => by simp only [conn.Conn.retrans]; rw [retrans])
-    (fun grown => by simp only [conn.Conn.send_cold, conn.Conn.retrans]; rw [counted, retrans]; exact kept.counted (rested grown))
+  have open_ (live : after.state ≠ .TimeWait) : row.state ≠ .TimeWait := fun over => live (by
+    simp only [conn.Conn.state] at over ⊢
+    rw [post.state_eq, over]
+    split <;> rfl)
+  have retried (live : after.state ≠ .TimeWait) (grown : Rested inc.agreed (entries inc.log ++ [.sent tx more]))
+      (put : after.retrans.first_handoff = .Deferred) : after.retrans.retry_since.val ≤ after.now.val := by
+    simp only [conn.Conn.retrans, conn.Conn.now] at put ⊢
+    rw [retrans] at put ⊢
+    rw [core.now_eq]
+    exact kept.retried (open_ live) (rested grown) put
+  refine kept.append (fun live _ _ _ => ⟨open_ live, by simp only [conn.Conn.retrans]; rw [retrans]⟩)
+    (fun live grown => by simp only [conn.Conn.send_cold, conn.Conn.retrans]; rw [counted, retrans]; exact kept.counted (open_ live) (rested grown))
     (fun due => .inl (owing (waits due.1)))
     (fun _ due _ from_ => from_.of_frame (fun _ => owing (waits due.1)) (congrArg UScalar.val core.now_eq).ge
       post.ecn_hold_kept (congrArg UScalar.val (post.retransmit_kept_empty
         (Classical.not_not.mp fun moved => empty (cursor.end_ne.mp moved)))).ge
       (persist (waits due.1) idle) (by simp only [conn.Conn.retrans]; rw [retrans])
       (by simp only [conn.Conn.retrans]; rw [retrans]))
-    (fun _ i e at_ _ => ?_) fun i x m at_ _ => ?_
+    (fun _ i e at_ _ => ?_) (fun i x m at_ _ => ?_) retried
+    fun live due put => .of_ready (owing (waits due.1)) put (retried live ⟨due.1.1, due.1.2.1⟩ put)
   · obtain rfl := List.mem_singleton.mp (List.mem_of_getElem? at_)
     simp only [conn.Conn.retrans]
     rw [retrans]

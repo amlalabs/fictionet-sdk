@@ -15,6 +15,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Host
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
@@ -47,7 +48,6 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopHandshakeSynRecvEndNextDefs TcpLayerTopHandshakeSynRecvEndNextHost
 open TcpLayerTopHandshakeSynRecvToListen
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -533,7 +533,13 @@ theorem endNext_notBefore (H : EndNextStep mem laws config key cookieKey deviceM
 
 theorem endNext_due (H : EndNextStep mem laws config key cookieKey deviceMtu s s' cs l now at_ row row' init inc x m d)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (hDue : DueInv deviceMtu mem laws s cs l) :
+    (hDue : DueInv deviceMtu mem laws s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m]))
+      (endCs cs (slotRecordId at_ row) init inc x m d) (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' (endCs cs (slotRecordId at_ row) init inc x m d)
+      (l ++ [endEv (slotRecordId at_ row) inc.pair x m]))
+    (notBefore : NotBeforeInv deviceMtu mem laws s' (endCs cs (slotRecordId at_ row) init inc x m d)
+      (l ++ [endEv (slotRecordId at_ row) inc.pair x m])) :
     DueInv deviceMtu mem laws s' (endCs cs (slotRecordId at_ row) init inc x m d)
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
   have hne_cl : row.state ≠ .Closed := by rw [H.syn_recv]; intro h; cases h
@@ -594,7 +600,11 @@ theorem endNext_due (H : EndNextStep mem laws config key cookieKey deviceMtu s s
         fun h => (ahead h).imp id (Or.imp id carry)⟩
   · intro i r0 inc0 hact_i
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
-    · sorry
+    · rcases H.next_state with listens | over
+      · exact .of_opening hact_i.2.2.2 (.inl listens)
+      · have four : HasFourTuple r0.state := by rw [over]; trivial
+        exact .of_timeWait hact_i.2.2.2 four (rows.connected hact_i.1 four) over
+          (TcpLayerTopCloseArriveCommon.timeWait_send_clean reads rows notBefore hact_i over).2.2.1
     · exact hDue.window_waits i r0 inc0 hact0
   · intro i r0 inc0 hact_i hfin
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩

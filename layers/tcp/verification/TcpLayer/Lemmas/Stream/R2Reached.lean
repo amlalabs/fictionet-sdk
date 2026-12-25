@@ -17,7 +17,6 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopStreamResendGate (R2Blocked)
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 namespace TcpLayerTopStreamR2

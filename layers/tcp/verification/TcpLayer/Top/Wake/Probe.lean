@@ -61,8 +61,10 @@ private theorem wake_or_put_off (rel : TcpRel mem laws config key cookieKey devi
       rwa [TcpEffect.rtoMs_val_of_bounded row wf.rto_max] at soon
     have := wf.una_since
     have := wf.rto_max
+    have open_ : row.state ≠ .TimeWait := fun over => TcpLayerNothingLeft.not_dataWaits_timeWait active.2.2.2 four wf over
+      (TcpLayerTopCloseArriveCommon.timeWait_send_clean reads₀ rows.rows notBefore active over).2.2.1 waits.1
     refine .inr ⟨row.retrans.una_since.val + row.rtt.rto.val, by omega, by omega, .inr ?_⟩
-    have since : (row.retrans.una_since.val : Rat) ≤ e.time := by exact_mod_cast clause.since true j e shut there
+    have since : (row.retrans.una_since.val : Rat) ≤ e.time := by exact_mod_cast clause.since open_ j e shut there
     push_cast
     linarith
 

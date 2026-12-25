@@ -93,17 +93,36 @@ theorem _root_.TcpLayerTopInv.WindowWaits.of_flight
     (same : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc) (four : HasFourTuple row.state)
     (wf : ConnectedRowWfWith laws matched row) (flight : row.send.una.val < row.send.max.val) {after : conn.Conn Bf Rn} :
     WindowWaits after inc.agreed (entries inc.log) :=
-  .of_idle fun rested => Nat.ne_of_lt flight
-    (congrArg UScalar.val (row_acked same four wf (Bool.and_eq_true_iff.mp rested.1).2 rested.2).2.1)
+  .of_idle (fun rested => Nat.ne_of_lt flight
+    (congrArg UScalar.val (row_acked same four wf (Bool.and_eq_true_iff.mp rested.1).2 rested.2).2.1))
+
+/-- In TIME-WAIT with no text left the clause says nothing. -/
+theorem _root_.TcpLayerTopInv.WindowWaits.of_timeWait
+    (same : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc) (four : HasFourTuple row.state)
+    (wf : ConnectedRowWfWith laws matched row) (over : row.state = .TimeWait) (empty : row.send_buffer.len = 0#usize) :
+    WindowWaits row inc.agreed (entries inc.log) :=
+  have none_ := not_dataWaits_timeWait same four wf over empty
+  { since := fun live => absurd over live
+    counted := fun live => absurd over live
+    closed := fun waits => absurd waits.1 none_
+    text := fun _ _ _ stood _ => absurd stood.now.1 none_
+    retried := fun live => absurd over live
+    put_off := fun live => absurd over live }
 
 /-- With nothing that waits the row keeps the clause, whatever happens to its persist timer. -/
 theorem _root_.TcpLayerTopInv.WindowWaits.unwaited {before after : conn.Conn Bf Rn} {a : Agreed} {log : List (Entry Msg)}
     (kept : WindowWaits before a log) (none_ : ¬ DataWaits a log)
     (una_since : after.retrans.una_since = before.retrans.una_since := by rfl)
-    (counted : after.send_cold.ts_bytes_at = before.send_cold.ts_bytes_at := by rfl) : WindowWaits after a log where
-  since shut k e stood at_ := una_since ▸ kept.since shut k e stood at_
-  counted rested := by rw [counted, una_since]; exact kept.counted rested
+    (counted : after.send_cold.ts_bytes_at = before.send_cold.ts_bytes_at := by rfl)
+    (now : before.now.val ≤ after.now.val := by exact le_rfl)
+    (first : after.retrans.first_handoff = before.retrans.first_handoff := by rfl)
+    (retry : after.retrans.retry_since = before.retrans.retry_since := by rfl)
+    (over : before.state = .TimeWait → after.state = .TimeWait := by exact id) : WindowWaits after a log where
+  since live shut k e stood at_ := una_since ▸ kept.since (live ∘ over) shut k e stood at_
+  counted live rested := by rw [counted, una_since]; exact kept.counted (live ∘ over) rested
   closed waits := absurd waits.1 none_
   text _ _ _ stood _ := absurd stood.now.1 none_
+  retried live rested put := by rw [retry]; exact (kept.retried (live ∘ over) rested (first.symm.trans put)).trans now
+  put_off _ waits := absurd waits.1 none_
 
 end TcpLayerNothingLeft

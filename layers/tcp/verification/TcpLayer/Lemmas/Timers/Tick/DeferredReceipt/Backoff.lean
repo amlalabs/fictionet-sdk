@@ -800,12 +800,13 @@ theorem deferred_backoff_branch
             exact (hF hft).una_since.trans hle
           have quiet : ∀ e ∈ entriesB, WaitQuiet e := fun e he => TcpLayerTopTimersTickCloseLog.closeEntry_waitQuiet (hE e he)
           rcases hwf.timers_persist_cases with ⟨_, stopped⟩ | same
-          · refine (waits.unwaited ?_ hunaSinceEq (congrArg (·.ts_bytes_at) hwf.send_cold)).quiet quiet (by rw [hunaSinceEq]; exact dated)
+          · refine (waits.unwaited ?_ hunaSinceEq (congrArg (·.ts_bytes_at) hwf.send_cold) (by rw [hwf.now]; exact hle)
+              hwf.first_handoff hretrySinceEq (hwf.state.trans ·)).quiet quiet (by rw [hunaSinceEq]; exact dated)
             exact TcpLayerNothingLeft.not_dataWaits hm hft (hF hft)
               (by simpa only [TcpLayerNothingLeft.Stopped, TcpLayerTopTimersWaits.Waits, TcpEffect.finUnsent, hwf.state, hwf.send, hwf.send_buffer] using stopped)
           · exact waits.owing (.inl hwf.owes) (fun e he => (quiet e he).noSegment) dated (by rw [hwf.now]; exact hle) hunaSinceEq
               (fun held => .inr (by rw [same, hwf.now]; exact held.2.trans hret)) (by rw [same])
-              hwf.first_handoff hretrySinceEq (congrArg (·.ts_bytes_at) hwf.send_cold)
+              hwf.first_handoff hretrySinceEq (congrArg (·.ts_bytes_at) hwf.send_cold) (hwf.state.trans ·)
         fin_queued_progress := fun _ _ _ => Or.inl howed
         fin_queued_ready := fun _ _ _ _ _ _ => .inl howed
         text_kept := fun _ _ => .of_ready howed

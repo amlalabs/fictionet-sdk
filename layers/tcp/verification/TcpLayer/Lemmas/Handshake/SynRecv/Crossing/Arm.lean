@@ -381,7 +381,7 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey de
       (takesFirst := fun none_ => by
         have seen := TcpLayerTopDataGeneralGo.peerSyn_of_row hft (by rw [hsr]; nofun) hm
         rw [none_] at seen; cases seen)
-      (step := ((TcpEffect.crossing_syn_ack_timer hfin).trans
+      (step := ((TcpEffect.crossing_syn_ack_timer hfin).step
         (TcpEffect.arrive_open_general_with_timer hgen (fun _ => env.una_iss))).at_now) (burst := ⟨[], TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries _ _ _ _, fun _ h0 => nomatch h0⟩)
       (closing := fun _ => TcpLayerTopInv.TwLive.of_ne (by rw [hst'']; intro h0; cases h0))
       (cs' := Function.update cs (slotRecordId at_ row)

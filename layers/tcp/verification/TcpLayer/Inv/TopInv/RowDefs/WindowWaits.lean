@@ -12,7 +12,9 @@ of an ECN-Echo (RFC 3168 6.1.2), and text that was put off before its first time
 from there again, once.
 
 `since` and `counted` are what a poll reads: `una_since` moves only with SND.UNA or as the window closes, and the
-octets counted for this millisecond (RFC 7323 5.4) went before it.
+octets counted for this millisecond (RFC 7323 5.4) went before it. `retried` and `put_off` are what a segment
+that changes nothing reads: it starts no wait for text that the layer below put off, so that text has its time already.
+These four leave TIME-WAIT out: nothing waits there, and the row reads no window any more.
 
 A step that adds entries to the log takes the clause by `WindowWaits.append`: it answers for the entries it
 adds. A step that leaves something in flight takes it by `WindowWaits.of_idle`. -/
@@ -76,13 +78,21 @@ theorem TextWaitsFrom.later {row : conn.Conn Bf Rn} {since later : Nat} (from_ :
   from_.imp (·.trans (max_le_max_left _ due)) (.imp_right fun put_off =>
     ⟨put_off.1, put_off.2.1.trans due, put_off.2.2⟩)
 
-/-- The row's timers against its log. -/
+/-- The row's timers against its log. In TIME-WAIT nothing waits, and the row reads no window. -/
 structure WindowWaits (row : conn.Conn Bf Rn) (a : Agreed) (log : List (Entry M)) : Prop where
-  since : ∀ shut k e, StoodFrom (RestedWith shut a) log (k + 1) → log[k]? = some e →
+  since : row.state ≠ .TimeWait → ∀ shut k e, StoodFrom (RestedWith shut a) log (k + 1) → log[k]? = some e →
     row.retrans.una_since.val ≤ e.time
-  counted : Rested a log → row.send_cold.ts_bytes_at.val ≤ row.retrans.una_since.val
+  counted : row.state ≠ .TimeWait → Rested a log → row.send_cold.ts_bytes_at.val ≤ row.retrans.una_since.val
   closed : WaitsClosed a log → ClosedDue row
   text : ∀ k x m, StoodFrom (TextWaits a) log (k + 1) → log[k]? = some (.received x m) → TextWaitsFrom row x.t
+  retried : row.state ≠ .TimeWait → Rested a log → row.retrans.first_handoff = .Deferred → row.retrans.retry_since.val ≤ row.now.val
+  put_off : row.state ≠ .TimeWait → TextWaits a log → row.retrans.first_handoff = .Deferred → TextWaitsFrom row row.now.val
+
+/-- Text that was put off by `since`, on a row that owes a segment. -/
+theorem TextWaitsFrom.of_ready {row : conn.Conn Bf Rn} {since : Nat} (ready : RowReadyOrDeferred row)
+    (put_off : row.retrans.first_handoff = .Deferred) (retried : row.retrans.retry_since.val ≤ since) :
+    TextWaitsFrom row since :=
+  .inr (.inr ⟨put_off, retried.trans (Nat.le_add_right _ _), .inl ready⟩)
 
 /-- What stood over a longer log stood over its first part. -/
 theorem StoodFrom.of_append {P : List (Entry M) → Prop} {log es : List (Entry M)} {k : Nat}
@@ -105,30 +115,36 @@ theorem StoodFrom.at_join {P : List (Entry M) → Prop} {log es : List (Entry M)
 /-- With something in flight, or before the connection stands, nothing waits for the window. -/
 theorem WindowWaits.of_idle {row : conn.Conn Bf Rn} {a : Agreed} {log : List (Entry M)}
     (idle : ¬ Rested a log) : WindowWaits row a log where
-  since _ _ _ stood _ := absurd stood.now.1 idle
-  counted rested := absurd rested idle
+  since _ _ _ _ stood _ := absurd stood.now.1 idle
+  counted _ rested := absurd rested idle
   closed waits := absurd ⟨waits.1.1, waits.1.2.1⟩ idle
   text _ _ _ stood _ := absurd ⟨stood.now.1.1, stood.now.1.2.1⟩ idle
+  retried _ rested := absurd rested idle
+  put_off _ waits := absurd ⟨waits.1.1, waits.1.2.1⟩ idle
 
 /-- Frame: the entries `es` are added. The step answers for a wait that starts at an entry it adds, and for one
 that stands before it and after it. -/
 theorem WindowWaits.append {before after : conn.Conn Bf Rn} {a : Agreed}
     {log es : List (Entry M)}
     (kept : WindowWaits before a log)
-    (since : ∀ shut, RestedWith shut a log → RestedWith shut a (log ++ es) →
-      after.retrans.una_since.val ≤ before.retrans.una_since.val)
-    (counted : Rested a (log ++ es) → after.send_cold.ts_bytes_at.val ≤ after.retrans.una_since.val)
+    (since : after.state ≠ .TimeWait → ∀ shut, RestedWith shut a log → RestedWith shut a (log ++ es) →
+      before.state ≠ .TimeWait ∧ after.retrans.una_since.val ≤ before.retrans.una_since.val)
+    (counted : after.state ≠ .TimeWait → Rested a (log ++ es) → after.send_cold.ts_bytes_at.val ≤ after.retrans.una_since.val)
     (closed : WaitsClosed a (log ++ es) → ClosedDue after)
     (text : TextWaits a log → TextWaits a (log ++ es) → ∀ since, TextWaitsFrom before since → TextWaitsFrom after since)
     (new_since : ∀ shut i e, es[i]? = some e → StoodFrom (RestedWith shut a) (log ++ es) (log.length + i + 1) →
       after.retrans.una_since.val ≤ e.time)
     (new_text : ∀ i x m, es[i]? = some (.received x m) →
-      StoodFrom (TextWaits a) (log ++ es) (log.length + i + 1) → TextWaitsFrom after x.t) :
+      StoodFrom (TextWaits a) (log ++ es) (log.length + i + 1) → TextWaitsFrom after x.t)
+    (retried : after.state ≠ .TimeWait → Rested a (log ++ es) → after.retrans.first_handoff = .Deferred →
+      after.retrans.retry_since.val ≤ after.now.val)
+    (put_off : after.state ≠ .TimeWait → TextWaits a (log ++ es) → after.retrans.first_handoff = .Deferred → TextWaitsFrom after after.now.val) :
     WindowWaits after a (log ++ es) where
-  since shut k e stood at_ := by
+  since live shut k e stood at_ := by
     by_cases old : k < log.length
     · rw [List.getElem?_append_left old] at at_
-      exact (since shut (stood.at_join old) stood.now).trans (kept.since shut k e (stood.of_append old) at_)
+      obtain ⟨live, le⟩ := since live shut (stood.at_join old) stood.now
+      exact le.trans (kept.since live shut k e (stood.of_append old) at_)
     · obtain ⟨i, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt old)
       rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at at_
       exact new_since shut i e at_ stood
@@ -141,6 +157,8 @@ theorem WindowWaits.append {before after : conn.Conn Bf Rn} {a : Agreed}
     · obtain ⟨i, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt old)
       rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at at_
       exact new_text i x m at_ stood
+  retried := retried
+  put_off := put_off
 
 /-- The hold is kept by a step that keeps it, moves its end to no earlier time and the persist timer to no later. -/
 theorem PersistHeld.of_frame {before after : conn.Conn Bf Rn} (held : PersistHeld before)
@@ -186,11 +204,14 @@ theorem WindowWaits.of_frame {before after : conn.Conn Bf Rn} {a : Agreed} {log 
     (persist : after.timers.persist.val ≤ before.timers.persist.val := by exact le_rfl)
     (first : after.retrans.first_handoff = before.retrans.first_handoff := by rfl)
     (retry : after.retrans.retry_since = before.retrans.retry_since := by rfl)
-    (counted : after.send_cold.ts_bytes_at = before.send_cold.ts_bytes_at := by rfl) :
-    WindowWaits after a log where
-  since shut k e stood at_ := una_since ▸ kept.since shut k e stood at_
-  counted rested := by rw [counted, una_since]; exact kept.counted rested
+    (counted : after.send_cold.ts_bytes_at = before.send_cold.ts_bytes_at := by rfl)
+    (over : before.state = .TimeWait → after.state = .TimeWait := by exact id) : WindowWaits after a log where
+  since live shut k e stood at_ := una_since ▸ kept.since (live ∘ over) shut k e stood at_
+  counted live rested := by rw [counted, una_since]; exact kept.counted (live ∘ over) rested
   closed waits := (kept.closed waits).of_frame ready una_since rto hold retransmit persist
   text k x m stood at_ := (kept.text k x m stood at_).of_frame ready now hold retransmit persist first retry
+  retried live rested put := by rw [retry]; exact (kept.retried (live ∘ over) rested (first.symm.trans put)).trans now
+  put_off live waits put :=
+    ((kept.put_off (live ∘ over) waits (first.symm.trans put)).of_frame ready now hold retransmit persist first retry).later now
 
 end TcpLayerTopInv

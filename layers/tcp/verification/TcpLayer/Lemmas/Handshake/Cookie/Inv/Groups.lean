@@ -116,7 +116,9 @@ theorem seated_groups
       (openInc inc p a r rm sx sm y ym es))
     (answered : RetransmittedOnExpiry (openInc inc p a r rm sx sm y ym es).agreed
       (entries (openInc inc p a r rm sx sm y ym es).log))
-    (stamps : c'.send_cold.ts_bytes_at = 0#u64) :
+    (stamps : c'.send_cold.ts_bytes_at = 0#u64)
+    (waits : WindowWaits c' (openInc inc p a r rm sx sm y ym es).agreed
+      (entries (openInc inc p a r rm sx sm y ym es).log)) :
     ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) ∧
       HostQueueInv mem laws s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) ∧
       NotBeforeInv deviceMtu mem laws s'
@@ -144,7 +146,7 @@ theorem seated_groups
       hs'_owed hs'_start hs'_len hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hgen
       (hok.live_no_reset hst'_cl) hdef0 hadv' hrep_row hurgent_row,
     seated_notBefore hRows hNB hnm hclk_le hs'_cnt hs'_other hs'_at hgen hok,
-    seated_due hRows hDue hnm hclk_le hs'_cnt hs'_other hs'_at hgen hok answered stamps,
+    seated_due hRows hDue hnm hclk_le hs'_cnt hs'_other hs'_at hgen hok answered stamps waits,
     seated_log_fields hrel.only_logged hrel.opened stays hrest⟩
 
 #print axioms seated_groups

@@ -25,6 +25,7 @@ variable {M B E : Type} {row armed : conn.Conn B E} {plan : output.Plan} {now : 
 
 theorem deferRow_windowWaits {a : Agreed} {log : List (Entry M)}
     (arm : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) (later : row.now.val ≤ now.val)
+    (prepared : now.val ≤ row.now.val)
     (waits : WindowWaits row a log) : WindowWaits (deferRow armed) a log := by
   have marked : RowReadyOrDeferred (deferRow armed) := .inr (TcpEffect.cold_mark armed.cold_mask)
   have same (kept : armed = row) : WindowWaits (deferRow armed) a log := by
@@ -45,7 +46,8 @@ theorem deferRow_windowWaits {a : Agreed} {log : List (Entry M)}
       (deferRow c).timers.persist = c.timers.persist :=
     show (TcpEffect.waitTimers c).persist = _ from
       congrArg conn.Timers.persist (TcpEffect.waitTimers_deferred first)
-  refine ⟨waits.since, waits.counted, fun _ => .inl marked, fun k x m stood at_ => ?_⟩
+  refine ⟨waits.since, waits.counted, fun _ => .inl marked, fun k x m stood at_ => ?_, fun _ _ _ => prepared,
+    fun _ _ put => .of_ready marked put prepared⟩
   unfold TextWaitsFrom PersistHeld
   rw [persist rfl]
   change (TcpEffect.armDeferredPersist row now).val ≤ max row.now.val _ ∨

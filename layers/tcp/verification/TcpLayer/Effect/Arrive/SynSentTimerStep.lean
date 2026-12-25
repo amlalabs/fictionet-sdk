@@ -49,8 +49,10 @@ private theorem syn_acked_timer {row next : conn.Conn B E} {seg : arrive.Seg}
     cases idle with
     | off => exact ⟨kept, since⟩
     | on _ arm =>
-      have armed := arm_idle_timer arm
-      exact ⟨armed.toRuns.trans kept, (armed.still rfl).2.1.trans since⟩
+      have armed := (arm_idle_timer arm).toRuns
+      rw [arm_idle_eq] at arm
+      obtain rfl := Library.ok_inj arm
+      exact ⟨armed.trans kept, since⟩
   cases (syn_acked_effect iR iM eR eM row seg next).mp run with
   | drained _ sample refresh _ set idle =>
     rw [conn.Conn.set_retransmit_eq] at set
@@ -130,8 +132,7 @@ theorem arrive_syn_sent_timer {row next : conn.Conn B E} {mss : Option U16} {sca
   | unacceptable_ack | unsent_echo | rst_ignored | no_syn | zero_mss_keep =>
     exact TimerView.Kept.toStep (show TimerKept _ row by timer_row)
   | rst_reset _ _ reset | zero_mss_reset _ _ _ _ reset _ =>
-    have kept := (reset_timer reset).toStep
-    exact kept
+    exact ((reset_timer reset).trans (owes_timer row true)).toStep
   | established status _ _ _ _ handshake lift syn offer _ _ _ =>
     exact opened status handshake lift syn offer
   | established_text status _ _ _ _ handshake lift syn offer _ text =>

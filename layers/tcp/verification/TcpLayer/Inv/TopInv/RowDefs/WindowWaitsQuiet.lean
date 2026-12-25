@@ -44,6 +44,11 @@ theorem SameWait.waitsClosed {a : Agreed} {log grown : List (Entry M)} (same : S
   unfold WaitsClosed DataWaits zeroWindowRegime adoptedZero effectiveWindow
   rw [same.stands, same.snd, same.text, same.close, same.fin]
 
+theorem SameWait.textWaits {a : Agreed} {log grown : List (Entry M)} (same : SameWait a log grown) :
+    TextWaits a grown ↔ TextWaits a log := by
+  unfold TextWaits DataWaits zeroWindowRegime adoptedZero effectiveWindow
+  rw [same.stands, same.snd, same.text, same.close, same.fin]
+
 /-- The entry's event, if it has one, is no segment. -/
 private theorem no_segment {e : Entry M} (quiet : NoSegment e) {ev : Event} (event : e.event? = some ev) :
     ev.tx? = none ∧ ev.rx? = none := by
@@ -126,10 +131,12 @@ theorem SameWait.of_quiet (a : Agreed) (log : List (Entry M)) {es : List (Entry 
 theorem WindowWaits.quiet {row : conn.Conn Bf Rn} {a : Agreed} {log es : List (Entry M)}
     (kept : WindowWaits row a log) (quiet : ∀ e ∈ es, WaitQuiet e)
     (dated : ∀ e ∈ es, row.retrans.una_since.val ≤ e.time) : WindowWaits row a (log ++ es) :=
-  kept.append (fun _ _ _ => le_rfl) (fun rested => kept.counted ((SameWait.of_quiet a log quiet).rested.mp rested))
+  kept.append (fun live _ _ _ => ⟨live, le_rfl⟩) (fun live rested => kept.counted live ((SameWait.of_quiet a log quiet).rested.mp rested))
     (fun waits => kept.closed ((SameWait.of_quiet a log quiet).waitsClosed.mp waits))
     (fun _ _ _ => id) (fun _ _ e at_ _ => dated e (List.mem_of_getElem? at_))
     (fun _ _ _ at_ _ => (quiet _ (List.mem_of_getElem? at_)).elim)
+    (fun live rested => kept.retried live ((SameWait.of_quiet a log quiet).rested.mp rested))
+    fun live waits => kept.put_off live ((SameWait.of_quiet a log quiet).textWaits.mp waits)
 
 /-- A step without a segment that leaves the row owing a segment, as a SEND, a CLOSE or a timer does, takes the
 clause with it. A hold stays, or it is over. -/
@@ -142,16 +149,21 @@ theorem WindowWaits.owing {before after : conn.Conn Bf Rn} {a : Agreed} {log es 
     (persist : after.timers.persist.val ≤ before.timers.persist.val := by exact le_rfl)
     (first : after.retrans.first_handoff = before.retrans.first_handoff := by rfl)
     (retry : after.retrans.retry_since = before.retrans.retry_since := by rfl)
-    (counted : after.send_cold.ts_bytes_at = before.send_cold.ts_bytes_at := by rfl) :
-    WindowWaits after a (log ++ es) :=
-  kept.append (fun _ _ _ => by rw [una_since])
-    (fun rested => by rw [counted, una_since]; exact kept.counted (rested.of_append none_)) (fun _ => .inl owes)
+    (counted : after.send_cold.ts_bytes_at = before.send_cold.ts_bytes_at := by rfl)
+    (over : before.state = .TimeWait → after.state = .TimeWait := by exact id) : WindowWaits after a (log ++ es) :=
+  have retried (live : after.state ≠ .TimeWait) (rested : Rested a (log ++ es)) (put : after.retrans.first_handoff = .Deferred) :
+      after.retrans.retry_since.val ≤ after.now.val := by
+    rw [retry]
+    exact (kept.retried (live ∘ over) (rested.of_append none_) (first.symm.trans put)).trans now
+  kept.append (fun live _ _ _ => ⟨live ∘ over, by rw [una_since]⟩)
+    (fun live rested => by rw [counted, una_since]; exact kept.counted (live ∘ over) (rested.of_append none_)) (fun _ => .inl owes)
     (fun _ _ since waits => by
       rcases waits with due | still | put_off
       · exact .inl (persist.trans (due.trans (max_le_max_right _ now)))
       · exact (held still).elim (.inr ∘ .inl) fun over => .inl (over.trans (le_max_left _ _))
       · exact .inr (.inr (by rw [first, retry]; exact ⟨put_off.1, put_off.2.1, .inl owes⟩)))
     (fun _ _ e at_ _ => una_since ▸ dated e (List.mem_of_getElem? at_))
-    (fun _ _ _ at_ _ => (none_ _ (List.mem_of_getElem? at_)).elim)
+    (fun _ _ _ at_ _ => (none_ _ (List.mem_of_getElem? at_)).elim) retried
+    fun live waits put => .of_ready owes put (retried live ⟨waits.1.1, waits.1.2.1⟩ put)
 
 end TcpLayerTopInv
