@@ -1,4 +1,4 @@
-import LinkLayer.Effect.ArriveIp
+import LinkLayer.Top.BareArrive
 import LinkLayer.Top.BareQuiet
 import StackProofs.Top.Glue.PollNetTraceIpPartsRan
 import StackProofs.Top.Glue.PollPublicPollJoinPullPhaseNative
@@ -22,7 +22,7 @@ theorem deliver_frame_bare_link {U : Type} (upper : Upper U) {st st' : Stack R M
     (bare : st.link.medium = .Ip) (ran : Stack.deliver_frame upper st u frame = ok (st', u')) : st'.link = st.link := by
   unfold Stack.deliver_frame at ran
   obtain ⟨⟨a, _⟩, arrived, ran⟩ := Library.bind_ok_inv ran
-  obtain rfl := LinkEffect.arrive_bare_link bare arrived
+  obtain ⟨_, rfl⟩ := Library.ok_pair_inj (arrived.symm.trans (LinkLayerTop.bare_arrive_eq _ bare _ _))
   obtain ⟨⟨_, _⟩, taken, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, synced, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
