@@ -3,6 +3,7 @@ import StackProofs.Acceptance.LateWrong
 import StackProofs.Acceptance.EchoWrong
 import StackProofs.Acceptance.WrongAfterR2
 import StackProofs.Acceptance.LinkHandsNoFailure
+import StackProofs.Acceptance.WrongTakenBack
 import StackProofs.Acceptance.WrongWake
 import StackProofs.Acceptance.WrongData
 import StackProofs.Acceptance.WrongFirstHop
@@ -85,6 +86,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.ignoresReset_refuted
   StackAccept.dropsData_refuted
   StackAccept.oneSyn_refuted_by_a_second_dial
+  StackAccept.given_up_at_the_old_limit_refuted
   StackAccept.staleRefusal_refuted
   StackAccept.neverSends_refuted
   StackAccept.stopsAt_refuted
