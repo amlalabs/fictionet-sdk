@@ -45,7 +45,7 @@ theorem rel_after (records : RecordsOf n m r) (holds : HoldsSettings s m)
     TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey
       s.cookieKey s.mtu (tcpAtMtu after.sockets.tcp.host s.mtu) r'.tcpLog r'.tcpEvents := by
   rw [holds.tcp, holds.tcpKey, holds.cookieKey, holds.mtu, log, events, records.tcpLog, records.tcpEvents]
-  exact reached.tcp
+  exact reached.tcp.1
 
 theorem ran_at (holds : HoldsSettings s m)
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls
