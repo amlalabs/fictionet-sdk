@@ -71,7 +71,7 @@ private theorem held_says (rel : TcpRel mem laws config key cookieKey deviceMtu 
       (ReceiveAnswer last.agreed (entries last.log) 1 (.Refused .ConnectionDoesNotExist) .closed ↔ SaysGone row) := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨_, own, rows, -⟩ := base.witness
-  exact ended_says own rows base.open_first reads slot closed numbered owned
+  exact ended_says own rows base.opened reads slot closed numbered owned
     (mem_names_of_nameGiven held.1) held.2.1
 
 /-- What `Tcp::in_use` says, in every reading of the log. -/

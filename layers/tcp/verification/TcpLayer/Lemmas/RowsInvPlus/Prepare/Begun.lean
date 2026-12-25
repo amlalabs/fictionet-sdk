@@ -1,0 +1,47 @@
+import TcpLayer.Inv.TopInv.OpenedLog
+import TcpLayer.Lemmas.Row.Path.SizeRefusal.Timer.Opened
+
+/-! # A connected row's record has a connection that is there (`Uniq.Begun`)
+
+So a segment of the row may be put off (`OpenedLog.putOff`). -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+
+set_option autoImplicit false
+
+namespace TcpLayerTopRowsInvPlusPrepare
+
+variable {Bf Rn : Type} {deviceMtu : Aeneas.Std.U32}
+  {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+  {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+  {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+
+theorem begun_of_matched {rb : Usize} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
+    {l l' : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (reads : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
+    (clean : Uniq.AllListenStartClean (cs nm)) (opened : OpenedLog (toHostLog l))
+    (last : (cs nm).getLast? = some inc) (named : nm ∈ names (toHostLog l))
+    (matched : RowMatchesInc deviceMtu lwB lwE l' nm row inc) (four : HasFourTuple row.state) :
+    Uniq.Begun (subLog nm (toHostLog l)) :=
+  Uniq.begun_of_live (reads.1 nm named) clean (opened.first nm) (Uniq.passiveFirst_of_hostRules reads.2 nm)
+    (Uniq.activeNoPassiveIcmp_of_hostReads reads named (opened.first nm)) last matched.not_ended fun quiet =>
+      TcpLayerSizeRefusal.activeOpen_of_start matched four (by rw [quiet]; rfl)
+
+/-- The same of a connected row the table holds. -/
+theorem begun_of_slot {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+      (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (opened : OpenedLog (toHostLog l))
+    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
+    Uniq.Begun (subLog (slotRecordId i row) (toHostLog l)) := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    inc, last, matched, _⟩ := (rows.slot_wf i row slot).connected four
+  exact begun_of_matched reads (rows.listen_start_clean _ matched.in_names) opened last matched.in_names matched four
+
+end TcpLayerTopRowsInvPlusPrepare

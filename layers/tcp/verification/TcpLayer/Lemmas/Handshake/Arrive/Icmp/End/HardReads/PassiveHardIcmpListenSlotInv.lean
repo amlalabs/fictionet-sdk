@@ -247,6 +247,12 @@ theorem passiveHardIcmpEntries_sends (t : Nat) (ie : IcmpError Msg) (reported : 
       (fun e => e.rx?.isSome) = false := by
   cases reported <;> cases abandoned <;> rfl
 
+theorem passiveHardIcmpEntries_noTimer (t : Nat) (ie : IcmpError Msg) (reported : Bool)
+    (abandoned : Option Nat) (pair : Lookup.Pair AddressesRoutes.Address) :
+    (((passiveHardIcmpEntries t ie reported abandoned).map (tickTag pair)).any fun x => Uniq.ofTimer x.ev) =
+      false := by
+  cases reported <;> cases abandoned <;> rfl
+
 theorem passive_hard_icmp_entries_quiet (t : Nat) (ie : IcmpError Msg)
     (reported : Bool) (abandoned : Option Nat) (pair : Lookup.Pair AddressesRoutes.Address)
     (e : Entry Msg) (member : e ∈ passiveHardIcmpEntries t ie reported abandoned) :

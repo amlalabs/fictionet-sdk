@@ -171,8 +171,8 @@ theorem general_row_takes_data (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
     TcpEffect.room_lawful (bufLaw laws), roomRun, stamps0, Bool.false_or, decide_not,
     Bool.decide_true, decide_false, Bool.not_false, unaLe, windowFits, roomFits, shifted', maxRun,
     uw, TcpEffect.update_window_scaled_eq, recvBuf, Bool.false_eq_true, Bool.not_false, Bool.and_self]
-  generalize hU : TcpEffect.updateWindowScaled _ _ _ _ = row1
-  unfold TcpEffect.updateWindowScaled at hU
+  generalize hU : TcpEffect.recordWindow _ _ _ _ = row1
+  unfold TcpEffect.recordWindow at hU
   split at hU
   all_goals
     rename_i newerRun
@@ -186,6 +186,7 @@ theorem general_row_takes_data (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
       intro o
       apply taken_of_row laws o
       · (try rw [← sp']); (try rw [← st]); (try rw [← fn]); (try rw [← il])
+      · rfl
       · rfl
       · rfl
       · exact nxtNext

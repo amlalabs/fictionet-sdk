@@ -28,7 +28,7 @@ theorem sent_pair (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {
     (sent : x.ev = .entry (.sent tx more)) : x.pair = some ⟨⟨here, port⟩, remote⟩ := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨cs, reads, rows, -⟩ := base.witness
-  exact pair_of_active reads (base.open_first nm) (rows.rows.listen_start_clean nm (mem_names_of_conn_mem entry))
+  exact pair_of_active reads (base.opened.first nm) (rows.rows.listen_start_clean nm (mem_names_of_conn_mem entry))
     (TcpLayerCookie.mem_subLog_of_conn_mem' opened) (TcpLayerCookie.mem_subLog_of_conn_mem' entry) sent
 
 #print axioms sent_pair

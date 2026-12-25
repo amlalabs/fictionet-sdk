@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.OurSynsWs
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -163,7 +164,7 @@ theorem go_slice_match_fields
     -- SYN-RECEIVED left) with the processed row's probe unanswered (`syn_probe_unanswered`)
     (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c ∨ (c.send.una = c.send.iss ∧
       c.send.iss.val < c.send.max.val ∧ (HasFourTuple c'.state → c'.send.una = c'.send.iss → c'.probe_answered = conn.Answered.No))) :
-    ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
+    ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync → f ≠ .edge_sync →
       f ≠ .no_pending_obl → f ≠ .cong_sync → f ≠ .ecn_sync → f ≠ .owed_sync →
       f ≠ .alive_sync → f ≠ .ack_allowance_sync → f ≠ .retrans_sync → f ≠ .karn_sync →
       f ≠ .retrans_timer_ge_lastSend → f ≠ .cubic_sync → f ≠ .stream_closed → f ≠ .ka_owed_rxs_due →
@@ -343,7 +344,7 @@ theorem go_slice_match_fields
   have hagreed_rto := same_ack_agreed_rto_fields (l' := l') (nm' := slotRecordId at_ c')
     (m := m) hmatch0 hft (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
     (hiss_or.imp (fun h => h.2.2.1) (fun h => h.2.2.2)) hno_syn t_agr t_ends t_rtt
-  intro f hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f hallow_f hretrans_f hkarn_f hrtimer_f hcubic hsclosed hka_rxs
+  intro f hts hack_timer hsnd hedge_f hobl hcong_f hecn_f howed_f halive_f hallow_f hretrans_f hkarn_f hrtimer_f hcubic hsclosed hka_rxs
   -- the frame (`rowMatchesInc_frame`'s per-field step): a field that reads only the parts the
   -- run keeps and the record names or bytes sent is carried from the old match
   cases htouched : f.Touched goSliceChanged goSliceKept
@@ -716,8 +717,8 @@ theorem go_slice_match_fields
   by_cases hsyn_ws : f = .our_syns_ws
   · subst f
     dsimp only [Fld.holds]
-    rw [hproto, hcrossing, hours]
-    exact hmatch0.our_syns_ws
+    rw [hproto]
+    exact hmatch0.our_syns_ws.append hours
   by_cases hag : f = .agreed_sync
   · subst f
     rw [hinc']
@@ -863,7 +864,7 @@ theorem go_slice_match_fields
     show (releasedIn inc'.log = true → c'.orphaned = true) ∧ c'.incarnation.ended = none
     rw [hrel, owner, sameEnd]
     exact hmatch0.release_orphaned
-  exact (goSlice_fld_exhaust f htouched hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f
+  exact (goSlice_fld_exhaust f htouched hts hack_timer hsnd hedge_f hobl hcong_f hecn_f howed_f halive_f
     hallow_f hretrans_f hkarn_f hrtimer_f hr he hw ha hc hs hb hy hl hg hgs hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hreopenLog hresumed hcarried
     hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hroom hsyn_ws hag hrt

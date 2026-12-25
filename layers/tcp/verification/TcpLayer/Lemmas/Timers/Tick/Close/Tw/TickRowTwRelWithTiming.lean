@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Timers.Tick.Close.Records
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -137,7 +138,7 @@ theorem close_expired_time_wait_frame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+      (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
       row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Closed ∧
       es = (closeEntries now.val false false false .timeWaitDone .closedNormally).map (closeEv (slotRecordId at_ row) (endsToPair row.ends)) ∧
       ∃ cs',
@@ -213,7 +214,7 @@ theorem tick_row_tw_rel_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+      (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
       row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Closed ∧
       es = (closeEntries now.val false false false .timeWaitDone .closedNormally).map (closeEv (slotRecordId at_ row) (endsToPair row.ends)) ∧
       ∃ cs',

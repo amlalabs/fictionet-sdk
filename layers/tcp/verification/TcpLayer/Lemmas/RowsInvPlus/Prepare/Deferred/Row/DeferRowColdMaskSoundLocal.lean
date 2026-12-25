@@ -46,16 +46,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! # TcpLayerTopRowsInvPlusPrepare: Layer.deferred on a prepared row: the deferred row with reads -/
 
-theorem deferRow_cold_bit_local (m : U8) :
-    ((m ||| conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) ≠ 0 := by
-  have hdef : conn.COLD_DEFERRED.val = 4 := conn.COLD_DEFERRED_val
-  rw [UScalar.val_or, hdef]
-  intro h0
-  have hb : ((m.val ||| 4) &&& 4).testBit 2 = (0 : Nat).testBit 2 := congrArg (·.testBit 2) h0
-  rw [Nat.testBit_and, Nat.testBit_or, show (4 : Nat).testBit 2 = true from rfl,
-    Bool.or_true, Bool.true_and] at hb
-  cases hb
-
 theorem deferRow_cold_mask_sound_local {c : conn.Conn Bf Rn}
     (h : ColdMaskSound c) : ColdMaskSound (deferRow c) := by
   have hor_tx : ((c.cold_mask ||| conn.COLD_DEFERRED) &&& conn.COLD_TX) =
@@ -146,7 +136,7 @@ theorem rowMatches_first_arm_local
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (old : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (empty : row.send.una = row.send.max)
-    (notTw : row.state ≠ .TimeWait) (now probe deadline wake : U64)
+    (notTw : row.state ≠ .TimeWait) (now probe persist deadline wake : U64)
     (kept : row.ecn.timer_hold = true → deadline.val = seq.FAR.val) :
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm { row with incarnation := { row.incarnation with
       retrans := { row.incarnation.retrans with
@@ -155,7 +145,8 @@ theorem rowMatches_first_arm_local
         r1_advised := false
         retransmissions := 0#u8
         first_handoff := .Deferred }
-      timers := { row.incarnation.timers with retransmit := deadline, wake := wake } } } inc := by
+      timers := { row.incarnation.timers with
+        persist := persist, retransmit := deadline, wake := wake } } } inc := by
   have noFlight : ¬ row.send.una.val < row.send.max.val := by rw [empty]; exact Nat.lt_irrefl _
   refine { old with
     ecn_sync := ?_
@@ -168,8 +159,8 @@ theorem rowMatches_first_arm_local
   intro live
   dsimp only
   intro i x m read process ece eligible window c current below noTimer
-  have held := (delayed live i x m read process ece eligible window c current below noTimer).1
-  refine ⟨held, ?_⟩
+  obtain ⟨held, _, holdEnd⟩ := delayed live i x m read process ece eligible window c current below noTimer
+  refine ⟨held, ?_, holdEnd⟩
   rw [kept held]
   exact min_le_right _ _
 

@@ -1,8 +1,8 @@
 import TcpLayer.Effect.SendStore.Walk
 import TcpLayer.Effect.Tcp.PlanRow
-import TcpLayer.Effect.SendStore.Arrive.RetransmissionAllowed
 import TcpLayer.Effect.SendStore.Output.Hold
 import TcpLayer.Effect.SendStore.Output.RestartAfterIdle
+import TcpLayer.Effect.SendStore.Output.ResumeWait
 import TcpLayer.Effect.SendStore.Lib.SeatSynIss
 
 /-! # `plan_row` keeps the send buffer's storage

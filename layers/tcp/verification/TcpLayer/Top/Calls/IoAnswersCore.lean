@@ -178,7 +178,7 @@ theorem open_row_core (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
     rw [notAcked, wrote, same.acked] at queue
     exact ⟨queue, same.acked ▸ start⟩
   · refine ⟨fun member => ?_, fun member => ?_⟩ <;> obtain ⟨x, told, is'⟩ := user_told record k d at_ member
-    · exact no_abort_told own base.open_first active (is ▸ told) is'
+    · exact no_abort_told own base.opened active (is ▸ told) is'
     · exact nomatch owned.symm.trans (released.2 ⟨x, told, t, is'⟩)
 
 /-- A connection whose row is not CLOSED is not over. -/

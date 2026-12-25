@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs.End
 import TcpLayer.Lemmas.Recoverable.Tags
 import TcpLayer.Lemmas.Row.EmitRecords.Ctx.EmitRecCtx
+import TcpLayer.Lemmas.Row.EmitRecords.Reads.TimeoutPlan
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.A.EmitDupIdle
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.A.EmitLimitedSync
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
@@ -344,19 +345,6 @@ theorem emit_syn_resent_timeout (C : EmitRecCtx mem laws config key cookieKey de
       (C.hplan.1.synSent_next_iss st0)
 
 
-/-- The SYN/FIN-masked SYN bit is the SYN bit. -/
-theorem syn_and_eq_mask (f : U8) :
-    ((f &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) = (f &&& arrive.SYN) := by
-  apply UScalar.eq_of_val_eq
-  rw [UScalar.val_and, UScalar.val_and, UScalar.val_and, UScalar.val_or]
-  have hs : (arrive.SYN : U8).val = 2 := arrive.SYN_val
-  have hf : (arrive.FIN : U8).val = 1 := arrive.FIN_val
-  rw [hs, hf, Nat.land_assoc, show ((2 : Nat) ||| 1) &&& 2 = 2 from rfl]
-
-theorem syn_and_ne_iff (f : U8) : (f &&& arrive.SYN) ≠ 0#u8 ↔ f.val.testBit 1 = true := by
-  rw [← TcpLayerTopTimersRowEmitActive.synMask_testBit, syn_and_eq_mask]
-  simp [bne_iff_ne]
-
 /-- The changed row's flight is within the slot bound after the emit (`post_slot`). -/
 private theorem emit_resent_span (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (hf' : HasFourTuple row'.state) :
@@ -371,7 +359,7 @@ private theorem emit_resent_span (C : EmitRecCtx mem laws config key cookieKey d
   exact (span_of_room (w_ft hf').send_room)
 
 /-- **`RowRecovery.resent_sync` across the emit.** A send that occupies sequence space marks
-its positions resent by the timer exactly as the native `timer_resent_end` moves
+its positions resent by the timer exactly as the native `timer_resent` moves
 (`timer_resent_range_sent`: before our SYN is acknowledged every timeout
 resend counts); a send that occupies nothing keeps both. -/
 theorem emit_resent_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
@@ -408,8 +396,8 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu
     s'.clock row row' s'.built (C.hRowsP.1.cold_mask_sound at_ row C.hslot) C.hsent
   have hee : endSeq = end1 := UScalar.eq_of_val_eq (by rw [cursor.end_val, C.hcur.end_val])
   subst hee
-  have emitted : row'.send_cold.timer_resent_end.val =
-      TcpLayerTopTimersEmitSent.timerResentEndAfter row.send_cold row.send.una row.send.iss
+  have emitted : row'.send_cold.timer_resent =
+      TcpLayerTopTimersEmitSent.timerResentAfter row.send_cold row.send.una row.send.iss
         s'.built.plan.seq row.send.max endSeq row.send.window
         (s'.built.plan.flags &&& arrive.SYN) inT := by
     by_cases hr : row.incarnation.congestion.recovery = .Timeout
@@ -420,34 +408,49 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu
         · rfl
         · exact absurd (inTiff.mp hb) hr
       rw [f]
-      change row'.incarnation.send_cold.timer_resent_end.val = _
+      change row'.incarnation.send_cold.timer_resent = _
       rw [C.hcur.resent_end]
       cases h2 : row.incarnation.congestion.recovery with
       | Timeout => exact absurd h2 hr
-      | None => split <;> simp [TcpLayerTopTimersEmitSent.timerResentEndAfter, h2]
-      | Fast => split <;> simp [TcpLayerTopTimersEmitSent.timerResentEndAfter, h2]
-  -- the end stays at or below SND.MAX
-  have endLe : row'.send_cold.timer_resent_end.val ≤ row'.send.max.val := by
-    rw [emitted]
-    change _ ≤ row'.incarnation.send.max.val
-    rw [hm]
-    unfold TcpLayerTopTimersEmitSent.timerResentEndAfter
-    split <;> ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
+      | None => split <;> simp [TcpLayerTopTimersEmitSent.timerResentAfter, TcpLayerTopTimersEmitSent.ByTimer, h2]
+      | Fast => split <;> simp [TcpLayerTopTimersEmitSent.timerResentAfter, TcpLayerTopTimersEmitSent.ByTimer, h2]
+  have connected := (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
+  have seqGe (occ : endSeq ≠ s'.built.plan.seq) : row.incarnation.send.una.val ≤ s'.built.plan.seq.val :=
+    C.hplan.2.2.1 (runsLaw laws) C.ready.iss_una connected.una_le_next connected.next_le_max (C.hcur.end_ne.mp occ)
+  have adjacent : TcpLayerTopTimersEmitSent.ByTimer row.send.una row.send.iss s'.built.plan.seq row.send.max
+        endSeq row.send.window (s'.built.plan.flags &&& arrive.SYN) inT →
+      row.send.una.val ≤ s'.built.plan.seq.val ∧
+        s'.built.plan.seq.val ≤ max (row.send.una.val + 1) row.send_cold.timer_resent.end.val := by
+    intro again
+    have occ : endSeq ≠ s'.built.plan.seq := fun same => Nat.ne_of_gt again.2.2.1 (congrArg UScalar.val same)
+    have timeout := inTiff.mp again.1
+    have reads := C.hRowsP.reads (inc := inc) C.hslot (by rw [C.hcs_nm]; simp)
+    refine ⟨seqGe occ, ?_⟩
+    rcases timeout_plan_start C timeout (C.hcur.end_ne.mp occ) with atNext | repair
+    · have below := again.2.1
+      rw [atNext] at below ⊢
+      exact (reads.timer_resend_cursor C.hfour timeout).2.2 below
+    · -- a path repair after a timeout ends at or below the timer's resent end
+      have after := repair.afterTimeout timeout
+      change _ ≤ max (row.incarnation.send.una.val + 1) row.incarnation.send_cold.timer_resent.end.val
+      omega
+  have bounds := TcpLayerTopTimersEmitSent.timerResentAfter_bounds bound0.1 bound0.2 adjacent
+  rw [← emitted] at bounds
   have active : (timerResentPosition inc.agreed (entries inc.log) 0).1 = inT := by
     cases hb : (timerResentPosition inc.agreed (entries inc.log) 0).1
     · cases hi : inT
       · rfl
       · exact absurd (bit0.mpr (inTiff.mp hi)) (by rw [hb]; simp)
     · exact (inTiff.mpr (bit0.mp hb)).symm
-  refine ⟨?_, endLe, ?_, ?_, ?_⟩
+  refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_⟩
   · -- the range
     intro pos start finish _
     rw [hag, hent]
     by_cases occ : endSeq = s'.built.plan.seq
     · -- nothing occupied: SND.MAX, the end and the marks stay
-      have endEq : row'.send_cold.timer_resent_end.val = row.send_cold.timer_resent_end.val := by
+      have endEq : row'.send_cold.timer_resent = row.send_cold.timer_resent := by
         rw [emitted, occ]
-        exact TcpLayerTopTimersEmitSent.timerResentEndAfter_empty _ _ _ _ _ _ _ _
+        exact TcpLayerTopTimersEmitSent.timerResentAfter_empty _ _ _ _ _ _ _ _
       have hlen : tx.seg.segLen = 0 := by
         have := congrArg UScalar.val occ
         (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega
@@ -477,10 +480,6 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu
     · -- an occupying send
       have occ' : 0 < s'.built.plan.text.val ∨
           (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := C.hcur.end_ne.mp occ
-      have una_next := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).una_le_next
-      have next_max := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).next_le_max
-      have seqGe : row.incarnation.send.una.val ≤ s'.built.plan.seq.val :=
-        C.hplan.2.2.1 (runsLaw laws) C.ready.iss_una una_next next_max occ'
       have ntw : row.incarnation.state ≠ .TimeWait := C.ready.occupied_not_time_wait occ'
       have seqLtEnd : s'.built.plan.seq.val < endSeq.val := by
         have hne : endSeq.val ≠ s'.built.plan.seq.val := fun e => occ (UScalar.eq_of_val_eq e)
@@ -542,24 +541,6 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu
               rw [z] at w
               simp at w
             · exact Or.inr s
-      have adjacent : inT = true →
-          0 < row.send.window.val ∨ (s'.built.plan.flags &&& arrive.SYN) ≠ 0#u8 ∨
-            row.send.una = row.send.iss →
-          s'.built.plan.seq.val < row.send.max.val → s'.built.plan.seq.val < endSeq.val →
-          s'.built.plan.seq.val ≤ max row.send.una.val row.send_cold.timer_resent_end.val := by
-        intro on _ below _
-        have t : row.incarnation.congestion.recovery = .Timeout := inTiff.mp on
-        have hrr : TcpLayerTopRowReads.RowReads deviceMtu row inc := C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
-        obtain ⟨noRes, cur⟩ := hrr.timer_resend_cursor C.hfour t
-        rcases C.ready.plan_start noRes occ' with ⟨atNext, -⟩ | retry
-        · have nv : s'.built.plan.seq.val = row.incarnation.send.next.val := by rw [atNext]
-          rw [nv] at below ⊢
-          exact cur below
-        · -- a path repair after a timeout ends at or below the timer's resent end
-          have after := retry.afterTimeout t
-          change s'.built.plan.seq.val ≤ max row.incarnation.send.una.val
-            row.incarnation.send_cold.timer_resent_end.val
-          omega
       have rng := TcpLayerTopTimersTickRtoOk.timer_resent_range_sent (row := row')
         (after := Inc.appendOwn inc [.entry (.sent tx more)])
         C.hrm0 C.hfour hiu (by (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega) span'
@@ -571,13 +552,20 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu
         (fun p s f => TcpLayerTopTimersTickRtoOk.retransmits_of_plan C.hrm0 C.hfour hiu hspan tx
           s'.built.plan.seq.val endSeq.val p stream (by rw [htxseg]; exact C.hseq)
           (by (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega) (by
+            have := seqGe occ
             have : endSeq.val ≤ row'.incarnation.send.max.val := by rw [hm]; (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega
-            (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega) seqGe hseq_le s f)
+            (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega) (seqGe occ) hseq_le s f)
         permitted adjacent
       have r := rng pos start finish
       rw [hag, hent] at r
       exact r
-  · -- nothing sent: the end is zero
+  · change _ ≤ row'.incarnation.send.una.val + 1
+    rw [hu]
+    exact bounds.1
+  · change _ ≤ row'.incarnation.send.max.val
+    rw [hm]
+    exact bounds.2.trans (Nat.le_max_right _ _)
+  · -- nothing sent: the run is empty
     intro maxIss
     have mv : row'.incarnation.send.max.val = row'.incarnation.send.iss.val := by rw [maxIss]
     rw [hm, hiss'] at mv
@@ -586,18 +574,13 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu
       (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
     have zero := unsent0 oldMax
     rw [emitted]
-    unfold TcpLayerTopTimersEmitSent.timerResentEndAfter
+    unfold TcpLayerTopTimersEmitSent.timerResentAfter
     split
-    · rename_i hc
-      exfalso
-      obtain ⟨_, below, used, _, _⟩ := hc
-      rcases C.ready.plan_facts.seq_ge_una_or_ka with ge | ⟨_, t0, f0, _, _⟩
-      · change s'.built.plan.seq.val < row.incarnation.send.max.val at below
-        (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega
-      · have hz : endSeq.val = s'.built.plan.seq.val := by
-          rw [C.hcur.end_val, t0, f0]
-          simp
-        (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega
+    · rename_i again
+      have low := (adjacent again).1
+      have high := again.2.1
+      rw [oldMax] at high
+      exact absurd (hiu.trans low) (Nat.not_le.mpr high)
     · exact zero
   · -- the timeout bit
     rw [hag, hent, TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_sent]

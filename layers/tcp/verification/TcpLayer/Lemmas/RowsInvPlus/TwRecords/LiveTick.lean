@@ -54,7 +54,11 @@ theorem rowRecords_tw_preserved
     rw [zero] at bound ⊢
     apply UScalar.eq_of_val_eq
     exact Nat.eq_zero_of_le_zero bound
-  exact rowRecords_of_append_finAckOwed (iwRow := fun _ => TcpLayerTopRowIwCount.IwCount.of_tw keeps.state)
+  have over (f : TcpLayerTopRowRecovery.Timed r1) : False := f.2 keeps.state
+  exact rowRecords_of_append_finAckOwed
+    (timerStart := fun _ => ⟨fun f => (over f).elim, fun f => (over f).elim⟩)
+    (holdStart := fun _ => .of_not_timed over)
+    (iwRow := fun _ => TcpLayerTopRowIwCount.IwCount.of_tw keeps.state)
     (ltRow := fun _ => TcpLayerTopRowIwCount.LtCredit.of_tw keeps.state)
     (inc' := inc) (es := [])
     (advisedKept := fun run => by

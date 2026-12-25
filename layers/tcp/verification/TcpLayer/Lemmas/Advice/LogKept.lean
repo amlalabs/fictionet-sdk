@@ -221,8 +221,9 @@ theorem advice_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t :
   case rxProc => simp
   case alive => simp
   case rto =>
-    refine ⟨?_, fun y => ?_⟩
+    refine ⟨?_, ?_, fun y => ?_⟩
     · exact rtoAfter_snoc _ _ _ t
+    · exact TcpLayerRtoWhole.wholeRto_same (rtoAfter_snoc _ _ _ t) (by simp [Entry.isRtt])
     · conv_lhs => unfold lastSend
       rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
       rfl

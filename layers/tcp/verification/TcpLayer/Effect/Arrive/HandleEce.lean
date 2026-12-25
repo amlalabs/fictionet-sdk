@@ -1,6 +1,6 @@
 import FictionetLayerTcp
 import Library
-import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Arrive.HoldForRto
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Seq.Min64
 
@@ -11,9 +11,10 @@ import TcpLayer.Effect.Seq.Min64
 - `guarded`: when `SND.UNA = ISS`, `SND.UNA < reduced_until`, or
   `data_end ≤ reduced_until`, leaves `self` unchanged.
 - `minCwnd`: when `cwnd ≤ mss`, records `cwr_owed := true`,
-  `reduced_until := data_end`, and `timer_hold := true`, rearms the
-  retransmission timer to `saturating_add self.now (rtoMs self)` when disarmed
-  without a hold or when the new deadline is later, shrinks `ssthresh` and sets
+  `reduced_until := data_end`, `timer_hold := true` and the end of the hold
+  (`holdEndFrom`, one RTO after now or the end of an older hold), rearms the
+  retransmission timer to `rtoFromNow self` when disarmed without a hold or
+  when the new deadline is later, shrinks `ssthresh` and sets
   `round_end := SND.MAX` without shrinking `cwnd` (using Reno or Cubic), and
   refreshes the cold mask.
 - `aboveMss`: when `mss < cwnd`, runs the Reno or Cubic ECN congestion
@@ -35,7 +36,7 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- The row with ECN reduction recorded and the retransmission timer hold set,
+/-- The row with ECN reduction recorded and the retransmission timer hold and its end set,
 used on the at-most-one-MSS path. -/
 def handleEceHold (self : conn.Conn B E) (dataEnd : U64) : conn.Conn B E :=
   { self with
@@ -45,7 +46,8 @@ def handleEceHold (self : conn.Conn B E) (dataEnd : U64) : conn.Conn B E :=
           { self.incarnation.ecn with
             cwr_owed := true,
             reduced_until := dataEnd,
-            timer_hold := true } } }
+            timer_hold := true,
+            hold_end := holdEndFrom self.incarnation.ecn (rtoFromNow self) } } }
 
 /-- The row passed to `refresh_cold_mask` on the at-most-one-MSS path: updates
 `ssthresh` and sets `round_end` to `SND.MAX`. -/
@@ -76,22 +78,22 @@ def handleEceAboveMssPreRefresh (self : conn.Conn B E) (dataEnd : U64)
 
 /-- Retransmission timer step on the at-most-one-MSS path: records ECN
 reduction and `timer_hold := true`, and rearms the retransmission timer to
-`saturating_add self.now (rtoMs self)` when disarmed without a hold or when
+`rtoFromNow self` when disarmed without a hold or when
 the new deadline is later than the current one. -/
 inductive HandleEceHoldTimer (self : conn.Conn B E) (dataEnd : U64) : conn.Conn B E → Prop
   /-- Rearms the retransmission timer after recording the ECN hold. -/
   | rearm {self1 : conn.Conn B E}
       (rearm_needed :
         (self.incarnation.timers.retransmit = seq.FAR ∧ self.incarnation.ecn.timer_hold = false) ∨
-        self.incarnation.timers.retransmit < core.num.U64.saturating_add self.now (rtoMs self))
+        self.incarnation.timers.retransmit < rtoFromNow self)
       (set_ok : conn.Conn.set_retransmit iR iM eR eM (handleEceHold self dataEnd)
-        (core.num.U64.saturating_add self.now (rtoMs self)) = ok self1) :
+        (rtoFromNow self) = ok self1) :
       HandleEceHoldTimer self dataEnd self1
   /-- Keeps the existing retransmission timer after recording the ECN hold. -/
   | keep
       (no_rearm :
         (self.incarnation.timers.retransmit ≠ seq.FAR ∨ self.incarnation.ecn.timer_hold = true) ∧
-        core.num.U64.saturating_add self.now (rtoMs self) ≤ self.incarnation.timers.retransmit) :
+        rtoFromNow self ≤ self.incarnation.timers.retransmit) :
       HandleEceHoldTimer self dataEnd (handleEceHold self dataEnd)
 
 /-- Congestion-control `ssthresh` update on the at-most-one-MSS path. -/
@@ -379,23 +381,18 @@ theorem handle_ece_to_run {self out : conn.Conn B E}
     obtain ⟨flight, hflight, h⟩ := bind_ok_inv h
     by_cases hcwnd : self.incarnation.congestion.cwnd ≤ self.incarnation.congestion.mss
     · simp only [hcwnd, ↓reduceIte] at h
-      obtain ⟨rto, hrto, h⟩ := bind_ok_inv h
-      rw [rto_ms_eq] at hrto
-      cases ok_inj hrto
-      simp only [lift, bind_ok] at h
+      simp only [hold_for_rto_eq, bind_ok, uncurry_apply_pair] at h
       obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
       change
-        (if rearmCondFlag self (core.num.U64.saturating_add self.now (rtoMs self)) then
+        (if rearmCondFlag self (rtoFromNow self) then
           conn.Conn.set_retransmit iR iM eR eM (handleEceHold self dataEnd)
-            (core.num.U64.saturating_add self.now (rtoMs self))
+            (rtoFromNow self)
         else ok (handleEceHold self dataEnd)) = ok self1 at hself1
       have htimer : HandleEceHoldTimer iR iM eR eM self dataEnd self1 := by
-        by_cases hrearm :
-            rearmCondFlag self (core.num.U64.saturating_add self.now (rtoMs self)) = true
+        by_cases hrearm : rearmCondFlag self (rtoFromNow self) = true
         · simp only [hrearm, ↓reduceIte] at hself1
           exact .rearm ((rearmCondFlag_iff _ _).mp hrearm) hself1
-        · have hfalse :
-              rearmCondFlag self (core.num.U64.saturating_add self.now (rtoMs self)) = false :=
+        · have hfalse : rearmCondFlag self (rtoFromNow self) = false :=
             Bool.eq_false_iff.mpr hrearm
           simp only [hfalse, Bool.false_eq_true, ↓reduceIte] at hself1
           cases ok_inj hself1
@@ -454,50 +451,32 @@ theorem handle_ece_of_run {self out : conn.Conn B E}
       data_end_ok not_iss past_reduced more_data flight_ok cwnd_le_mss
       timer cc_step refresh_ok =>
     have hguard := guard_flag_false not_iss past_reduced more_data
-    have hhold :
-        { self with
-          incarnation :=
-            { self.incarnation with
-              ecn :=
-                { self.incarnation.ecn with
-                  cwr_owed := true,
-                  reduced_until := dataEnd,
-                  timer_hold := true } } } = handleEceHold self dataEnd := rfl
-    have hrto :
-        conn.Conn.rto_ms iR iM eR eM (handleEceHold self dataEnd) = ok (rtoMs self) :=
-      rto_ms_eq iR iM eR eM (handleEceHold self dataEnd)
     have htimer :
         (if ((self.incarnation.timers.retransmit = seq.FAR) &&
               (¬ self.incarnation.ecn.timer_hold)) ||
-            (core.num.U64.saturating_add self.now (rtoMs self) >
-              self.incarnation.timers.retransmit)
+            (rtoFromNow self > self.incarnation.timers.retransmit)
          then conn.Conn.set_retransmit iR iM eR eM (handleEceHold self dataEnd)
-           (core.num.U64.saturating_add self.now (rtoMs self))
+           (rtoFromNow self)
          else ok (handleEceHold self dataEnd)) = ok self1 := by
       change
-        (if rearmCondFlag self (core.num.U64.saturating_add self.now (rtoMs self))
+        (if rearmCondFlag self (rtoFromNow self)
          then conn.Conn.set_retransmit iR iM eR eM (handleEceHold self dataEnd)
-           (core.num.U64.saturating_add self.now (rtoMs self))
+           (rtoFromNow self)
          else ok (handleEceHold self dataEnd)) = ok self1
       cases timer with
       | rearm rearm_needed set_ok =>
-        have hrearm :
-            rearmCondFlag self (core.num.U64.saturating_add self.now (rtoMs self)) = true :=
-          (rearmCondFlag_iff self (core.num.U64.saturating_add self.now (rtoMs self))).mpr
-            rearm_needed
+        have hrearm : rearmCondFlag self (rtoFromNow self) = true :=
+          (rearmCondFlag_iff _ _).mpr rearm_needed
         simp only [hrearm, ↓reduceIte]
         exact set_ok
       | keep no_rearm =>
-        have hrearm :
-            rearmCondFlag self (core.num.U64.saturating_add self.now (rtoMs self)) = false :=
-          (rearmCondFlag_false_iff self (core.num.U64.saturating_add self.now (rtoMs self))).mpr
-            no_rearm
+        have hrearm : rearmCondFlag self (rtoFromNow self) = false :=
+          (rearmCondFlag_false_iff _ _).mpr no_rearm
         simp only [hrearm, Bool.false_eq_true, ↓reduceIte]
     simp only [data_end_ok, bind_ok, hguard, Bool.false_eq_true, ↓reduceIte, flight_ok,
       cwnd_le_mss]
-    rw [hhold, hrto, bind_ok]
-    simp only [lift, bind_ok]
-    rw [htimer, bind_ok]
+    simp only [hold_for_rto_eq, bind_ok, uncurry_apply_pair]
+    refine (congrArg (Std.bind · _) htimer).trans ?_
     cases cc_step with
     | reno alg thresh_ok =>
       simp only [alg, thresh_ok, min64_eq, bind_ok, uncurry_apply_pair]

@@ -560,29 +560,43 @@ theorem cwndFloor_of_same {row row' : conn.Conn Bf Rn} (old : CwndFloor row)
     (by rw [cong]) una iss probe
 
 /-- A step that keeps the state's four-tuple, the recovery phase, SND.UNA, SND.NXT, SND.MAX,
-the resend owed and `timer_resent_end`. -/
+the resend owed, `rxt` and `timer_resent`. -/
 theorem timeoutResendCursor_of_kept {row row' : conn.Conn Bf Rn} (old : TimeoutResendCursor row)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
     (una : row'.send.una = row.send.una) (next : row'.send.next = row.send.next)
     (max : row'.send.max = row.send.max)
+    (iss : row'.send.iss = row.send.iss)
     (resend : row'.incarnation.resend = row.incarnation.resend)
-    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end) :
+    (rxt : row'.send_cold.rxt = row.send_cold.rxt)
+    (resentRun : row'.send_cold.timer_resent = row.send_cold.timer_resent) :
     TimeoutResendCursor row' := by
   intro hf t
   rw [recovery] at t
-  rw [una, next, max, resend, resentEnd]
+  rw [una, next, max, iss, show row'.resend = row.resend from resend, rxt, resentRun]
   exact old (four hf) t
 
-/-- A step that keeps the state, the congestion state, the send sequence, the resend owed
-and `timer_resent_end`. -/
+/-- A step that keeps the state, the congestion state, the send sequence, the resend owed,
+`rxt` and `timer_resent`. -/
 theorem timeoutResendCursor_of_same {row row' : conn.Conn Bf Rn} (old : TimeoutResendCursor row)
     (state : row'.state = row.state) (cong : row'.congestion = row.congestion)
     (send : row'.send = row.send) (resend : row'.incarnation.resend = row.incarnation.resend)
-    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end) :
+    (rxt : row'.send_cold.rxt = row.send_cold.rxt)
+    (resentRun : row'.send_cold.timer_resent = row.send_cold.timer_resent) :
     TimeoutResendCursor row' :=
   timeoutResendCursor_of_kept old (fun f => state ▸ f) (by rw [cong]) (by rw [send])
-    (by rw [send]) (by rw [send]) resend resentEnd
+    (by rw [send]) (by rw [send]) (by rw [send]) resend rxt resentRun
+
+/-- Before our SYN is acknowledged a row in timeout recovery owes no resend, so a step that keeps the resend
+owed gives the cursor, with SND.NXT at the SYN or past it while below SND.MAX. -/
+theorem timeoutResendCursor_of_unacked {row row' : conn.Conn Bf Rn} (old : TimeoutResendCursor row)
+    (four : HasFourTuple row.state) (unacked : row.send.una = row.send.iss) (unacked' : row'.send.una = row'.send.iss)
+    (resend : row'.incarnation.resend = row.incarnation.resend)
+    (recovery : row'.congestion.recovery = .Timeout → row.congestion.recovery = .Timeout)
+    (next : row'.send.next.val < row'.send.max.val → row'.send.next.val ≤ row'.send.una.val + 1) :
+    TimeoutResendCursor row' :=
+  fun _ t => ⟨.inl (resend.trans ((old four (recovery t)).1.resolve_right fun first => first.2.2 unacked)),
+    fun acked => absurd unacked' acked, fun below => (next below).trans (Nat.le_max_left _ _)⟩
 
 /-- A step that keeps the state, the Agreed, the congestion state and `reduced_until`. -/
 theorem fastRecoverLtRu_of_same {row row' : conn.Conn Bf Rn} (old : FastRecoverLtRu row)

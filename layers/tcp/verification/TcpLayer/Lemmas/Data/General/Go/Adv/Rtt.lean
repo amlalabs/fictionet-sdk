@@ -303,12 +303,12 @@ theorem advancing_ack_rto_sync {B E : Type}
       dsimp only
       change min (60000 : Rat) _ ≤ _
       exact le_trans (min_le_left _ _) (by decide)
-    obtain ⟨estimate, short, conservative⟩ := rtoAfter_snoc_rtt_observe _
+    obtain ⟨estimate, short, conservative, whole⟩ := rtoAfter_snoc_rtt_observe _
       inc.agreed received t r ⟨RttProofs.config c.rtt_config, valid⟩
       (RttProofs.tcp c.rtt) (RttProofs.tcp row.rtt) (RttProofs.sample sample)
       establishedReceived rfl rfl (by dsimp; rw [config]; rfl)
       (by dsimp; rw [config]; rfl) (by dsimp; rw [config]; rfl)
-      (by rw [keep]; exact contained) (by rw [keep]; exact (matched.rto_sync four).2)
+      (by rw [keep]; exact contained) (by rw [keep]; exact (matched.rto_sync four).2.1)
       (ackRttSample_eligible c stamps ack tv hs) rfl update horizon
     have sampleReact : ∀ e ∈ [Entry.rtt (Message := Msg) t r], ReactEntry e := by
       intro e he
@@ -327,8 +327,8 @@ theorem advancing_ack_rto_sync {B E : Type}
     refine ⟨?_, ?_⟩
     · dsimp only [Fld.holds]
       intro _
-      rw [logEq, agreement, suffix]
-      exact ⟨conservative, short⟩
+      rw [logEq, agreement]
+      exact TcpLayerRtoWhole.stored_kept suffix noSamples ⟨conservative, short, whole⟩
     · rw [logEq, agreement, suffix]
       exact estimate
 

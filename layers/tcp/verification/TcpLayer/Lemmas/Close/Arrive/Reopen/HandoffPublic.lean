@@ -117,10 +117,8 @@ theorem handoff_final_witness
     simpa only [receiverShape, inherited, preparedShape, actualClock, receiptFacts.now_eq] using
       (le_refl clock.val)
   have receiverHold : EcnHoldClock accepted stepped.clock := by
-    intro _ _ held _
-    have inactive : accepted.ecn.timer_hold = false := by
-      simpa only [receiverShape, inherited, preparedShape] using receiptFacts.ecnHoldOff
-    exact Bool.noConfusion (inactive.symm.trans held)
+    refine EcnHoldClock.of_free ?_
+    simpa only [receiverShape, inherited, preparedShape] using receiptFacts.ecnHoldOff
   have preparedPassive : prepared.opened = .Passive := by
     rw [preparedShape]
     exact receiptFacts.opened_eq.trans listenPassive

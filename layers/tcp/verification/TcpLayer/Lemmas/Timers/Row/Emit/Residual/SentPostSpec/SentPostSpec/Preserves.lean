@@ -65,35 +65,35 @@ namespace TcpLayerTopTimersRowEmitResidual
 
 section SentPostSpec
 
-/-- The zero-window probe mark of `sent` (RFC 9293 section 3.8.6.1, `sent_zwp`): a segment with
-text and no SYN sent into a zero send window sets `probe_answered` to `No` (outside SYN-SENT,
+/-- The zero-window probe mark of `sent` (RFC 9293 section 3.8.6.1, `sent_zwp`): a segment
+with no SYN and one octet at SND.UNA sent into a zero send window sets `probe_answered` to `No` (outside SYN-SENT,
 where `COLD_TX` is set); any other segment keeps it. -/
 def ProbeSent {B E : Type} (pl : output.Plan) (x y : conn.Conn B E) : Prop :=
-  (¬ (x.incarnation.send.window = 0#u64 ∧ (pl.flags &&& arrive.SYN) = 0#u8 ∧ 0 < pl.text.val) →
+  (¬ (x.incarnation.send.window = 0#u64 ∧ (pl.flags &&& arrive.SYN) = 0#u8 ∧ TcpEffect.ProbeText x.incarnation.send pl) →
     y.incarnation.probe_answered = x.incarnation.probe_answered) ∧
   (x.incarnation.send.window = 0#u64 →
     (match x.incarnation.state with | .Closed | .Listen | .SynSent => false | _ => true) = true →
-    (pl.flags &&& arrive.SYN) = 0#u8 → 0 < pl.text.val →
+    (pl.flags &&& arrive.SYN) = 0#u8 → TcpEffect.ProbeText x.incarnation.send pl →
     y.incarnation.probe_answered = conn.Answered.No)
 
-/-- `ProbeSent` reads the window, state and mark of its first row and the mark of its second. -/
+/-- `ProbeSent` reads the window, SND.UNA, the state and mark of its first row and the mark of its second. -/
 theorem probeSent_congr {B E : Type} {pl : output.Plan} {x y x' y' : conn.Conn B E}
     (h : ProbeSent pl x y) (hw : x'.incarnation.send.window = x.incarnation.send.window)
+    (hu : x'.incarnation.send.una = x.incarnation.send.una)
     (hst : (match x'.incarnation.state with | .Closed | .Listen | .SynSent => false | _ => true) =
       (match x.incarnation.state with | .Closed | .Listen | .SynSent => false | _ => true))
     (hpa : x'.incarnation.probe_answered = x.incarnation.probe_answered)
     (hpa' : y'.incarnation.probe_answered = y.incarnation.probe_answered) :
     ProbeSent pl x' y' := by
-  unfold ProbeSent at h ⊢
-  rw [hw, hst, hpa, hpa']
+  unfold ProbeSent TcpEffect.ProbeText at h ⊢
+  rw [hw, hu, hst, hpa, hpa']
   exact h
 
 /-- With no text, `ProbeSent` keeps the mark. -/
 theorem probeSent_text0 {B E : Type} {pl : output.Plan} {x y : conn.Conn B E}
     (h0 : pl.text = 0#u64)
     (hpa : y.incarnation.probe_answered = x.incarnation.probe_answered) : ProbeSent pl x y := by
-  have hv : pl.text.val = 0 := by rw [h0]; rfl
-  exact ⟨fun _ => hpa, fun _ _ _ hp => absurd hp (by omega)⟩
+  exact ⟨fun _ => hpa, fun _ _ _ hp => absurd hp (TcpEffect.not_probeText_of_no_text h0)⟩
 
 /-- Exact post-state properties of `output.Conn.sent` beyond `SentCorePreserved` and `SentCursor`. -/
 structure SentPost {B E : Type}
@@ -125,6 +125,7 @@ structure SentPost {B E : Type}
     (TcpEffect.sentHandshakeFields c b.plan c.incarnation.send.max c1.incarnation.send).2
   ecn_hold_le : c1.incarnation.ecn.timer_hold = true → c.incarnation.ecn.timer_hold = true
   ecn_hold_kept : c1.incarnation.ecn.timer_hold = c.incarnation.ecn.timer_hold
+  ecn_hold_end_kept : c1.incarnation.ecn.hold_end = c.incarnation.ecn.hold_end
   fin_eq :
     c1.incarnation.send.fin =
       if (((b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) then
@@ -305,7 +306,8 @@ def SentMidPres {B E : Type} (pl : output.Plan) (prev_max _end1 now : U64) (self
   s.incarnation.ecn.ece_owed = self5.incarnation.ecn.ece_owed ∧
   s.incarnation.ecn.reduced_until = self5.incarnation.ecn.reduced_until ∧
   (s.incarnation.ecn.timer_hold = true → self5.incarnation.ecn.timer_hold = true) ∧
-  s.incarnation.ecn.timer_hold = self5.incarnation.ecn.timer_hold ∧
+  (s.incarnation.ecn.timer_hold, s.incarnation.ecn.hold_end) =
+    (self5.incarnation.ecn.timer_hold, self5.incarnation.ecn.hold_end) ∧
   s.incarnation.timers.ack = self5.incarnation.timers.ack ∧
   s.incarnation.timers.time_wait = self5.incarnation.timers.time_wait ∧
   s.incarnation.timers.idle = self5.incarnation.timers.idle ∧
@@ -422,7 +424,7 @@ theorem sent_post_finish {B E : Type}
       · rename_i noText
         split at run
         · exact (sent_cold_probe bR bM eR eM s_in self6 pl prev_max end1 now hcms_in run).1
-            (fun h => by rw [noText] at h; exact absurd h.2.2 (by decide))
+            (fun h => TcpEffect.not_probeText_of_no_text noText h.2.2)
         · obtain rfl := ok_inj run; rfl
       · obtain rfl := ok_inj run; rfl
     · obtain rfl := ok_inj run; rfl
@@ -440,7 +442,7 @@ theorem sent_post_finish {B E : Type}
   exact ⟨self6, tc_in, hrest, h1,
     ⟨h2.trans g1, h3.trans g2, h4.trans g3, h5.trans g4, h6.trans g5,
       h7.trans g6, h8.trans g7, h9.trans g8, h10.trans g9, h11.trans g10,
-      fun ht => g11_le (h12 ▸ ht), h12.trans g11_kp,
+      fun ht => g11_le ((congrArg Prod.fst h12).symm.trans ht), h12.trans g11_kp,
       (congrArg conn.Timers.ack h13).trans g12, (congrArg conn.Timers.time_wait h13).trans g13,
       (congrArg conn.Timers.idle h13).trans g14, (congrArg conn.Timers.wake h13).trans g15,
       h14.trans g16, h16.trans g17, h17.trans g18, h18.trans g19, h19.trans g20, h20.trans g21,
@@ -451,7 +453,7 @@ theorem sent_post_finish {B E : Type}
       (fun hp => g35 (h33 hp)),
       by rw [coldHandoff]; exact midHandoff, cwrKept.trans midCwr,
       tsSent_congr midTs rfl rfl rfl tsKept.1 tsKept.2,
-      probeSent_congr midPr rfl rfl rfl probeKept, probeAtSent_right midPat probeAtKept⟩,
+      probeSent_congr midPr rfl rfl rfl rfl probeKept, probeAtSent_right midPat probeAtKept⟩,
     fun htc => ⟨h13.trans (htc_in htc).1, (htc_in htc).2⟩,
     by rw [h13]; exact hpers_in,
     fun he => (congrArg conn.Timers.retransmit h13).trans (hret_in he)⟩
@@ -731,7 +733,8 @@ theorem sent_tail_preserves {B E : Type}
         conn.Conn.send conn.Conn.outstanding_since conn.Conn.keep_alive_ms conn.Conn.probes_unanswered
         conn.Conn.last_heard conn.Conn.keep_alive_from conn.Conn.rtt
         TcpEffect.halfOpenPassive TcpEffect.inSynReceived TcpLayerReturnsToListen.returnsToListen
-        TcpLayerReturnsToListen.openedPassive TcpLayerReturnsToListen.noFin
+        TcpLayerReturnsToListen.openedPassive TcpLayerReturnsToListen.noFin TcpEffect.resendLeft
+        TcpEffect.resendUntil
       rw [hc1_outer, hc1_inc6, htr_c1]
     exact ⟨hka_eq1 ▸ hka_dl ▸ n1, hut_eq1 ▸ hut_dl ▸ n2, by rw [hti_eq1, hka_eq1, hut_eq1]; exact n3⟩
   · intro hcond

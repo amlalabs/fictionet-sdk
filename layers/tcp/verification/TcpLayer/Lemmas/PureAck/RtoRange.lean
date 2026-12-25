@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeWindow
 import TcpLayer.Lemmas.PureAck.Steps
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.IngestSackBlocksTotalSpec
 import TcpLayer.Lemmas.Data.General.Go.Host.Rto.AdvancingAckSentBefore
@@ -197,38 +198,32 @@ theorem fit_inner (keep : Keep iR iM eR eM P) {x d : conn.Conn B E} {ack : U64}
   | all_acked _ _ _ _ _ _ edge cong _ timer =>
     have f := fit_congestion iR iM eR eM keep (edged edge) cong
     cases timer with
-    | disarm _ set =>
+    | set set =>
       exact (fit_set iR iM eR eM (by exact f.of rfl rfl rfl) set).of rfl rfl rfl
-    | hold_rearm _ _ _ _ set =>
-      exact (fit_set iR iM eR eM (by exact f.of rfl rfl rfl) set).of rfl rfl rfl
-    | hold_keep _ _ _ _ => exact f.of rfl rfl rfl
   | in_flight _ _ _ _ _ _ edge cong _ _ timer idle =>
     have f := fit_congestion iR iM eR eM keep (edged edge) cong
     cases timer with
-    | rearm _ set =>
+    | set set =>
       have g := fit_set iR iM eR eM (by exact f.of rfl rfl rfl) set
       cases idle <;> exact g.of rfl rfl rfl
-    | hold_keep _ _ _ => cases idle <;> exact f.of rfl rfl rfl
 
 /-- `take_window` keeps the RTT state. -/
 theorem take_window_rtt {x y : conn.Conn B E} {p u a w : U64}
     (run : arrive.Conn.take_window iR iM eR eM x p u a w = ok y) :
     y.incarnation.rtt = x.incarnation.rtt := by
-  unfold arrive.Conn.take_window at run
-  obtain ⟨y1, hy1, run⟩ := bind_ok_inv run
-  have h1 : y1.incarnation.rtt = x.incarnation.rtt := by
-    rcases TcpLayerTopDataGeneralPredictedWindow.update_window_scaled_cases iR iM eR eM x y1 p a w hy1
+  obtain ⟨window, rfl⟩ := (TcpEffect.take_window_effect _ _ _ _ _ _ _ _ _ _).mp run
+  have kept {y1 : conn.Conn B E} (update : arrive.Conn.record_window iR iM eR eM x p a w = ok y1) :
+      y1.incarnation.rtt = x.incarnation.rtt := by
+    rcases TcpLayerTopDataGeneralPredictedWindow.record_window_cases iR iM eR eM x y1 p a w update
       with ⟨_, e⟩ | e <;> subst e <;> rfl
-  split at run
-  · obtain ⟨_, -, run⟩ := bind_ok_inv run
-    obtain ⟨_, -, run⟩ := bind_ok_inv run
-    split at run
-    · obtain ⟨_, again, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM _
-      rw [again] at run
-      rw [← ok_inj run, fields]
-      exact h1
-    · rw [← ok_inj run]; exact h1
-  · rw [← ok_inj run]; exact h1
+  cases window with
+  | matched update => exact (kept update :)
+  | shrunk_nonzero update => exact (kept update :)
+  | shrunk_zero update _ _ _ zwp =>
+    obtain ⟨_, again, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM _
+    rw [again] at zwp
+    rw [← ok_inj zwp, fields]
+    exact (kept update :)
 
 /-! ## The two properties kept -/
 

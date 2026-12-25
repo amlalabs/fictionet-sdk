@@ -113,6 +113,9 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
                     { c2.incarnation.agreed with ecn := .On } else c2.incarnation.agreed
                 send := { c2.incarnation.send with
                   window := wnd, wl1 := c2.incarnation.recv.irs, max_window := wnd,
+                  taken := wnd,
+                  edge := if c2.incarnation.send.iss < c2.incarnation.send.max then
+                    core.num.U64.saturating_add c2.incarnation.send.una wnd else c2.incarnation.send.edge,
                   next := c2.incarnation.send.iss, wl2 := wl2 }
                 send_cold := { c2.incarnation.send_cold with
                   crossing := if c2.incarnation.send.iss < c2.incarnation.send.max then
@@ -162,7 +165,10 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
             { c2.incarnation.send with
               window := wnd
               wl1 := c2.incarnation.recv.irs
-              max_window := wnd }
+              max_window := wnd
+              taken := wnd
+              edge := if c2.incarnation.send.iss < c2.incarnation.send.max then
+                core.num.U64.saturating_add c2.incarnation.send.una wnd else c2.incarnation.send.edge }
           send_cold := { c2.incarnation.send_cold with
             crossing := if c2.incarnation.send.iss < c2.incarnation.send.max then
               .Awaited else .Settled
@@ -361,6 +367,51 @@ theorem arrive_syn_sent_crossing_facts {B E : Type}
     split <;> exact h2rs
 
 #print axioms arrive_syn_sent_crossing_facts
+
+/-- What the crossing `<SYN>` offers: its window is SND.WND, and once our SYN is out its right edge
+from SND.UNA is the highest one. -/
+theorem arrive_syn_sent_crossing_edge {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c after : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14)
+    (run : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
+      ok (.None, after)) :
+    after.incarnation.send.taken.val = seg.window.val ∧
+      after.incarnation.send.edge = if c.incarnation.send.iss < c.incarnation.send.max then
+        core.num.U64.saturating_add c.incarnation.send.una after.incarnation.send.taken
+        else c.incarnation.send.edge := by
+  obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, hwnd, -, hheard, hagree, -, harr⟩ :=
+    arrive_syn_sent_crossing_spec bR bM eR eM c mss ws sack_perm seg bytes shift v noAck noRst
+      synSet room positive hshift
+  rw [run] at harr
+  obtain rfl := (Prod.mk.inj (TcpLayerArrive.ok_inj harr)).2
+  obtain ⟨_, hh, -, -, -, -, -, -, h1snd, -⟩ :=
+    TcpLayerTopHandshakeConnSpecs.heard_spec bR bM eR eM { c with owes := true } c.now
+  rw [hheard] at hh
+  obtain rfl := TcpLayerArrive.ok_inj hh
+  obtain ⟨_, ha, -, -, -, -, -, -, -, -, -, -, -, -, -, h2snd, -⟩ :=
+    TcpLayerTopHandshakeConnOps.agree_spec bR bM eR eM
+      { c1 with
+        incarnation :=
+          { c1.incarnation with
+            last_ack_sent := nxt
+            recv := { c1.incarnation.recv with next := nxt, edge := nxt, irs := irs, urgent := nxt }
+            recv_cold := { c1.incarnation.recv_cold with consumed := nxt } } }
+      mss ws seg.stamps sack_perm shift hshift
+  rw [hagree] at ha
+  obtain rfl := TcpLayerArrive.ok_inj ha
+  have hsnd : c2.incarnation.send = c.incarnation.send := h2snd.trans h1snd
+  exact ⟨hwnd, by simp only [hsnd]⟩
+
+#print axioms arrive_syn_sent_crossing_edge
 
 /-- The first SYN,ACK can use the same fresh selection after the peer's SYN. -/
 theorem crossing_preserves_fresh_iss {B E : Type}

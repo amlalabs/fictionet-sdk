@@ -53,7 +53,6 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
-import TcpLayer.Lemmas.Timers.Plan.ZeroWindow.PlanZeroWindowProbe
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.RowReadsAfterEmitOfCore
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
@@ -779,7 +778,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
       rw [hrn, hirs]; exact hnext
     · exact TcpLayerTopRowsInvPlusSynEmit.bytesSent_snoc_sent_zero
         (List.eq_nil_of_length_eq_zero (by rw [C.hdlen, ht0]; rfl)) hbytes
-    · show row'.incarnation.send_cold.ts_bytes.val < _
+    · show row'.incarnation.send_cold.ts_bytes.val = 0
       rw [nt.2.2.2.1]; exact hts
     · show row'.incarnation.send_cold.ts_bytes_at.val ≤ row'.now.val
       rw [nt.2.2.2.2.1, show row'.now = row.now from hcore.now_eq]; exact hat

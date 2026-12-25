@@ -35,6 +35,7 @@ theorem IdleUntil.rests (idle : IdleUntil mem s wake) {t : Nat} (before : t < wa
   far := by have := seq.FAR_val; scalar_tac
   owed := .inl idle.owed
   putOff some_ := absurd idle.mask some_
+  timeouts some_ := absurd idle.mask some_
   rows i row slot _ := ⟨.inl (idle.rows i row slot).1, before.trans_le (idle.rows i row slot).2.2⟩
 
 /-- A step that owes no more and puts nothing off keeps the host idle, when each row is idle or has the debts
@@ -59,7 +60,7 @@ theorem IdleUntil.frame (idle : IdleUntil mem s wake) (length : next.owed_len = 
 theorem IdleUntil.of_gives_no_work (idle : IdleUntil mem s wake) (step : GivesNoWork mem s next) :
     IdleUntil mem next wake :=
   idle.frame step.length step.mask step.count fun i row slot => (step.rows i row slot).imp
-    (fun ⟨owes, empty, far⟩ => ⟨owes, empty, by have := seq.FAR_val; rw [far]; scalar_tac⟩)
+    (fun ⟨owes, empty, far, _⟩ => ⟨owes, empty, by have := seq.FAR_val; rw [far]; scalar_tac⟩)
     fun ⟨old, prior, owes, reset, same⟩ => ⟨old, prior, owes, reset, by rw [same]⟩
 
 /-- Rows that owe nothing owe no reset, in a host of the relation. -/

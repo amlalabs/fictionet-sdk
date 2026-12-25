@@ -161,7 +161,7 @@ theorem nonSyn_of_ctx
       · have ht0 : s'.built.plan.text.val = 0 := by omega
         have hsf : (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
           by_contra h; exact hocc (Or.inr h)
-        rcases hheld.2.2.2.2.2.2.2 (runsLaw laws) hiu hun hnm ht0 hsf with ⟨hsm, -⟩ | ⟨hka1, -⟩
+        rcases hheld.2.2.2.2.2.2 (runsLaw laws) hiu hun hnm ht0 hsf with ⟨hsm, -⟩ | ⟨hka1, -⟩
         · have := TcpEffect.una_le_emptySeqOf (hun.trans hnm)
           rw [hsm]; omega
         · omega
@@ -179,7 +179,7 @@ theorem nonSyn_of_ctx
     have hb0 : s'.built.plan.flags.val.testBit 0 = false := by rw [← C.hfin]; exact hF
     have ht0 : s'.built.plan.text.val = 0 := by rw [← C.hdlen, hnil]; rfl
     have hsf := syn_fin_zero_of_bits s'.built.plan.flags hb0 hb1
-    rcases hheld.2.2.2.2.2.2.2 (runsLaw laws) hiu hun hnm ht0 hsf with ⟨hsm, -⟩ | ⟨hka1, hka2⟩
+    rcases hheld.2.2.2.2.2.2 (runsLaw laws) hiu hun hnm ht0 hsf with ⟨hsm, -⟩ | ⟨hka1, hka2⟩
     · rw [C.hseq, hsm]
       exact (TcpLayerTopEmptySeq.emptySeq_eq_row hrm hft hmax_gt (hun.trans hnm)).symm
     · exfalso

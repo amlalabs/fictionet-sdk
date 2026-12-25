@@ -91,7 +91,7 @@ theorem retransmit_timeout_backoff {B E : Type}
        (row.send.max ≠ row.send.una ∧
         ∃ (c' : congestion.Congestion) (cb' : congestion.Cubic) (rtt' : fictionet_core.rtt.Tcp) (mask : U8)
         (cwr_owed' : Bool) (red_until' pls' ple' next' : U64) (resend' : conn.Resend) (retrans' : U64),
-        (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        (mask.val &&& conn.COLD_DEFERRED.val) = (if TcpEffect.rearms row then 0 else row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
         (mask.val &&& conn.COLD_IW.val) = (row.incarnation.cold_mask.val &&& conn.COLD_IW.val) ∧
         (RttProofs.tcp rtt').Bounded ∧
         rtt'.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
@@ -119,13 +119,13 @@ theorem retransmit_timeout_backoff {B E : Type}
               ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
                 fl.val = row.send.max.val - row.send.una.val ∧
                 congestion.timeout row.congestion fl row.send.max
-                  (row.send.una < row.send_cold.timer_resent_end) = ok cT ∧
+                  (TcpLayerRetransmitTimeout.unaResent row) = ok cT ∧
                 c' = { cT with recovery := .None } ∧ cb' = row.cc.cubic) ∧
             (row.settings.algorithm = .Cubic →
               ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
                 fl.val = row.send.max.val - row.send.una.val ∧
                 congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
-                  (row.send.una < row.send_cold.timer_resent_end) = ok (cT, cb') ∧
+                  (TcpLayerRetransmitTimeout.unaResent row) = ok (cT, cb') ∧
                 c' = { cT with recovery := .None }))) ∧
         (zwp = false →
           (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
@@ -134,13 +134,13 @@ theorem retransmit_timeout_backoff {B E : Type}
             ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
               fl.val = row.send.max.val - row.send.una.val ∧
               congestion.timeout row.congestion fl row.send.max
-                (row.send.una < row.send_cold.timer_resent_end) = ok c' ∧
+                (TcpLayerRetransmitTimeout.unaResent row) = ok c' ∧
               cb' = row.cc.cubic) ∧
           (row.settings.algorithm = .Cubic →
             ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
               fl.val = row.send.max.val - row.send.una.val ∧
               congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
-                (row.send.una < row.send_cold.timer_resent_end) = ok (c', cb'))) ∧
+                (TcpLayerRetransmitTimeout.unaResent row) = ok (c', cb'))) ∧
         (resend' = if (row.send.window = 0#u64) ∧ !syn ∧
             0 < row.send_buffer.len.val - (next'.val - row.send.una.val)
           then conn.Resend.First else conn.Resend.No) ∧
@@ -154,7 +154,7 @@ theorem retransmit_timeout_backoff {B E : Type}
           incarnation.karn := { rowR1.karn with active := false },
           incarnation.ecn := { rowR1.ecn with cwr_owed := cwr_owed', reduced_until := red_until', timer_hold := false },
           incarnation.send_cold := { rowR1.send_cold with
-            prev_loss_start := pls', prev_loss_end := ple',
+            rxt := row.send.una, prev_loss_start := pls', prev_loss_end := ple',
             sack_resent := 0#u64, ep_seg_budget := 0#u64,
             ep_seg_sent := 0#u64, sack_dups := 0#u8 },
           sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 },
@@ -308,22 +308,75 @@ theorem retransmit_timeout_backoff {B E : Type}
       fun g hz => by simp only [TcpLayerRetransmitTimeout.closedCut, hzw, hz, ↓reduceIte]
     have hcut0 : ∀ g, zwp = false → TcpLayerRetransmitTimeout.closedCut (clearLimitedTransmit (retransmitCancelled row)) g = g :=
       fun g hz => by simp only [TcpLayerRetransmitTimeout.closedCut, hzw, hz, Bool.false_eq_true, ↓reduceIte]
-    have hrearm_eq : row' = halfOpenArmed (TcpLayerRetransmitTimeout.rearmed
-        (clearLimitedTransmit (retransmitCancelled row)) x t un now rto) := by
+    -- The mark is taken off where the idle timer is armed again.
+    let mask' : U8 := if TcpEffect.rearms row then mask &&& ~~~conn.COLD_DEFERRED else mask
+    have hdef' : (mask'.val &&& conn.COLD_DEFERRED.val) =
+        (if TcpEffect.rearms row then 0 else row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+      show ((if TcpEffect.rearms row then mask &&& ~~~conn.COLD_DEFERRED else mask).val &&& _) = _
+      split
+      · exact TcpEffect.cold_clear mask
+      · exact hdef.trans hdefR1
+    have hiw' : (mask'.val &&& conn.COLD_IW.val) = (row.incarnation.cold_mask.val &&& conn.COLD_IW.val) := by
+      refine Eq.trans ?_ (hiw.trans hiwR1)
+      show ((if TcpEffect.rearms row then mask &&& ~~~conn.COLD_DEFERRED else mask).val &&& _) = _
+      split
+      · exact TcpEffect.cold_clear_and mask _ (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq]; decide)
+      · rfl
+    have hrearm_eq : row' = halfOpenArmed { TcpLayerRetransmitTimeout.rearmed
+        (clearLimitedTransmit (retransmitCancelled row)) x t un now rto with incarnation.cold_mask := mask' } := by
+      have same : (TcpEffect.halfOpenPassive (TcpLayerRetransmitTimeout.rearmed
+          (clearLimitedTransmit (retransmitCancelled row)) x t un now rto) &&
+          TcpLayerIdleOn.idleOn (TcpLayerRetransmitTimeout.rearmed
+          (clearLimitedTransmit (retransmitCancelled row)) x t un now rto)) = TcpEffect.rearms row := by
+        subst hx; rfl
+      have xmask : x.incarnation.cold_mask = mask := by subst hx; rfl
+      have here : ∀ m : U8, (TcpEffect.halfOpenPassive { TcpLayerRetransmitTimeout.rearmed
+          (clearLimitedTransmit (retransmitCancelled row)) x t un now rto with incarnation.cold_mask := m } &&
+          TcpLayerIdleOn.idleOn { TcpLayerRetransmitTimeout.rearmed
+          (clearLimitedTransmit (retransmitCancelled row)) x t un now rto with incarnation.cold_mask := m }) =
+          TcpEffect.rearms row := fun _ => same
       unfold halfOpenArmed
+      rw [here]
       cases rearm with
-      | keep stays => simp [stays]
+      | keep stays =>
+        rw [same] at stays
+        simp only [mask', stays, Bool.false_eq_true, ↓reduceIte, ← xmask]
+        rfl
       | arm resumes arm =>
+        rw [same] at resumes
         rw [TcpEffect.arm_idle_eq] at arm
         obtain rfl := Library.ok_inj arm
-        simp [resumes]
+        simp only [mask', resumes, ↓reduceIte, ← xmask]
+        rfl
     have hrearm_rtt : row'.rtt = t := by
       rw [hrearm_eq]; unfold halfOpenArmed; split_ifs <;> rfl
     have hrearm_sound : ColdMaskSound (TcpLayerRetransmitTimeout.rearmed
         (clearLimitedTransmit (retransmitCancelled row)) x t un now rto) → ColdMaskSound row' := by
       intro hs
+      have hs' : ColdMaskSound { TcpLayerRetransmitTimeout.rearmed
+          (clearLimitedTransmit (retransmitCancelled row)) x t un now rto with incarnation.cold_mask := mask' } := by
+        have xmask : x.incarnation.cold_mask = mask := by subst hx; rfl
+        have tx : (mask'.val &&& conn.COLD_TX.val) = (x.incarnation.cold_mask.val &&& conn.COLD_TX.val) := by
+          rw [xmask]
+          show ((if TcpEffect.rearms row then mask &&& ~~~conn.COLD_DEFERRED else mask).val &&& _) = _
+          split
+          · exact TcpEffect.cold_clear_and mask _ (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq]; decide)
+          · rfl
+        have rx : (mask'.val &&& conn.COLD_RX.val) = (x.incarnation.cold_mask.val &&& conn.COLD_RX.val) := by
+          rw [xmask]
+          show ((if TcpEffect.rearms row then mask &&& ~~~conn.COLD_DEFERRED else mask).val &&& _) = _
+          split
+          · exact TcpEffect.cold_clear_and mask _ (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_RX_eq]; decide)
+          · rfl
+        refine ⟨fun h => ?_, fun h => ?_⟩
+        · change (mask'.val &&& conn.COLD_TX.val) ≠ 0
+          rw [tx]
+          exact hs.1 h
+        · change (mask'.val &&& conn.COLD_RX.val) ≠ 0
+          rw [rx]
+          exact hs.2 h
       rw [hrearm_eq]; unfold halfOpenArmed
-      split_ifs <;> exact hs
+      split_ifs <;> exact hs'
     -- The congestion cut.
     cases cut with
     | @probe recover probing below =>
@@ -336,9 +389,9 @@ theorem retransmit_timeout_backoff {B E : Type}
       refine ⟨Or.inr ⟨outstanding,
         { row.incarnation.congestion with
           duplicate_acks := 0#u64, recovery := congestion.Recovery.None, recover := recover },
-        row.incarnation.cc.cubic, t, mask, row.incarnation.ecn.cwr_owed, row.incarnation.ecn.reduced_until, st, en, next', resend',
+        row.incarnation.cc.cubic, t, mask', row.incarnation.ecn.cwr_owed, row.incarnation.ecn.reduced_until, st, en, next', resend',
         core.num.U64.saturating_add now rto,
-        hdef.trans hdefR1, hiw.trans hiwR1, hbd, hv, hlo, hhi, hss, rfl, hretrans, hprev,
+        hdef', hiw', hbd, hv, hlo, hhi, hss, rfl, hretrans, hprev,
         fun _ => ⟨fun _ => ⟨rfl, by simp [hrv], rfl, rfl, rfl⟩,
           fun hb' => absurd (hb.symm.trans hb') Bool.false_ne_true⟩,
         fun hz' => absurd (hz.symm.trans hz') (by decide), rfl, ?_, ?_⟩, (by rw [hrearm_rtt]; exact estimate)⟩
@@ -360,9 +413,9 @@ theorem retransmit_timeout_backoff {B E : Type}
         exact absurd probing (by decide)
       refine ⟨Or.inr ⟨outstanding,
         TcpLayerRetransmitTimeout.closedCut (clearLimitedTransmit (retransmitCancelled row)) cg0,
-        row.incarnation.cc.cubic, t, mask, TcpLayerRetransmitTimeout.cwrOwed (clearLimitedTransmit (retransmitCancelled row)),
+        row.incarnation.cc.cubic, t, mask', TcpLayerRetransmitTimeout.cwrOwed (clearLimitedTransmit (retransmitCancelled row)),
         row.send.max, st, en, next', resend', core.num.U64.saturating_add now rto,
-        hdef.trans hdefR1, hiw.trans hiwR1, hbd, hv, hlo, hhi, hss, rfl, hretrans, hprev,
+        hdef', hiw', hbd, hv, hlo, hhi, hss, rfl, hretrans, hprev,
         fun hz => ⟨fun hb => absurd ⟨hz, hb⟩ hnotProbe,
           fun _ => ⟨fun he => ⟨hcwrOn he, rfl⟩, fun he => ⟨hcwrOff he, rfl⟩,
             fun _ => ⟨fl, cg0, flight, hfv, timeout, hcut1 cg0 hz, rfl⟩,
@@ -389,9 +442,9 @@ theorem retransmit_timeout_backoff {B E : Type}
         exact absurd probing (by decide)
       refine ⟨Or.inr ⟨outstanding,
         TcpLayerRetransmitTimeout.closedCut (clearLimitedTransmit (retransmitCancelled row)) cg0,
-        cb, t, mask, TcpLayerRetransmitTimeout.cwrOwed (clearLimitedTransmit (retransmitCancelled row)),
+        cb, t, mask', TcpLayerRetransmitTimeout.cwrOwed (clearLimitedTransmit (retransmitCancelled row)),
         row.send.max, st, en, next', resend', core.num.U64.saturating_add now rto,
-        hdef.trans hdefR1, hiw.trans hiwR1, hbd, hv, hlo, hhi, hss, rfl, hretrans, hprev,
+        hdef', hiw', hbd, hv, hlo, hhi, hss, rfl, hretrans, hprev,
         fun hz => ⟨fun hb => absurd ⟨hz, hb⟩ hnotProbe,
           fun _ => ⟨fun he => ⟨hcwrOn he, rfl⟩, fun he => ⟨hcwrOff he, rfl⟩,
             fun ha => (nomatch algorithm.symm.trans ha),

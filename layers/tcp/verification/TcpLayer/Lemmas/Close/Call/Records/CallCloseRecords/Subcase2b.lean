@@ -337,7 +337,7 @@ theorem call_close_early_subcase2b
     exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (by rwa [htx_eq] at htx))),
       (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
   have hwf_r1 : SlotWf laws config deviceMtu cs' (l ++ es) nm.row r1 := by
-    refine { recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_, early_rows := ?_, sacked_rows := ?_, sack_board := ?_, early_runs := ?_, ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_, keep_alive_intvl_ms_ok := ?_, keep_alive_probes_ok := ?_, idle_off_iff := ?_, closed := ?_, listener := ?_, connected := ?_, flight := (by rw [hr1_eq']; exact FlightSlotWf.of_cleared _ _ _ _ _ _), initial_none := (by rw [hr1_eq']; exact hwfI.initial_none) }
+    refine { recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_, early_rows := ?_, sacked_rows := ?_, sack_board := ?_, early_runs := ?_, ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_, keep_alive_intvl_ms_ok := ?_, keep_alive_probes_ok := ?_, idle_off_iff := ?_, closed := ?_, listener := ?_, connected := ?_, flight := (by rw [hr1_eq']; exact FlightSlotWf.of_cleared _ _ _ _ _ _), initial_none := (by rw [hr1_eq']; exact hwfI.initial_none), listener_empty := (fun h => by rw [hst1] at h; cases h) }
     · rw [hr1_eq']; exact hwfI.recv_ring
     · rw [hr1_eq']; rcases hearly with hst | hst
       · rw [hst]; exact hwfI.send_ring
@@ -616,15 +616,12 @@ theorem call_close_early_subcase2b
         · simp [names] at h0; rw [h0]; exact hm.in_names
       by_cases hself : n = nmId ∧ c = inc2
       · obtain ⟨rfl, rfl⟩ := hself
-        refine ⟨hend2, ⟨net, hnet,
-          by rw [hinc2_proto]; exact owedReplies_snoc_closed _ _ t .userClose,
-          by rw [hinc2_proto]; exact pendingAbort_snoc_closed _ _ t .userClose,
-          fun _ => hend2, (by exact_flag hno2),
-          fun _ => Or.inr hend2, fun _ => hend2,
-          fun _ _ _ _ _ => Or.inr (Or.inr hend2),
-          fun _ _ _ _ _ _ _ => Or.inr hend2⟩, fun hrec' =>
+        refine TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended hend2 hnet
+          (by rw [hinc2_proto]; exact owedReplies_snoc_closed _ _ t .userClose)
+          (by rw [hinc2_proto]; exact pendingAbort_snoc_closed _ _ t .userClose)
+          ((by exact_flag hno2)) (fun hrec' =>
           closed_inc_ack_of_recoverable hR2' (hreop' nmId hn) (hls' nmId hn)
-            (hall_syns' nmId hn inc2 hc') (by rw [hlat', ht_eq]; exact hhost_le') hrec' hn hc' hend2⟩
+            (hall_syns' nmId hn inc2 hc') (by rw [hlat', ht_eq]; exact hhost_le') hrec' hn hc' hend2)
       · have hc0 : c ∈ cs n := by
           by_cases hnn : n = nmId
           · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hc'
@@ -698,6 +695,8 @@ theorem call_close_early_subcase2b
           hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3 hfree
         text_kept := fun j r' c hact =>
           hdue.text_kept j r' c (hactBack j r' c hact).2
+        resend_kept := fun j r' c hact =>
+          (hdue.resend_kept j r' c (hactBack j r' c hact).2).mono hle
         ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
           obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed j r' c idx rx (hactBack j r' c hact).2 hrx hna hno
           refine ⟨h1, h2, h3, ?_⟩
@@ -762,10 +761,10 @@ theorem call_close_early_subcase2b
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
           rcases member with rfl | rfl
           all_goals (intro equal; cases equal; rfl)
-        open_first := by
+        opened := by
           rw [hhost_eq]
-          apply hrel.open_first.append
-          apply NoActiveOpen.taggedList
+          apply hrel.opened.append
+          refine NoOpenOrTimer.taggedList ?_
           intro tag member _ _ _ _
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
           rcases member with rfl | rfl

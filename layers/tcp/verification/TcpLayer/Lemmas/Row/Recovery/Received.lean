@@ -661,12 +661,14 @@ structure TailKeep {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop where
   agreed : row'.agreed = row.agreed
   lastSend : row'.incarnation.last_send = row.incarnation.last_send
   hold : row'.ecn.timer_hold = row.ecn.timer_hold
+  holdEnd : row'.ecn.hold_end = row.ecn.hold_end
 
 theorem TailKeep.trans {Bf Rn : Type} {a b c : conn.Conn Bf Rn} (h1 : TailKeep a b)
     (h2 : TailKeep b c) : TailKeep a c :=
   ⟨h2.send.trans h1.send, h2.cong.trans h1.cong, h2.cold.trans h1.cold,
     h2.retrans.trans h1.retrans, h2.karn.trans h1.karn, h2.rtt.trans h1.rtt,
-    h2.agreed.trans h1.agreed, h2.lastSend.trans h1.lastSend, h2.hold.trans h1.hold⟩
+    h2.agreed.trans h1.agreed, h2.lastSend.trans h1.lastSend, h2.hold.trans h1.hold,
+    h2.holdEnd.trans h1.holdEnd⟩
 
 #print axioms lastSendLe_of
 #print axioms lastSendLe_of_same

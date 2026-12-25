@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -135,7 +136,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
     ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+      (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem s s' at_ ∧
       ∃ cs',
@@ -443,6 +444,10 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
                   (hrec0.deferred_origin hft).syn_prefix_sync)
               ((hrec0.deferred_origin hft).idle_probe_far.of_send (fun _ => hft) g_send
                 (by rw [g_ret]) (by rw [g_ret]))
+            timer_start := .of_idle (Nat.le_of_eq (by rw [g_send, huna_max])) (by rw [g_ret]; exact noHandoff)
+            hold_start := hrec0.hold_start.release hinc'_ag hinc'_ent (by simp)
+              (fun f => ⟨hft, fun t => f.2 (g_st.trans t)⟩) g_ecn_hold
+              (by rw [g_ret]; exact fun put => nomatch noHandoff.symm.trans put)
             una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed g_tret
             fast_gate := TcpLayerTopRowRecovery.FastGate.of_idle_row hrec0.fast_gate
               (fun hf => g_st ▸ hf) (by rw [g_st]) (by rw [g_send]) (by rw [g_send])
@@ -532,7 +537,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
               urgent_clear := by rw [g_rc]; exact sf0.urgent_clear
               no_kept_fin := by rw [g_recv, g_rc]; exact sf0.no_kept_fin
               no_owed := by rw [hinc'_ag, hinc'_proto]; exact sf0.no_owed
-              ts_bytes_small := by rw [g_sc]; exact sf0.ts_bytes_small
+              ts_bytes_zero := by rw [g_sc]; exact sf0.ts_bytes_zero
               ts_bytes_at_le := by rw [g_sc, g_now]; exact le_trans sf0.ts_bytes_at_le hnow_le
               prev_loss_zero := by rw [g_sc]; exact sf0.prev_loss_zero
               ece_clear := by rw [g_ecn_ece]; exact sf0.ece_clear

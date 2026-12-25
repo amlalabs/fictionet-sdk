@@ -2,6 +2,7 @@ import RfcFormTcpCalls.PathAndReceive
 import TcpProtoSpec.Progress
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Step.ArriveNonProcessStepRelOfCursor.Due
 import TcpLayer.Inv.TopInv.SynAckHeldReads
+import TcpLayer.Lemmas.Timers.RowTimers
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -160,8 +161,6 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (hretrans : row'.retrans = row.retrans)
     (hut_ms : row'.user_timeout_ms = row.user_timeout_ms)
     (hka_ms : row'.keep_alive_ms = row.keep_alive_ms)
-    (hut_at : row'.user_timeout_at = row.user_timeout_at)
-    (hka_at : row'.keep_alive_at = row.keep_alive_at)
     (hka_owed : row'.keep_alive_owed = row.keep_alive_owed)
     (hidle : row'.idle = row.idle)
     (hprobes : row'.probes_unanswered = row.probes_unanswered)
@@ -172,7 +171,8 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (hopened : row'.opened = row.opened)
     (hcong : row'.congestion = row.congestion)
     (hkarn : row'.karn = row.karn)
-    (htimers : row'.timers = row.timers)
+    (htimers : { row'.timers with idle := row.timers.idle, wake := row.timers.wake } = row.timers)
+    (idleTimers : TcpLayerRowTimers.RowTimers row')
     (hreset : row'.reset = row.reset)
     (htw_at_far : row'.tw_at_far = row.tw_at_far)
     (hreopen : row'.reopen = row.reopen)
@@ -192,6 +192,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (hecn_cwr : row'.ecn.cwr_owed = row.ecn.cwr_owed)
     (hecn_red : row'.ecn.reduced_until = row.ecn.reduced_until)
     (hecn_hold : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (hecn_end : row'.ecn.hold_end = row.ecn.hold_end := by first | rfl | assumption)
     (hchal : row'.challenge.count.val ≤ row'.settings.challenge_limit.val)
     (hnow' : row'.now.val ≤ s'.clock.val)
     (hnow_ge : row.now.val ≤ row'.now.val)
@@ -245,6 +246,10 @@ theorem arrive_nonProcess_step_rel_of_cursor
       RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) ∧ NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) ∧
       DueInv deviceMtu mem laws s' cs' (l ++ [ev]) := by
   intro r t nm ev
+  have hret : row'.timers.retransmit = row.timers.retransmit := by simpa using congrArg conn.Timers.retransmit htimers
+  have hackAt : row'.timers.ack = row.timers.ack := by simpa using congrArg conn.Timers.ack htimers
+  have hper : row'.timers.persist = row.timers.persist := by simpa using congrArg conn.Timers.persist htimers
+  have htw : row'.timers.time_wait = row.timers.time_wait := by simpa using congrArg conn.Timers.time_wait htimers
   have hs_next : row'.send.next = nx := by rw [hsend]
   have hs_una : row'.send.una = row.send.una := by rw [hsend]
   have hs_max : row'.send.max = row.send.max := by rw [hsend]
@@ -254,6 +259,8 @@ theorem arrive_nonProcess_step_rel_of_cursor
   have hs_wl1 : row'.send.wl1 = row.send.wl1 := by rw [hsend]
   have hs_wl2 : row'.send.wl2 = row.send.wl2 := by rw [hsend]
   have hs_max_window : row'.send.max_window = row.send.max_window := by rw [hsend]
+  have hs_taken : row'.send.taken = row.send.taken := by rw [hsend]
+  have hs_edge : row'.send.edge = row.send.edge := by rw [hsend]
   have hsend0 : nx = row.send.next → row'.send = row.send := fun same => by rw [hsend, same]
   have hsendEnd : sendEnd row' = sendEnd row := by
     unfold sendEnd textStart; rw [hs_una, hs_iss, hs_fin, hsendBuf]
@@ -447,8 +454,8 @@ theorem arrive_nonProcess_step_rel_of_cursor
         rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
         · subst hi_eq; subst hr_eq
           exact (hclk.row_ecn_hold_clock i row hslot).of_frame hstate
-            (fun h => hecn_hold.symm.trans h) (congrArg conn.Timers.retransmit htimers)
-            (by rw [hs'_clk]; omega)
+            (fun h => hecn_hold.symm.trans h) hret
+            (by rw [hs'_clk]; omega) (fun _ => hecn_end) hnow_ge
         · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega)
       case row_fresh_isn =>
         intro i r0 hs'
@@ -464,7 +471,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
   -- 4. `HostQueueInv`:
   have hq' : HostQueueInv mem laws s' (l ++ [ev]) :=
     hostQueueInv_snoc_received_slot hq_inv hslot hs'_owed hs'_start hs'_len hs'_rep hs'_adv hs'_dm
-      hs'_da hs'_cnt hs'_other hs'_at hstate hgen hreset hreports hretrans htimers htw_at_far hdef'
+      hs'_da hs'_cnt hs'_other hs'_at hstate hgen hreset hreports hretrans htw htw_at_far hdef'
   -- 5. `RowMatchesInc` for `row'` and unchanged other rows:
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 := by
@@ -532,12 +539,13 @@ theorem arrive_nonProcess_step_rel_of_cursor
           | exact absurd (by decide) hp
           | exact hnow_ge
           | simp only [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer, hstate, hends,
-              hbound, hlport, hs_una, hs_max, hs_iss, hs_fin, hs_window, hs_wl1, hs_wl2, hs_max_window, hrecv_f, hsendBuf, hrecvBuf, hearly, hsettings, hrc_urg, hrc_cons,
+              hbound, hlport, hs_una, hs_max, hs_iss, hs_fin, hs_window, hs_wl1, hs_wl2, hs_max_window, hs_taken,
+              hs_edge, hrecv_f, hsendBuf, hrecvBuf, hearly, hsettings, hrc_urg, hrc_cons,
               hrc_fin, hrc_ts, hrc_last, hscold, hagreed,
               hnagle, hretrans, hut_ms, hka_ms, htos, hhop, hopened, hreopen, hcong, hcc, hkarn,
-              htimers, hrtt, hidle, hprobes, horphaned, hended, hprobe_ans, hlast_heard, hka_from, hka_owed, hlast_ka,
+              hret, hackAt, hrtt, hidle, hprobes, horphaned, hended, hprobe_ans, hlast_heard, hka_from, hka_owed, hlast_ka,
               hout_since, hoffer_ts, hecn_en, hhas_rxw, hlast_rxw, hresend, and_self])
-      ⟨hecn_cwr, hecn_red, hecn_hold⟩ hts_sync' hece_sync' hinv_sync'
+      ⟨hecn_cwr, hecn_red, hecn_hold, hecn_end⟩ hts_sync' hece_sync' hinv_sync'
   have hnames_eq : ∀ n, n ∈ names (toHostLog (l ++ [ev])) ↔ n ∈ names (toHostLog l) := by
     intro n
     rw [toHostLog_append, names_append, List.mem_append]
@@ -597,7 +605,8 @@ theorem arrive_nonProcess_step_rel_of_cursor
         fun hcl => absurd (hstate ▸ hcl) hne_cl,
         fun hlis => absurd (hstate ▸ hlis) hnot_lis,
         fun _ => ?_, by rw [hflight, hs_iss, hs_una, hs_max, hsendBuf]; exact hwf0.flight,
-        hwf0.initial_none.of_frame hs_iss (by rw [hscold]) (by rw [hs_max])⟩
+        hwf0.initial_none.of_frame hs_iss (by rw [hscold]) (by rw [hs_max]),
+        fun h => absurd (hstate ▸ h) hnot_lis⟩
       have hfw := hwf0.connected hft
       have clocks := (hRows.connected hslot hft)
       have receiveBounds := (hRows.connected hslot hft)
@@ -661,14 +670,15 @@ theorem arrive_nonProcess_step_rel_of_cursor
     · intro i r0 inc0 hact_i hrt_ne
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0
-        rw [htimers] at hrt_ne ⊢; rw [hrtt]
+        rw [hret] at hrt_ne ⊢
         obtain ⟨ta, hta1, hta2⟩ := hNB.rto_floor at_ row inc hact0_at hrt_ne
-        exact ⟨ta, Nat.le_trans hta1 hnow_ge, hta2⟩
+        exact ⟨ta, Nat.le_trans hta1 hnow_ge, (min_le_min_right _ (Nat.add_le_add_left (rtoFloorOf_mono
+          (fun on => hecn_hold.trans on) (by rw [hrtt])) _)).trans hta2⟩
       · exact hNB.rto_floor i r0 inc0 hact0 hrt_ne
     · intro i r0 inc0 hact_i hper_ne
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0
-        rw [htimers] at hper_ne ⊢
+        rw [hper] at hper_ne ⊢
         obtain ⟨ta, hta1, hta2⟩ := hNB.persist_floor at_ row inc hact0_at hper_ne
         exact ⟨ta, Nat.le_trans hta1 hnow_ge, hta2⟩
       · exact hNB.persist_floor i r0 inc0 hact0 hper_ne
@@ -678,7 +688,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
       · subst i; subst r0; subst inc0
         have old := (hNB.persist_at_una at_ row inc hact0_at).clock_mono clock
         unfold PersistWake at old ⊢
-        rw [htimers, hs_next, hs_una, hagreed]
+        rw [hper, hs_next, hs_una, hagreed]
         rcases cursor with kept | rewound
         · rw [kept.1]; exact old
         · exact fun _ => Or.inl (rewound.1.trans rewound.2.1.symm)
@@ -690,56 +700,23 @@ theorem arrive_nonProcess_step_rel_of_cursor
     · intro i r0 hs' hne_tw
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0
-        rw [htimers, htw_at_far]
+        rw [htw, htw_at_far]
         exact hNB.time_wait_only at_ row hslot (by simpa only [ClosingTimerInactive, hstate, horphaned] using hne_tw)
       · exact hNB.time_wait_only i r0 hs hne_tw
     · intro i r0 hs' hut_ne
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0
-        rw [hut_ms, hstate, hsend, hka_ms, hprobes]
-        exact hNB.user_timeout_valid at_ row hslot (by rw [← hut_at]; exact hut_ne)
+        exact idleTimers.user_timeout_valid hut_ne
       · exact hNB.user_timeout_valid i r0 hs hut_ne
     · intro i r0 hs' hid_ne
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0
-        rw [htimers] at hid_ne ⊢
-        obtain ⟨hel, ta, hta1, hta2⟩ := hNB.idle_positive_and_eligible at_ row hslot hid_ne
-        refine ⟨?_, ta, Nat.le_trans hta1 hnow_ge, hta2⟩
-        unfold IdleEligibleOrUserTimeoutActive at hel ⊢
-        rw [hidle, hka_at, hka_ms, hka_owed, hstate, hsend, hut_at, hut_ms, hprobe_ans, hprobes]
-        exact hel
+        exact idleTimers.idle_positive_and_eligible hid_ne
       · exact hNB.idle_positive_and_eligible i r0 hs hid_ne
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0
-        obtain ⟨h1, h1b, h2, h3, h4⟩ := hNB.idle_deadlines_exact at_ row hslot
-        refine ⟨by rw [htimers, hka_at, hut_at]; exact h1,
-          fun hka => by rw [hka_owed]; exact h1b (hka_ms ▸ hka),
-          fun hoff => by rw [hka_at, hut_at, hka_owed]; exact h2 (hidle ▸ hoff),
-          fun hon => ?_,
-          KaOwedDue.frame h4 hka_owed (by rw [hsend]) (by rw [hsend]) hka_from hka_ms hlast_ka
-            (by rw [hrtt]) hnow_ge hprobes
-            (fun kept eligible => (kept (hstate ▸ eligible)).imp howes_mono (by rw [hdef']; exact id))⟩
-        obtain ⟨hka_eq, hut_eq⟩ := h3 (hidle ▸ hon)
-        refine ⟨?_, ?_⟩
-        · unfold keepAliveDeadline at hka_eq ⊢
-          rw [hka_at, hstate, hka_owed, hka_ms, hsend, hka_from, hprobes, hrtt, hlast_ka,
-            hsettings, hlast_heard]
-          exact hka_eq
-        · have hho_eq : TcpEffect.halfOpenPassive row' = TcpEffect.halfOpenPassive row := by
-            unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
-              TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
-              TcpLayerReturnsToListen.noFin
-            have hs_st : row'.incarnation.state = row.incarnation.state := hstate
-            have hs_op : row'.incarnation.opened = row.incarnation.opened := hopened
-            have hs_fn : row'.incarnation.send.fin = row.incarnation.send.fin := hs_fin
-            rw [hs_st, hs_op, hs_fn]
-          have hrt_eq : row'.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions :=
-            congrArg conn.RetransLimits.retransmissions hretrans
-          have htm_eq : row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit :=
-            congrArg conn.Timers.retransmit htimers
-          unfold userTimeoutDeadline at hut_eq ⊢
-          rw [hut_at, hstate, hprobe_ans, hut_ms, hsend, hout_since, hka_ms, hprobes, hlast_heard, hka_from, hrtt, hho_eq, hrt_eq, htm_eq]; exact hut_eq
+        exact idleTimers.idle_deadlines_exact
       · exact hNB.idle_deadlines_exact i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
@@ -747,7 +724,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
       · exact hNB.rtt_min_floor i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [htimers]; exact hNB.timers_wake_eq at_ row hslot
+      · subst i; subst r0; exact idleTimers.timers_wake_eq
       · exact hNB.timers_wake_eq i r0 hs
   -- 8. `DueInv`:
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ [ev]) :=
@@ -865,10 +842,10 @@ theorem arrive_nonProcess_step_rel_of_cursor
       exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
   have stepLogged : OnlyLogged (toHostLog [ev]) :=
     OnlyLogged.arrival (by rcases hact with a | a <;> simp [a])
-  have noActiveOpen : NoActiveOpen (toHostLog [ev]) :=
-    NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
+  have noActiveOpen : NoOpenOrTimer (toHostLog [ev]) :=
+    NoOpenOrTimer.conn (by intro _ _ _ _ equal; cases equal)
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,
     hrel.only_logged.appendCalls stepLogged,
-    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot', cs', fun _ => rfl, hR', hRows', hNB', hDue'⟩
+    hrel.opened.appendCalls noActiveOpen⟩, hat', hot', cs', fun _ => rfl, hR', hRows', hNB', hDue'⟩
 
 end TcpLayerTopDataArriveRfcCore

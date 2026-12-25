@@ -154,7 +154,7 @@ structure SynSentFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : 
   no_kept_fin  : ¬ (row.recv.next.val ≤ row.recv_cold.early_fin.val ∧
                    row.recv_cold.early_fin.val < row.recv.edge.val)
   no_owed      : owedReplies inc.agreed inc.proto = []
-  ts_bytes_small : row.send_cold.ts_bytes.val < 2 ^ 31
+  ts_bytes_zero : row.send_cold.ts_bytes.val = 0
   ts_bytes_at_le : row.send_cold.ts_bytes_at.val ≤ row.now.val
   prev_loss_zero : row.send_cold.prev_loss_end = 0#u64
   ece_clear      : row.ecn.ece_owed = false

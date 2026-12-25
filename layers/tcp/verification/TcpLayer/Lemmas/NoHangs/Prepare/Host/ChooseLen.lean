@@ -8,7 +8,7 @@ import TcpLayer.Effect.Tcp.MaybeClearDeferred
 
 `choose_len_silent_le`: with replies owed or rows deferred, `choose_len`
 steps the clock to `effAt now` (`nhSilent` reads that time already), clears
-marks set at another time (`clear_deferred_silent_eq`), and then takes the
+marks set at another time (`clear_deferred_silent_le`), and then takes the
 head reply, walks the rows coldly while the head is deferred
 (`choose_rows_cold_loop_silent_le`, run at the effective time itself), or
 walks them all (`choose_len_loop0_silent_le`); otherwise it walks the rows
@@ -103,9 +103,9 @@ theorem choose_len_silent_le (laws : TcpStorageLaws mem)
             intro hv
             have : (stepped s now).deferred_at = effNow s now := UScalar.eq_of_val_eq hv
             simp [this] at hne_at
-          obtain ⟨eq, cnt, clk, _, pre⟩ := clear_deferred_silent_eq laws s_st now n base.2.1 hfar_st
+          obtain ⟨le, cnt, clk, _, pre⟩ := clear_deferred_silent_le laws s_st now n base.2.1 hfar_st
             hne_v hwf_st hs2
-          exact ⟨(le_of_eq eq).trans base.1, cnt, clk.trans hclk_st, pre⟩
+          exact ⟨le.trans base.1, cnt, clk.trans hclk_st, pre⟩
         · obtain rfl := ok_inj hs2; exact base
       · obtain rfl := ok_inj hs2; exact base
     obtain ⟨hb2, hcnt2, hclk2, hwf2⟩ := hs2_props

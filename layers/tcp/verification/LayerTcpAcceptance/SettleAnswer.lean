@@ -83,7 +83,7 @@ theorem placeOpen_iff {hBase : List LayerEv} (rel : TcpTopRel mem laws config ke
   have every {nm : Nat} (named : nm ∈ names (toHostLog (project l))) :=
     Uniq.recordAt_every_reading ownReads reads
       (fun nm named => ⟨rows.reopen_no_syn_data nm named, rows.listen_start_clean nm named⟩)
-      rel.open_first (fun nm x logged t la b r op call opens => kept_activeOpen_local rel.kept logged call opens)
+      rel.opened.first (fun nm x logged t la b r op call opens => kept_activeOpen_local rel.kept logged call opens)
       (fun nm named c last => TcpLayerTopHandshakeIcmpNoMatch.canonical_last ownReads rows named last) named
   constructor
   · rintro ⟨nm, named, at_, holds⟩

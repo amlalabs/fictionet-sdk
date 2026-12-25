@@ -74,7 +74,7 @@ theorem synAck_ten {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR e
     (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (hs : SynSentSnd c inc)
     (hmax : c.send.max.val = c.send.iss.val + 1) (huna0 : c.send.una = c.send.iss)
-    (htsb : c.send_cold.ts_bytes.val < 2147483648)
+    (htsb : c.send_cold.ts_bytes.val = 0)
     (htsat : c.send_cold.ts_bytes_at.val ≤ c.now.val)
     (hprev : c.send_cold.prev_loss_end = 0#u64)
     (hece : c.ecn.ece_owed = false) (hhold : c.ecn.timer_hold = false)

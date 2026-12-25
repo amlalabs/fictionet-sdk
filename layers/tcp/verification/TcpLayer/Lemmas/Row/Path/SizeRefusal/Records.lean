@@ -292,6 +292,15 @@ theorem rowRecords_of_size_cut {Bf Rn : Type}
           · rw [hd2] at ho
             rw [hs2]
             exact o0.syn_prefix_sync _ (List.prefix_refl _) o ho
+    case timer_start =>
+      exact hrec0.timer_start.of_append hag' hent' (by simp [e, List.takeWhile, Entry.isReaction, Entry.isRtt])
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+    case hold_start =>
+      exact (hrec0.hold_start.log_append hag' hent' (by simp [e]) (by simp [e, Entry.ecnHoldExpiry?])
+          (by simp [e, List.takeWhile, Entry.isReaction, Entry.isRtt])).of_same (by rw [ha_shape]; exact id)
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          ⟨by rw [ha_shape], by rw [ha_shape]⟩ (by rw [ha_shape])
     case una_since_far =>
       exact TcpLayerTopRowRecovery.UnaSinceFar.of_same hrec0.una_since_far
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
@@ -420,7 +429,7 @@ theorem rowRecords_of_size_cut {Bf Rn : Type}
     case timer_resend_cursor =>
       exact TcpLayerTopRowReads.timeoutResendCursor_of_kept hrd0.timer_resend_cursor
         (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
     case ecn_may_mark =>
       exact TcpLayerTopRowReads.ecnMayMark_of_mono hrd0.ecn_may_mark (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]; exact id) (fun hm => by
         rw [hproto']

@@ -81,7 +81,7 @@ def synReceivedRow (agreed : conn.Conn B E) (a : conn.Agreed) (window : U64) : c
         agreed := a,
         send :=
           { agreed.incarnation.send with
-            window, wl1 := agreed.incarnation.recv.irs, max_window := window } } }
+            window, wl1 := agreed.incarnation.recv.irs, max_window := window, taken := window } } }
 
 /-- What a run of `accept_syn_with_mtu` answered: the one outcome, with the calls it made. -/
 inductive AcceptSynMtuRun (self : conn.Conn B E) (mss : Option U16) (window_scale : Option U8)

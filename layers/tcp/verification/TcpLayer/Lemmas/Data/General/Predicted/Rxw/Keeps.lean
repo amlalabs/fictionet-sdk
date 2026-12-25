@@ -10,12 +10,14 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
+import TcpLayer.Lemmas.Arrive.UnaStepReceiveStorage
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Arrive.SampleFromAck
 import TcpLayer.Effect.Arrive.SampleKarn
+import TcpLayer.Effect.Arrive.AdvanceUnaInner
 
 /-! # What `advance_una` keeps (`TcpLayerTopDataGeneralPredictedRxwKeeps`)
 
@@ -217,33 +219,15 @@ theorem advance_una_inner_full_keeps (x d : conn.Conn B E) (ack : U64) (stamps :
       · exact (recovery_ack_keeps iR iM eR eM _ _ _ _ hx1).trans r
       · obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
         rw [← ok_inj hx1]; exact r
+  simp only [TcpEffect.allAckedDue_eq, TcpEffect.inFlightDue_eq, bind_ok, uncurry_apply_pair] at h
   split at h
-  · split at h
-    · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-      have r := set_retransmit_keeps iR iM eR eM _ _ _ hx2
-      rw [← ok_inj h]; exact r.trans h1
-    · split at h
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-          have r := set_retransmit_keeps iR iM eR eM _ _ _ hx2
-          rw [← ok_inj h]; exact r.trans h1
-        · rw [← ok_inj h]; exact h1
-      · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-        have r := set_retransmit_keeps iR iM eR eM _ _ _ hx2
-        rw [← ok_inj h]; exact r.trans h1
+  · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
+    have r := set_retransmit_keeps iR iM eR eM _ _ _ hx2
+    rw [← ok_inj h]; exact r.trans h1
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
     have h2 : Keeps x2 x := by
-      split at hx2
-      · exact (set_retransmit_keeps iR iM eR eM _ _ _ hx2).trans h1
-      · split at hx2
-        · split at hx2
-          · exact (set_retransmit_keeps iR iM eR eM _ _ _ hx2).trans h1
-          · split at hx2
-            · exact (set_retransmit_keeps iR iM eR eM _ _ _ hx2).trans h1
-            · rw [← ok_inj hx2]; exact h1
-        · exact (set_retransmit_keeps iR iM eR eM _ _ _ hx2).trans h1
+      exact (set_retransmit_keeps iR iM eR eM _ _ _ hx2).trans h1
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h <;> (rw [← ok_inj h]; exact h2)
 
@@ -254,6 +238,24 @@ theorem advance_una_inner_keeps (x d : conn.Conn B E) (ack : U64) (stamps : Opti
   obtain ⟨window, fin, idle, state, recv, agreed, maximum, _, _⟩ :=
     advance_una_inner_full_keeps iR iM eR eM x d ack stamps ece h
   exact ⟨window, fin, idle, state, recv, agreed, maximum⟩
+
+/-- An ACK that leaves data in flight ends the count of retransmissions. -/
+theorem advance_una_inner_answered {x d : conn.Conn B E} {ack : U64} {stamps : Option (U32 × U32)}
+    {ece : Bool} (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece = ok d) :
+    d.send.una < d.send.max → d.retrans.retransmissions = 0#u8 := by
+  rw [show d.send.una = ack from (TcpLayerArrive.advance_una_inner_frame iR iM eR eM x d ack stamps ece h).2.2]
+  intro below
+  cases (TcpEffect.advance_una_inner_effect iR iM eR eM x ack stamps ece d).mp h with
+  | all_acked _ _ _ _ _ _ _ _ reached timer =>
+    obtain ⟨set⟩ := timer
+    rw [conn.Conn.set_retransmit_eq] at set
+    obtain rfl := ok_inj set
+    exact absurd below (Nat.not_lt_of_le reached)
+  | in_flight _ _ _ _ _ _ _ _ _ _ timer idle =>
+    obtain ⟨set⟩ := timer
+    rw [conn.Conn.set_retransmit_eq] at set
+    obtain rfl := ok_inj set
+    cases idle <;> rfl
 
 theorem advance_una_keeps (x d : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32))
     (h : arrive.Conn.advance_una iR iM eR eM x ack stamps = ok d) :

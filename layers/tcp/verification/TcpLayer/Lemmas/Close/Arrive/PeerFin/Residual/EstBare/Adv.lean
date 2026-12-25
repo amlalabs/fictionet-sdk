@@ -324,7 +324,8 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       hirs', hedge', hunack_le, hack_arm, htw_kao', hon_pr, hpa_eq⟩ :=
     TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_timers hRows hNB hslot hcs_nm hmatch0 env (Or.inl hest)
       hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks hgo hrun
-      htaken (fun h => by rw [hest] at h; cases h) hclk
+      htaken (fun h => by rw [hest] at h; cases h)
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk
   obtain ⟨-, -, -, -, -, g_iss, g_max, g_uge, g_un, g_nm, -, -, -, -, -, -, -, g_agr, g_ends,
       g_has, g_lastw, g_set⟩ :=
     peerFin_slot_rows hRows hslot hopen env hgo htk had_eq hch_eq hsum_eq hlen_eq
@@ -664,7 +665,7 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
   obtain ⟨hurgOk, hurgNew, -, -⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent
     (bts := bts) hRows hslot hmatch0 env (Or.inl hest) hfresh hnoKept hseg hrst hsyn hack hfin hverd
     hbytes hchecks hgo hrun htaken (arv.ce && ecnOn c) [] samp
-  have hmatch' := peerFin_rowMatchesInc_arm (hbare := TcpLayerGoReply.emptyOutside_fin hfin)
+  have hmatch' := peerFin_rowMatchesInc_arm (shiftOff := hrec.2.1.shift_off) (hbare := TcpLayerGoReply.emptyOutside_fin hfin)
       (hsc := by
       -- `stream_closed`: the pinned reaction, with or without the SACK entry
       dsimp only
@@ -717,7 +718,7 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     (fun _ => ⟨(hntw_t hntw').2.2.2.1, (hntw_t hntw').2.2.2.2⟩) hut_v hidle_pos hidle_ex hwake_eq
     hftw hkam_wf hutm_wf hidle_iff hrlo hrhi hkaf hus hos hlh hps hmatch'
     (peerFin_ecn_hold_clock hRows hslot hopen env hgo htk
-      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk hnow_le hnow' hrhi
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk hnow_le hnow' hrhi hrlo
       (fun _ => by
         obtain ⟨ack0, hlift0, hlo0, hhi0⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
         have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
@@ -726,6 +727,14 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
           (by rw [hrecv2]; exact env.next_lim) (by rw [← htk.reopen]; exact hftw)
         rw [htail]
         exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
+      (fun _ => by
+        obtain ⟨ack0, hlift0, hlo0, hhi0⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
+        have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
+            (hRows.cold_mask_sound _ _ hslot) hlift0 hgo).recv_kept
+        have htail := peerFin_tail_ecn env hseg hrst hsyn hack hverd hchecks hgo hrun
+          (by rw [hrecv2]; exact env.next_lim) (by rw [← htk.reopen]; exact hftw)
+        rw [htail]
+        exact TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_hold_end c2 sg _)
       (fun hntw => (hntw_t hntw).1))
     (peerFin_retransmit_armed hRows hDue hslot hopen hcs_nm hmatch0 env hgo htk
       (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk hnow_le howes'

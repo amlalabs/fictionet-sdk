@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RtoFloor
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -128,6 +129,7 @@ theorem kept_join_timers_fw
     (hrfin : c.recv.fin = false)
     (hslice : KeptJoinTextFw laws c arv sg)
     (hfw2_um : c.state = .FinWait2 → c.send.una = c.send.max)
+    (holdClock : EcnHoldClock c s.clock)
     (hclk : s.clock.val ≤ s'.clock.val) :
     ColdMaskSound c' ∧ c'.owes = true ∧ c'.generation = c.generation ∧
     (c'.state = .Closing ∨ c'.state = .TimeWait) ∧
@@ -142,7 +144,7 @@ theorem kept_join_timers_fw
     (c'.timers.ack = c.timers.ack ∨ 0 < c'.recv.unacknowledged.val) ∧
     (c'.timers.retransmit ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧
-        min (t_arm + max 1000 c'.rtt.rto.val) seq.FAR.val ≤ c'.timers.retransmit.val) ∧
+        min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val) ∧
     (c'.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
     PersistWake s'.clock c' ∧
@@ -241,7 +243,7 @@ theorem kept_join_timers_fw
       hrto2, hpersF2, hpersW2, inactiveTimer, -, hwake2, hidleOff2,
       hrlo2, hrhi2, hus2, hos2, hps2, hftw2, hisu2⟩ :=
     peerFin_ack_stage_timers hRows hNB hslot hopen hcs_nm hmatch0 env hgo hfw2_um
-      (fun h0 => by rcases hfw with h | h <;> rw [h] at h0 <;> cases h0) hclk
+      (fun h0 => by rcases hfw with h | h <;> rw [h] at h0 <;> cases h0) holdClock hclk
   have hackfs : c2.generation = c.generation ∧ c2.nagle = c.nagle ∧ c2.opened = c.opened ∧
       c2.tos = c.tos ∧ c2.hop_limit = c.hop_limit := by
     have hfl' : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -263,7 +265,7 @@ theorem kept_join_timers_fw
     have hhop2 := inRangeFacts.hop_limit_kept
     exact ⟨hgen2, hn2, hop2, htos2, hhop2⟩
   -- `heard`, the Timestamps and ECN steps (`c5`).
-  obtain ⟨hc5shape, _, _, h5rt, -, h5tw, h5pers, h5wake, _, _, h5off, h5on, -⟩ :=
+  obtain ⟨hc5shape, _, h5ecn, h5rt, -, h5tw, h5pers, h5wake, _, _, h5off, h5on, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any
       (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b hc5a (fun h0 => hc5b (fun hc => h0 hA hc))
   have hidle5 : c5.idle = c.idle := by rw [hc5shape]; exact hidle2
@@ -439,12 +441,13 @@ theorem kept_join_timers_fw
       c'.hop_limit = beforeFin.hop_limit ∧
       c'.probe_answered = beforeFin.probe_answered ∧
       c'.generation = beforeFin.generation ∧
+      c'.ecn.timer_hold = beforeFin.ecn.timer_hold ∧
       c'.timers = tm := by
     rw [hc'eq, shape6]
     rcases hcase with ⟨-, e⟩ | ⟨-, _, _, e, -⟩ | ⟨_, e, -⟩ <;> rw [e] <;>
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨k_now0, k_idle0, k_kam0, k_utm0, k_kao0, k_kaf0, k_lh0, k_pr0, k_rtt0, k_retrans0, k_os0, k_reopen0, k_send0, k_agreed0, k_ad0, k_ch0, k_sum0, k_len0, k_nag0, k_op0, k_tos0, k_hop0, k_pa0, k_gen0,
-    k_tm⟩ := hk
+    k_hold0, k_tm⟩ := hk
   have k_now : c'.now = c5.now :=
     k_now0.trans ((congrArg (fun x : conn.Conn Bf Rn => x.now) bfShape).trans rfl)
   have k_idle : c'.idle = c5.idle :=
@@ -463,6 +466,8 @@ theorem kept_join_timers_fw
     k_pr0.trans ((congrArg (fun x : conn.Conn Bf Rn => x.probes_unanswered) bfShape).trans rfl)
   have k_rtt : c'.rtt = c5.rtt :=
     k_rtt0.trans ((congrArg (fun x : conn.Conn Bf Rn => x.rtt) bfShape).trans rfl)
+  have k_hold : c'.ecn.timer_hold = c5.ecn.timer_hold :=
+    k_hold0.trans ((congrArg (fun x : conn.Conn Bf Rn => x.ecn.timer_hold) bfShape).trans rfl)
   have k_retrans : c'.retrans = c5.retrans :=
     k_retrans0.trans ((congrArg (fun x : conn.Conn Bf Rn => x.retrans) bfShape).trans rfl)
   have k_os : c'.outstanding_since = c5.outstanding_since :=
@@ -511,6 +516,9 @@ theorem kept_join_timers_fw
   have hkam' : c'.keep_alive_ms = c.keep_alive_ms := by rw [k_kam, hc5shape]; exact hkam2
   have hutm' : c'.user_timeout_ms = c.user_timeout_ms := by rw [k_utm, hc5shape]; exact hutm2
   have hrtt' : c'.rtt = c2.rtt := by rw [k_rtt, hc5shape]
+  have holdKept : c2.ecn.timer_hold = true → c'.ecn.timer_hold = true := fun held => by
+    rw [k_hold, h5ecn]
+    exact held
   have hretrans' : c'.retrans = c2.retrans := by rw [k_retrans, hc5shape]
   have hos' : c'.outstanding_since = c2.outstanding_since := by rw [k_os, hc5shape]
   have hreopen' : c'.reopen = c2.reopen := by rw [k_reopen, hc5shape]
@@ -592,7 +600,7 @@ theorem kept_join_timers_fw
         c'.timers.time_wait = seq.FAR ∧ c'.incarnation.tw_at_far = false) ∧
       (c'.timers.retransmit ≠ seq.FAR →
         ∃ t_arm, t_arm ≤ c'.now.val ∧
-          min (t_arm + max 1000 c'.rtt.rto.val) seq.FAR.val ≤ c'.timers.retransmit.val) ∧
+          min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val) ∧
       (c'.timers.persist ≠ seq.FAR →
         ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
       PersistWake s'.clock c' ∧
@@ -646,7 +654,7 @@ theorem kept_join_timers_fw
         · exact hw
         · rw [htmEq, afT]; exact h5wake'
       exact ⟨Or.inl hst', fun h => absurd h hntw', fun _ => ⟨hrt', hpers', htw', htwf'⟩,
-        by rw [hrt', hnow', hrtt']; exact hrto2,
+        by rw [hrt', hnow']; exact fun finite => rtoFloorOf_kept holdKept hrtt' (hrto2 finite),
         by rw [hpers', hnow']; exact hpersF2,
         by intro hf; rw [hpers'] at hf; rw [hsend', hagr', hpers']; exact hpersW2 hf,
         fun h => absurd ut' h, fun h => absurd idl' h,
@@ -693,7 +701,7 @@ theorem kept_join_timers_fw
         · exact hw
         · rw [htmEq, e]; exact hwv
       exact ⟨Or.inl hst', fun h => absurd h hntw', fun _ => ⟨hrt', hpers', htw', htwf'⟩,
-        by rw [hrt', hnow', hrtt']; exact hrto2,
+        by rw [hrt', hnow']; exact fun finite => rtoFloorOf_kept holdKept hrtt' (hrto2 finite),
         by rw [hpers', hnow']; exact hpersF2,
         by intro hf; rw [hpers'] at hf; rw [hsend', hagr', hpers']; exact hpersW2 hf,
         hcl'.ut_valid, hcl'.idle_pos,

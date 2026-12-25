@@ -418,10 +418,8 @@ theorem ack_sinceFar
   have nowLe := TcpLayerTopTimersTickRow.u64_val_le_far c.now
   have far : c.now = seq.FAR := by
     apply UScalar.eq_of_val_eq
-    rcases since with kept | restarted
-    · have retry := congrArg Prod.snd kept
-      change c2.retrans.retry_since = c.retrans.retry_since at retry
-      have logClock : ordinaryRtoStallSince inc.agreed (entries inc.log)
+    rcases since.2 with retry | retry
+    · have logClock : ordinaryRtoStallSince inc.agreed (entries inc.log)
           (UInt32.ofNat c.send.una.val) = some c.retrans.retry_since.val := by
         rcases Nat.lt_or_eq_of_le henv.una_le_max with flight | noFlight
         · exact (hrec.1.retry hst.four flight).1
@@ -441,13 +439,19 @@ theorem ack_sinceFar
       have sinceLe := TcpLayerTopTimersRtoRfc.ordinary_rto_time_le htime logClock
       rw [← retry, hsince] at sinceLe
       omega
-    · have retry := congrArg Prod.snd restarted
-      change c2.retrans.retry_since = c.now at retry
-      rw [← retry, hsince]
-  rcases atFar far with h | ⟨h, -⟩
+    · rw [← retry, hsince]
+  rcases atFar far with h | ⟨-, h⟩ | ⟨new, full, -⟩
   · exact h
   · rw [h]
     exact hfar far active
+  · -- an ACK of everything leaves nothing in flight, and with data in flight no hand-off waited
+    exfalso
+    have flight : c.send.una.val < c.send.max.val := full ▸ new
+    rcases hcase with left | deferred
+    · rw [una, smax, ite_eq_left new, full] at left
+      exact Nat.lt_irrefl _ left
+    · rw [handoff, (hrec.1.deferred_origin hst.four).flight_no_handoff flight] at deferred
+      cases deferred
 
 omit hrel hNB hDue hrun hout x hx es hlog hes in
 /-- **Native; RowReads clause `fast_una_le`.** In fast
@@ -570,7 +574,7 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
         rw [cg2]; exact (advance adv).2.1
       have cf := (ack_fast_partial hR hRows hslot hst hcs hm hrec henv hack
         (by rw [una2]; exact adv) k2 fast).1
-      exact kept cf k2 (by rw [ru2, advEcn adv])
+      exact kept cf k2 (by obtain ⟨_, ecn⟩ := advEcn adv; rw [ru2, ecn])
     · have hn := dupRun adv
       have prepFast (rr : acked.congestion.recovery = prepared.congestion.recovery) :
           c.congestion.recovery = .Fast := by
@@ -750,8 +754,17 @@ theorem ack_round_stage (sackBound : sack_len.val ≤ 4) :
       have mode := (hrec.1.fast_gate hst.four).2.1 notSynSent on
       rw [repair] at mode
       cases mode
+    have atMax : r.send.next = r.send.max := by
+      have before := congrArg UScalar.val ((hrec.1.fast_gate hst.four).2.2.2 oldFast).1
+      have next := ack_next henv hack
+      have max : c2.send.max = c.send.max := (TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws)
+        henv hack).2.2.2.2.2.2.2.1
+      have := henv.una_le_max
+      simp only [una2, notAdvancing, ↓reduceIte] at next
+      rw [← go.send]
+      exact UScalar.eq_of_val_eq (by rw [max]; omega)
     obtain ⟨budget, timing, count, phase⟩ := TcpLayerTopRoundArrive.same_ack_round_reason stage oldFast
-      notAdvancing henv.cong.1 sackBound lower upper henv.una_le_max span noSack
+      notAdvancing atMax henv.cong.1 sackBound lower upper henv.una_le_max span noSack
     refine ⟨by rw [go.send_cold]; exact budget, fun _ => ⟨by rw [go.send_cold]; exact timing.until_,
       by rw [go.send_cold]; exact timing.last, ?_⟩, fun repair noLost => ⟨fun adv => (moved adv).elim, ?_⟩⟩
     · rw [go.send_cold]

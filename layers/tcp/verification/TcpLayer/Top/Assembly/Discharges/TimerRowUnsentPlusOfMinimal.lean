@@ -224,7 +224,7 @@ theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
             limit.val < cfgPath deviceMtu config.receive_bytes key (pairVersion inc.pair) inc.proto) :=
       fun cs₀ hr₀ => TcpLayerSizeRefusal.lowersPath_last config.receive_bytes key hR hr₀ named
         hcs_nm (hRows.reopen_no_syn_data _ named) (hRows.listen_start_clean _ named)
-        (H'.open_first _) hrm0.not_ended
+        (H'.opened.first _) hrm0.not_ended
         (TcpLayerSizeRefusal.opened_of_matched hR hlast hrm0 four) limit.val
     have versionRead : pairVersion inc.pair = rowIpVersion row := by
       rw [← hrm0.pair_eq four]

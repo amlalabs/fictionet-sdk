@@ -689,8 +689,9 @@ def userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   else if row.send.una.val < row.send.max.val then
     if TcpEffect.halfOpenPassive row = true then
       if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-      else max (min (row.outstanding_since.val + row.user_timeout_ms.val) seq.FAR.val)
-        row.incarnation.timers.retransmit.val
+      else if TcpEffect.resendLeft row then min (row.outstanding_since.val + row.user_timeout_ms.val) seq.FAR.val
+        else max (min (row.outstanding_since.val + row.user_timeout_ms.val) seq.FAR.val)
+          (TcpEffect.resendUntil row).val
     else
       min (row.outstanding_since.val + row.user_timeout_ms.val) seq.FAR.val
   else if row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val then

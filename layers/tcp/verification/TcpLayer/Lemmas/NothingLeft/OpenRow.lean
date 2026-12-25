@@ -53,7 +53,7 @@ theorem row_of_open (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l
     · rw [recordAt_listen reads₀ rows present listens] at tcb; exact absurd rfl tcb
     · cases state : row.state <;> trivial
   obtain ⟨proto, sends, -, closes⟩ := Uniq.calls_every_reading reads₀ reads
-    (fun nm named => ⟨rows.reopen_no_syn_data nm named, rows.listen_start_clean nm named⟩) rel.open_first
+    (fun nm named => ⟨rows.reopen_no_syn_data nm named, rows.listen_start_clean nm named⟩) rel.opened.first
     (fun _ _ logged _ _ _ _ _ call opens => kept_activeOpen_local rel.kept logged call opens)
     (fun _ named _ last => TcpLayerTopHandshakeIcmpNoMatch.canonical_last reads₀ rows named last) named
     last₀ last (.inl tcb)
@@ -82,6 +82,24 @@ theorem holds_tcb {inc : Inc Msg} (live : ended inc.proto = false)
   · have dialled := opened.resolve_left (not_not.mpr start)
     simp [start, dialled_not_listens dialled, dialled]
   · simp [start]
+
+/-- Two readings of a live connection past the start of its log have the same pair. -/
+theorem same_pair (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog l) own (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s own l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc₀ inc : Inc Msg} (last₀ : (own nm).getLast? = some inc₀)
+    (last : (cs nm).getLast? = some inc) (live₀ : ended inc₀.proto = false) (live : ended inc.proto = false)
+    (past₀ : phase inc₀.agreed inc₀.proto ≠ .start) (past : phase inc.agreed inc.proto ≠ .start) :
+    inc₀.pair = inc.pair := by
+  have holds : ∀ {c : Inc Msg}, ended c.proto = false → phase c.agreed c.proto ≠ .start →
+      Uniq.tcbsOf c = [c.pair] := fun live past => by unfold Uniq.tcbsOf; simp [live, past]
+  have tcbs := congrArg (·.tcbs) (recordAt_same_reading rel reads₀ rows reads named)
+  rw [Uniq.recordAt_tcbs (reads.1 nm named) last, Uniq.recordAt_tcbs (reads₀.1 nm named) last₀, holds live past,
+    holds live₀ past₀] at tcbs
+  exact (List.singleton_inj.mp tcbs).symm
 
 /-- The row of a connection that sent no SYN yet owes it: the SYN of a dial, or the SYN,ACK. -/
 theorem first_syn_owed

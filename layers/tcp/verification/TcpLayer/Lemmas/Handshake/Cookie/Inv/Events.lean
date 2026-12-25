@@ -157,12 +157,12 @@ theorem onlyLogged_open (stays : y.d.action ≠ .reopen) (hrest : ∀ e ∈ rest
 
 /-- The events hold no active OPEN. -/
 theorem noActiveOpen_open (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e) :
-    NoActiveOpen (toHostLog (openEvs nm p r rm s sm y ym ++ rest)) := by
+    NoOpenOrTimer (toHostLog (openEvs nm p r rm s sm y ym ++ rest)) := by
   rw [toHostLog_open]
-  refine NoActiveOpen.append (NoActiveOpen.append ?_ ?_) ?_
-  · exact NoActiveOpen.conn (fun _ _ _ _ equal => by cases equal)
-  · exact NoActiveOpen.conn (fun _ _ _ _ equal => by cases equal)
-  · exact (NoActiveOpen.conn (nm := nm) (tag := ⟨some p, none, .entry (.received y ym)⟩)
+  refine NoOpenOrTimer.append (NoOpenOrTimer.append ?_ ?_) ?_
+  · exact NoOpenOrTimer.conn (fun _ _ _ _ equal => by cases equal)
+  · exact NoOpenOrTimer.conn (fun _ _ _ _ equal => by cases equal)
+  · exact (NoOpenOrTimer.conn (nm := nm) (tag := ⟨some p, none, .entry (.received y ym)⟩)
       (fun _ _ _ _ equal => by cases equal)).append (internalConnEvs_no_active_open hrest)
 
 end

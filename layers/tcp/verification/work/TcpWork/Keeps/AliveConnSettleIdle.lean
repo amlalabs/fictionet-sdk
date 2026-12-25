@@ -1,5 +1,4 @@
 import TcpWork.Explore.Tactic
-import FictionetLayerTcpCounted.assemble_Run
 import FictionetLayerTcpCounted.alive_Conn_settle_idle
 
 /-! # What `alive.Conn.settle_idle` keeps of the row's tables -/

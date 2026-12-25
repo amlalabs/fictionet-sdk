@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Timers.Tick.Close.Records
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -128,7 +129,7 @@ def TickRowRecordsKeep (laws : TcpStorageLaws mem) (config : memory.Config)
     (at_ : Usize) (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
   ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val es ∧
-    (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+    (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
     ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
@@ -143,7 +144,7 @@ theorem TickRowRecordsKeep.records {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     {clock : U64} (keep : TickRowRecordsKeep laws config key cookieKey deviceMtu s s' cs l h at_ row clock) :
     TickRowRecords laws config key cookieKey deviceMtu s' cs l h (slotRecordId at_ row) clock := by
   obtain ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed, _⟩ := keep
-  exact ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed⟩
+  exact ⟨es, rel, atNow, own_of_timerMade own, cs', reads, rows, nb, due, off, timed⟩
 
 /-- A tick that leaves no connection in its slot keeps the records. -/
 theorem keep_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -152,7 +153,7 @@ theorem keep_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (out : TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s')
     (rec : ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+      (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
@@ -181,7 +182,7 @@ theorem keep_pair_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg
     (out : TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s')
     (rec : ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+      (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧

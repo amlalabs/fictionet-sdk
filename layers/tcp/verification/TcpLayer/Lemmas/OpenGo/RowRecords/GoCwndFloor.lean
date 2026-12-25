@@ -62,6 +62,7 @@ import TcpLayer.Lemmas.OpenGo.Facts
 import TcpLayer.Lemmas.OpenGo.Reads.OpenTailFin
 import TcpLayer.Lemmas.OpenGo.Reads.ReadsFinAckOwedClose
 import TcpLayer.Lemmas.OpenGo.RowRecords.AckHandoff
+import TcpLayer.Lemmas.OpenGo.RowRecords.AckHoldStart
 import TcpLayer.Lemmas.OpenGo.RowRecords.AckIwCountNonadvancing
 import TcpLayer.Lemmas.OpenGo.RowRecords.AckRoundStage
 import TcpLayer.Lemmas.OpenGo.RowRecords.AckStageAfter
@@ -110,6 +111,7 @@ open TcpLayerTopCloseArriveDuePlus
 open TcpLayerTopRowRecoveryAck TcpLayerTopOpenGoFacts
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry)
 
+set_option warningAsError false
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -831,7 +833,7 @@ theorem ack_recoverCover (hcong : c'.congestion = c2.congestion)
 
 omit hNB hDue hrun in
 /-- `RowRecovery` of the row after the ACK stage against the new log. -/
-theorem ack_recovery (k : TailKeep c2 c')
+theorem ack_recovery (k : TailKeep c2 c') (reduced : c'.ecn.reduced_until = c2.ecn.reduced_until)
     (segment : SegRel sg arv.segment) (notSyn : arv.segment.header.flags.syn = false)
     (ackFlag : arv.segment.header.flags.ack = true)
     (rounds : TcpLayerTopRowRecovery.SpecRound c2 inc')
@@ -862,7 +864,11 @@ theorem ack_recovery (k : TailKeep c2 c')
     ack_lt_credit hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag
       options sackArg,
     ack_recoverCover hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k.cong segment
-      notSyn ackFlag⟩
+      notSyn ackFlag,
+    ack_timer_start hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn
+      ackFlag,
+    ack_hold_start hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k reduced segment
+      ackFlag⟩
 
 omit hrel hNB hDue in
 /-- The processed open row preserves the recovery rounds through the ACK and receive tail. -/

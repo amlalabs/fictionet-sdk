@@ -95,6 +95,7 @@ theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv
     fin_queued_progress := fun c ha => h.fin_queued_progress inc (back c ha).2
     fin_queued_ready := fun c ha => h.fin_queued_ready inc (back c ha).2
     text_kept := fun c ha => (h.text_kept inc (back c ha).2).of_frame id
+    resend_kept := fun c ha => (h.resend_kept inc (back c ha).2).of_frame id
     unsent_progress := fun c ha => h.unsent_progress inc (back c ha).2
     pending_reset_tracked := h.pending_reset_tracked
     pending_report_pullable := fun c ha pending => by

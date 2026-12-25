@@ -1,7 +1,8 @@
+import TcpLayer.Effect.Output.StartWait
 import TcpLayer.Lemmas.PureAck.Statement
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Effect.Arrive.TextTaken
-import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.Arrive.RecordWindow
 
 /-! # A segment with text that header prediction reads: the row after it, in its own fields
 
@@ -17,6 +18,11 @@ namespace TcpLayerDataArrives
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
+/-- The row `b` at the segment's clock with the send window of `a`, its persist timer started if something waits
+(`start_wait`): the row whose delayed-ACK timer `text_taken` moves. -/
+def started (b a : conn.Conn Bf Rn) (clock : U64) : conn.Conn Bf Rn :=
+  TcpEffect.waitedRow { b with now := rowTime b clock, incarnation.send := a.incarnation.send }
+
 /-- The row TCP writes back after taking `text` at RCV.NXT with the window `window`, its clock
 at `clock`. -/
 structure DataTaken (laws : TcpStorageLaws mem) (b : conn.Conn Bf Rn) (text : List U8)
@@ -30,7 +36,8 @@ structure DataTaken (laws : TcpStorageLaws mem) (b : conn.Conn Bf Rn) (text : Li
       ack_owed := a.incarnation.ack_owed, timers := a.incarnation.timers,
       send := { b.incarnation.send with
         max_window := a.incarnation.send.max_window, window := a.incarnation.send.window,
-        wl1 := a.incarnation.send.wl1, wl2 := a.incarnation.send.wl2 },
+        wl1 := a.incarnation.send.wl1, wl2 := a.incarnation.send.wl2,
+        taken := a.incarnation.send.taken, edge := a.incarnation.send.edge },
       recv := { b.incarnation.recv with
         next := a.incarnation.recv.next, unacknowledged := a.incarnation.recv.unacknowledged } } }
   now : a.now = rowTime b clock
@@ -45,8 +52,8 @@ structure DataTaken (laws : TcpStorageLaws mem) (b : conn.Conn Bf Rn) (text : Li
       a.send.wl1 = b.recv.next ∧ a.send.wl2 = b.send.una
   older : TcpEffect.updateWindowNewer b b.recv.next b.send.una = false →
     a.send.window = b.send.window ∧ a.send.wl1 = b.send.wl1 ∧ a.send.wl2 = b.send.wl2
-  acked : a.incarnation.ack_owed = (TcpEffect.textTaken { b with now := rowTime b clock }).incarnation.ack_owed ∧
-    a.incarnation.timers = (TcpEffect.textTaken { b with now := rowTime b clock }).incarnation.timers ∧
+  acked : a.incarnation.ack_owed = (TcpEffect.textTaken (started b a clock)).incarnation.ack_owed ∧
+    a.incarnation.timers = (TcpEffect.textTaken (started b a clock)).incarnation.timers ∧
     a.incarnation.recv.unacknowledged = TcpEffect.textTakenUnacked b
 
 end TcpLayerDataArrives

@@ -252,7 +252,7 @@ theorem rto_te_cond {net : Network} {now : U64}
     have capped := (e9 hntw i x m' hget hact hece hmay hred c hc hcwnd
       (fun j h1 h2 e' he => by
         have hx := hno j h1 h2 e' he
-        cases e' <;> exact hx)).2
+        cases e' <;> exact hx)).2.1
     have deadlineFinite : r.timers.retransmit.val < seq.FAR.val :=
       lt_of_le_of_ne (TcpLayerTopTimersTickRow.u64_val_le_far _)
         (fun equal => finite (UScalar.eq_of_val_eq equal))

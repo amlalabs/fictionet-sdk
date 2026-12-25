@@ -31,6 +31,6 @@ theorem TcpTopInv.with_prepared {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       host_queue := { H.host_queue with }
       witness := ⟨cs, reads, { rows with }, { notBefore with }, { due with }⟩
       only_logged := H.only_logged
-      open_first := H.open_first }
+      opened := H.opened }
 
 end TcpLayerTopInv

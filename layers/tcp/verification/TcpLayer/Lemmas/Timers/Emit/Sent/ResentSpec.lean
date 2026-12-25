@@ -13,6 +13,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.TimerRun
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Alive.IdleSent
@@ -28,6 +29,7 @@ import TcpLayer.Effect.Output.AfterFinSent
 import TcpLayer.Effect.Output.SentKarn
 import TcpLayer.Effect.Output.SentZwp
 import TcpLayer.Effect.Output.RoundSent
+import TcpLayer.Effect.Output.TimerResent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -198,7 +200,7 @@ theorem sent_zwp_spec {B E : Type}
                  row.incarnation.send.una.val < endSeq.val ∧ row.incarnation.retrans.probe_since = seq.FAR
               then now else row.incarnation.retrans.probe_since
             let pat' : U64 := probeAtAfter row.incarnation plan prevMax
-            if 0 < plan.text.val then
+            if TcpEffect.ProbeText row.incarnation.send plan then
               { row with
                 incarnation.probe_answered := conn.Answered.No,
                 incarnation.retrans := { row.incarnation.retrans with
@@ -229,113 +231,114 @@ theorem sent_zwp_spec {B E : Type}
       · rw [ite_eq_left (hps_iff.mpr h), ite_eq_left h]
       · rw [ite_eq_right (fun ht => h (hps_iff.mp ht)), ite_eq_right h]
     rw [hps_eq]
-    by_cases ht : 0 < plan.text.val
-    · have ht' : plan.text > 0#u64 := by simpa [uscalar_gt_iff] using ht
-      simp only [ht, ht', ↓reduceIte]
-    · have ht' : ¬ (plan.text > 0#u64) := by simpa [uscalar_gt_iff] using ht
-      simp only [ht, ht', ↓reduceIte]
+    by_cases ht : TcpEffect.ProbeText row.incarnation.send plan <;> simp only [ht, ↓reduceIte]
 
-def timerResentEndAfter (cold : conn.SendCold)
-    (una iss seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) : Nat :=
-  if inTimeout = true ∧ seqNo.val < prevMax.val ∧ seqNo.val < endSeq.val ∧
-    (0 < window.val ∨ synFlags ≠ 0#u8 ∨ una = iss) ∧ seqNo.val ≤ max una.val cold.timer_resent_end.val
-  then max cold.timer_resent_end.val (min endSeq.val prevMax.val)
-  else cold.timer_resent_end.val
+/-- A send in timeout recovery goes again by the timer: it starts below SND.MAX, takes sequence space, and is no
+probe of a closed window. -/
+def ByTimer (una iss seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) : Prop :=
+  inTimeout = true ∧ seqNo.val < prevMax.val ∧ seqNo.val < endSeq.val ∧
+    (0 < window.val ∨ synFlags ≠ 0#u8 ∨ una = iss)
 
-/-- An outstanding position below the resulting end was recorded earlier or
-covered by the new contiguous timer retransmission. -/
-theorem timerResentEndAfter_covers (cold : conn.SendCold)
-    (una iss seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool)
-    (offset : Nat) (huna : una.val ≤ offset) (hmax : offset < prevMax.val) :
-    offset < timerResentEndAfter cold una iss seqNo prevMax endSeq window synFlags inTimeout ↔
-      offset < cold.timer_resent_end.val ∨
-        (inTimeout = true ∧ seqNo.val < prevMax.val ∧ seqNo.val < endSeq.val ∧
-         (0 < window.val ∨ synFlags ≠ 0#u8 ∨ una = iss) ∧
-         seqNo.val ≤ max una.val cold.timer_resent_end.val ∧ seqNo.val ≤ offset ∧
-         offset < endSeq.val) := by
-  unfold timerResentEndAfter
-  split
-  · rename_i h
-    constructor
-    · intro held
-      by_cases old : offset < cold.timer_resent_end.val
-      · exact Or.inl old
-      · have newly := (lt_max_iff.mp held).resolve_left old
-        have covered : seqNo.val ≤ offset := by omega
-        exact Or.inr ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2, covered, by omega⟩
-    · rintro (old | ⟨_, _, _, _, _, _, newEnd⟩)
-      · exact lt_max_iff.mpr (Or.inl old)
-      · exact lt_max_iff.mpr (Or.inr (lt_min_iff.mpr ⟨newEnd, hmax⟩))
-  · rename_i h
-    constructor
-    · exact Or.inl
-    · rintro (old | ⟨active, sentBefore, occupies, windowOpen, adjacent, _, _⟩)
-      · exact old
-      · exact False.elim (h ⟨active, sentBefore, occupies, windowOpen, adjacent⟩)
+instance (una iss seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) :
+    Decidable (ByTimer una iss seqNo prevMax endSeq window synFlags inTimeout) :=
+  inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _))
 
-/-- The end reads the earlier cold state only through its timer resend end. -/
-theorem timerResentEndAfter_congr {cold cold' : conn.SendCold}
-    (same : cold.timer_resent_end.val = cold'.timer_resent_end.val)
-    (una iss seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) :
-    timerResentEndAfter cold una iss seqNo prevMax endSeq window synFlags inTimeout =
-      timerResentEndAfter cold' una iss seqNo prevMax endSeq window synFlags inTimeout := by
-  unfold timerResentEndAfter
-  rw [same]
+/-- The timer's run after a send: what goes again joins it, or starts a new one once the old one is acknowledged. -/
+def timerResentAfter (cold : conn.SendCold)
+    (una iss seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) : assemble.Run :=
+  if ByTimer una iss seqNo prevMax endSeq window synFlags inTimeout then
+    TcpEffect.joinedRun cold.timer_resent una seqNo (TcpEffect.lesser endSeq prevMax)
+  else cold.timer_resent
 
-/-- A segment that uses no sequence space leaves the end where it was. -/
-theorem timerResentEndAfter_empty (cold : conn.SendCold) (una iss seqNo prevMax window : U64)
-    (synFlags : U8) (inTimeout : Bool) :
-    timerResentEndAfter cold una iss seqNo prevMax seqNo window synFlags inTimeout =
-      cold.timer_resent_end.val := by
-  unfold timerResentEndAfter
-  rw [ite_eq_right (fun h => Nat.lt_irrefl _ h.2.2.1)]
-
-theorem timer_resent_end_spec (cold : conn.SendCold)
+theorem timer_resent_spec (cold : conn.SendCold)
     (una iss seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) :
     ∃ cold',
       (if (((inTimeout && decide (seqNo < prevMax)) && decide (endSeq > seqNo)) &&
           ((decide (window > 0#u64) || (synFlags != 0#u8)) || decide (una = iss))) = true then do
-        let frontier ← seq.max64 una cold.timer_resent_end
-        let resentEnd ← if seqNo <= frontier then do
-            let cappedEnd ← seq.min64 endSeq prevMax
-            seq.max64 cold.timer_resent_end cappedEnd
-          else ok cold.timer_resent_end
-        ok { cold with timer_resent_end := resentEnd }
+        let stop ← seq.min64 endSeq prevMax
+        let run ← output.timer_resent cold.timer_resent una seqNo stop
+        ok { cold with timer_resent := run }
       else ok cold) = ok cold' ∧
-      cold' = { cold with timer_resent_end := cold'.timer_resent_end } ∧
-      cold'.timer_resent_end.val = timerResentEndAfter cold una iss seqNo prevMax endSeq window
+      cold' = { cold with timer_resent := cold'.timer_resent } ∧
+      cold'.timer_resent = timerResentAfter cold una iss seqNo prevMax endSeq window
         synFlags inTimeout := by
-  unfold timerResentEndAfter
-  have base :
+  have goes :
       (((inTimeout && decide (seqNo < prevMax)) && decide (endSeq > seqNo)) &&
           ((decide (window > 0#u64) || (synFlags != 0#u8)) || decide (una = iss))) = true ↔
-        inTimeout = true ∧ seqNo.val < prevMax.val ∧ seqNo.val < endSeq.val ∧
-          (0 < window.val ∨ synFlags ≠ 0#u8 ∨ una = iss) := by
-    have hne : (synFlags != 0#u8) = true ↔ synFlags ≠ 0#u8 := by simp
-    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq,
-      UScalar.lt_equiv, uscalar_gt_iff, hne]
-    tauto
+        ByTimer una iss seqNo prevMax endSeq window synFlags inTimeout := by
+    simp only [ByTimer, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne,
+      UScalar.lt_equiv, uscalar_gt_iff, and_assoc, or_assoc]
+    rfl
+  simp only [goes, timerResentAfter, TcpEffect.min64_eq, TcpEffect.timer_resent_eq, bind_ok]
+  split <;> exact ⟨_, rfl, rfl, rfl⟩
+
+/-- An outstanding position is in the new run when it was in the old one or goes again now. -/
+theorem timerResentAfter_covers {cold : conn.SendCold}
+    {una iss seqNo prevMax endSeq window : U64} {synFlags : U8} {inTimeout : Bool} {pos : Nat}
+    (start : una.val ≤ pos) (finish : pos < prevMax.val)
+    (within : cold.timer_resent.start.val ≤ una.val + 1)
+    (adjacent : ByTimer una iss seqNo prevMax endSeq window synFlags inTimeout →
+      una.val ≤ seqNo.val ∧ seqNo.val ≤ max (una.val + 1) cold.timer_resent.end.val) :
+    InRun (timerResentAfter cold una iss seqNo prevMax endSeq window synFlags inTimeout) pos ↔
+      InRun cold.timer_resent pos ∨
+        (ByTimer una iss seqNo prevMax endSeq window synFlags inTimeout ∧ seqNo.val ≤ pos ∧ pos < endSeq.val) := by
+  unfold timerResentAfter TcpEffect.joinedRun
   split
-  · rename_i enabled
-    have hbase := base.mp enabled
-    obtain ⟨frontier, run, frontVal⟩ := TcpEffect.max64_exists una cold.timer_resent_end
-    rw [run, bind_ok]
-    by_cases adjacent : seqNo <= frontier
-    · have room : seqNo.val ≤ max una.val cold.timer_resent_end.val := by
-        rwa [← frontVal]
-      rw [ite_eq_left adjacent]
-      obtain ⟨cap, capRun, capVal⟩ := TcpEffect.min64_exists endSeq prevMax
-      obtain ⟨edge, edgeRun, edgeVal⟩ := TcpEffect.max64_exists cold.timer_resent_end cap
-      rw [capRun, bind_ok, edgeRun, bind_ok]
-      refine ⟨_, rfl, rfl, ?_⟩
-      rw [ite_eq_left ⟨hbase.1, hbase.2.1, hbase.2.2.1, hbase.2.2.2, room⟩, edgeVal, capVal]
-    · have outside : ¬ seqNo.val ≤ max una.val cold.timer_resent_end.val := by
-        rwa [← frontVal]
-      rw [ite_eq_right adjacent, bind_ok]
-      exact ⟨_, rfl, rfl, by simp [outside]⟩
-  · rename_i disabled
-    have outside := mt base.mpr disabled
-    exact ⟨_, rfl, rfl, by rw [ite_eq_right (fun h => outside ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩)]⟩
+  · rename_i goes
+    have next := adjacent goes
+    have used := goes.2.2.1
+    split <;> rename_i old <;> rw [UScalar.le_equiv] at old <;>
+      simp only [InRun, TcpEffect.lesser_val, TcpEffect.greater_val, goes, true_and] <;> omega
+  · rename_i stays
+    simp only [stays, false_and, or_false]
+
+/-- The run still starts at most one octet past SND.UNA and ends at or below SND.MAX. -/
+theorem timerResentAfter_bounds {cold : conn.SendCold}
+    {una iss seqNo prevMax endSeq window : U64} {synFlags : U8} {inTimeout : Bool}
+    (within : cold.timer_resent.start.val ≤ una.val + 1) (bound : cold.timer_resent.end.val ≤ prevMax.val)
+    (adjacent : ByTimer una iss seqNo prevMax endSeq window synFlags inTimeout →
+      una.val ≤ seqNo.val ∧ seqNo.val ≤ max (una.val + 1) cold.timer_resent.end.val) :
+    (timerResentAfter cold una iss seqNo prevMax endSeq window synFlags inTimeout).start.val ≤ una.val + 1 ∧
+      (timerResentAfter cold una iss seqNo prevMax endSeq window synFlags inTimeout).end.val ≤ prevMax.val := by
+  unfold timerResentAfter TcpEffect.joinedRun
+  split
+  · rename_i goes
+    have next := adjacent goes
+    split <;> rename_i old <;> rw [UScalar.le_equiv] at old <;>
+      simp only [TcpEffect.lesser_val, TcpEffect.greater_val] <;> omega
+  · exact ⟨within, bound⟩
+
+/-- The run's end does not go down while it holds an outstanding position. -/
+theorem timerResentAfter_end_ge {cold : conn.SendCold}
+    {una iss seqNo prevMax endSeq window : U64} {synFlags : U8} {inTimeout : Bool}
+    (adjacent : ByTimer una iss seqNo prevMax endSeq window synFlags inTimeout → una.val ≤ seqNo.val) :
+    cold.timer_resent.end.val ≤
+      (timerResentAfter cold una iss seqNo prevMax endSeq window synFlags inTimeout).end.val := by
+  unfold timerResentAfter TcpEffect.joinedRun
+  split
+  · rename_i goes
+    have next := adjacent goes
+    have used := goes.2
+    split <;> rename_i old <;> rw [UScalar.le_equiv] at old <;>
+      simp only [TcpEffect.lesser_val, TcpEffect.greater_val] <;> omega
+  · exact Nat.le_refl _
+
+/-- The run after a send reads the earlier cold state only through its run. -/
+theorem timerResentAfter_congr {cold cold' : conn.SendCold}
+    (same : cold.timer_resent = cold'.timer_resent)
+    (una iss seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) :
+    timerResentAfter cold una iss seqNo prevMax endSeq window synFlags inTimeout =
+      timerResentAfter cold' una iss seqNo prevMax endSeq window synFlags inTimeout := by
+  unfold timerResentAfter
+  rw [same]
+
+/-- A segment that uses no sequence space leaves the run where it was. -/
+theorem timerResentAfter_empty (cold : conn.SendCold) (una iss seqNo prevMax window : U64)
+    (synFlags : U8) (inTimeout : Bool) :
+    timerResentAfter cold una iss seqNo prevMax seqNo window synFlags inTimeout = cold.timer_resent := by
+  unfold timerResentAfter
+  rw [ite_eq_right (fun h => Nat.lt_irrefl _ h.2.2.1)]
+
 /-- The send bookkeeping `round_sent` leaves for a fast-recovery round send starting at
 `start` at `now`, with minimum RTT sample `mrs` and round RTT `rr` (the smoothed RTT, or
 before any sample the RTO or the minimum RTT when larger): one more send, the round's last
@@ -414,7 +417,7 @@ theorem scLimited_frame {B E : Type} (row : conn.Conn B E) (plan : output.Plan) 
     let sc := scLimited row plan prevMax counted
     sc.ts_bytes = row.incarnation.send_cold.ts_bytes ∧
     sc.ts_bytes_at = row.incarnation.send_cold.ts_bytes_at ∧
-    sc.timer_resent_end = row.incarnation.send_cold.timer_resent_end :=
+    sc.timer_resent = row.incarnation.send_cold.timer_resent :=
   ⟨rfl, rfl, rfl⟩
 
 structure SentProbeKept {B E : Type} (row row1 : conn.Conn B E) : Prop where

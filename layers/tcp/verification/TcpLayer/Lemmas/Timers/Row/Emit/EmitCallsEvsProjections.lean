@@ -302,9 +302,12 @@ structure SentCorePreserved {B E : Type} (c c1 : conn.Conn B E) : Prop where
   idle_eq : c1.incarnation.idle = c.incarnation.idle
   ecn_enabled_eq : c1.incarnation.ecn.enabled = c.incarnation.ecn.enabled
   ecn_hold_eq : c1.incarnation.ecn.timer_hold = c.incarnation.ecn.timer_hold
+  ecn_hold_end_eq : c1.incarnation.ecn.hold_end = c.incarnation.ecn.hold_end
   send_iss_eq : c1.incarnation.send.iss = c.incarnation.send.iss
   send_una_eq : c1.incarnation.send.una = c.incarnation.send.una
   send_window_eq : c1.incarnation.send.window = c.incarnation.send.window
+  send_taken_eq : c1.incarnation.send.taken = c.incarnation.send.taken
+  send_edge_eq : c1.incarnation.send.edge = c.incarnation.send.edge
   send_wl1_eq : c1.incarnation.send.wl1 = c.incarnation.send.wl1
   send_wl2_eq : c1.incarnation.send.wl2 = c.incarnation.send.wl2
   send_max_window_eq : c1.incarnation.send.max_window = c.incarnation.send.max_window

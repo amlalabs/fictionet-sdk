@@ -289,8 +289,8 @@ theorem hgate_of_fast_plan {Bf Rn : Type}
     simp only [e_inc, e_cold, e_sacked, e_rec] at hsimple hcases
     change plan.seq.val + plan.text.val ≤ row.send.max.val at hend
     have hge : row.send.una.val ≤ plan.seq.val := by
-      rcases hcases with ⟨-, -, -, hnone, -, -⟩ | hsack_case
-      · rw [hfast] at hnone; cases hnone
+      rcases hcases with ⟨-, -, -, notFast, -, -⟩ | hsack_case
+      · exact absurd hfast notFast
       · by_cases hlen : 0 < row.sacked.len.val
         · obtain ⟨hsome, hall⟩ := hsack_case hlen
           by_cases hex : ∃ s, max row.send.una.val

@@ -10,8 +10,8 @@ import all FictionetLayerTcp.Groups.output_Conn_plan_first
 /-! # `Conn::plan_first`, the one place proofs read it
 
 `plan_first` plans the first retransmission segment: a 1-byte zero-window probe
-when `send.window = 0`, `send.next = send.una < send.max`, recovery is
-`Recovery.None`, and both `unsent` and `data_mss` are positive; otherwise it
+when `send.window = 0`, `send.next = send.una < send.max`, recovery is not
+`Recovery.Fast`, and both `unsent` and `data_mss` are positive; otherwise it
 finds the first SACK hole from `max(send.una, min(send_cold.rxt, send.max))`
 to `send.max`, chooses `(start, avail)` from that hole (when `sacked.len > 0`
 and `hStart < hEnd`) or from `send.una`, clamps `avail` by `data_mss` and
@@ -33,18 +33,18 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- Whether `plan_first` sees no active congestion recovery (`Recovery.None`). -/
-def planFirstNotRecovering (rec : congestion.Recovery) : Bool :=
+/-- Whether `plan_first` sees no fast recovery (`Recovery.Fast`). -/
+def planFirstNotFast (rec : congestion.Recovery) : Bool :=
   match rec with
-  | .None => true
-  | .Fast | .Timeout => false
+  | .None | .Timeout => true
+  | .Fast => false
 
 /-- Guard for emitting a 1-byte zero-window probe in `plan_first`. -/
 def planFirstZeroWinProbe (self : conn.Conn B E) (unsent mss : U64) : Bool :=
   (((((decide (self.incarnation.send.window = 0#u64) &&
       decide (self.incarnation.send.next = self.incarnation.send.una)) &&
       decide (self.incarnation.send.una < self.incarnation.send.max)) &&
-      planFirstNotRecovering self.incarnation.congestion.recovery) &&
+      planFirstNotFast self.incarnation.congestion.recovery) &&
       decide (unsent > 0#u64)) &&
       decide (mss > 0#u64))
 
@@ -220,20 +220,21 @@ theorem plan_first_to_run {self : conn.Conn B E} {out : Option output.Plan}
   unfold output.Conn.plan_first at h
   revert h
   cases hrec : self.incarnation.congestion.recovery <;>
-    (intro h; simp only [bind_ok, uncurry_apply_pair, with_recovery_eq self _ hrec] at h)
+    (intro h; simp only [bind_ok, uncurry_apply_pair, with_recovery_eq self _ hrec, Bool.false_eq_true,
+      not_false_eq_true, not_true_eq_false, decide_true, decide_false] at h)
   all_goals
     obtain ⟨unsent, hunsent, h⟩ := Library.bind_ok_inv h
     obtain ⟨mss, hmss, h⟩ := Library.bind_ok_inv h
     cases hprobe : planFirstZeroWinProbe self unsent mss with
     | true =>
       have hp := hprobe
-      simp only [planFirstZeroWinProbe, planFirstNotRecovering, hrec] at hp
+      simp only [planFirstZeroWinProbe, planFirstNotFast, hrec] at hp
       simp only [hp, ↓reduceIte, lift, bind_ok, Result.ok.injEq] at h
       subst h
       exact .probe hunsent hmss hprobe
     | false =>
       have hp := hprobe
-      simp only [planFirstZeroWinProbe, planFirstNotRecovering, hrec] at hp
+      simp only [planFirstZeroWinProbe, planFirstNotFast, hrec] at hp
       simp only [hp, Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨rxtClamped, hrxt, h⟩ := Library.bind_ok_inv h
       obtain ⟨fromSeq, hfrom, h⟩ := Library.bind_ok_inv h
@@ -287,15 +288,16 @@ theorem plan_first_of_run {self : conn.Conn B E} {out : Option output.Plan}
     output.Conn.plan_first iR iM eR eM self = ok out := by
   unfold output.Conn.plan_first
   cases hrec : self.incarnation.congestion.recovery <;>
-    simp only [bind_ok, uncurry_apply_pair, with_recovery_eq self _ hrec]
+    simp only [bind_ok, uncurry_apply_pair, with_recovery_eq self _ hrec, Bool.false_eq_true,
+      not_false_eq_true, not_true_eq_false, decide_true, decide_false]
   all_goals
     match run with
     | .probe (unsent_ok := hunsent) (mss_ok := hmss) (probe := hprobe) =>
-      simp only [planFirstZeroWinProbe, planFirstNotRecovering, hrec] at hprobe
+      simp only [planFirstZeroWinProbe, planFirstNotFast, hrec] at hprobe
       simp only [hunsent, hmss, bind_ok, hprobe, ↓reduceIte, lift]
     | .dropped hu hm hn hl hf hh span room clip cut again drop
     | .planned hu hm hn hl hf hh span room clip cut again drop =>
-      simp only [planFirstZeroWinProbe, planFirstNotRecovering, hrec] at hn
+      simp only [planFirstZeroWinProbe, planFirstNotFast, hrec] at hn
       simp only [planFirstDropped] at drop
       simp only [hu, hm, hn, Bool.false_eq_true, ↓reduceIte, bind_ok, hl, hf, hh,
         uncurry_apply_pair]

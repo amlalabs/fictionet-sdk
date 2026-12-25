@@ -154,7 +154,7 @@ theorem slotInv_ecn_release
     exact c
   exact
     { row_now_le := h.row_now_le
-      row_ecn_hold_clock := fun _ _ hold _ => by simp [row'] at hold
+      row_ecn_hold_clock := fun _ _ hold => by simp [row'] at hold
       row_fresh_isn := h.row_fresh_isn.of_frame id rfl rfl rfl rfl rfl (Nat.le_refl _)
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
@@ -191,8 +191,9 @@ theorem slotInv_ecn_release
         · exact (finite disabled).elim
         · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rtoMin, _⟩ := hfr hft
           refine ⟨0, Nat.zero_le _, ?_⟩
-          rw [armed, Nat.max_eq_right rtoMin, Nat.zero_add]
-          exact min_le_min (by omega) (le_refl _)
+          rw [armed, Nat.zero_add]
+          exact min_le_min ((rtoFloorOf_le _).trans
+            ((Nat.max_eq_right rtoMin).le.trans (by omega))) (le_refl _)
       persist_floor := fun _ _ => h.persist_floor inc hact0
       persist_at_una := fun _ _ => h.persist_at_una inc hact0
       time_wait_exact := fun inc0 ha => by
@@ -248,6 +249,7 @@ theorem slotInv_ecn_release
       fin_queued_progress := fun _ _ _ => Or.inl (Or.inl owes)
       fin_queued_ready := fun _ _ _ _ _ _ => .inl (Or.inl owes)
       text_kept := fun _ _ => .of_ready (Or.inl owes)
+      resend_kept := fun _ _ => .of_ready (Or.inl owes)
       unsent_progress := fun _ _ _ _ _ _ => Or.inl (Or.inl owes)
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc0 ha hnp => by

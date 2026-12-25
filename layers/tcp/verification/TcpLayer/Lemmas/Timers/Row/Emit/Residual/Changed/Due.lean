@@ -201,7 +201,7 @@ theorem changedDue_after_emit
     · exact .inl finite
     · exact .inr (.inl allocated)
     · exact .inr (.inr ⟨hpost.ecn_hold_kept.trans held,
-        holdClock hft (ready.occupied_not_time_wait hocc) held oldFar⟩)
+        (holdClock hft (ready.occupied_not_time_wait hocc) held).1 oldFar⟩)
   have hprog' : RtoProgressClock row s'.clock → RtoProgressClock row' s''.clock := fun hp =>
     hp.of_frame (by dsimp only [conn.Conn.rtt]; rw [hcore.rtt_eq])
       (fun h => hpost.ecn_hold_kept.trans h) (le_of_eq (by rw [hclk]))
@@ -247,6 +247,7 @@ theorem changedDue_after_emit
       fin_queued_progress := fun _ hfq' => ?_
       fin_queued_ready := fun _ hfq' hum' hbuf0' hfree' => ?_
       text_kept := fun _ => ?_
+      resend_kept := fun _ => ?_
       unsent_progress := fun _ _ _ hbuf' hum' => ?_
       pending_reset_tracked := fun hres => by
         exfalso; exact hres (hcore.reset_eq.trans (hRows.live_no_reset at_ row hslot hnc)) }
@@ -514,7 +515,10 @@ theorem changedDue_after_emit
       rw [← hcore.send_buffer_eq]; exact hbuf0'
     exact (hDue.fin_queued_ready at_ row inc hact0 hfq0 hum0 hbuf0
       (hpost.ecn_hold_kept.symm.trans hfree')).imp (hready_of_owes how)
-      (fun shut => by dsimp only [conn.Conn.send] at shut ⊢; rw [hcore.send_window_eq]; exact shut)
+      (fun shut => by
+        unfold WindowShut at shut ⊢
+        dsimp only [conn.Conn.send] at shut ⊢
+        rw [hcore.send_taken_eq, hcore.send_edge_eq, hcore.send_una_eq]; exact shut)
   · -- `text_kept`: with nothing in flight and text left, the segment sent leaves the row owing
     intro _ _ same some_ _ _ _
     refine .inl (Or.inl ((hpost.owes_kept (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ?_))))))).trans owes))
@@ -529,6 +533,9 @@ theorem changedDue_after_emit
       split; exact h1; exact le_trans h1 (Nat.le_max_right _ _)
     have same' : row'.incarnation.send.una.val = row'.incarnation.send.max.val := congrArg UScalar.val same
     exact ⟨by omega, UScalar.eq_of_val_eq (by omega)⟩
+  · -- `resend_kept`: a segment sent with SND.NXT still at ISS leaves the row owing the SYN,ACK
+    exact fun _ _ back _ => .inl (Or.inl ((hpost.owes_kept
+      (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl back))))))).trans owes))
   · -- `unsent_progress`
     rcases hpersist_or_sat hbuf' hum'.symm with h1 | h2
     · exact Or.inr (Or.inl (Or.inl h1))

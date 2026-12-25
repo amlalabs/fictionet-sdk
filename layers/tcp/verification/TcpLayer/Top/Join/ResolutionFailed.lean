@@ -357,6 +357,11 @@ theorem failed_deadlines
       intro i row inc present
       obtain ⟨old, prior, rfl⟩ := active present
       exact (due.text_kept i old inc prior).of_frame id
+    case resend_kept =>
+      intro i row inc present
+      obtain ⟨old, prior, rfl⟩ := active present
+      rw [sameClock]
+      exact (due.resend_kept i old inc prior).of_frame id
     case unsent_progress =>
       intro i row inc present
       obtain ⟨old, prior, rfl⟩ := active present

@@ -151,10 +151,22 @@ theorem arm_idle_full_spec {B E : Type}
     have hdl := hut_dl
     unfold userTimeoutDeadline at hdl
     dsimp only at hdl
-    split_ifs at hdl with hnc1 hnc2 hlt_um hho hz hka2
+    split_ifs at hdl with hnc1 hnc2 hlt_um hho hz hleft hka2
     · exact False.elim (by omega)
     · exact False.elim (by omega)
     · exact False.elim (by omega)
+    · push Not at hnc1
+      obtain ⟨hut_f, hinact_ne⟩ := hnc1
+      have hft : HasFourTuple c.state := by
+        cases hst : c.state <;> simp [hst, HasFourTuple] at hinact_ne ⊢
+      have hpos : 1 ≤ c.user_timeout_ms.val := by
+        rcases hut_ms with h | h
+        · exact False.elim (hut_f h)
+        · exact h.1
+      have hnot_pa : ¬ (c.send.window = 0#u64 ∧ c.probe_answered = conn.Answered.Yes ∧ c.send.una ≠ c.send.iss) := by
+        rintro ⟨hw0, hpa, hne_iss⟩
+        exact hnc2 ⟨hw0, by simp [hpa], by simp [hne_iss]⟩
+      exact ⟨hut_f, hft, hnot_pa, Or.inl hlt_um, c.outstanding_since.val, (htimes hft).2.1, by omega⟩
     · push Not at hnc1
       obtain ⟨hut_f, hinact_ne⟩ := hnc1
       have hft : HasFourTuple c.state := by

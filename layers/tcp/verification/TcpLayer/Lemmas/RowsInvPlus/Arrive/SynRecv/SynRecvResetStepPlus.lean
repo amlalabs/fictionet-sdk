@@ -332,7 +332,7 @@ theorem synRecv_connRst_step_plus
               simp only [List.mem_cons, List.not_mem_nil, or_false] at member
               rcases member with rfl | rfl <;> cases same)))
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
-    ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.only_logged, hRel'.open_first⟩, hAt, hOT⟩
+    ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.only_logged, hRel'.opened⟩, hAt, hOT⟩
 
 /-- Carried active `<RST>` refusal step (`reset`) on a `SYN-RECEIVED` row. -/
 theorem synRecv_reset_step_plus
@@ -446,7 +446,7 @@ theorem synRecv_reset_step_plus
       exact TcpLayerTopCloseRowEnd.rowEnd_of_accepted_reset hR hRows hslot hft hcs_nm hmatch0 hrst
         queued keeps hgen)
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
-    ⟨cs', hR', ⟨rows', records'⟩, nb', due'⟩, hRel'.only_logged, hRel'.open_first⟩, hAt, hOT⟩
+    ⟨cs', hR', ⟨rows', records'⟩, nb', due'⟩, hRel'.only_logged, hRel'.opened⟩, hAt, hOT⟩
 
 #print axioms synRecv_connRst_step_plus
 #print axioms synRecv_reset_step_plus

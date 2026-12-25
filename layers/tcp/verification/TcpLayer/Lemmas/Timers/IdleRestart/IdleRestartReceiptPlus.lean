@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -107,7 +108,7 @@ theorem idleRestartReceipt_plus
       TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ esIdle) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ esIdle) ∧
       DueInv deviceMtu mem laws s' cs' (l ++ esIdle) ∧
-      r.At (TcpLayerStepClock.effNow s now).val esIdle ∧
+      MadeAt r (TcpLayerStepClock.effNow s now).val esIdle ∧
       OnTime r l esIdle (TcpLayerStepClock.effNow s now).val
         (TcpLayerStepClock.effNow s now).val := by
   dsimp only
@@ -189,6 +190,17 @@ theorem idleRestartReceipt_plus
         exact ⟨Or.inl rfl, (fun _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ _ h => by cases h)⟩
       refine ⟨
         TcpLayerTopRowRecovery.RowRecovery.append_quiet
+          (timerStart := fun o => o.of_append hagr' hent'
+            (TcpLayerTopRowRecovery.noSample_of_all fun e member => by obtain rfl := List.mem_singleton.mp member; rfl)
+            (fun f => ⟨hframe.state ▸ f.1, fun t => f.2 (hframe.state.trans t)⟩) (by rw [hframe.send])
+            (by rw [hframe.send]) (by rw [hframe.retrans]) (by rw [hframe.retrans]) (by rw [hframe.eq])
+            (by rw [hframe.rtt]))
+          (holdStart := fun o => o.of_append hagr' hent' (·.quiet (by simp)) (by simp [Entry.ecnHoldExpiry?])
+            (by simp [List.takeWhile, Entry.isReaction, Entry.isRtt])
+            (fun f => ⟨hframe.state ▸ f.1, fun t => f.2 (hframe.state.trans t)⟩)
+            ⟨by rw [hframe.ecn], by rw [hframe.ecn]⟩
+            (by rw [hframe.send]; exact fun idle => ⟨idle, by rw [hframe.eq]⟩)
+            (fun _ put => ⟨hframe.retrans ▸ put, by rw [hframe.rtt]⟩))
           (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_pre h (by rw [hframe.state]; exact id)
             (by rw [hframe.send]) (by rw [hframe.send]) (fun q => by rw [hframe.eq] at q; exact q)
             (fun b => by rw [hframe.eq]; exact b) (by rw [hframe.send_cold])
@@ -265,8 +277,8 @@ theorem idleRestartReceipt_plus
           case timer_resend_cursor =>
               exact TcpLayerTopRowReads.timeoutResendCursor_of_kept hOldRec.2.1.timer_resend_cursor
                 (by rw [hframe.state]; exact id) hframe.recovery (by rw [hframe.send])
-                (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.eq])
-                (by rw [hframe.send_cold])
+                (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.eq])
+                (by rw [hframe.send_cold]) (by rw [hframe.send_cold])
           case cwnd_le_largest =>
               exact TcpLayerTopRowReads.cwndLeLargest_of_lower hOldRec.2.1.cwnd_le_largest
                 hframe.state (Nat.le_of_lt hframe.cwnd_lt) hframe.ssthresh

@@ -489,7 +489,7 @@ structure CloseGoOpenFields (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawfu
 /-- The row parts a CLOSING or LAST-ACK ACK arrival may change (`close_go_rowMatchesInc`):
 every part but those `CloseGoKeep` keeps. -/
 def closeGoChanged : List TcpLayerTopFrame.Part :=
-  [.state, .bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext, .sendWindow, .sendWl, .sendMaxWindow, .sendBuffer, .recvColdTs, .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .crossing, .resend, .recvColdInvalidAck]
+  [.state, .bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext, .sendWindow, .sendTaken, .sendEdge, .sendWl, .sendMaxWindow, .sendBuffer, .recvColdTs, .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .crossing, .resend, .recvColdInvalidAck]
 
 /-- The groups of log observers a CLOSING or LAST-ACK ACK arrival keeps: the record
 names and the bytes sent (an arrival and its reactions send nothing). -/

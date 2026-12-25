@@ -410,7 +410,7 @@ theorem finish_open_due_listener_reset_ack_plus
       (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) :=
     ⟨rel2.kept, rel2.clock_inv, rel2.host_queue,
      ⟨cs0, reads1, ⟨rows2, rec2⟩, nb2, due2⟩,
-     rel2.only_logged, rel2.open_first⟩
+     rel2.only_logged, rel2.opened⟩
   rw [suffixClock] at atTime onTime
   exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
     arrived obs hplus2 atTime onTime
@@ -465,7 +465,7 @@ theorem finish_open_due_listener_zero_mss_plus
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) :=
       ⟨related.kept, related.clock_inv, related.host_queue,
        ⟨cs', reads', ⟨rows', recStep rec0⟩, nb', due'⟩,
-       related.only_logged, related.open_first⟩
+       related.only_logged, related.opened⟩
     exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
       arrived obs hplus2 atTime onTime
   have unmapped : TcpEffect.mappedOf net = false := by simpa using hmap
@@ -672,7 +672,7 @@ theorem finish_open_due_listener_zero_mss_plus
       (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) :=
     ⟨rel2.kept, rel2.clock_inv, rel2.host_queue,
      ⟨cs0, reads1, ⟨rows2, rec2⟩, nb2, due2⟩,
-     rel2.only_logged, rel2.open_first⟩
+     rel2.only_logged, rel2.opened⟩
   rw [suffixClock] at atTime onTime
   exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
     arrived obs hplus2 atTime onTime

@@ -199,7 +199,7 @@ theorem data_mss_le (c : conn.Conn B E) (dm : U64)
 lies in the send window and cwnd from SND.UNA and within one segment. -/
 theorem fits_bounds (c : conn.Conn B E) (u mss v : U64)
     (h : output.Conn.fits iR iM eR eM c u mss = ok v) :
-    (c.incarnation.send.next.val + v.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∨
+    (c.incarnation.send.next.val + v.val ≤ c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val ∨
       v.val = 0) ∧ v.val ≤ mss.val ∧ v.val ≤ u.val := by
   match (TcpEffect.fits_effect iR iM eR eM c u mss v).mp h with
   | .mk (win_ok := hw) (edge_ok := hi) (room_ok := hroom) (unsent_ok := hi1) (mss_ok := hm) =>
@@ -211,6 +211,7 @@ theorem fits_bounds (c : conn.Conn B E) (u mss v : U64)
     subst e
     have hi1v := TcpEffect.min64_val hi1
     have hv := TcpEffect.min64_val hm
+    have := TcpEffect.window_le_openWindow c.incarnation.send
     refine ⟨?_, by omega, by omega⟩
     by_cases h0 : v.val = 0
     · exact Or.inr h0
@@ -218,9 +219,13 @@ theorem fits_bounds (c : conn.Conn B E) (u mss v : U64)
 
 theorem fits_val (c : conn.Conn B E) (u mss v : U64)
     (h : output.Conn.fits iR iM eR eM c u mss = ok v) :
-    c.incarnation.send.next.val + v.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∨
+    c.incarnation.send.next.val + v.val ≤ c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val ∨
       v.val = 0 :=
   (fits_bounds iR iM eR eM c u mss v h).1
+
+theorem fits_le (c : conn.Conn B E) (u mss v : U64)
+    (h : output.Conn.fits iR iM eR eM c u mss = ok v) : v.val ≤ u.val :=
+  (fits_bounds iR iM eR eM c u mss v h).2.2
 
 theorem fits_mss (c : conn.Conn B E) (u mss v : U64)
     (h : output.Conn.fits iR iM eR eM c u mss = ok v) :
@@ -233,7 +238,7 @@ higher than the sum of the highest acknowledged sequence number and the
 minimum of cwnd and rwnd") and within one segment. -/
 theorem sendable_unsent_bounds (c : conn.Conn B E) (unsent mss v : U64)
     (h : output.Conn.sendable_unsent iR iM eR eM c unsent mss = ok v) :
-    (v.val = 0 ∨ (c.incarnation.send.next.val + v.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
+    (v.val = 0 ∨ (c.incarnation.send.next.val + v.val ≤ c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val ∧
       v.val ≤ mss.val)) ∧ v.val ≤ unsent.val := by
   match (TcpEffect.sendable_unsent_effect iR iM eR eM c unsent mss v).mp h with
   | .fast (fast_guard := hfast) (cwnd_ok := hi) (mss_ok := hm) =>
@@ -242,9 +247,10 @@ theorem sendable_unsent_bounds (c : conn.Conn B E) (unsent mss v : U64)
     have hle : unsent.val ≤ c.incarnation.send.window.val := hfast.2
     have hiv := TcpEffect.min64_val hi
     have hv := TcpEffect.min64_val hm
+    have := TcpEffect.window_le_openWindow c.incarnation.send
     exact ⟨Or.inr ⟨by omega, by omega⟩, by omega⟩
   | .allowed (win_ok := hwin) (edge_ok := hi) (usable_ok := husable) (both_ok := hboth)
-      (mss_ok := hm) .. =>
+      (mss_ok := hm) (left_ok := hleft) (out_ok := hout) .. =>
     have hwv := TcpEffect.min64_val hwin
     have hiv := add_ok _ _ _ hi
     obtain ⟨usable', husable', huv⟩ := ok_of_spec (sub0_spec _ c.incarnation.send.next)
@@ -252,7 +258,20 @@ theorem sendable_unsent_bounds (c : conn.Conn B E) (unsent mss v : U64)
     have e := ok_inj husable'
     subst e
     have hbv := TcpEffect.min64_val hboth
-    have hv := TcpEffect.min64_val hm
+    have hfv := TcpEffect.min64_val hm
+    have hlv := TcpEffect.sub0_val hleft
+    have hv := TcpEffect.min64_val hout
+    have hopen : c.incarnation.send.next.val + v.val ≤
+        c.incarnation.send.una.val + TcpEffect.openWindow c.incarnation.send ∨ v.val = 0 := by
+      unfold TcpEffect.sendOpen at hwv
+      unfold TcpEffect.openWindow
+      split at hwv
+      · rename_i fresh
+        rw [ite_eq_left fresh]
+        omega
+      · rename_i again
+        rw [ite_eq_right again]
+        omega
     by_cases h0 : v.val = 0
     · exact ⟨Or.inl h0, by omega⟩
     · exact ⟨Or.inr ⟨by omega, by omega⟩, by omega⟩
@@ -261,7 +280,7 @@ theorem sendable_unsent_bounds (c : conn.Conn B E) (unsent mss v : U64)
 
 theorem sendable_unsent_val (c : conn.Conn B E) (unsent mss v : U64)
     (h : output.Conn.sendable_unsent iR iM eR eM c unsent mss = ok v) :
-    v.val = 0 ∨ (c.incarnation.send.next.val + v.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
+    v.val = 0 ∨ (c.incarnation.send.next.val + v.val ≤ c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val ∧
       v.val ≤ mss.val) :=
   (sendable_unsent_bounds iR iM eR eM c unsent mss v h).1
 
@@ -293,8 +312,8 @@ theorem initial_window_segments_val (mss limit : U64)
 def PlanOk (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   (pl.seq = c.incarnation.send.next ∧
     (pl.text.val = 0 ∨
-      (c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
-        pl.text.val ≤ c.incarnation.agreed.send_mss.val) ∨
+      (c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val ∧
+        pl.text.val ≤ c.incarnation.agreed.send_mss.val ∧ pl.text.val ≤ unsentLength c) ∨
       (pl.text.val = 1 ∧ seq.reached c.timers.persist c.now = ok true ∧
         c.incarnation.send.max = c.incarnation.send.una ∧ 0 < c.incarnation.agreed.send_mss.val) ∨
       LimitedTransmitPlan c pl)) ∨
@@ -677,41 +696,34 @@ local notation "net⟦" n "⟧" => (match n with
   | fictionet_proto_tcp.segment.Network.V4 s d => TcpProtoSpec.Network.ipv4 (UScalar.bv s) (UScalar.bv d)
   | fictionet_proto_tcp.segment.Network.V6 s d => TcpProtoSpec.Network.ipv6 (UScalar.bv s) (UScalar.bv d))
 
-/-- The native plan alternatives stay within the existing send-window and
-outstanding-byte limits, including the single persist probe octet. -/
+/-- A planned segment starts at or before the highest sequence number sent, and its text is no
+longer than a `usize` counts: new text by what is unsent, which the send buffer holds, and text
+sent before by what is outstanding. -/
 theorem PlanOk.native_bounds {B E : Type} (c : conn.Conn B E) (pl : output.Plan)
     (hpo : PlanOk c pl)
     (hN : c.incarnation.send.una.val ≤ c.incarnation.send.next.val) (hX : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (hN2 : c.incarnation.send.max.val - c.incarnation.send.una.val ≤ 1073741826)
     (hW : c.incarnation.send.window.val ≤ 1073741824) :
-    pl.seq.val ≤ c.incarnation.send.max.val ∧ pl.text.val ≤ 1073741826 ∧
-      pl.seq.val + pl.text.val ≤ c.incarnation.send.una.val + 1073741827 := by
-  have htlt : pl.text.val ≤ 1073741826 := by
-    rcases hpo with ⟨-, h0 | ⟨h1', -⟩ | ⟨h1', -⟩ | limited⟩ |
-      ⟨-, h0⟩ | ⟨h0', h1', -, -⟩ | ⟨-, h0, -⟩
-    all_goals try omega
-    obtain ⟨_, _, _, _, _, _, window, _, _⟩ := limited
-    omega
-  have hsq : pl.seq.val ≤ c.incarnation.send.max.val := by
-    rcases hpo with ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, -, -, e | e⟩ | ⟨e, -, -⟩
+    pl.seq.val ≤ c.incarnation.send.max.val ∧ pl.text.val < 2 ^ System.Platform.numBits := by
+  have word : 4294967296 ≤ 2 ^ System.Platform.numBits := by
+    rcases System.Platform.numBits_eq with e | e <;> rw [e] <;> norm_num
+  have held : c.send_buffer.len.val < 2 ^ System.Platform.numBits := by
+    have bound := c.send_buffer.len.hBounds
+    simpa only [UScalarTy.numBits] using bound
+  constructor
+  · rcases hpo with ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, -, -, e | e⟩ | ⟨e, -, -⟩
     · rw [e]; exact hX
     · rw [e]; exact TcpEffect.emptySeqOf_le_max (hN.trans hX)
     · rw [e]; omega
     · omega
     · omega
-  have endpoint : pl.seq.val + pl.text.val ≤ c.incarnation.send.una.val + 1073741827 := by
-    rcases hpo with ⟨h1, h0 | ⟨h2, -⟩ | ⟨h2, -⟩ | limited⟩ |
-      ⟨h1, h0⟩ | ⟨-, h2, -, -⟩ | ⟨h1, h0, -⟩
-    · rw [h1]; omega
-    · rw [h1]; omega
-    · rw [h1]; omega
-    · obtain ⟨_, _, _, _, _, _, hwin, _, _⟩ := limited
-      rw [h1]
+  · rcases hpo with ⟨-, h0 | ⟨-, -, unsent⟩ | ⟨one, -⟩ | limited⟩ |
+      ⟨-, h0⟩ | ⟨low, sent, -, -⟩ | ⟨-, h0, -⟩
+    · omega
+    · unfold unsentLength at unsent; omega
+    · omega
+    · obtain ⟨_, _, _, _, _, _, window, _, _⟩ := limited
       omega
-    · have le := TcpEffect.emptySeqOf_le_max (hN.trans hX)
-      rw [h1]; omega
-    · omega
-    · omega
-  exact ⟨hsq, htlt, endpoint⟩
+    all_goals omega
 
 end TcpLayerSegmentOut

@@ -153,7 +153,7 @@ theorem ecn_release_deadlines {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Co
   · intro i r m' hget hact hece hmay hred c hc hcwnd hno
     obtain ⟨_, _, _, _, _, _, _, e9, _⟩ := hrm.ecn_sync hft
     have h := (e9 hntw i r m' hget hact hece hmay hred c hc hcwnd
-      hno).2
+      hno).2.1
     have hr : ((row.timers.retransmit.val : Nat) : Rat) ≤ ((now.val : Nat) : Rat) := by
       exact_mod_cast hret.1
     exact (ecnDeadline_le_of_finite hret.2 h).trans hr

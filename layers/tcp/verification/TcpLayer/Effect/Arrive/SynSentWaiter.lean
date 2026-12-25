@@ -103,16 +103,18 @@ theorem arrive_syn_sent_waiter_of_text
   | rst_reset _ _ reset | zero_mss_reset _ _ _ _ reset _ =>
     have kept := reset_waiter reset
     exact kept
-  | established _ _ _ _ _ handshake _ syn offer _ _ _ =>
+  | established _ _ _ _ _ handshake _ syn wait offer _ _ _ =>
     have first := fun {input} => moved (input := input) handshake
     have second := syn_acked_waiter syn
     have third := offer_window_waiter offer
-    exact third.trans (second.trans (first rfl nofun nofun rfl))
-  | established_text _ _ _ _ _ handshake _ syn offer _ text =>
+    have settled := start_wait_waiter wait
+    exact third.trans (HolderKept.trans (by keeps_row) (settled.trans (second.trans (first rfl nofun nofun rfl))))
+  | established_text _ _ _ _ _ handshake _ syn wait offer _ text =>
     have first := fun {input} => moved (input := input) handshake
     have second := syn_acked_waiter syn
     have third := offer_window_waiter offer
-    exact (textKeeps text).trans (third.trans (second.trans (first rfl nofun nofun rfl)))
+    have settled := start_wait_waiter wait
+    exact (textKeeps text).trans (third.trans (HolderKept.trans (by keeps_row) (settled.trans (second.trans (first rfl nofun nofun rfl)))))
   | syn_received _ _ _ _ _ handshake refresh _ =>
     have first := fun {input} => moved (input := input) handshake
     have second := refresh_cold_mask_waiter refresh

@@ -441,10 +441,8 @@ theorem check_retrans_r1_r2_spec {B E : Type}
     let blocked := ¬ zwpAnswered ∧ ¬ (zwp = true ∧ since = seq.FAR) ∧
       r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
       conn.R1_RETRANSMISSIONS.val < row.incarnation.retrans.retransmissions.val
-    ∃ allow row',
-      arrive.Conn.check_retrans_r1_r2 bR bM eR eM row now = ok (allow, row') ∧
-      (allow = false → blocked ∧ row' = { row with incarnation.resend := conn.Resend.No }) ∧
-      (allow = true → row' = row ∧ ¬ blocked) := by
+    ∃ allow, arrive.Conn.check_retrans_r1_r2 bR bM eR eM row now = ok allow ∧
+      (allow = false → blocked) ∧ (allow = true → ¬ blocked) := by
   dsimp only
   set since : U64 :=
     if (!decide (row.incarnation.send.una = row.incarnation.send.iss) && (row.incarnation.send.window == 0#u64)) = true
@@ -465,18 +463,18 @@ theorem check_retrans_r1_r2_spec {B E : Type}
     unfold TcpEffect.retransR2
     simp
   by_cases below : row.incarnation.retrans.retransmissions ≤ conn.R1_RETRANSMISSIONS
-  · exact ⟨true, row, (TcpEffect.check_retrans_r1_r2_effect bR bM eR eM row now (true, row)).mpr
+  · exact ⟨true, (TcpEffect.check_retrans_r1_r2_effect bR bM eR eM row now true).mpr
         (.within_r1 below),
-      Bool.noConfusion, fun _ => ⟨rfl, fun hit => (Nat.not_lt_of_le below) hit.2.2.2.2⟩⟩
+      Bool.noConfusion, fun _ hit => (Nat.not_lt_of_le below) hit.2.2.2.2⟩
   have count : conn.R1_RETRANSMISSIONS.val < row.incarnation.retrans.retransmissions.val :=
     Nat.lt_of_not_le below
   by_cases answered : row.incarnation.send.una ≠ row.incarnation.send.iss ∧
       row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = .Yes
   · have hzwp : TcpEffect.isZeroWindowProbe row = true := by
       unfold TcpEffect.isZeroWindowProbe; simp [answered.1, answered.2.1]
-    exact ⟨true, row, (TcpEffect.check_retrans_r1_r2_effect bR bM eR eM row now (true, row)).mpr
+    exact ⟨true, (TcpEffect.check_retrans_r1_r2_effect bR bM eR eM row now true).mpr
         (.probe_answered below hzwp answered.2.2),
-      Bool.noConfusion, fun _ => ⟨rfl, fun hit => hit.1 answered⟩⟩
+      Bool.noConfusion, fun _ hit => hit.1 answered⟩
   have hna : ¬ (TcpEffect.isZeroWindowProbe row = true ∧
       row.incarnation.probe_answered = conn.Answered.Yes) := by
     rintro ⟨hz, hp⟩
@@ -492,27 +490,26 @@ theorem check_retrans_r1_r2_spec {B E : Type}
         (row.incarnation.send.window == 0#u64)) = true ∧
         since = seq.FAR := by
       rw [hzwp_eq, hsince_eq]; exact stopped
-    exact ⟨true, row, (TcpEffect.check_retrans_r1_r2_effect bR bM eR eM row now (true, row)).mpr
+    exact ⟨true, (TcpEffect.check_retrans_r1_r2_effect bR bM eR eM row now true).mpr
         (.probe_at_far below stopped.1 hpa_no stopped.2),
-      Bool.noConfusion, fun _ => ⟨rfl, fun hit => hit.2.1 hstop'⟩⟩
+      Bool.noConfusion, fun _ hit => hit.2.1 hstop'⟩
   obtain ⟨elapsed, elapsedRead, elapsedValue⟩ := seq_sub0_spec now (TcpEffect.r1r2RetransSince row)
   by_cases due : (TcpEffect.retransR2 row).val < seq.FAR.val ∧
       (TcpEffect.retransR2 row).val ≤ now.val - (TcpEffect.r1r2RetransSince row).val
   · have hfin : TcpEffect.retransR2 row < seq.FAR := (UScalar.lt_equiv _ _).mpr due.1
     have hreach : TcpEffect.retransR2 row ≤ elapsed :=
       (UScalar.le_equiv _ _).mpr (by rw [elapsedValue]; exact due.2)
-    have hrun := (TcpEffect.check_retrans_r1_r2_effect bR bM eR eM row now
-      (false, { row with incarnation := { row.incarnation with resend := conn.Resend.No } })).mpr
+    have hrun := (TcpEffect.check_retrans_r1_r2_effect bR bM eR eM row now false).mpr
       (.r2_expired below hna stopped elapsedRead hfin hreach)
-    refine ⟨false, { row with incarnation.resend := .No }, hrun, fun _ => ⟨?_, rfl⟩, Bool.noConfusion⟩
+    refine ⟨false, hrun, fun _ => ?_, Bool.noConfusion⟩
     rw [hzwp_eq, hsince_eq, hr2_eq]
     exact ⟨answered, stopped, due.1, due.2, count⟩
   · have hne : ¬ (TcpEffect.retransR2 row < seq.FAR ∧ TcpEffect.retransR2 row ≤ elapsed) := by
       rintro ⟨h1, h2⟩
       exact due ⟨(UScalar.lt_equiv _ _).mp h1, by rw [← elapsedValue]; exact (UScalar.le_equiv _ _).mp h2⟩
-    have hrun := (TcpEffect.check_retrans_r1_r2_effect bR bM eR eM row now (true, row)).mpr
+    have hrun := (TcpEffect.check_retrans_r1_r2_effect bR bM eR eM row now true).mpr
       (.r2_open below hna stopped elapsedRead hne)
-    refine ⟨true, row, hrun, Bool.noConfusion, fun _ => ⟨rfl, fun hit => ?_⟩⟩
+    refine ⟨true, hrun, Bool.noConfusion, fun _ hit => ?_⟩
     rw [hzwp_eq, hsince_eq, hr2_eq] at hit
     exact due ⟨hit.2.2.1, hit.2.2.2.1⟩
 #print axioms arm_idle_spec

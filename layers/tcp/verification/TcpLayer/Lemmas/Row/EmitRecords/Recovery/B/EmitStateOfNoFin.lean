@@ -271,7 +271,7 @@ theorem sent_handoff_cleared (now : U64) (old sent : conn.Conn B E) (built : out
 /-! ### A send without text: the cold send fields, the ECN echo and hold, the probe mark
 
 `Conn::sent` of a plan with no text moves no timestamp byte count, sets no zero-window probe
-mark (`sent_zwp` marks only text), clears no CWR or ECN-Echo state and changes the previous
+mark (`sent_zwp` marks only one octet at SND.UNA), clears no CWR or ECN-Echo state and changes the previous
 loss end only from a nonzero one (`sent_cold`). -/
 
 /-- The cold send of a plan without text. -/
@@ -286,7 +286,6 @@ private theorem sent_cold_noText (c c' : conn.Conn B E) (pl : output.Plan) (pm e
     c'.incarnation.send_cold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧
     c'.incarnation.send_cold.prev_loss_end = c.incarnation.send_cold.prev_loss_end := by
   have noMore : ¬ (0#u64 : U64) > 0#u64 := by decide
-  have noPos : ¬ (0 < pl.text.val) := by rw [noText]; decide
   have tail : ∀ sc : conn.SendCold,
       TcpLayerTopTimersEmitSent.sentColdTail iR iM eR eM
         { c with incarnation.send_cold := sc } pl pm endSeq now = ok c' →
@@ -309,7 +308,7 @@ private theorem sent_cold_noText (c c' : conn.Conn B E) (pl : output.Plan) (pm e
         obtain rfl := ok_inj hs1
         split
         · exact ⟨rfl, rfl, rfl⟩
-        · simp [noPos]
+        · simp [TcpEffect.not_probeText_of_no_text noText]
       · obtain rfl := ok_inj hs1; exact ⟨rfl, rfl, rfl⟩
     obtain ⟨⟨e, b⟩, _, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
@@ -328,7 +327,7 @@ private theorem sent_cold_noText (c c' : conn.Conn B E) (pl : output.Plan) (pm e
       exact hs1f
     obtain ⟨⟨r, b1⟩, _, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
-    obtain ⟨timed, timedRun, timedFrame, _⟩ := TcpLayerTopTimersEmitSent.timer_resent_end_spec
+    obtain ⟨timed, timedRun, timedFrame, _⟩ := TcpLayerTopTimersEmitSent.timer_resent_spec
       self2.incarnation.send_cold self2.incarnation.send.una self2.incarnation.send.iss pl.seq pm endSeq
       self2.incarnation.send.window (pl.flags &&& arrive.SYN) b1
     rw [timedRun, bind_ok] at run
@@ -567,7 +566,7 @@ private theorem after_tuple_text (before sent : conn.Conn B E) (plan : output.Pl
   exact idleKept
 
 /-- The tuple step of a segment with text, the cold tail live: the zero-window probe mark is
-set by text with no SYN into a zero send window (`sent_zwp`), else kept. -/
+set by one octet at SND.UNA with no SYN into a zero send window (`sent_zwp`), else kept. -/
 private theorem tup_probe_text (self5 : conn.Conn B E) (plan : output.Plan)
     (end1 prev_max now : U64) (tc : Bool) (tup : TcpLayerTopTimersBurstSent.SentTup B E)
     (run : sentTupStep iR iM eR eM self5 plan end1 prev_max now tc = ok tup)
@@ -576,7 +575,7 @@ private theorem tup_probe_text (self5 : conn.Conn B E) (plan : output.Plan)
       TcpLayerTopTimersBurstSent.textColdTail self5.incarnation.cold_mask) :
     (tupToConn tup).incarnation.retrans.probe_seen =
       (if self5.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧
-          0 < plan.text.val then true else self5.incarnation.retrans.probe_seen) := by
+          TcpEffect.ProbeText self5.incarnation.send plan then true else self5.incarnation.retrans.probe_seen) := by
   have textP : plan.text > 0#u64 := by
     simpa [TcpLayerTopTimersTickRow.uscalar_gt_iff] using text
   unfold sentTupStep at run
@@ -585,13 +584,13 @@ private theorem tup_probe_text (self5 : conn.Conn B E) (plan : output.Plan)
     obtain ⟨t1, ht1, run⟩ := bind_ok_inv run
     have seen1 : (tupToConn t1).incarnation.retrans.probe_seen =
         (if self5.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧
-          0 < plan.text.val then true else self5.incarnation.retrans.probe_seen) := by
+          TcpEffect.ProbeText self5.incarnation.send plan then true else self5.incarnation.retrans.probe_seen) := by
       obtain ⟨largest, _, ht1⟩ := bind_ok_inv ht1
       simp only [lift, bind_ok] at ht1
       obtain ⟨self6, hs6, ht1⟩ := bind_ok_inv ht1
       have m6 : self6.incarnation.retrans.probe_seen =
           (if self5.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧
-            0 < plan.text.val then true else self5.incarnation.retrans.probe_seen) := by
+            TcpEffect.ProbeText self5.incarnation.send plan then true else self5.incarnation.retrans.probe_seen) := by
         split at hs6
         · exact TcpLayerTopTimersEmitSent.sent_cold_probe_seen iR iM eR eM
             { self5 with incarnation.send_cold.largest_flight_segment := largest } self6 plan
@@ -634,7 +633,7 @@ private theorem tup_probe_text (self5 : conn.Conn B E) (plan : output.Plan)
     exact absurd (by simp [textP]) noStep
 
 /-- **A send with text** (`Conn::sent`), the cold tail live: the zero-window probe mark is
-set by text with no SYN into a zero send window (`sent_zwp`, RFC 9293 section 3.8.6.1),
+set by one octet at SND.UNA with no SYN into a zero send window (`sent_zwp`, RFC 9293 section 3.8.6.1),
 else kept. -/
 theorem sent_probe_seen_text (now : U64) (old sent : conn.Conn B E) (built : output.Built)
     (run : output.Conn.sent iR iM eR eM old built now = ok sent)
@@ -643,7 +642,7 @@ theorem sent_probe_seen_text (now : U64) (old sent : conn.Conn B E) (built : out
       TcpLayerTopTimersBurstSent.textColdTail old.incarnation.cold_mask) :
     sent.incarnation.retrans.probe_seen =
       (if old.incarnation.send.window = 0#u64 ∧ (built.plan.flags &&& arrive.SYN) = 0#u8 ∧
-          0 < built.plan.text.val then true else old.incarnation.retrans.probe_seen) := by
+          TcpEffect.ProbeText old.incarnation.send built.plan then true else old.incarnation.retrans.probe_seen) := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
@@ -653,15 +652,18 @@ theorem sent_probe_seen_text (now : U64) (old sent : conn.Conn B E) (built : out
     rw [shape5, shape4, shape3, shape2, shape1]
   have win5 : self5.incarnation.send.window = old.incarnation.send.window := by
     rw [shape5, shape4, shape3, shape2, shape1]
+  have una5 : self5.incarnation.send.una = old.incarnation.send.una := by
+    rw [shape5, shape4, shape3, shape2, shape1]
   have seen5 : self5.incarnation.retrans.probe_seen = old.incarnation.retrans.probe_seen := by
     rw [shape5, shape4, shape3, shape2, shape1]
   have tupSeen := tup_probe_text iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1
     tuple tupleRun text (fun hw => by rw [mask5]; exact cold (by rw [← win5]; exact hw))
   have kept := after_tuple_text iR iM eR eM (tupToConn tuple) sent built.plan _ _ _ _ _ _ text remainder
   rw [kept, tupSeen, win5, seen5]
+  exact if_congr (by simp only [TcpEffect.ProbeText, una5]) rfl rfl
 
 /-- The tail of `sent` after the tuple step of a segment without text keeps the zero-window
-probe mark: a cold call there sends no text (`sent_zwp` marks only text). -/
+probe mark: a cold call there sends no text (`sent_zwp` marks only one octet at SND.UNA). -/
 private theorem after_tuple_noText_seen (before sent : conn.Conn B E) (plan : output.Plan)
     (synFin : U8) (prevMax endSeq now : U64) (idle timerChanged : Bool)
     (noText : plan.text = 0#u64)
@@ -676,7 +678,7 @@ private theorem after_tuple_noText_seen (before sent : conn.Conn B E) (plan : ou
       · rename_i htx
         rw [TcpLayerTopTimersEmitSent.sent_cold_probe_seen iR iM eR eM before coldRow plan prevMax
           endSeq now (fun _ h => bne_iff_ne.mp htx h.2) coldRun]
-        simp [noText]
+        simp [TcpEffect.not_probeText_of_no_text noText]
       · obtain rfl := ok_inj coldRun; rfl
     · obtain rfl := ok_inj coldRun; rfl
   obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail

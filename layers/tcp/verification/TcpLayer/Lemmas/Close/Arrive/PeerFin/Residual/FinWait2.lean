@@ -76,6 +76,7 @@ import TcpLayer.Lemmas.Data.General.Go.RttInputs.RttInputsCore
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Cong.RefreshColdMaskCold
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Cut
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Host.TakeGeneralGoSameAckQuiet
+import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.HoldEnd
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Observers
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Row
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Slice.SameAckEcnSyncLoss
@@ -382,7 +383,8 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       hirs', hedge', hunack_le, hack_arm, htw_kao', hon_pr, hpa_eq⟩ :=
     TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_timers hRows hNB hslot hcs_nm hmatch0 env (Or.inr (Or.inr hfw2))
       hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks hgo hrun
-      htaken (fun _ => hum) hclk
+      htaken (fun _ => hum)
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk
   obtain ⟨-, -, -, -, -, g_iss, g_max, g_uge, g_un, g_nm, -, -, -, -, -, -, -, g_agr, g_ends,
       g_has, g_lastw, g_set⟩ :=
     peerFin_slot_rows hRows hslot hopen env hgo htk had_eq hch_eq hsum_eq hlen_eq
@@ -541,6 +543,9 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       · rw [hfw2] at hcl; cases hcl
     have hecn2 : c2.ecn = s2.ecn := hk.1
     have hagr2 : c2.agreed.ecn = c.agreed.ecn := by rw [hk.2.2]; exact e2agr
+    have holdLater := (TcpLayerTopDataGeneralGoSameAckFields.same_ack_hold_later (runsLaw laws)
+      env.sacked hlim env.cong (Or.inr (Or.inr (Or.inl hfw2))) hgo hlift hle
+      (Or.inl (by rw [hfw2]; intro no; cases no))).1
     have hfl : arv.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
     -- the spec: SND.UNA kept
     have hss0 := hmatch0.snd_sync hft hiss_max
@@ -671,18 +676,14 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         rw [decide_eq_false hc]
         split <;> rfl
     · -- TIME-WAIT turns the retransmission timer off (`seq.FAR`)
-      intro _
-      rw [htw_ent.retransmit]
-      have hfar : seq.FAR.val = 18446744073709551615 := by
-        simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
-      have h := c.timers.retransmit.hBounds
-      simp at h
-      omega
+      intro held
+      rw [htw_ent.retransmit, htail, TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_hold_end]
+      exact ⟨(Nat.min_le_left _ _).trans (TcpLayerTopInv.le_far _), (holdLater held).2⟩
   -- The urgent report of the run (any URG): `peerFin_in_order_urgent`.
   obtain ⟨hurgOk, hurgNew, -, -⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent
     (bts := bts) hRows hslot hmatch0 env (Or.inr (Or.inr hfw2)) hfresh hnoKept hseg hrst hsyn hack hfin hverd
     hbytes hchecks hgo hrun htaken (arv.ce && ecnOn c) [] none
-  have hmatch' := peerFin_rowMatchesInc_arm (hbare := TcpLayerGoReply.emptyOutside_fin hfin)
+  have hmatch' := peerFin_rowMatchesInc_arm (shiftOff := hrec.2.1.shift_off) (hbare := TcpLayerGoReply.emptyOutside_fin hfin)
       (hsc := by
       -- `stream_closed`: the same-ACK quiet reaction (nothing outstanding: no SACK entry)
       dsimp only

@@ -217,9 +217,10 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
   case rxProc => simp
   case alive => simp
   case rto =>
-    exact ⟨TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral tcpEndpointConfig.rto
+    have kept := TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral tcpEndpointConfig.rto
         inc.agreed (entries inc.log) release rfl
-        (fun _ _ h => by dsimp only [release] at h; cases h) (fun _ h => by dsimp only [release] at h; cases h) (fun _ h => by dsimp only [release] at h; cases h),
+        (fun _ _ h => by dsimp only [release] at h; cases h) (fun _ h => by dsimp only [release] at h; cases h) (fun _ h => by dsimp only [release] at h; cases h)
+    exact ⟨kept, TcpLayerRtoWhole.wholeRto_same kept (fun e member => by obtain rfl := List.mem_singleton.mp member; rfl),
       fun y => TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt tcpEndpointConfig.rto
         inc.agreed (entries inc.log) release y trivial trivial⟩
   case stall =>
@@ -473,6 +474,8 @@ theorem rowRecords_of_held_future
     (hdef : row.retrans.first_handoff = .Deferred)
     (hret : row.timers.retransmit ≠ seq.FAR)
     (hheld : row.ecn.timer_hold = true)
+    (hdeadline : deadline.val = min (row.retrans.retry_since.val + row.rtt.rto.val) seq.FAR.val)
+    (hretry : row.retrans.retry_since.val ≤ now.val)
     (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hmaskIw : (mask.val &&& conn.COLD_IW.val) = (rowI.cold_mask.val &&& conn.COLD_IW.val)) :
     RowRecords deviceMtu lwE row1 (Inc.appendOwn inc [.entry (.ecnHoldReleased now.val)]) := by
@@ -534,7 +537,7 @@ theorem rowRecords_of_held_future
         urgent_clear := by rw [hrecvCold]; exact holdSyn.urgent_clear
         no_kept_fin := by rw [hrecv, hrecvCold]; exact holdSyn.no_kept_fin
         no_owed := by rw [protoEq]; exact holdSyn.no_owed
-        ts_bytes_small := by rw [hsendCold]; exact holdSyn.ts_bytes_small
+        ts_bytes_zero := by rw [hsendCold]; exact holdSyn.ts_bytes_zero
         ts_bytes_at_le := by
           rw [hsendCold]
           exact Nat.le_trans holdSyn.ts_bytes_at_le hclk
@@ -655,6 +658,11 @@ theorem rowRecords_of_held_future
     rcases hk with rfl | ⟨rr, _, rfl, rearmed⟩
     · rfl
     · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
+  have timed (f : TcpLayerTopRowRecovery.Timed row1) : TcpLayerTopRowRecovery.Timed row :=
+    ⟨hstate ▸ f.1, fun t => f.2 (hstate.trans t)⟩
+  have until_ : row1.timers.retransmit.val ≤ row.retrans.retry_since.val + row.rtt.rto.val := by
+    rw [hrow1, hready]
+    exact hdeadline.trans_le (Nat.min_le_left _ _)
   have hrec' : RowRecords deviceMtu lwE row1 inc' :=
     rowRecords_of_append_finAckOwed
       (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_same h (fun f => hstate ▸ f)
@@ -669,7 +677,12 @@ theorem rowRecords_of_held_future
       (ltRow := fun h => h.of_same (fun four => hstate ▸ four)
         (congrArg conn.SendCold.limited_credit hsendCold)
         (TcpLayerTopRowIwCount.LtLogKept.rfl _) (by rw [hstate]; exact id))
-      (es := [release]) (rxtEq := by rw [hsendCold])
+      (es := [release]) (timerStart := fun old => old.released logEq rfl
+        (by simp [release, List.takeWhile, Entry.isReaction]) timed
+        (by rw [hsend]) (by rw [hretrans]) (by rw [hrtt]) hdef until_)
+      (holdStart := fun old => old.release rfl logEq (by simp [release]) timed hhold_false fun _ =>
+        ⟨release, by rw [logEq]; exact List.mem_append_right _ List.mem_cons_self, by
+          rw [hrtt]; exact until_.trans (Nat.add_le_add_right hretry _)⟩) (rxtEq := by rw [hsendCold])
       (fsaEq := congrArg conn.SendCold.first_syn_ack hsendCold)
       (earlyEq := by
         rw [hrow1, hready]

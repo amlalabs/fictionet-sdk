@@ -107,10 +107,11 @@ theorem rto_sync_after_emit {Bf Rn : Type}
   have hft : HasFourTuple row.state := hcore.hasFourTuple_iff.mp hft'
   have hent : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log = entries inc.log ++ [.sent tx more] := by
     rw [appendOwn_entries]; rfl
-  rw [hent, rtoAfter_snoc_sent]
+  rw [hent]
   dsimp only [conn.Conn.rtt]
   rw [hcore.rtt_eq]
-  exact hrm0.rto_sync hft
+  exact TcpLayerRtoWhole.stored_kept (rtoAfter_snoc_sent _ _ _ _ _) (by simp [Entry.isRtt])
+    (hrm0.rto_sync hft)
 
 /-- **100% unconditional `ackedStreamOffset` preservation** across any `.sent` event. -/
 theorem ackedStreamOffset_snoc_sent (a : Agreed) (p : List Event) (tx : Tx) :

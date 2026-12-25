@@ -31,7 +31,7 @@ window:
 * `arrive_ack_with_pred_data_eq`: SEG.ACK = SND.UNA and text: no duplicate
   is counted, MAX.SND.WND rises, the window update runs at RCV.NXT
   (`take_window` with nothing acknowledged, which is `update_window`), and the
-  answer is `Go` with the row `update_window` answered.
+  answer is `Go` with the row `update_window` answered, after `start_wait`.
 * `arrive_ack_with_pred_ack_eq`: SND.UNA < SEG.ACK <= SND.MAX: `advance_una`
   first, then `take_window` with the old SND.UNA, and `Go` with that row (a
   second `zwp_acked` on a zero window changes nothing).
@@ -108,14 +108,17 @@ theorem arrive_ack_with_pred_data_eq {B E : Type}
   have htw : arrive.Conn.take_window iR iM eR eM
       { c with
         incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window,
-        incarnation.send := { c.send with max_window := mw }, recovery_exit := none } p c.send.una c.send.una off = ok y := by
-    exact take_window_same_ack iR iM eR eM _ y p c.send.una off seg.window hoff hsw hu
+        incarnation.send := { c.send with max_window := mw }, recovery_exit := none } p c.send.una c.send.una off =
+        ok y := by
+    exact take_window_same_ack iR iM eR eM _ y p c.send.una off seg.window hoff hsw hy0 hu
   subst hmw
-  refine (TcpEffect.accept_ack_effect iR iM eR eM c seg sack 0#u8 c.incarnation.send.una (.Go, y)).mpr ?_
+  refine (TcpEffect.accept_ack_effect iR iM eR eM c seg sack 0#u8 c.incarnation.send.una
+    (.Go, y)).mpr ?_
   exact .active offered hnot_tw (.skip (Or.inl rfl)) (.plain (Or.inr hece0))
     (.keep (Or.inl (Nat.le_refl _)) (Or.inr (Or.inl htz))) (.keep (Or.inl rfl))
-    (.take (Nat.le_refl _) huna hpos htw) (.keep ⟨hsw, hy0⟩)
-    (.off (idle_on_off iR iM eR eM y hyid)) (after_ack_none iR iM eR eM y hyfin)
+    (.take (Nat.le_refl _) huna hpos htw) (.of_open _ _ _ _ hsw hy0)
+    (.off (idle_on_off iR iM eR eM y hyid))
+    (after_ack_none iR iM eR eM y hyfin)
 
 theorem arrive_ack_with_pred_ack_eq {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -140,6 +143,7 @@ theorem arrive_ack_with_pred_ack_eq {B E : Type}
         ok y)
     (hz0 : z.send.window ≠ 0#u64) (hy0 : y.send.window = 0#u64 →
       alive.Conn.zwp_acked iR iM eR eM y = ok y)
+    (again : TcpEffect.resendIntoClosed y = y)
     (hyid : y.idle = .Off) (hyfin : y.send.fin = .None) :
     arrive.Conn.arrive_ack_with iR iM eR eM c seg sack 0#u8 = ok (.Go, y) := by
   obtain ⟨hsynbit, -, hfin, -, hece, -, -⟩ := pred_has seg.flags hflg
@@ -167,7 +171,8 @@ theorem arrive_ack_with_pred_ack_eq {B E : Type}
     rw [htrue] at hece
     cases ok_inj hece
   subst hmw
-  have hzwp : TcpEffect.AcceptAckZwp iR iM eR eM z y y := by
+  have hzwp : TcpEffect.AcceptAckZwp iR iM eR eM z (TcpEffect.resendIntoClosed y) y := by
+    rw [again]
     by_cases hyz : y.send.window = 0#u64
     · exact .acked (Or.inr hyz) (hy0 hyz)
     · exact .keep ⟨hz0, hyz⟩

@@ -218,6 +218,7 @@ theorem peerFin_fw1_close_rt {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes (runSack c decoded sg arv.ce) (runSackLen c decoded sg arv.ce) (if sackUsed c decoded sg arv.ce then arv.ce else false) = ok (arrive.Reply.None, c'))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (hready : (established inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] (sampOf c sg.stamps ack tv))]) || ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true)
+    (holdClock : EcnHoldClock c s.clock)
     (hclk : s.clock.val ≤ s'.clock.val)
     (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg))
     (hrsDef : pinReaction c c2 c' ack sg c.now.val = rs)
@@ -308,7 +309,7 @@ theorem peerFin_fw1_close_rt {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
   obtain ⟨_, _, _, hntw_t, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hidle', had_eq, hch_eq, hsum_eq, hlen_eq, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ :=
     TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_timers hRows hNB hslot hcs_nm hmatch0 env (Or.inr (Or.inl hfw1))
       hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks hgo hrun
-      htaken (fun h2 => by rw [hfw1] at h2; cases h2) hclk
+      htaken (fun h2 => by rw [hfw1] at h2; cases h2) holdClock hclk
   obtain ⟨-, -, -, -, -, g_iss, g_max, _, _, _, -, -, -, -, -, -, -, _, _, _, _, _⟩ :=
     peerFin_slot_rows hRows hslot hopen env hgo htk had_eq hch_eq hsum_eq hlen_eq
   have hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
@@ -561,14 +562,14 @@ theorem peerFin_fw1_close_rt {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
       exact TcpLayerTopDataArriveQuietResidual.same_ack_retrans_sync_row hmatch0 hft
         (by rw [hfw1]; intro h; cases h) env.iss_le_una env.una_le_max env.flight_le k_una g_max
         hidle' hsa1 huna1 hzw1 hack hsyn rfl rfl hes
-        (fun hiu0 hz => by
+        (fun flight hiu0 hz => by
           rw [htk.retrans, hout_since]
-          exact w_zero hiu0 (by rwa [htk.send] at hz))
+          exact w_zero flight hiu0 (by rwa [htk.send] at hz))
         (fun h0 h1 => by
           rw [htk.retrans, hout_since]
           exact w_nz h0 (by rwa [htk.send] at h1))
-        (fun early => by
-          obtain ⟨p1, p2, p3, p4⟩ := w_pre early
+        (fun flight early => by
+          obtain ⟨p1, p2, p3, p4⟩ := w_pre flight early
           rw [htk.retrans, hout_since]
           exact ⟨p1, p2, p3, fun hw => p4 (by rwa [htk.send] at hw)⟩)
     refine ⟨hret, ?_⟩

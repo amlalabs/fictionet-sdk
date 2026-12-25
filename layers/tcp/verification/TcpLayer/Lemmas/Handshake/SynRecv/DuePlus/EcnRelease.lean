@@ -311,6 +311,11 @@ theorem rowRecords_synRecv_ecn_release
             (old.1.deferred_origin hft).syn_prefix_sync)
         ((old.1.deferred_origin hft).idle_probe_far.of_send (fun _ => hft) hsend
           (by rw [hretrans]) (by rw [hretrans]))
+      timer_start := .of_idle (Nat.le_of_eq (by rw [hsend, hunaMax]))
+        ((congrArg (·.first_handoff) hretrans).trans hnoHf)
+      hold_start := old.1.hold_start.release hag hent (by simp)
+        (fun f => ⟨hft, fun t => f.2 (hstate.trans t)⟩) (by rw [hrow1, hr2]; rfl)
+        fun put => nomatch ((congrArg (·.first_handoff) hretrans).trans hnoHf).symm.trans put
       una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed (by rw [hrow1, hr2])
       fast_gate := old.1.fast_gate.of_same (fun _ => hft) (by rw [hstate]) (by rw [hsend])
         (by rw [hsend]) (by rw [hcong]) (by rw [hcong]) (by rw [hcong]) (by rw [hagRow]) hres1

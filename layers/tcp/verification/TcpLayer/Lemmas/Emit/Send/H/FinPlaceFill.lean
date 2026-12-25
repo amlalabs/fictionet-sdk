@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Emit.Plan.FinPlace
+import TcpLayer.Lemmas.Row.Edge.Inside
 import TcpLayer.Lemmas.Emit.Send.Ctx
 
 /-! # Row emit: where the FIN of an emitted segment lies
@@ -34,7 +35,7 @@ theorem fin_place_of_ctx
     (fin : seg.header.flags.fin = true) :
     let position := s'.built.plan.seq.val + s'.built.plan.text.val
     finSeqOf seg = UInt32.ofNat position ∧ row.send.una.val ≤ position ∧
-      (position < row.send.una.val + row.send.window.val ∨ position = row.send.una.val) ∧
+      TcpEffect.FinRoom row.send position ∧
       row.state ≠ .TimeWait ∧ row.send.window.val ≤ 1073741824 ∧
       row.send.iss.val < row.send.max.val := by
   dsimp only

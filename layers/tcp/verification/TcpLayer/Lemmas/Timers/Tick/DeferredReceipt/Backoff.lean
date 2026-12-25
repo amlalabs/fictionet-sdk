@@ -1,3 +1,5 @@
+import TcpLayer.Inv.TopInv.RtoFloor
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Data.General.Env.Trace
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Backoff.Records
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Backoff.Rmi
@@ -651,10 +653,13 @@ theorem deferred_backoff_branch
       have hrm1' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row1) row1 inc' := by
         rw [hid]; exact hrm1
       have hrtoFloor : row1.timers.retransmit ≠ seq.FAR → ∃ t_arm, t_arm ≤ row1.now.val ∧
-          min (t_arm + max 1000 row1.rtt.rto.val) seq.FAR.val ≤ row1.timers.retransmit.val := by
+          min (t_arm + rtoFloorOf row1) seq.FAR.val ≤ row1.timers.retransmit.val := by
         intro _
         refine ⟨now.val, by rw [hwf.now], ?_⟩
-        rw [hwf.rtt, Nat.max_eq_right hrtoLo, hwf.timers_retransmit, hdeadVal]
+        have floor := rtoFloorOf_le row1
+        rw [hwf.rtt, Nat.max_eq_right hrtoLo] at floor
+        rw [hwf.timers_retransmit, hdeadVal]
+        exact min_le_min_right _ (Nat.add_le_add_left floor _)
       have hpersFloor : row1.timers.persist ≠ seq.FAR → ∃ t_arm, t_arm ≤ row1.now.val ∧
           min (t_arm + 1) seq.FAR.val ≤ row1.timers.persist.val := by
         intro hne
@@ -689,7 +694,7 @@ theorem deferred_backoff_branch
         · simp only [h1, ↓reduceIte]; exact congrArg (·.close) rr.reports
       refine {
         row_now_le := by rw [hwf.now, hnow]
-        row_ecn_hold_clock := fun _ _ hold _ => by rw [hwf.ecn] at hold; cases hold
+        row_ecn_hold_clock := fun _ _ hold => by rw [hwf.ecn] at hold; cases hold
         row_fresh_isn := hS.row_fresh_isn.of_frame (fun f => by rw [← hwf.reopen]; exact f)
           hwf.isn hwf.state hwf.send hwf.ends hwf.isn_chosen_at (Nat.le_refl _)
         reports_owed_sound := fun h0 => (Bool.or_eq_false_iff.1 h0).1
@@ -729,6 +734,7 @@ theorem deferred_backoff_branch
                 ⟨inc', hlast', hrm1', by rw [hwf.generation]; exact hgen⟩)
               (by rw [hwf.flight, hwf.send, hwf.send_buffer]; exact w.flight.cancelled)
               (by rw [hwf.send_cold])
+              (listens := fun hl => absurd (hwf.state.symm.trans hl) (ne_listen_of_ft hft))
         reopen_saved_sync := fun inc0 ha htw' => by
           obtain rfl := hcur inc0 ha
           rw [hwf.reopen] at htw'
@@ -784,6 +790,7 @@ theorem deferred_backoff_branch
         fin_queued_progress := fun _ _ _ => Or.inl howed
         fin_queued_ready := fun _ _ _ _ _ _ => .inl howed
         text_kept := fun _ _ => .of_ready howed
+        resend_kept := fun _ _ => .of_ready howed
         unsent_progress := fun _ _ _ _ _ _ => Or.inl howed
         pending_reset_tracked := fun _ => hwf.owes
         pending_report_pullable := fun inc0 ha hnot => by
@@ -879,11 +886,14 @@ theorem deferred_backoff_branch
             (by simpa [TcpLayerTopRowReads.syncedStates] using
               TcpLayerTopRowReads.mem_syncedStates_of_four hft hntw h2 h1) hlast hm)
           hdef horig htr0 hS.slot_wf.sack_board hwf hle hretr.1 hretr.2.1
-          hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2.1 hretr.2.2.2.2.2 hest hls hisn1 harmed hadv1 hna1 hrep1)
+          hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2.1 hretr.2.2.2.2.2 hest hls
+          (by rw [hwf.rtt, hrtoVal, hmarkedRtt]) (by rw [hwf.timers_retransmit, hdeadVal, hwf.rtt]) retryLe
+          hisn1 harmed hadv1 hna1 hrep1)
         (by
           exact orphanDeadlineStep_backoff logEq rfl hwf.state hwf.orphaned
             hwf.timers_time_wait hwf.tw_at_far)
     have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
+      (timer := by rw [hentriesB]; exact TcpLayerTopTimersTickRtoRmiLog.backoff_timer hft)
       (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
       (receiveQuiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)
       (stillReopen := fun _ => hwf.reopen)
@@ -940,7 +950,7 @@ theorem deferred_backoff_branch
     rw [tick_row_for_take_spec mem s at_ now row row1 back hmut hTR] at htick
     obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj htick)
     obtain ⟨hfitT, rfl⟩ := hfit
-    exact ⟨hout, es, hRelPost, hatNow, hownEs, _, hRPost, hRowsPost, hnbPost, hduePost,
+    exact ⟨hout, es, hRelPost, hatNow, timerMade_of_closeEvs hownEs, _, hRPost, hRowsPost, hnbPost, hduePost,
       hotherPost, hfitT hRelPost hRPost hRowsPost, fun hold => hkeep hold⟩
   · exact (hne hunaReady).elim
 

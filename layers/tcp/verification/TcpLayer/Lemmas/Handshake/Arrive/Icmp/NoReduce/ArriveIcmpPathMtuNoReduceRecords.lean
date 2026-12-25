@@ -118,7 +118,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
     (hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
     (hQ : HostQueueInv mem laws s l)
     (hLogged : OnlyLogged (toHostLog l))
-    (hOF : OpenFirstLog (toHostLog l))
+    (hOF : OpenedLog (toHostLog l))
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l)
@@ -830,9 +830,9 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
       only_logged := by
         rw [hthl]
         exact hLogged.append (OnlyLogged.entry rfl)
-      open_first := by
+      opened := by
         rw [hthl]
-        exact hOF.append (NoActiveOpen.conn (by intro _ _ _ _ impossible; cases impossible)) }
+        exact hOF.append (NoOpenOrTimer.conn (by intro _ _ _ _ impossible; cases impossible)) }
   have hAt : r.At t es := fun e0 he0 ta hta => by
     simp only [es, List.mem_singleton] at he0
     subst he0

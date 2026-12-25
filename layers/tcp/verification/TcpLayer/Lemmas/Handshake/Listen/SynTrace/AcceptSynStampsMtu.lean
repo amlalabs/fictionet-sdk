@@ -412,7 +412,7 @@ theorem accept_syn_with_mtu_estimator_spec {B E : Type}
   let accepted : conn.Conn B E :=
     { s2 with
       incarnation.agreed := a, incarnation.state := .SynReceived,
-      incarnation.send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := i9 } }
+      incarnation.send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := i9, taken := i9 } }
   obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM accepted
   have hcms_m := refresh_cold_mask_sound bR bM eR eM accepted m hm
   rw [hm, bind_ok] at h

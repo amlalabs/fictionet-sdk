@@ -4,7 +4,8 @@ import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 
 `sumRows_congr`: two tables with the same count, each slot holding a row in
 one exactly when it does in the other, and the rows agreeing under `f`,
-have the same sum of `f`. -/
+have the same sum of `f`. `sumRows_le_of_slots`: no row growing under `f`,
+the sum does not grow. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -67,5 +68,31 @@ theorem sumRows_congr (t t' : Rw) (f : conn.Conn Bf Rn → Nat) (n : Usize)
   obtain ⟨o, o', ho, ho', hmap⟩ := agree u (by rw [hu]; exact hk)
   rw [← hu]
   exact rowVal_congr mem t t' f u ho ho' hmap
+
+/-- A table no row of which grew under `f` has no larger sum of `f`. -/
+theorem sumRows_le_of_slots (t t' : Rw) (f : conn.Conn Bf Rn → Nat) (n : Usize)
+    (hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t = ok n)
+    (hc' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' = ok n)
+    (slots : ∀ u : Usize, u.val < n.val → ∃ o o',
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t u = ok o ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' u = ok o' ∧
+      (o'.map f).getD 0 ≤ (o.map f).getD 0) :
+    sumRows mem t' f ≤ sumRows mem t f := by
+  have value (table : Rw) (u : Usize) (o : Option (conn.Conn Bf Rn))
+      (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table u = ok o) :
+      rowVal mem table f u.val = (o.map f).getD 0 := by
+    cases o with
+    | none => exact rowVal_none mem table f u read
+    | some r => exact rowVal_of_eq mem table f u r read
+  unfold sumRows
+  rw [rowsCount_of_eq mem t n hc, rowsCount_of_eq mem t' n hc']
+  apply List.sum_le_sum
+  intro k inside
+  have hk := List.mem_range.mp inside
+  let u : Usize := UScalar.ofNatCore k (Nat.lt_trans hk n.hBounds)
+  have hu : u.val = k := UScalar.ofNatCore_val_eq _
+  obtain ⟨o, o', ho, ho', le⟩ := slots u (by rw [hu]; exact hk)
+  rw [← hu, value t' u o' ho', value t u o ho]
+  exact le
 
 end TcpLayerNoHangs

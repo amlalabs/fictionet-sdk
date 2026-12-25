@@ -262,7 +262,7 @@ theorem prepare_owed_reset_step
             host_queue := { hRel2.host_queue with }
             witness := ⟨cs, hR, { hRows with }, { hnb with }, { hdue with }⟩
             only_logged := hRel2.only_logged
-            open_first := hRel2.open_first }
+            opened := hRel2.opened }
   have hpos3 : 0 < s3.owed_len.val := by
     change 0 < s2.owed_len.val; rw [hs2_len]; exact hpos
   have hhead : ((owedLaw laws).view s3.owed).val[s3.owed_start.val]'hRel3.clock_inv.owed_start_lt = o := by
@@ -365,7 +365,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior
               host_queue := { kept.host_queue with }
               witness := ⟨cs, reads, { rows with }, { notBefore with }, { due with }⟩
               only_logged := kept.only_logged
-              open_first := kept.open_first }
+              opened := kept.opened }
     exact ⟨none, _, events, run, keptFinal, timed, onTime, fun _ impossible => nomatch impossible⟩
   | some hd =>
     exact ⟨some hd, after, events, run, kept, timed, onTime, fun _ same =>
@@ -579,7 +579,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior
         host_queue := { scannedRel.host_queue with }
         witness := ⟨cs, reads, { rows with }, { notBefore with }, { due with }⟩
         only_logged := scannedRel.only_logged
-        open_first := scannedRel.open_first },
+        opened := scannedRel.opened },
       atNow, timely⟩
   cases choice with
   | none =>
@@ -594,7 +594,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior
           host_queue := { scannedRel.host_queue with }
           witness := ⟨cs, reads, { rows with }, { notBefore with }, { due with }⟩
           only_logged := scannedRel.only_logged
-          open_first := scannedRel.open_first },
+          opened := scannedRel.opened },
         atNow, timely⟩
     · exact finish (TcpEffect.wireLen head) .Reset chosen
   | some row =>

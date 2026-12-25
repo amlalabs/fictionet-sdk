@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Data.General.Proc.Host.ActiveRowIncOld
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Recoverable.Recoverable
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.Begun
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Tick.Frame
@@ -197,7 +198,8 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
     (firsts : TakesFirst ie.agreed ie.proto ∧ TakesFirst cn.agreed cn.proto)
     (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
+      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at)
+    (timer : TimerFirst (HasFourTuple row.state) xs := by exact TimerFirst.none rfl) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) next ∧
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu (s') cs' (l ++ es) ∧
@@ -550,6 +552,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
       fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
       fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2
       text_kept := fun j r inc ha => (hall j r ha.1).text_kept inc ha.2
+      resend_kept := fun j r inc ha => (hall j r ha.1).resend_kept inc ha.2
       unsent_progress := fun j r inc ha => (hall j r ha.1).unsent_progress inc ha.2
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha =>
@@ -560,7 +563,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
       hpathOk⟩
   exact ⟨⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
     hRel.only_logged.appendCalls hlogged,
-    hRel.open_first.appendCalls (by rw [hhost]; exact NoActiveOpen.notOpen hxopen)⟩,
+    hRel.opened.record hhost hxopen timer (TcpLayerTopRowsInvPlusPrepare.begun_of_slot hR hRows hRel.opened hslot)⟩,
     hR', hRows', hnb', hdue', hcs_ne⟩
 
 theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -629,7 +632,8 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
     (firsts : TakesFirst ie.agreed ie.proto ∧ TakesFirst cn.agreed cn.proto)
     (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
+      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at)
+    (timer : TimerFirst (HasFourTuple row.state) xs := by exact TimerFirst.none rfl) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) next ∧
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu (s') cs' (l ++ es) ∧
@@ -658,7 +662,7 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
     hst_new hdefer hhost hlogged hxopen
     (fun x hx => (hxtime x hx).trans (congrArg some sameClock))
     (fun e he => (htime e he).trans (congrArg some sameClock))
-    howed hprs hpend history hnew hclosed hmatched hpathOk hkept paws sends firsts
+    howed hprs hpend history hnew hclosed hmatched hpathOk hkept paws sends firsts hdtw timer
 
 theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -716,7 +720,8 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
     (firsts : TakesFirst ie.agreed ie.proto ∧ TakesFirst cn.agreed cn.proto)
     (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
+      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at)
+    (timer : TimerFirst (HasFourTuple row.state) xs := by exact TimerFirst.none rfl) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu (s') cs' (l ++ es) ∧
@@ -725,7 +730,7 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   refine rel_of_slot_reincarnate_with_input_records hRel hR hRows hnb hdueBefore hslot hup
     hro hao hgen hends hbound hreset (by rw [hst_old]; trivial) hst_new hdefer hhost hlogged hxopen
-    hxtime htime howed hprs hpend history hnew ?_ ?_ ?_ ?_ paws sends firsts
+    hxtime htime howed hprs hpend history hnew ?_ ?_ ?_ ?_ paws sends firsts hdtw timer
   · intro n c closed _ _ _ _ _ _
     have hlatest : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ s.clock.val := by
       rw [hRel.clock_inv.clock_eq]

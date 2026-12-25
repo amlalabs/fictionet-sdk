@@ -45,31 +45,33 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem deferred_work_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem deferred_work_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64)
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
+    (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)
     (hdef : (tcpTakes mem).LayerInst.deferred s₁ now = ok s')
     (below : s₁.prepared = .Reset → (effNow s₁ now).val < seq.FAR.val - 1) :
     nhWork mem now s' < nhWork mem now s := by
   have hp := prepare_work_le mem rel hprep
-  rcases deferred_move_work_lt now rel hprep hdef below with h1 | ⟨h1, t1⟩
+  rcases deferred_move_work_lt now rel hprep nextRel (.inl rfl) hdef below with h1 | ⟨h1, t1⟩
   · exact nhWork_lt_of_burst mem (lt_of_lt_of_le h1 (WorkLe.le mem hp))
   · rcases hp with h2 | ⟨h2, t2⟩
     · exact nhWork_lt_of_burst mem (lt_of_le_of_lt h1 h2)
     · exact nhWork_lt_of_tail mem (h1.trans h2) (tail_lt_of_tailHead mem (lt_of_lt_of_le t1 t2))
 
-theorem deferred_silent_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem deferred_silent_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64)
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     (early : now.val < U64.max / 2)
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
+    (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)
     (hdef : (tcpTakes mem).LayerInst.deferred s₁ now = ok s')
     (below : s₁.prepared = .Reset → (effNow s₁ now).val < seq.FAR.val - 1) :
     nhSilent mem now s' < nhSilent mem now s :=
-  Nat.lt_of_lt_of_le (deferred_move_silent_lt_of_below now rel hprep hdef below)
+  Nat.lt_of_lt_of_le (deferred_move_silent_lt_of_below now rel hprep nextRel hdef below)
     (prepare_silent_le now early rel hprep)
 
 #print axioms deferred_work_lt_of_below

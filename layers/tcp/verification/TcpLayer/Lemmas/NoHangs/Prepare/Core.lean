@@ -72,54 +72,71 @@ theorem CoreSame.twFarBit {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (c : CoreS
     (e : Nat) : TcpLayerNoHangs.twFarBit e row' = TcpLayerNoHangs.twFarBit e row := by
   unfold TcpLayerNoHangs.twFarBit; rw [c.state, c.time_wait, c.tw_at_far]
 
-theorem CoreSame.liveBit {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (c : CoreSame row row') :
-    TcpLayerNoHangs.liveBit row' = TcpLayerNoHangs.liveBit row := by
-  unfold TcpLayerNoHangs.liveBit; rw [c.state]
-
 /-- **Weights across a step that keeps the sending core.** The idle and ACK
-timers and the owed ACK and keep-alive count 8 and 2 each. -/
+timers and the owed ACK and keep-alive count 8 and 2 each. In SYN-RECEIVED the
+idle timer pays for nothing else (`liveCount`). -/
 theorem weight_le_core {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
     (c : CoreSame row row') (hp : probeAnsBit row' ≤ probeAnsBit row)
     (hr : resetBit row' ≤ resetBit row)
     (hT : 8 * (reachedAt row'.incarnation.timers.idle e + reachedAt row'.incarnation.timers.ack e) +
         2 * (ackBit row' + kaBit row') ≤
       8 * (reachedAt row.incarnation.timers.idle e + reachedAt row.incarnation.timers.ack e) +
-        2 * (ackBit row + kaBit row)) :
+        2 * (ackBit row + kaBit row))
+    (syn : row.incarnation.state = .SynReceived →
+      reachedAt row'.incarnation.timers.idle e ≤ reachedAt row.incarnation.timers.idle e ∧
+      8 * reachedAt row'.incarnation.timers.ack e + 2 * (ackBit row' + kaBit row') ≤
+        8 * reachedAt row.incarnation.timers.ack e + 2 * (ackBit row + kaBit row)) :
     rowWeight e row' ≤ rowWeight e row := by
+  have live : liveBit e row' = liveBit e row ∨
+      (row.incarnation.state = .SynReceived ∧
+        reachedAt row'.incarnation.timers.idle e + liveBit e row' ≤
+          reachedAt row.incarnation.timers.idle e + liveBit e row) := by
+    by_cases st : row.incarnation.state = .SynReceived
+    · exact .inr ⟨st, liveCount_idle_mono c.state (by rw [c.send]; exact id) (by rw [c.retransmit]) (syn st).1⟩
+    · left
+      unfold liveBit
+      by_cases closed : row.incarnation.state = .Closed
+      · rw [liveCount_closed _ _ closed, liveCount_closed _ _ (c.state.trans closed)]
+      · rw [liveCount_else _ _ closed st, liveCount_else _ _ (c.state ▸ closed) (c.state ▸ st)]
   unfold rowWeight
   rw [tickingAt_false, tickingAt_false, flightPart_eq, flightPart_eq, c.sends, c.twFarBit e,
-    c.liveBit, c.time_wait, c.retransmit]
+    c.time_wait, c.retransmit]
   have h1 := ackBit_le row
   have h2 := kaBit_le row
-  split
-  · rw [fpBody_split, fpBody_split, c.fpRest]
-    omega
-  · omega
+  rcases live with live | ⟨st, live⟩
+  · rw [live]
+    split
+    · rw [fpBody_split, fpBody_split, c.fpRest]
+      omega
+    · omega
+  · have := (syn st).2
+    split
+    · rw [fpBody_split, fpBody_split, c.fpRest]
+      omega
+    · omega
 
 /-- **Weights by their parts.** A step that keeps the state and the
-TIME-WAIT timer, raises neither probe nor reset bit, and lowers 8 per idle,
-ACK and retransmission timer reached plus `fpBody`, and raising none of those timers, does not raise the
-weight. -/
+TIME-WAIT timer, sends nothing back, and raises no other timer, no probe or
+reset bit and not `fpBody`, does not raise the weight. -/
 theorem weight_le_parts {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
     (hstate : row'.incarnation.state = row.incarnation.state)
     (htw : row'.incarnation.timers.time_wait = row.incarnation.timers.time_wait)
     (hfar : row'.incarnation.tw_at_far = row.incarnation.tw_at_far)
+    (hsend : row.incarnation.send.una.val < row.incarnation.send.next.val →
+      row'.incarnation.send.una.val < row'.incarnation.send.next.val)
     (hp : probeAnsBit row' ≤ probeAnsBit row) (hr : resetBit row' ≤ resetBit row)
-    (hsum : 8 * (reachedAt row'.incarnation.timers.idle e + reachedAt row'.incarnation.timers.ack e +
-        reachedAt row'.incarnation.timers.retransmit e) + fpBody e false row' ≤
-      8 * (reachedAt row.incarnation.timers.idle e + reachedAt row.incarnation.timers.ack e +
-        reachedAt row.incarnation.timers.retransmit e) + fpBody e false row)
-    (hT : reachedAt row'.incarnation.timers.idle e + reachedAt row'.incarnation.timers.ack e +
-        reachedAt row'.incarnation.timers.retransmit e ≤
-      reachedAt row.incarnation.timers.idle e + reachedAt row.incarnation.timers.ack e +
-        reachedAt row.incarnation.timers.retransmit e) :
+    (hi : reachedAt row'.incarnation.timers.idle e ≤ reachedAt row.incarnation.timers.idle e)
+    (ha : reachedAt row'.incarnation.timers.ack e ≤ reachedAt row.incarnation.timers.ack e)
+    (hrt : reachedAt row'.incarnation.timers.retransmit e ≤ reachedAt row.incarnation.timers.retransmit e)
+    (hfp : fpBody e false row' ≤ fpBody e false row) :
     rowWeight e row' ≤ rowWeight e row := by
   have hs : sends row' = sends row := by unfold TcpLayerNoHangs.sends; rw [hstate]
   have htf : twFarBit e row' = twFarBit e row := by
     unfold TcpLayerNoHangs.twFarBit; rw [hstate, htw, hfar]
-  have hl : liveBit row' = liveBit row := by unfold TcpLayerNoHangs.liveBit; rw [hstate]
+  have live : reachedAt row'.incarnation.timers.idle e + liveBit e row' ≤
+      reachedAt row.incarnation.timers.idle e + liveBit e row := liveCount_idle_mono hstate hsend hrt hi
   unfold rowWeight
-  rw [tickingAt_false, tickingAt_false, flightPart_eq, flightPart_eq, hs, htf, hl, htw]
+  rw [tickingAt_false, tickingAt_false, flightPart_eq, flightPart_eq, hs, htf, htw]
   split <;> omega
 
 /-- A step whose retransmission timer was reached and is no longer, keeping
@@ -135,7 +152,17 @@ theorem weight_le_retx_drop {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn
     (hrt : reachedAt row'.incarnation.timers.retransmit e = 0)
     (hr1 : reachedAt row.incarnation.timers.retransmit e = 1)
     (hfp : fpBody e false row' ≤ fpBody e false row + 7) :
-    rowWeight e row' ≤ rowWeight e row :=
-  weight_le_parts hstate htw hfar hp hr (by omega) (by omega)
+    rowWeight e row' ≤ rowWeight e row := by
+  have hs : sends row' = sends row := by unfold TcpLayerNoHangs.sends; rw [hstate]
+  have htf : twFarBit e row' = twFarBit e row := by
+    unfold TcpLayerNoHangs.twFarBit; rw [hstate, htw, hfar]
+  have live : reachedAt row'.incarnation.timers.idle e + liveBit e row' + 1 ≤
+      reachedAt row.incarnation.timers.idle e + 1 + liveBit e row := by
+    unfold liveBit
+    rw [hrt, hr1]
+    exact liveCount_timeout hstate hi (reachedAt_le _ _)
+  unfold rowWeight
+  rw [tickingAt_false, tickingAt_false, flightPart_eq, flightPart_eq, hs, htf, htw]
+  split <;> omega
 
 end TcpLayerNoHangs

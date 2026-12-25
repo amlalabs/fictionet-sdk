@@ -126,6 +126,8 @@ theorem changedDue_of_log
     due.fin_queued_ready at_ row inc (ActiveRowInc.of_hostLog same active)
   text_kept := fun active =>
     due.text_kept at_ row inc (ActiveRowInc.of_hostLog same active)
+  resend_kept := fun active =>
+    due.resend_kept at_ row inc (ActiveRowInc.of_hostLog same active)
   unsent_progress := fun active =>
     due.unsent_progress at_ row inc (ActiveRowInc.of_hostLog same active)
   pending_reset_tracked := due.pending_reset_tracked at_ row slot

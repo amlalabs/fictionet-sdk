@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Row.Edge.Offer
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Match.Ctx
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Env.Log
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
@@ -72,6 +73,16 @@ theorem seat_snd_sync (h : SEAT) :
     show UInt32.ofNat start.val = initialWl2 r (UInt32.ofNat start.val)
     simp [initialWl2, h.op.synPassive]
 
+/-- The confirmation is taken after the rebuilt <SYN,ACK>: at the seat no edge is offered. -/
+theorem seat_edge_sync (h : SEAT) :
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .edge_sync := by
+  intro _ _
+  rw [h.op.proto, wnd_rs (seatInc inc p a r rm s sm).agreed h.op.shape]
+  refine .of_unset ?_ h.acc.edge (h.acc.taken.trans (by decide)) le_rfl
+  rw [show [Event.received r, .sent s] = [.received r] ++ [.sent s] from rfl,
+    TcpLayerEdge.maxOfferedEdge_not_received (fun _ same => by cases same),
+    TcpLayerEdge.maxOfferedEdge_no_syn rfl]
+
 theorem seat_alive_sync (h : SEAT) :
     SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .alive_sync := by
   intro _
@@ -128,11 +139,14 @@ theorem seat_rto_sync (h : SEAT) :
     simp only [Bool.and_false, Bool.false_and]
     rfl
   rw [seatInc_entries, show entries inc.log ++ [Entry.received r rm, Entry.sent s sm] =
-    entries inc.log ++ [Entry.received r rm] ++ [Entry.sent s sm] by simp, hsnoc,
+    entries inc.log ++ [Entry.received r rm] ++ [Entry.sent s sm] by simp]
+  refine TcpLayerRtoWhole.stored_kept hsnoc (by simp [Entry.isRtt]) ?_
+  rw [TcpLayerTopHandshakeArriveListenSyn.wholeRto_listen_syn _ _ h.op.clean.2.2.1 r rm,
     TcpLayerTopHandshakeArriveListenSyn.rtoAfter_listen_syn _ _ h.op.clean.2.2.1 r rm]
-  show _ ≤ ((accepted.rtt.rto.val : Nat) : Rat) ∧ accepted.rtt.short_syn_timeout = false
+  show _ ≤ ((accepted.rtt.rto.val : Nat) : Rat) ∧ accepted.rtt.short_syn_timeout = false ∧
+    ((accepted.rtt.rto.val : Nat) : Rat) ≤ _
   rw [h.acc.rto, h.acc.shortSyn]
-  exact ⟨by simp [tcpEndpointConfig], rfl⟩
+  exact ⟨by simp [tcpEndpointConfig], rfl, by simp [tcpEndpointConfig]⟩
 
 theorem seat_unacked_rx_le (h : SEAT) :
     SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .unacked_rx_le := by

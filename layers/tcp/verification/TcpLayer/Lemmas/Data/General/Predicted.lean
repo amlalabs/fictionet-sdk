@@ -114,20 +114,20 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
   have hlim := seq.LIMIT_val
   have hcyc := seq.CYCLE_val
   have huna : c.send.una ≤ c.send.max := (uscalar_le_iff _ _).mpr huna_max
-  obtain ⟨hr, mw, y, i15, sl, taken, buf, nxt, c2, ⟨off, hoff, hmw⟩, hy, hi15, hsl, hwr, hnxt, htt,
+  obtain ⟨hr, mw, y, i15, sl, taken, buf, nxt, c2, ⟨off, hoff, hmw⟩, hu, hi15, hsl, hwr, hnxt, htt,
     hL1, hL2⟩ :=
     arrive_open_pred_data_spec iR iM eR eM c x r seg bytes seg.seq seg.ack w rm hst hf hid hka hseq rfl
       hflg hearly hsw hwin hts hpaws htpos hack rfl huna hw htw hrm htrm hshift h
   -- the row `update_window` answered
-  obtain ⟨hyeq, -⟩ := update_window_out iR iM eR eM (by exact hshift) hy
+  obtain ⟨hyeq, -⟩ := update_window_out iR iM eR eM (by exact hshift) hu
   have hyst : y.state = .Established := by rw [hyeq]; exact hst
   have hyid : y.idle = .Off := by rw [hyeq]; exact hid
   have hyka : y.incarnation.last_keep_alive = seq.FAR := by rw [hyeq]; exact hka
   have hyfin : y.send.fin = .None := by rw [hyeq]; exact hf
   have hyag : y.agreed = c.agreed := by rw [hyeq]
   have hyrecv : y.recv = c.recv := by rw [hyeq]
-  have hy0 : y.send.window ≠ 0#u64 :=
-    update_window_ne_zero iR iM eR eM (by exact hshift) hy hwin (by exact hsw)
+  have hu0 : y.send.window ≠ 0#u64 :=
+    update_window_ne_zero iR iM eR eM (by exact hshift) hu hwin (by exact hsw)
   -- RCV.NXT and SND.UNA lift to themselves
   have hpos : seq.lift_seq c.recv.next seg.seq = ok c.recv.next :=
     lift_at _ _ hnext_lo (by omega) hseq
@@ -156,7 +156,7 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
   have hack2 : arrive.Conn.arrive_ack_with iR iM eR eM c seg
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 = ok (.Go, y) :=
     arrive_ack_with_pred_data_eq iR iM eR eM c y seg _ off mw c.recv.next hst hflg hlu huna htpos
-      hoff hmw hpos hy (ne_zero_of_gt _ hsw) hy0 hyid hyfin
+      hoff hmw hpos hu (ne_zero_of_gt _ hsw) hu0 hyid hyfin
   -- the text step on the row after TS.Recent
   have hx4 := tsAfter_frame y seg.stamps
   have hx4recv : (tsAfter y seg.stamps).recv = y.recv := by rw [hx4]
@@ -345,7 +345,9 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
   have hack2 : arrive.Conn.arrive_ack_with iR iM eR eM c seg
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 = ok (.Go, y) :=
     arrive_ack_with_pred_ack_eq iR iM eR eM c _ y seg _ off mw ack c.recv.next hst hsyn hflg hlu hlt hle
-      hoff hmw ha hz0max hz0pos hu hz0w hy0 hyid hyfin
+      hoff hmw ha hz0max hz0pos hu hz0w hy0
+      (TcpLayerTopDataGeneralPredictedWindow.take_window_resend iR iM eR eM hy
+        (advance_una_inner_answered iR iM eR eM hz)) hyid hyfin
   -- the segment's length and acceptability
   have ht0 : seg.text.val = 0 := by
     have : ¬ (0 < seg.text.val) := fun h0 => htz ((uscalar_lt_iff _ _).mpr (by simpa using h0))

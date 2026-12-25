@@ -8,7 +8,7 @@ import Library
 on a passive open from the R1/R2 limit, and otherwise delegates to
 `Conn::check_retrans_r1_r2`:
 
-- `exempt`: `first_syn_ack_owed = ok true` and SYN is set -> `(true, self)`.
+- `exempt`: `first_syn_ack_owed = ok true` and SYN is set -> `true`.
 - `checked`: otherwise -> `arrive.Conn.check_retrans_r1_r2 self now`.
 
 `retransmission_allowed_effect` states a run as `RetransmissionAllowedRun`.
@@ -43,13 +43,13 @@ variable {B E : Type}
 
 /-- What a run of `arrive.Conn.retransmission_allowed` answers. -/
 inductive RetransmissionAllowedRun (self : conn.Conn B E) (flags : U8) (now : U64) :
-    Bool × conn.Conn B E → Prop
+    Bool → Prop
   /-- First SYN,ACK owed and SYN flag set: exempt from R1/R2. -/
   | exempt (owed : arrive.Conn.first_syn_ack_owed iR iM eR eM self = ok true)
       (is_syn : (flags &&& arrive.SYN) ≠ 0#u8) :
-      RetransmissionAllowedRun self flags now (true, self)
+      RetransmissionAllowedRun self flags now true
   /-- Otherwise: delegates to `arrive.Conn.check_retrans_r1_r2`. -/
-  | checked {owed_flag : Bool} {out : Bool × conn.Conn B E}
+  | checked {owed_flag : Bool} {out : Bool}
       (owed_ok : arrive.Conn.first_syn_ack_owed iR iM eR eM self = ok owed_flag)
       (not_exempt : ¬ (owed_flag = true ∧ (flags &&& arrive.SYN) ≠ 0#u8))
       (check_ok : arrive.Conn.check_retrans_r1_r2 iR iM eR eM self now = ok out) :
@@ -58,7 +58,7 @@ inductive RetransmissionAllowedRun (self : conn.Conn B E) (flags : U8) (now : U6
 /-- `arrive.Conn.retransmission_allowed` succeeds with `out` iff
 `RetransmissionAllowedRun` holds. -/
 theorem retransmission_allowed_effect (self : conn.Conn B E) (flags : U8) (now : U64)
-    (out : Bool × conn.Conn B E) :
+    (out : Bool) :
     arrive.Conn.retransmission_allowed iR iM eR eM self flags now = ok out ↔
       RetransmissionAllowedRun iR iM eR eM self flags now out := by
   constructor
@@ -100,7 +100,7 @@ has answered `b` (including failure cases of `check_retrans_r1_r2`). -/
 theorem retransmission_allowed_eq_of_owed (self : conn.Conn B E) (flags : U8) (now : U64)
     {b : Bool} (hb : arrive.Conn.first_syn_ack_owed iR iM eR eM self = ok b) :
     arrive.Conn.retransmission_allowed iR iM eR eM self flags now =
-      if b && ((flags &&& arrive.SYN) != 0#u8) then ok (true, self)
+      if b && ((flags &&& arrive.SYN) != 0#u8) then ok true
       else arrive.Conn.check_retrans_r1_r2 iR iM eR eM self now := by
   unfold arrive.Conn.retransmission_allowed
   rw [hb, bind_ok, TcpLayerHas.has_eq, bind_ok]

@@ -81,7 +81,7 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
           incarnation.timers := conn.Timers.NONE,
           incarnation.send := { c.incarnation.send with
             iss := seq.CYCLE, una := seq.CYCLE, next := seq.CYCLE, max := seq.CYCLE, wl2 := seq.CYCLE,
-            window := 0#u64, max_window := 0#u64,
+            window := 0#u64, max_window := 0#u64, taken := 0#u64, edge := seq.CYCLE,
             fin := conn.Fin.None },
           incarnation.recv := { c.incarnation.recv with
             unacknowledged := 0#u8, fin := false },
@@ -154,7 +154,7 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
     incarnation.timers := conn.Timers.NONE,
     incarnation.send := { c.incarnation.send with
       iss := seq.CYCLE, una := seq.CYCLE, next := seq.CYCLE, max := seq.CYCLE, wl2 := seq.CYCLE,
-      window := 0#u64, max_window := 0#u64,
+      window := 0#u64, max_window := 0#u64, taken := 0#u64, edge := seq.CYCLE,
       fin := conn.Fin.None },
     incarnation.recv := { c.incarnation.recv with
       unacknowledged := 0#u8, fin := false },

@@ -98,7 +98,7 @@ theorem offer_after_tick_none_quiet
   set self1 := TcpLayerTopTimersProgress.afterTick s0 back0 row1 reported advised eff
   have hto := (TcpLayerTopTimersBurstRows.tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ hruns htk).1
   have hq1 : TickedQuiet mem eff row1 :=
-    tick_quiet_timers _ _ _ _ lwE s0.clock eff row row1 hwf heff hto
+    tick_quiet_timers _ _ _ _ lwE s0.clock eff row row1 hwf heff hruns hto
   obtain ⟨_, hread_t⟩ := hRows.2.1 s0.rows at_ row back0 hmut0 row1
   have hat_t : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row1)) at_ = ok (some row1) := by
     rw [hread_t at_]; simp
@@ -176,7 +176,7 @@ theorem offer_none_quiet
       exact offerTail_none_quiet mem hRows s s1 at_ now eff row back0 hmut0 (le_of_eq heff_v)
         ⟨fun _ => by omega, fun _ => ⟨by omega, by omega, by omega, by omega, Or.inl (by omega)⟩,
           fun hft => (hwf.burst.ft hft).2.2.2.2.2.2.2.2.2.1,
-          fun hft => hwf.send_mss_le hft, hwf.live_no_reset, hweq⟩ h
+          fun hft => hwf.send_mss_le hft, hwf.live_no_reset, hweq, hwf.waits_open⟩ h
   · simp only [hwfar, ↓reduceIte] at h
     have hw_far : row.incarnation.timers.wake.val = seq.FAR.val := by
       have hle : row.incarnation.timers.wake.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
@@ -190,7 +190,7 @@ theorem offer_none_quiet
     exact offerTail_none_quiet mem hRows s s1 at_ now eff row back0 hmut0 (le_of_eq heff_v)
       ⟨fun hne => absurd hack_far hne, fun hlt => ⟨by omega, by omega, by omega, by omega, Or.inl (by omega)⟩,
         fun hft => (hwf.burst.ft hft).2.2.2.2.2.2.2.2.2.1,
-        fun hft => hwf.send_mss_le hft, hwf.live_no_reset, hweq⟩ h
+        fun hft => hwf.send_mss_le hft, hwf.live_no_reset, hweq, hwf.waits_open⟩ h
 
 end QuietHost
 end TcpLayerTopTimersQuiet

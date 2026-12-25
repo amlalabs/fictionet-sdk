@@ -266,7 +266,7 @@ theorem classB_nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
         H.match0 (Or.inr (Or.inl h0))
   have hestL := TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked H.env H.match0 hft hiu
   -- the row: the ECN state (`close_go_same_ack_ecn_row`)
-  obtain ⟨rst, ragr, runa, rmax, rece, -, rkeep, -, -, rhold, -, -, -, -, -, rtimer, -⟩ :=
+  obtain ⟨rst, ragr, runa, rmax, rece, -, rkeep, -, -, rhold, -, -, -, -, holdLater, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTiming.close_go_same_ack_ecn_row (bufLaw laws) (runsLaw laws)
       H.env hst3 hrfin hcwfin hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run H.lift hle hfin_flight
   have hfinS : c'.send.fin = c.send.fin := nonadv_fin_kept H hle
@@ -340,7 +340,7 @@ theorem classB_nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     ragr runa rmax hfinS
     (Nat.lt_of_lt_of_le hiu H.env.una_le_max) ?_
     (hreads.ecn_off_quiet hft) (Or.inl ⟨hproj, kcwr, kru⟩) rhold
-    (fun _ => Nat.le_of_eq (congrArg UScalar.val (rtimer hnc)).symm) ?_ hissK hsynS
+    holdLater ?_ hissK hsynS
     (fun rs0 t h => by
       exfalso
       unfold TcpLayerTopDataGeneralGoSameAckCong.quietReaction at h

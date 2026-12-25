@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff.ConflictsAndChallenge
 import TcpLayer.Effect.User.SynUnsent
+import TcpLayer.Effect.Output.ResumeWait
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -333,38 +334,6 @@ private theorem hold_preserves_iss {B E : Type}
   | .mk (self1 := c1) (arm_ok := hc1) .. =>
     cases (TcpEffect.arm_persist_effect iR iM eR eM c now c1).mp hc1 <;> rfl
 
-private theorem check_retrans_r1_r2_preserves_iss {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row row' : conn.Conn B E) (now : U64) (allow : Bool)
-    (h : arrive.Conn.check_retrans_r1_r2 iR iM eR eM row now = ok (allow, row')) :
-    row'.incarnation.send.iss = row.incarnation.send.iss := by
-  unfold arrive.Conn.check_retrans_r1_r2 at h
-  split at h
-  · rw [← (Prod.mk.inj (ok_inj h)).2]
-  · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).2]
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h
-      · rw [← (Prod.mk.inj (ok_inj h)).2]
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-        simp only [uncurry_apply_pair] at h
-        split at h <;> rw [← (Prod.mk.inj (ok_inj h)).2]
-
-private theorem retransmission_allowed_preserves_iss {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row row' : conn.Conn B E) (flags : U8) (now : U64) (allow : Bool)
-    (h : arrive.Conn.retransmission_allowed iR iM eR eM row flags now = ok (allow, row')) :
-    row'.incarnation.send.iss = row.incarnation.send.iss := by
-  unfold arrive.Conn.retransmission_allowed at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · rw [← (Prod.mk.inj (ok_inj h)).2]
-  · exact check_retrans_r1_r2_preserves_iss iR iM eR eM row row' now allow h
-
 private theorem restart_after_idle_preserves_iss {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -462,6 +431,11 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
     have hi_lt : iss1.val < 4294967296 := by scalar_tac
     omega
   have hrow'_iss : row'.incarnation.send.iss = row1.send.iss := by
+    obtain ⟨waited, waitRun, h_plan⟩ := bind_ok_inv h_plan
+    have waitIss : waited.incarnation.send.iss = row1.send.iss := by
+      obtain ⟨_, _, rfl⟩ := TcpEffect.resume_wait_shape waitRun
+      rfl
+    refine Eq.trans ?_ waitIss
     obtain ⟨p, _, h_plan⟩ := bind_ok_inv h_plan
     cases p with
     | Segment pl =>
@@ -480,7 +454,7 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
           rw [ite_eq_left idleDue] at h_plan
           obtain ⟨⟨again, restarted⟩, restartRun, h_plan⟩ := bind_ok_inv h_plan
           simp only [uncurry_apply_pair] at h_plan
-          have keptIss := restart_after_idle_preserves_iss iR iM eR eM row1 restarted now again restartRun
+          have keptIss := restart_after_idle_preserves_iss iR iM eR eM waited restarted now again restartRun
           by_cases retry : again = true
           case' neg =>
             rw [ite_eq_right retry] at h_plan
@@ -493,20 +467,18 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
         split at h_plan
         · simp only [lift, bind_ok] at h_plan
           split at h_plan
-          · obtain ⟨⟨allow, row2⟩, hchk, h_plan⟩ := bind_ok_inv h_plan
-            simp only [uncurry_apply_pair] at h_plan
-            have h2_iss := retransmission_allowed_preserves_iss iR iM eR eM _ row2 _ now allow hchk
+          · obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
             split at h_plan
             · obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
               cases o with
               | none =>
                 have hpr := Prod.mk.inj (ok_inj h_plan)
                 have hpr2 := Prod.mk.inj hpr.2
-                rw [← hpr2.1]; exact h2_iss
+                rw [← hpr2.1]
               | some b1 =>
                 have hpr := Prod.mk.inj (ok_inj h_plan)
                 have hpr2 := Prod.mk.inj hpr.2
-                rw [← hpr2.1]; exact h2_iss
+                rw [← hpr2.1]
             · obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
               obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
               obtain ⟨ack, -, h_plan⟩ := bind_ok_inv h_plan
@@ -514,18 +486,18 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
               | none =>
                 have hpr := Prod.mk.inj (ok_inj h_plan)
                 have hpr2 := Prod.mk.inj hpr.2
-                rw [← hpr2.1]; exact h2_iss
+                rw [← hpr2.1]
               | some ack =>
                 obtain ⟨o, -, h_plan⟩ := bind_ok_inv h_plan
                 cases o with
                 | none =>
                   have hpr := Prod.mk.inj (ok_inj h_plan)
                   have hpr2 := Prod.mk.inj hpr.2
-                  rw [← hpr2.1]; exact h2_iss
+                  rw [← hpr2.1]
                 | some b1 =>
                   have hpr := Prod.mk.inj (ok_inj h_plan)
                   have hpr2 := Prod.mk.inj hpr.2
-                  rw [← hpr2.1]; exact h2_iss
+                  rw [← hpr2.1]
           · obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
             cases o with
             | none =>
@@ -551,7 +523,7 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
       have hpr := Prod.mk.inj (ok_inj h_plan)
       have hpr2 := Prod.mk.inj hpr.2
       rw [← hpr2.1]
-      exact hold_preserves_iss iR iM eR eM { row1 with owes := false } row2 now hrow2
+      exact hold_preserves_iss iR iM eR eM { waited with owes := false } row2 now hrow2
     | Nothing =>
       have hpr := Prod.mk.inj (ok_inj h_plan)
       have hpr2 := Prod.mk.inj hpr.2

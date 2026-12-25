@@ -120,7 +120,7 @@ structure GoKeep (x d : conn.Conn B E) : Prop where
     (d.state = .TimeWait ∧ d.timers.retransmit = seq.FAR)
 
 theorem GoKeep.refl (x : conn.Conn B E) : GoKeep x x :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
 
 theorem GoKeep.trans {x y z : conn.Conn B E} (h1 : GoKeep x y) (h2 : GoKeep y z) : GoKeep x z :=
   ⟨h2.state.trans h1.state, h2.now.trans h1.now, h2.recv.trans h1.recv, h2.gen.trans h1.gen,
@@ -134,9 +134,10 @@ theorem GoKeep.trans {x y z : conn.Conn B E} (h1 : GoKeep x y) (h2 : GoKeep y z)
 
 /-- The ECN echo step keeps the ECN timer hold. -/
 theorem tailEcn_hold (c : conn.Conn B E) (sg : arrive.Seg) :
-    (TcpLayerTopDataGeneralGo.tailEcn c sg).timer_hold = c.ecn.timer_hold := by
+    (TcpLayerTopDataGeneralGo.tailEcn c sg).timer_hold = c.ecn.timer_hold ∧
+      (TcpLayerTopDataGeneralGo.tailEcn c sg).hold_end = c.ecn.hold_end := by
   unfold TcpLayerTopDataGeneralGo.tailEcn
-  split <;> rfl
+  split <;> exact ⟨rfl, rfl⟩
 
 theorem heard_keep (x d : conn.Conn B E) (now : U64)
     (h : alive.Conn.heard iR iM eR eM x now = ok d) : GoKeep x d := by
@@ -144,11 +145,11 @@ theorem heard_keep (x d : conn.Conn B E) (now : U64)
   rw [h] at h'
   obtain rfl := ok_inj h'
   cases hid : x.idle with
-  | Off => rw [hoff hid]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
+  | Off => rw [hoff hid]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
   | On =>
     obtain ⟨tm, heq, hret, -⟩ := hon hid
     rw [heq]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
       Or.inl hret⟩
 
 theorem note_timestamp_keep (x d : conn.Conn B E) (sg : arrive.Seg)
@@ -165,7 +166,7 @@ theorem note_timestamp_keep (x d : conn.Conn B E) (sg : arrive.Seg)
     rintro ⟨pos, -, hform⟩
     rw [hform]
     split
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
     · exact GoKeep.refl _
 
 /-- `arrive_text` on a CLOSE-WAIT, CLOSING, LAST-ACK or TIME-WAIT row after the
@@ -189,10 +190,10 @@ theorem arrive_text_fin_keep (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Sli
       by_cases htw : c.incarnation.state = .TimeWait
       · obtain ⟨tm, hc', hret, -⟩ := (hdup hfin).1 htw
         rw [hc']
-        exact ⟨htw.symm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+        exact ⟨htw.symm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
           Or.inr ⟨rfl, hret⟩⟩
       · rw [(hdup hfin).2 htw]
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
     by_cases fin : (seg.flags &&& arrive.FIN) != 0#u8
     · exact ⟨c', fun _ => .arrived (by rw [TcpLayerHas.has_eq, fin]) rfl (Or.inl hfin) hrun, hkeep⟩
     · exact ⟨c, fun _ => .kept (TcpLayerHas.has_eq _ _) (Or.inl (Bool.eq_false_iff.mpr fin)), GoKeep.refl _⟩
@@ -238,14 +239,14 @@ theorem pre_text_keep {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {isAcc ce 
       rw [hc5a hce.1 hce.2.1 hce.2.2] at hm
       obtain rfl := ok_inj hm
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, hmask, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        tailEcn_hold c4 sg⟩, Or.inl rfl⟩
+        (tailEcn_hold c4 sg).1, (tailEcn_hold c4 sg).2⟩, Or.inl rfl⟩
     · have hoff : isAcc = true → ce = true → c4.agreed.ecn = .Off := fun hA hc => by
         cases he : c4.agreed.ecn with
         | Off => rfl
         | On => exact absurd ⟨hA, hc, he⟩ hce
       rw [hc5b hoff]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        tailEcn_hold c4 sg⟩, Or.inl rfl⟩
+        (tailEcn_hold c4 sg).1, (tailEcn_hold c4 sg).2⟩, Or.inl rfl⟩
   exact (k3.trans k4).trans k5
 
 end Keep
@@ -307,7 +308,7 @@ theorem aogw_go_tail_keep {B E : Type}
   · obtain ⟨hreply, shape, -⟩ := live hncl
     refine ⟨hreply, ?_⟩
     rw [shape]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
       Or.inl rfl⟩
 
 end Tail

@@ -8,7 +8,7 @@ import TcpLayer.Lemmas.Wake.Reads
 /-! # Two tables with the same wake
 
 The wake reads of a row whether it owes something, and then its reset and its plan, its timer, whether it was
-put off, and whether it has work near the end of the clock. Two hosts that differ only in rows alike in these
+put off, its user timeout, and whether it has work near the end of the clock. Two hosts that differ only in rows alike in these
 have the same wake. -/
 
 open Aeneas Aeneas.Std Result
@@ -28,10 +28,11 @@ structure WakesAlike (row row' : conn.Conn Bf Rn) : Prop where
   plan : row.owes = true → ∀ reset, planOf mem { row' with reset } = planOf mem { row with reset }
   wake : row'.incarnation.timers.wake = row.incarnation.timers.wake
   deferred : row'.incarnation.cold_mask &&& conn.COLD_DEFERRED = row.incarnation.cold_mask &&& conn.COLD_DEFERRED
+  timeout : row'.incarnation.user_timeout_at = row.incarnation.user_timeout_at
   near : nearB row' = nearB row
 
 theorem WakesAlike.refl (row : conn.Conn Bf Rn) : WakesAlike mem row row :=
-  ⟨rfl, rfl, fun _ _ => rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, fun _ _ => rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Every place reads alike in the two tables. -/
 def TablesAlike (rows rows' : Rw) : Prop :=
@@ -191,7 +192,7 @@ theorem deferred_loop_alike (alike : TablesAlike mem rows rows') (s : Tcp M Bf R
         | true =>
           simp only [↓reduceIte, lift, bind_ok]
           split
-          · simp only [same.wake, later]
+          · simp only [same.timeout, same.wake, later]
           · exact turn
       · rw [here, here', bind_ok, bind_ok]
         exact next_same left inside fun at1 less => rest at1 wake less

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Row.Recovery.Base.TimerTimeout
 import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -354,6 +355,14 @@ theorem rowRecords_close_open_rto_backoff
       (fun u => u.of_armed hft (Or.inl houtstanding)
         (fun h0 => by have hlt := hbr.retransmit_due.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
         huna_since.2)
+      (fun _ => .of_timeout hagreed hentries (by
+        unfold earliestRtoPosition
+        rw [show earliestOutstanding inc.agreed (proj (entries inc.log)) = _ from heo]
+        rfl) (matched.rto_sync hft).2.2 backoffRun.effects.rto_doubled hdeadline
+        (fun deferred => nomatch ((old.1.deferred_origin hft).flight_no_handoff houtstanding).symm.trans
+          (hfirst_handoff.symm.trans deferred)))
+      (fun old => old.of_timeout hagreed hentries
+        (fun f => ⟨hft, fun t => f.2 (hstate.trans t)⟩) hdeadline hecn.2.1)
       (fun fc => TcpLayerTopRowRecovery.flightCover_of fc (fun _ => hft) hiss
         (Nat.le_of_eq (by rw [huna])) (Nat.le_of_eq (by rw [hsmax])) (fun p hp => by
           rw [show row1.send.fin = row.send.fin from keptParts .sendFin (by decide)]; exact hp)

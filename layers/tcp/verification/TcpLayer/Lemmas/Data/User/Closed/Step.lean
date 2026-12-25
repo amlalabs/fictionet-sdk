@@ -547,6 +547,7 @@ theorem closed_dataUser_step
       fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
       fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2
       text_kept := fun j r inc ha => (hall j r ha.1).text_kept inc ha.2
+      resend_kept := fun j r inc ha => (hall j r ha.1).resend_kept inc ha.2
       unsent_progress := fun j r inc ha => (hall j r ha.1).unsent_progress inc ha.2
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha =>

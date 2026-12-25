@@ -1,4 +1,5 @@
 import TcpProtoSpec.SendStream
+import TcpLayer.Lemmas.Timers.Rto.Whole
 import TcpLayer.Effect.Ring.Clear
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -494,10 +495,16 @@ theorem rtt_expire_preserves_rto_sync {M : Type} (a : Agreed) (tr : List (Entry 
     (hafter_ss : after.short_syn_timeout = (before.short_syn_timeout || syn))
     (hshort_or : (rtoAfter tcpEndpointConfig.rto a tr).shortSyn = true ∨
       (awaitingSynAck a (proj tr) || (deferredRtoOrigin a tr).any (·.syn)) = false ∨
-      (rtoAfter tcpEndpointConfig.rto a tr).rto < 3000) :
+      (rtoAfter tcpEndpointConfig.rto a tr).rto < 3000)
+    (whole_before : (before.rto.val : Rat) ≤ TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto a tr) :
     let rt' := rtoAfter tcpEndpointConfig.rto a (tr ++ [.timerExpired t])
-    rt'.rto ≤ (after.rto.val : Rat) ∧ after.short_syn_timeout = rt'.shortSyn := by
+    rt'.rto ≤ (after.rto.val : Rat) ∧ after.short_syn_timeout = rt'.shortSyn ∧
+      (after.rto.val : Rat) ≤ TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto a (tr ++ [.timerExpired t]) := by
   dsimp only
+  rw [← and_assoc]
+  refine ⟨?_, TcpLayerRtoWhole.below_of_backoff (cap := 60000) rfl
+    (by rw [rtoAfter_snoc_timerExpired tcpEndpointConfig.rto a tr t heo]; exact Nat.lt_succ_self _)
+    whole_before (by rw [hafter_rto]; push_cast; rfl)⟩
   rw [rtoAfter_snoc_timerExpired tcpEndpointConfig.rto a tr t heo]
   have hcap : tcpEndpointConfig.rto.cap = some 60000 := rfl
   generalize rtoAfter tcpEndpointConfig.rto a tr = rt at hrto_before hss_before hshort_or ⊢

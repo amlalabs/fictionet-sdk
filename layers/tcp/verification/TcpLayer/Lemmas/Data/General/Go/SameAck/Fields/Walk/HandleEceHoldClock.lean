@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Arrive.TakeWindow
 import TcpLayer.Effect.Arrive.EnterSackRecovery
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -33,7 +34,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Conn.EndLimitedCredit
-import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.Arrive.RecordWindow
 import TcpLayer.Effect.Arrive.DuplicateSteps
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.DuplicateCases
 
@@ -135,32 +136,6 @@ theorem init_recovery_budget_congestion {x d : conn.Conn B E} {fl una nx : U64}
   obtain ⟨⟨f, fin_len⟩, -, h⟩ := bind_ok_inv h
   iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
   rw [← ok_inj h]
-
-theorem update_window_scaled_ecn {x d : conn.Conn B E} {p a w : U64}
-    (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) : EcnKeep x d := by
-  rw [TcpEffect.update_window_scaled_eq] at h
-  unfold TcpEffect.updateWindowScaled at h
-  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩)
-
-theorem zwp_acked_ecn {x d : conn.Conn B E}
-    (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) : EcnKeep x d := by
-  obtain ⟨_, hrun, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM x
-  rw [hrun] at h
-  rw [← ok_inj h, fields]; exact ⟨rfl, rfl, rfl⟩
-
-theorem take_window_ecn {x d : conn.Conn B E} {p u a w : U64}
-    (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) : EcnKeep x d := by
-  unfold arrive.Conn.take_window at h
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have a1 := update_window_scaled_ecn hy
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨b1, b2, b3⟩ := zwp_acked_ecn h
-      exact ⟨b1.trans a1.1, b2.trans a1.2.1, b3.trans a1.2.2⟩
-    · rw [← ok_inj h]; exact ⟨a1.1, a1.2.1, a1.2.2⟩
-  · rw [← ok_inj h]; exact ⟨a1.1, a1.2.1, a1.2.2⟩
 
 /-- `duplicate` keeps the retransmission timer, the timer hold, `ece_owed`
 and the agreement; it sets `cwr_owed` and `reduced_until = SND.MAX` only when
@@ -304,26 +279,39 @@ theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece ended newSack : Bool}
 
 open TcpLayerTopCloseArriveAckSpec (handle_ece_hold EcnHoldSource)
 
-/-- An ECE receive creates a saturated pacing timer only from a bounded
-allocation, or retains an existing saturated hold. -/
+/-- The hold after an ECE receive: a new one ends one RTO after now, an older one is not cut short,
+and a saturated pacing timer comes only from a bounded allocation or an older hold. -/
 theorem handle_ece_hold_clock {x d : conn.Conn B E}
     (run : arrive.Conn.handle_ece iR iM eR eM x = ok d)
     (wellFormed : CongestionWf x.congestion x.cc.cubic)
-    (rtoBound : x.rtt.rto.val ≤ 60000) {beforeClock afterClock : U64}
+    (rtoLeast : 1000 ≤ x.rtt.rto.val) (rtoBound : x.rtt.rto.val ≤ 60000) {beforeClock afterClock : U64}
     (prior : EcnHoldClock x beforeClock)
     (clockMono : beforeClock.val ≤ afterClock.val)
     (rowClock : x.now.val ≤ afterClock.val) : EcnHoldClock d afterClock := by
-  have state : d.state = x.state := by
+  have rowKept : d.state = x.state ∧ d.now = x.now := by
     obtain ⟨_, _, _, _, _, chosen, _⟩ :=
       TcpLayerTopCloseArriveAckSpec.handle_ece_total_frame_spec iR iM eR eM x wellFormed
     rw [run] at chosen
     obtain rfl := ok_inj chosen
-    rfl
-  intro four live held far
-  rcases TcpLayerTopCloseArriveAckSpec.handle_ece_hold_source run wellFormed held far with
-    ⟨oldHeld, oldFar⟩ | allocated
-  · exact (prior (state ▸ four) (state ▸ live) oldHeld oldFar).trans clockMono
-  · exact (TcpLayerTopDataGeneralGo.rto_deadline_near_max rtoBound allocated).trans rowClock
+    exact ⟨rfl, rfl⟩
+  obtain ⟨state, now⟩ := rowKept
+  intro four live held
+  have old := fun oldHeld => prior (state ▸ four) (state ▸ live) oldHeld
+  refine ⟨fun far => TcpLayerTopDataGeneralGo.ecn_hold_source_clock
+    (TcpLayerTopCloseArriveAckSpec.handle_ece_hold_source run wellFormed held far) prior
+    (state ▸ four) (state ▸ live) rtoBound clockMono rowClock, ?_⟩
+  rcases TcpLayerTopCloseArriveAckSpec.handle_ece_hold_end run with ⟨same, kept⟩ | ⟨-, started⟩
+  · rw [kept]
+    rw [now]
+    exact (old (same.symm.trans held)).2
+  · rw [started]
+    rcases TcpEffect.holdEndFrom_cases x.ecn
+        (core.num.U64.saturating_add x.now (TcpEffect.rtoMs x)) with own | ⟨oldHeld, kept⟩
+    · rw [own]
+      exact HoldSpan.of_now rtoLeast rtoBound (by rw [now])
+    · rw [kept]
+      rw [now]
+      exact (old oldHeld).2
 
 #print axioms handle_ece_hold
 

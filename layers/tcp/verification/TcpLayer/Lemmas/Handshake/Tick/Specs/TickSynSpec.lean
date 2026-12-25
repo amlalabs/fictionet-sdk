@@ -189,7 +189,8 @@ theorem tick_syn_spec {B E : Type}
            c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.bound = c.bound ∧
            c'.tx_base_sum = c.tx_base_sum ∧ c'.tx_max_len = c.tx_max_len ∧
            c'.agreed = c.agreed ∧ c'.reset = c.reset ∧
-           (c'.cold_mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) ∧
+           ((c'.cold_mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) ∨
+             (c'.cold_mask &&& conn.COLD_DEFERRED) = 0#u8) ∧
            ColdMaskSound c' ∧
            c'.timers.time_wait = seq.FAR ∧ c'.tw_at_far = false ∧
            c'.timers.wake.val = min c'.timers.retransmit.val (min c'.timers.persist.val
@@ -561,7 +562,7 @@ theorem tick_syn_spec {B E : Type}
               cases hsd : decide (0 < s1.incarnation.send_cold.sack_dups.val) <;> (simp only [hsd, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false] at hr ⊢; try exact hr)
             obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c _ now w_out hs1_ack hs1_ao (Or.inl hs1_per)
             exact ⟨hs1_st, hs1_owes, hs1_now, hs1_gen, hs1_ends, hs1_bnd, hs1_tbs, hs1_tml, hs1_ag, hs1_rst,
-              hdef_nf, hcms_nf, hs1_tw, hs1_twf.trans htw_far.2, (hw_out_v.trans (TcpLayerTopTimersRowEmitResidual.min5_perm _ _ _ _ _)), hIdleAt hs1_id,
+              Or.inl hdef_nf, hcms_nf, hs1_tw, hs1_twf.trans htw_far.2, (hw_out_v.trans (TcpLayerTopTimersRowEmitResidual.min5_perm _ _ _ _ _)), hIdleAt hs1_id,
               congrArg conn.Sending.iss hs1_send, congrArg conn.Sending.una hs1_send,
               congrArg conn.Sending.max hs1_send, congrArg conn.Sending.window hs1_send,
               congrArg conn.Sending.max_window hs1_send, congrArg conn.Sending.wl1 hs1_send,
@@ -652,7 +653,7 @@ theorem tick_syn_spec {B E : Type}
             exact ⟨f1.trans hs1_st, f2.trans hs1_owes, f14.trans hs1_now, f49.trans hs1_gen,
               f18.trans hs1_ends, f40.trans hs1_bnd, f19.trans hs1_tbs, f20.trans hs1_tml,
               f21.trans hs1_ag, f41.trans hs1_rst,
-              f10.trans (congrArg (· &&& conn.COLD_DEFERRED) hs1_cm), f11, f23.trans hs1_tw,
+              f10.imp_left (·.trans (congrArg (· &&& conn.COLD_DEFERRED) hs1_cm)), f11, f23.trans hs1_tw,
               (f28d.trans hs1_twf).trans htw_far.2, (hw_out_v.trans (TcpLayerTopTimersRowEmitResidual.min5_perm _ _ _ _ _)),
               (by
                 show s2.timers.idle.val = min s2.keep_alive_at.val s2.user_timeout_at.val
@@ -871,7 +872,7 @@ theorem tick_syn_spec {B E : Type}
             (TcpEffect.tick_effect bR bM eR eM c now c_out).mpr (.timers htw hwake_t noOrphan hid_call' hretrans htail_out), ?_⟩
           obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out hs1_ack hs1_ao (Or.inl hs1_per)
           exact ⟨hs1_st, hs1_owes, hs1_now, hs1_gen, hs1_ends, hs1_bnd, hs1_tbs, hs1_tml, hs1_ag, hs1_rst,
-            hdef2, hcms2, hs1_tw, hs1_twf.trans htw_far.2, (hw_out_v.trans (TcpLayerTopTimersRowEmitResidual.min5_perm _ _ _ _ _)), hs1_id,
+            Or.inl hdef2, hcms2, hs1_tw, hs1_twf.trans htw_far.2, (hw_out_v.trans (TcpLayerTopTimersRowEmitResidual.min5_perm _ _ _ _ _)), hs1_id,
             congrArg conn.Sending.iss hs1_send, congrArg conn.Sending.una hs1_send,
             congrArg conn.Sending.max hs1_send, congrArg conn.Sending.window hs1_send,
             congrArg conn.Sending.max_window hs1_send, congrArg conn.Sending.wl1 hs1_send,
@@ -939,7 +940,7 @@ theorem tick_syn_spec {B E : Type}
             (TcpEffect.tick_effect bR bM eR eM c now c_out).mpr (.timers htw hwake_t noOrphan hid_call' hretrans htail_out), ?_⟩
           obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out hs1_ack hs1_ao (Or.inl hs1_per)
           exact ⟨hs1_st, hs1_owes, hs1_now, hs1_gen, hs1_ends, hs1_bnd, hs1_tbs, hs1_tml, hs1_ag, hs1_rst,
-            hdef2, hcms2, hs1_tw, hs1_twf.trans htw_far.2, (hw_out_v.trans (TcpLayerTopTimersRowEmitResidual.min5_perm _ _ _ _ _)), hs1_id,
+            Or.inl hdef2, hcms2, hs1_tw, hs1_twf.trans htw_far.2, (hw_out_v.trans (TcpLayerTopTimersRowEmitResidual.min5_perm _ _ _ _ _)), hs1_id,
             congrArg conn.Sending.iss hs1_send, congrArg conn.Sending.una hs1_send,
             congrArg conn.Sending.max hs1_send, congrArg conn.Sending.window hs1_send,
             congrArg conn.Sending.max_window hs1_send, congrArg conn.Sending.wl1 hs1_send,

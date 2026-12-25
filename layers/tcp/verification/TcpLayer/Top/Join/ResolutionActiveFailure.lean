@@ -256,7 +256,7 @@ theorem failed_v6_keeps_open
     (s := next) (s' := next) (cs := cs) ⟨reads, ⟨rowsAfter, recordsAfter⟩, notBeforeAfter, dueAfter⟩
     rfl (fun _ _ => Iff.rfl) sameHost (Nat.le_refl _) keepsDeferred recBack
   refine ⟨next, names, run, told, ?_, ?_, ?_, stillAccounted⟩
-  · exact ⟨kept, clockAfter, queue, ⟨cs, witness⟩, sameHost.symm ▸ related.only_logged, sameHost.symm ▸ related.open_first⟩
+  · exact ⟨kept, clockAfter, queue, ⟨cs, witness⟩, sameHost.symm ▸ related.only_logged, sameHost.symm ▸ related.opened⟩
   · rw [resolutions_append]; exact traceAfter
   · rw [resolutions_append]; exact agreesAfter
 

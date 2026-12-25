@@ -145,10 +145,10 @@ theorem reactCall_internal {nm t : Nat} {e : Entry Msg} (h : Reaction e) (ht : e
     IsInternalConnEv nm t (reactCall nm e) := by
   refine Or.inl ⟨e, rfl, ht, ?_⟩
   rcases h with ⟨t0, r, rfl⟩ | ⟨t0, c, rfl⟩ | ⟨t0, rfl⟩ | ⟨t0, y, rfl⟩
-  · exact Or.inr (Or.inr (Or.inl ⟨t0, r, rfl⟩))
-  · exact Or.inr (Or.inl ⟨t0, c, rfl⟩)
-  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨t0, rfl⟩))))
-  · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨t0, y, rfl⟩)))
+  · exact Or.inr (Or.inl ⟨t0, r, rfl⟩)
+  · exact Or.inl ⟨t0, c, rfl⟩
+  · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨t0, rfl⟩)))
+  · exact Or.inr (Or.inr (Or.inl ⟨t0, y, rfl⟩))
 
 theorem reactCall_not_report {nm nm' t : Nat} {e : Entry Msg} {r : Report} :
     reactCall nm e ≠ .queueReport nm' t r := by

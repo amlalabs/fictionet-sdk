@@ -720,7 +720,7 @@ theorem idleRestart_xsame {B E : Type} {row restarted : conn.Conn B E}
     (hframe : IdleRestartFullFrame row restarted) :
     ∀ p, p ∉ ([] : List TcpLayerTopRowReads.XPart) → p.Same row restarted := by
   intro p _
-  cases p <;> (dsimp only [TcpLayerTopRowReads.XPart.Same]; rw [hframe.eq])
+  cases p <;> (dsimp only [TcpLayerTopRowReads.XPart.Same]; rw [hframe.eq]); exact ⟨rfl, rfl⟩
 
 def idleRestartKept : List Obs :=
   [.closures, .names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns,

@@ -559,7 +559,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
   have hRel2 : TcpTopRel mem laws config key cookieKey deviceMtu s2 (l ++ [.host he]) (h ++ xs) :=
     ⟨hkept', hclk_inv', hqueue', ⟨cs', hreads', hrows', hnb', hdue'⟩,
       hRel.only_logged.appendCalls (OnlyLogged.arrival (by simp [rx])),
-      hRel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))⟩
+      hRel.opened.appendCalls (NoOpenOrTimer.conn (by intro _ _ _ _ equal; cases equal))⟩
   refine ⟨[.host he], cs', hRel2, hAt, hOnTime_of_rows hrows',
     ⟨hreads', hrows', hnb', hdue'⟩, ?_⟩
   refine ⟨row', sg, ends, eff, ts_off, init, inc, inc', rx, more, hacc, finalCount, finalOther,

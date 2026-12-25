@@ -731,14 +731,22 @@ theorem refusedRow_timersWake {B E : Type} {sent : conn.Conn B E}
 private theorem refusedRow_burst_frame {B E : Type} (clk : U64) (sent : conn.Conn B E)
     (bound : sent.send.next.val ≤ sent.send.max.val) :
     probeAnsBit (refusedRow sent) = probeAnsBit sent ∧
-      tickingCount clk (refusedRow sent) = tickingCount clk sent ∧
+      tickingCount clk (refusedRow sent) ≤ tickingCount clk sent ∧
       resetBit (refusedRow sent) = resetBit sent ∧
       rowSendProgress (refusedRow sent) ≤ rowSendProgress sent := by
   cases phase : sent.incarnation.congestion.recovery <;> simp only [refusedRow, phase]
-  case None => exact ⟨rfl, rfl, rfl, le_refl _⟩
-  case Fast => exact ⟨rfl, rfl, rfl, le_refl _⟩
+  case None => exact ⟨rfl, le_refl _, rfl, le_refl _⟩
+  case Fast => exact ⟨rfl, le_refl _, rfl, le_refl _⟩
   case Timeout =>
-    refine ⟨rfl, rfl, rfl, ?_⟩
+    refine ⟨rfl, ?_, rfl, ?_⟩
+    · unfold tickingCount
+      have branch : ∀ {p : Prop} [Decidable p] {a b b' : Nat}, b' ≤ b →
+          (if p then a else b') ≤ (if p then a else b) := fun h => by split <;> first | exact Nat.le_refl _ | exact h
+      exact branch (Nat.add_le_add_left
+        (liveCount_mono (r := timerReached sent.incarnation.timers.retransmit clk)
+          (r' := timerReached sent.incarnation.timers.retransmit clk) (b := 1) (b' := 1)
+          (row := sent) (row' := { sent with incarnation.send.next := sent.incarnation.send.max })
+          rfl (fun before => before.trans_le bound) (Nat.le_refl _) (Nat.le_refl _)) _)
     have distance : seq.LIMIT.val - min sent.incarnation.send.max.val seq.LIMIT.val ≤
         seq.LIMIT.val - min sent.incarnation.send.next.val seq.LIMIT.val :=
       Nat.sub_le_sub_left (min_le_min bound (Nat.le_refl _)) _
@@ -752,12 +760,14 @@ private theorem rowBurstLt_refusedRow {B E : Type} {clk : U64} {old sent : conn.
     rowBurstLt clk old (refusedRow sent) := by
   obtain ⟨probe, timers, reset, progress⟩ := refusedRow_burst_frame clk sent bound
   unfold rowBurstLt at less ⊢
-  rw [probe, timers, reset]
+  rw [probe, reset]
   rcases less with probeLt | ⟨probeEq, timersLt | ⟨timersEq, resetLt | ⟨resetEq, sendLt⟩⟩⟩
   · exact Or.inl probeLt
-  · exact Or.inr ⟨probeEq, Or.inl timersLt⟩
-  · exact Or.inr ⟨probeEq, Or.inr ⟨timersEq, Or.inl resetLt⟩⟩
-  · exact Or.inr ⟨probeEq, Or.inr ⟨timersEq, Or.inr ⟨resetEq, progress.trans_lt sendLt⟩⟩⟩
+  · exact Or.inr ⟨probeEq, Or.inl (timers.trans_lt timersLt)⟩
+  · exact Or.inr ⟨probeEq, (Nat.lt_or_eq_of_le (timers.trans (le_of_eq timersEq))).imp id
+      fun same => ⟨same, Or.inl resetLt⟩⟩
+  · exact Or.inr ⟨probeEq, (Nat.lt_or_eq_of_le (timers.trans (le_of_eq timersEq))).imp id
+      fun same => ⟨same, Or.inr ⟨resetEq, progress.trans_lt sendLt⟩⟩⟩
 
 theorem unsentAfterSent_persist {B E : Type} {occ : Bool} {sent : conn.Conn B E}
     (bound : sent.send.next.val ≤ sent.send.max.val) :
@@ -804,7 +814,7 @@ theorem rowRetryProgress_unsentAfterSent {B E : Type} {clk : U64} {occ : Bool}
     | repair otherWork mss work =>
       obtain ⟨probe, timers, reset, send⟩ := refusedRow_burst_frame clk sent bound
       have refusal : rowBurstLe clk sent (refusedRow sent) :=
-        Or.inr ⟨probe, Or.inr ⟨timers, Or.inr ⟨reset, send⟩⟩⟩
+        Or.inr ⟨probe, (Nat.lt_or_eq_of_le timers).imp id fun same => ⟨same, Or.inr ⟨reset, send⟩⟩⟩
       have fields : rowMssBudget (refusedRow sent) = rowMssBudget sent ∧
           (refusedRow sent).flight = sent.flight := by
         cases phase : sent.incarnation.congestion.recovery <;>

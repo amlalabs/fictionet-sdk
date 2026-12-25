@@ -16,6 +16,8 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Arrive.NoteTimestamp
+import TcpLayer.Effect.Arrive.UpdateWindow
+import TcpLayer.Effect.Arrive.UpdateWindowScaled
 import TcpLayer.Effect.Congestion.SackWindow
 import TcpLayer.Effect.Ring.Write
 import TcpLayer.Effect.Ring.Room
@@ -297,10 +299,11 @@ theorem update_window_frame (x d : conn.Conn B E) (p a : U64) (w : U16)
     (h : arrive.Conn.update_window iR iM eR eM x p a w = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send.una = x.incarnation.send.una ∧
       d.recv_buffer = x.recv_buffer := by
-  unfold arrive.Conn.update_window at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  exact update_window_scaled_frame iR iM eR eM _ _ _ _ _ h
+  obtain @⟨window, _, waited⟩ := (TcpEffect.update_window_effect iR iM eR eM x p a w d).mp h
+  rw [TcpEffect.update_window_scaled_eq] at waited
+  rw [← ok_inj waited]
+  have kept := record_window_frame iR iM eR eM x _ p a window (TcpEffect.record_window_eq ..)
+  exact kept
 
 theorem note_timestamp_full_frame (x d : conn.Conn B E) (sg : arrive.Seg)
     (h : arrive.Conn.note_timestamp iR iM eR eM x sg = ok d) :

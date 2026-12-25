@@ -28,6 +28,8 @@ import TcpLayer.Lemmas.Row.EmitRecords.Recovery.A.EmitDupIdle
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.A.EmitLimitedSync
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.B.EmitDeferredOrigin
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.B2
+import TcpLayer.Lemmas.Row.EmitRecords.Recovery.HoldStart
+import TcpLayer.Lemmas.Row.EmitRecords.Recovery.TimerStart
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.C
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.Origin
 import TcpLayer.Lemmas.Row.EmitRecords.RxtHigh
@@ -65,6 +67,7 @@ import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Lemmas.Flight.Query
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Sack.FirstAtUna
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -213,18 +216,10 @@ theorem emit_rxt_high (C : EmitRecCtx mem laws config key cookieKey deviceMtu s'
         ⟨_, _, hrxt, _⟩ | ⟨notFast, _⟩
       swap
       · exact absurd fast notFast
-      obtain ⟨-, -, atUna, -⟩ := TcpLayerSackRecovery.plan_first_rfc _ _ _ _ (runsLaw laws) src
-        s'.built.plan first hap (by rw [esend]; exact unaMax)
       have seqUna : s'.built.plan.seq = src.incarnation.send.una :=
-        atUna (Or.inr ⟨by rw [ecold, esend]; exact hrxt, by
-          rw [esack, esend]
-          unfold TcpProtoSpec.SackRecovery.sacked
-          rw [List.any_eq_false]
-          intro r hr
-          have := hinv.above r hr
-          simp only [Bool.and_eq_true, decide_eq_true_eq, not_and, not_lt]
-          intro le
-          omega⟩)
+        TcpLayerSackRecovery.plan_first_at_una first (lw := runsLaw laws)
+          (by rw [TcpLayerSackInv.SackBoardInv, esack, esend]; exact hinv) (by rw [esend]; exact unaMax)
+          (by rw [ecold, esend]; exact hrxt)
       have e := congrArg UScalar.val seqUna
       rw [esend] at e
       refine ⟨?_, fun c => (by have := rfirst.symm.trans c; cases this), Or.inl e⟩
@@ -547,6 +542,8 @@ theorem emit_recovery (C : EmitRecCtx mem laws config key cookieKey deviceMtu s'
   rto_est_sync := emit_rto_est_sync C h
   last_send_sync := emit_last_send_sync C h
   deferred_origin := emit_deferred_origin C h
+  timer_start := emit_timer_start C h
+  hold_start := emit_hold_start C h
   una_since_far := emit_una_since_far C h
   flight_cover := emit_flight_cover C h
   resent_sync := emit_resent_sync C h

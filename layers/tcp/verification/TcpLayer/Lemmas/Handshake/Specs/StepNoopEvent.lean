@@ -251,7 +251,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         (fun i row inc ha => Or.inr (hact_mp i row inc ha))
         (fun _ _ hs => Or.inr hs)
   refine ⟨⟨hkept', hclock', hqueue', ⟨cs, hwit'⟩, htohl_eq.symm ▸ hRel.only_logged,
-    htohl_eq.symm ▸ hRel.open_first⟩, ?_, ?_, hwit'⟩
+    htohl_eq.symm ▸ hRel.opened⟩, ?_, ?_, hwit'⟩
   · intro e he t' ht'
     rw [List.mem_singleton] at he; subst he
     change e.time = some t' at ht'

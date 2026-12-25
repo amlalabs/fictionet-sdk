@@ -153,10 +153,10 @@ theorem send_in_place {count : Usize} {urgent : Bool} {octets : Slice U8} {read 
 theorem held_after_end
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
-    (openFirst : OpenFirstLog (toHostLog l)) {nm : Nat} (inside : nm ∈ names (toHostLog l))
+    (openFirst : OpenedLog (toHostLog l)) {nm : Nat} (inside : nm ∈ names (toHostLog l))
     (kept : ¬ RecordGivenUp (subLog nm (toHostLog l))) (member : inc ∈ cs nm)
     (over : ended inc.proto = true) : heldAfterEnd (entries inc.log) = true := by
-  have none_ := Uniq.no_discards (reads.1 nm inside) (openFirst nm)
+  have none_ := Uniq.no_discards (reads.1 nm inside) (openFirst.first nm)
     (Uniq.passiveFirst_of_hostRules reads.2 nm) kept member
   change ended (proj (entries inc.log)) = true at over
   unfold heldAfterEnd

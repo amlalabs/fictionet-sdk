@@ -200,11 +200,11 @@ theorem seq_past_iss_of_ctx
     rcases clause with (hnext | htext | hfin) | ⟨h1, h2, _, _⟩
     · have hni : row.incarnation.send.next = row.incarnation.send.iss :=
         UScalar.val_eq_imp_iff.mpr (by omega)
-      rcases C.hplan.2.2.2.2.2.2.1 hni with h | hmx
+      rcases C.hplan.2.2.2.2.2.1 hni with h | hmx
       · rw [hsyn1] at h; cases h
       · have hmi : row.incarnation.send.max = row.incarnation.send.iss := by
           rw [← place, ← hmx]; exact UScalar.val_eq_imp_iff.mpr hseq_iss
-        have := C.hplan.2.2.2.2.2.2.2.1 hsr hmi huna hun hnm
+        have := C.hplan.2.2.2.2.2.2.1 hsr hmi huna hun hnm
         rw [hsyn1] at this; cases this
     · omega
     · have hb0 : s'.built.plan.flags.val.testBit 0 = true := by

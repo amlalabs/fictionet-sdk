@@ -402,9 +402,7 @@ theorem passive_reset_closed_record {config : memory.Config} {key : Std.Array U8
     rw [afterProto]
     exact TcpLayerTopHandshakeSynRecvToListen.ended_snoc_toListen _ _ action
   obtain ⟨net, network, _, _⟩ := (reads.1 nm named).incOk after member
-  refine ⟨ended, ⟨net, network, ?_, ?_, fun _ => ended, ?_,
-    fun _ => Or.inr ended, fun _ => ended, fun _ _ _ _ _ => Or.inr (Or.inr ended),
-    fun _ _ _ _ _ _ _ => Or.inr ended⟩, ?_⟩
+  refine ClosedIncOk.of_ended ended network ?_ ?_ ?_ ?_
   · change owedReplies inc.agreed after.proto = []
     rw [afterProto]
     exact TcpLayerTopHandshakeSynRecvToListen.owedReplies_snoc_toListen _ _ _ action

@@ -105,7 +105,7 @@ theorem ece_ok_of_retransmit_due (now : U64) (hrm : RowMatchesInc deviceMtu lwB 
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤
         (now.val : Rat) := by
   intro i x m hi ha hece hecn hred c hc hcwnd hno_te
-  obtain ⟨_, hle⟩ := (hrm.ecn_sync hft).2.2.2.2.2.2.2.1 hnot_tw i x m hi ha hece hecn
+  obtain ⟨_, hle, _⟩ := (hrm.ecn_sync hft).2.2.2.2.2.2.2.1 hnot_tw i x m hi ha hece hecn
     hred c hc hcwnd hno_te
   have hrn : (row.timers.retransmit.val : Rat) ≤ (now.val : Rat) := by exact_mod_cast hret.1
   exact (ecnDeadline_le_of_finite hret.2 hle).trans hrn
@@ -131,7 +131,8 @@ theorem hut_false_of_idleNoClose (now : U64)
       retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) = 0)
     (hrto_due : TcpEffect.halfOpenPassive row = true →
       row.retrans.retransmissions ≠ 0#u8 →
-      row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val) :
+      TcpEffect.resendLeft row = false →
+      (TcpEffect.resendUntil row).val ≤ now.val ∧ (TcpEffect.resendUntil row).val < seq.FAR.val) :
     userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hntw : row.state ≠ conn.State.TimeWait := by rw [hst]; exact fun h => by cases h

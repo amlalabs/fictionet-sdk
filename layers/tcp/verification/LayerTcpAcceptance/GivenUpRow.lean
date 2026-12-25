@@ -44,7 +44,7 @@ theorem row_of_given_up (rel : TcpRel mem laws config key cookieKey deviceMtu s 
   have inside : x ∈ subLog (slotRecordId i row) (toHostLog (project l)) := by rw [split]; simp
   suffices abort : ∃ t, e = .user t .abort by
     obtain ⟨t, rfl⟩ := abort
-    have inLast := Uniq.abort_in_last record (base.open_first _) (Uniq.passiveFirst_of_hostRules reads.2 _)
+    have inLast := Uniq.abort_in_last record (base.opened.first _) (Uniq.passiveFirst_of_hostRules reads.2 _)
       inside is last against.begun
     unfold heldAfterEnd
     rw [List.any_eq_true.mpr ⟨_, inLast, rfl⟩, Bool.not_true, Bool.and_false]

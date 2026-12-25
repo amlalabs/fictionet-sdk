@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Data.General.Go.Adv.Ecn.AdvEcnWalk
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -184,13 +185,14 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     (notFast0 : c.congestion.recovery ≠ .Fast) (notFast' : c'.congestion.recovery ≠ .Fast)
     (max' : c'.send.max = c.send.max) :
     c'.retrans.first_handoff = c.retrans.first_handoff ∧
-    c'.send_cold.timer_resent_end = c.send_cold.timer_resent_end ∧
+    c'.send_cold.timer_resent = c.send_cold.timer_resent ∧
     c'.incarnation.last_send = c.incarnation.last_send ∧
     (c'.ecn.timer_hold = false → c'.timers.retransmit = seq.FAR) ∧
     TcpLayerTopAckStageGate.LimitedMask c' ∧
     c'.send_cold.limited_credit = 0#u8 ∧
     (HasFourTuple c'.state → TcpLayerTopAckStageGate.iwBit c' = conn.COLD_IW.val) ∧
-    (c'.send.window = 0#u64 → c'.retrans.probe_since = seq.FAR) := by
+    (c'.send.window = 0#u64 → c'.retrans.probe_since = seq.FAR) ∧
+    (c.ecn.timer_hold = false → c'.ecn.timer_hold = false) := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -373,13 +375,13 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
       rw [bit6, bit5]
     rw [b]
     exact lm2 (by rw [← e]; exact hc)
-  refine ⟨?_, ?_, ?_, fun hold' => ?_, lmC, ?_, ?_, fun w0 => ?_⟩
+  refine ⟨?_, ?_, ?_, fun hold' => ?_, lmC, ?_, ?_, fun w0 => ?_, fun off => ?_⟩
   · rw [hc']
     show c6.retrans.first_handoff = _
     rw [k6.retrans, retrans5]
     exact handoffK
   · rw [hc']
-    show c6.send_cold.timer_resent_end = _
+    show c6.send_cold.timer_resent = _
     rw [k6.cold, cold5]
     exact resentK
   · rw [hc']
@@ -427,6 +429,17 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     show c6.retrans.probe_since = _
     rw [k6.retrans, retrans5]
     exact zero2 w2
+  · have uncut : ¬ TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg := fun cut =>
+      TcpLayerTopDataGeneralGoSameAckFields.eceCut_una_ne_iss cut (congrArg UScalar.val hui)
+    have h2 := (TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws)
+      (fun hs => (hs state).elim) sendRing wf0.flight.planning.bounds board issCycle maxLimit congestion
+      rttConfig rtt (span_of_room span) recvLimit shift
+      (by change c.incarnation.state ≠ .TimeWait; rw [state]; intro no; cases no) issUna hgo hackL advancing
+      hin2).2.2.2.2.2.2.2.2 fun both => uncut both.1
+    rw [hc']
+    change c6.ecn.timer_hold = false
+    rw [k6.hold, ecn5, h2]
+    exact off
 
 #print axioms synRecv_go_recovery_native
 
@@ -462,7 +475,7 @@ theorem goRowRecovery : (GoRowRecovery cookieKey deviceMtu) := by
     freshR.prev_loss_zero env.una_iss (oldReads.synrecv_max hsr)
   have hft' : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨oldGN, oldGS, oldGL, -⟩ := oldRec.fast_gate hft'
-  obtain ⟨handoffN, resentN, lastN, farN, limN, creditZero, firstBit, zeroN⟩ :=
+  obtain ⟨handoffN, resentN, lastN, farN, limN, creditZero, firstBit, zeroN, heldN⟩ :=
     synRecv_go_recovery_native
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
     hseg hflags.1 past hflags.2 (fun _ => env.fin) hgv hrfin hnoKept hbytes hgoA hgen env.una_iss
@@ -571,6 +584,13 @@ theorem goRowRecovery : (GoRowRecovery cookieKey deviceMtu) := by
       TcpLayerTopRowRecovery.proj_snoc_received]
     unfold earliestOutstanding at outAfter
     exact outAfter
+  have noWindow : congestionNow (entries inc.log) = none := by
+    obtain ⟨_, _, -, trace⟩ := (hR.1 (slotRecordId at_ row) hm.in_names).2.2.2.2.2.2.2.2 inc
+      (by rw [hcs_nm]; simp)
+    have none_ := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established trace.congestion_records
+      (TcpLayerTopRowsInvPlusArriveSynRecv.established_false_of_synReceived inc.agreed inc.proto env.phase)
+      (entries inc.log).length
+    rwa [List.take_length] at none_
   refine TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq hidleV.symm)
     { r1 := fun _ => TcpLayerTopRowRecovery.R1Row.of_idle (Nat.le_of_eq hidleV.symm) hnone'
         flightNew originNone
@@ -592,6 +612,13 @@ theorem goRowRecovery : (GoRowRecovery cookieKey deviceMtu) := by
             · exact zeroN w0
             · have := congrArg UScalar.val atIss
               omega },
+      timer_start := .of_idle (Nat.le_of_eq hidleV.symm) hnone',
+      hold_start := .of_free (fun _ => by
+          rw [hag, hlog]
+          exact (oldRec.hold_start.counted ⟨hft, by rw [hsr]; nofun⟩).arrival
+            (fun _ _ member => (react _ member).not_received _ _ rfl) fun echo =>
+              absurd echo (TcpLayerEcnEcho.not_echo_of_no_window noWindow))
+        (heldN (oldReads.syn_recv_unheld hsr)) fun put => (nomatch hnone'.symm.trans put),
       una_since_far := fun _ hc _ => ?_,
       resent_sync := ?_, fast_gate := fastGateC, dup_idle := ?_,
       spec_round := fun _ _ _ fast => (cg.not_fast fast).elim }
@@ -634,7 +661,9 @@ theorem goRowRecovery : (GoRowRecovery cookieKey deviceMtu) := by
   · refine TcpLayerTopRowRecovery.ResentSync.of_idle (by omega) ?_
       (fun hm0 => absurd (congrArg UScalar.val hm0) (by omega)) ?_
       (by rw [cg.recovery_none]; intro h; cases h)
-    · rw [resentN, k.max]; exact (oldRec.resent_sync hft).2.1
+    · rw [resentN, k.max]
+      have bound := (oldRec.resent_sync hft).2.1
+      exact ⟨bound.1.trans (by omega), bound.2⟩
     · rw [hag, hlog']
       refine TcpLayerTopRowRecovery.timerResentPosition_bit_append_reaction inc.agreed 0 _ es react ?_
       rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]

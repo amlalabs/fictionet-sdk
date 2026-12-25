@@ -5,11 +5,10 @@ import TcpLayer.Effect.Output.TickWaiter
 import TcpLayer.Effect.Output.RestartAfterIdle
 import TcpLayer.Effect.Output.Hold
 import TcpLayer.Effect.Output.ArmPersist
-import TcpLayer.Effect.Arrive.RetransmissionAllowed
-import TcpLayer.Effect.Arrive.CheckRetransR1R2
+import TcpLayer.Effect.Output.ResumeWait
 import TcpLayer.Lemmas.Walk
 
-/-! Planning a segment can seat ISS, restart after idle or hold for a timer.
+/-! Planning a segment can seat ISS, resume a wait, restart after idle or hold for a timer.
 All of those writes keep the record's lower-layer waiter. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -49,14 +48,6 @@ private theorem restart_after_idle_waiter {row out : conn.Conn B E} {now : U64} 
   obtain ⟨_, _, _, rfl⟩ := restart_after_idle_shape iR iM eR eM run
   keeps_row
 
-private theorem retransmission_allowed_waiter {row : conn.Conn B E} {flags : U8}
-    {now : U64} {out : Bool × conn.Conn B E}
-    (run : arrive.Conn.retransmission_allowed iR iM eR eM row flags now = ok out) :
-    Keeps out.2 row := by
-  cases (retransmission_allowed_effect iR iM eR eM row flags now out).mp run with
-  | exempt => keeps_row
-  | checked _ _ check => cases (check_retrans_r1_r2_effect iR iM eR eM row now _).mp check <;> keeps_row
-
 private theorem hold_waiter {row out : conn.Conn B E} {now : U64}
     (run : output.Conn.hold iR iM eR eM row now = ok out) :
     Keeps out row := by
@@ -87,12 +78,6 @@ elab "plan_waiter_step " h:ident : tactic => withMainContext do
           simp only [uncurry_apply_pair] at $h:ident
           have idleMark := restart_after_idle_waiter idle
           have kept := idleMark.trans (by assumption))))
-      | Expr.const ``fictionet_layer_tcp.arrive.Conn.retransmission_allowed _ =>
-        evalTactic (← `(tactic| (
-          obtain ⟨⟨_, _⟩, retransmit, $h:ident⟩ := Library.bind_ok_inv $arg
-          simp only [uncurry_apply_pair] at $h:ident
-          have retransmitMark := retransmission_allowed_waiter retransmit
-          have kept := retransmitMark.trans (by assumption))))
       | _ => evalTactic (← `(tactic| obtain ⟨_, _, $h:ident⟩ := Library.bind_ok_inv $arg))
     else if headName == ``ite then
       evalTactic (← `(tactic| (
@@ -125,21 +110,27 @@ theorem plan_row_waiter {row out : conn.Conn B E} {key : Array U8 32#usize}
     · simp only [↓reduceIte] at seat
       have kept := seat_syn_iss_waiter seat
       exact kept.trans (by keeps_row)
-  obtain ⟨choice, _, run⟩ := Library.bind_ok_inv planRun
+  obtain ⟨resumed, resume, choiceRun⟩ := Library.bind_ok_inv planRun
   clear planRun
+  have resumedWaiter : Keeps resumed row := by
+    obtain ⟨_, _, rfl⟩ := resume_wait_shape resume
+    exact seatedWaiter
+  clear seatedWaiter
+  obtain ⟨choice, _, run⟩ := Library.bind_ok_inv choiceRun
+  clear choiceRun
   cases choice with
   | Nothing =>
     have result := Library.ok_inj run
     simp only [Prod.mk.injEq] at result
     obtain ⟨_, rfl, _⟩ := result
-    exact seatedWaiter
+    exact resumedWaiter
   | Held =>
     obtain ⟨_, held, done⟩ := Library.bind_ok_inv run
     have result := Library.ok_inj done
     simp only [Prod.mk.injEq] at result
     obtain ⟨_, rfl, _⟩ := result
     have heldWaiter := hold_waiter held
-    exact heldWaiter.trans seatedWaiter
+    exact heldWaiter.trans resumedWaiter
   | Segment _ =>
     repeat' plan_waiter_step run
     all_goals contradiction

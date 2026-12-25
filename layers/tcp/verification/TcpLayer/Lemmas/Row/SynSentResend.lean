@@ -25,7 +25,7 @@ owes one; the retransmission timeout writes `Resend::No` there (`retransmit_time
 `zwp` is false while SND.UNA = ISS). The row facts say so: a first resend owed with our SYN out is
 owed outside fast recovery only with SND.NXT back at SND.UNA (`FirstOwed`), which in SYN-SENT is
 the SYN rewound by a timeout (`SynSentFresh.rewound_timeout`), and timeout recovery owes no
-resend (`TimeoutResendCursor`); a lost resend needs fast recovery (`LostFast`), which SYN-SENT
+resend before our SYN is acknowledged (`TimeoutResendCursor`); a lost resend needs fast recovery (`LostFast`), which SYN-SENT
 never enters (`SynSentFresh.not_fast`). -/
 
 open Aeneas Aeneas.Std Result
@@ -59,9 +59,9 @@ theorem resend_no {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {inc :
     rcases first four hr hlt with ⟨fast, -⟩ | ⟨-, hle⟩
     · exact fresh.not_fast fast
     · have hni : row.send.next = row.send.iss := UScalar.eq_of_val_eq (by omega)
-      have hno := (cursor four (fresh.rewound_timeout hsent hni)).1
-      rw [hr] at hno
-      cases hno
+      rcases (cursor four (fresh.rewound_timeout hsent hni)).1 with none | ⟨-, -, acked⟩
+      · exact nomatch hr.symm.trans none
+      · exact acked huna
   | Lost => exact absurd (lost four hlt hr) fresh.not_fast
 
 end TcpLayerTopRowSynSentResend

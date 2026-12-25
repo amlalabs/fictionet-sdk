@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeWindow
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Frames
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -28,7 +29,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Conn.SetRetransmit
-import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.Arrive.RecordWindow
 
 /-! # TcpLayerTopDataGeneralGoReactCong: the congestion state through the steps of the ACK check -/
 
@@ -75,8 +76,7 @@ theorem handle_ece_round_cold {c d : conn.Conn B E} (hmss : c.congestion.mss.val
   · rw [← ok_inj hd']; exact Or.inl rfl
   · obtain ⟨fl, -, hd'⟩ := bind_ok_inv hd'
     split at hd'
-    · obtain ⟨i, -, hd'⟩ := bind_ok_inv hd'
-      obtain ⟨at_, -, hd'⟩ := bind_ok_inv hd'
+    · simp only [TcpEffect.hold_for_rto_eq, bind_ok, uncurry_apply_pair] at hd'
       obtain ⟨self1, h1, hd'⟩ := bind_ok_inv hd'
       have hmax1 : self1.send.max = c.send.max := by
         split at h1
@@ -84,7 +84,6 @@ theorem handle_ece_round_cold {c d : conn.Conn B E} (hmss : c.congestion.mss.val
           exact congrArg conn.Sending.max e
         · rw [← ok_inj h1]
       obtain ⟨⟨i1, cc⟩, -, hd'⟩ := bind_ok_inv hd'
-      dsimp only at hd'
       rw [refresh_cold_mask_cong (iR := iR) (iM := iM) (eR := eR) (eM := eM) hd']
       exact Or.inr hmax1
     · obtain ⟨⟨i, i1, i2, i3, r, i4, i5, r1, cb⟩, hm, hd'⟩ := bind_ok_inv hd'
@@ -121,8 +120,7 @@ theorem handle_ece_epoch {c d : conn.Conn B E}
     exact Or.inr ⟨rfl, fun _ => rfl⟩
   · obtain ⟨flight, _, run⟩ := bind_ok_inv run
     split at run
-    · obtain ⟨_, _, run⟩ := bind_ok_inv run
-      obtain ⟨_, _, run⟩ := bind_ok_inv run
+    · simp only [TcpEffect.hold_for_rto_eq, bind_ok, uncurry_apply_pair] at run
       obtain ⟨paced, pacedRun, run⟩ := bind_ok_inv run
       have kept : paced.cc = c.cc ∧ paced.congestion = c.congestion := by
         split at pacedRun
@@ -139,7 +137,6 @@ theorem handle_ece_epoch {c d : conn.Conn B E}
         · obtain ⟨⟨_, _⟩, _, selected⟩ := bind_ok_inv selected
           obtain ⟨_, _, selected⟩ := bind_ok_inv selected
           exact (Prod.mk.inj (ok_inj selected)).2.symm
-      dsimp only at run
       obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ run
       refine Or.inr ⟨?_, ?_⟩
       · rw [shape]
@@ -191,52 +188,12 @@ theorem cubic_duplicate_ack_epoch {c d : congestion.Congestion} {cb db : congest
   · obtain ⟨_, cwnd, _, recovery, epoch⟩ := count notFast third
     exact Or.inr ⟨epoch, cwnd, recovery⟩
 
-theorem update_window_scaled_cong_with_epoch {x d : conn.Conn B E} {p a w : U64}
-    (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) :
+theorem record_window_cong_with_epoch {x d : conn.Conn B E} {p a w : U64}
+    (h : arrive.Conn.record_window iR iM eR eM x p a w = ok d) :
     d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold ∧ d.cc = x.cc := by
-  rw [TcpEffect.update_window_scaled_eq] at h
-  unfold TcpEffect.updateWindowScaled at h
+  rw [TcpEffect.record_window_eq] at h
+  unfold TcpEffect.recordWindow at h
   split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩)
-
-theorem update_window_scaled_cong {x d : conn.Conn B E} {p a w : U64}
-    (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) :
-    d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold := by
-  obtain ⟨congestion, sacked, cold, _⟩ := update_window_scaled_cong_with_epoch h
-  exact ⟨congestion, sacked, cold⟩
-
-theorem zwp_acked_cong_with_epoch {x d : conn.Conn B E}
-    (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
-    d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold ∧ d.cc = x.cc := by
-  obtain ⟨_, hrun, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM x
-  rw [hrun] at h
-  rw [← ok_inj h, fields]; exact ⟨rfl, rfl, rfl, rfl⟩
-
-theorem zwp_acked_cong {x d : conn.Conn B E}
-    (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
-    d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold := by
-  obtain ⟨congestion, sacked, cold, _⟩ := zwp_acked_cong_with_epoch h
-  exact ⟨congestion, sacked, cold⟩
-
-theorem take_window_cong_with_epoch {x d : conn.Conn B E} {p u a w : U64}
-    (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) :
-    d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold ∧ d.cc = x.cc := by
-  unfold arrive.Conn.take_window at h
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have a1 := update_window_scaled_cong_with_epoch hy
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · have a2 := zwp_acked_cong_with_epoch h
-      exact ⟨a2.1.trans a1.1, a2.2.1.trans a1.2.1, a2.2.2.1.trans a1.2.2.1, a2.2.2.2.trans a1.2.2.2⟩
-    · rw [← ok_inj h]; exact a1
-  · rw [← ok_inj h]; exact a1
-
-theorem take_window_cong {x d : conn.Conn B E} {p u a w : U64}
-    (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) :
-    d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold := by
-  obtain ⟨congestion, sacked, cold, _⟩ := take_window_cong_with_epoch h
-  exact ⟨congestion, sacked, cold⟩
 
 /-- `after_ack` returning `.Go` keeps the congestion state, the scoreboard and
 the cold send fields in every state: it keeps the row, or moves FIN-WAIT-1 to

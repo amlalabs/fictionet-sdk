@@ -712,7 +712,7 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     have mark := (TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws)
       (fun _ => H.env.cold) H.env.send_buf H.env.flight.planning.bounds H.env.sacked H.env.iss_lo H.env.max_lim H.env.cong
       H.env.rtt_valid H.env.rtt_bounded H.env.flight_le H.env.next_lim H.env.send_shift hntw
-      H.env.iss_le_una H.go H.lift hadv hack_le).2.2.2.2.2.2 hent.1 hent.2 hon hside
+      H.env.iss_le_una H.go H.lift hadv hack_le).2.2.2.2.2.2.1 hent.1 hent.2 hon hside
     unfold TcpLayerTopCloseArrivePeerFinResidual.pinEntryRed
     simp [ecnOn, hon, mark.2.2.2.1, mark.2.2.2.2]
   have hredE : pinEntryRed c c2 sg = true ∨ ectEver (proj (entries inc.log)) = false := by

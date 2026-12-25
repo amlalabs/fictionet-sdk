@@ -201,7 +201,7 @@ theorem SizedRel.readAt (given : SizedRel mem laws c s l h) (right : Answered me
         exact stepped_wake_fields free early
       have before := owes no
       exact ⟨no.trans before.symm, by rw [same], fun yes => (by rw [before] at yes; cases yes), by rw [same], deferred,
-        (by rw [same]; rfl)⟩
+        by rw [same], (by rw [same]; rfl)⟩
   · have none_ : row.recv_buffer.len = 0#usize := UScalar.eq_of_val_eq (by
       have : ¬ 0 < row.recv_buffer.len.val := some_
       simpa using this)

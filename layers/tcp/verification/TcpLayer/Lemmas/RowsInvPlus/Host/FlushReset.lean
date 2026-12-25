@@ -128,7 +128,7 @@ theorem step_flush_row_reset_owed_plus
       (fun e he => by rw [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl⟩)
       (fun e he => by rw [List.mem_singleton] at he; subst he; rfl) hlat
   refine ⟨hRel_fl.kept, hRel_fl.clock_inv, hRel_fl.host_queue, ⟨cs, ?_, ⟨?_, hRec'⟩, ?_, ?_⟩,
-    hRel_fl.only_logged, hRel_fl.open_first⟩
+    hRel_fl.only_logged, hRel_fl.opened⟩
   · rw [hsame]; exact hR
   · refine
       (hRows.keep_of_host_append (suffix := []) (fun j hnm => by
@@ -177,7 +177,8 @@ theorem step_flush_row_reset_owed_plus
             exact { hwf with
                 closed := fun _ => ⟨rfl, hw, hcd⟩
                 listener := fun h0 => by simp [row_fl] at h0
-                connected := fun h0 => False.elim h0 }
+                connected := fun h0 => False.elim h0
+                listener_empty := fun h0 => by simp [row_fl] at h0 }
           · exact TcpLayerTopCloseFrame.slotWf_now laws config (hRows.slot_wf j rj hsj0) hsame (Nat.le_refl _)
         closed_inc_ended := fun nm0 hnm0 c0 hc0 hno => by
           rw [hsame] at hnm0
@@ -241,6 +242,7 @@ theorem step_flush_row_reset_owed_plus
             (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hclk_le _))⟩)
         fin_queued_ready := fun j rj c0 ha => hDue.fin_queued_ready j rj c0 (hact_back j rj c0 ha).2
         text_kept := fun j rj c0 ha => hDue.text_kept j rj c0 (hact_back j rj c0 ha).2
+        resend_kept := fun j rj c0 ha => (hDue.resend_kept j rj c0 (hact_back j rj c0 ha).2).mono hclk_le
         ack_deadline_armed := fun j rj c0 idx rx ha hrx hna hno => by
           obtain ⟨a1, a2, a3, hdisj⟩ := hDue.ack_deadline_armed j rj c0 idx rx (hact_back j rj c0 ha).2 hrx hna hno
           refine ⟨a1, a2, a3, ?_⟩

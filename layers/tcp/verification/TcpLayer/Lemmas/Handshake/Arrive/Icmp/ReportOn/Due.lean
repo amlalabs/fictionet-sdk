@@ -138,6 +138,10 @@ theorem arrive_icmp_report_on_due
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact (hdue.text_kept at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_frame id
         · exact hdue.text_kept j rj c0 ha0
+      resend_kept := fun j rj c0 ha => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · exact (hdue.resend_kept at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_frame id (by rw [hf_clk]; exact hclk_le)
+        · exact (hdue.resend_kept j rj c0 ha0).mono (by rw [hf_clk]; exact hclk_le)
       unsent_progress := fun j rj c0 ha hft0 hns hlen huna => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩

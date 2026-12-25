@@ -6,6 +6,7 @@ import TcpLayer.Effect.SendStore.Arrive.Reset
 import TcpLayer.Effect.SendStore.Arrive.TakeWindow
 import TcpLayer.Effect.SendStore.Arrive.TextTaken
 import TcpLayer.Effect.SendStore.Arrive.UpdateWindow
+import TcpLayer.Effect.SendStore.Output.StartWait
 
 /-! # `arrive::Conn::arrive_open` keeps the send buffer's storage
 

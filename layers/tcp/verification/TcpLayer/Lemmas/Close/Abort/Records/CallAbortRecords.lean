@@ -947,7 +947,7 @@ theorem call_abort_records
         (OnlyLogged.taggedList fun tag member _ => by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
           rcases member with rfl | rfl | rfl <;> (intro equal; cases equal; rfl))
-        (NoActiveOpen.taggedList fun tag member _ _ _ _ => by
+        (NoOpenOrTimer.taggedList fun tag member _ _ _ _ => by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
           rcases member with rfl | rfl | rfl <;> (intro equal; cases equal))
         hR3 hhost_eq hkept' hlat' hhost_le' hcs'_ne hcs'_nm hall_syns' hactBack

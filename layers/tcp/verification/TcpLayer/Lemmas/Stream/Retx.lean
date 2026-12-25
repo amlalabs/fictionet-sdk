@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Sack.FirstAtUna
 
 /-! # TcpLayerTopStreamRetx: every position a stream send sends again has its reason
 
@@ -390,24 +391,10 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
       dsimp only [conn.Conn.send] at *
       omega
     left
-    have hap : TcpProtoSpec.SackRecovery.Apart
-        (TcpLayerSackInv.boardOf ((runsLaw laws).view src.sacked.rows) src.sacked.len) := by
-      rw [esack]; exact hinv.apart
-    obtain ⟨-, -, atUna, -⟩ := TcpLayerSackRecovery.plan_first_rfc _ _ _ _ (runsLaw laws) src
-      built.plan first hap (by rw [esend]; exact unaMax)
-    have seqUna : built.plan.seq = row.send.una := by
-      have e := atUna (Or.inr ⟨by rw [ecold, esend]; exact hrxt, by
-        rw [esack, esend]
-        unfold TcpProtoSpec.SackRecovery.sacked
-        rw [List.any_eq_false]
-        intro r hr
-        have hw := (hinv.within r hr).1
-        simp only [Bool.and_eq_true, decide_eq_true_eq, not_and, Nat.not_lt]
-        intro hle
-        dsimp only [conn.Conn.send] at *
-        omega⟩)
-      rw [esend] at e
-      exact e
+    have seqUna : built.plan.seq = row.send.una :=
+      (TcpLayerSackRecovery.plan_first_at_una first (lw := runsLaw laws)
+        (by rw [TcpLayerSackInv.SackBoardInv, esack, esend]; exact hinv) (by rw [esend]; exact unaMax)
+        (by rw [ecold, esend]; exact hrxt)).trans (congrArg (·.una) esend)
     have noSyn : built.plan.flags.val.testBit 1 = false := by
       cases hb : built.plan.flags.val.testBit 1 with
       | false => rfl

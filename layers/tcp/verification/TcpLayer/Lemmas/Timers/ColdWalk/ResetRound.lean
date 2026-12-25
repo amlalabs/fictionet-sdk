@@ -242,8 +242,8 @@ theorem offer_moved_reset
     by_cases hnd : TcpEffect.TickRuns r (effNow s now)
     · have hto := (TcpLayerTopTimersBurstRows.tick_if_not_deferred_ticked _ _ _ _ _ r row1 _ hnd htk).1
       have hq := tick_quiet_timers _ _ _ _ lwE s.clock (effNow s now) r row1 hwf
-        (by rw [effNow_val]; exact Nat.le_max_right _ _) hto
-      obtain ⟨hack, htimers, _, _, hlnr, hweq⟩ := hq
+        (by rw [effNow_val]; exact Nat.le_max_right _ _) hnd hto
+      obtain ⟨hack, htimers, _, _, hlnr, hweq, -⟩ := hq
       have hclosed : row1.incarnation.state = .Closed := by
         by_contra hne; exact hres (hlnr hne)
       obtain ⟨hret, hack', htw', hidle, hpers⟩ := htimers hfar

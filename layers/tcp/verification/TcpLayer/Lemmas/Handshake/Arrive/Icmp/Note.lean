@@ -112,6 +112,15 @@ theorem rowRecords_of_icmp_note {Bf Rn : Type}
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate := by
     rw [hag, hlog, rtoAfter_snoc_icmp_note _ _ _ he]
   exact TcpLayerTopRowsInvPlusSteps.rowRecords_of_append (es := [e])
+    (timerStart := fun o => o.of_append hag hlog
+      (TcpLayerTopRowRecovery.noSample_of_all fun x member => by
+        rw [List.mem_singleton.mp member]
+        rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl)
+      id rfl rfl rfl rfl rfl rfl)
+    (holdStart := fun o => by
+      rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
+        exact (o.log_append hag hlog (by simp) (by simp [Entry.ecnHoldExpiry?])
+          (by simp [List.takeWhile, Entry.isReaction, Entry.isRtt])).of_same id rfl rfl rfl rfl ⟨rfl, rfl⟩ rfl)
     (noRed := fun st _ _ x hx => by
       rw [List.mem_singleton] at hx
       subst hx

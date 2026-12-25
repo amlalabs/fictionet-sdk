@@ -1,5 +1,7 @@
 import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
 import FictionetLayerTcp.Groups.Tcp_deferred_chosen
+import FictionetLayerTcp.Groups.alive_Conn_put_off
+import FictionetLayerTcp.Groups.output_Conn_start_wait
 
 /-! # `Tcp::deferred_chosen`, the one place proofs read it
 
@@ -63,15 +65,19 @@ theorem Tcp.deferred_chosen_eq
                 memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                 memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c
                 self1.built.plan now1
-            let i ← lift (c1.incarnation.cold_mask ||| conn.COLD_DEFERRED)
-            let t1 :=
-              row_mut_back (some
-                {
-                  c1
-                    with
-                    incarnation := { c1.incarnation with cold_mask := i },
-                    owes := false
-                })
+            let c2 ←
+              output.Conn.start_wait
+                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c1
+            let c3 ←
+              alive.Conn.put_off
+                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c2 true
+            let t1 := row_mut_back (some { c3 with owes := false })
             ok (t1, self1.built)
         let i ← lift (self1.deferred_mask ||| DEFERRED_ROWS)
         let next ← row + 1#usize

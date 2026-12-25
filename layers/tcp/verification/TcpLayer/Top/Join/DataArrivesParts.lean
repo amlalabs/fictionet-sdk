@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Waited
 import TcpLayer.Top.Join.ConnReadings
 import TcpLayer.Lemmas.DataArrives.Statement
 import TcpLayer.Effect.Seq.Arm
@@ -95,19 +96,27 @@ theorem ack_after (laws : TcpStorageLaws mem) {b a : conn.Conn Bf Rn} {text : Li
         t.val = min ((connTime b clock).val + b.settings.ack_delay_ms.val) (seq.FAR.val - 1)) ∧
       (¬ AckAtOnce b (connTime b clock) → b.timers.ack ≠ seq.FAR → t = b.timers.ack) := by
   obtain ⟨owed, timers, -⟩ := taken.acked
-  obtain ⟨imm, arm, keep⟩ := textTaken_arms bR bM eR eM ({ b with now := rowTime b clock } : conn.Conn Bf Rn)
+  have waited := TcpLayerTopInv.TimersWaited.of_waited
+    ({ b with now := rowTime b clock, incarnation.send := a.incarnation.send } : conn.Conn Bf Rn)
+  have ackKept : (TcpLayerDataArrives.started b a clock).incarnation.timers.ack = b.incarnation.timers.ack := waited.ack
+  have owedKept : (TcpLayerDataArrives.started b a clock).incarnation.ack_owed = b.incarnation.ack_owed := rfl
+  obtain ⟨imm, arm, keep⟩ := textTaken_arms bR bM eR eM (TcpLayerDataArrives.started b a clock)
   have two := unacked_two b
-  have sameUnacked : TcpEffect.textTakenUnacked ({ b with now := rowTime b clock } : conn.Conn Bf Rn) =
+  have sameUnacked : TcpEffect.textTakenUnacked (TcpLayerDataArrives.started b a clock) =
     TcpEffect.textTakenUnacked b := rfl
   rw [sameUnacked] at imm arm keep
-  dsimp only at imm arm keep
+  rw [ackKept, owedKept] at arm keep
+  change (b.settings.ack_delay_ms = 0#u64 ∨ _ ∨ seq.FAR.val - 1 ≤ (rowTime b clock).val) → _ at imm
+  change b.settings.ack_delay_ms ≠ 0#u64 → _ → (rowTime b clock).val < seq.FAR.val - 1 → _ → _ ∧
+    _ = TcpEffect.textTakenTimers _ (TcpEffect.textTakenArm (rowTime b clock) b.settings.ack_delay_ms) at arm
+  change b.settings.ack_delay_ms ≠ 0#u64 → _ → (rowTime b clock).val < seq.FAR.val - 1 → _ → _ at keep
   unfold ackAt connTime
   by_cases once : AckAtOnce b (rowTime b clock)
   · have owedA : a.incarnation.ack_owed = true := by
       rcases once with z | u | o | n
       · rw [owed]; exact (imm (Or.inl z)).1
       · rw [owed]; exact (imm (Or.inr (Or.inl (two.mpr u)))).1
-      · by_cases late : ({ b with now := rowTime b clock } : conn.Conn Bf Rn).settings.ack_delay_ms = 0#u64 ∨
+      · by_cases late : b.settings.ack_delay_ms = 0#u64 ∨
             2 ≤ (TcpEffect.textTakenUnacked b).val ∨ seq.FAR.val - 1 ≤ (rowTime b clock).val
         · rw [owed]; exact (imm late).1
         · simp only [not_or] at late
@@ -145,7 +154,7 @@ theorem ack_after (laws : TcpStorageLaws mem) {b a : conn.Conn Bf Rn} {text : Li
       change (if a.incarnation.ack_owed = true then _ else
         if a.incarnation.timers.ack = seq.FAR then none else some a.incarnation.timers.ack) = _
       rw [owed, ao, o', timers, tm]
-      simp only [Bool.false_eq_true, ↓reduceIte]
+      simp only [Bool.false_eq_true, ↓reduceIte, ackKept]
       simp [t]
 
 /-- The send window after the segment is open: the segment's when it sets the window, else
@@ -160,43 +169,64 @@ theorem window_open_after (laws : TcpStorageLaws mem) {b a : conn.Conn Bf Rn} {t
 /-- The timers after the segment: none due at `clock`, and `wake` the first of them. -/
 theorem timers_after (laws : TcpStorageLaws mem) {b a : conn.Conn Bf Rn} {text : List U8}
     {window : U16} {clock : U64} (taken : DataTaken laws b text window clock a)
-    (wake : clock.val < b.timers.wake.val)
+    (rto : 0 < (TcpEffect.rtoMs b).val) (wake : clock.val < b.timers.wake.val)
     (first : b.timers.wake.val = min b.timers.retransmit.val (min b.timers.ack.val
       (min b.timers.time_wait.val (min b.timers.persist.val b.timers.idle.val)))) :
     clock.val < a.timers.wake.val ∧
       a.timers.wake.val = min a.timers.retransmit.val (min a.timers.ack.val
         (min a.timers.time_wait.val (min a.timers.persist.val a.timers.idle.val))) := by
   obtain ⟨-, timers, -⟩ := taken.acked
-  obtain ⟨imm, arm, keep⟩ := textTaken_arms bR bM eR eM ({ b with now := rowTime b clock } : conn.Conn Bf Rn)
-  have sameUnacked : TcpEffect.textTakenUnacked ({ b with now := rowTime b clock } : conn.Conn Bf Rn) =
+  let at_ : conn.Conn Bf Rn := { b with now := rowTime b clock, incarnation.send := a.incarnation.send }
+  have waited : TcpLayerTopInv.TimersWaited at_ (TcpLayerDataArrives.started b a clock) :=
+    .of_waited at_
+  have ge := rowTime_ge b clock
+  have below : clock.val < seq.FAR.val := by
+    have := b.timers.wake.hBounds; have := seq.FAR_val; have := wake; scalar_tac
+  have firstS := waited.wake_eq first
+  have wakeS : clock.val < (TcpLayerDataArrives.started b a clock).incarnation.timers.wake.val := by
+    have persistLater : clock.val < (TcpLayerDataArrives.started b a clock).timers.persist.val := by
+      rcases waited.persist with same | ⟨-, later, -⟩
+      · rw [same]; rw [first] at wake; simp only [Nat.lt_min] at wake; exact wake.2.2.2.1
+      · have := later (by have := TcpEffect.rtoMs_val b; change 1 ≤ b.incarnation.rtt.rto.val; omega)
+        change min ((rowTime b clock).val + 1) seq.FAR.val ≤ _ at this
+        omega
+    rw [first] at wake
+    refine Nat.lt_of_lt_of_eq ?_ firstS.symm
+    rw [waited.retransmit, waited.ack, waited.time_wait, waited.idle]
+    simp only [Nat.lt_min] at wake ⊢
+    exact ⟨wake.1, wake.2.1, wake.2.2.1, persistLater, wake.2.2.2.2⟩
+  have ackKept : (TcpLayerDataArrives.started b a clock).incarnation.timers.ack = b.incarnation.timers.ack :=
+    waited.ack
+  obtain ⟨imm, arm, keep⟩ := textTaken_arms bR bM eR eM (TcpLayerDataArrives.started b a clock)
+  have sameUnacked : TcpEffect.textTakenUnacked (TcpLayerDataArrives.started b a clock) =
     TcpEffect.textTakenUnacked b := rfl
   rw [sameUnacked] at imm arm keep
-  dsimp only at imm arm keep
+  rw [ackKept] at arm keep
+  change (b.settings.ack_delay_ms = 0#u64 ∨ _ ∨ seq.FAR.val - 1 ≤ (rowTime b clock).val) → _ at imm
+  change b.settings.ack_delay_ms ≠ 0#u64 → _ → (rowTime b clock).val < seq.FAR.val - 1 → _ → _ ∧
+    _ = TcpEffect.textTakenTimers _ (TcpEffect.textTakenArm (rowTime b clock) b.settings.ack_delay_ms) at arm
+  change b.settings.ack_delay_ms ≠ 0#u64 → _ → (rowTime b clock).val < seq.FAR.val - 1 → _ → _ at keep
   change clock.val < a.incarnation.timers.wake.val ∧ a.incarnation.timers.wake.val =
     min a.incarnation.timers.retransmit.val (min a.incarnation.timers.ack.val
       (min a.incarnation.timers.time_wait.val (min a.incarnation.timers.persist.val a.incarnation.timers.idle.val)))
-  change clock.val < b.incarnation.timers.wake.val at wake
-  change b.incarnation.timers.wake.val = min b.incarnation.timers.retransmit.val
-    (min b.incarnation.timers.ack.val (min b.incarnation.timers.time_wait.val
-      (min b.incarnation.timers.persist.val b.incarnation.timers.idle.val))) at first
   by_cases late : b.settings.ack_delay_ms = 0#u64 ∨ 2 ≤ (TcpEffect.textTakenUnacked b).val ∨
       seq.FAR.val - 1 ≤ (rowTime b clock).val
-  · rw [timers, (imm late).2]; exact ⟨wake, first⟩
+  · rw [timers, (imm late).2]; exact ⟨wakeS, firstS⟩
   · simp only [not_or] at late
     obtain ⟨d, f, e⟩ := late
     by_cases t : b.incarnation.timers.ack = seq.FAR
     · rw [timers, (arm d (by omega) (by omega) t).2]
       have armed := armAt_val (base := rowTime b clock) d (by omega)
-      have ge := rowTime_ge b clock
       unfold TcpEffect.textTakenTimers
       dsimp only
       rw [TcpEffect.wakeOf_val]
       refine ⟨?_, rfl⟩
+      have wakeS := Nat.lt_of_lt_of_eq wakeS firstS
+      simp only [Nat.lt_min] at wakeS ⊢
+      change _ ∧ _ < (TcpEffect.textTakenArm _ _).val ∧ _
       unfold TcpEffect.textTakenArm
-      rw [first] at wake
-      simp only [Nat.lt_min] at wake ⊢
-      omega
-    · rw [timers, (keep d (by omega) (by omega) t).2]; exact ⟨wake, first⟩
+      exact ⟨wakeS.1, by omega, wakeS.2.2⟩
+    · rw [timers, (keep d (by omega) (by omega) t).2]; exact ⟨wakeS, firstS⟩
 
 /-- The row after the segment keeps the quiet clauses of the row before. -/
 theorem quiet_after_data (laws : TcpStorageLaws mem) {b a : conn.Conn Bf Rn} {text : List U8}
@@ -204,7 +234,7 @@ theorem quiet_after_data (laws : TcpStorageLaws mem) {b a : conn.Conn Bf Rn} {te
     (quiet : QuietRow laws b clock) (sending : 0 < b.send.window.val) (opened : 0 < window.val)
     (limit : b.recv.next.val + text.length < seq.LIMIT.val) : QuietRow laws a clock := by
   have openA := window_open_after laws taken sending opened
-  obtain ⟨wakeA, firstA⟩ := timers_after laws taken quiet.timers quiet.first
+  obtain ⟨wakeA, firstA⟩ := timers_after laws taken quiet.rto quiet.timers quiet.first
   have frame := taken.frame
   have sound := quiet.sound
   have recvA : a.recv.next.val < seq.LIMIT.val := by rw [taken.next]; exact limit
@@ -242,11 +272,13 @@ theorem retransmit_after (laws : TcpStorageLaws mem) {b a : conn.Conn Bf Rn} {te
   obtain ⟨-, timers, -⟩ := taken.acked
   change a.incarnation.timers.retransmit = b.incarnation.timers.retransmit
   rw [timers]
+  have kept := (TcpLayerTopInv.TimersWaited.of_waited
+    ({ b with now := rowTime b clock, incarnation.send := a.incarnation.send } : conn.Conn Bf Rn)).retransmit
   unfold TcpEffect.textTaken
   dsimp only
   split
-  · rfl
-  · split <;> rfl
+  · exact kept
+  · split <;> exact kept
 
 /-- The code's test of the segment's age, read in RFC terms: a segment the code takes as newer
 is newer (RFC 9293 3.10.7.4). -/

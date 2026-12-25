@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
+import TcpLayer.Lemmas.Timers.OfferRow.ResumeNothing
 import TcpLayer.Lemmas.Timers.Plan.PlanNothingAnyTime
 import TcpLayer.Lemmas.Timers.Plan.PlanOfTotal
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
@@ -39,6 +40,7 @@ import TcpLayer.Effect.Output.PlanNew
 import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.User.SynUnsent
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferAfterTick
@@ -380,19 +382,6 @@ theorem offer_slot_update {laws : TcpStorageLaws mem}
   · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) at_ = _
     rw [readback]; simp
 
-/-- A row with nothing to plan and no SYN left to seat is settled at any time: it owes nothing, and only
-its clock moves, not at all when it is at the call's time. -/
-theorem plan_row_nothing_spec (row : conn.Conn Bf Rn) (key : Std.Array U8 32#usize)
-    (built : output.Built) (now : U64)
-    (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
-    (nothing : planOf mem row = ok output.Planned.Nothing) :
-    ∃ time, (row.now = now → time = row.now) ∧ plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row key built now = ok (0#u8, { row with owes := false, now := time }, built) :=
-  TcpLayerTopTimersPlan.plan_row_nothing_any_time now seated nothing
-
 theorem plan_nothing_no_ack (row : conn.Conn Bf Rn)
     (nothing : planOf mem row = ok .Nothing)
     (notClosed : row.state ≠ .Closed) (notListen : row.state ≠ .Listen)
@@ -421,47 +410,27 @@ theorem plan_nothing_not_initial_syn (row : conn.Conn Bf Rn)
       cases ok_inj seg
     | ack past _ _ _ => exact past initial
 
-#print axioms plan_row_nothing_spec
-/-- The text plan is still inside its idle window, or does not send text. -/
-def NoIdlePlanRestart (row : conn.Conn Bf Rn) (now : U64) (plan : output.Plan) : Prop :=
-  plan.text > 0#u64 → ∃ idle rto : U64,
-    seq.sub0 now row.incarnation.last_send = ok idle ∧
-    conn.Conn.rto_ms mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok rto ∧ idle ≤ rto
+/-- A pull of a sound row with nothing to plan settles it: the row owes nothing, and only its clock moves. -/
+theorem plan_row_nothing_spec {row : conn.Conn Bf Rn} (sound : TcpTop.RowSound row) (owes : row.owes = true)
+    (noReset : row.reset = .None) (nothing : planOf mem row = ok .Nothing)
+    (key : Std.Array U8 32#usize) (built : output.Built) (now : U64) :
+    ∃ time, plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row key built now = ok (0#u8, { row with owes := false, now := time }, built) := by
+  have seated : TcpEffect.synUnsent row = false := by
+    classical
+    by_contra due
+    rw [Bool.not_eq_false, TcpEffect.synUnsent_eq_decide, decide_eq_true_eq] at due
+    obtain ⟨_, syn, unsent⟩ := due
+    obtain ⟨issNext, nextMax⟩ := sound.order syn
+    rw [unsent] at nextMax
+    exact plan_nothing_not_initial_syn mem row nothing syn (UScalar.eq_of_val_eq (Nat.le_antisymm nextMax issNext))
+  obtain ⟨time, -, planned⟩ := TcpLayerTopTimersPlan.plan_row_nothing_any_time (key := key) (built := built) now
+    ((TcpEffect.syn_unsent_eq ..).trans (congrArg ok seated))
+    (TcpLayerTopTimersOfferRow.resume_wait_of_plan_nothing mem sound owes noReset nothing) nothing
+  exact ⟨time, planned⟩
 
-theorem plan_row_fresh
-    (row : conn.Conn Bf Rn) (key : Std.Array U8 32#usize)
-    (stored : output.Built) (now : U64) (plan : output.Plan) (built : output.Built)
-    (atTime : row.now = now)
-    (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
-    (planned : planOf mem row = ok (.Segment plan))
-    (noRestart : NoIdlePlanRestart mem row now plan)
-    (fresh : plan.seq < row.send.max →
-      ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false)
-    (encoded : output.Conn.build mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row plan = ok (some built)) :
-    plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row key stored now =
-      ok (1#u8, row, built) := by
-  change output.Conn.plan _ _ _ _ row = ok (output.Planned.Segment plan) at planned
-  simp only [TcpEffect.plan_row_eq]
-  rw [TcpEffect.plan_row_clock atTime, bind_ok]
-  simp only [seated, bind_ok, Bool.false_eq_true, ↓reduceIte, planned]
-  by_cases hasText : plan.text > 0#u64
-  case' pos =>
-    obtain ⟨idle, rto, idleRun, rtoRun, notDue⟩ := noRestart hasText
-    have idleNotDue : ¬ idle > rto := Nat.not_lt_of_ge notDue
-    rw [ite_eq_left hasText, idleRun, bind_ok, rtoRun, bind_ok, ite_eq_right idleNotDue]
-  case' neg => rw [ite_eq_right hasText]
-  all_goals
-    by_cases earlier : plan.seq < row.send.max
-    · simp only [earlier, ↓reduceIte, lift, bind_ok, fresh earlier, Bool.false_eq_true, encoded]
-    · simp only [earlier, ↓reduceIte, bind_ok, encoded]
+#print axioms plan_row_nothing_spec
 
 theorem cycDist_step (count at_ at1 j0 : Nat)
     (hat : at_ < count) (hj0 : j0 < count) (hne : j0 ≠ at_)

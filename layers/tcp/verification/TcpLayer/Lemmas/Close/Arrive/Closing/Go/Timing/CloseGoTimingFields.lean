@@ -152,8 +152,12 @@ theorem close_go_rto_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   refine ⟨?_, ?_⟩
   · dsimp only [Fld.holds]
     intro _
-    rw [hlog, hag, hkeep, hsame]
-    exact hm.rto_sync hft
+    rw [hlog, hag, hsame]
+    refine TcpLayerRtoWhole.stored_kept hkeep (List.forall_mem_cons.mpr ⟨rfl, fun e member => ?_⟩)
+      (hm.rto_sync hft)
+    rcases hes2 e member with ⟨t', r', rfl⟩ | ⟨t', n, rfl⟩ | ⟨t', cv, rfl⟩ | ⟨t', rfl⟩ | ⟨t', y, rfl⟩
+    · cases hes2_rtt _ member
+    all_goals rfl
   · rw [hlog, hag, hkeep, hsame]
     exact contained
 

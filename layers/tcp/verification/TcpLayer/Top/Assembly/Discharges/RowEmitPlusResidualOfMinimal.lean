@@ -212,14 +212,20 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## Section 2: Phase-3 `TcpTopInvPlus` Due-Arrival Wiring (`TcpLayerTopCloseArriveDuePlus` & `PeerFinResidual`) -/
 
-/-- Definitional bridge from `TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus` to
+/-- From `TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus` to
 `TcpLayerTopCloseArriveDuePlus.TickDeferredPlusReceipt` (sharing `unheld` and `heldExpiry`
 between Phase 3 and Phase 4). -/
 theorem tickDeferredPlusReceipt_of_prepare
-    (h : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu) :
+    (receipt : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu) :
     TickDeferredPlusReceipt (mem := mem) laws config key cookieKey deviceMtu where
-  unheld := h.unheld
-  heldExpiry := h.heldExpiry
+  unheld s after cs l h slot row closed rel reads rows notBefore due present guard tick :=
+    have ⟨out, es, kept, timed, made, rest⟩ :=
+      receipt.unheld s after cs l h slot row closed rel reads rows notBefore due present guard tick
+    ⟨out, es, kept, timed, own_of_timerMade made, rest⟩
+  heldExpiry s after cs l h slot row closed rel reads rows notBefore due present guard tick :=
+    have ⟨out, es, kept, timed, made, rest⟩ :=
+      receipt.heldExpiry s after cs l h slot row closed rel reads rows notBefore due present guard tick
+    ⟨out, es, kept, timed, own_of_timerMade made, rest⟩
 
 end CloseDuePlusWire
 

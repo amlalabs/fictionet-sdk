@@ -172,10 +172,13 @@ theorem quiet_after (laws : TcpStorageLaws mem) {b a : conn.Conn Bf Rn} {ack clo
   · rw [taken.receiver.2.2]; exact early
   · rw [taken.settings.2.2.1]; exact idle
   · rw [taken.settings.2.2.2]; exact keepAlive
-  · rw [wakeA, twKept, persistKept, ackKept, idleKept]
-    simp only [Nat.lt_min] at wake first ⊢
+  · rw [wakeA, twKept, ackKept, idleKept]
     rw [first] at wake
-    simp only [Nat.lt_min] at wake
+    simp only [Nat.lt_min] at wake ⊢
+    have persistLater : clock.val < a.timers.persist.val := persistKept.later wake.2.2.2.1 nowA (by
+      have rtoValue := TcpEffect.rtoMs_val a
+      change 1 ≤ a.incarnation.rtt.rto.val
+      omega)
     omega
 
 end TcpLayerTopJoin

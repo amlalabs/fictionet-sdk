@@ -363,7 +363,7 @@ theorem lost_part1
     intro cs₀ hr₀
     exact size_lowersPath config.receive_bytes key hR hr₀ named hcs_nm
       (hRows.reopen_no_syn_data nm named) (hRows.listen_start_clean nm named)
-      (H'.open_first nm) hrm0.not_ended (opened_of_matched hR hlast_inc hrm0 hft)
+      (H'.opened.first nm) hrm0.not_ended (opened_of_matched hR hlast_inc hrm0 hft)
       (by rw [versionRead]; exact lowers config.receive_bytes key)
   -- the calls kept
   have hKept : Kept r tcpReading ((l ++ es) ++ es1)
@@ -396,7 +396,7 @@ theorem lost_part1
       (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) :=
     ⟨hKept, hClk, hQ, ⟨cs1, hR'', ⟨hRows1, hRec1⟩, hNB1, hDue1⟩,
       by rw [hostLogRead]; exact rel'.only_logged.append lifecycle.1,
-      by rw [hostLogRead]; exact rel'.open_first.append lifecycle.2⟩
+      by rw [hostLogRead]; exact rel'.opened.append lifecycle.2⟩
   -- the step's time
   have hclk_form : r.clock (l ++ es) now = t := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci, heff_eq]

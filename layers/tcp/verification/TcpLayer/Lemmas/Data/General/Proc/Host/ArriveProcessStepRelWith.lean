@@ -805,7 +805,7 @@ theorem arrive_process_step_rel_with
       · exact hNB.timers_wake_eq i r0 hs
   -- 6. `DueInv`.
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ es) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i how_ne
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.owed_conn_replies how_ne
@@ -871,6 +871,10 @@ theorem arrive_process_step_rel_with
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.text_kept
       · exact hDue.text_kept i r0 inc0 hact0
+    · intro i r0 inc0 hact_i
+      rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
+      · subst i; subst r0; subst inc0; exact hok.resend_kept
+      · exact (hDue.resend_kept i r0 inc0 hact0).mono (by rw [hs'_clk]; omega)
     · intro i r0 inc0 hact_i hft0 hnss hbuf heq
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.unsent_progress hft0 hnss hbuf heq
@@ -950,13 +954,13 @@ theorem arrive_process_step_rel_with
         have hend_t := (hRows'.closed_inc_ended nm0 hnm0 inc0 hinc0 hno).1
         rw [hm0.not_ended] at hend_t; cases hend_t
       exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
-  have noOpenReceive : NoActiveOpen (toHostLog [procEv nm inc.pair x m]) :=
-    NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
-  have noActiveOpen : NoActiveOpen (toHostLog es) :=
+  have noOpenReceive : NoOpenOrTimer (toHostLog [procEv nm inc.pair x m]) :=
+    NoOpenOrTimer.conn (by intro _ _ _ _ equal; cases equal)
+  have noActiveOpen : NoOpenOrTimer (toHostLog es) :=
     noOpenReceive.appendCalls (internalConnEvs_no_active_open hrest)
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,
     hrel.only_logged.appendCalls stepLogged,
-    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot', hRows', hNB', hDue'⟩
+    hrel.opened.appendCalls noActiveOpen⟩, hat', hot', hRows', hNB', hDue'⟩
 
 
 end TcpLayerTopDataGeneralProcHost

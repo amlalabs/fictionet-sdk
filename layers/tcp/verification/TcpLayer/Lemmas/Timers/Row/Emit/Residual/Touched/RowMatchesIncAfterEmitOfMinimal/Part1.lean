@@ -404,8 +404,7 @@ theorem rowMatchesInc_after_emit_part1
     have hlen : row.sacked.len.val ≤ ((runsLaw laws).view row.sacked.rows).length :=
       hwfA.sack_board.len_le
     have hc3 := hheld.2.2.1 (runsLaw laws) f_iss_una f_una_nxt f_nxt_max
-    have hc5 := hheld.2.2.2.2.1 (runsLaw laws) hlen
-    have hc6 := hheld.2.2.2.2.2.1
+    have hc6 := hheld.2.2.2.2.1
     have hsle : s'.built.plan.seq.val ≤ row.incarnation.send.max.val := ready.plan_facts.seq_le_max
     -- The native keep-alive test of `idle_sent` (alive.rs).
     have hshape : s'.built.plan.seq.val < row.incarnation.send.una.val ∧ s'.built.plan.text = 0#u64 ∧
@@ -549,8 +548,11 @@ theorem rowMatchesInc_after_emit_part1
     · intro hntw
       have hps := hpost.probe_sent
       by_cases hc : row.incarnation.send.window = 0#u64 ∧ (s'.built.plan.flags &&& arrive.SYN) = 0#u8 ∧
-          0 < s'.built.plan.text.val
-      · obtain ⟨hw, hs, ht⟩ := hc
+          TcpEffect.ProbeText row.incarnation.send s'.built.plan
+      · obtain ⟨hw, hs, probe⟩ := hc
+        obtain ⟨one, hsq⟩ := probe
+        have ht1 : s'.built.plan.text.val = 1 := by rw [one]; rfl
+        have ht : 0 < s'.built.plan.text.val := by omega
         have hb1 : s'.built.plan.flags.val.testBit 1 = false := by
           cases hb : s'.built.plan.flags.val.testBit 1 with
           | false => rfl
@@ -567,12 +569,11 @@ theorem rowMatchesInc_after_emit_part1
             | rfl
             | (rw [hst] at hft0; exact hft0.elim)
             | exact absurd hst hnss
-        have hNo := hps.2 hw hst_ok hs ht
+        have hNo := hps.2 hw hst_ok hs ⟨one, hsq⟩
         refine ⟨fun _ => hNo, fun hne => ?_⟩
         exfalso
         -- the segment is the zero-window probe of `isEffProbe`
         have hwv : row.incarnation.send.window.val = 0 := by rw [hw]; rfl
-        obtain ⟨ht1, hsq⟩ := hc5 hwv f_una_nxt f_nxt_max ht
         have hiu := htext_acked ht
         have hm : row.send.iss.val < row.send.max.val := by
           change row.incarnation.send.iss.val < row.incarnation.send.max.val; omega
@@ -595,12 +596,12 @@ theorem rowMatchesInc_after_emit_part1
         refine ⟨fun hep => absurd ?_ hc, fun _ => hkeep⟩
         unfold isEffProbe at hep
         simp only [Bool.and_eq_true, beq_iff_eq] at hep
-        obtain ⟨⟨hl1, _⟩, hadz⟩ := hep
+        obtain ⟨⟨hl1, first⟩, hadz⟩ := hep
         have ht : 0 < s'.built.plan.text.val := by rw [← hdlen, hl1]; decide
         have hiu := htext_acked ht
         have hm : row.send.iss.val < row.send.max.val := by
           change row.incarnation.send.iss.val < row.incarnation.send.max.val; omega
-        obtain ⟨_, _, _, _, _, hwnd, _⟩ := hrm0.snd_sync hft hm
+        obtain ⟨_, hsu, _, _, _, hwnd, _⟩ := hrm0.snd_sync hft hm
         unfold adoptedZero effectiveWindow at hadz
         dsimp only at hadz
         cases hw_eq : (sndState inc.agreed inc.proto).wnd with
@@ -616,7 +617,17 @@ theorem rowMatchesInc_after_emit_part1
               exfalso
               have := (hff.syn_at_iss hb).2.1
               rw [this] at ht; exact absurd ht (by decide)
-          refine ⟨UScalar.eq_of_val_eq (by show row.send.window.val = 0; rw [← heff]; exact hadz), ?_, ht⟩
+          have one : s'.built.plan.text.val = 1 := by rw [← hdlen, hl1]
+          have atUna : s'.built.plan.seq.val = row.incarnation.send.una.val := by
+            unfold Segment.firstDataSeq at first
+            rw [hsyn_bit, hb1, hseq, hsu] at first
+            have same := congrArg UInt32.toNat first
+            simp only [Bool.false_eq_true, ↓reduceIte, UInt32.toNat_ofNat'] at same
+            have low := hheld.2.1 (runsLaw laws) f_iss_una f_una_nxt f_nxt_max (Or.inl ht)
+            change _ = row.incarnation.send.una.val % 4294967296 at same
+            omega
+          refine ⟨UScalar.eq_of_val_eq (by show row.send.window.val = 0; rw [← heff]; exact hadz), ?_,
+            UScalar.eq_of_val_eq one, UScalar.eq_of_val_eq atUna⟩
           apply UScalar.eq_of_val_eq
           rw [UScalar.val_and]
           have hs2 : arrive.SYN.val = 2 := arrive.SYN_val

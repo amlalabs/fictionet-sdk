@@ -58,14 +58,12 @@ theorem r2Blocked_of_denied {Bf Rn : Type} {row : conn.Conn Bf Rn}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     (denial : TcpLayerTopTimersBurstHost.DeniedRetransmission iR iM eR eM row) :
     R2Blocked row row.now := by
-  obtain ⟨_, gate, checked, plan, t, _, _, _, _, outcome, frame, clock⟩ := denial
-  obtain ⟨_, _, run, onDenial, _⟩ :=
+  obtain ⟨_, gate, plan, t, _, _, _, _, outcome, frame, clock⟩ := denial
+  obtain ⟨_, run, onDenial, _⟩ :=
     TcpLayerRetransAllowed.retransmission_allowed_spec iR iM eR eM gate plan.flags t
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (outcome.symm.trans run))
-  obtain ⟨blocked, same⟩ := onDenial rfl
-  obtain ⟨unanswered, started, finite, elapsed, count⟩ := blocked
+  obtain rfl := TcpLayerArrive.ok_inj (outcome.symm.trans run)
+  obtain ⟨unanswered, started, finite, elapsed, count⟩ := onDenial rfl
   have later : t.val ≤ row.now.val := clock
-  rw [same] at frame
   rw [← frame] at later ⊢
   exact ⟨unanswered, started, finite, elapsed.trans (Nat.sub_le_sub_right later _), count⟩
 
@@ -92,6 +90,7 @@ private theorem plan_row_resend_gate {B E : Type}
   have hres2 : res ≠ PLAN_AGAIN := by rw [hres]; simp [PLAN_AGAIN_eq]
   simp only [TcpEffect.plan_row_eq] at hplan
   obtain ⟨clock, readClock, hplan⟩ := bind_ok_inv hplan
+  obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
   obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
   obtain ⟨row1, _, hplan⟩ := bind_ok_inv hplan
   obtain ⟨p, _, hplan⟩ := bind_ok_inv hplan
@@ -129,23 +128,23 @@ private theorem plan_row_resend_gate {B E : Type}
           let i2 ← lift (arrive.SYN ||| arrive.FIN)
           let i3 ← lift (pl.flags &&& i2)
           if (pl.text > 0#u64) || (i3 != 0#u8) then do
-            let (b2, row2) ← arrive.Conn.retransmission_allowed bR bM eR eM r_in pl.flags now
+            let b2 ← arrive.Conn.retransmission_allowed bR bM eR eM r_in pl.flags now
             if b2 then do
-              let o ← output.Conn.build bR bM eR eM row2 pl
+              let o ← output.Conn.build bR bM eR eM r_in pl
               match o with
-              | none => ok (0#u8, row2, built)
-              | some b3 => ok (1#u8, row2, b3)
+              | none => ok (0#u8, r_in, built)
+              | some b3 => ok (1#u8, r_in, b3)
             else do
-              let b3 ← seq.reached row2.incarnation.timers.persist now
-              let t ← if b3 then conn.Timers.settle { row2.incarnation.timers with persist := seq.FAR } else ok row2.incarnation.timers
-              let o ← output.Conn.plan_ack bR bM eR eM { row2 with incarnation := { row2.incarnation with timers := t } }
+              let b3 ← seq.reached r_in.incarnation.timers.persist now
+              let t ← if b3 then conn.Timers.settle { r_in.incarnation.timers with persist := seq.FAR } else ok r_in.incarnation.timers
+              let o ← output.Conn.plan_ack bR bM eR eM { r_in with incarnation := { r_in.incarnation with timers := t } }
               match o with
-              | none => ok (0#u8, { row2 with incarnation := { row2.incarnation with timers := t }, owes := false }, built)
+              | none => ok (0#u8, { r_in with incarnation := { r_in.incarnation with timers := t }, owes := false }, built)
               | some ack => do
-                let o1 ← output.Conn.build bR bM eR eM { row2 with incarnation := { row2.incarnation with timers := t } } ack
+                let o1 ← output.Conn.build bR bM eR eM { r_in with incarnation := { r_in.incarnation with timers := t } } ack
                 match o1 with
-                | none => ok (0#u8, { row2 with incarnation := { row2.incarnation with timers := t } }, built)
-                | some b4 => ok (1#u8, { row2 with incarnation := { row2.incarnation with timers := t } }, b4)
+                | none => ok (0#u8, { r_in with incarnation := { r_in.incarnation with timers := t } }, built)
+                | some b4 => ok (1#u8, { r_in with incarnation := { r_in.incarnation with timers := t } }, b4)
           else do
             let o ← output.Conn.build bR bM eR eM r_in pl
             match o with
@@ -162,9 +161,9 @@ private theorem plan_row_resend_gate {B E : Type}
       · rename_i hlt0
         simp only [lift, bind_ok] at hcb0
         split at hcb0
-        · obtain ⟨⟨allow, row2⟩, hcr, hcb1⟩ := bind_ok_inv hcb0; simp only [uncurry_apply_pair] at hcb1
-          obtain ⟨_, row2', hcr', _, hallowed⟩ := TcpLayerRetransAllowed.retransmission_allowed_spec bR bM eR eM r_in pl.flags now
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans hcr'))
+        · obtain ⟨allow, hcr, hcb1⟩ := bind_ok_inv hcb0
+          obtain ⟨_, hcr', _, hallowed⟩ := TcpLayerRetransAllowed.retransmission_allowed_spec bR bM eR eM r_in pl.flags now
+          obtain rfl := ok_inj (hcr.symm.trans hcr')
           cases allow with
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hcb1
@@ -186,9 +185,7 @@ private theorem plan_row_resend_gate {B E : Type}
                 simp at hocc
           | true =>
             simp only [↓reduceIte] at hcb1
-            obtain ⟨hr_eq, hnb⟩ := hallowed rfl
-            rw [hr_eq] at hcb1
-            exact hfinish r_in (fun _ _ hx => hnb hx) hcb1
+            exact hfinish r_in (fun _ _ hx => hallowed rfl hx) hcb1
         · rename_i hq0
           refine hfinish r_in (fun _ hocc _ => ?_) hcb0
           exfalso; apply hq0

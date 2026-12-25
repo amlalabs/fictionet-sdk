@@ -58,7 +58,7 @@ theorem stampSpent_of_held {inc : Inc Msg}
     (floor : TcpLayerTopRowReads.CwndFloor row) (mssPos : TcpLayerTopRowReads.MssPos row)
     (held : TcpLayerTopTimersWake.planOf mem row = ok .Held)
     (acked : row.send.iss.val < row.send.una.val) (una : row.send.una = row.send.max)
-    (text : 0 < row.send_buffer.len.val) (window : 0 < row.send.window.val)
+    (text : 0 < row.send_buffer.len.val) (window : ¬ WindowShut row.send)
     (noHold : row.ecn.timer_hold = false) (mayGo : TextMayGo row) :
     TcpLayerTopTimersPlan.StampSpent row := by
   obtain ⟨_, _, notSyn, notTimeWait, four⟩ := plan_held_four_tuple mem row held
@@ -85,7 +85,8 @@ theorem stampSpent_of_held {inc : Inc Msg}
     { una := una
       next := UScalar.eq_of_val_eq (by change row.send.next.val = row.send.una.val; omega)
       text := text
-      window := window
+      window := Nat.pos_of_ne_zero fun zero => window (.inl zero)
+      before := Nat.lt_of_not_le fun past => window (.inr past)
       noHold := noHold
       notFast := notFast
       mssPos := (mssPos four).trans_le (matched.smss_le_send_mss four)

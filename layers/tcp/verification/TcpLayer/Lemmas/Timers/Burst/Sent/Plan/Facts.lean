@@ -110,7 +110,7 @@ window check); a persist probe (`reached(persist, now)`, `plan_new` and
 def PlanKind {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true ∨
   (0 < pl.text.val ∧
-    c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val) ∨
+    c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val) ∨
   (pl.text = 0#u64 ∧ (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true ∧
     (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false) ∨
   (seq.reached c.incarnation.timers.persist c.now = ok true ∧
@@ -131,7 +131,7 @@ structure PathRetryBounds (send : conn.Sending) (recovery : congestion.Recovery)
 
 abbrev PlanPathRetry {B E : Type} (row : conn.Conn B E) (pl : output.Plan) : Prop :=
   PathRetryBounds row.incarnation.send row.incarnation.congestion.recovery
-    row.incarnation.send_cold.timer_resent_end row.flight.retry_fin pl
+    row.incarnation.send_cold.timer_resent.end row.flight.retry_fin pl
 
 /-- The planner side of a send: with no resend owed, a planned segment that uses
 sequence space starts at SND.NXT and has one of the `PlanKind` sources, or is a
@@ -193,7 +193,7 @@ def PlanStart {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
     (pl.seq = c.incarnation.send.next ∧
       ((((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true ∨
         (0 < pl.text.val ∧
-          c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.send.window.val) ∨
+          c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + TcpEffect.openWindow c.incarnation.send) ∨
         (pl.text = 0#u64 ∧ (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true) ∨
         c.incarnation.send.max = c.incarnation.send.una ∨
         c.incarnation.send.next = c.incarnation.send.max)) ∨

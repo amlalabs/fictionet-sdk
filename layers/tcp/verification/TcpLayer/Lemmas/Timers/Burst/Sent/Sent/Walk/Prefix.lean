@@ -418,7 +418,7 @@ theorem sent_walk_prefix_karn {B E : Type}
         c.incarnation.resend = .First → self1.incarnation.resend = .First))
     (_hs1_resend : SendResendFrame c self1 built.plan)
     (_hs1_cur : self1.incarnation.congestion.recovery = c.incarnation.congestion.recovery ∧
-      self1.incarnation.send_cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end ∧
+      self1.incarnation.send_cold.timer_resent = c.incarnation.send_cold.timer_resent ∧
       self1.incarnation.send_cold.iw_sent = c.incarnation.send_cold.iw_sent ∧
       self1.incarnation.send_cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧
       self1.incarnation.send_cold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧
@@ -669,7 +669,7 @@ theorem sent_walk_prefix {B E : Type}
         c.incarnation.resend = .First → self1.incarnation.resend = .First))
     (_hs1_resend : SendResendFrame c self1 built.plan)
     (_hs1_cur : self1.incarnation.congestion.recovery = c.incarnation.congestion.recovery ∧
-      self1.incarnation.send_cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end ∧
+      self1.incarnation.send_cold.timer_resent = c.incarnation.send_cold.timer_resent ∧
       self1.incarnation.send_cold.iw_sent = c.incarnation.send_cold.iw_sent ∧
       self1.incarnation.send_cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧
       self1.incarnation.send_cold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧

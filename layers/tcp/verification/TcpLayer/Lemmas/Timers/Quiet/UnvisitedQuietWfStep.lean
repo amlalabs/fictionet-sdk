@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Quiet.OfferAfterTickNonePreservesDeferred
 import TcpLayer.Lemmas.Timers.Quiet.OfferNoneOwed
+import TcpLayer.Lemmas.Timers.Quiet.PlannedQuiet
 import TcpLayer.Lemmas.Timers.Quiet.OfferNonePreservesDeferred
 import TcpLayer.Lemmas.Timers.Quiet.BuildSome
 import TcpLayer.Lemmas.Timers.Quiet.TextFitsFrame
@@ -87,6 +88,10 @@ structure QuietRowWf {Bf Rn : Type}
       { granularity := 1#u64, initial_rto := 1000#u64,
         minimum := 1000#u64, maximum := some 60000#u64 } ∧
     row.incarnation.rtt.rto.val ≤ 60000
+  waits_open : WaitsOpen row
+  /-- Nothing past the ISS is acknowledged before the connection is open. -/
+  syn_una : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived →
+    row.incarnation.send.una = row.incarnation.send.iss
 
 theorem quietRowWf_mono {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
@@ -100,7 +105,7 @@ theorem quietRowWf_mono {Bf Rn : Type}
       exact ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, le_trans a10 hle, a11, a12, a13⟩,
     le_trans hwf.burst.now_le hle, hwf.burst.rto_cap⟩,
    hwf.live_no_reset, hwf.tw_only, hwf.wake_eq, hwf.idle_exact, hwf.send_mss_le, hwf.tw_sent,
-   hwf.native_limits⟩
+   hwf.native_limits, hwf.waits_open, hwf.syn_una⟩
 
 theorem idle_due_false_gt {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -319,10 +324,31 @@ theorem idle_due_false_gt {B E : Type}
         TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
         TcpLayerReturnsToListen.noFin
       rw [hs1, hop_rt1.1, hsn1]
+    have hleft1 : TcpEffect.resendLeft c1 = TcpEffect.resendLeft row :=
+      TcpEffect.resendLeft_congr (congrArg conn.Sending.una hsn1) (congrArg conn.Sending.next hsn1) (by
+        cases b4 with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at hc1
+          obtain rfl := (Prod.mk.inj (ok_inj hc1)).2
+          rfl
+        | true =>
+          simp only [↓reduceIte] at hc1
+          match (TcpEffect.keep_alive_due_effect iR iM eR eM row now (false, c1)).mp hc1 with
+          | .owed .. | .owedAck .. | .restart .. => rfl)
+    have huntil1 : TcpEffect.resendUntil c1 = TcpEffect.resendUntil row := by
+      cases b4 with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at hc1
+        obtain rfl := (Prod.mk.inj (ok_inj hc1)).2
+        rfl
+      | true =>
+        simp only [↓reduceIte] at hc1
+        match (TcpEffect.keep_alive_due_effect iR iM eR eM row now (false, c1)).mp hc1 with
+        | .owed .. | .owedAck .. | .restart .. => rfl
     have hut_gt : now.val < utDeadline c1 := by
       have hut_ge_row : utDeadline row ≤ utDeadline c1 := by
         unfold utDeadline
-        rw [hum1, hs1, hsn1, hpa1, hos1, hkm1, hpu1, hlh1, hrtt1, hho1, hop_rt1.2, htr1]
+        rw [hum1, hs1, hsn1, hpa1, hos1, hkm1, hpu1, hlh1, hrtt1, hho1, hop_rt1.2, huntil1, hleft1]
         split
         · exact le_refl _
         · cases row.incarnation.state with
@@ -357,40 +383,20 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
     (key : Array U8 32#usize) (built built' : output.Built) (res : U8)
-    (heff2_ge : eff.val ≤ eff2.val) (hq : TickedQuiet mem eff row1) (hbit0 : res = 0#u8)
+    (heff2_ge : eff.val ≤ eff2.val) (hq : TickedQuiet mem eff row1)
+    (howes : row1.owes = true) (unreset : row1.reset = .None) (hbit0 : res = 0#u8)
     (hplan : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row1 key built eff2 = ok (res, row3, built')) :
     row3.owes = false ∧
       (eff.val < seq.FAR.val → eff.val < row3.incarnation.timers.wake.val) ∧
       (row3.incarnation.timers.ack ≠ seq.FAR → eff.val < row3.incarnation.timers.ack.val) := by
-  obtain ⟨hack1, hwake1, hrto1, hmss1, _, hweq1⟩ := hq
   simp only [TcpEffect.plan_row_eq] at hplan
   obtain ⟨clock, readClock, hplan⟩ := bind_ok_inv hplan
   obtain ⟨bsyn, hbsyn, hplan⟩ := bind_ok_inv hplan
-  obtain ⟨row_p, hrow_p, hplan⟩ := bind_ok_inv hplan
-  have hrp_f : row_p.incarnation.state = row1.incarnation.state ∧ row_p.now = clock ∧ row_p.incarnation.timers = row1.incarnation.timers ∧
-      row_p.incarnation.agreed = row1.incarnation.agreed ∧ row_p.incarnation.rtt = row1.incarnation.rtt ∧ row_p.reset = row1.reset ∧
-      (row1.incarnation.state ≠ .SynSent → row1.incarnation.state ≠ .SynReceived →
-        row_p = { row1 with now := clock }) := by
-    cases bsyn with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hrow_p
-      obtain rfl := ok_inj hrow_p
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
-    | true =>
-      simp only [↓reduceIte] at hrow_p
-      have hsyn_st : row1.incarnation.state = .SynSent ∨ row1.incarnation.state = .SynReceived := by
-        rw [TcpEffect.syn_unsent_eq] at hbsyn
-        obtain ⟨_, state, _⟩ := (TcpEffect.synUnsent_true _).mp (Result.ok_injective hbsyn)
-        exact state
-      simp only [TcpEffect.seat_syn_iss_eq] at hrow_p
-      obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
-      obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
-      obtain ⟨_, seating, stamp⟩ := bind_ok_inv hrow_p
-      rw [← ok_inj stamp]
-      obtain ⟨_, _, -, rfl, -⟩ := ((TcpEffect.seat_iss_effect _ _ _ _ _ _ _).mp seating).shape
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun h1 h2 => by rcases hsyn_st with h | h <;> contradiction⟩
+  obtain ⟨seated, seat, hplan⟩ := bind_ok_inv hplan
+  obtain ⟨row_p, resume, hplan⟩ := bind_ok_inv hplan
+  obtain ⟨hack1, hwake1, hrto1, hmss1, _, hweq1, _⟩ := (planned_tickedQuiet hq howes unreset hbsyn seat resume).1
   obtain ⟨p, hp, hplan⟩ := bind_ok_inv hplan
   cases p with
   | Segment pl =>
@@ -419,11 +425,8 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
         obtain ⟨hmask, hearly, hagreed⟩ := hframe
         have fits := textFits_frame _ _ _ _ row_p c_b pl hmask hearly hagreed
           (TcpLayerTopEmitPlanText.plan_text_fits _ _ _ _ row_p pl hp)
-        have hft : HasFourTuple row1.incarnation.state := by
-          rw [← hrp_f.1]
-          exact TcpLayerTopEmitPlanText.plan_text_has_four_tuple _ _ _ _ row_p pl hp hpos
-        have room := hmss1 hft
-        rw [← hrp_f.2.2.2.1, ← hagreed] at room
+        have room := hmss1 (TcpLayerTopEmitPlanText.plan_text_has_four_tuple _ _ _ _ row_p pl hp hpos)
+        rw [← hagreed] at room
         exact build_some_of_fits _ _ _ _ c_b pl room fits
           (TcpLayerTopEmitPlanText.plan_text_no_syn _ _ _ _ row_p pl hp) ho_b
     by_cases hasText : pl.text > 0#u64
@@ -476,18 +479,13 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
       split at hplan
       · simp only [lift, bind_ok] at hplan
         split at hplan
-        · obtain ⟨⟨allow, row2⟩, hcr, hplan⟩ := bind_ok_inv hplan; simp only [uncurry_apply_pair] at hplan
-          obtain ⟨al', r2', hcr', hcr_f, hcr_t⟩ :=
-            TcpLayerRetransAllowed.retransmission_allowed_spec _ _ _ _ planned pl.flags eff2
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans hcr'))
+        · obtain ⟨allow, _, hplan⟩ := bind_ok_inv hplan
           cases allow with
           | true =>
             simp only [↓reduceIte] at hplan
-            exact False.elim (hbuild_absurd row2 (by rw [(hcr_t rfl).1]; exact plannedFrame) hplan)
+            exact False.elim (hbuild_absurd planned plannedFrame hplan)
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hplan
-            have hr2_timers : row2.incarnation.timers = row_p.incarnation.timers := by
-              obtain ⟨_, _, _, _, _, rfl⟩ := hcr_f rfl; exact plannedTimers
             obtain ⟨b_p, hb_p, hplan⟩ := bind_ok_inv hplan
             obtain ⟨t_p, ht_p, hplan⟩ := bind_ok_inv hplan
             obtain ⟨ack, hack, hfinal⟩ := bind_ok_inv hplan
@@ -500,7 +498,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
                 | none =>
                   have htext := plan_ack_text_zero _ _ _ _ _ ack hack
                   exact False.elim (build_some_of_text_le _ _ _ _
-                    { row2 with incarnation.timers := t_p } ack
+                    { planned with incarnation.timers := t_p } ack
                     (by rw [htext]; exact Nat.zero_le _) hout)
                 | some built =>
                   simp only [lift, bind_ok] at hfinal
@@ -510,42 +508,42 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
             cases b_p with
             | true =>
               simp only [↓reduceIte] at ht_p
-              have hr3_eq : row3 = { row2 with owes := false, incarnation.timers := t_p } :=
+              have hr3_eq : row3 = { planned with owes := false, incarnation.timers := t_p } :=
                 (Prod.mk.inj (Prod.mk.inj (ok_inj hfinal)).2).1.symm
               obtain ⟨htp_eq, htp_wake⟩ := TcpEffect.settle_wake _ t_p ht_p
               refine ⟨by rw [hr3_eq], fun hlt => ?_, fun hne => ?_⟩
               · obtain ⟨h1, h2, h3, h4, _⟩ := hwake1 hlt
                 rw [hr3_eq]; dsimp only; rw [htp_wake]; dsimp only
-                rw [hr2_timers, hrp_f.2.2.1]
+                rw [plannedTimers]
                 have hlt_e : eff.val < seq.FAR.val := hlt
                 omega
               · rw [hr3_eq] at hne ⊢; dsimp only at hne ⊢
                 rw [htp_eq] at hne ⊢; dsimp only at hne ⊢
-                rw [hr2_timers, hrp_f.2.2.1] at hne ⊢
+                rw [plannedTimers] at hne ⊢
                 exact hack1 hne
             | false =>
               simp only [Bool.false_eq_true, ↓reduceIte] at ht_p
               obtain rfl := ok_inj ht_p
-              have hr3_eq : row3 = { row2 with owes := false } :=
+              have hr3_eq : row3 = { planned with owes := false } :=
                 (Prod.mk.inj (Prod.mk.inj (ok_inj hfinal)).2).1.symm
-              have hpers_gt : eff.val < seq.FAR.val → eff.val < row2.incarnation.timers.persist.val := by
+              have hpers_gt : eff.val < seq.FAR.val → eff.val < planned.incarnation.timers.persist.val := by
                 intro hlt
                 rw [TcpLayerTier1.reached_eq_le_lt] at hb_p
                 have hf := ok_inj hb_p
-                have hle := TcpLayerTopTimersTickRow.u64_val_le_far row2.incarnation.timers.persist
-                by_cases h1 : row2.incarnation.timers.persist.val ≤ eff2.val
-                · by_cases h2 : row2.incarnation.timers.persist.val < seq.FAR.val
+                have hle := TcpLayerTopTimersTickRow.u64_val_le_far planned.incarnation.timers.persist
+                by_cases h1 : planned.incarnation.timers.persist.val ≤ eff2.val
+                · by_cases h2 : planned.incarnation.timers.persist.val < seq.FAR.val
                   · simp [UScalar.le_equiv, UScalar.lt_equiv, h1, h2] at hf
                   · omega
                 · omega
               refine ⟨by rw [hr3_eq], fun hlt => ?_, fun hne => ?_⟩
               · obtain ⟨h1, h2, h3, h4, _⟩ := hwake1 hlt
                 have h5 := hpers_gt hlt
-                rw [hr3_eq]; dsimp only; rw [hr2_timers, hrp_f.2.2.1, hweq1]
-                rw [hr2_timers, hrp_f.2.2.1] at h5
+                rw [hr3_eq]; dsimp only; rw [plannedTimers, hweq1]
+                rw [plannedTimers] at h5
                 omega
               · rw [hr3_eq] at hne ⊢; dsimp only at hne ⊢
-                rw [hr2_timers, hrp_f.2.2.1] at hne ⊢
+                rw [plannedTimers] at hne ⊢
                 exact hack1 hne
         · exact False.elim (hbuild_absurd planned plannedFrame hplan)
       · exact False.elim (hbuild_absurd planned plannedFrame hplan)
@@ -567,34 +565,19 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       eff eff2 { row_p with owes := false } row3
       heff2_ge
-      (by dsimp only; rw [hrp_f.2.2.2.2.1]; exact hrto1 (hrp_f.1 ▸ hft_p))
-      (fun hne => by dsimp only at hne ⊢; rw [hrp_f.2.2.1] at hne ⊢; exact hack1 hne)
+      (hrto1 hft_p) hack1
       (fun hlt => by
         obtain ⟨h1, h2, h3, h4, _⟩ := hwake1 hlt
-        dsimp only; rw [hrp_f.2.2.1]; exact ⟨h1, h2, h3, h4⟩)
+        exact ⟨h1, h2, h3, h4⟩)
       hhold
     refine ⟨hhp.1, fun hlt => by exact hhp.2.1 hlt,
       fun hne => by exact hhp.2.2 hne⟩
   | Nothing =>
     obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan)
-    have hwake_not_pers : eff.val < seq.FAR.val → eff.val < row_p.incarnation.timers.wake.val := by
-      intro hlt
-      obtain ⟨h1, h2, h3, h4, h5⟩ := hwake1 hlt
-      rcases h5 with hp_gt | hpers
-      · rw [hrp_f.2.2.1, hweq1]; omega
-      · exfalso
-        obtain ⟨_, _, hopen_st, u, hu, waits⟩ := hpers
-        have hrp_eq : row_p = { row1 with now := clock } := hrp_f.2.2.2.2.2.2
-          (by rcases hopen_st with h | h | h | h | h | h <;> rw [h] <;> intro hc <;> cases hc)
-          (by rcases hopen_st with h | h | h | h | h | h <;> rw [h] <;> intro hc <;> cases hc)
-        rw [hrp_eq] at hp
-        exact TcpLayerTopTimersPlan.plan_ne_nothing_of_waits
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          { row1 with now := clock } u hopen_st hu waits hp
-    refine ⟨rfl,
-      fun hlt => by dsimp only; exact hwake_not_pers hlt,
-      fun hne => by dsimp only at hne ⊢; rw [hrp_f.2.2.1] at hne ⊢; exact hack1 hne⟩
+    refine ⟨rfl, fun hlt => ?_, hack1⟩
+    obtain ⟨h1, h2, h3, h4, hp_gt | ⟨_, _, hopen_st, u, hu, waits⟩⟩ := hwake1 hlt
+    · dsimp only; rw [hweq1]; omega
+    · exact (TcpLayerTopTimersPlan.plan_ne_nothing_of_waits _ _ _ _ row_p u hopen_st hu waits hp).elim
 
 /-- Unvisited-slot well-formedness loop invariant for `choose_len` quietness. -/
 def UnvisitedQuietWf
@@ -650,8 +633,15 @@ theorem walkRow_preserves_quiet_wf
     unfold TcpLayerTopTimersDeferred.clrRow at burst ⊢
     by_cases deferred : ((r.incarnation.cold_mask &&& conn.COLD_DEFERRED) != 0#u8) = true
     · simp only [deferred, ↓reduceIte] at burst ⊢
-      exact ⟨burst, hwf.live_no_reset, hwf.tw_only, hwf.wake_eq, hwf.idle_exact,
-        hwf.send_mss_le, hwf.tw_sent, hwf.native_limits⟩
+      have idle := burst.idle_exact
+      have iss : HasFourTuple r.state → r.send.iss.val ≤ r.send.una.val := fun four => (hwf.burst.ft four).2.1
+      exact ⟨burst, hwf.live_no_reset, hwf.tw_only, TcpLayerRowTimers.putOff_wake false hwf.wake_eq,
+        ⟨idle.1, fun off => ⟨(idle.2.1 off).1, (idle.2.1 off).2, (hwf.idle_exact.2.1 off).2.2⟩,
+          fun on => ⟨(idle.2.2 on).1.trans (kaDeadline_eq_keepAliveDeadline _).symm,
+            (idle.2.2 on).2.trans (utDeadline_eq_userTimeoutDeadline (TcpEffect.putOff false r) iss).symm⟩⟩,
+        hwf.send_mss_le, hwf.tw_sent, hwf.native_limits,
+        ⟨fun closed _ => hwf.waits_open.closed closed
+          (.inr ((TcpLayerTopTimersDeferred.deferred_bit_iff _).mp deferred)), hwf.waits_open.opened⟩, hwf.syn_una⟩
     · simpa only [deferred, Bool.false_eq_true, ↓reduceIte] using hwf
 
 end QuietHost

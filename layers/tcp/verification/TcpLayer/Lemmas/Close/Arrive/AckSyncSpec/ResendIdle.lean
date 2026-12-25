@@ -81,7 +81,7 @@ theorem arrive_ack_with_resend_idle
   rw [run] at run'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run')
   by_cases hir : TcpEffect.AckInside c ack
-  · obtain ⟨step3, c3, r, run3, after, stage, -⟩ :=
+  · obtain ⟨step3, c3, r, run3, after, stage, -, -, una, max, -⟩ :=
       arrive_ack_with_sack_stage_spec iR iM eR eM lwB lwE c seg sack sack_len ack lifted hir
         hstate hcms hsend_buf hflightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim
         hrx_lim hsh hwf hvalid hbound hflight_usize
@@ -117,7 +117,11 @@ theorem arrive_ack_with_resend_idle
         simp only [notAdvancing, ↓reduceIte] at ackedUna
         rw [ackedUna, ackedMax, idle] at outstanding
         exact absurd outstanding (Nat.lt_irrefl _)
-    rw [rowResend, selectedAcked, ackedPrepared, preparedResend]
+    rcases rowResend with kept | resent
+    · rw [kept, selectedAcked, ackedPrepared, preparedResend]
+    · -- nothing is in flight, so a closed window owes nothing
+      have atMax : c2.send.una = c2.send.max := by rw [una, max, ite_eq_right notAdvancing, idle]
+      exact absurd (atMax ▸ (resent.after_ack iR iM eR eM after).flight) (Nat.lt_irrefl _)
   · rw [(outside hir).2, TcpEffect.dropBadAckRow_frame]
 
 end SyncAck

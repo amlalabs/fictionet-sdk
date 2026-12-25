@@ -526,6 +526,11 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     [] (by rr_parts_by [])
     [.una_since_far, .rxt_high, .lost_owed] (TcpLayerTopRowRecovery.RFld.logKept_nosent hag [.received x m] hlog (by simp)) ?_
   rr_fields
+  case timer_start =>
+    exact old.timer_start.of_append hag hlog (by simp [List.takeWhile, Entry.isReaction]) id rfl rfl rfl rfl rfl rfl
+  case hold_start =>
+    exact (old.hold_start.arrival hag hlog (fun echo => hne echo.1) (by simp) (by simp)).of_same id
+      rfl rfl rfl rfl ⟨rfl, rfl⟩ rfl
   case r1 =>
     exact old.r1.append_calm id rfl rfl rfl rfl rfl rfl rfl rfl rfl id hag hlog
       (TcpLayerTopRowRecovery.Calm.single

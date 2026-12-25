@@ -52,7 +52,6 @@ structure SeatedTimers (c : conn.Conn Bf Rn) : Prop where
     (1 ≤ c.user_timeout_ms.val ∧ c.user_timeout_ms.val ≤ seq.FAR.val / 4)
   old_iff : c.idle = conn.Idle.Off ↔ (c.keep_alive_ms = seq.FAR ∧ c.user_timeout_ms = seq.FAR)
   old_kaf : c.keep_alive_from.val ≤ c.now.val
-  old_us : c.retrans.una_since.val ≤ c.now.val
   old_os : c.outstanding_since.val ≤ c.now.val
   old_lh : c.last_heard.val ≤ c.now.val
   old_ps : c.retrans.probe_since = seq.FAR ∨ c.retrans.probe_since.val ≤ c.now.val
@@ -74,7 +73,7 @@ theorem seated_timers
   rw [heq]
   have acc := run.acceptedFacts
   obtain ⟨_, t2, t3, _, t5, t6, t7, t8, t9, _, _, _, t13, t14, t15⟩ := acc.facts.timers
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a21, a22, a23, a24, _, _,
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a21, _, a23, a24, _, _,
       _, _, a29⟩ := acc.facts.liveBounds
   exact
     { old_smb := by
@@ -94,7 +93,6 @@ theorem seated_timers
       old_utm := acc.facts.userTimeoutBound
       old_iff := acc.facts.idlePolicy
       old_kaf := a21
-      old_us := a22
       old_os := a23
       old_lh := a24
       old_ps := a29

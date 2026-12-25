@@ -1,3 +1,6 @@
+import TcpLayer.Lemmas.SndShift
+import TcpLayer.Lemmas.Row.Edge.GoEdge
+import TcpLayer.Lemmas.OurSynsWs
 import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Lemmas.Frame.SmssLeSendMss
 import TcpLayer.Lemmas.OpenGo.RowRecords.AckStageAfter
@@ -258,6 +261,8 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
     -- the arrival is accepted or carries a FIN: the pacing does not read it
     (hbare : TcpLayerGoReply.emptyOutside c arv.segment = false)
+    -- Snd.Wind.Shift is zero while window scaling is off
+    (shiftOff : TcpLayerTopRowReads.ShiftOff c)
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
       awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
@@ -723,6 +728,12 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
         | Sent _ => rw [hfin', hf]; intro hc; cases hc
     case fin_sent_iff => intro _; rw [hfin', hproto, o_fin]; exact hmatch0.fin_sent_iff hft
     case snd_sync => exact hsnd
+    case edge_sync =>
+      exact TcpLayerEdge.go_edge_sync (bufLaw laws) (runsLaw laws) env hmatch0.butKarn
+        (TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot (open_data_state6 hst)
+          (by rw [hcs_nm]; simp) hmatch0)
+        (TcpLayerTopSndShift.snd_shift_sync hR (by rw [hcs_nm]; simp) hmatch0 hft hnss hphase shiftOff)
+        hseg hack rfl rfl hgo htk.send hes
     case unsent_syn_no_syns =>
       intro _ h
       exfalso
@@ -762,10 +773,9 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       rw [TcpProtoSpec.crossingAckSeen_of_established _ hest' hc]
       rfl
     case our_syns_ws =>
-      change crossingSyns (procInc inc (Entry.received x m :: es)).proto = false → _
-      rw [hproto, TcpLayerTopDataGeneralGoAdvRow.crossingSyns_cwnd _ _ hws,
-        TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hcrossing, hours]
-      exact hmatch0.our_syns_ws
+      change OurSynsWs (procInc inc (Entry.received x m :: es)).proto
+      rw [hproto]
+      exact (hmatch0.our_syns_ws.append hours).append (TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws)
     case ts_sync => exact hts_sync
     case settings_sync => exact g_settings
     case cong_sync => exact openF.cong_sync

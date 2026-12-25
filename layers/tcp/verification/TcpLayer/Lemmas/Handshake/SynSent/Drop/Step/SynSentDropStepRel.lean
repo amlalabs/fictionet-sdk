@@ -245,7 +245,7 @@ theorem synSent_drop_step_rel_of_tcb
     hs'_other hs'_at
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl rfl
     hwf.challenge_le hnow' hnow_ge rfl (hRows.cold_mask_sound at_ row hslot)
     (fun _ => rfl) id (fun h0 => by rw [hdrop] at h0; cases h0)
     (fun h0 => by rw [hdrop] at h0; cases h0) ?_ ?_ ?_

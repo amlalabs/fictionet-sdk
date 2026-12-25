@@ -1,8 +1,9 @@
+import TcpLayer.Lemmas.Timers.Waited
 import TcpLayer.Lemmas.PureAck.RowStepsParts
 import TcpLayer.Lemmas.PureAck.WellFormedFrame
 import TcpLayer.Effect.Alive.ZwpAcked
 import TcpLayer.Effect.Arrive.TakeWindow
-import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.Arrive.RecordWindow
 import TcpLayer.Effect.Conn.Unsent
 import TcpLayer.Lemmas.Arrive.UnaStepReceiveStorage
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveFinSpec
@@ -33,10 +34,11 @@ local notation "eM" => mem.coreconvertAsMutSelf_RunsSliceRunInst
 
 /-! ## The row after `take_window` -/
 
-private theorem mask_of_open_window {y : conn.Conn Bf Rn} {w wl1 wl2 : U64} (mask : ColdMaskSound y)
+private theorem mask_of_open_window {y : conn.Conn Bf Rn} {w wl1 wl2 tk ed : U64} (mask : ColdMaskSound y)
     (open_ : w ≠ 0#u64) (o : Bool) :
     ColdMaskSound { y with
-      owes := o, incarnation.send := { y.incarnation.send with window := w, wl1 := wl1, wl2 := wl2 } } := by
+      owes := o, incarnation.send := { y.incarnation.send with
+        window := w, wl1 := wl1, wl2 := wl2, taken := tk, edge := ed } } := by
   refine ⟨fun tx => mask.1 ?_, mask.2⟩
   have closed : (w == 0#u64) = false := beq_eq_false_iff_ne.mpr open_
   unfold coldTx at tx ⊢
@@ -48,11 +50,13 @@ private theorem mask_of_open_window {y : conn.Conn Bf Rn} {w wl1 wl2 : U64} (mas
 /-- The row `take_window` left. `newer` is the code's test of the segment's age. -/
 private structure Windowed (y : conn.Conn Bf Rn) (una ack scaled : U64) (z : conn.Conn Bf Rn) :
     Prop where
-  shape : ∃ o w wl1 wl2 mask answered since retrans, z = { y with
+  shape : ∃ o w wl1 wl2 tk ed mask answered since retrans timers, z = { y with
     owes := o
-    incarnation.send := { y.incarnation.send with window := w, wl1 := wl1, wl2 := wl2 }
+    incarnation.send := { y.incarnation.send with
+      window := w, wl1 := wl1, wl2 := wl2, taken := tk, edge := ed }
     incarnation.cold_mask := mask, incarnation.probe_answered := answered
-    incarnation.outstanding_since := since, incarnation.retrans := retrans }
+    incarnation.outstanding_since := since, incarnation.retrans := retrans, incarnation.timers := timers }
+  waited : TimersWaited y z
   mask : ColdMaskSound z
   owes : y.flight.retry_end = 0#u64 → z.owes = y.owes
   newer : TcpEffect.updateWindowNewer y y.recv.next ack = true →
@@ -61,22 +65,44 @@ private structure Windowed (y : conn.Conn Bf Rn) (una ack scaled : U64) (z : con
     z.send.window.val = y.send.window.val - (ack.val - una.val) ∧
       z.send.wl1 = y.send.wl1 ∧ z.send.wl2 = y.send.wl2
 
+/-- After the row `z` took the window, `take_window` notes the time it closed, and `start_wait` moves the persist timer
+alone. -/
+private theorem Windowed.of_taken {y z : conn.Conn Bf Rn} {una ack scaled : U64}
+    (shape : ∃ o w wl1 wl2 tk ed mask answered since retrans, z = { y with
+      owes := o
+      incarnation.send := { y.incarnation.send with
+        window := w, wl1 := wl1, wl2 := wl2, taken := tk, edge := ed }
+      incarnation.cold_mask := mask, incarnation.probe_answered := answered
+      incarnation.outstanding_since := since, incarnation.retrans := retrans })
+    (mask : ColdMaskSound z) (owes : y.flight.retry_end = 0#u64 → z.owes = y.owes)
+    (newer : TcpEffect.updateWindowNewer y y.recv.next ack = true →
+      z.send.window = scaled ∧ z.send.wl1 = y.recv.next ∧ z.send.wl2 = ack)
+    (older : TcpEffect.updateWindowNewer y y.recv.next ack = false →
+      z.send.window.val = y.send.window.val - (ack.val - una.val) ∧
+        z.send.wl1 = y.send.wl1 ∧ z.send.wl2 = y.send.wl2) :
+    Windowed y una ack scaled (TcpEffect.waitedRow (TcpEffect.closedSince y z)) := by
+  have waited := TimersWaited.of_waited (TcpEffect.closedSince y z)
+  obtain ⟨o, w, wl1, wl2, tk, ed, m, answered, since, retrans, rfl⟩ := shape
+  exact ⟨⟨o, w, wl1, wl2, tk, ed, m, answered, since, _, _, rfl⟩, waited.frame rfl rfl rfl rfl rfl rfl rfl,
+    ⟨mask.1, mask.2⟩, owes, newer, older⟩
+
 private theorem windowing {y : conn.Conn Bf Rn} {una ack scaled : U64} (mask : ColdMaskSound y)
     (open_ : scaled ≠ 0#u64) (le : una.val ≤ ack.val) :
     ∃ z, arrive.Conn.take_window bR bM eR eM y y.incarnation.recv.next una ack scaled = ok z ∧
       Windowed y una ack scaled z := by
-  have update := TcpEffect.update_window_scaled_eq bR bM eR eM y y.recv.next ack scaled
+  have update := TcpEffect.record_window_eq bR bM eR eM y y.recv.next ack scaled
   obtain ⟨takes, shrinks⟩ := TcpLayerTopCloseArriveAckSpec.take_window_spec bR bM eR eM y _
     y.recv.next una ack scaled le update
   cases newer : TcpEffect.updateWindowNewer y y.recv.next ack with
   | true =>
-    simp only [TcpEffect.updateWindowScaled, newer, ↓reduceIte] at takes
-    refine ⟨_, takes ⟨trivial, trivial⟩, ⟨⟨_, _, _, _, _, _, _, _, rfl⟩,
-      mask_of_open_window mask open_ _, fun none_ => ?_, fun _ => ⟨rfl, rfl, rfl⟩,
-      fun no => absurd (newer.symm.trans no) (by decide)⟩⟩
+    simp only [TcpEffect.recordWindow, newer, ↓reduceIte] at takes
+    refine ⟨_, takes ⟨trivial, trivial⟩, .of_taken ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩
+      (mask_of_open_window mask open_ _) (fun none_ => ?_) (fun _ => ⟨rfl, rfl, rfl⟩)
+      (fun no => absurd (newer.symm.trans no) (by decide))⟩
     simp only [none_, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, ite_self]
   | false =>
-    simp only [TcpEffect.updateWindowScaled, newer, Bool.false_eq_true, ↓reduceIte] at shrinks
+    let e : U64 := TcpEffect.offeredEdge y ack scaled
+    simp only [TcpEffect.recordWindow, newer, Bool.false_eq_true, ↓reduceIte] at shrinks
     obtain ⟨w, value, nonzero, zero⟩ := shrinks (fun same => by
       have yes : TcpEffect.updateWindowNewer y y.recv.next ack = true := by
         rw [TcpEffect.updateWindowNewer_iff]
@@ -88,28 +114,28 @@ private theorem windowing {y : conn.Conn Bf Rn} {una ack scaled : U64} (mask : C
     by_cases left : w.val = 0
     · have run := zero left
       obtain ⟨z, zwp⟩ : ∃ z, alive.Conn.zwp_acked bR bM eR eM
-          { y with incarnation.send := { y.incarnation.send with window := w } } = ok z := by
+          { y with incarnation.send := { y.incarnation.send with window := w, edge := e } } = ok z := by
         by_cases acked : y.incarnation.send.una.val ≤ y.incarnation.send.iss.val
         · obtain ⟨m, refresh⟩ := TcpLayerTier1.refresh_cold_mask_eq bR bM eR eM
             (TcpEffect.zwpAckedBeforeSyn
-              { y with incarnation.send := { y.incarnation.send with window := w } })
+              { y with incarnation.send := { y.incarnation.send with window := w, edge := e } })
           exact ⟨_, (TcpEffect.zwp_acked_effect bR bM eR eM _ _).mpr (.beforeSyn acked refresh)⟩
         · obtain ⟨m, refresh⟩ := TcpLayerTier1.refresh_cold_mask_eq bR bM eR eM
             (TcpEffect.zwpAckedAfterSyn
-              { y with incarnation.send := { y.incarnation.send with window := w } })
+              { y with incarnation.send := { y.incarnation.send with window := w, edge := e } })
           exact ⟨_, (TcpEffect.zwp_acked_effect bR bM eR eM _ _).mpr
             (.afterSyn (Nat.lt_of_not_le acked) refresh)⟩
-      refine ⟨z, run.trans zwp, ?_⟩
+      refine ⟨_, run z zwp, ?_⟩
       cases (TcpEffect.zwp_acked_effect bR bM eR eM _ _).mp zwp with
       | beforeSyn _ refresh | afterSyn _ refresh =>
         obtain ⟨m, again⟩ := TcpLayerTier1.refresh_cold_mask_eq bR bM eR eM _
         obtain rfl := ok_inj (again.symm.trans refresh)
-        exact ⟨⟨_, _, _, _, _, _, _, _, rfl⟩,
-          TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound _ _ _ _ _ _ refresh, fun _ => rfl,
-          fun yes => absurd (newer.symm.trans yes) (by decide), fun _ => ⟨value, rfl, rfl⟩⟩
-    · exact ⟨_, nonzero left, ⟨⟨_, _, _, _, _, _, _, _, rfl⟩,
-        mask_of_open_window mask (fun h => left (by rw [h]; rfl)) _, fun _ => rfl,
-        fun yes => absurd (newer.symm.trans yes) (by decide), fun _ => ⟨value, rfl, rfl⟩⟩⟩
+        exact .of_taken ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩
+          (TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound _ _ _ _ _ _ refresh) (fun _ => rfl)
+          (fun yes => absurd (newer.symm.trans yes) (by decide)) (fun _ => ⟨value, rfl, rfl⟩)
+    · exact ⟨_, nonzero left, .of_taken ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩
+        (mask_of_open_window mask (fun h => left (by rw [h]; rfl)) _) (fun _ => rfl)
+        (fun yes => absurd (newer.symm.trans yes) (by decide)) (fun _ => ⟨value, rfl, rfl⟩)⟩
 
 /-! ## The row after `advance_una` -/
 
@@ -207,7 +233,7 @@ private theorem advancing (laws : TcpStorageLaws mem) {b x : conn.Conn Bf Rn} {a
     new.1 new.2 xMaxLimit.le xCongestion xRttConfig xRtt fits
   obtain ⟨y, _, ⟨run, state, post, ackOwed, _, _, idle, keepOwed, _, _, mask, _, _, now, _, _, _,
     ends, baseSum, maxLen, agreed, tAck, tWait, tPersist, tIdle, _, iss, una, next, max, window, wl1,
-    wl2, maxWindow, fin, ring, _, len, _, recv, congestion, rtt, rttConfig, _, _, _, _, bound, reset,
+    ⟨wl2, taken, edge⟩, maxWindow, fin, ring, _, len, _, recv, congestion, rtt, rttConfig, _, _, _, _, bound, reset,
     _, _, _, _, _, _, _, generation, settings, _, _, _, _, _, _, reports, _, ecn, _, _, _, _, atFar, _,
     sacked, _⟩, _, _, _, _, _, _, _, _, _, _, _, orphaned⟩ := total
   have outer : arrive.Conn.advance_una bR bM eR eM x ack none = ok y := by
@@ -243,14 +269,14 @@ private theorem advancing (laws : TcpStorageLaws mem) {b x : conn.Conn Bf Rn} {a
       rw [Nat.min_eq_left part.le, counted, ite_eq_right (by rw [← counted]; omega)]
   refine ⟨y, outer, ⟨state, ?_, len, placed.1, placed.2, ⟨recv, storage⟩, ⟨agreed, ends, baseSum, maxLen⟩,
     ⟨settings, rttConfig, idle, TcpLayerTopDataGeneralPredictedRxw.advance_una_keeps_keep_alive
-      _ _ _ _ x y ack none outer⟩, ⟨generation, orphaned, reset, binding⟩, ecn, sentKept.sent, now,
+      _ _ _ _ x y ack none outer⟩, ⟨generation, orphaned.1, reset, binding⟩, ecn, sentKept.sent, now,
     reports, ⟨ackOwed, keepOwed⟩, fun none_ => ?_, ⟨tPersist, tAck, tIdle, tWait, atFar⟩, tail, settled,
     (sentKept.cap ⟨xWindowCap.1, slow, xCongestion.1⟩).2.1, ?_⟩⟩
   · change y.incarnation.send = _
     cases sent : y.incarnation.send
-    rw [sent] at iss una next max window wl1 wl2 maxWindow fin
-    dsimp only at iss una next max window wl1 wl2 maxWindow fin
-    rw [iss, una, next, max, window, wl1, wl2, maxWindow, fin]
+    rw [sent] at iss una next max window wl1 wl2 maxWindow fin taken edge
+    dsimp only at iss una next max window wl1 wl2 maxWindow fin taken edge
+    rw [iss, una, next, max, window, wl1, wl2, maxWindow, fin, taken, edge]
   · have quiet : flight.Flight.acknowledge eR eM x.flight ack = ok (false, x.flight) :=
       (TcpEffect.flight_acknowledge_effect eR eM _ _ _).mpr (.inactive (by
         rw [TcpEffect.flight_has_retry_eq, none_]; rfl))
@@ -328,7 +354,7 @@ private structure Acked (laws : TcpStorageLaws mem) (b : conn.Conn Bf Rn) (ack :
   reports : z.reports = b.reports
   opened : z.ack_owed = b.ack_owed ∧ z.keep_alive_owed = b.keep_alive_owed
   owes : b.flight.retry_end = 0#u64 → z.owes = b.owes
-  timers : z.timers.persist = b.timers.persist ∧ z.timers.ack = b.timers.ack ∧
+  timers : PersistWaited b z ∧ z.timers.ack = b.timers.ack ∧
     z.timers.idle = b.timers.idle ∧ z.timers.time_wait = b.timers.time_wait ∧
     z.tw_at_far = b.tw_at_far
   retransmit : b.ecn.timer_hold = false →
@@ -398,7 +424,7 @@ private theorem taking (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn} {seqWir
   have ySent := d.sent
   obtain ⟨z, take, w⟩ := windowing (una := x.send.una) (ack := ack) d.wellFormed.mask positive
     (by rw [o.una]; exact new.1.le)
-  obtain ⟨_, _, _, _, _, _, _, _, zShape⟩ := w.shape
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, zShape⟩ := w.shape
   have code : TcpEffect.updateWindowNewer y y.recv.next ack = true ↔ Newer b ack := by
     by_cases due : SynDue b
     · obtain ⟨_, wl1, wl2⟩ := o.due due
@@ -439,7 +465,19 @@ private theorem taking (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn} {seqWir
     subst shape
     obtain ⟨owes, tracked⟩ := d.owes none_
     exact (w.owes (by rw [tracked]; exact none_)).trans owes
-  have retransmit := d.retransmit
+  have retransmit : n.ecn.timer_hold = false →
+      z.timers.retransmit = (if ack = n.send.max then seq.FAR
+        else core.num.U64.saturating_add z.now (TcpEffect.rtoMs z)) ∧
+      z.timers.wake = TcpEffect.wakeOf z.timers := fun off => by
+    obtain ⟨value, wake⟩ := d.retransmit off
+    refine ⟨w.waited.retransmit.trans (value.trans (by rw [zShape]; rfl)), ?_⟩
+    exact w.waited.settled.elim (fun same => by rw [same]; exact wake) id
+  have timers : PersistWaited b z ∧ z.timers.ack = b.timers.ack ∧ z.timers.idle = b.timers.idle ∧
+      z.timers.time_wait = b.timers.time_wait ∧ z.tw_at_far = b.tw_at_far := by
+    obtain ⟨persist, ackT, idleT, twT, farT⟩ := d.timers
+    subst shape
+    exact ⟨w.waited.persist.frame persist.symm rfl rfl rfl rfl rfl rfl, w.waited.ack.trans ackT,
+      w.waited.idle.trans idleT, w.waited.time_wait.trans twT, by rw [zShape]; exact farT⟩
   have settled := d.settled
   have mask := w.mask
   rw [xMax] at retransmit settled
@@ -459,7 +497,7 @@ private theorem taking (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn} {seqWir
     len := d.len, storage := d.storage, start := d.start, receiver := d.receiver
     connection := d.connection, settings := d.settings, owner := d.owner, ecn := d.ecn
     initial := d.initial, now := d.now, reports := d.reports, opened := d.opened, owes := owes
-    timers := d.timers, retransmit := retransmit, settled := settled, ssthresh := d.ssthresh
+    timers := timers, retransmit := retransmit, settled := settled, ssthresh := d.ssthresh
     wellFormed := wf.frame mask rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     issAck := by have := sound.issUna; have := new.1; omega }
 
@@ -576,7 +614,7 @@ private theorem Acked.live {laws : TcpStorageLaws mem} {b z a : conn.Conn Bf Rn}
     timers := fun _ no => by
       obtain ⟨t1, t2, t3, _⟩ := timers no
       obtain ⟨k1, k2, k3, _⟩ := k.timers
-      exact ⟨t1.trans k1, t2.trans k2, t3.trans k3⟩
+      exact ⟨k1.frame rfl t1 rfl rfl rfl rfl rfl, t2.trans k2, t3.trans k3⟩
     waits := fun _ no alone => by
       obtain ⟨t1, t2⟩ := waits no alone
       obtain ⟨_, _, _, k1, k2⟩ := k.timers

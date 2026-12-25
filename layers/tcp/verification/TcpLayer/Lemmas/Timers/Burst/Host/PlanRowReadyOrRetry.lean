@@ -31,6 +31,7 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Congestion.IdleRestart
 import TcpLayer.Effect.Congestion.CubicIdleRestart
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Output.ResumeWait
 import TcpLayer.Effect.User.SynUnsent
 import TcpLayer.Effect.Output.Outgoing
 import TcpLayer.Effect.Output.Write
@@ -197,12 +198,13 @@ theorem plan_row_ready_or_retry {B E : Type}
             exfalso; rcases hsyn_st.1 with h1 | h1
             · exact hns.1 h1
             · exact hns.2.1 h1⟩, clockLe, hwf.rto_cap⟩
-  have restartWf (cwnd : U64) (cc : conn.Cc) :
-      BurstRowWf lwE clk
-        { row1 with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } :=
-    ⟨hwf1.ka_ms_ok, hwf1.ut_ms_ok, hwf1.idle_off_iff, hwf1.idle_off_ka,
-      hwf1.closed_wake, hwf1.listen_wake, hwf1.idle_exact, hwf1.ft,
-      hwf1.now_le, hwf1.rto_cap⟩
+  obtain ⟨waited, waitRun, hplan⟩ := bind_ok_inv hplan
+  have ⟨rowClock1, hseat1, waitedWf⟩ : waited.now = clock ∧ SynSeated waited ∧
+      (HasFourTuple waited.state → BurstRowWf lwE clk waited) := by
+    obtain ⟨_, _, rfl⟩ := TcpEffect.resume_wait_shape waitRun
+    exact ⟨rowClock1, hseat1, fun four => { hwf1 with
+      closed_wake := fun closed => False.elim ((congrArg HasFourTuple closed).mp four)
+      listen_wake := fun listens => False.elim ((congrArg HasFourTuple listens).mp four) }⟩
   have hbuild_ready : ∀ (r_in : conn.Conn B E) (pl : output.Plan),
       BurstRowWf lwE clk r_in →
       PlanFacts r_in pl →
@@ -268,11 +270,11 @@ theorem plan_row_ready_or_retry {B E : Type}
     exact no_output rfl
   | Segment pl =>
     dsimp only at hplan
-    have hft1 : HasFourTuple row1.state := by
+    have hft1 : HasFourTuple waited.state := by
       by_contra hn
-      have hcl_or_li : row1.state = .Closed ∨ row1.state = .Listen := by
-        cases hs : row1.state <;> simp [HasFourTuple, hs] at hn ⊢
-      have ackOnly : TcpEffect.AckOnly row1.incarnation.state := by
+      have hcl_or_li : waited.state = .Closed ∨ waited.state = .Listen := by
+        cases hs : waited.state <;> simp [HasFourTuple, hs] at hn ⊢
+      have ackOnly : TcpEffect.AckOnly waited.incarnation.state := by
         rcases hcl_or_li with h1 | h1
         · exact Or.inl h1
         · exact Or.inr (Or.inl h1)
@@ -282,13 +284,20 @@ theorem plan_row_ready_or_retry {B E : Type}
       cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp ho0 with
       | owed _ state =>
         apply state
-        rcases hcl_or_li with h1 | h1 <;> change row1.incarnation.state = _ at h1 <;>
+        rcases hcl_or_li with h1 | h1 <;> change waited.incarnation.state = _ at h1 <;>
           simp [TcpEffect.BeforeSync, h1]
+    have hwf1 := waitedWf hft1
+    have restartWf (cwnd : U64) (cc : conn.Cc) :
+        BurstRowWf lwE clk
+          { waited with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } :=
+      ⟨hwf1.ka_ms_ok, hwf1.ut_ms_ok, hwf1.idle_off_iff, hwf1.idle_off_ka,
+        hwf1.closed_wake, hwf1.listen_wake, hwf1.idle_exact, hwf1.ft,
+        hwf1.now_le, hwf1.rto_cap⟩
     obtain ⟨_, a2, a2', a3, a4, a4', _, _, _, _, _, _, _, _, a13⟩ := hwf1.ft hft1
-    have twAck (tw : row1.state = .TimeWait) :
-        output.Conn.plan_ack iR iM eR eM row1 = ok (some pl) := by
+    have twAck (tw : waited.state = .TimeWait) :
+        output.Conn.plan_ack iR iM eR eM waited = ok (some pl) := by
       have ack := hp
-      change row1.incarnation.state = .TimeWait at tw
+      change waited.incarnation.state = .TimeWait at tw
       rw [TcpEffect.plan_of_ackOnly _ _ _ _ (Or.inr (Or.inr tw))] at ack
       obtain ⟨o0, observed, result⟩ := bind_ok_inv ack
       rw [TcpEffect.segment_or_nothing_eq] at result
@@ -297,31 +306,31 @@ theorem plan_row_ready_or_retry {B E : Type}
       | some planned =>
         obtain rfl := output.Planned.Segment.inj (ok_inj result)
         exact observed
-    have twQuiet (tw : row1.state = .TimeWait) : pl.text = 0#u64 ∧
+    have twQuiet (tw : waited.state = .TimeWait) : pl.text = 0#u64 ∧
         (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 :=
-      plan_ack_quiet iR iM eR eM row1 pl (twAck tw)
-    have hpf1 : PlanFacts row1 pl := by
-      by_cases timeWait : row1.incarnation.state = .TimeWait
-      · exact (plan_ack_facts iR iM eR eM row1 pl a2 a4' a2' a4 (twAck timeWait)).1
-      · exact plan_gives_facts iR iM eR eM row1 pl (fun _ => a2) (fun _ => a2') (fun _ hns => a3 hns)
+      plan_ack_quiet iR iM eR eM waited pl (twAck tw)
+    have hpf1 : PlanFacts waited pl := by
+      by_cases timeWait : waited.incarnation.state = .TimeWait
+      · exact (plan_ack_facts iR iM eR eM waited pl a2 a4' a2' a4 (twAck timeWait)).1
+      · exact plan_gives_facts iR iM eR eM waited pl (fun _ => a2) (fun _ => a2') (fun _ hns => a3 hns)
           (fun _ => a4) (fun _ => a4') (fun _ hns hl => a13 ⟨hns.1, hns.2, timeWait⟩ hl) hp
-    have hstart1 : TcpLayerTopTimersBurstSent.PlanStart row1 pl := by
-      by_cases timeWait : row1.incarnation.state = .TimeWait
+    have hstart1 : TcpLayerTopTimersBurstSent.PlanStart waited pl := by
+      by_cases timeWait : waited.incarnation.state = .TimeWait
       · exact TcpLayerTopTimersBurstSent.planStart_of_quiet (twQuiet timeWait).1 (twQuiet timeWait).2
       · exact TcpLayerTopTimersBurstSent.planStart_of_cursor
-          (plan_gives_cursor iR iM eR eM row1 pl (fun _ => a2) (fun _ => a2') (fun _ hns => a3 hns)
+          (plan_gives_cursor iR iM eR eM waited pl (fun _ => a2) (fun _ => a2') (fun _ hns => a3 hns)
             (fun _ => a4) (fun _ => a4') (fun _ hns hl => a13 ⟨hns.1, hns.2, timeWait⟩ hl) hp)
     by_cases hasText : pl.text > 0#u64
     case' neg =>
       rw [ite_eq_right hasText] at hplan
-      let planned := row1
-      have eq : planned = row1 := rfl
+      let planned := waited
+      have eq : planned = waited := rfl
       rw [← eq] at hplan
       have plannedFrame : ∃ cwnd cc, planned =
-          { row1 with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } ∧
-          cwnd.val ≤ row1.incarnation.congestion.cwnd.val :=
-        ⟨row1.congestion.cwnd, row1.incarnation.cc, rfl, Nat.le_refl _⟩
-      have cwndEq : row1.incarnation.congestion.cwnd.val = planned.incarnation.congestion.cwnd.val :=
+          { waited with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } ∧
+          cwnd.val ≤ waited.incarnation.congestion.cwnd.val :=
+        ⟨waited.congestion.cwnd, waited.incarnation.cc, rfl, Nat.le_refl _⟩
+      have cwndEq : waited.incarnation.congestion.cwnd.val = planned.incarnation.congestion.cwnd.val :=
         rfl
       clear_value planned
     case' pos =>
@@ -331,14 +340,14 @@ theorem plan_row_ready_or_retry {B E : Type}
       by_cases idleDue : idle > rto
       case' neg =>
         rw [ite_eq_right idleDue] at hplan
-        let planned := row1
-        have eq : planned = row1 := rfl
+        let planned := waited
+        have eq : planned = waited := rfl
         rw [← eq] at hplan
         have plannedFrame : ∃ cwnd cc, planned =
-            { row1 with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } ∧
-            cwnd.val ≤ row1.incarnation.congestion.cwnd.val :=
-          ⟨row1.congestion.cwnd, row1.incarnation.cc, rfl, Nat.le_refl _⟩
-        have cwndEq : row1.incarnation.congestion.cwnd.val = planned.incarnation.congestion.cwnd.val :=
+            { waited with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } ∧
+            cwnd.val ≤ waited.incarnation.congestion.cwnd.val :=
+          ⟨waited.congestion.cwnd, waited.incarnation.cc, rfl, Nat.le_refl _⟩
+        have cwndEq : waited.incarnation.congestion.cwnd.val = planned.incarnation.congestion.cwnd.val :=
           rfl
         clear_value planned
       case' pos =>
@@ -346,29 +355,29 @@ theorem plan_row_ready_or_retry {B E : Type}
         obtain ⟨⟨again, planned⟩, restartRun, hplan⟩ := bind_ok_inv hplan
         simp only [uncurry_apply_pair] at hplan
         have againLe : again = false →
-            row1.incarnation.congestion.cwnd.val ≤ planned.incarnation.congestion.cwnd.val := by
+            waited.incarnation.congestion.cwnd.val ≤ planned.incarnation.congestion.cwnd.val := by
           intro notAgain
           obtain ⟨c_cg, cc, heq_again, hframe⟩ :=
             TcpEffect.restart_after_idle_shape iR iM eR eM restartRun
           rw [notAgain] at heq_again
-          have hnot : ¬ (c_cg.cwnd < row1.incarnation.congestion.cwnd) := fun hlt => by
+          have hnot : ¬ (c_cg.cwnd < waited.incarnation.congestion.cwnd) := fun hlt => by
             rw [decide_eq_true hlt] at heq_again
             cases heq_again
           rw [hframe]
-          change row1.incarnation.congestion.cwnd.val ≤ c_cg.cwnd.val
-          have hnot' : ¬ (c_cg.cwnd.val < row1.incarnation.congestion.cwnd.val) := hnot
+          change waited.incarnation.congestion.cwnd.val ≤ c_cg.cwnd.val
+          have hnot' : ¬ (c_cg.cwnd.val < waited.incarnation.congestion.cwnd.val) := hnot
           omega
         have plannedFrame : ∃ cwnd cc, planned =
-            { row1 with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } ∧
-            cwnd.val ≤ row1.incarnation.congestion.cwnd.val := by
-          match (TcpEffect.restart_after_idle_effect iR iM eR eM row1 now (again, planned)).mp
+            { waited with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } ∧
+            cwnd.val ≤ waited.incarnation.congestion.cwnd.val := by
+          match (TcpEffect.restart_after_idle_effect iR iM eR eM waited now (again, planned)).mp
               restartRun with
           | .reno (restart_ok := run) .. =>
             cases (TcpEffect.Congestion.idle_restart_effect _ _ _ _).mp run with
             | @restarted _ cwnd _ _ minRun =>
-              exact ⟨cwnd, row1.incarnation.cc, rfl,
+              exact ⟨cwnd, waited.incarnation.cc, rfl,
                 (TcpEffect.min64_val minRun).trans_le (Nat.min_le_right _ _)⟩
-            | kept _ => exact ⟨_, row1.incarnation.cc, rfl, Nat.le_refl _⟩
+            | kept _ => exact ⟨_, waited.incarnation.cc, rfl, Nat.le_refl _⟩
           | .cubic (restart_ok := run) .. =>
             cases (TcpEffect.Congestion.cubic_idle_restart_effect _ _ _ _ _).mp run with
             | @restarted _ cwnd _ _ minRun =>
@@ -379,7 +388,7 @@ theorem plan_row_ready_or_retry {B E : Type}
         case' neg =>
           rw [ite_eq_right retry] at hplan
           have noIncrease : planned.incarnation.congestion.cwnd.val ≤
-              row1.incarnation.congestion.cwnd.val := by
+              waited.incarnation.congestion.cwnd.val := by
             obtain ⟨_, _, same, nonincrease⟩ := plannedFrame
             rw [same]
             exact nonincrease
@@ -402,9 +411,9 @@ theorem plan_row_ready_or_retry {B E : Type}
           pl.text = 0#u64 ∧ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
         rw [plannedEq] at tw
         exact twQuiet tw
-      have sendEq : row1.send = planned.send := by rw [plannedEq]
-      have srcEq : ({ row1 with incarnation.congestion.cwnd := planned.incarnation.congestion.cwnd, incarnation.cc := planned.incarnation.cc } : conn.Conn B E) = planned := by rw [plannedEq]
-      have sackEq : row1.sacked = planned.sacked := by rw [plannedEq]
+      have sendEq : waited.send = planned.send := by rw [plannedEq]
+      have srcEq : ({ waited with incarnation.congestion.cwnd := planned.incarnation.congestion.cwnd, incarnation.cc := planned.incarnation.cc } : conn.Conn B E) = planned := by rw [plannedEq]
+      have sackEq : waited.sacked = planned.sacked := by rw [plannedEq]
       have seatPlanned : SynSeated planned := by rw [plannedEq]; exact hseat1
       have startPlanned : TcpLayerTopTimersBurstSent.PlanStart planned pl := by
         rw [plannedEq]; exact hstart1
@@ -414,19 +423,19 @@ theorem plan_row_ready_or_retry {B E : Type}
             pl.seq = planned.incarnation.send.iss := by
         rw [plannedEq]
         intro hni _ hntw
-        exact plan_unsent_syn iR iM eR eM row1 pl hp hni hntw
+        exact plan_unsent_syn iR iM eR eM waited pl hp hni hntw
       have owedPlanned : planned.incarnation.send_cold.first_syn_ack = conn.FirstSynAck.Owed →
           planned.incarnation.send.next = planned.incarnation.send.iss →
           planned.incarnation.state ≠ .TimeWait → pl.flags.val.testBit 1 = true := by
         rw [plannedEq]
         intro _ hni hntw
-        exact (plan_unsent_syn iR iM eR eM row1 pl hp hni hntw).1
+        exact (plan_unsent_syn iR iM eR eM waited pl hp hni hntw).1
       split at hplan
       · rename_i hseqLt
         simp only [lift, bind_ok] at hplan
         split at hplan
         · rename_i occupying
-          obtain ⟨⟨allow, row2⟩, hcr, hplan⟩ := bind_ok_inv hplan; simp only [uncurry_apply_pair] at hplan
+          obtain ⟨allow, hcr, hplan⟩ := bind_ok_inv hplan
           cases allow with
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hplan
@@ -447,81 +456,47 @@ theorem plan_row_ready_or_retry {B E : Type}
                 simp only [lift, bind_ok] at hplan
                 obtain ⟨one, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
                 refine built_output one.symm ?_
-                have hwf2 := retransmission_allowed_preserves_wf iR iM eR eM lwE clk now planned row2 pl.flags
-                  false hwfPlanned hcr
-                obtain ⟨_, _, checked, denied, _⟩ :=
-                  TcpLayerRetransAllowed.retransmission_allowed_spec iR iM eR eM planned pl.flags now
-                obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans checked))
-                have state2 : row2.state = planned.state := by
-                  rw [(denied rfl).2]
-                have hft2 : HasFourTuple row2.state := state2 ▸ hftPlanned
-                have cleaned : BurstRowWf lwE clk { row2 with incarnation.timers := timers } := by
-                  rcases denied_persist_timers row2.timers timers reached settled with rfl | ⟨_, rfl⟩
-                  · exact hwf2
-                  · refine { hwf2 with closed_wake := ?_, listen_wake := ?_ }
+                have cleaned : BurstRowWf lwE clk { planned with incarnation.timers := timers } := by
+                  rcases denied_persist_timers planned.timers timers reached settled with rfl | ⟨_, rfl⟩
+                  · exact hwfPlanned
+                  · refine { hwfPlanned with closed_wake := ?_, listen_wake := ?_ }
                     · intro closed
-                      change row2.state = .Closed at closed
-                      rw [closed] at hft2
-                      exact False.elim hft2
+                      change planned.state = .Closed at closed
+                      rw [closed] at hftPlanned
+                      exact False.elim hftPlanned
                     · intro listen
-                      change row2.state = .Listen at listen
-                      rw [listen] at hft2
-                      exact False.elim hft2
-                obtain ⟨_, lower, lowerNext, _, upperNext, upper, _⟩ := hwf2.ft hft2
-                have seat2 : SynSeated { row2 with incarnation.timers := timers } := by
-                  rw [(denied rfl).2]; exact seatPlanned
-                have ackFacts := plan_ack_facts iR iM eR eM { row2 with incarnation.timers := timers } ack
+                      change planned.state = .Listen at listen
+                      rw [listen] at hftPlanned
+                      exact False.elim hftPlanned
+                obtain ⟨_, lower, lowerNext, _, upperNext, upper, _⟩ := hwfPlanned.ft hftPlanned
+                have ackFacts := plan_ack_facts iR iM eR eM { planned with incarnation.timers := timers } ack
                   lower upper lowerNext upperNext hAck
-                have quiet := plan_ack_quiet iR iM eR eM { row2 with incarnation.timers := timers } ack hAck
-                exact hbuild_ready { row2 with incarnation.timers := timers } ack cleaned ackFacts.1
+                have quiet := plan_ack_quiet iR iM eR eM { planned with incarnation.timers := timers } ack hAck
+                exact hbuild_ready { planned with incarnation.timers := timers } ack cleaned ackFacts.1
                   (fun positive => by rw [quiet.1] at positive; exact False.elim (Nat.lt_irrefl 0 positive))
                   (Or.inr (by
                     cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp hAck with
                     | owed owed _ =>
-                      refine ⟨rfl, rfl, rfl, owed, row1, planned, row2, pl, now, hp, srcEq,
+                      refine ⟨rfl, rfl, rfl, owed, waited, planned, pl, now, hp, srcEq,
                         hseqLt, occupying, hcr, rfl, ?_⟩
-                      change now.val ≤ row2.now.val
-                      rw [(denied rfl).2]
                       change now.val ≤ planned.now.val
                       rw [plannedEq]
-                      change now.val ≤ row1.now.val
+                      change now.val ≤ waited.now.val
                       rw [rowClock1]
                       exact clockGe))
-                  hft2 (fun _ => quiet) seat2 (fun hni hmi hntw => by
+                  hftPlanned (fun _ => quiet) seatPlanned (fun hni hmi hntw => by
                     exfalso
-                    have hsend : row2.incarnation.send = planned.incarnation.send := by
-                      rw [(denied rfl).2]
-                    have hst2 : row2.incarnation.state = planned.incarnation.state := by
-                      rw [(denied rfl).2]
-                    change row2.incarnation.send.next = row2.incarnation.send.iss at hni
-                    change row2.incarnation.send.max = row2.incarnation.send.iss at hmi
-                    change row2.incarnation.state ≠ .TimeWait at hntw
-                    rw [hsend] at hni hmi
-                    rw [hst2] at hntw
                     have hseq := (unsentPlanned hni hmi hntw).2
                     have hlt : pl.seq.val < planned.incarnation.send.max.val := hseqLt
+                    change planned.incarnation.send.max = planned.incarnation.send.iss at hmi
                     rw [hseq, hmi] at hlt
                     exact Nat.lt_irrefl _ hlt)
                   (fun hfo hni hntw => by
                     -- an owed first SYN,ACK at SND.NXT = ISS is exempt, so it was not denied
-                    exfalso
-                    have hrow2 := (denied rfl).2
-                    have hsend : row2.incarnation.send = planned.incarnation.send := by rw [hrow2]
-                    have hst2 : row2.incarnation.state = planned.incarnation.state := by rw [hrow2]
-                    have hfo2 : row2.incarnation.send_cold = planned.incarnation.send_cold := by
-                      rw [hrow2]
-                    change row2.incarnation.send_cold.first_syn_ack = conn.FirstSynAck.Owed at hfo
-                    change row2.incarnation.send.next = row2.incarnation.send.iss at hni
-                    change row2.incarnation.state ≠ .TimeWait at hntw
-                    rw [hfo2] at hfo
-                    rw [hsend] at hni
-                    rw [hst2] at hntw
-                    have hx := TcpLayerRetransAllowed.exempt_of_testBit hfo
-                      (owedPlanned hfo hni hntw)
                     have hgo := TcpLayerRetransAllowed.retransmission_allowed_exempt iR iM eR eM
-                      planned pl.flags now hx
-                    have hbad := (Prod.mk.inj (ok_inj (hcr.symm.trans hgo))).1
-                    cases hbad)
+                      planned pl.flags now
+                      (TcpLayerRetransAllowed.exempt_of_testBit hfo (owedPlanned hfo hni hntw))
+                    cases ok_inj (hcr.symm.trans hgo))
                   (TcpLayerTopTimersBurstSent.planStart_of_quiet quiet.1 quiet.2) ho
           | true =>
             simp only [↓reduceIte] at hplan
@@ -534,13 +509,7 @@ theorem plan_row_ready_or_retry {B E : Type}
               simp only [lift, bind_ok] at hplan
               obtain ⟨one, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
               refine built_output one.symm ?_
-              have hwf2 := retransmission_allowed_preserves_wf iR iM eR eM lwE clk now planned row3 pl.flags
-                true hwfPlanned hcr
-              obtain ⟨al', r2', hcr', _, hcr_t⟩ :=
-                TcpLayerRetransAllowed.retransmission_allowed_spec iR iM eR eM planned pl.flags now
-              obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans hcr'))
-              rw [(hcr_t rfl).1] at ho ⊢
-              exact hbuild_ready planned pl hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) (Or.inl ⟨row1, srcEq, cwndEq, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) owedPlanned startPlanned ho
+              exact hbuild_ready row3 pl hwfPlanned planFacts (fun _ => ⟨waited, sendEq, sackEq, hp⟩) (Or.inl ⟨waited, srcEq, cwndEq, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) owedPlanned startPlanned ho
         · obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
           cases o with
           | none =>
@@ -550,7 +519,7 @@ theorem plan_row_ready_or_retry {B E : Type}
             simp only [lift, bind_ok] at hplan
             obtain ⟨one, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
             refine built_output one.symm ?_
-            exact hbuild_ready row3 pl hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) (Or.inl ⟨row1, srcEq, cwndEq, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) owedPlanned startPlanned ho
+            exact hbuild_ready row3 pl hwfPlanned planFacts (fun _ => ⟨waited, sendEq, sackEq, hp⟩) (Or.inl ⟨waited, srcEq, cwndEq, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) owedPlanned startPlanned ho
       · obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
         cases o with
         | none =>
@@ -560,6 +529,6 @@ theorem plan_row_ready_or_retry {B E : Type}
           simp only [lift, bind_ok] at hplan
           obtain ⟨one, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
           refine built_output one.symm ?_
-          exact hbuild_ready row3 pl hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) (Or.inl ⟨row1, srcEq, cwndEq, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) owedPlanned startPlanned ho
+          exact hbuild_ready row3 pl hwfPlanned planFacts (fun _ => ⟨waited, sendEq, sackEq, hp⟩) (Or.inl ⟨waited, srcEq, cwndEq, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) owedPlanned startPlanned ho
 
 end TcpLayerTopTimersBurstHost

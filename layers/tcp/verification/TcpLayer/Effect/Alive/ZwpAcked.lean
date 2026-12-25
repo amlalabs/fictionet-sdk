@@ -6,9 +6,10 @@ When an ACK answers a zero-window probe on `row`:
 - Before the local SYN is acknowledged (`SND.UNA ≤ ISS`), `zwp_acked` clears
   `probe_since` to `FAR` and refreshes the cold mask (`zwpAckedBeforeSyn`).
 - After the local SYN is acknowledged (`ISS < SND.UNA`), `zwp_acked` marks
-  `probe_answered` if a probe was seen, restarts the stall and retry clocks at
-  `now`, clears `probe_since`, `retransmissions` and `r1_advised`, and
-  refreshes the cold mask (`zwpAckedAfterSyn`).
+  `probe_answered` if a probe was seen, restarts the retry clock at `now`, and
+  the stall clock too while something is unacknowledged, clears `probe_since`,
+  `retransmissions` and `r1_advised`, and refreshes the cold mask
+  (`zwpAckedAfterSyn`).
 
 `zwp_acked_effect` states a run as `ZwpAckedRun`, one constructor per branch.
 It is the only proof that unfolds `alive.Conn.zwp_acked`.
@@ -42,7 +43,9 @@ def zwpAckedAfterSyn (row : conn.Conn B E) : conn.Conn B E :=
         outstanding_since := row.now
         retrans :=
           { row.incarnation.retrans with
-            una_since := row.now
+            una_since :=
+              if row.incarnation.send.max != row.incarnation.send.una then row.now
+              else row.incarnation.retrans.una_since
             retry_since := row.now
             probe_since := seq.FAR
             retransmissions := 0#u8
@@ -55,18 +58,11 @@ inductive ZwpAckedRun (row : conn.Conn B E) : conn.Conn B E → Prop
       (unacked : row.incarnation.send.una.val ≤ row.incarnation.send.iss.val)
       (refresh : conn.Conn.refresh_cold_mask iR iM eR eM (zwpAckedBeforeSyn row) = ok row') :
       ZwpAckedRun row row'
-  /-- After SYN acknowledgment: the stall clock restarts and the cold mask is refreshed. -/
+  /-- After SYN acknowledgment: the retry clock restarts and the cold mask is refreshed. -/
   | afterSyn {row' : conn.Conn B E}
       (acked : row.incarnation.send.iss.val < row.incarnation.send.una.val)
       (refresh : conn.Conn.refresh_cold_mask iR iM eR eM (zwpAckedAfterSyn row) = ok row') :
       ZwpAckedRun row row'
-
-private theorem probe_answered_bind (row : conn.Conn B E) :
-    (if row.incarnation.retrans.probe_seen then ok conn.Answered.Yes
-      else ok row.incarnation.probe_answered) =
-    ok (if row.incarnation.retrans.probe_seen then conn.Answered.Yes
-      else row.incarnation.probe_answered) := by
-  split <;> rfl
 
 theorem zwp_acked_to_run {row row' : conn.Conn B E}
     (h : alive.Conn.zwp_acked iR iM eR eM row = ok row') :
@@ -76,7 +72,7 @@ theorem zwp_acked_to_run {row row' : conn.Conn B E}
   · simp only [hle, ↓reduceIte] at h
     exact .beforeSyn hle h
   · simp only [hle, ↓reduceIte] at h
-    rw [probe_answered_bind, bind_ok] at h
+    rw [← apply_ite ok, bind_ok, ← apply_ite ok, bind_ok] at h
     exact .afterSyn (Nat.lt_of_not_ge hle) h
 
 theorem zwp_acked_of_run {row row' : conn.Conn B E}
@@ -90,7 +86,7 @@ theorem zwp_acked_of_run {row row' : conn.Conn B E}
   | .afterSyn (acked := acked) (refresh := refresh) =>
     simp only [show ¬ row.incarnation.send.una ≤ row.incarnation.send.iss from
       Nat.not_le_of_gt acked, ↓reduceIte]
-    rw [probe_answered_bind, bind_ok]
+    rw [← apply_ite ok, bind_ok, ← apply_ite ok, bind_ok]
     exact refresh
 
 /-- The effect lemma of `Conn::zwp_acked`. -/

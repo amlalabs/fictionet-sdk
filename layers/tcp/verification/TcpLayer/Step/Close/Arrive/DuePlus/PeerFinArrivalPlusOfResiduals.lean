@@ -615,7 +615,7 @@ theorem peerFinKeptPlus_of_goPlus
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl
+      rfl rfl rfl
       hrowN.challenge_le (by change cT0.now.val ≤ after1.clock.val; rw [hnow1, hclk1])
       (Nat.le_refl _) hrowN.deferred hrowN.cold hrowN.owes_mono
       hrowN.ack_mono (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) hts' hece'

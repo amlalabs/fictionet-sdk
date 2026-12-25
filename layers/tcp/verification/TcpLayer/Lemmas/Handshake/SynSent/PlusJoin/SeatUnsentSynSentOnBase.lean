@@ -301,12 +301,13 @@ private theorem rel_invs_of_slot_update_in_cs
       fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
       fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2
       text_kept := fun j r inc ha => (hall j r ha.1).text_kept inc ha.2
+      resend_kept := fun j r inc ha => (hall j r ha.1).resend_kept inc ha.2
       unsent_progress := fun j r inc ha => (hall j r ha.1).unsent_progress inc ha.2
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha =>
         (hall j r ha.1).pending_report_pullable inc ha.2 }
   exact ⟨⟨hRel.kept, hClk', hQ', ⟨cs, hR, hRows', hnb', hdue'⟩, hRel.only_logged,
-    hRel.open_first⟩, hRows', hnb', hdue'⟩
+    hRel.opened⟩, hRows', hnb', hdue'⟩
 
 theorem seat_unsent_synSent_on_base
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

@@ -540,22 +540,9 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
     · rw [rece, hb, hceq, ← hfl]
       try rfl
     · intro _ _ _ _ hcw
-      obtain ⟨th, hdl, -⟩ := rfloor hcut hcw
-      refine ⟨th, ?_⟩
-      rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val] at hdl
-      have hfar : seq.FAR.val = 18446744073709551615 := by
-        simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
-      have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
-        simp [U64.max, U64.numBits]
-      rw [hmax, hfar] at hdl
-      have hnat : min (c.now.val + c.rtt.rto.val) seq.FAR.val ≤ c'.timers.retransmit.val := by
-        have _rtt_0 : c.rtt.rto.val = c.incarnation.rtt.rto.val := rfl
-        rw [hfar]; omega
-      have hcast : (min ((c.now.val : Rat) + (c.rtt.rto.val : Rat)) (seq.FAR.val : Rat)) =
-          ((min (c.now.val + c.rtt.rto.val) seq.FAR.val : Nat) : Rat) := by
-        push_cast; rfl
-      rw [hcast]
-      exact_mod_cast hnat
+      obtain ⟨held, timer, holdEnd, -⟩ := rfloor hcut hcw
+      exact ⟨held, TcpLayerTopDataGeneralGoSameAckFields.rto_after_now_le timer,
+        TcpLayerTopDataGeneralGoSameAckFields.rto_after_now_le holdEnd⟩
     · intro rs1 t1 _
       exact ⟨TcpLayerTopCloseArrivePeerFinResidual.peerFin_iss_lt_dataEnd H.env H.match0 hst6
         hreads.fin_past_iss hfinmax, hru_ge⟩

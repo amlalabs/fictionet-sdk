@@ -105,8 +105,8 @@ theorem setting_xparts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat
     (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' t) (hkept : SettingRecordsKept row row') :
     ∀ p, p ∉ settingChangedX → p.Same row row' := by
   have r1 : row'.incarnation.resend = row.incarnation.resend := hstep.preserves.resend
-  have r2 : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end :=
-    congrArg (·.timer_resent_end) hstep.preserves.send_cold
+  have r2 : row'.send_cold.rxt = row.send_cold.rxt ∧ row'.send_cold.timer_resent = row.send_cold.timer_resent :=
+    ⟨congrArg (·.rxt) hstep.preserves.send_cold, congrArg (·.timer_resent) hstep.preserves.send_cold⟩
   have credit : row'.send_cold.limited_credit = row.send_cold.limited_credit :=
     congrArg (·.limited_credit) hstep.preserves.send_cold
   have fsa : row'.send_cold.first_syn_ack = row.send_cold.first_syn_ack :=

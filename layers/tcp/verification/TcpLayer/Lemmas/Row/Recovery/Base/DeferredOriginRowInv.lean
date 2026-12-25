@@ -129,7 +129,7 @@ theorem ResentSync.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (iss : row'.send.iss = row.send.iss)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
-    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (resentEnd : row'.send_cold.timer_resent = row.send_cold.timer_resent)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
     (positions : ∀ y, timerResentPosition inc'.agreed (entries inc'.log) y =
       timerResentPosition inc.agreed (entries inc.log) y)
@@ -144,17 +144,18 @@ theorem ResentSync.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     rw [smax] at finish
     rw [outst] at live
     exact range pos start finish live
-  · rw [resentEnd, smax]; exact bound
+  · rw [resentEnd, una, smax]; exact bound
   · rw [resentEnd, smax, iss]; exact unsent
   · rw [positions, recovery]; exact bit
   · rw [recovery, una, smax]; exact flight
 
-/-- A row with nothing outstanding, the native end at or below SND.MAX, the
+/-- A row with nothing outstanding, the native run within its bounds, the
 timeout bit off and no timeout recovery. -/
 theorem ResentSync.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (idle : row.send.max.val ≤ row.send.una.val)
-    (bound : row.send_cold.timer_resent_end.val ≤ row.send.max.val)
-    (unsent : row.send.max = row.send.iss → row.send_cold.timer_resent_end.val = 0)
+    (bound : row.send_cold.timer_resent.start.val ≤ row.send.una.val + 1 ∧
+      row.send_cold.timer_resent.end.val ≤ row.send.max.val)
+    (unsent : row.send.max = row.send.iss → row.send_cold.timer_resent = assemble.Run.EMPTY)
     (bit : (timerResentPosition inc.agreed (entries inc.log) 0).1 = false)
     (recovery : row.congestion.recovery ≠ .Timeout) : ResentSync row inc :=
   fun _ => ⟨fun pos start finish _ => absurd (Nat.lt_of_le_of_lt start finish) (by omega), bound,
@@ -167,10 +168,10 @@ theorem ResentSync.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg
 the timeout bit off and no timeout recovery. -/
 theorem ResentSync.of_fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (idle : row.send.max.val ≤ row.send.una.val)
-    (zero : row.send_cold.timer_resent_end.val = 0)
+    (zero : row.send_cold.timer_resent = assemble.Run.EMPTY)
     (bit : (timerResentPosition inc.agreed (entries inc.log) 0).1 = false)
     (recovery : row.congestion.recovery ≠ .Timeout) : ResentSync row inc :=
-  ResentSync.of_idle idle (by rw [zero]; exact Nat.zero_le _) (fun _ => zero) bit recovery
+  ResentSync.of_idle idle (by rw [zero]; simp [assemble.Run.EMPTY]) (fun _ => zero) bit recovery
 
 /-- A step that leaves nothing outstanding and keeps the native recovery state
 of a row that had nothing outstanding, with the timeout bit unchanged. -/
@@ -195,9 +196,9 @@ theorem ResentSync.seat {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : Inc M
     (h : ResentSync row inc) (four : HasFourTuple row.state)
     (unsent : row.send.max = row.send.iss) (idle : row.send.una = row.send.max)
     (una : row'.send.una = row'.send.max)
-    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (resentEnd : row'.send_cold.timer_resent = row.send_cold.timer_resent)
     (recovery : row'.congestion.recovery = row.congestion.recovery) : ResentSync row' inc :=
-  have zero : row.send_cold.timer_resent_end.val = 0 := (h four).2.2.1 unsent
+  have zero : row.send_cold.timer_resent = assemble.Run.EMPTY := (h four).2.2.1 unsent
   have notT := h.not_timeout four (Nat.le_of_eq (congrArg UScalar.val idle.symm))
   have bit := h.bit_off four (Nat.le_of_eq (congrArg UScalar.val idle.symm))
   ResentSync.of_fresh (Nat.le_of_eq (congrArg UScalar.val una.symm))

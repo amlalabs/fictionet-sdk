@@ -171,6 +171,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       (row.agreed.ecn = .Off → row'.ecn.cwr_owed = row.ecn.cwr_owed))
     (hece_eq : row'.ecn.ece_owed = row.ecn.ece_owed)
     (hhold_eq : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (holdEnd : row'.ecn.hold_end = row.ecn.hold_end)
     (boundary : if repeatsOutstandingSynAck inc.agreed inc.proto tx.seg then
       newOctets inc.agreed inc.proto tx.seg = 0 ∧
       max (TcpLayerTier1.eceDataEnd row'.send).val (row'.send.iss.val + 1) ≤ row'.ecn.reduced_until.val ∧
@@ -212,7 +213,9 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
             e'.ecnHoldExpiry? = none) →
           row'.ecn.timer_hold = true ∧
           min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc2.agreed tr i)
-            (seq.FAR.val : Rat) ≤ (row'.timers.retransmit.val : Rat)) ∧
+            (seq.FAR.val : Rat) ≤ (row'.timers.retransmit.val : Rat) ∧
+          min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc2.agreed tr i)
+            (seq.FAR.val : Rat) ≤ (row'.ecn.hold_end.val : Rat)) ∧
       ((row'.send.una.val < row'.ecn.reduced_until.val ∨
           (TcpLayerTier1.eceDataEnd row'.send).val ≤ row'.ecn.reduced_until.val) →
         ∃ off, lastReductionOffset inc2.agreed (entries inc2.log) = some off ∧
@@ -411,7 +414,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       simp at hget
     rw [List.getElem?_append_left hiL] at hget
     rw [List.take_append_of_le_length (Nat.le_of_lt hiL)] at hmm hrtw hcong
-    obtain ⟨hh0, hrto0⟩ := hrec0 hntw0 i x m hget hact hece hmm hrtw c hcong hcwnd
+    obtain ⟨hh0, hrto0, hend0⟩ := hrec0 hntw0 i x m hget hact hece hmm hrtw c hcong hcwnd
       (fun j hj1 hj2 e' hge => hno_exp j hj1 (by simp; omega) e' (by rw [List.getElem?_append_left hj2]; exact hge))
     have htw_le : ∀ (xs : List (Entry Msg)), (xs.takeWhile Entry.isReaction).length ≤ xs.length := by
       intro xs; induction xs with
@@ -433,7 +436,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       unfold rtoAtReaction; rw [hre_eq, List.take_append_of_le_length hre_lt]
     have hle_rat : (row.timers.retransmit.val : Rat) ≤ (row'.timers.retransmit.val : Rat) := by
       exact_mod_cast htimer_ge hntw0 hh0
-    exact ⟨hh0, by rw [hrto_eq]; exact le_trans hrto0 hle_rat⟩
+    exact ⟨hh0, by rw [hrto_eq]; exact le_trans hrto0 hle_rat, by rw [hrto_eq, holdEnd]; exact hend0⟩
 
 end AliveKarnRetransEcnActiveFields
 

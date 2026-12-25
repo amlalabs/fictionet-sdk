@@ -371,6 +371,7 @@ theorem tcpTopRel_snoc_hostRefused_with
       fun i row' inc hact hfq => ?_,
       fun i row' inc hact => hdue.fin_queued_ready i row' inc ((hact_iff i row' inc).mp hact),
       fun i row' inc hact => hdue.text_kept i row' inc ((hact_iff i row' inc).mp hact),
+      fun i row' inc hact => (hdue.resend_kept i row' inc ((hact_iff i row' inc).mp hact)).mono clockLe,
       fun i row' inc hact hft hne hpos heq => ?_,
       fun i row' hs' hrst => ?_,
       fun i row' inc hact hnp => by
@@ -412,7 +413,7 @@ theorem tcpTopRel_snoc_hostRefused_with
       · exact hdue.pending_reset_tracked i row0 hs0 hrst
   exact ⟨⟨hkept', hclock'_clean, hqueue', ⟨cs, hreads', hrows', hnb', hdue'⟩,
     hto_eq.symm ▸ hrel.only_logged,
-    hto_eq.symm ▸ hrel.open_first⟩, hat', hontime', hreads', hrows', hnb', hdue'⟩
+    hto_eq.symm ▸ hrel.opened⟩, hat', hontime', hreads', hrows', hnb', hdue'⟩
 
 #print axioms tcpTopRel_snoc_hostRefused_with
 end TcpLayerTopDataUserHelpers

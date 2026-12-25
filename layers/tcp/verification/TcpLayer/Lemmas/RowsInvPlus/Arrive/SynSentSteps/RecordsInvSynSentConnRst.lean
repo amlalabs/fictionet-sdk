@@ -474,6 +474,12 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
                 rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent, hproto1], hsnd2]
               exact od.syn_prefix_sync _ (List.prefix_refl _) o ho)
           (by rw [hag, hlog, hdef2])
+  case timer_start =>
+    exact (old.timer_start.log_append hag (by rw [hlog, List.append_assoc])
+      (by simp [Entry.isReaction])).of_same id rfl rfl rfl rfl rfl rfl
+  case hold_start =>
+    exact (old.hold_start.arrival hag (by rw [hlog, List.append_assoc]; rfl) (fun echo => hne echo.1)
+      (by simp) (by simp [Entry.ecnHoldExpiry?])).of_same id rfl rfl rfl rfl ⟨rfl, rfl⟩ rfl
   case una_since_far =>
     exact old.una_since_far
   case flight_cover =>

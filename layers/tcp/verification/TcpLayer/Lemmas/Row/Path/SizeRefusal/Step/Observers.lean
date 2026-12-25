@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Row.Edge.Offer
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Next
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Due.Ecn
 import TcpLayer.Lemmas.Frame.Host
@@ -157,7 +158,7 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
     simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf]
     rw [stampRead]
     exact ⟨id, fun stamp read => ⟨stamp, read, rfl, rfl, rfl, rfl⟩⟩
-  · refine ⟨sndRead, ?_, ?_, ?_⟩
+  · refine ⟨sndRead, ?_, ?_, ?_, ?_⟩
     · rw [protocolRead]; exact TcpProtoSpec.Progress.ourFinSeq_quiet pathQuiet _
     · intro number
       rw [protocolRead]
@@ -178,6 +179,8 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
             (sndStep inc.agreed (sndState inc.agreed inc.proto)
               (inc.proto, pathEvent)).una then _ else _) = _
       simp only [unchanged, noAdvance, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+    · rw [protocolRead, agreementRead]
+      exact TcpLayerEdge.maxOfferedEdge_not_received (fun _ h => nomatch h)
   · exact allowanceRead
   · have resetRead : awaitingRstClose next.proto = awaitingRstClose inc.proto := by
       rw [protocolRead]
@@ -247,8 +250,9 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
       dsimp only [rtoStep, pathEvent]
       rw [same, Bool.and_assoc, Bool.and_not_self, Bool.and_false]
       simp only [Bool.false_eq_true, ↓reduceIte]
-    refine ⟨?_, fun y => ?_⟩
-    · rw [entriesSnoc, sizeNext_agreed]
+    have kept : rtoAfter tcpEndpointConfig.rto (sizeNext inc t L current).agreed
+        (entries (sizeNext inc t L current).log) = rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) := by
+      rw [entriesSnoc, sizeNext_agreed]
       have neutral (log : List (Entry Msg)) :
           rtoAfter tcpEndpointConfig.rto inc.agreed (log ++ sizeCongestionTail t current) =
             rtoAfter tcpEndpointConfig.rto inc.agreed log := by
@@ -260,6 +264,11 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
       rw [neutral, stepRto]
       exact TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral _ _ _ _ rfl
         (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)
+    refine ⟨kept, ?_, fun y => ?_⟩
+    · rw [entriesSnoc, sizeNext_agreed] at kept ⊢
+      simp only [List.append_assoc] at kept ⊢
+      exact TcpLayerRtoWhole.wholeRto_same kept (by
+        cases current <;> simp [sizeCongestionTail, Entry.isRtt])
     · rw [entriesSnoc, sizeNext_agreed]
       have neutral (log : List (Entry Msg)) :
           lastSend tcpEndpointConfig.rto inc.agreed (log ++ sizeCongestionTail t current) y =

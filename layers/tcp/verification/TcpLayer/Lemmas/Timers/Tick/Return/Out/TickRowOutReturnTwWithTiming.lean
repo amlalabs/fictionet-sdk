@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Timers.Tick.Close.Records
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -146,7 +147,7 @@ theorem tick_row_out_return_listen_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow}
     TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-        (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+        (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
         es = TcpLayerTopTimersTickReturnListenStep.retListenEvs at_ row now
           (TcpLayerTopTimersTickReturnRows.r1Fresh row) ∧
         ∃ cs',
@@ -166,7 +167,7 @@ theorem tick_row_out_return_listen_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow}
   obtain ⟨es, hr, ha, ho, _, _, hs, row', hslot', hc, hk, suffix, post⟩ :=
     TcpLayerTopTimersTickReturnListenRel.tick_return_listen_rel_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick hp
   refine ⟨?_, es, hr, ha, ho, suffix, post⟩
-  refine ⟨es, hr, ha, ho, hframe, fun hn _ => (hn hdue.1.wake_due).elim,
+  refine ⟨es, hr, ha, own_of_timerMade ho, hframe, fun hn _ => (hn hdue.1.wake_due).elim,
     row', hslot', hc, ?_⟩
   by_cases hclosed : closed = true
   · exact Or.inr (Or.inl (hc.mp hclosed))
@@ -192,7 +193,7 @@ theorem tick_row_out_return_listen_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : L
     TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-        (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+        (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
         es = TcpLayerTopTimersTickReturnListenStep.retListenEvs at_ row now
           (TcpLayerTopTimersTickReturnRows.r1Fresh row) ∧
         ∃ cs',

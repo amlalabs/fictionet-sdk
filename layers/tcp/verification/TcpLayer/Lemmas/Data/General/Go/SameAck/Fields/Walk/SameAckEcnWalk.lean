@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.AcceptAckTail
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -261,47 +262,10 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
           · rw [← ok_inj h9]; exact ⟨Or.inl ⟨EcnKeep.refl _, rfl⟩, rfl⟩
         · rw [← ok_inj h9]; exact ⟨Or.inl ⟨EcnKeep.refl _, rfl⟩, rfl⟩
       have hst9 : self9.state = c.state := e9.2.trans hst3
-      obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
-      have s4 : self4.state = c.state := by
-        split at h4
-        · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
-          exact (TcpLayerArrive.take_window_frame iR iM eR eM _ _ _ _ _ _ h4).2.1.trans hst9
-        · rw [← ok_inj h4]; exact hst9
-      have e4 : EcnKeep self9 self4 := by
-        split at h4
-        · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
-          obtain ⟨a1, a2, a3⟩ := take_window_ecn h4
-          exact ⟨a1, a2, a3⟩
-        · rw [← ok_inj h4]; exact ⟨rfl, rfl, rfl⟩
-      have c4 : self4.congestion = self9.congestion := by
-        split at h4
-        · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
-          exact (TcpLayerTopDataGeneralGoReactCong.take_window_cong h4).1
-        · rw [← ok_inj h4]
-      obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
-      have e5 : EcnKeep self4 self5 := by
-        split at h5
-        · exact zwp_acked_ecn h5
-        · rw [← ok_inj h5]; exact EcnKeep.refl _
-      have c5 : self5.congestion = self4.congestion := by
-        split at h5
-        · exact (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong h5).1
-        · rw [← ok_inj h5]
-      obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
-      obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
-      have e6 : EcnKeep self5 self6 ∧ self6.state = self5.state ∧
-          self6.congestion = self5.congestion := by
-        split at h6
-        · obtain ⟨idl, w, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self5
-          rw [hrun] at h6
-          rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
-        · rw [← ok_inj h6]; exact ⟨EcnKeep.refl _, rfl, rfl⟩
-      have s5 : self5.state = c.state := by
-        split at h5
-        · exact (TcpLayerArrive.zwp_acked_frame iR iM eR eM _ _ h5).2.1.trans s4
-        · rw [← ok_inj h5]; exact s4
-      have rcc : c2.congestion = self9.congestion := by
-        rw [(TcpLayerTopDataGeneralGoReactCong.after_ack_cong hgo).1, e6.2.2, c5, c4]
+      obtain ⟨last, tail, hgo⟩ := TcpEffect.accept_ack_tail hgo
+      have lastState : last.state = c.state := (congrArg (·.state) tail.1).trans hst9
+      have rcc : c2.congestion = self9.congestion :=
+        (TcpLayerTopDataGeneralGoReactCong.after_ack_cong hgo).1.trans (congrArg (·.congestion) tail.1)
       have rc : c2.congestion.recovery = self9.congestion.recovery :=
         congrArg congestion.Congestion.recovery rcc
       have hcc : c2.congestion = self3.congestion ∨ ∃ (e ended ns : Bool) (d : conn.Conn B E),
@@ -311,12 +275,13 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         · exact Or.inl (rcc.trans (congrArg (·.congestion) k))
         · exact Or.inr ⟨e, ended, ns, self9, he, hee, rcc⟩
       rcases after_ack_go_ecn hgo with hk | ⟨hcl, htw⟩
-      · have k96 : EcnKeep self9 c2 := ((e4.trans e5).trans e6.1).trans hk
+      · have k96 : EcnKeep self9 c2 :=
+          EcnKeep.trans (y := last) ⟨congrArg (·.ecn) tail.1, tail.2, congrArg (·.agreed) tail.1⟩ hk
         rcases e9.1 with ⟨k, hc9⟩ | k
         · exact ⟨Or.inl (Or.inl ⟨k.trans k96, rcc.trans hc9⟩),
             fun _ hne => absurd (rc.trans (congrArg (·.recovery) hc9)) hne, hcc⟩
         · exact ⟨Or.inl (Or.inr (k.keep k96 rc)), fun _ _ => k.keep k96 rc, hcc⟩
-      · exact ⟨Or.inr ⟨(e6.2.1.trans s5).symm.trans hcl, htw⟩, fun hntw => absurd htw hntw, hcc⟩
+      · exact ⟨Or.inr ⟨lastState.symm.trans hcl, htw⟩, fun hntw => absurd htw hntw, hcc⟩
     rw [hece]
     by_cases hd : (((((a = self2.send.una) && (seg.text = 0#usize)) &&
         (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) &&

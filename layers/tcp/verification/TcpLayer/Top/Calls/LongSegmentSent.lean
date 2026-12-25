@@ -62,7 +62,7 @@ theorem long_segment_sent (rel : TcpRel mem laws config key cookieKey deviceMtu 
     obtain ⟨_, counted, -⟩ := rows.rows.count_ok
     cases (TcpEffect.Tcp.prepare_effect mem s now _ _).mp run with
     | reset chosen _ _ _ _ =>
-      obtain ⟨-, -, head, -, is⟩ := TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s _ now _ _ counted
+      obtain ⟨-, -, -, head, -, is⟩ := TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s _ now _ _ counted
         chosen reset
       dsimp only at long
       rw [is] at long

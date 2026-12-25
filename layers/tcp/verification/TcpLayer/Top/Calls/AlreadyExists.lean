@@ -139,7 +139,7 @@ theorem open_already_exists (rel : TcpRel mem laws config key cookieKey deviceMt
       have gone := ours.released.mp owned
       have ⟨_, inside, _, is⟩ := gone
       exact .released (who := ⟨place, row.generation⟩) rfl current gone
-        (given_up_of_release reads (mem_names_of_nameGiven current.given) (base.open_first _) inside is) connected
+        (given_up_of_release reads (mem_names_of_nameGiven current.given) (base.opened.first _) inside is) connected
   | _ => cases answered
 
 end TcpTop

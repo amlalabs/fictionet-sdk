@@ -224,11 +224,11 @@ theorem receive_unchanged
         exact hmatch0.rx_urgent_floor hft hne hnf
   obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
     live_dataUser_step_invs (hr_text := .inl rfl) (hr_max_window := rfl) (hr_ts_bytes := rfl) (hr_ts_bytes_at := rfl)
-      (hr_window := rfl) (hr_owner := rfl) (hr_isn := rfl) (hr_active := rfl) (hr_chosen := rfl) (hr_ka_owed := rfl) (hr_ka_from := rfl)
+      (hr_taken := rfl) (hr_edge := rfl) (hr_owner := rfl) (hr_isn := rfl) (hr_active := rfl) (hr_chosen := rfl) (hr_ka_owed := rfl) (hr_ka_from := rfl)
       (hr_lka := rfl) (hr_lh := rfl) hrel.clock_inv hrel.host_queue hicmp hpathOk hreads hrows hnb hdue
       now now1 nm row row0 init last ent hent_du hnow1_val hent_t hslot owned.1 hcl hsplit_c hmatch0
       h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
-      h2_cnt' h2_other' hrow'_at rfl
+      h2_cnt' h2_other' hrow'_at rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hnow_mono hnow_le rfl id id id rfl rfl rfl rfl rfl rfl
       (by
         obtain ⟨d1, d2, d3, d4, -⟩ := hnb.idle_deadlines_exact nm.row row hslot
@@ -301,7 +301,8 @@ theorem receive_unchanged
   exact ⟨[ev], named,
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
       hrel.only_logged.appendCalls (OnlyLogged.entry (by rcases said with rfl | rfl <;> rfl)),
-      hrel.open_first.appendCalls (NoActiveOpen.conn (by rcases said with rfl | rfl <;> intro _ _ _ _ equal <;> simp at equal))⟩, hat', hot',
+      hrel.opened.appendCalls (NoOpenOrTimer.conn (by rcases said with rfl | rfl <;> intro _ _ _ _ equal <;> simp at equal)
+        (by rcases said with rfl | rfl <;> rfl))⟩, hat', hot',
     ⟨_, hreads', hrows', hnb', hdue', hrecs⟩,
       fun e listed loud => on_record e listed loud⟩
 

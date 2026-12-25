@@ -14,6 +14,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
+import TcpLayer.Lemmas.Row.TimerRun
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
@@ -251,17 +252,13 @@ def FastRecoverLtRu {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state → row.agreed.ecn = conn.Ecn.On → row.congestion.recovery = .Fast →
     row.congestion.recover.val < row.ecn.reduced_until.val
 
-/-- In timeout recovery nothing else is owed again, and SND.NXT, while below SND.MAX, is at
-most the end of the timer's contiguous resend from SND.UNA (RFC 5681 section 3.1, RFC 6298
-section 5): the retransmission timeout pulls SND.NXT back to SND.UNA (to the ISS in SYN-SENT)
-and owes nothing (`backoff`, output.rs), each send from SND.NXT in timeout recovery moves
-`timer_resent_end` with it (`sent`), a refused send moves SND.NXT to SND.MAX
-(`refused_after_sent`), a resend owed again only enters or follows fast recovery, and any ACK
-of new data ends timeout recovery (`open_ack`, congestion.rs). -/
+/-- `TimerResendCursor` of a connection. The retransmission timeout pulls SND.NXT and `rxt` back to SND.UNA (to the
+ISS in SYN-SENT) and owes nothing (`backoff`, output.rs); an ACK that closes the window before the resend owes the
+first octet (`resend_into_closed`, arrive.rs), and the next segment that uses sequence space is that octet; each
+send from SND.NXT in timeout recovery moves `timer_resent` with it (`sent`), a refused send moves SND.NXT to SND.MAX
+(`refused_after_sent`), and any ACK of new data ends timeout recovery (`open_ack`, congestion.rs). -/
 def TimeoutResendCursor {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
-  HasFourTuple row.state → row.congestion.recovery = .Timeout →
-    row.incarnation.resend = .No ∧ (row.send.next.val < row.send.max.val →
-      row.send.next.val ≤ max row.send.una.val row.send_cold.timer_resent_end.val)
+  HasFourTuple row.state → TcpLayerTopTimersTickRtoOk.TimerResendCursor row
 
 /-- cwnd and ssthresh are at most the largest advertised window, 65535 * 2^14
 octets (`LARGEST_WINDOW`, congestion.rs): every raise of cwnd is capped there

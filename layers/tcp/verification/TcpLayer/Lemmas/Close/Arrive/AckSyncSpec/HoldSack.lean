@@ -10,6 +10,7 @@ import Pool
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.AckOfSyn
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Acceptable
@@ -256,12 +257,12 @@ theorem arrive_ack_with_hold_sack
       omega
     obtain ⟨step', c'', r, ⟨acc, rstate, -, -, -, -, rfin, -, -, -, -, nonadv, -⟩, after, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, stage, -⟩ :=
       accept_ack_stage_core iR iM eR eM lwB lwE
-        { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
+        { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans (hrun.trans acc)))
     exact ack_hold_sack_of_stage iR iM eR eM
-      (x := { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } })
+      (x := { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } })
       rfl rfl rfl rfl rfl rfl rfl rfl rstate rfin rfl (fun a => (nonadv a).2.2.2.2.2.1) stage after
   · obtain ⟨step', c'', r, ⟨acc, rstate, -, -, -, -, rfin, -, -, -, -, nonadv, -⟩, after, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, stage, -⟩ :=
       accept_ack_stage_core iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms

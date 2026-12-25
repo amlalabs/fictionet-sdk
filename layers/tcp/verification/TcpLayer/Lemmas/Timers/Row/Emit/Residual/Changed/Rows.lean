@@ -599,7 +599,7 @@ theorem changedRows_after_emit
       reopen_no_syn_data := fun y m h =>
         hRows.reopen_no_syn_data nm hrm0.in_names inc (by rw [hcs_nm]; simp) y m h
       listen_start_clean := fun hls => absurd hls (nextStart_ne_listen inc2 hrm'.not_ended)
-      all_syns_ws := hrm'.our_syns_ws
+      all_syns_ws := hrm'.our_syns_ws.1
       slot_wf := by
         refine ⟨by rw [hcore.recv_buffer_eq]; exact w_rb,
           by rw [hcore.send_buffer_eq]; exact w_sb,
@@ -622,7 +622,8 @@ theorem changedRows_after_emit
             have post := TcpLayerTopTimersRowEmit.sent_flight_post_of_slot hRows hslot ready hspan hsent
             exact (⟨post.wf htext_acked, post.beforeSyn (hRows.slot_wf at_ row hslot).planning.beforeSyn⟩ :
               PlanningFlightWf (runsLaw laws) row').slot,
-          TcpLayerTopTimersRowEmit.initial_none_sent hwf0.initial_none f_rto_lo hsent hspan htext_acked hcore.send_iss_eq⟩
+          TcpLayerTopTimersRowEmit.initial_none_sent hwf0.initial_none f_rto_lo hsent hspan htext_acked hcore.send_iss_eq,
+          fun h => absurd h hnl'⟩
         · -- `SackBoardInv`
           obtain ⟨sb1, sb2, sb3⟩ := w_sack
           refine ⟨by rw [hcore.sacked_eq]; exact sb1, by rw [hcore.sacked_eq]; exact sb2, fun r hr => ?_⟩

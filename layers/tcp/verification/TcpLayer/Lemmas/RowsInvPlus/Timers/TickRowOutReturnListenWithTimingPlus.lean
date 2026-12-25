@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Timers.Tick.Close.Records
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -142,7 +143,7 @@ theorem tick_row_out_close_with_timing_plus
       closed = true ∧ TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-        (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+        (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
         ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
         RowsInv mem laws config key cookieKey deviceMtu (s') cs' (l ++ es) ∧
@@ -154,7 +155,7 @@ theorem tick_row_out_close_with_timing_plus
     TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-        (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+        (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
         ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
         RowsInvPlus mem laws config key cookieKey deviceMtu (s') cs' (l ++ es) ∧
@@ -213,7 +214,7 @@ theorem tick_row_out_r2_with_timing_plus
       TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-        (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+        (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
         ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
         RowsInv mem laws config key cookieKey deviceMtu (s') cs' (l ++ es) ∧
@@ -226,7 +227,7 @@ theorem tick_row_out_r2_with_timing_plus
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-        (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+        (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
         ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
         RowsInvPlus mem laws config key cookieKey deviceMtu (s') cs' (l ++ es) ∧
@@ -275,7 +276,7 @@ theorem tick_row_out_return_listen_with_timing_plus
       TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-        (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+        (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
         es = TcpLayerTopTimersTickReturnListenStep.retListenEvs at_ row now
           (TcpLayerTopTimersTickReturnRows.r1Fresh row) ∧
         ∃ cs',
@@ -289,7 +290,7 @@ theorem tick_row_out_return_listen_with_timing_plus
     TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-        (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+        (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
         es = TcpLayerTopTimersTickReturnListenStep.retListenEvs at_ row now
           (TcpLayerTopTimersTickReturnRows.r1Fresh row) ∧
         ∃ cs',

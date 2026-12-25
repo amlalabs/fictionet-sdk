@@ -284,7 +284,10 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     exact a_rs
   obtain ⟨-, e_room, e_win⟩ := TcpLayerTopHandshakeSynSentEstProcRow.offer_window_room _ _ _ _
     (bufLaw laws)
-    { acked with incarnation := { acked.incarnation with ack_owed := true }, changed := true }
+    { acked with
+        incarnation := { acked.incarnation with
+          ack_owed := true, timers := TcpEffect.waitTimers acked },
+        changed := true }
     offered
     (by show acked.recv_buffer.len.val ≤ _; rw [hdbuf]; exact o_rwf.2.1)
     rsA
@@ -544,7 +547,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m :: rest)
       (slotRecordId at_ after) after inc' := by
     rw [hid]; exact hmatch'
-  have hA_retrans : after.retrans.una_since = row.retrans.una_since ∧
+  have hA_retrans : after.retrans.una_since = clock ∧
       after.retrans.probe_since = seq.FAR ∧ after.retrans.r2_syn_ms = row.retrans.r2_syn_ms := by
     rw [e_retrans]
     show offered.incarnation.retrans.una_since = _ ∧ offered.incarnation.retrans.probe_since = _ ∧
@@ -670,7 +673,8 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           exact (hRows.slot_wf at_ row hslot).flight.una_grows (by rw [hA_una]; omega)
             (Nat.le_refl _),
         (hRows.slot_wf at_ row hslot).initial_none.of_frame hA_iss
-          (congrArg conn.SendCold.iw_sent (e_send_cold.trans hf.send_cold)) (by rw [hA_max])⟩
+          (congrArg conn.SendCold.iw_sent (e_send_cold.trans hf.send_cold)) (by rw [hA_max]),
+        fun h => absurd h hA_ne.2.1⟩
       have hv_iss : after.send.iss.val = row.send.iss.val := by rw [hA_iss]
       have hv_una : after.send.una.val = ack.val := by rw [hA_una]
       have hv_max : after.send.max.val = row.send.max.val := by rw [hA_max]
@@ -678,7 +682,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       have hv_mwin : after.send.max_window.val = seg.window.val := by
         rw [e_send, hO_mwin, hwinv]
       have hv_irs : after.recv.irs.val = irs.val := by rw [e_irs, hO_irs]
-      have hv_us : after.retrans.una_since.val = row.retrans.una_since.val := by
+      have hv_us : after.retrans.una_since.val = clock.val := by
         rw [hA_retrans.1]
       have hv_os : after.outstanding_since.val = row.outstanding_since.val := by rw [hA_os]
       have hv_now : after.now.val = clock.val := by rw [hA_now]
@@ -728,10 +732,13 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     rto_floor := fun hne => absurd (show after.timers.retransmit = seq.FAR from
       keep.retransmit.trans hf.retransmit) hne
     persist_floor := fun hne => by
-      have hp : after.timers.persist = row.timers.persist := keep.persist.trans hf.persist
-      rw [hp] at hne ⊢
-      obtain ⟨t, h1, h2⟩ := hNB.persist_floor at_ row inc hact hne
-      exact ⟨t, by rw [hA_now]; omega, h2⟩
+      rw [keep.persist] at hne ⊢
+      have rto : after.rtt.rto = offered.rtt.rto := congrArg (·.rto) e_rtt
+      obtain ⟨t, h1, h2⟩ := hf.persist.floor (Nat.le_of_eq (congrArg UScalar.val hf.now.symm))
+        (by rw [← rto]; omega) (fun armed => by
+          obtain ⟨t, h1, h2⟩ := hNB.persist_floor at_ row inc hact armed
+          exact ⟨t, (by show t ≤ clock.val; omega), h2⟩) hne
+      exact ⟨t, (by rw [hA_now]; exact h1.trans (Nat.le_of_eq (congrArg UScalar.val hf.now))), h2⟩
     persist_at_una := fun _ => Or.inl (UScalar.eq_of_val_eq (by rw [hA_next, hA_una]))
     time_wait_exact := fun h => absurd h hA_ne.2.2.2.2
     time_wait_only := fun _ => by
@@ -795,6 +802,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
     fin_queued_ready := fun _ _ _ _ => .inl (Or.inl hA_owes)
     text_kept := .of_ready (Or.inl hA_owes)
+    resend_kept := .of_ready (Or.inl hA_owes)
     unsent_progress := fun _ _ _ _ => Or.inl (Or.inl hA_owes)
     pending_reset_tracked := fun _ => hA_owes
     pending_report_pullable := fun h => absurd hmatchA.no_pending_obl h
@@ -806,7 +814,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         have h1 := (hRows.reopen_saved_sync at_ row inc hact h).1
         rw [hst] at h1
         cases h1
-    ecn_hold_clock := fun _ _ h _ => by
+    ecn_hold_clock := fun _ _ h => by
       have h' : after.incarnation.ecn.timer_hold = true := h
       rw [e_ecn, hf.ecn] at h'
       rw [hhold] at h'

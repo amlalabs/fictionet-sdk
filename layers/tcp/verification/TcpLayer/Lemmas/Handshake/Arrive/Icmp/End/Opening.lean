@@ -153,6 +153,12 @@ theorem openingHardIcmpEntries_sends (t : Nat) (ie : IcmpError Msg) (passive rep
       (fun e => e.rx?.isSome) = false := by
   cases reported <;> rfl
 
+/-- No timer expires in the hard ICMP response. -/
+theorem openingHardIcmpEntries_timer (pair : Lookup.Pair Address) (t : Nat) (ie : IcmpError Msg)
+    (passive reported : Bool) : ((openingHardIcmpEntries t ie passive reported).map
+      (TcpLayerTopTimersTickReads.tickTag pair)).any (fun x => Uniq.ofTimer x.ev) = false := by
+  cases reported <;> rfl
+
 /-- Every event of the hard ICMP response has its actual host readback in the
 batch, including the quoted tuple and the close's adjacent ICMP. -/
 theorem opening_hard_icmp_batch_entry_ok {mmsS : TcpProtoSpec.IpVersion → Nat} {dropSynFin : Bool}

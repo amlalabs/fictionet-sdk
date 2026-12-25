@@ -4,6 +4,7 @@ import TcpProtoSpec.SendStream
 import TcpProtoSpec.NewReno
 import Pool
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.Recovery.Base.TimerTimeout
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -340,6 +341,14 @@ theorem rowRecords_synSent_rto_backoff
       (fun u => u.of_armed hft (Or.inl houtstanding)
         (fun h0 => by have hlt := hbr.retransmit_due.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
         huna_since.2)
+      (fun _ => .of_timeout hagreed hentries (by
+        unfold earliestRtoPosition
+        rw [show earliestOutstanding inc.agreed (proj (entries inc.log)) = _ from heo]
+        rfl) (matched.rto_sync hft).2.2 backoffRun.effects.rto_doubled hdeadline
+        (fun deferred => nomatch ((old.1.deferred_origin hft).flight_no_handoff houtstanding).symm.trans
+          (hfirst_handoff.symm.trans deferred)))
+      (fun old => old.of_timeout hagreed hentries
+        (fun f => ⟨hft, fun t => f.2 (hstate.trans t)⟩) hdeadline hecn.2.1)
       (fun _ => TcpLayerTopRowRecovery.flightCover_of_syn_only
         (by rw [hsmax, hiss]; exact (hinv.pre_sync_clean.2.2 hss).2.2.1)
         (Nat.le_of_eq (by rw [hiss, huna, hunaEqIss])))

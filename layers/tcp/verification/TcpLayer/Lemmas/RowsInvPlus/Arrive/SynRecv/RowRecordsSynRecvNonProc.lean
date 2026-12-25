@@ -309,6 +309,12 @@ theorem rowRecovery_synRecv_nonProc
   case deferred_origin =>
     exact fun four =>
       (old.deferred_origin four).snoc_received rfl rfl rfl rfl rfl rfl hag hlog hdef_eq
+  case timer_start =>
+    exact old.timer_start.of_append hag hlog (by simp [List.takeWhile, Entry.isReaction]) id
+      rfl rfl rfl rfl rfl rfl
+  case hold_start =>
+    exact (old.hold_start.arrival hag hlog (fun echo => hne echo.1) (by simp) (by simp)).of_same id
+      rfl rfl rfl rfl ⟨rfl, rfl⟩ rfl
   case una_since_far =>
     exact old.una_since_far
   case flight_cover =>

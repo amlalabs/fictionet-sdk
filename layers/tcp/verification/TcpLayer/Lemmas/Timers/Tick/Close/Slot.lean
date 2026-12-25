@@ -180,7 +180,8 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
         by rw [hidle, hka_ms, hut_ms]; exact hidle0,
         fun _ => ⟨howes, by rw [htimers, hN6], hdef⟩,
         fun h => absurd h hnotL, fun h => absurd h hnot4,
-        (FlightSlotWf.of_cleared _ _ _ _ _ _).of_eq hflight, hinitial⟩
+        (FlightSlotWf.of_cleared _ _ _ _ _ _).of_eq hflight, hinitial,
+        fun h => absurd h hnotL⟩
       reopen_saved_sync := fun _ ha => absurd ha hnotA
       rto_floor := fun _ ha => absurd ha hnotA
       persist_floor := fun _ ha => absurd ha hnotA
@@ -205,6 +206,7 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
       fin_queued_progress := fun _ ha => absurd ha hnotA
       fin_queued_ready := fun _ ha => absurd ha hnotA
       text_kept := fun _ ha => absurd ha hnotA
+      resend_kept := fun _ ha => absurd ha hnotA
       unsent_progress := fun _ ha => absurd ha hnotA
       pending_reset_tracked := fun h => by
         rw [howes]; revert h; cases row1.reset <;> simp

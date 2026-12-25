@@ -23,7 +23,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 theorem no_abort_told
     (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
-    (openFirst : OpenFirstLog (toHostLog l)) (active : ActiveRowInc deviceMtu mem laws s cs l i row inc)
+    (openFirst : OpenedLog (toHostLog l)) (active : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     {x : Tagged Msg} (inside : x ∈ subLog (slotRecordId i row) (toHostLog l)) {t : Nat} :
     x.ev ≠ .entry (.user t .abort) := fun abort => by
   have matched := active.2.2.2
@@ -31,7 +31,7 @@ theorem no_abort_told
     by_cases listens_ : row.state = .Listen
     · exact TcpLayerTopCloseCall.connectionLive_of_listening _ _ _ (matched.listen_sync listens_).2.1
     · exact (matched.live_sync (by have := active.2.1; cases state : row.state <;> simp_all [HasFourTuple])).1
-  have inLast := Uniq.abort_in_last (own.1 _ active.in_names) (openFirst _) (Uniq.passiveFirst_of_hostRules own.2 _)
+  have inLast := Uniq.abort_in_last (own.1 _ active.in_names) (openFirst.first _) (Uniq.passiveFirst_of_hostRules own.2 _)
     inside abort active.2.2.1 (fun first => by
       unfold connectionLive at live
       rw [first] at live

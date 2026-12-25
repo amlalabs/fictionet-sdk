@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Inv.TopInv.HoldLater
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 
@@ -105,14 +106,15 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
         c'.ecn.reduced_until.val ≤ c.send.max.val ∧
         congestionSignal inc.agreed (entries inc.log ++ Entry.received x m :: rs0) = true))
     (hhold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true)
-    (hmono : c.ecn.timer_hold = true →
-      c.timers.retransmit.val ≤ c'.timers.retransmit.val)
+    (hmono : HoldLater c c')
     (hfloor : c'.state ≠ .TimeWait → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       ¬ eceGuard c →
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
         min ((c.now.val : Rat) + (c.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
-          (c'.timers.retransmit.val : Rat))
+          (c'.timers.retransmit.val : Rat) ∧
+        min ((c.now.val : Rat) + (c.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
+          (c'.ecn.hold_end.val : Rat))
     (hiss : c'.send.iss = c.send.iss) (hsyn' : c'.state ≠ .SynSent)
     (hcov : ∀ rs0 t, rs = rs0 ++ [.wire (.cwndReduced t)] →
       c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val ∧
@@ -225,11 +227,10 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
         List.take_append_of_le_length (le_of_lt hlt)
       rw [htake] at hmay hred hcv
       rw [TcpLayerTopHandshakeTickTrace.rtoAtReaction_append_nonReaction _ _ _ _ rs rfl hlt]
-      obtain ⟨h1, h2⟩ := o9 hntw i y my hi' hpr hecey hmay hred cv hcv hcw
+      obtain ⟨h1, h2, h3⟩ := o9 hntw i y my hi' hpr hecey hmay hred cv hcv hcw
         (fun j hij hjlt e' hj => hnote j hij (by simp; omega) e'
           (by rw [List.getElem?_append_left hjlt]; exact hj))
-      refine ⟨hhold h1, le_trans h2 ?_⟩
-      exact_mod_cast hmono h1
+      exact ⟨hhold h1, hmono.deadline h1 h2 h3⟩
     · have hge : (entries inc.log).length ≤ i := Nat.le_of_not_lt hlt
       rcases Nat.eq_or_lt_of_le hge with heq | hgt
       · subst heq
@@ -263,7 +264,7 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
             rw [hss.2.2.2.1] at hestL'
             simp only [Bool.and_eq_true, decide_eq_true_eq] at hestL'
             omega) hng
-        obtain ⟨hh, hr⟩ := hfloor hn' hecey hon hng' hfl
+        obtain ⟨hh, hr, hrEnd⟩ := hfloor hn' hecey hon hng' hfl
         refine ⟨hh, ?_⟩
         -- the RTO in effect after the arrival and its reaction
         have hrto : rtoAtReaction tcpEndpointConfig.rto inc.agreed
@@ -294,7 +295,7 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
               (seq.FAR.val : Rat) ≤
             min ((c.now.val : Rat) + (c.rtt.rto.val : Rat)) (seq.FAR.val : Rat) :=
           min_le_min_right (seq.FAR.val : Rat) (add_le_add (le_refl (c.now.val : Rat)) bound)
-        exact hstep.trans hr
+        exact ⟨hstep.trans hr, hstep.trans hrEnd⟩
       · exfalso
         obtain ⟨j, rfl⟩ : ∃ j, i = (entries inc.log).length + 1 + j := ⟨i - (entries inc.log).length - 1, by omega⟩
         rw [TcpLayerTopDataGeneralGoSameAckCong.get_after_arrival] at hi
@@ -376,14 +377,15 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         c'.ecn.reduced_until.val ≤ c.send.max.val ∧
         congestionSignal inc.agreed (entries inc.log ++ Entry.received x m :: rs0) = true))
     (hhold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true)
-    (hmono : c.ecn.timer_hold = true →
-      c.timers.retransmit.val ≤ c'.timers.retransmit.val)
+    (hmono : HoldLater c c')
     (hfloor : x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) →
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
         min ((c.now.val : Rat) + (c.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
-          (c'.timers.retransmit.val : Rat))
+          (c'.timers.retransmit.val : Rat) ∧
+        min ((c.now.val : Rat) + (c.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
+          (c'.ecn.hold_end.val : Rat))
     (hiss : c'.send.iss = c.send.iss)
     (hcov : ∀ rs0 t, rs = rs0 ++ [.wire (.cwndReduced t)] →
       c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val ∧

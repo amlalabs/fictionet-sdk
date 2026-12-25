@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RtoFloor
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -81,7 +82,7 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
   rto_floor : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     row.timers.retransmit ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row.now.val ∧
-      min (t_arm + max 1000 row.rtt.rto.val) seq.FAR.val ≤ row.timers.retransmit.val
+      min (t_arm + rtoFloorOf row) seq.FAR.val ≤ row.timers.retransmit.val
   persist_floor : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     row.timers.persist ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row.now.val ∧
@@ -177,8 +178,9 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
     row.send.una = row.send.max →
     row.send_buffer.len = 0#usize →
     row.ecn.timer_hold = false →
-    RowReadyOrDeferred row ∨ row.send.window = 0#u64
+    RowReadyOrDeferred row ∨ WindowShut row.send
   text_kept : ∀ inc, ActiveAt deviceMtu laws cs l i row inc → TextKept row
+  resend_kept : ∀ inc, ActiveAt deviceMtu laws cs l i row inc → ResendKept row clk
   unsent_progress : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     HasFourTuple row.state →
     row.state ≠ .SynSent →
@@ -267,6 +269,7 @@ theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   fin_queued_progress := fun inc ha => hdue.fin_queued_progress i row inc ⟨hs, ha⟩
   fin_queued_ready := fun inc ha => hdue.fin_queued_ready i row inc ⟨hs, ha⟩
   text_kept := fun inc ha => hdue.text_kept i row inc ⟨hs, ha⟩
+  resend_kept := fun inc ha => hdue.resend_kept i row inc ⟨hs, ha⟩
   unsent_progress := fun inc ha => hdue.unsent_progress i row inc ⟨hs, ha⟩
   pending_reset_tracked := hdue.pending_reset_tracked i row hs
   pending_report_pullable := fun inc ha => hdue.pending_report_pullable i row inc ⟨hs, ha⟩

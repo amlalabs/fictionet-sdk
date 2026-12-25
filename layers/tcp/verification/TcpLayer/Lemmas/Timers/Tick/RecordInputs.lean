@@ -335,7 +335,7 @@ theorem resentSync_backoff {Bf Rn : Type}
     (hout : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val))
     (iss : row'.send.iss = row.send.iss)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
-    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (resentEnd : row'.send_cold.timer_resent = row.send_cold.timer_resent)
     (recovery : row'.congestion.recovery = if rtoZwp row then .None else .Timeout)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .timerExpired t :: es)

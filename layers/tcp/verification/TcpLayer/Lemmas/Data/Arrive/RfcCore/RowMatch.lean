@@ -86,7 +86,8 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
       Fld.owed_sync.holds deviceMtu lwB lwE l nm row' (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x m)]))
     (hrow : ∀ p, p ∉ quietRxParts → p.Same row row')
     (hecn_kept : row'.ecn.cwr_owed = row.ecn.cwr_owed ∧
-      row'.ecn.reduced_until = row.ecn.reduced_until ∧ row'.ecn.timer_hold = row.ecn.timer_hold)
+      row'.ecn.reduced_until = row.ecn.reduced_until ∧ row'.ecn.timer_hold = row.ecn.timer_hold ∧
+      row'.ecn.hold_end = row.ecn.hold_end)
     (hts_sync' : row'.agreed.stamps = conn.Stamps.On →
       ∀ tc, tsState inc.agreed (inc.proto ++ [.received x]) = some tc →
         tc.st.tsRecent = UInt32.ofNat row'.ts_recent.val ∧
@@ -294,13 +295,13 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     dsimp only [Fld.holds, appendOwn_agreed]
     intro _
     obtain ⟨he1, he2, he3, -, he5, he6, he7, he9, he10⟩ := hm.ecn_sync hft
-    obtain ⟨ecw, ered, ehold⟩ := hecn_kept
+    obtain ⟨ecw, ered, ehold, eend⟩ := hecn_kept
     have e_una : row'.send.una = row.send.una := same .sendUna
     have e_max : row'.send.max = row.send.max := same .sendMax
     have e_iss : row'.send.iss = row.send.iss := same .sendIss
     have e_fin : row'.send.fin = row.send.fin := same .sendFin
     rw [hp1, hent1, hecn_obs.1, hecn_obs.2.1, hecn_obs.2.2.1, hecn_obs.2.2.2,
-        hcong_obs.2.2.2.2.2, same .agreed, ecw, ered, ehold, e_una, e_iss,
+        hcong_obs.2.2.2.2.2, same .agreed, ecw, ered, ehold, eend, e_una, e_iss,
         TcpLayerTier1.eceDataEnd_congr e_fin e_max,
         TcpLayerTier1.ecnReductionCeiling_congr e_iss e_max,
         same .timersRetransmit, hstate, peerSyn_snoc_nonProcess _ _ hne]

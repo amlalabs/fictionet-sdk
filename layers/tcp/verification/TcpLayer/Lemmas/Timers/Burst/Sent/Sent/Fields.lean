@@ -128,7 +128,7 @@ private theorem sent_cold_tail_fields {B E : Type}
   obtain ⟨⟨r, b1⟩, hr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   have hr_eq : r = self2.incarnation.congestion.recovery := by
     cases hr0 : self2.incarnation.congestion.recovery <;> rw [hr0] at hr <;> exact (Prod.mk.inj (ok_inj hr)).1.symm
-  obtain ⟨timed, timedRun, timedFrame, _⟩ := TcpLayerTopTimersEmitSent.timer_resent_end_spec
+  obtain ⟨timed, timedRun, timedFrame, _⟩ := TcpLayerTopTimersEmitSent.timer_resent_spec
     self2.incarnation.send_cold self2.incarnation.send.una self2.incarnation.send.iss pl.seq pm endSeq self2.incarnation.send.window (pl.flags &&& arrive.SYN) b1
   rw [timedRun, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -250,7 +250,7 @@ theorem burst_fields_congr {B E : Type} (now : U64) (a b : conn.Conn B E)
     (sameFarTimeWait : a.incarnation.tw_at_far = b.incarnation.tw_at_far) :
     probeAnsBit a = probeAnsBit b ∧ tickingCount now a = tickingCount now b ∧
     resetBit a = resetBit b ∧ rowSendProgress a = rowSendProgress b := by
-  refine ⟨by unfold probeAnsBit; rw [h1, h5], by unfold tickingCount; rw [h3, h4, sameFarTimeWait, h6, h7, h8, h9],
+  refine ⟨by unfold probeAnsBit; rw [h1, h5], tickingCount_congr now h4 h3 sameFarTimeWait h6 h7 h8 h9 (by rw [h11]) (by rw [h11]),
     by unfold resetBit; rw [h2], ?_⟩
   unfold rowSendProgress synUnsentBit resendRank; simp only [h3, h4, h10, h11, h12, h13, h14, h15]
 

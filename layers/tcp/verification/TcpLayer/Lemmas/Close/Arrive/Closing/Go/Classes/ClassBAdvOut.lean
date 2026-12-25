@@ -258,6 +258,7 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   -- the old row's facts
   have hle_rcv := ((hRows.slot_wf at_ c H.slot).connected hft).next_le_edge
   have o_rhi := ((hRows.slot_wf at_ c H.slot).connected hft).rto_max
+  have o_rlo := ((hRows.slot_wf at_ c H.slot).connected hft).rto_min
   have hiss_max := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows H.reads H.slot hst6
     hlast H.match0
   obtain ⟨_, -, -, htr⟩ := (H.reads.1 (slotRecordId at_ c) H.match0.in_names).2.2.2.2.2.2.2.2 inc
@@ -283,13 +284,14 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   have hs_le : s.clock.val ≤ s'.clock.val := by
     rw [H.clk, H.rel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
   have hnow' : c.now.val ≤ s'.clock.val := by rw [H.now_eq, H.clk]
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, t_rhi, -⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, t_rlo, t_rhi, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses hRows H.nb H.slot H.cs_nm H.match0
-      H.env hst3 hrfin hseg H.rst H.syn H.ackf hverd H.go H.run hs_le
+      H.env hst3 hrfin hseg H.rst H.syn H.ackf hverd H.go H.run
+      (H.rel.clock_inv.row_ecn_hold_clock at_ c H.slot) hs_le
   have hecn_hold_clock : EcnHoldClock c' s'.clock :=
     TcpLayerTopCloseArriveClosingGoTiming.close_go_ecn_hold_clock (bufLaw laws) (runsLaw laws) H.env
       hst3 hrfin hseg H.rst H.syn H.ackf hverd H.go H.run
-      (H.rel.clock_inv.row_ecn_hold_clock at_ c H.slot) o_rhi t_rhi hs_le hnow'
+      (H.rel.clock_inv.row_ecn_hold_clock at_ c H.slot) o_rhi t_rhi o_rlo t_rlo hs_le hnow'
   -- the reaction's entries and the call log after `l`
   have hes0 : ∀ e ∈ burstEs (X).t (rttOf c sg.stamps ack tv) none optCong emit ++ rr, ReactEntry e :=
     TcpLayerTopCloseArrivePeerFinResidual.burstEs_react hrs
@@ -395,7 +397,7 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       (fun e he => (hrs e he).1)) H.reads hRows H.nb
     H.due H.slot
     H.cs_nm H.match0 H.env hst3 hrfin hseg H.rst H.syn H.ackf hverd rfl rfl rfl rfl rfl hq0.symm H.go
-    H.run hes0 hs_le hr_names
+    H.run hes0 (H.rel.clock_inv.row_ecn_hold_clock at_ c H.slot) hs_le hr_names
     (fun hcw hlt => TcpLayerTopCloseArriveClosingGoTiming.closeWait_go_rto_armed (bufLaw laws)
       (runsLaw laws) H.env H.match0 hcw hrfin hseg H.rst H.syn H.ackf hverd H.go H.run
       (TcpLayerTopCloseArriveClosingGoRest.close_go_old_rto H.reads hRows H.due H.slot H.cs_nm
@@ -455,7 +457,7 @@ theorem nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
         H.match0 (Or.inr (Or.inl h0))
   have hestL := TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked H.env H.match0 hft hiu
   -- the row: the ECN state (`close_go_same_ack_ecn_row`)
-  obtain ⟨rst, ragr, runa, rmax, rece, -, rkeep, -, -, rhold, -, -, -, -, -, rtimer, -⟩ :=
+  obtain ⟨rst, ragr, runa, rmax, rece, -, rkeep, -, -, rhold, -, -, -, -, holdLater, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTiming.close_go_same_ack_ecn_row (bufLaw laws) (runsLaw laws)
       H.env hst3 hrfin hcwfin hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run H.lift hle hfin_flight
   have hfinS : c'.send.fin = c.send.fin := nonadv_fin_kept H hle
@@ -512,7 +514,7 @@ theorem nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     rfl H.syn hun rfl (fun _ h => nomatch h) ragr runa rmax hfinS
     (Nat.lt_of_lt_of_le hiu H.env.una_le_max) ?_
     (hreads.ecn_off_quiet hft) (Or.inl ⟨rfl, kcwr, kru⟩) rhold
-    (fun _ => Nat.le_of_eq (congrArg UScalar.val (rtimer hnc)).symm) ?_ hissK hsynS
+    holdLater ?_ hissK hsynS
     (fun rs0 t h => by simp at h) ?_ (fun _ _ _ h => nomatch h)
     (fun _ _ => ⟨(fun _ _ h => nomatch h), (fun i _ _ _ h => by simp at h)⟩)
   · rw [rece, hb, hceq, ← hfl]
@@ -627,7 +629,7 @@ theorem classE3_loss_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
         H.match0 (Or.inr (Or.inl h0))
   have hestL := TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked H.env H.match0 hft hiu
   -- the row: the ECN state (`close_go_same_ack_ecn_row`)
-  obtain ⟨rst, ragr, runa, rmax, rece, -, -, -, -, rhold, -, rcut1, -, -, rmono, -⟩ :=
+  obtain ⟨rst, ragr, runa, rmax, rece, -, -, -, -, rhold, -, rcut1, -, -, holdLater, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTiming.close_go_same_ack_ecn_row (bufLaw laws) (runsLaw laws)
       H.env hst3 hrfin hcwfin hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run H.lift hle hfin_flight
   have hfinS : c'.send.fin = c.send.fin := nonadv_fin_kept H hle
@@ -676,15 +678,6 @@ theorem classE3_loss_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       rw [hce]
       cases arv.ce <;> cases rxInWin c arv.segment <;> rfl
   have hfl' : arv.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
-  have hsat : (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val =
-      min (c.now.val + c.rtt.rto.val) seq.FAR.val := by
-    rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
-      TcpEffect.rtoMs_val]
-    by_cases fits : c.rtt.rto.val ≤ seq.FAR.val
-    · rw [Nat.min_eq_left fits]
-    · rw [Nat.min_eq_right (Nat.le_of_lt (Nat.lt_of_not_ge fits)),
-        Nat.min_eq_right (Nat.le_add_left _ _),
-        Nat.min_eq_right (Nat.le_trans (Nat.le_of_not_ge fits) (Nat.le_add_left _ _))]
   refine TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_open
     (rs := lossSuffix c c2 c.now.val (ecnOn c)) (x := X) H.match0
     hft hntw (fun h => by rw [hestL] at h; cases h)
@@ -695,7 +688,7 @@ theorem classE3_loss_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       (lossSuffix c c2 c.now.val (ecnOn c))
       (TcpLayerTopDataGeneralGoSameAckReact.lossSuffix_quiet c c2 c.now.val (ecnOn c)))
     ragr runa rmax hfinS (Nat.lt_of_lt_of_le hiu H.env.una_le_max) ?_
-    (hreads.ecn_off_quiet hft) ?_ rhold rmono ?_ hissK hsynS ?_
+    (hreads.ecn_off_quiet hft) ?_ rhold holdLater ?_ hissK hsynS ?_
     (fun hp _ hon _ => absurd hp (hprojOn hon)) (fun e => absurd e (by omega)) (fun hp hon => absurd hp (hprojOn hon))
   · rw [rece, hb, hceq, ← hfl']
     try rfl
@@ -730,10 +723,9 @@ theorem classE3_loss_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock ecnOn
       rw [hon, TcpLayerTopDataGeneralGoSameAckFields.ece_bit, ← hfl']
       simp [hece']
-    obtain ⟨hh, hrt, -⟩ := rcut1 ⟨hblk, hng⟩ hcw
-    refine ⟨hh, ?_⟩
-    rw [hsat] at hrt
-    exact_mod_cast hrt
+    obtain ⟨held, timer, holdEnd, -⟩ := rcut1 ⟨hblk, hng⟩ hcw
+    exact ⟨held, TcpLayerTopDataGeneralGoSameAckFields.rto_after_now_le timer,
+      TcpLayerTopDataGeneralGoSameAckFields.rto_after_now_le holdEnd⟩
   · -- a recorded `cwndReduced` is the fast retransmit's with ECN on: `reduced_until` at SND.MAX
     intro rs0 t h
     refine ⟨hdeI, ?_⟩

@@ -315,9 +315,7 @@ theorem RowMatchesIncButKarn.agreed_sync (h : RowMatchesIncButKarn deviceMtu lwB
   h .agreed_sync (by decide)
 
 theorem RowMatchesIncButKarn.our_syns_ws (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
-    TcpProtoSpec.crossingSyns inc.proto = false →
-      ∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty :=
+    OurSynsWs inc.proto :=
   h .our_syns_ws (by decide)
 
 theorem RowMatchesIncButKarn.ts_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
@@ -327,7 +325,7 @@ theorem RowMatchesIncButKarn.ts_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE
       row.send_cold.ts_bytes_at.val ≤ row.now.val ∧
       (∀ t, bytesSent inc.proto t - (if t = 0 then 0 else bytesSent inc.proto (t - 1)) < 2147483648) ∧
       (bytesSent inc.proto row.send_cold.ts_bytes_at.val -
-        (if row.send_cold.ts_bytes_at.val = 0 then 0 else bytesSent inc.proto (row.send_cold.ts_bytes_at.val - 1)) ≤
+        (if row.send_cold.ts_bytes_at.val = 0 then 0 else bytesSent inc.proto (row.send_cold.ts_bytes_at.val - 1)) =
         row.send_cold.ts_bytes.val) ∧
       (∀ t, row.send_cold.ts_bytes_at.val < t →
         bytesSent inc.proto t = (if t = 0 then 0 else bytesSent inc.proto (t - 1))) ∧
@@ -431,7 +429,9 @@ theorem RowMatchesIncButKarn.ecn_sync (h : RowMatchesIncButKarn deviceMtu lwB lw
             e'.ecnHoldExpiry? = none) →
           row.ecn.timer_hold = true ∧
           min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i)
-            (seq.FAR.val : Rat) ≤ (row.timers.retransmit.val : Rat)) ∧
+            (seq.FAR.val : Rat) ≤ (row.timers.retransmit.val : Rat) ∧
+          min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i)
+            (seq.FAR.val : Rat) ≤ (row.ecn.hold_end.val : Rat)) ∧
       ((row.send.una.val < row.ecn.reduced_until.val ∨
           (TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val) →
         ∃ off, lastReductionOffset inc.agreed (entries inc.log) = some off ∧
@@ -603,7 +603,8 @@ theorem RowMatchesIncButKarn.rto_sync (h : RowMatchesIncButKarn deviceMtu lwB lw
     HasFourTuple row.state →
       let rt := rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)
       rt.rto ≤ (row.rtt.rto.val : Rat) ∧
-      row.rtt.short_syn_timeout = rt.shortSyn :=
+      row.rtt.short_syn_timeout = rt.shortSyn ∧
+      (row.rtt.rto.val : Rat) ≤ TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto inc.agreed (entries inc.log) :=
   h .rto_sync (by decide)
 
 theorem RowMatchesIncButKarn.retrans_timer_ge_lastSend (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :

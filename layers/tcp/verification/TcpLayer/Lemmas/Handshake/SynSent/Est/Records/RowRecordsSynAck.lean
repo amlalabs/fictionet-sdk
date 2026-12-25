@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.Recovery.Base.HoldAgreed
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -131,7 +132,9 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       next := (if c.send.next < ack then ack else c.send.next),
       window := core.convert.num.FromU64U16.from seg.window,
       wl1 := irs, wl2 := ack,
-      max_window := core.convert.num.FromU64U16.from seg.window } := h.send
+      max_window := core.convert.num.FromU64U16.from seg.window,
+      taken := core.convert.num.FromU64U16.from seg.window,
+      edge := core.num.U64.saturating_add ack (core.convert.num.FromU64U16.from seg.window) } := h.send
   have hunaA : after.send.una = ack := by rw [hsendA]
   have hmaxA : after.send.max = c.send.max := by rw [hsendA]
   have hissA : after.send.iss = c.send.iss := by rw [hsendA]
@@ -234,9 +237,12 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     have resent : TcpLayerTopRowRecovery.ResentSync after (synAckInc inc a' x m rtt cg urg) :=
       TcpLayerTopRowRecovery.ResentSync.of_idle (Nat.le_of_eq heqA.symm)
         (by
-          show after.incarnation.send_cold.timer_resent_end.val ≤ after.incarnation.send.max.val
-          rw [h.send_cold, h.send]
-          exact (oldRec.resent_sync fourC).2.1)
+          show after.incarnation.send_cold.timer_resent.start.val ≤ after.incarnation.send.una.val + 1 ∧
+            after.incarnation.send_cold.timer_resent.end.val ≤ after.incarnation.send.max.val
+          rw [h.send_cold, show after.incarnation.send.una = ack from hunaA,
+            show after.incarnation.send.max = c.send.max from hmaxA]
+          have bound := (oldRec.resent_sync fourC).2.1
+          exact ⟨bound.1.trans (by rw [huna]; omega), bound.2⟩)
         (fun hm => absurd (congrArg UScalar.val hm) (by rw [hmaxA, hissA]; omega))
         (by
           rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE',
@@ -317,6 +323,16 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         newreno_sync := ?_, limited_sync := ?_, rto_sync := ?_,
         handoff_sync := ?_, syn_resent_timeout := ?_, karn_unsampled := ?_, rto_est_sync := ?_,
         last_send_sync := ?_, deferred_origin := fun _ => origin,
+        timer_start := .of_idle (Nat.le_of_eq heqA.symm)
+          (by show after.incarnation.retrans.first_handoff = _; rw [h.retrans]; exact handoffNone),
+        hold_start := .of_free (fun _ => by
+            rw [hE', List.append_assoc]
+            exact .first_processed hnpE fun _ _ member => (tailQ _ member).silent.not_received _ _ rfl)
+          (by show after.incarnation.ecn.timer_hold = false; rw [h.ecn]; exact fresh.hold_clear)
+          (by
+            change after.incarnation.retrans.first_handoff = _ → _
+            rw [h.retrans]
+            exact fun put => nomatch handoffNone.symm.trans put),
         una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed h.retransmit,
         fast_gate := TcpLayerTopRowRecovery.FastGate.of_not_fast
           (fun _ _ => by rw [hcgA.2, hmaxA]; omega)

@@ -58,7 +58,7 @@ theorem quietOf_internal {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnEv n
     simp only [toHostLog, List.mem_singleton] at hh0
     subst hh0
     refine ⟨⟨none, none, .entry en⟩, rfl, ?_, by simp [Ev.time, ht]⟩
-    rcases hk with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
+    rcases hk with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
   · intro h0 hh0
     simp only [toHostLog, List.mem_singleton] at hh0
     subst hh0

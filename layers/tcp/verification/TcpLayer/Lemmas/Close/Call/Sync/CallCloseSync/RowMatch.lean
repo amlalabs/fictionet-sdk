@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.OurSynsWs
 import TcpLayer.Lemmas.Frame.DeviceMssSync
 import RfcFormTcpUniq
 import TcpProtoSpec.Progress
@@ -69,6 +70,7 @@ import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Frame.SmssLeSendMss
+import TcpLayer.Lemmas.Row.Edge.Offer
 import TcpLayer.Lemmas.Frame.V6Device
 
 open Aeneas Aeneas.Std Result
@@ -169,6 +171,7 @@ theorem close_sync_rowMatch
         | exact ⟨rfl, rfl⟩
         | exact ⟨rfl, rfl, rfl⟩
         | exact ⟨rfl, rfl, rfl, rfl⟩
+        | exact ⟨rfl, rfl, rfl, rfl, rfl⟩
         | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
     [.names, .awaits, .pfx, .newest, .pathRoom, .ackSince, .cubicCa] ?_ ?_
   · intro o ho
@@ -389,6 +392,13 @@ theorem close_sync_rowMatch
       have hntw : r.state ≠ .TimeWait := by rcases hsync_st with hst | hst | hst <;> simp [hst]
       exact ⟨h0.1, h0.2.1, h0.2.2.1, h0.2.2.2.1, h0.2.2.2.2.1,
         fun _ => h0.2.2.2.2.2.1 hntw, fun _ => h0.2.2.2.2.2.2 hntw⟩
+  case edge_sync =>
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .edge_sync
+    exact fun _ _ => by
+      have hntw : r.state ≠ .TimeWait := by rcases hsync_st with hst | hst | hst <;> simp [hst]
+      rw [hinc1_proto, sndState_snoc_closeRequested,
+        TcpLayerEdge.maxOfferedEdge_not_received (fun _ h => by cases h), hr1_eq']
+      exact hm.edge_sync hft_r hntw
   case unsent_syn_no_syns =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .unsent_syn_no_syns
     exact fun _ heq0 => by
@@ -420,8 +430,8 @@ theorem close_sync_rowMatch
   case our_syns_ws =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .our_syns_ws
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
-    rw [hinc1_proto, crossingSyns_snoc_closeRequested, ourSyns_snoc_closeRequested]
-    exact hm.our_syns_ws
+    rw [hinc1_proto]
+    exact hm.our_syns_ws.append (ourSyns_snoc_closeRequested _ _)
   case ts_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .ts_sync
     exact fun _ hts0 => by
@@ -782,7 +792,9 @@ theorem close_sync_rowMatch
   case rto_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .rto_sync
     exact fun _ => by
-      rw [hinc1_ent, rtoAfter_snoc_close, hr1_eq']; exact hm.rto_sync hft_r
+      rw [hinc1_ent, hr1_eq']
+      exact TcpLayerRtoWhole.stored_kept (rtoAfter_snoc_close _ _ _ _) (by simp [Entry.isRtt])
+        (hm.rto_sync hft_r)
   case retrans_timer_ge_lastSend =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .retrans_timer_ge_lastSend
     exact fun _ hrt_ne hlt0 t0 r0 hls => by

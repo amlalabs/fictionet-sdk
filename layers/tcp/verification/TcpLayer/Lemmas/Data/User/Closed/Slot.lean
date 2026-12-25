@@ -100,7 +100,8 @@ theorem slotInv_closed_user {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
               deferred.trans (h.slot_wf.closed closed).2.2⟩
           listener := fun state => absurd state notListen
           connected := fun four => absurd four no4
-          flight := h.slot_wf.flight }
+          flight := h.slot_wf.flight
+          listener_empty := fun state => absurd state notListen }
       reopen_saved_sync := fun _ active => absurd active inactive
       rto_floor := fun _ active => absurd active inactive
       persist_floor := fun _ active => absurd active inactive
@@ -113,8 +114,11 @@ theorem slotInv_closed_user {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
         exact ⟨eligible, at_, before.trans later, due⟩
       idle_deadlines_exact := by
         obtain ⟨d1, d2, d3, d4, d5⟩ := h.idle_deadlines_exact
-        exact ⟨d1, d2, d3, d4, KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl later
-          (ready := fun _ eligible => by
+        have none_ : ∀ r : conn.Conn Bf Rn, r.state = .Closed → userTimeoutDeadline r = seq.FAR.val :=
+          fun r over => by simp [userTimeoutDeadline, over]
+        have same := (none_ row closed).trans (none_ (closedRead row now buffer cold mask) is).symm
+        exact ⟨d1, d2, d3, fun on => ⟨(d4 on).1, (d4 on).2.trans same⟩,
+          KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl later (ready := fun _ eligible => by
             have eligible : TcpEffect.KeepAliveEligible row.state := eligible
             rw [closed] at eligible; rcases eligible with h | h | h <;> cases h)⟩
       rtt_min_floor := h.rtt_min_floor
@@ -128,6 +132,7 @@ theorem slotInv_closed_user {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
       fin_queued_progress := fun _ active => absurd active inactive
       fin_queued_ready := fun _ active => absurd active inactive
       text_kept := fun _ active => absurd active inactive
+      resend_kept := fun _ active => absurd active inactive
       unsent_progress := fun _ active => absurd active inactive
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun _ active => absurd active inactive }

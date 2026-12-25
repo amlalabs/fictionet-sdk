@@ -6,8 +6,8 @@ import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 
 `PreparedRowReady` reads the row's planner, segment builder and R1/R2 gate runs, and its
 fields; none of them reads the path MSS (`PathMssFrame`, and `retransmission_allowed`
-through `retransmission_allowed_spec`, whose answer and row depend on the timers, the
-send state and the settings only). A row ready for `built` stays ready for it with any
+through `retransmission_allowed_spec`, whose answer depends on the timers, the send
+state and the settings only). A row ready for `built` stays ready for it with any
 path MSS. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -19,44 +19,40 @@ namespace TcpLayerTopTimersBurstHost
 variable {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-/-- A denied resend is denied with any path MSS, and leaves the row with that path MSS. -/
-theorem retransmission_allowed_denied_path_mss {g checked : conn.Conn B E} {flags : U8}
+/-- A denied resend is denied with any path MSS. -/
+theorem retransmission_allowed_denied_path_mss {g : conn.Conn B E} {flags : U8}
     {now : U64} (p : U64)
-    (denied : arrive.Conn.retransmission_allowed iR iM eR eM g flags now = ok (false, checked)) :
+    (denied : arrive.Conn.retransmission_allowed iR iM eR eM g flags now = ok false) :
     arrive.Conn.retransmission_allowed iR iM eR eM
         { g with incarnation.send_cold.path_mss := p } flags now =
-      ok (false, { checked with incarnation.send_cold.path_mss := p }) := by
-  obtain ⟨allow, row', run, deny, -⟩ :=
+      ok false := by
+  obtain ⟨allow, run, deny, -⟩ :=
     TcpLayerRetransAllowed.retransmission_allowed_spec iR iM eR eM g flags now
   rw [denied] at run
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-  obtain ⟨blocked, rowEq⟩ := deny rfl
-  obtain ⟨allow1, row1, run1, deny1, allowed1⟩ :=
+  obtain rfl := Library.ok_inj run
+  obtain ⟨allow1, run1, -, allowed1⟩ :=
     TcpLayerRetransAllowed.retransmission_allowed_spec iR iM eR eM
       { g with incarnation.send_cold.path_mss := p } flags now
   cases allow1 with
-  | false =>
-    obtain ⟨-, rowEq1⟩ := deny1 rfl
-    rw [run1, rowEq1, rowEq]
+  | false => exact run1
   | true =>
     exfalso
-    obtain ⟨-, notBlocked⟩ := allowed1 rfl
     have notExempt : ¬ TcpLayerRetransAllowed.FirstSynAckExempt g flags := by
       intro exempt
       have answer := TcpLayerRetransAllowed.retransmission_allowed_exempt iR iM eR eM g flags now
         exempt
       rw [denied] at answer
-      cases (Prod.mk.inj (Library.ok_inj answer)).1
-    exact notBlocked notExempt blocked
+      cases Library.ok_inj answer
+    exact allowed1 rfl notExempt (deny rfl)
 
 theorem DeniedRetransmission.path_mss {prepared : conn.Conn B E}
     (denied : DeniedRetransmission iR iM eR eM prepared) (p : U64) :
     DeniedRetransmission iR iM eR eM { prepared with incarnation.send_cold.path_mss := p } := by
-  obtain ⟨source, gate, checked, plan, at_, planned, gateEq, seqLt, occupies, allowed, back, now⟩ :=
+  obtain ⟨source, gate, plan, at_, planned, gateEq, seqLt, occupies, allowed, back, now⟩ :=
     denied
   refine ⟨{ source with incarnation.send_cold.path_mss := p },
     { gate with incarnation.send_cold.path_mss := p },
-    { checked with incarnation.send_cold.path_mss := p }, plan, at_,
+    plan, at_,
     by rw [plan_path_mss]; exact planned, ?_, seqLt, occupies,
     retransmission_allowed_denied_path_mss p allowed, ?_, now⟩
   · exact congrArg (fun row : conn.Conn B E => { row with incarnation.send_cold.path_mss := p }) gateEq
@@ -96,45 +92,41 @@ theorem PreparedRowReady.path_mss {c : conn.Conn B E} {built : output.Built} {le
   first_syn_ack := ready.first_syn_ack
 
 /-- Resolution bookkeeping is preserved by the denied retransmission check. -/
-theorem retransmission_allowed_denied_resolution_fields {g checked : conn.Conn B E} {flags : U8}
+theorem retransmission_allowed_denied_resolution_fields {g : conn.Conn B E} {flags : U8}
     {now : U64} (p : U64) (soft : Option fictionet_interface_datagrams.IcmpMessage)
     (changed : Bool) (reports : conn.Reports)
-    (denied : arrive.Conn.retransmission_allowed iR iM eR eM g flags now = ok (false, checked)) :
+    (denied : arrive.Conn.retransmission_allowed iR iM eR eM g flags now = ok false) :
     arrive.Conn.retransmission_allowed iR iM eR eM
         { g with incarnation.wait_v6 := p, incarnation.soft_error := soft, changed, reports } flags now =
-      ok (false, { checked with incarnation.wait_v6 := p, incarnation.soft_error := soft, changed, reports }) := by
-  obtain ⟨allow, row', run, deny, -⟩ :=
+      ok false := by
+  obtain ⟨allow, run, deny, -⟩ :=
     TcpLayerRetransAllowed.retransmission_allowed_spec iR iM eR eM g flags now
   rw [denied] at run
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-  obtain ⟨blocked, rowEq⟩ := deny rfl
-  obtain ⟨allow1, row1, run1, deny1, allowed1⟩ :=
+  obtain rfl := Library.ok_inj run
+  obtain ⟨allow1, run1, -, allowed1⟩ :=
     TcpLayerRetransAllowed.retransmission_allowed_spec iR iM eR eM
       { g with incarnation.wait_v6 := p, incarnation.soft_error := soft, changed, reports } flags now
   cases allow1 with
-  | false =>
-    obtain ⟨-, rowEq1⟩ := deny1 rfl
-    rw [run1, rowEq1, rowEq]
+  | false => exact run1
   | true =>
     exfalso
-    obtain ⟨-, notBlocked⟩ := allowed1 rfl
     have notExempt : ¬ TcpLayerRetransAllowed.FirstSynAckExempt g flags := by
       intro exempt
       have answer := TcpLayerRetransAllowed.retransmission_allowed_exempt iR iM eR eM g flags now
         exempt
       rw [denied] at answer
-      cases (Prod.mk.inj (Library.ok_inj answer)).1
-    exact notBlocked notExempt blocked
+      cases Library.ok_inj answer
+    exact allowed1 rfl notExempt (deny rfl)
 
 theorem DeniedRetransmission.resolution_fields {prepared : conn.Conn B E}
     (denied : DeniedRetransmission iR iM eR eM prepared) (p : U64) (soft : Option fictionet_interface_datagrams.IcmpMessage)
     (changed : Bool) (reports : conn.Reports) :
     DeniedRetransmission iR iM eR eM { prepared with incarnation.wait_v6 := p, incarnation.soft_error := soft, changed, reports } := by
-  obtain ⟨source, gate, checked, plan, at_, planned, gateEq, seqLt, occupies, allowed, back, now⟩ :=
+  obtain ⟨source, gate, plan, at_, planned, gateEq, seqLt, occupies, allowed, back, now⟩ :=
     denied
   refine ⟨{ source with incarnation.wait_v6 := p, incarnation.soft_error := soft, changed, reports },
     { gate with incarnation.wait_v6 := p, incarnation.soft_error := soft, changed, reports },
-    { checked with incarnation.wait_v6 := p, incarnation.soft_error := soft, changed, reports }, plan, at_,
+    plan, at_,
     by rw [plan_resolution_fields]; exact planned, ?_, seqLt, occupies,
     retransmission_allowed_denied_resolution_fields p soft changed reports allowed, ?_, now⟩
   · exact congrArg (fun row : conn.Conn B E => { row with incarnation.wait_v6 := p, incarnation.soft_error := soft, changed, reports }) gateEq

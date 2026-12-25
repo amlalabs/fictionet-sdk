@@ -288,13 +288,13 @@ theorem close_go_retrans_sync_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     s_adv, -⟩ := close_go_stage lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
-  obtain ⟨⟨-, -, -, -, a_part, -⟩, -, -, w_probe⟩ := s_adv hadv
+  obtain ⟨⟨a_us, -, -, -, a_part, -⟩, -, -, w_probe⟩ := s_adv hadv
   have k_una : c'.send.una = ack := by rw [s_una]; simp [hadv]
   have hiss_max : c.send.iss.val < c.send.max.val :=
     Nat.lt_of_le_of_lt env.iss_le_una (Nat.lt_of_lt_of_le hadv hle)
   by_cases hpart : ack.val < c.send.max.val
-  · obtain ⟨clocks, p_r1, p_os⟩ := a_part hpart
-    have p_us : r.retrans.una_since = c.now := congrArg Prod.fst clocks
+  · obtain ⟨-, p_r1, p_os⟩ := a_part hpart
+    have p_us : r.retrans.una_since = c.now := a_us.1
     have hold := (hm.snd_sync hft hiss_max).2.1
     have hnew := (hsnd hft' (by rw [k.iss, k.max]; exact hiss_max)).2.1
     rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m _ (split_react hes2), k_una,
@@ -451,15 +451,15 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     (l' := l') (nm' := nm') (m := m) (rs := optEntry optRtt (Entry.rtt t) ++ es2) hm hft hntw
     env.iss_le_una env.una_le_max env.flight_le k_una k.max s_idle hsa1 huna1 hzw1
     hack_x hsyn_x hact hxt (split_react (optRtt := optRtt) (t := t) hes2)
-    (fun acked hz => by
+    (fun flight acked hz => by
       rw [e_retrans, e_os]
-      exact w_zero acked (by rwa [e_send] at hz))
+      exact w_zero flight acked (by rwa [e_send] at hz))
     (fun h0 h1 => by
       rw [e_retrans, e_os]
       exact w_nz h0 (by rwa [e_send] at h1))
-    (fun early => by
+    (fun flight early => by
       rw [e_retrans, e_os, e_send]
-      exact w_preSyn early)
+      exact w_preSyn flight early)
   exact synced hft' flight
 
 #print axioms close_go_retrans_sync_stay

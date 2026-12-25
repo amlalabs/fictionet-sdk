@@ -212,6 +212,8 @@ theorem arrive_open_general_ack_state_steps (c X : conn.Conn B E) (seg : arrive.
       have hz3w : self4.incarnation.send.window ≠ 0#u64 := by
         have e : self4.incarnation.send.window = c1.incarnation.send.window := hzw
         rw [e]; exact h1w0
+      have answered := advance_una_inner_answered iR iM eR eM advance_ok
+      rw [TcpLayerTopDataGeneralPredictedWindow.take_window_resend iR iM eR eM take_ok answered] at zwp_step
       have hself6 : self6 = self5 := by
         cases zwp_step with
         | keep _ => rfl

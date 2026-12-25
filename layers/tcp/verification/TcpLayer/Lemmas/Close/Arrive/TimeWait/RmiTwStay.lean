@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.OurSynsWs
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -145,7 +146,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
   have hid : slotRecordId i c' = slotRecordId i row := by unfold slotRecordId; rw [hstay.generation]
   rw [hid] at hnm_in' ⊢
   refine TcpLayerTopFrame.rowMatchesInc_frame_extendLast hrmi (fun _ => hbounds)
-    [.sendMaxWindow, .sendBuffer, .recvBuffer, .recvColdFin, .recvColdTs, .recvColdLast, .recvColdInvalidAck, .tsRecent, .ackOwed, .ecnState, .ecnEnabled, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rxAckWindow, .resend]
+    [.sendTaken, .sendEdge, .sendMaxWindow, .sendBuffer, .recvBuffer, .recvColdFin, .recvColdTs, .recvColdLast, .recvColdInvalidAck, .tsRecent, .ackOwed, .ecnState, .ecnEnabled, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rxAckWindow, .resend]
     (fun p hp => by
       cases p <;> first
         | exact absurd (by decide) hp
@@ -265,6 +266,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         exact ⟨by rw [hsnd'.1]; exact hsnd_iss, by rw [hsnd'.2.1]; exact hsnd_una,
           by rw [hsnd'.2.2.1]; exact hsnd_nxt, by rw [hsnd'.2.2.2.1]; exact hsnd_sa,
           hstay.send_max_window_eq.symm, fun h => absurd hstay.state h, fun h => absurd hstay.state h⟩
+  case edge_sync => exact fun _ live => absurd hstay.state live
   case unsent_syn_no_syns =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .unsent_syn_no_syns
     exact fun _ heq => by
@@ -335,10 +337,9 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         exact crossingOptionsSettled_snoc_tw hnsyn hsettled (a6 hest hcr)
   case our_syns_ws =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .our_syns_ws
-    exact fun hnc => by
-        rw [hproto', ourSyns_snoc_received_tw]
-        rw [hproto', crossingSyns_snoc_tw hnsyn] at hnc
-        exact hrmi.our_syns_ws hnc
+    dsimp only [TcpLayerTopFrame.Fld.holds]
+    rw [hproto']
+    exact hrmi.our_syns_ws.append (ourSyns_snoc_received_tw _ _)
   case ts_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .ts_sync
     exact fun _ hst => by
@@ -634,9 +635,10 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
   case rto_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .rto_sync
     exact fun _ => by
-        rw [hag', hent', rtoAfter_snoc_tw _ (by rw [TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received _ x m]; exact hst_tw.2.2.2.2.1),
-          hstay.rtt]
-        exact hrmi.rto_sync h4t
+        rw [hag', hent', hstay.rtt]
+        exact TcpLayerRtoWhole.stored_kept
+          (rtoAfter_snoc_tw _ (by rw [TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received _ x m]; exact hst_tw.2.2.2.2.1))
+          (by simp [Entry.isRtt]) (hrmi.rto_sync h4t)
   case retrans_timer_ge_lastSend =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .retrans_timer_ge_lastSend
     exact fun _ _ hlt => by

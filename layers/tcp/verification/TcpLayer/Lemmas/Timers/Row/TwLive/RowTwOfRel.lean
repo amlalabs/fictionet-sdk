@@ -38,6 +38,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Output.ResumeWait
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferAfterTick
 import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
@@ -124,6 +125,10 @@ theorem plan_row_keep {B E : Type}
       simp only [Bool.false_eq_true, ↓reduceIte] at hsel
       obtain rfl := ok_inj hsel
       exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨waited, waitRun, run⟩ := bind_ok_inv run
+  have selectedKeep : TwKeep waited row := by
+    obtain ⟨_, _, rfl⟩ := TcpEffect.resume_wait_shape waitRun
+    exact selectedKeep
   obtain ⟨plan, planned, run⟩ := bind_ok_inv run
   cases plan with
   | Nothing =>
@@ -138,8 +143,8 @@ theorem plan_row_keep {B E : Type}
     by_cases hasText : plan.text > 0#u64
     case' neg =>
       rw [ite_eq_right hasText] at run
-      let restarted := selected
-      have unchanged : restarted = selected := rfl
+      let restarted := waited
+      have unchanged : restarted = waited := rfl
       rw [← unchanged] at run
       have restartedKeep : TwKeep restarted row := selectedKeep
     case' pos =>
@@ -149,8 +154,8 @@ theorem plan_row_keep {B E : Type}
       by_cases idleDue : idle > rto
       case' neg =>
         rw [ite_eq_right idleDue] at run
-        let restarted := selected
-        have unchanged : restarted = selected := rfl
+        let restarted := waited
+        have unchanged : restarted = waited := rfl
         rw [← unchanged] at run
         have restartedKeep : TwKeep restarted row := selectedKeep
       case' pos =>
@@ -187,30 +192,20 @@ theorem plan_row_keep {B E : Type}
       split at run
       · simp only [lift, bind_ok] at run
         split at run
-        · obtain ⟨⟨allow, checked⟩, checkedRun, run⟩ := bind_ok_inv run
-          simp only [uncurry_apply_pair] at run
-          obtain ⟨actualAllow, actual, actualRun, denied, allowed⟩ :=
-            TcpLayerRetransAllowed.retransmission_allowed_spec bR bM eR eM restarted plan.flags now
-          obtain ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (actualRun.symm.trans checkedRun))
-          subst actualAllow
-          subst actual
-          have checkedKeep : TwKeep checked row := by
-            cases allow with
-            | false => rw [(denied rfl).2]; exact restartedKeep
-            | true => rw [(allowed rfl).1]; exact restartedKeep
+        · obtain ⟨allow, _, run⟩ := bind_ok_inv run
           cases allow with
           | true =>
             simp only [↓reduceIte] at run
-            exact builtFacts checked checkedKeep plan run
+            exact builtFacts restarted restartedKeep plan run
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at run
             obtain ⟨_, _, finished⟩ := bind_ok_inv run
             obtain ⟨timers, htimers, finished⟩ := bind_ok_inv finished
             obtain ⟨ack, _, finished⟩ := bind_ok_inv finished
-            have timersKeep : timers.time_wait = checked.incarnation.timers.time_wait := by
+            have timersKeep : timers.time_wait = restarted.incarnation.timers.time_wait := by
               split at htimers
               · obtain ⟨w, hw, _⟩ := TcpEffect.settle_exists
-                  { checked.incarnation.timers with persist := seq.FAR }
+                  { restarted.incarnation.timers with persist := seq.FAR }
                 rw [hw] at htimers; obtain rfl := ok_inj htimers; rfl
               · obtain rfl := ok_inj htimers; rfl
             cases ack with
@@ -218,8 +213,8 @@ theorem plan_row_keep {B E : Type}
               obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
               exact (hflags rfl).elim
             | some ack =>
-              exact builtFacts { checked with incarnation.timers := timers }
-                ⟨checkedKeep.1, timersKeep.trans checkedKeep.2.1, checkedKeep.2.2⟩ ack finished
+              exact builtFacts { restarted with incarnation.timers := timers }
+                ⟨restartedKeep.1, timersKeep.trans restartedKeep.2.1, restartedKeep.2.2⟩ ack finished
         · exact builtFacts restarted restartedKeep plan run
       · exact builtFacts restarted restartedKeep plan run
 

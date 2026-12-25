@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs
 import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs.End
 import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
+import TcpLayer.Lemmas.Row.TimerRun
 import TcpLayer.Lemmas.Row.Iw.Count
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
@@ -143,27 +144,29 @@ def FlightCover {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
 /-- The lifted outstanding interval agrees with the retransmission log at
 every position that can become SND.UNA on a later acknowledgment and that the
 log still has outstanding: a position was resent by a retransmission timer in
-its current outstanding run exactly when it is below the native
-`timer_resent_end` (RFC 5681 section 3.1). With the row matched to the log
+its current outstanding run exactly when it is in the native
+`timer_resent` (RFC 5681 section 3.1). With the row matched to the log
 (`RowMatchesInc`) every lifted position is outstanding, which gives
 `TcpLayerTopTimersTickRtoOk.TimerResentRange`. -/
 def ResentRange {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   ∀ pos, row.send.una.val ≤ pos → pos < row.send.max.val →
     outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat pos) = true →
     (timerResentPosition inc.agreed (entries inc.log) (UInt32.ofNat pos)).2 =
-      decide (pos < row.send_cold.timer_resent_end.val)
+      decide (InRun row.send_cold.timer_resent pos)
 
 /-- The timer-resent record of a row with a four-tuple: the timer-resent range
-(`ResentRange`); the native `timer_resent_end` at or below SND.MAX (a send
-moves it to at most the old SND.MAX, `output.rs` `sent`), and zero while the SYN
+(`ResentRange`); the native `timer_resent` from at most one octet past SND.UNA to at
+most SND.MAX (a send moves it so, `output.rs` `sent`), and empty while the SYN
 has not gone (OPEN and the incarnation start from `SendCold::EMPTY`, and only a
 send moves it), so seating the ISS keeps it below SND.MAX; the spec's timeout bit
 of `timerResentPosition` on exactly when the native row is in timeout recovery;
 and timeout recovery only with data outstanding (any ACK of new data ends it). -/
 def ResentSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   HasFourTuple row.state →
-    ResentRange row inc ∧ row.send_cold.timer_resent_end.val ≤ row.send.max.val ∧
-    (row.send.max = row.send.iss → row.send_cold.timer_resent_end.val = 0) ∧
+    ResentRange row inc ∧
+    (row.send_cold.timer_resent.start.val ≤ row.send.una.val + 1 ∧
+      row.send_cold.timer_resent.end.val ≤ row.send.max.val) ∧
+    (row.send.max = row.send.iss → row.send_cold.timer_resent = assemble.Run.EMPTY) ∧
     ((timerResentPosition inc.agreed (entries inc.log) 0).1 = true ↔
       row.congestion.recovery = .Timeout) ∧
     (row.congestion.recovery = .Timeout → row.send.una.val < row.send.max.val)

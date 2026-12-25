@@ -146,6 +146,8 @@ structure IdleFields {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Pr
   iw_count : TcpLayerTopRowIwCount.IwCount row inc
   lt_credit : TcpLayerTopRowIwCount.LtCredit row inc
   r1 : HasFourTuple row.state → R1Row row inc
+  timer_start : TimerStart row inc
+  hold_start : HoldStart row inc
 
 /-- **A row with nothing outstanding** (SND.MAX at or below SND.UNA). Every clause about the
 outstanding range holds with nothing in it: the RTO origin, the flight cover, the go-back
@@ -162,7 +164,8 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     RxtHigh.of_idle idle, LostFast.of_idle idle, h.spec_round, by
       by_cases four : HasFourTuple row.state
       · exact h.r1 four
-      · exact R1Row.of_not_four four, h.iw_count, h.lt_credit, RecoverCover.of_idle idle⟩
+      · exact R1Row.of_not_four four, h.iw_count, h.lt_credit, RecoverCover.of_idle idle,
+    h.timer_start, h.hold_start⟩
 
 /-- **A row before its SYN is sent.** No Limited Transmit octets, nothing
 outstanding, no first segment held below TCP: a fresh OPEN, a LISTEN row. -/
@@ -170,7 +173,7 @@ theorem RowRecovery.of_presyn {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc 
     (nosyn : row.send.max.val ≤ row.send.iss.val)
     (limited : limitedSent inc.agreed (entries inc.log) = 0)
     (idle : row.send.max.val ≤ row.send.una.val)
-    (handoff : row.retrans.first_handoff = .None)
+    (handoff : row.retrans.first_handoff = .None) (free : row.ecn.timer_hold = false)
     (noOrigin : deferredRtoOrigin inc.agreed (entries inc.log) = none)
     (once : ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1)
     (karnUnsampled : KarnUnsampled row inc) (rtoEst : RtoEst row inc) (lastSend : LastSendLe row inc)
@@ -178,7 +181,8 @@ theorem RowRecovery.of_presyn {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc 
     (sinceFar : UnaSinceFar row) (resent : ResentSync row inc) (dup : DupIdle row inc)
     (fast : FastGate row inc) (rounds : SpecRound row inc)
     (flight : earliestOutstanding inc.agreed inc.proto = none)
-    (notEst : established inc.agreed inc.proto = false) :
+    (notEst : established inc.agreed inc.proto = false)
+    (counted : TcpLayerEcnEcho.EchoesCounted inc.agreed (entries inc.log)) :
     RowRecovery row inc :=
   RowRecovery.of_idle idle
     { newreno_sync := fun _ syn => by omega
@@ -199,7 +203,9 @@ theorem RowRecovery.of_presyn {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc 
       spec_round := rounds
       r1 := fun _ => R1Row.of_idle idle handoff flight noOrigin
       iw_count := fun _ _ e => absurd e (by rw [notEst]; simp)
-      lt_credit := fun _ _ e => absurd e (by rw [notEst]; simp) }
+      lt_credit := fun _ _ e => absurd e (by rw [notEst]; simp)
+      timer_start := .of_idle idle handoff
+      hold_start := .of_free (fun _ => counted) free fun put => nomatch handoff.symm.trans put }
 
 /-- **A received segment that moves no send variable** (not processed), then a
 tail that keeps the timer-resent observer and the sending state (quiet entries,
@@ -210,7 +216,7 @@ theorem ResentSync.received_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (iss : row'.send.iss = row.send.iss)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
-    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (resentEnd : row'.send_cold.timer_resent = row.send_cold.timer_resent)
     (recovery : row'.congestion.recovery = .Timeout ↔ row.congestion.recovery = .Timeout)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es)
@@ -246,7 +252,7 @@ theorem ResentSync.received_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
       outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat pos)) = _
     rw [live, Bool.and_true]
     exact range pos start finish live
-  · rw [resentEnd, smax]; exact bound
+  · rw [resentEnd, una, smax]; exact bound
   · rw [resentEnd, smax, iss]; exact unsent
   · rw [hpos]; exact bit.trans recovery.symm
   · intro t; rw [una, smax]; exact flight (recovery.mp t)

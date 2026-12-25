@@ -192,6 +192,7 @@ theorem plan_row_fin_span {B E : Type}
   simp only [TcpEffect.plan_row_eq] at hrun
   obtain ⟨clock, readClock, hrun⟩ := bind_ok_inv hrun
   obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
+  obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
   obtain ⟨selected, _, hrun⟩ := bind_ok_inv hrun
   obtain ⟨plan, planned, hrun⟩ := bind_ok_inv hrun
   cases plan with
@@ -244,20 +245,11 @@ theorem plan_row_fin_span {B E : Type}
       split at hrun
       · simp only [lift, bind_ok] at hrun
         split at hrun
-        · obtain ⟨⟨allow, checked⟩, checkedRun, hrun⟩ := bind_ok_inv hrun
-          simp only [uncurry_apply_pair] at hrun
-          obtain ⟨actualAllow, actual, actualRun, _, allowed⟩ :=
-            TcpLayerRetransAllowed.retransmission_allowed_spec bR bM eR eM restarted pl.flags now
-          obtain ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (actualRun.symm.trans checkedRun))
-          subst actualAllow; subst sameRow
+        · obtain ⟨allow, _, hrun⟩ := bind_ok_inv hrun
           cases allow with
           | true =>
             simp only [↓reduceIte] at hrun
-            have hshape := (allowed rfl).1
-            exact finishSelected selected actual pl planned
-              ((congrArg (fun x => x.incarnation.state) hshape).trans hrest_st)
-              ((congrArg (fun x => x.incarnation.send) hshape).trans hrest_send)
-              ((congrArg conn.Conn.send_buffer hshape).trans hrest_buf) hrun
+            exact finishSelected selected restarted pl planned hrest_st hrest_send hrest_buf hrun
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hrun
             obtain ⟨_, _, finished⟩ := bind_ok_inv hrun
@@ -267,7 +259,7 @@ theorem plan_row_fin_span {B E : Type}
             | none =>
               exact absurd (Prod.mk.inj (ok_inj finished)).1.symm hne
             | some ack =>
-              let act_t : conn.Conn B E := { actual with incarnation := { actual.incarnation with timers := timers } }
+              let act_t : conn.Conn B E := { restarted with incarnation.timers := timers }
               have hfin_ack := TcpLayerSegmentFin.plan_ack_fin bR bM eR eM act_t ack hAck
               obtain ⟨htxt0, hfl_ack⟩ := hnot_synack_of_ack hAck
               exact finishBuild act_t ack hfin_ack (no_text_span _ ack htxt0)

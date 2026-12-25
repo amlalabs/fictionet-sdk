@@ -656,7 +656,8 @@ theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
   case rxProc => simp
   case alive => simp
   case rto =>
-    refine ⟨?_, fun y => ?_⟩
+    rw [← and_assoc]
+    refine ⟨(fun kept => ⟨kept, TcpLayerRtoWhole.wholeRto_same kept (by simp [Entry.isRtt])⟩) ?_, fun y => ?_⟩
     · unfold rtoAfter
       rw [prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
       set rt := List.foldl (rtoStep tcpEndpointConfig.rto inc.agreed)

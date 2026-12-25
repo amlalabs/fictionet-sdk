@@ -283,6 +283,14 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
   obtain ⟨rec0, reads0, path0, sack0⟩ := h
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact rec0.append_quiet
+      (timerStart := fun o => o.of_append hagreed hlog (by simp [List.takeWhile, Entry.isReaction])
+        (fun f => ⟨hpres.state ▸ f.1, fun t => f.2 (hpres.state.trans t)⟩) (by rw [hpres.send]) (by rw [hpres.send])
+        hkept.first_handoff hkept.retry_since hpres.timer_retx (by rw [hpres.rtt]))
+      (holdStart := fun o => o.of_append hagreed hlog (·.quiet (by simp)) (by simp [Entry.ecnHoldExpiry?])
+        (by simp [List.takeWhile, Entry.isReaction])
+        (fun f => ⟨hpres.state ▸ f.1, fun t => f.2 (hpres.state.trans t)⟩) ⟨hstep.ecn_th, hpres.ecn_hold_end⟩
+        (by rw [hpres.send]; exact fun idle => ⟨idle, hpres.timer_retx⟩)
+        (by rw [hkept.first_handoff, hpres.rtt]; exact fun _ put => ⟨put, rfl⟩))
       (advisedKept := fun _ a s => ⟨hpres.retrans_r1_adv a, hstep.r1_adv_reports a s⟩)
       (window := by rw [hpres.send]) (probeSince := hstep.retrans_probe)
       (answered := hstep.probe_ans_eq)

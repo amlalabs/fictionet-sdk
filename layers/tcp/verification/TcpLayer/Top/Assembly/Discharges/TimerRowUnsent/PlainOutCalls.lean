@@ -95,7 +95,7 @@ theorem plain_out_calls
     let ev : CallsEv Msg := .unsentSeg nm inc.pair tx more reason
     Kept r tcpReading (L ++ [ev]) (h ++ [.down (.request hd.requested), .unsent f]) ∧
       OnlyLogged (toHostLog (L ++ [ev])) ∧
-      OpenFirstLog (toHostLog (L ++ [ev])) ∧
+      OpenedLog (toHostLog (L ++ [ev])) ∧
       r.At (r.clock L now) [ev] ∧ OnTime r L [ev] (r.clock L now) (r.clock L now) := by
   intro r ev
   subst sameId
@@ -133,8 +133,8 @@ theorem plain_out_calls
     · simp [r, ups, Machines.Calls.Ev.asUp, tcpHostForm, HostCalls.form, CallsEv.up, ev]
   have hlogged'' : OnlyLogged (toHostLog (L ++ [ev])) :=
     rel'.only_logged.appendCalls (OnlyLogged.entry rfl)
-  have hof'' : OpenFirstLog (toHostLog (L ++ [ev])) :=
-    rel'.open_first.appendCalls (NoActiveOpen.conn (fun _ _ _ _ hc => by cases hc))
+  have hof'' : OpenedLog (toHostLog (L ++ [ev])) :=
+    rel'.opened.appendCalls (NoOpenOrTimer.conn (fun _ _ _ _ hc => by cases hc))
   have hAt : r.At (r.clock L now) [ev] := by
     rw [hclk]
     exact TcpLayerTopTimersTickShared.at_of_time_list _ hev_time

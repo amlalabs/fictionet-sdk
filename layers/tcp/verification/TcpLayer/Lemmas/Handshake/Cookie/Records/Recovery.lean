@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Row.Recovery.Base.HoldAgreed
 import TcpLayer.Lemmas.Handshake.Cookie.Records.Ctx
 import TcpLayer.Lemmas.Handshake.Cookie.Records.RecoveryLog
 import TcpLayer.Lemmas.Handshake.Cookie.Records.Karn
@@ -156,7 +157,7 @@ theorem seated_final_rowRecovery_of_karn
   have oldL : TcpLayerTopAckStageGate.LimitedMask c := fun credit => by
     rw [cold] at credit
     simp [conn.SendCold.EMPTY_eq] at credit
-  obtain ⟨handoffN, resentN, -, farN, limN, creditZero, firstBit, zeroN⟩ :=
+  obtain ⟨handoffN, resentN, -, farN, limN, creditZero, firstBit, zeroN, heldN⟩ :=
     TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery.synRecv_go_recovery_native g.state g.wf
       g.recv.hlo g.recv.hwnd g.recv.hruns g.recv.hroom g.recv.hnot op.ackSeg g.rst (TcpLayerOldSyn.past_of_no_syn g.syn) g.ack
       (fun _ => g.recv.hfin0) g.goVerdict g.recv.hrfin g.recv.hnoKept hbytes g.go hrun f.una
@@ -289,6 +290,17 @@ theorem seated_final_rowRecovery_of_karn
             · exact zeroN w0
             · have := congrArg UScalar.val atIss
               omega }
+      timer_start := .of_idle idle hnone'
+      hold_start := .of_free (fun _ => by
+          rw [hlog, trB]
+          refine (TcpLayerEcnEcho.EchoesCounted.first_processed (by rw [TcpLayerCookieTrace.proj_listen clean]; exact fun _ member => nomatch member) (by simp)).arrival
+            (fun _ _ member => (react _ member).not_received _ _ rfl) fun echo =>
+              absurd echo (TcpLayerEcnEcho.not_echo_of_no_window (TcpLayerCookieTrace.congestionNow_none _ ?_ ?_))
+          all_goals
+            intro _ _ member
+            rcases List.mem_append.mp member with h | h
+            · exact absurd (clean _ h) (by simp [TcpLayerCookieTrace.ListenEntry])
+            · simp at h) (heldN f.timerHold) fun put => nomatch hnone'.symm.trans put
       una_since_far := fun _ hc _ => ?_
       resent_sync := ?_
       dup_idle := ?_
@@ -326,7 +338,7 @@ theorem seated_final_rowRecovery_of_karn
   · refine ResentSync.of_idle idle ?_ (fun hm0 => absurd (congrArg UScalar.val hm0) (by omega)) ?_
       (by rw [cg.recovery_none]; intro h; cases h)
     · rw [resentN, cold]
-      simp [conn.SendCold.EMPTY_eq]
+      simp [conn.SendCold.EMPTY_eq, assemble.Run.EMPTY]
     · rw [hlog']
       refine timerResentPosition_bit_append_reaction a 0 _ es react ?_
       rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]

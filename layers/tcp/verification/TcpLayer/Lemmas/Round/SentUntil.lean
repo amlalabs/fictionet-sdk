@@ -230,7 +230,7 @@ private theorem coldTail_until (row row' : conn.Conn B E) (plan : output.Plan)
     cases hc : self2.incarnation.congestion.recovery <;> rw [hc] at hr <;>
       exact (Prod.mk.inj (ok_inj hr)).1.symm
   obtain ⟨sc, hsc, h⟩ := bind_ok_inv h
-  have k3 : sc = { self2.incarnation.send_cold with timer_resent_end := sc.timer_resent_end } := by
+  have k3 : sc = { self2.incarnation.send_cold with timer_resent := sc.timer_resent } := by
     split at hsc
     · obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
       obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
@@ -580,7 +580,7 @@ theorem sent_round_until {B E : Type}
       rw [hse] at hc
       obtain ⟨m, v⟩ := mv
       have hcm : (65536 : Rat) * m ≤ (e.smoothed.upper.val : Rat) := by
-        have := hc.1.2
+        have := hc.1.1.2
         simpa [RttProofs.estimate, RttProofs.interval, RttSpec.Precision.scale] using this
       have native := (bounded.2.2 (RttProofs.estimate e) (by simp [RttProofs.tcp, hne])).2.1
       simp only [RttProofs.estimate, RttProofs.interval, RttSpec.Precision.endpointLimit,

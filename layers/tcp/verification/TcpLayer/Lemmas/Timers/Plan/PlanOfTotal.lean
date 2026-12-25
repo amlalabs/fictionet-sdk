@@ -70,7 +70,8 @@ variable {B E : Type}
 theorem plan_new_initial_total (row : conn.Conn B E) (unsent : U64)
     (hiss : row.incarnation.send.iss.val < U64.max)
     (hnext : 1 ≤ row.incarnation.send.next.val)
-    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
+    (hwin : row.incarnation.send.una.val +
+      max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) :
     ∃ p, output.Conn.plan_new_initial iR iM eR eM row unsent = ok p := by
   by_cases htx : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
@@ -93,7 +94,8 @@ theorem plan_new_initial_total (row : conn.Conn B E) (unsent : U64)
 theorem plan_new_cold_total (row : conn.Conn B E) (unsent : U64)
     (hiss : row.incarnation.send.iss.val < U64.max)
     (hnext : 1 ≤ row.incarnation.send.next.val)
-    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
+    (hwin : row.incarnation.send.una.val +
+      max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) (hmss : row.incarnation.congestion.mss.val ≤ 65535) :
     ∃ p, output.Conn.plan_new_cold iR iM eR eM row unsent = ok p := by
   obtain ⟨limited, hlimited⟩ := plan_limited_transmit_total iR iM eR eM row unsent hiss hmss
@@ -113,7 +115,8 @@ theorem plan_new_cold_total (row : conn.Conn B E) (unsent : U64)
 theorem plan_new_total (row : conn.Conn B E)
     (hiss : row.incarnation.send.iss.val < U64.max)
     (hnext : 1 ≤ row.incarnation.send.next.val)
-    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
+    (hwin : row.incarnation.send.una.val +
+      max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
     (hbuf2 : 2 * row.send_buffer.len.val ≤ U64.max) (hmss : row.incarnation.congestion.mss.val ≤ 65535) :
     ∃ p, output.Conn.plan_new iR iM eR eM row = ok p := by
   obtain ⟨u, hu, huv⟩ := unsent_total iR iM eR eM row
@@ -323,13 +326,16 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
     have h1 := hwf.send_ring.1
     have h2 := hwf.send_ring.2.1
     omega
-  have hopen : HasFourTuple row.incarnation.state →
+  have hopen : HasFourTuple row.incarnation.state → row.incarnation.state ≠ .TimeWait →
       ∃ p, output.Conn.plan_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p := by
-    intro h4
+    intro h4 notTimeWait
     have h4w := hwf.connected h4
+    obtain ⟨inc, -, matched, -⟩ := h4w.matched
+    have taken : row.incarnation.send.taken.val ≤ 1073725440 :=
+      (matched.edge_sync h4 notTimeWait).taken_le
     have hiss_min := h4w.iss_min
     have hiss_una := h4w.iss_le_una
     have huna_next := h4w.una_le_next
@@ -339,7 +345,8 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
     simp only [conn.Conn.send] at hiss_min hiss_una huna_next hnext_max hmax_lim hwnd_lim
     have hsack := hwf.sack_board
     have hnext : 1 ≤ row.incarnation.send.next.val := by omega
-    have hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max := by omega
+    have hwin : row.incarnation.send.una.val +
+        max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max := by omega
     have hiss : row.incarnation.send.iss.val < U64.max := by omega
     have hmss : row.incarnation.congestion.mss.val ≤ 65535 := ((hRows.connected hslot h4).congestion_wf).1
     by_cases hni : row.incarnation.send.next = row.incarnation.send.iss
@@ -455,7 +462,7 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
     obtain ⟨p, hp⟩ := plan_syn_received_total _ _ _ _ row
     exact ⟨p, (TcpEffect.plan_effect _ _ _ _ row p).mpr (.synReceived hst hp)⟩
   | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
-    obtain ⟨p, hp⟩ := hopen (by rw [hst]; trivial)
+    obtain ⟨p, hp⟩ := hopen (by rw [hst]; trivial) (by rw [hst]; exact conn.State.noConfusion)
     exact ⟨p, (TcpEffect.plan_effect _ _ _ _ row p).mpr
       (.opened (by unfold TcpEffect.Opened; simp [hst]) hp)⟩
 

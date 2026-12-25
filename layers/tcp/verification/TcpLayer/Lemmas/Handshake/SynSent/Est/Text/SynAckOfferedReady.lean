@@ -266,9 +266,14 @@ theorem synAck_offered_ready {B E : Type}
                 window := core.convert.num.FromU64U16.from seg.window,
                 wl1 := masked.incarnation.recv.irs,
                 wl2 := ack,
-                max_window := core.convert.num.FromU64U16.from seg.window } } } seg = ok acked)
+                max_window := core.convert.num.FromU64U16.from seg.window,
+                taken := core.convert.num.FromU64U16.from seg.window,
+                edge := core.num.U64.saturating_add ack (core.convert.num.FromU64U16.from seg.window) } } } seg = ok acked)
     (hoffered : arrive.Conn.offer_window bR bM eR eM
-        { acked with incarnation := { acked.incarnation with ack_owed := true }, changed := true } =
+        { acked with
+            incarnation := { acked.incarnation with
+              ack_owed := true, timers := TcpEffect.waitTimers acked },
+            changed := true } =
         ok offered)
     (bufLe : c.recv_buffer.len.val ≤ (lw.view c.recv_buffer.storage).length) :
     ColdMaskSound offered ∧
@@ -301,7 +306,10 @@ theorem synAck_offered_ready {B E : Type}
   have hseqb : seg.seq.val < 4294967296 := by have := seg.seq.hBounds; simpa using this
   have nxtBound : nxt.val < 2 ^ 34 := by omega
   obtain ⟨edge', hrun, -, hle, hub⟩ := TcpLayerTopHandshakeConnOps.offer_window_spec bR bM eR eM lw
-    { acked with incarnation := { acked.incarnation with ack_owed := true }, changed := true }
+    { acked with
+        incarnation := { acked.incarnation with
+          ack_owed := true, timers := TcpEffect.waitTimers acked },
+        changed := true }
     (by
       show acked.recv_buffer.len.val ≤ (lw.view acked.recv_buffer.storage).length
       rw [k3.recv_buffer, a_rbuf, k0.recv_buffer]; exact bufLe)

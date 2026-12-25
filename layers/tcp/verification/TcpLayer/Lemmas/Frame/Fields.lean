@@ -79,6 +79,7 @@ inductive Fld where
   | fin_in_closing
   | fin_sent_iff
   | snd_sync
+  | edge_sync
   | unsent_syn_no_syns
   | rcv_sync
   | rx_ack_window_sync
@@ -278,6 +279,9 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
         st.effWnd = row.send.window.val) ∧
     (row.state ≠ .TimeWait → WndUnsetSync row.send.wl1 row.recv.irs row.send.wl2 row.send.iss
       (peerSyn inc.proto) st.wnd)
+  | .edge_sync => HasFourTuple row.state → row.state ≠ .TimeWait →
+    EdgeSync row.send.iss row.send.una row.send.wl2 row.send.window row.send.taken row.send.edge
+      (sndState inc.agreed inc.proto).wnd (maxOfferedEdge inc.agreed inc.proto)
   | .unsent_syn_no_syns => HasFourTuple row.state → row.send.max.val = row.send.iss.val →
     TcpProtoSpec.ourSyns inc.proto = [] ∧
       row.send.max_window.val = (peerSyn inc.proto).elim 0 (fun r => peerWindow r.seg 0) ∧
@@ -320,16 +324,14 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
     (TcpProtoSpec.established inc.agreed inc.proto = true →
       TcpProtoSpec.crossingSyns inc.proto = true →
       TcpProtoSpec.crossingOptionsSettled inc.proto = true)
-  | .our_syns_ws => TcpProtoSpec.crossingSyns inc.proto = false →
-    ∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty
+  | .our_syns_ws => OurSynsWs inc.proto
   | .ts_sync => HasFourTuple row.state → row.agreed.stamps = conn.Stamps.On →
     (row.state ≠ .SynSent → (tsState inc.agreed inc.proto).isSome = true) ∧
     row.send_cold.ts_bytes.val < 2147483648 ∧
     row.send_cold.ts_bytes_at.val ≤ row.now.val ∧
     (∀ t, bytesSent inc.proto t - (if t = 0 then 0 else bytesSent inc.proto (t - 1)) < 2147483648) ∧
     (bytesSent inc.proto row.send_cold.ts_bytes_at.val -
-      (if row.send_cold.ts_bytes_at.val = 0 then 0 else bytesSent inc.proto (row.send_cold.ts_bytes_at.val - 1)) ≤
+      (if row.send_cold.ts_bytes_at.val = 0 then 0 else bytesSent inc.proto (row.send_cold.ts_bytes_at.val - 1)) =
       row.send_cold.ts_bytes.val) ∧
     (∀ t, row.send_cold.ts_bytes_at.val < t →
       bytesSent inc.proto t = (if t = 0 then 0 else bytesSent inc.proto (t - 1))) ∧
@@ -421,7 +423,9 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
           e'.ecnHoldExpiry? = none) →
         row.ecn.timer_hold = true ∧
         min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i)
-          (seq.FAR.val : Rat) ≤ (row.timers.retransmit.val : Rat)) ∧
+          (seq.FAR.val : Rat) ≤ (row.timers.retransmit.val : Rat) ∧
+        min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i)
+          (seq.FAR.val : Rat) ≤ (row.ecn.hold_end.val : Rat)) ∧
     ((row.send.una.val < row.ecn.reduced_until.val ∨
         (TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val) →
       ∃ off, lastReductionOffset inc.agreed (entries inc.log) = some off ∧
@@ -527,7 +531,8 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
   | .rto_sync => HasFourTuple row.state →
     let rt := rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)
     rt.rto ≤ (row.rtt.rto.val : Rat) ∧
-    row.rtt.short_syn_timeout = rt.shortSyn
+    row.rtt.short_syn_timeout = rt.shortSyn ∧
+    (row.rtt.rto.val : Rat) ≤ TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto inc.agreed (entries inc.log)
   | .retrans_timer_ge_lastSend => HasFourTuple row.state →
     row.timers.retransmit ≠ seq.FAR →
     row.send.una.val < row.send.max.val →
@@ -675,7 +680,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.listen_sync, h.syn_sent_syns, h.syn_recv_passive, h.syn_recv_reopened, h.syn_recv_reopen_log,
       h.syn_recv_not_resumed, h.syn_recv_listen_carried, h.agreed_scaling_sync, h.agreed_sack_sync,
       h.repair_sack_sync, h.live_sync,
-      h.state_sync, h.fin_called_iff, h.fin_in_closing, h.fin_sent_iff, h.snd_sync,
+      h.state_sync, h.fin_called_iff, h.fin_in_closing, h.fin_sent_iff, h.snd_sync, h.edge_sync,
       h.unsent_syn_no_syns, h.rcv_sync, h.rx_ack_window_sync, h.rx_urgent_sync, h.agreed_sync,
       h.our_syns_ws, h.ts_sync, h.settings_sync, h.cong_sync, h.cubic_sync, h.ecn_sync, h.owed_sync,
       h.receive_mss_ok, h.device_mss_sync, h.v6_device, h.smss_le_send_mss, h.path_room, h.syn_unacked_no_text, h.syn_ack_peer_sync,
@@ -700,7 +705,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.syn_recv_listen_carried, h Fld.agreed_scaling_sync, h Fld.agreed_sack_sync,
       h Fld.repair_sack_sync, h Fld.live_sync,
       h Fld.state_sync, h Fld.fin_called_iff, h Fld.fin_in_closing, h Fld.fin_sent_iff,
-      h Fld.snd_sync, h Fld.unsent_syn_no_syns, h Fld.rcv_sync, h Fld.rx_ack_window_sync,
+      h Fld.snd_sync, h Fld.edge_sync, h Fld.unsent_syn_no_syns, h Fld.rcv_sync, h Fld.rx_ack_window_sync,
       h Fld.rx_urgent_sync, h Fld.agreed_sync, h Fld.our_syns_ws, h Fld.ts_sync,
       h Fld.settings_sync, h Fld.cong_sync, h Fld.cubic_sync, h Fld.ecn_sync, h Fld.owed_sync,
       h Fld.receive_mss_ok, h Fld.device_mss_sync, h Fld.v6_device, h Fld.smss_le_send_mss, h Fld.path_room, h Fld.syn_unacked_no_text, h Fld.syn_ack_peer_sync,

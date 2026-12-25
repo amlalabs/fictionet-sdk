@@ -265,13 +265,9 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
           (sampOf c sg.stamps ack tv)) m ::
         (burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit ++ rs)))
     -- at SND.UNA = ISS (`IssAdv`), what the ACK of our SYN reads off the log it establishes:
-    -- the RFC 3168 hold and the Karn coverage of the run, and per receive the processed row's
+    -- the Karn coverage of the run, and per receive the processed row's
     -- `IssAdvRow`, SND.UNA after the receive and `alive_sync`
     (hissGen : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg →
-      (ack = c.send.max → c.ecn.timer_hold = true →
-        c2.timers.retransmit = c.timers.retransmit → c2.timers.retransmit ≠ seq.FAR →
-        ∃ t_arm, t_arm ≤ c.now.val ∧
-          min (t_arm + max 1000 c2.rtt.rto.val) seq.FAR.val ≤ c2.timers.retransmit.val) ∧
       (c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
         c.karn.seq.val ≤ ack.val) ∧
       ∀ q (optUrg : Option Nat),
@@ -336,18 +332,10 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     hloc.trans (TcpLayerTopRecoverable.network_localAddress hnet).symm
   let samp := sampOf c sg.stamps ack tv
   let optRtt := rttOf c sg.stamps ack tv
-  have hhold : ack = c.send.max → c.ecn.timer_hold = true →
-      c2.timers.retransmit = c.timers.retransmit → c2.timers.retransmit ≠ seq.FAR →
-      ∃ t_arm, t_arm ≤ c.now.val ∧
-        min (t_arm + max 1000 c2.rtt.rto.val) seq.FAR.val ≤ c2.timers.retransmit.val := by
-    by_cases hia : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg
-    · exact (hissGen hia).1
-    exact est_adv_rto_hold hRows hNB hslot hmatch0 env hseg hrst hsyn hack hgo hrun
-      hest hrfin hgeometry hfin hverd hbytes (hiu_of hia) hlift hadv ⟨hlo, hhi⟩
   have hkarn : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       c.karn.seq.val ≤ ack.val := by
     by_cases hia : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg
-    · exact (hissGen hia).2.1
+    · exact (hissGen hia).1
     exact est_adv_karn_covered env hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge'
       hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes (hiu_of hia) hlift hadv hhi
   obtain ⟨c5, c6, _, _, hearly, -, hstep_adv⟩ :=
@@ -356,7 +344,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
       hrst hsyn hack hgo hrun hest hrfin hgeometry history hfin hverd hlift hadv hce_back hnet m
       hlocal hret samp (fun q sample hs => hsamp bts (ce && ecnOn c) q sample hs)
       (fun q => connectionPortsOk_snoc_rx hR hmatch0.in_names hmem ⟨hdst, hsrc⟩)
-      ⟨hdst, hsrc, hloc⟩ hdispatch hrb.old_deadlines optRtt optCong emit hreact rs hrs hstep hhold
+      ⟨hdst, hsrc, hloc⟩ hdispatch hrb.old_deadlines optRtt optCong emit hreact rs hrs hstep
       hkarn (w_rtt_native_of hadv htv) hrs_rtt hrb.w_rtt_contained hclk hnow' hrec.2.1.shift_off hloss
   refine ⟨c5, c6, ?_⟩
   obtain ⟨_, hfinish0⟩ := hstep_adv
@@ -365,7 +353,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
   let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg
   let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q samp
   let es := burstEs x.t optRtt optUrg optCong emit ++ rs
-  have hfinish := fun hf => hfinish0 hf (fun hia => ((hissGen hia).2.2 q optUrg).1)
+  have hfinish := fun hf => hfinish0 hf (fun hia => ((hissGen hia).2 q optUrg).1)
   have hreact_es : ∀ e ∈ es, ReactEntry e :=
     TcpLayerTopDataGeneralGoAdvReact.burstEs_reactEntry x.t optRtt optUrg optCong emit
       (fun e he => (hrs e he).1)
@@ -413,7 +401,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
       (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val ∧
       established inc.agreed (inc.proto ++ [.received x]) = true := by
     by_cases hia : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg
-    · exact ⟨((hissGen hia).2.2 q optUrg).2.1, ((hissGen hia).2.2 q optUrg).1.est_after⟩
+    · exact ⟨((hissGen hia).2 q optUrg).2.1, ((hissGen hia).2 q optUrg).1.est_after⟩
     have hiu := hiu_of hia
     have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR
       (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest.takesText)
@@ -469,7 +457,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
   have hrto_est : Fld.rto_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) L' (slotRecordId at_ c') c'
       (procInc inc (Entry.received x m :: es)) := by
     by_cases hia : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg
-    · exact ((hissGen hia).2.2 q optUrg).1.rto
+    · exact ((hissGen hia).2 q optUrg).1.rto
     have hiu := hiu_of hia
     have hss0 := hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hiu env.una_le_max)
     have hestL : established inc.agreed inc.proto = true := by

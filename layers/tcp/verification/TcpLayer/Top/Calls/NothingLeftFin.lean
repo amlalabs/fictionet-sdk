@@ -8,7 +8,7 @@ RFC 9293 3.10.4: CLOSE is queued "until all preceding SENDs have been segmentize
 and send it". After a `prepare` with no segment, a connection with nothing in flight and nothing queued
 before its FIN is one the layer below put off at this very time.
 
-* The window is `effectiveWindow`, which an ACK that brings no newer window shrinks, and it is open in every
+* SND.WND (`peerAckWindow`) is open and the highest edge the peer offered lies past SND.UNA, in every
   reading: where the SYNs of the peer disagree about Window Scale two readings may scale it differently.
 * The other arm is RFC 3168 6.1.2: after an ECN-Echo at a congestion window of one segment "the sending TCP
   will then be able to send a new packet only when the retransmit timer expires". The host keeps that in
@@ -38,7 +38,8 @@ theorem nothing_left_fin (rel : TcpRel mem laws config key cookieKey deviceMtu s
     (asked : (entries inc.log).any Entry.closeCall = true) (noFin : ourFinSeq inc.proto = none)
     (room : ∀ ds, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project (l ++ es))) ds (tcpCookieTags cookieKey) → ∀ d, (ds nm).getLast? = some d →
-      ∃ base window, effectiveWindow d.agreed d.proto = some (base, window) ∧ 0 < window) :
+      ∃ base window edge, peerAckWindow d.agreed d.proto = some (base, window) ∧ 0 < window ∧
+        maxOfferedEdge d.agreed d.proto = some edge ∧ lt32 (sndState d.agreed d.proto).una edge = true) :
     (Tcp.waits_below mem s' = ok true ∧
       CallsEv.deferred ((tcpForm config key cookieKey deviceMtu).clock l now) nm ∈ project (l ++ es)) ∨
     ∃ i row, SlotSome mem s' i row ∧ slotRecordId i row = nm ∧ row.ecn.timer_hold = true := by
@@ -69,7 +70,8 @@ theorem nothing_left_fin (rel : TcpRel mem laws config key cookieKey deviceMtu s
       rw [sends, here]
       rw [there] at noText
       exact (congrArg _ offset).trans noText
-    obtain ⟨_, _, seen, wide⟩ := room own reads₀ inc₀ active.2.2.1
-    exact fin_owed rows due active four (syn.trans acked) idle₀ text (closes.trans asked) noFin₀ seen wide hold
+    obtain ⟨_, _, _, seen, wide, offered, ahead⟩ := room own reads₀ inc₀ active.2.2.1
+    exact fin_owed rows due active four (syn.trans acked) idle₀ text (closes.trans asked) noFin₀ seen wide offered ahead
+      hold
 
 end TcpTop

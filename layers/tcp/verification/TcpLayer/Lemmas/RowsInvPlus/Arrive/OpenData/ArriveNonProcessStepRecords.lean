@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.RowsInvPlus.TwRecords.SavedEstTwReopen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Lemmas.Timers.UserTimeoutMask
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Cookie.NoRebuilt
@@ -355,7 +356,7 @@ theorem arrive_nonProcess_step_records
         cases p <;> first
           | exact absurd (by decide) hp
           | simp [row', TcpLayerTopFrame.Part.Same, owing, TcpLayerUser.connSynTimestampOffer])
-      ⟨rfl, rfl, rfl⟩ hts_sync' hece_sync' hinv_sync'
+      ⟨rfl, rfl, rfl, rfl⟩ hts_sync' hece_sync' hinv_sync'
   -- 3. `ProcRowOk` on `row'` (`s'`, `l ++ [ev]`):
   have hact0 : ActiveRowInc deviceMtu mem laws s cs l at_ row inc :=
     ⟨hslot, hne_st.1, by rw [hcs_nm]; simp, hmatch0⟩
@@ -490,8 +491,10 @@ theorem arrive_nonProcess_step_records
       idle_positive_and_eligible := hNB.idle_positive_and_eligible at_ row hslot
       idle_deadlines_exact := by
         obtain ⟨d1, d2, d3, d4, d5⟩ := hNB.idle_deadlines_exact at_ row hslot
-        exact ⟨d1, d2, d3, d4, d5.frame rfl rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
-          (ready := fun kept eligible => hrow_rd_mono (kept eligible))⟩
+        exact ⟨d1, d2, d3,
+          fun on => ⟨(d4 on).1, (d4 on).2.trans (TcpLayerTopInv.userTimeoutDeadline_mask row hdef').symm⟩,
+          d5.frame rfl rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
+            (ready := fun kept eligible => hrow_rd_mono (kept eligible))⟩
       rtt_min_floor := hNB.rtt_min_floor at_ row hslot
       timers_wake_eq := hNB.timers_wake_eq at_ row hslot
       owed_conn_replies := fun how_ne => by
@@ -565,6 +568,7 @@ theorem arrive_nonProcess_step_records
       fin_queued_ready := fun hfin huna hlen hfree =>
         (hDue.fin_queued_ready at_ row inc hact0 hfin huna hlen hfree).imp_left hrow_rd_mono
       text_kept := (hDue.text_kept at_ row inc hact0).of_frame hrow_rd_mono
+      resend_kept := .of_state hne_st.2.2.2.1
       unsent_progress := fun hft_i hne_ss hpos heq => by
         rcases hDue.unsent_progress at_ row inc hact0 hft_i hne_ss hpos heq with hrd | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)

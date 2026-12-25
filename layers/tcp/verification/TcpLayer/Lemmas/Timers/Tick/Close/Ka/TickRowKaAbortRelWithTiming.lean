@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Stream.EmptySeqSync
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -139,7 +140,7 @@ theorem tick_row_ka_abort_rel_with_timing
     ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+      (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
       row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Closed ∧
       ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -831,14 +832,17 @@ theorem tick_row_ka_abort_rel_with_timing
       hR hRows oldNotBefore oldDue (by
         intro _
         refine ⟨cs', inc', hR', hcs'_ne, ⟨pre, inc, hcs, hcs'_nm, rfl, rfl, rfl, rfl⟩, hnsd, hlsc, hasw, hslot1,
-          fun _ timed => ⟨hend', ⟨net, hnet, by unfold Conn.proto; rw [hent']; exact hNoReplies,
-            by unfold Conn.proto; rw [hent']; exact hNoAbort, fun _ => hend',
-            by rw [hent']; exact (by exact_flag hno'), fun _ => Or.inr hend', fun _ => hend',
-            by rw [hent']; exact hret', by rw [hent']; exact hact'⟩, timed hend'⟩, fun live => (live hst).elim, rfl⟩)
+          fun _ timed => TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended hend' hnet
+            (by unfold Conn.proto; rw [hent']; exact hNoReplies)
+            (by unfold Conn.proto; rw [hent']; exact hNoAbort)
+            (by rw [hent']; exact (by exact_flag hno')) (timed hend')
+            (resends := by rw [hent']; exact hret') (opened := by rw [hent']; exact hact'), fun live => (live hst).elim, rfl⟩)
   subst found
   exact ⟨es, after,
     TcpLayerTopTimersTickShared.at_of_time_list _ (fun e he => (htime e he).trans (congrArg Option.some (congrArg UScalar.val hnow))),
-    fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩,
+    fun e he => ⟨⟨(hsilent e he).1, (hsilent e he).2.1⟩, fun time nm same => by
+      simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he
+      rcases he with rfl | rfl <;> cases same⟩,
     hgen1, hends1, hst, cs', foundReads, foundRows, foundNotBefore, foundDue,
     ⟨other, fun r present => by
       rcases (hcases at_ r).1 present with ⟨_, same⟩ | ⟨moved, _⟩

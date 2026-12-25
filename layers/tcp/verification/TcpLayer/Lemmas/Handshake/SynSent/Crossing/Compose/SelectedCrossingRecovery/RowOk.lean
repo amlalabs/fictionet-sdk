@@ -363,7 +363,7 @@ theorem crossing_issGuard {B E : Type}
   have mssPos := crossing_mssPos bR bM eR eM row clock mss ws sack_perm seg bytes shift v noAck
     noRst synSet room positive hshift hst after harr
   have st : row.state = .SynSent := hst
-  exact issGuard_of_crossing old.iss_guard (old.syn_sent st).hold_clear ece.2.2.2 ece.2.2.1 st
+  exact issGuard_of_crossing old.iss_guard (old.syn_sent st).hold_clear ece.2.2.2.1 ece.2.2.1 st
     una iss (TcpLayerTier1.eceDataEnd_congr finRead maxRead)
     (fun hu => crossing_win old.syn_sent_timeout st hu mssPos opened.2.2.2.2.2.2.2.1) maxRead
 
@@ -433,7 +433,7 @@ theorem crossingRowOk_of
   have := bound.iss_le_una
   have := bound.una_le_next
   have := bound.next_le_max
-  have := bound.max_lt_limit
+  have maxLimit := bound.max_lt_limit
   have shiftBound := bound.receive_shift_le
   obtain ⟨rfin0, rbuf0, maxBound, -, early0⟩ := (rows.pre_sync_clean at_ row slot).2.2 state
   have una := (rows.syn_una_iss_sync at_ row slot fourTuple).1 (Or.inl state)
@@ -658,6 +658,17 @@ theorem crossingRowOk_of
     simp only [hsyn, ↓reduceIte]
     rw [hwinN]
     exact maxWindowAfter.symm
+  obtain ⟨takenAfter, highest⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_edge
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := clock } after decoded.options.mss decoded.options.window_scale
+      decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet room
+      positive shiftBound harr
+  have windowTaken : peerWindow x.seg 0 = after.send.taken.val := by
+    rw [hwin, windowAfter, ← takenAfter]
+  have hedge : after.send.edge = core.num.U64.saturating_add row.send.una after.send.taken :=
+    highest.trans (ite_eq_left ((UScalar.lt_equiv _ _).mpr (by omega)))
   have hkf : keptPeerFin after = none := by
     have hef : after.recv_cold.early_fin.val = 18446744073709551615 := by
       show after.incarnation.recv_cold.early_fin.val = _
@@ -776,7 +787,7 @@ theorem crossingRowOk_of
   have hTs := TcpLayerTopHandshakeSynSentCrossingSync.crossing_ts_sync (deviceMtu := deviceMtu) (lwB := bufLaw laws)
     (lwE := runsLaw laws) (l' := l ++ es) (nm := slotRecordId at_ row) (a' := a') (m := m)
     noProc hact hsyn fx.bytes_zero
-    (by show after.incarnation.send_cold.ts_bytes.val < _; rw [hsendCold.1]; exact fx.ts_bytes_small)
+    (by show after.incarnation.send_cold.ts_bytes.val = 0; rw [hsendCold.1]; exact fx.ts_bytes_zero)
     (by
       show after.incarnation.send_cold.ts_bytes_at.val ≤ after.now.val
       rw [hsendCold.2, hnowv]
@@ -793,7 +804,7 @@ theorem crossingRowOk_of
     hlasN hnextU edgeAfter
   have hEcn := TcpLayerTopHandshakeSynSentCrossingSync.crossing_ecn_sync (l' := l ++ es) (a' := a')
     (m := m) matched state hs noProc hact hackf hsyn hinit hce fx.ece_clear fx.hold_clear
-    hecnState.1 hecnState.2.1 hecnState.2.2.1 hecnState.2.2.2 hecnAN
+    hecnState.1 hecnState.2.1 hecnState.2.2.1 hecnState.2.2.2.1 hecnAN
     (fun he hset => by
       unfold Segment.isEcnSetupSyn at hset
       rw [wireEce, wireCwr] at hset
@@ -821,7 +832,12 @@ theorem crossingRowOk_of
   have repair := opened.2.2.2.2.1
   have hrest := TcpLayerTopHandshakeSynSentCrossingFields.crossing_hrest (hnoCong := hnoCong)
     (answered := TcpLayerReplyWithheld.answered_of_taken htaken)
-    (hcmss := opened.1)
+    (hcmss := opened.1) (maxLim := maxLimit) (taken := windowTaken)
+    (width := by
+      have small : sg.window.val < 65536 := sg.window.hBounds
+      rw [← windowTaken, hwin, windowAfter]
+      omega)
+    (edge := hedge)
     (hsendPos := crossing_sendMssPos
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -856,7 +872,7 @@ theorem crossingRowOk_of
     stateAfter hsame ⟨rfl, rfl⟩ hkept hrest
   exact TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_procRowOk rows notBefore due slot list
     matched state sent oldClock baseClock noAck noRst synSet room positive harr
-    fx.hold_clear (hecnState.2.2.2.trans fx.hold_clear) hmatch openedActive
+    fx.hold_clear (hecnState.2.2.2.1.trans fx.hold_clear) hmatch openedActive
 
 #print axioms crossingRowOk_of
 

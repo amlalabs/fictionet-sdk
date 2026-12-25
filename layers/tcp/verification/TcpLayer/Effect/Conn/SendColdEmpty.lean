@@ -42,7 +42,7 @@ theorem conn.SendCold.EMPTY_eq
     ep_last_seq := 0#u64,
     ep_min_until := 0#u64,
     ep_round_until := 0#u64,
-    timer_resent_end := 0#u64,
+    timer_resent := assemble.Run.EMPTY,
     ep_partial := conn.PartialAck.NotYet,
     path_mss := seq.FAR,
     largest_flight_segment := 0#u64,

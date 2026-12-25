@@ -353,14 +353,6 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey deviceMtu) 
     TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss huiv
   have hrb := open_go_records_bundle (now := c.now) (bts := bts) (arv := arv) (m := m) (sg := sg)
     hrel hR hRows hslot (Or.inl (by simp [IsOpenDataState, hfw1])) hcs_nm hmatch0 hrec hnet hsyn
-  -- no ECN timer hold while our SYN is unacknowledged (`RowReads.iss_guard`)
-  have hwhold : ack = c.send.max → c.ecn.timer_hold = true →
-      c2.timers.retransmit = c.timers.retransmit → c2.timers.retransmit ≠ seq.FAR →
-      ∃ t_arm, t_arm ≤ c.now.val ∧
-        min (t_arm + max 1000 c2.rtt.rto.val) seq.FAR.val ≤ c2.timers.retransmit.val := by
-    intro _ hold
-    rw [(hrec.2.1.iss_guard (Or.inr (Or.inr (Or.inl hfw1))) hui).1] at hold
-    cases hold
   -- a Karn marker the run clears with Timestamps off is covered by this ACK
   -- (`arrive_ack_with_karn_kept_syn`; RFC 6298 section 3)
   have hwkarn : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
@@ -517,7 +509,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey deviceMtu) 
         cases h0)
     (fun _ _ => TcpLayerTopStreamClosedRxCut.sc_burst_noCong noCong
       (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hntw) hnest)
-    (fun _ => ⟨hwhold, hwkarn, fun q optUrg => by
+    (fun _ => ⟨hwkarn, fun q optUrg => by
       -- the reaction entries after the run's sample
       have hsplitB : burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg (some cv) false ++ [] =
           TcpLayerTopDataProcBurst.optEntry (rttOf c sg.stamps ack tv) (Entry.rtt c.now.val) ++
@@ -668,7 +660,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey deviceMtu) 
           linarith
         · rw [k_una, k_max, full] at houts
           exact absurd houts (Nat.lt_irrefl _)
-      refine ⟨⟨(hafter q).2, hrange, hsndX _ _ _ _ rfl rfl hesB, hrtoE.1, hretT,
+      refine ⟨⟨(hafter q).2, hrange, hshift, hsndX _ _ _ _ rfl rfl hesB, hrtoE.1, hretT,
         ?_, hrtoE.2⟩, (hafter q).1, haliveX _ _ _ rfl rfl rfl hesB⟩
       -- `last_send_rto`: the last send's RTO is at most the RTO now (`close_go_last_send_rto`)
       rw [hsplitB]

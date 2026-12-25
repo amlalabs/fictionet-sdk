@@ -14,6 +14,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowDefs.ClosedRow
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
@@ -133,24 +134,32 @@ theorem closeEvs_only_logged_of_close {nm t : Nat} {p : Lookup.Pair AddressesRou
   intro e member
   rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;> rfl
 
-theorem closeEvs_no_active_open {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
-    {es : List (Entry Msg)}
-    (safe : ∀ e ∈ es, ∀ t la b r, e ≠ .user t (.openActive la b r)) :
-    NoActiveOpen (toHostLog (es.map (closeEv nm p))) := by
-  rw [toHostLog_closeEvs]
-  apply NoActiveOpen.taggedList
-  intro tag member t la b r
-  obtain ⟨entry, present, rfl⟩ := List.mem_map.mp member
-  intro same
-  exact safe entry present t la b r (Ev.entry.inj same)
-
-theorem closeEvs_no_active_open_of_close {nm t : Nat} {p : Lookup.Pair AddressesRoutes.Address}
-    {es : List (Entry Msg)}
-    (closes : ∀ e ∈ es, CloseEntry t e) : NoActiveOpen (toHostLog (es.map (closeEv nm p))) := by
-  apply closeEvs_no_active_open
-  intro e member _ _ _ _
-  rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;>
-    intro equal <;> cases equal
+/-- The timer's record comes before the event that closes the connection. -/
+theorem closeEvs_timerFirst {p : Lookup.Pair AddressesRoutes.Address} {es : List (Entry Msg)} {ev : Event}
+    (one : proj es = [ev]) (last : LastEvent es) : Uniq.timerFirst (es.map (tickTag p)) = true := by
+  obtain ⟨before, e, after, rfl, isEvent, ends⟩ := last
+  obtain ⟨ev', is_⟩ := Option.isSome_iff_exists.mp isEvent
+  have silent : proj before = [] := by
+    have length := congrArg List.length one
+    simp only [proj, List.filterMap_append, List.filterMap_cons, is_, List.length_append, List.length_cons,
+      List.length_nil] at length
+    exact List.length_eq_zero_iff.mp (by unfold proj; omega)
+  clear one
+  induction before with
+  | nil =>
+    have shown : proj (entries [(tickTag p e).ev]) ≠ [] := by simp [proj, entries, tickTag, is_]
+    simp only [List.nil_append, List.map_cons, Uniq.timerFirst, shown, ↓reduceIte, Bool.not_eq_true',
+      List.any_eq_false, List.mem_map]
+    rintro _ ⟨x, member, rfl⟩
+    have := List.all_eq_true.mp ends x member
+    unfold entryAfterEnd at this
+    split at this <;> first | exact Bool.false_ne_true | cases this
+  | cons x rest ih =>
+    have both := List.filterMap_eq_nil_iff.mp silent
+    have quiet : proj (entries [(tickTag p x).ev]) = [] := by
+      simp [proj, entries, tickTag, both x (List.mem_cons_self ..)]
+    simp only [List.cons_append, List.map_cons, Uniq.timerFirst, quiet, ↓reduceIte]
+    exact ih (List.filterMap_eq_nil_iff.mpr fun y member => both y (List.mem_cons_of_mem _ member))
 
 theorem closeEntry_quiet {t : Nat} {e : Entry Msg} (h : CloseEntry t e)
     (notHard : ∀ t0 passive, e ≠ .wire (.closed t0 (.hardIcmp passive))) : QuietEntry e := by

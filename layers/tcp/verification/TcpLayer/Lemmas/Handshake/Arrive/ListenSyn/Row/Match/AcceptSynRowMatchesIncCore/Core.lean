@@ -1,3 +1,7 @@
+import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.AcceptSynRowMatchesIncCore.Addresses
+import TcpLayer.Lemmas.Handshake.Conn.Ops.StartSendingEdge
+import TcpLayer.Lemmas.Row.Edge.Unsent
+import TcpLayer.Lemmas.OurSynsWs
 import TcpLayer.Lemmas.Frame.DeviceMssSync
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Handshake.DeviceMss
@@ -40,7 +44,6 @@ import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
-import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Lemmas.Cookie.NoRebuilt
@@ -179,35 +182,9 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hlog', proj_append_entry]
     have h0 : proj (entries inc.log) = [] := hproto0
     rw [h0, List.nil_append]; rfl
-  have hnet_arr : HostForm.network arr.pair = some net' := by
-    rw [harr_pair]
-    cases srcA with
-    | V4 a =>
-      cases dstA with
-      | V4 b =>
-        simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
-        subst hnet_of; simp [HostForm.network, net', netSwap, netOf, tcpToAddr]
-      | V6 _ => simp [TcpEffect.network_of_eq] at hnet_of
-    | V6 a =>
-      cases dstA with
-      | V4 _ => simp [TcpEffect.network_of_eq] at hnet_of
-      | V6 b =>
-        simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
-        subst hnet_of; simp [HostForm.network, net', netSwap, netOf, tcpToAddr]
-  have hmore_loc : more.localAddress = net'.localAddress := by
-    cases srcA with
-    | V4 a =>
-      cases dstA with
-      | V4 b =>
-        simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
-        subst hnet_of; rfl
-      | V6 _ => simp [TcpEffect.network_of_eq] at hnet_of
-    | V6 a =>
-      cases dstA with
-      | V4 _ => simp [TcpEffect.network_of_eq] at hnet_of
-      | V6 b =>
-        simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
-        subst hnet_of; rfl
+  obtain ⟨hnet_pair, hloc, hends_pair⟩ := pair_of_network_of hnet_of
+  have hnet_arr : HostForm.network arr.pair = some net' := by rw [harr_pair]; exact hnet_pair _ _
+  have hmore_loc : more.localAddress = net'.localAddress := hloc.symm
   have hreop_f : inc.start.isReopened = false := by
     rcases hstart with fresh | listen
     · rw [fresh]
@@ -272,22 +249,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     (by simp only [rx, Rx.seg, harr_arr.1]; exact hack)
     (by simpa [rx, Rx.seg, harr_arr.1] using hseg_data_lt)
   have hpair_ends : endsToPair row'.ends = inc'.pair := by
-    dsimp only [inc']
-    rw [h1_ends, harr_pair]
-    show endsToPair ends = _
-    cases srcA with
-    | V4 a =>
-      cases dstA with
-      | V4 b =>
-        simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
-        subst hnet_of; simp [endsToPair, hhen, hhel, hher, tcpToAddr, swapNet]
-      | V6 _ => simp [TcpEffect.network_of_eq] at hnet_of
-    | V6 a =>
-      cases dstA with
-      | V4 _ => simp [TcpEffect.network_of_eq] at hnet_of
-      | V6 b =>
-        simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
-        subst hnet_of; simp [endsToPair, hhen, hhel, hher, tcpToAddr, swapNet]
+    show endsToPair row'.ends = arr.pair
+    rw [h1_ends, harr_pair, hends_pair ends hhen, hhel, hher]
   have hopen_any : (entries inc.log).any Entry.openCall = true := by
     have h1 := hlis_tr
     unfold listening lastCall at h1
@@ -578,6 +541,11 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
           rfl
   case snd_sync =>
     exact fun _ hlt => by rw [h1_iss, h1_max] at hlt; omega
+  case edge_sync =>
+    exact fun _ _ => by
+        rw [hproto']
+        exact .of_no_syn rfl (accept_syn_with_mtu_edge hacc).le ((accept_syn_with_mtu_taken hacc).trans (by decide))
+          (by rw [h1_una, h1_iss])
   case unsent_syn_no_syns =>
     exact fun _ _ => by
         have hrx_seg : rx.seg = seg := harr_arr.1
@@ -650,8 +618,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
           · exact h2,
          rfl, rfl, rfl, rfl,
          fun hest => by dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest⟩
-  case our_syns_ws =>
-    exact fun _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
+  case our_syns_ws => exact .none (by rw [hproto']; simp [ourSyns, txs, Event.tx?])
   case syn_unacked_syn_acks =>
     exact fun _ _ _ _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
   case orphan_release => exact fun _ _ hasFin _ => (hasFin h1_fin).elim
@@ -734,7 +701,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
           by rw [h2_tsb]; decide,
           by rw [h2_tsba]; exact Nat.zero_le _,
           fun t0 => by rw [hproto', hbytes0]; split <;> simp [hbytes0],
-          by rw [hproto', hbytes0]; split <;> simp [hbytes0],
+          by rw [hproto', hbytes0, h2_tsb]; split <;> simp [hbytes0],
           fun t0 _ => by rw [hproto', hbytes0]; split <;> simp [hbytes0],
           fun tc htc => by
             dsimp only [inc'] at htc; rw [hproto', hts_eq, Option.some.injEq] at htc; subst htc
@@ -921,8 +888,9 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
   case rto_sync =>
     exact fun _ => by
         dsimp only [inc']
-        rw [hlog', rtoAfter_listen_syn tcpEndpointConfig.rto agreed' hent_ok rx more, h2_rto hnext_rtt, h2_sst]
-        exact ⟨by simp [tcpEndpointConfig], rfl⟩
+        rw [hlog', wholeRto_listen_syn tcpEndpointConfig.rto agreed' hent_ok rx more,
+          rtoAfter_listen_syn tcpEndpointConfig.rto agreed' hent_ok rx more, h2_rto hnext_rtt, h2_sst]
+        exact ⟨by simp [tcpEndpointConfig], rfl, by simp [tcpEndpointConfig]⟩
   case retrans_timer_ge_lastSend =>
     exact fun _ hne => False.elim (hne h1_tr)
   case last_send_rto =>

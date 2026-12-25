@@ -1,8 +1,10 @@
 import TcpLayer.Effect.Tcp.LayerWake
+import TcpLayer.Lemmas.Late.UserTimeoutAhead
 import TcpLayer.Lemmas.NoHangs.WakeBound
 import TcpLayer.Lemmas.Close.Pull
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Lemmas.Timers.Quiet.ProgressClause4Quiet
+import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
 import TcpLayer.Top.Calls.Relation
 import TcpLayer.Top.Join.NamesSettle
 
@@ -35,11 +37,13 @@ def RowRests (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (t : Na
     (row.incarnation.state = .Closed ∧ (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧ FullRing mem s)) ∧
   t < row.incarnation.timers.wake.val
 
-/-- The host is at rest at `t`: what it owes was put off by the layer below at `t`, and every other row rests. -/
+/-- The host is at rest at `t`: what it owes was put off by the layer below at `t`, when no user timeout was
+reached, and every other row rests. -/
 structure RestsAt (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (t : Nat) : Prop where
   far : t < seq.FAR.val
   owed : s.owed_len = 0#usize ∨ (0 < s.owed_len.val ∧ (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8)
   putOff : s.deferred_mask ≠ 0#u8 → s.clock.val = t ∧ s.deferred_at = s.clock
+  timeouts : s.deferred_mask ≠ 0#u8 → ∀ i row, SlotSome mem s i row → t < row.incarnation.user_timeout_at.val
   rows : ∀ i row, SlotSome mem s i row → ¬ isDefRow ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row →
     RowRests mem s t row
 
@@ -53,7 +57,8 @@ structure GivesNoWork (mem : memory.Memory M Bf Rn Rw Ow) (s next : Tcp M Bf Rn 
   count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count next.rows =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by rfl
   rows : ∀ i row, SlotSome mem next i row →
-    (row.owes = false ∧ row.reset = .None ∧ row.incarnation.timers.wake = seq.FAR) ∨
+    (row.owes = false ∧ row.reset = .None ∧ row.incarnation.timers.wake = seq.FAR ∧
+        row.incarnation.user_timeout_at = seq.FAR) ∨
       ∃ old, SlotSome mem s i old ∧ row.owes = old.owes ∧ row.reset = old.reset ∧ row.incarnation = old.incarnation
 
 /-- A step that gives no work keeps the host at rest. -/
@@ -66,10 +71,16 @@ theorem RestsAt.frame (rests : RestsAt mem s t) (step : GivesNoWork mem s next)
     intro some_
     rw [clock some_]
     exact rests.putOff some_
+  timeouts := by
+    rw [step.mask]
+    intro some_ i row slot
+    rcases step.rows i row slot with ⟨_, _, _, far⟩ | ⟨old, prior, _, _, same⟩
+    · rw [far]; exact rests.far
+    · rw [same]; exact rests.timeouts some_ i old prior
   rows i row slot := by
     rw [step.mask]
     intro free
-    rcases step.rows i row slot with ⟨idle, _, later⟩ | ⟨old, prior, owes, _, same⟩
+    rcases step.rows i row slot with ⟨idle, _, later, _⟩ | ⟨old, prior, owes, _, same⟩
     · exact ⟨.inl idle, by rw [later]; exact rests.far⟩
     · have := rests.rows i old prior (by unfold isDefRow at free ⊢; rw [← same]; exact free)
       unfold RowRests FullRing at this ⊢
@@ -88,8 +99,13 @@ theorem prepare_none_rests (rel : TcpRel mem laws config key cookieKey deviceMtu
   obtain ⟨-, -, -, none_⟩ := choose_len_facts mem laws.rows s _ now none count counted far
     (prepare_none_inv mem laws.rows s _ now count counted far quiet)
   obtain ⟨-, owed, putOff, -, -⟩ := none_ rfl
+  obtain ⟨_, _, _, again, after, _⟩ := (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus mem laws.buf laws.runs laws.rows
+    laws.owed config key).prepare now base.1
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj (quiet.symm.trans again)
   have time := max_lt far (TcpLayerStepClock.callTime_lt_far now)
-  refine ⟨max s.clock.val (callTime now), by unfold callTime; omega, time, owed.imp_right fun some_ => ⟨some_.1, some_.2.1⟩, putOff, fun i row slot free => ?_⟩
+  refine ⟨max s.clock.val (callTime now), by unfold callTime; omega, time, owed.imp_right fun some_ => ⟨some_.1, some_.2.1⟩, putOff,
+    fun some_ i row slot => (putOff some_).1 ▸ TcpLayerLetGo.no_user_timeout_reached before quiet after.toRel slot,
+    fun i row slot free => ?_⟩
   obtain ⟨owes, later, -⟩ := TcpLayerTopTimersQuiet.prepare_none_quiet mem now before quiet i row slot free
   exact ⟨owes.imp_right fun ⟨_, closed, _, mask, full⟩ => ⟨closed, mask, full⟩,
     later time⟩
@@ -107,7 +123,8 @@ theorem RestsAt.wake_later (rests : RestsAt mem s t)
   have := TcpLayerNoHangs.wake_bound mem (laws := laws) s count t counted rests.far rests.owed rests.putOff
     (fun j row inside found =>
       TcpLayerTopTimersPlan.planOf_total mem laws config key rows ⟨count, counted, inside, found⟩)
-    (fun j row inside found free => rests.rows j row ⟨count, counted, inside, found⟩ free) wake
+    (fun j row inside found free => rests.rows j row ⟨count, counted, inside, found⟩ free)
+    (fun some_ j row inside found => (rests.putOff some_).1 ▸ rests.timeouts some_ j row ⟨count, counted, inside, found⟩) wake
   have := U64.max_eq
   have := seq.FAR_val
   omega
@@ -142,14 +159,15 @@ theorem settle_gives_no_work (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bo
   | some old =>
     obtain ⟨fresh, reset, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    obtain ⟨-, idle, -, -, -, timers, empty, -⟩ := reset_closed_in_place_spec _ _ _ _ _ _ reset
+    obtain ⟨-, idle, -, -, -, timers, empty, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, timeout,
+      -⟩ := reset_closed_in_place_spec _ _ _ _ _ _ reset
     have timers : fresh.incarnation.timers = conn.Timers.NONE := timers
     refine ⟨{ count := (laws.rows.2.1 s.rows at_ old back select fresh).1, rows := fun i found put => ?_ }, rfl⟩
     obtain ⟨others, here, -⟩ := slot_write laws select (after := { s with rows := back (some fresh), prepared }) rfl
     by_cases chosen : i = at_
     · subst chosen
       obtain ⟨rfl, -⟩ := here found put
-      exact .inl ⟨idle, empty, by rw [timers, conn.Timers.NONE_eq]⟩
+      exact .inl ⟨idle, empty, by rw [timers, conn.Timers.NONE_eq], timeout⟩
     · exact .inr ⟨found, (others i found chosen).mp put, rfl, rfl, rfl⟩
 
 /-- Clearing a place keeps the host at rest. -/

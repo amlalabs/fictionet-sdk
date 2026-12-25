@@ -67,6 +67,8 @@ theorem RowRecovery.of_rto {Bf Rn : Type} {row0 row row' : conn.Conn Bf Rn} {inc
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
     (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
+    (timerStart : TimerStart row inc → TimerStart row' inc')
+    (holdStart : HoldStart row inc → HoldStart row' inc')
     (flightCover : FlightCover row inc → FlightCover row' inc')
     (resent : ResentSync row inc → ResentSync row' inc')
     (fastGate : FastGate row inc → FastGate row' inc') (r1 : R1Row row' inc')
@@ -74,7 +76,7 @@ theorem RowRecovery.of_rto {Bf Rn : Type} {row0 row row' : conn.Conn Bf Rn} {inc
     (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc') :
     RowRecovery row' inc' :=
   h.backoff four' hout hnxt iss una smax flightLe recover since count agreed log quiet flight rewind
-    timeout rtoEst lastSend origin sinceFar flightCover resent fastGate (fun l => by
+    timeout rtoEst lastSend origin sinceFar timerStart holdStart flightCover resent fastGate (fun l => by
       rcases fields.resend_none with h0 | ⟨h0, -⟩ <;>
         exact absurd (h0.symm.trans l) (by nofun)) r1 iwCount ltCredit
 

@@ -114,7 +114,8 @@ theorem icmp_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : N
   case ts => exact ⟨id, fun state hstate => ⟨state, hstate, rfl, rfl, rfl, rfl⟩⟩
   case rxProc => simp
   case alive => simp
-  case rto => exact ⟨rtoAfter_snoc_icmp _ _ _ t err, fun y => lastSend_snoc_icmp _ _ _ t err y⟩
+  case rto => exact ⟨rtoAfter_snoc_icmp _ _ _ t err,
+      TcpLayerRtoWhole.wholeRto_same (rtoAfter_snoc_icmp _ _ _ t err) (by simp [Entry.isRtt]), fun y => lastSend_snoc_icmp _ _ _ t err y⟩
   case stall =>
     refine ⟨by rw [hproj], fun y hout => ⟨stalledSince_snoc_icmp _ _ t err y hout, ?_, ?_⟩⟩
     · exact rtoProbeSince_snoc_keep _ _ _ _ (fun _ _ h => by cases h) (fun _ _ _ h => by cases h)

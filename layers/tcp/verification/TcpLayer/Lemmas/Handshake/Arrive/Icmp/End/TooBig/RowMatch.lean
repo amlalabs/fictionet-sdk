@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Row.Edge.Offer
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.TooBig.ReductionTail
 import TcpLayer.Lemmas.Frame.DeviceMssSync
 import FictionetLayerTcp
@@ -418,7 +419,7 @@ theorem tooBig_cut_postMatch {mem : memory.Memory M Bf Rn Rw Ow}
         rfl
       simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf, stampRead]
       exact ⟨id, fun stamp read => ⟨stamp, read, rfl, rfl, rfl, rfl⟩⟩
-    · refine ⟨sndRead, ?_, ?_, ?_⟩
+    · refine ⟨sndRead, ?_, ?_, ?_, ?_⟩
       · rw [protocolRead]; exact TcpProtoSpec.Progress.ourFinSeq_quiet pathQuiet _
       · intro number
         rw [protocolRead]
@@ -439,6 +440,8 @@ theorem tooBig_cut_postMatch {mem : memory.Memory M Bf Rn Rw Ow}
               (sndStep incPath.agreed (sndState incPath.agreed incPath.proto)
                 (incPath.proto, pathEvent)).una then _ else _) = _
         simp only [unchanged, noAdvance, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+      · rw [protocolRead, agreementRead]
+        exact TcpLayerEdge.maxOfferedEdge_not_received (fun _ h => nomatch h)
     · exact allowanceRead
     · have resetRead : awaitingRstClose next.proto = awaitingRstClose incPath.proto := by
         rw [protocolRead]
@@ -507,8 +510,9 @@ theorem tooBig_cut_postMatch {mem : memory.Memory M Bf Rn Rw Ow}
         dsimp only [rtoStep, pathEvent]
         rw [same, Bool.and_assoc, Bool.and_not_self, Bool.and_false]
         simp only [Bool.false_eq_true, ↓reduceIte]
-      refine ⟨?_, fun y => ?_⟩
-      · rw [entriesSnoc]
+      have kept : rtoAfter tcpEndpointConfig.rto incPath.agreed (entries next.log) =
+          rtoAfter tcpEndpointConfig.rto incPath.agreed (entries incPath.log) := by
+        rw [entriesSnoc]
         have neutral (log : List (Entry Msg)) :
             rtoAfter tcpEndpointConfig.rto incPath.agreed (log ++ congestionTail current) =
               rtoAfter tcpEndpointConfig.rto incPath.agreed log := by
@@ -520,6 +524,10 @@ theorem tooBig_cut_postMatch {mem : memory.Memory M Bf Rn Rw Ow}
         rw [neutral, stepRto]
         exact TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral _ _ _ _ rfl
           (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)
+      refine ⟨kept, ?_, fun y => ?_⟩
+      · rw [entriesRead] at kept ⊢
+        exact TcpLayerRtoWhole.wholeRto_same kept fun entry member => by
+          rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩ <;> rfl
       · rw [entriesSnoc]
         have neutral (log : List (Entry Msg)) :
             lastSend tcpEndpointConfig.rto incPath.agreed (log ++ congestionTail current) y =

@@ -194,7 +194,7 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
              host_queue := queue
              witness := ⟨cs, reads, rows, notBefore, due⟩
              only_logged := hhost.symm ▸ hrel.only_logged
-             open_first := hhost.symm ▸ hrel.open_first },
+             opened := hhost.symm ▸ hrel.opened },
       reads, rows, notBefore, due, update⟩
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · refine hc.frame [.log, .clock, .rows] ?_ ?_
@@ -475,6 +475,10 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
           · subst j; subst r'; exact (hdue.text_kept i r inc ha0).of_frame id
           · exact hdue.text_kept j r' inc ha0
+        resend_kept := fun j r' inc ha => by
+          rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
+          · subst j; subst r'; exact (hdue.resend_kept i r inc ha0).of_frame id hnow
+          · exact (hdue.resend_kept j r' inc ha0).mono hnow
         fin_queued_progress := fun j r' inc ha hf => by
           have h0 : RowReadyOrDeferred r' ∨ r'.send.una.val < r'.send.max.val ∨
               TcpLayerTopInv.QueuedOutputTimer r' s.clock := by

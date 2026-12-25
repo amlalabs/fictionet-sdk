@@ -165,7 +165,8 @@ theorem sack_blocks_cap_total (row : conn.Conn B E) (has_text : Bool) :
     TcpEffect.sackBlocksCapValue_le4 row has_text⟩
 
 theorem fits_total (row : conn.Conn B E) (u mss : U64)
-    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max) :
+    (hwin : row.incarnation.send.una.val +
+      max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max) :
     ∃ v, output.Conn.fits iR iM eR eM row u mss = ok v := by
   obtain ⟨w, hw, hwv⟩ := TcpEffect.min64_exists row.incarnation.send.window row.incarnation.congestion.cwnd
   have hm_u64 := uscalar_u64_max
@@ -177,7 +178,8 @@ theorem fits_total (row : conn.Conn B E) (u mss : U64)
   exact ⟨v, (TcpEffect.fits_effect iR iM eR eM row u mss v).mpr (.mk hw hi hrm hi1 hv)⟩
 
 theorem sendable_unsent_total (row : conn.Conn B E) (u mss : U64)
-    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
+    (hwin : row.incarnation.send.una.val +
+      max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
     (hu2 : 2 * u.val ≤ U64.max) :
     ∃ v, output.Conn.sendable_unsent iR iM eR eM row u mss = ok v := by
   by_cases hfast : TcpEffect.sendableFastGuard row u = true
@@ -187,7 +189,13 @@ theorem sendable_unsent_total (row : conn.Conn B E) (u mss : U64)
   · have hnot_fast : TcpEffect.sendableFastGuard row u = false := Bool.eq_false_iff.mpr hfast
     have hm_u64 := uscalar_u64_max
     have hu64 := u64_max_val
-    obtain ⟨w, hw, hwv⟩ := TcpEffect.min64_exists row.incarnation.send.window row.incarnation.congestion.cwnd
+    have opens : (TcpEffect.sendOpen row).val ≤
+        max row.incarnation.send.window.val row.incarnation.send.taken.val := by
+      unfold TcpEffect.sendOpen
+      split
+      · exact Nat.le_max_right _ _
+      · exact Nat.le_max_left _ _
+    obtain ⟨w, hw, hwv⟩ := TcpEffect.min64_exists (TcpEffect.sendOpen row) row.incarnation.congestion.cwnd
     obtain ⟨i, hi, _⟩ := ok_of_spec (UScalar.add_spec (x := row.incarnation.send.una) (y := w) (by omega))
     obtain ⟨us, hus, _⟩ := sub0_exists i row.incarnation.send.next
     obtain ⟨bt, hbt, hbtv⟩ := TcpEffect.min64_exists u us
@@ -195,9 +203,11 @@ theorem sendable_unsent_total (row : conn.Conn B E) (u mss : U64)
       change 2 * bt.val ≤ UScalar.max .U64; omega
     obtain ⟨i1, hi1, _⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := bt) hmul_b)
     by_cases hallow : TcpEffect.sendableAllowGuard row u mss us bt i1 = true
-    · obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists bt mss
+    · obtain ⟨fits, hfits, _⟩ := TcpEffect.min64_exists bt mss
+      obtain ⟨left, hleft, _⟩ := sub0_exists row.incarnation.send.edge row.incarnation.send.next
+      obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists fits left
       exact ⟨v, (TcpEffect.sendable_unsent_effect iR iM eR eM row u mss v).mpr
-        (.allowed hnot_fast hw hi hus hbt hi1 hallow hv)⟩
+        (.allowed hnot_fast hw hi hus hbt hi1 hallow hfits hleft hv)⟩
     · exact ⟨0#u64, (TcpEffect.sendable_unsent_effect iR iM eR eM row u mss 0#u64).mpr
         (.held hnot_fast hw hi hus hbt hi1 (Bool.eq_false_iff.mpr hallow))⟩
 
@@ -220,7 +230,8 @@ theorem stamp_held_total (row : conn.Conn B E) (p : output.Plan) :
 
 theorem sendable_counted_total (row : conn.Conn B E) (u mss : U64)
     (hiss : row.incarnation.send.iss.val < U64.max)
-    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
+    (hwin : row.incarnation.send.una.val +
+      max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
     (hu2 : 2 * u.val ≤ U64.max) :
     ∃ v, output.Conn.sendable_counted iR iM eR eM row u mss = ok v := by
   obtain ⟨t, ht⟩ := sendable_unsent_total iR iM eR eM row u mss hwin hu2
@@ -246,7 +257,8 @@ theorem sendable_counted_total (row : conn.Conn B E) (u mss : U64)
 
 theorem sendable_pick_total (row : conn.Conn B E) (counted : Bool) (u mss : U64)
     (hiss : row.incarnation.send.iss.val < U64.max)
-    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
+    (hwin : row.incarnation.send.una.val +
+      max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
     (hu2 : 2 * u.val ≤ U64.max) :
     ∃ v, (if counted then output.Conn.sendable_counted iR iM eR eM row u mss
       else output.Conn.sendable_unsent iR iM eR eM row u mss) = ok v := by
@@ -255,7 +267,8 @@ theorem sendable_pick_total (row : conn.Conn B E) (counted : Bool) (u mss : U64)
   · exact sendable_unsent_total iR iM eR eM row u mss hwin hu2
 
 theorem plan_new_text_total (r0 : conn.Conn B E) (u text : U64)
-    (hwin : r0.incarnation.send.una.val + r0.incarnation.send.window.val ≤ U64.max)
+    (hwin : r0.incarnation.send.una.val +
+      max r0.incarnation.send.window.val r0.incarnation.send.taken.val ≤ U64.max)
     (hnext : 1 ≤ r0.incarnation.send.next.val) :
     ∃ p, output.Conn.plan_new_text iR iM eR eM r0 u text = ok p := by
   obtain ⟨fin, hfin⟩ := fin_goes_total iR iM eR eM r0 text u

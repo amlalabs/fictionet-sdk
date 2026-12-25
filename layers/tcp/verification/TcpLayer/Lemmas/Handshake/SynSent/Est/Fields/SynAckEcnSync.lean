@@ -352,7 +352,7 @@ theorem synAck_ts_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful 
     (hlas : UInt32.ofNat nxt.val = x.seg.header.seq + 1)
     (hxt : x.t = c.now.val)
     (hbytes : ∀ t, bytesSent inc.proto t = 0)
-    (htsb : c.send_cold.ts_bytes.val < 2147483648)
+    (htsb : c.send_cold.ts_bytes.val = 0)
     (htsat : c.send_cold.ts_bytes_at.val ≤ c.now.val)
     (hle : nxt.val ≤ row.recv.next.val)
     (hedge : row.recv.edge.val - nxt.val ≤ 1073741824) :
@@ -387,12 +387,13 @@ theorem synAck_ts_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful 
   have hsc : row.incarnation.send_cold = c.incarnation.send_cold := h.send_cold
   refine ⟨fun _ => (by simp [hts]), ?_, ?_, ?_, ?_, ?_, ?_⟩
   · show row.incarnation.send_cold.ts_bytes.val < 2147483648
-    rw [hsc]; exact htsb
+    rw [hsc, htsb]; decide
   · show row.incarnation.send_cold.ts_bytes_at.val ≤ row.now.val
     rw [hsc, h.now]; exact htsat
   · intro t
     simp [hb']
-  · simp [hb']
+  · show _ = row.incarnation.send_cold.ts_bytes.val
+    rw [hsc, htsb]; simp [hb']
   · intro t _
     simp [hb']
   · intro tc htc

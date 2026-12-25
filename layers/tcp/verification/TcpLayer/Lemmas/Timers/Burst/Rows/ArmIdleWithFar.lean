@@ -58,7 +58,8 @@ namespace TcpLayerTopTimersBurstRows
 
 /-! ## 3. Exact `arm_idle` / `user_timeout_deadline` model (`IdleDeadlineOk`) -/
 
-private theorem userTimeoutAt_val_eq_utDeadline {B E : Type} (row : conn.Conn B E) :
+/-- The user timeout, as the burst measure reads it. -/
+theorem userTimeoutAt_val_eq_utDeadline {B E : Type} (row : conn.Conn B E) :
     (TcpEffect.userTimeoutAt row).val = utDeadline row := by
   have hfu : U64.max = seq.FAR.val := by
     rw [seq.FAR_val]; simp [U64.max, UScalar.max, U64.numBits]

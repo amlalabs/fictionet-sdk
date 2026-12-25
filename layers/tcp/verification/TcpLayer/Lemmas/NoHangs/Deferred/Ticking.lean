@@ -6,7 +6,8 @@ import TcpLayer.Lemmas.NoHangs.Deferred.PlanRowColdOwes
 `tickingCount` (a level of `retryBurst`) counts of a row marked deferred its
 idle timer alone (`tickingCount_marked`), since only the user timeout ticks
 it, and of a row not marked and not CLOSED at least one more than that
-(`tickingCount_pos`). -/
+(`tickingCount_pos`), in SYN-RECEIVED with SND.NXT sent back at
+least two (`tickingCount_syn_received`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -28,9 +29,15 @@ theorem tickingCount_pos {B E : Type} (clk : U64) {r : conn.Conn B E} (unmarked 
   have u' : ¬ ((r.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) := fun hc => hc unmarked
   unfold tickingCount
   rw [ite_eq_right u']
-  cases hs : r.incarnation.state
-  all_goals first
-    | exact absurd hs live
-    | (simp only []; omega)
+  have := liveCount_pos (timerReached r.incarnation.timers.retransmit clk) 1 live
+  omega
+
+theorem tickingCount_syn_received {B E : Type} (clk : U64) {r : conn.Conn B E} (unmarked : coldBit r = 0)
+    (syn : r.incarnation.state = .SynReceived)
+    (back : r.incarnation.send.next.val ≤ r.incarnation.send.una.val) : 2 ≤ tickingCount clk r := by
+  have u' : ¬ ((r.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) := fun hc => hc unmarked
+  unfold tickingCount
+  rw [ite_eq_right u', liveCount_syn _ _ syn, ite_eq_right (Nat.not_lt.mpr back)]
+  omega
 
 end TcpLayerNoHangs

@@ -227,7 +227,7 @@ theorem Tcp.take_predicted_eq
                     if offered > row.incarnation.send.max_window
                     then ok offered
                     else ok row.incarnation.send.max_window
-                  let row1 ←
+                  let row2 ←
                     arrive.Conn.update_window_scaled
                       memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -257,7 +257,7 @@ theorem Tcp.take_predicted_eq
                           recv_buffer := r
                       } row.incarnation.recv.next row.incarnation.send.una offered
                   let (s2, b4) ←
-                    match row1.incarnation.agreed.stamps with
+                    match row2.incarnation.agreed.stamps with
                     | conn.Stamps.Off => ok (conn.Stamps.Off, false)
                     | conn.Stamps.On => ok (conn.Stamps.On, true)
                   let (i23, r1, rc) ←
@@ -265,68 +265,68 @@ theorem Tcp.take_predicted_eq
                     then
                       match stamps with
                       | none =>
-                        ok (row1.incarnation.ts_recent, row1.incarnation.recv,
-                          row1.incarnation.recv_cold)
+                        ok (row2.incarnation.ts_recent, row2.incarnation.recv,
+                          row2.incarnation.recv_cold)
                       | some p =>
                         do
                         let (value, _) := p
                         let (i24, rc1) ←
-                          if row1.incarnation.recv.next <=
-                            row1.incarnation.last_ack_sent
+                          if row2.incarnation.recv.next <=
+                            row2.incarnation.last_ack_sent
                           then
                             do
-                            let b5 ← seq.le32 row1.incarnation.ts_recent value
+                            let b5 ← seq.le32 row2.incarnation.ts_recent value
                             let (i25, i26) ←
                               if b5
-                              then ok (value, row1.now)
+                              then ok (value, row2.now)
                               else
                                 do
                                 let i27 ←
-                                  seq.sub0 row1.now
-                                    row1.incarnation.recv_cold.ts_recent_at
+                                  seq.sub0 row2.now
+                                    row2.incarnation.recv_cold.ts_recent_at
                                 let i28 ← arrive.TS_IDLE_LIMIT_MS
                                 if i27 > i28
-                                then ok (value, row1.now)
+                                then ok (value, row2.now)
                                 else
-                                  ok (row1.incarnation.ts_recent,
-                                    row1.incarnation.recv_cold.ts_recent_at)
+                                  ok (row2.incarnation.ts_recent,
+                                    row2.incarnation.recv_cold.ts_recent_at)
                             ok (i25,
-                              { row1.incarnation.recv_cold with ts_recent_at := i26
+                              { row2.incarnation.recv_cold with ts_recent_at := i26
                               })
                           else
-                            ok (row1.incarnation.ts_recent,
-                              row1.incarnation.recv_cold)
-                        ok (i24, row1.incarnation.recv, rc1)
+                            ok (row2.incarnation.ts_recent,
+                              row2.incarnation.recv_cold)
+                        ok (i24, row2.incarnation.recv, rc1)
                     else
-                      ok (row1.incarnation.ts_recent, row1.incarnation.recv,
-                        row1.incarnation.recv_cold)
-                  let i24 ← row1.recv_buffer.len + text
+                      ok (row2.incarnation.ts_recent, row2.incarnation.recv,
+                        row2.incarnation.recv_cold)
+                  let i24 ← row2.recv_buffer.len + text
                   let i25 ← r1.next + text64
-                  let row2 ←
+                  let row3 ←
                     arrive.Conn.text_taken
                       memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                       memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                       {
-                        row1
+                        row2
                           with
                           incarnation :=
                             {
-                              row1.incarnation
+                              row2.incarnation
                                 with
                                 ts_recent := i23,
                                 agreed :=
-                                  { row1.incarnation.agreed with stamps := s2 },
+                                  { row2.incarnation.agreed with stamps := s2 },
                                 recv := { r1 with next := i25 },
                                 recv_cold := rc
                             },
                           changed := true,
-                          recv_buffer := { row1.recv_buffer with len := i24 }
+                          recv_buffer := { row2.recv_buffer with len := i24 }
                       }
-                  if row2.incarnation.ack_owed
+                  if row3.incarnation.ack_owed
                   then
-                    let t := row_mut_back (some { row2 with owes := true })
+                    let t := row_mut_back (some { row3 with owes := true })
                     ok (some (Arrived.Row «at»), { self with rows := t })
                   else
                     let i26 ←
@@ -334,27 +334,27 @@ theorem Tcp.take_predicted_eq
                         memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row2
+                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row3
                     let (r2, b5) ←
-                      match row2.incarnation.resend with
+                      match row3.incarnation.resend with
                       | conn.Resend.No => ok (conn.Resend.No, true)
                       | conn.Resend.First => ok (conn.Resend.First, false)
                       | conn.Resend.Lost => ok (conn.Resend.Lost, false)
                     let (ka, b6) ←
-                      match row2.incarnation.keep_alive_owed with
+                      match row3.incarnation.keep_alive_owed with
                       | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
                       | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
                     if (((i26 > 0#u64) || (¬ b5)) || b6) ||
-                      (row2.incarnation.send.next = row2.incarnation.send.iss)
+                      (row3.incarnation.send.next = row3.incarnation.send.iss)
                     then
                       let t :=
                         row_mut_back (some
                           {
-                            row2
+                            row3
                               with
                               incarnation :=
                                 {
-                                  row2.incarnation
+                                  row3.incarnation
                                     with
                                     resend := r2, keep_alive_owed := ka
                                 },
@@ -365,11 +365,11 @@ theorem Tcp.take_predicted_eq
                       let t :=
                         row_mut_back (some
                           {
-                            row2
+                            row3
                               with
                               incarnation :=
                                 {
-                                  row2.incarnation
+                                  row3.incarnation
                                     with
                                     resend := r2, keep_alive_owed := ka
                                 }

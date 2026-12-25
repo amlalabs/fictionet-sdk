@@ -10,6 +10,7 @@ import Pool
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.AckOfSyn
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Acceptable
@@ -203,7 +204,7 @@ theorem arrive_ack_with_syn_observation_spec
       have := hir.1; omega
     obtain ⟨step, c', hacc, syn⟩ :=
       accept_ack_syn_observation_spec iR iM eR eM lwB lwE
-        { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
+        { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
     exact ⟨step, c', hrun.trans hacc, syn⟩
@@ -264,12 +265,12 @@ theorem arrive_ack_with_advancing_karn_spec
       have := hir.1; omega
     obtain ⟨step, c', hacc, -⟩ :=
       accept_ack_syn_observation_spec iR iM eR eM lwB lwE
-        { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
+        { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
     exact ⟨step, c', hrun.trans hacc,
       accept_ack_advancing_karn_spec iR iM eR eM lwB lwE
-        { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
+        { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize hacc advancing⟩
   · obtain ⟨step, c', hacc, -⟩ :=

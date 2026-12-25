@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -555,9 +556,9 @@ def DueOfferReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
       RowsInvPlus mem laws config key cookieKey deviceMtu ticked cs' ((l ++ clockEvents) ++ esTick) ∧
       NotBeforeInv deviceMtu mem laws ticked cs' ((l ++ clockEvents) ++ esTick) ∧
       DueInv deviceMtu mem laws ticked cs' ((l ++ clockEvents) ++ esTick) ∧
-      r.At eff.val esTick ∧
+      MadeAt r eff.val esTick ∧
       OnTime r (l ++ clockEvents) esTick eff.val eff.val ∧
-      r.At (r.clock l now) clockEvents ∧
+      MadeAt r (r.clock l now) clockEvents ∧
       OnTime r l clockEvents (r.clock l now) (r.clock l now)
 
 /-- Close `DueOfferReceiptPlus` from `TickDeferredReceiptPlus`. -/
@@ -568,11 +569,12 @@ theorem dueOfferPlus_of_plus_inputs
   obtain ⟨ticked, planned, planBack, hCall, hSlot, hMut, hFrame, hRecords, hAtClk, hOnClk⟩ :=
     offer_due_records_plus now rel reads rows notBefore due slot mutable hDue hDef
       (rows.2.records i row slot).orphan_deadline tickDeferred
-  obtain ⟨esTick, hRel, hAtTick, _, cs', hReads', hRows', hNb', hDue', _, hOnTick⟩ := hRecords
+  obtain ⟨esTick, hRel, hAtTick, hMade, cs', hReads', hRows', hNb', hDue', _, hOnTick⟩ := hRecords
   have hClock : ticked.clock = effNow s now := by
     simpa only using hFrame.clock
   exact ⟨ticked, planned, planBack, esTick, cs', hCall, hSlot, hMut, hClock,
-    hRel, hReads', hRows', hNb', hDue', hAtTick, hOnTick, hAtClk, hOnClk⟩
+    hRel, hReads', hRows', hNb', hDue', .of_at hAtTick hMade, hOnTick,
+    .of_clock hAtClk, hOnClk⟩
 
 end RowTickOfferAndPreparePlus
 

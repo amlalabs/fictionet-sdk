@@ -312,8 +312,7 @@ theorem handle_ece_rk {B E : Type}
   · rw [← ok_inj h]; exact RetKeep.refl _
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
+    · simp only [TcpEffect.hold_for_rto_eq, bind_ok, uncurry_apply_pair] at h
       obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
       have h1 : RetKeep x x1 := by
         split at hx1

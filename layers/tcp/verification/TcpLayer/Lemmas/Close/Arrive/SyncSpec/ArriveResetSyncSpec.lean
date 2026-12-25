@@ -419,21 +419,13 @@ theorem zwp_acked_before_syn_ack (c : conn.Conn B E)
   exact ⟨cm, (TcpEffect.zwp_acked_effect iR iM eR eM c _).mpr (.beforeSyn unacked hcm),
     hdef, hsound⟩
 
-/-- After the local SYN is acknowledged, a zero-window ACK restarts the stall clock. -/
+/-- After the local SYN is acknowledged, a zero-window ACK restarts the retry clock. -/
 theorem zwp_acked_spec (c : conn.Conn B E)
     (acked : c.send.iss.val < c.send.una.val) :
-    let c1 : conn.Conn B E := { c with
-      incarnation.probe_answered := if c.incarnation.retrans.probe_seen then conn.Answered.Yes else c.incarnation.probe_answered,
-      incarnation.outstanding_since := c.now,
-      incarnation.retrans := { c.incarnation.retrans with
-        una_since := c.now,
-        retry_since := c.now,
-        probe_since := seq.FAR,
-        retransmissions := 0#u8,
-        r1_advised := false } }
-    ∃ cm : U8, alive.Conn.zwp_acked iR iM eR eM c = ok { c1 with incarnation.cold_mask := cm } ∧
+    ∃ cm : U8,
+      alive.Conn.zwp_acked iR iM eR eM c = ok { TcpEffect.zwpAckedAfterSyn c with incarnation.cold_mask := cm } ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      ColdMaskSound { c1 with incarnation.cold_mask := cm } := by
+      ColdMaskSound { TcpEffect.zwpAckedAfterSyn c with incarnation.cold_mask := cm } := by
   obtain ⟨cm, hcm, hdef, hsound⟩ :=
     refresh_cold_mask_spec iR iM eR eM (TcpEffect.zwpAckedAfterSyn c)
   exact ⟨cm, (TcpEffect.zwp_acked_effect iR iM eR eM c _).mpr (.afterSyn acked hcm),

@@ -49,9 +49,11 @@ import TcpLayer.Lemmas.Row.Recovery.Round
 import TcpLayer.Lemmas.Row.Recovery.RtoSyncReceived
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Row.Sack.First
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.Begun
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.Row.DeferredRowWithReads
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.LowerDeferred
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.SameFields
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.Steps
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
@@ -59,6 +61,7 @@ import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Chosen
+import TcpLayer.Lemmas.Timers.DeferRow
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.Reset.DeferredRowFirstReceipt
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
@@ -122,12 +125,12 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     (planFlags : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row s.built.plan)
     (planSpan : TcpLayerSegmentFin.PlanTextSpan row s.built.plan) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    ∃ s'' es, (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es) h ∧
-      r.At (r.clock l now) es ∧
-      OnTime r l es (r.clock l now) (r.clock l now) ∧
-      CallsEv.deferred (effNow s now).val (slotRecordId at_ row) ∈ es := by
-  intro r
+    let steps := deferredRowSteps at_ row s.built.plan (effNow s now)
+    ∃ s'', (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ steps) h ∧
+      r.At (r.clock l now) steps ∧
+      OnTime r l steps (r.clock l now) (r.clock l now) := by
+  intro r steps
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hnb, hdue⟩ := H.witness
   obtain ⟨s'', armed, hdef_eq, arm, written, hcnt'', hother'', hs''_clk,
     hRel_mid, hR_mid, hRows_mid, hnb_mid, hdue_mid, hAt_cb, hOn_cb⟩ :=
@@ -198,7 +201,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have harm_unch : armed = row ∨
         ∃ dl wk rt, armed = { row with
           incarnation.retrans := rt,
-          incarnation.timers := { row.incarnation.timers with retransmit := dl, wake := wk } } ∧
+          incarnation.timers := { row.incarnation.timers with
+            persist := TcpEffect.armDeferredPersist row tick, retransmit := dl, wake := wk } } ∧
           rt.probe_seen = row.retrans.probe_seen ∧ rt.probe_at = row.retrans.probe_at := by
       rcases armCases with hsame | ⟨_, _, dl, wk, hshape, _, _⟩
       · exact Or.inl hsame
@@ -364,10 +368,11 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       rw [toHostLog_append]
       exact OnlyLogged.append hRel_mid.only_logged
         (by rw [sameEvent]; exact OnlyLogged.entry rfl)
-    have hOpen_after : OpenFirstLog (toHostLog (mid ++ [event])) := by
-      rw [toHostLog_append]
-      exact OpenFirstLog.append hRel_mid.open_first
-        (by rw [sameEvent]; exact NoActiveOpen.conn (fun _ _ _ _ heq => by dsimp only [entry] at heq; cases heq))
+    have hOpen_after : OpenedLog (toHostLog (mid ++ [event])) := by
+      refine hRel_mid.opened.record (going := True) (nm := nm) (xs := [⟨some inc.pair, none, .entry entry⟩])
+        (by rw [sameEvent]; rfl) (fun x member => by rw [List.mem_singleton.mp member]; rfl) ⟨rfl, fun _ => trivial⟩
+        fun _ => begun_of_matched hR_mid (hRows_mid.listen_start_clean _ hm_mid.in_names) hRel_mid.opened lastInc
+          hm_mid.in_names hm_mid hmarked_four
     have heo_none : earliestOutstanding inc.agreed inc.proto = none := by
       have h0 := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hm0 four issUna
         (by rw [unaMax]) (by rw [unaMax]; simp)
@@ -409,8 +414,13 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
     have m_tack : marked.timers.ack = row.timers.ack := by
       rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
-    have m_per : marked.timers.persist = row.timers.persist := by
-      rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
+    have m_per : marked.timers.persist = row.timers.persist ∨ marked.timers.persist = seq.FAR := by
+      rw [show marked.timers.persist = armed.timers.persist from
+        congrArg (·.persist) (TcpEffect.waitTimers_deferred hFh_armed)]
+      rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩
+      · exact .inl rfl
+      · rw [ha]
+        exact TcpLayerTopTimersChosen.armDeferredPersist_or row tick
     have m_ps : marked.retrans.probe_seen = row.retrans.probe_seen := by
       rcases harm_unch with rfl | ⟨_, _, _, ha, hps, -⟩
       · rfl
@@ -544,7 +554,55 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
             have htick : tick.val = seq.FAR.val := by rw [← hsv, hs]
             rw [hdv, htick]
             omega)
-        (congrArg (·.timer_resent_end) m_sc)
+        (fun _ => by
+          rcases armCases with hsame | ⟨_, disarmed, dl, _, hshape, hdl, _⟩
+          · exfalso
+            have hfh0 : marked.retrans.first_handoff = row.retrans.first_handoff := by
+              dsimp only [marked, deferRow]; rw [hsame]
+            rw [m_fh, freshHo] at hfh0
+            cases hfh0
+          · have set_ : marked.timers.retransmit = dl := by
+              dsimp only [marked, deferRow]; rw [hshape]
+            refine .put_off (row := row) (inc := inc) rfl htr' (by
+                refine ⟨by rw [hmarked_send], ?_⟩
+                unfold earliestRtoPosition
+                rw [show earliestOutstanding inc.agreed (proj (entries inc.log)) = none from heo_none, fresh]
+                rfl) rfl ?_ (fun held => ?_) (fun free => ?_) (by
+                change armed.incarnation.retrans.retry_since.val ≤ tick.val; rw [hSince])
+            · rw [m_rtt, show inc2.agreed = inc.agreed from rfl, htr', TcpLayerRtoWhole.wholeRto_same
+                (TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral tcpEndpointConfig.rto inc.agreed
+                  (entries inc.log) _ rfl (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h))
+                (by simp [Entry.isRtt])]
+              exact (hm0.rto_sync four).2.2
+            · rw [held] at hdl
+              rw [set_.trans (UScalar.eq_of_val_eq hdl)]
+              exact hRec0.1.hold_start.idle ⟨four, notTw⟩ held unaMax _
+            · rw [free] at hdl
+              rw [set_, hdl, m_rtt]
+              exact Nat.min_le_left _ _)
+        (fun old => by
+          rcases armCases with hsame | ⟨_, disarmed, dl, _, hshape, hdl, _⟩
+          · exfalso
+            have hfh0 : marked.retrans.first_handoff = row.retrans.first_handoff := by
+              dsimp only [marked, deferRow]; rw [hsame]
+            rw [m_fh, freshHo] at hfh0
+            cases hfh0
+          have set_ : marked.timers.retransmit = dl := by
+            dsimp only [marked, deferRow]; rw [hshape]
+          have timed (f : TcpLayerTopRowRecovery.Timed marked) : TcpLayerTopRowRecovery.Timed row :=
+            ⟨hmarked_state ▸ f.1, fun t => f.2 (hmarked_state.trans t)⟩
+          cases on : row.ecn.timer_hold
+          · refine old.release rfl htr' (by simp) timed (by rw [m_ecn]; exact on) fun _ =>
+              ⟨_, by rw [htr']; exact List.mem_append_right _ List.mem_cons_self, ?_⟩
+            rw [on] at hdl
+            rw [set_, hdl, m_rtt]
+            exact Nat.min_le_left _ _
+          · rw [on] at hdl
+            exact old.of_append rfl htr' (·.quiet (by simp)) (by simp [Entry.ecnHoldExpiry?])
+              (by simp [List.takeWhile, Entry.isReaction]) timed ⟨by rw [m_ecn], by rw [m_ecn]⟩
+              (fun _ => ⟨unaMax, set_.trans (UScalar.eq_of_val_eq hdl)⟩)
+              fun free => nomatch free.symm.trans on)
+        (congrArg (·.timer_resent) m_sc)
         (fun o => TcpLayerTopRowRecovery.FastGate.snoc_same o (fun hf => hmarked_state ▸ hf)
           (by rw [hmarked_state]) (by rw [hmarked_send]) (by rw [hmarked_send]) (by rw [m_cong])
           (by rw [m_cong]) (by rw [m_cong]) (by rw [m_ag]) m_res (by rw [m_sc]) (by rw [m_sc])
@@ -571,7 +629,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           parts_by [hmarked_state, m_ka, m_pu, m_ag, hmarked_send, m_now, m_tack, m_recv, m_rc,
             m_sc, m_open, m_cong, m_pa, hmarked_reopen, m_ack_owed, m_la, m_buf, m_rtt,
             TcpLayerUser.connSynTimestampOffer, m_ot, hmarked_pa, m_early])
-        [.firstHandoff] (by xparts_by [m_chal, m_ps, m_isn, m_sc, m_ecn, m_per, m_res])
+        [.firstHandoff, .persist] (by xparts_by [m_chal, m_ps, m_isn, m_sc, m_ecn, m_res])
         (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by
           rcases List.mem_cons.mp ho with rfl | ho
@@ -580,6 +638,10 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
       reads_rest
       case tw_no_handoff => exact fun htw => (notTw (hmarked_state ▸ htw)).elim
+      case syn_timers_quiet =>
+        intro half
+        have quiet := hRec0.2.1.syn_timers_quiet (hmarked_state ▸ half)
+        exact ⟨m_tack.trans quiet.1, m_per.elim (·.trans quiet.2.1) id, m_pu.trans quiet.2.2⟩
       case syn_sent =>
         intro hss
         have sf0 := hRec0.2.1.syn_sent (hmarked_state ▸ hss)
@@ -589,7 +651,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
             urgent_clear := by rw [m_rc]; exact sf0.urgent_clear
             no_kept_fin := by rw [m_recv, m_rc]; exact sf0.no_kept_fin
             no_owed := by rw [show inc2.agreed = inc.agreed from rfl, hproto']; exact sf0.no_owed
-            ts_bytes_small := by rw [m_sc]; exact sf0.ts_bytes_small
+            ts_bytes_zero := by rw [m_sc]; exact sf0.ts_bytes_zero
             ts_bytes_at_le := by rw [m_sc, m_now]; exact sf0.ts_bytes_at_le
             prev_loss_zero := by rw [m_sc]; exact sf0.prev_loss_zero
             ece_clear := by rw [m_ecn]; exact sf0.ece_clear
@@ -718,10 +780,18 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       exact ⟨hKept_mid_ev, hClk_after, hQ_after,
         ⟨cs', hR_mid_ev, ⟨hRows_after, hRec_after⟩, hnb_after, hdue_after⟩,
         hLogged_after, hOpen_after⟩
-    refine ⟨s'', [callback, event], hdef_eq, hPlus_after, hAt_ev, (fun hrec => ?_), by simp [callback, tick, nm]⟩
+    have named : steps = [callback, event] := by
+      simp only [steps, deferredRowSteps, canArm, ↓reduceIte]
+      rfl
+    rw [named]
+    refine ⟨s'', hdef_eq, hPlus_after, hAt_ev, fun hrec => ?_⟩
     simpa only [mid, List.append_assoc, List.cons_append, List.nil_append] using hOn_ev (hOn_cb hrec)
   · -- Case 2: `canArmDeferredFirst = false` -> `armed = row`, `marked = deferRow row`, `cs` unchanged!
     have canArmF : canArmDeferredFirst row s.built.plan = false := Bool.eq_false_iff.mpr canArm
+    have synPersist (half : row.state = .SynSent ∨ row.state = .SynReceived) (far : row.timers.persist = seq.FAR) :
+        (deferRow armed).timers.persist = seq.FAR := by
+      have four : HasFourTuple row.state := by rcases half with syn | syn <;> rw [syn] <;> trivial
+      exact TcpLayerTopTimersChosen.deferRow_syn arm ((hRows.syn_una_iss_sync at_ row hslot four).1 half) far
     have harm_spec := arm
     rw [TcpLayerTopTimersChosen.arm_deferred_first_spec, canArmF] at harm_spec
     simp only [Bool.false_eq_true, ↓reduceIte] at harm_spec
@@ -733,6 +803,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       exact hold_lr.of_kept (fun _ _ hr0 =>
         rowRecords_of_same_fields
           (hiw := TcpLayerTopTimersChosen.deferRow_iw _)
+          (hsynTimers := fun quiet half =>
+            ⟨(quiet half).1, synPersist half (quiet half).2.1, (quiet half).2.2⟩)
           (hlim := fun h h0 => h ((TcpLayerTopTimersChosen.deferRow_lim _).symm.trans h0))
           hr0 rfl (Nat.le_refl _) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
           rfl rfl rfl rfl rfl rfl rfl
@@ -741,29 +813,33 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
           rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
           (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
-    exact ⟨s'', [callback], hdef_eq,
+    have named : steps = [callback] := by
+      simp only [steps, deferredRowSteps, canArmF, Bool.false_eq_true, ↓reduceIte]
+      rfl
+    rw [named]
+    exact ⟨s'', hdef_eq,
       ⟨hRel_mid.kept, hRel_mid.clock_inv, hRel_mid.host_queue,
         ⟨cs, hR_mid, ⟨hRows_mid, hRec''⟩, hnb_mid, hdue_mid⟩,
-        hRel_mid.only_logged, hRel_mid.open_first⟩,
-      hAt_cb, hOn_cb, by simp [callback, tick, nm]⟩
+        hRel_mid.only_logged, hRel_mid.opened⟩,
+      hAt_cb, hOn_cb⟩
 
-/-- **100% Unconditional** `timerRowDeferred_plus`: upgrades `timerRowDeferred_live` to `TcpTopInvPlus`
-with zero residual hypotheses. -/
+/-- The row's segment that `prepare` chose is put off. The proof that `prepare` kept the invariant
+(`H'`) supplies the facts on the plan; the log and the history that grow may be others (`ready`). -/
 theorem timerRowDeferred_plus
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow} {l es after : List (CallsEv Msg)} {h crossed : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
-    (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) :
-    let m := tcpTakes mem
+    (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h)
+    (ready : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' after crossed) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    ∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es') h ∧
-      r.At (r.clock (l ++ es) now) es' ∧
-      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
-  intro m r
+    ∃ s'', (tcpTakes mem).LayerInst.deferred s' now = ok s'' ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (after ++ deferredSteps mem s' now) crossed ∧
+      r.At (r.clock after now) (deferredSteps mem s' now) ∧
+      OnTime r after (deferredSteps mem s' now) (r.clock after now) (r.clock after now) := by
+  intro r
   obtain ⟨hdef_at, row, hslot, hlive, hclk_le, hseat, -⟩ :=
     TcpLayerTopTimersRowDeferred.prepare_row_deferred_facts H.toRel prep selected
   -- The stored plan is the planner's for this row, as at emit (`prepare_row_origin_spec`).
@@ -777,10 +853,10 @@ theorem timerRowDeferred_plus
     exact Option.some.inj (ok_inj (h1.symm.trans h2))
   rw [hrow] at hspan1
   obtain ⟨heffc, htw⟩ := TcpLayerTopTimersRowTwLive.prepare_row_tw_live H.toRel prep selected
-  obtain ⟨next, trace, run, related, atTime, onTime, _⟩ :=
-    deferred_row_plus now at_ row H' selected hslot hlive hclk_le hdef_at
-      (by rw [heffc]; exact htw row hslot) hseat planFlags hspan1
-  exact ⟨next, trace, run, related, atTime, onTime⟩
+  have ⟨_, _, _, read⟩ := hslot
+  rw [deferredSteps_row selected read]
+  exact deferred_row_plus now at_ row ready selected hslot hlive hclk_le hdef_at
+    (by rw [heffc]; exact htw row hslot) hseat planFlags hspan1
 
 end RowDeferredPlus
 

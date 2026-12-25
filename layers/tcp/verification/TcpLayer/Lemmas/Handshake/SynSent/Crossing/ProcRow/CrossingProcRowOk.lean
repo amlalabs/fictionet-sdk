@@ -391,7 +391,8 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
             v noAck noRst synSet room positive o_rs14 hst after harr).1, hA_iss, hA_una, hA_max, n_sbuf]
           exact (hRows.slot_wf at_ row hslot).flight,
         (hRows.slot_wf at_ row hslot).initial_none.of_frame hA_iss (crossing_native_flight _ _ _ _ row clock mss ws sack seg bytes row.agreed.receive_shift
-          v noAck noRst synSet room positive o_rs14 hst after harr).2 (by rw [hA_max])⟩
+          v noAck noRst synSet room positive o_rs14 hst after harr).2 (by rw [hA_max]),
+        fun h => by rw [hA_st] at h; cases h⟩
       have hus : after.retrans.una_since.val = row.retrans.una_since.val := by rw [n_retrans]
       have hosv : after.outstanding_since.val = row.outstanding_since.val := by rw [n_os]
       have hfrA : finRoom after.send.fin = finRoom row.send.fin := by rw [hA_fin]
@@ -412,7 +413,8 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     rto_floor := fun hne => by
       rw [hA_tr] at hne ⊢
       obtain ⟨t, h1, h2⟩ := hNB.rto_floor at_ row inc hact hne
-      exact ⟨t, by omega, by rw [n_rtt]; exact h2⟩
+      exact ⟨t, by omega, (min_le_min_right _ (Nat.add_le_add_left (rtoFloorOf_mono
+          (fun held => absurd (hholdRow.symm.trans held) Bool.noConfusion) (by rw [n_rtt])) _)).trans h2⟩
     persist_floor := fun hne => by
       rw [hA_tp] at hne ⊢
       obtain ⟨t, h1, h2⟩ := hNB.persist_floor at_ row inc hact hne
@@ -443,6 +445,7 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
     fin_queued_ready := fun _ _ _ _ => .inl (Or.inl hA_owes)
     text_kept := .of_ready (Or.inl hA_owes)
+    resend_kept := .of_ready (Or.inl hA_owes)
     unsent_progress := fun _ _ _ _ => Or.inl (Or.inl hA_owes)
     pending_reset_tracked := fun _ => hA_owes
     pending_report_pullable := fun h => absurd hmatchA.no_pending_obl h
@@ -454,7 +457,7 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         have h1 := (hRows.reopen_saved_sync at_ row inc hact h).1
         rw [hst] at h1
         cases h1
-    ecn_hold_clock := fun _ _ h _ => by rw [hhold] at h; cases h
+    ecn_hold_clock := fun _ _ h => by rw [hhold] at h; cases h
     fresh_isn := FreshIsnClock.of_sent fun h => by
       have hv := congrArg UScalar.val h
       rw [f_max, f_iss] at hv

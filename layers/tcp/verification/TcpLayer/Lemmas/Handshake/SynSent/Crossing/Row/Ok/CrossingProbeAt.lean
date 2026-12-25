@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.OurSynsWs
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -115,7 +116,7 @@ timestamp offer it reads), the send window and SND.NXT, the receive sequence
 numbers and TS.Recent, the owed ACK, the congestion state, the Karn marker,
 and what `heard` refreshes. -/
 def crossingChanged : List Part :=
-  [.state, .agreed, .crossing, .sendNext, .sendWindow, .sendWl, .sendMaxWindow,
+  [.state, .agreed, .crossing, .sendNext, .sendWindow, .sendTaken, .sendEdge, .sendWl, .sendMaxWindow,
     .recvNext, .recvEdge, .recvIrs, .recvUrgent, .recvColdUrgent, .recvColdTs,
     .tsRecent, .lastAckSent, .ackOwed, .congestion, .repair, .karn, .lastHeard, .probesUnanswered,
     .keepAliveOwed, .keepAliveFrom, .recvColdLast]
@@ -138,7 +139,7 @@ theorem crossingNeeds_eq :
       [.no_owed_rst, .no_pending_obl, .phase_eq, .syn_recv_passive, .syn_recv_reopened,
         .syn_recv_reopen_log, .syn_recv_not_resumed, .syn_recv_listen_carried, .agreed_scaling_sync, .agreed_sack_sync,
         .repair_sack_sync, .live_sync,
-        .snd_sync, .unsent_syn_no_syns, .rcv_sync, .rx_ack_window_sync, .rx_urgent_sync,
+        .snd_sync, .edge_sync, .unsent_syn_no_syns, .rcv_sync, .rx_ack_window_sync, .rx_urgent_sync,
         .agreed_sync, .ts_sync, .cong_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .device_mss_sync, .smss_le_send_mss,
         .syn_ack_peer_sync, .ecn_setup_syn_ack, .alive_sync, .ack_allowance_sync,
         .ack_owed_read, .ack_timer_unacked, .retrans_sync, .probe_at_sync, .rto_sync, .retrans_timer_ge_lastSend,
@@ -280,7 +281,7 @@ theorem crossing_resent_end {B E : Type}
     (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14) (after : conn.Conn B E)
     (harr : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack_perm
       seg bytes shift = ok (.None, after)) :
-    after.send_cold.timer_resent_end = row.send_cold.timer_resent_end := by
+    after.send_cold.timer_resent = row.send_cold.timer_resent := by
   obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, -, harr'⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
@@ -569,15 +570,8 @@ theorem crossing_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg
       rcases hen with h1 | h1 <;> cases h1
   · -- our_syns_ws
     simp only [Fld.holds] at h ⊢
-    rw [crossingInc_proto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx]
-    intro hc
-    refine h ?_
-    simp only [crossingSyns, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx,
-      TcpLayerTopHandshakePreEstRxTrace.rxs_snoc_rx, List.any_append, Bool.and_eq_false_iff,
-      Bool.or_eq_false_iff] at hc ⊢
-    rcases hc with hc | ⟨hc, -⟩
-    · exact Or.inl hc
-    · exact Or.inr hc
+    rw [crossingInc_proto]
+    exact h.append (TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx _ _)
   · -- settings_sync
     simpa only [Fld.holds, crossingInc_entries, nagleOn, cubicOn, r2Now, userTimeoutNow,
       keepAliveNow, reportsOn, diffservNow, ttlNow, settingsNow, Settings.read, hlc,

@@ -101,7 +101,7 @@ theorem wake_quiet {mem : memory.Memory M Bf Rn Rw Ow}
       · right
         have free : ¬ isDefRow ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row := fun d => bit d.2
         exact ⟨not_not.mp bit, fun p plan owes => by_contra fun some_ =>
-          hnohot ⟨i, row, p, Nat.zero_le _, hi, hr, free, plan, owes, .inr some_⟩,
+          hnohot ⟨i, row, Nat.zero_le _, hi, hr, .inl ⟨free, p, plan, owes, .inr some_⟩⟩,
           hnd.2 i row (Nat.zero_le _) hi hr free⟩
     · -- Non-deferred path: `Tcp.earliest_loop`
       have hdef_f : (s.deferred_mask != 0#u8) = false := Bool.eq_false_iff.mpr hdef

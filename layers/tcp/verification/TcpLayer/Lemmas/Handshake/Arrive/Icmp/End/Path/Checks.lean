@@ -257,7 +257,7 @@ theorem path_reduction_keeps_lifecycle (error : IcmpError Msg)
         ⟨none, none, .entry (.wire (.pathMtuReduced time limit))⟩] ++
         (current.toList.map (Entry.congestion time)).map (fun entry => ⟨none, none, .entry entry⟩)
     let log := tags.map (HostEv.conn recordId)
-    OnlyLogged log ∧ NoActiveOpen log := by
+    OnlyLogged log ∧ NoOpenOrTimer log := by
   intro tags log
   constructor
   · apply OnlyLogged.taggedList
@@ -265,7 +265,7 @@ theorem path_reduction_keeps_lifecycle (error : IcmpError Msg)
     cases current <;> simp [tags] at member
     · rcases member with rfl | rfl <;> cases same <;> rfl
     · rcases member with rfl | rfl | rfl <;> cases same <;> rfl
-  · apply NoActiveOpen.taggedList
+  · refine NoOpenOrTimer.taggedList ?_ (by cases current <;> rfl)
     intro tag member t address bound peer impossible
     cases current <;> simp [tags] at member
     · rcases member with rfl | rfl <;> cases impossible
@@ -516,6 +516,7 @@ theorem path_reduction_due_checks
       fin_queued_progress := fun _ queued => ?_
       fin_queued_ready := fun _ queued matched hasData free => ?_
       text_kept := fun _ => ?_
+      resend_kept := fun _ => ?_
       unsent_progress := fun _ four notSyn hasData matched => ?_
       pending_reset_tracked := fun pending => ?_ }
   · rw [repliesRead] at pending
@@ -591,6 +592,9 @@ theorem path_reduction_due_checks
     · exact .of_ready (Or.inl (by rw [rowShape]; exact lowered less))
     · subst rowShape
       exact before.of_frame readyAfter (mss := Nat.le_of_not_lt less)
+  · have before := pathDue.resend_kept at_ row incPath oldActive
+    subst rowShape
+    exact before.of_frame readyAfter step.clk_le
   · rw [rowShape] at four notSyn hasData matched
     rcases pathDue.unsent_progress at_ row incPath oldActive four notSyn hasData matched with
       ready | timer | saturated

@@ -92,6 +92,12 @@ theorem tailEcnCe_cwr (c : conn.Conn B E) (sg : arrive.Seg) (ce : Bool) :
     by_cases h2 : (ecnB c.agreed.ecn && (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr) = true <;>
     simp [h1, h2]
 
+/-- The receive tail leaves the end of the hold alone. -/
+theorem tailEcnCe_hold_end (c : conn.Conn B E) (sg : arrive.Seg) (ce : Bool) :
+    (tailEcnCe c sg ce).hold_end = c.ecn.hold_end := by
+  unfold tailEcnCe tailEcn
+  split <;> split <;> rfl
+
 /-- The ECN state and retransmission timer after the ACK check's `handle_ece`
 step (RFC 3168 section 6.1.2), on the row `s1` that `same_ack_ecn_walk` reads
 after the SACK step: it keeps the old row's ECN state, timers, congestion

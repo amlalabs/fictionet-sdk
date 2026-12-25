@@ -145,10 +145,9 @@ theorem hold_burst_eq {B E : Type}
     obtain ⟨probe, mask, state, far, timeWait, idle, retransmit, ack, reset, progress, mss, flight, send, buffer⟩ :=
       hr1_eq
     obtain ⟨holdTimeWait, holdIdle, holdRetransmit, holdAck⟩ := ht_fields
-    refine ⟨probe, ?_, reset, progress, mss, flight, send, buffer⟩
-    unfold tickingCount
-    simp only [mask, state, far, holdTimeWait, holdIdle, holdRetransmit, holdAck,
-      timeWait, idle, retransmit, ack]
+    exact ⟨probe, tickingCount_congr clk mask state far (holdTimeWait.trans timeWait) (holdIdle.trans idle)
+      (holdRetransmit.trans retransmit) (holdAck.trans ack) (congrArg conn.Sending.una send)
+      (congrArg conn.Sending.next send), reset, progress, mss, flight, send, buffer⟩
 
 /-- Denial cleanup can clear persist and settle wake. The other timers are kept. -/
 theorem denied_persist_timers (before after : conn.Timers) (reached : Bool)

@@ -199,7 +199,7 @@ end
 field of `RowMatchesInc`, or (the ECN flags) grouped there in `Part.ecnState`. -/
 inductive XPart where
   | firstHandoff | challenge | probeSeen | isn | activeTsOffer | eceOwed | ecnHold | reducedUntil
-  | persist | resend | timerResentEnd | probeAt | limitedCredit | firstSynAck
+  | persist | resend | timerResent | probeAt | limitedCredit | firstSynAck
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `p` of `row`. -/
@@ -214,7 +214,8 @@ def XPart.Same {Bf Rn : Type} : XPart → conn.Conn Bf Rn → conn.Conn Bf Rn �
   | .reducedUntil, r, r' => r'.ecn.reduced_until = r.ecn.reduced_until
   | .persist, r, r' => r'.timers.persist = r.timers.persist
   | .resend, r, r' => r'.incarnation.resend = r.incarnation.resend
-  | .timerResentEnd, r, r' => r'.send_cold.timer_resent_end = r.send_cold.timer_resent_end
+  | .timerResent, r, r' =>
+    r'.send_cold.rxt = r.send_cold.rxt ∧ r'.send_cold.timer_resent = r.send_cold.timer_resent
   | .probeAt, r, r' => r'.retrans.probe_at = r.retrans.probe_at
   | .limitedCredit, r, r' => r'.send_cold.limited_credit = r.send_cold.limited_credit
   | .firstSynAck, r, r' => r'.send_cold.first_syn_ack = r.send_cold.first_syn_ack
@@ -224,7 +225,7 @@ def XAgree {Bf Rn : Type} (ps : List XPart) (row row' : conn.Conn Bf Rn) : Prop 
   ∀ p ∈ ps, p.Same row row'
 
 theorem XPart.same_refl {Bf Rn : Type} (p : XPart) (row : conn.Conn Bf Rn) : p.Same row row := by
-  cases p <;> exact rfl
+  cases p <;> first | exact rfl | exact ⟨rfl, rfl⟩
 
 /-- The `Part`s clause `c` reads. -/
 def Clause.rowReads : Clause → List Part
@@ -272,7 +273,7 @@ def Clause.rowReads : Clause → List Part
   | .fast_recover_lt_ru => [.state, .agreed, .congestion]
   | .syn_recv_unheld => [.state]
   | .syn_timers_quiet => [.state, .timersAck, .probesUnanswered]
-  | .timer_resend_cursor => [.state, .congestion, .sendUna, .sendNext, .sendMax]
+  | .timer_resend_cursor => [.state, .congestion, .sendUna, .sendIss, .sendNext, .sendMax]
   | .cwnd_floor => [.state, .congestion, .sendUna, .sendIss]
   | .first_syn_ack => [.state, .sendUna, .sendIss, .sendMax]
   | .closing_tw_early => [.state, .recvEarly]
@@ -291,7 +292,7 @@ def Clause.xReads : Clause → List XPart
   | .rto_armed => [.ecnHold]
   | .iss_guard => [.ecnHold, .reducedUntil]
   | .fast_recover_lt_ru => [.reducedUntil]
-  | .timer_resend_cursor => [.resend, .timerResentEnd]
+  | .timer_resend_cursor => [.resend, .timerResent]
   | .cwnd_floor => [.probeAt]
   | .first_syn_ack | .synack_ack => [.firstSynAck]
   | _ => []
@@ -455,6 +456,7 @@ macro "parts_same" : tactic =>
     | exact ⟨rfl, rfl⟩
     | exact ⟨rfl, rfl, rfl⟩
     | exact ⟨rfl, rfl, rfl, rfl⟩
+    | exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | exact Nat.le_refl _
     | assumption))
@@ -465,6 +467,7 @@ macro "xparts_same" : tactic =>
   `(tactic| (intro p hp; cases p <;> first
     | exact False.elim (hp (by decide))
     | exact rfl
+    | exact ⟨rfl, rfl⟩
     | assumption))
 
 /-- `∀ p, p ∉ changed → p.Same row row'` from a hypothesis stating it, or from
@@ -486,8 +489,9 @@ macro_rules
     `(tactic| (intro p hp; cases p <;> first
       | exact False.elim (hp (by decide))
       | assumption
-      | (simp only [TcpLayerTopRowReads.XPart.Same, $hs,*]; done)
-      | exact rfl))
+      | (simp only [TcpLayerTopRowReads.XPart.Same, and_self, $hs,*]; done)
+      | exact rfl
+      | exact ⟨rfl, rfl⟩))
 
 #print axioms TcpLayerTopRowReads.rowReads_iff
 #print axioms TcpLayerTopRowReads.Clause.off_holds

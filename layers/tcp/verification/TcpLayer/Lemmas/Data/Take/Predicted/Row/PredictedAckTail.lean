@@ -283,7 +283,7 @@ theorem predicted_data_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
   -- the general path's run, step by step
   have hc1st : c1.state = .Established := by rw [hc1]; exact hst
   have hc1recv : c1.recv = row.recv := by rw [hc1]
-  obtain ⟨hr, mw, y, i15, sl, taken, buf, nxt, c2, ⟨off, hoff, hmw⟩, hy, hi15, hsl, hwr, hnxt, htt,
+  obtain ⟨hr, mw, y, i15, sl, taken, buf, nxt, c2, ⟨off, hoff, hmw⟩, windowed, hi15, hsl, hwr, hnxt, htt,
       hL1, hL2⟩ :=
     arrive_open_pred_data_spec _ _ _ _ c1 X rep seg bytes seg.seq seg.ack w rm
       hc1st (by rw [hc1]; exact hfin) (by rw [hc1]; exact hid) (by rw [hc1]; exact hka)
@@ -295,7 +295,7 @@ theorem predicted_data_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
       (by rw [room_congr _ _ _ _ c1 row (by rw [hc1])]; exact hrm)
       (by rw [hseg_t, ← htext64]; exact htrm) (by rw [hc1]; exact hshift) hgen
   refine ⟨hr, ?_⟩
-  obtain ⟨hyeq, -⟩ := update_window_out _ _ _ _ (by rw [hc1]; exact hshift) hy
+  obtain ⟨hyeq, -⟩ := update_window_out _ _ _ _ (by rw [hc1]; exact hshift) windowed
   have hyrecv : y.recv = row.recv := by rw [hyeq]; exact hc1recv
   have hybuffer : y.recv_buffer = row.recv_buffer := by rw [hyeq, hc1]
   have hwr' := hwrite i15 sl hi15 hsl
@@ -338,7 +338,7 @@ theorem predicted_data_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
       c1.recv.next c1.send.una off = ok y := by
     rw [← update_window_eq_scaled _ _ _ _
       { c1 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window, incarnation.send := { c1.send with max_window := mw }, recovery_exit := none }
-      _ _ off seg.window hoff]; exact hy
+      _ _ off seg.window hoff]; exact windowed
   have hupd := update_window_scaled_recv_buffer _ _ _ _ _ _ r _ _ _ hupd_g
   refine bind_ok_of _ (ite_ok _ _) ?_
   refine bind_ok_of _ rfl ?_

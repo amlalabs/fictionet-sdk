@@ -73,7 +73,7 @@ reading, and any other reading has the same end, or ends with a log without an e
 theorem ended_every_reading
     (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
-    (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenFirstLog (toHostLog l))
+    (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenedLog (toHostLog l))
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       ds (tcpCookieTags cookieKey))
     (slot : SlotSome mem s i row) (closed : row.state = .Closed) (numbered : row.generation ≠ 0#u64)
@@ -103,7 +103,7 @@ theorem ended_every_reading
   have held := ((rows.2.ends i row slot).against closed numbered inc last).closed.held
     (held_after_end own openFirst named kept member over) owned
   obtain ⟨d, inside, isLast, readings⟩ := Uniq.ended_every_reading own reads named
-    ⟨rows.1.reopen_no_syn_data _ named, rows.1.listen_start_clean _ named⟩ (openFirst _) kept last over
+    ⟨rows.1.reopen_no_syn_data _ named, rows.1.listen_start_clean _ named⟩ (openFirst.first _) kept last over
     (fun before after split shut x listed => by
       have may := held.after_end before after split shut x listed
       cases x with
@@ -121,7 +121,7 @@ say that the connection does not exist exactly when one on the row does. -/
 theorem ended_says
     (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
-    (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenFirstLog (toHostLog l))
+    (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenedLog (toHostLog l))
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       ds (tcpCookieTags cookieKey))
     (slot : SlotSome mem s i row) (closed : row.state = .Closed) (numbered : row.generation ≠ 0#u64)

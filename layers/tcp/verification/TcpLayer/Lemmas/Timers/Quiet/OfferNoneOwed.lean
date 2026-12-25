@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Lemmas.Timers.Quiet.WaitsOpen
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.Constants
 import TcpLayer.Effect.Seq.Constants
@@ -206,8 +207,10 @@ theorem sendable_unsent_le_mss {B E : Type}
   match (TcpEffect.sendable_unsent_effect iR iM eR eM c unsent mss res).mp h with
   | .fast (mss_ok := hm) .. =>
     rw [TcpEffect.min64_val hm]; exact Nat.min_le_right _ _
-  | .allowed (mss_ok := hm) .. =>
-    rw [TcpEffect.min64_val hm]; exact Nat.min_le_right _ _
+  | .allowed (mss_ok := hm) (out_ok := ho) .. =>
+    have := TcpEffect.min64_val hm
+    have := TcpEffect.min64_val ho
+    omega
   | .held .. => exact Nat.zero_le _
 
 theorem sendable_pick_le_mss {B E : Type}
@@ -323,7 +326,7 @@ theorem hold_quiet_timers {B E : Type}
         self1.incarnation.timers.idle = row.incarnation.timers.idle ∧
         (eff.val < seq.FAR.val → eff.val < self1.incarnation.timers.persist.val) := by
       match (TcpEffect.arm_persist_effect iR iM eR eM row eff2 self1).mp hs1 with
-      | .cleared_guard .. => exact ⟨rfl, rfl, rfl, rfl, rfl, fun hlt => hlt⟩
+      | .outstanding .. => exact ⟨rfl, rfl, rfl, rfl, rfl, fun hlt => hlt⟩
       | .cleared_empty .. => exact ⟨rfl, rfl, rfl, rfl, rfl, fun hlt => hlt⟩
       | .ecn_hold .. => exact ⟨rfl, rfl, rfl, rfl, rfl, fun hlt => (h4_gt hlt).1⟩
       | .armed (pms := rto_v) (pms_ok := hrto_v) .. =>
@@ -417,7 +420,8 @@ def RowTickedQuiet {B E : Type}
     min row1.incarnation.timers.retransmit.val
       (min row1.incarnation.timers.ack.val
         (min row1.incarnation.timers.time_wait.val
-          (min row1.incarnation.timers.persist.val row1.incarnation.timers.idle.val)))
+          (min row1.incarnation.timers.persist.val row1.incarnation.timers.idle.val))) ∧
+  WaitsOpen row1
 
 abbrev TickedQuiet (eff : U64) (row : conn.Conn Bf Rn) : Prop :=
   RowTickedQuiet mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -427,32 +431,15 @@ abbrev TickedQuiet (eff : U64) (row : conn.Conn Bf Rn) : Prop :=
 theorem rowTickedQuiet_of_closed {B E : Type} {bR : core.convert.AsRef B (Slice U8)}
     {bM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)} {eff : U64} {row : conn.Conn B E}
-    (hs : row.incarnation.state = .Closed) (ht : row.incarnation.timers = conn.Timers.NONE) :
-    RowTickedQuiet bR bM eR eM eff row := by
+    (hs : row.incarnation.state = .Closed) (ht : row.incarnation.timers = conn.Timers.NONE)
+    (waits : WaitsOpen row) : RowTickedQuiet bR bM eR eM eff row := by
   unfold RowTickedQuiet
   rw [ht, hs]
   refine ⟨fun hne => ?_, fun hlt => ?_, fun hft => by simp [HasFourTuple] at hft,
-    fun hft => by simp [HasFourTuple] at hft, fun hne => (hne rfl).elim, by simp [conn.Timers.NONE_eq]⟩
+    fun hft => by simp [HasFourTuple] at hft, fun hne => (hne rfl).elim, by simp [conn.Timers.NONE_eq], waits⟩
   · exact (hne (by simp [conn.Timers.NONE_eq])).elim
   · simp only [conn.Timers.NONE_eq]
     exact ⟨hlt, hlt, hlt, hlt, Or.inl hlt⟩
-
-/-- A row `close_row` closed is quiet at any time: it has no timers and no four-tuple. -/
-theorem closed_tickedQuiet (eff : U64) (r r' : conn.Conn Bf Rn)
-    (hcl : arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst r = ok r') :
-    TickedQuiet mem eff r' := by
-  obtain ⟨rs, row1, _, hcl', hrow1, _⟩ := TcpLayerTopTimersTickRow.close_row_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst r
-  rw [hcl'] at hcl
-  have e := ok_inj hcl
-  subst e
-  have ht : row1.incarnation.timers = conn.Timers.NONE := by rw [hrow1]
-  have hs : row1.incarnation.state = conn.State.Closed := by rw [hrow1]
-  exact rowTickedQuiet_of_closed hs ht
 
 theorem idle_plan_frame
     (row after : conn.Conn Bf Rn) (now : U64) (lowered : Bool)

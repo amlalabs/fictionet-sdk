@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.EceHoldStart
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -123,11 +124,7 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
     exact accept_ack_congestion_cases_cc
       (c := { c with
         incarnation.cold_mask := mask
-        incarnation.send := { c.send with
-          window := wnd
-          wl1 := pos
-          wl2 := ack
-          max_window := if wnd > c.send.max_window then wnd else c.send.max_window } })
+        incarnation.send := TcpEffect.ackOfSynSend c.send wnd pos ack })
       lwE hsacked hlim hmss notTimeWait accept hadv hle hnf hnoece sound
   have inside := adv_ack_in_range (c := c) hadv hle
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) :=
@@ -300,6 +297,7 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
         ce.mss.val ≤ ce.cwnd.val ∧ ce.mss.val ≤ ce.ssthresh.val) := by
   have hmss : c.congestion.mss.val ≤ 65535 := hwfc.1
   unfold arrive.Conn.accept_ack at hgo
+  simp only [TcpEffect.start_ece_hold_eq] at hgo
   obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨mw, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨⟨st, timeWait⟩, stateRun, hgo⟩ := bind_ok_inv hgo
@@ -374,8 +372,13 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
     simp only [Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨hadv, hle⟩
   simp only [hadv3, ↓reduceIte, Bool.and_self] at h3
+  obtain ⟨advanced, h3, step⟩ := bind_ok_inv h3
+  have stepped := (ok_inj step).symm
   obtain ⟨pass, r, hc3, hk3, epoch3⟩ := advance_una_inner_ece_with_epoch (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
     (by rw [frame2.recovery_kept]; exact (show self1.congestion.recovery ≠ .Fast by rw [s1Cong]; exact hnf))
+  replace hc3 := (congrArg (fun row : conn.Conn _ _ => row.congestion) stepped).trans hc3
+  replace epoch3 := (congrArg (fun row : conn.Conn _ _ => row.cc.cubic) stepped).trans epoch3
+  replace hk3 : LossKeep self2 self3 ack self2.send.max := by rw [stepped]; exact hk3
   let ceHy : congestion.Congestion := TcpEffect.hyAcked self2.congestion ack self2.send.max pass r
   have hhy := TcpLayerCongestionHyStartOnly.hyAcked self2.congestion ack self2.send.max pass r
   have hhySs := hyAcked_ssthresh_le self2.congestion ack self2.send.max pass r
@@ -385,17 +388,24 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
     rwa [show self2.send.max = c.send.max from
       (congrArg conn.Sending.max send2).trans s1Max] at k
   have advanceFrame := TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3
+  have una3 : self3.send.una = ack := by rw [stepped]; exact advanceFrame.2.2
+  obtain ⟨fin3, max3⟩ : self3.send.fin = self2.send.fin ∧ self3.send.max = self2.send.max := by
+    have kept := TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3
+    rw [stepped]; exact ⟨kept.2.1, kept.2.2.2.2.2.2⟩
   have entryMss : self3.congestion.mss.val ≤ 65535 := by
     rw [hc3]
     show ceHy.mss.val ≤ 65535
     have hms : ceHy.mss = self2.congestion.mss := by dsimp only [ceHy]; rw [hhy]
     rw [hms, frame2.mss_kept]
     exact (show self1.congestion.mss.val ≤ 65535 by rw [s1Cong]; exact hmss)
-  have self3Settings : self3.settings = c.settings :=
-    (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_full_keeps _ _ _ _ _ _ _ _ true
+  have self3Settings : self3.settings = c.settings := by
+    rw [stepped]
+    exact (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_full_keeps _ _ _ _ _ _ _ _ true
       h3).2.2.2.2.2.2.2.1.trans (settings2.trans s1Settings)
-  have hsd3 : self3.send_cold.sack_dups = 0#u8 :=
-    advance_una_inner_sack_dups_zero h3 (Or.inl rfl)
+  have hsd3 : self3.send_cold.sack_dups = 0#u8 := by
+    rw [stepped]
+    change advanced.send_cold.sack_dups = 0#u8
+    exact advance_una_inner_sack_dups_zero h3 (Or.inl rfl)
   obtain ⟨entered, entryRun, hgo⟩ := bind_ok_inv hgo
   rw [((Bool.and_eq_true _ _).mp hadv3).1] at entryRun
   have entry : entered.state = self3.state ∧ entered.send = self3.send ∧ entered.sacked = self3.sacked ∧
@@ -476,39 +486,15 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
       · exact keep (ok_inj entryRun).symm
     · exact keep (ok_inj entryRun).symm
   have hrest : CcKeep entered c2 ∧ c2.sacked = entered.sacked ∧ c2.cc = entered.cc := by
-    obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
-    have e4 : CcKeep entered self4 ∧ self4.sacked = entered.sacked ∧ self4.cc = entered.cc := by
-      split at h4
-      · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
-        have frame := take_window_cc h4
-        have controller := take_window_cubic h4
-        exact ⟨frame,
-          (TcpLayerTopDataGeneralGoReactCong.take_window_cong h4).2.1, controller⟩
-      · rw [← ok_inj h4]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-    obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
-    have e5 : CcKeep self4 self5 ∧ self5.sacked = self4.sacked ∧ self5.cc = self4.cc := by
-      split at h5
-      · exact ⟨zwp_acked_cc h5, (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong h5).2.1, zwp_acked_cubic h5⟩
-      · rw [← ok_inj h5]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-    obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
-    obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
-    have e6 : CcKeep self5 self6 ∧ self6.state = self5.state ∧ self6.sacked = self5.sacked ∧
-        self6.cc = self5.cc := by
-      split at h6
-      · obtain ⟨idl, w, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self5
-        rw [hrun] at h6
-        rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
-      · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+    obtain ⟨last, tail, hgo⟩ := TcpEffect.accept_ack_tail hgo
     have final := after_ack_cc hgo
-    exact ⟨((e4.1.trans e5.1).trans e6.1).trans final.1,
-      final.2.trans (e6.2.2.1.trans (e5.2.1.trans e4.2.1)),
-      (after_ack_cubic hgo).trans (e6.2.2.2.trans (e5.2.2.trans e4.2.2))⟩
+    exact ⟨(CcKeep.of_tail tail).trans final.1, final.2.trans (congrArg (·.sacked) tail.1),
+      (after_ack_cubic hgo).trans (congrArg (·.cc) tail.1)⟩
   refine ⟨ceHy, self3, entered, ?_, ?_, ?_, hc3, hk3c,
-    advanceFrame.2.2,
-    (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.2.2.2.2.2.trans
-      ((congrArg conn.Sending.max send2).trans s1Max),
+    una3,
+    max3.trans ((congrArg conn.Sending.max send2).trans s1Max),
     entry.2.1, hrest.2.1.trans entry.2.2.1, hrest.1, entry.2.2.2.1, ?_,
-    (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.1.trans ((congrArg conn.Sending.fin send2).trans s1Fin), ?_, ?_⟩
+    fin3.trans ((congrArg conn.Sending.fin send2).trans s1Fin), ?_, ?_⟩
   · refine {
       mss_kept := by dsimp only [ceHy]; rw [hhy, frame2.mss_kept, s1Cong]
       recover_kept := by dsimp only [ceHy]; rw [hhy, frame2.recover_kept, s1Cong]
@@ -662,11 +648,7 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
       accept_ack_congestion_cases_ece
       (c := { c with
         incarnation.cold_mask := mask
-        incarnation.send := { c.send with
-          window := wnd
-          wl1 := pos
-          wl2 := ack
-          max_window := if wnd > c.send.max_window then wnd else c.send.max_window } })
+        incarnation.send := TcpEffect.ackOfSynSend c.send wnd pos ack })
       lwE hsacked hlim hwfc notTimeWait accept hadv hle hnf hon hece
     -- our SYN unacknowledged (SND.UNA = ISS): `handle_ece` returns at its guard
     exact ⟨ce, bE, aE, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13,

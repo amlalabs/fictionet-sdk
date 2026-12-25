@@ -2,6 +2,7 @@ import TcpLayer.Inv.TopInv.RowDefs.TextKept
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import TcpLayer.Lemmas.Data.Send.SendDataIwKept
+import TcpLayer.Lemmas.Row.Edge.Inside
 
 /-! # Text that may go by the log may go by the row -/
 
@@ -37,8 +38,9 @@ theorem all_sent_is_acked {net : Network} {cfg : LocalConfig} {a : Agreed} {tr :
     change 0 = _ at gap
     omega
 
-/-- The row of a connection with nothing in flight whose queued text one of the rules lets go, in the log's own
-terms and with the window in use open: its text may go by the row's own numbers. -/
+/-- The row of a connection with nothing in flight whose queued text one of the rules lets go with SND.WND, in
+the log's own terms: its text may go by the row's own numbers, and its window takes an octet unless the highest
+edge the peer offered is not past SND.UNA. -/
 theorem text_of_log (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s own l) (notBefore : NotBeforeInv deviceMtu mem laws s own l)
@@ -48,12 +50,13 @@ theorem text_of_log (reads : HostReads (tcpLocalConfigOf config.receive_bytes de
     (acked : (sndState inc.agreed inc.proto).synAcked = true)
     (idle : (sndState inc.agreed inc.proto).una = (sndState inc.agreed inc.proto).nxt)
     (text : 0 < queued inc.agreed (entries inc.log))
-    {base : UInt32} {window : Nat} (seen : effectiveWindow inc.agreed inc.proto = some (base, window))
+    {base : UInt32} {window : Nat} (seen : peerAckWindow inc.agreed inc.proto = some (base, window)) (room : 0 < window)
     (rule : inc.agreed.sendMss ≤ min (queued inc.agreed (entries inc.log)) window ∨
       queued inc.agreed (entries inc.log) ≤ window ∨
       (sndState inc.agreed inc.proto).maxWnd ≤ 2 * min (queued inc.agreed (entries inc.log)) window) :
     row.send.iss.val < row.send.una.val ∧ row.send.una = row.send.max ∧ 0 < row.send_buffer.len.val ∧
-      row.send.window.val = window ∧ TextMayGo row := by
+      TextMayGo row ∧ (WindowShut row.send → ∃ edge, maxOfferedEdge inc.agreed inc.proto = some edge ∧
+        lt32 (sndState inc.agreed inc.proto).una edge = false) := by
   have same := active.2.2.2
   have wf := (rows.slot_wf i row active.1).connected four
   have := wf.iss_le_una; have := wf.una_le_next; have := wf.next_le_max
@@ -62,7 +65,7 @@ theorem text_of_log (reads : HostReads (tcpLocalConfigOf config.receive_bytes de
     have none_ := (same.unsent_syn_no_syns four (by omega)).1
     rw [sndState_synAcked_false_of_ourSyns_nil inc.agreed inc.proto none_] at acked
     cases acked
-  obtain ⟨-, una, nxt, past, most, view, -⟩ := same.snd_sync four sent
+  obtain ⟨-, una, nxt, past, most, -⟩ := same.snd_sync four sent
   rw [acked] at past
   have past := of_decide_eq_true past.symm
   have all : row.send.una = row.send.max := by
@@ -79,18 +82,19 @@ theorem text_of_log (reads : HostReads (tcpLocalConfigOf config.receive_bytes de
     have empty := congrArg UScalar.val (TcpLayerTopCloseArriveCommon.timeWait_send_clean reads rows notBefore active waits).2.2.1
     rw [← len] at empty
     exact absurd text (by rw [empty]; decide)
-  unfold effectiveWindow at seen
-  obtain ⟨⟨wl1, wl2, wnd⟩, set_, is⟩ := Option.map_eq_some_iff.mp seen
-  have width := (view live wl1 wl2 wnd set_).2.2
-  have wide := congrArg Prod.snd is
-  change (sndState inc.agreed inc.proto).effWnd = window at wide
-  rw [width] at wide
+  unfold peerAckWindow at seen
+  obtain ⟨last, set_, is⟩ := Option.map_eq_some_iff.mp seen
+  have sync := same.edge_sync four live
+  have wide : last.2.2 = window := congrArg Prod.snd is
+  have taken : row.send.taken.val = window := (sync.taken_eq last set_).symm.trans wide
   have mss := (same.agreed_sync four notSyn).1
   rw [len] at rule text
   rw [most] at rule
-  refine ⟨past, all, text, wide, ?_⟩
-  unfold TextMayGo
-  rw [wide]
-  exact rule.imp_left fun full => by omega
+  refine ⟨past, all, text, ?_, fun shut => ?_⟩
+  · unfold TextMayGo
+    rw [taken]
+    exact rule.imp_left fun full => by omega
+  · rw [una]
+    exact sync.edge_of_shut set_ (by rw [wide]; exact room) shut
 
 end TcpLayerNothingLeft

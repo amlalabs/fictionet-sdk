@@ -337,6 +337,9 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
   case alive => simp
   case rto =>
     exact ⟨rtoAfter_snoc_idleRestart tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv,
+      TcpLayerRtoWhole.wholeRto_same
+        (rtoAfter_snoc_idleRestart tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv)
+        (by simp [es, eIdle, Entry.isRtt]),
       fun y => lastSend_snoc_idleRestart tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv y⟩
   case stall =>
     refine ⟨by rw [hproj_eq], fun y hout => ?_⟩

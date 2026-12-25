@@ -19,7 +19,7 @@ import TcpLayer.Top.Calls.Relation
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopJoin
 open TcpLayerTopTimersWake (Hot HotIn planOf walkEnd earliest_loop_spec)
-open TcpLayerTopTimersWakeStep (isDefRow HotD HotNonDefIn earliest_deferred_spec)
+open TcpLayerTopTimersWakeStep (isDefRow HotD earliest_deferred_spec)
 open TcpLayerTopTimersPlan (planOf_total)
 open TcpLayerTopTimersChosen (earliest_spec)
 
@@ -132,7 +132,7 @@ theorem wake_ready_row {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
           exact hdef.2 hv
         obtain ⟨p, hp⟩ := planAll i row inside present
         apply noHot
-        refine ⟨i, row, p, Nat.zero_le _, inside, present, notDef, hp, owes, ?_⟩
+        refine ⟨i, row, Nat.zero_le _, inside, present, .inl ⟨notDef, p, hp, owes, ?_⟩⟩
         rcases ready with ⟨p', hp', ne⟩ | ⟨rst, room⟩
         · right; rw [Library.ok_inj (hp.symm.trans hp')]; exact ne
         · left

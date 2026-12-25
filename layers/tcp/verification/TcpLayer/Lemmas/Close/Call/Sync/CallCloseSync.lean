@@ -536,12 +536,13 @@ theorem close_sync_transition
         intro j r' hsl
         rcases hslotBack j r' hsl with ⟨hindex, hrow⟩ | ⟨_, previous⟩
         · subst j; subst r'
-          intro _ _ held far
+          intro _ _ held
           rw [hr1_eq'] at held
-          rw [hr1_eq', htm_rto] at far
           have live : r.state ≠ .TimeWait := by
             rcases hsync_st with state | state | state <;> rw [state] <;> exact nofun
-          exact Nat.le_trans (hc.row_ecn_hold_clock nm.row r hslI hft_r0 live held far) hle
+          obtain ⟨saturated, span⟩ := hc.row_ecn_hold_clock nm.row r hslI hft_r0 live held
+          rw [hr1_eq']
+          exact ⟨fun far => (saturated (htm_rto.symm.trans far)).trans hle, span.clock_mono hX.1⟩
         · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle
       case row_fresh_isn =>
         intro j r' hsl
@@ -691,10 +692,10 @@ theorem close_sync_transition
           intro tag member _
           obtain rfl := List.mem_singleton.mp member
           all_goals (intro equal; cases equal; rfl)
-        open_first := by
+        opened := by
           rw [hhost_eq]
-          apply hrel.open_first.append
-          apply NoActiveOpen.taggedList
+          apply hrel.opened.append
+          refine NoOpenOrTimer.taggedList ?_
           intro tag member _ _ _ _
           obtain rfl := List.mem_singleton.mp member
           all_goals (intro equal; cases equal) }

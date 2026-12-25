@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.Edge.Taken
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -181,13 +182,15 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
         (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
          TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true →
         c2.send.window.val = sg.window.val * 2 ^ c.agreed.send_shift.val ∧
-        c2.send.wl1 = pos ∧ c2.send.wl2 = ack) ∧
+        c2.send.wl1 = pos ∧ c2.send.wl2 = ack ∧
+              TcpLayerEdge.Took c.send c2.send ack (sg.window.val * 2 ^ c.agreed.send_shift.val)) ∧
       ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
         (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
          TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = false →
         c2.send.window.val = (if c.send.wl1 = pos ∧ c.send.wl2 = ack then c.send.window.val
           else c.send.window.val - (ack.val - c.send.una.val)) ∧
-        c2.send.wl1 = c.send.wl1 ∧ c2.send.wl2 = c.send.wl2) := by
+        c2.send.wl1 = c.send.wl1 ∧ c2.send.wl2 = c.send.wl2 ∧
+              TcpLayerEdge.Left c.send c2.send ack (sg.window.val * 2 ^ c.agreed.send_shift.val)) := by
     intro hle
     obtain ⟨pos', hpos', hT, hF⟩ := hupd0 hle
     rw [hposr] at hpos'

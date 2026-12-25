@@ -190,6 +190,7 @@ theorem plan_first_ok (c : conn.Conn B E) (pl : output.Plan)
     exact ⟨hsab.1, by omega, by omega, hsab.2.2.imp id (fun hle => by omega)⟩
 
 theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
+    (left : u.val ≤ unsentLength c)
     (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) : PlanOk c pl := by
   have handle_tail : ∀ {out : output.Planned},
       TcpEffect.PlanEcnHoldTail iR iM eR eM c u out → out = .Segment pl → PlanOk c pl := by
@@ -217,11 +218,12 @@ theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
       (min1_ok := hi1) (min2_ok := htext) .. =>
     have hmss_le := data_mss_cold_le iR iM eR eM c mss hmss
     have hiv := sendable_unsent_val iR iM eR eM c u mss _ hi
+    have hle := (sendable_unsent_bounds iR iM eR eM c u mss _ hi).2
     have hi1v := TcpEffect.min64_val hi1
     have htv := TcpEffect.min64_val htext
     rcases hiv with h0 | ⟨h1, h2⟩
     · exact Or.inl ⟨rfl, Or.inl (by dsimp only; omega)⟩
-    · exact Or.inl ⟨rfl, Or.inr (Or.inl ⟨by dsimp only; omega, by dsimp only; omega⟩)⟩
+    · exact Or.inl ⟨rfl, Or.inr (Or.inl ⟨by dsimp only; omega, by dsimp only; omega, by dsimp only; omega⟩)⟩
   | .zero_text (tail_run := ht) .. => exact handle_tail ht rfl
   | .no_room (tail_run := ht) .. => exact handle_tail ht rfl
 
@@ -250,10 +252,10 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
       exact plan_ack_ok iR iM eR eM c pl hs
   have handle_tx_tail : ∀ (c' : conn.Conn B E) (u mss ts_room : U64) (ep_holds : Bool)
       {out : output.Planned},
-      mss.val ≤ c'.incarnation.agreed.send_mss.val →
+      mss.val ≤ c'.incarnation.agreed.send_mss.val → u.val ≤ unsentLength c' →
       TcpEffect.PlanNewTxTail iR iM eR eM c' u mss ts_room ep_holds out →
       out = .Segment pl → PlanOk c' pl := by
-    intro c' u mss ts_room ep_holds out hmss_le htail heq
+    intro c' u mss ts_room ep_holds out hmss_le left htail heq
     match htail with
     | .persist_probe (persistReached := b) (fits := fits) (persist_ok := hb)
         (persist_guard := hc) (fits_ok := hi0) (min_ok := hf) .. =>
@@ -266,7 +268,8 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
       · simp only [hpos, ↓reduceIte]
         rcases fits_val iR iM eR eM c' u mss _ hi0 with h1 | h0
         · have hm := fits_mss iR iM eR eM c' u mss _ hi0
-          exact Or.inl ⟨rfl, Or.inr (Or.inl ⟨by dsimp only; omega, by dsimp only; omega⟩)⟩
+          have hle := fits_le iR iM eR eM c' u mss _ hi0
+          exact Or.inl ⟨rfl, Or.inr (Or.inl ⟨by dsimp only; omega, by dsimp only; omega, by dsimp only; omega⟩)⟩
         · exact Or.inl ⟨rfl, Or.inl (by dsimp only; omega)⟩
       · simp only [hpos, ↓reduceIte]
         have hmu : c'.incarnation.send.max = c'.incarnation.send.una := by
@@ -292,8 +295,8 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
     | .no_ack .. =>
       split at heq <;> cases heq
   have handle_tx : ∀ (c' : conn.Conn B E) (u : U64) (counted : Bool),
-      c' = c → output.Conn.plan_new_tx iR iM eR eM c' u counted = ok (.Segment pl) → PlanOk c pl := by
-    intro c' u counted hceq hs
+      c' = c → u.val ≤ unsentLength c' → output.Conn.plan_new_tx iR iM eR eM c' u counted = ok (.Segment pl) → PlanOk c pl := by
+    intro c' u counted hceq left hs
     rcases hceq with rfl
     have hrun : ∀ {out : output.Planned},
         TcpEffect.PlanNewTxRun iR iM eR eM c' u counted out →
@@ -302,48 +305,50 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
       match htx with
       | .ecn_hold (ecn_ok := hecn) .. =>
         rw [heq] at hecn
-        exact plan_ecn_hold_ok iR iM eR eM _ _ _ hecn
+        exact plan_ecn_hold_ok iR iM eR eM _ _ _ left hecn
       | .send (mss := mss) (text := text) (mss_ok := hmss) (text_run := htext) .. =>
         have e := output.Planned.Segment.inj heq; subst e
         have hmss_le := data_mss_cold_le iR iM eR eM c' mss hmss
         have htv : text.val = 0 ∨
             (c'.incarnation.send.next.val + text.val ≤
-              c'.incarnation.send.una.val + min c'.incarnation.send.window.val c'.incarnation.congestion.cwnd.val ∧
-              text.val ≤ c'.incarnation.agreed.send_mss.val) := by
+              c'.incarnation.send.una.val + min (TcpEffect.openWindow c'.incarnation.send) c'.incarnation.congestion.cwnd.val ∧
+              text.val ≤ c'.incarnation.agreed.send_mss.val ∧ text.val ≤ unsentLength c') := by
           cases htext with
           | no_room => exact Or.inl rfl
           | direct _ hi0 hraw _ =>
             have hi0_v := sendable_pick_val iR iM eR eM c' counted u mss _ hi0
+            have hle := sendable_pick_le iR iM eR eM c' counted u mss _ hi0
             have hraw_le := TcpEffect.min64_val hraw
             rcases hi0_v with h0 | ⟨h1, h2⟩
             · left; omega
             · by_cases hi0z : text.val = 0
               · exact Or.inl hi0z
-              · exact Or.inr ⟨by omega, by omega⟩
+              · exact Or.inr ⟨by omega, by omega, by omega⟩
           | sack_cwnd_full => exact Or.inl rfl
           | sack_capped _ hi0 hraw _ _ _ _ _ _ hcap =>
             have hi0_v := sendable_pick_val iR iM eR eM c' counted u mss _ hi0
+            have hle := sendable_pick_le iR iM eR eM c' counted u mss _ hi0
             have hraw_le := TcpEffect.min64_val hraw
             have hcap_le := TcpEffect.min64_val hcap
             rcases hi0_v with h0 | ⟨h1, h2⟩
             · left; omega
             · by_cases hi0z : text.val = 0
               · exact Or.inl hi0z
-              · exact Or.inr ⟨by omega, by omega⟩
+              · exact Or.inr ⟨by omega, by omega, by omega⟩
         rcases htv with h0 | h1
         · exact Or.inl ⟨rfl, Or.inl h0⟩
         · exact Or.inl ⟨rfl, Or.inr (Or.inl h1)⟩
       | .zero_text (mss_ok := hmss) (tail_run := htail) .. =>
-        exact handle_tx_tail c' u _ _ _ (data_mss_cold_le iR iM eR eM c' _ hmss) htail heq
+        exact handle_tx_tail c' u _ _ _ (data_mss_cold_le iR iM eR eM c' _ hmss) left htail heq
       | .held_by_ep (mss_ok := hmss) (tail_run := htail) .. =>
-        exact handle_tx_tail c' u _ _ _ (data_mss_cold_le iR iM eR eM c' _ hmss) htail heq
+        exact handle_tx_tail c' u _ _ _ (data_mss_cold_le iR iM eR eM c' _ hmss) left htail heq
     exact hrun ((TcpEffect.plan_new_tx_effect iR iM eR eM c' u counted (.Segment pl)).mp hs) rfl
-  have handle_text : ∀ (u t : U64),
+  have handle_text : ∀ (u t : U64), u.val ≤ unsentLength c →
       (t.val = 0 ∨ (c.incarnation.send.next.val + t.val ≤
-        c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
-        t.val ≤ c.incarnation.agreed.send_mss.val)) →
+        c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val ∧
+        t.val ≤ c.incarnation.agreed.send_mss.val ∧ t.val ≤ unsentLength c)) →
       output.Conn.plan_new_text iR iM eR eM c u t = ok (.Segment pl) → PlanOk c pl := by
-    intro u t htv hs
+    intro u t left htv hs
     have hrun : ∀ {out : output.Planned},
         TcpEffect.PlanNewTextRun iR iM eR eM c u t out →
         out = .Segment pl → PlanOk c pl := by
@@ -363,7 +368,8 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
         by_cases hpos : fits > 0#u64
         · simp only [hpos, ↓reduceIte]
           rcases fits_val iR iM eR eM _ _ _ _ hf with h1 | h0
-          · exact Or.inl ⟨rfl, Or.inr (Or.inl ⟨h1, fits_mss iR iM eR eM _ _ _ _ hf⟩)⟩
+          · exact Or.inl ⟨rfl, Or.inr (Or.inl ⟨h1, fits_mss iR iM eR eM _ _ _ _ hf,
+              (fits_le iR iM eR eM _ _ _ _ hf).trans left⟩)⟩
           · exact Or.inl ⟨rfl, Or.inl h0⟩
         · simp only [hpos, ↓reduceIte]
           have hmu : c.incarnation.send.max = c.incarnation.send.una := by
@@ -398,12 +404,14 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
       exact (plan_limited_transmit_ok iR iM eR eM c' u pl huv hlimited).1
     | .initial (initial_ok := hinit) .. =>
       match (TcpEffect.plan_new_initial_effect iR iM eR eM c' u (.Segment pl)).mp hinit with
-      | .cold_tx (tx_ok := htx) .. => exact handle_tx c' u true rfl htx
+      | .cold_tx (tx_ok := htx) .. => exact handle_tx c' u true rfl huv.le htx
       | .hot_pos (counted_ok := ht1) (text_ok := htext) .. =>
-        exact handle_text u _ (sendable_counted_val iR iM eR eM c' u c'.incarnation.agreed.send_mss _ ht1) htext
+        have hle := sendable_pick_le iR iM eR eM c' true u c'.incarnation.agreed.send_mss _ ht1
+        exact handle_text u _ huv.le ((sendable_counted_val iR iM eR eM c' u c'.incarnation.agreed.send_mss _ ht1).imp_right
+          fun h => ⟨h.1, h.2, hle.trans huv.le⟩) htext
       | .hot_zero (text_ok := htext) .. =>
-        exact handle_text u 0#u64 (Or.inl rfl) htext
-    | .tx (tx_ok := htx) .. => exact handle_tx c' u false rfl htx
+        exact handle_text u 0#u64 huv.le (Or.inl rfl) htext
+    | .tx (tx_ok := htx) .. => exact handle_tx c' u false rfl huv.le htx
   have nw : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl) → PlanOk c pl := by
     intro hs
     match (TcpEffect.plan_new_effect iR iM eR eM c (.Segment pl)).mp hs with
@@ -413,9 +421,12 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
     | .cold (unsent := u) (unsent_ok := hunsent) (cold_ok := hcold) .. =>
       exact handle_cold _ u rfl (unsent_val iR iM eR eM _ u hunsent) hcold
     | .warm_zero (text_ok := htext) .. =>
-      exact handle_text 0#u64 0#u64 (Or.inl rfl) htext
-    | .warm_pos (unsent := u) (sendable_ok := ht1) (text_ok := htext) .. =>
-      exact handle_text u _ (sendable_unsent_val iR iM eR eM c u c.incarnation.agreed.send_mss _ ht1) htext
+      exact handle_text 0#u64 0#u64 (Nat.zero_le _) (Or.inl rfl) htext
+    | .warm_pos (unsent := u) (unsent_ok := hunsent) (sendable_ok := ht1) (text_ok := htext) .. =>
+      have left := (unsent_val iR iM eR eM _ u hunsent).le
+      have hle := (sendable_unsent_bounds iR iM eR eM c u c.incarnation.agreed.send_mss _ ht1).2
+      exact handle_text u _ left ((sendable_unsent_val iR iM eR eM c u c.incarnation.agreed.send_mss _ ht1).imp_right
+        fun h => ⟨h.1, h.2, hle.trans left⟩) htext
   have opn : output.Conn.plan_open iR iM eR eM c = ok (.Segment pl) → PlanOk c pl := by
     intro hs
     match (TcpEffect.plan_open_effect iR iM eR eM c _).mp hs with

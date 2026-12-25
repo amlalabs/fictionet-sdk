@@ -581,7 +581,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       rw [cwndEq, mssEq]
       exact lost hs⟩
   refine ⟨?_, ?_, hpath', ?_⟩
-  · exact recovery.append_quiet (iwRow := keepIw) (by rw [hshape]; exact id) (by rw [hshape]) (by rw [hshape])
+  · exact recovery.append_quiet (iwRow := keepIw) (holdStart := by rw [hshape]; hold_keep) (by rw [hshape]; exact id) (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) hag hlog quiet (by rw [hshape]; exact id) (by rw [hshape])
@@ -683,7 +683,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       rw [hshape]; exact TcpLayerTopRowReads.fastRecoverLtRu_of_kept o rfl rfl rfl rfl rfl
     case timer_resend_cursor =>
       have o := reads.timer_resend_cursor
-      rw [hshape]; exact TcpLayerTopRowReads.timeoutResendCursor_of_kept o (fun f => f) rfl rfl rfl rfl rfl rfl
+      rw [hshape]; exact TcpLayerTopRowReads.timeoutResendCursor_of_kept o (fun f => f) rfl rfl rfl rfl rfl rfl rfl rfl
     case fast_una_le =>
       have o := reads.fast_una_le
       rw [hshape]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl rfl rfl rfl

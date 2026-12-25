@@ -527,7 +527,8 @@ after the ACK stage: the stage entered fast recovery (HighRxt = SND.UNA; the epi
 before, so nothing is resent in it; three duplicate ACKs, or the loss detection that opens the
 episode); or a partial ACK in fast recovery (the receipt is the ACK the partial-ACK case names,
 and the reactions send nothing); or the resend was owed before and the ACK kept the recovery
-state (the old rule, read through the receipt and its reactions). -/
+state (the old rule, read through the receipt and its reactions); or the window closed after an expiry,
+which took SND.NXT back to SND.UNA. -/
 theorem ack_firstOwed (k : TailKeep c2 c')
     (segment : SegRel sg arv.segment) (notSyn : arv.segment.header.flags.syn = false)
     (ackFlag : arv.segment.header.flags.ack = true) :
@@ -613,7 +614,7 @@ theorem ack_firstOwed (k : TailKeep c2 c')
     rw [unaAfter, ← k.send]
     exact hout.loss_una es (by simpa only [hx] using hlog) t y hy
   rcases TcpLayerTopAckStageFirst.AckSackStage.first _ _ _ _ stage henv.cong.1 unaPos rfirst with
-    ⟨rFast, rRxt, advRec, nadvNotFast⟩ | ⟨rRxt, rRecover, sub⟩
+    ⟨rFast, rRxt, advRec, nadvNotFast⟩ | ⟨rRxt, rRecover, sub⟩ | ⟨back, flight⟩
   · -- the stage entered fast recovery
     have c2Fast : c2.congestion.recovery = .Fast := by rw [go.congestion]; exact rFast
     have rxtUna : c2.send_cold.rxt.val ≤ c2.send.una.val := by
@@ -824,6 +825,12 @@ theorem ack_firstOwed (k : TailKeep c2 c')
         · rcases nextCases with h | h
           · omega
           · exact h
+  · -- the window closed after an expiry
+    have atUna : c2.send.next = c2.send.una := by rw [go.send]; exact back
+    refine Or.inr ⟨fun fast => ?_, Nat.le_of_eq (congrArg UScalar.val atUna)⟩
+    have atMax := (((ack_fastGate hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment
+      ackFlag).1 four2).2.2.2 fast).1
+    exact Nat.ne_of_lt hmax (congrArg UScalar.val (atUna.symm.trans atMax))
 
 omit hrel hR hRows hNB hDue hslot hcs hrec hrun in
 /-- The receive retains a live orphan deadline or arms it at the FIN acknowledgment. -/
@@ -931,8 +938,9 @@ theorem go_records {net : TcpProtoSpec.Network}
     RowRecords deviceMtu (runsLaw laws) c' inc' ∧ OrphanDeadlineStep c c' inc inc' := by
   obtain ⟨k, hsacked, four2, rec, f', ss', sr', htmr, closingTimer⟩ := tail hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
   have st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := ⟨f', ss', sr'⟩
+  have hred := tail_reduced hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
   have hrc : RowRecovery c' inc' := rec inc' (ack_recovery hrel hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
-      k hseg hflags.2.1 hflags.2.2
+      k hred hseg hflags.2.1 hflags.2.2
       (ack_spec_round hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
         hrec.1.spec_round k.cong hrepD hsackD hseg hflags.2.1 hflags.2.2) hfar hrepD hsackD)
   have gk := go_keeps hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes k
@@ -942,7 +950,6 @@ theorem go_records {net : TcpProtoSpec.Network}
   have hcnt := go_closingNoText hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes k
   have hsa := go_synackAck hRows hslot hst hm hrec henv hack hrun hout x es hlog hes hseg hflags hverd hact hbytes k
   have hfc := go_fw1SynCong hRows hslot hst hm hrec henv hack hrun x hx es hlog hes hseg hflags hverd hact hbytes k
-  have hred := tail_reduced hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
   have hres := tail_resend hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
   have hfsa := go_firstSynAck hRows hslot hst hm hrec henv hack hrun x es hlog hes hseg hflags
     hverd hact hbytes st' k

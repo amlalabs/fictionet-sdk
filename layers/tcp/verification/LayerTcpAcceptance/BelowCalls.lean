@@ -107,8 +107,8 @@ theorem told_of_lastWait (given : GivesRel mem laws c.config c.key c.cookieKey c
   have ownOpen := recordAt_same_reading rel ownReads rows reads.tags named ▸ open_
   obtain ⟨i, row, slot, rfl, four, -⟩ := held.row rel ownReads wait ownOpen
   obtain ⟨inc, ownLast, -, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot four
-  have settings := (Uniq.settingsNow_of_held ownReads named (rel.open_first _) ownLast (.inl ownOpen)).trans
-    (Uniq.settingsNow_of_held reads.tags named (rel.open_first _) (reads.last_of_open named is open_) (.inl open_)).symm
+  have settings := (Uniq.settingsNow_of_held ownReads named (rel.opened.first _) ownLast (.inl ownOpen)).trans
+    (Uniq.settingsNow_of_held reads.tags named (rel.opened.first _) (reads.last_of_open named is open_) (.inl open_)).symm
   refine held.told rel ownReads rows from_ wait ownOpen ownLast ?_
   unfold reportsOn at on ⊢
   rw [settings]

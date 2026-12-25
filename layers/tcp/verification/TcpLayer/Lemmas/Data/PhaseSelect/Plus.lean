@@ -104,7 +104,7 @@ theorem tcpTopInvPlus_prelude {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       TcpLayerTopRowsInvPlusSteps.tcpTopRel_of_obsEq_with_records_plus obs clockRel' clockReads
         ⟨clockRows, recordsInv_of_rows_eq records sameRows⟩ clockNb clockDue
     exact ⟨baseRel.kept, baseRel.clock_inv, baseRel.host_queue,
-      ⟨cs, clockReads, baseRows, baseNb, baseDue⟩, baseRel.only_logged, baseRel.open_first⟩
+      ⟨cs, clockReads, baseRows, baseNb, baseDue⟩, baseRel.only_logged, baseRel.opened⟩
 
 /-- **The carried selected-row arrival.** `arrive_selected_of_general_step_unicast` whose
 step receives the carried relation of the state it starts from. -/
@@ -449,7 +449,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
         simpa only [answer, List.append_nil] using nextRel
       exact ⟨nextRel'.kept, nextRel'.clock_inv, nextRel'.host_queue,
         ⟨cs, hreads', ⟨hrows', recordsInv_of_rows_eq records rfl⟩, hnb', hdue'⟩,
-        nextRel'.only_logged, nextRel'.open_first⟩
+        nextRel'.only_logged, nextRel'.opened⟩
     exact ⟨{ s with clock := eff }, [.host event], clockOnly s now eff group clock, hPlus', timing, onTime⟩
   have unicast := broadcast.symm.trans (Bool.eq_false_iff.mpr group)
   cases marked
@@ -547,7 +547,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
       · simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
           foldedRel.only_logged
       · simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
-          foldedRel.open_first
+          foldedRel.opened
     refine ⟨folded, clockEvents ++ es, harr, foldedPlus, ?_, ?_⟩
     · intro event member at' time
       rcases List.mem_append.mp member with inClock | inStep

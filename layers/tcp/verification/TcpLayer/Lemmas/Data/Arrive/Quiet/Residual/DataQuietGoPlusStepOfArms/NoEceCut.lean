@@ -483,9 +483,13 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
         rcases hiss_or with oldSynAcked | hui
         swap
         · rw [← hesdef, hnilIss hui, List.append_nil]
-          obtain ⟨ragr, runa, rmax, rfin, -, rece, -, r4, -, -, r7, -, -, -, r11, -, -⟩ :=
+          obtain ⟨ragr, runa, rmax, rfin, -, rece, -, r4, -, -, r7, -⟩ :=
             TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_row_tail (x := x) (bufLaw laws)
               (runsLaw laws) env hseg hgo hest hkf1 hnoadv vsend tagr tecn sameTimer est2'
+          have holdLater := (TcpLayerTopDataGeneralGoSameAckFields.same_ack_hold_later (runsLaw laws)
+            env.sacked (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong
+            (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hgo posLift posUnadv
+            (Or.inl (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closing hest))).1
           obtain ⟨-, hissMax, -, -, -, -⟩ := issAck hui
           have huiv := congrArg UScalar.val hui
           have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
@@ -498,7 +502,9 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
           refine TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_open (x := x) hmatch0 hft
             (by rcases hest with e | e | e <;> rw [e] <;> intro h0 <;> cases h0)
             (fun _ => hnoCong) (fun h0 => by rw [hunest] at h0; cases h0) rfl hsyn ?_ rfl ?_ ragr
-            runa rmax rfin hissMax ?_ (hrec.2.1.ecn_off_quiet hft) ?_ r7 r11 ?_ sameIss ?_ ?_ ?_ ?_ ?_
+            runa rmax rfin hissMax ?_ (hrec.2.1.ecn_off_quiet hft) ?_ r7
+            (TcpLayerTopDataGeneralGoSameAckFields.hold_later_after_tail holdLater sameTimer tecn)
+            ?_ sameIss ?_ ?_ ?_ ?_ ?_
           · exact TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x hnoadvP
           · intro e he
             cases u with

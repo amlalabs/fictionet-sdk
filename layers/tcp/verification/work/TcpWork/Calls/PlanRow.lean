@@ -3,14 +3,14 @@ import TcpWork.Calls.OutputConnPlan
 import TcpWork.Calls.OutputConnBuild
 import TcpWork.Calls.SeatSynIss
 import TcpWork.Keeps.SeatSynIss
+import TcpWork.Keeps.OutputConnResumeWait
 import TcpWork.Keeps.OutputConnRestartAfterIdle
-import TcpWork.Keeps.ArriveConnRetransmissionAllowed
 import TcpWork.Keeps.OutputConnHold
 import TcpWork.Keeps.PlanRow
 
 /-! # Work of `plan_row`
 
-A first SYN's ISS seated (`seat_syn_iss`), one `output.Conn.plan`, and at
+A first SYN's ISS seated (`seat_syn_iss`), a wait for the window resumed, one `output.Conn.plan`, and at
 most one of each of the steps after it: the restart after idle, the resend
 check, the persist timer, an ACK's plan and one `output.Conn.build`. The
 plan's work is `planWorkOf R F S` and the build's at most `80 + 8 * E` for a
@@ -28,9 +28,9 @@ namespace fictionet_layer_tcp.Counted
 def planWorkOf (R F S : Nat) : Nat := 110 + 3 * R + (S + 3) * (13 + 15 * F + 2 * R)
 
 /-- `plan_row` for a row with `RowWork R E F S`: its fixed steps (the ISS seated
-with its SipHash, the steps after the plan, the persist timer) at most `436`,
-one plan and one build of at most `80 + 8 * E` (in the `436`). -/
-def planRowWorkOf (R E F S : Nat) : Nat := 436 + planWorkOf R F S + 8 * E
+with its SipHash, a wait for the window resumed, the steps after the plan, the persist timer) at most `450`,
+one plan and one build of at most `80 + 8 * E` (in the `450`). -/
+def planRowWorkOf (R E F S : Nat) : Nat := 450 + planWorkOf R F S + 8 * E
 
 variable {B E : Type}
 
@@ -78,19 +78,20 @@ theorem plan_row.work (i1 : core.convert.AsRef B (Slice Std.U8))
     · obtain ⟨rfl, -⟩ := _root_.Counted.run_pure_value_ok h
       exact Shrinks.refl _
     · exact seat_syn_iss.keeps (h := h)
+  have hresume : ∀ (s : conn.Conn B E) out c,
+      (output.Conn.resume_wait i1 i2 i3 i4 s).run = ok (out, c) → Shrinks s out :=
+    fun _ _ _ h => output.Conn.resume_wait.keeps h
   have hrestart : ∀ (s : conn.Conn B E) n p c,
       (output.Conn.restart_after_idle i1 i2 i3 i4 s n).run = ok (p, c) → Shrinks s p.2 :=
     fun _ _ _ _ h => output.Conn.restart_after_idle.keeps h
-  have hallowed : ∀ (s : conn.Conn B E) f n p c,
-      (arrive.Conn.retransmission_allowed i1 i2 i3 i4 s f n).run = ok (p, c) → Shrinks s p.2 :=
-    fun _ _ _ _ _ h => arrive.Conn.retransmission_allowed.keeps h
   have hhold : ∀ (s : conn.Conn B E) n out c,
       (output.Conn.hold i1 i2 i3 i4 s n).run = ok (out, c) → Shrinks s out :=
     fun _ _ _ _ h => output.Conn.hold.keeps h
   unfold planRowWorkOf
   generalize output.Conn.plan i1 i2 i3 i4 = planF at hplan ⊢
   bound_walk
-  bound_prep
+  all_goals (try cost_norm)
+  bound_sat
   all_goals keep_unfold
   all_goals omega
 

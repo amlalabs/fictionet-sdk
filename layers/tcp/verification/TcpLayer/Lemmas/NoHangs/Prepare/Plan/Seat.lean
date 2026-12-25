@@ -53,7 +53,9 @@ theorem SeatStep.silent_le {Bf Rn : Type} {row row1 : conn.Conn Bf Rn} (s : Seat
   obtain ⟨hu, hn, hrep, hfin⟩ := hready hisn hst hm
   have hc : coldAt m row1 = coldAt m row := by unfold coldAt; rw [s.cold_mask]
   have ht (c : Bool) : tickingAt e c row1 = tickingAt e c row := by
-    unfold tickingAt; rw [s.time_wait, s.idle, s.retransmit, s.ack, s.state, s.tw_at_far]
+    have live (r b : Nat) : liveCount r b row1 = liveCount r b row := by
+      unfold liveCount; rw [s.state, s.next, hu, hn, ite_eq_right (Nat.lt_irrefl _), ite_eq_right (Nat.lt_irrefl _)]
+    unfold tickingAt; rw [s.time_wait, s.idle, s.retransmit, s.ack, s.state, s.tw_at_far, live]
   have hp : probeAnsBit row1 = probeAnsBit row := by
     unfold probeAnsBit; rw [s.from_tw, s.probe_answered]
   have hr : resetBit row1 = resetBit row := by unfold resetBit; rw [s.reset]

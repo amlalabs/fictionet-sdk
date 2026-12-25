@@ -432,7 +432,7 @@ theorem finish_synSent_due_closed_plus
           (l ++ events ++ [ev]) (h ++ [.below (.Upward (.Transport proto dg))]) :=
         ⟨rel2.kept, rel2.clock_inv, rel2.host_queue,
           ⟨csA, reads1, ⟨rows2, recordsInv_of_rows_eq recA rfl⟩, nb2, due2⟩,
-          rel2.only_logged, rel2.open_first⟩
+          rel2.only_logged, rel2.opened⟩
       rw [hclkAfter] at at1 ot1
       exact finish_after_tick_plus now eff _ heff_clk hAt hOT arrived hPlus2 at1 ot1
 

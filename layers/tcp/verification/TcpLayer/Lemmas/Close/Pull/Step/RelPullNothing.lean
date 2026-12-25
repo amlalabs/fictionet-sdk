@@ -291,7 +291,7 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       host_queue := ?_
       witness := ⟨cs, ?_, ?_, ?_, ?_⟩
       only_logged := hh.symm ▸ hrel.only_logged
-      open_first := hh.symm ▸ hrel.open_first }
+      opened := hh.symm ▸ hrel.opened }
   · refine hc.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
       case count => exact hsk.1
@@ -403,6 +403,8 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           hdue.fin_queued_ready i r inc ((hactIff i r inc).mp ha)
         text_kept := fun i r inc ha =>
           hdue.text_kept i r inc ((hactIff i r inc).mp ha)
+        resend_kept := fun i r inc ha =>
+          (hdue.resend_kept i r inc ((hactIff i r inc).mp ha)).mono hnow
         fin_queued_progress := fun i r inc ha hf => by
           rcases hdue.fin_queued_progress i r inc ((hactIff i r inc).mp ha) hf with h | h | h | h
           · exact Or.inl h

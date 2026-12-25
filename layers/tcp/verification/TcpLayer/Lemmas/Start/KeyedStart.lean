@@ -90,7 +90,7 @@ theorem tcp_new_inv_plus_keyed (mem : memory.Memory M Bf Rn Rw Ow)
   rw [put, installs_eq installed noKey noSent]
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
   exact ⟨H.kept, H.clock_inv, H.host_queue,
-    ⟨cs, reads, ⟨rows, recordsInv_of_empty rows settled⟩, notBefore, due⟩, H.only_logged, H.open_first⟩
+    ⟨cs, reads, ⟨rows, recordsInv_of_empty rows settled⟩, notBefore, due⟩, H.only_logged, H.opened⟩
 
 #print axioms tcp_new_inv_plus_keyed
 

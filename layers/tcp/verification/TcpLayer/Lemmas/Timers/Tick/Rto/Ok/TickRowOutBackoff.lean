@@ -296,7 +296,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       noTimeWait issUna (unaNext.trans nextMax) (span_of_room flight) idleOff
       (fun on => (slot.idle_deadlines_exact.2.2.2.1 on).2)
       (fun on pending => ((hrm.retrans_sync four pending).2.1 on)) noIdleClose.1 ?_
-      hho_rel hcnt_zero (fun _ _ => branch.retransmit_due)
+      hho_rel hcnt_zero (fun _ _ _ => TcpEffect.resendUntil_due branch.retransmit_due)
     intro atFar configured pending hnot_ho sumAtFar
     apply noIdleClose.2.1
     have farPositive : 0 < seq.FAR.val := by
@@ -314,7 +314,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   have values : TcpLayerTopTimersTickRtoShape.rtoProbe r = false → established inc.agreed inc.proto = true →
       row.congestion.cwnd = r.congestion.mss ∧ row.congestion.mss = r.congestion.mss ∧
       row.congestion.ssthresh.val =
-        (if r.send.una < r.send_cold.timer_resent_end then r.congestion.ssthresh.val
+        (if TcpLayerRetransmitTimeout.unaResent r then r.congestion.ssthresh.val
          else lossThresholdFor (cubicOn (entries inc.log)) (r.send.max.val - r.send.una.val)
            r.congestion.mss.val) := by
     intro openWindow _
@@ -666,11 +666,10 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
         rw [hcw, hmss]
       · intro hnr
         rw [resent hest'] at hnr
-        have hnlt : ¬ r.send.una < r.send_cold.timer_resent_end := by simpa using hnr
         show row.congestion.ssthresh.val ≤ lossThresholdFor (cubicOn (entries inc.log))
           (flightSize inc.agreed inc.proto) row.congestion.mss.val
         rw [flightSize_of_row hrm four issUna outstanding (span_of_room flight), hmss, hss,
-          ite_eq_right hnlt]
+          ite_eq_right (Bool.eq_false_iff.mp hnr)]
     · intro _ hect _ hz
       show (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) = true
       rw [noProbe hz]
@@ -828,6 +827,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
         DueInv deviceMtu mem laws installed cs' (l ++ evs) ∧
         (∀ n, n ≠ slotRecordId i r → cs' n = cs n) ∧ cs' = records := by
     refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
+      (timer := TcpLayerTopTimersTickRtoRmiLog.backoff_timer four)
       (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
       (receiveQuiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)
       (recordsFit := fun cs' => cs' = records)
@@ -841,7 +841,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       rel present update
       TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
       fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) (Or.inl fields.reset_eq)
-      live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_eq ▸ bit⟩)
+      live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_of bit⟩)
       (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
       (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged (by
         intro e found

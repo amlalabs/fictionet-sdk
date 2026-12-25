@@ -72,7 +72,7 @@ theorem synAck_bare_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .SynSent)
     (hsent : c.send.iss.val < c.send.max.val) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
-    (huna0 : c.send.una = c.send.iss)
+    (huna0 : c.send.una = c.send.iss) (maxLim : c.send.max.val < seq.LIMIT.val)
     (hearly0 : c.early.len = 0#usize) (hrbuf0 : c.recv_buffer.len = 0#usize)
     (hrfin0 : c.recv.fin = false)
     (far : c.incarnation.recv_cold.early_fin = seq.FAR)
@@ -156,7 +156,7 @@ theorem synAck_bare_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
       obtain ⟨-, -, h3⟩ := hc
       omega
     · rfl
-  exact ⟨rfl, hf.state, synAck_bare_rowMatchesInc (hnoCong := hnoCong) hm hst hsent hmax1 huna0 hearly0 hrbuf0 hrfin0
+  exact ⟨rfl, hf.state, synAck_bare_rowMatchesInc (hnoCong := hnoCong) hm hst hsent hmax1 huna0 maxLim hearly0 hrbuf0 hrfin0
     hf good o_recv o_early o_rbuf hnxtv hnp hph hfin0 hrs hact hackf hurg htaken hlen hackw hseqw
     hw hwin hv hest hackFar hunack hsig hnoOwed hkf hten (hres0 := hres0) (hnext0 := hnext0)⟩
 

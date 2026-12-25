@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.OurSynsWs
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -304,9 +305,8 @@ theorem synAck_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg} 
       rcases hen with h1 | h1 <;> cases h1
   · -- our_syns_ws
     simp only [Fld.holds] at h ⊢
-    rw [synAckInc_proto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx]
-    intro hc
-    exact h (crossingSyns_of_snoc_rx hc)
+    rw [synAckInc_proto]
+    exact h.append (TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx _ _)
   · -- settings_sync
     simpa only [Fld.holds, synAckInc_entries, nagleOn, cubicOn, r2Now, userTimeoutNow,
       keepAliveNow, reportsOn, diffservNow, ttlNow, settingsNow, settings_estBurst,

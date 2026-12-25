@@ -105,7 +105,7 @@ theorem open_active_records_fields {B E : Type}
     c'.recv_cold.early_fin = seq.FAR ∧
     c'.congestion.recovery = .None ∧
     c'.send_cold.active_ts_offer = .Current ∧
-    c'.send_cold.timer_resent_end = 0#u64 ∧
+    c'.send_cold.timer_resent = assemble.Run.EMPTY ∧
     c'.congestion.cwnd.val ≤ 1073725440 ∧ c'.congestion.ssthresh.val ≤ 1073725440 ∧
     c'.congestion.mss.val < c'.congestion.cwnd.val ∧ 0 < c'.congestion.mss.val ∧
     c'.send_cold.limited_credit = 0#u8 ∧
@@ -124,7 +124,7 @@ theorem open_active_records_fields {B E : Type}
         s1.send_cold.ts_bytes_at = 0#u64 ∧ s1.send_cold.prev_loss_end = 0#u64 ∧
         s1.recv.unacknowledged = 0#u8 ∧ s1.recv_cold.urgent_signaled = false ∧
         s1.recv_cold.early_fin = seq.FAR ∧ s1.send_cold.active_ts_offer = .Current ∧
-        s1.send_cold.timer_resent_end = 0#u64 ∧ s1.send_cold.limited_credit = 0#u8 ∧
+        s1.send_cold.timer_resent = assemble.Run.EMPTY ∧ s1.send_cold.limited_credit = 0#u8 ∧
         s1.send_cold.first_syn_ack = .Gone ∧ s1.flight = TcpEffect.flightCleared c.flight ∧
         s1.agreed.stamps = .Off ∧ s1.ends.network = ends.network := by
       simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow] at hs1

@@ -7,9 +7,8 @@ import TcpLayer.Effect.Output.EmptySeq
 `resend_waits` decides whether a bare ACK at `emptySeqOf` leaves a pending
 retransmission untouched: `false` unless `plan.flags = ACK`, `plan.seq =
 emptySeqOf send`, `ack_owed`, and the row is in an open/closing state; then `true`
-when in fast recovery with `resend = .First`, `false` when timestamps are off,
-and `resend.text > 0` for the segment returned by `plan_resend` when timestamps
-are on.
+when in fast recovery with `resend = .First`, and `resend.text > 0` for the
+segment returned by `plan_resend` otherwise.
 
 `resend_waits_effect` states all outcomes as `ResendWaitsRun`. This is the only
 file that unfolds `output.Conn.resend_waits`. -/
@@ -58,15 +57,9 @@ inductive ResendWaitsRun (self : conn.Conn B E) (plan : output.Plan) : Bool → 
       (elig : resendWaitsEligible self plan = true)
       (fast_first : resendWaitsFastFirst self = true) :
       ResendWaitsRun self plan true
-  | stamps_off
+  | planned {o : Option output.Plan}
       (elig : resendWaitsEligible self plan = true)
       (not_ff : resendWaitsFastFirst self = false)
-      (off : self.incarnation.agreed.stamps = .Off) :
-      ResendWaitsRun self plan false
-  | stamps_on {o : Option output.Plan}
-      (elig : resendWaitsEligible self plan = true)
-      (not_ff : resendWaitsFastFirst self = false)
-      (on : self.incarnation.agreed.stamps = .On)
       (plan_ok : output.Conn.plan_resend iR iM eR eM self = ok o) :
       ResendWaitsRun self plan (resendWaitsPlanned o)
 
@@ -75,25 +68,16 @@ theorem ResendWaitsRun.det {self : conn.Conn B E} {plan : output.Plan} {r1 r2 : 
     (h1 : ResendWaitsRun iR iM eR eM self plan r1)
     (h2 : ResendWaitsRun iR iM eR eM self plan r2) : r1 = r2 := by
   match h1, h2 with
-  | .ineligible .., .ineligible ..
-  | .ineligible .., .stamps_off ..
-  | .stamps_off .., .ineligible .. => rfl
+  | .ineligible .., .ineligible .. | .fast_first .., .fast_first .. => rfl
   | .ineligible (not_elig := hn), .fast_first (elig := he) ..
-  | .ineligible (not_elig := hn), .stamps_on (elig := he) ..
+  | .ineligible (not_elig := hn), .planned (elig := he) ..
   | .fast_first (elig := he) .., .ineligible (not_elig := hn)
-  | .stamps_on (elig := he) .., .ineligible (not_elig := hn) =>
+  | .planned (elig := he) .., .ineligible (not_elig := hn) =>
     rw [he] at hn; cases hn
-  | .fast_first .., .fast_first .. => rfl
-  | .fast_first (fast_first := hf) .., .stamps_off (not_ff := hnf) ..
-  | .fast_first (fast_first := hf) .., .stamps_on (not_ff := hnf) ..
-  | .stamps_off (not_ff := hnf) .., .fast_first (fast_first := hf) ..
-  | .stamps_on (not_ff := hnf) .., .fast_first (fast_first := hf) .. =>
+  | .fast_first (fast_first := hf) .., .planned (not_ff := hnf) ..
+  | .planned (not_ff := hnf) .., .fast_first (fast_first := hf) .. =>
     rw [hf] at hnf; cases hnf
-  | .stamps_off .., .stamps_off .. => rfl
-  | .stamps_off (off := ho) .., .stamps_on (on := hn) ..
-  | .stamps_on (on := hn) .., .stamps_off (off := ho) .. =>
-    rw [ho] at hn; cases hn
-  | .stamps_on (plan_ok := hp1) .., .stamps_on (plan_ok := hp2) .. =>
+  | .planned (plan_ok := hp1) .., .planned (plan_ok := hp2) .. =>
     rw [hp1, Result.ok.injEq] at hp2; subst hp2; rfl
 
 private def isFastRecovery (r : congestion.Recovery) : Bool :=
@@ -102,32 +86,21 @@ private def isFastRecovery (r : congestion.Recovery) : Bool :=
 private def isFirstResend (r : conn.Resend) : Bool :=
   match r with | .First => true | _ => false
 
-private def isStampsOn (s : conn.Stamps) : Bool :=
-  match s with | .Off => false | .On => true
-
-private theorem self_eq_four (c : conn.Conn B E) :
-    { c with incarnation := { c.incarnation with
-      state := c.incarnation.state, resend := c.incarnation.resend,
-      agreed := { c.incarnation.agreed with stamps := c.incarnation.agreed.stamps },
-      congestion := { c.incarnation.congestion with
-        recovery := c.incarnation.congestion.recovery } } } = c := rfl
-
-private theorem self_eq_three (c : conn.Conn B E) :
-    { c with incarnation := { c.incarnation with
-      state := c.incarnation.state,
-      agreed := { c.incarnation.agreed with stamps := c.incarnation.agreed.stamps },
-      congestion := { c.incarnation.congestion with
-        recovery := c.incarnation.congestion.recovery } } } = c := rfl
-
 private theorem resend_waits_unfold (self : conn.Conn B E) (plan : output.Plan) :
     output.Conn.resend_waits iR iM eR eM self plan =
       if !resendWaitsEligible self plan then ok false
       else if resendWaitsFastFirst self then ok true
-      else match self.incarnation.agreed.stamps with
-        | .Off => ok false
-        | .On => (do
-          let o ← output.Conn.plan_resend iR iM eR eM self
-          ok (resendWaitsPlanned o)) := by
+      else (do
+        let o ← output.Conn.plan_resend iR iM eR eM self
+        ok (resendWaitsPlanned o)) := by
+  have answer : (fun o : Option output.Plan => (match o with
+      | none => ok false
+      | some resend => if resend.text > 0#u64 then ok true else ok false : Result Bool)) =
+      fun o => ok (resendWaitsPlanned o) := by
+    funext o
+    cases o with
+    | none => rfl
+    | some r => by_cases text : r.text > 0#u64 <;> simp [resendWaitsPlanned, text]
   have hff_eq : resendWaitsFastFirst self =
       (isFastRecovery self.incarnation.congestion.recovery &&
         isFirstResend self.incarnation.resend) := by
@@ -159,20 +132,7 @@ private theorem resend_waits_unfold (self : conn.Conn B E) (plan : output.Plan) 
           cases isFastRecovery self.incarnation.congestion.recovery with
           | false =>
             simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-            refine (congrArg (fun r => Aeneas.Std.bind r _)
-              (?_ : _ = ok (self.incarnation.agreed.stamps,
-                isStampsOn self.incarnation.agreed.stamps))).trans ?_
-            · cases self.incarnation.agreed.stamps <;> rfl
-            rw [bind_ok]; simp only [uncurry_apply_pair]; rw [self_eq_three self]
-            cases self.incarnation.agreed.stamps with
-            | Off => simp only [isStampsOn, Bool.false_eq_true, ↓reduceIte]
-            | On =>
-              simp only [isStampsOn, ↓reduceIte]
-              congr 1
-              funext o
-              cases o with
-              | none => rfl
-              | some r => by_cases hgt : r.text > 0#u64 <;> simp [resendWaitsPlanned, hgt]
+            exact congrArg (Aeneas.Std.bind _) answer
           | true =>
             simp only [Bool.true_and, ↓reduceIte]
             refine (congrArg (fun r => Aeneas.Std.bind r _)
@@ -184,20 +144,7 @@ private theorem resend_waits_unfold (self : conn.Conn B E) (plan : output.Plan) 
             | true => simp only [↓reduceIte]
             | false =>
               simp only [Bool.false_eq_true, ↓reduceIte]
-              refine (congrArg (fun r => Aeneas.Std.bind r _)
-                (?_ : _ = ok (self.incarnation.agreed.stamps,
-                  isStampsOn self.incarnation.agreed.stamps))).trans ?_
-              · cases self.incarnation.agreed.stamps <;> rfl
-              rw [bind_ok]; simp only [uncurry_apply_pair]; rw [self_eq_four self]
-              cases self.incarnation.agreed.stamps with
-              | Off => simp only [isStampsOn, Bool.false_eq_true, ↓reduceIte]
-              | On =>
-                simp only [isStampsOn, ↓reduceIte]
-                congr 1
-                funext o
-                cases o with
-                | none => rfl
-                | some r => by_cases hgt : r.text > 0#u64 <;> simp [resendWaitsPlanned, hgt]
+              exact congrArg (Aeneas.Std.bind _) answer
     · simp [bne_iff_ne, hfl, hsq]
   · simp [bne_iff_ne, hfl]
 
@@ -223,20 +170,9 @@ theorem resend_waits_to_run {self : conn.Conn B E} {plan : output.Plan} {out : B
     | false =>
       rw [hff] at h
       simp only [Bool.false_eq_true, ↓reduceIte] at h
-      cases hstmp : self.incarnation.agreed.stamps with
-      | Off =>
-        rw [hstmp] at h
-        dsimp only at h
-        have hout := Library.ok_inj h
-        subst hout
-        exact .stamps_off helig hff hstmp
-      | On =>
-        rw [hstmp] at h
-        dsimp only at h
-        obtain ⟨o, ho, hret⟩ := Library.bind_ok_inv h
-        have hout := Library.ok_inj hret
-        subst hout
-        exact .stamps_on helig hff hstmp ho
+      obtain ⟨o, ho, hret⟩ := Library.bind_ok_inv h
+      obtain rfl := Library.ok_inj hret
+      exact .planned helig hff ho
 
 theorem resend_waits_of_run {self : conn.Conn B E} {plan : output.Plan} {out : Bool}
     (run : ResendWaitsRun iR iM eR eM self plan out) :
@@ -247,14 +183,8 @@ theorem resend_waits_of_run {self : conn.Conn B E} {plan : output.Plan} {out : B
     simp only [hne, Bool.not_false, ↓reduceIte]
   | .fast_first (elig := he) (fast_first := hff) =>
     simp only [he, hff, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-  | .stamps_off (elig := he) (not_ff := hnf) (off := hoff) =>
-    simp only [he, hnf, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-    rw [hoff]
-  | .stamps_on (elig := he) (not_ff := hnf) (on := hon) (plan_ok := hp) =>
-    simp only [he, hnf, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-    rw [hon]
-    dsimp only
-    rw [hp, bind_ok]
+  | .planned (elig := he) (not_ff := hnf) (plan_ok := hp) =>
+    simp only [he, hnf, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hp, bind_ok]
 
 /-- The effect lemma of `resend_waits`, the only proof that unfolds it. -/
 theorem resend_waits_effect (self : conn.Conn B E) (plan : output.Plan) (out : Bool) :

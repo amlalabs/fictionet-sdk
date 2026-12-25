@@ -10,6 +10,7 @@ import Pool
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.TakeWindow
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
@@ -17,6 +18,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Arrive.RecordWindow
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.RtoMs
@@ -28,6 +30,8 @@ import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Arrive.Sample
 import TcpLayer.Effect.Arrive.SampleKarn
 import TcpLayer.Effect.Flight.HasRetry
+import TcpLayer.Effect.Arrive.HoldEnd
+import TcpLayer.Effect.Arrive.HoldForRto
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -52,16 +56,16 @@ variable {B E : Type}
 Total, named-projection Aeneas `*_spec` lemmas for the sub-helpers invoked by
 `arrive.Conn.arrive_ack_with` on non-`SynReceived`, non-`TimeWait` rows
 (`Established`, `FinWait1`, `FinWait2`, `CloseWait`, `Closing`, `LastAck`):
-1. `update_window_scaled_spec`, `update_window_spec`
+1. `record_window_spec`, `update_window_spec`
 2. `ingest_sack_blocks_total_spec` (via `assemble.Runs.add` totality + `TcpLayerSackInv.ingest_sack_inv`)
 3. `sample_total_spec`, `sample_karn_total_spec`, `sample_from_ack_total_spec` (via `RttProofs.tcp_observe_spec`)
 4. `handle_ece_total_spec` (via `TcpLayerSackEcn.handle_ece_rfc` + `TcpLayerArrive.handle_ece_frame`)
 -/
 
-/-! ## 1. `update_window_scaled` and `update_window` -/
+/-! ## 1. `record_window` and `update_window` -/
 
-theorem update_window_scaled_spec (c : conn.Conn B E) (position ack window : U64) :
-    ∃ c', arrive.Conn.update_window_scaled iR iM eR eM c position ack window = ok c' ∧
+theorem record_window_spec (c : conn.Conn B E) (position ack window : U64) :
+    ∃ c', arrive.Conn.record_window iR iM eR eM c position ack window = ok c' ∧
       (let p32 := UInt32.ofNat position.val
        let wl1_32 := UInt32.ofNat c.incarnation.send.wl1.val
        let isNewer : Bool :=
@@ -69,142 +73,64 @@ theorem update_window_scaled_spec (c : conn.Conn B E) (position ack window : U64
          (decide (wl1_32 = p32) &&
            TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.send.wl2.val) (UInt32.ofNat ack.val))
        c' = if isNewer then { c with
-              incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack },
+              incarnation.send := { c.incarnation.send with
+                window := window, wl1 := position, wl2 := ack, taken := window,
+                edge := TcpEffect.offeredEdge c ack window },
               owes := if window > c.incarnation.send.window then
                   (if c.flight.retry_end != 0#u64 then true else c.owes)
                 else c.owes }
-            else c) := by
-  unfold arrive.Conn.update_window_scaled
-  obtain ⟨wp, hwp, hwpv⟩ := TcpLayerArrive.wire_val position
-  obtain ⟨wl1, hwl1, hwl1v⟩ := TcpLayerArrive.wire_val c.incarnation.send.wl1
-  obtain ⟨wl2, hwl2, hwl2v⟩ := TcpLayerArrive.wire_val c.incarnation.send.wl2
-  obtain ⟨wa, hwa, hwav⟩ := TcpLayerArrive.wire_val ack
-  have h32 : UScalar.size UScalarTy.U32 = 4294967296 := by
-    rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl
-  have hwp_eq : UInt32.ofNat wp.val = UInt32.ofNat position.val := by
-    apply UInt32.toNat_inj.mp; simp [hwpv]
-  have hwl1_eq : UInt32.ofNat wl1.val = UInt32.ofNat c.incarnation.send.wl1.val := by
-    apply UInt32.toNat_inj.mp; simp [hwl1v]
-  have hwl2_eq : UInt32.ofNat wl2.val = UInt32.ofNat c.incarnation.send.wl2.val := by
-    apply UInt32.toNat_inj.mp; simp [hwl2v]
-  have hwa_eq : UInt32.ofNat wa.val = UInt32.ofNat ack.val := by
-    apply UInt32.toNat_inj.mp; simp [hwav]
-  set d := core.num.U32.wrapping_sub wp wl1
-  have hd_val : d.val = (wp.val + 4294967296 - wl1.val) % 4294967296 := by
-    dsimp only [d]
-    rw [core.num.U32.wrapping_sub_val_eq, h32]
-    have h1 : wp.val < 4294967296 := wp.hBounds
-    have h2 : wl1.val < 4294967296 := wl1.hBounds
+            else { c with incarnation.send := { c.incarnation.send with
+                edge := TcpEffect.offeredEdge c ack window } }) := by
+  refine ⟨_, TcpEffect.record_window_eq iR iM eR eM c position ack window, ?_⟩
+  dsimp only
+  have newer : TcpEffect.updateWindowNewer c position ack =
+      (TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.send.wl1.val) (UInt32.ofNat position.val) ||
+        (decide (UInt32.ofNat c.incarnation.send.wl1.val = UInt32.ofNat position.val) &&
+          TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.send.wl2.val) (UInt32.ofNat ack.val))) := by
+    have same : UInt32.ofNat c.incarnation.send.wl1.val = UInt32.ofNat position.val ↔
+        c.incarnation.send.wl1.val % 4294967296 = position.val % 4294967296 := by
+      rw [← UInt32.toNat_inj]
+      simp only [UInt32.toNat_ofNat', Nat.reducePow]
+    rw [Bool.eq_iff_iff, TcpEffect.updateWindowNewer_iff]
+    simp only [TcpLayerArrive.lt32_nat, TcpLayerArrive.le32_nat, UInt32.toNat_ofNat', Nat.reducePow,
+      Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, same]
     omega
-  have hd_zero_iff : d = 0#u32 ↔ UInt32.ofNat c.incarnation.send.wl1.val = UInt32.ofNat position.val := by
-    rw [← hwl1_eq, ← hwp_eq]
-    have h1 : wp.val < 4294967296 := wp.hBounds
-    have h2 : wl1.val < 4294967296 := wl1.hBounds
-    constructor
-    · intro h0
-      have hv : d.val = 0 := by rw [h0]; rfl
-      rw [hd_val] at hv
-      apply UInt32.toNat_inj.mp; simp only [UInt32.toNat_ofNat']; omega
-    · intro heq
-      have hv := congrArg UInt32.toNat heq
-      simp only [UInt32.toNat_ofNat'] at hv
-      apply UScalar.eq_of_val_eq
-      change d.val = 0
-      rw [hd_val]; omega
-  by_cases hd0 : d = 0#u32
-  · have hd0' : core.num.U32.wrapping_sub wp wl1 = 0#u32 := hd0
-    have heq := hd_zero_iff.mp hd0
-    have hlt_f : TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.send.wl1.val) (UInt32.ofNat position.val) = false := by
-      rw [heq, TcpLayerArrive.lt32_nat]; simp
-    refine ⟨if TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.send.wl2.val) (UInt32.ofNat ack.val)
-        then { c with
-          incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack },
-          owes := if window > c.incarnation.send.window then
-                  (if c.flight.retry_end != 0#u64 then true else c.owes)
-                else c.owes } else c,
-      ?_, ?_⟩
-    · simp only [hwp, hwl1, bind_ok, lift, hd0', ↓reduceIte, hwl2, hwa, seq_le32_spec, hwl2_eq, hwa_eq,
-        TcpEffect.flight_has_retry_eq]
-      by_cases h : TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.send.wl2.val) (UInt32.ofNat ack.val) = true <;>
-        simp only [h, Bool.false_eq_true, ↓reduceIte]
-      by_cases hw : window > c.incarnation.send.window <;>
-        by_cases hr : (c.flight.retry_end != 0#u64) = true <;> simp [hw, hr]
-    · dsimp only
-      rw [hlt_f, heq]
-      simp only [Bool.false_or, decide_true, Bool.true_and]
-  · have hd0' : core.num.U32.wrapping_sub wp wl1 ≠ 0#u32 := hd0
-    have hne : UInt32.ofNat c.incarnation.send.wl1.val ≠ UInt32.ofNat position.val := fun h => hd0 (hd_zero_iff.mpr h)
-    have hle_eq : TcpProtoSpec.le32 (UInt32.ofNat (0#u32).val)
-        (UInt32.ofNat (core.num.U32.wrapping_sub wp wl1).val) =
-        TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.send.wl1.val) (UInt32.ofNat position.val) := by
-      change TcpProtoSpec.le32 (UInt32.ofNat (0#u32).val) (UInt32.ofNat d.val) = _
-      have hd_ne0 : d.val ≠ 0 := fun hv => hd0 (UScalar.eq_of_val_eq hv)
-      have h1 : wp.val < 4294967296 := wp.hBounds
-      have h2 : wl1.val < 4294967296 := wl1.hBounds
-      have hd_lt : d.val < 4294967296 := d.hBounds
-      rw [TcpLayerArrive.le32_nat, TcpLayerArrive.lt32_nat, ← hwl1_eq, ← hwp_eq]
-      simp only [UInt32.toNat_ofNat']
-      have h0v : (0#u32).val = 0 := rfl
-      rw [h0v, Nat.mod_eq_of_lt hd_lt, Nat.mod_eq_of_lt h1, Nat.mod_eq_of_lt h2,
-        Nat.mod_eq_of_lt (by omega : 0 < 4294967296)]
-      by_cases hlt : (wp.val + 4294967296 - wl1.val) % 4294967296 < 2147483648
-      · rw [decide_eq_true (by omega), decide_eq_true (by omega)]
-      · rw [decide_eq_false (by omega), decide_eq_false (by omega)]
-    refine ⟨if TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.send.wl1.val) (UInt32.ofNat position.val)
-        then { c with
-          incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack },
-          owes := if window > c.incarnation.send.window then
-                  (if c.flight.retry_end != 0#u64 then true else c.owes)
-                else c.owes } else c,
-      ?_, ?_⟩
-    · simp only [hwp, hwl1, bind_ok, lift, hd0', ↓reduceIte, seq_le32_spec, hle_eq,
-        TcpEffect.flight_has_retry_eq]
-      by_cases h : TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.send.wl1.val) (UInt32.ofNat position.val) = true <;>
-        simp only [h, Bool.false_eq_true, ↓reduceIte]
-      by_cases hw : window > c.incarnation.send.window <;>
-        by_cases hr : (c.flight.retry_end != 0#u64) = true <;> simp [hw, hr]
-    · simp only [hne, decide_false, Bool.false_and, Bool.or_false]
+  rw [← newer]
+  rfl
 
 /-- `take_window` (RFC 9293 §3.10.7.4, §3.8.6), from the step of
-`update_window_scaled` it makes first (`c1`). When that step leaves SND.WL1
-and SND.WL2 at the segment's position and ACK, the result is `c1`. Otherwise
-SND.WND, an offset from SND.UNA, shrinks by the octets acknowledged,
+`record_window` it makes first (`c1`). When that step leaves SND.WL1
+and SND.WL2 at the segment's position and ACK, the window is that of `c1`.
+Otherwise SND.WND, an offset from SND.UNA, shrinks by the octets acknowledged,
 saturating at zero, so the right edge stays where it was; when that leaves it
-zero, `zwp_acked` runs on the shrunk connection. -/
+zero, `zwp_acked` runs on the shrunk connection. A window that closes with
+nothing unacknowledged restarts `una_since` (`closedSince`), and the row starts
+its persist timer if something waits (`waitedRow`). -/
 theorem take_window_spec (c c1 : conn.Conn B E) (position una ack window : U64)
     (hua : una.val ≤ ack.val)
-    (hc1 : arrive.Conn.update_window_scaled iR iM eR eM c position ack window = ok c1) :
+    (hc1 : arrive.Conn.record_window iR iM eR eM c position ack window = ok c1) :
     (c1.incarnation.send.wl1 = position ∧ c1.incarnation.send.wl2 = ack →
-      arrive.Conn.take_window iR iM eR eM c position una ack window = ok c1) ∧
+      arrive.Conn.take_window iR iM eR eM c position una ack window = ok (TcpEffect.waitedRow (TcpEffect.closedSince c c1))) ∧
     (¬ (c1.incarnation.send.wl1 = position ∧ c1.incarnation.send.wl2 = ack) →
       ∃ w : U64, w.val = c.incarnation.send.window.val - (ack.val - una.val) ∧
         (w.val ≠ 0 → arrive.Conn.take_window iR iM eR eM c position una ack window =
-          ok { c1 with incarnation.send := { c1.incarnation.send with window := w } }) ∧
-        (w.val = 0 → arrive.Conn.take_window iR iM eR eM c position una ack window =
-          alive.Conn.zwp_acked iR iM eR eM { c1 with incarnation.send := { c1.incarnation.send with window := w } })) := by
-  refine ⟨fun ⟨h1, h2⟩ => ?_, fun hk => ?_⟩
-  · unfold arrive.Conn.take_window
-    rw [hc1, bind_ok]
-    simp [h1, h2]
-  · obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.sub_spec (x := ack) (y := una) (by omega))
-    obtain ⟨w, hw, hwv⟩ := ok_of_spec (TcpLayerAcceptable.sub0_spec c.incarnation.send.window i)
-    have hcond : ((c1.incarnation.send.wl1 != position) || (c1.incarnation.send.wl2 != ack)) = true := by
-      by_cases h1 : c1.incarnation.send.wl1 = position
-      · have h2 : c1.incarnation.send.wl2 ≠ ack := fun h2 => hk ⟨h1, h2⟩
-        simp [h2]
-      · simp [h1]
-    refine ⟨w, by rw [hwv, hiv.1], fun hz => ?_, fun hz => ?_⟩
-    · have hw0 : (w = 0#u64) = False := by
-        apply propext; constructor
-        · intro h; exact hz (by rw [h]; rfl)
-        · intro h; exact h.elim
-      unfold arrive.Conn.take_window
-      rw [hc1, bind_ok]
-      simp only [hcond, ↓reduceIte, hi, bind_ok, hw, hw0]
-    · have hw0 : w = 0#u64 := UScalar.eq_of_val_eq (by rw [hz]; rfl)
-      unfold arrive.Conn.take_window
-      rw [hc1, bind_ok]
-      simp only [hcond, ↓reduceIte, hi, bind_ok, hw, hw0]
+          ok (TcpEffect.waitedRow (TcpEffect.closedSince c { c1 with incarnation.send := { c1.incarnation.send with window := w } }))) ∧
+        (w.val = 0 → ∀ d, alive.Conn.zwp_acked iR iM eR eM
+            { c1 with incarnation.send := { c1.incarnation.send with window := w } } = ok d →
+          arrive.Conn.take_window iR iM eR eM c position una ack window = ok (TcpEffect.waitedRow (TcpEffect.closedSince c d)))) := by
+  have ran {taken : conn.Conn B E}
+      (window_ok : TcpEffect.WindowTakenRun iR iM eR eM c position una ack window taken) :
+      arrive.Conn.take_window iR iM eR eM c position una ack window = ok (TcpEffect.waitedRow (TcpEffect.closedSince c taken)) :=
+    (TcpEffect.take_window_effect iR iM eR eM c position una ack window _).mpr
+      ⟨window_ok, rfl⟩
+  refine ⟨fun ⟨h1, h2⟩ => ran (.matched hc1 h1 h2), fun hk => ?_⟩
+  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.sub_spec (x := ack) (y := una) (by omega))
+  obtain ⟨w, hw, hwv⟩ := ok_of_spec (TcpLayerAcceptable.sub0_spec c.incarnation.send.window i)
+  have stale := Decidable.not_and_iff_or_not.mp hk
+  refine ⟨w, by rw [hwv, hiv.1], fun hz => ran (.shrunk_nonzero hc1 stale hi hw fun h => hz (by rw [h]; rfl)),
+    fun hz d zwp => ?_⟩
+  obtain rfl : w = 0#u64 := UScalar.eq_of_val_eq (by rw [hz]; rfl)
+  exact ran (.shrunk_zero hc1 stale hi hw zwp)
 
 theorem smoothed_rtt_total (t : fictionet_core.rtt.Tcp) :
     ∃ o : Option U64, fictionet_core.rtt.Tcp.smoothed_rtt t = ok o := by
@@ -474,18 +400,21 @@ theorem handle_ece_rearm_held {iR : core.convert.AsRef B (Slice U8)}
   · rw [← TcpLayerArrive.ok_inj h]; exact Or.inl rfl
   obtain ⟨flight, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   split at h
-  · obtain ⟨rto, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-    simp only [lift, bind_ok] at h
+  · simp only [TcpEffect.hold_for_rto_eq, bind_ok, uncurry_apply_pair] at h
     obtain ⟨self1, hself1, h⟩ := TcpLayerArrive.bind_ok_inv h
     obtain ⟨⟨i1, cc1⟩, -, h⟩ := TcpLayerArrive.bind_ok_inv h
     obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
     have he : self1.ecn =
-        ({ x.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd x.send, timer_hold := true } :
+        ({ x.ecn with
+            cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd x.send, timer_hold := true,
+            hold_end := TcpEffect.holdEndFrom x.ecn (TcpEffect.rtoFromNow x) } :
           conn.EcnState) := by
       split at hself1
       · rewrite [conn.Conn.set_retransmit_eq] at hself1
-        rw [← TcpLayerArrive.ok_inj hself1]
-      · rw [← TcpLayerArrive.ok_inj hself1]
+        cases TcpLayerArrive.ok_inj hself1
+        rfl
+      · cases TcpLayerArrive.ok_inj hself1
+        rfl
     rw [hm]
     dsimp only
     rw [he]
@@ -495,16 +424,39 @@ theorem handle_ece_rearm_held {iR : core.convert.AsRef B (Slice U8)}
     rw [hm]
     exact Or.inl rfl
 
-/-- A saturated hold came from a retained deadline or an allocation with the
-pre-ACK timeout estimate. -/
+/-- A saturated hold came from a retained deadline, from the end of an older hold, or from an
+allocation with the pre-ACK timeout estimate. -/
 def EcnHoldSource {B E : Type} (row : conn.Conn B E) : Prop :=
-  (row.ecn.timer_hold = true ∧ row.timers.retransmit = seq.FAR) ∨
+  (row.ecn.timer_hold = true ∧
+      (row.timers.retransmit = seq.FAR ∨ row.ecn.hold_end = seq.FAR)) ∨
     core.num.U64.saturating_add row.now (TcpEffect.rtoMs row) = seq.FAR
 
-/-- The source of a saturated pacing deadline after processing an ACK. -/
+/-- Where the end of the hold after an ACK comes from: an older hold, or one RTO after now, with the
+estimate before the ACK or after it. -/
+def AckHoldEnd {B E : Type} (before after : conn.Conn B E) : Prop :=
+  after.ecn.timer_hold = true →
+    (before.ecn.timer_hold = true ∧ after.ecn.hold_end = before.ecn.hold_end) ∨
+      after.ecn.hold_end = core.num.U64.saturating_add before.now (TcpEffect.rtoMs before) ∨
+      after.ecn.hold_end = core.num.U64.saturating_add after.now (TcpEffect.rtoMs after)
+
+/-- The source of a saturated pacing deadline after processing an ACK, and that of the end of the
+hold. -/
 def AckHoldSource {B E : Type} (before after : conn.Conn B E) : Prop :=
-  after.ecn.timer_hold = true → after.timers.retransmit = seq.FAR →
-    EcnHoldSource before ∨ seq.FAR.val ≤ after.now.val + max 1000 after.rtt.rto.val
+  (after.ecn.timer_hold = true → after.timers.retransmit = seq.FAR →
+    EcnHoldSource before ∨ seq.FAR.val ≤ after.now.val + max 1000 after.rtt.rto.val) ∧
+    AckHoldEnd before after
+
+/-- What is read after the ACK can be read on a later row with the same timer, clock, RTO and hold. -/
+theorem AckHoldSource.of_same {B E : Type} {before after last : conn.Conn B E}
+    (source : AckHoldSource before after) (timer : last.timers.retransmit = after.timers.retransmit)
+    (clock : last.now = after.now) (rtt : last.rtt = after.rtt)
+    (hold : last.ecn.timer_hold = after.ecn.timer_hold)
+    (holdEnd : last.ecn.hold_end = after.ecn.hold_end) : AckHoldSource before last := by
+  have rto : TcpEffect.rtoMs last = TcpEffect.rtoMs after := by
+    unfold TcpEffect.rtoMs; rw [show last.incarnation.rtt = after.incarnation.rtt from rtt]
+  unfold AckHoldSource AckHoldEnd
+  rw [timer, clock, rtt, hold, holdEnd, rto]
+  exact source
 
 /-- A partial ACK leaves a finite timer, a saturated allocation after RTT
 sampling, or a held timer whose saturated deadline originated before sampling. -/

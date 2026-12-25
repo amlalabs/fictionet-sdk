@@ -91,7 +91,7 @@ theorem prepared_sent_row_progress {B E : Type}
     exact .repair otherWork mss shrinks
 
 /-- Refusal on a selected row (`Layer.unsent`, `Tcp.unsent_chosen`): the segment counts as sent
-and lost, so the retry burst falls and the retransmission timer is armed. -/
+and lost, so the retry burst falls. -/
 theorem refused_prepared_row
     {mem : memory.Memory M Bf Rn Rw Ow}
     {law : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst}
@@ -109,19 +109,9 @@ theorem refused_prepared_row
       TcpLayerTopTimersRowEmit.SentFlightPost law mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u64 }) next s.built.plan)
     (run : Tcp.unsent_chosen mem s now = ok after) :
-    retryBurst mem after < retryBurst mem s ∧
-    ((∃ row, SlotSome mem after i row ∧ row.agreed.send_mss.val < old.agreed.send_mss.val ∧
-      row.send = old.send ∧ row.rtt = old.rtt ∧ row.timers = old.timers ∧
-      row.send_cold.timer_resent_end = old.send_cold.timer_resent_end ∧ after.prepared = .Nothing) ∨
-     ((0 < s.built.plan.text.val ∨
-       (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
-      ∃ row, SlotSome mem after i row ∧ row.rtt = old.rtt ∧
-      old.send_cold.timer_resent_end.val ≤ row.send_cold.timer_resent_end.val ∧
-      (row.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ after.clock.val + max 1000 row.rtt.rto.val ∨
-        (old.ecn.timer_hold = true ∧ old.timers.retransmit = seq.FAR)))) := by
+    retryBurst mem after < retryBurst mem s := by
   obtain ⟨n, counted, bound, observed⟩ := present
-  have terminal := unsent_chosen_row_retry_burst_lt mem storage s after now i n old selected
+  exact unsent_chosen_row_retry_burst_lt mem storage s after now i n old selected
     counted bound observed (fun next sent => by
       refine ⟨?_, sent_next_le_max _ _ _ _ (effNow s now)
         (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u64 })
@@ -129,10 +119,5 @@ theorem refused_prepared_row
       cases prepared_sent_row_progress (ready.wait_v6 0#u64) sent (committed next sent) with
       | ordinary less => exact .ordinary less
       | repair work mss shrinks => exact .repair work mss shrinks) run
-  refine ⟨terminal, Or.inr ?_⟩
-  intro occupied
-  exact unsent_chosen_row_retransmit_armed mem storage (s := s) (old := old)
-    ⟨_, counted, bound, observed⟩ selected ready.rto_ge
-    occupied run
 
 end TcpLayerTopTimersBurstHost

@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.output_Conn_sent_zwp
 import Library
 import FictionetLayerTcp.Groups.output_Conn_sent_cold
+import TcpLayer.Effect.Output.TimerResent
 
 /-! # `Conn::sent_cold`, the one place proofs read it
 
@@ -14,8 +15,8 @@ emitted given `prevMax` at `now`:
   returns early without running the `COLD_TX` tail.
 - `COLD_TX` tail (`SentColdTxRun`): runs `sent_zwp` when `send.window = 0`,
   clears `ecn.cwr_owed` and calls `refresh_cold_mask` when CWR is owed on an
-  open-window non-SYN segment advancing past `prevMax`, advances
-  `timer_resent_end` during timeout recovery, calls `round_sent` during fast
+  open-window non-SYN segment advancing past `prevMax`, joins the segment to
+  `timer_resent` during timeout recovery, calls `round_sent` during fast
   recovery when `endSeq > plan.seq`, updates `prev_loss_end` outside fast
   recovery, and records `ts_bytes` and `ts_bytes_at` when timestamps are on.
 
@@ -94,7 +95,7 @@ def sentColdCwrGuard (self1 : conn.Conn B E) (plan : output.Plan) (prevMax : U64
     decide (core.num.U64.saturating_add plan.seq plan.text > prevMax)) &&
     decide (self1.incarnation.send.window > 0#u64)
 
-/-- Guard for advancing `timer_resent_end` during timeout recovery in `sent_cold`. -/
+/-- Guard for advancing `timer_resent` during timeout recovery in `sent_cold`. -/
 def sentColdTimeoutGuard (self2 : conn.Conn B E) (plan : output.Plan)
     (prevMax endSeq : U64) : Bool :=
   ((sentColdIsTimeout self2.incarnation.congestion.recovery &&
@@ -187,26 +188,15 @@ inductive SentColdEcnRun (self1 : conn.Conn B E) (plan : output.Plan) (prevMax :
       (no_guard : sentColdCwrGuard self1 plan prevMax = false) :
       SentColdEcnRun self1 plan prevMax self1
 
-/-- Timeout-recovery `timer_resent_end` update inside `sent_cold`. -/
+/-- Timeout-recovery `timer_resent` update inside `sent_cold`. -/
 inductive SentColdTimeoutRun (self2 : conn.Conn B E) (plan : output.Plan)
     (prevMax endSeq : U64) : conn.SendCold → Prop
-  /-- Segment starts at or below `max(una, timer_resent_end)`: advance `timer_resent_end`. -/
-  | advance {trackLimit segEnd newEnd : U64}
-      (guard : sentColdTimeoutGuard self2 plan prevMax endSeq = true)
-      (limit_ok : seq.max64 self2.incarnation.send.una
-        self2.incarnation.send_cold.timer_resent_end = ok trackLimit)
-      (in_span : plan.seq ≤ trackLimit)
-      (seg_end_ok : seq.min64 endSeq prevMax = ok segEnd)
-      (new_end_ok : seq.max64 self2.incarnation.send_cold.timer_resent_end segEnd = ok newEnd) :
+  /-- The segment goes again by the timer: join it to `timer_resent`. -/
+  | advance (guard : sentColdTimeoutGuard self2 plan prevMax endSeq = true) :
       SentColdTimeoutRun self2 plan prevMax endSeq
-        { self2.incarnation.send_cold with timer_resent_end := newEnd }
-  /-- Segment starts above `max(una, timer_resent_end)`: keep `send_cold` unchanged. -/
-  | past_limit {trackLimit : U64}
-      (guard : sentColdTimeoutGuard self2 plan prevMax endSeq = true)
-      (limit_ok : seq.max64 self2.incarnation.send.una
-        self2.incarnation.send_cold.timer_resent_end = ok trackLimit)
-      (beyond : ¬ (plan.seq ≤ trackLimit)) :
-      SentColdTimeoutRun self2 plan prevMax endSeq self2.incarnation.send_cold
+        { self2.incarnation.send_cold with
+          timer_resent := joinedRun self2.incarnation.send_cold.timer_resent
+            self2.incarnation.send.una plan.seq (lesser endSeq prevMax) }
   /-- Timeout-recovery tracking guard is false: keep `send_cold` unchanged. -/
   | inactive
       (no_guard : sentColdTimeoutGuard self2 plan prevMax endSeq = false) :
@@ -318,25 +308,9 @@ theorem SentColdTimeoutRun.det {self2 : conn.Conn B E} {plan : output.Plan}
     (h1 : SentColdTimeoutRun self2 plan prevMax endSeq r1)
     (h2 : SentColdTimeoutRun self2 plan prevMax endSeq r2) : r1 = r2 := by
   match h1, h2 with
-  | .advance (limit_ok := hl1) (seg_end_ok := hs1) (new_end_ok := hn1) ..,
-    .advance (limit_ok := hl2) (seg_end_ok := hs2) (new_end_ok := hn2) .. =>
-    rw [hl1, Result.ok.injEq] at hl2; subst hl2
-    rw [hs1, Result.ok.injEq] at hs2; subst hs2
-    rw [hn1, Result.ok.injEq] at hn2; subst hn2
-    rfl
-  | .advance (limit_ok := hl1) (in_span := hin) ..,
-    .past_limit (limit_ok := hl2) (beyond := hbey) ..
-  | .past_limit (limit_ok := hl2) (beyond := hbey) ..,
-    .advance (limit_ok := hl1) (in_span := hin) .. =>
-    rw [hl1, Result.ok.injEq] at hl2; subst hl2
-    exact absurd hin hbey
-  | .advance (guard := hg) .., .inactive (no_guard := hng)
-  | .inactive (no_guard := hng), .advance (guard := hg) .. =>
-    rw [hg] at hng; cases hng
-  | .past_limit .., .inactive ..
-  | .inactive .., .past_limit ..
-  | .past_limit .., .past_limit ..
-  | .inactive .., .inactive .. => rfl
+  | .advance (guard := hg), .inactive (no_guard := hng)
+  | .inactive (no_guard := hng), .advance (guard := hg) => rw [hg] at hng; cases hng
+  | .advance .., .advance .. | .inactive .., .inactive .. => rfl
 
 /-- `SentColdRoundRun` is deterministic. -/
 theorem SentColdRoundRun.det {self2 : conn.Conn B E} {sc : conn.SendCold}
@@ -550,22 +524,15 @@ private theorem timeout_of_run {self2 : conn.Conn B E} {plan : output.Plan}
           (((self2.incarnation.send.window > 0#u64) || ((plan.flags &&& arrive.SYN) != 0#u8)) ||
           (self2.incarnation.send.una = self2.incarnation.send.iss))
       then do
-        let i9 ← seq.max64 self2.incarnation.send.una self2.incarnation.send_cold.timer_resent_end
-        let i10 ←
-          if plan.seq <= i9 then do
-            let i11 ← seq.min64 endSeq prevMax
-            seq.max64 self2.incarnation.send_cold.timer_resent_end i11
-          else ok self2.incarnation.send_cold.timer_resent_end
-        ok { self2.incarnation.send_cold with timer_resent_end := i10 }
+        let i9 ← seq.min64 endSeq prevMax
+        let r1 ← output.timer_resent self2.incarnation.send_cold.timer_resent
+          self2.incarnation.send.una plan.seq i9
+        ok { self2.incarnation.send_cold with timer_resent := r1 }
       else ok self2.incarnation.send_cold) = ok sc := by
   match run with
-  | .advance (guard := hg) (limit_ok := hlim) (in_span := hin)
-      (seg_end_ok := hseg) (new_end_ok := hnew) =>
+  | .advance (guard := hg) =>
     unfold sentColdTimeoutGuard at hg
-    simp only [hg, ↓reduceIte, hlim, bind_ok, hin, hseg, hnew]
-  | .past_limit (guard := hg) (limit_ok := hlim) (beyond := hbey) =>
-    unfold sentColdTimeoutGuard at hg
-    simp only [hg, ↓reduceIte, hlim, bind_ok, hbey]
+    simp only [hg, ↓reduceIte, min64_eq, timer_resent_eq, bind_ok]
   | .inactive (no_guard := hg) =>
     unfold sentColdTimeoutGuard at hg
     simp only [hg, Bool.false_eq_true, ↓reduceIte]
@@ -667,18 +634,9 @@ theorem sent_cold_to_run {self : conn.Conn B E} {plan : output.Plan}
       | true =>
         have hg' := hg
         unfold sentColdTimeoutGuard at hg'
-        simp only [hg', ↓reduceIte] at hsc
-        obtain ⟨trackLimit, hlim, hsc⟩ := Library.bind_ok_inv hsc
-        by_cases hin : plan.seq ≤ trackLimit
-        · simp only [hin, ↓reduceIte] at hsc
-          obtain ⟨newEnd, hnew, hsc⟩ := Library.bind_ok_inv hsc
-          obtain ⟨segEnd, hseg, hnew⟩ := Library.bind_ok_inv hnew
-          have hsc_eq := Library.ok_inj hsc
-          rw [← hsc_eq]
-          exact .advance hg hlim hin hseg hnew
-        · simp only [hin, ↓reduceIte, bind_ok, Result.ok.injEq] at hsc
-          rw [← hsc]
-          exact .past_limit hg hlim hin
+        simp only [hg', ↓reduceIte, min64_eq, timer_resent_eq, bind_ok, Result.ok.injEq] at hsc
+        rw [← hsc]
+        exact .advance hg
     obtain ⟨bFast, hfastStep, h2⟩ := Library.bind_ok_inv h2
     have hfastEq := Result.ok_injective
       (hfastStep.symm.trans (recovery_fast_step_eq self2.incarnation.congestion.recovery))

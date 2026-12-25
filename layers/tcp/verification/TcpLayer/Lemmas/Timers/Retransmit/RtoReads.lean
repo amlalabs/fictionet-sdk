@@ -44,6 +44,13 @@ def rtoExpiryCount (row : conn.Conn B E) : U8 :=
     core.num.U8.saturating_add row.retrans.retransmissions 1#u8
   else row.retrans.retransmissions
 
+/-- An expiry counts at most one retransmission. -/
+theorem rtoExpiryCount_same_or_next (row : conn.Conn B E) :
+    rtoExpiryCount row = row.retrans.retransmissions ∨
+      rtoExpiryCount row = core.num.U8.saturating_add row.retrans.retransmissions 1#u8 := by
+  unfold rtoExpiryCount
+  exact (ite_eq_or_eq ..).symm
+
 theorem rtoExpiryCount_of_eligible (row : conn.Conn B E)
     (finite : (if !decide (row.send.una = row.send.iss) && (row.send.window == 0#u64)
       then row.retrans.probe_since else row.retrans.retry_since).val < seq.FAR.val)

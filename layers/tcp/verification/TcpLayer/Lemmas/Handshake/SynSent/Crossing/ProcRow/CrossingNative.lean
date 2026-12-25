@@ -144,6 +144,9 @@ def crossingRow {B E : Type} (c2 : conn.Conn B E) (oldRecovery : congestion.Reco
             { c2.incarnation.agreed with ecn := .On } else c2.incarnation.agreed
         send := { c2.incarnation.send with
           window := wnd, wl1 := c2.incarnation.recv.irs, max_window := wnd,
+          taken := wnd,
+          edge := if c2.incarnation.send.iss < c2.incarnation.send.max then
+            core.num.U64.saturating_add c2.incarnation.send.una wnd else c2.incarnation.send.edge,
           next := c2.incarnation.send.iss, wl2 := wl2 }
         send_cold := { c2.incarnation.send_cold with
           crossing := if c2.incarnation.send.iss < c2.incarnation.send.max then
@@ -235,7 +238,10 @@ theorem crossing_spec_sound {B E : Type}
             { c2.incarnation.send with
               window := wnd
               wl1 := c2.incarnation.recv.irs
-              max_window := wnd }
+              max_window := wnd
+              taken := wnd
+              edge := if c2.incarnation.send.iss < c2.incarnation.send.max then
+                core.num.U64.saturating_add c2.incarnation.send.una wnd else c2.incarnation.send.edge }
           send_cold := { c2.incarnation.send_cold with
             crossing := if c2.incarnation.send.iss < c2.incarnation.send.max then
               .Awaited else .Settled

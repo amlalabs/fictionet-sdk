@@ -439,6 +439,10 @@ theorem tcpTopInvPlus_of_fresh_open_splice
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩
         · exact (hDue_rel'.text_kept at_ row' c0 ha_rel).of_frame id
         · exact hDue.text_kept j rj c0 ha0
+      resend_kept := fun j rj c0 ha => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩
+        · exact (hDue_rel'.resend_kept at_ row' c0 ha_rel).of_frame id
+        · exact (hDue.resend_kept j rj c0 ha0).mono hclk_le
       fin_queued_progress := fun j rj c0 ha hq => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩
         · exact hDue_rel'.fin_queued_progress at_ row' c0 ha_rel hq
@@ -457,7 +461,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
       pending_reset_tracked := hDue_rel'.pending_reset_tracked
       pending_report_pullable := fun _ _ _ ha hno => absurd ha.2.2.2.no_pending_obl hno }
   exact ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue, ⟨cs_comb, hR_comb, ⟨hRows', hRec'⟩, hNB', hDue'⟩,
-    hRel'.only_logged, hRel'.open_first⟩
+    hRel'.only_logged, hRel'.opened⟩
 
 /-- Helper: a `RecReads` on a singleton `[tg]` whose event is a non-protocol user call
 forces `cs_rel' nm' = [inc']` with `inc'.start = .fresh`, `inc'.carried = []`, `inc'.own = [tg.ev]`. -/

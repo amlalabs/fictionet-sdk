@@ -440,9 +440,8 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key cookieKey deviceMtu
     have hnm_l := (endNext_names H nm0).mp hnm0
     rcases endNext_mem_cases H hinc0 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hold, hinit⟩
     · obtain ⟨net, hnet, _, _⟩ := H.inc1_ok
-      refine ⟨hend1, ⟨net, hnet, ?_, ?_, fun _ => hend1, (by exact_flag H.inc1_pending), fun _ => Or.inr hend1,
-        fun _ => hend1, fun _ _ _ _ _ => Or.inr (Or.inr hend1), fun _ _ _ _ _ _ _ => Or.inr hend1⟩,
-        htimed _ hnm0 _ hinc0 hend1⟩
+      refine TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended hend1 hnet ?_ ?_ (by exact_flag H.inc1_pending)
+        (htimed _ hnm0 _ hinc0 hend1)
       · rw [endInc_proto]; exact owedReplies_snoc_toListen inc.agreed inc.proto x H.act
       · rw [endInc_proto]; exact pendingAbort_snoc_received inc.agreed inc.proto x
     · exact absurd howns_d hno
@@ -544,7 +543,7 @@ theorem endNext_due (H : EndNextStep mem laws config key cookieKey deviceMtu s s
   refine
     { owed_conn_replies := ?_, active_open_syn_due := ?_, ack_deadline_armed := ?_,
       unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_,
-      fin_queued_progress := ?_, fin_queued_ready := ?_, text_kept := ?_,
+      fin_queued_progress := ?_, fin_queued_ready := ?_, text_kept := ?_, resend_kept := ?_,
       unsent_progress := ?_, pending_reset_tracked := ?_, pending_report_pullable := ?_ }
   · intro i r0 inc0 hact_i how
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
@@ -608,6 +607,10 @@ theorem endNext_due (H : EndNextStep mem laws config key cookieKey deviceMtu s s
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · exact H.text_ready
     · exact hDue.text_kept i r0 inc0 hact0
+  · intro i r0 inc0 hact_i
+    rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
+    · exact .of_state (by rcases H.next_state with h | h <;> rw [h] <;> nofun)
+    · exact (hDue.resend_kept i r0 inc0 hact0).mono hclk_le
   · intro i r0 inc0 hact_i hft_i hne_ss hpos heq
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · exact H.unsent_progress hft_i hpos heq

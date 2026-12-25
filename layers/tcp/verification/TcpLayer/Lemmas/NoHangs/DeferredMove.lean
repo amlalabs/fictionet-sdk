@@ -46,10 +46,11 @@ theorem effAt_of_effNow_clock {s t : Tcp M Bf Rn Rw Ow} {now : U64} (h : t.clock
   omega
 
 theorem deferred_move_silent_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow}
-    {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
+    {l es : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
+    (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)
     (hmove : (tcpTakes mem).LayerInst.deferred s₁ now = ok s')
     (below : s₁.prepared = .Reset → (effNow s₁ now).val < seq.FAR.val - 1) :
     nhSilent mem now s' < nhSilent mem now s₁ := by
@@ -98,16 +99,16 @@ theorem deferred_move_silent_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow}
       rw [heff, ← hmove]
       simp only [decide_eq_true_eq]
       exact heffv
-    have shape : armed = c ∨
-        c.incarnation.send.una = c.incarnation.send.max ∧ c.incarnation.timers.retransmit = seq.FAR ∧
-        ∃ (retrans : conn.RetransLimits) (timers : conn.Timers),
-          timers.idle = c.incarnation.timers.idle ∧
-          armed = { c with incarnation.retrans := retrans, incarnation.timers := timers } := by
+    have shape : ArmedOf c armed := by
       rcases armFields with same | ⟨una, far, _, _, eq, _, _⟩
       · exact Or.inl same
       · refine Or.inr ⟨una, far, _, _, ?_, eq⟩
         rfl
-    have hfall := rowSilent_deferRow_lt (effAt now s₁) c armed shape (Or.inl howes)
+    have slot₁ : SlotSome mem s₁ ridx c := ⟨n, hcnt1, hlt, hc⟩
+    obtain ⟨_, _, hRows₁, hNb₁, _⟩ := nextRel.toRel.witness
+    have hidle := deferRow_idle (.of_inv hNb₁ slot₁)
+      (fun four => ((TcpLayerRowTimers.TimerInputs.of_slot hRows₁ slot₁).clocks four).1) shape
+    have hfall := rowSilent_deferRow_lt (effAt now s₁) c armed shape hidle (Or.inl howes)
     have hupd := sumRows_update mem s₁.rows t' (rowSilent (effAt now s₁) true) n ridx c
       (deferRow armed) hcnt1 hcnt' hlt hc (by rw [hread]; simp)
       (fun j hj => by rw [hread]; simp [hj])

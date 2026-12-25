@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Frame.Outer.Run
+import TcpLayer.Lemmas.Frame.Outer.AliveConnArmIdle
 import TcpLayer.Lemmas.Frame.Outer.ConnConnInvalidAckPaced
 
 /-! # `arrive.Conn.retry_passive_syn` keeps the row's bound address and listener port
@@ -28,6 +29,6 @@ theorem arrive_Conn_retry_passive_syn_out
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
     Out b l m n (arrive.Conn.retry_passive_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg lifted_seq paws unsent) Prod.snd := by
   unfold arrive.Conn.retry_passive_syn
-  outer_run [conn_Conn_invalid_ack_paced_out]
+  outer_run [alive_Conn_arm_idle_out, conn_Conn_invalid_ack_paced_out]
 
 end TcpLayerOuter

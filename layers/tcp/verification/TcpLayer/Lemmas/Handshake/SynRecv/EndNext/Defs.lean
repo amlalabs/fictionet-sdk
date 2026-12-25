@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RtoFloor
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -213,7 +214,7 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
   -- `NotBeforeInv` at the slot.
   rto_floor : row'.timers.retransmit ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row'.now.val ∧
-      min (t_arm + max 1000 row'.rtt.rto.val) seq.FAR.val ≤ row'.timers.retransmit.val
+      min (t_arm + rtoFloorOf row') seq.FAR.val ≤ row'.timers.retransmit.val
   persist_floor : row'.timers.persist ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row'.now.val ∧
       min (t_arm + 1) seq.FAR.val ≤ row'.timers.persist.val

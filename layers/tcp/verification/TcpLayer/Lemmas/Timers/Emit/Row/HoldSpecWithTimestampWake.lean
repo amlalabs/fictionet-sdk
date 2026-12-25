@@ -161,10 +161,6 @@ theorem persist_ms_spec {B E : Type}
 
 #print axioms persist_ms_spec
 
-/-- Open-window persist waits for the retransmission timer during an ECN hold. -/
-def EcnHoldBlocksPersist {B E : Type} (row : conn.Conn B E) : Prop :=
-  row.ecn.timer_hold = true ∧ row.send.window ≠ 0#u64
-
 theorem arm_persist_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -173,37 +169,26 @@ theorem arm_persist_spec {B E : Type}
       output.Conn.arm_persist bR bM eR eM row now =
         ok { row with incarnation.timers := { row.incarnation.timers with persist := p' } } ∧
       (row.incarnation.send.max ≠ row.incarnation.send.una ∨
-        ¬ TcpLayerTopTimersWaits.Waits row ∨
-        EcnHoldBlocksPersist row →
+        ¬ TcpLayerTopTimersWaits.Waits row →
         p' = seq.FAR) ∧
       (row.incarnation.send.max = row.incarnation.send.una ∧
-        TcpLayerTopTimersWaits.Waits row ∧
-        ¬ EcnHoldBlocksPersist row →
+        TcpLayerTopTimersWaits.Waits row →
         (row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.persist ≠ seq.FAR ∧
           row.incarnation.timers.persist.val ≤ now.val → p' = row.incarnation.timers.retransmit) ∧
         (¬ (row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.persist ≠ seq.FAR) →
           row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val →
           p'.val = min (now.val + persistDelay row) seq.FAR.val) ∧
         (row.incarnation.timers.persist ≠ seq.FAR ∧ now.val < row.incarnation.timers.persist.val → p' = row.incarnation.timers.persist)) := by
-  have hblocks : TcpEffect.armPersistClearGuard row = true ↔
-      row.send.max ≠ row.send.una ∨ EcnHoldBlocksPersist row := by
-    simp [TcpEffect.armPersistClearGuard, EcnHoldBlocksPersist]
-  by_cases blocked : TcpEffect.armPersistClearGuard row = true
-  · have enabled := hblocks.mp blocked
-    exact ⟨seq.FAR, (TcpEffect.arm_persist_effect bR bM eR eM row now _).mpr (.cleared_guard blocked),
-      fun _ => rfl, fun h => enabled.elim (fun ne => absurd h.1 ne) (fun held => absurd held h.2.2)⟩
-  · have inactive : ¬(row.send.max ≠ row.send.una ∨ EcnHoldBlocksPersist row) :=
-      fun h => blocked (hblocks.mpr h)
-    have heq : row.send.max = row.send.una := by
-      by_contra ne
-      exact inactive (Or.inl ne)
-    have notHeld : ¬ EcnHoldBlocksPersist row := fun held => inactive (Or.inr held)
-    have hb : TcpEffect.armPersistClearGuard row = false := Bool.eq_false_iff.mpr blocked
+  by_cases heq : row.send.max = row.send.una
+  case neg =>
+    exact ⟨seq.FAR, (TcpEffect.arm_persist_effect bR bM eR eM row now _).mpr (.outstanding heq),
+      fun _ => rfl, fun h => absurd h.1 heq⟩
+  case pos =>
     obtain ⟨u, hu, huv⟩ := TcpLayerTopTimersPlan.unsent_total bR bM eR eM row
     by_cases hu0 : ¬ TcpLayerTopTimersWaits.Waits row
     · exact ⟨seq.FAR, (TcpEffect.arm_persist_effect bR bM eR eM row now _).mpr
-          (.cleared_empty hb hu ((TcpLayerTopTimersWaits.waitsWith_false_iff huv).mpr hu0)),
-        fun _ => rfl, fun h => absurd h.2.1 hu0⟩
+          (.cleared_empty heq hu ((TcpLayerTopTimersWaits.waitsWith_false_iff huv).mpr hu0)),
+        fun _ => rfl, fun h => absurd h.2 hu0⟩
     · have hu_ne : TcpEffect.waitsWith row u = true :=
         (TcpLayerTopTimersWaits.waitsWith_iff huv).mpr (Classical.not_not.mp hu0)
       set due : Bool := decide (row.incarnation.timers.persist.val ≤ now.val ∧
@@ -221,12 +206,11 @@ theorem arm_persist_spec {B E : Type}
         have hdue_ok' : seq.reached row.incarnation.timers.persist now = ok true := hdue_t ▸ hdue_ok
         exact ⟨row.incarnation.timers.retransmit,
           (TcpEffect.arm_persist_effect bR bM eR eM row now _).mpr
-            (.ecn_hold hb hu hu_ne hdue_ok' hd.1),
+            (.ecn_hold heq hu hu_ne hdue_ok' hd.1),
           fun h => by
-            rcases h with h1 | h2 | h3
+            rcases h with h1 | h2
             · exact absurd heq h1
-            · exact absurd h2 hu0
-            · exact absurd h3 notHeld,
+            · exact absurd h2 hu0,
           fun _ => ⟨fun _ => rfl, fun hn => absurd ⟨hd.1, hd.2.1⟩ hn,
             fun ⟨_, hlt⟩ => absurd hd.2.2 (by omega)⟩⟩
       have hndue : (row.incarnation.ecn.timer_hold && due) = false := by
@@ -249,12 +233,11 @@ theorem arm_persist_spec {B E : Type}
         obtain ⟨r, hr, hrv⟩ := persist_ms_spec bR bM eR eM row
         exact ⟨core.num.U64.saturating_add now r,
           (TcpEffect.arm_persist_effect bR bM eR eM row now _).mpr
-            (.armed hb hu hu_ne hdue_ok hndue hcond_b hr),
+            (.armed heq hu hu_ne hdue_ok hndue hcond_b hr),
           fun h => by
-            rcases h with h1 | h2 | h3
+            rcases h with h1 | h2
             · exact absurd heq h1
-            · exact absurd h2 hu0
-            · exact absurd h3 notHeld,
+            · exact absurd h2 hu0,
           fun _ => ⟨fun hd' => absurd hd' hd, fun _ _ => by rw [u64_sat_add_val, hrv], fun ⟨hnf, hlt⟩ => by
             rcases hpf with hfar | hle
             · exact absurd hfar hnf
@@ -269,12 +252,11 @@ theorem arm_persist_spec {B E : Type}
           · omega
         exact ⟨row.incarnation.timers.persist,
           (TcpEffect.arm_persist_effect bR bM eR eM row now _).mpr
-            (.kept hb hu hu_ne hdue_ok hndue hcond_f),
+            (.kept heq hu hu_ne hdue_ok hndue hcond_f),
           fun h => by
-            rcases h with h1 | h2 | h3
+            rcases h with h1 | h2
             · exact absurd heq h1
-            · exact absurd h2 hu0
-            · exact absurd h3 notHeld,
+            · exact absurd h2 hu0,
           fun _ => ⟨fun hd' => absurd hd' hd, fun _ h => by rcases h with h1 | h2; exact absurd h1 hpf.1; omega,
             fun _ => rfl⟩⟩
 
@@ -294,8 +276,7 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
         (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val (min p'.val row.incarnation.timers.idle.val))) ∧
       (p' ≠ seq.FAR → ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ p'.val) ∧
       (row.incarnation.send.max = row.incarnation.send.una ∧
-        TcpLayerTopTimersWaits.Waits row ∧
-        ¬ EcnHoldBlocksPersist row →
+        TcpLayerTopTimersWaits.Waits row →
         p' ≠ seq.FAR ∨
           (row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.retransmit = seq.FAR) ∨
           seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val) ∧
@@ -324,8 +305,7 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
   have hp1_floor : p1 ≠ seq.FAR → ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ p1.val := by
     intro hne
     by_cases hcond : row.incarnation.send.max = row.incarnation.send.una ∧
-        TcpLayerTopTimersWaits.Waits row ∧
-        ¬ EcnHoldBlocksPersist row
+        TcpLayerTopTimersWaits.Waits row
     · by_cases hpf : row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val
       · by_cases hd : row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.persist ≠ seq.FAR
         · have hrt := (hp1_on hcond).1 ⟨hd.1, hd.2, hpf.resolve_left hd.2⟩
@@ -337,13 +317,8 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
       · push Not at hpf
         rw [(hp1_on hcond).2.2 ⟨hpf.1, hpf.2⟩]; exact hprev_pers hpf.1
     · have hdisj : row.incarnation.send.max ≠ row.incarnation.send.una ∨
-          ¬ TcpLayerTopTimersWaits.Waits row ∨
-          EcnHoldBlocksPersist row := by
-        by_cases h1 : row.incarnation.send.max = row.incarnation.send.una
-        · by_cases hold : EcnHoldBlocksPersist row
-          · exact Or.inr (Or.inr hold)
-          · exact Or.inr (Or.inl fun h2 => hcond ⟨h1, h2, hold⟩)
-        · exact Or.inl h1
+          ¬ TcpLayerTopTimersWaits.Waits row :=
+        not_and_or.mp hcond
       exact absurd (hp1_off hdisj) hne
   set p2 : U64 := if (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true
     then (if next_ms < p1 then next_ms else p1) else p1

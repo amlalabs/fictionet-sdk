@@ -220,12 +220,13 @@ theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (log : entries inc'.log = entries inc.log ++ [.user t .close])
     (finNone : row.send.fin = conn.Fin.None)
     (largest : row'.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment)
-    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (resentEnd : row'.send_cold.timer_resent = row.send_cold.timer_resent)
     (fastGate : TcpLayerTopRowRecovery.FastGate row inc → TcpLayerTopRowRecovery.FastGate row' inc')
     (next : row'.send.next = row.send.next)
     (rxt : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
     (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep)
     (roundCold : TcpLayerTopRowRecovery.RoundColdKept row row')
+    (holdEnd : row'.ecn.hold_end = row.ecn.hold_end := by rr_keep)
     (settings : row'.settings.reports = row.settings.reports := by rr_keep)
     (answered : row'.probe_answered = row.probe_answered := by rr_keep)
     (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc')
@@ -278,7 +279,15 @@ theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       (fun pa => by rw [hproto, agreed, probesAnswered_snoc_closeRequested] at pa; exact pa)
       (fun s => by rw [hproto, peerSyn_snoc_closeRequested]; exact s)
       (by rw [hproto]; simp [ourSyns, txs, List.filterMap_append, Event.tx?]), iwCount h.iw_count, ltCredit h.lt_credit,
-    h.recover_cover.of_same four una smax (by rw [congestion]) agreed _ log (by simp)⟩
+    h.recover_cover.of_same four una smax (by rw [congestion]) agreed _ log (by simp),
+    h.timer_start.of_append agreed log (by simp [List.takeWhile, Entry.isReaction])
+      (fun f => ⟨four f.1, by rcases sync with e | e | e <;> rw [e] <;> exact fun c => nomatch c⟩) una smax
+      (by rw [retrans]) (by rw [retrans]) retransmit (by rw [rtt]),
+    h.hold_start.of_append agreed log (·.quiet (by simp)) (by simp [Entry.ecnHoldExpiry?])
+      (by simp [List.takeWhile, Entry.isReaction])
+      (fun f => ⟨four f.1, by rcases sync with e | e | e <;> rw [e] <;> exact fun c => nomatch c⟩)
+      ⟨hold, holdEnd⟩ (by rw [una, smax]; exact fun idle => ⟨idle, retransmit⟩)
+      (by rw [retrans, rtt]; exact fun _ put => ⟨put, rfl⟩)⟩
   · intro hf hsyn
     rw [agreed, log, newRenoRecoveryEnd_snoc_close, una, smax, congestion]
     rw [iss, smax] at hsyn
@@ -624,7 +633,7 @@ theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t
   case timer_resend_cursor =>
     -- CLOSE keeps the congestion state, the send sequence, the resend owed and `send_cold`
     exact TcpLayerTopRowReads.timeoutResendCursor_of_kept old.timer_resend_cursor (fun _ => four0)
-      (by rw [congestion]) una sendNext smax resend (by rw [sendCold])
+      (by rw [congestion]) una sendNext smax iss resend (by rw [sendCold]) (by rw [sendCold])
   case cwnd_floor =>
     -- CLOSE keeps the congestion state, SND.UNA and the probe position
     exact TcpLayerTopRowReads.cwndFloor_of_kept old.cwnd_floor (fun _ => four0) (by rw [congestion])

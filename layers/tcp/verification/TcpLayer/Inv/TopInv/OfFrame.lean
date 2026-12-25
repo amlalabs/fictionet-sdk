@@ -826,8 +826,8 @@ theorem PersistWake.clock_mono {Bf Rn : Type} {before after : U64} {row : conn.C
 
 /-- The timer that serves queued output is armed: the persist timer, or,
 while an ECN hold keeps new data back until the retransmission timer expires
-(RFC 3168 section 6.1.2; `arm_persist` leaves an open-window persist timer
-stopped under the hold, output.rs), the hold itself. `EcnHoldClock` keeps the
+(RFC 3168 section 6.1.2), the hold itself: with the retransmission timer at
+its limit, `arm_persist` copies that limit. `EcnHoldClock` keeps the
 retransmission timer that ends the hold armed unless the clock is near its
 limit (`QueuedTimerArmed.held_retransmit`). -/
 abbrev QueuedTimerArmed {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=

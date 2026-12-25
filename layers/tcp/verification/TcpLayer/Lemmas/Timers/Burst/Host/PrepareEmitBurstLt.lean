@@ -118,7 +118,7 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     · exact lt_of_lt_of_le
         (retryBurst_lt_of_burst mem (unsent_chosen_reset_progress mem s' s'' now reset run).burst_lt) bound
     · exact lt_of_lt_of_le (refused_prepared_row laws.rows selected present ready
-        (rowSent selected present ready) run).1 bound
+        (rowSent selected present ready) run) bound
   | AddressUnreachable6 =>
     rcases chosen hd rfl with reset | ⟨at_, row, selected, present, ready⟩
     · have refused : Tcp.unsent_chosen mem s' now = ok s'' :=
@@ -162,7 +162,7 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
             hRel hprep nextRel selected ⟨n, counted, index, observed⟩ flight
             row.incarnation.send_cold.path_mss 0#u64 failed.incarnation.soft_error
             failed.changed failed.reports sent) refused
-      exact less.1.trans_le (sameBurst.trans_le bound)
+      exact less.trans_le (sameBurst.trans_le bound)
   | TooLarge limit =>
     change Tcp.too_large_chosen mem s' now (.Segment limit) = ok s'' at run
     rcases chosen hd rfl with reset | ⟨at_, row, selected, present, ready⟩

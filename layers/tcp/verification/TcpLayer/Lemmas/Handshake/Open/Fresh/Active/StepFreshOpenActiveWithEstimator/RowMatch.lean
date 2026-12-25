@@ -1,3 +1,6 @@
+import TcpLayer.Lemmas.Handshake.Conn.Ops.StartSendingEdge
+import TcpLayer.Lemmas.Row.Edge.Unsent
+import TcpLayer.Lemmas.OurSynsWs
 import TcpLayer.Lemmas.Handshake.Open.Unended
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.SendMssLe
 import TcpLayer.Lemmas.Frame.DeviceMssSync
@@ -137,6 +140,12 @@ theorem step_fresh_open_active_row_match
          (fun _ => by rw [hinc_proto]; rfl)⟩
   case snd_sync =>
     exact fun _ hlt => by rw [hr'_iss, hr'_max] at hlt; omega
+  case edge_sync =>
+    exact fun _ _ => by
+        rw [hinc_proto]
+        exact .of_no_syn rfl (TcpLayerTopHandshakeConnOps.open_active_mtu_edge hoa).le
+          (by rw [TcpLayerTopHandshakeConnOps.open_active_mtu_taken hoa]; decide)
+          (by rw [hr'_una, hr'_iss])
   case unsent_syn_no_syns =>
     exact fun _ _ => by
         rw [hinc_proto, hr'_mwnd]; exact ⟨rfl, rfl, fun _ h _ => by cases h⟩
@@ -148,8 +157,7 @@ theorem step_fresh_open_active_row_match
     exact fun _ hns => False.elim (hns hr'_st)
   case agreed_sync =>
     exact fun _ hns => False.elim (hns hr'_st)
-  case our_syns_ws =>
-    exact fun _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
+  case our_syns_ws => exact .none (by rw [hinc_proto]; rfl)
   case ts_sync =>
     exact fun _ hon => by rw [hr'_stamps_off] at hon; cases hon
   case settings_sync =>
@@ -240,7 +248,13 @@ theorem step_fresh_open_active_row_match
         have hrt1 : (rtoAfter tcpEndpointConfig.rto defaultAgreed ([Entry.user t uc] : List (Entry Msg))).rto = 1000 := rfl
         have hrt2 : (rtoAfter tcpEndpointConfig.rto defaultAgreed ([Entry.user t uc] : List (Entry Msg))).shortSyn = false := rfl
         dsimp only [uc] at hrt1 hrt2 ⊢
-        rw [hrt1, hrt2, hr'_rto_eq, hr'_sst]; exact ⟨le_rfl, rfl⟩
+        rw [hrt1, hrt2, hr'_rto_eq, hr'_sst]
+        exact ⟨le_rfl, rfl, by
+          have whole := TcpLayerRtoWhole.wholeRto_same (p := tcpEndpointConfig.rto) (a := defaultAgreed) (tr := [])
+            (es := ([Entry.user t uc] : List (Entry Msg))) rfl (by simp [Entry.isRtt])
+          have start : TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto defaultAgreed
+            ([] : List (Entry Msg)) = 1000 := rfl
+          exact le_of_eq (whole.trans start).symm⟩
   case retrans_timer_ge_lastSend =>
     exact fun _ hne => False.elim (hne hr'_tr)
   case last_send_rto =>

@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Data.General.Go.React.SameAckTailKarn
 import TcpLayer.Lemmas.Data.General.Go.RtoArmed
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Cong.RefreshColdMaskCold
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Cut
+import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.HoldEnd
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Observers
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Row
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Spec
@@ -180,15 +181,12 @@ theorem same_ack_ecn_sync_slice_tail (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
   have hun := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x
     (by rw [env.snd_una]; exact hnoadv)
   have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
-  have hsat : (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val =
-      min (c.now.val + c.rtt.rto.val) seq.FAR.val := by
-    rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
-      TcpEffect.rtoMs_val]
-    by_cases fits : c.rtt.rto.val ≤ seq.FAR.val
-    · rw [Nat.min_eq_left fits]
-    · rw [Nat.min_eq_right (Nat.le_of_lt (Nat.lt_of_not_ge fits)),
-        Nat.min_eq_right (Nat.le_add_left _ _),
-        Nat.min_eq_right (Nat.le_trans (Nat.le_of_not_ge fits) (Nat.le_add_left _ _))]
+  obtain ⟨_, lifted, unadvanced, -⟩ :=
+    TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hnoadv
+  obtain ⟨holdLater, holdStarted⟩ := same_ack_hold_later lwE env.sacked
+    (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong
+    (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hgo lifted unadvanced
+    (Or.inr (by rw [est2]; exact hest.ne_timeWait))
   -- the reduction marker's row facts (clause 11)
   have hissK : c'.send.iss = c.send.iss :=
     same_ack_iss_kept lwB lwE env hseg hgo hnoadv vsend
@@ -226,7 +224,7 @@ theorem same_ack_ecn_sync_slice_tail (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
         at hp
       simp at hp
   apply same_ack_ecn_sync hm hft hest hestL hestL1 hact hsyn hun hxt hes ragr runa rmax rfin hsyn'
-    (hiu.trans_le env.una_le_max) ?_ hoff ?_ r7 r11 ?_ hissK hcovS hinS hquietRed
+    (hiu.trans_le env.una_le_max) ?_ hoff ?_ r7 (hold_later_after_tail holdLater sameTimer tecn) ?_ hissK hcovS hinS hquietRed
   · -- ECN-Echo owed
     rw [rece, hceh, hfl]
     have hb : TcpLayerTopDataGeneralGo.ecnB c.agreed.ecn = ecnOn c := by
@@ -260,9 +258,9 @@ theorem same_ack_ecn_sync_slice_tail (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
       simp [hece]
     have hc : eceCut c sg := ⟨hb, fun g => g.elim (fun e => by omega) hng⟩
     obtain ⟨hh, hr, -⟩ := r9 hc hcw
-    refine ⟨hh, ?_⟩
-    rw [hsat] at hr
-    exact_mod_cast hr
+    refine ⟨hh, rto_after_now_le hr, ?_⟩
+    rw [tecn, tailEcnCe_hold_end]
+    exact rto_after_now_le (holdStarted hc hcw)
 
 #print axioms same_ack_ecn_sync_slice_tail
 

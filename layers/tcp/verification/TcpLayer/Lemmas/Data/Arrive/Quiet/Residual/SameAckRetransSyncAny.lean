@@ -247,7 +247,7 @@ theorem same_ack_retrans_fields {B E : Type}
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false) :
     c'.send = c2.send ∧ c'.send.una = c.send.una ∧ c'.send.max = c.send.max ∧
     c'.state = c.state ∧ c'.idle = c.idle ∧ c'.send.iss = c.send.iss ∧
-    ((c.send.window = 0#u64 ∨ c'.send.window = 0#u64) →
+    (c.send.una.val < c.send.max.val → (c.send.window = 0#u64 ∨ c'.send.window = 0#u64) →
       c'.retrans.una_since = c.now ∧ c'.retrans.probe_since = seq.FAR ∧
       c'.retrans.r1_advised = false ∧ c'.outstanding_since = c.now) ∧
     (c.send.window ≠ 0#u64 → c'.send.window ≠ 0#u64 →
@@ -288,7 +288,7 @@ theorem same_ack_retrans_fields {B E : Type}
     ((TcpLayerTopDataGeneralGoTakesText.ack_go_state lwB lwE env hest hgo hlift).trans
       (hkf1.state_same hlift (Nat.not_lt.mpr unadvanced)))
   exact ⟨t_send, sameUna, sameMax, t_st', t_idle.trans a_idle, by rw [t_send, a_iss],
-    fun hz => hwalk_zero synAcked (by rwa [t_send] at hz),
+    fun flight hz => hwalk_zero flight synAcked (by rwa [t_send] at hz),
     fun h0 h1 => hwalk_nz h0 (by rwa [t_send] at h1)⟩
 
 /-- **Unconditional `Fld.retrans_sync` on `Established` pre-FIN `.accept` same-ACK `.Go` slices**
@@ -390,7 +390,7 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (hsa1.trans (decide_eq_true hiu).symm) huna1
     (by simpa only [decide_eq_true hiu, Bool.true_and] using hzw1)
     hack_x hsyn_x hact_x hxt hrs
-    (fun _ => hzero_case) hnz_case (fun early => (Nat.not_le_of_gt hiu early).elim)
+    (fun flight _ => hzero_case flight) hnz_case (fun _ early => (Nat.not_le_of_gt hiu early).elim)
 
 /-- `same_ack_retrans_sync_any` on the row a CLOSE in SYN-RECEIVED left (SND.UNA = ISS, RFC 9293
 section 3.10.4): the log stays unestablished (`una_iss_not_established`,
@@ -493,13 +493,13 @@ theorem same_ack_retrans_sync_iss {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     env.una_le_max env.flight_le sameUna sameMax (t_idle.trans a_idle)
     (by rw [hsa1, decide_eq_false hnotAcked]) huna1
     (by unfold zeroWindowRegime; rw [hsa1, decide_eq_false hnotAcked]; rfl)
-    hack_x hsyn_x hact_x hxt hrs (fun h => absurd h hnotAcked)
+    hack_x hsyn_x hact_x hxt hrs (fun _ h => absurd h hnotAcked)
     (fun h0 h1 => by
       rw [t_retrans, t_os]
       exact hwalk_nz h0 (by rwa [t_send] at h1))
-    (fun pre => by
+    (fun flight pre => by
       rw [t_retrans, t_os, t_send]
-      exact hwalk_pre pre)
+      exact hwalk_pre flight pre)
 
 #print axioms same_ack_retrans_sync_iss
 

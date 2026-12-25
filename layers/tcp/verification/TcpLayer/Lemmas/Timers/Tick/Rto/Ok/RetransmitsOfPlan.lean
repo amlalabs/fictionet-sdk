@@ -75,7 +75,7 @@ is correct for its pair and owes nothing:
   `TcpLayerTopTimersRtoRfc.rto_backoff_burst_rfc`.
 
 The resend premise relates the outstanding position in the connection log
-to the end of the row's recorded timer retransmissions.
+to the row's recorded timer retransmissions.
 -/
 
 /-- The log and row agree whether the earliest outstanding position has
@@ -83,14 +83,14 @@ already been resent by a retransmission timer. -/
 def ResentByTimerSync {Bf Rn : Type} (r : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   established inc.agreed inc.proto = true →
     resentByTimer inc.agreed (entries inc.log) =
-      decide (r.send.una < r.send_cold.timer_resent_end)
+      TcpLayerRetransmitTimeout.unaResent r
 
 /-- The lifted outstanding interval agrees with the retransmission log at
 every position that can become SND.UNA on a later acknowledgment. -/
 def TimerResentRange {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   ∀ pos, row.send.una.val ≤ pos → pos < row.send.max.val →
     (timerResentPosition inc.agreed (entries inc.log) (UInt32.ofNat pos)).2 =
-      decide (pos < row.send_cold.timer_resent_end.val)
+      decide (InRun row.send_cold.timer_resent pos)
 
 /-- The selected record's retry history an ordinary backoff of the row `r` at
 `now` reads: the counted expiry of the stall, its Option-valued stall clock
@@ -116,7 +116,7 @@ def BackoffRetry {Bf Rn : Type} (lcfg : LocalConfig) (inc : Inc Msg) (r : conn.C
 theorem timer_resent_range_backoff {Bf Rn : Type} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     (range : TimerResentRange r inc)
     (una : row.send.una = r.send.una) (maxSent : row.send.max = r.send.max)
-    (endResent : row.send_cold.timer_resent_end = r.send_cold.timer_resent_end)
+    (endResent : row.send_cold.timer_resent = r.send_cold.timer_resent)
     (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) :
     TimerResentRange row (TcpLayerTopFrame.Inc.appendOwn inc
       ((rtoBackoffEntries t cong cr na rep : List (Entry Msg)).map Ev.entry)) := by
@@ -133,7 +133,7 @@ the emitted frontier. The expiry itself records no transmission. -/
 theorem resentByTimerSync_backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (synced : ResentByTimerSync row inc)
     (una : row'.send.una = row.send.una)
-    (frontier : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (frontier : row'.send_cold.timer_resent = row.send_cold.timer_resent)
     (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) :
     ResentByTimerSync row' (TcpLayerTopFrame.Inc.appendOwn inc
       ((TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep).map Ev.entry)) := by
@@ -147,8 +147,10 @@ theorem resentByTimerSync_backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
       TcpLayerTopTimersTickRtoRmiQuiet.established_cw] using establishedAfter
   change resentByTimer inc.agreed (entries (TcpLayerTopFrame.Inc.appendOwn inc _).log) = _
   rw [TcpLayerTopFrame.appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry,
-    TcpLayerTopTimersTickRtoRmiLog.resentByTimer_backoff, una, frontier]
-  exact synced establishedBefore
+    TcpLayerTopTimersTickRtoRmiLog.resentByTimer_backoff, synced establishedBefore]
+  unfold TcpLayerRetransmitTimeout.unaResent
+  rw [show row'.incarnation.send.una = row.incarnation.send.una from una,
+    show row'.incarnation.send_cold.timer_resent = row.incarnation.send_cold.timer_resent from frontier]
 
 open TcpLayerTopFrame
 open TcpLayerTopTimersTickRtoRmiLog
@@ -535,39 +537,35 @@ theorem retransmits_of_plan (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
 
 #print axioms retransmits_of_plan
 
-/-- At an old outstanding position, the actual emission frontier and the
-protocol append agree when a timer resend starts at the tracked interval. -/
+/-- At an old outstanding position, the row's run and the protocol's append agree when a timer resend starts in
+the run or right after it. -/
 theorem timer_resent_position_sent (a : Agreed) (tr : List (Entry Msg))
     (x : Tx) (more : SendMore) (cold : conn.SendCold) (una iss seqNo prevMax endSeq window : U64)
     (synFlags : U8) (inTimeout : Bool) (pos : Nat)
-    (afterEnd : Nat)
-    (emitted : afterEnd = TcpLayerTopTimersEmitSent.timerResentEndAfter cold
-      una iss seqNo prevMax endSeq window synFlags inTimeout)
     (start : una.val ≤ pos) (finish : pos < prevMax.val)
-    (old : (timerResentPosition a tr (UInt32.ofNat pos)).2 =
-      decide (pos < cold.timer_resent_end.val))
+    (old : (timerResentPosition a tr (UInt32.ofNat pos)).2 = decide (InRun cold.timer_resent pos))
     (active : (timerResentPosition a tr (UInt32.ofNat pos)).1 = inTimeout)
     (cover : retransmits a (proj tr) x.seg (UInt32.ofNat pos) =
       decide (seqNo.val ≤ pos ∧ pos < endSeq.val))
     (permitted : (!zeroWindowRegime a (proj tr) || x.seg.header.flags.syn) =
       decide (0 < window.val ∨ synFlags ≠ 0#u8 ∨ una = iss))
-    (adjacent : inTimeout = true → 0 < window.val ∨ synFlags ≠ 0#u8 ∨ una = iss →
-      seqNo.val ≤ pos → pos < endSeq.val → seqNo.val ≤ max una.val cold.timer_resent_end.val) :
+    (within : cold.timer_resent.start.val ≤ una.val + 1)
+    (adjacent : TcpLayerTopTimersEmitSent.ByTimer una iss seqNo prevMax endSeq window synFlags inTimeout →
+      una.val ≤ seqNo.val ∧ seqNo.val ≤ max (una.val + 1) cold.timer_resent.end.val) :
     (timerResentPosition a (tr ++ [.sent x more]) (UInt32.ofNat pos)).2 =
-      decide (pos < afterEnd) := by
-  have next := TcpLayerTopTimersEmitSent.timerResentEndAfter_covers cold una iss seqNo prevMax endSeq
-    window synFlags inTimeout pos start finish
+      decide (InRun (TcpLayerTopTimersEmitSent.timerResentAfter cold
+        una iss seqNo prevMax endSeq window synFlags inTimeout) pos) := by
   rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_sent]
   dsimp only
-  rw [active, old, cover, permitted, emitted]
+  rw [active, old, cover, permitted]
   apply Bool.eq_iff_iff.mpr
   simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
-  rw [next]
+  rw [TcpLayerTopTimersEmitSent.timerResentAfter_covers start finish within adjacent]
   constructor
   · rintro (kept | ⟨⟨on, leftEdge, rightEdge⟩, allow⟩)
     · exact Or.inl kept
-    · exact Or.inr ⟨on, by omega, by omega, allow, adjacent on allow leftEdge rightEdge, leftEdge, rightEdge⟩
-  · rintro (kept | ⟨on, _, _, allow, _, leftEdge, rightEdge⟩)
+    · exact Or.inr ⟨⟨on, by omega, by omega, allow⟩, leftEdge, rightEdge⟩
+  · rintro (kept | ⟨⟨on, _, _, allow⟩, leftEdge, rightEdge⟩)
     · exact Or.inl kept
     · exact Or.inr ⟨⟨on, leftEdge, rightEdge⟩, allow⟩
 
@@ -643,62 +641,71 @@ theorem saved_flight_from_log {Secret : Type} {cfgOf : Secret → LocalConfig}
 
 #print axioms saved_flight_from_log
 
-/-- An active timeout cursor inside the old flight cannot run past the
-contiguous recorded retransmissions. Once the cursor reaches MAX it may
-continue with new data. -/
-def TimerResendCursor {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
-  row.congestion.recovery = .Timeout →
-    row.resend = .No ∧ (row.send.next.val < row.send.max.val →
-      row.send.next.val ≤ max row.send.una.val row.send_cold.timer_resent_end.val)
-
-/-- An occupying timer resend advances the cursor and its contiguous end
-together. An empty segment does not advance either position. -/
+/-- A send from SND.NXT moves the cursor and the end of what the timer sent again together: it goes with an open
+window, carries the SYN, or is the probe of a closed window. An empty segment moves neither. -/
 theorem timer_resend_cursor_sent {old row : conn.Conn Bf Rn} (seqNo endSeq : U64)
     (synFlags : U8) (prior : TimerResendCursor old)
     (phase : row.congestion.recovery = old.congestion.recovery)
-    (resend : old.resend = .No → row.resend = .No)
-    (una : row.send.una = old.send.una)
+    (resend : row.resend = .No ∨ (row.resend = old.resend ∧ endSeq = seqNo))
+    (una : row.send.una = old.send.una) (iss : row.send.iss = old.send.iss)
+    (rxt : row.send_cold.rxt = old.send_cold.rxt ∨
+      (endSeq ≠ seqNo ∧ row.send_cold.rxt.val ≤ endSeq.val))
     (next : row.send.next.val =
       if endSeq = seqNo then old.send.next.val else max endSeq.val old.send.next.val)
     (maxSent : row.send.max.val = max endSeq.val old.send.max.val)
-    (planBound : seqNo.val ≤ old.send.max.val)
-    (endBound : seqNo.val ≤ endSeq.val)
-    (sequential : endSeq ≠ seqNo → seqNo = old.send.next)
+    (planBound : seqNo.val ≤ old.send.max.val) (endBound : seqNo.val ≤ endSeq.val)
+    (starts : endSeq ≠ seqNo → seqNo = old.send.next ∨ old.send.next = old.send.max)
     (permitted : endSeq ≠ seqNo → endSeq.val < old.send.max.val →
-      0 < old.send.window.val ∨ synFlags ≠ 0#u8 ∨ old.send.una = old.send.iss)
+      0 < old.send.window.val ∨ synFlags ≠ 0#u8 ∨ old.send.una = old.send.iss ∨
+        endSeq.val ≤ old.send.una.val + 1)
     (frontier : old.congestion.recovery = .Timeout →
-      row.send_cold.timer_resent_end.val =
-        TcpLayerTopTimersEmitSent.timerResentEndAfter old.send_cold old.send.una old.send.iss
+      row.send_cold.timer_resent =
+        TcpLayerTopTimersEmitSent.timerResentAfter old.send_cold old.send.una old.send.iss
           seqNo old.send.max endSeq old.send.window synFlags true) :
     TimerResendCursor row := by
   intro active
   rw [phase] at active
-  obtain ⟨noResend, oldCursor⟩ := prior active
-  refine ⟨resend noResend, fun within => ?_⟩
-  rw [una, frontier active, next]
+  obtain ⟨owed, rxtNext, oldCursor⟩ := prior active
   by_cases empty : endSeq = seqNo
-  · rw [ite_eq_left empty]
-    simp only [TcpLayerTopTimersEmitSent.timerResentEndAfter, empty, lt_irrefl,
-      and_false, false_and, ite_false]
-    have oldMax : row.send.max.val = old.send.max.val := by
-      rw [maxSent, empty, Nat.max_eq_right planBound]
-    rw [next, ite_eq_left empty, oldMax] at within
-    exact oldCursor within
-  · have used : seqNo.val < endSeq.val :=
+  · rw [ite_eq_left empty] at next
+    have sameNext : row.send.next = old.send.next := UScalar.eq_of_val_eq next
+    have sameMax : row.send.max.val = old.send.max.val := by rw [maxSent, empty, Nat.max_eq_right planBound]
+    have sameRun := frontier active
+    rw [empty, TcpLayerTopTimersEmitSent.timerResentAfter_empty] at sameRun
+    rw [sameNext, una, iss, sameMax, sameRun, rxt.resolve_right (fun used => used.1 empty)]
+    refine ⟨?_, rxtNext, oldCursor⟩
+    rcases resend with none | ⟨same, -⟩
+    · exact .inl none
+    · rwa [same]
+  · rw [ite_eq_right empty] at next
+    have used : seqNo.val < endSeq.val :=
       Nat.lt_of_le_of_ne endBound (fun same => empty (UScalar.eq_of_val_eq same.symm))
-    have atNext := congrArg UScalar.val (sequential empty)
-    have advanced : row.send.next.val = endSeq.val := by
-      rw [next, ite_eq_right empty, ← atNext, Nat.max_eq_left (Nat.le_of_lt used)]
-    rw [advanced, maxSent] at within
-    have adjacent := oldCursor (show old.send.next.val < old.send.max.val by omega)
-    unfold TcpLayerTopTimersEmitSent.timerResentEndAfter
-    rw [ite_eq_right empty, ← atNext, Nat.max_eq_left (Nat.le_of_lt used)]
-    have record : true = true ∧ seqNo.val < old.send.max.val ∧ seqNo.val < endSeq.val ∧
-        (0 < old.send.window.val ∨ synFlags ≠ 0#u8 ∨ old.send.una = old.send.iss) ∧
-        seqNo.val ≤ max old.send.una.val old.send_cold.timer_resent_end.val :=
-      ⟨rfl, by omega, used, permitted empty (by omega), by omega⟩
-    rw [ite_eq_left record, Nat.min_eq_left (by omega)]
-    exact Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
+    refine ⟨.inl (resend.resolve_right fun kept => empty kept.2), fun acked => ?_, fun within => ?_⟩
+    · rw [una, iss] at acked
+      have kept := rxtNext acked
+      rcases rxt with same | ⟨-, moved⟩
+      · rw [same]
+        omega
+      · omega
+    · have atNext : seqNo.val = old.send.next.val := by
+        rcases starts empty with atNext | atMax
+        · rw [atNext]
+        · have := congrArg UScalar.val atMax
+          omega
+      have below := oldCursor (by omega)
+      rw [frontier active, una]
+      by_cases goes : TcpLayerTopTimersEmitSent.ByTimer old.send.una old.send.iss seqNo old.send.max endSeq
+          old.send.window synFlags true
+      · unfold TcpLayerTopTimersEmitSent.timerResentAfter TcpEffect.joinedRun
+        rw [ite_eq_left goes]
+        split <;> simp only [TcpEffect.lesser_val, TcpEffect.greater_val] <;> omega
+      · have probe : endSeq.val ≤ old.send.una.val + 1 := by
+          rcases permitted empty (by omega) with window | syn | unacked | probe
+          · exact absurd ⟨rfl, by omega, used, .inl window⟩ goes
+          · exact absurd ⟨rfl, by omega, used, .inr (.inl syn)⟩ goes
+          · exact absurd ⟨rfl, by omega, used, .inr (.inr unacked)⟩ goes
+          · exact probe
+        omega
 
 #print axioms timer_resend_cursor_sent
 

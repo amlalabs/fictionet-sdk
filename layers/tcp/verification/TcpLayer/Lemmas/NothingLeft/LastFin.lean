@@ -1,6 +1,7 @@
 import RfcFormTcpUniqAnswers
 import TcpLayer.Lemmas.Data.Send.SendDataIwKept
 import TcpLayer.Lemmas.NothingLeft.OpenRow
+import TcpLayer.Lemmas.Row.Edge.Inside
 
 /-! # A connection with only its FIN to send
 
@@ -40,7 +41,7 @@ theorem sent_is_acked {net : Network} {cfg : LocalConfig} {a : Agreed} {tr : Lis
     omega
 
 /-- The row of a connection with nothing in flight, its text gone and CLOSE called owes the FIN, unless its
-window is zero or it is held after an ECN-Echo. -/
+window takes no octet or it is held after an ECN-Echo. -/
 theorem fin_owed (rows : RowsInv mem laws config key cookieKey deviceMtu s own l)
     (due : DueInv deviceMtu mem laws s own l) {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (active : ActiveRowInc deviceMtu mem laws s own l i row inc) (four : HasFourTuple row.state)
@@ -48,8 +49,9 @@ theorem fin_owed (rows : RowsInv mem laws config key cookieKey deviceMtu s own l
     (idle : (sndState inc.agreed inc.proto).una = (sndState inc.agreed inc.proto).nxt)
     (noText : queued inc.agreed (entries inc.log) = 0)
     (asked : (entries inc.log).any Entry.closeCall = true) (noFin : ourFinSeq inc.proto = none)
-    {base : UInt32} {window : Nat} (seen : effectiveWindow inc.agreed inc.proto = some (base, window))
-    (room : 0 < window) (noHold : row.ecn.timer_hold = false) : RowReadyOrDeferred row := by
+    {base : UInt32} {window : Nat} (seen : peerAckWindow inc.agreed inc.proto = some (base, window))
+    (room : 0 < window) {edge : UInt32} (offered : maxOfferedEdge inc.agreed inc.proto = some edge)
+    (ahead : lt32 (sndState inc.agreed inc.proto).una edge = true) (noHold : row.ecn.timer_hold = false) : RowReadyOrDeferred row := by
   have same := active.2.2.2
   have wf := (rows.slot_wf i row active.1).connected four
   have := wf.iss_le_una; have := wf.una_le_next; have := wf.next_le_max
@@ -58,7 +60,7 @@ theorem fin_owed (rows : RowsInv mem laws config key cookieKey deviceMtu s own l
     have none_ := (same.unsent_syn_no_syns four (by omega)).1
     rw [sndState_synAcked_false_of_ourSyns_nil inc.agreed inc.proto none_] at acked
     cases acked
-  obtain ⟨-, una, nxt, past, -, view, -⟩ := same.snd_sync four sent
+  obtain ⟨-, una, nxt, past, -⟩ := same.snd_sync four sent
   rw [acked] at past
   have past := of_decide_eq_true past.symm
   have fin : row.send.fin = .Queued := by
@@ -76,20 +78,19 @@ theorem fin_owed (rows : RowsInv mem laws config key cookieKey deviceMtu s own l
     unfold queued at noText
     rw [start, max_self] at split_
     exact UScalar.eq_of_val_eq (by change _ = 0; omega)
-  refine (due.fin_queued_ready i row inc active fin all empty noHold).resolve_right fun zero => ?_
+  refine (due.fin_queued_ready i row inc active fin all empty noHold).resolve_right fun shut => ?_
   have live : row.state ≠ .TimeWait := fun waits => by
     have over := (same.state_sync four).2.2.2
     rw [waits] at over
     unfold ourFinAcked at over
     rw [noFin] at over
     cases over
-  unfold effectiveWindow at seen
-  obtain ⟨⟨wl1, wl2, wnd⟩, set_, is⟩ := Option.map_eq_some_iff.mp seen
-  have width := (view live wl1 wl2 wnd set_).2.2
-  rw [zero] at width
-  have := congrArg Prod.snd is
-  change (sndState inc.agreed inc.proto).effWnd = window at this
-  rw [width] at this
-  exact absurd this.symm (by change window ≠ 0; omega)
+  unfold peerAckWindow at seen
+  obtain ⟨last, set_, is⟩ := Option.map_eq_some_iff.mp seen
+  have wide : last.2.2 = window := congrArg Prod.snd is
+  obtain ⟨_, best, behind⟩ := (same.edge_sync four live).edge_of_shut set_ (by rw [wide]; exact room) shut
+  obtain rfl := Option.some.inj (best.symm.trans offered)
+  rw [una] at ahead
+  exact absurd (behind.symm.trans ahead) (by decide)
 
 end TcpLayerNothingLeft

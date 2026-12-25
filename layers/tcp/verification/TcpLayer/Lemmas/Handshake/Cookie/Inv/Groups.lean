@@ -51,11 +51,11 @@ theorem seated_log_fields {l : List (CallsEv Msg)}
     {nm : Nat} {p : Pair Address} {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore}
     {y : Rx} {ym : RecvMore} {rest : List (CallsEv Msg)}
     (logged : OnlyLogged (toHostLog l))
-    (openFirst : OpenFirstLog (toHostLog l))
+    (openFirst : OpenedLog (toHostLog l))
     (stays : y.d.action ≠ .reopen)
     (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e) :
     OnlyLogged (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) ∧
-      OpenFirstLog (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) :=
+      OpenedLog (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) :=
   ⟨logged.appendCalls (onlyLogged_open stays hrest),
     openFirst.appendCalls (noActiveOpen_open hrest)⟩
 
@@ -123,7 +123,7 @@ theorem seated_groups
         (Function.update cs nm (init ++ [openInc inc p a r rm sx sm y ym es]))
         (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) ∧
       OnlyLogged (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) ∧
-      OpenFirstLog (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) := by
+      OpenedLog (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) := by
   have hclk_le : s.clock.val ≤ s'.clock.val := by rw [hs'_clk]; omega
   have matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) (slotRecordId at_ c') c'
@@ -142,7 +142,7 @@ theorem seated_groups
       (hok.live_no_reset hst'_cl) hdef0 hadv' hrep_row hurgent_row,
     seated_notBefore hRows hNB hnm hclk_le hs'_cnt hs'_other hs'_at hgen hok,
     seated_due hRows hDue hnm hclk_le hs'_cnt hs'_other hs'_at hgen hok,
-    seated_log_fields hrel.only_logged hrel.open_first stays hrest⟩
+    seated_log_fields hrel.only_logged hrel.opened stays hrest⟩
 
 #print axioms seated_groups
 

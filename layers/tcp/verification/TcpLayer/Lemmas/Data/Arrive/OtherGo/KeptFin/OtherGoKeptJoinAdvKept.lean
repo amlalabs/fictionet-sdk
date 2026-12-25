@@ -701,7 +701,7 @@ theorem peerFin_est_kept_adv_procRowOk
           TcpLayerTopDataGeneralGoAdvCong.headEs x.t optRtt u ++ [Entry.congestion x.t cv] by
           simp [TcpLayerTopDataProcBurst.optCwnd]]
       exact hcong0 hent
-  have hmatch' := peerFin_rowMatchesInc (hbare := TcpLayerGoReply.emptyOutside_accept hverd)
+  have hmatch' := peerFin_rowMatchesInc (hoff := hrec.2.1.shift_off) (hbare := TcpLayerGoReply.emptyOutside_accept hverd)
       (hsc := by
       -- `stream_closed`: the pinned reaction of an advancing ACK (`sc_pin_adv`)
       dsimp only
@@ -765,10 +765,13 @@ theorem peerFin_est_kept_adv_procRowOk
     (fun _ => ⟨htw_k, htwf_k⟩) hut_v hidle_pos hidle_ex hwake_eq
     hftw hkam_wf hutm_wf hidle_iff hrlo hrhi hkaf hus hos hlh hps hmatch'
     (peerFin_ecn_hold_clock hRows hslot hopen env hgo htk
-      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le hnow_le hnow' hrhi
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le hnow_le hnow' hrhi hrlo
       (fun _ => by
         rw [htail]
         exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
+      (fun _ => by
+        rw [htail]
+        exact TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_hold_end c2 sg _)
       (fun _ => hrt_k))
     (peerFin_retransmit_armed hRows hDue hslot hopen hcs_nm hmatch0 env hgo htk
       (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le hnow_le howes'

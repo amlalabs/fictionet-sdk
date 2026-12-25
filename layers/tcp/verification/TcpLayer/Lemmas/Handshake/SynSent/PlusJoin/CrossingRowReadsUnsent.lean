@@ -113,7 +113,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } mss ws sack seg bytes
       row.agreed.receive_shift = ok (.None, after))
     (hprobesOn : row.idle = conn.Idle.On → after.probes_unanswered = 0#u8)
-    (hhold : after.ecn.timer_hold = false)
+    (hholdRow : row.ecn.timer_hold = false) (hhold : after.ecn.timer_hold = false)
     (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       (slotRecordId at_ row) after
@@ -367,7 +367,8 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
             after harr).1, hA_iss, hA_una, hA_max, n_sbuf]
           exact (hRows.slot_wf at_ row hslot).flight,
         (hRows.slot_wf at_ row hslot).initial_none.of_frame hA_iss (TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native_flight _ _ _ _ row clock mss ws sack seg bytes row.agreed.receive_shift
-          v noAck noRst synSet room positive o_rs14 hst after harr).2 (by rw [hA_max])⟩
+          v noAck noRst synSet room positive o_rs14 hst after harr).2 (by rw [hA_max]),
+        fun h => by rw [hA_st] at h; cases h⟩
       have hus : after.retrans.una_since.val = row.retrans.una_since.val := by rw [n_retrans]
       have hosv : after.outstanding_since.val = row.outstanding_since.val := by rw [n_os]
       have hfrA : finRoom after.send.fin = finRoom row.send.fin := by rw [hA_fin]
@@ -389,7 +390,8 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
     rto_floor := fun hne => by
       rw [hA_tr] at hne ⊢
       obtain ⟨t, h1, h2⟩ := hNB.rto_floor at_ row inc hact hne
-      exact ⟨t, by omega, by rw [n_rtt]; exact h2⟩
+      exact ⟨t, by omega, (min_le_min_right _ (Nat.add_le_add_left (rtoFloorOf_mono
+          (fun held => absurd (hholdRow.symm.trans held) Bool.noConfusion) (by rw [n_rtt])) _)).trans h2⟩
     persist_floor := fun hne => by
       rw [hA_tp] at hne ⊢
       obtain ⟨t, h1, h2⟩ := hNB.persist_floor at_ row inc hact hne
@@ -433,6 +435,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
     fin_queued_ready := fun _ _ _ _ => .inl (Or.inl hA_owes)
     text_kept := .of_ready (Or.inl hA_owes)
+    resend_kept := .of_ready (Or.inl hA_owes)
     unsent_progress := fun _ _ _ _ => Or.inl (Or.inl hA_owes)
     pending_reset_tracked := fun _ => hA_owes
     pending_report_pullable := fun hh => absurd hmatchA.no_pending_obl hh
@@ -443,7 +446,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       · exfalso
         have h1 := (hRows.reopen_saved_sync at_ row inc hact hh).1
         rw [hst] at h1; cases h1
-    ecn_hold_clock := fun _ _ h _ => by rw [hhold] at h; cases h
+    ecn_hold_clock := fun _ _ h => by rw [hhold] at h; cases h
     fresh_isn := by
       intro f _ _
       have f0 : row.reopen.from_tw = false := by have := f; rw [n_reopen] at this; exact this
@@ -558,19 +561,13 @@ theorem crossing_row_reads_unsent {B E : Type}
       oldClock mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound state after
       run old
   case timer_resend_cursor =>
-    intro _ t
-    have resendKept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_resend bR bM eR eM row
-      clock mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound after run
-    have oldT : row.congestion.recovery = .Timeout := by
-      rw [opened.2.1] at t
-      cases hr : row.incarnation.congestion.recovery <;> simp [hr] at t ⊢
-    refine ⟨by rw [resendKept]; exact (old.timer_resend_cursor four oldT).1, fun lt => ?_⟩
-    exfalso
-    change after.incarnation.send.next.val < after.incarnation.send.max.val at lt
-    rw [nextRead, maxRead] at lt
-    have e : row.incarnation.send.max.val = row.incarnation.send.iss.val := by rw [maxIss]
-    change row.incarnation.send.iss.val < row.incarnation.send.max.val at lt
-    omega
+    exact TcpLayerTopRowReads.timeoutResendCursor_of_unacked old.timer_resend_cursor four unaIss
+      (una.trans (unaIss.trans iss.symm))
+      (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_resend bR bM eR eM row
+        clock mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound after run)
+      (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
+      (fun _ => (Nat.le_of_eq (congrArg UScalar.val (nextRead.trans (unaIss.symm.trans una.symm)))).trans
+        (Nat.le_succ _))
   case fast_recover_lt_ru =>
     exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
@@ -691,7 +688,7 @@ theorem crossing_row_reads_unsent {B E : Type}
     exact TcpLayerTopRowReads.isnDuePassive_of_seated (by rw [isnEq]; exact seated)
   case syn_recv_unheld =>
     -- the crossing keeps SYN-SENT's clear ECN hold
-    exact fun _ => by rw [ece.2.2.2]; exact fresh.hold_clear
+    exact fun _ => by rw [ece.2.2.2.1]; exact fresh.hold_clear
   case syn_timers_quiet =>
     -- the crossing keeps SYN-SENT's delayed-ACK and persist deadlines; `heard` keeps or
     -- zeroes the probes

@@ -92,11 +92,11 @@ def RPart.Same {Bf Rn : Type} : RPart → conn.Conn Bf Rn → conn.Conn Bf Rn �
   | .rtt, r, r' => r'.rtt = r.rtt
   | .lastSend, r, r' => r'.incarnation.last_send = r.incarnation.last_send
   | .timerRetransmit, r, r' => r'.timers.retransmit = r.timers.retransmit
-  | .timerHold, r, r' => r'.ecn.timer_hold = r.ecn.timer_hold
+  | .timerHold, r, r' => r'.ecn.timer_hold = r.ecn.timer_hold ∧ r'.ecn.hold_end = r.ecn.hold_end
   | .probeSince, r, r' => r'.retrans.probe_since = r.retrans.probe_since
   | .largestFlight, r, r' =>
     r'.send_cold.largest_flight_segment = r.send_cold.largest_flight_segment
-  | .resentEnd, r, r' => r'.send_cold.timer_resent_end = r.send_cold.timer_resent_end
+  | .resentEnd, r, r' => r'.send_cold.timer_resent = r.send_cold.timer_resent
   | .repair, r, r' => r'.congestion.repair = r.congestion.repair
   | .sackAgreed, r, r' => r'.agreed.sack = r.agreed.sack
   | .resend, r, r' => r'.incarnation.resend = r.incarnation.resend
@@ -126,7 +126,7 @@ inductive RFld where
   | syn_resent_timeout | karn_unsampled | rto_est_sync | last_send_sync | deferred_origin
   | una_since_far | flight_cover | resent_sync | dup_idle | fast_gate | go_back | go_back_pending
   | rxt_high | lost_owed | spec_round | r1
-  | iw_count | lt_credit | recover_cover
+  | iw_count | lt_credit | recover_cover | timer_start | hold_start
   deriving DecidableEq, Repr
 
 section
@@ -138,7 +138,7 @@ def RFld.all : List RFld :=
     .syn_resent_timeout, .karn_unsampled, .rto_est_sync, .last_send_sync, .deferred_origin,
     .una_since_far, .flight_cover, .resent_sync, .dup_idle, .fast_gate, .go_back,
     .go_back_pending, .rxt_high, .lost_owed, .spec_round, .r1, .iw_count, .lt_credit,
-    .recover_cover]
+    .recover_cover, .timer_start, .hold_start]
 
 /-- The statement of field `f` for `row` against `inc`. -/
 def RFld.holds : RFld → conn.Conn Bf Rn → Inc Msg → Prop
@@ -198,6 +198,8 @@ def RFld.holds : RFld → conn.Conn Bf Rn → Inc Msg → Prop
   | .lt_credit, row, inc => TcpLayerTopRowIwCount.LtCredit row inc
   | .r1, row, inc => R1Row row inc
   | .recover_cover, row, inc => RecoverCover row inc
+  | .timer_start, row, inc => TimerStart row inc
+  | .hold_start, row, inc => HoldStart row inc
 
 /-- The row parts field `f` reads. -/
 def RFld.reads : RFld → List RPart
@@ -228,6 +230,8 @@ def RFld.reads : RFld → List RPart
       .cwnd, .mss, .recovery, .ntw]
   | .lt_credit => [.four, .limitedCredit, .ntw]
   | .recover_cover => [.state, .sendUna, .sendMax, .recover]
+  | .timer_start => [.four, .ntw, .sendUna, .sendMax, .handoff, .retryClock, .timerRetransmit, .rtt]
+  | .hold_start => [.four, .ntw, .sendUna, .sendMax, .handoff, .timerRetransmit, .timerHold, .rtt]
   | .r1 => [.four, .sendIss, .sendUna, .sendNext, .sendMax, .sendWindow, .recover, .recovery,
       .retryClock, .handoff, .probeSince, .r1Advised, .reportSwitch, .probeAnswered]
 
@@ -266,6 +270,8 @@ theorem RFld.of_rec {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : RowRecovery row
   | .lt_credit => h.lt_credit
   | .r1 => h.r1
   | .recover_cover => h.recover_cover
+  | .timer_start => h.timer_start
+  | .hold_start => h.hold_start
 
 /-- A record from its fields. -/
 theorem RowRecovery.ofFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -274,7 +280,7 @@ theorem RowRecovery.ofFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
     h .syn_resent_timeout, h .karn_unsampled, h .rto_est_sync, h .last_send_sync,
     h .deferred_origin, h .una_since_far, h .flight_cover, h .resent_sync, h .dup_idle,
     h .fast_gate, h .go_back, h .go_back_pending, h .rxt_high, h .lost_owed, h .spec_round, h .r1, h .iw_count, h .lt_credit,
-    h .recover_cover⟩
+    h .recover_cover, h .timer_start, h .hold_start⟩
 
 /-- Every field holds for a row without a four-tuple (CLOSED, LISTEN), against any log: each
 is about a connected row. -/
@@ -283,6 +289,8 @@ theorem RFld.of_not_four (f : RFld) {row : conn.Conn Bf Rn} {inc : Inc Msg}
   cases f
   case syn_resent_timeout => exact fun st => absurd (by rw [st]; trivial) h
   case r1 => exact R1Row.of_not_four h
+  case timer_start => exact .of_not_four h
+  case hold_start => exact .of_not_timed fun f => h f.1
   all_goals exact fun four => absurd four h
 
 /-- **Each field across a row change.** A field holds for a row that keeps
@@ -360,7 +368,7 @@ theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
       e .handoff (by simp [RFld.reads])
     have t : row'.timers.retransmit = row.timers.retransmit :=
       e .timerRetransmit (by simp [RFld.reads])
-    have th : row'.ecn.timer_hold = row.ecn.timer_hold := e .timerHold (by simp [RFld.reads])
+    have th : row'.ecn.timer_hold = row.ecn.timer_hold := (e .timerHold (by simp [RFld.reads])).1
     have p : row'.retrans.probe_since = row.retrans.probe_since :=
       e .probeSince (by simp [RFld.reads])
     intro four
@@ -373,6 +381,23 @@ theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
       o.syn_prefix_sync,
       by rw [s, u, m, d, i, w, p, t]; exact o.idle_probe_sync,
       o.idle_probe_far.of_same (fun f => s ▸ f) u m i w d p⟩
+  | timer_start =>
+    have s : HasFourTuple row'.state → HasFourTuple row.state := e .four (by simp [RFld.reads])
+    have w : row'.state ≠ .TimeWait → row.state ≠ .TimeWait := e .ntw (by simp [RFld.reads])
+    have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
+    have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
+    have d : row'.retrans.first_handoff = row.retrans.first_handoff := e .handoff (by simp [RFld.reads])
+    obtain ⟨c, -⟩ : row'.retrans.retry_since = row.retrans.retry_since ∧
+        row'.retrans.retransmissions = row.retrans.retransmissions := e .retryClock (by simp [RFld.reads])
+    have t : row'.timers.retransmit = row.timers.retransmit := e .timerRetransmit (by simp [RFld.reads])
+    have r : row'.rtt = row.rtt := e .rtt (by simp [RFld.reads])
+    exact TimerStart.of_same h (fun f => ⟨s f.1, w f.2⟩) u m d c t (by rw [r])
+  | hold_start =>
+    exact HoldStart.of_same h
+      (fun f => ⟨e .four (by simp [RFld.reads]) f.1, e .ntw (by simp [RFld.reads]) f.2⟩)
+      (e .sendUna (by simp [RFld.reads])) (e .sendMax (by simp [RFld.reads]))
+      (e .handoff (by simp [RFld.reads])) (e .timerRetransmit (by simp [RFld.reads]))
+      (e .timerHold (by simp [RFld.reads])) (congrArg (·.rto) (e .rtt (by simp [RFld.reads])))
   | una_since_far =>
     have s : row'.state = row.state := e .state (by simp [RFld.reads])
     have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
@@ -399,7 +424,7 @@ theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     have i : row'.send.iss = row.send.iss := e .sendIss (by simp [RFld.reads])
     have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
     have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
-    have re : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end :=
+    have re : row'.send_cold.timer_resent = row.send_cold.timer_resent :=
       e .resentEnd (by simp [RFld.reads])
     have r : row'.congestion.recovery = row.congestion.recovery :=
       e .recovery (by simp [RFld.reads])
@@ -579,6 +604,13 @@ theorem RFld.recover_cover_logKept {inc inc' : Inc Msg} (agreed : inc'.agreed = 
     (quiet : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t) :
     RFld.LogKept (Bf := Bf) (Rn := Rn) .recover_cover inc inc' :=
   fun _ h => RecoverCover.append h agreed es log quiet
+
+/-- `timer_start` across entries with no sample next. -/
+theorem RFld.timer_start_logKept {inc inc' : Inc Msg} (agreed : inc'.agreed = inc.agreed)
+    (es : List (Entry Msg)) (log : entries inc'.log = entries inc.log ++ es)
+    (noSample : ∀ e ∈ es.takeWhile Entry.isReaction, e.isRtt = false) :
+    RFld.LogKept (Bf := Bf) (Rn := Rn) .timer_start inc inc' :=
+  fun _ h => TimerStart.log_append h agreed log noSample
 
 /-- The fields that read no log, kept across any log change. -/
 theorem RFld.logKept_rowOnly (inc inc' : Inc Msg) :

@@ -100,9 +100,10 @@ theorem seat_agreed_sync (h : SEAT) :
 
 theorem seat_our_syns_ws (h : SEAT) :
     SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .our_syns_ws := by
-  intro _ s1 h1 s2 h2
-  rw [h.ourSyns, List.mem_singleton] at h1 h2
-  rw [h1, h2]
+  refine ⟨fun _ s1 h1 s2 h2 => ?_, fun _ _ _ => ⟨r.seg, ?_, by rw [h.r_ws]; rfl⟩⟩
+  · rw [h.ourSyns, List.mem_singleton] at h1 h2
+    rw [h1, h2]
+  · rw [h.op.proto]; exact peerInitialSyn_rs h.op.shape
 
 theorem seat_ts_sync (h : SEAT) :
     SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .ts_sync := by

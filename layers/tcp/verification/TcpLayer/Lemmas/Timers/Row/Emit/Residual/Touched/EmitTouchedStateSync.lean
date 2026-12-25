@@ -578,11 +578,11 @@ theorem ts_sync_of_emit
       (0 < tx.seg.data.length →
         (row.incarnation.send_cold.ts_bytes_at.val < row.now.val →
           row'.incarnation.send_cold.ts_bytes_at = row.now ∧
-          tx.seg.data.length ≤ row'.incarnation.send_cold.ts_bytes.val) ∧
+          row'.incarnation.send_cold.ts_bytes.val = tx.seg.data.length) ∧
         (row.now.val ≤ row.incarnation.send_cold.ts_bytes_at.val →
           row'.incarnation.send_cold.ts_bytes_at = row.incarnation.send_cold.ts_bytes_at ∧
-          row.incarnation.send_cold.ts_bytes.val + tx.seg.data.length ≤
-            row'.incarnation.send_cold.ts_bytes.val)) ∧
+          row'.incarnation.send_cold.ts_bytes.val =
+            row.incarnation.send_cold.ts_bytes.val + tx.seg.data.length)) ∧
       (tx.seg.data.length = 0 →
         row'.incarnation.send_cold.ts_bytes = row.incarnation.send_cold.ts_bytes ∧
         row'.incarnation.send_cold.ts_bytes_at = row.incarnation.send_cold.ts_bytes_at)

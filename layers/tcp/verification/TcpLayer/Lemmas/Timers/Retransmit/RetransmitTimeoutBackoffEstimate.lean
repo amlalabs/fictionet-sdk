@@ -190,7 +190,7 @@ theorem retransmit_timeout_spec {B E : Type}
         (row.send.max ≠ row.send.una ∧
         ∃ (c' : congestion.Congestion) (cb' : congestion.Cubic) (rtt' : fictionet_core.rtt.Tcp) (mask : U8)
           (cwr_owed' : Bool) (red_until' pls' ple' next' : U64) (resend' : conn.Resend) (retrans' : U64),
-          (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+          (mask.val &&& conn.COLD_DEFERRED.val) = (if TcpEffect.rearms row then 0 else row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
           (mask.val &&& conn.COLD_IW.val) = (row.incarnation.cold_mask.val &&& conn.COLD_IW.val) ∧
           (RttProofs.tcp rtt').Bounded ∧
           rtt'.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
@@ -218,13 +218,13 @@ theorem retransmit_timeout_spec {B E : Type}
                 ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
                   fl.val = row.send.max.val - row.send.una.val ∧
                   congestion.timeout row.congestion fl row.send.max
-                    (row.send.una < row.send_cold.timer_resent_end) = ok cT ∧
+                    (TcpLayerRetransmitTimeout.unaResent row) = ok cT ∧
                   c' = { cT with recovery := .None } ∧ cb' = row.cc.cubic) ∧
               (row.settings.algorithm = .Cubic →
                 ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
                   fl.val = row.send.max.val - row.send.una.val ∧
                   congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
-                    (row.send.una < row.send_cold.timer_resent_end) = ok (cT, cb') ∧
+                    (TcpLayerRetransmitTimeout.unaResent row) = ok (cT, cb') ∧
                   c' = { cT with recovery := .None }))) ∧
           (zwp = false →
             (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
@@ -233,13 +233,13 @@ theorem retransmit_timeout_spec {B E : Type}
               ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
                 fl.val = row.send.max.val - row.send.una.val ∧
                 congestion.timeout row.congestion fl row.send.max
-                  (row.send.una < row.send_cold.timer_resent_end) = ok c' ∧
+                  (TcpLayerRetransmitTimeout.unaResent row) = ok c' ∧
                 cb' = row.cc.cubic) ∧
             (row.settings.algorithm = .Cubic →
               ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
                 fl.val = row.send.max.val - row.send.una.val ∧
                 congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
-                  (row.send.una < row.send_cold.timer_resent_end) = ok (c', cb'))) ∧
+                  (TcpLayerRetransmitTimeout.unaResent row) = ok (c', cb'))) ∧
           (resend' = if (row.send.window = 0#u64) ∧ !syn ∧
               0 < row.send_buffer.len.val - (next'.val - row.send.una.val)
             then conn.Resend.First else conn.Resend.No) ∧
@@ -253,7 +253,7 @@ theorem retransmit_timeout_spec {B E : Type}
             incarnation.karn := { rowR1.karn with active := false },
             incarnation.ecn := { rowR1.ecn with cwr_owed := cwr_owed', reduced_until := red_until', timer_hold := false },
             incarnation.send_cold := { rowR1.send_cold with
-              prev_loss_start := pls', prev_loss_end := ple',
+              rxt := row.send.una, prev_loss_start := pls', prev_loss_end := ple',
               sack_resent := 0#u64, ep_seg_budget := 0#u64,
               ep_seg_sent := 0#u64, sack_dups := 0#u8 },
             sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 },

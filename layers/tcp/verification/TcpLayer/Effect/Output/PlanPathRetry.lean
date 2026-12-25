@@ -81,13 +81,13 @@ abbrev pathRetryFinOnly {B E : Type _} (row : conn.Conn B E) (fin : Option U64) 
     else some { seq := at_, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }
 
 /-- Effective retry ceiling in `Conn::plan_path_retry`: during timeout recovery,
-clamped to `max(SND.UNA, timer_resent_end)`. -/
+clamped to `max(SND.UNA, timer_resent.end)`. -/
 inductive PlanPathRetryEdge {B E : Type _} (self : conn.Conn B E) (edge : U64) : U64 → Prop
   | none_rec (rec_none : self.incarnation.congestion.recovery = .None) :
       PlanPathRetryEdge self edge edge
   | timeout_rec {cap edge1 : U64}
       (rec_timeout : self.incarnation.congestion.recovery = .Timeout)
-      (cap_ok : seq.max64 self.incarnation.send.una self.incarnation.send_cold.timer_resent_end = ok cap)
+      (cap_ok : seq.max64 self.incarnation.send.una self.incarnation.send_cold.timer_resent.end = ok cap)
       (clamp_ok : seq.min64 edge cap = ok edge1) :
       PlanPathRetryEdge self edge edge1
 

@@ -37,15 +37,21 @@ theorem tick_tail_weight {B E : Type}
             persist := TcpEffect.tickPersistTimer row persistDue unsent,
             ack := TcpEffect.tickAckTimer row ackDue } }) :=
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    refine ⟨core, rfl, weight_le_core core (le_refl _) (le_refl _) ?_⟩
-    have hk : kaBit (TcpEffect.tickTailRow row ackDue
-        { row.incarnation.timers with
-          persist := TcpEffect.tickPersistTimer row persistDue unsent,
-          ack := TcpEffect.tickAckTimer row ackDue,
-          wake := TcpEffect.wakeOf { row.incarnation.timers with
+    suffices paid : 8 * reachedAt (TcpEffect.tickAckTimer row ackDue) now.val +
+        2 * (ackBit (TcpEffect.tickTailRow row ackDue
+          { row.incarnation.timers with
             persist := TcpEffect.tickPersistTimer row persistDue unsent,
-            ack := TcpEffect.tickAckTimer row ackDue } }) = kaBit row := rfl
-    rw [hk]
+            ack := TcpEffect.tickAckTimer row ackDue,
+            wake := TcpEffect.wakeOf { row.incarnation.timers with
+              persist := TcpEffect.tickPersistTimer row persistDue unsent,
+              ack := TcpEffect.tickAckTimer row ackDue } }) + kaBit row) ≤
+        8 * reachedAt row.incarnation.timers.ack now.val + 2 * (ackBit row + kaBit row) from
+      ⟨core, rfl, weight_le_core core (le_refl _) (le_refl _)
+        (by
+          have sum : ∀ {i a a' b b' : Nat}, 8 * a' + 2 * b' ≤ 8 * a + 2 * b →
+              8 * (i + a') + 2 * b' ≤ 8 * (i + a) + 2 * b := by omega
+          exact sum paid)
+        fun _ => ⟨le_refl _, paid⟩⟩
     cases ackDue with
     | true =>
       have hr := (TcpLayerTier1.reached_iff _ _ true ackRun).1 rfl

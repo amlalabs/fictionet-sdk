@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -219,7 +220,7 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     have hRel' : TcpTopRel mem laws config key cookieKey deviceMtu { s_wr with prepared := .Nothing } (l ++ [ev])
         (h ++ [.down (.unit rq out_wr.val)]) :=
       ⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
-        hsame.symm ▸ H.only_logged, hsame.symm ▸ H.open_first⟩
+        hsame.symm ▸ H.only_logged, hsame.symm ▸ H.opened⟩
     have hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) [ev] := by
       intro e he t' ht'
@@ -299,7 +300,7 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     have hRel' : TcpTopRel mem laws config key cookieKey deviceMtu { s_wr with prepared := .Nothing } (l ++ [ev])
         (h ++ [.down (.unit rq out_wr.val)]) :=
       ⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
-        hsame.symm ▸ H.only_logged, hsame.symm ▸ H.open_first⟩
+        hsame.symm ▸ H.only_logged, hsame.symm ▸ H.opened⟩
     have hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) [ev] := by
       intro e he t' ht'
@@ -333,6 +334,7 @@ theorem prepare_selected_reset_plus
     (selected : Tcp.choose_len mem s now = ok (some len, after))
     (afterPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu after l h)
     (prepared : after.prepared = .Reset) (positive : 0 < after.owed_len.val)
+    (reached : after.clock = effNow after now)
     (deferral : after.deferred_mask ≠ 0#u8 → after.deferred_at = effNow after now)
     (head : Owed)
     (headAt : Slice.index_usize ((owedLaw laws).view after.owed) after.owed_start = ok head)
@@ -352,10 +354,10 @@ theorem prepare_selected_reset_plus
         Rel after' (l ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
         r.At (r.clock l now) es' ∧
         OnTime r l es' (r.clock l now) (r.clock l now)) ∧
-      (∃ after' es', m.LayerInst.deferred after now = ok after' ∧
-        Rel after' (l ++ es') h ∧
-        r.At (r.clock l now) es' ∧
-        OnTime r l es' (r.clock l now) (r.clock l now)) := by
+      (∃ after', m.LayerInst.deferred after now = ok after' ∧
+        Rel after' (l ++ deferredSteps mem after now) h ∧
+        r.At (r.clock l now) (deferredSteps mem after now) ∧
+        OnTime r l (deferredSteps mem after now) (r.clock l now) (r.clock l now)) := by
   intro m r Rel
   obtain ⟨request, send⟩ := TcpLayerHost.send_of_owed_ok head len
   have run : m.LayerInst.prepare s now =
@@ -391,7 +393,7 @@ theorem prepare_selected_reset_plus
     exact ⟨after', out', es', hemit, hout', hPlus', hAt, hOn⟩
   · intro f
     exact unsent_reset_plus now request f afterPlus prepared positive send_matched
-  · exact deferred_reset_plus now afterPlus prepared positive deferral
+  · exact deferred_reset_plus now afterPlus prepared positive reached deferral
 
 /-- Unconditional immediate owed-reset `prepare` step over `TcpTopInvPlus`
 (`TcpLayerTopTimersProgressWrap.prepare_owed_reset_step`). -/
@@ -405,7 +407,7 @@ theorem prepare_owed_reset_step_plus
     let Rel := TcpTopInvPlus mem laws config key cookieKey deviceMtu
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
       o.isSome = true ∧
-      Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
+      Rel s' (l ++ es) h ∧ MadeAt r (r.clock l now) es ∧
       (∀ hd, o = some hd → hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧ True ∧
         OnTime r l es (r.clock l now) (r.clock l now) ∧
         (∀ out : Slice U8, out.length = hd.len.val →
@@ -445,7 +447,7 @@ theorem prepare_owed_reset_step_plus
     obtain ⟨cs2, hR2, hRows2, hnb2, hdue2⟩ := hs2_plus.witness
     obtain ⟨hRows2', hnb2', hdue2'⟩ := tcpWitness_congr (a := s2) (b := s') rfl rfl rfl hRows2 hnb2 hdue2
     exact ⟨hs2_plus.kept, { hs2_plus.clock_inv with }, { hs2_plus.host_queue with },
-      ⟨cs2, hR2, hRows2', hnb2', hdue2'⟩, hs2_plus.only_logged, hs2_plus.open_first⟩
+      ⟨cs2, hR2, hRows2', hnb2', hdue2'⟩, hs2_plus.only_logged, hs2_plus.opened⟩
   let len : Usize := TcpEffect.wireLen o
   let hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit) :=
     { len := len, requested := req, least := 0#usize }
@@ -477,7 +479,7 @@ theorem prepare_owed_reset_step_plus
   have hlen_val : hd.len.val =
       (TcpEffect.wireLen (((owedLaw laws).view s'.owed).val[s'.owed_start.val]'hs'_plus.clock_inv.owed_start_lt)).val := by
     rw [ho_s']
-  refine ⟨some hd, s', es, hprep, rfl, hs'_plus, hAt, ?_, fun hnone => nomatch hnone⟩
+  refine ⟨some hd, s', es, hprep, rfl, hs'_plus, .of_clock hAt, ?_, fun hnone => nomatch hnone⟩
   intro hd0 hhd0
   obtain rfl := Option.some.inj hhd0
   refine ⟨hlim, trivial, hOn, ?_, ?_, ?_⟩
@@ -487,7 +489,8 @@ theorem prepare_owed_reset_step_plus
     exact ⟨s'', out', es', he, hlen_val.symm ▸ hl, hP'', ha, ho'⟩
   · intro f
     exact unsent_reset_plus now req f hs'_plus rfl hs'_pos hsend_s'
-  · exact deferred_reset_plus now hs'_plus rfl hs'_pos hs'_def
+  · obtain ⟨next, kept⟩ := deferred_reset_plus now hs'_plus rfl hs'_pos (hs2_clk.trans heff_s'.symm) hs'_def
+    exact ⟨next, _, kept⟩
 
 /-- Unconditional `.Reset` fallback continuations over `TcpTopInvPlus`
 (`TcpLayerTopTimersColdReset.timerResetColdFallback_live`). -/
@@ -512,10 +515,10 @@ theorem resetAfterPrepare_plus
       Rel s'' (after ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
       r.At (r.clock after now) es' ∧
       OnTime r after es' (r.clock after now) (r.clock after now)) ∧
-    (∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
-      Rel s'' (after ++ es') h ∧
-      r.At (r.clock after now) es' ∧
-      OnTime r after es' (r.clock after now) (r.clock after now)) := by
+    (∃ s'', m.LayerInst.deferred s' now = ok s'' ∧
+      Rel s'' (after ++ deferredSteps mem s' now) h ∧
+      r.At (r.clock after now) (deferredSteps mem s' now) ∧
+      OnTime r after (deferredSteps mem s' now) (r.clock after now) (r.clock after now)) := by
   intro m r Rel
   obtain ⟨_, _, rows, _, _⟩ := H.toRel.witness
   obtain ⟨count, counted, _⟩ := rows.count_ok
@@ -523,11 +526,12 @@ theorem resetAfterPrepare_plus
       Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
         ok (some hd, s') := run
   have hcl := ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep).offered
-  obtain ⟨hpos, hdef, head, headAt, lenEq⟩ :=
+  obtain ⟨hpos, hclock, hdef, head, headAt, lenEq⟩ :=
     TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s s' now hd.len count counted
       hcl hreset
   obtain ⟨hd', run', limit, emit, unsent, deferred⟩ :=
-    prepare_selected_reset_plus now hd.len hcl kept hreset hpos hdef head headAt lenEq
+    prepare_selected_reset_plus now hd.len hcl kept hreset hpos
+      (TcpLayerStepClock.effNow_of_le s' now (by rw [hclock, effNow_val]; exact Nat.le_max_left _ _)).symm hdef head headAt lenEq
   obtain ⟨hhd, _⟩ := Prod.mk.inj (ok_inj (run.symm.trans run'))
   obtain rfl := Option.some.inj hhd
   exact ⟨limit, emit, unsent, deferred⟩
@@ -559,7 +563,8 @@ theorem timerResetColdFallback_plus
       Rel s'' (l ++ es ++ es') h ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) :=
-  resetAfterPrepare_plus now hd H run hreset kept
+  let ⟨bound, emit, unsent, next, deferred⟩ := resetAfterPrepare_plus now hd H run hreset kept
+  ⟨bound, emit, unsent, next, _, deferred⟩
 
 end ResetLifecycle
 

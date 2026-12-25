@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -138,6 +139,7 @@ theorem slotInv_after_idleRestart
     { row_now_le := by rw [hframe.now]; exact hold.row_now_le
       row_ecn_hold_clock := hold.row_ecn_hold_clock.of_frame (by rw [hframe.state])
         (fun h => by rw [hframe.ecn] at h; exact h) (by rw [hframe.timers]) le_rfl
+        (fun _ => by rw [hframe.ecn]) (Nat.le_of_eq (congrArg UScalar.val hframe.now.symm))
       row_fresh_isn := by
         rw [hframe.eq]
         exact hold.row_fresh_isn.of_frame id rfl rfl rfl rfl rfl (Nat.le_refl _)
@@ -211,7 +213,8 @@ theorem slotInv_after_idleRestart
           fun hc => by rw [hframe.state] at hc; exact (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four hc).elim,
           fun hl => by rw [hframe.state] at hl; exact (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four hl).elim,
           fun hft => ?_, by rw [hframe.eq]; exact hold.slot_wf.flight,
-          by rw [hframe.eq]; exact hold.slot_wf.initial_none⟩
+          by rw [hframe.eq]; exact hold.slot_wf.initial_none,
+          by rw [hframe.eq]; exact hold.slot_wf.listener_empty⟩
         · simpa only [TcpLayerSackInv.SackBoardInv, hframe.sacked, hframe.send] using w7
         · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
             a17, a18, a19, a20, a21, a22, a23, a24, a25, _, a27, a28, a29,
@@ -245,7 +248,7 @@ theorem slotInv_after_idleRestart
         exact (noSr hst).elim
       rto_floor := fun inc0 ha hf => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
-        simpa only [hframe.timers, hframe.now, hframe.rtt] using
+        simpa only [rtoFloorOf, hframe.timers, hframe.now, hframe.rtt, hframe.ecn] using
           hold.rto_floor inc ha_old (by rw [← hframe.timers]; exact hf)
       persist_floor := fun inc0 ha hf => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
@@ -275,7 +278,11 @@ theorem slotInv_after_idleRestart
           hframe.user_timeout_ms, hframe.send, hframe.probes_unanswered] using h1
       idle_deadlines_exact := by
         have hopened : restarted.incarnation.opened = row.incarnation.opened := by rw [hframe.eq]
-        simpa only [hframe.timers, hframe.state, hframe.rtt, hframe.probe_answered, hframe.settings,
+        have left : TcpEffect.resendLeft restarted = TcpEffect.resendLeft row :=
+          TcpEffect.resendLeft_congr (by rw [hframe.eq]) (by rw [hframe.eq]) (by rw [hframe.eq])
+        have wait : TcpEffect.resendUntil restarted = TcpEffect.resendUntil row :=
+          TcpEffect.resendUntil_congr (by rw [hframe.eq]) (by rw [hframe.eq])
+        simpa only [left, wait, hframe.timers, hframe.state, hframe.rtt, hframe.probe_answered, hframe.settings,
           hframe.keep_alive_at, hframe.user_timeout_at, hframe.keep_alive_ms, hframe.user_timeout_ms,
           hframe.keep_alive_owed, hframe.idle, keepAliveDeadline, userTimeoutDeadline, KaOwedDue,
           RowReadyOrDeferred, hframe.owes, hframe.cold_mask,
@@ -346,6 +353,10 @@ theorem slotInv_after_idleRestart
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         rw [hframe.eq]
         exact (hold.text_kept inc ha_old).of_frame id
+      resend_kept := fun inc0 ha => by
+        obtain ⟨rfl, ha_old⟩ := hback inc0 ha
+        rw [hframe.eq]
+        exact (hold.resend_kept inc ha_old).of_frame id
       unsent_progress := fun inc0 ha hft hns hlen huna => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         simpa only [RowReadyOrDeferred, TcpLayerTopInv.QueuedOutputTimer,
@@ -392,7 +403,7 @@ theorem idleRestart_step
       RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ esIdle) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ esIdle) ∧
       DueInv deviceMtu mem laws s' cs' (l ++ esIdle) ∧
-      r.At (TcpLayerStepClock.effNow s now).val esIdle ∧
+      MadeAt r (TcpLayerStepClock.effNow s now).val esIdle ∧
       OnTime r l esIdle (TcpLayerStepClock.effNow s now).val
         (TcpLayerStepClock.effNow s now).val ∧
       (∀ n, n ≠ slotRecordId i row → cs' n = cs n) ∧
@@ -630,7 +641,10 @@ theorem idleRestart_step
       obtain rfl := List.mem_singleton.mp he
       unfold TcpLayerTopTimersTickCloseLog.closeEv at hne
       cases hne
-  exact ⟨esIdle, cs'', hRel', hR'', hRows', hnb', hdue', hAt, hOnTime, hcs_ne, fun inc0 h0 => by
+  exact ⟨esIdle, cs'', hRel', hR'', hRows', hnb', hdue',
+    .of_at hAt (timerMade_of_closeEvs (E := [_]) fun e he => by
+      obtain rfl := List.mem_singleton.mp he
+      exact ⟨rfl, rfl⟩), hOnTime, hcs_ne, fun inc0 h0 => by
     rw [hlast] at h0
     obtain rfl := Option.some.inj h0
     exact ⟨cv, hsFit.2, rfl⟩⟩

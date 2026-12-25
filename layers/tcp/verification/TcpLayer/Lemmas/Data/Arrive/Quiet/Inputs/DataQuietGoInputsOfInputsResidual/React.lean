@@ -270,7 +270,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           (keptPeerFin c').toList) none)
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
     (hfields : ∀ u : Option Nat, (arv.segment.header.flags.urg = false → u = none) →
-      ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
+      ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync → f ≠ .edge_sync →
       f ≠ .in_names → f ≠ .pair_eq → f ≠ .no_pending_obl → f ≠ .no_owed_rst →
       f ≠ .not_ended → f ≠ .not_awaiting_rst → f ≠ .not_pending_abort → f ≠ .no_abort_call →
       f ≠ .sent_le_now → f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes →
@@ -480,9 +480,9 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     rw [hinc']; exact procInc_cons_split inc _ es
   have hl1 : l' = (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) ++ rest := by
     rw [hl']; simp
-  have hmatch_fields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
+  have hmatch_fields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync → f ≠ .edge_sync →
       f ≠ .orphan_release → f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
-    intro f hts hack_timer hsnd _
+    intro f hts hack_timer hsnd hedge_f _
     by_cases ho : f = .no_pending_obl
     · subst f; exact hnp'
     by_cases hka_rxs : f = .ka_owed_rxs_due
@@ -515,7 +515,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           (fun e he => Or.inl (hrs e he)))
     rw [hsplit, hl1]
     exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho hcubic hsc hpbs o hor))
-      (hfields1 f hts hack_timer hsnd ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc hka_rxs)
+      (hfields1 f hts hack_timer hsnd hedge_f ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc hka_rxs)
   have h_pre_sync_clean : (c'.state = .Closed →
         c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
       (c'.state = .Listen →
@@ -573,14 +573,13 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   obtain ⟨persist, persistWake, -, state, nowEq, configEq⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_persist_wake (bufLaw laws) (runsLaw laws) env hmatch0
       timerWf.recv_ring timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
-      hest hkf1 hrfin hgeometry hfin hverd hbytes s.clock (hNB.persist_at_una at_ c inc hactive)
+      hest hkf1 hrfin hgeometry hfin hverd hbytes
+      (timerWf.connected hft).una_le_next (timerWf.connected hft).next_le_max s.clock (hNB.persist_at_una at_ c inc hactive)
   have persistFloor : c'.timers.persist ≠ seq.FAR →
       ∃ t, t ≤ c'.now.val ∧ min (t + 1) seq.FAR.val ≤ c'.timers.persist.val := by
     intro finite
-    have kept := persist.resolve_right finite
-    have oldFinite : c.timers.persist ≠ seq.FAR := fun far => finite (kept.trans far)
-    obtain ⟨t, before, floor⟩ := hNB.persist_floor at_ c inc hactive oldFinite
-    exact ⟨t, by rw [nowEq]; exact before, by rw [kept]; exact floor⟩
+    exact (persist.resolve_right finite).floor (le_of_eq (by rw [nowEq])) (by have := rtoRange.1; omega)
+      (hNB.persist_floor at_ c inc hactive) finite
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, sendSpace⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_slot_rest hRows hslot hmatch0 env hseg hrst hsyn hack
       hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
@@ -595,6 +594,9 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin
         hgeometry hfin hverd hbytes hnoadv
     exact retained
+  have hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val :=
+    TcpLayerTopSndShift.snd_shift_sync hR (by rw [hcs_nm]; simp) hmatch0 hft hnss hphase
+      hreads.shift_off
   have hok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ c' inc' :=
     same_ack_procRowOk_react (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc0 hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry
@@ -617,17 +619,10 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring timerWf.early_runs recvRoom recvLe
           (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
         simp only [TcpLayerTopDataGeneralGoHost.ackView, Prod.mk.injEq] at view
-        obtain ⟨net0, -, -, het0⟩ :=
-          (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
-        have hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val :=
-          TcpLayerTopSndShift.snd_shift_now hR (by rw [hcs_nm]; simp) hmatch0 hft hnss
-            (TcpLayerTopDataGeneralEnvTraceSyn.ourSyns_ne_nil_of_synchronized het0.2.2.2.2.1
-              hmatch0.not_ended hphase)
-            (TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ hphase) hreads.shift_off
         dsimp only [Fld.holds]
         exact TcpLayerTopCloseArriveClosingGoFields.go_snd_sync_open (bufLaw laws) (runsLaw laws) env
           hmatch0 hft hntw (Or.inr ⟨t_una, hirs⟩) hshift hseg hsyn hack (by rw [hx]; rfl)
-          (by rw [hx]; rfl) hgo view.2.1) h_cold_mask_sound
+          (by rw [hx]; rfl) hgo view.2.1) hshift h_cold_mask_sound
       h_live_no_reset h_live_no_close_report h_rx_shift_eq h_retrans_limits_wf h_ts_offset_sync
       h_receive_shift_sync h_pre_sync_clean rtoRange
       ⟨persistFloor, persistWake, (fun tw => by
@@ -643,6 +638,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       (fun _ _ he hlen _ _ _ => .inl (Or.inl (t_len (by
         have e : c'.send.una.val = c'.send.max.val := by rw [he]
         omega))))
+      (.of_state (by rw [t_st]; intro h; rcases hest with e | e | e <;> rw [e] at h <;> cases h))
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by
         have e : c'.send.una.val = c'.send.max.val := by rw [he]
         omega))))

@@ -589,15 +589,15 @@ private theorem plan_path_retry_edge_bounds {B E : Type} {row : conn.Conn B E} {
     (h : PlanPathRetryEdge row edge edge1) :
     edge1.val ≤ edge.val ∧
     (row.incarnation.congestion.recovery = .Timeout →
-      edge1.val ≤ max row.incarnation.send.una.val row.incarnation.send_cold.timer_resent_end.val) := by
+      edge1.val ≤ max row.incarnation.send.una.val row.incarnation.send_cold.timer_resent.end.val) := by
   match h with
   | .none_rec (rec_none := hrec) =>
     exact ⟨Nat.le_refl _, fun ht => by rw [hrec] at ht; cases ht⟩
   | .timeout_rec (cap := cap) (cap_ok := hcap) (clamp_ok := hclamp) .. =>
     rw [max64_eq, Result.ok.injEq] at hcap
     rw [min64_eq, Result.ok.injEq] at hclamp
-    have hcv : cap.val = max row.incarnation.send.una.val row.incarnation.send_cold.timer_resent_end.val := by
-      have := greater_val row.incarnation.send.una row.incarnation.send_cold.timer_resent_end
+    have hcv : cap.val = max row.incarnation.send.una.val row.incarnation.send_cold.timer_resent.end.val := by
+      have := greater_val row.incarnation.send.una row.incarnation.send_cold.timer_resent.end
       rw [hcap] at this; exact this
     have hlv := lesser_val edge cap
     rw [hclamp] at hlv
@@ -635,7 +635,7 @@ theorem plan_path_retry_retry_source {B E : Type}
     row.incarnation.congestion.recovery ≠ .Fast ∧
     (row.incarnation.congestion.recovery = .Timeout →
       p.seq.val + p.text.val ≤
-        max row.incarnation.send.una.val row.incarnation.send_cold.timer_resent_end.val) ∧
+        max row.incarnation.send.una.val row.incarnation.send_cold.timer_resent.end.val) ∧
     PathRetryPacketOrigin eR eM row.flight row.send.una row.agreed.send_mss
       p.seq.val (p.seq.val + p.text.val) := by
   match (plan_path_retry_effect bR bM eR eM row (some p)).mp h with
@@ -703,7 +703,7 @@ theorem plan_path_retry_retry_bounds {B E : Type}
     row.incarnation.congestion.recovery ≠ .Fast ∧
     (row.incarnation.congestion.recovery = .Timeout →
       p.seq.val + p.text.val ≤
-        max row.incarnation.send.una.val row.incarnation.send_cold.timer_resent_end.val) := by
+        max row.incarnation.send.una.val row.incarnation.send_cold.timer_resent.end.val) := by
   obtain ⟨retry, cursor, una, text, endBound, held, window, recovery, timeout, _⟩ :=
     plan_path_retry_retry_source h payload
   exact ⟨retry, cursor, una, text, endBound, held, window, recovery, timeout⟩
@@ -795,7 +795,7 @@ inductive PathRetryPayload {B E : Type}
       (window_open : row.incarnation.send.window > 0#u64)
       (after_timeout : row.incarnation.congestion.recovery = .Timeout →
         p.seq.val + p.text.val ≤
-          max row.incarnation.send.una.val row.incarnation.send_cold.timer_resent_end.val)
+          max row.incarnation.send.una.val row.incarnation.send_cold.timer_resent.end.val)
 
 /-- Pure properties of `Conn::plan_path_retry` returning `some p` (no `FlightWf` or `Lawful` required). -/
 theorem plan_path_retry_some_pure {B E : Type}
@@ -891,8 +891,8 @@ theorem plan_path_retry_total {B E : Type}
             | Fast => exact absurd hrec hfast
             | None => exact ⟨edge, .none_rec hrec, Nat.le_refl _⟩
             | Timeout =>
-              set cap := greater row.incarnation.send.una row.incarnation.send_cold.timer_resent_end
-              have hcap : seq.max64 row.incarnation.send.una row.incarnation.send_cold.timer_resent_end = ok cap :=
+              set cap := greater row.incarnation.send.una row.incarnation.send_cold.timer_resent.end
+              have hcap : seq.max64 row.incarnation.send.una row.incarnation.send_cold.timer_resent.end = ok cap :=
                 max64_eq _ _
               set edge1 := lesser edge cap
               have hclamp : seq.min64 edge cap = ok edge1 := min64_eq _ _

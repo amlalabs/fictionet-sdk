@@ -139,8 +139,6 @@ This module wires all landed producers into that boundary:
 3. **Unconditional `Established` pre-FIN `.accept` discharges**:
    - `est_adv_karn_covered`: `goStep_adv`'s `w_karn_covered` from
      `arrive_ack_with_karn_kept` and `go_slice_ack_view_with_retransmit`.
-   - `est_adv_rto_hold`: `goStep_adv`'s `w_rto_hold` from
-     `arrive_ack_with_full_held_deadline` and ECN hold preservation across `accept_ack`.
    - `adoptedZero_of_snd_sync`, `est_tail_alive_fields`, `est_proc_alive_sync`:
      unconditional `Fld.alive_sync` on both advancing and same-ACK `Established` slices
      from `RowReads.probe_sync`, `RowReads.ka_off_probes`,
@@ -148,7 +146,7 @@ This module wires all landed producers into that boundary:
      `alive_sync_proc`.
 4. **Discharged `Established` reaction & `ProcOut` producers**:
    - `est_adv_procOut`: `goStep_adv` wired with `open_go_rtt_bundle`, `open_go_records_bundle`,
-     `est_adv_rto_hold`, `est_adv_karn_covered`, `advancing_ack_rto_sync`,
+     `est_adv_karn_covered`, `advancing_ack_rto_sync`,
      `adv_cong_sync_slice_any`, `adv_kept_fin_backed`, `adv_tail_fields`,
      `est_proc_alive_sync`, `adv_owed_sync`, and `adv_ecn_sync_slice_nocut`.
    - `est_same_ack_procOut_react`, `est_same_ack_quiet_procOut`, `est_same_ack_third_procOut`:

@@ -203,7 +203,7 @@ theorem tcpTopRel_replace_recv_buf_free
   refine
     { kept := hR.kept
       only_logged := hR.only_logged
-      open_first := hR.open_first
+      opened := hR.opened
       clock_inv := by
         refine hR.clock_inv.frame [.rows, .cookieSentAt] ?_ ?_
         · clock_same
@@ -431,6 +431,11 @@ theorem tcpTopRel_replace_recv_buf_free
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact (hdue.text_kept at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩).of_frame id
           · exact hdue.text_kept j r inc ⟨hsb, hne, hlast, hrm⟩
+        resend_kept := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
+          rw [h_clk]
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact (hdue.resend_kept at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩).of_frame id
+          · exact hdue.resend_kept j r inc ⟨hsb, hne, hlast, hrm⟩
         unsent_progress := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
           rw [h_clk]
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩

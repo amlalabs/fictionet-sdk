@@ -536,10 +536,10 @@ theorem ts_sync_after_emit {Bf Rn : Type}
       (0 < tx.seg.data.length →
         (row.send_cold.ts_bytes_at.val < row.now.val →
           row'.send_cold.ts_bytes_at = row.now ∧
-          tx.seg.data.length ≤ row'.send_cold.ts_bytes.val) ∧
+          row'.send_cold.ts_bytes.val = tx.seg.data.length) ∧
         (row.now.val ≤ row.send_cold.ts_bytes_at.val →
           row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at ∧
-          row.send_cold.ts_bytes.val + tx.seg.data.length ≤ row'.send_cold.ts_bytes.val)) ∧
+          row'.send_cold.ts_bytes.val = row.send_cold.ts_bytes.val + tx.seg.data.length)) ∧
       (tx.seg.data.length = 0 →
         row'.send_cold.ts_bytes = row.send_cold.ts_bytes ∧
         row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at)) :
@@ -550,7 +550,7 @@ theorem ts_sync_after_emit {Bf Rn : Type}
       row'.send_cold.ts_bytes_at.val ≤ row'.now.val ∧
       (∀ t, bytesSent inc2.proto t - (if t = 0 then 0 else bytesSent inc2.proto (t - 1)) < 2147483648) ∧
       (bytesSent inc2.proto row'.send_cold.ts_bytes_at.val -
-        (if row'.send_cold.ts_bytes_at.val = 0 then 0 else bytesSent inc2.proto (row'.send_cold.ts_bytes_at.val - 1)) ≤
+        (if row'.send_cold.ts_bytes_at.val = 0 then 0 else bytesSent inc2.proto (row'.send_cold.ts_bytes_at.val - 1)) =
         row'.send_cold.ts_bytes.val) ∧
       (∀ t, row'.send_cold.ts_bytes_at.val < t →
         bytesSent inc2.proto t = (if t = 0 then 0 else bytesSent inc2.proto (t - 1))) ∧
@@ -620,7 +620,7 @@ theorem ts_sync_after_emit {Bf Rn : Type}
         (if t = 0 then 0 else bytesSent (inc.proto ++ [.sent tx]) (t - 1)) < 2147483648) ∧
       (bytesSent (inc.proto ++ [.sent tx]) row'.send_cold.ts_bytes_at.val -
         (if row'.send_cold.ts_bytes_at.val = 0 then 0
-          else bytesSent (inc.proto ++ [.sent tx]) (row'.send_cold.ts_bytes_at.val - 1)) ≤
+          else bytesSent (inc.proto ++ [.sent tx]) (row'.send_cold.ts_bytes_at.val - 1)) =
         row'.send_cold.ts_bytes.val) ∧
       (∀ t, row'.send_cold.ts_bytes_at.val < t →
         bytesSent (inc.proto ++ [.sent tx]) t =
@@ -647,7 +647,7 @@ theorem ts_sync_after_emit {Bf Rn : Type}
           by_cases htn : t = row.now.val
           · subst htn; rw [hzero_at_gt _ hlt]; simp only [↓reduceIte, Nat.zero_add]; omega
           · simp [htn, hstep0 t]
-        · rw [hstep_snoc, hat', hzero_at_gt _ hlt]; simp only [↓reduceIte, Nat.zero_add]; exact hle'
+        · rw [hstep_snoc, hat', hzero_at_gt _ hlt]; simp only [↓reduceIte, Nat.zero_add]; exact hle'.symm
         · rw [hat'] at ht
           have h1 : row.now.val < t := ht
           rw [bytesSent_snoc_sent, ht_now]

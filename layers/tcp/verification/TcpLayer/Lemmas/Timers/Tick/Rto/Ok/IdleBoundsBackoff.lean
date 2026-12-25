@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RtoFloor
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -12,6 +13,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Effect.Alive.UserTimeoutAfterExpiry
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
@@ -23,6 +25,7 @@ import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
+import TcpLayer.Lemmas.Row.Edge.Offer
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.FinAckOwedOfMono
 import TcpLayer.Lemmas.Row.Recovery.R1.Log
@@ -167,8 +170,12 @@ theorem backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
   case stateFlags =>
     simp only [timeWait_cw, closing_cw, lastAck_cw, ourFinAcked_cw, and_self]
   case snd =>
-    exact ⟨sndState_cw _ _ _ _, ourFinSeq_cw _ _ _, sentBefore_cw _ _ _ _,
-      ackedStreamOffset_cw _ _ _ _⟩
+    refine ⟨sndState_cw _ _ _ _, ourFinSeq_cw _ _ _, sentBefore_cw _ _ _ _,
+      ackedStreamOffset_cw _ _ _ _, ?_⟩
+    unfold cwOpt
+    split
+    · exact TcpLayerEdge.maxOfferedEdge_not_received (fun _ h => nomatch h)
+    · rfl
   case streams =>
     simp only [es, sendStream_backoff, written_backoff, sentNew_backoff, receivedStream_backoff,
       urgentEndOffset_backoff, and_self]
@@ -245,7 +252,7 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hnr2 : ¬ RtoR2Hit r now)
     (hcong : TcpLayerTopTimersTickRtoShape.rtoProbe r = false → established inc.agreed inc.proto = true →
       c'.cwnd = r.congestion.mss ∧ c'.mss = r.congestion.mss ∧
-      c'.ssthresh.val = (if r.send.una < r.send_cold.timer_resent_end then r.congestion.ssthresh.val
+      c'.ssthresh.val = (if TcpLayerRetransmitTimeout.unaResent r then r.congestion.ssthresh.val
         else lossThresholdFor (cubicOn (entries inc.log)) (r.send.max.val - r.send.una.val)
           r.congestion.mss.val))
     {offer : Nat → List (Option Bool)} {handed : Bool}
@@ -330,10 +337,11 @@ theorem timer_resend_cursor_backoff
     · rename_i same
       exact same.symm
     · rfl
-  refine fun timeout => ⟨fields.resend_none.resolve_right (fun first => by
-    rw [first.2] at timeout; cases timeout), fun _ => ?_⟩
-  rw [cursor]
-  exact Nat.le_max_left _ _
+  refine fun timeout => ⟨.inl (fields.resend_none.resolve_right (fun first => by
+    rw [first.2] at timeout; cases timeout)), fun _ => ?_, fun _ => ?_⟩
+  · exact Nat.le_of_eq (congrArg UScalar.val (fields.rxt_una.trans (una.symm.trans cursor.symm)))
+  · rw [cursor]
+    exact (Nat.le_succ _).trans (Nat.le_max_left _ _)
 
 #print axioms timer_resend_cursor_backoff
 
@@ -505,18 +513,43 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     have hret_dl := backoffRun.effects.retry_deadline
     have hrto_lo := backoffRun.effects.host.rto_lower
     have hclk_eq := backoffRun.effects.host.clock_eq
-    have hge_ret : row.timers.retransmit.val ≤ row.user_timeout_at.val := by
-      by_cases hfar : row.user_timeout_at = seq.FAR
-      · rw [hfar]; exact TcpLayerTopTimersTickRow.u64_val_le_far _
-      · rw [hut_val]; unfold userTimeoutDeadline
-        have hms := (hut_valid hfar).1
-        have hgt_r : row.send.una.val < row.send.max.val := by rw [una, maxSent]; exact outstanding
-        dsimp only
-        simp only [hst_sr, hms, hgt_r, hho_row, Bool.false_eq_true, or_false, ↓reduceIte]
-        split_ifs
-        · exact TcpLayerTopTimersTickRow.u64_val_le_far _
-        · exact TcpLayerTopTimersTickRow.u64_val_le_far _
-        · exact le_max_right _ _
+    have hleft : TcpEffect.resendLeft row = false := by
+      refine TcpEffect.resendLeft_false ?_ (backoffRun.idle.unmarked hrearm)
+      have next : row.send.next = _ := backoffRun.effects.next_send
+      have unaRow : row.send.una = r.send.una := kept .sendUna (by decide)
+      change row.send.next.val ≤ row.send.una.val
+      rw [next, unaRow]
+      split
+      · rename_i atIss; rw [atIss]
+      · exact le_refl _
+    have hreads : TcpEffect.userTimeoutReads row = TcpEffect.userTimeoutReads r := by
+      unfold TcpEffect.userTimeoutReads
+      rw [show row.incarnation.state = r.incarnation.state from kept .state (by decide),
+        show row.incarnation.opened = r.incarnation.opened from kept .opened (by decide),
+        show row.incarnation.send.fin = r.incarnation.send.fin from kept .sendFin (by decide),
+        show row.incarnation.send.window = r.incarnation.send.window from kept .sendWindow (by decide),
+        show row.incarnation.send.una = r.incarnation.send.una from kept .sendUna (by decide),
+        show row.incarnation.send.iss = r.incarnation.send.iss from kept .sendIss (by decide),
+        show row.incarnation.send.max = r.incarnation.send.max from kept .sendMax (by decide),
+        show row.incarnation.probe_answered = r.incarnation.probe_answered from kept .probeAnswered (by decide),
+        show row.incarnation.outstanding_since = r.incarnation.outstanding_since from
+          kept .outstandingSince (by decide),
+        show row.settings.user_timeout_ms = r.settings.user_timeout_ms from kept .userTimeoutMs (by decide)]
+    have hut_r : r.user_timeout_at.val = (TcpEffect.userTimeoutAt r).val := by
+      rw [TcpLayerTopTimersTickRow.userTimeoutAt_val_eq r (fun _ => (slot.slot_wf.connected four).iss_le_una)]
+      exact (slot.idle_deadlines_exact.2.2.2.1 (priorIdle.symm.trans hrearm.2)).2
+    have hahead : (TcpEffect.userTimeoutAt r).val < seq.FAR.val → clk.val < (TcpEffect.userTimeoutAt r).val := by
+      rw [← hut_r]
+      exact fun finite => Nat.lt_of_not_le fun reached => branch.idle_kept.1 ⟨reached, finite⟩
+    have hlater := TcpEffect.userTimeoutAt_after_expiry branch.retransmit_due hahead hho_row hreads
+      branch.outstanding
+      (by
+        rw [show row.incarnation.retrans.retransmissions = rtoExpiryCount r from fields.counted_expiry]
+        exact TcpLayerTopTimersTickRto.rtoExpiryCount_same_or_next r)
+      hleft (fun finite => by
+        change row.timers.retransmit.val < seq.FAR.val at finite
+        change clk.val < row.timers.retransmit.val
+        omega)
     obtain ⟨_, e2, _, _, -⟩ := before.idle_deadlines_exact
     refine ⟨hut_valid, (fun hid_ne => ?_), hidle_min, (by simpa only [keepMs, owed] using e2),
       (fun hoff => by rw [hrow_on] at hoff; cases hoff), (fun _ => ⟨hka_val, hut_val⟩), (fun _ hm => ?_)⟩
@@ -526,7 +559,8 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
         have hne_v : row.user_timeout_at.val ≠ seq.FAR.val := fun he => hut_ne (UScalar.eq_of_val_eq he)
         omega
       have hnow_lt : clk.val < row.timers.idle.val := by
-        rw [hidle_eq]; omega
+        rw [hidle_eq, hut_eq]
+        exact hlater (by rw [← hut_eq]; exact hlt_far)
       exact ⟨⟨hrow_on, Or.inr ⟨hut_ne, (hut_valid hut_ne).1, hfour_row, hnot_zwp hut_ne,
         Or.inl (by rw [una, maxSent]; exact outstanding)⟩⟩, clk.val, by rw [hclk_eq], hnow_lt⟩
     · rw [maxSent, una] at hm; rw [hm] at outstanding; exact absurd outstanding (Nat.lt_irrefl _)
@@ -620,13 +654,16 @@ theorem backoff_timer_bounds {cs : Nat → List (Inc Msg)} {l : List (CallsEv Ms
     (next : row.send.next = (if r.send.una = r.send.iss then r.send.iss else r.send.una))
     (una : row.send.una = r.send.una) :
     (row.timers.retransmit ≠ seq.FAR → ∃ t, t ≤ row.now.val ∧
-      min (t + max 1000 row.rtt.rto.val) seq.FAR.val ≤ row.timers.retransmit.val) ∧
+      min (t + rtoFloorOf row) seq.FAR.val ≤ row.timers.retransmit.val) ∧
     (row.timers.persist ≠ seq.FAR → ∃ t, t ≤ row.now.val ∧
       min (t + 1) seq.FAR.val ≤ row.timers.persist.val) ∧
     row.send.next = row.send.una := by
   refine ⟨fun _ => ⟨clk.val, ?_, ?_⟩, ?_, ?_⟩
   · rw [fields.clock_eq]
-  · rw [Nat.max_eq_right fields.rto_lower, deadline]
+  · have floor := rtoFloorOf_le row
+    rw [Nat.max_eq_right fields.rto_lower] at floor
+    rw [deadline]
+    exact min_le_min_right _ (Nat.add_le_add_left floor _)
   · intro finite
     obtain ⟨due, beforeFar⟩ := branch.retransmit_due
     rcases fields.persist_eq with far | ⟨current, -⟩ | old
@@ -636,12 +673,12 @@ theorem backoff_timer_bounds {cs : Nat → List (Inc Msg)} {l : List (CallsEv Ms
         rw [far] at beforeFar
         exact (Nat.lt_irrefl _ beforeFar)
       obtain ⟨t, _, armed⟩ := slot.rto_floor inc active oldFinite
-      have unclipped : t + max 1000 r.rtt.rto.val ≤ seq.FAR.val := by
+      have unclipped : t + rtoFloorOf r ≤ seq.FAR.val := by
         by_contra outside
         rw [Nat.min_eq_right (by omega)] at armed
         omega
       rw [Nat.min_eq_left unclipped] at armed
-      have rtoFloor := Nat.le_max_left 1000 r.rtt.rto.val
+      have rtoFloor := le_rtoFloorOf r
       refine ⟨clk.val - 1, ?_, ?_⟩
       · rw [fields.clock_eq]; omega
       · rw [current]

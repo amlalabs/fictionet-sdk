@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Row.Edge.GoEdge
+import TcpLayer.Lemmas.OurSynsWs
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -185,12 +187,6 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
     (hl' : l' = l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
     (_hrest : toHostLog rest =
       es.map fun e => HostEv.conn (slotRecordId at_ c) (TcpLayerTopDataGeneralGoReads.reactTag e))
-    -- the RFC 3168 hold timer a full ACK without ECN-Echo keeps (`AdvanceUnaTimers`), against
-    -- the RTO after this ACK's sample
-    (_w_rto_hold : ack = c.send.max → c.ecn.timer_hold = true →
-      c2.timers.retransmit = c.timers.retransmit → c2.timers.retransmit ≠ seq.FAR →
-      ∃ t_arm, t_arm ≤ c.now.val ∧
-        min (t_arm + max 1000 c2.rtt.rto.val) seq.FAR.val ≤ c2.timers.retransmit.val)
     -- the run clears an active Karn marker with timestamps off only when this ACK covers it
     -- (RFC 6298 section 3: `sample_karn`)
     (_w_karn_covered : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
@@ -212,7 +208,7 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
     (_w_rtt_contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate)
     -- the other fields of the processed row's match
-    (hfields : ∀ f : Fld, f ≠ .snd_sync → f ≠ .written_eq → f ≠ .send_buf_bytes →
+    (hfields : ∀ f : Fld, f ≠ .snd_sync → f ≠ .edge_sync → f ≠ .written_eq → f ≠ .send_buf_bytes →
       f ≠ .karn_sync → f ≠ .in_names → f ≠ .pair_eq → f ≠ .early_above_next →
       f ≠ .receive_mss_ok → f ≠ .device_mss_sync → f ≠ .v6_device → f ≠ .smss_le_send_mss → f ≠ .listen_sync → f ≠ .syn_sent_syns → f ≠ .syn_recv_passive →
       f ≠ .syn_recv_reopened → f ≠ .syn_recv_reopen_log → f ≠ .syn_recv_not_resumed → f ≠ .syn_recv_listen_carried →
@@ -499,6 +495,14 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
           storageFrame.mss
       case snd_sync =>
         exact hsnd
+      case edge_sync =>
+        rw [hinc']
+        exact TcpLayerEdge.go_edge_sync (bufLaw laws) (runsLaw laws) env hmatch0.butKarn hiss_max0
+          (by
+            by_cases hia : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg
+            · exact (hissRow hia).shift
+            · exact hshift_of hia)
+          hseg hack (by rw [hx]; rfl) hact_x hgo t_send hes
       case probe_at_sync =>
         have hntw : c.state ≠ .TimeWait := by
           intro h0; have h1 := hest.takesText; rw [h0] at h1; rcases h1 with e | e | e <;> cases e
@@ -614,8 +618,8 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
           rcases hmtu with hm | hm <;> cases hm
       case our_syns_ws =>
         dsimp only [Fld.holds]
-        rw [hproto, crossingSyns_cwnd _ _ hws, ourSyns_cwnd _ _ hws, hcrossing, hours]
-        exact hmatch0.our_syns_ws
+        rw [hproto]
+        exact (hmatch0.our_syns_ws.append hours).append (ourSyns_cwnd _ _ hws)
       case syn_ack_ts_stamps =>
         exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hmatch0.syn_ack_ts_stamps hft ht'.ne_synSent
           (by rw [t_agr]) (by rw [hproto, ourSyns_cwnd _ _ hws, hours])

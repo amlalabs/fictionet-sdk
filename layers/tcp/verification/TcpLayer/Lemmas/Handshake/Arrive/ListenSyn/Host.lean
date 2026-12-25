@@ -349,7 +349,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hs2_clk]
         rcases hslot2_cases j rj hs with ⟨hja, hrjeq, -⟩ | ⟨-, hs_old⟩
         · rw [hrjeq]
-          intro _ _ hh _
+          intro _ _ hh
           rw [hr'_hold] at hh
           cases hh
         · exact (hRel.clock_inv.row_ecn_hold_clock j rj hs_old).clock_mono hclk_le

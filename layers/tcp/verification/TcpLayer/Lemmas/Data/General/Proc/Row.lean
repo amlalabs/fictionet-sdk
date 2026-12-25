@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RtoFloor
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -65,7 +66,7 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
   -- NotBeforeInv, at slot `at_`
   rto_floor : row'.timers.retransmit ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row'.now.val ∧
-      min (t_arm + max 1000 row'.rtt.rto.val) seq.FAR.val ≤ row'.timers.retransmit.val
+      min (t_arm + rtoFloorOf row') seq.FAR.val ≤ row'.timers.retransmit.val
   persist_floor : row'.timers.persist ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row'.now.val ∧
       min (t_arm + 1) seq.FAR.val ≤ row'.timers.persist.val
@@ -143,8 +144,9 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
   fin_queued_ready : row'.send.fin = conn.Fin.Queued →
     row'.send.una = row'.send.max → row'.send_buffer.len = 0#usize →
     row'.ecn.timer_hold = false →
-    RowReadyOrDeferred row' ∨ row'.send.window = 0#u64
+    RowReadyOrDeferred row' ∨ WindowShut row'.send
   text_kept : TextKept row'
+  resend_kept : ResendKept row' s'.clock
   unsent_progress : HasFourTuple row'.state →
     row'.state ≠ .SynSent →
     0 < row'.send_buffer.len.val →

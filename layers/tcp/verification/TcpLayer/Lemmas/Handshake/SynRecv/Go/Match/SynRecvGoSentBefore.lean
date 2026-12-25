@@ -562,7 +562,7 @@ open TcpLayerTopDataRunsMem (boardSeqs)
 /-- Every row part: the processed SYN-RECEIVED row is checked field by field. -/
 def synRecvGoChanged : List Part :=
   [.state, .ends, .bound, .now, .opened, .reopenFromTw, .agreed, .offerTs, .ecnEnabled, .ecnState,
-    .sendIss, .sendUna, .sendNext, .sendMax, .sendWindow, .sendWl, .sendMaxWindow, .sendFin,
+    .sendIss, .sendUna, .sendNext, .sendMax, .sendWindow, .sendTaken, .sendEdge, .sendWl, .sendMaxWindow, .sendFin,
     .sendBuffer, .recvNext, .recvEdge, .recvIrs, .recvFin, .recvBuffer, .recvEarly, .recvUrgent,
     .recvUnack, .recvColdUrgent, .recvColdTs, .recvColdFin, .sendColdTs, .sendColdLoss,
     .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .nagle, .ccAlgorithm,

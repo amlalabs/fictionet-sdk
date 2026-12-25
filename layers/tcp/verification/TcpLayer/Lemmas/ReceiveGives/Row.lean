@@ -33,7 +33,7 @@ variable {laws : TcpStorageLaws mem}
 theorem unread_of_open
     (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenFirstLog (toHostLog l))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenedLog (toHostLog l))
     (slot : SlotSome mem s i row) (open_ : row.incarnation.state ≠ .Closed) :
     ∃ inc, ActiveRowInc deviceMtu mem laws s cs l i row inc ∧ ended inc.proto = false ∧
       rest inc.agreed (entries inc.log) = (unreadOf laws row).map some ∧
@@ -42,7 +42,7 @@ theorem unread_of_open
   have last := active.2.2.1
   have record := own.1 _ active.in_names
   refine ⟨inc, active, active.2.2.2.not_ended, unread_octets own rows active, fun k at_ => ?_⟩
-  refine Uniq.no_fresh_of_held record (openFirst _) (Uniq.passiveFirst_of_hostRules own.2 _) last ?_ at_
+  refine Uniq.no_fresh_of_held record (openFirst.first _) (Uniq.passiveFirst_of_hostRules own.2 _) last ?_ at_
   by_cases listens_ : row.incarnation.state = .Listen
   · refine .inr ?_
     by_contra no
@@ -70,7 +70,7 @@ theorem ended_of_closed (rows : RowsInvPlus mem laws config key cookieKey device
 theorem unread_of_closed
     (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
-    (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenFirstLog (toHostLog l))
+    (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenedLog (toHostLog l))
     (slot : SlotSome mem s i row) (closed : row.incarnation.state = .Closed) (numbered : row.generation ≠ 0#u64)
     (owned : row.orphaned = false) (named : slotRecordId i row ∈ names (toHostLog l))
     (kept : ¬ RecordGivenUp (subLog (slotRecordId i row) (toHostLog l))) :
@@ -91,7 +91,7 @@ theorem unread_of_closed
     obtain ⟨e, member, opens⟩ := List.any_eq_true.mp begun
     cases e with
     | user t call =>
-      have := Uniq.fresh_no_open record (openFirst _) (Uniq.passiveFirst_of_hostRules own.2 _) at' fresh member
+      have := Uniq.fresh_no_open record (openFirst.first _) (Uniq.passiveFirst_of_hostRules own.2 _) at' fresh member
       cases call <;> simp_all [Entry.openCall, Ev.isOpen]
     | _ => cases opens
 

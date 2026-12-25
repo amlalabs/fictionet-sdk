@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.AcceptAckTail
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -775,29 +776,8 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
         · exact keep (ok_inj h4).symm
       · exact keep (ok_inj h4).symm
     have hrest : c2.congestion = self4.congestion := by
-      obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
-      have e5 : self5.congestion = self4.congestion := by
-        split at h5
-        · obtain ⟨_, _, h5⟩ := bind_ok_inv h5
-          exact (TcpLayerTopDataGeneralGoReactCong.take_window_cong h5).1
-        · rw [← ok_inj h5]
-      obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
-      have e6 : self6.congestion = self5.congestion := by
-        split at h6
-        · exact (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong h6).1
-        · rw [← ok_inj h6]
-      obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
-      obtain ⟨self7, h7, hgo⟩ := bind_ok_inv hgo
-      have e7 : self7.congestion = self6.congestion ∧ self7.state = self6.state := by
-        split at h7
-        · obtain ⟨idl, w, hrun, -⟩ :=
-            TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self6
-          rw [hrun] at h7
-          rw [← ok_inj h7]; exact ⟨rfl, rfl⟩
-        · rw [← ok_inj h7]; exact ⟨rfl, rfl⟩
-      obtain ⟨a1, -, -⟩ :=
-        TcpLayerTopDataGeneralGoReactCong.after_ack_cong hgo
-      exact a1.trans (e7.1.trans (e6.trans e5))
+      obtain ⟨last, tail, hgo⟩ := TcpEffect.accept_ack_tail hgo
+      exact (TcpLayerTopDataGeneralGoReactCong.after_ack_cong hgo).1.trans (congrArg (·.congestion) tail.1)
     rcases hentry.2 with hsame | ⟨row1, hrc, hsec⟩
     · rw [hrest, hsame]; exact ⟨hcw3, hss3⟩
     · exfalso

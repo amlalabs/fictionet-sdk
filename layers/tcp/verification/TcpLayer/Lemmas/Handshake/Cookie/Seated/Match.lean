@@ -106,6 +106,7 @@ theorem seat_field (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
   case fin_in_closing => exact off _ (by rw [h.state]; rfl)
   case fin_sent_iff => exact seat_fin_sent_iff h
   case snd_sync => exact seat_snd_sync h
+  case edge_sync => exact seat_edge_sync h
   case unsent_syn_no_syns => exact seat_unsent_syn_no_syns h
   case rcv_sync => exact seat_rcv_sync h
   case rx_ack_window_sync => exact seat_rx_ack_window_sync h

@@ -171,14 +171,17 @@ theorem changedNotBefore_after_emit
     obtain ⟨_, _, hret, _, _⟩ := sent_retransmit_timer _ _ _ _ s'.clock row row' s'.built ready.rto_ge hsent
     dsimp only [conn.Conn.timers, conn.Conn.rtt] at hne ⊢
     rcases hret with hkept | halloc
-    · rw [hcore.now_eq, hcore.rtt_eq, hkept]
-      exact hNB.rto_floor at_ row inc hact0 (by dsimp only [conn.Conn.timers]; rwa [← hkept])
+    · rw [hcore.now_eq, hkept]
+      exact rtoFloorOf_kept (fun held => hcore.ecn_hold_eq.trans held) hcore.rtt_eq
+        (hNB.rto_floor at_ row inc hact0 (by dsimp only [conn.Conn.timers]; rwa [← hkept]))
     · refine ⟨s'.clock.val, by rw [hcore.now_eq, hnow], ?_⟩
       have hrto : 1000 ≤ row.incarnation.rtt.rto.val := ready.rto_ge
       have hne_v : row'.incarnation.timers.retransmit.val ≠ seq.FAR.val :=
         fun h => hne (UScalar.eq_of_val_eq h)
+      have floor := rtoFloorOf_le row'
+      dsimp only [conn.Conn.rtt] at floor
+      rw [hcore.rtt_eq] at floor
       rw [halloc, hu64_max, hfar_val] at hne_v ⊢
-      rw [hcore.rtt_eq]
       omega
   · -- `persist_floor`
     have hp := hpost.persist_eq

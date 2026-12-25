@@ -161,11 +161,14 @@ theorem crossing_rto_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
   have h := rowMatchesInc_field hm .rto_sync
   simp only [Fld.holds] at h ⊢
   intro _
-  rw [crossingInc_entries, crossingInc_agreed,
-    TcpLayerTopHandshakePreEstRxTrace.rtoAfter_snoc_rx_not_est tcpEndpointConfig.rto a'
-      (entries inc.log) x m hnest,
-    ← TcpLayerTopHandshakeSynSentAgreedRttFns.rtoAfter_noProc inc.agreed a' tcpEndpointConfig.rto
-      (q := entries inc.log) hnp, hrtt]
+  rw [crossingInc_entries, crossingInc_agreed, hrtt]
+  refine TcpLayerRtoWhole.stored_kept
+    (TcpLayerTopHandshakePreEstRxTrace.rtoAfter_snoc_rx_not_est tcpEndpointConfig.rto a'
+      (entries inc.log) x m hnest) (by simp [Entry.isRtt]) ?_
+  rw [← TcpLayerTopHandshakeSynSentAgreedRttFns.rtoAfter_noProc inc.agreed a' tcpEndpointConfig.rto
+      (q := entries inc.log) hnp,
+    ← TcpLayerTopHandshakeSynSentAgreedRttFns.wholeRto_noProc inc.agreed a' tcpEndpointConfig.rto
+      (q := entries inc.log) hnp]
   exact h (by rw [hst]; trivial)
 
 /-- `live_sync`: the connection stays live, now in SYN-RECEIVED. -/
@@ -250,6 +253,9 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hv : ValidTraceUntimed cfgOf secret net tolPpm a' (inc.proto ++ [.received x]))
     (hno : NoPendingEndpointObligations tcpEndpointConfig a' (entries inc.log ++ [.received x m])
       inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
+    (maxLim : row.send.max.val < seq.LIMIT.val)
+    (taken : peerWindow x.seg 0 = row'.send.taken.val) (width : row'.send.taken.val ≤ 65535)
+    (edge : row'.send.edge = core.num.U64.saturating_add row.send.una row'.send.taken)
     (hiss : row'.send.iss = row.send.iss) (huna : row'.send.una = row.send.una)
     (hmx : row'.send.max = row.send.max) (hfinr : row'.send.fin = row.send.fin)
     (hbuf : row'.send_buffer = row.send_buffer) (hnext : row'.send.next = row'.send.iss)
@@ -322,7 +328,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact crossing_no_owed_rst hm hnp hact
   · exact crossing_no_pending_obl hno
   · exact crossing_phase_eq hs hnp hact hackf hsyn hinit hfin hst'
@@ -341,6 +347,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact fun _ => hrepair
   · exact crossing_live_sync hm hst hsent hst' hact hph'
   · exact crossing_snd_sync hs hnp hact hackf hinit huna0 hmax hiss huna hmx hwin hmw hwl1 hwl2
+  · exact crossing_edge_sync hs hnp hact hackf hinit huna0 hiss huna (by omega) taken width edge
   · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_unsent_syn_no_syns
       (by rw [hiss, hmx]; exact hsent)
   · exact crossing_rcv_sync hnp hrcv hq hsa0 hirs hrnext hrfin hkf

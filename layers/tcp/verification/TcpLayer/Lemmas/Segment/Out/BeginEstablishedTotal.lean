@@ -112,7 +112,7 @@ theorem sendable_counted_le (c : conn.Conn B E) (unsent mss v : U64)
 /-- The text `sendable_counted` allows: as `sendable_unsent_val`. -/
 theorem sendable_counted_val (c : conn.Conn B E) (unsent mss v : U64)
     (h : output.Conn.sendable_counted iR iM eR eM c unsent mss = ok v) :
-    v.val = 0 ∨ (c.incarnation.send.next.val + v.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
+    v.val = 0 ∨ (c.incarnation.send.next.val + v.val ≤ c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val ∧
       v.val ≤ mss.val) := by
   obtain ⟨t, ht, hle⟩ := sendable_counted_le iR iM eR eM c unsent mss v h
   rcases sendable_unsent_val iR iM eR eM c unsent mss t ht with h0 | ⟨h1, h2⟩
@@ -121,12 +121,21 @@ theorem sendable_counted_val (c : conn.Conn B E) (unsent mss v : U64)
     · exact Or.inl hv0
     · exact Or.inr ⟨by omega, by omega⟩
 
+/-- The text the `COLD_TX` planner asks for, counted or not, is at most what is unsent. -/
+theorem sendable_pick_le (c : conn.Conn B E) (counted : Bool) (unsent mss v : U64)
+    (h : (if counted then output.Conn.sendable_counted iR iM eR eM c unsent mss
+      else output.Conn.sendable_unsent iR iM eR eM c unsent mss) = ok v) : v.val ≤ unsent.val := by
+  split at h
+  · obtain ⟨t, run, le⟩ := sendable_counted_le iR iM eR eM c unsent mss v h
+    exact le.trans (sendable_unsent_bounds iR iM eR eM c unsent mss t run).2
+  · exact (sendable_unsent_bounds iR iM eR eM c unsent mss v h).2
+
 /-- The text the `COLD_TX` planner asks for, counted or not: as
 `sendable_unsent_val`. -/
 theorem sendable_pick_val (c : conn.Conn B E) (counted : Bool) (unsent mss v : U64)
     (h : (if counted then output.Conn.sendable_counted iR iM eR eM c unsent mss
       else output.Conn.sendable_unsent iR iM eR eM c unsent mss) = ok v) :
-    v.val = 0 ∨ (c.incarnation.send.next.val + v.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
+    v.val = 0 ∨ (c.incarnation.send.next.val + v.val ≤ c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val ∧
       v.val ≤ mss.val) := by
   split at h
   · exact sendable_counted_val iR iM eR eM c unsent mss v h

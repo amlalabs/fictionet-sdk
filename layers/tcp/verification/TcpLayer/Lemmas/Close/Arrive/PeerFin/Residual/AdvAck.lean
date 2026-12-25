@@ -183,7 +183,7 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
   obtain ⟨hk_rt, hk_retrans, hk_os, hk_cold, hk_send, hk_karn, hk_rtt⟩ := hc2r
   have hk_conn : TcpEffect.rtoMs c2 = TcpEffect.rtoMs r := by
     simp only [TcpEffect.rtoMs, conn.Conn.rtt] at hk_rtt ⊢; rw [hk_rtt]
-  obtain ⟨⟨_, _, _, r_rt, r_lt, r_uact⟩, -, -, r_probe⟩ := r_adv hadv
+  obtain ⟨⟨r_us, _, _, r_rt, r_lt, r_uact⟩, -, -, r_probe⟩ := r_adv hadv
   obtain ⟨ack', step', c2', hstep', hlift', hout, hin2'⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked
@@ -205,8 +205,8 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
     · exact Or.inl h1
     · exact Or.inr (Or.inl h2)
     · exact Or.inr (Or.inr hfull)
-  · intro hlt; obtain ⟨h1, h2, h3⟩ := r_lt hlt; rw [hk_retrans, hk_os]
-    exact ⟨congrArg Prod.fst h1, h2, h3⟩
+  · intro hlt; obtain ⟨-, h2, h3⟩ := r_lt hlt; rw [hk_retrans, hk_os]
+    exact ⟨r_us.1, h2, h3⟩
   · unfold TcpLayerTopCloseArriveAckSyncSpec.AckAdvancingKarn
     rw [hk_karn, hk_rtt]
     exact r_obs hsa hadv

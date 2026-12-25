@@ -571,7 +571,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           · rw [rowRead]
             exact (clockedRel.clock_inv.row_ecn_hold_clock at_ row selectedPath).of_frame
               (by rw [rowShape]) (fun h => by rw [rowShape] at h; exact h)
-              (by rw [rowShape]) step.clk_le
+              (by rw [rowShape]) step.clk_le (fun _ => by rw [rowShape]) (by rw [rowShape])
           · exact (clockedRel.clock_inv.row_ecn_hold_clock j otherRow previousSlot).clock_mono
               step.clk_le
         case row_fresh_isn =>
@@ -699,14 +699,14 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           host_queue := postQueue
           witness := ⟨csNext, nextReads, postRows, postBefore, postDue⟩
           only_logged := ?_
-          open_first := ?_ }
+          opened := ?_ }
       · rw [reductionTailCallsLog]
         exact clockedRel.only_logged.append
           (path_reduction_keeps_lifecycle (tcpErroredOf e) (slotRecordId at_ row) t
             (flooredLimit (reported.val - TcpLayerTopRowPathNative.rowIpHeader row))
             incPath.pair current).1
       · rw [reductionTailCallsLog]
-        exact clockedRel.open_first.append
+        exact clockedRel.opened.append
           (path_reduction_keeps_lifecycle (tcpErroredOf e) (slotRecordId at_ row) t
             (flooredLimit (reported.val - TcpLayerTopRowPathNative.rowIpHeader row))
             incPath.pair current).2

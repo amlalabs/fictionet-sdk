@@ -67,7 +67,7 @@ import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 import TcpLayer.Effect.Arrive.TakeWindow
-import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.Arrive.RecordWindow
 import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
@@ -437,69 +437,6 @@ theorem adv_cubic_reaction_ok_core
 
 #print axioms adv_cubic_reaction_ok_core
 
-open TcpLayerArrive (bind_ok_inv ok_inj) in
-theorem take_window_rk {B E : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {x d : conn.Conn B E} {p u a w : U64}
-    (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) :
-    d.now = x.now ∧ d.send.iss = x.send.iss ∧ d.send.una = x.send.una ∧
-    (d.send.window ≠ 0#u64 →
-      d.retrans = x.retrans ∧ d.outstanding_since = x.outstanding_since) ∧
-    (x.send.una.val ≤ x.send.iss.val →
-      { d.retrans with probe_since := seq.FAR } = { x.retrans with probe_since := seq.FAR } ∧
-      d.outstanding_since = x.outstanding_since) := by
-  match (TcpEffect.take_window_effect iR iM eR eM x p u a w d).mp h with
-  | .matched (self1 := y) (update_ok := hy) .. =>
-    obtain rfl := ok_inj (hy.symm.trans (TcpEffect.update_window_scaled_eq iR iM eR eM x p a w))
-    have kept : (TcpEffect.updateWindowScaled x p a w).now = x.now ∧
-        (TcpEffect.updateWindowScaled x p a w).send.iss = x.send.iss ∧
-        (TcpEffect.updateWindowScaled x p a w).send.una = x.send.una ∧
-        (TcpEffect.updateWindowScaled x p a w).retrans = x.retrans ∧
-        (TcpEffect.updateWindowScaled x p a w).outstanding_since = x.outstanding_since := by
-      dsimp only [TcpEffect.updateWindowScaled]; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    obtain ⟨clock, iss, una, retrans, outstanding⟩ := kept
-    exact ⟨clock, iss, una, fun _ => ⟨retrans, outstanding⟩,
-      fun _ => ⟨by rw [retrans], outstanding⟩⟩
-  | .shrunk_nonzero (self1 := y) (update_ok := hy) .. =>
-    obtain rfl := ok_inj (hy.symm.trans (TcpEffect.update_window_scaled_eq iR iM eR eM x p a w))
-    have kept : (TcpEffect.updateWindowScaled x p a w).now = x.now ∧
-        (TcpEffect.updateWindowScaled x p a w).send.iss = x.send.iss ∧
-        (TcpEffect.updateWindowScaled x p a w).send.una = x.send.una ∧
-        (TcpEffect.updateWindowScaled x p a w).retrans = x.retrans ∧
-        (TcpEffect.updateWindowScaled x p a w).outstanding_since = x.outstanding_since := by
-      dsimp only [TcpEffect.updateWindowScaled]; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    obtain ⟨clock, iss, una, retrans, outstanding⟩ := kept
-    exact ⟨clock, iss, una, fun _ => ⟨retrans, outstanding⟩,
-      fun _ => ⟨by rw [retrans], outstanding⟩⟩
-  | .shrunk_zero (self1 := y) (update_ok := hy) (zwp_ok := h) .. =>
-    obtain rfl := ok_inj (hy.symm.trans (TcpEffect.update_window_scaled_eq iR iM eR eM x p a w))
-    have kept : (TcpEffect.updateWindowScaled x p a w).now = x.now ∧
-        (TcpEffect.updateWindowScaled x p a w).send.iss = x.send.iss ∧
-        (TcpEffect.updateWindowScaled x p a w).send.una = x.send.una ∧
-        (TcpEffect.updateWindowScaled x p a w).retrans = x.retrans ∧
-        (TcpEffect.updateWindowScaled x p a w).outstanding_since = x.outstanding_since := by
-      dsimp only [TcpEffect.updateWindowScaled]; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    obtain ⟨clock, iss, una, retrans, outstanding⟩ := kept
-    obtain ⟨_, run, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM
-      (TcpEffect.takeWindowWithWindow (TcpEffect.updateWindowScaled x p a w) 0#u64)
-    have result := ok_inj (h.symm.trans run)
-    refine ⟨by rw [result, fields]; exact clock, by rw [result, fields]; exact iss,
-      by rw [result, fields]; exact una, fun nonzero => ?_, fun unacked => ?_⟩
-    · rw [result, fields] at nonzero
-      exact absurd rfl nonzero
-    · obtain ⟨_, beforeSyn, -⟩ :=
-        TcpLayerTopCloseArriveSyncSpec.zwp_acked_before_syn_ack iR iM eR eM
-          (TcpEffect.takeWindowWithWindow (TcpEffect.updateWindowScaled x p a w) 0#u64)
-          (by change (TcpEffect.updateWindowScaled x p a w).send.una.val ≤
-            (TcpEffect.updateWindowScaled x p a w).send.iss.val; rw [una, iss]; exact unacked)
-      rw [beforeSyn] at h
-      rw [← ok_inj h]
-      exact ⟨by
-        change { (TcpEffect.updateWindowScaled x p a w).retrans with probe_since := seq.FAR } =
-          { x.retrans with probe_since := seq.FAR }
-        rw [retrans], outstanding⟩
-
 /-- A processed ACK that leaves SND.UNA unchanged preserves the stall
 before SYN acknowledgment. After SYN acknowledgment, it restarts the stall
 when either send window is zero, as RFC 9293 section 3.8.6.1 requires.
@@ -526,13 +463,13 @@ theorem same_ack_retrans_sync_row {B E : Type}
     (hack_x : x.seg.header.flags.ack = true) (hsyn_x : x.seg.header.flags.syn = false)
     (hact_x : x.d.action = .process) (hxt : x.t = c.now.val)
     (hrs : ∀ e ∈ rs, ReactEntry e)
-    (hzero : c.send.iss.val < c.send.una.val →
+    (hzero : c.send.una.val < c.send.max.val → c.send.iss.val < c.send.una.val →
       (c.send.window = 0#u64 ∨ c'.send.window = 0#u64) →
       c'.retrans.una_since = c.now ∧ c'.retrans.probe_since = seq.FAR ∧
       c'.retrans.r1_advised = false ∧ c'.outstanding_since = c.now)
     (hnz : c.send.window ≠ 0#u64 → c'.send.window ≠ 0#u64 →
       c'.retrans = c.retrans ∧ c'.outstanding_since = c.outstanding_since)
-    (hpreSyn : c.send.una.val ≤ c.send.iss.val →
+    (hpreSyn : c.send.una.val < c.send.max.val → c.send.una.val ≤ c.send.iss.val →
       c'.retrans.una_since = c.retrans.una_since ∧
       c'.retrans.r1_advised = c.retrans.r1_advised ∧
       c'.outstanding_since = c.outstanding_since ∧
@@ -586,7 +523,7 @@ theorem same_ack_retrans_sync_row {B E : Type}
   rw [hagreed, hentries, hy']
   by_cases hz : c.send.iss.val < c.send.una.val ∧
       (c.send.window = 0#u64 ∨ c'.send.window = 0#u64)
-  · obtain ⟨huna_s, hprobe_s, hr1_s, hos_s⟩ := hzero hz.1 hz.2
+  · obtain ⟨huna_s, hprobe_s, hr1_s, hos_s⟩ := hzero hfl hz.1 hz.2
     have hzeroNow : (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
         zeroWindowRegime inc.agreed (proj (entries inc.log ++ [Entry.received x m]))) = true := by
       rw [hzw0_eq, hzw1_eq]
@@ -625,7 +562,7 @@ theorem same_ack_retrans_sync_row {B E : Type}
         obtain ⟨same, outstanding⟩ := hnz hw0 hw1
         exact ⟨congrArg conn.RetransLimits.una_since same, congrArg conn.RetransLimits.r1_advised same,
           outstanding, fun zero => (hw1 zero).elim⟩
-      · obtain ⟨stall, advice, outstanding, probe⟩ := hpreSyn (Nat.le_of_not_gt acked)
+      · obtain ⟨stall, advice, outstanding, probe⟩ := hpreSyn hfl (Nat.le_of_not_gt acked)
         refine ⟨stall, advice, outstanding, fun zero => ?_⟩
         rw [probe zero]
         simp only [↓reduceIte]

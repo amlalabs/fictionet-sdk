@@ -247,6 +247,9 @@ theorem rowRecords_tick_calm
         · split at hpers_s
           · exact hpers_s
           · exact hpers_s.trans (i_per.trans p0))
+      (holdStart := fun old => old.of_same (fun f => ⟨i_st ▸ f.1, fun t => f.2 (i_st.trans t)⟩)
+        (congrArg (·.una) i_send) (congrArg (·.max) i_send) (congrArg (·.first_handoff) i_ret) i_tret
+        ⟨congrArg (·.timer_hold) i_ecn, congrArg (·.hold_end) i_ecn⟩ (congrArg (·.rto) i_rtt))
       (hresend := Or.inl i_res) (hroundResend := fun _ _ _ _ => i_res) hr0 i_st (by rw [i_now]; exact hle)
       i_send i_cong i_sc i_ret i_karn i_rtt i_ls i_ag i_ends i_ka i_pu
       (congrArg (·.enabled) i_ecn) (congrArg (·.ece_owed) i_ecn) i_chal i_pa i_recv i_rc i_sack

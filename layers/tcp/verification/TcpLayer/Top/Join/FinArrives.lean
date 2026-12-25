@@ -99,7 +99,7 @@ theorem tcp_fin_arrives_fin_wait_two (laws : TcpStorageLaws mem) {h : Tcp M Bf R
   obtain ⟨h', run, clk, cnt, readA, others, cookie, owedF⟩ := TcpLayerFinArrives.host_takes_fin laws
     (mtu := h.device_mtu) (syns := syns) row host.counted (host.one net) host.noCookie segment.ends
     state quiet.timers size hdec hsg src dst flags hrw
-  obtain ⟨wnd, wl1, wl2, o, shape, newW, oldW⟩ := TcpLayerFinArrives.windowed_shape
+  obtain ⟨wnd, wl1, wl2, tk, ed, o, waited, shape, newW, oldW⟩ := TcpLayerFinArrives.windowed_shape
     { b with now := rowTime b (TcpLayerStepClock.effNow h now) } offered window
   rw [shape] at readA taken owedF
   set a := { TcpLayerFinArrives.finTaken { TcpLayerFinArrives.noted
@@ -107,7 +107,8 @@ theorem tcp_fin_arrives_fin_wait_two (laws : TcpStorageLaws mem) {h : Tcp M Bf R
         owes := o
         incarnation.send := { (TcpLayerFinArrives.noted
           { b with now := rowTime b (TcpLayerStepClock.effNow h now) } offered window).incarnation.send with
-            window := wnd, wl1 := wl1, wl2 := wl2 } } next mask timers with owes := true } with ha
+            window := wnd, wl1 := wl1, wl2 := wl2, taken := tk, edge := ed }
+        incarnation.timers := waited } next mask timers with owes := true } with ha
   have notSr : b.state ≠ .SynReceived := by rw [state]; exact conn.State.noConfusion
   have notIss : b.send.una ≠ b.send.iss := fun e => by rw [e] at synAcked; exact Nat.lt_irrefl _ synAcked
   have wndPos : 0 < wnd.val := by

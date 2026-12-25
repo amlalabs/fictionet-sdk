@@ -28,6 +28,7 @@ import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Output.ResumeWait
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferAfterTick
@@ -178,6 +179,13 @@ private theorem plan_row_result_live {B E : Type}
       obtain rfl := ok_inj hsel
       intro hd hst heq
       exact (decide_eq_false_iff_not.mp hbv) ⟨hd, hst, heq⟩
+  obtain ⟨waited, waitRun, run⟩ := bind_ok_inv run
+  have selectedClock : now.val ≤ waited.now.val := by
+    obtain ⟨_, _, rfl⟩ := TcpEffect.resume_wait_shape waitRun
+    exact selectedClock
+  have selectedSeated : SynSeated waited := by
+    obtain ⟨_, _, rfl⟩ := TcpEffect.resume_wait_shape waitRun
+    exact selectedSeated
   obtain ⟨plan, planned, run⟩ := bind_ok_inv run
   cases plan with
   | Nothing =>
@@ -189,9 +197,9 @@ private theorem plan_row_result_live {B E : Type}
     exact Or.inl rfl
   | Segment plan =>
     dsimp only at run
-    have selectedLive : selected.state ≠ .Closed := by
+    have selectedLive : waited.state ≠ .Closed := by
       intro hcl
-      change selected.incarnation.state = .Closed at hcl
+      change waited.incarnation.state = .Closed at hcl
       rw [TcpEffect.plan_of_ackOnly _ _ _ _ (Or.inl hcl)] at planned
       obtain ⟨o0, ho0, planned⟩ := bind_ok_inv planned
       rw [TcpEffect.plan_ack_before_sync _ _ _ _ (Or.inl hcl)] at ho0
@@ -201,8 +209,8 @@ private theorem plan_row_result_live {B E : Type}
     by_cases hasText : plan.text > 0#u64
     case' neg =>
       rw [ite_eq_right hasText] at run
-      let restarted := selected
-      have unchanged : restarted = selected := rfl
+      let restarted := waited
+      have unchanged : restarted = waited := rfl
       rw [← unchanged] at run
       have restartedLive : restarted.state ≠ .Closed := selectedLive
       have restartedSeated : SynSeated restarted := selectedSeated
@@ -214,8 +222,8 @@ private theorem plan_row_result_live {B E : Type}
       by_cases idleDue : idle > rto
       case' neg =>
         rw [ite_eq_right idleDue] at run
-        let restarted := selected
-        have unchanged : restarted = selected := rfl
+        let restarted := waited
+        have unchanged : restarted = waited := rfl
         rw [← unchanged] at run
         have restartedLive : restarted.state ≠ .Closed := selectedLive
         have restartedSeated : SynSeated restarted := selectedSeated
@@ -264,29 +272,11 @@ private theorem plan_row_result_live {B E : Type}
       split at run
       · simp only [lift, bind_ok] at run
         split at run
-        · obtain ⟨⟨allow, checked⟩, checkedRun, run⟩ := bind_ok_inv run
-          simp only [uncurry_apply_pair] at run
-          obtain ⟨actualAllow, actual, actualRun, denied, allowed⟩ :=
-            TcpLayerRetransAllowed.retransmission_allowed_spec bR bM eR eM restarted plan.flags now
-          obtain ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (actualRun.symm.trans checkedRun))
-          subst actualAllow
-          subst actual
-          have checkedLive : checked.state ≠ .Closed := by
-            cases allow with
-            | false => rw [(denied rfl).2]; exact restartedLive
-            | true => rw [(allowed rfl).1]; exact restartedLive
-          have checkedSeated : SynSeated checked := by
-            cases allow with
-            | false => rw [(denied rfl).2]; exact restartedSeated
-            | true => rw [(allowed rfl).1]; exact restartedSeated
-          have checkedClock : now.val ≤ checked.now.val := by
-            cases allow with
-            | false => rw [(denied rfl).2]; exact restartedClock
-            | true => rw [(allowed rfl).1]; exact restartedClock
+        · obtain ⟨allow, _, run⟩ := bind_ok_inv run
           cases allow with
           | true =>
             simp only [↓reduceIte] at run
-            exact builtFacts checked checkedLive checkedSeated checkedClock plan run
+            exact builtFacts restarted restartedLive restartedSeated restartedClock plan run
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at run
             obtain ⟨_, _, finished⟩ := bind_ok_inv run
@@ -297,8 +287,8 @@ private theorem plan_row_result_live {B E : Type}
               obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
               exact Or.inl rfl
             | some ack =>
-              exact builtFacts { checked with incarnation.timers := timers }
-                checkedLive checkedSeated checkedClock ack finished
+              exact builtFacts { restarted with incarnation.timers := timers }
+                restartedLive restartedSeated restartedClock ack finished
         · exact builtFacts restarted restartedLive restartedSeated restartedClock plan run
       · exact builtFacts restarted restartedLive restartedSeated restartedClock plan run
 

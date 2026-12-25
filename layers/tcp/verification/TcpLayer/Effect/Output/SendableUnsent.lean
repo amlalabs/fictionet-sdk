@@ -36,6 +36,29 @@ def sendableAllowGuard (self : conn.Conn B E) (unsent mss usable both doubled : 
     ((nagleOff || noUnack) && decide (doubled ≥ self.incarnation.send.max_window))) ||
     decide (self.incarnation.send.next < self.incarnation.send.max))
 
+/-- The window new text and resent text go by: SND.WND as taken for new text, what is left of the last
+window taken for text sent before. -/
+def sendOpen (self : conn.Conn B E) : U64 :=
+  if self.incarnation.send.next = self.incarnation.send.max then self.incarnation.send.taken
+  else self.incarnation.send.window
+
+/-- The octets from SND.UNA that text at SND.NXT may reach. New text goes by what is left of the
+last window taken, or by SND.WND as taken up to the highest right edge the peer has offered
+(RFC 9293 section 3.10.7.4, RFC 7323 section 2.4); text sent before goes by what is left. -/
+def openWindow (send : conn.Sending) : Nat :=
+  if send.next = send.max then max send.window.val (min send.taken.val (send.edge.val - send.una.val))
+  else send.window.val
+
+theorem window_le_openWindow (send : conn.Sending) : send.window.val ≤ openWindow send := by
+  unfold openWindow
+  split
+  · exact Nat.le_max_left _ _
+  · exact Nat.le_refl _
+
+/-- Below the highest position sent, only what is left of the last window is open. -/
+theorem openWindow_of_ne {send : conn.Sending} (again : send.next ≠ send.max) :
+    openWindow send = send.window.val := ite_eq_right again
+
 /-- What a run of `sendable_unsent` answers. -/
 inductive SendableUnsentRun (self : conn.Conn B E) (unsent mss : U64) : U64 → Prop
   | fast {cmin out : U64}
@@ -43,20 +66,22 @@ inductive SendableUnsentRun (self : conn.Conn B E) (unsent mss : U64) : U64 → 
       (cwnd_ok : seq.min64 self.incarnation.congestion.cwnd unsent = ok cmin)
       (mss_ok : seq.min64 cmin mss = ok out) :
       SendableUnsentRun self unsent mss out
-  | allowed {window rightEdge usable both doubled out : U64}
+  | allowed {window rightEdge usable both doubled fits left_ out : U64}
       (not_fast : sendableFastGuard self unsent = false)
-      (win_ok : seq.min64 self.incarnation.send.window self.incarnation.congestion.cwnd =
+      (win_ok : seq.min64 (sendOpen self) self.incarnation.congestion.cwnd =
         ok window)
       (edge_ok : self.incarnation.send.una + window = ok rightEdge)
       (usable_ok : seq.sub0 rightEdge self.incarnation.send.next = ok usable)
       (both_ok : seq.min64 unsent usable = ok both)
       (double_ok : 2#u64 * both = ok doubled)
       (allow : sendableAllowGuard self unsent mss usable both doubled = true)
-      (mss_ok : seq.min64 both mss = ok out) :
+      (mss_ok : seq.min64 both mss = ok fits)
+      (left_ok : seq.sub0 self.incarnation.send.edge self.incarnation.send.next = ok left_)
+      (out_ok : seq.min64 fits left_ = ok out) :
       SendableUnsentRun self unsent mss out
   | held {window rightEdge usable both doubled : U64}
       (not_fast : sendableFastGuard self unsent = false)
-      (win_ok : seq.min64 self.incarnation.send.window self.incarnation.congestion.cwnd =
+      (win_ok : seq.min64 (sendOpen self) self.incarnation.congestion.cwnd =
         ok window)
       (edge_ok : self.incarnation.send.una + window = ok rightEdge)
       (usable_ok : seq.sub0 rightEdge self.incarnation.send.next = ok usable)
@@ -80,14 +105,16 @@ theorem SendableUnsentRun.det {self : conn.Conn B E} {unsent mss r1 r2 : U64}
   | .held (not_fast := hn) .., .fast (fast_guard := hf) .. =>
     rw [hf] at hn; cases hn
   | .allowed (win_ok := hw1) (edge_ok := he1) (usable_ok := hu1) (both_ok := hb1)
-      (mss_ok := hm1) ..,
+      (mss_ok := hm1) (left_ok := hl1) (out_ok := ho1) ..,
     .allowed (win_ok := hw2) (edge_ok := he2) (usable_ok := hu2) (both_ok := hb2)
-      (mss_ok := hm2) .. =>
+      (mss_ok := hm2) (left_ok := hl2) (out_ok := ho2) .. =>
     rw [hw1, Result.ok.injEq] at hw2; subst hw2
     rw [he1, Result.ok.injEq] at he2; subst he2
     rw [hu1, Result.ok.injEq] at hu2; subst hu2
     rw [hb1, Result.ok.injEq] at hb2; subst hb2
-    rw [hm1, Result.ok.injEq] at hm2; exact hm2
+    rw [hm1, Result.ok.injEq] at hm2; subst hm2
+    rw [hl1, Result.ok.injEq] at hl2; subst hl2
+    rw [ho1, Result.ok.injEq] at ho2; exact ho2
   | .allowed (win_ok := hw1) (edge_ok := he1) (usable_ok := hu1) (both_ok := hb1)
       (double_ok := hd1) (allow := ha) ..,
     .held (win_ok := hw2) (edge_ok := he2) (usable_ok := hu2) (both_ok := hb2)
@@ -104,6 +131,12 @@ theorem SendableUnsentRun.det {self : conn.Conn B E} {unsent mss r1 r2 : U64}
     rw [ha] at hdn; cases hdn
   | .held .., .held .. => rfl
 
+private theorem send_open_eq (self : conn.Conn B E) :
+    (if self.incarnation.send.next = self.incarnation.send.max then ok self.incarnation.send.taken
+      else ok self.incarnation.send.window) = ok (sendOpen self) := by
+  unfold sendOpen
+  split <;> rfl
+
 theorem sendable_unsent_to_run {self : conn.Conn B E} {unsent mss out : U64}
     (h : output.Conn.sendable_unsent iR iM eR eM self unsent mss = ok out) :
     SendableUnsentRun self unsent mss out := by
@@ -119,6 +152,7 @@ theorem sendable_unsent_to_run {self : conn.Conn B E} {unsent mss out : U64}
     have hf' : (decide (self.incarnation.send.next = self.incarnation.send.una) &&
         decide (unsent ≤ self.incarnation.send.window)) = false := hf
     simp only [hf', Bool.false_eq_true, ↓reduceIte] at h
+    rw [send_open_eq, bind_ok] at h
     obtain ⟨window, hwin, h1⟩ := Library.bind_ok_inv h
     obtain ⟨rightEdge, hedge, h2⟩ := Library.bind_ok_inv h1
     obtain ⟨usable, husable, h3⟩ := Library.bind_ok_inv h2
@@ -137,7 +171,9 @@ theorem sendable_unsent_to_run {self : conn.Conn B E} {unsent mss out : U64}
             decide (self.incarnation.send.next < self.incarnation.send.max))) = true := by
           simpa [sendableAllowGuard, hn] using ha
         simp only [ha', ↓reduceIte] at h5
-        exact .allowed hf hwin hedge husable hboth hdoub ha h5
+        obtain ⟨fits, hfits, h6⟩ := Library.bind_ok_inv h5
+        obtain ⟨left_, hleft, h7⟩ := Library.bind_ok_inv h6
+        exact .allowed hf hwin hedge husable hboth hdoub ha hfits hleft h7
       | false =>
         have ha' : ((((decide (both ≥ mss) || ((false || decide (self.incarnation.send.next =
             self.incarnation.send.una)) && decide (unsent ≤ usable))) ||
@@ -161,7 +197,9 @@ theorem sendable_unsent_to_run {self : conn.Conn B E} {unsent mss out : U64}
             decide (self.incarnation.send.next < self.incarnation.send.max))) = true := by
           simpa [sendableAllowGuard, hn] using ha
         simp only [ha', ↓reduceIte] at h5
-        exact .allowed hf hwin hedge husable hboth hdoub ha h5
+        obtain ⟨fits, hfits, h6⟩ := Library.bind_ok_inv h5
+        obtain ⟨left_, hleft, h7⟩ := Library.bind_ok_inv h6
+        exact .allowed hf hwin hedge husable hboth hdoub ha hfits hleft h7
       | false =>
         have ha' : ((((decide (both ≥ mss) || ((true || decide (self.incarnation.send.next =
             self.incarnation.send.una)) && decide (unsent ≤ usable))) ||
@@ -186,11 +224,11 @@ theorem sendable_unsent_of_run {self : conn.Conn B E} {unsent mss out : U64}
     exact hm
   | .allowed (usable := usable) (both := both) (doubled := doubled)
       (not_fast := hf) (win_ok := hwin) (edge_ok := hedge) (usable_ok := husable)
-      (both_ok := hboth) (double_ok := hdoub) (allow := ha) (mss_ok := hm) =>
+      (both_ok := hboth) (double_ok := hdoub) (allow := ha) (mss_ok := hm) (left_ok := hl) (out_ok := ho) =>
     have hf' : (decide (self.incarnation.send.next = self.incarnation.send.una) &&
         decide (unsent ≤ self.incarnation.send.window)) = false := hf
     simp only [hf', Bool.false_eq_true, ↓reduceIte]
-    rw [hwin, bind_ok, hedge, bind_ok, husable, bind_ok, hboth, bind_ok]
+    rw [send_open_eq, bind_ok, hwin, bind_ok, hedge, bind_ok, husable, bind_ok, hboth, bind_ok]
     cases hn : self.settings.nagle with
     | On =>
       simp only [bind_ok]
@@ -202,7 +240,8 @@ theorem sendable_unsent_of_run {self : conn.Conn B E} {unsent mss out : U64}
           decide (self.incarnation.send.next < self.incarnation.send.max))) = true := by
         simpa [sendableAllowGuard, hn] using ha
       simp only [ha', ↓reduceIte]
-      exact hm
+      rw [hm, bind_ok, hl, bind_ok]
+      exact ho
     | Off =>
       simp only [bind_ok]
       rw [hdoub, bind_ok]
@@ -213,14 +252,15 @@ theorem sendable_unsent_of_run {self : conn.Conn B E} {unsent mss out : U64}
           decide (self.incarnation.send.next < self.incarnation.send.max))) = true := by
         simpa [sendableAllowGuard, hn] using ha
       simp only [ha', ↓reduceIte]
-      exact hm
+      rw [hm, bind_ok, hl, bind_ok]
+      exact ho
   | .held (usable := usable) (both := both) (doubled := doubled)
       (not_fast := hf) (win_ok := hwin) (edge_ok := hedge) (usable_ok := husable)
       (both_ok := hboth) (double_ok := hdoub) (deny := ha) =>
     have hf' : (decide (self.incarnation.send.next = self.incarnation.send.una) &&
         decide (unsent ≤ self.incarnation.send.window)) = false := hf
     simp only [hf', Bool.false_eq_true, ↓reduceIte]
-    rw [hwin, bind_ok, hedge, bind_ok, husable, bind_ok, hboth, bind_ok]
+    rw [send_open_eq, bind_ok, hwin, bind_ok, hedge, bind_ok, husable, bind_ok, hboth, bind_ok]
     cases hn : self.settings.nagle with
     | On =>
       simp only [bind_ok]

@@ -367,23 +367,47 @@ theorem live_of_holds {Message : Type} {z : Inc Message} (holds : tcbsOf z ≠ [
     · exact (h' tcb).elim
     · rw [listen] at h'; cases h'
 
-/-- The last connection logs of a record in two readings, when both hold a
-TCB or are in LISTEN: the same protocol log up to `ProtoRel`, the same octets
-of SENDs, the same octets given to RECEIVEs, and a CLOSE in both or in
-neither. -/
-theorem calls_of_held {Secret Message : Type}
+/-- The last logs `c` and `d` of two readings have the same place after the logs `x` and `y`, which end alike. -/
+structure SamePlace {Message : Type} (xs ys : List (Inc Message)) (c d : Inc Message) (K : Nat)
+    (x y : Inc Message) : Prop where
+  at_x : xs[K]? = some x
+  at_y : ys[K]? = some y
+  at_c : xs[K + 1]? = some c
+  at_d : ys[K + 1]? = some d
+  ended_x : ended x.proto = true
+  ended_y : ended y.proto = true
+  next : nextStart y.toConn = nextStart x.toConn
+  carried_c : c.start = .listen → proj (entries c.carried) = []
+  carried_d : d.start = .listen → proj (entries d.carried) = []
+  own_x : pevs x ≠ []
+  own_y : pevs y ≠ []
+  not_fresh_c : c.start ≠ .fresh
+  not_fresh_d : d.start ≠ .fresh
+  /-- One reading counts entries that are no protocol events to the last log, the other to the one before. -/
+  cut : ∃ m, proj (entries m) = [] ∧
+    ((((ys.take (K + 1)).map fun z => z.own).flatten = ((xs.take (K + 1)).map fun z => z.own).flatten ++ m ∧
+        c.own = m ++ d.own) ∨
+      (((xs.take (K + 1)).map fun z => z.own).flatten = ((ys.take (K + 1)).map fun z => z.own).flatten ++ m ∧
+        d.own = m ++ c.own))
+
+theorem SamePlace.symm {Message : Type} {xs ys : List (Inc Message)} {c d : Inc Message} {K : Nat}
+    {x y : Inc Message} (h : SamePlace xs ys c d K x y) : SamePlace ys xs d c K y x :=
+  ⟨h.at_y, h.at_x, h.at_d, h.at_c, h.ended_y, h.ended_x, h.next.symm, h.carried_d, h.carried_c, h.own_y, h.own_x,
+    h.not_fresh_d, h.not_fresh_c, h.cut.imp fun _ cut => ⟨cut.1, cut.2.symm⟩⟩
+
+/-- The last connection logs of a record in two readings, when both hold a TCB or are in LISTEN: the same
+protocol log up to `ProtoRel`, and one log, or two at the same place. -/
+theorem last_logs {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {xs ys : List (Inc Message)}
     {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
     (left : RecReads cfgOf secret tolPpm cfg tl xs s₁ h₁)
     (right : RecReads cfgOf secret tolPpm cfg tl ys s₂ h₂)
     (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs)
-    (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl) (noPassiveIcmp : ActiveNoPassiveIcmp tl)
+    (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
     {c d : Inc Message} (lastC : xs.getLast? = some c) (lastD : ys.getLast? = some d)
     (holdsC : tcbsOf c ≠ [] ∨ inListen c = true) (holdsD : tcbsOf d ≠ [] ∨ inListen d = true) :
-    ProtoRel c.proto d.proto ∧ sendStream (entries c.log) = sendStream (entries d.log) ∧
-      receivedStream (entries c.log) = receivedStream (entries d.log) ∧
-      (entries c.log).any Entry.closeCall = (entries d.log).any Entry.closeCall := by
+    ProtoRel c.proto d.proto ∧ (c.log = d.log ∨ ∃ K x y, SamePlace xs ys c d K x y) := by
   have liveC := live_of_holds holdsC
   have liveD := live_of_holds holdsD
   have atC : xs[xs.length - 1]? = some c := by rwa [← List.getLast?_eq_getElem?]
@@ -439,9 +463,10 @@ theorem calls_of_held {Secret Message : Type}
       unfold Conn.log
       rw [(first_of_recReads left atC).2, (first_of_recReads right atY).2]
       simpa using all
+    refine ⟨?_, .inl logs⟩
     unfold Conn.proto
     rw [logs]
-    exact ⟨.refl _, rfl, rfl, rfl⟩
+    exact .refl _
   | succ K =>
     rw [hn] at atC
     have lenX : xs.length = (K + 1) + 1 := by omega
@@ -534,25 +559,52 @@ theorem calls_of_held {Secret Message : Type}
     have protocol : proj (entries ((xs.take (K + 1)).map fun z => z.own).flatten) =
         proj (entries ((ys.take (K + 1)).map fun z => z.own).flatten) := by
       rw [proj_entries_flatten, proj_entries_flatten, before]
+    refine ⟨rel, .inr ⟨K, xs[K], y, {
+      at_x := atX, at_y := atY, at_c := atC, at_d := atZ, ended_x := closedX, ended_y := closedY, next
+      carried_c := carriedC, carried_d := carriedZ, own_x := pevsX, own_y := pevsY
+      not_fresh_c := freshC, not_fresh_d := freshZ, cut := ?_ }⟩⟩
+    rcases List.append_eq_append_iff.mp all with ⟨m, more, own⟩ | ⟨m, more, own⟩
+    · refine ⟨m, ?_, .inl ⟨more, own⟩⟩
+      rw [more, entries_append, proj_append] at protocol
+      exact List.append_cancel_left (protocol.symm.trans (List.append_nil _).symm)
+    · refine ⟨m, ?_, .inr ⟨more, own⟩⟩
+      rw [more, entries_append, proj_append] at protocol
+      exact List.append_cancel_left (protocol.trans (List.append_nil _).symm)
+
+/-- The last connection logs of a record in two readings, when both hold a
+TCB or are in LISTEN: the same protocol log up to `ProtoRel`, the same octets
+of SENDs, the same octets given to RECEIVEs, and a CLOSE in both or in
+neither. -/
+theorem calls_of_held {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {tl : List (Tagged Message)} {xs ys : List (Inc Message)}
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
+    (left : RecReads cfgOf secret tolPpm cfg tl xs s₁ h₁)
+    (right : RecReads cfgOf secret tolPpm cfg tl ys s₂ h₂)
+    (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs)
+    (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl) (noPassiveIcmp : ActiveNoPassiveIcmp tl)
+    {c d : Inc Message} (lastC : xs.getLast? = some c) (lastD : ys.getLast? = some d)
+    (holdsC : tcbsOf c ≠ [] ∨ inListen c = true) (holdsD : tcbsOf d ≠ [] ∨ inListen d = true) :
+    ProtoRel c.proto d.proto ∧ sendStream (entries c.log) = sendStream (entries d.log) ∧
+      receivedStream (entries c.log) = receivedStream (entries d.log) ∧
+      (entries c.log).any Entry.closeCall = (entries d.log).any Entry.closeCall := by
+  obtain ⟨rel, logs | ⟨K, x, y, place⟩⟩ := last_logs left right cleanReopen cleanListen openFirst passiveFirst
+    lastC lastD holdsC holdsD
+  · rw [logs]
+    exact ⟨rel, rfl, rfl, rfl⟩
+  · refine ⟨rel, ?_⟩
     have nothing : ∀ t d u p, Entry.user t (.send d u p) ∉ entries ([] : List (Ev Message)) :=
       fun _ _ _ _ h => by cases h
-    refine ⟨rel, ?_⟩
-    rcases List.append_eq_append_iff.mp all with ⟨m, more, ownC⟩ | ⟨m, more, ownZ⟩
-    · have quiet : proj (entries m) = [] := by
-        rw [more, entries_append, proj_append] at protocol
-        exact List.append_cancel_left (protocol.symm.trans (List.append_nil _).symm)
-      obtain ⟨c₁, c₂, c₃⟩ := calls_past_front left openFirst passiveFirst noPassiveIcmp atC freshC carriedC
-        ownC quiet (tail_no_send right atY closedY pevsY more quiet)
-      obtain ⟨z₁, z₂, z₃⟩ := calls_past_front right openFirst passiveFirst noPassiveIcmp atZ freshZ carriedZ
-        (List.nil_append _).symm rfl nothing
+    obtain ⟨m, quiet, ⟨more, own⟩ | ⟨more, own⟩⟩ := place.cut
+    · obtain ⟨c₁, c₂, c₃⟩ := calls_past_front left openFirst passiveFirst noPassiveIcmp place.at_c place.not_fresh_c
+        place.carried_c own quiet (tail_no_send right place.at_y place.ended_y place.own_y more quiet)
+      obtain ⟨z₁, z₂, z₃⟩ := calls_past_front right openFirst passiveFirst noPassiveIcmp place.at_d place.not_fresh_d
+        place.carried_d (List.nil_append _).symm rfl nothing
       exact ⟨c₁.trans z₁.symm, c₂.trans z₂.symm, c₃.trans z₃.symm⟩
-    · have quiet : proj (entries m) = [] := by
-        rw [more, entries_append, proj_append] at protocol
-        exact List.append_cancel_left (protocol.trans (List.append_nil _).symm)
-      obtain ⟨z₁, z₂, z₃⟩ := calls_past_front right openFirst passiveFirst noPassiveIcmp atZ freshZ carriedZ
-        ownZ quiet (tail_no_send left atX closedX pevsX more quiet)
-      obtain ⟨c₁, c₂, c₃⟩ := calls_past_front left openFirst passiveFirst noPassiveIcmp atC freshC carriedC
-        (List.nil_append _).symm rfl nothing
+    · obtain ⟨z₁, z₂, z₃⟩ := calls_past_front right openFirst passiveFirst noPassiveIcmp place.at_d place.not_fresh_d
+        place.carried_d own quiet (tail_no_send left place.at_x place.ended_x place.own_x more quiet)
+      obtain ⟨c₁, c₂, c₃⟩ := calls_past_front left openFirst passiveFirst noPassiveIcmp place.at_c place.not_fresh_c
+        place.carried_c (List.nil_append _).symm rfl nothing
       exact ⟨c₁.trans z₁.symm, c₂.trans z₂.symm, c₃.trans z₃.symm⟩
 
 /-- What the calls on a record that holds a TCB or awaits a connection are

@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.AcceptAckTail
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -12,6 +13,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.AckOfSyn
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
 import TcpLayer.Inv.TopInv.RowsInv
@@ -93,6 +95,33 @@ set_option autoImplicit false
 variable {deviceMtu : Aeneas.Std.U32}
 
 namespace TcpLayerTopOpenGoRowRecords
+
+/-- `le32` between two numbers in the forward half of one base. -/
+private theorem le32_of_points {base a b : Nat} (low : base ≤ a) (le : a ≤ b)
+    (near : b - base < 2147483648) : le32 (UInt32.ofNat a) (UInt32.ofNat b) = true := by
+  have offA := TcpLayerTopRowSackMerge.seqOff_ofNat low (by omega)
+  have offB := TcpLayerTopRowSackMerge.seqOff_ofNat (Nat.le_trans low le) (by omega)
+  rw [TcpLayerTopRowSackMerge.le32_seqOff_iff base _ _ (by omega) (by omega), offA, offB]
+  omega
+
+/-- The row after an advance and the step that starts the ECN-Echo hold: no SACK duplicate counted,
+SND.UNA at the ACK, SND.MAX kept. -/
+private theorem advanced_with_hold {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {row advanced held : conn.Conn B E} {ack : U64} {stamps : Option (U32 × U32)} {ece : Bool}
+    {before : conn.EcnState}
+    (run : arrive.Conn.advance_una_inner iR iM eR eM row ack stamps ece = ok advanced)
+    (stepped : TcpEffect.startEceHold before ece advanced = held)
+    (cold : ece = true ∨ (coldRx row = true → (row.cold_mask.val &&& conn.COLD_RX.val) ≠ 0)) :
+    held.send_cold.sack_dups = 0#u8 ∧ held.send.una = ack ∧ held.send.max = row.send.max := by
+  have dups := TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_sack_dups_zero run cold
+  have una := (TcpLayerArrive.advance_una_inner_frame _ _ _ _ _ _ _ _ _ run).2.2
+  have max := (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _
+    run).2.2.2.2.2.2
+  rw [← stepped]
+  exact ⟨dups, una, max⟩
 
 section Go
 
@@ -394,7 +423,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
           _ _ _ _ c sg henv.send_shift
         obtain ⟨cm, -, -, hcms0, hacc0⟩ := hinit hsyn0 wnd pos hpos hwnd
         rw [hacc0] at hack
-        exact ⟨{ c with incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.incarnation.send.max_window then wnd else c.incarnation.send.max_window } },
+        exact ⟨{ c with incarnation.cold_mask := cm, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack },
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcms0, hack⟩
       · rw [hnormal hsyn0] at hack
         exact ⟨c, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, henv.cold, hack⟩
@@ -496,22 +525,9 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
             (congrArg conn.SendCold.sack_dups cold2).trans s1Dups, Or.inl rfl⟩
       obtain ⟨p2rec, p2una, p2max, p2iss, p2dups, p2cond⟩ := hself2
       have htail_dups : c2.send_cold.sack_dups = self4.send_cold.sack_dups := by
-        have e5 : self5.send_cold = self4.send_cold := by
-          cases window_step with
-          | take _ _ _ take_ok => exact (TcpLayerTopDataGeneralGoReactCong.take_window_cong take_ok).2.2
-          | keep _ => rfl
-        have e6 : self6.send_cold = self5.send_cold := by
-          cases zwp_step with
-          | acked _ zwp_ok => exact (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong zwp_ok).2.2
-          | keep _ => rfl
-        have e7 : self7.send_cold = self6.send_cold := by
-          cases idle_step with
-          | on _ arm_ok =>
-            obtain ⟨_, _, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec _ _ _ _ self6
-            rw [hrun] at arm_ok; rw [← TcpLayerArrive.ok_inj arm_ok]
-          | off _ => rfl
-        have hfin := (TcpLayerTopCloseArriveAckSyncSpec.after_ack_congestion_frame _ _ _ _ self7 after_ok).2.2.1
-        rw [hfin, e7, e6, e5]
+        have tail := TcpEffect.TailStep.of_steps window_step zwp_step idle_step
+        rw [(TcpLayerTopCloseArriveAckSyncSpec.after_ack_congestion_frame _ _ _ _ self7 after_ok).2.2.1,
+          show self7.send_cold = self4.send_cold from congrArg (·.send_cold) tail.1]
       rw [htail_dups]
       -- helper: when `newSack = true`, `c.send.iss < c.send.una`, `c2.send.una < c.send.max`,
       -- the arrival is an RFC 6675 SACK duplicate ACK (`isSackDupAck = true`)
@@ -610,22 +626,10 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
         rw [hprojEq] at hstUna hstNxt hissSome' hsynAcked ⊢
         rw [hact, hackX, hagreedOn hc_on, hissSome', hsynAcked, hstUna, hstNxt, hsegAck,
           hafterUna]
-        have hle1 : le32 (UInt32.ofNat c.send.una.val) (UInt32.ofNat ack.val) = true := by
-          rw [TcpLayerTopRowSackMerge.le32_seqOff_iff c.send.una.val (UInt32.ofNat c.send.una.val)
-            (UInt32.ofNat ack.val)
-            (by rw [TcpLayerTopRowSackMerge.seqOff_ofNat le_rfl (by omega)]; omega)
-            (by rw [TcpLayerTopRowSackMerge.seqOff_ofNat huna_le_ack (by omega)]; omega)]
-          rw [TcpLayerTopRowSackMerge.seqOff_ofNat le_rfl (by omega),
-            TcpLayerTopRowSackMerge.seqOff_ofNat huna_le_ack (by omega)]
-          omega
-        have hle2 : le32 (UInt32.ofNat ack.val) (UInt32.ofNat c.send.max.val) = true := by
-          rw [TcpLayerTopRowSackMerge.le32_seqOff_iff c.send.una.val (UInt32.ofNat ack.val)
-            (UInt32.ofNat c.send.max.val)
-            (by rw [TcpLayerTopRowSackMerge.seqOff_ofNat huna_le_ack (by omega)]; omega)
-            (by rw [TcpLayerTopRowSackMerge.seqOff_ofNat henv.una_le_max (by omega)]; omega)]
-          rw [TcpLayerTopRowSackMerge.seqOff_ofNat huna_le_ack (by omega),
-            TcpLayerTopRowSackMerge.seqOff_ofNat henv.una_le_max (by omega)]
-          omega
+        have hle1 : le32 (UInt32.ofNat c.send.una.val) (UInt32.ofNat ack.val) = true :=
+          le32_of_points le_rfl huna_le_ack (by omega)
+        have hle2 : le32 (UInt32.ofNat ack.val) (UInt32.ofNat c.send.max.val) = true :=
+          le32_of_points huna_le_ack hack_le_max hspan
         have hlt3 : lt32 (UInt32.ofNat ack.val) (UInt32.ofNat c.send.max.val) = true := by
           rw [TcpLayerTopRowSackMerge.lt32_base_iff,
             TcpLayerTopRowSackMerge.seqOff_ofNat hack_le_max (by omega)]
@@ -658,17 +662,15 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
         omega
       -- Now split on `ack_step`!
       cases ack_step with
-      | advance _ _ adv_ok =>
+      | @advance advanced gt_una _ adv_ok =>
+        generalize stepped :
+          TcpEffect.startEceHold self1.incarnation.ecn eceBlock advanced = self3 at recovery_step
         have hadv : c.send.una.val < ack.val := by
-          have := ‹self2.incarnation.send.una < ack›
+          have := gt_una
           change self2.send.una.val < ack.val at this; rwa [p2una] at this
         have hu2 : c2.send.una = ack := by rw [una]; simp [hadv]
-        have hsd3 : self3.send_cold.sack_dups = 0#u8 :=
-          TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_sack_dups_zero adv_ok p2cond
-        have huna3 : self3.send.una = ack :=
-          (TcpLayerArrive.advance_una_inner_frame _ _ _ _ _ _ _ _ _ adv_ok).2.2
-        have hmax3 : self3.send.max = c.send.max :=
-          (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ adv_ok).2.2.2.2.2.2.trans p2max
+        obtain ⟨hsd3, huna3, max3⟩ := advanced_with_hold adv_ok stepped p2cond
+        have hmax3 : self3.send.max = c.send.max := max3.trans p2max
         have hzero_case : self4.send_cold.sack_dups = 0#u8 →
             self4.send_cold.sack_dups.val ≤ sackDupAcks inc.agreed (entries inc.log ++ [.received x m]) ∧
             (c2.send.max.val ≤ c2.send.una.val → self4.send_cold.sack_dups = 0#u8) := fun hz =>
@@ -744,13 +746,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
                   have hpr : proj (entries inc.log ++ [.received x m]) = proj (entries inc.log) ++ [.received x] :=
                     TcpLayerTopDataRfcRx.proj_snoc_received _ _ _
                   rw [hpr, huna', hu2, heprec]
-                  rw [TcpLayerTopRowSackMerge.le32_seqOff_iff c.send.una.val
-                    (UInt32.ofNat (c.congestion.recover.val + 1)) (UInt32.ofNat ack.val)
-                    (by rw [TcpLayerTopRowSackMerge.seqOff_ofNat hule (by omega)]; omega)
-                    (by rw [TcpLayerTopRowSackMerge.seqOff_ofNat (Nat.le_of_lt hadv) (by omega)]; omega)]
-                  rw [TcpLayerTopRowSackMerge.seqOff_ofNat hule (by omega),
-                    TcpLayerTopRowSackMerge.seqOff_ofNat (Nat.le_of_lt hadv) (by omega)]
-                  omega
+                  exact le32_of_points hule hrecLt (by omega)
               have hspec1 := TcpLayerTopRowSackDup.sackDupAcks_snoc_received_adv_one inc.agreed
                 (entries inc.log) x m (hacksNewTrue hadv) hclear hsd_x
               obtain ⟨_, hm0⟩ := TcpLayerTier1.refresh_cold_mask_eq _ _ _ _ _

@@ -42,7 +42,7 @@ theorem open_active_mtu_records_fields (lw : PoolProofs.Lawful iR iM)
     c'.recv_cold.early_fin = seq.FAR ∧
     c'.congestion.recovery = .None ∧
     c'.send_cold.active_ts_offer = .Current ∧
-    c'.send_cold.timer_resent_end = 0#u64 ∧
+    c'.send_cold.timer_resent = assemble.Run.EMPTY ∧
     c'.congestion.cwnd.val ≤ 1073725440 ∧ c'.congestion.ssthresh.val ≤ 1073725440 ∧
     c'.congestion.mss.val < c'.congestion.cwnd.val ∧ 0 < c'.congestion.mss.val ∧
     c'.send_cold.limited_credit = 0#u8 ∧

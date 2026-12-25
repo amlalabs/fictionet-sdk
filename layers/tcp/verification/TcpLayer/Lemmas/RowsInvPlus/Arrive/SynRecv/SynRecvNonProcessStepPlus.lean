@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.UserTimeoutMask
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
@@ -191,7 +192,7 @@ theorem synRecv_nonProcess_step_plus
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    rfl rfl rfl hchal_le hnow' hle hdef' hcold' howes_mono hack_mono hreply_owes hreply_ack
+    rfl rfl rfl rfl hchal_le hnow' hle hdef' hcold' howes_mono hack_mono hreply_owes hreply_ack
     hts_sync' hece_sync' hinv_sync'
   have hclk := hrel.clock_inv
   have ht_val : t = max (callTime now) s.clock.val := by
@@ -311,7 +312,7 @@ theorem synRecv_nonProcess_step_plus
         cases p <;> first
           | exact absurd (by decide) hp
           | simp [row', TcpLayerTopFrame.Part.Same, owing, TcpLayerUser.connSynTimestampOffer, hle])
-      ⟨rfl, rfl, rfl⟩ hts_sync' hece_sync' hinv_sync'
+      ⟨rfl, rfl, rfl, rfl⟩ hts_sync' hece_sync' hinv_sync'
   have H : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s s' cs cs' l [ev] x.t at_ row row' init inc inc' :=
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,
       generation_eq := rfl, cs_nm := hcs_nm, cs'_nm := ite_eq_left rfl,
@@ -405,8 +406,8 @@ theorem synRecv_nonProcess_step_plus
           exact ⟨he, arm, ht.trans hle, hin⟩
         idle_deadlines_exact := by
           obtain ⟨e1, e2, e3, e4, e5⟩ := hNB.idle_deadlines_exact at_ row hslot
-          exact ⟨e1, e2, e3, e4, KaOwedDue.frame e5 rfl rfl rfl rfl rfl rfl rfl hle
-            (ready := fun _ eligible => by
+          exact ⟨e1, e2, e3, fun on => ⟨(e4 on).1, (e4 on).2.trans (userTimeoutDeadline_mask row hdef').symm⟩,
+            KaOwedDue.frame e5 rfl rfl rfl rfl rfl rfl rfl hle (ready := fun _ eligible => by
               change TcpEffect.KeepAliveEligible row.state at eligible
               rw [hsr] at eligible
               rcases eligible with is | is | is <;> cases is)⟩
@@ -479,6 +480,7 @@ theorem synRecv_nonProcess_step_plus
         fin_queued_ready := fun _ hfin huna hlen hfree =>
           (hDue.fin_queued_ready at_ row inc hact0 hfin huna hlen hfree).imp_left hrdy_mono
         text_kept := fun _ => (hDue.text_kept at_ row inc hact0).of_frame hrdy_mono
+        resend_kept := fun _ => (hDue.resend_kept at_ row inc hact0).of_frame hrdy_mono H.clk_le
         unsent_progress := fun _ hft0 hnss hbuf heq =>
           (hDue.unsent_progress at_ row inc hact0 hft0 hnss hbuf heq).imp hrdy_mono (fun h2 => h2.imp id
             (fun hsat => Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _)))
@@ -499,7 +501,7 @@ theorem synRecv_nonProcess_step_plus
           (fun r => r.of_received rfl rfl rfl rfl rfl id rfl hent_inc' hsnd_eq))
       (fun _ => .of_four (by change HasFourTuple row.state; rw [hsr]; trivial))
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
-    ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.only_logged, hRel'.open_first⟩, hAt, hOT⟩
+    ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.only_logged, hRel'.opened⟩, hAt, hOT⟩
 
 end HostStepPlusHelpers
 

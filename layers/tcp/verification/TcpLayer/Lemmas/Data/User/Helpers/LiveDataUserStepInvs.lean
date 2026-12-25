@@ -95,6 +95,7 @@ theorem live_dataUser_step_invs
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i)
     (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row = ok (some row'))
     (hr_hold : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (hr_hold_end : row'.ecn.hold_end = row.ecn.hold_end := by first | rfl | assumption)
     (hr_state : row'.state = row.state)
     (hr_owner : row'.orphaned = row.orphaned)
     (hr_gen : row'.generation = row.generation)
@@ -123,7 +124,8 @@ theorem live_dataUser_step_invs
     (hr_una : row'.send.una = row.send.una)
     (hr_next : row'.send.next = row.send.next)
     (hr_max : row'.send.max = row.send.max)
-    (hr_window : row'.send.window = row.send.window)
+    (hr_taken : row'.send.taken = row.send.taken)
+    (hr_edge : row'.send.edge = row.send.edge)
     (hr_isn : row'.incarnation.isn = row.incarnation.isn)
     (hr_chosen : row'.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at)
     (hr_fin : row'.send.fin = row.send.fin)
@@ -323,6 +325,7 @@ theorem live_dataUser_step_invs
         rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
         · exact (hclock.row_ecn_hold_clock nm.row row hslot).of_frame hr_state
             (fun hold => hr_hold ▸ hold) (congrArg (·.retransmit) hr_timers) clockLe
+            (fun _ => hr_hold_end) hr_now
         · exact (hclock.row_ecn_hold_clock i r0 hs).clock_mono clockLe
       case row_fresh_isn =>
         intro i r0 hs'
@@ -700,7 +703,10 @@ theorem live_dataUser_step_invs
     · intro i r0 inc' hact hne_far
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · obtain ⟨t_arm, hta, hle⟩ := hnb.rto_floor nm.row row last hact0 (hr_timers ▸ hne_far)
-        exact ⟨t_arm, Nat.le_trans hta hnow_mono, by rw [hr_timers, hr_rto]; exact hle⟩
+        exact ⟨t_arm, Nat.le_trans hta hnow_mono, by
+          rw [hr_timers]
+          exact (min_le_min_right _ (Nat.add_le_add_left (rtoFloorOf_mono
+          (fun on => hr_hold.trans on) hr_rto) _)).trans hle⟩
       · exact hnb.rto_floor i r0 inc' hact0 hne_far
     · intro i r0 inc' hact hne_far
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
@@ -755,7 +761,7 @@ theorem live_dataUser_step_invs
       rintro (h1 | h2)
       · exact Or.inl (hr_owes h1)
       · exact Or.inr (by rw [hr_def]; exact h2)
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc' hact how
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rw [hproto_last'] at how
@@ -867,16 +873,22 @@ theorem live_dataUser_step_invs
           omega
         exact (hdue.fin_queued_ready nm.row row last hact0 (hr_fin ▸ hfq)
           (by rw [← hr_una, ← hr_max]; exact heq) hempty_old (by rw [← hr_hold]; exact hfree)).imp
-          hr_rod (fun shut => by rw [hr_window]; exact shut)
+          hr_rod (fun shut => by unfold WindowShut; rw [hr_taken, hr_edge, hr_una]; exact shut)
       · exact hdue.fin_queued_ready i r0 inc' hact0 hfq heq hempty hfree
     · intro i r0 inc' hact
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rcases hr_text with same | owes
-        · exact (hdue.text_kept nm.row row last hact0).of_frame hr_rod hr_iss hr_una hr_max hr_window
+        · exact (hdue.text_kept nm.row row last hact0).of_frame hr_rod hr_iss hr_una hr_max hr_taken hr_edge
             (by rw [hr_max_window]) same (by rw [hr_agreed]) (by rw [hr_agreed]) hr_ts_bytes hr_ts_bytes_at
             (fun held => hr_hold.trans held) (by rw [hr_timers]) (by rw [hr_state]; exact id)
         · exact .of_ready (Or.inl owes)
       · exact hdue.text_kept i r0 inc' hact0
+    · intro i r0 inc' hact
+      rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
+      · exact (hdue.resend_kept nm.row row last hact0).of_frame hr_rod clockLe (by rw [hr_state]; exact id)
+          hr_iss hr_una hr_next hr_max (congrArg (·.retry_since) hr_retrans)
+          (congrArg (·.r2_syn_ms) hr_retrans) (congrArg (·.retransmissions) hr_retrans)
+      · exact (hdue.resend_kept i r0 inc' hact0).mono clockLe
     · intro i r0 inc' hact hft hne hpos heq
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rcases hr_zwp hpos with hpos0 | how'

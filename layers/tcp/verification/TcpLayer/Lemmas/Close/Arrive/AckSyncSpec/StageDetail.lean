@@ -10,6 +10,7 @@ import Pool
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.AckOfSyn
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Acceptable
@@ -88,7 +89,7 @@ theorem accept_ack_stage_detail_spec
       arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') ∧
       r.state = c.state ∧ r.now = c.now ∧ AcceptAckFlightPost lwE c r c' ack ∧ r.ack_owed = c.ack_owed ∧
       r.reports = c.reports ∧ r.send.fin = c.send.fin ∧ r.keep_alive_owed = c.keep_alive_owed ∧
-      r.timers.ack = c.timers.ack ∧ r.timers.persist = c.timers.persist ∧
+      r.timers.ack = c.timers.ack ∧ PersistWaited c r ∧
       (r.timers.time_wait = c.timers.time_wait ∧ r.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
         (r.timers.wake.val = min r.timers.retransmit.val
           (min r.timers.ack.val (min r.timers.time_wait.val
@@ -102,7 +103,7 @@ theorem accept_ack_stage_detail_spec
            r.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
           (c.timers.retransmit ≠ seq.FAR →
             c.timers.retransmit.val ≤ r.timers.retransmit.val)) ∧
-        (ackClocks r.retrans = ackClocks c.retrans ∨ ackClocks r.retrans = (c.now, c.now)) ∧
+        StallClocks c.now c.retrans r.retrans ∧
         (r.retrans.probe_since = c.retrans.probe_since ∨ r.retrans.probe_since = seq.FAR) ∧
         (r.outstanding_since = c.outstanding_since ∨ r.outstanding_since = c.now) ∧
         (c.idle = .Off → r.timers.idle = c.timers.idle ∧ r.keep_alive_at = c.keep_alive_at ∧
@@ -138,13 +139,10 @@ theorem accept_ack_stage_detail_spec
       (c.send.iss.val < c.send.una.val → c.send.una.val < ack.val →
         AckAdvancingKarn c r ack ∧ AckRttObservation iR iM eR eM c seg.stamps ack r.rtt hvalid) ∧
       (c.send.una.val < ack.val → ack = c.send.max →
-        ((((match c.agreed.ecn with | .Off => false | .On => true) &&
-          ((seg.flags &&& arrive.ECE) != 0#u8)) = false ∧ c.ecn.timer_hold = true) ∨
-          r.ecn.timer_hold = true) →
-        (core.num.U64.saturating_add r.now (TcpEffect.rtoMs r)).val ≤ r.timers.retransmit.val) ∧
+        (c.ecn.timer_hold = true ∨ r.ecn.timer_hold = true) →
+        FullAckHeldTimer c r) ∧
       (c.send.una.val < ack.val →
-        AckAdvancingTimers c r ack ((match c.agreed.ecn with | .Off => false | .On => true) &&
-          ((seg.flags &&& arrive.ECE) != 0#u8))) ∧
+        AckAdvancingTimers c r ack) ∧
       (let finAcked : Bool := match c.send.fin with
          | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
          | _ => false
@@ -197,7 +195,7 @@ theorem arrive_ack_with_stage_detail_spec
       arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
       r.state = c.state ∧ r.now = c.now ∧ AcceptAckFlightPost lwE c r c' ack ∧ r.ack_owed = c.ack_owed ∧
       r.reports = c.reports ∧ r.send.fin = c.send.fin ∧ r.keep_alive_owed = c.keep_alive_owed ∧
-      r.timers.ack = c.timers.ack ∧ r.timers.persist = c.timers.persist ∧
+      r.timers.ack = c.timers.ack ∧ PersistWaited c r ∧
       (r.timers.time_wait = c.timers.time_wait ∧ r.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
         (r.timers.wake.val = min r.timers.retransmit.val
           (min r.timers.ack.val (min r.timers.time_wait.val
@@ -211,7 +209,7 @@ theorem arrive_ack_with_stage_detail_spec
            r.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
           (c.timers.retransmit ≠ seq.FAR →
             c.timers.retransmit.val ≤ r.timers.retransmit.val)) ∧
-        (ackClocks r.retrans = ackClocks c.retrans ∨ ackClocks r.retrans = (c.now, c.now)) ∧
+        StallClocks c.now c.retrans r.retrans ∧
         (r.retrans.probe_since = c.retrans.probe_since ∨ r.retrans.probe_since = seq.FAR) ∧
         (r.outstanding_since = c.outstanding_since ∨ r.outstanding_since = c.now) ∧
         (c.idle = .Off → r.timers.idle = c.timers.idle ∧ r.keep_alive_at = c.keep_alive_at ∧
@@ -247,13 +245,10 @@ theorem arrive_ack_with_stage_detail_spec
       (c.send.iss.val < c.send.una.val → c.send.una.val < ack.val →
         AckAdvancingKarn c r ack ∧ AckRttObservation iR iM eR eM c seg.stamps ack r.rtt hvalid) ∧
       (c.send.una.val < ack.val → ack = c.send.max →
-        ((((match c.agreed.ecn with | .Off => false | .On => true) &&
-          ((seg.flags &&& arrive.ECE) != 0#u8)) = false ∧ c.ecn.timer_hold = true) ∨
-          r.ecn.timer_hold = true) →
-        (core.num.U64.saturating_add r.now (TcpEffect.rtoMs r)).val ≤ r.timers.retransmit.val) ∧
+        (c.ecn.timer_hold = true ∨ r.ecn.timer_hold = true) →
+        FullAckHeldTimer c r) ∧
       (c.send.una.val < ack.val →
-        AckAdvancingTimers c r ack ((match c.agreed.ecn with | .Off => false | .On => true) &&
-          ((seg.flags &&& arrive.ECE) != 0#u8))) ∧
+        AckAdvancingTimers c r ack) ∧
       (let finAcked : Bool := match c.send.fin with
          | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
          | _ => false
@@ -290,7 +285,7 @@ theorem arrive_ack_with_stage_detail_spec
     obtain ⟨step, c', r, hacc, state, clock, stageFlight, ackOwed, reports, fin, keepAlive, ackTimer,
         persist, timeWait, -, -, -, held, timers, after⟩ :=
       accept_ack_stage_detail_spec iR iM eR eM lwB lwE
-        { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
+        { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
     exact ⟨step, c', r, hrun.trans hacc, state, clock, stageFlight.of_before_reads rfl rfl rfl, ackOwed, reports, fin, keepAlive,
@@ -374,8 +369,19 @@ theorem arrive_ack_with_nonadvancing_karn_spec
 
 #print axioms arrive_ack_with_nonadvancing_karn_spec
 
-/-- **The resend owed and the timer-resent frontier after a non-advancing in-range ACK
-through `arrive_ack_with`**: unless the row is left in fast recovery, neither moves
+theorem ResentIntoClosed.after_ack {before row final : conn.Conn B E} {step : arrive.Step}
+    (resent : ResentIntoClosed before row)
+    (run : arrive.Conn.after_ack iR iM eR eM row = ok (step, final)) : ResentIntoClosed before final := by
+  obtain ⟨⟨fin, send⟩, buffer⟩ := after_ack_send_frame iR iM eR eM row run
+  exact { first_owed := (after_ack_resend_frame iR iM eR eM row run).1.trans resent.first_owed
+          closed := by rw [send]; exact resent.closed
+          expired := resent.expired
+          back := by rw [send]; exact resent.back
+          flight := by rw [send]; exact resent.flight
+          text := by rw [buffer]; exact resent.text }
+
+/-- **The resend owed, the timer-resent frontier and `HighRxt` after a non-advancing in-range ACK
+through `arrive_ack_with`**: unless the row is left in fast recovery, none moves
 (`duplicate` and the SACK entry write them only on entering fast recovery or in it). -/
 theorem arrive_ack_with_nonadvancing_resend_spec
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -402,8 +408,8 @@ theorem arrive_ack_with_nonadvancing_resend_spec
     ∃ (step : arrive.Step) (c' : conn.Conn B E),
       arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
       (c'.congestion.recovery ≠ .Fast →
-        c'.incarnation.resend = c.incarnation.resend ∧
-          c'.send_cold.timer_resent_end = c.send_cold.timer_resent_end ∧
+        (c'.incarnation.resend = c.incarnation.resend ∨ ResentIntoClosed c c') ∧
+          c'.send_cold.timer_resent = c.send_cold.timer_resent ∧ c'.send_cold.rxt = c.send_cold.rxt ∧
           c'.congestion.recovery = c.congestion.recovery) := by
   have inside := inRange
   have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
@@ -418,13 +424,13 @@ theorem arrive_ack_with_nonadvancing_resend_spec
     accept_ack_stage_core iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms
       hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
       hvalid hbound hflight_usize
-  obtain ⟨finalResend, finalEnd, finalCong⟩ := after_ack_resend_frame iR iM eR eM r after
+  obtain ⟨finalResend, finalCold, finalCong⟩ := after_ack_resend_frame iR iM eR eM r after
   refine ⟨step, c', (wrapper synAck).trans hacc, fun notFast => ?_⟩
   have notFastR : r.congestion.recovery ≠ .Fast := by
     intro f; apply notFast
     exact (congrArg congestion.Congestion.recovery finalCong).trans f
-  obtain ⟨e1, e2, e3⟩ := frame notAdvancing notFastR
-  exact ⟨finalResend.trans e1, finalEnd.trans e2,
+  obtain ⟨e1, e2, rxt, e3⟩ := frame notAdvancing notFastR
+  exact ⟨e1.imp finalResend.trans (·.after_ack iR iM eR eM after), finalCold ▸ e2, finalCold ▸ rxt,
     (congrArg congestion.Congestion.recovery finalCong).trans e3⟩
 
 #print axioms arrive_ack_with_nonadvancing_resend_spec
@@ -563,7 +569,7 @@ theorem arrive_ack_with_sack_stage_spec
     obtain ⟨step, c', r, ⟨run, -⟩, after, ⟨stage, stall⟩,
       _, _, _, _, _, _, _, _, _, _, iss, una, max, _⟩ :=
       accept_ack_stage_core iR iM eR eM lwB lwE
-        { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
+        { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
     have original : AckStall c r ack := ⟨stall.1, fun notAdvancing => (notAdvancing synAck.2).elim⟩

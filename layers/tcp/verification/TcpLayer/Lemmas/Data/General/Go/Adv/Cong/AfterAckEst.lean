@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Arrive.AcceptAckTail
 import TcpLayer.Effect.Arrive.ObserveRtt
 import TcpLayer.Effect.Arrive.SampleFromAck
 import TcpLayer.Effect.Congestion.OpenAck
@@ -36,7 +37,7 @@ import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Congestion.HystartOn
 import TcpLayer.Lemmas.Congestion.HyStartOnly
 import TcpLayer.Lemmas.Log.LastCallAppendNoUser
-import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.Arrive.RecordWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -158,6 +159,10 @@ theorem CcKeep.refl (x : conn.Conn B E) : CcKeep x x := ⟨rfl, rfl, rfl, rfl, r
 theorem CcKeep.trans {x y z : conn.Conn B E} (h1 : CcKeep x y) (h2 : CcKeep y z) : CcKeep x z :=
   ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1, h2.2.2.2.1.trans h1.2.2.2.1,
     h2.2.2.2.2.trans h1.2.2.2.2⟩
+
+/-- What `accept_ack` runs between the entry into recovery and `after_ack` keeps them. -/
+theorem CcKeep.of_tail {x d : conn.Conn B E} (tail : TcpEffect.TailStep x d) : CcKeep x d := by
+  rw [tail.1]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem set_retransmit_cc {x d : conn.Conn B E} {t : U64}
     (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) : CcKeep x d := by
@@ -324,12 +329,6 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
 
 /-! ## The ACK check of the advancing slice -/
 
-theorem update_window_scaled_cc {x d : conn.Conn B E} {p a w : U64}
-    (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) : CcKeep x d := by
-  rw [TcpEffect.update_window_scaled_eq] at h
-  unfold TcpEffect.updateWindowScaled at h
-  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩)
-
 /-! ### CUBIC's state kept (`CcKeep` leaves out `cc`) -/
 
 theorem set_retransmit_cubic {x d : conn.Conn B E} {t : U64}
@@ -347,12 +346,6 @@ theorem sample_from_ack_cubic {x d : conn.Conn B E} {stamps : Option (U32 × U32
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) : d.cc = x.cc := by
   obtain ⟨_, _, _, hd⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps ack h
   rw [hd]
-
-theorem update_window_scaled_cubic {x d : conn.Conn B E} {p a w : U64}
-    (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) : d.cc = x.cc := by
-  rw [TcpEffect.update_window_scaled_eq] at h
-  unfold TcpEffect.updateWindowScaled at h
-  split at h <;> (rw [← ok_inj h])
 
 theorem after_ack_est {x d : conn.Conn B E} {st : arrive.Step}
     (h : arrive.Conn.after_ack iR iM eR eM x = ok (st, d)) (hst : x.state = .Established) :

@@ -233,7 +233,7 @@ theorem advance_tail {x d : conn.Conn B E} {ack : U64}
   | all_acked _ _ _ _ _ _ edge cong reached timer =>
     have kept := (congestion_keeps iR iM eR eM cong).trans (edgeKept edge)
     cases timer with
-    | disarm _ set =>
+    | set set =>
       rw [conn.Conn.set_retransmit_eq] at set
       obtain rfl := ok_inj set
       have full : ack = x.incarnation.send.max := by
@@ -243,38 +243,25 @@ theorem advance_tail {x d : conn.Conn B E} {ack : U64}
         change _ = _ at this
         dsimp only [TcpEffect.advanceUnaAllAcked] at this
         omega
-      exact ⟨kept, fun _ => rfl, fun _ => ⟨by rw [ite_eq_left full], rfl⟩⟩
-    | hold_rearm _ hold _ _ set =>
-      rw [conn.Conn.set_retransmit_eq] at set
-      obtain rfl := ok_inj set
-      refine ⟨kept, fun _ => rfl, fun off => ?_⟩
-      rw [← ecn] at off
-      exact absurd (hold.symm.trans off) (by decide)
-    | hold_keep _ hold _ _ =>
-      refine ⟨kept, fun _ => rfl, fun off => ?_⟩
-      rw [← ecn] at off
-      exact absurd (hold.symm.trans off) (by decide)
+      exact ⟨kept, fun _ => rfl, fun off => ⟨by
+        rw [ite_eq_left full]
+        exact TcpEffect.allAckedDue_free ((congrArg conn.EcnState.timer_hold ecn).trans off), rfl⟩⟩
   | in_flight _ _ _ _ _ _ edge cong below rto timer idle =>
     have kept := (congestion_keeps iR iM eR eM cong).trans (edgeKept edge)
     rw [TcpEffect.rto_ms_eq] at rto
     obtain rfl := ok_inj rto
     cases timer with
-    | rearm _ set =>
+    | set set =>
       rw [conn.Conn.set_retransmit_eq] at set
       obtain rfl := ok_inj set
       cases idle <;>
       · have less : ack ≠ x.incarnation.send.max := fun full => by
           rw [full, ← max] at below
           exact Nat.lt_irrefl _ below
-        exact ⟨kept, fun full => absurd full less, fun _ => ⟨by rw [ite_eq_right less]; rfl, rfl⟩⟩
-    | hold_keep _ hold _ =>
-      cases idle <;>
-      · have less : ack ≠ x.incarnation.send.max := fun full => by
-          rw [full, ← max] at below
-          exact Nat.lt_irrefl _ below
-        refine ⟨kept, fun full => absurd full less, fun off => ?_⟩
-        rw [← ecn] at off
-        exact absurd (hold.symm.trans off) (by decide)
+        exact ⟨kept, fun full => absurd full less, fun off => ⟨by
+          rw [ite_eq_right less]
+          exact (TcpEffect.inFlightDue_cases _ _).resolve_right fun held =>
+            (nomatch held.1.symm.trans ((congrArg conn.EcnState.timer_hold ecn).trans off)), rfl⟩⟩
 
 end Frames
 

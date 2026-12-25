@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.Edge.Unsent
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -177,6 +178,12 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
     refine ⟨a1, a2, a3, a4, .of_ineligible ?_⟩
     change TcpEffect.eligibleFlag row.state = false
     rcases hState with hs | hs <;> rw [hs] <;> rfl
+  case edge_sync =>
+    intro _ notWait
+    obtain ⟨noSyn, -, -⟩ := hm.unsent_syn_no_syns four (congrArg UScalar.val hMaxIss)
+    have old := hm.edge_sync four notWait
+    exact .of_no_syn noSyn (old.unset (TcpLayerEdge.maxOfferedEdge_no_syn noSyn)).2 old.taken_le
+      le_rfl
   case unsent_syn_no_syns =>
     -- The seat sets SND.WL2 = ISS = start; the peer's SYN, if any, is passive
     -- (`IsnDuePassive`; none in SYN-SENT), so its initial WL2 is the new ISS.
@@ -472,8 +479,7 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
     (pFloor : persist ≠ seq.FAR → ∃ armedAt, armedAt ≤ s.clock.val ∧
       min (armedAt + 1) seq.FAR.val ≤ persist.val)
     (pArmed : row.send.max = row.send.una ∧
-      TcpLayerTopTimersWaits.Waits row ∧
-      ¬ TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row →
+      TcpLayerTopTimersWaits.Waits row →
       persist ≠ seq.FAR ∨ (row.ecn.timer_hold = true ∧ row.timers.retransmit = seq.FAR) ∨
         seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
     (pWake : PersistWake s.clock
@@ -515,39 +521,16 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
     · by_cases far : row.timers.retransmit = seq.FAR
       · exact Or.inr (Or.inr (h.row_ecn_hold_clock.rto_progress four notTimeWait hhold far))
       · exact Or.inr (Or.inl far)
-  -- An open-window persist timer stays stopped under an ECN hold (`arm_persist`):
-  -- the hold, ended by the retransmission timer, serves the queued output.
   have persistProgress (same : row.send.max = row.send.una) (waits : TcpLayerTopTimersWaits.Waits row) :
       RowReadyOrDeferred after ∨ QueuedOutputTimer after s.clock := by
-    by_cases blocked : TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row
-    · unfold TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist at blocked
-      exact Or.inr (Or.inl (Or.inr blocked.1))
-    · rcases pArmed ⟨same, waits, blocked⟩ with p | ⟨hh, _⟩ | near
-      · exact Or.inr (Or.inl (Or.inl p))
-      · exact Or.inr (Or.inl (Or.inr hh))
-      · exact Or.inr (Or.inr near)
-  -- A zero window advertised by the peer is the native zero window, so the
-  -- hold does not stop the persist timer there.
-  have notBlockedOfZero {inc : Inc Msg} {b : UInt32} (live : ActiveAt deviceMtu laws cs l i row inc)
-      (zero : TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0)) :
-      ¬ TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row := by
-    intro blocked
-    unfold TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist at blocked
-    have bounds := h.slot_wf.connected
-    obtain ⟨_, issUna, unaNext, nextMax, _⟩ := bounds four
-    by_cases issued : row.send.iss.val < row.send.max.val
-    · exact blocked.2 (TcpLayerTopTimersRtoRfc.send_window_zero_of_peerAckWindow_zero
-        live.2.2 four notTimeWait issued zero)
-    · have unsent : row.send.max.val = row.send.iss.val := by omega
-      have initial := TcpLayerTopCloseHelpers.sndState_init_of_ourSyns_nil inc.agreed inc.proto
-        (live.2.2.unsent_syn_no_syns four unsent).1
-      unfold TcpProtoSpec.peerAckWindow at zero
-      rw [initial] at zero
-      simp [TcpProtoSpec.SndState.init] at zero
+    rcases pArmed ⟨same, waits⟩ with p | ⟨hh, _⟩ | near
+    · exact Or.inr (Or.inl (Or.inl p))
+    · exact Or.inr (Or.inl (Or.inr hh))
+    · exact Or.inr (Or.inr near)
   have windowClosed (inc : Inc Msg) (active : ActiveAt deviceMtu laws cs l i row inc)
       (queued : row.send.fin = conn.Fin.Queued) (same : row.send.una = row.send.max)
       (empty : row.send_buffer.len = 0#usize) (free : row.ecn.timer_hold = false) :
-      row.send.window = 0#u64 :=
+      WindowShut row.send :=
     TcpLayerTopTimersProgress.held_fin_queued_ready mem (row := row) reads rows slot h held active
       queued same empty free
   exact
@@ -616,8 +599,7 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
             -- The persist timer runs only with nothing in flight (SND.MAX = SND.UNA);
             -- after an RTO reset (SND.NXT = SND.UNA < SND.MAX) the retransmission timer serves.
             by_cases mx : row.send.max = row.send.una
-            · rcases pArmed ⟨mx, textWaits same.symm buffered,
-                notBlockedOfZero (hback inc ha) zero⟩ with p | ⟨hh, far⟩ | near
+            · rcases pArmed ⟨mx, textWaits same.symm buffered⟩ with p | ⟨hh, far⟩ | near
               · exact Or.inr (Or.inl p)
               · exact Or.inr (Or.inr (Or.inr (h.row_ecn_hold_clock.rto_progress four notTimeWait hh far)))
               · exact Or.inr (Or.inr (Or.inr (Or.inl near)))
@@ -639,6 +621,7 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
       fin_queued_ready := fun inc ha queued same empty free =>
         .inr (windowClosed inc (hback inc ha) queued same empty free)
       text_kept := fun inc ha => textKept_held reads h (hback inc ha) floor mssPos held atTime spentWake
+      resend_kept := fun _ _ => .of_state (plan_held_not_synReceived mem row held)
       unsent_progress := fun _ _ _ _ buffered same =>
         persistProgress same.symm (textWaits (nextUna same) buffered)
       pending_reset_tracked := fun reset => (reset noReset).elim

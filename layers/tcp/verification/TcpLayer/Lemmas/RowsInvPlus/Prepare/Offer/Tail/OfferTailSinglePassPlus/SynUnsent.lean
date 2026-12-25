@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -71,6 +72,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Lemmas.Timers.OfferRow.ResumeSettled
 import TcpLayer.Lemmas.PathRetry.Empty
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -130,7 +132,7 @@ theorem offer_tail_single_pass_plus_syn_unsent
         after = { s with rows := back (some selected), prepared := .Row i, built := nextBuilt, clock := effNow s now }) ∧
       TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
-      r.At (r.clock l now) events ∧
+      MadeAt r (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now)) ∨
     (∃ plan restarted,
       user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -154,6 +156,7 @@ theorem offer_tail_single_pass_plus_syn_unsent
   obtain ⟨_, sameRows, nextClock, _, nextRel, nextReads, nextRows0, nextNotBefore, nextDue,
     atClock, timely⟩ :=
     TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows.1 notBefore due
+  replace atClock := MadeAt.of_clock atClock
   let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   have nextRows : RowsInvPlus mem laws config key cookieKey deviceMtu (stepped s now) cs (l ++ es) :=
     ⟨nextRows0, recordsInv_of_rows rows.2 (by rw [sameRows]) (fun _ => by rw [sameRows])⟩
@@ -259,6 +262,11 @@ theorem offer_tail_single_pass_plus_syn_unsent
           (.syn (by simp) (TcpEffect.plan_syn_at_iss _ _ _ _ _ (by simp)) ?_)))
       rw [TcpEffect.segment_or_nothing_eq]
       simp [synPlan, synFlags, hs', TcpEffect.planned]
+  have settled : output.Conn.resume_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst seated = ok seated := by
+    rw [hSeatEq]
+    exact TcpLayerTopTimersOfferRow.resume_wait_unacked rfl hNoHandoff
   have hNoText : ¬ (synPlan.text > 0#u64) := by dsimp only [synPlan]; decide
   obtain ⟨ob, hob⟩ := TcpLayerTopTimersOfferRow.build_total
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -284,7 +292,7 @@ theorem offer_tail_single_pass_plus_syn_unsent
       rw [hStay]
       simp only [TcpEffect.plan_row_eq]
       rw [TcpEffect.plan_row_clock atTime, bind_ok]
-      simp only [hSynTrue, bind_ok, ↓reduceIte, hSeatRun, hPlanSeated, hNoText, hNotLt,
+      simp only [hSynTrue, bind_ok, ↓reduceIte, hSeatRun, settled, hPlanSeated, hNoText, hNotLt,
         hob0]
     let after : Tcp M Bf Rn Rw Ow := { s with rows := back (some seatedNow), clock := effNow s now }
     have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i seatedNow := by
@@ -349,7 +357,7 @@ theorem offer_tail_single_pass_plus_syn_unsent
       rw [hStay]
       simp only [TcpEffect.plan_row_eq]
       rw [TcpEffect.plan_row_clock atTime, bind_ok]
-      simp only [hSynTrue, bind_ok, ↓reduceIte, hSeatRun, hPlanSeated, hNoText, hNotLt,
+      simp only [hSynTrue, bind_ok, ↓reduceIte, hSeatRun, settled, hPlanSeated, hNoText, hNotLt,
         hob0]
     let after : Tcp M Bf Rn Rw Ow :=
       { s with rows := back (some seatedNow), prepared := .Row i, built := built, clock := effNow s now }

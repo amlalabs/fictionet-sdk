@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.HoldLater
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -89,10 +90,9 @@ ECN-Echo, RFC 3168 section 6.1.2). From row facts:
   new one, recorded as `cwndReduced` answering the ECN-Echo
   (`congestionSignal`), with CWR owed and `reduced_until` at SND.MAX;
 * the old row's reduction window comes from its `ecn_sync`;
-* `hhold`, `hmono`: the RFC 3168 hold is kept and its retransmission timer
-  moves only later;
+* `hhold`, `hmono`: the RFC 3168 hold is kept, and it ends no earlier;
 * `hfloor`, `hrto'`: on an ECN-Echo at one segment of window outside the
-  reduction window, the hold on and the timer at least the processed row's
+  reduction window, the hold on, and the timer and the end of the hold at least the processed row's
   RTO after the ACK, which is at least the RTO the new log gives;
 * `hiss`, `hsyn'`, `hcut`, `hnoNew`: for the reduction marker (clause 11),
   ISS kept, the processed row not in SYN-SENT, a new reduction's data end at
@@ -124,8 +124,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
       (red = true ∧ c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.send ∧
         congestionSignal inc.agreed (entries inc.log ++ Entry.received x m :: es0) = true))
     (hhold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true)
-    (hmono : c'.state ≠ .TimeWait → c.ecn.timer_hold = true →
-      c.timers.retransmit.val ≤ c'.timers.retransmit.val)
+    (hmono : c'.state ≠ .TimeWait → HoldLater c c')
     (hrto' : (rtoAfter tcpEndpointConfig.rto inc.agreed
       (entries inc.log ++ Entry.received x m :: (es0 ++ optCwnd red t0))).rto ≤
         (c'.rtt.rto.val : Rat))
@@ -134,7 +133,9 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
         min ((c.now.val : Rat) + (c'.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
-          (c'.timers.retransmit.val : Rat))
+          (c'.timers.retransmit.val : Rat) ∧
+        min ((c.now.val : Rat) + (c'.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
+          (c'.ecn.hold_end.val : Rat))
     (hiss : c'.send.iss = c.send.iss) (hsyn' : c'.state ≠ .SynSent)
     (hcut : red = true → c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val)
     (hnoNew : red = false →
@@ -272,12 +273,11 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
         List.take_append_of_le_length (le_of_lt hlt)
       rw [htake] at hmay hred hcv
       rw [TcpLayerTopHandshakeTickTrace.rtoAtReaction_append_nonReaction _ _ _ _ _ rfl hlt]
-      obtain ⟨h1, h2⟩ := o9 hntw i y my hi' hpr hecey hmay hred cv hcv hcw
+      obtain ⟨h1, h2, h3⟩ := o9 hntw i y my hi' hpr hecey hmay hred cv hcv hcw
         (fun j hij hjlt e' hj => hnote j hij
           (by rw [List.length_append]; exact Nat.lt_of_lt_of_le hjlt (Nat.le_add_right _ _)) e'
           (by rw [List.getElem?_append_left hjlt]; exact hj))
-      refine ⟨hhold h1, le_trans h2 ?_⟩
-      exact_mod_cast hmono notTimeWait h1
+      exact ⟨hhold h1, (hmono notTimeWait).deadline h1 h2 h3⟩
     · have hge : (entries inc.log).length ≤ i := Nat.le_of_not_lt hlt
       rcases Nat.eq_or_lt_of_le hge with heq | hgt
       · subst heq
@@ -303,10 +303,12 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
             rw [hss.2.2.2.1] at hestC
             simp only [Bool.and_eq_true, decide_eq_true_eq] at hestC
             omega) hng
-        obtain ⟨hh, hr⟩ := hfloor notTimeWait hecey hon hng' hfl
+        obtain ⟨hh, hr, hrEnd⟩ := hfloor notTimeWait hecey hon hng' hfl
         refine ⟨hh, ?_⟩
         rw [rtoAtReaction_head_react _ _ _ _ _ hrsI, hxt]
-        exact (min_le_min_right (seq.FAR.val : Rat) (add_le_add (le_refl (c.now.val : Rat)) hrto')).trans hr
+        have floor := min_le_min_right (seq.FAR.val : Rat)
+          (add_le_add (le_refl (c.now.val : Rat)) hrto')
+        exact ⟨floor.trans hr, floor.trans hrEnd⟩
       · exfalso
         obtain ⟨j, rfl⟩ : ∃ j, i = (entries inc.log).length + 1 + j :=
           ⟨i - (entries inc.log).length - 1, by omega⟩
@@ -364,8 +366,7 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
         (c'.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.send ∨
           c'.ecn.reduced_until = c.send.max)))
     (hhold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true)
-    (hmono : c'.state ≠ .TimeWait → c.ecn.timer_hold = true →
-      c.timers.retransmit.val ≤ c'.timers.retransmit.val)
+    (hmono : c'.state ≠ .TimeWait → HoldLater c c')
     (hrto' : (rtoAfter tcpEndpointConfig.rto inc.agreed
       (entries inc.log ++ Entry.received x m :: es0)).rto ≤ (c'.rtt.rto.val : Rat))
     (hfloor : c'.state ≠ .TimeWait → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
@@ -373,7 +374,9 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
         min ((c.now.val : Rat) + (c'.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
-          (c'.timers.retransmit.val : Rat))
+          (c'.timers.retransmit.val : Rat) ∧
+        min ((c.now.val : Rat) + (c'.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
+          (c'.ecn.hold_end.val : Rat))
     (hiss : c'.send.iss = c.send.iss) (hsyn' : c'.state ≠ .SynSent)
     (hcov : c.agreed.ecn = .On →
       max (TcpLayerTier1.eceDataEnd c'.send).val (c.send.iss.val + 1) ≤ c'.ecn.reduced_until.val) :
@@ -534,12 +537,11 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
         List.take_append_of_le_length (le_of_lt hlt)
       rw [htake] at hmay hred hcv
       rw [TcpLayerTopHandshakeTickTrace.rtoAtReaction_append_nonReaction _ _ _ _ _ rfl hlt]
-      obtain ⟨h1, h2⟩ := o9 hntw i y my hi' hpr hecey hmay hred cv hcv hcw
+      obtain ⟨h1, h2, h3⟩ := o9 hntw i y my hi' hpr hecey hmay hred cv hcv hcw
         (fun j hij hjlt e' hj => hnote j hij
           (by rw [List.length_append]; exact Nat.lt_of_lt_of_le hjlt (Nat.le_add_right _ _)) e'
           (by rw [List.getElem?_append_left hjlt]; exact hj))
-      refine ⟨hhold h1, le_trans h2 ?_⟩
-      exact_mod_cast hmono notTimeWait h1
+      exact ⟨hhold h1, (hmono notTimeWait).deadline h1 h2 h3⟩
     · have hge : (entries inc.log).length ≤ i := Nat.le_of_not_lt hlt
       rcases Nat.eq_or_lt_of_le hge with heq | hgt
       · subst heq
@@ -566,12 +568,14 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
             rw [hss.2.2.2.1] at hestC
             simp only [Bool.and_eq_true, decide_eq_true_eq] at hestC
             omega) hng
-        obtain ⟨hh, hr⟩ := hfloor notTimeWait hecey hon hng' hfl
+        obtain ⟨hh, hr, hrEnd⟩ := hfloor notTimeWait hecey hon hng' hfl
         refine ⟨hh, ?_⟩
         rw [rtoAtReaction_head_stop tcpEndpointConfig.rto inc.agreed (entries inc.log)
           (Entry.received x m) es0 (Entry.lossDetected t0 lost)
           (Entry.congestion t0 cv0 :: optCwnd red t0) hrsI0 rfl, hxt]
-        exact (min_le_min_right (seq.FAR.val : Rat) (add_le_add (le_refl (c.now.val : Rat)) hrto')).trans hr
+        have floor := min_le_min_right (seq.FAR.val : Rat)
+          (add_le_add (le_refl (c.now.val : Rat)) hrto')
+        exact ⟨floor.trans hr, floor.trans hrEnd⟩
       · exfalso
         obtain ⟨j, rfl⟩ : ∃ j, i = (entries inc.log).length + 1 + j :=
           ⟨i - (entries inc.log).length - 1, by omega⟩

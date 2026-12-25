@@ -87,7 +87,7 @@ private theorem plan_new_cold_facts {B E : Type}
       exact ⟨facts, fun _ exhausted => Or.inl (limit rfl exhausted)⟩
     | .hot_pos (text := text) _ _ counted htxt =>
       have textBound : text.val = 0 ∨ c.incarnation.send.next.val + text.val ≤
-          c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val :=
+          c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val :=
         sendable_pick_bound iR iM eR eM c true u c.incarnation.agreed.send_mss text text
           (by simpa only [↓reduceIte] using counted) (Nat.le_refl _)
       obtain ⟨_, _, _, cap⟩ := TcpLayerSegmentOut.sendable_counted_bounds
@@ -149,7 +149,7 @@ theorem plan_new_counted_facts {B E : Type}
       no_initial_of_not_cold hnc⟩
   | .warm_pos (unsent := u) (text := text) _ _ hnc ht1 htxt =>
     have htext_b : text.val = 0 ∨ c.incarnation.send.next.val + text.val ≤
-        c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val :=
+        c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val :=
       sendable_bound iR iM eR eM c u _ text text ht1 (le_refl _)
     refine ⟨(plan_new_text_facts iR iM eR eM c u text pl
       hiss_una huna_max hiss_next hnext_max hntw htext_b htxt).1,
@@ -242,7 +242,7 @@ private theorem plan_walk {B E : Type}
       have progress : PlanRetryOccupies c pl ∧
           c.flight.retry_at.val ≤ pl.seq.val ∧ c.incarnation.send.window > 0#u64 ∧
           (c.incarnation.congestion.recovery = .Timeout → pl.seq.val + pl.text.val ≤
-            max c.incarnation.send.una.val c.incarnation.send_cold.timer_resent_end.val) ∧
+            max c.incarnation.send.una.val c.incarnation.send_cold.timer_resent.end.val) ∧
           (pl.text = 0#u64 → (pl.flags &&& arrive.FIN) ≠ 0#u8) := by
         cases payload with
         | data positive _ _ =>

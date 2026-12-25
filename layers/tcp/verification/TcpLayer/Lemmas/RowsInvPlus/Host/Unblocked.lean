@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Deferred.UnblockedStep
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
+import TcpLayer.Lemmas.Timers.Deferred.WalkRowTimers
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.WalkRow
@@ -72,15 +73,17 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
-    (o : Bool) (c : U8) (rep : conn.Reports) (h : LastRecords deviceMtu lwE row L)
+    (o : Bool) (c : TcpEffect.MarkParts) (rep : conn.Reports) (h : LastRecords deviceMtu lwE row L)
     (limited : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
-      (c.val &&& conn.COLD_LIMITED.val) ≠ 0)
-    (iw : (c.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
-    LastRecords deviceMtu lwE { row with owes := o, incarnation.cold_mask := c, reports := rep } L :=
+      (c.cold.val &&& conn.COLD_LIMITED.val) ≠ 0)
+    (iw : (c.cold.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
+    LastRecords deviceMtu lwE { TcpEffect.withMark row c with owes := o, reports := rep } L :=
   ⟨fun inc hlast =>
     let ⟨h1, h2, h3, h4⟩ := h.last inc hlast
     ⟨{ h1 with
           deferred_origin := fun f => { h1.deferred_origin f with },
+          timer_start := h1.timer_start.of_same id rfl rfl rfl rfl rfl rfl
+          hold_start := h1.hold_start.of_same id rfl rfl rfl rfl ⟨rfl, rfl⟩ rfl
           flight_cover := TcpLayerTopRowRecovery.flightCover_of_same h1.flight_cover id rfl rfl rfl
             ⟨[], (List.append_nil _).symm⟩
           fast_gate := h1.fast_gate.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -173,7 +176,9 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
           rw [← heq, hsame_cl]
           exact ⟨hc1, hc2, hcd0⟩
         · obtain ⟨w, inc, hlast, hm, hg⟩ := hwf.listener hl
-          exact ⟨w, inc, hlast,
+          have still := TcpLayerRowTimers.walkRow_timers b (row := row) (fun syn => by cases syn.symm.trans hl)
+          rw [heq] at still
+          exact ⟨(congrArg conn.Timers.wake still).trans w, inc, hlast,
             (TcpLayerTopTimersDeferred.rmi_with (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row o c inc).2 hm, hg⟩
         · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
             a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, hlast, hm, hg⟩ :=
@@ -196,6 +201,9 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
       obtain ⟨row, rfl, old⟩ := hact_back i row' inc active
       obtain ⟨_, _, walked⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
       exact ⟨row, old, TcpLayerTopTimersDeferred.walkRow_id b row i, by rw [walked]⟩)
+  have timersKept : ∀ {i : Usize} {row : conn.Conn Bf Rn}, SlotSome mem s i row →
+      TcpLayerRowTimers.RowTimers (TcpLayerTopTimersDeferred.walkRow b row) := fun slot =>
+    (TcpLayerRowTimers.RowTimers.of_inv hNB slot).walkRow b (.of_slot hRows slot)
   have hNB' : NotBeforeInv deviceMtu mem laws (TcpLayerTopTimersDeferred.cleared s t') cs l :=
     { rto_floor := fun i row' inc ha => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
@@ -218,29 +226,21 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
         rw [heq]; exact hNB.time_wait_only i row hs
       user_timeout_valid := fun i row' hs' => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq]; exact hNB.user_timeout_valid i row hs
+        obtain ⟨row, hrow, rfl⟩ := hslot_back i row' hs'
+        exact (timersKept hrow).user_timeout_valid
       idle_positive_and_eligible := fun i row' hs' => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq]; exact hNB.idle_positive_and_eligible i row hs
+        obtain ⟨row, hrow, rfl⟩ := hslot_back i row' hs'
+        exact (timersKept hrow).idle_positive_and_eligible
       idle_deadlines_exact := fun i row' hs' => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        have ready := TcpLayerTopTimersDeferred.walkRow_ready b row
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq] at ready ⊢
-        obtain ⟨d1, d2, d3, d4, d5⟩ := hNB.idle_deadlines_exact i row hs
-        exact ⟨d1, d2, d3, d4, d5.frame rfl rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
-          (ready := fun kept eligible => ready (kept eligible))⟩
+        obtain ⟨row, hrow, rfl⟩ := hslot_back i row' hs'
+        exact (timersKept hrow).idle_deadlines_exact
       rtt_min_floor := fun i row' hs' => by
         obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
         rw [heq]; exact hNB.rtt_min_floor i row hs
       timers_wake_eq := fun i row' hs' => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq]; exact hNB.timers_wake_eq i row hs }
+        obtain ⟨row, hrow, rfl⟩ := hslot_back i row' hs'
+        exact (timersKept hrow).timers_wake_eq }
   have hready : ∀ i row, SlotSome mem s i row → row.state ≠ .Closed → RowReadyOrDeferred row →
       RowReadyOrDeferred (TcpLayerTopTimersDeferred.walkRow b row) := by
     intro i row hs hst hr
@@ -325,6 +325,12 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
         rw [heq] at ready ⊢
         exact (hDue.text_kept i row inc ha0).of_frame ready
+      resend_kept := fun i row' inc ha => by
+        obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
+        have ready := hready i row ha0.1 ha0.2.1
+        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
+        rw [heq] at ready ⊢
+        exact (hDue.resend_kept i row inc ha0).of_frame ready
       fin_queued_progress := fun i row' inc ha hf => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row

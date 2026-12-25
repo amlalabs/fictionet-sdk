@@ -79,7 +79,7 @@ theorem tablesAlike_of_rowsHeld {rows : Rw} (held : RowsHeld mem laws s rows) : 
   | some row =>
     obtain ⟨row', found, storage, rfl, -, -⟩ := held.fwd i row read
     exact .inl ⟨row, _, read, found, rfl, rfl, fun _ _ => TcpEffect.plan_send_storage
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst _ _ _ _, rfl, rfl, rfl⟩
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst _ _ _ _, rfl, rfl, rfl, rfl⟩
   | none =>
     cases seat' with
     | none => exact .inr ⟨read, read'⟩

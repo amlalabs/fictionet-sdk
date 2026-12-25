@@ -366,6 +366,7 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
     { hinv with
       row_now_le := Nat.le_refl _
       row_ecn_hold_clock := hinv.row_ecn_hold_clock.of_frame rfl id rfl (by rw [h_cb])
+        (now := hnow_le)
       row_fresh_isn := hinv.row_fresh_isn.of_frame id rfl rfl rfl rfl rfl (by rw [h_cb])
       slot_wf := by
         have hwf := hinv.slot_wf
@@ -416,6 +417,8 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
         rwa [h_cb] at h
       fin_queued_ready := fun inc ha => hinv.fin_queued_ready inc ((hact_iff inc).mp ha)
       text_kept := fun inc ha => (hinv.text_kept inc ((hact_iff inc).mp ha)).of_frame id
+      resend_kept := fun inc ha =>
+        (hinv.resend_kept inc ((hact_iff inc).mp ha)).of_frame id (Nat.le_of_eq (by rw [h_cb]))
       unsent_progress := fun _ _ hft => False.elim (noPair hft)
       pending_report_pullable := fun inc ha => hinv.pending_report_pullable inc ((hact_iff inc).mp ha) }
 

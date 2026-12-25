@@ -1,6 +1,7 @@
 import TcpProtoSpec.SendStream
 import RfcFormTcpCalls
 import RfcFormTcpCalls.Bridge
+import TcpLayer.Inv.TopInv.RowDefs.WholeRto
 import TcpLayer.Lemmas.Data.AgreedIndep
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
@@ -231,6 +232,10 @@ theorem rtoAfter_noProc (p : RtoProfile) {q : List (Entry Message)} (h : NoProc 
   apply foldl_congr_mem
   intro pe hpe acc
   exact rtoStep_noProc a a' p acc (noProc_pe1 h hpe)
+
+theorem wholeRto_noProc (p : RtoProfile) {q : List (Entry Message)} (h : NoProc (proj q)) :
+    TcpLayerRtoWhole.wholeRto p a q = TcpLayerRtoWhole.wholeRto p a' q :=
+  TcpLayerRtoWhole.wholeRto_congr fun _ head => rtoAfter_noProc a a' p (noProc_proj_prefix head h)
 
 theorem lastSend_noProc (p : RtoProfile) {q : List (Entry Message)} (h : NoProc (proj q))
     (y : UInt32) : lastSend p a q y = lastSend p a' q y := by

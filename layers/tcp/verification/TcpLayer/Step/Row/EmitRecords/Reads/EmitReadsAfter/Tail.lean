@@ -11,7 +11,6 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SynCursorKept
 import TcpLayer.Lemmas.Stream.ProbeRto
-import TcpLayer.Lemmas.Timers.Plan.ZeroWindow.PlanZeroWindowProbe
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Ecn.EcnHoldClockAfterEmit
 import TcpLayer.Effect.Arrive.Constants
@@ -510,28 +509,34 @@ theorem emit_reads_after_probe_sync
           (C.ready.cold_tx_sound hctx)
         have hn := sent_probe_seen_text _ _ _ _ s'.clock row row' s'.built C.hsent ht
           (fun _ => cold)
-        rw [ite_eq_left ⟨hw, hsynmask, ht⟩] at hn
-        obtain ⟨source, hsend, hsack, hplan⟩ := C.ready.plan_origin ht
-        have hsrc : source.incarnation.send = row.incarnation.send := hsend
-        have hlen : source.sacked.len.val ≤ ((runsLaw laws).view source.sacked.rows).length := by
-          rw [hsack]
-          exact (C.hRowsP.1.slot_wf at_ row C.hslot).sack_board.len_le
-        obtain ⟨hone, hseqU⟩ := TcpLayerTopTimersPlanZeroWindow.plan_zero_window_probe
-          (runsLaw laws) hplan hlen (by rw [hsrc, hw]; rfl) (by rw [hsrc]; exact hunx)
-          (by rw [hsrc]; exact hnxm) s'.built.plan rfl ht
-        rw [hsrc] at hseqU
         have hss := C.hrm0.snd_sync hft (Nat.lt_of_lt_of_le hiu' hum)
         have hsegsyn : seg.header.flags.syn = false := C.hsyn.trans hnosyn
-        have hiseff : isEffProbe inc.agreed inc.proto seg = true := by
+        have low := (C.hspan ht).1
+        have high : s'.built.plan.seq.val ≤ row.incarnation.send.max.val := C.ready.plan_facts.seq_le_max
+        have span : row.incarnation.send.max.val - row.incarnation.send.una.val +
+            finRoom row.incarnation.send.fin ≤ 1073741826 := hwf.send_room.1
+        have hiseff : isEffProbe inc.agreed inc.proto seg = true ↔
+            TcpEffect.ProbeText row.incarnation.send s'.built.plan := by
           simp only [isEffProbe, Bool.and_eq_true, beq_iff_eq]
-          refine ⟨⟨?_, ?_⟩, hadz.mpr hw⟩
-          · rw [C.hdlen]; exact hone
-          · unfold Segment.firstDataSeq
-            rw [hsegsyn]
-            simp only [Bool.false_eq_true, ↓reduceIte]
-            rw [C.hseq, hss.2.1, hseqU]
-        rw [hn, hiseff]
-        simp
+          unfold Segment.firstDataSeq
+          rw [hsegsyn, C.hdlen, C.hseq, hss.2.1]
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          constructor
+          · rintro ⟨⟨one, first⟩, -⟩
+            refine ⟨UScalar.eq_of_val_eq one, UScalar.eq_of_val_eq ?_⟩
+            have same := congrArg UInt32.toNat first
+            simp only [UInt32.toNat_ofNat'] at same
+            change _ = row.incarnation.send.una.val % 4294967296 at same
+            change row.incarnation.send.una.val ≤ _ at low
+            omega
+          · rintro ⟨one, first⟩
+            exact ⟨⟨by rw [one]; rfl, by rw [first]⟩, hadz.mpr hw⟩
+        rw [hn]
+        by_cases probe : TcpEffect.ProbeText row.incarnation.send s'.built.plan
+        · rw [ite_eq_left ⟨hw, hsynmask, probe⟩, hiseff.mpr probe]
+          simp
+        · rw [ite_eq_right (fun both => probe both.2.2), Bool.eq_false_iff.mpr (mt hiseff.mp probe)]
+          simp
       · have hn := sent_probe_seen_text _ _ _ _ s'.clock row row' s'.built C.hsent ht
           (fun hw0 => absurd hw0 hw)
         rw [ite_eq_right (fun hc => hw hc.1)] at hn

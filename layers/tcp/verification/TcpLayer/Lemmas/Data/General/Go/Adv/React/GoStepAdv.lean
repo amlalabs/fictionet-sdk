@@ -511,11 +511,6 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
           Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m ::
           burstEs c.now.val optRtt optUrg optCong emitCwndRed)
         rs)
-    -- the RFC 3168 hold timer a full ACK without ECN-Echo keeps (`AdvanceUnaTimers`)
-    (w_rto_hold : ack = c.send.max → c.ecn.timer_hold = true →
-      c2.timers.retransmit = c.timers.retransmit → c2.timers.retransmit ≠ seq.FAR →
-      ∃ t_arm, t_arm ≤ c.now.val ∧
-        min (t_arm + max 1000 c2.rtt.rto.val) seq.FAR.val ≤ c2.timers.retransmit.val)
     -- the run clears an active Karn marker with timestamps off only when this ACK covers it
     (w_karn_covered : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       c.karn.seq.val ≤ ack.val)
@@ -549,7 +544,7 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
       let inc' := procInc inc (Entry.received x m :: es);
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest;
       RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x ∧
-      ((∀ f : Fld, f ≠ .snd_sync → f ≠ .written_eq → f ≠ .send_buf_bytes →
+      ((∀ f : Fld, f ≠ .snd_sync → f ≠ .edge_sync → f ≠ .written_eq → f ≠ .send_buf_bytes →
         f ≠ .karn_sync → f ≠ .in_names → f ≠ .pair_eq → f ≠ .early_above_next →
         f ≠ .receive_mss_ok → f ≠ .device_mss_sync → f ≠ .v6_device → f ≠ .smss_le_send_mss → f ≠ .listen_sync → f ≠ .syn_sent_syns → f ≠ .syn_recv_passive →
         f ≠ .syn_recv_reopened → f ≠ .syn_recv_reopen_log → f ≠ .syn_recv_not_resumed → f ≠ .syn_recv_listen_carried →
@@ -676,11 +671,11 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
     hgo hrun hest hrfin hgeometry history hfin hverd hlift hadv hce_back samp hsamp m hx
     (adv_reactEntry x.t optRtt optUrg optCong emitCwndRed rs hrsx) rfl rfl
     (toHostLog_advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs)
-    w_rto_hold w_karn_covered optRtt _ hes_split
+    w_karn_covered optRtt _ hes_split
     (tail_noRtt x.t optUrg optCong emitCwndRed rs hrs_rtt) w_rtt_native htime w_rtt_contained
     ?_ (fun hn => absurd hnp hn) hclk hnow' hissRow).elim
     fun hrow hcont => ⟨himp hrow (fun _ => hcont), hcont⟩
-  · intro f h1 h2 h3 h4 h5 h6 h7 h8 hdms hv6d hsmss h9 h10 h11 h12 hreopenLog h13 h14 h15 h16 h16s h16a h16t h16e h17 h18 h19 h20 h21 h22 h23
+  · intro f h1 h1e h2 h3 h4 h5 h6 h7 h8 hdms hv6d hsmss h9 h10 h11 h12 hreopenLog h13 h14 h15 h16 h16s h16a h16t h16e h17 h18 h19 h20 h21 h22 h23
       h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s repairField h40 h41 h42 h43 h44 h45 h46
       h47 h48 h49 h50 h51 h52 h53 h54 h55 h56 hka_rxs h57
     by_cases hnpo : f = .no_pending_obl
@@ -692,7 +687,7 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
     by_cases hro : f = .release_orphaned
     · subst hro
       exact advBinding.2
-    exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 hdms hv6d hsmss h9 h10 h11 h12 hreopenLog h13 h14 h15 h16 h16s h16a h16t h16e h17 h18 h19 h20 h21
+    exact hfields f h1 h1e h2 h3 h4 h5 h6 h7 h8 hdms hv6d hsmss h9 h10 h11 h12 hreopenLog h13 h14 h15 h16 h16s h16a h16t h16e h17 h18 h19 h20 h21
       h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s repairField h40 h41 h42 h43
       h44 h45 h46 hnpo h47 h48 h49 h50 h51 h52 h53 h54 h55 h56 hka_rxs h57 hpbs hro
 

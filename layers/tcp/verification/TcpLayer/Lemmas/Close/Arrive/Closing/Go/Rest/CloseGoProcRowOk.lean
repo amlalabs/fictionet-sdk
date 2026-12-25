@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Row.Edge.GoEdge
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Rest.CloseGoProcRowOk.FinAndSent
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralInitialNone
 import TcpLayer.Lemmas.Data.General.Go.Paced
@@ -299,6 +300,10 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case fin_in_closing => exact lf.fin_in_closing
   case fin_sent_iff => exact lf.fin_sent_iff
   case snd_sync => exact hsnd
+  case edge_sync =>
+    exact TcpLayerEdge.go_edge_sync lwB lwE env hm.butKarn hiss_max hshift hseg hack hxseg hact hgo
+      (TcpLayerTopCloseArriveClosingGoFields.close_go_send_any lwB lwE env hst hrfin hseg
+        hrst hsyn hack hverd hgo hrun).1 hes
   case unsent_syn_no_syns => exact lf.unsent_syn_no_syns
   case rcv_sync => exact rf1
   case rx_ack_window_sync => exact lf.rx_ack_window_sync
@@ -463,6 +468,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hes : ∀ e ∈ es, ReactEntry e)
+    (holdClock : EcnHoldClock c s.clock)
     (hclk : s.clock.val ≤ s'.clock.val)
     (_hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
     -- the retransmission timer of a CLOSE-WAIT row with data outstanding
@@ -520,7 +526,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨t_rto, t_persist, t_pw, t_tw, t_two, t_ut, t_idle, t_ide, t_wake, t_ftw, t_kam, t_utm,
     t_iff, t_rlo, t_rhi, t_kaf, t_us, t_os, t_lh, t_ps⟩ :=
     TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses hRows hNB hslot hcs_nm hmatch0 env
-      hst hrfin hseg hrst hsyn hack hverd hgo hrun hclk
+      hst hrfin hseg hrst hsyn hack hverd hgo hrun holdClock hclk
   -- no keep-alive owed: `heard` clears it with the idle state on, and it is off with it off
   have hkao0 : c'.keep_alive_owed = .No := by
     obtain ⟨-, -, -, a_now, -, -, a_os, -, a_send, -, a_idle, a_kam, a_utm, -, a_on, -⟩ :=
@@ -666,7 +672,8 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           by rw [k.generation]; exact o_gen⟩,
         (close_go_flight (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst hsyn hack hverd
           hgo hrun).slot,
-        TcpLayerOuter.open_general_initial_none (hRows.slot_wf at_ c hslot).initial_none hrun k.iss k.max⟩
+        TcpLayerOuter.open_general_initial_none (hRows.slot_wf at_ c hslot).initial_none hrun k.iss k.max,
+        fun h => absurd h hnl'⟩
       rto_floor := t_rto
       persist_floor := t_persist
       persist_at_una := t_pw
@@ -701,6 +708,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           have := g_nm
           omega
         · exact .inl (Or.inl (rc.owes_of_ne_closeWait hcw))
+      resend_kept := .of_state (fun h => by rcases k.state with h0 | h0 | h0 | h0 <;> rw [h0] at h <;> cases h)
       unsent_progress := fun four nss buffered same => by
         by_cases hcw : c.state = .CloseWait
         · obtain ⟨-, hu, -⟩ := hcw_ready hcw

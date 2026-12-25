@@ -10,6 +10,8 @@ import Pool
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.AckOfSyn
+import TcpLayer.Lemmas.Row.Edge.Taken
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Acceptable
@@ -73,7 +75,7 @@ theorem accept_ack_sync_retransmit_spec
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckRtoArmed c c') ∧
-      (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
+      (PersistWaited c c' ∨ c'.timers.persist = seq.FAR) ∧
       -- In-range ACK: SND.WND, SND.WL1, SND.WL2 after `take_window` (taken from the
       -- segment when SND.UNA ≤ SEG.ACK and it is newer than the last update; else
       -- SND.WL1 and SND.WL2 unchanged and SND.WND shrunk by the octets acknowledged
@@ -86,15 +88,18 @@ theorem accept_ack_sync_retransmit_spec
               (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
                TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true →
               c'.send.window.val = TcpEffect.offeredWindow c.agreed.send_shift seg ∧
-              c'.send.wl1 = pos ∧ c'.send.wl2 = ack) ∧
+              c'.send.wl1 = pos ∧ c'.send.wl2 = ack ∧
+              TcpLayerEdge.Took c.send c'.send ack (TcpEffect.offeredWindow c.agreed.send_shift seg)) ∧
             ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
               (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
                TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = false →
               c'.send.window.val = (if c.send.wl1 = pos ∧ c.send.wl2 = ack then c.send.window.val
                 else c.send.window.val - (ack.val - c.send.una.val)) ∧
-              c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2)) ∧
+              c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2 ∧
+              TcpLayerEdge.Left c.send c'.send ack (TcpEffect.offeredWindow c.agreed.send_shift seg))) ∧
         (ack.val < c.send.una.val →
-          c'.send.window = c.send.window ∧ c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2) ∧
+          c'.send.window = c.send.window ∧ c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2 ∧
+          TcpLayerEdge.Same c.send c'.send) ∧
         (c.send.una.val < ack.val →
           c'.send_buffer.len.val = c.send_buffer.len.val -
             (min ack.val (match c.send.fin with
@@ -199,7 +204,7 @@ theorem accept_ack_sync_persist_spec
       arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') ∧
       -- Core invariants and exact post-`after_ack` transitions
       (AckInRange iR iM eR eM lwB lwE c c' seg ack step) ∧
-      (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
+      (PersistWaited c c' ∨ c'.timers.persist = seq.FAR) ∧
       -- In-range ACK: SND.WND, SND.WL1, SND.WL2 after `update_window` (taken from the
       -- segment when SND.UNA ≤ SEG.ACK and it is newer than the last update, else
       -- unchanged), and the send buffer after `advance_una_inner`.
@@ -210,15 +215,18 @@ theorem accept_ack_sync_persist_spec
               (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
                TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true →
               c'.send.window.val = TcpEffect.offeredWindow c.agreed.send_shift seg ∧
-              c'.send.wl1 = pos ∧ c'.send.wl2 = ack) ∧
+              c'.send.wl1 = pos ∧ c'.send.wl2 = ack ∧
+              TcpLayerEdge.Took c.send c'.send ack (TcpEffect.offeredWindow c.agreed.send_shift seg)) ∧
             ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
               (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
                TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = false →
               c'.send.window.val = (if c.send.wl1 = pos ∧ c.send.wl2 = ack then c.send.window.val
                 else c.send.window.val - (ack.val - c.send.una.val)) ∧
-              c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2)) ∧
+              c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2 ∧
+              TcpLayerEdge.Left c.send c'.send ack (TcpEffect.offeredWindow c.agreed.send_shift seg))) ∧
         (ack.val < c.send.una.val →
-          c'.send.window = c.send.window ∧ c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2) ∧
+          c'.send.window = c.send.window ∧ c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2 ∧
+          TcpLayerEdge.Same c.send c'.send) ∧
         (c.send.una.val < ack.val →
           c'.send_buffer.len.val = c.send_buffer.len.val -
             (min ack.val (match c.send.fin with
@@ -283,7 +291,7 @@ theorem arrive_ack_with_sync_hold_source
       have := hir.1; omega
     obtain ⟨step, c', hacc, hold⟩ :=
       accept_ack_sync_hold_source_any iR iM eR eM lwB lwE
-        { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
+        { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
     exact ⟨step, c', hrun.trans hacc, hold⟩

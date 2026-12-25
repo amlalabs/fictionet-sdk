@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Row.Recovery.Base.TimerTimeout
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
 import TcpLayer.Lemmas.Close.NoWireCloseEntries
 import FictionetLayerTcp
@@ -269,7 +271,7 @@ def TickBackoffOutPlus (laws : TcpStorageLaws mem) (config : memory.Config)
   SlotSome mem s' i row ∧
   TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ suffix) h ∧
   (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At s.clock.val suffix ∧
-  (∀ e ∈ suffix, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+  (∀ e ∈ suffix, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
   TcpLayerTopTimersTickRelOut.TickFrame mem s s' i ∧
   Machines.Calls.OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l suffix s.clock.val s.clock.val ∧
     ∃ cs',
@@ -448,6 +450,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         DueInv deviceMtu mem laws installed cs' (l ++ evs) ∧
         (∀ n, n ≠ slotRecordId i r → cs' n = cs n) ∧ cs' = records := by
     refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
+      (timer := TcpLayerTopTimersTickRtoRmiLog.backoff_timer four)
       (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
       (receiveQuiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)
       (recordsFit := fun cs' => cs' = records)
@@ -461,7 +464,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       rel present update
       TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
       fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) (Or.inl fields.reset_eq)
-      live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_eq ▸ bit⟩)
+      live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_of bit⟩)
       (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
       (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged (by
         intro e found
@@ -572,10 +575,11 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       · split at h4 <;> simp at h4
         subst h4; exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
     have hafter_ag : after.agreed = inc.agreed := rfl
-    have hafter_ent : entries after.log = entries inc.log ++ Entry.timerExpired s.clock.val :: tail := by
+    have hafter_log : entries after.log = entries inc.log ++ es := by
       change entries (TcpLayerTopFrame.Inc.appendOwn inc (es.map Ev.entry)).log = _
-      rw [TcpLayerTopFrame.appendOwn_entries,
-        TcpLayerTopTimersTickRtoRmiLog.entries_map_entry, hes_eq]
+      rw [TcpLayerTopFrame.appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry]
+    have hafter_ent : entries after.log = entries inc.log ++ Entry.timerExpired s.clock.val :: tail := by
+      rw [hafter_log, hes_eq]
     have hafter_ent_assoc : entries after.log =
         (entries inc.log ++ [Entry.timerExpired s.clock.val]) ++ tail := by
       rw [hafter_ent]; simp
@@ -629,6 +633,14 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           (fun u => u.of_armed four (Or.inl branch.outstanding)
             (fun h0 => by have hlt := branch.retransmit_due.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
             unaSince.2)
+          (fun _ => .of_timeout hafter_ag hafter_log (by
+            unfold earliestRtoPosition
+            rw [show earliestOutstanding inc.agreed (proj (entries inc.log)) = _ from hout_eo]
+            rfl) (matched.rto_sync four).2.2 backoffRun.effects.rto_doubled hdeadline
+            (fun deferred => nomatch ((hrec0.deferred_origin four).flight_no_handoff branch.outstanding).symm.trans
+              (hrow_fh.symm.trans deferred)))
+          (fun old => old.of_timeout hafter_ag hafter_log
+            (fun f => ⟨four, fun t => f.2 (state.trans t)⟩) hdeadline ecn.2.1)
           (fun fc => TcpLayerTopRowRecovery.flightCover_of fc (fun _ => four)
             hisIss.symm (Nat.le_of_eq (by rw [hisUna])) (Nat.le_of_eq (by rw [hisMax]))
             (fun p hp => by rw [show row.send.fin = r.send.fin from kept .sendFin (by decide)]; exact hp)
@@ -651,7 +663,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           (congrArg UScalar.val heq.symm)
       refine TcpLayerTopRowReads.RowReads.frame hrd0 (TcpLayerTopTimersTickRtoShape.backoffChangedParts)
         kept
-        ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResentEnd, .limitedCredit])
+        ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResent, .limitedCredit])
         (by xparts_by [hrow_fh, fields.challenge_eq, hrow_pseen, ecn.1, hrow_pat, hrow_fsa])
         (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by
@@ -824,7 +836,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             by_cases hui : r.send.una = r.send.iss <;> simp [hui])
         (fun _ => fields.sack_dups_zero)
   refine ⟨rowOut, afterRange, TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff slot branch run,
-    containsAfter, ?_, ?_, atClock, own, ?_, timedOut, ?_⟩
+    containsAfter, ?_, ?_, atClock, timerMade_of_closeEvs own, ?_, timedOut, ?_⟩
   · rw [installedEq]; exact TcpLayerTopFrameHost.slot_at step
   · simpa only [installedEq] using framed.1
   · rw [installedEq]; exact TcpLayerTopTimersTickRelOut.tickFrame_of_slotUpdate update rfl rfl

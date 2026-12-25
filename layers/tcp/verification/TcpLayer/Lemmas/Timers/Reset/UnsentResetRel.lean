@@ -152,7 +152,7 @@ theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
             rfl (le_refl _) (by simp) hdue1
           simpa using h⟩
       only_logged := hRel1.only_logged
-      open_first := hRel1.open_first }
+      opened := hRel1.opened }
   exact hRel''
 
 end Deferred

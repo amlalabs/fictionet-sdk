@@ -741,16 +741,15 @@ theorem arrive_reset_step_with
         (fun hlis => by rw [hstate] at hlis; cases hlis),
         (fun hft' => by rw [hstate] at hft'; exact False.elim hft'),
         by rw [hflight]; exact FlightSlotWf.of_cleared _ _ _ _ _ _,
-        hwf0.initial_none.of_frame hiss_kept hinitial_kept (by rw [hmax_kept])⟩
+        hwf0.initial_none.of_frame hiss_kept hinitial_kept (by rw [hmax_kept]),
+        fun h => by rw [hstate] at h; cases h⟩
     · intro _
       have named : slotRecordId at_ row' ∈ names (toHostLog (l ++ [ev1, ev2])) := by
         rw [hrec_id']
         exact (hnames_eq nm).mpr hmatch0.in_names
       have member : inc2 ∈ cs2 (slotRecordId at_ row') := by rw [hrec_id', hcs2_eq]; simp
-      refine ⟨hend2, ?_,
-        closed_inc_ended_timed_of_rowsInv hclk' hR2 hreop_clean' listenClean named member hend2⟩
-      refine ⟨net, hnet, ?_, ?_, fun _ => hend2, ?_, fun _ => Or.inr hend2, fun _ => hend2,
-        fun _ _ _ _ _ => Or.inr (Or.inr hend2), fun _ _ _ _ _ _ _ => Or.inr hend2⟩
+      refine TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended hend2 hnet ?_ ?_ ?_
+        (closed_inc_ended_timed_of_rowsInv hclk' hR2 hreop_clean' listenClean named member hend2)
       · rw [hproto2]; exact owedReplies_snoc_reset inc.agreed inc.proto x hrst
       · rw [hproto2]; exact pendingAbort_snoc_rx inc.agreed inc.proto x
       · rw [hent2]
@@ -817,7 +816,7 @@ theorem arrive_reset_step_with
       · exact hNB.timers_wake_eq i r0 hs
   -- 8. `DueInv`:
   have hDue' : DueInv deviceMtu mem laws s' cs2 (l ++ [ev1, ev2]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i how_ne
       exact owedHeld_mono (hDue.owed_conn_replies i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 how_ne)
         (by rw [hs'_clk]; omega)
@@ -866,6 +865,8 @@ theorem arrive_reset_step_with
       exact hDue.fin_queued_ready i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hfin huna hlen
     · intro i r0 inc0 hact_i
       exact hDue.text_kept i r0 inc0 (hact_to_old i r0 inc0 hact_i).2
+    · intro i r0 inc0 hact_i
+      exact (hDue.resend_kept i r0 inc0 (hact_to_old i r0 inc0 hact_i).2).mono (by rw [hs'_clk]; omega)
     · intro i r0 inc0 hact_i hft_i hne_ss hpos heq
       rcases hDue.unsent_progress i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hft_i hne_ss hpos heq with a | b | c
       · exact Or.inl a
@@ -919,19 +920,19 @@ theorem arrive_reset_step_with
       unmatched
   have receiveLogged : OnlyLogged (toHostLog [ev1]) :=
     OnlyLogged.arrival (by simp [hrst])
-  have noOpenReceive : NoActiveOpen (toHostLog [ev1]) :=
-    NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
+  have noOpenReceive : NoOpenOrTimer (toHostLog [ev1]) :=
+    NoOpenOrTimer.conn (by intro _ _ _ _ equal; cases equal)
   have reportLogged : OnlyLogged (toHostLog [ev2]) :=
     OnlyLogged.entry rfl
-  have noOpenReport : NoActiveOpen (toHostLog [ev2]) :=
-    NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
+  have noOpenReport : NoOpenOrTimer (toHostLog [ev2]) :=
+    NoOpenOrTimer.conn (by intro _ _ _ _ equal; cases equal)
   have stepLogged : OnlyLogged (toHostLog [ev1, ev2]) :=
     receiveLogged.appendCalls reportLogged
-  have noActiveOpen : NoActiveOpen (toHostLog [ev1, ev2]) :=
+  have noActiveOpen : NoOpenOrTimer (toHostLog [ev1, ev2]) :=
     noOpenReceive.appendCalls noOpenReport
   exact ⟨⟨⟨hkept', hclk', hq', ⟨cs2, hR2, hRows', hNB', hDue'⟩,
     hrel.only_logged.appendCalls stepLogged,
-    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩,
+    hrel.opened.appendCalls noActiveOpen⟩, hat', hot'⟩,
     cs2, hR2, hRows', hNB', hDue', fun n hne => by simp [cs2, cs1, hne],
     by simp only [cs2, ↓reduceIte]; rfl⟩
 

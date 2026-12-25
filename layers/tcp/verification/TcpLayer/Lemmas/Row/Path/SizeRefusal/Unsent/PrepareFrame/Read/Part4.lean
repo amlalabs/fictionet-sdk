@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Sim
+import FictionetLayerTcp.Groups.arrive_Conn_retransmission_allowed
 import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
 import FictionetLayerTcp.Groups.output_Conn_stamp_held
 import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
@@ -19,6 +20,22 @@ open fictionet_layer_tcp
 set_option autoImplicit false
 
 namespace TcpLayerSentFrame
+
+theorem arrive_Conn_retransmission_allowed_pf {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (pm : U64) (self : conn.Conn B E) (flags : U8) (now : U64) :
+    arrive.Conn.retransmission_allowed iR iM eR eM (setPath pm self) flags now =
+      arrive.Conn.retransmission_allowed iR iM eR eM self flags now := rfl
+
+theorem arrive_Conn_retransmission_allowed_rd {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {x y : conn.Conn B E} {flags : U8} {now : U64} (h : ∃ pm, x = setPath pm y) :
+    arrive.Conn.retransmission_allowed iR iM eR eM x flags now = arrive.Conn.retransmission_allowed iR iM eR eM y flags now := by
+  obtain ⟨pm, rfl⟩ := h
+  exact arrive_Conn_retransmission_allowed_pf iR iM eR eM pm y flags now
+
+macro_rules
+  | `(tactic| path_read) => `(tactic| ((with_reducible refine bind_eq (arrive_Conn_retransmission_allowed_rd ?_) (fun _ => ?_)); exact ⟨_, rfl⟩))
 
 theorem output_Conn_sendable_unsent_pf {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

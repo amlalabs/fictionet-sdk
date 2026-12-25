@@ -182,7 +182,7 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
       pl.seq = c.incarnation.send.una) ∧
     ((c.incarnation.send.window = 0#u64 ∧ c.incarnation.send.next = c.incarnation.send.una ∧
         c.incarnation.send.una.val < c.incarnation.send.max.val ∧
-        c.incarnation.congestion.recovery = .None ∧
+        c.incarnation.congestion.recovery ≠ .Fast ∧
         pl.seq = c.incarnation.send.una ∧ pl.text.val = 1) ∨
     (0 < c.sacked.len.val →
       (∀ s, max c.incarnation.send.una.val (min c.incarnation.send_cold.rxt.val c.incarnation.send.max.val) ≤ s →
@@ -206,10 +206,8 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
     dsimp only [TcpEffect.planFirstZeroWinProbe] at hc
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
     obtain ⟨⟨⟨⟨⟨hw, hn⟩, hum'⟩, hrec_bool⟩, _⟩, hdpos⟩ := hc
-    have hrec : c.incarnation.congestion.recovery = .None := by
-      cases hrc : c.incarnation.congestion.recovery
-      · rfl
-      all_goals (rw [hrc] at hrec_bool; simp [TcpEffect.planFirstNotRecovering] at hrec_bool)
+    have hrec : c.incarnation.congestion.recovery ≠ .Fast := fun fast => by
+      simp [fast, TcpEffect.planFirstNotFast] at hrec_bool
     have hd1 : 0 < d0.val := hdpos
     have hum'' : c.incarnation.send.una.val < c.incarnation.send.max.val := hum'
     refine ⟨?_, ?_, fun _ => rfl, Or.inl ⟨hw, hn, hum'', hrec, rfl, rfl⟩⟩

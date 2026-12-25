@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeWindow
 import TcpLayer.Effect.Arrive.NoteUrgent
 import TcpSegment
 import FictionetLayerTcp
@@ -13,6 +14,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Effect.Arrive.AckOfSyn
 import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Effect.Arrive.AdvanceUnaCold
+import TcpLayer.Effect.Arrive.HoldForRto
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
@@ -20,6 +22,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Effect.Arrive.Reset
 import TcpLayer.Effect.Conn.InvalidAckPaced
+import TcpLayer.Effect.Arrive.HoldEnd
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -125,8 +128,7 @@ theorem handle_ece_frame (x d : conn.Conn B E) (h : arrive.Conn.handle_ece iR iM
   · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
+    · simp only [TcpEffect.hold_for_rto_eq, bind_ok, uncurry_apply_pair] at h
       obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
       have h1 : x1.incarnation.recv = x.incarnation.recv ∧ x1.incarnation.state = x.incarnation.state ∧ x1.incarnation.send = x.incarnation.send := by
         split at hx1
@@ -158,16 +160,6 @@ theorem ack_of_syn_frame (x d : conn.Conn B E) (q : U32) (w : U64) (a : U64)
     obtain ⟨a1, a2, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ refresh_ok
     exact ⟨a1, fun hsr => absurd hsr not_syn_recv, fun _ => a2⟩
 
-theorem zwp_acked_frame (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
-    d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
-  cases (TcpEffect.zwp_acked_effect iR iM eR eM x d).mp h with
-  | beforeSyn _ refresh =>
-    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d refresh
-    simp [TcpEffect.zwpAckedBeforeSyn]
-  | afterSyn _ refresh =>
-    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d refresh
-    simp [TcpEffect.zwpAckedAfterSyn]
-
 theorem note_urgent_frame (x d : conn.Conn B E) (sg : arrive.Seg) (base : U64)
     (h : arrive.Conn.note_urgent iR iM eR eM x sg base = ok d) :
     d.incarnation.recv.next = x.incarnation.recv.next ∧ d.incarnation.recv.edge = x.incarnation.recv.edge ∧ d.recv_buffer = x.recv_buffer ∧
@@ -180,23 +172,6 @@ theorem note_urgent_early_fin (x d : conn.Conn B E) (sg : arrive.Seg) (base : U6
     d.incarnation.recv_cold.early_fin = x.incarnation.recv_cold.early_fin := by
   obtain ⟨_, _, _, _, _, _, _, rfl⟩ := TcpEffect.note_urgent_writes _ _ _ _ h
   rfl
-
-/-- Taking an ACK's window (the update of section 3.10.7.4, or the shrink
-that keeps the right edge) leaves the receiving side, the state and SND.UNA. -/
-theorem take_window_frame (x d : conn.Conn B E) (p u a w : U64)
-    (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) :
-    d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send.una = x.incarnation.send.una := by
-  unfold arrive.Conn.take_window at h
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  obtain ⟨a1, a2, a3, _⟩ := update_window_scaled_frame iR iM eR eM _ _ _ _ _ hy
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨b1, b2, b3⟩ := zwp_acked_frame iR iM eR eM _ _ h
-      exact ⟨b1.trans a1, b2.trans a2, by rw [b3]; exact a3⟩
-    · rw [← ok_inj h]; exact ⟨a1, a2, a3⟩
-  · rw [← ok_inj h]; exact ⟨a1, a2, a3⟩
 
 theorem refresh_cold_mask_ack_storage (x d : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) :
@@ -298,8 +273,7 @@ theorem handle_ece_ack_storage (x d : conn.Conn B E) (h : arrive.Conn.handle_ece
   · rw [← ok_inj h]
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
+    · simp only [TcpEffect.hold_for_rto_eq, bind_ok, uncurry_apply_pair] at h
       obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
       have h1 : ackReceiveStorage full x1 = ackReceiveStorage full x := by
         split at hx1
@@ -317,30 +291,6 @@ theorem ack_of_syn_ack_storage (x d : conn.Conn B E) (q : U32) (w : U64) (a : U6
   | established _ _ _ refresh_ok => exact (refresh_cold_mask_ack_storage iR iM eR eM full _ _ refresh_ok :)
   | finWait1 _ _ _ refresh_ok => exact (refresh_cold_mask_ack_storage iR iM eR eM full _ _ refresh_ok :)
   | other _ _ refresh_ok => exact (refresh_cold_mask_ack_storage iR iM eR eM full _ _ refresh_ok :)
-
-theorem zwp_acked_ack_storage (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
-    ackReceiveStorage full d = ackReceiveStorage full x := by
-  cases (TcpEffect.zwp_acked_effect iR iM eR eM x d).mp h with
-  | beforeSyn _ refresh =>
-    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d refresh
-    simp [TcpEffect.zwpAckedBeforeSyn]
-  | afterSyn _ refresh =>
-    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d refresh
-    simp [TcpEffect.zwpAckedAfterSyn]
-
-theorem take_window_ack_storage (x d : conn.Conn B E) (p u a w : U64)
-    (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) :
-    ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold arrive.Conn.take_window at h
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have a1 := update_window_scaled_ack_storage iR iM eR eM full _ _ _ _ _ hy
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · exact (zwp_acked_ack_storage iR iM eR eM full _ _ h).trans a1
-    · rw [← ok_inj h]; exact a1
-  · rw [← ok_inj h]; exact a1
 
 end frames
 

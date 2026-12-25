@@ -598,7 +598,8 @@ theorem finish_tw_reset
         obtain ⟨_, cleared⟩ := hrst.flight_cleared
         rw [cleared]
         exact FlightSlotWf.of_cleared _ _ _ _ _ _,
-      initial_none := hwf0.initial_none.of_frame hrst.send_iss (by rw [hrst.send_cold]) (by rw [hrst.send_max]) }
+      initial_none := hwf0.initial_none.of_frame hrst.send_iss (by rw [hrst.send_cold]) (by rw [hrst.send_max]),
+      listener_empty := (fun h0 => by rw [hrst.state] at h0; cases h0) }
   -- `RowsInv`
   have hreop_no_data' : ∀ nm ∈ names (toHostLog l'), ∀ inc0 ∈ cs' nm,
       ∀ y0 m0, (inc0.start = .reopened ∧
@@ -696,13 +697,12 @@ theorem finish_tw_reset
           (by rw [← hinc2_proj]; exact howed2)
           (by rw [← hinc2_proj]; exact hpab2)
           (by rw [hinc2_ent]; exact (by exact_flag hno2))
-          (by rw [hinc2_ent]; exact hret2)
-          (by rw [hinc2_ent]; exact hact2)
           (fun hrec' =>
             closed_inc_ack_of_recoverable hR' (hreop_no_data' nmId hnm_after) (hlisten' nmId hnm_after)
               (hall_ws' nmId hnm_after inc2 hinc2_mem)
               (fun e he ta hta => by rw [hlat_l']; exact hClk'.host_time_le e he ta hta)
               hrec' hnm_after hinc2_mem hend2_p)
+          (resends := by rw [hinc2_ent]; exact hret2) (opened := by rw [hinc2_ent]; exact hact2)
       reopen_saved_sync := fun hact' _ => absurd hrst.state hact'.2.1 }
   -- `RowsInv`
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' l' :=
@@ -749,6 +749,7 @@ theorem finish_tw_reset
         fin_queued_progress := fun hact' _ => absurd hrst.state hact'.2.1
         fin_queued_ready := fun hact' _ _ _ _ => absurd hrst.state hact'.2.1
         text_kept := fun hact' => absurd hrst.state hact'.2.1
+        resend_kept := fun hact' => absurd hrst.state hact'.2.1
         unsent_progress := fun hact' _ _ _ _ => absurd hrst.state hact'.2.1
         pending_reset_tracked := fun hne => absurd hrst.reset hne }
   have hIcmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) := by
@@ -815,10 +816,10 @@ theorem finish_tw_reset
         rw [hhost_eq]
         exact (hrel.only_logged.append (OnlyLogged.arrival (by simp [hact_rst]))).append
           (OnlyLogged.entry rfl)
-      open_first := by
+      opened := by
         rw [hhost_eq]
-        exact (hrel.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))).append
-          (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)) }
+        exact (hrel.opened.append (NoOpenOrTimer.conn (by intro _ _ _ _ equal; cases equal))).append
+          (NoOpenOrTimer.conn (by intro _ _ _ _ equal; cases equal)) }
   -- `OnTime`
   have honTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)

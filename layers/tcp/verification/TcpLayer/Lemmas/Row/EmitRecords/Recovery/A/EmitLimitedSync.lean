@@ -454,7 +454,7 @@ theorem emit_limited_credit (C : EmitRecCtx mem laws config key cookieKey device
     cases syn
   · exfalso
     rw [esend] at bound
-    have hm := Nat.min_le_right row.incarnation.send.window.val src.incarnation.congestion.cwnd.val
+    have hm := Nat.min_le_right (TcpEffect.openWindow row.incarnation.send) src.incarnation.congestion.cwnd.val
     omega
   · exfalso
     rw [ht0] at htext

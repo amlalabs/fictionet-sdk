@@ -687,15 +687,12 @@ theorem call_abort_no_sends
         · simp [names] at h0; rw [h0]; exact hm.in_names
       by_cases hself : n = nmId ∧ c = inc2
       · obtain ⟨rfl, rfl⟩ := hself
-        refine ⟨hend2, ⟨net, hnet,
-          by rw [hinc2_proto]; exact owedReplies_snoc_closed _ _ t .abort,
-          by rw [hinc2_proto]; exact pendingAbort_snoc_closed _ _ t .abort,
-          fun _ => hend2, by rw [hinc2_ent]; exact (by exact_flag hno2),
-          fun _ => Or.inr hend2, fun _ => hend2,
-          fun _ _ _ _ _ => Or.inr (Or.inr hend2),
-          fun _ _ _ _ _ _ _ => Or.inr hend2⟩, fun hrec' =>
+        refine TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended hend2 hnet
+          (by rw [hinc2_proto]; exact owedReplies_snoc_closed _ _ t .abort)
+          (by rw [hinc2_proto]; exact pendingAbort_snoc_closed _ _ t .abort)
+          (by rw [hinc2_ent]; exact (by exact_flag hno2)) (fun hrec' =>
           closed_inc_ack_of_recoverable hR2 (hreop' nmId hn) (hls' nmId hn)
-            (hall_syns' nmId hn inc2 hc') (by rw [hlat', ht_eq]; exact hhost_le') hrec' hn hc' hend2⟩
+            (hall_syns' nmId hn inc2 hc') (by rw [hlat', ht_eq]; exact hhost_le') hrec' hn hc' hend2)
       · have hc0 : c ∈ cs n := by
           by_cases hnn : n = nmId
           · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hc'
@@ -769,6 +766,8 @@ theorem call_abort_no_sends
           hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3 hfree
         text_kept := fun j r' c hact =>
           hdue.text_kept j r' c (hactBack j r' c hact).2
+        resend_kept := fun j r' c hact =>
+          (hdue.resend_kept j r' c (hactBack j r' c hact).2).mono hle
         ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
           obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed j r' c idx rx (hactBack j r' c hact).2 hrx hna hno
           refine ⟨h1, h2, h3, ?_⟩
@@ -833,10 +832,10 @@ theorem call_abort_no_sends
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
           rcases member with rfl | rfl
           all_goals (intro equal; cases equal; rfl)
-        open_first := by
+        opened := by
           rw [hhost_eq]
-          apply hrel.open_first.append
-          apply NoActiveOpen.taggedList
+          apply hrel.opened.append
+          refine NoOpenOrTimer.taggedList ?_
           intro tag member _ _ _ _
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
           rcases member with rfl | rfl

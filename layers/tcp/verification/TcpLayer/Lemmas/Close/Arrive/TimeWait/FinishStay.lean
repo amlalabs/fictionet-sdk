@@ -602,12 +602,8 @@ theorem finish_tw_stay
   -- `NotBeforeInv`
   have hNb' : NotBeforeInv deviceMtu mem laws s' cs' l' :=
     TcpLayerTopFrameHostDue.notBefore_after hstep hRows hNb
-      { rto_floor := fun _ hne => by
-          rcases hstay.retx_eq_or_far with hrt | hrt
-          · obtain ⟨ta, hta1, hta2⟩ := hNb.rto_floor i row inc hact (by rwa [← hrt])
-            exact ⟨ta, by rw [hstay.now]; exact Nat.le_trans hta1 (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le),
-              by rw [hrt, hstay.rtt]; exact hta2⟩
-          · exact absurd hrt hne
+      { rto_floor := fun _ hne => absurd (hstay.retx_eq_or_far.elim
+          (fun kept => kept.trans (hrmi.tw_retransmit_clear htw)) id) hne
         persist_floor := fun _ hne => by
           rcases hstay.persist_eq_or_far with hp | hp
           · obtain ⟨ta, hta1, hta2⟩ := hNb.persist_floor i row inc hact (by rwa [← hp])
@@ -719,6 +715,7 @@ theorem finish_tw_stay
           unfold ourFinAcked at hofa; rw [hnone] at hofa; cases hofa
         text_kept := fun _ => .of_empty (by
           rw [hstay.send_buf_len, (timeWait_send_clean hR hRows hNb hact htw).2.2.1]; rfl)
+        resend_kept := fun _ => .of_state (by rw [hstay.state]; nofun)
         unsent_progress := fun _ _ _ hbuf _ => by
           rw [hstay.send_buf_len] at hbuf
           have hbuf0 := (timeWait_send_clean hR hRows hNb hact htw).2.2.1
@@ -791,9 +788,9 @@ theorem finish_tw_stay
       only_logged := by
         rw [hhost_eq]
         exact hrel.only_logged.append (OnlyLogged.arrival (by rcases hact_stay with a | a | a <;> simp [a]))
-      open_first := by
+      opened := by
         rw [hhost_eq]
-        exact hrel.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)) }
+        exact hrel.opened.append (NoOpenOrTimer.conn (by intro _ _ _ _ equal; cases equal)) }
   -- `OnTime`
   have honTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)

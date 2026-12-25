@@ -454,7 +454,7 @@ theorem prepareStepPlus_of_minimal
           trivial, onTime,
           timer_row_emit_plus rowEmitPlus now hd at_ H run hrow kept,
           timer_row_unsent_plus_of_minimal now hd at_ H run hrow kept,
-          timerRowDeferred_plus now hd at_ H run hrow kept⟩
+          (timerRowDeferred_plus now hd at_ H run hrow kept kept).imp fun _ after => ⟨_, after⟩⟩
     · intro eq
       subst o
       exact prepare_none_continuations_plus now H run kept onTime
@@ -823,7 +823,9 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
       want := fun _ rq _ => nomatch rq
       prepare := fun now hRel => Machines.Calls.prepare_of_plain (sizedDown := fun _ _ => True)
         (fun _ h => h) (fun _ _ _ _ r => { r with kept := r.kept.deferred (fun _ => rfl) })
-        (p4.prepare_step now hRel)
+        (by
+          obtain ⟨o, s', es, run, kept, made, rest⟩ := p4.prepare_step now hRel
+          exact ⟨o, s', es, run, kept, made.at, rest⟩)
       unblocked := fun hRel => p4.unblocked_step hRel
       wake := fun hRel => p4.wake_step hRel
       progress := p4.progress_step }

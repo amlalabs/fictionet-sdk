@@ -126,7 +126,9 @@ theorem synAck_window_row (c : conn.Conn Bf Rn) (mss : Option U16) (ws : Option 
                 window := core.convert.num.FromU64U16.from seg.window,
                 wl1 := masked.incarnation.recv.irs,
                 wl2 := ack1,
-                max_window := core.convert.num.FromU64U16.from seg.window } } } seg = ok acked) :
+                max_window := core.convert.num.FromU64U16.from seg.window,
+                taken := core.convert.num.FromU64U16.from seg.window,
+                edge := core.num.U64.saturating_add ack1 (core.convert.num.FromU64U16.from seg.window) } } } seg = ok acked) :
     acked.incarnation.recv = { c.incarnation.recv with
       next := nxt, edge := nxt, irs := irs, urgent := nxt } ∧
     acked.recv_buffer = c.recv_buffer := by
@@ -165,7 +167,7 @@ theorem synAck_nine {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR 
     (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (hs : SynSentSnd c inc)
     (hmax : c.send.max.val = c.send.iss.val + 1) (huna0 : c.send.una = c.send.iss)
-    (htsb : c.send_cold.ts_bytes.val < 2147483648)
+    (htsb : c.send_cold.ts_bytes.val = 0)
     (htsat : c.send_cold.ts_bytes_at.val ≤ c.now.val)
     (hprev : c.send_cold.prev_loss_end = 0#u64)
     (hece : c.ecn.ece_owed = false) (hhold : c.ecn.timer_hold = false)
@@ -250,7 +252,7 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .SynSent)
     (hsent : c.send.iss.val < c.send.max.val) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
-    (huna0 : c.send.una = c.send.iss)
+    (huna0 : c.send.una = c.send.iss) (maxLim : c.send.max.val < seq.LIMIT.val)
     (hearly0 : c.early.len = 0#usize) (hrbuf0 : c.recv_buffer.len = 0#usize)
     (hrfin0 : c.recv.fin = false)
     (far : c.incarnation.recv_cold.early_fin = seq.FAR)
@@ -364,7 +366,10 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
   -- The window the row offers before the text.
   obtain ⟨yrecv, ybuf⟩ := synAck_window_row c mss ws sack seg shift shiftOk hheard hagree hmasked
     hacked
-  set Y := { acked with incarnation := { acked.incarnation with ack_owed := true }, changed := true }
+  set Y := { acked with
+      incarnation := { acked.incarnation with
+        ack_owed := true, timers := TcpEffect.waitTimers acked },
+      changed := true }
     with hY
   obtain ⟨e0, hshape⟩ := TcpLayerTopHandshakeSynSentEstRow.offer_window_shape bR bM eR eM _ _ hoffered
   have hYagreed : Y.agreed = offered.agreed := by rw [hshape]
@@ -493,7 +498,7 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     fun hnine => ?_⟩
   rw [hAM]
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_fin_rowMatchesInc (hnoCong := hnoCong) (bytes := bytes) (mid := mid)
-    hm hst hsent hmax1 huna0 hf good o_recv hnxtv
+    hm hst hsent hmax1 huna0 maxLim hf good o_recv hnxtv
     (by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl; show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega) rfl hrtA
     (by show after.recv.next.val = _; rw [hnextA, hnextO])
     (by show after.recv_buffer.len.val = _; rw [hlenA, hlenO]; omega)
