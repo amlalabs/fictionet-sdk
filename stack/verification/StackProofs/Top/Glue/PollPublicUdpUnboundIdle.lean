@@ -119,14 +119,14 @@ theorem UdpUnboundIdle.sendRoom (idle : UdpUnboundIdle udp before) {RS MS : Std.
   | room selected _ _ _ _ _ rows entries =>
     exact idle.bound ⟨entries, rows.other⟩ rows.wrote fun free => bound _ rfl _ _ selected.selected rows.read free
 
-theorem UdpUnboundIdle.sendWritten (idle : UdpUnboundIdle udp before)
-    {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    (call : UdpSendWrittenCall udp before handle answer after)
+theorem UdpUnboundIdle.sendWritten (idle : UdpUnboundIdle udp before) {RS MS : Std.Usize}
+    {st : fictionet_stack.Stack RS MS} {answer : core.result.Result Unit sockets.udp.UdpSendError}
+    (call : UdpSendWrittenCall udp before st handle answer after)
     (bound : answer = .Ok () → UdpHandleBound udp before handle) : UdpUnboundIdle udp after := by
   cases call with
   | invalidHandle => exact idle
   | noRoom _ _ entries frame | noRow _ _ _ entries frame => exact idle.entry entries rfl fun _ => by rw [frame]
-  | moved _ _ _ _ _ rows entries => exact idle.entry entries rfl rows.rows
+  | moved _ _ _ _ _ rows entries | refused _ _ _ _ _ rows entries => exact idle.entry entries rfl rows.rows
   | queued selected _ _ _ _ rows entries =>
     exact idle.bound ⟨entries, rows.other⟩ rows.wrote fun free => bound rfl _ _ selected.selected rows.read free
 

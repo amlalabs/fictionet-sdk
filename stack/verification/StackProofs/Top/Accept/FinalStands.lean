@@ -40,7 +40,7 @@ variable {p : PublicProfile}
 structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : PublicModel p) (g : Program)
     (r : Records) : Prop where
   with_ : StandsWith o s n state m g r
-  settings : SettingsStand s state m g
+  settings : SettingsStand s state g
   sizes : SizesHeld s state
   idle : UdpUnboundIdle p.udp state.sockets.udp
   starts : StartsWithTicks n state.ifaceState.stack.last_now m
