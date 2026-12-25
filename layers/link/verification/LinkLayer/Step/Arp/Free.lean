@@ -528,8 +528,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
               have := spacedBefore hku positive before asks
               rw [asks] at hspaced
               omega
-            · rw [Nat.eq_zero_of_not_pos positive]
-              simpa using soon
+            · omega
         case nbArpWaiting =>
           exact fun row member unresolved => by
               rw [hs1_nb_val] at member
