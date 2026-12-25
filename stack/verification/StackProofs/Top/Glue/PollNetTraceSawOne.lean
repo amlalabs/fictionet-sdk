@@ -95,7 +95,7 @@ theorem PublicCall.Saw.cases (noPoll : call.isPoll = false) (saw : call.Saw m a 
     exact .inl ⟨rfl, rfl, PublicCall.layerFree_no_tcp free, PublicCall.layerFree_no_udp free m,
       PublicCall.layerFree_no_setting free⟩
   | receiveLimit _ _ _ _ => exact .inl ⟨rfl, rfl, fun _ named => named, fun _ named => named, fun _ _ named => named⟩
-  | tcp _ calls named steps quiet _ _ => exact .inr (.inl ⟨calls, steps, named, quiet, rfl, rfl⟩)
+  | tcp _ calls named steps quiet _ _ _ _ => exact .inr (.inl ⟨calls, steps, named, quiet, rfl, rfl⟩)
   | udp _ _ record named => exact .inr (.inr (.inl ⟨record, named, rfl, rfl⟩))
   | setting _ _ _ _ named => exact .inr (.inr (.inr (.inl named)))
   | made _ _ _ _ named => exact .inr (.inr (.inr (.inr named)))
@@ -115,10 +115,10 @@ theorem PublicCall.Saw.of_setting (several : call.oneSetting = false) (saw : cal
 
 /-- The step of a poll is quiet for Link and IP, and on the clock the stack has after it. -/
 theorem PublicCall.Saw.of_poll (polls : call.isPoll = true) (saw : call.Saw m a seen) :
-    PublicPollQuiet before after seen m.udp.log.sends ∧
+    PublicPollQuiet before after seen m.udp.log.sends call.Tells ∧
       PublicOnClock after.ifaceState.stack m a after.ifaceState.stack.last_now := by
   cases saw with
-  | poll _ _ _ _ _ quiet timed => exact ⟨quiet, timed⟩
+  | poll _ _ _ _ _ quiet _ _ timed => exact ⟨quiet, timed⟩
   | nothing _ free => rw [PublicCall.layerFree_no_poll free] at polls; cases polls
   | receiveLimit => cases polls
   | tcp _ _ named => rw [named.no_poll] at polls; cases polls
