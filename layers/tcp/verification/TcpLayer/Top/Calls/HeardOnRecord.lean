@@ -15,7 +15,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
-namespace StackAccept
+namespace TcpTop
 
 variable {Message : Type}
 
@@ -79,7 +79,7 @@ variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tol
 theorem named_of_heard {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag}
     (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) {nm : Nat} {x : Tagged Message}
     (entry : .conn nm x ∈ log) (heard : Heard x.ev) : x.pair.isSome = true := by
-  obtain ⟨k, at_⟩ := List.mem_iff_getElem?.mp (TcpTop.mem_subLog_of_entry entry)
+  obtain ⟨k, at_⟩ := List.mem_iff_getElem?.mp (mem_subLog_of_entry entry)
   obtain ⟨c, -, -, ends, -⟩ := (reads.1 nm (mem_names_of_conn_mem entry)).2.2.2.2.2.2.2.1 k x at_
   have addressed : x.ev.addressed = true := by
     cases is : x.ev with
@@ -125,4 +125,4 @@ theorem unheard_log {record : List (Tagged Message)} {logs : List (Inc Message)}
 
 end Reading
 
-end StackAccept
+end TcpTop

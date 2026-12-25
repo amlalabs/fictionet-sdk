@@ -56,7 +56,8 @@ private theorem asks_no_receive
       | _ => exact nomatch here
     · exact ih (fun who count data inside => none_ who count data (List.mem_cons_of_mem _ inside)) w later
 
-private theorem none_received (before : Kept (tcpForm config key cookieKey deviceMtu) tcpReadingWithSettle l h)
+/-- Calls without a RECEIVE of the name give none of its octets. -/
+theorem none_received (before : Kept (tcpForm config key cookieKey deviceMtu) tcpReadingWithSettle l h)
     (after : Kept (tcpForm config key cookieKey deviceMtu) tcpReadingWithSettle (l ++ es) (h ++ more))
     (none_ : ∀ who count data, .above (.call (.inl (.ReceiveRead who count, data))) ∈ more → who ≠ nm) :
     receivedStream (entries ((subLog (tcpNameId nm) (toHostLog (project es))).map Tagged.ev)) = [] := by

@@ -14,6 +14,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip IpLayerHost IpLayerTop
 open TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopJoin (project)
+open TcpTop (Heard)
 open StackGlue.Poll
 
 set_option autoImplicit false

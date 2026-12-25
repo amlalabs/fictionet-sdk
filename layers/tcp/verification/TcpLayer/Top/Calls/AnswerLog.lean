@@ -32,37 +32,23 @@ private theorem advances_of_flight {nxt : UInt32} (positive : 0 < (nxt - iss).to
 /-- RFC 9293 3.10.7.3: "If SND.UNA > ISS (our SYN has been ACKed), change the connection state to ESTABLISHED". -/
 theorem answer_taken (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe) (recv : RecvOk net cfg a p x)
     (waits : phase a p = .synSent) (selected : (sndState a p).iss = some iss)
-    (enters : (discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup)) = false)
-    (room : 20 < pathLimit (cfg.pathVersion net.version) p)
-    (rst : x.seg.header.flags.rst = false) (ack : x.seg.header.flags.ack = true)
-    (syn : x.seg.header.flags.syn = true) (acks : x.seg.header.ack = iss + 1) (plain : x.seg.options = []) :
-    x.taken = true ∧ established a (p ++ [.received x]) = true ∧
-      (sndState a (p ++ [.received x])).iss = some iss ∧ (sndState a (p ++ [.received x])).una = iss + 1 := by
+    (opens : (peerSyn (p ++ [.received x])).isSome) (ack : x.seg.header.flags.ack = true)
+    (acks : x.seg.header.ack = iss + 1) :
+    x.taken = true ∧ (sndState a (p ++ [.received x])).iss = some iss ∧
+      (sndState a (p ++ [.received x])).una = iss + 1 := by
   obtain ⟨_, same, una, positive, upper⟩ := SendStream.synSentFlight_of_eventOk events waits
   cases selected.symm.trans same
-  obtain ⟨low, high⟩ := acceptable_of_flight positive upper
   have advances := advances_of_flight positive upper
   have none_ : peerSyn p = none := by
     unfold phase at waits; split at waits <;> [cases waits; (split at waits <;> [cases waits; simp_all])]
-  have stamps : x.seg.tsValues = [] := by simp [Segment.tsValues, plain]
-  have unsent : synSentUnsentEcho cfg p x = false := by
-    unfold synSentUnsentEcho
-    split <;> [rfl; (rw [stamps]; split <;> simp_all)]
-  have action := recv.action
-  have roomy : ∀ used, noSendRoom (pathLimit (cfg.pathVersion net.version) p) (tsUsedWith used x.seg) x.seg = false :=
-    fun used => noSendRoom_false _ _ _ (by simpa [tsUsedWith, stamps, synHdrSize] using room)
-  have processed : x.d.action = .process := by
-    rw [enters] at action
-    simpa [ActionOk, waits, unsent, ack, rst, syn, acks, selected, low, high, roomy] using action
+  obtain ⟨syn, processed⟩ : x.seg.isSyn = true ∧ x.d.action = .process := by
+    rw [peerSyn, rxs, List.filterMap_append, List.find?_append, ← rxs, ← peerSyn, none_] at opens
+    simpa [Event.rx?] using opens
   have verdict : x.d.verdict = .accept := by
     obtain ⟨-, -, -, verdict, -⟩ := recv
-    simpa [rxEffect, none_, processed, Segment.isSyn, syn, rst, missingTs, synced, waits] using verdict
-  refine ⟨by simp [Rx.taken, verdict, processed], ?_, ?_, ?_⟩
-  · rw [established, sndState_append, peerSyn_taken none_ (by simp [Segment.isSyn, syn]) processed]
-    simp [sndStep, processed, ack, selected, una, acks, advances]
-  all_goals
-    rw [sndState_append]
-    simp [sndStep, processed, ack, selected, una, acks, advances]
+    simpa [rxEffect, none_, processed, syn, missingTs, synced, waits] using verdict
+  refine ⟨by simp [Rx.taken, verdict, processed], ?_, ?_⟩ <;>
+    simp [sndState_append, sndStep, processed, ack, selected, una, acks, advances]
 
 /-- An event that brought no segment leaves the receive state as it was, when nothing is queued. -/
 private theorem received_still {e : Event} {n : UInt32} (quiet : e.rx? = none)
@@ -122,6 +108,22 @@ theorem AnswerIn.still (answer : AnswerIn p x) (quiet : rxs q = []) : AnswerIn (
   obtain ⟨⟨before, later, rfl, unheard, silent, none_⟩, taken, queued⟩ := answer
   exact ⟨⟨before, later ++ q, by simp, unheard, by rw [rxs, List.filterMap_append, ← rxs, ← rxs, silent, quiet]; rfl,
     none_⟩, taken, queued⟩
+
+/-- Without a timestamp from the peer there is no TS.Recent. -/
+theorem tsState_none (plain : ∀ r ∈ rxs p, r.d.tsVal = none) : tsState a p = none := by
+  induction p using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton p e ih =>
+    have before := ih fun r inside => plain r (by
+      rw [rxs, List.filterMap_append]; exact List.mem_append_left _ inside)
+    rw [tsState, withPrefix_snoc_inv, List.foldl_append, ← tsState, before]
+    cases e with
+    | received r =>
+      have none_ := plain r (by simp [rxs, Event.rx?])
+      show (rxEffect a none p r).2 = none
+      rw [rxEffect, tsInitFrom, none_]
+      split <;> split <;> first | rfl | exact ite_self _
+    | _ => rfl
 
 /-- **After the answer alone** RCV.NXT is the octet after the peer's SYN, and nothing is queued. -/
 theorem AnswerIn.receives (answer : AnswerIn p x) (a : Agreed) :
@@ -227,6 +229,21 @@ private theorem arrival_moves (taken : x.taken = true) (short : x.seg.segLen < 2
     simp only [done, Bool.not_true, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     exact Option.isSome_iff_ne_none.mpr fun none_ => by rw [none_] at done; cases done
 
+/-- A first segment that brought nothing left nothing queued. -/
+private theorem queued_of_nothing (unheard : rxs p = []) (queue : ReceiveQueueOk a p x) (taken : x.taken = true)
+    (nothing : receivePositions a p x = []) : x.d.queued = [] := by
+  rw [ReceiveQueueOk, (received_of_unheard unheard).1] at queue
+  simp only [receiveArrival, taken, nothing] at queue
+  exact List.eq_nil_iff_forall_not_mem.mpr fun y inside => by simpa using queue y inside
+
+/-- A first segment that is a SYN and nothing else brings nothing. -/
+theorem answerIn_of_syn (unheard : rxs p = []) (quiet : rxs q = []) (queue : ReceiveQueueOk a p x)
+    (taken : x.taken = true) (bare : x.seg.segLen = 1) : AnswerIn (p ++ .received x :: q) x := by
+  have first := (received_of_unheard (a := a) unheard).2
+  have nothing (b : Agreed) : receivePositions b p x = [] := by simp [receivePositions, bare, first]
+  refine ⟨⟨p, q, rfl, unheard, quiet, nothing⟩, taken, ?_⟩
+  exact queued_of_nothing unheard queue taken (nothing a)
+
 /-- A segment that opened the connection, was the only one, and left nothing to receive brought nothing. -/
 theorem answerIn_of_reads (unheard : rxs p = []) (quiet : rxs q = []) (queue : ReceiveQueueOk a p x)
     (short : x.seg.segLen < 2 ^ 31) (opened : established a (p ++ .received x :: q) = true)
@@ -268,9 +285,14 @@ theorem answerIn_of_reads (unheard : rxs p = []) (quiet : rxs q = []) (queue : R
       simp [done, some_] at fin
   refine ⟨⟨p, [], rfl, unheard, rfl, fun b => ?_⟩, taken, ?_⟩
   · simpa [receivePositions, first] using nothing
-  · rw [ReceiveQueueOk, none_] at queue
-    simp only [receiveArrival, taken, nothing] at queue
-    exact List.eq_nil_iff_forall_not_mem.mpr fun y inside => by simpa using queue y inside
+  · exact queued_of_nothing unheard queue taken nothing
+
+/-- After the first text without a FIN there is no FIN to take. -/
+theorem peerFinSeq_next {n : UInt32} (state : receiveState a p = some ⟨n, [], none, false⟩)
+    (none_ : y.seg.header.flags.fin = false) (quiet : rxs q = []) : peerFinSeq a (p ++ .received y :: q) = none := by
+  rw [List.append_cons, (reads_still quiet).2.2, peerFinSeq, receiveState_snoc_inv, state]
+  simp only [receiveStep, receiveArrival, none_, Bool.false_and, Bool.false_eq_true, ↓reduceIte, Option.getD_some]
+  split <;> simp
 
 /-- **The first text after the answer**: each octet that the connection accepted is the text's, at its place. -/
 theorem accepted_next {n : UInt32} (state : receiveState a p = some ⟨n, [], none, false⟩) (data : rcvdData a p = 0)

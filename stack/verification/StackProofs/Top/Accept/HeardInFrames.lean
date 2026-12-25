@@ -1,6 +1,6 @@
 import IpLayer.Top.Runs.HandsUp
 import LinkLayer.Top.Form.PacketOfFrame
-import StackProofs.Top.Accept.HeardOnRecord
+import TcpLayer.Top.Calls.HeardOnRecord
 import StackProofs.Top.Accept.ReadsStored
 import TcpLayer.Top.Join.ProjectCrossed
 import StackProofs.Top.Glue.PollNetTraceReached
@@ -14,6 +14,7 @@ up is what the next one was offered (`PublicCrossed`): TCP has it from IP, IP fr
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpTop (Heard FromPeer heard_le_took named_of_heard)
 
 set_option autoImplicit false
 

@@ -93,9 +93,13 @@ structure DialledRow (laws : TcpStorageLaws mem) (config : memory.Config) (key :
     (row : conn.Conn Bf Rn) (cs : Nat → List (Inc Msg)) (c : Inc Msg) (net : Network) : Prop where
   rows : RowsInv mem laws config key cookieKey deviceMtu s cs (project l)
   active : ActiveRowInc deviceMtu mem laws s cs (project l) nm.row row c
-  ran : c.proto = ranIn (toHostLog (project l)) (tcpNameId nm)
+  log : c.log = (subLog (tcpNameId nm) (toHostLog (project l))).map Tagged.ev
   over : network c.pair = some net
   events : ∀ pe ∈ withPrefix c.proto, EventOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) c.agreed pe
+
+theorem DialledRow.ran {cs : Nat → List (Inc Msg)} {c : Inc Msg} {net : Network}
+    (dialled : DialledRow laws config key cookieKey deviceMtu s l nm row cs c net) :
+    c.proto = ranIn (toHostLog (project l)) (tcpNameId nm) := by rw [Conn.proto, dialled.log]; rfl
 
 theorem dialledRow_of_open (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {pair : Option (Lookup.Pair Address)} {t : Nat} {here : Address} {port : UInt16} {remote : Lookup.Socket Address}
@@ -105,7 +109,8 @@ theorem dialledRow_of_open (rel : TcpRel mem laws config key cookieKey deviceMtu
     (acked : Acked (ranIn (toHostLog (project l)) (tcpNameId nm)))
     (slot : SlotSome mem s nm.row row) (same : row.generation = nm.generation)
     (open_ : row.incarnation.state ≠ .Closed) :
-    ∃ cs c net, DialledRow laws config key cookieKey deviceMtu s l nm row cs c net := by
+    ∃ cs c net, DialledRow laws config key cookieKey deviceMtu s l nm row cs c net ∧
+      c.pair = ⟨⟨here, port⟩, remote⟩ := by
   have openFirst := let ⟨_, _, base, _⟩ := rel; base.open_first (tcpNameId nm)
   obtain ⟨cs, z, own, rows, last, now_⟩ := dial_last rel opened
   have named := mem_names_of_conn_mem opened
@@ -113,9 +118,12 @@ theorem dialledRow_of_open (rel : TcpRel mem laws config key cookieKey deviceMtu
   have is : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [same]
   obtain rfl : c = z := Option.some.inj ((is ▸ active.2.2.1).symm.trans last)
   have going := active.2.2.2.not_ended
-  have log := sole_log own openFirst (rows.listen_start_clean _ named) (TcpLayerCookie.mem_subLog_of_conn_mem' opened)
-    last (fun quiet => quiet_log quiet.1 quiet.2 (now_.resolve_left (Bool.eq_false_iff.mp going))) acked
+  have inside := TcpLayerCookie.mem_subLog_of_conn_mem' opened
+  have loud := fun quiet : _ ∧ _ => quiet_log quiet.1 quiet.2 (now_.resolve_left (Bool.eq_false_iff.mp going))
+  have log := sole_log own openFirst (rows.listen_start_clean _ named) inside last loud acked
+  have pairIs := (log_of_active own openFirst (rows.listen_start_clean _ named) inside c
+    (List.mem_of_getLast? last)).resolve_right loud
   obtain ⟨net, over, -, trace⟩ := (own.1 _ named).2.2.2.2.2.2.2.2 c (List.mem_of_getLast? last)
-  exact ⟨cs, c, net, rows, active, by rw [Conn.proto, log]; rfl, over, trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2⟩
+  exact ⟨cs, c, net, ⟨rows, active, log, over, trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2⟩, pairIs⟩
 
 end TcpTop

@@ -5,15 +5,14 @@ import StackProofs.Top.Accept.RunFrames
 /-! # A dial heard no more than the frames that came since it
 
 `DialsHeard g r`: the segments and the ICMP errors on the record of a dial (`Heard`) are no more than the frames that
-the
-program read since the dial. The start has it (`DialsHeard.start`), and every call keeps it (`DialsHeard.step`): what
-TCP
-hears in a call came in frames that the call read (`heard_le_frames`), and a new dial has nothing on the record before
-its call (`dial_was_or_new`). -/
+the program read since the dial. The start has it (`DialsHeard.start`), and every call keeps it (`DialsHeard.step`):
+what TCP hears in a call came in frames that the call read (`heard_le_frames`), and a new dial has nothing on the
+record before its call (`dial_was_or_new`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopJoin (project)
+open TcpTop (Heard)
 
 set_option autoImplicit false
 

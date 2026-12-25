@@ -40,11 +40,16 @@ theorem close_row_waiter {row out : conn.Conn B E}
     (run : arrive.Conn.close_row iR iM eR eM row = ok out) : Keeps out row :=
   close_row_of run rfl rfl rfl
 
+private theorem activeResetStamps_same {stamps next : conn.Stamps} {present : Bool}
+    (run : activeResetStamps stamps = ok (next, present)) : stamps = next := by
+  cases stamps <;> exact (Prod.mk.inj (Library.ok_inj run)).1
+
 private theorem queue_active_reset_waiter {row out : conn.Conn B E}
     (run : user.Conn.queue_active_reset iR iM eR eM row = ok out) : Keeps out row := by
   rw [queue_active_reset_eq] at run
   simp only [lift, bind_ok] at run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, _⟩, same, run⟩ := Library.bind_ok_inv run
+  obtain rfl := activeResetStamps_same same
   simp only [uncurry_apply_pair] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   split at run

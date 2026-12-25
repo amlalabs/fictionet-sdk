@@ -29,6 +29,7 @@ structure ReadBare (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.
     (bytes : Slice U8) : Prop where
   unscaled : decoded.options.window_scale = none
   sackless : decoded.options.sack_len = 0#u8
+  stampless : sg.stamps = none
   source : seg.header.srcPort = UInt16.ofNat decoded.fields.source_port.val
   destination : seg.header.dstPort = UInt16.ofNat decoded.fields.destination_port.val
   seq : seg.header.seq = UInt32.ofNat sg.seq.val
@@ -47,7 +48,7 @@ theorem read_bare (dec : TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegme
     cases net <;> exact accept
   obtain rfl := (TcpProtoSpec.Wire.received_accept_iff_decode _ _ _ _ dec).mp accept
   rw [plain] at rep
-  obtain ⟨seq, ack, flags, -, -, text, -⟩ := TcpLayerArrive.seg_of_facts _ _ _ made
+  obtain ⟨seq, ack, flags, -, -, text, -, stamps⟩ := TcpLayerArrive.seg_of_facts _ _ _ made
   obtain ⟨same, -, -, -, -, data⟩ := decoded_parts dec
   rw [TcpProtoSpec.payload, show TcpProtoSpec.headerLen _ = 4 * 5 by rw [← five, same]; rfl,
     TcpSegmentRfc.tb, ← List.map_drop] at data
@@ -55,6 +56,7 @@ theorem read_bare (dec : TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegme
   replace five : decoded.fields.data_offset.val = 5 := five
   rw [five, Slice.len_val] at text
   exact ⟨Option.map_eq_none_iff.mp rep.ws, (TcpLayerTopDataTakePredictedDecode.rep_nil _ rep).2,
+    by rw [stamps, (TcpLayerTopDataTakePredictedDecode.rep_nil _ rep).1]; rfl,
     by rw [header], by rw [header], by rw [header, seq], by rw [header, ack], by rw [header, flags],
     by rw [header], text, data⟩
 
