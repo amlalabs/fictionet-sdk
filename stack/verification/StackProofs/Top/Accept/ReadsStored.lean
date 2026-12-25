@@ -114,6 +114,27 @@ theorem settings_read {state : p.State} {m : PublicModel p} {s : Settings} {st :
   have there := IpLayerTop.ipNativeRoutedRuns_settings runs
   exact ⟨by rw [anyIp, here.1, there.1], by rw [timeout, here.2.2.2, there.2.2.2]⟩
 
+/-- Every control run of the records has the native IP table's static addressing and routes. -/
+theorem ip_routing_read {state : p.State} {m : PublicModel p} {s : Settings} {st : IpLayerTop.IpEvolvedState}
+    (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) (run : ControlRun s.ip (ipStart s) m.ipLog st) :
+    st.addrs4 = liveAddrs4 state.ifaceState.stack.ip ∧
+      st.q.six.configured = IpLayerSend.configuredOf state.ifaceState.stack.ip.host.six ∧
+      st.gateway4 = liveGateway4 state.ifaceState.stack.ip ∧
+      st.routes4 = liveRoutes4 state.ifaceState.stack.ip ∧
+      st.routes6 = liveRoutes6 state.ifaceState.stack.ip := by
+  obtain ⟨c, _, _, _, _, st', actual⟩ := reached_ip reached
+  have recorded := controlRun_runs run
+  rw [ip] at recorded
+  obtain ⟨gateway, addrs, routes4, routes6, _, _, six⟩ :=
+    IpLayerTop.ipNativeRoutedRuns_det recorded actual.runsInit
+  have native := actual.inv.toRoutedInv
+  have gatewayRead : liveGateway4 state.ifaceState.stack.ip = st'.gateway4 :=
+    (congrArg (·.gateway4) native.cfgEq).trans (congrArg (·.gateway4) actual.cfgBase)
+  exact ⟨addrs.trans (actual.addrs4Eq.trans native.live.1.symm),
+    (congrArg (·.configured) six).trans actual.inv.six.configured, gateway.trans gatewayRead.symm,
+    routes4.trans (actual.routes4Eq.trans actual.inv.shadowRouted.routes4Take.symm),
+    routes6.trans (actual.routes6Eq.trans actual.inv.shadowRouted.routes6Take.symm)⟩
+
 /-- Records that hold have a run of Link's rules. -/
 theorem linkNow_of_holds {o : Offsets} {s : Settings} {r : Records} (holds : RecordsHold o s r) : LinkNow s r fun _ => True :=
   let ⟨q, runs⟩ := holds.crossed.lower.lower.allowed
