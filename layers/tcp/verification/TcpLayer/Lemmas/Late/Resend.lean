@@ -1,6 +1,6 @@
 import TcpLayer.Lemmas.Late.RowReading
 import TcpLayer.Lemmas.Late.RowWake
-import TcpLayer.Lemmas.LetGo.NoneLate
+import TcpLayer.Lemmas.LetGo.RowOfOpen
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Rfc.EcnHoldReleasedOk
 import TcpLayer.Top.Wake.PutOff
