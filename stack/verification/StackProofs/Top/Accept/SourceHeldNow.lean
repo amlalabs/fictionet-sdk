@@ -4,7 +4,7 @@ import StackProofs.Acceptance.Refused
 import StackProofs.Top.Accept.IpRecord
 import StackProofs.Top.Accept.ReadsStored
 import StackProofs.Top.Glue.PollAppliedHeld
-import UdpLayer.Top.Holds
+import UdpLayer.Top.HoldsNone
 
 /-! # The addresses the host may send from
 
@@ -35,8 +35,11 @@ theorem holdsSource_reads {R MB : Usize} {st : Stack R MB} {a : addresses.Addres
   obtain ⟨has, found, run⟩ := Library.bind_ok_inv run
   rw [Std.bind_ok] at run
   obtain ⟨any_, judged, run⟩ := Library.bind_ok_inv run
-  have only_ : any_ = true → st.ip.host.config.any_ip = true :=
-    UdpLayerTop.holds_none rfl rfl (by simp) (by simp) rfl judged
+  have only_ : any_ = true → st.ip.host.config.any_ip = true := by
+    refine fun yes => (Bool.eq_false_or_eq_true _).resolve_right fun off => ?_
+    exact Bool.noConfusion (yes.symm.trans (Library.ok_inj (judged.symm.trans (UdpLayerTop.holds_none
+      (lists := ⟨(Array.repeat 4#usize 0#u32).to_slice, (Array.repeat 4#usize 0#u128).to_slice, _⟩) ⟨rfl, rfl, rfl⟩
+      (by simp [Array.val_to_slice, Array.repeat_val]) (by simp [Array.val_to_slice, Array.repeat_val]) off a))))
   have has_ : IpHas st.ip a ↔ has = true := by
     cases a <;> simp only [lift, Std.bind_ok] at found <;> simp only [IpHas, found, ok.injEq]
   cases Library.ok_inj run

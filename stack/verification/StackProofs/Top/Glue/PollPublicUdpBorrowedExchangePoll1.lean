@@ -459,7 +459,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     apply thenOk2 (a := (true, false)) (b := (iface2, ⟨[pkt], none⟩, sAfterUdp)) hEgressUntil
     exact (show (if false = true then (do
         let (self2, device2, socket_set2) ←
-          iface.egress.InterfaceOf.resume_egress true false false bareIpLoopbackDevice borrowTcpSocketsMemory
+          iface.egress.InterfaceOf.resume_egress true bareIpLoopbackDevice borrowTcpSocketsMemory
             borrowUdpSockMem iface2 iface1.now ⟨[pkt], none⟩ sAfterUdp
         ok (true, self2, device2, socket_set2))
       else ok (true, iface2, ⟨[pkt], none⟩, sAfterUdp)) = _ from ite_eq_right (by decide))

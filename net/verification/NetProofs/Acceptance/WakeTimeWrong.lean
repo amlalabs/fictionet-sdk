@@ -199,8 +199,9 @@ theorem always_refuted : ¬ WakesMeet always := by
         simp only at this
         omega
     have later : n.iface.core.stack.last_now.val < n.iface.core.stack.link_due.val := lower.linkLater
-    obtain ⟨link, linkRun, linkVal⟩ := LinkLayerTop.wake_later StackEffect.Tx.linkMem lower.linkOwed up
-      (by omega) (by omega) (by simp [Aeneas.Std.U64.max, Aeneas.Std.U64.numBits])
+    obtain ⟨link, linkRun, linkVal⟩ := LinkLayerTop.wake_later StackEffect.Tx.linkMem
+      (t := n.iface.core.stack.last_now.val) lower.linkOwed up (by omega) (by omega)
+      (Nat.lt_of_le_of_lt reached.lower.maxTime (by rw [StackTime.max_instant_ms_eq]; scalar_tac))
     have reasm : n.iface.core.stack.last_now.val < n.iface.core.stack.ip.reasm.earliest.val := lower.reassemblyLater
     have want : n.iface.core.stack.last_now.val < n.iface.core.stack.ip.host.want_wake.val := lower.resolutionLater
     obtain ⟨ip, ipRun, ipVal⟩ := IpLayerTop.wake_later (StackEffect.Tx.ipMem _ _) lower.icmpEmpty
