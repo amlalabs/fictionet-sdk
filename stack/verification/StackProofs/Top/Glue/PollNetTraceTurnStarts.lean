@@ -85,7 +85,8 @@ private theorem SingleFrameSteps.no_turns {acquiring active : Bool} {ready : p.S
 
 /-! ## The egress loop -/
 
-private theorem along_kept (s : p.Iface) : EgressStepsKeep (fun next _ => apart next = apart s) isIp p.driver now p.tcp p.udp where
+private theorem along_kept (s : p.Iface) :
+    EgressStepsKeep (fun (next : p.Iface) _ => apart next = apart s) isIp p.driver now p.tcp p.udp where
   lower_step _ along := along
   tcp_step ran along := (tcp_step_keeps_apart ran).trans along
   udp_step ran along := (udp_step_keeps_apart ran).trans along
@@ -120,12 +121,12 @@ private theorem TurnSteps.along {due may changed : Bool} {start : p.State}
     refine .append (.when tcp fun _ made => made.along) (.when udp fun _ made => made.along.after ?_)
     split at ran
     · exact (along_kept _).tcpTurn ran rfl
-    · rw [(Prod.mk.inj (Library.ok_pair_inj ran).2).1]; exact rfl
+    · rw [(Prod.mk.inj (Library.ok_pair_inj ran).2).1]
   | udpFirst _ ran udp tcp =>
     refine .append (.when udp fun _ made => made.along) (.when tcp fun _ made => made.along.after ?_)
     split at ran
     · exact (along_kept _).udpTurn ran rfl
-    · rw [(Prod.mk.inj (Library.ok_pair_inj ran).2).1]; exact rfl
+    · rw [(Prod.mk.inj (Library.ok_pair_inj ran).2).1]
 
 private theorem RoundSteps.along {start : p.State} {before : Bool}
     (made : RoundSteps p isIp udpEmpty tcpIdle now start before steps) : TurnsAlong start.ifaceState steps := by
