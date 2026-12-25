@@ -88,7 +88,7 @@ private theorem offer_resting (law : RowsLawful rowOps) {host : Tcp TM B G C O} 
         have pair : (if now > host.clock then ok (now, now) else ok (host.clock, host.clock) : Result (U64 × U64)) =
             ok (clock, clock) := by
           dsimp only [clock]; split <;> rfl
-        obtain ⟨time, planned⟩ := TcpLayerTopTimersProgress.plan_row_nothing_spec mem (idle.sound.row index row read)
+        obtain ⟨time, -, planned⟩ := TcpLayerTopTimersProgress.plan_row_nothing_spec mem (idle.sound.row index row read)
           owes reset plan host.key host.built clock
         have again : ¬ (0#u8 : U8) = PLAN_AGAIN := by unfold PLAN_AGAIN; decide
         obtain ⟨countNext, readNext⟩ := law.2.1 host.rows index row back borrowed { row with owes := false, now := time }
