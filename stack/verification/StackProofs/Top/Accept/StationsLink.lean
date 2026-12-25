@@ -37,7 +37,7 @@ theorem link_toAll_iff {link : ArrayLink} {e4 : List Cidr4} (broadcasts : Broadc
 open Classical in
 /-- **The frame of a packet goes to the right station**, when its hop is the one the routes give at `made`: `made` is
 now, or for an ICMP message a time since the frame it answers came. No router is a group (`single`), which
-the stack takes now, #909. -/
+`set_routes` refuses. -/
 theorem rightStation_of_hop {g : Program} {step : Step} {frame : List U8} {link : ArrayLink}
     {told : List (Nat × List U8)} {e4 : List Cidr4} {hop : U32} {made : Int}
     (held : heldBy step.addressing false = netsOf e4) (valid : ∀ e ∈ e4, e.address.val / 2 ^ 24 < 224)

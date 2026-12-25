@@ -27,7 +27,7 @@ open StackGlue.Poll
 structure GivenHeld (cx : iface.context.Context) (g : Program) : Prop where
   addresses : cx.given_addrs.list = g.asked
   routes : cx.given_routes.list = g.routes
-  /-- `set_routes` takes no route whose router is an IPv4 group (#909). -/
+  /-- `set_routes` takes no route whose router is an IPv4 group. -/
   single : ∀ r ∈ g.routes, isV6 r.via_router = false → valueOf r.via_router / 2 ^ 28 ≠ 14
 
 variable {p : PublicProfile}
