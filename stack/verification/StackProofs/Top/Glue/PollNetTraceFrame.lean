@@ -62,7 +62,8 @@ theorem PublicReached.sameStack (reached : PublicReached p before model) {next :
     (mtu : next.cx.device_ip_mtu = before.ifaceState.cx.device_ip_mtu) :
     PublicReached p (before.withIface next) model where
   lower := by
-    obtain ⟨lower, ready, sources, anyIpCopied, medium, marked, deviceMtu, maxTime, timeRead, installed, owed⟩ := reached.lower
+    obtain ⟨lower, ready, sources, anyIpCopied, sizesCopied, medium, marked, deviceMtu, maxTime, timeRead,
+      installed, owed⟩ := reached.lower
     constructor
     all_goals first
       | simpa only [stack, now, mtu]

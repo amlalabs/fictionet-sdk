@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollTcpHostRan
 import StackProofs.Top.Glue.PollNetTraceTcpLeftOnly
+import StackProofs.Top.Glue.PollStackSizesCopied
 import StackProofs.Top.Glue.PollNetTraceModel
 import StackProofs.Top.Glue.PollNetTraceCrossing
 import StackProofs.Top.Glue.PollNetTraceUdpEndsKept
@@ -50,6 +51,8 @@ structure PublicLowerReached (p : PublicProfile) (s : p.Iface) (m : PublicModel 
   sources : StackUdpAddressValidity s.stack
   /-- The stack's own copy of `any_ip`. The one in the UDP layer is renewed by a sync. -/
   anyIpCopied : (addressListsOf s.stack.addresses).any_ip = s.stack.ip.host.config.any_ip
+  /-- The stack's own copy of the payload sizes. The one in the UDP layer is renewed by a sync. -/
+  sizesCopied : PayloadsAt m.base.mtu.val s.stack.sizes
   medium : s.stack.link.medium = m.base.medium
   /-- The interface's generation is never one a fresh socket set has. -/
   marked : StackConfigGenMarked s.stack.config_gen

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceLinkHeld
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceStartTcp
 import StackProofs.Top.Glue.PollNetTraceStartReceivePolicy
@@ -132,6 +133,12 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
             rw [← read] at copied
             rw [ipEq]
             exact copied
+          sizesCopied := by
+            have sizes : state.ifaceState.stack.sizes = start.fresh.stack.sizes := congrArg Stack.sizes fresh
+            rw [sizes]
+            exact iface_new_sizes start.ifaceNew
+              ((congrArg UScalar.val (IpNativeUnifiedRel.egressMtu ⟨_, _, _, _, _, _, ipAt⟩).device).trans base.ipMtu)
+              (base.link_mtu linkLive)
           medium := mediumEq
           marked := by
             have read := congrArg Stack.config_gen fresh

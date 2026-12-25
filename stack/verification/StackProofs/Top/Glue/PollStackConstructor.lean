@@ -29,7 +29,7 @@ private theorem runThen {α β : Type} {run : Result α} {a : α} {f : α → Re
     (first : run = ok a) (rest : f a = target) : (do let x ← run; f x) = target := by
   rw [first, Std.bind_ok, rest]
 
-private theorem initial_address_count :
+theorem initial_address_count :
     address_count 0#usize = ok 0#usize := by
   have maximum : fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT = ok 8#usize := by
     unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
@@ -40,7 +40,7 @@ private theorem initial_address_count :
   rw [maximum, Std.bind_ok]
   simp only [show (0#usize < 8#usize) = true by decide, ↓reduceIte]
 
-private theorem empty_prefix {α : Type} {n : Usize} (a : Array α n) :
+theorem empty_prefix {α : Type} {n : Usize} (a : Array α n) :
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeToUsizeSlice α)) a { «end» := 0#usize } =
       ok (initEmptySlice α) := by
@@ -54,7 +54,7 @@ private theorem empty_prefix {α : Type} {n : Usize} (a : Array α n) :
   rw [value.1]
   simp [initEmptySlice, List.slice]
 
-private theorem empty_addresses_valid :
+theorem empty_addresses_valid :
     fictionet_layer_ip.Ip.addrs_valid (ipMem R0 MB0)
       (initEmptySlice fictionet_layer_ip.Cidr4) (initEmptySlice fictionet_layer_ip.Cidr6) = ok true :=
   IpLayerTop.no_addresses_valid _ (by simp [initEmptySlice]) (by simp [initEmptySlice])

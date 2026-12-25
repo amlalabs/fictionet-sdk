@@ -109,6 +109,7 @@ theorem PublicReached.withStation (reached : PublicReached p before model)
       | exact old.timeRead
       | exact old.owed
       | exact old.anyIpCopied
+      | exact old.sizesCopied
   · exact publicLower_kept lower
 
 /-- A call that makes no call of IP and takes no device may show one event of the Link rule. -/

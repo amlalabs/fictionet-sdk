@@ -46,8 +46,8 @@ theorem public_acquiring_law (p : PublicProfile) : PublicAcquiringLaw p := by
     (at_.lower.lower.ip.calledInTime reached (ipNativeRouted_at_untimed rfl _)).stamped
     ⟨synced, (ipOwedOutputs_append _ _).trans (List.append_nil _), alone.units rfl⟩
   refine ⟨?_, ready, ⟨at_.lower.sources.1, at_.lower.sources.2, at_.lower.sources.3, at_.lower.sources.4⟩,
-    at_.lower.anyIpCopied.trans (by rw [fields]), at_.lower.medium, at_.lower.marked, at_.lower.deviceMtu, at_.lower.maxTime,
-    at_.lower.timeRead, at_.lower.installed.of_same routes, ⟨rfl⟩⟩
+    at_.lower.anyIpCopied.trans (by rw [fields]), at_.lower.sizesCopied, at_.lower.medium, at_.lower.marked,
+    at_.lower.deviceMtu, at_.lower.maxTime, at_.lower.timeRead, at_.lower.installed.of_same routes, ⟨rfl⟩⟩
   simp only [PublicModel.lowerWent, List.append_nil]
   rcases at_.lower.lower with staged | aligned
   · exact .inl ⟨staged.link, staged.targetTime, reached, by change ip.host.now.val ≤ _; rw [clock]; exact staged.clock⟩

@@ -95,7 +95,7 @@ private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicM
     (synced : PublicSynced p ⟨{ before.ifaceState with stack }, dev, set⟩ m) :
     PublicStepFrame before ⟨{ before.ifaceState with stack }, dev, set⟩ m := by
   obtain ⟨ready, clock⟩ := deliver_frame_keeps_ready (socketUpper p.tcp p.udp) run at_.lower.ready
-  obtain ⟨sources, addresses⟩ := deliver_frame_keeps_udp_source_fields (socketUpper p.tcp p.udp) run
+  obtain ⟨sources, addresses, sizes⟩ := deliver_frame_keeps_udp_source_fields (socketUpper p.tcp p.udp) run
   have table := udpDeliverFrame_aged p.storage.udpLayer p.storage.udpEntries run
   exact {
     ready
@@ -104,6 +104,7 @@ private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicM
       change (addressListsOf stack.addresses).any_ip = stack.ip.host.config.any_ip
       rw [addresses, (deliver_frame_keeps_installed_routes (socketUpper p.tcp p.udp) run).anyIp]
       exact at_.lower.anyIpCopied
+    sizesCopied := by change PayloadsAt _ stack.sizes; rw [sizes]; exact at_.lower.sizesCopied
     medium := (deliver_frame_keeps_fields (socketUpper p.tcp p.udp) run).2.2
     marked := by
       change StackConfigGenMarked stack.config_gen

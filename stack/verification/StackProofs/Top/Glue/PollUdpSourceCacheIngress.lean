@@ -12,21 +12,29 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
+/-- The stack's copy of what UDP reads of IP is untouched: its sources, addresses and payload sizes. -/
+abbrev UdpSourceCacheEq (before out : Stack R MB) : Prop :=
+  out.sources = before.sources ∧ out.addresses = before.addresses ∧ out.sizes = before.sizes
+
+theorem UdpSourceCacheEq.trans {before mid out : Stack R MB}
+    (next : UdpSourceCacheEq mid out) (prior : UdpSourceCacheEq before mid) : UdpSourceCacheEq before out :=
+  ⟨next.1.trans prior.1, next.2.1.trans prior.2.1, next.2.2.trans prior.2.2⟩
+
 theorem sync_link_due_keeps_udp_source_fields
     {before out : Stack R MB} (returned : Stack.sync_link_due before = ok out) :
-    out.sources = before.sources ∧ out.addresses = before.addresses := by
+    UdpSourceCacheEq before out := by
   rw [StackEffect.sync_link_due_eq] at returned
-  split at returned <;> cases Library.ok_inj returned <;> exact ⟨rfl, rfl⟩
+  split at returned <;> cases Library.ok_inj returned <;> exact ⟨rfl, rfl, rfl⟩
 
 private theorem ip_refused_keeps_udp_source_fields {S : Type} (upper : Upper S)
     {before out : Stack R MB} {ss ss' : S} {now : U64} {why : fictionet_interface_packets.Taken}
     (returned : Stack.ip_refused upper before ss now why = ok (out, ss')) :
-    out.sources = before.sources ∧ out.addresses = before.addresses := by
+    UdpSourceCacheEq before out := by
   unfold Stack.ip_refused at returned
   obtain ⟨_, _, rest⟩ := Library.bind_ok_inv returned
   obtain ⟨_, _, done⟩ := Library.bind_ok_inv rest
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj done
-  exact ⟨rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl⟩
 
 private theorem finish_ip_packet_keeps_udp_source_fields {S : Type} (upper : Upper S)
     {before out : Stack R MB} {link : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
@@ -38,58 +46,56 @@ private theorem finish_ip_packet_keeps_udp_source_fields {S : Type} (upper : Upp
           Stack.ip_refused upper { before with link := link, ip := ip } ss before.last_now why
       let synchronized ← Stack.sync_link_due stack
       ok (synchronized, sockets)) = ok (out, ss')) :
-    out.sources = before.sources ∧ out.addresses = before.addresses := by
+    UdpSourceCacheEq before out := by
   obtain ⟨⟨handled, _⟩, finish, rest⟩ := Library.bind_ok_inv returned
   obtain ⟨synced, refresh, rest⟩ := Library.bind_ok_inv rest
   obtain ⟨rfl, _⟩ := Library.ok_pair_inj rest
-  obtain ⟨primary, addresses⟩ := sync_link_due_keeps_udp_source_fields refresh
+  have kept := sync_link_due_keeps_udp_source_fields refresh
   cases refused with
   | none =>
     obtain ⟨rfl, _⟩ := Library.ok_pair_inj finish
-    exact ⟨primary, addresses⟩
+    exact kept
   | some why =>
-    obtain ⟨p, a⟩ := ip_refused_keeps_udp_source_fields upper finish
-    exact ⟨primary.trans p, addresses.trans a⟩
+    exact kept.trans (ip_refused_keeps_udp_source_fields upper finish)
 
 /-- Native Link delivery retains the cached UDP sources and addresses. -/
 theorem deliver_frame_keeps_udp_source_fields {S : Type} (upper : Upper S)
     {before out : Stack R MB} {ss ss' : S} {frame : Slice U8}
     (returned : Stack.deliver_frame upper before ss frame = ok (out, ss')) :
-    out.sources = before.sources ∧ out.addresses = before.addresses := by
+    UdpSourceCacheEq before out := by
   unfold Stack.deliver_frame at returned
   obtain ⟨⟨arrival, _⟩, _, rest⟩ := Library.bind_ok_inv returned
   obtain ⟨⟨handled, _⟩, finish, rest⟩ := Library.bind_ok_inv rest
   obtain ⟨synced, refresh, rest⟩ := Library.bind_ok_inv rest
   obtain ⟨rfl, _⟩ := Library.ok_pair_inj rest
-  obtain ⟨primary, addresses⟩ := sync_link_due_keeps_udp_source_fields refresh
+  have kept := sync_link_due_keeps_udp_source_fields refresh
   cases arrival with
   | Done =>
     unfold Stack.link_took at finish
     obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish
     obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish
     obtain ⟨rfl, _⟩ := Library.ok_pair_inj finish
-    exact ⟨primary, addresses⟩
+    exact kept
   | Held =>
     obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish
     obtain ⟨rfl, _⟩ := Library.ok_pair_inj finish
-    exact ⟨primary, addresses⟩
+    exact kept
   | Refused why =>
     obtain ⟨rfl, _⟩ := Library.ok_pair_inj finish
-    exact ⟨primary, addresses⟩
+    exact kept
   | Up packet =>
     obtain ⟨⟨refused, _, _⟩, _, finish⟩ := Library.bind_ok_inv finish
     cases refused with
     | none =>
       obtain ⟨rfl, _⟩ := Library.ok_pair_inj finish
-      exact ⟨primary, addresses⟩
+      exact kept
     | some why =>
-      obtain ⟨p, a⟩ := ip_refused_keeps_udp_source_fields upper finish
-      exact ⟨primary.trans p, addresses.trans a⟩
+      exact kept.trans (ip_refused_keeps_udp_source_fields upper finish)
 
 theorem deliver_frame_eth_keeps_udp_source_fields {S : Type} (upper : Upper S)
     {before out : Stack R MB} {ss ss' : S} {frame : Slice U8}
     (returned : Stack.deliver_frame_eth upper before ss frame = ok (out, ss')) :
-    out.sources = before.sources ∧ out.addresses = before.addresses := by
+    UdpSourceCacheEq before out := by
   unfold Stack.deliver_frame_eth at returned
   dsimp only at returned
   split at returned
@@ -110,7 +116,7 @@ theorem deliver_frame_eth_keeps_udp_source_fields {S : Type} (upper : Upper S)
 theorem deliver_frame_ip_keeps_udp_source_fields {S : Type} (upper : Upper S)
     {before out : Stack R MB} {ss ss' : S} {frame : Slice U8}
     (returned : Stack.deliver_frame_ip upper before ss frame = ok (out, ss')) :
-    out.sources = before.sources ∧ out.addresses = before.addresses := by
+    UdpSourceCacheEq before out := by
   unfold Stack.deliver_frame_ip at returned
   obtain ⟨empty, _, returned⟩ := Library.bind_ok_inv returned
   cases empty with
@@ -130,7 +136,7 @@ private theorem deliverForBranch_keeps_udp_source_fields (isIp acquiring : Bool)
     {before out : Stack R MB}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {frame : Slice U8}
     (returned : deliverForBranch isIp acquiring tcp udp before ss frame = ok (out, ss')) :
-    out.sources = before.sources ∧ out.addresses = before.addresses := by
+    UdpSourceCacheEq before out := by
   unfold deliverForBranch at returned
   cases acquiring with
   | true => exact deliver_frame_keeps_udp_source_fields (socketUpper tcp udp) returned
@@ -148,19 +154,17 @@ theorem receive_frames_keeps_udp_source_fields (isIp acquiring : Bool)
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {received : Bool}
     (returned : iface.ingress.InterfaceOf.receive_frames isIp acquiring driver tcp udp before
       now dev ss = ok (received, out, dev', ss')) :
-    out.stack.sources = before.stack.sources ∧ out.stack.addresses = before.stack.addresses := by
+    UdpSourceCacheEq before.stack out.stack := by
   have run := (receive_frames_loop_iff isIp acquiring driver tcp udp now before dev ss false
     (received, out, dev', ss')).1 returned
   have keeps : ∀ {start : iface.InterfaceOf R MB} {device sockets seen result},
       ReceiveLoopRun isIp acquiring driver tcp udp now start device sockets seen result →
-      result.2.1.stack.sources = start.stack.sources ∧
-        result.2.1.stack.addresses = start.stack.addresses := by
+      UdpSourceCacheEq start.stack result.2.1.stack := by
     intro start device sockets seen result steps
     induction steps with
-    | stop => exact ⟨rfl, rfl⟩
+    | stop => exact ⟨rfl, rfl, rfl⟩
     | step _ delivered _ _ ih =>
-      have one := deliverForBranch_keeps_udp_source_fields isIp acquiring tcp udp delivered
-      exact ⟨ih.1.trans one.1, ih.2.trans one.2⟩
+      exact ih.trans (deliverForBranch_keeps_udp_source_fields isIp acquiring tcp udp delivered)
   exact keeps run
 
 /-- Dispatching pending Link notices updates IP state before the generation
@@ -168,7 +172,7 @@ check, while retaining the existing cached UDP fields. -/
 theorem drain_link_up_keeps_udp_source_fields {S : Type} (upper : Upper S)
     {before out : Stack R MB} {ss ss' : S}
     (returned : Stack.drain_link_up upper before ss = ok (out, ss')) :
-    out.sources = before.sources ∧ out.addresses = before.addresses := by
+    UdpSourceCacheEq before out := by
   unfold Stack.drain_link_up at returned
   obtain ⟨⟨_, _, _⟩, _, rest⟩ := Library.bind_ok_inv returned
   obtain ⟨synced, refresh, rest⟩ := Library.bind_ok_inv rest
@@ -224,7 +228,7 @@ theorem poll_maintenance_now_preserves_udp_cache
   have facts : cache lower ∧
       (lower = before ∨ ∃ drained, Stack.drain_link_up (socketUpper tcp udp) before ss = ok (lower, drained)) := by
     split at drain
-    · obtain ⟨primary, addresses⟩ := drain_link_up_keeps_udp_source_fields (socketUpper tcp udp) drain
+    · obtain ⟨primary, addresses, _⟩ := drain_link_up_keeps_udp_source_fields (socketUpper tcp udp) drain
       exact ⟨keeps valid primary addresses, .inr ⟨afterLink, drain⟩⟩
     · obtain ⟨rfl, _⟩ := Library.ok_pair_inj drain
       exact ⟨valid, .inl rfl⟩
@@ -360,7 +364,7 @@ theorem poll_before_egress_preserves_udp_cache
     obtain ⟨⟨_, _, _⟩, pull, rest⟩ := Library.bind_ok_inv rest
     cases Library.ok_inj rest
     have pulled0 := pullValid atCache pull0
-    obtain ⟨primary, addresses⟩ := receive_frames_keeps_udp_source_fields isIp false driver tcp udp receive
+    obtain ⟨primary, addresses, _⟩ := receive_frames_keeps_udp_source_fields isIp false driver tcp udp receive
     exact pullValid (keeps pulled0 primary addresses) pull
   unfold pollBeforeEgress at returned
   obtain ⟨isIp, _, returned⟩ := Library.bind_ok_inv returned
@@ -391,7 +395,7 @@ theorem poll_before_egress_preserves_udp_cache
       obtain ⟨_, enable, returned⟩ := Library.bind_ok_inv returned
       have enabled := set_acquiring4_preserves_udp_cache keeps pulled enable
       obtain ⟨⟨_, _, _, _⟩, receive, returned⟩ := Library.bind_ok_inv returned
-      obtain ⟨primary, addresses⟩ := receive_frames_keeps_udp_source_fields false true driver tcp udp receive
+      obtain ⟨primary, addresses, _⟩ := receive_frames_keeps_udp_source_fields false true driver tcp udp receive
       obtain ⟨_, disable, returned⟩ := Library.bind_ok_inv returned
       have disabled := set_acquiring4_preserves_udp_cache keeps (keeps enabled primary addresses) disable
       obtain ⟨⟨_, _, _⟩, afterReceive, returned⟩ := Library.bind_ok_inv returned

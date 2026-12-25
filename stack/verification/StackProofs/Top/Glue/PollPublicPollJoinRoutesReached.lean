@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureStack
 import StackProofs.Top.Glue.PollNativeIpAdmissionBook
 import StackProofs.Top.Glue.PollNetTraceSettings
 import StackProofs.Top.Glue.PollUdpAnyIpCopied
+import StackProofs.Top.Glue.PollNetTraceLinkHeld
 
 /-! # What one native configuration adds to the model of a reached state
 
@@ -76,6 +77,8 @@ theorem PublicLowerReached.configured {before next : p.Iface} {m : PublicModel p
       lower, marked := stack_configure_preserves_config_gen_marked at_.marked ran.native, ready := fields.ready
       sources := sources
       anyIpCopied := stack_configure_any_ip at_.anyIpCopied ran.native
+      sizesCopied := stack_configure_sizes at_.sizesCopied ran.native
+        (m.base.device_mtus lower).1 (m.base.device_mtus lower).2
       medium := fields.lower.1.trans at_.medium
       deviceMtu := fields.deviceMtu.trans at_.deviceMtu
       maxTime := by rw [fields.clock]; exact at_.maxTime

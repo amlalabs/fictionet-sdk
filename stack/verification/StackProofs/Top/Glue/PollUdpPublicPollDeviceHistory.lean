@@ -163,7 +163,7 @@ theorem PublicPollEgressAt.lower_step
     · exact coldWildcardStaged_lower_step_device_transmit staged ready ran
     · exact coldWildcardMany_lower_step_device_transmit aligned ready ran
   obtain ⟨le', lhe', ie', ihe', _, ops, _, reached, device, _⟩ := extract
-  obtain ⟨sourceFields, addressFields⟩ := lower_step_keeps_udp_source_fields ran
+  obtain ⟨sourceFields, addressFields, _⟩ := lower_step_keeps_udp_source_fields ran
   refine ⟨lhe', ops, ⟨⟨target, le ++ le', ie ++ ie', ihe ++ ihe', Or.inr ?_⟩,
     reached.ready, valid.of_cache_eq sourceFields addressFields, socketHistory⟩, device⟩
   simpa only [List.append_assoc] using reached.lower
@@ -202,7 +202,7 @@ theorem PublicPollEgressAt.lower_drain_aligned
     · exact coldWildcardStaged_lower_drain_device_transmit staged ready run
     · exact coldWildcardMany_lower_drain_device_transmit aligned ready run
   obtain ⟨le', lhe', ie', ihe', _, ops, _, reached, _, fresh, device, _⟩ := extract
-  obtain ⟨sourceFields, addressFields⟩ := lower_drain_keeps_udp_source_fields run
+  obtain ⟨sourceFields, addressFields, _⟩ := lower_drain_keeps_udp_source_fields run
   have aligned : ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor stack
       (ll ++ (le ++ le')) (linkHistory ++ lhe') (il ++ (ie ++ ie')) (ih ++ (ihe ++ ihe')) := by
     simpa only [List.append_assoc] using reached.lower

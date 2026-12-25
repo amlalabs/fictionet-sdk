@@ -321,7 +321,7 @@ theorem admitted_staged_outer_drain_link_up
         have ceiling := OuterChainInvAtIpCeiling.of_outer_of_cap targetLive ipClock cap
         rw [same] at ceiling
         exact (drain_link_up_keeps_ceiling (s := shifted) cap ceiling nativeAtTarget).to_outer
-  obtain ⟨sources, addresses⟩ := drain_link_up_keeps_udp_source_fields (socketUpper tcp udp) ran
+  obtain ⟨sources, addresses, _⟩ := drain_link_up_keeps_udp_source_fields (socketUpper tcp udp) ran
   have nextReady : AdmittedNativePollReady udp { s with stack := next } after :=
     ⟨PrefixUdp.drain_link_ready udpRows ready.socketsReady ran,
       (drain_link_up_keeps_ready (socketUpper tcp udp) ran ready.lowerReady).1,

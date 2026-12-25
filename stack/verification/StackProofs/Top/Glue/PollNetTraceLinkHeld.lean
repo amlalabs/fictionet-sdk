@@ -28,6 +28,29 @@ theorem PublicBase.link_log_at {p : PublicProfile} (base : PublicBase p)
     rw [LinkStagedClockLaws.cast_stage] at stage
     exact (configuredLinkStage_behind stage already).2
 
+/-- The MTU Link holds for the device is the one the interface was made with. -/
+theorem PublicBase.link_mtu {p : PublicProfile} (base : PublicBase p) {link : StackDriven.LinkState}
+    {log : List LinkConfigEv} {events : List PollLinkEv} (held : base.link.Rel₁ link log events) :
+    link.device_mtu.val = base.mtu.val := by
+  refine Eq.trans ?_ base.linkMtu
+  rw [base.linkRel] at held
+  generalize base.medium = medium at held
+  unfold configuredLinkLogRelForMedium at held
+  split at held
+  · exact held.1.device_mtu
+  · split at held <;> exact held.1.device_mtu
+
+/-- IP and Link hold the MTU of the interface, whether or not Link's clock is behind. -/
+theorem PublicBase.device_mtus {p : PublicProfile} (base : PublicBase p) {stack : Stack p.R p.MB} {target : U64}
+    {linkLog : List LinkConfigEv} {linkEvents : List PollLinkEv} {ipLog : List IpNativeRoutedEv} {ipEvents : List IpEv}
+    (lower : ColdWildcardLowerAt base.link base.linkClock base.ipCfg [] [] [] publicInitialSix base.ipStart
+      stack target linkLog linkEvents ipLog ipEvents) :
+    stack.ip.host.config.mtu.val = base.mtu.val ∧ stack.link.device_mtu.val = base.mtu.val := by
+  have ip := (congrArg UScalar.val lower.ip.egressMtu.device).trans base.ipMtu
+  rcases lower with staged | aligned
+  · exact ⟨ip, base.link_mtu (link := { stack.link with now := target }) (base.linkRel ▸ base.link_log_at staged.link)⟩
+  · exact ⟨ip, base.link_mtu aligned.link⟩
+
 theorem PublicReached.link_log_held {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) :
     ∃ now, now.val ≤ state.ifaceState.stack.last_now.val ∧
@@ -39,18 +62,11 @@ theorem PublicReached.link_log_held {p : PublicProfile} {state : p.State} {m : P
   rw [(callNow_eq_of_le_max_instant_ms reached.lower.maxTime).2] at early
   exact ⟨target, early, m.base.link_log_at staged.link⟩
 
-/-- The MTU Link holds for the device is the one the interface was made with. -/
 theorem PublicReached.link_device_mtu {p : PublicProfile} {state : p.State} {m : PublicModel p}
-    (reached : PublicReached p state m) : state.ifaceState.stack.link.device_mtu = m.base.mtu := by
-  obtain ⟨_, -, held⟩ := reached.link_log_held
-  refine UScalar.eq_of_val_eq (Eq.trans ?_ m.base.linkMtu)
-  generalize m.base.medium = medium at held
-  unfold configuredLinkLogRelForMedium at held
-  split at held
-  · exact held.1.device_mtu
-  · split at held <;> exact held.1.device_mtu
+    (reached : PublicReached p state m) : state.ifaceState.stack.link.device_mtu = m.base.mtu :=
+  UScalar.eq_of_val_eq (m.base.device_mtus reached.lower.lower).2
 
 #print axioms PublicReached.link_log_held
-#print axioms PublicReached.link_device_mtu
+#print axioms PublicBase.device_mtus
 
 end StackGlue.Poll
