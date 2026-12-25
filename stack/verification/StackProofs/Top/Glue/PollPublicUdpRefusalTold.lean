@@ -63,8 +63,10 @@ theorem poll_ingress_single_told {answer : iface.PollIngressSingleResult}
       before.sockets = ok (answer, after.toTuple)) : after.sockets.udp.udp.send_error = none := by
   obtain ⟨_, _, _, _, _, ready, _, calls⟩ := ingress_single_run_iff.mp run
   cases calls.receive with
-  | empty =>
+  | empty _ _ finish _ =>
     have entered := calls.entry
+    unfold sockets.upper.SocketSet.finish_poll at finish
+    rw [udpFinishEgress_same finish]
     change ready.sockets.udp.udp.send_error = none
     generalize ready.ifaceState = s at entered
     generalize ready.sockets = ss at entered ⊢

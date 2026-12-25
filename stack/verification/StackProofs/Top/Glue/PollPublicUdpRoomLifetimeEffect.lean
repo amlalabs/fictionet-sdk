@@ -181,7 +181,7 @@ theorem udpSendRoom_effect {before last : UdpSocks} {handle : sockets.UdpHandle}
   | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept =>
     exact .steady (.of_rows set count (by rw [kept.frame]) kept.rows.aged sizes) fun _ h => h.elim
   | room selected _ _ _ _ _ rows entries =>
-    refine .gave selected ⟨entries, rows.other⟩ ?_ (fun _ _ h => h) ⟨octets, rfl, rfl, _, rfl⟩
+    refine .gave selected ⟨entries, rows.other⟩ ?_ (fun _ h => h) ⟨octets, rfl, rfl, _, rfl⟩
     exact UdpSlotWritten.occupied ⟨entries, rows.other⟩ table set count rows.count
       (selected.named table minted) rfl rfl rfl
 
@@ -191,10 +191,10 @@ theorem udpSendWritten_effect {before last : UdpSocks} {handle : sockets.UdpHand
     (seen : UdpSendWrittenCall udp before st handle answer last) (set : last.set = before.set)
     (count : last.count = before.count) {capacity : Usize} (table : UdpSocketOccupiedTable udp before capacity)
     (minted : handle.tag ≠ 0#u64) :
-    UdpCallEffect udp before last capacity (fun h _ => handle = h) (fun _ => ∃ _ : Slice U8, False) := by
+    UdpCallEffect udp before last capacity (fun h => handle = h) (fun _ => ∃ _ : Slice U8, False) := by
   have none_ : ∀ entry, (udpEntryReserved entry sockets.udp.Pending.NONE).pending.len = core.num.Usize.MAX := by
     intro entry; simp only [udpEntryReserved, sockets.udp.Pending.NONE]
-  have mine : ∀ h (_ : sockets.udp.Pending), handle = h → h = handle := fun _ _ h => h.symm
+  have mine : ∀ h, handle = h → h = handle := fun _ h => h.symm
   cases seen with
   | invalidHandle refused =>
     refine .steady (.refl _) fun h same_ _ _ _ _ live => ?_
