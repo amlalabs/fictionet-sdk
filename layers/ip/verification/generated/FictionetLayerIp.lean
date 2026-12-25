@@ -286,6 +286,7 @@ public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_UNKNOWN
 public import FictionetLayerIp.Groups.reasm_FREE
 public import FictionetLayerIp.Groups.reasm_Slot_Insts_CoreCloneClone_clone
+public import FictionetLayerIp.Groups.reasm_init_slots_loop
 public import FictionetLayerIp.Groups.reasm_HEAD
 public import FictionetLayerIp.Groups.reasm_Reassembly_new_loop
 public import FictionetLayerIp.Groups.memory_Arenas
@@ -397,8 +398,12 @@ public import FictionetLayerIp.Groups.reasm_Reassembly_abandon
 public import FictionetLayerIp.Groups.reasm_Placed
 public import FictionetLayerIp.Groups.v6_fragment_of
 public import FictionetLayerIp.Groups.v6_REASSEMBLY_MS
+public import FictionetLayerIp.Groups.reasm_put_last_in_loop
+public import FictionetLayerIp.Groups.reasm_Reassembly_put_last
 public import FictionetLayerIp.Groups.reasm_Reassembly_first_free_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_open
+public import FictionetLayerIp.Groups.reasm_Reassembly_oldest_loop
+public import FictionetLayerIp.Groups.reasm_Reassembly_open_oldest
 public import FictionetLayerIp.Groups.v4_slot_for
 public import FictionetLayerIp.Groups.reasm_shift_loop
 public import FictionetLayerIp.Groups.reasm_any_marked_tail_loop

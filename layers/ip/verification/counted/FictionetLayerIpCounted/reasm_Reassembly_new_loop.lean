@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.reasm_Reassembly_new_loop
 import all FictionetLayerIp.Groups.reasm_Reassembly_new_loop
 public import FictionetLayerIpCounted.reasm_HEAD
+public import FictionetLayerIpCounted.reasm_init_slots_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -67,7 +68,7 @@ def reasm.Reassembly.new
   _root_.Counted.tick.{0}
   let (s, as_mut_back) ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut slots)
-  let s1 ← _root_.Counted.fill reasm.Slot.Insts.CoreCloneClone s reasm.FREE
+  let s1 ← reasm.init_slots s layout.slots
   let slots1 := as_mut_back s1
   let t ←
     reasm.Reassembly.new_loop memoryMemoryInst layout.slots layout.data_max
@@ -158,6 +159,7 @@ theorem reasm.Reassembly.new.up
   Clause0_PathMtu6) (octets : Clause0_Reassembly) (slots : Clause0_Slots)
   (layout : memory.Layout)  :
     Up (fictionet_layer_ip.reasm.Reassembly.new memoryMemoryInst octets slots layout) (reasm.Reassembly.new memoryMemoryInst octets slots layout) := by
+  have := @fictionet_layer_ip.Counted.reasm.init_slots.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.new_loop.up
   unfold fictionet_layer_ip.reasm.Reassembly.new reasm.Reassembly.new
   count_walk
@@ -173,6 +175,7 @@ theorem reasm.Reassembly.new.down
   Clause0_PathMtu6) (octets : Clause0_Reassembly) (slots : Clause0_Slots)
   (layout : memory.Layout)  :
     Down (fictionet_layer_ip.reasm.Reassembly.new memoryMemoryInst octets slots layout) (reasm.Reassembly.new memoryMemoryInst octets slots layout) := by
+  have := @fictionet_layer_ip.Counted.reasm.init_slots.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.new_loop.down
   unfold fictionet_layer_ip.reasm.Reassembly.new reasm.Reassembly.new
   count_walk

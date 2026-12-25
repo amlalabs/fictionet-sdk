@@ -4,8 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.memory_Layout
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.reasm_FREE
-public import FictionetLayerIp.Groups.reasm_Slot_Insts_CoreCloneClone_clone
+public import FictionetLayerIp.Groups.reasm_init_slots_loop
 public import FictionetLayerIp.Groups.reasm_HEAD
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -84,7 +83,7 @@ def reasm.Reassembly.new
   := do
   let (s, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut slots
-  let s1 ← core.slice.Slice.fill reasm.Slot.Insts.CoreCloneClone s reasm.FREE
+  let s1 ← reasm.init_slots s layout.slots
   let slots1 := as_mut_back s1
   let t ←
     reasm.Reassembly.new_loop memoryMemoryInst layout.slots layout.data_max

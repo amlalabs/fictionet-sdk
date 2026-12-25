@@ -43,6 +43,7 @@ def reasm.FREE : reasm.Slot :=
       },
     deadline := core.num.U64.MAX,
     first := 0#u64,
+    turn := 0#usize,
     timeout_ms := 0#u64,
     head := 0#usize,
     zero := 0#usize,

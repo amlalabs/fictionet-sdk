@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.reasm_Reassembly_open
 import all FictionetLayerIp.Groups.reasm_Reassembly_open
 public import FictionetLayerIpCounted.reasm_Reassembly_first_free_loop
+public import FictionetLayerIpCounted.reasm_Reassembly_put_last
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,58 +44,63 @@ def reasm.Reassembly.open
     if «at» = self.count
     then _root_.Counted.C.pure (self.count, self)
     else
+      let self1 ← reasm.Reassembly.put_last memoryMemoryInst self «at»
       let (s, as_mut_back) ←
         _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
-          self.slots)
-      let (_, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s «at»)
+          self1.slots)
+      let (slot, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s «at»)
       let a := Array.repeat countedLength8 0#u8
       let wake ←
         if deadline = core.num.U64.MAX
         then core.num.U64.MAX - 1#u64
         else _root_.Counted.C.pure deadline
-      if wake < self.earliest
+      if wake < self1.earliest
       then
         let s1 :=
           index_mut_back
             {
-              phase := reasm.Phase.Gathering,
-              key,
-              deadline,
-              first := now,
-              timeout_ms,
-              head := 0#usize,
-              zero := 0#usize,
-              total := reasm.UNKNOWN,
-              reach := 0#usize,
-              ecn := 0#u8,
-              cast := fictionet_interface_packets.LinkCast.Unicast,
-              next := 0#u8,
-              field := 0#usize,
-              zero_quote := a
+              slot
+                with
+                phase := reasm.Phase.Gathering,
+                key,
+                deadline,
+                first := now,
+                timeout_ms,
+                head := 0#usize,
+                zero := 0#usize,
+                total := reasm.UNKNOWN,
+                reach := 0#usize,
+                ecn := 0#u8,
+                cast := fictionet_interface_packets.LinkCast.Unicast,
+                next := 0#u8,
+                field := 0#usize,
+                zero_quote := a
             }
         let t := as_mut_back s1
-        _root_.Counted.C.pure («at», { self with slots := t, earliest := wake })
+        _root_.Counted.C.pure («at», { self1 with slots := t, earliest := wake })
       else
         let s1 :=
           index_mut_back
             {
-              phase := reasm.Phase.Gathering,
-              key,
-              deadline,
-              first := now,
-              timeout_ms,
-              head := 0#usize,
-              zero := 0#usize,
-              total := reasm.UNKNOWN,
-              reach := 0#usize,
-              ecn := 0#u8,
-              cast := fictionet_interface_packets.LinkCast.Unicast,
-              next := 0#u8,
-              field := 0#usize,
-              zero_quote := a
+              slot
+                with
+                phase := reasm.Phase.Gathering,
+                key,
+                deadline,
+                first := now,
+                timeout_ms,
+                head := 0#usize,
+                zero := 0#usize,
+                total := reasm.UNKNOWN,
+                reach := 0#usize,
+                ecn := 0#u8,
+                cast := fictionet_interface_packets.LinkCast.Unicast,
+                next := 0#u8,
+                field := 0#usize,
+                zero_quote := a
             }
         let t := as_mut_back s1
-        _root_.Counted.C.pure («at», { self with slots := t })
+        _root_.Counted.C.pure («at», { self1 with slots := t })
 
 theorem reasm.Reassembly.open.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -111,6 +117,7 @@ theorem reasm.Reassembly.open.up
   (key : reasm.Key) (now : Std.U64) (timeout_ms : Std.U64)  :
     Up (fictionet_layer_ip.reasm.Reassembly.open memoryMemoryInst self key now timeout_ms) (reasm.Reassembly.open memoryMemoryInst self key now timeout_ms) := by
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.first_free.up
+  have := @fictionet_layer_ip.Counted.reasm.Reassembly.put_last.up
   unfold fictionet_layer_ip.reasm.Reassembly.open reasm.Reassembly.open
   count_walk
 
@@ -129,6 +136,7 @@ theorem reasm.Reassembly.open.down
   (key : reasm.Key) (now : Std.U64) (timeout_ms : Std.U64)  :
     Down (fictionet_layer_ip.reasm.Reassembly.open memoryMemoryInst self key now timeout_ms) (reasm.Reassembly.open memoryMemoryInst self key now timeout_ms) := by
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.first_free.down
+  have := @fictionet_layer_ip.Counted.reasm.Reassembly.put_last.down
   unfold fictionet_layer_ip.reasm.Reassembly.open reasm.Reassembly.open
   count_walk
 
