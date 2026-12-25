@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaits
 import TcpLayer.Lemmas.Late.RowReading
 import TcpLayer.Lemmas.Late.RowWake
@@ -123,12 +124,16 @@ theorem hold_ends (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h
     (rows : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s own l) {i : Usize}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} (active : ActiveRowInc deviceMtu mem laws s own l i row inc)
     (four : HasFourTuple row.state) (waits : DataWaits inc.agreed (entries inc.log))
-    (hold : row.ecn.timer_hold = true) : row.ecn.hold_end.val ≤ s.clock.val + 60000 ∧
-      EchoHoldsUntil tcpEndpointConfig.rto inc.agreed (entries inc.log) row.ecn.hold_end.val := by
+    (hold : row.ecn.timer_hold = true) : row.timers.retransmit.val ≤ s.clock.val + 60000 ∧
+      EchoHoldsUntil tcpEndpointConfig.rto inc.agreed (entries inc.log) row.timers.retransmit.val := by
   have timed : row.state ≠ .TimeWait := by
     rcases (waits_open rel rows.rows active four waits).2 with is | is | is | is | is | is <;> rw [is] <;> nofun
   obtain ⟨_, _, _, _, _, ends⟩ := (rel.clock_inv.row_ecn_hold_clock i row active.1 four timed hold).2
   have := rel.clock_inv.row_now_le i row active.1
-  exact ⟨by omega, (rows.recovery active.1 active.2.2.1).hold_start.held ⟨four, timed⟩ hold⟩
+  have start := (rows.recovery active.1 active.2.2.1).hold_start
+  have idle := (TcpLayerNothingLeft.row_acked active.2.2.2 four ((rows.rows.slot_wf i row active.1).connected four)
+    (Bool.and_eq_true_iff.mp waits.1).2 waits.2.1).2.1
+  rw [start.timer ⟨four, timed⟩ hold idle]
+  exact ⟨by omega, start.held ⟨four, timed⟩ hold⟩
 
 end TcpLayerLate

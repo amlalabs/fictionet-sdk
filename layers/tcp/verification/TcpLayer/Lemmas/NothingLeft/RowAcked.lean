@@ -88,6 +88,14 @@ theorem not_dataWaits_timeWait (same : RowMatchesInc deviceMtu (bufLaw laws) (ru
   rw [empty] at held
   exact what.elim (fun text => absurd held text.ne') fun fin => not_timeWait same four fin.2 over
 
+/-- A row with something in flight waits for no window. -/
+theorem _root_.TcpLayerTopInv.WindowWaits.of_flight
+    (same : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc) (four : HasFourTuple row.state)
+    (wf : ConnectedRowWfWith laws matched row) (flight : row.send.una.val < row.send.max.val) :
+    WindowWaits row inc.agreed (entries inc.log) :=
+  .of_idle fun idle => Nat.ne_of_lt flight
+    (congrArg UScalar.val (row_acked same four wf (Bool.and_eq_true_iff.mp idle.1).2 idle.2).2.1)
+
 /-- With nothing that waits the row keeps the clause, whatever happens to its persist timer. -/
 theorem _root_.TcpLayerTopInv.WindowWaits.unwaited {before after : conn.Conn Bf Rn} {a : Agreed} {log : List (Entry Msg)}
     (kept : WindowWaits before a log) (none_ : ¬ DataWaits a log)

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Lemmas.Timers.Waits
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -436,7 +437,7 @@ theorem tick_deferred_unheld_shape_exact
   · intro notReached
     simpa only [ite_eq_right notReached] using hpers
 
-/-- Native retry with the exact persist-settlement guard. The persist result can be used without inspecting its guard. -/
+/-- Native retry with the exact persist-settlement guard. The persist timer stops only when nothing waits for the window. -/
 theorem tick_deferred_unheld_shape
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
@@ -454,7 +455,7 @@ theorem tick_deferred_unheld_shape
       (if rowRto.timers.ack.val ≤ now.val ∧ rowRto.timers.ack.val < seq.FAR.val
        then ack = true ∧ ackAt = seq.FAR
        else ack = rowRto.ack_owed ∧ ackAt = rowRto.timers.ack) ∧
-      (persist = seq.FAR ∨ persist = rowRto.timers.persist) ∧
+      (persist = seq.FAR ∧ TcpLayerNothingLeft.Stopped rowRto ∨ persist = rowRto.timers.persist) ∧
       wake.val = min rowRto.timers.retransmit.val
         (min ackAt.val (min rowRto.timers.time_wait.val (min persist.val rowRto.timers.idle.val))) ∧
       after = { rowRto with
@@ -466,7 +467,7 @@ theorem tick_deferred_unheld_shape
   refine ⟨four, notTw, noFlight, idleRow, ready, rowRto, ack, ackAt, persist, wake,
     prepared, retried, ackStep, ?_, wakeStep, settled⟩
   rcases Classical.em _ with reached | notReached
-  · exact Or.inl (persistStep.1 reached)
+  · exact Or.inl ⟨persistStep.1 reached, reached.2⟩
   · exact Or.inr (persistStep.2 notReached)
 
 /-- Native tick decomposition for `heldExpiry`
@@ -550,7 +551,7 @@ theorem tick_deferred_heldExpiry_shape_exact
       (have h := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of _ _ _ _ _ mask hrefRun; h)⟩,
     hrelStep.symm, hack, hpers, hw, hafter⟩
 
-/-- Native release and retry with the exact persist-settlement guard. The persist result can be used without inspecting its guard. -/
+/-- Native release and retry with the exact persist-settlement guard. The persist timer stops only when nothing waits for the window. -/
 theorem tick_deferred_heldExpiry_shape
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
@@ -568,7 +569,7 @@ theorem tick_deferred_heldExpiry_shape
       (if rowRto.timers.ack.val ≤ now.val ∧ rowRto.timers.ack.val < seq.FAR.val
        then ack = true ∧ ackAt = seq.FAR
        else ack = rowRto.ack_owed ∧ ackAt = rowRto.timers.ack) ∧
-      (persist = seq.FAR ∨ persist = rowRto.timers.persist) ∧
+      (persist = seq.FAR ∧ TcpLayerNothingLeft.Stopped rowRto ∨ persist = rowRto.timers.persist) ∧
       wake.val = min rowRto.timers.retransmit.val
         (min ackAt.val (min rowRto.timers.time_wait.val (min persist.val rowRto.timers.idle.val))) ∧
       after = { rowRto with
@@ -580,7 +581,7 @@ theorem tick_deferred_heldExpiry_shape
   refine ⟨four, notTw, noFlight, idleRow, ready, rowRto, ack, ackAt, persist, wake,
     prepared, retried, ackStep, ?_, wakeStep, settled⟩
   rcases Classical.em _ with reached | notReached
-  · exact Or.inl (persistStep.1 reached)
+  · exact Or.inl ⟨persistStep.1 reached, reached.2⟩
   · exact Or.inr (persistStep.2 notReached)
 
 end UnifiedShape

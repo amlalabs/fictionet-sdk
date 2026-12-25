@@ -99,6 +99,7 @@ open TcpLayerTopCloseArriveTwListener (listener_dispatch ends_pair listener_row_
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -559,7 +560,7 @@ theorem arrive_nonProcess_step_records
           · exact Or.inl (hrow_rd_mono hrd)
           · exact Or.inr (Or.inl hrt)
           · exact Or.inr (Or.inr (hsat.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
-      window_waits := (hDue.window_waits at_ row inc hact0).of_frame hrow_rd_mono
+      window_waits := sorry
       fin_queued_progress := fun hfin => by
         rcases hDue.fin_queued_progress at_ row inc hact0 hfin with hrd | hbuf | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)

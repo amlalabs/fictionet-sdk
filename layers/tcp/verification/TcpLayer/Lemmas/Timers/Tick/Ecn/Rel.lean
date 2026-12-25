@@ -328,6 +328,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       have hretI : rowI.timers.retransmit.val ≤ now.val ∧
           rowI.timers.retransmit.val < seq.FAR.val := by
         rw [keptIdleFields.timers_retransmit]; exact hbr.retransmit_due
+      have rowClock : rowI.now.val = now.val := congrArg UScalar.val keptIdleFields.now
       have noRetryI : earliestRtoPosition inc.agreed (entries inc.log) = none :=
         noRetry inc (by rw [hcs]; simp)
       obtain ⟨hok', hno'⟩ :=
@@ -383,7 +384,9 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := [e0])
         (cs' := csSnoc cs nm pre inc (.entry (.timerExpired now.val))) (inc := inc) (inc' := inc')
         bR bM eR eM hB hftI hunaI keptIdleFields.owes (Or.inl rfl) hr2 hw (by rw [hid]; exact hcs)
-        (by rw [hid]; simp [csSnoc, hinc']) rfl hpr (by exact_flag hno')
+        (by rw [hid]; simp [csSnoc, hinc']) rfl hpr
+        (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired now.val)) nofun rowClock.le
+        (hretI.1.trans rowClock.ge) (by exact_flag hno')
         (fun mask' heq => by rw [hid]; exact hrm2 mask' heq w)).1
       have hT := slotInv_tick_tail hC (show HasFourTuple r2.state by rw [k1]; exact hft) k9
         (tick_ack_cases hack_s) hpers hwt

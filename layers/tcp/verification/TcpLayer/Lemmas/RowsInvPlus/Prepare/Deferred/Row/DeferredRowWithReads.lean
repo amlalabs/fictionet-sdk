@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.DeferRowWindow
 import TcpLayer.Lemmas.Timers.Reset.DeferRowDue
 import TcpLayer.Lemmas.Timers.DeferRow
 import TcpLayer.Effect.Tcp.StepClock
@@ -50,7 +51,6 @@ open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -624,7 +624,9 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
           · rcases armFields with rfl | ⟨noFlight, _⟩
             · rfl
             · exact absurd outstanding (by simp only [conn.Conn.send, noFlight, lt_irrefl, not_false_eq_true])
-          · sorry)
+          · rw [← frame]
+            exact TcpLayerTopTimersChosen.deferRow_windowWaits arm
+              ((hci.row_now_le j r0 ha0.1).trans hclk_le) (hdue.window_waits j r0 inc ha0))
       (fun j r' hs' hne => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩

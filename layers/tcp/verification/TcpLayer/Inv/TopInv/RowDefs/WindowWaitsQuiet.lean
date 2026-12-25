@@ -101,20 +101,24 @@ theorem WindowWaits.quiet {row : conn.Conn Bf Rn} {a : Agreed} {log es : List (E
     (fun _ _ _ => id) (fun _ e at_ _ => dated e (List.mem_of_getElem? at_))
     (fun _ _ _ at_ _ => (quiet _ (List.mem_of_getElem? at_)).elim)
 
-/-- A call that leaves the row owing a segment, a SEND or a CLOSE, takes the clause with it. -/
+/-- A step without an arrival that leaves the row owing a segment, as a SEND, a CLOSE or a timer does, takes the
+clause with it. A hold stays, or it is over. -/
 theorem WindowWaits.owing {before after : conn.Conn Bf Rn} {a : Agreed} {log es : List (Entry M)}
     (kept : WindowWaits before a log) (owes : RowReadyOrDeferred after)
     (no_arrival : ∀ x m, .received x m ∉ es) (dated : ∀ e ∈ es, before.retrans.una_since.val ≤ e.time)
     (now : before.now.val ≤ after.now.val := by exact le_rfl)
     (una_since : after.retrans.una_since = before.retrans.una_since := by rfl)
-    (hold : after.ecn.timer_hold = before.ecn.timer_hold := by rfl)
-    (hold_end : after.ecn.hold_end = before.ecn.hold_end := by rfl)
+    (held : PersistHeld before → PersistHeld after ∨ after.timers.persist.val ≤ after.now.val := by exact .inl)
     (persist : after.timers.persist.val ≤ before.timers.persist.val := by exact le_rfl)
     (first : after.retrans.first_handoff = before.retrans.first_handoff := by rfl)
     (retry : after.retrans.retry_since = before.retrans.retry_since := by rfl) :
     WindowWaits after a (log ++ es) :=
   kept.append (fun _ _ => by rw [una_since]) (fun _ => .inl owes)
-    (fun _ _ _ waits => waits.of_frame (fun _ => owes) now hold hold_end persist first retry)
+    (fun _ _ since waits => by
+      rcases waits with due | still | put_off
+      · exact .inl (persist.trans (due.trans (max_le_max_right _ now)))
+      · exact (held still).elim (.inr ∘ .inl) fun over => .inl (over.trans (le_max_left _ _))
+      · exact .inr (.inr (by rw [first, retry]; exact ⟨put_off.1, put_off.2.1, .inl owes⟩)))
     (fun _ e at_ _ => una_since ▸ dated e (List.mem_of_getElem? at_))
     (fun _ x m at_ _ => absurd (List.mem_of_getElem? at_) (no_arrival x m))
 

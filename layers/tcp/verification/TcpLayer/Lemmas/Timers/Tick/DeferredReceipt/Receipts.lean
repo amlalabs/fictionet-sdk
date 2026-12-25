@@ -133,7 +133,7 @@ private theorem deferred_ready_receipt
     {ack : Bool} {ackAt persist wake : U64}
     (hack : if rowRto.timers.ack.val ≤ now.val ∧ rowRto.timers.ack.val < seq.FAR.val
        then ack = true ∧ ackAt = seq.FAR else ack = rowRto.ack_owed ∧ ackAt = rowRto.timers.ack)
-    (hpers : persist = seq.FAR ∨ persist = rowRto.timers.persist)
+    (hpers : persist = seq.FAR ∧ TcpLayerNothingLeft.Stopped rowRto ∨ persist = rowRto.timers.persist)
     (hw : wake.val = min rowRto.timers.retransmit.val
       (min ackAt.val (min rowRto.timers.time_wait.val (min persist.val rowRto.timers.idle.val))))
     (hafter : row1 = { rowRto with
@@ -151,10 +151,10 @@ private theorem deferred_ready_receipt
       by_cases returning : row.state = .SynReceived ∧
           TcpLayerReturnsToListen.returnsToListen row = true
       · exact deferred_return_listen_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut
-          returning.1 returning.2 huna hdef hwake hret hretFar hrun hready hrto hack hpers hw hafter hr2
+          returning.1 returning.2 huna hdef hwake hret hretFar hrun hready hrto hack (hpers.imp_left And.left) hw hafter hr2
           hinputs htick
       · exact deferred_r2_abort_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft hntw
-          huna hdef hwake hret hretFar hrun hready hrto hack hpers hw hafter hr2
+          huna hdef hwake hret hretFar hrun hready hrto hack (hpers.imp_left And.left) hw hafter hr2
           returning hinputs htick
     exact ⟨keeps.1, keeps.2.1, fun _ => keeps.2.2⟩
   · have keeps := deferred_backoff_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft hntw

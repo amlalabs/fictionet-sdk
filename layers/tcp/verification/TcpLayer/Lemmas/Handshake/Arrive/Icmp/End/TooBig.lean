@@ -238,7 +238,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
   have timeRead : t = eff.val := by
     rw [heff, hRel.clock_inv.clock_eq]
     exact Nat.max_comm _ _
-  have clockRead : (TcpLayerStepClock.stepped s now).clock.val = eff.val := by
+  have steppedClock : (TcpLayerStepClock.stepped s now).clock.val = eff.val := by
     rw [TcpLayerStepClock.stepped_clock, TcpLayerStepClock.effNow_val, heff]
     exact Nat.max_comm _ _
   have started : phase incPath.agreed incPath.proto ≠ .start := by
@@ -248,7 +248,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
   have logTime : ∀ event ∈ toHostLog (l ++ [.clockTick t]), ∀ time,
       event.time = some time → time ≤ t := by
     intro event member time read
-    rw [timeRead, ← clockRead]
+    rw [timeRead, ← steppedClock]
     exact clockedRel.clock_inv.host_time_le event member time read
   have traceTime : ∀ entry ∈ entries incPath.log, entry.time ≤ t :=
     inc_entries_time_le pathReads matchedPath.in_names recorded logTime
@@ -692,7 +692,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           exact (pathDue.window_waits at_ row incPath oldActive).host pathRows.1
             (clockedRel.clock_inv.row_now_le at_ row selectedPath) oldActive
             (by cases current <;> simp [congestionTail, WaitQuiet])
-            (by cases current <;> simpa [congestionTail, Entry.time, Event.time] using ((congrArg UScalar.val clockRead).trans timeRead.symm).le))
+            (by cases current <;> simpa [congestionTail, Entry.time, Event.time] using (steppedClock.trans timeRead.symm).le))
     have postDue : DueInv deviceMtu mem laws final csNext (l ++ reductionTailCalls reported current) := by
       rw [logSplit]
       exact TcpLayerTopFrameHostDue.due_after step pathRows.1 pathDue dueChecks

@@ -52,7 +52,6 @@ open TcpLayerTopTimersTickNow
 open TcpLayerTopTimersTickCalmIdle
 open TcpLayerScoreboard (ok_inj)
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -99,6 +98,8 @@ theorem slotInv_ecn_release
     (hcs : cs (slotRecordId i row) = pre ++ [inc])
     (hcs' : cs' (slotRecordId i row) = pre ++ [inc'])
     (hag : inc'.agreed = inc.agreed) (hpr : inc'.proto = inc.proto)
+    {e : Entry Msg} (more : entries inc'.log = entries inc.log ++ [e]) (no_arrival : ∀ x m, .received x m ≠ e)
+    (dated : row.now.val ≤ e.time) (over : row.timers.retransmit.val ≤ row.now.val)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log)
       inc'.start.isReopened (inc'.own.any Ev.isRebuilt))
     (hrm' : ∀ mask : U8,
@@ -227,7 +228,11 @@ theorem slotInv_ecn_release
       unacked_retransmit_armed := fun _ _ hlt => absurd hlt hnlt
       zwp_armed := fun _ _ _ _ _ =>
         ⟨fun _ => Or.inl (Or.inl owes), fun _ => Or.inl (Or.inl owes)⟩
-      window_waits := sorry
+      window_waits := fun inc0 ha => by
+        obtain rfl := hinc inc0 ha
+        rw [hag, more]
+        exact (h.window_waits inc hact0).owing (.inl owes) (by simpa using no_arrival)
+          (by simpa using (hfr hft).una_since.trans dated) (held := fun held => .inr (held.2.trans over))
       fin_queued_progress := fun _ _ _ => Or.inl (Or.inl owes)
       fin_queued_ready := fun _ _ _ _ _ _ => .inl (Or.inl owes)
       text_kept := fun _ _ => .of_ready (Or.inl owes)

@@ -11,6 +11,7 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.DeferRowWindow
 import TcpLayer.Lemmas.Timers.Reset.DeferRowDue
 import TcpLayer.Lemmas.Timers.DeferRow
 import TcpLayer.Effect.Tcp.StepClock
@@ -47,7 +48,6 @@ open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock cl
 open TcpLayerTopRecoverable (onTime_of_rel_same_host ackDeferredBelow_append_right)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -643,7 +643,9 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           · rcases armFields with rfl | ⟨noFlight, _⟩
             · rfl
             · exact absurd outstanding (by simp only [conn.Conn.send, noFlight, lt_irrefl, not_false_eq_true])
-          · sorry)
+          · rw [← frame]
+            exact TcpLayerTopTimersChosen.deferRow_windowWaits arm
+              ((hci.row_now_le j r0 ha0.1).trans hclk_le) (hdue.window_waits j r0 inc ha0))
       (fun j r' hs' hne => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩

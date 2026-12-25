@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -48,7 +49,6 @@ open TcpLayerTopTimersTickRtoCond
 open TcpLayerTopTimersTickReads (extendMany extendMany_log)
 open TcpLayerTopTimersTickRto (rtoExpiryCount)
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -335,7 +335,10 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
       ⟨by rw [una, maxSent]; exact branch.outstanding, Or.inr (retransmitArmed.imp id Or.inl)⟩
     unacked_retransmit_armed := fun _ _ _ => retransmitArmed.imp id (fun b => Or.inl (Or.inl b))
     zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl owed, fun _ => Or.inl owed⟩
-    window_waits := sorry
+    window_waits := fun c activeAfter => by
+      obtain rfl := current c activeAfter
+      exact .of_flight currentMatch (state ▸ four) ((slot_wf_backoff slot branch run last currentMatch).connected (state ▸ four))
+        (by rw [una, maxSent]; exact branch.outstanding)
     fin_queued_progress := fun _ _ _ => Or.inl owed
     fin_queued_ready := fun _ _ _ _ _ _ => .inl owed
     text_kept := fun _ _ => .of_ready owed

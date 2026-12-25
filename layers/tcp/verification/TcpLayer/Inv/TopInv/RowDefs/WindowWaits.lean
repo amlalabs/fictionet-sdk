@@ -46,9 +46,10 @@ def TextWaits (a : Agreed) (log : List (Entry M)) : Prop :=
 def StoodFrom (P : List (Entry M) → Prop) (log : List (Entry M)) (k : Nat) : Prop :=
   k ≤ log.length ∧ ∀ j, k ≤ j → j ≤ log.length → P (log.take j)
 
-/-- The hold of an ECN-Echo keeps the persist timer until it ends (RFC 3168 6.1.2). -/
+/-- The hold of an ECN-Echo keeps the persist timer until it ends, when the retransmission timer runs out
+(RFC 3168 6.1.2). -/
 def PersistHeld (row : conn.Conn Bf Rn) : Prop :=
-  row.ecn.timer_hold = true ∧ row.timers.persist.val ≤ row.ecn.hold_end.val
+  row.ecn.timer_hold = true ∧ row.timers.persist.val ≤ row.timers.retransmit.val
 
 /-- What the row has behind a closed window goes when its timeout, counted from `una_since`, is over. -/
 def ClosedDue (row : conn.Conn Bf Rn) : Prop :=
@@ -130,20 +131,21 @@ theorem WindowWaits.append {before after : conn.Conn Bf Rn} {a : Agreed}
       rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at at_
       exact new_text i x m at_ stood
 
-/-- The hold is kept by a step that keeps it and moves the persist timer to no later time. -/
+/-- The hold is kept by a step that keeps it, moves its end to no earlier time and the persist timer to no later. -/
 theorem PersistHeld.of_frame {before after : conn.Conn Bf Rn} (held : PersistHeld before)
-    (hold : after.ecn.timer_hold = before.ecn.timer_hold) (hold_end : after.ecn.hold_end = before.ecn.hold_end)
+    (hold : after.ecn.timer_hold = before.ecn.timer_hold)
+    (retransmit : before.timers.retransmit.val ≤ after.timers.retransmit.val)
     (persist : after.timers.persist.val ≤ before.timers.persist.val) : PersistHeld after :=
-  ⟨hold.trans held.1, by rw [hold_end]; exact persist.trans held.2⟩
+  ⟨hold.trans held.1, persist.trans (held.2.trans retransmit)⟩
 
 theorem ClosedDue.of_frame {before after : conn.Conn Bf Rn} (due : ClosedDue before)
     (ready : RowReadyOrDeferred before → RowReadyOrDeferred after)
     (una_since : after.retrans.una_since = before.retrans.una_since := by rfl)
     (rto : (TcpEffect.rtoMs before).val ≤ (TcpEffect.rtoMs after).val := by exact le_rfl)
     (hold : after.ecn.timer_hold = before.ecn.timer_hold := by rfl)
-    (hold_end : after.ecn.hold_end = before.ecn.hold_end := by rfl)
+    (retransmit : before.timers.retransmit.val ≤ after.timers.retransmit.val := by exact le_rfl)
     (persist : after.timers.persist.val ≤ before.timers.persist.val := by exact le_rfl) : ClosedDue after :=
-  due.imp ready (.imp (·.of_frame hold hold_end persist) fun due => by
+  due.imp ready (.imp (·.of_frame hold retransmit persist) fun due => by
     rw [una_since]
     exact persist.trans (due.trans (Nat.add_le_add_left rto _)))
 
@@ -152,12 +154,12 @@ theorem TextWaitsFrom.of_frame {before after : conn.Conn Bf Rn} {since : Nat}
     (ready : RowReadyOrDeferred before → RowReadyOrDeferred after)
     (now : before.now.val ≤ after.now.val := by exact le_rfl)
     (hold : after.ecn.timer_hold = before.ecn.timer_hold := by rfl)
-    (hold_end : after.ecn.hold_end = before.ecn.hold_end := by rfl)
+    (retransmit : before.timers.retransmit.val ≤ after.timers.retransmit.val := by exact le_rfl)
     (persist : after.timers.persist.val ≤ before.timers.persist.val := by exact le_rfl)
     (first : after.retrans.first_handoff = before.retrans.first_handoff := by rfl)
     (retry : after.retrans.retry_since = before.retrans.retry_since := by rfl) : TextWaitsFrom after since :=
   waits.imp (fun due => persist.trans (due.trans (max_le_max_right _ now)))
-    (.imp (·.of_frame hold hold_end persist) fun put_off => by
+    (.imp (·.of_frame hold retransmit persist) fun put_off => by
       rw [first, retry]
       exact ⟨put_off.1, put_off.2.1, put_off.2.2.imp ready persist.trans⟩)
 
@@ -169,13 +171,13 @@ theorem WindowWaits.of_frame {before after : conn.Conn Bf Rn} {a : Agreed} {log 
     (una_since : after.retrans.una_since = before.retrans.una_since := by rfl)
     (rto : (TcpEffect.rtoMs before).val ≤ (TcpEffect.rtoMs after).val := by exact le_rfl)
     (hold : after.ecn.timer_hold = before.ecn.timer_hold := by rfl)
-    (hold_end : after.ecn.hold_end = before.ecn.hold_end := by rfl)
+    (retransmit : before.timers.retransmit.val ≤ after.timers.retransmit.val := by exact le_rfl)
     (persist : after.timers.persist.val ≤ before.timers.persist.val := by exact le_rfl)
     (first : after.retrans.first_handoff = before.retrans.first_handoff := by rfl)
     (retry : after.retrans.retry_since = before.retrans.retry_since := by rfl) :
     WindowWaits after a log where
   shut k e stood at_ := una_since ▸ kept.shut k e stood at_
-  closed waits := (kept.closed waits).of_frame ready una_since rto hold hold_end persist
-  text k x m stood at_ := (kept.text k x m stood at_).of_frame ready now hold hold_end persist first retry
+  closed waits := (kept.closed waits).of_frame ready una_since rto hold retransmit persist
+  text k x m stood at_ := (kept.text k x m stood at_).of_frame ready now hold retransmit persist first retry
 
 end TcpLayerTopInv
