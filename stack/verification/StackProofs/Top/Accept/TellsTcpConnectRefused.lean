@@ -61,7 +61,7 @@ theorem tellsCall_connect_refused {minted : handle.tag ≠ 0#u64} {remote : sock
   rcases cause with ⟨_, one, taken⟩ | last | owes
   · exact .ends fun port asked => endsTaken_of_elsewhere rel one (taken port (by simpa [drew] using asked))
   · exact .names ((stands.counted.used stands.reached stands.records last).and _)
-  · exact .reset (owes.on_record rel)
+  · exact .reset (TcpTop.OwesResets.on_record (s := tcpAtMtu next.host s.mtu) owes rel)
 
 #print axioms endsTaken_of_elsewhere
 #print axioms tellsCall_connect_refused

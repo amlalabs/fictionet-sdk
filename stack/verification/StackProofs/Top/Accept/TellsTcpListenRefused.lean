@@ -64,7 +64,7 @@ theorem tellsCall_accept_relisten_refused {listener : sockets.listener.Listening
   · exact .reset handle row full
   · obtain ⟨held, read, -, is⟩ := stands.status_row (minted handle row) has status
     rw [closed] at is
-    exact absurd (by cases state : held.incarnation.state <;> simp_all [tcpSocketState]) (open_ _ held has read)
+    exact absurd (by revert is; cases held.incarnation.state <;> first | exact fun _ => rfl | exact nofun) (open_ _ held has read)
 
 #print axioms tellsCall_listen_refused
 #print axioms tellsCall_accept_relisten_refused
