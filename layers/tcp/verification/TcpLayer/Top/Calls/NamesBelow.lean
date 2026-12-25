@@ -63,7 +63,7 @@ theorem opened_above (rel : TcpRel mem laws config key cookieKey deviceMtu befor
       exact later
     | released _ answered => cases answered
   refine ⟨fun zero => ?_, fun was named => lt_of_le_of_lt (rows.rows.gen_mono was.row was.generation named).2 later⟩
-  simpa [zero] using later
+  simp [zero] at later
 
 /-- The name of a report is in the log, but for the number 0, which is that of no connection. -/
 theorem pulled_named (rel : TcpRel mem laws config key cookieKey deviceMtu before l h) {q : TcpSettleCall}
