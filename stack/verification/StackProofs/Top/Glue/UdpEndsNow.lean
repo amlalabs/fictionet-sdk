@@ -82,8 +82,9 @@ theorem ends_now_entries (entries : UE) :
   unfold sockets.udp_calls.UdpSockets.ends_now
   cases mode <;> rfl
 
-/-- The last part of `ends_now`: the source found is judged. -/
-private theorem judged_eq (bootstrap : Bootstrap) (loc rem : addresses.Address) (check : SourceCheck) :
+/-- The last part of `ends_now`: the source found is judged, and `next` goes on. -/
+private theorem judged_eq {α : Type} (bootstrap : Bootstrap) (loc rem : addresses.Address) (check : SourceCheck)
+    (next : Bool → Result α) :
     (do
       let b ←
         match check with
@@ -92,10 +93,12 @@ private theorem judged_eq (bootstrap : Bootstrap) (loc rem : addresses.Address) 
         | .Unspecified => ok true
         | .Revoked => ok false
         | .Withdrawn => ok false
-      if b then do
-        let boots ← bootstrap_send bootstrap loc rem
-        ok (¬ boots)
-      else sockets.udp_calls.unheld st loc) = udpSourceRefused st bootstrap (loc, rem, check) := by
+      let refused ←
+        if b then do
+          let boots ← bootstrap_send bootstrap loc rem
+          ok (¬ boots)
+        else sockets.udp_calls.unheld st loc
+      next refused) = Std.bind (udpSourceRefused st bootstrap (loc, rem, check)) next := by
   cases check <;> simp [udpSourceRefused]
 
 /-- `ends_now`, exactly. -/
@@ -126,11 +129,7 @@ theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp table st slot m
       | Ok ends =>
         obtain ⟨loc, rem, check⟩ := ends
         simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, uncurry_apply_pair] at ran
-        have ran : (do
-            let refused ← udpSourceRefused st row.bootstrap (loc, rem, check)
-            if refused then ok (.Err .Unaddressable) else ok (.Ok (loc, rem, check))) = ok answer := by
-          rw [← judged_eq, Std.bind_assoc_eq]; exact ran
-        obtain ⟨refused, judged, ran⟩ := Library.bind_ok_inv ran
+        obtain ⟨refused, judged, ran⟩ := Library.bind_ok_inv ((judged_eq ..).symm.trans ran)
         cases refused <;> obtain rfl := Library.ok_inj ran
         · exact .taken read found judged
         · exact .source read found judged
@@ -150,8 +149,8 @@ theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp table st slot m
       obtain ⟨to', sourced, ends⟩ := Library.bind_ok_inv ends
       simp only [limitsAt, read, sourced, ends, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
         uncurry_apply_pair]
-      refine (Std.bind_assoc_eq _ _ _).symm.trans ?_
-      rw [judged_eq, judged]
+      refine (judged_eq ..).trans ?_
+      rw [judged, Std.bind_ok]
       rfl
 
 end StackGlue.Poll
