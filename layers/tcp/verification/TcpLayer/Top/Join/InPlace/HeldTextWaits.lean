@@ -30,10 +30,31 @@ private theorem with_text_untimed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     witness := ⟨cs, reads, ⟨{ rows with }, recordsInv_of_rows_eq records rfl⟩, { notBefore with }, { due with }⟩ }
 
 /-- The row the walk leaves is held as before. -/
-private theorem heldRow_holder (clock : U64) (row : conn.Conn Bf Rn) : SameHolder row (TcpEffect.heldRow clock row) := by
+theorem heldRow_holder (clock : U64) (row : conn.Conn Bf Rn) : SameHolder row (TcpEffect.heldRow clock row) := by
   obtain ⟨_, _, _, -, shape, -⟩ := TcpEffect.heldRow_shape clock row
   rw [shape]
   exact ⟨⟨rfl, rfl, id, id, fun _ => id, id⟩, .inr rfl⟩
+
+/-- After the call each place holds the row it held, or that row as one turn of the walk leaves it: `R` says how. -/
+theorem held_text_waits_rows (laws : TcpStorageLaws mem) {R : Usize → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
+    (refl : ∀ i row, R i row row) (trans : ∀ i old mid row, R i old mid → R i mid row → R i old row)
+    {s s' : Tcp M Bf Rn Rw Ow} {now : U64} (turn : ∀ i row, R i row (TcpEffect.heldRow (effNow s now) row))
+    (run : Tcp.held_text_waits mem s now = ok s') : RowsRel mem R s s' := by
+  cases (TcpEffect.held_text_waits_effect mem).mp run with
+  | timed => exact .of_rows refl rfl
+  | walk _ _ walk =>
+    suffices ∀ {n at_ : Usize} {rows last : Rw},
+        Loop.LoopFold n (TcpEffect.HeldTextStep mem (effNow s now)) at_ rows last →
+        RowsRel mem R { s with rows } { s with rows := last } from (this walk).comp (.of_rows refl rfl) trans
+    intro n at_ rows last walk
+    induction walk with
+    | done => exact .of_rows refl rfl
+    | step _ one _ _ rest =>
+      obtain @⟨slot, back, read⟩ := one
+      refine RowsRel.comp ?_ rest trans
+      cases slot with
+      | none => exact .of_rows refl (laws.rows.2.2.2 _ _ _ read)
+      | some row => exact .of_write laws read rfl refl (turn _ row)
 
 /-- The walk of the rows at the time `now`. -/
 theorem held_text_waits_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
@@ -52,23 +73,22 @@ theorem held_text_waits_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
   have start := TcpTopInvPlus.of_step ticked
     ⟨cs, reads', rows', notBefore', due', fun old => recordsInv_of_rows_eq old (by rw [stepped_eq])⟩ records
   rw [stepped_eq] at start
-  let at_ (rows : Rw) : Tcp M Bf Rn Rw Ow := { s with clock := effNow s now, rows }
-  obtain ⟨last, walk, kept, after⟩ := Loop.LoopFold.exists_of_invariant (n := count) (i := 0#usize)
-    (Step := TcpEffect.HeldTextStep mem (effNow s now))
-    (Inv := fun _ rows => RowsKept mem s (at_ rows) ∧
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu (at_ rows) (l ++ [.clockTick (r.clock l now)]) (h ++ []))
-    (Post := fun rows => RowsKept mem s (at_ rows) ∧
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu (at_ rows) (l ++ [.clockTick (r.clock l now)]) (h ++ []))
-    ⟨.of_rows rfl, start⟩
-    (fun i _ rows inside _ ⟨kept, inv⟩ => by
+  let Inv (rows : Rw) : Prop :=
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows = ok count ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with clock := effNow s now, rows }
+        (l ++ [.clockTick (r.clock l now)]) (h ++ [])
+  obtain ⟨last, walk, -, after⟩ := Loop.LoopFold.exists_of_invariant (n := count) (i := 0#usize)
+    (Step := TcpEffect.HeldTextStep mem (effNow s now)) (Inv := fun _ => Inv) (Post := Inv) ⟨counted, start⟩
+    (fun i _ rows inside _ ⟨counted, inv⟩ => by
       obtain ⟨slot, back, _, read⟩ := laws.rows.1 rows i
-      refine ⟨back (slot.map (TcpEffect.heldRow (effNow s now))), .read read, kept.trans ?_,
-        held_row (s := at_ rows) inv (kept.count.trans counted) inside read⟩
+      have after := held_row (s := { s with clock := effNow s now, rows }) inv counted inside read
+      refine ⟨_, .read read, ?_, after⟩
       cases slot with
-      | none => exact .of_vacant laws read rfl
-      | some row => exact .of_write laws read rfl (heldRow_holder _ row))
+      | none => rwa [Option.map_none, laws.rows.2.2.2 _ _ _ read]
+      | some row => exact (laws.rows.2.1 _ _ _ _ read _).1.trans counted)
     fun _ _ _ inv => inv
-  exact ⟨_, (TcpEffect.held_text_waits_effect mem).mpr (.walk untimed counted walk), kept.trans (.of_rows rfl),
+  have run := (TcpEffect.held_text_waits_effect mem).mpr (.walk untimed counted walk)
+  exact ⟨_, run, held_text_waits_rows laws (fun _ => .refl) (fun _ _ _ _ => .trans) (fun _ => heldRow_holder _) run,
     with_text_untimed after false, timed, onTime⟩
 
 end TcpLayerTopJoin

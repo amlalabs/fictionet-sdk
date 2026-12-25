@@ -23,12 +23,13 @@ variable {M B E R O : Type}
 def heldRow (clock : U64) (row : conn.Conn B E) : conn.Conn B E :=
   if row.owes then waitedRow { row with now := if clock > row.now then clock else row.now } else row
 
-/-- The walk moves the row's clock forward, and its persist timer only past the SYN. -/
+/-- The walk moves the row's clock forward, and its persist timer to an earlier time, only past the SYN. -/
 theorem heldRow_shape (clock : U64) (row : conn.Conn B E) :
     ∃ now persist wake, row.now.val ≤ now.val ∧
       heldRow clock row =
         { row with now, incarnation.timers := { row.incarnation.timers with persist, wake } } ∧
-      (persist = row.incarnation.timers.persist ∨ row.incarnation.send.una > row.incarnation.send.iss) := by
+      (persist = row.incarnation.timers.persist ∨
+        row.incarnation.send.una > row.incarnation.send.iss ∧ persist < row.incarnation.timers.persist) := by
   unfold heldRow
   split
   · have later : row.now.val ≤ (if clock > row.now then clock else row.now).val := by
@@ -36,9 +37,9 @@ theorem heldRow_shape (clock : U64) (row : conn.Conn B E) :
       · exact Nat.le_of_lt ‹_›
       · exact le_rfl
     rcases waitTimers_cases { row with now := if clock > row.now then clock else row.now } with
-      same | ⟨-, synced, -, moved⟩
+      same | ⟨-, synced, sooner, moved⟩
     · exact ⟨_, row.incarnation.timers.persist, row.incarnation.timers.wake, later, by rw [waitedRow, same], .inl rfl⟩
-    · exact ⟨_, _, _, later, by rw [waitedRow, moved], .inr synced⟩
+    · exact ⟨_, _, _, later, by rw [waitedRow, moved], .inr ⟨synced, sooner⟩⟩
   · exact ⟨row.now, row.incarnation.timers.persist, row.incarnation.timers.wake, le_rfl, rfl, .inl rfl⟩
 
 variable (mem : memory.Memory M B E R O)
