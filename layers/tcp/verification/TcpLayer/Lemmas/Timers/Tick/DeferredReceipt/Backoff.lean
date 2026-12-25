@@ -737,7 +737,7 @@ theorem deferred_backoff_branch
                 ⟨inc', hlast', hrm1', by rw [hwf.generation]; exact hgen⟩)
               (by rw [hwf.flight, hwf.send, hwf.send_buffer]; exact w.flight.cancelled)
               (by rw [hwf.send_cold])
-              (ends := fun gone _ => gone (by rw [hwf.state]; exact hft))
+              (ends := fun gone _ => gone (by rw [hwf.state]; exact hft)) (handoff := hwf.first_handoff)
         reopen_saved_sync := fun inc0 ha htw' => by
           obtain rfl := hcur inc0 ha
           rw [hwf.reopen] at htw'
@@ -932,6 +932,7 @@ theorem deferred_backoff_branch
         exact TcpLayerTopTimersTickRtoRmiLog.backoff_oneWay))
       (hdtw := fun _ _ _ _ le => ⟨fun _ => by
         have time := hRel.clock_inv.clock_lt_far
+        rw [hnow] at le time
         rw [hwf.timers_retransmit, hdeadVal]
         omega, .of_ne (by rw [hwf.state]; exact hntw)⟩)
       (recordsFit := fun records =>
