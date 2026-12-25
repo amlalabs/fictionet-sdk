@@ -72,7 +72,7 @@ theorem PublicReached.tcp_prepares (reached : PublicReached p before m) (synced 
     exact ⟨u', deferred⟩
   · obtain ⟨_, was, _⟩ := live
     obtain ⟨_, rel, _⟩ := after
-    obtain ⟨marked, u', _, marks, deferred, _⟩ := tcp_lookup_waiting_grows hop nonzero was (is ▸ run) rel
+    obtain ⟨marked, u', _, marks, deferred, _⟩ := tcp_lookup_waiting_grows hop nonzero was.1 (is ▸ run) rel.1
     exact ⟨marked, u', marks, deferred⟩
 
 #print axioms PublicReached.udp_prepares

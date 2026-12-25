@@ -95,7 +95,7 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
         Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps)) ∧
       call.Valid p model (model.tcpRan steps calls) (tcpRanSeen steps calls) ∧
       PublicReached p { before.withTcp next with ifaceState := iface } (model.tcpRan steps calls) := by
-  obtain ⟨steps, live, quiet, timed⟩ := ran.left_stepped reached.tcp
+  obtain ⟨steps, live, quiet, timed⟩ := ran.stepped_left reached.tcp
   obtain ⟨linkSteps, links, ipSteps, ips, udpSteps, udps, ends, deviceFrames, none_, read, over⟩ :=
     seen_others (p := p) steps calls
   refine ⟨steps, quiet, fun all => timed all _ (.refl _ _), .stepless ?_ (none_ ▸ device) ip rfl rfl rfl

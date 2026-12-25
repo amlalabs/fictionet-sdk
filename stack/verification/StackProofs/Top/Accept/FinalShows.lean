@@ -16,6 +16,7 @@ import StackProofs.Top.Accept.ReadsSource
 import StackProofs.Top.Accept.ReadsStored
 import StackProofs.Top.Accept.TcpRulesOfCode
 import StackProofs.Top.Accept.WakesForLaterCall
+import StackProofs.Top.Accept.FinalClock
 
 /-! # The last join: `CallShows` for one call
 
@@ -111,7 +112,7 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
   frames := run_frames c.ordered c.stood.settings.held.limit c.ran items
   carried := run_carried c.stood.with_.reached c.ordered c.there c.stood.medium c.stood.settings.held.limit c.ran items
   link := FinalOpen.link c
-  ip := FinalOpen.ip c
+  ip := c.ipOnClock
   tcp := FinalOpen.tcp c
   asked := by
     have bound := StackAcceptJoin.asked c.stood.with_.reached c.ran

@@ -43,7 +43,7 @@ theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p
       before.ifaceState.stack.last_now before.sockets.tcp.host calls next.host) :
     PublicPollRan p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
       (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last) := by
-  obtain ⟨steps, after, _, stamped⟩ := ran.left_stepped (at_.tcpLive synced)
+  obtain ⟨steps, after, _, stamped⟩ := ran.stepped_left (at_.tcpLive synced)
   obtain ⟨⟨_, _, top, _⟩, _⟩ := id after
   exact (at_.tcpStep top.clock_inv.device_mtu_eq tcpHostEvents_above after (stamped rfl _ (.refl _ _))).weaken
     (fun _ h => h)
@@ -57,7 +57,7 @@ theorem PublicPollAt.tcpRanReached {before : p.State} {model : PublicModel p} {n
       before.sockets.tcp.host calls next.host) :
     ∃ last : PublicModel p, last.base = model.base ∧ PublicPollAt p (before.withTcp next) last ∧
       PublicSynced p (before.withTcp next) last := by
-  obtain ⟨steps, after, _⟩ := ran.left_stepped (at_.tcpLive synced)
+  obtain ⟨steps, after, _⟩ := ran.stepped_left (at_.tcpLive synced)
   obtain ⟨⟨_, _, top, _⟩, _⟩ := id after
   exact ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ tcpHostEvents calls }, rfl,
     at_.tcpStepped top.clock_inv.device_mtu_eq tcpHostEvents_above after, top.clock_inv.device_mtu_eq⟩

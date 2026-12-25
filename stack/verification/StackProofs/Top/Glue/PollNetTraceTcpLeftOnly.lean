@@ -6,7 +6,7 @@ import TcpLayer.Top.Calls.LeftAlone
 
 TCP leaves a packet alone only while it owes a reply it queued (`TcpTop.taken_or_left_alone`), so its rules are
 not finished then. `TcpLeftRel` is TCP's relation with that clause. A poll keeps it (`tcp_left_meets_rfc`), and so do
-the host's calls, which offer TCP no packet (`TcpHostRan.left_stepped`). -/
+the host's calls, which offer TCP no packet (`TcpHostRan.stepped_left`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core
 open Machines Machines.Calls
@@ -46,21 +46,20 @@ theorem tcp_left_meets_rfc :
       .inr ⟨rfl, owes, control, es, after,
         fun left => (left.leave rel.1 control unfinished).append_log, at_, on⟩⟩
 
-/-- The host's calls offer TCP no packet: `TcpHostRan.stepped`, with the clause. -/
-theorem TcpHostRan.left_stepped {opens : Usize → Prop} {timed : Bool} {now : U64}
+/-- `TcpHostRan.stepped` with that clause: the host's calls offer TCP no packet. -/
+theorem TcpHostRan.stepped_left {opens : Usize → Prop} {timed : Bool} {now : U64}
     {host last : fictionet_layer_tcp.Tcp TM B G C O} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
     (live : TcpLeftRel mem laws config key cookieKey deviceMtu host log events) :
     ∃ steps, TcpLeftRel mem laws config key cookieKey deviceMtu last (log ++ steps) (events ++ tcpHostEvents calls) ∧
       (calls = [] → steps = []) ∧
       (timed = true → ∀ from_,
-        Stamped (TcpLayerTopJoin.openResolutionFormWithSettle config deviceMtu key cookieKey) from_ now log →
-        Stamped (TcpLayerTopJoin.openResolutionFormWithSettle config deviceMtu key cookieKey) from_ now
-          (log ++ steps)) := by
+        Stamped (TcpTop.tcpForm config key cookieKey deviceMtu) from_ now log →
+        Stamped (TcpTop.tcpForm config key cookieKey deviceMtu) from_ now (log ++ steps)) := by
   obtain ⟨steps, after, rest⟩ := ran.stepped live.1
   exact ⟨steps, ⟨after, live.2.append (by simp [tcpHostEvents])⟩, rest⟩
 
 #print axioms tcp_left_meets_rfc
-#print axioms TcpHostRan.left_stepped
+#print axioms TcpHostRan.stepped_left
 
 end StackGlue.Poll
