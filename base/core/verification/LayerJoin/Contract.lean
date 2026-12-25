@@ -78,7 +78,7 @@ theorem HandsOn.kept {L U Bl Ab Ab' Rf Ur Ur' Rq Rq' Rd N KL KU A : Type} {lo : 
     (run : lo.arrive l now b = ok (a, l')) (up_ : ∀ x, a ≠ .Up x) (held : a ≠ .Held) :
     HandsOn (A := A) lo up l u now b [] := by
   refine .inl ⟨fun x ⟨_, _, ran, handed⟩ => ?_, rfl⟩
-  cases run.symm.trans ran
+  obtain ⟨rfl, -⟩ := Prod.mk.inj (Aeneas.Std.Result.ok_injective (run.symm.trans ran))
   exact handed.elim (up_ x) (held ·.1)
 
 theorem withArrivalEvidence_map {S : Type} {ev : Option (S → Prop)} {s : S} {P Q : Prop}

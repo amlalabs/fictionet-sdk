@@ -535,8 +535,8 @@ theorem chain_arrive_handed {headerLo : Option (L → Prop)} {headerUp : Option 
       · exact chain_arrive_effect.2 (.held e₁ eht)
       rcases told with ⟨none_, rfl⟩ | ⟨x, a, u, held, arrived, rfl⟩
       · refine .inl ⟨fun x ⟨_, _, ran, handed⟩ => ?_, rfl⟩
-        cases e₁.symm.trans ran
-        exact handed.elim nofun fun ⟨_, some_⟩ => nomatch none_.symm.trans some_
+        obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective (e₁.symm.trans ran))
+        exact handed.elim nofun fun ⟨_, some_⟩ => nomatch Result.ok_injective (none_.symm.trans some_)
       · exact .inr ⟨x, a, u, ⟨_, _, e₁, .inr ⟨rfl, held⟩⟩, arrived, rfl⟩
     | Up x =>
       have j₁ := j₁ (by intro c; cases c)
