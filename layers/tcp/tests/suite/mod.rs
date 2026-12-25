@@ -134,6 +134,7 @@ mod stack_calls;
 mod syn_loss_window;
 mod syn_received_owed_ack_reply;
 mod syn_received_r2_device_mtu;
+mod syn_window_scale;
 mod time_wait_handoff_device_mtu;
 mod time_wait_old_timestamp;
 mod time_wait_retained_device_mtu;

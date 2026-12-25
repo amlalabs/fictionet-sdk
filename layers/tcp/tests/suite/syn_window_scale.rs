@@ -1,0 +1,139 @@
+//! Every SYN this end sends carries Window Scale, except a SYN,ACK to a peer
+//! whose own SYN had none (RFC 7323 2.2): the first one and each that goes
+//! again, on IPv4 and IPv6.
+
+use fictionet_layer_tcp::{Bound, Ends, Network, Syns};
+use fictionet_proto_tcp::segment::{Outgoing, Summary, decode};
+
+use crate::common::{A_TO_B, B_TO_A, F_ACK, F_RST, F_SYN, Host, Opens, bytes_of, drain, made};
+
+const PEER_ISS: u32 = 5000;
+
+/// The network of A's segments and of the peer's.
+const fn networks() -> [(Network, Network); 2] {
+    const A6: u128 = (0xfd00 << 112) | 1;
+    const B6: u128 = (0xfd00 << 112) | 2;
+    let out = Network::V6 {
+        source: A6,
+        destination: B6,
+    };
+    let back = Network::V6 {
+        source: B6,
+        destination: A6,
+    };
+    [(A_TO_B, B_TO_A), (out, back)]
+}
+
+/// A segment of the peer (port 80) to A (port 10000).
+fn from_peer(net: &Network, flags: u8, sequence: u32, acknowledgment: u32, scale: bool) -> Vec<u8> {
+    let segment = Outgoing {
+        source_port: 80,
+        destination_port: 10000,
+        sequence,
+        acknowledgment,
+        flags,
+        window: 4000,
+        urgent: 0,
+        options: Summary {
+            window_scale: scale.then_some(3),
+            ..Summary::absent()
+        },
+    };
+    bytes_of(net, &segment, &[])
+}
+
+/// A sends SYNs with `flags`, one at `now` and then again: each has Window
+/// Scale if `scale`. The sequence number of the first.
+fn syns(a: &mut Host, net: &Network, now: u64, flags: u8, scale: bool) -> u32 {
+    let mut first = None;
+    let mut count = 0;
+    let mut t = now;
+    while count < 3 {
+        for bytes in drain(a, t) {
+            let d = decode(net, &bytes).expect("a segment");
+            if d.fields.flags & F_SYN != 0 {
+                assert_eq!(d.fields.flags & (F_SYN | F_ACK), flags);
+                assert_eq!(d.options.window_scale.is_some(), scale, "{net:?} at {t}");
+                assert_eq!(*first.get_or_insert(d.fields.sequence), d.fields.sequence);
+                count += 1;
+            }
+        }
+        t += 50;
+        assert!(t < now + 60_000, "a SYN goes again");
+    }
+    first.expect("a SYN")
+}
+
+fn connect(a: &mut Host, net: Network) {
+    let ends = Ends {
+        network: net,
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, 1).unwrap();
+}
+
+#[test]
+fn an_open_offers_it() {
+    for (out, _) in networks() {
+        let mut a = made(65536, 3);
+        connect(&mut a, out);
+        syns(&mut a, &out, 1, F_SYN, true);
+    }
+}
+
+#[test]
+fn a_syn_ack_repeats_the_peers_offer() {
+    for (out, back) in networks() {
+        for scale in [false, true] {
+            let mut a = made(65536, 3);
+            a.listen(0, 10000, Bound::Any).unwrap();
+            let syn = from_peer(&back, F_SYN, PEER_ISS, 0, scale);
+            let _ = a.take(&back, &syn, Syns::Taken, 1);
+            syns(&mut a, &out, 1, F_SYN | F_ACK, scale);
+        }
+    }
+}
+
+/// The peer resets the first connection of the listener, and its next SYN has
+/// the other offer.
+#[test]
+fn a_syn_ack_after_a_reset_repeats_the_new_offer() {
+    for (out, back) in networks() {
+        for scale in [false, true] {
+            let mut a = made(65536, 3);
+            a.listen(0, 10000, Bound::Any).unwrap();
+            let syn = from_peer(&back, F_SYN, PEER_ISS, 0, !scale);
+            let _ = a.take(&back, &syn, Syns::Taken, 1);
+            syns(&mut a, &out, 1, F_SYN | F_ACK, !scale);
+            let reset = from_peer(&back, F_RST, PEER_ISS + 1, 0, false);
+            let _ = a.take(&back, &reset, Syns::Taken, 70_000);
+            let again = from_peer(&back, F_SYN, PEER_ISS + 90_000, 0, scale);
+            let _ = a.take(&back, &again, Syns::Taken, 70_001);
+            syns(&mut a, &out, 70_001, F_SYN | F_ACK, scale);
+        }
+    }
+}
+
+/// The SYNs cross: A's SYN offered it, and its SYN,ACK repeats the offer of the
+/// peer's SYN, whatever the peer's SYN,ACK has.
+#[test]
+fn a_syn_ack_to_a_crossed_syn_repeats_the_peers_offer() {
+    for (out, back) in networks() {
+        for scale in [false, true] {
+            for answer in [None, Some(false), Some(true)] {
+                let mut a = made(65536, 3);
+                connect(&mut a, out);
+                let iss = syns(&mut a, &out, 1, F_SYN, true);
+                let syn = from_peer(&back, F_SYN, PEER_ISS, 0, scale);
+                let _ = a.take(&back, &syn, Syns::Taken, 61_000);
+                if let Some(scale) = answer {
+                    // It acknowledges nothing, so A's SYN stays outstanding.
+                    let old = from_peer(&back, F_SYN | F_ACK, PEER_ISS, iss, scale);
+                    let _ = a.take(&back, &old, Syns::Taken, 61_000);
+                }
+                syns(&mut a, &out, 61_000, F_SYN | F_ACK, scale);
+            }
+        }
+    }
+}
