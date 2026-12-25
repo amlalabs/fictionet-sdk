@@ -26,7 +26,7 @@ theorem acceptable_of_flight {nxt : UInt32} (positive : 0 < (nxt - iss).toNat) (
 theorem reset_ends (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe) (recv : RecvOk net cfg a p x)
     (waits : phase a p = .synSent) (selected : (sndState a p).iss = some iss) (rst : x.seg.header.flags.rst = true)
     (ack : x.seg.header.flags.ack = true) (syn : x.seg.header.flags.syn = false) (acks : x.seg.header.ack = iss + 1)
-    (plain : x.seg.tsValues = []) : ended (p ++ [.received x]) = true := by
+    (plain : x.seg.tsValues = []) : x.d.action = .reset := by
   obtain ⟨_, same, -, positive, upper⟩ := SendStream.synSentFlight_of_eventOk events waits
   cases selected.symm.trans same
   obtain ⟨low, high⟩ := acceptable_of_flight positive upper
@@ -41,9 +41,7 @@ theorem reset_ends (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe) (rec
     unfold synSentUnsentEcho
     split <;> [rfl; (rw [plain]; split <;> simp_all)]
   simp only [ActionOk, waits, accepted, unsent, ack, rst, acks, selected, Option.getD_some, low, high] at action
-  rw [SendStream.PrivateHelpers.ended_snoc]
-  simp at action
-  simp [action]
+  simpa using action
 
 #print axioms reset_ends
 
