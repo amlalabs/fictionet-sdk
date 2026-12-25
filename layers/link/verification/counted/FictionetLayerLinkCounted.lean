@@ -166,7 +166,6 @@ public import FictionetLayerLinkCounted.nd_DRAW_OCTETS
 public import FictionetLayerLinkCounted.nd_Event
 public import FictionetLayerLinkCounted.nd_MAX_MULTICAST_SOLICIT
 public import FictionetLayerLinkCounted.nd_MIN_ADVERTISED_MS
-public import FictionetLayerLinkCounted.nd_Nd_active_count_loop
 public import FictionetLayerLinkCounted.nd_Nd_any_router_loop
 public import FictionetLayerLinkCounted.nd_Nd_assigned_source_loop
 public import FictionetLayerLinkCounted.nd_Nd_cache_len

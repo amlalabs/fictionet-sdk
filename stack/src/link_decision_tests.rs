@@ -244,7 +244,6 @@ fn stale_with_cache_one_short(stack: &mut Stack, hop: u128, link: [u8; 6]) {
         cache[at] = n;
         at += 1;
     }
-    assert_eq!(stack.link.nd.active_count() + 1, len);
 }
 
 fn frame_to(hop: Address, bytes: u32) -> Frame<u32> {

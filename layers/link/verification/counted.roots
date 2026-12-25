@@ -61,7 +61,6 @@ fictionet_layer_link.discovery.Link.timers_loop0
 fictionet_layer_link.discovery.Link.timers_loop1
 fictionet_layer_link.discovery.Link.timers_loop2
 fictionet_layer_link.discovery.Link.withdraw_own_loop
-fictionet_layer_link.nd.Nd.active_count_loop
 fictionet_layer_link.nd.Nd.any_router_loop
 fictionet_layer_link.nd.Nd.assigned_source_loop
 fictionet_layer_link.nd.Nd.default_router

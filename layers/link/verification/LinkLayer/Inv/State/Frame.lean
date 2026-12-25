@@ -154,7 +154,6 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         resolution_serial_eq := h (.cache .resolutionSerialEq)
         resolution_serial_nonzero := h (.cache .resolutionSerialNonzero)
         cache_tokens := h (.cache .cacheTokens)
-        active_count_le := h (.cache .activeCountLt)
         cache_nodup := h (.cache .cacheNodup)
         cache_nonmcast := h (.cache .cacheNonmcast)
         cache_eq := h (.cache .cacheEq)

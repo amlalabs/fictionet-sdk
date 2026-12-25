@@ -32,26 +32,6 @@ theorem Link.failed4.work
   apply (Link.failed4_loop_rounds_le now address rows 0#usize).mono
   exact (Nat.sub_le _ _).trans (hN rows read)
 
-theorem nd.Nd.active_count.work
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) {N : Nat}
-    (hN : ∀ rows, memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
-      self.cache = ok rows → (Slice.len rows).val ≤ N) :
-    Bounded (nd.Nd.active_count memoryMemoryInst self) (1 + (1 + N)) := by
-  unfold nd.Nd.active_count
-  apply Bounded.bind_tick
-  apply Bounded.bind_storage
-  intro rows hread
-  have hlen := hN rows hread
-  bound_done
-
 theorem discovery.Link.router_place.work
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :

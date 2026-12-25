@@ -266,7 +266,6 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   resolution_serial_nonzero : s.resolution_serial ≠ 0#u64
   cache_tokens : ∀ row ∈ s.nd.cache.val, row.address ≠ 0#u128 → row.failed = false →
     row.entry.reach = .Incomplete → row.resolution ≠ 0#u64
-  active_count_le : activeCount s.nd.cache.val ≤ 8
   cache_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
     ∀ n1 n2, s.nd.cache.val[i]? = some n1 → s.nd.cache.val[j]? = some n2 →
       n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address

@@ -345,9 +345,6 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               own_dad_inv := by intro i hi; simp [nd₀] at hi
               own_refused_inv := by intro i hi; simp [nd₀] at hi
               own_nonce_inv := by intro i hi; simp [nd₀] at hi
-              active_count_le := by
-                change activeCount (arrayMutBack arenas.neighbours6 c1).val ≤ 8
-                simp [activeCount, hcv, hno_nb6_addr]
               cache_nodup := by
                 intro i j hi _ _ n1 _ hn1 _ hne
                 change (arrayMutBack arenas.neighbours6 c1).val[i]? = some n1 at hn1

@@ -507,7 +507,7 @@ theorem resolve6_now_stays_or_active {c : _root_.Link.Calls.Config}
     s' = s ∧ LinkEffect.Resolve6NowStays Mem s addr ∨ HasActiveOrTentative s' := by
   cases (LinkEffect.resolve6_now_effect Mem s s.now addr s').mp h with
   | stays why => exact Or.inl ⟨rfl, why⟩
-  | asks allowed _ _ _ claimOf victim row run =>
+  | asks allowed claimOf victim row _ run =>
     obtain ⟨serial, h0, h1, unicast, size, at_, place, absent⟩ := allowed.wanted
     rw [cache_len_eq, ok.injEq] at size; subst size
     have hm : addr.val / 2 ^ 120 ≠ 0xff := by

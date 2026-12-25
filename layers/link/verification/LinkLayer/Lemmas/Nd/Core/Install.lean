@@ -823,8 +823,6 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
               hne_addr (ip6Of_inj ((hbytes_eq_iff (ip6Of o.address)).mp e))
             obtain ⟨j', hj', hget'⟩ := hmem_s1 j hj_lt1 o hget
             simpa [q', hne_list] using inv.own_nonce_inv j' hj' o hget' hst
-        case activeCountLt =>
-          rw [hs'_nd]; exact inv.active_count_le
         case cacheNodup =>
           rw [hs'_nd]; exact inv.cache_nodup
         case cacheTokens =>

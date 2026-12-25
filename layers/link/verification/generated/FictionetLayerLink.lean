@@ -160,7 +160,6 @@ public import FictionetLayerLink.Groups.discovery_Link_solicited
 public import FictionetLayerLink.Groups.discovery_Link_discovery
 public import FictionetLayerLink.Groups.when_elapsed
 public import FictionetLayerLink.Groups.discovery_Link_ns_ready
-public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
 public import FictionetLayerLink.Groups.pending
 public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 public import FictionetLayerLink.Groups.discovery_Link_resolve6_now

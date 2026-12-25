@@ -350,7 +350,7 @@ private theorem resolve6_now_now_rs {s s' : ArrayLink} {now : U64} {addr : U128}
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
   cases (LinkEffect.resolve6_now_effect Mem s now addr s').mp h with
   | stays _ => exact ⟨rfl, rfl⟩
-  | asks _ _ _ _ _ _ _ run => exact apply6_now_rs run
+  | asks _ _ _ _ _ run => exact apply6_now_rs run
 
 theorem resolve6_now_solicit {s s' : ArrayLink} {now : U64} {addr : U128}
     (h : discovery.Link.resolve6 Mem s now addr = ok s') :
