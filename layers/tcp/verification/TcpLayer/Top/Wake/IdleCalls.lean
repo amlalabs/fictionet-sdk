@@ -116,6 +116,7 @@ theorem IdleUntil.read_recv_at (laws : TcpStorageLaws mem) (idle : IdleUntil mem
        | (obtain ⟨reset, timers⟩ := TcpEffect.consume_nonempty_keeps ‹_›
           exact idle.write laws select rfl ⟨Bool.eq_false_iff.mpr fun some_ => owes _ (by rw [some_]),
             reset.trans quiet.2.1, by rw [timers]; exact quiet.2.2⟩))
+    | (rw [TcpLayerStepClock.step_clock_eq, Std.bind_ok, Std.uncurry_apply_pair, TcpLayerStepClock.stepped_eq] at run)
     | (have step := Library.bind_ok_inv run; obtain ⟨_, _, run⟩ := step; split_pairs)
     | (split at run)
 

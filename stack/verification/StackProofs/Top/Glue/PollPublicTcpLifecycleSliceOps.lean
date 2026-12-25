@@ -3,6 +3,7 @@ Public TCP slice I/O (`TcpSockets.send_slice` and `TcpSockets.recv_slice`)
 preservation on `PollLiveStateByRows` over `AdmittedNativeEmptyRoutesStagedLive`.
 -/
 
+import StackProofs.Effect.Sockets.TcpTableClockKept
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall
 import StackProofs.Top.Glue.PollTcpRecvNone
@@ -99,7 +100,7 @@ private theorem slice_rows_kept_live
 /-- `TcpSockets.send_slice` preserves `PollLiveStateByRows` when `Buffer` has
 injective `AsRef`, the target row's send ring is well-formed, and (if positive
 bytes are written) the row is live (`orphaned = false`) with
-`host.clock.val ≤ row.now.val`. -/
+`(tcpCallClock ss.tcp).val ≤ row.now.val`. -/
 theorem public_tcp_send_slice_preserves_live (law : RowsLawful TcpRows)
     (bufLw : PoolProofs.Lawful
       tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -116,7 +117,7 @@ theorem public_tcp_send_slice_preserves_live (law : RowsLawful TcpRows)
       layer.Rows.row TcpRows ss.tcp.host.rows at_ = ok (some row) →
       RingWf bufLw row.send_buffer ∧
       (∀ n, res = .Ok n → 0 < n.val →
-        row.orphaned = false ∧ ss.tcp.host.clock.val ≤ row.now.val))
+        row.orphaned = false ∧ (tcpCallClock ss.tcp).val ≤ row.now.val))
     (run : sockets.tcp_data.TcpSockets.send_slice tcp ss.tcp h data = ok (res, ts')) :
     ∃ final, SlLive bundle linkLaws initial deviceMtu allowTcp s ({ ss with tcp := ts' }) control final := by
   have hHostEq := slice_related_first_host_eq live.related
@@ -132,6 +133,10 @@ theorem public_tcp_send_slice_preserves_live (law : RowsLawful TcpRows)
     have hts1Host : ts1.host = ss.tcp.host := by
       split at hdrop
       · exact tcp_drop_room_host hdrop
+      · cases Library.ok_inj hdrop; rfl
+    have hts1Now : ts1.now = ss.tcp.now := by
+      split at hdrop
+      · exact StackEffect.ClockKept.drop_room_leaves rfl _ hdrop
       · cases Library.ok_inj hdrop; rfl
     obtain ⟨⟨r1, t⟩, hws, run⟩ := Library.bind_ok_inv run
     simp only [Std.uncurry_apply_pair] at run
@@ -149,7 +154,7 @@ theorem public_tcp_send_slice_preserves_live (law : RowsLawful TcpRows)
           exact ⟨by simpa using tcp_mark_input_host hmk, fun _ h => by cases h; rfl⟩
         · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
           exact ⟨rfl, fun _ h => by cases h; rfl⟩
-    rw [hts1Host] at hws
+    rw [hts1Host, hts1Now] at hws
     cases tcp_write_send_at_outcome law bufLw bufInj (fun row hr => (hRowReady at_ row hr).1) hws with
     | kept rows _ same _ => exact ⟨joined, slice_rows_kept_live live hts'Host same⟩
     | wrote row back buffer count place open_ within written some_ =>
@@ -159,17 +164,18 @@ theorem public_tcp_send_slice_preserves_live (law : RowsLawful TcpRows)
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (brL.symm.trans place)
       obtain ⟨payload, rows, _, hCall, hAgree⟩ := tcp_send_of_write (host := joined.upper.first) law bufLw bufInj
         (by rw [hHostEq]; exact brR) hNotOrph open_ within written some_ hWf (by rw [hHostEq]; exact hClkLe)
-      have hInPlace : (tcpHostApiWithSettleOn TcpMem deviceMtu).call joined.upper.first 0#u64
+      have hInPlace : (tcpHostApiWithSettleOn TcpMem deviceMtu).call joined.upper.first ss.tcp.now
           (.inl (.SendWritten ⟨at_, row.generation⟩ count false, payload)) =
           ok (.inl (.Taken, []), { ts'.host with rows }) := by
         dsimp only [tcpHostApiWithSettleOn]
         rw [hCall, Std.bind_ok, Std.uncurry_apply_pair, hts'Host, hHostEq]
+        rfl
       exact tcp_settle_call_preserves_live live rfl (by rw [hts'Host]) trivial hInPlace
         (by rw [hts'Host]; exact (hbk _).trans hAgree)
 
 /-- `TcpSockets.recv_slice` preserves `PollLiveStateByRows` when the target
 row's receive ring is well-formed and (if positive bytes are read)
-`host.clock.val ≤ row.now.val`. -/
+`(tcpCallClock ss.tcp).val ≤ row.now.val`. -/
 theorem public_tcp_recv_slice_preserves_live (law : RowsLawful TcpRows)
     (bufLw : PoolProofs.Lawful
       tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -183,7 +189,7 @@ theorem public_tcp_recv_slice_preserves_live (law : RowsLawful TcpRows)
     (hRowReady : ∀ at_ row,
       layer.Rows.row TcpRows ss.tcp.host.rows at_ = ok (some row) →
       RingWf bufLw row.recv_buffer ∧
-      (∀ n, res = .Ok n → 0 < n.val → ss.tcp.host.clock.val ≤ row.now.val))
+      (∀ n, res = .Ok n → 0 < n.val → (tcpCallClock ss.tcp).val ≤ row.now.val))
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp ss.tcp h out = ok (res, ts', out')) :
     ∃ final, SlLive bundle linkLaws initial deviceMtu allowTcp s ({ ss with tcp := ts' }) control final := by
   have hHostEq := slice_related_first_host_eq live.related
@@ -199,7 +205,7 @@ theorem public_tcp_recv_slice_preserves_live (law : RowsLawful TcpRows)
       obtain ⟨hread, hc⟩ := tcp_receive_of_read law place owned ready some_ (by omega) consumed hClk
       have hreadR := (tcp_readable_rows live.related.1).trans hread
       obtain ⟨outRows, hc', hagree, htb⟩ := tcp_host_call_rows law live.related.1 hc
-      have hInPlace : (tcpHostApiWithSettleOn TcpMem deviceMtu).call joined.upper.first 0#u64
+      have hInPlace : (tcpHostApiWithSettleOn TcpMem deviceMtu).call joined.upper.first ss.tcp.now
           (.inl (.ReceiveRead ⟨at_, row.generation⟩ count, emptyByteSlice)) =
           ok (.inl (.Received count, first.val ++ second.val), { ts'.host with rows := outRows }) := by
         rw [hHostEq]

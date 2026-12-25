@@ -5,6 +5,7 @@ import TcpLayer.Effect.Ring.Front
 import TcpLayer.Effect.Stream.CopyPrefix
 import TcpLayer.Effect.Stream.Named
 import TcpLayer.Effect.Stream.ReadEmptyAt
+import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TcpErrorOf
 import TcpLayer.Lemmas.Data.Ring.RingFrontSpec
 
@@ -14,6 +15,7 @@ import TcpLayer.Lemmas.Data.Ring.RingFrontSpec
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open fictionet_interface_streams.tcp (TcpError TcpName)
+open TcpLayerStepClock (effNow stepped_eq step_clock_eq)
 open TcpLayerTopInv (RingWf)
 
 set_option autoImplicit false
@@ -88,7 +90,7 @@ theorem read_refusal_nothing {who : TcpName} {row : conn.Conn Bf Rn}
 
 section ReadRecvAt
 
-variable {slot : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+variable {now : U64} {slot : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
 
 private theorem is_empty_eq (octets : Slice U8) :
     core.slice.Slice.is_empty octets = ok (decide (octets.length = 0)) := rfl
@@ -97,7 +99,7 @@ private theorem is_empty_eq (octets : Slice U8) :
 theorem read_recv_at_absent {found : Option (conn.Conn Bf Rn)}
     (place : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows slot = ok (found, back))
     (gone : ∀ row, found = some row → row.orphaned = true) (out : Slice U8) :
-    stream.Tcp.read_recv_at mem s slot out =
+    stream.Tcp.read_recv_at mem s now slot out =
       ok (.Err .ConnectionDoesNotExist, { s with rows := back found }, out) := by
   unfold stream.Tcp.read_recv_at
   rw [place, Std.bind_ok, Std.uncurry_apply_pair]
@@ -111,7 +113,8 @@ theorem read_recv_at_absent {found : Option (conn.Conn Bf Rn)}
 theorem read_recv_at_no_room
     (place : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows slot = ok (some row, back))
     (held : row.orphaned = false) (unread : 0 < row.recv_buffer.len.val) {out : Slice U8} (none_ : out.length = 0) :
-    stream.Tcp.read_recv_at mem s slot out = ok (.Ok (0#usize, false), { s with rows := back (some row) }, out) := by
+    stream.Tcp.read_recv_at mem s now slot out =
+      ok (.Ok (0#usize, false), { s with rows := back (some row) }, out) := by
   have some_ : row.recv_buffer.len > 0#usize := unread
   unfold stream.Tcp.read_recv_at
   rw [place, Std.bind_ok, Std.uncurry_apply_pair]
@@ -123,7 +126,7 @@ theorem read_recv_at_no_room
 theorem read_recv_at_nothing
     (place : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows slot = ok (some row, back))
     (held : row.orphaned = false) (nothing : row.recv_buffer.len = 0#usize) (out : Slice U8) :
-    stream.Tcp.read_recv_at mem s slot out =
+    stream.Tcp.read_recv_at mem s now slot out =
       ok ((readEnd row).elim (.Ok (0#usize, false)) .Err, { s with rows := back (some row) }, out) := by
   unfold stream.Tcp.read_recv_at
   rw [place, Std.bind_ok, Std.uncurry_apply_pair]
@@ -162,7 +165,8 @@ private theorem ready_runs {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.co
     have : tail.val.length = (law.view row.recv_buffer.storage).length - row.recv_buffer.start.val := size
     omega
 
-/-- Octets are ready and there is room: the next ones, as many as fit, go to the front of `out` and are consumed. -/
+/-- Octets are ready and there is room: the next ones, as many as fit, go to the front of `out` and are consumed
+at `now`. -/
 theorem read_recv_at_ready
     (law : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (place : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows slot = ok (some row, back))
@@ -173,11 +177,11 @@ theorem read_recv_at_ready
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (first, second) ∧
       count.val = min out.length row.recv_buffer.len.val ∧
       written.val = (first.val ++ second.val).take count.val ++ out.val.drop count.val ∧
-      stream.Tcp.read_recv_at mem s slot out = (do
+      stream.Tcp.read_recv_at mem s now slot out = (do
         let row1 ← user.Conn.consume_nonempty mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row count
-        ok (.Ok (count, row1.owes), { s with rows := back (some row1) }, written)) := by
+        ok (.Ok (count, row1.owes), { s with clock := effNow s now, rows := back (some row1) }, written)) := by
   obtain ⟨first, second, ready, total, firstSome⟩ := ready_runs (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
     (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst) law wf unread
   obtain ⟨taken, out1, copy1, takenVal, out1Val⟩ := TcpEffect.copy_prefix_spec out first
@@ -221,11 +225,13 @@ theorem read_recv_at_ready
         exact ⟨⟨UScalar.eq_of_val_eq (by omega), show taken.val < (Slice.len out1).val by omega⟩, more.2⟩),
         put, Std.bind_ok, Std.uncurry_apply_pair, copy2, Std.bind_ok, Std.uncurry_apply_pair, sum, Std.bind_ok,
         Std.bind_ok, Std.uncurry_apply_pair]
+      simp only [step_clock_eq, stepped_eq, Std.bind_ok, Std.uncurry_apply_pair, effNow]
   · refine ⟨taken, out1, rfl, by omega, by rw [out1Val, List.take_append_of_le_length (by omega)], ?_⟩
     rw [ite_eq_right (by
       simp only [Bool.and_eq_true, decide_eq_true_eq]
       exact fun yes => more ⟨by have : taken.val < (Slice.len out1).val := yes.1.2; omega, yes.2⟩),
       Std.bind_ok, Std.uncurry_apply_pair]
+    simp only [step_clock_eq, stepped_eq, Std.bind_ok, Std.uncurry_apply_pair, effNow]
 
 end ReadRecvAt
 

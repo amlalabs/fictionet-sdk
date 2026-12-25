@@ -87,7 +87,7 @@ structure NetExactEchoStep
     layer.Rows.row
       tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
       before.sockets.tcp.host.rows at_ = ok (some row) →
-    before.sockets.tcp.host.clock.val ≤ row.now.val
+    (tcpCallClock before.sockets.tcp).val ≤ row.now.val
   hRecv : sockets.tcp_data.TcpSockets.recv_slice tcp before.sockets.tcp h rxBuf =
     ok (.Ok rxCount, tsRecv, rxBuf')
   hMid : stMid = { before with sockets := { before.sockets with tcp := tsRecv } }
@@ -97,7 +97,7 @@ structure NetExactEchoStep
     layer.Rows.row
       tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
       stMid.sockets.tcp.host.rows at_ = ok (some row) →
-    row.orphaned = false ∧ stMid.sockets.tcp.host.clock.val ≤ row.now.val
+    row.orphaned = false ∧ (tcpCallClock stMid.sockets.tcp).val ≤ row.now.val
   hSend : sockets.tcp_data.TcpSockets.send_slice tcp stMid.sockets.tcp h txSlice =
     ok (.Ok txCount, tsSend)
   hAfter : after = { stMid with sockets := { stMid.sockets with tcp := tsSend } }

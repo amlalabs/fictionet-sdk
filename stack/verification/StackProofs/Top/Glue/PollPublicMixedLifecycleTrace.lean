@@ -112,7 +112,7 @@ inductive PublicMixedLifecycleStep
         layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
           before.sockets.tcp.host.rows at_ = ok (some row) →
         ∀ n, res = .Ok n → 0 < n.val →
-          row.orphaned = false ∧ before.sockets.tcp.host.clock.val ≤ row.now.val)
+          row.orphaned = false ∧ (tcpCallClock before.sockets.tcp).val ≤ row.now.val)
       (ran : sockets.tcp_data.TcpSockets.send_slice tcp before.sockets.tcp h data = ok (res, ts'))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
@@ -122,7 +122,7 @@ inductive PublicMixedLifecycleStep
       (hRowPos : ∀ at_ row,
         layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
           before.sockets.tcp.host.rows at_ = ok (some row) →
-        ∀ n, res = .Ok n → 0 < n.val → before.sockets.tcp.host.clock.val ≤ row.now.val)
+        ∀ n, res = .Ok n → 0 < n.val → (tcpCallClock before.sockets.tcp).val ≤ row.now.val)
       (ran : sockets.tcp_data.TcpSockets.recv_slice tcp before.sockets.tcp h out = ok (res, ts', out'))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :

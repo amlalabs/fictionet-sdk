@@ -13,6 +13,7 @@ premise on the row's clock. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open Machines.Storage
+open TcpLayerStepClock (effNow)
 open TcpLayerTopInv (RingWf bufLaw ringByteAt)
 open TcpLayerTopDataRing (ring_write_spec ringBytes)
 
@@ -29,9 +30,9 @@ def tcpTakenOctets (data : Slice U8) (count : Usize) : Slice U8 :=
 
 /-- The host calls of `write_send_at`, read off what it gave: none when it took no octet; else one SEND
 of the octets it took, of the name of the row at the place. -/
-def tcpWriteCalls (mem : memory.Memory TM B G C O) (host : Tcp TM B G C O) (at_ : Usize) (data : Slice U8) :
-    Result (List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)) := do
-  let wrote ← stream.Tcp.write_send_at mem host at_ data
+def tcpWriteCalls (mem : memory.Memory TM B G C O) (host : Tcp TM B G C O) (now : U64) (at_ : Usize)
+    (data : Slice U8) : Result (List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)) := do
+  let wrote ← stream.Tcp.write_send_at mem host now at_ data
   let place ← layer.Rows.row mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst host.rows at_
   match wrote.1 with
   | .Err _ => ok []
@@ -61,7 +62,7 @@ theorem tcp_write_ran {mem : memory.Memory TM B G C O} (laws : TcpLayerTopInv.Tc
     TcpHostRan mem laws mtu opens false now host
       [(.inl (.SendWritten ⟨at_, row.generation⟩ (Slice.len (tcpTakenOctets data count)) false,
         tcpTakenOctets data count), .inl (.Taken, []))]
-      { host with rows := back (some { row with owes := true, send_buffer := buffer }) } := by
+      { host with clock := effNow host now, rows := back (some { row with owes := true, send_buffer := buffer }) } := by
   have law := laws.rows
   obtain ⟨_, _, _, _, mid, commit, size⟩ := ring_write_pos_eq_free_runs_commit (bufLaw laws) exact_ wf some_ written
   rw [mid] at commit
@@ -191,7 +192,7 @@ def tcpSendSliceCalls (ts : sockets.tcp.TcpSockets TM TE B G C O) (h : sockets.T
   | .Err _ => ok []
   | .Ok at_ =>
     let dropped ← if ts.room_given then sockets.tcp_calls.TcpSockets.drop_room tcp ts at_ else ok ts
-    tcpWriteCalls tcp.fictionet_layer_tcpmemoryMemoryInst dropped.host at_ data
+    tcpWriteCalls tcp.fictionet_layer_tcpmemoryMemoryInst dropped.host dropped.now at_ data
 
 /-- `send_slice` makes the host calls `tcpSendSliceCalls` names. -/
 theorem public_tcp_send_slice_calls
@@ -230,7 +231,7 @@ theorem public_tcp_send_slice_calls
           simpa using tcp_mark_input_host mark
         · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; rfl
     rw [first] at wrote
-    suffices named : ∃ calls, tcpWriteCalls tcp.fictionet_layer_tcpmemoryMemoryInst ts.host at_ data = ok calls ∧
+    suffices named : ∃ calls, tcpWriteCalls tcp.fictionet_layer_tcpmemoryMemoryInst ts.host ts.now at_ data = ok calls ∧
         TcpTableRanCalls tcp laws mtu opens false ts calls ts' by
       obtain ⟨calls, is, ran⟩ := named
       exact ⟨calls, by simp only [tcpSendSliceCalls, held, Std.bind_ok, dropped, first, is], ran⟩

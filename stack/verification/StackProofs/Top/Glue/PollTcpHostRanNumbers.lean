@@ -42,10 +42,10 @@ theorem TcpHostRan.numbers {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
   | room held _ ih =>
     exact (RowsKept.of_rowsHeld held).numbered.kept.trans (ih (live.of_rowsHeld held))
   | sent _ place owned ran written _ ih =>
-    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open (now := 0#u64) (Nat.zero_le _) live place owned ran written
+    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open _ live place owned ran written
     exact (RowsNumbered.of_send_written laws place ran rfl).kept.trans (ih after)
   | @received _ _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
-    obtain ⟨_, after⟩ := TcpLayerTopJoin.consume_in_place_open live data place owned some_ held consumed
+    obtain ⟨_, after⟩ := TcpLayerTopJoin.consume_in_place_open _ live data place owned some_ held consumed
     exact (RowsNumbered.of_consume laws place consumed rfl).kept.trans (ih after)
 
 variable {p : PublicProfile} {m : PublicModel p} {one two : p.TcpTable} {opens : Usize → Prop}

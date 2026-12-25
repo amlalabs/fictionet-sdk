@@ -70,13 +70,17 @@ local notation "rowOps" => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsIn
 /-- The native read of a CLOSED row with unread octets, into a buffer with room. -/
 theorem tcp_read_recv_at_closed
     (buffers : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    {host : Tcp M B G C O} {at_ : Usize} {row : conn.Conn B G} {back : Option (conn.Conn B G) → C} {out : Slice U8}
+    {host : Tcp M B G C O} (now : U64) {at_ : Usize} {row : conn.Conn B G}
+    {back : Option (conn.Conn B G) → C} {out : Slice U8}
     (place : layer.Rows.row_mut rowOps host.rows at_ = ok (some row, back)) (owned : row.orphaned = false)
     (closed : row.incarnation.state = .Closed) (wf : RingWf buffers row.recv_buffer)
     (unread : 0 < row.recv_buffer.len.val) (room : 0 < out.length) :
     ∃ count buffer cold mask written,
-      stream.Tcp.read_recv_at mem host at_ out =
-        ok (.Ok (count, row.owes), { host with rows := back (some (closedRead row row.now buffer cold mask)) }, written) ∧
+      stream.Tcp.read_recv_at mem host now at_ out =
+        ok (.Ok (count, row.owes),
+          { host with
+            clock := TcpLayerStepClock.effNow host now
+            rows := back (some (closedRead row row.now buffer cold mask)) }, written) ∧
       count.val = min out.length row.recv_buffer.len.val ∧ RingWf buffers buffer ∧
       buffer.len.val = row.recv_buffer.len.val - count.val ∧
       written.val = (ringBytes buffers row.recv_buffer).take count.val ++ out.val.drop count.val := by

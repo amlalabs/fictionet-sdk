@@ -108,8 +108,10 @@ theorem bare_ip_loopback_tcp_echo_from_established
     rw [hNotRef, Std.bind_ok] at hSendEq; dsimp only at hSendEq
     rw [hLimR', Std.bind_ok] at hSendEq
     simp only [Bool.false_eq_true, ↓reduceIte] at hSendEq
-    rw [hWr', Std.bind_ok, Std.uncurry_apply_pair,
-      ite_eq_left (by decide : (6#usize : Usize) > 0#usize), Std.bind_ok, Std.uncurry_apply_pair] at hSendEq
+    rw [hWr', Std.bind_ok, Std.uncurry_apply_pair, ite_eq_left (by decide : (6#usize : Usize) > 0#usize),
+      TcpLayerStepClock.step_clock_eq, effNow_idle (by rw [a.tcpNow, a.hostClock]), Std.bind_ok,
+      Std.uncurry_apply_pair, TcpLayerStepClock.stepped_eq, effNow_idle (by rw [a.tcpNow, a.hostClock]), Std.bind_ok,
+      Std.uncurry_apply_pair] at hSendEq
     dsimp only at hSendEq
     rw [ite_eq_left (by decide : (6#usize : Usize) > 0#usize)] at hSendEq
     simp only [sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at hSendEq
@@ -258,6 +260,7 @@ theorem bare_ip_loopback_tcp_echo_from_established
     rw [ite_eq_right (Bool.eq_false_iff.mp w.serverRxNotOrph), hNotRef, Std.bind_ok] at hEq; dsimp only at hEq
     rw [hLimR', Std.bind_ok] at hEq; simp only [Bool.false_eq_true, ↓reduceIte] at hEq
     rw [hWr', Std.bind_ok, Std.uncurry_apply_pair, ite_eq_left (by decide : (6#usize : Usize) > 0#usize),
+      TcpLayerStepClock.step_clock_eq, Std.bind_ok, Std.uncurry_apply_pair, TcpLayerStepClock.stepped_eq,
       Std.bind_ok, Std.uncurry_apply_pair] at hEq; dsimp only at hEq
     rw [ite_eq_left (by decide : (6#usize : Usize) > 0#usize)] at hEq
     simp only [sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at hEq
@@ -455,6 +458,7 @@ theorem bare_ip_loopback_tcp_echo_from_established
         rows := loopbackTcpRowsOf w.serverRowEchoSent
           { w.clientRowRx with recv_buffer := { w.clientRowRx.recv_buffer with start := 0#usize, len := 0#usize } }
           tail.extraRow } := by
+    rw [tcpCallClock, effNow_idle (by exact Nat.zero_le _)] at hCliReadHost
     apply hCliReadHost
     obtain ⟨put1, hMut1, hPut1⟩ := loopbackTcpRowsOf_row_mut1 w.serverRowEchoSent w.clientRowRx tail.extraRow
     refine ⟨put1, ?_, by rw [hCliClearedEq]; exact hPut1 _⟩

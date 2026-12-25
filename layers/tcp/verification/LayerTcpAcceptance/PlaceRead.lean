@@ -2,6 +2,7 @@ import LayerTcpAcceptance.PlaceWrite
 import TcpLayer.Lemmas.Data.Recv.ReadTaken
 import TcpLayer.Top.Answers.Receive
 import TcpLayer.Top.Calls.Reads
+import TcpLayer.Top.Calls.WaitsBelow
 import TcpLayer.Top.Join.InPlace.Receive
 
 /-! # A read by place is a RECEIVE on the name the place holds
@@ -13,8 +14,8 @@ open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopJoin TcpTop TcpLayerNoHangs TcpLayerTopFrameSendHeld TcpLayerAnswers
 open TcpLayerTopDataRecv (ReadInPlace read_taken receive_row)
-open TcpLayerTopTimersWake (TablesAlike WakesAlike wake_alike)
-open TcpLayerStepClock (stepped effNow stepped_eq)
+open TcpLayerTopTimersWake (TablesAlike WakesAlike wake_alike wake_same)
+open TcpLayerStepClock (stepped effNow stepped_eq effNow_val)
 open fictionet_interface_streams.tcp (TcpError TcpHostAnswer TcpHostCall TcpName)
 
 set_option autoImplicit false
@@ -35,11 +36,11 @@ theorem readEnd_eq (row : conn.Conn Bf Rn) :
 
 /-- The answer of a read on the row itself is the answer of the host's RECEIVE. -/
 theorem SizedRel.read_answers (given : SizedRel mem laws c s l h) (right : Answered mem (inPlaceCall mem) c s l)
-    {who : TcpName} {asked : Usize} {row row' : conn.Conn Bf Rn} (present : SlotSome mem s who.row row)
+    (now : U64) {who : TcpName} {asked : Usize} {row row' : conn.Conn Bf Rn} (present : SlotSome mem s who.row row)
     (owned : TcpEffect.ownsName row who.generation) {x : TcpHostAnswer × List U8}
     (ran : ReadInPlace laws row asked x row') (cs : Nat → List (Inc Msg)) (reads : Reads c l cs) :
-    AnswerOk mem c l cs (fun _ => true) 0 0#u64 (.ReceiveRead who asked, Slice.new U8) x.1 := by
-  obtain ⟨y, s', es, run, -⟩ := (sized_meets laws c).call 0#u64
+    AnswerOk mem c l cs (fun _ => true) 0 now (.ReceiveRead who asked, Slice.new U8) x.1 := by
+  obtain ⟨y, s', es, run, -⟩ := (sized_meets laws c).call now
     (.inl (.ReceiveRead who asked, Slice.new U8)) trivial given
   dsimp only [tcpHostApiWithSettleOn] at run
   obtain ⟨⟨⟨answer, read⟩, _⟩, called, -⟩ := Library.bind_ok_inv run
@@ -47,7 +48,7 @@ theorem SizedRel.read_answers (given : SizedRel mem laws c s l h) (right : Answe
   choose table _ readTable _ using seated
   obtain ⟨_, _, owed, -⟩ := laws.owed s.owed
   have ok_ := answerOk_named (filled' := fun _ => true) (ring' := 0) rfl
-    (right 0#u64 (.ReceiveRead who asked) (Slice.new U8) answer read _ trivial called (fun slot => (table slot).isSome) _
+    (right now (.ReceiveRead who asked) (Slice.new U8) answer read _ trivial called (fun slot => (table slot).isSome) _
       (fun slot => ⟨table slot, readTable slot, rfl⟩) owed cs reads)
   suffices is : answer = x.1 by rw [← is]; exact ok_
   obtain ⟨⟨⟨-, _, base, -⟩, -⟩, -⟩ := given
@@ -65,17 +66,17 @@ theorem SizedRel.read_answers (given : SizedRel mem laws c s l h) (right : Answe
     rw [is, Library.ok_inj (said.symm.trans told)]
 
 /-- A read on the row of a name the application holds is its RECEIVE. -/
-theorem SizedRel.read_made (given : SizedRel mem laws c s l h) {who : TcpName} {asked : Usize}
+theorem SizedRel.read_made (given : SizedRel mem laws c s l h) (now : U64) {who : TcpName} {asked : Usize}
     {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows who.row = ok (some row, back))
     (present : SlotSome mem s who.row row) (owned : TcpEffect.ownsName row who.generation)
     {x : TcpHostAnswer × List U8} (ran : ReadInPlace laws row asked x row') (same : SameHolder row row')
     (stored : row'.send_buffer.storage = row.send_buffer.storage) :
-    Made c (SizedRel mem laws c) l h 0#u64 (.ReceiveRead who asked, Slice.new U8) x
-      { s with rows := back (some row') } :=
+    Made c (SizedRel mem laws c) l h now (.ReceiveRead who asked, Slice.new U8) x
+      { s with clock := effNow s now, rows := back (some row') } :=
   given.made_in_place present owned rfl (.of_write laws select rfl same)
     (fun _ arenas => arenas.of_frame (count_some laws select _) rfl (ticks_some laws select stored))
-    (receive_in_place_open (now := 0#u64) (Nat.zero_le _) given.1.1 (Slice.new U8) select owned ran)
+    (receive_in_place_open now given.1.1 (Slice.new U8) select owned ran)
 
 /-- A row whose octets were taken, and that owes nothing, leaves the wake as it was. -/
 theorem tablesAlike_of_taken {place : Usize} {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -94,19 +95,33 @@ theorem tablesAlike_of_taken {place : Usize} {row row' : conn.Conn Bf Rn} {back 
     | none => exact .inr ⟨read, other.trans read⟩
     | some same => exact .inl ⟨same, same, read, other.trans read, .refl mem same⟩
 
+/-- With nothing put off, a later time before the last half of the clock's range is read as the clock was. -/
+theorem stepped_wake_fields {now : U64} {rows : Rw} (free : Tcp.waits_below mem s = ok false)
+    (early : callTime now < U64.max / 2) :
+    TcpLayerWake.SameWakeFields s { s with clock := effNow s now, rows } := by
+  rw [TcpEffect.Tcp.waits_below_eq] at free
+  have none_ : s.deferred_mask = 0#u8 := by simpa using Library.ok_inj free
+  refine ⟨rfl, rfl, rfl, fun some_ => absurd none_ some_, ?_⟩
+  dsimp only
+  rw [effNow_val, seq.FAR_val_max]
+  omega
+
 /-- The clause of `PlaceCallsOk` for a read, which leaves the lesson `Tcp::learned` tells. -/
 theorem SizedRel.readAt (given : SizedRel mem laws c s l h) (right : Answered mem (inPlaceCall mem) c s l)
-    (place : Usize) (out : Slice U8) :
-    ∃ o s' out', stream.Tcp.read_recv_at mem s place out = ok (o, s', out') ∧ s'.too_big = s.too_big ∧
+    (now : U64) (place : Usize) (out : Slice U8) :
+    ∃ o s' out', stream.Tcp.read_recv_at mem s now place out = ok (o, s', out') ∧ s'.too_big = s.too_big ∧
       out'.length = out.length ∧
       ((∀ who : TcpName, who.row = place → ¬ NameHeld l (tcpNameId who)) →
         SizedRel mem laws c s' l h ∧ o = .Err .ConnectionDoesNotExist ∧ out' = out) ∧
       ∀ who : TcpName, who.row = place → NameHeld l (tcpNameId who) →
         match o with
-        | .Ok (n, owes) => Made c (SizedRel mem laws c) l h 0#u64 (.ReceiveRead who (Slice.len out), Slice.new U8)
+        | .Ok (n, owes) => Made c (SizedRel mem laws c) l h (movedAt n now)
+            (.ReceiveRead who (Slice.len out), Slice.new U8)
               (.Received n, out'.val.take n.val) s' ∧
-            out'.val.drop n.val = out.val.drop n.val ∧ (owes = false → NoSooner (tcpTakes mem) s s') ∧
-            ∀ cs, Reads c l cs → AnswerOk mem c l cs (fun _ => true) 0 0#u64
+            out'.val.drop n.val = out.val.drop n.val ∧
+            (owes = false → n.val = 0 ∨ Tcp.waits_below mem s = ok false ∧ callTime now < U64.max / 2 →
+              NoSooner (tcpTakes mem) s s') ∧
+            ∀ cs, Reads c l cs → AnswerOk mem c l cs (fun _ => true) 0 (movedAt n now)
               (.ReceiveRead who (Slice.len out), Slice.new U8) (.Received n)
         | .Err why => Made c (SizedRel mem laws c) l h 0#u64 (.ReceiveRead who (Slice.len out), Slice.new U8)
               (.Refused why, []) s' ∧ out' = out ∧
@@ -147,7 +162,9 @@ theorem SizedRel.readAt (given : SizedRel mem laws c s l h) (right : Answered me
           (.ReceiveRead who (Slice.len out), Slice.new U8) x.1 := by
     subst at_
     have owned := given.owns present held
-    exact ⟨given.read_made select present owned ran (.refl row) rfl, given.read_answers right present owned ran⟩
+    have made := given.read_made 0#u64 select present owned ran (.refl row) rfl
+    rw [effNow_zero] at made
+    exact ⟨made, given.read_answers right 0#u64 present owned ran⟩
   have quiet := given.noSooner (wake_alike (tablesAlike_of_rowsHeld (laws := laws) wrote))
   by_cases some_ : row.recv_buffer.len > 0#usize
   · -- Octets are ready, so the name is held.
@@ -161,11 +178,11 @@ theorem SizedRel.readAt (given : SizedRel mem laws c s l h) (right : Answered me
       obtain ⟨made, answers⟩ := still at_ held (.nothing (numbered at_ held)
         (by rw [Slice.len_val, room, Nat.zero_min])
         (by unfold TcpEffect.receiveRefusal; exact ite_eq_left some_))
-      exact ⟨made, rfl, fun _ => quiet, answers⟩
+      exact ⟨made, rfl, fun _ _ => quiet, answers⟩
     · obtain ⟨_, rows⟩ := given.rows
       obtain ⟨wf, window, scale⟩ := receive_row rows present
       obtain ⟨count, row', written, ran, consumed, positive, least, size, rest, octets, same, deferred, owes⟩ :=
-        read_taken laws s select released some_ room wf window scale
+        read_taken laws s now select released some_ room wf window scale
       refine ⟨_, _, _, ran, rfl, size, fun no => (free no).elim, fun who at_ held => ?_⟩
       subst at_
       have owned := given.owns present held
@@ -174,9 +191,14 @@ theorem SizedRel.readAt (given : SizedRel mem laws c s l h) (right : Answered me
         refine .given positive least consumed ?_
         have length := TcpLayerTopDataRecv.ringBytes_length (bufLaw laws) row.recv_buffer wf
         rw [List.take_take, Nat.min_eq_right fits, octets, least, ← length, ← List.take_eq_take_min]
-      refine ⟨given.read_made select present owned read_ (.of_waiter (TcpEffect.consume_keeps_waiter consumed))
-          (by rw [same]), rest, fun no => given.noSooner (wake_alike (tablesAlike_of_taken laws select ?_)),
-        given.read_answers right present owned read_⟩
+      dsimp only
+      rw [show movedAt count now = now from ite_eq_right (Nat.ne_of_gt positive)]
+      refine ⟨given.read_made now select present owned read_ (.of_waiter (TcpEffect.consume_keeps_waiter consumed))
+          (by rw [same]), rest, fun no quiet => given.noSooner (wake_same (tablesAlike_of_taken laws select ?_) ?_),
+        given.read_answers right now present owned read_⟩
+      swap
+      · obtain ⟨free, early⟩ := quiet.resolve_left (Nat.ne_of_gt positive)
+        exact stepped_wake_fields free early
       have before := owes no
       exact ⟨no.trans before.symm, by rw [same], fun yes => (by rw [before] at yes; cases yes), by rw [same], deferred,
         (by rw [same]; rfl)⟩
@@ -186,7 +208,7 @@ theorem SizedRel.readAt (given : SizedRel mem laws c s l h) (right : Answered me
     have refusal : TcpEffect.receiveRefusal row = TcpEffect.receiveEnd row := by
       unfold TcpEffect.receiveRefusal
       exact ite_eq_right some_
-    have ran := read_recv_at_nothing select released none_ out
+    have ran := read_recv_at_nothing (now := now) select released none_ out
     rcases readEnd_eq row with ⟨goes, tells⟩ | ⟨e, te, ends, told, tells⟩
     · rw [tells] at ran
       refine ⟨_, _, _, ran, rfl, rfl, fun no => ?_, fun who at_ held => ?_⟩
@@ -196,7 +218,7 @@ theorem SizedRel.readAt (given : SizedRel mem laws c s l h) (right : Answered me
         cases fin : row.incarnation.recv.fin <;> rw [fin] at goes <;> cases goes
       · obtain ⟨made, answers⟩ := still at_ held (.nothing (numbered at_ held)
           (by rw [none_]; exact (Nat.min_zero _).symm) (refusal.trans goes))
-        exact ⟨made, rfl, fun _ => quiet, answers⟩
+        exact ⟨made, rfl, fun _ _ => quiet, answers⟩
     · rw [tells] at ran
       refine ⟨_, _, _, ran, rfl, rfl, fun no => ⟨given.of_rowsHeld wrote, ?_, rfl⟩, fun who at_ held => ?_⟩
       · obtain ⟨closed, -, fin, ended⟩ :=

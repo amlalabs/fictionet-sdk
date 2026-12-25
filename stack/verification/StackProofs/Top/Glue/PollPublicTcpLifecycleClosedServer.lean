@@ -79,7 +79,7 @@ structure ReadmeServerLifecycleTrace
   hRxClk : ∀ at_ row,
     layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
       st3.sockets.tcp.host.rows at_ = ok (some row) →
-    st3.sockets.tcp.host.clock.val ≤ row.now.val
+    (tcpCallClock st3.sockets.tcp).val ≤ row.now.val
   hRecv : sockets.tcp_data.TcpSockets.recv_slice tcp st3.sockets.tcp h₁ rxBuf =
     ok (.Ok rxCount, tsRecv, rxBuf')
   hSt4 : st4 = { st3 with sockets := { st3.sockets with tcp := tsRecv } }

@@ -102,6 +102,7 @@ theorem bare_ip_loopback_tcp_echo_server_application
   obtain ⟨tx, sentNative, sentRow, txStart, txLength, txCapacity, txWf, txPayload⟩ :=
     bare_ip_loopback_tcp_echo_queue_of_row ss hAccepted true client server extra rows lookup room state fin
       owned txOrigin txEmpty txCap sendBound
+  rw [tcpCallClock, effNow_idle (by rw [now, clock])] at sentNative
   let queued := { server with owes := true, send_buffer := tx }
   let sqHost : AppVecTcpHost := { ss.tcp.host with rows := loopbackTcpRowsOf queued client extra }
   let sent : AppVecSockets := { ss with tcp := { ss.tcp with

@@ -144,7 +144,7 @@ inductive PublicTcpSixFitStep
         layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
           before.sockets.tcp.host.rows at_ = ok (some row) →
         ∀ n, res = .Ok n → 0 < n.val →
-          row.orphaned = false ∧ before.sockets.tcp.host.clock.val ≤ row.now.val)
+          row.orphaned = false ∧ (tcpCallClock before.sockets.tcp).val ≤ row.now.val)
       (ran : sockets.tcp_data.TcpSockets.send_slice tcp before.sockets.tcp h data = ok (res, ts'))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
@@ -154,7 +154,7 @@ inductive PublicTcpSixFitStep
       (hRowPos : ∀ at_ row,
         layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
           before.sockets.tcp.host.rows at_ = ok (some row) →
-        ∀ n, res = .Ok n → 0 < n.val → before.sockets.tcp.host.clock.val ≤ row.now.val)
+        ∀ n, res = .Ok n → 0 < n.val → (tcpCallClock before.sockets.tcp).val ≤ row.now.val)
       (ran : sockets.tcp_data.TcpSockets.recv_slice tcp before.sockets.tcp h out = ok (res, ts', out'))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
@@ -359,7 +359,7 @@ theorem admitted_empty_six_fit_tcp_lifecycle_sequence
             layer.Rows.row TcpRows s₁.sockets.tcp.host.rows at_ = ok (some row) →
             TcpLayerTopInv.RingWf tcpBufLw row.send_buffer ∧
             (∀ n, res = .Ok n → 0 < n.val →
-              row.orphaned = false ∧ s₁.sockets.tcp.host.clock.val ≤ row.now.val) := by
+              row.orphaned = false ∧ (tcpCallClock s₁.sockets.tcp).val ≤ row.now.val) := by
           intro at_ row hRow
           have hRowJ : layer.Rows.row TcpRows j.upper.first.rows at_ = ok (some row) :=
             (hInv.related.1.2 at_).symm.trans hRow
@@ -373,7 +373,7 @@ theorem admitted_empty_six_fit_tcp_lifecycle_sequence
         have hRowReady : ∀ at_ row,
             layer.Rows.row TcpRows s₁.sockets.tcp.host.rows at_ = ok (some row) →
             TcpLayerTopInv.RingWf tcpBufLw row.recv_buffer ∧
-            (∀ n, res = .Ok n → 0 < n.val → s₁.sockets.tcp.host.clock.val ≤ row.now.val) := by
+            (∀ n, res = .Ok n → 0 < n.val → (tcpCallClock s₁.sockets.tcp).val ≤ row.now.val) := by
           intro at_ row hRow
           have hRowJ : layer.Rows.row TcpRows j.upper.first.rows at_ = ok (some row) :=
             (hInv.related.1.2 at_).symm.trans hRow

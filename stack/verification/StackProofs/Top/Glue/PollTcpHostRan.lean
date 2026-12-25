@@ -13,6 +13,7 @@ A call on the TCP table is, for the layer, a list of host calls with their answe
 open Aeneas Aeneas.Std Result fictionet_core
 open Machines Machines.Calls
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer LayerEvSettle OpensWithin tcpHostApiWithSettleOn)
+open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
@@ -69,7 +70,8 @@ inductive TcpHostRan (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
       (written : ∀ len : Usize, len.val = row.send_buffer.len.val + data.val.length →
         TcpLayerTopDataRing.ringBytes (TcpLayerTopInv.bufLaw laws) { row.send_buffer with len } =
           TcpLayerTopDataRing.ringBytes (TcpLayerTopInv.bufLaw laws) row.send_buffer ++ data.val)
-      (rest : TcpHostRan mem laws deviceMtu opens timed now { host with rows := back (some row') } more last) :
+      (rest : TcpHostRan mem laws deviceMtu opens timed now
+        { host with clock := effNow host now, rows := back (some row') } more last) :
       TcpHostRan mem laws deviceMtu opens timed now host
         ((.inl (.SendWritten nm (Slice.len data) false, data), .inl (.Taken, [])) :: more) last
   | received (untimed : timed = false) {host last : fictionet_layer_tcp.Tcp TM B G C O}
@@ -83,7 +85,8 @@ inductive TcpHostRan (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
       (consumed : fictionet_layer_tcp.user.Conn.consume
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row count = ok row')
-      (rest : TcpHostRan mem laws deviceMtu opens timed now { host with rows := back (some row') } more last) :
+      (rest : TcpHostRan mem laws deviceMtu opens timed now
+        { host with clock := effNow host now, rows := back (some row') } more last) :
       TcpHostRan mem laws deviceMtu opens timed now host
         ((.inl (.ReceiveRead nm count, data),
           .inl (.Received count, TcpLayerTopDataRing.ringBytes (TcpLayerTopInv.bufLaw laws) row.recv_buffer)) :: more) last

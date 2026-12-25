@@ -53,11 +53,11 @@ theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens timed now 
   | rows same _ ih => exact ih (openResolutionRelWithSettle_of_rowsAgree same live)
   | room held _ ih => exact ih (live.of_rowsHeld held)
   | sent untimed place owned ran written _ ih =>
-    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open (now := 0#u64) (Nat.zero_le _) live place owned ran written
+    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open _ live place owned ran written
     obtain ⟨steps, done, _, _⟩ := ih after
     exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, fun at_ => nomatch untimed.symm.trans at_⟩
   | received untimed place owned some_ held consumed _ ih =>
-    obtain ⟨_, after⟩ := TcpLayerTopJoin.consume_in_place_open live _ place owned some_ held consumed
+    obtain ⟨_, after⟩ := TcpLayerTopJoin.consume_in_place_open _ live _ place owned some_ held consumed
     obtain ⟨steps, done, _, _⟩ := ih after
     exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, fun at_ => nomatch untimed.symm.trans at_⟩
 
