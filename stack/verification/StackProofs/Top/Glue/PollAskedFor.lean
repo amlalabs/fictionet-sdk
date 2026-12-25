@@ -32,12 +32,12 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- One point of an egress loop, its state and its model, of a call that began in `start` at `m₀`: every frame
-that came since is one of `read`, and every row of TCP has the generation it had. -/
+that came since is one of `read`, and every row of TCP has the generation it had. It says nothing of the marks. -/
 structure LoopPoint (p : PublicProfile) (start : p.State) (m₀ : PublicModel p) (read : List (List U8))
     (s : p.State) (m : PublicModel p) : Prop where
   synced : PublicSynced p s m
   seen : ∃ seen T,
-    PublicPollSeen p start s m₀ (fun events => ∀ frame, .received frame ∈ events → frame.val ∈ read) m seen T
+    PublicPollSeen p start s m₀ (fun events => ∀ frame, .received frame ∈ events → frame.val ∈ read) m seen T True
   rows : TcpLayerTopJoin.HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst start.sockets.tcp.host s.sockets.tcp.host
 
 section Cursor
@@ -47,8 +47,8 @@ variable {p : PublicProfile} {start s s' : p.State} {m₀ m : PublicModel p} {re
 theorem LoopPoint.reached (cur : LoopPoint p start m₀ read s m) : PublicReached p s m :=
   let ⟨_, _, seen⟩ := cur.seen; seen.there
 
-theorem LoopPoint.ran {device : List (PublicDeviceEvent p.D) → Prop} {extra : PublicModel p → Prop}
-    (cur : LoopPoint p start m₀ read s m) (ran : PublicPollRan p s s' m device extra)
+theorem LoopPoint.ran {device : List (PublicDeviceEvent p.D) → Prop} {extra : PublicModel p → Prop} {told : Prop}
+    (cur : LoopPoint p start m₀ read s m) (ran : PublicPollRan p s s' m device extra (told := told))
     (quiet : ∀ events, device events → ∀ frame, .received frame ∉ events)
     (synced : ∀ next, next.base = m.base → extra next → PublicSynced p s' next)
     (rows : TcpLayerTopJoin.HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host
@@ -57,8 +57,10 @@ theorem LoopPoint.ran {device : List (PublicDeviceEvent p.D) → Prop} {extra : 
   obtain ⟨_, _, before⟩ := cur.seen
   obtain ⟨next, seen, follows, sent, frames, bypass, short, over, limit, still, timed, there, more⟩ := ran
   exact ⟨next, ⟨synced next follows.base more, ⟨_, _, before.trans
-    ⟨follows, sent, frames, bypass, short, over, limit, still, timed, there⟩ fun _ _ old new frame here =>
-      (List.mem_append.mp here).elim (old frame) fun here => (quiet _ new frame here).elim⟩, cur.rows.trans rows⟩, more⟩
+    ⟨follows, sent, frames, bypass, short, over, limit, still.tells fun _ => trivial, timed, there⟩
+    (fun _ _ old new frame here =>
+      (List.mem_append.mp here).elim (old frame) fun here => (quiet _ new frame here).elim) .inr⟩,
+    cur.rows.trans rows⟩, more⟩
 
 private theorem sent_no_frame {now : time.Instant} (events : List (PublicDeviceEvent p.D))
     (sent : PublicDeviceSent p now s s' events) (frame : Slice U8) : .received frame ∉ events := by
@@ -332,12 +334,9 @@ private theorem LoopPoint.facade (cur : LoopPoint p.recording start m₀ read s 
     (same : next.host = s.sockets.tcp.host) :
     LoopPoint p.recording start m₀ read { s with sockets := { s.sockets with tcp := next } } m := by
   obtain ⟨_, _, seen⟩ := cur.seen
-  refine ⟨?_, ⟨_, _, { seen with there := seen.there.tcpFacade same, quiet := { seen.quiet with } }⟩,
+  exact ⟨cur.synced.withTcp (congrArg (·.device_mtu) same),
+    ⟨_, _, { seen with there := seen.there.tcpFacade same, quiet := { seen.quiet with } }⟩,
     cur.rows.trans (.of_rows (congrArg (·.rows) same))⟩
-  have synced := cur.synced
-  unfold PublicSynced at synced ⊢
-  rw [← synced]
-  exact congrArg (·.device_mtu) same
 
 /-- **The asks of an egress loop**, from a point of the call. -/
 theorem LoopPoint.loop {out : p.recording.State} {now : time.Instant} {isIp udpEmpty marked changed : Bool}

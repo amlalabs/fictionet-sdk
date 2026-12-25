@@ -71,7 +71,7 @@ private theorem segment_sent (point : LoopPoint p start m₀ read state m) (reac
   obtain ⟨_, _, seen⟩ := point.seen
   have rel := point.reached.tcp.1
   unfold PublicTcpReached at rel
-  rw [show tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host by rw [← point.synced]] at rel
+  rw [show tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host by rw [← point.synced.1]] at rel
   obtain ⟨at_, row, -, slot, -, opened, sent⟩ := TcpTop.long_segment_sent rel ready long
   obtain ⟨old, held, same⟩ := point.rows.back at_ row slot
   rw [seen.follows.base, seen.follows.tcpLog, seen.follows.tcpEvents] at rel
