@@ -1,3 +1,5 @@
+import CoreProofs.Lemmas.RowsAgree
+import TcpLayer.Lemmas.Frame.SendHeldHost
 import TcpLayer.Top.Join.HoldersSteps
 import TcpLayer.Top.Wake.TextSince
 
@@ -23,6 +25,20 @@ private theorem TextSince.of_rel (from_ : TextSince mem s nm since) (holders : R
   obtain ⟨_, prior, same⟩ := holders.back i row slot'
   obtain rfl := SlotSome.unique slot prior
   exact ⟨i, row, slot', (same.id_eq i).trans called, keeps waits⟩
+
+/-- Rows that read the same, whatever way they are stored. -/
+theorem TextSince.of_rows_agree (from_ : TextSince mem s nm since) {rows : Rw}
+    (same : Machines.Storage.RowsAgree mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst rows s.rows) :
+    TextSince mem { s with rows } nm since :=
+  let ⟨i, row, ⟨n, counted, inside, read⟩, called, waits⟩ := from_
+  ⟨i, row, ⟨n, same.count.trans counted, inside, (same.row i).trans read⟩, called, waits⟩
+
+/-- Octets written in the free room of a send ring. -/
+theorem TextSince.of_rows_held {laws : TcpStorageLaws mem} (from_ : TextSince mem s nm since) {rows : Rw}
+    (held : TcpLayerTopFrameSendHeld.RowsHeld mem laws s rows) : TextSince mem { s with rows } nm since := by
+  obtain ⟨i, _, ⟨n, counted, inside, read⟩, called, waits⟩ := from_
+  obtain ⟨_, next, _, rfl, -⟩ := held.fwd i _ read
+  exact ⟨i, _, ⟨n, held.count.trans counted, inside, next⟩, called, waits.of_frame id⟩
 
 /-- A row that is no longer put off owes its segment again. -/
 private theorem textFrom_walkRow (marked : Bool) (row : conn.Conn Bf Rn) (waits : TextFrom row since) :
