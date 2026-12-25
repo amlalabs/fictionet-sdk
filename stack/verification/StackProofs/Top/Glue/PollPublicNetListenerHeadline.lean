@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicMixedLifecycle
 import StackProofs.Top.Glue.PollPublicNetListenerEchoReuse
 import StackProofs.Top.Glue.PollPublicTcpLifecycleClosed
 
@@ -221,6 +222,54 @@ theorem closed_full_range_net_listener_echo_release_reuse_exact_tx
     hRelRow, hRelSt, hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩,
     closed_full_range_tcp_lifecycle_then_poll_exact_tx tcpLaws tcpEntriesLaw tcpBufInj
       udpLaws entries udpAddresses exactTx ifaceNew startTcp installed onDevice startUdp sockNew
+      tr.toPrefixSequence tr.hPollFinal⟩
+
+/-- Closed full-range (`68..65535`) mixed TCP + UDP listener handoff → exact
+echo → release → same-slot reuse headline (native-TX driver, allowing live UDP
+rows `out.sockets.udp.count > 0` via `AdmittedClosedMixedOutcome`). -/
+theorem closed_full_range_net_listener_mixed_echo_release_reuse_native_tx
+    {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
+    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
+    {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
+    {tcpEntries : TE} {udpCfg : fictionet_layer_udp.memory.Config}
+    {udpHost : fictionet_layer_udp.memory.HostConfig}
+    {udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
+    {udpState : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
+    {caps : sockets.Capacities} {ss : Socks} {out : State}
+    (tcpLaws : TcpLayerTopInv.TcpStorageLaws TcpMem)
+    (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    (tcpBufInj : BufferAsRefInjective
+      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
+    (udpLaws : UdpStorageLaws UdpMem)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (udpAddresses : UdpAddressesLawful udp)
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (startTcp : fictionet_layer_tcp.Tcp.new TcpMem tcpCfg tcpArenas tcpKey = ok (some tcp₀))
+    (installed : TcpLayerTopStart.InstallsCookieKey TcpMem tcp₀ tcp₁ cookieKey)
+    (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu = ok tcpHost)
+    (startUdp : fictionet_layer_udp.Udp.new UdpMem udpCfg udpHost udpArenas = ok (some udpState))
+    (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps =
+      ok (.Ok ss))
+    (tr : NetListenerMixedEchoReleaseReuseTrace driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ out) :
+    NetListenerReuseReceipt tcp tr.listener0 tr.listener1 tr.stReleased tr.stReused
+      tr.hAccepted tr.hReuse tr.hEcho.rxBuf' tr.hEcho.txSlice tr.hEcho.rxCount tr.hEcho.txCount ∧
+    AdmittedClosedMixedOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
+      (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
+      (fun sk => UdpSocketTableInv udp sk.udp)
+      (PublicGrantPollStepObservation driver tcp udp tr.stPreFinal out tr.tFinal tr.ansFinal ∧
+        GrantPollStepTrace driver tcp udp tr.stPreFinal out tr.tFinal) := by
+  have ⟨hE, hO⟩ := accept_keeps_config tr.hAccept
+  have ⟨hRelRow, hRelSt⟩ := tr.hRelease.invalidates_handle tcpEntriesLaw tr.hAccNz
+  have ⟨hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩ :=
+    tr.hReuseStep.fresh_and_stale_rejected tcpEntriesLaw
+  exact ⟨⟨hE, hO, tr.hEcho.hRxPos, tr.hEcho.hTxPos, tr.hEcho.hEchoBytes,
+    hRelRow, hRelSt, hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩,
+    closed_full_range_mixed_lifecycle_then_poll_native_tx tcpLaws tcpEntriesLaw tcpBufInj
+      udpLaws entries udpAddresses ifaceNew startTcp installed onDevice startUdp sockNew
       tr.toPrefixSequence tr.hPollFinal⟩
 
 end ClosedNetListenerHeadlines
@@ -546,15 +595,5 @@ theorem concrete_closed_net_listener_echo_reuse_vec_matrix
     hRelRow, hRelSt, hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩, hMat⟩
 
 end StandardOwnedAndStorageNetListener
-
-#print axioms closed_full_range_net_listener_accept_branch_native_tx
-#print axioms closed_full_range_net_listener_echo_release_reuse_native_tx
-#print axioms closed_full_range_net_listener_echo_release_reuse_exact_tx
-#print axioms borrowed_handoff_full_unarmed_state_eq
-#print axioms vec_handoff_full_unarmed_state_eq
-#print axioms standard_owned_constructed_net_listener_echo_release_reuse_eth_v6
-#print axioms standard_owned_constructed_net_listener_echo_release_reuse_bare_ip
-#print axioms concrete_closed_net_listener_echo_reuse_borrowed_matrix
-#print axioms concrete_closed_net_listener_echo_reuse_vec_matrix
 
 end StackGlue.Poll

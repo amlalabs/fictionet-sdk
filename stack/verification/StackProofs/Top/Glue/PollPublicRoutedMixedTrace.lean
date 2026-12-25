@@ -206,6 +206,52 @@ theorem PublicRoutedMixedSequence.snoc {deviceMtu : U32} {s₁ s₂ s₃ : State
     PublicRoutedMixedSequence driver tcp udp deviceMtu s₁ s₃ :=
   PublicRoutedMixedSequence.append p (.cons step (.nil _))
 
+/-- Replay the original empty-route call domain with the native configure
+and poll calls, using the original states and poll results. -/
+theorem EmptyRoutePublicSequence.toRoutedMixed {deviceMtu : U32} {start out : State}
+    (sequence : EmptyRoutePublicSequence driver tcp udp start out) :
+    PublicRoutedMixedSequence driver tcp udp deviceMtu start out := by
+  induction sequence with
+  | nil state => exact .nil state
+  | cons step _ tail =>
+    cases step with
+    | configure addressing applied _ ran devEq socketsEq =>
+      exact .cons (.configure addressing applied ran devEq socketsEq) tail
+    | poll timestamp answer ran =>
+      exact .cons (.poll timestamp answer ran) tail
+
+/-- Accepted empty-route configurations and completed polls preserve the
+original context route restriction at a settled public boundary. -/
+theorem EmptyRoutePublicSequence.keepsEmptyContext {start out : State}
+    (sequence : EmptyRoutePublicSequence driver tcp udp start out)
+    (empty : EmptyContextRoutes start.ifaceState.cx)
+    (settled : start.ifaceState.changed = false) :
+    EmptyContextRoutes out.ifaceState.cx ∧ out.ifaceState.changed = false := by
+  induction sequence with
+  | nil _ => exact ⟨empty, settled⟩
+  | cons step _ tail =>
+    cases step with
+    | configure addressing applied hEmpty ran _ _ =>
+      cases applied with
+      | false =>
+        have same := iface_configure_false_eq ran
+        exact tail (same ▸ empty) (same ▸ settled)
+      | true =>
+        unfold iface.InterfaceOf.configure at ran
+        obtain ⟨⟨applied, stack⟩, _, ran⟩ := Library.bind_ok_inv ran
+        simp only [Std.uncurry_apply_pair] at ran
+        cases applied with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at ran
+          cases (Library.ok_pair_inj ran).1
+        | true =>
+          simp only [↓reduceIte] at ran
+          have after := (Library.ok_pair_inj ran).2
+          exact tail (after ▸ hEmpty rfl) (after ▸ rfl)
+    | poll timestamp answer ran =>
+      obtain ⟨_, same, after⟩ := poll_keeps_installed_routes settled ran
+      exact tail (same.symm ▸ empty) after
+
 /-- Embed any empty-route mixed step verbatim into `PublicRoutedMixedStep`. -/
 theorem PublicRoutedMixedStep.of_mixed_step {deviceMtu : U32} {before after : State}
     (step : PublicMixedLifecycleStep driver tcp udp deviceMtu before after) :
@@ -232,6 +278,14 @@ theorem PublicRoutedMixedStep.of_mixed_step {deviceMtu : U32} {before after : St
   | end_ipv4_bootstrap h res hNz ran iEq dEq => exact .end_ipv4_bootstrap h res hNz ran iEq dEq
   | udp_layer_call now cmd sc sc' ans ran tEq tb tp iEq dEq =>
     exact .udp_layer_call now cmd sc sc' ans ran tEq tb tp iEq dEq
+
+/-- Embed any empty-route mixed sequence verbatim into `PublicRoutedMixedSequence`. -/
+theorem PublicRoutedMixedSequence.of_mixed_sequence {deviceMtu : U32} {start out : State}
+    (seq : PublicMixedLifecycleSequence driver tcp udp deviceMtu start out) :
+    PublicRoutedMixedSequence driver tcp udp deviceMtu start out := by
+  induction seq with
+  | nil s => exact .nil s
+  | cons step _ ih => exact .cons (PublicRoutedMixedStep.of_mixed_step step) ih
 
 /-- A route-only step is a step of the mixed family. -/
 theorem PublicRoutedMixedStep.of_route_step {deviceMtu : U32} {before after : State}
@@ -384,6 +438,14 @@ inductive PublicRoutedMixedStepObservationExactTx
       (tableInv : UdpSocketTableInv udp after.sockets.udp) :
       PublicRoutedMixedStepObservationExactTx driver tcp udp before after
 
+theorem PublicRoutedMixedStepObservation.toExactTx {before after : State}
+    (obs : PublicRoutedMixedStepObservation driver tcp udp before after)
+    (exactTx : ∀ t, ExactTxGrant driver t) :
+    PublicRoutedMixedStepObservationExactTx driver tcp udp before after := by
+  cases obs with
+  | routeAction act rObs tbl => exact .routeAction act (rObs.toExactTx exactTx) tbl
+  | socketOp sEq dEq aEq mEq chg same r4 r6 tbl => exact .socketOp sEq dEq aEq mEq chg same r4 r6 tbl
+
 /-- Ordered concrete per-step observations across a routed mixed sequence
 (native-TX driver). -/
 inductive PublicRoutedMixedSequenceObservations
@@ -416,6 +478,11 @@ theorem PublicRoutedMixedSequenceObservations.append {s₁ s₂ s₃ : State}
   | nil _ => exact second
   | cons head _ ih => exact .cons head (ih second)
 
+theorem PublicRoutedMixedSequenceObservations.snoc {s₁ s₂ s₃ : State}
+    (prefixObs : PublicRoutedMixedSequenceObservations driver tcp udp s₁ s₂)
+    (last : PublicRoutedMixedStepObservation driver tcp udp s₂ s₃) :
+    PublicRoutedMixedSequenceObservations driver tcp udp s₁ s₃ :=
+  prefixObs.append (.cons last (.nil _))
 theorem PublicRoutedMixedSequenceObservationsExactTx.append {s₁ s₂ s₃ : State}
     (first : PublicRoutedMixedSequenceObservationsExactTx driver tcp udp s₁ s₂)
     (second : PublicRoutedMixedSequenceObservationsExactTx driver tcp udp s₂ s₃) :
@@ -430,6 +497,14 @@ theorem PublicRoutedMixedSequenceObservationsExactTx.snoc {s₁ s₂ s₃ : Stat
     PublicRoutedMixedSequenceObservationsExactTx driver tcp udp s₁ s₃ :=
   prefixObs.append (.cons last (.nil _))
 
+theorem PublicRoutedMixedSequenceObservations.toExactTx {start out : State}
+    (obs : PublicRoutedMixedSequenceObservations driver tcp udp start out)
+    (exactTx : ∀ t, ExactTxGrant driver t) :
+    PublicRoutedMixedSequenceObservationsExactTx driver tcp udp start out := by
+  induction obs with
+  | nil s => exact .nil s
+  | cons head _ ih => exact .cons (head.toExactTx exactTx) ih
+
 /-- `InstalledContextRoutes` is preserved by any state transition that keeps
 `stack` and `cx.addressing` unchanged (in particular, TCP `connect` and all
 other socket operations). -/
@@ -443,20 +518,5 @@ theorem InstalledContextRoutes.of_stack_and_addr_eq {s₁ s₂ : iface.Interface
    by rw [hStack, hAddr]; exact h.2.2.2⟩
 
 end RoutedMixedTraceAndObservations
-
-#print axioms PublicRoutedMixedSequence.append
-#print axioms PublicRoutedMixedSequence.snoc
-#print axioms PublicRoutedMixedStep.of_mixed_step
-#print axioms PublicRoutedMixedStep.of_route_step
-#print axioms PublicRoutedMixedSequence.of_route_sequence
-#print axioms PublicRoutedMixedStep.of_udp_bind_admissible
-#print axioms PublicRoutedMixedStep.of_udp_close_empty_reset
-#print axioms PublicRoutedMixedStep.of_udp_remove_empty_reset
-#print axioms PublicRoutedMixedStep.of_udp_set_options
-#print axioms PublicRoutedMixedStep.of_udp_take_error
-#print axioms PublicRoutedMixedSequenceObservations.append
-#print axioms PublicRoutedMixedSequenceObservationsExactTx.append
-#print axioms PublicRoutedMixedSequenceObservationsExactTx.snoc
-#print axioms InstalledContextRoutes.of_stack_and_addr_eq
 
 end StackGlue.Poll

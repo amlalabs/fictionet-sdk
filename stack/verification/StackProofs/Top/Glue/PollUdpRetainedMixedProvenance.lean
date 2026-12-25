@@ -161,6 +161,81 @@ def RetainedTableAccepted (mem : memory.Memory UM U P Rows Addr)
         RetainedAcceptedEntry cNow q.udp.host.ports q.udp.host.bootstrap
           (es[k]'hk1) ((pendingAtRow j tagged)[k]'hk2)
 
+/-- Every `RetainedTableAccepted` table satisfies `TableAcceptedTags`. -/
+theorem RetainedTableAccepted.toTableAcceptedTags
+    {mem : memory.Memory UM U P Rows Addr} {cNow : Cfg}
+    {q : Udp.Host.RunWithResolution} {n : Usize} {u : UdpState}
+    {tagged : List (Usize × Udp.Host.PendingSend)}
+    (hAcc : RetainedTableAccepted mem cNow q n u tagged) :
+    TableAcceptedTags mem n u := by
+  intro j sock es met pay hj hRow hV m hm o hEnt
+  obtain ⟨es2, met2, pay2, hV2, hLen, hEnts⟩ := hAcc j sock hj hRow
+  obtain ⟨rfl, -, -⟩ := view_det hV hV2
+  obtain ⟨k, hk1, rfl⟩ := List.getElem_of_mem hm
+  have hk2 : k < (pendingAtRow j tagged).length := hLen ▸ hk1
+  rcases (hEnts k hk1 hk2).origin with ⟨o0, hUR, _, _, _⟩ | ⟨o0, sc, hTag, _, _, _⟩
+  · rcases hUR with hU | hR
+    · rw [hEnt] at hU; exact Or.inl (Entry.Outbound.inj hU).2.1
+    · rw [hEnt] at hR; exact Or.inr (Or.inl (Entry.Outbound.inj hR).2.1)
+  · have hEq : o.check = sc := (Entry.Outbound.inj (hEnt.symm.trans hTag.1)).2.1
+    rcases hTag.2.2.1 with rfl | rfl
+    · exact Or.inr (Or.inr (Or.inl hEq))
+    · exact Or.inr (Or.inr (Or.inr hEq))
+
+private theorem mem_pendingAtRow_of_perm
+    {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)} {sending : List Udp.Host.Taken}
+    (hPerm : ((List.range n.val).flatMap (fun k =>
+      tagged.filterMap fun e => if e.1.val = k then some e.2.taken else none)).Perm sending)
+    {p : Udp.Host.Taken} (hp : p ∈ sending) :
+    ∃ (j : Usize) (k : Nat) (hkp : k < (pendingAtRow j tagged).length),
+      j.val < n.val ∧ ((pendingAtRow j tagged)[k]'hkp).taken = p ∧
+      ∃ e ∈ tagged, e.1 = j := by
+  have hmem : p ∈ (List.range n.val).flatMap (fun idx =>
+      tagged.filterMap fun e => if e.1.val = idx then some e.2.taken else none) :=
+    hPerm.mem_iff.mpr hp
+  obtain ⟨idx, hidxR, hpRow⟩ := List.mem_flatMap.mp hmem
+  have hidxLt : idx < n.val := List.mem_range.mp hidxR
+  let j : Usize := UScalar.ofNatCore idx (Nat.lt_trans hidxLt n.hBounds)
+  have hjv : j.val = idx := UScalar.ofNatCore_val_eq _
+  obtain ⟨e, heMem, heEq⟩ := List.mem_filterMap.mp hpRow
+  split at heEq
+  · rename_i heIdx
+    have hTaken : e.2.taken = p := Option.some.inj heEq
+    have hJe : e.1 = j := UScalar.eq_of_val_eq (heIdx.trans hjv.symm)
+    have hInPend : e.2 ∈ pendingAtRow j tagged :=
+      List.mem_filterMap.mpr ⟨e, heMem, by simp [hJe]⟩
+    obtain ⟨k, hkp, hkEq⟩ := List.getElem_of_mem hInPend
+    exact ⟨j, k, hkp, by rw [hjv]; exact hidxLt, by rw [hkEq, hTaken], e, heMem, hJe⟩
+  · cases heEq
+
+/-- Extract queue-level `RetainedSendingAccepted` from table-wide
+`RetainedTableAccepted` whenever `tagged` matches `q.udp.sending`. -/
+theorem RetainedTableAccepted.toSendingAccepted
+    {mem : memory.Memory UM U P Rows Addr} {cNow : Cfg}
+    {q : Udp.Host.RunWithResolution} {n : Usize} {u : UdpState}
+    {tagged : List (Usize × Udp.Host.PendingSend)}
+    (hAcc : RetainedTableAccepted mem cNow q n u tagged)
+    (hPerm : ((List.range n.val).flatMap (fun k =>
+      tagged.filterMap fun e => if e.1.val = k then some e.2.taken else none)).Perm q.udp.sending)
+    (hTagRow : ∀ e ∈ tagged, e.1.val < n.val ∧ ∃ sock, (uRowsProv mem).row u.rows e.1 = ok (some sock)) :
+    RetainedSendingAccepted cNow q.udp.sending := by
+  intro p hp src hRep _ _
+  obtain ⟨j, k, hkp, hjLt, hkTaken, e, heMem, hJe⟩ := mem_pendingAtRow_of_perm hPerm hp
+  obtain ⟨_, sock, hRowE⟩ := hTagRow e heMem
+  rw [hJe] at hRowE
+  obtain ⟨es, met, pay, _, hLen, hEnt⟩ := hAcc j sock hjLt hRowE
+  have hk1 : k < es.length := hLen.symm ▸ hkp
+  have hEntK := hEnt k hk1 hkp
+  have hSrcEq : toAddress (es[k]'hk1).local = src := by
+    have h1 := hEntK.reported; rw [hkTaken] at h1
+    exact Option.some.inj (h1.symm.trans hRep)
+  obtain ⟨fAcc, out, hw, hSendAcc, hWire⟩ := hEntK.accepted
+  rw [hkTaken, hSrcEq] at hw
+  have hReqEq : ((pendingAtRow j tagged)[k]'hkp).request = p.req := by rw [← hkTaken]; rfl
+  rw [hReqEq, hSrcEq] at hSendAcc
+  rw [hReqEq] at hWire
+  exact ⟨fAcc, out, hw, hSendAcc,
+    hWire.trans (sameWireSendFacts_of_sendFactsOf cNow cNow q.udp.host.ports q.udp.host.bootstrap [] [] p.req)⟩
 private theorem chosenSource_zero_false {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
     {req : Udp.Host.SendRequest} {a : Udp.Host.Address}
     (ha : (sendFactsOf c ports boots req).chosenSource = some a) : a.zero = false := by
@@ -300,6 +375,16 @@ private theorem retainedSendingAccepted_configured_step {facts₀ : Udp.Host.Fac
             · exact List.mem_append_right _ (List.mem_cons_of_mem _ hR)
         exact ih.mono hSub
 
+/-- Every reachable `udpConfiguredForm` run satisfies `RetainedSendingAccepted`. -/
+theorem retainedSendingAccepted_of_configured_runs
+    {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {l : List UdpConfiguredEvent} {q : RunWithConfig}
+    (hFb : FactsMatchesBase facts₀ c₀)
+    (hRun : Rfc.Runs (udpConfiguredInit facts₀) (UdpConfiguredEvent.step facts₀ c₀) l q) :
+    RetainedSendingAccepted c₀ q.res.udp.sending := by
+  induction hRun with
+  | nil hInit => rw [hInit.2]; intro p hp; cases hp
+  | snoc _ hStep ih => exact retainedSendingAccepted_configured_step hFb ih hStep
+
 /-- Every reachable `retainedUdpForm` run satisfies `RetainedSendingAccepted`. -/
 theorem retainedSendingAccepted_of_retained_runs
     {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {l : List RetainedUdpEvent} {q : RunWithConfig}
@@ -321,6 +406,65 @@ theorem retainedSendingAccepted_of_retained_runs
       rcases List.mem_append.mp hp with hL | hR
       · exact List.mem_append_left _ hL
       · exact List.mem_append_right _ (List.mem_cons_of_mem _ hR)
+
+/-- Composition of two `QueueRechecked` (`StrictRechecked`) passes on a
+same-family accepted entry (`MetaAcceptedTag`): preserves exact `recheckOf`
+semantics across repeated rechecks, including `Held → Withdrawn → Held` and
+`Held → Withdrawn → Withdrawn`. -/
+theorem strictRechecked_trans {s4₁ s4₂ : U32} {s6₁ s6₂ : U128}
+    {a₁ a₂ : UdpEffect.AddressLists} {m₀ m₁ m₂ : Meta}
+    (hTag : MetaAcceptedTag m₀)
+    (hFam : same_family m₀.local m₀.remote = ok true)
+    (h01 : StrictRechecked s4₁ s6₁ a₁ m₀ m₁)
+    (h12 : StrictRechecked s4₂ s6₂ a₂ m₁ m₂) :
+    StrictRechecked s4₂ s6₂ a₂ m₀ m₂ := by
+  unfold StrictRechecked UdpQueue.QueueRechecked at h01 h12 ⊢
+  obtain ⟨hR01, hE01⟩ := h01
+  obtain ⟨hR12, hE12⟩ := h12
+  have hLoc : m₁.local = m₀.local := by rw [hR01]
+  have hRem : m₁.remote = m₀.remote := by rw [hR01]
+  refine ⟨by rw [hR12, hR01], ?_⟩
+  cases hM0 : m₀.entry with
+  | Datagram _ _ _ =>
+    simp only [hM0] at hE01 ⊢; rw [hE01] at hE12; exact hE12
+  | Outbound sp sc tos hl df =>
+    simp only [hM0] at hE01 ⊢
+    cases sc with
+    | Unspecified =>
+      dsimp only at hE01 ⊢; rw [hE01] at hE12; exact hE12
+    | Revoked =>
+      dsimp only at hE01 ⊢; rw [hE01] at hE12; exact hE12
+    | Unchecked =>
+      rcases hTag { srcPort := sp, check := .Unchecked, tos := tos, ttl := hl, df := df } hM0 with
+        h | h | h | h <;> cases h
+    | Held | Withdrawn =>
+      obtain ⟨sc₁, hM1, hChk1⟩ := hE01
+      have hSc1 := hChk1 hFam
+      have hChk2_cases : ∀ c1 c2 : SourceCheck,
+          (c1 = .Held ∨ c1 = .Unchecked) → (c2 = .Held ∨ c2 = .Unchecked) →
+          ∀ s0 : SourceCheck, (s0 = .Held ∨ s0 = .Withdrawn) →
+          recheckOf m₀.local (recheckOf m₀.local s0 c1) c2 = recheckOf m₀.local s0 c2 := by
+        intro c1 c2 hc1 hc2 s0 hs0
+        rcases hc1 with rfl | rfl <;> rcases hc2 with rfl | rfl <;> rcases hs0 with rfl | rfl <;>
+          cases hn : namedSource m₀.local <;> simp [recheckOf, hn]
+      have hC1 : UdpEffect.checkOf s4₁ s6₁ a₁ m₀.local = .Held ∨
+          UdpEffect.checkOf s4₁ s6₁ a₁ m₀.local = .Unchecked := by
+        unfold UdpEffect.checkOf; split <;> simp
+      have hC2 : UdpEffect.checkOf s4₂ s6₂ a₂ m₀.local = .Held ∨
+          UdpEffect.checkOf s4₂ s6₂ a₂ m₀.local = .Unchecked := by
+        unfold UdpEffect.checkOf; split <;> simp
+      have hSc1Range : sc₁ = .Unchecked ∨ sc₁ = .Held ∨ sc₁ = .Withdrawn := by
+        rw [← hSc1]; rcases hC1 with h | h <;> rw [h] <;>
+          cases hn : namedSource m₀.local <;> simp [recheckOf, hn]
+      simp only [hM1] at hE12
+      rcases hSc1Range with rfl | rfl | rfl
+      all_goals
+        obtain ⟨sc₂, hM2, hChk2⟩ := hE12
+        refine ⟨sc₂, hM2, fun hsf => ?_⟩
+        have hStep2 := hChk2 (by rw [hLoc, hRem]; exact hsf)
+        rw [hLoc, ← hSc1] at hStep2
+        rw [← hStep2]
+        exact (hChk2_cases _ _ hC1 hC2 _ (by first | exact Or.inl rfl | exact Or.inr rfl)).symm
 
 /-- Every repeated `QueueRechecked` recheck preserves `RetainedAcceptedEntry`,
 marking absent accepted ordinary sources as `SourceCheck.Withdrawn`
@@ -403,6 +547,89 @@ theorem retainedAcceptedEntry_returns_after_withdrawal
     ∃ o : Outbound, m'.entry = .Outbound o.srcPort .Held o.tos o.ttl o.df := by
   obtain ⟨hEnt', hRet, _⟩ := retainedAcceptedEntry_recheck hOk₂ hRec hFam hEnt
   exact ⟨hEnt', hRet hNz hReturned⟩
+
+/-- Build `RetainedTableAccepted` on the post-check state of any
+`RetainedCheckSourcesReceipt` from queue-level `RetainedSendingAccepted` and
+pre-check `TableAcceptedTags` (guaranteeing every ordinary entry carries
+`SourceCheck.Held` or `SourceCheck.Withdrawn`, never `.Unchecked`). -/
+theorem retainedTableAccepted_of_checkSourcesReceipt
+    {mem : memory.Memory UM U P Rows Addr}
+    {cOld cNew : Cfg} {uPre uPost : UdpState} {q : Udp.Host.RunWithResolution}
+    {ups : List Up'} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
+    (rec : RetainedCheckSourcesReceipt mem cOld cNew uPre uPost q ups n tagged)
+    (hSendAcc : RetainedSendingAccepted cOld q.udp.sending)
+    (hPreTags : TableAcceptedTags mem n uPre) :
+    RetainedTableAccepted mem cNew q n uPost tagged := by
+  intro j sock' hj hRow'
+  obtain ⟨sock, hRowPre, hrc⟩ := rec.rowSome j sock' hj hRow'
+  obtain ⟨es, es', met, met', pay, hVPre, hV', _, hL1, hL2, _, _, hEntries⟩ := hrc.txReadback
+  refine ⟨es', met', pay, hV', hL2, fun k hk2 hkp => ?_⟩
+  have hk1 : k < es.length := hL1.symm ▸ hkp
+  have ent := hEntries k hk1 hk2 hkp
+  set m := es[k]'hk1
+  set m' := es'[k]'hk2
+  set ps := (pendingAtRow j tagged)[k]'hkp
+  have hPsMem : ps ∈ pendingAtRow j tagged := List.getElem_mem hkp
+  have hTakenIn : ps.taken ∈ q.udp.sending := by
+    apply rec.perm.mem_iff.mp
+    rw [List.mem_flatMap]
+    refine ⟨j.val, List.mem_range.mpr hj, ?_⟩
+    unfold pendingAtRow at hPsMem
+    obtain ⟨e, heMem, heEq⟩ := List.mem_filterMap.mp hPsMem
+    split at heEq
+    · rename_i heJ; have hEq2 : e.2 = ps := Option.some.inj heEq
+      exact List.mem_filterMap.mpr ⟨e, heMem, by simp [heJ, hEq2]⟩
+    · cases heEq
+  obtain ⟨fAcc, out, hw0, hAllow0, hWire0⟩ :=
+    hSendAcc ps.taken hTakenIn (toAddress m'.local) ent.reported ent.no_options.1 ent.no_options.2
+  have hWireNew : SameWireSendFacts fAcc
+      (sendFactsOf cNew q.udp.host.ports q.udp.host.bootstrap ps.request) :=
+    hWire0.trans (sameWireSendFacts_of_sendFactsOf cOld cNew [] []
+      q.udp.host.ports q.udp.host.bootstrap ps.request)
+  refine ⟨ent.reported, ⟨fAcc, out, hw0, hAllow0, hWireNew⟩, ?_⟩
+  have hNamedOfOrd : (toAddress m'.local).zero = false → namedSource m'.local = true := by
+    intro hNz
+    obtain ⟨oOld, hoOld⟩ := ent.histSend.outbound
+    rcases hoOld.source with hcs | hbs | hrv
+    · rw [ent.localEq]; exact hcs.named
+    · rw [ent.localEq, hbs.zero] at hNz; cases hNz
+    · rw [ent.localEq, hrv.boot.zero] at hNz; cases hNz
+  rcases ent.status with
+    ⟨o, hM'Ent, hBoot, _⟩ | ⟨o, hM'Ent, hRev, _⟩ | ⟨o, hM'Ent, hNz, _, hMem, _, _, hNE⟩ |
+    ⟨o, hM'Ent, hNz, _, _, hMem, _, _, _, hNE⟩ | ⟨o, hM'Ent, hNz, hFam, hAbs, hChk, _, hNE⟩
+  · exact Or.inl ⟨o, Or.inl hM'Ent, hBoot.asked, hBoot.v4, hBoot.zero⟩
+  · exact Or.inl ⟨o, Or.inr hM'Ent, hRev.boot.asked, hRev.boot.v4, hRev.boot.zero⟩
+  · have hGrp : (toAddress m'.local).groupAddress = false := by
+      rcases hw0.originSpec with ⟨_, _, hZ, _⟩ | ⟨_, hG, _⟩
+      · rw [hZ] at hNz; cases hNz
+      · exact hG
+    exact Or.inr ⟨o, .Held, ⟨hM'Ent, hNamedOfOrd hNz, Or.inl rfl, ⟨fun _ => hMem, fun _ => rfl⟩⟩, hNz, hGrp, hNE⟩
+  · have hGrp : (toAddress m'.local).groupAddress = false := by
+      rcases hw0.originSpec with ⟨_, _, hZ, _⟩ | ⟨_, hG, _⟩
+      · rw [hZ] at hNz; cases hNz
+      · exact hG
+    exact Or.inr ⟨o, .Held, ⟨hM'Ent, hNamedOfOrd hNz, Or.inl rfl, ⟨fun _ => hMem, fun _ => rfl⟩⟩, hNz, hGrp, hNE⟩
+  · have hGrp : (toAddress m'.local).groupAddress = false := by
+      rcases hw0.originSpec with ⟨_, _, hZ, _⟩ | ⟨_, hG, _⟩
+      · rw [hZ] at hNz; cases hNz
+      · exact hG
+    have hNamed := hNamedOfOrd hNz
+    obtain ⟨oOld, hoOld⟩ := ent.histSend.outbound
+    have hOldHW : oOld.check = .Held ∨ oOld.check = .Withdrawn := by
+      rcases hoOld.source with hcs | hbs | hrv
+      · rcases hPreTags j sock es met pay hj hRowPre hVPre m (List.getElem_mem hk1) oOld hoOld.entry with
+          hU | hR | hH | hW
+        · exact absurd hU hcs.specified
+        · exact absurd hR hcs.not_revoked
+        · exact Or.inl hH
+        · exact Or.inr hW
+      · rw [ent.localEq, hbs.zero] at hNz; cases hNz
+      · rw [ent.localEq, hrv.boot.zero] at hNz; cases hNz
+    have hM'Withdrawn := UdpQueue.QueueRechecked.withdrawn ent.strict hoOld.entry hOldHW
+      (by rw [← ent.localEq]; exact hNamed) (by rw [← ent.localEq, ← ent.remoteEq]; exact hFam)
+      (by rw [← ent.localEq]; exact hChk.1)
+    exact Or.inr ⟨oOld, .Withdrawn, ⟨hM'Withdrawn, hNamed, Or.inr rfl,
+      ⟨fun h => (by cases h), fun hM => (hAbs hM).elim⟩⟩, hNz, hGrp, hNE⟩
 
 /-- Refusing the selected head preserves the original accepted provenance of
 each survivor in the same FIFO position after the removal. -/
@@ -490,12 +717,37 @@ theorem RetainedTableAccepted.after_refuse
     · rw [ite_eq_right hEq] at readOut
       exact unchanged hEq lt readOut
 
+/-- `(udpLayer mem).unblocked` preserves `RetainedTableAccepted` verbatim. -/
+theorem retainedTableAccepted_after_unblocked
+    {mem : memory.Memory UM U P Rows Addr}
+    (hRows : RowsOk (uRowsProv mem))
+    {cNow : Cfg} {q : Udp.Host.RunWithResolution} {n : Usize}
+    {u uOut : UdpState} {tagged : List (Usize × Udp.Host.PendingSend)}
+    (hCnt : (uRowsProv mem).count u.rows = ok n)
+    (hAcc : RetainedTableAccepted mem cNow q n u tagged)
+    (hUnb : (udpLayer mem).unblocked u = ok uOut) :
+    RetainedTableAccepted mem cNow q n uOut tagged := by
+  dsimp only [udpLayer, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal] at hUnb
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at hUnb
+  by_cases hQuiet : u.deferred_at = core.num.U64.MAX
+  · simp [hQuiet] at hUnb; subst uOut; exact hAcc
+  · have hbne : (u.deferred_at != core.num.U64.MAX) = true := bne_iff_ne.mpr hQuiet
+    simp only [hbne, ↓reduceIte] at hUnb
+    obtain ⟨rows', hcl⟩ := clear_deferred_loop_spec mem hRows n n.val 0#usize u.rows
+      (by simp) (by simp) hCnt
+    have hClear : Udp.clear_deferred mem u = ok { u with rows := rows', deferred_at := core.num.U64.MAX } := by
+      unfold Udp.clear_deferred; simp [hCnt, hcl.loop]
+    have hEq := Library.ok_inj (hClear.symm.trans hUnb)
+    subst uOut
+    intro j sockOut hj hRowOut
+    obtain ⟨o, _, hA⟩ := hRows.law.agree u.rows j
+    cases o with
+    | none => rw [(hcl.after j (Nat.zero_le _) hj).1 hA.row] at hRowOut; cases Library.ok_inj hRowOut
+    | some sock =>
+      have hSk := Option.some.inj (Library.ok_inj
+        ((hcl.after j (Nat.zero_le _) hj).2 sock hA.row |>.symm.trans hRowOut))
+      subst hSk; exact hAcc j sock hj hA.row
+
 end RetainedAcceptedProvenance
 
-#print axioms OrdinaryAcceptedTag.withdrawn_of_absent
-#print axioms wildcard_placeholder_not_accepted
-#print axioms retainedSendingAccepted_of_retained_runs
-#print axioms retainedAcceptedEntry_recheck
-#print axioms retainedAcceptedEntry_returns_after_withdrawal
-#print axioms RetainedTableAccepted.after_refuse
 end StackGlue.Poll

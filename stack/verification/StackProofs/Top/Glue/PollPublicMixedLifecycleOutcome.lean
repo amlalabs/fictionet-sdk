@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrame
 import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedCore
 
@@ -106,6 +107,23 @@ def AdmittedClosedMixedOutcome
           TcpLayerTopJoin.tcpReadingWithSettle udpPack.r₄ UdpLayerTop.udpPullReading ipUpRouted
           final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H
 
+theorem AdmittedClosedMixedOutcome.map_linkRel
+    {tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp}
+    {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey}
+    {dev dev' : D} {s : iface.InterfaceOf R MB} {ss : Socks} {out : State}
+    {linkRel₁ linkRel₂ : _root_.Link.Calls.Config → StackDriven.LinkState → List LinkConfigEv →
+      List PollLinkEv → Prop}
+    {endSocketPred : Socks → Prop} {obs : Prop}
+    (hEq : ∀ cfg, linkRel₁ cfg = linkRel₂ cfg)
+    (h : AdmittedClosedMixedOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
+      linkRel₁ endSocketPred obs) :
+    AdmittedClosedMixedOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
+      linkRel₂ endSocketPred obs := by
+  obtain ⟨linkCfg, freshLink, linkPack, ipCfg, ctor, udpCfgLive, udpFacts, udpCount, udpPack,
+    hMtu, hForm, hRel, hUdpForm, hUdpRel, rest⟩ := h
+  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ctor, udpCfgLive, udpFacts, udpCount, udpPack,
+    hMtu, hForm, hRel.trans (hEq linkCfg), hUdpForm, hUdpRel, rest⟩
 theorem AdmittedClosedMixedOutcome.map_endSocketPred
     {tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp}
     {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
@@ -125,6 +143,101 @@ theorem AdmittedClosedMixedOutcome.map_endSocketPred
   exact ⟨linkCfg, freshLink, linkPack, ipCfg, ctor, udpCfgLive, udpFacts, udpCount, udpPack,
     hMtu, hForm, hRel, hUdpForm, hUdpRel, bundle, controlOut, final,
     hDev, hObs, hSix, hImp out.sockets hP, hRest⟩
+
+/-- Exact specialization recovering `AdmittedClosedEmptySixFitOutcome` whenever
+`endSocketPred` implies `out.sockets.udp.count = 0#usize`, preserving every
+four-layer history and socket-association field verbatim. -/
+theorem AdmittedClosedMixedOutcome.toEmptySixFitOutcome
+    {tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp}
+    {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey}
+    {dev dev' : D} {s : iface.InterfaceOf R MB} {ss : Socks} {out : State}
+    {linkRel : _root_.Link.Calls.Config → StackDriven.LinkState → List LinkConfigEv →
+      List PollLinkEv → Prop}
+    {endSocketPred : Socks → Prop} {obs : Prop}
+    (hZero : endSocketPred out.sockets → out.sockets.udp.count = 0#usize)
+    (h : AdmittedClosedMixedOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
+      linkRel endSocketPred obs) :
+    AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
+      linkRel obs := by
+  obtain ⟨linkCfg, freshLink, linkPack, ipCfg, ctor, udpCfgLive, udpFacts, udpCount, udpPack,
+    hMtu, hForm, hRel, hUdpForm, hUdpRel, bundle, controlOut, final,
+    hDev, hObs, hSix, hP, hRest⟩ := h
+  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ctor, udpCfgLive, udpFacts, udpCount, udpPack,
+    hMtu, hForm, hRel, hUdpForm, hUdpRel, bundle, controlOut, final,
+    hDev, hObs, hSix, hZero hP, hRest⟩
+
+theorem AdmittedClosedMixedOutcome.of_eth_v6
+    {tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp}
+    {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey}
+    {dev dev' : D} {s : iface.InterfaceOf R MB} {ss : Socks} {out : State}
+    {endSocketPred : Socks → Prop} {obs : Prop}
+    (hEth : s.stack.link.medium = .Ethernet) (h1280 : 1280 ≤ s.cx.device_ip_mtu.val)
+    (h : AdmittedClosedMixedOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
+      (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
+      endSocketPred obs) :
+    AdmittedClosedMixedOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
+      (fun cfg => Unlimited (LinkConfigRel cfg)) endSocketPred obs :=
+  h.map_linkRel fun _ => configuredLinkRelForMedium_eth_v6 hEth h1280
+
+theorem AdmittedClosedMixedOutcome.of_eth_disabled_v6
+    {tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp}
+    {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey}
+    {dev dev' : D} {s : iface.InterfaceOf R MB} {ss : Socks} {out : State}
+    {endSocketPred : Socks → Prop} {obs : Prop}
+    (hEth : s.stack.link.medium = .Ethernet) (hLt : s.cx.device_ip_mtu.val < 1280)
+    (h : AdmittedClosedMixedOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
+      (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
+      endSocketPred obs) :
+    AdmittedClosedMixedOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
+      (fun cfg => Unlimited (DisabledV6EthConfigRel cfg)) endSocketPred obs :=
+  h.map_linkRel fun _ => configuredLinkRelForMedium_eth_disabled_v6 hEth hLt
+
+theorem AdmittedClosedMixedOutcome.of_bare_ip
+    {tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp}
+    {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey}
+    {dev dev' : D} {s : iface.InterfaceOf R MB} {ss : Socks} {out : State}
+    {endSocketPred : Socks → Prop} {obs : Prop}
+    (hIp : s.stack.link.medium = .Ip)
+    (h : AdmittedClosedMixedOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
+      (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
+      endSocketPred obs) :
+    AdmittedClosedMixedOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
+      (fun cfg => Unlimited (BareIpConfigRel cfg)) endSocketPred obs :=
+  h.map_linkRel fun _ => configuredLinkRelForMedium_bare_ip hIp
+
+/-- Native execution receipt ruling out `InterfaceOf.sync_sockets_slow` both
+before ingress (`cfg.stack.config_gen = before.sockets.config_gen`) and in
+post-ingress maintenance `pull_phase` (`changed = false ∨
+facade.needs_config_sync maintSocks.config_gen maintStack.config_gen = ok false`)
+after ingress and link events. -/
+def PollNoSlowSyncReceipt
+    (driver : device.Device D)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (before : State) (timestamp : time.Instant) : Prop :=
+  ∀ (isIp : Bool) (now : time.Instant) (timed cfg : iface.InterfaceOf R MB),
+    Stack.is_ip_medium before.ifaceState.stack = ok isIp →
+    iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (now, timed) →
+    (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg →
+    cfg.stack.config_gen = before.sockets.config_gen ∧
+    (∀ (preChg : Bool) (preStack : Stack R MB) (preSocks : Socks),
+      Stack.poll_maintenance_now (socketUpper tcp udp) cfg.stack
+          (clockedSockets before.sockets timed.stack.last_now) =
+        ok (preChg, preStack, preSocks) →
+      preChg = false ∨ facade.needs_config_sync preSocks.config_gen preStack.config_gen = ok false) ∧
+    ∀ (preEmpty : Bool) (preIface : iface.InterfaceOf R MB) (preSocks : Socks)
+      (received : Bool) (rxIface : iface.InterfaceOf R MB) (rxDev : D) (rxSocks : Socks)
+      (changed : Bool) (maintStack : Stack R MB) (maintSocks : Socks),
+      iface.InterfaceOf.pull_phase tcp udp cfg (clockedSockets before.sockets timed.stack.last_now) =
+        ok (preEmpty, preIface, preSocks) →
+      iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp preIface now before.dev preSocks =
+        ok (received, rxIface, rxDev, rxSocks) →
+      Stack.poll_maintenance_now (socketUpper tcp udp) rxIface.stack rxSocks =
+        ok (changed, maintStack, maintSocks) →
+      changed = false ∨ facade.needs_config_sync maintSocks.config_gen maintStack.config_gen = ok false
 
 end MixedOutcome
 
