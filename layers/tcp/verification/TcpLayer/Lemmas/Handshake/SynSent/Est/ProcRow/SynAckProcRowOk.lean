@@ -293,7 +293,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨-, e_room, e_win⟩ := offer_window_room _ _ _ _ (bufLaw laws)
     { acked with
         incarnation := { acked.incarnation with
-          ack_owed := true, timers := TcpEffect.waitTimers acked },
+          ack_owed := true },
         changed := true }
     after
     (by show acked.recv_buffer.len.val ≤ _; rw [hdbuf]; exact o_rwf.2.1)
@@ -595,9 +595,11 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         fun at' h => (by rw [hA_fin, hfinR] at h; cases h), e_room,
         Or.inl hA_retrans.2.1, hmatchA, by rw [hA_gen]; exact o_gen⟩
     rto_floor := fun hne => absurd (show after.timers.retransmit = seq.FAR from hf.retransmit) hne
-    persist_floor := hf.persist.floor (Nat.le_of_eq (congrArg UScalar.val hf.now.symm)) (by omega) fun armed => by
-      obtain ⟨t, h1, h2⟩ := hNB.persist_floor at_ row inc hact armed
-      exact ⟨t, (by show t ≤ clock.val; omega), h2⟩
+    persist_floor := fun hne => by
+      have hp : after.timers.persist = row.timers.persist := hf.persist
+      rw [hp] at hne ⊢
+      obtain ⟨t, h1, h2⟩ := hNB.persist_floor at_ row inc hact hne
+      exact ⟨t, by rw [hA_now]; omega, h2⟩
     persist_at_una := fun _ => Or.inl (UScalar.eq_of_val_eq (by rw [hA_next, hA_una]))
     time_wait_exact := fun h => by rw [hA_st] at h; cases h
     time_wait_only := fun _ => by

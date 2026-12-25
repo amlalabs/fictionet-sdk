@@ -119,7 +119,7 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
       arrive.Conn.offer_window bR bM eR eM
         { acked with
             incarnation := { acked.incarnation with
-              ack_owed := true, timers := TcpEffect.waitTimers acked },
+              ack_owed := true },
             changed := true } =
         ok offered ∧
       arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
@@ -216,7 +216,7 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
   obtain ⟨edge, hoffered, -⟩ := TcpLayerTopHandshakeConnOps.offer_window_spec bR bM eR eM lw
     { acked with
         incarnation := { acked.incarnation with
-          ack_owed := true, timers := TcpEffect.waitTimers acked },
+          ack_owed := true },
         changed := true }
     (by
       show acked.recv_buffer.len.val ≤ (lw.view acked.recv_buffer.storage).length
@@ -240,7 +240,7 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
       omega)
   refine ⟨heardRow, agreedRow, _, acked, { acked with
     incarnation := { acked.incarnation with
-      ack_owed := true, timers := TcpEffect.waitTimers acked
+      ack_owed := true
       recv := { acked.incarnation.recv with edge := edge } },
     changed := true }, irs, nxt, hheard, by rw [hirsv, hcast], by rw [hnxtv]; rfl, hagree,
     hmasked, hack1, hacked, hoffered, ?_⟩
@@ -269,7 +269,7 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
   have hhs : TcpEffect.SynSentHandshake bR bM eR eM c mss ws sack_perm seg shift true _ :=
     .intro hheard hirs hnxt hagree (by rw [hecn]; exact hmasked)
   exact TcpEffect.arrive_syn_sent_synAck_eq bR bM eR eM hstatus hnoRst0 (bne_iff_ne.mp synSet)
-    hmms' nonzero hhs hack1 hacked rfl hoffered
+    hmms' nonzero hhs hack1 hacked hoffered
 
 #print axioms arrive_syn_sent_synAck_run_rows
 
@@ -552,7 +552,7 @@ theorem synAck_after_facts {B E : Type}
       arrive.Conn.offer_window bR bM eR eM
         { acked with
             incarnation := { acked.incarnation with
-              ack_owed := true, timers := TcpEffect.waitTimers acked },
+              ack_owed := true },
             changed := true } =
         ok offered ∧
       ColdMaskSound offered ∧

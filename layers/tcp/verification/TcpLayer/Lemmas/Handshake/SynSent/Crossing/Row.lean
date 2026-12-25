@@ -520,7 +520,7 @@ theorem take_general_synSent_crossing
     TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_process mem laws s net bytes sy ce
       now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw huna noRst
       (fun ackSet => absurd (noAck.symm.trans ackSet) Bool.false_ne_true) room positive arrival
-  rw [crossing_waits_not _ _ _ _ sameUna noAck noRst synSet room positive hshift arrival] at read
+  rw [crossing_waits_not _ _ _ _ (c := { row with now := clock }) sameUna noAck noRst synSet room positive hshift arrival] at read
   exact ⟨_, rows_final, arrival, take, count, read, other⟩
 
 #print axioms take_general_synSent_crossing
