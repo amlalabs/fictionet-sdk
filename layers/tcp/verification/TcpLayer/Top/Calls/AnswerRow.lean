@@ -178,7 +178,8 @@ theorem NameAnswered.still {es : List TcpSettleEv} {more : List LayerEvSettle}
   have sole : Acked (ranIn (toHostLog (project (l ++ es))) (tcpNameId nm)) :=
     .of_one (by rw [joined, rxs, List.filterMap_append, ← rxs, ← rxs, quiet, List.append_nil]; exact one)
   by_cases closed : row.incarnation.state = .Closed
-  · exact .inl (spent_of_nothing rel' opened' sole (fun a => joined ▸ ((answer.still quiet).reads a).1) slot same closed)
+  · exact .inl (spent_of_nothing rel' opened' sole
+      (fun a => joined ▸ ((answer.still quiet).reads a).1) slot same closed)
   obtain ⟨past, least⟩ := (onward.forward was.past).resolve_left closed
   obtain ⟨_, c, _, dialled, -⟩ := dialledRow_of_open rel' opened' sole slot same closed
   have reads := una_agreed before.agreed c.agreed (ranIn (toHostLog (project l)) (tcpNameId nm))

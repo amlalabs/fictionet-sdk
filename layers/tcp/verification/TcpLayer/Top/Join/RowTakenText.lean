@@ -109,7 +109,8 @@ theorem RowTaken.answered (taken : RowTaken mem net bytes syns decoded row next)
     cases Library.ok_inj (ignore.symm.trans enters)
   | refused seg tick slot owes =>
     cases Library.ok_inj (made.symm.trans seg)
-    exact (ticked (runsLaw laws) timed tick).imp (⟨·, ticked_empty tick⟩) fun ⟨_, kept⟩ => (answer_wanted (answer.kept kept) slot owes).elim
+    exact (ticked (runsLaw laws) timed tick).imp (⟨·, ticked_empty tick⟩) fun ⟨_, kept⟩ =>
+      (answer_wanted (answer.kept kept) slot owes).elim
   | taken seg tick live take =>
     cases Library.ok_inj (made.symm.trans seg)
     obtain ⟨timed, kept⟩ := (ticked (runsLaw laws) timed tick).resolve_left live

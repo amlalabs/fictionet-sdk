@@ -184,7 +184,11 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
   rcases arrival.taken.text_taken timed takes wf.tx_checksum_mtu arrival.matched arrival.dec arrival.made arrival.read
     text with ⟨gone, keeps⟩ | ⟨moved, opened_⟩
   · exact .inl ⟨gone, fun _ => keeps (UScalar.eq_of_val_eq (by change _ = 0; omega))⟩
-  have closed := opened_ (by have := was.next; have := wf.edge_lt_limit; have : edge ≤ old.recv.edge.val := was.least.2.2; omega)
+  have closed := opened_ (by
+    have := was.next
+    have := wf.edge_lt_limit
+    have : edge ≤ old.recv.edge.val := was.least.2.2
+    omega)
   -- The log after it.
   obtain ⟨past, least_⟩ := (onward.forward was.past).resolve_left closed
   obtain ⟨four', begun'⟩ := four_of_synchronized past

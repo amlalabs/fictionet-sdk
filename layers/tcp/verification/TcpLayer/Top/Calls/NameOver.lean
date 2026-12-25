@@ -88,7 +88,8 @@ def Spent (row : conn.Conn Bf Rn) : Prop :=
   row.incarnation.state = .Closed ∧ (row.orphaned = false → row.recv_buffer.len = 0#usize)
 
 /-- What a step keeps of a row that keeps its name, whoever holds the row after it: a send side that was over stays
-over, a CLOSED row stays CLOSED and gets nothing to read, and past the handshake RCV.NXT and the right edge of the window do not move back. -/
+over, a CLOSED row stays CLOSED and gets nothing to read, and past the handshake RCV.NXT and the right edge of
+the window do not move back. -/
 structure Onward (old row : conn.Conn Bf Rn) : Prop where
   shut : TcpEffect.SendShut old → TcpEffect.SendShut row
   closed : old.incarnation.state = .Closed → row.incarnation.state = .Closed

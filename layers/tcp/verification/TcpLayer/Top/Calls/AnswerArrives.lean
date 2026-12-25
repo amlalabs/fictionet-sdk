@@ -9,7 +9,8 @@ import TcpLayer.Top.Join.RowArrival
 /-! # The call that takes the answer to a SYN
 
 `answer_arrives`: TCP is given the `<SYN,ACK>` for the SYN of an active OPEN that heard nothing so far. Each row that
-has the name of the OPEN is CLOSED with nothing to read after the call, or it took this answer and offers the window of its SYN. -/
+has the name of the OPEN is CLOSED with nothing to read after the call, or it took this answer and offers the window
+of its SYN. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

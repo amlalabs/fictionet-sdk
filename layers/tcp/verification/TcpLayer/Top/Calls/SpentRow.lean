@@ -5,7 +5,8 @@ import TcpLayer.Top.Calls.NameOver
 
 /-! # The CLOSED row of an active OPEN that took no octet
 
-`spent_of_nothing`: nothing waits on the row, since nothing came (RFC 9293 3.10.3: a RECEIVE gives what was received). -/
+`spent_of_nothing`: nothing waits on the row, since nothing came. RFC 9293 3.10.3: a RECEIVE gives what was
+received. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.HostCalls.Uniq

@@ -33,7 +33,8 @@ variable (mem) in
 inductive RowTaken (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
     (decoded : fictionet_proto_tcp.segment.Decoded) (row : conn.Conn Bf Rn) : conn.Conn Bf Rn → Prop
   /-- The timers closed the row, and brought nothing to read. -/
-  | closed {next} (gone : next.incarnation.state = .Closed) (empty : TcpEffect.StaysEmpty row next) : RowTaken net bytes syns decoded row next
+  | closed {next} (gone : next.incarnation.state = .Closed) (empty : TcpEffect.StaysEmpty row next) :
+      RowTaken net bytes syns decoded row next
   /-- The host ignores a SYN to a group address. -/
   | ignored {sg} (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
       (ignore : syn_ignored sg.flags syns net = ok true) : RowTaken net bytes syns decoded row row
