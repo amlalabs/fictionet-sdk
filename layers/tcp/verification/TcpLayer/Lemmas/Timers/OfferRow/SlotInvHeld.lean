@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.OfferRow.BuiltLengthTotal
 import TcpLayer.Lemmas.Timers.OfferRow.HeldTextKept
+import TcpLayer.Lemmas.Timers.OfferRow.HeldWindowWaits
 import TcpLayer.Lemmas.Timers.OfferRow.SentOctetsNilOfSentNewZero
 import TcpLayer.Lemmas.Timers.Plan.PlanOfTotal
 import TcpLayer.Lemmas.Timers.Plan.AnsweredOfPlan
@@ -57,7 +58,6 @@ open TcpLayerStepClock (effNow stepped effNow_val stepped_clock)
 open TcpLayerTopTimersTickSlot (SlotInv ActiveAt slotInv_of_invs)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -495,7 +495,14 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
     (atTime : row.now = s.clock)
     (records : HasFourTuple row.state → ∃ last,
       TcpLayerTopRowRecovery.RowRecovery row last ∧ TcpLayerTopRowReads.RowReads deviceMtu row last)
-    (spentWake : TcpLayerTopTimersPlan.StampSpent row → persist.val ≤ s.clock.val + 1) :
+    (spentWake : TcpLayerTopTimersPlan.StampSpent row → persist.val ≤ s.clock.val + 1)
+    (resumed : output.Conn.resume_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row)
+    (holding : output.Conn.hold mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } s.clock =
+        ok { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }) :
     SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i
       { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } := by
   let after : conn.Conn Bf Rn :=
@@ -594,7 +601,8 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
               · exact Or.inr (Or.inr (Or.inl ⟨lt, r⟩))
               · exact Or.inr (Or.inr (Or.inr r)),
          fun outstanding => retransmitProgress (Nat.lt_of_lt_of_le outstanding nextBounds.2)⟩
-      window_waits := sorry
+      window_waits := fun inc ha =>
+        windowWaits_held reads h (hback inc ha) kept.mss_pos held atTime resumed holding spentWake
       fin_queued_progress := fun _ _ queued => by
         by_cases outstanding : row.send.una.val < row.send.max.val
         · exact Or.inr (Or.inl outstanding)
