@@ -32,18 +32,14 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
 open Classical in
-/-- **At each step of a call that can write**, IP's ring is a list `owed`, and an IPv4 message in it from an address of the
-interface has the hop the routes gave. -/
+/-- **At each step of a call that can write**, the message that IP writes next has the hop the routes gave. -/
 theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (ethernet : m.base.medium = .Ethernet) (plain : ∀ f ∈ g.got.map Prod.snd ++ step.read, ¬ Redirects f)
     {turn : p.TransportTurn} {dev : p.D} {part : List (PublicObservation p)} {at_ : PublicModel p}
     (starts : TurnStarts after.ifaceState turn) (first : part <+: seen) (follows : m.Follows part at_)
     (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ at_) {plan ready}
     (prepared : tx.Stack.prepare_lower turn.iface.stack = ok (some (.Ip plan), ready)) :
-    ∃ owed, IpLayerQueue.Owes (StackEffect.Tx.ipMem p.R p.MB) ready.ip.host.icmp owed ∧
-      ∀ f ∈ owed, f.nextHop.length = 4 → 20 ≤ f.bytes.length ∧
-        (v4Src f.bytes ∈ (heldBy step.addressing false).map Prod.fst →
-          ∃ made, OwedRight g step (liveAddrs4 turn.iface.stack.ip) f made) := by
+    NextOwed (StackEffect.Tx.ipMem p.R p.MB) ready.ip (HopRight g step (liveAddrs4 turn.iface.stack.ip)) := by
   have stand := c.stood.stations
   have limit := c.stood.settings.held.limit
   have clock := StackAcceptJoin.clocked_of_stands c.stood.with_.standsAt call c.ran.shown
@@ -56,7 +52,8 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
   obtain ⟨_, _, es, st, ran', atEnd, quiet, -, -, accounted, times, -⟩ :=
     ipNativeUnifiedAt_prepare_spec_quiet _ atSt hostClock
   cases Library.ok_inj (ran'.symm.trans ran)
-  refine ⟨_, atEnd.inv.shadowRouted.owed, fun f owed hop => ?_⟩
+  refine IpLayerQueue.Owes.next (ip := ready.ip) atEnd.inv.shadowRouted.owed fun f owed => ?_
+  intro hop
   have run := accounted.extends (atSt.control reached.covered)
   have four := (run.hops6 (c₀ := at_.base.ipCfg) fun start => .start start fun _ no => by cases no).owed4 owed hop
   refine ⟨four.long, fun source => ?_⟩
