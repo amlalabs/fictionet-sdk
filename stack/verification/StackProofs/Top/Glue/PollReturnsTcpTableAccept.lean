@@ -34,15 +34,11 @@ theorem TcpTableReady.listen_fresh {ss after : Socks} {endpoint options result}
     have tag := StackEffect.add_tcp_tagged tcpEntries add
     exact ((ready.add_tcp tcpEntries add).call tag (tcp_set_options_kept tcpEntries set)).call tag
       (tcp_listen_kept tcpEntries listen)
-  | listenRefused add set listen _ remove =>
+  | listenRefused add set listen remove =>
     have tag := StackEffect.add_tcp_tagged tcpEntries add
     exact TcpTableReady.remove_tcp tcpEntries tcpRows
       (((ready.add_tcp tcpEntries add).call tag (tcp_set_options_kept tcpEntries set)).call tag
         (tcp_listen_kept tcpEntries listen)) tag remove
-  | optionsRefused add set _ remove =>
-    have tag := StackEffect.add_tcp_tagged tcpEntries add
-    exact TcpTableReady.remove_tcp tcpEntries tcpRows
-      ((ready.add_tcp tcpEntries add).call tag (tcp_set_options_kept tcpEntries set)) tag remove
 
 /-- `accept` with a listener whose row, if any, has a tag other than 0 keeps the TCP table ready. -/
 theorem TcpTableReady.accept {ss after : Socks} {listener : sockets.listener.Listening} {answer kept}
@@ -51,7 +47,7 @@ theorem TcpTableReady.accept {ss after : Socks} {listener : sockets.listener.Lis
     TcpTableReady tcp after.tcp := by
   cases accept_run run with
   | unarmed _ arm => exact ready.listen_fresh tcpEntries tcpRows arm
-  | unarmedRefused _ arm => exact ready.listen_fresh tcpEntries tcpRows arm
+  | port | hopLimit => exact ready
   | stale => exact ready
   | pending => exact ready
   | relisten row _ _ _ listen => exact ready.call (minted _ row) (tcp_listen_kept tcpEntries listen)

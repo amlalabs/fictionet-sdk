@@ -2,7 +2,7 @@
 //! accept: a row with octets still to read is handed over, and a row that
 //! timed out with nothing to read listens again.
 
-use fictionet_stack::sockets::{Listening, TcpHandle};
+use fictionet_stack::sockets::{AcceptError, Listening, TcpHandle};
 
 use super::rows::{Port, net, settle};
 use crate::OwnedNet;
@@ -118,4 +118,67 @@ fn a_listeners_row_reads_once_a_handshake_began() {
     // ESTABLISHED state."
     let waits = [Ok(0), Ok(0), Ok(0), Err(RecvError::WouldBlock)];
     assert_eq!(reads(&mut nb, row), waits);
+}
+
+/// Two rows, the first with the connection of a client.
+fn connected(pb: &mut Port) -> (OwnedNet, Listening, TcpHandle) {
+    let mut pa = Port::default();
+    let mut na = net(&mut pa, 1, [1; 32], 1, 0);
+    let mut nb = net(pb, 2, [2; 32], 2, 0);
+    let (_, sb) = nb.split();
+    let row = sb.add_tcp().unwrap();
+    let options = sb.tcp().options(row).unwrap();
+    let local = 80.into();
+    sb.tcp_mut().listen(row, local).unwrap();
+    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+    let _client = na.connect(remote, 0).unwrap();
+    settle((&mut na, &mut pa), (&mut nb, pb), 1);
+    let listener = Listening {
+        row: Some(row),
+        local,
+        options,
+    };
+    (nb, listener, row)
+}
+
+#[test]
+fn accept_refuses_port_zero_and_keeps_the_stream() {
+    let mut pb = Port::default();
+    let (mut nb, mut listener, row) = connected(&mut pb);
+    let (_, sb) = nb.split();
+    listener.local.port = 0;
+    assert_eq!(sb.accept(&mut listener), Err(AcceptError::Unaddressable));
+    assert_eq!(listener.row, Some(row));
+    listener.local.port = 80;
+    assert_eq!(sb.accept(&mut listener), Ok(Some(row)), "still there");
+}
+
+#[test]
+fn accept_refuses_hop_limit_zero_and_keeps_the_stream() {
+    let mut pb = Port::default();
+    let (mut nb, mut listener, row) = connected(&mut pb);
+    let (_, sb) = nb.split();
+    listener.options.hop_limit = Some(0);
+    assert_eq!(sb.accept(&mut listener), Err(AcceptError::InvalidOption));
+    assert_eq!(listener.row, Some(row));
+}
+
+#[test]
+fn a_refused_accept_takes_no_socket() {
+    let row_after = |refused: bool| {
+        let mut port = Port::default();
+        let mut n = net(&mut port, 2, [2; 32], 2, 0);
+        let (_, set) = n.split();
+        let first = set.add_tcp().unwrap();
+        let mut listener = Listening {
+            row: None,
+            local: 0.into(),
+            options: set.tcp().options(first).unwrap(),
+        };
+        if refused {
+            assert_eq!(set.accept(&mut listener), Err(AcceptError::Unaddressable));
+        }
+        set.add_tcp().unwrap()
+    };
+    assert_eq!(row_after(true), row_after(false));
 }

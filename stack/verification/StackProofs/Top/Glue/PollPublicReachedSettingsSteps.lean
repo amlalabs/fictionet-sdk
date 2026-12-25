@@ -146,7 +146,7 @@ theorem accept (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {be
     | optionsRefused add s _ remove => exact frame.entry.remove_tcp remove (set s (frame.add_tcp add held))
   cases accept_run ran with
   | unarmed _ arm => exact fresh arm start
-  | unarmedRefused _ arm => exact fresh arm start
+  | port | hopLimit => exact start
   | stale => exact start
   | pending => exact start
   | relisten _ _ _ _ listen => exact frame.listen listen start
