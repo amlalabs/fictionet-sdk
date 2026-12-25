@@ -12,10 +12,11 @@ import UdpLayer.Top.BoundPort
 
 `tellsCall_udp` is what these calls and the RECEIVEs share: UDP did steps and passed what its record names, and nothing
 else happened. With it `TellsCall` is proved here for `close`, `remove_udp`, `permit_ipv4_bootstrap` and
-`end_ipv4_bootstrap`, whatever they answer, and for `add_udp` and `bind` answering `Ok`.
+`end_ipv4_bootstrap`, whatever they answer, and for `add_udp` and `bind` answering `Ok`; and for `set_options` and
+`take_error`, which call no layer.
 
-The RECEIVEs are in TellsUdpTaken.lean, `add_udp` answering `Err` in TellsUdpAddRefused.lean. NOT PROVED: `bind`
-answering `Err`, and the three calls of a SEND. -/
+The RECEIVEs are in TellsUdpTaken.lean, `add_udp` and `bind` answering `Err` in TellsUdpAddRefused.lean and
+TellsUdpBindRefused.lean. NOT PROVED: the three calls of a SEND. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerTop
@@ -173,6 +174,20 @@ private theorem udp_place_inside (reached : PublicReached p before m) (holds : S
   cases Library.ok_inj (read.symm.trans read')
   rw [holds.udpPlaces, ← length]
   exact (List.getElem?_eq_some_iff.mp here).1
+
+theorem tellsCall_setUdpOptions (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
+    (options : sockets.udp.UdpOptions) (answer : core.result.Result Unit sockets.udp.UdpOptionsError) (now : p.UdpTable)
+    (ran : sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle options = ok (answer, now)) :
+    TellsCall o s (PublicCall.setUdpOptions (p := p) (before := before) handle minted options answer now ran) :=
+  tellsCall_quiet (fun saw => (saw.of_free rfl).1) (fun _ => trivial) fun _ stands =>
+    ⟨_, rfl, tellsUdp_options stands.program minted ran _ _, nofun⟩
+
+theorem tellsCall_takeUdpError (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
+    (answer : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle) (now : p.UdpTable)
+    (ran : sockets.udp_calls.UdpSockets.take_error p.udp before.sockets.udp handle = ok (answer, now)) :
+    TellsCall o s (PublicCall.takeUdpError (p := p) (before := before) handle minted answer now ran) :=
+  tellsCall_quiet (fun saw => (saw.of_free rfl).1) (fun _ => trivial) fun _ stands =>
+    ⟨_, rfl, tellsUdp_error stands.program minted ran _ _, nofun⟩
 
 theorem tellsCall_addUdp_given (handle : sockets.UdpHandle) (now : p.Sockets)
     (ran : sockets.SocketSet.add_udp p.tcp p.udp before.sockets = ok (.Ok handle, now)) :

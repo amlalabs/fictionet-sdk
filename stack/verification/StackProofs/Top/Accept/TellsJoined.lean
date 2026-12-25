@@ -3,16 +3,19 @@ import StackProofs.Top.Accept.TellsTcpOpen
 import StackProofs.Top.Accept.TellsTcpRead
 import StackProofs.Top.Accept.TellsTcpRecvConsume
 import StackProofs.Top.Accept.TellsTcpSend
-import StackProofs.Top.Accept.TellsUdpCalls
+import StackProofs.Top.Accept.TellsUdpAddRefused
+import StackProofs.Top.Accept.TellsUdpBindRefused
+import StackProofs.Top.Accept.TellsUdpShown
+import StackProofs.Top.Accept.TellsUdpTaken
 
 /-! # `Tells` after a call, for the calls that are joined
 
 `tellsJoined` names them, by what the program sees of the call. `tellsCall_joined` is `TellsCall` for each.
 
-NOT PROVED, so `false` in `tellsJoined`: the four polls; `listen` and `connect` refused (`TellsTcpLastName`,
-`TellsTcpConnectBusy` and `TellsCalls` have some of the reasons); `accept` that handed a connection over or was
-refused (#1459, #1460); `send_room` of TCP (#954), `send_written` (#1360) and `consume` (#899); a UDP socket that
-got no place or no port; what is sent, shown and taken at UDP; its options and its error. -/
+NOT PROVED, so `false` in `tellsJoined`: `listen` and `connect` refused (`TellsTcpLastName`, `TellsTcpConnectBusy`
+and `TellsCalls` have some of the reasons); `accept` that handed a connection over or was refused (#1459, #1460);
+`send_room` of TCP (#954), `send_written` (#1360) and `consume` (#899); `bind` of a UDP socket refused for its address
+(#1530, #643); what is sent at UDP. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -24,11 +27,9 @@ open StackGlue.Poll
 
 /-- The calls whose answer is proved to be true of the records. -/
 def tellsJoined : ProgramCall → Bool
-  | .tcpListen _ _ (.Ok ()) | .tcpConnect _ _ _ (.Ok ()) | .tcpAccept _ (.Ok none) _ | .udpAdd (.Ok _)
-  | .udpBind _ _ (.Ok ()) => true
-  | .poll .. | .pollOne .. | .pollEgress .. | .maintenance _ | .tcpListen .. | .tcpConnect .. | .tcpAccept ..
-  | .tcpRoom .. | .tcpWritten .. | .tcpConsume .. | .udpAdd _ | .udpBind .. | .udpOptions .. | .udpError ..
-  | .udpSend .. | .udpRoom .. | .udpWritten .. | .udpShown .. | .udpTaken .. => false
+  | .tcpListen _ _ (.Ok ()) | .tcpConnect _ _ _ (.Ok ()) | .tcpAccept _ (.Ok none) _ => true
+  | .tcpListen .. | .tcpConnect .. | .tcpAccept .. | .tcpRoom .. | .tcpWritten .. | .tcpConsume ..
+  | .udpBind _ _ (.Err .NotLocal) | .udpSend .. | .udpRoom .. | .udpWritten .. => false
   | _ => true
 
 theorem tellsCall_joined {p : PublicProfile} {before after : p.State} {s : Settings} (call : PublicCall p before after)
@@ -62,17 +63,25 @@ theorem tellsCall_joined {p : PublicProfile} {before after : p.State} {s : Setti
   | addUdp answer =>
     match answer with
     | .Ok _ => exact tellsCall_addUdp_given ..
-    | .Err _ => cases joined
+    | .Err _ => exact tellsCall_addUdp_refused ..
   | bindUdp _ _ _ answer =>
     match answer with
     | .Ok () => exact tellsCall_bindUdp_taken ..
-    | .Err _ => cases joined
+    | .Err .NotLocal => cases joined
+    | .Err e => exact tellsCall_bindUdp_refused _ _ (by rintro rfl; cases joined)
   | removeUdp => exact tellsCall_removeUdp ..
   | closeUdp => exact tellsCall_closeUdp ..
+  | setUdpOptions => exact tellsCall_setUdpOptions ..
+  | takeUdpError => exact tellsCall_takeUdpError ..
+  | udpPeek => exact tellsCall_udpPeek ..
+  | udpPeekSlice => exact tellsCall_udpPeekSlice ..
+  | udpRecv => exact tellsCall_udpRecv ..
+  | udpRecvSlice => exact tellsCall_udpRecvSlice ..
   | permitBootstrap => exact tellsCall_permitBootstrap ..
   | endBootstrap => exact tellsCall_endBootstrap ..
   | _ => first
     | exact nomatch joined
+    | exact tellsCall_poll _ rfl
     | exact tellsCall_interface _ rfl rfl
     | exact tellsCall_setting _ rfl
 

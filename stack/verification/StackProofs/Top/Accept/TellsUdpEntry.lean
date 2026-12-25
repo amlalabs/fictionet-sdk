@@ -6,18 +6,8 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationNative
 
 /-! # The whole-stack statement, `TellsUdp`: the calls that reach no layer
 
-`TellsUdp` (Acceptance/Tells.lean) for the calls whose native code calls no layer, each at the step
-its native code made (`PublicCall.Saw`), with the records that step added and the ledger the native
-state holds before the call (`ProgramOf`):
-
-* `set_options` of a UDP socket (`udpOptions`), set and refused: `tellsUdp_setUdpOptions`.
-* `take_error` of a UDP socket (`udpError`), taken and refused: `tellsUdp_takeUdpError`.
-* every call that is on no UDP socket and logged nothing of UDP (`tellsUdp_elsewhere_step`): the arm
-  says that UDP's record gained no datagram and no call.
-
-Arms of the clause, not the clause. NOT here: `udpPeek` and `udpPeekSlice` (`udpShown`: that the datagram
-shown is one a RECEIVE may give), and every UDP call that reaches the UDP layer, for which `Saw` has no
-case on this base. -/
+`TellsUdp` (Acceptance/Tells.lean) for `set_options` and `take_error` of a UDP socket, taken and refused, and for every
+call that is on no UDP socket. Each at the ledger the native state holds before the call (`ProgramOf`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -89,65 +79,8 @@ theorem tellsUdp_elsewhere (s : Settings) (r' : Records) (addressing : iface.Add
     {call : ProgramCall} (other : onUdpSocket call = false) : TellsUdp s r' addressing [] [] g told call := by
   cases call <;> first | exact ⟨rfl, rfl⟩ | cases other
 
-/-! ## At the step the native code made -/
-
-variable {after : p.State} {m next : PublicModel p} {seen : List (PublicObservation p)} {items : List UdpItem}
-  {step : Step}
-
-/-- **`TellsUdp` at a call on no UDP socket** whose step logged nothing of UDP, with the records the
-step added, for every ledger after it: the text asks nothing of the ledger here. -/
-theorem tellsUdp_elsewhere_step {call : PublicCall p before after} (quiet : PublicObservation.udps seen = [])
-    (read : UdpItemsOf (PublicObservation.udps seen) items) (shown : StepOf call step)
-    (other : onUdpSocket (shownBy call) = false) (s : Settings) (r : Records) (g told : Program) :
-    TellsUdp s (r.and (recordsSeen seen items)) step.addressing (acceptedIn (recordsSeen seen items).udpLog)
-      (udpCalls (ordinaryIn (recordsSeen seen items).udpLog)) g told step.call := by
-  obtain rfl := no_items read quiet
-  rw [shown.said]
-  exact tellsUdp_elsewhere _ _ _ _ _ other
-
-/-- **`TellsUdp` at `setUdpOptions`**, at the step its native code made. -/
-theorem tellsUdp_setUdpOptions (program : ProgramOf o s before g r) {handle : sockets.UdpHandle}
-    {minted : handle.tag ≠ 0#u64} {asked : sockets.udp.UdpOptions}
-    {answer : core.result.Result Unit sockets.udp.UdpOptionsError} {table : p.UdpTable}
-    {ran : sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle asked = ok (answer, table)}
-    (saw : (PublicCall.setUdpOptions (p := p) (before := before) handle minted asked answer table ran).Saw m next seen)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (shown : StepOf (PublicCall.setUdpOptions (p := p) (before := before) handle minted asked answer table ran) step) :
-    TellsUdp s (r.and (recordsSeen seen items)) step.addressing (acceptedIn (recordsSeen seen items).udpLog)
-      (udpCalls (ordinaryIn (recordsSeen seen items).udpLog)) g
-      (match (generalizing := false) answer with
-        | .Ok _ => { g with udpOptions := put g.udpOptions handle asked }
-        | .Err _ => g)
-      step.call := by
-  obtain ⟨rfl, rfl⟩ := saw.of_free rfl
-  obtain rfl := no_items read rfl
-  rw [shown.said]
-  exact tellsUdp_options program minted ran _ _
-
-/-- **`TellsUdp` at `takeUdpError`**, at the step its native code made. -/
-theorem tellsUdp_takeUdpError (program : ProgramOf o s before g r) {handle : sockets.UdpHandle}
-    {minted : handle.tag ≠ 0#u64}
-    {answer : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle} {table : p.UdpTable}
-    {ran : sockets.udp_calls.UdpSockets.take_error p.udp before.sockets.udp handle = ok (answer, table)}
-    (saw : (PublicCall.takeUdpError (p := p) (before := before) handle minted answer table ran).Saw m next seen)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (shown : StepOf (PublicCall.takeUdpError (p := p) (before := before) handle minted answer table ran) step) :
-    TellsUdp s (r.and (recordsSeen seen items)) step.addressing (acceptedIn (recordsSeen seen items).udpLog)
-      (udpCalls (ordinaryIn (recordsSeen seen items).udpLog)) g
-      (match (generalizing := false) answer with
-        | .Ok _ => { g with udpError := put g.udpError handle none }
-        | .Err _ => g)
-      step.call := by
-  obtain ⟨rfl, rfl⟩ := saw.of_free rfl
-  obtain rfl := no_items read rfl
-  rw [shown.said]
-  exact tellsUdp_error program minted ran _ _
-
 #print axioms tellsUdp_options
 #print axioms tellsUdp_error
 #print axioms tellsUdp_elsewhere
-#print axioms tellsUdp_elsewhere_step
-#print axioms tellsUdp_setUdpOptions
-#print axioms tellsUdp_takeUdpError
 
 end StackAccept
