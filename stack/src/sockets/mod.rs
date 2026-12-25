@@ -467,8 +467,7 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
 
     /// Ends IPv4 acquisition on the UDP socket `h`. Its queued datagrams
     /// from 0.0.0.0 are refused before they are sent, even when acquisition
-    /// is permitted again, and a place `send_room` gave for one from
-    /// 0.0.0.0 under the permission is given up.
+    /// is permitted again.
     ///
     /// # Errors
     ///
@@ -476,12 +475,6 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     pub fn end_ipv4_bootstrap(&mut self, h: UdpHandle) -> Result<(), InvalidHandle> {
         let at = self.udp.row_of(h)?;
         self.udp.udp.end_bootstrap(at);
-        if let Some(e) = self.udp.entries.as_mut().get_mut(at)
-            && e.pending.bootstrap
-        {
-            e.pending.len = usize::MAX;
-            e.pending.bootstrap = false;
-        }
         Ok(())
     }
 

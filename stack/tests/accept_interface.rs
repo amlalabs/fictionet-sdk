@@ -541,6 +541,6 @@ fn learn_neighbour4_and_sync_sockets_keep_interface_and_sockets() {
                 .is_ok()
         );
         iface.sync_sockets(&mut sockets);
-        assert!(sockets.udp_mut().send_written(h_udp).is_ok());
+        assert!(sockets.udp_mut().send_written(iface.stack(), h_udp).is_ok());
     }
 }

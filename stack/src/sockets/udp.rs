@@ -137,10 +137,6 @@ pub struct Pending {
     pub(crate) to: UdpTo,
     pub(crate) place: usize,
     pub(crate) len: usize,
-    /// Whether the place was given for a datagram from 0.0.0.0 under the
-    /// socket's bootstrap permission: it is given up when that permission
-    /// ends.
-    pub(crate) bootstrap: bool,
 }
 
 impl Pending {
@@ -155,7 +151,6 @@ impl Pending {
         },
         place: 0,
         len: usize::MAX,
-        bootstrap: false,
     };
 }
 
