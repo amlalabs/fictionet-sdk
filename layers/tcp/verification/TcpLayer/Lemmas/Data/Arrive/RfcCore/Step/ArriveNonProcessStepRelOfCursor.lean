@@ -607,7 +607,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
         fun hlis => absurd (hstate ▸ hlis) hnot_lis,
         fun _ => ?_, by rw [hflight, hs_iss, hs_una, hs_max, hsendBuf]; exact hwf0.flight,
         hwf0.initial_none.of_frame hs_iss (by rw [hscold]) (by rw [hs_max]),
-        fun h => absurd (hstate ▸ h) hnot_lis,
+        .of_four (by rw [hstate]; exact hft),
         by rw [hretrans, hs_una, hs_max]; exact hwf0.deferred_first⟩
       have hfw := hwf0.connected hft
       have clocks := (hRows.connected hslot hft)

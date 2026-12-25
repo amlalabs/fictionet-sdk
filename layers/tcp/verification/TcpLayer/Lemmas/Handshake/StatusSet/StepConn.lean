@@ -748,7 +748,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
                       (hRel.clock_inv.row_now_le i row hslot) ⟨hslot, hne_cl, hinc_last, hrm⟩ (es := [.user t uc])
                       (by simpa using waitQuiet_user huc) (by simpa [Entry.time, ht_eq_eff] using hclk_le)).of_frame id (now := hnow_ge)))
                   (by rw [hf_clk]; exact (hdue.resend_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_setting hpres hclk_le hnow_ge hr2
-                    (TcpLayerLetGo.answered_kept hinc'_entries (by simp) (by rw [hinc'_proto]; exact fun _ => id))))
+                        (TcpLayerLetGo.answered_kept hinc'_entries (by simp) (by rw [hinc'_proto]; exact fun _ => id))))
             · exact .inr ha0)
           (fun j rj hsj hne => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩

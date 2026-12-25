@@ -247,6 +247,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (hdtw := fun _ _ _ _ le => ⟨fun _ => by
         have time := hRel.clock_inv.clock_lt_far
         have notDue : ¬ (_ ≤ _ ∧ _ < _) := notDue
+        rw [hnow] at le time
         rw [hrow1, hr2eq]
         change _ < deadline.val
         rw [hdeadline]

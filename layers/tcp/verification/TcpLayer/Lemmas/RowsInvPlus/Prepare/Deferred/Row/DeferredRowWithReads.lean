@@ -470,7 +470,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
               closed := fun hc => absurd hc hlive
               deferred_first := by
                 rcases armFields with rfl | ⟨idle, _⟩
-                · exact (hRows.slot_wf j r0 hs0).deferred_first
+                · exact (hRows.slot_wf j _ hs0).deferred_first
                 · exact fun _ => idle
               listener := fun hl => ?_
               connected := fun hf => ?_ }
@@ -629,7 +629,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
             exact TcpLayerTopTimersChosen.deferRow_windowWaits arm
               ((hci.row_now_le j r0 ha0.1).trans hclk_le) (hdue.window_waits j r0 inc ha0)
           · rw [← frame, hs1_clk']
-            exact TcpLayerTopTimersChosen.deferRow_resendKept arm (hdue.resend_kept _ _ inc ha0) (hready_defer armed) hclk_le)
+            exact TcpLayerTopTimersChosen.deferRow_resendKept arm (hdue.resend_kept _ _ inc ha0) hclk_le)
       (fun j r' hs' hne => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
