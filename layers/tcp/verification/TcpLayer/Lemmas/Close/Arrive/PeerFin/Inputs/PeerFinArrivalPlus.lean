@@ -567,7 +567,7 @@ theorem peerFin_arrival_quiet_plus
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl
-      hrowN.challenge_le (Nat.le_refl _) (Nat.le_refl _) hrowN.deferred hrowN.cold hrowN.owes_mono
+      hrowN.challenge_le rfl (Nat.le_refl _) hrowN.deferred hrowN.cold hrowN.owes_mono
       hrowN.ack_mono (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) hts' hece'
       (TcpLayerTopInv.invalidAckSync_snoc_received_proto hmatch.invalid_ack_sync h4t0 hnow0_far rfl hinv_at)
     obtain ⟨hR1, hAt, hOT⟩ := H

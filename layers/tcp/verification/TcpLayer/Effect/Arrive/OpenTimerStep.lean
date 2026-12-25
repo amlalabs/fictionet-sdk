@@ -6,6 +6,7 @@ import TcpLayer.Effect.Arrive.ArriveReset
 import TcpLayer.Effect.Arrive.CrossingSynAckArrived
 import TcpLayer.Effect.Arrive.NoteTimestamp
 import TcpLayer.Effect.Arrive.TextTimerStep
+import TcpLayer.Effect.User.SynAckUnsent
 import TcpLayer.Effect.Arrive.TimeWaitAgain
 
 /-! # `TimerStep` through the receipt of a segment past SYN-SENT -/
@@ -123,12 +124,16 @@ private theorem invalid_ack_paced_timer (row : conn.Conn B E) (length : U64) :
 private theorem retry_passive_syn_timer {row next : conn.Conn B E} {seg : arrive.Seg} {lifted : U64}
     {paws unsent : Bool} {reply : Option arrive.Reply}
     (run : arrive.Conn.retry_passive_syn iR iM eR eM row seg lifted paws unsent = ok (reply, next))
-    (unacked : row.state = .SynReceived → row.send.una = row.send.iss) : TimerStep next row := by
+    (first : unsent = synAckUnsent row) (unacked : row.state = .SynReceived → row.send.una = row.send.iss) :
+    TimerStep next row := by
   cases (retry_passive_syn_effect iR iM eR eM row seg lifted paws unsent _).mp run with
   | declined | unsent | paced => exact TimerView.Kept.toStep (show TimerKept _ row by timer_row)
   | rewound matched =>
     have syn := unacked matched.state
-    exact .of_syn (by timer_runs) syn rfl fun old => ⟨syn.symm, old.2⟩
+    refine .of_syn ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inr ⟨rfl, rfl⟩, .inl rfl, fun settled finite =>
+      .inr ((settled finite).resolve_left fun rest => ?_)⟩ syn rfl fun old => ⟨syn.symm, old.2⟩
+    have sent : row.send.max ≠ row.send.iss := fun same => by simp_all [synAckUnsent, matched.state]
+    exact sent (rest.1.trans syn)
 
 theorem crossing_syn_ack_timer {row next : conn.Conn B E} {seg : arrive.Seg}
     (run : arrive.Conn.crossing_syn_ack iR iM eR eM row seg = ok next) : TimerKept next row := by
@@ -145,7 +150,9 @@ theorem arrive_open_general_with_timer {row next : conn.Conn B E} {seg : arrive.
     (unacked : row.state = .SynReceived → row.send.una = row.send.iss) : TimerStep next row := by
   cases (arrive_open_general_with_effect iR iM eR eM row seg bytes sack len ce reply next).mp run with
   | reset _ reset => exact (arrive_reset_timer reset).toStep
-  | passiveRetry _ retry => exact retry_passive_syn_timer retry unacked
+  | passiveRetry checks retry =>
+    exact retry_passive_syn_timer retry
+      (Library.ok_inj (checks.synAckUnsent.symm.trans (syn_ack_unsent_eq iR iM eR eM row))) unacked
   | @unacceptable reads _ pacedOut answeredOut _ _ _ _ paced shape after =>
     have first := invalid_ack_paced_timer row (reads.pacedLength row.incarnation.state)
     rw [show (invalidAckPacedRow row (reads.pacedLength row.incarnation.state)).2 = pacedOut from

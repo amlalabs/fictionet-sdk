@@ -92,7 +92,7 @@ goes:
   timestamp state after the arrival matches the row `note_timestamp`
   leaves), `go_slice_ts_sync` (`RowMatchesInc.ts_sync` of the processed row);
 * timers: `go_slice_keep`, `goStep_slice_timers` (`persist_floor`,
-  `persist_at_una`, `time_wait_exact`, `rtt_min_floor`); `time_wait_only` and
+  `time_wait_exact`, `rtt_min_floor`); `time_wait_only` and
   `timers_wake_eq` from `go_slice_keep` (the TIME-WAIT timer and far flag
   kept, the wake time exact or the timers as they were, through
   `arrive_ack_with_sync_total_persist_spec`, `heard`, `note_timestamp`, the

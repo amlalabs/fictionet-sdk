@@ -234,7 +234,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
           rw [hp] at this; cases this)
     F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
     hrow.challenge_le
-    (by show eff.val ≤ s2.clock.val; rw [F.clock2])
+    (by show eff.val = s2.clock.val; rw [F.clock2])
     hle hrow.deferred hrow.cold hrow.owes_mono hrow.ack_mono
     (fun _ => hact.elim (fun drop => Or.inr ⟨Or.inl drop, silent drop⟩) Or.inl)
     (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) ?hts ?hece hextra hrow.limited

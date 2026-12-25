@@ -173,7 +173,8 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (hkarn : row'.karn = row.karn)
     (htimers : { row'.timers with
       persist := row.timers.persist, idle := row.timers.idle, wake := row.timers.wake } = row.timers)
-    (persisted : PersistWaited row row') (started : Started row')
+    (persisted : PersistWaited row row') (wakes : ∀ {clock : U64}, PersistWake clock row → PersistWake clock row')
+    (started : Started row')
     (idleTimers : TcpLayerRowTimers.RowTimers row')
     (hreset : row'.reset = row.reset)
     (htw_at_far : row'.tw_at_far = row.tw_at_far)
@@ -196,7 +197,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (hecn_hold : row'.ecn.timer_hold = row.ecn.timer_hold)
     (hecn_end : row'.ecn.hold_end = row.ecn.hold_end := by first | rfl | assumption)
     (hchal : row'.challenge.count.val ≤ row'.settings.challenge_limit.val)
-    (hnow' : row'.now.val ≤ s'.clock.val)
+    (hnow' : row'.now.val = s'.clock.val)
     (hnow_ge : row.now.val ≤ row'.now.val)
     (hdef' : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hcold' : ColdMaskSound row')
@@ -442,7 +443,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
       case row_now_le =>
         intro i r0 hs'
         rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-        · subst hi_eq; subst hr_eq; exact hnow'
+        · subst hi_eq; subst hr_eq; exact hnow'.le
         · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [hs'_clk]; omega)
       case row_ecn_hold_clock =>
         intro i r0 hs'
@@ -667,16 +668,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
             (fun on => hecn_hold.trans on) (by rw [hrtt])) _)).trans floor⟩
         persist_floor := fun _ => persisted.floor hnow_ge (by rw [hrtt]; exact Nat.le_trans (by decide) wf.rto_min)
           (hNB.persist_floor at_ row inc hact0_at)
-        persist_at_una := fun _ => by
-          rcases cursor with kept | rewound
-          · refine persisted.wake (by rw [hs_una, hs_next, kept.1]; exact wf.una_le_next)
-              (by rw [hs_max, hs_next, kept.1]; exact wf.next_le_max) fun same => ?_
-            unfold PersistWake
-            rw [same, hs_next, hs_una, hagreed, kept.1]
-            exact (hNB.persist_at_una at_ row inc hact0_at).clock_mono H.clk_le
-          · unfold PersistWake
-            rw [hs_next, hs_una]
-            exact fun _ => .inl (rewound.1.trans rewound.2.1.symm)
+        persist_at_una := fun _ => (wakes (hNB.persist_at_una at_ row inc hact0_at)).clock_mono H.clk_le
         time_wait_exact := fun _ over => absurd (hstate ▸ over) hnot_tw
         time_wait_only := fun live => by
           rw [htw, htw_at_far]
@@ -688,10 +680,10 @@ theorem arrive_nonProcess_step_rel_of_cursor
         timers_wake_eq := idleTimers.timers_wake_eq }
   -- 8. `DueInv`:
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ [ev]) :=
-    arrive_nonProcess_step_due H hRows hDue hft hnot_tw hact cursor
-      hstate hsend hsendBuf hagreed hsettings hscold hretrans hresend hnow_ge hprobe_ans htimers persisted hreset hrtt hecn_hold
+    arrive_nonProcess_step_due H hRows hNB hDue hft hnot_tw hact cursor
+      hstate hsend hsendBuf hagreed hsettings hscold hretrans hresend hnow_ge hprobe_ans htimers persisted wakes hreset hrtt hecn_hold
       hdef' howes_mono hack_mono hreply_owes hdrop_ack hproto_inc' hent_inc' hmatch' (hRows'.connected (slot_at H) (hstate ▸ hft))
-      started (hnow'.trans (hs'_clk.trans (ht_val.symm.trans hxt.symm)).le)
+      started hnow' (hs'_clk.trans (ht_val.symm.trans hxt.symm))
   -- 9. `Allowed` & `Kept`:
   have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ [ev]) (tcpCookieTags cookieKey) := by

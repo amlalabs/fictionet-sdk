@@ -602,7 +602,7 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
               · exact Or.inr (Or.inr (Or.inr r)),
          fun outstanding => retransmitProgress (Nat.lt_of_lt_of_le outstanding nextBounds.2)⟩
       window_waits := fun inc ha =>
-        windowWaits_held reads h (hback inc ha) kept.mss_pos held atTime resumed holding spentWake
+        windowWaits_held reads h (hback inc ha) kept.mss_pos held atTime resumed holding spentWake pWake
       fin_queued_progress := fun _ _ queued => by
         by_cases outstanding : row.send.una.val < row.send.max.val
         · exact Or.inr (Or.inl outstanding)

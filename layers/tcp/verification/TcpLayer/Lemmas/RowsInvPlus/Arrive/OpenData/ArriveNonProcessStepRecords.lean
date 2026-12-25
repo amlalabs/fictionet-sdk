@@ -484,7 +484,6 @@ theorem arrive_nonProcess_step_records
             matched := ⟨hmatch', hgen_pos⟩ }
       rto_floor := hNB.rto_floor at_ row inc hact0
       persist_floor := hNB.persist_floor at_ row inc hact0
-      persist_at_una := (hNB.persist_at_una at_ row inc hact0).clock_mono (by rw [hs'_clk]; omega)
       time_wait_exact := fun htw => absurd htw hne_st.2.1
       time_wait_only := hNB.time_wait_only at_ row hslot
       user_timeout_valid := hNB.user_timeout_valid at_ row hslot

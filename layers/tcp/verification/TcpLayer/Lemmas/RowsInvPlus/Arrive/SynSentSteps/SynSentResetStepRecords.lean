@@ -163,7 +163,7 @@ theorem synSent_drop_step_records
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some { row with now := n', owes := true }))
-    (hnow' : n'.val ≤ s'.clock.val) (hnow_ge : row.now.val ≤ n'.val)
+    (hnow' : n'.val = s'.clock.val) (hnow_ge : row.now.val ≤ n'.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)

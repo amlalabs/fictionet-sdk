@@ -91,7 +91,8 @@ theorem seated_notBefore
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c'))
     (hgen : c'.generation = row.generation)
     (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
-      (openInc inc p a r rm sx sm y ym es)) :
+      (openInc inc p a r rm sx sm y ym es))
+    (wake : PersistWake s'.clock c') :
     NotBeforeInv deviceMtu mem laws s'
       (Function.update cs nm (init ++ [openInc inc p a r rm sx sm y ym es]))
       (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) := by
@@ -100,12 +101,12 @@ theorem seated_notBefore
     rcases active_back hRows hnm hs'_cnt hs'_other hs'_at hgen i r0 inc0 hact with
       ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, old⟩
     · subst i; subst r0; subst inc0
-      exact Or.inl (changedNotBefore_of_procRowOk hok)
+      exact Or.inl (changedNotBefore_of_procRowOk hok wake)
     · exact Or.inr old
   · intro i r0 hs0
     rcases slot_back hs'_cnt hs'_other hs'_at i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
     · subst i; subst r0
-      exact Or.inl ⟨_, changedNotBefore_of_procRowOk hok⟩
+      exact Or.inl ⟨_, changedNotBefore_of_procRowOk hok wake⟩
     · exact Or.inr hs
 
 /-- **`DueInv` after a seated cookie confirmation**, under the hypotheses of

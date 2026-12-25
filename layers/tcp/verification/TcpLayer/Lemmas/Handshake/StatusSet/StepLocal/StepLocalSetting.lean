@@ -552,9 +552,8 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
           persist_at_una := fun j rj c0 ha => by
             rw [hf_clk]
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
-            · unfold PersistWake
-              rw [hpres.send, hpres.agreed, hpres.timer_persist]
-              exact (hnb.persist_at_una nm.row row c0 ha0).clock_mono hclk_le
+            · exact ((hnb.persist_at_una nm.row row c0 ha0).clock_mono hclk_le).of_frame
+                hpres.timer_persist hpres.send (by rw [hpres.send_buffer])
             · exact (hnb.persist_at_una j rj c0 ha0).clock_mono hclk_le
           time_wait_exact := fun j rj c0 ha htw => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩

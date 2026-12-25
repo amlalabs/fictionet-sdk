@@ -57,5 +57,7 @@ theorem WindowWaits.agreed {row : conn.Conn Bf Rn} (kept : WindowWaits row a log
   text k x m stood := kept.text k x m (stood.agreed same TextWaits.agreed)
   retried live rested := kept.retried live ((Rested.agreed same).mpr rested)
   put_off live waits := kept.put_off live ((TextWaits.agreed same).mpr waits)
+  timed live rested none_ := (kept.timed live ((RestedWith.agreed same).mpr rested) none_).of_frame
+    (· ∘ (TextWaits.agreed same).mpr) id
 
 end TcpLayerTopInv

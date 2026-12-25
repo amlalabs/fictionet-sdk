@@ -304,7 +304,7 @@ theorem changedNotBefore_unsent_of_emit {occ : Bool}
         exact hCNB.persist_floor hact_emit armed
       persist_at_una := fun _ => by
         rw [hclk_eq]
-        exact unsentAfterSent_persistWake (hCNB.persist_at_una hact_emit)
+        exact unsentAfterSent_persistWake wf.una_le_next (hCNB.persist_at_una hact_emit)
       time_wait_exact := fun _ => hCNB.time_wait_exact hact_emit
       time_wait_only := hCNB.time_wait_only
       user_timeout_valid := hCNB.user_timeout_valid
@@ -415,7 +415,7 @@ theorem changedDue_unsent_of_emit {occ : Bool}
           exact (hCDue.unacked_rto_armed _ hact_emit first).2
       window_waits := fun _ => by
         rcases persist with kept | ⟨_, advanced⟩
-        · exact (hCDue.window_waits hact_emit).of_frame id (persist := (congrArg UScalar.val kept).le)
+        · exact (hCDue.window_waits hact_emit).of_frame id (persist := .inl kept)
         · exact .of_flight hrm_emit hft (hCR.slot_wf.connected hft) (advanced.trans_le nextBounds.2)
       fin_queued_progress := fun _ queued => by
         rw [hclk_eq]

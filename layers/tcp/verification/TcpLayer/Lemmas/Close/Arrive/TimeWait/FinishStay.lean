@@ -617,11 +617,14 @@ theorem finish_tw_stay
             exact ⟨ta, by rw [hstay.now]; exact Nat.le_trans hta1 (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le),
               by rw [hp]; exact hta2⟩
           · exact absurd hp hne
-        persist_at_una := fun _ => by
-          intro _; left
-          rw [hstay.send_next, hstay.send_una]
-          apply UScalar.eq_of_val_eq
-          rw [huna_max] at hun_le0 ⊢; omega
+        persist_at_una := fun _ finite => by
+          have kept := hstay.persist_eq_or_far.resolve_right finite
+          have waits (old : TcpLayerTopTimersWaits.Waits row) : TcpLayerTopTimersWaits.Waits c' :=
+            old.mono (by rw [hstay.send_buf_len]) (by rw [hstay.send_next, hstay.send_una]) hstay.send_fin
+              fun _ _ => (congrArg UScalar.val hstay.send_next).le.trans
+          rw [hstay.send_max, hstay.send_una, kept]
+          exact ((hNb.persist_at_una i row inc hact (kept ▸ finite)).imp_left (.imp_right waits)).imp_right
+            (·.trans (Nat.add_le_add_right hclk_le 1))
         time_wait_exact := fun _ _ => by rw [hinc'_proto]; exact hstay.tw_exact
         time_wait_only := fun hne_tw => absurd hstay.state hne_tw.1
         user_timeout_valid := fun hne_ut => absurd hstay.idle_far.2.2.1 hne_ut

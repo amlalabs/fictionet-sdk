@@ -14,7 +14,8 @@ from there again, once.
 `since` and `counted` are what a poll reads: `una_since` moves only with SND.UNA or as the window closes, and the
 octets counted for this millisecond (RFC 7323 5.4) went before it. `retried` and `put_off` are what a segment
 that changes nothing reads: it starts no wait for text that the layer below put off, so that text has its time already.
-These four leave TIME-WAIT out: nothing waits there, and the row reads no window any more.
+`timed` says the same of all other text, whatever it waits from: new text finds no timer that runs for longer.
+These five leave TIME-WAIT out: nothing waits there, and the row reads no window any more.
 
 A step that adds entries to the log takes the clause by `WindowWaits.append`: it answers for the entries it
 adds. A step that leaves something in flight takes it by `WindowWaits.of_idle`. -/
@@ -78,6 +79,11 @@ theorem TextWaitsFrom.later {row : conn.Conn Bf Rn} {since later : Nat} (from_ :
   from_.imp (·.trans (max_le_max_left _ due)) (.imp_right fun put_off =>
     ⟨put_off.1, put_off.2.1.trans due, put_off.2.2⟩)
 
+/-- With the window open the persist timer runs out one override timeout from now at the latest, or it stands still and
+the row owes the text that waits. -/
+def WaitTimed (row : conn.Conn Bf Rn) (a : Agreed) (log : List (Entry M)) : Prop :=
+  (row.timers.persist = seq.FAR ∧ (TextWaits a log → RowReadyOrDeferred row)) ∨ TextWaitsFrom row row.now.val
+
 /-- The row's timers against its log. In TIME-WAIT nothing waits, and the row reads no window. -/
 structure WindowWaits (row : conn.Conn Bf Rn) (a : Agreed) (log : List (Entry M)) : Prop where
   since : row.state ≠ .TimeWait → ∀ shut k e, StoodFrom (RestedWith shut a) log (k + 1) → log[k]? = some e →
@@ -87,6 +93,7 @@ structure WindowWaits (row : conn.Conn Bf Rn) (a : Agreed) (log : List (Entry M)
   text : ∀ k x m, StoodFrom (TextWaits a) log (k + 1) → log[k]? = some (.received x m) → TextWaitsFrom row x.t
   retried : row.state ≠ .TimeWait → Rested a log → row.retrans.first_handoff = .Deferred → row.retrans.retry_since.val ≤ row.now.val
   put_off : row.state ≠ .TimeWait → TextWaits a log → row.retrans.first_handoff = .Deferred → TextWaitsFrom row row.now.val
+  timed : row.state ≠ .TimeWait → RestedWith false a log → row.retrans.first_handoff = .None → WaitTimed row a log
 
 /-- Text that was put off by `since`, on a row that owes a segment. -/
 theorem TextWaitsFrom.of_ready {row : conn.Conn Bf Rn} {since : Nat} (ready : RowReadyOrDeferred row)
@@ -121,6 +128,7 @@ theorem WindowWaits.of_idle {row : conn.Conn Bf Rn} {a : Agreed} {log : List (En
   text _ _ _ stood _ := absurd ⟨stood.now.1.1, stood.now.1.2.1⟩ idle
   retried _ rested := absurd rested idle
   put_off _ waits := absurd ⟨waits.1.1, waits.1.2.1⟩ idle
+  timed _ rested := absurd rested.1 idle
 
 /-- Frame: the entries `es` are added. The step answers for a wait that starts at an entry it adds, and for one
 that stands before it and after it. -/
@@ -138,7 +146,9 @@ theorem WindowWaits.append {before after : conn.Conn Bf Rn} {a : Agreed}
       StoodFrom (TextWaits a) (log ++ es) (log.length + i + 1) → TextWaitsFrom after x.t)
     (retried : after.state ≠ .TimeWait → Rested a (log ++ es) → after.retrans.first_handoff = .Deferred →
       after.retrans.retry_since.val ≤ after.now.val)
-    (put_off : after.state ≠ .TimeWait → TextWaits a (log ++ es) → after.retrans.first_handoff = .Deferred → TextWaitsFrom after after.now.val) :
+    (put_off : after.state ≠ .TimeWait → TextWaits a (log ++ es) → after.retrans.first_handoff = .Deferred → TextWaitsFrom after after.now.val)
+    (timed : after.state ≠ .TimeWait → RestedWith false a (log ++ es) → after.retrans.first_handoff = .None →
+      WaitTimed after a (log ++ es)) :
     WindowWaits after a (log ++ es) where
   since live shut k e stood at_ := by
     by_cases old : k < log.length
@@ -159,6 +169,7 @@ theorem WindowWaits.append {before after : conn.Conn Bf Rn} {a : Agreed}
       exact new_text i x m at_ stood
   retried := retried
   put_off := put_off
+  timed := timed
 
 /-- The hold is kept by a step that keeps it, moves its end to no earlier time and the persist timer to no later. -/
 theorem PersistHeld.of_frame {before after : conn.Conn Bf Rn} (held : PersistHeld before)
@@ -192,7 +203,15 @@ theorem TextWaitsFrom.of_frame {before after : conn.Conn Bf Rn} {since : Nat}
       rw [first, retry]
       exact ⟨put_off.1, put_off.2.1, put_off.2.2.imp ready (.imp hold.trans persist.trans)⟩)
 
-/-- Frame: a step over the same log that keeps what the wait reads, or moves the persist timer to no later time. -/
+/-- Frame: the persist timer is kept, and the row still owes what it owed. -/
+theorem WaitTimed.of_frame {before after : conn.Conn Bf Rn} {a a' : Agreed} {log grown : List (Entry M)}
+    (timed : WaitTimed before a log)
+    (ready : (TextWaits a log → RowReadyOrDeferred before) → TextWaits a' grown → RowReadyOrDeferred after)
+    (from_ : TextWaitsFrom before before.now.val → TextWaitsFrom after after.now.val)
+    (persist : after.timers.persist = before.timers.persist := by rfl) : WaitTimed after a' grown :=
+  timed.imp (fun still => ⟨persist.trans still.1, ready still.2⟩) from_
+
+/-- Frame: a step over the same log that keeps what the wait reads, or moves the persist timer to an earlier time. -/
 theorem WindowWaits.of_frame {before after : conn.Conn Bf Rn} {a : Agreed} {log : List (Entry M)}
     (kept : WindowWaits before a log)
     (ready : RowReadyOrDeferred before → RowReadyOrDeferred after)
@@ -201,17 +220,27 @@ theorem WindowWaits.of_frame {before after : conn.Conn Bf Rn} {a : Agreed} {log 
     (rto : (TcpEffect.rtoMs before).val ≤ (TcpEffect.rtoMs after).val := by exact le_rfl)
     (hold : after.ecn.timer_hold = before.ecn.timer_hold := by rfl)
     (retransmit : before.timers.retransmit.val ≤ after.timers.retransmit.val := by exact le_rfl)
-    (persist : after.timers.persist.val ≤ before.timers.persist.val := by exact le_rfl)
+    (persist : after.timers.persist = before.timers.persist ∨
+      (after.timers.persist.val ≤ before.timers.persist.val ∧
+        (after.state ≠ .TimeWait → RestedWith false a log → TextWaitsFrom after after.now.val)) := by exact .inl rfl)
     (first : after.retrans.first_handoff = before.retrans.first_handoff := by rfl)
     (retry : after.retrans.retry_since = before.retrans.retry_since := by rfl)
     (counted : after.send_cold.ts_bytes_at = before.send_cold.ts_bytes_at := by rfl)
-    (over : before.state = .TimeWait → after.state = .TimeWait := by exact id) : WindowWaits after a log where
-  since live shut k e stood at_ := una_since ▸ kept.since (live ∘ over) shut k e stood at_
-  counted live rested := by rw [counted, una_since]; exact kept.counted (live ∘ over) rested
-  closed waits := (kept.closed waits).of_frame ready una_since rto hold retransmit persist
-  text k x m stood at_ := (kept.text k x m stood at_).of_frame ready now hold retransmit persist first retry
-  retried live rested put := by rw [retry]; exact (kept.retried (live ∘ over) rested (first.symm.trans put)).trans now
-  put_off live waits put :=
-    ((kept.put_off (live ∘ over) waits (first.symm.trans put)).of_frame ready now hold retransmit persist first retry).later now
+    (over : before.state = .TimeWait → after.state = .TimeWait := by exact id) : WindowWaits after a log :=
+  have sooner : after.timers.persist.val ≤ before.timers.persist.val :=
+    persist.elim (fun same => (congrArg UScalar.val same).le) (·.1)
+  have from_ {since : Nat} (waits : TextWaitsFrom before since) : TextWaitsFrom after since :=
+    waits.of_frame ready now hold retransmit sooner first retry
+  { since := fun live shut k e stood at_ => una_since ▸ kept.since (live ∘ over) shut k e stood at_
+    counted := fun live rested => by rw [counted, una_since]; exact kept.counted (live ∘ over) rested
+    closed := fun waits => (kept.closed waits).of_frame ready una_since rto hold retransmit sooner
+    text := fun k x m stood at_ => from_ (kept.text k x m stood at_)
+    retried := fun live rested put => by
+      rw [retry]; exact (kept.retried (live ∘ over) rested (first.symm.trans put)).trans now
+    put_off := fun live waits put => (from_ (kept.put_off (live ∘ over) waits (first.symm.trans put))).later now
+    timed := fun live rested none_ => persist.elim
+      (fun same => (kept.timed (live ∘ over) rested (first.symm.trans none_)).of_frame (ready ∘ ·)
+        (fun waits => (from_ waits).later now) same)
+      fun moved => .inr (moved.2 live rested) }
 
 end TcpLayerTopInv

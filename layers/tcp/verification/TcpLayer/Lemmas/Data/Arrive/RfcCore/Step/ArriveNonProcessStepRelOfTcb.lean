@@ -134,7 +134,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (hecn_hold : row'.ecn.timer_hold = row.ecn.timer_hold)
     (hecn_end : row'.ecn.hold_end = row.ecn.hold_end := by first | rfl | assumption)
     (hchal : row'.challenge.count.val ≤ row'.settings.challenge_limit.val)
-    (hnow' : row'.now.val ≤ s'.clock.val)
+    (hnow' : row'.now.val = s'.clock.val)
     (hnow_ge : row.now.val ≤ row'.now.val)
     (hdef' : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hcold' : ColdMaskSound row')
@@ -191,7 +191,8 @@ theorem arrive_nonProcess_step_rel_of_tcb
       hnagle hcc hretrans hut_ms hka_ms hka_owed hidle hprobes hprobe_ans hreports
       htos hhop hopened hcong hkarn
       (by rw [(TimersWaited.of_waited row').others, htimers])
-      ((PersistWaited.of_waited row').frame (by rw [htimers]) rfl rfl rfl rfl rfl rfl) (Started.of_waited row')
+      ((PersistWaited.of_waited row').frame (by rw [htimers]) rfl rfl rfl rfl rfl rfl)
+      (fun wake => (wake.of_frame (by rw [← htimers]) hsend (by rw [hsendBuf])).waited) (Started.of_waited row')
       ((TcpLayerRowTimers.RowTimers.of_inv hNB hslot).kept hstate hsend hsettings hretrans hut_ms hka_ms
         hut_at hka_at hka_owed hidle hprobes hprobe_ans hopened htimers hrtt hka_from hlast_ka hout_since
         hlast_heard hnow_ge hdef' howes_mono).waited

@@ -3,6 +3,7 @@ import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
+import TcpLayer.Lemmas.Late.Window.Open
 import TcpSegment
 import TcpProtoSpec.Cubic
 import AddressOctets
@@ -593,7 +594,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           (by rw [hs1_clk]; exact hclk_le)
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact wake
-        · exact TcpLayerTopTimersChosen.deferRow_wake hRows slot hlive arm wake
+        · exact TcpLayerTopTimersChosen.deferRow_wake arm wake
       time_wait_exact := fun j r' inc ha htw => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
@@ -646,7 +647,11 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             · exact absurd outstanding (by simp only [conn.Conn.send, noFlight, lt_irrefl, not_false_eq_true])
           · rw [← frame]
             exact TcpLayerTopTimersChosen.deferRow_windowWaits arm
-              ((hci.row_now_le j r0 ha0.1).trans hclk_le) preparedClock (hdue.window_waits j r0 inc ha0)
+              ((hci.row_now_le j r0 ha0.1).trans hclk_le) preparedClock
+              (fun live rested =>
+                have four := rested.four ha0.2.2.2
+                rested.window ha0.2.2.2 four (hRows.connected ha0.1 four) live)
+              (hdue.window_waits j r0 inc ha0)
           · rw [← frame, hs1_clk']
             exact TcpLayerTopTimersChosen.deferRow_resendKept arm (hdue.resend_kept _ _ inc ha0) hclk_le)
       (fun j r' hs' hne => by

@@ -221,7 +221,6 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     (h_timers :
       (c'.timers.persist ≠ seq.FAR →
         ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
-      PersistWake s.clock c' ∧
       (c'.state = .TimeWait →
         c'.timers.time_wait.val =
           min (TcpProtoSpec.twAnchor inc'.agreed inc'.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
@@ -337,7 +336,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
   have o_iff := hwf.idle_off_iff
   have hact : ActiveRowInc deviceMtu mem laws s cs l at_ c inc :=
     ⟨hslot, (by rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
-  obtain ⟨t1, t2, t3, t4⟩ := h_timers
+  obtain ⟨t1, t3, t4⟩ := h_timers
   have hts := go_slice_ts_sync (bufLaw laws) (runsLaw laws) (l' := l') (nm' := slotRecordId at_ c')
     (bts := bts)
     env hmatch0 hwf.recv_ring hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack
@@ -642,7 +641,6 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
         simp only [conn.Conn.rtt] at *
         omega
     persist_floor := t1
-    persist_at_una := t2.clock_mono hclk
     time_wait_exact := t3
     time_wait_only := fun inactive => by
       have oldInactive : ClosingTimerInactive c := by

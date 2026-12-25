@@ -157,7 +157,7 @@ theorem post_slot_after_emit
       hno_rst hack_bit hack_val h_unacked_rx_le gate owes answered stamps
       (rows.send_max_le_buf (hcore.hasFourTuple_iff.mpr ready.live))
       (rows.slot_wf.connected (hcore.hasFourTuple_iff.mpr ready.live))
-      (hnow ▸ ((hRows.slot_wf at_ row hslot).connected ready.live).una_since) time starts⟩
+      hnow (hnow ▸ ((hRows.slot_wf at_ row hslot).connected ready.live).una_since) time starts⟩
 
 end PostSlot
 

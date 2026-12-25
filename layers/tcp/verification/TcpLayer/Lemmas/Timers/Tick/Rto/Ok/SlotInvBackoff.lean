@@ -286,8 +286,8 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
         exact Nat.min_le_left _ _
       exact bounded.trans (Nat.add_le_add_left (Nat.le_max_right _ _) _)
     · exact Or.inl saturated
-  obtain ⟨rtoFloor, persistFloor, persistNext⟩ :=
-    backoff_timer_bounds slot active branch fields deadline next una
+  obtain ⟨rtoFloor, persistFloor, persistWake⟩ :=
+    backoff_timer_bounds slot active branch fields deadline next una (slot.slot_wf.connected four).una_le_next maxSent fin sendBuf
   obtain ⟨timeout, eligible, idleDeadlines⟩ := idle_bounds_backoff slot branch run
   have nextUna : row.send.next = row.send.una := by rw [next, una]; split <;> simp_all
   have probe : ProbeOwed row := fun past closed => by
@@ -343,7 +343,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     reopen_saved_sync := ?_
     rto_floor := fun _ _ => rtoFloor
     persist_floor := fun _ _ => persistFloor
-    persist_at_una := fun _ _ _ => Or.inl persistNext
+    persist_at_una := fun _ _ => persistWake
     time_wait_exact := ?_
     time_wait_only := ?_
     user_timeout_valid := timeout

@@ -731,7 +731,7 @@ theorem arrive_synSent_synAck_finIn
       show offered.now.val = _
       rw [clock, hf.now]
       exact nativeAt)
-    (TcpEffect.arrive_syn_sent_timer arrival una).at_now
+    (TcpEffect.arrive_syn_sent_timer arrival una bound.una_le_next bound.next_le_max).at_now
     (by rw [hdefA]; exact hf.cold_deferred) (by rw [hrepA]; exact hf.reports)
     (by
       rw [hretA]

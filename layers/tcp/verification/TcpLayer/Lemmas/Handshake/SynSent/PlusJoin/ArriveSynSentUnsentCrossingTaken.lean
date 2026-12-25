@@ -214,8 +214,9 @@ theorem arrive_synSent_unsent_crossing_taken
   have unaLimit : row.send.una.val < 2 ^ 62 := by
     have := slotBounds.una_le_next; have := slotBounds.next_le_max
     rw [limit] at maxLimit; omega
-  have shiftBound := ((sb.rows.slot_wf at_ rowSeat sb.slot).connected fourSeat).receive_shift_le
   obtain ⟨rfin0, rbuf0, _, _, early0⟩ := (sb.rows.pre_sync_clean at_ rowSeat sb.slot).2.2 sb.state_eq
+  have boundSeat := (sb.rows.slot_wf at_ rowSeat sb.slot).connected fourSeat
+  have shiftBound := boundSeat.receive_shift_le
   have unaSeat := (sb.rows.syn_una_iss_sync at_ rowSeat sb.slot fourSeat).1 (Or.inl sb.state_eq)
   have nativeFind : Tcp.find_for mem { base with clock := nativeClock } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) :=
@@ -795,8 +796,8 @@ theorem arrive_synSent_unsent_crossing_taken
       noAck noRst synSet roomSeat positive shiftBound arrival oldRec.2.2.1 oldRec.2.2.2 noProc unaSeat
       readsRow⟩
     have nextSeat : rowSeat.send.next = rowSeat.send.una := by
-      have unaNext := ((sb.rows.slot_wf at_ rowSeat sb.slot).connected fourSeat).una_le_next
-      have nextMax := ((sb.rows.slot_wf at_ rowSeat sb.slot).connected fourSeat).next_le_max
+      have unaNext := boundSeat.una_le_next
+      have nextMax := boundSeat.next_le_max
       have m := congrArg UScalar.val sb.max_iss
       have u := congrArg UScalar.val unaSeat
       apply UScalar.eq_of_val_eq
@@ -837,7 +838,7 @@ theorem arrive_synSent_unsent_crossing_taken
       (count.trans sb.count_eq.symm)
       (fun j ne => (other j ne).trans (sb.other_eq j ne).symm)
       atRow genAfter endsAfter stateAfter (by rw [nowAfter])
-      (TcpEffect.arrive_syn_sent_timer arrival unaSeat).at_now deferredAfter
+      (TcpEffect.arrive_syn_sent_timer arrival unaSeat boundSeat.una_le_next boundSeat.next_le_max).at_now deferredAfter
       reportsAfter adviceAfter rowClauses hrecStep
       (TcpLayerTopHandshakeSynSentCrossingRetry.crossing_retry noAck noRst synSet roomSeat positive
         shiftBound sb.state_eq arrival (sb.rows.slot_wf at_ rowSeat sb.slot).flight unaSeat

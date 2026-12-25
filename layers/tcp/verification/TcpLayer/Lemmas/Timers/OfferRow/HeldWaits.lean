@@ -57,9 +57,7 @@ theorem IdleWaits.persist_le (idle : IdleWaits row) {since : U64} (still : TcpEf
       since.val + (TcpEffect.persistMsOf row (TcpEffect.rtoMs row)).val := by
   have timers : TcpEffect.waitTimersFrom row since = row.incarnation.timers := congrArg (·.incarnation.timers) still
   have waits := (TcpLayerTopTimersWaits.waitsWith_iff (TcpEffect.unsent_val row)).mpr idle.toWaits
-  have from_ : (TcpEffect.persistFrom row since).val ≤ _ + _ :=
-    (Library.u64_saturating_add_val _ _).trans_le (Nat.min_le_right _ _)
-  refine le_trans (Nat.le_of_not_lt fun later => ?_) from_
+  refine le_trans (Nat.le_of_not_lt fun later => ?_) (TcpEffect.persistFrom_le row since)
   unfold TcpEffect.waitTimersFrom at timers
   rw [ite_eq_left ⟨idle.una.symm, idle.acked, waits, later⟩] at timers
   exact Nat.ne_of_lt later (congrArg (fun timers => timers.persist.val) timers)
@@ -128,13 +126,7 @@ theorem HeldRun.text (run : HeldRun iR iM eR eM row persist) (idle : IdleWaits r
       | .closed shut => exact absurd shut window
       | .nothing _ none_ => exact absurd (waiting.symm.trans none_) (by decide)
       | .held .. =>
-        refine .inl ((idle.persist_le same).trans (Nat.add_le_add_left ?_ _))
-        unfold TcpEffect.persistMsOf
-        split
-        · exact le_rfl
-        · rename_i short
-          simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, not_and] at short
-          exact Nat.le_of_not_lt (short window)
+        exact .inl ((idle.persist_le same).trans (Nat.add_le_add_left (TcpEffect.persistMsOf_open window _) _))
       | .fits _ _ mss count some_ =>
         exact .inr { idle with
           noHold := hold

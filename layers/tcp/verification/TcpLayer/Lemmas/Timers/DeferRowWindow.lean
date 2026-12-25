@@ -74,13 +74,20 @@ theorem deferRow_textWaitsFrom {since : Nat}
 theorem deferRow_windowWaits {a : Agreed} {log : List (Entry M)}
     (arm : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) (later : row.now.val ≤ now.val)
     (prepared : now.val ≤ row.now.val)
+    (window : row.state ≠ .TimeWait → RestedWith false a log → row.send.window ≠ 0#u64)
     (waits : WindowWaits row a log) : WindowWaits (deferRow armed) a log := by
-  obtain ⟨_, run, shape⟩ := arm_deferred_first_fields iR iM eR eM row plan now
+  obtain ⟨next, run, shape⟩ := arm_deferred_first_fields iR iM eR eM row plan now
   obtain rfl := Library.ok_inj (run.symm.trans arm)
   have text := fun k x m stood at_ => deferRow_textWaitsFrom arm later (waits.text k x m stood at_)
   rcases shape with rfl | ⟨_, _, _, _, rfl, _⟩
-  · exact waits.of_frame (fun _ => marked _) (persist := persist_le _)
+  · refine waits.of_frame (fun _ => marked _) (persist := ?_)
+    rcases TcpEffect.waitTimers_cases next with same | ⟨-, -, -, moved⟩
+    · exact .inl (show (TcpEffect.waitTimers next).persist = _ from congrArg conn.Timers.persist same)
+    · refine .inr ⟨persist_le _, fun live rested => .inl ?_⟩
+      change (TcpEffect.waitTimers next).persist.val ≤ _
+      rw [moved]
+      exact (TcpEffect.persistFrom_open (window live rested) _).trans (le_max_right _ _)
   · exact ⟨waits.since, waits.counted, fun _ => .inl (marked _), text, fun _ _ _ => prepared,
-      fun _ _ put => .of_ready (marked _) put prepared⟩
+      fun _ _ put => .of_ready (marked _) put prepared, fun _ _ => nofun⟩
 
 end TcpLayerTopTimersChosen

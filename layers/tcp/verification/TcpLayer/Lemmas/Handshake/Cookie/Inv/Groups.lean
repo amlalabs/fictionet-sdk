@@ -114,6 +114,7 @@ theorem seated_groups
     (hurgent_row : ∀ n, urg = some n → TcpLayerTopDataGeneralGo.UrgentSet row.reports c'.reports n)
     (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm sx sm y ym es))
+    (wake : PersistWake s'.clock c')
     (answered : RetransmittedOnExpiry (openInc inc p a r rm sx sm y ym es).agreed
       (entries (openInc inc p a r rm sx sm y ym es).log))
     (stamps : c'.send_cold.ts_bytes_at = 0#u64)
@@ -145,7 +146,7 @@ theorem seated_groups
     seated_hostQueueInv hrel.host_queue hRows hslot hlis hnm hrest hno_rep hurgent_events
       hs'_owed hs'_start hs'_len hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hgen
       (hok.live_no_reset hst'_cl) hdef0 hadv' hrep_row hurgent_row,
-    seated_notBefore hRows hNB hnm hclk_le hs'_cnt hs'_other hs'_at hgen hok,
+    seated_notBefore hRows hNB hnm hclk_le hs'_cnt hs'_other hs'_at hgen hok wake,
     seated_due hRows hDue hnm hclk_le hs'_cnt hs'_other hs'_at hgen hok answered stamps waits,
     seated_log_fields hrel.only_logged hrel.opened stays hrest⟩
 

@@ -3,8 +3,7 @@ import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsQuiet
 import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Resumed
 import TcpLayer.Lemmas.Late.Window.Agreed
-import TcpLayer.Lemmas.NothingLeft.RowAcked
-import TcpLayer.Lemmas.Row.Reads.ZeroWindow
+import TcpLayer.Lemmas.Late.Window.Open
 
 /-! # What waits for the window after an arrival
 
@@ -32,8 +31,7 @@ def Started (row : conn.Conn Bf Rn) : Prop :=
 theorem Started.of_waited (row : conn.Conn Bf Rn) : Started (TcpEffect.waitedRow row) := fun first idle acked waits => by
   have waits : TcpEffect.waitsWith row (TcpEffect.unsentOf row) = true :=
     (TcpLayerTopTimersWaits.waitsWith_iff (TcpEffect.unsent_val row)).mpr waits
-  have from_ : (TcpEffect.persistFrom row row.now).val ≤ row.now.val + (persistMsOf row (rtoMs row)).val :=
-    (Library.u64_saturating_add_val _ _).trans_le (Nat.min_le_right _ _)
+  have from_ := TcpEffect.persistFrom_le row row.now
   have first : row.incarnation.retrans.first_handoff = .None := first
   change (TcpEffect.waitTimers row).persist.val ≤ row.now.val + (persistMsOf row (rtoMs row)).val
   unfold TcpEffect.waitTimers TcpEffect.waitTimersFrom
@@ -94,20 +92,13 @@ variable {deviceMtu : U32} {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} 
   {P P' : Prop} {l l' : List (CallsEv Msg)} {nm nm' : Nat} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
   {es : List (Entry Msg)}
 
-private theorem regime (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
-    (four : HasFourTuple row.state) (wf : ConnectedRowWfWith laws P row) (live : row.state ≠ .TimeWait)
-    (acked : row.send.iss.val < row.send.una.val) :
-    zeroWindowRegime inc.agreed (proj (entries inc.log)) = decide (row.send.window = 0#u64) :=
-  TcpLayerTopDataArriveQuietResidual.zeroWindowRegime_of_row_snd_sync (deviceMtu := deviceMtu) (l := l) (nm := nm)
-    (lwB := bufLaw laws) (lwE := runsLaw laws) matched.snd_sync four live acked (wf.una_le_next.trans wf.next_le_max)
-
 /-- **An arrival keeps the clause.** `opening` and `first` are of the row before, `empty` of the row after. -/
 theorem WindowWaits.of_arrival (kept : WindowWaits row inc.agreed (entries inc.log))
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (matched' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' nm' next inc')
     (four : HasFourTuple row.state) (four' : HasFourTuple next.state)
     (wf : ConnectedRowWfWith laws P row) (wf' : ConnectedRowWfWith laws P' next)
-    (step : TimerStep next { row with now := next.now }) (started : Started next)
+    (step : TimerStep next { row with now := next.now }) (started : Started next) (wake : PersistWake next.now next)
     (cold : next.cold_mask.val &&& conn.COLD_DEFERRED.val = row.cold_mask.val &&& conn.COLD_DEFERRED.val)
     (opening : row.state = .SynSent ∨ row.state = .SynReceived → row.send.una = row.send.iss)
     (first : DeferredFirst row.retrans.first_handoff row.send.una row.send.max)
@@ -142,13 +133,18 @@ theorem WindowWaits.of_arrival (kept : WindowWaits row inc.agreed (entries inc.l
     started none_ (idle ⟨waits.1, waits.2.1⟩).2.1.symm (idle ⟨waits.1, waits.2.1⟩).1 (waiting waits).2
   have soonText (waits : TextWaits inc'.agreed (entries inc'.log)) (none_ : next.retrans.first_handoff = .None) :
       TextWaitsFrom next next.now.val := by
-    refine .inl ((soon waits.1 none_).trans ((Nat.add_le_add_left ?_ _).trans (le_max_right _ _)))
-    unfold persistMsOf
-    split
-    · exact le_rfl
-    · rename_i short
-      simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, not_and] at short
-      exact Nat.le_of_not_lt (short (openRow waits))
+    exact .inl ((soon waits.1 none_).trans ((Nat.add_le_add_left (TcpEffect.persistMsOf_open (openRow waits) _) _).trans
+      (le_max_right _ _)))
+  have timed (open_ : next.state ≠ .TimeWait) (rested : RestedWith false inc'.agreed (entries inc'.log))
+      (none_ : next.retrans.first_handoff = .None) : WaitTimed next inc'.agreed (entries inc'.log) := by
+    have idle := idle rested.1
+    by_cases waits : TcpLayerTopTimersWaits.Waits next
+    · exact .inr (.inl ((started none_ idle.2.1.symm idle.1 waits).trans ((Nat.add_le_add_left
+        (TcpEffect.persistMsOf_open (rested.window matched' four' wf' open_) _) _).trans (le_max_right _ _))))
+    · by_cases far : next.timers.persist = seq.FAR
+      · exact .inl ⟨far, fun text => absurd (waiting text.1).2 waits⟩
+      · have := (wake far).resolve_left fun rest => waits rest.2
+        exact .inr (.inl (by omega))
   have kept' : WindowWaits row inc'.agreed (entries inc.log) := by
     cases syn : (peerSyn inc.proto).isSome
     · refine .of_idle fun rested => ?_
@@ -172,7 +168,7 @@ theorem WindowWaits.of_arrival (kept : WindowWaits row inc.agreed (entries inc.l
       have := congrArg UScalar.val max
       omega
     have now : next.retrans.una_since = next.now := step.moved moved
-    rw [log] at idle waiting soon soonText shutRow ⊢
+    rw [log] at idle waiting soon soonText shutRow timed ⊢
     exact kept'.append (fun _ _ before _ => absurd before.1 busy) (fun _ _ => by rw [now]; exact counted_)
       (fun waits => .inr (.inr (by
         rw [now]
@@ -181,7 +177,7 @@ theorem WindowWaits.of_arrival (kept : WindowWaits row inc.agreed (entries inc.l
       (fun before => absurd ⟨before.1.1, before.1.2.1⟩ busy)
       (fun _ _ e at_ _ => since.trans (fresh e (List.mem_of_getElem? at_)))
       (fun _ _ _ at_ stood => (soonText stood.now none_).later (fresh _ (List.mem_of_getElem? at_)))
-      (fun _ _ put => absurd (none_.symm.trans put) nofun) fun _ _ put => absurd (none_.symm.trans put) nofun
+      (fun _ _ put => absurd (none_.symm.trans put) nofun) (fun _ _ put => absurd (none_.symm.trans put) nofun) timed
   have past (grown : Rested inc'.agreed (entries inc'.log)) : row.send.iss.val < row.send.una.val ∧ row.send.una = row.send.max :=
     ⟨by have := (idle grown).1; rwa [iss, stay] at this, stay.symm.trans ((idle grown).2.1.trans max)⟩
   have before (grown : Rested inc'.agreed (entries inc'.log)) : Rested inc'.agreed (entries inc.log) := by
@@ -225,10 +221,10 @@ theorem WindowWaits.of_arrival (kept : WindowWaits row inc.agreed (entries inc.l
       exact ((kept'.put_off (keeps grown open_).live.2.2 ⟨old, by rw [← text, ← log]; exact waits.2.1, (was grown open_).trans (decide_eq_false shut)⟩
         (step.handoff put)).kept (keeps grown open_) cold later retry).later later
     · exact .of_ready (.inl owes) put (retried open_ grown put)
-  rw [log] at window waiting shutRow before keeps was owed origin textNow retried openRow ⊢
+  rw [log] at window waiting shutRow before keeps was owed origin textNow retried openRow timed ⊢
   refine kept'.append (fun open_ shut old now => ⟨(keeps now.1 open_).live.2.2, ?_⟩) (fun open_ grown => ?_) (fun waits => ?_)
     (fun old waits since from_ => ?_) (fun _ _ e at_ _ => since.trans (fresh e (List.mem_of_getElem? at_)))
-    (fun _ _ _ at_ stood => (textNow stood.now).later (fresh _ (List.mem_of_getElem? at_))) retried fun _ waits _ => textNow waits
+    (fun _ _ _ at_ stood => (textNow stood.now).later (fresh _ (List.mem_of_getElem? at_))) retried (fun _ waits _ => textNow waits) timed
   · have same := (window now.1 open_).symm.trans (now.2.trans (old.2.symm.trans (was now.1 open_)))
     exact (congrArg UScalar.val ((origin now.1).1 (decide_eq_decide.mp same))).le
   · refine step.since.elim (fun same => ?_) fun now => by rw [show next.retrans.una_since = _ from now]; exact counted_

@@ -47,10 +47,6 @@ theorem ProcRowOk.waited (ok : ProcRowOk mem laws config key cookieKey deviceMtu
       (fun closed => absurd closed live) (fun listens => absurd listens listen)
       fun _ => { wf with matched := ⟨matched, wf.matched.2⟩ }
     persist_floor := wait.persist.floor le_rfl (Nat.le_trans (by decide) wf.rto_min) ok.persist_floor
-    persist_at_una := wait.persist.wake wf.una_le_next wf.next_le_max fun same => by
-      unfold PersistWake
-      rw [same]
-      exact ok.persist_at_una
     timers_wake_eq := wait.wake_eq ok.timers_wake_eq
     zwp_armed := fun edge shut some_ => (ok.zwp_armed edge shut some_).imp_left fun held una =>
       (held una).imp_right (.imp_left wait.persist.armed)

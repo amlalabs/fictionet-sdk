@@ -31,13 +31,13 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)} {at_ : Usize} {row' : conn.Conn Bf Rn}
   {inc' : Inc Msg}
 
-/-- The `NotBeforeInv` clauses of the slot, from its `ProcRowOk`. -/
+/-- The `NotBeforeInv` clauses of the slot, from its `ProcRowOk` and its persist timer. -/
 theorem changedNotBefore_of_procRowOk
-    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ row' inc') :
+    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ row' inc') (wake : PersistWake s'.clock row') :
     ChangedNotBefore deviceMtu mem laws s' cs' l' at_ row' inc' where
   rto_floor := fun _ => hok.rto_floor
   persist_floor := fun _ => hok.persist_floor
-  persist_at_una := fun _ => hok.persist_at_una
+  persist_at_una := fun _ => wake
   time_wait_exact := fun _ => hok.time_wait_exact
   time_wait_only := hok.time_wait_only
   user_timeout_valid := hok.user_timeout_valid

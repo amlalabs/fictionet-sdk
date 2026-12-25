@@ -119,7 +119,7 @@ theorem synRecv_nonProcess_step_plus
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some (TcpEffect.waitedRow (owing { row with now := eff } ak ow ch ece cm invAt))))
     (hchal_le : ch.count.val ≤ row.settings.challenge_limit.val)
-    (hnow' : eff.val ≤ s'.clock.val)
+    (hnow' : eff.val = s'.clock.val)
     (hle : row.now.val ≤ eff.val)
     (hdef' : (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hcold' : ColdMaskSound (owing { row with now := eff } ak ow ch ece cm invAt))
@@ -176,6 +176,7 @@ theorem synRecv_nonProcess_step_plus
   obtain ⟨hRel', hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
     TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_cursor (nx := row.send.next) (hs'_ck := hs'_ck) (hs'_am := hs'_am)
       (hs'_dev := hs'_dev) (hdrop_ack := fun drop _ sent flag => hnoFlag drop sent flag) (persisted := .of_eq rfl)
+      (wakes := (·.of_frame))
       (started := fun _ _ acked => absurd (congrArg UScalar.val syn).symm acked.ne)
       hrel hR hRows hNB hDue hslot hft (by rw [hsr]; nofun) (.inl hph_ne) hcs_nm hmatch0 hact
       (.inl ⟨rfl, fun answered => ⟨ordinary answered, hreply_ack answered⟩⟩) hnc hq hxt hb hfits

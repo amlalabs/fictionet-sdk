@@ -2,6 +2,7 @@ import TcpLayer.Effect.Output.ResumeWait
 import TcpLayer.Effect.Output.StartWait
 import TcpLayer.Effect.Output.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Late.Window.Open
 import TcpLayer.Lemmas.Timers.Progress.PlanNothingExcludesQueuedFin
 import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Timers.Tick.Slot
@@ -84,9 +85,8 @@ private theorem slotInv_waitedFrom {since : U64}
     rto_floor := fun inc active => h.rto_floor inc (back inc active)
     persist_floor := fun _ _ _ => ⟨since.val, past four settled.symm,
       persistFrom_later (Nat.le_trans (by decide) wf.rto_min)⟩
-    persist_at_una := fun _ _ _ => .inl (UScalar.eq_of_val_eq (by
-      have same : row.send.max.val = row.send.una.val := congrArg UScalar.val settled
-      exact Nat.le_antisymm (wf.next_le_max.trans same.le) wf.una_le_next))
+    persist_at_una := fun _ _ _ =>
+      .inl ⟨settled, (TcpLayerTopTimersWaits.waitsWith_iff (TcpEffect.unsent_val row)).mp waits⟩
     time_wait_exact := fun inc active => h.time_wait_exact inc (back inc active)
     timers_wake_eq := TcpEffect.wakeOf_val _
     owed_conn_replies := fun _ _ _ => .inl (.inl owes)
@@ -95,7 +95,10 @@ private theorem slotInv_waitedFrom {since : U64}
     unacked_rto_armed := fun inc t0 active => h.unacked_rto_armed inc t0 (back inc active)
     unacked_retransmit_armed := fun inc active => h.unacked_retransmit_armed inc (back inc active)
     zwp_armed := fun _ _ _ _ _ => ⟨fun _ => .inl (.inl owes), fun _ => .inl (.inl owes)⟩
-    window_waits := fun inc active => (h.window_waits inc (back inc active)).of_frame id (persist := Nat.le_of_lt sooner)
+    window_waits := fun inc active => (h.window_waits inc (back inc active)).of_frame id (persist := .inr
+      ⟨Nat.le_of_lt sooner, fun live rested => .inl ((TcpEffect.persistFrom_open
+        (rested.window (back inc active).2.2 four wf live) since).trans
+          ((Nat.add_le_add_right (past four settled.symm) _).trans (le_max_right _ _)))⟩)
     fin_queued_progress := fun _ _ _ => .inl (.inl owes)
     fin_queued_ready := fun _ _ _ _ _ _ => .inl (.inl owes)
     text_kept := fun _ _ => .of_ready (.inl owes)

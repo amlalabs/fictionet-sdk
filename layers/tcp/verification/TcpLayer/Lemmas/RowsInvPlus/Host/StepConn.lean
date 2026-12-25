@@ -391,8 +391,8 @@ theorem step_status_or_setting_conn_plus
         · exact hNB.persist_floor j rj c0 ha0 hne
       persist_at_una := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
-        · have hw := (hNB.persist_at_una i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).clock_mono (after := s'.clock) (by rw [hf_clk]; exact hclk_le)
-          simpa [PersistWake, hpres.timer_persist, hpres.send, hpres.agreed] using hw
+        · exact ((hNB.persist_at_una i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).clock_mono (after := s'.clock)
+            (by rw [hf_clk]; exact hclk_le)).of_frame hpres.timer_persist hpres.send (by rw [hpres.send_buffer])
         · exact (hNB.persist_at_una j rj c0 ha0).clock_mono (after := s'.clock) (by rw [hf_clk]; exact hclk_le)
       time_wait_exact := fun j rj c0 ha htw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩

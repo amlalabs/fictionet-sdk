@@ -27,6 +27,7 @@ structure Untaken (row next : conn.Conn Bf Rn) (nx : U64) : Prop where
   retransmit : next.timers.retransmit = row.timers.retransmit
   persist : next.timers.persist.val ≤ row.timers.persist.val
   rtt : next.rtt = row.rtt
+  wakes : ∀ {clock : U64}, PersistWake clock row → PersistWake clock next
   hold : next.ecn.timer_hold = row.ecn.timer_hold
   owes : row.owes = true → next.owes = true
 
@@ -43,7 +44,8 @@ theorem Untaken.step {nx : U64} (kept : Untaken row next nx) : TimerStep next { 
       una := (congrArg UScalar.val una).ge
       handoff := (congrArg (·.first_handoff) kept.retrans).symm.trans
       timer := fun _ => .inr ⟨kept.retransmit, congrArg (core.num.U64.saturating_add next.now) rto⟩
-      since := .inl (congrArg (·.una_since) kept.retrans) }
+      since := .inl (congrArg (·.una_since) kept.retrans)
+      settled := TcpEffect.settled_iff.mpr ∘ kept.wakes ∘ TcpEffect.settled_iff.mp }
   have back (nxt : row.send.next = row.send.una → next.send.next = next.send.una)
       (old : (TcpEffect.timerView { row with now := next.now }).Rewound) : (TcpEffect.timerView next).Rewound := by
     refine ⟨nxt old.1, ?_, ?_, ?_⟩ <;> dsimp only [TcpEffect.timerView]
@@ -77,12 +79,13 @@ theorem WindowWaits.of_untaken {nx : U64} (kept : WindowWaits row inc.agreed (en
     (matched' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' nm' next inc')
     (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
     (wf : RowSlotWfWith laws config P row) (wf' : ConnectedRowWfWith laws P' next) (started : Started next)
+    (wake : PersistWake next.now next)
     (cold : next.cold_mask.val &&& conn.COLD_DEFERRED.val = row.cold_mask.val &&& conn.COLD_DEFERRED.val)
     (opening : row.state = .SynSent ∨ row.state = .SynReceived → row.send.una = row.send.iss)
     (stamps : row.send_cold.ts_bytes_at.val ≤ row.now.val) (later : row.now.val ≤ next.now.val)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [.received x m])
     (time : next.now.val ≤ x.t) : WindowWaits next inc'.agreed (entries inc'.log) :=
-  kept.of_arrival matched matched' four (same.state ▸ four) (wf.connected four) wf' same.step started cold opening
+  kept.of_arrival matched matched' four (same.state ▸ four) (wf.connected four) wf' same.step started wake cold opening
     wf.deferred_first stamps later (fun over => absurd (same.state.symm.trans over) live) log (by simp) time (by simp)
     fun _ => agreed ▸ TcpLayerTopAgreedSameBase.same_refl _ _
 

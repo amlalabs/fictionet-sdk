@@ -1,5 +1,6 @@
 import TcpLayer.Effect.Output.ArmPersist
 import TcpLayer.Effect.Output.Hold
+import TcpLayer.Effect.Output.PersistMs
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Inv.TopInv.HoldLater
@@ -59,6 +60,45 @@ theorem persistLeft_of_arm {row armed : conn.Conn B E} {now : U64}
     · exact .inl (of_decide_eq_true far ▸ TcpLayerTopInv.le_far _)
     · exact .inr ⟨over due late, fun held => by rw [held, late] at free; cases free⟩
   | kept => exact .inl le_rfl
+
+/-- Where something waits, `arm_persist` leaves a timer that runs: from now, to the end of the hold of an ECN-Echo, or
+as it was. -/
+private theorem runs_of_arm {row armed : conn.Conn B E} {now : U64}
+    (run : output.Conn.arm_persist iR iM eR eM row now = ok armed)
+    (idle : row.incarnation.send.max = row.incarnation.send.una) (waits : TcpLayerTopTimersWaits.Waits row) :
+    armed.incarnation.timers.persist.val ≤ now.val + (TcpEffect.persistMsOf row (TcpEffect.rtoMs row)).val ∨
+      (row.incarnation.ecn.timer_hold = true ∧
+        armed.incarnation.timers.persist.val ≤ row.incarnation.timers.retransmit.val) ∨
+      (row.incarnation.timers.persist ≠ seq.FAR ∧
+        armed.incarnation.timers.persist.val ≤ row.incarnation.timers.persist.val) := by
+  cases (TcpEffect.arm_persist_effect iR iM eR eM row now armed).mp run with
+  | outstanding unacked => exact absurd idle unacked
+  | cleared_empty _ read none_ =>
+    obtain ⟨_, answers, value⟩ := TcpLayerTopTimersPlan.unsent_total iR iM eR eM row
+    obtain rfl := Library.ok_inj (answers.symm.trans read)
+    exact absurd waits ((TcpLayerTopTimersWaits.waitsWith_false_iff value).mp none_)
+  | ecn_hold _ _ _ _ held => exact .inr (.inl ⟨held, le_rfl⟩)
+  | armed _ _ _ _ _ _ delay =>
+    obtain ⟨rto⟩ := (TcpEffect.persist_ms_effect iR iM eR eM row _).mp delay
+    obtain rfl := Library.ok_inj ((TcpEffect.rto_ms_eq iR iM eR eM row).symm.trans rto)
+    exact .inl ((Library.u64_saturating_add_val _ _).trans_le (Nat.min_le_right _ _))
+  | kept _ _ _ _ _ stays => exact .inr (.inr ⟨of_decide_eq_false (Bool.or_eq_false_iff.mp stays).1, le_rfl⟩)
+
+/-- `runs_of_arm`, of `hold`. -/
+theorem runs_of_hold {row after : conn.Conn B E} {now : U64}
+    (run : output.Conn.hold iR iM eR eM row now = ok after)
+    (idle : row.incarnation.send.max = row.incarnation.send.una) (waits : TcpLayerTopTimersWaits.Waits row) :
+    after.incarnation.timers.persist.val ≤ now.val + (TcpEffect.persistMsOf row (TcpEffect.rtoMs row)).val ∨
+      (row.incarnation.ecn.timer_hold = true ∧
+        after.incarnation.timers.persist.val ≤ row.incarnation.timers.retransmit.val) ∨
+      (row.incarnation.timers.persist ≠ seq.FAR ∧
+        after.incarnation.timers.persist.val ≤ row.incarnation.timers.persist.val) := by
+  cases (TcpEffect.hold_effect iR iM eR eM row now after).mp run with
+  | @mk self1 room _ armed _ settled =>
+    have sooner := holdTimers_le self1 room now
+    rw [TcpEffect.settle_eq] at settled
+    obtain rfl := Library.ok_inj settled
+    exact (runs_of_arm armed idle waits).imp sooner.trans (.imp (.imp_right sooner.trans) (.imp_right sooner.trans))
 
 theorem persistLeft_of_hold {row after : conn.Conn B E} {now : U64}
     (run : output.Conn.hold iR iM eR eM row now = ok after)

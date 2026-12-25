@@ -524,10 +524,10 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         env.una_le_max
     · exact close_shift hR hlast hmatch0 hst hreads.shift_off
   have hxseg : x.seg = arv.segment := by show x.arrival.segment = _; rw [hxa]
-  obtain ⟨t_rto, t_persist, t_pw, t_tw, t_two, t_ut, t_idle, t_ide, t_wake, t_ftw, t_kam, t_utm,
+  obtain ⟨t_rto, t_persist, t_tw, t_two, t_ut, t_idle, t_ide, t_wake, t_ftw, t_kam, t_utm,
     t_iff, t_rlo, t_rhi, t_kaf, t_us, t_os, t_lh, t_ps⟩ :=
     TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses hRows hNB hslot hcs_nm hmatch0 env
-      hst hrfin hseg hrst hsyn hack hverd hgo hrun holdClock hclk
+      hst hrfin hseg hrst hsyn hack hverd hgo hrun holdClock
   -- no keep-alive owed: `heard` clears it with the idle state on, and it is off with it off
   have hkao0 : c'.keep_alive_owed = .No := by
     obtain ⟨-, -, -, a_now, -, -, a_os, -, a_send, -, a_idle, a_kam, a_utm, -, a_on, -⟩ :=
@@ -679,7 +679,6 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           (g_un.trans g_nm)⟩
       rto_floor := t_rto
       persist_floor := t_persist
-      persist_at_una := t_pw
       time_wait_exact := fun htw => ?_
       time_wait_only := t_two
       user_timeout_valid := t_ut

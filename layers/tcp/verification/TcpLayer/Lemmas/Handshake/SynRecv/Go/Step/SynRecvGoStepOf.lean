@@ -524,12 +524,12 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     old_cfg.2 (hrec.rto_est_sync hft) hkeep (readsC.awaited_quiet hsr).1
     (readsC.ecn_off_quiet hft)
   simp only [← TcpLayerTopHandshakeSynRecvGoOpen.burstEs_cv] at fields
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, t_rlo', t_rhi', -⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (c := ({ row with now := eff } : conn.Conn Bf Rn)) (clk := s.clock)
-      (clk' := s2.clock) hsr timedSlot old_hold_floor old_persist_floor (hNB.persist_at_una at_ row inc hactive)
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, t_rlo', t_rhi', -⟩ :=
+    TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (c := ({ row with now := eff } : conn.Conn Bf Rn))
+      hsr timedSlot old_hold_floor old_persist_floor
       old_tw_only ⟨d_min, d_ka, d_off⟩ (hNB.timers_wake_eq at_ row hslot) s_kam s_utm s_iff t_kaf
       t_os t_lh t_ps hlo env.recv_win hruns hroomR hnotB hseg hflags.1 past hflags.2
-      (fun _ => env.fin) hgv hrfin hnoKept F.text_fit hgoA hgen old_cfg.2 hclk2
+      (fun _ => env.fin) hgv hrfin hnoKept F.text_fit hgoA hgen old_cfg.2
   have hecn := TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_ecn_hold_clock (c := ({ row with now := eff } : conn.Conn Bf Rn))
     (clk := s.clock) (clk' := s2.clock) hsr timedSlot env.fin hlo env.recv_win hruns hroomR hnotB
     hseg hflags.1 past hflags.2 hgv hrfin hnoKept F.text_fit hgoA hgen
@@ -559,7 +559,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     env env.phase env.una_iss env.fin hshift
     (hRows.send_max_le_buf at_ row hslot hft) readsC.goReads
     ((hRows.rows at_ row hslot).frame [] (by row_same <;> rfl) (by row_rest))
-    old_cfg old_hold_floor old_persist_floor (hNB.persist_at_una at_ row inc hactive) old_tw_only
+    old_cfg old_hold_floor old_persist_floor old_tw_only
     ⟨d_min, d_ka, d_off⟩ (hNB.timers_wake_eq at_ row hslot) s_kam s_utm s_iff t_kaf t_os t_lh
     t_ps (hDue.owed_conn_replies at_ row inc hactive) old_armed
     hlo env.recv_win hruns hroomR hnotB hseg hflags.1 past hflags.2 hgv hrfin hnoKept F.text_fit
@@ -567,7 +567,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     (TcpLayerTopDataGeneralGoAdvReact.burstEs_reactEntry x.t optRtt optUrg optCong emitCwndRed
       (fun _ he => nomatch he))
     (TcpLayerTopHandshakeSynRecvGoMatch.burstEs_one_cong _ _ _ _ _)
-    hwire hclk2 hnpo fields hecn
+    hwire hnpo fields hecn
     (by show eff.val < seq.FAR.val; rw [F.eff_eq]; exact hRel.clock_inv.call_max_lt_far now)
   -- `ProcOut` on the row after its clock step, which is the row's.
   have hout := procOut_of_adv (cookieKey := cookieKey) (deviceMtu := deviceMtu) (hsettle := by

@@ -316,6 +316,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
         rw [hreports'])
       (fun n hn => by cases hn)
       (by rw [List.append_nil]; exact hok)
+      (fun finite => absurd (by rw [rowEq]; exact run.seatedFacts.timerPersist) finite)
       (by
         rw [TcpLayerCookieHost.openInc_entries, List.append_nil]
         exact TcpLayerLetGo.answered_of_start hclean.1 (by simp))

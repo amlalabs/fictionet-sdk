@@ -79,8 +79,8 @@ entries (`ReactEntry`: RTT samples, reports, congestion steps,
   the reports, the generation, the receive buffer, and `fin_queued_progress`,
   `fin_queued_ready`, `unsent_progress` from the final `owes`;
   `cold_mask_sound` (`go_slice_cold_mask_sound`);
-* the timers: `persist_floor`, `persist_at_una`, `time_wait_only`
-  (`go_slice_persist_wake`), `rtt_min_floor` and the RTO range
+* the timers: `persist_floor`, `time_wait_only`
+  (`go_slice_persist`), `rtt_min_floor` and the RTO range
   (`go_slice_rto_range`), `unacked_rto_armed` and the retransmission half of
   `zwp_armed` (`go_slice_advancing_unacked_rto_armed`), and through the
   receive tail (`TcpLayerTopDataGeneralGoAdvTail.go_tail_keep`):

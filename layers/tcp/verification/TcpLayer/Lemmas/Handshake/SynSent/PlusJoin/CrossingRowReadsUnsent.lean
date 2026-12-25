@@ -398,7 +398,6 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       rw [hA_tp] at hne ⊢
       obtain ⟨t, h1, h2⟩ := hNB.persist_floor at_ row inc hact hne
       exact ⟨t, by omega, h2⟩
-    persist_at_una := fun _ => Or.inl (by rw [hA_next, hA_una, huna0])
     time_wait_exact := fun hh => by rw [hA_st] at hh; cases hh
     time_wait_only := fun _ => by
       obtain ⟨t1, t2⟩ := hNB.time_wait_only at_ row hslot (by simp [ClosingTimerInactive, hst])
