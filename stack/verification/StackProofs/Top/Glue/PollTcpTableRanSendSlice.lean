@@ -214,10 +214,11 @@ theorem public_tcp_send_slice_calls
   | Ok at_ =>
     dsimp only at run
     obtain ⟨ts1, dropped, run⟩ := Library.bind_ok_inv run
-    have first : ts1.host = ts.host := by
+    obtain ⟨first, still⟩ : ts1.host = ts.host ∧ ts1.now = ts.now := by
       split at dropped
-      · exact tcp_drop_room_host dropped
-      · cases Library.ok_inj dropped; rfl
+      · exact ⟨tcp_drop_room_host dropped,
+          (StackEffect.Kept.drop_room_leaves (StackEffect.Kept.TableKept.refl _) _ dropped).clock⟩
+      · cases Library.ok_inj dropped; exact ⟨rfl, rfl⟩
     obtain ⟨⟨said, t⟩, wrote, run⟩ := Library.bind_ok_inv run
     simp only [Std.uncurry_apply_pair] at run
     have last : ts'.host = t := by
@@ -230,11 +231,11 @@ theorem public_tcp_send_slice_calls
           obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
           simpa using tcp_mark_input_host mark
         · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; rfl
-    rw [first] at wrote
+    rw [first, still] at wrote
     suffices named : ∃ calls, tcpWriteCalls tcp.fictionet_layer_tcpmemoryMemoryInst ts.host ts.now at_ data = ok calls ∧
         TcpTableRanCalls tcp laws mtu opens ts calls ts' by
       obtain ⟨calls, is, ran⟩ := named
-      exact ⟨calls, by simp only [tcpSendSliceCalls, held, Std.bind_ok, dropped, first, is], ran⟩
+      exact ⟨calls, by simp only [tcpSendSliceCalls, held, Std.bind_ok, dropped, first, still, is], ran⟩
     cases tcp_write_send_at_outcome laws.rows (bufLaw laws) exact_ (fun row there => (ready at_ row there).1) wrote with
     | kept rows _ same none_ =>
       obtain ⟨found, _, there, _⟩ := laws.rows.1 ts.host.rows at_
