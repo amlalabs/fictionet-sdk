@@ -46,9 +46,8 @@ theorem RoutedV4Ready.no_redirect (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q
   rcases ready.noStale with empty | fresh
   · rcases ready.inv.paths.entries4 _ old rfl with ⟨_, _, _, _, held, _⟩ | ⟨_, gateway⟩
     · cases before.symm.trans held
-    · have other := ((arrive_redirect4 StackDriven.ipMem_laws run).resolve_left fun kept => by
-        cases (learned.symm.trans kept).trans before).2 before
-        (routes4_len_eq_zero_of_liveRoutes4_nil (ready.inv.routes4Take.trans empty)) _ learned
+    · have other := arrive_redirect4_gateway StackDriven.ipMem_laws run before
+        (routes4_len_eq_zero_of_liveRoutes4_nil (ready.inv.routes4Take.trans empty)) learned
       rw [ready.inv.cfgEq] at other
       exact other (UScalar.eq_of_val_eq (natBytes4_inj _ _ rg.hBounds c.gateway4.hBounds gateway))
   · obtain ⟨_, _, _, _, held, _⟩ := fresh _ old rfl

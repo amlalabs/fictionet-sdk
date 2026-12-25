@@ -78,7 +78,7 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
     kept := kept_native_routed_append runsInit atSt.kept rfl rfl .nil .nil
     control := atSt.control.step step
     left := atSt.left.append (by simp)
-    noRedirect := atSt.noRedirect_after (by rw [host]; exact id)
+    noRedirect := atSt.noRedirect_after (by rw [host, redirOf_past]; exact fun none_ => none_ ▸ rfl)
     errors := atSt.errors_after (by rw [host])
     now_eq := by
       rw [host, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]

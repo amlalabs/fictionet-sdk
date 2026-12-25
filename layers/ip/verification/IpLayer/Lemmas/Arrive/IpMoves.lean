@@ -39,7 +39,7 @@ structure IpMoves (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U
 
 theorem HostMoves.imp {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {brings : Prop}
     (moves : HostMoves now h h' learns) (gives : learns → brings) : HostMoves now h h' brings :=
-  { moves with redirect := moves.redirect.imp_right gives }
+  { moves with redirect := moves.redirect.imp_right (.imp_left gives) }
 
 namespace IpMoves
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
