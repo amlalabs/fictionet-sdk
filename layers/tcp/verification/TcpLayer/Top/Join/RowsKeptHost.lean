@@ -1,4 +1,5 @@
 import TcpLayer.Top.Join.RowsKept
+import TcpLayer.Effect.Tcp.ClearDeferred
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Inv.TopInv.TcpTopRel
@@ -42,6 +43,23 @@ theorem RowsRel.of_clear_deferred {R : conn.Conn Bf Rn → conn.Conn Bf Rn → P
   · obtain ⟨prior, slot, rfl⟩ := (slots i row).mp present
     exact ⟨prior, slot, walked _ prior⟩
   · exact ⟨_, (slots i _).mpr ⟨old, present, rfl⟩, walked _ old⟩
+
+/-- `unblocked` clears the deferrals, or leaves the host as it is. -/
+theorem RowsRel.of_unblocked {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop} (laws : TcpStorageLaws mem)
+    (refl : ∀ row, R row row) (walked : ∀ marked row, R row (TcpLayerTopTimersDeferred.walkRow marked row))
+    (run : (tcpTakes mem).LayerInst.unblocked before = ok after) : RowsRel mem (fun _ => R) before after := by
+  rw [TcpLayerTopTimersDeferred.unblocked_spec] at run
+  split at run
+  · have cleared := run
+    rw [TcpEffect.Tcp.clear_deferred_eq] at run
+    simp only [lift, bind_ok] at run
+    split at run
+    · obtain ⟨_, counted, _⟩ := Library.bind_ok_inv run
+      exact .of_clear_deferred laws walked counted cleared
+    · obtain rfl := Library.ok_inj run
+      exact .of_rows (fun _ => refl) rfl
+  · obtain rfl := Library.ok_inj run
+    exact .of_rows (fun _ => refl) rfl
 
 /-- The walk changes scheduling fields only. -/
 theorem SameHolder.of_walk (marked : Bool) (row : conn.Conn Bf Rn) :

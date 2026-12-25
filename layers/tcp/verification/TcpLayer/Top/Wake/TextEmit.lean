@@ -73,7 +73,7 @@ theorem TextSince.of_unsent (from_ : TextSince mem s nm since)
   obtain ⟨_, _, _, again, chose⟩ := tcp_prepare_keeps now base
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans prep)
   by_cases off : TcpEffect.PutsOff _ why
-  · exact from_.of_put_off chose.toRel ((TcpEffect.Tcp.layer_unsent_puts_off off).symm.trans run)
+  · exact from_.of_put_off laws chose.toRel.clock_inv.row_now_le ((TcpEffect.Tcp.layer_unsent_puts_off off).symm.trans run)
   refine from_.of_rows rel' waited fun i old row slot slot' _ _ rest waits => ?_
   obtain ⟨_, there, refused⟩ := (RowsRel.of_unsent_sent off base.toRel prep chose.toRel run).forth i old slot
   obtain rfl := SlotSome.unique slot' there
