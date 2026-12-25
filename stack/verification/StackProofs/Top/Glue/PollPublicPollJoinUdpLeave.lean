@@ -118,10 +118,12 @@ structure UdpLedgerLeft (accepted next : List PublicUdpOrdinalEntry) (id : Nat) 
   length : next.length = accepted.length
   left : next[id]? = some { entry with queued := none }
   others : ∀ (j : Nat) old, j ≠ id → accepted[j]? = some old → ∃ new, next[j]? = some new ∧ old.Stays new
+  bootstraps : UdpBootstrapsKept accepted next
 
 theorem UdpLedgerLeft.map {accepted next : List PublicUdpOrdinalEntry} {id : Nat} {entry : PublicUdpOrdinalEntry}
     (gone : UdpLedgerLeft accepted next id entry) (g : PublicSourceEntry → PublicSourceEntry)
-    (keeps : ∀ e, (g e).occ = e.occ) :
+    (keeps : ∀ e, (g e).occ = e.occ)
+    (keepsBoot : KeepsBootstraps g) :
     UdpLedgerLeft accepted (next.map (PublicUdpOrdinalEntry.mapSource g)) id entry where
   at_ := gone.at_
   queued := gone.queued
@@ -130,6 +132,7 @@ theorem UdpLedgerLeft.map {accepted next : List PublicUdpOrdinalEntry} {id : Nat
   others j old ne read := by
     obtain ⟨new, here, stays⟩ := gone.others j old ne read
     exact ⟨_, by rw [List.getElem?_map, here]; rfl, stays.trans (new.mapSource_stays keeps)⟩
+  bootstraps := gone.bootstraps.trans (.mapSource next keepsBoot)
 
 /-- The report of the number that left is owed in its entry, or in the slot, or handed up. -/
 theorem UdpLedgerLeft.move {accepted next : List PublicUdpOrdinalEntry} {id : Nat} {entry entry' :
@@ -170,7 +173,8 @@ theorem PublicUdpOrdinalAlignment.source_leaves {ledger : List PublicUdpOrdinalE
   obtain ⟨id, entry, at_, tracked, unique⟩ := aligned.queued_source_id ordered queued
   obtain ⟨next, length, get⟩ := aligned.source_head_left e.slot sources owed sends
   have place := PublicUdpOrdinalEntry.queued_source tracked
-  refine ⟨id, entry, _, place, ⟨at_, by rw [place]; simp, length, ?_, fun j old ne read => ?_⟩, next⟩
+  refine ⟨id, entry, _, place, ⟨at_, by rw [place]; simp, length, ?_, fun j old ne read => ?_,
+    UdpBootstrapsKept.sourceHeadLeft ledger e.slot⟩, next⟩
   · rw [get, at_, Option.map_some, PublicUdpOrdinalEntry.source_head_cleared tracked head]
   · exact ⟨_, by rw [get, read]; rfl, old.headLeft_stays fun e' is at0 =>
       ne (unique j old e' read is at0.1 (at0.2.trans head.symm)).symm⟩
@@ -188,7 +192,8 @@ theorem PublicUdpOrdinalAlignment.packet_leaves {ledger : List PublicUdpOrdinalE
   obtain ⟨id, entry, next, at_, tracked, _, after', left, length, get⟩ :=
     aligned.ordinary_head_left split first sources owed sends
   obtain ⟨pos, place⟩ := PublicUdpOrdinalEntry.queued_packet tracked
-  refine ⟨id, entry, next, pos, place, ⟨at_, by rw [place]; simp, length, left, fun j old ne read => ?_⟩, after'⟩
+  refine ⟨id, entry, next, pos, place, ⟨at_, by rw [place]; simp, length, left, fun j old ne read => ?_,
+    UdpBootstrapsKept.of_head_left length left get⟩, after'⟩
   refine ⟨_, by rw [get j ne, read]; rfl, old.headLeft_stays fun e is at0 => ?_⟩
   have queued : e ∈ history.entries := by
     rw [← aligned.sources]
@@ -203,7 +208,8 @@ theorem PublicUdpOrdinalAlignment.report_up {ledger : List PublicUdpOrdinalEntry
     (owed : history.refusal = some (occ, why)) (entries : after.entries = history.entries)
     (free : after.refusal = none) (sends : after.log.sends = history.log.sends) :
     ∃ id entry next, ledger[id]? = some entry ∧ entry.reportOwed = some (occ, why) ∧
-      PublicUdpOrdinalAlignment next after ordinary ∧ UdpLedger next (ended ++ [(id, .reported why)]) none := by
+      PublicUdpOrdinalAlignment next after ordinary ∧ UdpLedger next (ended ++ [(id, .reported why)]) none ∧
+      UdpBootstrapsKept ledger next := by
   obtain ⟨id, entry, at_, is, unique⟩ := aligned.owed_id owed
   have notQueued : entry.queued = none := by
     rcases places.stays id entry at_ with ⟨_, no⟩ | ⟨none_, _⟩ | ⟨none_, _⟩
@@ -215,7 +221,7 @@ theorem PublicUdpOrdinalAlignment.report_up {ledger : List PublicUdpOrdinalEntry
   refine ⟨id, entry, ledger.map clear, at_, is, ⟨?_, ?_, ?_, ?_⟩,
     (places.move at_ (places.fresh at_ (.inr (by rw [is]; simp))) (.ended owing (.inl slot) (.reported why)
         trivial)).related
-      (by rw [List.length_map, List.length_set]) fun j old read => ?_⟩
+      (by rw [List.length_map, List.length_set]) fun j old read => ?_, .clearReportOwed ledger⟩
   · rw [entries, ← aligned.sources, List.filterMap_map]; rfl
   · rw [← aligned.ordinary, List.filterMap_map]; rfl
   · rw [free, List.filterMap_map]

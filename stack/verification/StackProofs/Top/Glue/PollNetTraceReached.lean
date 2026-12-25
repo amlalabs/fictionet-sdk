@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollAppliedHeld
 import StackProofs.Top.Glue.PollTcpHostRan
 import StackProofs.Top.Glue.PollNetTraceLeftOnly
 import StackProofs.Top.Glue.PollNetTraceTcpLeftOnly
+import StackProofs.Top.Glue.PollUdpSizesWritten
 import StackProofs.Top.Glue.PollNetTraceModel
 import StackProofs.Top.Glue.PollNetTraceCrossing
 import StackProofs.Top.Glue.PollNetTraceUdpEndsKept
@@ -53,6 +54,8 @@ structure PublicLowerReached (p : PublicProfile) (s : p.Iface) (m : PublicModel 
   sources : StackUdpAddressValidity s.stack
   /-- The stack's own copy of `any_ip`. The one in the UDP layer is renewed by a sync. -/
   anyIpCopied : (addressListsOf s.stack.addresses).any_ip = s.stack.ip.host.config.any_ip
+  /-- The stack's own copy of the payload sizes. The one in the UDP layer is renewed by a sync. -/
+  sizesCopied : PayloadsAt m.base.mtu.val s.stack.sizes
   medium : s.stack.link.medium = m.base.medium
   /-- The interface's generation is never one a fresh socket set has. -/
   marked : StackConfigGenMarked s.stack.config_gen
@@ -104,14 +107,29 @@ structure PublicCrossed (p : PublicProfile) (m : PublicModel p) : Prop where
     LinkedRecords (unlesson ipLessonCall ipLessonAnswer m.ipEvents) H ∧
     Merge (Bl := PollIpUp) ipUpRouted fictionet_layer_tcp.PROTOCOL fictionet_layer_udp.PROTOCOL H m.tcpEvents crossed
 
+/-- The transports hold what the interface's MTU gives: TCP the device MTU, and UDP the payload sizes. The first sync
+gives both, and nothing takes them away. -/
+def PublicSynced (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop :=
+  state.sockets.tcp.host.device_mtu = m.base.mtu ∧ PayloadsAt m.base.mtu.val (udpSizes state.sockets.udp.udp)
+
+theorem PublicSynced.withTcp {state : p.State} {m : PublicModel p} (synced : PublicSynced p state m) {next : p.TcpTable}
+    (kept : next.host.device_mtu = state.sockets.tcp.host.device_mtu) : PublicSynced p (state.withTcp next) m :=
+  ⟨kept.trans synced.1, synced.2⟩
+
+theorem PublicSynced.withUdp {state : p.State} {m : PublicModel p} (synced : PublicSynced p state m) {next : p.UdpTable}
+    (kept : udpSizes next.udp = udpSizes state.sockets.udp.udp) : PublicSynced p (state.withUdp next) m := by
+  refine ⟨synced.1, ?_⟩
+  change PayloadsAt _ (udpSizes next.udp)
+  rw [kept]; exact synced.2
+
 structure PublicReached (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop where
   lower : PublicLowerReached p state.ifaceState m
   tcp : PublicTcpReached p state.sockets.tcp m
   udp : PublicUdpReached p state.sockets m
   crossed : PublicCrossed p m
-  /-- TCP has the interface's device MTU, or the sockets have never synced with the
+  /-- The transports hold what the interface's MTU gives, or the sockets have never synced with the
   interface. Then the next poll syncs them first. -/
-  synced : state.sockets.tcp.host.device_mtu = m.base.mtu ∨ state.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64
+  synced : PublicSynced p state m ∨ state.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64
   /-- Every frame Link was given and left alone is a control frame left while Link's rules were not finished. -/
   linkLeft : LinkLeftOnly m.base.link.r₁ m.linkLog m.linkEvents
 
@@ -121,7 +139,7 @@ theorem PublicReached.of_same_link {before after : p.State} {m next : PublicMode
     (events : next.linkEvents = m.linkEvents)
     (lower : PublicLowerReached p after.ifaceState next) (tcp : PublicTcpReached p after.sockets.tcp next)
     (udp : PublicUdpReached p after.sockets next) (crossed : PublicCrossed p next)
-    (synced : after.sockets.tcp.host.device_mtu = next.base.mtu ∨
+    (synced : PublicSynced p after next ∨
       after.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64) :
     PublicReached p after next where
   lower := lower
@@ -139,7 +157,7 @@ theorem PublicReached.of_link_log_append {before after : p.State} {m next : Publ
     (events : next.linkEvents = m.linkEvents)
     (lower : PublicLowerReached p after.ifaceState next) (tcp : PublicTcpReached p after.sockets.tcp next)
     (udp : PublicUdpReached p after.sockets next) (crossed : PublicCrossed p next)
-    (synced : after.sockets.tcp.host.device_mtu = next.base.mtu ∨
+    (synced : PublicSynced p after next ∨
       after.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64) :
     PublicReached p after next where
   lower := lower
@@ -158,7 +176,7 @@ theorem PublicReached.of_link_quiet {before after : p.State} {m next : PublicMod
     (taken : ∀ b, .offered b ∉ added)
     (lower : PublicLowerReached p after.ifaceState next) (tcp : PublicTcpReached p after.sockets.tcp next)
     (udp : PublicUdpReached p after.sockets next) (crossed : PublicCrossed p next)
-    (synced : after.sockets.tcp.host.device_mtu = next.base.mtu ∨
+    (synced : PublicSynced p after next ∨
       after.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64) :
     PublicReached p after next where
   lower := lower

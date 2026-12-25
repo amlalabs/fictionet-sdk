@@ -31,8 +31,9 @@ structure PollPremises (p : PublicProfile) : Prop where
   routes : RoutesReturn p
   fitting : FittingArrivalReturns
 
-private theorem live_after {s next : p.State} {m : PublicModel p} {d} {e : PublicModel p → Prop} (base : m.base = b)
-    (ran : PublicPollRan p s next m d fun after => PublicSynced p next after ∧ e after) : PollLive b next := by
+private theorem live_after {s next : p.State} {m : PublicModel p} {d} {e : PublicModel p → Prop} {told : Prop}
+    (base : m.base = b) (ran : PublicPollRan (told := told) p s next m d fun after => PublicSynced p next after ∧
+      e after) : PollLive b next := by
   obtain ⟨after, _, follows, _, _, _, _, _, _, _, _, there, synced, _⟩ := ran
   exact ⟨after, follows.base.trans base, there, synced⟩
 

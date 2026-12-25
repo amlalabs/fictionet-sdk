@@ -106,7 +106,7 @@ theorem AdmittedNativePollReady.of_lower_step
     (step : iface.egress.InterfaceOf.lower_step driver s.stack now dev = ok (answer, stack, dev')) :
     AdmittedNativePollReady udp { s with stack } ss := by
   obtain ⟨lower, clock⟩ := lower_step_keeps_ready step ready.lowerReady
-  obtain ⟨sources, addresses⟩ := lower_step_keeps_udp_source_fields step
+  obtain ⟨sources, addresses, _⟩ := lower_step_keeps_udp_source_fields step
   exact ⟨ready.socketsReady, lower, clock ▸ ready.lastNowLeMax,
     ready.udpSources.of_cache_eq sources addresses⟩
 

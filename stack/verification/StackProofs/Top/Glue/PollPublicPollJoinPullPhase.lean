@@ -17,14 +17,15 @@ namespace StackGlue.Poll
 
 /-- `spec` is what IP has to meet. -/
 theorem public_pull_phase_law {p : PublicProfile} (spec : PublicIpSpec p) : PublicPullPhaseLaw p := by
-  intro before quiet next set run m at_ synced
+  intro before quiet next set run
   obtain ⟨drained, copied, heard, pulled, changed, calls⟩ := pull_phase_calls run
   obtain rfl := calls.returned
   have notices := public_notices_ran spec (before := before) calls.notices
   have reports := public_reports_ran (before := ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩)
     calls.reports
   have copy := public_copy_ran (before := ⟨{ before.ifaceState with stack := drained }, before.dev, pulled⟩) calls.copy
-  refine PublicSyncedStep.then .trans notices (.then .trans reports.sent (.then .trans copy.sent ?_)) m at_ synced
+  refine PublicSyncedStep.then .trans notices (PublicSyncedStep.then .trans reports.sent
+    (PublicSyncedStep.then .trans copy.sent ?_ .inl) .inl) .inl
   cases calls.sync with
   | same | current => exact fun _ at_ synced => .still at_ ⟨synced, rfl, rfl⟩
   | synced _ sync =>

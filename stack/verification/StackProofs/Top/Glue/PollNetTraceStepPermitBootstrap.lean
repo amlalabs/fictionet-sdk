@@ -32,7 +32,7 @@ theorem PublicCall.permitBootstrap_steps {p : PublicProfile} {before : p.State} 
   · -- Refused: the model's host answers so, and nothing is written.
     subst same_
     obtain ⟨host, _, passes, _⟩ := udpPermissionItems_host slot udpNoOctets .Refused
-    obtain ⟨valid, there⟩ := reached.udpRanExact (next := before.sockets.udp) host table rooms ⟨rfl, rfl⟩
+    obtain ⟨valid, there⟩ := reached.udpRanExact (next := before.sockets.udp) host table rooms ⟨rfl, rfl, rfl⟩
       (fun q tagged st => by
         rcases st.permit storage call udpNoOctets with ⟨no, _⟩ | ⟨slot', named', ⟨_, q', _, _, next⟩ | ⟨_, _, no, _⟩⟩
         · cases no
@@ -49,7 +49,12 @@ theorem PublicCall.permitBootstrap_steps {p : PublicProfile} {before : p.State} 
       cases flag : row.bootstrap <;> simp only [udpPermitRewrite, flag]
       · exact ⟨moved.occ e, moved.pos e⟩
       · exact ⟨rfl, rfl⟩
-    obtain ⟨valid, there⟩ := reached.udpRewritten (next := next.udp) host (udpPermitRewrite row) keeps table rooms slots
+    have boots : KeepsBootstraps (udpPermitRewrite row) := by
+      cases flag : row.bootstrap <;> simp only [udpPermitRewrite, flag]
+      · exact .permittedOn _
+      · exact .same
+    obtain ⟨valid, there⟩ := reached.udpRewritten (next := next.udp) host (udpPermitRewrite row) keeps boots table
+      rooms slots
       (fun q tagged st => by
         rcases st.permit storage call udpNoOctets with ⟨no, _⟩ | ⟨slot', named', ⟨_, _, no, _⟩ | ⟨row', q', _, may',
           next⟩⟩

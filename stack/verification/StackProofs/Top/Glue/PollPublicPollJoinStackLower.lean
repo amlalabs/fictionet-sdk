@@ -115,7 +115,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
     have link := returned.lower.link.1
     rw [m.base.linkRel] at link
     exact (configuredLinkRelForMedium_media link).1
-  obtain ⟨sources, addresses⟩ := lower_step_keeps_udp_source_fields run
+  obtain ⟨sources, addresses, sizes⟩ := lower_step_keeps_udp_source_fields run
   have frames := crossed.device_frames.trans (List.map_map ..)
   have linked : ∀ op, DeviceTransmitFrame.fromIp op ∉ ops := fun op here => by
     have length := congrArg List.length (trace.linkFrames.symm.trans frames)
@@ -131,6 +131,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
       sources := at_.lower.sources.of_cache_eq sources addresses
       anyIpCopied := (congrArg (fun lists => (addressListsOf lists).any_ip) addresses).trans
         (at_.lower.anyIpCopied.trans (lower_step_keeps_installed_routes run).anyIp.symm)
+      sizesCopied := by change PayloadsAt _ stack.sizes; rw [sizes]; exact at_.lower.sizesCopied
       medium
       marked := by rw [gen]; exact at_.lower.marked
       maxTime := by rw [clock]; exact at_.lower.maxTime

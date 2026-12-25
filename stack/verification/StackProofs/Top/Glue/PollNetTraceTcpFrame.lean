@@ -90,18 +90,19 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
         (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
-    ∃ steps, (calls = [] → steps = []) ∧
+    ∃ steps, (calls = [] → steps = []) ∧ CallsOnRecord calls steps ∧
       (timed = true →
         Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps)) ∧
       call.Valid p model (model.tcpRan steps calls) (tcpRanSeen steps calls) ∧
       PublicReached p { before.withTcp next with ifaceState := iface } (model.tcpRan steps calls) := by
-  obtain ⟨steps, live, quiet, timed⟩ := ran.stepped_left reached.tcp
+  obtain ⟨steps, live, quiet, onRecord, timed⟩ := ran.stepped_left reached.tcp
   obtain ⟨linkSteps, links, ipSteps, ips, udpSteps, udps, ends, deviceFrames, none_, read, over⟩ :=
     seen_others (p := p) steps calls
-  refine ⟨steps, quiet, fun all => timed all _ (.refl _ _), .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
+  refine ⟨steps, quiet, onRecord, fun all => timed all _ (.refl _ _), .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
     List.prefix_rfl ?_ ?_ ?_ ?_, reached.of_same_link rfl rfl rfl ?_ live ?_ ?_ ?_⟩
   · obtain ⟨tcpSteps, tcps⟩ := seen_tcp (p := p) steps calls
-    constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil]
+    constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil,
+      UdpBootstrapsKept.refl]
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [tcpRanSeen] at here
   · intro _ here; rw [read] at here; cases here
@@ -116,9 +117,7 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
       · rw [linked.2, downs_append, (lifted_app_events calls _ _ _ _ _ _).2, List.append_nil]
     · intro b here; rw [(app_events_below calls).1] at here; cases here
     · exact (app_events_below calls).2
-  · rcases mtu with same | set
-    · exact reached.synced.imp same.trans id
-    · exact .inl set
+  · exact reached.synced.imp_left fun was => ⟨mtu.elim (·.trans was.1) id, was.2⟩
 
 /-- A call on the TCP table whose host calls are `calls`, on a host that reads the
 interface's device MTU. The interface may change where the model does not read it. -/
@@ -133,7 +132,7 @@ theorem PublicCall.Steps.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
     call.Steps model :=
-  let ⟨_, _, _, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran mtu ip
+  let ⟨_, _, _, _, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran mtu ip
   ⟨_, _, valid, after⟩
 
 /-- A call on the TCP table whose host calls are `calls`, on a host that reads the

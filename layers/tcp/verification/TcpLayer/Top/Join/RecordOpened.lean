@@ -1,5 +1,5 @@
 import RfcFormTcpHeldEveryReading
-import RfcFormTcpHost.Facts1
+import RfcFormTcpHost.Facts2
 import TcpLayer.Top.Join.UnopenedTrace
 
 /-! # A record with no OPEN holds nothing and never ends
@@ -22,6 +22,105 @@ theorem entries_append (l m : List (Ev Message)) : entries (l ++ m) = entries l 
   | nil => rfl
   | cons e rest ih => cases e <;> simp [entries, ih]
 
+section Reading
+
+variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {log : List (HostEv Message)}
+  {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm : Nat} {c : Inc Message}
+
+/-- Where the host log has an event of its own of a connection log, and what the record holds just before it. -/
+theorem place_of_own (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies) (inside : nm ∈ names log)
+    (member : c ∈ cs nm) {k : Nat} {e : Ev Message} (own : c.own[k]? = some e) :
+    ∃ i x, log[i]? = some (.conn nm x) ∧ x.ev = e ∧ x ∈ subLog nm log ∧
+      (e.addressed = true → ∃ p, x.pair = some p) ∧
+      current (cs nm) (subLog nm (log.take i)).length = some (c, c.carried ++ c.own.take k) := by
+  obtain ⟨before, after, split⟩ := List.append_of_mem member
+  have record := reads.1 nm inside
+  have small := (List.getElem?_eq_some_iff.mp own).1
+  have at_ : ((subLog nm log).map Tagged.ev)[(before.map fun c => c.own).flatten.length + k]? = some e := by
+    rw [record.2.2.2.2.2.1, split, List.map_append, List.flatten_append, List.getElem?_append_right (Nat.le_add_right _ _),
+      Nat.add_sub_cancel_left, List.map_cons, List.flatten_cons, List.getElem?_append_left small, own]
+  rw [List.getElem?_map, Option.map_eq_some_iff] at at_
+  obtain ⟨x, place, is⟩ := at_
+  obtain ⟨i, atLog, count⟩ := Uniq.subLog_index place
+  obtain ⟨d, -, tag⟩ := record.2.2.2.2.2.2.2.1 _ x place
+  refine ⟨i, x, atLog, is, List.mem_of_getElem? place, fun addressed => ⟨d.pair, tag.2.1 (is ▸ addressed)⟩, ?_⟩
+  have := PrivateHelpers.current_append_add before after c k small
+  rwa [foldl_own_length_eq, Nat.zero_add, ← split, ← count] at this
+
+/-- A record holds nothing in a connection log with no segment and no OPEN. -/
+theorem holds_nothing {evs : List (Ev Message)} {pre : List (HostEv Message)}
+    (now_ : current (cs nm) (subLog nm pre).length = some (c, evs)) (none_ : NoSegments (proj (entries evs)))
+    (unopened : (entries evs).any Entry.openCall = false) : ∀ w, ¬ Holds cs pre nm w := by
+  have state : recordAt cs pre nm = ⟨[], []⟩ := by
+    unfold recordAt stateOf
+    rw [now_]
+    dsimp only
+    rw [phase_of_noSegments none_]
+    unfold listens activeOpen
+    rw [lastCall_of_unopened unopened (fun c b read => by cases c <;> first | rfl | cases read),
+      lastCall_of_unopened unopened (fun c b read => by cases c <;> first | rfl | cases read)]
+    exact ite_self _
+  intro w holds
+  unfold Holds at holds
+  rw [state] at holds
+  cases w <;> first | exact holds | cases holds
+
+/-- A connection log with no OPEN that carries no segment has none. -/
+theorem noSegments_of_unopened (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies)
+    (inside : nm ∈ names log) (member : c ∈ cs nm) (carried : NoSegments (proj (entries c.carried)))
+    (unopened : (entries c.log).any Entry.openCall = false) :
+    ∀ k, NoSegments (proj (entries (c.carried ++ c.own.take k))) := by
+  intro k
+  induction k with
+  | zero => rwa [List.take_zero, List.append_nil]
+  | succ k none_ =>
+    cases own : c.own[k]? with
+    | none => rwa [List.take_add_one, own, Option.toList_none, List.append_nil]
+    | some ev =>
+      have cut : c.log = (c.carried ++ c.own.take k) ++ [ev] ++ c.own.drop (k + 1) := by
+        rw [List.append_assoc c.carried, ← Option.toList_some, ← own, ← List.take_add_one, List.append_assoc,
+          List.take_append_drop]
+        rfl
+      obtain ⟨net, -, -, trace⟩ := (reads.1 nm inside).2.2.2.2.2.2.2.2 c member
+      rw [cut, entries_append, entries_append] at trace unopened
+      simp only [List.any_append, Bool.or_eq_false_iff] at unopened
+      obtain ⟨i, x, atLog, is, -, paired, now_⟩ := place_of_own reads inside member own
+      have free := holds_nothing now_ none_ unopened.1.1
+      have rule := reads.2.1 i _ atLog
+      rw [List.take_add_one, own, Option.toList_some, ← List.append_assoc, entries_append]
+      unfold proj
+      rw [List.filterMap_append]
+      intro w new segment
+      refine (List.mem_append.mp new).elim (fun old => none_ w old segment) fun new => ?_
+      obtain ⟨e, isEv, read⟩ := List.mem_filterMap.mp new
+      have single : entries [ev] = [e] := by
+        cases ev <;> first | (obtain rfl := List.mem_singleton.mp isEv; rfl) | cases isEv
+      rw [single, List.append_assoc] at trace
+      cases e with
+      | sent y m => exact no_send_of_noSegments trace none_ unopened.1.1 y m rfl
+      | received r m =>
+        cases ev with
+        | entry =>
+          cases List.mem_singleton.mp isEv
+          obtain ⟨p, pair⟩ := paired rfl
+          simp only [EvOk, is, pair] at rule
+          obtain ⟨w, -, holds, -⟩ := rule
+          exact free w holds
+        | rebuilt =>
+          cases List.mem_singleton.mp isEv
+          obtain ⟨-, -, -, -, -, -, -, -, -, -, l, -, -, -, -, -, -, -, -, -, holds, -⟩ :=
+            reads.2.cookieOpensOk.1 i nm x r m atLog is
+          exact free _ holds
+        | _ => simp [entries] at isEv
+      | wire v =>
+        cases read
+        have shape := trace.1 _ (List.mem_append_right _ List.mem_cons_self)
+        rcases segment with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact shape
+      | user t c => cases c <;> cases read; rcases segment with ⟨_, no⟩ | ⟨_, no⟩ <;> cases no
+      | _ => cases read
+
+end Reading
+
 /-- What the record of a name may hold if no OPEN gave the name and nothing gave it up. -/
 def Unopened (e : Ev Message) : Prop :=
   e.isOpen = false ∧ ∀ x, e = .entry x → x.discards = false ∧ x.setting = false
@@ -35,138 +134,95 @@ theorem idle_of_unopened {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
     (near : ∀ x ∈ subLog nm log, ∀ y ∈ subLog nm log, ∀ f seq syn t, x.ev = .entry (.lowerDeferred f seq syn) →
       y.ev = .entry (.timerExpired t) → t < f + 180000) :
     ∃ c ∈ cs nm, ∀ e ∈ entries c.log, Idle e := by
-  have rec_ := reads.1 nm inside
-  obtain ⟨⟨c, rest, split, fresh, uncarried⟩, _, _, _, _, events, _, tags, good⟩ := rec_
-  refine ⟨c, by rw [split]; exact List.mem_cons_self .., ?_⟩
-  obtain ⟨net, _, evs, trace⟩ := good c (by rw [split]; exact List.mem_cons_self ..)
+  obtain ⟨⟨c, rest, split, fresh, uncarried⟩, -, -, -, -, -, -, -, good⟩ := reads.1 nm inside
+  have member : c ∈ cs nm := split ▸ List.mem_cons_self
+  refine ⟨c, member, ?_⟩
+  obtain ⟨net, -, evs, trace⟩ := good c member
   have whole : c.log = c.own := by unfold Conn.log; rw [uncarried, List.nil_append]
   rw [whole, fresh] at trace
   rw [whole]
-  have evAt : ∀ {k : Nat} {e : Ev Message}, c.own[k]? = some e → ∃ x : Tagged Message, (subLog nm log)[k]? = some x ∧ x.ev = e := by
-    intro k e found
-    have small := (List.getElem?_eq_some_iff.mp found).1
-    have : ((subLog nm log).map Tagged.ev)[k]? = some e := by
-      rw [events, split, List.map_cons, List.flatten_cons, List.getElem?_append_left small, found]
-    rw [List.getElem?_map, Option.map_eq_some_iff] at this
-    exact this
-  suffices every : ∀ k, k ≤ c.own.length → ∀ e ∈ entries (c.own.take k), Idle e by
-    have := every c.own.length le_rfl
-    rwa [List.take_length] at this
+  have source : ∀ e ∈ entries c.own, (∀ x m, e ≠ .sent x m) → (∀ x m, e ≠ .received x m) →
+      (∀ t b d, e ≠ .optionReset t b d) → ∃ y ∈ subLog nm log, y.ev = .entry e := by
+    intro e inOwn notSent notReceived notReset
+    have : .entry e ∈ c.own := by
+      revert inOwn evs
+      generalize c.own = l
+      intro oks inside
+      induction l with
+      | nil => cases inside
+      | cons v more ih =>
+        have later := fun h => List.mem_cons_of_mem v (ih (fun v h => oks v (List.mem_cons_of_mem _ h)) h)
+        cases v with
+        | entry => exact (List.mem_cons.mp inside).elim (fun is => is ▸ List.mem_cons_self) later
+        | dropped => exact later inside
+        | reset => exact (List.mem_cons.mp inside).elim (fun is => (notReset _ _ _ is).elim) later
+        | rebuilt =>
+          refine (List.mem_cons.mp inside).elim (fun is => ?_) later
+          subst is
+          have := oks _ List.mem_cons_self
+          cases e <;> first | exact (notSent _ _ rfl).elim | exact (notReceived _ _ rfl).elim | cases this
+    obtain ⟨k, own⟩ := List.mem_iff_getElem?.mp this
+    obtain ⟨_, y, -, is, inRecord, -⟩ := place_of_own reads inside member own
+    exact ⟨y, inRecord, is⟩
+  have noOpen : (entries c.own).any Entry.openCall = false := List.any_eq_false.mpr fun e inOwn opens => by
+    obtain ⟨y, inRecord, is⟩ := source e inOwn (by rintro _ _ rfl; cases opens) (by rintro _ _ rfl; cases opens)
+      (by rintro _ _ _ rfl; cases opens)
+    have := (unopened y inRecord).1
+    rw [is] at this
+    cases e with
+    | user t call => cases call <;> exact Bool.false_ne_true (this.symm.trans opens)
+    | _ => cases opens
+  have none_ := noSegments_of_unopened reads inside member (by rw [uncarried]; exact fun _ no => nomatch no) (whole ▸ noOpen)
+  rw [uncarried] at none_
+  suffices every : ∀ k, ∀ e ∈ entries (c.own.take k), Idle e by simpa using every c.own.length
   intro k
   induction k with
-  | zero => intro _ e member; cases member
-  | succ k ih =>
-    intro bound
-    have idle := ih (by omega)
-    have found : c.own[k]? = some c.own[k] := List.getElem?_eq_getElem (by omega)
-    generalize c.own[k] = ev at found
-    obtain ⟨x, atSub, evEq⟩ := evAt found
-    obtain ⟨i, atLog, count⟩ := Uniq.subLog_index atSub
-    have mine := unopened x (List.mem_of_getElem? atSub)
-    rw [evEq] at mine
-    have cut : c.own = c.own.take k ++ ev :: c.own.drop (k + 1) := by
-      conv_lhs => rw [← List.take_append_drop k c.own, List.drop_eq_getElem_cons (by omega : k < c.own.length)]
-      rw [List.getElem?_eq_getElem (by omega)] at found
-      rw [Option.some.inj found]
-    -- the record holds nothing yet
-    have free : ∀ w, ¬ Holds cs (log.take i) nm w := by
-      have state : recordAt cs (log.take i) nm = ⟨[], []⟩ := by
-        unfold recordAt stateOf
-        have now_ : current (cs nm) (subLog nm (log.take i)).length = some (c, c.own.take k) := by
-          rw [split, count]
-          cases rest with
-          | nil => simp [current, uncarried]
-          | cons d more => simp [current, uncarried, (by omega : k < c.own.length)]
-        rw [now_]
-        dsimp only
-        rw [ended_of_idle idle, phase_of_idle idle]
-        have notListening : listens (c.own.take k) = false := by
-          unfold listens
-          rw [lastCall_of_idle idle fun c b read => by cases c <;> first | rfl | cases read]; rfl
-        have notOpening : activeOpen (c.own.take k) = false := by
-          unfold activeOpen
-          rw [lastCall_of_idle idle fun c b read => by cases c <;> first | rfl | cases read]; rfl
-        rw [notListening, notOpening]
-        rfl
-      intro w holds
-      unfold Holds at holds
-      rw [state] at holds
-      cases w <;> first | exact holds | cases holds
-    have rule := reads.2.1 i _ atLog
-    have paired : ev.addressed = true → ∃ p, x.pair = some p := by
-      intro addressed
-      obtain ⟨d, _, ok⟩ := tags k x atSub
-      exact ⟨d.pair, ok.2.1 (by rw [evEq]; exact addressed)⟩
-    have okEv := evs ev (List.mem_of_getElem? found)
-    have nearAt : ∀ f seq syn t, Entry.lowerDeferred f seq syn ∈ entries (c.own.take k) →
-        Entry.timerExpired t ∈ entries (c.own.take k) → t < f + 180000 := by
-      have source : ∀ e, e ∈ entries (c.own.take k) → Idle e → (∀ x m, e ≠ .sent x m) →
-          (∀ x m, e ≠ .received x m) → (∀ t b d, e ≠ .optionReset t b d) → ∃ y ∈ subLog nm log, y.ev = .entry e := by
-        intro e member _ notSent notReceived notReset
-        have : ∀ l : List (Ev Message), (∀ v ∈ l, v.Ok net) → e ∈ entries l → .entry e ∈ l := by
-          intro l
-          induction l with
-          | nil => intro _ h; cases h
-          | cons v more ih =>
-            intro oks h
-            have later := fun h => List.mem_cons_of_mem v (ih (fun v h => oks v (List.mem_cons_of_mem _ h)) h)
-            cases v with
-            | entry e' => rcases List.mem_cons.mp h with rfl | h
-                          · exact List.mem_cons_self ..
-                          · exact later h
-            | dropped => exact later h
-            | reset t s d => rcases List.mem_cons.mp h with rfl | h
-                             · exact (notReset _ _ _ rfl).elim
-                             · exact later h
-            | rebuilt e' =>
-              rcases List.mem_cons.mp h with rfl | h
-              · have := oks (.rebuilt e) (List.mem_cons_self ..)
-                cases e with
-                | sent => exact (notSent _ _ rfl).elim
-                | received => exact (notReceived _ _ rfl).elim
-                | _ => cases this
-              · exact later h
-        have at_ := this _ (fun v h => evs v (List.mem_of_mem_take h)) member
-        obtain ⟨j, place⟩ := List.mem_iff_getElem?.mp (List.mem_of_mem_take at_)
-        obtain ⟨y, atY, read⟩ := evAt place
-        exact ⟨y, List.mem_of_getElem? atY, read⟩
-      intro f seq syn t first second
-      obtain ⟨y, inY, readY⟩ := source _ first trivial (by simp) (by simp) (by simp)
-      obtain ⟨z, inZ, readZ⟩ := source _ second trivial (by simp) (by simp) (by simp)
-      exact near y inY z inZ f seq syn t readY readZ
-    have step : ∀ e, entries [ev] = [e] → (∀ x m, e ≠ .sent x m) ∧ ∀ t c, e ≠ .wire (.closed t c) := by
-      intro e single
-      rw [cut, entries_append, show ev :: c.own.drop (k + 1) = [ev] ++ c.own.drop (k + 1) from rfl, entries_append,
-        single] at trace
-      exact ⟨no_send_of_idle trace idle, no_close_of_idle trace idle nearAt⟩
-    rw [List.take_add_one, found, Option.toList_some, entries_append]
-    intro e member
-    rcases List.mem_append.mp member with old | new
-    · exact idle e old
-    · cases ev with
+  | zero => exact fun _ no => nomatch no
+  | succ k idle =>
+    cases own : c.own[k]? with
+    | none => rwa [List.take_add_one, own, Option.toList_none, List.append_nil]
+    | some ev =>
+      obtain ⟨i, x, atLog, is, inRecord, paired, now_⟩ := place_of_own reads inside member own
+      rw [uncarried, List.nil_append] at now_
+      have free := holds_nothing now_ (noSegments_of_idle idle) (no_open idle)
+      have rule := reads.2.1 i _ atLog
+      have mine := unopened x inRecord
+      rw [is] at mine
+      have okEv := evs ev (List.mem_of_getElem? own)
+      have sub : ∀ e ∈ entries (c.own.take k), e ∈ entries c.own := fun e old => by
+        rw [← List.take_append_drop k c.own, entries_append]; exact List.mem_append_left _ old
+      have nearAt : ∀ f seq syn t, Entry.lowerDeferred f seq syn ∈ entries (c.own.take k) →
+          Entry.timerExpired t ∈ entries (c.own.take k) → t < f + 180000 := by
+        intro f seq syn t first second
+        obtain ⟨y, inY, readY⟩ := source _ (sub _ first) (by simp) (by simp) (by simp)
+        obtain ⟨z, inZ, readZ⟩ := source _ (sub _ second) (by simp) (by simp) (by simp)
+        exact near y inY z inZ f seq syn t readY readZ
+      intro e new
+      have segless : ∀ w, e.event? = some w → ¬ Uniq.IsSegment w := fun w read =>
+        none_ (k + 1) w (List.mem_filterMap.mpr ⟨e, new, read⟩)
+      rw [List.take_add_one, own, Option.toList_some, entries_append] at new
+      refine (List.mem_append.mp new).elim (idle e) fun new => ?_
+      cases ev with
       | entry v =>
         obtain rfl := List.mem_singleton.mp new
-        obtain ⟨notSent, notClosed⟩ := step _ rfl
-        unfold EvOk at rule
-        dsimp only at rule
         cases e with
-        | sent y m => exact (notSent _ _ rfl).elim
-        | received r m =>
-          obtain ⟨p, pair⟩ := paired rfl
-          rw [evEq, pair] at rule
-          obtain ⟨w, _, holds, _⟩ := rule
-          exact (free _ holds).elim
+        | sent => exact (segless _ rfl (.inl ⟨_, rfl⟩)).elim
+        | received => exact (segless _ rfl (.inr ⟨_, rfl⟩)).elim
         | icmp t err =>
-          rw [evEq] at rule
-          obtain ⟨p, _, _, holds, _⟩ := rule
+          simp only [EvOk, is] at rule
+          obtain ⟨p, -, -, holds, -⟩ := rule
           exact (free _ holds).elim
         | optionReset => cases okEv
-        | reclaimed t => have := (mine.2 _ rfl).1; cases this
+        | reclaimed t => cases (mine.2 _ rfl).1
         | wire w =>
-          have shape := trace.1 (.wire w) (by rw [cut, entries_append]; simp [entries])
           cases w with
-          | closed t cause => exact (notClosed _ _ rfl).elim
-          | sent | received => cases shape
+          | closed t cause =>
+            have cut : c.own = c.own.take k ++ [.entry (.wire (.closed t cause))] ++ c.own.drop (k + 1) := by
+              rw [← Option.toList_some, ← own, ← List.take_add_one, List.take_append_drop]
+            rw [cut, entries_append, entries_append, List.append_assoc] at trace
+            exact (no_close_of_idle trace idle nearAt t cause rfl).elim
+          | sent => exact (segless _ rfl (.inl ⟨_, rfl⟩)).elim
+          | received => exact (segless _ rfl (.inr ⟨_, rfl⟩)).elim
           | _ => trivial
         | user t call =>
           obtain ⟨gone, set⟩ := mine.2 _ rfl
@@ -178,18 +234,13 @@ theorem idle_of_unopened {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
       | dropped => cases new
       | reset t s d =>
         obtain ⟨p, pair⟩ := paired rfl
-        unfold EvOk at rule
-        dsimp only at rule
-        rw [evEq, pair] at rule
+        simp only [EvOk, is, pair] at rule
         exact (free _ rule).elim
       | rebuilt v =>
         obtain rfl := List.mem_singleton.mp new
         cases e with
-        | sent y m => exact ((step _ rfl).1 _ _ rfl).elim
-        | received r m =>
-          obtain ⟨p, tag, net, s, sm, y, my, peerMss, irs, localMss, l, _, _, _, _, _, _, _, _, _, holds, _⟩ :=
-            reads.2.cookieOpensOk.1 i nm x r m atLog evEq
-          exact (free _ holds).elim
+        | sent => exact (segless _ rfl (.inl ⟨_, rfl⟩)).elim
+        | received => exact (segless _ rfl (.inr ⟨_, rfl⟩)).elim
         | _ => cases okEv
 
 #print axioms idle_of_unopened

@@ -37,7 +37,7 @@ theorem PublicReached.tcpFacade (reached : PublicReached p before model) {next :
   tcp := by have := reached.tcp; unfold PublicTcpReached at this ⊢; rw [host]; exact this
   udp := reached.udp.withTcp next
   crossed := reached.crossed
-  synced := by have := reached.synced; rw [← host] at this; exact this
+  synced := reached.synced.imp_left (·.withTcp (congrArg (·.device_mtu) host))
   linkLeft := reached.linkLeft
 
 /-- A call on the UDP table that leaves the UDP layer as it was, and the count of the
@@ -56,7 +56,7 @@ theorem PublicReached.udpFacade (reached : PublicReached p before model) {next :
     · simpa only [layer] using sends
     · simpa only [layer] using ledger
   crossed := reached.crossed
-  synced := reached.synced
+  synced := reached.synced.imp_left (·.withUdp (congrArg udpSizes layer))
   linkLeft := reached.linkLeft
 
 /-- A call that leaves the stack, the clock and the device MTU. The routes the interface shows may change. -/
@@ -65,7 +65,7 @@ theorem PublicReached.sameStack (reached : PublicReached p before model) {next :
     (mtu : next.cx.device_ip_mtu = before.ifaceState.cx.device_ip_mtu) (held : AppliedHeld next model.applied) :
     PublicReached p (before.withIface next) model where
   lower := by
-    obtain ⟨lower, ready, sources, anyIpCopied, medium, marked, deviceMtu, maxTime, timeRead, installed, owed, called, -⟩ := reached.lower
+    obtain ⟨lower, ready, sources, anyIpCopied, sizesCopied, medium, marked, deviceMtu, maxTime, timeRead, installed, owed, called, -⟩ := reached.lower
     constructor
     case held => exact held
     case called => exact StackStep.keeps_linkCalled (.untouched (by rw [stack])) called

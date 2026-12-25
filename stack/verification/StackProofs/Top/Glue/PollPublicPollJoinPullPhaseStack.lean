@@ -5,11 +5,12 @@ import StackProofs.Top.Glue.PollPublicPollJoinSocketsSweep
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsBootstrapRead
 import StackProofs.Top.Glue.PollPublicPollJoinStackClock
 import StackProofs.Top.Glue.PollPublicPollJoinStackLimit
-import StackProofs.Top.Glue.PollEntryPrefixPullRuns
+import StackProofs.Top.Glue.PollReportMarks
 import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollPullRoutes
 import StackProofs.Top.Glue.PollUdpAnyIpCopied
+import StackProofs.Top.Glue.PollNetTraceLinkHeld
 
 /-! # The reports of the transports, and the stack's copy of IP's addresses -/
 
@@ -24,21 +25,12 @@ variable {p : PublicProfile}
 
 /-- A step that writes nothing of either table. -/
 private theorem same_tables_ran {before : p.State} {m : PublicModel p} {next : p.Sockets} (at_ : PublicPollAt p before m)
-    (synced : PublicSynced p before m) (tcp : next.tcp = before.sockets.tcp) (udp : next.udp = before.sockets.udp) :
+    (synced : PublicSynced p before m) (tcp : next.tcp = before.sockets.tcp) (udp : next.udp = before.sockets.udp)
+    (marks : SocketMarksKept before.sockets next) :
     PublicPollRan p before (before.withSockets next) m (PublicNoDevice before (before.withSockets next))
       (fun last => PublicSynced p (before.withSockets next) last ∧ PublicBookStill m last) := by
-  refine .of_same_model rfl rfl rfl rfl (at_.sameTables synced tcp udp) ⟨?_, rfl, rfl, rfl⟩
-  change next.tcp.host.device_mtu = _
-  rw [tcp]; exact synced
-
-private theorem pull_run_steps {mem : fictionet_layer_tcp.memory.Memory p.TM p.B p.G p.C p.O} {tick : U64}
-    {t t' : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} (run : TcpPullRun mem tick t t') :
-    ∃ reports, TcpPullSteps mem tick t reports t' := by
-  induction run with
-  | stop read => exact ⟨[.Nothing], .cons read (.nil _)⟩
-  | step _ read _ ih =>
-    obtain ⟨_, rest⟩ := ih
-    exact ⟨_, .cons read rest⟩
+  refine .of_same_model rfl rfl rfl rfl (at_.sameTables synced tcp udp)
+    ⟨synced.sameTables tcp udp, rfl, rfl, rfl⟩ rfl ⟨marks, congrArg (·.entries) tcp, congrArg (·.entries) udp⟩
 
 /-- TCP's reports, then UDP's unless it owes none and nothing waits. -/
 theorem public_reports_ran {before : p.State} {pulled : p.Sockets}
@@ -46,24 +38,33 @@ theorem public_reports_ran {before : p.State} {pulled : p.Sockets}
       ok pulled) : PublicSyncedStep p PublicBookStill before (before.withSockets pulled) := by
   unfold sockets.upper.SocketSet.pull_transports at run
   obtain ⟨⟨more, read⟩, reports, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, steps⟩ := pull_run_steps (tcp_pull_reports_to_run p.tcp reports).1
   obtain ⟨table, marked, run⟩ := Library.bind_ok_inv run
-  have host : table.host = read.host := by cases more <;> (cases Library.ok_inj marked; rfl)
-  rw [← host] at steps
   have tcp : PublicSyncedStep p PublicBookStill before (before.withTcp table) := fun m at_ synced => by
-    obtain ⟨_, ran⟩ := steps.hostRan (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (opens := fun _ => False)
-      (timed := true)
-    exact at_.tcpRan synced ran
+    obtain ⟨_, kept, some_, _, steps⟩ := tcp_pull_report_reads p.tcp reports
+    obtain ⟨touched, reported⟩ := pull_reports_keeps_marks reports
+    have host : table.host = read.host := by cases more <;> (cases Library.ok_inj marked; rfl)
+    rw [← host] at steps
+    refine at_.tcpRan synced (steps.hostRan (opens := fun _ => False)) (pullCalls_no_user _) ?_ ?_
+    swap
+    · have entries : table.entries = read.entries := by cases more <;> (cases Library.ok_inj marked; rfl)
+      exact List.append_nil (tcpHostEvents _) ▸ kept.reported.trans (.of_entries entries)
+    rintro (mark | tells)
+    · refine SocketMarksKept.marked ?_ mark
+      cases more <;> (cases Library.ok_inj marked; exact ⟨id, by simp [touched], by simp [reported]⟩)
+    · obtain rfl : more = true := by simp [some_, pullCalls_tell tells]
+      cases Library.ok_inj marked
+      exact .inr ⟨rfl, rfl⟩
   refine PublicSyncedStep.then .trans tcp ?_
   obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
   cases quiet with
   | true =>
     cases Library.ok_inj run
-    exact fun m at_ synced => same_tables_ran (before := before.withTcp table) at_ synced rfl rfl
+    exact fun m at_ synced => same_tables_ran (before := before.withTcp table) at_ synced rfl rfl ⟨id, id, id⟩
   | false =>
     obtain ⟨_, _, all, rfl⟩ := StackEffect.pull_transports_udp run
     exact PublicSyncedStep.then .trans (public_udp_pull_law p (before := before.withTcp table) all)
-      fun m at_ synced => same_tables_ran at_ synced rfl rfl
+      (fun m at_ synced => same_tables_ran at_ synced rfl rfl ⟨by simp +contextual, id, id⟩)
+      (Or.imp_right fun handed => .inl (by simp [handed]))
 
 /-- The stack's copy reads IP and writes neither layer. -/
 theorem public_copy_ran {before : p.State} {changed : Bool} {copied : Stack p.R p.MB}
@@ -82,6 +83,7 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : Stack p.R 
     have lower : PublicLowerReached p { before.ifaceState with stack := copied } m := by
       refine { at_.lower with
         lower := ?_, ready := ⟨?_, ?_, ?_⟩, sources, anyIpCopied := (stack_copied_any_ip copy).trans (by rw [ip])
+        sizesCopied := stack_copied_sizes copy (m.base.device_mtus at_.lower.lower).1 (m.base.device_mtus at_.lower.lower).2
         medium := ?_, marked := stack_copied_config_gen_marked copy, maxTime := ?_, timeRead := ?_, installed := ?_
         owed := ?_, called := StackStep.keeps_linkCalled (.untouched link) at_.lower.called
         held := at_.lower.held.same_link link (congrArg liveAddrs4 ip) (congrArg liveGateway4 ip)

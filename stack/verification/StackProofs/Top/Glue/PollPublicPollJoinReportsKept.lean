@@ -1,0 +1,62 @@
+import StackProofs.Top.Glue.PollNetTraceReplay
+import StackProofs.Top.Glue.PollNetTraceStepQuietPollCore
+import StackProofs.Top.Glue.PollPublicPollJoinReports
+
+/-! # What a step inside a poll keeps
+
+It is quiet for Link and IP, and the reports that it logged are in the entries of the sockets. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile}
+
+/-- A step of a poll from the model `m`: quiet, and each report it logged is written in the entry of its row. -/
+structure PublicPollKept (before after : p.State) (seen : List (PublicObservation p)) (m : PublicModel p)
+    (told : Prop := SocketsMarked after.sockets) : Prop
+    extends PublicPollQuiet before after seen m.udp.log.sends told where
+  tcpReports : TcpReportsKept before.sockets.tcp after.sockets.tcp (PublicObservation.tcps seen)
+  udpErrors : ∃ crossed, PublicUdpCrossing m.udp.log.sends (PublicObservation.udps seen) crossed ∧
+    UdpErrorsKept m.base.mtu.val before.sockets.udp after.sockets.udp crossed
+
+variable {before after : p.State} {seen : List (PublicObservation p)} {m : PublicModel p} {told told' : Prop}
+
+theorem PublicPollKept.tells (kept : PublicPollKept before after seen m told) (tells : told → told') :
+    PublicPollKept before after seen m told' :=
+  ⟨kept.toPublicPollQuiet.tells tells, kept.tcpReports, kept.udpErrors⟩
+
+/-- A quiet step that shows nothing of a transport and leaves the entries. -/
+theorem PublicPollQuiet.kept (quiet : PublicPollQuiet before after seen m.udp.log.sends told)
+    (tcp : PublicObservation.tcps seen = []) (udp : PublicObservation.udps seen = [])
+    (tcpEntries : after.sockets.tcp.entries = before.sockets.tcp.entries)
+    (udpEntries : after.sockets.udp.entries = before.sockets.udp.entries) : PublicPollKept before after seen m told :=
+  ⟨quiet, .of_entries tcpEntries tcp, [], by rw [udp]; exact .nil, .of_entries udpEntries fun _ => rfl⟩
+
+/-- A step that shows nothing. -/
+theorem PublicPollKept.of_none (changed : after.ifaceState.changed = before.ifaceState.changed)
+    (addressing : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
+    (kept : SocketsKept before.sockets after.sockets) : PublicPollKept before after [] m :=
+  (PublicPollQuiet.of_empty changed addressing rfl rfl
+    ((PublicUnheard.of_none rfl rfl).marked kept.toSocketMarksKept)).kept rfl rfl kept.tcpEntries kept.udpEntries
+
+theorem PublicPollKept.trans {a b c : p.State} {mid : PublicModel p} {seen₁ seen₂ : List (PublicObservation p)}
+    {told₁ told₂ : Prop} (first : PublicPollKept a b seen₁ m told₁) (follows : m.Follows seen₁ mid)
+    (next : PublicPollKept b c seen₂ mid told₂) (carry : told₁ → SocketsMarked b.sockets ∨ told₂) :
+    PublicPollKept a c (seen₁ ++ seen₂) m told₂ where
+  toPublicPollQuiet := first.toPublicPollQuiet.trans
+    (by simpa only [follows.udpLog, PublicUdpLog.sends_append] using next.toPublicPollQuiet) carry
+  tcpReports := by
+    rw [PublicObservation.tcps, List.filterMap_append]
+    exact first.tcpReports.trans next.tcpReports
+  udpErrors := by
+    obtain ⟨_, crossed₁, one⟩ := first.udpErrors
+    obtain ⟨_, crossed₂, two⟩ := next.udpErrors
+    rw [follows.udpLog, PublicUdpLog.sends_append] at crossed₂
+    rw [follows.base] at two
+    rw [PublicObservation.udps_append]
+    exact ⟨_, crossed₁.append crossed₂, one.trans two⟩
+
+end StackGlue.Poll
