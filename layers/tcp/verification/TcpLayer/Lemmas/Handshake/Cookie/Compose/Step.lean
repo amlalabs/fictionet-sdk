@@ -344,7 +344,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
         rcases cookieEs_ackObs y.t optUrg cv _ again with h | h | h | h | h <;> simp at h)
       (timed.stamps.trans (by
         rw [hseat]; exact rowFacts.stamped))
-      (TcpLayerCookieFinal.seated_window_waits run op localPort hrun hok hest hostF.deferred
+      (TcpLayerCookieFinal.seated_window_waits run op localPort hrun hok hest
         wake (cookieEs_ackObs y.t optUrg cv) fun e member => by
           rcases List.mem_append.mp member with urgent | same
           · obtain ⟨_, rfl⟩ := TcpLayerTopCloseArrivePeerFinResidual.mem_optEntry_urgent urgent; rfl

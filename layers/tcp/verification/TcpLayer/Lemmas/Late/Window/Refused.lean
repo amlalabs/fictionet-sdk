@@ -31,7 +31,8 @@ structure Untaken (row next : conn.Conn Bf Rn) (nx : U64) : Prop where
   hold : next.ecn.timer_hold = row.ecn.timer_hold
   owes : row.owes = true → next.owes = true
 
-theorem Untaken.step {nx : U64} (kept : Untaken row next nx) : TimerStep next { row with now := next.now } := by
+theorem Untaken.step {nx : U64} (kept : Untaken row next nx)
+    (mark : TcpEffect.MarkKept next row) : TimerStep next { row with now := next.now } := by
   have una : next.send.una = row.send.una := by rw [kept.send]
   have rto : TcpEffect.rtoMs next = TcpEffect.rtoMs row := by
     unfold TcpEffect.rtoMs
@@ -59,7 +60,7 @@ theorem Untaken.step {nx : U64} (kept : Untaken row next nx) : TimerStep next { 
     refine ⟨⟨⟨runs, fun _ => back fun at_ => by rw [send]; exact at_, fun moved => absurd (congrArg UScalar.val una).symm moved.ne,
       fun _ _ live => ?_, fun _ _ => .inl still.2.2⟩, fun _ _ _ => ⟨fun _ => still.2.1, fun _ _ => still.2.2⟩⟩, fun _ _ _ => .inl still⟩
     refine ⟨?_, fun waits => ?_, kept.owes, kept.persist, fun on => ⟨kept.hold.trans on, (congrArg UScalar.val kept.retransmit).ge⟩,
-      rto, congrArg (·.first_handoff) kept.retrans⟩
+      rto, congrArg (·.first_handoff) kept.retrans, mark⟩
     · change TcpEffect.Live row.state
       rw [← kept.state]
       exact live
@@ -85,7 +86,7 @@ theorem WindowWaits.of_untaken {nx : U64} (kept : WindowWaits row inc.agreed (en
     (stamps : row.send_cold.ts_bytes_at.val ≤ row.now.val) (later : row.now.val ≤ next.now.val)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [.received x m])
     (time : next.now.val ≤ x.t) : WindowWaits next inc'.agreed (entries inc'.log) :=
-  kept.of_arrival matched matched' four (same.state ▸ four) (wf.connected four) wf' same.step started wake cold opening
+  kept.of_arrival matched matched' four (same.state ▸ four) (wf.connected four) wf' (same.step cold) started wake opening
     wf.deferred_first stamps later (fun over => absurd (same.state.symm.trans over) live) log (by simp) time (by simp)
     fun _ => agreed ▸ TcpLayerTopAgreedSameBase.same_refl _ _
 

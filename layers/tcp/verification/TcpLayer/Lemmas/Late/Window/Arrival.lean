@@ -43,30 +43,27 @@ theorem Started.of_waited (row : conn.Conn Bf Rn) : Started (TcpEffect.waitedRow
     exact (Nat.le_of_not_lt fun later => still ⟨idle, acked, waits, later⟩).trans from_
 
 private theorem ready_kept (kept : (TcpEffect.timerView next).WaitKept (TcpEffect.timerView { row with now := next.now }))
-    (cold : next.cold_mask.val &&& conn.COLD_DEFERRED.val = row.cold_mask.val &&& conn.COLD_DEFERRED.val)
     (ready : RowReadyOrDeferred row) : RowReadyOrDeferred next :=
-  ready.imp kept.owes fun off => by rw [cold]; exact off
+  ready.imp kept.owes kept.mark.trans_ne
 
 private theorem ClosedDue.kept (due : ClosedDue row)
     (kept : (TcpEffect.timerView next).WaitKept (TcpEffect.timerView { row with now := next.now }))
-    (cold : next.cold_mask.val &&& conn.COLD_DEFERRED.val = row.cold_mask.val &&& conn.COLD_DEFERRED.val)
     (since : next.retrans.una_since = row.retrans.una_since) : ClosedDue next := by
   have rto : rtoMs next = rtoMs row := kept.rto
-  refine due.imp (ready_kept kept cold) (.imp (fun held => ?_) fun due => ?_)
+  refine due.imp (ready_kept kept) (.imp (fun held => ?_) fun due => ?_)
   · exact ⟨(kept.hold held.1).1, kept.persist.trans (held.2.trans (kept.hold held.1).2)⟩
   · rw [since, rto]
     exact kept.persist.trans due
 
-private theorem TextWaitsFrom.kept {since : Nat} (from_ : TextWaitsFrom row since)
+theorem TextWaitsFrom.kept {since : Nat} (from_ : TextWaitsFrom row since)
     (kept : (TcpEffect.timerView next).WaitKept (TcpEffect.timerView { row with now := next.now }))
-    (cold : next.cold_mask.val &&& conn.COLD_DEFERRED.val = row.cold_mask.val &&& conn.COLD_DEFERRED.val)
     (later : row.now.val ≤ next.now.val) (retry : next.retrans.retry_since = row.retrans.retry_since) :
     TextWaitsFrom next since := by
   have first : next.retrans.first_handoff = row.retrans.first_handoff := kept.handoff
   refine from_.imp (fun due => kept.persist.trans (due.trans (max_le_max_right _ later))) (.imp (fun held => ?_) fun put_off => ?_)
   · exact ⟨(kept.hold held.1).1, kept.persist.trans (held.2.trans (kept.hold held.1).2)⟩
   · rw [first, retry]
-    exact ⟨put_off.1, put_off.2.1, put_off.2.2.imp (ready_kept kept cold)
+    exact ⟨put_off.1, put_off.2.1, put_off.2.2.imp (ready_kept kept)
       (.imp (fun on => (kept.hold on).1) kept.persist.trans)⟩
 
 /-- An arrival sends nothing, takes no text from the user and hears no CLOSE. -/
@@ -99,7 +96,6 @@ theorem WindowWaits.of_arrival (kept : WindowWaits row inc.agreed (entries inc.l
     (four : HasFourTuple row.state) (four' : HasFourTuple next.state)
     (wf : ConnectedRowWfWith laws P row) (wf' : ConnectedRowWfWith laws P' next)
     (step : TimerStep next { row with now := next.now }) (started : Started next) (wake : PersistWake next.now next)
-    (cold : next.cold_mask.val &&& conn.COLD_DEFERRED.val = row.cold_mask.val &&& conn.COLD_DEFERRED.val)
     (opening : row.state = .SynSent ∨ row.state = .SynReceived → row.send.una = row.send.iss)
     (first : DeferredFirst row.retrans.first_handoff row.send.una row.send.max)
     (stamps : row.send_cold.ts_bytes_at.val ≤ row.now.val) (later : row.now.val ≤ next.now.val)
@@ -219,7 +215,7 @@ theorem WindowWaits.of_arrival (kept : WindowWaits row inc.agreed (entries inc.l
       have shut := openRow waits
       rw [show next.send.window = row.send.window from same] at shut
       exact ((kept'.put_off (keeps grown open_).live.2.2 ⟨old, by rw [← text, ← log]; exact waits.2.1, (was grown open_).trans (decide_eq_false shut)⟩
-        (step.handoff put)).kept (keeps grown open_) cold later retry).later later
+        (step.handoff put)).kept (keeps grown open_) later retry).later later
     · exact .of_ready (.inl owes) put (retried open_ grown put)
   rw [log] at window waiting shutRow before keeps was owed origin textNow retried openRow timed ⊢
   refine kept'.append (fun open_ shut old now => ⟨(keeps now.1 open_).live.2.2, ?_⟩) (fun open_ grown => ?_) (fun waits => ?_)
@@ -234,11 +230,11 @@ theorem WindowWaits.of_arrival (kept : WindowWaits row inc.agreed (entries inc.l
     have open_ := (waiting waits.1).1
     rcases owed waits.1 with ⟨same, unaSince, -⟩ | owes
     · exact (kept'.closed ⟨(dataWaits_before react (before grown) waits.1).1, (was grown open_).trans
-        (decide_eq_true (same.symm.trans (shutRow waits)))⟩).kept (keeps grown open_) cold unaSince
+        (decide_eq_true (same.symm.trans (shutRow waits)))⟩).kept (keeps grown open_) unaSince
     · exact .inl (.inl owes)
   · have grown : Rested inc'.agreed _ := ⟨waits.1.1, waits.1.2.1⟩
     have open_ := (waiting waits.1).1
-    exact from_.kept (keeps grown open_) cold later
+    exact from_.kept (keeps grown open_) later
       ((origin grown).2 (of_decide_eq_false ((was grown open_).symm.trans old.2.2)) (openRow waits))
 
 end TcpLayerTopInv

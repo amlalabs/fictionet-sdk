@@ -154,8 +154,11 @@ theorem arrive_text_timer {row next : conn.Conn B E} {seg : arrive.Seg} {bytes :
       cases fin with
       | arrived _ _ _ close => exact arrive_fin_timer close
       | held _ _ _ _ hold =>
-        obtain ⟨_, _, _, _, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hold
-        timer_row
+        rcases TcpLayerTier1.hold_fin_cases iR iM eR eM _ _ _ hold with rfl | ⟨_, _, rfl, -⟩ | ⟨_, _, refresh, -⟩
+        · timer_row
+        · timer_row
+        · have kept := refresh_cold_mask_timer refresh
+          exact kept
       | _ => timer_row
     cases limit with
     | reset _ reset => exact (reset_timer reset).trans (third.trans (second.trans first))

@@ -62,8 +62,6 @@ theorem seated_window_waits
       bytes sack sackLen ce = ok (reply, c'))
     (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ c' (openInc inc p a r rm s sm y ym es))
     (opened : c'.state = .Established)
-    (cold : c'.cold_mask.val &&& conn.COLD_DEFERRED.val =
-      (TcpEffect.cookieSynAckSent seatedRow sent eff).cold_mask.val &&& conn.COLD_DEFERRED.val)
     (wake : PersistWake c'.now c') (react : ∀ e ∈ es, ReactEntry e) (dated : ∀ e ∈ es, e.time = y.t) :
     WindowWaits c' (openInc inc p a r rm s sm y ym es).agreed (entries (openInc inc p a r rm s sm y ym es).log) := by
   obtain ⟨seated, -, -, -, -, clock, -⟩ :=
@@ -101,7 +99,7 @@ theorem seated_window_waits
       rw [show c'.incarnation.send.fin = .None from fin] at fin_
       cases fin_
   exact (WindowWaits.of_opening matched (.inr (.inr state))).of_arrival matched matched' four four' (wf.connected four) wf'
-    step.at_now started wake cold (fun _ => una) wf.deferred_first
+    step.at_now started wake (fun _ => una) wf.deferred_first
     (by rw [closed]; exact (congrArg UScalar.val run.rowFacts.stamped).trans_le (Nat.zero_le _))
     (clock.trans now_.symm).le (fun over => nomatch opened.symm.trans over)
     (by rw [TcpLayerCookieInv.openInc_eq_procInc, TcpLayerTopDataGeneralGoLog.procInc_entries]; rfl) react

@@ -65,11 +65,12 @@ theorem advance_una_inner_timer {row next : conn.Conn B E} {ack : U64} {stamps :
 
 theorem duplicate_timer {row next : conn.Conn B E} {window : U16} {eceBlock newSack : Bool}
     (run : arrive.Conn.duplicate iR iM eR eM row window eceBlock newSack = ok next) : TimerKept next row := by
+  have mark := duplicate_mark run
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, first, rxt, hold, rfl⟩ := duplicate_writes iR iM eR eM run
   exact ⟨⟨by timer_runs, fun _ old => ⟨old.1, old.2.1,
       rxt.elim (fun kept => (congrArg UScalar.val kept).trans_le old.2.2.1) fun atUna => (congrArg UScalar.val atUna).le,
       fun past closed => (old.2.2.2 past closed).imp_left first⟩, fun moved => absurd moved (Nat.lt_irrefl _),
-      fun _ _ live => ⟨live, id, id, Nat.le_refl _, fun on => ⟨hold.trans on, Nat.le_refl _⟩, rfl, rfl⟩, fun _ _ => .inl rfl⟩,
+      fun _ _ live => ⟨live, id, id, Nat.le_refl _, fun on => ⟨hold.trans on, Nat.le_refl _⟩, rfl, rfl, mark⟩, fun _ _ => .inl rfl⟩,
     fun _ => ⟨rfl, rfl, rfl⟩⟩
 
 /-- The acknowledgment of our SYN takes the window it offers. -/
@@ -111,6 +112,7 @@ private structure TailWaits (entered later : conn.Conn B E) : Prop where
   retry_since : later.retrans.retry_since = entered.retrans.retry_since ∨
     (later.retrans.retry_since = entered.now ∧ (entered.send.window = 0#u64 ∨ later.send.window = 0#u64))
   settled : (timerView entered).Settled → (timerView later).Settled
+  mark : MarkKept later entered
 
 private theorem zwp_acked_writes {row next : conn.Conn B E} (run : alive.Conn.zwp_acked iR iM eR eM row = ok next) :
     next.owes = row.owes ∧ next.timers = row.timers ∧ next.send = row.send ∧ next.now = row.now ∧
@@ -135,34 +137,34 @@ private theorem window_tail {before entered windowed : conn.Conn B E} {seg : arr
     (window : AcceptAckWindow iR iM eR eM before entered seg ack offered windowed) : TailWaits entered windowed := by
   have early := congrArg timerView (TailStep.of_window window).1
   cases window with
-  | keep => exact ⟨.inl rfl, id, Nat.le_refl _, fun _ => .inl rfl, .inl rfl, id⟩
+  | keep => exact ⟨.inl rfl, id, Nat.le_refl _, fun _ => .inl rfl, .inl rfl, id, rfl⟩
   | take _ _ _ take =>
     obtain @⟨taken, window, rfl⟩ := (take_window_effect iR iM eR eM _ _ _ _ _ _).mp take
     have recorded {next : conn.Conn B E} {position : U64}
         (run : arrive.Conn.record_window iR iM eR eM (acceptAckRxWindow entered seg.window) position ack offered =
           ok next) : (entered.owes = true → next.owes = true) ∧ next.timers = entered.timers ∧
         next.retrans = entered.retrans ∧ next.now = entered.now ∧ next.send.una = entered.send.una ∧
-        next.send.max = entered.send.max := by
+        next.send.max = entered.send.max ∧ MarkKept next entered := by
       rw [record_window_eq] at run
       obtain rfl := Library.ok_inj run
       unfold recordWindow
       split
-      · exact ⟨fun owes => by dsimp only; split_ifs <;> first | rfl | exact owes, rfl, rfl, rfl, rfl, rfl⟩
-      · exact ⟨id, rfl, rfl, rfl, rfl, rfl⟩
-    obtain ⟨owes, timers, now, idle, since, retry⟩ : (entered.owes = true → taken.owes = true) ∧
+      · exact ⟨fun owes => by dsimp only; split_ifs <;> first | rfl | exact owes, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      · exact ⟨id, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨owes, timers, now, idle, since, retry, mark⟩ : (entered.owes = true → taken.owes = true) ∧
         taken.timers = entered.timers ∧ taken.now = entered.now ∧
         (taken.send.max = taken.send.una ↔ entered.send.max = entered.send.una) ∧
         (taken.retrans.una_since = entered.retrans.una_since ∨
           (taken.retrans.una_since = entered.now ∧ entered.send.max ≠ entered.send.una)) ∧
         (taken.retrans.retry_since = entered.retrans.retry_since ∨
-          (taken.retrans.retry_since = entered.now ∧ taken.send.window = 0#u64)) := by
+          (taken.retrans.retry_since = entered.now ∧ taken.send.window = 0#u64)) ∧ MarkKept taken entered := by
       cases window with
       | matched record | shrunk_nonzero record =>
-        obtain ⟨owes, timers, retrans, now, una, max⟩ := recorded record
+        obtain ⟨owes, timers, retrans, now, una, max, mark⟩ := recorded record
         exact ⟨owes, timers, now, by rw [una, max],
-          .inl (congrArg (·.una_since) retrans), .inl (congrArg (·.retry_since) retrans)⟩
+          .inl (congrArg (·.una_since) retrans), .inl (congrArg (·.retry_since) retrans), mark⟩
       | @shrunk_zero middle _ _ record _ _ _ zwp =>
-        obtain ⟨owes, timers, retrans, now, una, max⟩ := recorded record
+        obtain ⟨owes, timers, retrans, now, una, max, mark⟩ := recorded record
         obtain ⟨owes', timers', send', now', since, retry, -⟩ := zwp_acked_writes zwp
         change _ ∨ (_ = middle.now ∧ middle.send.max ≠ middle.send.una) at since
         change _ ∨ _ = middle.now at retry
@@ -170,7 +172,8 @@ private theorem window_tail {before entered windowed : conn.Conn B E} {seg : arr
         rw [now] at retry
         refine ⟨fun on => owes'.trans (owes on), timers'.trans timers, now'.trans now, ?_,
           since.imp_left (·.trans (congrArg (·.una_since) retrans)),
-          retry.imp (·.trans (congrArg (·.retry_since) retrans)) (⟨·, congrArg (·.window) send'⟩)⟩
+          retry.imp (·.trans (congrArg (·.retry_since) retrans)) (⟨·, congrArg (·.window) send'⟩),
+          (zwp_acked_mark zwp).trans mark⟩
         rw [send']
         change middle.send.max = middle.send.una ↔ _
         rw [una, max]
@@ -184,7 +187,7 @@ private theorem window_tail {before entered windowed : conn.Conn B E} {seg : arr
           taken.incarnation.send.window = 0#u64 ∧ taken.incarnation.send.max = taken.incarnation.send.una
       · exact .inr ⟨ite_eq_left closed, closed.1, closed.2.1⟩
       · exact .inl (ite_eq_right closed)
-    refine ⟨?_, owes, persist, fun rest => ?_, retry.imp_right (.imp_right .inr), fun settled => ?_⟩
+    refine ⟨?_, owes, persist, fun rest => ?_, retry.imp_right (.imp_right .inr), fun settled => ?_, mark⟩
     · exact moves.elim (fun same => since.imp same.trans fun moved => same.trans moved.1) fun moved => .inr (moved.1.trans now)
     · exact moves.imp (·.trans (since.resolve_right fun flight => flight.2 rest.symm)) (·.2)
     · have before : (timerView (closedSince (acceptAckRxWindow entered seg.window) taken)).Settled :=
@@ -204,7 +207,7 @@ private theorem tail_waits {before entered windowed probed last : conn.Conn B E}
   have early := congrArg timerView early
   have second : TailWaits entered probed := by
     cases probe with
-    | keep => exact ⟨first.since, first.owes, first.persist, first.una_since, first.retry_since, first.settled⟩
+    | keep => exact ⟨first.since, first.owes, first.persist, first.una_since, first.retry_since, first.settled, first.mark⟩
     | acked zero zwp =>
       obtain ⟨owes, timers, send, clock, since, retry, waits⟩ := zwp_acked_writes zwp
       change probed.send = windowed.send at send
@@ -214,7 +217,8 @@ private theorem tail_waits {before entered windowed probed last : conn.Conn B E}
       rw [now, una, max] at since
       rw [now] at retry
       refine ⟨since.elim (fun same => first.since.imp same.trans same.trans) (.inr ·.1), owes.trans ∘ first.owes,
-        (congrArg (·.persist.val) timers).trans_le first.persist, fun rest => ?_, ?_, fun settled => ?_⟩
+        (congrArg (·.persist.val) timers).trans_le first.persist, fun rest => ?_, ?_, fun settled => ?_,
+        (zwp_acked_mark zwp).trans first.mark⟩
       · rw [since.resolve_right fun flight => flight.2 rest.symm, send]
         exact first.una_since rest
       · rw [send]
@@ -226,7 +230,7 @@ private theorem tail_waits {before entered windowed probed last : conn.Conn B E}
   | on _ arm =>
     rw [arm_idle_eq] at arm
     obtain rfl := Library.ok_inj arm
-    exact ⟨second.since, second.owes, second.persist, second.una_since, second.retry_since, second.settled⟩
+    exact ⟨second.since, second.owes, second.persist, second.una_since, second.retry_since, second.settled, second.mark⟩
 
 /-- With nothing new acknowledged, the window step leaves the resend, and starts the count of timeouts anew only when
 the window was closed. -/
@@ -394,14 +398,14 @@ private theorem handle_ece_timer {row next : conn.Conn B E}
     cases timer with
     | keep =>
       exact ⟨⟨by timer_runs, fun _ => id, fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live =>
-        ⟨live, id, id, Nat.le_refl _, fun _ => ⟨rfl, Nat.le_refl _⟩, rfl, rfl⟩, fun _ _ => .inl rfl⟩,
+        ⟨live, id, id, Nat.le_refl _, fun _ => ⟨rfl, Nat.le_refl _⟩, rfl, rfl, rfl⟩, fun _ _ => .inl rfl⟩,
           fun _ => ⟨rfl, rfl, rfl⟩⟩
     | rearm due set =>
       rw [conn.Conn.set_retransmit_eq] at set
       obtain rfl := Library.ok_inj set
       exact ⟨⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inl (Nat.le_refl _), .inl rfl, id⟩, fun _ => id,
         fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live => ⟨live, id, id, Nat.le_refl _,
-          fun on => ⟨rfl, (due.resolve_left fun free => absurd (free.2.symm.trans on) nofun).le⟩, rfl, rfl⟩, fun _ _ => .inl rfl⟩,
+          fun on => ⟨rfl, (due.resolve_left fun free => absurd (free.2.symm.trans on) nofun).le⟩, rfl, rfl, rfl⟩, fun _ _ => .inl rfl⟩,
         fun _ => ⟨rfl, rfl, rfl⟩⟩
   | aboveMss _ _ _ _ _ _ _ refresh =>
     have kept := refresh_cold_mask_timer refresh
@@ -411,8 +415,11 @@ private theorem enter_sack_recovery_timer {row next : conn.Conn B E} {eceBlock a
     (run : arrive.Conn.enter_sack_recovery iR iM eR eM row eceBlock advancing newSack = ok next) :
     TimerKept next row := by
   have counted {out : conn.Conn B E} (step : EnterSackDupStep iR iM eR eM row newSack out) : TimerKept out row := by
-    obtain ⟨_, _, rfl⟩ := step.exists_shape
-    timer_row
+    cases step with
+    | bump_inc _ _ _ _ _ _ refresh | bump_cap _ _ _ _ _ refresh =>
+      have kept := refresh_cold_mask_timer refresh
+      exact kept
+    | keep => timer_row
   cases (enter_sack_recovery_effect iR iM eR eM row eceBlock advancing newSack next).mp run with
   | inRecovery | noFlight => timer_row
   | beforeRecover _ dup _ _ => exact counted dup
@@ -427,7 +434,7 @@ private theorem enter_sack_recovery_timer {row next : conn.Conn B E} {eceBlock a
     cases eceBlock <;>
       exact ⟨⟨by timer_runs, fun _ old => ⟨old.1, old.2.1, (counted dup).una, fun _ _ => .inl rfl⟩,
         fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live => ⟨live, id, id, Nat.le_refl _,
-          fun on => ⟨(enterSackEcnState_hold _ _).trans on, Nat.le_refl _⟩, rfl, rfl⟩, fun _ _ => .inl rfl⟩,
+          fun on => ⟨(enterSackEcnState_hold _ _).trans on, Nat.le_refl _⟩, rfl, rfl, clear_limited_mark _⟩, fun _ _ => .inl rfl⟩,
           fun _ => ⟨rfl, rfl, rfl⟩⟩
 
 /-- `accept_ack` takes SND.UNA to an acknowledgment of new data; one that goes no further has closed the row. -/
@@ -478,7 +485,8 @@ theorem accept_ack_timer {row next : conn.Conn B E} {seg : arrive.Seg}
             waits.retry_since.resolve_right fun moved => moved.2.elim before after⟩⟩
         exact ⟨(congrArg TimerView.live same).mp live, (congrArg TimerView.waits same).mp, waits.owes, waits.persist,
           fun on => ⟨(congrArg TimerView.hold same).trans on, (congrArg UScalar.val steps.2).ge⟩,
-          (congrArg TimerView.rto same :), (congrArg TimerView.handoff same :)⟩
+          (congrArg TimerView.rto same :), (congrArg TimerView.handoff same :),
+          waits.mark⟩
       refine ⟨last.acked (window.after entered), fun _ new inside => new.trans_le (.trans ?_
         ((last.toRuns.trans tail).trans (recoveryKept.trans kept).toRuns).una), goes⟩
       exact still.resolve_right fun past => absurd (max ▸ inside) past.not_ge
