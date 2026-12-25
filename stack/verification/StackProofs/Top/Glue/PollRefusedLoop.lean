@@ -21,12 +21,12 @@ variable {isIp udpEmpty tcpIdle : Bool}
 
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 
-theorem egress_rounds_answered {start out : State} {before changed resume : Bool}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed resume) :
-    ∃ noFull, EgressRoundsAnswered isIp udpEmpty tcpIdle driver now tcp udp start before out changed resume noFull ∧
+theorem egress_rounds_answered {start out : State} {before changed : Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed ended) :
+    ∃ noFull, EgressRoundsAnswered isIp udpEmpty tcpIdle driver now tcp udp start before out changed ended noFull ∧
       PublicAnsweredRun driver now start.dev out.dev (noFull = true) fun a b =>
         UntilRun (egressRound isIp udpEmpty tcpIdle (recordingDevice driver) now tcp udp) (start.recorded a) before
-          (out.recorded b) changed resume := by
+          (out.recorded b) changed ended := by
   induction run with
   | stop done =>
     obtain ⟨noFull, round, calls⟩ := egress_round_answered done
@@ -37,19 +37,22 @@ theorem egress_rounds_answered {start out : State} {before changed resume : Bool
     exact ⟨noFull && later, .next round rounds, calls.then more noFull_and fun _ _ _ => .next⟩
 
 theorem until_blocked_answered {start out : State} {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     ∃ noFull, EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume noFull ∧
       PublicAnsweredRun driver now start.dev out.dev (noFull = true) fun a b =>
-        UntilBlockedRun (recordingDevice driver) now tcp udp isIp udpEmpty tcpIdle (start.recorded a) before
+        PhaseRun (recordingDevice driver) now tcp udp isIp udpEmpty tcpIdle (start.recorded a) before
           (out.recorded b) changed resume := by
+  obtain ⟨mid, ended, run, settled, rfl⟩ := run
+  rw [EgressEnd.settle_dev settled]
   cases run with
   | full lower ended =>
-    exact ⟨false, .full lower ended, (lower_drain_answered lower).imp Iff.rfl
-      fun a _ again => .full (start := start.recorded a) again ended⟩
+    exact ⟨false, .full lower ended settled, (lower_drain_answered lower).imp Iff.rfl
+      fun a b again => ⟨_, _, .full (start := start.recorded a) again ended, EgressEnd.settle_recorded settled b, rfl⟩⟩
   | ready lower turns =>
     obtain ⟨noFull, rounds, calls⟩ := egress_rounds_answered turns
-    exact ⟨noFull, .ready lower rounds, (lower_drain_answered lower).then calls ⟨fun h => h.2, fun h => ⟨rfl, h⟩⟩
-      fun a _ _ again rest => .ready (start := start.recorded a) again rest⟩
+    exact ⟨noFull, .ready lower rounds settled, (lower_drain_answered lower).then calls ⟨fun h => h.2, fun h => ⟨rfl, h⟩⟩
+      fun a _ b again rest =>
+        ⟨_, _, .ready (start := start.recorded a) again rest, EgressEnd.settle_recorded settled b, rfl⟩⟩
 
 theorem resume_answered {start out : State} (run : ResumeRun driver now tcp udp isIp start out) :
     ∃ noFull, EgressResumeAnswered driver now tcp udp isIp start out noFull ∧

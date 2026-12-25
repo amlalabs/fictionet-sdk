@@ -62,7 +62,8 @@ theorem tcp_write_ran {mem : memory.Memory TM B G C O} (laws : TcpLayerTopInv.Tc
     TcpHostRan mem laws mtu opens now host
       [(.inl (.SendWritten ⟨at_, row.generation⟩ (Slice.len (tcpTakenOctets data count)) false,
         tcpTakenOctets data count), .inl (.Taken, []))]
-      { host with clock := effNow host now, rows := back (some { row with owes := true, send_buffer := buffer }) } := by
+      (writtenHost host now (back (some { row with owes := true, send_buffer := buffer }))
+        { row with owes := true, send_buffer := buffer }) := by
   have law := laws.rows
   obtain ⟨_, _, _, _, mid, commit, size⟩ := ring_write_pos_eq_free_runs_commit (bufLaw laws) exact_ wf some_ written
   rw [mid] at commit

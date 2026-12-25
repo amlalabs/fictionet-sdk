@@ -89,7 +89,7 @@ theorem r2_shape (a : Agreed) (tr : List (Entry Msg)) (y : UInt32) (r2 : Thresho
   dsimp only at h
   split at h
   · simp only [tcpEndpointConfig, r2AboveR1, Option.some.injEq] at h
-    exact ⟨180000, h.symm⟩
+    exact ⟨_, h.symm⟩
   · rw [ho] at h
     exact hshape r2 h
 
@@ -130,8 +130,9 @@ theorem syn_retry_threshold_of_denial {nm : Nat}
   have time : row.retrans.retry_since.val + row.retrans.r2_syn_ms.val ≤ row.now.val := by
     change row.retrans.r2_syn_ms.val ≤ row.now.val - row.retrans.retry_since.val at elapsed
     rw [limit] at elapsed ⊢
-    change 180000 ≤ _ at elapsed
-    change _ + 180000 ≤ _
+    change conn.r2SynMs.val ≤ _ at elapsed
+    change _ + conn.r2SynMs.val ≤ _
+    have := conn.r2SynMs_val
     omega
   have iss := (matchRow.snd_sync four (issLe.trans_lt flight)).1
   refine ⟨by rwa [syn], oldest, ?_, ?_, ?_⟩

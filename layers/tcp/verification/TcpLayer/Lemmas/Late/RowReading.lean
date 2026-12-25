@@ -7,8 +7,9 @@ import TcpLayer.Lemmas.NothingLeft.OpenRow
 
 /-! # A row's own log and the log of any reading show the sender the same
 
-Of a connection that holds a TCB, under every reading of the log that takes the host's Window Scale: the same
-events (`row_same_events`), and the same of what the sender reads (`row_log_alike`). -/
+Of a connection that holds a TCB, under every reading of the log: the same events, and one tail after a front that
+starts no timer (`fronts_alike`). Where the reading takes the host's Window Scale, both logs show the sender the same
+all along the tail (`row_log_alike`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -22,6 +23,46 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {own cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {h : List LayerEv}
+
+/-- What two readings count to a connection before the same tail shows the sender the same. -/
+theorem fronts_view {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net₁ net₂ : Network}
+    {tolPpm : Nat} {cfg : EndpointConfig} {a₁ a₂ : Agreed} {front₁ front₂ rest₁ rest₂ : List (Entry Msg)}
+    {again₁ again₂ : Bool} {offer₁ offer₂ : Nat → List (Option Bool)} {handed₁ handed₂ cookie₁ cookie₂ : Bool}
+    (trace₁ : EndpointTraceUntimed cfgOf secret net₁ tolPpm cfg a₁ (front₁ ++ rest₁) again₁ offer₁ handed₁ cookie₁)
+    (trace₂ : EndpointTraceUntimed cfgOf secret net₂ tolPpm cfg a₂ (front₂ ++ rest₂) again₂ offer₂ handed₂ cookie₂)
+    (one : Uniq.Front front₁) (two : Uniq.Front front₂) : SameView a₁ a₂ front₁ front₂ := by
+  obtain ⟨-, -, -, -, -, -, -, -, samples₁, -⟩ := id trace₁
+  obtain ⟨-, -, -, -, -, -, -, -, samples₂, -⟩ := id trace₂
+  exact (front_view (a₂ := a₁) samples₁ trace₁.loss_detected trace₁.congestion_records one).trans
+    (front_view (a₂ := a₁) samples₂ trace₂.loss_detected trace₂.congestion_records two).symm
+
+/-- The last logs of two readings have the same events. They end with one tail, after fronts that start no timer and
+show the sender the same. -/
+theorem fronts_alike (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog l) own (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s own l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc₀ inc : Inc Msg} (last₀ : (own nm).getLast? = some inc₀)
+    (last : (cs nm).getLast? = some inc) (tcb₀ : Uniq.tcbsOf inc₀ ≠ []) (tcb : Uniq.tcbsOf inc ≠ []) :
+    inc₀.proto = inc.proto ∧ ∃ front₁ front₂ tail, entries inc₀.log = front₁ ++ tail ∧
+      entries inc.log = front₂ ++ tail ∧ Uniq.Front front₁ ∧ Uniq.Front front₂ ∧
+      SameView inc₀.agreed inc.agreed front₁ front₂ := by
+  obtain ⟨_, _, _, trace₀⟩ := (reads₀.1 _ named).2.2.2.2.2.2.2.2 inc₀ (List.mem_of_getLast? last₀)
+  obtain ⟨_, _, _, trace⟩ := (reads.1 _ named).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? last)
+  have clean := Uniq.listenClean_every_reading (reads₀.1 _ named) (reads.1 _ named)
+    (rows.reopen_no_syn_data _ named) (rows.listen_start_clean _ named)
+  obtain ⟨-, front₁, front₂, tail, log₁, log₂, one, two⟩ := Uniq.cut_alike (reads₀.1 _ named) (reads.1 _ named)
+    (rows.reopen_no_syn_data _ named) (rows.listen_start_clean _ named)
+    clean (rel.opened.first _) (Uniq.passiveFirst_of_hostRules reads.2 _)
+    (Uniq.activeNoPassiveIcmp_of_hostReads reads named (rel.opened.first _)) (rel.opened.timer _)
+    last₀ last (.inl tcb₀) (.inl tcb)
+  exact ⟨same_events (reads₀.1 _ named) (reads.1 _ named) (TcpLayerReceiveGives.stays_of_logged reads rel.only_logged _)
+      (rows.reopen_no_syn_data _ named) (rows.listen_start_clean _ named) clean (rel.opened.first _)
+      (Uniq.passiveFirst_of_hostRules reads.2 _) last₀ last (.inl tcb₀) (.inl tcb),
+    front₁, front₂, tail, log₁, log₂, one, two,
+    fronts_view (log₁ ▸ trace₀) (log₂ ▸ trace) one two⟩
 
 /-- The connection has a row. The row's log has the events of `inc`'s, the same text sent and the same CLOSE called, and
 both shift the window alike. -/
@@ -49,11 +90,7 @@ theorem row_same_events (rel : TcpTopRel mem laws config key cookieKey deviceMtu
       Uniq.recordAt_tcbs (reads.1 _ named) last]
   obtain ⟨_, _, _, trace₀⟩ := (reads₀.1 _ named).2.2.2.2.2.2.2.2 inc₀ member₀
   obtain ⟨_, _, _, trace⟩ := (reads.1 _ named).2.2.2.2.2.2.2.2 inc member
-  have same : inc₀.proto = inc.proto := same_events (reads₀.1 _ named) (reads.1 _ named)
-    (TcpLayerReceiveGives.stays_of_logged reads rel.only_logged _) (rows.reopen_no_syn_data _ named)
-    (rows.listen_start_clean _ named) (Uniq.listenClean_every_reading (reads₀.1 _ named) (reads.1 _ named)
-      (rows.reopen_no_syn_data _ named) (rows.listen_start_clean _ named))
-    (rel.opened.first _) (Uniq.passiveFirst_of_hostRules reads.2 _) active.2.2.1 last (.inl tcb₀) (.inl tcb)
+  have same := (fronts_alike rel reads₀ rows reads named active.2.2.1 last tcb₀ tcb).1
   have allowed : AgreedOk _ _ inc.proto inc.agreed :=
     TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed trace.valid_trace
   rw [← same] at allowed took
@@ -75,29 +112,14 @@ theorem log_alike_of_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
     (is_ : slotRecordId at_ row = nm) (tcb₀ : Uniq.tcbsOf inc₀ ≠ []) (same : inc₀.proto = inc.proto)
     (scale : windowScaleSeen inc₀.proto = true → inc₀.agreed.sndShift = inc.agreed.sndShift) :
     ∃ front₁ front₂ tail, entries inc₀.log = front₁ ++ tail ∧
-      entries inc.log = front₂ ++ tail ∧ Uniq.Front front₁ ∧
+      entries inc.log = front₂ ++ tail ∧ Uniq.Front front₁ ∧ Uniq.Front front₂ ∧
       ∀ n, SameProto inc₀.agreed inc.agreed (proj (front₁ ++ tail.take n)) (proj (front₂ ++ tail.take n)) ∧
         SameView inc₀.agreed inc.agreed (front₁ ++ tail.take n) (front₂ ++ tail.take n) := by
   subst is_
   have last := TcpLayerTopTimersFinished.getLast?_of_not_ended (reads.1 _ named).2.1 member live
-  obtain ⟨_, _, _, trace₀⟩ := (reads₀.1 _ named).2.2.2.2.2.2.2.2 inc₀ (List.mem_of_getLast? active.2.2.1)
-  obtain ⟨_, _, _, trace⟩ := (reads.1 _ named).2.2.2.2.2.2.2.2 inc member
-  -- Both logs end with one tail, after fronts that start no timer.
-  obtain ⟨-, front₁, front₂, tail, log₁, log₂, one, two⟩ := Uniq.cut_alike (reads₀.1 _ named) (reads.1 _ named)
-    (rows.reopen_no_syn_data _ named) (rows.listen_start_clean _ named)
-    (Uniq.listenClean_every_reading (reads₀.1 _ named) (reads.1 _ named)
-      (rows.reopen_no_syn_data _ named) (rows.listen_start_clean _ named))
-    (rel.opened.first _) (Uniq.passiveFirst_of_hostRules reads.2 _)
-    (Uniq.activeNoPassiveIcmp_of_hostReads reads named (rel.opened.first _)) (rel.opened.timer _)
-    active.2.2.1 last (.inl tcb₀) (.inl tcb)
-  obtain ⟨-, -, -, -, -, -, -, -, samples₀, -⟩ := id trace₀
-  obtain ⟨-, -, -, -, -, -, -, -, samples, -⟩ := id trace
-  have start : SameView inc₀.agreed inc.agreed front₁ front₂ :=
-    (front_view (a₂ := inc₀.agreed) (log₁ ▸ samples₀) (log₁ ▸ trace₀.loss_detected)
-      (log₁ ▸ trace₀.congestion_records) one).trans
-    (front_view (a₂ := inc₀.agreed) (log₂ ▸ samples) (log₂ ▸ trace.loss_detected)
-      (log₂ ▸ trace.congestion_records) two).symm
-  exact ⟨front₁, front₂, tail, log₁, log₂, one,
+  obtain ⟨-, front₁, front₂, tail, log₁, log₂, one, two, start⟩ :=
+    fronts_alike rel reads₀ rows reads named active.2.2.1 last tcb₀ tcb
+  exact ⟨front₁, front₂, tail, log₁, log₂, one, two,
     views_along (log₁ ▸ scale) (log₁ ▸ log₂ ▸ same) start⟩
 
 /-- The connection has a row, and `log_alike_of_row` holds of it. -/
@@ -113,7 +135,7 @@ theorem row_log_alike (rel : TcpTopRel mem laws config key cookieKey deviceMtu s
     (took : TookScale option inc.agreed inc.proto) :
     ∃ at_ row inc₀, ActiveRowInc deviceMtu mem laws s own l at_ row inc₀ ∧ slotRecordId at_ row = nm ∧
       HasFourTuple row.state ∧ Uniq.tcbsOf inc₀ ≠ [] ∧ ∃ front₁ front₂ tail, entries inc₀.log = front₁ ++ tail ∧
-        entries inc.log = front₂ ++ tail ∧ Uniq.Front front₁ ∧
+        entries inc.log = front₂ ++ tail ∧ Uniq.Front front₁ ∧ Uniq.Front front₂ ∧
         ∀ n, SameProto inc₀.agreed inc.agreed (proj (front₁ ++ tail.take n)) (proj (front₂ ++ tail.take n)) ∧
           SameView inc₀.agreed inc.agreed (front₁ ++ tail.take n) (front₂ ++ tail.take n) := by
   obtain ⟨at_, row, inc₀, active, rfl, four, tcb₀, same, scale, -⟩ :=

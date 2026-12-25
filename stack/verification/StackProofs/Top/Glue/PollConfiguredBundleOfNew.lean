@@ -1,3 +1,4 @@
+import TcpLayer.Top.Calls.HeldTextWaits
 import StackProofs.Top.Glue.PollConfiguredBundleMediaPacks
 import StackProofs.Top.Glue.PollConfiguredNetworkHistory
 
@@ -132,7 +133,7 @@ theorem layerStatesLive_of_reach_configured_transport_from_seed
         (layerStatesLive_choose_transport (layerStatesLive_of_outerChainInv live) turn).outerInv)
       (fun clock ended live => OuterChainInv.expire clock ended live)
   obtain ⟨H₀, hSeed⟩ := seed
-  obtain ⟨H, hInv⟩ := chain_transport_idle_reach_of bundle.m₃.lawful bundle.m₄.lawful
+  obtain ⟨H, hInv⟩ := chain_transport_idle_reach_of bundle.m₃.lawful bundle.m₄.lawful bundle.textWaits
     (fun one inv => hChoice one ⟨_, inv⟩) run hSeed
   exact layerStatesLive_of_outerChainInv ⟨H, hInv⟩
 
@@ -206,6 +207,7 @@ theorem configured_joined_bundle_of_boundary
       p₂ := fun t pr rq hd _ h => IpLayerPads.pads_nothing (ipMem R MB) t pr rq hd trivial h
       p₃ := fun t pr rq hd _ h => TcpLayerTop.pads_nothing Tcp t pr rq hd trivial h
       p₄ := UdpLayerTop.pads_nothing Udp _
+      textWaits := TcpTop.held_text_waits_keeps_rel
       hb := iface_bounds_le_usize_max s.cx.device_ip_mtu hMax
       joini := boundary.joini
       join := boundary.join

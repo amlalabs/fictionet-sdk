@@ -1,0 +1,75 @@
+import TcpLayer.Effect.Arrive.OpenWithWaiter
+import TcpLayer.Effect.Tcp.ArriveRowWaiter
+import TcpLayer.Effect.Tcp.TimeWaitHandoff
+import TcpLayer.Top.Join.RowSteps
+
+/-! # The writes `arrive` makes to a row
+
+Before a segment reaches its row, `arrive` ticks a row, seats a cookie's connection on a listener and ends a TIME-WAIT
+that hands its place over. Then one row takes the segment, or the ICMP error. `ArriveSteps mem Ready Taken` says that
+`Ready` holds over each step before and `Taken` over the last one. Then `Taken` holds of every row over the whole call
+(`ArriveSteps.arrive`). The rows are held as they were by `RowsKept.of_arrive`. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open TcpLayerTopInv
+
+set_option autoImplicit false
+
+namespace TcpLayerTopJoin
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+
+structure ArriveSteps (mem : memory.Memory M Bf Rn Rw Ow) (Ready Taken : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop) : Prop
+    extends RowSteps Ready where
+  weaken : ∀ {a b}, Ready a b → Taken a b
+  after : ∀ {a b c}, Ready a b → Taken b c → Taken a c
+  clocked : ∀ {row : conn.Conn Bf Rn} {now : U64}, row.now.val ≤ now.val → Ready row { row with now }
+  ticked : ∀ {row next now}, output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok next → Ready row next
+  /-- A listener takes the connection of a cookie. -/
+  seated : ∀ {row next}, SameHolder row next → row.incarnation.state = .Listen → Ready row next
+  /-- TIME-WAIT hands its place over. -/
+  ended : ∀ {row next}, SameHolder row next → next.incarnation.state = .Closed → Ready row next
+  segment : ∀ {row next last key decoded text bytes network src dst ce tw now mtu reply floor}, SameHolder row last →
+    arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row key decoded text bytes network src dst ce tw now mtu = ok (reply, next) →
+    TcpLayerTakeGeneral.FinishHandoff mem floor next last → Taken row last
+  /-- The segment that `take_predicted` answers. -/
+  predicted : ∀ {before after : Tcp M Bf Rn Rw Ow} {i bytes seq ack w3 w4 offset header flags window now answer},
+    RowsKept mem before after →
+    Tcp.take_predicted mem before i bytes seq ack w3 w4 offset header flags window now = ok (some answer, after) →
+    RowsRel mem (fun _ => Taken) before after
+  /-- An ICMP error, after which the row may be closed. -/
+  reported : ∀ {row next last message v6 quoted total ihl effect}, SameHolder row last →
+    icmp.Conn.icmp_error_with_quote mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row message v6 quoted total ihl = ok (effect, next) → (effect = .Kept → last = next) → Taken row last
+
+namespace ArriveSteps
+
+variable {Ready Taken : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop} {origin before after : Tcp M Bf Rn Rw Ow}
+
+theorem then_taken (steps : ArriveSteps mem Ready Taken) (held : RowsRel mem (fun _ => Ready) origin before)
+    (step : RowsRel mem (fun _ => Taken) before after) : RowsRel mem (fun _ => Taken) origin after :=
+  held.comp step fun _ _ _ _ => steps.after
+
+/-- The rows stay after the segment. -/
+theorem taken_rows (held : RowsRel mem (fun _ => Taken) origin before) (same : after.rows = before.rows) :
+    RowsRel mem (fun _ => Taken) origin after :=
+  held.comp (.of_rows (R := fun _ => Eq) (fun _ _ => rfl) same) fun _ _ _ _ taken same => same ▸ taken
+
+theorem write (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem) {at_ : Usize} {old row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw} (held : RowsRel mem (fun _ => Ready) origin before)
+    (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ = ok (some old, back))
+    (written : after.rows = back (some row)) (one : Taken old row) : RowsRel mem (fun _ => Taken) origin after :=
+  steps.then_taken held (.of_write laws select written (fun _ row => steps.weaken (steps.refl row)) one)
+
+/-- No row takes the segment. -/
+theorem none_taken (steps : ArriveSteps mem Ready Taken) (held : RowsRel mem (fun _ => Ready) origin before) :
+    RowsRel mem (fun _ => Taken) origin before := held.mono fun _ _ _ => steps.weaken
+
+end ArriveSteps
+
+end TcpLayerTopJoin

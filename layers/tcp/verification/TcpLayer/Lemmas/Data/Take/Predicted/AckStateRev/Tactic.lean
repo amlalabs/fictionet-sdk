@@ -115,10 +115,12 @@ macro "ack_state_rev_seg" : tactic => `(tactic| (
       (TcpLayerTopDataGeneralPredictedSpec.pred_has seg.flags hflg').1)) inside.1 opened
   rw [← hsegw] at offered_ok advance_ok
   rw [← hsegs] at advance_ok
-  have hres' := TcpLayerTopDataGeneralPredictedAckState.arrive_open_general_ack_state _ _ _ _
+  obtain ⟨hack, hyfin, hyst, hres'⟩ := TcpLayerTopDataGeneralPredictedAckState.arrive_open_general_ack_state _ _ _ _
     { row with now := if now1 > row.now then now1 else row.now } _ _ _ _ seg bytes _ _ _
     hrw.next_lo hrw.next_lim hrw.wnd hrw.iss_una hrw.send_shift hst0 hflg' hseqc hidl hka hsw hwinseg
-    hpawsc htz hlu inside.1 inside.2 hopen' offered_ok advance_ok window_ok after_ok))
+    hpawsc htz hlu inside.1 inside.2 hopen' offered_ok advance_ok window_ok after_ok
+  have hstill := ack_state_waited hRows hslot0 (take_window_waited _ _ _ _ window_ok) hyfin hyst after_ok hack hlu
+    inside.1 inside.2))
 
 set_option hygiene false in
 /-- The proof of `ack_state_route_rev`. -/
@@ -186,7 +188,7 @@ macro "ack_state_rev" : tactic => `(tactic| (
     obtain rfl := ok_inj (hu'.symm.trans unsent_ok)
     exact ack_state_rev_finish mem laws hq net bytes sy now1 hs1clk hs1rep hs1adv d hdec seg hsg at_ row
       back back2 hslot hslot0 hmut hmut2 hfind_d hst0 _ hflg' hlu inside.1 hquiet hfar hsack0 _ hgen
-      rfl hk_some hkv
+      (owedAfter_waited (TcpLayerTopDataTakePredictedRow.tsAfter_waited hstill _) _) rfl hk_some hkv
   | taken_other _ header row_some rx_ok wake_ok test options lifted inside pc_ok total_eq sum_ok
       value_ok opened offered_ok advance_ok window_ok after_ok not_go =>
     ack_state_rev_read
@@ -195,4 +197,4 @@ macro "ack_state_rev" : tactic => `(tactic| (
     · exact absurd hgo not_go
     exact ack_state_rev_finish mem laws hq net bytes sy now1 hs1clk hs1rep hs1adv d hdec seg hsg at_ row
       back back2 hslot hslot0 hmut hmut2 hfind_d hst0 _ hflg' hlu inside.1 hquiet hfar hsack0 _ hgen
-      rfl hk_some hkv))
+      (waitedRow_still hstill rfl rfl rfl rfl rfl rfl) rfl hk_some hkv))

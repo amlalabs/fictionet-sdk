@@ -124,7 +124,13 @@ theorem ArrivalsFrom.of_dated (dated : ArrivalsDated es)
       rcases List.mem_cons.mp inside with is | inside
       · cases is
       · exact later nm y x inside arrives
-    | unsentSeg _ _ _ _ _ | queueReport _ _ _ | negativeAdvice _ _ _ =>
+    | unsentSeg _ _ _ _ _ lost =>
+      rcases List.mem_append.mp inside with is | inside
+      · cases lost with
+        | false => cases is
+        | true => exact skip (List.mem_singleton.mp is) nofun
+      · exact later nm y x inside arrives
+    | queueReport _ _ _ | negativeAdvice _ _ _ =>
       rcases List.mem_cons.mp inside with is | inside
       · exact skip is nofun
       · exact later nm y x inside arrives

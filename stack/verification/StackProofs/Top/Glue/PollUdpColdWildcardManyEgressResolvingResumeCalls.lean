@@ -4,7 +4,8 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingState
 /-! # The native calls of one egress loop while cold wildcards wait for a lookup
 
 Native `egress_loop` drains the lower layers, runs rounds until one stops, and
-when that round asks to resume it pulls UDP and starts again.
+when that round asks to resume it pulls UDP and starts again. When the device
+took no frame, it ends with TCP's call that lets held text wait.
 `ColdWildcardResolvingCalls` lists those calls in order. Each entry holds the
 state and the history before and after its call, what the call added to every
 log, and the reports UDP handed up during it.
@@ -27,12 +28,15 @@ inductive EgressLoopAt where
   | turns (changed : Bool)
   /-- A round asked to resume: about to pull UDP. -/
   | pull
+  /-- The device took no frame: about to let the text TCP holds back wait. -/
+  | full
   /-- The loop returned. -/
   | ended
 
-/-- A stopping round asks to resume or ends the loop. -/
-def EgressLoopAt.afterStop (resume : Bool) : EgressLoopAt :=
-  if resume then .pull else .ended
+/-- A round stops with the device full, asks to resume or ends the loop. -/
+def EgressLoopAt.afterStop : EgressEnd → EgressLoopAt
+  | .full => .full
+  | .quiet resume => if resume then .pull else .ended
 
 section Seen
 
@@ -85,13 +89,13 @@ inductive ColdWildcardResolvingCall
           out := { start with ifaceState := { start.ifaceState with stack }, dev }
           final := history, added := .empty, lookupAdded := [], reports := [] }
   /-- A lower drain that found the device full, and the end of the overdue reassemblies after
-  it. The loop is over. -/
+  it. -/
   | full {start : State} {history : ColdWildcardResolvingHistory} {stack : Stack R MB}
       {ip : StackEffect.StackIp R MB} {dev : D} {before changed : Bool}
       (run : LowerDrain driver now start.ifaceState.stack start.dev before stack dev false changed)
       (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) stack.ip stack.last_now = ok ip) :
       ColdWildcardResolvingCall driver now tcp udp isIp udpEmpty tcpIdle Round Pull
-        { place := .drain before, start, history, next := .ended
+        { place := .drain before, start, history, next := .full
           out := { start with ifaceState := { start.ifaceState with stack := { stack with ip } }, dev }
           final := history, added := .empty, lookupAdded := [], reports := [] }
   /-- A round after which the scheduler goes on. -/
@@ -101,13 +105,20 @@ inductive ColdWildcardResolvingCall
       (round : Round tcpIdle start before history (.next mid changed) final reports) :
       ColdWildcardResolvingCall driver now tcp udp isIp udpEmpty tcpIdle Round Pull
         { place := .turns before, start, history, next := .turns changed, out := mid, final, added, lookupAdded, reports }
-  /-- The round that stops the scheduler, with its `resume` bit. -/
-  | stop {start out : State} {history final : ColdWildcardResolvingHistory} {before changed resume : Bool}
+  /-- The round that stops the scheduler, with how it ended. -/
+  | stop {start out : State} {history final : ColdWildcardResolvingHistory} {before changed : Bool} {ended : EgressEnd}
       {added : ColdWildcardEgressEvents} {lookupAdded : List ColdWildcardLookupEvent} {reports : List Ab}
-      (run : egressRound isIp udpEmpty tcpIdle driver now tcp udp start before = ok (.stop out changed resume))
-      (round : Round tcpIdle start before history (.stop out changed resume) final reports) :
+      (run : egressRound isIp udpEmpty tcpIdle driver now tcp udp start before = ok (.stop out changed ended))
+      (round : Round tcpIdle start before history (.stop out changed ended) final reports) :
       ColdWildcardResolvingCall driver now tcp udp isIp udpEmpty tcpIdle Round Pull
-        { place := .turns before, start, history, next := .afterStop resume, out, final, added, lookupAdded, reports }
+        { place := .turns before, start, history, next := .afterStop ended, out, final, added, lookupAdded, reports }
+  /-- With the device full, the text TCP holds back waits from the clock of the stack. The history is the one
+  before the call. -/
+  | textWaits {start out : State} {history : ColdWildcardResolvingHistory}
+      (run : EgressEnd.full.settle tcp start = ok out) :
+      ColdWildcardResolvingCall driver now tcp udp isIp udpEmpty tcpIdle Round Pull
+        { place := .full, start, history, next := .ended, out, final := history, added := .empty, lookupAdded := []
+          reports := [] }
   /-- The pull before a resume. The next phase starts with `changed` set. -/
   | pull {start : State} {set : Sockets} {history final : ColdWildcardResolvingHistory}
       {added : ColdWildcardEgressEvents} {lookupAdded : List ColdWildcardLookupEvent} {reports : List Ab}
@@ -182,6 +193,7 @@ structure ColdWildcardResolvingResumeLaws
     ∃ final reports, Pull start history set final reports ∧ ready { start with sockets := set } ∧
       final.At udp c₀ facts₀ n set ∧
       ∃ added lookupAdded, final.base.events = history.base.events.append added ∧ final.log = history.log ++ lookupAdded
+  textWaits : TextWaitsKept tcp ready
   finish : ∀ {start : State} {set : Sockets} {swept : Bool},
     sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) →
     ready start → ready { start with sockets := set }

@@ -1,6 +1,9 @@
 import LinkLayer.Lemmas.Arp.Clock
 import LinkLayer.Lemmas.Arp.Hint.Header
+import LinkLayer.Top.Hardware
 import LinkLayer.Top.LookupOwed
+import LinkLayer.Top.ReceiveLimit
+import LinkLayer.Top.WantRetry
 
 /-! # Calls that keep every lookup
 
@@ -32,6 +35,12 @@ theorem WaitsUntil.pull {answer} (waits : WaitsUntil a address t) (ran : linkTak
     WaitsUntil b address t :=
   pull_preserves waitsKeeper waits ran
 
+/-- What a pull hands up is a notice, never a packet. -/
+theorem pull_no_packet {up : fictionet_interface_packets.ToIp (Slice U8)} (ran : linkTakes.pull a now = ok (.Up up, b)) :
+    ∀ packet, up ≠ .Packet packet := by
+  rintro _ rfl
+  exact pull_up_notice _ _ _ ran
+
 namespace LookupsKept
 
 /-- The list of directed broadcasts is the same. -/
@@ -43,10 +52,14 @@ theorem refl (a : ArrayLink) : LookupsKept a a := ⟨id, id, rfl⟩
 theorem trans (first : LookupsKept a b) (second : LookupsKept b c) : LookupsKept a c :=
   ⟨second.waits ∘ first.waits, second.owed ∘ first.owed, second.broadcasts.trans first.broadcasts⟩
 
-private theorem of_keeper (kept : ∀ {P : ArrayLink → Prop}, Keeper P (fun _ => False) False → P a → P b) :
+private theorem of_keeper (kept : ∀ {P : ArrayLink → Prop}, Keeper P (fun _ => False) False False → P a → P b) :
     LookupsKept a b :=
-  ⟨kept { waitsKeeper with notice := fun took => took.elim }, kept lookupOwedKeeper,
-    kept { broadcastsKeeper with arp := fun heard => heard.elim, notice := fun took => took.elim } rfl⟩
+  ⟨kept { waitsKeeper with
+      unch := fun old same step => waitsKeeper.unch old same (step.mono False.elim), notice := fun took => took.elim },
+    kept lookupOwedKeeper,
+    kept { broadcastsKeeper with
+      unch := fun old same step => broadcastsKeeper.unch old same (step.mono False.elim)
+      arp := fun heard => heard.elim, notice := fun took => took.elim } rfl⟩
 
 theorem step (kept : StepKept a b) : LookupsKept a b := of_keeper fun K held => K.step held kept
 
@@ -58,6 +71,9 @@ theorem emit {out out' : Slice U8} (ran : linkLayer.emit a now out = ok (b, out'
 
 theorem want {request} (ran : linkLayer.want a now request = ok b) : LookupsKept a b :=
   of_keeper fun K held => want_preserves K.sending held ran
+
+theorem want_retry {request answer} (ran : linkLayer.want_retry a now request = ok (answer, b)) : LookupsKept a b :=
+  want (want_of_want_retry Mem ran)
 
 theorem wrap {request} {out out' : Slice U8} (ran : linkLayer.wrap a now request out = ok (b, out')) :
     LookupsKept a b :=
@@ -75,10 +91,20 @@ theorem header {request answer} (ran : linkLayer.header a request = ok (answer, 
   · exact ⟨⟨coherent, held.table.2.same (by rw [frame])⟩, by rw [frame]; exact held.cleared,
       fun le => (held.waits (by rwa [frame] at le)).of_rows (by rw [frame])⟩
   · exact ⟨held.ready.unread (by rw [frame]; rfl), ⟨coherent, held.table.2.same (by rw [frame])⟩,
-      held.owed_of (by rw [frame]) (rowOpen_of_rows (by rw [frame]))⟩
+      by rw [frame]; exact held.addressed, held.owed_of (by rw [frame]) (rowOpen_of_rows (by rw [frame]))⟩
 
 theorem send_to {request answer} (ran : Link.send_to Mem a request = ok (answer, b)) : LookupsKept a b :=
   header (header_of_send_to Mem _ _ _ _ ran).choose_spec
+
+theorem set_receive_limit {limit} (ran : Link.set_receive_limit Mem a limit = ok b) : LookupsKept a b := by
+  cases Library.ok_inj ((LinkLayerTop.set_receive_limit_eq Mem a limit).symm.trans ran)
+  exact .step (.kept rfl)
+
+theorem set_hardware_addr {address taken} (ran : Link.set_hardware_addr Mem a address = ok (taken, b)) : LookupsKept a b := by
+  rw [LinkHardware.set_hardware_addr_spec, ok.injEq] at ran
+  split at ran
+  · split at ran <;> cases ran <;> exact .step (.kept rfl)
+  all_goals cases ran; exact .step (.kept rfl)
 
 /-- A frame that Link does not take itself. -/
 theorem arrive {below answer} (ran : linkTakes.arrive a now below = ok (answer, b)) (more : answer ≠ .Done) :

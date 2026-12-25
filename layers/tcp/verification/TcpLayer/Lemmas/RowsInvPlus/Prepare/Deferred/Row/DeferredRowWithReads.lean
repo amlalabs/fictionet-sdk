@@ -3,6 +3,7 @@ import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
+import TcpLayer.Lemmas.Late.Window.Open
 import TcpProtoSpec.SendStream
 import TcpSegment
 import TcpProtoSpec.Cubic
@@ -12,6 +13,8 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.DeferRowWindow
+import TcpLayer.Lemmas.Timers.Reset.DeferRowDue
 import TcpLayer.Lemmas.Timers.DeferRow
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
@@ -79,7 +82,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     (hlive : row.state ≠ .Closed)
     (preparedClock : (effNow s now).val ≤ row.now.val)
     (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now)
-    (hdtw : TcpLayerTopInv.DeferredTwLive (effNow s now) row) :
+    (hdtw : TcpLayerTopInv.TimersPast (effNow s now) row) :
     let ev : CallsEv Msg := .deferred (effNow s now).val (slotRecordId at_ row)
     ∃ s'' armed,
       (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
@@ -348,17 +351,14 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
           have hlog := hq.deferred_row_logged j r' hs0 hst hbit
           rw [hdef_at hdm_ne] at hlog
           exact List.mem_append_left _ hlog
-      deferred_tw_live := fun j r' hs' hst hbit => by
+      deferred_timers := fun j r' hs' hst hbit => by
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-        · have hk : (deferRow armed).state = row.state ∧
-              (deferRow armed).timers.time_wait = row.timers.time_wait ∧
-              (deferRow armed).tw_at_far = row.tw_at_far := by
-            rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩ <;> exact ⟨rfl, rfl, rfl⟩
-          exact TcpLayerTopInv.DeferredTwLive.frame hdtw hk.1 hk.2.1 hk.2.2
+        · exact TcpLayerTopTimersChosen.deferRow_timersPast hRows slot arm hdtw
+            (TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far)
         · have h1 := hq.deferred_rows_sync ⟨j, r', hs0, hst, hbit⟩
           have hdm_ne : s.deferred_mask ≠ 0#u8 := fun h0 => by
             apply h1; rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
-          have hlog := hq.deferred_tw_live j r' hs0 hst hbit
+          have hlog := hq.deferred_timers j r' hs0 hst hbit
           rw [hdef_at hdm_ne] at hlog
           exact hlog
       deferred_owed_imp := fun hne => by
@@ -470,6 +470,10 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         · simp only [frame, conn.Conn.retrans, conn.Conn.timers, slotRecordId]
           refine { (hRows.slot_wf j r0 hs0) with
               closed := fun hc => absurd hc hlive
+              deferred_first := by
+                rcases armFields with rfl | ⟨idle, _⟩
+                · exact (hRows.slot_wf j _ hs0).deferred_first
+                · exact fun _ => idle
               listener := fun hl => ?_
               connected := fun hf => ?_ }
           · obtain ⟨a, inc, b, hm, c⟩ := hli hl
@@ -572,7 +576,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
           (by rw [hs1_clk]; exact hclk_le)
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact wake
-        · exact TcpLayerTopTimersChosen.deferRow_wake hRows slot hlive arm wake
+        · exact TcpLayerTopTimersChosen.deferRow_wake arm wake
       time_wait_exact := fun j r' inc ha htw => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
@@ -609,145 +613,32 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hnb.timers_wake_eq j r0 hs0
         · exact timersKept.timers_wake_eq }
-  have hready_defer : ∀ r0 : conn.Conn Bf Rn, RowReadyOrDeferred (deferRow r0) := fun r0 =>
-    Or.inr (TcpEffect.cold_mark r0.cold_mask)
+  have hs1_clk' : s''.clock = effNow s now := hs1_clk
   have hdue' : DueInv deviceMtu mem laws s'' cs (l ++ [ev]) :=
-    { owed_conn_replies := fun j r' inc ha hne => by
-        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact owedHeld_mono (hdue.owed_conn_replies j r0 inc ha0 hne)
-            (by change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le)
-        · exact Or.inl (hready_defer armed)
-      active_open_syn_due := fun j r' inc ha hst hnx => by
-        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact (hdue.active_open_syn_due j r0 inc ha0 hst hnx).imp id
-            (fun ⟨hu, hr⟩ => ⟨hu, hr.imp id (fun hf => by
-              change seq.FAR.val ≤ s1.clock.val + max 1000 r0.rtt.rto.val; rw [hs1_clk]; omega)⟩)
-        · exact Or.inl (hready_defer armed)
-      ack_deadline_armed := fun j r' inc idx rx ha hrx hneed hnot => by
-        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
-        obtain ⟨h1, h2, h3, hr⟩ := hdue.ack_deadline_armed j r0 inc idx rx ha0 hrx hneed hnot
-        rcases hr0 with rfl | ⟨rfl, rfl, rfl⟩
-        · refine ⟨h1, h2, h3, ?_⟩
-          rcases hr with ha1 | ⟨hb1, hb2, hdef | hclk⟩ | hc1
-          · exact Or.inl ha1
-          · exact Or.inr (Or.inl ⟨hb1, hb2, Or.inl (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)⟩)
-          · exact Or.inr (Or.inl ⟨hb1, hb2, Or.inr (by change rx.t + TcpProtoSpec.ackDelayMs ≤ s1.clock.val; rw [hs1_clk]; omega)⟩)
-          · exact Or.inr (Or.inr hc1)
-        · simp only [frame, conn.Conn.retrans, conn.Conn.timers, slotRecordId, ack]
-          refine ⟨h1, h2, h3, ?_⟩
-          rcases hr with ⟨hao, _⟩ | ⟨hb1, _, hdef | hclk⟩ | hc1
-          · refine Or.inr (Or.inl ⟨hao, TcpEffect.cold_mark r0.cold_mask, ?_⟩)
-            by_cases hlt : (effNow s now).val < rx.t + TcpProtoSpec.ackDelayMs
-            · refine Or.inl ⟨(effNow s now).val, ?_, ?_, hlt⟩
-              · simpa only [ev, nm, slotRecordId] using List.mem_append_right l (List.mem_singleton_self ev)
-              · have hrx_le : rx.t ≤ s.clock.val := by
-                  have hmem_proto : TcpProtoSpec.Event.received rx ∈ inc.proto := List.mem_of_getElem? hrx
-                  obtain ⟨ent, hent_mem, hent_eq⟩ := List.mem_filterMap.1 hmem_proto
-                  have hent_t : ent.time = rx.t := by
-                    cases ent with
-                    | received x _ => cases hent_eq; rfl
-                    | wire ev0 => cases ev0 <;> cases hent_eq; rfl
-                    | user _ c => cases c <;> cases hent_eq
-                    | _ => cases hent_eq
-                  have hle_ent := TcpLayerTopRecoverable.entries_time_le_of_hostReads hR hci.host_time_le
-                    ha0.2.2.2.in_names inc (List.mem_of_getLast? ha0.2.2.1) ent hent_mem
-                  omega
-                exact le_trans hrx_le hclk_le
-            · exact Or.inr (by change rx.t + TcpProtoSpec.ackDelayMs ≤ s1.clock.val; rw [hs1_clk]; omega)
-          · exact Or.inr (Or.inl ⟨hb1, TcpEffect.cold_mark r0.cold_mask,
-              Or.inl (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)⟩)
-          · exact Or.inr (Or.inl ⟨hb1, TcpEffect.cold_mark r0.cold_mask,
-              Or.inr (by change rx.t + TcpProtoSpec.ackDelayMs ≤ s1.clock.val; rw [hs1_clk]; omega)⟩)
-          · exact Or.inr (Or.inr hc1)
-      unacked_rto_armed := fun j r' inc t0 ha ht0 => by
-        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
-        obtain ⟨hlt, hr⟩ := hdue.unacked_rto_armed j r0 inc t0 ha0 ht0
-        change r'.send.una.val < r'.send.max.val ∧
-          (RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
-            RtoProgressClock r' s1.clock)
-        rw [hs1_clk]
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hf => hf.clock_mono hclk_le))⟩
-        · exact ⟨by simpa only [frame, conn.Conn.retrans, conn.Conn.timers] using hlt, Or.inl (hready_defer armed)⟩
-      unacked_retransmit_armed := fun j r' inc ha hlt => by
-        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
-        change r'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock r' s1.clock ∨
-          r'.state = .Listen
-        rw [hs1_clk]
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact (hdue.unacked_retransmit_armed j r0 inc ha0 hlt).imp id
-            (fun h => h.imp (fun bound => bound.clock_mono hclk_le) id)
-        · rcases armFields with same | ⟨noFlight, _, _, _, shape, _, _⟩
-          · have hlt0 : r0.send.una.val < r0.send.max.val := by
-              simpa only [marked, same, deferRow] using hlt
-            rcases hdue.unacked_retransmit_armed j r0 inc ha0 hlt0 with h1 | h2 | h4
-            · exact Or.inl (by simpa only [marked, same, deferRow] using h1)
-            · exact Or.inr (Or.inl (by
-                simpa only [marked, same, deferRow, RtoProgressClock] using h2.clock_mono hclk_le))
-            · exact Or.inr (Or.inr (by simpa only [marked, same, deferRow] using h4))
-          · exact absurd hlt (by
-              simp only [marked, shape, deferRow, conn.Conn.send, noFlight, lt_irrefl,
-                not_false_eq_true])
-      zwp_armed := fun j r' inc bb ha hpw hlen => by
-        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
-        change (r'.send.una = r'.send.next →
-            RowReadyOrDeferred r' ∨ r'.timers.persist ≠ seq.FAR ∨
-              (r'.send.una.val < r'.send.max.val ∧ r'.timers.retransmit ≠ seq.FAR) ∨
-              RtoProgressClock r' s1.clock) ∧
-          (r'.send.una.val < r'.send.next.val →
-            RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
-              RtoProgressClock r' s1.clock)
-        rw [hs1_clk]
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · obtain ⟨hz1, hz2⟩ := hdue.zwp_armed j r0 inc bb ha0 hpw hlen
-          exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun h2 => h2.imp id (fun hf => hf.clock_mono hclk_le))),
-                 fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hf => hf.clock_mono hclk_le))⟩
-        · exact ⟨fun _ => Or.inl (hready_defer armed), fun _ => Or.inl (hready_defer armed)⟩
-      fin_queued_progress := fun j r' inc ha hfin => by
-        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact (hdue.fin_queued_progress j r0 inc ha0 hfin).imp id
-            (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by
-              change seq.FAR.val ≤ s1.clock.val + max 1000 r0.rtt.rto.val; rw [hs1_clk]; omega)))
-        · exact Or.inl (hready_defer armed)
-      fin_queued_ready := fun j r' inc ha hfin huna hbuf hfree => by
-        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact hdue.fin_queued_ready j r0 inc ha0 hfin huna hbuf hfree
-        · exact .inl (hready_defer armed)
-      text_kept := fun j r' inc ha => by
-        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact hdue.text_kept j r0 inc ha0
-        · exact .of_ready (hready_defer armed)
-      resend_kept := fun j r' inc ha => by
-        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact (hdue.resend_kept j r0 inc ha0).mono (by change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le)
-        · exact .of_ready (hready_defer armed)
-      unsent_progress := fun j r' inc ha hft hns hbuf huna => by
-        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact (hdue.unsent_progress j r0 inc ha0 hft hns hbuf huna).imp id
-            (fun h => h.imp id (fun hf => by
-              change seq.FAR.val ≤ s1.clock.val + max 1000 r0.rtt.rto.val; rw [hs1_clk]; omega))
-        · exact Or.inl (hready_defer armed)
-      pending_reset_tracked := fun j r' hs' hne => by
+    TcpLayerTopFrameHostDue.due_after_rows (by rw [hs1_clk']; exact hclk_le) (fun _ _ => List.mem_append_left _) hdue
+      (fun j r' inc ha => by
+        obtain ⟨r0, ha0, rfl | ⟨rfl, rfl, rfl⟩⟩ := hact_back j r' inc ha
+        · exact .inr ha0
+        · rw [frame]
+          refine .inl (TcpLayerTopTimersReset.changedDue_deferRow hR hci.host_time_le hdue ha0
+            (by rw [hs1_clk']; exact hclk_le) (fun _ _ => List.mem_append_left _)
+            (List.mem_append_right _ (by rw [hs1_clk']; exact List.mem_singleton_self _))
+            (hRows.live_no_reset j r0 ha0.1 hlive) ack (fun outstanding => ?_) ?_ ?_)
+          · rcases armFields with rfl | ⟨noFlight, _⟩
+            · rfl
+            · exact absurd outstanding (by simp only [conn.Conn.send, noFlight, lt_irrefl, not_false_eq_true])
+          · rw [← frame]
+            exact TcpLayerTopTimersChosen.deferRow_windowWaits arm
+              ((hci.row_now_le j r0 ha0.1).trans hclk_le) preparedClock ha0.2.2.2
+              (hRows.connected ha0.1) (hdue.window_waits j r0 inc ha0)
+          · rw [← frame, hs1_clk']
+            exact TcpLayerTopTimersChosen.deferRow_resendKept arm (hdue.resend_kept _ _ inc ha0) hclk_le)
+      (fun j r' hs' hne => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hdue.pending_reset_tracked j r0 hs0 hne
         · exact absurd (hRows.live_no_reset j r0 hs0 hlive)
-            (by simpa only [frame, conn.Conn.retrans, conn.Conn.timers] using hne)
-      pending_report_pullable := fun j r' inc ha hnp => by
-        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
-        change r'.reports.pending = true ∧ s1.reports_owed = true
-        rw [hs1_ro]
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact hdue.pending_report_pullable j r0 inc ha0 hnp
-        · simpa only [frame, conn.Conn.retrans, conn.Conn.timers] using hdue.pending_report_pullable j r0 inc ha0
-            (by simpa only [frame, conn.Conn.retrans, conn.Conn.timers] using hnp) }
+            (by simpa only [frame, conn.Conn.retrans, conn.Conn.timers] using hne))
   have hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) [ev] := by
     intro e he t' ht'

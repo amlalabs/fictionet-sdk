@@ -199,7 +199,9 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
         last4_until := core.num.U64.MAX, last6_until := core.num.U64.MAX,
         redirect4_set := false, redirect4_gw := 0#u32,
         payload_max := (p4.1, p6.2),
-        six := { NO_CONFIGURED6 with gateway := cfg.gateway6, changes := 1#u64 } } } := by
+        six := { NO_CONFIGURED6 with gateway := cfg.gateway6, changes := 1#u64 } }
+      deferred_at := core.num.U64.MAX
+      retry := none } := by
     dsimp only [s]; simp only [hout, hostEq, rH.outEq, hpay4Eq, hpay6Eq]; rfl
   have hcfgOk : RoutedConfigOk cfg [] [] [] [] :=
     { mtu_ge := by simpa [cfg, initStackIpConfig] using hMtu68

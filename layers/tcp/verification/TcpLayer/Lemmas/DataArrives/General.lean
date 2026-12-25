@@ -4,6 +4,7 @@ import TcpLayer.Effect.Arrive.ArriveOpen
 import TcpLayer.Effect.Arrive.PawsRejectsFields
 import TcpLayer.Effect.Arrive.UpdateWindow
 import TcpLayer.Lemmas.Data.Take.Predicted.Row.TakeWindowReports
+import TcpLayer.Lemmas.Timers.WaitedStill
 
 /-! # The general path takes a segment with text on an ESTABLISHED row
 
@@ -199,12 +200,17 @@ theorem general_row_takes_data (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
       · first
           | exact fun _ => ⟨rfl, rfl, rfl⟩
           | exact fun h => absurd (newerRun.symm.trans h) (by decide)
+    have still : ∀ o, TcpEffect.waitedRow { T with owes := o } = { T with owes := o } := by
+      subst hT
+      intro o
+      refine waitedRow_still (waitedRow_twice _) ?_ ?_ ?_ ?_ ?_ (TcpEffect.textTaken_persist _) <;>
+        rw [TcpEffect.textTaken_frame]
     simp only [conn.Conn.unsent_eq, bind_ok]
     generalize hr : T.incarnation.resend = rs
     generalize hk : T.incarnation.keep_alive_owed = kk
     cases rs <;> cases kk <;> simp only [uncurry_apply_pair, bind_ok] <;> split
     all_goals
       rw [← hr, ← hk]
-      exact ⟨_, rfl, data _⟩
+      exact ⟨_, (TcpEffect.thenWaits_ok _ _).trans (congrArg (fun a => ok (arrive.Reply.None, a)) (still _)), data _⟩
 
 end TcpLayerDataArrives

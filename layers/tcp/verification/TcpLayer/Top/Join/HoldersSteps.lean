@@ -1,5 +1,3 @@
-import TcpLayer.Effect.Tcp.ClearDeferred
-import TcpLayer.Effect.Tcp.DeferredChosen
 import TcpLayer.Effect.Tcp.LayerUnsent
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportAt
@@ -11,6 +9,8 @@ import TcpLayer.Effect.Tcp.WriteResetFrame
 import TcpLayer.Lemmas.Queue.TakeOwedRows
 import TcpLayer.Lemmas.Timers.Burst.Host.SegmentLimitFrame
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
+import TcpLayer.Top.Join.DeferredRow
+import TcpLayer.Top.Join.InPlace.HeldTextWaits
 import TcpLayer.Top.Join.Learned
 import TcpLayer.Top.Join.ResolutionArrival
 import TcpLayer.Top.Join.ResolutionPrepare
@@ -68,19 +68,8 @@ theorem RunsKept.of_prepare (laws : TcpStorageLaws mem) {now : U64} {header}
   ((RowsKept.refl before).of_prepare (laws := laws) run).fronts
 
 theorem RunsKept.of_unblocked (laws : TcpStorageLaws mem)
-    (run : (tcpTakes mem).LayerInst.unblocked before = ok after) : RunsKept mem before after := by
-  have whole := run
-  rw [TcpLayerTopTimersDeferred.unblocked_spec] at run
-  split at run
-  · rw [TcpEffect.Tcp.clear_deferred_eq] at run
-    simp only [lift, bind_ok] at run
-    split at run
-    · obtain ⟨count, counted, _⟩ := Library.bind_ok_inv run
-      exact ((RowsKept.refl before).of_unblocked laws counted whole).fronts
-    · obtain rfl := Library.ok_inj run
-      exact .of_rows rfl
-  · obtain rfl := Library.ok_inj run
-    exact .refl _
+    (run : (tcpTakes mem).LayerInst.unblocked before = ok after) : RunsKept mem before after :=
+  RowsKept.fronts (.of_unblocked laws .refl .of_walk run)
 
 theorem RunsKept.of_failed (laws : TcpStorageLaws mem) {now token : U64}
     (run : (tcpTakes mem).LayerInst.failed_v6 before now token = ok after) : RunsKept mem before after := by
@@ -94,6 +83,11 @@ theorem RunsKept.of_failed (laws : TcpStorageLaws mem) {now token : U64}
 theorem RunsKept.of_pull (laws : TcpStorageLaws mem) {now : U64} {up}
     (run : (tcpTakes mem).pull before now = ok (up, after)) : RunsKept mem before after :=
   ((RowsKept.refl before).of_pull laws run).fronts
+
+theorem RunsKept.of_held_text_waits (laws : TcpStorageLaws mem) {now : U64}
+    (run : Tcp.held_text_waits mem before now = ok after) : RunsKept mem before after :=
+  RowsKept.fronts
+    (held_text_waits_rows laws (fun _ => .refl) (fun _ _ _ _ => .trans) (fun _ => heldRow_holder _) run)
 
 /-! ## The segment chosen last: sent, put off or refused -/
 
@@ -167,48 +161,13 @@ theorem RunsKept.of_emit (laws : TcpStorageLaws mem) {now : U64} {out out' : Sli
         exact (RowsKept.of_same_back laws select rows).fronts
 
 theorem RunsKept.of_deferred (laws : TcpStorageLaws mem) {now : U64}
-    (run : (tcpTakes mem).LayerInst.deferred before now = ok after) : RunsKept mem before after := by
-  change Tcp.deferred_chosen mem before now = ok after at run
-  rw [TcpEffect.Tcp.deferred_chosen_eq] at run
-  obtain ⟨⟨_, clocked⟩, clock, run⟩ := Library.bind_ok_inv run
-  refine (RunsKept.of_step_clock clock).trans ?_
-  simp only [uncurry_apply_pair] at run
-  split at run
-  · obtain rfl := Library.ok_inj run
-    exact .refl _
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    split at run
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain rfl := Library.ok_inj run
-      exact .of_rows rfl
-    · obtain ⟨⟨_, _⟩, taken, run⟩ := Library.bind_ok_inv run
-      obtain rfl := Library.ok_inj run
-      have rows := TcpLayerTopTimersBurst.take_owed_rows mem _ taken
-      exact .of_rows rows
-  · obtain ⟨⟨slot, back⟩, select, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    obtain ⟨⟨table, _⟩, write, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    have rows : after.rows = table := by split at run <;> (obtain rfl := Library.ok_inj run; rfl)
-    cases slot with
-    | none =>
-      obtain ⟨rfl, _⟩ := Library.ok_pair_inj write
-      exact (RowsKept.of_vacant laws select rows).fronts
-    | some row =>
-      obtain ⟨_, armed, write⟩ := Library.bind_ok_inv write
-      obtain ⟨_, wait, write⟩ := Library.bind_ok_inv write
-      obtain rfl := (TcpEffect.start_wait_effect _ _ _ _ _ _).mp wait
-      obtain ⟨_, put, write⟩ := Library.bind_ok_inv write
-      rw [TcpEffect.put_off_eq] at put
-      obtain rfl := Library.ok_inj put
-      obtain ⟨rfl, _⟩ := Library.ok_pair_inj write
-      obtain ⟨_, again, shape⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields _ _ _ _ row _ _
+    (run : (tcpTakes mem).LayerInst.deferred before now = ok after) : RunsKept mem before after :=
+  (RowsRel.of_deferred laws run).mono fun _ old _ => by
+    rintro (rfl | ⟨_, _, armed, rfl⟩)
+    · exact .refl _
+    · obtain ⟨_, again, shape⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields _ _ _ _ old _ _
       obtain rfl := Library.ok_inj (again.symm.trans armed)
-      refine .of_write laws select rows ?_
-      rcases shape with rfl | ⟨_, _, _, _, rfl, _⟩ <;> exact ⟨.of_eq rfl, le_rfl⟩
+      rcases shape with rfl | ⟨_, _, _, _, rfl, _⟩ <;> exact ⟨⟨rfl, rfl, id, id, fun _ => id, id⟩, le_rfl⟩
 
 theorem RunsKept.of_unsent (laws : TcpStorageLaws mem) {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal}
@@ -216,7 +175,12 @@ theorem RunsKept.of_unsent (laws : TcpStorageLaws mem) {now : U64}
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem before now why = _ at run
   rw [TcpEffect.Tcp.layer_unsent_eq] at run
   cases why with
-  | Arguments | NoRoute | LocalNetwork => exact .of_unsent_chosen laws run
+  | Arguments | NoRoute =>
+    dsimp only at run
+    split at run
+    · exact .of_deferred laws run
+    all_goals exact .of_unsent_chosen laws run
+  | LocalNetwork => exact .of_unsent_chosen laws run
   | AddressUnreachable6 =>
     obtain ⟨⟨table, _, _⟩, marked, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
@@ -240,7 +204,7 @@ theorem RunsKept.of_unsent (laws : TcpStorageLaws mem) {now : U64}
         obtain ⟨rfl, _⟩ := Library.ok_pair_inj write
         rw [TcpEffect.conn_resolution_failed_v6_eq] at failed
         obtain rfl := Library.ok_inj failed
-        exact .of_write laws select rfl ⟨.of_eq rfl, le_rfl⟩
+        exact .of_write laws select rfl ⟨⟨rfl, rfl, id, id, fun _ => id, id⟩, le_rfl⟩
   | TooLarge limit =>
     dsimp only at run
     rw [TcpEffect.Tcp.too_large_chosen_eq] at run
@@ -262,23 +226,8 @@ theorem RunsKept.of_unsent (laws : TcpStorageLaws mem) {now : U64}
         · exact (RunsKept.of_write laws select rfl same).trans (.of_unsent_chosen laws run)
 
 theorem RunsKept.of_marked (laws : TcpStorageLaws mem) {token : U64}
-    (run : (tcpTakes mem).LayerInst.waiting_for_v6 before token = ok after) : RunsKept mem before after := by
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem before token = _ at run
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 at run
-  split at run
-  · obtain rfl := Library.ok_inj run
-    exact .refl _
-  · obtain rfl := Library.ok_inj run
-    exact .refl _
-  · obtain ⟨⟨slot, back⟩, select, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    cases slot with
-    | none =>
-      obtain rfl := Library.ok_inj run
-      exact (RowsKept.of_vacant laws select rfl).fronts
-    | some row =>
-      obtain rfl := Library.ok_inj run
-      exact .of_write laws select rfl ⟨.of_eq rfl, le_rfl⟩
+    (run : (tcpTakes mem).LayerInst.waiting_for_v6 before token = ok after) : RunsKept mem before after :=
+  RowsRel.of_marked laws .refl (fun _ => ⟨⟨rfl, rfl, id, id, fun _ => id, id⟩, le_rfl⟩) run
 
 theorem RunsKept.of_learned {lesson} (run : (tcpLearns mem).learned before = ok (lesson, after)) :
     RunsKept mem before after := by

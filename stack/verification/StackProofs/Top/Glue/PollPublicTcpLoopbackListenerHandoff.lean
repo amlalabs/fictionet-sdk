@@ -382,7 +382,7 @@ private theorem listener_options_on_fresh (ss : AppVecSockets) (first second : s
       hop_limit := none
       tos := 0#u8
       algorithm := .Reno
-      user_timeout_ms := sockets.tcp.FAR
+      user_timeout_us := sockets.tcp.FAR
       keep_alive_ms := sockets.tcp.FAR } : sockets.tcp.Settings) = sockets.tcp.Settings.NEW := by
     unfold sockets.tcp.Settings.NEW sockets.tcp.Settings.OPENED
     rfl
@@ -392,8 +392,8 @@ private theorem listener_options_on_fresh (ss : AppVecSockets) (first second : s
     rfl
   have ackRun : sockets.tcp.ack_delay_ms (some ⟨10000#u64⟩) = ok 10#u64 := ack_delay_ten
   simp only [loopbackListenerTcpOptions, Std.bind_ok, Std.uncurry_apply_pair, Prod.casesOn,
-    Bool.false_eq_true, ↓reduceIte, currentSettings, ackRun, sockets.tcp.millis_or_far,
-    write, entryMut, settings, sameEntry, same, nameRun]
+    Bool.false_eq_true, ↓reduceIte, currentSettings, ackRun, sockets.tcp.user_timeout_us,
+    sockets.tcp.millis_or_far, write, entryMut, settings, sameEntry, same, nameRun]
 
 private theorem third_row_mut {host : AppVecTcpHost} (server client spare : LoopbackTcpRow)
     (rows : host.rows = loopbackTcpRowsOf server client (some spare)) :

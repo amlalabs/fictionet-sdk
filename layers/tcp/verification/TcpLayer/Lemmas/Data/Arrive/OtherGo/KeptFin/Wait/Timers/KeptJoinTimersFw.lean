@@ -101,7 +101,7 @@ CLOSING the ACK check's retransmission and persist timers. In both the ACK deadl
 or the row has unacknowledged octets, the idle state and keep-alive clauses hold, no keep-alive
 probe is owed, and the wake time is the earliest timer. -/
 theorem kept_join_timers_fw
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg}
@@ -129,8 +129,7 @@ theorem kept_join_timers_fw
     (hrfin : c.recv.fin = false)
     (hslice : KeptJoinTextFw laws c arv sg)
     (hfw2_um : c.state = .FinWait2 → c.send.una = c.send.max)
-    (holdClock : EcnHoldClock c s.clock)
-    (hclk : s.clock.val ≤ s'.clock.val) :
+    (holdClock : EcnHoldClock c s.clock) :
     ColdMaskSound c' ∧ c'.owes = true ∧ c'.generation = c.generation ∧
     (c'.state = .Closing ∨ c'.state = .TimeWait) ∧
     (c'.state = .TimeWait →
@@ -147,7 +146,6 @@ theorem kept_join_timers_fw
         min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val) ∧
     (c'.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
-    PersistWake s'.clock c' ∧
     (c'.user_timeout_at ≠ seq.FAR →
       c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
       (c'.send.una.val < c'.send.max.val ∨
@@ -240,10 +238,10 @@ theorem kept_join_timers_fw
       (hRows.cold_mask_sound _ _ hslot) hliftL hgo).recv_kept
   -- The ACK stage (`arrive_ack_with`) on the timers, the clock and the idle state.
   obtain ⟨-, hnow2, hidle2, hkam2, hutm2, hkao2, hkaf2, hlh2, hpr2,
-      hrto2, hpersF2, hpersW2, inactiveTimer, -, hwake2, hidleOff2,
+      hrto2, hpersF2, inactiveTimer, -, hwake2, hidleOff2,
       hrlo2, hrhi2, hus2, hos2, hps2, hftw2, hisu2⟩ :=
     peerFin_ack_stage_timers hRows hNB hslot hopen hcs_nm hmatch0 env hgo hfw2_um
-      (fun h0 => by rcases hfw with h | h <;> rw [h] at h0 <;> cases h0) holdClock hclk
+      (fun h0 => by rcases hfw with h | h <;> rw [h] at h0 <;> cases h0) holdClock
   have hackfs : c2.generation = c.generation ∧ c2.nagle = c.nagle ∧ c2.opened = c.opened ∧
       c2.tos = c.tos ∧ c2.hop_limit = c.hop_limit := by
     have hfl' : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -603,7 +601,6 @@ theorem kept_join_timers_fw
           min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val) ∧
       (c'.timers.persist ≠ seq.FAR →
         ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
-      PersistWake s'.clock c' ∧
       (c'.user_timeout_at ≠ seq.FAR →
         c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
         (c'.send.una.val < c'.send.max.val ∨
@@ -656,7 +653,6 @@ theorem kept_join_timers_fw
       exact ⟨Or.inl hst', fun h => absurd h hntw', fun _ => ⟨hrt', hpers', htw', htwf'⟩,
         by rw [hrt', hnow']; exact fun finite => rtoFloorOf_kept holdKept hrtt' (hrto2 finite),
         by rw [hpers', hnow']; exact hpersF2,
-        by intro hf; rw [hpers'] at hf; rw [hsend', hagr', hpers']; exact hpersW2 hf,
         fun h => absurd ut' h, fun h => absurd idl' h,
         ⟨by rw [idl', ka', ut', Nat.min_self], fun _ => hkao_tw,
           fun _ => ⟨ka', ut', hkao_tw⟩, fun hon => by rw [hidle', hoff0] at hon; cases hon⟩,
@@ -703,7 +699,6 @@ theorem kept_join_timers_fw
       exact ⟨Or.inl hst', fun h => absurd h hntw', fun _ => ⟨hrt', hpers', htw', htwf'⟩,
         by rw [hrt', hnow']; exact fun finite => rtoFloorOf_kept holdKept hrtt' (hrto2 finite),
         by rw [hpers', hnow']; exact hpersF2,
-        by intro hf; rw [hpers'] at hf; rw [hsend', hagr', hpers']; exact hpersW2 hf,
         hcl'.ut_valid, hcl'.idle_pos,
         ⟨hcl'.idle_min, fun _ => e_kao,
           (fun hoff => by rw [hidle', hon0] at hoff; cases hoff),
@@ -738,17 +733,17 @@ theorem kept_join_timers_fw
           simp only [Nat.min_self, Nat.min_eq_left hle', Nat.min_eq_right hle']
       exact ⟨Or.inr hst', fun _ => ⟨hrt', hpers', hidl', htwv, ka', ut', htwf'⟩,
         fun h => absurd hst' h,
-        fun h => absurd hrt' h, fun h => absurd hpers' h, fun h => absurd hpers' h,
+        fun h => absurd hrt' h, fun h => absurd hpers' h,
         fun h => absurd ut' h, fun h => absurd hidl' h,
         ⟨by rw [hidl', ka', ut', Nat.min_self], fun _ => hkao_tw,
           fun _ => ⟨ka', ut', hkao_tw⟩,
           fun _ => ⟨by rw [ka']; simp [keepAliveDeadline, hst'],
             by rw [ut']; simp [userTimeoutDeadline, hst']⟩⟩,
         hwake'⟩
-  obtain ⟨hst'2, htw_cl, hntw_cl, hrto_fl, hpers_fl, hpers_w, hut_v, hidle_pos, hidle_ex,
+  obtain ⟨hst'2, htw_cl, hntw_cl, hrto_fl, hpers_fl, hut_v, hidle_pos, hidle_ex,
     hwake_eq⟩ := htimers
   exact ⟨hcms', howes', hgen', hst'2, htw_cl, hntw_cl, Or.inr hunack', hrto_fl, hpers_fl,
-    hpers_w, hut_v, hidle_pos, hidle_ex, hwake_eq,
+    hut_v, hidle_pos, hidle_ex, hwake_eq,
     by rw [hreopen']; exact hftw2,
     by rw [hkam']; exact o_kam, by rw [hutm']; exact o_utm,
     by rw [hidle', hkam', hutm']; exact o_iff,

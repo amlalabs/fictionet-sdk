@@ -596,8 +596,8 @@ private theorem round_keeps_cache {before : State} {advance : EgressAdvance Stat
     exact ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem until_keeps_cache {before after : State}
-    {isIp udpEmpty tcpIdle prior marked resume : Bool}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) before prior after marked resume) :
+    {isIp udpEmpty tcpIdle prior marked : Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) before prior after marked ended) :
     UdpSourceCacheEq before.ifaceState.stack after.ifaceState.stack := by
   induction run with
   | stop ran => exact round_keeps_cache ran
@@ -605,8 +605,9 @@ private theorem until_keeps_cache {before after : State}
 
 private theorem blocking_keeps_cache {before after : State}
     {isIp udpEmpty tcpIdle prior marked resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle before prior after marked resume) :
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle before prior after marked resume) :
     UdpSourceCacheEq before.ifaceState.stack after.ifaceState.stack := by
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full lower _ =>
     have kept := lower_drain_keeps_udp_source_fields lower

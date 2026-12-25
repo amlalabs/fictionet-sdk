@@ -46,6 +46,13 @@ def crossingSettled (self : conn.Conn B E) (syn ece cwr : Bool) : conn.Conn B E 
         else self.incarnation.ecn,
       send_cold := { self.incarnation.send_cold with crossing := conn.Crossing.Settled } } }
 
+/-- The hold of an ECN-Echo stays. -/
+theorem crossingSettled_hold (self : conn.Conn B E) (syn ece cwr : Bool) :
+    (crossingSettled self syn ece cwr).incarnation.ecn.timer_hold = self.incarnation.ecn.timer_hold := by
+  unfold crossingSettled
+  dsimp only
+  split <;> rfl
+
 /-- What a run of `arrive.Conn.crossing_syn_ack` answers. -/
 inductive CrossingSynAckRun (self : conn.Conn B E) (seg : arrive.Seg) : conn.Conn B E → Prop
   /-- No crossing `SYN,ACK` has arrived: the row as it was. -/

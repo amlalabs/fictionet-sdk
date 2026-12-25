@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsHost
+import TcpLayer.Effect.Output.TextUntimed
 import TcpLayer.Effect.Tcp.Settle
 
 /-! # The row calls by place: which rows they leave alone -/
@@ -97,7 +98,8 @@ theorem tcpWriteSendAt_other (laws : TcpStorageLaws mem) {slot at_ : Usize} {hos
         exact .of_write laws select rfl (fun here => (other here).elim)
       · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
         simp only [uncurry_apply_pair] at run
-        simp only [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq, bind_ok, uncurry_apply_pair] at run
+        simp only [TcpEffect.text_untimed_eq, TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq, bind_ok,
+          uncurry_apply_pair] at run
         split at run <;>
         · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
           exact .of_write laws select rfl (fun here => (other here).elim)

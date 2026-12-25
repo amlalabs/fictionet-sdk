@@ -92,33 +92,6 @@ private theorem recheck {before : Udp} (law : RowsLawful ops) (live : PrefixUdp 
   | some row checked =>
     exact write_same_length law live row (checked_source_keeps_tx (mem := mem) checked)
 
-private theorem defer_selected {before after : Udp} (law : RowsLawful ops) (live : PrefixUdp mem named before)
-    {i : Usize} {anchor tick : U64}
-    (deferral : before.deferred_at = anchor ∨ before.deferred_at = core.num.U64.MAX ∨ before.deferred_at = tick)
-    (run : fictionet_layer_udp.Udp.deferred_chosen mem { before with chosen := i } tick = ok after) :
-    PrefixUdp mem named after ∧
-      (after.deferred_at = anchor ∨ after.deferred_at = core.num.U64.MAX ∨ after.deferred_at = tick) ∧
-      ChosenFrame before after := by
-  unfold fictionet_layer_udp.Udp.deferred_chosen at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · obtain ⟨⟨row, back⟩, read, run⟩ := Library.bind_ok_inv run
-    obtain ⟨rows, written, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    have kept : PrefixUdp mem named { before with rows } := by
-      cases row with
-      | none =>
-        cases Library.ok_inj written
-        rw [law.2.2.2 _ _ _ read]
-        exact live
-      | some sock =>
-        cases Library.ok_inj written
-        exact write_same_length law live read rfl
-    split at run <;>
-      (cases Library.ok_inj run; exact ⟨⟨kept.readable, kept.empty⟩, Or.inr (Or.inr rfl), Or.inr rfl⟩)
-  · cases Library.ok_inj run
-    exact ⟨⟨live.readable, live.empty⟩, deferral, Or.inr rfl⟩
-
 private theorem select_maybe_deferred {before after : Udp} (law : RowsLawful ops) (live : PrefixUdp mem named before)
     {anchor tick : U64} {slot : Option Usize}
     (finite : before.deferred_at ≠ core.num.U64.MAX)
@@ -154,18 +127,17 @@ private theorem unsendable {before after : Udp} (law : RowsLawful ops) (live : P
     {i : Usize} {anchor tick : U64} {report : layer.Pulled UdpLayerSim.Ab}
     (deferral : before.deferred_at = anchor ∨ before.deferred_at = core.num.U64.MAX ∨ before.deferred_at = tick)
     {packet : fictionet_layer_udp.Meta} (first : fictionet_layer_udp.Udp.first mem before i = ok (some packet))
-    (run : fictionet_layer_udp.Udp.unsendable mem before i tick = ok (report, after)) :
+    (run : fictionet_layer_udp.Udp.unsendable mem before i = ok (report, after)) :
     PrefixUdp mem named after ∧
       (after.deferred_at = anchor ∨ after.deferred_at = core.num.U64.MAX ∨ after.deferred_at = tick) ∧
       ChosenFrame before after := by
-  obtain ⟨_, _, _, _, defer⟩ | ⟨_, _, _, _, _, _, drop, checked, rfl⟩ :=
+  obtain ⟨_, _, _, _, _, _, drop, checked, rfl⟩ :=
     UdpLayerTop.udp_unsendable_head ((UdpLayerSim.first_copy_ok mem _ _ _).mpr first) run
-  · exact defer_selected law live deferral defer
-  · cases drop with
-    | kept => exact ⟨recheck law live checked, deferral, Or.inl rfl⟩
-    | dropped refused =>
-      obtain ⟨kept, time, chosen⟩ := live.refuse law refused
-      exact ⟨recheck law kept checked, by rw [time]; exact deferral, Or.inl chosen⟩
+  cases drop with
+  | kept => exact ⟨recheck law live checked, deferral, Or.inl rfl⟩
+  | dropped refused =>
+    obtain ⟨kept, time, chosen⟩ := live.refuse law refused
+    exact ⟨recheck law kept checked, by rw [time]; exact deferral, Or.inl chosen⟩
 
 private theorem pull_no_error {before after : Udp} (law : RowsLawful ops) (live : PrefixUdp mem named before)
     {anchor tick : U64} {report : layer.Pulled UdpLayerSim.Ab}

@@ -119,8 +119,7 @@ theorem untested_refuted : ¬ NetworkCallsMeet untested := by
     change ((Array.repeat 4#usize (⟨core.num.U128.from_be_bytes (candidate i).octets, 64#u8⟩ : fictionet_layer_ip.Cidr6)).val.take 1).any
       (fun cidr => decide (cidr.address = core.num.U128.from_be_bytes (candidate i).octets)) = true
     simp
-  rw [holds] at sends
-  obtain ⟨_, _, sends⟩ := Library.bind_ok_inv sends
+  rw [holds, ite_eq_left rfl] at sends
   cases Library.ok_inj sends
 
 theorem knowsNothing_refuted : ¬ NeighbourMeetsItsUse knowsNothing := by

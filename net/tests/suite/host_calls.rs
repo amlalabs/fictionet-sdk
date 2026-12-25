@@ -199,11 +199,11 @@ fn keep_alive_set_after_a_quiet_minute_counts_from_the_host_clock() {
         vec![],
         "nothing goes one millisecond after the call"
     );
-    w.settle(65_000);
+    w.settle(65_001);
     assert_eq!(
         w.segments(1, before).len(),
         1,
-        "the keep-alive goes at 65,000"
+        "the keep-alive goes at 65,001"
     );
 }
 

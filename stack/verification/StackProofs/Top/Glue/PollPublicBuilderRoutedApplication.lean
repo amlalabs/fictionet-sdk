@@ -312,7 +312,4 @@ theorem admitted_warm_recorded_routed_application
   exact ⟨cfg, link, pack, bundle, laws.linkLaws, ctrlOut, final, appliedAfter, devEq, minMtu, maxMtu, linkMtu,
     form, related, observed, lastObs, history, routes, finalLive, states⟩
 
-#print axioms admitted_cold_recorded_routed_application
-#print axioms admitted_warm_recorded_routed_application
-
 end StackGlue.Poll

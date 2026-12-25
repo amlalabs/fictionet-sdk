@@ -62,7 +62,7 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
     (_ : PublicTrace Lo initial (stateOf n dev)) (rowA rowB : _), n.iface.core.now = ⟨0#i64⟩ ∧
       n.sockets.udp.udp.deferred_at = core.num.U64.MAX ∧
       n.sockets.udp.udp.rows.slice.val = [rowA, rowB] ∧ rowA.tx.len ≠ 0#usize := by
-  obtain ⟨fresh, next, make, configured, _, _, source, _, _, _, _, sizes, now, _⟩ :=
+  obtain ⟨fresh, next, make, configured, _, _, _, _, _, _, _, _, now, _, _, _, _, _, ready, _⟩ :=
     bare_ip_loopback_interface_configure keys ports ipv4Ids ⟨0#i64⟩
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf make set
@@ -70,14 +70,14 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
   obtain ⟨mintedA, mintedB⟩ := minted set pair
   obtain ⟨_, _, _, rowA, rowB, m, met, pay, _, bindA, bindB, send, rows, _, _, view, rest⟩ :=
     standard_owned_udp_pair_send set pair 1#u16 2#u16 (by decide) (by decide) (by decide) (Array.repeat 4#usize 1#u8)
-      (by decide) one_ (by decide) (by decide)
+      bareIpLoopbackOctets (by decide) one_ (by decide) (by decide)
   have idle : OwnedSocketIdle _ := rest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have addA : sockets.SocketSet.add_udp Lo.tcp Lo.udp (ss : Lo.Sockets) = ok (.Ok a, (s₁ : Lo.Sockets)) := pair.first
   have addB : sockets.SocketSet.add_udp Lo.tcp Lo.udp (s₁ : Lo.Sockets) = ok (.Ok b, (s₂ : Lo.Sockets)) := pair.second
   obtain ⟨boundA, ranA, rfl⟩ := ownedUdpBind_run bindA
   obtain ⟨boundB, ranB, rfl⟩ := ownedUdpBind_run bindB
-  obtain ⟨u, ranSend, rfl⟩ := ownedUdpSend_run (send _ _ next.stack (by rw [source]; decide)
-    (loopback_send_fits sizes (by decide)))
+  obtain ⟨u, ranSend, rfl⟩ := ownedUdpSend_run (send _ _ next.stack (by rw [ready.addressCount]; decide)
+    (bare_ip_loopback_picks_own ready.addressCount ready.address _))
   refine ⟨_, { iface := { core := next }, sockets := { s₂ with udp := u } }, ⟨[], none⟩, start,
     .cons (.setIpAddrs bareIpLoopbackCidrs true next (by exact configured)) <|
     .cons (.addUdp (.Ok a) s₁ (by exact addA)) <| .cons (.addUdp (.Ok b) s₂ (by exact addB)) <|

@@ -5,6 +5,7 @@ public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.seq_full_limit
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
@@ -47,21 +48,22 @@ def alive.Conn.arm_idle
     then ok (self.incarnation, seq.FAR)
     else
       do
+      let idle ← seq.full_limit self.settings.keep_alive_ms
       let by_idle ←
         lift (core.num.U64.saturating_add self.incarnation.keep_alive_from
-          self.settings.keep_alive_ms)
+          idle)
       let keep_alive1 ←
         if self.incarnation.probes_unanswered > 0#u8
         then
           do
           let by_heard ←
-            lift (core.num.U64.saturating_add self.incarnation.last_heard
-              self.settings.keep_alive_ms)
+            lift (core.num.U64.saturating_add self.incarnation.last_heard idle)
           let i1 ←
             conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self
-          let interval ← seq.max64 self.settings.keep_alive_intvl_ms i1
+          let i2 ← seq.max64 self.settings.keep_alive_intvl_ms i1
+          let interval ← seq.full_limit i2
           let by_intvl ←
             lift (core.num.U64.saturating_add self.incarnation.keep_alive_from
               interval)
@@ -76,10 +78,11 @@ def alive.Conn.arm_idle
             conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self
-          let i3 ←
+          let i3 ← seq.full_limit i2
+          let i4 ←
             lift (core.num.U64.saturating_add self.incarnation.last_keep_alive
-              i2)
-          seq.max64 keep_alive1 i3
+              i3)
+          seq.max64 keep_alive1 i4
       ok (self.incarnation, i1)
   let b1 ←
     match i.keep_alive_owed with

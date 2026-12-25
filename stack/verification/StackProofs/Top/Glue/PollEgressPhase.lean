@@ -28,7 +28,7 @@ theorem egress_for_queues_iff
     {before changed : Bool} :
     iface.egress.InterfaceOf.egress_for_queues isIp udpEmpty tcpIdle driver tcp udp
       start.ifaceState now start.dev start.sockets before = ok (changed, out.toTuple) ↔
-    ∃ mid resume, UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before mid changed resume ∧
+    ∃ mid resume, PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before mid changed resume ∧
       if resume then ResumeRun driver now tcp udp isIp mid out else out = mid := by
   unfold iface.egress.InterfaceOf.egress_for_queues
   constructor
@@ -88,7 +88,7 @@ def EgressLoopRun
     (start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr)
     (before changed : Bool) : Prop :=
   ∃ tcpIdle mid resume, EgressQueueChoice tcp start udpEmpty tcpIdle ∧
-    UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before mid changed resume ∧
+    PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before mid changed resume ∧
     if resume then ResumeRun driver now tcp udp isIp mid out else out = mid
 
 /-- What every pull phase and every phase of egress keeps, the loop keeps. -/
@@ -98,7 +98,7 @@ theorem EgressLoopRun.keeps
     (pull : ∀ {s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {quiet face set},
       iface.InterfaceOf.pull_phase tcp udp s.ifaceState s.sockets = ok (quiet, face, set) → Rel s ⟨face, s.dev, set⟩)
     (phase : ∀ {empty idle : Bool} {a b : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {before changed resume},
-      UntilBlockedRun driver now tcp udp isIp empty idle a before b changed resume → Rel a b)
+      PhaseRun driver now tcp udp isIp empty idle a before b changed resume → Rel a b)
     {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) : Rel start out := by
   obtain ⟨_, _, resume, _, first, rest⟩ := run

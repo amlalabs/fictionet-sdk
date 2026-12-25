@@ -16,10 +16,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {before afte
 abbrev OthersSame (mem : memory.Memory M Bf Rn Rw Ow) (at_ : Usize) : Tcp M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → Prop :=
   RowsRel mem fun i old row => i ≠ at_ → row = old
 
-private theorem same_rows (same : after.rows = before.rows) : OthersSame mem at_ before after :=
+theorem same_rows (same : after.rows = before.rows) : OthersSame mem at_ before after :=
   RowsRel.of_rows (fun _ _ _ => rfl) same
 
-private theorem written_back (laws : TcpStorageLaws mem) {old : Option (conn.Conn Bf Rn)}
+theorem written_back (laws : TcpStorageLaws mem) {old : Option (conn.Conn Bf Rn)}
     {back : Option (conn.Conn Bf Rn) → Rw} {row : conn.Conn Bf Rn}
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ = ok (old, back))
     (wrote : after.rows = back (old.map fun _ => row)) : OthersSame mem at_ before after := by
@@ -27,7 +27,7 @@ private theorem written_back (laws : TcpStorageLaws mem) {old : Option (conn.Con
   | none => exact same_rows (wrote.trans (laws.rows.2.2.2 _ _ _ select))
   | some => exact RowsRel.of_write laws select wrote (fun _ _ _ => rfl) fun other => absurd rfl other
 
-private theorem flush_others (laws : TcpStorageLaws mem) (flush : Tcp.flush_row_reset mem before at_ = ok after) :
+theorem flush_others (laws : TcpStorageLaws mem) (flush : Tcp.flush_row_reset mem before at_ = ok after) :
     OthersSame mem at_ before after := by
   cases (TcpLayerFlushRowReset.flush_row_reset_effect mem before at_ after).mp flush with
   | vacant slot => exact same_rows (laws.rows.2.2.2 _ _ _ slot)

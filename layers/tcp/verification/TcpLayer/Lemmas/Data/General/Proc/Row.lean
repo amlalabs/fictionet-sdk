@@ -70,7 +70,6 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
   persist_floor : row'.timers.persist ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row'.now.val ∧
       min (t_arm + 1) seq.FAR.val ≤ row'.timers.persist.val
-  persist_at_una : PersistWake s'.clock row'
   time_wait_exact : row'.state = .TimeWait →
     row'.timers.time_wait.val =
       min (TcpProtoSpec.twAnchor inc'.agreed inc'.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
@@ -146,7 +145,7 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
     row'.ecn.timer_hold = false →
     RowReadyOrDeferred row' ∨ WindowShut row'.send
   text_kept : TextKept row'
-  resend_kept : ResendKept row' s'.clock
+  resend_owed : ResendOwed row' inc' s'.clock
   unsent_progress : HasFourTuple row'.state →
     row'.state ≠ .SynSent →
     0 < row'.send_buffer.len.val →

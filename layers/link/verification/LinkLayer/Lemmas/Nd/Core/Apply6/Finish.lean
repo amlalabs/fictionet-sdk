@@ -695,6 +695,10 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq]; exact inv.nb_arp_unresolved_wanted
             case nbArpAttempts =>
               exact harpf.attempts
+            case nbArpCounted =>
+              exact harpf.counted
+            case nbHoldEnds =>
+              rw [hs'_keep.neighbours, hs'_keep.now, hs'_keep.unreachable_ms]; exact inv.nb_hold_ends
             case nbArpWaiting =>
               exact harpf.waiting
             case nbArpCooldown =>

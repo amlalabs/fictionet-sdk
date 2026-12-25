@@ -173,16 +173,14 @@ theorem commit_redirect_native {before out : Stack R MB}
     have returned := post.configEq
     rw [config] at returned
     rw [returned, post.gateway4Eq, post.gateway6Eq]
-  have nowOut : out.ip.host.now = before.ip.host.now := post.aux.stable.2.2.2.2.1
+  have nowOut : out.ip.host.now = before.ip.host.now := post.aux.stable.now
   have addrsSame : stages.written.v4.val.take stages.written.v4_len.val =
       liveAddrs4 out.ip := by rw [v4Same, lenSame]; rfl
   have routesSame : stages.written.routes4.val.take stages.written.routes4_len.val =
       liveRoutes4 out.ip := by rw [tableSame, countSame]; rfl
   have fits4 : stages.written.v4_len.val ≤ 4 := by rw [lenSame]; exact post.bounds.v4Len
   have off : redirOf stages.written = none := by
-    obtain ⟨_, _, same⟩ := native_configured_readback
-      (before := { before with ip := { before.ip with host := stages.routed } })
-      (after := { before with ip := stages.configured }) stages.configureIp
+    obtain ⟨_, _, same⟩ := native_configured_readback stages.configureIp
     have e := congrArg (fun ip : StackDriven.IpState R MB => redirOf ip.host) same
     rw [stages.written_eq]
     exact e
@@ -394,7 +392,7 @@ theorem commit_native {before out : Stack R MB}
     have returned := post.configEq
     rw [config] at returned
     rw [returned, post.gateway4Eq, post.gateway6Eq]
-  have nowOut : out.ip.host.now = before.ip.host.now := post.aux.stable.2.2.2.2.1
+  have nowOut : out.ip.host.now = before.ip.host.now := post.aux.stable.now
   have view : ipAdmissionView out.ip.host =
       change.view base (change.redirect base (routing4Of before.ip)) := by
     rw [← redirect]

@@ -177,6 +177,7 @@ that keeps the fields they read. -/
 private theorem transported {laws : TcpStorageLaws mem} {b x : conn.Conn Bf Rn}
     (sound : WellFormedRow laws b)
     (issB : x.send.iss = b.send.iss) (unaB : x.send.una = b.send.una) (maxB : x.send.max = b.send.max)
+    (nextB : x.send.next = b.send.next) (finB : x.send.fin = b.send.fin)
     (keptB : x.recv = b.recv ∧ x.recv_buffer = b.recv_buffer ∧ x.send_buffer = b.send_buffer ∧
       x.sacked = b.sacked ∧ x.flight = b.flight ∧ x.agreed = b.agreed ∧
       x.congestion = b.congestion ∧ x.cc = b.cc ∧ x.rtt_config = b.rtt_config ∧ x.rtt = b.rtt) :
@@ -188,10 +189,13 @@ private theorem transported {laws : TcpStorageLaws mem} {b x : conn.Conn Bf Rn}
       (x.congestion.cwnd.val ≤ 1073725440 ∧ x.congestion.ssthresh.val ≤ 1073725440) ∧
       x.send.max.val - x.send.una.val ≤ 1073741826 ∧ (RttProofs.config x.rtt_config).Valid ∧
       (RttProofs.tcp x.rtt).Bounded ∧ RingWf (bufLaw laws) x.recv_buffer ∧
-      x.recv.edge.val < seq.LIMIT.val := by
+      x.recv.edge.val < seq.LIMIT.val ∧ x.send.una.val ≤ x.send.next.val ∧
+      ∀ at_, x.send.fin = .Sent at_ →
+        (x.send.una.val ≤ at_.val → at_.val = textStart x + x.send_buffer.len.val) ∧
+        (at_.val < x.send.una.val → x.send_buffer.len.val = 0) := by
   obtain ⟨recvB, recvBufB, sendBufB, sackedB, flightB, agreedB, congB, ccB, rttConfigB, rttB⟩ := keptB
   refine ⟨?_, sound.flight.frame flightB issB unaB maxB (by rw [sendBufB]), ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [sendBufB]; exact sound.sendRing
   · rw [sackedB, unaB, maxB]; exact sound.sacked
   · rw [issB]; exact sound.issMin
@@ -206,16 +210,21 @@ private theorem transported {laws : TcpStorageLaws mem} {b x : conn.Conn Bf Rn}
   · rw [rttB]; exact sound.rtt
   · rw [recvBufB]; exact sound.recvRing
   · rw [recvB]; exact sound.edgeLimit
+  · rw [unaB, nextB]; exact sound.unaNext
+  · unfold textStart; rw [finB, unaB, issB, sendBufB]; exact sound.finSent
 
 private theorem advancing (laws : TcpStorageLaws mem) {b x : conn.Conn Bf Rn} {ack : U64}
     (sound : WellFormedRow laws b) (maskX : ColdMaskSound x)
     (issB : x.send.iss = b.send.iss) (unaB : x.send.una = b.send.una) (maxB : x.send.max = b.send.max)
+    (nextB : x.send.next = b.send.next) (finB : x.send.fin = b.send.fin)
     (keptB : x.recv = b.recv ∧ x.recv_buffer = b.recv_buffer ∧ x.send_buffer = b.send_buffer ∧
       x.sacked = b.sacked ∧ x.flight = b.flight ∧ x.agreed = b.agreed ∧
       x.congestion = b.congestion ∧ x.cc = b.cc ∧ x.rtt_config = b.rtt_config ∧ x.rtt = b.rtt)
     (finX : x.state = .Established → x.send.fin = .None)
     (freshX : (x.state = .SynReceived ∨ x.state = .Established ∨ x.state = .FinWait1 ∨
       x.state = .FinWait2) → x.recv.fin = false)
+    (ackedX : (x.state = .FinWait2 ∨ x.state = .TimeWait) →
+      ∃ at_, x.send.fin = .Sent at_ ∧ at_.val < x.send.una.val)
     (new : x.send.una.val < ack.val ∧ ack.val ≤ x.send.max.val)
     (fits : textAcked x ack < 2 ^ UScalarTy.Usize.numBits)
     (slow : x.congestion.ssthresh.val ≤ 1073725440) :
@@ -223,7 +232,8 @@ private theorem advancing (laws : TcpStorageLaws mem) {b x : conn.Conn Bf Rn} {a
       Advanced laws x ack (textAcked x ack) y := by
   have xMask := maskX
   obtain ⟨xSendRing, xFlight, xSacked, xIssMin, xIssUna, xMaxLimit, xRecvLimit, xShift, xCongestion,
-    xWindowCap, xSendRoom, xRttConfig, xRtt, xRecvRing, xEdgeLimit⟩ := transported sound issB unaB maxB keptB
+    xWindowCap, xSendRoom, xRttConfig, xRtt, xRecvRing, xEdgeLimit, xUnaNext,
+    xFinSent⟩ := transported sound issB unaB maxB nextB finB keptB
   let e : conn.Conn Bf Rn := { x with recovery_exit := none }
   have limit := xMaxLimit
   have issUna := xIssUna
@@ -318,7 +328,32 @@ private theorem advancing (laws : TcpStorageLaws mem) {b x : conn.Conn Bf Rn} {a
         rw [f]; rw [st] at s; exact finX s
       peerFinFresh := fun s => by
         have st : y.state = x.state := state
-        rw [yRecv]; rw [st] at s; exact freshX s }
+        rw [yRecv]; rw [st] at s; exact freshX s
+      unaNext := by
+        have yNext : y.send.next = if x.send.next < ack then ack else x.send.next := next
+        rw [yUna, yNext]
+        split
+        · exact Nat.le_refl _
+        · exact Nat.le_of_not_lt (by assumption)
+      finSent := fun at_ sentAt => by
+        have f : y.send.fin = x.send.fin := fin
+        have l : y.send_buffer.len.val = x.send_buffer.len.val - textAcked x ack := len
+        rw [f] at sentAt
+        have counts : textAcked x ack = min ack.val at_.val - textStart x := by
+          unfold textAcked textStart
+          rw [sentAt]
+        have ends := xFinSent at_ sentAt
+        have below := new.1
+        unfold textStart at counts ends ⊢
+        rw [yUna, yIss, l, counts]
+        omega
+      ourFinAcked := fun s => by
+        have st : y.state = x.state := state
+        have f : y.send.fin = x.send.fin := fin
+        rw [st] at s
+        obtain ⟨at_, sentAt, below⟩ := ackedX s
+        rw [f, yUna]
+        exact ⟨at_, sentAt, below.trans new.1⟩ }
 
 /-! ## The row before `after_ack`, against the row before the segment -/
 
@@ -415,8 +450,20 @@ private theorem taking (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn} {seqWir
       revert est hs
       cases hb : b.state <;> intros <;> simp_all
       cases hf : b.send.fin <;> simp_all
-  obtain ⟨y, advance, d⟩ := advancing (x := n) laws sound o.mask o.iss o.una o.max
-    (by subst shape; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) finN fresh (ack := ack)
+  have ackedN : (n.state = .FinWait2 ∨ n.state = .TimeWait) →
+      ∃ at_, n.send.fin = .Sent at_ ∧ at_.val < n.send.una.val := by
+    have fin : n.send.fin = b.send.fin := o.fin
+    have una : n.send.una = b.send.una := o.una
+    intro s
+    rw [fin, una]
+    apply sound.ourFinAcked
+    rw [state] at s
+    unfold openedState at s
+    revert s
+    cases b.state <;> simp
+    cases b.send.fin <;> simp
+  obtain ⟨y, advance, d⟩ := advancing (x := n) laws sound o.mask o.iss o.una o.max o.next o.fin
+    (by subst shape; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) finN fresh ackedN (ack := ack)
     (by change x.send.una.val < _ ∧ _ ≤ x.send.max.val; rw [o.una, o.max]; exact new)
     (by rw [acked]; exact fits) (by subst shape; exact slow)
   rw [acked] at d
@@ -498,7 +545,7 @@ private theorem taking (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn} {seqWir
     connection := d.connection, settings := d.settings, owner := d.owner, ecn := d.ecn
     initial := d.initial, now := d.now, reports := d.reports, opened := d.opened, owes := owes
     timers := timers, retransmit := retransmit, settled := settled, ssthresh := d.ssthresh
-    wellFormed := wf.frame mask rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    wellFormed := wf.frame mask rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     issAck := by have := sound.issUna; have := new.1; omega }
 
 /-! ## The row after the FIN's effect on the state -/
@@ -656,7 +703,21 @@ private theorem Acked.live {laws : TcpStorageLaws mem} {b z a : conn.Conn Bf Rn}
           · revert s
             generalize openedState b = o
             cases o <;> simp
-          · exact s } }
+          · exact s
+        ourFinAcked := fun s => by
+          change st = .FinWait2 ∨ st = .TimeWait at s
+          change ∃ at_, z.send.fin = .Sent at_ ∧ at_.val < z.send.una.val
+          by_cases acked : finAcked b ack = true
+          · rw [k.fin, k.una]
+            unfold finAcked at acked
+            split at acked
+            · exact ⟨_, by assumption, of_decide_eq_true acked⟩
+            · cases acked
+          · apply wf.ourFinAcked
+            rw [k.state]
+            rw [state] at s
+            unfold stateAfter at s
+            rwa [ite_eq_right acked] at s } }
   rw [← k.owes none_]
   exact (Bool.or_eq_true _ _).to_iff.trans ((or_congr_left (owes_more row unsent)).trans or_comm)
 

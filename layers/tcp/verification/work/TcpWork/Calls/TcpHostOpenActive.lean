@@ -31,7 +31,7 @@ theorem Tcp.host_open_active.work {M : Type _} {Clause0_Buffer : Type _} {Clause
     (hO : ∀ p, memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed = ok p →
       p.length ≤ O) :
     Bounded (Tcp.host_open_active memoryMemoryInst self now row p p1 mtu)
-      (100 + 3 * n.val + 3 * O) := by
+      (103 + 3 * n.val + 3 * O) := by
   have h0 : (0#usize : Std.Usize).val = 0 := by simp
   obtain ⟨la, lp⟩ := p
   obtain ⟨ra, rp⟩ := p1

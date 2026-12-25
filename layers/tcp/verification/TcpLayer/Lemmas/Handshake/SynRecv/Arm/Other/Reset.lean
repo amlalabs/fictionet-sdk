@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveRes
 import TcpLayer.Lemmas.Handshake.SynRecv.Front
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Waited
 
 /-! # Phase 1 (`Handshake`): an actively opened SYN-RECEIVED row takes a reset
 
@@ -123,6 +124,8 @@ theorem synRecv_arm_reset {mem : memory.Memory M Bf Rn Rw Ow}
   have hwf := hRows.slot_wf at_ row hslot
   -- The take writes the closed row back.
   obtain ⟨sfT, htk, hobsT⟩ := synRecv_take_none F hsr wr hrw hnot hopen
+  rw [waitedRow_syn (row := refusedRow { row with now := eff } m rs')
+    ((hRows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr hsr))] at hobsT
   have harr := htake_arr _ _ htk
   -- The decision's host-side facts.
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
@@ -153,7 +156,7 @@ theorem synRecv_arm_reset {mem : memory.Memory M Bf Rn Rw Ow}
     rfl
     (fun h0 => hRel.host_queue.advice_owed_sound h0 at_ row hslot)
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    env.challenge_le rfl (Or.inr ⟨rfl, rfl⟩)
+    rfl rfl (Or.inr ⟨rfl, rfl⟩)
     (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
     hwf.recv_ring
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)

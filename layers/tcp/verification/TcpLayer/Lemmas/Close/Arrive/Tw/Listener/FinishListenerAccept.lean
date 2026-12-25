@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.Still
 import TcpLayer.Lemmas.Handshake.Listen.MappedAfterTimeout
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Seat
 import FictionetLayerTcp
@@ -234,10 +235,10 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   let ready : conn.Conn Bf Rn := { row with now := clock }
   have answered : arrive_row_with bR bM eR eM row after.key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock = ok (.Reset seg.ack, ready) := by
-    rw [listener_row_reads bR bM eR eM row after.key decoded seg bytes net ce clock ends readEnds
-      listens wakeFar localTime]
-    exact (listen_spec bR bM eR eM ready after.key decoded.options.mss decoded.options.window_scale
-      decoded.options.sack_permitted seg ends clock).2.1 noRst (bne_iff_ne.mpr ackSet)
+    exact TcpLayerListenMtu.listener_row_reads bR bM eR eM row after.key decoded seg bytes net ce clock ends readEnds
+      listens wakeFar localTime (TcpLayerListenMtu.listener_still (row := row) rows0 slot listens)
+      ((listen_spec bR bM eR eM ready after.key decoded.options.mss decoded.options.window_scale
+        decoded.options.sack_permitted seg ends clock).2.1 noRst (bne_iff_ne.mpr ackSet))
   have reportsKeep : (ready.reports.pending || after.reports_owed) = after.reports_owed := by
     cases owedFlag : after.reports_owed
     · rw [prior.host_queue.reports_owed_sound owedFlag index row slot]

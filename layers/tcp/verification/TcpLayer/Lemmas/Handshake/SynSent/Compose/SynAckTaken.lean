@@ -238,7 +238,8 @@ private theorem synAck_native_after_est
             advice_owed := row.retrans.negative_advice_owed || start.advice_owed }) ∧
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count start.rows ∧
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final slot = ok (some after) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final slot =
+          ok (some (TcpEffect.waitedRow after)) ∧
         ∀ j, j ≠ slot → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row start.rows j := by
     by_cases htex : Textual sg = true
@@ -293,9 +294,9 @@ private theorem synAck_native_after_est
       (notBefore.time_wait_only slot row selected' (by unfold ClosingTimerInactive; rw [state]; simp)).2 ?_
       unicast
     cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using (takeEq.trans htg)
-  have afterSlot : SlotSome mem afterHost slot afterRow :=
+  have afterSlot : SlotSome mem afterHost slot (TcpEffect.waitedRow afterRow) :=
     ⟨count, hcnt.trans (startCount.trans countRun), indexBound, hatRow⟩
-  exact ⟨afterHost, afterRow, harr, afterSlot, hst', hgen'⟩
+  exact ⟨afterHost, TcpEffect.waitedRow afterRow, harr, afterSlot, hst', hgen'⟩
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentEstArrive.arrive_synSent_synAck_bare`. -/

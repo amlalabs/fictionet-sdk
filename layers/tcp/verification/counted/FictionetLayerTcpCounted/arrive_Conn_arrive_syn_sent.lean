@@ -13,7 +13,6 @@ public import FictionetLayerTcpCounted.arrive_has
 public import FictionetLayerTcpCounted.arrive_reset_for
 public import FictionetLayerTcpCounted.conn_COLD_IW
 public import FictionetLayerTcpCounted.conn_DEFAULT_MSS_V4
-public import FictionetLayerTcpCounted.output_Conn_start_wait
 public import FictionetLayerTcpCounted.seq_HALF
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -224,31 +223,27 @@ def arrive.Conn.arrive_syn_sent
                           }
                     } seg
                 let self6 ←
-                  output.Conn.start_wait coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                    coreconvertAsMutESliceRunInst self5
-                let self7 ←
                   arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                     coreconvertAsMutESliceRunInst
                     {
-                      self6
+                      self5
                         with
                         incarnation :=
-                          { self6.incarnation with ack_owed := true },
+                          { self5.incarnation with ack_owed := true },
                         changed := true
                     }
                 let b7 ← arrive.has seg.flags arrive.URG
                 let b8 ← arrive.has seg.flags arrive.FIN
                 if (b7 || (seg.text > 0#usize)) || b8
                 then
-                  let self8 ←
+                  let self7 ←
                     arrive.Conn.arrive_text coreconvertAsRefBSliceU8Inst
                       coreconvertAsMutBSliceU8Inst
                       coreconvertAsRefESliceRunInst
-                      coreconvertAsMutESliceRunInst self7 seg bytes
-                  _root_.Counted.C.pure (arrive.Reply.None, self8)
-                else _root_.Counted.C.pure (arrive.Reply.None, self7)
+                      coreconvertAsMutESliceRunInst self6 seg bytes
+                  _root_.Counted.C.pure (arrive.Reply.None, self7)
+                else _root_.Counted.C.pure (arrive.Reply.None, self6)
               else
                 let (i5, c, fsa) ←
                   if self4.incarnation.send.iss < self4.incarnation.send.max
@@ -495,7 +490,6 @@ theorem arrive.Conn.arrive_syn_sent.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.agree.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.syn_acked.up
-  have := @fictionet_layer_tcp.Counted.output.Conn.start_wait.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.offer_window.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.arrive_text.up
   unfold fictionet_layer_tcp.arrive.Conn.arrive_syn_sent arrive.Conn.arrive_syn_sent
@@ -521,7 +515,6 @@ theorem arrive.Conn.arrive_syn_sent.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.agree.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.syn_acked.down
-  have := @fictionet_layer_tcp.Counted.output.Conn.start_wait.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.offer_window.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.arrive_text.down
   unfold fictionet_layer_tcp.arrive.Conn.arrive_syn_sent arrive.Conn.arrive_syn_sent

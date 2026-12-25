@@ -72,7 +72,7 @@ RfcFormTcp 4655953228850307457
 RfcFormTcpCalls 1472264692090280059
 RfcFormTcpCalls.Resolution 16491896310178061646
 RfcFormTcpHost 16742138849774918001
-RfcFormTcpReading 1124123408856146147
+RfcFormTcpReading 2824000695753855245
 RfcFormTcpSettle.Events 10026360509635400826
 RfcFormTcpSettle.Form 7113130424027159193
 RfcFormUdp 1657028078716938396
@@ -92,7 +92,7 @@ StackProofs.Acceptance.LeftOnly 13028534710664566964
 StackProofs.Acceptance.LinkRules 1903807396274013621
 StackProofs.Acceptance.Messages 12644241437958991965
 StackProofs.Acceptance.NextHop 2986623775221255170
-StackProofs.Acceptance.Program 15239342230976562987
+StackProofs.Acceptance.Program 8918375792280764620
 StackProofs.Acceptance.ProgramCall 6215003613235020655
 StackProofs.Acceptance.ProgramTrace 10531846457450495624
 StackProofs.Acceptance.PublicCall 9406165378083631712
@@ -101,9 +101,9 @@ StackProofs.Acceptance.PublicProfile 1228187411273769825
 StackProofs.Acceptance.Reads 3331066327590947671
 StackProofs.Acceptance.Refused 8119166445103437689
 StackProofs.Acceptance.Rules 16410274650420877386
-StackProofs.Acceptance.Sent 711801512446368240
-StackProofs.Acceptance.Tells 18181393064585318640
-StackProofs.Acceptance.WholeStack 15073296602659883234
+StackProofs.Acceptance.Sent 9254635397259355618
+StackProofs.Acceptance.Tells 5901104733980793530
+StackProofs.Acceptance.WholeStack 14719300902282734872
 StackProofs.Acceptance.Wire 18249570537258575610
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876

@@ -260,7 +260,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           (row.retrans.first_handoff = .Deferred ∧
             ¬ DeferredDeadlineDue row (effNow s now)))) ∧
         (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) →
+          row.retrans.retry_since.val + conn.r2SynMs.val ≤ max (callTime now) s.clock.val)) →
       TcpEffect.V6Device net deviceMtu →
       ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast

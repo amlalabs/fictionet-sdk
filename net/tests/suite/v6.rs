@@ -523,7 +523,7 @@ fn exhausted_neighbour_resolution_reports_a_soft_tcp_error() {
 }
 
 #[test]
-fn same_ms_sync6_unblocks_deferred_tcp_and_udp_sockets() {
+fn same_ms_sync6_unblocks_a_deferred_tcp_socket_and_gives_udp_the_address() {
     // 1. TCP deferred at t=0 during DAD: at t=1000 ms, drain_link completes DAD,
     //    sync6() -> sync_sockets_slow() -> link_resolved_cold() updates ip.host.v6
     //    and unblocks TCP immediately inside the same poll(1000 ms).
@@ -537,21 +537,21 @@ fn same_ms_sync6_unblocks_deferred_tcp_and_udp_sockets() {
         "TCP deferred during DAD must wake at t=1000 ms when sync6() succeeds"
     );
 
-    // 2. UDP: the datagram names the unspecified address and is queued while
-    //    the host has an assigned one, which it gives up and is given back
-    //    before a poll, so the datagram waits for the test
-    //    that starts at t=1000 ms. The poll that ends the test at t=2000 ms
-    //    gives UDP the address (sync6() -> sync_sockets_slow()) before UDP's
-    //    turn, and emits an NS for B at once. The one before it names no
-    //    source: it goes from the address given up or not at all.
+    // 2. UDP: two datagrams, one that names no source and one that names the
+    //    unspecified address, are queued while the host has an assigned one,
+    //    which it gives up and is given back before a poll. Each goes from the
+    //    address given up or not at all, so neither waits for the test that
+    //    starts at t=1000 ms. The poll that ends the test at t=2000 ms gives
+    //    UDP the address (sync6() -> sync_sockets_slow()): a send after it
+    //    emits an NS for B in the same millisecond.
     let mut w_udp = World::new(Medium::Ethernet);
     let uh = w_udp.a.bind_udp(5000).unwrap();
     w_udp.a.poll(Instant::from_millis(0), &mut w_udp.da);
     w_udp.a.poll(Instant::from_millis(1000), &mut w_udp.da);
     let to = IpEndpoint::from((v6(B), 5001));
     w_udp.a.udp_mut(&uh).send_to(b"no", to).unwrap();
-    let to = UdpMetadata::new(to, Some(v6(0)));
-    w_udp.a.udp_mut(&uh).send_to(b"hi", to).unwrap();
+    let zero = UdpMetadata::new(to, Some(v6(0)));
+    w_udp.a.udp_mut(&uh).send_to(b"hi", zero).unwrap();
     let own = w_udp.a.ip_addrs();
     w_udp.a.set_ip_addrs(&[]).unwrap();
     w_udp.a.set_ip_addrs(&own).unwrap();
@@ -559,16 +559,20 @@ fn same_ms_sync6_unblocks_deferred_tcp_and_udp_sockets() {
     let ns_for_b = |w: &World| w.log.borrow().iter().any(|f| is_ns_from_a_for(f, B));
     w_udp.a.poll(Instant::from_millis(1000), &mut w_udp.da);
     w_udp.a.poll(Instant::from_millis(1999), &mut w_udp.da);
-    assert!(!ns_for_b(&w_udp), "UDP has no address before DAD completes");
+    let lost = UdpError::Refused(SendRefusal::Arguments);
+    let told = w_udp.a.udp_mut(&uh).take_error();
+    assert_eq!(told, Ok(Some(lost)));
+    assert_eq!(w_udp.a.udp(&uh).status().unwrap().send_queue, 0);
+    let early = w_udp.a.udp_mut(&uh).send_to(b"hi", zero);
+    assert_eq!(early, Err(Error::Unaddressable), "DAD is not complete");
+    w_udp.a.poll(Instant::from_millis(2000), &mut w_udp.da);
+    assert!(!ns_for_b(&w_udp), "neither datagram goes");
+    w_udp.a.udp_mut(&uh).send_to(b"hi", zero).unwrap();
     w_udp.a.poll(Instant::from_millis(2000), &mut w_udp.da);
     assert!(
         ns_for_b(&w_udp),
-        "UDP deferred during DAD must see source6 from sync6() in the same poll"
+        "UDP must see source6 from sync6() in the poll that ends DAD"
     );
-    let lost = UdpError::Refused(SendRefusal::Arguments);
-    let told = w_udp.a.udp_mut(&uh).take_error();
-    assert_eq!(told, Ok(Some(lost)), "the datagram that named no source");
-    assert_eq!(w_udp.a.udp(&uh).status().unwrap().send_queue, 2, "b\"hi\"");
 }
 
 #[test]

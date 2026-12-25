@@ -285,12 +285,12 @@ theorem peerFin_est_kept_quiet_procRowOk
     · rw [hrepU.2 hn]
     · rw [(hrepU.1 hn).1]
   obtain ⟨hcms', howes', hgen, hrt_k, hackt_k, -, htw_k, htwf_k, hrto_fl, hpers_fl,
-    hpers_w, hut_v, hidle_pos, hidle_ex, hwake_eq, hftw, hkam_wf, hutm_wf, hidle_iff, hrlo, hrhi,
+    hut_v, hidle_pos, hidle_ex, hwake_eq, hftw, hkam_wf, hutm_wf, hidle_iff, hrlo, hrhi,
     hkaf, hus, hos, hlh, hps, hidle', had_eq, hch_eq, hsum_eq, hlen_eq, hnag', hop', htos',
     hhop', hkam', hutm', hon_pr, hpa_eq, hpr_off_eq, hout_since⟩ :=
     TcpLayerTopDataArriveOtherGoKeptFin.kept_join_timers (m := m) (tv := tv) hrel hR hRows hNB hDue
       hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst
-      hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv htext hclk
+      hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv htext
   have hst_sync := TcpLayerTopDataArriveOtherGoKeptFin.kept_join_state_sync (m := m) (tv := tv)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce
     hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv htext hclk
@@ -701,7 +701,7 @@ theorem peerFin_est_kept_quiet_procRowOk
     (fun _ => ⟨(fun h => by rcases h with h | h <;> rw [hcw_st] at h <;> cases h),
       (fun hui' => by
         exfalso; have := congrArg UScalar.val hui'; have := congrArg UScalar.val g_iss; omega)⟩)
-    hrto_fl hpers_fl hpers_w (fun htw => absurd htw hntw')
+    hrto_fl hpers_fl (fun htw => absurd htw hntw')
     (fun _ => ⟨htw_k, htwf_k⟩) hut_v hidle_pos hidle_ex hwake_eq
     hftw hkam_wf hutm_wf hidle_iff hrlo hrhi hkaf hus hos hlh hps hmatch'
     (peerFin_ecn_hold_clock hRows hslot hopen env hgo htk

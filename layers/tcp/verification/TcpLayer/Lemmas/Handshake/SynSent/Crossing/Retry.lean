@@ -69,7 +69,7 @@ theorem crossing_retry {B E : Type}
     exact (fin_unsent_of_ourFinSeq_none matched four finNone at_ sent).elim
   · rw [crossingInc_entries, TcpLayerTopDataRfcRx.proj_snoc_received,
       outstanding_snoc_received_noAck _ _ _ rxNoAck,
-      outstanding_agreed _ inc.agreed]
+      TcpLayerTopDataAgreedIndep.outstanding_agreed _ inc.agreed]
     exact old pos (by omega) (by omega)
 
 end TcpLayerTopHandshakeSynSentCrossingRetry

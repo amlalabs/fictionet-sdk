@@ -388,10 +388,4 @@ theorem concrete_closed_mixed_lifecycle_vec_matrix
 
 end ClosedMixedOwnedConstructorAndMatrix
 
-#print axioms closed_mixed_lifecycle_of_standard_owned_start
-#print axioms standard_owned_constructed_mixed_lifecycle_closed_eth_v6
-#print axioms standard_owned_constructed_mixed_lifecycle_closed_bare_ip
-#print axioms concrete_closed_mixed_lifecycle_borrowed_matrix
-#print axioms concrete_closed_mixed_lifecycle_vec_matrix
-
 end StackGlue.Poll

@@ -276,7 +276,7 @@ section frames
 abbrev ackReceiveStorage {B E : Type} (full : Bool) (row : conn.Conn B E) :=
   (row.incarnation.recv_cold.early_fin, row.recv_buffer, row.early,
     (row.incarnation.retrans.first_handoff, row.incarnation.retrans.probe_at,
-      row.incarnation.send_cold.first_syn_ack, row.incarnation.agreed.stamps),
+      row.incarnation.send_cold.first_syn_ack, row.incarnation.send_cold.ts_bytes_at, row.now),
     row.incarnation.send_cold.timer_resent,
     row.incarnation.send.fin, row.incarnation.send.max,
     bif full then 0#u64 else row.incarnation.send_cold.largest_flight_segment)
@@ -286,11 +286,13 @@ structure AckStorageReadback (B E : Type) where
   state : conn.State
   send : conn.Sending
   receiveStorage : U64 × ring.Ring B × assemble.Runs E ×
-    (conn.FirstHandoff × U64 × conn.FirstSynAck × conn.Stamps) × assemble.Run × conn.Fin × U64 × U64
+    (conn.FirstHandoff × U64 × conn.FirstSynAck × U64 × U64) × assemble.Run × conn.Fin × U64 × U64
   sendBuffer : ring.Ring B
   flight : flight.Flight E
   owes : Bool
   waiter : Nat × U64 × Bool
+  unaSince : U64
+  persist : U64
 
 abbrev ackStorageReadback {B E : Type} (full : Bool) (row : conn.Conn B E) : AckStorageReadback B E where
   recv := row.incarnation.recv
@@ -301,6 +303,8 @@ abbrev ackStorageReadback {B E : Type} (full : Bool) (row : conn.Conn B E) : Ack
   flight := row.flight
   owes := row.owes
   waiter := (row.generation.val, row.incarnation.wait_v6, row.orphaned)
+  unaSince := row.incarnation.retrans.una_since
+  persist := row.incarnation.timers.persist
 
 abbrev AckStorageFrame {B E : Type} (full : Bool) (before after : conn.Conn B E) : Prop :=
   ackStorageReadback full after = ackStorageReadback full before
@@ -346,6 +350,14 @@ theorem waiter (frame : AckStorageFrame full a b) :
     (b.generation.val, b.incarnation.wait_v6, b.orphaned) =
       (a.generation.val, a.incarnation.wait_v6, a.orphaned) :=
   congrArg AckStorageReadback.waiter frame
+
+theorem unaSince (frame : AckStorageFrame full a b) :
+    b.incarnation.retrans.una_since = a.incarnation.retrans.una_since :=
+  congrArg AckStorageReadback.unaSince frame
+
+theorem persist (frame : AckStorageFrame full a b) :
+    b.incarnation.timers.persist = a.incarnation.timers.persist :=
+  congrArg AckStorageReadback.persist frame
 
 end AckStorageFrame
 

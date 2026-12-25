@@ -189,6 +189,13 @@ theorem text_taken_keep_timer_eq {self : conn.Conn B E}
   simp only [textTaken_delayed_cond_false delay_pos first below_far,
     Bool.false_eq_true, ↓reduceIte, armed]
 
+/-- `textTaken` keeps the persist timer. -/
+theorem textTaken_persist (self : conn.Conn B E) :
+    (textTaken self).incarnation.timers.persist = self.incarnation.timers.persist := by
+  unfold textTaken
+  dsimp only
+  split_ifs <;> rfl
+
 /-- `textTaken` changes only `incarnation.ack_owed`, `incarnation.timers`, and
 `incarnation.recv.unacknowledged`. -/
 theorem textTaken_frame (self : conn.Conn B E) :

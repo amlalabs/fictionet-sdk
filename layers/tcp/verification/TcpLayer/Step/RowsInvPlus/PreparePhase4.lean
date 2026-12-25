@@ -32,7 +32,8 @@ import TcpLayer.Lemmas.RowsInvPlus.Prepare.TimerRowEmit
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
-import TcpLayer.Lemmas.Timers.Burst.Host.PrepareEmitBurstLt
+import TcpLayer.Step.NoHangs.Emit
+import TcpLayer.Top.NoHangs.UnsentWork
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
@@ -161,7 +162,7 @@ theorem progress_step_of_prepare_step_plus
       ∃ o s' es, (tcpTakes mem).LayerInst.prepare s now = ok (o, s') ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) :
     TimerProgressPlus mem laws config key cookieKey deviceMtu := by
-  refine ⟨TcpLayerTopTimersProgress.rank, TcpLayerTopTimersBurst.retryBurst mem,
+  refine ⟨TcpLayerTopTimersProgress.rank, TcpLayerNoHangs.nhWork mem 0#u64,
     fun now _ H hpull => TcpLayerTopTimersProgress.progress_clause1 now H.toRel hpull,
     fun now _ H hpull => TcpLayerTopTimersProgress.progress_clause2 now H.toRel hpull,
     fun now _ H hprep => TcpLayerTopTimersProgress.progress_clause3 now H.toRel hprep,
@@ -170,12 +171,12 @@ theorem progress_step_of_prepare_step_plus
       obtain ⟨o0, s0, es0, hprep0, hPlus0⟩ := hprep_plus now H
       rw [hprep] at hprep0
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep0)
-      exact TcpLayerTopTimersBurstHost.prepare_emit_burst_lt now hd out out' H.toRel hprep hPlus0.toRel hlen hemit,
+      exact TcpLayerNoHangs.emit_work_lt now H hprep hPlus0 hlen hemit,
     fun now hd _ f _ H hprep hunsent => by
       obtain ⟨o0, s0, es0, hprep0, hPlus0⟩ := hprep_plus now H
       rw [hprep] at hprep0
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep0)
-      exact TcpLayerTopTimersBurstHost.prepare_unsent_burst_lt now hd f H.toRel hprep hPlus0.toRel hunsent⟩
+      exact (TcpLayerNoHangs.unsent_workLt now H hprep hPlus0 hunsent).nhWork_lt mem⟩
   intro s l h now s' _ w H hprep _ hwake hw_ne hclk_lt
   obtain ⟨o0, s0, es0, hprep0, hPlus0⟩ := hprep_plus now H
   rw [hprep] at hprep0

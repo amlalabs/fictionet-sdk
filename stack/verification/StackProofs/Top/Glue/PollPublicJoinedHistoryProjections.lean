@@ -329,7 +329,4 @@ theorem cold_builder_joined_history_at_middle
   · simp only [NativeMixedDeferredCalls.polls_append, List.append_assoc]
     rfl
 
-#print axioms warm_builder_joined_history_at_middle
-#print axioms cold_builder_joined_history_at_middle
-
 end StackGlue.Poll

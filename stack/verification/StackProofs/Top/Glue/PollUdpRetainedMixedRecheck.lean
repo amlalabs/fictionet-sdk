@@ -53,7 +53,6 @@ theorem TableAcceptedViews.of_tableAccepted {mem : memory.Memory UM U P Rows Add
   refine ⟨hCnt, fun j sock hj hRow => ?_⟩
   obtain ⟨es, met, pay, hV, _, _⟩ := hAcc j sock hj hRow
   exact ⟨es, met, pay, hV, hAcc.toTableAcceptedTags j sock es met pay hj hRow hV⟩
-
 theorem TableAcceptedViews.after_refuse {mem : memory.Memory UM U P Rows Addr}
     (hRows : RowsOk (uRowsMix mem)) {n at_ : Usize} {u u' : UdpState}
     (h : TableAcceptedViews mem n u)
@@ -660,8 +659,5 @@ theorem RetainedCheckSourcesReceipt.recheck_again
     rec.heads rec.tagPresent rec.emptyReady
 
 end RefreshAfterUnblockedAndRecheck
-
-#print axioms RetainedRefreshPreservation.after_unblocked
-#print axioms RetainedCheckSourcesReceipt.recheck_again
 
 end StackGlue.Poll

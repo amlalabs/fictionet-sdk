@@ -23,9 +23,9 @@ public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_ACK
+public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
 public import FictionetLayerTcp.Groups.output_Conn_fin_unsent
-public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.flight_Flight_has_retry
 public import FictionetLayerTcp.Groups.conn_Sending_data_end
 public import FictionetLayerTcp.Groups.arrive_Conn_offered_syn

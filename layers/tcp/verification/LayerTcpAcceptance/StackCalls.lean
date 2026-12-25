@@ -12,6 +12,7 @@ reads, closes and aborts by place, and passes on what the layers below say (amla
 * a call by place is the call on the name the place holds, and is answered as that call (`Made`, `AnswerOk`);
   a write takes what fits (`WriteAnswer`);
 * writing in the send room, a lesson taken, and the device MTU set again change nothing;
+* the start of the wait of text that a poll left (RFC 9293 3.8.6.2.1) shows as time passed at most;
 * IP learns of a smaller path exactly from an ICMP error about a segment in flight (`Lesson`, RFC 5927 4.1),
   asked after each arrival, as the stack asks (`teach`); a lesson not taken yet is one that arrived (`Taught`);
 * the connection whose segment waits for a next hop is told when that fails (`ToldOk`, RFC 1122 4.2.4.1, RFC 4861 7.2.2).
@@ -53,6 +54,7 @@ structure StackFns (M Bf Rn Rw Ow : Type) where
   learned : Tcp M Bf Rn Rw Ow →
     Result (Option fictionet_interface_datagrams.TooBig × Tcp M Bf Rn Rw Ow)
   setMtu : Tcp M Bf Rn Rw Ow → U32 → Result (Tcp M Bf Rn Rw Ow)
+  textWaits : Tcp M Bf Rn Rw Ow → U64 → Result (Tcp M Bf Rn Rw Ow)
 
 /-- Such functions on any storage. -/
 abbrev Fns := ∀ {M Bf Rn Rw Ow : Type}, memory.Memory M Bf Rn Rw Ow → StackFns M Bf Rn Rw Ow
@@ -84,7 +86,8 @@ def stackFns : Fns := fun mem =>
     closeAt := stream.Tcp.close_at mem
     abortAt := stream.Tcp.abort_at mem
     learned := (tcpLearns mem).learned
-    setMtu := Tcp.set_device_mtu mem }
+    setMtu := Tcp.set_device_mtu mem
+    textWaits := Tcp.held_text_waits mem }
 
 /-! ## What the log says -/
 
@@ -295,6 +298,9 @@ def BelowOk (f : StackFns M Bf Rn Rw Ow)
     (o = none → ∀ now b a s₁, tcpArrivalEvidence c.deviceMtu.val b → m.arrive s now b = ok (a, s₁) →
       ∃ told s₂, f.learned s₁ = ok (told, s₂) ∧
         ∀ cs, Reads c l cs → ∀ t, told = some t ↔ Lesson cs l b t)) ∧
+  (∀ now, ∃ s' es, f.textWaits s now = ok s' ∧ Rel s' (l ++ es) h ∧
+    (formOf c).At ((formOf c).clock l now) es ∧
+    OnTime (formOf c) l es ((formOf c).clock l now) ((formOf c).clock l now)) ∧
   (∀ (now token : U64) hd s₁, token ≠ 0#u64 → m.LayerInst.prepare s now = ok (some hd, s₁) →
     ∃ row s₂ s₃ es, f.isRow s₁ = ok row ∧ m.LayerInst.waiting_for_v6 s₁ token = ok s₂ ∧
       m.LayerInst.deferred s₂ now = ok s₃ ∧

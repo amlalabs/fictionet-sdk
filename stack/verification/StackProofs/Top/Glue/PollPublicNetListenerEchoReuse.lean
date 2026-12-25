@@ -19,11 +19,10 @@ lifecycle over translated `FictionetStack` calls:
    `hReuse ≠ hAccepted`, `row_of ... hReuse = Ok slot`, and stale-handle
    rejection `row_of ... hAccepted = Err ()` / `status ... hAccepted = Err ()`
    even after same-slot reuse.
-4. **`NetListenerEchoReleaseReuseTrace`** and
-   **`NetListenerMixedEchoReleaseReuseTrace`**: full end-to-end traces preserving
+4. **`NetListenerEchoReleaseReuseTrace`**: full end-to-end traces preserving
    the listener's configured `(local, options)` and the exact accepted
    handle identity `hAccepted` from handoff through echo, release, and reuse,
-   embedding into `PublicTcpSixFitSequence` and `PublicMixedLifecycleSequence`. -/
+   embedding into `PublicTcpSixFitSequence`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Storage StackEffect.StorageSliceVec
@@ -440,12 +439,5 @@ theorem NetListenerMixedEchoReleaseReuseTrace.toPrefixSequence {deviceMtu : U32}
   tr.hCloseListener.toMixedLifecycleSequence
 
 end NetListenerEchoReuse
-
-#print axioms NetExactEchoStep.toTcpSixFitSequence
-#print axioms NetExactEchoStep.toMixedLifecycleSequence
-#print axioms NetStreamReleaseStep.invalidates_handle
-#print axioms NetSameSlotReuseStep.fresh_and_stale_rejected
-#print axioms NetListenerEchoReleaseReuseTrace.toPrefixSequence
-#print axioms NetListenerMixedEchoReleaseReuseTrace.toPrefixSequence
 
 end StackGlue.Poll

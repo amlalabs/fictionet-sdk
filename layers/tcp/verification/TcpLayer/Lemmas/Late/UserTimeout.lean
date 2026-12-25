@@ -109,17 +109,18 @@ theorem user_timeout_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
       rw [← una]
       exact UScalar.eq_of_val_eq (by change row.incarnation.send.next.val = row.incarnation.send.una.val; omega)
     have out : row.send.iss.val < row.send.max.val := by rw [← una]; exact sent
-    rcases due.resend_kept at_ row inc active state una next out with (owes | deferred) | blocked
+    rcases (due.resend_kept at_ row inc active).synAck state una next out with (owes | deferred) | blocked
     · exact (goes state next owes stays).elim
     · exact absurd stays deferred
     · obtain ⟨-, -, -, elapsed, past⟩ := blocked
       have until_ := TcpEffect.resendUntil_le_r2 past
-      have r2 : row.incarnation.retrans.r2_syn_ms = 180000#u64 := rows.1.retrans_limits_wf at_ row active.1
+      have r2 : row.incarnation.retrans.r2_syn_ms = conn.r2SynMs := rows.1.retrans_limits_wf at_ row active.1
       have same : row.incarnation.send.una = row.incarnation.send.iss := una
       simp only [same, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true, ite_false, ite_true, r2]
         at elapsed until_
-      change 180000 ≤ _ at elapsed
-      change _ ≤ _ + 180000 at until_
+      change conn.r2SynMs.val ≤ _ at elapsed
+      change _ ≤ _ + conn.r2SynMs.val at until_
+      have := conn.r2SynMs_val
       omega
 
 /-- What holds of the user timeout of every row in the invariant's own reading holds in every reading of the
@@ -154,7 +155,7 @@ theorem unexpired_in_readings (after : TcpTopInvPlus mem laws config key cookieK
       · rw [List.isEmpty_eq_false_iff.mpr syns]; nofun
   have holds := TcpLayerNothingLeft.holds_tcb live (.inl started)
   have last := TcpLayerTopTimersFinished.getLast?_of_not_ended (reads.1 nm named).2.1 member live
-  obtain ⟨at_, row, inc₀, active, rfl, four, holds₀, front₁, front₂, tail, log₁, log₂, -, along⟩ :=
+  obtain ⟨at_, row, inc₀, active, rfl, four, holds₀, front₁, front₂, tail, log₁, log₂, -, -, along⟩ :=
     TcpLayerLate.row_log_alike rel reads₀ rows.1 reads named member live holds first took
   have whole := along tail.length
   rw [List.take_length, ← log₁, ← log₂] at whole

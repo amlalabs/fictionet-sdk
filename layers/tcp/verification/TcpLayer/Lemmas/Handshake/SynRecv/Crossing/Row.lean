@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -186,12 +187,6 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     persist_floor := fun hne => by
       obtain ⟨t, h1, h2⟩ := hNB.persist_floor at_ row inc hact hne
       exact ⟨t, show t ≤ eff.val by omega, h2⟩
-    persist_at_una := fun hne => by
-      rcases hNB.persist_at_una at_ row inc hact hne with h | ⟨hs, hb⟩
-      · exact Or.inl h
-      · refine Or.inr ⟨?_, show row.timers.persist.val ≤ s'.clock.val + 1 by omega⟩
-        show k.st = .On
-        rw [F.ts_keep.1]; exact hs
     time_wait_exact := fun h => absurd (show row.state = .TimeWait from h) (by rw [hst]; intro h; cases h)
     time_wait_only := fun _ => hNB.time_wait_only at_ row hslot (by simp [ClosingTimerInactive, hst])
     user_timeout_valid := hNB.user_timeout_valid at_ row hslot
@@ -220,7 +215,7 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     fin_queued_progress := fun _ => Or.inl (Or.inl rfl)
     fin_queued_ready := fun _ _ _ _ => .inl (Or.inl rfl)
     text_kept := .of_ready (Or.inl rfl)
-    resend_kept := .of_ready (Or.inl rfl)
+    resend_owed := .of_ready (Or.inl rfl)
     unsent_progress := fun _ _ _ _ => Or.inl (Or.inl rfl)
     pending_reset_tracked := fun _ => rfl
     pending_report_pullable := fun h => absurd hmatch'.no_pending_obl h

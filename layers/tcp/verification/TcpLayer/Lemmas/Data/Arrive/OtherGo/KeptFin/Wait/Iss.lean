@@ -318,12 +318,12 @@ theorem fw1_iss_kept_quiet_procRowOk
     rw [hclk, hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
   have hnow_le : c.now.val ≤ s'.clock.val := by rw [hnow, hclk]
   obtain ⟨hcms', howes', hgen, -, -, hntw_k, hackt_k, hrto_fl, hpers_fl,
-    hpers_w, hut_v, hidle_pos, hidle_ex, hwake_eq, hftw, hkam_wf, hutm_wf, hidle_iff, hrlo, hrhi,
+    hut_v, hidle_pos, hidle_ex, hwake_eq, hftw, hkam_wf, hutm_wf, hidle_iff, hrlo, hrhi,
     hkaf, hus, hos, hlh, hps, hidle', had_eq, hch_eq, hsum_eq, hlen_eq, hnag', hop', htos',
     hhop', hkam', hutm', hkao', hon_pr, hpa_eq, hpr_off_eq, hout_since⟩ :=
     kept_join_timers_fw hRows hNB hslot hcs_nm hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes
       hkf1 hrfin htext (fun h0 => by rw [hfw1] at h0; cases h0)
-      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot)
   have hntw' : c'.state ≠ .TimeWait := by rw [hcl_st]; intro h; cases h
   obtain ⟨-, -, htw_k, htwf_k⟩ := hntw_k hntw'
   have hesE : ∀ e ∈ es, ReactEntry e :=
@@ -728,7 +728,7 @@ theorem fw1_iss_kept_quiet_procRowOk
     had_eq hch_eq hsum_eq hlen_eq hfin_flight
     (fun _ => ⟨(fun h => by rcases h with h | h <;> rw [hcl_st] at h <;> cases h),
       (fun _ => Or.inr (Or.inr (Or.inr hcl_st)))⟩)
-    hrto_fl hpers_fl hpers_w (fun htw => absurd htw hntw')
+    hrto_fl hpers_fl (fun htw => absurd htw hntw')
     (fun _ => ⟨htw_k, htwf_k⟩) hut_v hidle_pos ⟨hidle_ex.1, hidle_ex.2.1, hidle_ex.2.2.1, hidle_ex.2.2.2,
       KaOwedDue.of_no hkao'⟩ hwake_eq
     hftw hkam_wf hutm_wf hidle_iff hrlo hrhi hkaf hus hos hlh hps hmatch'

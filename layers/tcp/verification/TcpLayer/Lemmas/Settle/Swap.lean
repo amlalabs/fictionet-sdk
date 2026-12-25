@@ -9,6 +9,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -151,9 +152,9 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
           rcases back i r hs with hs0 | hf
           · exact hq.deferred_row_logged i r hs0 hne hbit
           · exact absurd hf.state hne
-        deferred_tw_live := fun i r hs hne hbit => by
+        deferred_timers := fun i r hs hne hbit => by
           rcases back i r hs with hs0 | hf
-          · exact hq.deferred_tw_live i r hs0 hne hbit
+          · exact hq.deferred_timers i r hs0 hne hbit
           · exact absurd hf.state hne
         deferred_owed_imp := hq.deferred_owed_imp
         deferred_mask_bits := hq.deferred_mask_bits
@@ -207,7 +208,8 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
               (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.1),
               (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.2),
               by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_, facts.flight_wf.slot,
-              fun _ => facts.sending.2.2, fun listens => by rw [facts.state] at listens; cases listens⟩
+              fun _ => facts.sending.2.2, (fun _ => facts.no_text),
+              fun put => by rw [facts.retrans] at put; simp [conn.RetransLimits.DEFAULT_eq] at put⟩
             · rw [facts.ack_delay]; decide
             · rw [facts.default_settings.1, facts.default_settings.2]
               (rewrite [conn.ChallengeLimit.DEFAULT_eq]; rewrite [conn.Settings.DEFAULT_eq]; rewrite [conn.DEFAULT_CHALLENGE_LIMIT_eq])
@@ -268,25 +270,12 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
           · rw [hf.timers]; simp [conn.Timers.NONE_eq] }
   · -- DueInv
     exact
-      { owed_conn_replies := fun i r c ha => hDue.owed_conn_replies i r c (active_back cs i r c ha)
-        active_open_syn_due := fun i r c ha => hDue.active_open_syn_due i r c (active_back cs i r c ha)
-        ack_deadline_armed := fun i r c idx rx ha =>
-          hDue.ack_deadline_armed i r c idx rx (active_back cs i r c ha)
-        unacked_rto_armed := fun i r c t0 ha => hDue.unacked_rto_armed i r c t0 (active_back cs i r c ha)
-        unacked_retransmit_armed := fun i r c ha =>
-          hDue.unacked_retransmit_armed i r c (active_back cs i r c ha)
-        zwp_armed := fun i r c b ha => hDue.zwp_armed i r c b (active_back cs i r c ha)
-        fin_queued_progress := fun i r c ha => hDue.fin_queued_progress i r c (active_back cs i r c ha)
-        fin_queued_ready := fun i r c ha => hDue.fin_queued_ready i r c (active_back cs i r c ha)
-        text_kept := fun i r c ha => (hDue.text_kept i r c (active_back cs i r c ha)).of_frame id
-        resend_kept := fun i r c ha => (hDue.resend_kept i r c (active_back cs i r c ha)).of_frame id
-        unsent_progress := fun i r c ha => hDue.unsent_progress i r c (active_back cs i r c ha)
-        pending_reset_tracked := fun i r hs hne => by
+      TcpLayerTopFrameHostDue.due_after_rows (Nat.le_refl s.clock.val) (fun _ _ => id) hDue
+        (fun i r c ha => .inr (active_back cs i r c ha))
+        (fun i r hs hne => by
           rcases back i r hs with hs0 | hf
           · exact hDue.pending_reset_tracked i r hs0 hne
-          · exact absurd hf.reset hne
-        pending_report_pullable := fun i r c ha =>
-          hDue.pending_report_pullable i r c (active_back cs i r c ha) }
+          · exact absurd hf.reset hne)
 
 #print axioms swap_keeps
 

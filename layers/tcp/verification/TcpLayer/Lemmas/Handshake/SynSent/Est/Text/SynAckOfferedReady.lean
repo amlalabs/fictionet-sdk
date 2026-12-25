@@ -272,7 +272,7 @@ theorem synAck_offered_ready {B E : Type}
     (hoffered : arrive.Conn.offer_window bR bM eR eM
         { acked with
             incarnation := { acked.incarnation with
-              ack_owed := true, timers := TcpEffect.waitTimers acked },
+              ack_owed := true },
             changed := true } =
         ok offered)
     (bufLe : c.recv_buffer.len.val ≤ (lw.view c.recv_buffer.storage).length) :
@@ -308,7 +308,7 @@ theorem synAck_offered_ready {B E : Type}
   obtain ⟨edge', hrun, -, hle, hub⟩ := TcpLayerTopHandshakeConnOps.offer_window_spec bR bM eR eM lw
     { acked with
         incarnation := { acked.incarnation with
-          ack_owed := true, timers := TcpEffect.waitTimers acked },
+          ack_owed := true },
         changed := true }
     (by
       show acked.recv_buffer.len.val ≤ (lw.view acked.recv_buffer.storage).length

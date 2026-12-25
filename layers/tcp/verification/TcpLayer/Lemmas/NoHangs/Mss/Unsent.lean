@@ -8,6 +8,8 @@ import TcpLayer.Effect.Icmp.LimitSegmentKept
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Effect.Tcp.LayerUnsent
 import TcpLayer.Effect.Tcp.LayerUnsentNotRow
+import TcpLayer.Effect.Tcp.PutsOff
+import TcpLayer.Lemmas.NoHangs.Mss.Deferred
 import TcpLayer.Effect.Icmp.LimitSegmentFrame
 
 /-! # `unsent` does not raise `mssLeft`
@@ -48,6 +50,8 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
     (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)
     (hmove : (tcpTakes mem).LayerInst.unsent s₁ now f = ok s') :
     mssLeft mem s' ≤ mssLeft mem s₁ := by
+  by_cases waits : TcpEffect.PutsOff s₁ f
+  · exact deferred_mssLeft_le now rel hprep ((TcpEffect.Tcp.layer_unsent_puts_off waits).symm.trans hmove)
   obtain ⟨len, hcl⟩ := prepare_choose_len hprep
   obtain ⟨_, _, hRows, _, _⟩ := rel.toRel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
@@ -172,7 +176,8 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
           cases f with
           | TooLarge limit => exact absurd ⟨limit, rfl⟩ large
           | AddressUnreachable6 => exact absurd rfl unreachable
-          | Arguments | NoRoute | LocalNetwork => exact hmove
+          | Arguments | NoRoute => exact (waits ⟨⟨at_, selected⟩, by simp⟩).elim
+          | LocalNetwork => exact hmove
         obtain ⟨back, c1, hmut, hsent, _, hrows', _, _, _⟩ :=
           unsent_chosen_row_spec mem laws.rows s₁ s' now at_ c selected hrow hunsent
         obtain ⟨_, _, rowsPlus, _, _⟩ := nextRel.witness

@@ -108,7 +108,7 @@ without text, on ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2: as
 the delayed-ACK timer and raise the unacknowledged count by one (RFC 9293 section 3.10.7.4,
 seventh check; RFC 1122 4.2.3.2): outside TIME-WAIT the timer is the old one or the count is
 positive, the count grows by at most one, and an armed timer has a positive count. -/
-theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_in_order_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -139,8 +139,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
         ok (arrive.Reply.None, c'))
     (htaken : c'.recv.fin = true)
     (hfw2_um : c.state = .FinWait2 → c.send.una = c.send.max)
-    (holdClock : EcnHoldClock c s.clock)
-    (hclk : s.clock.val ≤ s'.clock.val) :
+    (holdClock : EcnHoldClock c s.clock) :
     ColdMaskSound c' ∧
     (c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .TimeWait) ∧
     (c'.state = .TimeWait → TwEntered c c') ∧
@@ -154,7 +153,6 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
         min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val) ∧
     (c'.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
-    PersistWake s'.clock c' ∧
     (c'.user_timeout_at ≠ seq.FAR →
       c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
       (c'.send.una.val < c'.send.max.val ∨
@@ -220,10 +218,10 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
       | None | Queued => simp only [h0, hsf] at hst2; exact Or.inr (Or.inl hst2)
     · rw [h0] at hst2; exact Or.inr (Or.inr hst2)
   obtain ⟨hcms2, hnow2, hidle2, hkam2, hutm2, hkao2, hkaf2, hlh2, hpr2,
-      hrto2, hpersF2, hpersW2, inactiveTimer, hack2, hwake2, hidleOff2,
+      hrto2, hpersF2, inactiveTimer, hack2, hwake2, hidleOff2,
       hrlo2, hrhi2, hus2, hos2, hps2, hftw2, hisu2⟩ :=
     peerFin_ack_stage_timers hRows hNB hslot hopen hcs_nm hmatch0 env hgo hfw2_um
-      (fun h => by rcases hst with h0 | h0 | h0 <;> rw [h0] at h <;> cases h) holdClock hclk
+      (fun h => by rcases hst with h0 | h0 | h0 <;> rw [h0] at h <;> cases h) holdClock
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hopen).2.2.2.2
   obtain ⟨c3, c4, c5, c0, y, c6, hc3, a2, a3, a4, a5, -, -, -, -, h5fin, -, -, -, -, -,
     hrun0, hpost0, -, hylt, -, hyfresh, -, hyT, hyK, -, hyU, hyfin, -, -, -, -, -, hc'eq, -⟩ :=
@@ -537,7 +535,6 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
           min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val) ∧
       (c'.timers.persist ≠ seq.FAR →
         ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
-      PersistWake s'.clock c' ∧
       (c'.user_timeout_at ≠ seq.FAR →
         c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
         (c'.send.una.val < c'.send.max.val ∨
@@ -598,7 +595,6 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
       refine ⟨fun h => absurd h hntw', fun _ => ⟨hrt', hack', hpers', htw', htwf'⟩,
         by rw [hrt', hnow']; exact fun finite => rtoFloorOf_kept holdKept hrtt' (hrto2 finite),
         by rw [hpers', hnow']; exact hpersF2,
-        by intro hf; rw [hpers'] at hf; rw [hsend', hagr', hpers']; exact hpersW2 hf,
         fun h => absurd ut' h, fun h => absurd idl' h,
         ⟨by rw [idl', ka', ut', Nat.min_self], fun _ => hkao_tw,
           fun _ => ⟨ka', ut', hkao_tw⟩, fun hon => by rw [hidle', hoff0] at hon; cases hon⟩,
@@ -631,7 +627,6 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
       refine ⟨fun h => absurd h hntw', fun _ => ⟨hrt', hack', hpers', htw', htwf'⟩,
         by rw [hrt', hnow']; exact fun finite => rtoFloorOf_kept holdKept hrtt' (hrto2 finite),
         by rw [hpers', hnow']; exact hpersF2,
-        by intro hf; rw [hpers'] at hf; rw [hsend', hagr', hpers']; exact hpersW2 hf,
         hcl'.ut_valid, hcl'.idle_pos,
         ⟨hcl'.idle_min, fun _ => e_kao,
           (fun hoff => by rw [hidle', hon0] at hoff; cases hoff),
@@ -653,8 +648,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
         rw [htm_wk, htm_rt, htm_ack, htm_p, htm_i]
         simp only [Nat.min_self, Nat.min_eq_left hle_far, Nat.min_eq_right hle_far]
       refine ⟨fun _ => htw_ent, fun h => absurd hst_tw h,
-        fun h => absurd htw_ent.retransmit h, fun h => absurd htw_ent.persist h,
-        fun h => absurd htw_ent.persist h, fun h => absurd htw_ent.user_timeout h,
+        fun h => absurd htw_ent.retransmit h, fun h => absurd htw_ent.persist h, fun h => absurd htw_ent.user_timeout h,
         fun h => absurd htw_ent.idle h,
         ⟨by rw [htw_ent.idle, htw_ent.keep_alive, htw_ent.user_timeout, Nat.min_self],
           fun _ => hkao_tw, fun _ => ⟨htw_ent.keep_alive, htw_ent.user_timeout, hkao_tw⟩,
@@ -667,9 +661,9 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
   have hpa' : c'.probe_answered = c2.probe_answered := by
     rw [hc'eq]; change c6.probe_answered = _; rw [h6pa, hc5shape]
   refine ⟨by rw [hc'eq]; exact hkeep56.cold_mask_sound, hst'3, htimers.1, htimers.2.1, htimers.2.2.1,
-    htimers.2.2.2.1, htimers.2.2.2.2.1, htimers.2.2.2.2.2.1, htimers.2.2.2.2.2.2.1,
-    ⟨htimers.2.2.2.2.2.2.2.1.1, htimers.2.2.2.2.2.2.2.1.2.1, htimers.2.2.2.2.2.2.2.1.2.2.1,
-      htimers.2.2.2.2.2.2.2.1.2.2.2, KaOwedDue.of_no hkao_tw⟩, htimers.2.2.2.2.2.2.2.2,
+    htimers.2.2.2.1, htimers.2.2.2.2.1, htimers.2.2.2.2.2.1,
+    ⟨htimers.2.2.2.2.2.2.1.1, htimers.2.2.2.2.2.2.1.2.1, htimers.2.2.2.2.2.2.1.2.2.1,
+      htimers.2.2.2.2.2.2.1.2.2.2, KaOwedDue.of_no hkao_tw⟩, htimers.2.2.2.2.2.2.2,
     by rw [hreopen']; exact hftw2,
     by rw [hkam']; exact o_kam, by rw [hutm']; exact o_utm,
     by rw [hidle', hkam', hutm']; exact o_iff,

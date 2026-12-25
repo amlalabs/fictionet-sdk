@@ -230,12 +230,12 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
       sockets.udp.UdpSockets.handle_at (borrowUdpSocketsMemory .Off) us0 1#usize = ok (some hB) ∧
       -- Nonempty send from `hA` to `10.0.0.1:5001`.
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS),
-        2 ≤ (udpLimits st).1.val → udpStackHolds st concreteAddrV4 = true →
+        udpStackHolds st concreteAddrV4 = true →
         sockets.udp_calls.UdpSockets.send_slice (borrowUdpSocketsMemory .Off) us0 st hA payload
           { remote := { address := concreteAddrV4, port := 5001#u16 }, «local» := some concreteAddrV4 } =
           ok (.Ok (), usSent)) ∧
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS),
-        2 ≤ (udpLimits st).1.val → Stack.holds_source st concreteAddrV4 = ok false →
+        Stack.holds_source st concreteAddrV4 = ok false →
         ∃ us', sockets.udp_calls.UdpSockets.send_slice (borrowUdpSocketsMemory .Off) us0 st hA payload
           { remote := { address := concreteAddrV4, port := 5001#u16 }, «local» := some concreteAddrV4 } =
           ok (.Err .Unaddressable, us')) ∧
@@ -295,7 +295,9 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
        entries := mkSlice [eA, eB] (by simp)
        count := 2#usize
        queue_entries := 2#usize
-       queue_bytes := 1452#usize } :
+       queue_bytes := 1452#usize
+       payload4_max := 1472#usize
+       payload6_max := 1452#usize } :
       sockets.udp.UdpSockets Unit (Slice sockets.UdpEntry) (Slice Meta) (Slice U8)
         (Slice (Socket (Slice Meta) (Slice U8))) UdpAddresses)
   let us0 := mkUs sockA0 sockB0
@@ -336,7 +338,7 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
       len := 0#usize
       tail := 0#usize }
   let eAPend : sockets.UdpEntry :=
-    { eA with pending := { eA.pending with len := core.num.Usize.MAX } }
+    { eA with pending := { eA.pending with len := core.num.Usize.MAX, bootstrap := false } }
   let usSent := { mkUs { sockA0 with tx := qSent } sockB0 with entries := mkSlice [eAPend, eB] (by simp) }
   let usDelivered := mkUs sockA0 { sockB0 with rx := qRecv }
   let usDrained := mkUs sockA0 { sockB0 with rx := qDrained }
@@ -397,17 +399,15 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
     unfold fictionet_layer_udp.unspecified concreteAddrV4
     simp only [hU32, lift, Std.bind_ok]
     congr 1
-  have hEnds : ∀ limits : Usize × Usize, 2 ≤ limits.1.val → sockets.udp_calls.ends_of
+  have hEnds : sockets.udp_calls.ends_of
       (borrowUdpMemory .Off).coreconvertAsRefSelf_MetaSliceMetaInst
       (borrowUdpMemory .Off).coreconvertAsMutSelf_MetaSliceMetaInst
       (borrowUdpMemory .Off).coreconvertAsRefSelf_PayloadSliceU8Inst
       (borrowUdpMemory .Off).coreconvertAsMutSelf_PayloadSliceU8Inst
       sockA0
       { remote := { address := concreteAddrV4, port := 5001#u16 }, «local» := some concreteAddrV4 }
-      payload.len limits =
+      2#usize (1472#usize, 1452#usize) =
       ok (.Ok (concreteAddrV4, concreteAddrV4, .Unchecked)) := by
-    rintro ⟨most, _⟩ (fits : 2 ≤ most.val)
-    rw [hPLen]
     unfold sockets.udp_calls.ends_of Socket.source_of
     have hPort : sockA0.port = 5000#u16 := rfl
     have hCh4 : sockA0.checked4 = .Unchecked := rfl
@@ -421,7 +421,6 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
       show ¬ ((0x0a000001#u32 : U32) = 0#u32) by decide,
       decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
     simp [hBoot]
-    omega
   have hRowMut0 : (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
       us0.udp.rows 0#usize =
       ok (some sockA0, fun o => us0.udp.rows.set_opt 0#usize o) := by
@@ -442,12 +441,13 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
   have hEntGet0 : us0.entries[0#usize]? = some eA := by
     rw [slice_getElem?_eq_val]; simp [us0, mkUs, mkSlice_val]
   have hMode : eA.df_mode ≠ .Do := by simp [eA, sockets.UdpEntry.EMPTY]
+  have hEnds' := hPLen.symm ▸ hEnds
   have hSend : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS),
-      2 ≤ (udpLimits st).1.val → udpStackHolds st concreteAddrV4 = true →
+      udpStackHolds st concreteAddrV4 = true →
       sockets.udp_calls.UdpSockets.send_slice (borrowUdpSocketsMemory .Off) us0 st hA payload
         { remote := { address := concreteAddrV4, port := 5001#u16 }, «local» := some concreteAddrV4 } =
         ok (.Ok (), usSent) := by
-    intro RS MS st fits hHeld
+    intro RS MS st hHeld
     have hEntSet0 : us0.entries.set_opt 0#usize (some eAPend) = mkSlice [eAPend, eB] (by simp) :=
       mkSlice2_set_opt_0 eA eB eAPend
     have hRowSet0 : us0.udp.rows.set_opt 0#usize (some { sockA0 with tx := qSent }) =
@@ -462,24 +462,22 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
       rw [hE1Hop, hE1Df]
       exact hPushA
     refine (udpSockets_send_slice_of_push (es := us0.entries) (entriesBack := id) hRowA rfl hEntGet0
-      (.of_not_do hMode hRow0 ((udpEndsFrom_named (.inl (by simp))).trans (hEnds _ fits)) (by simp) hHeld) hRowMut0 push).trans ?_
+      (.of_not_do hMode hRow0 ((udpEndsFrom_specified rfl (by unfold concreteAddrV4; rfl)).trans hEnds') (.inr hHeld)) hRowMut0 push).trans ?_
     change ok ((core.result.Result.Ok () : core.result.Result Unit sockets.udp.UdpSendError),
       { us0 with
           udp := { us0.udp with rows := us0.udp.rows.set_opt 0#usize (some { sockA0 with tx := qSent }) }
           entries := us0.entries.set_opt 0#usize (some eAPend) }) = _
     rw [hEntSet0, hRowSet0]
   have hRefuse : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS),
-      2 ≤ (udpLimits st).1.val → Stack.holds_source st concreteAddrV4 = ok false →
+      Stack.holds_source st concreteAddrV4 = ok false →
       ∃ us', sockets.udp_calls.UdpSockets.send_slice (borrowUdpSocketsMemory .Off) us0 st hA payload
         { remote := { address := concreteAddrV4, port := 5001#u16 }, «local» := some concreteAddrV4 } =
         ok (.Err .Unaddressable, us') := by
-    intro RS MS st fits hNot
+    intro RS MS st hNot
     exact ⟨_, udpSockets_send_slice_of_refused (es := us0.entries) (entriesBack := id) hRowA rfl hEntGet0
-      (.source hRow0 (by
-          rw [udpSendEnds, limits_to_of_not_do st hMode, Std.bind_ok]
-          exact (udpEndsFrom_named (.inl (by simp))).trans (hEnds _ fits))
-        ((udpSourceRefused_named (by simp)).trans
-          (unheld_of_holds_source_false (by unfold concreteAddrV4; rfl) hNot)))⟩
+      (.unheld hRow0 (udpSendEnds_of (entries := us0.entries) (limits_to_of_not_do _ st hMode _)
+        ((udpEndsFrom_specified rfl (by unfold concreteAddrV4; rfl)).trans hEnds'))
+        (by simp) (.inr hNot))⟩
   have hSlice02 : ∀ (t : List U8), (0x48#u8 :: 0x69#u8 :: t).slice 0 2 = [0x48#u8, 0x69#u8] :=
     fun _ => rfl
   have hIdxData : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8)

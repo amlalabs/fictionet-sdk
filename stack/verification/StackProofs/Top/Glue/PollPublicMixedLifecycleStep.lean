@@ -461,12 +461,4 @@ theorem public_mixed_udp_end_bootstrap_preserves_live
 
 end MixedPollStepDispatch
 
-#print axioms mixed_poll_before_egress_with_sync
-#print axioms admitted_mixed_poll_step
-#print axioms public_mixed_udp_stutter_preserves_live
-#print axioms public_mixed_udp_matched_call_preserves_live
-#print axioms public_mixed_udp_add_preserves_live
-#print axioms public_mixed_udp_permit_bootstrap_preserves_live
-#print axioms public_mixed_udp_end_bootstrap_preserves_live
-
 end StackGlue.Poll

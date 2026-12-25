@@ -471,19 +471,21 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     /// deciding; `fictionet_layer_udp::holds` over no address). RFC 1122
     /// section 3.2.1.3: the source "MUST be one of its own IP addresses".
     #[must_use]
-    #[cold]
-    #[inline(never)]
+    #[inline]
     pub fn holds_source(&self, local: &fictionet_core::Address) -> bool {
         let held = match *local {
             fictionet_core::Address::V4(o) => self.ip.host.holds4(u32::from_be_bytes(o)),
             fictionet_core::Address::V6(o) => self.ip.host.holds6(u128::from_be_bytes(o)),
         };
+        if held {
+            return true;
+        }
         let none = UdpAddresses {
             v4: [0; UDP_ADDRESSES],
             v6: [0; UDP_ADDRESSES],
             any_ip: self.ip.any_ip(),
         };
-        held | fictionet_layer_udp::holds(0, 0, &none, local)
+        fictionet_layer_udp::holds(0, 0, &none, local)
     }
 
     /// Every assigned IPv4 and IPv6 address, as many as UDP holds, `0` in

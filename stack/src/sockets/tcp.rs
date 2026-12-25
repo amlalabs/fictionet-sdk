@@ -12,7 +12,7 @@ use fictionet_interface_streams::tcp::{
     TcpBound, TcpHopLimit, TcpHostAnswer, TcpHostCall, TcpName, TcpReport, TcpRowReport,
     TcpSetting, TcpState,
 };
-use fictionet_layer_tcp::Tcp;
+use fictionet_layer_tcp::{Tcp, full_limit};
 
 use super::{
     Endpoint, Full, InvalidHandle, ListenEndpoint, TcpEntry, TcpHandle, TcpMemory, Use, row_u32,
@@ -135,7 +135,8 @@ pub struct TcpStatus {
     reason = "each is one setting of RFC 9293 or RFC 7323"
 )]
 pub struct TcpOptions {
-    /// The user timeout (RFC 9293 section 3.9.1.1), `None` for none.
+    /// The user timeout (RFC 9293 section 3.9.1.1), `None` for none. It is
+    /// read back in whole milliseconds, rounded down.
     pub timeout: Option<Duration>,
     /// The keep-alive interval (RFC 9293 section 3.8.4), `None` for off:
     /// both the idle time before the first keep-alive and the time between
@@ -261,7 +262,9 @@ pub struct Settings {
     pub(crate) hop_limit: Option<u8>,
     pub(crate) tos: u8,
     pub(crate) algorithm: Algorithm,
-    pub(crate) user_timeout_ms: u64,
+    /// As the program asked for it: read back rounded down, counted rounded
+    /// up.
+    pub(crate) user_timeout_us: u64,
     pub(crate) keep_alive_ms: u64,
 }
 
@@ -274,7 +277,7 @@ impl Settings {
         hop_limit: None,
         tos: 0,
         algorithm: Algorithm::Reno,
-        user_timeout_ms: FAR,
+        user_timeout_us: FAR,
         keep_alive_ms: FAR,
     };
 
@@ -299,6 +302,35 @@ const fn duration_or_none(ms: u64) -> Option<Duration> {
         None
     } else {
         Some(Duration::from_millis(ms))
+    }
+}
+
+/// A user timeout in microseconds, `FAR` for none. The longest is one less.
+const fn user_timeout_us(timeout: Option<Duration>) -> u64 {
+    match timeout {
+        Some(d) => {
+            let us = d.total_micros();
+            if us == FAR { FAR - 1 } else { us }
+        }
+        None => FAR,
+    }
+}
+
+/// The user timeout the program reads back.
+const fn user_timeout(us: u64) -> Option<Duration> {
+    if us == FAR {
+        None
+    } else {
+        Some(Duration::from_millis(us / 1000))
+    }
+}
+
+/// The user timeout TCP counts, in milliseconds, `FAR` for none.
+const fn counted_user_timeout(us: u64) -> u64 {
+    if us == FAR {
+        FAR
+    } else {
+        full_limit(us.div_ceil(1000))
     }
 }
 
@@ -875,7 +907,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
             Some(Duration::from_millis(s.ack_delay_ms))
         };
         Ok(TcpOptions {
-            timeout: duration_or_none(s.user_timeout_ms),
+            timeout: user_timeout(s.user_timeout_us),
             keep_alive: duration_or_none(s.keep_alive_ms),
             ack_delay,
             nagle_enabled: s.nagle,
@@ -908,7 +940,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
             hop_limit: options.hop_limit,
             tos: options.tos,
             algorithm: options.congestion_control,
-            user_timeout_ms: millis_or_far(options.timeout),
+            user_timeout_us: user_timeout_us(options.timeout),
             keep_alive_ms: millis_or_far(options.keep_alive),
         };
         if let Some(e) = self.entries.as_mut().get_mut(at) {
@@ -950,8 +982,11 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         if !same_algorithm(new.algorithm, old.algorithm) {
             self.give(name, TcpSetting::Cubic(is_cubic(new.algorithm)));
         }
-        if new.user_timeout_ms != old.user_timeout_ms {
-            self.give(name, TcpSetting::UserTimeoutMs(new.user_timeout_ms));
+        if new.user_timeout_us != old.user_timeout_us {
+            self.give(
+                name,
+                TcpSetting::UserTimeoutMs(counted_user_timeout(new.user_timeout_us)),
+            );
         }
         if new.keep_alive_ms != old.keep_alive_ms {
             // The interval paces every keep-alive.
@@ -1008,6 +1043,6 @@ const fn same_settings(a: &Settings, b: &Settings) -> bool {
         & same_hop_limit(a.hop_limit, b.hop_limit)
         & (a.tos == b.tos)
         & same_algorithm(a.algorithm, b.algorithm)
-        & (a.user_timeout_ms == b.user_timeout_ms)
+        & (a.user_timeout_us == b.user_timeout_us)
         & (a.keep_alive_ms == b.keep_alive_ms)
 }

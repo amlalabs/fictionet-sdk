@@ -93,7 +93,7 @@ structure CloseGoRowClauses {mem : memory.Memory M Bf Rn Rw Ow}
   iss_lt : c'.send.iss.val < 2 * seq.CYCLE.val
   rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
     tcpShiftFor config.receive_bytes.val
-  retrans_limits_wf : c'.retrans.r2_syn_ms = 180000#u64
+  retrans_limits_wf : c'.retrans.r2_syn_ms = conn.r2SynMs
   next_rtt_default : c'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   syn_una_iss_sync : c'.state ≠ .TimeWait → HasFourTuple c'.state →
     ((c'.state = .SynSent ∨ c'.state = .SynReceived) → c'.send.una = c'.send.iss) ∧

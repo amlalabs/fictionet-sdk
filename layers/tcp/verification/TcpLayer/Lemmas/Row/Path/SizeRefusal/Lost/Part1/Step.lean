@@ -1,4 +1,5 @@
 import RfcFormTcpCalls.PathAndReceive
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Frame.Host.Ordinary
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.TimerRowEmit
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Part1.Out
@@ -142,7 +143,7 @@ theorem lost_part1
       rfl
     have active : ActiveRowInc deviceMtu mem laws s' cs (l ++ es) at_ row inc :=
       ⟨hslot, (by rw [timeWaitRow]; exact fun closed => by cases closed), hlast_inc, hrm0⟩
-    exact ((TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).2 row hslot).lt_anchor
+    exact ((TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).2 row hslot).closing.lt_anchor
       timeWaitRow (hNB.time_wait_exact at_ row inc active timeWaitRow)
   -- the native write: the path MSS alone
   have pathCong : RowPathCong deviceMtu row inc := hRowsP.path hslot hlast_inc
@@ -299,7 +300,13 @@ theorem lost_part1
         (sizeNext_replies inc t limit.val none)
         (sizeNext_snd inc t limit.val none)
         (TcpLayerTopHandshakeArriveIcmpEnd.no_new_ack_after_path_reduction
-          (sizeNext_proto inc t limit.val none) rfl))
+          (sizeNext_proto inc t limit.val none) rfl)
+        (sizeNext_answered inc t limit.val none)
+        (by
+          rw [sizeNext_entries]
+          exact (hDue.window_waits at_ row inc oldActive).host hRows (hci.row_now_le at_ row hslot) oldActive
+            (by simp [sizeSuffix, sizeTagEntries, sizeCongestionTail, WaitQuiet])
+            (by simp [sizeSuffix, sizeTagEntries, sizeCongestionTail, Entry.time, Event.time, t])))
   have pathAfter : RowPathCong deviceMtu row1 (sizeNext inc t limit.val none) := by
     refine pathCong.of_cut (limit.val - 20)
       (by have capLt : limit.val < 2 ^ 32 := limit.hBounds; omega)

@@ -120,7 +120,4 @@ theorem routed_mixed_empty_six_fit_recovers_mixed_lifecycle_exact_tx
 
 end RoutedMixedRecovery
 
-#print axioms routed_mixed_empty_six_fit_recovers_mixed_lifecycle_native_tx
-#print axioms routed_mixed_empty_six_fit_recovers_mixed_lifecycle_exact_tx
-
 end StackGlue.Poll

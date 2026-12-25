@@ -8,6 +8,8 @@ public import FictionetLayerTcp.Groups.icmp_Limit
 public import FictionetLayerTcp.Groups.icmp_Conn_resolution_failed_v6
 public import FictionetLayerTcp.Groups.Tcp_unsent_chosen
 public import FictionetLayerTcp.Groups.Tcp_too_large_chosen
+public import FictionetLayerTcp.Groups.Tcp_deferred_chosen
+public import FictionetLayerTcp.Groups.Tcp_prepared_is_row
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,9 +40,15 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   := do
   match why with
   | fictionet_interface_datagrams.SendRefusal.Arguments =>
-    Tcp.unsent_chosen memoryMemoryInst self now
+    let b ← Tcp.prepared_is_row memoryMemoryInst self
+    if b
+    then Tcp.deferred_chosen memoryMemoryInst self now
+    else Tcp.unsent_chosen memoryMemoryInst self now
   | fictionet_interface_datagrams.SendRefusal.NoRoute =>
-    Tcp.unsent_chosen memoryMemoryInst self now
+    let b ← Tcp.prepared_is_row memoryMemoryInst self
+    if b
+    then Tcp.deferred_chosen memoryMemoryInst self now
+    else Tcp.unsent_chosen memoryMemoryInst self now
   | fictionet_interface_datagrams.SendRefusal.TooLarge limit =>
     Tcp.too_large_chosen memoryMemoryInst self now (icmp.Limit.Segment limit)
   | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>

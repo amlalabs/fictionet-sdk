@@ -16,14 +16,14 @@ namespace StackGlue.Poll
 /-- Zero or more continuing rounds, followed by the actual terminal
 round. The terminal writeback is part of the run. -/
 inductive UntilRun {S : Type} (step : S → Bool → Result (EgressAdvance S)) :
-    S → Bool → S → Bool → Bool → Prop
-  | stop {s out : S} {before changed resume : Bool}
-      (done : step s before = ok (.stop out changed resume)) :
-      UntilRun step s before out changed resume
-  | next {s mid out : S} {before after changed resume : Bool}
+    S → Bool → S → Bool → EgressEnd → Prop
+  | stop {s out : S} {before changed : Bool} {ended : EgressEnd}
+      (done : step s before = ok (.stop out changed ended)) :
+      UntilRun step s before out changed ended
+  | next {s mid out : S} {before after changed : Bool} {ended : EgressEnd}
       (advanced : step s before = ok (.next mid after))
-      (rest : UntilRun step mid after out changed resume) :
-      UntilRun step s before out changed resume
+      (rest : UntilRun step mid after out changed ended) :
+      UntilRun step s before out changed ended
 
 /-- A total scheduler with a decreasing rank on each continuation
 reaches its actual stop, with the invariant carried to that writeback.
@@ -37,9 +37,9 @@ theorem UntilRun.of_progress {S Rank : Type} {below : Rank → Rank → Prop}
         | .next out after => inv out after ∧ below (rank out after) (rank s changed)
         | .stop out after _ => inv out after)
     (s : S) (changed : Bool) (start : inv s changed) :
-    ∃ out after resume, UntilRun step s changed out after resume ∧ inv out after := by
+    ∃ out after ended, UntilRun step s changed out after ended ∧ inv out after := by
   suffices ∀ r s changed, rank s changed = r → inv s changed →
-      ∃ out after resume, UntilRun step s changed out after resume ∧ inv out after from
+      ∃ out after ended, UntilRun step s changed out after ended ∧ inv out after from
     this _ s changed rfl start
   intro rank0
   induction rank0 using wf.induction with
@@ -47,12 +47,12 @@ theorem UntilRun.of_progress {S Rank : Type} {below : Rank → Rank → Prop}
     intro state marked atRank live
     obtain ⟨result, ran, advances⟩ := progress state marked live
     cases result with
-    | stop out after resume => exact ⟨out, after, resume, .stop ran, advances⟩
+    | stop out after ended => exact ⟨out, after, ended, .stop ran, advances⟩
     | next mid after =>
       obtain ⟨nextLive, smaller⟩ := advances
       rw [atRank] at smaller
-      obtain ⟨out, finalChanged, resume, rest, finalLive⟩ := ih _ smaller mid after rfl nextLive
-      exact ⟨out, finalChanged, resume, .next ran rest, finalLive⟩
+      obtain ⟨out, finalChanged, ended, rest, finalLive⟩ := ih _ smaller mid after rfl nextLive
+      exact ⟨out, finalChanged, ended, .next ran rest, finalLive⟩
 
 variable {R MB : Usize}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
@@ -62,56 +62,61 @@ variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {isIp udpEmpty tcpIdle : Bool}
 
 /-- The translated loop returns exactly the result of the finite round
-run. In particular a TX denial ends with the last device writeback. -/
+run, its end settled. In particular a TX denial ends with the last device writeback. -/
 theorem egress_until_blocked_of_run
-    {s out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-    {before changed resume : Bool}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
-      s before out changed resume) :
+    {s mid out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    {before changed : Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before mid changed ended)
+    (settled : ended.settle tcp mid = ok out) :
     iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle driver tcp udp
-      s.ifaceState now s.dev s.sockets before = ok ((changed, resume), out.toTuple) := by
+      s.ifaceState now s.dev s.sockets before = ok ((changed, ended.resumes), out.toTuple) := by
   induction run with
   | stop done =>
     rw [egress_until_blocked_unroll, ← egressRound_bind, done, Std.bind_ok]
+    exact (congrArg (fun r => Std.bind r _) settled).trans (Std.bind_ok ..)
   | next advanced _ ih =>
     rw [egress_until_blocked_unroll, ← egressRound_bind, advanced, Std.bind_ok]
-    exact ih
+    exact ih settled
 
-/-- Any returned egress loop has a finite round run, including its final
-stop reason. The induction observes only actual successful results. -/
+/-- Any returned egress loop has a finite round run, and the way it ended is settled. The induction observes
+only actual successful results. -/
 theorem egress_until_blocked_to_run :
     ∀ (s : iface.InterfaceOf R MB) (dev : D)
       (socketSet : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) changed out,
       iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle driver tcp udp
         s now dev socketSet changed = ok out →
-      UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
-        ⟨s, dev, socketSet⟩ changed ⟨out.2.1, out.2.2.1, out.2.2.2⟩ out.1.1 out.1.2 := by
+      ∃ mid ended, UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
+          ⟨s, dev, socketSet⟩ changed mid out.1.1 ended ∧
+        ended.settle tcp mid = ok ⟨out.2.1, out.2.2.1, out.2.2.2⟩ ∧ ended.resumes = out.1.2 := by
   apply iface.egress.InterfaceOf.egress_until_blocked_loop.fixpoint_induct
     isIp udpEmpty tcpIdle driver tcp udp now
     (motive := fun loop => ∀ s dev socketSet changed out, loop s dev socketSet changed = ok out →
-      UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
-        ⟨s, dev, socketSet⟩ changed ⟨out.2.1, out.2.2.1, out.2.2.2⟩ out.1.1 out.1.2)
+      ∃ mid ended, UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
+          ⟨s, dev, socketSet⟩ changed mid out.1.1 ended ∧
+        ended.settle tcp mid = ok ⟨out.2.1, out.2.2.1, out.2.2.2⟩ ∧ ended.resumes = out.1.2)
   · exact Loop.answers_admissible4 _
   · intro loop ih s dev socketSet changed out result
     have round : egressRoundBody isIp udpEmpty tcpIdle driver now tcp udp
         ⟨s, dev, socketSet⟩ changed
         (fun next after => loop next.ifaceState next.dev next.sockets after)
-        (fun stop after resume => ok ((after, resume), stop.toTuple)) = ok out := by
+        (fun stop after ended => do
+          let out ← ended.settle tcp stop
+          ok ((after, ended.resumes), out.toTuple)) = ok out := by
       convert result using 1
       simp only [StackEffect.quiet_unasked]
       simp only [egressRoundBody, pullAfterRetry, udpPulled, EgressState.toTuple, choose_either, StackEffect.quiet_eq,
-        Std.bind_ok, Std.bind_assoc]
+        StackEffect.full_eq, EgressEnd.settle, EgressEnd.resumes, Std.bind_ok, Std.bind_assoc]
       congr 1
     rw [← egressRound_bind] at round
     obtain ⟨advance, ran, rest⟩ := Library.bind_ok_inv round
     cases advance with
-    | next mid after => exact .next ran (ih mid.ifaceState mid.dev mid.sockets after out rest)
-    | stop finish after resume =>
-      change ok ((after, resume), finish.toTuple) = ok out at rest
-      have same := Library.ok_inj rest
-      subst out
-      cases finish
-      exact .stop ran
+    | next mid after =>
+      obtain ⟨last, ended, run, settled⟩ := ih mid.ifaceState mid.dev mid.sockets after out rest
+      exact ⟨last, ended, .next ran run, settled⟩
+    | stop finish after ended =>
+      obtain ⟨last, settled, rest⟩ := Library.bind_ok_inv rest
+      obtain rfl := Library.ok_inj rest
+      exact ⟨finish, ended, .stop ran, settled, rfl⟩
 
 #print axioms egress_until_blocked_to_run
 

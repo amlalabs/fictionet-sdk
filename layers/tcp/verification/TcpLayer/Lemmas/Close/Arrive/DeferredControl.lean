@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
-import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
+import TcpLayer.Lemmas.Row.Recovery.TimerRuns
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
@@ -155,11 +155,8 @@ private theorem fourTuple_deferred_controlOnly_core
     by rw [headerEq, ← pair, header0]; unfold endsToPair; rw [remotePort],
     Or.inr (Or.inr (Or.inl hrto))⟩)⟩
 
-/-- The RTO position of a due deferred-first-send row: with data outstanding
-`RowRecovery.retrans_origin_sync` gives `earliestRtoPosition = SND.UNA`; with
-`SND.UNA = SND.MAX` the held arm carries `first_handoff = .Deferred`, the unheld
-arm gets it from the deferred-origin invariant, and
-`RowRecovery.handoff_sync` then gives the deferred origin at SND.UNA. -/
+/-- The retransmission timer of a row with a due deferred first send runs: the held arm carries
+`first_handoff = .Deferred`, the unheld arm gets it from the deferred-origin invariant. -/
 private theorem rtoPos_of_deferredDue {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg} {eff : U64}
     (four : HasFourTuple row.state)
     (unaLeMax : row.send.una.val ≤ row.send.max.val)
@@ -169,20 +166,15 @@ private theorem rtoPos_of_deferredDue {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
       row.retrans.first_handoff = .Deferred)
     (defDue : ClosingDeferredDue row eff) :
     (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true := by
-  by_cases flight : row.send.una.val < row.send.max.val
-  · rw [(recovery.retrans_origin_sync four flight).1]; rfl
-  · have idle : row.send.una = row.send.max := UScalar.eq_of_val_eq (by omega)
-    have deferred : row.retrans.first_handoff = .Deferred := by
-      rcases defDue with unheld | ⟨held, _⟩
-      · have armed : row.timers.retransmit ≠ seq.FAR := by
-          intro far
-          have below := unheld.retransmit_due.2
-          rw [far] at below
-          exact Nat.lt_irrefl _ below
-        exact unheldDeferred four idle armed unheld.timer_unheld
-      · exact held.2
-    obtain ⟨_, _, _, _, pos, _⟩ := (recovery.handoff_sync four idle).1 deferred
-    rw [pos]; rfl
+  refine recovery.timer_runs four unaLeMax (or_iff_not_imp_left.mpr fun flight => ?_)
+  rcases defDue with unheld | ⟨held, _⟩
+  · have armed : row.timers.retransmit ≠ seq.FAR := by
+      intro far
+      have below := unheld.retransmit_due.2
+      rw [far] at below
+      exact Nat.lt_irrefl _ below
+    exact unheldDeferred four (UScalar.eq_of_val_eq (by omega)) armed unheld.timer_unheld
+  · exact held.2
 
 /-- A due deferred RTO supplies the pre-arrival control position for a segment
 targeting a four-tuple row. The unheld case reads the deferred first handoff

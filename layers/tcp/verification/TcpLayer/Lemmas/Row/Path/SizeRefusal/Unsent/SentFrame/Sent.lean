@@ -1,3 +1,4 @@
+import Library
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.Sim
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.Readers
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.Karn
@@ -71,6 +72,24 @@ theorem sent_fields {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : co
       SendFields.row fields <$> output.Conn.sent iR iM eR eM c built now := by
   unfold output.Conn.sent
   repeat send_sim fields
+
+/-- A run on the row with these fields set is a run on the row itself, with the fields set in the answer. -/
+theorem sent_of_fields {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (fields : SendFields) {c r : conn.Conn B E} {built : output.Built} {now : U64}
+    (run : output.Conn.sent iR iM eR eM (fields.row c) built now = ok r) :
+    ∃ sent, output.Conn.sent iR iM eR eM c built now = ok sent ∧ r = fields.row sent := by
+  rw [sent_fields] at run
+  obtain ⟨sent, read, set⟩ := Library.bind_ok_inv run
+  exact ⟨sent, read, (Library.ok_inj set).symm⟩
+
+/-- `sent_of_fields` for a row that stopped waiting for its link address. -/
+theorem sent_of_unwaited {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {c r : conn.Conn B E} {built : output.Built} {now : U64}
+    (run : output.Conn.sent iR iM eR eM { c with incarnation.wait_v6 := 0#u64 } built now = ok r) :
+    ∃ sent, output.Conn.sent iR iM eR eM c built now = ok sent ∧ r = { sent with incarnation.wait_v6 := 0#u64 } :=
+  sent_of_fields { waitToken := some 0#u64 } run
 
 theorem sent_path {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

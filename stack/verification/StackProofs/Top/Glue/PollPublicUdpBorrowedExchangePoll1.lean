@@ -93,14 +93,13 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       [{ concreteEmptySocket with port := portA, checked4 := .Held, tx := qTx' },
        { concreteEmptySocket with port := portB, checked4 := .Held }] (by simp))
     (hUdpTurn : sPull.udp.udp.turn = 0#usize)
-    (hUdpSrc4 : sPull.udp.udp.source4 = bareIpLoopbackCidr.address)
+    (hRes : resolved m.local sPull.udp.udp.source4 sPull.udp.udp.source6 = ok (.V4 borrowedBareIpLoopbackOctets))
     (hUdpS4 : sPull.udp.udp.size4_max = 1480#usize)
     (hUdpS6 : sPull.udp.udp.size6_max = 1460#usize)
     (hUdpSE : sPull.udp.udp.send_error = none)
     (hUdpDef : sPull.udp.udp.deferred_at = core.num.U64.MAX)
     (hUdpBoot : sPull.udp.udp.bootstrap = { mode := .Off, memory := () })
     (hView' : UdpQueue.View bMetaRead bPayRead qTx' [m] met' pay)
-    (hLoc : m.local = .V4 (Array.repeat 4#usize 0#u8))
     (hRem : m.remote = .V4 borrowedBareIpLoopbackOctets) (hPort : m.port = portB)
     (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
     (hOct : UdpQueue.octetsOf pay.val m = data.val)
@@ -266,15 +265,6 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       simp [hEnt]
     have hSendable : Udp.sendable borrowUdpMem sAfterTcp.udp.udp m = ok true :=
       borrow_udp_sendable_held sAfterTcp.udp.udp m portA hUdpS4 hUdpS6 hRem hEnt (by omega)
-    have hRes : resolved m.local sAfterTcp.udp.udp.source4 sAfterTcp.udp.udp.source6 =
-        ok (.V4 borrowedBareIpLoopbackOctets) := by
-      have hZero : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by
-        apply UScalar.eq_of_val_eq; rw [CodecMeaning.u32_from_be_bytes]; decide
-      have hToBe : core.num.U32.to_be_bytes bareIpLoopbackCidr.address = borrowedBareIpLoopbackOctets := by
-        apply Std.Array.ext; rw [CodecMeaning.u32_to_be_bytes]; rfl
-      unfold resolved addresses.Address.v4
-      rw [hLoc, show sAfterTcp.udp.udp.source4 = bareIpLoopbackCidr.address from hUdpSrc4]
-      simp [lift, hZero, hToBe]
     have hSendOf : send_of (.V4 borrowedBareIpLoopbackOctets) m.remote m.entry udpLen false = ok req := by
       unfold send_of; rw [hEnt, hRem]; exact thenOk hPayLenOk rfl
     have hUdpPrep : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -305,7 +295,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
   obtain ⟨pkt, udpOut, qTxEmpty, hostNow, d, hEmitIp, hQEmptyLen, hPktLen, hUdpOutLen,
     hDrop20, hIpEnc, hIhl, hTot, hDf, hMf, hFrag, hTtl, hProto, hSrc, hDst, hOpts, hPay, hUdpEnc, hNativeEmit⟩ :=
     borrow_emit_udp_ip_loopback st1 uChosen rowA' rowB' m met' pay data buf portA portB
-      payLen udpLen total hUdpRows rfl hUdpSrc4 hUdpBoot hView' hLoc hRem hPort hEnt hOct
+      payLen udpLen total hUdpRows rfl hRes hUdpBoot hView' hRem hPort hEnt hOct
       hFit hUdpLen8 hTotal28 hBufLen' hV4Len hV4Head hHop hLast4 hRedir hR4 hPmtu4
   let ip2 : StackEffect.StackIp R MB :=
     { st1.ip with host := { st1.ip.host with
@@ -399,7 +389,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       rw [ite_eq_left rfl]; exact hUdpTurn)
   have hRound1 : egressRound true false false bareIpLoopbackDevice iface1.now borrowTcpSocketsMemory
       borrowUdpSockMem ⟨iface1', ⟨[], none⟩, sPull⟩ false =
-      ok (.stop ⟨iface2, ⟨[pkt], none⟩, sAfterUdp⟩ true false) := by
+      ok (.stop ⟨iface2, ⟨[pkt], none⟩, sAfterUdp⟩ true (.quiet false)) := by
     unfold egressRound egressRoundBody
     simp only [StackEffect.last_now_eq]
     have hSE : core.option.Option.is_none sPull.udp.udp.send_error = true := by
@@ -428,7 +418,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     (tcp := borrowTcpSocketsMemory) (udp := borrowUdpSockMem)
     (isIp := true) (udpEmpty := false) (tcpIdle := false)
     (start := ⟨iface1, ⟨[], none⟩, sPull⟩) (before := false)
-    (.ready hLowerDrain (.stop hRound1))
+    ⟨_, _, .ready hLowerDrain (.stop hRound1), rfl, rfl⟩
   let s₆ : AppBorrowSockets := { sAfterUdp with
     tcp := { sAfterUdp.tcp with
       touched := false, called := false, reported := false }
@@ -605,6 +595,14 @@ theorem borrowed_udp_loopback_poll1_egress
     cases m; simp only at hEnt; subst hEnt; rfl
   rw [hM'Eq] at hView' hOct'
   have hTxPos : 0 < qTx'.len.val := by rw [hView'.len]; simp
+  have resolves : resolved m.local sSync.udp.udp.source4 sSync.udp.udp.source6 =
+      ok (.V4 borrowedBareIpLoopbackOctets) := by
+    have zero : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by
+      apply UScalar.eq_of_val_eq
+      rw [CodecMeaning.u32_from_be_bytes]
+      decide
+    rw [hLoc, hSyncUdp]
+    simp [resolved, zero, addresses.Address.v4, lift, borrowedBareIpLoopbackOctets_to_be_bytes]
   let sPull : AppBorrowSockets := { sSync with udp_quiet := false }
   have hRxEmpty : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
       borrowTcpSocketsMemory borrowUdpSockMem iface1 iface1.now ⟨[], none⟩ sPull =
@@ -658,13 +656,13 @@ theorem borrowed_udp_loopback_poll1_egress
       (by change sSync.udp.count = _; rw [hSyncCnt]; exact hUdpCount)
       (by change sSync.udp.udp.rows = _; rw [hSyncUdp])
       (by change sSync.udp.udp.turn = _; rw [hSyncUdp, hUdpState]; exact start.udpTurn)
-      (by change sSync.udp.udp.source4 = _; rw [hSyncUdp])
+      resolves
       (by change sSync.udp.udp.size4_max = _; rw [hSyncUdp])
       (by change sSync.udp.udp.size6_max = _; rw [hSyncUdp])
       (by change sSync.udp.udp.send_error = _; rw [hSyncUdp, hUdpState]; exact start.udpSendErr)
       (by change sSync.udp.udp.deferred_at = _; rw [hSyncUdp, hUdpState]; exact start.udpDeferredAt)
       (by change sSync.udp.udp.bootstrap = _; rw [hSyncUdp, hUdpState]; exact start.udpBootstrap)
-      hView' hLoc hRem hPort hEnt (hOct'.trans hOct) hMLen hFit
+      hView' hRem hPort hEnt (hOct'.trans hOct) hMLen hFit
   let st2 : Stack R0 MB0 :=
     { iface1.stack with
       link := link',
@@ -716,7 +714,5 @@ theorem borrowed_udp_loopback_poll1_egress
     hSE6, hDef6, hTurn6, ⟨qTxEmpty, hQEmptyLen, hRows6⟩,
     hPktLen, hUdpOutLen, hDrop20, hIpEnc, hIhl, hTot, hDf, hMf, hFrag, hTtl, hProto, hSrc, hDst,
     hOpts, hPay, hUdpEnc⟩
-
-#print axioms borrowed_udp_loopback_poll1_egress
 
 end StackGlue.Poll

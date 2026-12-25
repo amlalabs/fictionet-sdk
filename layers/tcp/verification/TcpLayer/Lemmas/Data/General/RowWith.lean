@@ -67,7 +67,7 @@ theorem arrive_row_with_mtu_open_spec (row row1 : conn.Conn B E) (key : Std.Arra
     (htick : rowTick bR bM eR eM row now = ok row1)
     (hst : OpenWithState row1.incarnation.state) :
     arrive_row_with_mtu bR bM eR eM row key decoded seg bytes net sp dp ce twOffers now mtu =
-      arrive.Conn.arrive_open_with bR bM eR eM row1 decoded seg bytes ce twOffers := by
+      TcpEffect.thenWaits (arrive.Conn.arrive_open_with bR bM eR eM row1 decoded seg bytes ce twOffers) := by
   rw [TcpEffect.arrive_row_with_mtu_eq]
   have hi : (if now > row.now then ok now else ok row.now) =
       (ok (if now > row.now then now else row.now) : Result U64) := by
@@ -85,7 +85,7 @@ theorem arrive_row_with_open_spec (row row1 : conn.Conn B E) (key : Std.Array U8
     (htick : rowTick bR bM eR eM row now = ok row1)
     (hst : OpenWithState row1.incarnation.state) :
     arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce twOffers now =
-      arrive.Conn.arrive_open_with bR bM eR eM row1 decoded seg bytes ce twOffers :=
+      TcpEffect.thenWaits (arrive.Conn.arrive_open_with bR bM eR eM row1 decoded seg bytes ce twOffers) :=
   arrive_row_with_mtu_open_spec bR bM eR eM row row1 key decoded seg bytes net sp dp ce twOffers now
     0#u32 htick hst
 

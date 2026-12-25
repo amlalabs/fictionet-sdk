@@ -279,9 +279,11 @@ fn keep_alive_deadline<B, E>(c: &fictionet_layer_tcp::Conn<B, E>, rto: u64) -> u
     {
         return FAR;
     }
-    let by_idle = r.keep_alive_from.saturating_add(c.settings.keep_alive_ms);
+    let by_idle = r
+        .keep_alive_from
+        .saturating_add(c.settings.keep_alive_ms + 1);
     if r.probes_unanswered > 0 {
-        by_idle.max(r.keep_alive_from.saturating_add(rto))
+        by_idle.max(r.keep_alive_from.saturating_add(rto + 1))
     } else {
         by_idle
     }
@@ -301,7 +303,7 @@ fn user_timeout_deadline<B, E>(c: &fictionet_layer_tcp::Conn<B, E>, rto: u64) ->
     } else if c.settings.keep_alive_ms != FAR && r.probes_unanswered >= 2 {
         r.last_heard
             .saturating_add(ut)
-            .max(r.keep_alive_from.saturating_add(rto))
+            .max(r.keep_alive_from.saturating_add(rto + 1))
     } else {
         FAR
     }

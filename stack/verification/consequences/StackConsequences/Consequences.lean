@@ -685,15 +685,16 @@ def R2Closed {Message : Type} (cfg : TcpProtoSpec.EndpointConfig) (a : TcpProtoS
 
 /-- A gave up on the connection for R2, and then told its user: through some
 input `n`, A's endpoint log of the connection is a correct `rfc/tcp`
-endpoint log, with R2 for data and for a SYN as host A sets it, and deletes
-the connection for R2 (`R2Closed`); at that input or later, A reports to its
+endpoint log, with R2 for data as host A sets it and a millisecond more for a
+SYN, whose time the clock has up to one early, and deletes the connection for
+R2 (`R2Closed`); at that input or later, A reports to its
 user that connection 0 was aborted. -/
 def GaveUpR2 (bA bB : Box) (s : Sched) : Prop :=
   ∃ (n : Nat) (Message : Type) (tr : List (TcpProtoSpec.Entry Message))
     (cfg : TcpProtoSpec.EndpointConfig) (a : TcpProtoSpec.Agreed)
     (Secret : Type) (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret)
     (net : TcpProtoSpec.Network) (tolPpm : Nat) (i t : Nat),
-    cfg.r2 = some (.elapsed hostA.r2Ms) ∧ cfg.r2Syn = some (.elapsed hostA.r2Ms) ∧
+    cfg.r2 = some (.elapsed hostA.r2Ms) ∧ cfg.r2Syn = some (.elapsed (hostA.r2Ms + 1)) ∧
     TcpProtoSpec.EndpointTrace cfgOf secret net tolPpm cfg a tr ∧
     LogOfA bA bB s n tr ∧ R2Closed cfg a tr i t ∧
     ∃ m, n ≤ m ∧ (s m).1 = .a ∧ Out.answer (.report 0 .aborted) ∈ twoOut bA bB s m

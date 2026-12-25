@@ -148,13 +148,13 @@ theorem egress_round_walked {start : p.State} {prior : Bool} {result : EgressAdv
       exact ⟨.still fun _ => rfl, medium⟩
     | turn asks' active => obtain ⟨rfl, rfl⟩ := asks.one asks'; exact (enabled active).elim
 
-theorem egress_rounds_walked {start out : p.State} {before changed resume : Bool} {steps : Steps}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle p.driver now p.tcp p.udp) start before out changed resume)
+theorem egress_rounds_walked {start out : p.State} {before changed : Bool} {ended : EgressEnd} {steps : Steps}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle p.driver now p.tcp p.udp) start before out changed ended)
     (medium : isIp = isIpMediumBool start.ifaceState.stack.link.medium)
     (made : RoundsSteps p isIp udpEmpty tcpIdle now start before steps) :
     ProducedRun p now steps start.dev out.dev (fun a b =>
       UntilRun (egressRound isIp udpEmpty tcpIdle (recordingDevice p.driver) now p.tcp p.udp) (start.recorded a) before
-        (out.recorded b) changed resume) ∧ isIp = isIpMediumBool out.ifaceState.stack.link.medium := by
+        (out.recorded b) changed ended) ∧ isIp = isIpMediumBool out.ifaceState.stack.link.medium := by
   induction run generalizing steps with
   | stop done =>
     cases made with
@@ -170,12 +170,18 @@ theorem egress_rounds_walked {start out : p.State} {before changed resume : Bool
       exact ⟨one.1.then rest.1 fun _ _ _ => .next, rest.2⟩
 
 theorem until_blocked_walked {start out : p.State} {before changed resume : Bool} {steps : Steps}
-    (run : UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before out changed resume)
+    (run : PhaseRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before out changed resume)
     (medium : isIp = isIpMediumBool start.ifaceState.stack.link.medium)
     (made : PhaseSteps p isIp udpEmpty tcpIdle now start before steps) :
     ProducedRun p now steps start.dev out.dev (fun a b =>
-      UntilBlockedRun (recordingDevice p.driver) now p.tcp p.udp isIp udpEmpty tcpIdle (start.recorded a) before
+      PhaseRun (recordingDevice p.driver) now p.tcp p.udp isIp udpEmpty tcpIdle (start.recorded a) before
         (out.recorded b) changed resume) ∧ isIp = isIpMediumBool out.ifaceState.stack.link.medium := by
+  obtain ⟨mid, ended, run, settled, resumes⟩ := run
+  suffices walked : ProducedRun p now steps start.dev mid.dev (fun a b =>
+      UntilBlockedRun (recordingDevice p.driver) now p.tcp p.udp isIp udpEmpty tcpIdle (start.recorded a) before
+        (mid.recorded b) changed ended) ∧ isIp = isIpMediumBool mid.ifaceState.stack.link.medium by
+    rw [EgressEnd.settle_dev settled, EgressEnd.settle_iface settled]
+    exact ⟨walked.1.imp fun _ b again => ⟨_, _, again, EgressEnd.settle_recorded settled b, resumes⟩, walked.2⟩
   have same {c c' ch ch' : Bool} {stack stack' : Stack p.R p.MB} {dev dev' : p.D}
       (x : LowerDrain p.driver now start.ifaceState.stack start.dev before stack dev c ch)
       (y : LowerDrain p.driver now start.ifaceState.stack start.dev before stack' dev' c' ch') :

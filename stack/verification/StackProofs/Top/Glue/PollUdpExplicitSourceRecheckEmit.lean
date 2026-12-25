@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpExplicitSourceRecheckEntry
 import StackProofs.Top.Glue.PollUdpExplicitSourceRecheckRow
+import UdpLayer.Top.NamedSource
 
 /-! # A UDP datagram from a named source, through native `prepare` and `emit`
 
@@ -38,90 +39,6 @@ private theorem header_add_ok {len : Usize} (h : len.val + 8 ≤ Udp.maxLength) 
   obtain ⟨i, hi, hiv⟩ := Library.ok_of_spec (Usize.add_spec (x := HEADER) (y := len) (by
     simp only [Udp.maxLength] at h; simp only [HEADER]; scalar_tac))
   exact ⟨i, hi, by rw [hiv, UdpLayerSend.header_val]⟩
-
-/-- Native `prepare` on `occ`'s entry at the head of the selected row. The queue
-stays; the SEND goes exactly when `sendable` accepts the entry. -/
-theorem udp_explicit_prepare_of_run {mem : memory.Memory UM U P Rows Addr}
-    (storage : UdpStorageLaws mem) {s s1 s' : UdpState} {now : U64}
-    {occ : ExplicitUdpOccurrence} {sc : SourceCheck} {sock : Socket U P} {m : Meta}
-    {after : List Meta} {met : Slice Meta} {pay : Slice U8}
-    {answer : Option (fictionet_core.layer.Header Rd)}
-    (named : NamedCheck sc) (queued : ExplicitUdpAt mem s occ sc sock [] m after met pay)
-    (idle : s.send_error = none) (select : udpSelectSender mem s now = ok (s1, some occ.slot))
-    (run : udpPrepare mem s now = ok (answer, s')) :
-    (∃ sock', ExplicitUdpAt mem s' occ sc sock' [] m after met pay) ∧
-    ((∃ header, answer = some header ∧ ExplicitUdpHeader occ header ∧ s'.chosen = occ.slot ∧
-        fits_family m.remote m.len s.size4_max s.size6_max = ok true ∧
-        (sc = .Held ∨ source_ok occ.source occ.remote s.source4 s.source6 = ok true)) ∨
-      (answer = none ∧ s'.chosen = core.num.Usize.MAX ∧
-        (fits_family m.remote m.len s.size4_max s.size6_max = ok false ∨
-          (sc ≠ .Held ∧ source_ok occ.source occ.remote s.source4 s.source6 = ok false)))) := by
-  have hKeeps := udpSelectSender_rows storage.rows select
-  obtain ⟨d, hRow1⟩ := hKeeps.row _ _ queued.rowAt
-  have hFirst : Udp.first mem s1 occ.slot = ok (some m) :=
-    (first_effect mem _ _ _).mpr (.socket hRow1 (front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
-      mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      mem.coreconvertAsMutSelf_PayloadSliceU8Inst (es := after) queued.view))
-  have hUnspec : unspecified_source mem m s1.bootstrap = ok false := by
-    unfold unspecified_source
-    rw [queued.entry.entryEq]
-    rcases named with rfl | rfl | rfl <;> simp [bind_ok]
-  obtain ⟨b, hSendable, hIff⟩ := sendable_spec mem s1 m
-  have hS4 : s1.source4 = s.source4 := by rw [hKeeps.fields]
-  have hS6 : s1.source6 = s.source6 := by rw [hKeeps.fields]
-  have hZ4 : s1.size4_max = s.size4_max := by rw [hKeeps.fields]
-  have hZ6 : s1.size6_max = s.size6_max := by rw [hKeeps.fields]
-  rw [hS4, hS6, hZ4, hZ6, queued.entry.localEq] at hIff
-  have hChecked : checkedOf m.entry = true ↔ sc = .Held := by
-    rw [queued.entry.entryEq]
-    rcases named with rfl | rfl | rfl <;> simp [checkedOf]
-  have hResolved : resolved occ.source s1.source4 s1.source6 = ok occ.source := by
-    have hNz := explicit_address_nonzero occ.nonzero
-    revert hNz
-    cases occ.source <;> intro hNz <;> (unfold resolved; simp [lift, hNz])
-  unfold udpPrepare Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at run
-  simp only [idle] at run
-  have hSelect := select
-  unfold udpSelectSender at hSelect
-  rw [hSelect] at run
-  simp only [bind_ok, Std.uncurry_apply_pair, hFirst, hUnspec, hSendable, Bool.false_eq_true, ↓reduceIte] at run
-  cases b with
-  | true =>
-    obtain ⟨hSource, hFits⟩ := hIff.mp rfl
-    simp only [↓reduceIte, queued.entry.localEq, hResolved, bind_ok] at run
-    obtain ⟨i, hAdd, run⟩ := Library.bind_ok_inv run
-    obtain ⟨request, hRequest, run⟩ := Library.bind_ok_inv run
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-    have hMax : m.len.val + 8 ≤ Udp.maxLength := by
-      obtain ⟨f, hf, hfLen⟩ := fits_family_ok m.remote m.len s.size4_max s.size6_max
-      exact hfLen (Library.ok_inj (hf.symm.trans hFits))
-    have hLen : i.val = 8 + occ.payload.length := by
-      obtain ⟨z, hz, hzv⟩ := header_add_ok hMax
-      rw [Library.ok_inj (hAdd.symm.trans hz), hzv, queued.entry.lenEq]
-    unfold send_of at hRequest
-    rw [queued.entry.entryEq] at hRequest
-    obtain ⟨l, _, hRequest⟩ := Library.bind_ok_inv hRequest
-    obtain rfl := Library.ok_inj hRequest
-    refine ⟨⟨_, hRow1, queued.view, queued.entry⟩, Or.inl ⟨_, rfl,
-      ⟨hLen, rfl, queued.entry.remoteEq, rfl, rfl, rfl, rfl⟩, rfl, hFits, ?_⟩⟩
-    rw [queued.entry.remoteEq] at hSource
-    exact hSource.imp hChecked.mp id
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-    refine ⟨⟨_, hRow1, queued.view, queued.entry⟩, Or.inr ⟨rfl, rfl, ?_⟩⟩
-    obtain ⟨f, hf, _⟩ := fits_family_ok m.remote m.len s.size4_max s.size6_max
-    cases f with
-    | false => exact Or.inl hf
-    | true =>
-      obtain ⟨g, hg⟩ := source_ok_ok occ.source m.remote s.source4 s.source6
-      right
-      refine ⟨fun h => ?_, ?_⟩
-      · cases hIff.mpr ⟨Or.inl (hChecked.mpr h), hf⟩
-      · rw [queued.entry.remoteEq] at hg hIff hf
-        cases g with
-        | false => exact hg
-        | true => cases hIff.mpr ⟨Or.inr hg, hf⟩
 
 /-- Native `emit` of `occ` from the head of the chosen row: the octets are the
 UDP datagram from the named source, with its checksum, and the entry leaves its
@@ -165,10 +82,7 @@ theorem udp_explicit_emit_of_run {mem : memory.Memory UM U P Rows Addr}
   have hBoots : Udp.first_boots mem { s with chosen := core.num.Usize.MAX } occ.slot = ok false := by
     unfold Udp.first_boots; rw [hFirst]; simp only [bind_ok]
     exact boots_false_of mem { s with chosen := core.num.Usize.MAX } m hUnspec
-  have hResolved : resolved occ.source s.source4 s.source6 = ok occ.source := by
-    have hNz := explicit_address_nonzero occ.nonzero
-    revert hNz
-    cases occ.source <;> intro hNz <;> (unfold resolved; simp [lift, hNz])
+  have hResolved := named_source_kept occ.nonzero s.source4 s.source6
   have hEntry := queued.entry
   have hInside : m.offset.val + m.len.val ≤ pay.length :=
     UdpRing.layout_bounds view.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
@@ -248,7 +162,6 @@ theorem udp_explicit_emit_of_run {mem : memory.Memory UM U P Rows Addr}
 
 end ExplicitUdpEmit
 
-#print axioms udp_explicit_prepare_of_run
 #print axioms udp_explicit_emit_of_run
 
 end StackGlue.Poll

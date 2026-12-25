@@ -21,6 +21,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.CloseRfc.ValidTraceUntimedSnocClosed
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Deadlines
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.UserTimeoutAtFar
 import TcpLayer.Effect.Alive.OweKeepAlive
@@ -104,7 +105,7 @@ theorem userTimeoutDeadline_of_hasFourTuple {B E : Type} (row : conn.Conn B E)
         else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
       then max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-               (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
+               (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
       else seq.FAR.val := by
   unfold userTimeoutDeadline
   simp only [conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered,
@@ -120,6 +121,7 @@ theorem userTimeoutDeadline_of_hasFourTuple {B E : Type} (row : conn.Conn B E)
 end IdleDueTrueRfcInternal
 
 open IdleDueTrueRfcInternal
+open TcpLayerTopTimersRowEmitResidual (keepAliveDeadline_lt_far userTimeoutDeadline_lt_far)
 
 /-- After `arm_idle` on an `idle = .On` row satisfying `slot_wf` bounds, any armed
 `timers.idle ≠ FAR` satisfies `IdleEligibleOrUserTimeoutActive` and lies strictly
@@ -206,80 +208,22 @@ theorem arm_idle_notBefore {B E : Type} (row row' : conn.Conn B E)
       row.incarnation.keep_alive_from.val < ka.val := by
     intro hlt
     have hne : ka ≠ seq.FAR := fun h => by rw [h] at hlt; omega
-    have hlt' := hlt
-    rw [hka_val] at hlt'
-    by_cases hms : row.settings.keep_alive_ms = seq.FAR
-    · unfold keepAliveDeadline at hlt'; simp [hms] at hlt'
-    have hst : row.incarnation.state = .Established ∨ row.incarnation.state = .CloseWait ∨ row.incarnation.state = .FinWait2 := by
-      unfold keepAliveDeadline at hlt'
-      cases hs : row.incarnation.state <;> simp [hs] at hlt' ⊢
+    rw [hka_val] at hlt ⊢
     have hft : HasFourTuple row.incarnation.state := by
-      rcases hst with h | h | h <;> rw [h] <;> trivial
-    have hmax : row.incarnation.send.max = row.incarnation.send.una := by
-      by_contra hneq; unfold keepAliveDeadline at hlt'; simp [hneq] at hlt'
-    have howed : row.incarnation.keep_alive_owed = conn.KeepAlive.No := by
-      unfold keepAliveDeadline at hlt'
-      cases ho : row.incarnation.keep_alive_owed <;> simp [ho] at hlt' ⊢
-    have hms_pos : 1 ≤ row.settings.keep_alive_ms.val := by
-      rcases hka_ms with h | ⟨h1, _⟩
-      · exact absurd h hms
-      · exact h1
-    have hka_eq := keepAliveDeadline_of_eligible row hst hms hmax howed
-    rw [hka_eq] at hlt'
-    have hrto_pos : 1 ≤ min row.incarnation.rtt.rto.val seq.FAR.val := by
-      have h1 := (hft_bounds hft).2.2.2.2
-      have h2 : 1 ≤ seq.FAR.val := by rw [seq.FAR_val]; omega
-      omega
-    have hpos_ka : row.incarnation.keep_alive_from.val < ka.val := by
-      rw [hka_val, hka_eq]
-      by_cases hp : 0 < row.incarnation.probes_unanswered.val <;>
-        by_cases hl : row.incarnation.last_keep_alive = seq.FAR <;>
-        simp only [hp, hl, ↓reduceIte] at hlt' ⊢ <;> omega
-    exact ⟨hne, hms, howed, hst, hmax, (hft_bounds hft).2.1, hpos_ka⟩
+      unfold keepAliveDeadline at hlt
+      cases hs : row.incarnation.state <;> simp [hs, HasFourTuple] at hlt ⊢
+    have bounds := hft_bounds hft
+    obtain ⟨hms, howed, hst, hmax, later⟩ := keepAliveDeadline_lt_far row hlt
+      (fun on => (hka_ms.resolve_left on).1) (fun _ => .inr (Nat.le_trans (by decide) bounds.2.2.2.2))
+    exact ⟨hne, hms, howed, hst, hmax, bounds.2.1, later⟩
   have hut_info : ut.val < seq.FAR.val →
       ∃ t_arm, t_arm ≤ row.now.val ∧ t_arm < ut.val := by
     intro hlt
     have hne : ut ≠ seq.FAR := fun h => by rw [h] at hlt; omega
-    obtain ⟨hms, hft, hntw, _, hdisj⟩ := hut_valid hne
-    have hms_pos : 1 ≤ row.settings.user_timeout_ms.val := by
-      rcases hut_ms with h | ⟨h1, _⟩
-      · exact absurd h hms
-      · exact h1
-    obtain ⟨_, hka_le, hout_le, hlh_le, _⟩ := hft_bounds hft
-    have hlt' := hlt
-    rw [hut_val, userTimeoutDeadline_of_hasFourTuple row hft hntw] at hlt'
-    simp only [hms, ↓reduceIte] at hlt'
-    by_cases hcond : row.incarnation.send.window = 0#u64 ∧
-        (match row.incarnation.probe_answered with | .Yes => true | .No => false) = true ∧
-        (row.incarnation.send.una == row.incarnation.send.iss) = false
-    · simp only [hcond.1, hcond.2.1, hcond.2.2, and_self, ↓reduceIte] at hlt'; omega
-    simp only [hcond, ↓reduceIte] at hlt'
-    by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
-    · simp only [hmax, ↓reduceIte] at hlt'
-      refine ⟨row.incarnation.outstanding_since.val, hout_le, ?_⟩
-      rw [hut_val, userTimeoutDeadline_of_hasFourTuple row hft hntw]
-      simp only [hms, hcond, hmax, ↓reduceIte]
-      by_cases hho : TcpEffect.halfOpenPassive row = true
-      · simp only [hho, Bool.false_eq_true, ↓reduceIte] at hlt' ⊢
-        by_cases hz : row.incarnation.retrans.retransmissions = 0#u8
-        · simp only [hz, ↓reduceIte] at hlt'; omega
-        · simp only [hz, ↓reduceIte] at hlt' ⊢
-          have hle := Nat.le_max_left
-            (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-            (TcpEffect.resendUntil row).val
-          split at hlt' <;> rename_i hleft <;> simp only [hleft, Bool.false_eq_true, ↓reduceIte] <;> omega
-      · simp only [hho, Bool.false_eq_true, ↓reduceIte] at hlt' ⊢
-        omega
-    · simp only [hmax, ↓reduceIte] at hlt'
-      have hka2 : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val := by
-        rcases hdisj with h | h
-        · exact absurd h hmax
-        · exact h
-      simp only [hka2.1, hka2.2, ne_eq, not_false_eq_true, and_self, ↓reduceIte] at hlt'
-      refine ⟨row.incarnation.last_heard.val, hlh_le, ?_⟩
-      rw [hut_val, userTimeoutDeadline_of_hasFourTuple row hft hntw]
-      simp only [hms, hcond, hmax, hka2.1, hka2.2, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
-      omega
+    obtain ⟨-, hft, -⟩ := hut_valid hne
+    rw [hut_val] at hlt ⊢
+    exact ⟨_, (Nat.min_le_left _ _).trans (hft_bounds hft).2.2.1,
+      (userTimeoutDeadline_lt_far row hlt hft (fun on => (hut_ms.resolve_left on).1)).2.2.2.2⟩
   constructor
   · refine ⟨hidle_on, ?_⟩
     rcases hka_or_ut with hka_lt | hut_lt

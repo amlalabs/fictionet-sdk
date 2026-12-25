@@ -106,13 +106,15 @@ theorem recovering_phase_history
     (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phaseReady)
     (recover : LowerRecovers driver now tcp udp inv start)
     (reach : PollReach tcp udp api initial start.joined)
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start.concrete before out changed resume)
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start.concrete before out changed resume)
     (firstReady : ∀ {stack : Stack R MB} {dev : D} {marked : Bool},
       LowerDrain driver now start.concrete.ifaceState.stack start.concrete.dev before stack dev true marked →
       evidenceOk phaseReady
         { start.concrete with ifaceState := { start.concrete.ifaceState with stack }, dev }) :
     ∃ final ops, final.concrete = out ∧ PollReach tcp udp api initial final.joined ∧
       TxDeviceTrace driver now start.concrete.dev ops out.dev ∧ inv final := by
+  obtain ⟨_, _, run, settled, -⟩ := run
+  refine spec.settled settled ?_
   cases run with
   | full lower ended =>
     obtain ⟨_, ops, same, drained, sent, live⟩ := recovering_lower_drain_history embed spec recover reach lower

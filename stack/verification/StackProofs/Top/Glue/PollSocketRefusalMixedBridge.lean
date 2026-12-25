@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollTcpSendInPlaceRefusals
-import StackProofs.Top.Glue.PollActiveUdpSocketSendRoom
+import StackProofs.Top.Glue.PollActiveUdpSocketRetainedOps
 import StackProofs.Top.Glue.PollPublicRoutedMixedRecorded
 
 /-! # Routed and deferred mixed-history bridge for TCP and UDP socket refusals
@@ -80,11 +80,6 @@ structure NativeUdpFacadeRefusal (udp : sockets.UdpMemory UM UE U P Rows Addr)
   tablePres : UdpSocketTableInv udp before.sockets.udp → UdpSocketTableInv udp after.sockets.udp
   ifaceEq : after.ifaceState = before.ifaceState
   devEq : after.dev = before.dev
-
-def NativeUdpFacadeRefusal.recorded {deviceMtu : U32} {before after : State}
-    (receipt : NativeUdpFacadeRefusal udp before after) :
-    NativeRoutedMixedCall driver tcp udp deviceMtu before after :=
-  .udp_facade_stutter receipt.call receipt.tcpEq receipt.udpEq receipt.tablePres receipt.ifaceEq receipt.devEq
 
 theorem NativeUdpFacadeRefusal.toRoutedMixed {deviceMtu : U32} {before after : State}
     (receipt : NativeUdpFacadeRefusal udp before after) :
@@ -473,7 +468,6 @@ theorem admitted_socket_refusal_mixed_sequence_with_poll
 
 end SocketRefusalMixedBridge
 
-#print axioms NativeUdpFacadeRefusal.recorded
 #print axioms nativeUdpFacadeRefusal_bind
 #print axioms nativeUdpFacadeRefusal_send_slice
 #print axioms nativeUdpFacadeRefusal_send_written

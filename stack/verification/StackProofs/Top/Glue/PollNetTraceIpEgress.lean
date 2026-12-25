@@ -38,8 +38,8 @@ inductive RoundSteps (start : p.State) (before : Bool) : Steps → Prop
 
 /-- The rounds, up to the one that stopped. -/
 inductive RoundsSteps : p.State → Bool → Steps → Prop
-  | stop {start out : p.State} {before changed resume : Bool} {steps : Steps}
-      (done : egressRound isIp udpEmpty tcpIdle p.driver now p.tcp p.udp start before = ok (.stop out changed resume))
+  | stop {start out : p.State} {before changed : Bool} {ended : EgressEnd} {steps : Steps}
+      (done : egressRound isIp udpEmpty tcpIdle p.driver now p.tcp p.udp start before = ok (.stop out changed ended))
       (made : RoundSteps p isIp udpEmpty tcpIdle now start before steps) : RoundsSteps start before steps
   | next {start mid : p.State} {before after : Bool} {steps rest : Steps}
       (advanced : egressRound isIp udpEmpty tcpIdle p.driver now p.tcp p.udp start before = ok (.next mid after))
@@ -65,19 +65,19 @@ inductive ResumeSteps : p.State → Steps → Prop
   | stop {start finish : p.State} {face : p.Iface} {set : p.Sockets} {quiet changed : Bool} {pull steps : Steps}
       (pulled : iface.InterfaceOf.pull_phase p.tcp p.udp start.ifaceState start.sockets = ok (quiet, face, set))
       (listed : PullSteps p start.ifaceState.stack start.sockets pull)
-      (phase : UntilBlockedRun p.driver now p.tcp p.udp isIp false false ⟨face, start.dev, set⟩ true finish changed false)
+      (phase : PhaseRun p.driver now p.tcp p.udp isIp false false ⟨face, start.dev, set⟩ true finish changed false)
       (made : PhaseSteps p isIp false false now ⟨face, start.dev, set⟩ true steps) : ResumeSteps start (pull ++ steps)
   | again {start mid : p.State} {face : p.Iface} {set : p.Sockets} {quiet changed : Bool} {pull steps rest : Steps}
       (pulled : iface.InterfaceOf.pull_phase p.tcp p.udp start.ifaceState start.sockets = ok (quiet, face, set))
       (listed : PullSteps p start.ifaceState.stack start.sockets pull)
-      (phase : UntilBlockedRun p.driver now p.tcp p.udp isIp false false ⟨face, start.dev, set⟩ true mid changed true)
+      (phase : PhaseRun p.driver now p.tcp p.udp isIp false false ⟨face, start.dev, set⟩ true mid changed true)
       (made : PhaseSteps p isIp false false now ⟨face, start.dev, set⟩ true steps)
       (then_ : ResumeSteps mid rest) : ResumeSteps start (pull ++ steps ++ rest)
 
 /-- `egress_loop`. -/
 def EgressSteps (start : p.State) (before : Bool) (steps : Steps) : Prop :=
   ∃ idle mid changed resume first rest, EgressQueueChoice p.tcp start udpEmpty idle ∧
-    UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty idle start before mid changed resume ∧
+    PhaseRun p.driver now p.tcp p.udp isIp udpEmpty idle start before mid changed resume ∧
     PhaseSteps p isIp udpEmpty idle now start before first ∧
     StepsWhen (resume = true) (ResumeSteps p isIp now mid) rest ∧ steps = first ++ rest
 

@@ -101,7 +101,6 @@ theorem ipNativeUnifiedRel_acquireStep
   intro link ip g h active rel
   obtain ⟨s', hSet, _, hRel'⟩ := rel.set_acquiring4_step (acquiringEnabled link.medium active)
   exact ⟨s', hSet, hRel'⟩
-
 theorem ipNativeUnifiedRel_pull_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -257,11 +256,5 @@ theorem ipNativeUnifiedRel_prepared_deferred
     (fun _ hm => by cases hm), (fun hrec => by simpa using hrec)⟩
 
 end UnifiedIpCoreOps
-
-#print axioms IpNativeUnifiedRel.set_acquiring4_step
-#print axioms ipNativeUnifiedRel_pull_spec
-#print axioms ipNativeUnifiedRel_wake_spec
-#print axioms ipNativeUnifiedRel_wake_before_duties
-#print axioms ipNativeUnifiedRel_prepared_deferred
 
 end StackGlue.Poll

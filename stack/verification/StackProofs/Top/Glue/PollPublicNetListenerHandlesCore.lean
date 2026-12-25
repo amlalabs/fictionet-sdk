@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollTcpEntriesMetaEq
+import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
 import StackProofs.Top.Glue.PollPublicTcpLifecycleClosedOps
 import StackProofs.Top.Glue.PollPublicFullRangeApplicationsStorage
@@ -55,6 +55,47 @@ theorem u32_val_lt_usize_bits (x : U32) : x.val < 2 ^ UScalarTy.Usize.numBits :=
 
 theorem u32_cast_usize_val (x : U32) : (UScalar.cast .Usize x : Usize).val = x.val := by
   rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (u32_val_lt_usize_bits x)]
+
+/-- Entry-table metadata preservation on `TcpSockets`: `as_ref` preserves slice
+length and per-slot `(state, tag, generation)`. -/
+def TcpEntriesMetaEq (tcp : sockets.TcpMemory TM TE B G C O) (ts ts' : TcpSocks) : Prop :=
+  ∀ es, tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es →
+    ∃ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
+      es'.length = es.length ∧
+      ∀ (i : Usize) (e e' : sockets.TcpEntry), es[i]? = some e → es'[i]? = some e' →
+        e'.state = e.state ∧ e'.tag = e.tag ∧ e'.generation = e.generation
+
+theorem TcpEntriesMetaEq.refl (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) :
+    TcpEntriesMetaEq tcp ts ts :=
+  fun es hRef => ⟨es, hRef, rfl, fun _ _ _ h1 h2 => by
+    cases Option.some.inj (h1.symm.trans h2); exact ⟨rfl, rfl, rfl⟩⟩
+
+theorem TcpEntriesMetaEq.trans {tcp : sockets.TcpMemory TM TE B G C O} {a b c : TcpSocks}
+    (h1 : TcpEntriesMetaEq tcp a b) (h2 : TcpEntriesMetaEq tcp b c) :
+    TcpEntriesMetaEq tcp a c := by
+  intro esA hRefA
+  obtain ⟨esB, hRefB, hLen1, hAt1⟩ := h1 esA hRefA
+  obtain ⟨esC, hRefC, hLen2, hAt2⟩ := h2 esB hRefB
+  refine ⟨esC, hRefC, hLen2.trans hLen1, fun i eA eC hA hC => ?_⟩
+  have hiB : i.val < esB.val.length := by
+    have hiA : i.val < esA.val.length := (List.getElem?_eq_some_iff.mp hA).1
+    have hL : esB.val.length = esA.val.length := hLen1
+    omega
+  have hB : esB[i]? = some (esB.val[i.val]'hiB) := by
+    rw [slice_getElem?_eq_val]; exact List.getElem?_eq_getElem hiB
+  have p1 := hAt1 i eA (esB.val[i.val]'hiB) hA hB
+  have p2 := hAt2 i (esB.val[i.val]'hiB) eC hB hC
+  exact ⟨p2.1.trans p1.1, p2.2.1.trans p1.2.1, p2.2.2.trans p1.2.2⟩
+
+theorem list_set_opt_none {α : Type} (l : List α) (k : Nat) :
+    l.set_opt k none = l := by
+  induction l generalizing k with
+  | nil => cases k <;> rfl
+  | cons hd tl ih => cases k <;> simp [List.set_opt, ih]
+
+theorem slice_set_opt_none_getElem? {α : Type} (s : Slice α) (slot i : Usize) :
+    (s.set_opt slot none)[i]? = s[i]? := by
+  rw [slice_getElem?_eq_val, slice_getElem?_eq_val, Slice.set_opt_val_eq, list_set_opt_none]
 
 theorem slice_entries_meta_update {tcp : sockets.TcpMemory TM TE B G C O}
     (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
@@ -429,6 +470,8 @@ theorem tcpSockets_give_changed_keeps_meta {tcp : sockets.TcpMemory TM TE B G C 
   split at h
   · cases Library.ok_inj h; exact ⟨rfl, rfl, rfl⟩
   · unfold sockets.tcp.TcpSockets.give_each at h
+    obtain ⟨_, counted⟩ := StackEffect.counted_user_timeout_returns new.user_timeout_us
+    simp only [counted, Std.bind_ok] at h
     obtain ⟨s1, h1, h⟩ := Library.bind_ok_inv h
     obtain ⟨s2, h2, h⟩ := Library.bind_ok_inv h
     obtain ⟨s3, h3, h⟩ := Library.bind_ok_inv h
@@ -493,7 +536,7 @@ theorem tcpSockets_set_options_metaEq {tcp : sockets.TcpMemory TM TE B G C O}
           (f := fun e => { e with settings :=
             { ack_delay_ms := i, timestamps := opts.timestamps, nagle := opts.nagle_enabled,
               hop_limit := o, tos := opts.tos, algorithm := opts.congestion_control,
-              user_timeout_ms := i1, keep_alive_ms := i2 } })
+              user_timeout_us := i1, keep_alive_ms := i2 } })
           (fun _ => ⟨rfl, rfl, rfl⟩)
         cases hAt : es[slot]? with
         | none => rw [hAt] at ht hM; cases Library.ok_inj ht; exact hM

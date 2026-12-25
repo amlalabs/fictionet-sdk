@@ -87,7 +87,7 @@ structure LoopbackExchange (portA portB : U16) (data out : Slice U8) (iface0 : L
   bindB : sockets.udp_calls.UdpSockets.bind LoopbackNet.udp bound₁ handleB { address := none, port := portB } =
     ok (.Ok (), bound₂)
   send : sockets.udp_calls.UdpSockets.send_slice LoopbackNet.udp bound₂ iface1.stack handleA data
-    ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)
+    ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)
   /-- Before a poll neither socket has anything to read. -/
   earlyA : sockets.udp_calls.UdpSockets.recv_slice LoopbackNet.udp queued handleA out =
     ok (.Err .WouldBlock, queued, out)
@@ -127,7 +127,7 @@ def calls : PublicTrace LoopbackNet (initial iface0 ss) e.final :=
   .cons (.addUdp (.Ok e.handleB) e.added₂ e.addB) <|
   .cons (.bindUdp e.handleA e.mintedA { address := none, port := portA } (.Ok ()) e.bound₁ e.bindA) <|
   .cons (.bindUdp e.handleB e.mintedB { address := none, port := portB } (.Ok ()) e.bound₂ e.bindB) <|
-  .cons (.udpSendSlice e.handleA e.mintedA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ (.Ok ()) e.queued
+  .cons (.udpSendSlice e.handleA e.mintedA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ (.Ok ()) e.queued
     e.send) <|
   .cons (.udpRecvSlice e.handleA e.mintedA out (.Err .WouldBlock) e.queued out e.earlyA) <|
   .cons (.udpRecvSlice e.handleB e.mintedB out (.Err .WouldBlock) e.queued out e.earlyB) <|
@@ -161,26 +161,22 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
             (by decide) (by decide) }
         ⟨portA.val, portB.val, wire data.val⟩ (wire udpOut.val) := by
   obtain ⟨iface0, iface1, iface2, iface3, tcpHost, udpState, ss, s₁, s₂, s₃, s₄, s₅, _, s₆, s₇, s₈, hA, hB, _, _, pkt,
-    udpOut, buf, count, d, made, configured, start, _, _, _, _, _, _, _, _, addA, addB, distinct, boundA, boundB, _,
-    queued, _, _, earlyA, earlyB, _, _, _, _, _, _, _, _, _, _, _, _, _, poll1, _, encodes, src, dst, proto, payload, _,
-    _, udpEncodes, poll2, lateA, _, got, total, octets, _, againB⟩ :=
+    udpOut, buf, count, d, made, configured, start, _, _, _, _, _, _, _, _, _, _, addA, addB, distinct, boundA, boundB, _,
+    queued, addresses, picked, _, _, earlyA, earlyB, _, _, _, _, _, _, _, _, _, _, _, _, _, poll1, _, encodes, src, dst,
+    proto, payload, _, _, udpEncodes, poll2, lateA, _, got, total, octets, _, againB⟩ :=
     standard_borrowed_cold_udp_bare_ip_loopback_exchange sources ports ipv4Ids stamp id tcpKey udpKey portA portB nonzeroA
       nonzeroB distinctPorts data out nonempty fits outFits
   obtain ⟨mintedA, mintedB⟩ : hA.tag ≠ 0#u64 ∧ hB.tag ≠ 0#u64 := by
     obtain ⟨a, b, t₁, t₂, _, _, _, _, _, _, _, add₁, add₂, _, _, _, _, _, _, first, second, _⟩ :=
       standard_borrowed_cold_udp_pair_send_without_poll start portA portB nonzeroA nonzeroB distinctPorts
-        borrowedBareIpLoopbackOctets (by rw [borrowedBareIpLoopbackOctets_from_be_bytes]; decide) data out nonempty fits
+        borrowedBareIpLoopbackOctets borrowedBareIpLoopbackOctets
+        (by rw [borrowedBareIpLoopbackOctets_from_be_bytes]; decide) data out nonempty fits
     cases Library.ok_inj (add₁.symm.trans addA)
     cases Library.ok_inj (add₂.symm.trans addB)
     exact ⟨first, second⟩
   obtain ⟨u₃, bindA, rfl⟩ := bind_run boundA
   obtain ⟨u₄, bindB, rfl⟩ := bind_run boundB
-  obtain ⟨hSrc1, short⟩ : iface1.stack.sources.1 ≠ 0#u32 ∧ data.length ≤ (udpLimits iface1.stack).1.val := by
-    obtain ⟨f0, f1, cfg⟩ := bare_ip_loopback_configured sources ports ipv4Ids stamp
-    obtain rfl := Option.some.inj (Prod.mk.inj (Library.ok_inj (cfg.ifaceNew.symm.trans made))).1
-    obtain rfl := (Prod.mk.inj (Library.ok_inj (cfg.ifaceSetIpAddrs.symm.trans configured))).2
-    exact ⟨by rw [cfg.sourcesEq]; decide, loopback_send_fits cfg.sizesEq fits⟩
-  obtain ⟨u₅, send, rfl⟩ := send_run (queued _ _ iface1.stack hSrc1 short)
+  obtain ⟨u₅, send, rfl⟩ := send_run (queued _ _ iface1.stack addresses picked)
   obtain ⟨u₈, recvB, rfl⟩ := recv_run got
   refine ⟨iface0, ss,
     { address := none, linkSources := sources, ports, ipv4Ids, device := ⟨[], none⟩, now := stamp, fresh := iface0

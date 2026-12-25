@@ -425,7 +425,7 @@ private theorem earliest_loop_closed
         host.owed_len host.key host.cookies host.cookie_sent_at host.cookie_ack_mtu
         host.generation host.turn host.prepared host.built host.reports_owed
         host.advice_owed host.too_big host.device_mtu host.deferred_mask
-        host.deferred_at host.clock host.flows host.sizes count fictionet_layer_tcp.seq.FAR atIdx =
+        host.deferred_at host.text_untimed host.clock host.flows host.sizes count fictionet_layer_tcp.seq.FAR atIdx =
       ok fictionet_layer_tcp.seq.FAR := by
   intro fuel
   induction fuel with

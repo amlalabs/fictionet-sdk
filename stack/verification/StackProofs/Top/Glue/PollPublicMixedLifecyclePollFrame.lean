@@ -368,17 +368,4 @@ theorem PollFrameInvariant.of_tableInv (udp : sockets.UdpMemory UM UE U P Rows A
 
 end PollPhaseFrames
 
-#print axioms udp_pull_all_pollFrame
-#print axioms sync_sockets_slow_pollFrame
-#print axioms prepare_sockets_bootstrap_pollFrame
-#print axioms socket_arrive_pollFrame
-#print axioms socket_unblocked_pollFrame
-#print axioms socket_learned_pollFrame
-#print axioms socket_failed_v6_pollFrame
-#print axioms deliver_frame_pollFrame
-#print axioms receive_frames_pollFrame
-#print axioms pull_phase_pollFrame
-#print axioms turn_pollFrame
-#print axioms PollFrameInvariant.of_tableInv
-
 end StackGlue.Poll

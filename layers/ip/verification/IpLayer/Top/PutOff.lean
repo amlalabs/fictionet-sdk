@@ -10,9 +10,7 @@ When the layer below cannot take the first message IP owes, IP keeps the message
 to offer it again (`deferred_for`). `PutOff ip t hop`: at the time `t` IP still waits with a message
 to `hop`. `wake_put_off`: IP owes a message and its wake is later than `t`, so it waits at `t` with
 that message. Every other law says what one call may do to a wait: only `deferred_for` starts one,
-for the message `prepare` offered, and `unblocked` ends it.
-
-Setting IP's addresses is not here. -/
+for the message `prepare` offered, and `unblocked` and a new configuration end it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerMoves IpLayerExpire
@@ -150,6 +148,12 @@ theorem new_no_wait {config limits arenas} (run : Ip.new mem config limits arena
   cases IpEffect.ip_new_to_run mem config limits arenas _ run with
   | created _ _ _ _ _ _ _ _ deferred retry => exact ⟨retry, deferred⟩
 
+/-- After a new configuration IP waits with nothing. -/
+theorem configured_no_wait (run : Ip.configured mem ip = ok ip') : NoWait ip' := by
+  obtain ⟨_, run⟩ := IpEffect.configured_to_run mem ip ip' run
+  rw [run.outEq]
+  exact ⟨rfl, rfl⟩
+
 /-- A new IP waits with nothing. -/
 theorem new_not_put_off {config limits arenas} (run : Ip.new mem config limits arenas = ok (some ip)) :
     ¬ PutOff ip t hop ∧ ¬ PutOffUnnamed ip :=
@@ -247,9 +251,6 @@ theorem take_failed_v6_no_wait {failure}
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6 mem ip = ok (failure, ip'))
     (waits : NoWait ip) : NoWait ip' :=
   keep_no_wait (take_failed_v6_deferral run) waits
-
-theorem configured_no_wait (run : Ip.configured mem ip = ok ip') (waits : NoWait ip) : NoWait ip' :=
-  keep_no_wait (configured_deferral run) waits
 
 theorem set_gateway4_no_wait {gateway4 : U32} {learned : Option Redirect4}
     (run : Ip.set_gateway4 mem ip now gateway4 learned = ok ip') (waits : NoWait ip) : NoWait ip' :=

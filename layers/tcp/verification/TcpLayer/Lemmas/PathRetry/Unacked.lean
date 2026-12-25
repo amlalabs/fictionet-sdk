@@ -36,13 +36,6 @@ variable {deviceMtu : Aeneas.Std.U32}
 
 namespace TcpLayerPathRetry
 
-/-- Whether a position is outstanding does not read the agreed parameters. -/
-theorem outstanding_agreed (a b : Agreed) (p : List Event) (y : UInt32) :
-    TcpProtoSpec.outstanding (sndState a p) y = TcpProtoSpec.outstanding (sndState b p) y := by
-  obtain ⟨iss, nxt, una, -⟩ := TcpLayerTopDataAgreedIndep.sndState_core_agreed_indep a b p
-  unfold TcpProtoSpec.outstanding
-  rw [iss, nxt, una]
-
 /-- A received segment without ACK moves none of ISS, SND.UNA and SND.NXT
 (RFC 9293 section 3.10.7.3: only a segment with ACK moves SND.UNA), so it
 keeps which positions are outstanding. -/

@@ -1,8 +1,10 @@
+import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Top.Glue.PollTcpTableRan
 import StackProofs.Top.Glue.PollTcpTableHostKept
 import FictionetStack.Groups.sockets_tcp_TcpSockets_give
 import FictionetStack.Groups.sockets_tcp_millis_or_far
-import FictionetStack.Groups.sockets_tcp_OptionsError
+import FictionetStack.Groups.sockets_tcp_user_timeout_us
+import FictionetStack.Groups.sockets_tcp_TcpSockets_set_options
 
 /-! # `set_options` and the settings an open gives, as host calls -/
 
@@ -80,8 +82,9 @@ def tcpGiveEachCalls (ts : TcpSocks) (nm : fictionet_interface_streams.tcp.TcpNa
   let s6 ← if b1 then ok ([], s5.2) else do
     let x ← sockets.tcp.is_cubic new.algorithm
     tcpGiveStep tcp s5.2 nm (some (.Cubic x))
+  let timeout ← sockets.tcp.counted_user_timeout new.user_timeout_us
   let s7 ← tcpGiveStep tcp s6.2 nm
-    (if new.user_timeout_ms != old.user_timeout_ms then some (.UserTimeoutMs new.user_timeout_ms) else none)
+    (if new.user_timeout_us != old.user_timeout_us then some (.UserTimeoutMs timeout) else none)
   let s8 ← tcpGiveStep tcp s7.2 nm
     (if new.keep_alive_ms != old.keep_alive_ms then some (.KeepAliveIntvlMs new.keep_alive_ms) else none)
   let s9 ← tcpGiveStep tcp s8.2 nm
@@ -137,6 +140,8 @@ theorem tcp_give_each_calls {ts ts' : TcpSocks} {nm : fictionet_interface_stream
     ∃ calls, tcpGiveEachCalls tcp ts nm old new = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' :=
       by
   unfold sockets.tcp.TcpSockets.give_each at run
+  obtain ⟨_, counted⟩ := StackEffect.counted_user_timeout_returns new.user_timeout_us
+  simp only [counted, Std.bind_ok] at run
   obtain ⟨ts1, h1, run⟩ := Library.bind_ok_inv run
   obtain ⟨ts2, h2, run⟩ := Library.bind_ok_inv run
   obtain ⟨ts3, h3, run⟩ := Library.bind_ok_inv run
@@ -161,12 +166,12 @@ theorem tcp_give_each_calls {ts ts' : TcpSocks} {nm : fictionet_interface_stream
     obtain ⟨k8, n8, r8⟩ := tcp_give_calls (laws := laws) (mtu := mtu) h8
     obtain ⟨k9, n9, r9⟩ := tcp_give_calls (laws := laws) (mtu := mtu) h9
     refine ⟨_, ?_, (ran.trans r8).trans r9⟩
-    simp only [tcpGiveEachCalls, e1, e2, e3, hb, e4, e5, hb1, e6, e7, Std.bind_ok]
+    simp only [tcpGiveEachCalls, e1, e2, e3, hb, e4, e5, hb1, e6, counted, e7, Std.bind_ok]
     simp only [differs, ↓reduceIte, tcpGiveStep, n8, h8, n9, h9, Std.bind_ok]
   next same =>
     cases Library.ok_inj run
     refine ⟨_, ?_, ran⟩
-    simp only [tcpGiveEachCalls, e1, e2, e3, hb, e4, e5, hb1, e6, e7, Std.bind_ok]
+    simp only [tcpGiveEachCalls, e1, e2, e3, hb, e4, e5, hb1, e6, counted, e7, Std.bind_ok]
     simp only [eq_false same, ↓reduceIte, tcpGiveStep, Std.bind_ok, List.append_nil]
 
 /-- `give_changed` makes the host calls `tcpGiveChangedCalls` names. -/
@@ -208,7 +213,7 @@ def tcpSetOptionsCalls (ts : TcpSocks) (h : sockets.TcpHandle) (options : socket
     else
       let old ← sockets.tcp.TcpSockets.settings_at tcp ts at_
       let i ← sockets.tcp.ack_delay_ms options.ack_delay
-      let i1 ← sockets.tcp.millis_or_far options.timeout
+      let i1 ← sockets.tcp.user_timeout_us options.timeout
       let i2 ← sockets.tcp.millis_or_far options.keep_alive
       let view ← tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut ts.entries
       let got ← core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry) view.1 at_
@@ -216,7 +221,7 @@ def tcpSetOptionsCalls (ts : TcpSocks) (h : sockets.TcpHandle) (options : socket
         { ts with entries := view.2 (got.2 (got.1.map fun e => { e with settings :=
             { ack_delay_ms := i, timestamps := options.timestamps, nagle := options.nagle_enabled,
               hop_limit := options.hop_limit, tos := options.tos, algorithm := options.congestion_control,
-              user_timeout_ms := i1, keep_alive_ms := i2 } })) } at_
+              user_timeout_us := i1, keep_alive_ms := i2 } })) } at_
       match named with
       | none => ok []
       | some nm =>
@@ -224,10 +229,10 @@ def tcpSetOptionsCalls (ts : TcpSocks) (h : sockets.TcpHandle) (options : socket
           { ts with entries := view.2 (got.2 (got.1.map fun e => { e with settings :=
             { ack_delay_ms := i, timestamps := options.timestamps, nagle := options.nagle_enabled,
               hop_limit := options.hop_limit, tos := options.tos, algorithm := options.congestion_control,
-              user_timeout_ms := i1, keep_alive_ms := i2 } })) } nm old
+              user_timeout_us := i1, keep_alive_ms := i2 } })) } nm old
           { ack_delay_ms := i, timestamps := options.timestamps, nagle := options.nagle_enabled,
             hop_limit := options.hop_limit, tos := options.tos, algorithm := options.congestion_control,
-            user_timeout_ms := i1, keep_alive_ms := i2 }
+            user_timeout_us := i1, keep_alive_ms := i2 }
 
 /-- `set_options` makes the host calls `tcpSetOptionsCalls` names. -/
 theorem public_tcp_set_options_calls {ts ts' : TcpSocks} {h : sockets.TcpHandle} {options : sockets.tcp.TcpOptions}
@@ -281,7 +286,7 @@ theorem public_tcp_set_options_calls {ts ts' : TcpSocks} {h : sockets.TcpHandle}
           { e with settings :=
             { ack_delay_ms := i, timestamps := options.timestamps, nagle := options.nagle_enabled,
               hop_limit := options.hop_limit, tos := options.tos, algorithm := options.congestion_control,
-              user_timeout_ms := i1, keep_alive_ms := i2 } })) := by
+              user_timeout_us := i1, keep_alive_ms := i2 } })) := by
         cases entry <;> exact (Library.ok_inj wrote).symm
       subst written
       obtain ⟨opened, name_, run⟩ := Library.bind_ok_inv run
@@ -388,6 +393,8 @@ theorem tcp_give_each_entries {ts ts' : TcpSocks} {nm : fictionet_interface_stre
       ∀ c ∈ calls, ∃ s ans, c = (.inl (.Set nm s, tcpNoOctets), .inl (ans, [])) := by
   unfold sockets.tcp.TcpSockets.give_each at run
   unfold tcpGiveEachCalls at named
+  obtain ⟨_, counted⟩ := StackEffect.counted_user_timeout_returns new.user_timeout_us
+  simp only [counted, Std.bind_ok] at run named
   obtain ⟨ts1, h1, run⟩ := Library.bind_ok_inv run
   obtain ⟨ts2, h2, run⟩ := Library.bind_ok_inv run
   obtain ⟨ts3, h3, run⟩ := Library.bind_ok_inv run
@@ -544,6 +551,32 @@ private theorem millis_or_far_val {duration : Option time.Duration} {ms : U64}
     rw [val', hThou]
     rfl
 
+private theorem user_timeout_us_val {duration : Option time.Duration} {us : U64}
+    (run : sockets.tcp.user_timeout_us duration = ok us) :
+    us.val = duration.elim U64.max (fun d => min d.micros.val (U64.max - 1)) := by
+  have never : sockets.tcp.FAR.val = U64.max := by
+    simp [sockets.tcp.FAR, core.num.U64.MAX, U64.max, U64.rMax, U64.numBits]
+  unfold sockets.tcp.user_timeout_us at run
+  cases duration with
+  | none =>
+    cases Library.ok_inj run
+    exact never
+  | some d =>
+    simp only [time.Duration.total_micros, Std.bind_ok, Option.elim_some] at run ⊢
+    split at run
+    next far =>
+      obtain ⟨_, less, value, _⟩ := Library.ok_of_spec
+        (U64.sub_spec (x := sockets.tcp.FAR) (y := 1#u64) (by rw [never]; scalar_tac))
+      obtain rfl := Library.ok_inj (less.symm.trans run)
+      have one : (1#u64 : U64).val = 1 := rfl
+      rw [far, value, never, one]
+      omega
+    next near =>
+      cases Library.ok_inj run
+      have most : d.micros.val ≤ U64.max := by scalar_tac
+      have short : d.micros.val ≠ U64.max := fun is => near (UScalar.eq_of_val_eq (is.trans never.symm))
+      omega
+
 /-- What `set_options` leaves in the table when it answers `Ok ()`: at the handle's row, `settings`
 is updated to match `options`, every other row and the table metadata are unchanged, and every host
 call in `tcpSetOptionsCalls` is a `Set` on the row's opened connection (or none when unopened). -/
@@ -567,12 +600,12 @@ theorem public_tcp_set_options_ok_entries
       new.hop_limit = options.hop_limit ∧
       new.tos = options.tos ∧
       new.algorithm = options.congestion_control ∧
-      new.user_timeout_ms.val = options.timeout.elim U64.max (·.micros.val / 1000) ∧
+      new.user_timeout_us.val = options.timeout.elim U64.max (fun d => min d.micros.val (U64.max - 1)) ∧
       new.keep_alive_ms.val = options.keep_alive.elim U64.max (·.micros.val / 1000) ∧
       (∀ e, es[slot]? = some e → es'[slot]? = some { e with settings := new }) ∧
       (∀ j, j ≠ slot → es'[j]? = es[j]?) ∧
       (∀ e, es[slot]? = some e → match e.opened with
-        | none => calls = [] ∧ ts'.host = ts.host
+        | none => calls = []
         | some gen =>
           tcpGiveChangedCalls tcp { ts with entries := ts'.entries } ⟨slot, gen⟩ e.settings new = ok calls ∧
           ∀ c ∈ calls, ∃ s ans, c = (.inl (.Set ⟨slot, gen⟩ s, tcpNoOctets), .inl (ans, []))) := by
@@ -620,7 +653,7 @@ theorem public_tcp_set_options_ok_entries
       let new : sockets.tcp.Settings :=
         { ack_delay_ms := i, timestamps := options.timestamps, nagle := options.nagle_enabled,
           hop_limit := options.hop_limit, tos := options.tos, algorithm := options.congestion_control,
-          user_timeout_ms := i1, keep_alive_ms := i2 }
+          user_timeout_us := i1, keep_alive_ms := i2 }
       have written : t = back (put (entry.map fun e => { e with settings := new })) := by
         cases entry <;> exact (Library.ok_inj wrote).symm
       subst written
@@ -683,18 +716,18 @@ theorem public_tcp_set_options_ok_entries
         obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
         obtain rfl := Library.ok_inj named
         refine ⟨rfl, rfl, rfl, rfl, asked, slot, es1, new, row, hRef1, hLen1,
-          ack_delay_ms_val delay, rfl, rfl, rfl, rfl, rfl, millis_or_far_val timeout, millis_or_far_val alive,
+          ack_delay_ms_val delay, rfl, rfl, rfl, rfl, rfl, user_timeout_us_val timeout, millis_or_far_val alive,
           hAt1, hOther1, fun e hAt => ?_⟩
         have ho := hOpenedEq e hAt
         cases hEo : e.opened with
-        | none => exact ⟨rfl, rfl⟩
+        | none => rfl
         | some gen => rw [hEo] at ho; cases ho
       | some nm =>
         obtain ⟨ts2, given, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
         obtain ⟨hE, hS, hC, hN, hEp, hSets⟩ := tcp_give_changed_entries given named
         refine ⟨hS, hC, hN, hEp, asked, slot, es1, new, row, by rw [hE]; exact hRef1, hLen1,
-          ack_delay_ms_val delay, rfl, rfl, rfl, rfl, rfl, millis_or_far_val timeout, millis_or_far_val alive,
+          ack_delay_ms_val delay, rfl, rfl, rfl, rfl, rfl, user_timeout_us_val timeout, millis_or_far_val alive,
           hAt1, hOther1, fun e hAt => ?_⟩
         have ho := hOpenedEq e hAt
         cases hEo : e.opened with

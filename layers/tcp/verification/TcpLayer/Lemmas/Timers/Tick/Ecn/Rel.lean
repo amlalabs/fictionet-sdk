@@ -277,7 +277,8 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         obtain same := List.mem_singleton.mp member
         obtain rfl := (HostEv.conn.inj same).2
         cases impossible)
-      (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [g1]; exact htw))
+      (hdtw := fun _ _ _ _ le => ⟨fun _ => by
+        rw [hrow1, hr2eq]; exact le.trans_lt hRel.clock_inv.clock_lt_far, .of_ne (by rw [g1]; exact htw)⟩)
       hRel hslot hup
       raiseFlags_ro raiseFlags_ao g2 g3 g4 (Or.inl g5) (ne_closed_of_ft hft) (Or.inl g1)
       (fun _ hb => ⟨ne_closed_of_ft hft, by rw [← gbit]; exact hb⟩)
@@ -328,6 +329,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       have hretI : rowI.timers.retransmit.val ≤ now.val ∧
           rowI.timers.retransmit.val < seq.FAR.val := by
         rw [keptIdleFields.timers_retransmit]; exact hbr.retransmit_due
+      have rowClock : rowI.now.val = now.val := congrArg UScalar.val keptIdleFields.now
       have noRetryI : earliestRtoPosition inc.agreed (entries inc.log) = none :=
         noRetry inc (by rw [hcs]; simp)
       obtain ⟨hok', hno'⟩ :=
@@ -383,7 +385,9 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := [e0])
         (cs' := csSnoc cs nm pre inc (.entry (.timerExpired now.val))) (inc := inc) (inc' := inc')
         bR bM eR eM hB hftI hunaI keptIdleFields.owes (Or.inl rfl) hr2 hw (by rw [hid]; exact hcs)
-        (by rw [hid]; simp [csSnoc, hinc']) rfl hpr (by exact_flag hno')
+        (by rw [hid]; simp [csSnoc, hinc']) rfl hpr
+        (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired now.val)) trivial rowClock.le
+        (hretI.1.trans rowClock.ge) (by exact_flag hno')
         (fun mask' heq => by rw [hid]; exact hrm2 mask' heq w)).1
       have hT := slotInv_tick_tail hC (show HasFourTuple r2.state by rw [k1]; exact hft) k9
         (tick_ack_cases hack_s) hpers hwt

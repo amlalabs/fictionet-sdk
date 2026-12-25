@@ -524,12 +524,12 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     old_cfg.2 (hrec.rto_est_sync hft) hkeep (readsC.awaited_quiet hsr).1
     (readsC.ecn_off_quiet hft)
   simp only [← TcpLayerTopHandshakeSynRecvGoOpen.burstEs_cv] at fields
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, t_rlo', t_rhi', -⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (c := ({ row with now := eff } : conn.Conn Bf Rn)) (clk := s.clock)
-      (clk' := s2.clock) hsr timedSlot old_hold_floor old_persist_floor (hNB.persist_at_una at_ row inc hactive)
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, t_rlo', t_rhi', -⟩ :=
+    TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (c := ({ row with now := eff } : conn.Conn Bf Rn))
+      hsr timedSlot old_hold_floor old_persist_floor
       old_tw_only ⟨d_min, d_ka, d_off⟩ (hNB.timers_wake_eq at_ row hslot) s_kam s_utm s_iff t_kaf
       t_os t_lh t_ps hlo env.recv_win hruns hroomR hnotB hseg hflags.1 past hflags.2
-      (fun _ => env.fin) hgv hrfin hnoKept F.text_fit hgoA hgen old_cfg.2 hclk2
+      (fun _ => env.fin) hgv hrfin hnoKept F.text_fit hgoA hgen old_cfg.2
   have hecn := TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_ecn_hold_clock (c := ({ row with now := eff } : conn.Conn Bf Rn))
     (clk := s.clock) (clk' := s2.clock) hsr timedSlot env.fin hlo env.recv_win hruns hroomR hnotB
     hseg hflags.1 past hflags.2 hgv hrfin hnoKept F.text_fit hgoA hgen
@@ -551,7 +551,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
   have hok := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_procRowOk (cookieKey := cookieKey) (deviceMtu := deviceMtu) (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
     (hawaits := TcpLayerTopCloseArriveClosingGoClasses.awaitsAt_proc_advRest_any _ _ l inc.pair _ segIn.ip _
       optRtt optUrg optCong emitCwndRed [] (fun _ h => nomatch h))
-    (s' := ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with reports_owed := c'.reports.pending || s2.reports_owed })) (x := x) (m := segIn.ip)
+    (s' := ({ ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with reports_owed := c'.reports.pending || s2.reports_owed })) (x := x) (m := segIn.ip)
     (es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ []) (rest := (advRest (slotRecordId at_ ({ row with now := eff } : conn.Conn Bf Rn)) x.t optRtt optUrg optCong emitCwndRed []))
     (clk := s.clock)
     htrR hsr timedSlot hm1.butKarn (hm1.karnSeqLe hft)
@@ -559,7 +559,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     env env.phase env.una_iss env.fin hshift
     (hRows.send_max_le_buf at_ row hslot hft) readsC.goReads
     ((hRows.rows at_ row hslot).frame [] (by row_same <;> rfl) (by row_rest))
-    old_cfg old_hold_floor old_persist_floor (hNB.persist_at_una at_ row inc hactive) old_tw_only
+    old_cfg old_hold_floor old_persist_floor old_tw_only
     ⟨d_min, d_ka, d_off⟩ (hNB.timers_wake_eq at_ row hslot) s_kam s_utm s_iff t_kaf t_os t_lh
     t_ps (hDue.owed_conn_replies at_ row inc hactive) old_armed
     hlo env.recv_win hruns hroomR hnotB hseg hflags.1 past hflags.2 hgv hrfin hnoKept F.text_fit
@@ -567,7 +567,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     (TcpLayerTopDataGeneralGoAdvReact.burstEs_reactEntry x.t optRtt optUrg optCong emitCwndRed
       (fun _ he => nomatch he))
     (TcpLayerTopHandshakeSynRecvGoMatch.burstEs_one_cong _ _ _ _ _)
-    hwire hclk2 hnpo fields hecn
+    hwire hnpo fields hecn
     (by show eff.val < seq.FAR.val; rw [F.eff_eq]; exact hRel.clock_inv.call_max_lt_far now)
   -- `ProcOut` on the row after its clock step, which is the row's.
   have hout := procOut_of_adv (cookieKey := cookieKey) (deviceMtu := deviceMtu) (hsettle := by
@@ -577,17 +577,17 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
         (TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem)
         (by rw [kk.agreed]) (fun _ => UScalar.eq_of_val_eq hack_eq) rfl off cleared act adv cov))
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
-    (s' := ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+    (s' := ({ ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }))
     (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
-    (rs := []) (hloss := fun _ _ h => nomatch h)
+    (rs := []) (hloss := fun _ _ h => nomatch h) (step := TcpEffect.arrive_open_general_with_timer hgen (fun _ => env.una_iss))
     hRel hR hRows hcs_nm hm1 F.clock_eq.symm rfl kept hfresh (fun _ he => nomatch he)
     hreads hostF.generation hostF.ends hnc' hnl' hostF.clock hostF.deferred hostF.advice hnone
     hsome hok fields.rto_est
   exact ⟨_, _, _, _, _, _,
     ⟨hout.time, hout.rest_internal, hout.rest_reports, hout.rest_urgent, hout.reads,
       hout.carried, hout.agreed, hout.takesFirst, hout.syns, hout.acks, hout.gen, hout.ends, hout.not_closed,
-      hout.not_listen, hout.now_le, hout.deferred, hout.reports_none, hout.reports_some,
+      hout.not_listen, hout.now_eq, hout.timer, hout.deferred, hout.reports_none, hout.reports_some,
       hout.advice, hout.ok, hout.burst, hout.rto_est, hout.karn_settle, hout.loss_una,
       hout.own_rebuilt⟩⟩
 

@@ -120,6 +120,13 @@ theorem sndState_core_agreed_indep (a₁ a₂ : Agreed) (p : List Event) :
         exact ⟨by first | exact trivial | exact hiss, hnxt, huna, hsyn⟩
     | _ => exact ⟨hiss, hnxt, huna, hsyn⟩
 
+/-- Whether a position is outstanding does not read the agreed parameters. -/
+theorem outstanding_agreed (a b : Agreed) (p : List Event) (y : UInt32) :
+    outstanding (sndState a p) y = outstanding (sndState b p) y := by
+  obtain ⟨iss, nxt, una, -⟩ := sndState_core_agreed_indep a b p
+  unfold outstanding
+  rw [iss, nxt, una]
+
 theorem established_agreed_indep (a₁ a₂ : Agreed) (p : List Event) :
     established a₁ p = established a₂ p := by
   unfold established

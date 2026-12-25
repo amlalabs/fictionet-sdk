@@ -27,7 +27,6 @@ import TcpLayer.Lemmas.Handshake.SynSent.Specs
 import TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
-import TcpLayer.Lemmas.Timers.Waited
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.Heard
@@ -428,9 +427,7 @@ structure SynAckRowFacts {B E : Type}
   retrans : row.incarnation.retrans = { c.incarnation.retrans with
     una_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, r1_advised := false }
   retransmit : row.incarnation.timers.retransmit = seq.FAR
-  /-- Text or a FIN queued before the handshake that the window does not let out starts the persist
-  timer (`start_wait`). -/
-  persist : TcpLayerTopInv.PersistWaited c row
+  persist : row.incarnation.timers.persist = c.incarnation.timers.persist
   time_wait : row.incarnation.timers.time_wait = c.incarnation.timers.time_wait
   ack_timer : row.incarnation.timers.ack = c.incarnation.timers.ack
   wake : row.incarnation.timers.wake.val = min seq.FAR.val (min row.incarnation.timers.persist.val
@@ -634,17 +631,6 @@ theorem agreeTs_recent_at {B E : Type} (offer : Bool) (x : conn.Conn B E)
   unfold agreeTs
   cases offer <;> cases stamps <;> rfl
 
-/-- The wake time after `start_wait`, the retransmission timer being off. -/
-private theorem waited_wake {B E : Type} {before after : conn.Conn B E}
-    (waited : TcpLayerTopInv.TimersWaited before after) (off : before.timers.retransmit = seq.FAR)
-    (wake : before.timers.wake.val = min seq.FAR.val (min before.timers.persist.val
-      (min before.timers.time_wait.val (min before.timers.ack.val before.timers.idle.val)))) :
-    after.timers.wake.val = min seq.FAR.val (min after.timers.persist.val
-      (min after.timers.time_wait.val (min after.timers.ack.val after.timers.idle.val))) := by
-  have settled := waited.wake_eq (by rw [off, wake]; omega)
-  rw [waited.retransmit, off] at settled
-  omega
-
 open TcpLayerTopHandshakeSynSentEstRow in
 /-- `SynAckRowFacts` and `ColdMaskSound` of the row the steps of
 `arrive_syn_sent_synAck_steps` leave before the segment's text, for a
@@ -702,7 +688,7 @@ theorem synAck_offered_rowFacts {B E : Type}
     (hoffered : arrive.Conn.offer_window bR bM eR eM
         { acked with
             incarnation := { acked.incarnation with
-              ack_owed := true, timers := TcpEffect.waitTimers acked },
+              ack_owed := true },
             changed := true } =
         ok offered)
     (room : ∀ v, arrive.Conn.send_mss_for bR bM eR eM c mss seg.stamps.isSome = ok v → v ≠ 0#u64) :
@@ -784,7 +770,6 @@ theorem synAck_offered_rowFacts {B E : Type}
       have hb : fictionet_core.rtt.Tcp.begin_data heardRow.incarnation.rtt = ok dataRtt := hbd
       rw [(TcpLayerTopHandshakeSynSentEstRow.heard_rtt bR bM eR eM _ _ _ hheard).1, hdr] at hb
       exact (ok_inj hb).symm
-  have waited := TcpLayerTopInv.TimersWaited.of_waited acked
   cases hi : c.incarnation.idle with
   | Off =>
     have hH : heardRow = { c with owes := true, incarnation.last_keep_alive := seq.FAR } := by
@@ -823,10 +808,10 @@ theorem synAck_offered_rowFacts {B E : Type}
         rtt := rfl
         rtt_bounded := hrtt2
         retrans := rfl
-        retransmit := waited.retransmit
-        persist := waited.persist.frame rfl rfl rfl rfl rfl rfl rfl
-        time_wait := waited.time_wait
-        ack_timer := waited.ack
+        retransmit := rfl
+        persist := rfl
+        time_wait := rfl
+        ack_timer := rfl
         cold_deferred := hmd.trans (hm2d.trans hm1d)
         cold_limited := hml.trans (hm2l.trans hm1l)
         cold_iw := hmiw
@@ -864,10 +849,8 @@ theorem synAck_offered_rowFacts {B E : Type}
         last_send := rfl
         idle := hi.symm
         last_keep_alive := rfl
-        wake := by
-          have woken := waited_wake waited (by rfl) (by exact hw)
-          exact woken
-        idle_off := fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, waited.idle⟩
+        wake := hw
+        idle_off := fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         idle_on := fun h => by rw [hi] at h; cases h
         sample_run := ⟨_, kact, hsamp, hdataC, by rfl, by rfl,
           by unfold stampedBy; simp only [synAckAgreed_stamps, agreeTs_stamps],
@@ -909,10 +892,10 @@ theorem synAck_offered_rowFacts {B E : Type}
         rtt := rfl
         rtt_bounded := hrtt2
         retrans := rfl
-        retransmit := waited.retransmit
-        persist := waited.persist.frame rfl rfl rfl rfl rfl rfl rfl
-        time_wait := waited.time_wait
-        ack_timer := waited.ack
+        retransmit := rfl
+        persist := rfl
+        time_wait := rfl
+        ack_timer := rfl
         cold_deferred := hmd.trans (hm2d.trans hm1d)
         cold_limited := hml.trans (hm2l.trans hm1l)
         cold_iw := hmiw
@@ -950,11 +933,9 @@ theorem synAck_offered_rowFacts {B E : Type}
         last_send := rfl
         idle := hi.symm
         last_keep_alive := rfl
-        wake := by
-          have woken := waited_wake waited (by rfl) (by exact hw1)
-          exact woken
+        wake := hw1
         idle_off := fun h => by rw [hi] at h; cases h
-        idle_on := fun _ => ⟨rfl, rfl, rfl, rfl, (congrArg UScalar.val waited.idle).trans hidle1, hka, hut⟩
+        idle_on := fun _ => ⟨rfl, rfl, rfl, rfl, hidle1, hka, hut⟩
         sample_run := ⟨_, kact, hsamp, hdataC, by rfl, by rfl,
           by unfold stampedBy; simp only [synAckAgreed_stamps, agreeTs_stamps],
           agreeTs_karn_seq _ _ _, agreeTs_karn_sent_at _ _ _, agreeTs_karn_active _ _ _, rfl⟩ },

@@ -304,8 +304,4 @@ theorem admitted_warm_recorded_routed_application_of_retained_new
 
 end RetainedUdpBundleSequence
 
-#print axioms retainedUdpPackFromNew_of_storage
-#print axioms admitted_cold_recorded_routed_application_of_retained_new
-#print axioms admitted_warm_recorded_routed_application_of_retained_new
-
 end StackGlue.Poll

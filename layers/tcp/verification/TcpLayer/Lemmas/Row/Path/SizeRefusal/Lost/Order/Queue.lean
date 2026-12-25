@@ -34,7 +34,7 @@ theorem HostQueueInv.of_log (q : HostQueueInv mem laws s l)
   deferred_rows_sync := q.deferred_rows_sync
   deferred_row_logged := fun i row slot live bit =>
     deferred _ _ (q.deferred_row_logged i row slot live bit)
-  deferred_tw_live := q.deferred_tw_live
+  deferred_timers := q.deferred_timers
   deferred_owed_imp := q.deferred_owed_imp
   deferred_mask_bits := q.deferred_mask_bits
   deferred_at_far := q.deferred_at_far

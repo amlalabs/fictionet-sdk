@@ -16,12 +16,12 @@ namespace TcpLayerTopTimersRowUnsentCond
 /-- IP refused a segment of the connection `nm` in the calls `es`, and it is not chosen again: the log has it
 as sent and lost. -/
 def RefusedIn (nm : Nat) (es : List (CallsEv Msg)) : Prop :=
-  (∃ pair tx more why, .unsentSeg nm pair tx more why ∈ es) ∨
+  (∃ pair tx more why, .unsentSeg nm pair tx more why true ∈ es) ∨
     ∃ pair t limit tx more, .pathLimited nm pair t limit tx more true ∈ es
 
 variable {nm : Nat} {pair : Lookup.Pair AddressesRoutes.Address} {tx : Tx} {more : SendMore}
 
-theorem RefusedIn.unsentSeg {why : IpRefusal} : RefusedIn nm [.unsentSeg nm pair tx more why] :=
+theorem RefusedIn.unsentSeg {why : IpRefusal} : RefusedIn nm [.unsentSeg nm pair tx more why true] :=
   .inl ⟨pair, tx, more, why, List.mem_singleton_self _⟩
 
 theorem RefusedIn.lost {t limit : Nat} {current : Option CongestionVars} :

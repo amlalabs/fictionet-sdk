@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.SynSentTimerStep
 import TcpLayer.Lemmas.Handshake.SynSent.FirstValues
 import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
@@ -259,7 +260,7 @@ theorem arrive_synSent_crossing_taken_plus
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.take_general_synSent_crossing mem laws base net bytes sy
       ce effective decode segment notIgnored nativeFind slot state sent clockAtMax oldClock
-      quietAtClock far unaLimit noAck noRst synSet room positive shiftBound
+      quietAtClock far unaLimit una noAck noRst synSet room positive shiftBound
   obtain ⟨after', arrival', stateAfter, genAfter, endsAfter, _, nowAfter, _, _, _, reportsAfter, -⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -447,7 +448,7 @@ theorem arrive_synSent_crossing_taken_plus
         fun on => TcpLayerTopHandshakeSynSentFirstValues.stamped_of_agree hagree stampsEq tsHead (stampsAfter ▸ on)) (x := x) (m := m)
       baseRel reads rows notBefore due slot state list matched
       clock.symm reading readsAfter clockAtMax rfl rfl rfl rfl rfl rfl rfl rfl rfl count other
-      atRow genAfter endsAfter stateAfter (by rw [nowAfter]) deferredAfter
+      atRow genAfter endsAfter stateAfter (by rw [nowAfter]) (TcpEffect.arrive_syn_sent_timer arrival una bound.una_le_next bound.next_le_max).at_now deferredAfter
       reportsAfter adviceAfter rowClauses hrecStep
       (TcpLayerTopHandshakeSynSentCrossingRetry.crossing_retry noAck noRst synSet room positive
         shiftBound state arrival (rows.slot_wf at_ row slot).flight una maxBound matched

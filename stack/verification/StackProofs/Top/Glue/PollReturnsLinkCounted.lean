@@ -63,6 +63,6 @@ theorem PublicReached.link_counted {p : PublicProfile} {s : p.State} {m : Public
 
 /-- The calls of an egress loop raise no count of notices. -/
 theorem link_counts (n : Nat) : LinkSends fun now link => NoticesLeft now n link :=
-  ⟨.advance, .pull, .prepare, .emit, .want, .want_retry, .header, .wrap, .send_to, .wrap_resolved⟩
+  ⟨⟨.want, .send_to, .wrap_resolved⟩, .advance, .pull, .prepare, .emit, .want_retry, .header, .wrap⟩
 
 end StackGlue.Poll

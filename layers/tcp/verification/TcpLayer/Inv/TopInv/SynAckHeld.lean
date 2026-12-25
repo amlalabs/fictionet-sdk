@@ -51,17 +51,33 @@ theorem R2Blocked.mono {B E : Type} {row : conn.Conn B E} {now later : U64}
   obtain ⟨unanswered, started, finite, elapsed, count⟩ := blocked
   exact ⟨unanswered, started, finite, elapsed.trans (Nat.sub_le_sub_right le _), count⟩
 
-/-- `R2Blocked` reads the send sequence state, the probe answer, the retransmission limits
-and the R2 setting. -/
+/-- `R2Blocked` reads SND.UNA, ISS, the window, the probe answer, the clocks of the stall, the count of timeouts and the
+two limits. -/
+theorem R2Blocked.frame_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
+    (blocked : R2Blocked row now)
+    (una : row'.incarnation.send.una = row.incarnation.send.una)
+    (iss : row'.incarnation.send.iss = row.incarnation.send.iss)
+    (window : row'.incarnation.send.window = row.incarnation.send.window)
+    (answered : row'.incarnation.probe_answered = row.incarnation.probe_answered)
+    (probe : row'.incarnation.retrans.probe_since = row.incarnation.retrans.probe_since)
+    (since : row'.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since)
+    (r2Syn : row'.incarnation.retrans.r2_syn_ms = row.incarnation.retrans.r2_syn_ms)
+    (count : row'.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions)
+    (r2 : row'.settings.r2_ms = row.settings.r2_ms) : R2Blocked row' now := by
+  unfold R2Blocked at blocked ⊢
+  rw [una, iss, window, answered, probe, since, r2Syn, count, r2]
+  exact blocked
+
+/-- A step that keeps the whole retransmission state. -/
 theorem R2Blocked.frame {B E : Type} {row row' : conn.Conn B E} {now : U64}
     (blocked : R2Blocked row now)
     (send : row'.incarnation.send = row.incarnation.send)
     (answered : row'.incarnation.probe_answered = row.incarnation.probe_answered)
     (retrans : row'.incarnation.retrans = row.incarnation.retrans)
-    (r2 : row'.settings.r2_ms = row.settings.r2_ms) : R2Blocked row' now := by
-  unfold R2Blocked at blocked ⊢
-  rw [send, answered, retrans, r2]
-  exact blocked
+    (r2 : row'.settings.r2_ms = row.settings.r2_ms) : R2Blocked row' now :=
+  blocked.frame_fields (congrArg (·.una) send) (congrArg (·.iss) send) (congrArg (·.window) send) answered
+    (congrArg (·.probe_since) retrans) (congrArg (·.retry_since) retrans)
+    (congrArg (·.r2_syn_ms) retrans) (congrArg (·.retransmissions) retrans) r2
 
 end TcpLayerTopStreamResendGate
 

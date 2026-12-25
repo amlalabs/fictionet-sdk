@@ -304,14 +304,14 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := hcnt_b.trans hcnt0
   obtain ⟨o2, back2, ho2, hmut2⟩ := laws.rows.1 s2.rows at_
   rw [hat2] at ho2; obtain rfl := ok_inj ho2
-  -- The row takes the segment with `arrive_open_with`.
+  -- The row takes the segment with `arrive_open_with`, and what waits then starts to.
   have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s2.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) eff =
-    arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    TcpEffect.thenWaits (arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row1 decoded sg bytes ce (TcpEffect.rowSynOffer row sg) := by
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row1 decoded sg bytes ce (TcpEffect.rowSynOffer row sg)) := by
     rw [TcpLayerTopHandshakeSynRecvTake.arrive_row_with_synReceived_quiet_spec _ _ _ _ row1 s2.key
       decoded sg bytes net _ _ ce (TcpEffect.rowSynOffer row sg) eff hsr hwake',
       TcpLayerTopHandshakeSynRecvTake.now_step_idem row1 eff (Nat.le_refl _)]

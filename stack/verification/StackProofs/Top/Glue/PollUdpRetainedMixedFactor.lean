@@ -96,8 +96,8 @@ private theorem untilRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time.In
     (udpRows : RowsLawful (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {s out : State} {before changed resume : Bool}
-    (hRun : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before out changed resume)
+    {s out : State} {before changed : Bool} {ended : EgressEnd}
+    (hRun : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before out changed ended)
     (hRead : ∃ n, (udpRowsOf udp).count s.sockets.udp.udp.rows = ok n) :
     UdpSocketsPollFrame udp s.sockets.udp out.sockets.udp := by
   induction hRun with
@@ -113,8 +113,9 @@ private theorem untilBlockedRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : 
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {s out : State} {before changed resume : Bool}
     (hRead : ∃ n, (udpRowsOf udp).count s.sockets.udp.udp.rows = ok n)
-    (hRun : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) :
+    (hRun : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) :
     UdpSocketsPollFrame udp s.sockets.udp out.sockets.udp := by
+  refine hRun.keeps (fun hRun => ?_) fun _ kept => kept
   cases hRun with
   | full _ => exact .refl _
   | ready _ turns =>
@@ -437,10 +438,5 @@ theorem poll_preserves_tableInv_nonbootstrap
   rw [hUdpOut]; exact hTableMid
 
 end EgressAndPollFactorization
-
-#print axioms egressLoopRun_pollFrame
-#print axioms poll_maintenance_now_pollFrame
-#print axioms pollBeforeEgress_factor_both_slow_sync_locations
-#print axioms poll_preserves_tableInv_nonbootstrap
 
 end StackGlue.Poll

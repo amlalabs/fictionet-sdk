@@ -184,11 +184,12 @@ theorem want_waits (eth : EthernetAt a) (ready : LinkReady a) (table : LinkCoher
   obtain ⟨ask, looked⟩ := want_looks_up eth same to_ later ran
   rw [known] at ask looked
   have after := eth.want same to_ ran
-  refine ⟨?_, or_iff_not_imp_left.mpr fun lost => ?_⟩
-  · rw [after.addresses]
+  have addressed : 0 < b.addresses_len.val := by
+    rw [after.addresses]
     exact Nat.pos_of_ne_zero fun none => ask.addressed (UScalar.eq_of_val_eq none)
+  refine ⟨addressed, or_iff_not_imp_left.mpr fun lost => ?_⟩
   · have lost : ¬ (0 < b.owed_up_len.val ∨ RowOpen b address) := fun owed =>
-      lost ⟨want_preserves linkReadyKeeper.sending ready ran, want_preserves neighbourReadyKeeper.sending table ran, owed⟩
+      lost ⟨want_preserves linkReadyKeeper.sending ready ran, want_preserves neighbourReadyKeeper.sending table ran, addressed, owed⟩
     have none_ : b.owed_up_len.val = 0 := by omega
     obtain ⟨early, due⟩ := idle.timers (resolve4_notices looked ▸ none_)
     have waits := resolve4_waits ready table eth.rows_due early (by omega) looked after ask none_
@@ -204,7 +205,7 @@ theorem retry_waits (eth : EthernetAt a) (ready : LinkReady a) (table : LinkCohe
     {headed : ArrayLink} (later : linkLayer.header a request = ok (.Later, headed)) {retry : fictionet_core.layer.Retry}
     (ran : linkLayer.want_retry a now request = ok (some retry, b)) (free : b.deferred ≠ .At b.now) :
     (∀ w, retry = .At w → ∀ t : U64, t.val < w.val → WaitsUntil b (core.num.U32.from_be_bytes hop) t) ∧
-      (retry = .OnLowerProgress → LookupOwed b (core.num.U32.from_be_bytes hop) ∧ 0 < b.addresses_len.val) := by
+      (retry = .OnLowerProgress → LookupOwed b (core.num.U32.from_be_bytes hop)) := by
   have want := want_of_want_retry Mem ran
   obtain ⟨addressed, waits⟩ := want_waits eth ready table idle low same to_ later want
   have wakes := wake_plain Mem b (Bool.eq_false_iff.mpr (mt deferredAt_true.mp free))
@@ -218,13 +219,13 @@ theorem retry_waits (eth : EthernetAt a) (ready : LinkReady a) (table : LinkCohe
     rfl
   rcases waits with held | ⟨waits, ⟨frames, timers⟩, none_⟩
   · exact ⟨fun w is t soon => ⟨table_, cleared_, fun _ =>
-      held.waits (eth.want same to_ want).rows_due addressed free wakes (timed w is ▸ soon)⟩, fun _ => ⟨held, addressed⟩⟩
+      held.waits (eth.want same to_ want).rows_due free wakes (timed w is ▸ soon)⟩, fun _ => held⟩
   · refine ⟨fun w is t soon => ⟨table_, cleared_, fun _ => waits.until_timer t (link_quiet free wakes (timed w is ▸ soon)).2.2.1⟩,
       fun is => ?_⟩
     obtain ⟨early, due⟩ := timers none_
     have wake := plainWake_val frames none_
     rcases waits.timer with row | ⟨-, ends⟩
-    · exact ⟨⟨want_preserves linkReadyKeeper.sending ready want, table_, .inr row⟩, addressed⟩
+    · exact ⟨want_preserves linkReadyKeeper.sending ready want, table_, addressed, .inr row⟩
     · unfold retryAt at is
       split at is
       · cases is

@@ -1,3 +1,4 @@
+import TcpLayer.Top.Calls.HeldTextWaits
 import StackProofs.Top.Glue.PollEntryIpNativeCapArrive
 import StackProofs.Top.Glue.PollEntryLinkNoticeReachability
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedCore
@@ -130,6 +131,7 @@ theorem admitted_joined_seed_of_new_with_ip_evidence
     p₂ := fun t pr rq hd _ h => IpLayerPads.pads_nothing (ipMem R MB) t pr rq hd trivial h
     p₃ := fun t pr rq hd _ h => TcpLayerTop.pads_nothing Tcp t pr rq hd trivial h
     p₄ := UdpLayerTop.pads_nothing Udp _
+    textWaits := TcpTop.held_text_waits_keeps_rel
     hb := iface_bounds_le_usize_max s.cx.device_ip_mtu mtuMax
     joini := boundary.joini
     join := boundary.join
@@ -619,7 +621,7 @@ def AdmittedPollStepReceipts.of_empty_routes_cap_staged
       have hBase : EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle
           (openPollAddressedConfigApi tcp udp deviceMtu false) initial
           (AdmittedStableEgressPoint bundle input.state.ifaceState.stack.last_now) := by
-        apply admitted_stable_egress_history_of_turn udpRows sizeBound (exactTx input.now)
+        apply admitted_stable_egress_history_of_turn tcpRows udpRows sizeBound (exactTx input.now)
         intro _ _ _ _ _ _ _ _ cursor _ active returned
         refine admitted_egress_turn_of_active_step tcpRows udpRows ?_ cursor active returned
         intro turn _ _ went cursor nonIdle step

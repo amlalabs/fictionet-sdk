@@ -63,7 +63,7 @@ import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
 `synRecv_matched_plus`: the matched `SYN-RECEIVED` transport arrival over the carried
 relation (`ArriveOblPlus`), composed from one lemma per route of
 `TcpLayerTopAssemblyDischarges.connected_synRecv_crossing_plus_joined`, plus the records
-of the processed row (`SynRecvGoRowRecords`, `TcpLayerTopRowsInvPlusArriveSynRecvGoRows`).
+of the processed row (`GoRowRecords`, `TcpLayerTopRowsInvPlusArriveSynRecvGoRows`).
 
 Route split (as in `connected_synRecv_crossing_plus_joined`):
 * SYN,ACK unsent (`SND.MAX <= ISS`), wake due: `paced`, `held_future`, `r2`,
@@ -85,6 +85,7 @@ open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvClassifyEnv
 open TcpLayerTopDataGeneralRx TcpLayerTopHandshakeSynRecvClassifyRfc
 open TcpLayerTopDataGeneralGo
 open TcpLayerTopRowsInvPlus
+open TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet (GoRowRecords)
 open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
@@ -94,101 +95,6 @@ variable {deviceMtu : Aeneas.Std.U32}
 namespace TcpLayerTopRowsInvPlusArriveSynRecvJoin
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
-
-/-- **The records of the processed SYN-RECEIVED row.** The premises of
-`TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep`; given the `ProcOut` its producer
-returns, the processed row meets `RowRecords` against the record's new last incarnation
-(as `TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords` for an open row). -/
-def SynRecvGoRowRecords (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
-    {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
-    {sg : arrive.Seg} {ends : conn.Ends}
-    {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-    {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool},
-    SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
-      eff s0 s2 back2 sg ends →
-    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
-    NotBeforeInv deviceMtu mem laws s cs l →
-    DueInv deviceMtu mem laws s cs l →
-    SlotSome mem s at_ row →
-    row.state = .SynReceived →
-    cs (slotRecordId at_ row) = init ++ [inc] →
-    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-    segIn.ip.localAddress = tcpToAddr dstA →
-    segIn.facts.returnRoute = none →
-    segIn.facts.ce = ce →
-    tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
-      .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn) →
-    (∀ sp dp : UInt16,
-      HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net))) →
-    (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
-    ∀ wr : Bool,
-    (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) →
-    ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-    SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs →
-    (∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false) →
-    arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce
-      (TcpEffect.rowSynOffer row sg) = ok (reply, c') →
-    -- The run as the classifier read it: `arrive_open_general_with` with the decoded SACK
-    -- blocks and the CE bit it honors (`arrive_open_with_synReceived_spec`).
-    (ce' = true → ce = true) →
-    (row.incarnation.agreed.ecn = .On → ce' = ce) →
-    arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
-        ok (reply, c') →
-    -- `Outcome.process` on the row after its clock step.
-    (rxVerd { row with now := eff } seg ≠ .rejectSendAck ∧
-      rxVerd { row with now := eff } seg ≠ .dropMissingTs) →
-    (seg.header.flags.rst = false ∧ seg.header.flags.ack = true) →
-    (∀ ceHon q samp,
-      ActionOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
-        (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-          .process ceHon q samp)) →
-    (∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn Bf Rn),
-      seq.lift_seq row.send.una sg.ack = ok ack ∧
-      row.send.una.val < ack.val ∧ ack.val ≤ row.send.max.val ∧
-      row.send.una.val - row.send.max_window.val ≤ ack.val ∧
-      w.val = (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then sg.window.val
-        else sg.window.val * 2 ^ row.agreed.send_shift.val) ∧
-      mw.val = max row.send.max_window.val w.val ∧
-      seq.lift_seq row.recv.next sg.seq = ok wl1 ∧
-      (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      ColdMaskSound (TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow { row with now := eff } w mw wl1 ack cm) ∧
-      arrive.Conn.accept_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst
-        (TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow { row with now := eff } w mw wl1 ack cm)
-        sg sack sack_len ack = ok (step, c2) ∧
-      step = .Go) →
-    reply = .None →
-    -- the segment as the row reads it
-    TcpLayerTopDataGeneralRxBridge.SegRel sg seg →
-    ∀ (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) (rest : List (CallsEv Msg))
-      (inc' : Inc Msg) (urg : Option Nat),
-    ProcOut mem laws config key cookieKey deviceMtu
-      ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
-        reports_owed := c'.reports.pending || s2.reports_owed })
-      cs l ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) at_ row c' init inc
-      (TcpLayerOldSyn.processedRx { row with now := eff } eff.val segIn.bytes
-        (arrOf srcA dstA segIn seg).arrival ceHon q samp) segIn.ip rest inc' urg →
-    RowRecords deviceMtu (runsLaw laws) c' inc'
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -225,7 +131,7 @@ abbrev PrepareTotalPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLa
 /-! ## The processed row's records -/
 
 /-- Route 1: the records of the processed SYN-RECEIVED row (`TcpLayerTopRowsInvPlusArriveSynRecvGoRows`). -/
-theorem synRecvGoRowRecords : (SynRecvGoRowRecords cookieKey deviceMtu) :=
+theorem synRecvGoRowRecords : (GoRowRecords cookieKey deviceMtu) :=
   TcpLayerTopRowsInvPlusArriveSynRecvGoRows.goRowRecords_of
     TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery.goRowRecovery
     TcpLayerTopRowsInvPlusArriveSynRecvGoReads.goRowReads
@@ -333,7 +239,7 @@ theorem synRecv_unsent_r2_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           (row.retrans.first_handoff = .Deferred ∧
             ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
         (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) :=
+          row.retrans.retry_since.val + conn.r2SynMs.val ≤ max (callTime now) s.clock.val)) :=
   TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2.synRecv_unsent_r2_plus H prepareTotal unheld heldExpiry
 
 /-- Route 5 (unsent, deferred waiting): a retry below the limit
@@ -352,7 +258,7 @@ theorem synRecv_unsent_deferred_waiting_carried {s : Tcp M Bf Rn Rw Ow}
           (row.retrans.first_handoff = .Deferred ∧
             ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
         ¬ (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) := by
+          row.retrans.retry_since.val + conn.r2SynMs.val ≤ max (callTime now) s.clock.val)) := by
   have prepare : 0 < s.owed_len.val → OwesReply mem s now := fun positive =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel positive
       (prepareTotal now H)
@@ -441,8 +347,8 @@ theorem synRecv_due_r2_abort_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
 
 /-- The classifier's outcome on a sent row the run did not mark, over the carried relation:
 the arms of `TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.synRecv_of_outcome_plus`, the processed
-ACK through `SynRecvGoRowRecords`. -/
-theorem outcomeTakenPlus (goRecords : (SynRecvGoRowRecords cookieKey deviceMtu)) :
+ACK through `GoRowRecords`. -/
+theorem outcomeTakenPlus (goRecords : (GoRowRecords cookieKey deviceMtu)) :
     (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus cookieKey deviceMtu) := by
   unfold TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
@@ -469,7 +375,7 @@ arrival is dispatched as on a row not due (`synRecv_due_backoff_route`). -/
 theorem synRecv_due_backoff_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu)
-    (goRecords : (SynRecvGoRowRecords cookieKey deviceMtu)) :
+    (goRecords : (GoRowRecords cookieKey deviceMtu)) :
     SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
       (fun row => SentDue s now row ∧ ¬ IdleCloseDue row (effNow s now) ∧
         RetransmitDue row (effNow s now) ∧
@@ -486,7 +392,7 @@ is processed. -/
 theorem synRecv_due_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (_prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu)
-    (_goRecords : (SynRecvGoRowRecords cookieKey deviceMtu)) :
+    (_goRecords : (GoRowRecords cookieKey deviceMtu)) :
     SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
       (fun row => SentDue s now row ∧ ¬ IdleCloseDue row (effNow s now) ∧
         ¬ RetransmitDue row (effNow s now)) := by
@@ -506,11 +412,11 @@ theorem synRecv_due_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
 /-! ## SYN,ACK sent, wake not due (`synRecv_dispatch_crossing`) -/
 
 /-- Route 14 (sent, quiet): no crossing SYN,ACK awaited; the classifier's outcome
-(`synRecv_of_outcome`), the processed ACK through `SynRecvGoRowRecords`. -/
+(`synRecv_of_outcome`), the processed ACK through `GoRowRecords`. -/
 theorem synRecv_sent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu)
-    (goRecords : (SynRecvGoRowRecords cookieKey deviceMtu)) :
+    (goRecords : (GoRowRecords cookieKey deviceMtu)) :
     SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.send.iss.val < row.send.max.val ∧
         ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
@@ -524,7 +430,7 @@ theorem synRecv_sent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
 theorem synRecv_sent_crossing_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu)
-    (goRecords : (SynRecvGoRowRecords cookieKey deviceMtu)) :
+    (goRecords : (GoRowRecords cookieKey deviceMtu)) :
     SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.send.iss.val < row.send.max.val ∧
         ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
@@ -551,7 +457,7 @@ theorem synRecv_matched_plus
     SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now (fun _ => True) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state _ v6ev
-  have goRecords : (SynRecvGoRowRecords cookieKey deviceMtu) := (synRecvGoRowRecords (cookieKey := cookieKey) (deviceMtu := deviceMtu))
+  have goRecords : (GoRowRecords cookieKey deviceMtu) := (synRecvGoRowRecords (cookieKey := cookieKey) (deviceMtu := deviceMtu))
   by_cases sent : row.send.iss.val < row.send.max.val
   case neg =>
     have unsent : row.send.max.val ≤ row.send.iss.val := Nat.le_of_not_gt sent
@@ -577,7 +483,7 @@ theorem synRecv_matched_plus
           sy slot row addresses network datagram decode unicast syns ignore find selected state
           ⟨unsent, wake, retry, hold, future⟩ v6ev
     by_cases retryLimit : 3 ≤ row.retrans.retransmissions.val ∧
-        row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val
+        row.retrans.retry_since.val + conn.r2SynMs.val ≤ max (callTime now) s.clock.val
     · exact synRecv_unsent_r2_carried H prepareTotal unheld heldExpiry proto dg src dst net bytes
         decoded sy slot row addresses network datagram decode unicast syns ignore find selected
         state ⟨unsent, wake, retry, held, retryLimit⟩ v6ev

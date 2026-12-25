@@ -1,11 +1,11 @@
-import StackProofs.Top.Glue.PollHeadline
+import StackProofs.Top.Glue.PollOpenHeadline
 import StackProofs.Top.Glue.PollLiveEgress
 import TcpLayer.Effect.Tcp.Settle
 import TcpLayer.Effect.Tcp.FlushRowReset
 import TcpLayer.Effect.Tcp.OweWithTs
 
 /-! Closing-sweep `RelatedByRows` discharge and egress-to-closing bridge for
-`public_poll_history_joined_open_api` (`PollHeadline.lean:48`), plus `too_big`
+`public_poll_history_joined_open_api`, plus `too_big`
 preservation across `finish_egress_poll` for multi-poll step invariants. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -32,7 +32,7 @@ local notation "ipMem" => StackEffect.Tx.ipMem R MB
 /-! ## Section 1: `RelatedByRows` extraction across egress primitives -/
 
 /-- Any `LiveEgressPoint` directly discharges the `closingRelated` premise of
-`public_poll_history_joined_open_api` (`PollHeadline.lean:130`). -/
+`public_poll_history_joined_open_api`. -/
 theorem liveEgressPoint_closingRelated
     (live : Input → State → Prop) (input : Input) (point : Point)
     (h : LiveEgressPoint tcp (live input) point) :
@@ -284,23 +284,26 @@ theorem finish_egress_poll_keeps_too_big
 
 /-! ## Section 3: Egress-to-closing bridge & zero-`closingRelated` headline wrappers -/
 
-/-- Compose `egress_loop_history` with `finish_egress_poll_reaches_with_idle_lower`
+/-- Compose `egress_loop_history` with `finish_egress_poll_reaches_with_lifted_calls`
 for any `LiveEgressPoint` egress invariant, discharging `closingRelated`
 internally and returning both `RelatedByRows` and `ClosingSweepBookkeeping`. -/
 theorem egress_loop_closing_related_and_sweep
-    {QU AU : Type} {udpApi : Api (fictionet_layer_udp.Udp UM U P Rows Addr) QU AU}
+    {QU AU Q A : Type} {udpApi : Api (fictionet_layer_udp.Udp UM U P Rows Addr) QU AU} {api : Api Layers Q A}
     {deviceMtu : U32} {initial joined' : Layers}
     {live : iface.InterfaceOf R MB → Sockets → Control → Layers → Prop}
     {egressLive : State → Prop}
     {controlStart control' : Control} {input : Input} {mid out : State}
     {changed swept : Bool}
     (rowsLaw : RowsLawful rowOps)
+    (embedClosing : ∀ {before after},
+      PollReach tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) before after →
+      PollReach tcp udp api before after)
     (entry : EgressEntryInv tcp udp live controlStart input control' joined')
-    (prior : PollReach tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial joined')
+    (prior : PollReach tcp udp api initial joined')
     (egressLiveStart : egressLive input.state)
     (egressSpec : ∀ udpEmpty tcpIdle, EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle
-      (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial (LiveEgressPoint tcp egressLive))
-    (pull : PullEnters tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial input.state.ifaceState.cx
+      api initial (LiveEgressPoint tcp egressLive))
+    (pull : PullEnters tcp udp api initial input.state.ifaceState.cx
       (LiveEgressPoint tcp egressLive) (LiveEgressPoint tcp egressLive))
     (run : EgressLoopRun driver input.now tcp udp input.isIp input.udpEmpty
       input.state mid input.received changed)
@@ -308,7 +311,7 @@ theorem egress_loop_closing_related_and_sweep
     (ifaceEq : mid.ifaceState = out.ifaceState) :
     ∃ tx controlOut final,
       TxDeviceTrace driver input.now input.state.dev tx mid.dev ∧
-      PollReach tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial final ∧
+      PollReach tcp udp api initial final ∧
       RelatedByRows rowOps out.ifaceState out.sockets controlOut final ∧
       ClosingSweepBookkeeping tcp mid.sockets swept out.sockets ∧
       egressLive mid := by
@@ -322,7 +325,7 @@ theorem egress_loop_closing_related_and_sweep
     simpa only [hMidConc] using sweep
   have hIface' : midPt.concrete.ifaceState = out.ifaceState := by rw [hMidConc, ifaceEq]
   obtain ⟨final, hFinalReach, _, hFinalRel, hBook⟩ :=
-    finish_egress_poll_reaches_with_idle_lower rowsLaw hMidReach hMidLive.1 hSweep' hIface'
+    finish_egress_poll_reaches_with_lifted_calls rowsLaw embedClosing hMidReach hMidLive.1 hSweep' hIface'
   have hBook' : ClosingSweepBookkeeping tcp mid.sockets swept out.sockets := by
     simpa only [hMidConc] using hBook
   have hLiveMid : egressLive mid := by
@@ -334,24 +337,27 @@ ordered RX/TX device traces, `RelatedByRows`, the pre-sweep state `mid`,
 `egressLive input mid`, `ClosingSweepBookkeeping`, and `too_big` / `udp`
 preservation across the closing sweep. -/
 theorem public_poll_reach_live_egress_with_bookkeeping
-    {QU AU : Type} {udpApi : Api (fictionet_layer_udp.Udp UM U P Rows Addr) QU AU}
+    {QU AU Q A : Type} {udpApi : Api (fictionet_layer_udp.Udp UM U P Rows Addr) QU AU} {api : Api Layers Q A}
     {deviceMtu : U32} {initial joined : Layers} {start out : State} {control : Control}
     {timestamp : time.Instant} {answer : iface.PollResult}
     (rowsLaw : RowsLawful rowOps)
+    (embedClosing : ∀ {before after},
+      PollReach tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) before after →
+      PollReach tcp udp api before after)
     (live : iface.InterfaceOf R MB → Sockets → Control → Layers → Prop)
-    (entry : PrefixConfigBridge tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial live)
+    (entry : PrefixConfigBridge tcp udp api initial live)
     (egressLive : Input → State → Prop)
     (enteredLive : ∀ {input : Input} {control' : Control} {joined' : Layers},
       EgressEntryInv tcp udp live control input control' joined' →
       egressLive input input.state)
     (egress : ∀ input udpEmpty tcpIdle, pollBeforeEgress driver tcp udp start timestamp = ok input →
       EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle
-        (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial (LiveEgressPoint tcp (egressLive input)))
+        api initial (LiveEgressPoint tcp (egressLive input)))
     (pull : ∀ input, pollBeforeEgress driver tcp udp start timestamp = ok input →
-      PullEnters tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial input.state.ifaceState.cx
+      PullEnters tcp udp api initial input.state.ifaceState.cx
         (LiveEgressPoint tcp (egressLive input)) (LiveEgressPoint tcp (egressLive input)))
     (related : Related start.ifaceState start.sockets control joined)
-    (prior : PollReach tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial joined)
+    (prior : PollReach tcp udp api initial joined)
     (lastNowLeMax : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (clockMicros : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (linkDue : start.ifaceState.stack.link_due.val =
@@ -365,7 +371,7 @@ theorem public_poll_reach_live_egress_with_bookkeeping
       RxDeviceTrace driver input.now start.dev rx input.state.dev ∧
       input.received = !rx.isEmpty ∧
       TxDeviceTrace driver input.now input.state.dev tx out.dev ∧
-      PollReach tcp udp (pollTcpCallsWithIdle tcp udp deviceMtu udpApi) initial final ∧
+      PollReach tcp udp api initial final ∧
       RelatedByRows rowOps out.ifaceState out.sockets controlOut final ∧
       egressLive input mid ∧
       mid.ifaceState = out.ifaceState ∧
@@ -379,7 +385,7 @@ theorem public_poll_reach_live_egress_with_bookkeeping
     poll_before_egress_prefix driver tcp udp live entry prior related lastNowLeMax
       clockMicros linkDue quiet startLive prepared
   obtain ⟨tx, controlOut, final, hTxMid, hFinalReach, hFinalRel, hBook, hMidLive⟩ :=
-    egress_loop_closing_related_and_sweep rowsLaw hEntryInv hEntryReach (enteredLive hEntryInv)
+    egress_loop_closing_related_and_sweep rowsLaw embedClosing hEntryInv hEntryReach (enteredLive hEntryInv)
       (fun _ _ => egress input _ _ prepared) (pull input prepared)
       egressRun sweep ifaceEq
   have hTx : TxDeviceTrace driver input.now input.state.dev tx out.dev := by
@@ -388,7 +394,7 @@ theorem public_poll_reach_live_egress_with_bookkeeping
   exact ⟨input, mid, swept, rx, tx, controlOut, final, prepared, hRx, hFlag, hTx,
     hFinalReach, hFinalRel, hMidLive, ifaceEq, devEq, hBook, hTooBig, hUdpEq⟩
 
-/-- Wrapper around `public_poll_history_joined_open_api` (`PollHeadline.lean:48`)
+/-- Wrapper around `public_poll_history_joined_open_api`
 over `LiveEgressPoint tcp (egressLive input)` that completely discharges the
 `closingRelated` premise with zero narrowing. -/
 theorem public_poll_history_joined_live_egress
@@ -457,19 +463,19 @@ theorem public_poll_history_joined_live_egress
     (startUdp : fictionet_layer_udp.Udp.new Udp udpCfg udpHost udpArenas =
       ok (some initial.upper.second))
     (live : iface.InterfaceOf R MB → Sockets → Control → Layers → Prop)
-    (entry : PrefixConfigBridge tcp udp (openPollApi tcp udp deviceMtu) initial live)
+    (entry : PrefixConfigBridge tcp udp (openPollTransportIdleApi tcp udp deviceMtu) initial live)
     (egressLive : Input → State → Prop)
     (enteredLive : ∀ {input : Input} {control' : Control} {joined' : Layers},
       EgressEntryInv tcp udp live control input control' joined' →
       egressLive input input.state)
     (egress : ∀ input udpEmpty tcpIdle, pollBeforeEgress driver tcp udp start timestamp = ok input →
       EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle
-        (openPollApi tcp udp deviceMtu) initial (LiveEgressPoint tcp (egressLive input)))
+        (openPollTransportIdleApi tcp udp deviceMtu) initial (LiveEgressPoint tcp (egressLive input)))
     (pull : ∀ input, pollBeforeEgress driver tcp udp start timestamp = ok input →
-      PullEnters tcp udp (openPollApi tcp udp deviceMtu) initial input.state.ifaceState.cx
+      PullEnters tcp udp (openPollTransportIdleApi tcp udp deviceMtu) initial input.state.ifaceState.cx
         (LiveEgressPoint tcp (egressLive input)) (LiveEgressPoint tcp (egressLive input)))
     (related : Related start.ifaceState start.sockets control joined)
-    (prior : PollReach tcp udp (openPollApi tcp udp deviceMtu) initial joined)
+    (prior : PollReach tcp udp (openPollTransportIdleApi tcp udp deviceMtu) initial joined)
     (lastNowLeMax : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (clockMicros : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (linkDue : start.ifaceState.stack.link_due.val =
@@ -511,7 +517,7 @@ theorem public_poll_history_joined_live_egress
       RxDeviceTrace driver input.now start.dev rx input.state.dev ∧
       input.received = !rx.isEmpty ∧
       TxDeviceTrace driver input.now input.state.dev tx out.dev ∧
-      PollReach tcp udp (openPollApi tcp udp deviceMtu) initial final ∧
+      PollReach tcp udp (openPollTransportIdleApi tcp udp deviceMtu) initial final ∧
       RelatedByRows rowOps out.ifaceState out.sockets controlOut final ∧
       ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
         Machines.Calls.Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧

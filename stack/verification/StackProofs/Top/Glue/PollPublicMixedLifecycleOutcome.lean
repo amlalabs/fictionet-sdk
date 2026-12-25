@@ -1,16 +1,12 @@
 import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrame
+import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedCore
 
-/-! # Four-layer outcome of mixed TCP + UDP runs, and polls that sync nothing
+/-! # Four-layer outcome of mixed TCP + UDP runs
 
-1. Defines `AdmittedClosedMixedOutcome`, keeping every four-layer field of
-   `AdmittedClosedEmptySixFitOutcome` verbatim while generalizing the end
-   socket predicate from `out.sockets.udp.count = 0#usize` to an arbitrary
-   `endSocketPred : Socks → Prop` (instantiated to `UdpSocketTableInv udp
-   out.sockets.udp` in mixed TCP+UDP runs), and proves exact zero-count
-   recovery (`AdmittedClosedMixedOutcome.toEmptySixFitOutcome`).
-2. Defines `PollNoSlowSyncReceipt`, the native pre-ingress and post-ingress
-   maintenance receipt that rules out `sync_sockets_slow` in a poll. -/
+`AdmittedClosedMixedOutcome` has every four-layer field of `AdmittedClosedEmptySixFitOutcome`.
+Its predicate on the sockets at the end is any `endSocketPred : Socks → Prop`, where that one
+says `out.sockets.udp.count = 0#usize`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link fictionet_layer_ip
@@ -128,7 +124,6 @@ theorem AdmittedClosedMixedOutcome.map_linkRel
     hMtu, hForm, hRel, hUdpForm, hUdpRel, rest⟩ := h
   exact ⟨linkCfg, freshLink, linkPack, ipCfg, ctor, udpCfgLive, udpFacts, udpCount, udpPack,
     hMtu, hForm, hRel.trans (hEq linkCfg), hUdpForm, hUdpRel, rest⟩
-
 theorem AdmittedClosedMixedOutcome.map_endSocketPred
     {tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp}
     {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
@@ -245,6 +240,5 @@ def PollNoSlowSyncReceipt
       changed = false ∨ facade.needs_config_sync maintSocks.config_gen maintStack.config_gen = ok false
 
 end MixedOutcome
-
 
 end StackGlue.Poll

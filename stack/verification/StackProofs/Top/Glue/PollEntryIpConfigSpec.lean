@@ -498,10 +498,9 @@ theorem take_failed_v6_step (rel : IpConfigRel hosts ctor ip g₂ h₂) :
       inv := IpInvFrame.inv_frame atIp.inv [] [] (by ip_frame_same) (by ip_frame_same) (by ip_frame_rest)
       kept := hKeptBase atIp.kept } hEq
   | staged c e4 e6 g4 g6 baseIp baseAt hSt hb ho =>
-    obtain ⟨hR, hD, hRt, _, hN, hAcq⟩ := hSt
     exact .staged c e4 e6 g4 g6 { baseIp with failed_v6 := 0#u64 } { baseAt with
       inv := IpInvFrame.inv_frame baseAt.inv [] [] (by ip_frame_same) (by ip_frame_same) (by ip_frame_rest)
-      kept := hKeptBase baseAt.kept } ⟨hR, hD, hRt, rfl, hN, hAcq⟩
+      kept := hKeptBase baseAt.kept } ⟨hSt.reasm, rfl, hSt.now, hSt.acquiring4⟩
       ⟨hb.memLaws, hb.v4Len, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen,
         hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩ ho
 
@@ -546,7 +545,7 @@ theorem configured_restores_ipInv
     let q' : Whole.State :=
       { q with paths := { q.paths with routes := [] } }
     IpInv (StackEffect.Tx.ipMem R MB) ip'.host.config (liveAddrs4 ip') baseE6 g4 g6 ip' q' :=
-  IpInvFrame.inv_reconfigured4 hBase hStable.1 hStable.2.1 hStable.2.2.2.2.1 hStable.2.2.2.2.2 hCfg
+  IpInvFrame.inv_reconfigured4 hBase hStable.reasm hStable.now hStable.acquiring4 hCfg
     ⟨ip'.host.v4.to_slice, rfl, by simpa [Array.to_slice, Slice.length] using hV4Len,
       by simp only [Array.val_to_slice, liveAddrs4]⟩
     hV4Ok hR4 hR6 hRed hLast4 hLast6 hHasP4 hPmtu4 hPay4 hPay6 hV6 hV6l

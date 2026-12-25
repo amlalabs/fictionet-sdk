@@ -4,8 +4,9 @@ import TcpLayer.Lemmas.NoHangs.Measure
 
 `WorkLe mem s' s`: `retryBurst` fell, or it did not rise and neither did
 `tailHead` (the owed head not deferred, then the rows marked deferred that
-owe again). `prepare` keeps it (`prepare_work_le`); a deferral lowers it
-strictly from there (`deferred_work_lt`).
+owe again). `prepare` keeps it (`prepare_work_le`). `WorkLt mem s' s`: `retryBurst`
+fell, or it did not rise and `tailHead` fell. A deferral and a refusal lower it
+(`deferred_workLt`, `unsent_workLt`).
 
 `retryBurst` packs its levels with bounds, so equal values have equal
 levels (`L2_eq_of_retryBurst_eq`): a step that keeps `retryBurst` and the
@@ -30,6 +31,11 @@ def WorkLe (s' s : Tcp M Bf Rn Rw Ow) : Prop :=
   retryBurst mem s' < retryBurst mem s ∨
     (retryBurst mem s' ≤ retryBurst mem s ∧ tailHead mem s' ≤ tailHead mem s)
 
+/-- `retryBurst` fell, or it did not rise and `tailHead` fell. -/
+def WorkLt (s' s : Tcp M Bf Rn Rw Ow) : Prop :=
+  retryBurst mem s' < retryBurst mem s ∨
+    (retryBurst mem s' ≤ retryBurst mem s ∧ tailHead mem s' < tailHead mem s)
+
 theorem WorkLe.refl (s : Tcp M Bf Rn Rw Ow) : WorkLe mem s s := Or.inr ⟨le_refl _, le_refl _⟩
 
 theorem WorkLe.trans {a b c : Tcp M Bf Rn Rw Ow} (h1 : WorkLe mem a b) (h2 : WorkLe mem b c) :
@@ -48,6 +54,11 @@ theorem WorkLe.le {s' s : Tcp M Bf Rn Rw Ow} (h : WorkLe mem s' s) :
   rcases h with h | ⟨h, _⟩
   · exact h.le
   · exact h
+
+theorem WorkLt.trans_le {a b c : Tcp M Bf Rn Rw Ow} (h1 : WorkLt mem a b) (h2 : WorkLe mem b c) :
+    WorkLt mem a c := by
+  unfold WorkLt WorkLe at *
+  omega
 
 /-! ## Packed levels -/
 
@@ -140,5 +151,10 @@ theorem tail_lt_of_tailHead {s s' : Tcp M Bf Rn Rw Ow} (h : tailHead mem s' < ta
   · have : (coldOwes mem s' + 1) * B_COLD ≤ coldOwes mem s * B_COLD := Nat.mul_le_mul_right _ (by omega)
     rw [Nat.add_mul, Nat.one_mul] at this
     omega
+
+/-- `nhWork` falls when `WorkLt` holds. -/
+theorem WorkLt.nhWork_lt {now : U64} {s s' : Tcp M Bf Rn Rw Ow} (lt : WorkLt mem s' s) :
+    nhWork mem now s' < nhWork mem now s :=
+  lt.elim (nhWork_lt_of_burst mem) fun ⟨le, tail⟩ => nhWork_lt_of_tail mem le (tail_lt_of_tailHead mem tail)
 
 end TcpLayerNoHangs

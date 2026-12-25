@@ -105,9 +105,9 @@ private theorem rel_invs_of_slot_update_in_cs
       s.advice_owed at_ row →
       TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l s'.clock s'.reports_owed
         s'.advice_owed at_ row')
-    (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
-      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
+    (hdtw : ∀ da, TcpLayerTopInv.TimersPast da row → row'.state ≠ .Closed →
+      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → da.val ≤ s.clock.val →
+      TcpLayerTopInv.TimersPast da row' := by dtw_step) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsInv mem laws config key cookieKey deviceMtu s' cs l ∧
       NotBeforeInv deviceMtu mem laws s' cs l ∧ DueInv deviceMtu mem laws s' cs l := by
   have hall : ∀ j r, SlotSome mem s' j r →
@@ -133,8 +133,8 @@ private theorem rel_invs_of_slot_update_in_cs
         r.reports.pending = r0.reports.pending ∧ rowPendingReports r = rowPendingReports r0 ∧
         (r.cold_mask.val &&& conn.COLD_DEFERRED.val) =
           (r0.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-        (∀ da, TcpLayerTopInv.DeferredTwLive da r0 → r.state ≠ .Closed →
-          (r.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → TcpLayerTopInv.DeferredTwLive da r) := by
+        (∀ da, TcpLayerTopInv.TimersPast da r0 → r.state ≠ .Closed →
+          (r.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → da.val ≤ s.clock.val → TcpLayerTopInv.TimersPast da r) := by
     intro j r hs
     by_cases hji : j = at_
     · subst hji
@@ -145,7 +145,7 @@ private theorem rel_invs_of_slot_update_in_cs
       rw [hup.other j hji] at hread
       exact ⟨r, ⟨cnt, hup.count.symm.trans hcnt, hlt, hread⟩,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        fun _ h _ _ => h⟩
+        fun _ h _ _ _ => h⟩
   have hfwd : ∀ j r0, SlotSome mem s j r0 →
       ∃ r, SlotSome mem s' j r ∧ slotRecordId j r = slotRecordId j r0 ∧ r.state = r0.state ∧
         r.reset = r0.reset ∧ r.reports.pending = r0.reports.pending ∧
@@ -216,11 +216,12 @@ private theorem rel_invs_of_slot_update_in_cs
         rw [hup.deferred_at, hid']
         exact hq.deferred_row_logged j r0 hs0 (by rw [← hst']; exact hst)
           (by rw [← hdef']; exact hbit)
-      deferred_tw_live := fun j r hs hst hbit => by
+      deferred_timers := fun j r hs hst hbit => by
         obtain ⟨r0, hs0, -, hst', _, _, _, _, _, hdef', hdtw'⟩ := hback j r hs
         rw [hup.deferred_at]
-        exact hdtw' _ (hq.deferred_tw_live j r0 hs0 (by rw [← hst']; exact hst)
+        exact hdtw' _ (hq.deferred_timers j r0 hs0 (by rw [← hst']; exact hst)
           (by rw [← hdef']; exact hbit)) hst hbit
+          (hq.put_off_le hci hs0 (by rw [← hst']; exact hst) (by rw [← hdef']; exact hbit))
       deferred_owed_imp := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.owed_len]; exact hq.deferred_owed_imp hm
       deferred_mask_bits := by rw [hup.deferred_mask]; exact hq.deferred_mask_bits
@@ -291,21 +292,7 @@ private theorem rel_invs_of_slot_update_in_cs
       rtt_min_floor := fun j r hs => (hall j r hs).rtt_min_floor
       timers_wake_eq := fun j r hs => (hall j r hs).timers_wake_eq }
   have hdue' : DueInv deviceMtu mem laws s' cs l :=
-    { owed_conn_replies := fun j r inc ha => (hall j r ha.1).owed_conn_replies inc ha.2
-      active_open_syn_due := fun j r inc ha => (hall j r ha.1).active_open_syn_due inc ha.2
-      ack_deadline_armed := fun j r inc idx rx ha =>
-        (hall j r ha.1).ack_deadline_armed inc idx rx ha.2
-      unacked_rto_armed := fun j r inc t0 ha => (hall j r ha.1).unacked_rto_armed inc t0 ha.2
-      unacked_retransmit_armed := fun j r inc ha => (hall j r ha.1).unacked_retransmit_armed inc ha.2
-      zwp_armed := fun j r inc b ha => (hall j r ha.1).zwp_armed inc b ha.2
-      fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
-      fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2
-      text_kept := fun j r inc ha => (hall j r ha.1).text_kept inc ha.2
-      resend_kept := fun j r inc ha => (hall j r ha.1).resend_kept inc ha.2
-      unsent_progress := fun j r inc ha => (hall j r ha.1).unsent_progress inc ha.2
-      pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
-      pending_report_pullable := fun j r inc ha =>
-        (hall j r ha.1).pending_report_pullable inc ha.2 }
+    TcpLayerTopTimersTickSlot.dueInv_of_slots hall
   exact ⟨⟨hRel.kept, hClk', hQ', ⟨cs, hR, hRows', hnb', hdue'⟩, hRel.only_logged,
     hRel.opened⟩, hRows', hnb', hdue'⟩
 
@@ -348,11 +335,11 @@ theorem seat_unsent_synSent_on_base
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst stepped base.key decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce offer nativeClock =
-      arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst stepped decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted sg bytes
-        row.agreed.receive_shift := by
+        row.agreed.receive_shift) := by
       intro offer
       have hunsent : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -467,6 +454,7 @@ theorem seat_unsent_synSent_on_base
             obtain ⟨selected, before⟩ := freshIss fresh
             rw [baseRel.clock_inv.key_eq] at selected
             exact ⟨selected, Nat.le_trans before clockAt⟩))
+        (fun _ past _ _ _ => past.frame rfl rfl rfl rfl (Or.imp_left fun flies => (Nat.lt_irrefl _ flies).elim))
     have slotS : SlotSome mem baseSeated at_ rowSeat :=
       ⟨cnt, ecount.trans hcnt, hlt, hup.at_row⟩
     have records : (row.isn = .Due → row.retrans.first_handoff = .None) →
@@ -521,11 +509,11 @@ theorem seat_unsent_synSent_on_base
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst stepped base.key decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce offer nativeClock =
-      arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { rowSeat with now := nativeClock }
         decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg bytes
-        rowSeat.agreed.receive_shift := by
+        rowSeat.agreed.receive_shift) := by
       intro offer
       have hunsent : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

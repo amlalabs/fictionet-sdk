@@ -1,11 +1,12 @@
 import TcpLayer.Lemmas.NoHangs.Unsent.RowMove
 import TcpLayer.Lemmas.NoHangs.Deferred.PrepareChosen
+import TcpLayer.Lemmas.NoHangs.DeferredMove
 import TcpLayer.Effect.Tcp.LayerUnsentNotRow
 
 /-! # `unsent` lowers `nhSilent` from the prepared state
 
 `unsent_move_silent_lt`: from the state `prepare` left, `unsent` lowers
-`nhSilent now`. A reset taken off the owed ring lowers `2 * owed_len` by 2
+`nhSilent now`. A segment put off (`PutsOff`) does it as `deferred`. A reset taken off the owed ring lowers `2 * owed_len` by 2
 and may raise the head's bit by 1. A row's segment is recorded as sent and
 lost (`sent`, `refused_after_sent`): text or a SYN or FIN moves SND.NXT on
 (SND.MAX ends within the send buffer's text and the FIN, below SND.UNA +
@@ -45,6 +46,11 @@ theorem unsent_move_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Call
       ∃ limit at_, f = .TooLarge limit ∧ s₁.prepared = .Row at_ ∧
         SizeLowered mem s₁ now limit at_ s' := by
   have _ := early
+  by_cases waits : TcpEffect.PutsOff s₁ f
+  · exact Or.inl (deferred_move_silent_lt_of_below now rel hprep nextRel
+      ((TcpEffect.Tcp.layer_unsent_puts_off waits).symm.trans hmove) fun reset => by
+        obtain ⟨⟨_, row⟩, _⟩ := waits
+        rw [reset] at row; cases row)
   obtain ⟨len, hcl⟩ := prepare_choose_len hprep
   obtain ⟨_, _, hRows, _, _⟩ := rel.toRel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
@@ -54,7 +60,7 @@ theorem unsent_move_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Call
   · exact Or.inl (unsent_reset_silent_lt now nextRel hreset
       ((TcpEffect.Tcp.layer_unsent_not_row mem s₁ now f
         (fun r hr => by rw [hreset] at hr; cases hr)).symm.trans hmove))
-  · rcases unsent_row_silent_lt now rel hprep nextRel hp hmove with lt | ⟨limit, large, lowered⟩
+  · rcases unsent_row_silent_lt now rel hprep nextRel hp waits hmove with lt | ⟨limit, large, lowered⟩
     · exact Or.inl lt
     · exact Or.inr ⟨limit, ridx, large, hp, lowered⟩
 

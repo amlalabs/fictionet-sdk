@@ -29,11 +29,11 @@ inductive ResumeRun (driver : device.Device D) (now : time.Instant)
     State → State → Prop
   | stop {start finish : State} {face : iface.InterfaceOf R MB} {set : Socks} {quiet changed : Bool}
       (pulled : iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets = ok (quiet, face, set))
-      (phase : UntilBlockedRun driver now tcp udp isIp false false ⟨face, start.dev, set⟩ true finish changed false) :
+      (phase : PhaseRun driver now tcp udp isIp false false ⟨face, start.dev, set⟩ true finish changed false) :
       ResumeRun driver now tcp udp isIp start finish
   | again {start mid finish : State} {face : iface.InterfaceOf R MB} {set : Socks} {quiet changed : Bool}
       (pulled : iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets = ok (quiet, face, set))
-      (phase : UntilBlockedRun driver now tcp udp isIp false false ⟨face, start.dev, set⟩ true mid changed true)
+      (phase : PhaseRun driver now tcp udp isIp false false ⟨face, start.dev, set⟩ true mid changed true)
       (rest : ResumeRun driver now tcp udp isIp mid finish) :
       ResumeRun driver now tcp udp isIp start finish
 
@@ -42,7 +42,7 @@ theorem ResumeRun.keeps {Rel : State → State → Prop} (trans : ∀ {a b c}, R
     (pull : ∀ {s : State} {quiet face set},
       iface.InterfaceOf.pull_phase tcp udp s.ifaceState s.sockets = ok (quiet, face, set) → Rel s ⟨face, s.dev, set⟩)
     (phase : ∀ {a b : State} {changed resume},
-      UntilBlockedRun driver now tcp udp isIp false false a true b changed resume → Rel a b)
+      PhaseRun driver now tcp udp isIp false false a true b changed resume → Rel a b)
     {start finish : State} (run : ResumeRun driver now tcp udp isIp start finish) : Rel start finish := by
   induction run with
   | stop pulled ran => exact trans (pull pulled) (phase ran)
@@ -50,8 +50,8 @@ theorem ResumeRun.keeps {Rel : State → State → Prop} (trans : ∀ {a b c}, R
 
 /-- The same rounds with another driver, over which every phase runs alike. -/
 theorem ResumeRun.onDriver {other : device.Device D}
-    (phase : ∀ {a b : State} {changed resume}, UntilBlockedRun driver now tcp udp isIp false false a true b changed resume →
-      UntilBlockedRun other now tcp udp isIp false false a true b changed resume)
+    (phase : ∀ {a b : State} {changed resume}, PhaseRun driver now tcp udp isIp false false a true b changed resume →
+      PhaseRun other now tcp udp isIp false false a true b changed resume)
     {start finish : State} (run : ResumeRun driver now tcp udp isIp start finish) :
     ResumeRun other now tcp udp isIp start finish := by
   induction run with
@@ -94,7 +94,7 @@ theorem ResumeRun.of_progress {Rank : Type} {below : Rank → Rank → Prop} (wf
     (inv : State → Prop) (rank : State → Rank)
     (progress : ∀ start, inv start → ∃ quiet face set out changed resume,
       iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets = ok (quiet, face, set) ∧
-        UntilBlockedRun driver now tcp udp isIp false false ⟨face, start.dev, set⟩ true out changed resume ∧
+        PhaseRun driver now tcp udp isIp false false ⟨face, start.dev, set⟩ true out changed resume ∧
         inv out ∧ (resume = true → below (rank out) (rank start)))
     {start : State} (live : inv start) : ∃ out, ResumeRun driver now tcp udp isIp start out ∧ inv out := by
   induction left : rank start using wf.induction generalizing start with

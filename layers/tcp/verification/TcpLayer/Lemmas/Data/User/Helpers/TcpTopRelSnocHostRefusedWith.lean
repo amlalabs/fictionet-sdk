@@ -197,7 +197,7 @@ theorem tcpTopRel_snoc_hostRefused_with
     · intro i row' hs' hne hdef
       rw [hda]
       rcases hslot_rel i row' hs' with hs | ⟨_, _, hcl0, rfl⟩
-      · exact hrel.host_queue.deferred_tw_live i row' hs hne hdef
+      · exact hrel.host_queue.deferred_timers i row' hs hne hdef
       · exact absurd hcl0 hne
     · intro hrf i row' hs'
       rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
@@ -368,6 +368,7 @@ theorem tcpTopRel_snoc_hostRefused_with
       fun i row' inc hact hlt => (hdue.unacked_retransmit_armed i row' inc ((hact_iff i row' inc).mp hact)
         hlt).imp_right (fun h => h.imp_left (fun c => c.clock_mono clockLe)),
       fun i row' inc b hact hpw hpos => ?_,
+      fun i row' inc hact => hdue.window_waits i row' inc ((hact_iff i row' inc).mp hact),
       fun i row' inc hact hfq => ?_,
       fun i row' inc hact => hdue.fin_queued_ready i row' inc ((hact_iff i row' inc).mp hact),
       fun i row' inc hact => hdue.text_kept i row' inc ((hact_iff i row' inc).mp hact),

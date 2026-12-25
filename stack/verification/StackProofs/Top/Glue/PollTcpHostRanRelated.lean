@@ -120,7 +120,7 @@ theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens now host c
   | rows same _ ih => exact ih (openResolutionRelWithSettle_of_rowsAgree same live)
   | room held _ ih => exact ih (live.of_rowsHeld held)
   | sent place owned ran written _ ih =>
-    obtain ⟨_, after, at', onTime⟩ := TcpLayerTopJoin.send_in_place_open _ live place owned ran written
+    obtain ⟨_, after, at', onTime⟩ := TcpLayerTopJoin.send_in_place_open _ _ live place owned ran written
     obtain ⟨steps, done, _, onRecord, stamped⟩ := ih after
     exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, .cons live after nofun onRecord,
       fun from_ so_far => by

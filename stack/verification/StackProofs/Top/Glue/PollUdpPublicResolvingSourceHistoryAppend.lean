@@ -247,41 +247,8 @@ theorem PublicSourceBody.append_ready {mem : memory.Memory UM U P Rows Addr} {c 
     · exact b.tailsReady _ x old
     · obtain rfl := List.mem_singleton.mp (List.mem_of_mem_drop new); exact ready
 
-/-- Every entry queued before the push. -/
-theorem PublicSourceBody.kept_ahead {mem : memory.Memory UM U P Rows Addr} {c : Cfg}
-    {s s' : UdpState} {q : Udp.Host.RunWithResolution} {ups : List Up'} {n slot : Usize}
-    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
-    {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {row : Socket U P} {tx' : Queue U P} {es : List Meta} {m : Meta}
-    {met met' : Slice Meta} {pay pay' : Slice U8} {waited : List Meta}
-    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal)
-    (w : UdpSendRowWritten mem s s' slot row { row with tx := tx' })
-    (p : UdpSendPushed mem row.tx tx' es waited met met' pay pay' m) :
-    (∀ e ∈ entries, e.KeptAhead mem s.rows s'.rows) ∧ ∀ e ∈ entries, e.slot = slot → e.pos < es.length := by
-  constructor
-  · intro e he
-    obtain ⟨inside, old, read⟩ := b.present e he
-    obtain ⟨es₀, met₀, pay₀, tx⟩ := (b.fifo _ old inside read).tx
-    obtain ⟨x, get, entry⟩ := tx.tracked e he rfl
-    by_cases here : e.slot = slot
-    · obtain rfl := Option.some.inj (Library.ok_inj (w.read.symm.trans (here ▸ read)))
-      obtain ⟨rfl, rfl, rfl⟩ := view_det p.before tx.view
-      obtain ⟨x', now, same_⟩ := older_get p.keeps get
-      exact ⟨row, { row with tx := tx' }, es, [m], waited, met, met', x, x', pay, pay', read,
-        by rw [here]; exact w.written, rfl, p.before, p.after, get, now, entry, entry.same same_⟩
-    · exact ⟨old, old, es₀, [], es₀, met₀, met₀, x, x, pay₀, pay₀, read, (w.other _ here).trans read, rfl, tx.view,
-        by rw [List.append_nil]; exact tx.view, get, get, entry, entry⟩
-  · intro e he at_
-    have inside : slot.val < n.val := at_ ▸ (b.present e he).1
-    obtain ⟨es₀, met₀, pay₀, tx⟩ := (b.fifo _ row inside w.read).tx
-    obtain ⟨rfl, rfl, rfl⟩ := view_det p.before tx.view
-    exact tx.tracked_lt e he at_
-
 end Append
 
 #print axioms PublicSourceBody.append_entry
 #print axioms PublicSourceBody.append_ready
-#print axioms PublicSourceBody.kept_ahead
-
 end StackGlue.Poll

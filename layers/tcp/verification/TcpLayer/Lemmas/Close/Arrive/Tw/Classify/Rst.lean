@@ -205,7 +205,7 @@ theorem tw_branch_rst
         retrans := congrArg (fun r : conn.RetransLimits => { r with first_handoff := .None })
           (hnr_core.retrans.trans env.hc1_pres.retrans),
         next_rtt_config := hnr_core.next_rtt_config.trans env.hc1_pres.next_rtt_config,
-        flight_cleared := ⟨_, rfl⟩ }
+        flight := congrArg TcpEffect.flightCleared env.hc1_pres.flight }
   · by_cases hin : c1.recv.next.val < pos.val ∧ pos.val < c1.recv.next.val + (c1.recv.edge.val - c1.recv.next.val)
     swap
     · -- out-of-window `<RST>` → `.dropSilent`, row unchanged

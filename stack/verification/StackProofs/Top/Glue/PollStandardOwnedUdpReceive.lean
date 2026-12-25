@@ -150,20 +150,21 @@ theorem standard_owned_udp_send_without_poll {id : U32} {tcpKey udpKey : Array U
     (pair : StandardOwnedUdpPair ss s₁ s₂ a b)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
     (differentPorts : portA ≠ portB)
-    (ip : Array U8 4#usize) (remoteValid : core.num.U32.from_be_bytes ip ≠ 0#u32)
+    (ip src : Array U8 4#usize) (remoteValid : core.num.U32.from_be_bytes ip ≠ 0#u32)
     (data out : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452) :
     ∃ s₃ s₄ s₅,
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 → data.length ≤ (udpLimits st).1.val →
-        ownedUdpSend s₄ st a data ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), s₅)) ∧
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
+        UdpSourceFor st (.V4 ip) (some (.V4 src)) →
+        ownedUdpSend s₄ st a data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅)) ∧
       ownedUdpRecv s₅ a out = ok (.Err .WouldBlock, s₅, out) ∧
       ownedUdpRecv s₅ b out = ok (.Err .WouldBlock, s₅, out) ∧
       ∀ dest, ¬ OwnedUdpReceiveObserved s₅ b out dest data.val := by
   obtain ⟨s₃, s₄, s₅, rowA, rowB, _, _, _, _, bindA, bindB, sent, rows,
     _, _, _, _, _, _, _, _, _, _, emptyA, emptyB, _, _, lookupA, lookupB, _, _, _, _, _, _, _, _⟩ :=
     standard_owned_udp_pair_send start pair portA portB nonzeroA nonzeroB differentPorts
-      ip remoteValid data nonempty fits
+      ip src remoteValid data nonempty fits
   have readA : s₅.udp.udp.rows.slice.val[(0#usize : Usize).val]? = some rowA := by rw [rows]; rfl
   have readB : s₅.udp.udp.rows.slice.val[(1#usize : Usize).val]? = some rowB := by rw [rows]; rfl
   exact ⟨s₃, s₄, s₅, bindA, bindB, sent,

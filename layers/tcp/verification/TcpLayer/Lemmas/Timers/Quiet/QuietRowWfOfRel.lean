@@ -129,7 +129,7 @@ theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
         rw [none] at same
         exact ready.elim (fun owes => Bool.noConfusion (same.symm.trans owes)) (absurd unmarked)
       | Listen =>
-        exact .of_idle (by rw [state]; nofun) (not_waits (hwf.listener_empty state)
+        exact .of_idle (by rw [state]; nofun) (not_waits (hwf.unconnected_empty.listen state)
           (TcpEffect.finUnsent_none row ((hRows.pre_sync_clean i row hslot).2.1 state).1))
       | _ => rw [state] at four; exact absurd trivial four
   · exact (hRows.syn_una_iss_sync i row hslot
@@ -149,7 +149,7 @@ theorem offerTail_none_quiet
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (row1 : conn.Conn Bf Rn)
     (back0 : Option (conn.Conn Bf Rn) → Rw)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row1, back0))
-    (heff_le : eff.val ≤ max s.clock.val (callTime now))
+    (heff_le : eff.val < seq.FAR.val → eff.val ≤ max s.clock.val (callTime now))
     (hq : TickedQuiet mem eff row1)
     (h : offerTail mem s at_ (TcpLayerStepClock.clockAt now) row1 back0 = ok (none, s1)) :
     ∃ row', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row') ∧
@@ -158,7 +158,7 @@ theorem offerTail_none_quiet
           ∃ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl ∧
             sl.length ≤ s.owed_len.val)) ∧
       (eff.val < seq.FAR.val → eff.val < row'.incarnation.timers.wake.val) ∧
-      (row'.incarnation.timers.ack ≠ seq.FAR → eff.val < row'.incarnation.timers.ack.val) := by
+      (eff.val < seq.FAR.val → row'.incarnation.timers.ack ≠ seq.FAR → eff.val < row'.incarnation.timers.ack.val) := by
   have ⟨hack1, hwake1, _, _, hlnr1, hweq1, _⟩ := hq
   unfold offerTail at h
   obtain ⟨_, hread_fn⟩ := hRows.2.1 s.rows at_ row1 back0 hmut row1
@@ -167,7 +167,7 @@ theorem offerTail_none_quiet
     simp only [howes1, Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
     refine ⟨row1, by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row1)) at_ = _; rw [hread_fn at_]; simp,
-      Or.inl howes1, fun hlt => ?_, fun hne => by exact hack1 hne⟩
+      Or.inl howes1, fun hlt => ?_, hack1⟩
     obtain ⟨h1, h2, h3, h4, h5⟩ := hwake1 hlt
     rcases h5 with hp_gt | hpers
     · rw [hweq1]; omega
@@ -198,7 +198,7 @@ theorem offerTail_none_quiet
         have hlen : sl.length ≤ s.owed_len.val := by
           have h' : (Slice.len sl).val ≤ s.owed_len.val := hnot_ge
           rwa [Slice.len_val] at h'
-        refine ⟨row1, ?_, Or.inr ⟨hreset, hclosed, sl, hsl, hlen⟩, fun hlt => ?_, fun hne => hack1 hne⟩
+        refine ⟨row1, ?_, Or.inr ⟨hreset, hclosed, sl, hsl, hlen⟩, fun hlt => ?_, hack1⟩
         · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
             (back0 (some { row1 with owes := true, reset := r_rst })) at_ = _
           rw [hrow1_id, hread_fn at_]; simp
@@ -235,7 +235,9 @@ theorem offerTail_none_quiet
       have hrow1_id : ({ row1 with owes := true, reset := r_rst } : conn.Conn Bf Rn) = row1 := by
         rw [← howes1, hrst_eq.1]
       obtain ⟨⟨i_clk, eff2⟩, hieff, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      have heff2_ge : eff.val ≤ eff2.val := by
+      have heff2_ge : eff.val < seq.FAR.val → eff.val ≤ eff2.val := by
+        intro early
+        have heff_le := heff_le early
         split at hieff
         · rename_i hlt; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hieff)
           have h1 : s.clock.val < (TcpLayerStepClock.clockAt now).val := hlt; have := TcpLayerStepClock.clockAt_val now
@@ -273,7 +275,7 @@ theorem offerTail_none_quiet
         rw [hs1_rows, hread4 at_]; simp
       suffices hq4 : row4.owes = false ∧
           (eff.val < seq.FAR.val → eff.val < row4.incarnation.timers.wake.val) ∧
-          (row4.incarnation.timers.ack ≠ seq.FAR → eff.val < row4.incarnation.timers.ack.val) by
+          (eff.val < seq.FAR.val → row4.incarnation.timers.ack ≠ seq.FAR → eff.val < row4.incarnation.timers.ack.val) by
         exact ⟨row4, hslot4, Or.inl hq4.1, hq4.2.1, hq4.2.2⟩
       by_cases again : res = PLAN_AGAIN
       · rw [ite_eq_left again] at replanned

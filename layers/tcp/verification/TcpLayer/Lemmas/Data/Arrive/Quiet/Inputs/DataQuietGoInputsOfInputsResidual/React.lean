@@ -546,7 +546,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     fun _ => t_reset.trans hreset0
   have h_pending_reset_tracked : c'.reset ≠ conn.Reset.None → c'.owes = true :=
     fun hne => absurd (t_reset.trans hreset0) hne
-  have h_retrans_limits_wf : c'.retrans.r2_syn_ms = 180000#u64 ∧
+  have h_retrans_limits_wf : c'.retrans.r2_syn_ms = conn.r2SynMs ∧
       c'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT :=
     ⟨by rw [t_r2s.1]; exact hRows.retrans_limits_wf at_ c hslot,
      by rw [t_r2s.2]; exact hRows.next_rtt_default at_ c hslot⟩
@@ -570,11 +570,10 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have recvRoom := (timerWf.connected hft).window_storage
   have rtoRange : 1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 := by
     rw [t_rtt]; exact ⟨oldRtoFloor, oldRtoCap⟩
-  obtain ⟨persist, persistWake, -, state, nowEq, configEq⟩ :=
-    TcpLayerTopDataGeneralGoHost.go_slice_persist_wake (bufLaw laws) (runsLaw laws) env hmatch0
+  obtain ⟨persist, -, state, nowEq, configEq⟩ :=
+    TcpLayerTopDataGeneralGoHost.go_slice_persist (bufLaw laws) (runsLaw laws) env hmatch0
       timerWf.recv_ring timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
       hest hkf1 hrfin hgeometry hfin hverd hbytes
-      (timerWf.connected hft).una_le_next (timerWf.connected hft).next_le_max s.clock (hNB.persist_at_una at_ c inc hactive)
   have persistFloor : c'.timers.persist ≠ seq.FAR →
       ∃ t, t ≤ c'.now.val ∧ min (t + 1) seq.FAR.val ≤ c'.timers.persist.val := by
     intro finite
@@ -625,7 +624,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           (by rw [hx]; rfl) hgo view.2.1) hshift h_cold_mask_sound
       h_live_no_reset h_live_no_close_report h_rx_shift_eq h_retrans_limits_wf h_ts_offset_sync
       h_receive_shift_sync h_pre_sync_clean rtoRange
-      ⟨persistFloor, persistWake, (fun tw => by
+      ⟨persistFloor, (fun tw => by
         rw [state] at tw
         rcases (TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env
           hest hgo).takesText hest with e | e | e <;> rw [e] at tw <;> cases tw),
@@ -638,7 +637,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       (fun _ _ he hlen _ _ _ => .inl (Or.inl (t_len (by
         have e : c'.send.una.val = c'.send.max.val := by rw [he]
         omega))))
-      (.of_state (by rw [t_st]; intro h; rcases hest with e | e | e <;> rw [e] at h <;> cases h))
+      (fun back buffered => .inl (t_len (by rw [back]; omega))) (fun waits => .inl (t_fin waits))
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by
         have e : c'.send.una.val = c'.send.max.val := by rw [he]
         omega))))

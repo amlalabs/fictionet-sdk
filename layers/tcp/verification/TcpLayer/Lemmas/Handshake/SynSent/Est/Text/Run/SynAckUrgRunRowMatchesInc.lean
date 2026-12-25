@@ -200,7 +200,7 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     hacked
   set Y := { acked with
       incarnation := { acked.incarnation with
-        ack_owed := true, timers := TcpEffect.waitTimers acked },
+        ack_owed := true },
       changed := true }
     with hY
   obtain ⟨e0, hshape⟩ := TcpLayerTopHandshakeSynSentEstRow.offer_window_shape bR bM eR eM _ _ hoffered

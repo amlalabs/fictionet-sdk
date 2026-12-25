@@ -12,6 +12,7 @@ import Pool
 import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Handshake.Listen.RowReadsMtu
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
@@ -351,6 +352,7 @@ theorem take_general_after_tick_listen_ignore
     (readEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (slot : SlotSome mem ticked index row) (listens : row.state = .Listen)
     (wakeFar : row.incarnation.timers.wake = seq.FAR) (rowClock : row.now.val ≤ clock.val)
+    (still : row.send_buffer.len = 0#usize ∧ row.incarnation.send.fin = .None)
     (ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
       (seg.flags &&& arrive.ACK) = 0#u8 ∧
       ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))) :
@@ -383,20 +385,6 @@ theorem take_general_after_tick_listen_ignore
     obtain ⟨observed, back, read, mutate⟩ := laws.rows.1 ticked.rows index
     rw [readRow] at read
     obtain rfl := Result.ok_injective read
-    have readyRun : arrive_row_with bR bM eR eM row ticked.key decoded seg bytes net
-        decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock =
-        listen bR bM eR eM ready ticked.key decoded.options.mss decoded.options.window_scale
-          decoded.options.sack_permitted seg ends clock := by
-      simp only [TcpEffect.arrive_row_with_eq]
-      have bump : (if clock > row.now then (ok clock : Result U64) else ok row.now) = ok clock := by
-        split
-        · rfl
-        · congr 1
-          exact UScalar.eq_of_val_eq (Nat.le_antisymm rowClock (Nat.le_of_not_gt ‹_›))
-      have wake : seq.reached row.incarnation.timers.wake clock = ok false := by
-        rw [wakeFar]; exact TcpLayerTier1.reached_far _
-      rw [bump, bind_ok, wake, bind_ok]
-      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, ready, show row.incarnation.state = .Listen from listens, readEnds]
     have silent : listen bR bM eR eM ready ticked.key decoded.options.mss decoded.options.window_scale
         decoded.options.sack_permitted seg ends clock = ok (.None, ready) := by
       have spec := TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM ready ticked.key
@@ -404,6 +392,8 @@ theorem take_general_after_tick_listen_ignore
       rcases ignore with reset | ⟨notReset, notAck, hdrop⟩
       · exact spec.1 (bne_iff_ne.mpr reset)
       · exact spec.2.2.2 notReset notAck (hdrop.imp id (fun hfin => bne_iff_ne.mpr hfin))
+    have answered := TcpLayerListenMtu.listener_row_reads bR bM eR eM row ticked.key decoded seg bytes net ce clock ends
+      (next := ready) readEnds listens wakeFar rowClock still silent
     have first : Tcp.row_would_owe_reset mem ticked index seg = ok false := by
       rcases ignore with reset | ⟨notReset, notAck, _⟩
       · exact TcpLayerRowWouldOweReset.reset_eq mem readRow reset
@@ -429,7 +419,7 @@ theorem take_general_after_tick_listen_ignore
       stamps find tick next mutate (by change row.state ≠ .TimeWait; rw [listens]; nofun) readEnds false false (fun _ => first) (fun _ => second)
     have marks : ResetMarks bR bM eR eM ready 0#u8 none :=
       ⟨fun _ => ⟨rfl, rfl⟩, fun state => absurd listens state.2⟩
-    exact ⟨back, mutate, (handle (by simp) .None ready 0#u8 none (readyRun.trans silent) marks).1 rfl⟩
+    exact ⟨back, mutate, (handle (by simp) .None ready 0#u8 none answered marks).1 rfl⟩
   refine ⟨back, mutate, ?_⟩
   have quietRun : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem ticked index net decoded seg sy
       clock 0#u32 = ok ticked := TcpLayerCookieQuiet.open_cookie_listener_quiet mem

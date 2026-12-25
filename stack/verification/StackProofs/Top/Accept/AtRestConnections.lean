@@ -55,19 +55,17 @@ theorem connections_at_rest (stood : Stood codeOffsets s n state m g r) (rest : 
   case isTrue ahead =>
     cases send with
     | data waits rule =>
-      have clock_ := stood.tcp.inTime.host_clock stood.with_.program stood.with_.reached stood.with_.holds
-        stood.with_.records
-      rcases TcpTop.nothing_left_data_but_text_left rel run (clock_.trans rest.clock) later reads named now_ live open_ idle on
-        unheld offered waits codeOffsets.option (fun _ _ => rfl) took rule with put | ⟨highest, reached⟩ | hold | ⟨stamps, full⟩
+      rcases TcpTop.nothing_left_data_but_text_left rel run (stood.tcp_clock.trans rest.clock) later reads named now_ live
+        open_ idle on unheld offered waits codeOffsets.option (fun _ _ => rfl) took rule with put | ⟨highest, reached⟩ | hold | ⟨stamps, full⟩
       · exact notPut put
       · change maxOfferedEdge c.agreed (proj (entries c.log)) = _ at highest
         rw [highest, Option.all_some] at ahead
         exact Bool.false_ne_true (reached.symm.trans ahead)
-      · exact noHold (ecnHeld_of_hold hold)
+      · exact noHold (ecnHeld_of_hold hold (by push_cast; linarith))
       · exact noTick ⟨waits, stamps, full⟩
     | fin none_ _ asked unsent =>
       exact (TcpTop.nothing_left_fin rel run later reads named now_ live open_ idle none_ (closeCall_eq ▸ asked) unsent
         (option := codeOffsets.option) (fun _ _ => rfl) (fun syn more is => (took syn more is).2) offered room ahead).elim
-        notPut fun hold => noHold (ecnHeld_of_hold hold)
+        notPut fun hold => noHold (ecnHeld_of_hold hold (by push_cast; linarith))
 
 end StackAccept

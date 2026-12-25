@@ -252,7 +252,7 @@ theorem udp_first_is_head {s : Udp X M P R AD} {at_ : Usize} {m : Meta} (first :
   | socket row front =>
   exact ⟨_, row, fun view => head_of view front⟩
 
-/-- **A quiet pull settles UDP**, or it left the first datagram to wait for an address. -/
+/-- **A quiet pull settles UDP.** -/
 theorem udp_pull_settles (metas : SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsMutSelf_MetaSliceMetaInst) (rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {s s' : Udp X M P R AD} {now : U64}
@@ -263,22 +263,21 @@ theorem udp_pull_settles (metas : SliceLawful mem.coreconvertAsRefSelf_MetaSlice
     (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
       mem).pull s now = ok (.Nothing, s'))
     (firsts : FirstsOutbound mem s') :
-    UdpSettled mem now s' ∨ ∃ at_ s1, NextTurn mem s now (some at_) s1 ∧
-      Udp.deferred_chosen mem { s1 with chosen := at_ } now = ok s' := by
+    UdpSettled mem now s' := by
   obtain ⟨agree, write, past, noneBack⟩ := rows
   have laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst := ⟨.of_chain _ ⟨agree, write⟩, past, noneBack⟩
   cases pulls_of_pull mem run with
   | idle free turn =>
     obtain ⟨again, kept⟩ := next_turn_again turn
-    exact .inl (settled_of_turn laws (kept.trans free) again nofun)
+    exact settled_of_turn laws (kept.trans free) again nofun
   | empty free turn first =>
     obtain ⟨again, kept⟩ := next_turn_again turn
-    refine .inl (settled_of_turn laws (kept.trans free) again ?_)
+    refine settled_of_turn laws (kept.trans free) again ?_
     rintro _ m ⟨⟩ other
     cases Library.ok_inj (first.symm.trans other)
   | ready free turn first can =>
     obtain ⟨again, kept⟩ := next_turn_again turn
-    refine .inl (settled_of_turn laws (kept.trans free) again ?_)
+    refine settled_of_turn laws (kept.trans free) again ?_
     rintro _ m ⟨⟩ other
     obtain rfl := Option.some.inj (Library.ok_inj (first.symm.trans other))
     exact can
@@ -288,9 +287,8 @@ theorem udp_pull_settles (metas : SliceLawful mem.coreconvertAsRefSelf_MetaSlice
       cases turn with
       | all _ _ => rfl
       | some_wait _ found => obtain ⟨_, _, rfl⟩ := next_sender_maybe_deferred_writes mem found; rfl
-    obtain ⟨_, _, _, _, put⟩ | ⟨held, _, mid, t, told, verdict, drop, checked, rfl⟩ :=
+    obtain ⟨held, _, mid, t, told, verdict, drop, checked, rfl⟩ :=
       udp_unsendable_head ((first_copy_ok mem _ _ _).mpr first) (unsendable_of_run mem judged)
-    · exact .inr ⟨at_, s1, turn, put⟩
     cases held with
     | false => cases told
     | true =>
@@ -298,9 +296,9 @@ theorem udp_pull_settles (metas : SliceLawful mem.coreconvertAsRefSelf_MetaSlice
       | kept =>
         obtain ⟨a, reads⟩ := addresses
         cases verdict with
-        | specified _ plain found _ _ =>
-          exact .inl (rechecked_settles (.of_chain metas) laws (kept.trans free) again first plain found (from_ ▸ reads)
-            (fun sock row => views s1 at_ sock turn row) checked firsts)
+        | specified _ plain found _ =>
+          exact rechecked_settles (.of_chain metas) laws (kept.trans free) again first plain found (from_ ▸ reads)
+            (fun sock row => views s1 at_ sock turn row) checked firsts
 
 #print axioms udp_first_is_head
 #print axioms udp_pull_settles

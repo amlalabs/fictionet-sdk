@@ -13,6 +13,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -337,8 +338,8 @@ theorem connRst_step_rel_rstTx_of_tcb
     · intro i r0 hsi hne0 hdef0
       rw [hs'_da]
       rcases slot_after H i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
-      · subst i; subst r0; exact hq_inv.deferred_tw_live at_ row hslot hne0 hdef0
-      · exact hq_inv.deferred_tw_live i r0 hsi0 hne0 hdef0
+      · subst i; subst r0; deferred_tw (hq_inv.deferred_timers at_ row hslot hne0 hdef0)
+      · exact hq_inv.deferred_timers i r0 hsi0 hne0 hdef0
     · intro _; rw [hs'_len]; omega
     · rw [hs'_dm]; exact hq_inv.deferred_mask_bits
     · intro hdm0; rw [hs'_da]; exact hq_inv.deferred_at_far (by rw [← hs'_dm]; exact hdm0)
@@ -377,7 +378,8 @@ theorem connRst_step_rel_rstTx_of_tcb
     (TcpLayerTopFrameHostDue.changedDue_now_owes H hDue how
       (by rw [hproto2']; exact howed2) (by rw [hproto2']; exact hsnd2.trans hsnd1)
       (TcpLayerTopFrameHostDue.noNewAck_snoc_unprocessed (x := x) (tx := tx) rfl
-        (by rw [hproto2']; simp) hne))
+        (by rw [hproto2']; simp) hne) hn (rstInc_entries ..) (by simp)
+      (.of_opening hmatch'' (.inr hst)))
   -- `Allowed` and `Kept`.
   have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ [ev]) (tcpCookieTags cookieKey) := by

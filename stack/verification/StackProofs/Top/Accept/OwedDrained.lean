@@ -99,10 +99,13 @@ private theorem owed_loop_on {start out : State}
     (run : EgressLoopRun driver now tcp udp true udpEmpty start out before changed)
     (owes : BareOwes rest start.ifaceState.stack) :
     ∃ calls left, Asked driver start.dev calls out.dev ∧ SendsOwed rest calls left ∧ RefusedNext calls left := by
-  obtain ⟨tcpIdle, mid, resume, -, blocking, tail⟩ := run
+  obtain ⟨tcpIdle, mid, resume, -, ⟨_, ended, blocking, settled, resumes⟩, tail⟩ := run
+  have device := ended.settle_dev settled
   cases blocking with
   | full lower _ =>
+    cases resumes
     cases tail
+    rw [device]
     obtain ⟨calls, left, asked, sends, -, refused, -⟩ := owed_drain lower owes
     exact ⟨calls, left, asked, sends, refused⟩
   | @ready _ _ dev _ _ _ _ lower turns =>
@@ -110,6 +113,7 @@ private theorem owed_loop_on {start out : State}
     cases done rfl
     have ⟨more, asked', none_⟩ : ∃ calls, Asked driver dev calls out.dev ∧ NoIcmp4 calls := by
       have first := (silent_kept dev).rounds turns ⟨owes, [], ⟨_, .done _⟩, rfl⟩
+      rw [← device, ← ended.settle_iface settled] at first
       cases resume with
       | false => cases tail; exact first.2
       | true => rcases (silent_kept dev).resume silent_pulled tail first with silent | ⟨_, _, silent, -, -⟩ <;> exact silent.2

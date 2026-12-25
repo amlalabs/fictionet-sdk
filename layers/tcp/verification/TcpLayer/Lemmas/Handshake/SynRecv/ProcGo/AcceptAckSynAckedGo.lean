@@ -157,7 +157,7 @@ def SynRecvGoStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     ∃ (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) (rest : List (CallsEv Msg))
       (inc' : Inc Msg) (urg : Option Nat),
       ProcOut mem laws config key cookieKey deviceMtu
-        ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+        ({ ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
           reports_owed := c'.reports.pending || s2.reports_owed })
         cs l ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) at_ row c' init inc
         (TcpLayerOldSyn.processedRx { row with now := eff } eff.val segIn.bytes

@@ -66,8 +66,7 @@ theorem fresh_ip_configured {mtu : Usize} (ip : StackEffect.StackIp R0 MB0) (sho
     ∃ w out, IpEffect.ConfiguredRun (ipMem R0 MB0) ip out w := by
   obtain ⟨p4, p6, bounds, _⟩ := StackDifftest.payload_limits_bounds mtu short
   let witness : IpEffect.ConfiguredWitness := ⟨p4, p6, mtu, p4, p6⟩
-  refine ⟨witness, { ip with host := { IpEffect.clearedHost ip.host with payload_max := (p4, p6) } }, ?_⟩
-  refine ⟨by rw [mtuHeld]; exact bounds, ?_, bounds, rfl⟩
+  refine ⟨witness, _, by rw [mtuHeld]; exact bounds, ?_, bounds, rfl⟩
   simp [fictionet_layer_ip.Host.mtu6, IpEffect.clearedHost, witness, mtuHeld, mtu6]
 
 /-- `Stack::new` always answers. It makes a stack exactly at an MTU of 68 octets or more that the message

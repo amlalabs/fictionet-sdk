@@ -194,7 +194,7 @@ theorem PublicLowerReached.configured {p : PublicProfile} {before next after : p
         rw [call]
         exact linkCallClock_le at_.ready.linkClock
       · change (unboundedStack next.stack).ip.host.now.val ≤ Machines.callTime (unboundedStack next.stack).last_now
-        rw [ipKept.2.2.2.2.1, clock]; exact staged.clock
+        rw [ipKept.now, clock]; exact staged.clock
     have transfer : ConfigureArpTransfer m before.stack after.stack link := by
       unfold ConfigureArpTransfer
       rw [stack]

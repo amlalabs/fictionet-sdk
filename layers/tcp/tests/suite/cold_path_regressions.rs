@@ -1830,7 +1830,7 @@ fn reg_keep_alive_repeat_and_timeout_floor_by_rto() {
     a.rows[0].set_keep_alive(10);
     a.rows[0].set_keep_alive_intvl(10);
     a.rows[0].set_user_timeout(50);
-    let rto = a.rows[0].rto_ms();
+    let rto = a.rows[0].rto_ms() + 1;
     assert!(rto >= 1_000);
 
     // Trigger first keep-alive probe at t=120.
@@ -2421,11 +2421,11 @@ fn reg_keepalive_timeout_with_nothing_outstanding_reports_aborted() {
     // Drive two unanswered keep-alive probes, then let user_timeout expire.
     let mut buf = [0u8; 256];
     assert!(
-        crate::common::pull(&mut a, &mut buf, 1100).is_some(),
+        crate::common::pull(&mut a, &mut buf, 1101).is_some(),
         "first keep-alive probe"
     );
     assert!(
-        crate::common::pull(&mut a, &mut buf, 2100).is_some(),
+        crate::common::pull(&mut a, &mut buf, 2102).is_some(),
         "second keep-alive probe"
     );
     let _ = a.prepare(3500);
@@ -3425,7 +3425,7 @@ fn pending_first_timeout_updates_the_keep_alive_deadline() {
     let mut out = [0u8; 256];
     crate::common::pull(&mut a, &mut out, probe).expect("first keep-alive sent");
     assert_eq!(a.rows[0].incarnation.probes_unanswered, 1);
-    assert_eq!(a.rows[0].incarnation.keep_alive_at, probe + interval);
+    assert_eq!(a.rows[0].incarnation.keep_alive_at, probe + interval + 1);
 
     let first_offer = probe + 1;
     crate::common::row_send(&mut a, 0, b"data").expect("send");
@@ -3441,7 +3441,7 @@ fn pending_first_timeout_updates_the_keep_alive_deadline() {
     assert_eq!(row.send.una, row.send.max);
     let new_rto = u64::try_from(row.rtt.rto()).expect("RTO fits u64");
     assert!(new_rto > interval);
-    assert_eq!(row.keep_alive_at, probe + new_rto);
+    assert_eq!(row.keep_alive_at, probe + new_rto + 1);
 }
 
 /// Backoff also extends the user deadline based on unanswered keep-alives.
@@ -3481,10 +3481,10 @@ fn pending_first_timeout_preserves_user_timeout_and_retry_timing() {
     assert_eq!(row.retrans.retry_since, first_offer);
     assert_eq!(row.send.una, row.send.max);
     assert_eq!(row.timers.retransmit, expiry + new_rto);
-    assert_eq!(row.user_timeout_at, second_probe + new_rto);
-    assert_eq!(row.keep_alive_at, second_probe + new_rto);
-    assert_eq!(row.timers.idle, second_probe + new_rto);
-    assert_eq!(row.timers.wake, second_probe + new_rto);
+    assert_eq!(row.user_timeout_at, second_probe + new_rto + 1);
+    assert_eq!(row.keep_alive_at, second_probe + new_rto + 1);
+    assert_eq!(row.timers.idle, second_probe + new_rto + 1);
+    assert_eq!(row.timers.wake, second_probe + new_rto + 1);
 
     a.deferred(expiry);
     a.fire_timers(old_deadline);

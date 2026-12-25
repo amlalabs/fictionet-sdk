@@ -49,9 +49,7 @@ theorem NativeStackConfigureStages.keepWritten
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     Host.keep_redirect4 (ipMem R MB) stages.written before.last_now stages.redirect =
       ok stages.gw.kept := by
-  obtain ⟨_, _, configured⟩ := native_configured_readback
-    (before := { before with ip := { before.ip with host := stages.routed } })
-    (after := { before with ip := stages.configured }) stages.configureIp
+  obtain ⟨_, _, configured⟩ := native_configured_readback stages.configureIp
   have unset : stages.configured.host.redirect4_set = false := by
     have field := congrArg (fun ip : StackEffect.StackIp R MB => ip.host.redirect4_set) configured
     exact field
@@ -70,9 +68,7 @@ left no Redirect set. -/
 theorem NativeStackConfigureStages.written_eq
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     stages.written = stages.configuredWritten := by
-  obtain ⟨_, _, configured⟩ := native_configured_readback
-    (before := { before with ip := { before.ip with host := stages.routed } })
-    (after := { before with ip := stages.configured }) stages.configureIp
+  obtain ⟨_, _, configured⟩ := native_configured_readback stages.configureIp
   have unset : stages.configured.host.redirect4_set = false := by
     have field := congrArg (fun ip : StackEffect.StackIp R MB => ip.host.redirect4_set) configured
     exact field

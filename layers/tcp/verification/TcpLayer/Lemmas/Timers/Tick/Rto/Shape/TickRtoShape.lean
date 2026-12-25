@@ -273,6 +273,14 @@ structure RtoBackoffEffects (row before after : conn.Conn Bf Rn) (now : U64) : P
   /-- `retransmit_timeout` cancels the path retry (`Flight::cancel_retry`). -/
   flight : after.flight = TcpEffect.flightCancelled row.flight
 
+/-- The timer that a backoff starts again runs out later. -/
+theorem RtoBackoffEffects.later {row before after : conn.Conn Bf Rn} {now : U64}
+    (effects : RtoBackoffEffects row before after now) (time : now.val < seq.FAR.val) :
+    now.val < after.timers.retransmit.val := by
+  have := effects.host.rto_lower
+  rw [effects.retry_deadline]
+  omega
+
 /-- The intermediate rows and timer values of a retransmission backoff tick. -/
 structure TickRtoBackoffValues (B E : Type) where
   idle_row : conn.Conn B E
@@ -572,6 +580,20 @@ theorem tick_rto_shape_with_estimate
         · obtain ⟨_, _, _, _, _, hc⟩ := ((zeroWindow hz).2 hb).2.2.2 algorithm
           rw [hc]
     · exact Or.inl rfl
+  have resendFirst : row.send.una ≠ row.send.iss → row.send.window = 0#u64 →
+      resendAfter = .First ∨ row.send_buffer.len = 0#usize := by
+    intro past closed
+    by_cases empty : row.send_buffer.len = 0#usize
+    · exact .inr empty
+    have waits : 0 < row.send_buffer.len.val := Nat.pos_of_ne_zero fun none_ => empty (UScalar.eq_of_val_eq none_)
+    refine .inl (resendValue.trans (ite_eq_left ⟨?_, ?_, ?_⟩))
+    · rw [keptIdleFields.send]
+      exact closed
+    · rw [keptIdleFields.send]
+      exact congrArg not (decide_eq_false past)
+    · rw [hnext, keptIdleFields.send, keptIdleFields.send_buffer]
+      have later : (decide (row.send.una = row.send.iss)) = false := decide_eq_false past
+      simpa [later] using waits
   have sacked : ({ rowI.sacked with len := 0#usize, dropped := 0#u64 } : assemble.Runs Rn) =
       { row.sacked with len := 0#usize, dropped := 0#u64 } := by
     rw [keptIdleFields.sacked]
@@ -782,6 +804,7 @@ theorem tick_rto_shape_with_estimate
             keep_alive_from_le := aliveBound
             ts_offset_eq := congrArg (·.ts_offset) coldSame
             resend_none := resendCases
+            probe_first := resendFirst
             rxt_una := congrArg (·.una) keptIdleFields.send
             counted_expiry := expiryCount
             handoff_eq := congrArg (·.first_handoff) keptIdleFields.retrans
@@ -876,6 +899,7 @@ theorem tick_rto_shape_with_estimate
             keep_alive_from_le := aliveBound
             ts_offset_eq := congrArg (·.ts_offset) coldSame
             resend_none := resendCases
+            probe_first := resendFirst
             rxt_una := congrArg (·.una) keptIdleFields.send
             counted_expiry := expiryCount
             handoff_eq := congrArg (·.first_handoff) keptIdleFields.retrans

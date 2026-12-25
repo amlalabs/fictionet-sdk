@@ -78,7 +78,8 @@ theorem arrive_nonProcess_step_rel_of_tcb
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
+      ok (some (TcpEffect.waitedRow row')))
     -- Row-field preservation on `row'`:
     (hstate : row'.state = row.state)
     (hgen : row'.generation = row.generation)
@@ -133,7 +134,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (hecn_hold : row'.ecn.timer_hold = row.ecn.timer_hold)
     (hecn_end : row'.ecn.hold_end = row.ecn.hold_end := by first | rfl | assumption)
     (hchal : row'.challenge.count.val ≤ row'.settings.challenge_limit.val)
-    (hnow' : row'.now.val ≤ s'.clock.val)
+    (hnow' : row'.now.val = s'.clock.val)
     (hnow_ge : row.now.val ≤ row'.now.val)
     (hdef' : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hcold' : ColdMaskSound row')
@@ -181,17 +182,20 @@ theorem arrive_nonProcess_step_rel_of_tcb
     OnTime r l [ev] t t := by
   intro r t nm ev
   obtain ⟨rel, atTime, onTime, -⟩ :=
-    arrive_nonProcess_step_rel_of_cursor (nx := row.send.next)
+    arrive_nonProcess_step_rel_of_cursor (nx := row.send.next) (row' := TcpEffect.waitedRow row')
       hrel hR hRows hNB hDue hslot hft hnot_tw hopen hcs_nm hmatch0 hact
       (.inl ⟨rfl, fun answered => ⟨ordinary answered, hreply_ack answered⟩⟩) hnc hq hxt hb hfits
       hretRoute hdispatch hchallenge hrecv hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
       hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hstate hgen hends hbound
       (hsend.trans rfl) hrecv_f hsendBuf hrecvBuf hearly hsettings hrcold hscold hsacked hagreed
       hnagle hcc hretrans hut_ms hka_ms hka_owed hidle hprobes hprobe_ans hreports
-      htos hhop hopened hcong hkarn (by rw [htimers])
+      htos hhop hopened hcong hkarn
+      (by rw [(TimersWaited.of_waited row').others, htimers])
+      ((PersistWaited.of_waited row').frame (by rw [htimers]) rfl rfl rfl rfl rfl rfl)
+      (fun wake => (wake.of_frame (by rw [← htimers]) hsend (by rw [hsendBuf])).waited) (Started.of_waited row')
       ((TcpLayerRowTimers.RowTimers.of_inv hNB hslot).kept hstate hsend hsettings hretrans hut_ms hka_ms
         hut_at hka_at hka_owed hidle hprobes hprobe_ans hopened htimers hrtt hka_from hlast_ka hout_since
-        hlast_heard hnow_ge hdef' howes_mono)
+        hlast_heard hnow_ge hdef' howes_mono).waited
       hreset htw_at_far hreopen hrtt hrtt_cfg hack_delay
       htx_base htx_max hka_from hlast_ka hout_since hlast_heard hoffer_ts hecn_en hhas_rxw hlast_rxw
       hecn_cwr hecn_red hecn_hold hchal hnow' hnow_ge hdef' hcold' howes_mono hack_mono hreply_owes

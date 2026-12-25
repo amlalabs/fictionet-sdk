@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.FinArrives.Ack
 import TcpLayer.Lemmas.FinArrives.Fin
 import TcpLayer.Lemmas.PureAck.RowStepsParts
 import TcpLayer.Effect.Conn.Unsent
+import TcpLayer.Effect.Output.StartWait
 
 /-! # The row after a FIN in FIN-WAIT-2
 
@@ -10,7 +11,8 @@ import TcpLayer.Effect.Conn.Unsent
 `clock` when behind it, with no timer due, for a FIN with ACK of SND.UNA at RCV.NXT, no text,
 no options: the general path (`arrive_row_opens_general`, `general_takes_fin`), the text step
 (`arrive_text_fin_wait_two`) and the FIN (`arrive_fin_fin_wait_two`). The row it answers is
-`finTaken` of `windowed`, with `owes` raised: an ACK is owed. -/
+`finTaken` of `windowed`, with `owes` raised: an ACK is owed. Nothing waits on it (`nothing_left`), so `start_wait`
+leaves it alone. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerPureAck
@@ -59,6 +61,16 @@ theorem windowed_shape {B E : Type} (c : conn.Conn B E) (offered : U64) (window 
     exact ⟨_, _, _, _, _, _, _, rfl, (fun h => by cases h), (fun _ => ⟨rfl, rfl, rfl⟩)⟩
   · rw [same, newer]
     exact ⟨_, _, _, _, _, _, _, rfl, (fun _ => ⟨rfl, rfl, rfl⟩), (fun h => by cases h)⟩
+
+/-- In FIN-WAIT-2 the text and our FIN are acknowledged: nothing is left to send. -/
+theorem nothing_left {laws : TcpStorageLaws mem} {b : conn.Conn Bf Rn} (sound : WellFormedRow laws b)
+    (state : b.state = .FinWait2) : b.send_buffer.len = 0#usize ∧ TcpEffect.finUnsent b = false := by
+  obtain ⟨at_, sent, below⟩ := sound.ourFinAcked (Or.inl state)
+  refine ⟨UScalar.eq_of_val_eq ((sound.finSent at_ sent).2 below), ?_⟩
+  have fin : b.incarnation.send.fin = .Sent at_ := sent
+  unfold TcpEffect.finUnsent
+  rw [fin]
+  exact decide_eq_false (Nat.not_le_of_lt (Nat.lt_of_lt_of_le below sound.unaNext))
 
 /-- The row `arrive_row_with` answers for the FIN: `finTaken` of `windowed`, `owes` raised. -/
 theorem row_takes_fin (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
@@ -126,7 +138,13 @@ theorem row_takes_fin (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
       omega)
     rst syn ack urg fin cwr empty seqAt ackAt shifted' offeredOpen (by rw [win]; exact textRun)
     (by simp [finTaken]) unsent
+  have idle : TcpEffect.waitedRow { finTaken w next mask timers with owes := true } =
+      { finTaken w next mask timers with owes := true } := by
+    obtain ⟨text, sent⟩ := nothing_left sound state
+    rw [hw]
+    unfold windowed TcpEffect.recordWindow
+    split <;> exact TcpEffect.waitedRow_idle text sent
   rw [general, owed]
-  rfl
+  exact (TcpEffect.thenWaits_ok _ _).trans (congrArg (fun a => ok (arrive.Reply.None, a)) idle)
 
 end TcpLayerFinArrives

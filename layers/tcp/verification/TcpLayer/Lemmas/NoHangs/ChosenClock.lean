@@ -83,20 +83,6 @@ private theorem too_large_chosen_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
         rw [← Library.ok_inj steppedOk, stepped_clock, effNow_val]
       · exact unsent_chosen_clock mem (s := {s with rows := restore (some limited), prepared := .Row row}) run
 
-/-- `unsent` leaves the clock at `max clock now`, including when it
-reduces the chosen row's segment size. -/
-theorem unsent_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {f : fictionet_interface_datagrams.SendRefusal}
-    (e : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now f = ok s') :
-    s'.clock.val = max (callTime now) s.clock.val := by
-  have run := (TcpEffect.Tcp.layer_unsent_eq mem s now f).symm.trans e
-  cases f with
-  | Arguments | NoRoute | LocalNetwork => exact unsent_chosen_clock mem run
-  | TooLarge limit => exact too_large_chosen_clock mem (limit := .Segment limit) run
-  | AddressUnreachable6 =>
-    obtain ⟨⟨rows, prepared, reports⟩, _, finish⟩ := Library.bind_ok_inv run
-    exact unsent_chosen_clock mem
-      (s := { s with rows, prepared, reports_owed := reports }) finish
-
 /-- `deferred` leaves the clock at `max clock now`. -/
 theorem deferred_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     (e : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem s now = ok s') :
@@ -126,6 +112,25 @@ theorem deferred_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     split at e' <;> (rw [ok.injEq] at e'; subst e'; rfl)
+
+/-- `unsent` leaves the clock at `max clock now`, including when it
+reduces the chosen row's segment size. -/
+theorem unsent_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {f : fictionet_interface_datagrams.SendRefusal}
+    (e : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now f = ok s') :
+    s'.clock.val = max (callTime now) s.clock.val := by
+  have run := (TcpEffect.Tcp.layer_unsent_eq mem s now f).symm.trans e
+  cases f with
+  | Arguments | NoRoute =>
+    dsimp only at run
+    split at run
+    · exact deferred_clock mem run
+    all_goals exact unsent_chosen_clock mem run
+  | LocalNetwork => exact unsent_chosen_clock mem run
+  | TooLarge limit => exact too_large_chosen_clock mem (limit := .Segment limit) run
+  | AddressUnreachable6 =>
+    obtain ⟨⟨rows, prepared, reports⟩, _, finish⟩ := Library.bind_ok_inv run
+    exact unsent_chosen_clock mem
+      (s := { s with rows, prepared, reports_owed := reports }) finish
 
 
 end TcpLayerNoHangs

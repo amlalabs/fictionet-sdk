@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.SynAckHeld
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.RowDefs.TextKept
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaits
 import TcpLayer.Inv.TopInv.ResendKept
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.OpenedLog
@@ -248,9 +249,9 @@ structure HostQueueInv (mem : memory.Memory M Bf Rn Rw Ow)
   deferred_row_logged : ∀ i row, SlotSome mem s i row →
     row.state ≠ .Closed → (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
     CallsEv.deferred s.deferred_at.val (slotRecordId i row) ∈ l
-  deferred_tw_live : ∀ i row, SlotSome mem s i row →
+  deferred_timers : ∀ i row, SlotSome mem s i row →
     row.state ≠ .Closed → (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-    DeferredTwLive s.deferred_at row
+    TimersPast s.deferred_at row
   deferred_owed_imp :
     (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 → 0 < s.owed_len.val
   deferred_mask_bits :
@@ -269,6 +270,15 @@ structure HostQueueInv (mem : memory.Memory M Bf Rn Rw Ow)
       (row.reports.pending = true ↔ rowPendingReports row ≠ [])) ∧
     (∀ nm r, (nm, r) ∈ prs ↔
       ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ r ∈ rowPendingReports row)
+
+/-- A row was put off no later than the host's clock. -/
+theorem HostQueueInv.put_off_le {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {bytes : Usize}
+    {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
+    (queue : HostQueueInv mem laws s l) (clock : ClockInv mem laws bytes key cookieKey deviceMtu s l)
+    (slot : SlotSome mem s i row) (live : row.state ≠ .Closed)
+    (put : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) : s.deferred_at.val ≤ s.clock.val :=
+  clock.deferred_clock fun none_ => queue.deferred_rows_sync ⟨i, row, slot, live, put⟩ (by
+    rw [none_]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp)
 
 /-- Established connections using SACK repair have SACK permission in both SYNs. -/
 theorem RowMatchesInc.sack_agreed_of_repair {Bf Rn : Type}
@@ -501,6 +511,9 @@ structure DueInv (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw Ow
     (row.send.una.val < row.send.next.val →
       RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
         RtoProgressClock row s.clock)
+  /-- What waits for the window goes when its timeout is over (`WindowWaits`). -/
+  window_waits : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
+    WindowWaits row inc.agreed (entries inc.log)
   fin_queued_progress : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row ∨
@@ -517,7 +530,7 @@ structure DueInv (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw Ow
   /-- Text that may go is owed (`TextKept`). -/
   text_kept : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc → TextKept row
   /-- A SYN,ACK due again goes, or R2 keeps it back (`ResendKept`). -/
-  resend_kept : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc → ResendKept row s.clock
+  resend_kept : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc → ResendKept row inc s.clock
   unsent_progress : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     HasFourTuple row.state →
     row.state ≠ .SynSent →
