@@ -62,9 +62,8 @@ def sockets.udp_calls.UdpSockets.send_room
       let r1 ←
         sockets.udp_calls.UdpSockets.ends_now UdpMemoryInst self stack «at»
           e.df_mode «to» len
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
+      match r1 with
+      | core.result.Result.Ok _ =>
         let (o1, row_mut_back) ←
           UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
             self.udp.rows «at»
@@ -129,13 +128,9 @@ def sockets.udp_calls.UdpSockets.send_room
                     { row with tx := { row.tx with payload := t1 } })
                 { self with udp := { self.udp with rows := t2 }, entries := t }
             ok (core.result.Result.Ok s3, back)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let (r2, _) ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (Slice Std.U8) (core.convert.FromSame sockets.udp.UdpSendError)
-            residual
-        let back := fun r3 => self
-        ok (r2, back)
+      | core.result.Result.Err e1 =>
+        let back := fun r2 => self
+        ok (core.result.Result.Err e1, back)
   | core.result.Result.Err _ =>
     let back := fun r1 => self
     ok (core.result.Result.Err sockets.udp.UdpSendError.InvalidHandle, back)

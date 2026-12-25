@@ -93,12 +93,9 @@ private theorem send_room_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
     have now := ends_now_iff.1 now
     cases judged with
     | Err why =>
-      simp [core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from] at ran
-      obtain ⟨rfl, rfl⟩ := ran
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
       exact .refused selected now fun _ => rfl
     | Ok ends =>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
       obtain ⟨loc, rem, check⟩ := ends
       cases now with
       | @taken row _ read found goes =>
