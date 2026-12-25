@@ -55,7 +55,6 @@ open TcpLayerTopHandshakeSynSentCrossingStep (crossingInc)
 open TcpLayerTopDataGeneralProcEvs (procEv)
 open TcpLayerTopHandshakeSynRecvCrossingRowFields
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

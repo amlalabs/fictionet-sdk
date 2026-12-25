@@ -74,7 +74,6 @@ open TcpLayerTopHandshakeSynRecvArmRstItem (rstStamp rstMore tx_tos_rst_spec owe
 open TcpLayerTopHandshakeSynRecvRstObs (rstHeld rstHeld_ok)
 open TcpLayerTopHandshakeSpecs (step_noop_event_with)
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

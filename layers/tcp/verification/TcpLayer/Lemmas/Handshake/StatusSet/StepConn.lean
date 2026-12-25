@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingWindowWaits
 import RfcFormTcpCalls.PathAndReceive
 import TcpLayer.Lemmas.Handshake.StatusSet.StepConn.Helpers
@@ -13,7 +14,6 @@ open TcpLayerTopHandshakeSpecs
 open TcpLayerTopHandshakeRowSpecs
 open TcpLayerTopHandshakeUserTrace
 open TcpLayerTopHandshakeHostLog
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -870,7 +870,10 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
                 · exact Or.inr (Or.inr (hfar.clock_mono hclk_le))
           window_waits := fun j rj c0 ha => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · sorry
+            · rw [hinc'_entries]
+              exact hpres.window_waits (((hdue.window_waits i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).host hrows
+                (hRel.clock_inv.row_now_le i row hslot) ⟨hslot, hne_cl, hinc_last, hrm⟩ (es := [.user t uc])
+                (by simpa using waitQuiet_user huc) (by simpa [Entry.time, ht_eq_eff] using hclk_le)).of_frame id (now := hnow_ge))
             · exact hdue.window_waits j rj c0 ha0
           fin_queued_progress := fun j rj c0 ha hq => by
             rw [hf_clk]

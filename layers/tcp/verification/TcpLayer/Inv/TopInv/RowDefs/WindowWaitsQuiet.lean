@@ -16,9 +16,10 @@ namespace TcpLayerTopInv
 
 variable {Bf Rn : Type} {M : Type}
 
-/-- The entry is no segment, no SEND and no CLOSE. -/
+/-- The entry is no segment, no SEND of any text and no CLOSE. -/
 def WaitQuiet : Entry M → Prop
-  | .sent .. | .received .. | .wire (.sent _) | .wire (.received _) | .user _ (.send ..) | .user _ .close => False
+  | .sent .. | .received .. | .wire (.sent _) | .wire (.received _) | .user _ .close => False
+  | .user _ (.send text ..) => text = []
   | _ => True
 
 /-- The two logs agree in all that `DataWaits`, `IdleShut` and `TextWaits` read. -/
@@ -68,7 +69,11 @@ private theorem sameWait_snoc (a : Agreed) (log : List (Entry M)) {e : Entry M} 
       unfold sendStream
       rw [List.filterMap_append, List.flatten_append]
       cases e with
-      | user t c => cases c <;> first | exact quiet.elim | simp
+      | user t c =>
+        cases c with
+        | send text => simp [show text = [] from quiet]
+        | close => exact quiet.elim
+        | _ => simp
       | _ => simp
     unfold queued written
     rw [sent, given]
@@ -95,5 +100,22 @@ theorem WindowWaits.quiet {row : conn.Conn Bf Rn} {a : Agreed} {log es : List (E
   kept.append (fun _ _ => le_rfl) (fun waits => kept.closed ((SameWait.of_quiet a log quiet).waitsClosed.mp waits))
     (fun _ _ _ => id) (fun _ e at_ _ => dated e (List.mem_of_getElem? at_))
     (fun _ _ _ at_ _ => (quiet _ (List.mem_of_getElem? at_)).elim)
+
+/-- A call that leaves the row owing a segment, a SEND or a CLOSE, takes the clause with it. -/
+theorem WindowWaits.owing {before after : conn.Conn Bf Rn} {a : Agreed} {log es : List (Entry M)}
+    (kept : WindowWaits before a log) (owes : RowReadyOrDeferred after)
+    (no_arrival : ∀ x m, .received x m ∉ es) (dated : ∀ e ∈ es, before.retrans.una_since.val ≤ e.time)
+    (now : before.now.val ≤ after.now.val := by exact le_rfl)
+    (una_since : after.retrans.una_since = before.retrans.una_since := by rfl)
+    (hold : after.ecn.timer_hold = before.ecn.timer_hold := by rfl)
+    (hold_end : after.ecn.hold_end = before.ecn.hold_end := by rfl)
+    (persist : after.timers.persist.val ≤ before.timers.persist.val := by exact le_rfl)
+    (first : after.retrans.first_handoff = before.retrans.first_handoff := by rfl)
+    (retry : after.retrans.retry_since = before.retrans.retry_since := by rfl) :
+    WindowWaits after a (log ++ es) :=
+  kept.append (fun _ _ => by rw [una_since]) (fun _ => .inl owes)
+    (fun _ _ _ waits => waits.of_frame (fun _ => owes) now hold hold_end persist first retry)
+    (fun _ e at_ _ => una_since ▸ dated e (List.mem_of_getElem? at_))
+    (fun _ x m at_ _ => absurd (List.mem_of_getElem? at_) (no_arrival x m))
 
 end TcpLayerTopInv

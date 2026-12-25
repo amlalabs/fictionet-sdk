@@ -21,18 +21,24 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
+/-- A slot whose clock is `clock`. -/
+theorem WindowWaits.at_slot {matched : Prop} {nm clock : Nat} (kept : WindowWaits row inc.agreed (entries inc.log))
+    (wf : RowSlotWfWith laws config matched row) (now : row.now.val ≤ clock) (live : row.state ≠ .Closed)
+    (logged : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
+    {es : List (Entry Msg)} (quiet : ∀ e ∈ es, WaitQuiet e) (dated : ∀ e ∈ es, clock ≤ e.time) :
+    WindowWaits row inc.agreed (entries inc.log ++ es) := by
+  by_cases four : HasFourTuple row.state
+  · exact kept.quiet quiet fun e added => ((wf.connected four).una_since.trans now).trans (dated e added)
+  · have listening : row.state = .Listen := by
+      cases state : row.state <;> simp_all [HasFourTuple]
+    exact .of_idle fun idle => not_established_of_opening logged (.inl listening)
+      ((SameWait.of_quiet inc.agreed (entries inc.log) quiet).stands.symm.trans idle.1)
+
 theorem WindowWaits.host (kept : WindowWaits row inc.agreed (entries inc.log))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (now : row.now.val ≤ s.clock.val) (active : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     {es : List (Entry Msg)} (quiet : ∀ e ∈ es, WaitQuiet e) (dated : ∀ e ∈ es, s.clock.val ≤ e.time) :
-    WindowWaits row inc.agreed (entries inc.log ++ es) := by
-  by_cases four : HasFourTuple row.state
-  · exact kept.quiet quiet fun e added =>
-      (((rows.slot_wf i row active.1).connected four).una_since.trans now).trans (dated e added)
-  · have listening : row.state = .Listen := by
-      have open_ := active.2.1
-      cases state : row.state <;> simp_all [HasFourTuple]
-    exact .of_idle fun idle => not_established_of_opening active.2.2.2 (.inl listening)
-      ((SameWait.of_quiet inc.agreed (entries inc.log) quiet).stands.symm.trans idle.1)
+    WindowWaits row inc.agreed (entries inc.log ++ es) :=
+  kept.at_slot (rows.slot_wf i row active.1) now active.2.1 active.2.2.2 quiet dated
 
 end TcpLayerTopInv

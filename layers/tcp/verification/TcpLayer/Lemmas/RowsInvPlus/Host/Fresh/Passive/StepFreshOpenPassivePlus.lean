@@ -62,7 +62,6 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

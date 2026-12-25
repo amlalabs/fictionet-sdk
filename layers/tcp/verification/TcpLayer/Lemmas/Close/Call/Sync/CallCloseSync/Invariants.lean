@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Frame.DeviceMssSync
 import RfcFormTcpUniq
 import TcpProtoSpec.Progress
@@ -81,7 +82,6 @@ open TcpLayerTopCloseLog TcpLayerTopCloseFrame TcpLayerTopCloseStale
 open TcpLayerTopCloseUserRfc TcpLayerTopCloseReopen
 open TcpLayerTopCloseHelpers
 open TcpLayerTopHandshakeReclaim
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -631,8 +631,18 @@ theorem close_sync_invariants
               · exact Or.inr (Or.inl h0)
               · exact Or.inr (Or.inr (h0.clock_mono hle))
         window_waits := fun j r' c hact => by
-          rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
-          · sorry
+          rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, ha0⟩ | ⟨_, ha0⟩
+          · have called : now1.val ≤ t := by
+              have read := hclk'.clock_eq
+              rw [TcpLayerTopTimersReset.latest_append, TcpLayerTopTimersReset.latest_singleton _ _ t rfl] at read
+              exact read.le.trans (max_le (Nat.le_max_right _ _) le_rfl)
+            have clocked : X.val ≤ now1.val := by have := hclk'.row_now_le nm.row r1 hslotI'; rwa [hr1_eq'] at this
+            rw [hinc1_ent, hr1_eq']
+            exact (hdue.window_waits nm.row r inc ha0).owing (.inl rfl) (by simp)
+              (fun e added => by
+                rw [List.mem_singleton.mp added]
+                exact ((((hwfI.connected hft_r).una_since.trans hX.1).trans clocked).trans called))
+              (now := hX.1) (persist := (congrArg UScalar.val htm_per).le)
           · exact (hdue.window_waits j r' c ha0).of_frame id
         fin_queued_ready := fun j r' c hact h1 h2 h3 hfree => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩

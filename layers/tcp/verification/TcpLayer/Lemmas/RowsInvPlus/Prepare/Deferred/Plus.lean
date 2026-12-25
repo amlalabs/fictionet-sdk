@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -361,7 +362,12 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       simpa only [hmarked_id] using
         TcpLayerTopFrameHostDue.changedDue_now_owes (n' := marked.now) (ow := marked.owes)
           hStep hdue_mid id (by rw [hproto']; rfl) (by rw [hproto']; rfl)
-          (fun _ _ h1 h2 h3 => by rw [hproto'] at h1 h2 h3; exact ⟨h1, h2, h3⟩) sorry
+          (fun _ _ h1 h2 h3 => by rw [hproto'] at h1 h2 h3; exact ⟨h1, h2, h3⟩) (by
+            rw [TcpLayerTopFrame.appendOwn_entries]
+            exact (hdue_mid.window_waits at_ marked inc ⟨written, hmarked_state ▸ hlive, by rw [hnm_marked]; exact lastInc,
+              by rw [hnm_marked]; exact hm_mid⟩).at_slot (hRows_mid.slot_wf at_ marked written)
+              (hRel_mid.clock_inv.row_now_le at_ marked written) (hmarked_state ▸ hlive) hm_mid
+              (by simp [entry, entries, WaitQuiet]) (by simp [entry, entries, Entry.time, hs''_clk, tick]))
     have hdue_after : DueInv deviceMtu mem laws s'' cs' (mid ++ [event]) :=
       TcpLayerTopFrameHostDue.due_after hStep hRows_mid hdue_mid hCDue
     have hLogged_after : OnlyLogged (toHostLog (mid ++ [event])) := by

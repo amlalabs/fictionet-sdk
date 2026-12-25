@@ -150,6 +150,7 @@ theorem sendFields_frame_with_queue {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat 
   have notBefore2 := TcpLayerTopFrameHostDue.notBefore_after step rows notBefore notBeforeChecks
   have dueChecks := TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_due_checks (L' := L ++ []) step due oldActive
     slot rowShape id (fun less => absurd less (Nat.lt_irrefl _)) rfl rfl (fun _ _ received needs unanswered => ⟨received, needs, unanswered⟩)
+    (due.window_waits at_ r inc oldActive)
   have due2 := TcpLayerTopFrameHostDue.due_after step rows due dueChecks
   simp only [List.append_nil] at rows2 notBefore2 due2
   exact ⟨rows2, records2, notBefore2, due2, clock2, queue⟩

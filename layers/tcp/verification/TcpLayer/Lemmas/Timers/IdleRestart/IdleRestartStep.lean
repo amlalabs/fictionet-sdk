@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
@@ -53,7 +54,6 @@ open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot (SlotInv ActiveAt slotInv_of_invs)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -340,7 +340,9 @@ theorem slotInv_after_idleRestart
           hold.zwp_armed inc b ha_old hpaw (by rw [← hframe.send_buffer]; exact hlen)
       window_waits := fun inc0 ha => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
-        sorry
+        rw [hlog', hframe.eq]
+        exact ((hold.window_waits inc ha_old).at_slot hold.slot_wf hold.row_now_le ha_old.1 ha_old.2.2
+          (es := [.idleRestart clk.val cv]) (by simp [WaitQuiet]) (by simp [Entry.time])).of_frame id
       fin_queued_progress := fun inc0 ha hfin => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         simpa only [RowReadyOrDeferred, TcpLayerTopInv.QueuedOutputTimer,

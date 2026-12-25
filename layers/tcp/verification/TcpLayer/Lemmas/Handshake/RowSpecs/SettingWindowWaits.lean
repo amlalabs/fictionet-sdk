@@ -1,5 +1,6 @@
-import TcpLayer.Inv.TopInv.RowDefs.WindowWaits
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsQuiet
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
+import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 
 /-! # A setting keeps the wait for the window -/
 
@@ -9,6 +10,12 @@ open TcpLayerTopInv TcpProtoSpec
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeRowSpecs
+
+/-- A status, a setting and a RELEASE add neither text nor a CLOSE. -/
+theorem waitQuiet_user {M : Type} {time : Nat} {call : UserCall}
+    (quiet : TcpLayerTopHandshakeUserTrace.IsStatusOrSetting call ∨ call = .release) :
+    WaitQuiet (M := M) (.user time call) := by
+  cases call <;> simp_all [WaitQuiet, TcpLayerTopHandshakeUserTrace.IsStatusOrSetting, UserCall.isSetting]
 
 /-- A setting keeps what waits for the window: it changes none of the timers and marks the wait reads. -/
 theorem SettingPreserves.window_waits {B E M : Type} {before after : conn.Conn B E} {a : Agreed}

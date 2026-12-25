@@ -443,7 +443,10 @@ theorem send_written_live_step
             receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
         exact hmatch0.rx_urgent_floor hft (hr_state ▸ hne) (hr_recv ▸ hnf)
   obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-    live_dataUser_step_invs (hr_text := by
+    live_dataUser_step_invs (hr_sent := by
+        by_cases hc : 0 < (Slice.len data).val
+        · exact .inr (hcount_owes hc)
+        · exact .inl (List.length_eq_zero_iff.mp (by simp [tcpOcts] at hc ⊢; exact hc))) (hr_text := by
         by_cases hc : 0 < (Slice.len data).val
         · exact Or.inr (hcount_owes hc)
         · exact Or.inl (UScalar.eq_of_val_eq (by omega))) (hr_max_window := by rw [hrow'_eq]) (hr_ts_bytes := by rw [hrow'_eq]) (hr_ts_bytes_at := by rw [hrow'_eq])

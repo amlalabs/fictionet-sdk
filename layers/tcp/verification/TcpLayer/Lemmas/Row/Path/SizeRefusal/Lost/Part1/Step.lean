@@ -1,4 +1,5 @@
 import RfcFormTcpCalls.PathAndReceive
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Frame.Host.Ordinary
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.TimerRowEmit
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Part1.Out
@@ -299,7 +300,12 @@ theorem lost_part1
         (sizeNext_replies inc t limit.val none)
         (sizeNext_snd inc t limit.val none)
         (TcpLayerTopHandshakeArriveIcmpEnd.no_new_ack_after_path_reduction
-          (sizeNext_proto inc t limit.val none) rfl))
+          (sizeNext_proto inc t limit.val none) rfl)
+        (by
+          rw [sizeNext_entries]
+          exact (hDue.window_waits at_ row inc oldActive).host hRows (hci.row_now_le at_ row hslot) oldActive
+            (by simp [sizeSuffix, sizeTagEntries, sizeCongestionTail, WaitQuiet])
+            (by simp [sizeSuffix, sizeTagEntries, sizeCongestionTail, Entry.time, Event.time, t])))
   have pathAfter : RowPathCong deviceMtu row1 (sizeNext inc t limit.val none) := by
     refine pathCong.of_cut (limit.val - 20)
       (by have capLt : limit.val < 2 ^ 32 := limit.hBounds; omega)

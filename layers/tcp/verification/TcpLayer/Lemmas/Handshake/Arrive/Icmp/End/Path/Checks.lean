@@ -46,7 +46,6 @@ open TcpLayerTopHandshakeHostLog
 open TcpLayerTopHandshakeUserTrace
 open TcpLayerTopHandshakeReclaim
 open TcpLayerTopRecoverable
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -484,6 +483,7 @@ theorem path_reduction_due_checks
     (repliesRead : owedReplies next.agreed next.proto = owedReplies incPath.agreed incPath.proto)
     (sndRead : sndState next.agreed next.proto = sndState incPath.agreed incPath.proto)
     (dueAck : TcpLayerTopFrameHostDue.NoNewAck incPath next)
+    (waits : WindowWaits row next.agreed (entries next.log))
     (L' : List (CallsEv Msg) := clockLog ++ batch)
     (deferredLog : ∀ time n, CallsEv.deferred time n ∈ clockLog → CallsEv.deferred time n ∈ L' := by
       exact fun _ _ found => List.mem_append_left _ found) :
@@ -514,7 +514,7 @@ theorem path_reduction_due_checks
       unacked_rto_armed := fun time _ onFlight => ?_
       unacked_retransmit_armed := fun _ outstanding => ?_
       zwp_armed := fun window _ read hasData => ?_
-      window_waits := sorry
+      window_waits := fun _ => by subst rowShape; exact waits.of_frame readyAfter
       fin_queued_progress := fun _ queued => ?_
       fin_queued_ready := fun _ queued matched hasData free => ?_
       text_kept := fun _ => ?_

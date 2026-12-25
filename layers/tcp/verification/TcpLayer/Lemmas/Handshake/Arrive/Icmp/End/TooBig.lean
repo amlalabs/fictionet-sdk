@@ -1,4 +1,5 @@
 import RfcFormTcpCalls.PathAndReceive
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.TooBig.ReductionTail
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.TooBig.RowMatch
 import TcpLayer.Lemmas.Frame.DeviceMssSync
@@ -686,7 +687,12 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       no_new_ack_after_path_reduction (reductionTailProto reported current) rfl
     have dueChecks :=
       path_reduction_due_checks step pathDue oldActive selectedPath
-        rowShape keepsOwes lowered repliesRead sndRead dueAck
+        rowShape keepsOwes lowered repliesRead sndRead dueAck (by
+          rw [show entries next.log = _ from reductionTailEntries reported current, List.append_assoc]
+          exact (pathDue.window_waits at_ row incPath oldActive).host pathRows.1
+            (clockedRel.clock_inv.row_now_le at_ row selectedPath) oldActive
+            (by cases current <;> simp [congestionTail, WaitQuiet])
+            (by cases current <;> simpa [congestionTail, Entry.time, Event.time] using (clockRead.trans timeRead.symm).le))
     have postDue : DueInv deviceMtu mem laws final csNext (l ++ reductionTailCalls reported current) := by
       rw [logSplit]
       exact TcpLayerTopFrameHostDue.due_after step pathRows.1 pathDue dueChecks

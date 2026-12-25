@@ -1,4 +1,5 @@
 import RfcFormTcpCalls.PathAndReceive
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -75,7 +76,6 @@ open TcpLayerTopHandshakeReclaim
 open TcpLayerTopHandshakeIcmpTrace
 open TcpLayerTopHandshakeIcmpSpecs
 open TcpLayerTopRecoverable
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -767,7 +767,10 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
                  fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
       window_waits := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · sorry
+        · rw [hinc'_ent]
+          exact ((hdue.window_waits at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).host hrows (hRel.clock_inv.row_now_le at_ row hslot)
+            ⟨hslot, hne_cl, hinc_last, hrm⟩ (es := [.icmp t ie]) (by simp [WaitQuiet])
+            (by simpa [Entry.time, ht_eq_eff] using hclk_le)).of_frame id
         · exact hdue.window_waits j rj c0 ha0
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]

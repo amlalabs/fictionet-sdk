@@ -41,7 +41,6 @@ open TcpLayerTopInv TcpLayerTopFrame
 open TcpLayerCookieSeatedPremises TcpLayerCookieShape
 open TcpLayerTopDataGeneralProcRow (ProcRowOk)
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 namespace TcpLayerCookieProbe

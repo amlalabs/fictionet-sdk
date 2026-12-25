@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Advice.RowMatch
 import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
@@ -21,7 +22,6 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -46,7 +46,7 @@ theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv
     {init : List (Inc Msg)} {inc : Inc Msg} {t : Nat}
     {pair : Lookup.Pair AddressesRoutes.Address}
     (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
-    (notListen : row.state ≠ .Listen)
+    (notListen : row.state ≠ .Listen) (dated : clk.val ≤ t)
     (hcs : cs (slotRecordId i row) = init ++ [inc])
     (hcs' : cs' (slotRecordId i row) =
       init ++ [{ inc with own := inc.own ++ [.entry (.negativeAdvice t)] }])
@@ -93,7 +93,13 @@ theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv
     unacked_rto_armed := ?_
     unacked_retransmit_armed := fun c ha => h.unacked_retransmit_armed inc (back c ha).2
     zwp_armed := ?_
-    window_waits := sorry
+    window_waits := fun c ha => by
+      rw [(back c ha).1, show entries inc'.log = entries inc.log ++ [.negativeAdvice t] by
+        change entries (inc.carried ++ (inc.own ++ _)) = _
+        rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]]
+      have old := (back c ha).2
+      exact ((h.window_waits inc old).at_slot h.slot_wf h.row_now_le old.1 old.2.2 (by simp [WaitQuiet])
+        (by simpa [Entry.time] using dated)).of_frame id
     fin_queued_progress := fun c ha => h.fin_queued_progress inc (back c ha).2
     fin_queued_ready := fun c ha => h.fin_queued_ready inc (back c ha).2
     text_kept := fun c ha => (h.text_kept inc (back c ha).2).of_frame id
