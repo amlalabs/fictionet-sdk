@@ -397,7 +397,7 @@ fn icmpv6_checksum(src: u128, dst: u128, icmp: &[u8]) -> u16 {
 }
 
 /// Builds a 60+-byte Ethernet frame carrying an ICMPv6 packet.
-pub(super) fn eth_icmpv6(
+fn eth_icmpv6(
     dst_mac: [u8; 6],
     src_mac: [u8; 6],
     src: u128,
