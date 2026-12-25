@@ -44,6 +44,13 @@ theorem tcpStatus_at {handle : sockets.TcpHandle} {status : sockets.tcp.TcpStatu
   have none_ := (tcpSockets_observations_refused 0#usize (Array.to_slice (Std.Array.empty U8)) refused).1
   cases Library.ok_inj (ran.symm.trans none_)
 
+/-- The entry a handle is at has it named. -/
+theorem tcpNamed_of_at {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {slot : Usize}
+    {entry : sockets.TcpEntry} (place : TcpSocketAt p.tcp before.sockets.tcp handle slot entry) :
+    TcpNamed before.sockets handle entry :=
+  let ⟨es, read, here⟩ := place.entryAt
+  ⟨minted, ⟨es, read, by rw [← place.place]; exact here⟩, place.tag⟩
+
 theorem tcpStatus_seen (stands : StandsWith codeOffsets s n before m g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {nm : TcpName} (hasNm : g.nm handle = some nm)
     {status : sockets.tcp.TcpStatus}
@@ -51,9 +58,7 @@ theorem tcpStatus_seen (stands : StandsWith codeOffsets s n before m g r)
     ∃ entry row, TcpSeen p before g handle nm entry row status := by
   obtain ⟨slot, entry, place⟩ := tcpStatus_at ran
   obtain ⟨es, read, here⟩ := place.entryAt
-  have named : TcpNamed before.sockets handle entry :=
-    ⟨minted, ⟨es, read, by rw [← place.place]; exact here⟩, place.tag⟩
-  have socket := stands.program.tcp handle entry named
+  have socket := stands.program.tcp handle entry (tcpNamed_of_at minted place)
   have cast_ : UScalar.cast .Usize handle.row = slot :=
     UScalar.eq_of_val_eq ((handleRow_val handle.row).trans place.place.symm)
   have is := socket.nm.symm.trans hasNm
