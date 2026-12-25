@@ -102,35 +102,31 @@ private theorem text_waits (dialled : DialledRow laws config key cookieKey devic
   rw [given_, List.length_nil, Nat.zero_add, split_] at took
   exact accepted_next (still.receives _) (still.reads _).1 (still.reads _).2.1 starts short quiet took
 
+/-- Each row that has the name is CLOSED with nothing to read, or `octets` are what waits on it. -/
+def NameTaken (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) (octets : Bytes) : Prop :=
+  ∀ row, SlotSome mem s nm.row row → row.generation = nm.generation →
+    Spent row ∨ tcpOcts (TcpLayerTopDataRing.ringBytes (bufLaw laws) row.recv_buffer) = octets
+
 /-- **The first text after the answer.** -/
-theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {now : U64} {b a}
-    (evidence : tcpArrivalEvidence deviceMtu b) (run : (tcpTakes mem).arrive s now b = ok (a, s'))
-    {pair : Option (Lookup.Pair Address)} {t : Nat} {here : Address} {port : UInt16}
-    {remote : Lookup.Socket Address} {b' : Bool} {route : Option (List Nat)}
-    (opened : .conn (tcpNameId nm) ⟨pair, some (.active port remote),
-      .entry (.user t (.openActive (some here) b' route))⟩ ∈ toHostLog (project l))
-    (one : (rxs (ranIn (toHostLog (project l)) (tcpNameId nm))).length ≤ 1)
+theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    {pair : Lookup.Pair Address} {seq window : Nat} (on : DialOn mem s l nm pair 1 seq window)
     (answered : NameAnswered mem s nm irs edge)
-    {src dst : Address} {x : SegmentIn}
-    (reads : ∀ done, tcpReadingWithSettle.below done (.record b) = .host (.segment src dst x))
-    (pairIs : arrivedFor src dst x.bytes = ⟨⟨here, port⟩, remote⟩)
-    {net : Network} (over : network (arrivedFor src dst x.bytes) = some net) {seg : Segment}
-    (accept : Received net x.bytes (.accept seg)) (plain : optionArea x.bytes = [])
-    (enters : ∀ a : Arrival, a.segment.header = parseHeader x.bytes →
-      a.broadcastDestination = x.facts.broadcastDestination → a.sourceValid = x.facts.sourceValid →
-      discardsIngress a = false)
-    {tx : Tx} (sent : .sent tx ∈ ranIn (toHostLog (project l)) (tcpNameId nm)) (syn : tx.seg.header.flags.syn = true)
+    {x : SegmentIn} (brought : Brought mem deviceMtu s s' pair x)
     (flags : (parseHeader x.bytes).flags = Flags.ofNat 16 ∨ (parseHeader x.bytes).flags = Flags.ofNat 24)
     (seqIs : (parseHeader x.bytes).seq = UInt32.ofNat irs + 1)
-    (acks : (parseHeader x.bytes).ack = tx.seg.header.seq + 1)
-    (some_ : 20 < x.bytes.length) (fits : irs + 1 + (x.bytes.length - 20) ≤ edge)
-    {next : conn.Conn Bf Rn} (slot : SlotSome mem s' nm.row next) (same : next.generation = nm.generation) :
-    Spent next ∨
-      tcpOcts (TcpLayerTopDataRing.ringBytes (bufLaw laws) next.recv_buffer) = x.bytes.drop 20 := by
+    (acks : (parseHeader x.bytes).ack = UInt32.ofNat seq + 1)
+    (some_ : 20 < x.bytes.length) (fits : irs + 1 + (x.bytes.length - 20) ≤ edge) :
+    NameTaken laws s' nm (x.bytes.drop 20) := by
+  intro next slot same
+  obtain ⟨⟨now, b, a, src, dst, net, seg, evidence, run, reads, pairIs, over, accept, enters⟩, plain⟩ := id brought
+  obtain ⟨_, _, _, _, opened⟩ := on.opened
+  have one := on.ran rel
   -- The row that took the answer.
   obtain ⟨old, prior, named, onward⟩ := NameKept.of_holders (.of_arrive laws run) next slot same
   rcases answered old prior named with spent | was
   · exact .inl (onward.spent spent)
+  obtain ⟨tx, sent, syn, header, -⟩ := on.sent prior named was.past.1
+  rw [← header] at acks
   obtain ⟨cs, c, _, dialled, paired⟩ := dialledRow_of_open rel opened (.of_one one) prior named was.past.1
   obtain ⟨y, iss, answer, selected, una⟩ := was.log dialled one
   obtain ⟨four, begun⟩ := four_of_synchronized was.past
@@ -194,8 +190,8 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
   obtain ⟨four', begun'⟩ := four_of_synchronized past
   have irsKept : old.incarnation.recv.irs.val = next.incarnation.recv.irs.val := congrArg Prod.fst least_.1
   have irsWas : irs = old.incarnation.recv.irs.val := congrArg Prod.fst was.least.1
-  obtain ⟨es, _, ran, rel', none_, split_, heard, cs', c', _, dialled', -⟩ := dial_took rel evidence run opened one
-    reads pairIs over accept plain enters (by rcases flags with is | is <;> rw [is] <;> rfl) slot same closed
+  obtain ⟨es, _, ran, rel', none_, split_, heard, cs', c', _, dialled', -⟩ := dial_took rel opened one
+    brought (by rcases flags with is | is <;> rw [is] <;> rfl) slot same closed
   have joined := dialled'.ran.trans split_
   have nextIs : next.incarnation.recv.next.val = next.incarnation.recv.irs.val + 1 + (x.bytes.length - 20) := by
     rw [moved, was.next, long, ← irsKept, ← irsWas]

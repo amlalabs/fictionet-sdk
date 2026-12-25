@@ -20,6 +20,10 @@ namespace StackAccept
 def Flow.pair (flow : Flow) : Lookup.Pair AddressesRoutes.Address :=
   TcpTop.askedPair flow.source flow.remote.address flow.port flow.remote.port
 
+/-- The window of the TCP segment of a flow in a frame. -/
+abbrev windowIn (medium : fictionet_layer_link.Medium) (frame : List U8) (flow : Flow) : Nat :=
+  word (segmentIn (isV6 flow.remote.address) (packetIn medium frame)) 14
+
 /-- Zeros behind some octets read as what is behind them. -/
 theorem octet_zeros (l : List U8) (n i : Nat) : octet (l ++ List.replicate n 0#u8) i = octet l i := by
   rcases Nat.lt_or_ge i l.length with inside | past
@@ -46,15 +50,19 @@ private theorem header_reads (octets : List U8) :
     (parseHeader (tcpOcts octets)).srcPort = .ofNat (word octets 0) ∧
       (parseHeader (tcpOcts octets)).dstPort = .ofNat (word octets 2) ∧
       (parseHeader (tcpOcts octets)).seq.toNat = long octets 4 ∧
-      (parseHeader (tcpOcts octets)).flags = Flags.ofNat (octet octets 13) := by
+      (parseHeader (tcpOcts octets)).flags = Flags.ofNat (octet octets 13) ∧
+      (parseHeader (tcpOcts octets)).window.toNat = word octets 14 := by
   have octet_ (i : Nat) : TcpProtoSpec.byteAt (tcpOcts octets) i = octet octets i := by
     simp only [TcpProtoSpec.byteAt, octet, tcpOcts, List.getD_eq_getElem?_getD, List.getElem?_map]
     cases octets[i]? <;> simp
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> simp only [parseHeader, be16At, be32At, octet_] <;> try rfl
   have small (i : Nat) : octet octets i < 256 := octet_lt octets i
-  have := small 4; have := small 5; have := small 6; have := small 7
-  simp only [long, word, UInt32.toNat_ofNat', Nat.reduceAdd]
-  omega
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> simp only [parseHeader, be16At, be32At, octet_] <;> try rfl
+  · have := small 4; have := small 5; have := small 6; have := small 7
+    simp only [long, word, UInt32.toNat_ofNat', Nat.reduceAdd]
+    omega
+  · have := small 14; have := small 15
+    simp only [word, UInt16.toNat_ofNat', Nat.reduceAdd]
+    omega
 
 /-- **A SYN of a flow in the frame of a unit** is the unit's segment, and the unit is TCP's from the flow's address to
 the peer's. -/
@@ -63,7 +71,8 @@ theorem CarriesUnit.syn {medium : fictionet_layer_link.Medium} {request : IpSend
     (syn : CarriesSyn medium frame flow seq) :
     request.protocol = 6#u8 ∧ request.destination = flow.remote.address ∧
       SynBetween flow.pair (tcpToAddr request.source, tcpToAddr request.destination, tcpOcts octets) ∧
-      (parseHeader (tcpOcts octets)).seq.toNat = seq := by
+      (parseHeader (tcpOcts octets)).seq.toNat = seq ∧
+      (parseHeader (tcpOcts octets)).window.toNat = windowIn medium frame flow := by
   obtain ⟨-, packet, n, is, inside, header⟩ := carried
   unfold CarriesSyn at syn
   simp only [is, octet_zeros] at syn
@@ -97,11 +106,13 @@ theorem CarriesUnit.syn {medium : fictionet_layer_link.Medium} {request : IpSend
         simp [octetsOf] at this; omega
       exact ⟨UScalar.eq_of_val_eq (protocol.symm.trans protocol'), field_zeros (by omega) from_ from',
         field_zeros (by omega) to_ to'⟩
-  obtain ⟨sourcePort, destinationPort, number, flags⟩ := header_reads octets
+  obtain ⟨sourcePort, destinationPort, number, flags, window⟩ := header_reads octets
   refine ⟨protocol, to_, ⟨by rw [from_]; rfl, by rw [to_]; rfl, sourcePort.trans (congrArg _ source),
-    destinationPort.trans (congrArg _ destination), ?_⟩, number⟩
-  rw [flags]
-  simpa [Flags.ofNat, Nat.testBit_eq_decide_div_mod_eq] using flag
+    destinationPort.trans (congrArg _ destination), ?_⟩, number, ?_⟩
+  · rw [flags]
+    simpa [Flags.ofNat, Nat.testBit_eq_decide_div_mod_eq] using flag
+  · rw [window, windowIn, is]
+    simp only [word, same]
 
 #print axioms CarriesUnit.syn
 

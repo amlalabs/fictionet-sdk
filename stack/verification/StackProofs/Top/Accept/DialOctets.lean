@@ -1,0 +1,157 @@
+import StackProofs.Top.Accept.DialInPoll
+import StackProofs.Top.Accept.PolledRecords
+import TcpLayer.Top.Calls.TextArrives
+
+/-! # The first octets that come for a dial, in a poll
+
+`StandsWith.octets_polled`: after a poll whose last frame has the first octets after the answer to a dial, the program
+may receive them, or the connection of the dial is over and nothing waits. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpTop (DialOn NameAnswered NameTaken)
+open StackGlue.Poll
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+variable {p : PublicProfile} {before at_ after : p.State} {call : PublicCall p before after} {s : Settings} {n k : Nat}
+  {m next last : PublicModel p} {seen : List (PublicObservation p)} {items : List UdpItem} {g : Program} {r : Records}
+  {step : Step} {d : Dial} {time : Int} {seq window theirs : Nat}
+
+local notation "Memory" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
+
+/-- What waits on the row of a dial when a poll took its last frame may be received after the poll, or the connection is
+over and nothing waits. -/
+theorem StandsWith.taken_shown (stands : StandsWith codeOffsets s n before m g r) (isPoll : polls (shownBy call) = true)
+    (valid : call.Valid p m next seen) (reached : PublicReached p after next)
+    (read : UdpItemsOf (PublicObservation.udps seen) items) (dialled : d ∈ g.dials) (mid : PublicReached p at_ last)
+    (synced : PublicSynced p at_ last) (ends : PollEnds at_ after)
+    (named : tcpNameId d.nm ∈ names (toHostLog (TcpLayerTopJoin.project m.tcpLog))) {octets : List U8}
+    (taken : NameTaken p.storage.tcpLayer at_.sockets.tcp.host d.nm (tcpOcts octets)) :
+    ShownWaits codeOffsets s (r.and (recordsSeen seen items)) (some d.nm) octets := by
+  intro some_
+  refine ⟨_, rfl, ?_⟩
+  have has := (stands.dials.each d dialled).nm
+  have rel := tcpRel_of_reached reached (stands.records.step valid read) (stands.holds.follows valid.follows)
+  -- The row of the dial, before the poll, after its last frame and after the poll.
+  obtain ⟨numbered, first, there, owned⟩ := stands.program.row_owns stands.table has
+  obtain ⟨_, whole⟩ := stands.reached.tcp_polled call isPoll
+  obtain ⟨_, row, prior, slot, held⟩ := stands.row_since isPoll has whole
+  obtain rfl := Option.some.inj (Library.ok_inj (prior.choose_spec.2.2.symm.trans there))
+  have owned : TcpEffect.ownsName row d.nm.generation := ⟨held.generation.trans owned.1, held.orphaned.trans owned.2⟩
+  obtain ⟨_, _, follows, -, quiet, ended, _, moved⟩ := ends _ mid synced
+  obtain ⟨old, _, prior, slot', held⟩ := stands.row_since isPoll has moved
+  obtain rfl := TcpLayerTopJoin.SlotSome.unique slot slot'
+  have was : TcpEffect.ownsName old d.nm.generation :=
+    ⟨held.generation.symm.trans owned.1, held.orphaned.symm.trans owned.2⟩
+  have rel₂ := ended.tcp.1
+  rw [follows.base, follows.tcpLog, follows.tcpEvents] at rel₂
+  obtain ⟨front, back, runs⟩ := TcpTop.readable_ok (tcp_synced mid synced) d.nm
+  obtain ⟨front', back', runs'⟩ := TcpTop.readable_ok rel d.nm
+  have over (closed : TcpTop.NameClosed Memory after.sockets.tcp.host d.nm) (nothing : front'.val ++ back'.val = []) :
+      NoneWaits codeOffsets s (r.and (recordsSeen seen items)) d.nm ∧
+        Over codeOffsets s (r.and (recordsSeen seen items)) d.nm :=
+    ⟨noneWaits_of_empty_readable rel ⟨numbered, row, slot.choose_spec.2.2, owned⟩ runs'
+        (List.append_eq_nil_iff.mp nothing),
+      connectionNow_of_log (TcpTop.unheld_connectionLog rel (named_after rfl (stands.records.tcpLog ▸ named)) closed)⟩
+  rcases taken old prior was.1 with spent | waits
+  · obtain ⟨closed, empty⟩ := (TcpTop.Onward.of_held held).spent spent
+    refine .inr (over (fun _ slot' _ => TcpLayerTopJoin.SlotSome.unique slot slot' ▸ closed) ?_)
+    exact List.eq_nil_of_length_eq_zero
+      ((TcpTop.owned_runs rel slot.choose_spec.2.2 owned runs').2.trans (congrArg UScalar.val (empty owned.2)))
+  rw [(TcpTop.owned_runs (tcp_synced mid synced) prior.choose_spec.2.2 was runs).1] at waits
+  rcases TcpTop.waits_after (octets := octets) (.nothing fun _ _ _ asked => (quiet _ asked trivial).elim) mid.tcp.1 rel₂
+    prior.choose_spec.2.2 slot.choose_spec.2.2 was numbered held runs runs'
+    (.inl (TcpTop.tcpOcts_injective (waits ▸ List.prefix_rfl))) with shown | ⟨nothing, _, _, _, -, reads, now, -, ended⟩
+  · exact .inl (receivable_of_readable rel runs' shown some_)
+  · exact .inr (over (.of_reading rel₂ reads now ended) nothing)
+
+/-- **The first octets**, as the last frame of a poll, where the row of the dial took the answer alone. -/
+theorem StandsWith.text_shown (stands : StandsWith codeOffsets s n before m g r)
+    (finished : FinishesPoll (shownBy call)) (valid : call.Valid p m next seen)
+    (reached : PublicReached p after next) (ran : RunStepOf call step)
+    (read : UdpItemsOf (PublicObservation.udps seen) items) (ip : s.medium = .Ip) (dialled : d ∈ g.dials)
+    (went : SynOf s.medium g d time seq window) (takes : TakesFrom step.addressing d) {frame : Slice U8}
+    (fits : frame.val.length ≤ min g.limit.val s.mtu.val) (text : FirstOctets d.toFlow seq theirs window frame.val)
+    (here : InPoll before m k at_ last) (synced : PublicSynced p at_ last)
+    (on : DialOn Memory at_.sockets.tcp.host last.tcpLog d.nm d.toFlow.pair 1 seq window)
+    (answered : NameAnswered Memory at_.sockets.tcp.host d.nm (2 ^ 32 + theirs) (2 ^ 32 + theirs + 1 + window))
+    {stack : Stack p.R p.MB} {set : p.Sockets} {dev : p.D} {model : PublicModel p}
+    (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set))
+    (rest : PollFrames before m after (k + 1) ⟨{ at_.ifaceState with stack }, dev, set⟩ model []) :
+    ShownWaits codeOffsets s (r.and (recordsSeen seen items)) (g.nm d.handle) (frame.val.drop 40) := by
+  obtain ⟨intact, header, flags, seqs, acks, some_, short⟩ := text
+  obtain ⟨x, brought, bytes⟩ := stands.brought finished ran ip dialled went takes fits intact header here synced run
+  obtain ⟨flagsIs, seqIs, ackIs⟩ := header_segmentOf frame.val
+  rw [seqs, ofNat_next] at seqIs
+  rw [acks, ofNat_next] at ackIs
+  rw [← bytes] at flagsIs seqIs ackIs
+  have length : x.bytes.length = frame.val.length - 20 := by simp [bytes]
+  have taken := TcpTop.text_arrives (tcp_synced here.reached synced) on answered brought
+    (flags.imp (fun is => is ▸ flagsIs) fun is => is ▸ flagsIs)
+    (seqIs.trans (congrArg (· + 1) (UInt32.toNat_inj.mp (by simp)))) ackIs (by omega) (by omega)
+  rw [bytes, segmentOf, TcpSegmentRfc.tb, ← List.map_drop, List.drop_drop] at taken
+  cases rest with | over here' synced' ends =>
+  rw [(stands.dials.each d dialled).nm]
+  exact stands.taken_shown finished.polls valid reached read dialled here'.reached synced' ends
+    (stands.dial_on dialled went (Nat.le_refl _)).named taken
+
+/-- **The octets of `OctetsCame`**, whose answer came in the poll or before it. -/
+theorem StandsWith.octets_polled (stands : StandsWith codeOffsets s n before m g r)
+    (finished : FinishesPoll (shownBy call)) (valid : call.Valid p m next seen)
+    (reached : PublicReached p after next) (ran : RunStepOf call step)
+    (read : UdpItemsOf (PublicObservation.udps seen) items) (dialled : d ∈ g.dials) (came : OctetsCame s g step d) :
+    ShownWaits codeOffsets s (r.and (recordsSeen seen items)) (g.nm d.handle)
+      ((step.read.getLast?.getD []).drop 40) := by
+  obtain ⟨ip, some_, time, seq, window, theirs, answer, data, all, ⟨first, isFirst, went⟩, each, answers, text⟩ := came
+  obtain ⟨frames, _, _, is, run⟩ := frames_read stands.reached ran finished some_
+  have paired : (g.under.drop d.got).length = (g.got.drop d.got).length := by
+    rw [List.length_drop, List.length_drop, stands.answered.under]
+  rcases before_ : g.got.drop d.got with _ | ⟨one, more⟩
+  -- Both frames came in the poll.
+  · rw [before_, List.map_nil, List.nil_append] at all
+    rw [before_] at paired
+    rw [List.length_eq_zero_iff.mp paired, List.nil_append, all] at isFirst each
+    obtain rfl := (Option.some.inj isFirst).symm
+    obtain ⟨_, _, rfl, rfl, tail⟩ := List.map_eq_cons_iff.mp (is.symm.trans all)
+    obtain ⟨_, rfl, rfl⟩ := List.map_eq_singleton_iff.mp tail
+    have ⟨fits, takes⟩ := each _ (.head _)
+    have ⟨fits', _⟩ := each _ (.tail _ (.head _))
+    have went := went.of_take
+    have on := stands.dial_on dialled went (before_ ▸ Nat.le_refl 0)
+    rw [all]
+    cases run with | frame here synced run rest =>
+    cases rest with | frame here' synced' run' rest =>
+    exact stands.text_shown finished valid reached ran read ip dialled went takes fits' text here' synced'
+      (here'.dial_on stands.reached on)
+      (stands.answer_taken finished ran ip dialled before_ went takes fits answers here synced run) run' rest
+  -- The answer came before it.
+  · have two := congrArg List.length all
+    have more_ := List.length_pos_of_ne_nil some_
+    rw [before_] at two
+    simp only [List.length_append, List.length_map, List.length_cons, List.length_nil] at two
+    obtain rfl : more = [] := List.length_eq_zero_iff.mp (by omega)
+    rw [before_] at all paired
+    obtain ⟨x, settings⟩ := List.length_eq_one_iff.mp paired
+    obtain ⟨rfl, all⟩ := List.cons.inj all
+    rw [settings, all] at isFirst each
+    obtain rfl := (Option.some.inj isFirst).symm
+    obtain ⟨_, rfl, rfl⟩ := List.map_eq_singleton_iff.mp (is.symm.trans all)
+    have ⟨fits, takes⟩ := each _ (.head _)
+    have ⟨fits', takes'⟩ := each _ (.tail _ (.head _))
+    have answered := stands.answered.rows d dialled theirs window
+      ⟨ip, time, seq, one.2, x, by rw [before_]; rfl, settings, went, fits, takes, answers⟩
+    have went := went.of_take
+    have on := stands.dial_on dialled went (before_ ▸ Nat.le_refl 1)
+    rw [all]
+    cases run with | frame here synced run rest =>
+    obtain ⟨_, follows, few⟩ := here.follows
+    exact stands.text_shown finished valid reached ran read ip dialled went takes' fits' text here synced
+      (here.dial_on stands.reached on)
+      (answered_on stands.reached here.reached follows
+        ((heard_le_frames stands.reached here.reached follows _).trans few)
+        (.of_holders here.rows) on answered) run rest
+
+end StackAccept

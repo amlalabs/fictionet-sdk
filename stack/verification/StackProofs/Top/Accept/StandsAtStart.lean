@@ -39,6 +39,7 @@ theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : 
   dials := .start s
   syns := .start s
   heard := .start s
+  answered := .start s state
 
 #print axioms standsWith_start
 

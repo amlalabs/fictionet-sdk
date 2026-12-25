@@ -19,7 +19,7 @@ import TcpLayer.Top.Join.SegmentGiven
 A frame that a call writes is Link's own, a message of IP's own, or that of a unit of a transport. Link's own is of ARP
 or of Neighbor Discovery (`emit_not_ipv4`, `emit_not_tcp6`), and there is none on bare IP. A message that IP owes is not
 one of TCP (`ipNativeRoutedRuns_notTcp`). So the SYN is in a unit of TCP (`gave_syn`), and since IP has no header for a
-destination in 127/8, the flow does not go to one. -/
+destination in 0/8 or 127/8, the flow does not go to one. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostCalls
@@ -32,20 +32,21 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-/-- In these steps TCP gave IP a SYN of the flow with this sequence number. -/
-def GaveSyn (steps : List TcpSettleEv) (flow : Flow) (seq : Nat) : Prop :=
+/-- In these steps TCP gave IP a SYN of the flow with this sequence number and window. -/
+def GaveSyn (steps : List TcpSettleEv) (flow : Flow) (seq window : Nat) : Prop :=
   ∃ e ∈ project steps, ¬ IsPathLimited e ∧ ∃ sent ∈ segmentsOf e.down, SynBetween flow.pair sent ∧
-    (parseHeader sent.2.2).seq.toNat = seq
+    (parseHeader sent.2.2).seq.toNat = seq ∧ (parseHeader sent.2.2).window.toNat = window
 
-theorem GaveSyn.mono {steps steps' : List TcpSettleEv} {flow : Flow} {seq : Nat} (gave : GaveSyn steps flow seq)
-    (more : steps ⊆ steps') : GaveSyn steps' flow seq := by
+theorem GaveSyn.mono {steps steps' : List TcpSettleEv} {flow : Flow} {seq window : Nat}
+    (gave : GaveSyn steps flow seq window) (more : steps ⊆ steps') : GaveSyn steps' flow seq window := by
   obtain ⟨e, inside, rest⟩ := gave
   obtain ⟨step, among, gives⟩ := List.mem_flatMap.mp inside
   exact ⟨e, List.mem_flatMap.mpr ⟨step, more among, gives⟩, rest⟩
 
-/-- The flow does not go to a loopback address of IPv4 (RFC 1122 3.2.1.3 (g)). -/
+/-- The flow goes neither to this network nor to a loopback address of IPv4 (RFC 1122 3.2.1.3 (a) and (g)). -/
 def Flow.LeavesHost (flow : Flow) : Prop :=
-  ∀ a, flow.remote.address = .V4 a → (core.num.U32.from_be_bytes a).val / 2 ^ 24 ≠ 127
+  ∀ a, flow.remote.address = .V4 a →
+    (core.num.U32.from_be_bytes a).val / 2 ^ 24 ≠ 0 ∧ (core.num.U32.from_be_bytes a).val / 2 ^ 24 ≠ 127
 
 variable {p : PublicProfile} {flow : Flow} {seq : Nat}
 
@@ -55,19 +56,20 @@ private theorem gave_of_transport {row : PublicStepRow p} (stands : row.Stands) 
     {now : time.Instant} {call : IpCallAt p.R p.MB} {write : DeviceTransmitFrame p.D}
     (wrote : WroteBy p now (row.step.kind, call) write) (among : call ∈ row.step.calls)
     (syn : CarriesSyn row.before.base.medium write.operation.emitted.val flow seq) :
-    GaveSyn (PublicObservation.tcpSteps during) flow seq ∧ flow.LeavesHost := by
+    GaveSyn (PublicObservation.tcpSteps during) flow seq
+      (windowIn row.before.base.medium write.operation.emitted.val flow) ∧ flow.LeavesHost := by
   obtain ⟨request, _, _, _, unit, udp, frame⟩ := stands.frame kind wrote
   obtain ⟨_, reached⟩ := stands.starts turn (IpStepKind.states_of_turn kind)
   obtain ⟨-, -, -, _, there⟩ := stands.transport turn kind
-  rw [← reached.lower.medium] at syn
-  obtain ⟨protocol, destination, between, number⟩ := (frame.framed.carries frame.header frame.holds).syn syn
-  refine ⟨?_, fun a ipv4 => (IpLayerTop.header_for_destination4 frame.header (destination.trans ipv4)).2⟩
+  rw [← reached.lower.medium] at syn ⊢
+  obtain ⟨protocol, destination, between, number, window⟩ := (frame.framed.carries frame.header frame.holds).syn syn
+  refine ⟨?_, fun a ipv4 => IpLayerTop.header_for_destination4 frame.header (destination.trans ipv4)⟩
   cases is : row.step.kind with
   | tcp =>
     have after := there.crossed.tcp
     rw [stands.alone _ is _ (List.mem_filterMap.mpr ⟨_, among, unit⟩), follows.base, follows.tcpLog] at after
     obtain ⟨e, inside, whole, down⟩ := TcpLayerTopJoin.given_of_unit reached.crossed.tcp after
-    exact ⟨e, inside, whole, _, down, between, number⟩
+    exact ⟨e, inside, whole, _, down, between, number, window⟩
   | udp => cases protocol.symm.trans (udp _ is)
   | _ => rw [is] at kind; cases kind
 
@@ -126,12 +128,12 @@ theorem gave_syn {before after : p.State} {call : PublicCall p before after} {m 
     {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
     {step : Step} (ordered : call.Ordered m next seen entries calls) (ran : RunStepOf call step) {frame : List U8}
     (wrote : frame ∈ step.wrote) (syn : CarriesSyn m.base.medium frame flow seq) :
-    GaveSyn (PublicObservation.tcpSteps seen) flow seq ∧ flow.LeavesHost := by
+    GaveSyn (PublicObservation.tcpSteps seen) flow seq (windowIn m.base.medium frame flow) ∧ flow.LeavesHost := by
   obtain ⟨rows, listed, steps⟩ := ordered.valid.ipSteps
   obtain ⟨⟨_, _⟩, writing, _, _, by_, rfl⟩ := LinkMtu.forall₂_mem_left (steps_wrote listed ran).flip wrote
   obtain ⟨row, inside, rfl, among⟩ := row_of_writing writing
   obtain ⟨stands, part, during, within, first, follows⟩ := rows_stand steps.models row inside
-  rw [← first.base] at syn
+  rw [← first.base] at syn ⊢
   rcases by_.lower_or_turn with ⟨turn, _, kind, made⟩ | ⟨turn, kind⟩
   · obtain ⟨_, reached⟩ := stands.starts turn (by rw [kind]; rfl)
     rw [← reached.lower.medium] at syn

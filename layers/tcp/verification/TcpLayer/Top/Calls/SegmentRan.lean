@@ -2,6 +2,7 @@ import TcpLayer.Top.Calls.DialledRow
 import TcpLayer.Top.Calls.HeardOnRecord
 import TcpLayer.Top.Calls.LeftAlone
 import TcpLayer.Top.Calls.NotRebuilt
+import TcpLayer.Top.Calls.SegmentBrought
 import TcpLayer.Top.Join.ProjectCrossed
 import TcpLayer.Top.Join.SegmentCrossed
 
@@ -120,19 +121,12 @@ theorem dial_ran_le (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     named_of_heard reads (List.mem_append_right _ (mem_of_mem_subLog inside)))
 
 /-- **A segment for a dial whose row stays open.** -/
-theorem dial_took (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {now : U64} {b a}
-    (evidence : tcpArrivalEvidence deviceMtu b) (run : (tcpTakes mem).arrive s now b = ok (a, s'))
+theorem dial_took (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (opened : .conn (tcpNameId nm) ⟨pair, some (.active port remote),
       .entry (.user t (.openActive (some here) c route))⟩ ∈ toHostLog (project l))
     (one : (rxs (ranIn (toHostLog (project l)) (tcpNameId nm))).length ≤ 1)
-    {src dst : Address} {x : SegmentIn}
-    (reads : ∀ done, tcpReadingWithSettle.below done (.record b) = .host (.segment src dst x))
-    (pairIs : arrivedFor src dst x.bytes = ⟨⟨here, port⟩, remote⟩)
-    {net : Network} (over : network (arrivedFor src dst x.bytes) = some net) {seg : Segment}
-    (accept : Received net x.bytes (.accept seg)) (plain : optionArea x.bytes = [])
-    (enters : ∀ a : Arrival, a.segment.header = parseHeader x.bytes →
-      a.broadcastDestination = x.facts.broadcastDestination → a.sourceValid = x.facts.sourceValid →
-      discardsIngress a = false) (ack : (parseHeader x.bytes).flags.ack = true)
+    {x : SegmentIn} (brought : Brought mem deviceMtu s s' ⟨⟨here, port⟩, remote⟩ x)
+    (ack : (parseHeader x.bytes).flags.ack = true)
     (slot : SlotSome mem s' nm.row row) (same : row.generation = nm.generation)
     (open_ : row.incarnation.state ≠ .Closed) :
     ∃ es more ran, TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ more) ∧
@@ -142,6 +136,7 @@ theorem dial_took (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {
         x = Rx.input r m ∧ r.seg.header = parseHeader x.bytes) ∧
       ∃ cs c net, DialledRow laws config key cookieKey deviceMtu s' (l ++ es) nm row cs c net ∧
         c.pair = ⟨⟨here, port⟩, remote⟩ := by
+  obtain ⟨⟨now, b, a, src, dst, _, _, evidence, run, reads, pairIs, over, accept, enters⟩, plain⟩ := brought
   obtain ⟨i, at_⟩ := List.mem_iff_getElem?.mp opened
   have early := (List.getElem?_eq_some_iff.mp at_).1
   have joined (es) : toHostLog (project (l ++ es)) = toHostLog (project l) ++ toHostLog (project es) := by

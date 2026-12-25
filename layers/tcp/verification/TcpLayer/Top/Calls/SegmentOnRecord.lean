@@ -29,6 +29,13 @@ theorem no_error {net : Network} {bs : Bytes} {seg : Segment} (accept : Received
 def arrivedFor (src dst : Address) (bs : Bytes) : Lookup.Pair Address :=
   ⟨⟨dst, (parseHeader bs).dstPort⟩, ⟨src, (parseHeader bs).srcPort⟩⟩
 
+/-- No arrival of the segment from `src` is dropped before its connection is looked for. -/
+def Enters (src : Address) (s : SegmentIn) : Prop :=
+  ∀ a : Arrival, a.segment.header = parseHeader s.bytes → a.broadcastDestination = s.facts.broadcastDestination →
+    a.sourceValid = s.facts.sourceValid →
+    (a.sourceUnspecified = s.facts.sourceUnspecified ∨ a.sourceUnspecified = unspecifiedSource src) →
+    discardsIngress a = false
+
 /-- An entry of a connection in TCP's log is on the record of the connection. -/
 theorem mem_subLog_of_entry {nm : Nat} {x : Tagged Message} {log : List (HostEv Message)} (entry : .conn nm x ∈ log) :
     x ∈ subLog nm log := TcpLayerCookie.mem_subLog_of_conn_mem' entry
@@ -70,9 +77,7 @@ theorem segment_on_record (reads : HostReads cfgOf secret tolPpm cfg log cs cook
     (named : nm ∈ names (log.take i)) (holds : arrivedFor src dst s.bytes ∈ (recordAt cs (log.take i) nm).tcbs)
     {net : Network} (over : network (arrivedFor src dst s.bytes) = some net) {seg : Segment}
     (accept : Received net s.bytes (.accept seg)) (plain : optionArea s.bytes = [])
-    (enters : ∀ a : Arrival, a.segment.header = parseHeader s.bytes →
-      a.broadcastDestination = s.facts.broadcastDestination → a.sourceValid = s.facts.sourceValid →
-      discardsIngress a = false) :
+    (enters : Enters src s) :
     ∃ x r m, e = .conn nm x ∧ x.pair = some (arrivedFor src dst s.bytes) ∧ x.ev = .entry (.received r m) ∧
       s = Rx.input r m ∧ r.seg.header = parseHeader s.bytes := by
   have held_ : arrivedFor src dst s.bytes ∈ (held cs (log.take i)).tcbs := List.mem_flatMap.mpr ⟨nm, named, holds⟩
@@ -82,7 +87,7 @@ theorem segment_on_record (reads : HostReads cfgOf secret tolPpm cfg log cs cook
       a.pair = arrivedFor src dst s.bytes ∧ discardsIngress a.arrival = false := by
     obtain ⟨rfl, rfl, rfl⟩ := is
     obtain ⟨_, _, _, _, _, _, _, header, -⟩ := accepted
-    exact ⟨by unfold Arriving.pair arrivedFor; rw [header], enters _ header rfl rfl⟩
+    exact ⟨by unfold Arriving.pair arrivedFor; rw [header], enters _ header rfl rfl (.inr rfl)⟩
   cases e with
   | conn nm' x =>
     obtain ⟨k, place⟩ := List.mem_iff_getElem?.mp (TcpLayerCookie.mem_subLog_of_conn_mem' (List.mem_of_getElem? at_))
@@ -96,7 +101,8 @@ theorem segment_on_record (reads : HostReads cfgOf secret tolPpm cfg log cs cook
     · have logged : Event.received r ∈ c.proto := List.mem_filterMap.mpr
         ⟨.received r m, mem_entries (.inl ev) (List.mem_append_right _ inside), rfl⟩
       obtain ⟨_, before⟩ := ResetProgress.withPrefixAux_mem [] _ _ logged
-      have header : r.seg.header = parseHeader r.bytes := (trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 _ before).recv_ok.1.2.2.2.2.2.1
+      have header : r.seg.header = parseHeader r.bytes :=
+        (trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 _ before).recv_ok.1.2.2.2.2.2.1
       obtain ⟨here, there, -⟩ := ends _ _ _ (by rw [ev]; rfl)
       have is : c.pair = arrivedFor c.pair.remoteSocket.address c.pair.localSocket.address r.bytes := by
         unfold arrivedFor; rw [← header, here, there]
@@ -106,7 +112,7 @@ theorem segment_on_record (reads : HostReads cfgOf secret tolPpm cfg log cs cook
       simp only [ev, isPair] at rule
       obtain ⟨w, went, there, -⟩ := rule
       rw [pair] at went
-      obtain rfl := (dispatch_cases _ _ _ w went (enters _ header rfl rfl)).1 held_
+      obtain rfl := (dispatch_cases _ _ _ w went (enters _ header rfl rfl (.inl rfl))).1 held_
       have own : nm' = nm := by
         by_contra other
         exact reads.2.2.2.1 i nm' nm _ other (by rw [there]; exact List.mem_singleton_self _) holds

@@ -1,7 +1,6 @@
 import RfcFormTcpHeldListen
 import TcpLayer.Lemmas.Data.Align.RecReadsPrefixProtoAlign
-import TcpLayer.Top.Calls.NameOver
-import TcpLayer.Top.Calls.SegmentRan
+import TcpLayer.Top.Calls.DialOn
 import TcpLayer.Top.Calls.SpentRow
 
 /-! # The row that took the answer to its SYN, and nothing since
@@ -158,13 +157,12 @@ theorem NameAnswered.still {es : List TcpSettleEv} {more : List LayerEvSettle}
     (answered : NameAnswered mem s nm irs edge) (kept : NameKept mem s s' nm)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ more))
-    {pair : Option (Lookup.Pair Address)} {t : Nat} {here : Address} {port : UInt16} {remote : Lookup.Socket Address}
-    {b : Bool} {route : Option (List Nat)}
-    (opened : .conn (tcpNameId nm) ⟨pair, some (.active port remote),
-      .entry (.user t (.openActive (some here) b route))⟩ ∈ toHostLog (project l))
-    (one : (rxs (ranIn (toHostLog (project l)) (tcpNameId nm))).length ≤ 1)
-    (quiet : rxs (ranIn (toHostLog (project es)) (tcpNameId nm)) = []) : NameAnswered mem s' nm irs edge := by
+    {pair : Lookup.Pair Address} {seq window : Nat} (on : DialOn mem s l nm pair 1 seq window)
+    (quiet : (subLog (tcpNameId nm) (toHostLog (project es))).countP (Heard ·.ev) = 0) :
+    NameAnswered mem s' nm irs edge := by
   intro row slot same
+  obtain ⟨_, _, _, _, opened⟩ := on.opened
+  have one := on.ran rel
   obtain ⟨old, prior, named, onward⟩ := kept row slot same
   rcases answered old prior named with spent | was
   · exact .inl (onward.spent spent)
@@ -175,6 +173,7 @@ theorem NameAnswered.still {es : List TcpSettleEv} {more : List LayerEvSettle}
     rw [project_append, toHostLog_append, ranIn_append]
   have opened' := List.mem_append_left (toHostLog (project es)) opened
   rw [← toHostLog_append, ← project_append] at opened'
+  have quiet := List.length_eq_zero_iff.mp (Nat.le_zero.mp (quiet ▸ dial_ran_heard rel' opened'))
   have sole : Acked (ranIn (toHostLog (project (l ++ es))) (tcpNameId nm)) :=
     .of_one (by rw [joined, rxs, List.filterMap_append, ← rxs, ← rxs, quiet, List.append_nil]; exact one)
   by_cases closed : row.incarnation.state = .Closed

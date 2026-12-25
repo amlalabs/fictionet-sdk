@@ -17,7 +17,7 @@ open TcpLayerFlow (OneConnection)
 open TcpLayerTickRowForTake (TickRun)
 open TcpLayerTopHandshakeArriveBase TcpLayerTopHandshakeArriveDispatch
 open TcpLayerTopHandshakeSpecs (MatchesPeerConn)
-open TcpTop (arrivedFor)
+open TcpTop (Enters arrivedFor)
 
 set_option autoImplicit false
 
@@ -35,7 +35,8 @@ theorem decode_plain {net : Network} {bs : Bytes} {seg : Segment} (accept : Rece
   dsimp only at header data options
   cases options
   subst header data
-  refine ⟨(TcpProtoSpec.Wire.decode_ok_iff ..).mpr ⟨long, short, low, high, good, [], by rw [plain, parseOptions], rfl⟩, ?_, rfl⟩
+  refine ⟨(TcpProtoSpec.Wire.decode_ok_iff ..).mpr ⟨long, short, low, high, good, [], by rw [plain, parseOptions], rfl⟩,
+    ?_, rfl⟩
   have none_ := congrArg List.length plain
   have offset : headerLen bs = 4 * (parseHeader bs).dataOffset := rfl
   rw [optionArea, List.length_take, List.length_drop, offset, fixedHeaderLen, List.length_nil] at none_
@@ -60,9 +61,7 @@ theorem rowArrival (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now :
     (reads : ∀ done, tcpReadingWithSettle.below done (.record b) = .host (.segment src dst x))
     {netR : Network} (over : network (arrivedFor src dst x.bytes) = some netR) {seg : Segment}
     (accept : Received netR x.bytes (.accept seg)) (plain : optionArea x.bytes = [])
-    (enters : ∀ a : Arrival, a.segment.header = parseHeader x.bytes →
-      a.broadcastDestination = x.facts.broadcastDestination → a.sourceValid = x.facts.sourceValid →
-      discardsIngress a = false)
+    (enters : Enters src x)
     (one : ∀ net sp dp, OneConnection mem s.rows net sp dp) {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotSome mem s i row) (four : HasFourTuple row.incarnation.state)
     (pair : endsToPair row.incarnation.ends = arrivedFor src dst x.bytes)
@@ -81,8 +80,9 @@ theorem rowArrival (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now :
       simpa using same
     have header := accept.2.2.2.2.2.1
     obtain ⟨arrives, notSyn⟩ := Bool.or_eq_false_iff.mp (enters (Arriving.mk _ (tcpToAddr dstA) x' seg).arrival header
-      rfl rfl)
-    rw [TcpLayerTopCloseArriveUntaken.arrive_unicast_mtu_eq mem s now proto dg addresses netOf_ datagram synsOf ceOf (group ▸ arrives)] at run
+      rfl rfl (.inr rfl))
+    rw [TcpLayerTopCloseArriveUntaken.arrive_unicast_mtu_eq mem s now proto dg addresses netOf_
+      datagram synsOf ceOf (group ▸ arrives)] at run
     obtain ⟨⟨_, _⟩, take, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
     obtain rfl := Option.some.inj ((nets _ _).symm.trans over)

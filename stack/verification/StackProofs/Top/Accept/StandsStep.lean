@@ -1,20 +1,12 @@
 import StackProofs.Top.Glue.PollNetTraceSawOne
-import StackProofs.Top.Accept.DialsHeard
-import StackProofs.Top.Accept.DialSyns
-import StackProofs.Top.Accept.ListensPassive
+import StackProofs.Top.Accept.DialsAnsweredStep
 import StackProofs.Top.Accept.StandsReads
 import StackProofs.Top.Accept.RecordsOfRun
-import StackProofs.Top.Accept.RoomsLent
 import StackProofs.Top.Accept.RunRecords
 import StackProofs.Top.Accept.RunSteps
-import StackProofs.Top.Accept.SettingReadsRun
-import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Accept.TcpLeavingCalls
-import StackProofs.Top.Accept.TcpNamesCounted
-import StackProofs.Top.Accept.TcpSetsNamed
 import StackProofs.Top.Accept.UdpUnboundIdleHeld
 import StackProofs.Top.Glue.PollPublicUdpUnowed
-import StackProofs.Top.Glue.PollReturnsTcpTable
 
 /-! # The step law: what stands before a call stands after it
 
@@ -26,7 +18,8 @@ is kept, IP holds what the program set (`SettingsHeld`), the model holds the set
 with octets in the ledger is lent in the code (`RoomsLent`), a row that its socket left and that is
 over waits for a sweep (`TcpLeavingKept`), each name TCP gave is that of an OPEN on record (`NamesCounted`), each
 row of UDP is bound to what the ledger has for it (`UdpNamesHeld`), and the dials of the ledger are on record
-(`DialsKept`), with the SYNs that went (`DialSyns`) and what they heard (`DialsHeard`).
+(`DialsKept`), with the SYNs that went (`DialSyns`), what they heard (`DialsHeard`) and those
+answered (`DialsAnswered`).
 `StandsWith.step` is the step: from it before a call, a step of
 the model for the call, the step shown, what the call told and TCP's clock after it, it stands after the
 call, at the ledger and the records `Replay.next` goes on with.
@@ -36,9 +29,10 @@ after (given), the records (`RecordsOf.step`), the table (`PublicReached.tcpTabl
 settings (`SettingsHeld.step`, `HoldsSettings.follows`), that nothing is owed
 (`PublicReached.udpUnowed`, Glue), the SETs (`SetsNamed.step`), the listeners (`ListensPassive.step`),
 the rows left (`PublicReached.leaving_kept`), the names of TCP (`NamesCounted.step`), the names of UDP's rows
-(`UdpNamesHeld.step`), the dials (`DialsKept.step`, `DialSyns.step`, `DialsHeard.step`), and the rooms
+(`UdpNamesHeld.step`), the dials (`DialsKept.step`, `DialSyns.step`, `DialsHeard.step`,
+`StandsWith.answered_step`), and the rooms
 (`RoomsLent.step`), given the ledger. The one, the ledger (`ProgramOf`), is `KeepsProgram`, one statement for
-each call. `keepsProgram_joined` (KeepsJoined) proves it for every call but the three polls.
+each call. `keepsProgram_joined` (KeepsJoined) proves it for every call but `poll` and `poll_egress`.
 
 `KeepsProgram o s call Saw` takes what the step of the model saw as `Saw seen`: the per-call proof
 reads the call's records off it. It is what the law of the call gives for its own step (for a call
@@ -57,31 +51,6 @@ open StackGlue.Poll
 open StackAcceptJoin (HoldsSettings)
 
 variable {p : PublicProfile}
-
-/-- What a replay carries at a state, with the model named. -/
-structure StandsWith (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : PublicModel p) (g : Program)
-    (r : Records) : Prop where
-  reached : PublicReached p state m
-  records : RecordsOf n m r
-  program : ProgramOf o s state g r
-  table : PublicTcpTableKept p state.sockets.tcp
-  settings : SettingsHeld state g
-  holds : HoldsSettings s m
-  unowed : state.sockets.udp.udp.send_error = none
-  sets : SetsNamed r
-  listens : ListensPassive g r
-  lent : RoomsLent state g
-  leaving : TcpLeavingKept p.tcp state.sockets.tcp
-  counted : NamesCounted r
-  names : UdpNamesHeld state g
-  idle : UdpUnboundIdle p.udp state.sockets.udp
-  dials : DialsKept s g r
-  syns : DialSyns s.medium g r
-  heard : DialsHeard g r
-
-theorem StandsWith.standsAt {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
-    {g : Program} {r : Records} (stands : StandsWith o s n state m g r) : StandsAt o s n state g r :=
-  ⟨m, stands.reached, stands.records, stands.program, stands.table.ready⟩
 
 /-- The call keeps the ledger true of the native state, for the step of the model its native code made
 (`PublicCall.Saw`). -/
@@ -110,6 +79,7 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
       (r.and (recordsSeen seen items)) := by
   have valid := ordered.valid
   have program := keeps stands saw valid reached ran read tells placed clock
+  have heard := heard_in_call (items := items) stands.reached ordered reached stands.settings.limit ran
   exact
   { reached
     records := stands.records.step valid read
@@ -130,7 +100,8 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     idle := udpUnboundIdle_step stands.idle stands.reached stands.program stands.names ran.shown tells
     dials := stands.dials.step tells tcpNow
     syns := stands.syns.step stands.dials stands.records stands.holds.medium saw ordered ran tells tcpNow
-    heard := stands.heard.step stands.records stands.reached ordered reached stands.settings.limit ran tells tcpNow }
+    heard := stands.heard.step stands.records stands.reached valid.follows reached heard tells tcpNow
+    answered := stands.answered_step valid.follows heard reached ran tells tcpNow }
 
 theorem no_items {log : PublicUdpLog} {items : List UdpItem} (read : UdpItemsOf log items) (none_ : log = []) :
     items = [] := by

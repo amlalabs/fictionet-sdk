@@ -118,26 +118,19 @@ private theorem opened_log {r : Rx} {p before later : List Event} (dialled : Dia
   exact stamps
 
 /-- **The answer to the SYN of a dial.** -/
-theorem answer_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {now : U64} {b a}
-    (evidence : tcpArrivalEvidence deviceMtu b) (run : (tcpTakes mem).arrive s now b = ok (a, s'))
-    {pair : Option (Lookup.Pair Address)} {t : Nat} {here : Address} {port : UInt16}
-    {remote : Lookup.Socket Address} {b' : Bool} {route : Option (List Nat)}
-    (opened : .conn (tcpNameId nm) ⟨pair, some (.active port remote),
-      .entry (.user t (.openActive (some here) b' route))⟩ ∈ toHostLog (project l))
-    (unheard : rxs (ranIn (toHostLog (project l)) (tcpNameId nm)) = [])
-    {src dst : Address} {x : SegmentIn}
-    (reads : ∀ done, tcpReadingWithSettle.below done (.record b) = .host (.segment src dst x))
-    (pairIs : arrivedFor src dst x.bytes = ⟨⟨here, port⟩, remote⟩)
-    {net : Network} (over : network (arrivedFor src dst x.bytes) = some net) {seg : Segment}
-    (accept : Received net x.bytes (.accept seg)) (plain : optionArea x.bytes = []) (short : x.bytes.length = 20)
-    (enters : ∀ a : Arrival, a.segment.header = parseHeader x.bytes →
-      a.broadcastDestination = x.facts.broadcastDestination → a.sourceValid = x.facts.sourceValid →
-      discardsIngress a = false)
-    {tx : Tx} (sent : .sent tx ∈ ranIn (toHostLog (project l)) (tcpNameId nm)) (syn : tx.seg.header.flags.syn = true)
-    (flags : (parseHeader x.bytes).flags = Flags.ofNat 18) (acks : (parseHeader x.bytes).ack = tx.seg.header.seq + 1) :
+theorem answer_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    {pair : Lookup.Pair Address} {sequence window : Nat}
+    (on : DialOn mem s l nm pair 0 sequence window)
+    {x : SegmentIn} (brought : Brought mem deviceMtu s s' pair x)
+    (short : x.bytes.length = 20)
+    (flags : (parseHeader x.bytes).flags = Flags.ofNat 18)
+    (acks : (parseHeader x.bytes).ack = UInt32.ofNat sequence + 1) :
     NameAnswered mem s' nm (2 ^ 32 + (parseHeader x.bytes).seq.toNat)
-      (2 ^ 32 + (parseHeader x.bytes).seq.toNat + 1 + tx.seg.header.window.toNat) := by
+      (2 ^ 32 + (parseHeader x.bytes).seq.toNat + 1 + window) := by
   intro next slot same
+  obtain ⟨⟨now, b, a, src, dst, net, seg, evidence, run, reads, pairIs, over, accept, enters⟩, plain⟩ := id brought
+  obtain ⟨_, _, _, _, opened⟩ := on.opened
+  have unheard := on.unheard rel
   -- The row that waited.
   obtain ⟨old, prior, named, onward⟩ := NameKept.of_holders (.of_arrive laws run) next slot same
   have one : (rxs (ranIn (toHostLog (project l)) (tcpNameId nm))).length ≤ 1 := by rw [unheard]; exact Nat.zero_le _
@@ -145,6 +138,8 @@ theorem answer_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l
   · exact .inl (onward.spent (spent_of_nothing rel opened (.of_one one) (fun _ => nothing_of_unheard unheard) prior
       named open_))
   obtain ⟨cs, c, _, was, paired⟩ := dialledRow_of_open rel opened (.of_one one) prior named open_
+  obtain ⟨tx, sent, syn, header, rfl⟩ := on.sent prior named open_
+  rw [← header] at acks
   obtain ⟨state, began, iss, window⟩ := was.waits unheard sent syn
   have four : HasFourTuple old.incarnation.state := by rw [state]; trivial
   have clauses := was.rows.rows _ _ prior
@@ -192,8 +187,8 @@ theorem answer_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l
   have seqIs : (parseHeader x.bytes).seq.toNat = sg.seq.val := by
     rw [← header, arrival.read.seq]; exact UInt32.toNat_ofNat_of_lt' sg.seq.hBounds
   -- The log after it.
-  obtain ⟨es, _, ran, rel', -, split_, heard, cs', c', _, dialled, -⟩ := dial_took rel evidence run opened one reads
-    pairIs over accept plain enters (by rw [flags]; rfl) slot same past.1
+  obtain ⟨es, _, ran, rel', -, split_, heard, cs', c', _, dialled, -⟩ := dial_took rel opened one brought
+    (by rw [flags]; rfl) slot same past.1
   have joined := dialled.ran.trans split_
   obtain quiet | ⟨r, m, before, later, rfl, early, quiet, rfl, headerIs⟩ := heard
   · have := (received_of_unheard (a := c'.agreed) (p := c'.proto) (by

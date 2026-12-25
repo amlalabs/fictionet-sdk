@@ -3,7 +3,6 @@ import StackProofs.Top.Accept.DialsKept
 import StackProofs.Top.Accept.DialsTold
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Accept.TcpCallsBridge
-import StackProofs.Top.Accept.TcpReadable
 import StackProofs.Top.Glue.PollNetTraceSaw
 
 /-! # A SYN of a dial is on the record of the dial
@@ -12,9 +11,7 @@ import StackProofs.Top.Glue.PollNetTraceSaw
 that TCP gave IP (`GaveSyn`), and when the OPEN was answered no SYN of the flow waited. The start has it
 (`DialSyns.start`) and every call keeps it (`DialSyns.step`), since the SYNs in its own frames are TCP's (`gave_syn`).
 
-So the SYN is a segment on the record of the dial, or the connection of the dial is over (`DialSyns.on_record`): after
-an ABORT the program may dial the same two sockets again under another name. And no such dial goes to a loopback address or to a
-group (`DialSyns.to_host`). -/
+So no such dial goes to a loopback address, to a group or to an address of "this network" (`DialSyns.to_host`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -29,7 +26,7 @@ namespace StackAccept
 def DialSyns (medium : fictionet_layer_link.Medium) (g : Program) (r : Records) : Prop :=
   ∀ d ∈ g.dials, ∃ past later, r.tcpLog = past ++ later ∧ TcpTop.OpenQuiet past d.nm d.toFlow.pair ∧
     ∀ x ∈ g.sent.drop d.sent, ∀ seq, CarriesSyn medium x.2 d.toFlow seq →
-      GaveSyn later d.toFlow seq ∧ d.toFlow.LeavesHost
+      GaveSyn later d.toFlow seq (windowIn medium x.2 d.toFlow) ∧ d.toFlow.LeavesHost
 
 theorem DialSyns.start (s : Settings) : DialSyns s.medium { limit := s.receiveLimit, now := s.started } {} :=
   fun _ dialled => (List.not_mem_nil dialled).elim
@@ -92,7 +89,7 @@ theorem DialSyns.step {entries : List (PublicDeviceEntry p.D)} {calls : List (Pu
     DialSyns s.medium (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
   intro d dialled
-  obtain ⟨-, went, from_⟩ := tells.dials
+  obtain ⟨-, went, -, from_⟩ := tells.dials
   have frames : (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow).sent =
       g.sent ++ step.wrote.map (step.now, ·) := congrArg (· ++ _) went
   rw [frames]
@@ -104,41 +101,25 @@ theorem DialSyns.step {entries : List (PublicDeviceEntry p.D)} {calls : List (Pu
       rcases List.mem_append.mp inside with was | now
       · exact (syns x was seq carries).imp_left (·.mono (List.subset_append_left ..))
       · obtain ⟨frame, wrote, rfl⟩ := List.mem_map.mp now
-        exact (gave_syn ordered ran wrote (medium ▸ carries)).imp_left (·.mono (List.subset_append_right ..))
+        rw [medium] at carries ⊢
+        exact (gave_syn ordered ran wrote carries).imp_left (·.mono (List.subset_append_right ..))
   · obtain ⟨none_, past, later, split, quiet⟩ := opened_quiet (flow := d.toFlow) saw ran.shown tells opened
     refine ⟨r.tcpLog ++ past, later, ?_, records.tcpLog ▸ quiet, fun x inside => ?_⟩
     · rw [List.append_assoc, ← split]; rfl
     · rw [none_, sent] at inside
       simp at inside
 
-/-- **A SYN of a dial's flow in a frame since the dial** is a segment on the record of the dial, or the connection of
-the dial is over. -/
-theorem DialSyns.on_record {set : p.TcpTable} (syns : DialSyns s.medium g r)
-    (rel : TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey s.cookieKey s.mtu
-      (tcpAtMtu set.host s.mtu) r.tcpLog r.tcpEvents) :
-    ∀ d ∈ g.dials, ∀ x ∈ g.sent.drop d.sent, ∀ seq, CarriesSyn s.medium x.2 d.toFlow seq →
-      (∃ y tx more, .conn (tcpNameId d.nm) y ∈ toHostLog (project r.tcpLog) ∧ y.ev = .entry (.sent tx more) ∧
-        tx.seg.header.flags.syn = true ∧ tx.seg.header.seq.toNat = seq) ∨
-      ConnectionNow codeOffsets s r d.nm fun _ log => ended (proj (entries log)) = true := by
-  intro d dialled x inside seq carries
-  obtain ⟨past, later, split, quiet, syns⟩ := syns d dialled
-  obtain ⟨⟨e, among, whole, sent, down, syn, rfl⟩, -⟩ := syns x inside seq carries
-  rw [split] at rel
-  rcases TcpTop.dial_syn rel quiet among whole down syn with ⟨y, tx, more, entry, ev, header⟩ | over
-  · exact .inl ⟨y, tx, more, split ▸ entry, ev, header ▸ syn.syn, by rw [header]⟩
-  · exact .inr (connectionNow_of_log (split ▸ over))
-
-/-- **A dial over IPv4 with a SYN in a frame** went to one host, and not to a loopback address. -/
+/-- **A dial over IPv4 with a SYN in a frame** went to one host, neither on this network nor at a loopback address. -/
 theorem DialSyns.to_host (syns : DialSyns s.medium g r) {d : Dial} (dialled : d ∈ g.dials) {x : Int × List U8}
     (inside : x ∈ g.sent.drop d.sent) {seq : Nat} (carries : CarriesSyn s.medium x.2 d.toFlow seq)
     (ipv4 : isV6 d.remote.address = false) :
-    valueOf d.remote.address / 2 ^ 24 ≠ 127 ∧ valueOf d.remote.address / 2 ^ 28 ≠ 14 ∧
-      valueOf d.remote.address ≠ 2 ^ 32 - 1 := by
+    valueOf d.remote.address / 2 ^ 24 ≠ 0 ∧ valueOf d.remote.address / 2 ^ 24 ≠ 127 ∧
+      valueOf d.remote.address / 2 ^ 28 ≠ 14 ∧ valueOf d.remote.address ≠ 2 ^ 32 - 1 := by
   obtain ⟨_, _, -, quiet, syns⟩ := syns d dialled
   have leaves := (syns x inside seq carries).2
   have single := quiet.unicast
   cases there : d.remote.address with
   | V6 a => rw [there] at ipv4; cases ipv4
-  | V4 a => exact ⟨leaves a there, single _ (congrArg tcpToAddr there)⟩
+  | V4 a => exact ⟨(leaves a there).1, (leaves a there).2, single _ (congrArg tcpToAddr there)⟩
 
 end StackAccept

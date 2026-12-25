@@ -23,6 +23,7 @@ theorem tcp_reads (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : TakenPacket (nets
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (up : HandsUp4 c e4 e6 g4 g6 p .Unicast dg) :
     ∃ x : TcpProtoSpec.SegmentIn, x.bytes = segmentOf p.val ∧ x.facts.broadcastDestination = false ∧
       x.facts.sourceValid = true ∧
+      x.facts.sourceUnspecified = TcpProtoSpec.unspecifiedSource (.v4 (wordAt p.val 12).bv) ∧
       ∀ proto done, tcpReadingWithSettle.below done (.record (.Upward (.Transport proto dg))) =
         .host (.segment (.v4 (wordAt p.val 12).bv) (.v4 (wordAt p.val 16).bv) x) := by
   obtain ⟨packet, start, stop, ends⟩ := hands_plain plain up
@@ -30,7 +31,7 @@ theorem tcp_reads (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : TakenPacket (nets
   obtain ⟨-, low, -⟩ := local4_facts _ e4 e6 g4 g6 (ok.at1280 (any := false)) _ (plain_held plain)
   obtain ⟨-, noGroup, notLast⟩ := plain.single
   rw [← wordAt_val] at noGroup notLast
-  refine ⟨_, ?_, ?_, ?_, fun _ _ => by
+  refine ⟨_, ?_, ?_, ?_, by dsimp only; rw [ends]; rfl, fun _ _ => by
     change CallsBelow.host (.segment (tcpDgSource dg.endpoints) (tcpDgDestination dg.endpoints) _) = _
     rw [ends]; rfl⟩
   · have least := plain.least

@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.EndTcpCalls
 import StackProofs.Top.Accept.KeepsMaintenance
 import StackProofs.Top.Accept.KeepsPeeks
+import StackProofs.Top.Accept.KeepsPollOne
 import StackProofs.Top.Accept.KeepsSetters
 import StackProofs.Top.Accept.KeepsTakes
 import StackProofs.Top.Accept.KeepsTcpAccept
@@ -23,7 +24,7 @@ import StackProofs.Top.Accept.SettledKept
 `ledgerJoined` names them, by what the program sees of the call. `keepsProgram_joined` is `KeepsProgram` for
 each, whatever it answers.
 
-NOT PROVED, so `false` in `ledgerJoined`: the three polls that use the device. -/
+NOT PROVED, so `false` in `ledgerJoined`: `poll` and `poll_egress`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -35,14 +36,15 @@ open StackGlue.Poll
 
 /-- The calls whose ledger is proved for every answer. -/
 def ledgerJoined : ProgramCall → Bool
-  | .poll .. | .pollOne .. | .pollEgress .. => false
+  | .poll .. | .pollEgress .. => false
   | _ => true
 
 theorem keepsProgram_joined {p : PublicProfile} {before after : p.State} {s : Settings}
     (call : PublicCall p before after)
     (joined : ledgerJoined (shownBy call) = true) : KeepsProgram codeOffsets s call := by
   cases call with
-  | poll | pollIngressSingle | pollEgress => cases joined
+  | poll | pollEgress => cases joined
+  | pollIngressSingle => apply keepsProgram_pollIngressSingle
   | pollMaintenance => apply keepsProgram_pollMaintenance
   | syncSockets => apply keepsProgram_syncSockets
   | pollAt => apply keepsProgram_pollAt

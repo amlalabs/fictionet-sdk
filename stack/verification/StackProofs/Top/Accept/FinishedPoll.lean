@@ -1,3 +1,5 @@
+import StackProofs.Top.Accept.DialOctets
+import StackProofs.Top.Accept.DialReset
 import StackProofs.Top.Accept.PolledInterface
 import StackProofs.Top.Accept.PolledLeaving
 import StackProofs.Top.Accept.PolledRoom
@@ -8,10 +10,8 @@ import StackProofs.Top.Accept.TcpOnClock
 /-! # The ledger after a finished poll
 
 A finished poll ends the rooms and sweeps the rows that sockets left. So the ledger that `Program.after` makes is true
-after it (`StandsWith.program_finished`), but for what its frames and its wake decide.
-
-NOT PROVED here, and asked of each poll: that a reset or octets that came in it for a connection the program watches are
-on record, and that it left nothing to do at its time (`SettledOf`).
+after it (`StandsWith.program_finished`), but for what its wake decides: asked of each poll is that it left nothing to do
+at its time (`SettledOf`).
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -29,22 +29,21 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
 
 theorem StandsWith.program_finished (stands : StandsWith codeOffsets s n before m g r)
     (finished : FinishesPoll (shownBy call)) (saw : call.Saw m next seen) (valid : call.Valid p m next seen)
-    (reached : PublicReached p after next) (shown : StepOf call step)
+    (reached : PublicReached p after next) (ran : RunStepOf call step)
     (read : UdpItemsOf (PublicObservation.udps seen) items)
     (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow) :
-    let g' := told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow
-    (∀ h, (∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g step d) → ∀ nm, g.nm h = some nm →
-      ConnectionNow codeOffsets s (r.and (recordsSeen seen items)) nm fun _ log => OverAs .reset log) →
-    (∀ h, (∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step d) →
-      ShownWaits codeOffsets s (r.and (recordsSeen seen items)) (g.nm h) ((step.read.getLast?.getD []).drop 40)) →
-    SettledOf after g' → ProgramOf codeOffsets s after g' (r.and (recordsSeen seen items)) := by
-  intro g' reset octets settled
+    (clock : TcpClock g step tcpNow)
+    (settled : SettledOf after
+      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)) :
+    ProgramOf codeOffsets s after
+      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
+      (r.and (recordsSeen seen items)) := by
+  have shown := ran.shown
   have isPoll := finished.polls
   obtain ⟨limit, anyIp, now, addrs, given, clocked⟩ :=
     interface_polled stands.reached stands.settings isPoll shown tells clock
   have ends : FinishesPoll step.call := shown.said ▸ finished
-  obtain rfl : told = g := tells.2.2 (by rw [shown.said]; revert finished; cases shownBy call <;> simp [FinishesPoll, onInterface])
+  obtain rfl := tells.of_finished shown finished
   have kept := (saw.poll_kept (StackAcceptJoin.polls_shownBy call ▸ isPoll)).1
   have onTcp := stands.tcpTable_polled (step := step) (tcpNow := tcpNow) isPoll valid reached read kept
     (fun h e named => stands.program.tcp_room_polled stands.lent (tcp_aged call isPoll)
@@ -55,7 +54,10 @@ theorem StandsWith.program_finished (stands : StandsWith codeOffsets s n before 
         (tcp_slot_polled call 0#usize finished).untouched valid reached read at_ leaves
       refine ⟨x, ?_, place⟩
       unfold Program.after; revert ends; cases step.call <;> simp [FinishesPoll, held, waits])
-    reset octets
+    (fun _ ⟨d, dialled, is, came⟩ _ has => by
+      obtain rfl := Option.some.inj ((stands.dials.each d dialled).nm.symm.trans (is ▸ has))
+      exact stands.reset_polled finished valid reached ran read dialled came)
+    (fun _ ⟨_, dialled, is, came⟩ => is ▸ stands.octets_polled finished valid reached ran read dialled came)
   have onUdp := stands.udpTable_polled (step := step) (tcpNow := tcpNow) isPoll read kept
   exact { onTcp, onUdp with limit, anyIp, now, addrs, given, tcpNow := clocked, settled }
 

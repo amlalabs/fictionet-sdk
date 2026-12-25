@@ -52,9 +52,7 @@ theorem reset_over (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log 
     (pairIs : arrivedFor src dst s.bytes = ⟨⟨here, port⟩, remote⟩)
     {net : Network} (over : network (arrivedFor src dst s.bytes) = some net) {seg : Segment}
     (accept : Received net s.bytes (.accept seg)) (plain : optionArea s.bytes = [])
-    (enters : ∀ a : Arrival, a.segment.header = parseHeader s.bytes →
-      a.broadcastDestination = s.facts.broadcastDestination → a.sourceValid = s.facts.sourceValid →
-      discardsIngress a = false)
+    (enters : Enters src s)
     {y : Tagged Message} {tx : Tx} {more : SendMore} (went : y ∈ subLog nm (log.take j))
     (sent : y.ev = .entry (.sent tx more)) (syn : tx.seg.header.flags.syn = true)
     (rst : (parseHeader s.bytes).flags.rst = true) (ack : (parseHeader s.bytes).flags.ack = true)
