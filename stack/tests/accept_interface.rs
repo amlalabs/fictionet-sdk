@@ -330,7 +330,7 @@ fn remaining_interface_setters_keep_and_update_given_state() {
         let g6 = 0xFF02_0000_0000_0000_0000_0000_0000_00FC_u128;
         assert!(iface.stack_mut().join_group4(g4));
         assert!(iface.stack_mut().join_group6(g6));
-        let keeps = |iface: &Interface, cidr: GivenCidr| {
+        let keeps = |iface: &Iface, cidr: GivenCidr| {
             assert_eq!(iface.ip_addrs(), [cidr]);
             assert!(one_route(iface.routes(), &route));
             assert!(iface.stack().has_group4(g4));
@@ -405,7 +405,7 @@ impl UdpMemory for FixedMem {
     }
 }
 
-fn udp_row() -> Socket<[Meta; UDP_QUEUED], [u8; MIN_RECEIVE_BUFFER]> {
+const fn udp_row() -> Socket<[Meta; UDP_QUEUED], [u8; MIN_RECEIVE_BUFFER]> {
     Socket {
         port: 0,
         deferred: false,
