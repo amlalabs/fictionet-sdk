@@ -56,7 +56,8 @@ theorem read_recv_at_unnamed (rel : TcpRel mem laws config key cookieKey deviceM
     obtain ⟨rfl, held⟩ := Classical.not_imp.mp gone
     obtain ⟨-, nothing, over⟩ := unnamed_row rel read (unnamed row read)
     have refused :=
-      read_recv_at_nothing (s := { s with device_mtu := mtu }) place (Bool.eq_false_iff.mpr held) nothing out
+      read_recv_at_nothing (s := { s with device_mtu := mtu }) (now := now) place
+        (Bool.eq_false_iff.mpr held) nothing out
     rw [over] at refused
     exact (Library.ok_pair_inj (ran.symm.trans refused)).1
 
@@ -83,7 +84,8 @@ theorem write_send_at_unnamed (rel : TcpRel mem laws config key cookieKey device
   | some row =>
     cases held : row.orphaned with
     | true =>
-      exact nomatch (Library.ok_pair_inj (ran.symm.trans (TcpEffect.write_send_at_released mem s _ _ data place held))).1
+      exact nomatch (Library.ok_pair_inj (ran.symm.trans
+        (TcpEffect.write_send_at_released mem s _ _ data place held))).1
     | false =>
       have closed := (unnamed_row rel read (unnamed row read)).1
       obtain ⟨e, refusal⟩ : ∃ e, TcpEffect.sendRefusal row = some e := by
