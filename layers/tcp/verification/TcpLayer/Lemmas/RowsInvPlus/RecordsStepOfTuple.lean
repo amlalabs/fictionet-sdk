@@ -133,7 +133,7 @@ structure TcpTopInvPlus (mem : memory.Memory M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) : Prop where
   kept       : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h
-  clock_inv  : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l
+  clock_inv  : ClockInv mem laws config key cookieKey deviceMtu s l
   host_queue : HostQueueInv mem laws s l
   witness    : ∃ cs,
     HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧

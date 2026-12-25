@@ -2,7 +2,6 @@ import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollNetTraceBootstrapKept
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedPull
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
-import StackProofs.Top.Glue.PollUdpPublicSourceAcceptanceOrdinals
 import StackProofs.Top.Glue.PollLinkDeviceFramesSend
 import StackProofs.Top.Glue.PollConfiguredEvolvingBatchLaws
 import StackProofs.Top.Glue.PollPublicPollJoinIpBook

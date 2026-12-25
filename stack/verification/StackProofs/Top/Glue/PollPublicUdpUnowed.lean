@@ -104,8 +104,8 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
   | endBootstrap _ _ _ next ran =>
     change next.udp.udp.send_error = none
     cases socketSet_end_ipv4_bootstrap_call layer.rows entries ran with
-    | invalidHandle => exact unowed
-    | noRow _ _ _ frame | ended _ _ _ frame => rw [frame]; exact unowed
+    | invalidHandle | noRow => exact unowed
+    | ended _ _ frame => rw [frame]; exact unowed
   | udpSendSlice _ _ _ _ answer next ran =>
     cases answer with
     | Err _ => exact kept (next := next) (by rw [(udp_send_slice_refused_of_run layer entries ran).2.1.sameFields])

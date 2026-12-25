@@ -1,5 +1,7 @@
+import LinkLayer.Effect.Header
 import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.RequestHeader
+import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Step.Called

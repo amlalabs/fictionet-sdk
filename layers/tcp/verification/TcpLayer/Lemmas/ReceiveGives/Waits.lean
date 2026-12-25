@@ -71,7 +71,7 @@ theorem next_waits (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
       rw [front_succ atV, front_succ atW, fronts k (by omega), ← same] at le
       omega
     rw [← next] at atC
-    have quiet_ := octets_of_again one stays atW atC (some_ atW (by omega)) (notFresh k atC)
+    have quiet_ := octets_of_again one stays atW atC (notFresh k atC)
     rw [← octets_at_cut one two (List.mem_of_getElem? atW) insideZ rel eq (syns _ (List.mem_of_getElem? atW))] at quiet_
     rw [noExt closed, List.append_nil] at eq
     obtain ⟨_, _, _, trace⟩ := two.2.2.2.2.2.2.2.2 z insideZ

@@ -24,11 +24,15 @@ variable {p : PublicProfile} {m : PublicModel p} {s s' : Stack p.R p.MB} {set se
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
   {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState} {most : Nat} {owed : List StackBoundary.Frame}
 
+/-- Link hands up the IPv4 packet that came in the frame. -/
+def LinkHands {R MB : Usize} (stack : Stack R MB) (frame packet : Slice U8) : Prop :=
+  ∃ link, StackDriven.Prepare.linkTakes.arrive stack.link stack.last_now { bytes := frame } =
+    ok (.Up (.Packet (.Ipv4 packet .Unicast)), link)
+
 /-- A link on bare IP hands up a plain packet that is no longer than its receive limit. -/
 theorem link_hands_plain (bare : s.link.medium = .Ip) (fits : frame.length ≤ s.link.receive_limit.val)
     (first : octet frame.val 0 = 0x45) :
-    ∃ link, StackDriven.Prepare.linkTakes.arrive s.link s.last_now { bytes := frame } =
-      ok (.Up (.Packet (.Ipv4 frame .Unicast)), link) := by
+    LinkHands s frame frame := by
   refine ⟨s.link, (LinkLayerTop.bare_arrive_eq _ bare _ _).trans ?_⟩
   cases bytes : frame.val with
   | nil => rw [bytes] at first; cases first

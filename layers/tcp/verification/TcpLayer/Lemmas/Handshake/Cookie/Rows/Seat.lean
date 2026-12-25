@@ -105,7 +105,7 @@ theorem seat_rowsInv
       (TcpLayerCookieHost2.seatedLogs cs (toHostLog l) (slotRecordId at_ row)
         (init ++ [openInc inc p a r rm sx sm y ym es]))
       (tcpCookieTags cookieKey))
-    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2
+    (hclk' : ClockInv mem laws config key cookieKey deviceMtu s2
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)))
     -- The host the take leaves.
     (hs2_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =

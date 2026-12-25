@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpRoomsEnded
 import StackProofs.Top.Glue.PollClosingSweepRows
 import StackProofs.Top.Glue.PollReach
 import StackProofs.Top.Glue.TransportReportPull
@@ -189,7 +190,7 @@ theorem finish_egress_poll_bookkeeping
       (fun hc => by rw [ht] at hc; cases hc)⟩
   | true =>
     rw [ht, ite_eq_left rfl] at sweep
-    obtain ⟨⟨ep, rg⟩, _, sweep⟩ := Library.bind_ok_inv sweep
+    obtain ⟨⟨entries, ep, rg⟩, _, sweep⟩ := Library.bind_ok_inv sweep
     simp only [Std.uncurry_apply_pair] at sweep
     cases hp : before.tcp.pending with
     | false =>
@@ -244,7 +245,7 @@ theorem finish_egress_poll_reaches_of_tcp_calls
     exact related
   | true =>
     rw [ht, ite_eq_left rfl] at sweep
-    obtain ⟨⟨ep, rg⟩, _, sweep⟩ := Library.bind_ok_inv sweep
+    obtain ⟨⟨entries, ep, rg⟩, _, sweep⟩ := Library.bind_ok_inv sweep
     simp only [Std.uncurry_apply_pair] at sweep
     cases hp : mid.sockets.tcp.pending with
     | false =>
@@ -263,7 +264,7 @@ theorem finish_egress_poll_reaches_of_tcp_calls
       have hsame0 : RowsAgree rowOps
           ({ mid.sockets.tcp with
               touched := false, called := false, reported := false,
-              pending := true, epoch := ep, room_given := rg }).host.rows
+              pending := true, entries, epoch := ep, room_given := rg }).host.rows
           joined.upper.first.rows := related.1
       obtain ⟨midHost, midRows, outRows, reports, settled, hpull, hsettleSteps, hagree,
         _, _, _, _, _, _, _, hnoOwed, _, _⟩ :=
@@ -384,7 +385,7 @@ theorem finish_egress_poll_no_settle_reaches
     exact related
   | true =>
     rw [ht, ite_eq_left rfl] at sweep
-    obtain ⟨⟨ep, rg⟩, _, sweep⟩ := Library.bind_ok_inv sweep
+    obtain ⟨⟨entries, ep, rg⟩, marks, sweep⟩ := Library.bind_ok_inv sweep
     simp only [Std.uncurry_apply_pair] at sweep
     cases hp : mid.sockets.tcp.pending with
     | false =>
@@ -403,12 +404,14 @@ theorem finish_egress_poll_no_settle_reaches
       have hsame0 : RowsAgree rowOps
           ({ mid.sockets.tcp with
               touched := false, called := false, reported := false,
-              pending := true, epoch := ep, room_given := rg }).host.rows
+              pending := true, entries, epoch := ep, room_given := rg }).host.rows
           joined.upper.first.rows := related.1
       obtain ⟨midHost, midRows, outRows, reports, settled, hpull, _, hagree,
         _, _, _, _, _, _, _, hnoOwed, _, hnoLv⟩ :=
         tcp_settle_pending_rows rowsLaw hsame0 hsettle
-      obtain ⟨_, hhostEq, hrowsEq⟩ := hnoLv entriesLaw (noLeaving ht hp)
+      obtain ⟨_, hhostEq, hrowsEq⟩ := hnoLv entriesLaw fun rows count i inside =>
+        ((roomsEnded_metaEq entriesLaw (StackEffect.rooms_ended marks)).leaving
+          (noLeaving ht hp rows count i inside) :)
       rw [← hfirst] at hpull
       have hpullReach : PollReach tcp udp api joined
           { joined with upper := { joined.upper with first := { midHost with rows := midRows } } } :=

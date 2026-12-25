@@ -1,6 +1,6 @@
 import RfcFormTcpSettled
 import TcpLayer.Inv.TopInv.TcpTopRel
-import TcpLayer.Top.Join.NamesOpened
+import TcpLayer.Top.Join.NamesCounted
 import TcpLayer.Top.Join.RowNamed
 import TcpLayer.Top.Join.RowsKept
 
@@ -10,8 +10,9 @@ import TcpLayer.Top.Join.RowsKept
 (`HostReceiveRefusedOk`): the rule on the log so far; for each name that it was given up
 in the log, that its row settled or left the host, or that its row holds it still; and for
 each row with a generation that an OPEN in the log gave it; that an OPEN gave each name
-in the log, unless its record was given up (`Opened`); that a row its application
-released takes no SEND (`released`); and what the log says of the name each row holds (`rows`).
+in the log, unless its record was given up (`Opened`), and numbered it at most by the count
+of the names given (`Counted`); that a row its application released takes no SEND
+(`released`); and what the log says of the name each row holds (`rows`).
 A step that keeps the rows (`RowsKept`), names no connection, gives none up and refuses no
 RECEIVE keeps it (`NamesOk.of_holders`); the calls that do one of these have their own lemmas. -/
 
@@ -36,6 +37,7 @@ structure NamesOk (mem : memory.Memory M Bf Rn Rw Ow) (settled : Nat → Nat →
   names : ∀ nm, NameGone l nm ∨ settled l.length nm ∨ RowHolds mem s nm
   numbered : ∀ i row, SlotSome mem s i row → row.generation ≠ 0#u64 → NameGiven l (slotRecordId i row)
   opened : Opened l
+  counted : Counted l
   /-- A released row is CLOSED or its FIN is queued or sent: RELEASE closes the send side, and
   only an OPEN, which takes a row nobody released, opens it again. -/
   released : ∀ i row, SlotSome mem s i row → row.orphaned = true → TcpEffect.SendShut row
@@ -81,7 +83,7 @@ theorem NamesOk.start {s : Tcp M Bf Rn Rw Ow}
     (clear : ∀ i row, SlotSome mem s i row → row.generation = 0#u64 ∧ row.orphaned = false) :
     NamesOk mem settled s [] :=
   ⟨hostReceiveRefusedOk_nil, fun _ => .inl fun given => (not_nameGiven_nil given).elim,
-    fun i row slot given => (given (clear i row slot).1).elim, .nil,
+    fun i row slot given => (given (clear i row slot).1).elim, .nil, .nil,
     fun i row slot gone => (nomatch gone.symm.trans (clear i row slot).2),
     fun i row slot => .of_fresh (clear i row slot).1 (clear i row slot).2 fun ⟨_, none_, _⟩ => nomatch none_⟩
 
@@ -99,6 +101,8 @@ theorem NamesOk.step {before after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Ms
     (released : ∀ i row, SlotSome mem after i row → row.orphaned = true → TcpEffect.SendShut row)
     (opened : Opened (l ++ es)) : NamesOk mem settled after (l ++ es) where
   opened
+  counted := ok.counted.step opened (fun nm numbered _ => none_ nm fun zero => numbered (by simp [zero]))
+    fun nm given => (unnamed nm given).elim
   released
   rows i row slot := by
     obtain ⟨old, prior, same, owned, closed, drained⟩ := back i row slot
@@ -138,6 +142,7 @@ theorem NamesOk.mono {settled' : Nat → Nat → Prop} {s : Tcp M Bf Rn Rw Ow} {
   names nm := (ok.names nm).imp id (.imp (more _ nm) id)
   numbered := ok.numbered
   opened := ok.opened
+  counted := ok.counted
   released := ok.released
   rows := ok.rows
 

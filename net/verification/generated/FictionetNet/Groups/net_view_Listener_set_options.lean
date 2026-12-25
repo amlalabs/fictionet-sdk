@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_tcp_OptionsError
 public import FictionetStack.Groups.sockets_tcp_TcpOptions
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_set_options
 public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromOptionsError_from
 public import FictionetNet.Groups.net_handles_TcpListener

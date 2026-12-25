@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.ReadsOptions
 import StackProofs.Top.Accept.SettingsKept
-import StackProofs.Top.Accept.UdpNamedLookup
+import StackProofs.Top.Accept.UdpEntryWrittenOf
 
 /-! # The socket of a UDP handle
 

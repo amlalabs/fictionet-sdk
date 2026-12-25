@@ -230,10 +230,6 @@ theorem queue_entries_eq (after : UdpSetAfter udp s s' out reports) : s'.queue_e
   rw [after.fields]
 theorem queue_bytes_eq (after : UdpSetAfter udp s s' out reports) : s'.queue_bytes = s.queue_bytes := by
   rw [after.fields]
-theorem payload4_max_eq (after : UdpSetAfter udp s s' out reports) : s'.payload4_max = s.payload4_max := by
-  rw [after.fields]
-theorem payload6_max_eq (after : UdpSetAfter udp s s' out reports) : s'.payload6_max = s.payload6_max := by
-  rw [after.fields]
 
 /-- A relation every `note_error` keeps holds from the set with UDP's new state to the set after. -/
 theorem frame {R : UdpSet → UdpSet → Prop} (refl : ∀ s, R s s) (trans : ∀ {a b c}, R a b → R b c → R a c)

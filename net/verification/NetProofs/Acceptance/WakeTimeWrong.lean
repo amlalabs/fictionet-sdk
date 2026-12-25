@@ -62,7 +62,7 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
     (_ : PublicTrace Lo initial (stateOf n dev)) (rowA rowB : _), n.iface.core.now = ⟨0#i64⟩ ∧
       n.sockets.udp.udp.deferred_at = core.num.U64.MAX ∧
       n.sockets.udp.udp.rows.slice.val = [rowA, rowB] ∧ rowA.tx.len ≠ 0#usize := by
-  obtain ⟨fresh, next, make, configured, _, _, source, _, _, _, _, _, now, _⟩ :=
+  obtain ⟨fresh, next, make, configured, _, _, source, _, _, _, _, sizes, now, _⟩ :=
     bare_ip_loopback_interface_configure keys ports ipv4Ids ⟨0#i64⟩
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf make set
@@ -76,7 +76,8 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
   have addB : sockets.SocketSet.add_udp Lo.tcp Lo.udp (s₁ : Lo.Sockets) = ok (.Ok b, (s₂ : Lo.Sockets)) := pair.second
   obtain ⟨boundA, ranA, rfl⟩ := ownedUdpBind_run bindA
   obtain ⟨boundB, ranB, rfl⟩ := ownedUdpBind_run bindB
-  obtain ⟨u, ranSend, rfl⟩ := ownedUdpSend_run (send _ _ next.stack (by rw [source]; decide))
+  obtain ⟨u, ranSend, rfl⟩ := ownedUdpSend_run (send _ _ next.stack (by rw [source]; decide)
+    (loopback_send_fits sizes (by decide)))
   refine ⟨_, { iface := { core := next }, sockets := { s₂ with udp := u } }, ⟨[], none⟩, start,
     .cons (.setIpAddrs bareIpLoopbackCidrs true next (by exact configured)) <|
     .cons (.addUdp (.Ok a) s₁ (by exact addA)) <| .cons (.addUdp (.Ok b) s₂ (by exact addB)) <|
@@ -96,7 +97,7 @@ theorem resting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf make set
   have idle := set.before_sync
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, count, idle⟩ := idle
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, count, idle⟩ := idle
   refine ⟨_, { iface := { core := next }, sockets := ss }, ⟨[], none⟩, start,
     (show PublicTrace Lo ⟨fresh, ⟨[], none⟩, ss⟩ ⟨next, ⟨[], none⟩, ss⟩ from
       .cons (.setIpAddrs bareIpLoopbackCidrs true next (by exact configured)) (.nil _)), lower, up, idle.tcpIdle, count, sync⟩

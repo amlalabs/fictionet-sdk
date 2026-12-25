@@ -34,29 +34,28 @@ theorem icmp_error_with_quote_waiter {row next : conn.Conn B E}
     exact kept
 
 /-- An error that aborts finds the row in SYN-SENT or SYN-RECEIVED. -/
-theorem icmp_abort_live {row next : conn.Conn B E}
+theorem icmp_abort_opening {row next : conn.Conn B E}
     {message : fictionet_interface_datagrams.IcmpMessage} {v6 : Bool}
     {quoted : U32} {total ihl : U16}
     (run : icmp.Conn.icmp_error_with_quote iR iM eR eM row message v6 quoted total ihl =
-      ok (.Abort, next)) : next.incarnation.state ≠ .Closed := by
+      ok (.Abort, next)) : next.incarnation.state = .SynSent ∨ next.incarnation.state = .SynReceived := by
   generalize answered : (icmp.Effect.Abort, next) = answer at run
   cases (icmp_error_with_quote_effect iR iM eR eM row message v6 quoted total ihl _).mp run with
   | quench | outside | tooBig | tooBigRetry => cases answered
   | @ordinary said =>
     unfold icmpDisposition at answered
-    intro closed
-    have state : row.incarnation.state = .Closed := by
-      have same := congrArg (fun p => p.2.incarnation.state) answered
-      exact same.symm.trans closed
-    rw [state] at answered
-    cases said <;> cases answered
+    have same := congrArg (·.2.incarnation.state) answered
+    cases state : row.incarnation.state <;> first
+      | exact .inl (same.trans state)
+      | exact .inr (same.trans state)
+      | (rw [state] at answered; cases said <;> cases answered)
 
 theorem hard_icmp_close_waiter {row next : conn.Conn B E}
     (run : icmp.Conn.hard_icmp_close iR iM eR eM row = ok next)
-    (live : row.incarnation.state ≠ .Closed) : Keeps next row := by
+    (opening : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived) : Keeps next row := by
   cases TcpLayerHardIcmpClose.hard_icmp_close_to_run iR iM eR eM run with
   | listen back listen refresh =>
-    exact (refresh_cold_mask_waiter refresh).trans (passive_back_to_listen_waiter listen back live)
+    exact (refresh_cold_mask_waiter refresh).trans (passive_back_to_listen_waiter listen back opening)
   | close _ closed _ _ refresh =>
     rw [close_row_eq] at closed
     obtain rfl := Library.ok_inj closed

@@ -306,8 +306,7 @@ theorem bare_ip_loopback_tcp_pair_fixture
         (alloc.vec.Vec U8))) UdpAddresses := {
     set := id, udp := udp0, entries := loopbackUdpEntriesTwo, count := 0#usize,
     queue_entries := loopbackSocketCapacities.udp_entries,
-    queue_bytes := loopbackSocketCapacities.udp_payload,
-    payload4_max := core.num.Usize.MAX, payload6_max := core.num.Usize.MAX }
+    queue_bytes := loopbackSocketCapacities.udp_payload }
   let ss0 : AppVecSockets :=
     { tcp := t0, udp := u0, config_gen := 0#u64, arrived_changed := false, udp_quiet := false }
   have hTcpRowsCall : sockets.tcp.TcpSockets.rows vecTcpSocketsMemory t0 = ok 2#usize :=
@@ -573,8 +572,7 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake
         (alloc.vec.Vec U8))) UdpAddresses := {
     set := id, udp := udp0, entries := loopbackUdpEntriesTwo, count := 0#usize,
     queue_entries := loopbackSocketCapacities.udp_entries,
-    queue_bytes := loopbackSocketCapacities.udp_payload,
-    payload4_max := core.num.Usize.MAX, payload6_max := core.num.Usize.MAX }
+    queue_bytes := loopbackSocketCapacities.udp_payload }
   let ss0 : AppVecSockets :=
     { tcp := t0, udp := u0, config_gen := 0#u64, arrived_changed := false, udp_quiet := false }
   have hTcpRowsCall : sockets.tcp.TcpSockets.rows vecTcpSocketsMemory t0 = ok 3#usize :=

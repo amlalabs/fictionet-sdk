@@ -482,8 +482,7 @@ theorem concrete_standard_arenas_and_socketSet_new_witness :
         reported := false, pending := false, epoch := 0#u64, room_given := false }
     let u : sockets.udp.UdpSockets _ _ _ _ _ _ :=
       { set := 7#u32, udp := udpState, entries := concreteUdpEntries, count := 0#usize,
-        queue_entries := concreteCapacities.udp_entries, queue_bytes := concreteCapacities.udp_payload,
-        payload4_max := core.num.Usize.MAX, payload6_max := core.num.Usize.MAX }
+        queue_entries := concreteCapacities.udp_entries, queue_bytes := concreteCapacities.udp_payload }
     have hTcpEntLen : (Slice.new sockets.TcpEntry).len = 0#usize := by
       apply UScalar.eq_of_val_eq; rfl
     have hTcpMatch : sockets.tcp.TcpSockets.entries_match_loop 0#usize (Slice.new sockets.TcpEntry) 0#usize =

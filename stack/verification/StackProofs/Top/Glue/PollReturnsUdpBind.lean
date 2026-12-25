@@ -274,7 +274,7 @@ theorem PublicAsk.endBootstrap_returns (handle : sockets.UdpHandle) (minted : ha
   suffices returns : ∃ r, sockets.SocketSet.end_ipv4_bootstrap p.tcp p.udp before.sockets handle = ok r by
     obtain ⟨⟨answer, next⟩, run⟩ := returns
     exact ⟨answer, next, run⟩
-  exact socketSet_end_ipv4_bootstrap_returns p.tcp p.storage.udpEntries before.sockets handle
+  exact socketSet_end_ipv4_bootstrap_returns p.tcp before.sockets handle
     ((udp_row_of_returns before.sockets.udp handle).elim (⟨_, ·⟩) fun ⟨_, found⟩ => ⟨_, found⟩)
     fun slot => udp_end_bootstrap_returns p.storage.udpLayer before.sockets.udp.udp slot
 

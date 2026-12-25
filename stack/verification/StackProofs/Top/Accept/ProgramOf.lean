@@ -1,4 +1,8 @@
 import StackProofs.Acceptance.Refused
+import TcpLayer.Top.Join.NumbersKept
+import StackProofs.Top.Accept.ShownReceivable
+import StackProofs.Top.Accept.UdpHeadIs
+import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
 import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
 
 /-! # What the program knows, the native socket set and the records
@@ -12,26 +16,23 @@ Against the stack's own entries (`sockets.TcpEntry`, `sockets.UdpEntry`), found 
 `tcps`, `udps`, `nm`, `listens`, `icmp`, `abandoned`, `options`, `room`, `udpOptions`, `udpError`, `draft`,
 `leaving`, `tcpRows`, `udpRows`.
 
+Against the receive queues of the UDP layer's rows: `next` (the datagram shown and not taken is the first one there).
+
 Against the interface: `limit`, `anyIp`, `now`, `addrs`, and `tcpNow` (the clock of the TCP table).
 
 Against TCP's record: `over` (a connection said over takes no more data) and `shown` (what was shown is
-what a RECEIVE may give).
+what a RECEIVE may give, or the connection is over and nothing waits).
 
 Against UDP's record, because the UDP layer holds them in its rows and its Top speaks of them through
 its record alone: `port` and `bound` (the last bind since the last close of the slot), `permitted` (the
-last answer about the slot's permission), `next` (a RECEIVE may give it), `drafted`.
-
-WHERE THE TEXT AND THE CODE PART: `draft` is stated both ways (a datagram is placed exactly when the
-entry holds one). `end_ipv4_bootstrap` gives a placed datagram up and the text's ledger keeps it.
-So the relation is not kept over that call; nothing here is worded around it.
+last answer about the slot's permission), `drafted`.
 
 NOT STATED, because no read exists for it:
 * The octets of the draft and of the room: they lie in the layers' buffers. Missing: a Top read of UDP
   ("the place `send_room` lent holds what was written", NET_CALLS) and of TCP (the same for the send
   buffer, TCP_TOP). Only the lengths and the ends are here.
-* That `next` is the oldest datagram: NET_CALLS' `receive_gives_oldest` (15749c4e820) is not on this base.
 
-NOT CHECKED by a run: `settled` (part 4 runs it), `tcpNow`, `udpWaits`, `permitted` (that the public permission calls come on UDP's
+NOT CHECKED by a run: `settled` (part 4 runs it), `tcpNow`, `permitted` (that the public permission calls come on UDP's
 record as `PermitBootstrap` and `EndBootstrap` items), `over` for a reset, `room` (the epoch is an open question).
 
 The parts of the ledger that are not here, and why no clause needs them kept against the native state:
@@ -45,7 +46,10 @@ and no clause compares it with an answer.
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim UdpLayerTop
+open fictionet_interface_streams.tcp (TcpName)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv (SlotSome)
+open TcpLayerTopJoin (RowsHeldBut)
 
 set_option autoImplicit false
 
@@ -96,6 +100,8 @@ structure TcpSocketOf (set : p.Sockets) (g : Program) (h : sockets.TcpHandle) (e
   options : SettingsOf (g.options h) e.settings
   /-- The room it was given since the last poll that ended the rooms. -/
   room : (g.room h).length = if e.room_epoch = set.tcp.epoch then e.room.val else 0
+  /-- No room is of a later poll count: where the count starts again at zero, the rooms are ended. -/
+  dated : e.room ≠ 0#usize → e.room_epoch.val ≤ set.tcp.epoch.val
 
 /-- The entry `e` of the handle `h` holds what the program knows of its UDP socket. -/
 structure UdpSocketOf (g : Program) (h : sockets.UdpHandle) (e : sockets.UdpEntry) : Prop where
@@ -105,7 +111,7 @@ structure UdpSocketOf (g : Program) (h : sockets.UdpHandle) (e : sockets.UdpEntr
   /-- A bound handle is bound in its own row. -/
   slot : ∀ slot port, g.port h = some (slot, port) → slot.val = h.row.val
   /-- A datagram is placed exactly when the entry holds one (`Pending::NONE` has the length
-  `usize::MAX`). It is not kept over `end_ipv4_bootstrap`. -/
+  `usize::MAX`). -/
   placed : (g.draft h).isSome ↔ e.pending.len ≠ core.num.Usize.MAX
   /-- The placed datagram has the length the entry keeps, and goes where the entry says. -/
   draft : ∀ data to_, g.draft h = some (data, to_) → e.pending.len.val = data.length ∧ e.pending.to = to_
@@ -140,36 +146,67 @@ structure GivenOf {R MB : Usize} (face : iface.InterfaceOf R MB) (g : Program) :
   asked : ∃ list, iface.InterfaceOf.ip_addrs face = ok list ∧ list.val = g.asked
   routes : ∃ list, iface.InterfaceOf.routes face = ok list ∧ list.val = g.routes
 
+/-- The TCP table has as many places as the settings say: TCP's own rows, and the entries. A handle
+can name each of them (`SocketSet::new` refuses more rows than a `u32` counts). -/
+def TcpPlaces (s : Settings) (table : p.TcpTable) : Prop :=
+  (∃ n, sockets.tcp.TcpSockets.rows p.tcp table = ok n ∧ n.val = s.tcpPlaces) ∧
+    (∃ es, p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref table.entries = ok es ∧
+      es.length = s.tcpPlaces) ∧
+    s.tcpPlaces ≤ U32.max
+
+/-- The row a socket left still holds the connection the socket had. -/
+def LeftRow (table : p.TcpTable) (x : U32 × TcpName) : Prop :=
+  x.2.row = UScalar.cast .Usize x.1 ∧ ∀ row,
+    SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst table.host x.2.row row → row.generation = x.2.generation
+
+theorem LeftRow.step {one two : p.TcpTable} {x : U32 × TcpName} {opens : Usize → Prop} (left : LeftRow one x)
+    (held : RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst opens one.host two.host) (other : ¬ opens x.2.row) :
+    LeftRow two x :=
+  ⟨left.1, fun row slot => by
+    obtain ⟨old, was, same⟩ := held x.2.row row slot other
+    exact same.generation.trans (left.2 old was)⟩
+
+/-- What the log says of a connection the program knows the end of: it is over, or, after a CLOSE, its user ended
+it. An ABORT and a reset leave no connection (RFC 9293 3.10.5, 3.10.7.4). -/
+def OverAs (how : Ending) (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : Prop :=
+  ended (proj (entries log)) = true ∨ how = .closing ∧ userEnded log = true
+
 /-- The native state and the records hold what the program knows. -/
 structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program) (r : Records) : Prop where
   tcps : ∀ h, h ∈ g.tcps ↔ ∃ e, TcpNamed state.sockets h e
   tcpOnce : g.tcps.Nodup
+  /-- A handle the program does not hold has no connection. -/
+  unheld : ∀ h, h ∉ g.tcps → g.nm h = none
+  tcpPlaces : TcpPlaces s state.sockets.tcp
   tcp : ∀ h e, TcpNamed state.sockets h e → TcpSocketOf state.sockets g h e
-  /-- A row left by its socket, till its connection is over. -/
-  leaving : ∀ row e, TcpEntryAt state.sockets row e → (e.state = .Leaving ↔ ∃ x ∈ g.leaving, x.1 = row)
+  /-- A row left by its socket is one the program knows of, with its connection. The other way is false:
+  `free_if_settled` frees a row that owes nothing in the call that left it, and the ledger drops it at the next poll. -/
+  leaving : ∀ row e, TcpEntryAt state.sockets row e → e.state = .Leaving →
+    ∃ x ∈ g.leaving, x.1 = row ∧ LeftRow state.sockets.tcp x
   /-- A row was given out as often as its entry counts. -/
   tcpRows : ∀ row e, TcpEntryAt state.sockets row e → e.generation.val = g.tcpRows.count row
-  /-- A connection the program ended, or that the peer reset, is over or closed by the user on record. -/
-  over : ∀ h nm, g.over h ≠ none → g.nm h = some nm →
-    ConnectionNow o s r nm fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true
-  /-- What was shown and not taken is what a RECEIVE may give. -/
-  shown : ∀ h, g.shown h ≠ [] → ∃ nm, g.nm h = some nm ∧ Receivable o s r nm (g.shown h)
+  /-- A connection the program ended, or that the peer reset, is so on record. -/
+  over : ∀ {how} h nm, g.over h = some how → g.nm h = some nm → ConnectionNow o s r nm fun _ log => OverAs how log
+  /-- What was shown and not taken is what a RECEIVE may give, or the connection is over and nothing waits. -/
+  shown : ShownReceivable o s g r
+  /-- A connection runs with the options of its socket, by the settings its user gave it on record. -/
+  runs : ∀ h nm, g.nm h = some nm → RunsWith (userCalls r.tcpEvents) nm (g.options h)
   udps : ∀ h, h ∈ g.udps ↔ ∃ e, UdpNamed state.sockets h e
   udpOnce : g.udps.Nodup
   udp : ∀ h e, UdpNamed state.sockets h e → UdpSocketOf g h e
   udpRows : ∀ row e, UdpEntryAt state.sockets row e → e.generation.val = g.udpRows.count row
-  /-- A row left by its socket still has a datagram that has not ended. -/
-  udpWaits : ∀ row e (slot : Usize), UdpEntryAt state.sockets row e → slot.val = row.val → e.state = .Leaving →
-    waiting r slot ≠ []
   /-- The port and the address of a socket are those of the last bind of its slot on record. -/
   bound : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
     boundAt slot (udpCalls (ordinaryIn r.udpLog)) = (g.port h).map fun at_ => (g.bound h, at_.2)
-  unbound : ∀ h, g.port h = none → g.bound h = none
+  /-- An unbound socket has no address and no permission. -/
+  unbound : ∀ h, g.port h = none → g.bound h = none ∧ g.permitted h = false
   permitted : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
     g.permitted h = permittedAt slot (ordinaryIn r.udpLog) false
-  /-- The datagram shown and not taken is one a RECEIVE may give. -/
-  next : ∀ h octets from_, g.next h = some (octets, from_) → ∃ slot port, g.port h = some (slot, port) ∧
-    ReceivableDatagram s r slot octets from_
+  /-- A slot no socket of the program has is bound to nothing on record, and has no permission. -/
+  vacant : ∀ slot : Usize, (∀ h ∈ g.udps, slot.val ≠ h.row.val) →
+    boundAt slot (udpCalls (ordinaryIn r.udpLog)) = none ∧ permittedAt slot (ordinaryIn r.udpLog) false = false
+  /-- The datagram shown and not taken is the first in the queue of a socket the program holds. -/
+  next : ∀ h d, g.next h = some d → h ∈ g.udps ∧ UdpHeadIs state.sockets.udp h d
   drafted : ∀ h, g.drafted h ≤ r.ended.length
   limit : g.limit = state.ifaceState.stack.link.receive_limit
   anyIp : g.anyIp = state.ifaceState.stack.ip.host.config.any_ip

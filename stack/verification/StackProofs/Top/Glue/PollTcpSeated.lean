@@ -93,6 +93,7 @@ private theorem TcpPlacesKept.written {es : Slice sockets.TcpEntry} {back : Slic
 
 theorem tcpPlacesKept_frame (one : TcpSocks) : TcpSettingsFrame tcp (TcpPlacesKept tcp one) where
   same kept same := kept.trans (.of_entries same.entries)
+  forgot rooms kept := kept.trans (.of_meta tcpEntries (roomsForgot_metaEq tcpEntries rooms))
   written kept lent _ := kept.trans (.written tcpEntries lent rfl)
 
 variable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)

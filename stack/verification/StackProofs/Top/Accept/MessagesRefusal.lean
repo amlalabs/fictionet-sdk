@@ -14,8 +14,12 @@ namespace StackAccept
 
 variable {held : List (Nat × Nat)} {most : Nat} {p : List U8} {cfg : HostConfig} {link : StackBoundary.LinkCast}
 
+/-- The datagram of a packet goes to its total length. -/
+theorem datagram_cut (p : List U8) : datagram4 (ipWire p) = ipWire (p.take (word p 2)) := by
+  rw [datagram4, v4TotalLength, be16_ipWire, ipWire_take]
+
 theorem datagram_plain (plain : PlainPacket held most p) : datagram4 (ipWire p) = ipWire p := by
-  rw [datagram4, v4TotalLength, be16_ipWire, plain.2.2.1, ← ipWire_length, List.take_length]
+  rw [datagram_cut, plain.uncut]
 
 /-- The code that says why no transport took the packet (RFC 792). -/
 def refusalCode : HandBack → Nat

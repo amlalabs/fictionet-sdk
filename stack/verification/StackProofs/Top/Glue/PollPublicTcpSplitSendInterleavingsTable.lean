@@ -93,9 +93,8 @@ theorem TcpRoomStands.of_frame {laws : TcpStorageLaws TcpMem} {loan : TcpRoomLoa
     selected.row, ⟨entries', read', at'⟩, tag.trans selected.tag⟩, opened'.trans opened, by rw [room]; exact length,
     count'.trans count⟩, frame.epoch.trans epoch, frame.touched touched, frame.given given, conn', readRow,
     kept.generation.trans generation, kept.orphaned.trans owned, ?_, ?_⟩
-  · unfold TcpConnSending
-    rw [kept.state, kept.fin]
-    exact sending
+  · exact ⟨by rw [kept.state]; exact sending.state, kept.fin.trans sending.fin,
+      by rw [kept.una, kept.buffer]; exact sending.sequence⟩
   · rw [kept.buffer]
     exact run
 

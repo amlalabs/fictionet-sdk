@@ -6,7 +6,9 @@ import TcpLayer.Top.Join.SettleSpec
 
 `received_event`: events of the log that took one RECEIVE from above and nothing from below, and gave the answer
 "received", hold the RECEIVE of the name with the octets of the answer. The other events of the name before it are
-quiet: none is an arrival, for one takes a segment from below, and none is a call. -/
+quiet: none is an arrival, for one takes a segment from below, and none is a call.
+
+`no_receive_event`: where no RECEIVE of the name was taken from above, the log has none of it. -/
 
 open Aeneas Aeneas.Std fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -79,19 +81,21 @@ private theorem no_arrival_of_nothing_below {c : CallsEv Msg} (none_ : c.below =
       | (obtain ⟨-, rfl⟩ := member; cases is)
 
 private theorem one_of_flatMap {A B : Type} {f : A → List B} {b : B} :
-    ∀ {l : List A}, l.flatMap f = [b] → ∃ l₁ a l₂, l = l₁ ++ a :: l₂ ∧ f a = [b] ∧ ∀ x ∈ l₁, f x = []
+    ∀ {l : List A}, l.flatMap f = [b] →
+      ∃ l₁ a l₂, l = l₁ ++ a :: l₂ ∧ f a = [b] ∧ (∀ x ∈ l₁, f x = []) ∧ l₂.flatMap f = []
   | [], is => nomatch is
   | a :: l, is => by
     rw [List.flatMap_cons] at is
     cases here : f a with
     | nil =>
       rw [here, List.nil_append] at is
-      obtain ⟨l₁, a', l₂, rfl, one, none_⟩ := one_of_flatMap is
-      exact ⟨a :: l₁, a', l₂, rfl, one, List.forall_mem_cons.mpr ⟨here, none_⟩⟩
+      obtain ⟨l₁, a', l₂, rfl, one, none_, rest⟩ := one_of_flatMap is
+      exact ⟨a :: l₁, a', l₂, rfl, one, List.forall_mem_cons.mpr ⟨here, none_⟩, rest⟩
     | cons c rest =>
       rw [here] at is
       obtain ⟨rfl, nil⟩ := List.cons.inj is
-      exact ⟨[], a, l, rfl, by rw [here, (List.append_eq_nil_iff.mp nil).1], fun _ h => nomatch h⟩
+      obtain ⟨rfl, nil⟩ := List.append_eq_nil_iff.mp nil
+      exact ⟨[], a, l, rfl, here, (fun _ h => nomatch h), nil⟩
 
 private theorem mem_project {es : List TcpSettleEv} {c : CallsEv Msg} (member : c ∈ project es) :
     .base c ∈ es ∨ ∃ t nm, c = .flushAbort t nm := by
@@ -104,6 +108,38 @@ private theorem mem_project {es : List TcpSettleEv} {c : CallsEv Msg} (member : 
 variable {config : memory.Config} {deviceMtu : U32} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey}
 
+theorem no_receive_event {es : List TcpSettleEv} {nm : Nat}
+    (none_ : ∀ w ∈ es.flatMap (openResolutionFormWithSettle config deviceMtu key cookieKey).above,
+      w ≠ .base (.call nm .receive) ∧ ∀ o, w ≠ .base (.opens o .receive))
+    {x : Tagged Msg} (member : x ∈ subLog nm (toHostLog (project es))) {t : Nat} {d : Bytes} :
+    x.ev ≠ .entry (.user t (.receive d)) := by
+  intro is
+  have asks : x.ev.above = [.receive] := by rw [is]; rfl
+  obtain ⟨c, ofC, here⟩ := event_of_host (Uniq.mem_subLog member)
+  rcases mem_project ofC with inside | ⟨_, _, rfl⟩
+  · have taken {w : Above} (ask : w ∈ c.above) :=
+      none_ (.base w) (List.mem_flatMap.mpr ⟨_, inside, List.mem_map_of_mem ask⟩)
+    cases c with
+    | host e =>
+      obtain rfl := List.mem_singleton.mp here
+      obtain ⟨pair, opens, ev⟩ := x
+      obtain rfl : ev = _ := is
+      cases opens with
+      | none => exact (taken (w := .call nm .receive) List.mem_cons_self).1 rfl
+      | some o => exact (taken (w := .opens o .receive) List.mem_cons_self).2 o rfl
+    | abortOwe =>
+      simp only [toHostLog, List.mem_cons, HostEv.conn.injEq, List.not_mem_nil, or_false] at here
+      rcases here with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> cases is
+    | release t nm' closes =>
+      cases closes <;> simp only [toHostLog, List.mem_cons, HostEv.conn.injEq, List.not_mem_nil, or_false, ite_true,
+        Bool.false_eq_true, ite_false, List.append_nil] at here
+      · obtain ⟨-, rfl⟩ := here; cases is
+      · rcases here with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> cases is
+    | _ => first
+      | exact nomatch asks.symm.trans (quiet_of_nothing_above rfl here)
+      | exact nomatch here
+  · exact nomatch asks.symm.trans (quiet_of_nothing_above rfl here)
+
 theorem received_event {log es : List TcpSettleEv} {ds : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project log) ++ toHostLog (project es)) ds (tcpCookieTags cookieKey))
@@ -113,7 +149,8 @@ theorem received_event {log es : List TcpSettleEv} {ds : Nat → List (Inc Msg)}
     {who : Nat} {d : Bytes} (up : es.flatMap (openResolutionFormWithSettle config deviceMtu key cookieKey).up =
       [.base (.user who (.data d))]) :
     ∃ between x after t, subLog nm (toHostLog (project es)) = between ++ x :: after ∧
-      Quiet (between.map Tagged.ev) ∧ x.ev = .entry (.user t (.receive d)) := by
+      Quiet (between.map Tagged.ev) ∧ x.ev = .entry (.user t (.receive d)) ∧
+      ∀ y ∈ after, ∀ t' d', y.ev ≠ .entry (.user t' (.receive d')) := by
   have nothing {c : CallsEv Msg} (member : c ∈ project es) : c.below = [] := by
     rcases mem_project member with inside | ⟨_, _, rfl⟩
     · exact List.flatMap_eq_nil_iff.mp below _ inside
@@ -138,7 +175,7 @@ theorem received_event {log es : List TcpSettleEv} {ds : Nat → List (Inc Msg)}
         (by rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]; exact at_) is
     rw [Nat.add_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left] at next
     exact arrival next rfl
-  obtain ⟨es₁, e, es₂, rfl, one, none_⟩ := one_of_flatMap above
+  obtain ⟨es₁, e, es₂, rfl, one, none_, rest⟩ := one_of_flatMap above
   have parts : toHostLog (project (es₁ ++ e :: es₂)) =
       toHostLog (project es₁) ++ (toHostLog e.toBase ++ toHostLog (project es₂)) := by
     rw [project_append, project_cons, toHostLog_append, toHostLog_append]
@@ -194,7 +231,8 @@ theorem received_event {log es : List TcpSettleEv} {ds : Nat → List (Inc Msg)}
               cases c <;> cases asks
               next d' =>
                 obtain rfl := ToUser.data.inj (told _ List.mem_cons_self)
-                exact ⟨_, _, _, t, rfl, quiet, rfl⟩
+                exact ⟨_, _, _, t, rfl, quiet, rfl, fun _ later _ _ =>
+                  no_receive_event (by rw [rest]; exact fun _ none_ => nomatch none_) later⟩
             | refused => cases told _ List.mem_cons_self
             | _ => cases asks
           | _ => cases asks

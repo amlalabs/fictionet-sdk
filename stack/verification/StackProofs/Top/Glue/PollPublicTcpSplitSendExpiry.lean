@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicTcpSplitSendSettle
 import StackProofs.Top.Glue.PollPublicNetListenerHandles
 import FictionetStack.Groups.sockets_upper_SocketSet_finish_poll
 import StackProofs.Effect.Sockets.Close
+import StackProofs.Effect.Sockets.RoomsEnded
 
 /-! # How a room ends
 
@@ -29,42 +30,55 @@ since the last one, and the same when none was. -/
 def tcpEpochAfterPoll (table : TcpSocks) : U64 :=
   if table.touched && table.room_given then core.num.U64.wrapping_add table.epoch 1#u64 else table.epoch
 
+/-- What a finished poll leaves of a room: all of it, or none where the poll count starts again at zero. -/
+def tcpRoomAfterPoll (table : TcpSocks) (room : Usize) : Usize :=
+  if (table.touched && table.room_given) = true ∧ tcpEpochAfterPoll table = 0#u64 then 0#usize else room
+
 /-- The literal end of a poll, over a table with or without sockets that are leaving. -/
 theorem socketSet_finish_poll_rooms (law : SliceLawful EntriesRef EntriesMut) {before after : Sockets}
     {moment : U64} {changed : Bool}
     (ran : sockets.upper.SocketSet.finish_poll tcp udp before moment = ok (changed, after)) :
-    after.tcp.epoch = tcpEpochAfterPoll before.tcp ∧ TcpEntriesRoomEq tcp before.tcp after.tcp ∧
+    after.tcp.epoch = tcpEpochAfterPoll before.tcp ∧
+      TcpEntriesRooms tcp (tcpRoomAfterPoll before.tcp) before.tcp after.tcp ∧
       (before.tcp.touched = true → after.tcp.room_given = false) := by
   unfold sockets.upper.SocketSet.finish_poll sockets.upper.SocketSet.finish_egress_poll at ran
-  unfold tcpEpochAfterPoll
   cases touched : before.tcp.touched with
   | false =>
     simp only [touched, Bool.false_eq_true, ↓reduceIte] at ran
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-    exact ⟨rfl, .of_same rfl, fun no => by cases no⟩
+    have same : tcpRoomAfterPoll before.tcp = id := by funext; simp [tcpRoomAfterPoll, touched]
+    exact ⟨by simp [tcpEpochAfterPoll, touched], same ▸ .of_same rfl, fun no => by cases no⟩
   | true =>
     simp only [touched, ↓reduceIte] at ran
-    obtain ⟨⟨epoch, given⟩, counted, ran⟩ := Library.bind_ok_inv ran
-    have count : epoch = (if (true && before.tcp.room_given) = true
-        then core.num.U64.wrapping_add before.tcp.epoch 1#u64 else before.tcp.epoch) ∧ given = false := by
-      cases room : before.tcp.room_given with
-      | false =>
-        simp only [room, Bool.false_eq_true, ↓reduceIte] at counted
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj counted
-        exact ⟨rfl, rfl⟩
-      | true =>
-        simp only [room, ↓reduceIte, lift, Std.bind_ok] at counted
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj counted
-        exact ⟨rfl, rfl⟩
-    obtain ⟨count, rfl⟩ := count
+    obtain ⟨⟨entries, epoch, given⟩, counted, ran⟩ := Library.bind_ok_inv ran
+    have ended := StackEffect.rooms_ended counted
+    obtain rfl := ended.cleared
+    have count : epoch = tcpEpochAfterPoll before.tcp := by
+      simpa only [tcpEpochAfterPoll, touched, Bool.true_and] using ended.counted
+    have rooms : TcpEntriesRooms tcp (tcpRoomAfterPoll before.tcp) before.tcp { before.tcp with entries } := by
+      have left := ended.left
+      split at left
+      · rename_i zero
+        obtain ⟨old, new, read, read', length, forgot⟩ := left.read law
+        intro es reads
+        obtain rfl := Library.ok_inj (read.symm.trans reads)
+        refine ⟨new, read', length, fun i entry entry' here here' => ?_⟩
+        obtain ⟨was, at_, rfl⟩ := forgot i.val entry' here'
+        obtain rfl := Option.some.inj (at_.symm.trans here)
+        exact ⟨(ite_eq_left ⟨by simp [touched, zero.1], count ▸ zero.2⟩).symm, rfl, rfl⟩
+      · rename_i more
+        have same : tcpRoomAfterPoll before.tcp = id := by
+          funext room
+          exact ite_eq_right fun zero => more ⟨by simpa [touched] using zero.1, count.trans zero.2⟩
+        exact same ▸ .of_same left
     simp only [uncurry_apply_pair] at ran
     split at ran
     · obtain ⟨⟨_, settled⟩, sweep, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
       have kept := tcpSockets_settle_pending_rooms law sweep
-      exact ⟨kept.epoch.trans count, fun entries read => kept.entries entries read, fun _ => kept.given⟩
+      exact ⟨kept.epoch.trans count, rooms.trans kept.entries, fun _ => kept.given⟩
     · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-      exact ⟨count, .of_same rfl, fun _ => rfl⟩
+      exact ⟨count, rooms, fun _ => rfl⟩
 
 /-- A poll count and the next one differ, also when the count wraps. -/
 theorem u64_next_ne (epoch : U64) : core.num.U64.wrapping_add epoch 1#u64 ≠ epoch := by
@@ -78,11 +92,37 @@ theorem u64_next_ne (epoch : U64) : core.num.U64.wrapping_add epoch 1#u64 ≠ ep
   rw [size, one] at value
   omega
 
-/-- The entry a handle selects in a table whose rooms were kept. -/
-theorem TcpEntriesRoomEq.selects {before after : TcpSocks} (kept : TcpEntriesRoomEq tcp before after)
+/-- Where no room is newer than the poll count, and a room of the count has set both marks, every room
+is older than the count after a finished poll. -/
+theorem tcpRoomAfterPoll_old {table : TcpSocks} {room : Usize} {epoch : U64}
+    (dated : room ≠ 0#usize → epoch.val ≤ table.epoch.val)
+    (marked : room ≠ 0#usize → epoch = table.epoch → table.touched = true ∧ table.room_given = true)
+    (left : tcpRoomAfterPoll table room ≠ 0#usize) : epoch.val < (tcpEpochAfterPoll table).val := by
+  unfold tcpRoomAfterPoll at left
+  split at left
+  · exact absurd rfl left
+  rename_i more
+  unfold tcpEpochAfterPoll at more ⊢
+  cases both : table.touched && table.room_given with
+  | false =>
+    refine Nat.lt_of_le_of_ne (dated left) fun same => ?_
+    obtain ⟨touched, given⟩ := marked left (UScalar.eq_of_val_eq same)
+    simp [touched, given] at both
+  | true =>
+    simp only [both, true_and, ↓reduceIte] at more ⊢
+    have old := dated left
+    have bound : table.epoch.val < 2 ^ 64 := table.epoch.hBounds
+    have zero : (core.num.U64.wrapping_add table.epoch 1#u64).val ≠ 0 := fun none => more (UScalar.eq_of_val_eq none)
+    have size : UScalar.size .U64 = 2 ^ 64 := by simp [U64.size, U64.numBits]
+    rw [core.num.U64.wrapping_add_val_eq, size, show (1#u64 : U64).val = 1 from rfl] at zero ⊢
+    omega
+
+/-- The entry a handle selects in a table whose rooms are what `left` made of them. -/
+theorem TcpEntriesRooms.selects {left : Usize → Usize} {before after : TcpSocks}
+    (kept : TcpEntriesRooms tcp left before after)
     {handle : sockets.TcpHandle} {slot : Usize} {entry : sockets.TcpEntry}
     (selected : TcpEntryAt tcp before handle slot entry) :
-    ∃ entry', TcpEntryAt tcp after handle slot entry' ∧ entry'.room = entry.room ∧
+    ∃ entry', TcpEntryAt tcp after handle slot entry' ∧ entry'.room = left entry.room ∧
       entry'.room_epoch = entry.room_epoch := by
   obtain ⟨entries, read, at_⟩ := selected.read
   obtain ⟨entries', read', length, same⟩ := kept entries read

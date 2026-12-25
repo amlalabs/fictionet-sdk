@@ -120,7 +120,7 @@ theorem seated_groups
     (stamps : c'.send_cold.ts_bytes_at = 0#u64)
     (waits : WindowWaits c' (openInc inc p a r rm sx sm y ym es).agreed
       (entries (openInc inc p a r rm sx sm y ym es).log)) :
-    ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) ∧
+    ClockInv mem laws config key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) ∧
       HostQueueInv mem laws s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) ∧
       NotBeforeInv deviceMtu mem laws s'
         (Function.update cs nm (init ++ [openInc inc p a r rm sx sm y ym es]))

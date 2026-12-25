@@ -1,5 +1,5 @@
-import RfcFormTcpAborted
 import TcpLayer.Lemmas.ReceiveGives.Again
+import TcpLayer.Lemmas.ReceiveGives.LastLog
 import TcpLayer.Lemmas.ReceiveGives.Next
 
 /-! # What a connection has left to give, later
@@ -62,12 +62,8 @@ theorem rest_later (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
   · -- The record went on with another log. It did not start afresh, for then so would the last one.
     have atNext : ys[xs.length - 1 + 1]? = some ys[xs.length - 1 + 1] := List.getElem?_eq_getElem (by omega)
     generalize ys[xs.length - 1 + 1] = w at atNext
-    have again : w.start ≠ .fresh := fun freshW => by
-      refine notFresh (ys.length - 2) (by rw [show ys.length - 2 + 1 = ys.length - 1 by omega]; exact atNow) ?_
-      exact fresh_later two openFirst passiveFirst atNext freshW (ys.length - 1 - (xs.length - 1 + 1)) now
-        (by rw [show xs.length - 1 + 1 + (ys.length - 1 - (xs.length - 1 + 1)) = ys.length - 1 by omega]; exact atNow)
     have none_ := octets_of_again two stays atY atNext
-      (by rw [own]; exact fun h => some_ (List.append_eq_nil_iff.mp h).1) again
+      (later_not_fresh two openFirst passiveFirst lastY notFresh atNext)
     have noneC : peerOctets c.agreed c.proto = [] := by
       have grown := peerOctets_append y.agreed p ext
       rw [← eq, none_, octets_at_cut one two (List.mem_of_getLast? last) (List.mem_of_getElem? atY) rel eq syns] at grown

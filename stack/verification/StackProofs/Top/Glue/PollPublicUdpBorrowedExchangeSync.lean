@@ -217,8 +217,6 @@ theorem borrow_sync_sockets_slow
       sSync.udp.set = s₅.udp.set ∧
       sSync.udp.entries = s₅.udp.entries ∧
       sSync.udp.count = s₅.udp.count ∧
-      sSync.udp.payload4_max = 1472#usize ∧
-      sSync.udp.payload6_max = 1452#usize ∧
       sSync.udp.udp = { s₅.udp.udp with
         rows := mkSlice [{ concreteEmptySocket with port := portA, checked4 := .Held, tx := qTx' },
                          { concreteEmptySocket with port := portB, checked4 := .Held }] (by simp)
@@ -302,7 +300,7 @@ theorem borrow_sync_sockets_slow
   -- 2. `Tcp.set_device_mtu`, `has_ipv4_bootstrap`, `aux_gen_set`, `unblocked_cold`.
   let sSync : AppBorrowSockets := { s₅ with
     tcp := { s₅.tcp with due_at := 0#u64, input := true, touched := true }
-    udp := { s₅.udp with udp := u3, payload4_max := 1472#usize, payload6_max := 1452#usize }
+    udp := { s₅.udp with udp := u3 }
     config_gen := iface1.stack.config_gen }
   have hSyncRun : iface.InterfaceOf.sync_sockets_slow borrowTcpSocketsMemory borrowUdpSockMem iface1 s₅ =
       ok sSync := by
@@ -311,27 +309,25 @@ theorem borrow_sync_sockets_slow
       unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
       simp [hTcpDef]
     have hUdpUnblk : sockets.udp.UdpSockets.unblock borrowUdpSockMem
-        { s₅.udp with udp := u3, payload4_max := 1472#usize, payload6_max := 1452#usize } =
-        ok { s₅.udp with udp := u3, payload4_max := 1472#usize, payload6_max := 1452#usize } := by
+        { s₅.udp with udp := u3 } =
+        ok { s₅.udp with udp := u3 } := by
       unfold sockets.udp.UdpSockets.unblock
       have hDef3 : u3.deferred_at = core.num.U64.MAX := hDefAt
       simp [hDef3]
     have hUnblkCold : sockets.upper.SocketSet.unblocked_cold borrowTcpSocketsMemory borrowUdpSockMem
         { s₅ with tcp := { s₅.tcp with host := s₅.tcp.host },
-                  udp := { s₅.udp with udp := u3, payload4_max := 1472#usize, payload6_max := 1452#usize },
+                  udp := { s₅.udp with udp := u3 },
                   config_gen := iface1.stack.config_gen } = ok sSync := by
       unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input
       simp only [Std.bind_ok, hTcpUnblk, hUdpUnblk]
       rfl
-    exact sync_sockets_slow_iff.2 ⟨iface1.stack.addresses, u3, _, _, false, _,
+    exact sync_sockets_slow_iff.2 ⟨iface1.stack.addresses, u3, false, _,
       { stored := rfl
-        longest4 := by rw [cfg.sizesEq]; exact loopback_payload_limits.1
-        longest6 := by rw [cfg.sizesEq]; exact loopback_payload_limits.2
         checks := by unfold syncedUdp; rw [cfg.sourcesEq, cfg.sizesEq]; exact hChkSources
         flag := by rw [hConfigGen0]; exact borrowed_has_aux_flag_zero
         keeps := cfg.configGenNoAux
         unblocked := by rw [cfg.deviceMtu, ← hTcpMtu]; exact hUnblkCold }⟩
-  exact ⟨qTx', met', sSync, hSyncRun, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hView', hOct'⟩
+  exact ⟨qTx', met', sSync, hSyncRun, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hView', hOct'⟩
 
 
 #print axioms borrowedBareIpLoopbackOctets_from_be_bytes
