@@ -1,3 +1,4 @@
+import StackProofs.Lemmas.OctetReads
 import StackProofs.Top.Glue.BareIngress
 import LinkLayer.Effect.Advance
 import AddressOctets
@@ -18,25 +19,6 @@ namespace StackGlue
 
 variable {R MB : Usize}
 
-private theorem u16_from_be_bytes_inj {a b : Std.Array U8 2#usize}
-    (equal : core.num.U16.from_be_bytes a = core.num.U16.from_be_bytes b) : a = b := by
-  apply AddressOctets.bytes_eq
-  have numbers := congrArg (fun x : U16 => x.bv.toNat) equal
-  unfold core.num.U16.from_be_bytes at numbers
-  exact numbers
-
-private theorem octet_at (s : Slice U8) (i : Usize) (within : i.val < s.length) :
-    Slice.index_usize s i = ok s.val[i.val]! := by
-  obtain ⟨byte, read, rfl⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s i within)
-  simpa only [getElem!_pos s.val i.val within] using read
-
-private theorem address_at (a : Std.Array U8 6#usize) (i : Usize) (within : i.val < 6) :
-    Array.index_usize a i = ok a.val[i.val]! := by
-  have bound : i.val < a.val.length := by rw [a.property]; exact within
-  obtain ⟨byte, read, rfl⟩ := LinkStationSend.ok_of_spec
-    (Array.index_usize_spec a i (by simpa [Array.length] using within))
-  simpa only [getElem!_pos a.val i.val bound] using read
-
 /-- The Ethernet entrance returns exactly the same stack and upper state as
 the general arrival on an Ethernet medium. -/
 theorem deliver_frame_eth_eq {U : Type} (upper : Upper U) (s : Stack R MB) (u : U)
@@ -56,9 +38,9 @@ theorem deliver_frame_eth_eq {U : Type} (upper : Upper U) (s : Stack R MB) (u : 
   · simp only [minimum, envelope, receiveLimit, fits, bind_ok, ↓reduceIte, Stack.deliver_frame_slow]
   have length : 60 ≤ frame.length := by simpa [MIN_FRAME] using minimum
   have index (i : Usize) (small : i.val < 14) :=
-    octet_at frame i (by omega)
+    OctetReads.slice_index_eq frame i (by omega)
   simp (disch := decide) only [minimum, envelope, receiveLimit, fits, ↓reduceIte,
-    index, address_at, lift, bind_ok]
+    index, OctetReads.array_index_eq, lift, bind_ok]
   split
   swap
   · rfl
@@ -69,15 +51,15 @@ theorem deliver_frame_eth_eq {U : Type} (upper : Upper U) (s : Stack R MB) (u : 
   have address : next.address = s.link.address := rfl
   have recognized : Link.unicast4_here StackEffect.Tx.linkMem next frame = ok true := by
     unfold Link.unicast4_here
-    simp (disch := decide) only [minimum, envelope, ↓reduceIte, index, address_at, address,
+    simp (disch := decide) only [minimum, envelope, ↓reduceIte, index, OctetReads.array_index_eq, address,
       lift, bind_ok]
     simp only [Bool.and_eq_true, decide_eq_true_eq] at here
     obtain ⟨⟨⟨kind, unicast⟩, first⟩, last⟩ := here
     have kindEq : core.num.U16.from_be_bytes (Array.make 2#usize [8#u8, 0#u8] (by decide)) =
         2048#u16 := by decide
-    have kindBytes := congrArg Array.val (u16_from_be_bytes_inj (kind.trans kindEq.symm))
+    have kindBytes := congrArg Array.val (OctetReads.u16_from_be_bytes_inj (kind.trans kindEq.symm))
     have firstBytes := congrArg Array.val (AddressOctets.u32_from_be_bytes_inj _ _ first)
-    have lastBytes := congrArg Array.val (u16_from_be_bytes_inj last)
+    have lastBytes := congrArg Array.val (OctetReads.u16_from_be_bytes_inj last)
     simp only [Array.make_val, List.cons.injEq, and_true] at kindBytes firstBytes lastBytes
     rw [kindBytes.1, kindBytes.2, unicast, firstBytes.1, firstBytes.2.1,
       firstBytes.2.2.1, firstBytes.2.2.2, lastBytes.1, lastBytes.2]

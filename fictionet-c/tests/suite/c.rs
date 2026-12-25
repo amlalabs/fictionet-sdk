@@ -189,6 +189,7 @@ fn layouts(c: &mut String) {
             udp_ports,
             nd,
             dad,
+            ipv4_ids,
             cookie_key,
             mac,
             has_udp_ports,

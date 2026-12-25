@@ -33,6 +33,6 @@ theorem ListensEmpty.of_step (laws : TcpStorageLaws mem) (empty : ListensEmpty m
   | .inr (.inr ()) =>
     obtain ⟨⟨_, _⟩, pull, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact empty.of_holders (.of_pull laws pull)
+    exact empty.of_holders (RunsKept.of_pull laws pull).holders
 
 end TcpLayerTopJoin

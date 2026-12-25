@@ -32,11 +32,11 @@ theorem fits_family_false_iff (remote : addresses.Address) (len : Usize) (limits
     unfold fits_family
     cases remote with
     | V4 _ =>
-      have := UdpLayerSend.fits_spec len LENGTH4_MAX limits.1 (by rw [UdpLayerSend.length4_val]; omega)
-      rwa [UdpLayerSend.length4_val] at this
+      have := UdpLayerSend.fits_spec len LENGTH4_MAX limits.1 (by rw [UdpLayerTop.length4_max_val]; omega)
+      rwa [UdpLayerTop.length4_max_val] at this
     | V6 _ =>
-      have := UdpLayerSend.fits_spec len LENGTH6_MAX limits.2 (by rw [UdpLayerSend.length6_val]; omega)
-      rwa [UdpLayerSend.length6_val] at this
+      have := UdpLayerSend.fits_spec len LENGTH6_MAX limits.2 (by rw [UdpLayerTop.length6_max_val]; omega)
+      rwa [UdpLayerTop.length6_max_val] at this
   obtain ⟨b, run, reads⟩ := test
   rw [run]
   cases b <;> simp at reads ⊢ <;> omega

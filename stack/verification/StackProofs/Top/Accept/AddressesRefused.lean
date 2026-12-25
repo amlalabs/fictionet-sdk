@@ -42,7 +42,7 @@ theorem addressesRefused {s : Settings} {before after : p.State} (call : PublicC
   obtain ⟨rfl, rfl⟩ := said
   have lengths := askedOf_lengths cidrs.val
   rcases set_ip_addrs_made ran with
-    ⟨refused, -, -⟩ | ⟨addrs, v4, n4, v6, n6, routing, mid, listed, split, -, -, configured, -⟩
+    ⟨refused, -, -⟩ | ⟨addrs, v4, n4, v6, n6, routing, mid, listed, split, -, -, ⟨-, no, -⟩ | ⟨-, configured⟩, -⟩
   · rcases refused with none | ⟨addrs, v4, n4, v6, n6, listed, split, past⟩
     · have long : 8 < cidrs.val.length := by
         rcases Nat.lt_or_ge 8 cidrs.length with long | short
@@ -60,6 +60,7 @@ theorem addressesRefused {s : Settings} {before after : p.State} (call : PublicC
       · refine .inr (.inr (.inl ⟨by omega, fun empty => ?_⟩))
         rw [empty, List.length_nil] at count6
         omega
+  · cases no
   · obtain ⟨stack, configured, -⟩ := StackEffect.iface_configure_context configured
     have configured : Stack.configure before.ifaceState.stack v4 n4 v6 n6 routing = ok (false, stack) := configured
     obtain ⟨four, six⟩ := split_takes split

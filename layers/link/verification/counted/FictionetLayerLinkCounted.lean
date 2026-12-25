@@ -205,6 +205,7 @@ public import FictionetLayerLinkCounted.nd_na_update
 public import FictionetLayerLinkCounted.nd_needs_dad
 public import FictionetLayerLinkCounted.nd_ns_learn
 public import FictionetLayerLinkCounted.nd_own_place_in_loop
+public import FictionetLayerLinkCounted.nd_place_age
 public import FictionetLayerLinkCounted.nd_place_rank
 public import FictionetLayerLinkCounted.nd_ra_learn
 public import FictionetLayerLinkCounted.nd_redirect_learn

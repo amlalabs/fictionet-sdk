@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicClockContextObservationsSequence
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsCalls
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsCommit
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsPolls
@@ -86,30 +87,6 @@ theorem tcpSockets_abort_err_spec {table after : TcpSocks} {handle : sockets.Tcp
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     exact ⟨found, ((Library.ok_pair_inj run).2).symm⟩
 
-theorem permit_ipv4_bootstrap_tcp {before after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {handle : sockets.UdpHandle} {answer}
-    (ran : sockets.SocketSet.permit_ipv4_bootstrap tcp udp before handle = ok (answer, after)) :
-    after.tcp = before.tcp := by
-  unfold sockets.SocketSet.permit_ipv4_bootstrap at ran
-  obtain ⟨found, _, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Err _ => cases (Library.ok_pair_inj ran).2; rfl
-  | Ok _ =>
-    obtain ⟨⟨said, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    cases said with
-    | Ok _ =>
-      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      cases (Library.ok_pair_inj ran).2
-      rfl
-    | Err _ => cases (Library.ok_pair_inj ran).2; rfl
-
-theorem end_ipv4_bootstrap_tcp {before after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {handle : sockets.UdpHandle} {answer}
-    (ran : sockets.SocketSet.end_ipv4_bootstrap tcp udp before handle = ok (answer, after)) :
-    after.tcp = before.tcp :=
-  socketSet_end_ipv4_bootstrap_tcp ran
-
 /-- A `send_room` that answered a room gave one that stands, with the caller's octets. -/
 theorem NativeTcpRoomCall.gives (laws : TcpStorageLaws TcpMem) (entries : SliceLawful EntriesRef EntriesMut)
     {before after : State} (call : NativeTcpRoomCall driver tcp udp deviceMtu before after)
@@ -164,8 +141,9 @@ theorem NativeTcpRoomCall.keeps_or_ends (laws : TcpStorageLaws TcpMem)
     | abandoned handle answer ran _ => exact keep (TcpAbandonedRead.of_run entries ran).frame
   | bind _ _ _ _ tcpEq _ _ => exact still tcpEq
   | maintenance _ ran _ =>
-    obtain ⟨_, _, _, _, _, _, clocked⟩ := public_maintenance_iff.mp ran
-    exact keep (by rw [clocked]; exact .of_host (.refl _ _) rfl rfl id id)
+    obtain ⟨_, _, _, _, _, -, -, told, pull⟩ := poll_maintenance_ran ran
+    exact keep (((TcpSlotFrame.clocked loan.slot before.sockets _).trans (sync_sockets_frame laws loan.slot told)).trans
+      (pull_phase_frame laws entries loan.slot pull))
   | pollEgress _ _ ran => exact .inr ⟨.egressPolled, stands.over_by_poll_egress entries ran⟩
   | pollIngress _ _ ran =>
     rcases stands.after_poll_ingress_single entries ran with ⟨_, kept⟩ | ⟨frame, over⟩

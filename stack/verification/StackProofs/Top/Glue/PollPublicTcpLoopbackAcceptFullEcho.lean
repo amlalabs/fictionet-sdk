@@ -13,12 +13,12 @@ private abbrev udpSockMem := vecUdpSocketsMemory .Off
 /-- A full two-slot listener hands its native accepted socket to the echo
 operation. The first six-byte request is emitted on the same reached fixture. -/
 theorem bare_ip_loopback_tcp_accept_full_then_first_echo
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (options : sockets.tcp.TcpOptions) :
-    ∃ fixture : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey,
+    ∃ fixture : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey,
       ∃ opened : BareIpLoopbackTcpOpenedState fixture serverPort clientPort,
         ∃ first : BareIpLoopbackPoll1SynOutcome opened,
           ∃ second : BareIpLoopbackPoll2SynAckOutcome distinct first,
@@ -47,7 +47,7 @@ theorem bare_ip_loopback_tcp_accept_full_then_first_echo
                     fixture.client server client none clientPort serverPort second.cliNext64
                     second.synAckTx.srvNext64) := by
   obtain ⟨fixture, opened, first, second, third, established, accepted, same, full⟩ :=
-    bare_ip_loopback_tcp_accept_full_with_allocation sources ports id tcpKey udpKey
+    bare_ip_loopback_tcp_accept_full_with_allocation sources ports ipv4Ids id tcpKey udpKey
       serverPort clientPort serverNonzero clientNonzero distinct options
   exact ⟨fixture, opened, first, second, third, established, accepted, same, full,
     bare_ip_loopback_tcp_echo_first_after_established third established⟩

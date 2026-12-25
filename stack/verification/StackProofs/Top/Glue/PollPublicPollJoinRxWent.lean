@@ -137,7 +137,7 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
   cases answer with
   | Done => exact joined (StackGlue.deliver_link_done_eq PTcp PUdp s.stack _ _ _ _ _ frame link linkRan)
   | Refused why => exact joined (StackGlue.deliver_link_refused_eq PTcp PUdp s.stack _ _ _ _ _ frame why link linkRan)
-  | Held => exact (LinkEffect.arrive_ne_held _ _ _ _ _ linkRan).elim
+  | Held => exact (LinkLayerTop.arrive_ne_held _ linkRan).elim
   | Up packet =>
     obtain ⟨⟨mid, hostsOut⟩, handed, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨refusal, ip', hostsMid⟩, handed, went⟩ := Library.bind_ok_inv handed

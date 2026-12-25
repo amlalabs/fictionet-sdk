@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::io;
+use std::net::IpAddr;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -118,13 +119,54 @@ pub fn frags() -> String {
     }
 }
 
-/// Sets `eth0`'s MTU to `value`.
+/// Sets the MTU of the link `dev` (`eth0`) to `value`.
 #[must_use]
 pub fn mtu(options: &Options) -> String {
     let Some(value) = options.text("value").and_then(|v| v.parse().ok()) else {
         return "done err=usage".to_owned();
     };
-    match netlink::Socket::open().and_then(|s| s.set_mtu("eth0", value)) {
+    let dev = options.text("dev").unwrap_or("eth0");
+    answer(netlink::Socket::open().and_then(|socket| socket.set_mtu(dev, value)))
+}
+
+/// Gives the link `dev` the address `ip=` with the prefix length `prefix=`,
+/// and sets it up.
+#[must_use]
+pub fn address(options: &Options) -> String {
+    let (Some(dev), Some(ip)) = (options.text("dev"), octets(options, "ip")) else {
+        return "done err=usage".to_owned();
+    };
+    let prefix = options.number("prefix", 0) as u8;
+    answer(netlink::Socket::open().and_then(|socket| {
+        socket.add_address(dev, &ip, prefix)?;
+        socket.link_up(dev)
+    }))
+}
+
+/// Adds the route to `to=`/`prefix=` through the router `via=` on `dev`.
+#[must_use]
+pub fn route(options: &Options) -> String {
+    let (Some(dev), Some(to), Some(via)) = (
+        options.text("dev"),
+        octets(options, "to"),
+        octets(options, "via"),
+    ) else {
+        return "done err=usage".to_owned();
+    };
+    let prefix = options.number("prefix", 0) as u8;
+    answer(netlink::Socket::open().and_then(|socket| socket.add_route(dev, &to, prefix, &via)))
+}
+
+/// The octets of the IP address `key` gives.
+fn octets(options: &Options, key: &str) -> Option<Vec<u8>> {
+    Some(match options.text(key)?.parse().ok()? {
+        IpAddr::V4(ip) => ip.octets().to_vec(),
+        IpAddr::V6(ip) => ip.octets().to_vec(),
+    })
+}
+
+fn answer(done: io::Result<()>) -> String {
+    match done {
         Ok(()) => "done".to_owned(),
         Err(error) => format!("done err=os:{}", error.raw_os_error().unwrap_or(0)),
     }
@@ -183,10 +225,7 @@ pub fn iface(options: &Options) -> String {
             socket.qdisc("eth0", None)
         }
     };
-    match set() {
-        Ok(()) => "done".to_owned(),
-        Err(error) => format!("done err=os:{}", error.raw_os_error().unwrap_or(0)),
-    }
+    answer(set())
 }
 
 /// The device file of the virtio serial port named `name`.

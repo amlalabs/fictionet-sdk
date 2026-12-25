@@ -28,14 +28,14 @@ def emptySlice (α : Type) : Slice α :=
 /-- Configured zeroed IP arenas. -/
 abbrev stackIpArenas (R MB : Usize) := StackEffect.stackIpArenas R MB
 
-/-- Initial IP configuration after applying the device capability. -/
-def stackIpConfig (mtu : Usize) (loopback : Bool) : fictionet_layer_ip.Config :=
+/-- Initial IP configuration after applying the device capability, with the key of the IPv4 Identifications. -/
+def stackIpConfig (mtu : Usize) (loopback : Bool) (ipv4Key : Std.Array U8 32#usize) : fictionet_layer_ip.Config :=
   { gateway4 := 0#u32
     gateway6 := 0#u128
     hop_limit := 64#u8
     mtu := mtu
     path_mtu_expiry_ms := (fictionet_layer_ip.PATH_MTU_EXPIRY_MS, fictionet_layer_ip.PATH_MTU_EXPIRY_MS)
     reassembly_timeout_ms := 60000#u64
-    any_ip := false, loopback }
+    any_ip := false, loopback, ipv4_id_key := ipv4Key }
 
 end NetTopCore

@@ -58,26 +58,25 @@ def Host.next_hop4_v4_at_loop
   (i12 : Std.U32) (i13 : Std.Usize) (i14 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i15 : id4.Identifications) (i16 : Std.U64) (i17 : Std.U32)
-  (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
-  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
-  (destination : Std.U32) (now : Std.U64) (addresses : Slice Cidr4)
-  («at» : Std.Usize) :
+  (b2 : Bool) (i15 : id4.Identifications) (i16 : Std.U32) (c1 : Configured6)
+  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
+  (p4 : (Std.Usize × Std.Usize)) (destination : Std.U32) (now : Std.U64)
+  (addresses : Slice Cidr4) («at» : Std.Usize) :
   Result (Option Std.U32)
   := do
   if «at» < i
   then
     let cidr ← Slice.index_usize addresses «at»
     let mask ← mask4 cidr.prefix
-    let i18 ← lift (cidr.address &&& mask)
-    let i19 ← lift (destination &&& mask)
-    if i18 = i19
+    let i17 ← lift (cidr.address &&& mask)
+    let i18 ← lift (destination &&& mask)
+    if i17 = i18
     then ok (some destination)
     else
       let at1 ← «at» + 1#usize
       Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
         i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 i16
-        i17 c1 a2 t6 p3 p4 destination now addresses at1
+        c1 a2 t6 p3 p4 destination now addresses at1
   else
     if i3 > 0#usize
     then
@@ -124,8 +123,7 @@ def Host.next_hop4_v4_at_loop
               has_pmtu4 := b1,
               has_pmtu6 := b2,
               ident4 := i15,
-              ident4_wake := i16,
-              link_mtu6 := i17,
+              link_mtu6 := i16,
               six := c1,
               acquiring4 := a2,
               pmtu4 := t6,
@@ -168,8 +166,7 @@ def Host.next_hop4_v4_at_loop
             has_pmtu4 := b1,
             has_pmtu6 := b2,
             ident4 := i15,
-            ident4_wake := i16,
-            link_mtu6 := i17,
+            link_mtu6 := i16,
             six := c1,
             acquiring4 := a2,
             pmtu4 := t6,
@@ -215,8 +212,7 @@ def Host.next_hop4_v4_at_loop
             has_pmtu4 := b1,
             has_pmtu6 := b2,
             ident4 := i15,
-            ident4_wake := i16,
-            link_mtu6 := i17,
+            link_mtu6 := i16,
             six := c1,
             acquiring4 := a2,
             pmtu4 := t6,
@@ -259,8 +255,8 @@ def Host.next_hop4_v4_at
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
       self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
-      self.has_pmtu6 self.ident4 self.ident4_wake self.link_mtu6 self.six
-      self.acquiring4 self.pmtu4 self.address_limits self.route_limits
-      destination now addresses 0#usize
+      self.has_pmtu6 self.ident4 self.link_mtu6 self.six self.acquiring4
+      self.pmtu4 self.address_limits self.route_limits destination now
+      addresses 0#usize
 
 end fictionet_layer_ip

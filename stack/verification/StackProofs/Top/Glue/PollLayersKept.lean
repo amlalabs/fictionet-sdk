@@ -32,6 +32,8 @@ structure LayersKept (p : PublicProfile) (medium : fictionet_layer_link.Medium)
   lower : ∀ {s : p.Iface} {m : PublicModel p} {stack : Stack p.R p.MB} {dev dev' : p.D} {went now},
     s.stack.link.medium = medium → PublicLowerReached p s m → Held s.stack.link s.stack.ip →
     iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (went, stack, dev') → Held stack.link stack.ip
+  expire : ∀ {link : StackDriven.LinkState} {ip ip' : StackDriven.IpState p.R p.MB} {now : U64}, Held link ip →
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) ip now = ok ip' → Held link ip'
   turn : ∀ {isIp now}, TurnStepsKeep (fun s _ => Held s.stack.link s.stack.ip) isIp p.driver now p.tcp p.udp
 
 namespace LayersKept
@@ -98,7 +100,8 @@ private theorem looped {isIp udpEmpty before changed : Bool} {now : time.Instant
     pull := fun loop _ => loop
     pullTurn := fun loop _ => loop
     quiet := fun loop _ => loop
-    turn := fun _ loop _ turn _ => ⟨turns.turn turn loop, fun _ => turns.turn turn loop⟩ }) fun _ _ => ⟨is, held⟩).2.choose_spec.2
+    turn := fun _ loop _ turn _ => ⟨turns.turn turn loop, fun _ => turns.turn turn loop⟩
+    expire := fun loop ended => ⟨loop.1, kept.expire loop.2 ended⟩ }) fun _ _ => ⟨is, held⟩).2.choose_spec.2
 
 variable {before after : p.State} {m : PublicModel p} {timestamp : time.Instant} (is : m.base.medium = medium)
   (held : Held before.ifaceState.stack.link before.ifaceState.stack.ip)

@@ -74,7 +74,7 @@ theorem IpNativeUnifiedRel.transport_wrap_v4
   obtain ⟨selected, shadow', bytes, dg, wrap, _, _, _, chosen, longest, _, _, _, _, _, _, _, step⟩ :=
     ipNativeRoutedInv_wrap4_of_header (st := { st with q := withShadowQSix st.q s.host.six e6 })
       atSt.inv.shadowRouted atSt.aged (transport_route_shadow_config atSt)
-      (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination (transport_route_shadow_header header) now out size
+      (by rw [atSt.cfgBase]) (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination (transport_route_shadow_header header) now out size
   obtain ⟨reached, run, _, _, sameShadow⟩ := sixLim_transport_swap
     (f := fun ip => (ipLayer R MB).wrap ip now rq out)
     (fun ip configured cap => ip_layer_wrap_sixLim (ipMem R MB) ip now rq out configured cap) wrap

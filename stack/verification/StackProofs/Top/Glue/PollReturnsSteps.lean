@@ -1,7 +1,6 @@
-import UdpLayer.Top.PullSettles
+import UdpLayer.Top.PullWork
 import StackProofs.Top.Glue.PollPublicPollJoinLaws
 import StackProofs.Top.Glue.PollReturnsDevice
-import StackProofs.Top.Glue.PollRankUdpCore
 import StackProofs.Top.Glue.PollReturnsPulled
 import StackProofs.Top.Glue.PollReturnsSyncSockets
 
@@ -38,7 +37,7 @@ def FailedLookupReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets} (now 
 /-- The reports UDP owes in the middle of the egress. -/
 def UdpPullReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets} (now : U64), PollTables p m ss →
   ∃ handed next, sockets.udp.UdpSockets.pull_all p.udp ss.udp now = ok (handed, next) ∧
-    UdpTableReads p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpRows next.udp
+    UdpLayerTop.TableReads p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpRows next.udp
 
 /-- Whether a socket has a datagram queued. -/
 def UdpWaitingReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets}, PollTables p m ss →
@@ -69,25 +68,25 @@ def TcpStepReturns : Prop := ∀ {Holds : p.D → Prop} {before : p.State} {m : 
 /-- A step of UDP leaves it no more to do at the clock of the stack, and less when the egress goes on after it. -/
 def UdpStepWorkFalls : Prop := ∀ {rows : Usize} {isIp : Bool} {now : time.Instant} {s s' : p.Iface} {dev dev' : p.D}
     {set set' : p.Sockets} {went : iface.Went}, s.stack.last_now.val < U64.max →
-  UdpTableReads p.udp.fictionet_layer_udpmemoryMemoryInst rows set.udp.udp →
+  UdpLayerTop.TableReads p.udp.fictionet_layer_udpmemoryMemoryInst rows set.udp.udp →
   iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp s now dev set = ok (went, s', dev', set') →
-    udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst rows s.stack.last_now set'.udp.udp ≤
-      udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst rows s.stack.last_now set.udp.udp ∧
+    UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows s.stack.last_now set'.udp.udp ≤
+      UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows s.stack.last_now set.udp.udp ∧
     ((went = .Sent ∨ went = .Retry) →
-      udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst rows s.stack.last_now set'.udp.udp <
-        udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst rows s.stack.last_now set.udp.udp) ∧
+      UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows s.stack.last_now set'.udp.udp <
+        UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows s.stack.last_now set.udp.udp) ∧
     set'.tcp = set.tcp ∧ s'.stack.last_now = s.stack.last_now
 
 /-- The pull of UDP's reports at one clock leaves it no more to do. It leaves less, or what UDP then
-offers can go or UDP wants no poll now. -/
+gives can go or UDP wants no poll now. -/
 def UdpPullWorkFalls : Prop := ∀ {rows : Usize} {tick : U64} {us us' : p.UdpTable} {handed : Bool}, tick.val < U64.max →
-  UdpTableReads p.udp.fictionet_layer_udpmemoryMemoryInst rows us.udp →
+  UdpLayerTop.TableReads p.udp.fictionet_layer_udpmemoryMemoryInst rows us.udp →
   sockets.udp.UdpSockets.pull_all p.udp us tick = ok (handed, us') →
-  udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us'.udp ≤
-    udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us.udp ∧
+  UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us'.udp ≤
+    UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us.udp ∧
   (UdpLayerTop.FirstsOutbound p.udp.fictionet_layer_udpmemoryMemoryInst us'.udp →
-    udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us'.udp <
-        udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us.udp ∨
+    UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us'.udp <
+        UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us.udp ∨
       UdpLayerTop.UdpSettled p.udp.fictionet_layer_udpmemoryMemoryInst tick us'.udp)
 
 /-- A frame within the receive limit is taken as without one. -/

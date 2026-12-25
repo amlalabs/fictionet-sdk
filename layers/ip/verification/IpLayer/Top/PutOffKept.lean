@@ -39,6 +39,9 @@ theorem prepare (laws : MemLaws mem) {offered}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem a now = ok (offered, b)) :
     PutOffKept a b := .of (prepare_deferral laws ran).1
 
+theorem expire (laws : MemLaws mem) (ran : Ip.expire mem a now = ok b) : PutOffKept a b :=
+  .of (ip_expire_moves laws ran).deferral
+
 theorem emit {out out' : Slice U8}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem a now out = ok (b, out')) :
     PutOffKept a b := .of (emit_deferral ran)

@@ -96,7 +96,6 @@ structure RoutedLoopbackReady (r0 r1 : routes.Route4) (s : Stack R0 MB0) : Prop 
   sixCurrent : s.ip.host.six.changes = s.generation
   turn : s.turn = .First
   clockBound : s.last_now ≤ facade.MAX_INSTANT_MS
-  identRetry : s.ip.host.ident4_wake = 0#u64
   icmpEmpty : s.ip.host.icmp.len = 0#usize
   reassembly : s.ip.reasm.earliest = core.num.U64.MAX
   resolution : s.ip.host.want_wake = core.num.U64.MAX
@@ -105,7 +104,7 @@ structure RoutedLoopbackReady (r0 r1 : routes.Route4) (s : Stack R0 MB0) : Prop 
   v4Len : s.ip.host.v4_len = 1#usize
   v4Head : s.ip.host.v4.val[0]? = some bareIpLoopbackCidr
   v6Len : s.ip.host.v6_len = 0#usize
-  config : s.ip.host.config = { initStackIpConfig 1500#usize true with gateway4 := routedDefault4 }
+  config : s.ip.host.config = { initStackIpConfig 1500#usize true s.ip.host.config.ipv4_id_key with gateway4 := routedDefault4 }
   payloadLimit : s.ip.host.payload_max.1 = 1480#u32
   routes4Len : s.ip.host.routes4_len = 2#usize
   routes4 : s.ip.host.routes4.val.take 2 = [r0, r1]
@@ -165,7 +164,6 @@ structure RoutedConfigureInput (s : Stack R0 MB0) (link0 : LinkLayerState.ArrayL
   neighboursUsed : link0.neighbours_used = 0#usize
   ndEmpty : link0.nd.own_len = 0#usize
   turn : s.turn = .First
-  identRetry : s.ip.host.ident4_wake = 0#u64
   reassembly : s.ip.reasm.earliest = core.num.U64.MAX
   resolution : s.ip.host.want_wake = core.num.U64.MAX
   noPmtu4 : s.ip.host.has_pmtu4 = false
@@ -176,7 +174,7 @@ structure RoutedConfigureInput (s : Stack R0 MB0) (link0 : LinkLayerState.ArrayL
   addressLimit : s.ip.host.address_limits.1 = 4#usize
   routeLimit : s.ip.host.route_limits.1 = 8#usize
   config : ({ s.ip.host.config with gateway4 := routedDefault4 } : Config) =
-    { initStackIpConfig 1500#usize true with gateway4 := routedDefault4 }
+    { initStackIpConfig 1500#usize true s.ip.host.config.ipv4_id_key with gateway4 := routedDefault4 }
   linkMtu6 : s.ip.host.link_mtu6 = 0#u32
   icmpEmpty : s.ip.host.icmp.len = 0#usize
   sixEmpty : s.ip.host.six.len = 0#usize
@@ -196,7 +194,8 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
       next.link = { link0 with addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX } ∧
       next.last_now = s.last_now ∧ next.ip.reasm = s.ip.reasm ∧ next.ip.host.now = s.ip.host.now ∧
       next.ip.host.payload_max = (1480#u32, 1460#u32) ∧
-      next.ip.host.six.changes = core.num.U64.wrapping_add s.ip.host.six.changes 1#u64 := by
+      next.ip.host.six.changes = core.num.U64.wrapping_add s.ip.host.six.changes 1#u64 ∧
+      next.ip.host.config.ipv4_id_key = s.ip.host.config.ipv4_id_key := by
   have mtuIn : s.ip.host.config.mtu = 1500#usize := congrArg (fun c : Config => c.mtu) input.config
   have gateway6In : s.ip.host.config.gateway6 = 0#u128 :=
     congrArg (fun c : Config => c.gateway6) input.config
@@ -372,6 +371,10 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
     rw [same]; change out.ip.host.six.changes = _
     have ipOut : out.ip.host = beforeCopy.ip.host := by rw [copyIp]
     rw [ipOut, hostOut]; rfl
+  have frameKey : next.ip.host.config.ipv4_id_key = s.ip.host.config.ipv4_id_key := by
+    rw [same]; change out.ip.host.config.ipv4_id_key = _
+    have ipOut : out.ip.host = beforeCopy.ip.host := by rw [copyIp]
+    rw [ipOut, hostOut]; rfl
   have restack : RoutedRestackReady next := by
     rw [same]
     have ipOut : out.ip.host = beforeCopy.ip.host := by rw [copyIp]
@@ -396,7 +399,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
       anyIp := by change out.addresses.any_ip = out.ip.host.config.any_ip; rw [copiedAny, copyIp]
       payload := by rw [← same]; exact framePayload }
   refine ⟨next, linkPlaces, ?_, ?_, restack, frameLink, frameNow, frameReasm, frameIpNow, framePayload,
-    frameChanges⟩
+    frameChanges, frameKey⟩
   · rw [fictionet_stack.Stack.configure, n4, n6, routing]
     refine thenOk (count_within _ (by decide)) (thenOk (count_within _ (by decide)) ?_)
     refine thenOk addresses4 (thenOk (empty_prefix _) (thenOk addressValid ?_))
@@ -450,7 +453,6 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
     sixCurrent := sixCurrent.symm
     turn := by change out.turn = _; rw [copyTurn]; exact input.turn
     clockBound := by change out.last_now ≤ _; rw [copyNow]; exact input.clockBound
-    identRetry := by change out.ip.host.ident4_wake = _; rw [ipOut, hostOut]; exact input.identRetry
     icmpEmpty := by change out.ip.host.icmp.len = _; rw [ipOut, hostOut]; exact input.icmpEmpty
     reassembly := by
       change out.ip.reasm.earliest = _
@@ -509,7 +511,6 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
     neighboursUsed := fresh.neighboursUsed
     ndEmpty := fresh.ndEmpty
     turn := fresh.turn
-    identRetry := fresh.identRetry
     reassembly := fresh.reassembly
     resolution := fresh.resolution
     noPmtu4 := fresh.noPmtu4
@@ -519,7 +520,7 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
     host6Empty := fresh.host6Empty
     addressLimit := fresh.addressLimit
     routeLimit := fresh.routeLimit
-    config := by rw [fresh.config]
+    config := congrArg (fun c : Config => { c with gateway4 := routedDefault4 }) fresh.config
     linkMtu6 := fresh.linkMtu6
     icmpEmpty := fresh.icmpEmpty
     sixEmpty := fresh.sixEmpty
@@ -531,40 +532,40 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
 /-- The bare-IP loopback's actual public constructor and configuration install
 the loopback address, the default gateway and the two static rows in order. -/
 theorem routed_loopback_interface_configure (r0 r1 : routes.Route4)
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant) :
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) :
     ∃ (fresh configured : iface.InterfaceOf R0 MB0),
-      iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
+      iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
       iface.InterfaceOf.configure fresh (routedLoopbackAddressing r0 r1) = ok (true, configured) ∧
       configured.cx.addressing = routedLoopbackAddressing r0 r1 ∧ configured.cx.device_ip_mtu = 1500#u32 ∧
       configured.now = stamp ∧ configured.changed = false ∧
       RoutedLoopbackReady r0 r1 configured.stack := by
-  obtain ⟨s, make, mtu⟩ := bare_ip_loopback_interface sources ports stamp
+  obtain ⟨s, make, mtu⟩ := bare_ip_loopback_interface sources ports ipv4Ids stamp
   obtain ⟨stack, setup, ready, _⟩ :=
-    routed_loopback_stack_configure r0 r1 s.stack (routed_loopback_fresh s sources ports stamp make mtu)
+    routed_loopback_stack_configure r0 r1 s.stack (routed_loopback_fresh s sources ports ipv4Ids stamp make mtu)
   refine ⟨s, { s with cx := { s.cx with addressing := routedLoopbackAddressing r0 r1 }, changed := false, stack },
     make, ?_, rfl, mtu,
-    (iface_new_initial_facts bareIpLoopbackDevice none sources ports _ _ stamp s make).nowEq, rfl, ready⟩
+    (iface_new_initial_facts bareIpLoopbackDevice none sources ports ipv4Ids _ _ stamp s make).nowEq, rfl, ready⟩
   unfold iface.InterfaceOf.configure
   exact thenOk setup rfl
 
 /-- The same constructor and configuration, with the readbacks a second
 configure of the reached stack reads. -/
 theorem routed_loopback_interface_configure_restack (r0 r1 : routes.Route4)
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant) :
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) :
     ∃ (fresh configured : iface.InterfaceOf R0 MB0),
-      iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
+      iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
       iface.InterfaceOf.configure fresh (routedLoopbackAddressing r0 r1) = ok (true, configured) ∧
       configured.cx.addressing = routedLoopbackAddressing r0 r1 ∧ configured.cx.device_ip_mtu = 1500#u32 ∧
       configured.now = stamp ∧ configured.changed = false ∧
       RoutedLoopbackReady r0 r1 configured.stack ∧ RoutedRestackReady configured.stack := by
-  obtain ⟨s, make, mtu⟩ := bare_ip_loopback_interface sources ports stamp
+  obtain ⟨s, make, mtu⟩ := bare_ip_loopback_interface sources ports ipv4Ids stamp
   obtain ⟨stack, setup, ready, restack⟩ :=
-    routed_loopback_stack_configure r0 r1 s.stack (routed_loopback_fresh s sources ports stamp make mtu)
+    routed_loopback_stack_configure r0 r1 s.stack (routed_loopback_fresh s sources ports ipv4Ids stamp make mtu)
   refine ⟨s, { s with cx := { s.cx with addressing := routedLoopbackAddressing r0 r1 }, changed := false, stack },
     make, ?_, rfl, mtu,
-    (iface_new_initial_facts bareIpLoopbackDevice none sources ports _ _ stamp s make).nowEq, rfl, ready, restack⟩
+    (iface_new_initial_facts bareIpLoopbackDevice none sources ports ipv4Ids _ _ stamp s make).nowEq, rfl, ready, restack⟩
   unfold iface.InterfaceOf.configure
   exact thenOk setup rfl
 

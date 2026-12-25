@@ -212,10 +212,12 @@ theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
           if moved || confirms || re_solicit then
             { address, entry := en, since := s.now, deadline := dl_new,
               sent := if moved then 0#u8 else before.sent, failed := false, resolution, want_ns := want_ns1,
-              ns_spaced_from := before.ns_spaced_from }
+              ns_spaced_from := before.ns_spaced_from,
+              confirmed := LinkEffect.apply6Confirmed s.now en.reach false before (moved || confirms || re_solicit) }
           else
             { address, entry := en, since := before.since, deadline := before.deadline,
-              sent := before.sent, failed := false, resolution, want_ns := want_ns1, ns_spaced_from := before.ns_spaced_from }
+              sent := before.sent, failed := false, resolution, want_ns := want_ns1, ns_spaced_from := before.ns_spaced_from,
+              confirmed := LinkEffect.apply6Confirmed s.now en.reach false before (moved || confirms || re_solicit) }
         have hcache_eq' : ∀ a, q_base.nd.cache a =
             ((s.nd.cache.val.set at0.val place).find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind (fun n => if n.failed then none else some (readEntry n.entry)) := by
           intro a
@@ -483,7 +485,12 @@ theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
               have hpse : place.sent = before.sent := by dsimp only [place]; simp [hcf]
               rw [hps, hpd, hpse]
               exact .keep hcf
-          have hpl_rec : { address := address, entry := en, since := place.since, deadline := place.deadline, sent := place.sent, failed := false, resolution := resolution, want_ns := want_ns1, ns_spaced_from := before.ns_spaced_from } = place := by
+          have hpl_rec :
+              { address, entry := en, since := place.since, deadline := place.deadline,
+                sent := place.sent, failed := false, resolution, want_ns := want_ns1,
+                ns_spaced_from := before.ns_spaced_from,
+                confirmed := LinkEffect.apply6Confirmed s.now en.reach false before
+                  (moved || confirms || re_solicit) } = place := by
             dsimp only [place]; split_ifs <;> rfl
           exact LinkEffect.apply6_of_run Mem s s.now address (some en) actions confirmed s'
             (.kept h12.hsettle (.update (token := resolution)
@@ -516,12 +523,14 @@ theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
                   exact LinkEffect.resolution_for_eq Mem s2 en.reach moved before.resolution
                 stamp := by rw [hmv_eq, hrs_eq]; exact hstamp
                 finish := by
-                  rw [hmv_eq, hwn_eq]
+                  rw [hmv_eq, hwn_eq, hrs_eq]
                   change discovery.Link.finish_apply6 Mem { s2 with resolution_serial := serial }
                     s.now at0
                     { address, entry := en, since := place.since, deadline := place.deadline,
                       sent := place.sent, failed := false, resolution, want_ns := want_ns1,
-                      ns_spaced_from := before.ns_spaced_from } = ok s'
+                      ns_spaced_from := before.ns_spaced_from,
+                      confirmed := LinkEffect.apply6Confirmed s.now en.reach false before
+                        (moved || confirms || re_solicit) } = ok s'
                   rw [hpl_rec]
                   exact hfin }))
         refine ⟨⟨at0, s2, place, serial, [], q_base, hpre_run, hat0_lt8, rfl, h12.hs2_ulen, le_refl _,

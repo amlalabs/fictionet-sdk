@@ -8,6 +8,7 @@ public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.memory_Memory_IS_ROUTER_default
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -54,6 +55,10 @@ def
   8#usize) (Array nd.Own 4#usize) (Array nd.Neighbour6 8#usize) (Array
   nd.Router6 2#usize) (Array nd.Dest6 8#usize) (Array Owed 8#usize) (Array
   OwedUp 32#usize) := {
+  IS_ROUTER := ok (memory.Memory.IS_ROUTER.default memory.Arrays (Array Std.U32
+    4#usize) (Array Neighbour 8#usize) (Array nd.Own 4#usize) (Array
+    nd.Neighbour6 8#usize) (Array nd.Router6 2#usize) (Array nd.Dest6 8#usize)
+    (Array Owed 8#usize) (Array OwedUp 32#usize))
   coreconvertAsRefSelf_AddressesSliceU32Inst :=
     Array.Insts.CoreConvertAsRefSlice Std.U32 4#usize
   coreconvertAsMutSelf_AddressesSliceU32Inst :=

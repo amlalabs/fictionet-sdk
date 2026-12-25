@@ -96,7 +96,7 @@ private theorem some_exchange : ∃ (iface0 : Lo.Iface) (ss : Lo.Sockets),
     Nonempty (PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)) ∧
       ∃ e : OwnedLoopbackExchange 1#u16 2#u16 TcpLoopback.hello blank iface0 ss, e.count.val = 6 := by
   obtain ⟨iface0, ss, start, e, _, _, _, _, _, count, _⟩ :=
-    owned_loopback_exchange_runs keys ⟨key⟩ ⟨0#i64⟩ 0#u32 key key 1#u16 2#u16 (by decide) (by decide) (by decide)
+    owned_loopback_exchange_runs keys ⟨key⟩ ⟨key⟩ ⟨0#i64⟩ 0#u32 key key 1#u16 2#u16 (by decide) (by decide) (by decide)
       TcpLoopback.hello blank (by decide) (by decide) (by decide)
   exact ⟨iface0, ss, ⟨start⟩, e, count.trans rfl⟩
 
@@ -163,7 +163,7 @@ private theorem some_connection : ∃ (iface0 : Lo.Iface) (ss : Lo.Sockets),
         Nonempty (PublicTrace Lo (TcpLoopback.rest iface0 ss) (TcpLoopback.rest iface1 s₁)) ∧
         TcpLoopback.Reads e.filled TcpLoopback.hello blank := by
   obtain ⟨iface0, ss, start, o, listener, open_, rearm, e, _, _, _, _, _, last, facts, _⟩ :=
-    TcpLoopback.tcp_loopback_full_runs keys ⟨key⟩ 0#u32 key 1#u16 2#u16 (by decide) (by decide) (by decide) blank blank
+    TcpLoopback.tcp_loopback_full_runs keys ⟨key⟩ ⟨key⟩ 0#u32 key 1#u16 2#u16 (by decide) (by decide) (by decide) blank blank
       (by decide) (by decide)
   exact ⟨iface0, ss, ⟨start⟩, o.server, o.client, e.iface5, e.s₅, last,
     ⟨TcpLoopback.join o.calls (TcpLoopback.join (rearm.calls _) e.calls)⟩, facts.filled⟩

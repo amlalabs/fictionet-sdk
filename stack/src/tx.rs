@@ -207,10 +207,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     pub const fn needs_ip_drain(&self) -> bool {
         let now = self.last_now;
         let host = &self.ip.host;
-        host.identification_retry_due(now)
-            || (((host.icmp.len | host.routes4_len | host.routes6_len) != 0)
-                | (self.ip.reasm.wake() <= now)
-                | (host.want_wake <= now))
+        ((host.icmp.len | host.routes4_len | host.routes6_len) != 0)
+            | (self.ip.reasm.wake() <= now)
+            | (host.want_wake <= now)
     }
 
     /// Whether UDP's output goes before TCP's at the next egress step (core's

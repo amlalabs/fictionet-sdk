@@ -20,14 +20,20 @@ open StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- An accepted `set_ip_addrs` gives IP only addresses the interface then shows. -/
+/-- After an accepted `set_ip_addrs` IP has only addresses the interface shows. When the interface held the addressing
+already, IP had only those before (`held`). -/
 private theorem set_ip_addrs_held {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {cidrs : Slice fictionet_layer_ip.given.GivenCidr} {next : p.Iface}
-    (ran : iface.InterfaceOf.set_ip_addrs before.ifaceState cidrs = ok (true, next)) :
+    (ran : iface.InterfaceOf.set_ip_addrs before.ifaceState cidrs = ok (true, next))
+    (held : InterfaceHolds before.ifaceState next.cx.addressing →
+      HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.addressing)) :
     HeldIn next.stack.ip (heldBy next.cx.addressing) := by
-  rcases set_ip_addrs_run ran with ⟨no, -⟩ | ⟨no, -⟩ | ⟨-, a, mid, _, configured, addressing, rfl⟩
+  rcases set_ip_addrs_run ran with ⟨no, -⟩ | ⟨no, -⟩ | ⟨-, a, mid, _, configured, addressing, rfl⟩ |
+    ⟨-, clear, _, rfl⟩
   · cases no
   · cases no
+  rotate_left
+  · exact held ⟨clear, rfl⟩
   obtain ⟨bounds, _, frames⟩ := ipNativeUnifiedRel_commitReadback (reached_ip reached)
   have held := HeldIn.installed (p := p) (public_configure_accepted bounds frames configured)
   rw [← addressing] at held
@@ -53,10 +59,12 @@ theorem PublicCall.commits_held {before after : p.State} (call : PublicCall p be
     cases answer with
     | false => rw [(refused rfl).2] at here; cases here
     | true =>
-      rw [accepted rfl] at here
+      rcases accepted rfl with ⟨-, -, none_⟩ | ⟨other, one⟩
+      · rw [none_] at here; cases here
+      rw [one] at here
       have is := IpEvolvedEv.commit.inj (IpNativeRoutedEv.evolved.inj (List.mem_singleton.mp here))
       subst is
-      exact (set_ip_addrs_held reached ran).commit
+      exact (set_ip_addrs_held reached ran fun holds => absurd holds other).commit
   | setHardwareAddr | learnNeighbour4 => obtain ⟨ip, -⟩ := shown; rw [ip] at here; cases here
   | _ => obtain ⟨-, ip⟩ := shown; rw [ip] at here; simp at here
 
@@ -72,7 +80,7 @@ theorem HeldIn.step {before after : p.State} {call : PublicCall p before after} 
     cases call <;> simp only [shownBy, ProgramCall.addresses.injEq, reduceCtorEq] at gave
     case setIpAddrs answer next ran =>
       obtain ⟨-, rfl⟩ := gave
-      exact set_ip_addrs_held reached ran
+      exact set_ip_addrs_held reached ran fun _ => held
   · have same : heldBy after.ifaceState.cx.addressing = heldBy before.ifaceState.cx.addressing := by
       funext v6
       rw [call.addresses_after addresses v6]

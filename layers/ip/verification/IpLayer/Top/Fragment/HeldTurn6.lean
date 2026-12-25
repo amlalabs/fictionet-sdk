@@ -1,6 +1,6 @@
 import IpLayer.Lemmas.V6.Reasm.Turns6
 import IpLayer.Top.Fragment.Steps6
-import IpLayer.Top.Runs.TakenStep
+import IpLayer.Top.Runs.EvolvedStep
 
 /-! # The steps between two fragments, with a finished reassembly still held
 
@@ -35,8 +35,9 @@ theorem HeldAt.free (h : HeldAt k r stx sty) : sty.q.reasm.length < sty.q.slots 
 private def QuietEv (t : Nat) (ev : Whole.Ev) : Prop :=
   (∃ now four six, ev = .age now four six) ∨ (∃ now f, ev = .outTooBig now f) ∨ IpLayerExpire.ExpiryAt ev t
 
-private theorem QuietEv.ordinary {ev : Whole.Ev} (quiet : QuietEv t ev) : ¬ ev.Reconfig ∧ sendsError6 ev = false := by
-  rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> exact ⟨id, rfl⟩
+private theorem QuietEv.ordinary {ev : Whole.Ev} (quiet : QuietEv t ev) :
+    ¬ ev.Reconfig ∧ sendsError6 ev = false ∧ ev.readsIds4 = false := by
+  rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> exact ⟨id, rfl, rfl⟩
 
 private theorem Between.quietEv {ev : Whole.Ev} (between : Between t (.evolved (.normal ev)) ∨
     ∃ at_ address four six, Between t (.evolved (.taken ev at_ address four six))) : QuietEv t ev := by
@@ -132,30 +133,34 @@ theorem HeldAt.step (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} (between : B
     | normal ev =>
       obtain ⟨⟨silent, q', went, rfl⟩, -⟩ := step
       have quiet := Between.quietEv (.inl between)
-      obtain ⟨qx', lifted, held', fewer⟩ := held.quiet quiet ((Whole.hostStep_iff quiet.ordinary.1).1 went)
+      obtain ⟨qx', lifted, held', fewer⟩ := held.quiet quiet ((Whole.hostStep_iff quiet.ordinary.1).1
+        (went.silentHost quiet.ordinary.2.2))
       refine ⟨{ sty with q := qx' }, ⟨?_, untimed, trivial⟩, held', rfl, ends fewer⟩
       have moved := IpEvolvedStep.normal (c₀ := c₀) (st := stx) silent qx' quiet.ordinary.1
-        (by rw [same, state] at lifted ⊢; exact lifted)
+        (by rw [same, state] at lifted ⊢; exact lifted) quiet.ordinary.2.2
       rw [same] at moved ⊢; exact moved
     | routed ev at_ four six =>
       obtain ⟨silent, ordinary, clock, four_, six_, q', went, rfl⟩ := step
-      obtain ⟨qx', lifted, held', fewer⟩ := held.quiet (Between.quietEv (.inl between)) went
+      have quiet := Between.quietEv (.inl between)
+      obtain ⟨qx', lifted, held', fewer⟩ := held.quiet quiet (went.silentStep ordinary quiet.ordinary.2.2)
       refine ⟨{ sty with q := qx' }, ⟨⟨silent, ordinary, ?_, ?_, ?_, qx', ?_, ?_⟩, untimed, trivial⟩, held', rfl, ends fewer⟩
       · rw [state]; exact clock
       · rw [same]; exact four_
       · rw [same]; exact six_
-      · rw [same, state] at lifted ⊢; exact lifted
+      · rw [same, state] at lifted ⊢; exact .quiet lifted quiet.ordinary.2.2
       · rw [same]
     | taken ev at_ address four six =>
       obtain ⟨silent, ordinary, clock, takes, four_, six_, q', went, rfl⟩ := step
       have quiet := Between.quietEv (.inr ⟨_, _, _, _, between⟩)
-      obtain ⟨qx', lifted, held', fewer⟩ := held.quiet quiet (takenStep_plain quiet.ordinary.2 went)
+      obtain ⟨qx', lifted, held', fewer⟩ := held.quiet quiet
+        ((went.plain quiet.ordinary.2.1).silentStep ordinary quiet.ordinary.2.2)
       refine ⟨{ sty with q := qx' }, ⟨⟨silent, ordinary, ?_, ?_, ?_, ?_, qx', ?_, ?_⟩, untimed, ?_⟩, held', rfl, ends fewer⟩
       · rw [state]; exact clock
       · rw [same, state]; exact { takes with }
       · rw [same]; exact four_
       · rw [same]; exact six_
       · rw [same, state] at lifted ⊢
+        refine .quietTaken ?_ quiet.ordinary.2.2
         rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> exact lifted
       · rw [same]
       · rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> try trivial

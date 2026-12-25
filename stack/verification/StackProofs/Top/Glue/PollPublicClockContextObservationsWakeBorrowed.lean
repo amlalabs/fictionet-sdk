@@ -28,7 +28,7 @@ local notation "State" => AppBorrowState R MB D
 observed after any recorded sequence of public calls. With borrowed socket storage. -/
 theorem public_wake_observed_warm_borrowed
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : AppBorrowTcpArenas} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : AppBorrowTcpHost}
@@ -40,7 +40,7 @@ theorem public_wake_observed_warm_borrowed
     {ipRfc : Rfc IpEvent Whole.Below Whole.Up Whole.FromTransport Whole.Down}
     {ipRel : StackDriven.IpState R MB → List IpEvent → List PollIpEv → Prop}
     {ipEvidence : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new TcpMem tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey TcpMem tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -86,7 +86,7 @@ theorem public_wake_observed_warm_borrowed
 observed after any TCP setup before that poll. With borrowed socket storage. -/
 theorem public_wake_observed_cold_startup_borrowed
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : AppBorrowTcpArenas} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ : AppBorrowTcpHost}
@@ -98,7 +98,7 @@ theorem public_wake_observed_cold_startup_borrowed
     {ipRfc : Rfc IpEvent Whole.Below Whole.Up Whole.FromTransport Whole.Down}
     {ipRel : StackDriven.IpState R MB → List IpEvent → List PollIpEv → Prop}
     {ipEvidence : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
-    (cold : BuilderColdStart driver TcpSockets UdpSockets address linkSources ports dev dev' now
+    (cold : BuilderColdStart driver TcpSockets UdpSockets address linkSources ports ipv4Ids dev dev' now
       id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps s ss)
     (linkHands : ∀ {cfg : _root_.Link.Calls.Config}, cfg.deviceMtu = s.cx.device_ip_mtu.val →
@@ -138,7 +138,7 @@ theorem public_wake_observed_cold_startup_borrowed
 /-- The same builder after its first poll and any recorded sequence of public calls. With borrowed socket storage. -/
 theorem public_wake_observed_cold_borrowed
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : AppBorrowTcpArenas} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ : AppBorrowTcpHost}
@@ -150,7 +150,7 @@ theorem public_wake_observed_cold_borrowed
     {ipRfc : Rfc IpEvent Whole.Below Whole.Up Whole.FromTransport Whole.Down}
     {ipRel : StackDriven.IpState R MB → List IpEvent → List PollIpEv → Prop}
     {ipEvidence : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
-    (cold : BuilderColdStart driver TcpSockets UdpSockets address linkSources ports dev dev' now
+    (cold : BuilderColdStart driver TcpSockets UdpSockets address linkSources ports ipv4Ids dev dev' now
       id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps s ss)
     (linkHands : ∀ {cfg : _root_.Link.Calls.Config}, cfg.deviceMtu = s.cx.device_ip_mtu.val →

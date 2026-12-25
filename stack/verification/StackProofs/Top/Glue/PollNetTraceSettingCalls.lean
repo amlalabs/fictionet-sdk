@@ -85,15 +85,17 @@ def PublicCall.SettingOf {before after : p.State} :
       seen = events.map .linkStep
   | .setIpAddrs cidrs answer next _, m, n, seen =>
     (RefusedList before.ifaceState cidrs ∧ answer = false ∧ n = m ∧ seen = []) ∨
-    ∃ addrs v4 n4 v6 n6 routing link ip, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs) ∧
+    ∃ addrs v4 n4 v6 n6 routing, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs) ∧
       fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6) ∧
       (n4.val ≤ 4 ∧ n6.val ≤ 4 ∧ (0 < n6.val → 1280 ≤ before.ifaceState.stack.link.device_mtu.val)) ∧
       fictionet_layer_ip.given.GivenRoutes.routing before.ifaceState.cx.given_routes addrs = ok routing ∧
-      ConfigurationAdds (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now) before.ifaceState.stack
-        next.stack { v4, n4, v6, n6, routing } answer link ip ∧
-      n = m.configured (if answer then { v4, n4, v6, n6, routing } else m.applied)
-        (if answer then linkCallClock before.ifaceState.stack else m.linkTarget) link ip ⟨next.stack.ip⟩ ∧
-      seen = configurationSeen link ip
+      ((InterfaceHolds before.ifaceState { v4, n4, v6, n6, routing } ∧ answer = true ∧ n = m ∧ seen = []) ∨
+        (¬ InterfaceHolds before.ifaceState { v4, n4, v6, n6, routing } ∧ ∃ link ip,
+          ConfigurationAdds (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now) before.ifaceState.stack
+            next.stack { v4, n4, v6, n6, routing } answer link ip ∧
+          n = m.configured (if answer then { v4, n4, v6, n6, routing } else m.applied)
+            (if answer then linkCallClock before.ifaceState.stack else m.linkTarget) link ip ⟨next.stack.ip⟩ ∧
+          seen = configurationSeen link ip))
   | .syncSockets _ _, m, n, seen =>
     (facade.needs_config_sync before.sockets.config_gen before.ifaceState.stack.config_gen = ok false ∧
       n = m ∧ seen = []) ∨
@@ -138,7 +140,8 @@ theorem PublicCall.SettingOf.tcpLog (named : call.SettingOf m a seen) : a.tcpLog
   cases call with
   | setHardwareAddr => rcases named with ⟨_, _, _, _, _, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl
   | learnNeighbour4 => obtain ⟨_, _, rfl, _⟩ := named; rfl
-  | setIpAddrs => rcases named with ⟨_, _, rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl, _⟩ <;> rfl
+  | setIpAddrs =>
+    rcases named with ⟨_, _, rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, rfl, _⟩ | ⟨_, _, _, _, rfl, _⟩⟩ <;> rfl
   | syncSockets =>
     rcases named with ⟨_, rfl, _⟩ | ⟨_, same, _⟩
     · rfl
@@ -156,7 +159,8 @@ theorem PublicCall.SettingOf.udpSilent (named : call.SettingOf m a seen) :
     obtain ⟨_, _, _, rfl⟩ := named
     exact none_ (by simp [PublicObservation.udps, List.filterMap_map])
   | setIpAddrs =>
-    rcases named with ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+    rcases named with ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩⟩
+    · exact none_ rfl
     · exact none_ rfl
     · exact none_ (configurationSeen_reads _ _).2.2.2.2.2.2.2.1
   | syncSockets =>

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleCalls
+import StackProofs.Top.Glue.PollNetTraceLoopbackReplay
 
 /-! # The frames of the connection, in every replay
 
@@ -19,41 +20,6 @@ abbrev Write : Type := DeviceTransmitFrame BareIpLoopbackState
 /-- The octets written. -/
 abbrev octetsOf (writes : List Write) : List (Slice U8) := writes.map fun w => w.operation.emitted
 
-/-- A poll reads the whole loopback. -/
-private theorem loopback_read {now : time.Instant} {before after : BareIpLoopbackState} {frames : List (Slice U8)}
-    (trace : RxDeviceTrace bareIpLoopbackDevice now before frames after) :
-    frames = before.queue ∧ after.queue = [] := by
-  induction trace with
-  | none receive =>
-    simp only [bareIpLoopbackDevice, ok.injEq, Prod.mk.injEq, List.head?_eq_none_iff] at receive
-    obtain ⟨empty, rfl⟩ := receive
-    exact ⟨empty.symm, empty⟩
-  | frame receive release _ ih =>
-    simp only [bareIpLoopbackDevice, ok.injEq, Prod.mk.injEq] at receive release
-    obtain ⟨head, rfl⟩ := receive
-    subst release
-    obtain ⟨tail, queued⟩ := List.head?_eq_some_iff.mp head
-    exact ⟨by rw [ih.1, queued]; rfl, ih.2⟩
-
-/-- What a poll writes lies behind what was there. The loopback always has room, and the whole
-buffer it lends is the frame. -/
-private theorem loopback_sent {now : time.Instant} {before after : BareIpLoopbackState}
-    {ops : List (GrantFrameOp BareIpLoopbackState)} (trace : TxGrantTrace bareIpLoopbackDevice now before ops after) :
-    after.queue = before.queue ++ ops.map GrantFrameOp.emitted := by
-  induction trace with
-  | nil => simp
-  | denied transmit _ _ ih =>
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj transmit)
-    rw [ih]
-  | @sent dev _ _ len buffer emitted _ back _ transmit _ length filled send _ ih =>
-    have exact_ := bareIpLoopbackStorage.exactSlice dev now len buffer back transmit
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj transmit)
-    cases Library.ok_inj send
-    have whole : emitted.length = buffer.length := by
-      rw [exact_, grantUsedPrefix_length]; exact congrArg UScalar.val length
-    rw [ih, filled, grantWriteback_eq_self whole]
-    simp
-
 /-- What was on the loopback before and after each poll of a trace. -/
 def polls : {a b : Net.State} → PublicTrace Net a b → List (List (Slice U8) × List (Slice U8))
   | _, _, .nil _ => []
@@ -73,17 +39,13 @@ inductive Shows : List (PublicDeviceEvent BareIpLoopbackState) → List (List (S
       {next : List (List (Slice U8) × List (Slice U8))} (later : Shows events next) :
       Shows (read.map .received ++ writes.map .transmitted ++ events) ((read, octetsOf writes) :: next)
 
-private theorem device_append (a b : List (PublicObservation Net)) :
-    PublicObservation.device (a ++ b) = PublicObservation.device a ++ PublicObservation.device b :=
-  List.filterMap_append
-
 theorem replay_shows {a b : Net.State} {calls : PublicTrace Net a b} {start last : PublicModel Net}
     {seen : List (PublicObservation Net)} (replay : PublicReplay Net calls start last seen) (whole : OnlyPolls calls) :
     Shows (PublicObservation.device seen) (polls calls) := by
   induction replay with
   | nil => exact .nil
   | @cons before middle after call rest start next final head tail step _ ih =>
-    rw [device_append]
+    rw [PublicObservation.device_append]
     have device := step.device
     cases call with
     | poll =>
@@ -184,7 +146,7 @@ private theorem Crossed.append {one two : List (PublicObservation Net)} {frames 
   obtain ⟨a, octetsA, shownA⟩ := first
   obtain ⟨b, octetsB, shownB⟩ := second
   exact ⟨a ++ b, by rw [← octetsA, ← octetsB]; exact List.map_append,
-    by rw [device_append, shownA, shownB, List.flatMap_append]⟩
+    by rw [PublicObservation.device_append, shownA, shownB, List.flatMap_append]⟩
 
 theorem Rearm.device {port : U16} {options : sockets.tcp.TcpOptions} {before after : Net.Sockets}
     {listener : Option sockets.TcpHandle} (r : Rearm port options before listener after)

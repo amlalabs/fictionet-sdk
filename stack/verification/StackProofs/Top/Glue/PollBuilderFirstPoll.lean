@@ -410,7 +410,7 @@ The first poll's proven MTU adjustment supplies the proof-side starting state
 for the same reached four-layer execution. -/
 theorem public_full_range_cold_builder_poll_sequence_native_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now timestamp : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ : fictionet_layer_tcp.Tcp TM B G C O}
@@ -425,7 +425,7 @@ theorem public_full_range_cold_builder_poll_sequence_native_tx
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
-    (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
+    (cold : BuilderColdStart driver tcp udp address linkSources ports ipv4Ids dev dev' now
       id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps s ss)
     (returned : iface.InterfaceOf.poll driver tcp udp s timestamp dev' ss = ok (answer, first.toTuple))
@@ -459,7 +459,7 @@ theorem public_full_range_cold_builder_poll_sequence_native_tx
 offer exactly the requested transmit extent. -/
 theorem public_full_range_cold_builder_poll_sequence_exact_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now timestamp : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ : fictionet_layer_tcp.Tcp TM B G C O}
@@ -474,7 +474,7 @@ theorem public_full_range_cold_builder_poll_sequence_exact_tx
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
-    (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
+    (cold : BuilderColdStart driver tcp udp address linkSources ports ipv4Ids dev dev' now
       id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps s ss)
     (exactTx : ∀ t, ExactTxGrant driver t)
@@ -529,7 +529,7 @@ socket set. The native first synchronization supplies the device MTU for the
 layer replay. Subsequent observations keep the applied addressing history. -/
 theorem builder_cold_first_poll_then_routed_mixed_sequence_at_reached_clock
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now timestamp : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ : fictionet_layer_tcp.Tcp TM B G C O}
@@ -573,7 +573,7 @@ theorem builder_cold_first_poll_then_routed_mixed_sequence_at_reached_clock
     (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
       link.medium = fictionet_layer_link.Medium.Ethernet →
       Rel₁ link log history → LinkLayerArp.LinkCoherent link)
-    (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
+    (cold : BuilderColdStart driver tcp udp address linkSources ports ipv4Ids dev dev' now
       id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps s ss)
     (seed : AdmittedLayerStatesLive bundle (joinedView s (withTcpMtu ss s.cx.device_ip_mtu) initControl))
@@ -616,7 +616,7 @@ theorem builder_cold_first_poll_then_routed_mixed_sequence_at_reached_clock
   have initialInstalled : InstalledRoutesFrom s s.cx.addressing :=
     InstalledRoutesFrom.of_context (installedContextRoutes_of_iface_new cold.ifaceNew)
   have unchanged : s.changed = false :=
-    (iface_new_initial_facts driver address linkSources ports dev dev' now s cold.ifaceNew).changedFalse
+    (iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s cold.ifaceNew).changedFalse
   have kept := (poll_keeps_installed_routes (start := ⟨s, dev', ss⟩) (out := middle) unchanged returned).1
   obtain ⟨controlOut, final, appliedAfter, obs, history, installed, liveOut⟩ :=
     admitted_mixed_deferred_sequence_at_reached_clock tcpRows udpLaws tcpEntriesLaw tcpBufLw tcpBufInj
@@ -648,7 +648,7 @@ storage, cold `device_mtu = 0#u32`, `source4 = 0`, `payload4_max = Usize.MAX`):
    IPv4/UDP wire frame with exact `Udp.Encodes` and exact payload bytes
    `data.val`. -/
 theorem builder_owned_cold_live_udp_exchange_correspondence
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
     (differentPorts : portA ≠ portB)
@@ -657,7 +657,7 @@ theorem builder_owned_cold_live_udp_exchange_correspondence
       (ss s₁ s₂ s₃ s₄ queued synced : AppVecSockets)
       (a b : sockets.UdpHandle) (m : Meta) (next : iface.InterfaceOf 7172#usize 6000#usize)
       (final : AppVecSockets) (frame : Slice U8) (packet : Ipv4Datagram),
-      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
+      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
       iface.InterfaceOf.set_ip_addrs fresh bareIpLoopbackCidrs = ok (true, s) ∧
       StandardOwnedSocketStartBeforeSync id tcpKey udpKey ss ∧
@@ -694,7 +694,7 @@ theorem builder_owned_cold_live_udp_exchange_correspondence
     ⟨len, total, hEntry, _, _, _, _⟩, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     ⟨next, out, final, sender, frame, packet, _, _, _, _, _, _, _, hFinalMtu, _, hPoll, _,
       hIpEnc, _, _, _, _, _, _, hSrcIp, hDstIp, hPayEq, hDropEq, hUdpEnc, _, _⟩⟩ :=
-    bare_ip_loopback_owned_send_and_sync sources ports stamp id tcpKey udpKey portA portB
+    bare_ip_loopback_owned_send_and_sync sources ports ipv4Ids stamp id tcpKey udpKey portA portB
       nonzeroA nonzeroB differentPorts data nonempty fits 0#u32
   have hBefore := hStart.before_sync
   have hCidrNz : bareIpLoopbackCidr.address ≠ 0#u32 := by decide

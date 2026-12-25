@@ -22,9 +22,9 @@ theorem put_off_start {initial : p.State} (start : PublicNetStart p initial) (me
     PutOffWaits medium initial.ifaceState.stack.link initial.ifaceState.stack.ip := by
   rw [← Library.ok_inj ((StackEffect.set_receive_limit_eq _ _).symm.trans start.limited)]
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, configured, same, _⟩ :=
-    (iface_new_initial_facts _ _ _ _ _ _ _ _ start.ifaceNew).readback
+    (iface_new_initial_facts _ _ _ _ _ _ _ _ _ start.ifaceNew).readback
   rw [same]
-  exact .idle fun _ _ => configured_not_put_off configured
+  exact .idle (configured_no_wait configured)
 
 /-- **Every public call keeps what IP put off waiting for Link.** -/
 theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (call : PublicCall p before after)
@@ -49,8 +49,10 @@ theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (c
   case pollDelay ran => exact still (congrArg (·.stack) (PollDelayRead.of_run ran).2)
   case setRoutes ran => exact still (set_routes_frame ran).1
   case setIpAddrs ran =>
-    rcases set_ip_addrs_made ran with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, configured, same⟩
+    rcases set_ip_addrs_made ran with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, takes, same⟩
     · exact still (congrArg (·.stack) same)
+    rcases takes with ⟨-, rfl, rfl⟩ | ⟨-, configured⟩
+    · subst same; exact held
     · unfold iface.InterfaceOf.configure at configured
       obtain ⟨⟨applied, _⟩, configured, made⟩ := Library.bind_ok_inv configured
       have kept := held.configure configured

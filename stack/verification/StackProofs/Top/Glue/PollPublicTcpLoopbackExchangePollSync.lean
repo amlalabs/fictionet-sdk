@@ -11,14 +11,14 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 theorem bare_ip_loopback_configured_quiet
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey)
+    (f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey)
     (hZeroMs : microsToMsVal stamp.micros = 0) :
     BareIpLoopbackStackQuiet f.iface1.stack ∧
     f.iface1.now = stamp ∧
     f.iface1.changed = false :=
-  bare_ip_loopback_configured_interface_quiet sources ports stamp f.iface0 f.iface1
+  bare_ip_loopback_configured_interface_quiet sources ports ipv4Ids stamp f.iface0 f.iface1
     f.ifaceNew f.ifaceSetIpAddrs f.deviceMtu f.mediumIp f.sources4 f.stackSizes f.v4Head f.v4Len hZeroMs
 
 #print axioms bare_ip_loopback_configured_quiet

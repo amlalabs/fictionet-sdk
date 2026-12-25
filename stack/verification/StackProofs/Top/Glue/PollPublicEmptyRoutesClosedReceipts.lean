@@ -98,6 +98,9 @@ theorem egressHistorySpec_with_udp_count_inv {Q A : Type} {api : Api Layers Q A}
   lowerStep := fun pt ans st dev ⟨hI, hP⟩ hLow => by
     obtain ⟨ctrl, j, out, hCall, hI'⟩ := base.lowerStep pt ans st dev hI hLow
     exact ⟨ctrl, j, out, hCall, hI', hP⟩
+  lowerExpire := fun pt ip ⟨hI, hP⟩ ended => by
+    obtain ⟨ctrl, j, hReach, hI'⟩ := base.lowerExpire pt ip hI ended
+    exact ⟨ctrl, j, hReach, hI', hP⟩
   setTcpNow := fun pt ⟨hI, hP⟩ => ⟨base.setTcpNow pt hI, hInvPred hP rfl⟩
   udpPullAll := fun pt us' ⟨hI, hP⟩ _ hPull => by
     obtain ⟨ctrl', j', hReach, hI'⟩ := base.udpPullAll pt us' hI hPull
@@ -354,14 +357,14 @@ directly from `InterfaceOf.new`, seeding `EmptySixFitContext s.cx`. -/
 def AdmittedClockPublicPollAssembly.of_empty_six_fit_live
     {s : iface.InterfaceOf R MB} {ss : Socks}
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {bundleInitial : Layers} {socketPred : Socks → Prop}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp s.cx.device_ip_mtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (hInitPred : socketPred ss)
     (seed : AdmittedLayerStatesLive bundle (joinedView s ss initControl))
     (receipts : AdmittedPollStepReceipts driver tcp udp

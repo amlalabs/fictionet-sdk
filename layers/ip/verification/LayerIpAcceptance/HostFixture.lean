@@ -64,7 +64,8 @@ def hostCfg : Config :=
     mtu := 1280#usize
     path_mtu_expiry_ms := (PATH_MTU_EXPIRY_MS, PATH_MTU_EXPIRY_MS)
     reassembly_timeout_ms := 60000#u64
-    any_ip := false, loopback := false }
+    any_ip := false, loopback := false
+    ipv4_id_key := Array.repeat 32#usize 0#u8 }
 
 /-- `192.0.2.1/24` (RFC 5737 TEST-NET-1). -/
 def hostV4 : Cidr4 := { address := 3221225985#u32, «prefix» := 24#u8 }

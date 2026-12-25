@@ -1,6 +1,7 @@
 import StackProofs.Effect.SocketSetMut
 import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Top.Glue.PollNetTraceReplay
+import StackProofs.Top.Glue.PollNetTraceLoopbackReplay
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 import StackProofs.Top.Glue.PollBareIpLoopbackOwnedSend
@@ -181,7 +182,7 @@ private theorem sync_link_due_after_ip {R MB : Usize} (s : Stack R MB) (ip : Sta
 /-- A network with owned sockets is constructed and runs the whole exchange, for any keys, any two
 ports and any data that fits. The frame between the polls is one IPv4 datagram with the UDP datagram in
 it, the reader gets the octets sent, and its count is their number. -/
-theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Std.Array U8 32#usize) (portA portB : U16)
     (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16) (distinctPorts : portA ≠ portB)
     (data out : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452)
@@ -202,7 +203,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
     drained, sentRx, sentEntries, finalUdp, finalGen, _, nextFrame, poll₁, frameLength, framing, ihl, _, _, mf, offset, proto,
     src, dst, payload, _, udpWire, ⟨d, ipTake, ipPacket, startBound, endBound, endpoints, _, unicastSrc, specificDst, _, _,
       readied, poll₂, observe⟩, noDeferred, scratch, _, scratchLength, emit, _⟩ :=
-    bare_ip_loopback_owned_send_and_sync sources ports stamp id tcpKey udpKey portA portB nonzeroA nonzeroB distinctPorts
+    bare_ip_loopback_owned_send_and_sync sources ports ipv4Ids stamp id tcpKey udpKey portA portB nonzeroA nonzeroB distinctPorts
       data nonempty fits 0#u32
   -- The queue of the receiver after the second poll, read off from the same calls.
   have destination : core.num.U32.from_be_bytes bareIpLoopbackOctets ≠ 0#u32 := by
@@ -253,7 +254,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
     (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (Library.ok_inj (poll₁.symm.trans (pollRun.trans complete)))).2).2).2
   -- The second poll again.
   obtain ⟨_, _, make', configured', _, _, _, _, _, _, _, _, _, _, _, noNotices, _, sixCurrent, _, _, _, receiveLimit,
-    dueCurrent⟩ := bare_ip_loopback_interface_configure sources ports stamp
+    dueCurrent⟩ := bare_ip_loopback_interface_configure sources ports ipv4Ids stamp
   obtain rfl := Option.some.inj (Prod.mk.inj (Library.ok_inj (make.symm.trans make'))).1
   obtain rfl := (Prod.mk.inj (Library.ok_inj (configured.symm.trans configured'))).2
   have space : OwnedUdpReceiveSpace rowB := by
@@ -323,7 +324,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
   obtain ⟨u₅, ranSend, rfl⟩ := ownedUdpSend_run (send _ _ s.stack hSrc)
   obtain ⟨u₈, recvB, rfl⟩ := recv_run got
   exact ⟨fresh, ss,
-    { address := none, linkSources := sources, ports, device := ⟨[], none⟩, now := stamp, fresh
+    { address := none, linkSources := sources, ports, ipv4Ids, device := ⟨[], none⟩, now := stamp, fresh
       receiveLimit := fresh.stack.link.receive_limit, id, tcpCfg := _, tcpArenas := _, tcpKey, cookieKey := none
       tcpFresh := tcp, tcpHost := tcp, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _, udp, udpEntries := _
       caps := _, ifaceNew := make, limited := StackEffect.set_receive_limit_kept _, iface := rfl, tcpNew := makeTcp, installed := rfl
@@ -339,56 +340,6 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
 
 /-! The device in every replay -/
 
-private theorem loopback_sent {now : time.Instant} {dev done : BareIpLoopbackState}
-    {frames : List (GrantFrameOp BareIpLoopbackState)} (trace : TxGrantTrace bareIpLoopbackDevice now dev frames done) :
-    done.queue = dev.queue ++ frames.map GrantFrameOp.emitted := by
-  induction trace with
-  | nil => simp
-  | denied transmit unavailable _ ih =>
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj transmit)
-    rw [ih]
-  | @sent dev done sent len buf emitted written back frames transmit enough emittedLen writeback send _ ih =>
-    have exact_ := bareIpLoopbackStorage.exactSlice dev now len buf back transmit
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj transmit)
-    cases Library.ok_inj send
-    have same_ : emitted.length = buf.length := by
-      rw [exact_, grantUsedPrefix_length]; exact congrArg UScalar.val emittedLen
-    rw [ih, writeback, grantWriteback_eq_self same_]
-    simp
-
-private theorem loopback_read {now : time.Instant} {dev done : BareIpLoopbackState} {frames : List (Slice U8)}
-    (trace : RxDeviceTrace bareIpLoopbackDevice now dev frames done) : frames = dev.queue ∧ done.queue = [] := by
-  induction trace with
-  | @none d d₁ recvNone =>
-    obtain ⟨empty, rfl⟩ := Prod.mk.inj (Library.ok_inj recvNone)
-    exact ⟨(List.head?_eq_none_iff.mp empty).symm, List.head?_eq_none_iff.mp empty⟩
-  | @frame d d₁ d₂ d₃ frame rest recvSome rel _ ih =>
-    obtain ⟨head, rfl⟩ := Prod.mk.inj (Library.ok_inj recvSome)
-    cases Library.ok_inj rel
-    obtain ⟨tail, queued⟩ := List.head?_eq_some_iff.mp head
-    exact ⟨by rw [ih.1, queued]; rfl, ih.2⟩
-
-private theorem replay_cons {p : PublicProfile} {a b c : p.State} {call : PublicCall p a b} {rest : PublicTrace p b c}
-    {start last : PublicModel p} {seen : List (PublicObservation p)}
-    (replay : PublicReplay p (.cons call rest) start last seen) :
-    ∃ next head tail, call.Valid p start next head ∧ PublicReplay p rest next last tail ∧ seen = head ++ tail := by
-  cases replay with
-  | cons step continued => exact ⟨_, _, _, step, continued, rfl⟩
-
-private theorem replay_nil {p : PublicProfile} {a : p.State} {start last : PublicModel p}
-    {seen : List (PublicObservation p)} (replay : PublicReplay p (.nil a) start last seen) : seen = [] := by
-  cases replay; rfl
-
-private theorem device_append {p : PublicProfile} (a b : List (PublicObservation p)) :
-    PublicObservation.device (a ++ b) = PublicObservation.device a ++ PublicObservation.device b :=
-  List.filterMap_append
-
-/-- A call that takes no device shows none. -/
-private theorem quiet_device {p : PublicProfile} {a b : p.State} {call : PublicCall p a b} {start last : PublicModel p}
-    {seen : List (PublicObservation p)} (valid : call.Valid p start last seen)
-    (takesNone : ∀ events, call.DeviceCalls events = (events = [])) :
-    PublicObservation.device seen = [] := (takesNone _).mp valid.device
-
 /-- Every replay of the exchange shows the same of the device: one frame, written and then read. -/
 theorem owned_loopback_exchange_device {portA portB : U16} {data out : Slice U8} {iface0 : OwnedLoopbackNet.Iface}
     {ss : OwnedLoopbackNet.Sockets} (e : OwnedLoopbackExchange portA portB data out iface0 ss)
@@ -396,20 +347,20 @@ theorem owned_loopback_exchange_device {portA portB : U16} {data out : Slice U8}
     {seen : List (PublicObservation OwnedLoopbackNet)} (replay : PublicReplay OwnedLoopbackNet e.calls start last seen) :
     ∃ write : DeviceTransmitFrame BareIpLoopbackState, write.operation.emitted = e.pkt ∧
       PublicObservation.device seen = [.transmitted write, .received e.pkt] := by
-  obtain ⟨_, _, _, quiet0, rest0, rfl⟩ := replay_cons replay
-  obtain ⟨_, _, _, quiet1, rest1, rfl⟩ := replay_cons rest0
-  obtain ⟨_, _, _, quiet2, rest2, rfl⟩ := replay_cons rest1
-  obtain ⟨_, _, _, quiet3, rest3, rfl⟩ := replay_cons rest2
-  obtain ⟨_, _, _, quiet4, rest4, rfl⟩ := replay_cons rest3
-  obtain ⟨_, _, _, quiet5, rest5, rfl⟩ := replay_cons rest4
-  obtain ⟨_, _, _, quiet6, rest6, rfl⟩ := replay_cons rest5
-  obtain ⟨_, _, _, quiet7, rest7, rfl⟩ := replay_cons rest6
-  obtain ⟨_, _, _, first, rest8, rfl⟩ := replay_cons rest7
-  obtain ⟨_, _, _, second, rest9, rfl⟩ := replay_cons rest8
-  obtain ⟨_, _, _, quiet10, rest10, rfl⟩ := replay_cons rest9
-  obtain ⟨_, _, _, quiet11, rest11, rfl⟩ := replay_cons rest10
-  obtain ⟨_, _, _, quiet12, rest12, rfl⟩ := replay_cons rest11
-  obtain rfl := replay_nil rest12
+  obtain ⟨_, _, _, quiet0, rest0, rfl⟩ := replay.cons_inv
+  obtain ⟨_, _, _, quiet1, rest1, rfl⟩ := rest0.cons_inv
+  obtain ⟨_, _, _, quiet2, rest2, rfl⟩ := rest1.cons_inv
+  obtain ⟨_, _, _, quiet3, rest3, rfl⟩ := rest2.cons_inv
+  obtain ⟨_, _, _, quiet4, rest4, rfl⟩ := rest3.cons_inv
+  obtain ⟨_, _, _, quiet5, rest5, rfl⟩ := rest4.cons_inv
+  obtain ⟨_, _, _, quiet6, rest6, rfl⟩ := rest5.cons_inv
+  obtain ⟨_, _, _, quiet7, rest7, rfl⟩ := rest6.cons_inv
+  obtain ⟨_, _, _, first, rest8, rfl⟩ := rest7.cons_inv
+  obtain ⟨_, _, _, second, rest9, rfl⟩ := rest8.cons_inv
+  obtain ⟨_, _, _, quiet10, rest10, rfl⟩ := rest9.cons_inv
+  obtain ⟨_, _, _, quiet11, rest11, rfl⟩ := rest10.cons_inv
+  obtain ⟨_, _, _, quiet12, rest12, rfl⟩ := rest11.cons_inv
+  obtain rfl := rest12.nil_inv
   obtain ⟨_, frames₁, writes₁, _, read₁, sent₁, shown₁⟩ := first.device
   obtain ⟨_, frames₂, writes₂, _, read₂, sent₂, shown₂⟩ := second.device
   obtain ⟨rfl, empty₁⟩ := loopback_read read₁
@@ -422,18 +373,18 @@ theorem owned_loopback_exchange_device {portA portB : U16} {data out : Slice U8}
   obtain ⟨op, ops, wrote⟩ := List.map_eq_singleton_iff.mp one.symm
   obtain ⟨write, rfl, rfl⟩ := List.map_eq_singleton_iff.mp ops
   refine ⟨write, wrote, ?_⟩
-  simp only [device_append]
-  have none0 := quiet_device quiet0 (fun _ => rfl)
-  have none1 := quiet_device quiet1 (fun _ => rfl)
-  have none2 := quiet_device quiet2 (fun _ => rfl)
-  have none3 := quiet_device quiet3 (fun _ => rfl)
-  have none4 := quiet_device quiet4 (fun _ => rfl)
-  have none5 := quiet_device quiet5 (fun _ => rfl)
-  have none6 := quiet_device quiet6 (fun _ => rfl)
-  have none7 := quiet_device quiet7 (fun _ => rfl)
-  have none10 := quiet_device quiet10 (fun _ => rfl)
-  have none11 := quiet_device quiet11 (fun _ => rfl)
-  have none12 := quiet_device quiet12 (fun _ => rfl)
+  simp only [PublicObservation.device_append]
+  have none0 := quiet0.quiet_device (fun _ => rfl)
+  have none1 := quiet1.quiet_device (fun _ => rfl)
+  have none2 := quiet2.quiet_device (fun _ => rfl)
+  have none3 := quiet3.quiet_device (fun _ => rfl)
+  have none4 := quiet4.quiet_device (fun _ => rfl)
+  have none5 := quiet5.quiet_device (fun _ => rfl)
+  have none6 := quiet6.quiet_device (fun _ => rfl)
+  have none7 := quiet7.quiet_device (fun _ => rfl)
+  have none10 := quiet10.quiet_device (fun _ => rfl)
+  have none11 := quiet11.quiet_device (fun _ => rfl)
+  have none12 := quiet12.quiet_device (fun _ => rfl)
   rw [shown₁, shown₂, none0, none1, none2, none3, none4, none5, none6, none7, none10, none11, none12]
   rfl
 

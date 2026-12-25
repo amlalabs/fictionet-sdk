@@ -21,7 +21,7 @@ theorem configure {R MB : Usize} {medium : fictionet_layer_link.Medium} {a b : S
   | true =>
     obtain ⟨stages⟩ := Stack_configure_native_stages ran
     rw [stages.returned_layers.2.1]
-    exact ((idle fun _ _ => configured_not_put_off stages.configureIp).ip (.set_gateway4 stages.setGateway)).ip
+    exact ((idle (configured_no_wait stages.configureIp)).ip (.set_gateway4 stages.setGateway)).ip
       (.configure6 stages.configure6)
 
 theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) : LayersKept p medium (PutOffWaits medium) where
@@ -32,6 +32,7 @@ theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) : Layer
   lower is reached held ran := by
     rw [← is, reached.medium] at held ⊢
     exact held.lower_step reached ran
+  expire held ended := held.ip (.expire StackDriven.ipMem_laws ended)
   turn := ⟨fun ran held => (tcp_step_keeps_ip_property ipKeeper.toIpQuietKeeper _ _ _ _ ran).1
       (tcp_step_keeps_link linkKeeps ran held),
     fun ran held => (udp_step_keeps_ip_property ipKeeper.toIpQuietKeeper _ _ _ _ ran).1

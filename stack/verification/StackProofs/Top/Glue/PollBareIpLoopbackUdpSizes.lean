@@ -39,8 +39,8 @@ theorem bare_ip_loopback_ipv4_fits (m : Meta) (ip : Array U8 4#usize)
     (remote : m.remote = .V4 ip) (length : m.len.val ≤ 1472) :
     fits_family m.remote m.len 1480#usize 1460#usize = ok true := by
   obtain ⟨b, run, fits⟩ := UdpLayerSend.fits_spec m.len LENGTH4_MAX 1480#usize
-    (by rw [UdpLayerSend.length4_val]; decide)
-  have okFit : b = true := fits.mpr (by rw [UdpLayerSend.length4_val]; change _ ∧ m.len.val + 8 ≤ 1480; omega)
+    (by rw [UdpLayerTop.length4_max_val]; decide)
+  have okFit : b = true := fits.mpr (by rw [UdpLayerTop.length4_max_val]; change _ ∧ m.len.val + 8 ≤ 1480; omega)
   rw [remote]
   exact run.trans (congrArg ok okFit)
 

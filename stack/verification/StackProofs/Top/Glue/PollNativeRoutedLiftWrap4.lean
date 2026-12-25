@@ -46,8 +46,6 @@ theorem ipNativeRoutedInv_wrap4_static_replay_rebuild
     (hdst_nlb : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 127)
     (hmost4_cap : Host.payload_max4 (ipMem R MB) s.host (core.num.U32.from_be_bytes da) = ok most4)
     (hle_pay : rq.payload.val ≤ most4.val)
-    (ready : IpEffect.Ready4 (ipMem R MB) s.host rq
-      (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
     (now : U64) (out : Slice U8) (hout_val : out.length = 20 + rq.payload.val)
     (hfirst : FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) (senderOf c e4 e6 r4 r6 s.host.now rq))
       (staticRoutePathView q.paths (redirOf s.host) false)
@@ -64,7 +62,7 @@ theorem ipNativeRoutedInv_wrap4_static_replay_rebuild
       q' = { q with sent4 := q.sent4 ++ [(host_new.now.val, cfg.mdl, dg)] } ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new } q' ∧
       redirOf host_new = redirOf s.host ∧
-      StaticRouteSendReplay cfg q (redirOf s.host) false ev q' := by
+      StaticRouteSendReplay4 cfg q (redirOf s.host) ev q' := by
   dsimp only
   set src32 := core.num.U32.from_be_bytes sa
   set dst32 := core.num.U32.from_be_bytes da
@@ -87,7 +85,7 @@ theorem ipNativeRoutedInv_wrap4_static_replay_rebuild
   obtain ⟨host_new, out', dg, hwrap, hlen, hdrop, hnow_new, hnow_eff, _, hbuilt,
       henc, htot, htos, huniq', hredir_n, hmkInv⟩ :=
     ipNativeEvolvedInv_wrap4_core hinv pmtuView hsrc_eq hdst_eq httl_nz hsrc_ok hdst0 hdst_nlb
-      (hle_pay.trans hmost4_link) ready now out hout_val
+      (hle_pay.trans hmost4_link) now out hout_val
   let req := sendOf rq (wire (out.val.drop 20))
   let fr : StackBoundary.Frame := ⟨hop, wire out'.val, rq.tos.val⟩
   let keep4 := IpLayerPmtu.keep4At entries host_new.now.val s.host.config.path_mtu_expiry_ms.1
@@ -122,7 +120,7 @@ theorem ipNativeRoutedInv_wrap4_static_replay_rebuild
       (fun i drop occupied => IpLayerPmtu.keep4At_dropped pmtuRead pmtuTimes i drop occupied)
       (by rw [hheld]; exact hbuilt)
       (fun h => by simp [cfg, hostConfigTaking, hostConfigWithStatic, hostOf, RfcFormIpReading.ipHostOf] at h)
-      (Or.inl ⟨hfit, rfl⟩) (hkey_eq.symm ▸ hfirst) hhands huniq'
+      (Or.inl ⟨hfit, rfl⟩) (hkey_eq.symm ▸ hfirst) hhands (hostOf_mdl_pos c e4 e6 g4 g6)
   exact ⟨host_new, out', dg, _, hwrap, hlen, hdrop, hnow_new, rfl,
     hmkInv q.paths (by rw [hredir_n]; exact hinv.paths) rfl, hredir_n, replay⟩
 

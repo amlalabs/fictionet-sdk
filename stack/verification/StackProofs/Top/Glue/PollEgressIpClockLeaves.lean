@@ -327,7 +327,7 @@ theorem ip_expire_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s s' : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {bound : Nat}
     (h : fictionet_layer_ip.Ip.expire mem s now = ok s')
-    (hs : s.host.now.val ≤ bound) (hn : now.val ≤ bound) :
+    (hs : s.host.now.val ≤ bound) (hn : Machines.callTime now ≤ bound) :
     s'.host.now.val ≤ bound ∧ v4SlotOf s'.host = v4SlotOf s.host := by
   have hLoop : ∀ (n1 : U64), n1.val ≤ bound →
       ∀ (ip : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (at_ : Usize) res,
@@ -367,7 +367,9 @@ theorem ip_expire_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
       · cases Library.ok_inj hrun; exact ⟨hip, rfl⟩
   unfold fictionet_layer_ip.Ip.expire at h
   obtain ⟨n1, hct, h⟩ := Library.bind_ok_inv h
-  have hn1 : n1.val ≤ bound := (call_time_val_le hct).trans hn
+  have hn1 : n1.val ≤ bound := by
+    rw [Machines.call_time_eq] at hct
+    rw [← Library.ok_inj hct, Machines.callNow_val]; exact hn
   obtain ⟨⟨h0, t, t1, i, i1, i2, i3, i4, o, i5⟩, hrun, h⟩ := Library.bind_ok_inv h
   simp only [Std.uncurry_apply_pair] at h
   cases Library.ok_inj h
@@ -383,7 +385,7 @@ theorem ip_prepare_some_front {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     fictionet_layer_ip.icmp.Icmp.front mem s'.host.icmp = ok (some header) := by
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at run
   obtain ⟨tick, _, run⟩ := Library.bind_ok_inv run
-  iterate 6 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  iterate 5 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨ready, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨offered, front, run⟩ := Library.bind_ok_inv run
   cases offered with
@@ -447,21 +449,6 @@ theorem ip_prepare_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     split at hh0
     · exact ip_host_set_now_clock_le hh0 hs hn1
     · cases Library.ok_inj hh0; exact hs
-  obtain ⟨tup, htup, h⟩ := Library.bind_ok_inv h
-  have htup_le : tup.2.2.2.2.2.2.2.2.2.2.2.2.2.1.val ≤ bound := by
-    split at htup
-    · split at htup
-      · obtain ⟨⟨_, h1⟩, htick, htup⟩ := Library.bind_ok_inv htup
-        simp only [Std.uncurry_apply_pair] at htup
-        cases Library.ok_inj htup
-        exact ip_host_tick_clock_le htick hh0_le hn1
-      · split at htup
-        · obtain ⟨⟨_, h1⟩, htick, htup⟩ := Library.bind_ok_inv htup
-          simp only [Std.uncurry_apply_pair] at htup
-          cases Library.ok_inj htup
-          exact ip_host_tick_clock_le htick hh0_le hn1
-        · cases Library.ok_inj htup; exact hh0_le
-    · cases Library.ok_inj htup; exact hh0_le
   obtain ⟨h1, hpmtu, h⟩ := Library.bind_ok_inv h
   have hh1_le : h1.now.val ≤ bound := by
     rw [IpLayerPmtu.path_mtu_clock_eq] at hpmtu
@@ -469,8 +456,8 @@ theorem ip_prepare_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     · obtain ⟨⟨_, h1'⟩, htick, hpmtu⟩ := Library.bind_ok_inv hpmtu
       simp only [Std.uncurry_apply_pair] at hpmtu
       cases Library.ok_inj hpmtu
-      exact ip_host_tick_clock_le htick htup_le hn1
-    · cases Library.ok_inj hpmtu; exact htup_le
+      exact ip_host_tick_clock_le htick hh0_le hn1
+    · cases Library.ok_inj hpmtu; exact hh0_le
   obtain ⟨h2, hsettle, h⟩ := Library.bind_ok_inv h
   have hh2_le : h2.now.val ≤ bound := by
     split at hsettle
@@ -490,7 +477,7 @@ theorem ip_prepare_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
       have heff_le : eff.val ≤ bound := by
         split at heff <;> (cases Library.ok_inj heff; first | exact hn1 | exact hh2_le)
       pop hexp; split at hexp
-      · exact (ip_expire_keeps hexp hh2_le heff_le).1
+      · exact (ip_expire_keeps hexp hh2_le ((Nat.min_le_left ..).trans heff_le)).1
       · cases Library.ok_inj hexp; exact hh2_le
     · cases Library.ok_inj hexp; exact hh2_le
   obtain ⟨front, _, h⟩ := Library.bind_ok_inv h
@@ -609,30 +596,10 @@ theorem ip_want_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want at h
   pop h; pop h; pop h
   split at h
-  · pop h
-    cases hsrc : rq.source with
-    | V4 _ =>
-      rw [hsrc] at h
-      cases hdst : rq.destination with
-      | V4 _ =>
-        rw [hdst] at h; pop h; pop h; pop h
-        obtain ⟨⟨_, _, _⟩, _, h⟩ := Library.bind_ok_inv h
-        simp only [Std.uncurry_apply_pair] at h
-        split at h
-        · cases Library.ok_inj h; rfl
-        · pop h; split at h
-          · pop h; cases Library.ok_inj h; rfl
-          · cases Library.ok_inj h; rfl
-      | V6 _ =>
-        rw [hdst] at h; pop h
-        split at h
-        · pop h; cases Library.ok_inj h; rfl
-        · cases Library.ok_inj h; rfl
-    | V6 _ =>
-      rw [hsrc] at h; pop h
-      split at h
-      · pop h; cases Library.ok_inj h; rfl
-      · cases Library.ok_inj h; rfl
+  · pop h; pop h
+    split at h
+    · pop h; cases Library.ok_inj h; rfl
+    · cases Library.ok_inj h; rfl
   · cases Library.ok_inj h; rfl
 
 #print axioms ip_host_path_mtu_clock_le

@@ -106,9 +106,9 @@ structure LoopbackClientSynTxRun (source seated after : LoopbackTcpRow)
 /-- Result bundle for the concrete bare-IP loopback TCP SYN prepare, emit, and
 post-SYN quiet check at `now = 0`. -/
 structure BareIpLoopbackSynTxOutcome
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort) where
   iss32 : U32
@@ -778,9 +778,9 @@ theorem bare_ip_loopback_native_syn_tx
 /-- Constructive TCP SYN prepare, exact RFC wire emission, and post-SYN quiet
 check for the opened bare-IP loopback server/client pair at `now = 0`. -/
 theorem bare_ip_loopback_tcp_syn_tx_rx_ready
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort) :
     ∃ tx : BareIpLoopbackSynTxOutcome opened, LoopbackClientSynAckRowReady tx.rowAfter := by
@@ -803,9 +803,9 @@ theorem bare_ip_loopback_tcp_syn_tx_rx_ready
   rwa [sameRow, opened.hostKey] at native
 
 theorem bare_ip_loopback_tcp_syn_tx
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort) :
     Nonempty (BareIpLoopbackSynTxOutcome opened) := by
@@ -813,9 +813,9 @@ theorem bare_ip_loopback_tcp_syn_tx
   exact ⟨tx⟩
 
 theorem BareIpLoopbackSynTxOutcome.receive_ready
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16} {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     (tx : BareIpLoopbackSynTxOutcome opened) (bytes : Slice U8) (hLen : bytes.length = 32) :
     LoopbackClientSynAckRowReady tx.rowAfter := by

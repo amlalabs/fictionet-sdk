@@ -5,8 +5,9 @@ import StackProofs.Top.Glue.PollUdpTurn
 /-! # What every step of the egress loop keeps, the loop keeps
 
 `TurnStepsKeep Q`: a TCP step and a UDP step each keep `Q` of the interface and the device, and so does a turn of the
-transports. `EgressStepsKeep Q`: a lower step keeps it too, and so does the loop. The rest of the loop moves only the
-sockets. -/
+transports. `EgressStepsKeep Q`: a lower step keeps it too. The rest of the loop moves only the sockets, but for the end
+of the reassemblies past their deadline when a drain stops at a full device: `EgressLoopKeep Q` has that step too, and so
+the whole loop keeps `Q`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -34,6 +35,13 @@ structure EgressStepsKeep (Q : iface.InterfaceOf R MB → D → Prop) (isIp : Bo
   lower_step : ∀ {s : iface.InterfaceOf R MB} {stack : Stack R MB} {dev dev' : D} {went : iface.Went},
     iface.egress.InterfaceOf.lower_step driver s.stack now dev = ok (went, stack, dev') →
       Q s dev → Q { s with stack } dev'
+
+/-- `Q` holds, or held before the one end of the reassemblies past their deadline that follows a drain into a
+full device and ends the loop. -/
+def EgressEndsWith (Q : iface.InterfaceOf R MB → D → Prop) (s : iface.InterfaceOf R MB) (dev : D) : Prop :=
+  Q s dev ∨ ∃ (before : iface.InterfaceOf R MB) (ip : StackEffect.StackIp R MB), Q before dev ∧
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) before.stack.ip before.stack.last_now = ok ip ∧
+    s = { before with stack := { before.stack with ip } }
 
 variable {Q : iface.InterfaceOf R MB → D → Prop} {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -147,34 +155,67 @@ theorem rounds (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : S
   | stop done => exact keep.round done holds
   | next advanced _ ih => exact ih (keep.round advanced holds)
 
+/-- A phase that resumes keeps `Q`, and one that stops ends with it. -/
 theorem phase (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : State} {before changed resume : Bool}
     (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
-    (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev := by
+    (holds : Q start.ifaceState start.dev) :
+    EgressEndsWith Q out.ifaceState out.dev ∧ (resume = true → Q out.ifaceState out.dev) := by
   cases run with
-  | full lower => exact keep.drain lower holds
-  | ready lower turns => exact keep.rounds turns (keep.drain lower holds)
+  | full lower ended => exact ⟨.inr ⟨_, _, keep.drain lower holds, ended, rfl⟩, nofun⟩
+  | ready lower turns => exact have kept := keep.rounds turns (keep.drain lower holds); ⟨.inl kept, fun _ => kept⟩
 
 theorem resume (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : State}
     (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out)
-    (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev := by
+    (holds : Q start.ifaceState start.dev) : EgressEndsWith Q out.ifaceState out.dev := by
   induction run with
   | @stop start _ ready _ _ phase =>
-    exact keep.phase (egress_phase_to_run (start := { start with sockets := ready }) phase) holds
+    exact (keep.phase (egress_phase_to_run (start := { start with sockets := ready }) phase) holds).1
   | @again start _ _ ready _ _ phase _ ih =>
-    exact ih (keep.phase (egress_phase_to_run (start := { start with sockets := ready }) phase) holds)
+    exact ih ((keep.phase (egress_phase_to_run (start := { start with sockets := ready }) phase) holds).2 rfl)
 
 /-- The whole loop. -/
 theorem loop (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : State} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed)
-    (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev := by
+    (holds : Q start.ifaceState start.dev) : EgressEndsWith Q out.ifaceState out.dev := by
   obtain ⟨_, _, resume, -, phase, tail⟩ := run
-  have holds := keep.phase phase holds
+  have ended := keep.phase phase holds
   cases resume with
-  | false => cases tail; exact holds
-  | true => exact keep.resume tail holds
+  | false => cases tail; exact ended.1
+  | true => exact keep.resume tail (ended.2 rfl)
+
+end EgressStepsKeep
+
+/-- The steps and the end of the reassemblies past their deadline each keep `Q`: a whole loop keeps it. -/
+structure EgressLoopKeep (Q : iface.InterfaceOf R MB → D → Prop) (isIp : Bool) (driver : device.Device D)
+    (now : time.Instant) (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop
+    extends EgressStepsKeep Q isIp driver now tcp udp where
+  expire : ∀ {s : iface.InterfaceOf R MB} {ip : StackEffect.StackIp R MB} {dev : D},
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) s.stack.ip s.stack.last_now = ok ip →
+      Q s dev → Q { s with stack := { s.stack with ip } } dev
+
+namespace EgressLoopKeep
+
+variable {Q : iface.InterfaceOf R MB → D → Prop} {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
+  {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+
+private theorem ends (keep : EgressLoopKeep Q isIp driver now tcp udp) {s : iface.InterfaceOf R MB} {dev : D}
+    (ended : EgressEndsWith Q s dev) : Q s dev := by
+  rcases ended with holds | ⟨_, _, holds, ran, rfl⟩
+  exacts [holds, keep.expire ran holds]
+
+theorem phase (keep : EgressLoopKeep Q isIp driver now tcp udp) {start out : State} {before changed resume : Bool}
+    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
+    (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev :=
+  keep.ends (keep.toEgressStepsKeep.phase run holds).1
+
+/-- The whole loop. -/
+theorem loop (keep : EgressLoopKeep Q isIp driver now tcp udp) {start out : State} {before changed : Bool}
+    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed)
+    (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev :=
+  keep.ends (keep.toEgressStepsKeep.loop run holds)
 
 #print axioms loop
 
-end EgressStepsKeep
+end EgressLoopKeep
 
 end StackGlue.Poll

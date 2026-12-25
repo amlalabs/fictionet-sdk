@@ -93,17 +93,17 @@ private theorem routed_step_six_origin {c : Config} {s s' : IpEvolvedState} {e :
     cases e with
     | normal e =>
       cases whole
-      obtain ⟨⟨_, q, took, rfl⟩, -⟩ := step
+      obtain ⟨⟨_, _, ⟨⟨_, took, -⟩, -⟩, rfl⟩, -⟩ := step
       have origin := hostStep_six_origin took six
       exact origin
     | routed e now sg4 sg6 =>
       cases whole
-      obtain ⟨_, nonConfig, _, _, _, q, took, rfl⟩ := step
+      obtain ⟨_, nonConfig, _, _, _, _, ⟨⟨_, took, -⟩, -⟩, rfl⟩ := step
       have origin := hostStep_six_origin ((Whole.hostStep_iff (H := .fixed _) nonConfig).2 took) six
       exact origin
     | taken e lookup address sg4 sg6 =>
       cases whole
-      obtain ⟨_, nonConfig, _, _, _, _, q, took, rfl⟩ := step
+      obtain ⟨_, nonConfig, _, _, _, _, _, ⟨⟨_, took, -⟩, -⟩, rfl⟩ := step
       cases error : sendsError6 ev with
       | false =>
         have origin := hostStep_six_origin

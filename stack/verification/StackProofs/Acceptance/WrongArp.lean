@@ -39,14 +39,14 @@ theorem whoHas_reply : ∃ reply, arpReply whoHas = some reply ∧ saysOurs repl
   refine ⟨_, ite_eq_left (by decide), ?_⟩
   decide
 
-theorem answersForAll_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem answersForAll_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed answersForAll) := by
   intro meets
-  obtain ⟨i, ss, old, _, _, _, _, _, began, _⟩ := tcp_loopback_rearmed_runs sources ports 1#u32
+  obtain ⟨i, ss, old, _, _, _, _, _, began, _⟩ := tcp_loopback_rearmed_runs sources ports ipv4Ids 1#u32
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
   let dev : PeerState := ⟨[Slice.from whoHas (by simp [whoHas]; scalar_tac)], false, none⟩
   obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor (peer ethernet silent) dev false station old.linkSources
-    old.ports old.now rfl (by decide)
+    old.ports old.ipv4Ids old.now rfl (by decide)
   let start := onNet old dev (some station) made
   obtain ⟨taken, set, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) trivial
   obtain ⟨said, next, ran⟩ := peer_poll_returns start (.cons (.setIpAddrs hereCidrs taken set ranSet) (.nil _)) ⟨0#i64⟩

@@ -191,8 +191,9 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hnud : nd.nud_step (some n.entry) nd.Event.ReachableTimeout = ok (some after1, nd.NO_ACTIONS) := by
         exact LinkEffect.nud_step_reachable_timeout hrc
       have hs_fin : discovery.Link.finish_apply6 Mem s s.now place
-          { address := n.address, resolution := 0#u64, entry := after1, since := s.now, deadline := core.num.U64.MAX,
-            sent := 0#u8, failed := false, want_ns := .Nothing, ns_spaced_from := n.ns_spaced_from } = ok s' := by
+          { n with
+            resolution := 0#u64, entry := after1, since := s.now, deadline := core.num.U64.MAX,
+            sent := 0#u8, failed := false, want_ns := .Nothing } = ok s' := by
         unfold discovery.Link.neighbour_timer at hnt; simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
         rw [hrc, hel_t, Std.bind_ok] at hnt
         simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair] at hnt
@@ -286,8 +287,9 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hnud : nd.nud_step (some n.entry) nd.Event.DelayTimeout = ok (some after1, acts) := by
         exact LinkEffect.nud_step_delay_timeout hrc
       have hs_fin : discovery.Link.finish_apply6 Mem s s.now place
-          { address := n.address, resolution := 0#u64, entry := after1, since := s.now, deadline := core.num.U64.MAX,
-            sent := 0#u8, failed := false, want_ns := .Unicast, ns_spaced_from := n.ns_spaced_from } = ok s' := by
+          { n with
+            resolution := 0#u64, entry := after1, since := s.now, deadline := core.num.U64.MAX,
+            sent := 0#u8, failed := false, want_ns := .Unicast } = ok s' := by
         unfold discovery.Link.neighbour_timer at hnt; simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
         rw [hrc, hel_t, Std.bind_ok] at hnt
         simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair] at hnt
@@ -400,9 +402,9 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
             | exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_resend hrc
                 (by simpa [LinkEffect.max_unicast_solicit_eq] using hlt3))
         have hs_fin : discovery.Link.finish_apply6 Mem s s.now place
-            { address := n.address, resolution := LinkEffect.rowResolution s.resolution_serial n.entry.reach false n.resolution,
-              entry := n.entry, since := s.now, deadline := core.num.U64.MAX,
-              sent := n.sent, failed := false, want_ns := sol_a, ns_spaced_from := n.ns_spaced_from } = ok s' := by
+            { n with
+              resolution := LinkEffect.rowResolution s.resolution_serial n.entry.reach false n.resolution,
+              since := s.now, deadline := core.num.U64.MAX, failed := false, want_ns := sol_a } = ok s' := by
           unfold discovery.Link.neighbour_timer at hnt; simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
           rw [hrc, hel_t, Std.bind_ok] at hnt
           simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair] at hnt

@@ -1,5 +1,6 @@
 import Ip.Facts.Machines
 import IpLayer.Effect.Identification4
+import IpLayer.Lemmas.Id4.CountedSent
 import IpLayer.Inv.Owes
 import IpLayer.Inv.Limit
 import IpLayer.Inv.Reasm
@@ -174,15 +175,14 @@ structure IpInv0
   /-- The host clock is below `u64::MAX`. -/
   nowBelowMax : s.host.now.val < U64.max
   paths : PathsInv c (redirOf s.host) q.paths
-  ident4Valid : IpLayerId4.Valid s.host.ident4
-  /-- Each identification row was issued by now and is held for at most half the clock
-  range. Each row keeps its own hold: no configured lifetime is read. -/
-  ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val
-  /-- A deferred identification wakes within half the clock range. -/
-  ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + U64.max / 2
-  /-- Every IPv4 datagram sent, with the lifetime in force at its send, is covered by
-  the native identification table until its own lifetime ends. -/
-  sent4Ids : Ipv4IdHistory U64.max s.host.now.val (IpLayerId4.windows s.host.ident4) q.sent4
+  /-- The counters' key is the configured one, folded as `Host::new` folds it. -/
+  ident4Key : s.host.ident4.key = EndpointsProofs.foldKey c.ipv4_id_key
+  /-- Every IPv4 datagram sent, with the lifetime in force at its send, against the native
+  counters: two non-atomic ones with one identity, the later sent while the earlier may be
+  alive, have 65,535 draws of their counter between them; and each one still alive is held by
+  its counter, whose next Identification follows it by the draws since. -/
+  sent4Ids : Ipv4IdCountedHistory U64.max (EndpointsProofs.ipv4IdCounter s.host.ident4.key 64) s.host.now.val
+    (IpLayerId4.counters s.host.ident4) q.sent4
   heldNone : q.held = none
   /-- The RFC state's `any_ip` setting is the configuration's. -/
   anyIp : q.anyIp = c.any_ip

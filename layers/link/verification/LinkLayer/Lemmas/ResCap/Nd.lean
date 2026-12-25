@@ -36,10 +36,13 @@ local macro "read_finish_state" state:ident : tactic => `(tactic| (
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨⟨stamped, _, _, _⟩, stamp, h⟩ := result_bind_eq_ok h
   have state_eq : ∃ serial, stamped = { $state with resolution_serial := serial } := by
     split at stamp
     · obtain ⟨_, -, stamp⟩ := result_bind_eq_ok stamp
+      obtain ⟨_, -, stamp⟩ := result_bind_eq_ok stamp
       obtain ⟨⟨next, deadline⟩, timer, stamp⟩ := result_bind_eq_ok stamp
       have same := congrArg Prod.fst (Library.ok_inj stamp)
       dsimp only at same
@@ -732,6 +735,7 @@ theorem solicited_preserves_resCapInv {s s' : ArrayLink} {now : U64}
           · rw [ok.injEq] at hlrn; rw [← hlrn] at heq; cases heq; exact ⟨en, rfl, hinc⟩
           · rw [ok.injEq] at hlrn; rw [← hlrn] at heq; cases heq; cases hinc
   unfold discovery.Link.solicited at h
+  simp -zeta only [↓LinkLayerState.host_bind] at h
   obtain ⟨at', -, h⟩ := result_bind_eq_ok h
   by_cases heq : at' = s.nd.own_len
   · rw [ite_eq_left heq, ok.injEq] at h; subst h; exact hr

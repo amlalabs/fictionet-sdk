@@ -88,7 +88,7 @@ theorem host_of_fields (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
       host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6
       host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set
       host.redirect4_gw host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6
-      host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.ident4 host.ident4_wake host.link_mtu6
+      host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.ident4 host.link_mtu6
       host.six host.acquiring4 host.pmtu4 host.address_limits host.route_limits = host := rfl
 
 theorem host_of_fields_off (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
@@ -97,7 +97,7 @@ theorem host_of_fields_off (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
       host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6
       host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set
       host.redirect4_gw host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6
-      host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.ident4 host.ident4_wake host.link_mtu6
+      host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.ident4 host.link_mtu6
       host.six host.acquiring4 host.pmtu4 host.address_limits host.route_limits = anyIpOff host := rfl
 
 end IpLayerTop

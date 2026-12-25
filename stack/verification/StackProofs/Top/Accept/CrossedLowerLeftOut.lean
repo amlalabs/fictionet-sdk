@@ -32,8 +32,8 @@ theorem LowerKept.of_left_out {state : p.State} {m : PublicModel p} {s : Setting
   have kept := kept_left_out starts.ticks starts.late whole
   have link := kept_of (bySetters_of_kept kept quiet) kept
   rw [← linkEventOf_eq (bySetters_of_kept kept quiet)] at link
-  unfold LowerKept linkRules ipRules
-  rw [holds.link, holds.ip, records.linkLog, records.linkEvents, records.ipLog, records.ipEvents]
+  unfold LowerKept linkRules
+  rw [ipRules_code, holds.link, holds.ip, records.linkLog, records.linkEvents, records.ipLog, records.ipEvents]
   exact ⟨link, reached.crossed.lower.upper, reached.crossed.lower.linked⟩
 
 /-- The record without constructor ticks reaches the same Link state, with at most an earlier clock. -/

@@ -368,6 +368,7 @@ theorem tcp_loop_kept {afterFull : Prop} :
         exact ⟨by rw [same, clock]; show TcpDueCovers p set.tcp _; rw [tcp]; exact here.covers,
           fun idle => by rw [same, clock]; show _ < set.tcp.due_at.val; rw [tcp]; exact here.idle idle⟩
     exact ⟨kept, fun _ => kept⟩
+  expire := fun here _ => lower_tcp here rfl
 
 omit laws in
 /-- Where the round read that TCP is not due, TCP is at rest. -/

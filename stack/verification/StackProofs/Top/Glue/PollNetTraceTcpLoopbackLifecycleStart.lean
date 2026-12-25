@@ -46,14 +46,14 @@ theorem home_octets : loopbackIpv4Octets = home := by
   rfl
 
 /-- The calls of `Opening` up to the connect, from a constructed start. The connect leaves `connected`. -/
-structure Began (rows : Usize) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (id : U32)
+structure Began (rows : Usize) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (id : U32)
     (tcpKey : Std.Array U8 32#usize) (serverPort clientPort : U16) (server client : sockets.TcpHandle)
     (iface1 : Net.Iface) (connected : Net.Sockets) where
   iface0 : Net.Iface
   (ss added₁ added₂ : Net.Sockets)
   (listening connecting : Net.TcpTable)
   start : PublicNetStart Net (rest iface0 ss)
-  started : Started rows sources ports id tcpKey start
+  started : Started rows sources ports ipv4Ids id tcpKey start
   setIpAddrs : iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
   addServer : sockets.SocketSet.add_tcp Net.tcp Net.udp ss = ok (.Ok server, added₁)
   addClient : sockets.SocketSet.add_tcp Net.tcp Net.udp added₁ = ok (.Ok client, added₂)
@@ -64,13 +64,13 @@ structure Began (rows : Usize) (sources : fictionet_layer_link.Sources) (ports :
   whole : connected = { added₂ with tcp := connecting }
 
 /-- The runs of a fixture, which has the MTU in TCP from the start, give the public ones. -/
-private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Std.Array U8 32#usize} {serverPort clientPort : U16} {server client : sockets.TcpHandle}
     {iface0 iface1 : iface.InterfaceOf 7172#usize 6000#usize} {tcp0 tcp1 : AppVecTcpHost} {udp0 : AppVecUdpState}
     {ss0 ss1 ss2 ssListen ssConnect : AppVecSockets} {cfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas} {entries : alloc.vec.Vec sockets.TcpEntry}
     (sized : cfg.connections = rows ∧ cfg.receive_bytes = 8192#usize ∧ cfg.send_bytes = 8192#usize)
-    (ifaceNew : iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports
+    (ifaceNew : iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids
       ⟨[], none⟩ loopbackZeroInstant = ok (some iface0, ⟨[], none⟩))
     (setIpAddrs : iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1))
     (tcpNew : fictionet_layer_tcp.Tcp.new vecTcpMemory cfg tcpArenas tcpKey = ok (some tcp0))
@@ -84,7 +84,7 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
     (listen : ownedTcpListen ss2 server ⟨none, serverPort⟩ = ok (.Ok (), ssListen))
     (connect : ownedTcpConnect ssListen client iface1.cx ⟨loopbackIpv4Addr, serverPort⟩
       ⟨some loopbackIpv4Addr, clientPort⟩ = ok (.Ok (), ssConnect, iface1.cx)) :
-    Nonempty (Began rows sources ports id tcpKey serverPort clientPort server client iface1 ssConnect) := by
+    Nonempty (Began rows sources ports ipv4Ids id tcpKey serverPort clientPort server client iface1 ssConnect) := by
   have same_ : tcp0 = { tcp1 with device_mtu := tcp0.device_mtu } := by
     cases Library.ok_inj tcpMtu; rfl
   obtain ⟨listenRun, listened⟩ := listen_run listen
@@ -98,7 +98,7 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
     listening := tableAtMtu ssListen.tcp tcp0.device_mtu
     connecting := ssConnect.tcp
     start := {
-      address := none, linkSources := sources, ports, device := ⟨[], none⟩, now := loopbackZeroInstant
+      address := none, linkSources := sources, ports, ipv4Ids, device := ⟨[], none⟩, now := loopbackZeroInstant
       fresh := iface0, receiveLimit := iface0.stack.link.receive_limit, id, tcpCfg := cfg, tcpArenas, tcpKey
       cookieKey := none, tcpFresh := tcp0, tcpHost := tcp0, tcpEntries := entries
       udpCfg := loopbackUdpConfig, udpHost := loopbackUdpHostCfg udpKey, udpArenas := loopbackUdpArenas
@@ -117,19 +117,19 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
   exact run
 
 /-- Two rows. -/
-theorem began_two {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {id : U32}
-    {tcpKey udpKey : Std.Array U8 32#usize} {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+theorem began_two {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {id : U32}
+    {tcpKey udpKey : Std.Array U8 32#usize} {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} (o : BareIpLoopbackTcpOpenedState f serverPort clientPort) :
-    Nonempty (Began 2#usize sources ports id tcpKey serverPort clientPort f.server f.client f.iface1 o.ssConnect) := by
+    Nonempty (Began 2#usize sources ports ipv4Ids id tcpKey serverPort clientPort f.server f.client f.iface1 o.ssConnect) := by
   obtain ⟨row, tcpNew⟩ := f.tcpNew
   exact began_of_runs ⟨rfl, rfl, rfl⟩ f.ifaceNew f.ifaceSetIpAddrs tcpNew f.tcpMtu f.udpNew f.sockNew f.addServer f.addClient
     o.listenCall o.connectCall
 
 /-- Three rows. -/
-theorem began_three {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {id : U32}
-    {tcpKey udpKey : Std.Array U8 32#usize} {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+theorem began_three {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {id : U32}
+    {tcpKey udpKey : Std.Array U8 32#usize} {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} (o : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort) :
-    Nonempty (Began 3#usize sources ports id tcpKey serverPort clientPort f.server f.client f.iface1 o.ssConnect) := by
+    Nonempty (Began 3#usize sources ports ipv4Ids id tcpKey serverPort clientPort f.server f.client f.iface1 o.ssConnect) := by
   obtain ⟨row, tcpNew⟩ := f.tcpNew
   exact began_of_runs ⟨rfl, rfl, rfl⟩ f.ifaceNew f.ifaceSetIpAddrs tcpNew f.tcpMtu f.udpNew f.sockNew f.addServer f.addClient
     o.listenCall o.connectCall

@@ -29,14 +29,14 @@ section NativeConstructors
 variable {R MB : Usize}
 
 private theorem ip_native_evolved_inv_of_stack_ip_new_core
-    (mtu : Usize) (loopback : Bool) (limits : memory.Limits)
+    {ipv4Key : Std.Array U8 32#usize} (mtu : Usize) (loopback : Bool) (limits : memory.Limits)
     (ip0 ipCfg : StackEffect.StackIp R MB)
     (hMtu68 : 68 ≤ mtu.val)
     (hValid : memory.limits_valid limits mtu = ok true)
-    (hNew : Ip.new (ipMem R MB) (initStackIpConfig mtu loopback) limits
+    (hNew : Ip.new (ipMem R MB) (initStackIpConfig mtu loopback ipv4Key) limits
       (StackEffect.stackIpArenas R MB) = ok (some ip0))
     (hCfg : Ip.configured (ipMem R MB) ip0 = ok ipCfg) :
-    let cfg := initStackIpConfig mtu loopback
+    let cfg := initStackIpConfig mtu loopback ipv4Key
     let s := { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } }
     let q₀ := { initialWholeState s.reasm.count.val s.host.icmp.count.val
       s.host.path_mtu_entries.1.val s.host.path_mtu_entries.2.val (some s.reasm.data_max.val)
@@ -271,10 +271,8 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
             (arenaData4 := some s.reasm.data_max.val) (six := RfcFormIpReading.ipSixOf 0#u128 [])
             (by rw [hsEq]; show 0 < ip0.reasm.count.val; rw [hr0, hnew0.count_eq, hneed_sl]; exact hslots_pos)
             (by rw [hsEq]; show 0 < owed.count.val; rw [rI.countEq, hneed_msg]; exact hmsg_pos)).1
-      ident4Valid := by rw [hsEq]; exact IpLayerId4.valid_new
-      ident4Clock := by rw [hsEq]; exact IpLayerId4.TableAt.new _
-      ident4Deadline := by rw [hsEq]; exact Nat.zero_le _
-      sent4Ids := Ipv4IdHistory.empty
+      ident4Key := by rw [hsEq]; rfl
+      sent4Ids := Ipv4IdCountedHistory.empty (by rw [hsEq]; exact IpLayerId4.counters_new _)
       heldNone := rfl
       routes4Len := by rw [hsEq]; show (0#usize : Usize).val ≤ 8; decide
       routes4Take := by rw [hsEq]; show (wH.rt4Back wH.rt4Filled).val.take (0#usize : Usize).val = []; rfl
@@ -354,14 +352,14 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
 /-- Direct initialization of `IpNativeEvolvedInv` from `Stack::new`'s `Ip::new`
 and `Ip::configured` with zero `576 ≤ mtu` assumption (only native `68 ≤ mtu`). -/
 theorem ip_native_evolved_inv_of_stack_ip_new
-    (mtu : Usize) (loopback : Bool) (limits : memory.Limits)
+    {ipv4Key : Std.Array U8 32#usize} (mtu : Usize) (loopback : Bool) (limits : memory.Limits)
     (ip0 ipCfg : StackEffect.StackIp R MB)
     (hMtu68 : 68 ≤ mtu.val)
     (hValid : memory.limits_valid limits mtu = ok true)
-    (hNew : Ip.new (ipMem R MB) (initStackIpConfig mtu loopback) limits
+    (hNew : Ip.new (ipMem R MB) (initStackIpConfig mtu loopback ipv4Key) limits
       (StackEffect.stackIpArenas R MB) = ok (some ip0))
     (hCfg : Ip.configured (ipMem R MB) ip0 = ok ipCfg) :
-    let cfg := initStackIpConfig mtu loopback
+    let cfg := initStackIpConfig mtu loopback ipv4Key
     let s := { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } }
     let q₀ := { initialWholeState s.reasm.count.val s.host.icmp.count.val
       s.host.path_mtu_entries.1.val s.host.path_mtu_entries.2.val (some s.reasm.data_max.val)
@@ -390,9 +388,9 @@ Ethernet, and Bare IP):
   (in particular unconditionally on IPv6-capable Ethernet and IPv6-capable Bare IP). -/
 theorem ip_native_evolved_inv_of_iface_new {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
-    (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource)
+    (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (dev dev' : D) (now : time.Instant) (s : iface.InterfaceOf R MB)
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ (mtu : Usize) (loopback : Bool),
       s.cx.device_ip_mtu.val = mtu.val ∧
       68 ≤ mtu.val ∧ mtu.val ≤ 65535 ∧
@@ -402,7 +400,7 @@ theorem ip_native_evolved_inv_of_iface_new {D : Type}
       0 < s.stack.ip.reasm.count.val ∧
       IpPayloadFitsMtu s.stack.ip ∧
       IpEgressMtu mtu s.stack.ip ∧
-      let cfg := initStackIpConfig mtu loopback
+      let cfg := initStackIpConfig mtu loopback ipv4Ids.seed
       let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
         (some s.stack.ip.reasm.data_max.val) (RfcFormIpReading.ipSixOf 0#u128 []) with
@@ -410,7 +408,7 @@ theorem ip_native_evolved_inv_of_iface_new {D : Type}
       IpNativeEvolvedInv cfg [] [] [] [] [] [] s.stack.ip q₀ ∧
       ReasmV6Inv (hostOf cfg [] [] [] []) [] ∧
       (576 ≤ s.cx.device_ip_mtu.val → IpEvolvedInv cfg [] [] [] [] [] [] s.stack.ip q₀) := by
-  have f := iface_new_initial_facts driver address linkSources ports dev dev' now s hNew
+  have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
   obtain ⟨caps, medium, linkAddr, mtu, larenas, link0, limits, ip0, ipCfg,
       _, _, _, hLinkNew, _, _, _, hMtuVal, _, hLimValid, hIpNew, hIpCfg, hIpEq, _, _⟩ :=
     f.readback

@@ -179,11 +179,11 @@ private def hold6RouteLimits
       (U32 × U32) × Usize × Usize × U64 × U64 × U64 ×
       Array routes.Route4 8#usize × Array routes.Route6 8#usize × U64 ×
       U32 × U32 × U8 × Bool × U32 × Usize × Usize × Array U32 8#usize × Array U128 8#usize ×
-      Array Pmtu6 61#usize × (Usize × Usize) × Bool × Bool × id4.Identifications × U64 × U32 ×
+      Array Pmtu6 61#usize × (Usize × Usize) × Bool × Bool × id4.Identifications × U32 ×
       Array Cidr6 8#usize × Usize × Array Bool 8#usize × Array Bool 8#usize × U128 × U128 × U64 ×
       Acquiring × Array PathMtu4 61#usize × (Usize × Usize) × (Usize × Usize)) : Usize × Usize :=
   match t with
-  | (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+  | (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, p4) => p4
 
 private theorem add6_keeps_route_limits {h h1 : StackHost R MB} {c : Cidr6} {added : Bool}

@@ -44,7 +44,9 @@ theorem PublicCall.Saw.lower_settings {before after : p.State} {call : PublicCal
   cases call with
   | poll | pollEgress | pollIngressSingle | pollMaintenance => exact nomatch noPoll
   | setIpAddrs _ _ _ _ =>
-    rcases saw.of_setting rfl with ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, _, link, ip, _, _, _, _, adds, _, rfl⟩
+    rcases saw.of_setting rfl with ⟨_, _, _, rfl⟩ |
+      ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, _, rfl⟩ | ⟨_, link, ip, adds, _, rfl⟩⟩
+    · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no)⟩
     · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no)⟩
     · obtain ⟨linkRead, ipRead, _⟩ := configurationSeen_reads (p := p) link ip
       rw [linkRead, ipRead]

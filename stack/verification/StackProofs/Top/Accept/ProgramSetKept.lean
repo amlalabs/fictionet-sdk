@@ -55,8 +55,9 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
   case pollDelay ran => exact congrArg (fun i : p.Iface => programSet i.stack.ip.host) (PollDelayRead.of_run ran).2
   case setIpAddrs ran =>
     change programSet _ = programSet _
-    rcases set_ip_addrs_made ran with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, configured, same⟩
+    rcases set_ip_addrs_made ran with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, ⟨-, rfl, rfl⟩ | ⟨-, configured⟩, same⟩
     · rw [same]
+    · rw [same]; rfl
     · have kept := configure.interface configured rfl
       rw [same]
       split <;> exact kept

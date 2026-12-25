@@ -34,6 +34,7 @@ structure IpConfigAuxPreserved (a b : StackDriven.IpState R MB) : Prop where
   pmtuExpiryEq : b.host.config.path_mtu_expiry_ms = a.host.config.path_mtu_expiry_ms
   loopbackEq : b.host.config.loopback = a.host.config.loopback
   anyIpEq : b.host.config.any_ip = a.host.config.any_ip
+  ipv4IdKeyEq : b.host.config.ipv4_id_key = a.host.config.ipv4_id_key
   groups4Eq : b.host.groups4 = a.host.groups4
   groups4LenEq : b.host.groups4_len = a.host.groups4_len
   groups6Eq : b.host.groups6 = a.host.groups6
@@ -41,7 +42,6 @@ structure IpConfigAuxPreserved (a b : StackDriven.IpState R MB) : Prop where
   limitEq : b.host.limit = a.host.limit
   limit4Eq : b.host.limit4 = a.host.limit4
   ident4Eq : b.host.ident4 = a.host.ident4
-  ident4WakeEq : b.host.ident4_wake = a.host.ident4_wake
   pmtu6Eq : b.host.pmtu6 = a.host.pmtu6
   pathMtuEntriesEq : b.host.path_mtu_entries = a.host.path_mtu_entries
   hasPmtu6Eq : b.host.has_pmtu6 = a.host.has_pmtu6
@@ -65,10 +65,11 @@ theorem IpConfigAuxPreserved.trans {a b c : StackDriven.IpState R MB}
     h2.mtuEq.trans h1.mtuEq, h2.hopLimitEq.trans h1.hopLimitEq,
     h2.reasmTimeoutEq.trans h1.reasmTimeoutEq, h2.pmtuExpiryEq.trans h1.pmtuExpiryEq,
     h2.loopbackEq.trans h1.loopbackEq, h2.anyIpEq.trans h1.anyIpEq,
+    h2.ipv4IdKeyEq.trans h1.ipv4IdKeyEq,
     h2.groups4Eq.trans h1.groups4Eq, h2.groups4LenEq.trans h1.groups4LenEq,
     h2.groups6Eq.trans h1.groups6Eq, h2.groups6LenEq.trans h1.groups6LenEq,
     h2.limitEq.trans h1.limitEq, h2.limit4Eq.trans h1.limit4Eq,
-    h2.ident4Eq.trans h1.ident4Eq, h2.ident4WakeEq.trans h1.ident4WakeEq,
+    h2.ident4Eq.trans h1.ident4Eq,
     h2.pmtu6Eq.trans h1.pmtu6Eq, h2.pathMtuEntriesEq.trans h1.pathMtuEntriesEq,
     h2.hasPmtu6Eq.trans h1.hasPmtu6Eq, h2.linkMtu6Eq.trans h1.linkMtu6Eq,
     h2.addressLimitsEq.trans h1.addressLimitsEq, h2.routeLimitsEq.trans h1.routeLimitsEq,
@@ -81,9 +82,10 @@ theorem IpConfigAuxPreserved.configEq_of_gateways {a b : StackDriven.IpState R M
       { a.host.config with gateway4 := b.host.config.gateway4, gateway6 := b.host.config.gateway6 } := by
   have h1 := h.hopLimitEq; have h2 := h.mtuEq; have h3 := h.pmtuExpiryEq
   have h4 := h.reasmTimeoutEq; have h5 := h.anyIpEq; have h6 := h.loopbackEq
+  have h7 := h.ipv4IdKeyEq
   cases ha : a.host.config; cases hb : b.host.config
-  simp only [ha, hb] at h1 h2 h3 h4 h5 h6
-  subst h1 h2 h3 h4 h5 h6; rfl
+  simp only [ha, hb] at h1 h2 h3 h4 h5 h6 h7
+  subst h1 h2 h3 h4 h5 h6 h7; rfl
 
 theorem IpConfigAuxPreserved.hostMtu6Eq {a b : StackDriven.IpState R MB}
     (h : IpConfigAuxPreserved a b) :

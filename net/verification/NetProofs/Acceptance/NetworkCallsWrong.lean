@@ -121,7 +121,7 @@ private def sentNet {iface0 : Lo.Iface} {ss : Lo.Sockets} (e : Exchange iface0 s
 
 private theorem some_exchange : ∃ (iface0 : Lo.Iface) (ss : Lo.Sockets)
     (_ : PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)), Nonempty (Exchange iface0 ss) := by
-  obtain ⟨iface0, ss, start, e, _⟩ := owned_loopback_exchange_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨0#i64⟩ 0#u32 zeros zeros
+  obtain ⟨iface0, ss, start, e, _⟩ := owned_loopback_exchange_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨zeros⟩ ⟨0#i64⟩ 0#u32 zeros zeros
     1000#u16 2000#u16 (by decide) (by decide) (by decide) octet octet (by simp [octet]) (by simp [octet]) (Nat.le_refl _)
   exact ⟨iface0, ss, start, ⟨e⟩⟩
 
@@ -265,8 +265,6 @@ theorem neverDelay_refuted : ¬ NetworkCallsMeet neverDelay := by
   obtain ⟨⟨answer, core⟩, ran, told⟩ := Library.bind_ok_inv run.symm
   obtain ⟨rfl, _⟩ := Library.ok_pair_inj told
   exact (a_poll_is_due start e _).2 core ran
-
-open private loopback_sent from StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
 
 theorem reads_refuted : ¬ NetworkCallsMeet reads := by
   intro meets
@@ -426,7 +424,10 @@ theorem crowds_refuted : ¬ NetworkCallsMeet crowds := by
 /-- The clock of the TCP sockets shows that the interface was not asked to catch up. -/
 theorem late_refuted : ¬ NetworkCallsMeet late := by
   intro meets
-  obtain ⟨iface0, ss, _, ⟨e⟩⟩ := some_exchange
+  obtain ⟨iface0, ss, start, ⟨e⟩⟩ := some_exchange
+  obtain ⟨_, _, first⟩ := public_net_constructed_reached start
+  obtain ⟨_, reached, _⟩ := (PublicTrace.cons (.setIpAddrs bareIpLoopbackCidrs true e.iface1 e.setIpAddrs)
+    (.nil _)).tablesKept first (start.tablesKept first)
   let octets : Std.Array U8 4#usize := Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] (by decide)
   let mine : Slice IpCidr := Slice.from [{ address := .Ipv4 { octets }, prefix_len := 32#u8 }] (by scalar_tac)
   have given : (givenCidrs mine) = bareIpLoopbackCidrs := by
@@ -442,7 +443,9 @@ theorem late_refuted : ¬ NetworkCallsMeet late := by
       Std.bind_ok] at run
     obtain ⟨⟨core, sockets⟩, ran, told⟩ := Library.bind_ok_inv run.symm
     have same := (Prod.mk.inj (Result.ok_injective told)).2
-    have clock := poll_maintenance_sets_tcp_clock (p := Lo) (before := ⟨e.iface1, ⟨[], none⟩, n.sockets⟩) ran
+    rw [show iface.InterfaceOf.poll_maintenance Lo.tcp Lo.udp e.iface1 _ n.sockets =
+      iface.InterfaceOf.poll_maintenance Lo.tcp Lo.udp e.iface1 _ ss by simp only [poll_maintenance_eq]; rfl] at ran
+    have clock := reached.poll_maintenance_sets_tcp_clock ran
     have core_ : core = e.iface1 := congrArg (fun n : NetOf Lo => n.iface.core) same
     have sockets_ : sockets = n.sockets := congrArg (fun n : NetOf Lo => n.sockets) same
     rw [core_, sockets_] at clock
@@ -462,7 +465,8 @@ theorem leavesRecord_refuted : ¬ NetworkCallsMeet leavesRecord := by
     simp [mine, bareIpLoopbackCidrs, givenCidr, givenAddress, octets]
   obtain ⟨_, reached, _⟩ := (PublicTrace.cons (.setIpAddrs bareIpLoopbackCidrs true e.iface1 e.setIpAddrs)
     (.nil _)).tablesKept first (start.tablesKept first)
-  obtain ⟨core, sockets, ran⟩ := reached.pollMaintenance_returns (fun reached => reached.routes_due_returns) ⟨0#i64⟩
+  obtain ⟨core, sockets, ran⟩ := reached.pollMaintenance_returns (fun reached => reached.routes_due_returns)
+    (addressesSet_owned _ _ _ _) ⟨0#i64⟩
   have run : ∃ next : NetOf Lo, nativeNetwork.setIpAddrs Lo n mine = ok (.Ok (), next) := by
     refine ⟨{ iface := { core }, sockets }, (set_ip_addrs_eq n mine).trans ?_⟩
     rw [given, show iface.InterfaceOf.set_ip_addrs n.iface.core bareIpLoopbackCidrs = _ from e.setIpAddrs, Std.bind_ok]

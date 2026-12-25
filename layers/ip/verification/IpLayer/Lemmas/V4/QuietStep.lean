@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
 import IpLayer.Lemmas.SpecFields.HostStep
 import IpLayer.Top.Join.RoomMade
@@ -28,12 +29,12 @@ structure QuietStep
   silent : IpLayerFrontFitting.SilentForPath (hostOf c e4 e6 g4 g6) q0 ev := by exact trivial
   /-- It keeps no IPv6 packet put together from fragments. -/
   not_kept : ∀ now k p group position field, ev ≠ .completeReasmFrag6 now k p group position field := by nofun
-  below_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
-  above_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = []
-  up_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = []
-  down_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = []
-  time_ok : ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∨
-      (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t)
+  below_nil : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
+  above_nil : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = []
+  up_nil : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = []
+  down_nil : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = []
+  time_ok : ((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∨
+      (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t)
   inv : IpInv mem c e4 e6 g4 g6 s' q'
   sent4_eq : q'.sent4 = q.sent4
   errors6_eq : q'.errors6 = q.errors6

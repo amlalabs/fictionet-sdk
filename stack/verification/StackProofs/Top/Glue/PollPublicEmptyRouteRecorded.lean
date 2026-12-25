@@ -104,7 +104,7 @@ local notation "TcpRows" =>
 and socket constructors at the native reached poll clock. -/
 theorem admitted_original_empty_routes_from_new_at_reached_clock
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -147,7 +147,7 @@ theorem admitted_original_empty_routes_from_new_at_reached_clock
     (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
       link.medium = fictionet_layer_link.Medium.Ethernet →
       Rel₁ link log history → LinkLayerArp.LinkCoherent link)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new TcpMem tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey TcpMem tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -184,7 +184,7 @@ theorem admitted_original_empty_routes_from_new_at_reached_clock
       tcpBufLw tcpBufInj tcpRingWf laws entries copyValid sizeBound ipHeaderBound linkMediumStable ipPayloadFits
       bareIpMtus ethCoherent live initialRoutes calls
   have changed : s.changed = false :=
-    (iface_new_initial_facts driver address linkSources ports dev dev' now s ifaceNew).changedFalse
+    (iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew).changedFalse
   obtain ⟨emptyOut, changedOut⟩ :=
     seq.keepsEmptyContext (emptyContextRoutes_of_iface_new ifaceNew) changed
   have ipEq : final.lower.upper = out.ifaceState.stack.ip := by rw [liveOut.related.2]; rfl

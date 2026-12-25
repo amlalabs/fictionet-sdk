@@ -308,7 +308,7 @@ private theorem discovery_keeps_now {s s' : ArrayLink} {now : U64}
                     iterate 2 obtain ⟨_, -, hs3⟩ := Library.bind_ok_inv hs3
                     obtain ⟨s5, hs5, hs3⟩ := Library.bind_ok_inv hs3
                     have h5 : s5.now = s.now := (apply6_work_le 0#u64 hs5).now.trans h4
-                    obtain ⟨_, -, hs3⟩ := Library.bind_ok_inv hs3
+                    iterate 2 obtain ⟨_, -, hs3⟩ := Library.bind_ok_inv hs3
                     obtain ⟨o2, -, hs3⟩ := Library.bind_ok_inv hs3
                     cases o2 with
                     | none => cases Library.ok_inj hs3; exact h5
@@ -346,11 +346,14 @@ private theorem discovery_keeps_now {s s' : ArrayLink} {now : U64}
           · obtain ⟨s3, hs3, h⟩ := Library.bind_ok_inv h
             cases (Library.ok_pair_inj h).2
             unfold fictionet_layer_link.discovery.Link.redirected at hs3
-            iterate 2 obtain ⟨_, -, hs3⟩ := Library.bind_ok_inv hs3
-            obtain ⟨s4, hs4, hs3⟩ := Library.bind_ok_inv hs3
             obtain ⟨_, -, hs3⟩ := Library.bind_ok_inv hs3
-            cases Library.ok_inj hs3
-            exact (apply6_work_le 0#u64 hs4).now.trans h2
+            split at hs3
+            · cases Library.ok_inj hs3; exact h2
+            · iterate 2 obtain ⟨_, -, hs3⟩ := Library.bind_ok_inv hs3
+              obtain ⟨s4, hs4, hs3⟩ := Library.bind_ok_inv hs3
+              obtain ⟨_, -, hs3⟩ := Library.bind_ok_inv hs3
+              cases Library.ok_inj hs3
+              exact (apply6_work_le 0#u64 hs4).now.trans h2
 
 private theorem link_client_keeps_now {s s' : ArrayLink} {from_ : Std.Array U8 6#usize}
     {kind : U16} {cast : fictionet_interface_packets.LinkCast} {data : Slice U8} {a}

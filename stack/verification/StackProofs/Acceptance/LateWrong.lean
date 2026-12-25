@@ -15,29 +15,29 @@ set_option autoImplicit false
 namespace StackAccept
 
 /-- An open connection with nothing in flight; the peer's window goes to 300 at 1000. -/
-def quiet : TcpEntries :=
+def quietEntries : TcpEntries :=
   [.sent openSyn sMore, .received peerSynAck rMore, .sent synAckAck sMore,
     .received (mkRx 1000 5001 1001 fAck 5001 (window := 300)) rMore]
 
 /-- Then the program gives 400 octets. The last poll was at 1000, so that is their time. -/
-def held : TcpEntries := quiet ++ [.user 1000 (.send (List.replicate 400 0) false true)]
+def held : TcpEntries := quietEntries ++ [.user 1000 (.send (List.replicate 400 0) false true)]
 
 theorem held_waits : Waits agreed held ∧ 0 < queued agreed held ∧ zeroWindowRegime agreed (proj held) = false := by
   unfold Waits; decide +kernel
 
-theorem quiet_waits_not : ¬ 0 < queued agreed quiet := by decide +kernel
+theorem quiet_waits_not : ¬ 0 < queued agreed quietEntries := by decide +kernel
 
 theorem held_free (now : Nat) : ¬ EcnHeld agreed held now := by
   rintro ⟨i, x, m, at_, ⟨⟨-, ece, -⟩, -⟩, -⟩
   have all : ∀ e ∈ held, ∀ x m, e = .received x m → x.seg.header.flags.ece = false := by
     intro e mem x m is; subst is
-    simp only [held, quiet, List.cons_append, List.nil_append, List.mem_cons, reduceCtorEq, List.not_mem_nil, or_false, false_or, Entry.received.injEq] at mem
+    simp only [held, quietEntries, List.cons_append, List.nil_append, List.mem_cons, reduceCtorEq, List.not_mem_nil, or_false, false_or, Entry.received.injEq] at mem
     rcases mem with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> decide +kernel
   rw [all _ (List.mem_of_getElem? at_) x m rfl] at ece
   cases ece
 
 /-- The polls that send: at 1000, before the SEND, and at `first`, the first after it. -/
-def pollsAt (first : Nat) (t : Nat) (past : TcpEntries) : Prop := (t = 1000 ∧ past = quiet) ∨ (t = first ∧ past = held)
+def pollsAt (first : Nat) (t : Nat) (past : TcpEntries) : Prop := (t = 1000 ∧ past = quietEntries) ∨ (t = first ∧ past = held)
 
 variable (c : Inc fictionet_interface_datagrams.IcmpMessage) (first now : Nat)
 

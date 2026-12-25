@@ -73,8 +73,8 @@ theorem fresh_ip_configured {mtu : Usize} (ip : StackEffect.StackIp R0 MB0) (sho
 and the data room of its arenas suit, with a hardware address a station may have; the starting time does not
 matter. -/
 theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium) (address : Array U8 6#usize)
-    (mtu : Usize) (sources : fictionet_layer_link.Sources) (now : U64) :
-    ∃ made, Stack.new R0 MB0 medium address mtu sources now = ok made ∧
+    (mtu : Usize) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : U64) :
+    ∃ made, Stack.new R0 MB0 medium address mtu sources ipv4Ids now = ok made ∧
       (made.isSome ↔ 68 ≤ mtu.val ∧ LinkEffect.isInvalidEthAddress medium address = false ∧
         RoomsSuit (MB0.val / 4) (IpEffect.dataIn R0.val) mtu.val) := by
   rw [StackEffect.new_eq, LinkEffect.max_device_mtu_eq, Std.bind_ok]
@@ -101,7 +101,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
     exact fun ⟨low, station, _⟩ => linkMade ⟨low, short, station⟩
   | some link =>
   obtain ⟨low, _, station⟩ := linkMade.mp rfl
-  obtain ⟨made, ipRun, ipMade⟩ := StackDifftest.ip_layer_answers R0 MB0 mtu
+  obtain ⟨made, ipRun, ipMade⟩ := StackDifftest.ip_layer_answers R0 MB0 mtu ipv4Ids.seed
   simp only [ipRun, Std.bind_ok]
   cases made with
   | none =>
@@ -114,9 +114,8 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
   obtain ⟨_, _, _, noAddrs, noBroadcasts, noNeighbours, noUsed, noOwn, _, _, noArp⟩ :=
     link_new_initial_fields arenas medium address sources _ link linkNew
   obtain ⟨_, config, _, _, _, readConfig, ipNew⟩ := StackDifftest.configuredIpLimits_of_ip_layer ipRun
-  have configEq : config = initStackIpConfig mtu false :=
-    Result.ok_injective (readConfig.symm.trans (show fictionet_layer_ip.Config.new mtu =
-      ok (initStackIpConfig mtu false) from rfl))
+  have configEq : config = initStackIpConfig mtu false ipv4Ids.seed :=
+    Result.ok_injective (readConfig.symm.trans (keyed_ip_config_initial mtu ipv4Ids.seed))
   subst config
   obtain ⟨noV4, noV6, config, _, noOwed, noR4, noR6, last4, until4, last6, until6,
     sixLen, sixGw, sixRouter, sixChanges, linkMtu⟩ := ip_new_initial_fields mtu ip ipNew
@@ -230,12 +229,12 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
 /-- On the default arenas (7172 octets of reassembly, 6000 of messages) `Stack::new` makes a stack at every MTU
 of 68 to 1500 octets, with a hardware address a station may have. -/
 theorem standard_stack_constructor (medium : fictionet_layer_link.Medium) (address : Array U8 6#usize)
-    {mtu : Usize} (low : 68 ≤ mtu.val) (high : mtu.val ≤ 1500) (sources : fictionet_layer_link.Sources) (now : U64)
+    {mtu : Usize} (low : 68 ≤ mtu.val) (high : mtu.val ≤ 1500) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : U64)
     (valid : LinkEffect.isInvalidEthAddress medium address = false) :
-    ∃ stack, Stack.new 7172#usize 6000#usize medium address mtu sources now = ok (some stack) := by
+    ∃ stack, Stack.new 7172#usize 6000#usize medium address mtu sources ipv4Ids now = ok (some stack) := by
   have message : (6000#usize : Usize).val / 4 = 1500 := by decide
   have data : IpEffect.dataIn (7172#usize : Usize).val = 1480 := by decide
-  obtain ⟨made, run, suits⟩ := stack_new_answers 7172#usize 6000#usize medium address mtu sources now
+  obtain ⟨made, run, suits⟩ := stack_new_answers 7172#usize 6000#usize medium address mtu sources ipv4Ids now
   rw [message, data] at suits
   obtain ⟨stack, rfl⟩ := Option.isSome_iff_exists.mp
     (suits.mpr ⟨low, valid, high, by decide, by omega, fun _ => by decide⟩)

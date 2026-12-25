@@ -25,7 +25,8 @@ theorem PublicSourceBody.port_queues (body : PublicSourceBody mem c s q ups n ta
   empty i inside row := (body.emptyRow i inside row).2
   far := body.far
   apart i j si sj hi hj ri rj pi pj ne alike :=
-    body.apart i j si sj hi hj ri rj pi pj ne (by rw [alike]; exact overlaps_refl _)
+    body.apart i j si sj hi hj ri rj pi pj ne
+      (by rw [alike]; exact ⟨rfl, .inr (.inr rfl), .inr (.inr rfl), .inr (.inr rfl)⟩)
   onPort d there none_ := by
     obtain ⟨_, sock, bound, named⟩ := (body.ports _).mp (body.heldPorts d there)
     have zero := congrArg Udp.Host.ReceivePort.port (named.symm.trans none_)

@@ -28,22 +28,22 @@ def forgetIpUnitCompletion {Ab N : Type} :
 
 /-- Acquisition completes with unit at the IP call boundary.
 Every packet, report and transport answer keeps the original interpretation. -/
-def ipRfcWithCompletion (hosts : Whole.Hosts) (choices : Whole.Choices) :
+def ipRfcWithCompletion
+    (base : Rfc Whole.Ev Whole.Below Whole.Up Whole.FromTransport Whole.Down) :
     Rfc Whole.Ev Whole.Below (Sum Whole.Up Unit) Whole.FromTransport Whole.Down :=
-  let base := Whole.whole hosts choices
   { base with
     up := fun event => match event with
       | .setAcquiring4 _ | .setLoopback _ | .setAnyIp _ | .setGateway4 .. | .setReassemblyTimeout _ true => [.inr ()]
       | _ => (base.up event).map Sum.inl }
 
-theorem ipRfcWithCompletion_latest (hosts : Whole.Hosts) (choices : Whole.Choices)
-    (log : List Whole.Ev) :
-    (ipRfcWithCompletion hosts choices).latest log = (Whole.whole hosts choices).latest log := by
+theorem ipRfcWithCompletion_latest
+    (base : Rfc Whole.Ev Whole.Below Whole.Up Whole.FromTransport Whole.Down) (log : List Whole.Ev) :
+    (ipRfcWithCompletion base).latest log = base.latest log := by
   induction log with
   | nil => rfl
   | cons event rest ih =>
     simp only [Rfc.latest,
-      show (ipRfcWithCompletion hosts choices).time event = (Whole.whole hosts choices).time event from rfl,
+      show (ipRfcWithCompletion base).time event = base.time event from rfl,
       ih]
 
 def ipReadingWithCompletion :

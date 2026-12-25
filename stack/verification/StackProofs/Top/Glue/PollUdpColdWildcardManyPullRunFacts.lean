@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpColdWildcardManyPullQuietQueue
 import StackProofs.Top.Glue.PollUdpColdWildcardManyPullRunTrace
 
 /-! # What a run of `Udp.pull` adds up to
@@ -64,10 +65,6 @@ private theorem ofOwed_parts
 
 @[simp] theorem ColdWildcardTracked.settled_occ (t : ColdWildcardTracked) : t.settled.occ = t.occ := rfl
 
-@[simp] theorem ColdWildcardTracked.afterHead_occ (c : Cfg) (i : Usize) (t : ColdWildcardTracked) :
-    (t.afterHead c i).occ = t.occ := by
-  unfold ColdWildcardTracked.afterHead; split <;> rfl
-
 private theorem movedUp_occ (i : Usize) (tracked : List ColdWildcardTracked) :
     (tracked.map fun t => if t.occ.slot = i then { t with pos := t.pos - 1 } else t).map (·.occ) =
       tracked.map (·.occ) := by
@@ -91,8 +88,8 @@ theorem ColdWildcardManyPullMove.totals {mem : memory.Memory UM U P Rows Addr} {
             answers := by
               simp only [List.mem_singleton, forall_eq, ColdWildcardPullSource.Answers]
               obtain ⟨_, _, ⟨h, _⟩ | ⟨h, _⟩⟩ := answer <;> exact ⟨_, h⟩
-            wildcards := by simp [ColdWildcardPullSource.leaves, Function.comp_def]
-            order := by simp [Function.comp_def], owed := by simp [noRefusal] }
+            wildcards := by simp [ColdWildcardPullSource.leaves, Function.comp_def, ColdWildcardTracked.afterHead_occ]
+            order := by simp [Function.comp_def, ColdWildcardTracked.afterHead_occ], owed := by simp [noRefusal] }
   | wildcardRefused u' s1 t before after free noRefusal answer select split =>
     exact { events := ⟨[], by simp⟩, history := by simp [ColdWildcardPullSource.ordinaryItems]
             log := by simp [ColdWildcardPullSource.logItems], answers := by simpa [ColdWildcardPullSource.Answers] using answer

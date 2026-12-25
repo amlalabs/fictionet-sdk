@@ -18,7 +18,7 @@ list, where no later call changes who holds it. `TcpHostRan.seats`: no call take
 
 open Aeneas Aeneas.Std Result fictionet_core
 open TcpLayerTopInv (SlotSome)
-open TcpLayerTopJoin (HeldAs ListensEmpty NumbersWithin OpensWithin RowsHeldBut RowsKept HoldersKept SeatsKept
+open TcpLayerTopJoin (HeldAs ListensEmpty NumbersWithin OpensWithin RowsHeldBut RowsKept HoldersKept RunsKept SeatsKept
   TcpSettleCall TcpSettleAnswer LayerEvSettle slotSome_of_read)
 
 set_option autoImplicit false
@@ -88,8 +88,7 @@ theorem TcpHostRan.heldBut (ran : TcpHostRan mem laws deviceMtu opens now host c
       (ih after fun c more => within c (List.mem_cons_of_mem _ more))
   | @received _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open _ live data place owned some_ held consumed
-    exact (RowsKept.of_write laws place rfl (.of_waiter
-      (TcpEffect.consume_keeps_waiter consumed))).holders.heldBut.trans
+    exact (HoldersKept.of_consume laws place consumed rfl).heldBut.trans
       (ih after fun c more => within c (List.mem_cons_of_mem _ more))
 
 theorem TcpHostRan.seats (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
@@ -106,7 +105,7 @@ theorem TcpHostRan.seats (ran : TcpHostRan mem laws deviceMtu opens now host cal
   | room held _ ih => exact (RowsKept.of_rowsHeld held).seats.trans (ih (live.of_rowsHeld held))
   | sent place owned ran written _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open _ live place owned ran written
-    exact (HoldersKept.of_send_written laws place ran rfl).seats.trans (ih after)
+    exact (RunsKept.of_send_written laws place ran rfl).holders.seats.trans (ih after)
   | @received _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open _ live data place owned some_ held consumed
     exact (HoldersKept.of_consume laws place consumed rfl).seats.trans (ih after)
@@ -125,7 +124,7 @@ theorem TcpHostRan.listens (ran : TcpHostRan mem laws deviceMtu opens now host c
   | room held _ ih => exact ih (live.of_rowsHeld held) (empty.of_holders (RowsKept.of_rowsHeld held).holders)
   | sent place owned ran written _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open _ live place owned ran written
-    exact ih after (empty.of_holders (.of_send_written laws place ran rfl))
+    exact ih after (empty.of_holders (RunsKept.of_send_written laws place ran rfl).holders)
   | @received _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open _ live data place owned some_ held consumed
     exact ih after (empty.of_holders (.of_consume laws place consumed rfl))

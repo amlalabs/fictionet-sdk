@@ -65,6 +65,6 @@ theorem SeatsKept.of_call (laws : TcpStorageLaws mem) {mtu : U32}
   | .inr (.inr ()) =>
     obtain ⟨⟨_, _⟩, pull, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact (HoldersKept.of_pull laws pull).seats
+    exact (RunsKept.of_pull laws pull).holders.seats
 
 end TcpLayerTopJoin

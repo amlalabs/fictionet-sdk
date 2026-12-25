@@ -200,9 +200,9 @@ made with, and Link's silent advance to the start time. -/
 theorem made_link_log_pack_of_iface_new_ticks
     {R MB : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)}
-    {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (constructed : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev')) (ahead : Prop := False) :
+    (constructed : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some s, dev')) (ahead : Prop := False) :
     ∃ (cfg : _root_.Link.Calls.Config) (link : StackDriven.LinkState)
       (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
       LinkMadeWith driver address sources dev s.stack.link.medium s.cx.device_ip_mtu cfg ∧
@@ -212,7 +212,7 @@ theorem made_link_log_pack_of_iface_new_ticks
       pack.r₁ = linkConfigRfc cfg ∧
       pack.Rel₁ = configuredLinkLogRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium ahead ∧
       ∃ events, LinkSilentAdvance pack.r₁ pack.Rel₁ link s.stack.last_now events ∧ OnlyTicks events := by
-  have ifaceFacts := iface_new_initial_facts driver address sources ports dev dev' now s constructed
+  have ifaceFacts := iface_new_initial_facts driver address sources ports ipv4Ids dev dev' now s constructed
   obtain ⟨caps, medium, linkAddr, _, arenas, link, _, _, _, capable, ⟨deviceMtu, linked⟩, arrays, linkNew, linkEq,
       linkZero, _⟩ :=
     ifaceFacts.readback
@@ -260,9 +260,9 @@ theorem made_link_log_pack_of_iface_new_ticks
 theorem made_link_log_pack_of_iface_new
     {R MB : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)}
-    {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (constructed : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev')) (ahead : Prop := False) :
+    (constructed : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some s, dev')) (ahead : Prop := False) :
     ∃ (cfg : _root_.Link.Calls.Config) (link : StackDriven.LinkState)
       (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
       LinkMadeWith driver address sources dev s.stack.link.medium s.cx.device_ip_mtu cfg ∧
@@ -284,9 +284,9 @@ private theorem configuredLinkLogRelForMedium_exact (cfg : _root_.Link.Calls.Con
 theorem made_link_pack_of_iface_new
     {R MB : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)}
-    {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (constructed : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev')) :
+    (constructed : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ (cfg : _root_.Link.Calls.Config) (link : StackDriven.LinkState)
       (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
       LinkMadeWith driver address sources dev s.stack.link.medium s.cx.device_ip_mtu cfg ∧
@@ -303,9 +303,9 @@ theorem made_link_pack_of_iface_new
 theorem configuredLinkBundlePack_of_iface_new
     {R MB : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)}
-    {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (constructed : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev')) :
+    (constructed : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ (cfg : _root_.Link.Calls.Config) (link : StackDriven.LinkState)
       (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
       cfg.deviceMtu = s.cx.device_ip_mtu.val ∧

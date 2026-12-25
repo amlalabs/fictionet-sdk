@@ -32,6 +32,10 @@ structure EgressKept (driver : device.Device D) (now : time.Instant) (tcp : sock
   drained : ∀ {s : State} {stack dev marked changed} {set : Socks}, Here s →
     LowerDrain driver now s.ifaceState.stack s.dev marked stack dev true changed →
     Here ⟨{ s.ifaceState with stack }, dev, set⟩ → Turn ⟨{ s.ifaceState with stack }, dev, set⟩
+  /-- The end of the reassemblies past their deadline, where a drain stops at a full device. -/
+  expire : ∀ {s : State} {ip}, Here s →
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) s.ifaceState.stack.ip s.ifaceState.stack.last_now = ok ip →
+    Here { s with ifaceState := { s.ifaceState with stack := { s.ifaceState.stack with ip } } }
   here : ∀ {s}, Turn s → Here s
   tcpStep : ∀ {s out : State} {went}, Turn s →
     iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s.ifaceState now s.dev s.sockets = ok (went, out.toTuple) →
@@ -201,7 +205,7 @@ private theorem phase {s out : State} {before changed resume : Bool} (at_ : Here
     | stop ran => exact fun at_ => kept.round at_ ran
     | next ran _ ih => exact fun at_ => ih (kept.round at_ ran)
   cases run with
-  | full lower => exact kept.drain (face := s.ifaceState) lower at_
+  | full lower ended => exact kept.expire (kept.drain (face := s.ifaceState) lower at_) ended
   | ready lower turns => exact rounds turns (kept.drained at_ lower (kept.drain (face := s.ifaceState) lower at_))
 
 /-- **The whole egress loop**, with the drain it starts with and the phases it resumes. -/

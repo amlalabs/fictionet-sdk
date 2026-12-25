@@ -70,9 +70,9 @@ theorem coldWildcardResolving_until_blocked_run
       ready out ∧ final.At udp c₀ facts₀ n out.sockets := by
   have same := (ColdWildcardEgressEvents.append_empty history.base.events).symm
   cases run with
-  | full lower =>
-    have next := (laws.drain lower startReady).1
-    exact ⟨[_], history, .step (.drain lower)
+  | full lower ended =>
+    have next := laws.expire ended (laws.drain lower startReady).1
+    exact ⟨[_], history, .step (.full lower ended)
       ⟨next, fun _ h => (by cases h), initial, same, (List.append_nil _).symm⟩ (.done _ _ _), next, initial⟩
   | ready lower turns =>
     obtain ⟨next, turn⟩ := laws.drain lower startReady

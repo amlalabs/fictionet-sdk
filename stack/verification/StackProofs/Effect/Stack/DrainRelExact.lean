@@ -57,9 +57,9 @@ def ExactLog (H : Whole.Hosts) (now : U64) :
       let observed : List IpLayerTop.IpEv := failure.toList.map fun token => Machines.Calls.Ev.failedUp token.val
       es = ev :: es' ∧ hs = (noticeCalls item ++ observed) ++ hs' ∧
       NoticeEv item ev ∧
-      (Whole.whole H ipChoices).At ((Whole.whole H ipChoices).clock log now) [ev] ∧
-      Machines.Calls.OnTime (Whole.whole H ipChoices) log [ev]
-        ((Whole.whole H ipChoices).clock log now) ((Whole.whole H ipChoices).clock log now) ∧
+      (Whole.wholeAnyIds4 H ipChoices).At ((Whole.wholeAnyIds4 H ipChoices).clock log now) [ev] ∧
+      Machines.Calls.OnTime (Whole.wholeAnyIds4 H ipChoices) log [ev]
+        ((Whole.wholeAnyIds4 H ipChoices).clock log now) ((Whole.wholeAnyIds4 H ipChoices).clock log now) ∧
       ExactLog H now (log ++ [ev]) items es' hs'
 
 /-- IP's relation at a named RFC state, under the configuration `c` and the
@@ -81,9 +81,9 @@ theorem queued_notice_exact {H : Whole.Hosts} {c : Config}
     (keeps : KeepsSix ip.host.six.router item) :
     ∃ ip' ev, deliver_link_up_notice ip now (LinkLayerState.queuedNotice item) = ok (true, ip') ∧
       ip'.host.now = ip.host.now ∧ ip'.host.six = ip.host.six ∧ NoticeEv item ev ∧
-      (Whole.whole H ipChoices).At ((Whole.whole H ipChoices).clock log now) [ev] ∧
-      Machines.Calls.OnTime (Whole.whole H ipChoices) log [ev]
-        ((Whole.whole H ipChoices).clock log now) ((Whole.whole H ipChoices).clock log now) ∧
+      (Whole.wholeAnyIds4 H ipChoices).At ((Whole.wholeAnyIds4 H ipChoices).clock log now) [ev] ∧
+      Machines.Calls.OnTime (Whole.wholeAnyIds4 H ipChoices) log [ev]
+        ((Whole.wholeAnyIds4 H ipChoices).clock log now) ((Whole.wholeAnyIds4 H ipChoices).clock log now) ∧
       IpAt H c e4 e6 g4 g6 ct ip' (log ++ [ev]) (calls ++ noticeCalls item)
         (afterNotice c.mtu.val q item) := by
   have deliver : ∀ (b : fictionet_interface_packets.ToIp (Slice U8)) (ip' : StackIp R MB),

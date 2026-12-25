@@ -444,10 +444,10 @@ theorem orderWitness_bcast_first_native_effects
     have hfb_dst := u32_from_to_be_bytes orderWitnessDst4
     have hcached : IpEffect.cachedHop4 s.host.last4 orderWitnessDst4 = none := by
       simp [IpEffect.cachedHop4, atSt.inv.routeCache.last4_empty]
-    have hhdr4 : fictionet_layer_ip.Host.header4 (ipMem R MB) s.host rq orderWitnessSrc4 orderWitnessDst4 none = ok (.Never .NoRoute) := by
+    have hhdr4 : fictionet_layer_ip.Host.header4 (ipMem R MB) s.host rq orderWitnessDst4 none = ok (.Never .NoRoute) := by
       obtain ⟨entries, pmtuView, _, _, _⟩ := atSt.inv.pmtu4
       obtain ⟨most, hmost, _⟩ := IpLayerPmtu.payload_max4_native (ipMem R MB) s.host entries pmtuView orderWitnessDst4
-      unfold fictionet_layer_ip.Host.header4; rw [hmost, bind_ok]; unfold header_to; simp [bind_ok]
+      unfold fictionet_layer_ip.Host.header4; rw [hmost, bind_ok]; unfold header_to; simp
     have hhdr : Host.header_for (ipMem R MB) s.host rq = ok (.Never .NoRoute) := by
       apply (IpEffect.header_for_effect (ipMem R MB) s.host rq (.Never .NoRoute)).mpr
       have httl_ne : IpEffect.ttl4 s.host rq ≠ 0#u8 := by
@@ -456,7 +456,7 @@ theorem orderWitness_bcast_first_native_effects
         (by rw [hfb_src]; exact orderWitness_holds_src atSt.inv)
         (.routed (by rw [hfb_dst]; exact orderWitness_dst_shift) (by decide) (by decide)
           (.lookup (Or.inr (by rw [hfb_dst]; exact hcached)) (by rw [hfb_src, hfb_dst, htos]; exact nhRun))
-          .none (by rw [hfb_src, hfb_dst]; exact hhdr4))
+          .none (by rw [hfb_dst]; exact hhdr4))
     obtain ⟨_, _, _, hclause⟩ := ipNativeEvolvedAt_header_noRoute_v4_ordered atSt (Or.inr hNoStale) hdst hhdr
     exact ⟨hhdr, hclause⟩
   · intro data hq hfit hroom
@@ -501,7 +501,6 @@ theorem orderWitness_unicast_first_native_effects
       rq.source = .V4 (core.num.U32.to_be_bytes orderWitnessSrc4) →
       rq.destination = .V4 (core.num.U32.to_be_bytes orderWitnessDst4) →
       rq.tos = 0#u8 → (rq.hop_limit.getD c.hop_limit).val ≠ 0 →
-      IpEffect.Ready4 (ipMem R MB) s.host rq orderWitnessSrc4 orderWitnessDst4 →
       Host.payload_max4 (ipMem R MB) s.host orderWitnessDst4 = ok most →
       rq.payload.val ≤ most.val → out.length = 20 + rq.payload.val →
       (∃ hd, Host.header_for (ipMem R MB) s.host rq = ok (.Now hd) ∧
@@ -511,9 +510,9 @@ theorem orderWitness_unicast_first_native_effects
         (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
         out'.length = out.length ∧ out'.val.drop 20 = out.val.drop 20 ∧
         s'.host.now.val = max (callTime now) s.host.now.val ∧
-        StaticRouteSendReplay
+        StaticRouteSendReplay4
           (hostConfigWithStatic (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) (some orderWitnessUnicastRouter) none)
-          st.q none false
+          st.q none
           (.send4 s'.host.now.val 0 (sendOf rq (wire (out.val.drop 20)))
             (.sent (natBytes 4 orderWitnessUnicastRouter.val) [dg])
             [⟨addrOf (.V4 (core.num.U32.to_be_bytes orderWitnessUnicastRouter)), wire out'.val, rq.tos.val⟩] .sent)
@@ -565,7 +564,7 @@ theorem orderWitness_unicast_first_native_effects
       s.host.now.val k (natBytes 4 orderWitnessUnicastRouter.val) :=
     orderedFirstHopWithStatic_of_orderedHop4_some atSt.inv.paths hRedirUsable (Or.inr hNoStale) hOrd hHopSome
   refine ⟨hWin, tableRun, nhRun, hOrdFH, ?_, ?_⟩
-  · intro rq most now out hsrc hdst htos httl hready hmost hfits houtSz
+  · intro rq most now out hsrc hdst htos httl hmost hfits houtSz
     have hfb_src := u32_from_to_be_bytes orderWitnessSrc4
     have hfb_dst := u32_from_to_be_bytes orderWitnessDst4
     have hcached : IpEffect.cachedHop4 s.host.last4 orderWitnessDst4 = none := by
@@ -595,7 +594,7 @@ theorem orderWitness_unicast_first_native_effects
         unfold header_to v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN
         have hngt : ¬ (rq.payload > most) := by show ¬ (rq.payload.val > most.val); omega
         simp only [hngt, ↓reduceIte, hlen20, bind_ok, hbytes_op]
-      have hhdr4 := IpEffect.header4_now (ipMem R MB) hmost hhdr_to hready
+      have hhdr4 := IpEffect.header4_now (ipMem R MB) hmost hhdr_to
       refine ⟨{ len := 20#usize,
                 requested := { next_hop := .V4 (core.num.U32.to_be_bytes orderWitnessUnicastRouter),
                                bytes := bytesU, tos := rq.tos },
@@ -606,12 +605,11 @@ theorem orderWitness_unicast_first_native_effects
         (.routed (by rw [hfb_dst]; exact orderWitness_dst_shift) (by decide) (by decide)
           (.lookup (Or.inr (by rw [hfb_dst]; exact hcached)) (by rw [hfb_src, hfb_dst, htos]; exact nhRun))
           (.some (addrOf_v4 orderWitnessUnicastRouter).1)
-          (by rw [hfb_src, hfb_dst]; exact hhdr4))
+          (by rw [hfb_dst]; exact hhdr4))
     · obtain ⟨s', out', dg, hwrap, hlen, hdrop, hclk, -, -, -, replay⟩ :=
         ipNative_route4_wrap_replay atSt.inv atSt.aged hsrc hdst httl
           (by rw [hfb_src]; decide) (by rw [hfb_src]; decide)
           (by rw [hfb_dst]; decide) (by rw [hfb_dst]; decide)
-          (by rw [hfb_src, hfb_dst]; exact hready)
           (by rw [hfb_dst]; exact tableRun)
           (by rw [hfb_src, hfb_dst, htos]; exact nhRun)
           (by rw [hfb_dst]; exact hmost) hfits now out houtSz

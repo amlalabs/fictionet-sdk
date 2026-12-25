@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.Clocked
 import StackProofs.Top.Accept.CountsFrom
+import StackProofs.Top.Accept.IpRulesOfCode
 import StackProofs.Top.Glue.PollWakeInTime
 import StackProofs.Top.Accept.StandsAt
 
@@ -151,9 +152,7 @@ private theorem MadeAsAsked_wakesFor_ip_rules {s : Settings} {r : Records} {from
     (records : RecordsOf n m r) (settings : s.ip = m.base.ipCfg)
     (inTime : InTimeForModel p before m from_ due) :
     ∀ t, Deadline (ipRules s) r.ipLog t → Before from_ due t := by
-  rw [records.ipLog]
-  show ∀ t, Deadline (IpLayerTop.ipNativeRoutedRfc s.ip [] [] [] publicInitialSix) m.ipLog t → _
-  rw [settings]
+  rw [records.ipLog, ipRules_code, settings]
   exact inTime.ip
 
 /-- **`poll_at` from a state that stands**: its answer is in time for the model whose logs are the

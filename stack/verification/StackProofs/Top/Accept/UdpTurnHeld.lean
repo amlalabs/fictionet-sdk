@@ -42,7 +42,8 @@ private theorem polled_of_turn (shown : call.LowerShown seen) {steps : List (IpS
   cases call with
   | poll | pollEgress | pollIngressSingle | pollMaintenance => exact shown
   | setIpAddrs =>
-    rcases made with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩
+    rcases made with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩
+    · cases here
     · cases here
     · simp at here
   | _ =>
@@ -79,7 +80,7 @@ theorem _root_.StackGlue.Poll.PublicStepsMade.udp_source {rows : List (PublicSte
       ok (.Now head, turn.iface.stack.ip) := by
     rw [← ipCallsUnits_writing] at unit_
     cases one with
-    | still _ kind_ => rcases kind_ with is | is | ⟨_, is⟩ | is <;> cases is
+    | still _ kind_ => rcases kind_ with is | is | ⟨_, is⟩ | is | is <;> cases is
     | transport sent =>
       cases sent with
       | udp _ _ _ made =>

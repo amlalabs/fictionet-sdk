@@ -28,10 +28,10 @@ private abbrev Lo : PublicProfile := .owned 7172#usize 6000#usize bareIpLoopback
 def loopedDevice : BareIpLoopbackState := ⟨[IpLayerTop.loopedFragment], none⟩
 
 /-- The constructor reads what the device can do, and that is the same whatever waits on it. -/
-theorem loopback_new_any {R MB : Usize} {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+theorem loopback_new_any {R MB : Usize} {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev : BareIpLoopbackState} {now : time.Instant} {s : iface.InterfaceOf R MB} (other : BareIpLoopbackState)
-    (run : iface.InterfaceOf.new R MB bareIpLoopbackDevice none sources ports dev now = ok (some s, dev)) :
-    iface.InterfaceOf.new R MB bareIpLoopbackDevice none sources ports other now = ok (some s, other) := by
+    (run : iface.InterfaceOf.new R MB bareIpLoopbackDevice none sources ports ipv4Ids dev now = ok (some s, dev)) :
+    iface.InterfaceOf.new R MB bareIpLoopbackDevice none sources ports ipv4Ids other now = ok (some s, other) := by
   unfold iface.InterfaceOf.new at run ⊢
   obtain ⟨_, caps, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _, _⟩, link, run⟩ := Library.bind_ok_inv run
@@ -105,22 +105,22 @@ private structure SyncedIdle (row : RoutedUdpRow) (ss : AppVecSockets) : Prop wh
   udpCount : ss.udp.count = 0#usize
 
 /-- The interface gets its address, and then one call takes the fragment in. -/
-theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     {tcpKey udpKey : Std.Array U8 32#usize} {ss : AppVecSockets}
     (set : StandardOwnedSocketStart 0#u32 tcpKey udpKey 0#u32 ss) :
     ∃ fresh next : iface.InterfaceOf 7172#usize 6000#usize,
-      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports loopedDevice ⟨0#i64⟩ =
+      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids loopedDevice ⟨0#i64⟩ =
         ok (some fresh, loopedDevice) ∧
       iface.InterfaceOf.set_ip_addrs fresh bareIpLoopbackCidrs = ok (true, next) ∧
       ∀ m, PublicReached Lo ⟨next, loopedDevice, ss⟩ m → ∃ (answer : iface.PollIngressSingleResult) (out : Lo.State),
         iface.ingress.InterfaceOf.poll_ingress_single Lo.driver Lo.tcp Lo.udp next ⟨0#i64⟩ loopedDevice ss =
           ok (answer, out.toTuple) ∧ WaitsForRest out := by
   obtain ⟨fresh, next, make, configured, _, mtu, source, medium, one, head, _, sizes, now, unchanged, generation, noNotices,
-    linkLater, sixCurrent, ready, _, _, limit, due⟩ := bare_ip_loopback_interface_configure sources ports ⟨0#i64⟩
-  have quiet := (bare_ip_loopback_configured_interface_quiet sources ports ⟨0#i64⟩ fresh next make configured mtu medium
+    linkLater, sixCurrent, ready, _, _, limit, due⟩ := bare_ip_loopback_interface_configure sources ports ipv4Ids ⟨0#i64⟩
+  have quiet := (bare_ip_loopback_configured_interface_quiet sources ports ipv4Ids ⟨0#i64⟩ fresh next make configured mtu medium
     source sizes head one loopback_zero_instant_ms).1
-  have made := iface_new_initial_facts bareIpLoopbackDevice none sources ports _ _ _ fresh make
-  obtain ⟨idle, table⟩ := set_ip_addrs_ip_idle configured made.ip_idle
+  have made := iface_new_initial_facts bareIpLoopbackDevice none sources ports ipv4Ids _ _ _ fresh make
+  obtain ⟨idle, table⟩ := set_ip_addrs_ip_idle configured (iface_new_given_routes make) made.ip_idle
   have free : 0 < next.stack.ip.reasm.count.val := by rw [table, made.ip_slots]; decide
   refine ⟨fresh, next, loopback_new_any loopedDevice make, configured, fun m reached => ?_⟩
   -- the fragment is for this host, and is kept

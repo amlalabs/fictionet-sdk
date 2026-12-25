@@ -37,6 +37,7 @@ structure NdNewWitness (O N6 R6 D6 : Type _) where
   destsSlice : Slice nd.Dest6
   destsFilled : Slice nd.Dest6
   destsBack : Slice nd.Dest6 → D6
+  isRouter : Bool
 
 /-- Pure effect relation of `nd::Nd::new`. -/
 structure NdNewRun
@@ -81,12 +82,18 @@ structure NdNewRun
   routerToldEq : out.router_told = 0#u128
   routerNextEq : out.router_next = 0#usize
   destsEq : out.dests = w.destsBack w.destsFilled
-  enabledEq : out.enabled = nd.Enabled.No
+  enabledEq : out.enabled = if w.isRouter then nd.Enabled.Yes else nd.Enabled.No
   enabledAtEq : out.enabled_at = 0#u64
   rsDelayEq : out.rs_delay = 0#u64
   lastRsEq : out.last_rs = When.Never
   nsUnheldEq : out.ns_unheld = When.Never
   destNextEq : out.dest_next = 0#usize
+  isRouterEq : mem.IS_ROUTER = ok w.isRouter
+
+private theorem enabled_ite (isRouter : Bool) :
+    (if isRouter then ok nd.Enabled.Yes else ok nd.Enabled.No) =
+      ok (if isRouter then nd.Enabled.Yes else nd.Enabled.No) := by
+  cases isRouter <;> rfl
 
 theorem nd_new_to_run
     {M A N O N6 R6 D6 Ow OU : Type _}
@@ -100,6 +107,8 @@ theorem nd_new_to_run
   unfold nd.Nd.new at h
   obtain ⟨stream, hinto, h⟩ := bind_ok_elim h
   obtain ⟨⟨reachableMs, nextStream⟩, hsample, h⟩ := bind_ok_elim h
+  obtain ⟨isRouter, hisRouter, h⟩ := bind_ok_elim h
+  rw [enabled_ite, Std.bind_ok] at h
   obtain ⟨nonceStream, hdad, h⟩ := bind_ok_elim h
   obtain ⟨⟨ownSlice, ownBack⟩, hownMut, h⟩ := bind_ok_elim h
   obtain ⟨ownFilled, hownFill, h⟩ := bind_ok_elim h
@@ -127,6 +136,7 @@ theorem nd_new_to_run
     destsSlice := destsSlice
     destsFilled := destsFilled
     destsBack := destsBack
+    isRouter := isRouter
   }, {
     intoStream := hinto
     sampleCall := hsample
@@ -163,6 +173,7 @@ theorem nd_new_to_run
     lastRsEq := rfl
     nsUnheldEq := rfl
     destNextEq := rfl
+    isRouterEq := hisRouter
   }⟩
 
 theorem nd_new_of_run
@@ -175,7 +186,7 @@ theorem nd_new_of_run
     (r : NdNewRun mem source dad own cache routers dests linkMtu out w) :
     nd.Nd.new mem source dad own cache routers dests linkMtu = ok out := by
   unfold nd.Nd.new
-  simp only [Std.bind_ok, r.intoStream, r.sampleCall, r.dadIntoStream, r.ownMut, r.ownFill,
+  simp only [Std.bind_ok, r.intoStream, r.sampleCall, r.dadIntoStream, r.isRouterEq, enabled_ite, r.ownMut, r.ownFill,
     r.cacheMut, r.cacheFill, r.routersMut, r.routersFill, r.destsMut, r.destsFill,
     Std.uncurry_apply_pair, ok.injEq]
   cases out

@@ -641,7 +641,7 @@ private theorem add4_keeps_aux_fields {host host' : StackHost R MB} {cidr : Cidr
     host'.groups4 = host.groups4 ∧ host'.groups4_len = host.groups4_len ∧
     host'.groups6 = host.groups6 ∧ host'.groups6_len = host.groups6_len ∧
     host'.limit = host.limit ∧ host'.limit4 = host.limit4 ∧
-    host'.ident4 = host.ident4 ∧ host'.ident4_wake = host.ident4_wake ∧
+    host'.ident4 = host.ident4 ∧
     host'.pmtu6 = host.pmtu6 ∧ host'.path_mtu_entries = host.path_mtu_entries ∧
     host'.has_pmtu6 = host.has_pmtu6 ∧ host'.link_mtu6 = host.link_mtu6 ∧
     host'.has_pmtu4 = host.has_pmtu4 ∧ host'.pmtu4 = host.pmtu4 := by
@@ -650,15 +650,15 @@ private theorem add4_keeps_aux_fields {host host' : StackHost R MB} {cidr : Cidr
   change ite _ _ _ = _ at hrun
   split at hrun
   · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective hrun)
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun; obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun
     obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun; obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun
     obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun
     split at hrun
     · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective hrun)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun; obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective hrun)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end ReportsAndWitnesses
 

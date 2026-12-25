@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.AcquisitionCompletion
 
 /-! Extend the ordinary IP reading across steps that do not complete acquisition. -/
@@ -113,8 +114,8 @@ IPv4 reassembly timeout and `any_ip`. IP answers them with unit (or a refusal). 
 
 private theorem ipRfcWithCompletion_up_without_setters {hosts : Whole.Hosts}
     (events : List Whole.Ev) (noSetter : ∀ e ∈ events, ¬ SetterEvent e) :
-    events.flatMap (ipRfcWithCompletion hosts ipChoices).up =
-      (events.flatMap (Whole.whole hosts ipChoices).up).map Sum.inl := by
+    events.flatMap (ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)).up =
+      (events.flatMap (Whole.wholeAnyIds4 hosts ipChoices).up).map Sum.inl := by
   induction events with
   | nil => rfl
   | cons event rest ih =>
@@ -151,13 +152,13 @@ determines every input and ordinary output of the suffix. The extended prefix
 can already contain any number of genuine unit acknowledgments. -/
 theorem kept_ipCompletion_lift_step {hosts : Whole.Hosts}
     {log events : List Whole.Ev} {history : List IpEvWithCompletion} {step : List IpEv}
-    (extended : Kept (ipRfcWithCompletion hosts ipChoices) ipReadingWithCompletion log history)
-    (before : Kept (Whole.whole hosts ipChoices) ipReading log
+    (extended : Kept (ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)) ipReadingWithCompletion log history)
+    (before : Kept (Whole.wholeAnyIds4 hosts ipChoices) ipReading log
       (history.filterMap forgetIpUnitEvent))
-    (after : Kept (Whole.whole hosts ipChoices) ipReading (log ++ events)
+    (after : Kept (Whole.wholeAnyIds4 hosts ipChoices) ipReading (log ++ events)
       (history.filterMap forgetIpUnitEvent ++ step))
     (noSetter : ∀ e ∈ events, ¬ SetterEvent e) :
-    Kept (ipRfcWithCompletion hosts ipChoices) ipReadingWithCompletion (log ++ events)
+    Kept (ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)) ipReadingWithCompletion (log ++ events)
       (history ++ step.map liftIpEvent) := by
   obtain ⟨below, above, up, down⟩ := before.step after
   refine ⟨after.allowed, ?_, ?_, ?_, ?_⟩
@@ -184,13 +185,13 @@ theorem ipRelHosts_kept
     {ct : Whole.State → Prop} {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {log : List Whole.Ev} {calls : List IpEv}
     (live : IpRelHosts mem hosts c₀ e4 g4 g6 ct ip log calls) :
-    Kept (Whole.whole hosts ipChoices) ipReading log calls := by
+    Kept (Whole.wholeAnyIds4 hosts ipChoices) ipReading log calls := by
   obtain ⟨_, _, _, _, related⟩ := live
   exact related.kept
 
 theorem ipRfcWithCompletion_clock (hosts : Whole.Hosts) (log : List Whole.Ev) (now : U64) :
-    (ipRfcWithCompletion hosts ipChoices).clock log now =
-      (Whole.whole hosts ipChoices).clock log now := by
+    (ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)).clock log now =
+      (Whole.wholeAnyIds4 hosts ipChoices).clock log now := by
   simp only [Rfc.clock, ipRfcWithCompletion_latest]
 
 /-- Exact extension when the suffix takes no upper setter command.
@@ -214,15 +215,15 @@ theorem ipRelWithCompletion_replay
     rw [← (before.step after).2.1] at ordinary
     cases e with
     | setAcquiring4 enabled =>
-      exact ordinary (.setAcquiring4 enabled : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.whole, Rfc.ofSteps]⟩) trivial
+      exact ordinary (.setAcquiring4 enabled : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.wholeAnyIds4, Whole.whole, Rfc.ofSteps]⟩) trivial
     | setLoopback b =>
-      exact ordinary (.setLoopback b : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.whole, Rfc.ofSteps]⟩) trivial
+      exact ordinary (.setLoopback b : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.wholeAnyIds4, Whole.whole, Rfc.ofSteps]⟩) trivial
     | setAnyIp on =>
-      exact ordinary (.setAnyIp on : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.whole, Rfc.ofSteps]⟩) trivial
+      exact ordinary (.setAnyIp on : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.wholeAnyIds4, Whole.whole, Rfc.ofSteps]⟩) trivial
     | setGateway4 g learned =>
-      exact ordinary (.setGateway4 g learned : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.whole, Rfc.ofSteps]⟩) trivial
+      exact ordinary (.setGateway4 g learned : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.wholeAnyIds4, Whole.whole, Rfc.ofSteps]⟩) trivial
     | setReassemblyTimeout ms ok =>
-      exact ordinary (.setReassemblyTimeout ms : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.whole, Rfc.ofSteps]⟩) trivial
+      exact ordinary (.setReassemblyTimeout ms : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.wholeAnyIds4, Whole.whole, Rfc.ofSteps]⟩) trivial
     | _ => exact setter
   refine ⟨?_, kept_ipCompletion_lift_step live.2 before after noSetter⟩
   rw [forgetIpUnitEvent_append_lift]

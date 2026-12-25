@@ -44,6 +44,7 @@ pub mod nohangs;
 pub mod packetdrill;
 pub mod probe;
 pub mod reassemble;
+pub mod router;
 pub mod run;
 pub mod scenarios;
 pub mod sendcases;
@@ -63,7 +64,7 @@ pub mod ours {
     /// each is seeded from `seed` and its place.
     fn config_of(hardware: HardwareAddress, seed: u64) -> net::Config {
         use fictionet_core::{DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
-        use fictionet_net::iface::LinkSources;
+        use fictionet_net::iface::{Ipv4IdKey, LinkSources};
         let of = |place: u8| {
             let mut bytes = [place; 32];
             bytes[..8].copy_from_slice(&seed.to_le_bytes());
@@ -77,6 +78,7 @@ pub mod ours {
                 nd: NdSource::new(of(3)),
                 dad: DadSource::new(of(6)),
             },
+            Ipv4IdKey::new(of(8)),
         )
         .udp_ports(UdpPortSource::new(of(7)))
     }

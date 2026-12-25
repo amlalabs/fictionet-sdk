@@ -88,11 +88,11 @@ private theorem pollIpEvToControl_inputs (before calls : List IpLayerTop.IpEv) :
     all_goals exact ⟨rfl, rfl⟩
 
 /-- Exact bidirectional `Kept` equivalence between `RfcFormIpReading.ipReading`
-and `ipControlReading` for `Whole.whole` under `pollIpEvToControl`. -/
+and `ipControlReading` for `Whole.wholeAnyIds4` under `pollIpEvToControl`. -/
 theorem ipWhole_kept_poll_iff_control {hosts : Whole.Hosts}
     {log : List Whole.Ev} {calls : List IpLayerTop.IpEv} :
-    Kept (Whole.whole hosts ipChoices) RfcFormIpReading.ipReading log calls ↔
-    Kept (Whole.whole hosts ipChoices) ipControlReading log (calls.map pollIpEvToControl) := by
+    Kept (Whole.wholeAnyIds4 hosts ipChoices) RfcFormIpReading.ipReading log calls ↔
+    Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading log (calls.map pollIpEvToControl) := by
   have hIn := pollIpEvToControl_inputs [] calls
   have hOut := pollIpEvToControl_outputs calls
   constructor
@@ -168,23 +168,24 @@ private theorem ipControlAt_set_acquiring4
   have hNext : q' = { q with acquiring4 := enabled } := post.step
   subst hWrite
   obtain ⟨runs, host⟩ := runs_snoc_nr live.runs live.host post.step (by simp [Whole.Ev.Reconfig]) (by simp [Whole.Ev.SetsHost])
-  have hKept : Kept (Whole.whole hosts ipChoices) ipControlReading
+    (owedAtomic_of_ok post.inv.owedOk)
+  have hKept : Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading
       (log ++ [.setAcquiring4 enabled]) (calls ++ [.above (.call (.acquiring enabled))]) := by
-    refine ⟨⟨q', runs_start_imp (fun _ h => h.1) runs⟩, ?_, ?_, ?_, ?_⟩
+    refine ⟨⟨q', runs.runs⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, live.kept.below, tookBelow_append, List.nil_append]; rfl
     · rw [List.flatMap_append, live.kept.above, tookAbove_append, List.nil_append]; rfl
     · rw [ups_append]
       change List.Forall₂ _ (ups calls ++ [])
-        ((log ++ [Whole.Ev.setAcquiring4 enabled]).flatMap (Whole.whole hosts ipChoices).up)
+        ((log ++ [Whole.Ev.setAcquiring4 enabled]).flatMap (Whole.wholeAnyIds4 hosts ipChoices).up)
       rw [List.append_nil, List.flatMap_append]
-      change List.Forall₂ _ _ ((Whole.whole hosts ipChoices).madeUp log ++ [])
+      change List.Forall₂ _ _ ((Whole.wholeAnyIds4 hosts ipChoices).madeUp log ++ [])
       rw [List.append_nil]
       exact live.kept.up
     · rw [downs_append]
       change List.Forall₂ _ (downs calls ++ [])
-        ((log ++ [Whole.Ev.setAcquiring4 enabled]).flatMap (Whole.whole hosts ipChoices).down)
+        ((log ++ [Whole.Ev.setAcquiring4 enabled]).flatMap (Whole.wholeAnyIds4 hosts ipChoices).down)
       rw [List.append_nil, List.flatMap_append]
-      change List.Forall₂ _ _ ((Whole.whole hosts ipChoices).madeDown log ++ [])
+      change List.Forall₂ _ _ ((Whole.wholeAnyIds4 hosts ipChoices).madeDown log ++ [])
       rw [List.append_nil]
       exact live.kept.down
   rw [← hNext]
@@ -195,7 +196,7 @@ private theorem ipControlAt_set_acquiring4
 
 private theorem ipConfig_kept_append_acquiring {hosts : Whole.Hosts}
     {g₂ : List IpConfigEv} {h₂ : List IpControlEv} {enabled : Bool}
-    (hAllow : (Whole.whole hosts ipChoices).Allowed (ipConfigHostLog g₂ ++ [.setAcquiring4 enabled]))
+    (hAllow : (Whole.wholeAnyIds4 hosts ipChoices).Allowed (ipConfigHostLog g₂ ++ [.setAcquiring4 enabled]))
     (hKept : Kept (ipConfigRfc hosts ipChoices) ipControlReading g₂ h₂) :
     Kept (ipConfigRfc hosts ipChoices) ipControlReading
       (g₂ ++ [.normal (.setAcquiring4 enabled)]) (h₂ ++ [.above (.call (.acquiring enabled))]) := by
@@ -225,13 +226,7 @@ private theorem ipConfigAuxPreserved_set_acquiring4 {a b : StackDriven.IpState R
     IpConfigAuxPreserved
       { a with host := { a.host with acquiring4 := if enabled then .OnLink else .No } }
       { b with host := { b.host with acquiring4 := if enabled then .OnLink else .No } } :=
-  ⟨⟨hAux.stable.reasm, hAux.stable.failed_v6, hAux.stable.now, rfl⟩,
-    hAux.mtuEq, hAux.hopLimitEq, hAux.reasmTimeoutEq, hAux.pmtuExpiryEq,
-    hAux.loopbackEq, hAux.anyIpEq, hAux.groups4Eq, hAux.groups4LenEq,
-    hAux.groups6Eq, hAux.groups6LenEq, hAux.limitEq, hAux.limit4Eq,
-    hAux.ident4Eq, hAux.ident4WakeEq, hAux.pmtu6Eq, hAux.pathMtuEntriesEq,
-    hAux.hasPmtu6Eq, hAux.linkMtu6Eq, hAux.addressLimitsEq, hAux.routeLimitsEq,
-    hAux.icmpCountEq, hAux.icmpSizeEq, hAux.icmpStartEq, hAux.sixRouterEq⟩
+  { hAux with stable := { hAux.stable with acquiring4 := rfl } }
 
 /-- Exact `.stable`-mode `Ip.set_acquiring4` transition preserving `IpControlAt`
 and `Kept (ipConfigRfc ...)`. -/

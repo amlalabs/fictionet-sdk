@@ -18,8 +18,8 @@ section Hops
 
 open IpLayerWire IpLayerHost FictionetSpec.Ip FictionetSpec.Ip.Host
 
-/-- The host configuration the routed configure installs. -/
-def routedHopConfig : Config := { initStackIpConfig 1500#usize true with gateway4 := routedDefault4 }
+/-- The host configuration the routed configure installs. No next hop reads its key. -/
+def routedHopConfig : Config := { initStackIpConfig 1500#usize true (Array.repeat 32#usize 0#u8) with gateway4 := routedDefault4 }
 
 theorem routed_not_direct (c : Config) (dst : U32) (which : dst = routedPeer4 ∨ dst = routedOffTable4) :
     direct4 (hostOf c [bareIpLoopbackCidr] [] [] [])

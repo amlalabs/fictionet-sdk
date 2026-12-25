@@ -230,7 +230,7 @@ private theorem until_blocked_keeps_iface_invariants {isIp udpEmpty tcpIdle : Bo
     out.ifaceState.now = start.ifaceState.now ∧
     out.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
   cases run with
-  | full lower =>
+  | full lower ended =>
     obtain ⟨hl, hd⟩ := lower_drain_keeps_due lower hInv.linkDue
     exact ⟨⟨by dsimp only; rw [hl]; exact hInv.lastNowLeMax,
       by dsimp only; rw [hl]; exact hInv.clockMicros, hd⟩, rfl, hl⟩

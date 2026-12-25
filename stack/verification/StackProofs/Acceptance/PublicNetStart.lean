@@ -16,6 +16,7 @@ structure PublicNetStart (p : PublicProfile) (state : p.State) : Type where
   address : Option (Std.Array U8 6#usize)
   linkSources : fictionet_layer_link.Sources
   ports : fictionet_core.entropy.PortSource
+  ipv4Ids : fictionet_core.entropy.Ipv4IdKey
   device : p.D
   now : time.Instant
   fresh : p.Iface
@@ -33,7 +34,7 @@ structure PublicNetStart (p : PublicProfile) (state : p.State) : Type where
   udp : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr
   udpEntries : p.UE
   caps : sockets.Capacities
-  ifaceNew : iface.InterfaceOf.new p.R p.MB p.driver address linkSources ports device now =
+  ifaceNew : iface.InterfaceOf.new p.R p.MB p.driver address linkSources ports ipv4Ids device now =
     ok (some fresh, state.dev)
   limited : Stack.set_receive_limit fresh.stack receiveLimit = ok state.ifaceState.stack
   /-- The rest of the interface is as it was made. -/

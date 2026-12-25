@@ -152,16 +152,9 @@ theorem prepare_lower_ip_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB
         exact ⟨_, _, rfl⟩
 
 private theorem needs_ip_returns (s : Stack R MB) : ∃ b, tx.Stack.needs_ip_drain s = ok b := by
-  have retry := StackEffect.Tx.identification_retry_due_eq s
-  change fictionet_layer_ip.Host.identification_retry_due
-    (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
-    s.ip.host s.last_now = _ at retry
-  unfold tx.Stack.needs_ip_drain
-  rw [retry, Std.bind_ok]
-  split
-  · exact ⟨_, rfl⟩
-  · simp only [lift, fictionet_layer_ip.reasm.Reassembly.wake, Std.bind_ok]
-    exact ⟨_, rfl⟩
+  rw [StackEffect.Tx.needs_ip_drain_eq]
+  simp only [fictionet_layer_ip.reasm.Reassembly.wake, Std.bind_ok]
+  exact ⟨_, rfl⟩
 
 /-- IP is asked, or its clock alone moves. -/
 private theorem prepare_after_link_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB} {ll lh il ih}

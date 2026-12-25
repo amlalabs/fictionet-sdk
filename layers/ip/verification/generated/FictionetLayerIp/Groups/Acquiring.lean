@@ -78,7 +78,6 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   has_pmtu4 : Bool
   has_pmtu6 : Bool
   ident4 : id4.Identifications
-  ident4_wake : Std.U64
   link_mtu6 : Std.U32
   six : Configured6
   acquiring4 : Acquiring

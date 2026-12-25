@@ -75,8 +75,8 @@ device, the hardware address and the arenas suit each other, whatever the starti
 that time, at the device's IP MTU up to what the arenas take. -/
 theorem interface_new_answers {D : Type} {driver : device.Device D} {dev : D} {caps : device.DeviceCapabilities}
     (R MB : Usize) (capable : driver.capabilities dev = ok caps) (address : Option (Array U8 6#usize))
-    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (now : time.Instant) :
-    ∃ made, iface.InterfaceOf.new R MB driver address sources ports dev now = ok (made, dev) ∧
+    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant) :
+    ∃ made, iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (made, dev) ∧
       (made.isSome ↔ DeviceSuits R MB caps address) ∧
       ∀ s, made = some s → s.now = now ∧ s.cx.device_ip_mtu.val = usedMtu R MB caps address := by
   obtain ⟨clock, clockRun, _, _⟩ := micros_to_ms_spec now.micros
@@ -95,7 +95,7 @@ theorem interface_new_answers {D : Type} {driver : device.Device D} {dev : D} {c
       exact ⟨mtu, by simp only [less, ↓reduceIte], by omega⟩
     · have less' : ¬ mtu.val < most.val := less
       exact ⟨most, by simp only [less, ↓reduceIte], by omega⟩
-  obtain ⟨made, stackRun, stackMade⟩ := stack_new_answers R MB medium mac used sources clock
+  obtain ⟨made, stackRun, stackMade⟩ := stack_new_answers R MB medium mac used sources ipv4Ids clock
   obtain ⟨stream, streamed⟩ := ports_into_stream ports
   rw [station, usedVal] at stackMade
   replace stackMade : made.isSome ↔ DeviceSuits R MB caps address :=
@@ -122,15 +122,15 @@ theorem interface_new_answers {D : Type} {driver : device.Device D} {dev : D} {c
 interface is one `interface_new_answers` describes. -/
 theorem interface_new_some {D : Type} {R MB : Usize} {driver : device.Device D} {dev dev' : D}
     {address : Option (Array U8 6#usize)} {sources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (run : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev')) :
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {now : time.Instant} {s : iface.InterfaceOf R MB}
+    (run : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ caps, driver.capabilities dev = ok caps ∧ DeviceSuits R MB caps address ∧ dev' = dev ∧ s.now = now ∧
       s.cx.device_ip_mtu.val = usedMtu R MB caps address := by
   obtain ⟨caps, capable, _⟩ : ∃ caps, driver.capabilities dev = ok caps ∧ True := by
     unfold iface.InterfaceOf.new at run
     obtain ⟨caps, capable, _⟩ := Library.bind_ok_inv run
     exact ⟨caps, capable, trivial⟩
-  obtain ⟨made, run', suits, reads⟩ := interface_new_answers R MB capable address sources ports now
+  obtain ⟨made, run', suits, reads⟩ := interface_new_answers R MB capable address sources ports ipv4Ids now
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (run.symm.trans run')
   obtain ⟨starts, mtu⟩ := reads s rfl
   exact ⟨caps, capable, suits.mp rfl, rfl, starts, mtu⟩
@@ -143,12 +143,12 @@ configuration give an actual public interface at the standard arenas. -/
 theorem standard_interface_constructor
     {D : Type} (driver : device.Device D) (dev : D)
     (address : Option (Array U8 6#usize)) (sources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource) (now : time.Instant)
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant)
     {caps : device.DeviceCapabilities} {medium : fictionet_layer_link.Medium} {mac : Array U8 6#usize}
     (capabilities : driver.capabilities dev = ok caps)
     (linkConfig : iface.link_of caps address = ok (medium, mac, 1500#usize))
     (valid : LinkEffect.isInvalidEthAddress medium mac = false) :
-    ∃ (s : iface.InterfaceOf R0 MB0), iface.InterfaceOf.new R0 MB0 driver address sources ports dev now = ok (some s, dev) ∧
+    ∃ (s : iface.InterfaceOf R0 MB0), iface.InterfaceOf.new R0 MB0 driver address sources ports ipv4Ids dev now = ok (some s, dev) ∧
       s.cx.device_ip_mtu = 1500#u32 := by
   obtain ⟨_, _, _, linked, mtu, station⟩ := link_of_answers caps address
   obtain ⟨rfl, rfl, rfl⟩ : _ ∧ _ ∧ _ := by simpa using Library.ok_inj (linkConfig.symm.trans linked)
@@ -156,7 +156,7 @@ theorem standard_interface_constructor
     unfold usedMtu
     rw [← mtu]
     decide
-  obtain ⟨made, run, suits, reads⟩ := interface_new_answers R0 MB0 capabilities address sources ports now
+  obtain ⟨made, run, suits, reads⟩ := interface_new_answers R0 MB0 capabilities address sources ports ipv4Ids now
   obtain ⟨s, rfl⟩ := Option.isSome_iff_exists.mp (suits.mpr
     ⟨by rw [used]; decide, station.mp valid, by rw [used]; constructor <;> decide⟩)
   exact ⟨s, run, UScalar.eq_of_val_eq ((reads s rfl).2.trans used)⟩
@@ -165,22 +165,22 @@ theorem standard_interface_constructor
 for either storage family, which is chosen when constructing sockets. -/
 theorem standard_bare_ip_interface_constructor
     {D : Type} (driver : device.Device D) (dev : D) (loopback : Bool)
-    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (now : time.Instant)
+    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant)
     (capabilities : driver.capabilities dev = ok ⟨.Ip, 1500#usize, loopback⟩) :
-    ∃ (s : iface.InterfaceOf R0 MB0), iface.InterfaceOf.new R0 MB0 driver none sources ports dev now = ok (some s, dev) ∧
+    ∃ (s : iface.InterfaceOf R0 MB0), iface.InterfaceOf.new R0 MB0 driver none sources ports ipv4Ids dev now = ok (some s, dev) ∧
       s.cx.device_ip_mtu = 1500#u32 :=
-  standard_interface_constructor driver dev none sources ports now capabilities rfl rfl
+  standard_interface_constructor driver dev none sources ports ipv4Ids now capabilities rfl rfl
 
 /-- Standard Ethernet capability values provide the same public constructor
 witness when given an accepted hardware address. -/
 theorem standard_ethernet_interface_constructor
     {D : Type} (driver : device.Device D) (dev : D) (loopback : Bool) (mac : Array U8 6#usize)
-    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (now : time.Instant)
+    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant)
     (capabilities : driver.capabilities dev = ok ⟨.Ethernet, 1514#usize, loopback⟩)
     (valid : LinkEffect.isInvalidEthAddress .Ethernet mac = false) :
-    ∃ (s : iface.InterfaceOf R0 MB0), iface.InterfaceOf.new R0 MB0 driver (some mac) sources ports dev now = ok (some s, dev) ∧
+    ∃ (s : iface.InterfaceOf R0 MB0), iface.InterfaceOf.new R0 MB0 driver (some mac) sources ports ipv4Ids dev now = ok (some s, dev) ∧
       s.cx.device_ip_mtu = 1500#u32 := by
-  apply standard_interface_constructor driver dev (some mac) sources ports now capabilities _ valid
+  apply standard_interface_constructor driver dev (some mac) sources ports ipv4Ids now capabilities _ valid
   have subtract : core.num.Usize.saturating_sub 1514#usize fictionet_layer_link.HEADER = 1500#usize := by
     apply UScalar.eq_of_val_eq
     rw [CodecMeaning.usize_sat_sub_val]
@@ -191,10 +191,10 @@ theorem standard_ethernet_interface_constructor
 /-- A device that reports the standard bare-IP capabilities gives a
 constructive instance of the public interface constructor. -/
 theorem standard_bare_ip_interface_witness
-    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (now : time.Instant) :
+    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant) :
     ∃ (driver : device.Device Unit) (s : iface.InterfaceOf R0 MB0),
       driver.capabilities () = ok ⟨.Ip, 1500#usize, false⟩ ∧
-      iface.InterfaceOf.new R0 MB0 driver none sources ports () now = ok (some s, ()) ∧
+      iface.InterfaceOf.new R0 MB0 driver none sources ports ipv4Ids () now = ok (some s, ()) ∧
       s.cx.device_ip_mtu = 1500#u32 := by
   let driver : device.Device Unit :=
     { capabilities := fun _ => ok ⟨.Ip, 1500#usize, false⟩
@@ -202,7 +202,7 @@ theorem standard_bare_ip_interface_witness
       release := fun _ => ok ()
       transmit := fun _ _ _ => ok (none, fun _ => ())
       send := fun _ => ok () }
-  obtain ⟨s, made, mtu⟩ := standard_bare_ip_interface_constructor driver () false sources ports now rfl
+  obtain ⟨s, made, mtu⟩ := standard_bare_ip_interface_constructor driver () false sources ports ipv4Ids now rfl
   exact ⟨driver, s, rfl, made, mtu⟩
 
 

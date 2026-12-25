@@ -44,12 +44,13 @@ theorem ip (held : PutOffWaits medium l i) (kept : PutOffKept i i') : PutOffWait
     (held.waits hop t ((kept.same put t).mp put)).imp_right (·.imp_right fun all later => (kept.same put later).mpr (all later))⟩
 
 /-- IP waits for nothing. -/
-theorem idle (nothing : ∀ t hop, ¬ PutOff i t hop ∧ ¬ PutOffUnnamed i) : PutOffWaits medium l i :=
-  ⟨(nothing 0#u64 []).2, fun put => ((nothing _ _).1 put).elim, fun _ _ put => ((nothing _ _).1 put).elim⟩
+theorem idle (nothing : NoWait i) : PutOffWaits medium l i :=
+  ⟨(nothing.not_put_off (t := 0#u64) (hop := [])).2, fun put => (nothing.not_put_off.1 put).elim,
+    fun _ _ put => (nothing.not_put_off.1 put).elim⟩
 
 /-- IP waits for nothing once Link took a frame. -/
 theorem unblocked (ran : (StackDriven.Prepare.ipTakes R MB).LayerInst.unblocked i = ok i') : PutOffWaits medium l i' :=
-  .idle fun _ _ => unblocked_not_put_off (mem := ipMem R MB) ran
+  .idle (unblocked_no_wait (mem := ipMem R MB) ran)
 
 /-- A call that ends every wait without a time. -/
 theorem timed (held : PutOffWaits medium l i) (kept : PutOffKept i i')
@@ -77,6 +78,7 @@ theorem ipKeeper : IpKeeper (R := R) (MB := MB) (PutOffWaits medium l) where
   want ran held := held.ip (.want ran)
   wrap ran held := held.ip (.wrap ran)
   prepare ran held := held.ip (.prepare StackDriven.ipMem_laws ran)
+  expire ran held := held.ip (.expire StackDriven.ipMem_laws ran)
   path_too_big ran held := held.ip (.path_too_big ran)
   refused ran held := held.ip (.refused ran)
   release ran held := held.ip (.release ran)

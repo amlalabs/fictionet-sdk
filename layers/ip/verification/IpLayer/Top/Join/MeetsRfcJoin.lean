@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.Reasm6Delivers
 import IpLayer.Top.Join.Retries
 
@@ -62,7 +63,10 @@ theorem ip_meets_rfc_join
         (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
           mem)
         (IpLayerTop.ipTransportApi mem)
-        (FictionetSpec.Ip.Host.Whole.whole hosts RfcFormIpReading.ipHostChoices)
+        (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
+          hosts RfcFormIpReading.ipHostChoices)
         RfcFormIpReading.ipReading
         RfcFormIpReading.ipMaxPacketLen
         RfcFormIpReading.ipBack
@@ -90,7 +94,7 @@ theorem ip_meets_rfc_join
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
   refine ⟨g4', g6', _, rfl,
     ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl⟩, ?_⟩
-  exact ⟨ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH,
+  exact ⟨ip_meets_rfc_exceptIds4 mem H config addrs4.val g4' g6' hH,
     fun want => ip_joinCalls mem H config addrs4.val g4' g6' (fun _ => True) want⟩
 
 #print axioms ip_meets_rfc_join

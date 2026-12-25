@@ -33,6 +33,7 @@ structure Config where
   reassembly_timeout_ms : Std.U64
   any_ip : Bool
   loopback : Bool
+  ipv4_id_key : Array Std.U8 32#usize
 
 /-- [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Config}::clone]:
     Source: 'layers/ip/src/lib.rs'

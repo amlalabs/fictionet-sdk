@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.entropy_CookieKey
+public import FictionetCore.Groups.entropy_Ipv4IdKey
 public import FictionetCore.Groups.entropy_IsnKey
 public import FictionetCore.Groups.entropy_PortSource
 public import FictionetCore.Groups.entropy_UdpPortSource
@@ -33,6 +34,7 @@ structure net.config.Config where
   isn_key : fictionet_core.entropy.IsnKey
   ports : fictionet_core.entropy.PortSource
   link : fictionet_layer_link.Sources
+  ipv4_ids : fictionet_core.entropy.Ipv4IdKey
   udp_ports : Option fictionet_core.entropy.UdpPortSource
   cookie_key : Option fictionet_core.entropy.CookieKey
   receive_limit : Std.Usize

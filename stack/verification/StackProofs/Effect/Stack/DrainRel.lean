@@ -38,7 +38,7 @@ def NoticeCalls (H : Whole.Hosts) (log : List Whole.Ev) (calls : List IpLayerTop
     (b : fictionet_interface_packets.ToIp (Slice U8)) (added : List IpLayerTop.IpEv) : Prop :=
   added = (.below b :: Machines.Calls.answer .Done : List IpLayerTop.IpEv) ∨
     (added = [.offered b] ∧
-      (Whole.whole H ipChoices).controlOnly log
+      (Whole.wholeAnyIds4 H ipChoices).controlOnly log
         (RfcFormIpReading.ipReading.below (Machines.Calls.downs calls) (.record b)))
 
 /-- The RFC events `es` and the calls `hs` the notices `bs`, handed to IP in
@@ -53,9 +53,9 @@ def NoticeLog (H : Whole.Hosts) (now : U64) :
       let read : List IpLayerTop.IpEv := failure.toList.map fun token => Machines.Calls.Ev.failedUp token.val
       es = e1 ++ es' ∧ hs = (h1 ++ read) ++ hs' ∧
       NoticeCalls H log calls b h1 ∧
-      (Whole.whole H ipChoices).At ((Whole.whole H ipChoices).clock log now) e1 ∧
-      Machines.Calls.OnTime (Whole.whole H ipChoices) log e1
-        ((Whole.whole H ipChoices).clock log now) ((Whole.whole H ipChoices).clock log now) ∧
+      (Whole.wholeAnyIds4 H ipChoices).At ((Whole.wholeAnyIds4 H ipChoices).clock log now) e1 ∧
+      Machines.Calls.OnTime (Whole.wholeAnyIds4 H ipChoices) log e1
+        ((Whole.wholeAnyIds4 H ipChoices).clock log now) ((Whole.wholeAnyIds4 H ipChoices).clock log now) ∧
       NoticeLog H now (log ++ e1) (calls ++ (h1 ++ read)) bs es' hs'
 
 /-- IP's table update after an address report: with the IPv6 table
@@ -190,9 +190,9 @@ theorem queued_notice_rel {H : Whole.Hosts} {c₀ : Config} {e4 : List Cidr4} {g
     ∃ ip' e1 h1, deliver_link_up_notice ip now (LinkLayerState.queuedNotice item) = ok (true, ip') ∧
       ip'.host.now = ip.host.now ∧
       NoticeCalls H log calls (LinkLayerState.queuedNotice item) h1 ∧
-      (Whole.whole H ipChoices).At ((Whole.whole H ipChoices).clock log now) e1 ∧
-      Machines.Calls.OnTime (Whole.whole H ipChoices) log e1
-        ((Whole.whole H ipChoices).clock log now) ((Whole.whole H ipChoices).clock log now) ∧
+      (Whole.wholeAnyIds4 H ipChoices).At ((Whole.wholeAnyIds4 H ipChoices).clock log now) e1 ∧
+      Machines.Calls.OnTime (Whole.wholeAnyIds4 H ipChoices) log e1
+        ((Whole.wholeAnyIds4 H ipChoices).clock log now) ((Whole.wholeAnyIds4 H ipChoices).clock log now) ∧
       IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct ip' (log ++ e1) (calls ++ h1) := by
   obtain ⟨c, e6, -, q, hrq⟩ := id hrel
   obtain ⟨ip', del, clock⟩ := deliver_notice_now ip now item hrq.inv

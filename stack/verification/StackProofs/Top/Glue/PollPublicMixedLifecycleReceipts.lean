@@ -107,6 +107,9 @@ theorem egressHistorySpec_with_poll_frame_inv {Q A : Type} {api : Api Layers Q A
   lowerStep := fun pt ans st dev ⟨hI, hP⟩ hLow => by
     obtain ⟨ctrl, j, out, hCall, hI'⟩ := base.lowerStep pt ans st dev hI hLow
     exact ⟨ctrl, j, out, hCall, hI', hP⟩
+  lowerExpire := fun pt ip ⟨hI, hP⟩ ended => by
+    obtain ⟨ctrl, j, hReach, hI'⟩ := base.lowerExpire pt ip hI ended
+    exact ⟨ctrl, j, hReach, hI', hP⟩
   setTcpNow := fun pt ⟨hI, hP⟩ => ⟨base.setTcpNow pt hI, hInvPred hP (.refl _)⟩
   udpPullAll := fun pt us' ⟨hI, hP⟩ _ hPull => by
     obtain ⟨ctrl', j', hReach, hI'⟩ := base.udpPullAll pt us' hI hPull

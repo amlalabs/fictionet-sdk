@@ -23,11 +23,15 @@ def WaiterKept (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf Rn R
     ∃ old, SlotSome mem before i old ∧ row.generation = old.generation ∧
       row.incarnation.wait_v6 = old.incarnation.wait_v6
 
-theorem WaiterKept.of_rowsKept {before after : Tcp M Bf Rn Rw Ow} (kept : RowsKept mem before after) :
+theorem WaiterKept.of_taken {before after : Tcp M Bf Rn Rw Ow} {taken : Usize → Nat}
+    (kept : RowsTaken mem taken before after) :
     WaiterKept mem before after := by
   intro i row present marked
   obtain ⟨old, slot, same⟩ := kept.back i row present
-  exact ⟨old, slot, same.generation, same.same_wait marked⟩
+  exact ⟨old, slot, same.1.generation, same.1.same_wait marked⟩
+
+theorem WaiterKept.of_rowsKept {before after : Tcp M Bf Rn Rw Ow} (kept : RowsKept mem before after) :
+    WaiterKept mem before after := .of_taken (kept.taken (taken := 0))
 
 theorem WaiterKept.refl (s : Tcp M Bf Rn Rw Ow) : WaiterKept mem s s := .of_rowsKept (.refl s)
 

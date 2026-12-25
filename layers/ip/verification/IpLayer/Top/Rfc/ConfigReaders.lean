@@ -28,10 +28,10 @@ theorem ipRel_gateway4
     (live : IpRelHosts mem hosts c₀ e4 g4 g6 ct ip log calls) :
     ∃ g q, Ip.gateway4 mem ip = ok g ∧
       Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start hosts q₀ ∧ ct q₀)
-        (Whole.HostStep hosts ipChoices) log q ∧
+        (Whole.HostStepAnyIds4 hosts ipChoices) log q ∧
       q.gateway4 = RfcFormIpReading.ipGateway4 g := by
   obtain ⟨c, e6, _, q, rel⟩ := live
-  refine ⟨ip.host.config.gateway4, q, rfl, rel.runs, ?_⟩
+  refine ⟨ip.host.config.gateway4, q, rfl, rel.runs.any, ?_⟩
   rw [rel.inv.cfgEq]
   exact rel.inv.gateway4
 
@@ -45,10 +45,10 @@ theorem ipRel_gateway6
     (live : IpRelHosts mem hosts c₀ e4 g4 g6 ct ip log calls) :
     ∃ g q, Ip.gateway6 mem ip = ok g ∧
       Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start hosts q₀ ∧ ct q₀)
-        (Whole.HostStep hosts ipChoices) log q ∧
+        (Whole.HostStepAnyIds4 hosts ipChoices) log q ∧
       routerOf g = q.six.defaultRouter := by
   obtain ⟨c, e6, _, q, rel⟩ := live
-  refine ⟨ip.host.config.gateway6, q, rfl, rel.runs, ?_⟩
+  refine ⟨ip.host.config.gateway6, q, rfl, rel.runs.any, ?_⟩
   have six := rel.inv.six
   rw [rel.inv.cfgEq, six.default]
   unfold Whole.Six.defaultRouter

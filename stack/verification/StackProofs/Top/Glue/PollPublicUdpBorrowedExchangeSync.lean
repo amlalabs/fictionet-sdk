@@ -192,8 +192,8 @@ loopback interface and the 2-row borrowed socket set with row 0 holding one
 queued outbound datagram to `192.0.2.1:portB`. -/
 theorem borrow_sync_sockets_slow
     {s0 iface1 : iface.InterfaceOf R0 MB0}
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {stamp : time.Instant}
-    (cfg : BareIpLoopbackConfigured s0 iface1 sources ports stamp)
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {stamp : time.Instant}
+    (cfg : BareIpLoopbackConfigured s0 iface1 sources ports ipv4Ids stamp)
     {s₅ : AppBorrowSockets} {qTx : Queue (Slice Meta) (Slice U8)}
     {m : Meta} {met : Slice Meta} {pay : Slice U8} {portA portB : U16}
     (hRows : s₅.udp.udp.rows =

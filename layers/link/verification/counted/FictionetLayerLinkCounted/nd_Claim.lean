@@ -14,29 +14,29 @@ set_option linter.unreachableTactic false
 
 namespace fictionet_layer_link.Counted
 
-def nd.claim_most (claim : nd.Claim) :
-  C Std.U8
+def nd.may_take (claim : nd.Claim) (rank : Std.U8) :
+  C Bool
   := counted_do
   _root_.Counted.tick.{0}
   match claim with
-  | nd.Claim.Peer => _root_.Counted.C.pure 1#u8
-  | nd.Claim.Send => _root_.Counted.C.pure 1#u8
-  | nd.Claim.Router => _root_.Counted.C.pure 4#u8
+  | nd.Claim.Peer => _root_.Counted.C.pure (decide (rank <= 1#u8))
+  | nd.Claim.Send => _root_.Counted.C.pure (rank != 2#u8)
+  | nd.Claim.Router => _root_.Counted.C.pure true
 
-theorem nd.claim_most.up (claim : nd.Claim)  :
-    Up (fictionet_layer_link.nd.claim_most claim) (nd.claim_most claim) := by
-  unfold fictionet_layer_link.nd.claim_most nd.claim_most
+theorem nd.may_take.up (claim : nd.Claim) (rank : Std.U8)  :
+    Up (fictionet_layer_link.nd.may_take claim rank) (nd.may_take claim rank) := by
+  unfold fictionet_layer_link.nd.may_take nd.may_take
   count_walk
 
-theorem nd.claim_most.down (claim : nd.Claim)  :
-    Down (fictionet_layer_link.nd.claim_most claim) (nd.claim_most claim) := by
-  unfold fictionet_layer_link.nd.claim_most nd.claim_most
+theorem nd.may_take.down (claim : nd.Claim) (rank : Std.U8)  :
+    Down (fictionet_layer_link.nd.may_take claim rank) (nd.may_take claim rank) := by
+  unfold fictionet_layer_link.nd.may_take nd.may_take
   count_walk
 
-theorem nd.claim_most.erase (claim : nd.Claim)  :
-    Erases (fictionet_layer_link.nd.claim_most claim) (nd.claim_most claim) :=
-  Erases.of (nd.claim_most.up claim) (nd.claim_most.down claim)
+theorem nd.may_take.erase (claim : nd.Claim) (rank : Std.U8)  :
+    Erases (fictionet_layer_link.nd.may_take claim rank) (nd.may_take claim rank) :=
+  Erases.of (nd.may_take.up claim rank) (nd.may_take.down claim rank)
 
 end fictionet_layer_link.Counted
 
-counted_cost fictionet_layer_link.Counted.nd.claim_most
+counted_cost fictionet_layer_link.Counted.nd.may_take

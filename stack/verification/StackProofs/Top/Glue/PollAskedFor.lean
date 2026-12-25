@@ -222,7 +222,7 @@ private theorem tcp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : 
   obtain ⟨next, cur', ⟨-, ready'⟩, -⟩ := cur.ran
     ((public_poll_step_laws p.recording).tcpStep medium step m cur.reached cur.synced ready) sent_no_frame
     (fun _ _ more => more.1.1)
-    (tcp_step_numbered p.storage.tcpLayer step)
+    (tcp_step_numbered p.storage.tcpLayer step).holders
   refine ⟨next, cur', ready', ?_⟩
   obtain ⟨_, _, _⟩ := after
   unfold iface.egress.InterfaceOf.tcp_step at step
@@ -343,6 +343,11 @@ theorem LoopPoint.loop {out : p.recording.State} {now : time.Instant} {isIp udpE
       drained := fun {s} _ _ _ _ set ⟨_, before, _⟩ run ⟨m, cur, asks⟩ =>
         ⟨m, cur, (public_poll_step_laws p.recording).drainReady (before := ⟨s.ifaceState, s.dev, set⟩)
           before.reached.lower.ready before.reached.lower.maxTime run cur.reached, asks⟩
+      expire := fun ⟨m, cur, asks⟩ ended =>
+        have ⟨next, cur', _⟩ := cur.ran ((public_poll_step_laws p.recording).expire ended m cur.reached)
+          (fun _ none_ _ here => by rw [none_.1] at here; cases here)
+          (fun _ base _ => by unfold PublicSynced; rw [base]; exact cur.synced) (.refl _)
+        ⟨next, cur', asks⟩
       here := fun ⟨m, cur, _, asks⟩ => ⟨m, cur, asks⟩
       tcpStep := fun at_ step => tcp_step_asked at_ (medium at_.choose_spec.1) step
       udpStep := fun at_ step => udp_step_asked at_ (medium at_.choose_spec.1) step

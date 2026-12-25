@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_core::{DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
-use fictionet_net::iface::{Arena, LinkSources};
+use fictionet_net::iface::{Arena, Ipv4IdKey, LinkSources};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
@@ -79,6 +79,7 @@ fn config(seed: u8) -> Config {
             nd: NdSource::new([seed ^ 2; 32]),
             dad: DadSource::new([seed ^ 3; 32]),
         },
+        Ipv4IdKey::new([6; 32]),
     )
     .udp_ports(UdpPortSource::new([seed ^ 4; 32]))
 }
@@ -703,6 +704,7 @@ fn refusals_are_errors_that_print() {
             nd: NdSource::new([3; 32]),
             dad: DadSource::new([4; 32]),
         },
+        Ipv4IdKey::new([6; 32]),
     );
     let e = Net::builder(bare)
         .limits(Limits::new().udp(1, 1, 2048))

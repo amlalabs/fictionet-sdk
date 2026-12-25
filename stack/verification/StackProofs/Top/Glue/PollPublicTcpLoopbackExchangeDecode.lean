@@ -353,9 +353,9 @@ theorem loopback_congestion_opened_ok (mss iss : U64) (rep : congestion.Repair)
     exact ⟨cg, by simp [hIw, hLw, cg], rfl⟩
 
 theorem loopback_fixture_tcp_extra_with_keep_alive
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey) :
+    (f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey) :
     f.tcp1.owed = loopbackTcpOwed ∧
     f.closedRow.incarnation.send_cold.urgent_active = false ∧
     f.closedRow.incarnation.retrans.negative_advice_owed = false ∧
@@ -429,9 +429,9 @@ theorem loopback_fixture_tcp_extra_with_keep_alive
     rw [hIncEq]
 
 theorem loopback_fixture_tcp_extra
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey) :
+    (f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey) :
     f.tcp1.owed = loopbackTcpOwed ∧
     f.closedRow.incarnation.send_cold.urgent_active = false ∧
     f.closedRow.incarnation.retrans.negative_advice_owed = false := by

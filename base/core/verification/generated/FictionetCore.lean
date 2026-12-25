@@ -168,6 +168,8 @@ public import FictionetCore.Groups.endpoints_put_port
 public import FictionetCore.Groups.endpoints_DOMAIN_ISN
 public import FictionetCore.Groups.endpoints_DOMAIN_TS_OFFSET
 public import FictionetCore.Groups.endpoints_DOMAIN_PORT
+public import FictionetCore.Groups.endpoints_DOMAIN_IPV4_ID_BUCKET
+public import FictionetCore.Groups.endpoints_DOMAIN_IPV4_ID_START
 public import FictionetCore.Groups.siphash_State
 public import FictionetCore.Groups.siphash_finalize
 public import FictionetCore.Groups.siphash_compress
@@ -176,8 +178,10 @@ public import FictionetCore.Groups.siphash_IV2
 public import FictionetCore.Groups.siphash_IV1
 public import FictionetCore.Groups.siphash_IV0
 public import FictionetCore.Groups.siphash_init
-public import FictionetCore.Groups.siphash_siphash24_5blocks
 public import FictionetCore.Groups.siphash_siphash24_2blocks
+public import FictionetCore.Groups.endpoints_ipv4_id_bucket
+public import FictionetCore.Groups.endpoints_ipv4_id_start
+public import FictionetCore.Groups.siphash_siphash24_5blocks
 public import FictionetCore.Groups.siphash_siphash24_loop0_body
 public import FictionetCore.Groups.siphash_key_word
 public import FictionetCore.Groups.siphash_fold_key
@@ -219,6 +223,9 @@ public import FictionetCore.Groups.entropy_CookieKey_into_stream
 public import FictionetCore.Groups.entropy_CookieKey_into_key
 public import FictionetCore.Groups.entropy_PortSource
 public import FictionetCore.Groups.entropy_PortSource_into_stream
+public import FictionetCore.Groups.entropy_Ipv4IdKey
+public import FictionetCore.Groups.entropy_Ipv4IdKey_into_stream
+public import FictionetCore.Groups.entropy_Ipv4IdKey_into_key
 public import FictionetCore.Groups.entropy_UdpPortSource
 public import FictionetCore.Groups.entropy_UdpPortSource_into_stream
 public import FictionetCore.Groups.entropy_UdpPortSource_into_key

@@ -143,7 +143,7 @@ documented `ExactSliceGrantContract`: discharges both native active hooks and
 and the four-layer composed RFC conclusion. -/
 theorem poll_sequence_configured_network_of_new_of_exact_contract
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
     {allowTcp : Bool}
@@ -177,7 +177,7 @@ theorem poll_sequence_configured_network_of_new_of_exact_contract
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (linkShape : LinkRelShape Rel₁)
     (contract : ∀ ts, ExactSliceGrantContract driver ts)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new tcp.fictionet_layer_tcpmemoryMemoryInst
       tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -250,7 +250,7 @@ theorem poll_sequence_configured_network_of_new_of_exact_contract
 for `Loopback`-style growable backing storage (`LoopbackStorageSpec`). -/
 theorem poll_sequence_configured_network_of_new_of_loopback
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
     {allowTcp : Bool}
@@ -284,7 +284,7 @@ theorem poll_sequence_configured_network_of_new_of_loopback
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (linkShape : LinkRelShape Rel₁)
     (loopback : LoopbackStorageSpec driver)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new tcp.fictionet_layer_tcpmemoryMemoryInst
       tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -341,7 +341,7 @@ for `FixedLoopback`-style fixed-ring storage (`FixedLoopbackStorageSpec`). -/
 theorem poll_sequence_configured_network_of_new_of_fixed_loopback
     {mtu : Usize}
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
     {allowTcp : Bool}
@@ -375,7 +375,7 @@ theorem poll_sequence_configured_network_of_new_of_fixed_loopback
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (linkShape : LinkRelShape Rel₁)
     (fixedLoopback : FixedLoopbackStorageSpec driver mtu)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new tcp.fictionet_layer_tcpmemoryMemoryInst
       tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -434,7 +434,7 @@ full `GrantPollSequenceTraces` (actual grant, used extent, emitted bytes, and
 native writeback), live state, and the four-layer composed RFC conclusion. -/
 theorem poll_sequence_bounded_configured_network_of_new_grant
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
     {allowTcp : Bool}
@@ -467,7 +467,7 @@ theorem poll_sequence_bounded_configured_network_of_new_grant
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (linkShape : LinkRelShape Rel₁)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new tcp.fictionet_layer_tcpmemoryMemoryInst
       tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -529,8 +529,8 @@ theorem poll_sequence_bounded_configured_network_of_new_grant
     intro _ _ _ _ rel
     obtain ⟨_, _, topInv, _, _, _, _⟩ := rel
     exact topInv.clock_inv.device_mtu_eq
-  have hIfaceTrim : iface.InterfaceOf.new R MB (trimmedDriver driver) address linkSources ports dev now =
-      ok (some s, dev') := (iface_new_trimmed driver address linkSources ports dev now).trans ifaceNew
+  have hIfaceTrim : iface.InterfaceOf.new R MB (trimmedDriver driver) address linkSources ports ipv4Ids dev now =
+      ok (some s, dev') := (iface_new_trimmed driver address linkSources ports ipv4Ids dev now).trans ifaceNew
   obtain ⟨control, final, devEq, _, state, live, rfc⟩ :=
     poll_sequence_bounded_configured_network_with_sync_admission_of_new (bundle := bundle)
       tcpRows udpRows hIfaceTrim startTcp installed onDevice startUdp sockNew acquire

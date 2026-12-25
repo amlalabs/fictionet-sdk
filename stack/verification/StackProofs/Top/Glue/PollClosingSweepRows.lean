@@ -3,6 +3,7 @@ import StackProofs.Effect.Sockets.TcpLeaving
 import StackProofs.Effect.Sockets.TcpRows
 import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Top.Glue.PollClosingSweepSettle
+import TcpLayer.Top.Calls.Pull
 import TcpLayer.Top.Wake.Reads
 import TcpLayer.Lemmas.Close.ReportDrain
 import FictionetStack.Groups.sockets_tcp_TcpSockets_sweep_leaving_loop
@@ -202,10 +203,7 @@ theorem tcp_pull_reports_rows
           sockets.tcp.TcpSockets.leaving tcp out i = sockets.tcp.TcpSockets.leaving tcp s i) := by
   cases howed : s.host.reports_owed with
   | false =>
-    have hquiet : (tcpTakesOf Tcp).pull s.host now = ok (.Nothing, s.host) := by
-      dsimp only [tcpTakesOf]
-      rw [TcpEffect.Tcp.takes_pull_eq]
-      simp only [howed, Bool.false_eq_true, ↓reduceIte]
+    have hquiet := TcpTop.pull_nothing Tcp (now := now) howed
     have none_ : sockets.tcp.TcpSockets.pull_one tcp s now = ok (false, s) :=
       StackEffect.tcpSockets_pull_one_iff.mpr ⟨_, _, hquiet, rfl, rfl⟩
     rcases StackEffect.tcpSockets_pull_reports_iff.mp run with ⟨rfl, one⟩ | ⟨_, _, one, _⟩
@@ -322,10 +320,8 @@ theorem tcp_sweep_leaving_rows
           have ha : (rowOps).count a.rows = (rowOps).count b.rows := by
             cases hr0 : a.reports_owed with
             | false =>
-              dsimp only [tcpTakesOf] at hs
-              rw [TcpEffect.Tcp.takes_pull_eq] at hs
-              simp only [hr0, Bool.false_eq_true, ↓reduceIte] at hs
-              cases Library.ok_inj hs; rfl
+              obtain ⟨_, rfl⟩ := Library.ok_pair_inj ((TcpTop.pull_nothing Tcp (now := now) hr0).symm.trans hs)
+              rfl
             | true =>
               have hsc := hs
               dsimp only [tcpTakesOf] at hsc

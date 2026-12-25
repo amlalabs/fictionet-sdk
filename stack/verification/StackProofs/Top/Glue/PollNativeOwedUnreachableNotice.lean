@@ -1,3 +1,4 @@
+import IpLayer.Top.Rfc.NoticeDone
 import StackProofs.Effect.Stack.DrainNotice
 import StackProofs.Effect.Stack.DrainLinkUpLoop
 import StackProofs.Effect.Tx.Memory
@@ -52,15 +53,8 @@ theorem native_link_unreachable_notice {before delivered : StackIp R MB} {now : 
       reached.host = { before.host with
         icmp := reached.host.icmp, redirect4_set := IpLayerDropTo.holdsPast before.host notice.next_hop } ∧
       reached.reasm = before.reasm ∧ reached.failed_v6 = nativeUnreachableToken before.failed_v6 notice := by
-    rcases IpEffect.ip_lower_progress_effect (ipMem R MB) dropped with kept | clear
-    · have same := Library.ok_inj (progress.symm.trans kept)
-      subst reached
-      subst dropped
-      exact ⟨drop, rfl, rfl, rfl⟩
-    · have same := Library.ok_inj (progress.symm.trans clear)
-      subst reached
-      subst dropped
-      exact ⟨drop, rfl, rfl, rfl⟩
+    rw [IpLayerTop.lower_progress_shape (ipMem R MB) progress, shape]
+    exact ⟨drop, rfl, rfl, rfl⟩
   exact ⟨answer.symm, ⟨⟨dropped, unreachable, progress⟩, preservation.1,
     preservation.2.1, preservation.2.2.1, preservation.2.2.2⟩⟩
 

@@ -63,9 +63,9 @@ theorem stack_configure_sizes {accepted : Bool} {mtu : Nat} (same : PayloadsAt m
 
 /-- A new interface's sizes are those of its MTU. -/
 theorem iface_new_sizes {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {dev dev' : D}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
     {now : time.Instant} {s : iface.InterfaceOf R MB} {mtu : Nat}
-    (made : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (made : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (ip : s.stack.ip.host.config.mtu.val = mtu) (link : s.stack.link.device_mtu.val = mtu) :
     PayloadsAt mtu s.stack.sizes := by
   obtain ⟨_, _, _, _, _, configured, stack⟩ := iface_new_configured made

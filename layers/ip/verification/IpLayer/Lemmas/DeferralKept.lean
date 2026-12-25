@@ -25,7 +25,7 @@ theorem prepare_deferral (laws : IpLayerWire.MemLaws mem) {offered}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (offered, ip')) :
     DeferralKept ip ip' ∧ ∀ unit, offered = some unit → icmp.Icmp.front mem ip'.host.icmp = ok (some unit) := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at ran
-  iterate 7 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  iterate 6 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨ended, expire, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, front, ran⟩ := Library.bind_ok_inv ran
   have kept : DeferralKept ip ended := by
@@ -112,11 +112,6 @@ theorem set_acquiring4_deferral {acquiring : Bool}
   walk ran ip'
   unfold Ip.set_acquiring4
   same_deferral
-
-theorem configured_deferral (ran : Ip.configured mem ip = ok ip') : DeferralKept ip ip' := by
-  obtain ⟨_, ran⟩ := IpEffect.configured_to_run mem ip ip' ran
-  rw [ran.outEq]
-  exact .inr ⟨rfl, rfl⟩
 
 theorem set_gateway4_deferral {gateway4 : U32} {learned : Option Redirect4}
     (ran : Ip.set_gateway4 mem ip now gateway4 learned = ok ip') : DeferralKept ip ip' := by

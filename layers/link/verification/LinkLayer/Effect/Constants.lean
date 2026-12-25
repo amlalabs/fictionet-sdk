@@ -19,7 +19,7 @@ theorem no_neighbour6_eq : nd.NO_NEIGHBOUR6 = {
       address := 0#u128, resolution := 0#u64
       entry := { reach := .Incomplete, link := Array.repeat 6#usize 0#u8, router := .No }
       since := 0#u64, deadline := core.num.U64.MAX, sent := 0#u8, failed := false
-      want_ns := .Nothing, ns_spaced_from := .Never } := by
+      want_ns := .Nothing, ns_spaced_from := .Never, confirmed := .Never } := by
   unfold nd.NO_NEIGHBOUR6; rfl
 
 theorem retry_ms_eq : RETRY_MS = 1000#u64 := by unfold RETRY_MS; rfl

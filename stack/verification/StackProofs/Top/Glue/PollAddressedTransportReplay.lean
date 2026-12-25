@@ -45,6 +45,10 @@ theorem with_addressed_transport_api {Q A : Type} {base : Api Layers Q A}
     PollReach tcp udp (pollAddressedTransportApi tcp udp base) before after :=
   (with_transport_choice run).withTransportIdleCalls
 
+theorem addressed_transport_replays_expire {Q A : Type} (base : Api Layers Q A) :
+    ReplaysExpire tcp udp (pollAddressedTransportApi tcp udp base) :=
+  fun clock ended => (transport_choice_replays_expire base clock ended).withTransportIdleCalls
+
 theorem choose_tcp_reaches_of_addressed_transport_api {Q A : Type} {base : Api Layers Q A}
     (point : Layers) (tick : U64) :
     PollReach tcp udp (pollAddressedTransportApi tcp udp base) point (chooseTransport point .First) :=
@@ -683,7 +687,8 @@ theorem layerStatesLive_of_reach_addressed_transport_of
   layerStatesLive_of_reach_transport_idle_of
     (fun ran outer => poll_transport_choice_invariant ran outer baseStep
       (fun _ turn live =>
-        (layerStatesLive_choose_transport (layerStatesLive_of_outerChainInv live) turn).outerInv)) run seed
+        (layerStatesLive_choose_transport (layerStatesLive_of_outerChainInv live) turn).outerInv)
+      (fun clock ended live => OuterChainInv.expire clock ended live)) run seed
 
 /-- Preserve acquisition and addressed transport operations in the joined component histories. -/
 theorem layerStatesLive_of_reach_addressed_transport

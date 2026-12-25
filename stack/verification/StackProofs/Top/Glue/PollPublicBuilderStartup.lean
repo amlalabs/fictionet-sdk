@@ -290,7 +290,7 @@ theorem native_tcp_startup_then_recorded_calls_at_reached_clock
 closing poll keep their original runtime order and native observations. -/
 theorem builder_cold_tcp_startup_then_recorded_calls_at_reached_clock
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ : fictionet_layer_tcp.Tcp TM B G C O}
@@ -335,7 +335,7 @@ theorem builder_cold_tcp_startup_then_recorded_calls_at_reached_clock
       Rel₁ link log history → LinkLayerArp.LinkCoherent link)
     {ready firstOut tailOut out : State}
     {firstTime finalTime : time.Instant} {firstAnswer finalAnswer : iface.PollResult}
-    (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
+    (cold : BuilderColdStart driver tcp udp address linkSources ports ipv4Ids dev dev' now
       id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps s ss)
     (seed : AdmittedLayerStatesLive bundle (joinedView s (withTcpMtu ss s.cx.device_ip_mtu) initControl))
@@ -383,7 +383,7 @@ theorem builder_cold_tcp_startup_then_recorded_calls_at_reached_clock
 the native medium's Link pack, and the supplied native IP and UDP contracts. -/
 theorem admitted_joined_seed_of_builder_cold
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ : fictionet_layer_tcp.Tcp TM B G C O}
@@ -395,7 +395,7 @@ theorem admitted_joined_seed_of_builder_cold
     {ipRfc : Rfc IpEvent Whole.Below Whole.Up Whole.FromTransport Whole.Down}
     {ipRel : StackDriven.IpState R MB → List IpEvent → List PollIpEv → Prop}
     (tcpLaws : TcpLayerTopInv.TcpStorageLaws TcpMem)
-    (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
+    (cold : BuilderColdStart driver tcp udp address linkSources ports ipv4Ids dev dev' now
       id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps s ss)
     (ipSpec : IpAdmittedClockSpec R MB ipRfc RfcFormIpReading.ipReading

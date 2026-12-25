@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.IpSameReading
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
+import StackProofs.Top.Glue.PollEntryIpNativeExpire
 import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveOps
 import StackProofs.Top.Glue.PollAdmittedClockIpBoundary
@@ -87,16 +88,16 @@ theorem ipNativeEmptyRoutesRel_start_of_iface_new {D : Type}
     (driver : device.Device D)
     (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource)
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (dev dev' : D) (now : time.Instant) (s : iface.InterfaceOf R MB)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ (mtu : Usize) (loopback : Bool),
       s.cx.device_ip_mtu.val = mtu.val ∧
       68 ≤ mtu.val ∧ mtu.val ≤ 65535 ∧
       max 576 mtu.val ≤ s.stack.ip.reasm.data_max.val + 20 ∧
       IpPayloadFitsMtu s.stack.ip ∧
       IpEgressMtu mtu s.stack.ip ∧
-      let cfg := initStackIpConfig mtu loopback
+      let cfg := initStackIpConfig mtu loopback ipv4Ids.seed
       let six₀ := publicInitialSix
       let q₀ := { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
@@ -105,7 +106,7 @@ theorem ipNativeEmptyRoutesRel_start_of_iface_new {D : Type}
       IpNativeEmptyRoutesRel (R := R) (MB := MB) cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] ∧
       EmptyContextRoutes s.cx := by
   obtain ⟨mtu, loopback, hMtu, h68, hMax, hRoom, hPay, hEgress, ipStart, _⟩ :=
-    ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
+    ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   exact ⟨mtu, loopback, hMtu, h68, hMax, hRoom, hPay, hEgress,
     ⟨ipStart, ipNativeEmptyRoutes_of_iface_new ifaceNew⟩,
     emptyContextRoutes_of_iface_new ifaceNew⟩
@@ -236,6 +237,10 @@ theorem ipNativeEmptyRoutesRel_admittedClockSpec
       (IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor)
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none where
   kept := fun rel => rel.1.kept
+  expireAt := fun now rel hclk => by
+    obtain ⟨s', es, ran, after⟩ := ipNativeEvolvedRel_expire_of_routes4_empty now rel.1 hclk
+      (routes4_len_eq_zero_of_liveRoutes4_nil rel.2.1)
+    exact ⟨s', es, ran, after, rel.2.of_sameRouteLens (SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)).settled⟩
   arriveAt := fun now b rel hclk => by
     obtain ⟨a, s', harr, hhands, hdisj⟩ := arrive now b rel hclk
     have hEmpty' : IpNativeEmptyRoutes s' := ip_arrive_keeps_empty_routes harr rel.2

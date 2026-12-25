@@ -434,16 +434,16 @@ theorem StandardBorrowedSocketStartBeforeSync.toBuilderColdStart
     {R MB : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant}
     {id : U32} {tcpKey udpKey : Std.Array U8 32#usize}
     {tcpHost : AppBorrowTcpHost} {udpState : AppBorrowUdpState}
     {s : iface.InterfaceOf R MB} {ss : AppBorrowSockets}
     (start : StandardBorrowedSocketStartBeforeSync id tcpKey udpKey tcpHost udpState ss)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now =
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now =
       ok (some s, dev')) :
     BuilderColdStart driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-      address linkSources ports dev dev' now id concreteTcpCfg concreteTcpArenas tcpKey none
+      address linkSources ports ipv4Ids dev dev' now id concreteTcpCfg concreteTcpArenas tcpKey none
       tcpHost tcpHost (Slice.new _) concreteUdpCfg (coldBorrowedUdpHost udpKey)
       coldBorrowedUdpArenas udpState concreteUdpEntries concreteCapacities s ss ∧
     ss.tcp.host.device_mtu = 0#u32 ∧

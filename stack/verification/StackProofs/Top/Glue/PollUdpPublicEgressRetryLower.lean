@@ -52,7 +52,7 @@ theorem TransportRetryCrossed.lower_return {isIp : Bool} {s s' : Stack R MB} {rq
     refine ⟨[], es, ⟨?_, ?_, ?_⟩, quietLink.1, quietLink.2, timed, ordered, ?_, ready⟩
     · rw [List.append_nil, List.append_nil, stack]; exact lower.link
     · rw [List.append_nil]; exact reached
-    · rw [(show s'.ip.host.now = s.ip.host.now by obtain ⟨_, _, w⟩ := ip_want_wake_fields want; rw [w]), stack]; exact lower.clock
+    · rw [(show s'.ip.host.now = s.ip.host.now by obtain ⟨_, w⟩ := ip_want_wake_fields want; rw [w]), stack]; exact lower.clock
     · rw [stack]
   | ipRefused header stack =>
     obtain ⟨rfl, _⟩ := Library.ok_pair_inj (ipHeader.symm.trans header)
@@ -124,7 +124,7 @@ theorem TransportRetryCrossed.keeps_native_cache {isIp : Bool} {s s' : Stack R M
   | ipRefused _ stack | bareDisabled _ _ _ stack | linkRefused _ _ _ _ stack =>
     exact same_ (by rw [stack]) (by rw [stack]) (by rw [stack])
   | ipWait _ want stack =>
-    obtain ⟨_, _, wakes⟩ := ip_want_wake_fields want
+    obtain ⟨_, wakes⟩ := ip_want_wake_fields want
     have clock : s'.last_now = s.last_now := by rw [stack]
     have link : s'.link = s.link := by rw [stack]
     refine ⟨clock, by rw [wakes], by rw [wakes]; rfl, by rw [wakes]; rfl, fun cache => ?_, by rw [link],

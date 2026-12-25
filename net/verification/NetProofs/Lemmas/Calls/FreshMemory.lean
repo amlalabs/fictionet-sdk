@@ -1,7 +1,7 @@
 import FictionetNet
 import StackProofs.Lemmas.OwnedTcpNew
 import StackProofs.Lemmas.OwnedUdpNew
-import StackProofs.Top.SocketLayout
+import TcpLayer.Top.Limits
 
 /-! # New memory on the heap for a socket set
 
@@ -61,7 +61,7 @@ structure FreshMemory (cfg : sockets.layout.SocketConfig) (memory : HeapMemory) 
 
 /-- There is such memory for every configuration. -/
 theorem fresh_memory (cfg : sockets.layout.SocketConfig) : ∃ memory, FreshMemory cfg memory := by
-  obtain ⟨runs, _, count⟩ := StackTop.SocketLayout.flight_runs_for_spec cfg.tcp.send_bytes
+  obtain ⟨runs, _, count⟩ := TcpTop.flight_runs_for_val cfg.tcp.send_bytes
   obtain ⟨row, made, _⟩ := closed_row_on cfg.tcp runs
   exact ⟨⟨_, _, _, _, _, _⟩, ⟨row, ⟨runs, count, made⟩, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩
 

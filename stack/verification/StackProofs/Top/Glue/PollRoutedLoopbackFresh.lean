@@ -25,7 +25,6 @@ structure RoutedFreshStack (s : Stack R0 MB0) : Prop where
   linkClock : Machines.callNow s.last_now ≤ s.link.now
   ipNow : s.ip.host.now = 0#u64
   turn : s.turn = .First
-  identRetry : s.ip.host.ident4_wake = 0#u64
   reassembly : s.ip.reasm.earliest = core.num.U64.MAX
   resolution : s.ip.host.want_wake = core.num.U64.MAX
   noPmtu4 : s.ip.host.has_pmtu4 = false
@@ -42,7 +41,7 @@ structure RoutedFreshStack (s : Stack R0 MB0) : Prop where
   host6Empty : s.ip.host.v6_len = 0#usize
   addressLimit : s.ip.host.address_limits.1 = 4#usize
   routeLimit : s.ip.host.route_limits.1 = 8#usize
-  config : s.ip.host.config = initStackIpConfig 1500#usize true
+  config : s.ip.host.config = initStackIpConfig 1500#usize true s.ip.host.config.ipv4_id_key
   linkMtu6 : s.ip.host.link_mtu6 = 0#u32
   icmpEmpty : s.ip.host.icmp.len = 0#usize
   routes4Empty : s.ip.host.routes4_len = 0#usize
@@ -57,11 +56,11 @@ structure RoutedFreshStack (s : Stack R0 MB0) : Prop where
 
 /-- The freshly built bare-IP loopback interface at MTU 1500 has those readbacks. -/
 theorem routed_loopback_fresh (s : iface.InterfaceOf R0 MB0)
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (time : time.Instant)
-    (make : iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ time =
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (time : time.Instant)
+    (make : iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ time =
       ok (some s, ⟨[], none⟩))
     (mtu : s.cx.device_ip_mtu = 1500#u32) : RoutedFreshStack s.stack := by
-  have made := iface_new_initial_facts bareIpLoopbackDevice none sources ports _ _ time s make
+  have made := iface_new_initial_facts bareIpLoopbackDevice none sources ports ipv4Ids _ _ time s make
   obtain ⟨caps, medium, mac, n, arenas, link, limits, ip0, ipCfg, capRead, linkOf, _,
     linkNew, linkEq, _, _, mtuVal, limitsRead, _, ipNew, cfgRun, ipEq, cfgEq, _⟩ := made.readback
   have capEq : caps = ⟨.Ip, 1500#usize, true⟩ := (Result.ok_injective capRead).symm
@@ -87,7 +86,7 @@ theorem routed_loopback_fresh (s : iface.InterfaceOf R0 MB0)
       s.stack.ip.host.icmp.len = 0#usize ∧ s.stack.ip.host.routes4_len = 0#usize ∧
       s.stack.ip.host.routes6_len = 0#usize ∧ s.stack.ip.host.six.len = 0#usize ∧
       s.stack.ip.host.six.gateway = 0#u128 ∧ s.stack.ip.host.six.router = 0#u128 ∧
-      s.stack.ip.host.ident4_wake = 0#u64 ∧ s.stack.ip.host.want_wake = core.num.U64.MAX ∧
+      s.stack.ip.host.want_wake = core.num.U64.MAX ∧
       s.stack.ip.host.has_pmtu4 = false ∧ s.stack.ip.host.redirect4_set = false ∧
       s.stack.ip.host.has_pmtu6 = false ∧ s.stack.ip.reasm.earliest = core.num.U64.MAX := by
     obtain ⟨_, _, limitsCall⟩ := Library.bind_ok_inv limitsRead
@@ -117,7 +116,7 @@ theorem routed_loopback_fresh (s : iface.InterfaceOf R0 MB0)
         rw [← Result.ok_injective reasmNew]
       simpa [IpEffect.clearedHost, IpEffect.hostNewState, owed.lenEq, NO_CONFIGURED6,
         initStackIpConfig, layout.addresses4Eq, limit4, layout.routes4Eq, limitRoutes] using reasmWake
-  obtain ⟨ipNow, has4, has6, cap4, routeCap, mtu6, quietIcmp, r4, r6, sixLen, sixGw, sixRouter, identRetry, resolution, noPmtu4, noRedirect,
+  obtain ⟨ipNow, has4, has6, cap4, routeCap, mtu6, quietIcmp, r4, r6, sixLen, sixGw, sixRouter, resolution, noPmtu4, noRedirect,
     noPmtu6, reassembly⟩ := fields
   have cleared : s.stack.ip.host.last4 = (0#u32, none) ∧
       s.stack.ip.host.last4_until = core.num.U64.MAX ∧
@@ -140,7 +139,6 @@ theorem routed_loopback_fresh (s : iface.InterfaceOf R0 MB0)
       · exact le_of_not_gt ‹_›
     ipNow := ipNow
     turn := made.turnFirst
-    identRetry := identRetry
     reassembly := reassembly
     resolution := resolution
     noPmtu4 := noPmtu4
@@ -157,7 +155,7 @@ theorem routed_loopback_fresh (s : iface.InterfaceOf R0 MB0)
     host6Empty := has6
     addressLimit := cap4
     routeLimit := routeCap
-    config := cfgEq
+    config := initStackIpConfig_own cfgEq
     linkMtu6 := mtu6
     icmpEmpty := quietIcmp
     routes4Empty := r4

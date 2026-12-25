@@ -3,6 +3,7 @@ import LinkLayer.Top.NextHop
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
 import StackProofs.Top.Glue.PollEgressNetworkQuiet
+import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 import IpLayer.Lemmas.Wire
 
 /-! Native operation decomposition, field-framing, and active zero-source
@@ -75,38 +76,20 @@ theorem link_wrap_resolved_ip_medium_eq_self {l l' : StackDriven.LinkState} {now
   have hEq := (Library.ok_pair_inj hw).1.symm; cases l; simp only at hMed; subst hMed; exact hEq
 
 private theorem header4_preserves_next_hop {h : StackIpHost R MB}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {src dst : U32}
+    {send : fictionet_interface_datagrams.IpSend U32 Unit} {dst : U32}
     {hop : Option addresses.Address} {hdr : layer.Header (fictionet_interface_packets.Frame U32)}
-    (hh : fictionet_layer_ip.Host.header4 (ipMem R MB) h send src dst hop = ok (.Now hdr)) :
+    (hh : fictionet_layer_ip.Host.header4 (ipMem R MB) h send dst hop = ok (.Now hdr)) :
     hop = some hdr.requested.next_hop := by
-  unfold fictionet_layer_ip.Host.header4 at hh
-  obtain ⟨_, -, hh⟩ := Library.bind_ok_inv hh
-  obtain ⟨header, hto, hh⟩ := Library.bind_ok_inv hh
-  obtain ⟨b, hb, hh⟩ := Library.bind_ok_inv hh
-  cases header with
-  | Later | Never _ =>
-    cases Library.ok_inj hb; simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hh; cases hh
-  | Now h0 =>
-    have hhop : hop = some h0.requested.next_hop := by
-      unfold fictionet_layer_ip.header_to at hto
-      cases hop with
-      | none => simp only [ok.injEq] at hto; cases hto
-      | some nh =>
-        rcases if_ok_cases hto with hto | hto
-        · simp only [ok.injEq] at hto; cases hto
-        · obtain ⟨_, -, hto⟩ := Library.bind_ok_inv hto
-          obtain ⟨_, -, hto⟩ := Library.bind_ok_inv hto
-          cases Library.ok_inj hto; rfl
-    cases Library.ok_inj hb; simp only [↓reduceIte] at hh
-    obtain ⟨df, -, hh⟩ := Library.bind_ok_inv hh; obtain ⟨b1, hb1, hh⟩ := Library.bind_ok_inv hh
-    cases df with
-    | Set =>
-      cases Library.ok_inj hb1; simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hh
-      cases hh; exact hhop
-    | Clear =>
-      cases Library.ok_inj hb1; simp only [↓reduceIte] at hh
-      obtain ⟨_, -, hh⟩ := Library.bind_ok_inv hh
-      rcases if_ok_cases hh with hh | hh <;> (simp only [ok.injEq] at hh; cases hh; try exact hhop)
+  obtain ⟨_, _, hto⟩ := IpEffect.header4_run (ipMem R MB) hh
+  unfold fictionet_layer_ip.header_to at hto
+  cases hop with
+  | none => simp only [ok.injEq] at hto; cases hto
+  | some nh =>
+    rcases if_ok_cases hto with hto | hto
+    · simp only [ok.injEq] at hto; cases hto
+    · obtain ⟨_, -, hto⟩ := Library.bind_ok_inv hto
+      obtain ⟨_, -, hto⟩ := Library.bind_ok_inv hto
+      cases Library.ok_inj hto; rfl
 
 /-- Any successful IPv4 `Host.header_for` returns an IPv4 source and an IPv4 next hop. -/
 theorem header_for_v4_next_hop_v4 {h : StackIpHost R MB}
