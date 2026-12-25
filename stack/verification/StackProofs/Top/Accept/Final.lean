@@ -44,7 +44,8 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       settings := .start start run made reached
       sizes := .start run
       starts := .of_start start made reached
-      tcp := .start }⟩
+      tcp := .start
+      tcpDue := .start start reached }⟩
 
 /-- **The whole stack, for the steps the code made.** NOT PROVED: it rests on the open lemmas of the
 FinalOpen files. -/
