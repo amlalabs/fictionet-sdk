@@ -67,10 +67,7 @@ private theorem PublicJoinedSince.at_rest {m : PublicModel p} {T : U64}
     (link : ∃ es, LinkNormalFrom m.base.link.Rel₁ m.linkLog (unlimitedStack state.ifaceState.stack).link
       (m.linkLog ++ es) m.linkEvents ∧ Stamped m.linkRules m.linkLog T (m.linkLog ++ es))
     (ip : PublicIpKept m state.ifaceState.stack.ip m.ipLog m.ipEvents) (ready : clock state.ifaceState.stack.ip [])
-    (pair : PairInv ipUpRouted
-      (LayerTimed (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
-        p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpRules T m.tcpLog m.tcpEvents)
-      (PublicUdpOn m) (publicView state control).upper []) :
+    (pair : PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m) (publicView state control).upper []) :
     PublicJoinedSince m T clock heard (publicView state control) [] := by
   obtain ⟨es, link⟩ := link
   exact ⟨[], [], ⟨[], ⟨[], [], ⟨es, by rw [List.append_nil]; exact link⟩,
@@ -80,11 +77,8 @@ private theorem PublicJoinedSince.at_rest {m : PublicModel p} {T : U64}
 /-- Both transports where a step starts. -/
 private theorem PublicPollAt.transports {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
     (synced : PublicSynced p state m) (control : Control) {T : U64} :
-    PairInv ipUpRouted
-      (LayerTimed (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
-        p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpRules T m.tcpLog m.tcpEvents)
-      (PublicUdpOn m) (publicView state control).upper [] := by
-  refine ⟨[], [], LayerTimed.start ?_, ⟨_, _, _, _, at_.udpSince⟩, .nil⟩
+    PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m) (publicView state control).upper [] := by
+  refine ⟨[], [], ⟨LayerTimed.start ?_, .nil⟩, ⟨_, _, _, _, at_.udpSince⟩, .nil⟩
   have live := at_.tcp
   unfold PublicTcpReached at live
   have equal : tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host := by
@@ -145,7 +139,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
     obtain ⟨holder, H, reached, frames, quiet, up⟩ := publicJoined_deliver spec m.base.linkMtu cap
       (public_udp_lawful_since p) at_.crossed.lower.linked (s := start) (control := initControl) rfl whole joined
     have kept : PublicSynced p after m := by
-      obtain ⟨_, _, _, ⟨⟨_, _, ⟨_, ⟨_, _, top, _⟩, _⟩, _⟩, _⟩, _⟩ := reached
+      obtain ⟨_, _, _, ⟨⟨_, _, ⟨⟨_, ⟨_, _, top, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := reached
       exact top.clock_inv.device_mtu_eq
     exact (PublicJoinedSince.ran (after := after) (shown := [.received frame])
       (device := fun events => events = [.received frame]) at_ reached (at_.deliver_frame_facts run limit kept)
@@ -177,7 +171,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
         change PairInv _ _ _ (⟨set.tcp.host, _, set.udp.udp, _, stack.turn, _⟩ : TransportPair _ _ _ _ _ _ _ _ _ _) _
         rw [turn]; exact pair
     have kept : PublicSynced p after m := by
-      obtain ⟨_, _, _, ⟨⟨_, _, ⟨_, ⟨_, _, top, _⟩, _⟩, _⟩, _⟩, _⟩ := rested
+      obtain ⟨_, _, _, ⟨⟨_, _, ⟨⟨_, ⟨_, _, top, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := rested
       exact top.clock_inv.device_mtu_eq
     have limit : stack.link.receive_limit = before.ifaceState.stack.link.receive_limit := by
       rcases over.link with ⟨_, same_⟩ | ⟨_, same_⟩

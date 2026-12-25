@@ -27,7 +27,7 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
     {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop} {control : Control} {H} {T : U64} {heard : Prop}
     (joined : PublicJoinedSince m T clock heard (publicView after control) H) :
     PublicStepFrame before after m ∧ after.ifaceState.stack.last_now = before.ifaceState.stack.last_now := by
-  obtain ⟨_, _, ⟨_, ⟨_, _, ⟨_, link, _⟩, ⟨⟨_, ip, _⟩, _⟩, _⟩, _⟩, ⟨⟨_, _, ⟨_, tcp, _⟩, _⟩, _⟩, _⟩ := joined
+  obtain ⟨_, _, ⟨_, ⟨_, _, ⟨_, link, _⟩, ⟨⟨_, ip, _⟩, _⟩, _⟩, _⟩, ⟨⟨_, _, ⟨⟨_, tcp, _⟩, _⟩, _⟩, _⟩, _⟩ := joined
   obtain ⟨_, limit, generation⟩ := PublicTurnStep.unlimited step
   have medium : after.ifaceState.stack.link.medium = before.ifaceState.stack.link.medium := by
     have link₁ := link.1

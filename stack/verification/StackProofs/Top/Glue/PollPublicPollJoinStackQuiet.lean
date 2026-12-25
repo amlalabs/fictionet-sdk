@@ -106,6 +106,9 @@ theorem PublicPollRan.lower_wrote {before : p.State} {next : p.Iface} {dev : p.D
       (by simpa [lowerSeen, PublicObservation.ipSteps, List.filterMap_map] using ipQuiet)
       (by simpa [lowerSeen, PublicObservation.linkSteps, List.filterMap_map] using linkNormal)
       ⟨[], by simpa [lowerSeen, PublicObservation.udps, List.filterMap_map] using PublicUdpCrossing.nil⟩
+      (by simp [lowerSeen, PublicObservation.tcps, List.filterMap_map])
+      (by simp [lowerSeen, PublicObservation.udps, PublicUdpLog.sends, List.filterMap_map])
+      (by simp [lowerSeen, PublicObservation.udps, PublicUdpLog.model, List.filterMap_map])
       ((PublicUnheard.of_none (by simp [lowerSeen, PublicObservation.tcps, List.filterMap_map])
         (by simp [lowerSeen, PublicObservation.udps, List.filterMap_map])).marked (.refl _)),
     ⟨at_.sameClock lower now, linkStamped, ipStamped, .refl _ _⟩,

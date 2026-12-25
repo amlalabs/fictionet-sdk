@@ -21,7 +21,8 @@ theorem PublicUdpAt.silent {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pub
     {tagged : List (Usize × Udp.Host.PendingSend)}
     {events : List RetainedUdpEvent}
     (at_ : PublicUdpAt m u h next log accepted ends owing q tagged) (f : PublicSourceEntry → PublicSourceEntry)
-    (keeps : ∀ e, (f e).occ = e.occ ∧ (f e).pos = e.pos) (crossing : PublicUdpCrossing m.udp.log.sends (log ++ added) h)
+    (keeps : ∀ e, (f e).occ = e.occ ∧ (f e).pos = e.pos) (keepsBoot : KeepsBootstraps f)
+    (crossing : PublicUdpCrossing m.udp.log.sends (log ++ added) h)
     (quiet : added.model = [] ∧ added.sends = [] ∧ added.lookups = [])
     (slot : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at)
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
@@ -36,6 +37,7 @@ theorem PublicUdpAt.silent {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pub
       obtain ⟨ordinary, ran⟩ := at_.run
       exact ⟨ordinary ++ events, by change next.ordinary ++ events = _; rw [ran, List.append_assoc]⟩
     logged := by change next.log ++ added = _; rw [at_.logged, List.append_assoc]
+    quiet := by rw [PublicUdpLog.sends_append, at_.quiet, sends]; rfl
     crossing
     ledger := at_.ledger.map _ (PublicUdpOrdinalEntry.mapSource_stays fun e => (keeps e).1)
     owing := ⟨owes.slot, fun id here => by
@@ -51,6 +53,8 @@ theorem PublicUdpAt.silent {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pub
       rw [PublicUdpLog.model_append, model, List.append_nil]; exact state
     aligned := (at_.aligned.source_frame (after := after) f keeps rfl rfl (by
       change PublicUdpLog.sends (next.log ++ added) = _
-      rw [PublicUdpLog.sends_append, sends, List.append_nil])).1 }
+      rw [PublicUdpLog.sends_append, sends, List.append_nil])).1
+    bootstraps := at_.bootstraps.trans (.mapSource accepted keepsBoot)
+    noUdpCall := by rw [PublicUdpLog.model_append, model, List.append_nil]; exact at_.noUdpCall }
 
 end StackGlue.Poll

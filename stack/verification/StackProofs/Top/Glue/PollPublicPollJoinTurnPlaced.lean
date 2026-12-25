@@ -239,10 +239,10 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
       ∃ ends, next.ended = m.ended ++ ends ∧ keep next.accepted ends := by
   obtain ⟨_, pairCrossed, tcp, udp, ⟨netCrossed, ⟨link, ip, ⟨linkLog, linkRel, linkStamped⟩,
     ⟨⟨ipLog, ⟨ipRel, sentNone⟩, ipStamped⟩, _⟩, inner, _, cameLink, downLink, upIp, aboveIp, held, _⟩, rfl⟩,
-    ⟨tcpLog, tcpRel, tcpStamped⟩, udpSince, merged, outer, cameNet, framesNet, units, tcpUnits, udpUnits,
+    ⟨⟨tcpLog, tcpRel, tcpStamped⟩, noCall⟩, udpSince, merged, outer, cameNet, framesNet, units, tcpUnits, udpUnits,
     arrivedNone, upNone⟩ := passed
-  obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨⟨ordinary, nextRun⟩, nextLog, crossing, ledger, owes, read_,
-    logged, st, aligned⟩, holds⟩ := udpSince
+  obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨⟨ordinary, nextRun⟩, nextLog, quiet, crossing, ledger, owes, read_,
+    logged, st, aligned, bootstraps, noUdpCall⟩, holds⟩ := udpSince
   have settled : losts netCrossed = [] := by
     rcases held with none_ | ⟨⟨t, n, b, t', run⟩, -⟩
     · exact none_
@@ -265,11 +265,13 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
       ipEvents := m.ipEvents ++ ip, tcpLog := m.tcpLog ++ tcpLog, tcpEvents := m.tcpEvents ++ tcp, udp := next
       accepted, ended := m.ended ++ ends, owed := ⟨after.ifaceState.stack.ip⟩ },
     publicStepSeen shown linkLog link ipLog ip tcpLog tcp ordinary log ends,
-    publicStepSeen_follows dev nextRun nextLog, ?_, ?_, ?_, ?_, ?_, frame.limit,
+    publicStepSeen_follows dev nextRun nextLog bootstraps, ?_, ?_, ?_, ?_, ?_, frame.limit,
     PublicPollQuiet.of_normal frame.changed frame.addressing
       (by rw [publicStepSeen_ipSteps dev]; exact ipRel.2.extract)
       (by rw [publicStepSeen_linkSteps dev]; exact linkRel.2.extract)
       (by rw [publicStepSeen_udps dev]; exact ⟨_, crossing⟩)
+      (by rw [publicStepSeen_tcps dev]; exact noCall.noUser) (by rw [publicStepSeen_udps dev]; exact quiet)
+      (by rw [publicStepSeen_udps dev]; exact noUdpCall)
       ((unheard_of_calls dev merged crossing (by simp [arrivedNone]) upNone).marked marks),
     ⟨sameClock, time ▸ linkStamped, time ▸ ipStamped, time ▸ tcpStamped⟩, ?_, frame.synced, ?_, ?_, sentNone, ends, rfl, holds⟩
   · rw [publicStepSeen_device]
@@ -327,7 +329,7 @@ private theorem step_start {state : p.State} {m : PublicModel p} (at_ : PublicPo
     PublicTcpSince m T state.sockets.tcp.host [] ∧ PublicUdpOn m state.sockets.udp.udp [] := by
   refine ⟨⟨[], ⟨[], [], LayerTimed.start ⟨ready.2.link, .refl⟩,
     ⟨LayerTimed.start ⟨⟨ready.2.ip, .refl⟩, rfl⟩, clock⟩, Linked.nil, rfl,
-    rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩, rfl⟩, LayerTimed.start ?_, ⟨_, _, _, _, at_.udpSince⟩⟩
+    rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩, rfl⟩, ⟨LayerTimed.start ?_, .nil⟩, ⟨_, _, _, _, at_.udpSince⟩⟩
   have live := at_.tcp
   unfold PublicTcpReached at live
   have equal : tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host := by

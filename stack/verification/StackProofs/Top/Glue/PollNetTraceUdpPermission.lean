@@ -51,10 +51,24 @@ abbrev PublicModel.udpRewritten (model : PublicModel p) (run : List RetainedUdpE
       entries := model.udp.entries.map g }
     accepted := model.accepted.map (PublicUdpOrdinalEntry.mapSource g) }
 
+theorem KeepsBootstraps.permittedOn (port : U16) : KeepsBootstraps (·.permittedOn port) := fun e t' is_ => by
+  cases e with
+  | bootstrap t =>
+    cases is_
+    refine ⟨t, rfl, (t.permittedOn_occ port).1, ?_⟩
+    unfold BootstrapUdpTracked.permittedOn
+    split
+    · split
+      · exact .inr rfl
+      · exact .inl rfl
+    · exact .inl rfl
+  | wildcard _ | named _ => cases is_
+
 /-- `PublicReached.udpRan` for a call that rewrites entries of the history by `g`. -/
 theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached p before model)
     {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem} (host : UdpHostItems items)
     (g : PublicSourceEntry → PublicSourceEntry) (keeps : ∀ e, (g e).occ = e.occ ∧ (g e).pos = e.pos)
+    (keepsBoot : KeepsBootstraps g)
     (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
     (rooms : UdpRoomsMade p.udp next)
     (slot : next.udp.send_error = before.sockets.udp.udp.send_error ∧
@@ -105,7 +119,8 @@ theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached 
       ⟨q', tagged, st', ordinals'⟩, ledger.imp fun owing held => ⟨held.1.map _ (PublicUdpOrdinalEntry.mapSource_stays
         fun e => (keeps e).1), ⟨held.2.slot.trans (by rw [slot.1]), fun id here => ?_⟩⟩, rooms⟩, ?_, reached.synced⟩⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
-    constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
+    constructor <;> try exact .mapSource _ keepsBoot
+    all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       history, items']
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [udpRanSeen] at here
@@ -167,7 +182,7 @@ theorem UdpPermitCall.facade {TM UM TE UE B G C O U P Rows Addr : Type} {udp : s
       (after.udp.udp.send_error = before.udp.udp.send_error ∧
         after.udp.udp.send_error_at = before.udp.udp.send_error_at) := by
   have laws := storage.rows
-  have rooms : UdpRoomsMade udp after.udp := rooms.steady_same (udpPermit_steady storage call) call.entries
+  have rooms : UdpRoomsMade udp after.udp := rooms.steady_same (udpPermit_aged storage call).steady call.entries
   have rewritten : ∀ {f}, UdpRowsRechecked udp.fictionet_layer_udpmemoryMemoryInst f before.udp.udp.rows
         after.udp.udp.rows → after.udp = { before.udp with udp := after.udp.udp } →
       UdpSocketOccupiedTable udp after.udp capacity := by

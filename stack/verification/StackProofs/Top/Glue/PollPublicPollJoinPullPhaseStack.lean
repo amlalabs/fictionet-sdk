@@ -43,7 +43,7 @@ theorem public_reports_ran {before : p.State} {pulled : p.Sockets}
     obtain ⟨touched, reported⟩ := pull_reports_keeps_marks reports
     have host : table.host = read.host := by cases more <;> (cases Library.ok_inj marked; rfl)
     rw [← host] at steps
-    refine at_.tcpRan synced (steps.hostRan (opens := fun _ => False)) ?_
+    refine at_.tcpRan synced (steps.hostRan (opens := fun _ => False)) (pullCalls_no_user _) ?_
     rintro (mark | tells)
     · refine SocketMarksKept.marked ?_ mark
       cases more <;> (cases Library.ok_inj marked; exact ⟨id, by simp [touched], by simp [reported]⟩)

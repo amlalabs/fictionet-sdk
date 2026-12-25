@@ -51,12 +51,14 @@ theorem PublicUdpAt.refuses {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
     (left : UdpLedgerLeft accepted accepted' id entry)
     (row : i = entry.accepted.slot) (destination : to_ = entry.accepted.to_.remote.address)
     (ordinary : after.ordinary = next.ordinary ++ events) (logged : after.log = next.log ++ added)
+    (quiet : added.sends = [])
     (crossing : PublicUdpCrossing m.udp.log.sends (log ++ added) (h ++ [.up (.record (.Unsent i why to_))]))
     (slot : u'.send_error = none)
     (lookups : PublicSourceLookupsLogged after.entries after.lookups after.log.lookups)
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
       m.base.udpRows u' after.ordinary after.log.model q' tagged' after.entries after.lookups after.refusal)
-    (aligned : PublicUdpOrdinalAlignment accepted' after tagged') :
+    (aligned : PublicUdpOrdinalAlignment accepted' after tagged')
+    (noUdpCall : ∀ item ∈ added.model, ¬ UdpUserEvent item) :
     PublicUdpOn m u' (h ++ [.up (.record (.Unsent i why to_))]) := by
   subst row destination
   obtain rfl : owing = none := Option.not_isSome_iff_eq_none.mp (by rw [at_.owing.slot, free]; simp)
@@ -70,13 +72,18 @@ theorem PublicUdpAt.refuses {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
   exact ⟨after, log ++ added, accepted', ends ++ [(id, .refused why)], none, q', tagged', {
     run := ⟨before ++ events, by rw [ordinary, ran, List.append_assoc]⟩
     logged := by rw [logged, at_.logged, List.append_assoc]
+    quiet := by rw [PublicUdpLog.sends_append, at_.quiet, quiet]; rfl
     crossing
     ledger := moved
     owing := ⟨by rw [slot]; rfl, fun _ no => nomatch no⟩
     read := (at_.read.append (more := [(id, .refused why)]) (added := [.up (.record (.Unsent entry.accepted.slot why entry.accepted.to_.remote.address))])
       (.cons ⟨entry, left.at_, .refused why⟩ .nil)).kept (more := added.sends) (by
         rw [aligned.sends, logged, PublicUdpLog.sends_append, at_.aligned.sends])
-    lookups, state, aligned }⟩
+    lookups, state, aligned
+    bootstraps := at_.bootstraps.trans left.bootstraps
+    noUdpCall := by
+      rw [PublicUdpLog.model_append]
+      exact List.forall_mem_append.mpr ⟨at_.noUdpCall, noUdpCall⟩ }⟩
 
 /-- UDP refused the wildcard or named source `e`, first on its row. `event` is what the
 log says of it. -/
@@ -111,8 +118,10 @@ theorem PublicUdpAt.refuses_source {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : 
     at_.aligned.source_leaves (after := mid) at_.state.body.ordered queued head rfl rfl sends
   have sends_ : e.occ.Sends entry.accepted :=
     at_.ledger.holds entry (List.mem_iff_getElem?.mpr ⟨id, left.at_⟩) _ place
-  refine at_.refuses (after := after) (events := []) (added := added) free (left.map g fun e => (keeps e).1)
-    sends_.slot sends_.remote rfl rfl ?_ slot ?_ (q' := q) ?_ (aligned.of_source_map (after := after) g rfl rfl rfl)
+  refine at_.refuses (after := after) (events := []) (added := added) free
+    (left.map g (fun e => (keeps e).1) ((KeepsBootstraps.rechecked _ _ _).onRow _))
+      sends_.slot sends_.remote rfl rfl (publicSourceRechecks_sends ..) ?_ slot ?_ (q' := q) ?_
+    (aligned.of_source_map (after := after) g rfl rfl rfl) ?_
   · have crossed := (at_.crossing.passedUp report rfl).rechecks c 1 (publicSourceBehind next.entries e.slot)
     rw [List.append_assoc] at crossed
     exact crossed
@@ -126,6 +135,8 @@ theorem PublicUdpAt.refuses_source {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : 
     rw [same_]
     change PublicSourceState _ _ _ _ _ (next.ordinary ++ []) _ _ _ _ _ _
     rw [List.append_nil]; exact state
+  · change ∀ item ∈ PublicUdpLog.model ([.source event] ++ publicSourceRechecks c 1 _), _
+    rw [PublicUdpLog.model_append, model]; exact fun _ h => nomatch h
 
 local notation "udpOf" => StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst
 
@@ -157,7 +168,7 @@ theorem PublicUdpOn.pull {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUd
       next.lookups none → PublicUdpOn m u' (h ++ pulled a) := by
     rintro rfl state
     rw [show h ++ pulled (.Nothing : layer.Pulled Ab) = h from List.append_nil h]
-    exact ⟨_, _, _, _, _, _, _, at_.silent (added := []) (events := []) (·.settled) settles
+    exact ⟨_, _, _, _, _, _, _, at_.silent (added := []) (events := []) (·.settled) settles .settled
       (by rw [List.append_nil]; exact at_.crossing) ⟨rfl, rfl, rfl⟩ slot
       (by rw [clear, List.append_nil]; exact state)⟩
   cases r with
@@ -191,9 +202,12 @@ theorem PublicUdpOn.pull {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUd
       obtain ⟨id, entry, accepted', _, place, left, aligned⟩ :=
         at_.aligned.packet_leaves (after := mid) front split first_ rfl rfl sends
       obtain ⟨row, request, _⟩ := at_.ledger.holds entry (List.mem_iff_getElem?.mpr ⟨id, left.at_⟩) _ place
-      refine at_.refuses (after := after) (added := added) free (left.map g fun e => (keeps e).1) row
-        (toAddress_inj (destination.trans (by rw [request]; rfl))) rfl rfl ?_ emptied ?_ (q' := q') ?_
-        (aligned.of_source_map (after := after) g rfl rfl rfl)
+      refine at_.refuses (after := after) (added := added) free
+        (left.map g (fun e => (keeps e).1) ((KeepsBootstraps.rechecked _ _ _).onRow _)) row
+        (toAddress_inj (destination.trans (by rw [request]; rfl))) rfl rfl
+        (by simp only [added, PublicUdpLog.sends_append, publicLayerLog_sends, publicSourceRechecks_sends, List.append_nil])
+        ?_ emptied ?_ (q' := q') ?_
+        (aligned.of_source_map (after := after) g rfl rfl rfl) ?_
       · have crossed := (at_.crossing.layer items (by simp [items, pulled])).rechecks c 1 (publicSourceBehind next.entries i)
         rw [List.append_assoc] at crossed
         exact crossed
@@ -207,6 +221,8 @@ theorem PublicUdpOn.pull {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUd
         rw [same_]
         change PublicSourceState _ _ _ _ _ _ _ _ _ _ _ next.refusal
         rw [clear]; exact state
+      · simp [added, items, pulled, PublicUdpLog.model_append, noItems, (publicLayerLog_model _).1,
+          PublicUdpHistoryItem.layerEvent, UdpUserEvent]
   | true =>
     obtain ⟨e, queued, rfl, head⟩ := publicSourceAt_iff.mp front
     cases e with
@@ -228,6 +244,7 @@ theorem PublicUdpOn.pull {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUd
         refine ⟨_, _, _, _, _, _, _, at_.silent (q' := q) (events := []) (added := publicSourceRechecks c 0 (publicSourceOn next.entries t.occ.slot))
           (fun e => PublicSourceEntry.onRow t.occ.slot (·.rechecked c.s4 c.s6 c.addrs) e.settled)
           (fun e => ⟨(keeps _).1.trans e.settled_occ, (keeps _).2.trans e.settled_pos⟩)
+          (KeepsBootstraps.settled.comp ((KeepsBootstraps.rechecked _ _ _).onRow _))
           (at_.crossing.rechecks ..) ⟨model, publicSourceRechecks_sends .., looks⟩ slot ?_⟩
         rw [clear, List.append_nil, ← Function.comp_def, ← List.map_map]; exact state
       · exact at_.refuses_source free emptied queued head (event := .named (.refuse t.occ why)) rfl

@@ -135,7 +135,7 @@ theorem PublicReached.udpRanExact {next : p.UdpTable} (reached : PublicReached p
       ledger.imp fun _ held => ⟨held.1, held.2.kept slot⟩, rooms⟩, ?_, reached.synced⟩⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
-      history, items']
+      history, items', UdpBootstrapsKept.refl]
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [udpRanSeen] at here
   · intro _ here; rw [read] at here; cases here

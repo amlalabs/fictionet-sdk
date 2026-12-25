@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicPollJoinNoCall
 import StackProofs.Top.Glue.PollPublicPollJoinState
 import StackProofs.Top.Glue.PollCursorFreshBundle
 import StackProofs.Top.Glue.PollNetTraceUdpEnds
@@ -42,6 +43,8 @@ structure PublicUdpAt (m : PublicModel p) (u : fictionet_layer_udp.Udp p.UM p.U 
     (tagged : List (Usize × Udp.Host.PendingSend)) : Prop where
   run : ∃ ordinary, next.ordinary = m.udp.ordinary ++ ordinary
   logged : next.log = m.udp.log ++ log
+  /-- The program sent nothing. -/
+  quiet : log.sends = []
   crossing : PublicUdpCrossing m.udp.log.sends log h
   ledger : UdpLedger accepted (m.ended ++ ends) owing
   owing : UdpOrdinaryOwing u accepted next.refusal owing
@@ -50,10 +53,26 @@ structure PublicUdpAt (m : PublicModel p) (u : fictionet_layer_udp.Udp p.UM p.U 
   state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
     m.base.udpRows u next.ordinary next.log.model q tagged next.entries next.lookups next.refusal
   aligned : PublicUdpOrdinalAlignment accepted next tagged
+  bootstraps : UdpBootstrapsKept m.accepted accepted
+  noUdpCall : ∀ item ∈ log.model, ¬ UdpUserEvent item
 
 def PublicUdpOn (m : PublicModel p) (u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr)
     (h : List PublicUdpHistoryItem) : Prop :=
   ∃ next log accepted ends owing q tagged, PublicUdpAt m u h next log accepted ends owing q tagged
+
+/-- Without calls of TCP's API there are none of the program. -/
+theorem NoCallAbove.noUser {h : List TcpLayerTopJoin.LayerEvSettle} (none_ : NoCallAbove h) :
+    ∀ e ∈ h, ¬ TcpUserEvent e := fun e here user => by
+  have quiet := none_ e here
+  unfold TcpUserEvent at user
+  split at user <;> first | exact quiet | exact user
+
+/-- The TCP host went on from the log and history of `m`, and `h` passed since. No socket called it. -/
+abbrev PublicTcpSince (m : PublicModel p) (T : U64) (t : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O)
+    (h : List TcpLayerTopJoin.LayerEvSettle) : Prop :=
+  LayerTimed (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
+    p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpRules T m.tcpLog m.tcpEvents t h ∧
+    NoCallAbove h
 
 /-- The public UDP calls are no part of a poll. -/
 def publicUdpPollApi (p : PublicProfile) :
@@ -114,9 +133,6 @@ def PublicJoinedSince (m : PublicModel p) (T : U64) (clock : StackDriven.IpState
       (ChainInv linkTakes (ipStill p.R p.MB)
         (LayerTimed (LinkNormalFrom m.base.link.Rel₁ m.linkLog) m.linkRules T m.linkLog m.linkEvents)
         (fun ip h => LayerTimed (PublicIpKept m) m.ipRules T m.ipLog m.ipEvents ip h ∧ clock ip h)))
-    (fun pair h => PairInv ipUpRouted
-      (LayerTimed (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
-        p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpRules T m.tcpLog m.tcpEvents)
-      (PublicUdpOn m) pair h ∧ FromBelow (TcpHears heard) h) s H
+    (fun pair h => PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m) pair h ∧ FromBelow (TcpHears heard) h) s H
 
 end StackGlue.Poll

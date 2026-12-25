@@ -119,6 +119,8 @@ private theorem quiet_plain {before after : p.State} {one two : List (PublicDevi
     obtain ⟨changed, timed, m, configured, reached, rest⟩ := quiet.commitOfRoutes ch here
     let state : p.State := ⟨timed.ifaceState, timed.dev.1, timed.sockets⟩
     exact ⟨changed, state, m.plain, configured, PublicReached.plain (entries := timed.dev.2) reached, rest⟩
+  noUserCall := by rw [PublicObservation.plain_tcps]; exact quiet.noUserCall
+  noSend := by rw [PublicObservation.plain_udps]; exact quiet.noSend
   udpCrossed := by rw [PublicObservation.plain_udps]; exact quiet.udpCrossed
   heard h := quiet.heard (h.imp_right fun loud silent => loud ⟨by rw [PublicObservation.plain_tcps]; exact silent.taken,
     by rw [PublicObservation.plain_tcps]; exact silent.reports, by rw [PublicObservation.plain_udps]; exact silent.udp⟩)

@@ -164,9 +164,9 @@ theorem configured_clock_step {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
   split at rel <;> rename_i size
   · rw [ite_eq_left size]
     obtain ⟨rel, limit⟩ := rel
-    obtain ⟨ticks, just, next⟩ := rel.tick_to (targetClock := LinkEffect.advancedNow link.now now)
+    obtain ⟨ticks, timed, next⟩ := rel.tick_to (targetClock := LinkEffect.advancedNow link.now now)
       (by rw [LinkEffect.advancedNow_val]; exact Nat.le_max_right _ _)
-    exact ⟨ticks, time ▸ just, next, limit⟩
+    exact ⟨ticks, time ▸ timed, next, limit⟩
   · rw [ite_eq_right size]
     obtain ⟨rel, limit⟩ := rel
     have below : link.now.val < U64.max := by
@@ -217,8 +217,8 @@ theorem OverLimitDelivery.linkWent {U : Type} {above : Upper U} {s s' : Stack p.
     change configuredLinkLogRelForMedium m.base.linkCfg m.base.mtu .Ethernet True
       (LinkEffect.advancedLink link s.last_now) (m.linkLog ++ ticks.map .normal) m.linkEvents at next
     rw [← shape, ← whole] at next
-    rw [← m.base.linkRfc] at just
-    exact ⟨_, next, linkEvNormal_map_normal ticks, m.base.settings_stamped rel next (onlyTime_settings just)⟩
+    rw [← m.base.linkRfc] at timed
+    exact ⟨_, next, linkEvNormal_map_normal ticks, m.base.settings_stamped rel next (onlyTime_settings timed)⟩
 
 #print axioms deliver_frame_limit
 #print axioms OverLimitDelivery.linkWent
