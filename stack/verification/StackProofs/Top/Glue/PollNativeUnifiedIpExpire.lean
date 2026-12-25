@@ -30,7 +30,8 @@ theorem ipNativeUnifiedAt_expire
     (hClk : s.host.now.val ≤ callTime now) :
     ∃ s' es st', Ip.expire (ipMem R MB) s now = ok s' ∧
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) h st' ∧
-      (∀ e ∈ es, IpEvQuiet e) ∧ (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) es := by
+      (∀ e ∈ es, IpEvQuiet e) ∧
+      (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) es := by
   let stSh : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
   obtain ⟨hHeld, hRouter, hConfig⟩ := atSt.shadow_config
   have hSpec := ipNativeRoutedRuns_specInv atSt.runsInit
@@ -106,7 +107,8 @@ theorem ipNativeUnifiedRel_expired
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (clock : s.host.now.val ≤ callTime now)
     (ran : Ip.expire (ipMem R MB) s now = ok s') :
     ∃ es, IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h ∧ s'.host.now.val ≤ callTime now ∧
-      (∀ e ∈ es, IpEvQuiet e) ∧ (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) es := by
+      (∀ e ∈ es, IpEvQuiet e) ∧
+      (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) es := by
   obtain ⟨c, e4, e6, r4, r6, st, reached⟩ := rel
   obtain ⟨_, es, st', again, after, quiet, timed⟩ := ipNativeUnifiedAt_expire now reached clock
   cases Library.ok_inj (again.symm.trans ran)

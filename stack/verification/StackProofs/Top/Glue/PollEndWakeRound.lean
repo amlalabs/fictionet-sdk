@@ -72,7 +72,8 @@ theorem PublicLoopState.lower_drain {s : p.Iface} {stack stack' : Stack p.R p.MB
 
 /-- The reassemblies past their deadline end. -/
 theorem PublicLoopState.expire {s : p.State} {ip : StackEffect.StackIp p.R p.MB} (here : PublicLoopState p isIp s)
-    (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) s.ifaceState.stack.ip s.ifaceState.stack.last_now = ok ip) :
+    (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) s.ifaceState.stack.ip
+      s.ifaceState.stack.last_now = ok ip) :
     PublicLoopState p isIp (s.withStack { s.ifaceState.stack with ip }) := by
   obtain ⟨m, at_, synced, medium⟩ := here
   obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, _⟩ := laws.expire ended m at_
@@ -199,7 +200,8 @@ structure LoopKept (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : tim
       ok (went, after.ifaceState, after.dev, after.sockets, marked) → (went = .Full → afterFull) →
     Between after ∧ (went = .Sent → Turn after)
   expire : ∀ {s : p.State} {ip : StackEffect.StackIp p.R p.MB}, Between s →
-    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) s.ifaceState.stack.ip s.ifaceState.stack.last_now = ok ip →
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) s.ifaceState.stack.ip
+      s.ifaceState.stack.last_now = ok ip →
     Between (s.withStack { s.ifaceState.stack with ip })
 
 variable {Between Turn : p.State → Prop} {afterFull : Prop}

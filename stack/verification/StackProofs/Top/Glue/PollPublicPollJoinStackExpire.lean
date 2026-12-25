@@ -37,7 +37,8 @@ theorem public_expire_law (p : PublicProfile) : PublicExpireLaw p := by
         publicInitialSix m.base.ipStart first m.ipLog m.ipEvents) (there : IpNativeUnifiedRel m.base.ipCfg [] [] []
         publicInitialSix m.base.ipStart last (m.ipLog ++ ie) m.ipEvents) : ipOwedOutputs ie = [] ∧
         Stamped m.ipRules m.ipLog before.ifaceState.stack.last_now (m.ipLog ++ ie) :=
-      ⟨ipOwed_quiet (more := []) here (by rw [List.append_nil]; exact there) rfl, (here.calledInTime there timed).stamped⟩
+      ⟨ipOwed_quiet (more := []) here (by rw [List.append_nil]; exact there) rfl,
+        (here.calledInTime there timed).stamped⟩
     rcases at_.lower.lower with staged | aligned <;> rcases lower with staged' | aligned'
     · exact read staged.ip staged'.ip
     · exact read staged.ip aligned'.ip
