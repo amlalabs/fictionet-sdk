@@ -32,18 +32,18 @@ theorem CauseStand.start (limit : Usize) (started : Int) : CauseStand { limit :=
 
 variable {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
   {seen : List (PublicObservation p)} {o : Offsets} {s : Settings} {n : Nat} {g told : Program} {r : Records}
-  {step : Step} {items : List UdpItem} {tcpNow : Nat}
+  {now : Step} {items : List UdpItem} {tcpNow : Nat}
 
 /-- **Every public call keeps it.** -/
 theorem CauseStand.step (stand : CauseStand g r) (stands : StandsWith o s n before m g r)
     (saw : call.Saw m next seen) (valid : call.Valid p m next seen) (reached : PublicReached p after next)
-    (shown : StepOf call step)
+    (shown : StepOf call now)
     (frames : framesPassed (recordsSeen seen items).linkEvents =
-      (step.read.filter (·.length ≤ g.limit.val)).map .came ++ step.wrote.map .went)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (program : ProgramOf o s after (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
+      (now.read.filter (·.length ≤ g.limit.val)).map .came ++ now.wrote.map .went)
+    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told now)
+    (program : ProgramOf o s after (told.after o s now (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items))) :
-    CauseStand (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
+    CauseStand (told.after o s now (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) where
   ledger := stand.ledger.step frames tells (by rw [shown.said]; exact stands.program.accept_known call)
     (stands.program.names_apart stand.ledger.gone) program.names_apart
