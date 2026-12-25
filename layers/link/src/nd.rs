@@ -725,6 +725,9 @@ pub struct Neighbour6 {
     /// than any solicitation to the same address from an entry evicted or
     /// deleted before.
     pub ns_spaced_from: When,
+    /// When the neighbour was last confirmed reachable (RFC 4861 section
+    /// 7.3.1), kept while its entry is probed.
+    pub confirmed: When,
 }
 
 /// An empty Neighbor Cache place.
@@ -742,6 +745,7 @@ pub const NO_NEIGHBOUR6: Neighbour6 = Neighbour6 {
     failed: false,
     want_ns: Solicit::Nothing,
     ns_spaced_from: When::Never,
+    confirmed: When::Never,
 };
 
 /// One Default Router List entry: the router and when its lifetime ends.
@@ -928,8 +932,8 @@ pub enum Claim {
     /// Redirect's target): an empty place, a failed resolution's or a STALE
     /// one.
     Peer,
-    /// A packet of this host's to a neighbour: the same places (an
-    /// INCOMPLETE one is another send's resolution under way).
+    /// A packet of this host's to a neighbour: any place but a listed
+    /// router's and one whose resolution is under way.
     Send,
     /// A packet of this host's to a router on the Default Router List:
     /// any place but another listed router's.
@@ -964,17 +968,29 @@ pub const fn place_rank(n: Neighbour6) -> u8 {
     }
 }
 
-/// The highest rank `claim` may take. A send takes no INCOMPLETE place:
-/// that is another send's resolution under way, and giving it up for a new
-/// one lets two sends to two hops take one place from each other at every
-/// call, neither resolving (a livelock). With no place it may take, the
-/// send waits on the link's timer, as an IPv4 send does with no ARP row
-/// free (Linux keeps an INCOMPLETE entry with a packet queued on it out of
-/// garbage collection, `neigh_forced_gc`).
-const fn claim_most(claim: Claim) -> u8 {
+/// Whether `claim` may take a place of rank `rank` ([`place_rank`]).
+///
+/// A send takes no INCOMPLETE place: RFC 4861 section 7.2.2 has a lookup end
+/// when its solicitations are used up, and two sends to two new neighbours
+/// would take one place from each other at every call, neither ever found.
+/// With no place it may take, the send waits until a lookup ends.
+const fn may_take(claim: Claim, rank: u8) -> bool {
     match claim {
-        Claim::Peer | Claim::Send => 1,
-        Claim::Router => 4,
+        Claim::Peer => rank <= 1,
+        Claim::Send => rank != 2,
+        Claim::Router => true,
+    }
+}
+
+/// What the age of a taken place is counted from: when its neighbour was last
+/// confirmed reachable, else when its state began.
+const fn place_age(n: Neighbour6) -> u64 {
+    match n.entry.reach {
+        Reach::Reachable | Reach::Delay | Reach::Probe => match n.confirmed {
+            When::At(at) => at,
+            When::Never => 0,
+        },
+        Reach::Stale | Reach::Incomplete => n.since,
     }
 }
 
@@ -1336,21 +1352,21 @@ impl<M: Memory> Nd<M> {
         if empty < count {
             return empty;
         }
-        let most = claim_most(claim);
         let cache = self.cache.as_ref();
         let mut best = count;
         let mut best_rank = PLACE_RANKS;
-        let mut best_since = u64::MAX;
+        let mut best_age = u64::MAX;
         let mut at = 0;
         while at < count {
             let n = cache[at];
             let rank = place_rank(n);
             let listed = self.is_router(n.address);
-            let better = (rank < best_rank) | ((rank == best_rank) & (n.since < best_since));
-            if !listed & (rank <= most) & better {
+            let age = place_age(n);
+            let better = (rank < best_rank) | ((rank == best_rank) & (age < best_age));
+            if !listed & may_take(claim, rank) & better {
                 best = at;
                 best_rank = rank;
-                best_since = n.since;
+                best_age = age;
             }
             at += 1;
         }

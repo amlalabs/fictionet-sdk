@@ -27,12 +27,12 @@ inductive nd.Claim where
 | Send : nd.Claim
 | Router : nd.Claim
 
-/-- [fictionet_layer_link::nd::claim_most]:
+/-- [fictionet_layer_link::nd::may_take]:
     Source: 'layers/link/src/nd.rs' -/
-def nd.claim_most (claim : nd.Claim) : Result Std.U8 := do
+def nd.may_take (claim : nd.Claim) (rank : Std.U8) : Result Bool := do
   match claim with
-  | nd.Claim.Peer => ok 1#u8
-  | nd.Claim.Send => ok 1#u8
-  | nd.Claim.Router => ok 4#u8
+  | nd.Claim.Peer => ok (rank <= 1#u8)
+  | nd.Claim.Send => ok (rank != 2#u8)
+  | nd.Claim.Router => ok true
 
 end fictionet_layer_link

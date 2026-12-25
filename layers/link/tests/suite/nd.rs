@@ -880,8 +880,10 @@ fn a_router_in_a_full_cache_evicts_the_oldest_incomplete_neighbour() {
     assert!(solicited(drain(&mut l, 3010)).contains(&ROUTER));
 }
 
+/// Every place is REACHABLE. A send to a new neighbour takes one of them (RFC
+/// 4861 section 7.2.2), and only one.
 #[test]
-fn a_send_preserves_reachable_neighbours_when_the_cache_is_full() {
+fn a_send_takes_one_reachable_place_when_the_cache_is_full() {
     let mut l = assigned();
     for offset in 0..l.nd.cache_len() {
         let address = YOU + offset as u128;
@@ -901,9 +903,10 @@ fn a_send_preserves_reachable_neighbours_when_the_cache_is_full() {
 
     let next = YOU + l.nd.cache_len() as u128;
     l.want(3001, &hop(next));
-    assert_eq!(l.nd.entry(next), None);
-    assert!(not_rs(drain(&mut l, 3001)).is_empty());
-    for offset in 0..l.nd.cache_len() {
+    assert_eq!(l.nd.entry(next).map(|e| e.reach), Some(Reach::Incomplete));
+    assert_eq!(l.nd.entry(YOU), None);
+    assert!(solicited(drain(&mut l, 4000)).contains(&next));
+    for offset in 1..l.nd.cache_len() {
         assert_eq!(
             l.nd.entry(YOU + offset as u128).map(|e| e.reach),
             Some(Reach::Reachable)
@@ -913,8 +916,8 @@ fn a_send_preserves_reachable_neighbours_when_the_cache_is_full() {
 
 /// Seven REACHABLE neighbours and one place left: two sends to two new
 /// hops, wanted in turn, must not take that place from each other at every
-/// call (neither would ever resolve). The second send waits; the first
-/// one's resolution keeps its place and fails no one.
+/// call (neither would ever resolve). The second send takes a REACHABLE
+/// place; the first one's resolution keeps its own and fails no one.
 #[test]
 fn a_send_does_not_take_another_sends_incomplete_place() {
     let mut l = assigned();
@@ -943,7 +946,11 @@ fn a_send_does_not_take_another_sends_incomplete_place() {
     assert_eq!(l.nd.entry(first).map(|e| e.reach), Some(Reach::Incomplete));
     for _ in 0..3 {
         l.want(3001, &hop(second));
-        assert_eq!(l.nd.entry(second), None, "the second send waits");
+        assert_eq!(
+            l.nd.entry(second).map(|e| e.reach),
+            Some(Reach::Incomplete),
+            "the second send has a place of its own"
+        );
         assert_eq!(
             l.nd.entry(first).map(|e| e.reach),
             Some(Reach::Incomplete),

@@ -529,10 +529,12 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       let p0 : nd.Neighbour6 :=
         if moved || re_solicit then
           { address := n.address, entry := en, since := s.now, deadline := dl_new,
-            sent := if moved then 0#u8 else n.sent, failed := false, resolution := token, want_ns := want_ns1, ns_spaced_from := n.ns_spaced_from }
+            sent := if moved then 0#u8 else n.sent, failed := false, resolution := token, want_ns := want_ns1, ns_spaced_from := n.ns_spaced_from
+            confirmed := LinkEffect.apply6Confirmed s.now en.reach false n (moved || re_solicit) }
         else
           { address := n.address, entry := en, since := n.since, deadline := n.deadline,
-            sent := n.sent, failed := false, resolution := token, want_ns := want_ns1, ns_spaced_from := n.ns_spaced_from }
+            sent := n.sent, failed := false, resolution := token, want_ns := want_ns1, ns_spaced_from := n.ns_spaced_from
+            confirmed := LinkEffect.apply6Confirmed s.now en.reach false n (moved || re_solicit) }
       -- Evaluate `finish_apply6 Mem s s.now place p0`
       obtain ⟨asrc', hasrc'⟩ := assigned_source_pure s.nd hown_le
       obtain ⟨dl_ns, hdl_ns, hdl_nsv, _⟩ := active_at_val (core.num.U64.saturating_add s.now s.nd.retrans_ms)
@@ -708,9 +710,10 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
           have placed :
               { address := n.address, entry := en, since := p0.since, deadline := p0.deadline,
                 sent := p0.sent, failed := false, resolution := token, want_ns := want_ns1,
-                ns_spaced_from := n.ns_spaced_from } = p0 := by
+                ns_spaced_from := n.ns_spaced_from
+                confirmed := LinkEffect.apply6Confirmed s.now en.reach false n (moved || re_solicit) } = p0 := by
             dsimp only [p0]; split_ifs <;> rfl
-          simpa only [LinkEffect.apply6NsFrom, Bool.false_eq_true, ↓reduceIte, placed] using hfin_ok
+          simpa only [LinkEffect.apply6NsFrom, Bool.false_eq_true, ↓reduceIte, restamp, placed] using hfin_ok
       have hs1_nd : s1.nd = { s.nd with cache := c_arr } := by rw [hs1_eq, hs5_eq]
       have hs1_c : s1.nd.cache = c_arr := by rw [hs1_nd]
       have hs1_now : s1.now = s.now := by rw [hs1_eq, hs5_eq]
