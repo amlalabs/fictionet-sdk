@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNativeTransportClockCache
 import StackProofs.Top.Glue.PollEgressPhase
+import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollUdpTurn
 
@@ -14,7 +15,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
 
 set_option autoImplicit false
-set_option warningAsError false -- WORK #1448
 
 namespace StackGlue.Poll
 
@@ -418,7 +418,20 @@ theorem resume_run_header_sites_and_fresh
       finish.ifaceState.stack.last_now = start.ifaceState.stack.last_now ∧
       LowerStackReady finish.ifaceState.stack ∧
       finish.ifaceState.stack.last_now.val < U64.max := by
-  sorry -- WORK #1448
+  induction run with
+  | stop pulled phase =>
+    obtain ⟨pulledReady, sameNow, _⟩ := pull_phase_keeps_ready tcp udp pulled ready
+    obtain ⟨reads, at_, now_, rest⟩ :=
+      until_blocked_run_header_sites_and_fresh phase pulledReady (sameNow ▸ clockBound)
+    exact ⟨reads, fun r hr => (at_ r hr).trans sameNow, now_.trans sameNow, rest⟩
+  | again pulled phase _ ih =>
+    obtain ⟨pulledReady, sameNow, _⟩ := pull_phase_keeps_ready tcp udp pulled ready
+    obtain ⟨first, at_, now_, midReady, midBound⟩ :=
+      until_blocked_run_header_sites_and_fresh phase pulledReady (sameNow ▸ clockBound)
+    obtain ⟨second, later, now', rest⟩ := ih midReady midBound
+    have same := now_.trans sameNow
+    refine ⟨first ++ second, fun r hr => ?_, now'.trans same, rest⟩
+    exact (List.mem_append.mp hr).elim (fun h => (at_ r h).trans sameNow) fun h => (later r h).trans same
 
 /-- Every `EgressLoopRun` records every reached native header read site at
 `start.ifaceState.stack.last_now` and preserves `LowerStackReady`, `last_now`,
