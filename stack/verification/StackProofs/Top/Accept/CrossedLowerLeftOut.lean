@@ -128,13 +128,30 @@ theorem notLearned_of_ethernet_readback {state : p.State} {m : PublicModel p} {s
     obtain ⟨_, ranBefore, why⟩ := stage.1.prior_arp_refusal early earlyEnough pairs requests sent ran
     exact notLearned_of_prior_arp_refusal reached holds starts records ranBefore why
 
+/-- On Ethernet the log so far is a stage of Link not past the stack's clock, and at its clock Link's table is on the
+record. -/
+theorem _root_.StackGlue.Poll.PublicReached.arp_stage {state : p.State} {m : PublicModel p}
+    (reached : PublicReached p state m) (ethernet : m.base.medium = .Ethernet) :
+    ∃ target, target.val ≤ state.ifaceState.stack.last_now.val ∧
+      m.base.linkClock.Stage (unlimitedStack state.ifaceState.stack).link target m.linkLog m.linkEvents ∧
+      LinkArpRecord m.base.linkCfg { (unlimitedStack state.ifaceState.stack).link with now := target } m.linkLog := by
+  obtain ⟨target, early, stage⟩ : ∃ target, target.val ≤ state.ifaceState.stack.last_now.val ∧
+      m.base.linkClock.Stage (unlimitedStack state.ifaceState.stack).link target m.linkLog m.linkEvents := by
+    rcases reached.lower.lower with staged | aligned
+    · have early := staged.targetTime
+      rw [(callTime_eq_val_of_le_max_instant reached.lower.maxTime).2.1] at early
+      exact ⟨_, early, staged.link⟩
+    · exact ⟨_, reached.lower.ready.linkClock, m.base.linkClock.of_rel aligned.link⟩
+  have relation := m.base.link_log_at stage
+  rw [ethernet] at relation
+  exact ⟨target, early, stage, reached.lower.arp ethernet target (configuredLinkRel_latest relation)⟩
+
 /-- A teaching uses the already reached ARP record if the native table did
 not change. If it did change, the teaching itself is in the newly recorded log. -/
 theorem learned_or_refused_of_arp_record {state : p.State} {m : PublicModel p} {s : Settings} {r : Records}
     {address : U32} {mac : Std.Array U8 6#usize} {out : Stack p.R p.MB} {set : p.Sockets}
     (reached : PublicReached p state m) (holds : HoldsSettings s m)
     (starts : StartsWithTicks n clock m) (records : RecordsOf n m r)
-    (arp : PublicArpRecorded p state.ifaceState m)
     (ran : Stack.learn_neighbour4 (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
       state.ifaceState.stack state.sockets address mac = ok (out, set))
     {events : List LinkConfigEv}
@@ -147,16 +164,7 @@ theorem learned_or_refused_of_arp_record {state : p.State} {m : PublicModel p} {
   | Ethernet =>
     rw [medium] at shown
     obtain ⟨own, _, ⟨same, _⟩ | ⟨_, forgot, rfl, _⟩⟩ := shown
-    · obtain ⟨target, early, stage⟩ : ∃ target, target.val ≤ state.ifaceState.stack.last_now.val ∧
-          m.base.linkClock.Stage (unlimitedStack state.ifaceState.stack).link target m.linkLog m.linkEvents := by
-        rcases reached.lower.lower with staged | aligned
-        · have early := staged.targetTime
-          rw [(callTime_eq_val_of_le_max_instant reached.lower.maxTime).2.1] at early
-          exact ⟨_, early, staged.link⟩
-        · exact ⟨_, reached.lower.ready.linkClock, m.base.linkClock.of_rel aligned.link⟩
-      have relation := m.base.link_log_at stage
-      rw [medium] at relation
-      have record := arp medium target (configuredLinkRel_latest relation)
+    · obtain ⟨target, early, stage, record⟩ := reached.arp_stage medium
       obtain ⟨result, readback⟩ := stack_learn_neighbour4_call (stack_learn_neighbour4_unlimited ran)
       have sameWide : (unlimitedStack out).link = (unlimitedStack state.ifaceState.stack).link := by
         exact congrArg unboundedReceive same
