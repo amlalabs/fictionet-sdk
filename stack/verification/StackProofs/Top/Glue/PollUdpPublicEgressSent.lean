@@ -83,7 +83,7 @@ theorem udp_step_sent_public_of_run
   have final := (udp_step_keeps_ready isIp driver tcp udp step lowerReady).1
   obtain ⟨header, packet, linkEvents, linkCrossed, event, age, write, native, below⟩ :=
     media.public_lower sent.length.1 lower cache lowerReady final station
-  obtain ⟨sourceFields, addressFields⟩ := udp_step_keeps_cache step
+  obtain ⟨sourceFields, addressFields, _⟩ := udp_step_keeps_cache step
   obtain ⟨interface, sockets⟩ : ifaceOut = { start.ifaceState with stack := ifaceOut.stack } ∧
       setOut = { start.sockets with udp := { start.sockets.udp with udp := setOut.udp.udp } } := by
     cases media with

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollConfigureGivenLog
 import StackProofs.Top.Glue.PollReachedTables
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
+import StackProofs.Top.Glue.PollNativeUnifiedIpConfigure
 import StackProofs.Top.Glue.PollPublicPollJoinIpOwed
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesCall
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
@@ -26,7 +27,7 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
   obtain ⟨rfl, held⟩ := reached.lower.held.routes_due ready run
   obtain ⟨link, ip, -, adds, after⟩ := reached.configured run rfl rfl rfl held
   obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
-  obtain ⟨linkRead, ipRead, _, _, _, _, _, udpRead, _⟩ := configurationSeen_reads (p := p) link ip
+  obtain ⟨linkRead, ipRead, _, _, _, tcpRead, _, udpRead, _⟩ := configurationSeen_reads (p := p) link ip
   have quiet : PublicPollQuiet before (before.withIface next) (configurationSeen link ip) m.udp.log.sends := {
     changed := fun _ => pending
     addressing := congrArg (·.cx.addressing) run.returned
@@ -37,14 +38,18 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
       rw [ipRead, adds.1] at he
       obtain rfl := IpEvolvedEv.commit.inj (IpNativeRoutedEv.evolved.inj (List.mem_singleton.mp he))
       exact ⟨pending, before, m, next, reached, ran, rfl, rfl⟩
-    udpCrossed := ⟨[], by rw [udpRead]; exact .nil⟩ }
+    noUserCall := by rw [tcpRead]; exact fun _ h => nomatch h
+    noSend := by rw [udpRead]; rfl
+    udpCrossed := ⟨[], by rw [udpRead]; exact .nil⟩
+    noUdpCall := by rw [udpRead]; exact fun _ h => nomatch h
+    heard := (PublicUnheard.of_none tcpRead udpRead).marked (.refl _) }
   have clock := (routes_due_clock (timed := before.ifaceState) (cfg := next)
     (by simp only [pending, ↓reduceIte]; exact ran)).1
   have stamps := reached.lower.settings_stamped after.lower rfl rfl rfl adds.settingAt adds.ipUntimed
   refine ⟨_, configurationSeen link ip, m.configured_follows _ _ link ip (owed := ⟨next.stack.ip⟩), ⟨device, rfl⟩, frames,
     (fun _ here => by simp [configurationSeen] at here), (fun _ here => by rw [read] at here; cases here),
     (fun _ here => by rw [over] at here; cases here),
-    (stack_configure_unbounded run.native).2, quiet, ⟨clock, stamps.1, stamps.2, .refl _ _⟩, after, ?_⟩
+    (stack_configure_unbounded run.native).2, quiet.kept tcpRead udpRead rfl rfl, ⟨clock, stamps.1, stamps.2, .refl _ _⟩, after, ?_⟩
   have none_ := ipOwed_quiet (es := ip) (more := []) reached.lower.lower.ip (by rw [List.append_nil]; exact after.lower.lower.ip) rfl
   refine ⟨?_, rfl⟩
   change ipOwedOutputs (m.ipLog ++ ip) = _

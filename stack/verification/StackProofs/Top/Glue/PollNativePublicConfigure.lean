@@ -46,6 +46,15 @@ theorem native_interface_configure_of_run
     subst accepted after
     exact ⟨configured, rfl⟩
 
+/-- An accepted deferred configure leaves what the explicit one of the same addressing does. -/
+theorem NativeInterfaceConfigureRun.accepted_configure {before after : iface.InterfaceOf R MB}
+    {requested : iface.Addressing} {deferred : Bool}
+    (run : NativeInterfaceConfigureRun before after requested deferred true) :
+    iface.InterfaceOf.configure before requested = ok (true, after) := by
+  unfold iface.InterfaceOf.configure
+  rw [run.native, Std.bind_ok]
+  exact congrArg (fun next => ok (true, next)) run.returned.symm
+
 theorem native_interface_routes_due_of_run
     {before after : iface.InterfaceOf R MB}
     (run : iface.InterfaceOf.routes_due before = ok after) :

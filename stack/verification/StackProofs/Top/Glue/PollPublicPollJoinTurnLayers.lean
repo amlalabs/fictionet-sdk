@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} (m : PublicModel p) (T : U64)
+variable {p : PublicProfile} (m : PublicModel p) (T : U64) {heard : Prop}
 
 /-- IP's clock and route cache are at `T`, whatever passed. -/
 abbrev PublicAtClock (p : PublicProfile) (T : U64) (ip : StackDriven.IpState p.R p.MB) (_ : List PollIpEv) : Prop :=
@@ -30,7 +30,8 @@ abbrev PublicIpTurn : StackDriven.IpState p.R p.MB → List PollIpEv → Prop :=
 local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
 local notation "NetInv" => ChainInv linkTakes (ipStill p.R p.MB) (PublicLinkSince m T) (PublicIpTurn m T)
-local notation "TransportInv" => PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m)
+local notation "TransportInv" => fun pair h =>
+  PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m) pair h ∧ FromBelow (TcpHears heard) h
 
 variable {m T}
 
@@ -141,22 +142,23 @@ variable (udpLaws : PublicUdpLawfulSince p)
 include spec udpLaws in
 theorem turnOuter_lookups : JoinResolution (networkStill p.R p.MB) (transportsTakes PTcp PUdp) NetInv TransportInv
     (fun now => now = T) := by
+  refine JoinResolution.upperFromBelow ?_
   apply JoinResolution.pairUpperResolving
   · intro _ _ related; exact turnNet_take_failed related
   · intro _ _ rq related; exact turnNet_resolving spec rq related
-  · rintro _ _ _ _ _ now token _ took time ⟨l, rel, stamped⟩
+  · rintro _ _ _ _ _ now token _ took time ⟨⟨l, rel, stamped⟩, none_⟩
     obtain rfl : now = T := time
     obtain ⟨next, es, run, kept, timed, onTime⟩ := tcp_lookup_failed_grows now token
       (link_ip_failed_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) took).2 rel
-    exact ⟨next, run, .grow stamped kept timed onTime⟩
+    exact ⟨next, run, .grow stamped kept timed onTime, none_.append (by simp [NoCallAbove])⟩
   · intro _ _ _ _ _ now token _ _ _ related
     exact (udpLaws m).2.2.1 now token related
-  · rintro _ _ _ _ _ _ _ _ now hd token _ receipt time ⟨_, before, _⟩ prepared ⟨l, ready, stamped⟩ _
+  · rintro _ _ _ _ _ _ _ _ now hd token _ receipt time ⟨⟨_, before, _⟩, _⟩ prepared ⟨⟨l, ready, stamped⟩, none_⟩ _
     obtain rfl : now = T := time
     obtain ⟨marked, next, es, marks, defers, kept, timed, onTime⟩ := tcp_lookup_waiting_grows token
       (link_ip_resolution_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) hd.requested receipt).1
       before prepared ready
-    exact ⟨marked, next, marks, defers, .grow stamped kept timed onTime⟩
+    exact ⟨marked, next, marks, defers, .grow stamped kept timed onTime, none_.append (by simp [NoCallAbove])⟩
   · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepared ready _
     exact (udpLaws m).2.2.2.1 token before prepared
       (link_ip_resolution_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) hd.requested receipt).2 ready

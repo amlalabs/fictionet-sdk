@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollUdpPublicPollDeviceHistory
-import StackProofs.Top.Glue.PollNetTraceStepQuietPollCore
+import StackProofs.Top.Glue.PollPublicPollJoinReportsKept
 import StackProofs.Top.Glue.PollPublicOnClock
 
 /-! # One step inside a public poll
@@ -21,10 +21,6 @@ namespace StackGlue.Poll
 /-- What holds between two native calls of a poll is what holds between two public calls. -/
 abbrev PublicPollAt (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop := PublicReached p state m
 
-/-- TCP has the device MTU. The first sync gives it, and nothing takes it away. -/
-def PublicSynced (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop :=
-  state.sockets.tcp.host.device_mtu = m.base.mtu
-
 /-- What a transport turn needs besides: the IPv6 route cache is of this clock, and
 Link is at its clock. A lower drain that goes on gives it. -/
 def PublicTurnReady (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop :=
@@ -36,17 +32,18 @@ open PublicObservation in
 /-- A native step from `before` to `after` at the model `m`. `device` says which device
 calls it made, and `extra` what else holds where it returned. Only a transport on bare IP
 writes past the native Link. `T` is the stack's clock the step ran at, the one it began with unless said: the
-clock is `T` where it returned, and what it added to TCP's log is on that clock. -/
+clock is `T` where it returned, and what it added to TCP's log is on that clock. `told` is what says of the step
+that a transport heard something: the marks of the sockets unless said. -/
 def PublicPollRan (p : PublicProfile) (before after : p.State) (m : PublicModel p)
     (device : List (PublicDeviceEvent p.D) → Prop) (extra : PublicModel p → Prop := fun _ => True)
-    (T : U64 := before.ifaceState.stack.last_now) : Prop :=
+    (T : U64 := before.ifaceState.stack.last_now) (told : Prop := SocketsMarked after.sockets) : Prop :=
   ∃ next seen, m.Follows seen next ∧ device (PublicObservation.device seen) ∧
     linkDeviceFrames (links seen) = deviceLinkFrames seen ∧
     (∀ op, .transmitted (.fromIp op) ∈ seen → m.base.medium = .Ip) ∧
     (∀ frame ∈ framesRead seen, frame.length ≤ before.ifaceState.stack.link.receive_limit.val) ∧
     (∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length) ∧
     after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit ∧
-    PublicPollQuiet before after seen m.udp.log.sends ∧
+    PublicPollKept before after seen m told ∧
     PublicOnClock after.ifaceState.stack m next T ∧ PublicPollAt p after next ∧ extra next
 
 /-- No device call. -/
@@ -69,7 +66,7 @@ open PublicObservation in
 /-- `PublicPollRan` with the model after it and what was seen. -/
 structure PublicPollSeen (p : PublicProfile) (before after : p.State) (m : PublicModel p)
     (device_ : List (PublicDeviceEvent p.D) → Prop) (next : PublicModel p) (seen : List (PublicObservation p))
-    (T : U64 := before.ifaceState.stack.last_now) : Prop where
+    (T : U64 := before.ifaceState.stack.last_now) (told : Prop := SocketsMarked after.sockets) : Prop where
   follows : m.Follows seen next
   device : device_ (device seen)
   frames : linkDeviceFrames (links seen) = deviceLinkFrames seen
@@ -77,7 +74,7 @@ structure PublicPollSeen (p : PublicProfile) (before after : p.State) (m : Publi
   read : ∀ frame ∈ framesRead seen, frame.length ≤ before.ifaceState.stack.link.receive_limit.val
   overLimit : ∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length
   limit : after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit
-  quiet : PublicPollQuiet before after seen m.udp.log.sends
+  quiet : PublicPollKept before after seen m told
   timed : PublicOnClock after.ifaceState.stack m next T
   there : PublicPollAt p after next
 
@@ -92,14 +89,15 @@ theorem PublicPollAt.sameClock {p : PublicProfile} {before : p.State} {m next : 
 
 theorem PublicPollSeen.trans {p : PublicProfile} {a b c : p.State} {m mid last : PublicModel p}
     {d₁ d₂ d : List (PublicDeviceEvent p.D) → Prop} {seen₁ seen₂ : List (PublicObservation p)} {T : U64}
-    (first : PublicPollSeen p a b m d₁ mid seen₁ T) (next : PublicPollSeen p b c mid d₂ last seen₂)
-    (device : ∀ x y, d₁ x → d₂ y → d (x ++ y)) : PublicPollSeen p a c m d last (seen₁ ++ seen₂) T := by
+    {told₁ told₂ : Prop}
+    (first : PublicPollSeen p a b m d₁ mid seen₁ T told₁)
+    (next : PublicPollSeen p b c mid d₂ last seen₂ b.ifaceState.stack.last_now told₂)
+    (device : ∀ x y, d₁ x → d₂ y → d (x ++ y)) (carry : told₁ → SocketsMarked b.sockets ∨ told₂) :
+    PublicPollSeen p a c m d last (seen₁ ++ seen₂) T told₂ := by
   obtain ⟨follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, quiet₁, timed₁, _⟩ := first
   obtain ⟨follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, quiet₂, timed₂, at₂⟩ := next
-  have quietAfter : PublicPollQuiet b c seen₂ (m.udp.log.sends ++ (PublicObservation.udps seen₁).sends) := by
-    simpa only [follows₁.udpLog, PublicUdpLog.sends_append] using quiet₂
-  refine ⟨follows₁.trans follows₂, ?_, ?_, ?_, ?_, ?_, limit₂.trans limit₁, quiet₁.trans quietAfter, timed₁.trans timed₂
-    follows₁.base, at₂⟩
+  refine ⟨follows₁.trans follows₂, ?_, ?_, ?_, ?_, ?_, limit₂.trans limit₁,
+    quiet₁.trans follows₁ quiet₂ carry, timed₁.trans timed₂ follows₁.base, at₂⟩
   · simpa only [PublicObservation.device, List.filterMap_append] using device _ _ device₁ device₂
   · simp only [PublicObservation.links_append, linkDeviceFrames_append, PublicObservation.deviceLinkFrames_append,
       frames₁, frames₂]
@@ -119,15 +117,16 @@ theorem PublicPollSeen.trans {p : PublicProfile} {a b c : p.State} {m mid last :
     · exact limit₁ ▸ over₂ _ here
 
 theorem PublicPollRan.then {p : PublicProfile} {a b c : p.State} {m : PublicModel p}
-    {d₁ d₂ d : List (PublicDeviceEvent p.D) → Prop} {e₁ e₂ : PublicModel p → Prop} {T : U64}
-    (first : PublicPollRan p a b m d₁ e₁ T)
-    (next : ∀ m', PublicPollAt p b m' → e₁ m' → PublicPollRan p b c m' d₂ e₂)
-    (device : ∀ x y, d₁ x → d₂ y → d (x ++ y)) : PublicPollRan p a c m d e₂ T := by
+    {d₁ d₂ d : List (PublicDeviceEvent p.D) → Prop} {e₁ e₂ : PublicModel p → Prop} {T : U64} {told₁ told₂ : Prop}
+    (first : PublicPollRan p a b m d₁ e₁ T told₁)
+    (next : ∀ m', PublicPollAt p b m' → e₁ m' → PublicPollRan p b c m' d₂ e₂ b.ifaceState.stack.last_now told₂)
+    (device : ∀ x y, d₁ x → d₂ y → d (x ++ y))
+    (carry : told₁ → SocketsMarked b.sockets ∨ told₂ := by exact .inl) : PublicPollRan p a c m d e₂ T told₂ := by
   obtain ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, quiet₁, timed₁, at₁, extra₁⟩ := first
   obtain ⟨last, seen₂, follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, quiet₂, timed₂, at₂, extra₂⟩ := next
     mid at₁ extra₁
   have both := PublicPollSeen.trans ⟨follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, quiet₁, timed₁, at₁⟩
-    ⟨follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, quiet₂, timed₂, at₂⟩ device
+    ⟨follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, quiet₂, timed₂, at₂⟩ device carry
   exact ⟨last, _, both.follows, both.device, both.frames, both.bypass, both.read, both.overLimit, both.limit,
     both.quiet, both.timed,
     at₂, extra₂⟩
@@ -135,7 +134,7 @@ theorem PublicPollRan.then {p : PublicProfile} {a b c : p.State} {m : PublicMode
 theorem PublicPollRan.still {p : PublicProfile} {state : p.State} {m : PublicModel p} {e : PublicModel p → Prop}
     (at_ : PublicPollAt p state m) (extra : e m) : PublicPollRan p state state m (PublicNoDevice state state) e := by
   exact ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here =>
-    nomatch here), rfl, .refl state, .same rfl rfl rfl rfl, at_, extra⟩
+    nomatch here), rfl, .of_none rfl rfl (.refl _), .same rfl rfl rfl rfl, at_, extra⟩
 
 #print axioms PublicPollRan.then
 #print axioms PublicPollRan.still

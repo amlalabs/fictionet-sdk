@@ -12,26 +12,44 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 
-/-- The step of the model when UDP went on by items that stay above it. IP is not called. -/
+/-- The step of the model when UDP went on by items that stay above it. IP is not called. `heard` says what
+tells of a report among the items, and `errors` that the entries hold the errors among them. -/
 theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before model)
-    (synced : PublicSynced p before model) {items : List PublicUdpHistoryItem} (above : ∀ e ∈ items, EvAboveOnly e)
+    (synced : PublicSynced p (before.withUdp next) model) {items : List PublicUdpHistoryItem} (above : ∀ e ∈ items, EvAboveOnly e)
     {history : PublicSourceHistory} {log : PublicUdpLog} {accepted : List PublicUdpOrdinalEntry}
     {ends : List (Nat × UdpOutcome)} {owing : Option Nat} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)}
     (since : PublicUdpAt model next.udp items history log accepted ends owing q tagged) {ordinary : List RetainedUdpEvent}
     (ran : history.ordinary = model.udp.ordinary ++ ordinary) (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
-    (rooms : UdpRoomsMade p.udp next) :
-    PublicPollRan p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
-      (fun last => PublicSynced p (before.withUdp next) last ∧ PublicBookStill model last ∧ PublicTransportsLogged model last [] [] ordinary) := by
-  obtain ⟨_, logged, crossing, ledger, owes, written, lookups, st, ordinals⟩ := since
+    (rooms : UdpRoomsMade p.udp next)
+    {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ t, .up t ∈ items) → told)
+    (errors : UdpErrorsKept model.base.mtu.val before.sockets.udp next items) :
+    PublicPollRan (told := told) p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
+      (fun last => PublicSynced p (before.withUdp next) last ∧ PublicBookStill model last ∧
+        PublicTransportsLogged model last [] [] ordinary log) := by
+  obtain ⟨_, logged, noSend, crossing, ledger, owes, written, lookups, st, ordinals, bootstraps, noUdpCall⟩ := since
+  have shown : PublicObservation.udps (p := p)
+      (ordinary.map .udpStep ++ log.map .udp ++ ends.map fun e => .udpEnded e.1 e.2) = log := by
+    simp [PublicObservation.udps, List.filterMap_map]
+  have noTcp : PublicObservation.tcps (p := p)
+      (ordinary.map .udpStep ++ log.map .udp ++ ends.map fun e => .udpEnded e.1 e.2) = [] := by
+    simp [PublicObservation.tcps, List.filterMap_map]
+  have quiet : PublicPollQuiet (told := told) before (before.withUdp next)
+      (ordinary.map .udpStep ++ log.map .udp ++ ends.map fun e => .udpEnded e.1 e.2) model.udp.log.sends :=
+    .of_normal rfl rfl (by simp [PublicObservation.ipSteps, List.filterMap_map])
+      (by simp [PublicObservation.linkSteps, List.filterMap_map])
+      ⟨items, by rwa [shown]⟩ (by rw [noTcp]; exact List.forall_mem_nil _) (by rwa [shown]) (by rwa [shown])
+      (fun h => heard (h.imp_right fun loud => by_contra fun silent => loud
+        ⟨by rw [noTcp]; rfl, by rw [noTcp]; exact List.forall_mem_nil _,
+          fun t here => silent ⟨t, crossing.model_mem (by rwa [shown] at here)⟩⟩))
   refine ⟨{ model with udp := history, accepted := accepted, ended := model.ended ++ ends },
     ordinary.map .udpStep ++ log.map .udp ++ ends.map (fun e => .udpEnded e.1 e.2), ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
-    PublicPollQuiet.of_normal rfl rfl (by simp [PublicObservation.ipSteps, List.filterMap_map])
-      (by simp [PublicObservation.linkSteps, List.filterMap_map])
-      ⟨items, by simpa [PublicObservation.udps, List.filterMap_map] using crossing⟩,
-    .same rfl rfl rfl rfl, at_.of_same_link rfl rfl rfl { at_.lower with } at_.tcp ?_ ?_ (.inl synced), synced,
-      ⟨rfl, rfl, rfl⟩, rfl, rfl, (List.append_nil _).symm, (List.append_nil _).symm, ran⟩
-  · constructor <;> simp [ran, logged, PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
+    ⟨quiet, .of_entries rfl noTcp, items, by rwa [shown], errors⟩,
+    .same rfl rfl rfl rfl, at_.of_same_link rfl rfl rfl { at_.lower with } at_.tcp ?_ ?_ (.inl synced),
+      synced, ⟨rfl, rfl, rfl⟩, rfl, rfl,
+      (List.append_nil _).symm, (List.append_nil _).symm, ran, logged⟩
+  · constructor <;> try exact bootstraps
+    all_goals simp [ran, logged, PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
       PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
       PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
   · simp [PublicObservation.device, List.filterMap_map]

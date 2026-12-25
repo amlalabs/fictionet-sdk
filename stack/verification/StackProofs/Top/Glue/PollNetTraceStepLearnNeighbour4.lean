@@ -46,6 +46,7 @@ private theorem follows_link (model : PublicModel p) (target : U64) (events : Li
   constructor <;> first
     | rfl
     | rw [all]
+    | exact UdpBootstrapsKept.refl _
     | (symm; refine (congrArg _ (only_steps _ (fun _ => rfl) events)).trans (List.append_nil _))
 
 /-- `learnNeighbour4` made the step `SettingOf` names: Link events alone, the ones `LearnShown` names. IP and the
@@ -153,7 +154,7 @@ theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel
       crossed := { reached.crossed with
         lower := { reached.crossed.lower with
           lower := model.base.link.m₁.kept (model.base.linkClock.at_target after) } }
-      synced := reached.synced.imp_left fun synced => mtu.trans synced
+      synced := reached.synced.imp_left fun synced => ⟨mtu.trans synced.1, udpNext.sizes reached synced.2⟩
       linkLeft := reached.linkLeft.append_log }
 
 #print axioms PublicCall.learnNeighbour4_steps

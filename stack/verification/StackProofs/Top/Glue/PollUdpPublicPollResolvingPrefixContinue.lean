@@ -89,7 +89,7 @@ theorem coldWildcardResolving_first_sync_to_egress
     obtain ⟨frames, le, lhe, ie, ihe, events, pulls, trace, flag, afterRx, arrived, device, quiet⟩ :=
       coldWildcardResolving_receive_device_frames tcp udp storage entries layerFacts pack laws hands ipMtu
         (fun _ => ⟨isIp, isEth⟩) firstLower queued rx
-    obtain ⟨primary, cached⟩ := receive_frames_keeps_udp_source_fields _ false driver tcp udp rx
+    obtain ⟨primary, cached, _⟩ := receive_frames_keeps_udp_source_fields _ false driver tcp udp rx
     have readyRx := (receive_frames_keeps_ready _ _ driver tcp udp rx readyPre).1
     obtain ⟨final, reports, le', lhe', ie', ihe', phase, validPull, lowerPull, noFrame, noUnit⟩ :=
       coldWildcardResolving_pull_phase storage entries addresses sendFacts hands ipMtu afterRx
@@ -112,7 +112,7 @@ theorem coldWildcardResolving_first_sync_to_egress
     obtain ⟨frames, le₂, lhe₂, ie₂, ihe₂, events, pulls, trace, flag, afterRx, arrived, device, rxUnit⟩ :=
       coldWildcardResolving_receive_device_frames tcp udp storage entries layerFacts pack laws hands ipMtu
         (fun inactive => by cases inactive) acqLower queued rx
-    obtain ⟨primary, cached⟩ := receive_frames_keeps_udp_source_fields false true driver tcp udp rx
+    obtain ⟨primary, cached, _⟩ := receive_frames_keeps_udp_source_fields false true driver tcp udp rx
     obtain ⟨clearValid, ie₃, ihe₃, clearLower, clearUnit⟩ :=
       afterRx.acquiring (acqValid.of_cache_eq primary cached) clear
     obtain ⟨final, last, le₄, lhe₄, ie₄, ihe₄, lastPhase, lastValid, lastLower, noLast, noLastUnit⟩ :=

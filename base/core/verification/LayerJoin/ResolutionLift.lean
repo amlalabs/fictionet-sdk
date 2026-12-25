@@ -77,6 +77,18 @@ theorem JoinResolution.fromBelow {P : Bl → Prop} (res : JoinResolution lo up I
       trivial
   waiting := fun t i e => res.waiting t i.1 e
 
+/-- The upper layer's resolution facts keep what came from below: a lookup that failed is no record. -/
+theorem JoinResolution.upperFromBelow {P : Ab → Prop} (res : JoinResolution lo up I₁ I₂ okT) :
+    JoinResolution lo up I₁ (fun s h => I₂ s h ∧ FromBelow P h) okT where
+  takeFailed := res.takeFailed
+  failed := fun t i e hok ⟨j, fb⟩ => by
+    obtain ⟨u', e', j'⟩ := res.failed t i e hok j
+    exact ⟨u', e', j', (fromBelow_append _ _).mpr ⟨fb, by simp [belowOk]⟩⟩
+  resolving := res.resolving
+  waiting := fun t i e hok d ⟨j, _⟩ ⟨b, _⟩ pr ⟨r, fb⟩ => by
+    obtain ⟨w, u', e₁, e₂, j'⟩ := res.waiting t i e hok d j b pr r
+    exact ⟨w, u', e₁, e₂, j', (fromBelow_append _ _).mpr ⟨fb, by simp [belowOk]⟩⟩
+
 end Calls
 end Machines
 

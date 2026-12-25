@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceTcpFrame
+import StackProofs.Top.Glue.PollTcpHostRanAnswered
+import StackProofs.Top.Glue.PollPublicPollJoinReports
 import StackProofs.Top.Glue.PollNetTraceTcpCalls
 import StackProofs.Top.Glue.PollNetTraceStepQuietPollCore
 import StackProofs.Top.Glue.PollPublicOnClock
@@ -28,8 +30,9 @@ THE CALLS ON THE TCP TABLE (`tcp`): the call made the host calls `PublicCall.Tcp
 (PollNetTraceTcpCalls.lean), a list read off the path its native code took. TCP's history goes on by
 exactly those calls and their answers. TCP's own log (`tcpLog`) goes on by `steps`. With no host call
 `steps` is empty. With a host call `steps` is STILL FREE here, NOT FIXED: it is whatever TCP's relation holds
-with after the calls, since no fact of the TCP layer names the step of a host call from the run. They are
-on the clock of the TCP table (`timed`).
+with after the calls, since no fact of the TCP layer names the step of a host call from the run. Of the
+entries among them, the OPEN of each name answered, and each CLOSE, RELEASE, ABORT and new R2, are tied to
+the calls (`onRecord`). They are on the clock of the TCP table (`timed`).
 Stated so far for: `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom`, `setTcpOptions`, `tcpRecvSlice`,
 `tcpSendSlice`, `removeTcp`, `releaseTcp`, `listen`, `connect`, `accept`, `tcpSendWritten`.
 
@@ -48,9 +51,9 @@ it names the calls the code made and what each logged, but some of it is NOT FIX
 
 THE FOUR POLLS (`poll`): the step is quiet for Link and IP (`PublicPollQuiet`: no setting, no commit but
 from a configuration that was due), what UDP logged reads as what crossed its sides in the call, and TCP's own
-events are on the clock the stack has after the call (`PublicOnClock`). Which events they are is NOT FIXED here:
-  `Valid` and `PublicReached`, which stand
-beside `Saw` everywhere it is used, say what they fit.
+events are on the clock the stack has after the call (`PublicOnClock`). Each socket's entry holds what TCP and UDP
+handed up for it (`TcpReportsKept`, `UdpErrorsKept`). Which events they are is NOT FIXED here: `Valid` and
+`PublicReached`, which stand beside `Saw` everywhere it is used, say what they fit.
 
 Every public call has a case, and its native code made such a step (`public_call_stepsSaw`,
 PollNetTraceSteps.lean). -/
@@ -75,6 +78,12 @@ def PublicCall.layerFree {before after : p.State} : PublicCall p before after �
   | .udpStatus .. | .udpOptions .. | .udpPeek .. | .udpPeekSlice .. => true
   | _ => false
 
+/-- What the answer of a poll tells: a socket changed, or no frame was read. `poll_maintenance` has none. -/
+def PublicCall.Tells {before after : p.State} : PublicCall p before after → Prop
+  | .poll _ answer .. | .pollEgress _ answer .. => answer ≠ .None
+  | .pollIngressSingle _ answer .. => answer ≠ .PacketProcessed
+  | _ => True
+
 /-- What the native code of the call did to the model, and what it showed. -/
 inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → PublicCall p before after →
     PublicModel p → PublicModel p → List (PublicObservation p) → Prop where
@@ -88,12 +97,19 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
   /-- A call on the TCP table made the host calls its code made, and no other. -/
   | tcp {before after : p.State} (call : PublicCall p before after)
       (calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)) (named : call.TcpCallsOf calls)
-      (steps : List TcpLayerTopJoin.TcpSettleEv) (quiet : calls = [] → steps = []) (model : PublicModel p)
-      (timed : Machines.Calls.Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps)) :
+      (steps : List TcpLayerTopJoin.TcpSettleEv) (quiet : calls = [] → steps = [])
+      (onRecord : CallsOnRecord calls steps) (model : PublicModel p)
+      (timed : Machines.Calls.Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps))
+      (opened : NamedByOpens calls) :
       PublicCall.Saw call model (model.tcpRan steps calls) (tcpRanSeen steps calls)
-  /-- A poll is quiet for Link and IP, and TCP's events are on the clock the stack has after it. -/
+  /-- A poll is quiet for Link and IP, its answer tells of what the transports heard, and TCP's events are on
+  the clock the stack has after it. -/
   | poll {before after : p.State} (call : PublicCall p before after) (polls : call.isPoll = true)
-      (model next : PublicModel p) (seen : List (PublicObservation p)) (quiet : PublicPollQuiet before after seen model.udp.log.sends)
+      (model next : PublicModel p) (seen : List (PublicObservation p))
+      (quiet : PublicPollQuiet before after seen model.udp.log.sends call.Tells)
+      (tcpReports : TcpReportsKept before.sockets.tcp after.sockets.tcp (PublicObservation.tcps seen))
+      (udpErrors : ∃ crossed, PublicUdpCrossing model.udp.log.sends (PublicObservation.udps seen) crossed ∧
+        UdpErrorsKept model.base.mtu.val before.sockets.udp after.sockets.udp crossed)
       (timed : PublicOnClock after.ifaceState.stack model next after.ifaceState.stack.last_now) :
       PublicCall.Saw call model next seen
   /-- A call on the UDP table added the record its native reads name, and no other. -/
@@ -141,8 +157,8 @@ theorem PublicCall.StepsSaw.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
       next)
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=
-  let ⟨steps, quiet, timed, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran.1 ran.2.1 ip
-  ⟨_, _, .tcp call calls named steps quiet model timed, valid, after⟩
+  let ⟨steps, quiet, onRecord, timed, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran.1 ran.2.1 ip
+  ⟨_, _, .tcp call calls named steps quiet onRecord model timed ran.1.named_by_opens, valid, after⟩
 
 /-- A call on the TCP table whose host calls are the ones its code made. -/
 theorem PublicCall.StepsSaw.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}

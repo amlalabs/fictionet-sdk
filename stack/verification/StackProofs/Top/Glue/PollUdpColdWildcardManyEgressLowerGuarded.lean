@@ -63,7 +63,7 @@ theorem ColdWildcardEgressLowerReady.lowerStep {base : iface.InterfaceOf R MB} {
       ⟨{ base with stack := after }, dev', set⟩ := by
   obtain ⟨⟨le, lhe, ie, ihe, lower⟩, ready, clock, valid⟩ := reached
   obtain ⟨_, _, _, _, _, _, next⟩ := coldWildcardMany_lower_step_of_run lower ready run
-  obtain ⟨sources, addresses⟩ := lower_step_keeps_udp_source_fields run
+  obtain ⟨sources, addresses, _⟩ := lower_step_keeps_udp_source_fields run
   refine ⟨⟨_, _, _, _, by simpa only [List.append_assoc] using next.lower⟩, next.ready, ?_,
     valid.of_cache_eq sources addresses⟩
   exact (congrArg (·.last_now) next.stack).trans clock
@@ -79,7 +79,7 @@ theorem ColdWildcardEgressLowerReady.lowerDrain {state : State} {stack : Stack R
       (continues = true → IpLast6FreshAtPollClock stack) := by
   obtain ⟨⟨le, lhe, ie, ihe, lower⟩, ready, clock, valid⟩ := reached
   obtain ⟨_, _, _, _, _, _, next, _, fresh⟩ := coldWildcardMany_lower_drain_of_run lower ready run
-  obtain ⟨sources, addresses⟩ := lower_drain_keeps_udp_source_fields run
+  obtain ⟨sources, addresses, _⟩ := lower_drain_keeps_udp_source_fields run
   refine ⟨⟨⟨_, _, _, _, by simpa only [List.append_assoc] using next.lower⟩, next.ready, ?_,
     valid.of_cache_eq sources addresses⟩, fresh⟩
   exact (congrArg (·.last_now) next.stack).trans clock

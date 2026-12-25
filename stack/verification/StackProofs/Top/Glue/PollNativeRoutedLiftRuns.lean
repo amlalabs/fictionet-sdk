@@ -180,5 +180,6 @@ end RoutedRunTheory
 #print axioms ipNativeRouted_overdue_mono
 #print axioms ipNativeRouted_overdue_not_recoverable
 #print axioms ipNativeRouted_onTime_of_runs
+#print axioms ipNativeRouted_onTime_from_of_runs
 
 end StackGlue.Poll

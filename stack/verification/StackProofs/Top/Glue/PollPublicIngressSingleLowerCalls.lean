@@ -192,7 +192,7 @@ theorem IngressLowerLive.notices {Q : Type} {upper : Upper Q} {before after : St
     ∃ log' linkCrossed ipCrossed, IngressLowerGained [] log log' linkCrossed ipCrossed ∧
       IngressLowerLive pack laws ipCfg e4 g4 g6 six ctor log' after := by
   obtain ⟨_, _, _, _, lower, frames, noPacket⟩ := live.lower.drain_link_up_device_frames_ip_delta hands ipMtu run
-  obtain ⟨sources, addresses⟩ := drain_link_up_keeps_udp_source_fields upper run
+  obtain ⟨sources, addresses, _⟩ := drain_link_up_keeps_udp_source_fields upper run
   exact ⟨log.add _ _ _ _, _, _, .add frames noPacket, lower,
     live.sources.of_cache_eq sources addresses, (drain_link_up_keeps_ready upper run live.ready).1⟩
 
@@ -210,7 +210,7 @@ theorem IngressLowerLive.deliver {TM UM TE UE B G C O U P Rows Addr : Type}
   obtain ⟨_, aligned, atClock, same_⟩ := live.lower.deliver_at_clock run
   obtain ⟨_, _, _, _, lower⟩ := coldWildcardMany_ingress_lower_of_run tcp udp pack hands aligned.link aligned.ip ipMtu
     aligned.clock atClock
-  obtain ⟨sources, addresses⟩ := deliver_frame_keeps_udp_source_fields (socketUpper tcp udp) run
+  obtain ⟨sources, addresses, _⟩ := deliver_frame_keeps_udp_source_fields (socketUpper tcp udp) run
   exact ⟨log.add _ _ _ _, _, _, .add lower.crossed.device_frame lower.crossed.ip_no_unit,
     same_ lower.crossed, .inr ⟨lower.link, lower.ip, lower.clock⟩,
     live.sources.of_cache_eq sources addresses, (deliver_frame_keeps_ready (socketUpper tcp udp) run live.ready).1⟩

@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollPublicMaintenanceLower
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollPullRoutes
 import StackProofs.Top.Glue.PollEntryLinkNoticeReachability
 import StackProofs.Top.Glue.PollUdpAnyIpCopied
+import StackProofs.Top.Glue.PollNetTraceLinkHeld
 import StackProofs.Top.Glue.PollNetTraceStepQuietLink
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
 
@@ -232,10 +233,20 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
       have addresses : lower.addresses = before.ifaceState.stack.addresses := by cases pulled <;> rfl
       refine (congrArg (fun s : Stack p.R p.MB => (addressListsOf s.addresses).any_ip) (kept rfl)).trans ?_
       rw [addresses]; exact at_.lower.anyIpCopied.trans routes.anyIp.symm
+  have sizesCopied : PayloadsAt m.base.mtu.val after.sizes := by
+    obtain ⟨_, _, _, _, kept, copied⟩ := maintenance_sync_generation sync
+    cases moved with
+    | true =>
+      obtain ⟨sameLink, sameIp, _⟩ := copied_preserves_layers (copied rfl)
+      obtain ⟨ip, link⟩ := m.base.device_mtus reached
+      exact stack_copied_sizes (copied rfl) (sameIp ▸ ip) (sameLink ▸ link)
+    | false =>
+      have sizes : lower.sizes = before.ifaceState.stack.sizes := by cases pulled <;> rfl
+      rw [kept rfl, sizes]; exact at_.lower.sizesCopied
   have lower' : PublicLowerReached p { before.ifaceState with stack := after }
       (m.lowerWent m.applied target le (maintenanceLinkEvents records) ie ihe ⟨after.ip⟩) :=
     { at_.lower with
-      lower := reached, ready, sources := sources', anyIpCopied, medium := medium.trans at_.lower.medium, marked
+      lower := reached, ready, sources := sources', anyIpCopied, sizesCopied, medium := medium.trans at_.lower.medium, marked
       maxTime, timeRead, installed := at_.lower.installed.of_same routes, owed := ⟨rfl⟩, called
       held := .quiet (m := m) at_.lower reached addrs4 linkNormal events.alone.linked ipQuiet }
   exact .lower_alone at_ lower' events.alone frames (syncLimit.trans pullLimit) rfl rfl ipQuiet linkNormal

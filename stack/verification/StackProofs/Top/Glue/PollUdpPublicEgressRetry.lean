@@ -96,7 +96,7 @@ theorem udp_step_retry_public_of_run
   obtain ⟨linkEvents, ipEvents, reached⟩ := crossed.lower_return lower (keepsReady lowerReady)
   rw [turn] at reached
   obtain ⟨_, _, _, _, fresh, _⟩ := crossed.keeps_native_cache
-  obtain ⟨sourceFields, addressFields⟩ := udp_step_keeps_cache step
+  obtain ⟨sourceFields, addressFields, _⟩ := udp_step_keeps_cache step
   obtain ⟨retried, owed⟩ := coldWildcardResolving_retried_of_calls storage sendFacts step calls crossed initial
   refine ⟨ready, unit, answer, linkEvents, linkCrossed, ipEvents, ipCrossed, {
     calls, crossed, lower := reached, cache := fresh cache

@@ -119,7 +119,7 @@ theorem publicSource_udp_step_sent_of_run (storage : UdpStorageLaws (udpMemOf ud
   have final := (udp_step_keeps_ready isIp driver tcp udp step lowerReady).1
   obtain ⟨header, packet, linkEvents, linkCrossed, event, age, write, native, below⟩ :=
     media.public_lower sent.length lower cache lowerReady final station
-  obtain ⟨sourceFields, addressFields⟩ := udp_step_keeps_cache step
+  obtain ⟨sourceFields, addressFields, _⟩ := udp_step_keeps_cache step
   obtain ⟨interface, sockets⟩ : ifaceOut = { start.ifaceState with stack := ifaceOut.stack } ∧
       setOut = { start.sockets with udp := { start.sockets.udp with udp := setOut.udp.udp } } := by
     cases media with
@@ -192,7 +192,7 @@ theorem publicSource_udp_step_retry_of_run (storage : UdpStorageLaws (udpMemOf u
   obtain ⟨linkEvents, ipEvents, reached⟩ := crossed.lower_return lower (keepsReady lowerReady)
   rw [turn] at reached
   obtain ⟨_, _, _, _, fresh, _⟩ := crossed.keeps_native_cache
-  obtain ⟨sourceFields, addressFields⟩ := udp_step_keeps_cache step
+  obtain ⟨sourceFields, addressFields, _⟩ := udp_step_keeps_cache step
   obtain ⟨retried, owed⟩ := publicSource_retried_of_calls storage sendFacts calls crossed initial
   refine ⟨ready, unit, answer, linkEvents, linkCrossed, ipEvents, ipCrossed, {
     calls, crossed, lower := reached, cache := fresh cache
