@@ -198,7 +198,7 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
     apply thenOk2 (a := (true, false)) (b := (iface3, ⟨[], none⟩, sAfterTcp)) hEgressUntil
     exact (show (if false = true then (do
         let (self2, device2, socket_set2) ←
-          iface.egress.InterfaceOf.resume_egress true true false bareIpLoopbackDevice borrowTcpSocketsMemory
+          iface.egress.InterfaceOf.resume_egress true bareIpLoopbackDevice borrowTcpSocketsMemory
             borrowUdpSockMem iface3 iface2.now ⟨[], none⟩ sAfterTcp
         ok (true, self2, device2, socket_set2))
       else ok (true, iface3, ⟨[], none⟩, sAfterTcp)) = _ from ite_eq_right (by decide))
