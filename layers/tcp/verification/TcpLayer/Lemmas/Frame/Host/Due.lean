@@ -326,7 +326,9 @@ theorem changedDue_of_frame {l' : List (CallsEv Msg)} (due : DueInv deviceMtu me
       row'.owes = true ∨ (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by exact .inr)
     (record : slotRecordId at_ row' = slotRecordId at_ row := by rfl)
     (state : row'.state = row.state := by rfl) (send : row'.send = row.send := by rfl)
-    (buffer : row'.send_buffer.len = row.send_buffer.len := by rfl) (agreed : row'.agreed = row.agreed := by rfl)
+    (buffer : row'.send_buffer.len = row.send_buffer.len := by rfl)
+    (mss : row.agreed.send_mss.val ≤ row'.agreed.send_mss.val ∨ row'.owes = true := by exact .inl le_rfl)
+    (stamps : row'.agreed.stamps = row.agreed.stamps := by rfl)
     (ackOwed : row'.ack_owed = row.ack_owed := by rfl) (reset : row'.reset = row.reset := by rfl)
     (rto : row'.rtt.rto = row.rtt.rto := by rfl) (hold : row'.ecn.timer_hold = row.ecn.timer_hold := by rfl)
     (retransmit : row'.timers.retransmit = row.timers.retransmit := by rfl)
@@ -387,10 +389,11 @@ theorem changedDue_of_frame {l' : List (CallsEv Msg)} (due : DueInv deviceMtu me
       fin_queued_ready := fun active fin acked empty free => by
         rw [send] at fin acked ⊢
         exact (due.fin_queued_ready at_ row inc (was active) fin acked (buffer ▸ empty) (hold ▸ free)).imp_left ready
-      text_kept := fun active => (due.text_kept at_ row inc (was active)).of_frame ready (congrArg (·.iss) send)
-        (congrArg (·.una) send) (congrArg (·.max) send) (congrArg (·.taken) send) (congrArg (·.edge) send)
-        (by rw [send]) buffer (by rw [agreed]) (by rw [agreed]) octets counted (hold.trans ·) (by rw [persist])
-        (state ▸ ·)
+      text_kept := fun active => mss.elim
+        (fun more => (due.text_kept at_ row inc (was active)).of_frame ready (congrArg (·.iss) send)
+          (congrArg (·.una) send) (congrArg (·.max) send) (congrArg (·.taken) send) (congrArg (·.edge) send)
+          (by rw [send]) buffer more stamps octets counted (hold.trans ·) (by rw [persist]) (state ▸ ·))
+        fun now => .of_ready (.inl now)
       resend_kept := fun active => (due.resend_kept at_ row inc (was active)).of_frame ready clock (state ▸ ·)
         (congrArg (·.iss) send) (congrArg (·.una) send) (congrArg (·.next) send) (congrArg (·.max) send) since r2 count
       unsent_progress := fun active four opened text same => by
@@ -399,6 +402,36 @@ theorem changedDue_of_frame {l' : List (CallsEv Msg)} (due : DueInv deviceMtu me
         rw [send] at same
         exact (due.unsent_progress at_ row inc (was active) four opened text same).imp ready queued
       pending_reset_tracked := fun pending => owes (due.pending_reset_tracked at_ row slot (reset ▸ pending)) }
+
+/-- The clauses of `DueInv` at a row that owes a segment or was put off below. -/
+theorem changedDue_of_ready {l' : List (CallsEv Msg)} (ready : RowReadyOrDeferred row)
+    (acks : ∀ idx rx, ActiveRowInc deviceMtu mem laws s' cs' l' at_ row inc → inc.proto[idx]? = some (.received rx) →
+      needsAck inc.agreed (inc.proto.take idx) rx = true →
+      (∀ k tx, idx < k → inc.proto[k]? = some (.sent tx) → acksRx inc.agreed (inc.proto.take idx) rx tx = false) →
+      row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧
+        ((row.ack_owed = true ∧ row.owes = true) ∨
+          (row.ack_owed = true ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
+            (AckDeferredBelow l' (slotRecordId at_ row) rx ∨ rx.t + ackDelayMs ≤ s'.clock.val)) ∨
+          (row.timers.ack ≠ seq.FAR ∧ row.timers.ack.val < rx.t + ackDelayMs)))
+    (sent : ∀ t0, ActiveRowInc deviceMtu mem laws s' cs' l' at_ row inc →
+      earliestOutstanding inc.agreed inc.proto = some t0 → row.send.una.val < row.send.max.val)
+    (flight : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row inc → row.send.una.val < row.send.max.val →
+      row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row s'.clock ∨ row.state = .Listen)
+    (waits : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row inc → WindowWaits row inc.agreed (entries inc.log))
+    (reset : row.reset ≠ .None → row.owes = true) : ChangedDue deviceMtu mem laws s' cs' l' at_ row inc where
+  owed_conn_replies := fun _ _ => .inl ready
+  active_open_syn_due := fun _ _ _ => .inl ready
+  ack_deadline_armed := acks
+  unacked_rto_armed := fun t0 active outstanding => ⟨sent t0 active outstanding, .inl ready⟩
+  unacked_retransmit_armed := flight
+  zwp_armed := fun _ _ _ _ => ⟨fun _ => .inl ready, fun _ => .inl ready⟩
+  window_waits := waits
+  fin_queued_progress := fun _ _ => .inl ready
+  fin_queued_ready := fun _ _ _ _ _ => .inl ready
+  text_kept := fun _ => .of_ready ready
+  resend_kept := fun _ => .of_ready ready
+  unsent_progress := fun _ _ _ _ _ => .inl ready
+  pending_reset_tracked := reset
 
 /-- The clauses of `DueInv` at a slot whose record another log of the same host keeps. -/
 theorem changedDue_of_due {l' : List (CallsEv Msg)} (due : DueInv deviceMtu mem laws s' cs l')
