@@ -1,7 +1,7 @@
 import NetProofs.Lemmas.Calls.FreshMemory
 import NetProofs.Lemmas.Calls.HeapVec
-import StackProofs.Top.SocketLayout
 import TcpLayer.Top.Clone
+import TcpLayer.Top.Limits
 
 /-! # `tcp_rows`: the TCP rows of a new network on the heap
 
@@ -31,7 +31,7 @@ structure TcpRowsGiven (cfg : fictionet_layer_tcp.memory.Config) : Prop where
 /-- `tcp_row`: a closed row on new vectors. -/
 theorem tcp_row_gives (cfg : fictionet_layer_tcp.memory.Config) :
     ∃ row, NewTcpRow cfg row ∧ GivesWhen (fictionet_net.iface.owned.tcp_row cfg) (TcpRowGiven cfg) row := by
-  obtain ⟨runs, counted, meaning⟩ := StackTop.SocketLayout.flight_runs_for_spec cfg.send_bytes
+  obtain ⟨runs, counted, meaning⟩ := TcpTop.flight_runs_for_val cfg.send_bytes
   obtain ⟨row, made, _⟩ := closed_row_on cfg runs
   refine ⟨row, ⟨runs, meaning, made⟩, ?_⟩
   unfold fictionet_net.iface.owned.tcp_row
