@@ -93,15 +93,6 @@ theorem _root_.StackGlue.Poll.TcpLeavingKept.release_tcp (kept : TcpLeavingKept 
   · exact kept
   · exact .of_marks (release_marks released)
 
-/-- A `listen` that is taken marks the table touched. -/
-theorem listen_touches {endpoint}
-    (run : sockets.tcp_calls.TcpSockets.listen tcp one handle endpoint = ok (.Ok (), two)) :
-    two.touched = true := by
-  obtain ⟨_, _, _, _, _, _, _, _, ⟨_, _, last⟩ | ⟨_, _, _, _, _, last⟩⟩ := StackEffect.tcpSockets_listen_taken run
-  all_goals
-    obtain ⟨_, _, _, _, _, gave⟩ := StackEffect.tcpSockets_finish_open_ran last
-    exact Bool.eq_true_of_not_eq_false fun off => nomatch ((give_changed_leaves (.refl _)).of_run gave).marks.2.1 off
-
 variable (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
 include tcpEntries
@@ -127,35 +118,31 @@ theorem _root_.StackGlue.Poll.TcpLeavingKept.add_tcp (kept : TcpLeavingKept tcp 
   exact kept.step (fun _ => leaving_of_entries tcpEntries (names_leaving tcpEntries (one := before.tcp) names)) id id
     fun _ _ row _ slot over => ⟨row, slot, over⟩
 
-/-- A fresh row for a listener. -/
-theorem _root_.StackGlue.Poll.TcpLeavingKept.listen_fresh (kept : TcpLeavingKept tcp before.tcp)
-    {endpoint options result} (arm : ListenFreshRun tcp udp before endpoint options result after) :
-    TcpLeavingKept tcp after.tcp := by
-  cases arm with
-  | noName => exact kept
-  | full _ add => exact kept.add_tcp tcpEntries add
-  | listening _ add set listen =>
-    have added := kept.add_tcp tcpEntries add
-    have marks := ((set_options_leaves (.refl _)).of_run set).marks.trans ((listen_leaves (.refl _)).of_run listen).marks
-    have same := (tcp_set_options_kept tcpEntries set).kept.trans (tcp_listen_kept tcpEntries listen).kept
-    exact added.step (fun _ => leaving_of_meta tcpEntries same.entries) marks.2.2 marks.2.1
-      fun off => nomatch (listen_touches listen).symm.trans off
-
-theorem _root_.StackGlue.Poll.TcpLeavingKept.accept (kept : TcpLeavingKept tcp before.tcp)
-    (ready : TcpTableReady tcp before.tcp) (seated : TcpSeated tcp before.tcp) (laws : TcpStorageLaws Mem)
-    {listener : sockets.listener.Listening} (minted : ∀ h, listener.row = some h → h.tag ≠ 0#u64) {answer left}
-    (run : sockets.listener.SocketSet.accept tcp udp before listener = ok (answer, after, left)) :
-    TcpLeavingKept tcp after.tcp := by
-  cases accept_run run with
-  | unarmed _ arm | handover _ _ _ _ arm => exact kept.listen_fresh tcpEntries arm
-  | port | hopLimit | stale | pending => exact kept
-  | relisten row _ _ _ listen | relistenRefused row _ _ _ listen _ =>
-    exact kept.call seated ready.entries (minted _ row) tcpEntries (tcp_listen_kept tcpEntries listen)
-      ((listen_leaves (.refl _)).of_run listen).marks fun _ other => tcpSockets_listen_other laws tcpEntries other listen
-
 end
 
 variable {p : PublicProfile} {before after : p.State} {m next : PublicModel p}
+
+/-- A fresh row for a listener. -/
+theorem _root_.StackGlue.Poll.TcpTableLive.leaving_listen_fresh {ss last : p.Sockets} (live : TcpTableLive p m ss.tcp)
+    (ready : TcpTableReady p.tcp ss.tcp) (numbered : TcpRowsNumbered p.tcp ss.tcp) (kept : TcpLeavingKept p.tcp ss.tcp)
+    {endpoint options result} (arm : ListenFreshRun p.tcp p.udp ss endpoint options result last) :
+    TcpLeavingKept p.tcp last.tcp := by
+  have entries := p.storage.tcpEntries
+  have laws := p.storage.tcpLayer
+  cases arm with
+  | noName => exact kept
+  | full _ add => exact kept.add_tcp entries add
+  | listening _ add set listen =>
+    have tag := StackEffect.add_tcp_tagged entries add
+    have added := ready.add_tcp entries add
+    have seats := live.numbered_add_tcp numbered add
+    have same := tcp_set_options_kept entries set
+    exact ((kept.add_tcp entries add).call seats.seated added.entries tag entries same
+        ((set_options_leaves (.refl _)).of_run set).marks fun slot _ =>
+          tcpSockets_set_options_frame laws entries slot set).call
+      ((live.ran (public_tcp_add_calls add).ran).numbered_set_options seats set).seated (added.call tag same).entries
+      tag entries (tcp_listen_kept entries listen) ((listen_leaves (.refl _)).of_run listen).marks
+      fun _ other => tcpSockets_listen_other laws entries other listen
 
 /-- Every public call keeps it. -/
 theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReached p before m)
@@ -184,7 +171,14 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
     | addTcp _ _ ran => exact kept.add_tcp entries ran
     | removeTcp _ _ _ _ ran => exact kept.remove_tcp ran
     | releaseTcp _ _ _ _ ran => exact kept.release_tcp ran
-    | accept _ minted _ _ _ ran => exact kept.accept entries table.ready table.seated laws minted ran
+    | accept _ minted _ _ _ ran =>
+      cases accept_run ran with
+      | unarmed _ arm | handover _ _ _ _ arm =>
+        exact reached.tcpLive.leaving_listen_fresh table.ready table.toTcpRowsNumbered kept arm
+      | port | hopLimit | stale | pending => exact kept
+      | relisten row _ _ _ listen | relistenRefused row _ _ _ listen _ =>
+        exact on (minted _ row) (tcp_listen_kept entries listen) fun _ other =>
+          tcpSockets_listen_other laws entries other listen
     | listen _ minted _ _ _ ran =>
       exact on minted (tcp_listen_kept entries ran) fun _ other => tcpSockets_listen_other laws entries other ran
     | connect _ minted _ _ _ _ _ ran =>
