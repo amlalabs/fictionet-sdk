@@ -8,7 +8,7 @@ import IpLayer.Effect.Ip.Unblocked
 `unblocked`) keeps them. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerSend
+open fictionet_layer_ip IpLayerHost IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
 
@@ -18,7 +18,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 theorem ipInv_with_deferred
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (d : U64) :
     IpInv mem c e4 e6 g4 g6 { s with deferred_at := d } q :=
@@ -29,7 +29,7 @@ theorem ipInv_with_deferred
 
 theorem IpRelAt.with_deferred
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
     (r : IpRelAt mem H c e4 e6 g4 g6 ct zeroOk s l h q) (d : U64) :
@@ -38,7 +38,7 @@ theorem IpRelAt.with_deferred
 
 theorem IpRelCore.with_deferred
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
     (r : IpRelCore mem H c e4 e6 g4 g6 ct s l h) (d : U64) :
     IpRelCore mem H c e4 e6 g4 g6 ct { s with deferred_at := d } l h :=
@@ -46,7 +46,7 @@ theorem IpRelCore.with_deferred
 
 theorem ipInv_with_retry
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (d : U64) (retry : Option (fictionet_core.addresses.Address × fictionet_core.layer.Retry)) :
     IpInv mem c e4 e6 g4 g6 { s with deferred_at := d, retry := retry } q :=
@@ -57,7 +57,7 @@ theorem ipInv_with_retry
 
 theorem IpRelAt.with_retry
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
     (r : IpRelAt mem H c e4 e6 g4 g6 ct zeroOk s l h q) (d : U64) (retry : Option (fictionet_core.addresses.Address × fictionet_core.layer.Retry)) :
@@ -66,7 +66,7 @@ theorem IpRelAt.with_retry
 
 theorem IpRelCore.with_retry
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
     (r : IpRelCore mem H c e4 e6 g4 g6 ct s l h) (d : U64) (retry : Option (fictionet_core.addresses.Address × fictionet_core.layer.Retry)) :
     IpRelCore mem H c e4 e6 g4 g6 ct { s with deferred_at := d, retry := retry } l h :=
@@ -83,7 +83,7 @@ theorem IpRelHosts.with_retry
 /-- `lower_progress` keeps the host and the invariant. -/
 theorem ipInv_lower_progress
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     ∃ s', Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s = ok s' ∧
@@ -96,7 +96,7 @@ theorem ipInv_lower_progress
 the token, when present, to IP's call history. -/
 theorem IpRelAt.read_failed_v6
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {zeroOk : Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
     {q : Whole.State} (related : IpRelAt mem H c e4 e6 g4 g6 ct zeroOk s l h q) :

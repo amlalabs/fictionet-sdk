@@ -29,7 +29,7 @@ theorem IpNativeUnifiedRel.waiting_deadline (rel : IpNativeUnifiedRel c₀ e4₀
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Recoverable l ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l) ∧
       ∃ t, ¬ (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Recoverable l t := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  have inv := atSt.inv.shadowRouted
+  have inv := atSt.inv
   have latest : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l = 0 := atSt.now_eq.symm.trans zero
   have never (q : Whole.State) : ¬ q.Overdue 0 := fun ⟨_, _, _, _, late⟩ => Nat.not_lt_zero _ late
   have mtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
@@ -58,21 +58,21 @@ theorem IpNativeUnifiedRel.takes_fragment (rel : IpNativeUnifiedRel c₀ e4₀ g
         ok (.Done, { s with host := { s.host with now := if now > s.host.now then now else s.host.now }, reasm := r }) ∧
       r.earliest ≠ core.num.U64.MAX := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  have inv := atSt.inv.shadowRouted
+  have inv := atSt.inv
   obtain ⟨_, reasm⟩ := inv.reasm
   have empty : st.q.reasm = [] := by
     by_contra some_
     obtain ⟨e, here⟩ := List.exists_mem_of_ne_nil _ some_
-    have late := (ipNativeEvolvedInv_earliest_le_first_timeout inv.toEvolvedCleared e here).2
+    have late := (ipNativeEvolvedInv_earliest_le_first_timeout inv e here).2
     change s.reasm.earliest.val < _ at late
     have top : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
     rw [idle.reassembly, top] at late
     exact lt_irrefl _ late
-  have room := IpNativeEvolvedInv.data_max_ge_556 inv.toEvolvedCleared
+  have room := IpNativeEvolvedInv.data_max_ge_556 inv
   have half := inv.timeoutHalf
   rw [← show s.host.config.reassembly_timeout_ms = c.reassembly_timeout_ms from by
     have := inv.cfgEq; exact congrArg Config.reassembly_timeout_ms this] at half
-  rw [show (withShadowQSix st.q s.host.six e6).reasm = [] from empty] at reasm
+  rw [empty] at reasm
   exact IpLayerTop.takes_fragment (s := s) reasm inv.holdNone free half fragment (fits.trans room) now link
 
 section Reached

@@ -33,7 +33,7 @@ and the RFC state is exactly `q1` reconfigured for the new router. -/
 theorem notice_parameters_new_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     (hH : HostsOf H c₀ e4 g4 g6) {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev}
-    {h : List IpEv} {c : Config} {e6 : List Cidr6} (hc : GatewayOf c₀ c) {q : Whole.State}
+    {h : List IpEv} {c : Config} {e6 : Addresses6} (hc : GatewayOf c₀ c) {q : Whole.State}
     (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
     (now : U64) (p_ : fictionet_interface_packets.LinkParameters) (hnew : p_.router ≠ s.host.six.router) :
     let q1 : Whole.State :=
@@ -45,13 +45,14 @@ theorem notice_parameters_new_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms M
       host = { s.host with link_mtu6 := host.link_mtu6, payload_max := (s.host.payload_max.1, host.payload_max.2) } ∧
       IpLayerSix.Apply6Post mem { s with host := { host with six := six1 } } (callNow now) q.owed s2 ∧
       NoticeDone mem H { c with gateway6 := IpLayerSix.gatewayOf six1 } e4
-        (IpLayerSix.assignedFrom six1 0) g4 g6 ct s l h now (.Parameters p_)
+        ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩ g4 g6 ct s l h now (.Parameters p_)
         (.linkMtu (RfcFormIpReading.ipLinkParametersOf p_)) s'
         { q1 with
           six := { v with held := v.assigned }
           paths := { q1.paths with routes := q1.paths.routes.filter (fun e => !e.key.ipv6) }
           owed := q1.owed.filterMap
-            (IpLayerDropTo.revalidate_frame6 (IpLayerSix.gatewayOf six1) (IpLayerSix.assignedFrom six1 0)) } ∧
+            (IpLayerDropTo.revalidate_frame6 (IpLayerSix.gatewayOf six1)
+              ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩) } ∧
       s' = { s2 with deferred_at := s'.deferred_at, retry := s'.retry } := by
   intro q1 v six1
   have hinv := hrq.inv

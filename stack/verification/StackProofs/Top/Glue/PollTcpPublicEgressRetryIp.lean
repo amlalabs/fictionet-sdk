@@ -29,7 +29,7 @@ theorem IpNativeUnifiedRel.want_keeps {c₀ : Config} {e4₀ : List Cidr4} {g4 :
   obtain ⟨_, rfl⟩ := IpEffect.want_only_updates_wake (ipMem R MB) wanted
   exact ⟨c, e4, e6, r4, r6, st, { atSt with
     places := atSt.places.kept rfl
-    inv := IpNativeRoutedInv.toUnified (IpNativeEvolvedInv.with_wake atSt.inv.toRoutedInv) }⟩
+    inv := atSt.inv.with_wake }⟩
 
 #print axioms IpNativeUnifiedRel.want_keeps
 

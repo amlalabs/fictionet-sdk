@@ -37,7 +37,7 @@ theorem IpNativeUnifiedRel.tablesRead {c₀ : fictionet_layer_ip.Config} {e4₀ 
     {ip : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpLayerTop.IpEv}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h) : IpTablesRead ip := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := live
-  have whole := at_.inv.toRoutedInv
+  have whole := at_.inv
   obtain ⟨entries4, view4, _⟩ := whole.pmtu4
   obtain ⟨entries6, view6, _⟩ := whole.pmtu
   exact ⟨whole.nativeBounds.toLiveBounds, ⟨_, whole.owed⟩, by rw [whole.cfgEq]; exact whole.pmax.payload4,

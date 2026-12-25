@@ -41,7 +41,7 @@ carrying an atomic unfragmented IPv4 datagram (`DF=1, MF=0, FO=0`) with no wrong
 (`Clean4`) and an `OwedHeader4` when IPv4,
 and its next hop is a valid `FirstHop` with `CacheAfterSend` preserving
 `PathsInv c redir` from any `PathsInv c redir` state. -/
-def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32))
     (f : StackBoundary.Frame) : Prop :=
   let is6 := decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6)
@@ -53,7 +53,7 @@ def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   ∀ st, PathsInv c redir st → FirstHop (hostOf c e4 e6 g4 g6) st k f.nextHop ∧
     ∃ st', CacheAfterSend (hostOf c e4 e6 g4 g6) st k f.nextHop st' ∧ PathsInv c redir st'
 
-theorem OwedFrameOk.header4 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+theorem OwedFrameOk.header4 {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {f : StackBoundary.Frame} (ok : OwedFrameOk c e4 e6 g4 g6 redir f)
     (version : byteAt f.bytes 0 / 16 = 4) : OwedHeader4 f.bytes :=
   (ok.2.2.1 (decide_eq_false fun six => by omega)).2.2.2
@@ -61,7 +61,7 @@ theorem OwedFrameOk.header4 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4
 /-- The host's payload limits and its IPv6 link MTU: the IPv4 payload limit is the link MTU less
 the 20-octet header; the IPv6 one is the records' IPv6 MTU less the 40-octet header, at most
 65,535; that MTU is the host's, between `min mtu 1280` and the link MTU. -/
-structure PayloadMax (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+structure PayloadMax (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) : Prop where
   payload4 : s.host.payload_max.1.val = c.mtu.val - 20
   payload6 : s.host.payload_max.2.val = min ((q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 - 40) 65535
@@ -71,7 +71,7 @@ structure PayloadMax (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
 
 /-- `PayloadMax` reads the host only through its payload limits and its IPv6 link MTU, and the
 records only through their IPv6 MTU: a step that keeps those keeps it. -/
-theorem PayloadMax.frame {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+theorem PayloadMax.frame {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
     {g6 : List U128} {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q' : Whole.State}
     (h : PayloadMax c e4 e6 g4 g6 s q)
     (payload : s'.host.payload_max = s.host.payload_max)
@@ -116,7 +116,7 @@ theorem Pmtu6Related.withPaths
 on memory `mem` and host configuration `(c, e4, e6, g4, g6)`. -/
 structure IpInv0
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) : Prop where
   memLaws : MemLaws mem
@@ -126,7 +126,7 @@ structure IpInv0
   addr4 : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
     s.host.v4_len.val ≤ s4.length ∧ s4.val.take s.host.v4_len.val = e4
   addr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
-    s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6
+    s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6.held
   /-- At most 8 IPv4 groups are joined. -/
   groups4Len : s.host.groups4_len.val ≤ 8
   /-- The joined IPv4 groups are `g4`. -/
@@ -152,10 +152,10 @@ structure IpInv0
   redirStands : s.host.redirect4_set = true →
     (hostOf c e4 e6 g4 g6).onNet4 (natBytes 4 s.host.redirect4_gw.val) = true ∧
     e4.all (fun e => decide (e.address ≠ s.host.redirect4_gw)) = true ∧
-    direct4 (hostOf c e4 [] [] []) (natBytes 4 s.host.redirect4_src.val)
+    direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 s.host.redirect4_src.val)
       (natBytes 4 s.host.redirect4_dst.val) = false
   last6 : ∀ src dst nh, s.host.last6 = (src, dst, some nh) →
-    e6.any (fun e => decide (e.address = src)) = true ∧ hop6Of c.gateway6 e6 dst = some nh
+    e6.held.any (fun e => decide (e.address = src)) = true ∧ hop6Of c.gateway6 e6 dst = some nh
   reasm : ReasmInv mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm
   reasmV4Ok : ∀ k r, (k, r) ∈ q.reasm → (∃ s d p i, k = .v4 s d p i) →
     ∀ redir st, PathsInv c redir st → RedirUsable e4 c redir →
@@ -240,7 +240,7 @@ structure IpInv0
 /-- With no static route `any_ip` takes no IPv4 address, on or off. -/
 theorem IpInv0.none_taken4
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (h : IpInv0 mem c e4 e6 g4 g6 s q) (a : U32) : v4.Host.any_ip_ours4 mem s.host a = ok false :=
   IpLayerNoRoutes.any_ip_ours4_noRoutes h.memLaws h.routes4Empty a
@@ -248,7 +248,7 @@ theorem IpInv0.none_taken4
 /-- With no static route `any_ip` takes no IPv6 address, on or off. -/
 theorem IpInv0.none_taken6
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (h : IpInv0 mem c e4 e6 g4 g6 s q) (a : U128) : v6.Host.any_ip_ours6 mem s.host a = ok false :=
   IpLayerNoRoutes.any_ip_ours6_noRoutes h.memLaws h.routes6Empty a
@@ -256,7 +256,7 @@ theorem IpInv0.none_taken6
 /-- With no static route no address is only taken in. -/
 theorem IpInv0.own_source4
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (h : IpInv0 mem c e4 e6 g4 g6 s q) (src : U32) : OwnSource4 mem s.host src :=
   IpLayerNoRoutes.ownSource4_noRoutes h.memLaws h.routes4Empty src
@@ -265,7 +265,7 @@ theorem IpInv0.own_source4
 (`IpInv0.redirGateway`), read off `redirOf`. -/
 theorem IpInv0.redir_usable
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (h : IpInv0 mem c e4 e6 g4 g6 s q) : RedirUsable e4 c (redirOf s.host) := by
   unfold RedirUsable
@@ -282,7 +282,7 @@ theorem IpInv0.redir_usable
 is the one case where `IpInv0` holds and this does not). -/
 structure IpInv
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) : Prop
     extends IpInv0 mem c e4 e6 g4 g6 s q where
@@ -292,7 +292,7 @@ structure IpInv
 invariant holds of: `Ip::address6` and `Ip::apply6` index the eight places up to `six.len`. -/
 theorem IpInv.six_len
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (h : IpInv mem c e4 e6 g4 g6 s q) : s.host.six.len.val ≤ 8 :=
   h.sixLen
@@ -313,9 +313,9 @@ configured ones the link reported unique (`SixRel.held_assigned`), so there are 
 (`CONFIGURED6`) of them, and no ninth held address exists in any state IP's invariant holds of. -/
 theorem IpInv.held_le_eight
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
-    (h : IpInv mem c e4 e6 g4 g6 s q) : e6.length ≤ 8 := by
+    (h : IpInv mem c e4 e6 g4 g6 s q) : e6.held.length ≤ 8 := by
   have hheld := h.six.held
   rw [h.six.held_assigned] at hheld
   have hlen := congrArg List.length hheld

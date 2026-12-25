@@ -27,7 +27,7 @@ open scoped Classical
 /-- The result of an Echo reply path for `w`, including the host frame and the frames owed. -/
 structure V4EchoPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (w : List UInt8) (link : StackBoundary.LinkCast) (t : Nat)
     (r : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))
@@ -54,7 +54,7 @@ private structure ReplyMaySend (cfg : Ipv4HostConfig) (out : Ipv4Datagram) : Pro
 or leaves an unrouteable reply unqueued. -/
 theorem v4_echo_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (h : fictionet_proto_ip.ipv4.Header) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)

@@ -129,7 +129,7 @@ theorem Turns6.cons {pre es : List Whole.Ev} {qp q1 : Whole.State} {position fie
     · exact rest.events e inside
 
 /-- They take nothing from another layer, give it nothing, and happen at `t`. -/
-theorem Turns6.quiet {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {es : List Whole.Ev}
+theorem Turns6.quiet {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {es : List Whole.Ev}
     (turns : Turns6 cfg ch t q es q') : ∀ e ∈ es, IpLayerExpire.QuietAt c e4 e6 g4 g6 e t := fun e inside => by
   rcases turns.events e inside with expiry | ⟨k, full, group, position, field, rfl⟩
   · exact expiry.quiet c e4 e6 g4 g6
@@ -141,7 +141,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 takes, it waits, its packet is held for delivery, or the reassembly ends in silence. -/
 def Settles6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (tableOk : List (Key × Reassembly) → Prop) (heldOk : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Whole.State → Prop)
     (q q1 : Whole.State)
     (a : fictionet_core.layer.Arrival
@@ -157,7 +157,7 @@ def Settles6
      (a = .Held ∧ heldOk s' qn ∧ qn.sent4 = q.sent4))
 
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+  {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
   {tableOk before after : List (Key × Reassembly) → Prop}
   {heldOk heldBefore heldAfter : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Whole.State → Prop} {q1 q0 : Whole.State}
   {a : fictionet_core.layer.Arrival

@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Host.IsDirect4
+import IpLayer.Lemmas.Host.OnLink6
 import IpLayer.Top.Routes.Lookup4Loop
 
 /-! Next-hop selection, without and with configured static routes: the bodies of
@@ -25,7 +26,7 @@ theorem next_hop4_for_at_spec
     Host.next_hop4_for_at mem h src dst tos now ⦃ r =>
       r = hop4For h.config (s4.val.take h.v4_len.val) (redirOf h) src dst tos ⦄ := by
   unfold Host.next_hop4_for_at hop4For redirOf
-  step with is_direct4_spec mem h [] [] [] s4 href hle src dst own as ⟨b, hb⟩
+  step with is_direct4_spec mem h ⟨[], []⟩ [] [] s4 href hle src dst own as ⟨b, hb⟩
   rw [← hb]
   have hgw := gateway4_hop_spec mem h s4 href hle
   cases b with
@@ -163,7 +164,7 @@ theorem next_hop6_at_spec
     (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
     (hle : h.v6_len.val ≤ s6.length) (hr6 : h.routes6_len = 0#usize) (dst : U128) (now : U64) :
     Host.next_hop6_at mem h dst now ⦃ r =>
-      r = (hop6Of h.config.gateway6 (s6.val.take h.v6_len.val) dst).map
+      r = (hop6Of h.config.gateway6 ⟨s6.val.take h.v6_len.val, configuredCidrs h.six⟩ dst).map
         (fun y => .V6 (core.num.U128.to_be_bytes y)) ⦄ := by
   unfold Host.next_hop6_at hop6Of
   step as ⟨sh1, hsh1⟩
@@ -182,9 +183,17 @@ theorem next_hop6_at_spec
         Option.map_some]
     · have hll' : dst.val / 2 ^ 118 ≠ 1018 := fun e =>
         hll (UScalar.eq_of_val_eq (by rw [h2v, e]; rfl))
-      simp only [hll, hll', false_or, ↓reduceIte, href, bind_ok, hr6]
-      have := next_hop6_at_loop_spec mem h.config h.v6_len h.routes6 dst now s6 hle h.v6_len.val 0#usize (by simp)
-      simpa using this
+      simp only [hll, hll', false_or, ↓reduceIte, on_link_run, bind_ok, Addresses6.networks, List.any_append]
+      cases near : (configuredCidrs h.six).any (onNetwork6 dst) with
+      | true =>
+        have near' := near
+        unfold onNetwork6 at near'
+        simp only [near', Bool.or_true, ↓reduceIte, (addrOf_v6 dst).1, bind_ok, WP.spec_ok, Option.map_some]
+      | false =>
+        unfold onNetwork6 at near
+        simp only [near, Bool.or_false, Bool.false_eq_true, ↓reduceIte, href, bind_ok, hr6]
+        have := next_hop6_at_loop_spec mem h.config h.v6_len h.routes6 dst now s6 hle h.v6_len.val 0#usize (by simp)
+        simpa using this
 
 theorem next_hop6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -192,7 +201,7 @@ theorem next_hop6_spec
     (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
     (hle : h.v6_len.val ≤ s6.length) (hr6 : h.routes6_len = 0#usize) (dst : U128) :
     Host.next_hop6 mem h dst ⦃ r =>
-      r = (hop6Of h.config.gateway6 (s6.val.take h.v6_len.val) dst).map
+      r = (hop6Of h.config.gateway6 ⟨s6.val.take h.v6_len.val, configuredCidrs h.six⟩ dst).map
         (fun y => .V6 (core.num.U128.to_be_bytes y)) ⦄ :=
   next_hop6_at_spec mem h s6 href hle hr6 dst h.now
 
@@ -203,7 +212,7 @@ theorem next_hop6_v6_spec
     (hle : h.v6_len.val ≤ s6.length) (hr6 : h.routes6_len = 0#usize) (src dst : U128) :
     Host.next_hop6_v6 mem h src dst ⦃ r =>
       r = if (s6.val.take h.v6_len.val).any (fun c => decide (c.address = src))
-          then hop6Of h.config.gateway6 (s6.val.take h.v6_len.val) dst
+          then hop6Of h.config.gateway6 ⟨s6.val.take h.v6_len.val, configuredCidrs h.six⟩ dst
           else none ⦄ := by
   unfold Host.next_hop6_v6
   step with holds6_spec mem h s6 href hle src as ⟨b, hb⟩
@@ -213,7 +222,7 @@ theorem next_hop6_v6_spec
   | true =>
     simp only [↓reduceIte]
     step with next_hop6_spec mem h s6 href hle hr6 dst as ⟨o, ho⟩
-    cases h6 : hop6Of h.config.gateway6 (s6.val.take h.v6_len.val) dst with
+    cases h6 : hop6Of h.config.gateway6 ⟨s6.val.take h.v6_len.val, configuredCidrs h.six⟩ dst with
     | none =>
       rw [h6, Option.map_none] at ho
       subst ho; simp only [WP.spec_ok]
@@ -246,7 +255,7 @@ theorem next_hop6_at_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b)
     (d : U128) (now : U64) : Host.next_hop6_at mem a d now = Host.next_hop6_at mem b d now := by
   unfold Host.next_hop6_at
-  simp only [same.config, same.v6, same.v6_len, same.routes6, same.routes6_len]
+  simp only [same.config, same.v6, same.v6_len, same.routes6, same.routes6_len, on_link_run, same.networks]
 
 theorem next_hop6_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (d : U128) :
@@ -268,7 +277,7 @@ must pass the same broadcast check regardless of where it came from. -/
 def hop4WithStatic (c : Config) (addresses : List Cidr4)
     (redirect : Option (U32 × U32 × U8 × U32)) (staticGateway : Option U32)
     (src dst : U32) (tos : U8) : Option U32 :=
-  if direct4 (hostOf c addresses [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then
+  if direct4 (hostOf c addresses ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then
     some dst
   else
     let fallback := staticOrDefault4 c addresses staticGateway
@@ -325,7 +334,7 @@ theorem next_hop4_for_at_static_taken_spec
     · simp [empty, WP.spec_ok]
     · simpa only [empty, ↓reduceIte] using gatewaySpec h.config.gateway4
   unfold Host.next_hop4_for_at hop4WithStatic
-  step with is_direct4_taken_spec mem h [] [] [] addresses readAddresses addressBound src dst ours
+  step with is_direct4_taken_spec mem h ⟨[], []⟩ [] [] addresses readAddresses addressBound src dst ours
     as ⟨b, direct⟩
   cases b with
   | true =>
@@ -441,7 +450,7 @@ theorem next_hop4_for_at_static_spec
 theorem hop4WithStatic_of_remote_of_redirect_miss
     {c : Config} {addresses : List Cidr4} {redir : Option (U32 × U32 × U8 × U32)}
     {src dst gateway : U32} {tos : U8}
-    (remote : direct4 (hostOf c addresses [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
+    (remote : direct4 (hostOf c addresses ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
     (miss : ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos)) :
     hop4WithStatic c addresses redir (some gateway) src dst tos = gatewayHop4 addresses gateway := by
   cases redir with
@@ -515,7 +524,7 @@ theorem next_hop6_at_static_spec
         dst.bv now.val (staticGateway.map UScalar.bv) ∧
       Host.next_hop6_at mem h dst now ⦃ r =>
         r = (hop6Of (staticGateway.getD h.config.gateway6)
-          (addresses.val.take h.v6_len.val) dst).map
+          ⟨addresses.val.take h.v6_len.val, configuredCidrs h.six⟩ dst).map
             (fun gateway => .V6 (core.num.U128.to_be_bytes gateway)) ⦄ := by
   obtain ⟨selected, lookup, longest⟩ := IpLayerRoutes.lookup6_rfc table h.routes6_len dst now
   refine ⟨selected, longest, ?_⟩
@@ -541,8 +550,12 @@ theorem next_hop6_at_static_spec
       funext linkLocal
       split
       · rfl
-      · exact next_hop6_loop_static_eq mem h.config h.v6_len h.routes6_len h.routes6 addresses table
-          addressBound readTable dst now selected lookup whenEmpty nonzero 0#usize
+      · congr 1
+        funext near
+        split
+        · rfl
+        · exact next_hop6_loop_static_eq mem h.config h.v6_len h.routes6_len h.routes6 addresses table
+            addressBound readTable dst now selected lookup whenEmpty nonzero 0#usize
   rw [same]
   exact next_hop6_at_spec mem model addresses readAddresses addressBound rfl dst now
 
@@ -563,7 +576,8 @@ theorem next_hop6_v6_static_spec
         dst.bv h.now.val (staticGateway.map UScalar.bv) ∧
       Host.next_hop6_v6 mem h src dst ⦃ r =>
         r = if (addresses.val.take h.v6_len.val).any (fun c => decide (c.address = src))
-          then hop6Of (staticGateway.getD h.config.gateway6) (addresses.val.take h.v6_len.val) dst
+          then hop6Of (staticGateway.getD h.config.gateway6)
+              ⟨addresses.val.take h.v6_len.val, configuredCidrs h.six⟩ dst
           else none ⦄ := by
   obtain ⟨staticGateway, longest, hopSpec⟩ :=
     next_hop6_at_static_spec mem h addresses table readAddresses addressBound readTable dst h.now
@@ -576,7 +590,8 @@ theorem next_hop6_v6_static_spec
   | true =>
     simp only [↓reduceIte]
     step with hopSpec as ⟨result, resultEq⟩
-    cases hop : hop6Of (staticGateway.getD h.config.gateway6) (addresses.val.take h.v6_len.val) dst with
+    cases hop : hop6Of (staticGateway.getD h.config.gateway6)
+        ⟨addresses.val.take h.v6_len.val, configuredCidrs h.six⟩ dst with
     | none =>
       rw [hop, Option.map_none] at resultEq
       subst result

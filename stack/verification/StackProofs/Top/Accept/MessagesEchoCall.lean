@@ -19,7 +19,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {s : StackDriven.IpState R MB}
   {st : IpEvolvedState} {most : Nat} {p : Slice U8}
 

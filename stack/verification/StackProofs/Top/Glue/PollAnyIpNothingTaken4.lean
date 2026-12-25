@@ -22,7 +22,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
   {g6 : List U128} {r4 : List routes.Route4}
 
 /-- No route, or `any_ip` off: nothing is taken in. -/
@@ -40,7 +40,7 @@ private theorem reads_of {host : StackHost R MB}
     (addr4 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok a ∧
       host.v4_len.val ≤ a.length ∧ a.val.take host.v4_len.val = e4)
     (addr6 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok a ∧
-      host.v6_len.val ≤ a.length ∧ a.val.take host.v6_len.val = e6) :
+      host.v6_len.val ≤ a.length ∧ a.val.take host.v6_len.val = e6.held) :
     IpAdmissionReads (ipMem R MB) host (ipAdmissionView host) ∧ (ipAdmissionView host).addresses4 = e4 := by
   obtain ⟨a, read, fits, taken⟩ := addr4
   obtain rfl : a = host.v4.to_slice := (Library.ok_inj read).symm
@@ -57,7 +57,7 @@ theorem addressed4_none_taken (mem) (same : mem = ipMem R MB) {c' : Config}
     (addr4 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok a ∧
       host.v4_len.val ≤ a.length ∧ a.val.take host.v4_len.val = e4)
     (addr6 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok a ∧
-      host.v6_len.val ≤ a.length ∧ a.val.take host.v6_len.val = e6)
+      host.v6_len.val ≤ a.length ∧ a.val.take host.v6_len.val = e6.held)
     (groupsLen : host.groups4_len.val ≤ 8) (groups : host.groups4.val.take host.groups4_len.val = g4)
     (source destination : U32) (link : fictionet_interface_packets.LinkCast) :
     v4.Host.addressed4 mem host source destination link ⦃ kind => kind =
@@ -88,7 +88,7 @@ theorem own_source4_none_taken {host : StackHost R MB} (config : host.config = c
     (addr4 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok a ∧
       host.v4_len.val ≤ a.length ∧ a.val.take host.v4_len.val = e4)
     (addr6 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok a ∧
-      host.v6_len.val ≤ a.length ∧ a.val.take host.v6_len.val = e6) (source : U32) :
+      host.v6_len.val ≤ a.length ∧ a.val.take host.v6_len.val = e6.held) (source : U32) :
     OwnSource4 (ipMem R MB) host source := by
   obtain ⟨reads, _⟩ := reads_of addr4 addr6
   refine ⟨false, ?_, fun no => Bool.noConfusion no⟩
@@ -100,7 +100,7 @@ theorem sends_from4_none_taken {host : StackHost R MB} (config : host.config = c
     (addr4 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok a ∧
       host.v4_len.val ≤ a.length ∧ a.val.take host.v4_len.val = e4)
     (addr6 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok a ∧
-      host.v6_len.val ≤ a.length ∧ a.val.take host.v6_len.val = e6) (address : U32) :
+      host.v6_len.val ≤ a.length ∧ a.val.take host.v6_len.val = e6.held) (address : U32) :
     Host.sends_from4 (ipMem R MB) host address =
       ok ((hostOf c e4 e6 g4 g6).local4 (natBytes 4 address.val)) := by
   obtain ⟨reads, _⟩ := reads_of addr4 addr6
@@ -116,7 +116,7 @@ theorem held_none_taken {host : StackHost R MB} {mtu : Usize}
     (addr4 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok a ∧
       host.v4_len.val ≤ a.length ∧ a.val.take host.v4_len.val = e4)
     (addr6 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok a ∧
-      host.v6_len.val ≤ a.length ∧ a.val.take host.v6_len.val = e6)
+      host.v6_len.val ≤ a.length ∧ a.val.take host.v6_len.val = e6.held)
     (groupsLen : host.groups4_len.val ≤ 8) (groups : host.groups4.val.take host.groups4_len.val = g4)
     (cast : fictionet_interface_packets.LinkCast) (unit : Slice U8) :
     v4.held (ipMem R MB) host cast unit = v4.held (ipMem R MB) (anyIpOff host) cast unit := by
@@ -153,7 +153,7 @@ theorem v4_held_none_taken {host : StackHost R MB} (valid : ConfigOk c e4 e6 g4 
     (addr4 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok a ∧
       host.v4_len.val ≤ a.length ∧ a.val.take host.v4_len.val = e4)
     (addr6 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok a ∧
-      host.v6_len.val ≤ a.length ∧ a.val.take host.v6_len.val = e6)
+      host.v6_len.val ≤ a.length ∧ a.val.take host.v6_len.val = e6.held)
     (groupsLen : host.groups4_len.val ≤ 8) (groups : host.groups4.val.take host.groups4_len.val = g4)
     (cast : fictionet_interface_packets.LinkCast) (unit : Slice U8) (whole : Whole4 (wire unit.val)) :
     ∃ ou, v4.held (ipMem R MB) host cast unit = ok ou ∧

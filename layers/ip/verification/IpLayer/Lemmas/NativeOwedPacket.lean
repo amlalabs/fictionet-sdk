@@ -89,13 +89,18 @@ theorem nativeOwedPacketHop4_ring (mem : Mem) (host : HostState)
   unfold nativeOwedPacketHop4
   simp only [IpLayerHost.sends_from4_reads mem same, IpLayerHost.next_hop4_for_at_reads mem same]
 
+/-- The IPv6 route of a packet reads only what the choice of a route reads. -/
+theorem nativeOwedPacketHop6_reads (mem : Mem) {a b : HostState} (same : IpLayerHost.SameRouting a b)
+    (packet : Slice U8) (now : U64) :
+    nativeOwedPacketHop6 mem a packet now = nativeOwedPacketHop6 mem b packet now := by
+  unfold nativeOwedPacketHop6
+  simp only [IpLayerHost.sends_from6_reads mem same, IpLayerHost.next_hop6_at_reads mem same]
+
 theorem nativeOwedPacketHop6_ring (mem : Mem) (host : HostState)
     (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (packet : Slice U8) (now : U64) :
     nativeOwedPacketHop6 mem { host with icmp := ring } packet now =
-      nativeOwedPacketHop6 mem host packet now := by
-  have same := IpLayerHost.SameRouting.queue host ring
-  unfold nativeOwedPacketHop6
-  simp only [IpLayerHost.sends_from6_reads mem same, IpLayerHost.next_hop6_at_reads mem same]
+      nativeOwedPacketHop6 mem host packet now :=
+  nativeOwedPacketHop6_reads mem (IpLayerHost.SameRouting.queue host ring) packet now
 
 /-- A family pass reads the same saved packet bytes as the physical FIFO witness.
 The other family keeps its original hop without decoding or routing. -/
@@ -167,6 +172,22 @@ def nativeOwedFrameDecision (mem : Mem) (host : HostState)
   | .V4, .V4 _ => some (nativeOwedPacketHop4 mem host packet now)
   | .V6, .V6 _ => some (nativeOwedPacketHop6 mem host packet now)
   | _, old => some (ok (some old))
+
+/-- The IPv6 recheck's decision on a frame reads only what the choice of a route reads. -/
+theorem nativeOwedFrameDecision6_reads (mem : Mem) {a b : HostState} (same : IpLayerHost.SameRouting a b)
+    (now : U64) (frame : StackBoundary.Frame) :
+    nativeOwedFrameDecision mem a .V6 now frame = nativeOwedFrameDecision mem b .V6 now frame := by
+  have reads (host : HostState) : nativeOwedFrameDecision mem host .V6 now frame = (do
+      let old ← nativeWireAddress frame.nextHop
+      let packet ← nativeWireSlice frame.bytes
+      match old with
+      | .V4 _ => some (ok (some old))
+      | .V6 _ => some (nativeOwedPacketHop6 mem host packet now)) := by
+    unfold nativeOwedFrameDecision
+    refine congrArg _ (funext fun old => congrArg _ (funext fun packet => ?_))
+    cases old <;> rfl
+  rw [reads a, reads b]
+  simp only [nativeOwedPacketHop6_reads mem same]
 
 /-- An owed frame is a hop and the octets of a packet that fits a slice. -/
 theorem owed_frame_form {mem : Mem} {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

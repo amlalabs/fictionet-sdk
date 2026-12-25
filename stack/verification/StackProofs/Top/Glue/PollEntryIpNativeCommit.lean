@@ -57,7 +57,7 @@ asked of the Redirect, of the owed messages, or of the addresses before or after
 theorem IpNativeEvolvedInv.commit
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
     {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    {base c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {base c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State}
     (run : Stack.configure before addrs4 len4 addrs6 len6 routing = ok (true, out))
@@ -98,20 +98,20 @@ theorem IpNativeEvolvedInv.commit
   have room : change.room = min 4 before.ip.host.address_limits.2.val := by
     show min 4 out.ip.host.address_limits.2.val = _
     rw [aux.addressLimitsEq]
-  have installed : ∀ e ∈ change.addrs6,
+  have installed : ∀ e ∈ change.addrs6.held,
       e ∈ out.ip.host.six.addresses.val.take out.ip.host.six.len.val := by
     intro e inside
     have inside' : e ∈ liveAddrs6 out.ip := inside
     rw [post.addrs6Eq] at inside'
     exact IpLayerReconfig.mem_assignedFrom (List.mem_filter.mp (List.mem_of_mem_take inside')).1
-  have mtu : (if change.addrs6 = [] then 68 else 1280) ≤ c.mtu.val := by
+  have mtu : (if change.addrs6.held = [] then 68 else 1280) ≤ c.mtu.val := by
     have old := inv.cfgOk.mtu_ge
     split
     · split at old <;> omega
     · rename_i some'
       have held := fits.held_before (by rw [room]; exact inv.six.held_assigned) some'
       rw [inv.six.held] at held
-      have some6 : e6 ≠ [] := by simpa using held
+      have some6 : e6.held ≠ [] := by simpa using held
       simpa only [some6, ↓reduceIte] using old
   refine ⟨post, fits, redirect, { inv with
     cfgEq := cfg
@@ -180,6 +180,7 @@ theorem IpNativeEvolvedInv.commit
     sixLen := post.bounds.sixLen
     six := {
       configured := rfl
+      networks := rfl
       held := fits.held
       held_assigned := fits.held_assigned
       gateway := rfl

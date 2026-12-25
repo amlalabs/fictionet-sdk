@@ -80,7 +80,7 @@ theorem TransportFrame.station (made : TransportFrame turn request head room pac
   obtain ⟨live, -⟩ := reached.ipRel
   obtain ⟨c, e4, e6, r4, r6, _, _, _, selected, _, at_, chosen, -⟩ :=
     live.transport_wrap_v4 to_ made.header made.size made.ran
-  have inv := at_.inv.shadowRouted
+  have inv := at_.inv
   obtain rfl : liveAddrs4 turn.iface.stack.ip = e4 := inv.live.1
   obtain rfl : liveRoutes4 turn.iface.stack.ip = r4 := inv.routes4Take
   obtain rfl : turn.iface.stack.ip.host.config = c := inv.cfgEq

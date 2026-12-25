@@ -21,7 +21,7 @@ variable {R MB : Usize}
 modeled event clock, with the route witnessed at the host's header clock. -/
 theorem ipNative_route4_headerRefusal_of_header
     {s : StackDriven.IpState R MB} {q : Whole.State} {c₀ c : Config}
-    {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128} {rq : IpSend U32 Unit} {da : Array U8 4#usize}
     {hd : layer.Header (fictionet_interface_packets.Frame U32)}
     {why : fictionet_interface_datagrams.SendRefusal} {selected : Bool} {now : Nat}
@@ -104,7 +104,7 @@ The witness carries the longest-prefix choice at the modeled header clock
 and preserves the state, including the send histories. -/
 theorem ipNative_route4_headerRefusal_at_poll_clock
     {s : Stack R MB} {q : Whole.State} {c₀ c : Config}
-    {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128} {rq : IpSend U32 Unit} {da : Array U8 4#usize}
     {hd : layer.Header (fictionet_interface_packets.Frame U32)}
     {why : fictionet_interface_datagrams.SendRefusal} {selected : Bool} {now : Nat}

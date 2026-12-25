@@ -36,7 +36,7 @@ theorem reconfigured_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     (hH : HostsOf H c₀ e4 g4 g6)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {now : U64}
     {b : fictionet_interface_packets.ToIp (Slice U8)}
-    {c : Config} {e6 : List Cidr6} (hc : GatewayOf c₀ c) {q : Whole.State}
+    {c : Config} {e6 : Addresses6} (hc : GatewayOf c₀ c) {q : Whole.State}
     (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
     (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) (hinv1 : IpInv mem c e4 e6 g4 g6 s1 q1)
     (hnow1 : s1.host.now = s.host.now) (haged1 : q1.aged = q.aged) (hreasm1 : q1.reasm = q.reasm)
@@ -61,12 +61,13 @@ theorem reconfigured_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     (run : ∀ s3, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s2 = ok s3 →
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem).arrive s now b = ok (.Done, s3)) :
     ∃ s3, NoticeDone mem H { c with gateway6 := IpLayerSix.gatewayOf six1 } e4
-        (IpLayerSix.assignedFrom six1 0) g4 g6 ct s l h now b ev s3
+        ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩ g4 g6 ct s l h now b ev s3
         { q1 with
           six := { v with held := v.assigned }
           paths := { q1.paths with routes := q1.paths.routes.filter (fun e => !e.key.ipv6) }
           owed := q1.owed.filterMap
-            (IpLayerDropTo.revalidate_frame6 (IpLayerSix.gatewayOf six1) (IpLayerSix.assignedFrom six1 0)) } ∧
+            (IpLayerDropTo.revalidate_frame6 (IpLayerSix.gatewayOf six1)
+              ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩) } ∧
       s3 = { s2 with deferred_at := s3.deferred_at, retry := s3.retry } := by
   have hrun := hrq.runsInit
   have hnow2 : s2.host.now = s.host.now := by rw [post.shape]; exact hnow1
@@ -79,7 +80,7 @@ theorem reconfigured_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     conv_lhs => rw [hc]
   have hH3 := hostsOf_now hH hgw hinv3.six hinv3.gateway4 hinv3.loopback hinv3.timeout4
   have hkept := IpLayerDropTo.revalidated6_filterMap { c with gateway6 := IpLayerSix.gatewayOf six1 } e4
-    (IpLayerSix.assignedFrom six1 0) g4 g6 _ _
+    ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩ g4 g6 _ _
     (IpLayerReconfig.pathsInv_strip6 (c := c) (c' := { c with gateway6 := IpLayerSix.gatewayOf six1 })
       rfl rfl hinv1.paths) q1.owed
   have hstep := step _ ⟨_, by

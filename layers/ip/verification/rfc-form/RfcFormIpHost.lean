@@ -582,11 +582,18 @@ structure Hosts where
   loopback₀ : Bool
   timeout4₀ : Nat
 
+/-- The IPv6 address `a` is on the network of `cidr`. -/
+def onPrefix6 (a : List UInt8) (cidr : List UInt8 × Nat) : Bool :=
+  beNat a 0 16 / 2 ^ (128 - cidr.2) == beNat cidr.1 0 16 / 2 ^ (128 - cidr.2)
+
 /-- The host's configuration for the addresses it holds, the default router and
 IPv4 default gateway it uses, and the loopback setting and reassembly timeout it
-has now. -/
+has now. The network of a configured IPv6 address is on the link whether or not the address passed its test: "The
+on-link determination is separate from the address assignment" (RFC 5942 1), and the Prefix List is filled also by
+"manual configuration" (4 (1)). -/
 def Hosts.now (H : Hosts) (q : State) : HostConfig :=
-  H.hostAt q.six.held q.six.defaultRouter q.gateway4 q.loopback q.timeout4
+  let host := H.hostAt q.six.held q.six.defaultRouter q.gateway4 q.loopback q.timeout4
+  { host with onLink6 := fun a => host.onLink6 a || q.six.configured.any fun e => onPrefix6 a e.cidr }
 
 /-- The host starts with the configured IPv6 addresses and default router, IPv4
 default gateway, loopback setting and reassembly timeout. -/

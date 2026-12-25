@@ -56,7 +56,7 @@ theorem bcastHop4_zero_false (e4 : List Cidr4) : bcastHop4 e4 0#u32 = false := b
 /-- The invariant of a host with static IPv4 routes. It is the native one, which asks for no
 default router beside a Redirect. -/
 abbrev IpNativeRoutedInv
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) : Prop :=

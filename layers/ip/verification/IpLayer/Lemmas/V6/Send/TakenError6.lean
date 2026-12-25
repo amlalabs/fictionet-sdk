@@ -68,7 +68,7 @@ theorem ipv6NodeMaySend_taking {cfg : HostConfig} {taken : TakenAddress} {networ
   rw [show cfg.own6 (natBytes 16 header.src.toNat) = true from own, Bool.true_or]
 
 /-- A packet the host accepts with the address taken in is destined for the node. -/
-theorem ipv6DestinedForNode_taking {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+theorem ipv6DestinedForNode_taking {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     (ok_ : RoutedConfigOk c e4 e6 g4 g6) {taken : TakenAddress}
     (unicast : ∀ d, taken.v6 = some d → unicastSource6 d = true) {p : Bytes} (long : 40 ≤ p.length)
     (accepted : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) p) :

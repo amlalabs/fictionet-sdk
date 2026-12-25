@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollAnyIpSender4Native
 import IpLayer.Top.Runs.TakenStep
-import StackProofs.Top.Glue.PollEntryIpNativeCapPrepared
+import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
 /-! The event of a send, or of its refusal, under a static route, with `any_ip` on or off: the one
 there was when the host holds the source, and `.taken` with the address when it only takes it in. -/
@@ -80,7 +80,7 @@ theorem sendEv_step_inv {st st' : IpEvolvedState} (plain : sendsError6 ev = fals
     exact ⟨q', ⟨⟨q₁, takenStep_plain plain one, same⟩, counted⟩, rfl⟩
 
 /-- On the evolved relation the sender of the request `rq` is an address taken in at the clock. -/
-theorem IpNativeEvolvedAt.sender_taking {R MB : Usize} {c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeEvolvedAt.sender_taking {R MB : Usize} {c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {ctor : Whole.State → Prop} {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState} {rq : IpSend U32 Unit}
@@ -91,7 +91,7 @@ theorem IpNativeEvolvedAt.sender_taking {R MB : Usize} {c : Config} {e4₀ e4 : 
 
 /-- On the evolved relation: the event of the request `rq`, with the routers its longest live
 routes name. -/
-theorem IpNativeEvolvedAt.step_send {R MB : Usize} {c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeEvolvedAt.step_send {R MB : Usize} {c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {ctor : Whole.State → Prop} {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState} {q' : Whole.State} {rq : IpSend U32 Unit}

@@ -43,7 +43,7 @@ theorem reconfigured_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     (hH : HostsOf H c₀ e4 g4 g6)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {now : U64}
     {b : fictionet_interface_packets.ToIp (Slice U8)}
-    {c : Config} {e6 : List Cidr6} (hc : GatewayOf c₀ c) {q : Whole.State}
+    {c : Config} {e6 : Addresses6} (hc : GatewayOf c₀ c) {q : Whole.State}
     (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
     (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) (hinv1 : IpInv mem c e4 e6 g4 g6 s1 q1)
     (hnow1 : s1.host.now = s.host.now) (haged1 : q1.aged = q.aged) (hreasm1 : q1.reasm = q.reasm)
@@ -79,7 +79,7 @@ theorem reconfigured_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     conv_lhs => rw [hc]
   have hH3 := hostsOf_now hH hgw hinv3.six hinv3.gateway4 hinv3.loopback hinv3.timeout4
   have hkept := IpLayerDropTo.revalidated6_filterMap { c with gateway6 := IpLayerSix.gatewayOf six1 } e4
-    (IpLayerSix.assignedFrom six1 0) g4 g6 _ _
+    ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩ g4 g6 _ _
     (IpLayerReconfig.pathsInv_strip6 (c := c) (c' := { c with gateway6 := IpLayerSix.gatewayOf six1 })
       rfl rfl hinv1.paths) q1.owed
   have hstep := step _ ⟨_, by

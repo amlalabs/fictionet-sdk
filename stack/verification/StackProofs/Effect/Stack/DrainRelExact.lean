@@ -64,7 +64,7 @@ def ExactLog (H : Whole.Hosts) (now : U64) :
 
 /-- IP's relation at a named RFC state, under the configuration `c` and the
 IPv6 addresses `e6`. -/
-abbrev IpAt (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+abbrev IpAt (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
     (g6 : List U128) (ct : Whole.State → Prop) (ip : StackIp R MB) (log : List Whole.Ev)
     (calls : List IpLayerTop.IpEv) (q : Whole.State) : Prop :=
   IpLayerTop.IpRelAt (StackEffect.stackMem R MB) H c e4 e6 g4 g6 ct
@@ -75,7 +75,7 @@ abbrev IpAt (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
 notice's event, and IP is related to the RFC state with the notice's owed
 messages dropped and its IPv6 link MTU. -/
 theorem queued_notice_exact {H : Whole.Hosts} {c : Config}
-    {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
+    {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {ip : StackIp R MB} {log : List Whole.Ev} {calls : List IpLayerTop.IpEv} {q : Whole.State}
     (hrq : IpAt H c e4 e6 g4 g6 ct ip log calls q) (now : U64) (item : fictionet_layer_link.OwedUp)
     (keeps : KeepsSix ip.host.six.router item) :
@@ -129,7 +129,7 @@ RFC state the notices leave, one after the other (`afterNotices`). -/
 theorem drain_link_up_rel_exact {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
     (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u')
-    {H : Whole.Hosts} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {H : Whole.Hosts} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop} :
     ∀ (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
       (log : List Whole.Ev) (calls : List IpLayerTop.IpEv) (q : Whole.State),
@@ -224,7 +224,7 @@ invariant bounds the ordinary notice limit (`upward_notices_le_of_inv`). -/
 theorem drain_link_up_rel_exact_of_inv {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
     (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u')
-    {H : Whole.Hosts} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {H : Whole.Hosts} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
     (log : List Whole.Ev) (calls : List IpLayerTop.IpEv) (q : Whole.State)

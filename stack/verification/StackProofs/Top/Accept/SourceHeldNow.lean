@@ -56,14 +56,14 @@ private theorem ipAddrOf_six (a : Std.Array U8 16#usize) : RfcFormIpReading.ipAd
 private theorem ipHas_four (reached : PublicReached p state m) (a : Std.Array U8 4#usize) :
     IpHas state.ifaceState.stack.ip (.V4 a) ↔ HoldsNow state.ifaceState.cx.addressing (.V4 a) := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
-  obtain ⟨table, read, fits, -⟩ := at_.inv.shadowRouted.addr4
+  obtain ⟨table, read, fits, -⟩ := at_.inv.addr4
   obtain ⟨has, run, is⟩ := Library.ok_of_spec (IpLayerHost.holds4_spec (ipMem _ _) state.ifaceState.stack.ip.host table
     read fits (core.num.U32.from_be_bytes a))
   have shown : table.val.take state.ifaceState.stack.ip.host.v4_len.val = requested4 state.ifaceState.cx.addressing := by
     cases Library.ok_inj read
     rw [reached.lower.held.addresses]
     refine Eq.trans ?_ reached.lower.held.addrs4
-    simp [liveAddrs4, withShadowSix]
+    simp [liveAddrs4]
   simp only [IpHas, run, ok.injEq, is, shown]
   change _ ↔ ∃ c ∈ (requested4 state.ifaceState.cx.addressing).map _, _
   simp [valueOf, UScalar.eq_equiv, -List.map_take]
@@ -74,7 +74,7 @@ private theorem ipHas_six (reached : PublicReached p state m) (ip : s.ip = m.bas
     IpHas state.ifaceState.stack.ip (.V6 a) ↔ (st.hostConfig s.ip).own6 (RfcFormIpReading.ipAddrOf (.V6 a)) = true := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
   obtain ⟨-, -, -, -, -, -, six⟩ := IpLayerTop.ipNativeRoutedRuns_det (ip ▸ controlRun_runs run) at_.runsInit
-  obtain ⟨table, read, fits, is_⟩ := at_.inv.shadowRouted.addr6
+  obtain ⟨table, read, fits, is_⟩ := at_.inv.addr6
   obtain ⟨_, has, is⟩ := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _ _) state.ifaceState.stack.ip.host table
     read fits (core.num.U128.from_be_bytes a))
   change table.val.take state.ifaceState.stack.ip.host.v6_len.val = _ at is_
@@ -93,7 +93,7 @@ private theorem ipHas_six (reached : PublicReached p state m) (ip : s.ip = m.bas
 private theorem ipHas_shown (reached : PublicReached p state m) {a : Std.Array U8 16#usize}
     (has : IpHas state.ifaceState.stack.ip (.V6 a)) : HoldsNow state.ifaceState.cx.addressing (.V6 a) := by
   obtain ⟨_, _, _, _, _, st, at_⟩ := reached_ip reached
-  obtain ⟨table, read, fits, is_⟩ := at_.inv.shadowRouted.addr6
+  obtain ⟨table, read, fits, is_⟩ := at_.inv.addr6
   obtain ⟨found, run, is⟩ := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _ _) state.ifaceState.stack.ip.host table
     read fits (core.num.U128.from_be_bytes a))
   obtain rfl := Library.ok_inj (run.symm.trans has)

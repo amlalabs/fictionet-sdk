@@ -20,7 +20,7 @@ each longer than its path allows at `now`, are gone, and `rest` is still owed. I
 full, the head of `rest` fits its path at `now`. -/
 structure EchoRoom
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (drops rest : List StackBoundary.Frame) : Prop where
   run : (if s.host.icmp.len >= s.host.icmp.count then Host.settle_owed mem s.host now else ok s.host) =
@@ -32,7 +32,7 @@ structure EchoRoom
 /-- Room is made at the host's own clock, so the clock stays. -/
 theorem echo_room_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (inv : IpInv mem c e4 e6 g4 g6 s q) (clock : now.val = s.host.now.val) :
     ∃ ring drops rest, EchoRoom mem c e4 e6 g4 g6 s q now ring drops rest := by

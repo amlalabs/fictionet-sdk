@@ -83,7 +83,7 @@ theorem frame_to_tcp {state : p.State} {m : PublicModel p} (reached : PublicReac
   obtain rfl : proto = fictionet_layer_tcp.PROTOCOL := UScalar.eq_of_val_eq
     (carries.trans (tcp.trans (by simp [fictionet_layer_tcp.PROTOCOL])))
   obtain ⟨a, takes⟩ := deliver_gives linkUp ipUp run
-  obtain ⟨x, bytes, alone, valid, source, reads⟩ := tcp_reads atSt.inv.shadowRouted.cfgOk plain hands
+  obtain ⟨x, bytes, alone, valid, source, reads⟩ := tcp_reads atSt.inv.cfgOk plain hands
   refine ⟨_, a, x, takes, fun _ => ?_, bytes, alone, valid, source, reads _⟩
   change match dg.endpoints with | .V4 _ _ => True | .V6 _ _ => _
   rw [(hands_plain plain hands).2.2.2]

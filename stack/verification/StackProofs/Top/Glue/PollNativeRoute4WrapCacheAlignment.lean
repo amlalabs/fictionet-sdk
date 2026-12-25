@@ -52,7 +52,7 @@ theorem send4_anyIds4_iff_cache_after_restoring_routes
 an off-link send already has the required cached first hop. On-link sends
 need no cache entry. -/
 theorem ipNativeEvolvedAt_wrap4_iff_cached_firstHop
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}

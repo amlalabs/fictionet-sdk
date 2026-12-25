@@ -108,7 +108,7 @@ theorem ipEvolvedStep_specInv {st st' : IpEvolvedState} {e : IpEvolvedEv}
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_frame hinv rfl rfl
   | configuredExpire4 _ k _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_remove hinv k rfl rfl
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, _, hc⟩ := hs
+    obtain ⟨_, _, _, _, hc⟩ := hs
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact IpLayerRuns.specInv_frame hinv rfl rfl
 
 /-- `any_ip` after an event. -/
@@ -157,7 +157,7 @@ theorem ipEvolvedStep_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
   | configuredExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, _, hc⟩ := hs
+    obtain ⟨_, _, _, _, hc⟩ := hs
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The host configuration of a state reads its routers, addresses, groups, IPv6 table,
@@ -326,7 +326,7 @@ theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     obtain ⟨_, _, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, _, rfl⟩ := h2
     exact ⟨hgw, he4, hr4, hr6, by simp [hre], by simp [hhe], hsi, hlb, hto4, hqg⟩
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, _, hc1⟩ := h1; obtain ⟨_, _, _, hc2⟩ := h2
+    obtain ⟨_, _, _, _, hc1⟩ := h1; obtain ⟨_, _, _, _, hc2⟩ := h2
     rcases hc1 with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rcases hc2 with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
       exact ⟨hgw, he4, hr4, hr6, hre, hhe, rfl, hlb, hto4, hqg⟩
 

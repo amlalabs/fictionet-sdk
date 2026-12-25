@@ -50,7 +50,7 @@ def NoHop4Static (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
 /-- Live IPv6 next-hop predicate matching native `Host.next_hop6_at` against
 the installed static route list `r6` at time `now` (using the shared
 `LongestPrefixRoute6` + `hop6Of` vocabulary). -/
-def FirstHop6Static (c : Config) (e6 : List Cidr6) (r6 : List routes.Route6)
+def FirstHop6Static (c : Config) (e6 : Addresses6) (r6 : List routes.Route6)
     (now : U64) (dst : U128) (nh : U128) : Prop :=
   ∃ sg : Option U128,
     LongestPrefixRoute6
@@ -59,7 +59,7 @@ def FirstHop6Static (c : Config) (e6 : List Cidr6) (r6 : List routes.Route6)
     hop6Of (sg.getD c.gateway6) e6 dst = some nh
 
 /-- Live IPv6 no-route predicate matching native `Host.next_hop6_at = ok none`. -/
-def NoHop6Static (c : Config) (e6 : List Cidr6) (r6 : List routes.Route6)
+def NoHop6Static (c : Config) (e6 : Addresses6) (r6 : List routes.Route6)
     (now : U64) (dst : U128) : Prop :=
   ∃ sg : Option U128,
     LongestPrefixRoute6
@@ -96,7 +96,7 @@ theorem noHop4Static_nil_iff {c : Config} {e4 : List Cidr4}
     exact ⟨none, by simp [LongestPrefixRoute4], by rw [hnone]; exact hhop⟩
 
 /-- When `r6 = []`, `FirstHop6Static` collapses to frozen `hop6Of c.gateway6`. -/
-theorem firstHop6Static_nil_iff {c : Config} {e6 : List Cidr6}
+theorem firstHop6Static_nil_iff {c : Config} {e6 : Addresses6}
     {now : U64} {dst nh : U128} :
     FirstHop6Static c e6 [] now dst nh ↔ hop6Of c.gateway6 e6 dst = some nh := by
   constructor
@@ -107,19 +107,20 @@ theorem firstHop6Static_nil_iff {c : Config} {e6 : List Cidr6}
   · intro hhop
     exact ⟨none, by simp [LongestPrefixRoute6], by simpa using hhop⟩
 
-theorem ipConfiguredInv_liveAddrs6
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem ipConfiguredInv_liveAddresses6
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q) :
-    liveAddrs6 s = e6 := by
+    liveAddresses6 s = e6 := by
   obtain ⟨s6, hs6, _, ht6⟩ := hinv.addr6
   have : s6 = s.host.v6.to_slice := Result.ok_injective hs6.symm
-  subst this; simpa only [Array.val_to_slice, liveAddrs6] using ht6
+  subst this
+  exact congrArg₂ Addresses6.mk (by simpa only [Array.val_to_slice, liveAddrs6] using ht6) hinv.six.networks.symm
 
 /-- Live `Host.next_hop6_at` lookup directly from `IpConfiguredInv`. -/
 theorem ipConfiguredInv_next_hop6_at
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
@@ -134,12 +135,12 @@ theorem ipConfiguredInv_next_hop6_at
   obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop6_live_lookup hinv.bounds dst now
   rw [hinv.routes6Take] at hlpm
   rw [show liveGateway6 s = c.gateway6 from congrArg Config.gateway6 hinv.cfgEq,
-    ipConfiguredInv_liveAddrs6 hinv] at hrun
+    ipConfiguredInv_liveAddresses6 hinv] at hrun
   exact ⟨sg, hlpm, hrun⟩
 
 /-- Live `Host.next_hop6` lookup at `s.host.now` directly from `IpConfiguredInv`. -/
 theorem ipConfiguredInv_next_hop6
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q) (dst : U128) :
@@ -262,7 +263,7 @@ theorem reasmInv_weaken_cfg {cfg₁ cfg₂ : HostConfig}
 all timeouts, contains all current `hostOf c e4 e6 g4 g6` destinations, and
 witnesses `ReasmInv` for every retained legacy and current slot without dropping any. -/
 theorem IpConfiguredInv.reasm_merged
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -285,7 +286,7 @@ variable {R MB : Usize}
 
 namespace IpConfiguredInv
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
   {s : StackDriven.IpState R MB} {q : Whole.State}
 

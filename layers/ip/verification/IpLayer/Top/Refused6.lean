@@ -44,7 +44,7 @@ theorem Refused6.not_dropped {cfg : HostConfig} {loopback : Bool} {p : List UInt
   · exact something none_
   · exact large.2 e stops
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {taken : TakenAddress}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {taken : TakenAddress}
   {p : Slice U8} {decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error} {e : Ipv6Error}
 
 /-- The native decoder refuses a packet for this host, or reads it as far as an AH or ESP, and the error ends its processing. -/

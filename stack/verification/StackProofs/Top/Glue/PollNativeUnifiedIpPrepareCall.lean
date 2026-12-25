@@ -66,7 +66,7 @@ theorem ipNativeUnifiedRel_prepareAt_quiet
   obtain ⟨timely, fits⟩ := ready hd rfl
   have live := reached
   obtain ⟨⟨_, _, _, _, _, state, post⟩, htail'⟩ := reached
-  have owed : Owes (ipMem R MB) written.host.icmp state.q.owed := post.inv.shadowRouted.owed
+  have owed : Owes (ipMem R MB) written.host.icmp state.q.owed := post.inv.owed
   obtain ⟨candidate, read, empty, nonempty⟩ := front_spec (ipMem R MB) written.host.icmp state.q.owed owed
   have candidateEq := Library.ok_inj (read.symm.trans front)
   cases queue : state.q.owed with
@@ -74,14 +74,14 @@ theorem ipNativeUnifiedRel_prepareAt_quiet
   | cons frame rest =>
     obtain ⟨actual, actualEq, size, bounded, _, bytes, _, _⟩ := nonempty frame rest queue
     have same := Option.some.inj (actualEq.symm.trans candidateEq)
-    refine ⟨same ▸ bounded.trans post.inv.shadowRouted.icmpSizeMax, same ▸ size.trans bytes.symm,
+    refine ⟨same ▸ bounded.trans post.inv.icmpSizeMax, same ▸ size.trans bytes.symm,
       timely, ?_, ?_, ?_⟩
     · intro input length
-      obtain ⟨next, output, more, run, _, nextRel, moreAt, moreTime⟩ :=
+      obtain ⟨next, output, more, run, nextRel, moreAt, moreTime⟩ :=
         ipNativeUnifiedRel_prepared_emit_quiet now input live front fits length
       exact ⟨next, output, more, run, (ip_emit_length run).trans length, nextRel, moreAt, moreTime⟩
     · intro why
-      obtain ⟨next, more, run, _, nextRel, moreAt, moreTime⟩ :=
+      obtain ⟨next, more, run, nextRel, moreAt, moreTime⟩ :=
         ipNativeUnifiedRel_prepared_unsent_quiet now why live front
       exact ⟨next, more, run, nextRel, moreAt, moreTime⟩
     · obtain ⟨tick, run, _⟩ := IpEffect.ip_deferred_effect (ipMem R MB) written now
@@ -89,7 +89,7 @@ theorem ipNativeUnifiedRel_prepareAt_quiet
       have reachedNext : Rel next ((l ++ events) ++ []) (h ++ [.deferred (callTime now)]) := by
         rw [List.append_nil]
         exact ⟨⟨_, _, _, _, _, state, { post with
-          inv := post.inv.with_deferred tick
+          inv := post.inv.with_retry tick none
           kept := ⟨post.kept.allowed,
             by simpa [tookBelow_append, tookBelow, RfcFormIpReading.ipReading] using post.kept.below,
             by simpa [tookAbove_append, tookAbove] using post.kept.above,

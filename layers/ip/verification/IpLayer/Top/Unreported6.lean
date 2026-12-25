@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {taken : TakenAddress}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {taken : TakenAddress}
 
 /-- A packet the native decoder refuses, or reads as far as an AH or ESP, and the host has no message for is one to drop, or
 an error that needs no message ends its processing. -/

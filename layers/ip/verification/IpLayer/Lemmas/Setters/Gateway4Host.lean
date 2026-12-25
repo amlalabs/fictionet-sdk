@@ -19,7 +19,7 @@ namespace IpLayerSetters
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- Whether a path is direct does not depend on the IPv4 default gateway. -/
-theorem direct4_gateway4 (c : Config) (g : U32) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem direct4_gateway4 (c : Config) (g : U32) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (src dst : List UInt8) :
     direct4 (hostOf { c with gateway4 := g } e4 e6 g4 g6) src dst =
       direct4 (hostOf c e4 e6 g4 g6) src dst := by
@@ -28,7 +28,7 @@ theorem direct4_gateway4 (c : Config) (g : U32) (e4 : List Cidr4) (e6 : List Cid
 
 /-- A reassembly matched to its slot stays matched: `SlotMatches` reads the host only through
 `destined4`. -/
-theorem slotMatches_gateway4 (c : Config) (g : U32) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem slotMatches_gateway4 (c : Config) (g : U32) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) {dataMax : Nat} {bs : Slice U8} {i : Nat} {sl : reasm.Slot}
     {k : Key} {q : Reassembly} (h : SlotMatches (hostOf c e4 e6 g4 g6) dataMax bs i sl k q) :
     SlotMatches (hostOf { c with gateway4 := g } e4 e6 g4 g6) dataMax bs i sl k q := by
@@ -42,7 +42,7 @@ theorem slotMatches_gateway4 (c : Config) (g : U32) (e4 : List Cidr4) (e6 : List
 
 /-- The reassembly table's invariant holds under the host with the new gateway. -/
 theorem reasmInv_gateway4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (g : U32) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+    (c : Config) (g : U32) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
     (g6 : List U128) {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {qr : List (Key × Reassembly)} (h : ReasmInv mem (hostOf c e4 e6 g4 g6) r qr) :
     ReasmInv mem (hostOf { c with gateway4 := g } e4 e6 g4 g6) r qr := by
@@ -59,7 +59,7 @@ theorem reasmInv_gateway4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         slot_matches := slotMatches_gateway4 c g e4 e6 g4 g6 hi.slot_matches }⟩
 
 /-- An owed frame whose next hop is no IPv4 address is an IPv6 packet. -/
-theorem owed_ipv6_of_hop (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+theorem owed_ipv6_of_hop (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
     (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
     (hp : PathsInv c redir st) (f : StackBoundary.Frame) (valid : OwedFrameOk c e4 e6 g4 g6 redir f)
     (family : f.nextHop.length ≠ 4) :
@@ -80,7 +80,7 @@ theorem owed_ipv6_of_hop (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : 
 
 /-- An owed IPv6 frame stays ready for `Step.out` when the IPv4 default gateway, the Redirect
 held and the IPv4 route cache entries change: its first hop reads none of them. -/
-theorem owedFrameOk_gateway4_v6 (c : Config) (g : U32) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem owedFrameOk_gateway4_v6 (c : Config) (g : U32) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir redir' : Option (U32 × U32 × U8 × U32))
     (st : HostPaths) (hp : PathsInv c redir st) (f : StackBoundary.Frame)
     (is6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true)
@@ -101,7 +101,7 @@ theorem owedFrameOk_gateway4_v6 (c : Config) (g : U32) (e4 : List Cidr4) (e6 : L
 
 /-- An owed IPv4 frame, sent to the first hop its path has under the new gateway and Redirect, is
 ready for `Step.out`. -/
-theorem owedFrameOk_gateway4_v4 (c : Config) (g : U32) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem owedFrameOk_gateway4_v4 (c : Config) (g : U32) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir redir' : Option (U32 × U32 × U8 × U32))
     (f : StackBoundary.Frame)
     (is4 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false)

@@ -17,7 +17,7 @@ variable {R MB : Usize}
 /-- Arrival checks pending responses at the effective call clock. The host
 advances its clock only when the check removes a response. -/
 structure NativeArrivalSettlePost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (host : StackHost R MB) (state : Whole.State) (events : List Whole.Ev) : Prop where
@@ -46,7 +46,7 @@ structure NativeArrivalSettlePost
 effective clock in both branches. Age is recorded only when settlement advances
 the host to that clock by removing pending responses. -/
 theorem native_settle_owed_for_arrival
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

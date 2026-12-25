@@ -29,8 +29,8 @@ variable {R MB : Usize} {c₀ : fictionet_layer_ip.Config} {e4₀ : List fiction
 
 private theorem ip_given {c e4 e6 r4 r6 st} (at_ : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 ip l h st) :
     liveAddrs4 ip = st.addrs4 ∧ liveGateway4 ip = st.gateway4 :=
-  ⟨at_.inv.toRoutedInv.live.1.trans at_.addrs4Eq.symm,
-    (congrArg (·.gateway4) at_.inv.toRoutedInv.cfgEq).trans (congrArg (·.gateway4) at_.cfgBase)⟩
+  ⟨at_.inv.live.1.trans at_.addrs4Eq.symm,
+    (congrArg (·.gateway4) at_.inv.cfgEq).trans (congrArg (·.gateway4) at_.cfgBase)⟩
 
 private theorem ip_configured6 {c e4 e6 r4 r6 st}
     (at_ : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 ip l h st) :

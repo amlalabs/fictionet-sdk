@@ -38,7 +38,7 @@ variable {R MB : Usize}
 
 /-- A step that keeps IP's host and reassembly keeps its invariant. -/
 private theorem ipInv_of_host_reasm {ip ip' : StackIp R MB} {c : fictionet_layer_ip.Config}
-    {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32}
+    {e4 : List fictionet_layer_ip.Cidr4} {e6 : IpLayerHost.Addresses6} {g4 : List U32}
     {g6 : List U128} {q : FictionetSpec.Ip.Host.Whole.State}
     (inv : IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip q)
     (host : ip'.host = ip.host) (reasm : ip'.reasm = ip.reasm) :
@@ -60,7 +60,7 @@ premise `upward_notices ≤ 32`: the retry changes the ring and `router_told` (n
 the 32-place ring and the pull fails (`pull_owed_up_before_due_with_order`). -/
 theorem drain_link_up_unreachable_before_due {U : Type} (UpperInst : Upper U)
     (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper informed upper1 : U) (now : U64) (n : Nat) (hop : U128) (token : U64)
-    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6}
+    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : IpLayerHost.Addresses6}
     {g4 : List U32} {g6 : List U128} {q : Whole.State}
     (hinv : IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip q)
     (hlen : l.owed_up_len.val = n + 1) (hstart : l.owed_up_start.val < 32)
@@ -122,7 +122,7 @@ setting: one upward notice), so the drain has a second notice to hand up and `ro
 changes. -/
 theorem drain_link_up_single_unreachable {U : Type} (UpperInst : Upper U)
     (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper informed upper1 : U) (now : U64) (hop : U128) (token : U64)
-    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6}
+    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : IpLayerHost.Addresses6}
     {g4 : List U32} {g6 : List U128} {q : Whole.State}
     (hinv : IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip q)
     (hlen : l.owed_up_len.val = 1) (hstart : l.owed_up_start.val < 32)

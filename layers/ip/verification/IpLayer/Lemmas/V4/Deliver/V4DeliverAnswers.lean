@@ -30,7 +30,7 @@ open scoped Classical
 after it. -/
 structure EchoAnswered
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) (qx : Whole.State)
     (hx h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (act : Icmp4Action) (owe : List StackBoundary.Frame)
@@ -46,7 +46,7 @@ name: the rest of `v4.deliver` runs (`ran`), the answer `act`, the paths and owe
 it, and the host `h'`. -/
 structure RedirectAnswered
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) (qx : Whole.State)
     (hx h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ran : Prop) : Type where
@@ -63,7 +63,7 @@ structure RedirectAnswered
 /-- `Answer4` for an ICMPv4 Echo Request the host does not answer (it
 was not sent to one of the host's own addresses): the request is discarded. -/
 theorem answer4_echo_discard
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (q : Whole.State) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
     (hdst : h.destination.val = v4Dst (wire p.val))
@@ -124,7 +124,7 @@ theorem answer4_echo_discard
 /-- `Answer4` for an accepted ICMPv4 message whose type is none of 3, 5, 8, 11 and 12: the
 host answers nothing. -/
 theorem answer4_of_other_kind
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (q : Whole.State) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h8 : 8 ≤ (payload4 (wire p.val)).length)
     (d_m : Ipv4Datagram) (hdm : ipv4Meaning (wire p.val) = some d_m)

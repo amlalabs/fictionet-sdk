@@ -53,7 +53,7 @@ runs to `q`, which `s` is related to, whose IPv6 reassemblies satisfy `zeroOk`, 
 `l` takes and gives, and the host clock is `l`'s latest time. -/
 structure IpRelPre
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (h : List IpEv) (q : Whole.State) : Prop where
   /-- `l` runs to `q` by steps with the IPv4 Identification rule left out, with
@@ -71,7 +71,7 @@ to the host clock (`IpLayerAge.ip_age`), so a call that reads them without movin
 RFC state's. -/
 structure IpRelAt
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (h : List IpEv) (q : Whole.State) : Prop
     extends IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q where
@@ -86,14 +86,14 @@ explicit upper-layer `.released` event), matching `LayerJoin.chain_arrive` /
 `LayerJoin.chain_held` and `LayerRfc.Reach.release` / `Reach.heldRefused`. -/
 def IpRelEntries
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (h : List IpEv) : Prop :=
   ∃ q : Whole.State, IpRelAt mem H c e4 e6 g4 g6 ct zeroOk s l h q
 
 abbrev IpRelCore
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) :=
   IpRelEntries mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)))
 
@@ -117,7 +117,7 @@ def IpRelHosts
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev)
     (h : List IpEv) : Prop :=
-  ∃ (c : Config) (e6 : List Cidr6), GatewayOf c₀ c ∧
+  ∃ (c : Config) (e6 : Addresses6), GatewayOf c₀ c ∧
     IpRelCore mem H c e4 e6 g4 g6 ct s l h
 
 /-- `HeldThen` of a relation holds of any relation the first implies. -/
@@ -162,7 +162,7 @@ theorem IpRelHosts.six_len
 /-- The runs of a related state, from `Whole.State.Initial`. -/
 theorem IpRelPre.runsInit
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
     (r : IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q) :
@@ -170,7 +170,7 @@ theorem IpRelPre.runsInit
   r.runs.runs
 
 /-- An owed frame of the IP layer is atomic when it is an IPv4 one. -/
-theorem owedFrameOk_atomic {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+theorem owedFrameOk_atomic {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
     {g6 : List U128} {redir : Option (U32 × U32 × U8 × U32)} (f : StackBoundary.Frame)
     (ok : OwedFrameOk c e4 e6 g4 g6 redir f) (d : Ipv4Datagram)
     (hd : Whole.owedDatagram4 ipChoices f = some d) : Ipv4Atomic d := by
@@ -187,7 +187,7 @@ theorem owedFrameOk_atomic {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 
     exact ⟨df, mf', off⟩
 
 /-- Every IPv4 message a state of the IP layer owes is atomic (`OwedFrameOk`). -/
-theorem owedAtomic_of_ok {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+theorem owedAtomic_of_ok {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
     {g6 : List U128} {redir : Option (U32 × U32 × U8 × U32)} {q : Whole.State}
     (ok : ∀ f ∈ q.owed, OwedFrameOk c e4 e6 g4 g6 redir f) : Whole.OwedAtomic ipChoices q :=
   fun f mf => owedFrameOk_atomic f (ok f mf)
@@ -229,7 +229,7 @@ theorem runsInit_snoc_nr {H : Whole.Hosts} {cfg : HostConfig}
 /-- `runs_snocAny` from a related state. -/
 theorem IpRelPre.snocAny
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q q' : Whole.State}
     {e : Whole.Ev} (r : IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q)
@@ -241,7 +241,7 @@ theorem IpRelPre.snocAny
 /-- `runs_snoc_nr` from a related state. -/
 theorem IpRelPre.snoc
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q q' : Whole.State}
     {e : Whole.Ev} (r : IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q)

@@ -33,16 +33,6 @@ theorem errors4_eq (log : List IpNativeRoutedEv) : errors4 log = errorTimes4 log
       | (rename_i ev _ _ _ _; cases ev <;> first | rfl | (rename_i owe; cases owe <;> rfl))
   | _ => rfl
 
-/-- The IPv6 table is no part of the answer. -/
-theorem RefusalAnswer4.with_six {past : List Nat} {at_ : U64} {p : List UInt8} {link : StackBoundary.LinkCast}
-    {owe : List StackBoundary.Frame} (answer : RefusalAnswer4 c₀ st past at_ p link owe) (real : Whole.Six)
-    (held : real.held = st.q.six.held) (router : real.defaultRouter = st.q.six.defaultRouter) :
-    RefusalAnswer4 c₀ { st with q := { st.q with six := real } } past at_ p link owe := by
-  have host := IpEvolvedState.hostConfig_withSix c₀ st real held router
-  refine ⟨answer.version, ?_, ?_, answer.from_⟩
-  · rw [host]; exact answer.silent
-  · rw [host]; exact answer.routed
-
 private theorem takenFor4_none {at_ : U64} {p : List UInt8} (none_ : (st.takenFor4 at_ p).v4 = none) :
     st.takenFor4 at_ p = {} := by
   unfold IpEvolvedState.takenFor4 at none_ ⊢
@@ -98,7 +88,7 @@ variable {start : IpEvolvedState → Prop} {l es : List IpNativeRoutedEv}
 
 section
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {g4 : List U32} {g6 : List U128} {s' : StackDriven.IpState R MB} {limit : icmp.Limit} {before t : Nat}
   {q q' : Whole.State} {above : List Whole.FromTransport} {up : List Whole.Up}
 
@@ -107,40 +97,30 @@ theorem RoutedV4Returned.control
     (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st limit before t q above up s' es q')
     (counted : ErrorsCounted limit before (errors4 l))
     (came : ∀ p link why, .handBack p link why ∈ above → SenderCame4 (l.flatMap (ipNativeRoutedBelow c₀)) p)
-    (real : Whole.Six) (held : real.held = q.six.held)
-    (router : real.defaultRouter = q.six.defaultRouter)
-    (run : AccountedLog c₀ start l { st with q := { q with six := real } }) :
-    AccountedLog c₀ start (l ++ es) { st with q := { q' with six := real } } := by
+    (run : AccountedLog c₀ start l { st with q := q }) :
+    AccountedLog c₀ start (l ++ es) { st with q := q' } := by
   by_cases refused : ∃ p link why, .handBack p link why ∈ above
   · obtain ⟨p, link, why, shown⟩ := refused
     obtain ⟨pre, at_, owe, tail, q1, e, is_, split, first, step, rest, quietPre, quietTail, answer⟩ :=
       returned.answered _ counted p link why shown
     subst split
-    have keeps := List.forall_mem_append.mp returned.suffix.keepsSix
-    have keepsTail := List.forall_mem_cons.mp keeps.2
-    obtain ⟨same, run1⟩ := RunsAnswered4.control (st := { st with q := q }) first keeps.1 quietPre real held router run
-    have held1 : real.held = q1.six.held := held.trans (congrArg Whole.Six.held same.symm)
-    have router1 : real.defaultRouter = q1.six.defaultRouter := router.trans (congrArg Whole.Six.defaultRouter same.symm)
-    obtain ⟨_, stepReal⟩ := ipNativeRoutedStep_lift_six keepsTail.1 held1 router1 step
+    have run1 := first.control quietPre run
     have past : errors4 (l ++ pre) = errors4 l := by
       rw [errors4_eq, errors4_eq, errorTimes4_append, errorTimes4_none (runs_step_imp And.left first) (List.Subset.refl _)
         (fun p link why shown => by
           obtain ⟨x, inside, reads⟩ := List.mem_flatMap.mp shown
           exact quietPre x inside p link why reads), List.append_nil]
-    have accounted := refused4_explained (why := why)
-      (answer.with_six (st := { st with q := q1 }) real held1 router1)
+    have accounted := refused4_explained (why := why) answer
     subst is_
     obtain ⟨p₀, ⟨link₀, input⟩, same₀⟩ := came p link why shown
-    have run2 := run1.next stepReal ⟨by rw [past]; exact accounted.1, accounted.2.1, accounted.2.2.1, accounted.2.2.2,
+    have run2 := run1.next step ⟨by rw [past]; exact accounted.1, accounted.2.1, accounted.2.2.1, accounted.2.2.2,
       fun _ _ _ _ _ is_ => by
         cases wholeEvent_arrivalEv4.symm.trans is_
         exact ⟨p₀, ⟨link₀, by rw [List.flatMap_append]; exact List.mem_append_left _ input⟩, same₀⟩⟩
-    obtain ⟨_, run3⟩ := RunsAnswered4.control (st := { st with q := { q1 with owed := q1.owed ++ owe } }) rest
-      keepsTail.2 quietTail real held1 router1 run2
+    have run3 := rest.control quietTail run2
     rw [List.append_assoc, List.append_assoc] at run3
     exact run3
-  · refine (RunsAnswered4.control (st := { st with q := q }) returned.suffix.answered returned.suffix.keepsSix
-      (fun e inside p link why shown => refused ⟨p, link, why, ?_⟩) real held router run).2
+  · refine returned.suffix.answered.control (fun e inside p link why shown => refused ⟨p, link, why, ?_⟩) run
     rw [← returned.obs.above]
     exact List.mem_flatMap.mpr ⟨e, inside, shown⟩
 

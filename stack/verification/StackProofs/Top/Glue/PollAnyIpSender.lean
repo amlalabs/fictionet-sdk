@@ -14,14 +14,14 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- The host sends from the IPv6 address `src` at the clock `clock`, and only takes it in. -/
-def takenSender6 (c : Config) (e6 : List Cidr6) (r6 : List routes.Route6) (clock : U64) (src : U128) : Bool :=
+def takenSender6 (c : Config) (e6 : Addresses6) (r6 : List routes.Route6) (clock : U64) (src : U128) : Bool :=
   (c.any_ip && unicastSource6 src &&
-      (selectRoute6 r6 src clock).any fun router => e6.any fun cidr => decide (cidr.address = router)) &&
-    !(e6.any fun cidr => decide (cidr.address = src))
+      (selectRoute6 r6 src clock).any fun router => e6.held.any fun cidr => decide (cidr.address = router)) &&
+    !(e6.held.any fun cidr => decide (cidr.address = src))
 
 /-- The source of the request `rq` as an address taken in: none when the host holds it or does
 not send from it. -/
-def senderOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r4 : List routes.Route4)
+def senderOf (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4)
     (r6 : List routes.Route6) (clock : U64) (rq : IpSend U32 Unit) : TakenAddress :=
   match rq.source, rq.destination with
   | .V4 s, .V4 d => senderAddress4 c e4 r4 clock (core.num.U32.from_be_bytes s) (core.num.U32.from_be_bytes d)
@@ -32,11 +32,11 @@ def senderOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r4 : List routes.
 
 /-- The configured host, with the source of the request `rq` among its own when it only takes
 that in. -/
-def sendHost (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+def sendHost (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (clock : U64) (rq : IpSend U32 Unit) : HostConfig :=
   hostConfigTaking (hostOf c e4 e6 g4 g6) (senderOf c e4 e6 r4 r6 clock rq)
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {g4 : List U32} {g6 : List U128} {clock : U64} {rq : IpSend U32 Unit}
 
 theorem senderOf_v4 {s d : Std.Array U8 4#usize} (source : rq.source = .V4 s) (destination : rq.destination = .V4 d) :
@@ -81,7 +81,7 @@ theorem sendHost_of_off (off : c.any_ip = false) :
 /-- The sender is an address the step may count as the host's own. -/
 theorem senderOf_taking {c₀ : Config} {st : IpEvolvedState}
     (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (rows4 : st.routes4 = r4) (rows6 : st.routes6 = r6)
-    (held : st.q.six.held = e6.map cidr6Of) (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) :
+    (held : st.q.six.held = e6.held.map cidr6Of) (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) :
     st.Taking c₀ clock (senderOf c e4 e6 r4 r6 clock rq) none := by
   have nothing : st.Taking c₀ clock {} none :=
     ⟨(fun _ h => nomatch h), (fun _ h => nomatch h), (fun _ _ h => nomatch h)⟩
@@ -100,7 +100,7 @@ theorem senderOf_taking {c₀ : Config} {st : IpEvolvedState}
       obtain ⟨⟨⟨on, unicast⟩, routed⟩, notHeld⟩ := is
       have fits (a : U128) : a.val < 256 ^ 16 := by have := u128_lt a; norm_num at *; omega
       have names (router : U128) : (st.q.six.held.any fun held => held.1 == natBytes 16 router.val) =
-          e6.any fun cidr => decide (cidr.address = router) := by
+          e6.held.any fun cidr => decide (cidr.address = router) := by
         rw [held, List.any_map]
         congr 1
         funext cidr

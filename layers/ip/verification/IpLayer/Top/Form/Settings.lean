@@ -20,7 +20,7 @@ router and addresses as native values, the Redirect in force, the call's clock a
 host's. -/
 structure IpAnyIpReading where
   gateway6 : U128
-  addrs6 : List Cidr6
+  addrs6 : Addresses6
   redirect : Option (U32 × U32 × U8 × U32)
   now : U64
   stored : U64
@@ -32,7 +32,8 @@ def IpAnyIpReading.clock (reading : IpAnyIpReading) : U64 :=
 /-- The reading is the state's. A path with another first hop than the default router can
 only be the Redirect's. -/
 structure IpAnyIpReading.Fits (reading : IpAnyIpReading) (st : IpEvolvedState) : Prop where
-  held : st.q.six.held = reading.addrs6.map cidr6Of
+  held : st.q.six.held = reading.addrs6.held.map cidr6Of
+  networks : st.q.six.configured.map (·.cidr) = reading.addrs6.configured.map cidr6Of
   router : st.q.six.defaultRouter = routerOf reading.gateway6
   clock : reading.stored.val = st.q.aged
   inForce : ∀ rs rd rt rg, reading.redirect = some (rs, rd, rt, rg) →

@@ -86,8 +86,8 @@ theorem IpNativeUnifiedAt.timeout_step
         show { c with reassembly_timeout_ms := ms } = _
         rw [atSt.cfgBase]
       addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq, places := atSt.places.kept (by keeps_places)
-      runs := runs, inv := IpNativeRoutedInv.toUnified (atSt.inv.toRoutedInv.with_timeout taken)
-      noStale4 := atSt.noStale4, clean6 := atSt.clean6, lt1280NoV6 := atSt.lt1280NoV6
+      runs := runs, inv := (atSt.inv.with_timeout taken)
+      noStale4 := atSt.noStale4, clean6 := atSt.clean6
       v6_entries := atSt.v6_entries
       kept := history, control := control, left := atSt.left.append (by simp [timeoutCalls])
       noRedirect := atSt.noRedirect_after
