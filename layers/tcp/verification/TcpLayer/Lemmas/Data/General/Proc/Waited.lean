@@ -43,7 +43,6 @@ theorem ProcRowOk.waited (ok : ProcRowOk mem laws config key cookieKey deviceMtu
       { row with incarnation.timers := { row.incarnation.timers with persist, wake } } s.clock :=
     .imp_left (.imp_left wait.persist.armed)
   exact { ok with
-    window_waits := ok.window_waits.of_frame id (persist := wait.persist.le)
     slot_wf := ok.slot_wf.frame rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       (fun closed => absurd closed live) (fun listens => absurd listens listen)
       fun _ => { wf with matched := ⟨matched, wf.matched.2⟩ }
