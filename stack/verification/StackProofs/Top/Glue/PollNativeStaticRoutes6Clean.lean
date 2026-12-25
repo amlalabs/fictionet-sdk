@@ -287,7 +287,10 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
   | frag6 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := hstep <;> exact fun _ hm => Or.inl hm
   | completeReasm6 _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
+  | completeReasmFrag6 _ _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := hstep <;>
+      exact fun _ hm => Or.inl hm
   | completeReasmIcmp6 _ _ _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, paths, _, _, hans, rfl⟩ := hstep
     rw [answer6_routes_eq hans]; exact fun _ hm => Or.inl hm

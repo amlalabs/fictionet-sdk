@@ -608,7 +608,13 @@ theorem wholeStep_lift_six
   | frag6 _ _ _ _ _ =>
     obtain ⟨a, b, c, d, e, r', f, hr⟩ := hStep
     exact ⟨a, b, c, d, e, r', f, hr.elim (fun ⟨h1, h2⟩ => Or.inl ⟨h1, by rw [h2]⟩) (fun ⟨h1, h2⟩ => Or.inr ⟨h1, by rw [h2]⟩)⟩
-  | completeReasm6 _ _ _ _ => obtain ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, k, rfl⟩ := hStep; exact ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, k, rfl⟩
+  | completeReasm6 _ _ _ _ =>
+    obtain ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, k, m, rfl⟩ := hStep
+    exact ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, k, m, rfl⟩
+  | completeReasmFrag6 _ _ _ _ _ _ =>
+    obtain ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, k, m, o, p, r', v, hr⟩ := hStep
+    exact ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, k, m, o, p, r', v,
+      hr.imp (fun ⟨fits, made⟩ => ⟨fits, by rw [made]⟩) (fun ⟨full, made⟩ => ⟨full, by rw [made]⟩)⟩
   | completeReasmIcmp6 _ _ _ _ _ _ _ => obtain ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, pos, paths, sf, k, l, rfl⟩ := hStep; exact ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, pos, paths, sf, k, l, rfl⟩
   | completeReasmReject6 _ _ _ _ _ owe => obtain ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, rfl⟩ := hStep; exact ⟨r, n, z, body, code, a, b, c, d, e, f, g, h1, i, j, by rw [state_owe_withSix]; rfl⟩
   | releaseHeld _ _ _ => obtain ⟨a, r, n, z, paths, cache4, b, c, d, e, rfl⟩ := hStep; exact ⟨a, r, n, z, paths, cache4, b, c, d, e, rfl⟩

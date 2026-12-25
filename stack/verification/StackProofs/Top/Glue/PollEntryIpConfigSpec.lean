@@ -104,7 +104,7 @@ theorem static_hostStep_excludes_bulk_redirect_clear
   | out => simp [Whole.whole, Machines.Rfc.ofSteps] at hDown
   | releaseHeld => simp [Whole.HostStep, Whole.Step, hHeld] at hStep
   | completeReasm4 | completeReasmIcmp4 | dropReasm4 | expireReasm4
-  | completeReasm6 | completeReasmIcmp6 | completeReasmReject6 | dropReasm6 | expireReasm6 =>
+  | completeReasm6 | completeReasmIcmp6 | completeReasmFrag6 | completeReasmReject6 | dropReasm6 | expireReasm6 =>
     simp [Whole.HostStep, Whole.Step, hReasm] at hStep
   | errorBack => simp [Whole.HostStep, Whole.Step] at hStep; rw [hStep]
   | outTooBig => obtain ⟨_, _, _, _, hq'⟩ := hStep; rw [hq']
@@ -146,7 +146,7 @@ theorem static_hostStep_excludes_bulk_pmtu4_clear
     simp [Whole.whole, Machines.Rfc.ofSteps] at hAbove
   | releaseHeld => simp [Whole.HostStep, Whole.Step, hHeld] at hStep
   | completeReasm4 | completeReasmIcmp4 | dropReasm4 | expireReasm4
-  | completeReasm6 | completeReasmIcmp6 | completeReasmReject6 | dropReasm6 | expireReasm6 =>
+  | completeReasm6 | completeReasmIcmp6 | completeReasmFrag6 | completeReasmReject6 | dropReasm6 | expireReasm6 =>
     simp [Whole.HostStep, Whole.Step, hReasm] at hStep
   | errorBack => simp [Whole.HostStep, Whole.Step] at hStep; rw [hStep]; exact hLearned
   | out =>
@@ -176,36 +176,6 @@ private theorem six_report_preserves_cidrs_and_gateway (v : Whole.Six)
     refine ⟨?_, rfl⟩; simp only [Whole.Six.report, Whole.Six.deprecate, List.map_map]
     exact List.map_congr_left fun e _ => by dsimp only [Function.comp_def]; split <;> rfl
 
-private theorem step_preserves_six {cfg : HostConfig} {ch : Whole.Choices}
-    {q q' : Whole.State} {ev : Whole.Ev} (h : Whole.Step cfg ch q ev q') : q'.six = q.six := by
-  cases ev with
-  | recv4 | recv6 | handBack4 | send4Unsent | send6Unsent | send6Refused | maxSizes => rw [h.2]
-  | reject6 | handBack6 => rw [h.2]; rfl
-  | linkUnreachable => obtain ⟨_, _, rfl⟩ := h; rfl
-  | errorBack | setAcquiring4 | setLoopback | setAnyIp | setGateway4 | linkMtu
-  | linkAddress => rw [h]
-  | setReassemblyTimeout => obtain ⟨_, ⟨_, hq'⟩ | ⟨_, hq'⟩⟩ := h <;> rw [hq']
-  | send4Refused => rw [h.2.2]
-  | icmp4 | icmp6 | send4 => obtain ⟨_, _, _, _, _, _, hq'⟩ := h; first | (obtain ⟨_, hq''⟩ := hq'; rw [hq'']) | rw [hq']
-  | send6 => obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := h; rw [hq']
-  | out => obtain ⟨_, _, _, _, _, _, _, hb⟩ := h; split at hb <;> first | rw [hb] | (obtain ⟨_, _, _, hq'⟩ := hb; rw [hq'])
-  | outUnsent | pathTooBig => obtain ⟨_, _, _, hq'⟩ := h; rw [hq']
-  | outTooBig | dropReasm4 | dropReasm6 => obtain ⟨_, _, _, _, hq'⟩ := h; rw [hq']
-  | frag4 => obtain ⟨_, _, _, _, _, _, _, _, hb⟩ := h; rcases hb with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;> rw [hq']
-  | discardOverlap4 => obtain ⟨_, _, _, _, _, _, _, _, _, hq'⟩ := h; rw [hq']
-  | completeReasm4 => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := h; rw [hq']
-  | completeReasmIcmp4 | completeReasmIcmp6 =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := h; rw [hq']
-  | dropFull4 => obtain ⟨_, _, _, _, _, hq'⟩ := h; rw [hq']
-  | dropFull6 => obtain ⟨_, _, hq'⟩ := h; rw [hq']
-  | expireReasm4 => obtain ⟨_, _, _, _, _, _, hq'⟩ := h; rw [hq']
-  | frag6 => obtain ⟨_, _, _, _, _, _, _, hb⟩ := h; rcases hb with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;> rw [hq']
-  | completeReasm6 => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := h; rw [hq']
-  | completeReasmReject6 => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := h; rw [hq']; rfl
-  | releaseHeld => obtain ⟨_, _, _, _, _, _, _, _, _, _, hq'⟩ := h; rw [hq']
-  | expireReasm6 => obtain ⟨_, _, _, _, _, _, hq'⟩ := h; rw [hq']; rfl
-  | advice | linkFailure | raise | forget | age => obtain ⟨_, _, hq'⟩ := h; rw [hq']
-
 /-- 5a. Every `Whole.HostStep` preserves configured IPv6 CIDRs and configured IPv6 gateway. -/
 theorem static_hostStep_excludes_configure6_change
     {hosts : Whole.Hosts} {ch : Whole.Choices} {q q' : Whole.State} {ev : Whole.Ev}
@@ -218,7 +188,7 @@ theorem static_hostStep_excludes_configure6_change
     · exact ⟨rfl, rfl⟩
     · exact six_report_preserves_cidrs_and_gateway q.six r
   | setGateway4 g learned => obtain ⟨_, _, _, _, rfl⟩ := hStep; exact ⟨rfl, rfl⟩
-  | _ => have h := step_preserves_six (by simpa [Whole.HostStep] using hStep); rw [h]; exact ⟨rfl, rfl⟩
+  | _ => have h := Whole.step_six (by simpa [Whole.HostStep] using hStep); rw [h]; exact ⟨rfl, rfl⟩
 
 /-- 5b. Every reachable state of `Whole.HostStep` preserves starting IPv6 CIDRs and gateway. -/
 theorem static_runs_excludes_configure6_change
