@@ -146,7 +146,7 @@ private theorem send_first (s : OwnedUdp) (h : sockets.UdpHandle) (row : RoutedU
       omega
     unfold sockets.udp_calls.ends_of
     simp only [fromValid, toValid, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
-      lift, Std.bind_ok, uncurry_apply_pair, remoteValid, loc, held]
+      lift, Std.bind_ok, remoteValid, loc, held]
     change (if data.len > (udpLimits st).1 then _ else _) = _
     simp only [sizeOk, ↓reduceIte]
   have mutRow := owned_udp_layer_row_mut s.udp.rows 0#usize row rowRead

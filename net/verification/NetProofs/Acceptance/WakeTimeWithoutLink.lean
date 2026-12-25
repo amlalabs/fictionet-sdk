@@ -40,7 +40,7 @@ theorem testing : ∃ (initial : Eth.State) (n : NetOf Eth) (dev : Eth.D) (_ : P
     reached.setIpAddrs_returns testedCidrs
   obtain ⟨rfl, tested, idle, last, medium, kept⟩ := tested_set_ip_addrs ran (by rw [linkMtu]; decide) rel
     (zero.trans low.symm) noOwn idle
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, count, idle_⟩ := set.before_sync
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, count, idle_⟩ := set.before_sync
   have calls : PublicTrace Eth ⟨fresh, (), ss⟩ ⟨next, (), ss⟩ := .cons (.setIpAddrs testedCidrs true next (by exact ran)) (.nil _)
   obtain ⟨_, m', _, _, _, _, _, _, there, _⟩ := public_net_trace_correspondence Eth start calls
   refine ⟨_, { iface := { core := next }, sockets := ss }, (), start, calls, fun m reached => ?_, idle.wake, ?_, ?_⟩
