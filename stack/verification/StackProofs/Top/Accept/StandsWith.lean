@@ -2,6 +2,7 @@ import StackProofs.Top.Accept.DialsAnswered
 import StackProofs.Top.Accept.DialsHeard
 import StackProofs.Top.Accept.DialsSent
 import StackProofs.Top.Accept.DialSyns
+import StackProofs.Top.Accept.LinkSent
 import StackProofs.Top.Accept.ListensPassive
 import StackProofs.Top.Accept.RoomsLent
 import StackProofs.Top.Accept.SettingReadsRun
@@ -52,6 +53,7 @@ structure StandsWith (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m
   sent : DialsSent s.medium g r
   heard : DialsHeard g r
   answered : DialsAnswered s state g
+  made : LinkSent g r
 
 theorem StandsWith.standsAt {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
     {g : Program} {r : Records} (stands : StandsWith o s n state m g r) : StandsAt o s n state g r :=

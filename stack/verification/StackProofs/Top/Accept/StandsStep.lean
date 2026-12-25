@@ -103,7 +103,8 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     syns
     sent := stands.sent.step stands.dials stands.records stands.holds.medium stands.reached ordered reached ran tells syns
     heard := stands.heard.step stands.records stands.reached valid.follows reached heard tells tcpNow
-    answered := stands.answered_step valid.follows heard reached ran tells tcpNow }
+    answered := stands.answered_step valid.follows heard reached ran tells tcpNow
+    made := stands.made.step stands.reached ordered reached stands.settings.limit ran tells tcpNow }
 
 theorem no_items {log : PublicUdpLog} {items : List UdpItem} (read : UdpItemsOf log items) (none_ : log = []) :
     items = [] := by

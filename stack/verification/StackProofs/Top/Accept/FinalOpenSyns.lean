@@ -13,7 +13,7 @@ NOT PROVED. `syn_gone_at_rest` and `syn_again_at_rest` read these lemmas; nothin
   for a SYN that IP refused for want of a route.
 * `again_due`: false of the code while a SYN that waits below TCP makes its next wait longer.
 * `on_link6`: false while IP's rules take the network of an IPv6 address under test off the link.
-* `waiting_hop_asked`: false of the code while Link lets a message wait for an IPv6 hop and asks nothing. -/
+* `waiting_hop6_asked`: false of the code while Link lets a message wait for an IPv6 hop and asks nothing. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -55,7 +55,7 @@ theorem on_link6 (stood : Stood codeOffsets s n state m g r) {st : IpLayerTop.Ip
     (near : OnNetworkFrom state.ifaceState.cx.addressing d.source d.remote.address) :
     FictionetSpec.Ip.Host.onLinkTo6 (st.hostConfig s.ip) (RfcFormIpReading.ipAddrOf d.remote.address) = true := sorry
 
-theorem waiting_hop_asked (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) {hop : List UInt8}
-    (waits : LinkWaits s r hop) : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop := sorry
+theorem waiting_hop6_asked {t : Nat} (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t) {hop : List UInt8}
+    (waits : LinkWaits s r hop) (six : hop.length ≠ 4) : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop := sorry
 
 end StackAccept.FinalOpen

@@ -23,8 +23,8 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
 
 /-- The active OPEN of a dial is on the record of the model. -/
 theorem Stood.dial_opened (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials) :
-    ∃ ends t b route, .conn (tcpNameId d.nm) ⟨ends, some (.active d.toFlow.pair.localSocket.port d.toFlow.pair.remoteSocket),
-      .entry (.user t (.openActive (some d.toFlow.pair.localSocket.address) b route))⟩ ∈ toHostLog (project m.tcpLog) := by
+    ∃ ends t b route, .conn (tcpNameId d.nm)
+      ⟨ends, some (.active d.toFlow.pair.localSocket.port d.toFlow.pair.remoteSocket), .entry (.user t (.openActive (some d.toFlow.pair.localSocket.address) b route))⟩ ∈ toHostLog (project m.tcpLog) := by
   obtain ⟨past, later, split, quiet, -⟩ := stood.with_.syns d dialled
   obtain ⟨ends, t, b, route, opened⟩ := quiet.opened
   refine ⟨ends, t, b, route, ?_⟩
@@ -40,7 +40,8 @@ theorem Stood.dial_now (stood : Stood codeOffsets s n state m g r) (dialled : d 
   obtain ⟨cs, c, reads, now, took, stands⟩ :=
     TcpTop.dial_now stood.with_.reached.tcp.1 codeOffsets.option (fun _ _ => rfl) place
   have holds := stood.with_.holds
-  refine ⟨cs, c, c.log, ?_, ?_, ?_, fun syn rest first => (took syn rest first).imp id fun shift given => .inl (shift given),
+  refine ⟨cs, c, c.log, ?_, ?_, ?_,
+    fun syn rest first => (took syn rest first).imp id fun shift given => .inl (shift given),
     stands.imp_right fun ⟨ends, begun, -⟩ => ⟨ends, begun⟩⟩
   · rw [stood.with_.records.tcpLog]
     exact mem_names_of_conn_mem opened

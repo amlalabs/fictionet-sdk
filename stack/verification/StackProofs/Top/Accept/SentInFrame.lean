@@ -30,7 +30,8 @@ def HeldBack {Message : Type} (seg : Segment) : CallsEv Message → Prop
   | _ => False
 
 /-- TCP asked IP for a unit between the sockets of `pair` and gave no octets, or it held the segment `tx` back. -/
-def Withheld (pair : Lookup.Pair HostForm.Address) (tx : Tx) (events : List LayerEvSettle) (log : List TcpSettleEv) : Prop :=
+def Withheld (pair : Lookup.Pair HostForm.Address) (tx : Tx) (events : List LayerEvSettle) (log : List TcpSettleEv) :
+    Prop :=
   (∃ request, tcpToAddr request.source = pair.localSocket.address ∧
     tcpToAddr request.destination = pair.remoteSocket.address ∧ .request request ∈ downs events) ∨
   ∃ e ∈ project log, HeldBack tx.seg e

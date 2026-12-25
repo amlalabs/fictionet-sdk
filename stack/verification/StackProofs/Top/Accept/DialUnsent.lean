@@ -12,7 +12,7 @@ import TcpLayer.Top.Calls.OpenNow
 interface does not show the source or tests it (`source_unsent`); or no route leads to the remote, which is on no network of
 the source then (`no_hop_unsent`); or the next hop was asked for.
 
-NOT PROVED: `put_off_held`, `on_link6` and `waiting_hop_asked`. -/
+NOT PROVED: `put_off_held`, `on_link6` and `waiting_hop6_asked`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open FictionetSpec.Ip FictionetSpec.Ip.Host TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -105,6 +105,13 @@ private theorem dial_family {c : Inc fictionet_interface_datagrams.IcmpMessage} 
   cases source : d.source <;> cases remote : d.remote.address <;> rw [source, remote] at is <;>
     first | rfl | cases is
 
+/-- A hop that Link waits for was asked for in a frame that went out. -/
+private theorem waiting_hop_asked {t : Nat} (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t)
+    {hop : List UInt8} (waits : LinkWaits s r hop) : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop := by
+  by_cases four : hop.length = 4
+  · exact stood.with_.made.asked stood.with_.reached stood.with_.records stood.with_.holds waits four
+  · exact FinalOpen.waiting_hop6_asked stood rest waits four
+
 /-- **What was put off of a dial is `Unsent`.** -/
 theorem put_off_unsent {clock : Int} (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))
     {c : Inc fictionet_interface_datagrams.IcmpMessage} (ends : c.pair = d.toFlow.pair)
@@ -118,7 +125,7 @@ theorem put_off_unsent {clock : Int} (stood : Stood codeOffsets s n state m g r)
   | noHop no => exact .noRoute (no_hop_unsent stood (dial_family ends current) no) no
   | waits no =>
     obtain ⟨hop, goes, waits⟩ := no
-    exact .asked hop goes (FinalOpen.waiting_hop_asked stood rest waits) (.inl waits)
+    exact .asked hop goes (waiting_hop_asked stood rest waits) (.inl waits)
   | refused no => exact no.elim
 
 end StackAccept
