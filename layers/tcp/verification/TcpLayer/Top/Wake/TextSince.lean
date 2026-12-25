@@ -51,12 +51,8 @@ theorem text_row {l : List (CallsEv Msg)} {h : List LayerEv}
   obtain ⟨i, row, inc₀, active, called, four, -, front₁, front₂, tail, log₁, log₂, one, along⟩ :=
     TcpLayerLate.row_of_wait rel reads₀ rows reads named member live first took waits.1
   have alike (n : Nat) (there : TextWaits inc.agreed (front₂ ++ tail.take n)) :
-      TextWaits inc₀.agreed (front₁ ++ tail.take n) := by
-    obtain ⟨⟨same, -⟩, text⟩ := along n
-    obtain ⟨⟨open_, idle, -⟩, some_, zero⟩ := there
-    rw [← text] at some_
-    exact ⟨⟨same.established.trans open_, same.core.2.1.trans (idle.trans same.core.2.2.1.symm), .inl some_⟩, some_,
-      same.zero.trans zero⟩
+      TextWaits inc₀.agreed (front₁ ++ tail.take n) :=
+    TcpLayerLate.textWaits_alike (along n).1.1 (along n).2 there
   have now_ := alike tail.length
   rw [List.take_length, ← log₁, ← log₂] at now_
   refine ⟨i, row, inc₀, active, called, four, now_ waits, fun stood at_ => ?_⟩
