@@ -1,6 +1,6 @@
+import LinkLayer.Top.Form.BareIp.Clock
 import LinkLayer.Top.Form.DisabledV6.Clock
 import LinkLayer.Top.Form.StartTick
-import LinkLayer.Step.Driven.Advance.BareIp
 import StackProofs.Top.Glue.PollConfiguredBundleMediaPacks
 import StackProofs.Top.Glue.PollEntryBareIpConfiguredLink
 import LinkLayer.Top.Form.DisabledV6.Meets
@@ -22,15 +22,9 @@ open LinkLayerForm
 
 namespace StackGlue.Poll
 
-private theorem bareIpLog_of_exact {ahead : Prop} {cfg : _root_.Link.Calls.Config}
-    {state : StackDriven.LinkState} {events : List LinkConfigEv} {crossed : LinkCrossed}
-    (rel : BareIpConfigRel cfg state events crossed) : BareIpLogRel ahead cfg state events crossed := by
-  obtain ⟨cs, body⟩ := rel
-  exact ⟨cs, { body with inv := { body.inv with clock := ⟨body.inv.clock.1, .inr body.inv.clock_eq⟩ } }⟩
-
 /-- The evolving bare-IP Link bundle starts at the native constructor and
 retains the constructor's silent Link advance at any initial time. -/
-private theorem bareIpLogBundlePack_of_new_tick
+private theorem bareIpLogBundlePack_of_new_ticks
     (config : fictionet_layer_link.memory.Config)
     (arenas : ArrayLinkArenas)
     (address : Std.Array U8 6#usize)
@@ -46,18 +40,17 @@ private theorem bareIpLogBundlePack_of_new_tick
       routerPlaces deviceMtu
     ∃ pack : LinkBundlePack link deviceMtu LinkConfigEv,
       pack.r₁ = linkConfigRfc cfg ∧ pack.Rel₁ = Unlimited (BareIpLogRel ahead cfg) ∧
-      ∀ now : U64, ∃ t, LinkSilentAdvance (linkConfigRfc cfg) (Unlimited (BareIpLogRel ahead cfg)) link now
-        [.normal (.tick t)] := by
+      ∀ now : U64, ∃ events,
+        LinkSilentAdvance (linkConfigRfc cfg) (Unlimited (BareIpLogRel ahead cfg)) link now events ∧ OnlyTicks events := by
   intro routerPlaces cfg
+  have made := new_ok_bareIpConfigRel config arenas address sources deviceMtu link routerPlaces constructed
   have start : Unlimited (BareIpLogRel ahead cfg) link [] [] :=
-    ⟨bareIpLog_of_exact (new_ok_bareIpConfigRel config arenas address sources deviceMtu link routerPlaces constructed),
-      LinkLayerTop.new_receive_limit constructed⟩
+    ⟨BareIpConfigRel.to_log made, LinkLayerTop.new_receive_limit constructed⟩
   have meets : MeetsRfc StackDriven.Prepare.linkTakes StackHeadlineJoin.linkApi (linkConfigRfc cfg)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) RfcFormIpReading.ipBack (Unlimited (BareIpLogRel ahead cfg))
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) :=
     meets_unlimited (bareIpLog_meets_rfc (ahead := ahead) cfg)
-  have initial := LinkLayerBareIp.new_ok_bare_ip_rel config arenas address sources deviceMtu link routerPlaces constructed
   refine ⟨{ r₁ := linkConfigRfc cfg
             Rel₁ := Unlimited (BareIpLogRel ahead cfg)
             start₁ := start
@@ -68,38 +61,13 @@ private theorem bareIpLogBundlePack_of_new_tick
             handsV6 := fun _ s h x ⟨l, rel⟩ => bareIpConfig_hands_v6_ok rfl s h x ⟨l, rel.1⟩ },
     rfl, rfl, ?_⟩
   intro now
-  obtain ⟨t, advanced, -, -⟩ := LinkDriven.advance_keeps_bare_tick now initial
-  have used : (LinkEffect.advancedLink link now).neighbours_used.val ≤ 8 := start.1.neighbours_used_le
-  have told := BareIpLogRel.of_bareIpRel (by simpa using advanced) used
+  obtain ⟨events, onlyTime, after⟩ := BareIpConfigRel.tick_to made now
   have recovered : Unlimited (BareIpLogRel ahead cfg) (LinkEffect.advancedLink link now)
-      [.normal (.tick t)] [] :=
-    ⟨bareIpLog_of_exact told, start.2⟩
+      (events.map LinkConfigEv.normal) [] := ⟨BareIpConfigRel.to_log after, start.2⟩
   obtain ⟨below, above, up, down⟩ := silent_chronology_of_kept_nil (meets.kept recovered)
-  exact ⟨_, recovered, below, above, up, down, told.now_eq_latest.symm⟩
-
-theorem bareIpLogBundlePack_of_new
-    (config : fictionet_layer_link.memory.Config)
-    (arenas : ArrayLinkArenas)
-    (address : Std.Array U8 6#usize)
-    (sources : fictionet_layer_link.Sources)
-    (deviceMtu : U32) (link : StackDriven.LinkState)
-    (constructed : fictionet_layer_link.Link.new linkMem config arenas .Ip address sources deviceMtu =
-      ok (some link)) (ahead : Prop := False) :
-    let routerPlaces := _root_.Link.Calls.linkRouterPlaces
-      linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6
-    let cfg := _root_.Link.Calls.linkLayerConfig address sources.nd true
-      fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
-      config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
-      routerPlaces deviceMtu
-    ∃ pack : LinkBundlePack link deviceMtu LinkConfigEv,
-      pack.r₁ = linkConfigRfc cfg ∧ pack.Rel₁ = Unlimited (BareIpLogRel ahead cfg) ∧
-      ∀ now : U64, ∃ events, LinkSilentAdvance (linkConfigRfc cfg) (Unlimited (BareIpLogRel ahead cfg)) link now events := by
-  intro routerPlaces cfg
-  obtain ⟨pack, form, rel, advance⟩ :=
-    bareIpLogBundlePack_of_new_tick config arenas address sources deviceMtu link constructed ahead
-  refine ⟨pack, form, rel, fun now => ?_⟩
-  obtain ⟨t, receipt⟩ := advance now
-  exact ⟨[.normal (.tick t)], receipt⟩
+  have latest := (BareIpLogRel.now_eq_latest after).symm
+  obtain ⟨_, body⟩ := after
+  exact ⟨_, ⟨recovered, below, above, up, down, latest⟩, onlyTicks_of_start onlyTime.1 body.runs⟩
 
 theorem bareIpConfigBundlePack_of_new
     (config : fictionet_layer_link.memory.Config)
@@ -118,7 +86,9 @@ theorem bareIpConfigBundlePack_of_new
     ∃ pack : LinkBundlePack link deviceMtu LinkConfigEv,
       pack.r₁ = linkConfigRfc cfg ∧ pack.Rel₁ = Unlimited (BareIpConfigRel cfg) ∧
       ∀ now : U64, ∃ events, LinkSilentAdvance (linkConfigRfc cfg) (Unlimited (BareIpConfigRel cfg)) link now events :=
-  bareIpLogBundlePack_of_new config arenas address sources deviceMtu link constructed False
+  let ⟨pack, form, rel, advance⟩ :=
+    bareIpLogBundlePack_of_new_ticks config arenas address sources deviceMtu link constructed False
+  ⟨pack, form, rel, fun now => let ⟨events, receipt, _⟩ := advance now; ⟨events, receipt⟩⟩
 
 /-- The IPv6-disabled Ethernet bundle uses its evolving Link relation from
 construction and through the initial silent native clock advance. -/
@@ -153,9 +123,7 @@ private theorem disabledV6EthConfigBundlePack_of_new_ticks
             handsV6 := fun _ s h x ⟨l, rel⟩ => disabledV6EthConfigRel_hands_v6_ok deviceMtu s h x ⟨l, rel.1⟩ },
     rfl, rfl, ?_⟩
   intro now
-  have belowMax : link.now.val < U64.max := by
-    obtain ⟨_, atStart⟩ := start.1
-    exact atStart.inv.now_lt_max
+  have belowMax := start.1.now_lt_max
   have value := LinkEffect.advancedNow_val link.now now
   obtain ⟨events, onlyTime, after⟩ := start.1.tick_to
     (later := LinkEffect.advancedNow link.now now) (by omega) (by omega)
@@ -267,12 +235,11 @@ theorem made_link_log_pack_of_iface_new_ticks
   cases medium with
   | Ip =>
     obtain ⟨pack, form, related, advance⟩ :=
-      bareIpLogBundlePack_of_new_tick config arenas linkAddr sources s.cx.device_ip_mtu link linkNew ahead
+      bareIpLogBundlePack_of_new_ticks config arenas linkAddr sources s.cx.device_ip_mtu link linkNew ahead
     refine ⟨cfg true, link, pack, madeWith, rfl, linkEq, linkZero, form, ?_, ?_⟩
     · simpa only [actualMedium, configuredLinkLogRelForMedium] using related
     · rw [form, related]
-      obtain ⟨t, receipt⟩ := advance s.stack.last_now
-      exact ⟨_, receipt, fun e member => ⟨t, List.mem_singleton.mp member⟩⟩
+      exact advance s.stack.last_now
   | Ethernet =>
     by_cases supportsV6 : 1280 ≤ s.cx.device_ip_mtu.val
     · obtain ⟨pack, form, related, advance⟩ :=

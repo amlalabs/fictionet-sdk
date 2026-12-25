@@ -3,6 +3,8 @@ import StackProofs.Top.Glue.PollNetTraceStepQuietEventCore
 import StackProofs.Top.Glue.PollNetTraceModel
 import StackProofs.Top.Glue.PollLinkCallClock
 import StackProofs.Top.Glue.PollLinkSettingsStamped
+import LinkLayer.Top.Address4
+import LinkLayer.Top.Broadcasts
 import LinkLayer.Top.Form.BareIp.ClockRel
 
 /-! # What the Link calls of one configuration add to Link's log
@@ -86,8 +88,8 @@ end Logged
 /-- No call of a configuration changes how many broadcast addresses Link has room for. -/
 theorem ConfigureLinkCall.keeps_places {now : U64} {link next : StackDriven.LinkState} :
     ∀ {call : ConfigureLinkCall}, call.run now link = ok next → next.broadcasts_capacity = link.broadcasts_capacity
-  | .address4 _, run => (link_address4_native_frame run).1 .broadcastsCapacity (by decide)
-  | .broadcasts _, run => (link_set_ipv4_broadcasts_keeps_parts run).1 .broadcastsCapacity (by decide)
+  | .address4 _, run => congrArg (·.broadcasts_capacity) (LinkAddress4.address4_frame _ run)
+  | .broadcasts _, run => congrArg (·.broadcasts_capacity) (LinkLayerTop.set_ipv4_broadcasts_frame run)
   | .request _, run => request6_keeps_broadcasts_capacity run
 
 /-- A relation that follows each call by one event follows the whole course. -/
@@ -111,19 +113,6 @@ section One
 variable {c₀ : _root_.Link.Calls.Config} {lh : LinkCrossed} {now : U64} {places : Usize}
   {link : StackDriven.LinkState} {events : List LinkConfigEv}
 
-/-- `discovery.Link.request` at the clock of the relation: one event, and Link's own clock stays. -/
-private theorem ethernet_request_at {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {now : U64} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : LinkClockRel c₀ s now l h) (rq : fictionet_interface_packets.AddressRequest) :
-    ∃ s' own' reports, discovery.Link.request LinkLayerState.Mem s now rq = ok s' ∧ s'.now = s.now ∧
-      LinkClockRel c₀ s' now (l ++ [.directRequest6 now.val (readAddressRequest rq) own' reports]) h := by
-  obtain ⟨cs, body⟩ := rel
-  obtain ⟨s_t', own', reports, hrun_t, cs', body'⟩ := LinkConfigRel.request6_step ⟨cs, body.at_target⟩ rq
-  obtain ⟨s', hrun, rfl⟩ := (link_request6_with_now s now now rq s_t'
-    body.at_target.inv.own_len_le body.at_target.inv.owed_start_lt body.at_target.inv.owed_len_le).mp hrun_t
-  have hnow : s'.now = s.now := (request6_keeps hrun).1.2.1
-  exact ⟨s', own', reports, hrun, hnow, cs', ⟨hnow.symm ▸ body.clock_le, body'⟩⟩
-
 private theorem ethernet_logs (call : ConfigureLinkCall)
     (rel : LinkClockRel c₀ link now events lh ∧ EmptySpaced link ∧ link.broadcasts_capacity = places) :
     ∃ next event, call.run now link = ok next ∧
@@ -140,7 +129,7 @@ private theorem ethernet_logs (call : ConfigureLinkCall)
     exact ⟨next, _, native, ⟨after, spaced.set_ipv4_broadcasts native,
       ConfigureLinkCall.keeps_places (now := now) (call := .broadcasts addresses) native⟩, rfl⟩
   | request request =>
-    obtain ⟨next, own, reports, native, _, after⟩ := ethernet_request_at rel request
+    obtain ⟨next, own, reports, native, _, after⟩ := rel.request6_at request
     exact ⟨next, _, native, ⟨after, spaced.request native,
       ConfigureLinkCall.keeps_places (now := now) (call := .request request) native⟩, own, reports, rfl⟩
 

@@ -69,7 +69,7 @@ theorem ConfigurationAdds.requests6 (adds : ConfigurationAdds time before after 
     | request asked =>
       obtain ⟨_, _, same⟩ := logs
       obtain ⟨-, rfl, -, -⟩ := LinkConfigEv.directRequest6.inj same
-      obtain ⟨-, rfl, new⟩ := calls.returned_rows called.ready.1.own_len called.ready.1.own_distinct
+      obtain ⟨-, rfl, new⟩ := calls.returned_rows called.own_len called.own_distinct
       rw [stages.asked6_eq] at new mem
       simp only [NativeStackConfigureStages.linkCallList, List.mem_append] at mem
       rcases mem with (((mem | mem) | mem) | mem) | mem
@@ -124,7 +124,7 @@ theorem ConfigureLinkCallsOf.none_given {calls : List ConfigureLinkCall}
     calls = [] := by
   obtain ⟨stages, _, _, _, _, calls4, calls6, rfl⟩ := made
   obtain ⟨rfl, rfl⟩ := calls4.none_same ready.rows (given.addrs4.trans stages.installs4_eq.symm)
-  obtain ⟨rfl, rfl⟩ := calls6.none_same ready.called.ready.1.own_len ready.called.ready.1.own_distinct (by
+  obtain ⟨rfl, rfl⟩ := calls6.none_same ready.called.own_len ready.called.own_distinct (by
     rw [stages.asked6_eq]; exact given.addrs6)
   have same : stages.sameBroadcasts = true := by
     by_contra other

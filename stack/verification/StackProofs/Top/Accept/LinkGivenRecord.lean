@@ -53,21 +53,18 @@ theorem link_own6_from_rows {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium
       ∀ own ∈ cs.state.nd.own, ∃ a ∈ heldAddrs6 link, own.address.toList = LinkLayerState.bytes16 a := by
   cases medium with
   | Ip =>
-    obtain ⟨cs, state⟩ := rel.1
-    refine ⟨cs, state.runs, ?_⟩
-    intro own here
-    rw [state.inv.own_eq] at here
-    obtain ⟨row, member, rfl⟩ := List.mem_map.mp here
-    exact ⟨row.address, List.mem_map_of_mem member, LinkLayerState.ip6Of_toList _⟩
+    obtain ⟨cs, runs, reads⟩ := rel.1.reads
+    refine ⟨cs, runs, fun own here => ?_⟩
+    have named := List.mem_map_of_mem (f := (·.address)) here
+    rw [reads.own6] at named
+    obtain ⟨row, member, same⟩ := List.mem_map.mp named
+    exact ⟨row.address, List.mem_map_of_mem member, same ▸ LinkLayerState.ip6Of_toList _⟩
   | Ethernet =>
     by_cases six : 1280 ≤ mtu.val <;> simp only [configuredLinkLogRelForMedium, six, ↓reduceIte] at rel
-    · obtain ⟨cs, state⟩ := rel.1
-      refine ⟨cs, state.runs, ?_⟩
-      intro own here
-      rw [state.inv.own_eq] at here
-      obtain ⟨row, member, read⟩ := List.mem_filterMap.mp here
-      refine ⟨row.address, List.mem_map_of_mem member, ?_⟩
-      cases kept : row.state <;> rw [kept] at read <;> cases read <;> exact LinkLayerState.ip6Of_toList _
+    · obtain ⟨cs, runs, rows⟩ := rel.1.own_from_rows
+      refine ⟨cs, runs, fun own here => ?_⟩
+      obtain ⟨row, member, same⟩ := rows own here
+      exact ⟨row.address, List.mem_map_of_mem member, same ▸ LinkLayerState.ip6Of_toList _⟩
     · obtain ⟨cs, run, _, _, empty, _, _⟩ := rel.1.reads
       exact ⟨cs, run, fun own member => by rw [empty] at member; cases member⟩
 

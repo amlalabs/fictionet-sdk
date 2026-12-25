@@ -3,6 +3,7 @@ import LinkLayer.Effect.Refused
 import LinkLayer.Effect.SetReceiveLimit
 import LinkLayer.Lemmas.Arp.Clock
 import LinkLayer.Lemmas.Arp.Hint.Header
+import LinkLayer.Top.Address4
 import LinkLayer.Top.Called
 import LinkLayer.Top.Hardware
 import LinkLayer.Top.WantRetry
@@ -20,6 +21,10 @@ set_option autoImplicit false
 namespace LinkLayerTop.AddressesKept
 
 variable {a b : ArrayLink} {now : U64} {out out' : Slice U8}
+
+/-- So the list is the same. -/
+theorem held4_eq (same : addressParts b = addressParts a) : LinkAddress4.held4 b = LinkAddress4.held4 a :=
+  congrArg (fun parts => parts.1.val.take parts.2.val) same
 
 private theorem of_keeper
     (kept : ∀ {P : ArrayLink → Prop}, Keeper P (moved := False) → P a → P b) : addressParts b = addressParts a :=

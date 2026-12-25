@@ -18,4 +18,16 @@ theorem LinkCalled.requested {places : Usize} {defers : Prop} {s : ArrayLink}
     ∃ s', discovery.Link.request Mem s t request = ok s' ∧ Requested s request s' :=
   LinkStationSend.ok_of_spec (request_rows called.ready.1 t request)
 
+/-- It leaves the link's MTU alone. -/
+theorem LinkCalled.request_device_mtu {places : Usize} {defers : Prop} {s s' : ArrayLink}
+    (called : LinkCalled places defers s) {t : U64} {request : fictionet_interface_packets.AddressRequest}
+    (ran : discovery.Link.request Mem s t request = ok s') : s'.device_mtu = s.device_mtu := by
+  obtain ⟨_, again, left⟩ := called.requested t request
+  obtain rfl := Library.ok_inj (ran.symm.trans again)
+  rcases request with ⟨_, _, _ | _, _ | _⟩ | _
+  case Install.none.none | Withdraw => exact left.device_mtu
+  all_goals exact congrArg Link.device_mtu left
+
+#print axioms LinkCalled.request_device_mtu
+
 end LinkLayerTop

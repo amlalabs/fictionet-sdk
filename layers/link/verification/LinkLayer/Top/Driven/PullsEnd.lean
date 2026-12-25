@@ -1,6 +1,6 @@
 import LinkLayer.Top.Driven.Plan
 import LinkLayer.Step.Driven.Plan.PullsEnd
-import LinkLayer.Lemmas.BareIp.Inv
+import LinkLayer.Top.BarePull
 
 /-! # The notices a related link hands up at one time come to an end
 
@@ -52,31 +52,7 @@ theorem bare_pulls_end {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {l : List _root_.Link.Calls.Ev} {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)}
     (rel : BareIpRel c s l h) (run : linkTakes.pull s now = ok (.Up x, s')) :
     s'.owed_up_len.val < s.owed_up_len.val := by
-  obtain ⟨q, -, -, inv⟩ := rel
-  obtain ⟨s2, s3, popped, h2, h3, len, fields, retry, _⟩ :=
-    LinkEffect.pull_owed_pops Mem s now (LinkEffect.pull_up_owed Mem s now run)
-  obtain ⟨-, -, -, ticked⟩ := bare_tick inv now
-  have timers : (if (LinkEffect.advancedLink s now).now ≥ (LinkEffect.advancedLink s now).due then
-      discovery.Link.timers Mem (LinkEffect.advancedLink s now) (LinkEffect.advancedLink s now).now
-      else ok (LinkEffect.advancedLink s now)) = ok (LinkEffect.advancedLink s now) := by
-    split_ifs
-    · exact bare_timers_noop ticked
-    · rfl
-  rw [timers, ok.injEq] at h2
-  subst h2
-  have scan : (if (LinkEffect.advancedLink s now).now ≥ (LinkEffect.advancedLink s now).arp_due then
-      Link.fail_due_arp Mem (LinkEffect.advancedLink s now) (LinkEffect.advancedLink s now).now
-      else ok (LinkEffect.advancedLink s now)) = ok (LinkEffect.advancedLink s now) := by
-    split_ifs
-    · exact fail_due_arp_idle _ _ (fun row member => (ticked.nb_idle row member).1)
-    · rfl
-  rw [scan, ok.injEq] at h3
-  subst h3
-  have medium : popped.medium = (LinkEffect.advancedLink s now).medium := by rw [fields]
-  rw [LinkEffect.retryAfterPop_bare Mem (before := LinkEffect.advancedLink s now) inv.medium medium, ok.injEq] at retry
-  subst s'
-  have up : (LinkEffect.advancedLink s now).owed_up_len = s.owed_up_len := rfl
-  rw [up] at len
-  omega
+  obtain ⟨_, -, -, inv⟩ := rel
+  exact bare_pull_lowers inv run
 
 end LinkDriven

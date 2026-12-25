@@ -96,9 +96,4 @@ theorem LinkCalled.ready {places : Usize} {defers : Prop} {s : ArrayLink} (calle
       keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd,
       keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
 
-/-- A link keeps the room for directed broadcasts it was made with, and holds no more of them than that. -/
-theorem LinkCalled.places {places : Usize} {defers : Prop} {s : ArrayLink}
-    (called : LinkCalled places defers s) : Places places s :=
-  called.ready.2.2.2.2
-
 end LinkLayerTop

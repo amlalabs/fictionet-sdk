@@ -44,6 +44,12 @@ theorem BareIpLogRel.to_ahead {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} 
     {h : LinkCrossed} (rel : BareIpLogRel ahead c₀ s l h) : BareIpLogRel True c₀ s l h :=
   rel.imp fun _ body => { body with inv := body.inv.to_ahead }
 
+/-- A relation at one clock is one at any lag. -/
+theorem BareIpConfigRel.to_log {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv}
+    {h : LinkCrossed} (rel : BareIpConfigRel c₀ s l h) : BareIpLogRel ahead c₀ s l h :=
+  rel.imp fun _ body =>
+    { body with inv := { body.inv with clock := ⟨body.inv.clock.1, .inr body.inv.clock_eq⟩ } }
+
 private theorem bareConfig_forall₂_append {α β : Type} {R : α → β → Prop} {a₁ a₂ : List α} {b₁ b₂ : List β}
     (h₁ : List.Forall₂ R a₁ b₁) (h₂ : List.Forall₂ R a₂ b₂) :
     List.Forall₂ R (a₁ ++ a₂) (b₁ ++ b₂) := by

@@ -147,6 +147,19 @@ theorem LinkClockRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
   have hnow : s'.now = s.now := (set_ipv4_broadcasts_keeps hrun).1.2.1
   exact ⟨s', hrun, hnow, cs', ⟨hnow.symm ▸ body.clock_le, body'⟩⟩
 
+/-- `discovery.Link.request` at the clock of the relation: one event, and the link's own clock stays. -/
+theorem LinkClockRel.request6_at {c₀ : _root_.Link.Calls.Config}
+    {s : ArrayLink} {now : U64} {l : List LinkConfigEv} {h : LinkCrossed}
+    (rel : LinkClockRel c₀ s now l h) (rq : fictionet_interface_packets.AddressRequest) :
+    ∃ s' own' reports, discovery.Link.request Mem s now rq = ok s' ∧ s'.now = s.now ∧
+      LinkClockRel c₀ s' now (l ++ [.directRequest6 now.val (readAddressRequest rq) own' reports]) h := by
+  obtain ⟨cs, body⟩ := rel
+  obtain ⟨s_t', own', reports, hrun_t, cs', body'⟩ := LinkConfigRel.request6_step ⟨cs, body.at_target⟩ rq
+  obtain ⟨s', hrun, rfl⟩ := (link_request6_with_now s now now rq s_t'
+    body.at_target.inv.own_len_le body.at_target.inv.owed_start_lt body.at_target.inv.owed_len_le).mp hrun_t
+  have hnow : s'.now = s.now := (request6_keeps hrun).1.2.1
+  exact ⟨s', own', reports, hrun, hnow, cs', ⟨hnow.symm ▸ body.clock_le, body'⟩⟩
+
 /-- Direct `discovery.Link.request` at ANY `reqNow` with `targetClock.val ≤ reqNow.val`
 under `LinkClockRel`: executes natively on unmodified `s` with `s'.now = s.now`
 (zero dummy Link clock advancement), updating `targetClock` to `reqNow`, preserving
@@ -159,16 +172,9 @@ theorem LinkClockRel.request6_step {c₀ : _root_.Link.Calls.Config}
       discovery.Link.request Mem s reqNow rq = ok s' ∧ s'.now = s.now ∧ OnlyTime reqNow.val es_tick ∧
       LinkClockRel c₀ s' reqNow
         (l ++ es_tick.map LinkConfigEv.normal ++ [.directRequest6 reqNow.val (readAddressRequest rq) own' reports]) h := by
-  obtain ⟨cs, body⟩ := rel
-  obtain ⟨es_tick, ⟨just, -⟩, hrel_tick⟩ := LinkConfigRel.tick_to ⟨cs, body.at_target⟩ (by exact hle)
-  have h_eta : ({ { s with now := targetClock } with now := reqNow } : ArrayLink) =
-      { s with now := reqNow } := rfl
-  rw [h_eta] at hrel_tick
-  obtain ⟨s_t', own', reports, hrun_t, cs', body'⟩ := LinkConfigRel.request6_step hrel_tick rq
-  obtain ⟨s', hrun, rfl⟩ := (link_request6_with_now s reqNow reqNow rq s_t'
-    body.at_target.inv.own_len_le body.at_target.inv.owed_start_lt body.at_target.inv.owed_len_le).mp hrun_t
-  have hnow : s'.now = s.now := (request6_keeps hrun).1.2.1
-  exact ⟨s', own', reports, es_tick, hrun, hnow, just, cs', ⟨by rw [hnow]; exact Nat.le_trans body.clock_le hle, body'⟩⟩
+  obtain ⟨es_tick, ⟨just, -⟩, ahead⟩ := rel.later hle
+  obtain ⟨s', own', reports, run, clock, after⟩ := ahead.request6_at rq
+  exact ⟨s', own', reports, es_tick, run, clock, just, after⟩
 
 /-- Direct `discovery.Link.request` withdraw under `LinkClockRel` at arbitrary
 `reqNow` with zero clock bound. -/
