@@ -1,4 +1,3 @@
-import TcpLayer.Effect.Conn.Constants
 import RfcFormTcp.Theorems
 import RfcFormTcpReading
 import RfcFormTcpUniqAcks
@@ -193,24 +192,21 @@ theorem r2_of_idle (idle : ∀ e ∈ tr, Idle e) {y : UInt32} {t : Nat} {r2 : Th
     cases e with
     | user t c => exact quiet.1
     | _ => rfl
-  have same : r2 = .timeoutsAndElapsed 4 conn.r2SynMs.val := by
+  obtain ⟨ms, long, rfl⟩ : ∃ ms, 180000 ≤ ms ∧ r2 = .timeoutsAndElapsed 4 ms := by
     unfold thresholds at limit
-    have now_ : r2Now tcpEndpointConfig tr = some (.elapsed conn.r2SynMs.val) := by
+    have now_ : r2Now tcpEndpointConfig tr = some (.elapsed 180000) := by
       unfold r2Now settingsNow
       rw [Settings.read_of_noSettings _ _ unset]; rfl
     rw [now_] at limit
     dsimp only at limit
-    split at limit <;> exact (Option.some.inj limit).symm
-  subst same
+    split at limit <;> exact ⟨_, by decide, (Option.some.inj limit).symm⟩
   simp only [reached, Bool.and_eq_true] at hit
   cases stalled : rtoStallSince a tr y with
   | none => rw [stalled] at hit; cases hit.2
   | some f =>
     rw [stalled] at hit
     obtain ⟨seq, syn, inside⟩ := stall_of_idle idle stalled
-    have over := of_decide_eq_true hit.2
-    have := conn.r2SynMs_val
-    exact ⟨f, seq, syn, inside, by omega⟩
+    exact ⟨f, seq, syn, inside, (Nat.add_le_add_left long f).trans (of_decide_eq_true hit.2)⟩
 
 /-- In a log with no OPEN, no call reads as one. -/
 theorem lastCall_of_unopened (unopened : tr.any Entry.openCall = false) {f : UserCall → Option Bool}
