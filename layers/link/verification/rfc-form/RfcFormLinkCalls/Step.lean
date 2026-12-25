@@ -15,7 +15,14 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       (match e with
        | .arp _ _ t _ _ | .request t _ _ _ _ | .flush t _ _ => missedAt c q.nd t m
        | _ => m = q.nd.missedDeadline) ∧
-      q' = { q with arp := arp', nd := { q.nd with missedDeadline := m } } ∧
+      q' = { q with
+        arp := arp'
+        nd := { q.nd with missedDeadline := m }
+        -- An address whose pair is learned is no longer one whose lookup failed.
+        failed4 := match e with
+          | .arp _ _ t _ p =>
+            if q.arp.learns p.spa t arp'.table then q.failed4.filter (fun row => row.1 != p.spa) else q.failed4
+          | _ => q.failed4 } ∧
       (∀ b f out, e = .ip b f out →
         ¬ (c.station.recog.Recognizes f.dst ∧ ∃ ip icmp, CarriesNd b f ip icmp) ∧
         (q.nd.ipv6Disabled = false ∨ ¬ ∃ data, f.payload = .typed etherTypeIPv6 data)) ∧

@@ -68,6 +68,27 @@ is, why, and whether it is meant to go away. Kinds are as in
   accepting failover announcements (VRRP, moved VMs) immediately.
 - **Goes away:** no.
 
+## Hold after a failed IPv4 lookup
+
+- **Does:** once three ARP requests for an address, a second or more apart, go
+  unanswered, the lookup has failed. For `unreachable_ms` after that (3,000 ms
+  by default) a send to the address is refused and no request goes out for it.
+  The hold ends early when the address's pair is learned, from an ARP packet or
+  from the program (`learn_neighbour4`), and only that address's hold ends. A
+  packet whose pair is not taken ends none.
+- **RFC 1122 section 2.3.2.1:** "The recommended maximum rate is 1 per second
+  per destination" for ARP requests. It says nothing of a hold after a failed
+  lookup. RFC 826 has none either.
+- **Kind:** Adds a limit.
+- **Why:** an address that does not answer costs one failed lookup in each hold,
+  not one after another. The length is this link's own choice: in Linux a send
+  to a failed entry starts the next lookup at once (`__neigh_event_send` in
+  `net/core/neighbour.c`). The early end is Linux's: it has one entry for an
+  address, and `neigh_update` with a link address takes that entry out of
+  `NUD_FAILED`, for a packet (`arp_process` in `net/ipv4/arp.c`) and for the
+  user (`arp_req_set`) alike.
+- **Goes away:** no.
+
 ## Taught ARP pairs
 
 - **Does:** a user of the link can teach it an IPv4 pair (`Link::learn`). The
