@@ -29,7 +29,7 @@ theorem SettingPreserves.changedDue {deviceMtu : U32} {M Bf Rn Rw Ow : Type} {me
         incarnation := { after.incarnation with
           tw_at_far := twAtFar
           timers := { after.incarnation.timers with time_wait := timeWait, wake := wake } } } inc' :=
-  changedDue_of_frame due was.1 (fun _ => was) clock calls (waits.of_frame id) (by rw [agreed, proto])
+  changedDue_of_frame due was.1 (fun _ => was) clock calls (fun _ => waits.of_frame id) (by rw [agreed, proto])
     (by rw [agreed, proto]) (.of_same agreed proto) kept.owes_mono
     (fun put => .inr (by rw [show (after.cold_mask.val &&& conn.COLD_DEFERRED.val) = _ from kept.cold_deferred]; exact put))
     (congrArg (fun generation => tcpNameId { row := at_, generation := generation }) kept.generation)

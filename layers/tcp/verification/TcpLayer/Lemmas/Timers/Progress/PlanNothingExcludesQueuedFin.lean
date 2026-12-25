@@ -417,39 +417,20 @@ theorem slotInv_denied_ack_selected
     · simpa [hit] using whenReached hit
     · simpa only [hit, ↓reduceIte, whenNotReached hit] using h.timers_wake_eq
   refine
-    { row_now_le := Nat.le_refl _
+    { h with
+      row_now_le := Nat.le_refl _
       row_ecn_hold_clock := h.row_ecn_hold_clock.of_frame rfl id rfl clock (now := nowLe)
       row_fresh_isn := h.row_fresh_isn.of_frame id rfl rfl rfl rfl rfl clock
-      reports_owed_sound := h.reports_owed_sound
-      advice_owed_sound := h.advice_owed_sound
-      cold_mask_sound := h.cold_mask_sound
-      live_no_reset := h.live_no_reset
-      live_no_close_report := h.live_no_close_report
-      est_fin_none := h.est_fin_none
-      est_recv_fin := h.est_recv_fin
-      closed_fin_none := h.closed_fin_none
-      iss_lt := h.iss_lt
-      rx_shift_eq := h.rx_shift_eq
-      retrans_limits_wf := h.retrans_limits_wf
-      next_rtt_default := h.next_rtt_default
-      syn_una_iss_sync := h.syn_una_iss_sync
-      ts_offset_sync := h.ts_offset_sync
-      receive_shift_sync := h.receive_shift_sync
-      pre_sync_clean := h.pre_sync_clean
-      send_max_le_buf := h.send_max_le_buf
       slot_wf := ?_
       reopen_saved_sync := ?_
       rto_floor := ?_
       persist_floor := ?_
       persist_at_una := ?_
       time_wait_exact := fun inc active => h.time_wait_exact inc (hback inc active)
-      time_wait_only := h.time_wait_only
-      user_timeout_valid := h.user_timeout_valid
       idle_positive_and_eligible := ?_
       idle_deadlines_exact := ⟨h.idle_deadlines_exact.1, h.idle_deadlines_exact.2.1,
         h.idle_deadlines_exact.2.2.1, h.idle_deadlines_exact.2.2.2.1,
         KaOwedDue.frame h.idle_deadlines_exact.2.2.2.2 rfl rfl rfl rfl rfl rfl rfl nowLe⟩
-      rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := settled
       owed_conn_replies := fun _ _ _ => Or.inl rd
       active_open_syn_due := fun _ _ _ _ => Or.inl rd

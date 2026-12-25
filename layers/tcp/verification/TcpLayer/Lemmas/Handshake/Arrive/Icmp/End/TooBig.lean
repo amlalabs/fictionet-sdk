@@ -692,7 +692,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           exact (pathDue.window_waits at_ row incPath oldActive).host pathRows.1
             (clockedRel.clock_inv.row_now_le at_ row selectedPath) oldActive
             (by cases current <;> simp [congestionTail, WaitQuiet])
-            (by cases current <;> simpa [congestionTail, Entry.time, Event.time] using (clockRead.trans timeRead.symm).le))
+            (by cases current <;> simpa [congestionTail, Entry.time, Event.time] using ((congrArg UScalar.val clockRead).trans timeRead.symm).le))
     have postDue : DueInv deviceMtu mem laws final csNext (l ++ reductionTailCalls reported current) := by
       rw [logSplit]
       exact TcpLayerTopFrameHostDue.due_after step pathRows.1 pathDue dueChecks

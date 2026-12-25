@@ -92,7 +92,7 @@ theorem changedDue_accept_syn {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {slot : Usize}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {rx : Rx}
-    (owes : row.owes = true) (reset : row.reset = .None)
+    (state : row.state = .SynReceived) (owes : row.owes = true) (reset : row.reset = .None)
     (proto : inc.proto = [.received rx]) (noAck : needsAck inc.agreed [] rx = false)
     (flight : row.send.una = row.send.max) :
     ChangedDue deviceMtu mem laws s cs l slot row inc := by
@@ -149,7 +149,7 @@ theorem changedTiming_finish_listener_handoff {mem : memory.Memory M Bf Rn Rw Ow
         twAtFar, rfl, keepAliveDeadline,
         (TcpLayerTopInv.userTimeoutDeadline_mask_of_no_flight accepted _
           (by change ¬ accepted.send.una.val < accepted.send.max.val; rw [flight]; exact Nat.lt_irrefl _)).trans userTimeoutDeadline, rttFloor, rttConfig, wake⟩,
-    changedDue_accept_syn owes reset proto noAck flight⟩
+    changedDue_accept_syn state owes reset proto noAck flight⟩
 
 theorem listen_syn_not_before {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s s2 : Tcp M Bf Rn Rw Ow}
@@ -218,7 +218,7 @@ theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
         (j ≠ at_ ∧ ActiveRowInc deviceMtu mem laws s cs l j rj c0))
     (hslot2_cases : ∀ j rj, SlotSome mem s2 j rj ↔
       (at_ = j ∧ finalRow = rj) ∨ (j ≠ at_ ∧ SlotSome mem s j rj))
-    (hr'_owes : finalRow.owes = true)
+    (hr'_st : finalRow.state = .SynReceived) (hr'_owes : finalRow.owes = true)
     (hr'_rst : finalRow.reset = conn.Reset.None)
     (_noPending : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
       (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt))
@@ -229,7 +229,7 @@ theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
     (finalFlight : finalRow.send.una = finalRow.send.max) :
     DueInv deviceMtu mem laws s2 cs' (l ++ [.host he]) := by
   have selected : ChangedDue deviceMtu mem laws s2 cs' (l ++ [.host he]) at_ finalRow inc' :=
-    changedDue_accept_syn hr'_owes hr'_rst hproto' noAck finalFlight
+    changedDue_accept_syn hr'_st hr'_owes hr'_rst hproto' noAck finalFlight
   refine TcpLayerTopFrameHostDue.due_after_slots (by rw [finalClock]; exact hclk_le)
     (fun _ h => List.mem_append_left _ h) hdue ?_ ?_
   · intro j rj c0 ha

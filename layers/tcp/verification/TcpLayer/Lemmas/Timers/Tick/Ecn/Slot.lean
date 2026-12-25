@@ -154,26 +154,10 @@ theorem slotInv_ecn_release
       _, _, _, c⟩ := hfr hft
     exact c
   exact
-    { row_now_le := h.row_now_le
+    { h with
       row_ecn_hold_clock := fun _ _ hold => by simp [row'] at hold
       row_fresh_isn := h.row_fresh_isn.of_frame id rfl rfl rfl rfl rfl (Nat.le_refl _)
-      reports_owed_sound := h.reports_owed_sound
-      advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := hsound'
-      live_no_reset := h.live_no_reset
-      live_no_close_report := h.live_no_close_report
-      est_fin_none := h.est_fin_none
-      est_recv_fin := h.est_recv_fin
-      closed_fin_none := h.closed_fin_none
-      iss_lt := h.iss_lt
-      rx_shift_eq := h.rx_shift_eq
-      retrans_limits_wf := h.retrans_limits_wf
-      next_rtt_default := h.next_rtt_default
-      syn_una_iss_sync := h.syn_una_iss_sync
-      ts_offset_sync := h.ts_offset_sync
-      receive_shift_sync := h.receive_shift_sync
-      pre_sync_clean := h.pre_sync_clean
-      send_max_le_buf := h.send_max_le_buf
       slot_wf := { h.slot_wf with
           closed := fun hc => absurd hc (ne_closed_of_ft hft)
           listener := fun hl => absurd hl (ne_listen_of_ft hft)
@@ -201,9 +185,6 @@ theorem slotInv_ecn_release
         obtain rfl := hinc inc0 ha
         rw [hag, hpr]
         exact h.time_wait_exact inc hact0
-      time_wait_only := h.time_wait_only
-      user_timeout_valid := h.user_timeout_valid
-      idle_positive_and_eligible := h.idle_positive_and_eligible
       idle_deadlines_exact := by
         obtain ⟨h1, h2, h3, h4, h5⟩ := h.idle_deadlines_exact
         refine ⟨h1, h2, h3, fun hon => ?_, h5.frame rfl rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
@@ -216,7 +197,6 @@ theorem slotInv_ecn_release
         simp only [row', conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send, conn.Conn.probe_answered,
           conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered,
           conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt, hnlt', ↓reduceIte]
-      rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := hw'
       owed_conn_replies := fun inc0 ha hne0 => by
         obtain rfl := hinc inc0 ha
@@ -253,7 +233,6 @@ theorem slotInv_ecn_release
       text_kept := fun _ _ => .of_ready (Or.inl owes)
       resend_kept := fun _ _ => .of_ready (Or.inl owes)
       unsent_progress := fun _ _ _ _ _ _ => Or.inl (Or.inl owes)
-      pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc0 ha hnp => by
         obtain rfl := hinc inc0 ha
         exact absurd hno' hnp }

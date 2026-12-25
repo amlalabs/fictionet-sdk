@@ -397,7 +397,7 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         (fun j r' inc ha => by
           rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
           · exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hdue hslI (fun _ => ha0) hnow hsub
-              ((hdue.window_waits j r inc ha0).of_frame id))
+              fun _ => (hdue.window_waits j r inc ha0).of_frame id)
           · exact .inr ha0)
         (fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩

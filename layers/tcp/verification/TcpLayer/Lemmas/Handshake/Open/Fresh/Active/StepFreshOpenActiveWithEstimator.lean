@@ -1,4 +1,5 @@
 import RfcFormTcpCalls.PathAndReceive
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.SendMssLe
 import TcpLayer.Lemmas.Handshake.Open.Fresh.Active.StepFreshOpenActiveWithEstimator.RowMatch
@@ -711,97 +712,28 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · simp [hr'_tw, hr'_tr, hr'_ta, hr'_ttw, hr'_tp, hr'_ti]
             · exact hnb0.timers_wake_eq j rj hsj }
-    · refine
-        { owed_conn_replies := fun j rj c0 ha => by
-            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · intro hc; rw [hinc_proto] at hc; exact False.elim (hc rfl)
-            · intro hne
-              exact owedHeld_mono (hdue0.owed_conn_replies j rj c0 ha0 hne)
-                (by dsimp only [s']; rw [hi_clk]; exact hclk_le)
-          active_open_syn_due := fun j rj c0 ha => by
-            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · intro _ _; exact Or.inl (Or.inl hr'_owes)
-            · exact fun hss hnx => (hdue0.active_open_syn_due j rj c0 ha0 hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by dsimp only [s']; rw [hi_clk]; dsimp only; omega)⟩)
-          fin_queued_ready := fun j rj c0 ha hq => by
-            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · rw [hr'_sfin] at hq; cases hq
-            · exact hdue0.fin_queued_ready j rj c0 ha0 hq
-          text_kept := fun j rj c0 ha => by
-            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · exact .of_ready (Or.inl hr'_owes)
-            · exact hdue0.text_kept j rj c0 ha0
-          resend_kept := fun j rj c0 ha => by
-            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · exact .of_ready (Or.inl hr'_owes)
-            · exact (hdue0.resend_kept j rj c0 ha0).mono (by dsimp only [s']; rw [hi_clk]; exact hclk_le)
-          ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno => by
-            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · rw [hinc_proto] at hidx; cases hidx
-            · obtain ⟨a1, a2, a3, hdisj⟩ := hdue0.ack_deadline_armed j rj c0 idx rx ha0 hidx hna hno
-              refine ⟨a1, a2, a3, ?_⟩
-              rcases hdisj with d1 | ⟨d2a, d2b, hdef⟩ | d3
-              · exact Or.inl d1
-              · exact Or.inr (Or.inl ⟨d2a, d2b, by dsimp only [s']; rw [hi_clk]; exact hdef.imp ackDeferredBelow_append_left (fun hle => by dsimp only; omega)⟩)
-              · exact Or.inr (Or.inr d3)
-          unacked_rto_armed := fun j rj c0 t0 ha heo => by
-            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · rw [hinc_proto] at heo; cases heo
-            · obtain ⟨hlt, hdisj⟩ := hdue0.unacked_rto_armed j rj c0 t0 ha0 heo
-              refine ⟨hlt, ?_⟩
-              rcases hdisj with d1 | d2 | d3
-              · exact Or.inl d1
-              · exact Or.inr (Or.inl d2)
-              · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono (by dsimp only; omega)))
-          unacked_retransmit_armed := fun j rj c0 ha hlt => by
-            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · exfalso
-              change row'.send.una.val < row'.send.max.val at hlt
-              rw [hr'_una, hr'_max] at hlt; omega
-            · rcases hdue0.unacked_retransmit_armed j rj c0 ha0 hlt with d1 | d2 | d3
-              · exact Or.inl d1
-              · exact Or.inr (Or.inl (by dsimp only [s']; rw [hi_clk]; exact d2.clock_mono (by dsimp only; omega)))
-              · exact Or.inr (Or.inr d3)
-          zwp_armed := fun j rj c0 b ha hpw hlen => by
-            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · rw [hinc_proto] at hpw; cases hpw
-            · obtain ⟨h1, h2⟩ := hdue0.zwp_armed j rj c0 b ha0 hpw hlen
-              refine ⟨fun heq => ?_, fun hlt => ?_⟩
-              · rcases h1 heq with d1 | d2 | hrt_zwp | d3
-                · exact Or.inl d1
-                · exact Or.inr (Or.inl d2)
-                · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-                · exact Or.inr (Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono (by dsimp only; omega))))
-              · rcases h2 hlt with d1 | d2 | d3
-                · exact Or.inl d1
-                · exact Or.inr (Or.inl d2)
-                · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono (by dsimp only; omega)))
-          window_waits := fun j rj c0 ha => by
-            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · exact .of_opening ha.2.2.2 (.inr (.inl hr'_st))
-            · exact hdue0.window_waits j rj c0 ha0
-          fin_queued_progress := fun j rj c0 ha hq => by
-            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · rw [hr'_sfin] at hq; cases hq
-            · rcases hdue0.fin_queued_progress j rj c0 ha0 hq with d1 | d2 | d3 | d4
-              · exact Or.inl d1
-              · exact Or.inr (Or.inl d2)
-              · exact Or.inr (Or.inr (Or.inl d3))
-              · exact Or.inr (Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; dsimp only; omega)))
-          unsent_progress := fun j rj c0 ha hft hns hpos hum => by
-            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · exact False.elim (hns hr'_st)
-            · rcases hdue0.unsent_progress j rj c0 ha0 hft hns hpos hum with d1 | d2 | d3
-              · exact Or.inl d1
-              · exact Or.inr (Or.inl d2)
-              · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; dsimp only; omega))
-          pending_reset_tracked := fun j rj hsj hnr => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · exact False.elim (hnr (hr'_rst.trans hrst))
-            · exact hdue0.pending_reset_tracked j rj hsj hnr
-          pending_report_pullable := fun j rj c0 ha hnp => by
-            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · exact False.elim (hnp hrm_new.no_pending_obl)
-            · dsimp only [s']; rw [hi_rep]; exact hdue0.pending_report_pullable j rj c0 ha0 hnp }
+    · have changed : TcpLayerTopFrameHostDue.ChangedDue deviceMtu mem laws s' cs' (l ++ [ev]) at_ row' inc :=
+        { owed_conn_replies := fun ha => by intro hc; rw [hinc_proto] at hc; exact False.elim (hc rfl)
+          active_open_syn_due := fun ha => by intro _ _; exact Or.inl (Or.inl hr'_owes)
+          fin_queued_ready := fun ha hq => by rw [hr'_sfin] at hq; cases hq
+          text_kept := fun ha => .of_ready (Or.inl hr'_owes)
+          resend_kept := fun ha => .of_ready (Or.inl hr'_owes)
+          ack_deadline_armed := fun idx rx ha hidx hna hno => by rw [hinc_proto] at hidx; cases hidx
+          unacked_rto_armed := fun t0 ha heo => by rw [hinc_proto] at heo; cases heo
+          unacked_retransmit_armed := fun ha hlt => by
+            exfalso
+            change row'.send.una.val < row'.send.max.val at hlt
+            rw [hr'_una, hr'_max] at hlt; omega
+          zwp_armed := fun b ha hpw hlen => by rw [hinc_proto] at hpw; cases hpw
+          window_waits := fun ha => .of_opening ha.2.2.2 (.inr (.inl hr'_st))
+          fin_queued_progress := fun ha hq => by rw [hr'_sfin] at hq; cases hq
+          unsent_progress := fun ha hft hns hpos hum => False.elim (hns hr'_st)
+          pending_reset_tracked := fun hnr => False.elim (hnr (hr'_rst.trans hrst)) }
+      exact
+        TcpLayerTopFrameHostDue.due_after_slots (by dsimp only [s']; rw [hi_clk]; exact hclk_le)
+          (fun _ => List.mem_append_left _) hdue0
+          (fun j rj c0 ha => (hact_cases j rj c0 ha).imp (fun ⟨slot, same, last⟩ => slot ▸ same ▸ last ▸ changed) And.right)
+          (fun j rj hsj => ((hslot_cases j rj).mp hsj).imp (fun ⟨slot, same⟩ => ⟨inc, slot ▸ same ▸ changed⟩) And.right)
   have hRel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ xs) := by
     refine
       { kept := hKept'

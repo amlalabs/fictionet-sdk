@@ -28,7 +28,7 @@ theorem dueInv_cleared {deviceMtu : U32} {M Bf Rn Rw Ow : Type} {mem : memory.Me
     obtain ⟨_, _, shape⟩ := walkRow_eq b row
     rw [shape] at owes deferred ⊢
     exact changedDue_of_frame due was.1 (fun _ => was) le_rfl (fun _ _ => id)
-      ((due.window_waits i row inc was).of_frame (·.elim (.inl ∘ owes) deferred)) (owes := owes) (deferred := deferred)
+      (fun _ => (due.window_waits i row inc was).of_frame (·.elim (.inl ∘ owes) deferred)) (owes := owes) (deferred := deferred)
   · obtain ⟨row, slot, rfl⟩ := slot_back walked here
     rw [walkRow_reset] at pending
     exact walkRow_owes b row (due.pending_reset_tracked i row slot pending)

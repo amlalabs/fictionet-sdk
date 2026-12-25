@@ -862,7 +862,7 @@ theorem live_dataUser_step_invs
           exact (Nat.le_max_right _ _).trans (hnow1.symm.trans ht_eq).le
         have added : entries last'.log = entries last.log ++ [e] := by
           change entries (last.carried ++ (last.own ++ [.entry e])) = _
-          rw [← List.append_assoc, entries_snoc_entry]
+          rw [← List.append_assoc, entries_snoc_entry]; rfl
         rcases hr_sent with quiet | owes
         · rw [added]
           exact (kept.host hrows (hclock.row_now_le nm.row row hslot) hact0 (by simpa using quiet) dated).of_frame hr_rod

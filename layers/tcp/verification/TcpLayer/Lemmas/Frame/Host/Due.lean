@@ -317,7 +317,8 @@ theorem changedDue_of_frame {l' : List (CallsEv Msg)} (due : DueInv deviceMtu me
     (slot : SlotSome mem s at_ row)
     (was : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → ActiveRowInc deviceMtu mem laws s cs l at_ row inc)
     (clock : s.clock.val ≤ s'.clock.val) (calls : ∀ t nm, CallsEv.deferred t nm ∈ l → CallsEv.deferred t nm ∈ l')
-    (waits : WindowWaits row' inc2.agreed (entries inc2.log))
+    (waits : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
+      WindowWaits row' inc2.agreed (entries inc2.log))
     (replies : owedReplies inc2.agreed inc2.proto = owedReplies inc.agreed inc.proto := by rfl)
     (sent : sndState inc2.agreed inc2.proto = sndState inc.agreed inc.proto := by rfl)
     (acks : NoNewAck inc inc2 := by exact .of_same rfl rfl)
@@ -382,7 +383,7 @@ theorem changedDue_of_frame {l' : List (CallsEv Msg)} (due : DueInv deviceMtu me
         exact (due.zwp_armed at_ row inc edge (was active) shut text).imp
           (fun idle same => (idle same).imp ready (.imp_right (.imp_right progress)))
           (fun flight past => (flight past).imp ready (.imp_right progress))
-      window_waits := fun _ => waits
+      window_waits := waits
       fin_queued_progress := fun active fin => by
         rw [send] at fin ⊢
         exact (due.fin_queued_progress at_ row inc (was active) fin).imp ready (.imp_right queued)
@@ -481,7 +482,7 @@ theorem due_after_rows {l' : List (CallsEv Msg)} (clock : s.clock.val ≤ s'.clo
     (reset : ∀ i row, SlotSome mem s' i row → row.reset ≠ .None → row.owes = true) :
     DueInv deviceMtu mem laws s' cs' l' :=
   due_of_changed (fun i row inc here => (active i row inc here).elim id fun was =>
-    changedDue_of_frame before was.1 (fun _ => was) clock calls (before.window_waits i row inc was)) reset
+    changedDue_of_frame before was.1 (fun _ => was) clock calls fun _ => before.window_waits i row inc was) reset
 
 /-- `DueInv` after a step, from the clauses of the slots that changed. -/
 theorem due_after_slots {l' : List (CallsEv Msg)}
@@ -576,7 +577,7 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     (hack : NoNewAck inc inc2)
     (waits : WindowWaits { row with now := n', owes := ow } inc2.agreed (entries inc2.log)) :
     ChangedDue deviceMtu mem laws s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 :=
-  changedDue_of_frame hDue H.slot (fun here => active_before H here.2.1) H.clk_le (fun _ _ => List.mem_append_left _) waits
+  changedDue_of_frame hDue H.slot (fun here => active_before H here.2.1) H.clk_le (fun _ _ => List.mem_append_left _) (fun _ => waits)
     howed hsnd hack how
 
 end

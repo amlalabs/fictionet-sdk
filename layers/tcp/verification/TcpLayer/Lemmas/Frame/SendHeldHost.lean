@@ -160,7 +160,7 @@ theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usiz
         (fun i r₁ inc ha => by
           obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
           exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hdue ha0.1 (fun _ => ha0) le_rfl (fun _ _ => id)
-            ((hdue.window_waits i r inc ha0).of_frame id)))
+            fun _ => (hdue.window_waits i r inc ha0).of_frame id))
         (fun i r₁ hs => by
           obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
           exact hdue.pending_reset_tracked i r hs0)

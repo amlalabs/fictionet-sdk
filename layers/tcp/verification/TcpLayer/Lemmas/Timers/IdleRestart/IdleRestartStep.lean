@@ -340,7 +340,7 @@ theorem slotInv_after_idleRestart
           hold.zwp_armed inc b ha_old hpaw (by rw [← hframe.send_buffer]; exact hlen)
       window_waits := fun inc0 ha => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
-        rw [hlog', hframe.eq]
+        rw [hlog', hagr', hframe.eq]
         exact ((hold.window_waits inc ha_old).at_slot hold.slot_wf hold.row_now_le ha_old.1 ha_old.2.2
           (es := [.idleRestart clk.val cv]) (by simp [WaitQuiet]) (by simp [Entry.time])).of_frame id
       fin_queued_progress := fun inc0 ha hfin => by

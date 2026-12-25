@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Deferred.WalkRowDue
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowEnd
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -251,115 +252,7 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         exact (TcpLayerTopTimersDeferred.u8_bne_zero_iff _).mpr (fun h0 => hdm (UScalar.eq_of_val_eq h0))
       exact Or.inl (TcpLayerTopTimersDeferred.walkRow_owes_of_deferred b row hb hd)
   have hDue' : DueInv deviceMtu mem laws (TcpLayerTopTimersDeferred.cleared s t') cs l :=
-    { owed_conn_replies := fun i row' inc ha hne => by
-        obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
-        refine (hDue.owed_conn_replies i row inc ha0 hne).imp (hready i row ha0.1 ha0.2.1) ?_
-        intro held
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq]
-        exact held
-      active_open_syn_due := fun i row' inc ha hst hnx => by
-        obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        have hst0 : row.state = .SynSent := by rw [TcpLayerTopTimersDeferred.walkRow_state] at hst; exact hst
-        have hnx0 : row.send.next = row.send.iss := by rw [heq] at hnx; exact hnx
-        rcases hDue.active_open_syn_due i row inc ha0 hst0 hnx0 with d1 | d2
-        · exact Or.inl (hready i row ha0.1 ha0.2.1 d1)
-        · exact Or.inr (by rw [heq]; exact d2)
-      ack_deadline_armed := fun i row' inc idx rx ha hrx hna hno => by
-        obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
-        obtain ⟨c1, c2, c3, c4⟩ := hDue.ack_deadline_armed i row inc idx rx ha0 hrx hna hno
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        refine ⟨by rw [TcpLayerTopTimersDeferred.walkRow_state]; exact c1,
-          by rw [TcpLayerTopTimersDeferred.walkRow_state]; exact c2,
-          by rw [TcpLayerTopTimersDeferred.walkRow_state]; exact c3, ?_⟩
-        rcases c4 with ⟨ha1, ho⟩ | ⟨ha1, hdef, _⟩ | ht
-        · exact Or.inl ⟨by rw [heq]; exact ha1, TcpLayerTopTimersDeferred.walkRow_owes b row ho⟩
-        · have hb : b = true := by
-            have hdm := rel.host_queue.deferred_rows_sync ⟨i, row, ha0.1, ha0.2.1, hdef⟩
-            exact (TcpLayerTopTimersDeferred.u8_bne_zero_iff _).mpr (fun h0 => hdm (UScalar.eq_of_val_eq h0))
-          exact Or.inl ⟨by rw [heq]; exact ha1, TcpLayerTopTimersDeferred.walkRow_owes_of_deferred b row hb hdef⟩
-        · exact Or.inr (Or.inr (by rw [heq]; exact ht))
-      unacked_rto_armed := fun i row' inc t0 ha ht0 => by
-        obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
-        obtain ⟨h1, h2⟩ := hDue.unacked_rto_armed i row inc t0 ha0 ht0
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        refine ⟨by rw [heq]; exact h1, ?_⟩
-        rcases h2 with d1 | d2 | d3
-        · exact Or.inl (hready i row ha0.1 ha0.2.1 d1)
-        · exact Or.inr (Or.inl (by rw [heq]; exact d2))
-        · exact Or.inr (Or.inr (by rw [heq]; exact d3))
-      unacked_retransmit_armed := fun i row' inc ha hlt => by
-        obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        have hlt0 : row.send.una.val < row.send.max.val := by rw [heq] at hlt; exact hlt
-        rcases hDue.unacked_retransmit_armed i row inc ha0 hlt0 with d1 | d2 | d4
-        · exact Or.inl (by rw [heq]; exact d1)
-        · exact Or.inr (Or.inl (by rw [heq]; exact d2))
-        · exact Or.inr (Or.inr (by rw [heq]; exact d4))
-      zwp_armed := fun i row' inc b0 ha hpw hbuf => by
-        obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        have hbuf0 : 0 < row.send_buffer.len.val := by rw [heq] at hbuf; exact hbuf
-        obtain ⟨h1, h2⟩ := hDue.zwp_armed i row inc b0 ha0 hpw hbuf0
-        refine ⟨fun he => ?_, fun he => ?_⟩
-        · have he0 : row.send.una = row.send.next := by rw [heq] at he; exact he
-          rcases h1 he0 with d1 | d2 | d3
-          · exact Or.inl (hready i row ha0.1 ha0.2.1 d1)
-          · exact Or.inr (Or.inl (by rw [heq]; exact d2))
-          · exact Or.inr (Or.inr (by rw [heq]; exact d3))
-        · have he0 : row.send.una.val < row.send.next.val := by rw [heq] at he; exact he
-          rcases h2 he0 with d1 | d2 | d3
-          · exact Or.inl (hready i row ha0.1 ha0.2.1 d1)
-          · exact Or.inr (Or.inl (by rw [heq]; exact d2))
-          · exact Or.inr (Or.inr (by rw [heq]; exact d3))
-      window_waits := fun i row' inc ha => by
-        obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
-        have ready := hready i row ha0.1 ha0.2.1
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq] at ready ⊢
-        exact (hDue.window_waits i row inc ha0).of_frame ready
-      fin_queued_ready := fun i row' inc ha h1 h2 h3 hfree => by
-        obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq] at h1 h2 h3 hfree
-        exact (hDue.fin_queued_ready i row inc ha0 h1 h2 h3 hfree).imp (hready i row ha0.1 ha0.2.1)
-          (fun shut => by rw [heq]; exact shut)
-      text_kept := fun i row' inc ha => by
-        obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
-        have ready := hready i row ha0.1 ha0.2.1
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq] at ready ⊢
-        exact (hDue.text_kept i row inc ha0).of_frame ready
-      resend_kept := fun i row' inc ha => by
-        obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
-        have ready := hready i row ha0.1 ha0.2.1
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq] at ready ⊢
-        exact (hDue.resend_kept i row inc ha0).of_frame ready
-      fin_queued_progress := fun i row' inc ha hf => by
-        obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq] at hf
-        rcases hDue.fin_queued_progress i row inc ha0 hf with d1 | d2 | d3 | d4
-        · exact Or.inl (hready i row ha0.1 ha0.2.1 d1)
-        · exact Or.inr (Or.inl (by rw [heq]; exact d2))
-        · exact Or.inr (Or.inr (Or.inl (by rw [heq]; exact d3)))
-        · exact Or.inr (Or.inr (Or.inr (by rw [heq]; exact d4)))
-      unsent_progress := fun i row' inc ha hft hne hbuf huna => by
-        obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq] at hft hne hbuf huna
-        rcases hDue.unsent_progress i row inc ha0 hft hne hbuf huna with d1 | d2 | d3
-        · exact Or.inl (hready i row ha0.1 ha0.2.1 d1)
-        · exact Or.inr (Or.inl (by rw [heq]; exact d2))
-        · exact Or.inr (Or.inr (by rw [heq]; exact d3))
-      pending_reset_tracked := fun i row' hs' hne => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        rw [TcpLayerTopTimersDeferred.walkRow_reset] at hne
-        exact TcpLayerTopTimersDeferred.walkRow_owes b row (hDue.pending_reset_tracked i row hs hne)
-      pending_report_pullable := fun _ _ _ ha hno =>
-        absurd ha.2.2.2.no_pending_obl hno }
+    TcpLayerTopTimersDeferred.dueInv_cleared hDue hiff
   exact ⟨hR, ⟨hRows', hRec'⟩, hNB', hDue'⟩
 
 /-- Clearing the lower deferral preserves the carried row facts. -/

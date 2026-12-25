@@ -112,38 +112,13 @@ theorem slotInv_update_cc_local
       { row with incarnation.cc := cc } inc → TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs l i row inc :=
     fun inc ha => TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha rfl rfl
   refine
-    { row_now_le := h.row_now_le
-      row_ecn_hold_clock := h.row_ecn_hold_clock
-      row_fresh_isn := h.row_fresh_isn
-      reports_owed_sound := h.reports_owed_sound
-      advice_owed_sound := h.advice_owed_sound
-      cold_mask_sound := h.cold_mask_sound
-      live_no_reset := h.live_no_reset
-      live_no_close_report := h.live_no_close_report
-      est_fin_none := h.est_fin_none
-      est_recv_fin := h.est_recv_fin
-      closed_fin_none := h.closed_fin_none
-      iss_lt := h.iss_lt
-      rx_shift_eq := h.rx_shift_eq
-      retrans_limits_wf := h.retrans_limits_wf
-      next_rtt_default := h.next_rtt_default
-      syn_una_iss_sync := h.syn_una_iss_sync
-      ts_offset_sync := h.ts_offset_sync
-      receive_shift_sync := h.receive_shift_sync
-      pre_sync_clean := h.pre_sync_clean
-      send_max_le_buf := h.send_max_le_buf
+    { h with
       slot_wf := ?_
       reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (hback inc ha)
       rto_floor := fun inc ha => h.rto_floor inc (hback inc ha)
       persist_floor := fun inc ha => h.persist_floor inc (hback inc ha)
       persist_at_una := fun inc ha => h.persist_at_una inc (hback inc ha)
       time_wait_exact := fun inc ha => h.time_wait_exact inc (hback inc ha)
-      time_wait_only := h.time_wait_only
-      user_timeout_valid := h.user_timeout_valid
-      idle_positive_and_eligible := h.idle_positive_and_eligible
-      idle_deadlines_exact := h.idle_deadlines_exact
-      rtt_min_floor := h.rtt_min_floor
-      timers_wake_eq := h.timers_wake_eq
       owed_conn_replies := fun inc ha => h.owed_conn_replies inc (hback inc ha)
       active_open_syn_due := fun inc ha => h.active_open_syn_due inc (hback inc ha)
       ack_deadline_armed := fun inc idx rx ha => h.ack_deadline_armed inc idx rx (hback inc ha)
@@ -156,7 +131,6 @@ theorem slotInv_update_cc_local
       text_kept := fun inc ha => (h.text_kept inc (hback inc ha)).of_frame id
       resend_kept := fun inc ha => (h.resend_kept inc (hback inc ha)).of_frame id
       unsent_progress := fun inc ha => h.unsent_progress inc (hback inc ha)
-      pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
   have h1 := h.slot_wf.recv_ring
   have h2 := h.slot_wf.send_ring

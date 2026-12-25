@@ -535,26 +535,7 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
     TcpLayerTopTimersProgress.held_fin_queued_ready mem (row := row) reads rows slot h held active
       queued same empty free
   exact
-    { row_now_le := h.row_now_le
-      row_ecn_hold_clock := h.row_ecn_hold_clock
-      row_fresh_isn := h.row_fresh_isn
-      reports_owed_sound := h.reports_owed_sound
-      advice_owed_sound := h.advice_owed_sound
-      cold_mask_sound := h.cold_mask_sound
-      live_no_reset := h.live_no_reset
-      live_no_close_report := h.live_no_close_report
-      est_fin_none := h.est_fin_none
-      est_recv_fin := h.est_recv_fin
-      closed_fin_none := h.closed_fin_none
-      iss_lt := h.iss_lt
-      rx_shift_eq := h.rx_shift_eq
-      retrans_limits_wf := h.retrans_limits_wf
-      next_rtt_default := h.next_rtt_default
-      syn_una_iss_sync := h.syn_una_iss_sync
-      ts_offset_sync := h.ts_offset_sync
-      receive_shift_sync := h.receive_shift_sync
-      pre_sync_clean := h.pre_sync_clean
-      send_max_le_buf := h.send_max_le_buf
+    { h with
       slot_wf := slotWf_held mem h.slot_wf notClosed notListen rmiKeep
       reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (hback inc ha)
       rto_floor := fun inc ha => h.rto_floor inc (hback inc ha)
@@ -565,15 +546,11 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
             Nat.min_le_right _ _⟩).trans hfl⟩
       persist_at_una := fun _ _ => pWake
       time_wait_exact := fun inc ha => h.time_wait_exact inc (hback inc ha)
-      time_wait_only := h.time_wait_only
-      user_timeout_valid := h.user_timeout_valid
-      idle_positive_and_eligible := h.idle_positive_and_eligible
       idle_deadlines_exact := by
         obtain ⟨i1, i2, i3, i4, i5⟩ := h.idle_deadlines_exact
         exact ⟨i1, i2, i3, i4, fun owed none => ⟨(i5 owed none).1, (i5 owed none).2.1, fun state =>
           (TcpLayerTopTimersPlan.keep_alive_owed_plan_not_held mem laws row h.slot_wf.sack_board
             h.slot_wf.flight.bounds.retry_end_le state owed none held).elim⟩⟩
-      rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := settled
       owed_conn_replies := fun inc ha owed =>
         (owed (TcpLayerTopTimersProgress.plan_held_no_reply mem (hback inc ha).2.2 held).2).elim

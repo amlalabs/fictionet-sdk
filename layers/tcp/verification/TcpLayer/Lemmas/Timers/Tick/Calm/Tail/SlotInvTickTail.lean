@@ -205,26 +205,7 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         conn.Conn Bf Rn) := Or.inl howes
   have hfr := h.slot_wf.connected
   exact
-    { row_now_le := h.row_now_le
-      row_ecn_hold_clock := h.row_ecn_hold_clock
-      row_fresh_isn := h.row_fresh_isn
-      reports_owed_sound := h.reports_owed_sound
-      advice_owed_sound := h.advice_owed_sound
-      cold_mask_sound := h.cold_mask_sound
-      live_no_reset := h.live_no_reset
-      live_no_close_report := h.live_no_close_report
-      est_fin_none := h.est_fin_none
-      est_recv_fin := h.est_recv_fin
-      closed_fin_none := h.closed_fin_none
-      iss_lt := h.iss_lt
-      rx_shift_eq := h.rx_shift_eq
-      retrans_limits_wf := h.retrans_limits_wf
-      next_rtt_default := h.next_rtt_default
-      syn_una_iss_sync := h.syn_una_iss_sync
-      ts_offset_sync := h.ts_offset_sync
-      receive_shift_sync := h.receive_shift_sync
-      pre_sync_clean := h.pre_sync_clean
-      send_max_le_buf := h.send_max_le_buf
+    { h with
       slot_wf := { h.slot_wf with
           closed := fun hc => absurd hc (ne_closed_of_ft hft)
           listener := fun hl => absurd hl (ne_listen_of_ft hft)
@@ -245,11 +226,6 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         · exact (hne rfl).elim
         · exact h.persist_at_una inc (activeAt_back' h ha rfl rfl) hne
       time_wait_exact := fun inc ha => h.time_wait_exact inc (activeAt_back' h ha rfl rfl)
-      time_wait_only := h.time_wait_only
-      user_timeout_valid := h.user_timeout_valid
-      idle_positive_and_eligible := h.idle_positive_and_eligible
-      idle_deadlines_exact := h.idle_deadlines_exact
-      rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := hwake
       owed_conn_replies := fun _ _ _ => Or.inl hrd
       active_open_syn_due := fun _ _ _ _ => Or.inl hrd
@@ -270,7 +246,6 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       text_kept := fun _ _ => .of_ready hrd
       resend_kept := fun _ _ => .of_ready hrd
       unsent_progress := fun _ _ _ _ _ _ => Or.inl hrd
-      pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (activeAt_back' h ha rfl rfl) }
 
 end

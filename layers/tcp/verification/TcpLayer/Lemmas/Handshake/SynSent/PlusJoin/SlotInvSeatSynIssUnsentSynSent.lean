@@ -431,26 +431,14 @@ theorem slotInv_seat_syn_iss_unsent_synSent
       · simp
   subst hEq
   refine
-    { row_now_le := h.row_now_le
-      row_ecn_hold_clock := h.row_ecn_hold_clock
+    { h with
       row_fresh_isn := fun f _ _ => hFresh f
-      reports_owed_sound := h.reports_owed_sound
-      advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := hCold
-      live_no_reset := h.live_no_reset
-      live_no_close_report := h.live_no_close_report
-      est_fin_none := h.est_fin_none
-      est_recv_fin := h.est_recv_fin
-      closed_fin_none := h.closed_fin_none
       iss_lt := by show start.val < _; omega
-      rx_shift_eq := h.rx_shift_eq
-      retrans_limits_wf := h.retrans_limits_wf
-      next_rtt_default := h.next_rtt_default
       syn_una_iss_sync := fun _ => ⟨fun _ => rfl, fun _ => Or.inl hState⟩
       ts_offset_sync := fun hft => by
         dsimp only [conn.Conn.send_cold]
         cases row.incarnation.send_cold.urgent_active <;> exact h.ts_offset_sync hft
-      receive_shift_sync := h.receive_shift_sync
       pre_sync_clean := ?_
       send_max_le_buf := fun _ => by unfold textStart; dsimp only; omega
       slot_wf := ?_
@@ -461,7 +449,6 @@ theorem slotInv_seat_syn_iss_unsent_synSent
       persist_floor := fun inc active finite => h.persist_floor inc (hback inc active) finite
       persist_at_una := fun _ _ _ => Or.inl rfl
       time_wait_exact := fun _ _ htw => by rw [hState] at htw; cases htw
-      time_wait_only := h.time_wait_only
       user_timeout_valid := fun hne => by
         obtain ⟨u1, u2, u3⟩ := h.user_timeout_valid hne
         refine ⟨u1, u2, ?_⟩
@@ -470,8 +457,6 @@ theorem slotInv_seat_syn_iss_unsent_synSent
         · exact Or.inr hka
       idle_positive_and_eligible := ?_
       idle_deadlines_exact := ?_
-      rtt_min_floor := h.rtt_min_floor
-      timers_wake_eq := h.timers_wake_eq
       owed_conn_replies := fun inc ha _ => Or.inl (rdOf inc ha)
       active_open_syn_due := fun inc ha _ _ => Or.inl (rdOf inc ha)
       ack_deadline_armed := fun inc idx rx active received needed unanswered => by
@@ -488,7 +473,6 @@ theorem slotInv_seat_syn_iss_unsent_synSent
       text_kept := fun inc ha => .of_ready (rdOf inc ha)
       resend_kept := fun inc ha => .of_ready (rdOf inc ha)
       unsent_progress := fun inc ha _ _ _ _ => Or.inl (rdOf inc ha)
-      pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
   · refine ⟨h.pre_sync_clean.1, h.pre_sync_clean.2.1, fun hss => ?_⟩
     obtain ⟨p1, p2, _, p4, p5⟩ := h.pre_sync_clean.2.2 hss

@@ -565,7 +565,7 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
         (fun j r inc ha => by
           rcases hact_to_b j r inc ha with ⟨rfl, rfl, hab⟩ | ⟨-, hab⟩
           · exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hdue hab.1 (fun _ => hab) (Nat.le_of_eq (by rw [h_ca, h_cb]))
-              (fun _ _ => id) (.of_opening ha.2.2.2 (.inl hlis)))
+              (fun _ _ => id) fun _ => .of_opening ha.2.2.2 (.inl hlis))
           · exact .inr hab)
         (fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩

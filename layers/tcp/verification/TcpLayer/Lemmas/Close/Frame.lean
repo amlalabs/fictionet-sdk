@@ -440,7 +440,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       (fun i r' inc ha => by
         obtain ⟨r, x, rfl, later, ha0⟩ := activeRowInc_back laws config hrows hs ha
         exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hdue ha0.1 (fun _ => ha0) hcl hl.sub
-          ((hdue.window_waits i r inc ha0).of_frame id (now := later))))
+          fun _ => (hdue.window_waits i r inc ha0).of_frame id (now := later)))
       (fun i r' hsl hre => by
         obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
         obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
