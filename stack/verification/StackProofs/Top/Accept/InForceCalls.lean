@@ -1,4 +1,5 @@
 import IpLayer.Top.Runs.Addresses
+import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.ReadsStored
 import StackProofs.Top.Accept.LinkAsked
 import StackProofs.Top.Accept.LinkGivenRecord
@@ -35,6 +36,17 @@ theorem inForce_poll_given6 {s : Settings} {after : p.State} {m : PublicModel p}
   have held := (reached.lower.held.shown.1.addrs6 nativeAddress).mpr asked
   obtain ⟨own, here, rfl⟩ := List.mem_map.mp held
   exact given6_reached_record reached (medium.symm.trans ethernet) records ticks here
+
+/-- The IPv6 setting shown by a call appears in the actual public record at its return. -/
+theorem _root_.StackAccept.CallRan.given6_at_return {o : Offsets} {s : Settings} {n : Nat}
+    {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
+    {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
+    {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
+    (c : CallRan o s n call m next seen entries calls items g r step) (ethernet : s.medium = .Ethernet) :
+    ∀ a ∈ shown6 step.addressing, StackAccept.Given6 (r.and (recordsSeen seen items)).linkLog a := by
+  have shown : after.ifaceState.cx.addressing = step.addressing := Library.ok_inj c.ran.shown.addressing
+  rw [← shown]
+  exact inForce_poll_given6 c.there c.holds.medium c.records c.starts.ticks ethernet
 
 /-- After a poll clears the request, the IP state of the record holds the addresses and full
 static route prefixes shown by the interface. -/
