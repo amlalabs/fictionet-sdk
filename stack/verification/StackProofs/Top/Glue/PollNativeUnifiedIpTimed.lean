@@ -14,9 +14,13 @@ between IP and its rules. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
-open IpLayerHost IpLayerTop IpLayerReassemble
+open fictionet_interface_datagrams fictionet_interface_packets
+open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV4 IpLayerV6 IpLayerReassemble
+open IpLayerFrontFitting IpLayerExpire IpLayerPmtu
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
+open StackEffect.Tx (ipMem)
+open StackDriven.Prepare (ipTakes ipLayer)
 
 set_option autoImplicit false
 

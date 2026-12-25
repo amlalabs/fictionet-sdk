@@ -40,9 +40,9 @@ theorem ipNativeEmptyRoutesCapRel_expire
     have held := (ipNativeEvolvedRuns_specInv atSt.runsInit).2 kr.1 kr.2 n z member finished
     have none_ : st.q.held = none := atSt.inv.shadowInv.heldNone
     rw [none_] at held; simp at held
-  obtain ⟨postSh, lastSh, events, sp⟩ := ipNativeEvolvedInv_expire (st := stSh) (callNow now)
-    atSt.cfgBase hConfig atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq atSt.inv.shadowInv atSt.v6_entries
-    (IpNativeStaticRoutes4Clean.of_empty e4 _ _) open_ (by rw [callNow_val]; exact hClk) below (.inr rfl)
+  obtain ⟨postSh, lastSh, events, sp⟩ := ipNativeEvolvedInv_expire (st := stSh) (plain4 := .inr rfl) (callNow now)
+    (by rw [atSt.cfgBase]) hConfig atSt.routes4Eq atSt.routes6Eq atSt.inv.shadowInv atSt.v6_entries
+    (.inl rfl) (routes4NoBcastTie_nil e4) open_ (by rw [callNow_val]; exact hClk) below
   obtain ⟨post, run, hSix, hLim, hShadow⟩ := sixLim_transport
     (f := fun ip => Std.bind (Ip.expire (ipMem R MB) ip (callNow now)) fun next => ok ((), next))
     (fun s0 x lim => by
