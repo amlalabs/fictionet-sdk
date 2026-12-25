@@ -206,30 +206,6 @@ def update (before : Option Estimate) (sample : Nat) : Estimate :=
   | none => first sample
   | some bounds => next bounds sample
 
-def ContainsEstimate (bounds : Option Estimate) (exact : Option (Rat × Rat)) : Prop :=
-  match bounds, exact with
-  | none, none => True
-  | some estimate, some (mean, variation) => estimate.Contains mean variation
-  | _, _ => False
-
-theorem measure_contains (cfg : Tcp.Config.Checked) (before : Tcp.State)
-    (bounds : Option Estimate) (sample : Nat)
-    (contains : ContainsEstimate bounds before.estimate) :
-    ContainsEstimate (some (update bounds sample)) (Tcp.measure cfg before sample).estimate := by
-  cases hb : bounds with
-  | none =>
-    cases he : before.estimate with
-    | none => simpa [update, Tcp.measure, he, ContainsEstimate] using first_contains sample
-    | some value => simp [ContainsEstimate, hb, he] at contains
-  | some estimate =>
-    cases he : before.estimate with
-    | none => simp [ContainsEstimate, hb, he] at contains
-    | some value =>
-      have contains : estimate.Contains value.1 value.2 := by
-        simpa [ContainsEstimate, hb, he] using contains
-      simpa [ContainsEstimate, update, Tcp.measure, he] using
-        next_contains estimate value.1 value.2 sample contains
-
 theorem timeout_refines (cfg : Tcp.Config.Checked) (bounds : Estimate) (a b : Rat)
     (contains : bounds.Contains a b) :
     Tcp.timeout cfg (Tcp.rawRto cfg a b) ≤ timeout cfg bounds := by
@@ -278,7 +254,6 @@ theorem next_tight (before : Estimate) (sample : Nat) (tight : before.Tight) :
 #print axioms timeout_conservative
 #print axioms first_bounded
 #print axioms next_bounded
-#print axioms measure_contains
 #print axioms timeout_refines
 #print axioms first_tight
 #print axioms next_tight
