@@ -1,3 +1,4 @@
+import IpLayer.Top.Runs.EndOwes4
 import IpLayer.Top.Runs.EvolvedStep
 import IpLayer.Top.Runs.NoRedirect4
 import IpLayer.Top.Runs.OwedHops4
@@ -5,7 +6,7 @@ import IpLayer.Top.Runs.OwedHops4
 /-! # The IPv4 routes stay those by the default router
 
 An event that sends nothing, takes no Redirect and is no change of the settings leaves the host's IPv4 side, and learns
-no route (`DefaultRoutes4.step`). -/
+no route (`DefaultRoutes4.step`). `DefaultHops4` is what holds of a log with no Redirect. -/
 
 open Aeneas.Std
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -56,5 +57,33 @@ theorem DefaultRoutes4.step (routes : DefaultRoutes4 st) (stored : ReasmNoRedire
   refine ⟨by rw [inRules, sameGateway]; exact routes.gateway, fun entry member four => ?_⟩
   rw [sameRoutes, sameGateway]
   exact routes.learned entry (ipNativeRoutedStep_route4 stored plain quiet step entry member four) four
+
+/-- After a log with no Redirect none is stored, the IPv4 routes are those by the default router, and each owed IPv4
+message has a hop chosen at an event. -/
+structure DefaultHops4 (c₀ : Config) (log : List IpNativeRoutedEv) (st : IpEvolvedState) : Prop where
+  stored : ReasmNoRedirect4 st.q
+  routes : DefaultRoutes4 st
+  hops : OwedHops4 c₀ log st
+
+/-- An address the host holds is none that an event has the host take in. -/
+theorem ipNativeRoutedStep_takes_other {ev : Whole.Ev} {address : TakenAddress} (step : IpNativeRoutedStep c₀ st e st')
+    (rule : e.rule = some (ev, address)) (a : U32) (held : st.holds4 a = true) :
+    address.names4 (natBytes 4 a.val) = false := by
+  cases e with
+  | evolved e =>
+    cases e with
+    | taken =>
+      cases rule
+      obtain ⟨⟨_, _, _, taking, _⟩, -⟩ := step
+      unfold TakenAddress.names4
+      cases named : address.v4 with
+      | none => rfl
+      | some own =>
+        refine Bool.eq_false_iff.mpr fun same => ?_
+        have other := (taking.v4 own named).2
+        rw [← beq_iff_eq.mp same, IpEvolvedState.hostConfig_local4, held] at other
+        cases other
+    | _ => cases rule <;> rfl
+  | _ => cases rule
 
 end IpLayerTop

@@ -302,7 +302,8 @@ theorem routed_v4_redirect_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       have after := ipNativeRoutedStep_preserves_routes6Clean step before fun _ no => by cases no
       simpa only [base.routes6Eq] using after
     obtain ⟨tail, q', closed, quiet, done, -⟩ := RoutedV4Suffix.close (s' := { s with host := host' }) base
-      (by rw [clock]; exact suffix.append (.at_clock (st := { st with q := state }) step trivial rfl fun _ _ no => nomatch no))
+      (by rw [clock]; exact suffix.append (.at_clock (st := { st with q := state }) step trivial rfl
+        ⟨fun _ plain => plain _ _ (.head _) ⟨icmp, (byteAt_payload4 (by omega)).symm.trans kind⟩, fun _ _ no => nomatch no⟩))
       inv settledReady.v6_entries noStale clean6 (Or.inr clock)
     exact .done closed ((obs.after (.one rfl rfl rfl rfl)).quiet quiet) done
 

@@ -50,11 +50,11 @@ theorem answerRule4_explained {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
     by_cases answers : answer4 ev = []
     swap
     · exact arrival4_explained past step is_ answers rule
-    have kind : ev.AtArrival4 := (rule ev _ (rule_of_wholeEvent is_)).1
+    have kind : ev.AtArrival4 := (rule.2 ev _ (rule_of_wholeEvent is_)).1
     have silent : owedMadeBy ev = [] := by
       cases ev <;> first | exact kind.elim | exact absurd none_ (hand_back_shown step is_) | exact answers
-    refine ⟨?_, routed_of_none step is_ silent, ?_, fun ev address known => (rule ev address known).2.1,
-      fun ev known => (rule ev _ (rule_of_wholeEvent known)).2.2.2,
+    refine ⟨?_, routed_of_none step is_ silent, ?_, fun ev address known => (rule.2 ev address known).2.1,
+      fun ev known => (rule.2 ev _ (rule_of_wholeEvent known)).2.2.2,
       fun _ known _ f inside _ => ?_⟩
     · cases ev <;> first
         | exact kind.elim | exact absurd none_ (hand_back_shown step is_) | simp only [Explained, is_]
@@ -65,9 +65,9 @@ private theorem answerRule4_with_six {st st' : IpEvolvedState} {e : IpNativeRout
     (real : Whole.Six) (held : real.held = st.q.six.held) (router : real.defaultRouter = st.q.six.defaultRouter) :
     AnswerRule4 c₀ { st with q := { st.q with six := real } } e { st' with q := { st'.q with six := real } } := by
   have host := IpEvolvedState.hostConfig_withSix c₀ st real held router
-  intro ev address is_
+  refine ⟨rule.1, fun ev address is_ => ?_⟩
   rw [host]
-  exact rule ev address is_
+  exact rule.2 ev address is_
 
 variable {start : IpEvolvedState → Prop} {l0 es : List IpNativeRoutedEv} {st last : IpEvolvedState}
 

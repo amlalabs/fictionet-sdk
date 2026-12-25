@@ -1,0 +1,146 @@
+import IpLayer.Top.Runs.DefaultRoutes4
+import StackProofs.Top.Control.Arrive4
+
+/-! # The next hops of owed IPv4 messages, over the events of a call
+
+An event of the host's own chooses the hop of the message it makes and leaves the others (`Answered4`). So
+`DefaultHops4` holds after it, while it brings no Redirect. -/
+
+open Aeneas.Std
+open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
+open fictionet_layer_ip IpLayerHost IpLayerTop StackAccept
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {c₀ : Config} {log es : List IpNativeRoutedEv} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
+
+/-- An event with a rule of the host's own, that sends nothing, or the end of an IPv4 reassembly. -/
+def HostRuled (e : IpNativeRoutedEv) : Prop :=
+  (∃ ev, wholeEvent e = some ev ∧ ¬ sendsOrRoutes ev) ∨ ∃ now k owe, e = .orderedExpire4 now k owe
+
+/-- The time of the event fits a clock. -/
+def FitsClock (c₀ : Config) (e : IpNativeRoutedEv) : Prop := ∀ time, ipNativeRoutedTime c₀ e = some time → time < 2 ^ 64
+
+theorem HostRuled.of_between {now : Nat} (between : Between now e) : HostRuled e := by
+  cases e with
+  | orderedExpire4 => exact .inr ⟨_, _, _, rfl⟩
+  | routedRedirect4 => exact between.elim
+  | evolved e =>
+    cases e with
+    | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev =>
+      cases ev <;> first | exact between.elim | exact .inl ⟨_, rfl, id⟩
+    | _ => exact between.elim
+
+private theorem settingClock_of_wholeEvent {ev : Whole.Ev} (is_ : wholeEvent e = some ev) : e.settingClock = none := by
+  unfold wholeEvent at is_
+  split at is_ <;> first | rfl | cases is_
+
+private theorem HostRuled.quiet (ruled : HostRuled e) : SendsNothing e ∧ e.settingClock = none := by
+  rcases ruled with ⟨ev, is_, quiet⟩ | ⟨_, _, _, rfl⟩
+  · refine ⟨fun ev' _ rule => ?_, settingClock_of_wholeEvent is_⟩
+    rw [rule_of_wholeEvent is_] at rule
+    exact (Prod.mk.inj (Option.some.inj rule)).1 ▸ quiet
+  · exact ⟨nofun, rfl⟩
+
+private theorem owedMade_of_asks {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e st') (is_ : wholeEvent e = some ev)
+    (asks : Asks4 ev) : owedMade e = owedMadeBy ev := by
+  cases e with
+  | evolved e =>
+    cases e <;> cases is_ <;> try rfl
+    obtain ⟨⟨-, -, -, reports⟩, -⟩ := step
+    rcases reports with ⟨_, report, -⟩ | ⟨_, report, -⟩ <;> (subst report; exact asks.elim)
+  | _ => cases is_
+
+/-- **Such an event, with no Redirect, keeps `DefaultHops4`.** -/
+theorem _root_.IpLayerTop.DefaultHops4.next (before : DefaultHops4 c₀ log st) (step : IpNativeRoutedStep c₀ st e st')
+    (ruled : HostRuled e) (answered : Answered4 c₀ st e st') (plain : TakesNoRedirect c₀ e) (fits : FitsClock c₀ e) :
+    DefaultHops4 c₀ (log ++ [e]) st' := by
+  obtain ⟨stored, routes, hops⟩ := before
+  obtain ⟨quiet, setting⟩ := ruled.quiet
+  obtain ⟨same, -⟩ := ipNativeRoutedStep_host4 setting quiet step
+  refine ⟨stored.step plain step, routes.step stored plain quiet setting step, ?_⟩
+  rcases ruled with ⟨ev, is_, silent⟩ | ⟨now, k, owe, rfl⟩
+  · by_cases asks : Asks4 ev
+    · have made := owedMade_of_asks step is_ asks
+      refine hops.made same (made ▸ answered.kept ev is_ asks) fun f inside four => .inr ?_
+      obtain ⟨now, time, first⟩ := answered.routed ev is_ asks f (made ▸ inside) four.version
+      exact ⟨⟨now, fits now time⟩, time, .of_first routes four.long
+        (ipNativeRoutedStep_takes_other step (rule_of_wholeEvent is_)) first⟩
+    · refine hops.quiet step ?_
+      have still : touchesHops4 ev = false := by
+        cases ev <;> first | rfl | exact absurd trivial asks | exact absurd trivial silent
+      unfold wholeEvent at is_
+      split at is_ <;> cases is_ <;> first | exact still | rfl
+  · obtain ⟨_, _, _, _, _, ⟨rfl, _⟩ | ⟨_, _, _, _, _, -, -, _, _, _, -, -, -, each⟩, rfl⟩ := step
+    · exact hops.left same fun f inside _ => by simpa using inside
+    · refine hops.made same rfl fun f inside four => .inr ⟨⟨now, fits now rfl⟩, rfl, ?_⟩
+      exact .of_first (address := {}) routes four.long (fun _ _ => rfl) (by
+        rw [hostConfigTaking_none]; exact (each f inside).2.2)
+
+/-- A run of such events. -/
+theorem _root_.IpLayerTop.DefaultHops4.run (before : DefaultHops4 c₀ log st)
+    (run : Machines.Rfc.Runs (· = st) (fun a e b => IpNativeRoutedStep c₀ a e b ∧ HostRuled e ∧ Answered4 c₀ a e b) es st')
+    (plain : ∀ e ∈ es, TakesNoRedirect c₀ e) (fits : ∀ e ∈ es, FitsClock c₀ e) : DefaultHops4 c₀ (log ++ es) st' := by
+  induction run with
+  | nil same => subst same; rwa [List.append_nil]
+  | snoc _ one ih =>
+    have plain := List.forall_mem_append.mp plain
+    have fits := List.forall_mem_append.mp fits
+    rw [← List.append_assoc]
+    exact (ih plain.1 fits.1).next one.1 one.2.1 one.2.2 (plain.2 _ (.head _)) (fits.2 _ (.head _))
+
+theorem AccountedRun.hops4 (run : AccountedRun c₀ st es st') (ruled : ∀ e ∈ es, HostRuled e)
+    (plain : ∀ e ∈ es, TakesNoRedirect c₀ e) (fits : ∀ e ∈ es, FitsClock c₀ e) (before : DefaultHops4 c₀ log st) :
+    DefaultHops4 c₀ (log ++ es) st' :=
+  before.run (runs_step_mem run fun e inside _ _ one => ⟨one.1, ruled e inside, (one.2 []).2.2.2⟩) plain fits
+
+/-- What makes an IPv4 message is about no IPv6 packet. -/
+private theorem JudgedStep.answered4 (step : JudgedStep c₀ st e st') : Answered4 c₀ st e st' := by
+  by_cases asks : ∃ ev, wholeEvent e = some ev ∧ Asks4 ev
+  · obtain ⟨ev, is_, asks⟩ := asks
+    refine (step.2 (fun ev' p known judged => ?_) []).2.2.2
+    cases Option.some.inj (is_.symm.trans known)
+    cases ev <;> first | cases judged | exact asks.elim
+  · exact .other fun ev is_ here => asks ⟨ev, is_, here⟩
+
+theorem JudgedStep.hops4 (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es st') (ruled : ∀ e ∈ es, HostRuled e)
+    (plain : ∀ e ∈ es, TakesNoRedirect c₀ e) (fits : ∀ e ∈ es, FitsClock c₀ e) (before : DefaultHops4 c₀ log st) :
+    DefaultHops4 c₀ (log ++ es) st' :=
+  before.run (runs_step_mem run fun e inside _ _ one => ⟨one.1, ruled e inside, one.answered4⟩) plain fits
+
+private theorem AnsweredStep4.ruled (step : AnsweredStep4 c₀ st e st') (plain : TakesNoRedirect c₀ e) : HostRuled e := by
+  rcases step with ⟨step, ⟨⟨_, ends⟩, -⟩ | rule⟩
+  · cases e with
+    | orderedExpire4 => exact .inr ⟨_, _, _, rfl⟩
+    | routedRedirect4 => cases ends
+    | evolved e =>
+      cases e with
+      | configuredExpire4 => exact (Bool.false_ne_true step.2.1.symm).elim
+      | normal ev | routed ev | taken ev => cases ev <;> cases ends <;> exact .inl ⟨_, rfl, id⟩
+      | _ => cases ends
+  · cases is_ : wholeEvent e with
+    | some ev =>
+      have kind := (rule.2 ev _ (rule_of_wholeEvent is_)).1
+      exact .inl ⟨ev, is_, fun sends => by cases ev <;> first | exact sends | exact kind⟩
+    | none =>
+      refine absurd plain (rule.1 ?_)
+      cases e with
+      | evolved e => cases e <;> first | rfl | cases is_
+      | _ => rfl
+
+/-- A run of an IPv4 arrival that hands no datagram back. -/
+theorem RunsAnswered4.hops4 (run : RunsAnswered4 c₀ st es st') (none_ : ∀ e ∈ es, HandsNoneBack c₀ e)
+    (plain : ∀ e ∈ es, TakesNoRedirect c₀ e) (fits : ∀ e ∈ es, FitsClock c₀ e) (before : DefaultHops4 c₀ log st) :
+    DefaultHops4 c₀ (log ++ es) st' :=
+  before.run (runs_step_mem run fun e inside _ _ one => ⟨one.1, one.ruled (plain e inside),
+    one.2.elim (fun ends => (ends.2 []).2.2.2) fun rule => (answerRule4_explained [] one.1 rule (none_ e inside)).2.2.2⟩)
+    plain fits
+
+/-- Events at one time that fits a clock. -/
+theorem fitsClock_of_at {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {t : Nat}
+    (at_ : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) (small : t < 2 ^ 64) : ∀ e ∈ es, FitsClock c₀ e :=
+  fun e inside time when => at_ e inside time when ▸ small
+
+end StackGlue.Poll

@@ -31,6 +31,7 @@ def IpNativeRoutedEv.touchesHops4 : IpNativeRoutedEv → Bool
 /-- The message is an IPv4 datagram on its way to an IPv4 station. -/
 structure Owed4 (f : StackBoundary.Frame) : Prop where
   hop : f.nextHop.length = 4
+  long : 20 ≤ f.bytes.length
   version : byteAt f.bytes 0 / 16 = 4
 
 /-- Every IPv4 message of `owed'` is one of `owed`. -/

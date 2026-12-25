@@ -1,4 +1,5 @@
 import IpLayer.Top.Runs.FirstBlock4
+import IpLayer.Top.Runs.NoRedirect4
 import StackProofs.Top.Glue.PollControlRunSteps
 import StackProofs.Top.Glue.PollNativeRouter4Hop
 import StackProofs.Top.Glue.PollAnyIpV4ArrivalHost
@@ -31,10 +32,10 @@ def answer4 : Whole.Ev → List StackBoundary.Frame
   | .icmp4 _ _ _ _ _ owe | .completeReasmIcmp4 _ _ _ _ _ _ owe => owe
   | _ => []
 
-/-- The event is one an IPv4 packet makes. A message put together that it answers has its first octets from one
+/-- The event is one an IPv4 packet makes, or takes a Redirect. A message put together that it answers has its first octets from one
 fragment, and the answer goes to a first hop of its own path, at the time of the event, behind the messages owed. -/
 def AnswerRule4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
-  ∀ ev address, e.rule = some (ev, address) → ev.AtArrival4 ∧ FirstBlock4 st.q ev ∧ (answer4 ev ≠ [] →
+  (e.rule = none → ¬ TakesNoRedirect c₀ e) ∧ ∀ ev address, e.rule = some (ev, address) → ev.AtArrival4 ∧ FirstBlock4 st.q ev ∧ (answer4 ev ≠ [] →
     ∃ now, ipNativeRoutedTime c₀ e = some now ∧
       RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths now (answer4 ev)) ∧
     (Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev)
@@ -45,12 +46,16 @@ macro "keeps_owed4" : tactic =>
 
 variable {c₀ : Config} {st st' : IpEvolvedState}
 
+private theorem arrivalEv4_ruled {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 : Option U32} :
+    (arrivalEv4 ev t address sg4).rule ≠ none := by
+  unfold arrivalEv4; split <;> exact nofun
+
 /-- An event with no answer. -/
 theorem answerRule4_quiet {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 : Option U32}
     (kind : ev.AtArrival4) (none_ : answer4 ev = [])
     (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) :
     AnswerRule4 c₀ st (arrivalEv4 ev t address sg4) st' := by
-  intro ev' _ is
+  refine ⟨fun none_ => absurd none_ arrivalEv4_ruled, fun ev' _ is => ?_⟩
   have same : ev' = ev := by
     unfold arrivalEv4 at is
     cases named : address.v4 <;> cases sg4 <;> rw [named] at is <;> exact (congrArg Prod.fst (Option.some.inj is)).symm
@@ -73,7 +78,7 @@ theorem answerRule4_answered {ev : Whole.Ev} {t : U64} {address : TakenAddress} 
       (answer4 ev)) (first : FirstBlock4 st.q ev := by exact trivial)
     (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) :
     AnswerRule4 c₀ st (arrivalEv4 ev t address sg4) st' := by
-  intro ev' address' is
+  refine ⟨fun none_ => absurd none_ arrivalEv4_ruled, fun ev' address' is => ?_⟩
   have same : (ev', address') = (ev, address) := by
     unfold arrivalEv4 at is
     cases named : address.v4 with
@@ -91,7 +96,7 @@ def AnsweredStep4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (
 theorem AnsweredStep4.first {e : IpNativeRoutedEv} {st' : IpEvolvedState} (step : AnsweredStep4 c₀ st e st') :
     e.FirstBlock4 st :=
   step.2.elim (fun ends => ends.1.elim fun _ named => IpNativeRoutedEv.firstBlock4_of_end named)
-    fun rule ev address is_ => (rule ev address is_).2.1
+    fun rule ev address is_ => (rule.2 ev address is_).2.1
 
 /-- A run of such steps. -/
 abbrev RunsAnswered4 (c₀ : Config) (st : IpEvolvedState) (es : List IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=

@@ -68,6 +68,13 @@ theorem HopOf4.of_host (fits : HopOf4 c₀ st f t) (same : SameHost4 st st') : H
   unfold HopOf4 IpEvolvedState.holds4 IpEvolvedState.hop4 at *
   rwa [addresses, routes, gateway]
 
+/-- A first hop for a message, the host counting `address` as its own if it does not hold it. -/
+theorem HopOf4.of_first {address : TakenAddress} (routes : DefaultRoutes4 st) (long : 20 ≤ f.bytes.length)
+    (own : ∀ a, st.holds4 a = true → address.names4 (natBytes 4 a.val) = false)
+    (first : OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths
+      t.val (Whole.key4 f.bytes) f.nextHop) : HopOf4 c₀ st f t :=
+  fun held => first.hop4 long routes (own _ held)
+
 /-- Events that leave the messages and the host's IPv4 side leave the hops. -/
 theorem OwedHops4.left (hops : OwedHops4 c₀ log st) (same : SameHost4 st st') (left : Left4 st.q.owed st'.q.owed) :
     OwedHops4 c₀ (log ++ more) st' := fun f inside four =>
@@ -146,7 +153,7 @@ theorem OwedHops4.again {view : IpAdmissionView} (hops : OwedHops4 c₀ log st) 
       · rename_i six
         have := six.2.1; have := four.version; unfold v6Version at *; rw [bytes] at *; omega
       · cases kept
-  rcases hops old member ⟨same, bytes ▸ four.version⟩ with ⟨group, -⟩ | ⟨_, chosen, -⟩
+  rcases hops old member ⟨same, bytes ▸ four.long, bytes ▸ four.version⟩ with ⟨group, -⟩ | ⟨_, chosen, -⟩
   · rw [← bytes] at group
     refine .inl ⟨group, ?_⟩
     rw [IpAdmissionView.hop4_group group] at hopIs
