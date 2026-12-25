@@ -31,7 +31,7 @@ theorem native_1500_configure_five_static_ipv6
     stack_new_initial_parts .Ip mac 1500#usize sources now before started
   obtain ⟨_, _, _, advance⟩ :=
     bareIpConfigBundlePack_of_new memory.Config.DEFAULT arenas mac sources _ link linkNew
-  obtain ⟨_, silent, -⟩ := advance now
+  obtain ⟨_, silent⟩ := advance now
   obtain ⟨⟨_, live⟩, -⟩ := silent.rel
   have reached := linkEq.symm ▸ live.inv
   obtain ⟨written, _, install, inv, owned, fullStutter⟩ :=
