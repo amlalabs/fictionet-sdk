@@ -32,8 +32,4 @@ theorem linkLeft (c : CallRan codeOffsets s n call m next seen entries calls ite
 theorem ipLeft (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     LeftOnly (ipRules s) RfcFormIpReading.ipReading (IpBusy s.ip (ipStart s)) (r.and (recordsSeen seen items)).ipLog (r.and (recordsSeen seen items)).ipEvents := sorry
 
-theorem tcpLeft (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    LeftOnly (tcpRules codeOffsets s) TcpLayerTopJoin.tcpReadingWithSettle
-      (fun log _ => ¬ (tcpRules codeOffsets s).Finished log) (r.and (recordsSeen seen items)).tcpLog (r.and (recordsSeen seen items)).tcpEvents := sorry
-
 end StackAccept.FinalOpen
