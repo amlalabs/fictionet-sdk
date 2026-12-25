@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Arrive.ArriveSynSent
 import TcpLayer.Effect.Conn.SendShut
 import TcpLayer.Lemmas.Data.General.Go.Ack.Arm
+import TcpLayer.Lemmas.Data.Tick.RowTimers
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.SynAckedKept
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Native.ArriveFinCloseWait
 
@@ -15,6 +16,7 @@ RFC 9293 3.10.7.3, fourth check: "RCV.NXT is set to SEG.SEQ+1, IRS is set to SEG
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpEffect (min64_val max64_val)
 open TcpLayerAcceptable (ok_of_spec)
+open TcpLayerRowTimers
 open TcpLayerTopInv TcpLayerTopDataRing TcpLayerTopHandshakeSynSentEstRow TcpLayerTopHandshakeSynSentEstTextNative
 
 set_option autoImplicit false
@@ -133,5 +135,24 @@ theorem answer_opens (lawful : PoolProofs.Lawful iR iM) {row next : conn.Conn B 
         rw [show _ = (lawful.view acked.recv_buffer.storage).length from free, bufferKept] at shifted_
         rw [recvKept, received] at reach
         omega
+
+/-- The same for the whole row, whose timers run first. -/
+theorem row_answer_opens (lwE : PoolProofs.Lawful eR eM) {lawful : PoolProofs.Lawful iR iM} {row next : conn.Conn B E}
+    {key : Std.Array U8 32#usize} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {bytes : Slice U8}
+    {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {ce offers : Bool} {now : U64} {mtu : U32}
+    {reply : arrive.Reply} (timed : Timed lawful row) (opening : row.incarnation.state = .SynSent)
+    (empty : row.recv_buffer.len = 0#usize) (flags : seg.flags = 18#u8) (text : seg.text = 0#usize)
+    (unscaled : decoded.options.window_scale = none)
+    (run : arrive_row_with_mtu iR iM eR eM row key decoded seg bytes net sp dp ce offers now mtu = ok (reply, next)) :
+    next.incarnation.state = .Closed ∨ next.incarnation.state = .SynSent ∨ next.incarnation.state = .SynReceived ∨
+      Offered next (2 ^ 32 + seg.seq.val) (min (lawful.view row.recv_buffer.storage).length 65535) := by
+  obtain ⟨ticked, tick, ended, waits⟩ := ticks_first run
+  rcases row_ticked lwE timed tick with closed | ⟨timed, kept⟩
+  · exact .inl (ended closed ▸ closed)
+  have state := kept.state.trans opening
+  have run := waits state (by rw [TcpLayerHas.has_eq, flags, arrive.ACK_eq]; rfl)
+  rw [unscaled] at run
+  rw [← kept.recv_buffer]
+  exact answer_opens lawful state timed.recv_ring (kept.recv_buffer ▸ empty) flags text run
 
 end TcpLayerAnswerWindow
