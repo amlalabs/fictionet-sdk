@@ -77,11 +77,8 @@ theorem IpNativeEvolvedInv.takenSender4_run (inv : IpNativeEvolvedInv c e4 e6 r4
       holds = e4.any (fun cidr => decide (cidr.address = src)) ∧
       takenSender4 c e4 r4 s.host.now src = (takes && !holds && !bcast4 e4 src) := by
   obtain ⟨reads, config, held, rows⟩ := inv.sender_reads
-  obtain ⟨addresses, readAddresses, fits, same⟩ := reads.addresses4
-  obtain ⟨wide, wideRun, wideIs⟩ :=
-    ok_of_spec (broadcast4_spec (ipMem R MB) s.host addresses readAddresses fits src)
   refine ⟨_, _, reads.takes4_run src, reads.holds4_run src, ?_, ?_, ?_⟩
-  · rw [wideRun, wideIs, ← same, held]
+  · rw [reads.broadcast4_run, held]
   · rw [IpAdmissionView.holds4, held]
   · have holds : (ipAdmissionView s.host).holds4 =
         fun router => e4.any fun cidr => decide (cidr.address = router) := by
