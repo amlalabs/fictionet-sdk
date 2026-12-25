@@ -22,6 +22,7 @@ public import FictionetLayerIp.Groups.routes_NO_ROUTE4
 public import FictionetLayerIp.Groups.routes_Route4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.given_Routing_NONE
 public import FictionetLayerIp.Groups.given_same_address
+public import FictionetLayerIp.Groups.given_is_group4
 public import FictionetLayerIp.Groups.given_GivenAddrs
 public import FictionetLayerIp.Groups.given_GivenAddrs_NONE
 public import FictionetLayerIp.Groups.given_GivenAddrs_of_loop

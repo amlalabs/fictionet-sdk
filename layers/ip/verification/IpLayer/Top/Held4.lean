@@ -1,3 +1,4 @@
+import IpLayer.Effect.Host.CacheHop4
 import IpLayer.Effect.Ip.Deferred
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Effect.PathMtuClock
@@ -32,7 +33,7 @@ private theorem settings_given4 (same : hostSettings h' = hostSettings h) : give
   simp only [given4, same]
 
 private theorem moved_held4 (moves : HostMoves now h h') : held4 h' = held4 h :=
-  Prod.ext (settings_given4 moves.settings) (moves.redirect.resolve_right id)
+  Prod.ext (settings_given4 moves.settings) (moves.redirect.resolve_right And.left)
 
 /-- The run `x` answers `a` first, whatever comes with it. -/
 private theorem answers_fst {α β δ : Type} {x : Result (α × δ)} {k : α → δ → Result β} {P : β → Prop} {a : α}
@@ -122,6 +123,41 @@ theorem prepare_held4 (laws : MemLaws mem) {out}
   all_goals first
     | rfl
     | (rename_i unblocked; rw [IpEffect.ip_unblocked_effect] at unblocked; cases Library.ok_inj unblocked; rfl)
+
+private theorem wrap6_held4 {tos protocol hops : U8} {source destination : Array U8 16#usize} {room out}
+    (ran : wrap6 mem h tos protocol hops source destination room = ok out) : held4 out.1 = held4 h := by
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  rfl
+
+theorem wrap_held4 {request room out}
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now request room = ok out) :
+    held4 out.1.host = held4 ip.host := by
+  walk ran out
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+  refine answers_bind fun _ _ => answers_bind fun _ _ => answers_fst (a := ip.host.config) ?_ fun _ => ?_
+  · split <;> exact answers_ok rfl
+  split <;> split
+  · refine answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun host cached => ?_
+    have caches : held4 host = held4 ip.host := by
+      walk cached host
+      answer_steps
+      · intro _ ran
+        obtain ⟨_, _, rfl⟩ := IpEffect.cache_hop4_writes ran
+        rfl
+      · rfl
+    answer_steps <;> exact caches
+  · exact answers_ok rfl
+  · exact answers_ok rfl
+  · refine answers_bind fun host clock => answers_bind_pair fun _ _ written => answers_ok ((wrap6_held4 written).trans ?_)
+    clear written
+    walk clock host
+    answer_steps
+    · exact fun _ ran => (moved_held4 (host_set_now_moves ran) :)
+    · rfl
 
 theorem want_held4 {request}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem ip now request = ok ip') :

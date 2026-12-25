@@ -1,3 +1,4 @@
+import IpLayer.Top.Held4
 import StackProofs.Top.Glue.PollNativeRoutedLiftWrap4Header
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 
@@ -119,7 +120,8 @@ theorem IpNativeUnifiedAt.wrap_v4_quiet
       · trivial
       · obtain rfl := List.mem_singleton.mp tail
         simp [ageEv, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig])
-    (shEq.symm ▸ after) six (ip_wrap_keeps_six_fit actual).2.1 (ip_wrap_keeps_six_fit actual).limit4_eq noStale' clean'
+    (shEq.symm ▸ after) six (ip_wrap_keeps_six_fit actual).2.1 (ip_wrap_keeps_six_fit actual).limit4_eq
+    (Prod.mk.inj (wrap_held4 actual)).2.trans noStale' clean'
     (by rw [shape]; exact atSt.v6_entries) (by
       change (withShadowSix s' e6).host.now.val = _
       rw [shEq]; exact latest)

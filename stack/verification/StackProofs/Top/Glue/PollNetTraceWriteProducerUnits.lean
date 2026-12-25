@@ -40,12 +40,12 @@ theorem forall₂_filterMap {A B C : Type} {R : A → B → Prop} (f : A → Opt
 /-- The frame was written by the `wrap` that a transport's step made for this unit. -/
 def WroteUnit (p : PublicProfile) (unit : fictionet_interface_datagrams.IpSend U32 Unit × List U8)
     (frame : time.Instant × DeviceTransmitFrame p.D) : Prop :=
-  ∃ by_, ipCallUnit by_.2 = some unit ∧ (by_.1 = .tcp ∨ ∃ turn, by_.1 = .udp turn) ∧ WroteBy p frame.1 by_ frame.2
+  ∃ by_, ipCallUnit by_.2 = some unit ∧ (∃ turn, by_.1.turn = some turn) ∧ WroteBy p frame.1 by_ frame.2
 
 /-- A unit comes from a transport's own step. -/
-theorem WroteBy.transport {by_ : IpStepKind p.UdpTurn × IpCallAt p.R p.MB} {write : DeviceTransmitFrame p.D}
+theorem WroteBy.transport {by_ : IpStepKind p.TransportTurn × IpCallAt p.R p.MB} {write : DeviceTransmitFrame p.D}
     {unit : fictionet_interface_datagrams.IpSend U32 Unit × List U8} (wrote : WroteBy p now by_ write)
-    (gave : ipCallUnit by_.2 = some unit) : by_.1 = .tcp ∨ ∃ turn, by_.1 = .udp turn := by
+    (gave : ipCallUnit by_.2 = some unit) : ∃ turn, by_.1.turn = some turn := by
   obtain ⟨kind, call⟩ := by_
   obtain ⟨writes_, _, _, _, made⟩ := wrote
   cases made with
@@ -64,22 +64,22 @@ theorem WroteBy.transport {by_ : IpStepKind p.UdpTurn × IpCallAt p.R p.MB} {wri
       have here : _ ∈ [call] := (List.mem_filter.mp (by rw [← ipCallsWriting, same]; exact .head _)).1
       rw [← List.mem_singleton.mp here] at gave
       cases gave
-  | transport made => cases made with | tcp => exact .inl rfl | udp => exact .inr ⟨_, rfl⟩
+  | transport made => cases made with | tcp | udp => exact ⟨_, rfl⟩
 
 /-- **Every unit has one frame, in order.** The frames left out are Link's own and IP's own. -/
-theorem units_written {steps : List (IpStepMade p.R p.MB p.UdpTurn)} {device : List (PublicDeviceCall p.D)}
+theorem units_written {steps : List (IpStepMade p.R p.MB p.TransportTurn)} {device : List (PublicDeviceCall p.D)}
     (writes : List.Forall₂ (fun by_ frame => WroteBy p frame.1 by_ frame.2) (stepsWriting steps)
       (deviceWrites device)) :
     ∃ frames, frames.Sublist (deviceWrites device) ∧
       List.Forall₂ (WroteUnit p) (ipCallsUnits (ipCallsOf steps)) frames := by
   obtain ⟨frames, part, pairs⟩ := forall₂_filterMap
-    (fun by_ : IpStepKind p.UdpTurn × IpCallAt p.R p.MB => ipCallUnit by_.2) writes
+    (fun by_ : IpStepKind p.TransportTurn × IpCallAt p.R p.MB => ipCallUnit by_.2) writes
   rw [units_of_writing]
   exact ⟨frames, part, pairs.imp fun _ _ ⟨by_, gave, wrote⟩ => ⟨by_, gave, wrote.transport gave, wrote⟩⟩
 
 /-- Over a whole trace: every unit that a transport gave to IP has one frame, in order. -/
 theorem PublicTrace.Walked.units {before after : p.State} {trace : PublicTrace p before after}
-    {steps : List (IpStepMade p.R p.MB p.UdpTurn)} {entries : List (PublicDeviceEntry p.D)} {device : List (PublicDeviceCall p.D)}
+    {steps : List (IpStepMade p.R p.MB p.TransportTurn)} {entries : List (PublicDeviceEntry p.D)} {device : List (PublicDeviceCall p.D)}
     (walked : trace.Walked steps entries device) : ∃ frames, frames.Sublist (deviceWrites device) ∧
       List.Forall₂ (WroteUnit p) (ipCallsUnits (ipCallsOf steps)) frames := units_written walked.writes
 

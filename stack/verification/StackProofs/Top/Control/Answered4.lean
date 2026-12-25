@@ -62,18 +62,25 @@ private theorem step_answer {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e
     | _ => cases is_
   | _ => cases is_
 
-/-- An event of these kinds is explained once its answer goes by its own path. -/
-theorem arrival4_explained (past : List Nat) {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e st')
-    (is_ : wholeEvent e = some ev) (answers : answer4 ev ≠ []) (rule : AnswerRule4 c₀ st e) :
-    Explained c₀ past st e ∧ RoutedOwn c₀ st st' e ∧ Arrived c₀ st e := by
-  refine ⟨?_, fun _ more added f inside => ?_, ?_⟩
+/-- An event of these kinds is accounted for once its answer goes by its own path. -/
+theorem arrival4_explained (log : List IpNativeRoutedEv) {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e st')
+    (is_ : wholeEvent e = some ev) (answers : answer4 ev ≠ []) (rule : AnswerRule4 c₀ st e st') :
+    Accounted c₀ log st e st' := by
+  obtain ⟨-, block, timed, kept⟩ := rule.2 ev _ (rule_of_wholeEvent is_)
+  obtain ⟨now, clock, routed⟩ := timed answers
+  refine ⟨?_, fun _ more added f inside => ?_, ?_, ⟨fun _ _ known => ?_, fun ev' known => ?_, fun _ known _ f inside _ => ?_⟩,
+    fun _ _ _ _ _ known => absurd rfl (Option.some.inj (is_.symm.trans known) ▸ answers)⟩
   · cases ev <;> first | exact absurd rfl answers | simp only [Explained, is_]
   · rw [step_answer step is_ answers added] at inside
-    obtain ⟨-, -, now, clock, routed⟩ := rule ev _ (rule_of_wholeEvent is_)
     obtain ⟨four, first⟩ := routed f inside
-    refine ⟨now, clock, ?_⟩
+    refine ⟨now, .inr clock, ?_⟩
     rw [ite_eq_right (by unfold version; omega)]
     exact first
   · cases ev <;> first | exact absurd rfl answers | simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]
+  · cases (rule_of_wholeEvent is_).symm.trans known; exact block
+  · cases is_.symm.trans known; exact kept
+  · cases is_.symm.trans known
+    have made : owedMadeBy ev = answer4 ev := by cases ev <;> first | rfl | exact absurd rfl answers
+    exact ⟨now, clock, (routed f (made ▸ inside)).2⟩
 
 end StackGlue.Poll

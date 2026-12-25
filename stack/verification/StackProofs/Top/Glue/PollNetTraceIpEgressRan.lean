@@ -15,26 +15,27 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
 
-theorem lower_drain_steps {s s' : Stack p.R p.MB} {dev dev' : p.D} {marked continues changed : Bool}
-    (run : LowerDrain p.driver now s dev marked s' dev' continues changed) :
-    ∃ steps, LowerSteps p now s dev steps ∧ IpCallsRan (ipCallsOf steps) s.ip s'.ip := by
+theorem lower_drain_steps (i : p.Iface) (set : p.Sockets) {s s' : Stack p.R p.MB} {dev dev' : p.D}
+    {marked continues changed : Bool} (run : LowerDrain p.driver now s dev marked s' dev' continues changed) :
+    ∃ steps, LowerSteps p now ⟨{ i with stack := s }, dev, set⟩ steps ∧ IpCallsRan (ipCallsOf steps) s.ip s'.ip := by
   induction run with
   | idle step | retry step | blocked step =>
     obtain ⟨_, made, ran⟩ := lowerStepCalls_ran step
-    exact ⟨_, .last step (by exact nofun) made, ran.step⟩
+    exact ⟨_, .last (s := ⟨{ i with stack := _ }, _, set⟩) step (by exact nofun) made, ran.step⟩
   | sent step _ ih =>
     obtain ⟨_, made, ran⟩ := lowerStepCalls_ran step
     obtain ⟨_, then_, after⟩ := ih
-    exact ⟨_, .sent step made then_, (ran.step (kind := .lower)).steps after⟩
+    exact ⟨_, .sent (s := ⟨{ i with stack := _ }, _, set⟩) step made then_, (ran.step (kind := .lower _)).steps after⟩
 
 /-- A lower step, and the drain after it if it sent. -/
-theorem lower_step_then {s s' s'' : Stack p.R p.MB} {dev dev' dev'' : p.D} {continues changed : Bool}
-    (step : iface.egress.InterfaceOf.lower_step p.driver s now dev = ok (.Sent, s', dev'))
+theorem lower_step_then (set : p.Sockets) {i : p.Iface} {s' s'' : Stack p.R p.MB} {dev dev' dev'' : p.D}
+    {continues changed : Bool}
+    (step : iface.egress.InterfaceOf.lower_step p.driver i.stack now dev = ok (.Sent, s', dev'))
     (drain : LowerDrain p.driver now s' dev' true s'' dev'' continues changed) :
-    ∃ steps, LowerSteps p now s dev steps ∧ IpCallsRan (ipCallsOf steps) s.ip s''.ip := by
+    ∃ steps, LowerSteps p now ⟨i, dev, set⟩ steps ∧ IpCallsRan (ipCallsOf steps) i.stack.ip s''.ip := by
   obtain ⟨_, made, ran⟩ := lowerStepCalls_ran step
-  obtain ⟨_, then_, after⟩ := lower_drain_steps drain
-  exact ⟨_, .sent step made then_, (ran.step (kind := .lower)).steps after⟩
+  obtain ⟨_, then_, after⟩ := lower_drain_steps i set drain
+  exact ⟨_, .sent (s := ⟨i, dev, set⟩) step made then_, (ran.step (kind := .lower _)).steps after⟩
 
 theorem tcp_turn_run_steps {udpMay sent finalSent : Bool} {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
     {went : iface.Went} (run : TcpTurnRun isIp p.driver p.tcp p.udp now udpMay s dev set sent s' dev' set' finalSent went) :
@@ -54,12 +55,12 @@ theorem tcp_turn_run_steps {udpMay sent finalSent : Bool} {s s' : p.Iface} {dev 
     obtain ⟨_, made, ran⟩ := tcpStepCalls_ran step
     obtain ⟨_, then_, after⟩ := ih
     exact ⟨_, .sent (s := ⟨s, dev, set⟩) (after := ⟨mid, midDev, midSet⟩) step made idle (.inr due) alone
-      (by rw [ite_eq_right some_]; exact then_), (ran.step (kind := .tcp)).steps after⟩
+      (by rw [ite_eq_right some_]; exact then_), (ran.step (kind := .tcp _)).steps after⟩
   | @sentMore s mid _ dev midDev _ set midSet _ _ _ _ step idle alone _ ih =>
     obtain ⟨_, made, ran⟩ := tcpStepCalls_ran step
     obtain ⟨_, then_, after⟩ := ih
     exact ⟨_, .sent (s := ⟨s, dev, set⟩) (after := ⟨mid, midDev, midSet⟩) step made idle (.inl rfl) alone
-      (by rw [ite_eq_left rfl]; exact then_), (ran.step (kind := .tcp)).steps after⟩
+      (by rw [ite_eq_left rfl]; exact then_), (ran.step (kind := .tcp _)).steps after⟩
 
 theorem udp_turn_run_steps {tcpDue sent finalSent : Bool} {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
     {went : iface.Went} (run : UdpTurnRun isIp p.driver p.tcp p.udp now tcpDue s dev set sent s' dev' set' finalSent went) :

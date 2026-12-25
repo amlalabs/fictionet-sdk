@@ -114,7 +114,7 @@ private theorem prepare_lower_ip_keeps_medium {s mid : Stack R MB} {o : Option t
           cases Library.ok_inj told; rfl
       cases next <;> (cases (Library.ok_pair_inj h).2; exact third.trans second)
 
-private theorem prepare_lower_keeps_medium {a b : Stack R MB} {o : Option tx.LowerStep}
+theorem prepare_lower_keeps_medium {a b : Stack R MB} {o : Option tx.LowerStep}
     (h : tx.Stack.prepare_lower a = ok (o, b)) : b.link.medium = a.link.medium := by
   have rest : ∀ {c : Stack R MB} {o : Option tx.LowerStep} {due : Bool} {host : Result (StackDifftest.StackHost R MB)},
       c.link.medium = a.link.medium → (if due then tx.Stack.prepare_lower_ip c else do

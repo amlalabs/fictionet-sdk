@@ -129,7 +129,7 @@ theorem RoutedV4Suffix.append (first : RoutedV4Suffix c₀ st n0 t es n1 q1)
 /-- One event with no model clock. -/
 theorem RoutedV4Suffix.untimed (step : IpNativeRoutedStep c₀ st ev { st with q := q1 })
     (six : ev.PreservesSix) (time : ipNativeRoutedTime c₀ ev = none)
-    (rule : AnswerRule4 c₀ st ev := by first | exact answerRule4_quiet trivial rfl | exact answerRule4_normal trivial rfl) :
+    (rule : AnswerRule4 c₀ st ev { st with q := q1 } := by first | exact answerRule4_quiet trivial rfl | exact answerRule4_normal trivial rfl) :
     RoutedV4Suffix c₀ st n0 t [ev] n0 q1 where
   answered := by simpa using (Machines.Rfc.Runs.nil rfl : RunsAnswered4 c₀ st [] st).snoc ⟨step, .inr rule⟩
   keepsSix := fun e member => by rw [List.mem_singleton.mp member]; exact six
@@ -139,7 +139,7 @@ theorem RoutedV4Suffix.untimed (step : IpNativeRoutedStep c₀ st ev { st with q
 /-- One event at the call clock. -/
 theorem RoutedV4Suffix.at_clock (step : IpNativeRoutedStep c₀ st ev { st with q := q1 })
     (six : ev.PreservesSix) (time : ipNativeRoutedTime c₀ ev = some t)
-    (rule : AnswerRule4 c₀ st ev := by first | exact answerRule4_quiet trivial rfl | exact answerRule4_normal trivial rfl) :
+    (rule : AnswerRule4 c₀ st ev { st with q := q1 } := by first | exact answerRule4_quiet trivial rfl | exact answerRule4_normal trivial rfl) :
     RoutedV4Suffix c₀ st n0 t [ev] t q1 where
   answered := by simpa using (Machines.Rfc.Runs.nil rfl : RunsAnswered4 c₀ st [] st).snoc ⟨step, .inr rule⟩
   keepsSix := fun e member => by rw [List.mem_singleton.mp member]; exact six
@@ -149,7 +149,7 @@ theorem RoutedV4Suffix.at_clock (step : IpNativeRoutedStep c₀ st ev { st with 
 /-- One event with no model clock or the call clock, once the host clock is there. -/
 theorem RoutedV4Suffix.one (step : IpNativeRoutedStep c₀ st ev { st with q := q1 })
     (six : ev.PreservesSix) (time : ipNativeRoutedTime c₀ ev = none ∨ ipNativeRoutedTime c₀ ev = some t)
-    (rule : AnswerRule4 c₀ st ev) : RoutedV4Suffix c₀ st t t [ev] t q1 :=
+    (rule : AnswerRule4 c₀ st ev { st with q := q1 }) : RoutedV4Suffix c₀ st t t [ev] t q1 :=
   time.elim (.untimed step six · rule) (.at_clock step six · rule)
 
 /-- The messages that make room in a full ring go at the call clock, with no boundary observation. -/

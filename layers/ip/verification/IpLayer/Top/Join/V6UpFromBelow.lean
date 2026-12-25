@@ -62,45 +62,34 @@ theorem runs_mem_step {H : Whole.Hosts} {ch : Whole.Choices} :
       subst h
       exact ⟨l0, q0, q1, prev, hstep, fun x hx => List.mem_append_left _ hx⟩
 
+/-- An input IP's reading took from below is the reading of a record of its history. -/
+theorem mem_tookBelow_input : ∀ (done h : List IpHistory) {i : StackBoundary.IpInput (List UInt8)},
+    Whole.Below.input i ∈ Machines.Calls.tookBelow RfcFormIpReading.ipReading done h →
+    ∃ b, Machines.Calls.Ev.below b ∈ h ∧ ∃ sent, RfcFormIpReading.ipReading.below sent (.record b) = .input i
+  | _, [], _, took => by simp [Machines.Calls.tookBelow] at took
+  | done, e :: es, _, took => by
+    simp only [Machines.Calls.tookBelow, List.mem_append] at took
+    rcases took with now | later
+    · cases e with
+      | below b => exact ⟨b, List.mem_cons_self, _, (List.mem_singleton.mp now).symm⟩
+      | _ => simp [RfcFormIpReading.ipReading] at now
+    · obtain ⟨b, there, is⟩ := mem_tookBelow_input (done ++ [e]) es later
+      exact ⟨b, List.mem_cons_of_mem _ there, is⟩
+
+/-- An IPv4 input IP's reading took from below is an IPv4 packet of its history. -/
+theorem mem_tookBelow_ipv4 (done h : List IpHistory) {p : List UInt8} {link : StackBoundary.LinkCast}
+    (took : Whole.Below.input (.ipv4 p link) ∈ Machines.Calls.tookBelow RfcFormIpReading.ipReading done h) :
+    ∃ bytes cast, (Machines.Calls.Ev.below (fictionet_interface_packets.ToIp.Packet (.Ipv4 bytes cast)) : IpHistory) ∈ h ∧
+      p = RfcFormIpReading.ipWire bytes.val := by
+  obtain ⟨(⟨bytes, cast⟩ | _ | _) | _ | _ | _, there, _, is⟩ := mem_tookBelow_input done h took <;> cases is
+  exact ⟨bytes, cast, there, rfl⟩
+
 /-- An IPv6 input IP's reading took from below is an IPv6 packet of its history. -/
-theorem mem_tookBelow_ipv6 :
-    ∀ (done h : List IpHistory) {p : List UInt8} {g : Bool},
-      Whole.Below.input (.ipv6 p g) ∈ Machines.Calls.tookBelow RfcFormIpReading.ipReading done h →
-      ∃ bytes mc, (Machines.Calls.Ev.below
-        (fictionet_interface_packets.ToIp.Packet (.Ipv6 bytes mc)) : IpHistory) ∈ h
-  | _, [], _, _, hm => by simp [Machines.Calls.tookBelow] at hm
-  | done, e :: es, p, g, hm => by
-    have tail : Whole.Below.input (.ipv6 p g) ∈
-        Machines.Calls.tookBelow RfcFormIpReading.ipReading (done ++ [e]) es →
-        ∃ bytes mc, (Machines.Calls.Ev.below
-          (fictionet_interface_packets.ToIp.Packet (.Ipv6 bytes mc)) : IpHistory) ∈ e :: es :=
-      fun hm' =>
-        let ⟨bytes, mc, hb⟩ := mem_tookBelow_ipv6 (done ++ [e]) es hm'
-        ⟨bytes, mc, List.mem_cons_of_mem _ hb⟩
-    cases e with
-    | below b =>
-      simp only [Machines.Calls.tookBelow, List.mem_append, List.mem_singleton] at hm
-      rcases hm with hm | hm
-      · rcases b with (⟨bytes, link⟩ | ⟨bytes, mc⟩ | f) | r | u | lp
-        all_goals first
-          | exact ⟨bytes, mc, List.mem_cons_self⟩
-          | simp [RfcFormIpReading.ipReading] at hm
-      · exact tail hm
-    | unsent f =>
-      simp only [Machines.Calls.tookBelow, List.mem_append, List.mem_singleton] at hm
-      rcases hm with hm | hm
-      · simp [RfcFormIpReading.ipReading] at hm
-      · exact tail hm
-    | deferred _ | failed _ | waiting _ =>
-      simp only [Machines.Calls.tookBelow, List.mem_append] at hm
-      rcases hm with hm | hm
-      · simp [RfcFormIpReading.ipReading] at hm
-      · exact tail hm
-    | _ =>
-      simp only [Machines.Calls.tookBelow, List.mem_append] at hm
-      rcases hm with hm | hm
-      · simp at hm
-      · exact tail hm
+theorem mem_tookBelow_ipv6 (done h : List IpHistory) {p : List UInt8} {g : Bool}
+    (took : Whole.Below.input (.ipv6 p g) ∈ Machines.Calls.tookBelow RfcFormIpReading.ipReading done h) :
+    ∃ bytes mc, (Machines.Calls.Ev.below (fictionet_interface_packets.ToIp.Packet (.Ipv6 bytes mc)) : IpHistory) ∈ h := by
+  obtain ⟨(_ | _ | _) | _ | _ | _, there, _, is⟩ := mem_tookBelow_input done h took <;> cases is
+  exact ⟨_, _, there⟩
 
 /-- The record `received4` makes carries the IPv4 source, at most four octets. -/
 theorem received4_source_len (cfg : HostConfig) (p : List UInt8) (link : StackBoundary.LinkCast)

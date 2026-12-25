@@ -81,21 +81,6 @@ private theorem LastRoute6Settled.then_same {tick : U64} {a b c : StackDriven.Ip
   obtain ⟨routes, count, admitted, clock, entry, idle⟩ := first
   constructor <;> simp only [lastRoute6, host] <;> assumption
 
-/-- The stack reads fresh once its entry is settled. -/
-theorem LastRoute6Settled.fresh {before : StackDriven.IpState R MB} {after : Stack R MB}
-    (settled : LastRoute6Settled after.last_now before after.ip) : IpLast6FreshAtPollClock after := by
-  rw [ipLast6FreshAtPollClock_iff]
-  intro installed
-  have live : liveRoutes6 before ≠ [] := by
-    rwa [liveRoutes6, settled.routes, settled.count] at installed
-  refine ⟨settled.clock live, ?_⟩
-  rw [settled.entry live]
-  unfold lastRoute6At
-  split
-  · exact .inl rfl
-  · rename_i lasts
-    exact .inr (lt_of_eq_of_lt (callNow_val _).symm (Nat.lt_of_not_ge lasts))
-
 /-- IP's part of a lower `prepare`: one native `prepare`, then calls that leave
 its host alone except for the ICMP messages it owes. -/
 private theorem prepare_ip_settled {s next : Stack R MB} {step : Option tx.IpStep}
@@ -199,7 +184,7 @@ private theorem skipped_ip_settled {s : Stack R MB} {host : StackIpHost R MB}
     (admitted : s.ip.host.now.val ≤ callTime s.last_now)
     (run : Host.path_mtu_clock (StackEffect.Tx.ipMem R MB) s.ip.host s.last_now = ok host) :
     LastRoute6Settled s.last_now s.ip { s.ip with host } := by
-  have none := ipNative_liveRoutes6_nil_of_skip_prepare s skip
+  have none : liveRoutes6 s.ip = [] := by_contra fun live => no_routes_of_skip_prepare s skip (.of_routes6 live)
   have same : host = { s.ip.host with now := host.now } ∧ host.now.val ≤ callTime s.last_now := by
     rw [IpLayerPmtu.path_mtu_clock_eq] at run
     split at run
@@ -366,23 +351,22 @@ theorem lower_drain_lastRoute6 {driver : device.Device D} {now : time.Instant}
   suffices ∀ {s out : Stack R MB} {dev outDev : D} {before after goes : Bool},
       LowerDrain driver now s dev before out outDev goes after → goes = true →
       s.ip.host.now.val ≤ callTime s.last_now →
-      out.last_now = s.last_now ∧ LastRoute6Settled s.last_now s.ip out.ip by
-    obtain ⟨clock, settled⟩ := this run rfl admitted
-    exact ⟨clock, settled, (clock ▸ settled).fresh⟩
+      out.last_now = s.last_now ∧ LastRoute6Settled s.last_now s.ip out.ip ∧ IpLast6FreshAtPollClock out from
+    this run rfl admitted
   intro s out dev outDev before after goes run
   induction run with
   | idle step =>
     intro _ admitted
     obtain ⟨clock, _, quiet⟩ := lower_step_lastRoute6 admitted step
-    exact ⟨clock, quiet rfl⟩
+    exact ⟨clock, quiet rfl, (lower_step_nothing_last6_fresh admitted step).2⟩
   | retry step => exact (lower_step_not_retry driver now _ _ _ _ step).elim
   | blocked _ => intro goes; cases goes
   | sent step _ ih =>
     intro goes admitted
     obtain ⟨clock, kept, _⟩ := lower_step_lastRoute6 admitted step
-    obtain ⟨clock', settled⟩ := ih goes (by rw [clock]; exact kept.admitted)
+    obtain ⟨clock', settled, fresh⟩ := ih goes (by rw [clock]; exact kept.admitted)
     rw [clock] at settled
-    exact ⟨clock'.trans clock, kept.settled settled⟩
+    exact ⟨clock'.trans clock, kept.settled settled, fresh⟩
 
 /-- One egress phase: the device took no frame and no transport was asked, or
 the transports start from a stack whose entry is settled and fresh. -/
@@ -409,7 +393,6 @@ theorem until_blocked_run_first_turn {driver : device.Device D} {now : time.Inst
     obtain ⟨clock, settled, fresh⟩ := lower_drain_lastRoute6 admitted lower
     exact .inr ⟨_, _, _, lower, turns, clock, clock ▸ settled, fresh⟩
 
-#print axioms LastRoute6Settled.fresh
 #print axioms lower_drain_lastRoute6
 #print axioms until_blocked_run_first_turn
 

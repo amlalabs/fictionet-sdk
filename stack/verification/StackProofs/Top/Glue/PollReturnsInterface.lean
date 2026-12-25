@@ -63,9 +63,11 @@ theorem PublicAsk.setRoutes_returns (routes : Slice fictionet_layer_ip.given.Giv
     (PublicAsk.setRoutes routes : PublicAsk p).Returns before := by
   change ∃ answer next, iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)
   obtain ⟨given, listed⟩ : ∃ given, fictionet_layer_ip.given.GivenRoutes.of routes = ok given := by
-    by_cases past : 8 < routes.length
-    · exact ⟨_, (IpGiven.given_routes_of_spec routes).1 past⟩
-    · obtain ⟨_, kept, -⟩ := (IpGiven.given_routes_of_spec routes).2 (by omega)
+    obtain ⟨refused, taken⟩ := IpGiven.given_routes_of_spec routes
+    by_cases why : 8 < routes.length ∨ ∃ r ∈ routes.val, IpGiven.GroupAddress4 r.via_router
+    · exact ⟨_, refused why⟩
+    · rw [not_or] at why
+      obtain ⟨_, kept, -⟩ := taken (Nat.not_lt.mp why.1) fun r inside group => why.2 ⟨r, inside, group⟩
       exact ⟨_, kept⟩
   unfold iface.InterfaceOf.set_routes iface.InterfaceOf.set_addressing
   rw [listed, Std.bind_ok]

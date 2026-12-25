@@ -13,16 +13,16 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- Native IP preparation preserves the IPv6 route count. With installed
-IPv6 routes it also establishes the poll clock and a future cache deadline,
-for either an offered frame or a quiet result. -/
+/-- Native IP preparation preserves the IPv6 route count. With a static route
+installed it brings IP to the poll clock, and with an IPv6 one it leaves a future
+cache deadline, for either an offered frame or a quiet result. -/
 theorem ipNative_prepare_last6Fresh
     {s next : StackDriven.IpState R MB} {tick : U64}
     {header : Option (layer.Header (fictionet_interface_packets.Frame U32))}
     (hClock : s.host.now.val ≤ callTime tick)
     (hPrepare : (ipLayer R MB).prepare s tick = ok (header, next)) :
     next.host.routes6_len = s.host.routes6_len ∧
-      (liveRoutes6 next ≠ [] → next.host.now.val = callTime tick) ∧
+      (HasRoutes next → next.host.now.val = callTime tick) ∧
       IpSendLast6Fresh (liveRoutes6 next) next := by
   change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
     (ipMem R MB) s tick = _ at hPrepare
@@ -35,21 +35,21 @@ theorem ipNative_prepare_last6Fresh
   have hClockVal : s.host.now.val ≤ (callNow tick).val := by
     rw [callNow_val]
     exact hClock
-  have hRoutePost : hRoute.routes6_len = s.host.routes6_len ∧
+  have hRoutePost : (hRoute.routes4_len = s.host.routes4_len ∧ hRoute.routes6_len = s.host.routes6_len) ∧
       hRoute.now.val ≤ (callNow tick).val ∧
-      (s.host.routes6_len ≠ 0#usize → hRoute.now = callNow tick ∧ callNow tick < hRoute.last6_until) := by
+      (HasRoutes s → hRoute.now = callNow tick ∧ callNow tick < hRoute.last6_until) := by
     split at hSet
-    · obtain ⟨hLater, _, hDeadline, _, _, _, hCount, _⟩ := host_set_now_fixed hSet
+    · obtain ⟨hLater, _, hDeadline, _, _, hCount4, hCount, _⟩ := host_set_now_fixed hSet
       have hCallVal := callNow_val tick
       dsimp only at hLater
       have hNow : hRoute.now = callNow tick := UScalar.eq_of_val_eq (by omega)
-      exact ⟨hCount, hNow.le, fun _ => ⟨hNow, hDeadline⟩⟩
+      exact ⟨⟨hCount4, hCount⟩, hNow.le, fun _ => ⟨hNow, hDeadline⟩⟩
     · rename_i noRoute
       cases Library.ok_inj hSet
-      refine ⟨rfl, hClockVal, fun hNonzero => ?_⟩
+      refine ⟨⟨rfl, rfl⟩, hClockVal, fun hSome => ?_⟩
       have hZero : s.host.routes4_len.val = 0 ∧ s.host.routes6_len.val = 0 := by
         simpa using noRoute
-      exact (hNonzero (UScalar.eq_of_val_eq hZero.2)).elim
+      exact (hSome.elim (· (UScalar.eq_of_val_eq hZero.1)) (· (UScalar.eq_of_val_eq hZero.2))).elim
   obtain ⟨fields, hIdent, hPrepare⟩ := Library.bind_ok_inv hPrepare
   rcases fields with ⟨cfg, v4, v4Len, v6, v6Len, last4, last6, lim, lim4, ic, payload,
     routes4Len, routes6Len, now, until4, until6, routes4, routes6, wantWake, redirectSrc,
@@ -82,16 +82,17 @@ theorem ipNative_prepare_last6Fresh
     rw [callNow_val, U64.max_eq]
     omega
   obtain ⟨hOwed, hSettle, hPrepare⟩ := Library.bind_ok_inv hPrepare
-  have hOwedPost : hOwed.routes6_len = hPmtu.routes6_len ∧ hOwed.last6_until = hPmtu.last6_until ∧
+  have hOwedPost : (hOwed.routes4_len = hPmtu.routes4_len ∧ hOwed.routes6_len = hPmtu.routes6_len) ∧
+      hOwed.last6_until = hPmtu.last6_until ∧
       hPmtu.now.val ≤ hOwed.now.val ∧ hOwed.now.val ≤ (callNow tick).val := by
     split at hSettle
     · obtain ⟨heq, hGe, hMax, _⟩ := host_settle_owed_post (hPmtuLe.trans_lt hCallLt) hSettle
       rw [Nat.max_eq_left hPmtuLe] at hMax
-      exact ⟨by rw [heq], by rw [heq], hGe, (Nat.le_max_right _ _).trans_eq hMax⟩
+      exact ⟨by rw [heq]; exact ⟨rfl, rfl⟩, by rw [heq], hGe, (Nat.le_max_right _ _).trans_eq hMax⟩
     · cases Library.ok_inj hSettle
-      exact ⟨rfl, rfl, le_rfl, hPmtuLe⟩
+      exact ⟨⟨rfl, rfl⟩, rfl, le_rfl, hPmtuLe⟩
   obtain ⟨ready, hExpire, hPrepare⟩ := Library.bind_ok_inv hPrepare
-  have hExpirePost : ready.host.routes6_len = hOwed.routes6_len ∧
+  have hExpirePost : (ready.host.routes4_len = hOwed.routes4_len ∧ ready.host.routes6_len = hOwed.routes6_len) ∧
       ready.host.last6_until = hOwed.last6_until ∧ hOwed.now.val ≤ ready.host.now.val ∧
       ready.host.now.val ≤ (callNow tick).val := by
     split at hExpire
@@ -108,12 +109,12 @@ theorem ipNative_prepare_last6Fresh
       split at hExpire
       · obtain ⟨frame, hNow, _⟩ := ip_expire_post (entries := hOwed.pmtu6.to_slice) hCallLt hExpire
         rcases hNow with hNow | hNow
-        · exact ⟨frame.routes6_len, frame.last6_until, by rw [hNow], by rw [hNow]; exact hOwedPost.2.2.2⟩
-        · exact ⟨frame.routes6_len, frame.last6_until, by rw [hNow]; exact hOwedPost.2.2.2, by rw [hNow]⟩
+        · exact ⟨⟨frame.routes4_len, frame.routes6_len⟩, frame.last6_until, by rw [hNow], by rw [hNow]; exact hOwedPost.2.2.2⟩
+        · exact ⟨⟨frame.routes4_len, frame.routes6_len⟩, frame.last6_until, by rw [hNow]; exact hOwedPost.2.2.2, by rw [hNow]⟩
       · cases Library.ok_inj hExpire
-        exact ⟨rfl, rfl, le_rfl, hOwedPost.2.2.2⟩
+        exact ⟨⟨rfl, rfl⟩, rfl, le_rfl, hOwedPost.2.2.2⟩
     · cases Library.ok_inj hExpire
-      exact ⟨rfl, rfl, le_rfl, hOwedPost.2.2.2⟩
+      exact ⟨⟨rfl, rfl⟩, rfl, le_rfl, hOwedPost.2.2.2⟩
   obtain ⟨front, _, hReturn⟩ := Library.bind_ok_inv hPrepare
   have hHost : next.host = ready.host := by
     cases front with
@@ -148,14 +149,14 @@ theorem ipNative_prepare_last6Fresh
         · obtain ⟨_, hClear, hReturn⟩ := Library.bind_ok_inv hReturn
           exact (congrArg Ip.host (Library.ok_pair_inj hReturn).2.symm).trans (hUnblocked hClear)
   have hCount : next.host.routes6_len = s.host.routes6_len := by
-    rw [hHost, hExpirePost.1, hOwedPost.1, hPmtuEq, hIdEq]
-    exact hRoutePost.1
-  have hFreshClock (hRoutes : liveRoutes6 next ≠ []) :
+    rw [hHost, hExpirePost.1.2, hOwedPost.1.2, hPmtuEq, hIdEq]
+    exact hRoutePost.1.2
+  have hCount4 : next.host.routes4_len = s.host.routes4_len := by
+    rw [hHost, hExpirePost.1.1, hOwedPost.1.1, hPmtuEq, hIdEq]
+    exact hRoutePost.1.1
+  have hFreshClock (hRoutes : HasRoutes next) :
       next.host.now.val = callTime tick ∧ next.host.now.val < next.host.last6_until.val := by
-    have hCountNonzero : s.host.routes6_len ≠ 0#usize := by
-      intro hZero
-      exact hRoutes (by rw [liveRoutes6, hCount, hZero]; rfl)
-    obtain ⟨hStart, hDeadline⟩ := hRoutePost.2.2 hCountNonzero
+    obtain ⟨hStart, hDeadline⟩ := hRoutePost.2.2 (.of_lens hCount4 hCount hRoutes)
     have hGe : hRoute.now.val ≤ ready.host.now.val :=
       hIdGe.trans (hPmtuGe.trans (hOwedPost.2.2.1.trans hExpirePost.2.2.1))
     have hClockEq : ready.host.now.val = (callNow tick).val :=
@@ -164,7 +165,7 @@ theorem ipNative_prepare_last6Fresh
     rw [hHost, hClockEq, hExpirePost.2.1, hOwedPost.2.1, hPmtuEq, hIdEq]
     exact hDeadline
   exact ⟨hCount, fun hRoutes => (hFreshClock hRoutes).1,
-    fun hRoutes => Or.inr (hFreshClock hRoutes).2⟩
+    fun hRoutes => Or.inr (hFreshClock (.of_routes6 hRoutes)).2⟩
 
 #print axioms ipNative_prepare_last6Fresh
 

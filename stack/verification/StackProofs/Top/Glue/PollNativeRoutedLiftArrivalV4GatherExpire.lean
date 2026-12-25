@@ -71,7 +71,7 @@ theorem expire_key4_routed
   have swept := all.toEnded.swept inv
   have ends : RoutedKeyEnds c₀ (keyOf key) eff.val s st s1 st1.q pre := {
     runs := swept.settings ▸ all.toEnded.runs
-    quiet := all.toEnded.silent
+    quiet := fun e inside => (all.toEnded.between e inside).silent
     none_ended := fun none_ => (all.toEnded.none_expired none_).imp id (congrArg _)
     now_eq := fun some_ => congrArg _ (all.toEnded.now_eq some_)
     ended := swept.ended

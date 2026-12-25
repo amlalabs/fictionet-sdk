@@ -39,7 +39,7 @@ theorem PublicCall.Valid.sent_goes {call : PublicCall p before after} (valid : c
     (up made.ends.accepted (by rw [List.getElem?_map, read]; rfl)))
   obtain ⟨_, _, _, _, _, t, entry', _, _, _, prepared, place', _⟩ := asks (by rw [same_]; exact check)
   obtain ⟨first, _, _, rfl, follows, -, -, stands⟩ := made.models.row_at (List.mem_of_getElem? here)
-  obtain ⟨⟨dev, there⟩, _⟩ := stands turn calls step
+  obtain ⟨dev, there⟩ := stands.starts turn (by rw [step]; rfl)
   have no : asksPermission (shownBy call) = false := by
     cases call with
     | permitBootstrap =>

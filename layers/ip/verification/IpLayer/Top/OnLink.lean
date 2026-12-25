@@ -48,6 +48,12 @@ theorem direct4_iff (c : Config) {e4 : List Cidr4} (sizes : ∀ e ∈ e4, e.«pr
   norm_num
   grind
 
+/-- A router that no packet is sent to: the limited broadcast address, that of the link-local network
+(RFC 3927 2.6.2) or that of a network of the host. -/
+theorem bcastHop4_iff (e4 : List Cidr4) (hop : U32) : bcastHop4 e4 hop = true ↔
+    hop.val = 2 ^ 32 - 1 ∨ hop.val = 0xa9feffff ∨ ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = hop.val := by
+  simp [bcastHop4, bcast4, or_left_comm]
+
 /-- With no Redirect, a packet that needs a router goes to that of the row chosen for it, or to the default
 gateway when there is none, and never to a broadcast address. -/
 theorem hop4WithStatic_iff (c : Config) (e4 : List Cidr4) (selected : Option U32) (src dst : U32) (tos : U8) (hop : U32) :

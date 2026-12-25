@@ -44,7 +44,7 @@ theorem drain (keep : EgressStepsKeep Q isIp driver now tcp udp) {s : iface.Inte
   | idle step | retry step | blocked step => subst from_; exact keep.lower_step step holds
   | @sent _ mid _ _ _ _ _ _ _ step _ ih => subst from_; exact ih (s := { s with stack := mid }) (keep.lower_step step holds) rfl
 
-private theorem tcpTurn (keep : EgressStepsKeep Q isIp driver now tcp udp) {s s' : iface.InterfaceOf R MB}
+theorem tcpTurn (keep : EgressStepsKeep Q isIp driver now tcp udp) {s s' : iface.InterfaceOf R MB}
     {dev dev' : D} {set set' : Socks} {udpMay before changed : Bool} {went : iface.Went}
     (ran : iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp s now dev set udpMay before =
       ok (went, s', dev', set', changed)) (holds : Q s dev) : Q s' dev' := by
@@ -55,7 +55,7 @@ private theorem tcpTurn (keep : EgressStepsKeep Q isIp driver now tcp udp) {s s'
   | stop _ step | sentIdle step | sentYield step | sentYieldWake step => exact keep.tcp_step step holds
   | sentMore step _ _ _ ih | sentMoreWake step _ _ _ _ _ ih => exact ih (keep.tcp_step step holds)
 
-private theorem udpTurn (keep : EgressStepsKeep Q isIp driver now tcp udp) {s s' : iface.InterfaceOf R MB}
+theorem udpTurn (keep : EgressStepsKeep Q isIp driver now tcp udp) {s s' : iface.InterfaceOf R MB}
     {dev dev' : D} {set set' : Socks} {tcpDue before changed : Bool} {went : iface.Went}
     (ran : iface.egress.InterfaceOf.udp_turn isIp driver tcp udp s now dev set tcpDue before =
       ok (went, s', dev', set', changed)) (holds : Q s dev) : Q s' dev' := by
@@ -66,7 +66,7 @@ private theorem udpTurn (keep : EgressStepsKeep Q isIp driver now tcp udp) {s s'
   | stop _ step | sentYield step => exact keep.udp_step step holds
   | sentMore step _ _ ih => exact ih (keep.udp_step step holds)
 
-private theorem turn (keep : EgressStepsKeep Q isIp driver now tcp udp) {s s' : iface.InterfaceOf R MB}
+theorem turn (keep : EgressStepsKeep Q isIp driver now tcp udp) {s s' : iface.InterfaceOf R MB}
     {dev dev' : D} {set set' : Socks} {tcpDue udpMay before changed : Bool} {went : iface.Went}
     (ran : iface.egress.InterfaceOf.turn isIp driver tcp udp s now dev set (tcpDue, udpMay) before =
       ok (went, s', dev', set', changed)) (holds : Q s dev) : Q s' dev' := by
@@ -90,10 +90,10 @@ private theorem turn (keep : EgressStepsKeep Q isIp driver now tcp udp) {s s' : 
        · first | apply keep.tcpTurn ran holds₁ | apply keep.udpTurn ran holds₁
        · cases Library.ok_inj ran; exact holds₁)
 
-private abbrev reached : EgressAdvance State → State
+abbrev reached : EgressAdvance State → State
   | .next state _ | .stop state _ _ => state
 
-private theorem round (keep : EgressStepsKeep Q isIp driver now tcp udp) {start : State} {before : Bool}
+theorem round (keep : EgressStepsKeep Q isIp driver now tcp udp) {start : State} {before : Bool}
     {advance : EgressAdvance State}
     (ran : egressRound isIp udpEmpty tcpIdle driver now tcp udp start before = ok advance)
     (holds : Q start.ifaceState start.dev) :

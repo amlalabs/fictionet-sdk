@@ -17,11 +17,6 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-/-- A router is a broadcast address for the code when it is one by the text. -/
-theorem bcastHop4_iff (e4 : List Cidr4) (hop : U32) : bcastHop4 e4 hop = true ↔ ToAll (netsOf e4) hop.val := by
-  rw [toAll_iff]
-  simp [bcastHop4, bcast4, or_left_comm]
-
 /-- What IP routes by is what the program gave: its routes, at the time `clock`, and a Redirect only for a destination
 that a Redirect came for. -/
 structure RoutesByProgram (view : IpAdmissionView) (now : U64) (g : Program) (clock : Int) : Prop where

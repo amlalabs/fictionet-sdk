@@ -19,7 +19,7 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.UdpTurn)
+local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
 
 private theorem poll_walked {start out : p.State} {timestamp : time.Instant} {answer : iface.PollResult} {steps : Steps}
     (returned : iface.InterfaceOf.poll p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =

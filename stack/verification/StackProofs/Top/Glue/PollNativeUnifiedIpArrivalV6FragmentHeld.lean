@@ -41,7 +41,7 @@ theorem IpNativeUnifiedAt.refused6
   obtain ⟨six, limits, limit4, redirect⟩ := took.host
   have shows : UnifiedFragmentSuffix c₀ h [.above (.refusal why)] es' :=
     { took.tells with
-      six := fun e inside => (took.events e inside).preservesSix c₀, quiet4 := took.quiet4, taken := by simp }
+      events := fun e inside => ⟨_, took.events e inside⟩, quiet4 := took.quiet4, taken := by simp }
   rw [show r.clock l now = callTime now from Nat.max_eq_left (atSt.now_eq ▸ admitted)]
   obtain ⟨extra, _, here, -, tail, at_, onTime⟩ := atSt.close_v6_fragment quiet took.run shows took.left took.same.2.2
     six limits limit4 redirect took.same.2.1 admitted (at_callTime took.timed)
@@ -69,7 +69,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     packet, left, host, release⟩ := held.gives
   obtain ⟨entry, n, z, body, code, member, -, -, -, finished, -⟩ := id made
   replace gives : GivesUp6 (callNow now) k full group ev := gives
-  obtain ⟨below, untold, down, time, keeps⟩ := gives.shows (c₀ := c₀) (address := address)
+  obtain ⟨below, untold, down, time, event⟩ := gives.shows (c₀ := c₀) (address := address)
   let done := routedEv ev (callNow now) address none
   have nowT : free.host.now.val = callTime now := by rw [host, clock, callNow_val]; rfl
   have before := runs_append_list atSt.runsInit (steps_of_judged run)
@@ -102,7 +102,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     · exact (Option.some.inj (some_.symm.trans when)).symm.trans (callNow_val now)
   have doneRun := run.snoc (JudgedStep.of_reasoned step untold)
   have doneShows : UnifiedFragmentSuffix c₀ (h ++ xs) [.up (.record above)] [done] := by
-    refine ⟨⟨?_, ?_, ?_, ?_⟩, fun e inside => List.mem_singleton.mp inside ▸ keeps,
+    refine ⟨⟨?_, ?_, ?_, ?_⟩, List.forall_mem_singleton.mpr ⟨_, event⟩,
       errorTimes4_silent (.snoc (log := []) (.nil rfl) step.1) (List.Subset.refl _)
         (by rw [List.flatMap_singleton]; exact untold), by simp⟩ <;>
       rw [List.flatMap_singleton]
@@ -141,7 +141,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
       · simp [released, show q'.held = some k from here]
     obtain ⟨extra, q, atGone, _, tail, goneAt, _⟩ := goes
       (run.snoc (judgedStep_plain let_go (by rintro _ ⟨⟩; rfl)))
-      (ys := [.released]) ⟨⟨rfl, rfl, .nil, .nil⟩, fun e inside => List.mem_singleton.mp inside ▸ id, rfl, by simp⟩
+      (ys := [.released]) ⟨⟨rfl, rfl, .nil, .nil⟩, List.forall_mem_singleton.mpr ⟨now, .inr ⟨.releaseHeld (callTime now) k, {}, none, ⟨id, id⟩, rfl⟩⟩, rfl, by simp⟩
       (fun e inside stamp when => by rw [List.mem_singleton.mp inside] at when; exact (Option.some.inj when).symm)
     have at_ : r.At (callTime now) ([gone] ++ extra) := fun e inside => goneAt e (by
       rw [List.append_assoc]; exact List.mem_append_right _ inside)

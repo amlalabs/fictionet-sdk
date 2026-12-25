@@ -31,6 +31,24 @@ abbrev V4Why := fictionet_core.layer.PairRefusal V4Up
 def V4RefusalRead (why : V4Why) (above : List Whole.FromTransport) : Prop :=
   ∀ h : List IpEv, tookAbove RfcFormIpReading.ipReading h [.above (.refusal why)] = above
 
+/-- A datagram it hands back is the one IP handed up. -/
+theorem V4RefusalRead.handed {why : V4Why} {above : List Whole.FromTransport} {u : V4Up} {p : List UInt8}
+    {link : StackBoundary.LinkCast} {reason : HandBack} (read : V4RefusalRead why above)
+    (back : RfcFormIpReading.ipBackUp why u) (member : .handBack p link reason ∈ above) :
+    ∃ pr dg, u = .Upward (.Transport pr dg) ∧ p = wire dg.packet.val := by
+  rw [← read []] at member
+  rcases back with rfl | ⟨pr, dg, rfl, rfl⟩
+  · cases u with
+    | ProbeDue => simp [tookAbove, RfcFormIpReading.ipReading] at member
+    | Upward value =>
+      cases value with
+      | Error => simp [tookAbove, RfcFormIpReading.ipReading] at member
+      | Transport pr dg =>
+        simp only [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev] at member
+        exact ⟨pr, dg, rfl, by simp_all⟩
+  · simp only [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev] at member
+    exact ⟨pr, dg, rfl, by simp_all⟩
+
 section
 
 variable {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}

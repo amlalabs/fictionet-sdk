@@ -1,0 +1,144 @@
+import IpLayer.Top.FrontWritten
+import IpLayer.Top.HeaderDestination4
+import IpLayer.Top.Runs.NotTcp
+import LinkLayer.Top.Mtu.Ipv6Up
+import LinkLayer.Top.PreparedFrame
+import StackProofs.Top.Accept.StepsWrote
+import StackProofs.Top.Accept.SynInFrame
+import StackProofs.Top.Accept.WrotePacket
+import StackProofs.Top.Glue.PollBareLowerLink
+import StackProofs.Top.Glue.PollNativeOwedPreparedPlan
+import StackProofs.Top.Glue.PollNativeUnifiedIpPrepare
+import StackProofs.Top.Glue.PollNetTraceLinkStage
+import StackProofs.Top.Glue.PollNetTraceWriteProducerMedium
+import StackProofs.Top.Glue.PollRankLowerIp
+import TcpLayer.Top.Join.SegmentGiven
+
+/-! # A SYN in a frame is one that TCP gave IP
+
+A frame that a call writes is Link's own, a message of IP's own, or that of a unit of a transport. Link's own is of ARP
+or of Neighbor Discovery (`emit_not_ipv4`, `emit_not_tcp6`), and there is none on bare IP. A message that IP owes is not
+one of TCP (`ipNativeRoutedRuns_notTcp`). So the SYN is in a unit of TCP (`gave_syn`), and since IP has no header for a
+destination in 127/8, the flow does not go to one. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open TcpProtoSpec TcpProtoSpec.HostCalls
+open TcpLayerTopJoin (project IsPathLimited segmentsOf SynBetween TcpSettleEv)
+open LinkLayerTop LinkEffect IpLayerWire
+open StackEffect.Tx (ipMem)
+open StackGlue.Poll
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+/-- In these steps TCP gave IP a SYN of the flow with this sequence number. -/
+def GaveSyn (steps : List TcpSettleEv) (flow : Flow) (seq : Nat) : Prop :=
+  ∃ e ∈ project steps, ¬ IsPathLimited e ∧ ∃ sent ∈ segmentsOf e.down, SynBetween flow.pair sent ∧
+    (parseHeader sent.2.2).seq.toNat = seq
+
+theorem GaveSyn.mono {steps steps' : List TcpSettleEv} {flow : Flow} {seq : Nat} (gave : GaveSyn steps flow seq)
+    (more : steps ⊆ steps') : GaveSyn steps' flow seq := by
+  obtain ⟨e, inside, rest⟩ := gave
+  obtain ⟨step, among, gives⟩ := List.mem_flatMap.mp inside
+  exact ⟨e, List.mem_flatMap.mpr ⟨step, more among, gives⟩, rest⟩
+
+/-- The flow does not go to a loopback address of IPv4 (RFC 1122 3.2.1.3 (g)). -/
+def Flow.LeavesHost (flow : Flow) : Prop :=
+  ∀ a, flow.remote.address = .V4 a → (core.num.U32.from_be_bytes a).val / 2 ^ 24 ≠ 127
+
+variable {p : PublicProfile} {flow : Flow} {seq : Nat}
+
+/-- A SYN in the frame of a transport's step is in the unit that TCP gave IP in it. -/
+private theorem gave_of_transport {row : PublicStepRow p} (stands : row.Stands) {during : List (PublicObservation p)}
+    (follows : row.before.Follows during row.after) {turn : p.TransportTurn} (kind : row.step.kind.turn = some turn)
+    {now : time.Instant} {call : IpCallAt p.R p.MB} {write : DeviceTransmitFrame p.D}
+    (wrote : WroteBy p now (row.step.kind, call) write) (among : call ∈ row.step.calls)
+    (syn : CarriesSyn row.before.base.medium write.operation.emitted.val flow seq) :
+    GaveSyn (PublicObservation.tcpSteps during) flow seq ∧ flow.LeavesHost := by
+  obtain ⟨request, _, _, _, unit, udp, frame⟩ := stands.frame kind wrote
+  obtain ⟨_, reached⟩ := stands.starts turn (IpStepKind.states_of_turn kind)
+  obtain ⟨-, -, -, _, there⟩ := stands.transport turn kind
+  rw [← reached.lower.medium] at syn
+  obtain ⟨protocol, destination, between, number⟩ := (frame.framed.carries frame.header frame.holds).syn syn
+  refine ⟨?_, fun a ipv4 => (IpLayerTop.header_for_destination4 frame.header (destination.trans ipv4)).2⟩
+  cases is : row.step.kind with
+  | tcp =>
+    have after := there.crossed.tcp
+    rw [stands.alone _ is _ (List.mem_filterMap.mpr ⟨_, among, unit⟩), follows.base, follows.tcpLog] at after
+    obtain ⟨e, inside, whole, down⟩ := TcpLayerTopJoin.given_of_unit reached.crossed.tcp after
+    exact ⟨e, inside, whole, _, down, between, number⟩
+  | udp => cases protocol.symm.trans (udp _ is)
+  | _ => rw [is] at kind; cases kind
+
+/-- No frame of a lower step carries a SYN. -/
+private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicModel p}
+    (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ m) {now at_ : time.Instant}
+    {calls : List (IpCallAt p.R p.MB)} {went : iface.Went} {write : DeviceTransmitFrame p.D}
+    (writes : ipCallsWriting calls ≠ [])
+    (made : LowerProduced turn.iface.stack turn.nextIface.stack now calls went [.wrote at_ write]) :
+    ¬ CarriesSyn turn.iface.stack.link.medium write.operation.emitted.val flow seq := by
+  rintro ⟨names, -⟩
+  cases made with
+  | unwritten _ none_ => exact writes none_
+  | link prepared _ _ _ emit _ is =>
+    cases medium : turn.iface.stack.link.medium with
+    | Ip => exact bare_prepare_lower (PublicLowerReached.bare_link reached.lower medium).quiet prepared
+    | Ethernet =>
+      rw [medium] at names
+      cases prepare_lower_spec prepared with
+      | link _ _ _ _ _ prep =>
+        split_ifs at names
+        · obtain ⟨typed, -, named, -⟩ := names
+          rw [packetIn, octet_drop] at named
+          exact emit_not_tcp6 prep emit (is ▸ typed) (is ▸ named)
+        · exact emit_not_ipv4 prep emit (is ▸ names.1)
+  | @ip write ready plan room written framed wire_ prepared _ used fits ran _ _ header carries _ is =>
+    obtain ⟨_, planned, ip, clock, -⟩ := native_prepare_lower_owed_plan_with_entry prepared
+    obtain ⟨_, _, ipRan, front, _, _, _, size⟩ := planned.headers
+    rw [ip, clock] at ipRan
+    obtain ⟨⟨_, _, _, _, _, _, atSt⟩, hostClock⟩ := reached.ipRel
+    obtain ⟨_, _, _, last, ipRan', atEnd, -⟩ := ipNativeUnifiedAt_prepare_spec_quiet _ atSt hostClock
+    cases Library.ok_inj (ipRan'.symm.trans ipRan)
+    have asked : room.length = plan.total.val - plan.link_len.val := by
+      rw [Slice.length, used, List.length_drop, List.length_take, Nat.min_eq_left fits]
+    have owes : IpLayerQueue.Owes (ipMem p.R p.MB) ready.ip.host.icmp last.q.owed := atEnd.inv.shadowRouted.owed
+    obtain ⟨f, _, owed, -, bytes⟩ := IpLayerTop.emit_front owes front (asked.trans size) ran
+    have plain := IpLayerTop.ipNativeRoutedRuns_notTcp atEnd.runsInit f (by rw [owed]; exact List.mem_cons_self ..)
+    have room_ : linkHeader turn.iface.stack.link.medium = plan.link_len.val := by
+      rw [header, prepare_lower_keeps_medium prepared]
+      cases turn.iface.stack.link.medium <;> simp [linkHeader, linkRoom, isIpMediumBool, fictionet_layer_link.HEADER]
+    have reads (i : Nat) : octet (packetIn turn.iface.stack.link.medium
+        (DeviceTransmitFrame.throughLink write).operation.emitted.val) i = FictionetSpec.Ip.byteAt f.bytes i := by
+      rw [show (DeviceTransmitFrame.throughLink write).operation.emitted = write.emitted from rfl,
+        packetIn, octet_drop, is, octet_zeros, room_, ← octet_drop, carries, ← bytes]
+      exact (byteAt_ipWire ..).symm
+    simp only [reads] at names
+    unfold IpLayerTop.NotTcp at plain
+    split_ifs at names plain
+    · exact plain names.2.2.1
+    · omega
+    · omega
+    · exact plain names.2.2.1
+
+/-- **A SYN of a flow in a frame of a call** is one that TCP gave IP in the call, and the flow leaves the host. -/
+theorem gave_syn {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
+    {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
+    {step : Step} (ordered : call.Ordered m next seen entries calls) (ran : RunStepOf call step) {frame : List U8}
+    (wrote : frame ∈ step.wrote) (syn : CarriesSyn m.base.medium frame flow seq) :
+    GaveSyn (PublicObservation.tcpSteps seen) flow seq ∧ flow.LeavesHost := by
+  obtain ⟨rows, listed, steps⟩ := ordered.valid.ipSteps
+  obtain ⟨⟨_, _⟩, writing, _, _, by_, rfl⟩ := LinkMtu.forall₂_mem_left (steps_wrote listed ran).flip wrote
+  obtain ⟨row, inside, rfl, among⟩ := row_of_writing writing
+  obtain ⟨stands, part, during, within, first, follows⟩ := rows_stand steps.models row inside
+  rw [← first.base] at syn
+  rcases by_.lower_or_turn with ⟨turn, _, kind, made⟩ | ⟨turn, kind⟩
+  · obtain ⟨_, reached⟩ := stands.starts turn (by rw [kind]; rfl)
+    rw [← reached.lower.medium] at syn
+    exact (lower_not_syn reached (by simp [ipCallsWriting, by_.1]) made syn).elim
+  · obtain ⟨gave, leaves⟩ := gave_of_transport stands follows kind by_ among syn
+    exact ⟨gave.mono (((List.sublist_append_right ..).trans within.sublist).filterMap _).subset, leaves⟩
+
+#print axioms gave_syn
+
+end StackAccept

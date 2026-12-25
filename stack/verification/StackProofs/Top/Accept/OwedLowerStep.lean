@@ -94,14 +94,10 @@ theorem owed_lower_step {driver : device.Device D} {now : time.Instant} {s s' : 
     cases produced with
     | unwritten unsent => exact absurd rfl unsent
     | link prepared' => cases Library.ok_inj (prepared.symm.trans prepared')
-    | @ip write _ _ room written framed _ prepared' _ used emitted behind wrapped _ _ extent frame =>
+    | @ip write _ _ room written framed _ prepared' _ used enough emitted behind wrapped _ _ _ frame =>
       cases Library.ok_inj (prepared.symm.trans prepared')
       have fits : room.length = head.len.val := by
-        cases order with
-        | @sent _ _ buffer _ _ _ _ enough =>
-          have : plan.frame_len.val ≤ buffer.val.length := extent ▸ enough
-          rw [Slice.length, used, link, List.drop_zero, List.length_take, total]
-          exact Nat.min_eq_left (long ▸ this)
+        rw [Slice.length, used, link, List.drop_zero, List.length_take, Nat.min_eq_left enough, total]
       obtain ⟨f, left, first, bytes, ip⟩ := owes'.ip.emit front fits emitted
       obtain ⟨sameLink, rfl⟩ := owes'.link.wrap wrapped
       have octets : write.emitted.val = written.val := by
