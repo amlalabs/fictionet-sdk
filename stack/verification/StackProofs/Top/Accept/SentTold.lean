@@ -28,8 +28,9 @@ theorem sentLogged_append (l l' : List TcpLayerTopJoin.TcpSettleEv) (nm : TcpNam
   unfold sentLogged
   rw [TcpLayerTopJoin.project_append, TcpLayerTopJoin.subLog_hostLog_append, TcpTop.sendsOf_append, List.flatten_append]
 
+open Classical in
 /-- The octets that calls of the user gave `nm`. -/
-def sentIn (nm : TcpName) (calls : List UserCall) : List U8 :=
+noncomputable def sentIn (nm : TcpName) (calls : List UserCall) : List U8 :=
   (calls.filterMap fun | .sent n octets => if n = nm then some octets else none | _ => none).flatten
 
 def SentTold (l : List TcpLayerTopJoin.TcpSettleEv) (events : List LayerEvSettle) : Prop :=
