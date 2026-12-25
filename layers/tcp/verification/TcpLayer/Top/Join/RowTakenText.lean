@@ -8,7 +8,7 @@ import TcpLayer.Top.Join.RowTaken
 /-! # The answer to a SYN, and text at RCV.NXT, at a row of the host
 
 `RowTaken.answered`: the answer `<SYN,ACK>` to a SYN, with no options and no text, leaves the row that waits for it
-CLOSED, still in the handshake, or with the window of the SYN open. `RowTaken.text_taken`: text at RCV.NXT inside the
+CLOSED or with the window of the SYN open. `RowTaken.text_taken`: text at RCV.NXT inside the
 window moves RCV.NXT past it, if the row is not CLOSED then. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -73,29 +73,51 @@ private theorem predicted_past {t after : Tcp M Bf Rn Rw Ow} {i offset header : 
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   simp at run
 
+/-- The answer owes no reset. -/
+private theorem answer_wanted {s : Tcp M Bf Rn Rw Ow} {i : Usize} {mss : Option U16} {mtu : U32}
+    (answer : NextAnswer row sg)
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
+    (owes : Tcp.row_would_owe_reset mem s i sg = ok true ∨ Tcp.syn_would_owe_reset mem s i sg mss net mtu = ok true) :
+    False := by
+  have flag (bit : U8) : arrive.has sg.flags bit = ok ((18#u8 &&& bit) != 0#u8) := by
+    rw [TcpLayerHas.has_eq, answer.flags]
+  rcases owes with owes | owes
+  · obtain ⟨ack, lifted, above, -, sent⟩ := answer.acks
+    have wanted := TcpLayerRowWouldOweReset.of_run mem (.synSent read (by rw [flag, arrive.RST_eq]; rfl) answer.state
+      (by rw [flag, arrive.ACK_eq]; rfl) lifted)
+    have out := Library.ok_inj (wanted.symm.trans owes)
+    simp [TcpLayerRowWouldOweReset.synSentUnacceptable, answer.quiet, not_le_of_gt above, not_lt_of_ge sent] at out
+  · unfold Tcp.syn_would_owe_reset at owes
+    rw [flag, arrive.SYN_eq, flag, arrive.RST_eq, read] at owes
+    simp only [bind_ok, answer.state] at owes
+    obtain ⟨_, run, zero⟩ := Library.bind_ok_inv owes
+    simp only [Result.ok.injEq, decide_eq_true_eq] at zero
+    exact answer.sends (zero ▸ run)
+
 /-- **The answer to a SYN at the row that waits for it.** -/
 theorem RowTaken.answered (taken : RowTaken mem net bytes syns decoded row next) (timed : Timed (bufLaw laws) row)
-    (opening : row.incarnation.state = .SynSent) (empty : row.recv_buffer.len = 0#usize)
-    (made : arrive.seg_of decoded (Slice.len bytes) = ok sg) (unscaled : decoded.options.window_scale = none)
-    (flags : sg.flags = 18#u8) (bare : sg.text = 0#usize) :
-    next.incarnation.state = .Closed ∨ next.incarnation.state = .SynSent ∨ next.incarnation.state = .SynReceived ∨
+    (answer : NextAnswer row sg) (made : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (unscaled : decoded.options.window_scale = none) (enters : syn_ignored sg.flags syns net = ok false) :
+    next.incarnation.state = .Closed ∨
       Offered next (2 ^ 32 + sg.seq.val) (min ((bufLaw laws).view row.recv_buffer.storage).length 65535) := by
   cases taken with
   | closed gone => exact .inl gone
-  | ignored => exact .inr (.inl opening)
-  | refused _ tick =>
-    exact (ticked (runsLaw laws) timed tick).imp_right fun ⟨_, kept⟩ => .inl (kept.state.trans opening)
+  | ignored seg ignore =>
+    cases Library.ok_inj (made.symm.trans seg)
+    cases Library.ok_inj (ignore.symm.trans enters)
+  | refused seg tick slot owes =>
+    cases Library.ok_inj (made.symm.trans seg)
+    exact (ticked (runsLaw laws) timed tick).imp_right fun ⟨_, kept⟩ => (answer_wanted (answer.kept kept) slot owes).elim
   | taken seg tick live take =>
     cases Library.ok_inj (made.symm.trans seg)
     obtain ⟨timed, kept⟩ := (ticked (runsLaw laws) timed tick).resolve_left live
     rw [← kept.recv_buffer]
-    exact row_answer_opens (runsLaw laws) timed (kept.state.trans opening) (kept.recv_buffer ▸ empty) flags bare
-      unscaled take
+    exact row_answer_opens (runsLaw laws) timed (answer.kept kept) unscaled take
   | predicted slot _ run =>
     obtain ⟨_, _, read, edit⟩ := laws.rows.1 _ _
     obtain ⟨_, _, _, there⟩ := slot
     cases Library.ok_inj (there.symm.trans read)
-    exact (predicted_past edit run opening).elim
+    exact (predicted_past edit run answer.state).elim
 
 /-- **Text at RCV.NXT at its row.** -/
 theorem RowTaken.text_taken (taken : RowTaken mem net bytes syns decoded row next) (timed : Timed (bufLaw laws) row)

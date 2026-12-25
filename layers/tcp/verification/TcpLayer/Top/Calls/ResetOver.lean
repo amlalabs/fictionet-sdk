@@ -134,7 +134,7 @@ theorem reset_over (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log 
     cases last.symm.trans this
     exact going (proto ▸ over_)
   | some d =>
-    obtain ⟨_, _, y', m', -, -, again⟩ := reopened_of_going reads openFirst clean dialled last loud first second
+    obtain ⟨_, _, y', m', -, -, again, -⟩ := reopened_of_going reads openFirst clean dialled last loud first second
     obtain ⟨before_, ⟨-, start, carries⟩, -⟩ := follows_at none _ 0 _ _ record.2.1 first second
     have fresh : nextStart c.toConn before_ = .fresh := by
       unfold nextStart

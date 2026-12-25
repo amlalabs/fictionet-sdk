@@ -126,13 +126,13 @@ theorem reopened_of_going (clean : AllListenStartClean (cs nm))
     (loud : ¬ (NoSegments c.proto ∧ (entries c.log).any Entry.openCall = false)) {k : Nat} {d e : Inc Message}
     (before : (cs nm)[k]? = some d) (place : (cs nm)[k + 1]? = some e) :
     ∃ x m y m', d.log.getLast? = some (.entry (.received x m)) ∧ y.d.action = .process ∧
-      e.carried = reopenCarried d.log y m' := by
+      e.carried = reopenCarried d.log y m' ∧ x.d.action = .reopen := by
   have record := reads.1 nm (mem_names_of_conn_mem (mem_subLog opened))
   have next {k : Nat} {d e : Inc Message} (before : (cs nm)[k]? = some d) (place : (cs nm)[k + 1]? = some e) :
       (NoSegments e.proto ∧ (entries e.log).any Entry.openCall = false) ∨
         ∃ x m y m', d.log.getLast? = some (.entry (.received x m)) ∧ y.d.action = .process ∧
-          e.carried = reopenCarried d.log y m' := by
-    obtain ⟨_, ⟨-, -, carried⟩, -⟩ := follows_at none _ k d e record.2.1 before place
+          e.carried = reopenCarried d.log y m' ∧ x.d.action = .reopen := by
+    obtain ⟨_, ⟨-, begins, carried⟩, -⟩ := follows_at none _ k d e record.2.1 before place
     cases start : e.start with
     | fresh => exact .inl (quiet_of_restart reads openFirst clean opened place (.inl start))
     | listen => exact .inl (quiet_of_restart reads openFirst clean opened place (.inr start))
@@ -140,7 +140,16 @@ theorem reopened_of_going (clean : AllListenStartClean (cs nm))
     | reopened =>
       simp only [start] at carried
       obtain ⟨x, y, m, is⟩ := carried
-      exact .inr ⟨x, m, y, m, is⟩
+      refine .inr ⟨x, m, y, m, is.1, is.2.1, is.2.2, ?_⟩
+      obtain ⟨_, whole⟩ := List.getLast?_eq_some_iff.mp is.1
+      have proto : d.toConn.proto.getLast? = some (.received x) := by
+        rw [Conn.proto, whole, TcpLayerTopJoin.entries_append, proj_append]
+        simp [entries, proj, Entry.event?]
+      have := begins.resolve_right fun listens_ => nomatch start.symm.trans listens_.2
+      rw [start, nextStart, proto] at this
+      by_contra other
+      simp only [other, ↓reduceIte] at this
+      split at this <;> cases this
   refine (next before place).resolve_left fun quiet => loud ?_
   have on : ∀ j z, (cs nm)[k + 1 + j]? = some z → NoSegments z.proto ∧ (entries z.log).any Entry.openCall = false := by
     intro j
@@ -201,7 +210,7 @@ theorem held_since_open (clean : AllListenStartClean (cs nm)) {i : Nat}
       refine .inr (mem_entries (.inl rfl) (List.mem_append_right _ (List.mem_of_getElem? (i := 0) ?_)))
       rw [List.getElem?_take_of_lt some_, open_of_first reads openFirst dialled place]
     | succ k =>
-      obtain ⟨_, _, y, m, -, taken, carried⟩ := reopened_of_going reads openFirst clean dialled last loud
+      obtain ⟨_, _, y, m, -, taken, carried, -⟩ := reopened_of_going reads openFirst clean dialled last loud
         (List.getElem?_eq_getElem (Nat.lt_of_succ_lt (List.getElem?_eq_some_iff.mp place).1)) place
       have syn := peerSyn_isSome_mono _ (proj (entries (d.own.take n))) (carries_syn record member carried taken)
       rw [← proj_append, ← Uniq.entries_append] at syn

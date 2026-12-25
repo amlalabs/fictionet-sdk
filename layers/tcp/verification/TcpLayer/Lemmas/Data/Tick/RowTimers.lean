@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Data.General.RowWith
 import TcpLayer.Lemmas.Data.Tick.OutputTickSpec
+import TcpLayer.Lemmas.Data.Tick.PathRoom
 
 /-! # What a row's timers leave alone
 
@@ -41,6 +42,7 @@ structure TimersKept (row next : conn.Conn B E) : Prop where
   recv_buffer : next.recv_buffer = row.recv_buffer
   early : next.early = row.early
   agreed : next.incarnation.agreed = row.incarnation.agreed
+  path : TcpEffect.PathRoom row → TcpEffect.PathRoom next
 
 private theorem timed (lwE : PoolProofs.Lawful eR eM) {at_ : U64} (ready : Timed lawful row)
     (run : output.Conn.tick iR iM eR eM { row with now := at_ } now = ok next) :
@@ -52,7 +54,7 @@ private theorem timed (lwE : PoolProofs.Lawful eR eM) {at_ : U64} (ready : Timed
   rcases kept with closed | ⟨state, iss, una, max, _, _, _, _, received, buffer, early, agreed, _, _, _, _, _, mss, _⟩
   · exact .inl closed
   · exact .inr ⟨⟨by rw [state]; exact ready.sent, send, recv, by rw [mss]; exact ready.mss, config, rtt⟩,
-      ⟨state, iss, una, max, received, buffer, early, agreed⟩⟩
+      ⟨state, iss, una, max, received, buffer, early, agreed, fun room => .of_tick run room⟩⟩
 
 /-- The timers of the take. -/
 theorem ticked (lwE : PoolProofs.Lawful eR eM) (ready : Timed lawful row) (run : TickRun iR iM eR eM row now next) :
@@ -63,7 +65,7 @@ theorem ticked (lwE : PoolProofs.Lawful eR eM) (ready : Timed lawful row) (run :
   · exact timed lwE ready run
   · subst run
     exact .inr ⟨⟨ready.sent, ready.send_ring, ready.recv_ring, ready.mss, ready.rtt_config, ready.rtt⟩,
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩⟩
 
 /-- The timers in the row's own arrival. -/
 theorem row_ticked (lwE : PoolProofs.Lawful eR eM) (ready : Timed lawful row)
@@ -75,7 +77,7 @@ theorem row_ticked (lwE : PoolProofs.Lawful eR eM) (ready : Timed lawful row)
   · exact timed lwE ready run
   · obtain rfl := Library.ok_inj run
     exact .inr ⟨⟨ready.sent, ready.send_ring, ready.recv_ring, ready.mss, ready.rtt_config, ready.rtt⟩,
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩⟩
 
 /-- A segment's row runs its timers first. If they close it, the segment changes nothing about it; if it still waits in
 SYN-SENT, a segment with ACK goes to `arrive_syn_sent`. -/

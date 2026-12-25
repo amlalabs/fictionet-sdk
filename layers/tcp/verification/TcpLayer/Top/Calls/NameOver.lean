@@ -8,7 +8,8 @@ import TcpLayer.Top.Join.ResolutionSettleMeets
 `NameShut mem s nm`: no row holds the connection `nm` with an open send side. For a name the log gave it says the same
 as the log: the connection ended, or its user closed, aborted or released it (`NameShut.log`, `NameShut.of_reading`).
 `NameClosed mem s nm` says that it ended. A call of the host keeps both (`NameKept.of_api`): only an OPEN opens a send
-side, and it gives the row a name above those of the log.
+side, and it gives the row a name above those of the log. `NameReached mem s nm least`: the connection received at
+least up to `least`, or it ended; a call keeps this too.
 
 RFC 9293 3.10.4 to 3.10.6: after CLOSE, ABORT or the end of the connection "connection closing" or "connection does not
 exist" is all that a SEND is answered. -/
@@ -82,39 +83,59 @@ theorem NameClosed.of_reading (rel : TcpRel mem laws config key cookieKey device
 
 /-! ## What a call of the host keeps -/
 
-/-- Each row that has the name after a step had it before. A send side that was over stays over, and a CLOSED row
-stays CLOSED. -/
+/-- What a step keeps of a row that keeps its name, whoever holds the row after it: a send side that was over stays
+over, a CLOSED row stays CLOSED, and past the handshake RCV.NXT and the right edge of the window do not move back. -/
+structure Onward (old row : conn.Conn Bf Rn) : Prop where
+  shut : TcpEffect.SendShut old → TcpEffect.SendShut row
+  closed : old.incarnation.state = .Closed → row.incarnation.state = .Closed
+  forward : TcpEffect.Synchronized old.incarnation.state → row.incarnation.state = .Closed ∨
+    TcpEffect.Synchronized row.incarnation.state ∧ TcpEffect.received old ≤ TcpEffect.received row
+
+theorem Onward.of_held {old row : conn.Conn Bf Rn} (held : HeldAs old row) : Onward old row :=
+  ⟨held.shut, held.closed, held.forward⟩
+
+/-- Each row that has the name after a step had it before, and the step only took it onward. -/
 def NameKept (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf Rn Rw Ow) (nm : TcpName) : Prop :=
   ∀ row, SlotSome mem after nm.row row → row.generation = nm.generation →
-    ∃ old, SlotSome mem before nm.row old ∧ old.generation = nm.generation ∧
-      (TcpEffect.SendShut old → TcpEffect.SendShut row) ∧
-      (old.incarnation.state = .Closed → row.incarnation.state = .Closed)
+    ∃ old, SlotSome mem before nm.row old ∧ old.generation = nm.generation ∧ Onward old row
+
+/-- Each row that has the name is CLOSED, or past the handshake with at least `least` received. -/
+def NameReached (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName)
+    (least : TcpEffect.Received) : Prop :=
+  ∀ row, SlotSome mem s nm.row row → row.generation = nm.generation → row.incarnation.state = .Closed ∨
+    TcpEffect.Synchronized row.incarnation.state ∧ least ≤ TcpEffect.received row
 
 theorem NameKept.shut (kept : NameKept mem before after nm) (shut : NameShut mem before nm) :
     NameShut mem after nm := fun row slot same =>
-  let ⟨old, prior, named, stays, _⟩ := kept row slot same
-  stays (shut old prior named)
+  let ⟨old, prior, named, onward⟩ := kept row slot same
+  onward.shut (shut old prior named)
 
 theorem NameKept.closed (kept : NameKept mem before after nm) (closed : NameClosed mem before nm) :
     NameClosed mem after nm := fun row slot same =>
-  let ⟨old, prior, named, _, stays⟩ := kept row slot same
-  stays (closed old prior named)
+  let ⟨old, prior, named, onward⟩ := kept row slot same
+  onward.closed (closed old prior named)
+
+theorem NameKept.reached {least : TcpEffect.Received} (kept : NameKept mem before after nm)
+    (reached : NameReached mem before nm least) : NameReached mem after nm least := fun row slot same =>
+  let ⟨old, prior, named, onward⟩ := kept row slot same
+  (reached old prior named).elim (.inl ∘ onward.closed) fun ⟨past, low⟩ =>
+    (onward.forward past).imp_right (.imp_right low.trans)
 
 theorem NameKept.refl (s : Tcp M Bf Rn Rw Ow) : NameKept mem s s nm := fun row slot same =>
-  ⟨row, slot, same, id, id⟩
+  ⟨row, slot, same, .of_held (.refl row)⟩
 
 theorem NameKept.trans {mid : Tcp M Bf Rn Rw Ow} (first : NameKept mem before mid nm)
     (second : NameKept mem mid after nm) : NameKept mem before after nm := fun row slot same =>
-  let ⟨_, slot₁, same₁, shut₁, closed₁⟩ := second row slot same
-  let ⟨old, slot₀, same₀, shut₀, closed₀⟩ := first _ slot₁ same₁
-  ⟨old, slot₀, same₀, shut₁ ∘ shut₀, closed₁ ∘ closed₀⟩
+  let ⟨_, slot₁, same₁, late⟩ := second row slot same
+  let ⟨old, slot₀, same₀, early⟩ := first _ slot₁ same₁
+  ⟨old, slot₀, same₀, late.shut ∘ early.shut, late.closed ∘ early.closed, fun past =>
+    (early.forward past).elim (.inl ∘ late.closed) fun ⟨mid, low⟩ =>
+      (late.forward mid).imp_right (.imp_right low.trans)⟩
 
 private theorem had_before {old row : conn.Conn Bf Rn} (held : HeldAs old row)
     (prior : SlotSome mem before nm.row old) (same : row.generation = nm.generation) :
-    ∃ old, SlotSome mem before nm.row old ∧ old.generation = nm.generation ∧
-      (TcpEffect.SendShut old → TcpEffect.SendShut row) ∧
-      (old.incarnation.state = .Closed → row.incarnation.state = .Closed) :=
-  ⟨old, prior, held.generation.symm.trans same, held.shut, held.closed⟩
+    ∃ old, SlotSome mem before nm.row old ∧ old.generation = nm.generation ∧ Onward old row :=
+  ⟨old, prior, held.generation.symm.trans same, .of_held held⟩
 
 theorem NameKept.of_holders (kept : HoldersKept mem before after) : NameKept mem before after nm :=
   fun row slot same =>
@@ -139,7 +160,7 @@ theorem NameKept.of_call (below : nm.generation.val ≤ before.generation.val) {
     by_cases here : nm.row = who.row
     · obtain rfl := SlotSome.unique (here ▸ slot) left
       exact ⟨old, here ▸ prior, (UScalar.eq_of_val_eq holder.2.generation).symm.trans same, holder.2.shut,
-        holder.2.closed⟩
+        holder.2.closed, holder.2.forward⟩
     · obtain ⟨_, prior, held⟩ := others.back _ row here slot
       exact had_before held.toHeldAs prior same
 

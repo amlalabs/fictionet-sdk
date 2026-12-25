@@ -126,6 +126,4 @@ theorem reset_closes (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
     rw [List.take_length, ← recordAt_same_reading base.toRel own rows others named] at holds
     exact free (List.mem_flatMap.mpr ⟨_, named, by rw [holds, pairIs]; exact List.mem_singleton_self _⟩)
 
-#print axioms reset_closes
-
 end TcpTop

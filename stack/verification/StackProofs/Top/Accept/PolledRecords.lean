@@ -53,7 +53,7 @@ theorem StandsWith.name_since {o : Offsets} (stands : StandsWith o s n before m 
       fun row slot same => by
   obtain ⟨old, _, prior, slot', held⟩ := stands.row_since isPoll has moved
   obtain rfl := TcpLayerTopJoin.SlotSome.unique slot' slot
-  exact ⟨old, prior, held.generation.symm.trans same, held.shut, held.closed⟩
+  exact ⟨old, prior, held.generation.symm.trans same, .of_held held⟩
 
 /-- The end of a connection that the program knew before a poll is on record after it. -/
 theorem StandsWith.over_polled (stands : StandsWith codeOffsets s n before m g r)

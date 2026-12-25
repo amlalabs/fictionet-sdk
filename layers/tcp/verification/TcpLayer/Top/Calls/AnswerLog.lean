@@ -8,7 +8,7 @@ import TcpProtoSpec.ZeroWindow
 
 `answer_taken`: the `<SYN,ACK>` that acknowledges the SYN of a connection in SYN-SENT is processed, and the connection
 is established. While nothing else came, `answered_receives`: RCV.NXT is the octet after the peer's SYN and nothing is
-queued; `answered_una`: SND.UNA is the answer's acknowledgment. `accepted_after_answer`: once one more segment came,
+queued; `answered_una`: SND.UNA is the answer's acknowledgment. `accepted_next`: once one more segment came,
 each octet that the connection accepted is the segment's, at its place. -/
 
 open TcpProtoSpec TcpProtoSpec.ZeroWindow TcpLayerTopInv

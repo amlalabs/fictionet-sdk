@@ -49,7 +49,7 @@ structure Takes (lawful : PoolProofs.Lawful iR iM) (c : conn.Conn B E) : Prop wh
   shift : c.incarnation.agreed.send_shift.val ≤ 14
 
 theorem Takes.kept (takes : Takes lawful c) (kept : TimersKept c next) : Takes lawful next := by
-  obtain ⟨state, iss, una, max, recv, buffer, early, agreed⟩ := kept
+  obtain ⟨state, iss, una, max, recv, buffer, early, agreed, -⟩ := kept
   cases takes
   constructor <;> simp only [state, iss, una, max, recv, buffer, early, agreed] <;> assumption
 
