@@ -531,7 +531,7 @@ private theorem owned_socket_new (id : U32) (tcp : AppVecTcpHost) (udp : AppVecU
       socketCapacities.udp_entries socketCapacities.udp_payload = ok u := rfl
   have tcpRowsCall := owned_tcp_rows t tcpCount
   have udpRowsCall : sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) u = ok 2#usize := udpCount
-  refine ⟨ss, ?_, rfl, rfl, tcpRowsCall, udpRowsCall, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨ss, ?_, rfl, rfl, tcpRowsCall, udpRowsCall, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact StackEffect.socketSet_new_ok_iff.mpr ⟨t, u, t, u, _, _, _, _, tcpNew, udpNew,
     owned_tcp_match t rfl tcpRowsCall, owned_udp_match u rfl udpRowsCall, tcpRowsCall, small_row_u32 1#usize (Or.inl rfl),
     udpRowsCall, small_row_u32 2#usize (Or.inr rfl), tcpFree, udpFree, told, rfl⟩
@@ -616,7 +616,7 @@ theorem StandardOwnedSocketStart.before_sync {id : U32} {tcpKey udpKey : Array U
     {ss : AppVecSockets} (start : StandardOwnedSocketStart id tcpKey udpKey 0#u32 ss) :
     StandardOwnedSocketStartBeforeSync id tcpKey udpKey ss := by
   obtain ⟨row, tcp, sized, udp, makeTcp, _, sizeCall, makeUdp, made, _, _, _, _, _, _, _,
-    source4, source6, _, idle⟩ := start
+    source4, source6, idle⟩ := start
   obtain ⟨_, _, _, _, mtu, _⟩ := TcpLayerTopStart.tcp_new_inv_keyed_with_planning_flight
     vecTcpMemory vecTcpStorageLaws.buf vecTcpStorageLaws.runs vecTcpStorageLaws.rows
     vecTcpStorageLaws.owed tcpCfg _ tcpKey tcp makeTcp none 0#u32 (Or.inl rfl)
