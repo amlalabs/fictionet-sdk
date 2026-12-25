@@ -46,7 +46,7 @@ private theorem lower_step_sent {s : p.Iface} {dev dev' : p.D} {set : p.Sockets}
     (steps := [lowerStep p ⟨s, dev, set⟩ stack calls]) at_ ((laws.lowerStep (before := ⟨s, dev, set⟩) run m at_).weaken (fun _ h => h)
       fun _ base _ sent => ⟨here.keep rfl base, ?_, sent.2⟩) (by rw [ipCallsOf_one]; exact chain) rfl
     (fun _ _ h => ⟨⟨h.1.synced, h.1.medium⟩, h.2⟩)
-    fun there follows units => ⟨_, rfl, .one follows ⟨fun _ is_ => by cases is_; exact ⟨dev, at_⟩, nofun⟩,
+    fun there follows units => ⟨_, rfl, .one follows ⟨fun _ is_ => by cases is_; exact ⟨dev, at_⟩, fun _ is_ => by cases is_⟩,
       .none (by rw [List.map_singleton, units, none_, List.append_nil]) (by rw [follows.ended]; exact List.prefix_append ..)
         (at_.accepted_grows there follows) (at_.none_sent there follows units) (by simp)⟩⟩
   unfold PublicSentBy
