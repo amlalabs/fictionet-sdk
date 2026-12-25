@@ -221,7 +221,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
   have bootOff : facade.has_aux_flag queued.config_gen = ok false := by
     rw [idle.generation]
     simp [facade.has_aux_flag, aux_gen_bit_ok, lift]
-  obtain ⟨_, rowA', rowB', _, sync', rows', _, _, _, keptQ, _, _, _, rxB, _, _, _, frameA, frameB, native, _, _, reports,
+  obtain ⟨_, rowA', rowB', _, sync', rows', _, keptQ, _, _, _, rxB, _, _, _, frameA, frameB, native, _, _, reports,
     syncedCount, syncedTcp⟩ :=
     bare_ip_loopback_sync_sockets_slow s (clockedSockets queued s.stack.last_now) aRow bRow m₀ met₀ pay₀ source limits rowsQ
       idle.tcpDeferred idle.udpDeferred bootOff wildA wildB (by assumption) view₀ portA 0#u8 none .Want

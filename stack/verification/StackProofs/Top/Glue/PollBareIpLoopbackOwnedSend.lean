@@ -174,7 +174,7 @@ theorem bare_ip_loopback_owned_send_and_sync
     rw [len]
     change data.length ≤ 1472
     omega
-  obtain ⟨synced, rowA, rowB, met', sync, syncedRows, source4, _, _, kept, _, _, rxA, rxB,
+  obtain ⟨synced, rowA, rowB, met', sync, syncedRows, source4, kept, _, _, rxA, rxB,
       txB, _, syncedView, frameA, frameB, native, auxFlag, genCall, reports, syncedCount, syncedTcp⟩ :=
     bare_ip_loopback_sync_sockets_slow s (clockedSockets queued s.stack.last_now) aRow bRow m met pay source limits rows
       idle.tcpDeferred idle.udpDeferred bootOff wildA wildB emptySendB view portA 0#u8 none .Want

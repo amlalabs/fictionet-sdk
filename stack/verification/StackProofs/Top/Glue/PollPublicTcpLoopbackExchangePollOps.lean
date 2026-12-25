@@ -203,7 +203,7 @@ theorem bare_ip_loopback_sync_sockets_slow_empty_udp
   let uChecked : AppVecUdpState := { uSized with rows := rows2 }
   let udpSynced :=
     { ss.udp with udp := uChecked }
-  refine ⟨udpSynced, ?_, rfl, hUdpErr, hUdpDef, rfl, rfl⟩
+  refine ⟨udpSynced, ?_, rfl, hUdpErr, hUdpDef⟩
   have hHost : ({ ss.tcp.host with device_mtu := ifc.cx.device_ip_mtu } : fictionet_layer_tcp.Tcp _ _ _ _ _) =
       ss.tcp.host := by rw [hMtu, ← hTcpMtu]
   refine sync_sockets_slow_iff.2 ⟨ad, uChecked, false, _,

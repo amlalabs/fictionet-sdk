@@ -327,7 +327,7 @@ theorem borrow_sync_sockets_slow
         flag := by rw [hConfigGen0]; exact borrowed_has_aux_flag_zero
         keeps := cfg.configGenNoAux
         unblocked := by rw [cfg.deviceMtu, ← hTcpMtu]; exact hUnblkCold }⟩
-  exact ⟨qTx', met', sSync, hSyncRun, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hView', hOct'⟩
+  exact ⟨qTx', met', sSync, hSyncRun, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hView', hOct'⟩
 
 
 #print axioms borrowedBareIpLoopbackOctets_from_be_bytes

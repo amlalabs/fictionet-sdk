@@ -107,7 +107,7 @@ theorem bare_ip_loopback_sync_sockets_slow {R MB : Usize} (s : iface.InterfaceOf
       size4_max := 1480#usize
       size6_max := 1460#usize } := by
     simpa only [out, ready, base, sized, sizedSockets, seed, seededSockets, sources] using udpFrame
-  refine ⟨out, a', b', met', ?_, checkedRows, usedSource, rfl, rfl, rfl, flagA, flagB,
+  refine ⟨out, a', b', met', ?_, checkedRows, usedSource, rfl, flagA, flagB,
     rxA, rxB, txB, bytes, queued, frameA, frameB, udpFrame', auxFlag, genCall, rfl, rfl, rfl⟩
   exact sync_sockets_slow_iff.2 ⟨s.stack.addresses, u, false, gen,
     { stored := rfl
