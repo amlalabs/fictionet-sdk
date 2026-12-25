@@ -43,9 +43,9 @@ inductive RowTaken (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8
       (owes : Tcp.row_would_owe_reset mem s i sg = ok true ∨
         Tcp.syn_would_owe_reset mem s i sg decoded.options.mss net mtu = ok true) :
       RowTaken net bytes syns decoded row ticked
-  /-- The row takes the segment. -/
+  /-- The row, still open after its timers, takes the segment. -/
   | taken {ticked next reply offers sg now mtu ce key} (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-      (tick : TickRun bR bM eR eM row now ticked)
+      (tick : TickRun bR bM eR eM row now ticked) (live : ticked.incarnation.state ≠ .Closed)
       (take : arrive_row_with_mtu bR bM eR eM ticked key decoded sg bytes net decoded.fields.source_port
         decoded.fields.destination_port ce offers now mtu = ok (reply, next)) :
       RowTaken net bytes syns decoded row next
@@ -107,7 +107,9 @@ private theorem row_found (laws : TcpStorageLaws mem) (takeRow : ArriveRowKeepsW
     exact ended (Prod.mk.inj (Library.ok_inj (tick.symm.trans again))).1
   | @row _ ticked' confirmed _ _ find again confirm arrival =>
     obtain rfl := Option.some.inj (Library.ok_inj find)
-    obtain rfl := (Prod.mk.inj (Library.ok_inj (again.symm.trans tick))).2
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (again.symm.trans tick))
+    have live : c.incarnation.state ≠ .Closed := fun gone => by
+      rw [gone] at isClosed; cases isClosed
     obtain ⟨_, _, _, read⟩ := id there
     obtain rfl : ticked' = confirmed := (confirm_other read notListen confirm).symm
     have none_ {offers handed} (handoff : Tcp.time_wait_handoff mem ticked' i net decoded.fields.source_port
@@ -145,7 +147,7 @@ private theorem row_found (laws : TcpStorageLaws mem) (takeRow : ArriveRowKeepsW
                 split <;> rfl)
             obtain ⟨rfl, there'⟩ := written c there
             obtain rfl := SlotSome.unique nextSlot there'
-            exact .taken seg ran take
+            exact .taken seg ran live take
 
 /-- **Every segment that TCP takes makes of the row of its connection what `RowTaken` says.** -/
 theorem row_taken (laws : TcpStorageLaws mem) (takeRow : ArriveRowKeepsWaiter mem)
