@@ -5,6 +5,7 @@ import TcpLayer.Inv.TopInv.RowDefs.WindowWaits
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm
 
 set_option autoImplicit false
@@ -21,9 +22,8 @@ theorem WindowWaits.of_opening (matched : RowMatchesInc deviceMtu lwB lwE l nm r
     (opening : row.state = .SynSent ∨ row.state = .SynReceived) :
     WindowWaits row inc.agreed (entries inc.log) :=
   .of_idle fun ⟨stands, _⟩ => by
-    have phase := matched.phase_eq
-    unfold TcpProtoSpec.phase at phase
-    rw [show established inc.agreed inc.proto = true from stands] at phase
-    rcases opening with state | state <;> simp [rowPhase, state] at phase
+    have phase := matched.phase_eq.symm.trans (phase_synchronized_of_established stands)
+    unfold rowPhase at phase
+    rcases opening with state | state <;> rw [state] at phase <;> grind
 
 end TcpLayerTopInv
