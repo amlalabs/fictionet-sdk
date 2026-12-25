@@ -716,7 +716,7 @@ theorem offer_tail_single_pass_plus
                       nextNotBefore nextDue nextSlot update hro hao rfl rfl rfl rfl rfl rfl rfl rfl hRmiAck
                       (fun invariant => by
                         have tr := TcpLayerTopTimersProgress.slotInv_denied_ack_selected mem
-                          (slotInv_update_cc_local invariant cc epoch) owes four
+                          (slotInv_update_cc_local invariant cc epoch) owes four hUnaLtMax
                           (effNow s now) wake (by rw [nextClock]) whenReached whenNotReached
                         dsimp only at tr; rw [hClkEq] at tr
                         exact TcpLayerTopTimersTickFrame.slotInv_host tr rfl hro hao)
@@ -776,7 +776,7 @@ theorem offer_tail_single_pass_plus
                       nextNotBefore nextDue nextSlot update hro hao rfl rfl rfl rfl rfl rfl rfl rfl hRmiAck
                       (fun invariant => by
                         have tr := TcpLayerTopTimersProgress.slotInv_denied_ack_selected mem
-                          (slotInv_update_cc_local invariant cc epoch) owes four
+                          (slotInv_update_cc_local invariant cc epoch) owes four hUnaLtMax
                           (effNow s now) wake (by rw [nextClock]) whenReached whenNotReached
                         dsimp only at tr; rw [hClkEq] at tr
                         exact TcpLayerTopTimersTickFrame.slotInv_host tr rfl hro hao)

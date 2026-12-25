@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
@@ -59,7 +60,6 @@ open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerTopTimersTickSlot (ActiveAt SlotInv)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -311,6 +311,21 @@ theorem plan_nothing_excludes_queued_fin
 
 #print axioms plan_nothing_excludes_queued_fin
 
+/-- With nothing to send, nothing waits, or the connection does not stand yet. -/
+theorem plan_nothing_stopped (row : conn.Conn Bf Rn) (four : HasFourTuple row.state)
+    (notTimeWait : row.state ≠ .TimeWait) (nothing : planOf mem row = ok .Nothing) :
+    ¬ TcpLayerTopTimersWaits.Waits row ∨ row.state = .SynSent ∨ row.state = .SynReceived := by
+  by_cases syn : row.state = .SynSent ∨ row.state = .SynReceived
+  · exact .inr syn
+  have openState : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
+      row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck := by
+    cases state : row.state <;> simp_all [HasFourTuple]
+  obtain ⟨unsent, read, value⟩ := TcpLayerTopTimersPlan.unsent_total
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
+  exact .inl fun waits => TcpLayerTopTimersPlan.plan_ne_nothing_of_waits _ _ _ _ row unsent openState read
+    ((TcpLayerTopTimersWaits.waitsWith_iff value).mpr waits) nothing
+
 theorem plan_nothing_no_buffered
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -319,26 +334,10 @@ theorem plan_nothing_no_buffered
     (four : HasFourTuple row.state) (notTimeWait : row.state ≠ .TimeWait)
     (nothing : planOf mem row = ok .Nothing)
     (same : row.send.next = row.send.una) (buffered : 0 < row.send_buffer.len.val) : False := by
-  by_cases syn : row.state = .SynSent ∨ row.state = .SynReceived
-  · exact plan_nothing_not_initial_syn mem row nothing syn
-      (same.trans ((invariant.syn_una_iss_sync four).1 syn))
-  have openState : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
-      row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck := by
-    cases state : row.state
-    all_goals
-      first
-      | exact False.elim (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four state)
-      | exact False.elim (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four state)
-      | exact False.elim (syn (Or.inl state))
-      | exact False.elim (syn (Or.inr state))
-      | exact False.elim (notTimeWait state)
-      | simp [state]
-  obtain ⟨unsent, read, value⟩ := TcpLayerTopTimersPlan.unsent_total
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
-  have positive : 0 < unsent.val := by simpa [value, same] using buffered
-  exact TcpLayerTopTimersPlan.plan_ne_nothing_of_waits _ _ _ _ row unsent openState read
-    (TcpEffect.waitsWith_of_pos positive) nothing
+  refine (plan_nothing_stopped mem row four notTimeWait nothing).elim (fun none_ => none_ (.of_text ?_)) fun syn =>
+    plan_nothing_not_initial_syn mem row nothing syn (same.trans ((invariant.syn_una_iss_sync four).1 syn))
+  have : row.incarnation.send.next.val = row.incarnation.send.una.val := congrArg UScalar.val same
+  omega
 
 theorem row_matches_planner_writeback
     {lwB : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -365,7 +364,7 @@ theorem slotInv_denied_ack_selected
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
     (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
-    (ready : row.owes = true) (four : HasFourTuple row.state)
+    (ready : row.owes = true) (four : HasFourTuple row.state) (unaLtMax : row.send.una.val < row.send.max.val)
     (eff wake : U64) (clock : clk.val ≤ eff.val)
     (whenReached : row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val →
       wake.val = min row.timers.retransmit.val
@@ -441,7 +440,10 @@ theorem slotInv_denied_ack_selected
         (h.unacked_retransmit_armed inc (hback inc active) hlt).imp id
           (fun armed => armed.imp (fun progress => progress.of_frame le_rfl id clock) id)
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl rd, fun _ => Or.inl rd⟩
-      window_waits := sorry
+      window_waits := fun inc active =>
+        have live := hback inc active
+        (h.window_waits inc live).unwaited (TcpLayerNothingLeft.not_dataWaits live.2.2 four (h.slot_wf.connected four)
+          (.inr (.inl fun same => Nat.ne_of_gt unaLtMax (congrArg UScalar.val same))))
       fin_queued_progress := fun _ _ _ => Or.inl rd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl rd
       text_kept := fun _ _ => .of_ready rd

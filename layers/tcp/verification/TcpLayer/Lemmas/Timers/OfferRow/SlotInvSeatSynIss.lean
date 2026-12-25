@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -40,7 +41,6 @@ open TcpLayerStepClock (effNow stepped effNow_val stepped_clock)
 open TcpLayerTopTimersTickSlot (SlotInv ActiveAt slotInv_of_invs)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -487,7 +487,10 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
         exact ⟨fun _ => (retransmitProgress (hback inc ha)).imp id
             (fun armed => Or.inr (armed.imp (fun r => ⟨unaLtMax, r⟩) id)),
           fun _ => retransmitProgress (hback inc ha)⟩
-      window_waits := sorry
+      window_waits := fun inc ha =>
+        have live := hback inc ha
+        (h.window_waits inc live).unwaited (TcpLayerNothingLeft.not_dataWaits live.2.2 four (h.slot_wf.connected four)
+          (.inr (.inl fun same => Nat.ne_of_gt unaLtMax (congrArg UScalar.val same))))
       fin_queued_progress := fun _ _ _ => Or.inr (Or.inl unaLtMax)
       fin_queued_ready := fun _ _ _ hsame _ _ => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       text_kept := fun _ _ => .of_flight (fun hsame => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim)

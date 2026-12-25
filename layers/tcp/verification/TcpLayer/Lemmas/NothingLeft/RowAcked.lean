@@ -1,0 +1,99 @@
+import TcpLayer.Inv.TopInv.RowDefs.SlotWf
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Timers.Waits
+
+/-! # What waits in the log waits in the row
+
+The log says that all sent is acknowledged. Then so does the row, and what the log has queued is what the row's
+buffer holds (`row_acked`). After CLOSE, a FIN not sent is queued (`row_fin_queued`). So a row with something in
+flight, or with neither text nor a FIN to go, has nothing that waits for the window (`not_dataWaits`), and keeps `WindowWaits` (`WindowWaits.unwaited`). -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+
+set_option autoImplicit false
+
+namespace TcpLayerNothingLeft
+
+variable {deviceMtu : U32} {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  {matched : Prop} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+
+theorem row_acked (same : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
+    (four : HasFourTuple row.state) (wf : ConnectedRowWfWith laws matched row)
+    (acked : (sndState inc.agreed inc.proto).synAcked = true)
+    (idle : (sndState inc.agreed inc.proto).una = (sndState inc.agreed inc.proto).nxt) :
+    row.send.iss.val < row.send.una.val ∧ row.send.una = row.send.max ∧
+      queued inc.agreed (entries inc.log) = row.send_buffer.len.val := by
+  have := wf.iss_le_una; have := wf.una_le_next; have := wf.next_le_max
+  have sent : row.send.iss.val < row.send.max.val := by
+    by_contra unsent
+    have none_ := (same.unsent_syn_no_syns four (by omega)).1
+    rw [sndState_synAcked_false_of_ourSyns_nil inc.agreed inc.proto none_] at acked
+    cases acked
+  obtain ⟨-, una, nxt, past, -⟩ := same.snd_sync four sent
+  rw [acked] at past
+  have past := of_decide_eq_true past.symm
+  have all : row.send.una = row.send.max := by
+    have bound := wf.send_room.1
+    rw [una, nxt, TcpLayerArrive.ofNat32_eq] at idle
+    exact UScalar.eq_of_val_eq (by omega)
+  refine ⟨past, all, ?_⟩
+  have split_ := same.written_eq four
+  have start : textStart row = row.send.max.val := by unfold textStart; rw [all] at past ⊢; omega
+  unfold queued
+  rw [start, max_self] at split_
+  omega
+
+theorem row_fin_queued (same : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
+    (four : HasFourTuple row.state) (asked : (entries inc.log).any Entry.closeCall = true)
+    (noFin : ourFinSeq inc.proto = none) : row.send.fin = .Queued := by
+  cases state : row.send.fin with
+  | None => exact absurd state ((same.fin_called_iff four).mpr asked)
+  | Queued => rfl
+  | Sent at_ => rw [(same.fin_sent_iff four).1 at_ state] at noFin; cases noFin
+
+/-- The row has nothing that could wait for the window: it has neither text nor a FIN to go, or something is in
+flight, or the connection does not stand yet. -/
+def Stopped (row : conn.Conn Bf Rn) : Prop :=
+  ¬ TcpLayerTopTimersWaits.Waits row ∨ row.send.max ≠ row.send.una ∨ row.state = .SynSent ∨ row.state = .SynReceived
+
+theorem not_dataWaits (same : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
+    (four : HasFourTuple row.state) (wf : ConnectedRowWfWith laws matched row) (stopped : Stopped row) :
+    ¬ DataWaits inc.agreed (entries inc.log) := fun ⟨stands, idle, what⟩ => by
+  obtain ⟨-, all, held⟩ := row_acked same four wf (Bool.and_eq_true_iff.mp stands).2 idle
+  rcases stopped with nothing | flight | opening
+  · refine nothing (what.elim (fun text => .of_text ?_) fun fin => .of_queued (row_fin_queued same four fin.1 fin.2))
+    have := wf.una_le_next; have := wf.next_le_max; have := congrArg UScalar.val all
+    rw [held] at text
+    simp only [conn.Conn.send] at *
+    omega
+  · exact flight all.symm
+  · exact not_established_of_opening same (.inr opening) stands
+
+theorem not_timeWait (same : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
+    (four : HasFourTuple row.state) (noFin : ourFinSeq inc.proto = none) : row.state ≠ .TimeWait := fun waits => by
+  have over := (same.state_sync four).2.2.2
+  rw [waits] at over
+  unfold ourFinAcked at over
+  rw [noFin] at over
+  cases over
+
+/-- In TIME-WAIT with no text left nothing waits: the FIN is acknowledged. -/
+theorem not_dataWaits_timeWait (same : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
+    (four : HasFourTuple row.state) (wf : ConnectedRowWfWith laws matched row) (over : row.state = .TimeWait)
+    (empty : row.send_buffer.len = 0#usize) : ¬ DataWaits inc.agreed (entries inc.log) := fun ⟨stands, idle, what⟩ => by
+  have held := (row_acked same four wf (Bool.and_eq_true_iff.mp stands).2 idle).2.2
+  rw [empty] at held
+  exact what.elim (fun text => absurd held text.ne') fun fin => not_timeWait same four fin.2 over
+
+/-- With nothing that waits the row keeps the clause, whatever happens to its persist timer. -/
+theorem _root_.TcpLayerTopInv.WindowWaits.unwaited {before after : conn.Conn Bf Rn} {a : Agreed} {log : List (Entry Msg)}
+    (kept : WindowWaits before a log) (none_ : ¬ DataWaits a log)
+    (una_since : after.retrans.una_since = before.retrans.una_since := by rfl) : WindowWaits after a log where
+  shut k e stood at_ := una_since ▸ kept.shut k e stood at_
+  closed waits := absurd waits.1 none_
+  text _ _ _ stood _ := absurd stood.now.1 none_
+
+end TcpLayerNothingLeft

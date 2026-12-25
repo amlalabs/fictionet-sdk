@@ -11,6 +11,7 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -34,7 +35,6 @@ open TcpLayerTopTimersTickNow
 open TcpLayerTopTimersTickCalmIdle
 open TcpLayerScoreboard (ok_inj)
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -52,7 +52,7 @@ reached), releases an ECN timer hold (timer reached with `send.una = send.max`:
 `timers.ack := FAR`), stops a reached persist timer, and settles `timers.wake`.
 * `rmi_tick_tail`, `rmi_wake_set`: `RowMatchesInc` across the tail and across a new
   `timers.wake`;
-* `tick_ack_cases`, `ite_eq_cases`: the tail's two `if`s as disjunctions;
+* `tick_ack_cases`: the delayed-ACK step as a disjunction;
 * `slotInv_ecn_hold_clear`: `SlotInv` across the ECN timer-hold release (with the
   wake settled again);
 * `slotInv_tick_tail`: `SlotInv` across the tail.
@@ -133,13 +133,6 @@ theorem tick_ack_cases {Bf Rn : Type} {row : conn.Conn Bf Rn} {now : U64}
     exact Or.inl ⟨hc.1, hc.2, h⟩
   · exact Or.inr h
 
-/-- An `if` choosing between two values of one variable, as a disjunction. -/
-theorem ite_eq_cases {c : Prop} {inst : Decidable c} {x y z : U64}
-    (h : @ite _ c inst (x = y) (x = z)) : x = y ∨ x = z := by
-  split at h
-  · exact Or.inl h
-  · exact Or.inr h
-
 /-- `RowMatchesInc` across the tick tail, with the delayed-ACK step as in
 `tick_ack_cases`. When the delayed-ACK timer fires on a row that owed no ACK, the row
 (outside SYN-SENT) holds a positive count of segments not yet acknowledged
@@ -191,7 +184,7 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hack : (row.timers.ack.val ≤ now.val ∧ row.timers.ack.val < seq.FAR.val ∧
         ack_owed' = true ∧ ack_t' = seq.FAR) ∨
       (ack_owed' = row.ack_owed ∧ ack_t' = row.timers.ack))
-    (hpers : persist_t' = seq.FAR ∨ persist_t' = row.timers.persist)
+    (hpers : (persist_t' = seq.FAR ∧ TcpLayerNothingLeft.Stopped row) ∨ persist_t' = row.timers.persist)
     (hwake : wake_t'.val = min row.timers.retransmit.val
       (min ack_t'.val (min row.timers.time_wait.val (min persist_t'.val row.timers.idle.val)))) :
     SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i
@@ -218,11 +211,11 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (activeAt_back' h ha rfl rfl)
       rto_floor := fun inc ha => h.rto_floor inc (activeAt_back' h ha rfl rfl)
       persist_floor := fun inc ha hne => by
-        rcases hpers with rfl | rfl
+        rcases hpers with ⟨rfl, _⟩ | rfl
         · exact (hne rfl).elim
         · exact h.persist_floor inc (activeAt_back' h ha rfl rfl) hne
       persist_at_una := fun inc ha hne => by
-        rcases hpers with rfl | rfl
+        rcases hpers with ⟨rfl, _⟩ | rfl
         · exact (hne rfl).elim
         · exact h.persist_at_una inc (activeAt_back' h ha rfl rfl) hne
       time_wait_exact := fun inc ha => h.time_wait_exact inc (activeAt_back' h ha rfl rfl)
@@ -240,7 +233,11 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       unacked_retransmit_armed := fun inc ha hlt =>
         h.unacked_retransmit_armed inc (activeAt_back' h ha rfl rfl) hlt
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl hrd, fun _ => Or.inl hrd⟩
-      window_waits := sorry
+      window_waits := fun inc ha => by
+        have live := activeAt_back' h ha rfl rfl
+        rcases hpers with ⟨_, stopped⟩ | rfl
+        · exact (h.window_waits inc live).unwaited (TcpLayerNothingLeft.not_dataWaits live.2.2 hft (hfr hft) stopped)
+        · exact (h.window_waits inc live).of_frame id
       fin_queued_progress := fun _ _ _ => Or.inl hrd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl hrd
       text_kept := fun _ _ => .of_ready hrd
@@ -254,7 +251,6 @@ end
 #print axioms rmi_wake_set
 #print axioms rmi_tick_tail_of
 #print axioms tick_ack_cases
-#print axioms ite_eq_cases
 #print axioms slotInv_tick_tail
 
 end TcpLayerTopTimersTickCalmTail

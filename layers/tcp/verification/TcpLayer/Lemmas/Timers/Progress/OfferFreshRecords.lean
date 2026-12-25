@@ -56,7 +56,6 @@ open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerTopTimersTickSlot (ActiveAt SlotInv)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -179,7 +178,18 @@ theorem slotInv_planned_nothing
             first | exact False.elim (live.1 state) | exact False.elim (notListen state) | trivial
         exact ⟨fun same => (persistProgress inc live four same.symm buffered).imp id (fun h => h.imp id (fun near => Or.inr (Or.inl near))),
           fun outstanding => retransmitProgress live four (Nat.lt_of_lt_of_le outstanding (nextBounds four).2)⟩
-      window_waits := sorry
+      window_waits := fun inc ha => by
+        have live := hback inc ha
+        by_cases listens : row.state = .Listen
+        · exact .of_opening ha.2.2 (.inl listens)
+        have four : HasFourTuple row.state := by
+          cases state : row.state <;> first | exact absurd state live.1 | exact absurd state listens | trivial
+        have wf := h.slot_wf.connected four
+        refine (h.window_waits inc live).unwaited ?_
+        by_cases over : row.state = .TimeWait
+        · exact TcpLayerNothingLeft.not_dataWaits_timeWait live.2.2 four wf over (emptyTimeWait inc live over)
+        · exact TcpLayerNothingLeft.not_dataWaits live.2.2 four wf
+            ((plan_nothing_stopped mem row four over nothing).imp_right .inr)
       fin_queued_progress := fun inc ha queued => by
         have live := hback inc ha
         by_cases listen : row.state = .Listen
