@@ -13,9 +13,8 @@ Reuses `SameInstalledRoutes`, `effectiveRouteCount`, `InstalledContextRoutes`,
 and the verified post-commit preservation theorems from
 `PollPublicRouteLifecyclePollRoutes` together with `set_addressing_routes_due_iff`
 and `stack_configure_native_readback`:
-1. `iface_set_addressing_exact` and `consecutive_set_addressing_stages_last`:
-   one or more consecutive `InterfaceOf.set_addressing` calls leave `dev`,
-   `sockets`, `stack`, and installed routes unchanged while staging the last
+1. `iface_set_addressing_exact`: a call of `InterfaceOf.set_addressing` leaves
+   `dev`, `sockets`, `stack`, and installed routes unchanged while staging the
    requested `Addressing` with `changed = true`.
 2. `public_poll_deferred_commit_outcome`: every completed `InterfaceOf.poll`
    starting from `before.changed = true` either commits the staged request at
@@ -194,57 +193,6 @@ theorem iface_set_addressing_exact {before after : iface.InterfaceOf R MB}
   unfold iface.InterfaceOf.set_addressing at h
   cases Library.ok_inj h
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, SameInstalledRoutes.refl _⟩
-
-/-- Nonempty sequence of consecutive native `InterfaceOf.set_addressing` calls
-leaving `dev` and `sockets` untouched. -/
-inductive ConsecutiveSetAddressing : State → List iface.Addressing → State → Prop where
-  | single {before after : State} (addressing : iface.Addressing)
-      (ran : iface.InterfaceOf.set_addressing before.ifaceState addressing = ok after.ifaceState)
-      (devEq : after.dev = before.dev) (sockEq : after.sockets = before.sockets) :
-      ConsecutiveSetAddressing before [addressing] after
-  | cons {before mid after : State} (addressing : iface.Addressing) (rest : List iface.Addressing)
-      (ran : iface.InterfaceOf.set_addressing before.ifaceState addressing = ok mid.ifaceState)
-      (devEq : mid.dev = before.dev) (sockEq : mid.sockets = before.sockets)
-      (tail : ConsecutiveSetAddressing mid rest after) :
-      ConsecutiveSetAddressing before (addressing :: rest) after
-
-/-- Several consecutive `InterfaceOf.set_addressing` calls leave `dev`,
-`sockets`, `stack`, `now`, `cx.device_ip_mtu`, and installed routes unchanged
-while staging the last requested `Addressing` with `changed = true`. -/
-theorem consecutive_set_addressing_stages_last {before after : State}
-    {requests : List iface.Addressing}
-    (seq : ConsecutiveSetAddressing before requests after) :
-    ∃ (lastReq : iface.Addressing),
-      requests.getLast? = some lastReq ∧
-      after.ifaceState = { before.ifaceState with
-        cx := { before.ifaceState.cx with addressing := lastReq }, changed := true } ∧
-      after.ifaceState.cx.addressing = lastReq ∧
-      after.ifaceState.cx.device_ip_mtu = before.ifaceState.cx.device_ip_mtu ∧
-      after.ifaceState.changed = true ∧
-      after.ifaceState.stack = before.ifaceState.stack ∧
-      after.dev = before.dev ∧
-      after.sockets = before.sockets ∧
-      SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host := by
-  induction seq with
-  | single addr ran devEq sockEq =>
-    obtain ⟨hEq, hAddr, hMtu, hChg, hSt, _, hRoutes⟩ := iface_set_addressing_exact ran
-    exact ⟨addr, rfl, hEq, hAddr, hMtu, hChg, hSt, devEq, sockEq, hRoutes⟩
-  | @cons b m a addr rest ran devEq sockEq tail ih =>
-    obtain ⟨hEq1, _, _, _, _, _, _⟩ := iface_set_addressing_exact ran
-    obtain ⟨lastReq, hLast, hEq2, hAddr, _, hChg, _, hDev2, hSock2, _⟩ := ih
-    have hNonEmpty : rest ≠ [] := by
-      cases tail <;> simp
-    have hLastCons : (addr :: rest).getLast? = some lastReq := by
-      rw [List.getLast?_cons_of_ne_nil hNonEmpty]
-      exact hLast
-    have hFinalIface : a.ifaceState = { b.ifaceState with
-        cx := { b.ifaceState.cx with addressing := lastReq }, changed := true } := by
-      rw [hEq2, hEq1]
-    refine ⟨lastReq, hLastCons, hFinalIface, hAddr, ?_, hChg, ?_,
-      hDev2.trans devEq, hSock2.trans sockEq, ?_⟩
-    · rw [hFinalIface]
-    · rw [hFinalIface]
-    · rw [hFinalIface]; exact SameInstalledRoutes.refl _
 
 /-- Commit-point and end-of-poll data for an accepted deferred `routes_due`
 update inside `InterfaceOf.poll`. Retains the commit-point state `cfg` with full
@@ -435,7 +383,6 @@ theorem iface_configure_accepted_readback {before after : iface.InterfaceOf R MB
       post.routes4LenEq, post.routes6LenEq, post.routes4Eq, post.routes6Eq, post.aux.routeLimitsEq⟩
 
 #print axioms iface_set_addressing_exact
-#print axioms consecutive_set_addressing_stages_last
 #print axioms public_poll_deferred_commit_outcome
 #print axioms iface_configure_accepted_readback
 

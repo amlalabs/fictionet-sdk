@@ -1,9 +1,9 @@
 import StackProofs.Top.Glue.PollNativeConfigureInstalls4
-import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrder
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 import StackProofs.Top.Glue.PollNativeStaticRoute4WrapReplay
 import StackProofs.Effect.AddressCount
+import IpLayer.Top.Routed.PathsHop
 
 /-! Concrete accepted-configuration witnesses for IPv4 static route order:
 installs two equal-prefix unexpired IPv4 rows differing in broadcast status

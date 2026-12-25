@@ -44,27 +44,6 @@ theorem ipNativeEvolvedRel_header_decision
   obtain ⟨bound, least, _⟩ := IpLayerPads.header_shape (ipMem R MB) _ rq hd decision
   exact ⟨bound.trans (by decide), by rw [least]; exact Nat.zero_le _⟩
 
-/-- Full native RFC assembly, with the header clause at every reached state.
-Arrival capacity, ordered-route preparation and path-cache cleanliness
-remain parameters of this intermediate specification. -/
-theorem ipNativeCursorFreshClockSpec_full_range
-    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (flows : IpNativeFullRangeFlowObligations R MB c₀ e4₀ g4 g6 six₀ ctor)
-    (clean6 : ∀ {c e4 e6 r4 r6 s l h st},
-      IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      IpNativeStaticRoutes6Clean r6 st.q.paths) :
-    IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
-      RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
-      (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor)
-      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none := by
-  refine ipNativeEvolvedRel_admittedClockSpec_full_range_of_header
-    c₀ e4₀ g4 g6 six₀ ctor flows ?_
-  intro s log hist request rel
-  exact ipNativeEvolvedRel_header_of_static_obligation request rel
-    (ipNativeStaticHeaderRouteObligation_of_clean
-      (fun _ _ _ _ _ _ => flows.prepareClean) (fun _ _ _ _ _ _ => clean6))
-
 section HeaderAtCursor
 
 variable {E B U W D : Type}
@@ -223,7 +202,6 @@ end HeaderAtCursor
 
 #print axioms IpRelAtFreshClock.to_ceiling
 #print axioms ipNativeEvolvedRel_header_decision
-#print axioms ipNativeCursorFreshClockSpec_full_range
 #print axioms IpAdmittedClockSpec.headerAtFresh
 #print axioms IpAdmittedClockSpec.lawfulAtFresh
 #print axioms IpAdmittedClockSpec.answersAtFresh

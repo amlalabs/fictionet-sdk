@@ -87,19 +87,10 @@ theorem ipNative_route4_wrap_of_offered_header
       (let fr : StackBoundary.Frame :=
           ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
        let ev := Whole.Ev.send4 s'.host.now.val 0 req (.sent fr.nextHop [dg]) [fr] .sent
-       let after := { q with
-         paths := persistentPathsAfterWrap4 q.paths (redirOf s.host) (redirOf s'.host)
-         sent4 := q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] }
+       let after := { q with sent4 := q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] }
        IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' after ∧
-       (IpNativeStaticRoutes4Clean e4 r4 s q.paths → IpNativeStaticRoutes4Clean e4 r4 s' after.paths) ∧
-       after.paths.route (sendKey req) = q.paths.route (sendKey req) ∧
-       ((redirOf s'.host = redirOf s.host ∧ after.paths = q.paths ∧
-           StaticRouteSendReplay cfg q (redirOf s.host) false ev after) ∨
-         (∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
-           redirOf s'.host = none ∧ q.owed = [] ∧
-           after.paths = redirectEvictedPaths q.paths rs rd rt ∧
-           after.paths.route (redirectPathKey rs rd rt) = none ∧
-           StaticRouteSendReplayEvict cfg q rs rd rt rg ev after))) := by
+       redirOf s'.host = redirOf s.host ∧
+       StaticRouteSendReplay cfg q (redirOf s.host) false ev after) := by
   obtain ⟨answer, post⟩ := ipNativeEvolvedInv_header_v4 inv aged destination
   have same := Library.ok_inj (post.header_eq.symm.trans header)
   obtain ⟨_, _, _, bytes, traffic, offered, _, _⟩ := post.now hd same

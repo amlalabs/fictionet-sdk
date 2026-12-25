@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.V4.Report
+import IpLayer.Top.Report4
 import IpLayer.Top.Join.HostParts
 import FictionetLayerIp.Groups.v4_taken
 import FictionetLayerIp.Groups.v6_refused

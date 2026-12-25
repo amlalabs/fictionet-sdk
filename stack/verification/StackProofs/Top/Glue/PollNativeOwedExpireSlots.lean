@@ -104,6 +104,17 @@ inductive NativeOwedExpireSlots (clock : U64) : Usize → StackIp R MB → Stack
       (rest : NativeOwedExpireSlots clock next middle after) :
       NativeOwedExpireSlots clock at_ before after
 
+/-- The scan keeps what the end of each expired slot keeps. -/
+theorem NativeOwedExpireSlots.keeps {P : StackIp R MB → Prop} {clock : U64} {at_ : Usize} {before after : StackIp R MB}
+    (steps : NativeOwedExpireSlots clock at_ before after)
+    (step : ∀ {ip ip' : StackIp R MB} {i : Usize}, i < ip.reasm.count →
+      Ip.end_slot (ipMem R MB) ip i clock = ok ip' → P ip → P ip')
+    (start : P before) : P after := by
+  induction steps with
+  | done _ => exact start
+  | live _ _ _ _ ih => exact ih start
+  | expired within _ ended _ _ _ ih => exact ih (step within ended start)
+
 private def expireLoopResult (ip : StackIp R MB) :=
   (ip.host, ip.reasm.memory, ip.reasm.slots, ip.reasm.count, ip.reasm.data_max, ip.reasm.holding,
     ip.reasm.earliest, ip.deferred_at, ip.retry, ip.failed_v6)

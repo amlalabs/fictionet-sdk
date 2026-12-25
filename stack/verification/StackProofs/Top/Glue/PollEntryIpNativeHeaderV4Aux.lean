@@ -21,7 +21,7 @@ section NativeHeaderV4Aux
 variable {R MB : Usize}
 
 /-- Core IPv4 `Ip.wrap` step on `IpNativeEvolvedInv` across `68..65535`, returning
-the wrapped host, datagram, identification uniqueness, redirect status, and
+the wrapped host, datagram, identification uniqueness, the kept Redirect, and
 parametric `IpNativeEvolvedInv` rebuild for any compatible `paths_fin`. -/
 theorem ipNativeEvolvedInv_wrap4_core
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -39,7 +39,6 @@ theorem ipNativeEvolvedInv_wrap4_core
     (ready : IpEffect.Ready4 (ipMem R MB) s.host rq
       (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
     (now : U64) (out : Slice U8) (hout_val : out.length = 20 + rq.payload.val) :
-    let src32 := core.num.U32.from_be_bytes sa
     let dst32 := core.num.U32.from_be_bytes da
     let eff := if callNow now > s.host.now then callNow now else s.host.now
     let floorHeld := IpLayerPmtu.floorHeld4 entries s.host.path_mtu_entries.1.val
@@ -56,11 +55,8 @@ theorem ipNativeEvolvedInv_wrap4_core
       dg.header.totalLength.toNat = out'.length ∧
       dg.header.tos.toNat = rq.tos.val ∧
       Ipv4IdentificationUniqueEach (q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)]) ∧
-      (redirOf host_new = redirOf s.host ∨
-        (∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
-          redirOf host_new = none ∧ q.owed = [] ∧
-          ¬ (rs = src32 ∧ rd = dst32 ∧ rt = rq.tos))) ∧
-      (∀ paths_fin, ConfiguredPaths c (redirOf host_new) paths_fin → paths_fin.paths = q.paths.paths →
+      redirOf host_new = redirOf s.host ∧
+      (∀ paths_fin, RoutedPaths c (redirOf host_new) paths_fin → paths_fin.paths = q.paths.paths →
         IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new }
           { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] }) := by
   dsimp only
@@ -126,15 +122,13 @@ theorem ipNativeEvolvedInv_wrap4_core
       have hset' : host_new.redirect4_set = true := hset
       have hR : redirOf host_new = some (host_new.redirect4_src, host_new.redirect4_dst,
           host_new.redirect4_tos, host_new.redirect4_gw) := by simp [redirOf, hset']
-      rcases hredir_n with hsame | ⟨_, _, _, _, _, hnone, _, _⟩
-      · rw [hsame] at hR
-        have hset0 : s.host.redirect4_set = true := by
-          cases h1 : s.host.redirect4_set <;> simp [redirOf, h1] at hR ⊢
-        have hgw_eq : host_new.redirect4_gw = s.host.redirect4_gw := by
-          simp only [redirOf, hset0, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hR
-          exact hR.2.2.2.symm
-        rw [hgw_eq]; exact hinv.redirGateway hset0
-      · rw [hnone] at hR; cases hR
+      rw [hredir_n] at hR
+      have hset0 : s.host.redirect4_set = true := by
+        cases h1 : s.host.redirect4_set <;> simp [redirOf, h1] at hR ⊢
+      have hgw_eq : host_new.redirect4_gw = s.host.redirect4_gw := by
+        simp only [redirOf, hset0, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hR
+        exact hR.2.2.2.symm
+      rw [hgw_eq]; exact hinv.redirGateway hset0
     routeCache := hcache_n
     owed := by show Owes (ipMem R MB) host_new.icmp q.owed; rw [hicmp_n]; exact hinv.owed
     icmpCountHalf := by show host_new.icmp.count.val + host_new.icmp.count.val ≤ Usize.max; rw [hicmp_n]; exact hinv.icmpCountHalf

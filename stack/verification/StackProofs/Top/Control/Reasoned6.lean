@@ -1,0 +1,68 @@
+import StackProofs.Top.Control.Judged6
+import StackProofs.Top.Glue.PollControlEnds
+
+/-! # A step with IP's reason is a judged step
+
+IP gives each step the reason the text asks for, and one more for silence: a slot smaller than 1500 octets on a link
+with an MTU below 1280 (`SmallSlot6`). A covered packet lost for that has a reason of the text too. -/
+
+open Aeneas.Std
+open fictionet_layer_ip IpLayerHost IpLayerTop IpLayerAcceptance.Runs
+open FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
+open StackAccept
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
+
+/-- Silence about a covered packet for a small slot has a reason of the text. -/
+theorem Covered6.silent {ev : Whole.Ev} {p : List UInt8} {q : Whole.State} {address : TakenAddress}
+    (covered : Covered6 c₀ ev p)
+    (lost : ∃ group, ev = .recv6 p group .none ∨ ∃ k, ev = .completeReasm6 k p group .none)
+    (small : SmallSlot6 (hostConfigTaking (st.hostConfig c₀) address) q p) :
+    Silent6 (hostConfigTaking (st.hostConfig c₀) address) q st.q.aged p := by
+  obtain ⟨narrow, group, position, field, walk, queueable, long⟩ := small
+  have same : walked (hostConfigTaking (st.hostConfig c₀) address) p =
+      walked (Hosted.host ⟨c₀, [], [], [], [], [], []⟩) p := by
+    rw [walked, walked, walkFrom_same (cfg := hostConfigTaking (st.hostConfig c₀) address)
+      (other := Hosted.host ⟨c₀, [], [], [], [], [], []⟩) rfl rfl]
+  refine .inr (.inr ⟨position, field, walk, queueable, ?_⟩)
+  rcases covered lost narrow group position field (same.symm.trans walk) with empty | far | past
+  · exact .inl empty
+  · exact .inr (.inl far)
+  · exact .inr (.inr (.inl ⟨long, past⟩))
+
+/-- **A step with IP's reason, about no refused datagram, is a judged step.** -/
+theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNativeRoutedAbove c₀ e = []) :
+    JudgedStep c₀ st e st' := by
+  refine ⟨one.1, fun known past =>
+    ⟨(explained_of_reasoned past one untold).1, (explained_of_reasoned past one untold).2, ?_⟩⟩
+  obtain ⟨-, reason, -⟩ := one
+  unfold Arrived
+  cases is_ : wholeEvent e with
+  | none => trivial
+  | some ev =>
+    unfold Reasoned6 at reason
+    rw [rule_of_wholeEvent is_] at reason
+    cases ev with
+    | recv6 p group out =>
+      cases out with
+      | none => exact reason.elim id ((known _ p is_ rfl).silent ⟨group, .inl rfl⟩)
+      | _ => exact reason
+    | completeReasm6 k p group out =>
+      cases out with
+      | none => exact reason.elim id ((known _ p is_ rfl).silent ⟨group, .inr ⟨k, rfl⟩⟩)
+      | _ => exact reason
+    | expireReasm6 => trivial
+    | reject6 _ _ _ _ owe | completeReasmReject6 _ _ _ _ _ owe =>
+      cases owe with
+      | none => exact reason.1
+      | some _ => exact reason
+    | _ => exact reason
+
+#print axioms Covered6.silent
+#print axioms JudgedStep.of_reasoned
+
+end StackGlue.Poll

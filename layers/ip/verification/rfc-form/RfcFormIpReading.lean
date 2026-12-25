@@ -243,6 +243,7 @@ def ipHostChoices : Whole.Choices where
   tickMs := 100
   transportValidatedPmtu := true
   pmtuLowerOnly6 := true
+  lastFragmentHeader6 := some 128
 
 /-- An input command recorded at IP's upper boundary. The interface sends the
 one-way acquisition setting; transports query sizes or report a validated path;

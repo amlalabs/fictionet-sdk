@@ -35,7 +35,7 @@ inductive ipv6.Error where
 | FragmentMisaligned : ipv6.Error
 | FragmentTooLong : Std.Usize → ipv6.Error
 | FirstFragmentIncomplete : ipv6.Error
-| IpsecMalformed : Std.Usize → ipv6.Error
+| IpsecMalformed : Std.Usize → Std.Usize → ipv6.Error
 | JumboMalformed : Std.Usize → ipv6.Error
 
 /-- [fictionet_proto_ip::ipv6::{impl core::clone::Clone for fictionet_proto_ip::ipv6::Error}::clone]:

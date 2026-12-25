@@ -35,15 +35,9 @@ private theorem native_ip_failure_read
     after.host.now.val ≤ callTime now := by
   have read := IpEffect.ip_take_failed_v6_effect (ipMem R MB) before
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (read.symm.trans run))
-  obtain ⟨c, e4', e6, r4, r6, q, rel⟩ := live
-  refine ⟨⟨c, e4', e6, r4, r6, q, { rel with inv := rel.inv.with_failed_v6 0#u64, kept := ?_ }⟩, clock⟩
-  by_cases empty : before.failed_v6 = 0#u64
-  · simpa [empty] using rel.kept
-  · refine ⟨rel.kept.allowed, ?_, ?_, ?_, ?_⟩
-    · simpa [empty, Machines.Calls.tookBelow_append, Machines.Calls.tookBelow] using rel.kept.below
-    · simpa [empty, Machines.Calls.tookAbove_append, Machines.Calls.tookAbove] using rel.kept.above
-    · simpa [empty] using rel.kept.up
-    · simpa [empty] using rel.kept.down
+  obtain ⟨_, _, ran, next⟩ := ipNativeUnifiedBoundaryWitness.takeFailedV6 live
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (ran.symm.trans read))
+  exact ⟨next, clock⟩
 
 private theorem native_ip_drained_notice
     {before after : StackDriven.IpState R MB} {now : U64} {packet : ToIp (Slice U8)}

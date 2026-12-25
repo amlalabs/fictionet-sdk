@@ -1,6 +1,12 @@
 import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
 import IpLayer.Lemmas.V4.Deliver.V4DeliverAnswers
 import IpLayer.Inv.IpInv.FrameTactic
+import IpLayer.Effect.V4.Echo
+import IpLayer.Lemmas.Arrive.HostMoves
+import IpLayer.Lemmas.FrontFitting
+import IpLayer.Lemmas.Host.IsDirect4Loop
+import IpLayer.Lemmas.Host.StaticRouteLifetime
+import IpLayer.Lemmas.V4.Deliver.HandleRedirect
 
 /-! # IP layer proofs: V4 Deliver (`v4.deliver`)
 
@@ -845,3 +851,39 @@ theorem v4_deliver_spec
         errors6 := rfl }⟩
 
 end IpLayerV4
+
+/-! ### What these calls may do to the host -/
+
+namespace IpLayerMoves
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem v4_icmp_moves {arrived : v4.Arrived} {d : Slice U8} {out}
+    (ran : v4.icmp mem h now arrived d = ok out) : HostMoves now h out.2 := by
+  have clocked : ∀ {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {t : U64},
+      (if a.routes4_len != 0#usize then Host.set_now mem a t else ok a) = ok b → HostMoves t a b := by
+    intro a b t ran
+    split at ran
+    · exact host_set_now_moves ran
+    · cases Library.ok_inj ran; exact .refl _
+  walk ran out
+  unfold v4.icmp
+  answer_steps
+  all_goals moves_back [.of_owed (v4_echo_owed ..) (by assumption),
+    v4_handle_redirect_moves (by assumption),
+    host_tick_then (by assumption) (clocked (by assumption)),
+    host_tick_then (by assumption) (host_set_now_moves (by assumption)),
+    (host_tick_moves (by assumption)).1, host_settle_owed_moves (by assumption)]
+
+theorem v4_deliver_moves {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {hd : fictionet_proto_ip.ipv4.Header} {arrived : v4.Arrived} {d : Slice U8} {out}
+    (ran : v4.deliver mem h now hd arrived d = ok out) : HostMoves now h out.2 := by
+  walk ran out
+  unfold v4.deliver
+  answer_steps
+  · exact fun _ ran => v4_icmp_moves ran
+  · exact .refl _
+
+end IpLayerMoves

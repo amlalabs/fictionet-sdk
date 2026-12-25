@@ -45,6 +45,7 @@ private structure FreeCleared (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
   marks_clear : ∀ b < r.data_max.val / 8, bs'.val[slotBlocksOff r.data_max.val idx.val + b]? = some 0#u8
   other_same : ∀ j, j ≠ idx.val → ∀ p, slotBase r.data_max.val j ≤ p →
       p < slotBase r.data_max.val (j + 1) → bs'.val[p]? = bs.val[p]?
+  before_marks : ∀ p < slotBlocksOff r.data_max.val idx.val, bs'.val[p]? = bs.val[p]?
 
 /-- Structural specification of `reasm.Reassembly.free`. Allows `r.holding ≠ idx`
 (including when `release` has already reset `holding := count` on a `Held` slot). -/
@@ -120,7 +121,8 @@ theorem reasm_free_wf_exc_spec
         show s4.length = ceilDiv8 sl.reach.val
         rw [hs4l, hs3l, henv, hi2v]; omega
       refine ⟨backB bs', bs',
-        { ok_eq := ?_, memory_ref := hbs'_ref, len_eq := hbs'_len, marks_clear := ?_, other_same := ?_ }⟩
+        { ok_eq := ?_, memory_ref := hbs'_ref, len_eq := hbs'_len, marks_clear := ?_, other_same := ?_,
+          before_marks := ?_ }⟩
       · simp only [hrpos, ↓reduceIte, hbi, hi1, hblocks, hi2, hen, hmutB, bind_ok]
         show (Std.bind (core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) bs
           { start := blocks, «end» := en }) _) = _
@@ -150,11 +152,14 @@ theorem reasm_free_wf_exc_spec
           (by rw [hblocksv']; unfold slotBlocksOff; omega)
           (by rw [hblocksv', hs4_vlen]; unfold slotBlocksOff slotBase slotBytesNat; rw [Nat.add_mul, Nat.one_mul, hceil_dm]; omega)
           p hp1 hp2
+      · intro p before
+        rw [hbs'_eq, Slice.setSlice!_val]
+        exact List.setSlice!_getElem?_prefix bs.val s4.val blocks.val p (by rw [hblocksv']; exact before)
     · have hr0 : sl.reach.val = 0 := by scalar_tac
       have hceil0 : ceilDiv8 sl.reach.val = 0 := by rw [hr0]; rfl
       refine ⟨r.memory, bs,
         { ok_eq := (by simp only [hrpos, ↓reduceIte]), memory_ref := hbs, len_eq := rfl, marks_clear := ?_,
-          other_same := (fun _ _ _ _ _ => rfl) }⟩
+          other_same := (fun _ _ _ _ _ => rfl), before_marks := fun _ _ => rfl }⟩
       intro b hb
       by_cases hfr : sl.phase = .Free
       · exact hsl_wf.freeClean hfr b hb
@@ -249,7 +254,10 @@ theorem reasm_free_wf_exc_spec
           rw [List.getElem_set_ne (Ne.symm hjidx)] at hactj ⊢
           exact huniq i j hi hj hne hacti hactj
   refine ⟨r', { ok_eq := hfree_ok, wf := hwf', count_eq := rfl, data_max_eq := rfl, holding_eq := rfl,
-                slices_after := ?_ }⟩
+                slices_after := ?_,
+                before_marks := fun _ _ old new => by
+                  cases Library.ok_inj (hbs.symm.trans old); cases Library.ok_inj (hbs'_ref.symm.trans new)
+                  exact hclr.before_marks }⟩
   intro ss1 bs1 ss1' bs1' h1 hb1 h1' hb1'
   rw [hss, Result.ok.injEq] at h1; subst h1
   rw [hbs, Result.ok.injEq] at hb1; subst hb1

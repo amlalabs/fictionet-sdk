@@ -54,7 +54,9 @@ estimates were aged to is the RFC limit of that path. -/
 theorem owed_limit_at
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
+    (pmtu : Pmtu6Related mem s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths) (pmax : PayloadMax c e4 e6 g4 g6 s q)
+    (least : 68 ≤ c.mtu.val)
     (entries : Slice Pmtu6) (view : Pmtu6View mem s.host entries) (active : Slice Pmtu6)
     (read : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Pmtu6)
       entries { «end» := owedCount s.host } = ok active)
@@ -68,15 +70,17 @@ theorem owed_limit_at
     have h : (ok active' : Result (Slice Pmtu6)) = ok active := read'.symm.trans read
     rwa [Result.ok.injEq] at h
   subst same
-  obtain ⟨r, hr, hrv⟩ := IpLayerSend.payload_max6_at mem c e4 e6 g4 g6 s q hinv T aged d src tos
+  obtain ⟨r, hr, hrv⟩ := IpLayerSend.payload_max6_read mem c e4 e6 g4 g6 s q pmtu pmax least T aged d src tos
   exact ⟨r, (atNow d).trans hr, hrv⟩
 
 /-- Read at a clock no earlier than the host's, the limit `Host.settle_owed` reads for the IPv6
-path to `d` is at least the RFC limit of that path in the state `IpInv` relates. -/
+path to `d` is at least the RFC limit of that path in the state of the rules. -/
 theorem owed_limit_after
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
+    (pmtu : Pmtu6Related mem s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths) (pmax : PayloadMax c e4 e6 g4 g6 s q)
+    (least : 68 ≤ c.mtu.val) (agedLe : q.aged ≤ s.host.now.val)
     (entries : Slice Pmtu6) (view : Pmtu6View mem s.host entries) (active : Slice Pmtu6)
     (read : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Pmtu6)
       entries { «end» := owedCount s.host } = ok active)
@@ -86,14 +90,14 @@ theorem owed_limit_after
       min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
         (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩)) ≤ r.val + 40 := by
   have bound : q.aged < 2 ^ UScalarTy.U64.numBits :=
-    Nat.lt_of_le_of_lt hinv.agedLe s.host.now.hBounds
+    Nat.lt_of_le_of_lt agedLe s.host.now.hBounds
   let early : U64 := U64.ofNatCore q.aged bound
   have early_val : early.val = q.aged := U64.ofNatCore_val_eq bound
-  obtain ⟨r1, h1, v1⟩ := owed_limit_at mem c e4 e6 g4 g6 s q hinv entries view active read early
+  obtain ⟨r1, h1, v1⟩ := owed_limit_at mem c e4 e6 g4 g6 s q pmtu pmax least entries view active read early
     (fun _ => early_val.symm) d src tos
   obtain ⟨r2, h2, _⟩ := path_payload6_spec active s.host.payload_max.2 d T s.host.config.path_mtu_expiry_ms.2
   have mono := path_payload6_mono active s.host.payload_max.2 d
-    (by rw [early_val]; exact Nat.le_trans hinv.agedLe after) h1 h2
+    (by rw [early_val]; exact Nat.le_trans agedLe after) h1 h2
   exact ⟨r2, h2, by omega⟩
 
 end IpLayerFrontFitting

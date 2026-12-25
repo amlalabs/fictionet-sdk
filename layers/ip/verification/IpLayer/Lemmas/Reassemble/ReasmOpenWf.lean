@@ -1,10 +1,13 @@
 import IpLayer.Lemmas.Reassemble.AllMarkedLoop
 import IpLayer.Lemmas.Runs
 import IpLayer.Inv.Reasm.Builders
+import IpLayer.Lemmas.Arrive.HostMoves
+import IpLayer.Lemmas.Arrive.SlotsMove
+import IpLayer.Lemmas.Reassemble.ReasmFind
 
 /-! # Reassembly against RFC 3168 section 5.3 and `RfcFormIpHost.Whole`
 
-This file: `reasm_wake_spec`, `find_loop_spec`, `reasm_find_wf_spec`, `reasm_find_spec`, `first_free_loop_spec`, `reasm_first_free_spec`, and more. -/
+This file: `reasm_wake_spec`, `reasm_open_wf_spec`, `reasm_open_spec`, `reasm_recount_spec`, and more. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -75,290 +78,6 @@ theorem reasm_wake_spec
     subst hexp'
     obtain ⟨_, hentry⟩ := htrue rfl
     exact hentry.earliest_le
-
-/-! ### `find` and `first_free` -/
-
-/-- What `find_loop` from `k` returns: the first index `idx ≥ k` of an active slot with `key`, or `count`. -/
-structure FindLoopPost (count : Usize) (key : reasm.Key) (slots : Slice reasm.Slot) (k idx : Usize) : Prop where
-  ok_eq : reasm.Reassembly.find_loop count key slots k = ok idx
-  start_le : k.val ≤ idx.val
-  le_count : idx.val ≤ count.val
-  /-- No active slot between `k` and `idx` has `key`. -/
-  skipped : ∀ j, k.val ≤ j → j < idx.val →
-      ∀ (hj : j < slots.val.length),
-        (slots.val[j]'hj).phase.isActive = true → (slots.val[j]'hj).key ≠ key
-  found : idx.val < count.val →
-      ∃ (h : idx.val < slots.val.length),
-        (slots.val[idx.val]'h).phase.isActive = true ∧
-        (slots.val[idx.val]'h).key = key
-
-private theorem find_loop_spec (count : Usize) (key : reasm.Key) (slots : Slice reasm.Slot)
-    (hle : count.val ≤ slots.length) :
-    ∀ (n : Nat) (k : Usize), k.val ≤ count.val → count.val - k.val ≤ n →
-      ∃ idx, FindLoopPost count key slots k idx := by
-  intro n
-  induction n with
-  | zero =>
-    intro k hk_le hk
-    have hnotlt : ¬ (k < count) := by show ¬ (k.val < count.val); omega
-    exact ⟨count,
-      { ok_eq := by rw [reasm.Reassembly.find_loop]; simp only [hnotlt, ↓reduceIte]
-        start_le := hk_le
-        le_count := le_refl _
-        skipped := fun j hj1 hj2 => by omega
-        found := fun h => by omega }⟩
-  | succ n ih =>
-    intro k hk_le hk
-    by_cases hlt : k < count
-    · have hklt : k.val < count.val := by scalar_tac
-      have hksl : k.val < slots.length := by omega
-      have hksl' : k.val < slots.val.length := by simpa [Slice.length] using hksl
-      obtain ⟨sl, hsl, hslv⟩ := slice_index_ok slots k hksl
-      obtain ⟨b, hb, hbiff⟩ := same_key_spec sl.key key
-      have hphase : (match sl.phase with
-          | .Free => ok false | .Gathering => ok true | .Abandoned => ok true | .Held => ok false) =
-          ok sl.phase.isActive := by cases sl.phase <;> rfl
-      have hstep : (if k < count then do
-            let slot ← Slice.index_usize slots k
-            let used ← match slot.phase with
-              | .Free => ok false | .Gathering => ok true | .Abandoned => ok true | .Held => ok false
-            let b0 ← reasm.same_key slot.key key
-            if used && b0 then ok k else do
-              let at2 ← k + 1#usize
-              reasm.Reassembly.find_loop count key slots at2
-          else ok count) =
-          (if sl.phase.isActive && b then ok k else do
-            let at2 ← k + 1#usize
-            reasm.Reassembly.find_loop count key slots at2) := by
-        simp only [hlt, ↓reduceIte, hsl, bind_ok]
-        rw [hphase, bind_ok, hb, bind_ok]
-      by_cases hhit : (sl.phase.isActive && b) = true
-      · obtain ⟨hact, hbe⟩ := Bool.and_eq_true _ _ |>.mp hhit
-        refine ⟨k, { ok_eq := ?_, start_le := le_refl _, le_count := by omega,
-                     skipped := fun j h1 h2 => by omega, found := fun _ => ?_ }⟩
-        · rw [reasm.Reassembly.find_loop]; refine hstep.trans ?_; simp only [hhit, ↓reduceIte]
-        · exact ⟨hksl', by rw [← hslv]; exact hact, by rw [← hslv]; exact hbiff.mp hbe⟩
-      · have hhit_f : (sl.phase.isActive && b) = false := Bool.eq_false_iff.mpr hhit
-        have hcount_max : count.val ≤ Usize.max := by scalar_tac
-        obtain ⟨k1, hk1, hk1v⟩ := usize_add1_ok k (by omega)
-        obtain ⟨idx, hloop⟩ := ih k1 (by rw [hk1v]; omega) (by rw [hk1v]; omega)
-        have h1 := hloop.start_le
-        refine ⟨idx, { hloop with ok_eq := ?_, start_le := by omega, skipped := ?_ }⟩
-        · rw [reasm.Reassembly.find_loop]
-          refine hstep.trans ?_
-          simp only [hhit_f, Bool.false_eq_true, ↓reduceIte, hk1, bind_ok, hloop.ok_eq]
-        · intro j hj1 hj2 hjl hact heqk
-          by_cases hjk : j = k.val
-          · subst hjk
-            apply hhit
-            rw [Bool.and_eq_true]
-            exact ⟨by rw [hslv]; exact hact, hbiff.mpr (by rw [hslv]; exact heqk)⟩
-          · exact hloop.skipped j (by rw [hk1v]; omega) hj2 hjl hact heqk
-    · have hge : count.val ≤ k.val := by scalar_tac
-      exact ⟨count,
-        { ok_eq := by rw [reasm.Reassembly.find_loop]; simp only [hlt, ↓reduceIte]
-          start_le := hk_le
-          le_count := le_refl _
-          skipped := fun j h1 h2 => by omega
-          found := fun h => by omega }⟩
-
-/-- What `reasm.Reassembly.find` returns over slots `ss`: the index of the active slot with `key`, or
-`r.count` when there is none. -/
-structure FindWfPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (key : reasm.Key)
-    (ss : Slice reasm.Slot) (idx : Usize) : Prop where
-  ok_eq : reasm.Reassembly.find mem r key = ok idx
-  le_count : idx.val ≤ r.count.val
-  found : idx.val < r.count.val →
-      ∃ (h : idx.val < ss.val.length),
-        (ss.val[idx.val]'h).phase.isActive = true ∧
-        (ss.val[idx.val]'h).key = key
-  missing : idx = r.count →
-      ∀ (j : Nat), j < r.count.val → ∀ (hj : j < ss.val.length),
-        (ss.val[j]'hj).phase.isActive = true → (ss.val[j]'hj).key ≠ key
-
-theorem reasm_find_wf_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (key : reasm.Key)
-    (hwf : ReasmWf mem r) :
-    ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
-      ∃ idx, FindWfPost mem r key ss idx := by
-  intro ss hss
-  obtain ⟨ss0, _, hsl0⟩ := hwf.memSlices
-  have hss0 := hsl0.slots_ref
-  have hcnt := hsl0.count_le
-  rw [hss, Result.ok.injEq] at hss0; subst hss0
-  obtain ⟨idx, hloop_post⟩ :=
-    find_loop_spec r.count key ss hcnt r.count.val 0#usize (Nat.zero_le _) (Nat.sub_le _ _)
-  have hidx := hloop_post.ok_eq
-  have hle := hloop_post.le_count
-  have hprev := hloop_post.skipped
-  have hfound := hloop_post.found
-  refine ⟨idx, { ok_eq := ?_, le_count := hle, found := hfound, missing := ?_ }⟩
-  · unfold reasm.Reassembly.find
-    rw [hss, bind_ok, hidx]
-  · intro heq j hj hjl hact
-    exact hprev j (Nat.zero_le _) (by rw [heq]; exact hj) hjl hact
-
-/-- Slot `idx` (in bounds by `h`) of `ss` is active, holds `key`, and matches the entry `(keyOf key, q)`. -/
-structure FoundSlot (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)) (key : reasm.Key)
-    (ss : Slice reasm.Slot) (bs : Slice U8) (idx : Usize) (h : idx.val < ss.val.length)
-    (q : FictionetSpec.Ip.Host.Reassembly) : Prop where
-  active : (ss.val[idx.val]'h).phase.isActive = true
-  key_eq : (ss.val[idx.val]'h).key = key
-  mem : (keyOf key, q) ∈ qr
-  slot_matches : SlotMatches cfg r.data_max.val bs idx.val (ss.val[idx.val]'h) (keyOf key) q
-
-/-- What `reasm.Reassembly.find` returns under `ReasmInv`: the index of the active slot with `key` and its
-matching entry, or `r.count` when `qr` has no entry for `key`. -/
-structure FindPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)) (key : reasm.Key)
-    (ss : Slice reasm.Slot) (bs : Slice U8) (idx : Usize) : Prop where
-  slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
-  memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
-  ok_eq : reasm.Reassembly.find mem r key = ok idx
-  le_count : idx.val ≤ r.count.val
-  found : idx.val < r.count.val →
-      ∃ (h : idx.val < ss.val.length) (q : FictionetSpec.Ip.Host.Reassembly), FoundSlot cfg r qr key ss bs idx h q
-  missing : idx = r.count → ∀ q, (keyOf key, q) ∉ qr
-
-theorem reasm_find_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
-    (key : reasm.Key)
-    (hinv : ReasmInv mem cfg r qr) (hcanon : KeyCanonical key) :
-    ∃ (ss : Slice reasm.Slot) (bs : Slice U8) (idx : Usize), FindPost mem cfg r qr key ss bs idx := by
-  obtain ⟨ss, bs, hsl⟩ := hinv.wf.memSlices
-  have hss := hsl.slots_ref
-  have hbs := hsl.memory_ref
-  obtain ⟨idx, hfind_post⟩ := reasm_find_wf_spec mem r key hinv.wf ss hss
-  have hfind := hfind_post.ok_eq
-  have hle := hfind_post.le_count
-  have hfound := hfind_post.found
-  have hmiss := hfind_post.missing
-  obtain ⟨_, hact_qr, hqr_act⟩ := hinv.matchSlices ss bs hss hbs
-  refine ⟨ss, bs, idx,
-    { slots_ref := hss, memory_ref := hbs, ok_eq := hfind, le_count := hle, found := ?_, missing := ?_ }⟩
-  · intro hlt
-    obtain ⟨h, hact, hkeq⟩ := hfound hlt
-    obtain ⟨q, hmem, hm⟩ := hact_qr idx.val hlt h hact
-    rw [hkeq] at hmem hm
-    exact ⟨h, q, { active := hact, key_eq := hkeq, mem := hmem, slot_matches := hm }⟩
-  · intro heq q hmem
-    obtain ⟨j, hslot⟩ := hqr_act (keyOf key) q hmem
-    have hjcnt := hslot.lt_count
-    have hjlen := hslot.lt_len
-    have hact := hslot.active
-    have hm := hslot.slot_matches
-    have hkeq : (ss.val[j]'hjlen).key = key :=
-      keyOf_inj hm.keyCanon hcanon hm.keyEq.symm
-    exact hmiss heq j hjcnt hjlen hact hkeq
-
-/-- What `first_free_loop` from `k` returns: the first index `idx ≥ k` of a `Free` slot, or `count`. -/
-structure FirstFreeLoopPost (count : Usize) (slots : Slice reasm.Slot) (k idx : Usize) : Prop where
-  ok_eq : reasm.Reassembly.first_free_loop count slots k = ok idx
-  start_le : k.val ≤ idx.val
-  le_count : idx.val ≤ count.val
-  /-- No slot between `k` and `idx` is `Free`. -/
-  skipped : ∀ j, k.val ≤ j → j < idx.val →
-      ∀ (hj : j < slots.val.length), (slots.val[j]'hj).phase ≠ .Free
-  found : idx.val < count.val →
-      ∃ (h : idx.val < slots.val.length), (slots.val[idx.val]'h).phase = .Free
-
-private theorem first_free_loop_spec (count : Usize) (slots : Slice reasm.Slot)
-    (hle : count.val ≤ slots.length) :
-    ∀ (n : Nat) (k : Usize), k.val ≤ count.val → count.val - k.val ≤ n →
-      ∃ idx, FirstFreeLoopPost count slots k idx := by
-  intro n
-  induction n with
-  | zero =>
-    intro k hk_le hk
-    have hnotlt : ¬ (k < count) := by show ¬ (k.val < count.val); omega
-    exact ⟨count,
-      { ok_eq := by rw [reasm.Reassembly.first_free_loop]; simp only [hnotlt, ↓reduceIte]
-        start_le := hk_le
-        le_count := le_refl _
-        skipped := fun j h1 h2 => by omega
-        found := fun h => by omega }⟩
-  | succ n ih =>
-    intro k hk_le hk
-    by_cases hlt : k < count
-    · have hklt : k.val < count.val := by scalar_tac
-      have hksl : k.val < slots.length := by omega
-      have hksl' : k.val < slots.val.length := by simpa [Slice.length] using hksl
-      obtain ⟨sl, hsl, hslv⟩ := slice_index_ok slots k hksl
-      by_cases hph : sl.phase = .Free
-      · exact ⟨k,
-          { ok_eq := by
-              rw [reasm.Reassembly.first_free_loop]
-              simp only [hlt, ↓reduceIte, hsl, bind_ok, hph]
-            start_le := le_refl _
-            le_count := by omega
-            skipped := fun j h1 h2 => by omega
-            found := fun _ => ⟨hksl', by rw [← hslv, hph]⟩ }⟩
-      · have hcount_max : count.val ≤ Usize.max := by scalar_tac
-        obtain ⟨k1, hk1, hk1v⟩ := usize_add1_ok k (by omega)
-        obtain ⟨idx, hloop⟩ := ih k1 (by rw [hk1v]; omega) (by rw [hk1v]; omega)
-        have h1 := hloop.start_le
-        refine ⟨idx, { hloop with ok_eq := ?_, start_le := by omega, skipped := ?_ }⟩
-        · rw [reasm.Reassembly.first_free_loop]
-          simp only [hlt, ↓reduceIte, hsl, bind_ok]
-          cases hph' : sl.phase with
-          | Free => exact absurd hph' hph
-          | _ => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hk1, hloop.ok_eq]
-        · intro j hj1 hj2 hjl hfr
-          by_cases hjk : j = k.val
-          · subst hjk; rw [← hslv] at hfr; exact hph hfr
-          · exact hloop.skipped j (by rw [hk1v]; omega) hj2 hjl hfr
-    · have hge : count.val ≤ k.val := by scalar_tac
-      exact ⟨count,
-        { ok_eq := by rw [reasm.Reassembly.first_free_loop]; simp only [hlt, ↓reduceIte]
-          start_le := hk_le
-          le_count := le_refl _
-          skipped := fun j h1 h2 => by omega
-          found := fun h => by omega }⟩
-
-/-- What `reasm.Reassembly.first_free` returns over slots `ss`: the index of a `Free` slot, or `r.count`
-when every slot is in use. -/
-structure FirstFreePost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ss : Slice reasm.Slot) (idx : Usize) : Prop where
-  ok_eq : reasm.Reassembly.first_free mem r = ok idx
-  le_count : idx.val ≤ r.count.val
-  found : idx.val < r.count.val →
-      ∃ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).phase = .Free
-  all_used : idx = r.count →
-      ∀ (j : Nat), j < r.count.val → ∀ (hj : j < ss.val.length),
-        (ss.val[j]'hj).phase ≠ .Free
-
-theorem reasm_first_free_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (hwf : ReasmWf mem r) :
-    ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
-      ∃ idx, FirstFreePost mem r ss idx := by
-  intro ss hss
-  obtain ⟨ss0, _, hsl0⟩ := hwf.memSlices
-  have hss0 := hsl0.slots_ref
-  have hcnt := hsl0.count_le
-  rw [hss, Result.ok.injEq] at hss0; subst hss0
-  obtain ⟨idx, hloop_post⟩ :=
-    first_free_loop_spec r.count ss hcnt r.count.val 0#usize (Nat.zero_le _) (Nat.sub_le _ _)
-  have hidx := hloop_post.ok_eq
-  have hle := hloop_post.le_count
-  have hprev := hloop_post.skipped
-  have hfound := hloop_post.found
-  refine ⟨idx, { ok_eq := ?_, le_count := hle, found := hfound, all_used := ?_ }⟩
-  · unfold reasm.Reassembly.first_free
-    rw [hss, bind_ok, hidx]
-  · intro heq j hj hjl
-    exact hprev j (Nat.zero_le _) (by rw [heq]; exact hj) hjl
 
 /-! ### `open` -/
 
@@ -763,17 +482,16 @@ theorem reasm_open_spec
         reach_eq := by change (0#usize).val = 0; scalar_tac
         fragments_ok := fun _ h => nomatch h
         blocks_marked := ?_
-        data_held := ?_
+        data_held := fun _ _ first => nomatch first
         ecn_eq := by change (0#u8).val = 0; scalar_tac
         ecn_no_mix := by change ((0#u8).val &&& 9) ≠ 9; rw [show (0#u8).val = 0 by scalar_tac]; decide
         head_zero_iff := ⟨fun _ => rfl, fun _ => (by change (0#usize).val = 0; scalar_tac)⟩
         zero_source_route := fun _ _ h => nomatch h
         zero_kept := fun _ h => nomatch h }
-    · intro b hb
-      rw [hclean_idx b hb]
-      simp only [newQ, Option.some.injEq, List.not_mem_nil, false_and, exists_false, iff_false]
-      exact u8_zero_ne_one
-    · intro _ ⟨_, hf, _⟩; cases hf
+    intro b hb
+    rw [hclean_idx b hb]
+    simp only [newQ, Option.some.injEq, List.not_mem_nil, false_and, exists_false, iff_false]
+    exact u8_zero_ne_one
   refine ⟨hdm_pos, hinv.frame [.part .slots, .part .earliest, .table]
     (by reasm_same [hmem', hcnt', hdm', hopen_post.holding_eq]) ?_⟩
   reasm_rest
@@ -918,3 +636,56 @@ theorem reasm_recount_spec
 end Engine
 
 end IpLayerReassemble
+
+/-! ### What these calls may do to the reassembly slots -/
+
+namespace IpLayerMoves
+
+open IpLayerWire
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+
+theorem reasm_recount_slots (ran : reasm.Reassembly.recount mem r = ok r') :
+    r'.slots = r.slots ∧ r'.count = r.count := by
+  walk ran r'
+  unfold reasm.Reassembly.recount
+  answer_steps
+  exact ⟨rfl, rfl⟩
+
+theorem reasm_open_slots (laws : MemLaws mem) {key : reasm.Key} {setting now : U64} {i : Usize}
+    (ran : reasm.Reassembly.open mem r key now (slotTimeout setting key.version) = ok (i, r')) :
+    SlotFound mem setting now r r' i ∧ (¬ i.val < r.count.val → r' = r) := by
+  unfold reasm.Reassembly.open at ran
+  simp only [lift, Std.bind_ok] at ran
+  have stay : SlotFound mem setting now r r r.count ∧ (¬ r.count.val < r.count.val → r = r) :=
+    ⟨⟨rfl, (SlotsKept.refl _).move _ _ _, fun lt => absurd lt (Nat.lt_irrefl _),
+      fun _ => .refl _, Nat.le_refl _⟩, fun _ => rfl⟩
+  split at ran
+  · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; exact stay
+  · obtain ⟨free, first, ran⟩ := Library.bind_ok_inv ran
+    split at ran
+    · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; exact stay
+    · rename_i some_
+      have inside := reasm_first_free_lt first some_
+      obtain ⟨⟨_, _⟩, taken, ran⟩ := Library.bind_ok_inv ran
+      simp only [Std.uncurry_apply_pair] at ran
+      obtain ⟨⟨old, _⟩, index, ran⟩ := Library.bind_ok_inv ran
+      simp only [Std.uncurry_apply_pair] at ran
+      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨read, set⟩ := slot_written laws taken index
+      have deadline : ∀ ms : U64, (core.num.U64.saturating_add now ms).val =
+          min (now.val + ms.val) U64.max := fun ms => by
+        rw [Library.u64_saturating_add_val, Nat.min_comm]
+      split at ran <;>
+      · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+        refine ⟨⟨rfl, ?_, fun _ => ⟨_, (set _).here, by simp⟩, fun out => absurd inside out,
+          Nat.le_of_lt inside⟩, fun out => absurd inside out⟩
+        intro j slot get used
+        by_cases ne : free.val = j
+        · subst ne; cases (set _).here.unique get
+          exact .inr ⟨rfl, deadline _, Nat.le_refl _, Nat.le_refl _⟩
+        · exact .inl ⟨slot, ((set _).other j slot ne).mp get, used, .refl _⟩
+
+end IpLayerMoves

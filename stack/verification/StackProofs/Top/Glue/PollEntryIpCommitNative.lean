@@ -313,7 +313,7 @@ theorem commit_fits_native {before out : Stack R MB}
     {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : fictionet_layer_ip.given.Routing} {floor : Nat}
     {c : Config} {q : Whole.State}
     (post : IpConfiguredPostCommit before addrs6 len6 routing out floor)
-    (paths : ConfiguredPaths c (redirOf before.ip.host) q.paths)
+    (paths : RoutedPaths c (redirOf before.ip.host) q.paths)
     (configured : q.six.configured = configuredOf before.ip.host.six)
     (router : q.six.router = routerOf before.ip.host.six.router)
     (clock : q.aged = before.ip.host.now.val) :
@@ -375,7 +375,7 @@ theorem commit_native {before out : Stack R MB}
     (config : before.ip.host.config = { base with
       gateway4 := before.ip.host.config.gateway4, gateway6 := before.ip.host.config.gateway6 })
     (owed : Owes (ipMem R MB) before.ip.host.icmp q.owed)
-    (paths : ConfiguredPaths c (redirOf before.ip.host) q.paths)
+    (paths : RoutedPaths c (redirOf before.ip.host) q.paths)
     (configured : q.six.configured = configuredOf before.ip.host.six)
     (router : q.six.router = routerOf before.ip.host.six.router)
     (clock : q.aged = before.ip.host.now.val) :

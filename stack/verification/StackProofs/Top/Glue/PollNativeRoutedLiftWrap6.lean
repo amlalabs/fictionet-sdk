@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollNativeRoute6OperativeWrap
    preserving active IPv4 Redirect, `Last6Fresh r6`, `IpNativeRoutedInv`, and
    `IpNativeStaticRoutes6Clean`;
 2. `staticRouteSendReplay_send6_routed`: IPv6 provisional static-route send
-   replay on `ConfiguredPaths`. -/
+   replay on `RoutedPaths`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
@@ -25,11 +25,11 @@ section RoutedLiftWrap6
 
 variable {R MB : Usize}
 
-/-- Replay a single IPv6 frame using the provisional cache on `ConfiguredPaths`. -/
+/-- Replay a single IPv6 frame using the provisional cache on `RoutedPaths`. -/
 theorem staticRouteSendReplay_send6_routed {c : Config}
     {cfg : HostConfig} {q : Whole.State}
     {redir : Option (U32 × U32 × U8 × U32)} {now : Nat} {req : Send} {frame : StackBoundary.Frame}
-    (valid : ConfiguredPaths c redir q.paths) (family : req.ipv6 = true)
+    (valid : RoutedPaths c redir q.paths) (family : req.ipv6 = true)
     (sent : Whole.Sends6 cfg req frame)
     (df : Ipv6DontFragmentHonored req [frame] .sent)
     (nd : Ipv6NdNoFragment req [frame])
@@ -40,7 +40,7 @@ theorem staticRouteSendReplay_send6_routed {c : Config}
     (tos : frame.tos = trafficClass6 frame.bytes) :
     let after := { q with sent6 := q.sent6 ++ [(source6 frame.bytes, destination6 frame.bytes)] }
     StaticRouteSendReplay cfg q redir true (.send6 now req [frame] .sent) after ∧
-      ConfiguredPaths c redir after.paths := by
+      RoutedPaths c redir after.paths := by
   let view := staticRoutePathView q.paths redir true
   let key := Whole.key6 frame.bytes
   let transientPaths : HostPaths := { view with routes := ⟨key, frame.nextHop⟩ :: view.routes }

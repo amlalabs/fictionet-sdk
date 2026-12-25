@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredInv
 import IpLayer.Lemmas.V4.Timeout
-import IpLayer.Step.DropTo
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Top.LaterClock
 
@@ -9,7 +8,7 @@ import IpLayer.Top.LaterClock
 (`FirstHop4Static`, `NoHop4Static`, `FirstHop6Static`, `NoHop6Static`,
 `mergeReasmCfg`, `reasmInv_weaken_cfg`, `IpConfiguredInv.reasm_merged`,
 `with_now`, `with_set_now`, `with_limit4`, `with_retry`, `lower_progress`,
-`with_owed_sub`, and `unreachable_configured`). -/
+and `with_owed_sub`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -402,25 +401,6 @@ theorem with_owed_sub (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
     owedOk6 := fun routes f hf hne => hinv.owedOk6 routes f (hsub f hf) hne
     ringFrozen := by show q.ring = icmp'.count.val; rw [hcnt]; exact hinv.ringFrozen }
 
-/-- Native `Ip.unreachable` on `IpConfiguredInv`: drops owed frames to `hop`,
-preserving all other legacy IPv4 and live IPv6 owed frames. -/
-theorem unreachable_configured (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
-    (hop : fictionet_core.addresses.Address) (resolution : U64) :
-    ∃ s', Ip.unreachable (StackEffect.Tx.ipMem R MB) s hop resolution = ok s' ∧
-      s'.host.now = s.host.now ∧
-      IpConfiguredInv c e4 e6 r4 r6 g4 g6 s' { q with owed := q.owed.filter (IpLayerDropTo.Keep hop) } := by
-  obtain ⟨i, hdropPost⟩ :=
-    IpLayerDropTo.drop_to_spec (StackEffect.Tx.ipMem R MB) hinv.memLaws s.host.icmp q.owed hop hinv.owed hinv.icmpCountHalf
-  let failure := match (generalizing := false) hop with | .V4 _ => s.failed_v6 | .V6 _ => resolution
-  let s1 : StackDriven.IpState R MB := { s with host := { s.host with icmp := i }, failed_v6 := failure }
-  have hinv1 := hinv.with_owed_sub hdropPost.owes hdropPost.count_eq hdropPost.size_eq
-    (fun f hf => (List.mem_filter.mp hf).1)
-  refine ⟨s1, ?_, rfl, { hinv1 with
-    pmax := ⟨hinv1.pmax.payload4, hinv1.pmax.payload6, hinv1.pmax.mtu6_eq,
-      hinv1.pmax.mtu6_floor, hinv1.pmax.mtu6_le⟩ }⟩
-  unfold Ip.unreachable; rw [hdropPost.run, bind_ok]
-  cases hop <;> simp [s1, failure, bind_ok]
-
 end IpConfiguredInv
 
 end FrameHelpers
@@ -443,6 +423,5 @@ end FrameHelpers
 #print axioms IpConfiguredInv.with_retry
 #print axioms IpConfiguredInv.lower_progress
 #print axioms IpConfiguredInv.with_owed_sub
-#print axioms IpConfiguredInv.unreachable_configured
 
 end StackGlue.Poll

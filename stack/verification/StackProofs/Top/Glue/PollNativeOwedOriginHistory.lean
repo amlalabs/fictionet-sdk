@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNativeOwedOutputCallbackLedgerStep
+import IpLayer.Top.Runs.Owed
 
 /-! Chronological occurrence indices for the native owed-frame history. -/
 

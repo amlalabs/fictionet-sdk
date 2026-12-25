@@ -2,8 +2,7 @@ import StackProofs.Top.Glue.PollNativeRoute6OperativeWrap
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsV6
 
 /-! Complete operative lift of IPv4 and IPv6 routed headers into
-`IpNativeHeaderClause`, `IpNativeStaticHeaderRouteObligation`, and
-`ipNativeEvolvedRel_admittedClockSpec_full_range`:
+`IpNativeHeaderClause` and `IpNativeStaticHeaderRouteObligation`:
 1. `ipNativeEvolvedAt_header_never_v6`: lifts all 5 IPv6 `.Never f` variants
    directly onto `IpNativeEvolvedAt` (no `Stack` wrapper
    required);
@@ -14,8 +13,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsV6
    `Host.header_for` outcome across `68..65535` and arbitrary `r4`/`r6` under
    `IpNativeStaticRoutes4Clean` alone (eliminating the residual `.TooLarge _`
    premise);
-4. `ipNativeStaticHeaderRouteObligation_of_clean` and
-   `ipNativeHighMtuLiveRouteObligations_of_clean_wraps`: close 100% of
+4. `ipNativeStaticHeaderRouteObligation_of_clean`: all of
    `IpNativeStaticHeaderRouteObligation` from `(IpNativeStaticRoutes4Clean,
    IpNativeStaticRoutes6Clean)` alone. -/
 
@@ -305,35 +303,6 @@ theorem ipNativeStaticHeaderRouteObligation_of_clean
   routedV6 := fun _ hdst _ c e4 e6 r4 r6 st _ atSt _ =>
     ipNativeEvolvedAt_header_v6_of_clean atSt (v6Clean c e4 e6 r4 r6 st atSt) hdst
 
-/-- Direct assembly of `IpNativeHighMtuLiveRouteObligations` (consumed by
-`ipNativeEvolvedRel_admittedClockSpec_full_range`) with 100% of `headerStatic`
-discharged via `.routedWrap4` and `.routedWrap6` from route-cache cleanliness
-alone. -/
-theorem ipNativeHighMtuLiveRouteObligations_of_clean_wraps
-    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (arriveReady : ∀ {c e4 e6 r4 r6 s l h st} (now : U64),
-      IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      s.host.now.val ≤ callTime now →
-      IpEvolvedArriveReady c e4 r4 r6 s st now)
-    (sixFit : ∀ {s l h},
-      IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-      SixFitBounds s)
-    (prepareClean : ∀ {c e4 e6 r4 r6 s l h st},
-      IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
-    (clean6 : ∀ {c e4 e6 r4 r6 s l h st},
-      IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      IpNativeStaticRoutes6Clean r6 st.q.paths) :
-    IpNativeHighMtuLiveRouteObligations R MB c₀ e4₀ g4 g6 six₀ ctor where
-  arriveReady := arriveReady
-  sixFit := sixFit
-  headerStatic := fun _ _ =>
-    ipNativeStaticHeaderRouteObligation_of_clean
-      (fun _ _ _ _ _ _ atSt => prepareClean atSt)
-      (fun _ _ _ _ _ _ atSt => clean6 atSt)
-  prepareClean := prepareClean
-
 end NativeRoute6OperativeHeader
 
 #print axioms ipNativeEvolvedAt_header_never_v6
@@ -341,6 +310,5 @@ end NativeRoute6OperativeHeader
 #print axioms ipNativeEvolvedAt_header_v6_of_clean
 #print axioms ipNativeEvolvedAt_header_v4_of_clean_complete
 #print axioms ipNativeStaticHeaderRouteObligation_of_clean
-#print axioms ipNativeHighMtuLiveRouteObligations_of_clean_wraps
 
 end StackGlue.Poll

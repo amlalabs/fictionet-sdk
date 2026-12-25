@@ -48,7 +48,7 @@ theorem native_datagram_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
   let c1 : Config := { c with mtu := 1280#usize, any_ip := false, loopback := true }
   let host1 : StackDifftest.StackHost R MB :=
     { s.host with v4 := Array.make 4#usize [⟨d, 32#u8⟩, ⟨d, 32#u8⟩, ⟨d, 32#u8⟩, ⟨d, 32#u8⟩], v4_len := 1#usize }
-  have base := inv.cfgOk.asConfigOk
+  have base := inv.cfgOk.at1280 (any := false)
   have valid : ConfigOk c1 one e6 g4 g6 := {
     mtu_ge := base.mtu_ge, mtu_le := base.mtu_le, hop_limit_pos := base.hop_limit_pos
     reassembly_timeout_pos := base.reassembly_timeout_pos

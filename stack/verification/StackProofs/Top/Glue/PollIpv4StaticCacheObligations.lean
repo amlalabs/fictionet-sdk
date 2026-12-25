@@ -23,7 +23,7 @@ def Ipv4CacheEntryAllowed (c : Config) (redir : Option (U32 × U32 × U8 × U32)
 
 private theorem pathsInv_ipv4_cache_entry {c : Config} {st : HostPaths}
     {redir : Option (U32 × U32 × U8 × U32)} {k : PathKey} {hop : List UInt8}
-    (hPaths : ConfiguredPaths c redir st)
+    (hPaths : RoutedPaths c redir st)
     (hIpv4 : k.ipv6 = false)
     (hFound : st.route k = some ⟨k, hop⟩) :
     Ipv4CacheEntryAllowed c redir k hop := by
@@ -42,10 +42,10 @@ off-link send exactly when the new first entry is permitted. -/
 theorem ipv4_cacheAfterSend_preserves_paths_iff
     {c : Config} {cfg : HostConfig} {st : HostPaths} {k : PathKey} {hop : List UInt8}
     {redir : Option (U32 × U32 × U8 × U32)}
-    (hPaths : ConfiguredPaths c redir st)
+    (hPaths : RoutedPaths c redir st)
     (hIpv4 : k.ipv6 = false)
     (hRemote : direct cfg k.ipv6 k.source k.destination = false) :
-    (∃ after, CacheAfterSend cfg st k hop after ∧ ConfiguredPaths c redir after) ↔
+    (∃ after, CacheAfterSend cfg st k hop after ∧ RoutedPaths c redir after) ↔
       Ipv4CacheEntryAllowed c redir k hop := by
   constructor
   · rintro ⟨_, hCache, hAfter⟩
@@ -74,12 +74,12 @@ theorem ipv4_cacheAfterSend_preserves_paths_iff
       · simpa [after, HostPaths.route, same] using hActive
 
 /-- A usable cached IPv4 first hop takes priority over the router list.
-`ConfiguredPaths` excludes failed gateways, so a matching entry is usable even
+`RoutedPaths` excludes failed gateways, so a matching entry is usable even
 when a static-route event overrides that list. -/
 theorem ipv4_firstHop_eq_cached_of_paths
     {c : Config} {cfg : HostConfig} {st : HostPaths} {k : PathKey} {hop : List UInt8}
     {redir : Option (U32 × U32 × U8 × U32)} {entry : RouteEntry}
-    (hPaths : ConfiguredPaths c redir st)
+    (hPaths : RoutedPaths c redir st)
     (hRemote : direct cfg k.ipv6 k.source k.destination = false)
     (hFound : st.route k = some entry)
     (hHop : FirstHop cfg st k hop) :
@@ -124,7 +124,7 @@ theorem routed_send4_paths_require_allowed_cache
       request.ipv6 request.source request.destination = false)
     (hStep : IpEvolvedStep c₀ before
       (.routed (.send4 now clock request (.sent hop wire) frames result) lookupNow sg4 sg6) after)
-    (hPaths : ConfiguredPaths c redir after.q.paths) :
+    (hPaths : RoutedPaths c redir after.q.paths) :
     Ipv4CacheEntryAllowed c redir (sendKey request) hop :=
   pathsInv_ipv4_cache_entry hPaths hIpv4 ((routed_send4_firstHop_and_cache hStep).2.2.2.2.2 hRemote)
 
@@ -137,7 +137,7 @@ theorem routed_send4_cached_requires_cached_gateway
     {frames : List StackBoundary.Frame} {result : StackBoundary.SendResult}
     {sg4 : Option U32} {sg6 : Option U128} {redir : Option (U32 × U32 × U8 × U32)}
     {entry : RouteEntry}
-    (hPaths : ConfiguredPaths c redir before.q.paths)
+    (hPaths : RoutedPaths c redir before.q.paths)
     (hRemote : direct (hostConfigWithStatic (before.hostConfig c₀) sg4 sg6)
       request.ipv6 request.source request.destination = false)
     (hFound : before.q.paths.route (sendKey request) = some entry)

@@ -10,6 +10,7 @@ import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Stack.Sizes
 import StackProofs.Effect.Stack.Sources
+import IpLayer.Effect.Host.CacheHop4
 
 /-! # Bare-IP loopback poll operations: sync, pull, lower drain, and IPv4 wrap
 
@@ -451,31 +452,9 @@ theorem bare_ip_loopback_ip_wrap_tcp
       rw [hLast0]
       simp only [show (0#u32 : U32) ≠ bareIpLoopbackCidr.address by unfold bareIpLoopbackCidr; decide,
         bne_iff_ne, ne_eq, not_false_eq_true, ↓reduceIte]
-      unfold Host.cache_hop4
-      rw [hQuiet.ipRedirect4Set]
-      obtain ⟨s24, hs24, hs24v, _⟩ := Library.ok_of_spec
-        (U32.ShiftRight_IScalar_spec (x := bareIpLoopbackCidr.address) (y := 24#i32) (by decide) (by decide))
-      obtain ⟨s16, hs16, hs16v, _⟩ := Library.ok_of_spec
-        (U32.ShiftRight_IScalar_spec (x := bareIpLoopbackCidr.address) (y := 16#i32) (by decide) (by decide))
-      have hS24 : s24 = 192#u32 := UScalar.eq_of_val_eq (by simpa [bareIpLoopbackCidr] using hs24v)
-      have hS16 : s16 = 49152#u32 := UScalar.eq_of_val_eq (by simpa [bareIpLoopbackCidr] using hs16v)
-      subst hS24; subst hS16
-      simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair, hs24, hs16,
-        hQuiet.ipV4Len, hQuiet.ipRoutes4Len]
-      have hCond :
-          (decide True && decide (¬False) && decide True &&
-            (192#u32 != 0#u32) && (49152#u32 != 43518#u32)) = true := by decide
-      rw [hCond]
-      simp only [↓reduceIte]
-      have hNH : Host.next_hop4_for_at (ipMem R0 MB0) s.ip.host bareIpLoopbackCidr.address
-          bareIpLoopbackCidr.address req.tos s.ip.host.now = ok (some bareIpLoopbackCidr.address) := by
-        unfold Host.next_hop4_for_at; rw [hDirect, Std.bind_ok]; rfl
-      have hEta2 :
-          ({ s.ip.host with v4_len := 1#usize, routes4_len := 0#usize, redirect4_set := false } :
-            StackHost R0 MB0) = s.ip.host := by
-        rw [← hQuiet.ipV4Len, ← hQuiet.ipRoutes4Len, ← hQuiet.ipRedirect4Set]
-      rw [hEta2, hNH, Std.bind_ok]
-      congr 1; simp [host', hQuiet.ipV4Len, hQuiet.ipRoutes4Len, hQuiet.ipRedirect4Set]
+      refine IpEffect.cache_hop4_effect.mpr (.filled
+        ⟨hQuiet.ipV4Len, hQuiet.ipRedirect4Set, hQuiet.ipRoutes4Len, by decide, by decide⟩ ?_)
+      unfold Host.next_hop4_for_at; rw [hDirect, Std.bind_ok]; rfl
     · right
       rw [hLastHit]; simp
   rcases hHostStep with hH | hH

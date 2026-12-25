@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollIpPrepareIdleRing
-import StackProofs.Effect.CutToFit
+import IpLayer.Top.Error4.Cut
 
 /-! Preservation of `IpExpireHostFrame`, `IpIcmpRingWf`, and `IpHeadFitsAt`
 across `v4.send`, `v6.send`, `v4.timed_out`, `v6.report`, and `v6.timed_out`. -/
@@ -279,7 +279,7 @@ private theorem v6_send_keeps_frame_and_head
 
 private theorem cut_length_le {mtu : Usize} {quote cut : Slice U8}
     (ran : v4.cut_to_fit mtu quote = ok cut) : cut.length ≤ quote.length := by
-  obtain ⟨_, ran', value⟩ := StackEffect.cut_to_fit_runs mtu quote
+  obtain ⟨_, ran', value⟩ := IpLayerTop.cut_to_fit_runs mtu quote
   cases Library.ok_inj (ran.symm.trans ran')
   show cut.val.length ≤ quote.val.length
   rw [value]; exact List.length_take_le' _ _

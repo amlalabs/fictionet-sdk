@@ -61,7 +61,7 @@ private theorem end_slot4_native_exec
   let k := keyOf sl.key
   let qr' := q.reasm.filter (fun p => decide (p.1 ≠ k))
   let c576 : Config := { c with mtu := 1280#usize }
-  have hok576 : ConfigOk c576 e4 e6 g4 g6 := hinv.cfgOk.toConfigOkWithMtu1280
+  have hok576 : ConfigOk c576 e4 e6 g4 g6 := hinv.cfgOk.at1280
   have hinv_eff := hinv.with_now heff_ge heff_lt
   obtain ⟨hvl_slot, hslot_ok⟩ := reasm_slot_spec mem s.reasm atIdx hreasm.wf hat ss hss
   have hsl_slot : ss.val[atIdx.val]'hvl_slot = sl := rfl; rw [hsl_slot] at hslot_ok

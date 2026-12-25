@@ -53,7 +53,7 @@ theorem IpNativeEvolvedInv.sender_firstHop4
     | some gateway => obtain ⟨_, member, _⟩ := longest; cases member
   rw [senderOf_v4 source destination]
   exact firstHop4_sender (firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
-    (staticRoutePathView_pathsInv false inv.paths) (IpNativeEvolvedInv.redirUsable inv)
+    (staticRoutePathView_pathsInv false inv.paths) (redirUnicast_of_host inv.redirGateway)
     (Or.inr (noStaleRoute4_staticRoutePathView _ _)) selected noRow _ _ _ hop)
 
 #print axioms noStaleRoute4_staticRoutePathView

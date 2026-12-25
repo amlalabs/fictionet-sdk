@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
+import IpLayer.Top.Join.RoomMade
 
 /-! Unaged native owed-queue settling (`settle_owed_native_unaged`) across all
 native MTU values (`68..65535`) on `IpNativeEvolvedInv`. -/
@@ -246,6 +247,36 @@ theorem settle_owed_native_unaged
       howed, hst, hruns, hring, fun h => absurd h hd, fun _ => heff',
       hinv'.with_now hge (by have := hinv.nowBelowMax; omega)⟩⟩
 
+
+/-- On a link of fewer than 1280 octets no message owed is longer than its path allows: a path estimate
+is never below the link's size there (RFC 8201 4), and nothing owed is longer than the link. -/
+theorem owed_fits_of_lt_1280
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (small : c.mtu.val < 1280) :
+    ∀ f ∈ q.owed, outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths f = false := by
+  intro f owed
+  have long := (inv.owedWire f owed).1
+  have fits := inv.paths.fitsCurrentLink6 (q := q) (k := Whole.key6 f.bytes) rfl (n := c.mtu.val) (by omega)
+    inv.pmax.mtu6_floor inv.pmax.mtu6_le
+  unfold outgrown
+  rw [Bool.and_eq_false_iff, decide_eq_false_iff_not (p := _ < _)]
+  exact Or.inr (by omega)
+
+/-- So settling the messages owed changes nothing in the host there, at any time. -/
+theorem settle_owed_of_lt_1280
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (small : c.mtu.val < 1280) (now : U64) :
+    Host.settle_owed (ipMem R MB) s.host now = ok s.host := by
+  obtain ⟨post⟩ := settle_owed_native_unaged inv now now.val
+  have none_ : post.drops = [] := List.eq_nil_iff_forall_not_mem.mpr fun f gone => by
+    have fits := owed_fits_of_lt_1280 inv small f (post.owedEq ▸ List.mem_append_left _ gone)
+    exact absurd ((outTooBig_runs post.runs post.drops rfl).2.1 f gone) (by rw [fits]; decide)
+  obtain ⟨clock, ring⟩ := post.none_dropped none_
+  rw [post.run, clock, ring]
 
 end NativeArrivalLowMtuV6Owes
 

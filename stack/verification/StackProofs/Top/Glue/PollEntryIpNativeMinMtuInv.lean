@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredMtu
 Separates the IPv4 link MTU floor (`68` without IPv6 addresses, RFC 791 section
 3.2; `1280` with configured IPv6 addresses, RFC 8200 section 5) from IPv4
 reassembly capacity (`EMTU_R = max 576 mtu ≤ data_max + 20`, RFC 1122 section
-3.3.2) inside `NativeConfigOk` and `IpNativeEvolvedInv`, and proves the
+3.3.2) inside `RoutedConfigOk` and `IpNativeEvolvedInv`, and proves the
 `68..65535` native `payload_limits`, `Host.link_parameters`, `IpPayloadFitsMtu`,
 and `IpEgressMtu` bounds with no `576` premise. -/
 
@@ -19,45 +19,12 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-! ## Section 1: `NativeConfigOk`, `IpNativeLiveBounds`, and `68..65535` native specs -/
+/-! ## Section 1: `RoutedConfigOk`, `IpNativeLiveBounds`, and `68..65535` native specs -/
 
 section NativeConfig
 
-/-- Configuration facts established by native `Stack::new` / `Ip::new` and
-preserved across `Stack::configure`:
-* IPv4 link MTU `68 ≤ c.mtu.val ≤ 65535` (RFC 791 section 3.2) when `e6 = []`,
-  and `1280 ≤ c.mtu.val ≤ 65535` (RFC 8200 section 5) whenever IPv6 addresses
-  are configured (`e6 ≠ []`);
-* all other `ConfigOk` address, group, hop-limit, timeout, and `any_ip` laws
-  unchanged. -/
-structure NativeConfigOk
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (g4 : List U32) (g6 : List U128) : Prop where
-  mtu_ge : (if e6 = [] then 68 else 1280) ≤ c.mtu.val
-  mtu_le : c.mtu.val ≤ 65535
-  hop_limit_pos : 0 < c.hop_limit.val
-  reassembly_timeout_pos : 0 < c.reassembly_timeout_ms.val
-  addrs4_ok : ∀ e ∈ e4, Addr4Ok e4 e
-  addrs6_ok : ∀ e ∈ e6, e.«prefix».val ≤ 128 ∧
-    e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
-  groups4_ok : ∀ g ∈ g4, g.val / 2 ^ 28 = 14 ∧ g ≠ 0xe0000001#u32
-  groups6_ok : ∀ g ∈ g6, g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧
-    g ≠ mld.ALL_NODES ∧ 1280 ≤ c.mtu.val
-
-theorem configOk_toNative {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {g4 : List U32} {g6 : List U128} (h : ConfigOk c e4 e6 g4 g6) :
-    NativeConfigOk c e4 e6 g4 g6 where
-  mtu_ge := by have h1 := h.mtu_ge; split at h1 <;> split <;> omega
-  mtu_le := h.mtu_le
-  hop_limit_pos := h.hop_limit_pos
-  reassembly_timeout_pos := h.reassembly_timeout_pos
-  addrs4_ok := h.addrs4_ok
-  addrs6_ok := h.addrs6_ok
-  groups4_ok := h.groups4_ok
-  groups6_ok := h.groups6_ok
-
-theorem NativeConfigOk.toConfigOk {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {g4 : List U32} {g6 : List U128} (h : NativeConfigOk c e4 e6 g4 g6)
+theorem _root_.IpLayerTop.RoutedConfigOk.toConfigOk {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {g4 : List U32} {g6 : List U128} (h : RoutedConfigOk c e4 e6 g4 g6)
     (h576 : 576 ≤ c.mtu.val ∨ e6 ≠ []) :
     ConfigOk c e4 e6 g4 g6 where
   mtu_ge := by
@@ -77,22 +44,14 @@ theorem NativeConfigOk.toConfigOk {c : Config} {e4 : List Cidr4} {e6 : List Cidr
   groups4_ok := h.groups4_ok
   groups6_ok := h.groups6_ok
 
-/-- The groups are as good on a link of 1280 octets. -/
-theorem NativeConfigOk.groups6_1280 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {g4 : List U32} {g6 : List U128} (h : NativeConfigOk c e4 e6 g4 g6) :
-    ∀ g ∈ g6, g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧
-      g ≠ mld.ALL_NODES ∧ 1280 ≤ (1280#usize : Usize).val := fun g inside =>
-  have ok := h.groups6_ok g inside
-  ⟨ok.1, ok.2.1, ok.2.2.1, by decide⟩
-
 theorem nativeConfigOk_mtu4_ge_68 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {g4 : List U32} {g6 : List U128} (h : NativeConfigOk c e4 e6 g4 g6) :
+    {g4 : List U32} {g6 : List U128} (h : RoutedConfigOk c e4 e6 g4 g6) :
     68 ≤ c.mtu.val ∧ c.mtu.val ≤ 65535 := by
   have h1 := h.mtu_ge; have h2 := h.mtu_le
   split at h1 <;> omega
 
 theorem nativeConfigOk_mtu6_ge_1280 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {g4 : List U32} {g6 : List U128} (h : NativeConfigOk c e4 e6 g4 g6) (hne : e6 ≠ []) :
+    {g4 : List U32} {g6 : List U128} (h : RoutedConfigOk c e4 e6 g4 g6) (hne : e6 ≠ []) :
     1280 ≤ c.mtu.val ∧ (hostOf c e4 e6 g4 g6).mtu6 = c.mtu.val := by
   have h1 := h.mtu_ge
   simp only [hne, ↓reduceIte] at h1
@@ -219,7 +178,7 @@ section NativeEvolvedInv
 variable {R MB : Usize}
 
 /-- Revised evolved IP state invariant matching `IpEvolvedInv` field-for-field
-while replacing `ConfigOk` with `NativeConfigOk` (`68 ≤ c.mtu.val ≤ 65535`
+while replacing `ConfigOk` with `RoutedConfigOk` (`68 ≤ c.mtu.val ≤ 65535`
 without IPv6 addresses, `1280 ≤ c.mtu.val ≤ 65535` with IPv6 addresses) and
 retaining RFC 1122 section 3.3.2 reassembly capacity (`dataRoom : max 576 c.mtu.val
 ≤ s.reasm.data_max.val + 20`) verbatim. -/
@@ -240,7 +199,7 @@ structure IpNativeEvolvedInv
   /-- The IPv4 reassembly timeout is at most half the clock range (`Ip::build` and
   `Ip::set_reassembly_timeout_ms` refuse more). -/
   timeoutHalf : c.reassembly_timeout_ms.val ≤ U64.max / 2
-  cfgOk : NativeConfigOk c e4 e6 g4 g6
+  cfgOk : RoutedConfigOk c e4 e6 g4 g6
   pmax : PayloadMax c e4 e6 g4 g6 s q
   addr4 : ∃ s4, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
     s.host.v4_len.val ≤ s4.length ∧ s4.val.take s.host.v4_len.val = e4
@@ -268,7 +227,7 @@ structure IpNativeEvolvedInv
   limit4 : s.host.limit4.tokens.val ≤ 10
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
   nowBelowMax : s.host.now.val < U64.max
-  paths : ConfiguredPaths c (redirOf s.host) q.paths
+  paths : RoutedPaths c (redirOf s.host) q.paths
   ident4Valid : IpLayerId4.Valid s.host.ident4
   ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val
   ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + U64.max / 2
@@ -283,7 +242,8 @@ structure IpNativeEvolvedInv
   agedLe : q.aged ≤ s.host.now.val
   slotsFrozen : q.slots = s.reasm.count.val
   ringFrozen : q.ring = s.host.icmp.count.val
-  dataRoom : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20
+  dataRoom : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20 ∧
+    (1280 ≤ c.mtu.val → 1460 ≤ s.reasm.data_max.val)
   reassemblyData4 : q.reassembly_data4 = some s.reasm.data_max.val
   sound : ∀ k r, (k, r) ∈ q.reasm → IpLayerRuns.Sound r
   v4Live : ∀ src dst proto id r, (Key.v4 src dst proto id, r) ∈ q.reasm → r.abandoned = false
@@ -307,7 +267,7 @@ theorem IpNativeEvolvedInv.expiryEq {c e4 e6 r4 r6 g4 g6 s q}
 theorem IpEvolvedInv.toNative {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q :=
-  { h with cfgOk := configOk_toNative h.cfgOk }
+  { h with cfgOk := h.cfgOk.routed }
 
 theorem IpNativeEvolvedInv.toEvolved {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
@@ -340,7 +300,7 @@ theorem IpNativeEvolvedInv.nativeBounds {c e4 e6 r4 r6 g4 g6 s q}
 theorem IpNativeEvolvedInv.data_room_576 {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
     max 576 c.mtu.val ≤ s.reasm.data_max.val + 20 := by
-  have hr := h.dataRoom
+  have hr := h.dataRoom.1
   have hle := h.cfgOk.mtu_le
   unfold FictionetSpec.Ip.Host.limit4 hostOf RfcFormIpReading.ipHostOf ipv4MinReassembly at hr
   dsimp only at hr
@@ -360,8 +320,6 @@ theorem IpEgressMtu.of_nativeInv {mtu : Usize} {ip : StackDriven.IpState R MB}
 
 end NativeEvolvedInv
 
-#print axioms configOk_toNative
-#print axioms NativeConfigOk.toConfigOk
 #print axioms nativeConfigOk_mtu4_ge_68
 #print axioms nativeConfigOk_mtu6_ge_1280
 #print axioms IpLiveBounds.toNative

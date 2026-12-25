@@ -28,27 +28,28 @@ namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::ah]:
     Source: 'protocols/ip/src/ipv6.rs' -/
 def ipv6.ah
-  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize) :
+  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)
+  (field : Std.Usize) :
   Result ipv6.Step
   := do
   let i ← «end» - «at»
   if i < 12#usize
-  then ok (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+  then ok (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at» field))
   else
     let i1 ← «at» + 1#usize
     let i2 ← Slice.index_usize p i1
     let size ← ipv6.extension_size ipv6.AH i2
     let b ← ipv6.ah_misaligned ipv6.AH size
     if b
-    then ok (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+    then ok (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at» field))
     else
       if size > i
-      then ok (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+      then ok (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at» field))
       else
         let i3 ← «at» + 4#usize
         let i4 ← ipv6.be32 p i3
         if i4 = 0#u32
-        then ok (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+        then ok (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at» field))
         else ok (ipv6.Step.End (ipv6.Tail.Ipsec ipv6.AH «at»))
 
 end fictionet_proto_ip

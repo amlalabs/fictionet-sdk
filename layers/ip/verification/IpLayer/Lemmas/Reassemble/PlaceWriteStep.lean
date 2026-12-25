@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Reassemble.AllMarkedLoop
 import IpLayer.Inv.Reasm.Builders
+import IpLayer.Lemmas.Arrive.SlotsMove
 
 /-! # Reassembly against RFC 3168 section 5.3 and `RfcFormIpHost.Whole`
 
@@ -286,19 +287,8 @@ structure PlaceWritePost
       let s4 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 data
       let s5 := index_mut_back s4
       let t := as_mut_back s5
-      let (s6, as_mut_back1) ← mem.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut t
-      let i3 ← blocks + first
-      let i4 ← blocks + last
-      let (s7, index_mut_back1) ←
-        core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) s6
-          { start := i3, «end» := i4 }
-      let s8 ← core.slice.Slice.fill core.clone.CloneU8 s7 1#u8
-      let (s9, as_mut_back2) ← mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut r.slots
-      let (slot, index_mut_back2) ← Slice.index_mut_usize s9 idx
-      if en > slot.reach then
-        ok (reasm.Placed.In, { r with memory := as_mut_back1 (index_mut_back1 s8), slots := as_mut_back2 (index_mut_back2 { slot with reach := en }) })
-      else
-        ok (reasm.Placed.In, { r with memory := as_mut_back1 (index_mut_back1 s8), slots := as_mut_back2 (index_mut_back2 slot) })) = ok (reasm.Placed.In, r')
+      let marked ← reasm.Reassembly.mark mem { r with memory := t } idx start en
+      ok (reasm.Placed.In, marked)) = ok (reasm.Placed.In, r')
   wf : ReasmWfExc mem r' idx.val
   count_eq : r'.count = r.count
   data_max_eq : r'.data_max = r.data_max
@@ -510,19 +500,40 @@ theorem place_write_step
       let s4 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 data
       let s5 := index_mut_back s4
       let t := as_mut_back s5
-      let (s6, as_mut_back1) ← mem.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut t
-      let i3 ← blocks + first
-      let i4 ← blocks + last
-      let (s7, index_mut_back1) ←
-        core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) s6
-          { start := i3, «end» := i4 }
-      let s8 ← core.slice.Slice.fill core.clone.CloneU8 s7 1#u8
-      let (s9, as_mut_back2) ← mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut r.slots
-      let (slot, index_mut_back2) ← Slice.index_mut_usize s9 idx
-      if en > slot.reach then
-        ok (reasm.Placed.In, { r with memory := as_mut_back1 (index_mut_back1 s8), slots := as_mut_back2 (index_mut_back2 { slot with reach := en }) })
+      let marked ← reasm.Reassembly.mark mem { r with memory := t } idx start en
+      ok (reasm.Placed.In, marked)) = ok (reasm.Placed.In, r') := by
+    have hbase : ∀ t, reasm.Reassembly.base mem { r with memory := t } idx = ok i5 := fun _ => hi5
+    obtain ⟨blocks0, hblocks0, hblocks0v⟩ := usize_add_ok i6 r.data_max (by rw [hi6v, hi5v, head_val]; omega)
+    obtain rfl : blocks0 = blocks := UScalar.eq_of_val_eq (by
+      rw [hblocks0v, hi6v, hi5v, head_val, hblocksv]; rfl)
+    obtain ⟨first0, hfirst0, hfirst0v⟩ := usize_div8_ok start
+    obtain rfl : first0 = first := UScalar.eq_of_val_eq (hfirst0v.trans hfirstv.symm)
+    obtain ⟨last0, hlast0, hlast0v⟩ := ceilDiv8_spec en
+    obtain rfl : last0 = last := UScalar.eq_of_val_eq (by rw [hlast0v, hlastv, hend_val])
+    have hmark : reasm.Reassembly.mark mem { r with memory := backB1 bs1 } idx start en = ok r' := by
+      unfold reasm.Reassembly.mark
+      rw [hbase, bind_ok, hi6, bind_ok]
+      show (Std.bind (i6 + r.data_max) _) = _
+      rw [hblocks0, bind_ok]
+      show (Std.bind (mem.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut (backB1 bs1)) _) = _
+      rw [hmutB2, bind_ok]
+      show (Std.bind (start / 8#usize) _) = _
+      rw [hfirst0, bind_ok, hbStart, bind_ok, hlast0, bind_ok, hbEnd, bind_ok]
+      show (Std.bind (core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) bs1 { start := bStart, «end» := bEnd }) _) = _
+      rw [hidx2, bind_ok]
+      show (Std.bind (core.slice.Slice.fill core.clone.CloneU8 s7 1#u8) _) = _
+      rw [hfill, bind_ok]
+      show (Std.bind (mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut r.slots) _) = _
+      rw [hmutS, bind_ok]
+      show (Std.bind (Slice.index_mut_usize ss idx) _) = _
+      rw [hidxMutS, bind_ok]
+      show (if en > sl.reach then
+        ok { r with memory := backB2 (idxBack2 s8), slots := backS (idxBackS { sl with reach := en }) }
       else
-        ok (reasm.Placed.In, { r with memory := as_mut_back1 (index_mut_back1 s8), slots := as_mut_back2 (index_mut_back2 slot) })) = ok (reasm.Placed.In, r') := by
+        ok { r with memory := backB2 (idxBack2 s8), slots := backS (idxBackS sl) }) = ok r'
+      rw [hidxBackS]
+      dsimp only [bs', ss', r', newSl, newReach]
+      split_ifs <;> rfl
     rw [hi5, bind_ok, hi6, bind_ok, hda, bind_ok, hmutB1, bind_ok]
     show (Std.bind (data_at + Slice.len data) _) = _
     rw [hi8, bind_ok]
@@ -530,23 +541,8 @@ theorem place_write_step
     rw [hidx1, bind_ok]
     show (Std.bind (core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 data) _) = _
     rw [hcopy, bind_ok]
-    show (Std.bind (mem.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut (backB1 bs1)) _) = _
-    rw [hmutB2, bind_ok]
-    show (Std.bind (blocks + first) _) = _
-    rw [hbStart, bind_ok, hbEnd, bind_ok]
-    show (Std.bind (core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) bs1 { start := bStart, «end» := bEnd }) _) = _
-    rw [hidx2, bind_ok]
-    show (Std.bind (core.slice.Slice.fill core.clone.CloneU8 s7 1#u8) _) = _
-    rw [hfill, bind_ok, hmutS, bind_ok]
-    show (Std.bind (Slice.index_mut_usize ss idx) _) = _
-    rw [hidxMutS, bind_ok]
-    show (if en > sl.reach then
-      ok (reasm.Placed.In, { r with memory := backB2 (idxBack2 s8), slots := backS (idxBackS { sl with reach := en }) })
-    else
-      ok (reasm.Placed.In, { r with memory := backB2 (idxBack2 s8), slots := backS (idxBackS sl) })) = ok (reasm.Placed.In, r')
-    rw [hidxBackS]
-    dsimp only [bs', ss', r', newSl, newReach]
-    split_ifs <;> rfl
+    show (Std.bind (reasm.Reassembly.mark mem { r with memory := backB1 bs1 } idx start en) _) = _
+    rw [hmark, bind_ok]
   have hwf' : ReasmWfExc mem r' idx.val := by
     refine (hwf.toExc idx.val).with_memory_slots (hsl0.toExc idx.val) ss' bs'
         ?slotsRef ?memoryRef ?countLe ?memoryFit ?slotWf ?heldIff ?keysDistinct
@@ -833,3 +829,23 @@ theorem slotTotalOk_reach {dm : Nat} {sl : reasm.Slot} {nr : Usize} {e : Nat}
 end Engine
 
 end IpLayerReassemble
+
+/-! ### What these calls may do to the reassembly slots -/
+
+namespace IpLayerMoves
+
+open IpLayerWire
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+
+theorem reasm_mark_ecn_slots (laws : MemLaws mem) {i : Usize} {code : U8} {b : Bool}
+    (ran : reasm.Reassembly.mark_ecn mem r i code = ok (b, r')) : SlotsEdited mem r.slots r'.slots := by
+  suffices all : ∀ out, reasm.Reassembly.mark_ecn mem r i code = ok out → SlotsEdited mem r.slots out.2.slots from
+    all _ ran
+  unfold reasm.Reassembly.mark_ecn
+  answer_steps
+  (refine slot_edited laws (by assumption) (by assumption) ?_ ?_ <;> [exact ⟨rfl, rfl, rfl, rfl⟩; rfl])
+
+end IpLayerMoves

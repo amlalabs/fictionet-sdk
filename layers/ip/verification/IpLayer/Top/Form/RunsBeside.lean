@@ -18,6 +18,15 @@ theorem runs_step_imp (weaker : ∀ {a e b}, strong a e b → step a e b) {log :
   | nil start => exact .nil start
   | snoc _ one ih => exact ih.snoc (weaker one)
 
+/-- A run each of whose events keeps the stronger relation is a run of it. -/
+theorem runs_step_mem {log : List E} {q : Q} (run : Rfc.Runs init step log q)
+    (stronger : ∀ e ∈ log, ∀ {a b}, step a e b → strong a e b) : Rfc.Runs init strong log q := by
+  induction run with
+  | nil start => exact .nil start
+  | snoc _ one ih =>
+    exact (ih fun e inside => stronger e (List.mem_append_left _ inside)).snoc
+      (stronger _ (List.mem_append_right _ List.mem_cons_self) one)
+
 theorem runs_prefix {log more : List E} {q : Q} (run : Rfc.Runs init step (log ++ more) q) :
     ∃ q', Rfc.Runs init step log q' := by
   generalize whole : log ++ more = all at run

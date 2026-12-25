@@ -1,9 +1,9 @@
-import StackProofs.Top.Glue.PollNativeIpAdmissionTaken4
 import StackProofs.Top.Glue.PollNativeIpAdmissionTaken6
 import IpLayer.Lemmas.Queue.SlotPush
 import IpLayer.Lemmas.V4.Base.V4IcmpWriteOk
 import IpLayer.Top.Multicast.IgmpPacketRead
 import IpLayer.Top.Multicast.MldPacketRead
+import IpLayer.Top.Admission.ErrorSource4
 
 /-! The group reports: an IGMPv2 Report and Leave from the host's first address or the
 unspecified one, an MLDv2 Report from a link-local address or the unspecified one. Each

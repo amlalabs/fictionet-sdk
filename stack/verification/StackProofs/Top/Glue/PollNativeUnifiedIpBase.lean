@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredV6Origin
 /-! # Unified native IP invariant and relation over arbitrary static routes and IPv6 capacities
 
 Combines the routed IPv4 Redirect invariant (`IpNativeRoutedInv` over
-`ConfiguredPaths` and `RedirUnicast`) with the capacity-aware IPv6 address
+`RoutedPaths` and `RedirUnicast`) with the capacity-aware IPv6 address
 relation (`SixCapRel` via `withShadowSix` and `withShadowQSix`), while carrying
 IPv4 Redirect cache cleanliness (`noStale4`), IPv6 route-cache cleanliness
 (`clean6`), and the `< 1280` no-IPv6 invariant (`lt1280NoV6`) over the operative

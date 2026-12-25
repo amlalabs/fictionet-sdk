@@ -7,7 +7,9 @@ public import FictionetProtoIp.Groups.ipv6_Packet
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_payload_max6
+public import FictionetLayerIp.Groups.Host_source_for6_loop
 public import FictionetLayerIp.Groups.v6_send
+public import FictionetLayerIp.Groups.v6_multicast
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,17 +53,39 @@ def v6.echo
   if (h.source = 0#u128) || (h.source = 1#u128)
   then ok host
   else
-    let i ← «at» + 8#usize
-    let data ←
-      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-        Std.U8) p { start := i, «end» := h.end }
-    let i1 ← Host.payload_max6 memoryMemoryInst host h.source
-    let i2 ← lift (UScalar.cast .Usize i1)
-    let room ← lift (core.num.Usize.saturating_sub i2 8#usize)
-    let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-    let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-    v6.send memoryMemoryInst host (h.source, h.destination)
-      (fictionet_proto_ip.icmp.Message.V6EchoReply request)
-      (Array.make 3#usize [ data, s, s1 ]) room
+    let b ← v6.multicast h.destination
+    if b
+    then
+      let o ← Host.source_for6 memoryMemoryInst host h.source
+      match o with
+      | none => ok host
+      | some own =>
+        let i ← «at» + 8#usize
+        let data ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
+            { start := i, «end» := h.end }
+        let i1 ← Host.payload_max6 memoryMemoryInst host h.source
+        let i2 ← lift (UScalar.cast .Usize i1)
+        let room ← lift (core.num.Usize.saturating_sub i2 8#usize)
+        let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+        let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+        v6.send memoryMemoryInst host (h.source, own)
+          (fictionet_proto_ip.icmp.Message.V6EchoReply request)
+          (Array.make 3#usize [ data, s, s1 ]) room
+    else
+      let i ← «at» + 8#usize
+      let data ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
+          { start := i, «end» := h.end }
+      let i1 ← Host.payload_max6 memoryMemoryInst host h.source
+      let i2 ← lift (UScalar.cast .Usize i1)
+      let room ← lift (core.num.Usize.saturating_sub i2 8#usize)
+      let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+      let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+      v6.send memoryMemoryInst host (h.source, h.destination)
+        (fictionet_proto_ip.icmp.Message.V6EchoReply request)
+        (Array.make 3#usize [ data, s, s1 ]) room
 
 end fictionet_layer_ip

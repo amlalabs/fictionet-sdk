@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
 /-! Standalone native component witnesses of `Ip.apply6`: five configured IPv6 addresses
 that fit, five that do not (the four places take the preferred before the deprecated, which
 refutes `SixRel.held_assigned`), and one at a low MTU under a synthetic `Assigned` notice
-(which refutes `NativeConfigOk.mtu_ge` without its guard). -/
+(which refutes `RoutedConfigOk.mtu_ge` without its guard). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -102,7 +102,7 @@ theorem standalone_apply6_five_assigned_truncates_and_refutes_sixRel
 if a low-MTU IP state (`mtu < 1280`) holds a configured IPv6 address and is fed
 a synthetic (link-unreachable) `Assigned` notice so that `assignedFrom six1 0`
 becomes nonempty, native `Ip.apply6` installs at least one address into `v6`,
-refuting the unguarded `NativeConfigOk.mtu_ge` condition. -/
+refuting the unguarded `RoutedConfigOk.mtu_ge` condition. -/
 theorem standalone_apply6_low_mtu_synthetic_assigned_refutes_nativeConfigOk
     (s : StackDriven.IpState R MB) (now : U64) (r6 : List routes.Route6)
     (hlaws : MemLaws (ipMem R MB))
@@ -117,7 +117,7 @@ theorem standalone_apply6_low_mtu_synthetic_assigned_refutes_nativeConfigOk
     (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
     ∃ s', Apply6StaticTruncPost s now r6 fs s' ∧
       1 ≤ s'.host.v6_len.val ∧
-      ∀ e4 g4 g6, ¬ NativeConfigOk s'.host.config e4 (installedAssigned6 s s.host.six) g4 g6 := by
+      ∀ e4 g4 g6, ¬ RoutedConfigOk s'.host.config e4 (installedAssigned6 s s.host.six) g4 g6 := by
   obtain ⟨s', post⟩ := apply6_static_trunc_spec s now r6 hlaws hsmall hvalid hr6 fs howed hcnt
   obtain ⟨_, _, _, hLenEq, _⟩ := post.addresses
   have hCapPos : 1 ≤ stackV6Cap s := by unfold stackV6Cap; omega

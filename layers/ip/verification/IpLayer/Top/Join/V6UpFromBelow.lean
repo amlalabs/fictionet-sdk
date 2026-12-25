@@ -7,7 +7,7 @@ import LayerRfc
 IP hands a transport an IPv6 datagram only for an event of `rfc/ip` that
 makes one (`Kept.up`): `recv6` and `icmp6` take the IPv6 packet themselves;
 `completeReasm6` and `completeReasmIcmp6` finish a reassembly whose key is
-IPv6, which a `frag6` or `evictReasm6` of the run opened by taking an IPv6
+IPv6, which a `frag6` of the run opened by taking an IPv6
 packet (`runs_v6_key_took`). The IPv4 events cannot make one: the source the
 record carries is four octets for them (`received4`), sixteen for a datagram
 with IPv6 endpoints (`ipDatagramWire`), and `RecvIcmp4` hands no datagram.
@@ -198,6 +198,33 @@ theorem hostStep_v6_transport_origin {H : Whole.Hosts} {ch : Whole.Choices}
   | _ =>
     simp [Whole.whole, Machines.Rfc.ofSteps] at oe
 
+/-- The event is about an IPv6 packet that came from below, or takes an IPv6 reassembly away. -/
+def aboutSix : Whole.Ev → Bool
+  | .recv6 .. | .reject6 .. | .icmp6 .. | .frag6 .. | .dropFull6 .. | .completeReasm6 .. | .completeReasmIcmp6 ..
+  | .completeReasmFrag6 .. | .completeReasmReject6 .. | .dropReasm6 .. | .expireReasm6 ..
+  | .releaseHeld _ (.v6 ..) _ => true
+  | _ => false
+
+/-- A step with such an event takes a packet from below or finds an IPv6 reassembly open. -/
+theorem hostStep_six_origin {H : Whole.Hosts} {ch : Whole.Choices} {q0 q1 : Whole.State} {e : Whole.Ev}
+    (st : Whole.HostStep H ch q0 e q1) (six : aboutSix e = true) :
+    TakesV6 H ch e ∨ ∃ kr ∈ q0.reasm, ∃ s d i, kr.1 = .v6 s d i := by
+  cases e with
+  | recv6 | reject6 | icmp6 | frag6 | dropFull6 => exact .inl ⟨_, _, rfl⟩
+  | completeReasm6 | completeReasmIcmp6 | completeReasmFrag6 | completeReasmReject6 =>
+    obtain ⟨r, -, -, -, -, mem, key, -⟩ := (Whole.hostStep_iff id).1 st
+    exact .inr ⟨(_, r), mem, key⟩
+  | dropReasm6 | expireReasm6 =>
+    obtain ⟨r, mem, key, -⟩ := (Whole.hostStep_iff id).1 st
+    exact .inr ⟨(_, r), mem, key⟩
+  | releaseHeld now k =>
+    cases k with
+    | v4 => cases six
+    | v6 =>
+      obtain ⟨-, r, -, -, -, -, mem, -⟩ := (Whole.hostStep_iff id).1 st
+      exact .inr ⟨(_, r), mem, _, _, _, rfl⟩
+  | _ => cases six
+
 /-- **Every IPv6 datagram IP hands up came from an IPv6 packet from below.**
 In every history IP's RFC log keeps (`Kept`, which every state IP's relation
 relates has: `MeetsRfc.kept`), a datagram with IPv6 endpoints IP handed a
@@ -241,6 +268,7 @@ theorem ip_v6_transport_from_below {S : Type} {H : Whole.Hosts} {ch : Whole.Choi
 
 #print axioms read_v6_transport
 #print axioms hostStep_v6_transport_origin
+#print axioms hostStep_six_origin
 #print axioms kept_v6_transport_from_below
 #print axioms ip_v6_transport_from_below
 

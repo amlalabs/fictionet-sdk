@@ -78,7 +78,7 @@ variable {R MB : Usize}
 theorem native_v6_report_time_exceeded_3_within {stored : U64}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     (host : StackHost R MB) (q : Whole.State) (now : U64) (cast : fictionet_interface_packets.LinkCast)
-    (hml : MemLaws (ipMem R MB)) (hcfg : host.config = { c with reassembly_timeout_ms := stored }) (hok : NativeConfigOk c e4 e6 g4 g6)
+    (hml : MemLaws (ipMem R MB)) (hcfg : host.config = { c with reassembly_timeout_ms := stored }) (hok : RoutedConfigOk c e4 e6 g4 g6)
     (haddr6 : ∃ s6, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
       host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6)
     (howes : Owes (ipMem R MB) host.icmp q.owed)

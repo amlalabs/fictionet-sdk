@@ -4,6 +4,7 @@ import UdpLayer.Effect.MetaOptions
 import UdpLayer.Lemmas.Sim.Ready
 import Ipv4Write
 import CallTime
+import IpLayer.Effect.Host.CacheHop4
 
 /-! # Routed bare-IP loopback: UDP emit and IPv4 wrap
 
@@ -152,20 +153,14 @@ section Ip
 
 open fictionet_layer_ip
 
-private theorem source_top16 : addr >>> 16#i32 = ok 49152#u32 := by
-  obtain ⟨v, run, value, _⟩ := Library.ok_of_spec
-    (U32.ShiftRight_IScalar_spec addr 16#i32 (by decide) (by decide))
-  have eq : v = 49152#u32 := UScalar.eq_of_val_eq (value.trans (by decide))
-  rwa [eq] at run
-
 /-- With routes installed, the wrap's route cache step keeps no cached route. -/
-private theorem cache_routed_hop (h : StackHost R0 MB0) (noRedirect : h.redirect4_set = false)
-    (routesOn : h.routes4_len = 2#usize) :
+private theorem cache_routed_hop (h : StackHost R0 MB0) (routesOn : h.routes4_len = 2#usize) :
     Host.cache_hop4 ipm h addr routedPeer4 0#u8 =
       ok { h with last4 := (0#u32, none), last4_until := core.num.U64.MAX } := by
-  have notSimple : (h.routes4_len = 0#usize) = False := by rw [routesOn]; simp
-  unfold Host.cache_hop4
-  simp [noRedirect, bare_ip_loopback_addr4_first_byte, source_top16, notSimple]
+  refine IpEffect.cache_hop4_effect.mpr (.emptied fun one => ?_)
+  have none := one.noRoute
+  rw [routesOn] at none
+  cases none
 
 /-- The native IPv4 wrap writes the atomic IPv4 packet to the peer over the
 already serialized UDP payload, preserving every UDP byte, and keeps no cached
@@ -190,7 +185,7 @@ theorem routed_loopback_ipv4_wrap (ip : StackEffect.StackIp R0 MB0) (hop : U32)
   let base : StackHost R0 MB0 := { ip.host with now := eff }
   let h : StackHost R0 MB0 := { base with last4 := (0#u32, none), last4_until := core.num.U64.MAX }
   have cache : Host.cache_hop4 ipm base addr routedPeer4 0#u8 = ok h :=
-    cache_routed_hop base ready.noRedirect ready.routesOn
+    cache_routed_hop base ready.routesOn
   have df : Host.send_df4 ipm h .Want routedPeer4 = ok .Set := by
     rw [IpEffect.send_df4_eq]
     change (if ip.host.has_pmtu4 then _ else _) = _

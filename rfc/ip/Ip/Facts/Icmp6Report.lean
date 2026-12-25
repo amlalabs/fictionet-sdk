@@ -84,7 +84,7 @@ theorem timeExceeded6_meaning (cfg : Ipv6Config) :
 
 theorem timeExceeded6_encodes (cfg : Ipv6Config) :
     Ipv6Encodes cfg timeExceeded6Packet timeExceeded6 := by
-  refine ⟨timeExceeded6_valid cfg, by decide +kernel, timeExceeded6_meaning cfg, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨timeExceeded6_valid cfg.withIpsec, by decide +kernel, timeExceeded6_meaning cfg.withIpsec, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro h; exact absurd (by decide +kernel : v6JumboField timeExceeded6 = none) h
   · intro off h; cases h
   · intro e he; cases he

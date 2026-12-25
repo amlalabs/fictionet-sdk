@@ -69,7 +69,7 @@ may send it. -/
 theorem sender4_built_of_write
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128} {clock : U64}
-    (hok : NativeConfigOk c e4 e6 g4 g6)
+    (hok : RoutedConfigOk c e4 e6 g4 g6)
     (rq : IpSend U32 Unit) (s d : Std.Array U8 4#usize)
     (out : Slice U8) (clockMs : Nat)
     (hsrc_eq : rq.source = .V4 s) (hdst_eq : rq.destination = .V4 d)
@@ -96,7 +96,7 @@ theorem sender4_built_of_write
   have taken := takenSender4_iff.mp is
   have assigned : src.val / 2 ^ 24 ≠ 0 := fun zero => by
     rw [takenSender4_of_zero zero] at is; cases is
-  have okAlone : NativeConfigOk c [⟨src, 32#u8⟩] e6 g4 g6 := {
+  have okAlone : RoutedConfigOk c [⟨src, 32#u8⟩] e6 g4 g6 := {
     mtu_ge := hok.mtu_ge, mtu_le := hok.mtu_le, hop_limit_pos := hok.hop_limit_pos
     reassembly_timeout_pos := hok.reassembly_timeout_pos
     addrs4_ok := fun e inside => by rw [List.mem_singleton.mp inside]; exact taken_addr_ok taken.unicast

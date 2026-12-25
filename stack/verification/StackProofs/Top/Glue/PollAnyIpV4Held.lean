@@ -69,11 +69,11 @@ theorem AcceptedAs4.host_eq (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {
 theorem AcceptedAs4.config (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {w : List UInt8}
     (as_ : AcceptedAs4 c e4 s.host w cM e4M) : ConfigOk { cM with mtu := 1280#usize, any_ip := false } e4M e6 g4 g6 := by
   cases as_ with
-  | configured _ => exact inv.cfgOk.asConfigOk
+  | configured _ => exact inv.cfgOk.at1280
   | taken d named =>
     obtain ⟨_, unicast, quiet⟩ := takenFor4_unicast named
     rw [inv.reading.2.2.1] at quiet
-    exact configOk_withTaken4 inv.cfgOk.asConfigOk unicast quiet
+    exact configOk_withTaken4 (inv.cfgOk.at1280 (any := false)) unicast quiet
 
 /-- The native class of the datagram is the class of that host. -/
 theorem AcceptedAs4.class_ (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {w : List UInt8} (long : 20 ≤ w.length)
@@ -243,7 +243,7 @@ theorem v4_held_accepted_spec (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     obtain ⟨_, unicast, quiet⟩ := takenFor4_unicast named
     rw [inv.reading.2.2.1] at quiet
     have emptyOk : ConfigOk { c with mtu := 1280#usize, any_ip := false } [] e6 g4 g6 :=
-      { inv.cfgOk.asConfigOk with
+      { inv.cfgOk.at1280 with
         mtu_ge := by show (if e6 = [] then 576 else 1280) ≤ (1280#usize : Usize).val; split <;> decide
         addrs4_ok := fun _ inside => nomatch inside }
     have oneOk : ConfigOk { cT with mtu := 1280#usize } [⟨d, 32#u8⟩] e6 g4 g6 :=
@@ -251,7 +251,7 @@ theorem v4_held_accepted_spec (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
         unfold bcast4 at quiet ⊢
         rw [Bool.or_eq_false_iff] at quiet ⊢
         exact ⟨quiet.1, rfl⟩)
-    have nativeOne : NativeConfigOk cT [⟨d, 32#u8⟩] e6 g4 g6 := { inv.cfgOk with addrs4_ok := oneOk.addrs4_ok }
+    have nativeOne : RoutedConfigOk cT [⟨d, 32#u8⟩] e6 g4 g6 := { inv.cfgOk with addrs4_ok := oneOk.addrs4_ok }
     let alone : StackDifftest.StackHost R MB :=
       { s.host with
         config := cT, v4_len := 1#usize

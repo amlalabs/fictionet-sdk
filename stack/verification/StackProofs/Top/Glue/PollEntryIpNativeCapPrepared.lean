@@ -71,7 +71,7 @@ theorem _root_.IpLayerTop.IpEvolvedEv.preservesSix_of_time_some {c₀ : Config} 
     all_goals cases ht
   | routed _ _ _ _ => trivial
   | taken _ _ _ _ _ => trivial
-  | routedWrap4 _ _ _ _ _ _ => trivial
+  | routedWrap4 _ _ _ _ _ => trivial
   | routedWrap6 _ _ _ _ => trivial
   | configuredOut _ _ => trivial
   | configuredOutUnsent _ _ => trivial
@@ -135,18 +135,12 @@ theorem ipEvolvedStep_lift_six
     obtain ⟨quiet, hnr, htime, htaking, h4, h6, q', hw, rfl⟩ := hStep
     obtain ⟨hq'Six, hw'⟩ := takenStep_lift_six hw realSix
     exact ⟨hq'Six, quiet, hnr, htime, hTaking htaking, h4, h6, { q' with six := realSix }, by rw [hHc]; exact hw', rfl⟩
-  | routedWrap4 e lookupNow address sg4 redirBefore evictedRedirect =>
-    obtain ⟨now, clock, req, hop, dg, fr, q', rfl, hln, ⟨at_, hat, htk⟩, h4, hrb, hbr⟩ := hStep
-    rcases hbr with ⟨hev, ⟨tr, hst, rfl⟩, rfl⟩ | ⟨hev, rs, rd, rt, rg, hreq, how, ⟨tr, hst, rfl⟩, hnone, hsame, rfl⟩
-    · obtain ⟨htrSix, hst'⟩ := wholeStep_lift_six hst realSix
-      refine ⟨htrSix, now, clock, req, hop, dg, fr, { { tr with paths := { tr.paths with routes := st.q.paths.routes } } with six := realSix },
-        rfl, hln, ⟨at_, hat, hTaking htk⟩, h4, hrb, Or.inl ⟨hev, ⟨{ tr with six := realSix }, ?_, rfl⟩, rfl⟩⟩
-      rw [hHc]; exact hst'
-    · obtain ⟨htrSix, hst'⟩ := wholeStep_lift_six hst realSix
-      refine ⟨htrSix, now, clock, req, hop, dg, fr,
-        { { tr with paths := { tr.paths with routes := routedWrap4EvictedRoutes st.q.paths rs rd rt } } with six := realSix },
-        rfl, hln, ⟨at_, hat, hTaking htk⟩, h4, hrb, Or.inr ⟨hev, rs, rd, rt, rg, hreq, how, ⟨{ tr with six := realSix }, ?_, rfl⟩, hnone, hsame, rfl⟩⟩
-      rw [hHc]; exact hst'
+  | routedWrap4 e lookupNow address sg4 redir =>
+    obtain ⟨now, clock, req, hop, dg, fr, q', rfl, hln, ⟨at_, hat, htk⟩, h4, hrb, ⟨tr, hst, rfl⟩, rfl⟩ := hStep
+    obtain ⟨htrSix, hst'⟩ := wholeStep_lift_six hst realSix
+    refine ⟨htrSix, now, clock, req, hop, dg, fr, { { tr with paths := { tr.paths with routes := st.q.paths.routes } } with six := realSix },
+      rfl, hln, ⟨at_, hat, hTaking htk⟩, h4, hrb, ⟨{ tr with six := realSix }, ?_, rfl⟩, rfl⟩
+    rw [hHc]; exact hst'
   | routedWrap6 e lookupNow address sg6 =>
     obtain ⟨now, req, fr, q', rfl, hln, ⟨at_, hat, htk⟩, h6, ⟨tr, hst, rfl⟩, rfl⟩ := hStep
     obtain ⟨htrSix, hst'⟩ := wholeStep_lift_six hst realSix

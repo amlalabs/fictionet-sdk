@@ -1,0 +1,63 @@
+import StackProofs.Top.Glue.PollControlRunSteps
+
+/-! # The events that are about no packet to be judged
+
+A datagram sent, an owed message that leaves, a call or a report that changes the host, the clock,
+and an IPv4 datagram or fragment that arrives without an ICMP message in it: they make no message,
+and the text asks no reason of them. A report of a multicast group makes one, and the text says of it
+what IP's rules do.
+
+The end of an IPv4 reassembly by the host's routes, an IPv4 Redirect by them and a change of the settings
+are no events of the rules' own (`wholeEvent` is none). The text asks nothing of them here: what holds of
+their messages is in their step, which `ControlRun` asks for as well. -/
+
+open Aeneas.Std
+open fictionet_layer_ip
+open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
+open IpLayerTop StackAccept
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- The event makes no message, and is neither an IPv6 packet that arrived or was put together, nor
+the end of an IPv6 reassembly, nor a refused datagram. -/
+def plainEvent : Whole.Ev → Bool
+  | .recv6 .. | .reject6 .. | .icmp6 .. | .frag6 .. | .dropFull6 .. | .completeReasm6 .. | .completeReasmIcmp6 ..
+  | .completeReasmFrag6 .. | .completeReasmReject6 .. | .dropReasm6 .. | .expireReasm6 .. => false
+  | .handBack4 .. | .handBack6 .. => false
+  | .icmp4 .. | .completeReasmIcmp4 .. | .expireReasm4 .. => false
+  | _ => true
+
+/-- An event that is about no packet to be judged has all three. -/
+theorem controlled_plain {c₀ : Config} {past : List Nat} {st st' : IpEvolvedState}
+    {e : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ st e st')
+    (plain : ∀ ev, wholeEvent e = some ev → plainEvent ev = true) : Accounted c₀ past st e st' := by
+  cases known : wholeEvent e with
+  | none =>
+    refine ⟨?_, fun some => absurd known some, ?_⟩
+    · unfold Explained; rw [known]; trivial
+    · unfold Arrived; rw [known]; trivial
+  | some ev =>
+    have kind := plain ev known
+    refine ⟨?_, routedOwn_of_none step ?_, ?_⟩
+    · unfold Explained; rw [known]
+      cases ev <;> trivial
+    · have made : owedMadeBy ev = [] := by cases ev <;> first | rfl | cases kind
+      cases e with
+      | evolved e => cases e <;> cases known <;> first | exact made | rfl
+      | orderedExpire4 => cases known
+      | routedRedirect4 => cases known
+    · unfold Arrived; rw [known]
+      cases ev <;> trivial
+
+/-- A run of events about no packet to be judged has all three at each step. -/
+theorem AccountedRun.of_plain {c₀ : Config} {st st' : IpEvolvedState} {es : List IpNativeRoutedEv}
+    (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')
+    (plain : ∀ e ∈ es, ∀ ev, wholeEvent e = some ev → plainEvent ev = true) : AccountedRun c₀ st es st' :=
+  runs_step_mem run fun e inside _ _ step => ⟨step, fun _ => controlled_plain step (plain e inside)⟩
+
+#print axioms controlled_plain
+#print axioms AccountedRun.of_plain
+
+end StackGlue.Poll
