@@ -49,22 +49,37 @@ theorem current_start : ∀ {zs : List (Inc M)} {c : Inc M} {before : List (Ev M
       obtain ⟨k, inside, is⟩ := current_start at_
       exact ⟨k + 1, inside, is⟩
 
+/-- A record whose last connection has not ended is in it once it is in it. -/
+theorem current_of_live {front : List (Inc M)} {c : Inc M} (linked : Linked none ((front ++ [c]).map Inc.toConn))
+    (live : ended c.proto = false) {n : Nat} {before : List (Ev M)}
+    (now_ : current (front ++ [c]) n = some (c, before)) :
+    ∃ i, n = (front.map fun z => z.own).flatten.length + i ∧ before = c.carried ++ c.own.take i := by
+  obtain ⟨i, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt fun less => Bool.false_ne_true
+    (live.symm.trans (ended_of_mem_init_linked front c linked c (current_front c front less now_))))
+  rw [current_in_last] at now_
+  exact ⟨i, rfl, (Prod.mk.inj (Option.some.inj now_)).2.symm⟩
+
+/-- It is there from then on, with more events. -/
+theorem current_grows {zs : List (Inc M)} {c : Inc M} (linked : Linked none (zs.map Inc.toConn))
+    (last : zs.getLast? = some c) (live : ended c.proto = false) {n m : Nat} {before : List (Ev M)}
+    (at_ : current zs n = some (c, before)) (le : n ≤ m) :
+    ∃ now, current zs m = some (c, now) ∧ before <+: now := by
+  obtain ⟨front, rfl⟩ := List.getLast?_eq_some_iff.mp last
+  obtain ⟨i, rfl, rfl⟩ := current_of_live linked live at_
+  obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le le
+  exact ⟨_, by rw [Nat.add_assoc, current_in_last],
+    (List.prefix_append_right_inj _).mpr (List.take_prefix_take_left (Nat.le_add_right _ _))⟩
+
 theorem events_before (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
     (two : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) ys s₂ h₂) (stays : Stays (tl₁ ++ tl₂))
     (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs) (cleanRight : AllListenStartClean ys)
     {c : Inc M} {before : List (Ev M)} (last : ys.getLast? = some c) (live : ended c.proto = false)
     (now_ : current ys tl₁.length = some (c, before)) (some_ : proj (entries before) ≠ []) :
-    ∃ c₀, xs.getLast? = some c₀ ∧ c₀.proto = proj (entries before) ∧ before <+: c.log := by
+    ∃ c₀, xs.getLast? = some c₀ ∧ c₀.proto = proj (entries before) ∧ before <+: c.log ∧ xs.length = ys.length := by
   obtain ⟨front, rfl⟩ := List.getLast?_eq_some_iff.mp last
   have atC : (front ++ [c])[front.length]? = some c := by simp
   have quiet := carried_quiet two stays cleanRight atC
-  obtain ⟨i, long⟩ : ∃ i, tl₁.length = (front.map fun z => z.own).flatten.length + i := by
-    refine Nat.exists_eq_add_of_le (Nat.le_of_not_lt fun less => ?_)
-    have inside := current_front c front less now_
-    have over := ended_of_mem_init_linked front c two.2.1 c inside
-    exact Bool.false_ne_true (live.symm.trans over)
-  rw [long, current_in_last] at now_
-  obtain rfl := (Prod.mk.inj (Option.some.inj now_)).2
+  obtain ⟨i, long, rfl⟩ := current_of_live two.2.1 live now_
   have own : tl₁.map Tagged.ev = (front.map fun z => z.own).flatten ++ c.own.take i := by
     have := congrArg (List.take tl₁.length) two.2.2.2.2.2.1
     rw [List.map_append, List.take_left' (List.length_map _), long, List.map_append, List.flatten_append,
@@ -86,7 +101,11 @@ theorem events_before (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁
   rw [List.take_left' rfl] at fronts
   simp only [List.map_append, List.flatten_append, List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil,
     List.append_nil] at events
-  refine ⟨c₀, by simp, ?_, by rw [show c.log = c.carried ++ c.own from rfl]; exact (List.prefix_append_right_inj _).mpr (List.take_prefix _ _)⟩
+  suffices same : init.length = front.length by
+    refine ⟨c₀, by simp, ?_, (List.prefix_append_right_inj _).mpr (List.take_prefix _ _), by simp [same]⟩
+    rw [fronts, List.take_left' same.symm] at events
+    rw [proto₀]
+    exact List.append_cancel_left events
   rcases Nat.lt_trichotomy init.length front.length with less | same | more
   · -- An earlier log of `ys` would have all the events of `tl₁`.
     exfalso
@@ -104,9 +123,7 @@ theorem events_before (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁
     obtain rfl := Option.some.inj (atY.symm.trans atY')
     rw [same, List.length_append] at next
     omega
-  · rw [fronts, List.take_left' same.symm] at events
-    rw [proto₀]
-    exact List.append_cancel_left events
+  · exact same
   · -- The connection would have ended by the end of `tl₁`.
     exfalso
     have atX : (init ++ [c₀])[front.length]? = some init[front.length] := by

@@ -21,9 +21,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {own own' cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
   {h h' : List LayerEv}
 
-/-- `inc` is open after `l ++ es`, and stood after `l` with nothing in flight before an open window. Then the row of its
-connection did too. -/
-theorem row_before
+/-- `inc` is open after `l ++ es` and had events by the end of `l`. Its connection had a row then, whose log has these
+events, and both shift the window alike. -/
+theorem row_log_before
     (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s own l)
@@ -34,16 +34,15 @@ theorem row_before
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog (l ++ es))) {inc : Inc Msg} (member : inc ∈ cs nm)
-    (live : ended inc.proto = false) (open_ : established inc.agreed inc.proto = true) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
+    (live : ended inc.proto = false) (open_ : established inc.agreed inc.proto = true) {option : List Nat → Nat}
+    (first : ∀ v vs, option (v :: vs) = v)
     (took : TookScale option inc.agreed inc.proto) {before : List (Ev Msg)}
     (at_ : current (cs nm) (subLog nm (toHostLog l)).length = some (inc, before))
-    (rested : RestedWith false inc.agreed (entries before)) :
+    (some_ : proj (entries before) ≠ []) :
     ∃ i row inc₀, ActiveRowInc deviceMtu mem laws s own l i row inc₀ ∧ slotRecordId i row = nm ∧
-      HasFourTuple row.state ∧ RestedWith false inc₀.agreed (entries inc₀.log) := by
-  have some_ : proj (entries before) ≠ [] := fun none_ => by
-    have stood := rested.1.1
-    rw [none_, Unsent.established (.inl rfl)] at stood
-    cases stood
+      nm ∈ names (toHostLog l) ∧ inc₀.proto = proj (entries before) ∧ ended inc₀.proto = false ∧
+      (windowScaleSeen inc₀.proto = true → inc₀.agreed.sndShift = inc.agreed.sndShift) ∧
+      (own nm).length = (cs nm).length := by
   have last := TcpLayerTopTimersFinished.getLast?_of_not_ended (reads.1 _ named).2.1 member live
   have clean := Uniq.listenClean_every_reading (reads'.1 _ named) (reads.1 _ named)
     (rows'.reopen_no_syn_data _ named) (rows'.listen_start_clean _ named)
@@ -58,7 +57,7 @@ theorem row_before
     obtain ⟨_, inside, there⟩ := current_start at_
     rw [there, carried_quiet two stays clean inside] at some_
     exact some_ rfl
-  obtain ⟨inc₀, last₀, same, ⟨rest, whole⟩⟩ := events_before (reads₀.1 _ named₀) two stays
+  obtain ⟨inc₀, last₀, same, ⟨rest, whole⟩, size⟩ := events_before (reads₀.1 _ named₀) two stays
     (rows.reopen_no_syn_data _ named₀) (rows.listen_start_clean _ named₀) clean last live at_ some_
   have proto : inc.proto = inc₀.proto ++ proj (entries rest) := by
     rw [same, ← Uniq.proj_append, ← Uniq.entries_append, whole]; rfl
@@ -75,8 +74,8 @@ theorem row_before
   have member' := called ▸ List.mem_of_getLast? active'.2.2.1
   obtain ⟨_, _, _, trace₀⟩ := (reads₀.1 _ named₀).2.2.2.2.2.2.2.2 inc₀ member₀
   obtain ⟨_, _, _, trace'⟩ := (reads'.1 _ named).2.2.2.2.2.2.2.2 inc' member'
-  have shift (seen : windowScaleSeen inc₀.proto = true) : inc₀.agreed.sndShift = inc.agreed.sndShift := by
-    have pos : 0 < inc₀.proto.length := List.length_pos_iff.mpr (same ▸ some_)
+  refine ⟨i, row, inc₀, ⟨slot, up, last₀, matched⟩, rfl, named₀, same, live₀, fun seen => ?_, size⟩
+  · have pos : 0 < inc₀.proto.length := List.length_pos_iff.mpr (same ▸ some_)
     have valid := trace'.valid_trace
     change ValidTraceUntimed _ _ _ _ inc'.agreed inc'.proto at valid
     rw [same', proto] at valid
@@ -92,16 +91,42 @@ theorem row_before
       (.of_first events later fun _ _ => rfl) seen).trans (scale ?_)
     rw [same', proto]
     exact Uniq.windowScaleSeen_mono _ _ seen
+
+/-- `inc` is open after `l ++ es`, and stood after `l` with nothing in flight before an open window. Then the row of its
+connection did too. -/
+theorem row_before
+    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog l) own (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s own l)
+    (rel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
+    (reads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (l ++ es)) own' (tcpCookieTags cookieKey))
+    (rows' : RowsInv mem laws config key cookieKey deviceMtu s' own' (l ++ es))
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey))
+    {nm : Nat} (named : nm ∈ names (toHostLog (l ++ es))) {inc : Inc Msg} (member : inc ∈ cs nm)
+    (live : ended inc.proto = false) (open_ : established inc.agreed inc.proto = true) {option : List Nat → Nat}
+    (first : ∀ v vs, option (v :: vs) = v)
+    (took : TookScale option inc.agreed inc.proto) {before : List (Ev Msg)}
+    (at_ : current (cs nm) (subLog nm (toHostLog l)).length = some (inc, before))
+    (rested : RestedWith false inc.agreed (entries before)) :
+    ∃ i row inc₀, ActiveRowInc deviceMtu mem laws s own l i row inc₀ ∧ slotRecordId i row = nm ∧
+      HasFourTuple row.state ∧ RestedWith false inc₀.agreed (entries inc₀.log) := by
+  obtain ⟨i, row, inc₀, active, called, -, same, -, shift, -⟩ := row_log_before reads₀ rows rel' reads' rows' reads named
+    member live open_ first took at_ fun none_ => by
+      have stood := rested.1.1
+      rw [none_, Unsent.established (.inl rfl)] at stood
+      cases stood
   have alike := SameProto.of_scale shift
   unfold RestedWith Rested at rested
   rw [← same] at rested
   have rested₀ : RestedWith false inc₀.agreed (entries inc₀.log) :=
     ⟨⟨alike.established.trans rested.1.1, alike.core.2.1.trans (rested.1.2.trans alike.core.2.2.1.symm)⟩,
       alike.zero.trans rested.2⟩
-  refine ⟨i, row, inc₀, ⟨slot, up, last₀, matched⟩, rfl, ?_, rested₀⟩
+  refine ⟨i, row, inc₀, active, called, ?_, rested₀⟩
   cases state : row.state with
-  | Closed => exact up state
-  | Listen => exact not_established_of_opening matched (.inl state) rested₀.1.1
+  | Closed => exact active.2.1 state
+  | Listen => exact not_established_of_opening active.2.2.2 (.inl state) rested₀.1.1
   | _ => trivial
 
 end TcpLayerLate

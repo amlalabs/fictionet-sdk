@@ -1,6 +1,8 @@
 import TcpLayer.Effect.Alive.PutOff
 import TcpLayer.Inv.TopInv.HoldLater
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaits
+import TcpLayer.Lemmas.Late.Window.Open
+import TcpLayer.Lemmas.Late.Window.Started
 import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Lemmas.Timers.Waited
 
@@ -71,22 +73,30 @@ theorem deferRow_textWaitsFrom {since : Nat}
     exact ends.ge
   · exact absurd put_off.1 before
 
-theorem deferRow_windowWaits {a : Agreed} {log : List (Entry M)}
+theorem deferRow_windowWaits {deviceMtu : U32} {Mem Rw Ow : Type} {mem : memory.Memory Mem B E Rw Ow}
+    {laws : TcpStorageLaws mem} {P : Prop} {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
     (arm : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) (later : row.now.val ≤ now.val)
     (prepared : now.val ≤ row.now.val)
-    (window : row.state ≠ .TimeWait → RestedWith false a log → row.send.window ≠ 0#u64)
-    (waits : WindowWaits row a log) : WindowWaits (deferRow armed) a log := by
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
+    (wf : HasFourTuple row.state → ConnectedRowWfWith laws P row)
+    (waits : WindowWaits row inc.agreed (entries inc.log)) :
+    WindowWaits (deferRow armed) inc.agreed (entries inc.log) := by
   obtain ⟨next, run, shape⟩ := arm_deferred_first_fields iR iM eR eM row plan now
   obtain rfl := Library.ok_inj (run.symm.trans arm)
   have text := fun k x m stood at_ => deferRow_textWaitsFrom arm later (waits.text k x m stood at_)
   rcases shape with rfl | ⟨_, _, _, _, rfl, _⟩
-  · refine waits.of_frame (fun _ => marked _) (persist := ?_)
-    rcases TcpEffect.waitTimers_cases next with same | ⟨-, -, -, moved⟩
-    · exact .inl (show (TcpEffect.waitTimers next).persist = _ from congrArg conn.Timers.persist same)
-    · refine .inr ⟨persist_le _, fun live rested => .inl ?_⟩
-      change (TcpEffect.waitTimers next).persist.val ≤ _
-      rw [moved]
-      exact (TcpEffect.persistFrom_open (window live rested) _).trans (le_max_right _ _)
+  · refine ⟨waits.since, waits.counted, fun _ => .inl (marked _), text, waits.retried, fun live text put =>
+      .of_ready (marked _) put (waits.retried live ⟨text.1.1, text.1.2.1⟩ put), fun live rested none_ => ?_⟩
+    rcases waits.timed live rested none_ with ⟨far, -⟩ | from_
+    · have four := rested.four matched
+      by_cases some_ : TcpLayerTopTimersWaits.Waits next
+      · obtain ⟨acked, idle, -⟩ :=
+          TcpLayerNothingLeft.row_acked matched four (wf four) (Bool.and_eq_true_iff.mp rested.1.1).2 rested.1.2
+        exact .inr (.inl ((Started.of_waited next none_ idle.symm acked some_).trans ((Nat.add_le_add_left
+          (TcpEffect.persistMsOf_open (rested.window matched four (wf four) live) _) _).trans (le_max_right _ _))))
+      · refine .inl ⟨?_, fun text => absurd text.1 (TcpLayerNothingLeft.not_dataWaits matched four (wf four) (.inl some_))⟩
+        exact (congrArg (·.incarnation.timers.persist) (waitedRow_unwaited some_) :).trans far
+    · exact .inr (deferRow_textWaitsFrom arm later from_)
   · exact ⟨waits.since, waits.counted, fun _ => .inl (marked _), text, fun _ _ _ => prepared,
       fun _ _ put => .of_ready (marked _) put prepared, fun _ _ => nofun⟩
 

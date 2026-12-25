@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaits
 import TcpLayer.Lemmas.Late.RowReading
 import TcpLayer.Lemmas.Late.RowWake
+import TcpLayer.Lemmas.Late.StoodAlong
 import TcpLayer.Lemmas.NothingLeft.AllAcked
 import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
 import TcpLayer.Lemmas.Timers.Quiet.QuietRowWfOfRel
@@ -29,26 +30,18 @@ theorem stood_alike {Message : Type} {front₁ front₂ tail : List (Entry Messa
     (open_ : ∀ past, P₁ past → established a (proj past) = true) {k : Nat} {e : Entry Message}
     (stood : StoodFrom P₂ (front₂ ++ tail) (k + 1)) (at_ : (front₂ ++ tail)[k]? = some e) :
     ∃ i, StoodFrom P₁ (front₁ ++ tail) (i + 1) ∧ (front₁ ++ tail)[i]? = some e := by
-  have holds (n : Nat) (from_ : k < front₂.length + n) (inside : n ≤ tail.length) : P₁ (front₁ ++ tail.take n) := by
-    have there := stood.2 (front₂.length + n) from_ (by rw [List.length_append]; omega)
-    rw [List.take_length_add_append] at there
-    exact alike n there
   have late : front₂.length ≤ k := by
     by_contra early
-    have start := open_ _ (holds 0 (by omega) (Nat.zero_le _))
+    have there := stood.2 front₂.length (by omega) (by rw [List.length_append]; omega)
+    rw [List.take_left' rfl, ← List.append_nil front₂, ← List.take_zero (l := tail)] at there
+    have start := open_ _ (alike 0 there)
     rw [List.take_zero, List.append_nil, ← List.take_length (l := front₁),
       (Unsent.of_front one front₁.length).established] at start
     cases start
   obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le late
-  have size := stood.1
-  rw [List.length_append] at size
-  refine ⟨front₁.length + n, ⟨by rw [List.length_append]; omega, fun j low high => ?_⟩, ?_⟩
-  · obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le (show front₁.length ≤ j by omega)
-    rw [List.length_append] at high
-    rw [List.take_length_add_append]
-    exact holds m (by omega) (by omega)
-  · rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at at_ ⊢
-    exact at_
+  refine ⟨front₁.length + n, stood_along alike stood, ?_⟩
+  rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at at_ ⊢
+  exact at_
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}

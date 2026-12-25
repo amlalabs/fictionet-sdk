@@ -82,7 +82,7 @@ theorem TextWaitsFrom.later {row : conn.Conn Bf Rn} {since later : Nat} (from_ :
 /-- With the window open the persist timer runs out one override timeout from now at the latest, or it stands still and
 the row owes the text that waits. -/
 def WaitTimed (row : conn.Conn Bf Rn) (a : Agreed) (log : List (Entry M)) : Prop :=
-  (row.timers.persist = seq.FAR ∧ (TextWaits a log → RowReadyOrDeferred row)) ∨ TextWaitsFrom row row.now.val
+  (row.timers.persist = seq.FAR ∧ (TextWaits a log → row.owes = true)) ∨ TextWaitsFrom row row.now.val
 
 /-- The row's timers against its log. In TIME-WAIT nothing waits, and the row reads no window. -/
 structure WindowWaits (row : conn.Conn Bf Rn) (a : Agreed) (log : List (Entry M)) : Prop where
@@ -206,10 +206,10 @@ theorem TextWaitsFrom.of_frame {before after : conn.Conn Bf Rn} {since : Nat}
 /-- Frame: the persist timer is kept, and the row still owes what it owed. -/
 theorem WaitTimed.of_frame {before after : conn.Conn Bf Rn} {a a' : Agreed} {log grown : List (Entry M)}
     (timed : WaitTimed before a log)
-    (ready : (TextWaits a log → RowReadyOrDeferred before) → TextWaits a' grown → RowReadyOrDeferred after)
+    (owes : (TextWaits a log → before.owes = true) → TextWaits a' grown → after.owes = true)
     (from_ : TextWaitsFrom before before.now.val → TextWaitsFrom after after.now.val)
     (persist : after.timers.persist = before.timers.persist := by rfl) : WaitTimed after a' grown :=
-  timed.imp (fun still => ⟨persist.trans still.1, ready still.2⟩) from_
+  timed.imp (fun still => ⟨persist.trans still.1, owes still.2⟩) from_
 
 /-- Frame: a step over the same log that keeps what the wait reads, or moves the persist timer to an earlier time. -/
 theorem WindowWaits.of_frame {before after : conn.Conn Bf Rn} {a : Agreed} {log : List (Entry M)}
@@ -226,7 +226,8 @@ theorem WindowWaits.of_frame {before after : conn.Conn Bf Rn} {a : Agreed} {log 
     (first : after.retrans.first_handoff = before.retrans.first_handoff := by rfl)
     (retry : after.retrans.retry_since = before.retrans.retry_since := by rfl)
     (counted : after.send_cold.ts_bytes_at = before.send_cold.ts_bytes_at := by rfl)
-    (over : before.state = .TimeWait → after.state = .TimeWait := by exact id) : WindowWaits after a log :=
+    (over : before.state = .TimeWait → after.state = .TimeWait := by exact id)
+    (owes : before.owes = true → after.owes = true := by exact id) : WindowWaits after a log :=
   have sooner : after.timers.persist.val ≤ before.timers.persist.val :=
     persist.elim (fun same => (congrArg UScalar.val same).le) (·.1)
   have from_ {since : Nat} (waits : TextWaitsFrom before since) : TextWaitsFrom after since :=
@@ -239,7 +240,7 @@ theorem WindowWaits.of_frame {before after : conn.Conn Bf Rn} {a : Agreed} {log 
       rw [retry]; exact (kept.retried (live ∘ over) rested (first.symm.trans put)).trans now
     put_off := fun live waits put => (from_ (kept.put_off (live ∘ over) waits (first.symm.trans put))).later now
     timed := fun live rested none_ => persist.elim
-      (fun same => (kept.timed (live ∘ over) rested (first.symm.trans none_)).of_frame (ready ∘ ·)
+      (fun same => (kept.timed (live ∘ over) rested (first.symm.trans none_)).of_frame (owes ∘ ·)
         (fun waits => (from_ waits).later now) same)
       fun moved => .inr (moved.2 live rested) }
 

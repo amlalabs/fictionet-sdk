@@ -143,7 +143,7 @@ theorem tick_quiet_timers {B E : Type}
         rw [hwake_far] at hweq
         have hle : row.incarnation.timers.ack.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
         exact UScalar.eq_of_val_eq (by omega)
-      refine ⟨fun hne => absurd hack_far hne, fun hlt => ?_,
+      refine ⟨fun _ hne => absurd hack_far hne, fun hlt => ?_,
         fun hft' => absurd hft' hft, fun hft' => absurd hft' hft, hwf_now.live_no_reset, hweq,
         hwf_now.waits_open.closed, hwf_now.waits_open.opened⟩
       rw [hwake_far] at hweq
@@ -169,7 +169,7 @@ theorem tick_quiet_timers {B E : Type}
       fun due => Bool.noConfusion (hbw.symm.trans (TcpEffect.tickWakeDue_iff.mpr (Or.inl due)))
     have hw_gt := hnot_reached row.incarnation.timers.wake (TcpLayerTier1.reached_false notReached)
     have hweq := hwf_now.wake_eq
-    refine ⟨fun hne => ?_, fun hlt => ?_,
+    refine ⟨fun _ hne => ?_, fun hlt => ?_,
       fun _ => (hwf_now.burst.ft hft).2.2.2.2.2.2.2.2.2.1,
       fun hft' => hwf_now.send_mss_le hft', hwf_now.live_no_reset, hweq,
         hwf_now.waits_open.closed, hwf_now.waits_open.opened⟩
@@ -719,7 +719,7 @@ theorem tick_quiet_timers {B E : Type}
             (fun syn => by rw [sender.2.1, sender.2.2.1]; exact hwf_now.syn_una (state ▸ syn))
             fun timeWait => timeWait_idle hwf_now (state ▸ timeWait) buffer sender
       dsimp only [TcpEffect.tickTailRow]
-      refine ⟨by rw [ht_eq]; exact hack_gt, fun hnow_lt => ?_, ?_, ?_, ?_, by rw [ht_wake, ht_eq],
+      refine ⟨fun _ => by rw [ht_eq]; exact hack_gt, fun hnow_lt => ?_, ?_, ?_, ?_, by rw [ht_wake, ht_eq],
         waitsOpen.closed, waitsOpen.opened⟩
       · rcases hs2_struct with ⟨⟨hnone2, _⟩, _⟩ |
             ⟨hst2, how2, hrst2, _, _, hbuf2, hsend2, _, htw2_eq, hid2_eq, hret_gt⟩

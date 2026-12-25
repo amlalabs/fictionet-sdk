@@ -47,8 +47,8 @@ private theorem carries_nothing (cursor : SentCursor row built.plan after end_) 
 /-- What still waits after a segment is owed. -/
 private theorem still_owed (post : SentPost (bufLaw laws) row after built now end_) (owes : row.owes = true)
     (una_next : after.send.una.val ≤ after.send.next.val) (next_max : after.send.next.val ≤ after.send.max.val)
-    (idle : after.send.max = after.send.una) (due : TcpLayerTopTimersWaits.Waits after) : RowReadyOrDeferred after := by
-  refine .inl ((post.owes_kept ?_).trans owes)
+    (idle : after.send.max = after.send.una) (due : TcpLayerTopTimersWaits.Waits after) : after.owes = true := by
+  refine (post.owes_kept ?_).trans owes
   exact due.elim (fun text => .inr (.inr (.inr (.inr (.inr (.inr ⟨text, UScalar.eq_of_val_eq (by
     have := congrArg UScalar.val idle; simp only [conn.Conn.send] at *; omega)⟩)))))) fun fin => .inr (.inl fin)
 
@@ -75,7 +75,7 @@ theorem textWaitsFrom_after_emit {since : Nat} (from_ : TextWaitsFrom row since)
     after.retrans.una_since = row.retrans.una_since ∧ TextWaitsFrom after since := by
   have empty := carries_nothing cursor idle start
   obtain ⟨retrans, -, persist⟩ := sent_nothing run empty
-  refine ⟨congrArg (·.una_since) retrans, from_.of_frame (fun _ => still_owed post owes una_next next_max idle waits) (congrArg UScalar.val core.now_eq).ge
+  refine ⟨congrArg (·.una_since) retrans, from_.of_frame (fun _ => .inl (still_owed post owes una_next next_max idle waits)) (congrArg UScalar.val core.now_eq).ge
     post.ecn_hold_kept (congrArg UScalar.val (post.retransmit_kept_empty
       (Classical.not_not.mp fun moved => empty (cursor.end_ne.mp moved)))).ge
     (persist waits idle) (by simp only [conn.Conn.retrans]; rw [retrans])
@@ -103,7 +103,7 @@ theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.l
   have waits (due : DataWaits (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
       (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log)) : TcpLayerTopTimersWaits.Waits after :=
     Classical.not_not.mp fun none_ => TcpLayerNothingLeft.not_dataWaits same four wf (.inl none_) due
-  have owing (due : TcpLayerTopTimersWaits.Waits after) : RowReadyOrDeferred after :=
+  have owing (due : TcpLayerTopTimersWaits.Waits after) : after.owes = true :=
     still_owed post owes wf.una_le_next wf.next_le_max idle due
   have rested (grown : Rested (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
       (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log)) :
@@ -134,11 +134,11 @@ theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.l
     exact kept.retried (open_ live) (rested grown).2 put
   refine kept.append (fun live _ _ _ => ⟨open_ live, by simp only [conn.Conn.retrans]; rw [retrans]⟩)
     (fun live grown => by simp only [conn.Conn.send_cold, conn.Conn.retrans]; rw [counted, retrans]; exact kept.counted (open_ live) (rested grown).2)
-    (fun due => .inl (owing (waits due.1)))
+    (fun due => .inl (.inl (owing (waits due.1))))
     (fun _ due _ from_ => (textWaitsFrom_after_emit from_ run core cursor post owes start wf.una_le_next wf.next_le_max
       idle (waits due.1)).2)
     (fun _ i e at_ _ => ?_) (fun i x m at_ _ => ?_) retried
-    (fun live due put => .of_ready (owing (waits due.1)) put (retried live ⟨due.1.1, due.1.2.1⟩ put))
+    (fun live due put => .of_ready (.inl (owing (waits due.1))) put (retried live ⟨due.1.1, due.1.2.1⟩ put))
     fun live grown none_ => ?_
   · obtain rfl := List.mem_singleton.mp (List.mem_of_getElem? at_)
     simp only [conn.Conn.retrans]
