@@ -219,7 +219,7 @@ private theorem settle_now {s₀ s1 s2 s3 : ArrayLink} {now : U64}
     | empty _ => rfl
   rw [h3, h2]; exact hnow1
 
-private theorem prepare_now_eq {s₀ s : ArrayLink} {now : U64}
+theorem prepare_now_eq {s₀ s : ArrayLink} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (h : linkLayer.prepare s₀ now = ok (o, s)) : s.now.val = max s₀.now.val (min now.val (U64.max - 1)) := by
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s₀ now = ok (o, s) at h
