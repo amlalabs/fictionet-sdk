@@ -54,7 +54,7 @@ theorem NamesOk.of_row_step (ok : NamesOk mem settled before l) (lasting : Lasti
   refine ok.of_call lasting rel rel' (.kept rows (fun opens => by rw [opensNone] at opens; cases opens)
     fun who same => ?_) receive (ok.opened.step rel' timed fun nm e member y is setting => ?_)
   · rcases onRow with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> cases same
-  · obtain ⟨_, c, set, asked⟩ := setting_of_mem member is setting
+  · obtain ⟨_, _, c, -, set, asked⟩ := setting_of_mem member is setting
     have above : es.flatMap CallsEv.above = tookAbove tcpReading h [.above (.call (call, data)), .up (.answer x)] :=
       (rel.kept.step rel'.kept).2.1
     rw [above] at asked
