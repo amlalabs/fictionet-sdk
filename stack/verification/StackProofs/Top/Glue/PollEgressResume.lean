@@ -1,11 +1,11 @@
 import CoreProofs.Lemmas.Loop.Admissible
-import Library
-import StackProofs.Top.Glue.PollEgressState
-import FictionetStack.Groups.iface_egress_InterfaceOf_egress_until_blocked_loop
 import FictionetStack.Groups.iface_egress_InterfaceOf_resume_egress_loop
+import StackProofs.Top.Glue.PollEgressBlocked
 
-/-! Each completed egress resume is a finite sequence of blocking phases.
-UDP's reports are taken before each phase. -/
+/-! # The phases of egress that are taken again
+
+Each completed resume is a finite sequence of rounds: the whole pull phase, which takes every report owed upwards,
+and then a phase over all queues, since what was handed up may give TCP or UDP something to send. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -16,85 +16,89 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
+local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O}
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
-variable {isIp udpEmpty tcpIdle : Bool}
+variable {isIp : Bool}
 
-/-- Each round has the UDP pre-pull, then the full egress result. The
-resume bit of that result decides whether another round is needed. -/
+/-- The rounds of a resume. The last bit of a phase says whether another round follows. -/
 inductive ResumeRun (driver : device.Device D) (now : time.Instant)
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (isIp udpEmpty tcpIdle : Bool) :
-    EgressState R MB D TM UM TE UE B G C O U P Rows Addr →
-      EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Prop
-  | stop {start finish : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-      {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {changed : Bool}
-      (pulled : udpPulled udp start = ok ready)
-      (phase : iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle driver tcp udp
-        start.ifaceState now start.dev ready true = ok ((changed, false), finish.toTuple)) :
-      ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start finish
-  | again {start mid finish : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-      {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {changed : Bool}
-      (pulled : udpPulled udp start = ok ready)
-      (phase : iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle driver tcp udp
-        start.ifaceState now start.dev ready true = ok ((changed, true), mid.toTuple))
-      (rest : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle mid finish) :
-      ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start finish
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) (isIp : Bool) :
+    State → State → Prop
+  | stop {start finish : State} {face : iface.InterfaceOf R MB} {set : Socks} {quiet changed : Bool}
+      (pulled : iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets = ok (quiet, face, set))
+      (phase : UntilBlockedRun driver now tcp udp isIp false false ⟨face, start.dev, set⟩ true finish changed false) :
+      ResumeRun driver now tcp udp isIp start finish
+  | again {start mid finish : State} {face : iface.InterfaceOf R MB} {set : Socks} {quiet changed : Bool}
+      (pulled : iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets = ok (quiet, face, set))
+      (phase : UntilBlockedRun driver now tcp udp isIp false false ⟨face, start.dev, set⟩ true mid changed true)
+      (rest : ResumeRun driver now tcp udp isIp mid finish) :
+      ResumeRun driver now tcp udp isIp start finish
+
+/-- What every pull phase and every phase of egress keeps, a resume keeps. -/
+theorem ResumeRun.keeps {Rel : State → State → Prop} (trans : ∀ {a b c}, Rel a b → Rel b c → Rel a c)
+    (pull : ∀ {s : State} {quiet face set},
+      iface.InterfaceOf.pull_phase tcp udp s.ifaceState s.sockets = ok (quiet, face, set) → Rel s ⟨face, s.dev, set⟩)
+    (phase : ∀ {a b : State} {changed resume},
+      UntilBlockedRun driver now tcp udp isIp false false a true b changed resume → Rel a b)
+    {start finish : State} (run : ResumeRun driver now tcp udp isIp start finish) : Rel start finish := by
+  induction run with
+  | stop pulled ran => exact trans (pull pulled) (phase ran)
+  | again pulled ran _ rest => exact trans (trans (pull pulled) (phase ran)) rest
 
 /-- A finite sequence of resume rounds gives the exact translated result. -/
-theorem resume_egress_of_run
-    {start finish : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-    (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start finish) :
-    iface.egress.InterfaceOf.resume_egress_loop isIp udpEmpty tcpIdle driver tcp udp
+theorem resume_egress_of_run {start finish : State} (run : ResumeRun driver now tcp udp isIp start finish) :
+    iface.egress.InterfaceOf.resume_egress_loop isIp driver tcp udp
       start.ifaceState now start.dev start.sockets = ok finish.toTuple := by
   induction run with
-  | @stop start finish ready changed pulled phase =>
-    obtain ⟨_, _, _, clock, pull, rfl⟩ := udpPulled_ran pulled
+  | stop pulled phase =>
     rw [iface.egress.InterfaceOf.resume_egress_loop.eq_def]
-    simp only [clock, pull, phase, Std.bind_ok, EgressState.toTuple,
-      uncurry_apply_pair, Bool.false_eq_true, ite_false]
-  | @again start mid finish ready changed pulled phase _ rest =>
-    obtain ⟨_, _, _, clock, pull, rfl⟩ := udpPulled_ran pulled
+    simp [pulled, egress_phase_of_run phase, EgressState.toTuple]
+  | again pulled phase _ rest =>
     rw [iface.egress.InterfaceOf.resume_egress_loop.eq_def]
-    simp only [clock, pull, phase, Std.bind_ok, EgressState.toTuple,
-      uncurry_apply_pair, ↓reduceIte]
-    exact rest
+    simpa [pulled, egress_phase_of_run phase, EgressState.toTuple] using rest
 
-/-- A returned resume has a finite sequence of the actual rounds.
-Fixpoint induction recovers the earlier states rather than replacing the
-loop with a bound on its number of iterations. -/
+/-- A returned resume has a finite sequence of the actual rounds. Fixpoint induction recovers the earlier states
+rather than replacing the loop with a bound on its number of iterations. -/
 theorem resume_egress_to_run :
-    ∀ (s : iface.InterfaceOf R MB) (dev : D)
-      (sockets : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) out,
-      iface.egress.InterfaceOf.resume_egress_loop isIp udpEmpty tcpIdle driver tcp udp
-        s now dev sockets = ok out →
-      ResumeRun driver now tcp udp isIp udpEmpty tcpIdle ⟨s, dev, sockets⟩
-        ⟨out.1, out.2.1, out.2.2⟩ := by
-  apply iface.egress.InterfaceOf.resume_egress_loop.fixpoint_induct isIp udpEmpty tcpIdle
-    driver tcp udp now (motive := fun loop => ∀ s dev sockets out, loop s dev sockets = ok out →
-      ResumeRun driver now tcp udp isIp udpEmpty tcpIdle ⟨s, dev, sockets⟩ ⟨out.1, out.2.1, out.2.2⟩)
+    ∀ (s : iface.InterfaceOf R MB) (dev : D) (sockets : Socks) out,
+      iface.egress.InterfaceOf.resume_egress_loop isIp driver tcp udp s now dev sockets = ok out →
+      ResumeRun driver now tcp udp isIp ⟨s, dev, sockets⟩ ⟨out.1, out.2.1, out.2.2⟩ := by
+  apply iface.egress.InterfaceOf.resume_egress_loop.fixpoint_induct isIp driver tcp udp now
+    (motive := fun loop => ∀ s dev sockets out, loop s dev sockets = ok out →
+      ResumeRun driver now tcp udp isIp ⟨s, dev, sockets⟩ ⟨out.1, out.2.1, out.2.2⟩)
   · exact Loop.answers_admissible3 _
   · intro loop ih s dev sockets out returned
     dsimp only at returned
-    obtain ⟨tick, clock, returned⟩ := Library.bind_ok_inv returned
-    obtain ⟨⟨_, us⟩, pull, afterPull⟩ := Library.bind_ok_inv returned
-    have pulled : udpPulled udp ⟨s, dev, sockets⟩ = ok { sockets with udp := us } := by
-      unfold udpPulled
-      simp only [clock, pull, Std.bind_ok, uncurry_apply_pair]
-    obtain ⟨⟨⟨changed, again⟩, next, nextDev, nextSockets⟩, phase, rest⟩ :=
-      Library.bind_ok_inv afterPull
+    obtain ⟨⟨_, face, set⟩, pulled, returned⟩ := Library.bind_ok_inv returned
+    obtain ⟨⟨⟨changed, again⟩, next, nextDev, nextSockets⟩, phase, rest⟩ := Library.bind_ok_inv returned
+    have ran := egress_phase_to_run (start := ⟨face, dev, set⟩) (out := ⟨next, nextDev, nextSockets⟩) phase
     cases again with
-    | false =>
-      change ok (next, nextDev, nextSockets) = ok out at rest
-      have same := Library.ok_inj rest
-      subst out
-      exact .stop pulled phase
+    | false => cases Library.ok_inj rest; exact .stop pulled ran
+    | true => exact .again pulled ran (ih next nextDev nextSockets out rest)
+
+/-- Each pull phase is followed by a phase of egress. Only a phase that asks for another round needs a smaller rank. -/
+theorem ResumeRun.of_progress {Rank : Type} {below : Rank → Rank → Prop} (wf : WellFounded below)
+    (inv : State → Prop) (rank : State → Rank)
+    (progress : ∀ start, inv start → ∃ quiet face set out changed resume,
+      iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets = ok (quiet, face, set) ∧
+        UntilBlockedRun driver now tcp udp isIp false false ⟨face, start.dev, set⟩ true out changed resume ∧
+        inv out ∧ (resume = true → below (rank out) (rank start)))
+    {start : State} (live : inv start) : ∃ out, ResumeRun driver now tcp udp isIp start out ∧ inv out := by
+  induction left : rank start using wf.induction generalizing start with
+  | h _ again =>
+    subst left
+    obtain ⟨_, _, _, out, _, resume, pulled, phase, kept, smaller⟩ := progress start live
+    cases resume with
+    | false => exact ⟨out, .stop pulled phase, kept⟩
     | true =>
-      change loop next nextDev nextSockets = ok out at rest
-      exact .again pulled phase (ih next nextDev nextSockets out rest)
+      obtain ⟨final, rest, kept⟩ := again _ (smaller rfl) kept rfl
+      exact ⟨final, .again pulled phase rest, kept⟩
 
 #print axioms resume_egress_of_run
 #print axioms resume_egress_to_run
+#print axioms ResumeRun.of_progress
 
 end StackGlue.Poll

@@ -14,15 +14,17 @@ namespace StackEffect
 
 variable {R MB : Usize}
 
-/-- IP owes a message that it can offer at the clock of the stack. -/
-def owesNow (s : Stack R MB) : Bool := IpEffect.ipReady s.ip s.last_now
+/-- The layers below the sockets have something to do now: IP owes a message that it can offer at the clock of the
+stack, or Link owes IP a notice. -/
+def owesNow (s : Stack R MB) : Bool := IpEffect.ipReady s.ip s.last_now || decide (s.link.owed_up_len > 0#usize)
 
-theorem owesNow_empty {s : Stack R MB} (empty : s.ip.host.icmp.len = 0#usize) : owesNow s = false :=
-  IpEffect.ipReady_empty (by rw [empty]; rfl)
+theorem owesNow_empty {s : Stack R MB} (empty : s.ip.host.icmp.len = 0#usize) (up : s.link.owed_up_len = 0#usize) :
+    owesNow s = false := by
+  simp [owesNow, IpEffect.ipReady_empty (by rw [empty]; rfl), up]
 
 variable {UM UE U P Rows Addr : Type}
 
-/-- The egress goes on at the end of its output: IP has a message to send now, or UDP was asked for
+/-- The egress goes on at the end of its output: a layer below has something to do now, or UDP was asked for
 a datagram, gave none and still wants a poll now. -/
 def goesOn (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : Stack R MB) (u : fictionet_layer_udp.Udp UM U P Rows Addr)
     (asked : Bool) : Result Bool :=
@@ -61,7 +63,7 @@ theorem goesOn_false {s : Stack R MB} {asked : Bool} (off : goesOn udp s u asked
     rintro rfl now
     simp [now] at off
 
-/-- It ends when IP has nothing to send now and UDP's next poll is later. -/
+/-- It ends when the layers below have nothing to do now and UDP's next poll is later. -/
 theorem goesOn_later {s : Stack R MB} {asked : Bool} {wake : U64} (none_ : owesNow s = false)
     (run : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
       udp.fictionet_layer_udpmemoryMemoryInst u = ok wake) (later : wake ≠ 0#u64) : goesOn udp s u asked = ok false := by
@@ -74,8 +76,9 @@ theorem quiet_eq (s : iface.InterfaceOf R MB) (asked changed : Bool) :
       ok (changed || resume, resume)) := by
   unfold iface.egress.InterfaceOf.quiet goesOn owesNow
   rw [last_now_eq, bind_ok, IpEffect.ip_ready_effect, bind_ok]
+  cases IpEffect.ipReady s.stack.ip s.stack.last_now <;> simp
 
-/-- With UDP not asked, IP alone decides. -/
+/-- With UDP not asked, the layers below decide. -/
 theorem quiet_unasked (s : iface.InterfaceOf R MB) (changed : Bool) :
     iface.egress.InterfaceOf.quiet udp s u false changed = ok (changed || owesNow s.stack, owesNow s.stack) := by
   rw [quiet_eq]

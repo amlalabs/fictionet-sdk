@@ -6,8 +6,8 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
-public import FictionetStack.Groups.iface_InterfaceOf_prepare_sockets_bootstrap
 public import FictionetStack.Groups.iface_InterfaceOf_pull_phase
+public import FictionetStack.Groups.iface_InterfaceOf_prepare_sockets_bootstrap
 public import FictionetStack.Groups.iface_PollIngressSingleResult
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
