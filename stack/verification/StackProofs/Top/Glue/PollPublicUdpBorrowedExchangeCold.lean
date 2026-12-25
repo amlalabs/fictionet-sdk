@@ -321,7 +321,7 @@ theorem borrowed_udp_cold_poll1_egress
     rw [hTcpHost6]; exact hSyncMtuEq
   refine ⟨iface2, sSync, s₆, pkt, udpOut, d,
     hSyncRun, hSyncMtuEq, hSyncMtu1500,
-    by rw [hSyncUdp], by rw [hSyncUdp], by rw [hSyncUdp], hSyncPay4, hSyncPay6,
+    by rw [hSyncUdp], by rw [hSyncUdp], by rw [hSyncUdp],
     hMSyncLoc, hMSyncEnt, hPlaceholder.1, hPlaceholder.2.1, hPlaceholder.2.2.1, hPrepEmit, hMtu6,
     ⟨hPoll1, rfl, cfg.changedFalse, hLinkMed, hLinkRL, hLinkOL, hLinkOUL, hLinkDue, hLinkArpDue,
       cfg.stackLinkDue, rfl, cfg.lastNowLeMax,
@@ -453,7 +453,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
     standard_borrowed_cold_udp_pair_send_without_poll start portA portB nonzeroA nonzeroB distinctPorts
       borrowedBareIpLoopbackOctets hRemoteValid data out nonempty fits
   obtain ⟨iface2, sSync, s₆, pkt, udpOut, d,
-    hSyncRun, hSyncMtuEq, hSyncMtu1500, hSyncSrc4, hSyncS4, hSyncS6, hSyncPay4, hSyncPay6,
+    hSyncRun, hSyncMtuEq, hSyncMtu1500, hSyncSrc4, hSyncS4, hSyncS6,
     hMSyncLoc, hMSyncEnt, hRefutes, hResolved, hNeLocal, _, hMtu6, p1, _⟩ :=
     borrowed_udp_cold_poll1_egress cfg start hTcp5 hGen0 hUdpCnt5 hUdp5
       hView5 hLoc5 hRem5 hPort5 hEnt5 hOct5 fits
@@ -501,7 +501,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
     start.udpAddresses, start.configGen,
     hAdd1, hAdd2, hNe, hBind1, hBind2, hColdCallSend, hSend, hLoc5, hEnt5,
     hRecvA5, hRecvB5, hNoObsA5, hNoObsB5,
-    hSyncRun, hSyncMtuEq, hSyncMtu1500, hSyncSrc4, hSyncS4, hSyncS6, hSyncPay4, hSyncPay6,
+    hSyncRun, hSyncMtuEq, hSyncMtu1500, hSyncSrc4, hSyncS4, hSyncS6,
     hMSyncLoc, hMSyncEnt, hRefutes, hResolved, hNeLocal,
     p1.poll1, hMtu6, p1.ipEnc, p1.ipSrc, p1.ipDst, p1.ipProto, p1.ipPay, p1.pktDrop20,
     hUdpDrop8, p1.udpEnc,
@@ -537,7 +537,7 @@ theorem concrete_borrowed_cold_udp_bare_ip_loopback_exchange_hi
           (sendOut : Slice U8), req.options.val = [] →
         Udp.call (borrowUdpMemory .Off) s₄.udp.udp now (.Send req) sendOut =
           ok (some (.Sent (.Refused .DoesNotFit)), s₄.udp.udp, sendOut)) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 → data.length ≤ (udpLimits st).1.val →
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 → payload.length ≤ (udpLimits st).1.val →
         borrowedUdpSend s₄ st hA payload ⟨⟨.V4 borrowedBareIpLoopbackOctets, 5001#u16⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ =
         ok (.Ok (), s₅)) ∧
       mPre.local = .V4 (Array.repeat 4#usize 0#u8) ∧
@@ -579,7 +579,7 @@ theorem concrete_borrowed_cold_udp_bare_ip_loopback_exchange_hi
     hNew, hCfg, hStart, _, hMtu0, hSrc40, hSrc60, _, _, _, hGen0,
     hAdd1, hAdd2, hNe, hBind1, hBind2, hColdCallSend, hSend, hPreLoc, hPreEnt,
     hRecvA5, hRecvB5, _, _,
-    hSyncRun, hSyncMtu, _, _, _, _, _, _, hSyncLoc, hSyncEnt, _, _, _,
+    hSyncRun, hSyncMtu, _, _, _, _, hSyncLoc, hSyncEnt, _, _, _,
     hPoll1, hMtu6, hIpEnc, _, _, _, hIpPay, hDrop20, hDrop8, hUdpEnc,
     hPoll2, hRecvA7, _, hRecvB7, hCountEq, hPrefix, _, hRecvB8⟩ :=
     standard_borrowed_cold_udp_bare_ip_loopback_exchange sources ports stamp id tcpKey udpKey

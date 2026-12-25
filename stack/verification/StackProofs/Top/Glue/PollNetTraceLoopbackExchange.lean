@@ -160,8 +160,8 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
             (by decide) (by decide) }
         ⟨portA.val, portB.val, wire data.val⟩ (wire udpOut.val) := by
   obtain ⟨iface0, iface1, iface2, iface3, tcpHost, udpState, ss, s₁, s₂, s₃, s₄, s₅, _, s₆, s₇, s₈, hA, hB, _, _, pkt,
-    udpOut, buf, count, d, made, configured, start, _, _, _, _, _, _, _, _, _, _, addA, addB, distinct, boundA, boundB, _,
-    queued, _, _, earlyA, earlyB, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, poll1, _, encodes, src, dst, proto, payload, _,
+    udpOut, buf, count, d, made, configured, start, _, _, _, _, _, _, _, _, addA, addB, distinct, boundA, boundB, _,
+    queued, _, _, earlyA, earlyB, _, _, _, _, _, _, _, _, _, _, _, _, _, poll1, _, encodes, src, dst, proto, payload, _,
     _, udpEncodes, poll2, lateA, _, got, total, octets, _, againB⟩ :=
     standard_borrowed_cold_udp_bare_ip_loopback_exchange sources ports stamp id tcpKey udpKey portA portB nonzeroA
       nonzeroB distinctPorts data out nonempty fits outFits

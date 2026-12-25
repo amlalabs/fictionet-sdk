@@ -36,7 +36,7 @@ theorem routed_first_poll_unused_udp {r0 r1 : routes.Route4} {sources : fictione
   obtain ⟨_, _, start, _, _, now, unchanged, _, _, _, _, _, _, _, _, _, _, _, _, polled, _, _, _, noUdp, _⟩ := first
   obtain ⟨x, rowsNow, free, emptyRx, emptyTx, txStart, txTail, metaSize, paySize, _⟩ :=
     standard_owned_udp_initial_rows start
-  obtain ⟨_, _, _, _, _, _, _, _, newSet, _, _, _, _, _, unused, udpRowsEq, _, _, _, idle⟩ := start
+  obtain ⟨_, _, _, _, _, _, _, _, newSet, _, _, _, _, _, unused, udpRowsEq, _, _, idle⟩ := start
   have fields := socket_set_new_fields newSet
   have addr : x.address = none := by
     have initial : ss.udp.udp.rows.slice.val[0]? = some x := by rw [rowsNow]; rfl

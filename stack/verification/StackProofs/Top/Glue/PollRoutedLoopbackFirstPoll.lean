@@ -111,7 +111,7 @@ theorem routed_first_poll_ready (r0 r1 : routes.Route4)
   refine ⟨fresh, configured, ss, out, ⟨make, configure, start, addressing, mtu, now, unchanged, ready.medium,
     ready.v4Len, ready.v4Head, ready.routes4Len, ready.routes4, by rw [ready.config], ready.noRedirect,
     ready.last4, ready.last4Until, ready.sources, ready.sizes, ready.generation, ?_, genCall, mtu,
-    tcpCount, udpCount, rfl, rfl, rfl⟩, ready, restack, ?_⟩
+    tcpCount, udpCount, rfl, rfl⟩, ready, restack, ?_⟩
   · rw [pollRun]
     simp only [pulled, pulled2, Std.bind_ok, Std.uncurry_apply_pair]
     rw [finish, quiet]; rfl

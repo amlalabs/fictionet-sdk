@@ -487,7 +487,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
   rw [hOccFam, hSyncS4, hOccRem, hOccSrc, hOccDst, hOccPay] at hWEnc
   simp only [coldWildcardEmittedAddrs, hToBe] at hWEnc
   obtain ⟨iface2, sameSync, s₆, pkt, udpOut, d, sameRun,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, publicMtu, publicPoll, nativeEmit⟩ :=
+    _, _, _, _, _, _, _, _, _, _, _, publicMtu, publicPoll, nativeEmit⟩ :=
     borrowed_udp_cold_poll1_egress cfg start hTcp5 hGen0 hUdpCount hUdp5
       hView5 hLoc5 hRem5 hPort5 hEnt5 hOct5 fits
   have hSame : sameSync = sSync := Library.ok_inj (sameRun.symm.trans hSyncRun)

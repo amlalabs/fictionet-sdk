@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleReleased
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleRearmed
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoCloseReuseReached
 import StackProofs.Top.Glue.PollTcpOpenRefusedCalls
+import StackProofs.Top.Glue.PollTcpNamedNumbered
 
 /-! # From the constructors to the echo and the released end
 
@@ -150,8 +151,8 @@ private theorem rearm_of_accept {before after : AppVecState 7172#usize 6000#usiz
           (opens := fun _ => True) vecTcpStorageLaws.rows (fun _ _ => trivial) listen
         obtain ⟨es, _, read, left, -⟩ := public_tcp_listen_err_calls vecTcpEntriesLawful listen calls
         cases Library.ok_inj left.read
-        have inside := left.length ▸ (List.getElem?_eq_some_iff.mp here).1
-        have was : es[(UScalar.cast .Usize fresh.row : Usize)]? = some _ := List.getElem?_eq_getElem inside
+        have inside := Nat.lt_of_lt_of_eq (List.getElem?_eq_some_iff.mp here).1 left.length
+        have was := List.getElem?_eq_getElem inside
         cases Option.some.inj (here.symm.trans (left.entry _ _ was))
         obtain ⟨state, -, -, still, -⟩ := tcpEntryAfterCalls_keeps _ _ _
         obtain ⟨_, _, _, _, taken⟩ := StackEffect.add_tcp_taken vecTcpEntriesLawful add
