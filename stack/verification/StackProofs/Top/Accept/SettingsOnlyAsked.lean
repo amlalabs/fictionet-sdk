@@ -101,7 +101,7 @@ theorem link_setting_asked (low : call.LowerShown seen) (e : LinkConfigEv)
     | (rw [low.1] at here; cases here)
     | obtain ⟨_, quiet⟩ := low
       exact ⟨fun a same => absurd same ((quiet.linkNormal e here).quiet.1 a),
-        fun a m clock same => absurd same ((quiet.linkNormal e here).quiet.2 a m clock)⟩
+        fun a m clock same => absurd same ((quiet.linkNormal e here).quiet.2.1 a m clock)⟩
     | exact ⟨fun a same => absurd same ((low.2.1 e here).1 a),
         fun a m clock same => absurd same ((low.2.1 e here).2 a m clock)⟩
 

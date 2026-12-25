@@ -34,17 +34,18 @@ def ConfigurationLogged {R MB : Usize} (time : Nat) (before : Stack R MB) (calls
     List.Forall₂ (ConfigureLinkCall.Logs before.link.broadcasts_capacity.val time) calls asked
 
 theorem ConfigureLinkCall.Logs.quiet {places time : Nat} {call : ConfigureLinkCall} {event : LinkConfigEv}
-    (logs : call.Logs places time event) : LinkEvQuiet event := by
+    (logs : call.Logs places time event)
+    (asks : ∀ {address anycast preferred valid}, call = .request (.Install address anycast preferred valid) → anycast = false) :
+    LinkEvQuiet event := by
   cases call with
-  | address4 =>
-    obtain rfl := logs
-    exact ⟨(fun _ h => nomatch h), (fun _ _ _ h => nomatch h)⟩
-  | broadcasts =>
-    obtain rfl := logs
-    exact ⟨(fun _ h => nomatch h), (fun _ _ _ h => nomatch h)⟩
-  | request =>
+  | address4 | broadcasts => obtain rfl := logs; exact ⟨nofun, nofun, nofun⟩
+  | request asked =>
     obtain ⟨_, _, rfl⟩ := logs
-    exact ⟨(fun _ h => nomatch h), (fun _ _ _ h => nomatch h)⟩
+    refine ⟨nofun, nofun, fun _ _ _ _ _ _ same => ?_⟩
+    have same := (LinkConfigEv.directRequest6.inj same).2.1
+    cases asked with
+    | Withdraw => cases same
+    | Install => exact Bool.false_ne_true ((asks rfl).symm.trans (StackBoundary.AddressRequest.install.inj same).2.1)
 
 theorem ConfigureLinkCall.Logs.settingAt {places time : Nat} {call : ConfigureLinkCall} {event : LinkConfigEv}
     (logs : call.Logs places time event) : SettingAt time event := by
@@ -59,29 +60,26 @@ variable {R MB : Usize} {time : Nat} {before : Stack R MB} {calls : List Configu
 /-- What holds of the events that pass time and of the event of each call holds of all. -/
 theorem ConfigurationLogged.each {P : LinkConfigEv → Prop} (logged : ConfigurationLogged time before calls events)
     (passes : ∀ own, OnlyTime time own → ∀ e ∈ own.map LinkConfigEv.normal, P e)
-    (one : ∀ {call : ConfigureLinkCall} {event}, call.Logs before.link.broadcasts_capacity.val time event → P event) :
+    (one : ∀ {call} {event}, call ∈ calls → call.Logs before.link.broadcasts_capacity.val time event → P event) :
     ∀ e ∈ events, P e := by
   obtain ⟨own, asked, just, rfl, logs⟩ := logged
   intro e here
   rcases List.mem_append.mp here with here | here
   · exact passes own just e here
-  · clear * - one logs here
-    induction logs with
-    | nil => cases here
-    | cons this _ ih =>
-      rcases List.mem_cons.mp here with rfl | here
-      · exact one this
-      · exact ih here
+  · obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem here
+    exact one (List.getElem_mem (logs.length_eq ▸ inside)) (logs.get (logs.length_eq ▸ inside) inside)
 
-/-- A configuration sets no station address and teaches no neighbour. -/
-theorem ConfigurationLogged.quiet (logged : ConfigurationLogged time before calls events) :
-    ∀ e ∈ events, LinkEvQuiet e :=
-  logged.each (fun own _ e here => (linkEvNormal_map_normal own e here).quiet) ConfigureLinkCall.Logs.quiet
+/-- A configuration sets no station address, teaches no neighbour and asks for no anycast address. -/
+theorem ConfigurationLogged.quiet (logged : ConfigurationLogged time before calls events)
+    (asks : ∀ {address anycast preferred valid}, .request (.Install address anycast preferred valid) ∈ calls →
+      anycast = false) : ∀ e ∈ events, LinkEvQuiet e :=
+  logged.each (fun own _ e here => (linkEvNormal_map_normal own e here).quiet)
+    fun mem logs => logs.quiet fun is => asks (is ▸ mem)
 
 /-- Everything a configuration logs is at its time. -/
 theorem ConfigurationLogged.settingAt (logged : ConfigurationLogged time before calls events) :
     ∀ e ∈ events, SettingAt time e :=
-  logged.each (fun _ => onlyTime_settings) ConfigureLinkCall.Logs.settingAt
+  logged.each (fun _ => onlyTime_settings) fun _ => ConfigureLinkCall.Logs.settingAt
 
 end Logged
 

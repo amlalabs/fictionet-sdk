@@ -20,13 +20,9 @@ variable {R MB : Usize} {time : Nat} {before after : Stack R MB} {requested : if
 /-- Every event of a configuration passes time or is what one of its calls logs. -/
 theorem ConfigurationLogged.of_call {calls : List ConfigureLinkCall} {event : LinkConfigEv}
     (logged : ConfigurationLogged time before calls link) (here : event ∈ link) :
-    (∃ own, event = .normal own) ∨ ∃ call ∈ calls, call.Logs before.link.broadcasts_capacity.val time event := by
-  obtain ⟨own, asked, -, rfl, logs⟩ := logged
-  rcases List.mem_append.mp here with here | here
-  · obtain ⟨e, -, rfl⟩ := List.mem_map.mp here
-    exact .inl ⟨e, rfl⟩
-  · obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem here
-    exact .inr ⟨_, List.getElem_mem (logs.length_eq ▸ inside), logs.get (logs.length_eq ▸ inside) inside⟩
+    (∃ own, event = .normal own) ∨ ∃ call ∈ calls, call.Logs before.link.broadcasts_capacity.val time event :=
+  logged.each (P := fun event => (∃ own, event = .normal own) ∨ ∃ call ∈ calls, call.Logs _ time event)
+    (fun own _ e here => .inl (linkEvNormal_map_normal own e here)) (fun mem logs => .inr ⟨_, mem, logs⟩) event here
 
 /-- **A broadcast setting** names the broadcasts of the networks asked for, and Link held others. -/
 theorem ConfigurationAdds.broadcasts (adds : ConfigurationAdds time before after requested accepted link ip)

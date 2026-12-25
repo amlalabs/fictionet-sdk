@@ -83,6 +83,16 @@ def ConfigureLinkCallsOf (before after : Stack R MB) (v4 : Array Cidr4 8#usize) 
     (gone added : List U128), stages.Calls4 gone4 added4 ∧ stages.LinkCalls gone added ∧
       calls = stages.linkCallList gone4 added4 gone added
 
+/-- An accepted configuration asks Link for no anycast address. -/
+theorem ConfigureLinkCallsOf.no_anycast {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing} {calls : List ConfigureLinkCall}
+    (made : ConfigureLinkCallsOf before after v4 n4 v6 n6 routing calls) {address : U128} {anycast : Bool}
+    {preferred valid : Option U32} (asks : .request (.Install address anycast preferred valid) ∈ calls) :
+    anycast = false := by
+  obtain ⟨stages, _, _, _, _, -, -, rfl⟩ := made
+  unfold NativeStackConfigureStages.linkCallList at asks
+  grind
+
 /-- Every Link call of an accepted configuration, from the Link before it to the returned one. -/
 theorem NativeStackConfigureStages.linkCourse {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}

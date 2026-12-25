@@ -36,8 +36,8 @@ theorem ConfigurationAdds.linkQuiet (adds : ConfigurationAdds time before after 
     obtain ⟨rfl, _⟩ := adds
     exact fun _ no => nomatch no
   | true =>
-    obtain ⟨_, _, _, logged⟩ := adds
-    exact logged.quiet
+    obtain ⟨_, _, made, logged⟩ := adds
+    exact logged.quiet made.no_anycast
 
 theorem ConfigurationAdds.settingAt (adds : ConfigurationAdds time before after requested accepted link ip) :
     ∀ e ∈ link, SettingAt time e := by
