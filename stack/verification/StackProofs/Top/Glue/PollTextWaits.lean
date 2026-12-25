@@ -22,7 +22,7 @@ local notation "TcpRows" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_co
 abbrev TextWaitsReaches (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     {Q A : Type} (api : Api Layers Q A) : Prop :=
   ∀ {joined : Layers} {written : fictionet_layer_tcp.Tcp TM B G C O} {tick : U64},
-    fictionet_layer_tcp.Tcp.held_text_waits Tcp joined.upper.first tick = ok written →
+    fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst joined.upper.first tick = ok written →
     PollReach tcp udp api joined { joined with upper := { joined.upper with first := written } }
 
 /-- The call on the native host runs on the joined one, and the two views still match. -/

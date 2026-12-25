@@ -206,7 +206,7 @@ private theorem until_blocked_entries {isIp udpEmpty tcpIdle : Bool} {start out 
     induction run with
     | stop ran => exact egress_round_entries ran
     | next ran _ ih => exact ih.trans (egress_round_entries ran)
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+  refine run.keeps (fun run => ?_) fun _ kept => ⟨kept.entries, kept.receive, kept.send⟩
   cases run with
   | full _ => exact ⟨rfl, rfl, rfl⟩
   | ready _ turns => have kept := rounds turns; exact ⟨kept.entries, kept.receive, kept.send⟩

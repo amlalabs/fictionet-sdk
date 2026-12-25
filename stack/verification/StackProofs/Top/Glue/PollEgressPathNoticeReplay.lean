@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Tcp.HeldTextWaits
 import StackProofs.Top.Glue.PollEgressPathNoticeSpec
 import StackProofs.Top.Glue.PollEgressFrame
 import StackProofs.Top.Glue.PollClosingRelated
@@ -240,7 +241,8 @@ theorem until_blocked_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     out.sockets.tcp.host.too_big = start.sockets.tcp.host.too_big ∧
     out.sockets.udp.udp.too_big = start.sockets.udp.udp.too_big := by
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+  refine run.keeps (fun run => ?_) fun called kept =>
+    ⟨((TcpEffect.held_text_waits_effect _).mp called).too_big.trans kept.1, kept.2⟩
   cases run with
   | full _ => exact ⟨rfl, rfl⟩
   | ready _ turns => simpa only using until_run_keeps_too_big turns
