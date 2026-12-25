@@ -2,7 +2,9 @@ import StackProofs.Top.Glue.PollRelation
 import StackProofs.Top.Glue.IpUp
 import StackProofs.Top.Driven.Rel
 import TcpLayer.Effect.Tcp.TakeLesson
+import TcpLayer.Top.Calls.Unblocked
 import UdpLayer.Effect.Arrive
+import UdpLayer.Top.SendErrorKept
 
 /-! # Join control preservation and path-lesson quietness across frame arrival
 
@@ -326,42 +328,6 @@ theorem pair_arrive_non_error_keeps_too_big
 
 /-! ## Inductive preservation of `too_big = none` across every `ifaceArrive` -/
 
-private theorem tcp_unblocked_keeps_too_big
-    (tcpMem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
-    {t t' : fictionet_layer_tcp.Tcp TM B Runs Rows Owed}
-    (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
-      tcpMem t = ok t') :
-    t'.too_big = t.too_big := by
-  unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at run
-  split at run
-  · unfold fictionet_layer_tcp.Tcp.clear_deferred at run
-    simp only [lift, Std.bind_ok] at run
-    split at run
-    · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run
-      rfl
-    · cases Library.ok_inj run
-      rfl
-  · cases Library.ok_inj run
-    rfl
-
-private theorem udp_unblocked_keeps_too_big
-    (udpMem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
-    {u u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses}
-    (run : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
-      udpMem u = ok u') :
-    u'.too_big = u.too_big := by
-  unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at run
-  split at run
-  · unfold fictionet_layer_udp.Udp.clear_deferred at run
-    obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    rfl
-  · cases Library.ok_inj run
-    rfl
-
 private theorem pair_unblocked_keeps_too_big
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
     (udpMem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
@@ -375,7 +341,8 @@ private theorem pair_unblocked_keeps_too_big
   obtain ⟨t1, ht, run⟩ := Library.bind_ok_inv run
   obtain ⟨u1, hu, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
-  exact ⟨tcp_unblocked_keeps_too_big tcpMem ht, udp_unblocked_keeps_too_big udpMem hu⟩
+  have keepUdp := congrArg fictionet_layer_udp.Udp.too_big (UdpLayerTop.unblocked_shape udpMem hu)
+  exact ⟨TcpTop.unblocked_keeps_too_big tcpMem ht, keepUdp⟩
 
 private theorem pair_release_keeps_too_big
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
