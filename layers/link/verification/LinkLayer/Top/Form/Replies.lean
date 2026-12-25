@@ -297,7 +297,8 @@ theorem linkConfigRuns_replies {c₀ : _root_.Link.Calls.Config} (ether : c₀.b
   induction more using List.reverseRecOn generalizing cs' with
   | nil =>
     rw [List.append_nil] at runs
-    exact ⟨by rw [← linkConfigRuns_addrs4 first runs]; exact held, fun _ mem => absurd mem (by simp [Machines.Rfc.madeDown])⟩
+    exact ⟨by
+      rw [← linkConfigRuns_addrs4 first runs]; exact held, fun _ mem => absurd mem (by simp [Machines.Rfc.madeDown])⟩
   | append_singleton more e ih =>
     rw [← List.append_assoc] at runs
     generalize whole : l ++ more ++ [e] = log at runs
@@ -306,7 +307,8 @@ theorem linkConfigRuns_replies {c₀ : _root_.Link.Calls.Config} (ether : c₀.b
     | snoc before step =>
       obtain ⟨rfl, last⟩ := List.append_inj' whole rfl
       obtain rfl := List.singleton_inj.mp last
-      obtain ⟨addrs, sent⟩ := ih (fun a mem => installs a (mem.imp (List.mem_append_left _) (List.mem_append_left _))) before
+      obtain ⟨addrs, sent⟩ := ih (fun a mem => installs a (mem.imp (List.mem_append_left _) (List.mem_append_left _)))
+        before
       have replies := linkConfigRuns_repliesHeld before
       refine ⟨fun x mem => ?_, fun w mem kind reply => ?_⟩
       · rcases (linkConfigStep_repliesHeld replies step).2 x mem with old | new | new

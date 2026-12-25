@@ -28,7 +28,7 @@ import StackProofs.Top.Accept.LinkGivenRecord
 
 What came on record in one call of a program is what the program, the device and the clock saw, from
 what stands before the call. Proved fields: `frames`, `carried`, `link`, `ip`, `asked`, `clock`,
-`tcpClock`; of
+`tcpClock`, `arp`; of
 `settings` every field but `learns`; `inForce` for every call but the polls (from
 `RecordsHold` after the call); of `polled` the fields `link`, `tcp` and `ip` of `WakesFor`; and `reads`.
 Every other field is an open lemma of a FinalOpen file, so this
