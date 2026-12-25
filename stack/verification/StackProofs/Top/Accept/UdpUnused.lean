@@ -39,7 +39,9 @@ private theorem unused_udp {sends : List Datagram} {calls : List UdpCall} {addre
   split at tells
   all_goals first
     | grind [Program.withoutUdp, QueuedAs]
-    | (casesm ProgramCall <;> first | (cases tcp; done) | (cases own; done)
+    | (casesm ProgramCall <;> first
+      | (cases tcp; done)
+      | (cases own; done)
       | (casesm* core.result.Result _ _, _ × _, Bool <;> grind))
 
 /-- What a call that is not on a UDP socket sent. -/

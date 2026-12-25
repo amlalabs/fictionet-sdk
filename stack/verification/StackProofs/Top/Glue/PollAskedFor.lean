@@ -36,7 +36,6 @@ that came since is one of `read`, and every row of TCP has the generation it had
 structure LoopPoint (p : PublicProfile) (start : p.State) (m₀ : PublicModel p) (read : List (List U8))
     (s : p.State) (m : PublicModel p) : Prop where
   synced : PublicSynced p s m
-  called : IfaceLinkCalled s.ifaceState
   seen : ∃ seen T, PublicPollSeen p start s m₀ (fun events => ∀ frame, .received frame ∈ events → frame.val ∈ read) m seen T
   rows : TcpLayerTopJoin.HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst start.sockets.tcp.host s.sockets.tcp.host
 
@@ -50,12 +49,12 @@ theorem LoopPoint.reached (cur : LoopPoint p start m₀ read s m) : PublicReache
 theorem LoopPoint.ran {device : List (PublicDeviceEvent p.D) → Prop} {extra : PublicModel p → Prop}
     (cur : LoopPoint p start m₀ read s m) (ran : PublicPollRan p s s' m device extra)
     (quiet : ∀ events, device events → ∀ frame, .received frame ∉ events)
-    (synced : ∀ next, next.base = m.base → extra next → PublicSynced p s' next) (called : IfaceLinkCalled s'.ifaceState)
+    (synced : ∀ next, next.base = m.base → extra next → PublicSynced p s' next)
     (rows : TcpLayerTopJoin.HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host s'.sockets.tcp.host) :
     ∃ next, LoopPoint p start m₀ read s' next ∧ extra next := by
   obtain ⟨_, _, before⟩ := cur.seen
   obtain ⟨next, seen, follows, sent, frames, bypass, short, over, limit, still, timed, there, more⟩ := ran
-  exact ⟨next, ⟨synced next follows.base more, called, ⟨_, _, before.trans
+  exact ⟨next, ⟨synced next follows.base more, ⟨_, _, before.trans
     ⟨follows, sent, frames, bypass, short, over, limit, still, timed, there⟩ fun _ _ old new frame here =>
       (List.mem_append.mp here).elim (old frame) fun here => (quiet _ new frame here).elim⟩, cur.rows.trans rows⟩, more⟩
 
@@ -143,8 +142,7 @@ private theorem lower_step_asked {stack : Stack p.R p.MB} {dev : p.recording.D}
       AllAskedFor p.recording start m₀ read dev.2 := by
   obtain ⟨m, cur, asks⟩ := at_
   obtain ⟨next, cur', -⟩ := cur.ran ((public_poll_step_laws p.recording).lowerStep step m cur.reached) sent_no_frame
-    (fun _ base _ => by unfold PublicSynced; rw [base]; exact cur.synced) (lower_step_linkCalled step cur.called)
-    (.refl _)
+    (fun _ base _ => by unfold PublicSynced; rw [base]; exact cur.synced) (.refl _)
   refine ⟨next, cur', ?_⟩
   unfold iface.egress.InterfaceOf.lower_step at step
   obtain ⟨⟨plan, _⟩, prepared, step⟩ := Library.bind_ok_inv step
@@ -153,17 +151,18 @@ private theorem lower_step_asked {stack : Stack p.R p.MB} {dev : p.recording.D}
   | none => cases Library.ok_inj step; exact asks
   | some plan =>
     have ready := cur.reached.lower.ready
+    have called := cur.reached.lower.called
     obtain ⟨⟨_, _, source⟩, -⟩ :=
       coldWildcardLowerPrepared_of_run ⟨ready.linkDue, ready.linkClock, ready.ipClock⟩ prepared
     have link {l l' : StackDriven.LinkState} {hd : layer.Header fictionet_interface_frames.Device} {t : U64}
-        (called : LinkCalled l) (made : linkTakes.LayerInst.prepare l t = ok (some hd, l')) :
+        (called : LinkCalled 4#usize False l) (made : linkTakes.LayerInst.prepare l t = ok (some hd, l')) :
         AskedFor p.recording start m₀ read hd.len.val := .short (by have := (prepare_length called made).1; omega)
     have asked : AskedFor p.recording start m₀ read
         (match plan with | .Link plan => plan.frame_len | .Ip plan => plan.frame_len).val := by
       generalize planned : some plan = found at source
       cases source with
       | idle => cases planned
-      | link made => cases planned; exact link cur.called made
+      | link made => cases planned; exact link called made
       | @ip _ unit hd total _ made headed size =>
         cases planned
         have framed : (if total < hd.least then hd.least else total).val = max (hd.len.val + unit.len.val) hd.least.val := by
@@ -176,11 +175,11 @@ private theorem lower_step_asked {stack : Stack p.R p.MB} {dev : p.recording.D}
       | @refused _ _ _ _ _ next idle _ never _ again =>
         cases next with
         | none => cases planned
-        | some _ => cases planned; exact link ((cur.called.prepare idle).header never) again
+        | some _ => cases planned; exact link ((called.prepare idle).header never) again
       | @deferred _ _ _ _ _ _ _ next idle _ later wanted again =>
         cases next with
         | none => cases planned
-        | some _ => cases planned; exact link (((cur.called.prepare idle).header later).want_retry wanted) again
+        | some _ => cases planned; exact link (((called.prepare idle).header later).want_retry wanted) again
     unfold iface.egress.InterfaceOf.lower_send at step
     dsimp only at step
     rw [StackEffect.Tx.frame_len_eq, Std.bind_ok] at step
@@ -230,7 +229,7 @@ private theorem tcp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : 
   obtain ⟨m, cur, ready, asks⟩ := at_
   obtain ⟨next, cur', ⟨-, ready'⟩, -⟩ := cur.ran
     ((public_poll_step_laws p.recording).tcpStep medium step m cur.reached cur.synced ready) sent_no_frame
-    (fun _ _ more => more.1.1) (tcp_step_linkCalled step cur.called)
+    (fun _ _ more => more.1.1)
     (tcp_step_numbered p.storage.tcpLayer step)
   refine ⟨next, cur', ready', ?_⟩
   obtain ⟨_, _, _⟩ := after
@@ -275,7 +274,7 @@ private theorem udp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : 
   obtain ⟨m, cur, ready, asks⟩ := at_
   obtain ⟨next, cur', ⟨-, ready'⟩, -⟩ := cur.ran
     ((public_poll_step_laws p.recording).udpStep medium step m cur.reached cur.synced ready) sent_no_frame
-    (fun _ _ more => more.1.1) (udp_step_linkCalled step cur.called)
+    (fun _ _ more => more.1.1)
     (.of_rows (congrArg (·.host.rows) (udp_step_keeps_tcp _ _ _ _ step)))
   refine ⟨next, cur', ready', ?_⟩
   obtain ⟨_, _, _⟩ := after
@@ -324,7 +323,7 @@ private theorem LoopPoint.facade (cur : LoopPoint p.recording start m₀ read s 
     (same : next.host = s.sockets.tcp.host) :
     LoopPoint p.recording start m₀ read { s with sockets := { s.sockets with tcp := next } } m := by
   obtain ⟨_, _, seen⟩ := cur.seen
-  refine ⟨?_, cur.called, ⟨_, _, { seen with there := seen.there.tcpFacade same, quiet := { seen.quiet with } }⟩,
+  refine ⟨?_, ⟨_, _, { seen with there := seen.there.tcpFacade same, quiet := { seen.quiet with } }⟩,
     cur.rows.trans (.of_rows (congrArg (·.rows) same))⟩
   have synced := cur.synced
   unfold PublicSynced at synced ⊢
@@ -352,7 +351,7 @@ theorem LoopPoint.loop {out : p.recording.State} {now : time.Instant} {isIp udpE
       facade := fun ⟨m, cur, ready, asks⟩ same => ⟨m, cur.facade same, ready, asks⟩
       pull := fun ⟨m, cur, asks⟩ pulled =>
         have ⟨next, cur', _⟩ := cur.ran ((public_poll_step_laws p.recording).udpPull pulled m cur.reached cur.synced)
-          (fun _ none_ _ here => by rw [none_.1] at here; cases here) (fun _ _ more => more.1) cur.called (.refl _)
+          (fun _ none_ _ here => by rw [none_.1] at here; cases here) (fun _ _ more => more.1) (.refl _)
         ⟨next, cur', asks⟩ }
   exact (kept.loop ⟨m, cur, asks⟩ run).choose_spec.2
 
