@@ -44,14 +44,14 @@ private theorem held_shown (reached : PublicReached p before m) {now : U64} {cs 
 /-- Every ARP reply Link's rules make in a call that leaves the addresses shown is from one of them. -/
 private theorem replies_shown (reached : PublicReached p before m) (saw : call.Saw m next seen)
     (valid : call.Valid p m next seen) (there : PublicReached p after next) (shown : StepOf call step) (g : Program)
-    (ethernet : before.ifaceState.stack.link.medium = .Ethernet)
+    (medium : MediumHeld before s) (ethernet : s.medium = .Ethernet)
     (same : heldBy after.ifaceState.cx.addressing false = heldBy before.ifaceState.cx.addressing false) :
     ∀ w, .frame w ∈ (linkConfigRfc m.base.linkCfg).madeDown (PublicObservation.linkSteps seen) →
       (w.drop 12).take 2 = [8, 6] → (w.drop 20).take 2 = [0, 2] → (w.drop 28).take 4 ∈ shown4 step.addressing := by
   have ether := reached.bareIp
-  rw [← reached.lower.medium, ethernet] at ether
-  obtain ⟨cs, first, _, reads⟩ := reached.link_reads ethernet
-  obtain ⟨_, runs, -⟩ := there.link_reads (MediumHeld.step reached valid there ethernet)
+  rw [← reached.lower.medium, medium.trans ethernet] at ether
+  obtain ⟨cs, first, _, reads⟩ := reached.link_reads (medium.trans ethernet)
+  obtain ⟨_, runs, -⟩ := there.link_reads ((medium.step reached valid there).trans ethernet)
   rw [valid.follows.base, valid.follows.linkLog] at runs
   refine (linkConfigRuns_replies (P := (· ∈ shown4 step.addressing)) ether (fun a mem => ?_) first (fun x mem => ?_)
     (fun a mem => ?_) runs).2
@@ -94,7 +94,7 @@ theorem arp_shown {entries : List (PublicDeviceEntry p.D)} {calls : List (Public
   case isFalse => cases claims
   case isTrue reply =>
     obtain rfl := Option.some.inj claims
-    have sender := replies_shown reached saw ordered.valid there ran.shown g (medium.trans ethernet) same _ mem
+    have sender := replies_shown reached saw ordered.valid there ran.shown g medium ethernet same _ mem
       (octets_of_word (hi := 8) (lo := 6) reply.1 (by decide) (by decide))
       (octets_of_word (hi := 0) (lo := 2) reply.2 (by decide) (by decide))
     rw [shown4_eq] at sender
