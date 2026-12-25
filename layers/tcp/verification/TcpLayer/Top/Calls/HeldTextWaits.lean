@@ -29,10 +29,12 @@ theorem held_text_waits_step (rel : TcpRel mem laws config key cookieKey deviceM
   intro r
   cases untimed : s.text_untimed with
   | false =>
-    exact ⟨s, [], (TcpEffect.held_text_waits_effect mem).mpr (.timed untimed), .refl s, by rwa [List.append_nil], nofun,
-      fun can => by rwa [List.append_nil]⟩
+    refine ⟨s, [], (TcpEffect.held_text_waits_effect mem).mpr (.timed untimed), .refl s, ?_, List.forall_mem_nil _, ?_⟩
+    · rwa [List.append_nil]
+    · rw [OnTime, List.append_nil]
+      exact id
   | true =>
-    obtain ⟨_, _, _, base, -⟩ := rel
+    have ⟨_, _, base, _⟩ := rel
     obtain ⟨s', run, kept, -⟩ := held_text_waits_plus now untimed base
     obtain ⟨es, after, timed, onTime⟩ := OpenResolutionRelWithSettle.of_rows_step now rel (crossed := []) rfl kept
       fun lasting base names => by
