@@ -2,9 +2,10 @@ import LinkLayer.Top.Form.BareIp.Rel
 import LinkLayer.Top.Form.DisabledV6.Rel
 import LinkLayer.Top.Form.Ethernet.Rel
 
-/-! # The MTU a link holds for its device
+/-! # The MTU a link holds for its device, and how many IPv4 addresses
 
-It is the one its configuration names, at every state of the link's form, for each kind of link. -/
+The MTU is the one its configuration names, and the addresses are four or fewer, at every state of the link's form,
+for each kind of link. -/
 
 set_option autoImplicit false
 

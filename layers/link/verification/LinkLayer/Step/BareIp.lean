@@ -150,6 +150,10 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
       device_mtu_eq := ⟨by simp [_root_.Link.Calls.linkLayerConfig, hdmtu],
         by simp [_root_.Link.Calls.linkLayerConfig, hdmtu]⟩
       device_mtu_le := by rw [hdmtu]; exact hdmtu_le
+      station_broadcasts := by
+        match LinkEffect.link_new_to_run Mem config arenas .Ip address sources deviceMtu (some s₀) hnew with
+        | .created (fields := made) .. =>
+          simp [ArpBroadcastsAgree, readArpBroadcasts, _root_.Link.Calls.linkLayerConfig, made.broadcastsLenEq]
       clock := ⟨by rw [hnow]; exact Nat.zero_le _, .inr (by rw [hnow]; rfl)⟩
       arp_table_nil := rfl
       arp_owed_nil := rfl

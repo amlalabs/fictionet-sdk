@@ -253,4 +253,24 @@ theorem linkConfigRuns_addrs4 {c₀ : _root_.Link.Calls.Config}
     cs₁.state.addrs4 = cs₂.state.addrs4 :=
   (linkConfigRuns_agree h1 h2).2.addrs4_eq
 
+/-- Of two states that agree, the second is done when the first is. -/
+theorem done_agree {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
+    (agree : LinkLayerProgress.StateAgree q q') (done : _root_.Link.Calls.Done c q) : _root_.Link.Calls.Done c q' := by
+  obtain ⟨arp, up, missed, six⟩ := done
+  refine ⟨?_, ?_, agree.missedDeadline_eq ▸ missed, fun on => ?_⟩
+  · have same : q'.station c = q.station c := by
+      simp only [_root_.Link.Calls.State.station, agree.addrs4_eq]
+    rw [same, ← agree.arp_eq]
+    exact arp
+  · exact (agree.owedUp_perm.symm.trans (up ▸ .refl _)).eq_nil
+  · obtain ⟨na, ns, own, cache, routers, ages⟩ := six (agree.ipv6Disabled_eq.trans on)
+    refine ⟨(agree.owedNa_perm.symm.trans (na ▸ .refl _)).eq_nil, (agree.owedNs_perm.symm.trans (ns ▸ .refl _)).eq_nil,
+      ?_, ?_, ?_, ?_⟩
+    · rw [← agree.own_eq]; exact own
+    · rw [← agree.cache_eq]; exact cache
+    · rw [← agree.routers_eq]; exact routers
+    · rw [← agree.own_eq, ← agree.arp_eq]; exact ages
+
+#print axioms done_agree
+
 end LinkLayerForm

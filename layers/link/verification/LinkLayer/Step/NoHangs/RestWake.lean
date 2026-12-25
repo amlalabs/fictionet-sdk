@@ -58,7 +58,7 @@ theorem rest_wake_later {s s' : ArrayLink} {now w : U64} (g : NhGround s)
       · rcases cases₁ with h | ⟨owed, b⟩
         · rw [h] at hdef'
           cases hdef'
-        · obtain ⟨ba, bd⟩ := b (by rw [up₁]; rfl)
+        · obtain ⟨ba, bd, -⟩ := b (by rw [up₁]; rfl)
           exact ⟨owed, by omega, by omega⟩
     obtain ⟨owed, ha, hd⟩ := bounds
     have fast := LinkEffect.pull_fast Mem s₁ now up₁ hd ha

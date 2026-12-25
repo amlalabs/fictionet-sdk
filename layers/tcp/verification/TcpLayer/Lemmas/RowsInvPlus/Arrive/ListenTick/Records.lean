@@ -98,7 +98,7 @@ theorem listen_tick_records
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : arrive.Seg} {sy : Syns} {ce : Bool}
     {slot : Usize} {current : conn.Conn Bf Rn}
-    (hprepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (hprepare : 0 < s.owed_len.val → OwesReply mem s now)
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)

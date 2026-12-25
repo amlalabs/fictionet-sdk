@@ -120,7 +120,7 @@ private theorem synRecv_unsent_quiet_selected
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now)) :
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -274,7 +274,7 @@ theorem synRecv_unsent_quiet_route_plus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now)) :
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now) :
     SynRecvRoute mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) := by
@@ -293,7 +293,7 @@ theorem synRecv_unsent_route_plus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (due : SynRecvRoute mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) :
     SynRecvRoute mem laws config key cookieKey deviceMtu s l h now
@@ -312,7 +312,7 @@ theorem arrive_synRecv_unsent_quiet_tick_plus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
@@ -448,7 +448,7 @@ theorem arrive_synRecv_unsent_quiet_tick_plus
   obtain ⟨_, _, afterRows, _, _⟩ := afterInv.witness
   have findAfter := find_for_after_same_ends afterRows.1 hslot_s0 four selected
     (show HasFourTuple current.state from by rw [state]; trivial) ends hfind_s0
-  have prepareAfter : 0 < after.owed_len.val → (OwesPrepare (tcpTakes mem) after (effNow s now) ∨ HeldBack (tcpTakes mem) after (effNow s now)) :=
+  have prepareAfter : 0 < after.owed_len.val → OwesReply mem after (effNow s now) :=
     fun positive => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       (effNow s now) afterInv.toRel positive (prepareTotal (effNow s now) afterInv)
   have quietArrival := synRecv_unsent_quiet_selected afterInv prepareAfter
@@ -500,7 +500,7 @@ theorem arrive_synRecv_unsent_calm_plus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :

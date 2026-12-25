@@ -198,25 +198,25 @@ theorem withdraw_owed (inv : StateInv c s q) (run : Link.address4 Mem s (.Withdr
   exact done.owed
 
 /-- On bare IP no frame is owed, so a request changes the addresses, their count and the ARP timer alone. -/
-theorem bare_address4_frame {rq : fictionet_interface_packets.Address4Request} (inv : BareIpInv c s q)
+theorem bare_address4_frame {rq : fictionet_interface_packets.Address4Request} (inv : BareIpInv (ahead := ahead) c s q)
     (run : Link.address4 Mem s rq = ok s') :
     s' = { s with addresses := s'.addresses, addresses_len := s'.addresses_len, arp_due := s'.arp_due } :=
   LinkEffect.address4_frame_none Mem inv.owed_len_zero run
 
 /-- On bare IP the ARP timer stays off. -/
-theorem bare_address4_due {rq : fictionet_interface_packets.Address4Request} (inv : BareIpInv c s q)
+theorem bare_address4_due {rq : fictionet_interface_packets.Address4Request} (inv : BareIpInv (ahead := ahead) c s q)
     (run : Link.address4 Mem s rq = ok s') : s'.arp_due = core.num.U64.MAX := by
   obtain ⟨_, _, done⟩ := bare_address4_spec inv rq
   cases Library.ok_inj (run.symm.trans done.run)
   exact done.inv.arp_due_max
 
 /-- An installation leaves the frames owed: bare IP. -/
-theorem bare_install_owed (inv : BareIpInv c s q) (run : Link.address4 Mem s (.Install address) = ok s') :
+theorem bare_install_owed (inv : BareIpInv (ahead := ahead) c s q) (run : Link.address4 Mem s (.Install address) = ok s') :
     owedRing s' = owedRing s := by
   rw [bare_address4_frame inv run]
 
 /-- A withdrawal leaves the frames owed: bare IP. -/
-theorem bare_withdraw_owed (inv : BareIpInv c s q) (run : Link.address4 Mem s (.Withdraw address) = ok s') :
+theorem bare_withdraw_owed (inv : BareIpInv (ahead := ahead) c s q) (run : Link.address4 Mem s (.Withdraw address) = ok s') :
     owedRing s' = owedRing s := by
   rw [bare_address4_frame inv run]
 

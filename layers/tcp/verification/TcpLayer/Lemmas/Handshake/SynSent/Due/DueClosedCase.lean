@@ -238,7 +238,7 @@ theorem finish_synSent_due_closed_case
     {seg : arrive.Seg} {sy : Syns} {ce : Bool}
     {slot : Usize} {row current : conn.Conn Bf Rn}
     (hRel_s : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hprepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (hprepare : 0 < s.owed_len.val → OwesReply mem s now)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws)
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))

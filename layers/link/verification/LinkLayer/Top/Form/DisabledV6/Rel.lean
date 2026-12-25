@@ -3,6 +3,7 @@ import LinkLayer.Top.Form.BroadcastInv
 import LinkLayer.Top.Form.Normal
 import LinkLayer.Top.Form.Runs
 import LinkLayer.Top.Form.Setters.Broadcasts
+import LinkLayer.Top.Form.TypedLog
 import TcpProtoSpec.Decide
 
 /-! # The relation of an Ethernet link under MTU 1280 and its log
@@ -28,6 +29,7 @@ structure DisabledV6EthConfigRelBody (c₀ : _root_.Link.Calls.Config)
     (cs : LinkConfigState) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs
   kept : Machines.Calls.Kept (linkConfigRfc c₀) _root_.Link.Calls.linkReading l h
+  typed : TypedLog l
   inv : DisabledV6EthInv (effectiveConfig c₀ cs) s cs.state
 
 /-- Evolving Link relation over `linkConfigRfc c₀` for IPv6-disabled Ethernet
@@ -39,7 +41,7 @@ def DisabledV6EthConfigRel (c₀ : _root_.Link.Calls.Config)
 /-- Lift any static `DisabledV6EthRel c₀` state into `DisabledV6EthConfigRel c₀`. -/
 theorem DisabledV6EthConfigRel.of_disabledV6EthRel {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List _root_.Link.Calls.Ev} {h : LinkCrossed}
-    (rel : DisabledV6EthRel c₀ s l h) :
+    (rel : DisabledV6EthRel c₀ s l h) (typed : ∀ e ∈ l, TypedFrame e) :
     DisabledV6EthConfigRel c₀ s (l.map LinkConfigEv.normal) h := by
   obtain ⟨q, hrun, hkept, hinv⟩ := rel
   have heff : effectiveConfig c₀ ⟨c₀.station.ipv4Broadcasts, .ofConfig c₀, q⟩ = c₀ := effectiveConfig_start c₀ q
@@ -49,6 +51,7 @@ theorem DisabledV6EthConfigRel.of_disabledV6EthRel {c₀ : _root_.Link.Calls.Con
   exact ⟨⟨c₀.station.ipv4Broadcasts, .ofConfig c₀, q⟩,
     { runs := linkConfigRuns_of_normal hrun
       kept := hkept'
+      typed := TypedLog.extend (l := []) (fun _ => nofun) typed
       inv := by rwa [heff] }⟩
 
 /-- Extend a `DisabledV6EthConfigRelBody` by a normal `_root_.Link.Calls.Step` run
@@ -67,7 +70,9 @@ theorem DisabledV6EthConfigRelBody.extend_normal {c₀ : _root_.Link.Calls.Confi
       (es.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).up))
     (hd : List.Forall₂ _root_.Link.Calls.linkReading.down (Machines.Calls.downs xs)
       (es.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).down))
-    (hinv' : DisabledV6EthInv (effectiveConfig c₀ cs) s' q') :
+    (hinv' : DisabledV6EthInv (effectiveConfig c₀ cs) s' q')
+    (heard : (∀ b, .below b ∉ xs) ∨ ∀ e ∈ es, LinkLayerArp.TypedFrame e := by
+      exact .inl fun b there => by simp [below_not_mem_pulled] at there) :
     DisabledV6EthConfigRelBody c₀ s' (l ++ es.map LinkConfigEv.normal) (h ++ xs)
       { cs with state := q' } := by
   have hk := body.kept
@@ -77,6 +82,7 @@ theorem DisabledV6EthConfigRelBody.extend_normal {c₀ : _root_.Link.Calls.Confi
   exact
     { runs := linkConfigRuns_append_normal body.runs hes
       kept := hk'
+      typed := body.typed.extend (typedFrame_of_heard hb heard)
       inv := hinv' }
 
 /-- Complete disabled-IPv6 Ethernet readback preserved by `DisabledV6EthConfigRel c₀`. -/
@@ -222,6 +228,7 @@ theorem DisabledV6EthConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
   exact ⟨s2, ha4_real, cs',
     { runs := .snoc body.runs hstep'
       kept := disabledV6EthConfigKept_append_silent body.runs body.kept hstep' rfl rfl rfl rfl
+      typed := body.typed.direct
       inv := inv2 }⟩
 
 /-- A step that keeps what `DisabledV6EthInv` reads outside the shadow link keeps it, given
@@ -310,6 +317,7 @@ theorem DisabledV6EthConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.C
   exact ⟨s0, hrun, cs',
     { runs := .snoc body.runs hstep'
       kept := disabledV6EthConfigKept_append_silent body.runs body.kept hstep' rfl rfl rfl rfl
+      typed := body.typed.direct
       inv := hinv' }⟩
 
 theorem DisabledV6EthConfigRel.emptySpaced {c₀ : _root_.Link.Calls.Config}
@@ -467,6 +475,7 @@ theorem DisabledV6EthConfigRel.request6_step {c₀ : _root_.Link.Calls.Config}
   exact ⟨hnoop, cs,
     { runs := .snoc body.runs hstep'
       kept := disabledV6EthConfigKept_append_silent body.runs body.kept hstep' rfl rfl rfl rfl
+      typed := body.typed.direct
       inv := inv }⟩
 
 end LinkLayerForm

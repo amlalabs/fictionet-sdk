@@ -154,7 +154,9 @@ structure Apply6Step12 (c : _root_.Link.Calls.Config) (s : ArrayLink)
     (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 32).map readOwedUp
   hs2_nd : ∃ dropped live,
     (apply6QBase s q address after1 actions confirmed m).nd.owedNa.Perm (dropped ++ live) ∧
-    (∀ x ∈ dropped, m = true) ∧
+    (∀ x ∈ dropped, (q.nd.assigned x.target = true ∧
+      (q.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+      m = true) ∧
     List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8)) live
   hs2_dnf : DeferredNowFresh s2
@@ -243,7 +245,9 @@ theorem apply6_step12 {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       q_base.nd.owedUp = (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 32).map readOwedUp ∧
       (∃ dropped live,
         q_base.nd.owedNa.Perm (dropped ++ live) ∧
-        (∀ x ∈ dropped, m = true) ∧
+        (∀ x ∈ dropped, (q.nd.assigned x.target = true ∧
+      (q.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+      m = true) ∧
         List.Forall₂ (NdNaRel c q s.address)
           (owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8)) live) ∧
       ((actions.queued ≠ .Unreachable →
@@ -253,8 +257,9 @@ theorem apply6_step12 {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         s1.owed_up = s.owed_up ∧ s1.owed_up_start = s.owed_up_start ∧ s1.owed_up_len = s.owed_up_len := by
       rw [hs1_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨dropped0, live0, hperm0, hdrop0, hlive0⟩ := inv.owed_nd_rel
-    have hdrop0_m : ∀ x ∈ dropped0, m = true :=
-      fun x hx => missedAt_of_dropped_mem inv hm hperm0 hdrop0 hx
+    have hdrop0_m : ∀ x ∈ dropped0, (q.nd.assigned x.target = true ∧
+        (q.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧ m = true :=
+      fun x hx => ⟨(hdrop0 x hx).1, missedAt_of_dropped_mem inv hm hperm0 hdrop0 hx⟩
     cases hq_act : actions.queued with
     | Keep | Send =>
       have hnu : (readActions actions).contains .addressUnreachable = false := by
@@ -462,15 +467,17 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
             Option.map_none, ha, ↓reduceIte]
           exact inv.cache_eq a
       have howed_nd' : ∃ dropped live, q_base.nd.owedNa.Perm (dropped ++ live) ∧
-          (∀ x ∈ dropped, q_base.nd.missedDeadline = true ∨
-            ((q_base.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+          (∀ x ∈ dropped, (q_base.nd.assigned x.target = true ∧
+              (q_base.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+            (q_base.nd.missedDeadline = true ∨
               (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
                 (q_base.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
               x.received + 1000 < s'.now.val ∧
           ∀ t, s'.now.val ≤ t + 1 → q_base.nd.deferrals t = none)) ∧
           List.Forall₂ (NdNaRel c q_base s'.address) (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) live := by
         obtain ⟨dr, lv, hp, hd, hl⟩ := hs2_nd
-        refine ⟨dr, lv, hp, fun x hx => Or.inl (by rw [hqb_keep.missed_deadline]; exact hd x hx), ?_⟩
+        refine ⟨dr, lv, hp, fun x hx => ⟨by unfold _root_.Link.Calls.NdState.assigned; rw [hqb_keep.own]; exact (hd x hx).1,
+              Or.inl (by rw [hqb_keep.missed_deadline]; exact (hd x hx).2)⟩, ?_⟩
         have hs'_ow : s'.owed = s2.owed ∧ s'.owed_start = s2.owed_start ∧ s'.owed_len = s2.owed_len ∧ s'.address = s.address :=
           ⟨rfl, rfl, rfl, hs2_keep.address⟩
         rw [hs'_ow.1, hs'_ow.2.1, hs'_ow.2.2.1, hs'_ow.2.2.2]
@@ -837,7 +844,8 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
             case deferredNowFresh =>
               exact hs2_dnf
             case owedNdRel =>
-              exact ⟨dr, lv, hp, fun x hx => Or.inl (by rw [hqb_keep.missed_deadline]; exact hd x hx), by
+              exact ⟨dr, lv, hp, fun x hx => ⟨by unfold _root_.Link.Calls.NdState.assigned; rw [hqb_keep.own]; exact (hd x hx).1,
+              Or.inl (by rw [hqb_keep.missed_deadline]; exact (hd x hx).2)⟩, by
                   rw [hs2_keep.address]
                   have hqb_arp : q_base.arp = q.arp := hqb_keep.arp
                   have hqb_own : q_base.nd.own = q.nd.own := hqb_keep.own

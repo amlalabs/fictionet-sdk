@@ -283,9 +283,7 @@ theorem emit_ns_spec
             obtain ⟨dropped, live, hperm, hdrop, hlive⟩ := inv.owed_nd_rel
             refine ⟨dropped, live, hperm, fun x hx => ?_,
               hlive.imp fun {o1 o2} h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned, q', hq_at] using h⟩
-            rcases hdrop x hx with hmd | hrest
-            · exact Or.inl (hm.mpr (Or.inl hmd))
-            · exact Or.inr hrest
+            exact (hdrop x hx).imp_right (.imp_left fun hmd => hm.mpr (Or.inl hmd))
           case activeCountLt =>
             have hac : activeCount s'.nd.cache.val = activeCount s.nd.cache.val := by
               rw [hc'split, hcsplit]; simp only [activeCount, List.countP_append, List.countP_cons, n']
@@ -622,9 +620,7 @@ theorem emit_rs_spec
             obtain ⟨dropped, live, hperm, hdrop, hlive⟩ := inv.owed_nd_rel
             refine ⟨dropped, live, hperm, fun x hx => ?_,
               hlive.imp fun {o1 o2} h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h⟩
-            rcases hdrop x hx with hmd | hrest
-            · exact Or.inl (hm.mpr (Or.inl hmd))
-            · exact Or.inr hrest
+            exact (hdrop x hx).imp_right (.imp_left fun hmd => hm.mpr (Or.inl hmd))
           case enabledInv =>
             exact ⟨(fun hno => by rw [hen_yes] at hno; cases hno), inv.enabled_inv.2⟩
           case rsLen =>

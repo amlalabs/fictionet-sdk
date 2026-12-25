@@ -44,8 +44,8 @@ theorem DisabledV6EthConfigRel.set_receive_limit_step (rel : DisabledV6EthConfig
       (stateInv_limit body.inv.shadow limit) body.inv.cap }⟩
 
 /-- Bare IP. -/
-theorem BareIpConfigRel.set_receive_limit_step (rel : BareIpConfigRel c₀ s l h)
-    (ran : Link.set_receive_limit Mem s limit = ok s') : BareIpConfigRel c₀ s' l h := by
+theorem BareIpLogRel.set_receive_limit_step {ahead : Prop} (rel : BareIpLogRel ahead c₀ s l h)
+    (ran : Link.set_receive_limit Mem s limit = ok s') : BareIpLogRel ahead c₀ s' l h := by
   obtain rfl := written ran
   obtain ⟨cs, body⟩ := rel
   exact ⟨cs, { body with
@@ -67,7 +67,7 @@ theorem DisabledV6EthClockRel.set_receive_limit_step (rel : DisabledV6EthClockRe
 
 #print axioms LinkConfigRel.set_receive_limit_step
 #print axioms DisabledV6EthConfigRel.set_receive_limit_step
-#print axioms BareIpConfigRel.set_receive_limit_step
+#print axioms BareIpLogRel.set_receive_limit_step
 #print axioms LinkClockRel.set_receive_limit_step
 #print axioms DisabledV6EthClockRel.set_receive_limit_step
 

@@ -75,7 +75,7 @@ theorem prepare_owed
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (total : PrepareTotal mem laws config key cookieKey deviceMtu) (now : U64)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
-    0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) := fun positive =>
+    0 < s.owed_len.val → OwesReply mem s now := fun positive =>
   TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now rel positive
     (total now rel)
 

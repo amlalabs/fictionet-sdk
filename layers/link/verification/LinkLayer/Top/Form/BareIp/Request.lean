@@ -9,8 +9,7 @@ import LinkLayer.Top.Form.Setters.Clock
 
 /-! # The setters on a bare IP link
 
-The rules of a bare IP link read no broadcast list, so a new list keeps `BareIpInv`. `Link.address4`,
-`Link.set_ipv4_broadcasts` and `discovery.Link.request`, at any clock, keep it too. -/
+`Link.address4`, `Link.set_ipv4_broadcasts` and `discovery.Link.request`, at any clock, keep `BareIpInv`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_link
@@ -22,15 +21,6 @@ set_option autoImplicit false
 namespace LinkLayerForm
 
 variable {ahead : Prop}
-
-/-! ## Broadcast independence on `c.bareIp = true` -/
-
-theorem bareIpInv_filterBroadcastArp {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (bs : List _root_.Link.Bytes) (inv : BareIpInv (ahead := ahead) c s q) :
-    BareIpInv (ahead := ahead) (withBroadcasts c bs) s (filterBroadcastArp (withBroadcasts c bs) q) :=
-  { inv with
-    arp_asked_nil := by simp [filterBroadcastArp, inv.arp_asked_nil] }
 
 /-! ## `Link.address4` and `Link.set_ipv4_broadcasts` on `BareIpInv` -/
 
@@ -63,15 +53,21 @@ theorem bareIp_set_ipv4_broadcasts_spec {c : _root_.Link.Calls.Config}
   obtain ⟨s', hrun⟩ := LinkLayerTop.set_ipv4_broadcasts_returns s bs used
   obtain ⟨w, run⟩ := (LinkEffect.set_ipv4_broadcasts_effect Mem _ _ _).mp hrun
   obtain ⟨idle, same⟩ := broadcasts_rows_idle inv.nb_idle run
-  have inv' : BareIpInv (ahead := ahead) c s' q := by
+  have agree := LinkLayerReceive.set_ipv4_broadcasts_agrees s s' c.station bs hrun
+  have inv' : BareIpInv (ahead := ahead) (withBroadcasts c newBs) s' (filterBroadcastArp (withBroadcasts c newBs) q) := by
+    change ArpBroadcastsAgree s' (withBroadcasts c newBs).station at agree
     unfold SameButNeighbours at same
     unfold RowsIdle at idle
     generalize s'.neighbours = rows at same idle
-    rw [same]
-    exact { inv with nb_idle := idle, arp_due_max := rfl }
+    rw [same] at agree ⊢
+    exact { inv with
+      station_broadcasts := agree
+      nb_idle := idle
+      arp_due_max := rfl
+      arp_asked_nil := by simp [filterBroadcastArp, inv.arp_asked_nil] }
   have fewer : s'.neighbours_used.val ≤ s.neighbours_used.val :=
     (LinkLayerTop.set_ipv4_broadcasts_used hrun).1
-  exact ⟨s', hrun, bareIpInv_filterBroadcastArp newBs inv', fewer.trans used,
+  exact ⟨s', hrun, inv', fewer.trans used,
     (link_set_ipv4_broadcasts_keeps_parts hrun).2.1⟩
 
 /-! ## `discovery.Link.request` on `BareIpInv` for arbitrary `now : U64` -/

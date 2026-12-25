@@ -160,7 +160,7 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hret : segIn.facts.returnRoute = none)
-    (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (hprep : 0 < s.owed_len.val → OwesReply mem s now)
     -- Not yet proved (see the module comment).
     -- The classifier's row facts (`synRecvEnv_of_slot`) past the invariant: the <SYN,ACK>
     -- was sent, and `CrossingOffers` holds after a simultaneous open.

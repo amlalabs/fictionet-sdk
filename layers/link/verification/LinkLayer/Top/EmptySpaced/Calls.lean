@@ -18,7 +18,7 @@ variable {a b : ArrayLink}
 
 theorem address4 {request : fictionet_interface_packets.Address4Request} (h : EmptySpaced a)
     (ran : Link.address4 Mem a request = ok b) : EmptySpaced b :=
-  emptySpacedKeeper.step h (address4_step_kept ran)
+  emptySpacedKeeper.step h (address4_step_kept ran) id
 
 theorem request {now : U64} {request : fictionet_interface_packets.AddressRequest} (h : EmptySpaced a)
     (ran : discovery.Link.request Mem a now request = ok b) : EmptySpaced b :=

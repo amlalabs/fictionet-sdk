@@ -199,23 +199,14 @@ theorem bytes4_inj {a b : U32} (h : bytes4 a = bytes4 b) : a = b := by
 def readArpBroadcasts (s : ArrayLink) : List _root_.Link.Bytes :=
   (s.ipv4_broadcasts.val.take s.broadcasts_len.val).map bytes4
 
-/-- Agreement on entries the native link can treat as directed broadcasts. -/
+/-- The station's directed broadcasts are the link's, in the same order. -/
 def ArpBroadcastsAgree (s : ArrayLink) (cfg : _root_.Link.Station.Config) : Prop :=
-  ∀ address : U32, (address &&& 3#u32) = 3#u32 →
-    (bytes4 address ∈ cfg.ipv4Broadcasts ↔
-      address ∈ s.ipv4_broadcasts.val.take s.broadcasts_len.val)
+  cfg.ipv4Broadcasts = readArpBroadcasts s
 
-theorem arpBroadcastsAgree_of_read (s : ArrayLink) (cfg : _root_.Link.Station.Config)
-    (settings : cfg.ipv4Broadcasts = readArpBroadcasts s) : ArpBroadcastsAgree s cfg := by
-  intro address _
-  rw [settings]
-  unfold readArpBroadcasts
-  constructor
-  · intro present
-    obtain ⟨other, member, value⟩ := List.mem_map.mp present
-    rwa [bytes4_inj value] at member
-  · intro member
-    exact List.mem_map.mpr ⟨address, member, rfl⟩
+theorem ArpBroadcastsAgree.mem {s : ArrayLink} {cfg : _root_.Link.Station.Config} (agree : ArpBroadcastsAgree s cfg)
+    (address : U32) : bytes4 address ∈ cfg.ipv4Broadcasts ↔ address ∈ s.ipv4_broadcasts.val.take s.broadcasts_len.val := by
+  rw [agree, readArpBroadcasts]
+  exact List.mem_map_of_injective fun _ _ => bytes4_inj
 
 /-- The station and native link classify the same IPv4 ARP groups when they read the same interface broadcasts. -/
 theorem arp_group4_matches_station (s : ArrayLink) (cfg : _root_.Link.Station.Config)
@@ -264,8 +255,7 @@ theorem arp_group4_matches_station (s : ArrayLink) (cfg : _root_.Link.Station.Co
       ((address &&& 3#u32) = 3#u32 ∧
         address ∈ s.ipv4_broadcasts.val.take s.broadcasts_len.val) := by
     rw [low]
-    exact ⟨fun ⟨mask, listed⟩ => ⟨mask, (configured address mask).mp listed⟩,
-      fun ⟨mask, listed⟩ => ⟨mask, (configured address mask).mpr listed⟩⟩
+    exact and_congr_right fun _ => configured.mem address
   have reflectsCfg : cfg.ipv4ArpGroup (bytes4 address) = true ↔
       address.val / 2 ^ 28 = 14 ∨ address = core.num.U32.MAX ∨
         (address &&& 3#u32) = 3#u32 ∧

@@ -110,6 +110,7 @@ theorem LinkClockRel.learn_step (rel : LinkClockRel c₀ s t l h) (address : U32
     exact .inl ⟨_, by rw [clock]; exact body.clock_le, {
       runs := .snoc facts.runs step
       kept := kept_learn facts.runs facts.kept step
+      typed := facts.typed.direct
       inv := inv
       solicit_at := solicitAtInv_of_rsFields (congrArg rsFields nd) facts.solicit_at
       cap_fresh := ⟨after, taught_fresh (s := s) facts.inv.clock_eq facts.inv.keep_ms_eq facts.inv.station_timeout facts.cap_fresh.2⟩
@@ -143,6 +144,7 @@ theorem DisabledV6EthClockRel.learn_step (rel : DisabledV6EthClockRel c₀ s t l
     refine .inl ⟨by rw [clock]; exact early, _, {
       runs := .snoc body.runs step
       kept := kept_learn body.runs body.kept step
+      typed := body.typed.direct
       inv := ?_ }⟩
     clear ran shadowed outcome clock room
     generalize out = o at same shadow capacity
