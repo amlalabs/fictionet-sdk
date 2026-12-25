@@ -81,7 +81,8 @@ to `now`, the one row is written, and nothing else changes. A refused SEND chang
 only the moment the row keeps. -/
 structure TcpHostSendWritten (laws : TcpStorageLaws mem) (before after : Host) (now : U64) (slot : Usize)
     (count : Usize) (said : fictionet_interface_streams.tcp.TcpHostAnswer) : Prop where
-  host : after = { before with clock := TcpLayerStepClock.effNow before now, rows := after.rows }
+  host : after = { before with
+    text_untimed := after.text_untimed, clock := TcpLayerStepClock.effNow before now, rows := after.rows }
   rows : (RowsOps).count after.rows = (RowsOps).count before.rows
   other : ∀ i, i ≠ slot → (RowsOps).row after.rows i = (RowsOps).row before.rows i
   row : ∃ conn conn', (RowsOps).row before.rows slot = ok (some conn) ∧

@@ -191,7 +191,8 @@ theorem take_general_go_slice_react
       let es := procEv (slotRecordId at_ c) inc.pair x m ::
         rs.map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c))
       Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, s') ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ = ok (some c') ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ =
+        ok (some (TcpEffect.waitedRow c')) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r l es t t ∧
       (RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
@@ -412,7 +413,7 @@ theorem take_general_go_slice_react
     fun _ => t_reset.trans hreset0
   have h_pending_reset_tracked : c'.reset ≠ conn.Reset.None → c'.owes = true :=
     fun hne => absurd (t_reset.trans hreset0) hne
-  have h_retrans_limits_wf : c'.retrans.r2_syn_ms = 180000#u64 ∧
+  have h_retrans_limits_wf : c'.retrans.r2_syn_ms = conn.r2SynMs ∧
       c'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT :=
     ⟨by rw [t_r2s.1]; exact hRows.retrans_limits_wf at_ c hslot,
      by rw [t_r2s.2]; exact hRows.next_rtt_default at_ c hslot⟩
@@ -437,11 +438,10 @@ theorem take_general_go_slice_react
   have rtoRange := go_slice_rto_range (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
     timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
     (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes oldSynAcked (hNB.rtt_min_floor at_ c hslot).2 oldRtoFloor oldRtoCap
-  obtain ⟨persist, persistWake, -, state, nowEq, configEq⟩ :=
-    go_slice_persist_wake (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+  obtain ⟨persist, -, state, nowEq, configEq⟩ :=
+    go_slice_persist (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
       timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
       (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
-      (timerWf.connected hft).una_le_next (timerWf.connected hft).next_le_max s.clock (hNB.persist_at_una at_ c inc hactive)
   have persistFloor : c'.timers.persist ≠ seq.FAR →
       ∃ t, t ≤ c'.now.val ∧ min (t + 1) seq.FAR.val ≤ c'.timers.persist.val := by
     intro finite
@@ -471,7 +471,7 @@ theorem take_general_go_slice_react
       h_live_no_reset
       h_live_no_close_report
       h_rx_shift_eq h_retrans_limits_wf h_ts_offset_sync h_receive_shift_sync h_pre_sync_clean
-      rtoRange ⟨persistFloor, persistWake, (fun tw => by
+      rtoRange ⟨persistFloor, (fun tw => by
         rw [state, (TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env
           (Or.inl hest) hgo).eq_of_ne (by rw [hest]; intro e; cases e), hest] at tw
         cases tw),
@@ -485,7 +485,7 @@ theorem take_general_go_slice_react
       (fun _ _ he hlen _ _ _ => .inl (Or.inl (t_len (by
         have e : c'.send.una.val = c'.send.max.val := by rw [he]
         omega))))
-      (.of_state (by rw [t_st, hest]; nofun))
+      (fun back buffered => .inl (t_len (by rw [back]; omega))) (fun waits => .inl (t_fin waits))
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by
         have e : c'.send.una.val = c'.send.max.val := by rw [he]
         omega))))

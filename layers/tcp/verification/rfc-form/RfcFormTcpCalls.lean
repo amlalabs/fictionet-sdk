@@ -41,7 +41,12 @@ reads `HostForm.form` for a layer of calls:
 * `unsentSeg`: IP answered a connection segment's SEND with a refusal
   (RFC 1122 §3.4); records the segment as `.sent` in `toHostLog` (lost on the
   way so RTO retransmits it) while emitting `down = [.conn ...]` and
-  `below = [reason.below]`.
+  `below = [reason.below]`. Without `lost`, for want of a route or of the
+  source address, it is not logged: it was not sent, SND.NXT stays (RFC 9293
+  §3.8) and it is still to be sent when the host has a way for it again. The
+  retransmission timer runs meanwhile (`sizeRefusalOk`), from a `.lowerDeferred`
+  if from nothing else, so R2 ends a connection that never gets a way (RFC 9293
+  §3.8.3 (c)).
 * `pathLimited`: IP refused a connection segment's SEND as larger than it
   may send whole, naming the most transport octets it now takes: its MMS_S
   (RFC 9293 §3.7.1; RFC 1122 §3.3.3). When that limit lowers the
@@ -52,7 +57,8 @@ reads `HostForm.form` for a layer of calls:
   at the new size, so SND.NXT stays (RFC 9293 §3.8). A size refusal whose
   limit lowers no path limit is a plain `unsentSeg` (`PathLimitOk`).
 * `deferred`: the layer below answered `Sending::Later` for record `nm` at
-  time `t` (`Layer::deferred`); witnesses `AckDeferredBelow` without altering
+  time `t` (`Layer::deferred`), or IP refused its segment for want of a route
+  or of the source address (`unsentSeg` without `lost`); witnesses `AckDeferredBelow` without altering
   `Allowed` or permitting dropped ACKs.
 * `queueReport` / `pullReport`: separate the moment a report is queued in
   `toHostLog` (preserving `rfc/tcp`'s `inResponse` verbatim) from the moment
@@ -171,9 +177,10 @@ inductive CallsEv (Message : Type) where
   send it. `owedStep` takes it only at `t = 2^64 - 2`, the ceiling. -/
   | droppedReply (t : Nat)
   /-- A connection segment whose SEND IP refused (`Layer::unsent`, RFC 1122 §3.4):
-  logged as `.sent` in `toHostLog` so RTO retransmits it. -/
+  logged as `.sent` in `toHostLog` so RTO retransmits it. Without `lost` it is
+  not logged, so it is still to be sent (`sizeRefusalOk` says when). -/
   | unsentSeg (nm : Nat) (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore)
-      (reason : IpRefusal)
+      (reason : IpRefusal) (lost : Bool)
   /-- A connection segment `tx`, the SEND IP refused as too large, naming the
   transport limit `limit` at time `t`: the largest transport-layer message
   IP now lets TCP send, its MMS_S (RFC 9293 §3.7.1: "Eff.snd.MSS =
@@ -189,7 +196,7 @@ inductive CallsEv (Message : Type) where
   | pathLimited (nm : Nat) (pair : Lookup.Pair Address) (t : Nat) (limit : Nat) (tx : Tx)
       (more : SendMore) (lost : Bool)
   /-- The lower layer answered `Sending::Later` for record `nm` at time `t`
-  (`Layer::deferred`). -/
+  (`Layer::deferred`), or IP refused its segment and it was not lost (`unsentSeg`). -/
   | deferred (t : Nat) (nm : Nat)
   /-- Queueing an asynchronous upward report for record `nm` at its causing
   event (recorded in `toHostLog` immediately for `rfc/tcp`'s `inResponse`,
@@ -253,8 +260,8 @@ def toHostLog : List (CallsEv Message) → List (HostEv Message)
   | .sendConnReply .. :: rest => toHostLog rest
   | .unsentConnReply .. :: rest => toHostLog rest
   | .droppedReply _ :: rest => toHostLog rest
-  | .unsentSeg nm pair tx more _ :: rest =>
-      .conn nm ⟨some pair, none, .entry (.sent tx more)⟩ :: toHostLog rest
+  | .unsentSeg nm pair tx more _ lost :: rest =>
+      (if lost then [.conn nm ⟨some pair, none, .entry (.sent tx more)⟩] else []) ++ toHostLog rest
   | .pathLimited nm pair t limit tx more lost :: rest =>
       .conn nm ⟨some pair, none, .entry (.sizeRefusal t limit)⟩ ::
       .conn nm ⟨some pair, none, .entry (.wire (.pathMtuReduced t limit))⟩ ::
@@ -435,7 +442,7 @@ def removeReport (nm : Nat) (r : Report) : List (Nat × Report) → Option (List
 /-- Step the pending-report multiset across one call-layer event. -/
 def reportsStep (prs : List (Nat × Report)) : CallsEv Message → Option (List (Nat × Report))
   | .queueReport nm _ r => some (upsertReport prs nm r)
-  | .unsentSeg nm _ _ _ .addressUnreachableReport =>
+  | .unsentSeg nm _ _ _ .addressUnreachableReport true =>
     some (upsertReport prs nm (.icmp true 1 3))
   | .pullReport _ nm r => removeReport nm r prs
   | .resolution (.failed _ names) => some (recordResolutionReports prs names)
@@ -547,7 +554,7 @@ def CallsEv.below : CallsEv Message → List (CallsBelow Message)
   | .sendConnReply .. => []
   | .unsentConnReply _ _ _ _ _ reason => [reason.below]
   | .droppedReply _ => []
-  | .unsentSeg _ _ _ _ reason => [reason.below]
+  | .unsentSeg _ _ _ _ reason _ => [reason.below]
   | .pathLimited _ _ _ limit _ _ _ => [.sizeRefusal limit]
   | .deferred .. => []
   | .queueReport .. => []
@@ -589,7 +596,7 @@ def CallsEv.down : CallsEv Message → List Down
       [.conn src dst (.segment tx.bytes tx.ect tx.dontFragment more)]
   | .unsentConnReply _ src dst tx more _ =>
       [.conn src dst (.segment tx.bytes tx.ect tx.dontFragment more)]
-  | .unsentSeg _ pair tx more _ =>
+  | .unsentSeg _ pair tx more _ _ =>
       [.conn pair.localSocket.address pair.remoteSocket.address
         (.segment tx.bytes tx.ect tx.dontFragment more)]
   | .pathLimited _ pair _ _ tx more _ =>
@@ -599,7 +606,7 @@ def CallsEv.down : CallsEv Message → List Down
 
 def CallsEv.time : CallsEv Message → Option Nat
   | .host e => e.time
-  | .unsentSeg _ _ tx _ _ => some tx.t
+  | .unsentSeg _ _ tx _ _ _ => some tx.t
   | .pathLimited _ _ t _ _ _ _ => some t
   | .closedOwe t .. | .listenOwe t .. | .cookieOwe t .. | .connRstOwe t .. | .abortOwe t .. | .keepAliveAbortOwe t ..
   | .flushAbort t .. | .sendReply t .. | .unsentReply t ..
@@ -761,13 +768,22 @@ def lowersPath (lcfg : LocalConfig) (cs : Nat → List (Inc Message))
       limit < pathLimit (lcfg.pathVersion (pairVersion pair)) (proj (entries evs)))
   | none => false
 
+/-- The retransmission timer of record `nm` runs after the host log `pre`, as `cs` reads it. -/
+def timerRuns (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (nm : Nat) : Bool :=
+  (current (cs nm) (subLog nm pre).length).any fun (c, evs) => (earliestRtoPosition c.agreed (entries evs)).isSome
+
 /-- A size refusal `x` after the host log `pre`, as `cs` reads it, logged as
 the path reduction exactly when its limit lowers the connection's path
-limit. -/
+limit. A segment IP refused is not lost only when the host had no route for it,
+or refused its arguments, as it does while it does not send from the source
+address: both can change at any time. The retransmission timer runs meanwhile
+(an ACK alone needs none), so R2 ends a connection for which nothing changes. -/
 def sizeRefusalOk (lcfg : LocalConfig) (cs : Nat → List (Inc Message))
     (pre : List (HostEv Message)) : CallsEv Message → Prop
   | .pathLimited nm pair _ limit _ _ _ => lowersPath lcfg cs pre nm pair limit = true
-  | .unsentSeg nm pair _ _ (.tooLarge limit) => lowersPath lcfg cs pre nm pair limit = false
+  | .unsentSeg nm pair _ _ (.tooLarge limit) lost => lost = true ∧ lowersPath lcfg cs pre nm pair limit = false
+  | .unsentSeg nm _ tx _ reason false =>
+      (reason = .refused .noRoute ∨ reason = .refused .arguments) ∧ (tx.seg.segLen = 0 ∨ timerRuns cs pre nm)
   | _ => True
 
 /-- RFC 1191 §6.4 ("The TCP layer must track the PMTU for the destination
@@ -775,7 +791,7 @@ of a connection"), RFC 8201 §5.4, RFC 9293 §3.7.1 (MMS_S), RFC 1122 §3.3.3: a
 size refusal whose limit lowers the connection's path limit is logged as a
 path reduction (`pathLimited`), under every reading of the log before it; a
 size refusal whose limit lowers none is a plain lost segment
-(`unsentSeg … (.tooLarge limit)`). -/
+(`unsentSeg … (.tooLarge limit) true`). -/
 def PathLimitOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message))
     (cookies : Option Cookie.Tag) : Prop :=

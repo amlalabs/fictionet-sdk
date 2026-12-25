@@ -54,6 +54,8 @@ theorem EgressNativeLinkDeviceLaws.resolvingGuarded
     turn := fun run reached at_ => (transport.resolvingGuarded origin links).turn storage sendFacts run reached at_
     pull := fun clock run reached _ => reached.then fun _ live =>
       EgressLinkDeviceReached.withoutFrames rfl (laws.pull clock run live)
+    textWaits := fun called reached => reached.then fun _ live =>
+      EgressLinkDeviceReached.withoutFrames rfl (laws.textWaits called live)
     finish := fun run reached => reached.then fun _ live =>
       EgressLinkDeviceReached.withoutFrames rfl (laws.sweep run live) }
 

@@ -713,7 +713,7 @@ def DataQuietGoInputsResidual (cookieKey : Option TcpCookieKey) (deviceMtu : Aen
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
-    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some (TcpEffect.waitedRow c')) →
     let samp := sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
     ∃ (q : List UInt32) (optUrg : Option Nat)

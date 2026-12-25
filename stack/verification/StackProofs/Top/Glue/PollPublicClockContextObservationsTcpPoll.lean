@@ -1,10 +1,10 @@
 import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpRestPrepare
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
-import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrameBase
+import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
+import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Top.Glue.PollRankLower
 import StackProofs.Top.Glue.PollReceiveLoopFrame
-import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Effect.Time.MaxInstantMs
 import TcpLayer.Top.Calls.OverBack
 import TcpLayer.Top.Join.HoldersSteps

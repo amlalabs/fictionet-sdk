@@ -87,8 +87,8 @@ theorem topRel_cookie_ack_mtu (mem : memory.Memory M Bf Rn Rw Ow)
   obtain ⟨q, h1, h2, h3, h4, rest⟩ := H
   exact ⟨q, h1, h2, h3, (by cases h4; constructor <;> assumption), rest⟩
 
-/-- A log the form allows says of every RECEIVE the host refused what it must. -/
-theorem recv_of_kept {Secret : Type}
+/-- A log the form allows meets its last two rules. -/
+theorem last_of_kept {Secret : Type}
     {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : TcpProtoSpec.EndpointConfig}
     {rd : Reading (TcpProtoSpec.HostCalls.CallsBelow Msg) TcpProtoSpec.HostForm.Up
@@ -97,20 +97,19 @@ theorem recv_of_kept {Secret : Type}
     {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
     {h : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Empty Empty Nr)}
     (kept : Kept (TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg) rd l h) :
-    TcpProtoSpec.HostCalls.HostReceiveRefusedOk l
-      fun _ _ => False :=
-  kept.allowed.2.2.2.2.2.2.2
+    TcpProtoSpec.HostCalls.PathAndReceiveOk cfgOf secret tolPpm cfg l none fun _ _ => False :=
+  kept.allowed.2.2.2.2.2.2
 
-/-- The rule on a refused RECEIVE for the log of a `Kept` hypothesis, or for that log with
-events added that refuse none. -/
-macro "recv_kept" : tactic =>
+/-- The last two rules for the log of a `Kept` hypothesis, or for that log with events added
+that are no size refusal and refuse no RECEIVE. -/
+macro "last_kept" : tactic =>
   `(tactic| first
-    | exact recv_of_kept (by assumption)
-    | exact TcpProtoSpec.HostCalls.hostReceiveRefusedOk_append (recv_of_kept (by assumption))
-        (by receive_quiet)
-    | exact TcpProtoSpec.HostCalls.hostReceiveRefusedOk_append
-        (TcpProtoSpec.HostCalls.hostReceiveRefusedOk_append (recv_of_kept (by assumption))
-          (by receive_quiet)) (by receive_quiet))
+    | exact last_of_kept (by assumption)
+    | exact TcpProtoSpec.HostCalls.pathAndReceiveOk_append (last_of_kept (by assumption))
+        (by size_quiet)
+    | exact TcpProtoSpec.HostCalls.pathAndReceiveOk_append
+        (TcpProtoSpec.HostCalls.pathAndReceiveOk_append (last_of_kept (by assumption))
+          (by size_quiet)) (by size_quiet))
 
 /-- A log whose host events name no connection, with only replies owed, no report pending
 and non-decreasing times, is recoverable at every time. -/
@@ -122,12 +121,12 @@ theorem topRel_recoverable {Secret : Type}
     (hq : TcpProtoSpec.HostCalls.owedState l = some { replies := q, aborts := [] })
     (hprs : TcpProtoSpec.HostCalls.pendingReports l = some [])
     (hnd : TcpProtoSpec.HostCalls.NonDecreasing l)
-    (recv : TcpProtoSpec.HostCalls.HostReceiveRefusedOk l
-      (fun _ _ => False) := by recv_kept) (t : Nat) :
+    (last : TcpProtoSpec.HostCalls.PathAndReceiveOk cfgOf secret tolPpm cfg l none
+      (fun _ _ => False) := by last_kept) (t : Nat) :
     (TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg).Recoverable l t :=
   TcpProtoSpec.HostCalls.recoverable_of_hostFinished
     (hostFinished_of_noConn cfgOf secret tolPpm cfg hnc hnd) hq hprs hnd
-    (unmatchedIcmp_of_noConn hnc) (hostThrottle_of_noConn hnc) (pathLimit_of_noConn hnc recv).1 recv t
+    (unmatchedIcmp_of_noConn hnc) (hostThrottle_of_noConn hnc) last.1 last.2 t
 
 /-- Such a log is allowed. -/
 theorem topRel_allowed {Secret : Type}
@@ -138,13 +137,13 @@ theorem topRel_allowed {Secret : Type}
     (hq : TcpProtoSpec.HostCalls.owedState l = some { replies := q, aborts := [] })
     (hprs : TcpProtoSpec.HostCalls.pendingReports l = some [])
     (hnd : TcpProtoSpec.HostCalls.NonDecreasing l)
-    (recv : TcpProtoSpec.HostCalls.HostReceiveRefusedOk l
-      (fun _ _ => False) := by recv_kept) :
+    (last : TcpProtoSpec.HostCalls.PathAndReceiveOk cfgOf secret tolPpm cfg l none
+      (fun _ _ => False) := by last_kept) :
     (TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg).Allowed l :=
   ⟨TcpProtoSpec.HostForm.form_finished_allowed
       (hostFinished_of_noConn cfgOf secret tolPpm cfg hnc hnd),
     ⟨_, hq⟩, ⟨_, hprs⟩, hnd, unmatchedIcmp_of_noConn hnc, hostThrottle_of_noConn hnc,
-    pathLimit_of_noConn hnc recv⟩
+    last⟩
 
 /-- A call that steps the host's clock to `effNow` and logs an event at the call's clock
 keeps the clock within the log. -/

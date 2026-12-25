@@ -28,28 +28,28 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopInv
 
-/-- Frame: `DeferredTwLive` reads the state, the TIME-WAIT deadline and
+/-- Frame: `TwLive` reads the state, the TIME-WAIT deadline and
 `tw_at_far`; a step keeping those (and `deferred_at`) keeps it. -/
-theorem DeferredTwLive.frame {Bf Rn : Type} {at_ : U64} {row row' : conn.Conn Bf Rn}
-    (h : DeferredTwLive at_ row) (est : row'.state = row.state)
+theorem TwLive.frame {Bf Rn : Type} {at_ : U64} {row row' : conn.Conn Bf Rn}
+    (h : TwLive at_ row) (est : row'.state = row.state)
     (etw : row'.timers.time_wait = row.timers.time_wait)
-    (efar : row'.tw_at_far = row.tw_at_far) : DeferredTwLive at_ row' := by
+    (efar : row'.tw_at_far = row.tw_at_far) : TwLive at_ row' := by
   intro htw
   rcases h (est ▸ htw) with h | ⟨h1, h2⟩
   · exact Or.inl (by rw [etw]; exact h)
   · exact Or.inr ⟨etw.trans h1, efar.trans h2⟩
 
-/-- A row out of TIME-WAIT satisfies `DeferredTwLive` vacuously. -/
-theorem DeferredTwLive.of_ne {Bf Rn : Type} {at_ : U64} {row : conn.Conn Bf Rn}
-    (h : row.state ≠ .TimeWait) : DeferredTwLive at_ row :=
+/-- A row out of TIME-WAIT satisfies `TwLive` vacuously. -/
+theorem TwLive.of_ne {Bf Rn : Type} {at_ : U64} {row : conn.Conn Bf Rn}
+    (h : row.state ≠ .TimeWait) : TwLive at_ row :=
   fun htw => absurd htw h
 
-/-- `DeferredTwLive` of a TIME-WAIT row whose deadline is `min (A + 2 MSL) FAR`
+/-- `TwLive` of a TIME-WAIT row whose deadline is `min (A + 2 MSL) FAR`
 (`tw_at_far` exactly when that sum is FAR) and `at_` lies below `A + 2 MSL`. -/
-theorem DeferredTwLive.of_exact {Bf Rn : Type} {at_ : U64} {row : conn.Conn Bf Rn} {A : Nat}
+theorem TwLive.of_exact {Bf Rn : Type} {at_ : U64} {row : conn.Conn Bf Rn} {A : Nat}
     (hex : row.timers.time_wait.val = min (A + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
       row.tw_at_far = decide (A + 2 * TcpProtoSpec.mslMs = seq.FAR.val))
-    (hlt : at_.val < A + 2 * TcpProtoSpec.mslMs) : DeferredTwLive at_ row := by
+    (hlt : at_.val < A + 2 * TcpProtoSpec.mslMs) : TwLive at_ row := by
   intro _
   have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   have hat : at_.val ≤ 18446744073709551615 := by scalar_tac
@@ -63,8 +63,8 @@ theorem DeferredTwLive.of_exact {Bf Rn : Type} {at_ : U64} {row : conn.Conn Bf R
 
 /-- A deferred TIME-WAIT row with deadline `min (A + 2 MSL) FAR` was deferred
 below `A + 2 MSL`. -/
-theorem DeferredTwLive.lt_anchor {Bf Rn : Type} {at_ : U64} {row : conn.Conn Bf Rn} {A : Nat}
-    (h : DeferredTwLive at_ row) (hst : row.state = .TimeWait)
+theorem TwLive.lt_anchor {Bf Rn : Type} {at_ : U64} {row : conn.Conn Bf Rn} {A : Nat}
+    (h : TwLive at_ row) (hst : row.state = .TimeWait)
     (hex : row.timers.time_wait.val = min (A + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
       row.tw_at_far = decide (A + 2 * TcpProtoSpec.mslMs = seq.FAR.val)) :
     at_.val < A + 2 * TcpProtoSpec.mslMs := by
@@ -80,14 +80,28 @@ theorem DeferredTwLive.lt_anchor {Bf Rn : Type} {at_ : U64} {row : conn.Conn Bf 
     · rw [Nat.min_eq_left hle] at htw; exact absurd htw.symm hne
     · omega
 
-/-- Carry `DeferredTwLive` from the old row `h` to the goal's row: by
+/-- Frame: `TimersPast` reads the state, the two deadlines, `tw_at_far`, and what the retransmission timer runs for. -/
+theorem TimersPast.frame {Bf Rn : Type} {at_ : U64} {row row' : conn.Conn Bf Rn} (h : TimersPast at_ row)
+    (state : row'.state = row.state) (closing : row'.timers.time_wait = row.timers.time_wait)
+    (far : row'.tw_at_far = row.tw_at_far) (retransmit : row'.timers.retransmit = row.timers.retransmit := by rfl)
+    (runs : row'.send.una.val < row'.send.max.val ∨ row'.retrans.first_handoff = .Deferred →
+      row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred := by exact id) :
+    TimersPast at_ row' :=
+  ⟨by rw [retransmit]; exact h.retransmit ∘ runs, h.closing.frame state closing far⟩
+
+/-- Timers that run out after a time run out after any time before it. -/
+theorem TimersPast.mono {Bf Rn : Type} {at_ later : U64} {row : conn.Conn Bf Rn} (h : TimersPast later row)
+    (le : at_.val ≤ later.val) : TimersPast at_ row :=
+  ⟨le.trans_lt ∘ h.retransmit, fun waiting => (h.closing waiting).imp_left le.trans_lt⟩
+
+/-- Carry `TimersPast` from the old row `h` to the goal's row: by
 definitional equality when the step keeps `deferred_at`, the state, the
-TIME-WAIT deadline and `tw_at_far`, otherwise through `DeferredTwLive.frame`
+two deadlines and `tw_at_far`, otherwise through `TimersPast.frame`
 with the step's field equations from the context. -/
 macro "deferred_tw " h:term : tactic => `(tactic| first
   | exact $h
-  | exact TcpLayerTopInv.DeferredTwLive.frame $h (by first | rfl | assumption)
-      (by first | rfl | assumption) rfl)
+  | exact TcpLayerTopInv.TimersPast.frame $h (by first | rfl | assumption)
+      (by first | rfl | assumption) rfl (by first | rfl | assumption))
 
 /-- The lifted sequence positions for the previous loss window. Its end is
 within 2^31 of SND.UNA: it is SND.MAX, or one loss flight past SND.MAX at a

@@ -118,37 +118,6 @@ theorem ColdWildcardIngressLower.drain_link_up_device_frames_ip_delta
   split at settled <;> cases Library.ok_inj settled <;>
     exact ⟨le, lhe, ie, ihe, ⟨linkRel, ipRel, clock⟩, noWire, noIpWire⟩
 
-theorem ColdWildcardIngressLower.drain_link_up_device_frames
-    {S : Type} {upper : Upper S} {before after : S} {start final : Stack R MB}
-    {pack : LinkBundlePack linkBase mtu E}
-    {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-    (live : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor start ll lh il ih)
-    (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h)
-      (evidenceOk (some (linkSixNoticeMtuOk mtu))))
-    (ipMtu : cfg.mtu.val = mtu.val)
-    (run : Stack.drain_link_up upper start before = ok (final, after)) :
-    ∃ le lhe ie ihe, ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor
-        final (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧ linkDeviceFrames lhe = [] := by
-  obtain ⟨le, lhe, ie, ihe, reached, frames, _⟩ := live.drain_link_up_device_frames_ip_delta hands ipMtu run
-  exact ⟨le, lhe, ie, ihe, reached, frames⟩
-
-/-- The real lower notice drain advances both lower histories, preserving
-IP's clock admission. Reading a failed token records it only when native
-IP returns one. -/
-theorem ColdWildcardIngressLower.drain_link_up
-    {S : Type} {upper : Upper S} {before after : S} {start final : Stack R MB}
-    {pack : LinkBundlePack linkBase mtu E}
-    {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-    (live : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor start ll lh il ih)
-    (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h)
-      (evidenceOk (some (linkSixNoticeMtuOk mtu))))
-    (ipMtu : cfg.mtu.val = mtu.val)
-    (run : Stack.drain_link_up upper start before = ok (final, after)) :
-    ∃ le lhe ie ihe, ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor
-        final (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) := by
-  obtain ⟨le, lhe, ie, ihe, reached, _⟩ := live.drain_link_up_device_frames hands ipMtu run
-  exact ⟨le, lhe, ie, ihe, reached⟩
-
 /-- A native cache synchronization reads only its reached lower layers. -/
 theorem ColdWildcardIngressLower.sync6
     {start final : Stack R MB} {changed : Bool} {pack : LinkBundlePack linkBase mtu E}
@@ -166,51 +135,6 @@ theorem ColdWildcardIngressLower.sync6
     obtain ⟨link, ip, _, time, _, _⟩ := copied_preserves_layers copy
     exact ⟨by rw [link]; exact live.link, by rw [ip]; exact live.ip, by rw [ip, time]; exact live.clock⟩
 
-section NativePull
-
-variable {TM UM TE UE B G C O U P Rows Addr : Type}
-variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-
-/-- The two lower histories and the indexed UDP history at the same native
-pull-phase return. The IP state reached by its notice drain validates any
-configuration cache copied by the same pull. -/
-theorem coldWildcardMany_public_pull_with_lower_of_run
-    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (addresses : UdpAddressesLawful udp)
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
-    {start final : iface.InterfaceOf R MB} {before after : Socks} {quiet : Bool}
-    {history : ColdWildcardEgressHistory} {pack : LinkBundlePack linkBase mtu E}
-    {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-    (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h)
-      (evidenceOk (some (linkSixNoticeMtuOk mtu))))
-    (ipMtu : cfg.mtu.val = mtu.val)
-    (live : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor start.stack ll lh il ih)
-    (valid : StackUdpSourcesValid start.stack)
-    (initial : history.At udp c₀ facts₀ n before)
-    (run : iface.InterfaceOf.pull_phase tcp udp start before = ok (quiet, final, after)) :
-    history.Reaches udp c₀ facts₀ n after ∧ StackUdpSourcesValid final.stack ∧
-    ∃ le lhe ie ihe, ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor
-      final.stack (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) := by
-  obtain ⟨valid', udp', lower, afterLink, changed, pulled, drain, _, sync, _, _⟩ :=
-    coldWildcardMany_public_pull_phase_of_run storage addresses hSendFacts valid
-      (fun path copy => by
-        rcases path with rfl | ⟨_, native⟩
-        · exact live.ip.stack_copied_udpSourcesValid copy
-        · obtain ⟨_, _, _, _, reached⟩ := live.drain_link_up hands ipMtu native
-          exact reached.ip.stack_copied_udpSourcesValid copy)
-      run initial
-  refine ⟨udp', valid', ?_⟩
-  split at drain
-  · obtain ⟨le, lhe, ie, ihe, reached⟩ := live.drain_link_up hands ipMtu drain
-    exact ⟨le, lhe, ie, ihe, reached.sync6 sync⟩
-  · obtain rfl := (Library.ok_pair_inj drain).1
-    exact ⟨[], [], [], [], by simpa using live.sync6 sync⟩
-
-end NativePull
-
-#print axioms ColdWildcardIngressLower.drain_link_up
-#print axioms coldWildcardMany_public_pull_with_lower_of_run
 #print axioms ColdWildcardIngressLower.sync6
 
 end StackGlue.Poll

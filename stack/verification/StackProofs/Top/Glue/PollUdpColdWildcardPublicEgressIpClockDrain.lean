@@ -376,23 +376,24 @@ theorem until_blocked_run_first_turn {driver : device.Device D} {now : time.Inst
     {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
     {before changed resume : Bool}
     (admitted : start.ifaceState.stack.ip.host.now.val ≤ callTime start.ifaceState.stack.last_now)
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     (resume = false ∧ ∃ stack ip dev,
         LowerDrain driver now start.ifaceState.stack start.dev before stack dev false changed ∧
         fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) stack.ip stack.last_now = ok ip ∧
-        out = { start with ifaceState := { start.ifaceState with stack := { stack with ip } }, dev }) ∨
-      ∃ stack dev after,
+        EgressEnd.full.settle tcp { start with ifaceState := { start.ifaceState with stack := { stack with ip } }, dev } = ok out) ∨
+      ∃ stack dev after mid ended,
         LowerDrain driver now start.ifaceState.stack start.dev before stack dev true after ∧
         UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
-          { start with ifaceState := { start.ifaceState with stack }, dev } after out changed resume ∧
-        stack.last_now = start.ifaceState.stack.last_now ∧
+          { start with ifaceState := { start.ifaceState with stack }, dev } after mid changed ended ∧
+        ended.settle tcp mid = ok out ∧ ended.resumes = resume ∧ stack.last_now = start.ifaceState.stack.last_now ∧
         LastRoute6Settled stack.last_now start.ifaceState.stack.ip stack.ip ∧
         IpLast6FreshAtPollClock stack := by
+  obtain ⟨_, _, run, settled, rfl⟩ := run
   cases run with
-  | full lower ended => exact .inl ⟨rfl, _, _, _, lower, ended, rfl⟩
+  | full lower ended => exact .inl ⟨rfl, _, _, _, lower, ended, settled⟩
   | ready lower turns =>
-    obtain ⟨clock, settled, fresh⟩ := lower_drain_lastRoute6 admitted lower
-    exact .inr ⟨_, _, _, lower, turns, clock, clock ▸ settled, fresh⟩
+    obtain ⟨clock, route, fresh⟩ := lower_drain_lastRoute6 admitted lower
+    exact .inr ⟨_, _, _, _, _, lower, turns, settled, rfl, clock, clock ▸ route, fresh⟩
 
 #print axioms lower_drain_lastRoute6
 #print axioms until_blocked_run_first_turn

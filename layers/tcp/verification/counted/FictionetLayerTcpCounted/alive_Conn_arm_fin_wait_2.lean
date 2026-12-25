@@ -4,6 +4,7 @@ public import FictionetLayerTcp.Groups.alive_Conn_arm_fin_wait_2
 import all FictionetLayerTcp.Groups.alive_Conn_arm_fin_wait_2
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.conn_Timers_settle
+public import FictionetLayerTcpCounted.seq_full_limit
 public import FictionetLayerTcpCounted.seq_max64
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -37,17 +38,18 @@ def alive.Conn.arm_fin_wait_2
     let i2 ← _root_.Counted.lift (rto / 2#u64)
     let i3 ← _root_.Counted.lift (rto - i2)
     let floor ← _root_.Counted.lift (lift (core.num.U64.saturating_add i1 i3))
-    let delay ← seq.max64 self.settings.fin_timeout_ms floor
-    let i4 ← _root_.Counted.lift (lift (core.num.U64.saturating_add self.now delay))
-    let i5 ← _root_.Counted.lift (seq.FAR - self.now)
+    let i4 ← seq.max64 self.settings.fin_timeout_ms floor
+    let delay ← seq.full_limit i4
+    let i5 ← _root_.Counted.lift (lift (core.num.U64.saturating_add self.now delay))
+    let i6 ← _root_.Counted.lift (seq.FAR - self.now)
     let t ←
-      conn.Timers.settle { self.incarnation.timers with time_wait := i4 }
+      conn.Timers.settle { self.incarnation.timers with time_wait := i5 }
     _root_.Counted.C.pure
       {
         self
           with
           incarnation :=
-            { self.incarnation with timers := t, tw_at_far := (delay = i5) }
+            { self.incarnation with timers := t, tw_at_far := (delay = i6) }
       }
   else _root_.Counted.C.pure self
 
@@ -60,6 +62,7 @@ theorem alive.Conn.arm_fin_wait_2.up
     Up (fictionet_layer_tcp.alive.Conn.arm_fin_wait_2 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.arm_fin_wait_2 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
   have := @fictionet_layer_tcp.Counted.seq.max64.up
+  have := @fictionet_layer_tcp.Counted.seq.full_limit.up
   have := @fictionet_layer_tcp.Counted.conn.Timers.settle.up
   unfold fictionet_layer_tcp.alive.Conn.arm_fin_wait_2 alive.Conn.arm_fin_wait_2
   count_walk
@@ -73,6 +76,7 @@ theorem alive.Conn.arm_fin_wait_2.down
     Down (fictionet_layer_tcp.alive.Conn.arm_fin_wait_2 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.arm_fin_wait_2 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down
   have := @fictionet_layer_tcp.Counted.seq.max64.down
+  have := @fictionet_layer_tcp.Counted.seq.full_limit.down
   have := @fictionet_layer_tcp.Counted.conn.Timers.settle.down
   unfold fictionet_layer_tcp.alive.Conn.arm_fin_wait_2 alive.Conn.arm_fin_wait_2
   count_walk

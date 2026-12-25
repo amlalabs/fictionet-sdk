@@ -19,7 +19,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A SEND of octets that lie in the free room of a row, on the row itself, at `now`. -/
 theorem send_in_place_open
     {s : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {h : List LayerEvSettle}
-    (now : U64)
+    (now : U64) (untimed : Bool)
     (related : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h)
     {nm : fictionet_interface_streams.tcp.TcpName} {data : Slice U8}
     {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -33,7 +33,7 @@ theorem send_in_place_open
       ringBytes (bufLaw laws) { row.send_buffer with len := lnew } =
         ringBytes (bufLaw laws) row.send_buffer ++ data.val) :
     ∃ es, OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu
-      { s with clock := effNow s now, rows := back (some row') } (log ++ es)
+      { s with text_untimed := untimed, clock := effNow s now, rows := back (some row') } (log ++ es)
       (h ++ [.above (.call (.inl (.SendWritten nm (Slice.len data) false, data))),
         .up (.answer (.inl (.Taken, [])))]) ∧
       (openResolutionFormWithSettle config deviceMtu key cookieKey).At
@@ -41,10 +41,10 @@ theorem send_in_place_open
       OnTime (openResolutionFormWithSettle config deviceMtu key cookieKey) log es
         ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log now)
         ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log now) :=
-  have kept : RowsKept mem s { s with clock := effNow s now, rows := back (some row') } :=
+  have kept : RowsKept mem s { s with text_untimed := untimed, clock := effNow s now, rows := back (some row') } :=
     .of_write laws place rfl (.of_waiter (TcpEffect.send_written_urgent_keeps_waiter ran))
   related.of_in_place now (kept.taken (taken := 0)) fun lasting base names =>
-    let ⟨es, _, after, timed, onTime⟩ := TcpLayerTopDataSend.send_in_place_plus now base place owned ran written
+    let ⟨es, _, after, timed, onTime⟩ := TcpLayerTopDataSend.send_in_place_plus now untimed base place owned ran written
     ⟨es, after, timed, onTime, names.of_row_step lasting base.toRel (.inl ⟨_, _, _, rfl⟩) after.toRel kept.taken
       timed fun _ _ is => nomatch is⟩
 

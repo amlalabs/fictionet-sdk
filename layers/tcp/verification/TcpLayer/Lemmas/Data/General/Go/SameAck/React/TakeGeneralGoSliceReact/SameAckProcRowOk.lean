@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.Outer.OpenGeneralDeferredFirst
 import TcpLayer.Lemmas.Row.Edge.GoEdge
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralInitialNone
@@ -197,7 +198,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     c'.reports.close = conn.CloseReport.None)
     (h_rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val)
-    (h_retrans_limits_wf : c'.retrans.r2_syn_ms = 180000#u64 ∧ c'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
+    (h_retrans_limits_wf : c'.retrans.r2_syn_ms = conn.r2SynMs ∧ c'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
     (h_ts_offset_sync : TsOffsetSync key c')
     (h_receive_shift_sync : HasFourTuple c'.state →
     c'.agreed.receive_shift.val =
@@ -220,7 +221,6 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     (h_timers :
       (c'.timers.persist ≠ seq.FAR →
         ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
-      PersistWake s.clock c' ∧
       (c'.state = .TimeWait →
         c'.timers.time_wait.val =
           min (TcpProtoSpec.twAnchor inc'.agreed inc'.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
@@ -305,7 +305,8 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     c'.ecn.timer_hold = false →
     RowReadyOrDeferred c')
     (h_text_kept : TextKept c')
-    (h_resend_kept : ResendKept c' s'.clock)
+    (h_front : c'.send.next = c'.send.una → 0 < c'.send_buffer.len.val → RowReadyOrDeferred c')
+    (h_fin : c'.send.fin ≠ .None → RowReadyOrDeferred c')
     (h_unsent_progress : HasFourTuple c'.state →
     c'.state ≠ .SynSent →
     0 < c'.send_buffer.len.val →
@@ -335,7 +336,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
   have o_iff := hwf.idle_off_iff
   have hact : ActiveRowInc deviceMtu mem laws s cs l at_ c inc :=
     ⟨hslot, (by rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
-  obtain ⟨t1, t2, t3, t4⟩ := h_timers
+  obtain ⟨t1, t3, t4⟩ := h_timers
   have hts := go_slice_ts_sync (bufLaw laws) (runsLaw laws) (l' := l') (nm' := slotRecordId at_ c')
     (bts := bts)
     env hmatch0 hwf.recv_ring hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack
@@ -619,7 +620,9 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
         TcpLayerTopDataGeneralClassify.go_slice_flight env hest hwf.recv_ring hwf.early_runs hle
           (Nat.lt_of_lt_of_le (hwf.connected hft).edge_lt_limit (Nat.sub_le _ _)) hbytes hrun,
         TcpLayerOuter.open_general_initial_none hwf.initial_none hrun k_iss k_max,
-        .of_four (h'st ▸ hft)⟩
+        .of_four (h'st ▸ hft),
+        TcpLayerOuter.open_general_deferred_first hwf.deferred_first hrun env.syn_una
+          (by rw [k_una, k_max]; exact env.una_le_max)⟩
       obtain ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
         x25, x26, x27, x28, x30⟩ := w16 hft'
       exact ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
@@ -638,7 +641,6 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
         simp only [conn.Conn.rtt] at *
         omega
     persist_floor := t1
-    persist_at_una := t2.clock_mono hclk
     time_wait_exact := t3
     time_wait_only := fun inactive => by
       have oldInactive : ClosingTimerInactive c := by
@@ -674,7 +676,14 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     fin_queued_progress := h_fin_queued_progress
     fin_queued_ready := fun q u e f => .inl (h_fin_queued_ready q u e f)
     text_kept := h_text_kept
-    resend_kept := h_resend_kept
+    resend_owed := .of_waits (fun h => by rw [h'st] at h; rcases hest with e | e | e <;> rw [e] at h <;> cases h)
+      (by rw [k_iss, k_una]; exact env.iss_le_una) h_send_max_le_buf
+      (fun start => h_fin (by
+        rw [k_una, k_iss] at start
+        rw [k_fin]
+        rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 start with h | h | h | h <;>
+          first | exact hmatch0.fin_in_closing (Or.inl h) | rcases hest with e | e | e <;> rw [e] at h <;> cases h))
+      h_front fun _ sent => h_fin (by rw [sent]; nofun)
     unsent_progress := h_unsent_progress
     pending_reset_tracked := h_pending_reset_tracked
     pending_report_pullable := h_pending_report_pullable

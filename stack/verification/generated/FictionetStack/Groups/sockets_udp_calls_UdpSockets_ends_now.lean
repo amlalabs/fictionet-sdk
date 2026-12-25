@@ -56,7 +56,8 @@ def sockets.udp_calls.UdpSockets.ends_now
   match o with
   | none => ok (core.result.Result.Err sockets.udp.UdpSendError.InvalidHandle)
   | some row =>
-    let to1 ← sockets.udp_calls.sourced stack row.address «to»
+    let to1 ←
+      sockets.udp_calls.sourced stack row.address row.bootstrap «to»
     let r ←
       sockets.udp_calls.ends_of
         UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst

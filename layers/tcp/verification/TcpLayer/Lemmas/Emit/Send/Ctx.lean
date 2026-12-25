@@ -114,7 +114,7 @@ structure EmitSendCtx
   hreads : RowReads deviceMtu row inc
   hrecRow : RowRecovery row inc
   hsackRow : RowSackCong (runsLaw laws) row inc
-  htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c
+  htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.TimersPast s'.clock c
   /-- The row's path facts (`RowsInvPlus.path`): the learned path MSS against the log's path
   limit, and SMSS against the learned path. -/
   hpathRow : TcpLayerTopRowPath.RowPathCong deviceMtu row inc

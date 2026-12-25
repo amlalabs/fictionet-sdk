@@ -45,6 +45,7 @@ private theorem changedTiming_closed_slot
      unacked_rto_armed := fun t active => slot.unacked_rto_armed inc t active.2
      unacked_retransmit_armed := fun active => slot.unacked_retransmit_armed inc active.2
      zwp_armed := fun b active => slot.zwp_armed inc b active.2
+     window_waits := fun active => slot.window_waits inc active.2
      fin_queued_progress := fun active => slot.fin_queued_progress inc active.2
      fin_queued_ready := fun active => slot.fin_queued_ready inc active.2
      text_kept := fun active => slot.text_kept inc active.2

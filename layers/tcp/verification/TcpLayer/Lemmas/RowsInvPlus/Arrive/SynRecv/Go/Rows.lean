@@ -35,8 +35,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The records of the processed SYN-RECEIVED row (route 1)
 
-`goRowRecords`: `TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.GoRowRecords`, the statement of
-`TcpLayerTopRowsInvPlusArriveSynRecvJoin.SynRecvGoRowRecords`. RFC 9293 section 3.10.7.4,
+`goRowRecords`: `TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.GoRowRecords`. RFC 9293 section 3.10.7.4,
 fifth check, SYN-RECEIVED: an ACK with SND.UNA < SEG.ACK =< SND.NXT moves the row to
 ESTABLISHED (or FIN-WAIT-1 after a CLOSE, CLOSE-WAIT or CLOSING with the peer's FIN). Before
 it SND.UNA = ISS and SND.MAX = ISS + 1, so after it SND.UNA = SND.MAX: nothing is outstanding.
@@ -151,7 +150,7 @@ def GoRowRecovery (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     ∀ (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) (rest : List (CallsEv Msg))
       (inc' : Inc Msg) (urg : Option Nat),
     ProcOut mem laws config key cookieKey deviceMtu
-      ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+      ({ ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed })
       cs l ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) at_ row c' init inc
       (TcpLayerOldSyn.processedRx { row with now := eff } eff.val segIn.bytes
@@ -243,7 +242,7 @@ def GoRowReads (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : 
     ∀ (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) (rest : List (CallsEv Msg))
       (inc' : Inc Msg) (urg : Option Nat),
     ProcOut mem laws config key cookieKey deviceMtu
-      ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+      ({ ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed })
       cs l ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) at_ row c' init inc
       (TcpLayerOldSyn.processedRx { row with now := eff } eff.val segIn.bytes

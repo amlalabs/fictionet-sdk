@@ -69,7 +69,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
-    (quiet : ev.receiveQuiet = true := by receive_quiet) :
+    (quiet : ev.receiveQuiet = true := by receive_quiet) (sized : ev.sizeQuiet = true := by rfl) :
     TcpTopRel mem laws config key cookieKey deviceMtu { s with clock := eff } (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l [ev]
@@ -164,7 +164,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         exact hf3
     · obtain ⟨times, unmatched, throttle, pathOk⟩ := hf4
       refine ⟨?_, (unmatchedIcmpOk_insert_empty_host ev hthl).mp unmatched |>.1, ?_,
-        (pathAndReceiveOk_insert_hostless hthl quiet).mp pathOk⟩
+        (pathAndReceiveOk_insert_hostless hthl quiet sized).mp pathOk⟩
       · unfold NonDecreasing at times ⊢
         rw [List.pairwise_append] at times
         rw [List.pairwise_append]
@@ -174,7 +174,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
   have hall' : r.Allowed (l ++ [ev]) := by
     obtain ⟨ha1, ha2, ha3, _, _, throttle, pathOk⟩ := hRel.kept.allowed
     refine ⟨?_, ?_, ?_, hnd', icmp, ?_,
-      by simpa using (pathAndReceiveOk_insert_hostless (l := l) (m := []) hthl quiet).mpr (by simpa using pathOk)⟩
+      by simpa using (pathAndReceiveOk_insert_hostless (l := l) (m := []) hthl quiet sized).mpr (by simpa using pathOk)⟩
     · rwa [htohl_eq]
     · rwa [howed_eq]
     · rwa [hrep_eq]
@@ -212,8 +212,8 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       deferred_rows_sync := hRel.host_queue.deferred_rows_sync
       deferred_row_logged := fun i row hslot hne hcm =>
         List.mem_append_left _ (hRel.host_queue.deferred_row_logged i row hslot hne hcm)
-      deferred_tw_live := fun i row hslot hne hcm =>
-        (hRel.host_queue.deferred_tw_live i row hslot hne hcm)
+      deferred_timers := fun i row hslot hne hcm =>
+        (hRel.host_queue.deferred_timers i row hslot hne hcm)
       deferred_owed_imp := hRel.host_queue.deferred_owed_imp
       deferred_mask_bits := hRel.host_queue.deferred_mask_bits
       deferred_at_far := hRel.host_queue.deferred_at_far
@@ -293,7 +293,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         exact hf3
     · obtain ⟨times, unmatched, throttle, pathOk⟩ := hf4
       refine ⟨?_, (unmatchedIcmpOk_insert_empty_host ev hthl).mpr ⟨unmatched, icmp⟩, ?_,
-        (pathAndReceiveOk_insert_hostless hthl quiet).mpr pathOk⟩
+        (pathAndReceiveOk_insert_hostless hthl quiet sized).mpr pathOk⟩
       · unfold NonDecreasing at times ⊢
         rw [List.pairwise_append] at times
         rw [List.pairwise_append]
@@ -323,7 +323,7 @@ theorem step_noop_event {mem : memory.Memory M Bf Rn Rw Ow}
     (habove : ev.above = tookAbove tcpReading h xs)
     (hup : List.Forall₂ tcpReading.up (ups xs) ev.up)
     (hdown : List.Forall₂ tcpReading.down (downs xs) ev.down)
-    (quiet : ev.receiveQuiet = true := by receive_quiet) :
+    (quiet : ev.receiveQuiet = true := by receive_quiet) (sized : ev.sizeQuiet = true := by rfl) :
     TcpTopRel mem laws config key cookieKey deviceMtu { s with clock := eff } (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l [ev]
@@ -331,7 +331,7 @@ theorem step_noop_event {mem : memory.Memory M Bf Rn Rw Ow}
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   obtain ⟨rel, at_, on, -⟩ := step_noop_event_with now eff ev hRel heff htime hthl howed hrep
-    hne_def icmp hbelow habove hup hdown hreads hrows hnb hdue quiet
+    hne_def icmp hbelow habove hup hdown hreads hrows hnb hdue quiet sized
   exact ⟨rel, at_, on⟩
 
 end TcpLayerTopHandshakeSpecs

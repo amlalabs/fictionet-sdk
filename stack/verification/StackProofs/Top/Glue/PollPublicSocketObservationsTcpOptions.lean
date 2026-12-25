@@ -25,9 +25,14 @@ local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 def TcpSpanRead (off ms : U64) (span : Option time.Duration) : Prop :=
   (ms = off ∧ span = none) ∨ ∃ d, ms ≠ off ∧ span = some d ∧ d.micros.val = ms.val * 1000
 
+/-- A user timeout of `us` microseconds read in whole milliseconds, `FAR` as none. -/
+def TcpTimeoutRead (us : U64) (span : Option time.Duration) : Prop :=
+  (us = sockets.tcp.FAR ∧ span = none) ∨
+    ∃ d, us ≠ sockets.tcp.FAR ∧ span = some d ∧ d.micros.val = us.val / 1000 * 1000
+
 /-- The options that stand for the settings an entry keeps. -/
 structure TcpOptionsOf (settings : sockets.tcp.Settings) (options : sockets.tcp.TcpOptions) : Prop where
-  timeout : TcpSpanRead sockets.tcp.FAR settings.user_timeout_ms options.timeout
+  timeout : TcpTimeoutRead settings.user_timeout_us options.timeout
   keep_alive : TcpSpanRead sockets.tcp.FAR settings.keep_alive_ms options.keep_alive
   ack_delay : TcpSpanRead 0#u64 settings.ack_delay_ms options.ack_delay
   nagle : options.nagle_enabled = settings.nagle
@@ -48,21 +53,25 @@ inductive TcpOptionsObserved (tcp : sockets.TcpMemory TM TE B G C O) (table : Tc
 /-- A whole number of microseconds that a `Duration` holds, or none. -/
 def TcpSpanFits (off ms : U64) : Prop := ms = off ∨ ms.val * 1000 ≤ U64.max
 
-/-- The three spans an entry keeps fit a `Duration`. -/
+/-- The spans an entry keeps in milliseconds fit a `Duration`. -/
 structure TcpSettingsFit (settings : sockets.tcp.Settings) : Prop where
-  timeout : TcpSpanFits sockets.tcp.FAR settings.user_timeout_ms
   keep_alive : TcpSpanFits sockets.tcp.FAR settings.keep_alive_ms
   ack_delay : TcpSpanFits 0#u64 settings.ack_delay_ms
+
+private theorem whole_millis {us ms : U64} (run : us / 1000#u64 = ok ms) : ms.val = us.val / 1000 := by
+  obtain ⟨_, eq, value⟩ := Library.ok_of_spec (U64.div_spec us (y := 1000#u64) (by decide))
+  obtain rfl := Library.ok_inj (eq.symm.trans run)
+  exact value
+
+private theorem whole_millis_fit {us ms : U64} (run : us / 1000#u64 = ok ms) : ms.val * 1000 ≤ U64.max := by
+  have value := whole_millis run
+  have bound : us.val ≤ U64.max := by scalar_tac
+  omega
 
 private theorem total_millis_fits {d : time.Duration} {ms : U64} (run : time.Duration.total_millis d = ok ms) :
     ms.val * 1000 ≤ U64.max := by
   unfold time.Duration.total_millis at run
-  obtain ⟨q, eq, value⟩ := Library.ok_of_spec (U64.div_spec d.micros (y := 1000#u64) (by decide))
-  obtain rfl := Library.ok_inj (eq.symm.trans run)
-  have whole : (1000#u64 : U64).val = 1000 := rfl
-  have bound : d.micros.val ≤ U64.max := by scalar_tac
-  rw [value, whole]
-  omega
+  exact whole_millis_fit run
 
 private theorem millis_or_far_fits {d : Option time.Duration} {ms : U64}
     (run : sockets.tcp.millis_or_far d = ok ms) : TcpSpanFits sockets.tcp.FAR ms := by
@@ -95,6 +104,25 @@ private theorem duration_or_none_ok (ms : U64) :
   · obtain ⟨d, made, _⟩ := StackTime.duration_from_millis ms
     exact ⟨some d, (ite_eq_right far).trans (by rw [made, Std.bind_ok])⟩
 
+private theorem user_timeout_read {us : U64} {span : Option time.Duration}
+    (run : sockets.tcp.user_timeout us = ok span) : TcpTimeoutRead us span := by
+  unfold sockets.tcp.user_timeout at run
+  by_cases far : us = sockets.tcp.FAR
+  · rw [ite_eq_left far] at run
+    exact .inl ⟨far, (Library.ok_inj run).symm⟩
+  · rw [ite_eq_right far] at run
+    obtain ⟨_, whole, run⟩ := Library.bind_ok_inv run
+    obtain ⟨d, made, rest⟩ := Library.bind_ok_inv run
+    exact .inr ⟨d, far, (Library.ok_inj rest).symm, by rw [from_millis_val (whole_millis_fit whole) made, whole_millis whole]⟩
+
+private theorem user_timeout_ok (us : U64) : ∃ span, sockets.tcp.user_timeout us = ok span := by
+  unfold sockets.tcp.user_timeout
+  by_cases far : us = sockets.tcp.FAR
+  · exact ⟨none, ite_eq_left far⟩
+  · obtain ⟨ms, whole, _⟩ := Library.ok_of_spec (U64.div_spec us (y := 1000#u64) (by decide))
+    obtain ⟨d, made, _⟩ := StackTime.duration_from_millis ms
+    exact ⟨some d, (ite_eq_right far).trans (by rw [whole, Std.bind_ok, made, Std.bind_ok])⟩
+
 /-- The settings read for a selected entry. -/
 private theorem settings_at_selected {table : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize}
     {entry : sockets.TcpEntry} (at_ : TcpSocketAt tcp table handle slot entry) :
@@ -114,19 +142,17 @@ private theorem options_refused {table : TcpSocks} {handle : sockets.TcpHandle}
 
 /-- A new socket's settings fit. -/
 theorem tcpSettingsFit_new : TcpSettingsFit sockets.tcp.Settings.NEW := by
-  refine ⟨.inl ?_, .inl ?_, .inr ?_⟩
-  · simp [sockets.tcp.Settings.NEW, sockets.tcp.Settings.OPENED]
+  refine ⟨.inl ?_, .inr ?_⟩
   · simp [sockets.tcp.Settings.NEW, sockets.tcp.Settings.OPENED]
   · simp only [sockets.tcp.Settings.NEW]
     scalar_tac
 
-/-- What `set_options` makes of any two durations and any delay fits. -/
+/-- What `set_options` makes of any keep-alive interval and any delay fits. -/
 theorem tcpSettingsFit_given {settings : sockets.tcp.Settings} {options : sockets.tcp.TcpOptions}
-    (timeout : sockets.tcp.millis_or_far options.timeout = ok settings.user_timeout_ms)
     (keep_alive : sockets.tcp.millis_or_far options.keep_alive = ok settings.keep_alive_ms)
     (ack_delay : sockets.tcp.ack_delay_ms options.ack_delay = ok settings.ack_delay_ms) :
     TcpSettingsFit settings := by
-  refine ⟨millis_or_far_fits timeout, millis_or_far_fits keep_alive, .inr ?_⟩
+  refine ⟨millis_or_far_fits keep_alive, .inr ?_⟩
   unfold sockets.tcp.ack_delay_ms at ack_delay
   obtain ⟨ms, _, rest⟩ := Library.bind_ok_inv ack_delay
   have most : sockets.tcp.MAX_ACK_DELAY_MS.val = 200 := by simp [sockets.tcp.MAX_ACK_DELAY_MS]
@@ -156,7 +182,7 @@ theorem TcpOptionsObserved.of_run
     obtain ⟨keep, keepRun, ran⟩ := Library.bind_ok_inv ran
     obtain rfl := Library.ok_inj ran
     have fit := fits slot entry at_
-    refine .settings slot entry _ at_ ⟨duration_or_none_read fit.timeout timeoutRun,
+    refine .settings slot entry _ at_ ⟨user_timeout_read timeoutRun,
       duration_or_none_read fit.keep_alive keepRun, ?_,
       rfl, rfl, rfl, rfl, rfl⟩
     by_cases zero : entry.settings.ack_delay_ms = 0#u64
@@ -177,7 +203,7 @@ theorem tcpSockets_options_returns
   have returns : ∃ answer, sockets.tcp.TcpSockets.options tcp table handle = ok answer := by
     rcases tcpSocketAt_or_refused entriesLaw table handle with refused | ⟨slot, entry, at_⟩
     · exact ⟨_, options_refused refused⟩
-    · obtain ⟨timeout, timeoutRun⟩ := duration_or_none_ok entry.settings.user_timeout_ms
+    · obtain ⟨timeout, timeoutRun⟩ := user_timeout_ok entry.settings.user_timeout_us
       obtain ⟨keep, keepRun⟩ := duration_or_none_ok entry.settings.keep_alive_ms
       unfold sockets.tcp.TcpSockets.options
       simp only [at_.selected, core.result.Result.Insts.CoreOpsTry.branch, settings_at_selected at_, Std.bind_ok,

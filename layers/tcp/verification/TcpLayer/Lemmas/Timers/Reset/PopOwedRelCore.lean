@@ -331,8 +331,8 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         deferred_rows_sync := hq.deferred_rows_sync
         deferred_row_logged := fun i row hs hst hbit =>
           List.mem_append_left _ (hq.deferred_row_logged i row hs hst hbit)
-        deferred_tw_live := fun i row hs hst hbit =>
-          (hq.deferred_tw_live i row hs hst hbit)
+        deferred_timers := fun i row hs hst hbit =>
+          (hq.deferred_timers i row hs hst hbit)
         deferred_owed_imp := hq.deferred_owed_imp
         deferred_mask_bits := hq.deferred_mask_bits
         deferred_at_far := hq.deferred_at_far
@@ -490,7 +490,7 @@ theorem pop_owed_rel_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h'
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev])) →
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l))
-    (quiet : ev.receiveQuiet = true := by rfl) :
+    (quiet : ev.receiveQuiet = true := by rfl) (sized : ev.sizeQuiet = true := by rfl) :
     let s'' : Tcp M Bf Rn Rw Ow :=
       { stepped s now with
         owed_start := a, owed_len := d,
@@ -609,16 +609,16 @@ theorem pop_owed_rel_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h'
         change CallsEv.deferred (popDeferredAt s).val (slotRecordId j r') ∈ l ++ [ev]
         unfold popDeferredAt; simp only [hdm_ne, ↓reduceIte]
         exact List.mem_append_left _ (hq.deferred_row_logged j r' hs0 hst hbit)
-      deferred_tw_live := fun j r' hs' hst hbit => by
+      deferred_timers := fun j r' hs' hst hbit => by
         have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; rwa [hslot_eq] at hs'
         have hrows_ne : ((s.deferred_mask &&& ~~~DEFERRED_OWED) &&& DEFERRED_ROWS) ≠ 0#u8 := by
           rw [mask_clear_owed_preserves_rows]
           exact hq.deferred_rows_sync ⟨j, r', hs0, hst, hbit⟩
         have hdm_ne : (s.deferred_mask &&& ~~~DEFERRED_OWED) ≠ 0#u8 := fun h0 => by
           apply hrows_ne; rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
-        change TcpLayerTopInv.DeferredTwLive (popDeferredAt s) r'
+        change TcpLayerTopInv.TimersPast (popDeferredAt s) r'
         unfold popDeferredAt; simp only [hdm_ne, ↓reduceIte]
-        deferred_tw (hq.deferred_tw_live j r' hs0 hst hbit)
+        deferred_tw (hq.deferred_timers j r' hs0 hst hbit)
       deferred_owed_imp := fun hne => absurd (mask_clear_owed_and_owed_zero s.deferred_mask) hne
       deferred_mask_bits := mask_clear_owed_bits s.deferred_mask hq.deferred_mask_bits
       deferred_at_far := fun h0 => by
@@ -665,6 +665,7 @@ theorem pop_owed_rel_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h'
     exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame hclk_le
       (by change s1.clock.val ≤ (effNow s now).val; rw [hs1_clk]) hKept'.allowed.2.2.2.2.1
       (fun x hx => by rw [List.mem_singleton.mp hx]; exact quiet)
+      (fun x hx => by rw [List.mem_singleton.mp hx]; exact sized)
   exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
     hsame.symm ▸ hRel.only_logged,
     hsame.symm ▸ hRel.opened⟩, hAt, hOnTime⟩

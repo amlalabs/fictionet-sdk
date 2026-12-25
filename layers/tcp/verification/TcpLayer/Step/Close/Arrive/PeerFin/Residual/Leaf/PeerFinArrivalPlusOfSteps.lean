@@ -532,7 +532,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey device
       obtain ⟨optCongA, emitA, rsA, hA1, hA2, hA3, hA4, hA5, lossUna⟩ :=
         peerFin_finWait2_procRowOk hrel hR hRows hNB hslot hfw2 hfresh hnoKept hcs_nm
           hmatch0 hrec env offers hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin
-          hbytes hdata htaken hchecks hact hgo hrun hlift hack_le hreadyE hclk_le hpr_off hsub
+          hbytes hdata htaken hchecks hact hgo hrun hlift hack_le hreadyE hpr_off hsub
       exact ⟨optCongA, emitA, rsA, hA1, hA2, hA3, hA4, hA5, lossUna, hrqA,
         TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent (bts := bts) hRows hslot hmatch0 env
           (Or.inr (Or.inr hfw2)) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks hgo hrun

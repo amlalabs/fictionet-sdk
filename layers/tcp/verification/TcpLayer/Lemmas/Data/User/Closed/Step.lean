@@ -388,9 +388,9 @@ theorem closed_dataUser_step
       rw [hda]
       rcases hslot_rel i r0 hs' with ⟨hieq, hreq⟩ | ⟨_, hs⟩
       · subst hieq; subst hreq
-        exact (hqueue.deferred_tw_live nm.row row hslot (hr_state ▸ hne) (hr_def ▸ hdef)).frame
-          hr_state (by rw [hr_timers]) hr_tw_at_far
-      · exact hqueue.deferred_tw_live i r0 hs hne hdef
+        exact (hqueue.deferred_timers nm.row row hslot (hr_state ▸ hne) (hr_def ▸ hdef)).frame
+          hr_state (by rw [hr_timers]) hr_tw_at_far (by rw [hr_timers]) (by rw [shape]; exact id)
+      · exact hqueue.deferred_timers i r0 hs hne hdef
     · intro hrf i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hieq, hreq⟩ | ⟨_, hs⟩
       · subst hieq; subst hreq
@@ -537,21 +537,7 @@ theorem closed_dataUser_step
       rtt_min_floor := fun j r hs => (hall j r hs).rtt_min_floor
       timers_wake_eq := fun j r hs => (hall j r hs).timers_wake_eq }
   have hdue' : DueInv deviceMtu mem laws s' cs' (l ++ [ev]) :=
-    { owed_conn_replies := fun j r inc ha => (hall j r ha.1).owed_conn_replies inc ha.2
-      active_open_syn_due := fun j r inc ha => (hall j r ha.1).active_open_syn_due inc ha.2
-      ack_deadline_armed := fun j r inc idx rx ha =>
-        (hall j r ha.1).ack_deadline_armed inc idx rx ha.2
-      unacked_rto_armed := fun j r inc t0 ha => (hall j r ha.1).unacked_rto_armed inc t0 ha.2
-      unacked_retransmit_armed := fun j r inc ha => (hall j r ha.1).unacked_retransmit_armed inc ha.2
-      zwp_armed := fun j r inc b ha => (hall j r ha.1).zwp_armed inc b ha.2
-      fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
-      fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2
-      text_kept := fun j r inc ha => (hall j r ha.1).text_kept inc ha.2
-      resend_kept := fun j r inc ha => (hall j r ha.1).resend_kept inc ha.2
-      unsent_progress := fun j r inc ha => (hall j r ha.1).unsent_progress inc ha.2
-      pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
-      pending_report_pullable := fun j r inc ha =>
-        (hall j r ha.1).pending_report_pullable inc ha.2 }
+    TcpLayerTopTimersTickSlot.dueInv_of_slots hall
   refine ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', fun hrecover => ?_⟩
   have hsub : ∀ x ∈ l, x ∈ l ++ [ev] := fun x hx => List.mem_append_left _ hx
   have latestLe : r.latest l ≤ t := latest_le_clock l now

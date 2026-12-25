@@ -24,6 +24,8 @@ theorem WellFormedRow.of_slot {laws : TcpStorageLaws mem} {config : memory.Confi
     (clauses : RowClauses laws config key row)
     (peerFinFresh : (row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .FinWait1 ∨
       row.state = .FinWait2) → row.recv.fin = false)
+    (ourFinAcked : (row.state = .FinWait2 ∨ row.state = .TimeWait) →
+      ∃ at_, row.send.fin = .Sent at_ ∧ at_.val < row.send.una.val)
     (cap : row.congestion.cwnd.val ≤ 1073725440 ∧ row.congestion.ssthresh.val ≤ 1073725440) (live : HasFourTuple row.state) : WellFormedRow laws row := by
   have c := slot.connected live
   have synAcked : (row.state = .Established ∨ row.state = .FinWait2 ∨ row.state = .CloseWait ∨
@@ -44,7 +46,8 @@ theorem WellFormedRow.of_slot {laws : TcpStorageLaws mem} {config : memory.Confi
     sendRoom := Nat.le_trans (Nat.le_add_right _ _) c.send_room.1
     rttConfig := c.config_valid, rtt := c.estimate_bounded
     recvRing := slot.recv_ring, edgeLimit := by have := c.edge_lt_limit; omega
-    synAcked, finState := clauses.est_fin_none, peerFinFresh }
+    synAcked, finState := clauses.est_fin_none, peerFinFresh
+    unaNext := c.una_le_next, finSent := c.fin_sent, ourFinAcked }
 
 theorem wellFormed_of_reachable {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
@@ -55,16 +58,18 @@ theorem wellFormed_of_reachable {laws : TcpStorageLaws mem} {config : memory.Con
   obtain ⟨cs, reads, rows, _⟩ := reachable.witness
   obtain ⟨inc, last, matched, _⟩ := ((rows.rows.slot_wf i row slot).connected live).matched
   have cap := (rows.reads slot last).cwnd_le_largest live
+  have record := (reads.1 (slotRecordId i row) matched.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? last)
   have fresh : (row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .FinWait1 ∨
       row.state = .FinWait2) → row.recv.fin = false := by
     rintro (synReceived | text)
-    · obtain ⟨_, -, -, trace⟩ :=
-        (reads.1 (slotRecordId i row) matched.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? last)
+    · obtain ⟨_, -, -, trace⟩ := record
       exact TcpLayerTopRowPeerFinSynAcked.synRecv_recv_fin_false (bufLaw laws) (runsLaw laws)
         trace.events_ok matched synReceived (by rw [matched.phase_eq]; unfold rowPhase; rw [synReceived])
     · exact TcpLayerTopDataGeneralGoTakesText.takesText_recv_fin rows.rows slot matched
         (rows.reads slot last).recv_fin_state text
-  exact .of_slot (rows.rows.slot_wf i row slot) (rows.rows.rows i row slot) fresh cap live
+  exact .of_slot (rows.rows.slot_wf i row slot) (rows.rows.rows i row slot) fresh
+    (fun acked => (TcpLayerTopDataGeneralGoTakesText.finAcked_una_eq_max_of_wf record (rows.rows.slot_wf i row slot)
+      (rows.rows.rows i row slot) matched acked).2.2) cap live
 
 #print axioms wellFormed_of_reachable
 

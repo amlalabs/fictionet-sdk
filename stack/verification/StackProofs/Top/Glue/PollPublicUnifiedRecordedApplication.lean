@@ -251,7 +251,4 @@ theorem admitted_warm_recorded_routed_application_of_unified_seed
 
 end UnifiedRecordedApplication
 
-#print axioms admitted_warm_recorded_routed_application_of_unified_seed
-#print axioms admitted_cold_recorded_routed_application_of_unified_seed
-
 end StackGlue.Poll

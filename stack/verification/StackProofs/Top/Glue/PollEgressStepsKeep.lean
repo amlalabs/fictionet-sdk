@@ -148,8 +148,8 @@ theorem round (keep : EgressStepsKeep Q isIp driver now tcp udp) {start : State}
       rw [(Prod.mk.inj (Prod.mk.inj same).2).1] at holds
       cases continues <;> (cases Library.ok_inj ran; exact holds)
 
-theorem rounds (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : State} {before changed resume : Bool}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed resume)
+theorem rounds (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : State} {before changed : Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed ended)
     (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev := by
   induction run with
   | stop done => exact keep.round done holds
@@ -157,9 +157,12 @@ theorem rounds (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : S
 
 /-- A phase that resumes keeps `Q`, and one that stops ends with it. -/
 theorem phase (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : State} {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     (holds : Q start.ifaceState start.dev) :
     EgressEndsWith Q out.ifaceState out.dev ∧ (resume = true → Q out.ifaceState out.dev) := by
+  refine run.keeps_end
+    (Holds := fun s resume => EgressEndsWith Q s.ifaceState s.dev ∧ (resume = true → Q s.ifaceState s.dev))
+    (fun run => ?_) fun _ _ kept => kept
   cases run with
   | full lower ended => exact ⟨.inr ⟨_, _, keep.drain lower holds, ended, rfl⟩, nofun⟩
   | ready lower turns => exact have kept := keep.rounds turns (keep.drain lower holds); ⟨.inl kept, fun _ => kept⟩
@@ -204,7 +207,7 @@ private theorem ends (keep : EgressLoopKeep Q isIp driver now tcp udp) {s : ifac
   exacts [holds, keep.expire ran holds]
 
 theorem phase (keep : EgressLoopKeep Q isIp driver now tcp udp) {start out : State} {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev :=
   keep.ends (keep.toEgressStepsKeep.phase run holds).1
 

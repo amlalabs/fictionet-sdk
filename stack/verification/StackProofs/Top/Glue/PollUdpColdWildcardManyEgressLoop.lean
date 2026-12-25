@@ -116,9 +116,9 @@ variable (laws : ColdWildcardEgressStepLaws (R := R) (MB := MB)
 include laws
 
 theorem coldWildcardMany_until_run
-    {start out : State} {before changed resume : Bool}
+    {start out : State} {before changed : Bool} {ended : EgressEnd}
     (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
-      start before out changed resume)
+      start before out changed ended)
     {history : ColdWildcardEgressHistory} (initial : history.At udp c₀ facts₀ n start.sockets) :
     history.Reaches udp c₀ facts₀ n out.sockets := by
   induction run generalizing history with
@@ -132,9 +132,10 @@ theorem coldWildcardMany_until_run
 intact both at an immediate Full stop and before the first transport round. -/
 theorem coldWildcardMany_until_blocked_run
     {start out : State} {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     {history : ColdWildcardEgressHistory} (initial : history.At udp c₀ facts₀ n start.sockets) :
     history.Reaches udp c₀ facts₀ n out.sockets := by
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full lower => exact ColdWildcardEgressHistory.reaches_self initial
   | ready lower turns => exact coldWildcardMany_until_run laws turns initial

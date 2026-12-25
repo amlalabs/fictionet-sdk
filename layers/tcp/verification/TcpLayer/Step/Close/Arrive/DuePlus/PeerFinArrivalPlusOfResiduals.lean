@@ -398,8 +398,8 @@ theorem peerFinKeptPlus_of_goPlus
       mem.coreconvertAsMutSelf_RunsSliceRunInst cT0 after1.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
       (TcpEffect.rowSynOffer cT0 sg) now1 =
-        ok (arrive.Reply.None, final) := by
-    rw [hrow_arr, hroute]; exact hrun
+        ok (arrive.Reply.None, TcpEffect.waitedRow final) := by
+    rw [hrow_arr, hroute.trans hrun, TcpEffect.thenWaits_ok]
   have hcT0_far : cT0.now.val < seq.FAR.val :=
     Nat.lt_of_le_of_lt (rel1.clock_inv.row_now_le i cT0 curSlot) rel1.clock_inv.clock_lt_far
   have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with config.receive_bytes key
@@ -473,6 +473,9 @@ theorem peerFinKeptPlus_of_goPlus
       rw [hpos] at hp; obtain rfl := ok_inj hp
       rw [hpv]; exact (TcpLayerAcceptable.at_next _ _ env.next_lo hsq).mpr hseq'
     obtain ⟨cm, hc', hdef0, hsound⟩ := hat (UScalar.eq_of_val_eq hpos_v)
+    have idle : TcpEffect.waitedRow final = final := TcpEffect.waitedRow_idle (by subst hc'; rfl)
+      (TcpEffect.finUnsent_none final (by subst hc'; rfl))
+    rw [idle] at harr
     subst hc'
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ :=
       take_general_open_after_kept_tick_closed mem laws start net bytes sy (dgCeBit dg) now now1
@@ -510,7 +513,7 @@ theorem peerFinKeptPlus_of_goPlus
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes cT0.reset = false; rw [hnr]; rfl) rfl
       (fun hadv => rel1.host_queue.advice_owed_sound hadv i cT0 curSlot)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      hwf.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
+      rfl rfl (Or.inl ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
       hwf.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound
@@ -616,7 +619,7 @@ theorem peerFinKeptPlus_of_goPlus
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl
-      hrowN.challenge_le (by change cT0.now.val ≤ after1.clock.val; rw [hnow1, hclk1])
+      hrowN.challenge_le (by change cT0.now.val = after1.clock.val; rw [hnow1, hclk1])
       (Nat.le_refl _) hrowN.deferred hrowN.cold hrowN.owes_mono
       hrowN.ack_mono (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) hts' hece'
       (TcpLayerTopInv.invalidAckSync_snoc_received_proto hmatch.invalid_ack_sync h4t1 hcT0_far
@@ -634,9 +637,9 @@ theorem peerFinKeptPlus_of_goPlus
     have hcurSlot2 := curSlot
     obtain ⟨-, -, -, hr1⟩ := hcurSlot2
     rw [hr1] at erow'; obtain rfl := ok_inj erow'
-    obtain ⟨ecount', eread'⟩ := laws.rows.2.1 after1.rows i cT0 back' emut' final
+    obtain ⟨ecount', eread'⟩ := laws.rows.2.1 after1.rows i cT0 back' emut' (TcpEffect.waitedRow final)
     let s' : Tcp M Bf Rn Rw Ow := { after1 with
-      rows := back' (some final)
+      rows := back' (some (TcpEffect.waitedRow final))
       reports_owed := final.reports.pending || after1.reports_owed }
     have hrep' : s'.reports_owed = (after1.reports_owed || cT0.reports.pending || final.reports.pending) := by
       change (final.reports.pending || after1.reports_owed) =
@@ -654,10 +657,10 @@ theorem peerFinKeptPlus_of_goPlus
     have hother' : ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows j := by
       intro j hj
-      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) j = _
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some (TcpEffect.waitedRow final))) j = _
       rw [eread']; simp only [hj, ↓reduceIte]
-    have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i = ok (some final) := by
-      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) i = _
+    have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i = ok (some (TcpEffect.waitedRow final)) := by
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some (TcpEffect.waitedRow final))) i = _
       rw [eread']; simp
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :=
       goPlus (m := m) rel1 reads1 rows1 nb1 due1 curSlot

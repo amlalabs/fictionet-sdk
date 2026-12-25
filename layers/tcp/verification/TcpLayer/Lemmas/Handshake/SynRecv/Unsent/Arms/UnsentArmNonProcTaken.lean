@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Rfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Waited
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -158,7 +159,7 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (x := openRxWithThrottle (offRow { row with now := eff }) eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled)
     (m := segIn.ip)
-    (s' := { ({ s2 with rows := back2 (some (owing { row with now := eff } ak ow ch ece cm invAt)) } :
+    (s' := { ({ s2 with rows := back2 (some (TcpEffect.waitedRow (owing { row with now := eff } ak ow ch ece cm invAt))) } :
       Tcp M Bf Rn Rw Ow) with
         reports_owed := (owing { row with now := eff } ak ow ch ece cm invAt).reports.pending || s2.reports_owed })
     hRel hR hRows hNB hDue hslot hft (by rw [hsr]; intro h0; cases h0)
@@ -187,7 +188,7 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl rfl rfl
     hrow.challenge_le
-    (by show eff.val ≤ s2.clock.val; rw [F.clock2])
+    (by show eff.val = s2.clock.val; rw [F.clock2])
     hle hrow.deferred hrow.cold hrow.owes_mono hrow.ack_mono
     (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2)
     (fun hst => tsSync_unsent hm hsr uenv.syns _ eff.val hle hst) ?hece
@@ -261,6 +262,8 @@ theorem unsent_arm_reset_taken {mem : memory.Memory M Bf Rn Rw Ow}
   have hlive : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl
   have hwf := hRows.slot_wf at_ row hslot
   obtain ⟨sfT, htk, hobsT⟩ := synRecv_take_none F hsr wr hrw hnot hopen
+  rw [waitedRow_syn (row := refusedRow { row with now := eff } m rs')
+    ((hRows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr hsr))] at hobsT
   have harr := htake_arr _ _ htk
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
     synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft hm hloc_eq hret hbelow_eq
@@ -286,7 +289,7 @@ theorem unsent_arm_reset_taken {mem : memory.Memory M Bf Rn Rw Ow}
     rfl
     (fun h0 => hRel.host_queue.advice_owed_sound h0 at_ row hslot)
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    uenv.challenge_le rfl (Or.inr ⟨rfl, rfl⟩)
+    rfl rfl (Or.inr ⟨rfl, rfl⟩)
     (by unfold resetReport; rw [uenv.phase]; rfl) rfl rfl rfl
     hwf.recv_ring
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)

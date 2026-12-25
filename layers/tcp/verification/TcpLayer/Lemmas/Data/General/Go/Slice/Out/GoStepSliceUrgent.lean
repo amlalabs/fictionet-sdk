@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.OpenTimerStep
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -655,7 +656,8 @@ theorem goStep_slice_urgent {mem : memory.Memory M Bf Rn Rw Ow}
       ends := ends
       not_closed := by rw [state]; intro h; cases h
       not_listen := by rw [state]; intro h; cases h
-      now_le := by rw [clk]; exact Nat.le_of_eq hnow
+      now_eq := by rw [clk]; exact hnow
+      timer := (TcpEffect.arrive_open_general_with_timer hrun env.syn_una).at_now
       deferred := defbit
       reports_none := fun hn => (hnone hn).2
       reports_some := hsome

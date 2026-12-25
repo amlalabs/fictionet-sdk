@@ -66,6 +66,4 @@ theorem retained_history_of_size_refusal
   · rw [split]
     simp [next]; omega
 
-#print axioms retained_history_of_size_refusal
-
 end StackGlue.Poll

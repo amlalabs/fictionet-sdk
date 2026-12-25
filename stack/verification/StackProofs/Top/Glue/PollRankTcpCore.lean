@@ -6,6 +6,7 @@ import TcpLayer.Lemmas.NoHangs.Deferred.WorkMove
 import TcpLayer.Lemmas.NoHangs.Deferred.Ceiling
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareEmitBurstLt
 import TcpLayer.Top.Join.ResolutionWaiting
+import TcpLayer.Top.NoHangs.UnsentWork
 import CoreProofs.Lemmas.NoHangs
 
 /-! # Same-clock TCP egress work rank
@@ -311,9 +312,8 @@ theorem tcp_unsent_egressWork_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {now : U64}
   have hm := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey)
     (deviceMtu := deviceMtu) mem laws.buf laws.runs laws.rows laws.owed config key
   have hkeep := keepsStep_of_meetsRfc hm ⟨l, h, rel⟩ (.unsent hprep hunsent)
-  exact ⟨tcpEgressWork_lt_of_burst mem
-    (TcpLayerTopTimersBurstHost.prepare_unsent_burst_lt now hd f rel.toRel hprep rel₁.toRel hunsent),
-    hkeep⟩
+  exact ⟨(unsent_workLt now rel hprep rel₁ hunsent).elim (tcpEgressWork_lt_of_burst mem)
+    fun ⟨le, lt⟩ => tcpEgressWork_lt_of_tailHead mem le lt, hkeep⟩
 
 /-- `Tcp.prepare` followed by `Tcp.deferred` strictly lowers `tcpEgressWork` and preserves `TcpLive`,
 covering both normal deferrals and head-reset drops at the clock ceiling. -/
@@ -332,10 +332,7 @@ theorem tcp_deferred_egressWork_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {now : U64}
   by_cases ceil : s₁.prepared = .Reset ∧ ¬ (effNow s₁ now).val < seq.FAR.val - 1
   · have same := deferred_eq_unsent_ceiling (mem := mem) (now := now)
       fictionet_interface_datagrams.SendRefusal.Arguments ceil.1 ceil.2
-    rw [same] at hdef
-    obtain ⟨es, rel₁⟩ := tcp_prepare_inv rel hprep
-    exact tcpEgressWork_lt_of_burst mem
-      (TcpLayerTopTimersBurstHost.prepare_unsent_burst_lt now hd _ rel.toRel hprep rel₁.toRel hdef)
+    exact (tcp_unsent_egressWork_lt ⟨l, h, rel⟩ hprep (same ▸ hdef)).1
   · have below : s₁.prepared = .Reset → (effNow s₁ now).val < seq.FAR.val - 1 :=
       fun hr => by by_contra hn; exact ceil ⟨hr, hn⟩
     have hp := prepare_work_le mem rel hprep

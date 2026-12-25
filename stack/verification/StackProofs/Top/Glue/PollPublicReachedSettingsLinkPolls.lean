@@ -488,14 +488,15 @@ private theorem egress_round_keeps_link (K : LinkKeeps Kept) {isIp udpEmpty tcpI
 
 private theorem until_blocked_keeps_link (K : LinkKeeps Kept) {isIp udpEmpty tcpIdle : Bool} {start out : State}
     {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     (ready : Kept start.ifaceState.stack.link) : Kept out.ifaceState.stack.link := by
-  have rounds {a b : State} {x y z : Bool}
+  have rounds {a b : State} {x y : Bool} {z : EgressEnd}
       (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) a x b y z) :
       Kept a.ifaceState.stack.link → Kept b.ifaceState.stack.link := by
     induction run with
     | stop ran => exact egress_round_keeps_link K ran
     | next ran _ ih => exact fun h => ih (egress_round_keeps_link K ran h)
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full lower _ => exact (lower_drain_keeps_link K lower ready :)
   | ready lower turns => exact rounds turns (lower_drain_keeps_link K lower ready)

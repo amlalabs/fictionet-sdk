@@ -29,7 +29,7 @@ def sockets.tcp.same_settings
   let b2 ← sockets.tcp.same_algorithm a.algorithm b.algorithm
   ok ((((((((a.ack_delay_ms = b.ack_delay_ms) && (a.timestamps = b.timestamps))
     && (a.nagle = b.nagle)) && b1) && (a.tos = b.tos)) && b2) &&
-    (a.user_timeout_ms = b.user_timeout_ms)) && (a.keep_alive_ms =
+    (a.user_timeout_us = b.user_timeout_us)) && (a.keep_alive_ms =
     b.keep_alive_ms))
 
 end fictionet_stack

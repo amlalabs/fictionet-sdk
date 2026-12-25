@@ -398,6 +398,7 @@ structure InitialRowFacts
   /-- No OPEN has numbered the row, and it keeps nothing of a connection. -/
   unnumbered : row'.generation = 0#u64
   empty : row'.recv_buffer.len = 0#usize ∧ row'.recv.fin = false ∧ row'.incarnation.ended = none
+  no_text : row'.send_buffer.len = 0#usize
   sending : row'.send.fin = conn.Fin.None ∧ row'.send.iss = seq.CYCLE ∧ row'.send_cold.iw_sent = 0#u64
 
 /-- A row whose buffers fit `config`'s layout (`row_fits_spec`), cleared to
@@ -428,7 +429,7 @@ theorem initialRowFacts_of_reset
     hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal, hka, hut, hidle, hcms,
     by rw [hrx_st, ← hneed_rx]; exact hsh_eq,
     by rw [hrnext, hredge]; omega, hkaa, huta, htwf, hkao, hrm, hnrc, hret, hwait, hgen, ⟨hrx_l0, hquiet⟩,
-    hsending⟩
+    htx_l0, hsending⟩
   · refine ⟨by rw [hrx_st]; exact hrx_le, by rw [hrx_l0]; exact Nat.zero_le _,
       fun hp => by rw [hrx_s0]; exact hp, fun _ => ⟨by simp [hrx_s0], by simp [hrx_l0]⟩⟩
   · refine ⟨by rw [htx_st]; exact htx_le, by rw [htx_l0]; exact Nat.zero_le _,

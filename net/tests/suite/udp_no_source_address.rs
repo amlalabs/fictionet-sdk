@@ -1,10 +1,10 @@
-//! A UDP send that names no source, on a host with no address of the
+//! A UDP send that names no source, or the unspecified one, on a host with no address of the
 //! destination's family. The call refuses it, as Linux does (ENETUNREACH for
 //! IPv4, EADDRNOTAVAIL for IPv6), and queues nothing: the socket's later
 //! datagrams go, its row is free once it is closed, and `poll_at` names no
 //! time. A datagram queued while the host had an address goes from that one
 //! alone: when the host gives it up, the datagram is dropped and its socket
-//! told. One that names the unspecified address waits for the next one.
+//! told.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
@@ -49,6 +49,23 @@ fn address(v6: bool, last: u8) -> IpAddress {
     }
 }
 
+/// A send to the neighbor that leaves its source to the host: it names none,
+/// or the unspecified address when `zero`.
+fn to(v6: bool, zero: bool) -> UdpMetadata {
+    let source = if v6 {
+        IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 0)
+    } else {
+        IpAddress::v4(0, 0, 0, 0)
+    };
+    UdpMetadata::new(
+        IpEndpoint::new(address(v6, 2), 5000),
+        zero.then_some(source),
+    )
+}
+
+/// The four sends [`to`] gives.
+const SENDS: [(bool, bool); 4] = [(false, false), (false, true), (true, false), (true, true)];
+
 /// A host with one UDP row, and the time of its next poll.
 struct Host {
     net: OwnedNet,
@@ -87,8 +104,7 @@ impl Host {
         }
     }
 
-    fn send(&mut self, s: &UdpSocket, v6: bool, data: &[u8]) -> Result<(), Error> {
-        let to = IpEndpoint::new(address(v6, 2), 5000);
+    fn send(&mut self, s: &UdpSocket, to: UdpMetadata, data: &[u8]) -> Result<(), Error> {
         self.net.udp_mut(s).send_to(data, to)
     }
 
@@ -117,11 +133,12 @@ impl Host {
 
 #[test]
 fn a_send_to_a_family_with_no_address_is_refused_at_the_call() {
-    for v6 in [false, true] {
+    for (v6, zero) in SENDS {
         let mut host = Host::new(&[!v6]);
         let s = host.net.bind_udp(4000).unwrap();
-        assert_eq!(host.send(&s, v6, b"none"), Err(Error::Unaddressable));
-        let to = IpEndpoint::new(address(v6, 2), 5000);
+        let other = to(!v6, zero);
+        let to = to(v6, zero);
+        assert_eq!(host.send(&s, to, b"none"), Err(Error::Unaddressable));
         assert_eq!(
             host.net.udp_mut(&s).send_to_with(4, to, |_| Some(())),
             Err(Error::Unaddressable)
@@ -131,7 +148,7 @@ fn a_send_to_a_family_with_no_address_is_refused_at_the_call() {
             Err(Error::Unaddressable)
         );
         assert_eq!(host.queued(&s), 0, "nothing queued");
-        host.send(&s, !v6, b"other").unwrap();
+        host.send(&s, other, b"other").unwrap();
         host.run(100);
         assert_eq!(host.data_sent(), [b"other".to_vec()]);
         host.net.close(s).unwrap();
@@ -142,11 +159,11 @@ fn a_send_to_a_family_with_no_address_is_refused_at_the_call() {
 
 #[test]
 fn a_queued_datagram_that_names_no_source_goes_from_no_other_address() {
-    for v6 in [false, true] {
+    for (v6, zero) in SENDS {
         for closed in [false, true] {
             let mut host = Host::new(&[v6]);
             let s = host.net.bind_udp(4000).unwrap();
-            host.send(&s, v6, b"early").unwrap();
+            host.send(&s, to(v6, zero), b"early").unwrap();
             host.hold(&[]);
             let open = if closed {
                 host.net.close(s).unwrap();
@@ -165,41 +182,6 @@ fn a_queued_datagram_that_names_no_source_goes_from_no_other_address() {
             assert_eq!(host.data_sent(), [] as [Vec<u8>; 0], "it never goes");
             if let Some(s) = open {
                 assert_eq!(host.net.udp_mut(&s).take_error(), Ok(None), "told once");
-                host.net.close(s).unwrap();
-            }
-            host.all_is_free();
-        }
-    }
-}
-
-#[test]
-fn a_queued_datagram_from_the_unspecified_address_waits_for_the_hosts_next_address() {
-    for v6 in [false, true] {
-        for closed in [false, true] {
-            let mut host = Host::new(&[v6]);
-            let s = host.net.bind_udp(4000).unwrap();
-            let zero = if v6 {
-                IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 0)
-            } else {
-                IpAddress::v4(0, 0, 0, 0)
-            };
-            let to = UdpMetadata::new(IpEndpoint::new(address(v6, 2), 5000), Some(zero));
-            host.net.udp_mut(&s).send_to(b"early", to).unwrap();
-            host.hold(&[]);
-            host.run(100);
-            assert_eq!(host.data_sent(), [] as [Vec<u8>; 0], "no address");
-            assert_eq!(host.queued(&s), 5, "it waits");
-            let open = if closed {
-                host.net.close(s).unwrap();
-                None
-            } else {
-                Some(s)
-            };
-            host.hold(&[v6]);
-            host.run(100);
-            assert_eq!(host.data_sent(), [b"early".to_vec()]);
-            if let Some(s) = open {
-                assert_eq!(host.net.udp_mut(&s).take_error(), Ok(None));
                 host.net.close(s).unwrap();
             }
             host.all_is_free();

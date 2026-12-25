@@ -422,7 +422,7 @@ theorem endNext_queue (H : EndNextStep mem laws config key cookieKey deviceMtu s
     rw [H.deferred_at]
     rcases endNext_slot_rel H i r0 hsi with ⟨rfl, rfl⟩ | ⟨_, hsi0⟩
     · exact H.tw_live hdef_ne
-    · exact hq.deferred_tw_live i r0 hsi0 hne0 hdef_ne
+    · exact hq.deferred_timers i r0 hsi0 hne0 hdef_ne
   · intro hdo; rw [H.owed_len]; exact hq.deferred_owed_imp (by rw [← H.deferred_mask]; exact hdo)
   · rw [H.deferred_mask]; exact hq.deferred_mask_bits
   · intro hdm0; rw [H.deferred_at]; exact hq.deferred_at_far (by rw [← H.deferred_mask]; exact hdm0)

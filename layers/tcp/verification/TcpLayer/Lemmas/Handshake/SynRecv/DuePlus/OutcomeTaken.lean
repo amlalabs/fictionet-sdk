@@ -61,6 +61,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpLayer.Lemmas.Timers.Waited
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: SYN-RECEIVED from a taken outcome -/
 
@@ -225,7 +226,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued none throttled)
       (m := segIn.ip)
-      (s' := { ({ s2 with rows := back2 (some (TcpLayerTopDataGeneralClassify.owing { row with now := eff } ak ow ch ece cm invAt)) } :
+      (s' := { ({ s2 with rows := back2 (some (TcpEffect.waitedRow (TcpLayerTopDataGeneralClassify.owing { row with now := eff } ak ow ch ece cm invAt))) } :
         Tcp M Bf Rn Rw Ow) with
           reports_owed := (TcpLayerTopDataGeneralClassify.owing { row with now := eff } ak ow ch ece cm invAt).reports.pending || s2.reports_owed })
       hRel hR hRows hNB hDue hslot hft (by rw [hsr]; exact conn.State.noConfusion)
@@ -250,7 +251,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl hrow.challenge_le (by show eff.val ≤ s2.clock.val; rw [F.clock2])
+      rfl rfl rfl hrow.challenge_le (by show eff.val = s2.clock.val; rw [F.clock2])
       hle hrow.deferred hrow.cold hrow.owes_mono hrow.ack_mono
       (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2)
       (by
@@ -293,6 +294,8 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     have hlive : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl
     have hwf := hRows.slot_wf at_ row hslot
     obtain ⟨sfT, htk, hobsT⟩ := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
+    rw [waitedRow_syn (row := TcpLayerTopHandshakeSynRecvClassifyEnv.refusedRow { row with now := eff } m rs')
+      ((hRows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr hsr))] at hobsT
     have harr := htake_arr _ _ htk
     obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg)
@@ -315,7 +318,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       rfl rfl (by show (match row.reset with | .None => false | .Owed _ _ _ _ _ _ _ => true) = false; rw [hlive])
       rfl (fun h0 => hRel.host_queue.advice_owed_sound h0 at_ row hslot)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      env.challenge_le rfl (Or.inr ⟨rfl, rfl⟩)
+      rfl rfl (Or.inr ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
       hwf.recv_ring
       (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
@@ -374,7 +377,9 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       refine ⟨fun h0 => ?_, fun _ => ⟨TcpLayerTopHandshakeSynRecvArmRstItem.tx_tos_rst_spec _ _ _ _ c1', rfl⟩⟩
       rw [hst1] at h0; rcases h0 with h0 | h0 <;> cases h0
     obtain ⟨sfT, htake, hobsT⟩ := ((SynRecvFront.take_spec F hsr false present ecr hmarks hrw').2 hnot_full
-      (.Reset sg.ack) c1' (row.tos &&& 252#u8) row.hop_limit hopen hmarksR).2 s4
+      (.Reset sg.ack) c1' (row.tos &&& 252#u8) row.hop_limit
+    (by rw [hopen, TcpEffect.thenWaits_ok, waitedRow_syn (row := c1')
+      ((hRows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr hsr))]) hmarksR).2 s4
       (fun h0 => by cases h0) howe
     have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sfT) :=
       htake_arr _ sfT htake

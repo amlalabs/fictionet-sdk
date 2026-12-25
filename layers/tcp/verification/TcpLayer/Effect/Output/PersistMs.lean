@@ -27,6 +27,16 @@ def persistMsOf (self : conn.Conn B E) (rto : U64) : U64 :=
     output.SWS_OVERRIDE_MS
   else rto
 
+/-- With the window open that is the override timeout at the latest. -/
+theorem persistMsOf_open {self : conn.Conn B E} (window : self.incarnation.send.window ≠ 0#u64) (rto : U64) :
+    (persistMsOf self rto).val ≤ output.SWS_OVERRIDE_MS.val := by
+  unfold persistMsOf
+  split
+  · exact le_rfl
+  · rename_i short
+    simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, not_and] at short
+    exact Nat.le_of_not_lt (short window)
+
 /-- What a run of `persist_ms` answers. -/
 inductive PersistMsRun (self : conn.Conn B E) : U64 → Prop
   | mk {rto : U64}

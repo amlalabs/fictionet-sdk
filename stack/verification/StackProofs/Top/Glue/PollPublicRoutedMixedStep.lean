@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollPublicUdpLifecycleSequence
 import StackProofs.Top.Glue.PollPublicTcpLifecycleClosedOps
-import StackProofs.Top.Glue.PollPublicRoutedMixedPrefix
+import StackProofs.Top.Glue.PollPublicMixedLifecycleOutcome
+import StackProofs.Top.Glue.PollPublicRouteLifecyclePrefix
+import StackProofs.Top.Glue.PollCursorFreshTransportTurn
 
 /-! # Routing-insensitive socket lifts
 

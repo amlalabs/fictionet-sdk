@@ -397,7 +397,8 @@ theorem TcpEventMtuOpenRel.step_open_passive
             (fun _ => ⟨by simp [hr'_tm, conn.Timers.NONE_eq], inc, by simp [cs'], hrm_new, by omega⟩),
             (fun hft => by rw [hr'_st] at hft; exact False.elim hft),
             (by rw [hr'_flight]; exact FlightSlotWf.of_cleared _ _ _ _ _ _),
-            hwf.initial_none.of_frame hr'_iss hr'_sent.2 (by rw [hr'_smax]), fun _ => hr'_sbl⟩
+            hwf.initial_none.of_frame hr'_iss hr'_sent.2 (by rw [hr'_smax]), fun _ => hr'_sbl,
+            fun put => by rw [hr'_ret, conn.RetransLimits.DEFAULT_eq] at put; cases put⟩
           · exact ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
               fun hp => by rw [hr'_rbst]; exact hp, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
           · exact ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,

@@ -51,6 +51,8 @@ theorem hostQueueInv_snoc_received_slot
     (hretrans : row'.retrans = row.retrans)
     (htw : row'.timers.time_wait = row.timers.time_wait)
     (htw_at_far : row'.tw_at_far = row.tw_at_far)
+    (hret : row'.timers.retransmit = row.timers.retransmit)
+    (hs_una : row'.send.una = row.send.una) (hs_max : row'.send.max = row.send.max)
     (hdef' : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val)) :
     HostQueueInv mem laws s'
       (l ++ [.host (.conn (slotRecordId at_ row) ⟨some pair, none, .entry (.received x m)⟩)]) := by
@@ -117,10 +119,10 @@ theorem hostQueueInv_snoc_received_slot
       rw [hs'_da]
       rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
       · subst i; subst r0
-        exact TcpLayerTopInv.DeferredTwLive.frame (hq_inv.deferred_tw_live at_ row hslot
+        exact TcpLayerTopInv.TimersPast.frame (hq_inv.deferred_timers at_ row hslot
           (by rw [← hstate]; exact hne0) (by rw [← hdef']; exact hdef0)) hstate
-          htw htw_at_far
-      · exact hq_inv.deferred_tw_live i r0 hsi0 hne0 hdef0
+          htw htw_at_far hret (by rw [hs_una, hs_max, hretrans]; exact id)
+      · exact hq_inv.deferred_timers i r0 hsi0 hne0 hdef0
     · intro hdo; rw [hs'_len]; exact hq_inv.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)
     · rw [hs'_dm]; exact hq_inv.deferred_mask_bits
     · intro hdm0; rw [hs'_da]; exact hq_inv.deferred_at_far (by rw [← hs'_dm]; exact hdm0)

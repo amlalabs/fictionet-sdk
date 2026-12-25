@@ -281,16 +281,6 @@ theorem udpSockets_pull_all_several {rows : Usize}
   unfold pull_all
   rw [read, Std.bind_ok, ite_eq_right several, heads_iff]
 
-/-- On the fast case `pull_all` returns and writes nothing. -/
-theorem udpSockets_pull_all_fast (fast : UdpPullAllFast udp.fictionet_layer_udpmemoryMemoryInst s.udp) :
-    pull_all udp s now = ok (false, s) := by
-  obtain ⟨sock, m, row, front, sendable⟩ := fast.head
-  refine udpSockets_pull_all_of_taken fast.one (fun _ => ⟨_, row, ?_⟩) (.last fast.idle (.inl (by simp)))
-  rintro _ ⟨⟩
-  refine ⟨_, front, ?_⟩
-  rintro _ ⟨⟩
-  exact ⟨_, sendable⟩
-
 /-- The UDP half of `pull_transports`: the sockets take what `pull_all` left, and are marked if it handed
 something up. -/
 theorem pull_transports_udp {TM TE B G C O : Type} {ss after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}

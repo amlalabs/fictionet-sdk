@@ -236,7 +236,6 @@ theorem RetainedTableAccepted.toSendingAccepted
   rw [hReqEq] at hWire
   exact ⟨fAcc, out, hw, hSendAcc,
     hWire.trans (sameWireSendFacts_of_sendFactsOf cNow cNow q.udp.host.ports q.udp.host.bootstrap [] [] p.req)⟩
-
 private theorem chosenSource_zero_false {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
     {req : Udp.Host.SendRequest} {a : Udp.Host.Address}
     (ha : (sendFactsOf c ports boots req).chosenSource = some a) : a.zero = false := by
@@ -750,18 +749,5 @@ theorem retainedTableAccepted_after_unblocked
       subst hSk; exact hAcc j sock hj hA.row
 
 end RetainedAcceptedProvenance
-
-#print axioms OrdinaryAcceptedTag.withdrawn_of_absent
-#print axioms wildcard_placeholder_not_accepted
-#print axioms RetainedTableAccepted.toTableAcceptedTags
-#print axioms RetainedTableAccepted.toSendingAccepted
-#print axioms retainedSendingAccepted_of_configured_runs
-#print axioms retainedSendingAccepted_of_retained_runs
-#print axioms strictRechecked_trans
-#print axioms retainedAcceptedEntry_recheck
-#print axioms retainedAcceptedEntry_returns_after_withdrawal
-#print axioms retainedTableAccepted_of_checkSourcesReceipt
-#print axioms RetainedTableAccepted.after_refuse
-#print axioms retainedTableAccepted_after_unblocked
 
 end StackGlue.Poll

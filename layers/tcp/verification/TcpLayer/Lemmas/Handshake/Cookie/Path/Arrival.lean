@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Cookie.Path.OpenNone
-import TcpLayer.Lemmas.Handshake.SynRecv.Take
+import TcpLayer.Lemmas.Handshake.Cookie.Path.RowWith
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Lemmas.Handshake.Cookie.SeatedGate
@@ -15,7 +15,7 @@ full), then `arrive_row_with`.
 
 * `seated_no_owed_reset` (`SeatedGate.lean`): the seated row would owe no
   reset for the confirmation, so a full owed ring does not refuse it.
-* `seated_arrive_row_with`: on the seated row, at its own clock and with no
+* `seated_arrive_row_with` (`RowWith.lean`): on the seated row, at its own clock and with no
   timer due, `arrive_row_with` is the SYN-RECEIVED dispatch `arrive_open_with`.
 * `seated_arrival`: the arrival answers `.None` and leaves the row ESTABLISHED.
 * `seated_crossing_false`: no decision on the confirmation is a crossing
@@ -34,22 +34,6 @@ set_option autoImplicit false
 namespace TcpLayerCookieSeatedAck
 
 variable {M Bf Rn Rw Ow : Type}
-
-/-- On the seated row at its own clock, with no timer due, `arrive_row_with`
-is `arrive_open_with` (the SYN-RECEIVED dispatch). -/
-theorem seated_arrive_row_with {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (key : Std.Array U8 32#usize)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (bytes : Slice U8)
-    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce twOffers : Bool) (now : U64)
-    (st : c.incarnation.state = .SynReceived) (clock : c.now = now)
-    (hwake : ¬ (c.incarnation.timers.wake ≤ now ∧ c.incarnation.timers.wake < seq.FAR)) :
-    arrive_row_with iR iM eR eM c key decoded sg bytes net sp dp ce twOffers now =
-      arrive.Conn.arrive_open_with iR iM eR eM c decoded sg bytes ce twOffers := by
-  rw [TcpLayerTopHandshakeSynRecvTake.arrive_row_with_synReceived_quiet_spec iR iM eR eM c key
-    decoded sg bytes net sp dp ce twOffers now st hwake,
-    TcpLayerTopHandshakeSynRecvTake.now_step_idem c now (by rw [clock])]
 
 /-- **The arrival on the seated row** (RFC 9293 §3.10.7.4, SYN-RECEIVED, with
 RCV.WND = 0): `arrive_row_with` at the row's clock answers no reply and
@@ -98,7 +82,7 @@ theorem seated_arrival
     TcpLayerCookieSeated.seated_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) listening acceptSyn seatIss synAckEnd
-  obtain ⟨sack, sackLen, ce', c', select, ceIn, ceOn, run, established⟩ :=
+  obtain ⟨sack, sackLen, ce', c', select, ceIn, ceOn, run, established, waited⟩ :=
     seated_open listening acceptSyn seatIss synAckEnd acked hc wf bits hseg decoded bytes hbytes ce twOffers
   have st : c.incarnation.state = .SynReceived := by rw [hc]; exact st0
   have clock : c.now = now := by rw [hc]; exact now0
@@ -106,7 +90,7 @@ theorem seated_arrival
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst c key decoded sg bytes net sp dp ce twOffers now st
     clock hwake
-  exact ⟨sack, sackLen, ce', c', by rw [dispatch, select, run], by rw [select, run], run, ceIn, ceOn,
+  exact ⟨sack, sackLen, ce', c', by rw [dispatch, select, run, TcpEffect.thenWaits_ok, waited], by rw [select, run], run, ceIn, ceOn,
     established⟩
 
 /-- No decision on the confirmation is a crossing <SYN,ACK>: it carries no

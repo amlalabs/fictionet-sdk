@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardManyOrdinaryWaitResolutionNative
-import StackProofs.Top.Glue.PollUdpColdWildcardManyResolutionDrain
+import StackProofs.Top.Glue.PollUdpColdWildcardManyPullRun
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLoop
 
 /-! # The pulls after a failed IPv6 lookup, with any number of queued cold wildcards
 

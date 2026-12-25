@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -279,28 +280,9 @@ theorem dueInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
   have hact_iff : ∀ i r inc, ActiveRowInc deviceMtu mem laws s0 cs l i r inc ↔ ActiveRowInc deviceMtu mem laws s cs l i r inc := by
     intro i r inc; simp only [ActiveRowInc, hslot_iff]
   exact
-    { owed_conn_replies := fun i r inc ha => by
-        rw [hclk]; exact hdue.owed_conn_replies i r inc ((hact_iff i r inc).mp ha)
-      active_open_syn_due := fun i r inc ha => by
-        rw [hclk]; exact hdue.active_open_syn_due i r inc ((hact_iff i r inc).mp ha)
-      ack_deadline_armed := fun i r inc idx rx ha => by
-        rw [hclk]; exact hdue.ack_deadline_armed i r inc idx rx ((hact_iff i r inc).mp ha)
-      unacked_rto_armed := fun i r inc t0 ha => by
-        rw [hclk]; exact hdue.unacked_rto_armed i r inc t0 ((hact_iff i r inc).mp ha)
-      unacked_retransmit_armed := fun i r inc ha => by
-        rw [hclk]; exact hdue.unacked_retransmit_armed i r inc ((hact_iff i r inc).mp ha)
-      zwp_armed := fun i r inc b ha => by
-        rw [hclk]; exact hdue.zwp_armed i r inc b ((hact_iff i r inc).mp ha)
-      fin_queued_progress := fun i r inc ha => by
-        rw [hclk]; exact hdue.fin_queued_progress i r inc ((hact_iff i r inc).mp ha)
-      fin_queued_ready := fun i r inc ha => hdue.fin_queued_ready i r inc ((hact_iff i r inc).mp ha)
-      text_kept := fun i r inc ha => hdue.text_kept i r inc ((hact_iff i r inc).mp ha)
-      resend_kept := fun i r inc ha => by rw [hclk]; exact hdue.resend_kept i r inc ((hact_iff i r inc).mp ha)
-      unsent_progress := fun i r inc ha => by
-        rw [hclk]; exact hdue.unsent_progress i r inc ((hact_iff i r inc).mp ha)
-      pending_reset_tracked := fun i r hs => hdue.pending_reset_tracked i r ((hslot_iff i r).mp hs)
-      pending_report_pullable := fun i r inc ha hnp => by
-        rw [hrep]; exact hdue.pending_report_pullable i r inc ((hact_iff i r inc).mp ha) hnp }
+    TcpLayerTopFrameHostDue.due_after_rows (by rw [hclk]) (fun _ _ => id) hdue
+      (fun i r inc ha => .inr ((hact_iff i r inc).mp ha))
+      (fun i r hs => hdue.pending_reset_tracked i r ((hslot_iff i r).mp hs))
 
 theorem tcpRowsEquiv_symm {mem : memory.Memory M Bf Rn Rw Ow}
     {a b : Tcp M Bf Rn Rw Ow} (h : TcpRowsEquiv mem a b) : TcpRowsEquiv mem b a :=

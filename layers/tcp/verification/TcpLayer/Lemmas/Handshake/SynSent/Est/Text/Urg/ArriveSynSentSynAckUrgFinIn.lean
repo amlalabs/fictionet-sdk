@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.SynSentTimerStep
 import TcpLayer.Lemmas.Handshake.SynSent.FirstValues
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Urg.ArriveSynSentSynAckUrgPast
 
@@ -658,9 +659,10 @@ theorem arrive_synSent_synAck_urgFinIn
     (frame.ends.trans hf.ends) (Or.inr closeWait)
     (by
       rw [frame.clock]
-      show offered.now.val ≤ _
+      show offered.now.val = _
       rw [clock, hf.now]
-      exact nativeAt.le)
+      exact nativeAt)
+    (TcpEffect.arrive_syn_sent_timer arrival una bound.una_le_next bound.next_le_max).at_now
     (frame.deferred.trans hf.cold_deferred) repNone repSome
     (frame.advice.trans (by
       show offered.incarnation.retrans.negative_advice_owed = _

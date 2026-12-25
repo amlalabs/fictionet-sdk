@@ -129,14 +129,14 @@ theorem synAck_not_owed_after_non_rst {a : Agreed} {p : List Event} {tx : Tx}
 `toHostLog (emitCallsEvs .. emitAuxNil)`. -/
 @[simp] theorem toHostLog_unsentSeg_eq_emitCallsEvs (nm : Nat) (pair : Pair Address)
     (t : Nat) (tx : Tx) (more : SendMore) (r : IpRefusal) :
-    toHostLog ([CallsEv.unsentSeg nm pair tx more r] : List (CallsEv Msg)) =
+    toHostLog ([CallsEv.unsentSeg nm pair tx more r true] : List (CallsEv Msg)) =
       toHostLog (emitCallsEvs nm pair t tx more emitAuxNil) := rfl
 
 /-- `AckDeferredBelow` ignores a trailing `CallsEv.unsentSeg`. -/
 theorem ackDeferredBelow_snoc_unsentSeg_iff {l : List (CallsEv Msg)}
     {nm nm0 : Nat} {pair : Pair Address} {tx : Tx} {more : SendMore}
     {r : IpRefusal} {rx : Rx} :
-    AckDeferredBelow (l ++ [CallsEv.unsentSeg nm pair tx more r]) nm0 rx ↔
+    AckDeferredBelow (l ++ [CallsEv.unsentSeg nm pair tx more r true]) nm0 rx ↔
       AckDeferredBelow l nm0 rx := by
   constructor
   · rintro ⟨t_def, hmem, h1, h2⟩

@@ -414,7 +414,8 @@ private theorem early_release_slot
     {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {clock : U64} {ro ao : Bool}
     {i : Usize} {row : conn.Conn Bf Rn} {clear report : Bool}
     (old : SlotInv laws config key cookieKey deviceMtu cs l clock ro ao i row)
-    (window : row.recv.edge.val - row.recv.next.val ≤ 1073741824) :
+    (window : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
+    (empty : clear = false → row.send_buffer.len = 0#usize) :
     let next := earlyReleaseRow row clock clear report
     SlotInv laws config key cookieKey deviceMtu cs' l' clock (ro || next.reports.pending) ao i next := by
   intro next
@@ -434,6 +435,7 @@ private theorem early_release_slot
     rfl sendStorage rfl rfl old.slot_wf.recv_ring sendRing old.slot_wf.sack_board old.slot_wf.early_runs
     rfl rfl rfl old.slot_wf.challenge_le rfl rfl rfl rfl rfl rfl
     rfl rfl (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1 rfl rfl rfl rfl
+    (hempty := by cases clear; exacts [empty rfl, rfl])
 
 private theorem early_release_frame
     {before after : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
@@ -450,6 +452,7 @@ private theorem early_release_frame
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) L (slotRecordId nm.row row) row inc)
     (initEq : cs (slotRecordId nm.row row) = init ++ [inc])
     (window : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
+    (textless : clear = false → row.send_buffer.len = 0#usize)
     (phaseRead : phase inc.agreed inc.proto = .start ∨ phase inc.agreed inc.proto = .synSent)
     (stillEarly : lastAck inc.agreed inc.proto = false ∧ timeWait inc.agreed inc.proto = false)
     (live : connectionLive inc.agreed (entries inc.log) inc.start.isReopened = true)
@@ -624,7 +627,7 @@ private theorem early_release_frame
         rw [our]
         exact rows0.all_syns_ws n matched.in_names inc member noCross
       · rw [afterEq]
-        exact early_release_slot old window
+        exact early_release_slot old window textless
       · intro _ timed
         exact TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended ended netEq
           (by rw [protoSnoc]; exact owedReplies_snoc_closed _ _ _ _)
@@ -829,6 +832,7 @@ theorem call_release_early_records
     · exact (old.slot_wf.connected (by simp [HasFourTuple, synSent])).window_limit
   obtain ⟨related, times1, onTime, recordStep⟩ := early_release_frame nm data clear report
     rel0 reads0 rows0 nb0 due0 slot0 notClosed hn ht last matched initEq window
+    (fun kept => early.elim old.slot_wf.unconnected_empty.listen fun synSent => by simp [clear, synSent] at kept)
     phaseRead stillEarly live noClose queue update afterEq
   have moved : t = max (callTime now) s.clock.val := by rw [rel.clock_inv.clock_eq]; rfl
   have ticks : clocks = TcpLayerTopRowsInvPlus.movedClock s t := by

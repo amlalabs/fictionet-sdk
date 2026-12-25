@@ -2,6 +2,7 @@ import TcpLayer.Top.Join.SettleRel
 import TcpLayer.Top.Join.OpensWithin
 import TcpLayer.Lemmas.Frame.SendHeldHost
 import TcpLayer.Effect.Conn.MatchesName
+import TcpLayer.Effect.Output.TextUntimed
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import CoreProofs.Lemmas.RowsAgree
 
@@ -27,6 +28,12 @@ variable {TM B G C O : Type}
 active open, writes the interface's. -/
 abbrev tcpAtMtu {TM B G C O : Type} (host : fictionet_layer_tcp.Tcp TM B G C O) (mtu : U32) :
     fictionet_layer_tcp.Tcp TM B G C O := { host with device_mtu := mtu }
+
+/-- The host after octets were queued at `now` on one of its rows, which is `row` with them. -/
+abbrev writtenHost (host : fictionet_layer_tcp.Tcp TM B G C O) (now : U64) (rows : C) (row : fictionet_layer_tcp.conn.Conn B G) : fictionet_layer_tcp.Tcp TM B G C O :=
+  { host with
+    text_untimed := host.text_untimed || TcpEffect.textUntimed row
+    clock := effNow host now, rows }
 
 /-- The host calls made at the time `now`, in order, with what TCP answered: those of one public call,
 or of one step of a poll. A settlement of a closed place takes no time, so it is a call at `now` like any
@@ -70,8 +77,7 @@ inductive TcpHostRan (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
       (written : ∀ len : Usize, len.val = row.send_buffer.len.val + data.val.length →
         TcpLayerTopDataRing.ringBytes (TcpLayerTopInv.bufLaw laws) { row.send_buffer with len } =
           TcpLayerTopDataRing.ringBytes (TcpLayerTopInv.bufLaw laws) row.send_buffer ++ data.val)
-      (rest : TcpHostRan mem laws deviceMtu opens now
-        { host with clock := effNow host now, rows := back (some row') } more last) :
+      (rest : TcpHostRan mem laws deviceMtu opens now (writtenHost host now (back (some row')) row') more last) :
       TcpHostRan mem laws deviceMtu opens now host
         ((.inl (.SendWritten nm (Slice.len data) false, data), .inl (.Taken, [])) :: more) last
   | received {host last : fictionet_layer_tcp.Tcp TM B G C O}

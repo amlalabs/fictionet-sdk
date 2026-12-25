@@ -7,13 +7,11 @@ import Library
 /-! # Effect of `Udp::unsendable`
 
 What `unsendable` reads of the first datagram queued on the socket at `at`
-(`Verdict`), and what it then does: defers the socket while the datagram's
-source waits for an address (`deferred`), or drops a datagram whose source the
-host does not hold (`Dropped`), checks the socket's sources again (`Rechecked`)
-and answers `Nothing`, or reports the drop: the socket `at`, whose first
-datagram it was, the datagram's destination, and `SourceNotLocal` or
-`DoesNotFit` (`answerOf`). With no datagram queued it does nothing. The only
-proof that unfolds `Udp.unsendable`. -/
+(`Verdict`), and what it then does: drops a datagram whose source the host does
+not hold (`Dropped`), checks the socket's sources again (`Rechecked`) and answers
+`Nothing`, or reports the drop: the socket `at`, whose first datagram it was, the
+datagram's destination, and `SourceNotLocal` or `DoesNotFit` (`answerOf`). With no
+datagram queued it does nothing. The only proof that unfolds `Udp.unsendable`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp
 
@@ -21,40 +19,33 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
-/-- Whether the datagram names a source: a local address that is not zero, of
-its destination's family. -/
-def namedOf (m : Meta) : Bool :=
+/-- Whether the datagram's two addresses are of one family. -/
+def oneFamily (m : Meta) : Bool :=
   match m.local, m.remote with
-  | .V4 a, .V4 _ => !decide (core.num.U32.from_be_bytes a = 0#u32)
-  | .V6 a, .V6 _ => !decide (core.num.U128.from_be_bytes a = 0#u128)
+  | .V4 _, .V4 _ | .V6 _, .V6 _ => true
   | _, _ => false
 
-/-- What `unsendable` reads of the datagram's addresses is `namedOf`. -/
-theorem named_reads (m : Meta) : ∃ family zero, same_family m.local m.remote = ok family ∧
-    unspecified m.local = ok zero ∧ (family && !zero) = namedOf m := by
-  unfold namedOf same_family unspecified
-  rcases m.local with a | a <;> rcases m.remote with b | b <;> simp [lift]
+theorem same_family_eq (m : Meta) : same_family m.local m.remote = ok (oneFamily m) := by
+  unfold oneFamily same_family
+  rcases m.local with a | a <;> rcases m.remote with b | b <;> rfl
 
 /-- What `unsendable` reads of `m`, the first datagram on the socket at `at`:
-whether its source is held, whether it waits for an address, and whether it
-fits and names a source or was queued under the bootstrap permission
-(`notLocal`). -/
-inductive Verdict (s : Udp X M P R AD) (at_ : Usize) (m : Meta) : Bool → Bool → Bool → Prop
+whether its source is held, and whether it fits, so that its source is what
+keeps it (`notLocal`). -/
+inductive Verdict (s : Udp X M P R AD) (at_ : Usize) (m : Meta) : Bool → Bool → Prop
   /-- The datagram goes from the unspecified address; `fits` is whether it fits. -/
   | unspecified {fits : Bool}
       (first : Udp.first_copy mem s at_ = ok (some m))
       (unspec : unspecified_source mem m s.bootstrap = ok true)
       (fit : fits_family m.remote m.len s.size4_max s.size6_max = ok fits) :
-      Verdict s at_ m false false fits
-  /-- The datagram names a source: whether the host holds it, and whether it
-  waits for an address. -/
-  | specified {held waits fits : Bool}
+      Verdict s at_ m false fits
+  /-- The datagram goes from an address of the host; `held` is whether it has it. -/
+  | specified {held fits : Bool}
       (first : Udp.first_copy mem s at_ = ok (some m))
       (unspec : unspecified_source mem m s.bootstrap = ok false)
       (hheld : Udp.held_source mem s m = ok held)
-      (hwaits : Udp.awaits_source mem s m = ok waits)
       (fit : fits_family m.remote m.len s.size4_max s.size6_max = ok fits) :
-      Verdict s at_ m held waits (fits && namedOf m)
+      Verdict s at_ m held (fits && oneFamily m)
 
 /-- The layer after the datagram is dropped, or kept when its source is held. -/
 inductive Dropped (s : Udp X M P R AD) (at_ : Usize) : Bool → Udp X M P R AD → Prop
@@ -84,56 +75,42 @@ def answerOf (at_ : Usize) (m : Meta) (held notLocal : Bool) :
   else .Up (.Unsent at_ (if notLocal then .SourceNotLocal else .DoesNotFit) m.remote)
 
 /-- The runs of `unsendable`. -/
-inductive UnsendableRun (s : Udp X M P R AD) (at_ : Usize) (now : U64) :
+inductive UnsendableRun (s : Udp X M P R AD) (at_ : Usize) :
     fictionet_core.layer.Pulled (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
       fictionet_interface_datagrams.IcmpMessage) → Udp X M P R AD → Prop
   /-- No datagram is queued there. -/
-  | empty (first : Udp.first_copy mem s at_ = ok none) : UnsendableRun s at_ now .Nothing s
-  /-- The datagram's source waits for an address: the socket is deferred. -/
-  | deferred {m : Meta} {held notLocal : Bool} {s' : Udp X M P R AD}
-      (verdict : Verdict mem s at_ m held true notLocal)
-      (deferChosen : Udp.deferred_chosen mem { s with chosen := at_ } now = ok s') :
-      UnsendableRun s at_ now .Nothing s'
-  /-- Otherwise the datagram is dropped unless its source is held, and the
-  socket's sources are checked again. -/
+  | empty (first : Udp.first_copy mem s at_ = ok none) : UnsendableRun s at_ .Nothing s
+  /-- The datagram is dropped unless its source is held, and the socket's sources
+  are checked again. -/
   | checked {m : Meta} {held notLocal : Bool} {s2 : Udp X M P R AD} {t : R}
-      (verdict : Verdict mem s at_ m held false notLocal)
+      (verdict : Verdict mem s at_ m held notLocal)
       (drop : Dropped mem s at_ held s2)
       (recheck : Rechecked mem s2 at_ t) :
-      UnsendableRun s at_ now (answerOf at_ m held notLocal) { s2 with rows := t }
+      UnsendableRun s at_ (answerOf at_ m held notLocal) { s2 with rows := t }
 
 /-- A run gives `unsendable`'s answer. -/
-theorem unsendable_of_run {s s' : Udp X M P R AD} {at_ : Usize} {now : U64}
+theorem unsendable_of_run {s s' : Udp X M P R AD} {at_ : Usize}
     {r : fictionet_core.layer.Pulled (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
       fictionet_interface_datagrams.IcmpMessage)}
-    (h : UnsendableRun mem s at_ now r s') : Udp.unsendable mem s at_ now = ok (r, s') := by
+    (h : UnsendableRun mem s at_ r s') : Udp.unsendable mem s at_ = ok (r, s') := by
   cases h with
   | empty first => unfold Udp.unsendable; simp [first]
-  | @deferred m _ _ _ verdict defer =>
-    unfold Udp.unsendable
-    cases verdict with
-    | specified first unspec hheld hwaits fit =>
-      rename_i fits
-      obtain ⟨family, zero, hfamily, hzero, -⟩ := named_reads m
-      simp [first, unspec, fit, hfamily, hzero, hheld, hwaits, defer]
   | @checked m _ notLocal _ _ verdict drop recheck =>
     unfold Udp.unsendable
     cases verdict with
     | unspecified first unspec fit =>
       cases drop
       cases recheck <;> cases notLocal <;> simp [*, answerOf]
-    | specified first unspec hheld hwaits fit =>
+    | specified first unspec hheld fit =>
       rename_i fits
-      obtain ⟨family, zero, hfamily, hzero, hnamed⟩ := named_reads m
-      rw [← hnamed]
-      cases drop <;> cases recheck <;> cases fits <;> cases family <;> cases zero <;>
-        simp [*, answerOf]
+      cases drop <;> cases recheck <;> cases fits <;> cases family : oneFamily m <;>
+        simp [*, same_family_eq, answerOf]
 
 /-- `unsendable`'s answer is one of its runs. -/
-theorem unsendable_to_run {s s' : Udp X M P R AD} {at_ : Usize} {now : U64}
+theorem unsendable_to_run {s s' : Udp X M P R AD} {at_ : Usize}
     {r : fictionet_core.layer.Pulled (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
       fictionet_interface_datagrams.IcmpMessage)}
-    (h : Udp.unsendable mem s at_ now = ok (r, s')) : UnsendableRun mem s at_ now r s' := by
+    (h : Udp.unsendable mem s at_ = ok (r, s')) : UnsendableRun mem s at_ r s' := by
   unfold Udp.unsendable at h
   obtain ⟨o, hf, h⟩ := Library.bind_ok_inv h
   rcases o with _ | m
@@ -142,61 +119,48 @@ theorem unsendable_to_run {s s' : Udp X M P R AD} {at_ : Usize} {now : U64}
     exact .empty hf
   obtain ⟨fits, hfit, h⟩ := Library.bind_ok_inv h
   obtain ⟨b, hu, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨held, waits, notLocal⟩, hread, h⟩ := Library.bind_ok_inv h
-  have hv : Verdict mem s at_ m held waits notLocal := by
+  obtain ⟨⟨held, notLocal⟩, hread, h⟩ := Library.bind_ok_inv h
+  have hv : Verdict mem s at_ m held notLocal := by
     cases b
-    · simp only [Bool.false_eq_true, ↓reduceIte] at hread
-      obtain ⟨family, zero, hfamily, hzero, hnamed⟩ := named_reads m
-      rw [hfamily, Std.bind_ok, hzero, Std.bind_ok] at hread
+    · simp only [Bool.false_eq_true, ↓reduceIte, same_family_eq, Std.bind_ok] at hread
       obtain ⟨held', hh, hread⟩ := Library.bind_ok_inv hread
-      obtain ⟨waits', hw, hread⟩ := Library.bind_ok_inv hread
-      have same := Library.ok_inj hread
-      simp only [Prod.mk.injEq] at same
-      obtain ⟨rfl, rfl, rfl⟩ := same
-      rw [show (decide ¬zero = true) = !zero by cases zero <;> rfl, hnamed]
-      exact .specified hf hu hh hw hfit
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hread
+      exact .specified hf hu hh hfit
     · simp only [↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hread
-      obtain ⟨rfl, rfl, rfl⟩ := hread
+      obtain ⟨rfl, rfl⟩ := hread
       exact .unspecified hf hu hfit
   simp only [Std.uncurry_apply_pair] at h
-  cases waits
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨s2, hs2, h⟩ := Library.bind_ok_inv h
-    have hdrop : Dropped mem s at_ held s2 := by
-      cases held
-      · simp only [Bool.false_eq_true, ↓reduceIte] at hs2
-        exact .dropped hs2
-      · simp only [↓reduceIte, Result.ok.injEq] at hs2
-        subst hs2
-        exact .kept
-    obtain ⟨⟨o1, back⟩, hrm, h⟩ := Library.bind_ok_inv h
-    simp at h
-    obtain ⟨t, ht, h⟩ := Library.bind_ok_inv h
-    have hre : Rechecked mem s2 at_ t := by
-      rcases o1 with _ | sk
-      · simp only [Result.ok.injEq] at ht
-        subst ht
-        exact .none hrm
-      · obtain ⟨sk', hck, ht⟩ := Library.bind_ok_inv ht
-        simp only [Result.ok.injEq] at ht
-        subst ht
-        exact .some hrm hck
-    obtain ⟨rfl, rfl⟩ : r = answerOf at_ m held notLocal ∧ s' = { s2 with rows := t } := by
-      cases held <;> cases notLocal <;>
-        simp only [answerOf, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h ⊢ <;>
-        exact ⟨h.1.symm, h.2.symm⟩
-    exact .checked hv hdrop hre
-  · simp only [↓reduceIte] at h
-    obtain ⟨s2, hd, h⟩ := Library.bind_ok_inv h
-    simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact .deferred hv hd
+  obtain ⟨s2, hs2, h⟩ := Library.bind_ok_inv h
+  have hdrop : Dropped mem s at_ held s2 := by
+    cases held
+    · simp only [Bool.false_eq_true, ↓reduceIte] at hs2
+      exact .dropped hs2
+    · simp only [↓reduceIte, Result.ok.injEq] at hs2
+      subst hs2
+      exact .kept
+  obtain ⟨⟨o1, back⟩, hrm, h⟩ := Library.bind_ok_inv h
+  simp at h
+  obtain ⟨t, ht, h⟩ := Library.bind_ok_inv h
+  have hre : Rechecked mem s2 at_ t := by
+    rcases o1 with _ | sk
+    · simp only [Result.ok.injEq] at ht
+      subst ht
+      exact .none hrm
+    · obtain ⟨sk', hck, ht⟩ := Library.bind_ok_inv ht
+      simp only [Result.ok.injEq] at ht
+      subst ht
+      exact .some hrm hck
+  obtain ⟨rfl, rfl⟩ : r = answerOf at_ m held notLocal ∧ s' = { s2 with rows := t } := by
+    cases held <;> cases notLocal <;>
+      simp only [answerOf, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h ⊢ <;>
+      exact ⟨h.1.symm, h.2.symm⟩
+  exact .checked hv hdrop hre
 
 /-- The runs of `unsendable` are its answers. -/
-theorem unsendable_effect (s s' : Udp X M P R AD) (at_ : Usize) (now : U64)
+theorem unsendable_effect (s s' : Udp X M P R AD) (at_ : Usize)
     (r : fictionet_core.layer.Pulled (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
       fictionet_interface_datagrams.IcmpMessage)) :
-    Udp.unsendable mem s at_ now = ok (r, s') ↔ UnsendableRun mem s at_ now r s' :=
+    Udp.unsendable mem s at_ = ok (r, s') ↔ UnsendableRun mem s at_ r s' :=
   ⟨unsendable_to_run mem, unsendable_of_run mem⟩
 
 /-- A failure uses the report slot only after dropping the head of a failed socket. -/

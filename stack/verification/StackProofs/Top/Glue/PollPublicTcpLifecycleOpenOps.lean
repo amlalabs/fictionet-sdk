@@ -6,6 +6,7 @@ Covers `SocketSet.add_tcp`, `TcpSockets.listen`, `TcpSockets.connect`, and
 `TcpSockets.set_options`.
 -/
 
+import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Top.Glue.PollPublicTcpLifecycleLifts
 import StackProofs.Top.Glue.PollTcpTableHostKept
 import FictionetStack.Groups.sockets_tag_of
@@ -115,6 +116,8 @@ private theorem tcp_give_each_preserves_live (law : RowsLawful TcpRows)
     · exact tcp_give_preserves_live law lA h
     · cases Library.ok_inj h; exact ⟨jA, lA⟩
   unfold sockets.tcp.TcpSockets.give_each at run
+  obtain ⟨_, counted⟩ := StackEffect.counted_user_timeout_returns new.user_timeout_us
+  simp only [counted, Std.bind_ok] at run
   obtain ⟨ts1, h1, run⟩ := Library.bind_ok_inv run
   obtain ⟨j1, l1⟩ := stepOpt live h1
   obtain ⟨ts2, h2, run⟩ := Library.bind_ok_inv run

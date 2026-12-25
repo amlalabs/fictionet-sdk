@@ -77,16 +77,6 @@ private theorem hops_of_ready (r0 r1 : routes.Route4) (hop : U32) (nonzero : hop
 
 end Hops
 
-private theorem addresses_ext (a b : fictionet_layer_udp.memory.Addresses (Array U32 4#usize) (Array U128 4#usize))
-    (v4 : a.v4.val = b.v4.val) (v6 : a.v6.val = b.v6.val) (any : a.any_ip = b.any_ip) : a = b := by
-  obtain ⟨a4, a6, aa⟩ := a
-  obtain ⟨b4, b6, ba⟩ := b
-  simp only at v4 v6 any
-  subst any
-  congr 1
-  · exact Std.Array.ext _ _ v4
-  · exact Std.Array.ext _ _ v6
-
 /-- The equal-prefix replacement: the reached first poll, the actual
 `set_addressing` with the reversed rows, the next actual poll at the same
 clock, the native hops and generations before and after it, and everything
@@ -233,8 +223,5 @@ theorem routed_loopback_readdress_tie
   obtain ⟨fresh, configured, restaged, reconfigured, ss, out, out', tie, _⟩ :=
     routed_loopback_readdress_tie_settled sources ports ipv4Ids stamp id tcpKey udpKey initialTcpMtu
   exact ⟨fresh, configured, restaged, reconfigured, ss, out, out', tie⟩
-
-#print axioms routed_loopback_readdress_tie_settled
-#print axioms routed_loopback_readdress_tie
 
 end StackGlue.Poll

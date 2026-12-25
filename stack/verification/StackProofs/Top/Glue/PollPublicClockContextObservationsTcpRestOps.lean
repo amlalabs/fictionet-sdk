@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Top.Calls.FailedV6
+import TcpLayer.Top.Wake.QuietRow
 import TcpLayer.Effect.Tcp.PullReportAt
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportLoop
@@ -11,7 +12,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 /-! # What a poll does to a resting TCP host without a TCP arrival
 
 A resting host stays at rest through the device MTU, the lesson about a path,
-`unblocked`, a failed IPv6 lookup, the pull of its reports, and `prepare`, which
+`unblocked`, a failed IPv6 lookup, the pull of its reports, the wait of held text, and `prepare`, which
 answers no segment. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -33,13 +34,14 @@ section Rows
 variable (mem : memory.Memory TM B G C O)
 local notation "rowOps" => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-/-- `next` differs from `row` at most in what TCP reports up, or it owes nothing at a new time. -/
+/-- `next` differs from `row` at most in what TCP reports up, is at a new time, or owes nothing at a new time. -/
 inductive TcpRowReported (row : conn.Conn B G) : conn.Conn B G → Prop where
   | same : TcpRowReported row row
   | reported (reports : conn.Reports) (changed : Bool) (wait : U64)
       (soft : Option fictionet_interface_datagrams.IcmpMessage) :
       TcpRowReported row { row with
         reports, changed, incarnation := { row.incarnation with wait_v6 := wait, soft_error := soft } }
+  | clocked (now : U64) : TcpRowReported row { row with now }
   | settled (now : U64) : TcpRowReported row { row with owes := false, now }
 
 private theorem plan_reads_no_report (row : conn.Conn B G) (reports : conn.Reports) (changed : Bool) (wait : U64)
@@ -59,6 +61,9 @@ theorem TcpRowReported.rest {deferred deferred' : Bool} {row next : conn.Conn B 
   | reported reports changed wait soft =>
     exact ⟨rest.wake, fun h => rest.mark (fewer h), fun owes =>
       ⟨(rest.owes owes).1, (plan_reads_no_report mem row reports changed wait soft).trans (rest.owes owes).2⟩⟩
+  | clocked now =>
+    exact ⟨rest.wake, fun h => rest.mark (fewer h), fun owes =>
+      ⟨(rest.owes owes).1, TcpTop.plan_nothing_later mem now (rest.owes owes).2⟩⟩
   | settled now => exact ⟨rest.wake, fun h => rest.mark (fewer h), fun owes => by cases owes⟩
 
 theorem TcpRowReported.row_settled {row next : conn.Conn B G} (reported : TcpRowReported row next)
@@ -95,7 +100,7 @@ theorem TcpHostIdle.of_rows {host next : Tcp TM B G C O} (idle : TcpHostIdle mem
     have sound := idle.sound.row i old oldRead
     cases reported with
     | same => exact sound
-    | reported => exact sound.frame id
+    | reported | clocked => exact sound.frame id
     | settled => exact sound.frame nofun
 
 /-- A clock step to a time in the lower half keeps the clock's half. -/
@@ -333,10 +338,45 @@ theorem TcpHostIdle.pull_run (law : RowsLawful rowOps) {host next : Tcp TM B G C
   | stop pulled => exact idle.pull law low pulled
   | step _ pulled _ ih => exact ih (idle.pull law low pulled)
 
+/-- The walk that lets held text wait moves the clocks of a resting host alone. -/
+theorem TcpHostIdle.held_text_waits (law : RowsLawful rowOps) {host next : Tcp TM B G C O} {now : U64}
+    (idle : TcpHostIdle mem host) (low : now.val < seq.FAR.val / 2)
+    (run : Tcp.held_text_waits mem host now = ok next) : TcpHostIdle mem next := by
+  cases (TcpEffect.held_text_waits_effect mem).mp run with
+  | timed => exact idle
+  | walk _ counted walk =>
+    have clock := TcpLayerStepClock.effNow_val host now
+    rw [call_time_low low] at clock
+    obtain ⟨high, below⟩ := tcp_clock_step low (.inr clock) idle.sound.clock
+    let at_ (rows : C) : Tcp TM B G C O :=
+      { host with text_untimed := false, clock := TcpLayerStepClock.effNow host now, rows }
+    suffices ∀ {n i : Usize} {rows last : C},
+        Loop.LoopFold n (TcpEffect.HeldTextStep mem (TcpLayerStepClock.effNow host now)) i rows last →
+        (rowOps).count rows = ok n → TcpHostIdle mem (at_ rows) → TcpHostIdle mem (at_ last) from
+      this walk counted (idle.of_rows mem (.refl mem _) rfl rfl id high below)
+    intro n i rows last walk counted idle
+    induction walk with
+    | done => exact idle
+    | @step i _ rows _ _ inside one _ _ rest =>
+      obtain @⟨slot, back, borrowed⟩ := one
+      have reported : TcpRowsReported mem rows
+          (back (slot.map (TcpEffect.heldRow (TcpLayerStepClock.effNow host now)))) := by
+        refine (reported_write law borrowed ?_).1
+        cases slot with
+        | none => exact .inl ⟨rfl, rfl⟩
+        | some row =>
+          obtain ⟨_, _, read, again⟩ := law.1 rows i
+          obtain ⟨rfl, -⟩ := Library.ok_pair_inj (borrowed.symm.trans again)
+          obtain ⟨_, held⟩ := TcpTop.heldRow_quiet mem (idle.sound.row i row read)
+            (idle.rest.rows n i row counted inside read).1.owes (TcpLayerStepClock.effNow host now)
+          exact .inr ⟨row, _, rfl, rfl, held ▸ .clocked _⟩
+      exact rest (reported.count.trans counted) (idle.of_rows mem reported rfl rfl id id idle.sound.clock)
+
 end Operations
 
 #print axioms TcpHostIdle.unblocked
 #print axioms TcpHostIdle.failed_v6
 #print axioms TcpHostIdle.pull_run
+#print axioms TcpHostIdle.held_text_waits
 
 end StackGlue.Poll

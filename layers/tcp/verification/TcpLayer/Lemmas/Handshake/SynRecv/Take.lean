@@ -103,7 +103,7 @@ theorem tick_row_for_take_quiet_spec (mem : memory.Memory M Bf Rn Rw Ow)
   | _ => simp only [TcpLayerTickRowForTake.stateClosed, TcpLayerTickRowForTake.raiseFlags, hs]
 
 /-- `arrive_row_with` on a `SYN-RECEIVED` row whose timers are not reached at
-`now`: the row's clock steps to `now`, then `arrive_open_with`. -/
+`now`: the row's clock steps to `now`, then `arrive_open_with`, and what waits starts to wait. -/
 theorem arrive_row_with_synReceived_quiet_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -113,8 +113,8 @@ theorem arrive_row_with_synReceived_quiet_spec {B E : Type}
     (hst : row.incarnation.state = .SynReceived)
     (hwake : ¬ (row.incarnation.timers.wake ≤ now ∧ row.incarnation.timers.wake < seq.FAR)) :
     arrive_row_with iR iM eR eM row key decoded sg bytes net sp dp ce twOffers now =
-      arrive.Conn.arrive_open_with iR iM eR eM
-        { row with now := if now > row.now then now else row.now } decoded sg bytes ce twOffers := by
+      TcpEffect.thenWaits (arrive.Conn.arrive_open_with iR iM eR eM
+        { row with now := if now > row.now then now else row.now } decoded sg bytes ce twOffers) := by
   apply TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
   · unfold TcpLayerTopDataGeneralRowWith.rowTick
     have quiet : ((row.incarnation.timers.wake <= now) && (row.incarnation.timers.wake < seq.FAR)) = false := by

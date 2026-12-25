@@ -194,8 +194,4 @@ theorem public_wake_observed_cold_borrowed
     acquireEvent ipAcquire ipConfigure ipCommitReadback copyValid ipPayload ipMtu
     startup shape startupTagged first calls tagged
 
-#print axioms public_wake_observed_warm_borrowed
-#print axioms public_wake_observed_cold_startup_borrowed
-#print axioms public_wake_observed_cold_borrowed
-
 end StackGlue.Poll

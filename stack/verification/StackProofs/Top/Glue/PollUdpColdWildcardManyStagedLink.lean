@@ -94,74 +94,8 @@ theorem indexed_staged_deliver_frame
     pack hands (laws.at_target live.link) live.ip ipMtu live.clock udpLive run
   exact ⟨le, lhe, ie, ihe, es, hs, lower.link, lower.ip, lower.clock, udp'⟩
 
-/-- The actual first clock advance and route application yield the staged
-Link witness when the stack's native configuration updated it. -/
-theorem coldWildcardStagedLower.first_poll
-    (laws : LinkStagedClockLaws R MB pack.Rel₁)
-    {before timed cfgState : iface.InterfaceOf R MB} {timestamp tick : time.Instant} {sockets : Socks}
-    {target : U64} {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-    (initial : ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor before.stack target ll lh il ih)
-    (valid : StackUdpSourcesValid before.stack)
-    (maxTime : before.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (timeRead : fictionet_core.clock.micros_to_ms before.now.micros = ok before.stack.last_now)
-    (advance : iface.InterfaceOf.advance_time before timestamp = ok (tick, timed))
-    (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfgState) :
-    ∃ target' le ie, ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor
-        cfgState.stack target' (ll ++ le) lh (il ++ ie) ih ∧
-      StackUdpSourcesValid cfgState.stack ∧ cfgState.stack.link.medium = before.stack.link.medium := by
-  obtain ⟨_, timed', later, _, _, _, stack, mono, _, bound, _⟩ :=
-    advance_time_related before timestamp sockets (joined := joinedView before sockets initControl) rfl
-  have reachedTime : timed' = timed := (Library.ok_pair_inj (later.symm.trans advance)).2
-  subst timed'
-  have timedMax := (bound maxTime timeRead).2.1
-  have oldCall := callNow_eq_of_le_max_instant_ms maxTime
-  have recentCall := callNow_eq_of_le_max_instant_ms timedMax
-  have oldClock : before.stack.ip.host.now.val ≤ before.stack.last_now.val :=
-    initial.clock.trans (Nat.min_le_left _ _)
-  have recentClock : timed.stack.ip.host.now.val ≤ callTime timed.stack.last_now := by
-    rw [show timed.stack.ip = before.stack.ip by rw [stack]]
-    change before.stack.ip.host.now.val ≤ min timed.stack.last_now.val (U64.max - 1)
-    exact Nat.le_min.mpr ⟨oldClock.trans mono, Nat.le_sub_one_of_lt ((oldClock.trans mono).trans_lt recentCall.1)⟩
-  have recentStage : laws.Stage timed.stack.link target ll lh := by rw [stack]; exact initial.link
-  have recentTarget : target.val ≤ (Machines.callNow timed.stack.last_now).val := by
-    have le := initial.targetTime
-    rw [recentCall.2]
-    rw [oldCall.2] at le
-    exact le.trans mono
-  obtain ⟨valid', ie, ip'⟩ := initial.ip.first_poll_sources valid advance routes
-  have oldMedium : timed.stack.link.medium = before.stack.link.medium := by rw [stack]
-  cases changed : timed.changed with
-  | false =>
-    simp only [changed, Bool.false_eq_true, ↓reduceIte, ok.injEq] at routes
-    subst cfgState
-    exact ⟨target, [], ie, ⟨by simpa using recentStage, recentTarget, ip', recentClock⟩, valid', oldMedium⟩
-  | true =>
-    simp only [changed, ↓reduceIte] at routes
-    unfold iface.InterfaceOf.routes_due at routes
-    obtain ⟨⟨applied, reached⟩, wrote, routes⟩ := Library.bind_ok_inv routes
-    obtain rfl := Library.ok_inj routes
-    cases applied with
-    | false =>
-      obtain rfl := ((stack_configure_return_fields wrote).1 rfl).symm
-      exact ⟨target, [], ie, ⟨by simpa using recentStage, recentTarget, ip', recentClock⟩, valid', oldMedium⟩
-    | true =>
-      obtain ⟨_, lFields, iFields, _, clock⟩ := stack_configure_factor wrote
-      have targetLe : target.val ≤ timed.stack.last_now.val := by rwa [recentCall.2] at recentTarget
-      have linkLe := (laws.clock_le recentStage).trans targetLe
-      obtain ⟨newTarget, le, timeOk, stage⟩ :=
-        laws.configure_batch recentStage targetLe linkLe wrote
-      refine ⟨newTarget, le, ie, ⟨stage, ?_, ip', ?_⟩, valid', lFields.1.trans oldMedium⟩
-      · change newTarget.val ≤ (Machines.callNow reached.last_now).val
-        rw [clock, recentCall.2]
-        simpa only [clock] using timeOk
-      · change reached.ip.host.now.val ≤ callTime reached.last_now
-        rw [iFields.now, clock]
-        exact recentClock
-
 end Sockets
 
 #print axioms deliver_frame_eq_of_link_arrive_eq
 #print axioms indexed_staged_deliver_frame
-#print axioms coldWildcardStagedLower.first_poll
-
 end StackGlue.Poll

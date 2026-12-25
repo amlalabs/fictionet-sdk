@@ -350,8 +350,6 @@ macro "sent_core_rfl" : tactic =>
 theorem SentCorePreserved.refl {B E : Type} (c : conn.Conn B E) : SentCorePreserved c c := by
   sent_core_rfl
 
-/-- `output.Conn.sent` keeps `DeferredTwLive`: a row in TIME-WAIT after the send was
-in TIME-WAIT before it, and the send keeps the TIME-WAIT deadline and `tw_at_far`. -/
 theorem SentCorePreserved.closing_state {B E : Type} {c c1 : conn.Conn B E}
     (h : SentCorePreserved c c1) :
     (c1.state = .FinWait2 ↔ c.state = .FinWait2) ∧ (c1.state = .TimeWait ↔ c.state = .TimeWait) := by
@@ -361,17 +359,6 @@ theorem SentCorePreserved.closing_state {B E : Type} {c c1 : conn.Conn B E}
   · rw [same]
     exact ⟨Iff.rfl, Iff.rfl⟩
   all_goals rw [old, new]; simp
-
-theorem SentCorePreserved.deferredTwLive {B E : Type} {c c1 : conn.Conn B E} {da : U64}
-    (h : SentCorePreserved c c1) (hd : TcpLayerTopInv.DeferredTwLive da c) :
-    TcpLayerTopInv.DeferredTwLive da c1 := by
-  intro htw
-  have htw' : c1.incarnation.state = .TimeWait := htw
-  have hst : c1.incarnation.state = c.incarnation.state := by
-    rcases h.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩
-    · exact e
-    all_goals (rw [e] at htw'; cases htw')
-  exact TcpLayerTopInv.DeferredTwLive.frame hd hst h.time_wait_eq h.tw_at_far_eq htw
 
 /-- `output.Conn.sent` keeps the fresh ISS selection of a row whose first SYN
 is still to go: a send never lowers SND.MAX, leaves a handshake state only

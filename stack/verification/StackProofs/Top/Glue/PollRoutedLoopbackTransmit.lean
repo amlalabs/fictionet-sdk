@@ -76,9 +76,10 @@ theorem routed_loopback_udp_step_sent
       ok (.Emit ⟨20#usize, total, (routedUdpHeader len).requested⟩,
         { s.stack with turn := .Second }, { ss.udp.udp with chosen := 0#usize }))
     (rows : ss.udp.udp.rows.slice.val = [a, b]) (view : UdpQueue.View metaRead payloadRead a.tx [m] met pay)
-    (source : ss.udp.udp.source4 = bareIpLoopbackCidr.address)
+    (src : resolved m.local ss.udp.udp.source4 ss.udp.udp.source6 =
+      ok (.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address)))
     (srcPort : U16) (held : m.entry = .Outbound srcPort .Held 0#u8 none .Want)
-    (localAddr : m.local = .V4 (Array.repeat 4#usize 0#u8)) (remote : m.remote = .V4 routedPeerOctets)
+    (remote : m.remote = .V4 routedPeerOctets)
     (length : len.val = 8 + m.len.val) (fits : len.val ≤ 1480) (frameSize : total.val = 20 + len.val) :
     ∃ (next : iface.InterfaceOf R0 MB0) (out : AppVecSockets) (a' : Row) (frame : Slice U8) (packet : Ipv4Datagram),
       iface.egress.InterfaceOf.udp_step true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
@@ -115,8 +116,8 @@ theorem routed_loopback_udp_step_sent
     omega
   let pre : AppVecUdpState := { ss.udp.udp with chosen := 0#usize }
   obtain ⟨afterUdp, a', udpWire, emit, afterRows, empty, emptyRx, socketFrame, udpFrame, udpSize, udpData, udpEncoded⟩ :=
-    routed_loopback_udp_emit pre a b m met pay payload len s.stack.last_now rows rfl view source
-      srcPort held localAddr remote length room fits
+    routed_loopback_udp_emit pre a b m met pay payload len s.stack.last_now rows rfl view src
+      srcPort held remote length room fits
   let mid := putPayload udpWire
   have assembled : mid.val = buf.val.take 20 ++ udpWire.val := by
     change (putPayload udpWire).val = _

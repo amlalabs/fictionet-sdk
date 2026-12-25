@@ -2,7 +2,8 @@ import TcpLayer.Lemmas.Handshake.Cookie.Path.AckGo
 import TcpLayer.Lemmas.Handshake.Cookie.Path.ShutText
 import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Row.SynRecvGoTailOut
-import TcpLayer.Lemmas.Handshake.SynRecv.Go.Match.SynRecvGoKeep
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.Match.SynRecvGoProcRowOk.AckSend
+import TcpLayer.Effect.Output.StartWait
 import TcpLayer.Lemmas.Close.Arrive.Walk
 import TcpLayer.Lemmas.Data.Arrive.Text.ArriveTextReturnsWithHeldFin
 import TcpLayer.Lemmas.Arrive.ArriveAckWithGoSenderKept
@@ -71,7 +72,7 @@ theorem seated_crossing {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLa
 `open_cookie_listener` seats for the confirmation `sg` (mtu 0), well formed
 in its slot (`hc` names it), the arrival of `sg` is `arrive_open_general_with` with the
 decoded SACK blocks and CE bit `arrive_open_with` reads; it answers no
-reply and leaves the row ESTABLISHED. -/
+reply and leaves the row ESTABLISHED, with nothing to send that waits. -/
 theorem seated_open
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config}
@@ -107,11 +108,11 @@ theorem seated_open
       arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sackLen ce' = ok (.None, c') ∧
-      c'.incarnation.state = .Established := by
+      c'.incarnation.state = .Established ∧ TcpEffect.waitedRow c' = c' := by
   have goes := seated_ack_go listening acceptSyn seatIss synAckEnd acked hc wf bits hseg
   have cross := seated_crossing (sent := sent) laws acceptSyn seatIss
   obtain ⟨st0, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, fin0, -, hirs0, hrnxt0,
-      hedge0, rfin0, -, -, -, -, -, -, early0, -⟩ :=
+      hedge0, rfin0, -, -, -, -, text0, -, early0, -⟩ :=
     TcpLayerCookieSeated.seated_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) listening acceptSyn seatIss synAckEnd
@@ -126,8 +127,9 @@ theorem seated_open
     have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     rw [e1, e2, hcyc]; omega
   have early : c.early.len = 0#usize := by rw [hc]; exact early0
+  have text : c.send_buffer.len = 0#usize := by rw [hc]; exact text0
   replace cross : c.incarnation.send_cold.crossing = .Settled := by rw [hc]; exact cross
-  clear st0 fin0 rfin0 hedge0 hirs0 hrnxt0 early0 acceptSyn seatIss synAckEnd hc
+  clear st0 fin0 rfin0 hedge0 hirs0 hrnxt0 early0 text0 acceptSyn seatIss synAckEnd hc
   have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have connected : HasFourTuple c.state := by rw [show c.state = .SynReceived from st]; trivial
   have cw := wf.connected connected
@@ -197,7 +199,7 @@ theorem seated_open
             rw [recv]; exact cw.next_le_edge
           · exact hbytes
           · omega⟩⟩
-  obtain ⟨hreply, _, _, _, c5, c6, -, -, -, -, -, -, -, c5recv, -, -, -, -, -, -, text, -, final⟩ :=
+  obtain ⟨hreply, _, _, _, c5, c6, -, -, -, -, -, -, -, c5recv, -, -, -, -, -, -, taken, -, final⟩ :=
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_tail_out st wf hlo (by rw [wnd0]; omega) hruns hroom hnot hseg
       sRst (TcpLayerOldSyn.past_of_no_syn sSyn) sAck (fun _ => Or.inl sfin) goVerdict rfin hnoKept hbytes hgo hrun
   have c5recvI : c5.incarnation.recv = c.incarnation.recv := c5recv
@@ -206,7 +208,7 @@ theorem seated_open
   obtain ⟨c6fin, -⟩ := arrive_text_shut mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (by rw [c5recvI]; exact hedge) (by rw [c5recvI]; exact rfin) (by rw [c5recvI]; exact nxtLim) text
+    (by rw [c5recvI]; exact hedge) (by rw [c5recvI]; exact rfin) (by rw [c5recvI]; exact nxtLim) taken
   have c'fin : c'.incarnation.recv.fin = false := by
     rw [TcpLayerTopHandshakeSynRecvGoTail.final_row final]; exact c6fin
   have established : c'.incarnation.state = .Established := by
@@ -216,6 +218,16 @@ theorem seated_open
       rw [show c'.recv.fin = c'.incarnation.recv.fin from rfl, c'fin] at this
       cases this
     · exact keep.fin_of_close notEst cw' sfin
-  exact ⟨sack, sackLen, ce', c', select, ceIn, ceOn, by rw [hrun, hreply], established⟩
+  -- Nothing is left to send.
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, sameText⟩ :=
+    TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send st wf hlo (by rw [wnd0]; omega) hruns hroom hnot hseg
+      sRst (TcpLayerOldSyn.past_of_no_syn sSyn) sAck goVerdict rfin hnoKept hbytes hgo hrun
+  obtain ⟨_, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, len2, -⟩ :=
+    TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_ack_send st wf hgo
+  have empty : c'.send_buffer.len = 0#usize := UScalar.eq_of_val_eq (by
+    rw [sameText, len2, text]
+    exact Nat.zero_sub _)
+  exact ⟨sack, sackLen, ce', c', select, ceIn, ceOn, by rw [hrun, hreply], established,
+    TcpEffect.waitedRow_idle empty (TcpEffect.finUnsent_none c' (keep.fin.trans sfin))⟩
 
 end TcpLayerCookieSeatedAck

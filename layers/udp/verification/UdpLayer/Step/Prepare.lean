@@ -193,12 +193,12 @@ theorem prepare_sim
                 rw [hr2', Result.ok.injEq] at hr2; subst hr2
                 obtain ⟨fit, hfit, -⟩ := fits_family_ok m.remote m.len s0.size4_max s0.size6_max
                 obtain ⟨r, st, hun⟩ : ∃ r st, Udp.unsendable mem ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD)
-                    at' now = ok (.Up r, st) := by
+                    at' = ok (.Up r, st) := by
                   have hfit' : fits_family m.remote m.len
                       ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD).size4_max
                       ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD).size6_max = ok fit := hfit
                   cases fit <;>
-                    exact ⟨_, _, (unsendable_effect mem _ _ _ _ _).mpr
+                    exact ⟨_, _, (unsendable_effect mem _ _ _ _).mpr
                       (.checked (.unspecified ((first_copy_ok mem _ _ _).mpr hfirst') hus hfit') (.dropped href) (.some hrm2 hck))⟩
                 have dropped := pull_of_pulls mem (s := { s0 with chosen := core.num.Usize.MAX }) (.judged hse0' (nextTurn_of_select mem hsel') hfirst' (.acquiring hus hb')
                   (unsendable_to_run mem hun))
@@ -300,9 +300,6 @@ theorem prepare_sim
               have hheld : Udp.held_source mem
                   ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD) m = ok false :=
                 held_source_false_of_unfit _ _ m c.addrs hA0 hf0
-              have haw : Udp.awaits_source mem
-                  ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD) m = ok false :=
-                awaits_source_false _ _ m hf0
               obtain ⟨sock'', hck, -⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
                 { sock with tx := q', wait_v6 := .None } ⟨rest, met, pay, { htq with view := hv', sends := hrestfa }⟩ mem.AddressListInst s0.addresses hA0 s0.source4 s0.source6 hs4 hs6
               obtain ⟨o2, back2, hrowAt⟩ := hRows.law.agree (back (some { sock with tx := q', wait_v6 := .None })) at'
@@ -314,11 +311,11 @@ theorem prepare_sim
                 rw [hrows]; simp
               rw [hr2', Result.ok.injEq] at hr2; subst hr2
               have hun : Udp.unsendable mem
-                  ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD) at' now =
+                  ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD) at' =
                   ok (.Up (.Unsent at' .DoesNotFit m.remote),
                     ({ s0 with chosen := core.num.Usize.MAX, rows := back2 (some sock'') } : Udp X M P R AD)) := by
-                exact (unsendable_effect mem _ _ _ _ _).mpr
-                  (.checked (.specified ((first_copy_ok mem _ _ _).mpr hfirst') hus hheld haw hf0) (.dropped href) (.some hrm2 hck))
+                exact (unsendable_effect mem _ _ _ _).mpr
+                  (.checked (.specified ((first_copy_ok mem _ _ _).mpr hfirst') hus hheld hf0) (.dropped href) (.some hrm2 hck))
               have dropped := pull_of_pulls mem (s := { s0 with chosen := core.num.Usize.MAX }) (.judged hse0' (nextTurn_of_select mem hsel') hfirst' (.sourced hus hb')
                 (unsendable_to_run mem hun))
               cases Library.ok_inj (dropped.symm.trans hpull)

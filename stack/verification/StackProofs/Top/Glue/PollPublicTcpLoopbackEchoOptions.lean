@@ -126,7 +126,7 @@ theorem loopback_echo_set_options_no_ack_delay
     hop_limit := none
     tos := 0#u8
     algorithm := .Reno
-    user_timeout_ms := sockets.tcp.FAR
+    user_timeout_us := sockets.tcp.FAR
     keep_alive_ms := sockets.tcp.FAR }
   have optionsNew : publicSettings = sockets.tcp.Settings.OPENED := by
     unfold sockets.tcp.Settings.OPENED
@@ -168,8 +168,8 @@ theorem loopback_echo_set_options_no_ack_delay
     decide
   unfold sockets.tcp.TcpSockets.set_options
   simp only [handleRow, Std.bind_ok, loopbackEchoTcpOptions, Std.uncurry_apply_pair,
-    Bool.false_eq_true, ↓reduceIte, setting, sockets.tcp.ack_delay_ms, sockets.tcp.millis_or_far,
-    write, entryMut, noClamp]
+    Bool.false_eq_true, ↓reduceIte, setting, sockets.tcp.ack_delay_ms, sockets.tcp.user_timeout_us,
+    sockets.tcp.millis_or_far, write, entryMut, noClamp]
   have closedSettings : ({
       ack_delay_ms := 0#u64
       timestamps := false
@@ -177,7 +177,7 @@ theorem loopback_echo_set_options_no_ack_delay
       hop_limit := none
       tos := 0#u8
       algorithm := .Reno
-      user_timeout_ms := sockets.tcp.FAR
+      user_timeout_us := sockets.tcp.FAR
       keep_alive_ms := sockets.tcp.FAR } : sockets.tcp.Settings) = sockets.tcp.Settings.OPENED :=
     optionsNew
   simp only [closedSettings]

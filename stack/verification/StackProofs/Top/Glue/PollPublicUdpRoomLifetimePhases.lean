@@ -141,12 +141,13 @@ private theorem egress_round_aged {isIp udpEmpty tcpIdle : Bool} (storage : UdpS
 
 private theorem until_blocked_aged {isIp udpEmpty tcpIdle : Bool} (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {start out : State} {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     UdpTableAged udp start.sockets.udp out.sockets.udp := by
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full => exact .refl _
   | ready _ turns =>
-    have rounds : ∀ {a b : State} {m c r : Bool},
+    have rounds : ∀ {a b : State} {m c : Bool} {r : EgressEnd},
         UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) a m b c r →
         UdpTableAged udp a.sockets.udp b.sockets.udp := by
       intro a b m c r run

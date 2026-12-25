@@ -184,7 +184,7 @@ theorem lost_unsent_step
     { s' with rows := back (some rowF), turn := turn', prepared := .Nothing } with hS2
   set es1 := TcpLayerSizeRefusal.sizeCalls nm inc.pair t limit.val tx0 more0 none with hes1
   set ev : CallsEv Msg := CallsEv.unsentSeg (slotRecordId at_ (TcpLayerSentFrame.setPath pm row))
-    next.pair tx more (tcpRefusalOf (.TooLarge limit)) with hev
+    next.pair tx more (tcpRefusalOf (.TooLarge limit)) true with hev
   set esB := TcpLayerSizeRefusal.sizeCallsLost nm inc.pair t limit.val tx more none with hesB
   have rowFEq : TcpLayerSentFrame.setPath pm (TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared
       (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after) = rowF := rfl

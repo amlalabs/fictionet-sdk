@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.conn_Conn_set_r2
 import all FictionetLayerTcp.Groups.conn_Conn_set_r2
+public import FictionetLayerTcpCounted.arrive_Conn_check_retrans_r1_r2
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -23,7 +24,28 @@ def conn.Conn.set_r2
   C (conn.Conn B E)
   := counted_do
   _root_.Counted.tick.{0}
-  _root_.Counted.C.pure { self with settings := { self.settings with r2_ms := ms } }
+  let b ←
+    arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self self.now
+  if ¬ b
+  then
+    let b1 ←
+      arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        { self with settings := { self.settings with r2_ms := ms } } 
+        self.now
+    if b1
+    then
+      _root_.Counted.C.pure
+        {
+          self
+            with
+            settings := { self.settings with r2_ms := ms }, owes := true
+        }
+    else _root_.Counted.C.pure { self with settings := { self.settings with r2_ms := ms } }
+  else _root_.Counted.C.pure { self with settings := { self.settings with r2_ms := ms } }
 
 theorem conn.Conn.set_r2.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -32,6 +54,7 @@ theorem conn.Conn.set_r2.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (ms : Std.U64)  :
     Up (fictionet_layer_tcp.conn.Conn.set_r2 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ms) (conn.Conn.set_r2 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ms) := by
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.check_retrans_r1_r2.up
   unfold fictionet_layer_tcp.conn.Conn.set_r2 conn.Conn.set_r2
   count_walk
 
@@ -42,6 +65,7 @@ theorem conn.Conn.set_r2.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (ms : Std.U64)  :
     Down (fictionet_layer_tcp.conn.Conn.set_r2 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ms) (conn.Conn.set_r2 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ms) := by
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.check_retrans_r1_r2.down
   unfold fictionet_layer_tcp.conn.Conn.set_r2 conn.Conn.set_r2
   count_walk
 

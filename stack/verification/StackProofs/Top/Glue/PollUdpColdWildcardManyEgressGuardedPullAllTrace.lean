@@ -22,11 +22,6 @@ structure ColdWildcardPullAt (UM U P Rows Addr : Type) where
   lookups : ColdWildcardLookups
   log : List ColdWildcardLookupEvent
 
-/-- The history at that state. -/
-def ColdWildcardPullAt.history {UM U P Rows Addr : Type} (a : ColdWildcardPullAt UM U P Rows Addr) :
-    ColdWildcardResolvingHistory :=
-  ⟨⟨⟨a.table.l, a.table.h, a.table.wcLog⟩, a.table.tracked, a.table.refusal⟩, a.lookups, a.log⟩
-
 /-- The native state `u` with `history`. -/
 def ColdWildcardResolvingHistory.pullAt {UM U P Rows Addr : Type} (history : ColdWildcardResolvingHistory)
     (u : Udp UM U P Rows Addr) (q : RunWithConfig) (tagged : List (Usize × Udp.Host.PendingSend)) :

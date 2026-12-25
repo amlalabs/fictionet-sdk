@@ -436,17 +436,18 @@ theorem egress_loop_keeps_udp_count {isIp udpEmpty : Bool}
           · cases cont <;> (cases Library.ok_inj hr; exact h1)
           · cases cont <;> (cases Library.ok_inj hr; exact (udp_pull_all_keeps_count udp pull).trans h1)
     · cases Library.ok_inj hr; exact congrArg (·.count) huEq
-  have hUntil : ∀ {tcpIdle : Bool} {s0 out0 : State} {b0 ch0 res0 : Bool},
-      UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s0 b0 out0 ch0 res0 →
+  have hUntil : ∀ {tcpIdle : Bool} {s0 out0 : State} {b0 ch0 : Bool} {ended : EgressEnd},
+      UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s0 b0 out0 ch0 ended →
       out0.sockets.udp.count = s0.sockets.udp.count := by
-    intro tcpIdle s0 out0 b0 ch0 res0 hu
+    intro tcpIdle s0 out0 b0 ch0 ended hu
     induction hu with
     | stop h => exact hRound h
     | next h _ ih => exact ih.trans (hRound h)
   have hPhase : ∀ {tcpIdle : Bool} {s0 out0 : State} {b0 ch0 res0 : Bool},
-      UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s0 b0 out0 ch0 res0 →
+      PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s0 b0 out0 ch0 res0 →
       out0.sockets.udp.count = s0.sockets.udp.count := by
     intro tcpIdle s0 out0 b0 ch0 res0 hp
+    refine hp.keeps (fun hp => ?_) fun _ kept => kept
     cases hp with
     | full _ => rfl
     | ready _ turns => simpa only using hUntil turns

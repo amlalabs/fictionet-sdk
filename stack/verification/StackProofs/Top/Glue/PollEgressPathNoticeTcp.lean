@@ -490,7 +490,12 @@ theorem tcp_unsent_keeps_too_big
   rw [TcpEffect.Tcp.layer_unsent_eq] at h
   cases why with
   | TooLarge _ => exact tcp_too_large_chosen_keeps_too_big mem h
-  | Arguments | NoRoute | LocalNetwork => exact tcp_unsent_chosen_keeps_too_big mem h
+  | LocalNetwork => exact tcp_unsent_chosen_keeps_too_big mem h
+  | Arguments | NoRoute =>
+    cases chosen : t.prepared <;> rw [chosen] at h
+    · exact tcp_unsent_chosen_keeps_too_big mem h
+    · exact tcp_unsent_chosen_keeps_too_big mem h
+    · exact tcp_deferred_keeps_too_big mem h
   | AddressUnreachable6 =>
     pop3 h; have htb := tcp_unsent_chosen_keeps_too_big mem h; exact htb
 

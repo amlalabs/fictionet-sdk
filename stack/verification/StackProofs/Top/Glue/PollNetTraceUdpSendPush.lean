@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistorySend
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryAppend
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryEnds
+import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationFrame
 import StackProofs.Top.Glue.PollUdpPublicSourceAcceptanceOrdinals
 import StackProofs.Top.Glue.PollNetTraceCrossing
 import StackProofs.Top.Glue.PollNetTraceUdpLedger

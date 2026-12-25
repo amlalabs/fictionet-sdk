@@ -313,9 +313,9 @@ theorem pull_sim_from_rows
               have hnotfit : ¬ Udp.Host.SendFits
                   (heldFacts (sendFactsOf c q.host.ports q.host.bootstrap req) ended) req := by
                 cases ended <;> exact hnotfitF
-              have hun : Udp.unsendable mem s1 at' now =
+              have hun : Udp.unsendable mem s1 at' =
                   ok (.Up (.Unsent at' .DoesNotFit m.remote), { s2 with rows := back2 (some sock'') }) := by
-                exact (unsendable_effect mem _ _ _ _ _).mpr
+                exact (unsendable_effect mem _ _ _ _).mpr
                   (.checked (.unspecified ((first_copy_ok mem _ _ _).mpr hfirst) hus hfit) (.dropped href) (.some hrm2 hck'))
               have hsim_next : Sim mem c { s2 with rows := back2 (some sock'') } q_next
                   (ups ++ [.record (.Unsent at' .DoesNotFit m.remote)]) n :=
@@ -385,9 +385,9 @@ theorem pull_sim_from_rows
                 rintro (⟨-, -, hz⟩ | hinit)
                 · rw [hzl] at hz; cases hz
                 · simp [Udp.Host.InitializationSend, hbf] at hinit
-              have hun : Udp.unsendable mem s1 at' now =
+              have hun : Udp.unsendable mem s1 at' =
                   ok (.Up (.Unsent at' .SourceNotLocal m.remote), { s2 with rows := back2 (some sock'') }) := by
-                exact (unsendable_effect mem _ _ _ _ _).mpr
+                exact (unsendable_effect mem _ _ _ _).mpr
                   (.checked (.unspecified ((first_copy_ok mem _ _ _).mpr hfirst) hus hfit) (.dropped href) (.some hrm2 hck'))
               have hsim_next : Sim mem c { s2 with rows := back2 (some sock'') } q_next
                   (ups ++ [.record (.Unsent at' .SourceNotLocal m.remote)]) n :=
@@ -525,17 +525,15 @@ theorem pull_sim_from_rows
                 (g := fun i => if i = at'.val then remain else g i) poppedRows hatn hr2' hrm2
           have hheld : Udp.held_source mem s1 m = ok false :=
             held_source_false_of_unfit _ s1 m c.addrs hA1 hf0
-          have haw : Udp.awaits_source mem s1 m = ok false :=
-            awaits_source_false _ s1 m hf0
           have hck' : Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst { sock with tx := q', wait_v6 := .None } s2.source4 s2.source6
               s2.addresses = ok sock'' := by
             show Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst { sock with tx := q', wait_v6 := .None } s1.source4 s1.source6
               s2.addresses = ok sock''
             rw [hs4, hs6]; exact hck
-          have hun : Udp.unsendable mem s1 at' now =
+          have hun : Udp.unsendable mem s1 at' =
               ok (.Up (.Unsent at' .DoesNotFit m.remote), { s2 with rows := back2 (some sock'') }) := by
-            exact (unsendable_effect mem _ _ _ _ _).mpr
-              (.checked (.specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hheld haw hf0) (.dropped href) (.some hrm2 hck'))
+            exact (unsendable_effect mem _ _ _ _).mpr
+              (.checked (.specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hheld hf0) (.dropped href) (.some hrm2 hck'))
           set q_next : Udp.Host.Run := { q with sending := pre ++ post } with hq_next
           have consumed : ConsumedSend mem c s1 { s2 with rows := back2 (some sock'') }
               q q_next ups n g req rep false (fun _ => .None) := by

@@ -31,21 +31,20 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {s next : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {h : List LayerEvSettle} {t : Nat}
 
 /-- A row at rest at `t` in the host `s`: it owes nothing, or it is CLOSED and its reset waits behind a full
-ring whose head the layer below put off; and its timers are after `t`. -/
+ring whose head the layer below put off; and its timers are after `t`, unless it is put off itself. -/
 def RowRests (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (t : Nat) (row : conn.Conn Bf Rn) : Prop :=
   (row.owes = false ∨
     (row.incarnation.state = .Closed ∧ (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧ FullRing mem s)) ∧
-  t < row.incarnation.timers.wake.val
+  (¬ isDefRow ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row → t < row.incarnation.timers.wake.val)
 
 /-- The host is at rest at `t`: what it owes was put off by the layer below at `t`, when no user timeout was
-reached, and every other row rests. -/
+reached, and every row rests. -/
 structure RestsAt (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (t : Nat) : Prop where
   far : t < seq.FAR.val
   owed : s.owed_len = 0#usize ∨ (0 < s.owed_len.val ∧ (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8)
   putOff : s.deferred_mask ≠ 0#u8 → s.clock.val = t ∧ s.deferred_at = s.clock
   timeouts : s.deferred_mask ≠ 0#u8 → ∀ i row, SlotSome mem s i row → t < row.incarnation.user_timeout_at.val
-  rows : ∀ i row, SlotSome mem s i row → ¬ isDefRow ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row →
-    RowRests mem s t row
+  rows : ∀ i row, SlotSome mem s i row → RowRests mem s t row
 
 /-- A step that gives the host no work: it keeps the owed ring and the marks of what is put off, and each row
 keeps its debts and its connection, or is an empty row. -/
@@ -78,12 +77,10 @@ theorem RestsAt.frame (rests : RestsAt mem s t) (step : GivesNoWork mem s next)
     · rw [far]; exact rests.far
     · rw [same]; exact rests.timeouts some_ i old prior
   rows i row slot := by
-    rw [step.mask]
-    intro free
     rcases step.rows i row slot with ⟨idle, _, later, _⟩ | ⟨old, prior, owes, _, same⟩
-    · exact ⟨.inl idle, by rw [later]; exact rests.far⟩
-    · have := rests.rows i old prior (by unfold isDefRow at free ⊢; rw [← same]; exact free)
-      unfold RowRests FullRing at this ⊢
+    · exact ⟨.inl idle, fun _ => by rw [later]; exact rests.far⟩
+    · have := rests.rows i old prior
+      unfold RowRests FullRing isDefRow at this ⊢
       rw [owes, same, step.mask, step.owed, step.length]
       exact this
 
@@ -105,10 +102,10 @@ theorem prepare_none_rests (rel : TcpRel mem laws config key cookieKey deviceMtu
   have time := max_lt far (TcpLayerStepClock.callTime_lt_far now)
   refine ⟨max s.clock.val (callTime now), by unfold callTime; omega, time, owed.imp_right fun some_ => ⟨some_.1, some_.2.1⟩, putOff,
     fun some_ i row slot => (putOff some_).1 ▸ TcpLayerLetGo.no_user_timeout_reached before quiet after.toRel slot,
-    fun i row slot free => ?_⟩
-  obtain ⟨owes, later, -⟩ := TcpLayerTopTimersQuiet.prepare_none_quiet mem now before quiet i row slot free
+    fun i row slot => ?_⟩
+  obtain ⟨owes, later⟩ := TcpLayerTopTimersQuiet.prepare_none_quiet_of_tick mem now before quiet i row slot
   exact ⟨owes.imp_right fun ⟨_, closed, _, mask, full⟩ => ⟨closed, mask, full⟩,
-    later time⟩
+    fun free => (later (absurd · free)).1 time⟩
 
 /-- A host at rest at `t` wakes after `t`, and so after every time `u` up to it. -/
 theorem RestsAt.wake_later (rests : RestsAt mem s t)
@@ -123,7 +120,7 @@ theorem RestsAt.wake_later (rests : RestsAt mem s t)
   have := TcpLayerNoHangs.wake_bound mem (laws := laws) s count t counted rests.far rests.owed rests.putOff
     (fun j row inside found =>
       TcpLayerTopTimersPlan.planOf_total mem laws config key rows ⟨count, counted, inside, found⟩)
-    (fun j row inside found free => rests.rows j row ⟨count, counted, inside, found⟩ free)
+    (fun j row inside found free => (rests.rows j row ⟨count, counted, inside, found⟩).imp_right (· free))
     (fun some_ j row inside found => (rests.putOff some_).1 ▸ rests.timeouts some_ j row ⟨count, counted, inside, found⟩) wake
   have := U64.max_eq
   have := seq.FAR_val
@@ -177,8 +174,8 @@ theorem RestsAt.settle (rests : RestsAt mem s t)
   obtain ⟨_, _, base⟩ := rel
   obtain ⟨_, _, held, _, due⟩ := base.1.toRel.witness
   obtain ⟨count, counted, _⟩ := held.count_ok
-  obtain ⟨step, clock⟩ := settle_gives_no_work laws ⟨count, counted⟩ (fun row slot shut =>
-    (rests.rows at_ row slot fun put => put.2 ((held.slot_wf at_ row slot).closed shut).2.2).1.imp
+  obtain ⟨step, clock⟩ := settle_gives_no_work laws ⟨count, counted⟩ (fun row slot _ =>
+    (rests.rows at_ row slot).1.imp
       (fun idle => by_contra fun some_ => by rw [due.pending_reset_tracked at_ row slot some_] at idle; cases idle)
       (·.2.2)) run
   exact rests.frame step fun _ => clock

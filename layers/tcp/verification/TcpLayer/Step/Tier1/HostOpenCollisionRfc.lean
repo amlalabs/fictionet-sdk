@@ -14,6 +14,8 @@ import StorageLaws
 import TcpLayer.Lemmas.Tier1.HostOpenPassiveNamed
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Arrive.CheckRetransR1R2
+import TcpLayer.Effect.Conn.SetR2
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.ConnectConflicts
 
@@ -42,13 +44,19 @@ theorem hold_fin_keeps_earlier {B E : Type}
 #print axioms hold_fin_keeps_earlier
 
 /-- RFC 9293 §3.8.3 MUST-20/21: `set_r2` configures R2 per connection (a time
-limit of its own; R1 stays `R1_RETRANSMISSIONS`). -/
+limit of its own; R1 stays `R1_RETRANSMISSIONS`). A resend that the old limit
+stopped at the row's clock and the new one allows is owed again; nothing else
+of the row changes. -/
 theorem retrans_limits_control_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (ms : U64) :
-    conn.Conn.set_r2 iR iM eR eM c ms =
-      ok { c with settings.r2_ms := ms } :=
-  rfl
+    ∃ before after : Bool,
+      arrive.Conn.check_retrans_r1_r2 iR iM eR eM c c.now = ok before ∧
+      arrive.Conn.check_retrans_r1_r2 iR iM eR eM { c with settings.r2_ms := ms } c.now = ok after ∧
+      conn.Conn.set_r2 iR iM eR eM c ms =
+        ok { c with settings.r2_ms := ms, owes := c.owes || (!before && after) } :=
+  ⟨_, _, TcpEffect.check_retrans_r1_r2_eq .., TcpEffect.check_retrans_r1_r2_eq ..,
+    conn.Conn.set_r2_eq ..⟩
 
 /-! ## Gap 4: Upward asynchronous reports & urgent data -/
 

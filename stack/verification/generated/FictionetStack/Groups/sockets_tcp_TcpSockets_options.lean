@@ -9,6 +9,7 @@ public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_settings_at
 public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_tcp_duration_or_none
+public import FictionetStack.Groups.sockets_tcp_user_timeout
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,7 +52,7 @@ def sockets.tcp.TcpSockets.options
       else do
            let d ← time.Duration.from_millis s.ack_delay_ms
            ok (some d)
-    let o ← sockets.tcp.duration_or_none s.user_timeout_ms
+    let o ← sockets.tcp.user_timeout s.user_timeout_us
     let o1 ← sockets.tcp.duration_or_none s.keep_alive_ms
     ok (core.result.Result.Ok
       {

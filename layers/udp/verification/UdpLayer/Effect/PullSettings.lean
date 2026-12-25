@@ -68,17 +68,10 @@ theorem next_sender_settings {s s' : Udp X M P R AD} {now : U64} {o : Option Usi
   obtain ⟨_, _, rfl⟩ := next_sender_maybe_deferred_writes mem run
   exact ⟨rfl, rfl⟩
 
-/-- Nor does a socket's wait for an address. -/
-theorem deferred_settings {s s' : Udp X M P R AD} {now : U64}
-    (run : Udp.deferred_chosen mem s now = ok s') :
-    UdpSettings s' = UdpSettings s ∧ s'.send_error = s.send_error := by
-  obtain ⟨_, _, _, _, _, rfl⟩ | rfl := UdpEffect.deferred_chosen_run mem run <;> exact ⟨rfl, rfl⟩
-
-private theorem unsendable_settings {s s' : Udp X M P R AD} {at_ : Usize} {now : U64} {r}
-    (run : Udp.unsendable mem s at_ now = ok (r, s')) : UdpSettings s' = UdpSettings s := by
+private theorem unsendable_settings {s s' : Udp X M P R AD} {at_ : Usize} {r}
+    (run : Udp.unsendable mem s at_ = ok (r, s')) : UdpSettings s' = UdpSettings s := by
   cases unsendable_to_run mem run with
   | empty _ => rfl
-  | deferred _ later => exact ((deferred_settings mem later).1 : _)
   | checked _ drop _ =>
     cases drop with
     | kept => rfl

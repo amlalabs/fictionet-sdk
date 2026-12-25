@@ -484,8 +484,11 @@ enum Below {
     Mixed,
     /// Defers every segment (`Sending::Later` for ever).
     Defers,
-    /// Refuses every segment (`Sending::Never`).
+    /// Refuses every segment (`Sending::Never`) for a reason that counts it as
+    /// lost, so the next one is offered at once.
     Refuses,
+    /// Refuses every segment for want of a route, so each row's waits.
+    NoWay,
     /// Refuses every segment as too large (`SendRefusal::TooLarge`), with a
     /// limit at random below or above the row's segment size.
     TooLarge,
@@ -586,7 +589,7 @@ fn poll(
                 let pick = match below {
                     Below::Mixed => rng.below(4),
                     Below::Defers => 3,
-                    Below::Refuses | Below::TooLarge => 2,
+                    Below::Refuses | Below::NoWay | Below::TooLarge => 2,
                 };
                 match pick {
                     0 | 1 => {
@@ -606,7 +609,11 @@ fn poll(
                                         [rng.below(7) as usize],
                                 )
                             }
-                            _ => fictionet_interface_datagrams::SendRefusal::NoRoute,
+                            Below::NoWay => fictionet_interface_datagrams::SendRefusal::NoRoute,
+                            Below::Mixed if rng.chance(50) => {
+                                fictionet_interface_datagrams::SendRefusal::NoRoute
+                            }
+                            _ => fictionet_interface_datagrams::SendRefusal::LocalNetwork,
                         };
                         let mss_before = send_mss_sum(h);
                         let silent_mss_prepared = prepared + mss_left(h);
@@ -1228,6 +1235,11 @@ fn no_hangs_below_refuses() {
 }
 
 #[test]
+fn no_hangs_below_has_no_way() {
+    check(Below::NoWay, 200);
+}
+
+#[test]
 fn no_hangs_below_too_large() {
     check(Below::TooLarge, 200);
 }
@@ -1415,13 +1427,11 @@ fn no_hangs_half_open_user_timeout() {
     assert_ends(&seen);
 }
 
-/// A large flight refused one segment at a time: ESTABLISHED with the
-/// window grown by several acknowledged rounds, then a full send buffer
-/// whose every segment IP refuses at one time.
-#[test]
-fn no_hangs_large_flight_refused() {
+/// A host with a full send buffer that the congestion window lets go as a
+/// large flight, and the time: ESTABLISHED, with the window grown by several
+/// acknowledged rounds and nothing in flight.
+fn large_flight() -> (Host, u64) {
     use crate::common::{Opts, pair, row_send, settle};
-    let mut seen = Seen::default();
     let (mut a, mut b) = pair(Opts::PLAIN, 41);
     let data = vec![0x33u8; 65536];
     let mut now = 2;
@@ -1437,29 +1447,65 @@ fn no_hangs_large_flight_refused() {
         settle(&mut a, &mut b, now);
         now += 10;
     }
-    let sent = row_send(&mut a, 0, &data).unwrap_or(0);
+    let _ = row_send(&mut a, 0, &data);
+    (a, now)
+}
+
+/// A large flight refused one segment at a time, all at one time.
+#[test]
+fn no_hangs_large_flight_refused() {
+    let mut seen = Seen::default();
+    let (mut a, now) = large_flight();
     let ticks = ticks(&a);
-    let mut rng = Rng(7);
-    let mut wire = VecDeque::new();
     poll(
         &mut a,
         now,
         Below::Refuses,
-        &mut rng,
+        &mut Rng(7),
         ticks,
-        &mut wire,
+        &mut VecDeque::new(),
         &mut seen,
         "large flight",
-    );
-    println!(
-        "sent {sent} octets; cwnd-limited silent run {}",
-        seen.silent_max
     );
     report(&seen);
     assert!(
         seen.silent_max > 1,
         "the flight is refused segment by segment"
     );
+    assert!(seen.over_ticks.is_empty() && seen.hangs.is_empty());
+    assert!(seen.work_kept.is_empty() && seen.silent_kept.is_empty());
+    assert!(seen.silent_over.is_empty() && seen.flight_bad.is_empty());
+}
+
+/// The same flight with no route for ever: each poll ends at the first
+/// refusal, the next one is for a timer, and R2 ends the connection ("at
+/// least 100 seconds", RFC 9293 section 3.8.3).
+#[test]
+fn no_hangs_large_flight_without_a_way() {
+    let mut seen = Seen::default();
+    let (mut a, start) = large_flight();
+    let ticks = ticks(&a);
+    let (mut now, mut wake) = (start, start);
+    while a.rows[0].incarnation.state != crate::State::Closed {
+        assert!(seen.polls < 60, "{} polls by {now}", seen.polls);
+        now = wake;
+        poll(
+            &mut a,
+            now,
+            Below::NoWay,
+            &mut Rng(7),
+            ticks,
+            &mut VecDeque::new(),
+            &mut seen,
+            "no way",
+        );
+        wake = Layer::wake(&a);
+        assert!(wake > now, "a poll at {now} left the wake {wake}");
+    }
+    report(&seen);
+    assert_eq!(seen.silent_max, 1, "a poll offers the segment once");
+    let after = now - start;
+    assert!((100_000..2_000_000).contains(&after), "over after {after}");
     assert!(seen.over_ticks.is_empty() && seen.hangs.is_empty());
     assert!(seen.work_kept.is_empty() && seen.silent_kept.is_empty());
     assert!(seen.silent_over.is_empty() && seen.flight_bad.is_empty());
@@ -1474,9 +1520,15 @@ fn no_hangs_large_flight_refused() {
 fn no_hangs_path_repair_refused() {
     use crate::common::{icmp_error, row_send, settle};
     let mut seen = Seen::default();
-    for (round, below) in [Below::Refuses, Below::Defers, Below::Mixed, Below::Refuses]
-        .into_iter()
-        .enumerate()
+    for (round, below) in [
+        Below::Refuses,
+        Below::Defers,
+        Below::Mixed,
+        Below::Refuses,
+        Below::NoWay,
+    ]
+    .into_iter()
+    .enumerate()
     {
         let mut a = made(1, 65536, 2, 41 + round as u32);
         let mut b = made(1, 65536, 2, 43 + round as u32);

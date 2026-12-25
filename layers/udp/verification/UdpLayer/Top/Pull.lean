@@ -65,7 +65,6 @@ theorem udp_pull_nothing_no_error {s s' : Udp X M P R AD} {now : U64}
     refine ⟨free, ?_⟩
     cases verdict with
     | empty _ => exact (picked turn).trans free
-    | deferred _ wait => exact (deferred_settings mem wait).2.trans ((picked turn).trans free)
     | checked _ drop _ =>
       cases drop with
       | kept => exact (picked turn).trans free

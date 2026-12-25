@@ -41,7 +41,7 @@ inductive Aside (t : Nat) : CallsEv Msg → Prop
   | deferral (nm : Nat) : Aside t (.deferred t nm)
 
 theorem Aside.neutral {t : Nat} {e : CallsEv Msg} (aside : Aside t e) : Neutral e := by
-  cases aside <;> exact ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ is => nomatch is⟩
+  cases aside <;> exact ⟨rfl, fun _ => rfl, fun _ => rfl, nofun, rfl⟩
 
 private theorem TcpRel.add_aside (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {e : CallsEv Msg}
     (aside : Aside s.clock.val e) :

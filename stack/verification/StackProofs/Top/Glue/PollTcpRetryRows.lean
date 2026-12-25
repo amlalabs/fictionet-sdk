@@ -208,7 +208,15 @@ theorem tcp_unsent_rows (law : Machines.Storage.RowsLawful rowOps)
   rw [TcpEffect.Tcp.layer_unsent_eq] at run ⊢
   cases why with
   | TooLarge _ => exact too_large_chosen_rows law same run
-  | Arguments | NoRoute | LocalNetwork => exact unsent_chosen_rows law same run
+  | LocalNetwork => exact unsent_chosen_rows law same run
+  | Arguments | NoRoute =>
+    cases chosen : host.prepared with
+    | Nothing | Reset =>
+      rw [chosen] at run
+      simpa only [chosen] using unsent_chosen_rows law same run
+    | Row _ =>
+      rw [chosen] at run
+      simpa only [chosen, TcpEffect.Tcp.layer_deferred_eq] using tcp_deferred_rows law same (next := next) run
   | AddressUnreachable6 =>
     cases prepared : host.prepared with
     | Nothing =>

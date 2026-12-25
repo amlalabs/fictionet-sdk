@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.tcp_error_of
 public import FictionetLayerTcp.Groups.user_Conn_send_written_urgent
+public import FictionetLayerTcp.Groups.output_Conn_text_untimed
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -60,7 +61,7 @@ def Tcp.host_send
       let i ← if now > row.now
                 then ok now
                 else ok row.now
-      let (r, c) ←
+      let (r, row1) ←
         user.Conn.send_written_urgent
           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -69,12 +70,18 @@ def Tcp.host_send
           { row with now := i } count urgent
       match r with
       | core.result.Result.Ok _ =>
-        let t := row_mut_back (some c)
+        let b1 ←
+          output.Conn.text_untimed
+            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
+        let t := row_mut_back (some row1)
         ok (fictionet_interface_streams.tcp.TcpHostAnswer.Taken,
-          { self with rows := t })
+          { self with rows := t, text_untimed := (self.text_untimed || b1) })
       | core.result.Result.Err e =>
         let te ← tcp_error_of e
-        let t := row_mut_back (some c)
+        let t := row_mut_back (some row1)
         ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
           { self with rows := t })
     else

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAnchor
+import TcpLayer.Effect.Output.TextUntimed
 
 /-! # Native client send before the first loopback echo frame -/
 
@@ -37,6 +38,7 @@ theorem bare_ip_loopback_tcp_echo_queue_of_row
       let row := { client with owes := true, send_buffer := tx }
       let after := { ss.tcp with
         host := { ss.tcp.host with
+          text_untimed := ss.tcp.host.text_untimed || TcpEffect.textUntimed row
           clock := tcpCallClock ss.tcp
           rows := loopbackEchoQueueRows serverSends server row extra },
         due_at := 0#u64, input := true, touched := true, room_given := false }
@@ -106,6 +108,7 @@ theorem bare_ip_loopback_tcp_echo_queue_of_row
   have hostWrite : stream.Tcp.write_send_at vecTcpMemory ss.tcp.host ss.tcp.now
       (loopbackEchoQueueSlot serverSends) loopbackEchoPayload =
       ok (.Ok 6#usize, { ss.tcp.host with
+          text_untimed := ss.tcp.host.text_untimed || TcpEffect.textUntimed row
           clock := tcpCallClock ss.tcp
           rows := loopbackEchoQueueRows serverSends server row extra }) := by
     unfold stream.Tcp.write_send_at
@@ -116,8 +119,8 @@ theorem bare_ip_loopback_tcp_echo_queue_of_row
     rw [limitRead, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [write, Std.bind_ok, Std.uncurry_apply_pair, ite_eq_left (by decide : (6#usize : Usize) > 0#usize)]
-    rw [putRow row, TcpLayerStepClock.step_clock_eq, Std.bind_ok, Std.uncurry_apply_pair,
-      TcpLayerStepClock.stepped_eq]
+    rw [putRow row, TcpEffect.text_untimed_eq, Std.bind_ok, TcpLayerStepClock.step_clock_eq, Std.bind_ok,
+      Std.uncurry_apply_pair, TcpLayerStepClock.stepped_eq]
     rfl
   unfold sockets.tcp_data.TcpSockets.send_slice
   rw [lookup, Std.bind_ok]
@@ -126,6 +129,7 @@ theorem bare_ip_loopback_tcp_echo_queue_of_row
   have nativeWrite : stream.Tcp.write_send_at vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst
       ss.tcp.host ss.tcp.now (loopbackEchoQueueSlot serverSends) loopbackEchoPayload =
         ok (.Ok 6#usize, { ss.tcp.host with
+          text_untimed := ss.tcp.host.text_untimed || TcpEffect.textUntimed row
           clock := tcpCallClock ss.tcp
           rows := loopbackEchoQueueRows serverSends server row extra }) :=
     hostWrite
@@ -150,7 +154,10 @@ theorem bare_ip_loopback_tcp_echo_client_queue_of_row
     ∃ tx,
       let row := { client with owes := true, send_buffer := tx }
       let after := { ss.tcp with
-        host := { ss.tcp.host with clock := tcpCallClock ss.tcp, rows := loopbackTcpRowsOf server row extra },
+        host := { ss.tcp.host with
+          text_untimed := ss.tcp.host.text_untimed || TcpEffect.textUntimed row
+          clock := tcpCallClock ss.tcp
+          rows := loopbackTcpRowsOf server row extra },
         due_at := 0#u64, input := true, touched := true, room_given := false }
       sockets.tcp_data.TcpSockets.send_slice vecTcpSocketsMemory ss.tcp hClient
         loopbackEchoPayload = ok (.Ok 6#usize, after) ∧
@@ -170,6 +177,7 @@ theorem bare_ip_loopback_tcp_echo_client_queue
       let row := { a.clientRow0 with owes := true, send_buffer := tx }
       let after := { a.ss0.tcp with
         host := { a.ss0.tcp.host with
+          text_untimed := a.ss0.tcp.host.text_untimed || TcpEffect.textUntimed row
           clock := tcpCallClock a.ss0.tcp
           rows := loopbackTcpRowsOf a.serverRow0 row tail.extraRow },
         due_at := 0#u64, input := true, touched := true, room_given := false }

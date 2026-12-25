@@ -165,7 +165,7 @@ theorem synSent_reset_step_rel
     rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row.reset = false; rw [hnr]; rfl) rfl
     (fun hadv => hrel.host_queue.advice_owed_sound hadv at_ row hslot)
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    hwf.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
+    rfl rfl (Or.inl ⟨rfl, rfl⟩)
     (by unfold resetReport; rw [phase_synSent_of_row hmatch0 hst hsent]; rfl) rfl rfl rfl
     hwf.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
     rfl rfl rfl rfl rfl rfl hdef0 hsound hnow'

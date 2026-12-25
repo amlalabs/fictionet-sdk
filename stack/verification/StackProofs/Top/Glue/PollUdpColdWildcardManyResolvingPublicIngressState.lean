@@ -76,12 +76,6 @@ def ColdWildcardResolvingHistory.AtQueued (history : ColdWildcardResolvingHistor
       set.udp.udp history.base.events.ordinary history.base.events.pulls q tagged history.base.tracked
       history.lookups history.base.refusal
 
-theorem ColdWildcardResolvingHistory.at_iff_queued {history : ColdWildcardResolvingHistory}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {set : Socks} : history.At udp c₀ facts₀ n set ↔ ∃ tagged, history.AtQueued udp c₀ facts₀ n set tagged :=
-  ⟨fun ⟨count, logged, q, tagged, st⟩ => ⟨tagged, count, logged, q, st⟩,
-   fun ⟨tagged, count, logged, q, st⟩ => ⟨count, logged, q, tagged, st⟩⟩
-
 /-- What the socket callbacks of received frames did from `before` to `after`.
 The UDP boundary and the ordinary run gained `pulls` and `events`. Every queue,
 every wait, every tracked wildcard, every lookup and any owed refusal stayed. -/

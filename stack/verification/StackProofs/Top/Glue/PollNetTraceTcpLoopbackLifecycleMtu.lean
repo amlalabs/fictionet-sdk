@@ -1,3 +1,4 @@
+import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Top.Glue.PollTcpHostIgnoresMtu
 import FictionetStack.Groups.sockets_Capacities
 import FictionetStack.Groups.sockets_tag_of
@@ -157,6 +158,8 @@ private theorem Same.after {α : Type} (x : Result α) {run : α → TcpSocks �
 private theorem give_each_same (named old new) :
     Same fun ts : TcpSocks => sockets.tcp.TcpSockets.give_each tcp ts named old new := by
   unfold sockets.tcp.TcpSockets.give_each
+  obtain ⟨_, counted⟩ := StackEffect.counted_user_timeout_returns new.user_timeout_us
+  simp only [counted, Std.bind_ok]
   refine (give_if_same _ _ _).andThen <| (give_if_same _ _ _).andThen <| (give_if_same _ _ _).andThen <|
     Same.after _ fun same4 => Same.andThen ?_ <| (give_if_same _ _ _).andThen <| Same.after _ fun same6 =>
       Same.andThen ?_ <| (give_if_same _ _ _).andThen ?_

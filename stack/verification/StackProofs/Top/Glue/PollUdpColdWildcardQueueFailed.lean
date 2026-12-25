@@ -159,11 +159,6 @@ theorem ColdWildcardBody.queue_failed_v6_step {mem : memory.Memory UM U P Rows A
 
 end ColdWildcardQueueFailed
 
-#print axioms ColdWildcardBody.with_ups
-#print axioms ColdWildcardBody.with_sizes
-#print axioms ColdWildcardBody.with_sources
-#print axioms ColdWildcardBody.pop_wildcard_at_head
-#print axioms ColdWildcardBody.pop_ordinary_at_row
 #print axioms ColdWildcardBody.queue_failed_v6_step
 
 end StackGlue.Poll

@@ -96,6 +96,162 @@ def emittedUdpIpv6Addrs (src dst : Array U8 16#usize) : Udp.IpAddrs :=
   .v6 (octs src.val) (octs dst.val) (by rw [octs_length]; exact src.property)
     (by rw [octs_length]; exact dst.property)
 
+/-- Native `Udp.prepare` and `Udp.emit` for a queued IPv4 datagram whose source is checked and
+resolves to `src`: the request goes from `src`, and the datagram has its pseudo-header address,
+ports, length and exact payload bytes. -/
+theorem builder_ipv4_prepare_emit
+    {mem : memory.Memory UM U P Rows Addr}
+    (hRows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {u : Udp UM U P Rows Addr} {slot : Usize} {row : Socket U P}
+    {m : Meta} {ms : List Meta} {met : Slice Meta} {pay out : Slice U8}
+    {srcPort : U16} {tos : U8} {hop : Option U8} {df : fictionet_interface_datagrams.DfMode}
+    {src dst : Array U8 4#usize} {now : U64}
+    (hNoErr : u.send_error = none)
+    (hIdle : u.deferred_at = core.num.U64.MAX)
+    (hNext : Udp.next_sender mem u = ok (some slot))
+    (hRow : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows slot = ok (some row))
+    (hView : UdpQueue.View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst row.tx (m :: ms) met pay)
+    (hSlotLtMax : slot.val + 1 ≤ Usize.max)
+    (hHeld : m.entry = .Outbound srcPort .Held tos hop df)
+    (hRes : resolved m.local u.source4 u.source6 = ok (.V4 src))
+    (hRemote : m.remote = .V4 dst)
+    (hFits : fits m.len LENGTH4_MAX u.size4_max = ok true)
+    (hLenBound : 8 + m.len.val ≤ Udp.maxLength)
+    (hOutRoom : out.length = 8 + m.len.val) :
+    ∃ (len : Usize) (u' : Udp UM U P Rows Addr) (wire : Slice U8),
+      len.val = 8 + m.len.val ∧
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem u now =
+        ok (some
+          { len := len
+            least := 0#usize
+            requested :=
+              { source := .V4 src
+                destination := .V4 dst
+                protocol := PROTOCOL
+                tos := tos
+                hop_limit := hop
+                df_mode := df
+                options := ()
+                payload := UScalar.cast .U32 len
+                receiver_limit := none
+                initializing := false } },
+          { u with chosen := slot }) ∧
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
+        { u with chosen := slot } now out = ok (u', wire) ∧
+      wire.length = 8 + m.len.val ∧
+      wire.val.drop 8 = UdpQueue.octetsOf pay.val m ∧
+      Udp.Encodes { addrs := emittedUdpIpv4Addrs src dst }
+        ⟨srcPort.val, m.port.val, octs (UdpQueue.octetsOf pay.val m)⟩ (octs wire.val) := by
+  have hFront := UdpQueue.front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
+    mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+    mem.coreconvertAsMutSelf_PayloadSliceU8Inst hView
+  have hFirst : Udp.first mem u slot = ok (some m) :=
+    (UdpLayerSim.first_effect mem u slot (some m)).2 (.socket hRow hFront)
+  have hRoomSum : HEADER.val + m.len.val ≤ Usize.max := by
+    rw [UdpLayerSend.header_val]; unfold Udp.maxLength at hLenBound; scalar_tac
+  obtain ⟨len, hAdd, hLenEq⟩ := Library.ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) hRoomSum)
+  have hLenVal : len.val = 8 + m.len.val := by rw [hLenEq, UdpLayerSend.header_val]
+  have hWireLen : fictionet_interface_datagrams.length len = ok (UScalar.cast .U32 len) := by
+    unfold fictionet_interface_datagrams.length
+    have hMax32 : (UScalar.cast .Usize core.num.U32.MAX : Usize).val = 4294967295 := by
+      rw [UScalar.cast_val_eq]
+      have top : core.num.U32.MAX.val = 4294967295 := rfl
+      rw [top, Nat.mod_eq_of_lt (by scalar_tac)]
+    have hNotGt : ¬ len > UScalar.cast .Usize core.num.U32.MAX := by
+      change ¬ (UScalar.cast .Usize core.num.U32.MAX : Usize).val < len.val
+      unfold Udp.maxLength at hLenBound; omega
+    simp only [lift, Std.bind_ok, hNotGt, ↓reduceIte]
+  have hPrep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem u now =
+      ok (some
+        { len := len
+          least := 0#usize
+          requested :=
+            { source := .V4 src
+              destination := .V4 dst
+              protocol := PROTOCOL
+              tos := tos
+              hop_limit := hop
+              df_mode := df
+              options := ()
+              payload := UScalar.cast .U32 len
+              receiver_limit := none
+              initializing := false } },
+        { u with chosen := slot }) := by
+    unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    simp [hNoErr, hIdle, hNext, hFirst, unspecified_source, Udp.sendable, hHeld,
+      hRes, hAdd, send_of, hRemote, fits_family, hFits, hWireLen]
+  obtain ⟨oRow, rowBack, hR0, hRowMut⟩ := hRows.1 u.rows slot
+  obtain rfl := Library.ok_inj (hR0.symm.trans hRow)
+  have hBoots : Udp.first_boots mem { u with chosen := core.num.Usize.MAX } slot = ok false := by
+    unfold Udp.first_boots
+    have hF2 : Udp.first mem { u with chosen := core.num.Usize.MAX } slot = ok (some m) :=
+      (UdpLayerSim.first_effect mem _ slot (some m)).2 (.socket hRow hFront)
+    rw [hF2, Std.bind_ok]
+    apply UdpLayerSim.boots_false_of
+    simp [unspecified_source, hHeld]
+  have hNonempty : row.tx.len ≠ 0#usize := by
+    intro hz
+    have hv := hView.len
+    rw [hz] at hv
+    simp at hv
+  have hMetaAt : met.val[row.tx.start.val]'hView.start = m := by
+    have atStart := hView.slots 0 (by simp)
+    rw [Nat.add_zero, Nat.mod_eq_of_lt hView.start, List.getElem?_eq_getElem hView.start,
+      Option.some.injEq] at atStart
+    exact atStart
+  have hDataFits : m.offset.val + m.len.val ≤ pay.length :=
+    UdpRing.layout_bounds hView.layout (UdpQueue.run m) (List.mem_map.mpr ⟨m, by simp, rfl⟩)
+  have hOpts0 : Meta.options m = ok 0#usize := by
+    simp [UdpQueue.options_eq, UdpQueue.optionsOf, hHeld]
+  obtain ⟨body, hFrontData, hBodyOct⟩ := front_data_spec
+    mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+    mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
+    row.tx met pay hView.hmeta hView.hpay hNonempty hView.start
+    (by rw [hMetaAt]; exact hDataFits) (by rw [hMetaAt]; exact hOpts0)
+  have hBodyBytes : body.val = UdpQueue.octetsOf pay.val m := by rw [hBodyOct, hMetaAt]; rfl
+  have hBodyLen : body.length = m.len.val := by
+    change body.val.length = _
+    rw [hBodyBytes, UdpQueue.octetsOf, List.length_take, List.length_drop]
+    have : m.offset.val + m.len.val ≤ pay.val.length := hDataFits
+    omega
+  have hOutSize : out.len = len :=
+    UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact hOutRoom.trans hLenVal.symm)
+  obtain ⟨q, hPop, _⟩ := UdpQueue.pop_view
+    mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+    mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hView
+  have hPopFront : Queue.pop_front
+      mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
+      row.tx = ok q := by
+    rw [UdpQueue.pop_front_eq_pop _ _ _ _ row.tx hNonempty, hPop]
+  obtain ⟨encoded, hWire⟩ := begin_copy_seal_rfc (.V4 src dst)
+    (emittedUdpIpv4Addrs src dst) ⟨rfl, rfl⟩ srcPort m.port len body out
+    (by rw [hLenVal, hBodyLen]) (by rw [hOutRoom, hLenVal]) (by rw [hLenVal]; exact hLenBound)
+  obtain ⟨turn', hTurnAdd, _⟩ := Library.ok_of_spec (Usize.add_spec (x := slot) (y := 1#usize) hSlotLtMax)
+  have hWireLenEq : encoded.out2.length = 8 + m.len.val := by
+    change encoded.out2.val.length = _
+    rw [← octs_length encoded.out2.val, hWire.octets, Udp.layout_eq, List.length_append,
+      Udp.length_headerBytes, octs_length]
+    change 8 + body.length = 8 + m.len.val
+    rw [hBodyLen]
+  have hWireDrop : encoded.out2.val.drop 8 = UdpQueue.octetsOf pay.val m := by
+    apply octs_inj
+    rw [List.map_drop, hWire.octets, Udp.layout_eq]
+    change List.drop Udp.headerLen _ = _
+    rw [List.drop_left' (Udp.length_headerBytes _), hBodyBytes]
+  have hEnc : Udp.Encodes { addrs := emittedUdpIpv4Addrs src dst }
+      ⟨srcPort.val, m.port.val, octs (UdpQueue.octetsOf pay.val m)⟩ (octs encoded.out2.val) := by
+    rw [← hBodyBytes]; exact hWire.encodes
+  let u' : Udp UM U P Rows Addr :=
+    { u with rows := rowBack (some { row with tx := q }), chosen := core.num.Usize.MAX, turn := turn' }
+  have hEmit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
+      { u with chosen := slot } now out = ok (u', encoded.out2) := by
+    unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+    simp [u', lift, hBoots, hRowMut, hFront, hAdd, hOutSize, hHeld, hRes, hFrontData,
+      hRemote, hWire.begin_ok, hWire.tail_ok, hWire.copy_ok, hWire.seal_ok, hPopFront, hTurnAdd]
+  exact ⟨len, u', encoded.out2, hLenVal, hPrep, hEmit, hWireLenEq, hWireDrop, hEnc⟩
+
 /-- General native `Udp.prepare` and `Udp.emit` correspondence for an
 already-enqueued IPv4 family-zero placeholder (`m.local = 0.0.0.0`) after
 `sync_sockets_slow` installs nonzero `u.source4`, fitting `u.size4_max`, and
@@ -166,120 +322,14 @@ theorem builder_ipv4_wildcard_placeholder_prepare_emit
   have hRes : resolved m.local u.source4 u.source6 = ok resolvedAddr := by
     rw [hPlaceholder]
     simp [resolved, hZeroFrom, addresses.Address.v4, lift, resolvedAddr, resolvedOctets]
-  have hFront := UdpQueue.front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
-    mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-    mem.coreconvertAsMutSelf_PayloadSliceU8Inst hView
-  have hFirst : Udp.first mem u slot = ok (some m) :=
-    (UdpLayerSim.first_effect mem u slot (some m)).2 (.socket hRow hFront)
-  have hRoomSum : HEADER.val + m.len.val ≤ Usize.max := by
-    rw [UdpLayerSend.header_val]; unfold Udp.maxLength at hLenBound; scalar_tac
-  obtain ⟨len, hAdd, hLenEq⟩ := Library.ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) hRoomSum)
-  have hLenVal : len.val = 8 + m.len.val := by rw [hLenEq, UdpLayerSend.header_val]
-  have hWireLen : fictionet_interface_datagrams.length len = ok (UScalar.cast .U32 len) := by
-    unfold fictionet_interface_datagrams.length
-    have hMax32 : (UScalar.cast .Usize core.num.U32.MAX : Usize).val = 4294967295 := by
-      rw [UScalar.cast_val_eq]
-      have top : core.num.U32.MAX.val = 4294967295 := rfl
-      rw [top, Nat.mod_eq_of_lt (by scalar_tac)]
-    have hNotGt : ¬ len > UScalar.cast .Usize core.num.U32.MAX := by
-      change ¬ (UScalar.cast .Usize core.num.U32.MAX : Usize).val < len.val
-      unfold Udp.maxLength at hLenBound; omega
-    simp only [lift, Std.bind_ok, hNotGt, ↓reduceIte]
-  have hPrep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem u now =
-      ok (some
-        { len := len
-          least := 0#usize
-          requested :=
-            { source := resolvedAddr
-              destination := .V4 dst
-              protocol := PROTOCOL
-              tos := tos
-              hop_limit := hop
-              df_mode := df
-              options := ()
-              payload := UScalar.cast .U32 len
-              receiver_limit := none
-              initializing := false } },
-        { u with chosen := slot }) := by
-    unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-    simp [hNoErr, hIdle, hNext, hFirst, unspecified_source, Udp.sendable, hHeld,
-      hRes, hAdd, send_of, hRemote, fits_family, hFits, hWireLen]
-  obtain ⟨oRow, rowBack, hR0, hRowMut⟩ := hRows.1 u.rows slot
-  obtain rfl := Library.ok_inj (hR0.symm.trans hRow)
-  have hBoots : Udp.first_boots mem { u with chosen := core.num.Usize.MAX } slot = ok false := by
-    unfold Udp.first_boots
-    have hF2 : Udp.first mem { u with chosen := core.num.Usize.MAX } slot = ok (some m) :=
-      (UdpLayerSim.first_effect mem _ slot (some m)).2 (.socket hRow hFront)
-    rw [hF2, Std.bind_ok]
-    apply UdpLayerSim.boots_false_of
-    simp [unspecified_source, hHeld]
-  have hNonempty : row.tx.len ≠ 0#usize := by
-    intro hz
-    have hv := hView.len
-    rw [hz] at hv
-    simp at hv
-  have hMetaAt : met.val[row.tx.start.val]'hView.start = m := by
-    have atStart := hView.slots 0 (by simp)
-    rw [Nat.add_zero, Nat.mod_eq_of_lt hView.start, List.getElem?_eq_getElem hView.start,
-      Option.some.injEq] at atStart
-    exact atStart
-  have hDataFits : m.offset.val + m.len.val ≤ pay.length :=
-    UdpRing.layout_bounds hView.layout (UdpQueue.run m) (List.mem_map.mpr ⟨m, by simp, rfl⟩)
-  have hOpts0 : Meta.options m = ok 0#usize := by
-    simp [UdpQueue.options_eq, UdpQueue.optionsOf, hHeld]
-  obtain ⟨body, hFrontData, hBodyOct⟩ := front_data_spec
-    mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-    mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
-    row.tx met pay hView.hmeta hView.hpay hNonempty hView.start
-    (by rw [hMetaAt]; exact hDataFits) (by rw [hMetaAt]; exact hOpts0)
-  have hBodyBytes : body.val = UdpQueue.octetsOf pay.val m := by rw [hBodyOct, hMetaAt]; rfl
-  have hBodyLen : body.length = m.len.val := by
-    change body.val.length = _
-    rw [hBodyBytes, UdpQueue.octetsOf, List.length_take, List.length_drop]
-    have : m.offset.val + m.len.val ≤ pay.val.length := hDataFits
-    omega
-  have hOutSize : out.len = len :=
-    UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact hOutRoom.trans hLenVal.symm)
-  obtain ⟨q, hPop, _⟩ := UdpQueue.pop_view
-    mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-    mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hView
-  have hPopFront : Queue.pop_front
-      mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
-      row.tx = ok q := by
-    rw [UdpQueue.pop_front_eq_pop _ _ _ _ row.tx hNonempty, hPop]
-  obtain ⟨encoded, hWire⟩ := begin_copy_seal_rfc (.V4 resolvedOctets dst)
-    (emittedUdpIpv4Addrs resolvedOctets dst) ⟨rfl, rfl⟩ srcPort m.port len body out
-    (by rw [hLenVal, hBodyLen]) (by rw [hOutRoom, hLenVal]) (by rw [hLenVal]; exact hLenBound)
-  obtain ⟨turn', hTurnAdd, _⟩ := Library.ok_of_spec (Usize.add_spec (x := slot) (y := 1#usize) hSlotLtMax)
-  have hWireLenEq : encoded.out2.length = 8 + m.len.val := by
-    change encoded.out2.val.length = _
-    rw [← octs_length encoded.out2.val, hWire.octets, Udp.layout_eq, List.length_append,
-      Udp.length_headerBytes, octs_length]
-    change 8 + body.length = 8 + m.len.val
-    rw [hBodyLen]
-  have hWireDrop : encoded.out2.val.drop 8 = UdpQueue.octetsOf pay.val m := by
-    apply octs_inj
-    rw [List.map_drop, hWire.octets, Udp.layout_eq]
-    change List.drop Udp.headerLen _ = _
-    rw [List.drop_left' (Udp.length_headerBytes _), hBodyBytes]
-  have hEnc : Udp.Encodes { addrs := emittedUdpIpv4Addrs resolvedOctets dst }
-      ⟨srcPort.val, m.port.val, octs (UdpQueue.octetsOf pay.val m)⟩ (octs encoded.out2.val) := by
-    rw [← hBodyBytes]; exact hWire.encodes
-  let u' : Udp UM U P Rows Addr :=
-    { u with rows := rowBack (some { row with tx := q }), chosen := core.num.Usize.MAX, turn := turn' }
-  have hEmit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
-      { u with chosen := slot } now out = ok (u', encoded.out2) := by
-    unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-    simp [u', lift, hBoots, hRowMut, hFront, hAdd, hOutSize, hHeld, hRes, hFrontData,
-      hRemote, hWire.begin_ok, hWire.tail_ok, hWire.copy_ok, hWire.seal_ok, hPopFront, hTurnAdd,
-      resolvedAddr, resolvedOctets]
-  exact ⟨hNeLocal, len, u', encoded.out2, hLenVal, hPrep, hEmit, hWireLenEq, hWireDrop, hEnc⟩
+  exact ⟨hNeLocal, builder_ipv4_prepare_emit hRows hNoErr hIdle hNext hRow hView hSlotLtMax hHeld hRes
+    hRemote hFits hLenBound hOutRoom⟩
 
 end PrePollUdpSendObstructionsAndPlaceholder
 
 #print axioms builder_pre_poll_udp_call_send_always_does_not_fit
 #print axioms builder_wildcard_placeholder_refutes_checkedSource
+#print axioms builder_ipv4_prepare_emit
 #print axioms builder_ipv4_wildcard_placeholder_prepare_emit
 
 end StackGlue.Poll

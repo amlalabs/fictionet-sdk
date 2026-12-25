@@ -60,42 +60,6 @@ structure RetainedSelectedHead (mem : memory.Memory UM U P Rows Addr)
       let (at1, u2) ← Udp.next_sender_maybe_deferred mem s0 now
       ok (u2, at1)) = ok (s, some at_)
 
-/-- A named nonzero source passes the literal native `unspecified` test. -/
-theorem udp_unspecified_false_of_nonzero {address : fictionet_core.addresses.Address}
-    (nonzero : (toAddress address).zero = false) :
-    fictionet_layer_udp.unspecified address = ok false := by
-  cases address with
-  | V4 bytes =>
-    simp [fictionet_layer_udp.unspecified, lift, v4_ne_zero_of_zero_false nonzero]
-  | V6 bytes =>
-    simp [fictionet_layer_udp.unspecified, lift, v6_ne_zero_of_zero_false nonzero]
-
-/-- The native refusal guard reads the queued address and its family. -/
-theorem udp_namedOf_of_nonzero {m : Meta}
-    (family : same_family m.local m.remote = ok true)
-    (nonzero : (toAddress m.local).zero = false) :
-    namedOf m = true := by
-  obtain ⟨_, _, familyRead, zeroRead, namedRead⟩ := named_reads m
-  have familyValue := Library.ok_inj (familyRead.symm.trans family)
-  have zeroValue := Library.ok_inj (zeroRead.symm.trans (udp_unspecified_false_of_nonzero nonzero))
-  rw [familyValue, zeroValue] at namedRead
-  exact namedRead.symm
-
-/-- Native `Udp.awaits_source` is unconditionally `ok false` for every nonzero
-local address, regardless of `fits_family` or current interface addresses. -/
-theorem awaits_source_false_of_nonzero (mem : memory.Memory UM U P Rows Addr)
-    (s : UdpState) {m' : Meta} (hNz : (toAddress m'.local).zero = false) :
-    Udp.awaits_source mem s m' = ok false := by
-  obtain ⟨f, hf, _⟩ := fits_family_ok m'.remote m'.len s.size4_max s.size6_max
-  unfold Udp.awaits_source
-  rcases hl : m'.local with u | u <;> rcases hr : m'.remote with v | v <;> rw [hr] at hf
-  · have hne := v4_ne_zero_of_zero_false (by rwa [hl] at hNz)
-    simp [lift, hne, hf]
-  · simp [hf]
-  · simp [hf]
-  · have hne := v6_ne_zero_of_zero_false (by rwa [hl] at hNz)
-    simp [lift, hne, hf]
-
 /-- Native `Udp.held_source` is unconditionally `ok false` whenever
 `UdpEffect.checkOf` returns `.Unchecked`, even when `fits_family` is `true`. -/
 theorem held_source_false_of_unchecked (mem : memory.Memory UM U P Rows Addr)
@@ -357,7 +321,6 @@ theorem retained_prepared_downstream_outcomes (mem : memory.Memory UM U P Rows A
     unfold udpDeferred Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred Udp.deferred_chosen
     simp only [sPrep, h.count, bind_ok, hcond, ↓reduceIte, hrowAt.row_mut, ht1]
     by_cases htl : t1 < n <;> simp [sDef, htl]
-
 private theorem reach_mod (a n i : Nat) (hi : i < n) :
     ∃ k, k < n ∧ (a + k) % n = i := by
   have hn : 0 < n := Nat.lt_of_le_of_lt (Nat.zero_le i) hi
@@ -579,13 +542,5 @@ theorem retainedCheckSourcesReceipt_select_head (mem : memory.Memory UM U P Rows
       exact ⟨sock, m', rest, met, pay, ps, hHead, hQueue ▸ List.mem_cons_self⟩
 
 end RetainedSourceHead
-
-#print axioms awaits_source_false_of_nonzero
-#print axioms held_source_false_of_unchecked
-#print axioms same_family_of_bootSend
-#print axioms drop_and_recheck_head
-#print axioms retained_prepared_downstream_outcomes
-#print axioms retainedCheckSourcesReceipt_select_head_position
-#print axioms retainedCheckSourcesReceipt_select_head
 
 end StackGlue.Poll

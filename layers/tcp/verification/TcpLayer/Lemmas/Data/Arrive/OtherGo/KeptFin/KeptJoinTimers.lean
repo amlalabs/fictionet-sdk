@@ -117,7 +117,7 @@ row has unacknowledged octets) and `arrive_fin`'s ESTABLISHED shapes (idle Off k
 idle On rearmed). Also the generation, `owes` (the ACK is owed), the probe count with
 keep-alive off and the outstanding mark. -/
 theorem kept_join_timers
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -161,8 +161,7 @@ theorem kept_join_timers
     (_htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
-    (hslice : KeptJoinText laws c arv sg)
-    (hclk : s'.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) :
+    (hslice : KeptJoinText laws c arv sg) :
     let samp := sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
     let cv : CongestionVars :=
@@ -182,7 +181,6 @@ theorem kept_join_timers
         min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val) ∧
     (c'.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
-    PersistWake s'.clock c' ∧
     (c'.user_timeout_at ≠ seq.FAR →
       c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
       (c'.send.una.val < c'.send.max.val ∨
@@ -277,14 +275,12 @@ theorem kept_join_timers
     rw [hest] at state
     exact state
   -- The ACK stage (`arrive_ack_with`) on the timers, the clock and the idle state.
-  have hclk_le : s.clock.val ≤ s'.clock.val := by
-    rw [hclk, hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
   obtain ⟨-, hnow2, hidle2, hkam2, hutm2, hkao2, hkaf2, hlh2, hpr2,
-      hrto2, hpersF2, hpersW2, inactiveTimer, -, hwake2, hidleOff2,
+      hrto2, hpersF2, inactiveTimer, -, hwake2, hidleOff2,
       hrlo2, hrhi2, hus2, hos2, hps2, hftw2, hisu2⟩ :=
     peerFin_ack_stage_timers hRows hNB hslot hopen hcs_nm hmatch0 env hgo
       (fun h0 => by rw [hest] at h0; cases h0) (fun h0 => by rw [hest] at h0; cases h0)
-      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot)
   obtain ⟨htw2, htwf2⟩ := inactiveTimer (Or.inl (by rw [state2]; exact conn.State.noConfusion))
   have hackfs : c2.generation = c.generation ∧ c2.nagle = c.nagle ∧ c2.opened = c.opened ∧
       c2.tos = c.tos ∧ c2.hop_limit = c.hop_limit := by
@@ -547,7 +543,6 @@ theorem kept_join_timers
     hpers', htw', htwf',
     by rw [hrt', hnow']; exact fun finite => rtoFloorOf_kept holdKept hrtt' (hrto2 finite),
     by rw [hpers', hnow']; exact hpersF2,
-    by intro hf; rw [hpers'] at hf; rw [hsend', hagr', hpers']; exact hpersW2 hf,
     ?_, ?_, ?_, hwake',
     by rw [hreopen']; exact hftw2,
     by rw [hkam']; exact o_kam, by rw [hutm']; exact o_utm,

@@ -106,15 +106,16 @@ private theorem egress_round_marks {isIp udpEmpty tcpIdle : Bool} {now : time.In
 
 private theorem until_blocked_marks {isIp udpEmpty tcpIdle : Bool} {now : time.Instant} {s out : State}
     {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) :
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) :
     TcpRoomMarksSame s.sockets.tcp out.sockets.tcp := by
-  have rounds : ∀ {s out : State} {before changed resume : Bool},
-      UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before out changed resume →
+  have rounds : ∀ {s out : State} {before changed : Bool} {ended : EgressEnd},
+      UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before out changed ended →
       TcpRoomMarksSame s.sockets.tcp out.sockets.tcp := by
-    intro s out before changed resume walk
+    intro s out before changed ended walk
     induction walk with
     | stop done => exact egress_round_marks done
     | next round _ ih => exact (egress_round_marks round).trans ih
+  refine run.keeps (fun run => ?_) fun _ kept => ⟨kept.entries, kept.epoch, kept.given, kept.touched⟩
   cases run with
   | full _ => exact .refl _
   | ready _ turns =>

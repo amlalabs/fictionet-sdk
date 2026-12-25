@@ -99,6 +99,7 @@ private theorem looped {isIp udpEmpty before changed : Bool} {now : time.Instant
     drained := fun here loop drain => drain.keeps (public_poll_step_laws p) lower here loop
     pull := fun loop _ => loop
     pullTurn := fun loop _ => loop
+    textWaits := fun _ _ _ loop => loop
     quiet := fun loop _ => loop
     turn := fun _ loop _ turn _ => ⟨turns.turn turn loop, fun _ => turns.turn turn loop⟩
     expire := fun loop ended => ⟨loop.1, kept.expire loop.2 ended⟩ }) fun _ _ => ⟨is, held⟩).2.choose_spec.2

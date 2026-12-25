@@ -100,10 +100,8 @@ theorem ackDeadlines_and_live_of_rel_recoverable {mem : memory.Memory M Bf Rn Rw
       hact.2.2.1 hact.2.2.2.not_ended
       (hRows.all_syns_ws _ hact.2.2.2.in_names inc (List.mem_of_getLast? hact.2.2.1))
 
-/-- **1-line `OnTime` discharger when `toHostLog (l ++ es) = toHostLog l` with the same `cs`**
-(covers `clockTick`, `pullReport`, `sendReply`, `unsentReply`, `deferred`, `localSetting`,
-`upperRefusal`, `flushAbort`, and a `hostRefused` of any call but RECEIVE). -/
-theorem onTime_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
+/-- The host log and its reading stay and the last two rules are kept (`pathOk`): the step is on time. -/
+theorem onTime_of_rel_same_host_path {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
@@ -116,7 +114,10 @@ theorem onTime_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ es) (tcpCookieTags cookieKey))
-    (quiet : ∀ x ∈ es, x.receiveQuiet = true := by receive_quiet) :
+    (pathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
+        (tcpCookieTags cookieKey) →
+      PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
+        (tcpCookieTags cookieKey)) :
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t := by
   intro hrec
   obtain ⟨hack_l, hfin_l, _⟩ := ackDeadlines_and_live_of_rel_recoverable hClk hR hRows ht hrec
@@ -159,16 +160,29 @@ theorem onTime_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
     · exact Or.inr (Or.inl hlt)
     · exact Or.inr (Or.inr (ackDeferredBelow_append_right hdb))
   exact recoverable_of_rel_at hClk' hQ' hR' hRows' ht' hack_all hfin_closed hno_missed icmp
-    (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable hrec) (fun x hx =>
-      CallsEv.sizeQuiet_of_hostless (by
-        have whole : toHostLog es = [] := by
-          have := congrArg List.length hsame_host
-          rw [toHostLog_append, List.length_append] at this
-          exact List.eq_nil_of_length_eq_zero (by omega)
-        obtain ⟨pre, post, split⟩ := List.append_of_mem hx
-        rw [split, show pre ++ x :: post = pre ++ ([x] ++ post) from rfl,
-          toHostLog_append, toHostLog_append] at whole
-        exact (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp whole).2).1)) quiet)
+    (pathOk (pathAndReceiveOk_of_recoverable hrec))
+
+/-- **1-line `OnTime` discharger when `toHostLog (l ++ es) = toHostLog l` with the same `cs`**
+(covers `clockTick`, `pullReport`, `sendReply`, `unsentReply`, `deferred`, `localSetting`,
+`upperRefusal`, `flushAbort`, and a `hostRefused` of any call but RECEIVE). -/
+theorem onTime_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
+    (hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ es))
+    (hQ' : HostQueueInv mem laws s' (l ++ es))
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ es))
+    (hsame_host : toHostLog (l ++ es) = toHostLog l)
+    (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
+    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (l ++ es) (tcpCookieTags cookieKey))
+    (quiet : ∀ x ∈ es, x.receiveQuiet = true := by receive_quiet)
+    (sized : ∀ x ∈ es, x.sizeQuiet = true := by size_quiet) :
+    OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t :=
+  onTime_of_rel_same_host_path hClk hClk' hQ' hR hRows hRows' hsame_host ht ht' icmp
+    fun old => pathAndReceiveOk_append old sized quiet
 
 #print axioms onTime_of_rel_same_host
 

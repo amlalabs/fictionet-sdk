@@ -57,6 +57,19 @@ def TsSent {B E : Type} (pl : output.Plan) (now : U64) (x y : conn.Conn B E) : P
     y.incarnation.send_cold.ts_bytes = x.incarnation.send_cold.ts_bytes ∧
     y.incarnation.send_cold.ts_bytes_at = x.incarnation.send_cold.ts_bytes_at)
 
+/-- The millisecond counted for Timestamps stays, or becomes that of the send. -/
+theorem TsSent.at_ {B E : Type} {pl : output.Plan} {now : U64} {x y : conn.Conn B E} (sent : TsSent pl now x y) :
+    y.incarnation.send_cold.ts_bytes_at = x.incarnation.send_cold.ts_bytes_at ∨
+      y.incarnation.send_cold.ts_bytes_at = now := by
+  by_cases counted : x.incarnation.agreed.stamps = conn.Stamps.On ∧ 0 < pl.text.val
+  · obtain ⟨new_, kept⟩ := sent.1 counted.1 counted.2
+    rcases Nat.lt_or_ge x.incarnation.send_cold.ts_bytes_at.val now.val with before | after
+    · exact .inr (new_ before).1
+    · exact .inl (kept after).1
+  · refine .inl (sent.2 ?_).2
+    cases on : x.incarnation.agreed.stamps
+    all_goals first | exact .inl rfl | exact .inr (UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos fun some_ => counted ⟨on, some_⟩))
+
 /-- `TsSent` reads only the stamps and byte count of its first row and the byte count of its second. -/
 theorem tsSent_congr {B E : Type} {pl : output.Plan} {now : U64} {x y x' y' : conn.Conn B E}
     (h : TsSent pl now x y) (hst : x'.incarnation.agreed.stamps = x.incarnation.agreed.stamps)

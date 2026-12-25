@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.Outer.OpenGeneralDeferredFirst
 import TcpLayer.Inv.TopInv.RtoFloor
 import TcpLayer.Lemmas.Data.General.Go.Ack.OwedReplies
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralInitialNone
@@ -377,11 +378,10 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     unfold TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe TcpLayerTopDataGeneralGo.tailEcn
     repeat' split
     all_goals rfl
-  obtain ⟨persist, persistWake, closingFrame, -, -, configEq⟩ :=
-    go_slice_persist_wake (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+  obtain ⟨persist, closingFrame, -, -, configEq⟩ :=
+    go_slice_persist (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun
       hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
-      (hwf.connected hft).una_le_next (hwf.connected hft).next_le_max s.clock (hNB.persist_at_una at_ c inc hact)
   have frame := go_slice_ack_view (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
     hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun
     hest hrfin hgeometry hfin hverd hbytes
@@ -865,7 +865,9 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         TcpLayerTopDataGeneralClassify.go_slice_flight env (hest.1.imp_right Or.inl) hwf.recv_ring
           hwf.early_runs hle hedge' hbytes hrun,
         TcpLayerOuter.open_general_initial_none hwf.initial_none hrun k_iss k_max,
-        fun h => by rcases ht' with e | e | e <;> rw [e] at h <;> cases h⟩
+        .of_four ht'.hasFourTuple,
+        TcpLayerOuter.open_general_deferred_first hwf.deferred_first hrun env.syn_una
+          (by rw [k_una, k_max]; exact hrange.2)⟩
       obtain ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
         x25, x26, x27, x28, x30⟩ := w16 hft'
       exact ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
@@ -884,7 +886,6 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     persist_floor := fun finite => by
       exact (persist.resolve_right finite).floor (le_of_eq (by rw [k_now])) (by have := rtoRange.1; omega)
         (hNB.persist_floor at_ c inc hact) finite
-    persist_at_una := persistWake.clock_mono hclk
     time_wait_exact := fun tw => absurd tw ht'.ne_timeWait
     time_wait_only := fun inactive => by
       obtain ⟨a, b⟩ := hNB.time_wait_only at_ c hslot (by
@@ -939,7 +940,10 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     text_kept := fun _ _ he hlen _ _ _ => .inl (Or.inl (t_len (by
       have e : c'.send.una.val = c'.send.max.val := by rw [he]
       omega)))
-    resend_kept := .of_state (fun h => by rcases ht' with e | e | e <;> rw [e] at h <;> cases h)
+    resend_owed := .of_waits (fun h => by rcases ht' with e | e | e <;> rw [e] at h <;> cases h)
+      (by rw [k_iss, k_una]; have := env.iss_le_una; omega) sendSpace (absurd · hsyn_acked)
+      (fun back buffered => .inl (t_len (by rw [back]; omega)))
+      fun _ sent => .inl (t_finq (by rw [sent]; nofun))
     unsent_progress := fun _ _ hlen he => Or.inl (Or.inl (t_len (by
       have e : c'.send.una.val = c'.send.max.val := by rw [he]
       omega)))
