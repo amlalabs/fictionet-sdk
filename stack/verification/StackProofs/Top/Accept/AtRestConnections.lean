@@ -5,6 +5,7 @@ import StackProofs.Top.Accept.TcpAtRest
 import TcpLayer.Top.Calls.NothingLeftData
 import TcpLayer.Top.Calls.NothingLeftFin
 import TcpLayer.Top.Calls.NothingLeftSyn
+import TcpLayer.Top.Calls.OpenNow
 import TcpLayer.Top.Calls.OpenWindowSizes
 
 /-! # At rest, a connection that may send is held
@@ -46,7 +47,7 @@ theorem connections_at_rest (stood : Stood codeOffsets s n state m g r) (rest : 
   rcases may with ⟨asked, unsent⟩ | ⟨open_, idle, net, base, window, on, unheld, offered, send⟩
   · exact notPut (TcpTop.nothing_left_syn_ack rel run later reads named now_ live asked unsent)
   have room : 0 < window := Nat.pos_of_ne_zero fun zero => unheld (.inl ⟨base, zero ▸ offered⟩)
-  obtain ⟨member, rfl⟩ := TcpLayerLetGo.open_now reads named now_
+  obtain ⟨member, rfl⟩ := TcpTop.open_now reads named now_
   obtain ⟨wide, segment⟩ := TcpTop.open_window_sizes reads named member on offered room
   unfold announced at send
   split at send

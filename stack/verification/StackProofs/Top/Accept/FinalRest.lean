@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.AtRestAnswers
 import StackProofs.Top.Accept.AtRestConnections
 import StackProofs.Top.Accept.AtRestMessages
+import StackProofs.Top.Accept.AtRestResets
 import StackProofs.Top.Accept.FinalOpenRest
 import StackProofs.Top.Accept.FinalWakeArm
 
@@ -28,7 +29,7 @@ theorem nothing_left_at_rest {state : p.State} {m : PublicModel p} {g : Program}
   syns := FinalOpen.syns stood rest
   stream := FinalOpen.stream stood rest
   connections := connections_at_rest stood rest
-  resets := FinalOpen.resets stood rest
+  resets := resets_at_rest stood rest
   datagrams := FinalOpen.datagrams stood rest
   messages := by simpa only [or_false] using messages_at_rest stood rest
   answers := by simpa only [or_false] using answers_at_rest stood rest

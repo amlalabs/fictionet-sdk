@@ -1,5 +1,5 @@
 import StackProofs.Acceptance.Sent
-import TcpLayer.Top.Calls.NothingLeftData
+import TcpLayer.Top.Wake.EchoHold
 
 /-! # The hold after an ECN-Echo, in the words of the text
 
