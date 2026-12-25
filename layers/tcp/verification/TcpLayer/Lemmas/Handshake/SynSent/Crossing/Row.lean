@@ -443,6 +443,24 @@ theorem crossing_preserves_fresh_iss {B E : Type}
 
 #print axioms crossing_preserves_fresh_iss
 
+/-- Nothing waits after a crossing `<SYN>`: our SYN is still unacknowledged. -/
+theorem crossing_waits_not {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {c after : conn.Conn B E} {mss : Option U16} {ws : Option U8}
+    {sackPerm : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {bytes : Slice U8} {shift : U8} {v : U64}
+    (una : c.send.una = c.send.iss) (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false) (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14)
+    (run : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sackPerm seg bytes shift = ok (.None, after)) :
+    TcpEffect.waitedRow after = after := by
+  obtain ⟨_, run', _, _, _, _, _, _, _, _, _, iss, una', _⟩ :=
+    arrive_syn_sent_crossing_facts bR bM eR eM c mss ws sackPerm seg bytes shift v noAck noRst synSet room positive hshift
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj (run.symm.trans run')
+  exact waitedRow_syn (una'.trans (una.trans iss.symm))
+
 /-! ## The host's `take_general` -/
 
 variable {M Bf Rn Rw Ow : Type}
@@ -466,7 +484,7 @@ theorem take_general_synSent_crossing
     (hnow : clock.val = max (callTime now) s.clock.val) (oldClock : row.now.val ≤ clock.val)
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
-    (huna : row.send.una.val < 2 ^ 62)
+    (huna : row.send.una.val < 2 ^ 62) (sameUna : row.send.una = row.send.iss)
     (noAck : ((sg.flags &&& arrive.ACK) != 0#u8) = false)
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((sg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -502,6 +520,7 @@ theorem take_general_synSent_crossing
     TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_process mem laws s net bytes sy ce
       now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw huna noRst
       (fun ackSet => absurd (noAck.symm.trans ackSet) Bool.false_ne_true) room positive arrival
+  rw [crossing_waits_not _ _ _ _ sameUna noAck noRst synSet room positive hshift arrival] at read
   exact ⟨_, rows_final, arrival, take, count, read, other⟩
 
 #print axioms take_general_synSent_crossing

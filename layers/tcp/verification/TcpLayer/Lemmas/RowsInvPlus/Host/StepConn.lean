@@ -311,7 +311,7 @@ theorem step_status_or_setting_conn_plus
           fun hft => ?_, by rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight,
           hwf_i.initial_none.of_frame (by rw [hpres.send])
             (by have same := congrArg conn.SendCold.iw_sent hpres.send_cold; exact same) (by rw [hpres.send]),
-          by rw [hpres.state, hpres.send_buffer]; exact hwf_i.listener_empty,
+          by rw [hpres.state, hpres.send_buffer]; exact hwf_i.unconnected_empty,
           by rw [hpres.retrans_first, hpres.send]; exact hwf_i.deferred_first⟩
         have a1 := (hwf_i.connected (hpres.state ▸ hft)).iss_min
         have a2 := (hwf_i.connected (hpres.state ▸ hft)).iss_le_una

@@ -179,7 +179,7 @@ theorem step_flush_row_reset_owed_plus
                 closed := fun _ => ⟨rfl, hw, hcd⟩
                 listener := fun h0 => by simp [row_fl] at h0
                 connected := fun h0 => False.elim h0
-                listener_empty := fun h0 => by simp [row_fl] at h0 }
+                unconnected_empty := fun _ => hwf.unconnected_empty.closed hcl }
           · exact TcpLayerTopCloseFrame.slotWf_now laws config (hRows.slot_wf j rj hsj0) hsame (Nat.le_refl _)
         closed_inc_ended := fun nm0 hnm0 c0 hc0 hno => by
           rw [hsame] at hnm0

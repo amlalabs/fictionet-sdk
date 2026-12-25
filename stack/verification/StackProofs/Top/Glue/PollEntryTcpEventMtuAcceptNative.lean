@@ -1,3 +1,4 @@
+import TcpLayer.Top.Answers.NothingToSend
 import StackProofs.Top.Glue.PollEntryTcpEventMtuFresh
 import StackProofs.Top.Glue.PollEntryTcpEventMtuListenHost
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
@@ -156,7 +157,8 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hwk_far]; exact TcpLayerTier1.reached_far _
   let row1 : conn.Conn Bf Rn := { row with now := eff }
   obtain ⟨ts_off, hts_off, -⟩ := TcpLayerTopTimersEmitRow.ts_offset_spec s0.key ends
-  obtain ⟨row', hacc_syn, -, -, -, -, -, -, -, -, -, -, -, hr'_rep, -⟩ :=
+  obtain ⟨row', hacc_syn, -, -, -, -, -, -, -, -, -, -, -, hr'_rep,
+      -, -, -, -, -, hr'_fin, -, -, hr'_text, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -258,7 +260,8 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row1 s0.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce
         (TcpEffect.rowSynOffer row1 sg) eff curMtu = ok (.None, row_ts) := by
-    simp only [TcpEffect.arrive_row_with_mtu_eq]
+    rw [TcpEffect.arrive_row_with_mtu_eq]
+    refine TcpLayerAnswers.no_wait_answer ?_ (row := row_ts) hr'_text (.of_none hr'_fin)
     have hng : ¬ (eff > row1.now) := by dsimp only [row1]; intro h; exact Nat.lt_irrefl _ h
     simp only [hng, ↓reduceIte, bind_ok]
     rw [hwk_rch, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]

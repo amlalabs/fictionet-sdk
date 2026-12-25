@@ -482,7 +482,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                 by rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight,
                 hwf_i.initial_none.of_frame (by rw [hpres.send]) (by have same := congrArg conn.SendCold.iw_sent hpres.send_cold; exact same)
                   (by rw [hpres.send]),
-                by rw [hpres.state, hpres.send_buffer]; exact hwf_i.listener_empty,
+                by rw [hpres.state, hpres.send_buffer]; exact hwf_i.unconnected_empty,
                 by rw [hpres.retrans_first, hpres.send]; exact hwf_i.deferred_first⟩
             · have hwf_j := hrows.slot_wf j rj hsj
               exact { hwf_j with

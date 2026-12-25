@@ -1,6 +1,7 @@
 import LayerOnTime
 import TcpLayer.Lemmas.Close.Arrive.Reopen.DonorEnd
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffOnTime
+import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitEmpty
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ListenSynAcceptResult
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Wf
@@ -178,6 +179,7 @@ theorem handoff_final_witness
   have donorBefore := TcpLayerTopTimersTickSlot.slotInv_of_invs before.clock_inv before.host_queue
     rows timing due donorActive.slot
   have closedSlot := AcceptedHandoff.donor_slot_inv mem (after := after) (lf := lf) run donorBefore timeWait
+    (timeWait_empty reads rows timing donorActive.slot timeWait)
   have clockFinal := handoff_call_clock_inv run before.clock_inv rfl ⟨rfl, fun _ => rfl⟩ (le_refl _)
     rx more atTime before.clock_inv.clock_lt_far closedSlot receiverNow receiverHold
   have queueFinal := handoff_host_queue run rows before.host_queue donorActive.slot listenerSlot donorActive.live

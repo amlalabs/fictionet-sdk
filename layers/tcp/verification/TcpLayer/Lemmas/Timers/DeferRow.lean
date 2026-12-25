@@ -40,10 +40,6 @@ private theorem deferRow_kept (arm : output.Conn.arm_deferred_first iR iM eR eM 
   obtain rfl := Library.ok_inj (run.symm.trans arm)
   rcases shape with rfl | ⟨_, _, _, _, rfl, _, _⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
-private theorem four_of_live (live : row.state ≠ .Closed) (listen : row.state ≠ .Listen) :
-    HasFourTuple row.state := by
-  cases state : row.state <;> simp [HasFourTuple, state] at live listen ⊢
-
 /-- The persist timer is stopped, or moved as `start_wait` moves it. -/
 theorem deferRow_waited (arm : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) :
     (deferRow armed).timers.persist = seq.FAR ∨ PersistWaited row (deferRow armed) := by
@@ -72,7 +68,7 @@ theorem deferRow_listen (rows : RowsInv mem laws config key cookieKey deviceMtu 
     simp only [canArmDeferredFirst, listen, Bool.and_false, Bool.false_and]
   rw [arm_deferred_first_spec, never, ite_eq_right Bool.false_ne_true] at arm
   obtain rfl := Library.ok_inj arm
-  rw [deferRow_eq, TcpEffect.waitedRow_idle ((rows.slot_wf i row slot).listener_empty listen)
+  rw [deferRow_eq, TcpEffect.waitedRow_idle ((rows.slot_wf i row slot).unconnected_empty.listen listen)
     (TcpEffect.finUnsent_none row ((rows.pre_sync_clean i row slot).2.1 listen).1)]
   exact putOff_timers true fun syn => nomatch syn.symm.trans listen
 

@@ -25,7 +25,7 @@ theorem ProcRowOk.waited (ok : ProcRowOk mem laws config key cookieKey deviceMtu
     (live : row.state ≠ .Closed) :
     ProcRowOk mem laws config key cookieKey deviceMtu s l at_ (TcpEffect.waitedRow row) inc := by
   by_cases listen : row.state = .Listen
-  · rw [TcpEffect.waitedRow_idle (ok.slot_wf.listener_empty listen)
+  · rw [TcpEffect.waitedRow_idle (ok.slot_wf.unconnected_empty.listen listen)
       (TcpEffect.finUnsent_none row (ok.pre_sync_clean.2.1 listen).1)]
     exact ok
   have four : HasFourTuple row.state := by

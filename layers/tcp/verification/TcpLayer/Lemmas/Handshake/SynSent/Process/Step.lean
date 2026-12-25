@@ -205,7 +205,7 @@ private theorem reached_false {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U6
 /-! ## The host's `take_general` -/
 
 /-- A SYN the SYN-SENT row processes: the host's `take_general` writes the
-row `arrive_syn_sent` returns, with no reply. -/
+row `arrive_syn_sent` returns, its wait for the window started, with no reply. -/
 theorem take_general_synSent_process
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
@@ -246,7 +246,8 @@ theorem take_general_synSent_process
           advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some after) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i =
+        ok (some (TcpEffect.waitedRow after)) ∧
       ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   let stepped : conn.Conn Bf Rn := { row with now := clock }
@@ -255,7 +256,7 @@ theorem take_general_synSent_process
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
     ce (TcpEffect.rowSynOffer row sg) clock rfl (reached_false hwake) hst sent
-  rw [show stepped.agreed.receive_shift = row.agreed.receive_shift from rfl, arrival] at rowWith
+  rw [show stepped.agreed.receive_shift = row.agreed.receive_shift from rfl, arrival, TcpEffect.thenWaits_ok] at rowWith
   have effectiveMss : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst stepped decoded.options.mss sg.stamps.isSome =
@@ -305,7 +306,7 @@ theorem take_general_synSent_zeroMss_bare
     (hnow : clock.val = max (callTime now) s.clock.val) (oldClock : row.now.val ≤ clock.val)
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
-    (huna : row.send.una.val < 2 ^ 62) (textBound : sg.text.val < 4294967296)
+    (huna : row.send.una.val < 2 ^ 62) (sameUna : row.send.una = row.send.iss) (textBound : sg.text.val < 4294967296)
     (noAck : ((sg.flags &&& arrive.ACK) != 0#u8) = false)
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((sg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -354,7 +355,8 @@ theorem take_general_synSent_zeroMss_bare
     ce (TcpEffect.rowSynOffer row sg) clock rfl (reached_false hwake) hst sent
   rw [arrive_syn_sent_zeroMss_bare_spec _ _ _ _ stepped decoded.options.mss
     decoded.options.window_scale decoded.options.sack_permitted sg bytes
-    stepped.agreed.receive_shift noAck noRst synSet zero, replyRun, bind_ok] at rowWith
+    stepped.agreed.receive_shift noAck noRst synSet zero, replyRun, bind_ok,
+    TcpEffect.thenWaits_ok, waitedRow_syn sameUna] at rowWith
   obtain ⟨rowsTick, back, ends, present, ecr, take, rowMut, count, other, endRead, stamp⟩ :=
     TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_quiet_front (wouldReset := false)
       mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw
@@ -499,16 +501,17 @@ theorem take_general_synSent_zeroMss_synAck
     rw [hst]
     intro impossible
     cases impossible
-  obtain ⟨closed, resetRun, reported, closedState⟩ : ∃ closed,
+  obtain ⟨closed, resetRun, reported, closedState, idle⟩ : ∃ closed,
       arrive.Conn.reset mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { stepped with owes := true } = ok closed ∧
-      closed.reports.pending = true ∧ closed.incarnation.state = .Closed := by
+      closed.reports.pending = true ∧ closed.incarnation.state = .Closed ∧
+      TcpEffect.waitedRow closed = closed := by
     obtain ⟨_, native, _, _⟩ := TcpLayerTopCloseArriveSyncSpec.reset_sync_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { stepped with owes := true } notSynReceived
-    exact ⟨_, native, rfl, rfl⟩
+    exact ⟨_, native, rfl, rfl, TcpEffect.waitedRow_idle rfl (TcpEffect.finUnsent_none _ rfl)⟩
   have rowWith := arrive_row_with_synSent_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -517,7 +520,7 @@ theorem take_general_synSent_zeroMss_synAck
   rw [arrive_syn_sent_zeroMss_synAck_spec _ _ _ _ stepped decoded.options.mss
     decoded.options.window_scale decoded.options.sack_permitted sg bytes
     stepped.agreed.receive_shift ack ackSet lifted inRange echoOk accepts noRst synSet zero,
-    resetRun, bind_ok, reset_for_ack_spec sg ackSet noRst, bind_ok] at rowWith
+    resetRun, bind_ok, reset_for_ack_spec sg ackSet noRst, bind_ok, TcpEffect.thenWaits_ok, idle] at rowWith
   obtain ⟨rowsTick, back, ends, present, ecr, take, rowMut, count, other, endRead, stamp⟩ :=
     TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_quiet_front (wouldReset := false)
       mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw

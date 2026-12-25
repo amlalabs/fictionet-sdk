@@ -792,7 +792,7 @@ theorem synSent_reset_step_records
         closed_inc_ended := fun _ => ?_
         reopen_saved_sync := fun _ hftw => by cases hftw }
     · refine { hwf0 with
-        listener_empty := fun h => nomatch h
+        unconnected_empty := fun _ => rfl
         send_ring := TcpLayerTopCloseHelpers.ringWf_clear hwf0.send_ring
         sack_board := TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _
         early_runs := TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _

@@ -468,6 +468,10 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         · simp only [frame, conn.Conn.retrans, conn.Conn.timers, slotRecordId]
           refine { (hRows.slot_wf j r0 hs0) with
               closed := fun hc => absurd hc hlive
+              deferred_first := by
+                rcases armFields with rfl | ⟨idle, _⟩
+                · exact (hRows.slot_wf j r0 hs0).deferred_first
+                · exact fun _ => idle
               listener := fun hl => ?_
               connected := fun hf => ?_ }
           · obtain ⟨a, inc, b, hm, c⟩ := hli hl

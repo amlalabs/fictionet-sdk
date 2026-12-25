@@ -25,6 +25,7 @@ import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 import TcpLayer.Lemmas.Handshake.Listen.ListenWithMtuAccept
 import TcpLayer.Lemmas.Handshake.Listen.AcceptSynWithMtuNeZero
 import TcpLayer.Lemmas.Handshake.Listen.MssUsable
+import TcpLayer.Lemmas.Handshake.Listen.Still
 import TcpLayer.Lemmas.Handshake.Cookie.ListenMtu
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
 
@@ -118,7 +119,7 @@ theorem time_wait_handoff_accepts {host : Tcp M B E R O} {donor listener : Usize
   TcpEffect.time_wait_handoff_listener_check mem syn donorRead donorState findListener listenerRead fresh sendRoom
 
 /-- The listener clock advances before the SYN is taken. Its wake is disarmed,
-so the packet runs the ordinary native listener arrival. -/
+so the packet runs the ordinary native listener arrival; nothing on the accepted row starts to wait. -/
 private theorem arrive_on_listener {next accepted : conn.Conn B E} {key : Array U8 32#usize}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {ce offers : Bool}
@@ -127,6 +128,7 @@ private theorem arrive_on_listener {next accepted : conn.Conn B E} {key : Array 
     (wake : next.incarnation.timers.wake = seq.FAR)
     (clockLe : next.now.val ≤ clock.val)
     (readEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
+    (still : accepted.send_buffer.len = 0#usize ∧ accepted.incarnation.send.fin = .None)
     (listenRun : listen_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -137,7 +139,8 @@ private theorem arrive_on_listener {next accepted : conn.Conn B E} {key : Array 
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       next key decoded seg bytes net decoded.fields.source_port decoded.fields.destination_port
       ce offers clock mtu = ok (.None, accepted) := by
-  rw [TcpEffect.arrive_row_with_mtu_eq]
+  rw [← TcpEffect.waitedRow_idle still.1 (TcpEffect.finUnsent_none accepted still.2), ← TcpEffect.thenWaits_ok,
+    ← listenRun, TcpEffect.arrive_row_with_mtu_eq]
   have clockRead : (if clock > next.now then (ok clock : Result U64) else ok next.now) = ok clock := by
     split
     · rfl
@@ -148,8 +151,8 @@ private theorem arrive_on_listener {next accepted : conn.Conn B E} {key : Array 
   split
   · rename_i zero
     subst zero
-    exact listenRun
-  · exact listenRun
+    rfl
+  · rfl
 
 /-- Close the donor, then take the SYN on the listener and attach the donor's
 previous send maximum to the newly accepted row. -/
@@ -173,6 +176,7 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
     (listenerWake : next.incarnation.timers.wake = seq.FAR)
     (listenerClock : next.now.val ≤ clock.val)
     (readEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
+    (still : accepted.send_buffer.len = 0#usize ∧ accepted.incarnation.send.fin = .None)
     (listenRun : listen_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -215,7 +219,7 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
   rw [keptListener] at read
   obtain rfl := Result.ok_injective read
   have arrival := arrive_on_listener mem (bytes := bytes) (ce := ce)
-    (offers := next.settings.offer_timestamps) listenerState listenerWake listenerClock readEnds listenRun
+    (offers := next.settings.offer_timestamps) listenerState listenerWake listenerClock readEnds still listenRun
   obtain ⟨mask, refresh⟩ := TcpLayerTier1.refresh_cold_mask_eq
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -358,7 +362,7 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
       decoded.options.mss net host.device_mtu roomNet
   obtain ⟨closed, accepted, final, run⟩ := accepted_handoff mem laws donorRead donorState listenerRead
     listenerState routed ((owedLaw laws).as_ref host.owed) (fun _ => ⟨resetFree, room⟩)
-    listenerWake listenerClock readEnds listenRun state generation
+    listenerWake listenerClock readEnds (TcpLayerListenMtu.accepted_still laws initRun) listenRun state generation
   let stamped := { initial with incarnation.send_cold.ts_offset :=
     TcpLayerTopHandshakeConnSpecs.listenOffset initial offset }
   have endpointFrame : stamped.ends = ends := endpoints
@@ -589,7 +593,7 @@ theorem AcceptedHandoff.donor_slot_inv
       previous next closed prepared accepted)
     (before : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l
       host.clock host.reports_owed host.advice_owed donor previous)
-    (timeWait : previous.state = .TimeWait) :
+    (timeWait : previous.state = .TimeWait) (empty : previous.send_buffer.len = 0#usize) :
     TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu after lf
       final.clock final.reports_owed final.advice_owed donor closed := by
   have hEnd := run.donor_end
@@ -619,7 +623,7 @@ theorem AcceptedHandoff.donor_slot_inv
     (fun impossible => by cases impossible) before.advice_owed_sound cold
     rfl rfl rfl rfl oldWf.recv_ring oldWf.send_ring oldWf.sack_board oldWf.early_runs
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (hnext_rtt := rfl) closeOwes rfl
-    (clear_deferred_iw_bits previous.cold_mask).1 rfl rfl rfl rfl
+    (clear_deferred_iw_bits previous.cold_mask).1 rfl rfl rfl rfl (hempty := empty)
 
 /-- Inheriting the floor changes the cold mask and leaves the ordinary
 accepted listener's row clauses intact. -/
@@ -660,7 +664,7 @@ theorem AcceptedHandoff.listener_slot_wf
     (by rw [shape]) (by rw [shape]) (by rw [shape]) (by rw [shape]) (by rw [shape])
     (by rw [shape]) (by rw [shape]) (by rw [shape])
     (fun h => (notClosed h).elim) (fun h => (notListen h).elim) ?_ (by rw [shape])
-    (initial := by rw [shape]) (listens := fun h => (notListen h).elim)
+    (initial := by rw [shape]) (ends := fun gone _ => gone (four_of_live notClosed notListen))
   intro connected
   have before := ordinary.connected (by rw [shape] at connected; exact connected)
   have matched := liftMatch before.matched

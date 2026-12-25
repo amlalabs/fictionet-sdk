@@ -216,7 +216,7 @@ theorem slotInv_after_idleRestart
           fun hl => by rw [hframe.state] at hl; exact (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four hl).elim,
           fun hft => ?_, by rw [hframe.eq]; exact hold.slot_wf.flight,
           by rw [hframe.eq]; exact hold.slot_wf.initial_none,
-          by rw [hframe.eq]; exact hold.slot_wf.listener_empty,
+          by rw [hframe.eq]; exact hold.slot_wf.unconnected_empty,
           by rw [hframe.eq]; exact hold.slot_wf.deferred_first⟩
         · simpa only [TcpLayerSackInv.SackBoardInv, hframe.sacked, hframe.send] using w7
         · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,

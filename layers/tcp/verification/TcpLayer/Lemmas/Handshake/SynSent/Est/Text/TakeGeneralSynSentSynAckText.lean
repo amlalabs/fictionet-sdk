@@ -658,7 +658,8 @@ theorem take_general_synSent_synAck_text
           advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some after) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i =
+        ok (some (TcpEffect.waitedRow after)) ∧
       ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   obtain ⟨heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,

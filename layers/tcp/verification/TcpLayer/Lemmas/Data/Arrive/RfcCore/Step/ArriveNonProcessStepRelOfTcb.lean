@@ -182,7 +182,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
     OnTime r l [ev] t t := by
   intro r t nm ev
   obtain ⟨rel, atTime, onTime, -⟩ :=
-    arrive_nonProcess_step_rel_of_cursor (nx := row.send.next)
+    arrive_nonProcess_step_rel_of_cursor (nx := row.send.next) (row' := TcpEffect.waitedRow row')
       hrel hR hRows hNB hDue hslot hft hnot_tw hopen hcs_nm hmatch0 hact
       (.inl ⟨rfl, fun answered => ⟨ordinary answered, hreply_ack answered⟩⟩) hnc hq hxt hb hfits
       hretRoute hdispatch hchallenge hrecv hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn

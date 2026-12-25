@@ -214,9 +214,9 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       listeningRow 0#u8 none :=
     ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => (h0.2 rfl).elim⟩
-  have waits : TcpEffect.thenWaits _ = ok (arrive.Reply.None, listeningRow) := by
-    rw [hopen, TcpEffect.thenWaits_ok, waitedRow_syn (row := listeningRow)
-      ((hRows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr hsr))]
+  have waits := (congrArg TcpEffect.thenWaits hopen).trans ((TcpEffect.thenWaits_ok _ _).trans
+    (congrArg (fun r => ok (arrive.Reply.None, r)) (waitedRow_syn (row := listeningRow)
+      ((hRows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr hsr)))))
   have hn : row.now.val ≤ eff.val :=
     Nat.le_trans (hrel.clock_inv.row_now_le at_ row hslot) (by rw [F.eff_eq]; exact Nat.le_max_right _ _)
   have hclk2 : s2.clock.val = max (callTime now) s.clock.val := by rw [F.clock2]; exact F.eff_eq

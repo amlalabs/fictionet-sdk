@@ -154,7 +154,7 @@ theorem unexpired_in_readings (after : TcpTopInvPlus mem laws config key cookieK
       · rw [List.isEmpty_eq_false_iff.mpr syns]; nofun
   have holds := TcpLayerNothingLeft.holds_tcb live (.inl started)
   have last := TcpLayerTopTimersFinished.getLast?_of_not_ended (reads.1 nm named).2.1 member live
-  obtain ⟨at_, row, inc₀, active, rfl, four, holds₀, front₁, front₂, tail, log₁, log₂, -, along⟩ :=
+  obtain ⟨at_, row, inc₀, active, rfl, four, holds₀, front₁, front₂, tail, log₁, log₂, -, -, along⟩ :=
     TcpLayerLate.row_log_alike rel reads₀ rows.1 reads named member live holds first took
   have whole := along tail.length
   rw [List.take_length, ← log₁, ← log₂] at whole

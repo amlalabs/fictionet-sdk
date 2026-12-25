@@ -351,7 +351,7 @@ theorem tick_row_r2_rel_with_timing_cs
         (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (hflight := by rw [hrowF, hIeq])
         (hfin_none := by rw [hrowF]) (hiss_kept := by rw [hrowF, hIeq])
         (hinitial := by rw [hrowF, hIeq]; exact hold.slot_wf.initial_none)
-        (hdeferred := by rw [hrowF]; exact fun put => nomatch put))
+        (hdeferred := by rw [hrowF]; exact fun put => nomatch put) (hempty := by rw [hrowF]))
     (fun inc net hold hlast hrmi hnet htr0 htimes => by
       have hft4 := hold.slot_wf.connected
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hus, _, _, _, _, _, _,

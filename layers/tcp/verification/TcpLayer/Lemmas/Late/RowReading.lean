@@ -75,7 +75,7 @@ theorem log_alike_of_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
     (is_ : slotRecordId at_ row = nm) (tcb₀ : Uniq.tcbsOf inc₀ ≠ []) (same : inc₀.proto = inc.proto)
     (scale : windowScaleSeen inc₀.proto = true → inc₀.agreed.sndShift = inc.agreed.sndShift) :
     ∃ front₁ front₂ tail, entries inc₀.log = front₁ ++ tail ∧
-      entries inc.log = front₂ ++ tail ∧ Uniq.Front front₁ ∧
+      entries inc.log = front₂ ++ tail ∧ Uniq.Front front₁ ∧ Uniq.Front front₂ ∧
       ∀ n, SameProto inc₀.agreed inc.agreed (proj (front₁ ++ tail.take n)) (proj (front₂ ++ tail.take n)) ∧
         SameView inc₀.agreed inc.agreed (front₁ ++ tail.take n) (front₂ ++ tail.take n) := by
   subst is_
@@ -97,7 +97,7 @@ theorem log_alike_of_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
       (log₁ ▸ trace₀.congestion_records) one).trans
     (front_view (a₂ := inc₀.agreed) (log₂ ▸ samples) (log₂ ▸ trace.loss_detected)
       (log₂ ▸ trace.congestion_records) two).symm
-  exact ⟨front₁, front₂, tail, log₁, log₂, one,
+  exact ⟨front₁, front₂, tail, log₁, log₂, one, two,
     views_along (log₁ ▸ scale) (log₁ ▸ log₂ ▸ same) start⟩
 
 /-- The connection has a row, and `log_alike_of_row` holds of it. -/
@@ -113,7 +113,7 @@ theorem row_log_alike (rel : TcpTopRel mem laws config key cookieKey deviceMtu s
     (took : TookScale option inc.agreed inc.proto) :
     ∃ at_ row inc₀, ActiveRowInc deviceMtu mem laws s own l at_ row inc₀ ∧ slotRecordId at_ row = nm ∧
       HasFourTuple row.state ∧ Uniq.tcbsOf inc₀ ≠ [] ∧ ∃ front₁ front₂ tail, entries inc₀.log = front₁ ++ tail ∧
-        entries inc.log = front₂ ++ tail ∧ Uniq.Front front₁ ∧
+        entries inc.log = front₂ ++ tail ∧ Uniq.Front front₁ ∧ Uniq.Front front₂ ∧
         ∀ n, SameProto inc₀.agreed inc.agreed (proj (front₁ ++ tail.take n)) (proj (front₂ ++ tail.take n)) ∧
           SameView inc₀.agreed inc.agreed (front₁ ++ tail.take n) (front₂ ++ tail.take n) := by
   obtain ⟨at_, row, inc₀, active, rfl, four, tcb₀, same, scale, -⟩ :=

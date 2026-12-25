@@ -358,7 +358,7 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
     itemPresent, itemStamp, itemEcho, itemMss, itemSeq, itemAck, itemFlags⟩ :=
     TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_zeroMss_bare
       mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state sent
-      clockAtMax oldClock quietAtClock far unaLimit textBound noAck noRst synSet
+      clockAtMax oldClock quietAtClock far unaLimit una textBound noAck noRst synSet
       (zeroAt nativeClock true)
       geometry.owed_cap_pos geometry.owed_cap_ok geometry.owed_start_lt room
       (((baseRecords.records at_ row slot).last inc last).2.1.syn_sent state).stamps_off

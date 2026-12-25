@@ -1,13 +1,14 @@
 import TcpLayer.Effect.Output.ResumeWait
+import TcpLayer.Effect.Output.StartWait
 import TcpLayer.Effect.Output.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Timers.Progress.PlanNothingExcludesQueuedFin
 import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Timers.Tick.Slot
 
-/-! # `resume_wait` keeps the clauses of a slot (`slotInv_resume_wait`)
+/-! # `resume_wait` and `start_wait` keep the clauses of a slot (`slotInv_resume_wait`, `slotInv_waited`)
 
-It moves the persist timer to an earlier time, still after the row held its text back, and settles the wake
+Each moves the persist timer to an earlier time, still after the row held its text back, and settles the wake
 time. A CLOSED row owes no segment and a listener holds no text, so only a row with a peer can change. -/
 
 open Aeneas Aeneas.Std Result
@@ -44,7 +45,7 @@ private theorem listener_idle (h : SlotInv laws config key cookieKey deviceMtu c
     (listens : row.state = .Listen) : TcpEffect.waitsWith row (TcpEffect.unsentOf row) = false := by
   refine TcpEffect.waitsWith_eq_false.mpr ⟨UScalar.eq_of_val_eq ?_, TcpEffect.finUnsent_none row
     (h.pre_sync_clean.2.1 listens).1⟩
-  have empty : row.send_buffer.len = 0#usize := h.slot_wf.listener_empty listens
+  have empty : row.send_buffer.len = 0#usize := h.slot_wf.unconnected_empty.listen listens
   dsimp only [TcpEffect.unsentOf]
   rw [Library.u64_saturating_sub_val, empty]
   simp
@@ -122,5 +123,18 @@ theorem slotInv_resume_wait {out : conn.Conn Bf Rn}
     split at put_off
     · cases put_off
     · assumption
+
+/-- `start_wait` keeps the clauses of a slot whose row owes a segment or a reset. -/
+theorem slotInv_waited (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
+    (owes : row.owes = true) :
+    SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i (TcpEffect.waitedRow row) := by
+  by_cases closed : row.state = .Closed
+  · rw [TcpEffect.waitedRow_idle (h.slot_wf.unconnected_empty.closed closed)
+      (TcpEffect.finUnsent_none row (h.closed_fin_none closed))]
+    exact h
+  · unfold TcpEffect.waitedRow TcpEffect.waitTimers
+    split
+    · exact slotInv_waitedFrom h owes (h.live_no_reset closed) fun _ _ => le_rfl
+    · exact h
 
 end TcpLayerTopTimersOfferRow

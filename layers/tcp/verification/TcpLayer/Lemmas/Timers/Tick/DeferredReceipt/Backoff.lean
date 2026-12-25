@@ -737,7 +737,7 @@ theorem deferred_backoff_branch
                 ⟨inc', hlast', hrm1', by rw [hwf.generation]; exact hgen⟩)
               (by rw [hwf.flight, hwf.send, hwf.send_buffer]; exact w.flight.cancelled)
               (by rw [hwf.send_cold])
-              (listens := fun hl => absurd (hwf.state.symm.trans hl) (ne_listen_of_ft hft))
+              (ends := fun gone _ => gone (by rw [hwf.state]; exact hft))
         reopen_saved_sync := fun inc0 ha htw' => by
           obtain rfl := hcur inc0 ha
           rw [hwf.reopen] at htw'

@@ -35,11 +35,11 @@ theorem RowSlotWfWith.frame_flight
     (flight : FlightSlotWf (runsLaw laws) row'.flight row'.send.iss row'.send.una row'.send.max
       row'.send_buffer.len)
     (initial : row'.send_cold.iw_sent = row.send_cold.iw_sent := by rfl)
-    (listens : row'.state = .Listen → row.state = .Listen := by exact id)
+    (ends : ¬ HasFourTuple row'.state → ¬ HasFourTuple row.state := by exact id)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff := by rfl) :
     RowSlotWfWith laws config matched' row' where
   deferred_first := by rw [handoff, send]; exact h.deferred_first
-  listener_empty := h.listener_empty.of_frame listens (by rw [send_buffer])
+  unconnected_empty := h.unconnected_empty.of_frame ends (by rw [send_buffer])
   recv_ring := by rw [recv_buffer]; exact h.recv_ring
   send_ring := by rw [send_buffer]; exact h.send_ring
   recv_storage := by rw [recv_buffer]; exact h.recv_storage

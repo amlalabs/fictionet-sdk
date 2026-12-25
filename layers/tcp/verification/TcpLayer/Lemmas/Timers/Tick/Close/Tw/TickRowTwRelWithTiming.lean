@@ -19,6 +19,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitEmpty
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
@@ -83,7 +84,8 @@ private theorem time_wait_closed_slot {cs cs' : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
     {clock bumped : U64} {reports : conn.Reports} {ro ao : Bool}
     (slot : SlotInv laws config key cookieKey deviceMtu cs l clock ro ao i row)
-    (four : HasFourTuple row.state) (clockBound : bumped.val ≤ clock.val) :
+    (four : HasFourTuple row.state) (clockBound : bumped.val ≤ clock.val)
+    (empty : row.send_buffer.len = 0#usize) :
     let closed := TcpLayerTopCloseSpec.closedRow { row with now := bumped, reports := reports }
     SlotInv laws config key cookieKey deviceMtu cs' l' clock (closed.reports.pending || ro)
       (closed.retrans.negative_advice_owed || ao) i closed := by
@@ -113,7 +115,7 @@ private theorem time_wait_closed_slot {cs cs' : Nat → List (Inc Msg)}
     (fun flag => (Bool.or_eq_false_iff.mp flag).1) (fun flag => (Bool.or_eq_false_iff.mp flag).1)
     cold rfl rfl rfl rfl recv send sack early rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw row.cold_mask).1
-    rfl rfl rfl rfl
+    rfl rfl rfl rfl (hempty := empty)
 
 /-- Frame a TIME-WAIT close at its saved deadline, from the exact closed row. -/
 theorem close_expired_time_wait_frame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -172,7 +174,8 @@ theorem close_expired_time_wait_frame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     ⟨by rw [actual], by rw [actual], by rw [actual], Or.inr (Or.inl ⟨by rw [actual], by decide, by decide⟩)⟩
     (fun _ hold _ _ => by
       rw [actual]
-      exact time_wait_closed_slot hold hft bumpedLe)
+      exact time_wait_closed_slot hold hft bumpedLe
+        (TcpLayerTopCloseArriveCommon.timeWait_empty hR hRows oldNotBefore hslot htw.1))
     (fun inc net hold hlast hrmi _ htr0 htimes => by
       have hrfc := endpointTraceUntimed_and_noPending_append_timer_close
         (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig inc.agreed

@@ -335,11 +335,11 @@ theorem seat_unsent_synSent_on_base
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst stepped base.key decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce offer nativeClock =
-      arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst stepped decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted sg bytes
-        row.agreed.receive_shift := by
+        row.agreed.receive_shift) := by
       intro offer
       have hunsent : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -508,11 +508,11 @@ theorem seat_unsent_synSent_on_base
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst stepped base.key decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce offer nativeClock =
-      arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { rowSeat with now := nativeClock }
         decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg bytes
-        rowSeat.agreed.receive_shift := by
+        rowSeat.agreed.receive_shift) := by
       intro offer
       have hunsent : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
