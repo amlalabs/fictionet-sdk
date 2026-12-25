@@ -15,7 +15,7 @@ variable {p : PublicProfile} {now : time.Instant}
 
 /-! ## The raw calls of a walk -/
 
-theorem StepProduced.order {step : IpStepMade p.R p.MB p.UdpTurn} {dev next : p.D} {entries : List (PublicDeviceEntry p.D)}
+theorem StepProduced.order {step : IpStepMade p.R p.MB p.TransportTurn} {dev next : p.D} {entries : List (PublicDeviceEntry p.D)}
     {device : List (PublicDeviceCall p.D)} (made : StepProduced p now step dev entries device next) :
     PublicDeviceOrder p.driver dev entries device next ∧ ∀ call ∈ device, call.now = now := by
   cases made with
@@ -23,9 +23,9 @@ theorem StepProduced.order {step : IpStepMade p.R p.MB p.UdpTurn} {dev next : p.
   | frame receive release =>
     exact ⟨.received receive release (.done _), fun _ here => by rw [List.mem_singleton.mp here]; rfl⟩
   | lower _ order => exact order.order
-  | transport made => cases made with | tcp _ order | udp _ order => exact order.order
+  | transport made => cases made with | tcp _ _ order | udp _ _ order => exact order.order
 
-theorem StepsProduced.order {steps : List (IpStepMade p.R p.MB p.UdpTurn)} {dev next : p.D}
+theorem StepsProduced.order {steps : List (IpStepMade p.R p.MB p.TransportTurn)} {dev next : p.D}
     {entries : List (PublicDeviceEntry p.D)} {device : List (PublicDeviceCall p.D)}
     (walk : StepsProduced p now steps dev entries device next) :
     PublicDeviceOrder p.driver dev entries device next ∧ ∀ call ∈ device, call.now = now := by
@@ -64,8 +64,8 @@ private theorem LowerProduced.only {D : Type} {s s' : Stack p.R p.MB} {calls : L
   | unwritten _ none_ => rw [one] at none_; cases none_
   | link prepared wrote ran used emit extent frame =>
     exact .link prepared (by rw [same, ← one]; exact wrote) ran used emit extent frame
-  | ip prepared wrote used ran behind wrapped header carries extent frame =>
-    exact .ip prepared (by rw [same, ← one]; exact wrote) used ran behind wrapped header carries extent frame
+  | ip prepared wrote used fits ran behind wrapped header carries extent frame =>
+    exact .ip prepared (by rw [same, ← one]; exact wrote) used fits ran behind wrapped header carries extent frame
 
 private theorem TurnProduced.only {D : Type} {isIp : Bool} {s s' : Stack p.R p.MB} {calls : List (IpCallAt p.R p.MB)}
     {prepared : _ → Prop} {writer : _ → _ → Prop} {went : iface.Went} {device : List (PublicDeviceCall D)}
@@ -86,11 +86,11 @@ private theorem unsent_writes {D : Type} {driver : device.Device D} {bare : Bool
   | sent => exact (unsent rfl).elim
 
 /-- A step that writes nothing left no frame, and one that writes left one, of its one writing call. -/
-theorem StepProduced.writes {step : IpStepMade p.R p.MB p.UdpTurn} {dev next : p.D} {entries : List (PublicDeviceEntry p.D)}
+theorem StepProduced.writes {step : IpStepMade p.R p.MB p.TransportTurn} {dev next : p.D} {entries : List (PublicDeviceEntry p.D)}
     {device : List (PublicDeviceCall p.D)} (made : StepProduced p now step dev entries device next) :
     List.Forall₂ (fun by_ frame => frame.1 = now ∧ WroteBy p now by_ frame.2)
       ((ipCallsWriting step.calls).map (step.kind, ·)) (deviceWrites device) := by
-  have none_ {a : List (IpStepKind p.UdpTurn × IpCallAt p.R p.MB)} {b : List (time.Instant × DeviceTransmitFrame p.D)}
+  have none_ {a : List (IpStepKind p.TransportTurn × IpCallAt p.R p.MB)} {b : List (time.Instant × DeviceTransmitFrame p.D)}
       (x : a = []) (y : b = []) :
       List.Forall₂ (fun by_ frame => frame.1 = now ∧ WroteBy p now by_ frame.2) a b := by rw [x, y]; exact .nil
   cases made with
@@ -104,31 +104,31 @@ theorem StepProduced.writes {step : IpStepMade p.R p.MB p.UdpTurn} {dev next : p
       have made := LowerProduced.only keep wrote
       rw [wrote]
       exact .cons ⟨rfl, writing_true wrote, _, _, _, .lower ran order made⟩ .nil
-    | ip prepared wrote used ran' behind wrapped header carries extent frame =>
+    | ip prepared wrote used fits ran' behind wrapped header carries extent frame =>
       have made := LowerProduced.only keep wrote
       rw [wrote]
       exact .cons ⟨rfl, writing_true wrote, _, _, _, .lower ran order made⟩ .nil
   | transport made =>
     cases made with
-    | tcp ran order made =>
+    | tcp medium ran order made =>
       have keep := made
       cases made with
       | unwritten unsent quiet => exact none_ (by rw [quiet]; rfl) (unsent_writes order unsent)
       | wrap asked header used length wrote sized single ran' unitOf frame =>
         have made := TurnProduced.only keep single
         rw [single]
-        exact .cons ⟨rfl, writing_true single, _, _, _, .transport (.tcp ran order made)⟩ .nil
-    | udp ran order made =>
+        exact .cons ⟨rfl, writing_true single, _, _, _, .transport (.tcp medium ran order made)⟩ .nil
+    | udp medium ran order made =>
       have keep := made
       cases made with
       | unwritten unsent quiet => exact none_ (by rw [quiet]; rfl) (unsent_writes order unsent)
       | wrap asked header used length wrote sized single ran' unitOf frame =>
         have made := TurnProduced.only keep single
         rw [single]
-        exact .cons ⟨rfl, writing_true single, _, _, _, .transport (.udp ran order made)⟩ .nil
+        exact .cons ⟨rfl, writing_true single, _, _, _, .transport (.udp medium ran order made)⟩ .nil
 
 /-- **Each frame has exactly one producer and each producer exactly one frame**, at the same index. -/
-theorem StepsProduced.writes {steps : List (IpStepMade p.R p.MB p.UdpTurn)} {dev next : p.D}
+theorem StepsProduced.writes {steps : List (IpStepMade p.R p.MB p.TransportTurn)} {dev next : p.D}
     {entries : List (PublicDeviceEntry p.D)} {device : List (PublicDeviceCall p.D)}
     (walk : StepsProduced p now steps dev entries device next) :
     List.Forall₂ (fun by_ frame => frame.1 = now ∧ WroteBy p now by_ frame.2) (stepsWriting steps)

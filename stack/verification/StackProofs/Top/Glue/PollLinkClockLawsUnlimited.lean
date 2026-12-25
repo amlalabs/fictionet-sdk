@@ -25,6 +25,7 @@ def LinkStagedClockLaws.unlimited {R MB : Usize} {E : Type} {Rel : StackDriven.L
   clock_le stage := laws.clock_le stage.1
   atTarget_clock stage := laws.atTarget_clock stage.1
   atTarget_fields stage := laws.atTarget_fields stage.1
+  atTarget_rows stage := laws.atTarget_rows stage.1
   configure_batch stage early behind run :=
     let ⟨t₁, more, le, after⟩ := laws.configure_batch stage.1 early behind run
     ⟨t₁, more, le, after, (stack_configure_unbounded run).2.trans stage.2⟩

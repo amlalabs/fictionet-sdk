@@ -27,11 +27,11 @@ def unreachable (identification : UInt8) : List UInt8 :=
 def firstFragment (last : UInt8) : List UInt8 :=
   [0x45, 0, 0, 28, 0, 0, 0x20, 0, 64, 1, 0, 0, 10, 0, 1, 1, 10, 0, 1, 9, 0, 0, 0, 0, 0x12, 0x34, 0x56, last]
 
-example : Answers4 request (reply 0x78) := by unfold Answers4; decide
-example : ¬ Answers4 request (reply 0x79) := by unfold Answers4; decide
-example : Answers4 request (firstFragment 0x78) := by unfold Answers4; decide
-example : ¬ Answers4 request (firstFragment 0x79) := by unfold Answers4; decide
-example : Answers4 datagram (unreachable 2) := by unfold Answers4; decide
-example : ¬ Answers4 datagram (unreachable 3) := by unfold Answers4; decide
+example : Answers4 request (reply 0x78) := by unfold Answers4 Message4; decide
+example : ¬ Answers4 request (reply 0x79) := by unfold Answers4 Message4; decide
+example : Answers4 request (firstFragment 0x78) := by unfold Answers4 Message4; decide
+example : ¬ Answers4 request (firstFragment 0x79) := by unfold Answers4 Message4; decide
+example : Answers4 datagram (unreachable 2) := by unfold Answers4 Message4; decide
+example : ¬ Answers4 datagram (unreachable 3) := by unfold Answers4 Message4; decide
 
 end IpLayerTop.Answers4Witness

@@ -208,10 +208,10 @@ theorem echo4_holds : ∃ out st', IpNativeRoutedStep built host (event out peer
     Explained built [] host (event out peer) ∧ RoutedOwn built host st' (event out peer) ∧
     Arrived built host (event out peer) := by
   obtain ⟨out, step⟩ := answered peer
-  refine ⟨out, _, step, arrival4_explained [] step rfl (List.cons_ne_nil _ _) ?_⟩
+  refine ⟨out, _, step, (arrival4_explained [] step rfl (List.cons_ne_nil _ _) ?_).text⟩
   intro ev address is_
   cases is_
-  refine ⟨trivial, trivial, 10, .inr rfl, fun f inside => ?_⟩
+  refine ⟨trivial, trivial, fun _ => ⟨10, rfl, fun f inside => ?_⟩⟩
   cases List.mem_singleton.mp inside
   refine ⟨by decide +kernel, ?_⟩
   rw [hostConfigTaking_none]

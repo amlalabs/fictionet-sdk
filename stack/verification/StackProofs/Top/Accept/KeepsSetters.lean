@@ -150,7 +150,7 @@ theorem keepsProgram_setRoutes (routes : Slice fictionet_layer_ip.given.GivenRou
           asked := by
             rw [asked, StackEffect.interface_ip_addrs_of_given addrs]
             exact stands.program.given.asked
-          routes := ⟨list, read, by rw [held, told, StackEffect.given_routes_of_taken (taken rfl)]⟩ }
+          routes := ⟨list, read, by rw [held, told, (StackEffect.given_routes_of_taken (taken rfl)).1]⟩ }
   · intro polled last
     simp [Program.after, said, shownBy] at last
 

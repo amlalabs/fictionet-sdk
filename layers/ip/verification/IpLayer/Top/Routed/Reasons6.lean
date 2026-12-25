@@ -81,13 +81,14 @@ def Reasoned6 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Pro
     | .completeReasmFrag6 _ _ p .. | .icmp6 _ p .. | .completeReasmIcmp6 _ _ p .. => told p
     | .reject6 now p group e none | .completeReasmReject6 now _ p group e none =>
         told [] ∧ (Unrecognized6 e → QuietError6 (st.hostConfig c₀) st.routes4 st.routes6 st.q now p group)
+    | .icmp4 .. | .completeReasmIcmp4 .. | .handBack4 .. => False
     | _ => told []
 
-/-- Each message the event `e` makes owed goes to a first hop of its own path, at the time of the event or of the
-last step (RFC 1122 3.3.1.1, RFC 4861 5.2). -/
+/-- Each message the event `e` makes owed goes to a first hop of its own path (RFC 1122 3.3.1.1, RFC 4861 5.2), at the
+time of the event. If it ends no IPv4 reassembly, it may be the time of the last step. -/
 def OwedByRoute (c₀ : Config) (st st' : IpEvolvedState) (e : IpNativeRoutedEv) : Prop :=
   ∀ ev address, e.rule = some (ev, address) → ∀ more, st'.q.owed = st.q.owed ++ more → ∀ f ∈ more,
-    ∃ now, (now = st.q.aged ∨ ipNativeRoutedTime c₀ e = some now) ∧
+    ∃ now, (now = st.q.aged ∧ endsReasm4 ev = false ∨ ipNativeRoutedTime c₀ e = some now) ∧
       OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths now
         (if byteAt f.bytes 0 / 16 = 6 then key6 f.bytes else key4 f.bytes) f.nextHop
 

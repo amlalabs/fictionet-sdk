@@ -24,6 +24,7 @@ import StackProofs.Top.Glue.PollReturnsWake
 * `leavesFrame`: `poll_ingress_single` says that no frame waits, and leaves it at the device.
 * `refuses`: `set_ip_addrs` refuses every list.
 * `cuts`: `set_routes` answers Ok to a list of nine, and keeps the old one.
+* `takesNoRoute`: `set_routes` refuses every list, one route by 0.0.0.0 too.
 * `forgets`: `ip_addrs` shows no address, whatever was set.
 * `denies`: `any_ip` reads the other way round.
 * `deaf`: `set_receive_limit` changes nothing.
@@ -40,7 +41,7 @@ sockets to the other: `real_use` has the calls. No wrong version stands here for
 `set_any_ip`, `set_reassembly_timeout`, `leave_multicast_group`, `routes`,
 `has_multicast_group`, `hardware_addr`, `receive_limit`, `reassembly_timeout`, `udp_max_sizes` and
 `source_address`, nor for `learn_neighbour4` with a TCP segment that waited, a list of nine addresses, a list of
-routes that fits, and what a refused `set_ip_addrs` or `set_hardware_addr` leaves; the native run beside this
+routes that fits and is taken, and what a refused `set_ip_addrs` or `set_hardware_addr` leaves; the native run beside this
 file reaches each of them. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
@@ -63,6 +64,7 @@ def refuses : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n _ => ok
 def cuts : NetworkCalls :=
   { nativeNetwork with
     setRoutes := fun p n routes => if 8 < routes.length then ok (.Ok (), n) else nativeNetwork.setRoutes p n routes }
+def takesNoRoute : NetworkCalls := { nativeNetwork with setRoutes := fun _ n _ => ok (.Err .RouteTableFull, n) }
 def forgets : NetworkCalls := { nativeNetwork with ipAddrs := fun _ _ => ok (Slice.from [] (by scalar_tac)) }
 def denies : NetworkCalls :=
   { nativeNetwork with anyIp := fun _ n => do let on ← Stack.any_ip n.iface.core.stack; ok (!on) }
@@ -308,17 +310,31 @@ theorem refuses_refuted : ¬ NetworkCallsMeet refuses := by
   obtain ⟨_, _, told⟩ := Library.bind_ok_inv (show _ = _ from run.symm)
   cases (Prod.mk.inj (Result.ok_injective told)).1
 
+def anyAddress : IpAddress := .Ipv4 { octets := Array.repeat 4#usize 0#u8 }
+
+/-- A route by 0.0.0.0. -/
+def route : Route :=
+  { cidr := { address := anyAddress, prefix_len := 0#u8 }, via_router := anyAddress, preferred_until := none, expires_at := none }
+
 theorem cuts_refuted : ¬ NetworkCallsMeet cuts := by
   intro meets
   obtain ⟨iface0, ss, _, _⟩ := some_exchange
-  let any_ : IpAddress := .Ipv4 { octets := Array.repeat 4#usize 0#u8 }
-  let route : Route := { cidr := { address := any_, prefix_len := 0#u8 }, via_router := any_
-                         preferred_until := none, expires_at := none }
   let nine : Slice Route := Slice.from (List.replicate 9 route) (by scalar_tac)
   have long : 8 < nine.length := by simp [nine]
   have run := meets.2.1.tooManyRoutes Lo { iface := { core := iface0 }, sockets := ss } nine long
   simp only [cuts, long, ↓reduceIte] at run
   cases (Prod.mk.inj (Result.ok_injective run)).1
+
+theorem takesNoRoute_refuted : ¬ NetworkCallsMeet takesNoRoute := by
+  intro meets
+  obtain ⟨iface0, ss, _, _⟩ := some_exchange
+  let n : NetOf Lo := { iface := { core := iface0 }, sockets := ss }
+  rcases meets.2.1.routesFit Lo n n (Slice.from [route] (by scalar_tac)) .RouteTableFull rfl with long | ⟨r, mem, router, by_, group⟩
+  · simp at long
+  · obtain rfl : r = route := by simpa using mem
+    obtain rfl := IpAddress.Ipv4.inj by_
+    revert group
+    decide
 
 theorem forgets_refuted : ¬ NetworkCallsMeet forgets := by
   intro meets
@@ -504,6 +520,7 @@ theorem real_use : ∃ (initial : Lo.State) (fresh ready sent : NetOf Lo) (pkt :
 #print axioms leavesFrame_refuted
 #print axioms refuses_refuted
 #print axioms cuts_refuted
+#print axioms takesNoRoute_refuted
 #print axioms forgets_refuted
 #print axioms denies_refuted
 #print axioms deaf_refuted

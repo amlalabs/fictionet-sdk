@@ -284,7 +284,7 @@ theorem ipNativeRoutedAt_prepare_spec
       have hsil_es : ∀ e ∈ es, ipNativeRoutedBelow c₀ e = [] ∧ ipNativeRoutedAbove c₀ e = [] ∧
           ipNativeRoutedUp c₀ e = [] ∧ ipNativeRoutedDown c₀ e = [] ∧ ipNativeRoutedTime c₀ e = some (callNow now).val := by
         intro e he; rcases List.mem_append.mp he with h1 | h2
-        · exact sp.sil_E e h1
+        · exact (sp.between e h1).silent
         · simp only [List.mem_singleton] at h2; subst h2; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
       have hAt_fin : r.At (r.clock l now) es := fun e he t' ht' => by
         have := (hsil_es e he).2.2.2.2; change ipNativeRoutedTime c₀ e = some t' at ht'

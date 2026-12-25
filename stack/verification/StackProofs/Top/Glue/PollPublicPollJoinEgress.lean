@@ -37,17 +37,18 @@ private theorem lower_step_sent {s : p.Iface} {dev dev' : p.D} {set : p.Sockets}
     {went : iface.Went} (run : iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (went, stack, dev'))
     {m : PublicModel p} (at_ : PublicPollAt p ⟨s, dev, set⟩ m) (here : PublicInLoop p isIp ⟨s, dev, set⟩ m) :
     ∃ calls, lowerStepCalls p.driver now s.stack dev = ok calls ∧
-      PublicSent p now ⟨s, dev, set⟩ ⟨{ s with stack }, dev', set⟩ m (· = [⟨.lower, calls⟩])
+      PublicSent p now ⟨s, dev, set⟩ ⟨{ s with stack }, dev', set⟩ m (· = [lowerStep p ⟨s, dev, set⟩ stack calls])
         (PublicInLoop p isIp ⟨{ s with stack }, dev', set⟩) := by
   obtain ⟨calls, made, chain⟩ := lowerStepCalls_ran run
-  have none_ : ipCallsUnits (ipCallsOf [(⟨.lower, calls⟩ : IpStepMade p.R p.MB p.UdpTurn)]) = [] := by
+  have none_ : ipCallsUnits (ipCallsOf [lowerStep p ⟨s, dev, set⟩ stack calls]) = [] := by
     rw [ipCallsOf_one]; exact ipCallsUnits_none fun call here => (lowerStepCalls_fit made call here).2
   refine ⟨calls, made, PublicPollRan.booked (w := fun next => next.transportUnits = m.transportUnits)
-    (steps := [⟨.lower, calls⟩]) at_ ((laws.lowerStep (before := ⟨s, dev, set⟩) run m at_).weaken (fun _ h => h)
+    (steps := [lowerStep p ⟨s, dev, set⟩ stack calls]) at_ ((laws.lowerStep (before := ⟨s, dev, set⟩) run m at_).weaken (fun _ h => h)
       fun _ base _ sent => ⟨here.keep rfl base, ?_, sent.2⟩) (by rw [ipCallsOf_one]; exact chain) rfl
     (fun _ _ h => ⟨⟨h.1.synced, h.1.medium⟩, h.2⟩)
-    fun there follows units => PublicEndsMade.of_plain at_ there follows (by rw [units, none_, List.append_nil])
-      (at_.none_sent there follows units) (by simp)⟩
+    fun there follows units => ⟨_, rfl, .one follows ⟨fun _ is_ => by cases is_; exact ⟨dev, at_⟩, fun _ is_ => by cases is_⟩,
+      .none (by rw [List.map_singleton, units, none_, List.append_nil]) (by rw [follows.ended]; exact List.prefix_append ..)
+        (at_.accepted_grows there follows) (at_.none_sent there follows units) (by simp)⟩⟩
   unfold PublicSentBy
   rw [ipCallsOf_one]
   exact sent.1 _ (lowerStepCalls_sent made)
@@ -56,7 +57,8 @@ private theorem lower_drain_sent {s : p.Iface} {stack stack' : Stack p.R p.MB} {
     {marked continues changed : Bool} (run : LowerDrain p.driver now stack dev marked stack' dev' continues changed)
     {m : PublicModel p} (at_ : PublicPollAt p ⟨{ s with stack }, dev, set⟩ m)
     (here : PublicInLoop p isIp ⟨{ s with stack }, dev, set⟩ m) :
-    PublicSent p now ⟨{ s with stack }, dev, set⟩ ⟨{ s with stack := stack' }, dev', set⟩ m (LowerSteps p now stack dev)
+    PublicSent p now ⟨{ s with stack }, dev, set⟩ ⟨{ s with stack := stack' }, dev', set⟩ m
+      (LowerSteps p now ⟨{ s with stack }, dev, set⟩)
       (PublicInLoop p isIp ⟨{ s with stack := stack' }, dev', set⟩) := by
   induction run generalizing m with
   | idle step | retry step | blocked step =>
@@ -73,7 +75,7 @@ private theorem lower_drain_ready {start : p.State} {stack : Stack p.R p.MB} {de
     (run : LowerDrain p.driver now start.ifaceState.stack start.dev marked stack dev true changed)
     {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
     PublicSent p now start ⟨{ start.ifaceState with stack }, dev, start.sockets⟩ m
-      (LowerSteps p now start.ifaceState.stack start.dev)
+      (LowerSteps p now start)
       (PublicAtTurn p isIp ⟨{ start.ifaceState with stack }, dev, start.sockets⟩) :=
   (lower_drain_sent laws (s := start.ifaceState) (set := start.sockets) run at_ here).weaken (fun _ h => h)
     fun _ _ after here => ⟨here.synced, laws.drainReady at_.lower.ready at_.lower.maxTime run after, here.medium⟩
@@ -150,7 +152,7 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
     have stopped : PublicSent p now start ⟨iface1, dev1, sockets1⟩ m (TurnSteps p isIp now due waits prior clockedState)
         (PublicInLoop p isIp ⟨iface1, dev1, sockets1⟩) :=
       afterTurn.weaken (fun _ h => h) fun _ _ _ h => h.inLoop
-    have alone (no : went ≠ .Retry) (steps : List (IpStepMade p.R p.MB p.UdpTurn))
+    have alone (no : went ≠ .Retry) (steps : List (IpStepMade p.R p.MB p.TransportTurn))
         (made : TurnSteps p isIp now due waits prior clockedState steps) :
         RoundSteps p isIp udpEmpty tcpIdle now start prior steps := by
       have whole := RoundSteps.turn (after := ⟨iface1, dev1, sockets1⟩) asks active turned made (lower := [])
@@ -163,21 +165,21 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run; exact (stopped.map (alone (by exact nofun))).tells .inl
     | Retry =>
-      have joined (x y : List (IpStepMade p.R p.MB p.UdpTurn)) (made : TurnSteps p isIp now due waits prior clockedState x)
-          (low : LowerSteps p now iface1.stack dev1 y) : RoundSteps p isIp udpEmpty tcpIdle now start prior (x ++ y) :=
+      have joined (x y : List (IpStepMade p.R p.MB p.TransportTurn)) (made : TurnSteps p isIp now due waits prior clockedState x)
+          (low : LowerSteps p now ⟨iface1, dev1, sockets1⟩ y) : RoundSteps p isIp udpEmpty tcpIdle now start prior (x ++ y) :=
         .turn (after := ⟨iface1, dev1, sockets1⟩) asks active turned made ⟨fun _ => low, fun no => (no rfl).elim⟩
       obtain ⟨⟨lower, stack2, dev2⟩, lowerRun, run⟩ := Library.bind_ok_inv run
       simp only [Std.uncurry_apply_pair] at run
       cases lower with
       | Retry | Nothing =>
         cases Library.ok_inj run
-        refine (stopped.then (made₂ := LowerSteps p now iface1.stack dev1) (fun _ _ at_ here => ?_) joined).tells .inl
+        refine (stopped.then (made₂ := LowerSteps p now ⟨iface1, dev1, sockets1⟩) (fun _ _ at_ here => ?_) joined).tells .inl
         obtain ⟨_, made, ran⟩ := lower_step_sent laws (s := iface1) lowerRun at_ here
         exact ran.map fun _ h => h ▸ .last lowerRun (by exact nofun) made
       | Full =>
         obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
         cases Library.ok_inj run
-        refine ((stopped.then (told := SocketsMarked sockets1) (made₂ := LowerSteps p now iface1.stack dev1)
+        refine ((stopped.then (told := SocketsMarked sockets1) (made₂ := LowerSteps p now ⟨iface1, dev1, sockets1⟩)
           (fun _ _ at_ here => ?_) joined).thenNone
           fun _ _ at_ here => retry_pull_sent laws pulled at_ here).tells fun _ => .inr rfl
         obtain ⟨_, made, ran⟩ := lower_step_sent laws (s := iface1) lowerRun at_ here
@@ -192,15 +194,15 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
           exact congrArg (fun r => r.2.1) eq
         have afterLower : PublicSent p now start ⟨{ iface1 with stack := stack2 }, dev2, sockets1⟩ m
             (fun steps => ∃ x calls, TurnSteps p isIp now due waits prior clockedState x ∧
-              lowerStepCalls p.driver now iface1.stack dev1 = ok calls ∧ steps = x ++ [⟨.lower, calls⟩])
+              lowerStepCalls p.driver now iface1.stack dev1 = ok calls ∧ steps = x ++ [lowerStep p ⟨iface1, dev1, sockets1⟩ stack2 calls])
             (PublicInLoop p isIp ⟨{ iface1 with stack := stack2 }, dev2, sockets1⟩) := by
           refine stopped.then (made₂ := fun y => ∃ calls, lowerStepCalls p.driver now iface1.stack dev1 = ok calls ∧
-            y = [⟨.lower, calls⟩]) (fun _ _ at_ here => ?_) fun x _ made ⟨calls, listed, same⟩ => ⟨x, calls, made, listed, by rw [same]⟩
+            y = [lowerStep p ⟨iface1, dev1, sockets1⟩ stack2 calls]) (fun _ _ at_ here => ?_) fun x _ made ⟨calls, listed, same⟩ => ⟨x, calls, made, listed, by rw [same]⟩
           obtain ⟨calls, made, ran⟩ := lower_step_sent laws (s := iface1) lowerRun at_ here
           exact ran.map fun _ h => ⟨calls, made, h⟩
-        have whole (x y : List (IpStepMade p.R p.MB p.UdpTurn)) : (∃ t calls, TurnSteps p isIp now due waits prior clockedState t ∧
-              lowerStepCalls p.driver now iface1.stack dev1 = ok calls ∧ x = t ++ [⟨.lower, calls⟩]) →
-            LowerSteps p now stack2 dev2 y → RoundSteps p isIp udpEmpty tcpIdle now start prior (x ++ y) := by
+        have whole (x y : List (IpStepMade p.R p.MB p.TransportTurn)) : (∃ t calls, TurnSteps p isIp now due waits prior clockedState t ∧
+              lowerStepCalls p.driver now iface1.stack dev1 = ok calls ∧ x = t ++ [lowerStep p ⟨iface1, dev1, sockets1⟩ stack2 calls]) →
+            LowerSteps p now ⟨{ iface1 with stack := stack2 }, dev2, sockets1⟩ y → RoundSteps p isIp udpEmpty tcpIdle now start prior (x ++ y) := by
           rintro ⟨t, calls, made, listed, rfl⟩ rest
           rw [List.append_assoc]
           exact joined _ _ made (.sent lowerRun listed rest)

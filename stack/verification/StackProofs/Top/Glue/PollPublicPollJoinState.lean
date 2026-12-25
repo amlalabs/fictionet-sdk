@@ -97,7 +97,7 @@ theorem PublicPollSeen.trans {p : PublicProfile} {a b c : p.State} {m mid last :
   obtain ⟨follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, quiet₁, timed₁, _⟩ := first
   obtain ⟨follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, quiet₂, timed₂, at₂⟩ := next
   refine ⟨follows₁.trans follows₂, ?_, ?_, ?_, ?_, ?_, limit₂.trans limit₁,
-    quiet₁.trans follows₁ quiet₂ carry, timed₁.trans timed₂ follows₁.base, at₂⟩
+    quiet₁.trans follows₁ quiet₂ carry timed₂.time, timed₁.trans timed₂ follows₁.base, at₂⟩
   · simpa only [PublicObservation.device, List.filterMap_append] using device _ _ device₁ device₂
   · simp only [PublicObservation.links_append, linkDeviceFrames_append, PublicObservation.deviceLinkFrames_append,
       frames₁, frames₂]

@@ -35,6 +35,15 @@ inductive FrameOf (s s' : Stack R MB) (request : fictionet_interface_packets.Fra
       FrameOf s s' request packet false (Machines.Calls.pad fictionet_layer_link.MIN_FRAME.val
         (mac.val ++ s'.link.address.val ++ (core.num.U16.to_be_bytes (ethernetKind request.next_hop)).val ++ packet))
 
+/-- The unit of a `wrap` is what stands in its room behind the header IP announced. -/
+theorem ipCallUnit_wrap {ip after : StackEffect.StackIp R MB} {at_ : U64}
+    {request : fictionet_interface_datagrams.IpSend U32 Unit} {head : layer.Header (fictionet_interface_packets.Frame U32)}
+    {room written : Slice U8} (header : (ipTakes R MB).LayerInst.header ip request = ok (.Now head, ip)) :
+    ipCallUnit ⟨.wrap request room written, at_, ip, after⟩ = some (request, room.val.drop head.len.val) := by
+  dsimp only [ipCallUnit] at header ⊢
+  rw [header]
+  rfl
+
 section Step
 
 variable {D : Type} {now : time.Instant}
@@ -60,6 +69,7 @@ inductive LowerProduced (s s' : Stack R MB) (now : time.Instant) (calls : List (
       (prepared : tx.Stack.prepare_lower s = ok (some (.Ip plan), ready))
       (one : ipCallsWriting calls = [⟨.emit room written, s.last_now, ready.ip, s'.ip⟩])
       (used : room.val = (write.grantBuf.val.take plan.total.val).drop plan.link_len.val)
+      (fits : plan.total.val ≤ write.grantBuf.val.length)
       (ran : (ipTakes R MB).LayerInst.emit ready.ip s.last_now room = ok (s'.ip, written))
       (behind : framed.val = write.grantBuf.val.take plan.link_len.val ++ written.val)
       (wrapped : linkTakes.LayerInst.wrap ready.link s.last_now plan.request framed = ok (s'.link, wire))

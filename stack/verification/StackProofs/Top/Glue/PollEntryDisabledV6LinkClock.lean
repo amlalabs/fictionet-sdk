@@ -58,6 +58,7 @@ def linkStagedClockLaws_of_disabledV6Clock (R MB : Usize) (c₀ : _root_.Link.Ca
   clock_le stage := stage.1.clock_le
   atTarget_clock _ := rfl
   atTarget_fields _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  atTarget_rows _ := rfl
   configure_batch := by
     intro before out addrs4 addrs4Len addrs6 addrs6Len routing t₀ g h ⟨rel, spaced⟩ early _ run
     obtain ⟨more, after, _⟩ := stack_configure_link_preserves_disabledV6EthClockRel run rel fun _ => spaced

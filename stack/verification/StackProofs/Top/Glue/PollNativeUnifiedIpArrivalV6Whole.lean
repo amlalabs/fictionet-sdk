@@ -44,7 +44,7 @@ theorem IpNativeUnifiedAt.arrives_took
   have run := runs_step_mem took.run fun e inside _ _ one => JudgedStep.of_reasoned one (took.untold e inside)
   have shows : UnifiedFragmentSuffix c₀ h (.below (.Packet (.Ipv6 p group)) :: answer a) es :=
     { took.tells with
-      six := fun e inside => (took.events e inside).preservesSix c₀
+      events := fun e inside => ⟨_, took.events e inside⟩
       quiet4 := errorTimes4_silent (steps_of_judged run) (List.Subset.refl _) (List.flatMap_eq_nil_iff.mpr took.untold)
       taken := by rcases took.gives with rfl | ⟨_, rfl, _⟩ <;> simp [answer] }
   obtain ⟨extra, q, here, table, tail, at_, onTime⟩ := atSt.close_v6_fragment quiet run shows took.left took.same.2.2

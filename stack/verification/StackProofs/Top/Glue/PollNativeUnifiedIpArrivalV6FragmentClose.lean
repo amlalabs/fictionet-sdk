@@ -1,6 +1,7 @@
 import IpLayer.Top.Routed.Aged
 import StackProofs.Top.Control.Reasoned6
 import StackProofs.Top.Glue.PollNativeArrived6
+import StackProofs.Top.Glue.PollNativeDefaultHops4
 import StackProofs.Top.Glue.PollNativeFragment6
 import StackProofs.Top.Glue.PollNativeTells
 import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
@@ -22,17 +23,29 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize} {c₀ : Config}
 
+/-- No event of an arrival writes the IPv6 table. -/
+theorem Arrived6.preservesSix (c₀ : Config) {now : U64} {e : IpNativeRoutedEv} (event : Arrived6 now e) : e.PreservesSix := by
+  rcases event with between | ⟨ev, address, router, ordinary, rfl⟩
+  · exact IpNativeRoutedEv.preservesSix_of_time_some (between.timed (c₀ := c₀))
+  · exact routedEv_preservesSix ordinary.1 _ _ _
+
+/-- An event of an arrival is one of the host's own. -/
+theorem Arrived6.ruled {now : U64} {e : IpNativeRoutedEv} (event : Arrived6 now e) : HostRuled e := by
+  rcases event with between | ⟨ev, address, router, ordinary, rfl⟩
+  · exact .of_between between
+  · exact .inl ⟨ev, by unfold routedEv; split <;> [rfl; (cases router <;> rfl)], ordinary.2⟩
+
 /-- The steps `es` show what the calls `xs` say, after the calls `h`, and leave the IPv6 table alone. -/
 structure UnifiedFragmentSuffix (c₀ : Config) (h xs : List IpEv) (es : List IpNativeRoutedEv) : Prop
     extends Tells c₀ h xs es where
-  six : ∀ e ∈ es, e.PreservesSix
+  events : ∀ e ∈ es, ∃ now, Arrived6 now e
   quiet4 : errorTimes4 es = []
   taken : ∀ b, .offered b ∉ xs
 
 theorem UnifiedFragmentSuffix.append {h xs ys : List IpEv} {es fs : List IpNativeRoutedEv}
     (one : UnifiedFragmentSuffix c₀ h xs es) (two : UnifiedFragmentSuffix c₀ (h ++ xs) ys fs) :
     UnifiedFragmentSuffix c₀ h (xs ++ ys) (es ++ fs) where
-  six := fun e member => (List.mem_append.mp member).elim (one.six e) (two.six e)
+  events := fun e member => (List.mem_append.mp member).elim (one.events e) (two.events e)
   below := by rw [List.flatMap_append, one.below, two.below, tookBelow_append]
   above := by rw [List.flatMap_append, one.above, two.above, tookAbove_append]
   up := by rw [List.flatMap_append, ups_append]; exact List.rel_append one.up two.up
@@ -43,12 +56,12 @@ theorem UnifiedFragmentSuffix.append {h xs ys : List IpEv} {es fs : List IpNativ
 /-- Steps that show the packets `below` and nothing else, for calls that say no more. -/
 theorem UnifiedFragmentSuffix.of_shows {st st' : IpEvolvedState} {now : Nat} {below : List Whole.Below}
     {h xs : List IpEv} {es : List IpNativeRoutedEv} (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')
-    (shows : Shows6 c₀ now es below) (six : ∀ e ∈ es, e.PreservesSix)
+    (shows : Shows6 c₀ now es below) (events : ∀ e ∈ es, ∃ now, Arrived6 now e)
     (reads : below = tookBelow RfcFormIpReading.ipReading h xs)
     (above : tookAbove RfcFormIpReading.ipReading h xs = []) (up : ups xs = []) (down : downs xs = [])
     (taken : ∀ b, .offered b ∉ xs := by simp) :
     UnifiedFragmentSuffix c₀ h xs es where
-  six
+  events
   below := shows.below.trans reads
   above := (List.flatMap_eq_nil_iff.mpr shows.above).trans above.symm
   up := by rw [up, List.flatMap_eq_nil_iff.mpr shows.up]; exact .nil
@@ -92,9 +105,13 @@ theorem IpNativeUnifiedAt.close_v6_fragment
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ log) (h ++ xs) { st with q } ∧
         q.six = st.q.six ∧ EventTailFrom IpEvQuiet l₀ (l ++ log) ∧ r.At t log ∧ OnTime r l log t t := by
     have live := atSt.native here table limits
-    have result := atSt.of_routed_suffix (steps_of_judged ran) live six limits limit4 redirect routes here.stored
+    have hops := fun plain : ∀ ev ∈ l ++ log, TakesNoRedirect c₀ ev =>
+      (JudgedStep.hops4 ran (fun e inside => let ⟨_, event⟩ := obs.events e inside; event.ruled)
+        (fun e inside => plain e (List.mem_append_right _ inside)) (fitsClock_of_latest clock)
+        (atSt.defaultHops fun e inside => plain e (List.mem_append_left _ inside))).hops
+    have result := atSt.of_routed_suffix (steps_of_judged ran) hops live six limits limit4 redirect routes here.stored
       clock aged obs.below obs.above obs.up obs.down obs.quiet4 (.inr ran) obs.taken
-    exact ⟨result, table, quiet.append (fun e he => ipEvQuiet_of_preservesSix (obs.six e he)), atTime,
+    exact ⟨result, table, quiet.append (fun e he => let ⟨_, event⟩ := obs.events e he; ipEvQuiet_of_preservesSix (event.preservesSix c₀)), atTime,
       ipNativeRouted_onTime_of_runs atSt.runsInit (fun k entry member _ => atSt.inv.toRoutedInv.sound k entry member)
         result.runsInit live.heldNone (live.owedFits atSt.mtu_eq_base) atTime⟩
   rcases sync with ⟨aged, clock⟩ | nowT
@@ -105,7 +122,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment
     have judged := run.snoc (JudgedStep.of_reasoned step (shown.above age List.mem_cons_self))
     have obs : UnifiedFragmentSuffix c₀ (h ++ xs) [] [age] :=
       .of_shows (.snoc (log := []) (.nil rfl) step.1) shown (fun e member => by
-        rw [List.mem_singleton.mp member]; exact IpNativeRoutedEv.preservesSix_of_time_some stamped) rfl rfl rfl rfl
+        rw [List.mem_singleton.mp member]; exact ⟨_, .inl between⟩) rfl rfl rfl rfl
     refine ⟨[age], q, close judged (by simpa only [List.append_nil] using shows.append obs) here
       ((congrArg (·.six) same).trans table) ((congrArg (·.paths.routes) same).trans routes) ?_
       (congrArg (·.aged) same) (at_append timed fun e member time when => ?_)⟩
@@ -116,12 +133,6 @@ theorem IpNativeUnifiedAt.close_v6_fragment
       exact (Nat.max_eq_right before).symm
     · rw [List.mem_singleton.mp member, stamped] at when
       exact (Option.some.inj when).symm.trans nowT
-
-/-- No event of an arrival writes the IPv6 table. -/
-theorem Arrived6.preservesSix (c₀ : Config) {e : IpNativeRoutedEv} (event : Arrived6 now e) : e.PreservesSix := by
-  rcases event with between | ⟨ev, address, router, ordinary, rfl⟩
-  · exact IpNativeRoutedEv.preservesSix_of_time_some (between.timed (c₀ := c₀))
-  · exact routedEv_preservesSix ordinary _ _ _
 
 /-- After a call at `now` the clock is that of the record, or the one of the call. -/
 theorem IpNativeUnifiedAt.in_time (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)

@@ -37,8 +37,9 @@ theorem Covered6.silent {ev : Whole.Ev} {p : List UInt8} {q : Whole.State} {addr
 /-- **A step with IP's reason, about no refused datagram, is a judged step.** -/
 theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNativeRoutedAbove c₀ e = []) :
     JudgedStep c₀ st e st' := by
-  refine ⟨one.1, fun known past =>
-    ⟨(explained_of_reasoned past one untold).1, (explained_of_reasoned past one untold).2, ?_⟩⟩
+  refine ⟨one.1, fun known log =>
+    have told := explained_of_reasoned (errors4 log) one untold
+    ⟨told.1, told.2, ?_, answered4_of_reasoned one, .none one.1 (by simp [untold])⟩⟩
   obtain ⟨-, reason, -⟩ := one
   unfold Arrived
   cases is_ : wholeEvent e with
@@ -60,6 +61,7 @@ theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNa
       cases owe with
       | none => exact reason.1
       | some _ => exact reason
+    | icmp4 | completeReasmIcmp4 | handBack4 => exact reason.elim
     | _ => exact reason
 
 end StackGlue.Poll

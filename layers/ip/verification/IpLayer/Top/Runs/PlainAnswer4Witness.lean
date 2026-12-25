@@ -1,16 +1,17 @@
 import IpLayer.Top.InitialState
-import IpLayer.Top.Runs.FirstBlock4
+import IpLayer.Top.Runs.PlainAnswer4
 
 /-! Two fragments bring the first 8 octets of an Echo Request, each with its own identifier and sequence number.
-The message with the numbers of one of them keeps `FirstBlock4`. The message with the identifier of one and the
-sequence number of the other does not, though `Reassembles` takes it. -/
+The message with the numbers of one of them keeps `PlainAnswer4`. The message with the identifier of one and the
+sequence number of the other does not, though `Reassembles` takes it.
+An Information Request that is answered does not keep it either. -/
 
 open IpLayerBuild (initialWholeState)
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
 
-namespace IpLayerTop.FirstBlock4Witness
+namespace IpLayerTop.PlainAnswer4Witness
 
 def echo (identifier sequence : UInt8) : List UInt8 := [8, 0, 0, 0, 0, identifier, 0, sequence]
 
@@ -30,8 +31,8 @@ def host : Whole.State := { initialWholeState 4 4 with
 def answered (data : List UInt8) : Whole.Ev :=
   .completeReasmIcmp4 1 key (message data) .unicast .none .discard [⟨[], [], 0⟩]
 
-theorem one_fragment : FirstBlock4 host (answered (echo 1 1)) :=
-  ⟨_, List.mem_singleton_self _, _, List.mem_cons_self, rfl, by decide⟩
+theorem one_fragment : PlainAnswer4 host (answered (echo 1 1)) :=
+  ⟨by decide, _, List.mem_singleton_self _, _, List.mem_cons_self, rfl, by decide⟩
 
 theorem mixed_reassembles : Reassembles fragments 8 (echo 1 2) := by
   refine ⟨rfl, fun pos byte held => ?_⟩
@@ -39,9 +40,13 @@ theorem mixed_reassembles : Reassembles fragments 8 (echo 1 2) := by
   have small : pos < 8 := by simpa [echo] using inside
   interval_cases pos <;> cases held <;> decide
 
-theorem mixed_refused : ¬ FirstBlock4 host (answered (echo 1 2)) := by
-  rintro ⟨r, held, f, inside, _, block⟩
+theorem mixed_refused : ¬ PlainAnswer4 host (answered (echo 1 2)) := by
+  rintro ⟨-, r, held, f, inside, _, block⟩
   cases List.mem_singleton.mp held
   rcases List.mem_pair.mp inside with rfl | rfl <;> revert block <;> decide
 
-end IpLayerTop.FirstBlock4Witness
+theorem information_refused : ¬ PlainAnswer4 host
+    (.icmp4 1 (message [15, 0, 0, 0, 0, 1, 0, 1]) .unicast .none .discard [⟨[], [], 0⟩]) :=
+  fun plain => plain (by decide)
+
+end IpLayerTop.PlainAnswer4Witness

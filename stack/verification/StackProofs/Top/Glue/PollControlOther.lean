@@ -29,18 +29,19 @@ def plainEvent : Whole.Ev → Bool
   | .icmp4 .. | .completeReasmIcmp4 .. | .expireReasm4 .. => false
   | _ => true
 
-/-- An event that is about no packet to be judged has all three. -/
-theorem controlled_plain {c₀ : Config} {past : List Nat} {st st' : IpEvolvedState}
+/-- An event that is about no packet to be judged is accounted for. -/
+theorem controlled_plain {c₀ : Config} {log : List IpNativeRoutedEv} {st st' : IpEvolvedState}
     {e : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ st e st')
-    (plain : ∀ ev, wholeEvent e = some ev → plainEvent ev = true) : Accounted c₀ past st e st' := by
+    (plain : ∀ ev, wholeEvent e = some ev → plainEvent ev = true) : Accounted c₀ log st e st' := by
   cases known : wholeEvent e with
   | none =>
-    refine ⟨?_, fun some => absurd known some, ?_⟩
+    refine ⟨?_, fun some => absurd known some, ?_, .other (fun _ is_ => nomatch known.symm.trans is_),
+      fun _ _ _ _ _ is_ => nomatch known.symm.trans is_⟩
     · unfold Explained; rw [known]; trivial
     · unfold Arrived; rw [known]; trivial
   | some ev =>
     have kind := plain ev known
-    refine ⟨?_, routedOwn_of_none step ?_, ?_⟩
+    refine ⟨?_, routedOwn_of_none step ?_, ?_, .other fun ev' is_ => ?_, fun _ _ _ _ _ is_ => ?_⟩
     · unfold Explained; rw [known]
       cases ev <;> trivial
     · have made : owedMadeBy ev = [] := by cases ev <;> first | rfl | cases kind
@@ -50,8 +51,11 @@ theorem controlled_plain {c₀ : Config} {past : List Nat} {st st' : IpEvolvedSt
       | routedRedirect4 => cases known
     · unfold Arrived; rw [known]
       cases ev <;> trivial
+    · cases Option.some.inj (known.symm.trans is_)
+      cases ev <;> first | exact id | cases kind
+    · cases known.symm.trans is_; cases kind
 
-/-- A run of events about no packet to be judged has all three at each step. -/
+/-- A run of events about no packet to be judged is accounted for at each step. -/
 theorem AccountedRun.of_plain {c₀ : Config} {st st' : IpEvolvedState} {es : List IpNativeRoutedEv}
     (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')
     (plain : ∀ e ∈ es, ∀ ev, wholeEvent e = some ev → plainEvent ev = true) : AccountedRun c₀ st es st' :=

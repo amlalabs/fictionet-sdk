@@ -16,15 +16,15 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty tcpIdle : Bool}
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.UdpTurn)
+local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
 
 private abbrev stateAt : EgressAdvance p.State → p.State
   | .next state _ | .stop state _ _ => state
 
-private theorem lower_drain_call_walked {state state' : p.Iface} {dev dev' : p.D} {before continues changed : Bool}
+private theorem lower_drain_call_walked {state state' : p.Iface} {set : p.Sockets} {dev dev' : p.D} {before continues changed : Bool}
     {steps : Steps}
     (returned : iface.egress.InterfaceOf.lower_drain p.driver state now dev before =
-      ok (continues, state', dev', changed)) (made : LowerSteps p now state.stack dev steps) :
+      ok (continues, state', dev', changed)) (made : LowerSteps p now ⟨state, dev, set⟩ steps) :
     ProducedRun p now steps dev dev' (fun a b =>
       iface.egress.InterfaceOf.lower_drain (recordingDevice p.driver) state now (dev, a) before =
         ok (continues, state', (dev', b), changed)) ∧ state'.stack.link.medium = state.stack.link.medium := by
@@ -32,16 +32,18 @@ private theorem lower_drain_call_walked {state state' : p.Iface} {dev dev' : p.D
   have frame : { state with stack := state'.stack } = state' := by
     have same := Library.ok_inj ((lower_drain_of_run run).symm.trans returned)
     exact congrArg (fun result => result.2.1) same
-  exact ⟨(lower_drain_walked run made).imp fun _ _ again => by rw [lower_drain_of_run again, frame],
+  exact ⟨(lower_drain_walked (i := state) run made).imp fun _ _ again => by rw [lower_drain_of_run again, frame],
     lower_drain_keeps_medium run⟩
 
 /-- What a round waits for after a retry: the lower step, and the drain if it sent. -/
-private theorem lower_steps_first {s after : Stack p.R p.MB} {dev dev' : p.D} {went : iface.Went} {steps : Steps}
-    (step : iface.egress.InterfaceOf.lower_step p.driver s now dev = ok (went, after, dev'))
-    (made : LowerSteps p now s dev steps) :
-    ∃ one rest, steps = one ++ rest ∧ ProducedRun p now one dev dev' (fun a b =>
-        iface.egress.InterfaceOf.lower_step (recordingDevice p.driver) s now (dev, a) = ok (went, after, dev', b)) ∧
-      (went ≠ .Sent → rest = []) ∧ (went = .Sent → LowerSteps p now after dev' rest) := by
+private theorem lower_steps_first {s : p.State} {after : Stack p.R p.MB} {dev' : p.D} {went : iface.Went} {steps : Steps}
+    (step : iface.egress.InterfaceOf.lower_step p.driver s.ifaceState.stack now s.dev = ok (went, after, dev'))
+    (made : LowerSteps p now s steps) :
+    ∃ one rest, steps = one ++ rest ∧ ProducedRun p now one s.dev dev' (fun a b =>
+        iface.egress.InterfaceOf.lower_step (recordingDevice p.driver) s.ifaceState.stack now (s.dev, a) =
+          ok (went, after, dev', b)) ∧
+      (went ≠ .Sent → rest = []) ∧
+      (went = .Sent → LowerSteps p now ⟨{ s.ifaceState with stack := after }, dev', s.sockets⟩ rest) := by
   cases made with
   | last ran ends made =>
     cases Library.ok_inj (step.symm.trans ran)
@@ -184,7 +186,7 @@ theorem until_blocked_walked {start out : p.State} {before changed resume : Bool
   | full lower =>
     cases made with
     | full _ made =>
-      exact ⟨(lower_drain_walked lower made).imp fun a _ again => .full (start := start.recorded a) again,
+      exact ⟨(lower_drain_walked (i := start.ifaceState) lower made).imp fun a _ again => .full (start := start.recorded a) again,
         by rw [lower_drain_keeps_medium lower]; exact medium⟩
     | ready drained => cases (same lower drained).1
   | ready lower turns =>
@@ -193,7 +195,7 @@ theorem until_blocked_walked {start out : p.State} {before changed resume : Bool
     | ready drained made then_ =>
       obtain ⟨_, rfl, rfl, rfl⟩ := same lower drained
       have rest := egress_rounds_walked turns (by rw [lower_drain_keeps_medium lower]; exact medium) then_
-      exact ⟨(lower_drain_walked lower made).then rest.1 fun a _ _ again more =>
+      exact ⟨(lower_drain_walked (i := start.ifaceState) lower made).then rest.1 fun a _ _ again more =>
         .ready (start := start.recorded a) again more, rest.2⟩
 
 theorem resume_walked {start out : p.State}

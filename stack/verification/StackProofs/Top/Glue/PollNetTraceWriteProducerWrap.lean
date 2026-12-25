@@ -230,10 +230,7 @@ private theorem unit_of {after : StackEffect.StackIp R MB} {front : List U8}
     (header : (ipTakes R MB).LayerInst.header s.ip unit.requested = ok (.Now head, s.ip))
     (roomIs : room.val = front ++ body.val) (length : front.length = head.len.val) :
     ipCallUnit ⟨.wrap unit.requested room written, s.last_now, s.ip, after⟩ = some (unit.requested, body.val) := by
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    (StackEffect.Tx.ipMem R MB) s.ip unit.requested = _ at header
-  simp only [ipCallUnit, header, Result.match.ok]
-  rw [roomIs, List.drop_left' length]
+  rw [ipCallUnit_wrap header, roomIs, List.drop_left' length]
 
 theorem BarePlan.produced {plan : tx.IpPlan} (planned : BarePlan s plan unit head) (asked : prepared unit)
     (fits : plan.total.val ≤ write.grantBuf.length)

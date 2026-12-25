@@ -238,7 +238,7 @@ event is explained. -/
 theorem silent_record6_refused (st : IpEvolvedState) :
     ¬ Controlled settings (· = hostWith idle) [.evolved (.normal (.recv6 optioned false .none))] st := by
   intro controlled
-  have run := controlled fun e member => List.mem_singleton.1 member ▸ optioned_covered
+  have run := (controlled fun e member => List.mem_singleton.1 member ▸ optioned_covered).control
   generalize one : [IpNativeRoutedEv.evolved (.normal (.recv6 optioned false .none))] = log at run
   cases run with
   | nil => cases one

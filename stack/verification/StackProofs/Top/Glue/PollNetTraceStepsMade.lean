@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollNetTraceIpBook
 import StackProofs.Top.Glue.PollNetTraceBootstrapPermission
@@ -40,20 +41,24 @@ def PublicPermittedSend (p : PublicProfile) (table sent : fictionet_layer_udp.Ud
 
 /-- One step of the list, with the model before it and the model after it. -/
 structure PublicStepRow (p : PublicProfile) where
-  step : IpStepMade p.R p.MB p.UdpTurn
+  step : IpStepMade p.R p.MB p.TransportTurn
   before : PublicModel p
   after : PublicModel p
 
-/-- The models of a step of UDP are those of its own native states: the one it started from, which its
-place in the list names with its clock and its UDP table, and the one native code returned. -/
-def PublicStepRow.Stands {p : PublicProfile} (row : PublicStepRow p) : Prop :=
-  ∀ turn calls, row.step = ⟨.udp turn, calls⟩ →
-    (∃ dev, PublicReached p ⟨turn.iface, dev, turn.sockets⟩ row.before) ∧
-      ∃ dev, PublicReached p ⟨turn.nextIface, dev, turn.nextSockets⟩ row.after
+/-- What the models of a step are of. -/
+structure PublicStepRow.Stands {p : PublicProfile} (row : PublicStepRow p) : Prop where
+  /-- The first model of a step that can write is that of the native state it started from. -/
+  starts : ∀ turn, row.step.kind.states = some turn → ∃ dev, PublicReached p ⟨turn.iface, dev, turn.sockets⟩ row.before
+  /-- At a transport's step TCP has the interface's MTU, and IP and Link are at the time of the poll. The second model
+  is that of the state native code returned. -/
+  transport : ∀ turn, row.step.kind.turn = some turn → turn.sockets.tcp.host.device_mtu = row.before.base.mtu ∧
+    IpLast6FreshAtPollClock turn.iface.stack ∧
+    row.before.base.link.Rel₁ (unlimitedStack turn.iface.stack).link row.before.linkLog row.before.linkEvents ∧
+    ∃ dev, PublicReached p ⟨turn.nextIface, dev, turn.nextSockets⟩ row.after
 
 /-- The rows of a run, one for each step, in order. Each model goes on from the one before it by what
-was seen between them, and all of this together, in order, is `seen`. A row of a step that is not
-UDP's claims no more than that. -/
+was seen between them, and all of this together, in order, is `seen`. A row of a step that
+cannot write claims no more than that. -/
 inductive PublicStepRows (p : PublicProfile) : List (PublicStepRow p) → PublicModel p → List (PublicObservation p) →
     PublicModel p → Prop
   | done {m next : PublicModel p} {seen : List (PublicObservation p)} (follows : m.Follows seen next) :
@@ -71,7 +76,7 @@ permission to send from 0.0.0.0, native `prepare` answered it on the table the s
 the clock it started at, with its permission, and `emit` wrote these octets and left the table the
 step returned. -/
 def PublicStepSent (p : PublicProfile) (row : PublicStepRow p) (k id : Nat) (wire : List U8) : Prop :=
-  ∃ (turn : p.UdpTurn) (calls : List (IpCallAt p.R p.MB)) (send : PublicUdpSend)
+  ∃ (turn : p.TransportTurn) (calls : List (IpCallAt p.R p.MB)) (send : PublicUdpSend)
     (request : fictionet_interface_datagrams.IpSend U32 Unit),
     row.step = ⟨.udp turn, calls⟩ ∧ k = row.before.ended.length ∧ row.after.ended = row.before.ended ++ [(id, .sent wire)] ∧
       ipCallsUnits calls = [(request, wire)] ∧
@@ -136,15 +141,22 @@ theorem PublicStepRows.trans (first : PublicStepRows p a m seen mid) (then_ : Pu
     rw [List.append_assoc, List.append_assoc]
     exact .step follows made stands (ih then_)
 
-/-- Steps that are not UDP's, with no model between them. -/
-theorem PublicStepRows.plain {steps : List (IpStepMade p.R p.MB p.UdpTurn)} (follows : m.Follows seen next)
-    (others : ∀ step ∈ steps, ∀ turn, step.kind ≠ .udp turn) :
+/-- The row of one step. -/
+theorem PublicStepRows.one {step : IpStepMade p.R p.MB p.TransportTurn} (follows : m.Follows seen next)
+    (stands : PublicStepRow.Stands ⟨step, m, next⟩) : PublicStepRows p [⟨step, m, next⟩] m seen next := by
+  simpa only [List.nil_append, List.append_nil] using
+    PublicStepRows.step (row := ⟨step, m, next⟩) (.refl m) follows stands (.done (.refl next))
+
+/-- Steps that cannot write, with no model between them. -/
+theorem PublicStepRows.plain {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (follows : m.Follows seen next)
+    (others : ∀ step ∈ steps, step.kind.states = Option.none) :
     PublicStepRows p (steps.map fun step => ⟨step, m, m⟩) m seen next := by
   induction steps with
   | nil => exact .done follows
   | cons step rest ih =>
     exact .step (until_ := []) (during := []) (row := ⟨step, m, m⟩) (.refl m) (.refl m)
-      (fun turn calls is_ => (others step (List.mem_cons_self ..) turn (congrArg (·.kind) is_)).elim)
+      ⟨fun _ is_ => (nomatch (others step (List.mem_cons_self ..)).symm.trans is_),
+        fun _ is_ => (nomatch (others step (List.mem_cons_self ..)).symm.trans (IpStepKind.states_of_turn is_))⟩
       (ih fun one here => others one (List.mem_cons_of_mem _ here))
 
 /-- No datagram was sent in steps that are not UDP's. -/
@@ -229,7 +241,7 @@ theorem PublicStepsMade.own {call : IpCallAt p.R p.MB} (follows : m.Follows seen
     (accepted : m.accepted.map (·.accepted) <+: next.accepted.map (·.accepted)) :
     PublicStepsMade p [⟨⟨.own, [call]⟩, m, m⟩] m seen next :=
   ⟨.own calls, .plain (steps := [⟨.own, [call]⟩]) follows (by simp), .none (by
-    have quiet : ipCallsUnits (ipCallsOf [(⟨.own, [call]⟩ : IpStepMade p.R p.MB p.UdpTurn)]) = [] := by
+    have quiet : ipCallsUnits (ipCallsOf [(⟨.own, [call]⟩ : IpStepMade p.R p.MB p.TransportTurn)]) = [] := by
       rw [ipCallsOf_one]
       exact ipCallsUnits_none fun one here => by rw [List.mem_singleton.mp here]; exact given
     change _ = _ ++ ipCallsUnits (ipCallsOf [_])

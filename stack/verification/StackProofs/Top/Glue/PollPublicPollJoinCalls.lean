@@ -46,7 +46,7 @@ theorem PublicPollMade.steps {before after : p.State} {call : PublicCall p befor
 
 /-- A run of native steps of a poll leaves the receive limit of Link as it was. -/
 theorem PublicPollMade.limit {a b : p.State} {m : PublicModel p} {device : List (PublicDeviceEvent p.D) → Prop}
-    {made : List (IpStepMade p.R p.MB p.UdpTurn) → Prop} {extra : PublicModel p → Prop}
+    {made : List (IpStepMade p.R p.MB p.TransportTurn) → Prop} {extra : PublicModel p → Prop}
     (ran : PublicPollMade (T := T) (told := told) p a b m device made extra) :
     b.ifaceState.stack.link.receive_limit = a.ifaceState.stack.link.receive_limit :=
   let ⟨_, _, _, _, saw, _⟩ := ran

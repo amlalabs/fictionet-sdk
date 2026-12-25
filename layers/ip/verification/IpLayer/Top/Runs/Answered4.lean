@@ -1,7 +1,7 @@
 import IpLayer.Lemmas.Host.OwedSource
 import IpLayer.Top.Runs.Answers4
 import IpLayer.Top.Runs.Began4
-import IpLayer.Top.Runs.FirstBlock4
+import IpLayer.Top.Runs.PlainAnswer4
 import IpLayer.Top.Runs.Owed
 import IpLayer.Top.Runs.TakenState
 
@@ -28,20 +28,17 @@ theorem answer4_answers_fragment {cfg : HostConfig} {now : Nat} {paths paths' : 
     (answer : Answer4 cfg IpLayerHost.ipChoices now paths full link act owe paths') (clean : Clean4 full)
     (allowed : SourceRouteAllowed4 IpLayerHost.ipChoices full) (source : source4 full = source4 p)
     (number : v4Identification full = v4Identification p)
-    (kind : FictionetSpec.Ip.v4Protocol full = FictionetSpec.Ip.v4Protocol p)
-    (block : (payload4 full).take 8 = (payload4 p).take 8) (protocol : FictionetSpec.Ip.v4Protocol full = 1)
-    (member : f ∈ owe) : Answers4 p f.bytes ∨ InformationReply4 p f.bytes := by
+    (plain : byteAt (payload4 full) 0 ≠ 15) (block : (payload4 full).take 8 = (payload4 p).take 8)
+    (member : f ∈ owe) : Answers4 p f.bytes := by
   have long : 8 ≤ (payload4 full).length := ((answer.accepted (List.ne_nil_of_mem member)).2.2 none).2.1
   have long' : 8 ≤ (payload4 p).length := by have := congrArg List.length block; simp at this; omega
   have octets : ∀ i < 8, byteAt full (v4HeaderLen full + i) = byteAt p (v4HeaderLen p + i) := by
     intro i small
     rw [payload4_byte List.prefix_rfl (by omega), payload4_byte List.prefix_rfl (by omega), byteAt, byteAt,
       ← List.getElem?_take_of_lt small, block, List.getElem?_take_of_lt small]
-  rcases answer4_answers answer clean allowed rfl rfl protocol member with answers | ⟨⟨_, asked⟩, reply⟩
-  rotate_left
-  · exact .inr ⟨⟨kind ▸ protocol, (octets 0 (by omega)).symm.trans asked⟩, reply⟩
-  refine .inl ⟨answers.1.trans source, fun first => ?_⟩
-  have same := answers.2 first
+  have answers := answer4_answers answer clean allowed rfl rfl plain member
+  refine ⟨answers.1, answers.2.1.trans source, fun first => ?_⟩
+  have same := answers.2.2 first
   split at same <;> rename_i kind
   · rw [ite_eq_left kind, same]
     unfold be32 beNat
@@ -56,39 +53,41 @@ reports the datagram handed back. -/
 theorem takenStep_answers4 {wide cfg : HostConfig} {H : Whole.Hosts} {came : List Whole.Below} {q q' : Whole.State}
     {e : Whole.Ev} {f : StackBoundary.Frame} {made : IpNativeRoutedEv} {address : TakenAddress}
     (is_ : made.rule = some (e, address)) (step : TakenStep wide cfg IpLayerHost.ipChoices q e q')
-    (block : FirstBlock4 q e) (floor : 34 ≤ wide.mtu4) (fixed : wide.discover4 = false) (began : Began4 came q)
+    (block : PlainAnswer4 q e) (floor : 34 ≤ wide.mtu4) (fixed : wide.discover4 = false) (began : Began4 came q)
     (member : f ∈ owedMadeBy e) (version : byteAt f.bytes 0 / 16 ≠ 6) :
-    (∃ p, Came4 (came ++ (Whole.whole H IpLayerHost.ipChoices).below e) p ∧
-        (Answers4 p f.bytes ∨ InformationReply4 p f.bytes)) ∨
+    (∃ p, Came4 (came ++ (Whole.whole H IpLayerHost.ipChoices).below e) p ∧ Answers4 p f.bytes) ∨
       ∃ now p link why owe address,
         made.rule = some (.handBack4 now p link why owe, address) ∧ f ∈ owe ∧ Reports4 p f.bytes := by
   have limit := fun d => reply_limit4 (paths := q.paths) floor fixed d
   cases e
-  case icmp4 =>
-    obtain ⟨protocol, ⟨accepted, allowed⟩, _, _, _, answer, _⟩ := step
-    exact .inl ⟨_, ⟨_, List.mem_append_right _ (List.mem_singleton_self _)⟩,
-      answer4_answers answer accepted.2.2.2 allowed rfl rfl protocol member⟩
+  case icmp4 owe =>
+    obtain ⟨_, ⟨accepted, allowed⟩, _, _, _, answer, _⟩ := step
+    cases owe with
+    | nil => cases member
+    | cons =>
+      exact .inl ⟨_, ⟨_, List.mem_append_right _ (List.mem_singleton_self _)⟩,
+        answer4_answers answer accepted.2.2.2 allowed rfl rfl block member⟩
   case handBack4 =>
     obtain ⟨rfl | ⟨full, out, x, cut, carries, error⟩, _⟩ := step
     · cases member
     · exact .inr ⟨_, _, _, _, _, _, is_, member,
         error4_reports_packet error (by split <;> intro _ h <;> cases h) cut (limit full) carries member⟩
   case completeReasmIcmp4 owe =>
-    obtain ⟨r, n, z, body, code, held, v4, finished, _, _, _, rfl, _, protocol, accepted, _, _, _, answer, _⟩ := step
+    obtain ⟨r, n, z, body, code, held, v4, finished, _, _, _, rfl, _, _, accepted, _, _, _, answer, _⟩ := step
     obtain ⟨same, allowed⟩ := began.reassembled held v4 finished.2.2 n code body
     cases owe with
     | nil => cases member
     | cons =>
-      obtain ⟨r', held', piece, inside, start, block⟩ := block
+      obtain ⟨plain, r', held', piece, inside, start, block⟩ := block
       obtain ⟨p, link, input, key, rfl⟩ := (began _ r' held' v4).2 piece inside
-      obtain ⟨source, number, kind⟩ := same p key
+      obtain ⟨source, number, -⟩ := same p key
       exact .inl ⟨p, ⟨link, List.mem_append_left _ input⟩,
-        answer4_answers_fragment answer accepted.2.2.2 allowed source number kind block protocol member⟩
+        answer4_answers_fragment answer accepted.2.2.2 allowed source number plain block member⟩
   case expireReasm4 =>
     obtain ⟨r, held, v4, _, _, ⟨rfl, _⟩ | ⟨_, z, full, out, x, zero, _, _, cut, carries, error⟩, _⟩ := step
     · cases member
     · obtain ⟨_, p, link, input, _, rfl, _⟩ := (began _ r held v4).1 z zero
-      exact .inl ⟨p, ⟨link, List.mem_append_left _ input⟩, .inl <|
+      exact .inl ⟨p, ⟨link, List.mem_append_left _ input⟩,
         (error4_reports_packet error (by intro _ h; cases h) cut (limit full) carries member).answers rfl rfl⟩
   case icmp6 =>
     obtain ⟨_, _, _, _, accepted, answer, _⟩ := step
@@ -98,35 +97,33 @@ theorem takenStep_answers4 {wide cfg : HostConfig} {H : Whole.Hosts} {came : Lis
     exact absurd (answer6_held (c := q.cfg6 wide) accepted.1 accepted.2.1 rfl answer f member).version version
   case reject6 =>
     obtain ⟨⟨_, _, sent, shape⟩ | silent, _⟩ := step
-    · exact absurd (report6_version shape sent.2 f member) version
+    · exact absurd (report6_packet shape sent.2 f member).2 version
     · rw [silent.1] at member; cases member
   case handBack6 =>
     obtain ⟨⟨_, _, _, _, _, _, _, sent, shape⟩ | silent, _⟩ := step
-    · exact absurd (report6_version shape sent f member) version
+    · exact absurd (report6_packet shape sent f member).2 version
     · rw [silent.1] at member; cases member
   case completeReasmReject6 =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, sent, shape⟩ | silent, _⟩ := step
-    · exact absurd (report6_version shape sent.2 f member) version
+    · exact absurd (report6_packet shape sent.2 f member).2 version
     · rw [silent.1] at member; cases member
   case expireReasm6 =>
     obtain ⟨_, _, _, _, _, answer, _⟩ := step
     obtain rfl := Option.mem_toList.mp member
     obtain ⟨_, report, out, x, _, _, sent, rfl, same⟩ := answer
-    exact absurd (report6_version (owe := some f) same sent f member) version
+    exact absurd (report6_packet (owe := some f) same sent f member).2 version
   all_goals cases member
 
 /-- Each IPv4 message that an event of a run makes answers a packet that came, or is the error about the datagram
 that the transport handed back in this event: it goes to that packet's sender, an Echo Reply with the identifier and
 the sequence number of the request, an error with the header it is about. A message put together has its first
-octets from one packet by `block`, which the rules leave open. Of an Information Reply it says only that
-its request came. Not said: a group call's own reports, which answer nothing. -/
+octets from one packet by `block`, which also says what else the rules leave open. Not said: a group call's own reports, which answer nothing. -/
 theorem ipNativeRoutedRuns_answers4 {c₀ : fictionet_layer_ip.Config} {e4₀ : List fictionet_layer_ip.Cidr4}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {log : List IpNativeRoutedEv} {st st' : IpEvolvedState}
     {e : IpNativeRoutedEv} {f : StackBoundary.Frame} (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st)
-    (step : IpNativeRoutedStep c₀ st e st') (block : e.FirstBlock4 st) (mtu : 34 ≤ c₀.mtu.val) (member : f ∈ owedMade e)
+    (step : IpNativeRoutedStep c₀ st e st') (block : e.PlainAnswer4 st) (mtu : 34 ≤ c₀.mtu.val) (member : f ∈ owedMade e)
     (called : ∀ change, e ≠ .evolved (.setting (.group change))) (version : byteAt f.bytes 0 / 16 ≠ 6) :
-    (∃ p, Came4 ((log ++ [e]).flatMap (ipNativeRoutedBelow c₀)) p ∧
-        (Answers4 p f.bytes ∨ InformationReply4 p f.bytes)) ∨
+    (∃ p, Came4 ((log ++ [e]).flatMap (ipNativeRoutedBelow c₀)) p ∧ Answers4 p f.bytes) ∨
       ∃ now p link why owe address,
         e.rule = some (.handBack4 now p link why owe, address) ∧ f ∈ owe ∧ Reports4 p f.bytes := by
   have began := ipNativeRoutedRuns_began4 runs
@@ -136,7 +133,7 @@ theorem ipNativeRoutedRuns_answers4 {c₀ : fictionet_layer_ip.Config} {e4₀ : 
     obtain ⟨r, held, v4, _, _, ⟨rfl, _⟩ | ⟨z, zero, _, _, _, _, _, full, out, x, error, cut, carries, _⟩, _⟩ := step
     · cases member
     · obtain ⟨_, p, link, input, _, rfl, _⟩ := (began k r held v4).1 z zero
-      exact .inl ⟨p, ⟨link, List.mem_append_left _ input⟩, .inl <|
+      exact .inl ⟨p, ⟨link, List.mem_append_left _ input⟩,
         (error4_reports_packet error (by intro _ h; cases h) cut (reply_limit4 mtu rfl full) carries member).answers
           rfl rfl⟩
   | routedRedirect4 => cases member

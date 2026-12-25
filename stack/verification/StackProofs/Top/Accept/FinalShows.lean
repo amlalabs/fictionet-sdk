@@ -1,5 +1,4 @@
 import StackProofs.Top.Accept.ArpShown
-import StackProofs.Top.Accept.FinalOpenShows
 import StackProofs.Top.Accept.FinalOpenSettings
 import StackProofs.Top.Accept.FinalOpenWakes
 import StackProofs.Top.Accept.FinalReads
@@ -27,6 +26,7 @@ import StackProofs.Top.Accept.LinkAsked
 import StackProofs.Top.Accept.LinkGivenRecord
 import StackProofs.Top.Accept.MessagesAnswered
 import StackProofs.Top.Accept.SourcesShown
+import StackProofs.Top.Accept.StationsOwes
 
 /-! # The last join: `CallShows` for one call
 
@@ -141,7 +141,7 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
   messages := messages_answered c.ordered c.ran fun ip idle whole =>
     c.stood.messages.rested c.stood.with_.reached c.stood.with_.program c.stood.with_.holds c.stood.with_.table.ready
       c.stood.settings.held.given c.stood.with_.names ip idle whole
-  stations := FinalOpen.stations c
+  stations := c.stationsRight
   clock := clocked_of_stands c.stood.with_.standsAt call c.ran.shown
   tcpClock := tcpClock g step
   settings := c.settingsAsked

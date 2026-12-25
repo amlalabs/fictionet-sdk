@@ -1,3 +1,4 @@
+import IpLayer.Top.Fragment.Arrive6Shows
 import IpLayer.Top.Routed.Expire
 import StackProofs.Top.Glue.PollControlEnds
 import StackProofs.Top.Glue.PollEntryIpNativeRouted
@@ -29,6 +30,11 @@ def _root_.IpLayerTop.IpNativeRoutedEv.SilentAt (c₀ : Config) (t : Nat) (ev : 
   ipNativeRoutedBelow c₀ ev = [] ∧ ipNativeRoutedAbove c₀ ev = [] ∧
     ipNativeRoutedUp c₀ ev = [] ∧ ipNativeRoutedDown c₀ ev = [] ∧ ipNativeRoutedTime c₀ ev = some t
 
+theorem _root_.IpLayerTop.Between.silent {t : Nat} {ev : IpNativeRoutedEv} (between : Between t ev) :
+    ev.SilentAt c₀ t := by
+  have shows := between.shows (c₀ := c₀)
+  exact ⟨by simpa using shows.below, shows.above _ (.head _), shows.up _ (.head _), shows.down _ (.head _), between.timed⟩
+
 /-- The two states as IP's own theorems read them. -/
 theorem IpNativeRoutedInv.at_ (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (stored : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm) (unfinished : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
@@ -57,14 +63,6 @@ theorem _root_.IpLayerTop.Ended.accounted : AccountedRun c₀ st es st1 :=
 
 theorem _root_.IpLayerTop.Ended.runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st1 :=
   ended.accounted.steps
-
-theorem _root_.IpLayerTop.Ended.silent : ∀ e ∈ es, e.SilentAt c₀ clock.val := by
-  intro e member
-  obtain ⟨_, _, named, _⟩ := ended.ends e member
-  cases e with
-  | orderedExpire4 => cases named; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  | routedRedirect4 => cases named
-  | evolved ev => cases ev <;> (try cases ‹Whole.Ev›) <;> cases named <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem _root_.IpLayerTop.Ended.none_expired (none_ : es = []) : s1 = s ∧ st1 = st := by
   subst none_
