@@ -55,14 +55,6 @@ private theorem pads (out : Slice U8) {total least : Usize} (ordered : total.val
 private theorem due_run (s : Stack R MB) : ∃ s', Stack.sync_link_due s = ok s' := by
   rw [StackEffect.sync_link_due_eq]; split <;> exact ⟨_, rfl⟩
 
-private theorem progress_run (ip : StackDriven.IpState R MB) : ∃ ip',
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
-      ip = ok ip' := by
-  rcases IpEffect.ip_lower_progress_effect (StackEffect.Tx.ipMem R MB) ip with same | cleared
-  · exact ⟨_, same⟩
-  · exact ⟨_, cleared⟩
-
 /-- Link's own frame. -/
 theorem emit_link_returns {s : Stack R MB} {len : Usize} {room : Slice U8} (enough : len.val ≤ room.length)
     (writes : ∀ out : Slice U8, out.length = len.val → ∃ link wire,
@@ -75,7 +67,7 @@ theorem emit_link_returns {s : Stack R MB} {len : Usize} {room : Slice U8} (enou
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
     fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
     s.link s.last_now body = _ at emitted
-  obtain ⟨ip, progress⟩ := progress_run s.ip
+  obtain ⟨ip, progress⟩ := IpLayerTop.lower_progress_returns (StackEffect.Tx.ipMem R MB) s.ip
   obtain ⟨out, due⟩ := due_run { s with link, ip }
   refine ⟨out, back wire, ?_, keeps wire⟩
   unfold tx.Stack.emit_lower tx.Stack.emit_link
