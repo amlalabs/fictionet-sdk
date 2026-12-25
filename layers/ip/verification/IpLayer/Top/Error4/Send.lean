@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Send.OwedFrame
 import IpLayer.Lemmas.SpecFields.Write4
 import IpLayer.Lemmas.WireMut
 import IpLayer.Top.Error4.Whole
@@ -47,6 +48,15 @@ theorem SentFrame4.version {c : Config} {from_ to_ nh : U32} {meaning : Icmp4Mes
   obtain ⟨_, _, carries, _⟩ := sent.carries
   by_contra wrong
   exact carries.1.1 .badVersion ⟨by have := sent.length_eq; omega, wrong⟩
+
+theorem SentFrame4.header4 {c : Config} {from_ to_ nh : U32} {meaning : Icmp4Message} {whole data : Slice U8}
+    {f : StackBoundary.Frame} {out : Ipv4Datagram} (sent : SentFrame4 c from_ to_ meaning whole data nh f out) :
+    OwedHeader4 f.bytes := by
+  obtain ⟨_, _, carries, same⟩ := sent.carries
+  rcases same with rfl | ⟨_, _, _, header⟩
+  · exact owedHeader4_of carries.1.fields.meaning sent.version sent.ihl_eq sent.dont_fragment
+  · exact owedHeader4_of carries.1.fields.meaning sent.version (by rw [header]; exact sent.ihl_eq)
+      (by rw [header]; exact sent.dont_fragment)
 
 /-- What `v4.send` leaves when the next hop is `hop`: the host `h'` and the frames `owe` it owes for it. -/
 structure Sent4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config)
@@ -282,10 +292,11 @@ theorem Sent4.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : C
     {host h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {owed owe : List StackBoundary.Frame} {from_ to_ : U32}
     {msg : fictionet_proto_ip.icmp.Message} {meaning : Icmp4Message} {whole data : Slice U8} {hop : Option U32}
     (sent : Sent4 mem c host owed from_ to_ msg meaning whole data hop h' owe) :
-    owe.length ≤ 1 ∧ ∀ f ∈ owe, f.bytes.length = 28 + data.length ∧ f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := by
+    owe.length ≤ 1 ∧ ∀ f ∈ owe, f.bytes.length = 28 + data.length ∧ f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
+      (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes) := by
   rcases sent.outcome with ⟨rfl, _⟩ | ⟨_, f, _, rfl, _, frame⟩
   · simp
-  · simpa using ⟨frame.length_eq, frame.fits, frame.tos⟩
+  · simpa using ⟨frame.length_eq, frame.fits, frame.tos, fun _ => frame.header4⟩
 
 /-- `v4.send` puts at most one message in the queue. -/
 theorem Sent4.len_le {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config}
@@ -305,7 +316,7 @@ theorem RoutedInv.owing4 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     {icmp : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {owe : List StackBoundary.Frame}
     (owes : Owes mem icmp (q.owed ++ owe)) (count : icmp.count = s.host.icmp.count) (size : icmp.size = s.host.icmp.size)
-    (wire : ∀ f ∈ owe, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0) :
+    (wire : ∀ f ∈ owe, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes)) :
     RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp } } { q with owed := q.owed ++ owe } := by
   simpa [withOwed] using inv.owing (o := (s.host.limit, s.host.limit4, icmp)) (more := []) inv.limitLeNow owes count size
     (by simpa using inv.limit) inv.limit4 wire

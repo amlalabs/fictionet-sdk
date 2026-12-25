@@ -30,7 +30,7 @@ theorem Owing6.at_ (owing : Owing6 mem h.config h.addresses6 h.routes6 { s with 
     owing.size owing.limit (by show host'.limit4.tokens.val ≤ 10; rw [owing.core.limit4]; exact at_.inv.limit4)
     (fun f inside => by
       obtain ⟨_, fits, _, goes⟩ := owing.sent f (by simpa using inside)
-      exact ⟨fits, goes.tos⟩)
+      exact ⟨fits, goes.tos, goes.header4⟩)
   rw [← wrote] at inv
   exact { at_ with inv, entries4 := by rw [hostSameCore_redirOf owing.core]; exact at_.entries4 }
 

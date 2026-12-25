@@ -82,7 +82,7 @@ def RoutedFld.holds (f : RoutedFld)
   | .redirGateway => s.host.redirect4_set = true → bcastHop4 e4 s.host.redirect4_gw = false
   | .routeCache => RoutedCache c e6 r4 r6 s.host
   | .reasm => ∃ cfg : HostConfig, IpLayerReassemble.ReasmInv mem cfg s.reasm q.reasm
-  | .owedWire => ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0
+  | .owedWire => ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes)
   | .paths => RoutedPaths c (redirOf s.host) q.paths
   | .routes4Take => ∃ rows, mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref s.host.routes4 = ok rows ∧
       s.host.routes4_len.val ≤ rows.length ∧ rows.val.take s.host.routes4_len.val = r4
@@ -320,7 +320,8 @@ theorem RoutedInv.owing (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     {frames : List StackBoundary.Frame} {more : List Nat} (last : o.1.last.val ≤ s.host.now.val)
     (owes : Owes mem o.2.2 (q.owed ++ frames)) (count : o.2.2.count = s.host.icmp.count)
     (size : o.2.2.size = s.host.icmp.size) (limit : LimitInv o.1 (q.errors6 ++ more))
-    (limit4 : o.2.1.tokens.val ≤ 10) (wire : ∀ f ∈ frames, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0) :
+    (limit4 : o.2.1.tokens.val ≤ 10)
+    (wire : ∀ f ∈ frames, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes)) :
     RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := withOwed s.host o }
       { q with owed := q.owed ++ frames, errors6 := q.errors6 ++ more } :=
   routedInv_frame h [.limit, .limit4, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed, .errors6]
