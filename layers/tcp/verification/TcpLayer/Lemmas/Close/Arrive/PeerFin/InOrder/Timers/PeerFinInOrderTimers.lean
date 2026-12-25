@@ -108,7 +108,7 @@ without text, on ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2: as
 the delayed-ACK timer and raise the unacknowledged count by one (RFC 9293 section 3.10.7.4,
 seventh check; RFC 1122 4.2.3.2): outside TIME-WAIT the timer is the old one or the count is
 positive, the count grows by at most one, and an armed timer has a positive count. -/
-theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_in_order_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}

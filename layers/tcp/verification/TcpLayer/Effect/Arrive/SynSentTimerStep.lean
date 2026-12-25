@@ -106,8 +106,10 @@ theorem arrive_syn_sent_timer {row next : conn.Conn B E} {mss : Option U16} {sca
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {bytes : Slice U8} {shift : U8}
     {reply : arrive.Reply}
     (run : arrive.Conn.arrive_syn_sent iR iM eR eM row mss scaling sack seg bytes shift = ok (reply, next))
-    (unacked : row.send.una = row.send.iss) (idle : row.send.max = row.send.una → row.send.next = row.send.una) :
-    TimerStep next row := by
+    (unacked : row.send.una = row.send.iss) (sent : row.send.una.val ≤ row.send.next.val)
+    (most : row.send.next.val ≤ row.send.max.val) : TimerStep next row := by
+  have idle : row.send.max = row.send.una → row.send.next = row.send.una := fun none_ =>
+    UScalar.eq_of_val_eq (Nat.le_antisymm (none_ ▸ most) sent)
   have opened {shaken acked offered : conn.Conn B E} {ack : U64}
       (status : SynSentAckStatus row seg.flags seg.ack seg.stamps true)
       (handshake : SynSentHandshake iR iM eR eM row mss scaling sack seg shift true shaken)

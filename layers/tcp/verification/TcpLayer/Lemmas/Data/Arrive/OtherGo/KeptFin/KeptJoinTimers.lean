@@ -117,7 +117,7 @@ row has unacknowledged octets) and `arrive_fin`'s ESTABLISHED shapes (idle Off k
 idle On rearmed). Also the generation, `owes` (the ACK is owed), the probe count with
 keep-alive off and the outstanding mark. -/
 theorem kept_join_timers
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}

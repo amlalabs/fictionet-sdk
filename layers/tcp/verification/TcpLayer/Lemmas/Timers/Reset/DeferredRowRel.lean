@@ -3,6 +3,7 @@ import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
+import TcpLayer.Lemmas.Late.Window.Open
 import TcpSegment
 import TcpProtoSpec.Cubic
 import AddressOctets
@@ -647,7 +648,9 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           · rw [← frame]
             exact TcpLayerTopTimersChosen.deferRow_windowWaits arm
               ((hci.row_now_le j r0 ha0.1).trans hclk_le) preparedClock
-              (fun live rested => rested.window ha0.2.2.2 four (hRows.connected ha0.1 four) live)
+              (fun live rested =>
+                have four := rested.four ha0.2.2.2
+                rested.window ha0.2.2.2 four (hRows.connected ha0.1 four) live)
               (hdue.window_waits j r0 inc ha0)
           · rw [← frame, hs1_clk']
             exact TcpLayerTopTimersChosen.deferRow_resendKept arm (hdue.resend_kept _ _ inc ha0) hclk_le)

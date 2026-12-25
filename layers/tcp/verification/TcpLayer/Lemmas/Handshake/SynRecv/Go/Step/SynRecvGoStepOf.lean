@@ -525,7 +525,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     (readsC.ecn_off_quiet hft)
   simp only [← TcpLayerTopHandshakeSynRecvGoOpen.burstEs_cv] at fields
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, t_rlo', t_rhi', -⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (c := ({ row with now := eff } : conn.Conn Bf Rn)) 
+    TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (c := ({ row with now := eff } : conn.Conn Bf Rn))
       hsr timedSlot old_hold_floor old_persist_floor
       old_tw_only ⟨d_min, d_ka, d_off⟩ (hNB.timers_wake_eq at_ row hslot) s_kam s_utm s_iff t_kaf
       t_os t_lh t_ps hlo env.recv_win hruns hroomR hnotB hseg hflags.1 past hflags.2
@@ -567,7 +567,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     (TcpLayerTopDataGeneralGoAdvReact.burstEs_reactEntry x.t optRtt optUrg optCong emitCwndRed
       (fun _ he => nomatch he))
     (TcpLayerTopHandshakeSynRecvGoMatch.burstEs_one_cong _ _ _ _ _)
-    hwire hclk2 hnpo fields hecn
+    hwire hnpo fields hecn
     (by show eff.val < seq.FAR.val; rw [F.eff_eq]; exact hRel.clock_inv.call_max_lt_far now)
   -- `ProcOut` on the row after its clock step, which is the row's.
   have hout := procOut_of_adv (cookieKey := cookieKey) (deviceMtu := deviceMtu) (hsettle := by

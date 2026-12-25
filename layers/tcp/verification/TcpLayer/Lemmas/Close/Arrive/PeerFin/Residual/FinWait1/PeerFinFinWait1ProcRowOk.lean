@@ -506,7 +506,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   -- ACK covers our FIN, moves it to FIN-WAIT-2 keeping its send state, RTT state and Karn
   -- marker (`peerFin_est_adv_ack_stage`); the acknowledged offset of the old log is
   -- SND.UNA - ISS - 1 with our FIN queued, unsent or sent and unacknowledged.
-  have hadv_rto := peerFin_fw1_adv_rto hrel hR hRows hNB hslot hfw1 hfresh hnoKept hcs_nm hmatch0 hrec env hnow hseg hnet hverd hrst hsyn hack hfin hbytes htaken hchecks hgo hrun hlift htv hready hclk optCong emitCwndRed rs hrsDef hcrDef hocDef hsnd
+  have hadv_rto := peerFin_fw1_adv_rto hrel hR hRows hNB hslot hfw1 hfresh hnoKept hcs_nm hmatch0 hrec env hnow hseg hnet hverd hrst hsyn hack hfin hbytes htaken hchecks hgo hrun hlift htv hready optCong emitCwndRed rs hrsDef hcrDef hocDef hsnd
   have hrlku :
       Fld.rto_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
         (procInc inc (Entry.received x m :: es)) ∧
@@ -687,7 +687,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
       (by rw [hcs_nm]; simp)
-  have hclose_rt := peerFin_fw1_close_rt hR hRows hNB hslot hfw1 hfresh hnoKept hcs_nm hmatch0 env hseg hverd hrst hsyn hack hfin hbytes htaken hchecks hgo hrun hlift hready (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk optCong emitCwndRed rs hrsDef hcrDef hocDef hsnd hadv_rto htime
+  have hclose_rt := peerFin_fw1_close_rt hR hRows hNB hslot hfw1 hfresh hnoKept hcs_nm hmatch0 env hseg hverd hrst hsyn hack hfin hbytes htaken hchecks hgo hrun hlift hready (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) optCong emitCwndRed rs hrsDef hcrDef hocDef hsnd hadv_rto htime
   have hretrans' : Fld.retrans_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     rcases hcl_tw with hcl | htw
@@ -718,7 +718,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       htr0.congestion_records hnest (entries inc.log).length
     rwa [List.take_length] at h0
   -- `ecn_sync` (S3): read from the run on an advancing ACK, in and outside a SACK entry into recovery.
-  obtain ⟨hecn', hcong', hsynEpoch⟩ := peerFin_fw1_ecn_cong_epoch (now := now) hrel hR hRows hNB hslot hfw1 hfresh hnoKept hcs_nm hmatch0 hrec env hseg hnet hverd hrst hsyn hack hfin hbytes htaken hchecks hgo hrun hlift hready hclk optCong emitCwndRed rs hrsDef hcrDef hocDef hsnd hcongPast hadv_rto hcongNone
+  obtain ⟨hecn', hcong', hsynEpoch⟩ := peerFin_fw1_ecn_cong_epoch (now := now) hrel hR hRows hNB hslot hfw1 hfresh hnoKept hcs_nm hmatch0 hrec env hseg hnet hverd hrst hsyn hack hfin hbytes htaken hchecks hgo hrun hlift hready optCong emitCwndRed rs hrsDef hcrDef hocDef hsnd hcongPast hadv_rto hcongNone
   obtain ⟨hurgOk, hurgNew, -, -⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent
     (bts := bts) hRows hslot hmatch0 env (Or.inr (Or.inl hfw1)) hfresh hnoKept hseg hrst hsyn hack hfin hverd
     hbytes hchecks hgo hrun htaken (arv.ce && ecnOn c) [] samp

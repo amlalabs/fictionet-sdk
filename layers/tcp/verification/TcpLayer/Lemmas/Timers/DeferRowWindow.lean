@@ -81,8 +81,8 @@ theorem deferRow_windowWaits {a : Agreed} {log : List (Entry M)}
   have text := fun k x m stood at_ => deferRow_textWaitsFrom arm later (waits.text k x m stood at_)
   rcases shape with rfl | ⟨_, _, _, _, rfl, _⟩
   · refine waits.of_frame (fun _ => marked _) (persist := ?_)
-    rcases TcpEffect.waitTimers_cases next with same | ⟨-, -, sooner, moved⟩
-    · exact .inl (congrArg conn.Timers.persist same)
+    rcases TcpEffect.waitTimers_cases next with same | ⟨-, -, -, moved⟩
+    · exact .inl (show (TcpEffect.waitTimers next).persist = _ from congrArg conn.Timers.persist same)
     · refine .inr ⟨persist_le _, fun live rested => .inl ?_⟩
       change (TcpEffect.waitTimers next).persist.val ≤ _
       rw [moved]

@@ -685,7 +685,6 @@ theorem synRecv_go_procRowOk
     (hone : ∀ i t c, es[i]? = some (.congestion t c) →
       ∀ e ∈ es.take i, ∀ t' c', e ≠ .congestion t' c')
     (hwire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log)
-    (hclk : clk.val ≤ s'.clock.val)
     -- no endpoint obligation pending after the arrival and its reactions
     (hnpo : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))

@@ -212,7 +212,7 @@ theorem seated_final_procRowOk
     recv.hlo recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst
     (TcpLayerOldSyn.past_of_no_syn hsyn) hack hverd recv.hrfin
     recv.hnoKept hbytes hgo hrun rfl hdata op.ackTaken hacc hnxt hrwnd hq (fun _ => htsv) hinv hinw hxt
-    hes hone hwire (Nat.le_refl _) hnpo (by rw [hid]; exact hawaits)
+    hes hone hwire hnpo (by rw [hid]; exact hawaits)
     (by rw [hid', hid]; exact named) hecn (by rw [now0]; exact hclock) hxp
   rw [hid] at hok
   rw [TcpLayerCookieInv.open_log_eq, TcpLayerCookieInv.openInc_eq_procInc]

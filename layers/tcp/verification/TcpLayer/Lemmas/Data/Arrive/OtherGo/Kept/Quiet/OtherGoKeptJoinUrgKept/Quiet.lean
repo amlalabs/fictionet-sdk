@@ -290,7 +290,7 @@ theorem peerFin_est_kept_quiet_procRowOk
     hhop', hkam', hutm', hon_pr, hpa_eq, hpr_off_eq, hout_since⟩ :=
     TcpLayerTopDataArriveOtherGoKeptFin.kept_join_timers (m := m) (tv := tv) hrel hR hRows hNB hDue
       hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst
-      hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv htext hclk
+      hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv htext
   have hst_sync := TcpLayerTopDataArriveOtherGoKeptFin.kept_join_state_sync (m := m) (tv := tv)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce
     hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv htext hclk

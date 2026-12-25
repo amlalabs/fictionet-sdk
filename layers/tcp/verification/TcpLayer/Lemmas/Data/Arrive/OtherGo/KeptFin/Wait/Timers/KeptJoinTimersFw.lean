@@ -101,7 +101,7 @@ CLOSING the ACK check's retransmission and persist timers. In both the ACK deadl
 or the row has unacknowledged octets, the idle state and keep-alive clauses hold, no keep-alive
 probe is owed, and the wake time is the earliest timer. -/
 theorem kept_join_timers_fw
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg}
