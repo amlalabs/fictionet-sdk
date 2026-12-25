@@ -55,11 +55,12 @@ theorem read_bare (dec : TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegme
   replace five : decoded.fields.data_offset.val = 5 := five
   rw [five, Slice.len_val] at text
   exact ⟨Option.map_eq_none_iff.mp rep.ws, (TcpLayerTopDataTakePredictedDecode.rep_nil _ rep).2,
-    by rw [header], by rw [header], by rw [header, seq], by rw [header, ack], by rw [header, flags], by rw [header], text, data⟩
+    by rw [header], by rw [header], by rw [header, seq], by rw [header, ack], by rw [header, flags],
+    by rw [header], text, data⟩
 
 /-- Header prediction answers no segment for a row in SYN-SENT. -/
-private theorem predicted_past {t after : Tcp M Bf Rn Rw Ow} {i offset header : Usize} {put} {seqWire ackWire w3 w4 : U32}
-    {flags : U8} {window : U16} {now : U64} {out : Arrived}
+private theorem predicted_past {t after : Tcp M Bf Rn Rw Ow} {i offset header : Usize} {put}
+    {seqWire ackWire w3 w4 : U32} {flags : U8} {window : U16} {now : U64} {out : Arrived}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t.rows i = ok (some row, put))
     (run : Tcp.take_predicted mem t i bytes seqWire ackWire w3 w4 offset header flags window now =
       ok (some out, after)) : row.incarnation.state ≠ .SynSent := by

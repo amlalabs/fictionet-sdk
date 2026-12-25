@@ -18,7 +18,7 @@ set_option autoImplicit false
 namespace TcpLayerTopDataRecv
 
 /-- The readings of the received data at one protocol log. -/
-private def reads (a : Agreed) (p : List Event) :=
+def reads (a : Agreed) (p : List Event) :=
   (rcvdData a p, peerOctets a p, acceptedBytes a p, peerFinSeq a p)
 
 private theorem reads_snoc_local (a : Agreed) (p : List Event) (e : Event)
@@ -51,7 +51,7 @@ private theorem reads_snoc_local (a : Agreed) (p : List Event) (e : Event)
   unfold reads
   rw [data, octets, accepted, fin]
 
-private theorem reads_append_local (a : Agreed) (p q : List Event)
+theorem reads_append_local (a : Agreed) (p q : List Event)
     (other : ∀ e ∈ q, ∀ x, e ≠ .received x) : reads a (p ++ q) = reads a p := by
   induction q using List.reverseRecOn with
   | nil => rw [List.append_nil]
