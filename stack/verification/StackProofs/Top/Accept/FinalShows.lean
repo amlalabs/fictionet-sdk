@@ -67,7 +67,7 @@ theorem settingsAsked (c : CallRan codeOffsets s n call m next seen entries call
   learns := FinalOpen.learns c
   link4 := link4_asked c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown
   link6 := link6_asked c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown
-    (link_own6_in_record c.stood.with_.reached c.stood.settings.model c.stood.starts c.stood.with_.records)
+    (link_own6_in_record c.stood.with_.reached c.stood.with_.holds c.stood.starts c.stood.with_.records)
   broadcasts := broadcasts_asked c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown
 
 theorem inForce (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
