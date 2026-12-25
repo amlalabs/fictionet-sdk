@@ -12,7 +12,8 @@ No run of `ControlRun` has the step of a host that
 * hands up a packet to an interface-local group from another node (`interface_local_refuted`), or one with too much padding (`padded_refuted`);
 * leaves an Echo Request to a group unanswered with no reason (`group_echo_refuted`);
 * gives up a reassembly whose deadline is still to come for a fragment of another datagram, but the oldest one when every place is
-  taken (`fragment_keeps_live_reassemblies`).
+  taken (`fragment_keeps_live_reassemblies`): not a newer one (`newer_given_up_refuted`), and none while a place is free
+  (`given_up_with_a_free_place_refuted`).
 
 `echo_sound`, `ah_packet`, `esp_packet`, `local_packet`, `padded_packet` and `echo_packet` are packets these speak of. -/
 
@@ -233,6 +234,25 @@ theorem fragment_keeps_live_reassemblies {ev : Whole.Ev} {now : Nat} {k : Key} (
     case routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; exact arrives.elim
     case configuredReconfig6 => obtain ⟨_, _, _, ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩⟩ := step <;> exact arrives.elim
   | _ => cases known
+
+/-- Another than the oldest is given up. -/
+theorem newer_given_up_refuted {ev : Whole.Ev} {now : Nat} {k : Key} (known : wholeEvent e = some ev) (arrives : FragmentArrives now k ev)
+    (gone : ∀ before, ControlRun c₀ start log before → ∃ other r, (other, r) ∈ before.q.reasm ∧ other ≠ k ∧ now < r.deadline ∧
+      before.q.reasm.head? ≠ some (other, r) ∧ (other, r) ∉ st.q.reasm) : ¬ ControlRun c₀ start (log ++ [e]) st := by
+  intro run
+  obtain ⟨before, ran, -, keeps⟩ := fragment_keeps_live_reassemblies known arrives run
+  obtain ⟨other, r, there, apart, live, newer, lost⟩ := gone before ran
+  exact (keeps other r there apart live).elim lost (newer ·.2.2)
+
+/-- One is given up while a place is free. -/
+theorem given_up_with_a_free_place_refuted {ev : Whole.Ev} {now : Nat} {k : Key} (known : wholeEvent e = some ev)
+    (arrives : FragmentArrives now k ev) (gone : ∀ before, ControlRun c₀ start log before → ∃ other r, (other, r) ∈ before.q.reasm ∧
+      other ≠ k ∧ now < r.deadline ∧ before.q.reasm.length < before.q.slots ∧ (other, r) ∉ st.q.reasm) :
+    ¬ ControlRun c₀ start (log ++ [e]) st := by
+  intro run
+  obtain ⟨before, ran, -, keeps⟩ := fragment_keeps_live_reassemblies known arrives run
+  obtain ⟨other, r, there, apart, live, free, lost⟩ := gone before ran
+  exact (keeps other r there apart live).elim lost (Nat.not_le.mpr free ·.1)
 
 /-! ## The packets -/
 

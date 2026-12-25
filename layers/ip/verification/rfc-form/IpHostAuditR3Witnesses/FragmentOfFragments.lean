@@ -51,9 +51,9 @@ theorem positive_completed_packet_kept_as_fragment :
   · unfold Reassembly.TooLong Reassembly.reach; decide +kernel
   · unfold ReassemblyEcn EcnReassembly; decide +kernel
   · refine ⟨by simp [qNested], by unfold WellFormed6; decide +kernel, by unfold Addressed6; decide +kernel, by decide +kernel,
-      by unfold Queueable Aligned; decide +kernel, rInner, .inl ⟨by simp [qNested], ?_⟩,
+      by unfold Queueable Aligned; decide +kernel, rInner, .inl ⟨by simp [qNested], by simp [qNested], ?_⟩,
       .inl ⟨not_finished_of_last_none rInner rfl, ?_⟩⟩
     · simp [rInner, more, timeout, testCfg]
-    · simp [qNested, initState, key]
+    · simp [qNested, initState, key, State.keep]
 
 end FictionetSpec.Ip.Host.Whole.AuditR3Witnesses
