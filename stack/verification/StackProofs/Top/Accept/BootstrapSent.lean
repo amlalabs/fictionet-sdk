@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.BootstrapHeld
+import StackProofs.Top.Glue.PollNetTraceStepRowAt
 
 /-! # A datagram that went from 0.0.0.0 in a call could go before it
 
@@ -15,19 +16,6 @@ namespace StackGlue.Poll
 open StackAccept (asksPermission noPermit_of_saw shownBy)
 
 variable {p : PublicProfile} {before after : p.State} {m next : PublicModel p} {seen : List (PublicObservation p)}
-
-/-- The model a row starts from goes on from the first one by the first part of what was seen. -/
-theorem PublicStepRows.upTo {rows : List (PublicStepRow p)} (models : PublicStepRows p rows m seen next)
-    {i : Nat} {row : PublicStepRow p} (here : rows[i]? = some row) :
-    ∃ first rest, seen = first ++ rest ∧ m.Follows first row.before ∧ row.Stands := by
-  induction models generalizing i with
-  | done => simp at here
-  | step follows made stands _ ih =>
-    cases i with
-    | zero => obtain rfl := Option.some.inj here; exact ⟨_, _, rfl, follows, stands⟩
-    | succ i =>
-      obtain ⟨first, rest, rfl, more, stands⟩ := ih here
-      exact ⟨_, rest, by simp only [List.append_assoc], follows.trans (made.trans more), stands⟩
 
 /-- **What a call sent from 0.0.0.0 could go when the call started**, if it was accepted by then. -/
 theorem PublicCall.Valid.sent_goes {call : PublicCall p before after} (valid : call.Valid p m next seen)
@@ -50,7 +38,7 @@ theorem PublicCall.Valid.sent_goes {call : PublicCall p before after} (valid : c
   have same_ : send = entry.accepted := Option.some.inj ((up kept readSend).symm.trans
     (up made.ends.accepted (by rw [List.getElem?_map, read]; rfl)))
   obtain ⟨_, _, _, _, _, t, entry', _, _, _, prepared, place', _⟩ := asks (by rw [same_]; exact check)
-  obtain ⟨first, rest, rfl, follows, stands⟩ := made.models.upTo here
+  obtain ⟨first, _, _, rfl, follows, -, -, stands⟩ := made.models.row_at (List.mem_of_getElem? here)
   obtain ⟨⟨dev, there⟩, _⟩ := stands turn calls step
   have no : asksPermission (shownBy call) = false := by
     cases call with

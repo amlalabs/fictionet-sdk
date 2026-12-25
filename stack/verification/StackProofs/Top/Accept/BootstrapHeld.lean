@@ -132,7 +132,7 @@ theorem PublicReached.permit_back {handle : sockets.UdpHandle}
       · rename_i other
         exact (other _ _ _ _ is_).elim
     · refine ⟨old, was, port_, ?_⟩
-      rw [← boot, boots i old new was now, if_neg at_]
+      rw [← boot, boots i old new was now, ite_eq_right at_]
 
 /-- **A datagram that may go after a call had its holder before it.** -/
 theorem PublicCall.Valid.bootstrap_back {call : PublicCall p before after} (valid : call.Valid p m next seen)
