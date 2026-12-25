@@ -1,6 +1,6 @@
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Accept.ProgramOfFrame
-import StackProofs.Top.Glue.PollCallsKeepContext
+import StackProofs.Top.Glue.PollPublicContextKept
 import StackProofs.Acceptance.PublicCall
 import StackProofs.Effect.InterfaceLists
 
@@ -36,11 +36,9 @@ variable {p : PublicProfile} {before after : p.State}
 /-- The four polls leave the interface's context. -/
 theorem PublicCall.poll_keeps_context (call : PublicCall p before after) (polled : polls (shownBy call) = true) :
     after.ifaceState.cx = before.ifaceState.cx := by
+  have kept := call.context_kept
   cases call with
-  | poll _ _ _ ran => exact public_poll_keeps_context ran
-  | pollEgress _ _ _ ran => exact poll_egress_keeps_context ran
-  | pollIngressSingle _ _ _ ran => exact poll_ingress_single_keeps_context ran
-  | pollMaintenance _ _ _ ran => exact poll_maintenance_keeps_context ran
+  | poll | pollEgress | pollIngressSingle | pollMaintenance => exact kept
   | _ => simp [shownBy, polls] at polled
 
 /-- WAITS for IP's Top statement "a poll keeps what `has_group4` and `has_group6` answer": with it,

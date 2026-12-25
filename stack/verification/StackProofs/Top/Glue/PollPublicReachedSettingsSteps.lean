@@ -162,13 +162,13 @@ theorem step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {befo
   | accept ran => exact frame.accept set ran start
   | tcp step => exact frame.tcp_step set step start
   | untouched same => rw [same]; exact start
-  | unblocked ran => exact frame.entry.polled.entries.unblocked ran start
-  | sync_sockets ran => exact frame.entry.polled.entries.sync_sockets ran start
-  | @poll _ _ _ _ s dev _ _ _ ran => exact frame.entry.polled.entries.poll (start := ⟨s, dev, before⟩) ran start
+  | unblocked ran => exact frame.entry.polled.phase.unblocked ran start
+  | sync_sockets ran => exact frame.entry.polled.phase.sync_sockets ran start
+  | @poll _ _ _ _ s dev _ _ _ ran => exact frame.entry.polled.poll (start := ⟨s, dev, before⟩) ran start
   | @poll_ingress_single _ _ _ _ s dev _ _ _ ran =>
-    exact frame.entry.polled.entries.poll_ingress_single (start := ⟨s, dev, before⟩) ran start
+    exact frame.entry.polled.phase.poll_ingress_single frame.entry.polled.finish_egress_poll (start := ⟨s, dev, before⟩) ran start
   | @poll_egress _ _ _ _ s dev _ _ _ ran =>
-    exact frame.entry.polled.entries.poll_egress (start := ⟨s, dev, before⟩) ran start
+    exact frame.entry.polled.poll_egress (start := ⟨s, dev, before⟩) ran start
   | poll_maintenance ran =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
     exact frame.same start ⟨rfl, rfl, rfl⟩

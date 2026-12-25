@@ -231,20 +231,20 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
   | poll _ _ _ ran =>
     exact (public_poll_tcp_table_polled rows entries reached.lower.maxTime
       reached.lower.timeRead ran).from_start.rows_numbered
-      entries p.storage.tcpLayer numbered (frame.polled.entries.poll ran start)
+      entries p.storage.tcpLayer numbered (frame.polled.poll ran start)
   | pollIngressSingle _ _ _ ran =>
     exact (reached.poll_ingress_single_polled ran).from_start.rows_numbered entries p.storage.tcpLayer numbered
-      (frame.polled.entries.poll_ingress_single ran start)
+      (frame.polled.phase.poll_ingress_single frame.polled.finish_egress_poll ran start)
   | pollEgress _ _ _ ran =>
     exact (reached.poll_egress_polled ran).from_start.rows_numbered entries p.storage.tcpLayer numbered
-      (frame.polled.entries.poll_egress ran start)
+      (frame.polled.poll_egress ran start)
   | syncSockets _ ran =>
     exact (sync_sockets_polled ran).rows_numbered entries p.storage.tcpLayer numbered
-      (frame.polled.entries.sync_sockets ran start)
+      (frame.polled.phase.sync_sockets ran start)
   | learnNeighbour4 _ _ _ _ ran =>
     have told := (stack_learn_neighbour4_told ran).2
     exact (unblocked_polled told).rows_numbered entries p.storage.tcpLayer numbered
-      (frame.polled.entries.unblocked told start)
+      (frame.polled.phase.unblocked told start)
   | addTcp _ _ ran => exact live.numbered_add_tcp numbered ran
   | removeTcp _ _ _ _ ran => exact live.numbered_remove_tcp numbered ran
   | releaseTcp _ minted _ _ ran => exact live.numbered_release_tcp kept.ready.entries numbered minted ran
