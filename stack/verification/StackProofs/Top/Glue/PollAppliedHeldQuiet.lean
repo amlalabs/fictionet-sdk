@@ -32,16 +32,34 @@ private theorem ip_given {c e4 e6 r4 r6 st} (at_ : IpNativeUnifiedAt c₀ e4₀ 
   ⟨at_.inv.toRoutedInv.live.1.trans at_.addrs4Eq.symm,
     (congrArg (·.gateway4) at_.inv.toRoutedInv.cfgEq).trans (congrArg (·.gateway4) at_.cfgBase)⟩
 
+private theorem ip_configured6 {c e4 e6 r4 r6 st}
+    (at_ : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 ip l h st) :
+    (ip.host.six.addresses.val.take ip.host.six.len.val).map IpLayerSend.cidr6Of =
+      st.q.six.configured.map (·.cidr) := by
+  rw [at_.inv.six.configured, configuredOf_cidrs]
+
+/-- Without a commit, IP keeps its IPv4 addresses, configured IPv6 CIDRs and IPv4 gateway. -/
+theorem IpNativeUnifiedRel.given_settings_kept (before : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h)
+    (after : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip' (l ++ more) h')
+    (none_ : ∀ change, .evolved (.commit change) ∉ more) :
+    liveAddrs4 ip' = liveAddrs4 ip ∧
+      (ip'.host.six.addresses.val.take ip'.host.six.len.val).map IpLayerSend.cidr6Of =
+        (ip.host.six.addresses.val.take ip.host.six.len.val).map IpLayerSend.cidr6Of ∧
+      liveGateway4 ip' = liveGateway4 ip := by
+  obtain ⟨_, _, _, _, _, _, first⟩ := before
+  obtain ⟨_, _, _, _, _, _, last⟩ := after
+  have ⟨addrs4, addrs6, gateway4⟩ := ipNativeRoutedRuns_unconfigured_settings first.runsInit last.runsInit none_
+  exact ⟨(ip_given last).1.trans (addrs4.trans (ip_given first).1.symm),
+    (ip_configured6 last).trans (addrs6.trans (ip_configured6 first).symm),
+    (ip_given last).2.trans (gateway4.trans (ip_given first).2.symm)⟩
+
 /-- IP keeps its IPv4 addresses and its gateway while no configuration is logged. -/
 theorem IpNativeUnifiedRel.given_kept (before : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h)
     (after : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip' (l ++ more) h')
     (none_ : ∀ change, .evolved (.commit change) ∉ more) :
     liveAddrs4 ip' = liveAddrs4 ip ∧ liveGateway4 ip' = liveGateway4 ip := by
-  obtain ⟨_, _, _, _, _, _, first⟩ := before
-  obtain ⟨_, _, _, _, _, _, last⟩ := after
-  have ⟨addrs4, gateway4⟩ := ipNativeRoutedRuns_unconfigured first.runsInit last.runsInit none_
-  exact ⟨(ip_given last).1.trans (addrs4.trans (ip_given first).1.symm),
-    (ip_given last).2.trans (gateway4.trans (ip_given first).2.symm)⟩
+  obtain ⟨four, _, gateway⟩ := before.given_settings_kept after none_
+  exact ⟨four, gateway⟩
 
 end Ip
 

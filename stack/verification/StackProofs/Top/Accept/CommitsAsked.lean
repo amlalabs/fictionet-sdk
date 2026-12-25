@@ -1,3 +1,4 @@
+import IpLayer.Top.Runs.Addresses
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Glue.PollNetTraceStepLowerShown
 import StackProofs.Top.Glue.PollPublicClockContextObservationsInstalled
@@ -26,18 +27,6 @@ private theorem take_len {α : Type} (rows : Array α 8#usize) (n : Usize) :
   have size : rows.val.length = 8 := rows.property
   exact List.take_eq_take_iff.mpr (by simp [effectiveRouteCount, size])
 
-/-- The configured places of IP are the rows its table holds. -/
-private theorem configured_cidrs (six : Configured6) :
-    (IpLayerSend.configuredOf six).map (·.cidr) =
-      (six.addresses.val.take six.len.val).map IpLayerSend.cidr6Of := by
-  have sizes : six.assigned.val.length = six.addresses.val.length ∧
-      six.deprecated.val.length = six.addresses.val.length := by
-    simp
-  rw [IpLayerSend.configuredOf, List.map_map]
-  change (IpLayerSend.placesOf six).map (IpLayerSend.cidr6Of ∘ Prod.fst) = _
-  rw [← List.map_map, IpLayerSend.placesOf, List.map_fst_zip]
-  simp [sizes.1, sizes.2]
-
 /-- At a reached state an accepted configuration commits what it was asked for. -/
 theorem _root_.StackGlue.Poll.PublicLowerReached.commitAsked {before : p.Iface} {m : PublicModel p}
     (at_ : PublicLowerReached p before m) {asked : iface.Addressing} {out : Stack p.R p.MB} (few : asked.n4.val ≤ 4)
@@ -59,7 +48,7 @@ theorem _root_.StackGlue.Poll.PublicLowerReached.commitAsked {before : p.Iface} 
     rw [requested4, room4, addresses, List.take_take]
     exact congrArg (List.take · _) (Nat.min_eq_right few)
   case configured6 =>
-    refine (configured_cidrs _).trans ?_
+    refine (IpLayerTop.configuredOf_cidrs _).trans ?_
     rw [installed.installed6, requested6]
   case gateway4 => exact post.gateway4Eq
   case gateway6 => exact congrArg IpLayerSend.routerOf post.sixGatewayEq
