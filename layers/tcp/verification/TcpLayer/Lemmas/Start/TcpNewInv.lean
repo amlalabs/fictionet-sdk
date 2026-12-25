@@ -205,7 +205,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
             (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.1),
             (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.2),
             by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_, facts.flight_wf.slot,
-              fun _ => facts.sending.2.2, (fun listens => by rw [facts.state] at listens; cases listens),
+              fun _ => facts.sending.2.2, (fun _ => facts.no_text),
               fun put => by rw [facts.retrans] at put; simp [conn.RetransLimits.DEFAULT_eq] at put⟩
           · rw [facts.ack_delay]; decide
           · rw [facts.default_settings.1, facts.default_settings.2]
