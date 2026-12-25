@@ -656,7 +656,7 @@ fn first_connection<M: Made>(mut set: SocketSet<M, M>) {
         address: None,
         port: 5000,
     };
-    assert_eq!(set.udp_mut().bind(u, local), Ok(()));
+    assert_eq!(iface.bind_udp(&mut set, u, local), Ok(()));
 }
 
 #[test]
