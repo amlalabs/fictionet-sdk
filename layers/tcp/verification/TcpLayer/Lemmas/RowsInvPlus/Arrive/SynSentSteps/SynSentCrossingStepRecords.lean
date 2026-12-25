@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -318,7 +319,8 @@ theorem connRst_step_records_rstTx
     (TcpLayerTopFrameHostDue.changedDue_now_owes Hstep hDue how
       (by rw [hproto2']; exact howed2) (by rw [hproto2']; exact hsnd2.trans hsnd1)
       (TcpLayerTopFrameHostDue.noNewAck_snoc_unprocessed (x := x) (tx := tx) rfl
-        (by rw [hproto2']; simp) hne))
+        (by rw [hproto2']; simp) hne)
+      (.of_opening hmatch'' (.inr (.inl hst))))
   have hent2 : entries inc2.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more] := by
     show entries (TcpLayerTopRecoverable.extendLast
       { inc with own := inc.own ++ [.entry (.received x m)] } (.entry (.sent tx more))).log = _

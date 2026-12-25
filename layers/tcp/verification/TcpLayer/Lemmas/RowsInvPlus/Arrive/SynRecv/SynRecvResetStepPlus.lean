@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Lemmas.Close.Abort.Records.PathLimitGe32OfRoom
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -300,7 +301,8 @@ theorem synRecv_connRst_step_plus
       (by rw [hproto2', htx_eq]; exact howed2)
       (by rw [hproto2', htx_eq]; exact hsnd2.trans hsnd1)
       (TcpLayerTopFrameHostDue.noNewAck_snoc_unprocessed (x := x) (tx := tx) rfl
-        (by rw [hproto2']; simp) hne))
+        (by rw [hproto2']; simp) hne)
+      (.of_opening hmatch'' (.inr (.inr hsr))))
   have hRec' : RecordsInv deviceMtu laws s' cs' :=
     recordsInv_step hRowsPlus.2 hs'_cnt hs'_other (fun n hn0 => ite_eq_right hn0) hslot hs'_at
       (fun old => by

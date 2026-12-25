@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -117,7 +118,7 @@ theorem changedDue_accept_syn {mem : memory.Memory M Bf Rn Rw Ow}
         rw [flight] at outstanding
         exact absurd outstanding (Nat.lt_irrefl _)
       zwp_armed := fun _ _ _ _ => ⟨fun _ => Or.inl ready, fun _ => Or.inl ready⟩
-      window_waits := sorry
+      window_waits := fun active => .of_opening active.2.2.2 (.inr (.inr state))
       fin_queued_progress := fun _ _ => Or.inl ready
       fin_queued_ready := fun _ _ _ _ _ => .inl ready
       text_kept := fun _ => .of_ready ready

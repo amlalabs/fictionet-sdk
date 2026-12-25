@@ -1,4 +1,5 @@
 import RfcFormTcpCalls.PathAndReceive
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.SendMssLe
 import TcpLayer.Lemmas.Handshake.Open.Fresh.Active.StepFreshOpenActiveWithEstimator.RowMatch
 import TcpLayer.Lemmas.Frame.DeviceMssSync
@@ -777,7 +778,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                 · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono (by dsimp only; omega)))
           window_waits := fun j rj c0 ha => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · sorry
+            · exact .of_opening ha.2.2.2 (.inr (.inl hr'_st))
             · exact hdue0.window_waits j rj c0 ha0
           fin_queued_progress := fun j rj c0 ha hq => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩

@@ -483,7 +483,8 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     (how : row.owes = true → ow = true)
     (howed : owedReplies inc2.agreed inc2.proto = owedReplies inc.agreed inc.proto)
     (hsnd : sndState inc2.agreed inc2.proto = sndState inc.agreed inc.proto)
-    (hack : NoNewAck inc inc2) :
+    (hack : NoNewAck inc inc2)
+    (waits : WindowWaits { row with now := n', owes := ow } inc2.agreed (entries inc2.log)) :
     ChangedDue deviceMtu mem laws s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 where
   owed_conn_replies := fun hact how_ne => by
     rw [howed] at how_ne
@@ -531,7 +532,7 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
       · exact Or.inl (ready_mono how hrd)
       · exact Or.inr (Or.inl hrt)
       · exact Or.inr (Or.inr (hsat.clock_mono H.clk_le))
-  window_waits := sorry
+  window_waits := fun _ => waits
   fin_queued_progress := fun hact hfin => by
     rcases hDue.fin_queued_progress at_ row inc (active_before H hact.2.1) hfin with
       hrd | hlt | hp | hsat

@@ -361,7 +361,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       simpa only [hmarked_id] using
         TcpLayerTopFrameHostDue.changedDue_now_owes (n' := marked.now) (ow := marked.owes)
           hStep hdue_mid id (by rw [hproto']; rfl) (by rw [hproto']; rfl)
-          (fun _ _ h1 h2 h3 => by rw [hproto'] at h1 h2 h3; exact ⟨h1, h2, h3⟩)
+          (fun _ _ h1 h2 h3 => by rw [hproto'] at h1 h2 h3; exact ⟨h1, h2, h3⟩) sorry
     have hdue_after : DueInv deviceMtu mem laws s'' cs' (mid ++ [event]) :=
       TcpLayerTopFrameHostDue.due_after hStep hRows_mid hdue_mid hCDue
     have hLogged_after : OnlyLogged (toHostLog (mid ++ [event])) := by

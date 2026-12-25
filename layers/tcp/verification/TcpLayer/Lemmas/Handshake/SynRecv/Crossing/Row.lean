@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -218,7 +219,7 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       · exact Or.inr (Or.inl (h2.of_frame (Nat.le_refl _) id hclk))
       · exact absurd h3 (by rw [hst]; intro h; cases h)
     zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl rfl), fun _ => Or.inl (Or.inl rfl)⟩
-    window_waits := sorry
+    window_waits := .of_opening hmatch' (.inr (.inr hst))
     fin_queued_progress := fun _ => Or.inl (Or.inl rfl)
     fin_queued_ready := fun _ _ _ _ => .inl (Or.inl rfl)
     text_kept := .of_ready (Or.inl rfl)
