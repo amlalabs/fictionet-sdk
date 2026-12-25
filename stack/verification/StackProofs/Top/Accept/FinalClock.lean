@@ -27,7 +27,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
 theorem ipRules_eq (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ipRules s = m.ipRules := by
   show IpLayerTop.ipNativeRoutedRfc s.ip [] [] [] publicInitialSix = _
-  rw [c.stood.settings.model.ip]
+  rw [c.stood.with_.holds.ip]
 
 /-- What the call added to the model's logs of Link and IP is on their clock at the time of the step. -/
 theorem lowerStamped (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
@@ -46,7 +46,7 @@ theorem linkOnClock (c : CallRan codeOffsets s n call m next seen entries calls 
     OnClock (linkRules s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) ∧
       OnClock (linkDuties s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) := by
   obtain ⟨_, time, stamped, -⟩ := c.lowerStamped
-  exact link_onClock_of_call c.stood.with_.reached c.there c.ordered.valid.follows c.stood.settings.model
+  exact link_onClock_of_call c.stood.with_.reached c.there c.ordered.valid.follows c.stood.with_.holds
     c.stood.starts c.starts c.stood.with_.records items c.ran.shown time stamped
 
 /-- `CallShows.ip`. -/
