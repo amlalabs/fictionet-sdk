@@ -127,34 +127,19 @@ theorem _root_.StackGlue.Poll.TcpLeavingKept.add_tcp (kept : TcpLeavingKept tcp 
   exact kept.step (fun _ => leaving_of_entries tcpEntries (names_leaving tcpEntries (one := before.tcp) names)) id id
     fun _ _ row _ slot over => ⟨row, slot, over⟩
 
-/-- The row `accept` added is there to be removed. -/
-private theorem _root_.StackGlue.Poll.TcpLeavingKept.remove_added
-    {added last : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {answer} (add : sockets.SocketSet.add_tcp tcp udp before = ok (.Ok handle, added))
-    (same : TcpEntriesMetaEq tcp added.tcp last.tcp)
-    (remove : sockets.SocketSet.remove_tcp tcp udp last handle = ok (answer, after)) :
-    TcpLeavingKept tcp after.tcp := by
-  obtain ⟨_, _, _, _, taken⟩ := StackEffect.add_tcp_taken tcpEntries add
-  have found := tcpSockets_row_of_ok_iff.mpr ⟨_, _, taken.left, rfl, taken.now, rfl⟩
-  rcases StackEffect.socketSet_remove_tcp_iff.mp remove with ⟨gone, _, _⟩ | ⟨_, _, _, removed, _, rfl⟩
-  · cases Library.ok_inj (gone.symm.trans (tcpSockets_row_of_of_entriesMetaEq same found))
-  · exact .of_marks (remove_marks removed)
-
 /-- A fresh row for a listener. -/
 theorem _root_.StackGlue.Poll.TcpLeavingKept.listen_fresh (kept : TcpLeavingKept tcp before.tcp)
     {endpoint options result} (arm : ListenFreshRun tcp udp before endpoint options result after) :
     TcpLeavingKept tcp after.tcp := by
   cases arm with
-  | full add => exact kept.add_tcp tcpEntries add
-  | @listening _ _ ts _ _ add set listen =>
+  | noName => exact kept
+  | full _ add => exact kept.add_tcp tcpEntries add
+  | listening _ add set listen =>
     have added := kept.add_tcp tcpEntries add
     have marks := ((set_options_leaves (.refl _)).of_run set).marks.trans ((listen_leaves (.refl _)).of_run listen).marks
     have same := (tcp_set_options_kept tcpEntries set).kept.trans (tcp_listen_kept tcpEntries listen).kept
     exact added.step (fun _ => leaving_of_meta tcpEntries same.entries) marks.2.2 marks.2.1
       fun off => nomatch (listen_touches listen).symm.trans off
-  | listenRefused add set listen remove =>
-    have same := (tcp_set_options_kept tcpEntries set).kept.trans (tcp_listen_kept tcpEntries listen).kept
-    exact .remove_added tcpEntries add same.entries remove
 
 theorem _root_.StackGlue.Poll.TcpLeavingKept.accept (kept : TcpLeavingKept tcp before.tcp)
     (ready : TcpTableReady tcp before.tcp) (seated : TcpSeated tcp before.tcp) (laws : TcpStorageLaws Mem)

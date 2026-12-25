@@ -101,16 +101,6 @@ theorem accept_unusable_no_call {listener kept : sockets.listener.Listening}
     (PublicCall.accept (p := p) listener named _ _ _ ran).TcpCallsOf [] :=
   ite_eq_left zero
 
-/-- A listener with no row, and no row is free. -/
-theorem accept_full_no_call {listener kept : sockets.listener.Listening}
-    {named : ∀ h, listener.row = some h → h.tag ≠ 0#u64}
-    {answer : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError} {next : p.Sockets}
-    (none_ : listener.row = none)
-    (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (.Err (), next))
-    (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener = ok (answer, next, kept)) :
-    (PublicCall.accept (p := p) listener named _ _ _ ran).TcpCallsOf [] := by
-  simp only [PublicCall.TcpCallsOf, tcpAcceptCalls, none_, tcpListenFreshCalls, add, Std.bind_ok, ite_self]
-
 /-- A listener whose row is in LISTEN or SYN-RECEIVED. -/
 theorem accept_pending_no_call {listener kept : sockets.listener.Listening}
     {named : ∀ h, listener.row = some h → h.tag ≠ 0#u64} {st : sockets.tcp.TcpStatus}
@@ -139,7 +129,6 @@ theorem close_unknown_no_call {answer : core.result.Result Unit sockets.tcp.Clos
 #print axioms connect_busy_no_call
 #print axioms accept_unknown_no_call
 #print axioms accept_unusable_no_call
-#print axioms accept_full_no_call
 #print axioms accept_pending_no_call
 #print axioms close_unknown_no_call
 

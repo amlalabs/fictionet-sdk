@@ -290,23 +290,15 @@ theorem TcpTableLive.numbered_listen_fresh (live : TcpTableLive p m ss.tcp) (rea
   have entries := p.storage.tcpEntries
   have rows := p.storage.tcpLayer.rows
   cases arm with
-  | full add => exact live.numbered_add_tcp numbered add
-  | listening add set listen =>
+  | noName => exact numbered
+  | full _ add => exact live.numbered_add_tcp numbered add
+  | listening _ add set listen =>
     have tag := StackEffect.add_tcp_tagged entries add
     have added := live.numbered_add_tcp numbered add
     have live := live.ran (public_tcp_add_calls add).ran
     exact (live.ran (public_tcp_set_options_ran set)).numbered_listen
       ((ready.add_tcp entries add).call tag (tcp_set_options_kept entries set)).entries
       (live.numbered_set_options added set) tag listen
-  | listenRefused add set listen remove =>
-    have tag := StackEffect.add_tcp_tagged entries add
-    have added := live.numbered_add_tcp numbered add
-    have live := live.ran (public_tcp_add_calls add).ran
-    have numbered := live.numbered_set_options added set
-    have live := live.ran (public_tcp_set_options_ran set)
-    have numbered := live.numbered_listen
-      ((ready.add_tcp entries add).call tag (tcp_set_options_kept entries set)).entries numbered tag listen
-    exact (live.ran (public_tcp_listen_ran rows (fun _ _ => trivial) listen)).numbered_remove_tcp numbered remove
 
 theorem TcpTableLive.numbered_accept (live : TcpTableLive p m ss.tcp) (ready : TcpTableReady p.tcp ss.tcp)
     (numbered : TcpRowsNumbered p.tcp ss.tcp) {listener : sockets.listener.Listening} {answer kept}

@@ -67,26 +67,22 @@ theorem tellsCall_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag �
 /-- The row `accept` took for the listener, or that it has none. -/
 theorem StandsWith.next_row {listener : sockets.listener.Listening} {fresh : Option sockets.TcpHandle} {last : p.Sockets}
     {calls : List (TcpSettleCall × TcpSettleAnswer)} {opens : Usize → Prop}
-    (stands : StandsWith o s n before m g r)
-    (arm : ListenFreshRun p.tcp p.udp before.sockets listener.«local» listener.options (.Ok fresh) last)
+    (stands : StandsWith o s n before m g r) (usable : ListenerUsable listener)
+    (arm : ListenFreshRun p.tcp p.udp before.sockets listener.«local» listener.options fresh last)
     (named : tcpListenFreshCalls p.tcp p.udp before.sockets listener.«local» listener.options = ok calls)
     (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls last.tcp)
-    (steps : List TcpLayerTopJoin.TcpSettleEv) (step : Step) :
+    (steps : List TcpLayerTopJoin.TcpSettleEv) :
     ∃ told, NextRow (userCalls (tcpHostEvents calls)) g told s (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
       listener { listener with row := fresh } := by
-  cases arm with
-  | full add =>
-    simp only [tcpListenFreshCalls, add, Std.bind_ok] at named
-    cases Library.ok_inj named
-    exact ⟨g, .inl ⟨rfl, List.forall_mem_nil _, rfl,
-      .inl (tellsTcp_add_refused stands.program stands.table add r step).2.2⟩⟩
-  | listening add set listen =>
-    obtain ⟨minted, new, apart, unnamed, -, live, -, table⟩ := fresh_row stands.program stands.reached.tcpLive add set
+  rcases stands.fresh_run usable arm with ⟨rfl, none_, -, -, -, why⟩ | ⟨_, _, _, _, rfl, rfl, left, add, set, listen⟩
+  · cases Library.ok_inj (none_.symm.trans named)
+    exact ⟨g, .inl ⟨rfl, List.forall_mem_nil _, rfl, why.imp_right (·.and _)⟩⟩
+  · obtain ⟨minted, new, apart, unnamed, -, live, -, table⟩ := fresh_row stands.program stands.reached.tcpLive add set
     have numbered := (stands.reached.tcpLive.ran (public_tcp_add_calls add).ran).numbered_set_options
       (stands.reached.tcpLive.numbered_add_tcp stands.table.toTcpRowsNumbered add) set
     obtain ⟨-, call, nm, once, listens, runs⟩ := stands.opens_listening made table
       live numbered.named minted listen
-      (fresh_row_calls stands.program stands.reached.tcpLive add set listen named)
+      (fresh_row_calls stands.program stands.reached.tcpLive left add set named)
     refine ⟨_, .inr ⟨_, rfl, new, apart, call, nm, ?_, listens, rfl, ?_⟩⟩
     · simpa [Program.withoutTcp, put, unnamed] using once
     · simpa [Program.opened, put, Records.and] using runs
@@ -100,22 +96,23 @@ theorem tellsCall_accept_none (listener kept : sockets.listener.Listening)
   have calls_ mtu := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := mtu)
     p.storage.tcpLayer.rows ran
   obtain ⟨calls, named, -⟩ := calls_ 0#u32
-  refine tellsCall_tcp named @fun _ m g _ steps step stands _ silent _ _ => ?_
+  refine tellsCall_tcp named @fun _ m g _ steps _ stands _ silent _ _ => ?_
   obtain ⟨_, again, made, -⟩ := calls_ m.base.mtu
   cases Library.ok_inj (named.symm.trans again)
   cases accept_run ran with
-  | unarmed row arm =>
-    obtain ⟨told, next⟩ := stands.next_row arm (by simpa only [tcpAcceptCalls, row] using named) made steps step
+  | unarmed row arm usable =>
+    obtain ⟨told, next⟩ := stands.next_row usable arm
+      (by simpa only [tcpAcceptCalls, usable.1, usable.2, or_self, ↓reduceIte, row] using named) made steps
     exact ⟨told, rfl, rfl, by rw [row]; exact next⟩
   | @pending h _ row status waits =>
     obtain rfl : [] = calls := (accept_pending_no_call (named := minted) row status waits ran).unique (by exact named)
     refine ⟨g, rfl, rfl, ?_⟩
     rw [row, Records.and_silent _ silent rfl]
     exact ⟨rfl, .inl ⟨rfl, rfl, fun _ _ has => stands.handshake_waits (minted h row) has status waits⟩⟩
-  | @relisten h _ _ row status closed nothing listen =>
+  | @relisten h _ _ row status closed nothing listen usable =>
     obtain ⟨-, call, nm, once, listens, runs⟩ := stands.opens_listening made stands.program.tcpTable
       stands.reached.tcpLive stands.table.named (minted h row) listen
-      ((tcpAcceptCalls_relisten row status closed nothing).symm.trans named)
+      ((tcpAcceptCalls_relisten row status closed nothing usable).symm.trans named)
     refine ⟨g.opened h nm (some listener.«local»), rfl, rfl, ?_⟩
     rw [row]
     exact ⟨rfl, .inr ⟨call, nm, once, listens, rfl, runs⟩⟩

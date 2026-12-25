@@ -9,8 +9,7 @@ The arms of `TellsTcp` for a refusal the socket set gave by itself, TCP not aske
 socket, a port of zero, ends that no connection has.
 
 NOT proved here: `listen` and `accept` where TCP refused the passive OPEN and `connect` where it refused the active
-one (`TellsTcpListenRefused`, `TellsTcpConnectRefused`), `connect` from a state with a connection,
-`accept` with no row whose fresh row was refused, and `close` where TCP refused it or took it. -/
+one (`TellsTcpListenRefused`, `TellsTcpConnectRefused`), `connect` from a state with a connection, and `close` where TCP refused it or took it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -64,6 +63,11 @@ theorem tellsTcp_accept_port {listener : sockets.listener.Listening} (zero : lis
     TellsTcp o s r' step [] g g (.tcpAccept listener (.Err .Unaddressable) listener) :=
   ⟨fun _ h => (nomatch h), rfl, rfl, .port zero⟩
 
+theorem tellsTcp_accept_option {listener : sockets.listener.Listening} (zero : listener.options.hop_limit = some 0#u8)
+    (r' : Records) (step : Step) :
+    TellsTcp o s r' step [] g g (.tcpAccept listener (.Err .InvalidOption) listener) :=
+  ⟨fun _ h => (nomatch h), rfl, rfl, .option zero⟩
+
 theorem tellsTcp_close_unknown (program : ProgramOf o s before g r)
     (refused : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ())) (r' : Records)
     (step : Step) : TellsTcp o s r' step [] g (g.ending handle none) (.tcpClose handle .unknownHandle) :=
@@ -75,6 +79,7 @@ theorem tellsTcp_close_unknown (program : ProgramOf o s before g r)
 #print axioms tellsTcp_connect_ends
 #print axioms tellsTcp_accept_unknown
 #print axioms tellsTcp_accept_port
+#print axioms tellsTcp_accept_option
 #print axioms tellsTcp_close_unknown
 
 end StackAccept

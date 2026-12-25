@@ -130,8 +130,7 @@ theorem tcp_step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {
   | take_icmp_error ran => exact frame.entry.take_icmp_error ran start
   | take_abandoned ran => exact frame.entry.take_abandoned ran start
 
-/-- `accept` keeps `I`: each of its arms is `add_tcp`, `set_options`, `listen` and `remove_tcp`, or
-reads alone. -/
+/-- `accept` keeps `I`: each of its arms is `add_tcp`, `set_options` and `listen`, or reads alone. -/
 theorem accept (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {before after : Socks}
     {listener : sockets.listener.Listening} {answer kept}
     (ran : sockets.listener.SocketSet.accept tcp udp before listener = ok (answer, after, kept))
@@ -139,11 +138,9 @@ theorem accept (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {be
   have fresh : ∀ {a b : Socks} {e o r}, ListenFreshRun tcp udp a e o r b → I a.tcp → I b.tcp := by
     intro a b e o r arm held
     cases arm with
-    | full add => exact frame.add_tcp add held
-    | listening add s l => exact frame.listen l (set s (frame.add_tcp add held))
-    | listenRefused add s l _ remove =>
-      exact frame.entry.remove_tcp remove (frame.listen l (set s (frame.add_tcp add held)))
-    | optionsRefused add s _ remove => exact frame.entry.remove_tcp remove (set s (frame.add_tcp add held))
+    | noName => exact held
+    | full _ add => exact frame.add_tcp add held
+    | listening _ add s l => exact frame.listen l (set s (frame.add_tcp add held))
   cases accept_run ran with
   | unarmed _ arm => exact fresh arm start
   | port | hopLimit => exact start

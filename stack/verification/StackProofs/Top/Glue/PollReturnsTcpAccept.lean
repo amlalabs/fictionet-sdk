@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollReturnsTcpAdd
-import StackProofs.Top.Glue.PollReturnsTcpClose
 import StackProofs.Top.Glue.PollReturnsTcpOpen
 import StackProofs.Top.Glue.PollReturnsTcpReads
 import StackProofs.Top.Glue.PollReturnsTcpSettings
@@ -7,8 +6,8 @@ import StackProofs.Top.Glue.PollPublicNetAcceptCases
 import StackProofs.Effect.AddTcp
 import StackProofs.Top.Glue.PollNetTraceStepAddTcp
 import StackProofs.Top.Glue.PollNetTraceStepSetTcpOptions
-import StackProofs.Top.Glue.PollNetTraceStepListen
 import StackProofs.Top.Glue.PollReturnsTcpTable
+import TcpLayer.Top.Calls.NamesLeft
 
 /-! # `accept` returns from every reached state
 
@@ -33,21 +32,20 @@ theorem PublicReached.listenFresh_returns (reached : PublicReached p before m)
     (options : sockets.tcp.TcpOptions) :
     ∃ (fresh : Option sockets.TcpHandle) (next : p.Sockets),
       sockets.listener.SocketSet.listen_fresh p.tcp p.udp before.sockets endpoint options = ok (fresh, next) := by
+  obtain ⟨said, left, -⟩ := TcpTop.names_left_spec p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host
+  cases said with
+  | false => exact ⟨_, _, (ListenFreshRun.noName left).run⟩
+  | true =>
   obtain ⟨added, ss1, add⟩ := reached.addTcp_returns kept.ready.entries
   cases added with
-  | Err u => cases u; exact ⟨_, _, (ListenFreshRun.full add).run⟩
+  | Err u => cases u; exact ⟨_, _, (ListenFreshRun.full left add).run⟩
   | Ok h =>
     have minted := StackEffect.add_tcp_tagged p.storage.tcpEntries add
     obtain ⟨m1, _, _, reached1⟩ := (PublicCall.addTcp_steps reached add).steps
     obtain ⟨_, ts, set⟩ := reached1.setTcpOptions_returns h minted options
     obtain ⟨m2, _, _, reached2⟩ := PublicCall.setTcpOptions_steps (minted := minted) reached1 set
-    obtain ⟨listened, ts1, listen⟩ := reached2.listen_returns h minted endpoint
-    cases listened with
-    | Ok u => cases u; exact ⟨_, _, (ListenFreshRun.listening add set listen).run⟩
-    | Err e =>
-      obtain ⟨_, _, _, reached3⟩ := PublicCall.listen_steps (minted := minted) reached2 listen
-      obtain ⟨_, _, remove⟩ := reached3.removeTcp_returns h minted
-      exact ⟨_, _, (ListenFreshRun.listenRefused add set listen remove).run⟩
+    obtain ⟨_, ts1, listen⟩ := reached2.listen_returns h minted endpoint
+    exact ⟨_, _, (ListenFreshRun.listening left add set listen).run⟩
 
 /-- From a reached state, `nothing_to_hand_over` returns. -/
 private theorem PublicReached.nothingToHandOver_returns (reached : PublicReached p before m)

@@ -22,8 +22,7 @@ import StackProofs.Top.Accept.SettledKept
 `ledgerJoined` names them, by what the program sees of the call. `keepsProgram_joined` is `KeepsProgram` for
 each, whatever it answers.
 
-NOT PROVED, so `false` in `ledgerJoined`: the four polls; `accept` that handed a connection over or was refused
-(`KeepsTcpAccept` has some of its ways); `send_written` of TCP; taking back the permission of a UDP socket. -/
+NOT PROVED, so `false` in `ledgerJoined`: the four polls; `send_written` of TCP; taking back the permission of a UDP socket. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -36,8 +35,7 @@ open StackGlue.Poll
 /-- The calls whose ledger is proved for every answer. -/
 def ledgerJoined : ProgramCall → Bool
   | .poll .. | .pollOne .. | .pollEgress .. | .maintenance _ => false
-  | .tcpAccept _ (.Ok none) _ => true
-  | .tcpAccept .. | .tcpWritten .. | .udpPermission _ false _ => false
+  | .tcpWritten .. | .udpPermission _ false _ => false
   | _ => true
 
 theorem keepsProgram_joined {p : PublicProfile} {before after : p.State} {s : Settings} (call : PublicCall p before after)
@@ -63,10 +61,7 @@ theorem keepsProgram_joined {p : PublicProfile} {before after : p.State} {s : Se
   | addTcp => exact keepsProgram_addTcp ..
   | removeTcp => exact keepsProgram_removeTcp ..
   | releaseTcp => exact keepsProgram_releaseTcp ..
-  | accept _ _ answer =>
-    match answer with
-    | .Ok none => exact keepsProgram_accept_none ..
-    | .Ok (some _) | .Err _ => cases joined
+  | accept => exact keepsProgram_accept ..
   | listen => exact keepsProgram_listen ..
   | connect => exact keepsProgram_connect ..
   | setTcpOptions _ _ _ answer =>

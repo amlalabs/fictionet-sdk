@@ -3,6 +3,7 @@ import StackProofs.Effect.AddTcp
 import StackProofs.Top.Glue.PollPublicNetListenerAdd
 import StackProofs.Top.Glue.PollPublicMixedLifecycleTrace
 import StackProofs.Acceptance.PublicProfile
+import TcpLayer.Top.Calls.NamesLeft
 
 /-! # Laws of the generated `accept`
 
@@ -10,8 +11,7 @@ import StackProofs.Acceptance.PublicProfile
 proved from the generated code through the arms in `PollPublicNetAcceptCases.lean`:
 
 - an `accept` run, the interface and device unchanged, is a six-fit sequence and a mixed
-  lifecycle sequence (its calls are `listen`, or `add_tcp`, `set_options`, `listen` and
-  `remove_tcp`);
+  lifecycle sequence (its calls are `listen`, or `add_tcp`, `set_options` and `listen`);
 - one equation per native arm, with the native check that picks it;
 - what a fresh row leaves: the settings of the listener, and on a handover a row distinct from the
   one handed over, which stays live. -/
@@ -45,20 +45,14 @@ theorem ListenFreshRun.toTcpSixFitSequence {deviceMtu : U32} {st : State}
     (arm : ListenFreshRun tcp udp st.sockets endpoint options fresh ss') :
     PublicTcpSixFitSequence driver tcp udp deviceMtu st (st.withSockets ss') := by
   cases arm with
-  | full add => exact .cons (s₂ := st.withSockets _) (.add_tcp (.Err ()) add rfl rfl) (.nil _)
-  | @listening h ss1 ts ts1 taken add set listen =>
+  | noName => exact .nil _
+  | full _ add => exact .cons (s₂ := st.withSockets _) (.add_tcp (.Err ()) add rfl rfl) (.nil _)
+  | @listening h ss1 ts ts1 taken listened _ add set listen =>
     exact .cons (s₂ := st.withSockets ss1) (.add_tcp (.Ok h) add rfl rfl) <|
       .cons (s₂ := st.withSockets { ss1 with tcp := ts })
         (.set_options h options taken ts set rfl rfl rfl) <|
       .cons (s₂ := st.withSockets { ss1 with tcp := ts1 })
-        (.listen h endpoint (.Ok ()) ts1 listen rfl rfl rfl) (.nil _)
-  | @listenRefused h ss1 _ ts ts1 taken e removed add set listen remove =>
-    exact .cons (s₂ := st.withSockets ss1) (.add_tcp (.Ok h) add rfl rfl) <|
-      .cons (s₂ := st.withSockets { ss1 with tcp := ts })
-        (.set_options h options taken ts set rfl rfl rfl) <|
-      .cons (s₂ := st.withSockets { ss1 with tcp := ts1 })
-        (.listen h endpoint (.Err e) ts1 listen rfl rfl rfl) <|
-      .cons (s₂ := st.withSockets _) (.remove_tcp h removed remove rfl rfl) (.nil _)
+        (.listen h endpoint listened ts1 listen rfl rfl rfl) (.nil _)
 
 /-- A run of `listen_fresh`, the interface and device unchanged, is a mixed lifecycle sequence. -/
 theorem ListenFreshRun.toMixedLifecycleSequence {deviceMtu : U32} {st : State}
@@ -67,20 +61,14 @@ theorem ListenFreshRun.toMixedLifecycleSequence {deviceMtu : U32} {st : State}
     (arm : ListenFreshRun tcp udp st.sockets endpoint options fresh ss') :
     PublicMixedLifecycleSequence driver tcp udp deviceMtu st (st.withSockets ss') := by
   cases arm with
-  | full add => exact .cons (s₂ := st.withSockets _) (.add_tcp (.Err ()) add rfl rfl) (.nil _)
-  | @listening h ss1 ts ts1 taken add set listen =>
+  | noName => exact .nil _
+  | full _ add => exact .cons (s₂ := st.withSockets _) (.add_tcp (.Err ()) add rfl rfl) (.nil _)
+  | @listening h ss1 ts ts1 taken listened _ add set listen =>
     exact .cons (s₂ := st.withSockets ss1) (.add_tcp (.Ok h) add rfl rfl) <|
       .cons (s₂ := st.withSockets { ss1 with tcp := ts })
         (.set_options h options taken ts set rfl rfl rfl) <|
       .cons (s₂ := st.withSockets { ss1 with tcp := ts1 })
-        (.listen h endpoint (.Ok ()) ts1 listen rfl rfl rfl) (.nil _)
-  | @listenRefused h ss1 _ ts ts1 taken e removed add set listen remove =>
-    exact .cons (s₂ := st.withSockets ss1) (.add_tcp (.Ok h) add rfl rfl) <|
-      .cons (s₂ := st.withSockets { ss1 with tcp := ts })
-        (.set_options h options taken ts set rfl rfl rfl) <|
-      .cons (s₂ := st.withSockets { ss1 with tcp := ts1 })
-        (.listen h endpoint (.Err e) ts1 listen rfl rfl rfl) <|
-      .cons (s₂ := st.withSockets _) (.remove_tcp h removed remove rfl rfl) (.nil _)
+        (.listen h endpoint listened ts1 listen rfl rfl rfl) (.nil _)
 
 /-- An `accept` run, the interface and device unchanged, is a six-fit sequence. -/
 theorem accept_tcpSixFit {deviceMtu : U32} {st : State} {l l' : Listening} {r : AcceptAnswer}
@@ -202,22 +190,26 @@ theorem accept_bad_handle {ss : Socks} {l : Listening} {h : sockets.TcpHandle}
 
 /-! ## The arms of `listen_fresh` -/
 
-/-- A free row, its settings and `listen` taken: the row listens. -/
+/-- A name left, a free row, its settings and `listen` taken: the row listens. -/
 theorem listen_fresh_rearmed {ss ss1 : Socks} {endpoint : sockets.ListenEndpoint}
     {options : sockets.tcp.TcpOptions} {h : sockets.TcpHandle} {ts ts1 : TcpSocks}
+    (left : fictionet_layer_tcp.stream.Tcp.names_left tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host = ok true)
     (add : sockets.SocketSet.add_tcp tcp udp ss = ok (.Ok h, ss1))
     (set : sockets.tcp.TcpSockets.set_options tcp ss1.tcp h options = ok (.Ok (), ts))
     (listen : sockets.tcp_calls.TcpSockets.listen tcp ts h endpoint = ok (.Ok (), ts1)) :
     sockets.listener.SocketSet.listen_fresh tcp udp ss endpoint options =
       ok (some h, { ss1 with tcp := ts1 }) :=
-  (ListenFreshRun.listening add set listen).run
+  (ListenFreshRun.listening left add set listen).run
 
-/-- No free row: no row (native check: `add_tcp` answers `Full`). -/
-theorem listen_fresh_full {ss ss' : Socks} {endpoint : sockets.ListenEndpoint}
+/-- No free row, and `add_tcp` left the sockets: no row, whether a name is left or not. -/
+theorem listen_fresh_full {ss : Socks} {endpoint : sockets.ListenEndpoint}
     {options : sockets.tcp.TcpOptions}
-    (add : sockets.SocketSet.add_tcp tcp udp ss = ok (.Err (), ss')) :
-    sockets.listener.SocketSet.listen_fresh tcp udp ss endpoint options = ok (none, ss') :=
-  (ListenFreshRun.full add).run
+    (add : sockets.SocketSet.add_tcp tcp udp ss = ok (.Err (), ss)) :
+    sockets.listener.SocketSet.listen_fresh tcp udp ss endpoint options = ok (none, ss) := by
+  obtain ⟨said, left, -⟩ := TcpTop.names_left_spec tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host
+  cases said with
+  | false => exact (ListenFreshRun.noName left).run
+  | true => exact (ListenFreshRun.full left add).run
 
 /-- A listener whose settings and address the calls on a row took is one `accept` looks for a row for. -/
 theorem ListenerUsable.of_taken {ts ts1 ts2 ts3 : TcpSocks} {h : sockets.TcpHandle} {l : Listening}
@@ -277,8 +269,8 @@ theorem accept_handoff_fresh_distinct_and_live
     obtain ⟨liveSlot, hLiveRow, _⟩ := tcpSockets_status_ok_spec hStatus
     obtain ⟨_, _, _, hSlotEq, _, _⟩ := tcpSockets_row_of_ok_iff.mp hLiveRow
     cases arm with
-    | full | listenRefused => cases fresh
-    | listening add set listen =>
+    | noName | full => cases fresh
+    | listening _ add set listen =>
       cases fresh
       have ⟨hNeRow, hNeH, hLive1⟩ :=
         socketSet_add_tcp_fresh_distinct_from_live entriesLaw hRef hRowsLe hLiveRow

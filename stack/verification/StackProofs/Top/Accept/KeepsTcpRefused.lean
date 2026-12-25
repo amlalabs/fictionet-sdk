@@ -4,7 +4,7 @@ import StackProofs.Top.Accept.NoHostCalls
 
 /-! # The step law for the TCP calls the socket set refused by itself
 
-`KeepsProgram` for `remove_tcp`, `release_tcp`, `abort`, `set_options`, `accept` and `close` refused because the handle
+`KeepsProgram` for `remove_tcp`, `release_tcp`, `abort`, `set_options` and `close` refused because the handle
 names no socket, or the options are refused.
 
 Nothing here is a clause of the whole-stack statement. -/
@@ -49,15 +49,6 @@ theorem keepsProgram_setTcpOptions_refused (handle : sockets.TcpHandle) (minted 
   obtain rfl := tcpSockets_set_options_err_eq ran
   exact keepsProgram_no_call rfl (setTcpOptions_refused_no_call ran) fun program tells => tells.2.1 ▸ program
 
-theorem keepsProgram_accept_unknown {listener : sockets.listener.Listening}
-    {named : ∀ h, listener.row = some h → h.tag ≠ 0#u64} (row : listener.row = some handle)
-    (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Err ()))
-    (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener =
-      ok (.Err .InvalidHandle, before.sockets, listener)) :
-    KeepsProgram o s (PublicCall.accept (p := p) listener named _ _ _ ran) :=
-  keepsProgram_no_call rfl (accept_unknown_no_call row status ran)
-    fun program tells => tells.2.1 ▸ program
-
 theorem keepsProgram_close_unknown
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
     (ran : sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle =
@@ -71,7 +62,6 @@ theorem keepsProgram_close_unknown
 #print axioms keepsProgram_releaseTcp_refused
 #print axioms keepsProgram_abortTcp_refused
 #print axioms keepsProgram_setTcpOptions_refused
-#print axioms keepsProgram_accept_unknown
 #print axioms keepsProgram_close_unknown
 
 end StackAccept

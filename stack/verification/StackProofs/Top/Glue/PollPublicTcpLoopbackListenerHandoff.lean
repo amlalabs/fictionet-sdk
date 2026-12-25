@@ -775,7 +775,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
   have rearms : sockets.listener.SocketSet.listen_fresh vecTcpSocketsMemory udpMem before.sockets
       listener.«local» listener.options = ok (some fresh, after.sockets) := by
     rw [endpoint, options]
-    exact listen_fresh_rearmed add opts listen
+    exact listen_fresh_rearmed (TcpTop.names_left_of _ (by rw [generation]; decide)) add opts listen
   refine ⟨after, fresh, listening, status,
     ⟨accept_handoff hListener oldRead
       (by rw [acceptedState]; exact ⟨nofun, nofun⟩) (fun closed => by rw [acceptedState] at closed; cases closed)

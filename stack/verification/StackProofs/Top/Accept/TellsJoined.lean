@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.EndTcpCalls
+import StackProofs.Top.Accept.TellsTcpAccept
 import StackProofs.Top.Accept.TellsTcpOpen
 import StackProofs.Top.Accept.TellsTcpRead
 import StackProofs.Top.Accept.TellsTcpRecvConsume
@@ -13,8 +14,8 @@ import StackProofs.Top.Accept.TellsUdpTaken
 `tellsJoined` names them, by what the program sees of the call. `tellsCall_joined` is `TellsCall` for each.
 
 NOT PROVED, so `false` in `tellsJoined`: `listen` and `connect` refused (`TellsTcpListenRefused`, `TellsTcpConnectRefused`,
-`TellsTcpConnectBusy` and `TellsTcpOpenRefused` have the reasons, not joined here); `accept` that handed a connection over or was refused; `send_room`,
-`send_written` and `consume` of TCP; `bind` of a UDP socket refused for its address; what is sent at UDP. -/
+`TellsTcpConnectBusy` and `TellsTcpOpenRefused` have the reasons, not joined here); `send_room`, `send_written` and
+`consume` of TCP; `bind` of a UDP socket refused for its address; what is sent at UDP. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -26,8 +27,8 @@ open StackGlue.Poll
 
 /-- The calls whose answer is proved to be true of the records. -/
 def tellsJoined : ProgramCall → Bool
-  | .tcpListen _ _ (.Ok ()) | .tcpConnect _ _ _ (.Ok ()) | .tcpAccept _ (.Ok none) _ => true
-  | .tcpListen .. | .tcpConnect .. | .tcpAccept .. | .tcpRoom .. | .tcpWritten .. | .tcpConsume ..
+  | .tcpListen _ _ (.Ok ()) | .tcpConnect _ _ _ (.Ok ()) | .tcpAccept .. => true
+  | .tcpListen .. | .tcpConnect .. | .tcpRoom .. | .tcpWritten .. | .tcpConsume ..
   | .udpBind _ _ (.Err .NotLocal) | .udpSend .. | .udpRoom .. | .udpWritten .. => false
   | _ => true
 
@@ -50,10 +51,7 @@ theorem tellsCall_joined {p : PublicProfile} {before after : p.State} {s : Setti
     match answer with
     | .Ok () => exact tellsCall_connect_ok ..
     | .Err _ => cases joined
-  | accept _ _ answer =>
-    match answer with
-    | .Ok none => exact tellsCall_accept_none ..
-    | .Ok (some _) | .Err _ => cases joined
+  | accept => exact tellsCall_accept ..
   | tcpSendSlice => exact tellsCall_tcpSendSlice ..
   | tcpRecvSlice => exact tellsCall_tcpRecvSlice ..
   | tcpReadable => exact tellsCall_tcpReadable ..

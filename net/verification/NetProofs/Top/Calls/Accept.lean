@@ -76,8 +76,8 @@ private theorem fresh_tagged {p : PublicProfile} {before after : p.Sockets} {end
     (arm : ListenFreshRun p.tcp p.udp before endpoint options given after) {h : sockets.TcpHandle}
     (row : given = some h) : h.tag ≠ 0#u64 := by
   cases arm with
-  | listening add => cases row; exact StackEffect.add_tcp_tagged p.storage.tcpEntries add
-  | full | listenRefused => cases row
+  | listening _ add => cases row; exact StackEffect.add_tcp_tagged p.storage.tcpEntries add
+  | noName | full => cases row
 
 /-- The listener `Net::accept` leaves keeps its endpoint and its options, and the
 row it holds, if any, has a tag other than 0: it can be given to the next call. -/

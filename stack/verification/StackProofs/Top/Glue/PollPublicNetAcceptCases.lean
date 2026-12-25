@@ -24,27 +24,25 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "Listening" => sockets.listener.Listening
 local notation "AcceptAnswer" => core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError
 
-/-- What `listen_fresh` did: no free row; a row listening; `listen` refused, the row removed again. What
-`set_options` answered is not looked at. -/
+/-- What `listen_fresh` did: the host has no name left; no row is free; or a fresh row, on which it asks for the options
+and for LISTEN. What the two answered is not looked at. -/
 inductive ListenFreshRun (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (ss : Socks) (endpoint : sockets.ListenEndpoint) (options : sockets.tcp.TcpOptions) :
     Option sockets.TcpHandle → Socks → Prop where
-  | full {ss' : Socks} (add : sockets.SocketSet.add_tcp tcp udp ss = ok (.Err (), ss')) :
+  | noName (none_ : fictionet_layer_tcp.stream.Tcp.names_left tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host =
+      ok false) : ListenFreshRun tcp udp ss endpoint options none ss
+  | full {ss' : Socks}
+      (left : fictionet_layer_tcp.stream.Tcp.names_left tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host = ok true)
+      (add : sockets.SocketSet.add_tcp tcp udp ss = ok (.Err (), ss')) :
       ListenFreshRun tcp udp ss endpoint options none ss'
   | listening {h : sockets.TcpHandle} {ss1 : Socks} {ts ts1 : sockets.tcp.TcpSockets TM TE B G C O}
       {taken : core.result.Result Unit sockets.tcp.OptionsError}
+      {listened : core.result.Result Unit sockets.tcp.ListenError}
+      (left : fictionet_layer_tcp.stream.Tcp.names_left tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host = ok true)
       (add : sockets.SocketSet.add_tcp tcp udp ss = ok (.Ok h, ss1))
       (set : sockets.tcp.TcpSockets.set_options tcp ss1.tcp h options = ok (taken, ts))
-      (listen : sockets.tcp_calls.TcpSockets.listen tcp ts h endpoint = ok (.Ok (), ts1)) :
+      (listen : sockets.tcp_calls.TcpSockets.listen tcp ts h endpoint = ok (listened, ts1)) :
       ListenFreshRun tcp udp ss endpoint options (some h) { ss1 with tcp := ts1 }
-  | listenRefused {h : sockets.TcpHandle} {ss1 ss' : Socks} {ts ts1 : sockets.tcp.TcpSockets TM TE B G C O}
-      {taken : core.result.Result Unit sockets.tcp.OptionsError} {e : sockets.tcp.ListenError}
-      {removed : core.result.Result Unit sockets.InvalidHandle}
-      (add : sockets.SocketSet.add_tcp tcp udp ss = ok (.Ok h, ss1))
-      (set : sockets.tcp.TcpSockets.set_options tcp ss1.tcp h options = ok (taken, ts))
-      (listen : sockets.tcp_calls.TcpSockets.listen tcp ts h endpoint = ok (.Err e, ts1))
-      (remove : sockets.SocketSet.remove_tcp tcp udp { ss1 with tcp := ts1 } h = ok (removed, ss')) :
-      ListenFreshRun tcp udp ss endpoint options none ss'
 
 /-- Every run of `listen_fresh` is one of its arms. -/
 theorem listen_fresh_run {ss ss' : Socks} {endpoint : sockets.ListenEndpoint} {options : sockets.tcp.TcpOptions}
@@ -52,23 +50,22 @@ theorem listen_fresh_run {ss ss' : Socks} {endpoint : sockets.ListenEndpoint} {o
     (run : sockets.listener.SocketSet.listen_fresh tcp udp ss endpoint options = ok (fresh, ss')) :
     ListenFreshRun tcp udp ss endpoint options fresh ss' := by
   unfold sockets.listener.SocketSet.listen_fresh at run
-  obtain ⟨⟨added, ss1⟩, add, run⟩ := Library.bind_ok_inv run
-  cases added with
-  | Err u =>
+  obtain ⟨said, left, run⟩ := Library.bind_ok_inv run
+  cases said with
+  | false =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    cases u; exact .full add
-  | Ok h =>
-    obtain ⟨⟨_, ts⟩, set, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨listened, ts1⟩, listen, run⟩ := Library.bind_ok_inv run
-    cases listened with
-    | Ok u =>
-      cases u
+    exact .noName left
+  | true =>
+    obtain ⟨⟨added, ss1⟩, add, run⟩ := Library.bind_ok_inv run
+    cases added with
+    | Err u =>
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-      exact .listening add set listen
-    | Err e =>
-      obtain ⟨⟨_, ss2⟩, remove, run⟩ := Library.bind_ok_inv run
+      cases u; exact .full left add
+    | Ok h =>
+      obtain ⟨⟨_, ts⟩, set, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨_, ts1⟩, listen, run⟩ := Library.bind_ok_inv run
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-      exact .listenRefused add set listen remove
+      exact .listening left add set listen
 
 /-- Each arm of `listen_fresh` is a run of it. -/
 theorem ListenFreshRun.run {ss ss' : Socks} {endpoint : sockets.ListenEndpoint} {options : sockets.tcp.TcpOptions}
@@ -76,9 +73,10 @@ theorem ListenFreshRun.run {ss ss' : Socks} {endpoint : sockets.ListenEndpoint} 
     sockets.listener.SocketSet.listen_fresh tcp udp ss endpoint options = ok (fresh, ss') := by
   unfold sockets.listener.SocketSet.listen_fresh
   cases arm with
-  | full add => simp only [add, Std.bind_ok, Std.uncurry_apply_pair]
-  | listening add set listen => simp only [add, set, listen, Std.bind_ok, Std.uncurry_apply_pair]
-  | listenRefused add set listen remove => simp only [add, set, listen, remove, Std.bind_ok, Std.uncurry_apply_pair]
+  | noName none_ => simp only [none_, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+  | full left add => simp only [left, add, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte]
+  | listening left add set listen =>
+    simp only [left, add, set, listen, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte]
 
 /-- What `accept` asks of a listener before anything else: a port, and no hop limit of zero. -/
 def ListenerUsable (listener : Listening) : Prop :=

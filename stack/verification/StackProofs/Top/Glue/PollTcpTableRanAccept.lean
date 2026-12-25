@@ -5,8 +5,7 @@ import StackProofs.Top.Glue.PollPublicNetAcceptCases
 /-! # `accept` as host calls
 
 `accept` changes the TCP table alone. Its reads (`status`, and `peek` on a CLOSED row) change
-nothing; a second `listen` on the row, or a fresh row (`add_tcp`, `set_options`, `listen`, and
-`remove_tcp` after a refused `listen`), are the host calls of those calls, in that order
+nothing; a second `listen` on the row, or a fresh row (`add_tcp`, `set_options`, `listen`), are the host calls of those calls, in that order
 (`tcpAcceptCalls`, `tcpListenFreshCalls`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
@@ -30,24 +29,29 @@ theorem socks_tcp_only_trans {a b c : Socks} (ab : b = { a with tcp := b.tcp })
   rw [bc]; rw [ab]
 
 variable (tcp udp) in
-/-- The host calls of `listen_fresh`, read off its own path: none when no row is free (`add_tcp` makes
-none); else those of `set_options` and of `listen` on the new row, and, after a refused `listen`, those of
-`remove_tcp`. -/
+/-- The host calls of `listen_fresh`, read off its own path: none when no name is left or no row is free
+(`add_tcp` makes none); else those of `set_options` and of `listen` on the new row. -/
 def tcpListenFreshCalls (ss : Socks) (endpoint : sockets.ListenEndpoint) (options : sockets.tcp.TcpOptions) :
     Result HostCalls := do
-  let added ← sockets.SocketSet.add_tcp tcp udp ss
-  match added.1 with
-  | .Err _ => ok []
-  | .Ok h => do
-    let first ← tcpSetOptionsCalls tcp added.2.tcp h options
-    let set ← sockets.tcp.TcpSockets.set_options tcp added.2.tcp h options
-    let second ← tcpListenCalls tcp set.2 h endpoint
-    let listened ← sockets.tcp_calls.TcpSockets.listen tcp set.2 h endpoint
-    match listened.1 with
-    | .Ok _ => ok (first ++ second)
-    | .Err _ => do
-      let third ← tcpRemoveTcpCalls tcp listened.2 h
-      ok (first ++ second ++ third)
+  let left ← stream.Tcp.names_left tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host
+  if left then do
+    let added ← sockets.SocketSet.add_tcp tcp udp ss
+    match added.1 with
+    | .Err _ => ok []
+    | .Ok h => do
+      let first ← tcpSetOptionsCalls tcp added.2.tcp h options
+      let set ← sockets.tcp.TcpSockets.set_options tcp added.2.tcp h options
+      let second ← tcpListenCalls tcp set.2 h endpoint
+      ok (first ++ second)
+  else ok []
+
+/-- With no fresh row there is no host call. -/
+theorem ListenFreshRun.no_calls {ss ss' : Socks} {endpoint : sockets.ListenEndpoint}
+    {options : sockets.tcp.TcpOptions} (arm : ListenFreshRun tcp udp ss endpoint options none ss') :
+    tcpListenFreshCalls tcp udp ss endpoint options = ok [] := by
+  cases arm with
+  | noName none_ => simp only [tcpListenFreshCalls, none_, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+  | full left add => simp only [tcpListenFreshCalls, left, add, Std.bind_ok, ↓reduceIte]
 
 /-- A run of `listen_fresh` makes the host calls `tcpListenFreshCalls` names, and changes the TCP table
 alone. -/
@@ -58,23 +62,15 @@ theorem ListenFreshRun.calls {laws : _} (law : RowsLawful TcpRows) {ss ss' : Soc
     ∃ calls, tcpListenFreshCalls tcp udp ss endpoint options = ok calls ∧
       TcpTableRanCalls tcp laws mtu (fun _ => True) ss.tcp calls ss'.tcp ∧ ss' = { ss with tcp := ss'.tcp } := by
   cases arm with
-  | full add =>
-    exact ⟨[], by simp only [tcpListenFreshCalls, add, Std.bind_ok], public_tcp_add_calls add, tcp_add_only add⟩
-  | listening add set listen =>
+  | noName none_ => exact ⟨[], (ListenFreshRun.noName none_).no_calls, .refl _, rfl⟩
+  | full left add =>
+    exact ⟨[], (ListenFreshRun.full left add).no_calls, public_tcp_add_calls add, tcp_add_only add⟩
+  | listening left add set listen =>
     obtain ⟨first, firstNamed, ran1⟩ := public_tcp_set_options_calls (laws := laws) (mtu := mtu) set
     obtain ⟨second, secondNamed, ran2⟩ := public_tcp_listen_calls (laws := laws) (mtu := mtu) law
       (fun _ _ => trivial) listen
-    exact ⟨first ++ second, by simp only [tcpListenFreshCalls, add, Std.bind_ok, firstNamed, set, secondNamed,
-      listen], ((public_tcp_add_calls add).trans ran1).trans ran2, socks_tcp_only_trans (tcp_add_only add) rfl⟩
-  | @listenRefused h _ _ _ ts1 _ _ _ add set listen remove =>
-    obtain ⟨first, firstNamed, ran1⟩ := public_tcp_set_options_calls (laws := laws) (mtu := mtu) set
-    obtain ⟨second, secondNamed, ran2⟩ := public_tcp_listen_calls (laws := laws) (mtu := mtu) law
-      (fun _ _ => trivial) listen
-    obtain ⟨third, thirdNamed, ran3⟩ := public_tcp_remove_calls (laws := laws) (mtu := mtu) law remove
-    have thirdNamed' : tcpRemoveTcpCalls tcp ts1 h = ok third := thirdNamed
-    exact ⟨first ++ second ++ third, by simp only [tcpListenFreshCalls, add, Std.bind_ok, firstNamed, set,
-      secondNamed, listen, thirdNamed'], (((public_tcp_add_calls add).trans ran1).trans ran2).trans ran3,
-      socks_tcp_only_trans (socks_tcp_only_trans (tcp_add_only add) rfl) (tcp_remove_only remove)⟩
+    exact ⟨first ++ second, by simp only [tcpListenFreshCalls, left, add, Std.bind_ok, firstNamed, set, secondNamed,
+      ↓reduceIte], ((public_tcp_add_calls add).trans ran1).trans ran2, socks_tcp_only_trans (tcp_add_only add) rfl⟩
 
 /-- The three ways `accept` goes on from the state of the listener's row. -/
 inductive TcpAcceptWay where

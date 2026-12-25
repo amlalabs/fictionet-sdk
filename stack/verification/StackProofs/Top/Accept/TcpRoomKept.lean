@@ -53,27 +53,13 @@ private theorem listen_fresh_frame {sockets_ next : p.Sockets} {endpoint options
     (fresh : ∀ named next, sockets.SocketSet.add_tcp p.tcp p.udp sockets_ = ok (.Ok named, next) →
       named.row ≠ loan.handle.row) :
     TcpSlotFrame p.tcp loan.slot sockets_.tcp next.tcp := by
-  have added {h : sockets.TcpHandle} {one : p.Sockets} {two : p.TcpTable} {answer}
-      (add : sockets.SocketSet.add_tcp p.tcp p.udp sockets_ = ok (.Ok h, one))
-      (set : sockets.tcp.TcpSockets.set_options p.tcp one.tcp h options = ok (answer, two)) :
-      h ≠ loan.handle ∧ TcpSlotFrame p.tcp loan.slot sockets_.tcp two :=
-    ⟨fun own => fresh h one add (own ▸ rfl),
-      (add_frame stands add fun _ is => by cases is; exact fresh h one add).trans
-        (tcpSockets_set_options_frame p.storage.tcpLayer p.storage.tcpEntries loan.slot set)⟩
-  have removed {h : sockets.TcpHandle} {one two : p.Sockets} {answer} (other : h ≠ loan.handle)
-      (frame : TcpSlotFrame p.tcp loan.slot sockets_.tcp one.tcp)
-      (remove : sockets.SocketSet.remove_tcp p.tcp p.udp one h = ok (answer, two)) :
-      TcpSlotFrame p.tcp loan.slot sockets_.tcp two.tcp :=
-    frame.trans ((socketSet_remove_tcp_keeps_or_ends p.storage.tcpLayer p.storage.tcpEntries (stands.of_frame frame)
-      remove).resolve_right fun ⟨is, _⟩ => other is)
   cases ran with
-  | full add => exact add_frame stands add nofun
-  | listening add set listen =>
-    obtain ⟨-, frame⟩ := added add set
+  | noName => exact .refl _ _
+  | full _ add => exact add_frame stands add nofun
+  | listening _ add set listen =>
+    have frame := (add_frame stands add fun _ is => by cases is; exact fresh _ _ add).trans
+      (tcpSockets_set_options_frame p.storage.tcpLayer p.storage.tcpEntries loan.slot set)
     exact frame.trans (listen_frame (stands.of_frame frame) listen)
-  | listenRefused add set listen remove =>
-    obtain ⟨other, frame⟩ := added add set
-    exact removed other (frame.trans (listen_frame (stands.of_frame frame) listen)) remove
 
 /-- A call that gives the socket of the room no new one keeps it or ends it. `fresh`: a new socket is given no row
 that is held. -/
