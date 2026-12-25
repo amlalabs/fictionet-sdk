@@ -241,7 +241,7 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
 theorem _root_.StackGlue.Poll.PublicNetStart.leaving_kept (start : PublicNetStart p before) :
     TcpLeavingKept p.tcp before.sockets.tcp :=
   .of_none fun i leaves => by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, tcpMatch, _, _, _, _, _, _, _, eq⟩ :=
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, tcpMatch, _, _, _, _, _, _, _, _, eq⟩ :=
       StackEffect.socketSet_new_ok_iff.mp start.socketsNew
     obtain ⟨_, _, read, _, _, empty⟩ := StackEffect.tcpSockets_entries_match_true p.storage.tcpEntries tcpMatch
     obtain ⟨_, e, read', here, left⟩ := leaving_entry.mp leaves

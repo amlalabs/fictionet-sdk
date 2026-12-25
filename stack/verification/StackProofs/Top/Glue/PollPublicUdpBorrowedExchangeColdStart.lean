@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeSetup
 import StackProofs.Top.Glue.PollBuilderOrderInit
 import UdpLayer.Top.InUse
+import TcpLayer.Top.Calls.Sizes
+import UdpLayer.Top.New
 import TcpLayer.Top.Calls.InUse
 import StackProofs.Effect.Stack.SocketSetNew
 
@@ -395,7 +397,8 @@ theorem standard_borrowed_socket_start_before_sync
         Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut, Std.bind_ok,
         uncurry_apply_pair, cold_entries_len, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hUdpMatch]
     exact ⟨_, StackEffect.socketSet_new_ok_iff.mpr ⟨t, u, t, u, _, _, _, _, rfl, rfl, matchT, matchU, rowsT, hR0,
-      rowsU, hR2, hTcpFree, hUdpFree, rfl⟩, rfl, rfl, rfl⟩
+      rowsU, hR2, hTcpFree, hUdpFree,
+      ⟨_, _, TcpTop.new_buffer_sizes hTcpNew, UdpLayerSim.udp_new_tells_config hUdpNew, rfl⟩, rfl⟩, rfl, rfl, rfl⟩
   obtain ⟨ss, hSockNew, hTcpSet, hUdpSet, hUdpEnt⟩ := hSockNew
   have hF := socket_set_new_fields hSockNew
   refine ⟨tcpHost, udpState, ss, hTcpNew, hUdpNew, hSockNew,

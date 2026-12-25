@@ -73,6 +73,14 @@ theorem userCalls_ne_nil {events : List LayerEvSettle} {call data}
     · exact ih later
   | case4 => cases here
 
+/-- An OPEN on record has its name among the answers. -/
+theorem named_of_opened {events : List LayerEvSettle} {call : TcpHostCall} {nm : TcpName}
+    (opened : .opened call nm ∈ userCalls events) : ∃ out, .up (.answer (.inl (.Named nm, out))) ∈ events := by
+  obtain ⟨_, _, -, is | ⟨answer, out, there, is⟩⟩ := mem_userCalls opened
+  · cases is
+  · obtain rfl : answer = .Named nm := by unfold userCallOf at is; grind
+    exact ⟨out, there⟩
+
 /-- The user calls of two lists of events joined, where the second does not begin with the answer of a call. -/
 theorem userCalls_append {b : List LayerEvSettle} (starts : ∀ a, b.head? ≠ some (.up (.answer (.inl a))))
     (a : List LayerEvSettle) : userCalls (a ++ b) = userCalls a ++ userCalls b := by

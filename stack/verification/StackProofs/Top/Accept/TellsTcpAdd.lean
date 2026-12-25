@@ -59,9 +59,7 @@ theorem tellsTcp_add_refused (program : ProgramOf o s before g r)
     · exact absurd state used
     · refine .inr (.inr ?_)
       rw [← program.tcpRows row entry at_]
-      have top : core.num.U32.MAX.val = U32.max := by simp [core.num.U32.MAX, U32.max, U32.numBits]; rfl
-      have notBelow : ¬ entry.generation.val < core.num.U32.MAX.val := spent
-      omega
+      exact u32_max_val ▸ Nat.le_of_not_lt spent
 
 #print axioms tellsTcp_add_given
 #print axioms tellsTcp_add_refused

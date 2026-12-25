@@ -200,7 +200,7 @@ theorem PublicSourceHistory.OnRows.received {udp : sockets.UdpMemory UM UE U P R
   obtain rfl := Library.ok_inj (pop.symm.trans popped.pop)
   obtain rfl : rx₁ = left := congrArg Socket.rx same_
   have record : UdpReceiveRecord udp.fictionet_layer_udpmemoryMemoryInst slot row rx₁ m pay run run' copied :=
-    ⟨octets, received.receive, received.held⟩
+    ⟨octets, received.receive, received.held, received.tells⟩
   obtain ⟨q', st'⟩ := st.datagram_taken rows write bound record
   have log := history.ingress_log (udpReceivedEvents slot row m pay run run' copied).ordinary
     (udpReceivedEvents slot row m pay run run' copied).pulls

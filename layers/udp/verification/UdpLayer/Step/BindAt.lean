@@ -196,7 +196,7 @@ theorem bind_at_sim_from_rows
           s.ephemeral_binds rand hs.ephemeral.2 (by rw [← hs.ephemeral.1]; exact draw)
       have advanced := drew_port_sim mem hs
       obtain ⟨po, select, selects, chosen⟩ :=
-        select_ephemeral_spec (X := X) mem advanced hR req rand
+        select_ephemeral_spec (X := X) mem advanced.count advanced.ports hR req rand
       have unchanged : ({ (bindOf req) with port := 0 } : Udp.Host.BindRequest) = bindOf req := by
         rcases req with ⟨addr, port, rem⟩
         simp only [bindOf] at *

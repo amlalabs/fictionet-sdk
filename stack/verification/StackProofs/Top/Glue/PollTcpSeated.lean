@@ -92,8 +92,8 @@ private theorem TcpPlacesKept.written {es : Slice sockets.TcpEntry} {back : Slic
   exact ⟨esRef, read, length⟩
 
 theorem tcpPlacesKept_frame (one : TcpSocks) : TcpSettingsFrame tcp (TcpPlacesKept tcp one) where
-  same kept entries := kept.trans (.of_entries entries)
-  written kept lent wrote _ := kept.trans (.written tcpEntries lent wrote)
+  same kept same := kept.trans (.of_entries same.entries)
+  written kept lent _ := kept.trans (.written tcpEntries lent rfl)
 
 variable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
 include laws
@@ -121,7 +121,8 @@ theorem tcpSeated_of_new (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_Entr
     (new : sockets.SocketSet.new tcp udp id (host, entries) (udpLayer, udpEntries) caps = ok (.Ok ss)) :
     TcpSeated tcp ss.tcp := by
   have same := (socket_set_new_fields new).tcpHostEq
-  obtain ⟨_, _, _, _, _, _, _, _, made, madeU, reset, _, _, _, _, _, _, _, rfl⟩ := StackEffect.socketSet_new_ok_iff.mp new
+  obtain ⟨_, _, _, _, _, _, _, _, made, madeU, reset, _, _, _, _, _, _, _, _, rfl⟩ :=
+    StackEffect.socketSet_new_ok_iff.mp new
   obtain ⟨_, places, readFresh, counted, length, _⟩ := StackEffect.tcpSockets_entries_match_true tcpEntries reset
   intro es read i _ here
   obtain rfl := Library.ok_inj (read.symm.trans readFresh)

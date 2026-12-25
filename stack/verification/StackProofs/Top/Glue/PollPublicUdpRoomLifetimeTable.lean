@@ -31,7 +31,7 @@ private theorem UdpSplitRowWritten.steady {before : UdpSocks} {after : Udp UM U 
     (same_ : UdpRowSteady (memOf udp) row next)
     (permit : row.port ≠ 0#u16 → row.bootstrap = .Acquiring → next.bootstrap = .Acquiring) :
     UdpTableSteady udp before { before with udp := after } := by
-  refine ⟨rfl, rfl, fun old h => ⟨old, h, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩, written.count,
+  refine ⟨rfl, rfl, ⟨rfl, rfl⟩, fun old h => ⟨old, h, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩, written.count,
     fun i row' h => ?_, fun i h => ?_, fun _ i _ was now _ _ _ _ read named held read' => ?_⟩
   · by_cases here : i = slot
     · subst here
@@ -247,13 +247,13 @@ theorem udpSockets_send_slice_fields (storage : UdpStorageLaws (memOf udp)) (ent
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after)) :
-    after.set = before.set ∧ after.count = before.count ∧
+    after.set = before.set ∧ after.count = before.count ∧ UdpSizesKept before after ∧
       (rowsOf udp).count after.udp.rows = (rowsOf udp).count before.udp.rows := by
   cases udpSockets_send_slice_call storage.rows entriesLaw ran with
-  | invalidHandle => exact ⟨rfl, rfl, rfl⟩
-  | refused _ _ _ frame => rw [frame]; exact ⟨rfl, rfl, rfl⟩
-  | full _ _ _ _ _ mutRow _ frame => rw [frame]; exact ⟨rfl, rfl, (udpSplitRowsSame_of_back storage.rows mutRow).count⟩
-  | queued _ _ _ _ rows _ frame => exact ⟨by rw [frame], by rw [frame], rows.count⟩
+  | invalidHandle => exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl⟩
+  | refused _ _ _ frame => rw [frame]; exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl⟩
+  | full _ _ _ _ _ mutRow _ frame => rw [frame]; exact ⟨rfl, rfl, ⟨rfl, rfl⟩, (udpSplitRowsSame_of_back storage.rows mutRow).count⟩
+  | queued _ _ _ _ rows _ frame => rw [frame]; exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rows.count⟩
 
 /-- What `close` leaves: for a refused handle the table as it was, else an entry that
 has no tag and no reservation, on its own row only. -/

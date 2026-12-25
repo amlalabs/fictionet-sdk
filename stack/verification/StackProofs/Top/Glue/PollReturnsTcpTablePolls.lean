@@ -41,35 +41,44 @@ theorem refreshed_polled {one two : p.Sockets} {active : Bool} {reads : U64}
   obtain ⟨_, _, refresh⟩ := Library.bind_ok_inv refresh
   exact .of_eq (by rw [← (Library.ok_pair_inj refresh).2])
 
+/-- What `poll_egress` moves of the TCP sockets before its loop. -/
+theorem PublicReached.egress_entered_polled (reached : PublicReached p before m) {eff : time.Instant}
+    {timed cfg : p.Iface} {synced : p.Sockets} {isIp changed swept : Bool} {entry mid : p.State}
+    {answer : iface.PollResult}
+    (run : StandaloneEgressRun p.driver p.tcp p.udp timestamp before eff timed cfg synced isIp entry mid changed swept
+      answer after) :
+    TcpSocketsPolled p.tcp cfg.stack.last_now (clockedSockets before.sockets cfg.stack.last_now).tcp entry.sockets.tcp ∧
+      entry.ifaceState.stack.last_now = cfg.stack.last_now ∧ cfg.stack.last_now ≤ facade.MAX_INSTANT_MS := by
+  obtain ⟨same, bound⟩ := reached.poll_clock run.advance run.routes
+  have entered := run.entered
+  rw [same] at entered
+  have rows := p.storage.tcpLayer.rows
+  rw [← and_assoc]
+  refine ⟨?_, bound⟩
+  cases entered with
+  | matched _ pull => exact pull_phase_tcp_polled rows p.storage.tcpEntries bound pull
+  | regular _ _ sync pull =>
+    obtain ⟨pulled, clock⟩ := pull_phase_tcp_polled (reads := cfg.stack.last_now) rows p.storage.tcpEntries bound pull
+    exact ⟨(sync_sockets_slow_tcp_polled rows sync).trans pulled, clock⟩
+  | acquiring _ _ _ sync refresh pull prepare =>
+    obtain ⟨pulled, clock⟩ := pull_phase_tcp_polled (reads := cfg.stack.last_now) rows p.storage.tcpEntries bound pull
+    refine ⟨TcpSocketsPolled.trans ?_ (((refreshed_polled refresh).trans pulled).trans
+      (prepare_sockets_bootstrap_tcp_polled rows prepare)), clock⟩
+    split at sync
+    · exact sync_sockets_slow_tcp_polled rows sync
+    · cases Library.ok_inj sync; exact .refl _
+
 theorem PublicReached.poll_egress_polled (reached : PublicReached p before m) {answer : iface.PollResult}
     (ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) :
     TcpTablePolled p.tcp p.udp after.ifaceState.stack.last_now
       (clockedSockets before.sockets after.ifaceState.stack.last_now).tcp after.sockets := by
-  obtain ⟨_, _, cfg, _, _, entry, _, _, _, advance, routes, entered, _, _, loop, sweep, _, final⟩ :=
-    (standalone_egress_run_iff p.driver p.tcp p.udp).1 ran
-  obtain ⟨same, bound⟩ := reached.poll_clock advance routes
-  rw [same] at entered
-  have rows := p.storage.tcpLayer.rows
-  obtain ⟨polled, clock⟩ : TcpSocketsPolled p.tcp cfg.stack.last_now
-      (clockedSockets before.sockets cfg.stack.last_now).tcp entry.sockets.tcp ∧
-      entry.ifaceState.stack.last_now = cfg.stack.last_now := by
-    cases entered with
-    | matched _ pull => exact pull_phase_tcp_polled rows p.storage.tcpEntries bound pull
-    | regular _ _ sync pull =>
-      obtain ⟨pulled, clock⟩ := pull_phase_tcp_polled (reads := cfg.stack.last_now) rows p.storage.tcpEntries bound pull
-      exact ⟨(sync_sockets_slow_tcp_polled rows sync).trans pulled, clock⟩
-    | acquiring _ _ _ sync refresh pull prepare =>
-      obtain ⟨pulled, clock⟩ := pull_phase_tcp_polled (reads := cfg.stack.last_now) rows p.storage.tcpEntries bound pull
-      refine ⟨TcpSocketsPolled.trans ?_ (((refreshed_polled refresh).trans pulled).trans
-        (prepare_sockets_bootstrap_tcp_polled rows prepare)), clock⟩
-      split at sync
-      · exact sync_sockets_slow_tcp_polled rows sync
-      · cases Library.ok_inj sync; exact .refl _
-  have loop := egress_loop_tcp_polled rows loop
-  have last : after.ifaceState.stack.last_now = entry.ifaceState.stack.last_now := by rw [final]; exact loop.clock
+  obtain ⟨_, _, _, _, _, entry, _, _, _, run⟩ := (standalone_egress_run_iff p.driver p.tcp p.udp).1 ran
+  obtain ⟨polled, clock, bound⟩ := reached.egress_entered_polled run
+  have loop := egress_loop_tcp_polled p.storage.tcpLayer.rows run.loop
+  have last : after.ifaceState.stack.last_now = entry.ifaceState.stack.last_now := by rw [run.final]; exact loop.clock
   rw [last]
-  exact .swept ((clock.symm ▸ polled).trans (loop.tcp (by rw [clock]; exact bound))) sweep
+  exact .swept ((clock.symm ▸ polled).trans (loop.tcp (by rw [clock]; exact bound))) run.sweep
 
 theorem PublicReached.poll_ingress_single_polled (reached : PublicReached p before m)
     {answer : iface.PollIngressSingleResult}

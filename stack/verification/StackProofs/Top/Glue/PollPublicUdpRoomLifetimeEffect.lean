@@ -173,14 +173,14 @@ theorem UdpSplitRowsSame.aged {before after : Rows} (same_ : UdpSplitRowsSame ud
 theorem udpSendRoom_effect {before last : UdpSocks} {handle : sockets.UdpHandle} {len : Usize}
     {to_ : sockets.udp.UdpTo} {octets : Slice U8} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} (seen : UdpSendRoomCall udp before st handle len to_ octets answer last) (set : last.set = before.set)
-    (count : last.count = before.count) {capacity : Usize} (table : UdpSocketOccupiedTable udp before capacity)
-    (minted : handle.tag ≠ 0#u64) :
+    (count : last.count = before.count) (sizes : UdpSizesKept before last) {capacity : Usize}
+    (table : UdpSocketOccupiedTable udp before capacity) (minted : handle.tag ≠ 0#u64) :
     UdpCallEffect udp before last capacity (fun _ _ => False)
       (fun h => ∃ written, handle = h ∧ octets = written ∧ ∃ first, answer = .Ok first) := by
   cases seen with
   | invalidHandle | noRow => exact .steady (.refl _) fun _ _ h => h.elim
   | ends _ _ _ kept | unheld _ _ _ _ _ kept | full _ _ _ _ kept =>
-    exact .steady (.of_rows set count (by rw [kept.frame]) kept.rows.aged) fun _ _ h => h.elim
+    exact .steady (.of_rows set count (by rw [kept.frame]) kept.rows.aged sizes) fun _ _ h => h.elim
   | room selected _ _ _ _ _ rows entries =>
     refine .gave selected ⟨entries, rows.other⟩ ?_ (fun _ _ h => h) ⟨octets, rfl, rfl, _, rfl⟩
     exact UdpSlotWritten.occupied ⟨entries, rows.other⟩ table set count rows.count
@@ -224,7 +224,7 @@ theorem udpSplitSend_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw :
   have count : after.sockets.udp.count = before.sockets.udp.count := by rw [keeps.table]
   have seen := call.observed storage entriesLaw
   cases call with
-  | room => exact udpSendRoom_effect seen set count table minted
+  | room => exact udpSendRoom_effect seen set count (by rw [keeps.table]; exact ⟨rfl, rfl⟩) table minted
   | written => exact udpSendWritten_effect seen set count table minted
 
 theorem udpTableCall_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
@@ -233,7 +233,7 @@ theorem udpTableCall_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw :
     UdpCallEffect udp before after capacity (fun handle _ => call.Ends handle) (fun _ => False) := by
   cases call with
   | sendSlice handle data to_ answer ran =>
-    obtain ⟨set, count, rowCount⟩ := udpSockets_send_slice_fields storage entriesLaw ran
+    obtain ⟨set, count, _, rowCount⟩ := udpSockets_send_slice_fields storage entriesLaw ran
     cases udpSockets_send_slice_gives_up storage entriesLaw ran with
     | invalidHandle refused same_ =>
       refine .steady (.of_eq same_) fun h _ same_ _ _ _ live => ?_
@@ -271,10 +271,10 @@ theorem udpPermit_aged (storage : UdpStorageLaws (memOf udp)) {before after : So
   cases call with
   | invalidHandle | refused => exact .refl _
   | again _ _ _ rows _ frame =>
-    exact .of_rows (by rw [frame]) (by rw [frame]) (by rw [frame]) rows.aged
+    exact .of_rows (by rw [frame]) (by rw [frame]) (by rw [frame]) rows.aged (by rw [frame]; exact ⟨rfl, rfl⟩)
   | @fresh _ slot n row revoked tx _ _ _ count revoke rows _ frame =>
     refine .of_rows (by rw [frame]) (by rw [frame]) (by rw [frame])
-      (UdpRowsAged.trans ?_ (rows.aged ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩ fun _ => rfl))
+      (UdpRowsAged.trans ?_ (rows.aged ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩ fun _ => rfl)) (by rw [frame]; exact ⟨rfl, rfl⟩)
     have each : ∀ i row, (rowsOf udp).row before.udp.udp.rows i = ok (some row) →
         ∃ next, (rowsOf udp).row revoked i = ok (some next) ∧ UdpRowPolled (memOf udp) row next ∧
           next.bootstrap = row.bootstrap := by
@@ -308,7 +308,7 @@ theorem udpEnd_effect {before after : Socks} {handle : sockets.UdpHandle}
       (fun h pending => handle = h ∧ pending.bootstrap = true) (fun _ => False) := by
   have write : ∀ {slot : Usize} {entry : sockets.UdpEntry}, UdpSplitEntryAt udp before.udp handle slot entry →
       UdpSplitEntryWritten udp before.udp.entries after.udp.entries slot entry (udpEntryEnded entry) →
-      after.udp.set = before.udp.set → after.udp.count = before.udp.count →
+      after.udp.set = before.udp.set → after.udp.count = before.udp.count → UdpSizesKept before.udp after.udp →
       (rowsOf udp).count after.udp.udp.rows = (rowsOf udp).count before.udp.udp.rows →
       (∀ i row, (rowsOf udp).row before.udp.udp.rows i = ok (some row) →
         ∃ next, (rowsOf udp).row after.udp.udp.rows i = ok (some next) ∧ UdpRowSteady (memOf udp) row next) →
@@ -316,7 +316,7 @@ theorem udpEnd_effect {before after : Socks} {handle : sockets.UdpHandle}
       (∀ j, j ≠ slot → (rowsOf udp).row after.udp.udp.rows j = (rowsOf udp).row before.udp.udp.rows j) →
       UdpCallEffect udp before.udp after.udp capacity
         (fun h pending => handle = h ∧ pending.bootstrap = true) (fun _ => False) := by
-    intro slot entry selected entries set count rowCount some_ none_ others
+    intro slot entry selected entries set count sizes rowCount some_ none_ others
     by_cases source : entry.pending.bootstrap = true
     · have ended : udpEntryEnded entry =
           { entry with pending := { entry.pending with len := core.num.Usize.MAX, bootstrap := false } } := by
@@ -328,9 +328,9 @@ theorem udpEnd_effect {before after : Socks} {handle : sockets.UdpHandle}
         unfold udpEntryEnded; rw [ite_eq_right source]
       rw [ended] at entries
       have facade : UdpTableSteady udp before.udp { after.udp with udp := before.udp.udp } :=
-        UdpSplitEntryWritten.steady (after := { after.udp with udp := before.udp.udp }) entries (.inl rfl) set count (.refl _)
+        UdpSplitEntryWritten.steady (after := { after.udp with udp := before.udp.udp }) entries (.inl rfl) set count (.refl _) sizes
       have kept : UdpTableSteady udp before.udp after.udp := by
-        refine ⟨set, count, facade.entries, rowCount, some_, none_, fun _ i _ row next read here _ mark was _ held now => ?_⟩
+        refine ⟨set, count, sizes, facade.entries, rowCount, some_, none_, fun _ i _ row next read here _ mark was _ held now => ?_⟩
         by_cases here' : i = slot
         · obtain ⟨_, read', at_⟩ := selected.read
           obtain rfl := Library.ok_inj (read.symm.trans read')
@@ -350,11 +350,11 @@ theorem udpEnd_effect {before after : Socks} {handle : sockets.UdpHandle}
     obtain ⟨rfl, _⟩ := ends
     exact live.not_refused refused
   | noRow selected _ entries frame =>
-    exact write selected entries (by rw [frame]) (by rw [frame]) (by rw [frame])
+    exact write selected entries (by rw [frame]) (by rw [frame]) (by rw [frame]; exact ⟨rfl, rfl⟩) (by rw [frame])
       (fun _ row h => ⟨row, by rw [frame]; exact h, .refl _, fun _ => ⟨rfl, rfl, rfl⟩⟩) (fun _ h => by rw [frame]; exact h)
       fun _ _ => by rw [frame]
   | ended selected rows entries frame =>
-    exact write selected entries (by rw [frame]) (by rw [frame]) rows.count
+    exact write selected entries (by rw [frame]) (by rw [frame]) (by rw [frame]; exact ⟨rfl, rfl⟩) rows.count
       (rows.each (rel := UdpRowSteady (memOf udp)) (fun _ => ⟨.refl _, fun _ => ⟨rfl, rfl, rfl⟩⟩)
         ⟨.refl _, fun _ => ⟨rfl, rfl, rfl⟩⟩) rows.empty rows.other
 

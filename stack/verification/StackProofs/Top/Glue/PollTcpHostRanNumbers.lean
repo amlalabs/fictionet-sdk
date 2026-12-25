@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollTcpRowsAgree
 import TcpLayer.Top.Join.NumbersKept
 import TcpLayer.Top.Join.RowsHeldRel
 import TcpLayer.Top.Join.HoldersInPlace
+import TcpLayer.Top.Join.ListenEmptySteps
 import TcpLayer.Top.Join.SeatsKept
 import TcpLayer.Top.Join.Unopened
 
@@ -12,12 +13,13 @@ import TcpLayer.Top.Join.Unopened
 `TcpHostRan.heldBut` reads it off the calls and their answers, so a refused OPEN or RELEASE changes nothing.
 `TcpHostRan.held`: the row of a place such a call does not touch, after the list.
 `TcpHostRan.opened` is the other half: the row an OPEN was answered for is held for the name after the
-list, where no later call changes who holds it. `TcpHostRan.seats`: no call takes a row out of its place. -/
+list, where no later call changes who holds it. `TcpHostRan.seats`: no call takes a row out of its place.
+`TcpHostRan.listens`: none queues something to send on a row in LISTEN. -/
 
 open Aeneas Aeneas.Std Result fictionet_core
 open TcpLayerTopInv (SlotSome)
-open TcpLayerTopJoin (HeldAs NumbersWithin OpensWithin RowsHeldBut RowsKept HoldersKept SeatsKept TcpSettleCall
-  TcpSettleAnswer LayerEvSettle slotSome_of_read)
+open TcpLayerTopJoin (HeldAs ListensEmpty NumbersWithin OpensWithin RowsHeldBut RowsKept HoldersKept SeatsKept
+  TcpSettleCall TcpSettleAnswer LayerEvSettle slotSome_of_read)
 
 set_option autoImplicit false
 
@@ -105,6 +107,25 @@ theorem TcpHostRan.seats (ran : TcpHostRan mem laws deviceMtu opens timed now ho
   | @received _ _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     obtain ⟨_, after⟩ := TcpLayerTopJoin.consume_in_place_open live data place owned some_ held consumed
     exact (HoldersKept.of_consume laws place consumed rfl).seats.trans (ih after)
+
+theorem TcpHostRan.listens (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
+    {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle} (live : Related host log events)
+    (empty : ListensEmpty mem host) : ListensEmpty mem last := by
+  induction ran generalizing log events with
+  | nil => exact empty
+  | call admitted _ ran _ ih =>
+    obtain ⟨_, _, after⟩ := related_call live admitted ran
+    exact ih after (empty.of_step laws (related_counted live) ran)
+  | rows same _ ih =>
+    exact ih (openResolutionRelWithSettle_of_rowsAgree same live)
+      (empty.of_holders (RowsKept.of_reads same.count fun i => .inl (same.row i)).holders)
+  | room held _ ih => exact ih (live.of_rowsHeld held) (empty.of_holders (RowsKept.of_rowsHeld held).holders)
+  | sent _ place owned ran written _ ih =>
+    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open (now := 0#u64) (Nat.zero_le _) live place owned ran written
+    exact ih after (empty.of_holders (.of_send_written laws place ran rfl))
+  | @received _ _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
+    obtain ⟨_, after⟩ := TcpLayerTopJoin.consume_in_place_open live data place owned some_ held consumed
+    exact ih after (empty.of_holders (.of_consume laws place consumed rfl))
 
 /-- The row of a place where no call changes who holds it, after the list. -/
 theorem TcpHostRan.held (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
@@ -224,6 +245,14 @@ theorem TcpTableLive.seats (live : TcpTableLive p m one)
   obtain ⟨_, _, rel⟩ := live
   obtain ⟨⟨_, calls⟩, _⟩ := ran
   exact calls.seats rel
+
+theorem TcpTableLive.listens (live : TcpTableLive p m one)
+    (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu opens false one two)
+    (empty : ListensEmpty p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host) :
+    ListensEmpty p.tcp.fictionet_layer_tcpmemoryMemoryInst two.host := by
+  obtain ⟨_, _, rel⟩ := live
+  obtain ⟨⟨_, calls⟩, _⟩ := ran
+  exact calls.listens rel empty
 
 theorem TcpTableLive.unopened (live : TcpTableLive p m one) :
     TcpLayerTopJoin.RowsUnopened p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host := by

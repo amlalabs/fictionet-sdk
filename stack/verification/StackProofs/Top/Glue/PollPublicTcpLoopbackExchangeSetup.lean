@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeArenas
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
 import UdpLayer.Top.InUse
+import TcpLayer.Top.Calls.Sizes
+import UdpLayer.Top.New
 import TcpLayer.Top.Calls.InUse
 import StackProofs.Effect.Stack.SocketSetNew
 
@@ -335,7 +337,9 @@ theorem bare_ip_loopback_tcp_pair_fixture
       id (tcp1, loopbackTcpEntriesTwo) (udp0, loopbackUdpEntriesTwo) loopbackSocketCapacities =
         ok (.Ok ss0) := by
     exact StackEffect.socketSet_new_ok_iff.mpr ⟨t0, u0, t0, u0, _, _, _, _, rfl, rfl, hTcpMatch, hUdpMatch,
-      hTcpRowsCall, small_row_u32_two 2#usize (Or.inr (Or.inr rfl)), hUdpRowsCall, small_row_u32_two 2#usize (Or.inr (Or.inr rfl)), hTcpFree, hUdpFree, rfl⟩
+      hTcpRowsCall, small_row_u32_two 2#usize (Or.inr (Or.inr rfl)), hUdpRowsCall, small_row_u32_two 2#usize (Or.inr (Or.inr rfl)), hTcpFree, hUdpFree,
+      ⟨_, _, (TcpTop.set_device_mtu_buffer_sizes tcp0 1500#u32).trans (TcpTop.new_buffer_sizes hTcpNew),
+        UdpLayerSim.udp_new_tells_config hUdpNew, rfl⟩, rfl⟩
   obtain ⟨tag, hTag⟩ := tag_first_tcp id
   let e1 := replaceTcpEntry loopbackTcpEntriesTwo 0#usize (loopbackNamedTcpEntry tag)
   let e2 := replaceTcpEntry e1 1#usize (loopbackNamedTcpEntry tag)
@@ -599,7 +603,9 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake
       id (tcp1, loopbackTcpEntriesThree) (udp0, loopbackUdpEntriesTwo) loopbackSocketCapacities =
         ok (.Ok ss0) := by
     exact StackEffect.socketSet_new_ok_iff.mpr ⟨t0, u0, t0, u0, _, _, _, _, rfl, rfl, hTcpMatch, hUdpMatch,
-      hTcpRowsCall, row_u32_three, hUdpRowsCall, small_row_u32_two 2#usize (Or.inr (Or.inr rfl)), hTcpFree, hUdpFree, rfl⟩
+      hTcpRowsCall, row_u32_three, hUdpRowsCall, small_row_u32_two 2#usize (Or.inr (Or.inr rfl)), hTcpFree, hUdpFree,
+      ⟨_, _, (TcpTop.set_device_mtu_buffer_sizes tcp0 1500#u32).trans (TcpTop.new_buffer_sizes hTcpNew),
+        UdpLayerSim.udp_new_tells_config hUdpNew, rfl⟩, rfl⟩
   obtain ⟨tag, hTag⟩ := tag_first_tcp id
   let e1 := replaceTcpEntry loopbackTcpEntriesThree 0#usize (loopbackNamedTcpEntry tag)
   let e2 := replaceTcpEntry e1 1#usize (loopbackNamedTcpEntry tag)

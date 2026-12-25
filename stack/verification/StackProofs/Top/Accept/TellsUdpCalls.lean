@@ -14,7 +14,8 @@ import UdpLayer.Top.BoundPort
 else happened. With it `TellsCall` is proved here for `close`, `remove_udp`, `permit_ipv4_bootstrap` and
 `end_ipv4_bootstrap`, whatever they answer, and for `add_udp` and `bind` answering `Ok`.
 
-NOT PROVED: `add_udp` and `bind` answering `Err`, the two RECEIVEs and the three calls of a SEND. -/
+The RECEIVEs are in TellsUdpTaken.lean, `add_udp` answering `Err` in TellsUdpAddRefused.lean. NOT PROVED: `bind`
+answering `Err`, and the three calls of a SEND. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerTop

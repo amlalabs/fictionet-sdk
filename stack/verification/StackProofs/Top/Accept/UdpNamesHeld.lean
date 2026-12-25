@@ -9,7 +9,7 @@ import StackProofs.Top.Accept.UdpNamesCall
 ledger has for it, and every other row is bound to nothing. Every public call keeps it, by what the call told
 (`UdpNamesHeld.step`).
 
-NOT here: that it holds when the network is made.
+When the network is made it holds by `UdpNamesHeld.start` (UdpNamesStart.lean).
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -82,6 +82,17 @@ theorem UdpNamesHeld.bound (held : UdpNamesHeld before g) (program : ProgramOf o
       exact bound.2 ▸ nonzero
     · simp only [put, same, ↓reduceIte] at bound
       exact held.nonzero k at_ q bound
+
+/-- The row that a handle selects is bound to what the program knows of it. -/
+theorem UdpNamesHeld.selected (names : UdpNamesHeld before g) (program : ProgramOf o s before g r)
+    {h : sockets.UdpHandle} (minted : h.tag ≠ 0#u64) {slot : Usize}
+    (found : sockets.udp.UdpSockets.row_of p.udp before.sockets.udp h = ok (.Ok slot)) :
+    udpNames before slot = ok (g.bound h, (g.port h).elim 0#u16 Prod.snd) := by
+  obtain ⟨_, _, read, _⟩ := p.storage.udpEntries before.sockets.udp.entries
+  obtain ⟨e, at_⟩ := udpSplitEntryAt_of_row_of read found
+  obtain ⟨entries, read, here⟩ := at_.read
+  exact names.held h ((program.udps h).mpr
+    ⟨e, minted, ⟨entries, read, by rw [← at_.row]; exact here⟩, at_.tag⟩) slot at_.row
 
 /-- A close of the socket `h`. -/
 theorem UdpNamesHeld.closed (held : UdpNamesHeld before g) (program : ProgramOf o s before g r)

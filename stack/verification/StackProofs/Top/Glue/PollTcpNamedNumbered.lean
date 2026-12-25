@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicReachedSettingsCalls
 import StackProofs.Top.Glue.PollTcpFreeUnnamed
 import StackProofs.Top.Glue.PollTcpHeldFor
 import StackProofs.Top.Glue.PollTcpSeated
+import TcpLayer.Top.Join.ListenEmpty
 
 /-! # The TCP row of an entry in use is of the OPEN the entry keeps
 
@@ -11,7 +12,8 @@ entry in use. So the row has that generation, and 0 where the entry keeps none. 
 released, and the stack leaves the entry with it.
 
 `TcpRowsNumbered` puts it beside `TcpFreeUnnamed`: `add_tcp` takes a free entry, whose row has generation 0.
-Both speak of the row there is; `TcpSeated` says that there is one. -/
+Both speak of the row there is; `TcpSeated` says that there is one. No row of the table is in LISTEN with
+something to send (`ListensEmpty`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage StackEffect.StorageSliceVec
@@ -32,11 +34,12 @@ def TcpNamedNumbered (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) : P
     ∀ (i : Usize) e row, es[i]? = some e → e.state = .Named →
       SlotSome tcp.fictionet_layer_tcpmemoryMemoryInst ts.host i row → HeldFor e.opened row
 
-/-- Every entry has a TCP row, and who holds it where the entry is not leaving. -/
+/-- Every entry has a TCP row, and who holds it where the entry is not leaving. A row in LISTEN has nothing to send. -/
 structure TcpRowsNumbered (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) : Prop where
   free : TcpFreeUnnamed tcp ts
   named : TcpNamedNumbered tcp ts
   seated : TcpSeated tcp ts
+  listens : TcpLayerTopJoin.ListensEmpty tcp.fictionet_layer_tcpmemoryMemoryInst ts.host
 
 /-- Outside the places `but`, an entry in use after the step was in use before it and keeps the same
 generation. -/
@@ -113,22 +116,22 @@ private theorem TcpOpenedKept.write (kept : TcpOpenedKept tcp but one two) {es :
 
 /-- Every write but `add_tcp`'s and an OPEN's keeps it. -/
 theorem tcpOpenedKept_frame (one : TcpSocks) (but : Usize → Prop) : TcpEntryFrame tcp (TcpOpenedKept tcp but one) where
-  same kept entries := fun es read => kept es (entries ▸ read)
-  written kept lent wrote left := kept.write tcpEntries lent wrote fun new eq inUse =>
+  same kept same := fun es read => kept es (same.entries ▸ read)
+  written kept lent left := kept.write tcpEntries lent rfl fun new eq inUse =>
     let ⟨old, here, _, named⟩ := left new eq
     .inr ⟨old, here, (named inUse).1, (named inUse).2.2⟩
 
 /-- An OPEN writes the entry at its own place. -/
 theorem tcpOpenedKept_opens (one : TcpSocks) {slot : Usize} (asked : but slot) :
     TcpOpenWritten tcp (TcpOpenedKept tcp but one) slot :=
-  fun kept lent _ wrote => kept.write tcpEntries lent wrote fun _ _ _ => .inl asked
+  fun kept lent _ wrote => kept.write tcpEntries lent wrote.entries fun _ _ _ => .inl asked
 
 theorem tcpOpenedKept_set_options {handle : sockets.TcpHandle} {options answer}
     (run : sockets.tcp.TcpSockets.set_options tcp one handle options = ok (answer, two)) :
     TcpOpenedKept tcp but one two := by
   have start : TcpOpenedKept tcp but one one := .refl one
   rcases tcpSockets_set_options_written run with same | ⟨_, _, _, _, lent, wrote, left⟩
-  · exact (tcpOpenedKept_frame tcpEntries one but).same start same
+  · exact fun es read => start es (same ▸ read)
   · refine start.write tcpEntries lent wrote fun new eq inUse => .inr ?_
     obtain ⟨old, _, here, rfl⟩ := left new eq
     exact ⟨old, here, inUse, rfl⟩

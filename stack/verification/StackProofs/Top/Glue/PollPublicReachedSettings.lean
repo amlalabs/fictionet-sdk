@@ -27,13 +27,13 @@ include entriesLaw
 /-- A write of one entry that leaves its settings, or makes it new, keeps the
 stored timeouts fitting. -/
 theorem tcpTableSettingsFit_frame : TcpSettingsFrame tcp (TcpTableSettingsFit tcp) where
-  same fit eq := TcpTableSettingsFit.same_entries fit eq
-  written {before after entries back slot next} fit lent gave left := by
+  same fit kept := TcpTableSettingsFit.same_entries fit kept.entries
+  written {before entries back slot next} fit lent left := by
     obtain ⟨actual, restore, readBefore, native, readBack⟩ := entriesLaw before.entries
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans lent)
     cases next with
     | some new =>
-      refine fit.written entriesLaw lent gave ?_
+      refine fit.written entriesLaw lent rfl ?_
       rcases left new rfl with ⟨fresh, _⟩ | ⟨old, at_, same, _⟩
       · rw [fresh]; exact tcpSettingsFit_new
       · rw [same]; exact fit readBefore at_
@@ -46,7 +46,6 @@ theorem tcpTableSettingsFit_frame : TcpSettingsFrame tcp (TcpTableSettingsFit tc
         | nil => cases k <;> rfl
         | cons hd tl ih => cases k <;> simp [List.set_opt, ih]
       intro finish read i entry found
-      rw [gave] at read
       obtain rfl := Library.ok_inj (read.symm.trans (readBack _ (by simp [Slice.length])))
       rw [same] at found
       exact fit readBefore found
