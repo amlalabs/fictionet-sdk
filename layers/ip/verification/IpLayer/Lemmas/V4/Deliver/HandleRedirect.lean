@@ -675,9 +675,10 @@ theorem v4_handle_redirect_moves {sender : U32} {message : Slice U8}
   answer_steps
   all_goals first
     | exact .same rfl rfl ⟨rfl, rfl⟩
-    | (refine ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inl ⟨rfl, rfl⟩, rfl, .inr fun redirect learned => ?_⟩
-       simp only [IpLayerHost.redirOf, ↓reduceIte, Option.some.injEq] at learned
-       subst learned
-       exact IpLayerTop.quoted_destination ‹_› ‹_› ‹_› ‹_› ‹_› ‹_›)
+    | (refine ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inl ⟨rfl, rfl⟩, rfl,
+         .inr ⟨fun redirect learned => ?_, fun free plain redirect learned => ?_⟩⟩ <;>
+         simp only [IpLayerHost.redirOf, ↓reduceIte, Option.some.injEq] at learned <;> subst learned
+       · exact IpLayerTop.quoted_destination ‹_› ‹_› ‹_› ‹_› ‹_› ‹_›
+       · grind [IpLayerHost.next_hop4_for_at_default])
 
 end IpLayerMoves

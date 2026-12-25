@@ -82,7 +82,7 @@ theorem HeldAt.ends (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h s
     exact reason
   · intro ev' address rule' more owed f inside
     cases rule.symm.trans rule'
-    refine ⟨now.val, .inl time.symm, ?_⟩
+    refine ⟨now.val, .inl ⟨time.symm, other⟩, ?_⟩
     rw [host_]
     dsimp only at owed ⊢
     rw [at_.routes4, at_.routes6, state]

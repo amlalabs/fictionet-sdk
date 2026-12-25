@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
 /-! # Steps of IP's record in which every event about a covered IPv6 packet is accounted for
 
 `JudgedStep c₀ st e st'`: a step of the rules, and what `ControlRun` asks of it, when the packet the
-event judges is `Covered6`. A record grows by such steps and stays a `ControlRun`.
+event judges is `Covered6`. A record grows by such steps and stays accounted for (`AccountedLog`).
 
 `Covered6` names the packets the lemmas do not cover: on a link with an MTU below 1280, a fragment to a group,
 come whole or made by a reassembly, that is dropped in silence, whatever the reason, with data that a packet of
@@ -42,14 +42,14 @@ def Covered6 (c₀ : Config) (ev : Whole.Ev) (p : List UInt8) : Prop :=
 def CoveredEvent (c₀ : Config) (e : IpNativeRoutedEv) : Prop :=
   ∀ ev p, wholeEvent e = some ev → judged6 ev = some p → Covered6 c₀ ev p
 
-/-- A step of the rules, with all that `ControlRun` asks of it when its packet is covered. -/
+/-- A step of the rules, accounted for when its packet is covered. -/
 def JudgedStep (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
-  IpNativeRoutedStep c₀ st e st' ∧ (CoveredEvent c₀ e → ∀ past, Accounted c₀ past st e st')
+  IpNativeRoutedStep c₀ st e st' ∧ (CoveredEvent c₀ e → ∀ log, Accounted c₀ log st e st')
 
 /-- What is asked of an event does not read the parts of the IPv6 table that a step leaves alone. -/
-theorem Accounted.withSix {past : List Nat} (accounted : Accounted c₀ past st e st') (real : Whole.Six)
+theorem Accounted.withSix {log : List IpNativeRoutedEv} (accounted : Accounted c₀ log st e st') (real : Whole.Six)
     (held : real.held = st.q.six.held) (router : real.defaultRouter = st.q.six.defaultRouter) :
-    Accounted c₀ past { st with q := { st.q with six := real } } e { st' with q := { st'.q with six := real } } := by
+    Accounted c₀ log { st with q := { st.q with six := real } } e { st' with q := { st'.q with six := real } } := by
   have cfg := IpEvolvedState.hostConfig_withSix c₀ st real held router
   have refusal {now : Nat} {p : List UInt8} {group : Bool} (quiet : StackAccept.QuietError6 c₀ st now p group) :
       StackAccept.QuietError6 c₀ { st with q := { st.q with six := real } } now p group := by
@@ -59,8 +59,9 @@ theorem Accounted.withSix {past : List Nat} (accounted : Accounted c₀ past st 
     · exact .ring h
     · exact .noHop (by rw [cfg]; exact h)
     · exact .noAddress (by rw [cfg]; exact h)
-  obtain ⟨explained, routed, arrived⟩ := accounted
-  refine ⟨?_, fun known more added f inside => ?_, ?_⟩
+  obtain ⟨explained, routed, arrived, answered, returned⟩ := accounted
+  refine ⟨?_, fun known more added f inside => ?_, ?_,
+    ⟨answered.block, answered.kept, by rw [cfg]; exact answered.routed⟩, returned⟩
   · unfold Explained at explained ⊢
     split at explained
     · refine ⟨explained.1, fun none_ => ?_⟩
@@ -122,23 +123,22 @@ theorem runs_judged {es : List IpNativeRoutedEv} (run : Machines.Rfc.Runs (· = 
 
 /-- A record in which every event is accounted for grows by such steps. -/
 theorem controlRun_covered {start : IpEvolvedState → Prop} {l es : List IpNativeRoutedEv}
-    (before : ControlRun c₀ start l st) (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es st')
-    (covered : ∀ e ∈ es, CoveredEvent c₀ e) : ControlRun c₀ start (l ++ es) st' := by
+    (before : AccountedLog c₀ start l st) (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es st')
+    (covered : ∀ e ∈ es, CoveredEvent c₀ e) : AccountedLog c₀ start (l ++ es) st' := by
   induction run with
   | nil same => subst same; rw [List.append_nil]; exact before
   | @snoc log a b e _ one ih =>
-    obtain ⟨explained, routed, arrived⟩ :=
-      one.2 (covered e (List.mem_append_right log (List.mem_singleton_self e))) (errors4 (l ++ log))
     rw [← List.append_assoc]
-    exact .next (ih fun x inside => covered x (List.mem_append_left _ inside)) one.1 explained routed arrived
+    exact .next (ih fun x inside => covered x (List.mem_append_left _ inside)) one.1
+      (one.2 (covered e (List.mem_append_right log (List.mem_singleton_self e))) _)
 
 /-- The same over another IPv6 table than the one the run reads, which the run leaves alone. -/
 theorem controlRun_judged {start : IpEvolvedState → Prop} {l es : List IpNativeRoutedEv} {last : IpEvolvedState}
     (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es last) (keeps : ∀ e ∈ es, e.PreservesSix)
     (covered : ∀ e ∈ es, CoveredEvent c₀ e) (real : Whole.Six) (held : real.held = st.q.six.held)
     (router : real.defaultRouter = st.q.six.defaultRouter)
-    (before : ControlRun c₀ start l { st with q := { st.q with six := real } }) :
-    last.q.six = st.q.six ∧ ControlRun c₀ start (l ++ es) { last with q := { last.q with six := real } } := by
+    (before : AccountedLog c₀ start l { st with q := { st.q with six := real } }) :
+    last.q.six = st.q.six ∧ AccountedLog c₀ start (l ++ es) { last with q := { last.q with six := real } } := by
   induction run with
   | nil same => subst same; exact ⟨rfl, by rw [List.append_nil]; exact before⟩
   | @snoc log a b e _ one ih =>
@@ -148,8 +148,7 @@ theorem controlRun_judged {start : IpEvolvedState → Prop} {l es : List IpNativ
     have held' := held.trans (congrArg Whole.Six.held same.symm)
     have router' := router.trans (congrArg Whole.Six.defaultRouter same.symm)
     obtain ⟨next, step⟩ := ipNativeRoutedStep_lift_six (keeps e here) held' router' one.1
-    obtain ⟨explained, routed, arrived⟩ := (one.2 (covered e here) (errors4 (l ++ log))).withSix real held' router'
     rw [← List.append_assoc]
-    exact ⟨next.trans same, .next runs step explained routed arrived⟩
+    exact ⟨next.trans same, .next runs step ((one.2 (covered e here) _).withSix real held' router')⟩
 
 end StackGlue.Poll

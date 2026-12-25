@@ -137,7 +137,8 @@ theorem routed_v4_unaddressed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       · exact False.elim taken.2.1
       · cases rejected.2
     | transport _ _ =>
-      refine .up suffix (.one rfl rfl rfl rfl) ready readUp ?_
+      refine .up suffix (.one rfl rfl rfl rfl) ready readUp ?_ fun pr dg unit =>
+        SentBy4.of_whole (pr := pr) info.well_formed (arrival.packet pr dg (congrArg _ unit)) pr dg rfl
       cases u with
       | ProbeDue _ _ => exact False.elim readUp
       | Upward value =>
@@ -258,7 +259,7 @@ theorem routed_v4_transport_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
         refine .of_arrival inv entered (p := wire p.val) parts.source_bytes parts.destination_bytes fun _ =>
           handed4_of_accepted wellFormed info.clean transport (link := castOf link) ?_
         unfold hostTaking4
-        rw [plain, hostConfigTaking_none]; exact addressed⟩)⟩
+        rw [plain, hostConfigTaking_none]; exact addressed⟩) (.of_whole wellFormed packetWire)⟩
 
 /-- A whole transport datagram to an address only taken in goes up with the state in place. -/
 theorem routed_v4_transport_taken_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
@@ -326,7 +327,8 @@ theorem routed_v4_transport_taken_arrival (base : RoutedV4Base c₀ c e4 r4 r6 s
         have parts := datagram4_header_eq (wire p.val) info.well_formed
         rw [packetEq, packetWire]
         exact .of_arrival inv entered (p := wire p.val) parts.source_bytes parts.destination_bytes fun _ =>
-          handed4_of_accepted info.well_formed info.clean transport addressed⟩)⟩
+          handed4_of_accepted info.well_formed info.clean transport addressed⟩)
+      (.of_whole info.well_formed (packetEq ▸ packetWire))⟩
 
 end
 

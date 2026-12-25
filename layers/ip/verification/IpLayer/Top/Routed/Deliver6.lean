@@ -118,7 +118,7 @@ theorem Quiet6.answered {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q :
     rw [← taken, routedEv_rule, taken] at rule
     cases rule
     cases List.append_cancel_left owed
-    refine ⟨q.aged, .inl rfl, ?_⟩
+    refine ⟨q.aged, .inl ⟨rfl, rfl⟩, ?_⟩
     rw [quiet.left.host]
     dsimp only
     rw [at_.routes4, at_.routes6]

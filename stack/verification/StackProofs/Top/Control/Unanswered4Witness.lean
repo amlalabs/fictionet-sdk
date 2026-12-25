@@ -51,7 +51,7 @@ private theorem silence_step : IpNativeRoutedStep settings (hostWith start.q) si
 theorem icmp4_unanswered_holds : IpNativeRoutedStep settings (hostWith start.q) silence (hostWith start.q) ∧
     Explained settings [] (hostWith start.q) silence ∧
     RoutedOwn settings (hostWith start.q) (hostWith start.q) silence ∧ Arrived settings (hostWith start.q) silence :=
-  ⟨silence_step, answerRule4_explained [] silence_step (answerRule4_normal trivial rfl) fun _ _ _ => List.not_mem_nil⟩
+  ⟨silence_step, (answerRule4_explained [] silence_step (answerRule4_normal trivial rfl) fun _ _ _ => List.not_mem_nil).text⟩
 
 theorem icmp4_unanswered_hides_no_message :
     ¬ RoutedOwn settings (hostWith start.q) (hostWith { start.q with owed := [stray] }) silence :=
@@ -102,7 +102,7 @@ theorem completeReasmIcmp4_unanswered_holds :
     Explained settings [] (hostWith both) joinedSilence ∧
     RoutedOwn settings (hostWith both) (hostWith start.q) joinedSilence ∧
     Arrived settings (hostWith both) joinedSilence :=
-  ⟨joined_step, answerRule4_explained [] joined_step (answerRule4_normal trivial rfl) fun _ _ _ => List.not_mem_nil⟩
+  ⟨joined_step, (answerRule4_explained [] joined_step (answerRule4_normal trivial rfl) fun _ _ _ => List.not_mem_nil).text⟩
 
 theorem completeReasmIcmp4_unanswered_hides_no_message :
     ¬ RoutedOwn settings (hostWith both) (hostWith { start.q with owed := [stray] }) joinedSilence :=

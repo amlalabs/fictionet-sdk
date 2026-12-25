@@ -59,7 +59,7 @@ theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem R MB) c₀ ho
     refine ⟨s', _, st', run, {
       run := .snoc (log := []) (.nil rfl) (judged_handBack6 step accepted.choose_spec.choose_spec.1.1.2.1
         fun none_ => by rw [at_.host, at_.routes4, at_.routes6]; exact quiet none_)
-      events := fun e inside => .inr ⟨_, _, _, id, List.mem_singleton.mp inside⟩
+      events := fun e inside => .inr ⟨_, _, _, ⟨id, id⟩, List.mem_singleton.mp inside⟩
       tells := ⟨?_, ?_, ?_, ?_⟩
       quiet4 := by unfold routedEv; split <;> rfl
       timed := fun e inside => .inr (by rw [List.mem_singleton.mp inside, (routedEv_shows ..).2.2.2.2]; rfl)
@@ -80,7 +80,7 @@ theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem R MB) c₀ ho
         refused_error _ s now protocol e, {
           run := .snoc (log := []) (.nil rfl) (judgedStep_plain ⟨.normal id _ id rfl, IpEvolvedEv.noEnd4 rfl⟩
             (by rintro _ ⟨⟩; rfl))
-          events := fun e inside => .inr ⟨_, {}, none, id, List.mem_singleton.mp inside⟩
+          events := fun e inside => .inr ⟨_, {}, none, ⟨id, id⟩, List.mem_singleton.mp inside⟩
           tells := ⟨rfl, by simp [ipNativeRoutedAbove, ipEvolvedAbove, tookAbove, RfcFormIpReading.ipReading,
             Whole.whole, Machines.Rfc.ofSteps], .nil, .nil⟩
           quiet4 := rfl

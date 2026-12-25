@@ -403,7 +403,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// # Errors
     ///
     /// `RouteTableFull`, with the routes as they were, for more than
-    /// [`IFACE_MAX_ROUTE_COUNT`].
+    /// [`IFACE_MAX_ROUTE_COUNT`], or a router that is an IPv4 group.
     #[allow(
         clippy::indexing_slicing,
         clippy::arithmetic_side_effects,

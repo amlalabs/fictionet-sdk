@@ -89,6 +89,11 @@ theorem IpNativeUnifiedAt.any_ip_step
     noStale4 := by rw [redirect]; exact atSt.noStale4
     lt1280NoV6 := by rw [six]; exact atSt.lt1280NoV6
     kept := history, control := control, left := atSt.left.append_log
+    noRedirect := atSt.noRedirect_after redirect.trans
+    hops := fun plain =>
+      have old := (List.forall_mem_append.mp plain).1
+      (atSt.hops old).again (view := reading.view c₀ st on) rfl (atSt.time_le (later := before.last_now)) rfl rfl rfl
+        (atSt.noRedirect old) rfl
     errors := atSt.errors_after (by rw [kept.ip])
     now_eq := by rw [latest, now]; exact atSt.now_eq
     aged := by rw [now]; exact atSt.aged }

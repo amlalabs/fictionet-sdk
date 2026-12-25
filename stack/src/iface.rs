@@ -255,7 +255,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Replaces the routes with `routes`; they apply at the next poll.
     /// `false`, with nothing changed, for more than
-    /// [`IFACE_MAX_ROUTE_COUNT`](crate::IFACE_MAX_ROUTE_COUNT).
+    /// [`IFACE_MAX_ROUTE_COUNT`](crate::IFACE_MAX_ROUTE_COUNT), or a router
+    /// that is an IPv4 group.
     pub fn set_routes(&mut self, routes: &[GivenRoute]) -> bool {
         let Some(list) = GivenRoutes::of(routes) else {
             return false;

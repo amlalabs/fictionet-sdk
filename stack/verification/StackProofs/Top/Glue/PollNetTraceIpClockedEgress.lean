@@ -15,7 +15,7 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.UdpTurn)
+local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
 
 theorem LowerSteps.clocked {s : Stack p.R p.MB} {dev : p.D} {steps : Steps} (made : LowerSteps p now s dev steps)
     (ready : LowerStackReady s) : IpCallsAt s.last_now (ipCallsOf steps) := by

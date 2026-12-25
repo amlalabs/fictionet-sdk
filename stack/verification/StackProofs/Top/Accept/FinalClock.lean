@@ -47,6 +47,18 @@ theorem lowerStamped (c : CallRan codeOffsets s n call m next seen entries calls
     exact ⟨_, callTime_before c.stood.with_.reached kind c.ran.shown,
       c.saw.lowerStamped kind c.ordered.valid.follows c.stood.with_.reached c.there⟩
 
+/-- An event that the call put on IP's record has the time of the step. -/
+theorem ipTimes (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    ∀ e ∈ PublicObservation.ipSteps seen, ∀ t, IpLayerTop.ipNativeRoutedTime m.base.ipCfg e = some t → t = msOf step.now := by
+  intro e here t time
+  have follows := c.ordered.valid.follows
+  obtain ⟨T, now, -, es, grown, at_, -⟩ := c.lowerStamped
+  have most := c.there.ip_times (follows.ipLog ▸ List.mem_append_right _ here) (follows.base ▸ time)
+  rw [callTime_after c.there c.ran.shown] at most
+  obtain rfl := List.append_cancel_left (follows.ipLog.symm.trans grown)
+  have least : callTime T ≤ t := at_ e here t time ▸ Nat.le_max_left _ _
+  omega
+
 /-- `CallShows.link`. -/
 theorem linkOnClock (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     OnClock (linkRules s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) ∧

@@ -60,7 +60,6 @@ private theorem produced_unit {isIp : Bool} {s s' : Stack p.R p.MB} {now : time.
     {device : List (PublicDeviceCall p.D)} (made : TurnProduced isIp s s' now calls prepared writer .Sent device)
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {head : layer.Header (fictionet_interface_packets.Frame U32)} (unique : ∀ other, prepared other → other = unit)
-    (lengths : ∀ {lent body : Slice U8}, writer lent body → body.length = lent.length)
     (header : (ipTakes p.R p.MB).LayerInst.header s.ip unit.requested = ok (.Now head, s.ip))
     (behind : ∀ {room written : Slice U8} {ip : _}, room.length = head.len.val + unit.len.val →
       (ipTakes p.R p.MB).LayerInst.wrap s.ip s.last_now unit.requested room = ok (ip, written) →
@@ -77,12 +76,8 @@ private theorem produced_unit {isIp : Bool} {s s' : Stack p.R p.MB} {now : time.
     obtain rfl := unique _ asked
     obtain ⟨same, -⟩ := Library.ok_pair_inj (header.symm.trans header')
     cases same
-    have bodyLen : body.val.length = unit'.len.val := (lengths wrote).trans length
-    have bodyIs : body.val = room.val.drop head.len.val := by
-      change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-        (StackEffect.Tx.ipMem p.R p.MB) s.ip unit'.requested = _ at header
-      simp only [ipCallUnit, header, Result.match.ok, Option.some.injEq, Prod.mk.injEq] at unitOf
-      exact unitOf.2.symm
+    have bodyIs : body.val = room.val.drop head.len.val :=
+      (Prod.mk.inj (Option.some.inj (unitOf.symm.trans (ipCallUnit_wrap header)))).2
     rw [← ipCallsUnits_writing, one, ipCallsUnits, List.filterMap_cons, unitOf]
     refine congrArg (fun o => [(unit'.requested, o)]) ?_
     have writtenLen : written.val.length = head.len.val + octets.length := by
@@ -130,9 +125,7 @@ theorem turn_unit_native {turn : layer.Turn} {isIp : Bool} {now : time.Instant} 
     subst list
     obtain ⟨host', asked⟩ := asks
     exact produced_unit wrote (fun other prepared => by
-        cases (Library.ok_pair_inj (prepared.symm.trans asked)).1; rfl)
-      (tcp_emit_length (now := before.ifaceState.stack.last_now) ·) header
-      behind extent size (order'.order.1.writes.trans written)
+        cases (Library.ok_pair_inj (prepared.symm.trans asked)).1; rfl) header behind extent size (order'.order.1.writes.trans written)
   | Second =>
     obtain ⟨entries', device, order', all, host, wrote⟩ := udp_step_produced medium step listed
     have same := Library.ok_inj ((all []).symm.trans recorded)
@@ -140,9 +133,7 @@ theorem turn_unit_native {turn : layer.Turn} {isIp : Bool} {now : time.Instant} 
     subst list
     obtain ⟨host', asked⟩ := asks
     exact produced_unit wrote (fun other prepared => by
-        cases (Library.ok_pair_inj (prepared.symm.trans asked)).1; rfl)
-      (udp_emit_length (now := before.ifaceState.stack.last_now) ·) header
-      behind extent size (order'.order.1.writes.trans written)
+        cases (Library.ok_pair_inj (prepared.symm.trans asked)).1; rfl) header behind extent size (order'.order.1.writes.trans written)
 
 /-- A step that sent nothing gave IP no unit. -/
 theorem turn_unsent_units {turn : layer.Turn} {isIp : Bool} {now : time.Instant} {before after : p.State}

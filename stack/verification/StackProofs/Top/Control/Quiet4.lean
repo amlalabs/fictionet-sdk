@@ -18,14 +18,17 @@ namespace StackGlue.Poll
 variable {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {p : List UInt8}
   {link : StackBoundary.LinkCast} {act : Icmp4Action} {now : Nat}
 
+/-- An event whose rule makes no message makes none. -/
+theorem owedMade_of_wholeEvent {ev : Whole.Ev} (is_ : wholeEvent e = some ev) (none_ : owedMadeBy ev = []) :
+    owedMade e = [] := by
+  unfold wholeEvent at is_
+  split at is_ <;> cases is_ <;> first | exact none_ | rfl
+
 /-- An event whose rule makes no message has none to route. -/
 theorem routed_of_none {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e st')
     (is_ : wholeEvent e = some ev) (none_ : owedMadeBy ev = []) : RoutedOwn c₀ st st' e := by
-  have made : owedMade e = [] := by
-    unfold wholeEvent at is_
-    split at is_ <;> cases is_ <;> first | exact none_ | rfl
   intro _ more added f inside
-  rw [ipNativeRoutedStep_owes_nothing step made added] at inside
+  rw [ipNativeRoutedStep_owes_nothing step (owedMade_of_wholeEvent is_ none_) added] at inside
   cases inside
 
 /-- A Redirect, whole or come in fragments, followed or not. The text asks nothing of this event;

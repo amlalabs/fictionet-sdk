@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import StackProofs.Top.Glue.PollNativeIpAdmissionSlot
 import StackProofs.Top.Glue.PollNativeRoutedLiftBase
 import IpLayer.Top.Admission.Arrive4
+import IpLayer.Top.Admission.Words4
 
 /-! # The host and the event of an IPv4 arrival, with `any_ip` on or off
 
@@ -23,17 +24,6 @@ namespace StackGlue.Poll
 variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
   {g6 : List U128} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {s : StackDriven.IpState R MB} {q q' : Whole.State} {st : IpEvolvedState}
-
-/-- The four octets of an IPv4 address in a datagram. -/
-theorem slice4_word {bytes : List UInt8} {at_ : Nat} (long : at_ + 4 ≤ bytes.length) {word : U32}
-    (value : word.val = be32 bytes at_) : slice bytes at_ 4 = natBytes 4 word.val := by
-  have len : (slice bytes at_ 4).length = 4 := by simp [slice]; omega
-  rw [← beNat_slice4] at value
-  rw [← natBytes_addr4 (slice bytes at_ 4) len]
-  congr 1
-  simp only [addr4, BitVec.toNat_ofNat]
-  rw [← value]
-  exact Nat.mod_eq_of_lt (by simpa using u32_lt word)
 
 /-- What the stack takes in for the IPv4 datagram `p`. -/
 def takenFor4 (host : StackDifftest.StackHost R MB) (p : List UInt8) : TakenAddress :=

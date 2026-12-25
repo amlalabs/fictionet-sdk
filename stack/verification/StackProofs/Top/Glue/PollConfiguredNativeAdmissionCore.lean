@@ -176,6 +176,7 @@ structure LinkStagedClockLaws (R MB : Usize)
     (atTarget link t).owed_len = link.owed_len ∧
     (atTarget link t).owed_up_len = link.owed_up_len ∧
     (atTarget link t).device_mtu = link.device_mtu
+  atTarget_rows : ∀ {link t g h}, Stage link t g h → (atTarget link t).neighbours = link.neighbours
   configure_batch : ∀ {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {t₀ : U64} {g : List E₁} {h : List PollLinkEv},
@@ -224,6 +225,7 @@ def linkStagedClockLaws_of_direct (R MB : Usize)
   clock_le h := by rw [h.2]
   atTarget_clock h := h.2
   atTarget_fields _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  atTarget_rows _ := rfl
   configure_batch := by
     intro before out addrs4 addrs4Len addrs6 addrs6Len routing _ g h rel _ hle run
     obtain ⟨es₁, rel'⟩ := configureDirect rel.1 hle run
@@ -247,6 +249,7 @@ def linkStagedClockLaws_of_ethernetClock (R MB : Usize) (c₀ : _root_.Link.Call
   clock_le := fun ⟨⟨_, body⟩, _⟩ => body.clock_le
   atTarget_clock _ := rfl
   atTarget_fields _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  atTarget_rows _ := rfl
   configure_batch := by
     intro before out addrs4 addrs4Len addrs6 addrs6Len routing t₀ g h ⟨hrel, spaced⟩ ht₀ _ run
     obtain ⟨es₁, hrel', _, _⟩ :=

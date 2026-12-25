@@ -59,7 +59,7 @@ private theorem HeldAt.instead (held : HeldAt k r stx sty) {ev ev' : Whole.Ev} (
     obtain ⟨at_, clock, hop⟩ := goes ev _ (routedEv_reads _) more (by rw [owed, state]) f inside
     rw [(routedEv_shows _ _ _ _).2.2.2.2, ← time, ← (routedEv_shows ev' now address none).2.2.2.2] at clock
     rw [same, state]
-    exact ⟨at_, clock, hop⟩
+    exact ⟨at_, clock.imp_left fun same => ⟨same.1, untimed⟩, hop⟩
 
 /-- **A packet put together that is a fragment itself goes on as that fragment does.** -/
 theorem Fragment6.nested {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

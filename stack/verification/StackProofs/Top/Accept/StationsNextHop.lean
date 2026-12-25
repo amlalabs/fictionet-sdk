@@ -6,7 +6,10 @@ import IpLayer.Top.OnLink
 /-! # The first hop IP chooses for a packet from an address it holds
 
 `best_router` and `no_router` say which route of the program the router that IP takes, or its lack, comes from.
-The routes and the default gateway are those `GivenRoutes.routing` reads from the routes the program gave. -/
+`hop4_right` says of `hop4WithStatic`, with no Redirect, what the clause `StationsRight` asks of a hop: the
+destination itself when it is on the link, a broadcast address or a group, and else a router of the best route
+that leads there now. The routes and the default gateway are those `GivenRoutes.routing` reads from the routes
+the program gave. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerHost IpLayerTop IpLayerWire
@@ -39,6 +42,26 @@ theorem toAll_iff (e4 : List Cidr4) (a : Nat) :
   simp only [List.mem_map, exists_exists_and_eq_and]
   exact or_congr_right (or_congr_right (exists_congr fun c => and_congr_right fun _ =>
     and_congr_right fun short => (directed_iff short a).symm))
+
+/-- No broadcast address of a network of the interface is a group. -/
+theorem toAll_not_multicast {held : List (Nat × Nat)} (valid : ∀ c ∈ held, c.1 / 2 ^ 24 < 224) {a : Nat}
+    (all : ToAll held a) : a / 2 ^ 28 ≠ 14 := by
+  rcases all with rfl | rfl | ⟨c, mem, -, shares, ones⟩
+  · decide
+  · decide
+  · have low := valid c mem
+    change a / 2 ^ (32 - c.2) = c.1 / 2 ^ (32 - c.2) at shares
+    generalize 32 - c.2 = n at shares ones
+    intro group
+    by_cases long : n ≤ 28
+    · have cut (x : Nat) : x / 2 ^ n / 2 ^ (28 - n) = x / 2 ^ 28 := by
+        rw [Nat.div_div_eq_div_mul, ← Nat.pow_add, Nat.add_sub_cancel' long]
+      have same := cut a
+      rw [shares, cut] at same
+      omega
+    · have bit : (a % 2 ^ n).testBit 28 = (2 ^ n - 1).testBit 28 := by rw [ones]
+      rw [Nat.testBit_mod_two_pow, Nat.testBit_two_pow_sub_one, Nat.testBit_eq_decide_div_mod_eq, group] at bit
+      simp [Nat.lt_of_not_le long] at bit
 
 /-! ## The routes the program gave -/
 
@@ -204,7 +227,26 @@ theorem direct_iff {c : Config} {e4 : List Cidr4} (sizes : ∀ e ∈ e4, e.«pre
   simp only [Straight, Shares, widthOf, List.mem_map, exists_exists_and_eq_and, Bool.false_eq_true, ↓reduceIte]
   grind
 
+open Classical in
+/-- With no Redirect, a packet goes to its destination when it is on the link, a broadcast address or a group, and
+any other to a router of the best route that leads there at `clock`, which is no broadcast address. -/
+theorem hop4_right {c : Config} {e4 : List Cidr4} {src hop : U32} {tos : U8}
+    (few : rs.length ≤ 8) (sizes : ∀ e ∈ e4, e.«prefix».val ≤ 32) (soon : clock.toNat / 1000 < U64.max)
+    (gateway : c.gateway4 = (rs.foldl (IpGiven.routeStep own) given.Routing.NONE).gateway4)
+    (chosen : LongestPrefixRoute4 ((rowsOf (rs.foldl (IpGiven.routeStep own) given.Routing.NONE)).map toSpecRoute4)
+      dst.bv (clock.toNat / 1000) (selected.map UScalar.bv))
+    (ran : hop4WithStatic c e4 none selected src dst tos = some hop) :
+    if Straight (netsOf e4) src.val dst.val ∨ dst.val = 0 ∨ ToAll (netsOf e4) dst.val ∨ dst.val / 2 ^ 28 = 14 then
+      hop = dst
+    else NextHop (netsOf e4) rs clock src.val dst.val hop.val ∧ bcastHop4 e4 hop = false := by
+  rw [hop4WithStatic_iff] at ran
+  split_ifs with near
+  · rwa [ite_eq_left ((direct_iff sizes src dst).mpr near)] at ran
+  rw [ite_eq_right (mt (direct_iff sizes src dst).mp near), gateway] at ran
+  exact ⟨.inr ⟨fun straight => near (.inl straight), best_router few soon chosen ran.1⟩, ran.2⟩
+
 #print axioms best_router
 #print axioms no_router
+#print axioms hop4_right
 
 end StackAccept

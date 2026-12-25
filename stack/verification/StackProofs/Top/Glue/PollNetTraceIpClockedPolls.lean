@@ -87,7 +87,7 @@ end Parts
 
 variable {p : PublicProfile}
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.UdpTurn)
+local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
 
 theorem RoutesSteps.clocked {timed cfg : p.Iface} {steps : Steps} (made : RoutesSteps p timed cfg steps) :
     IpCallsAt timed.stack.last_now (ipCallsOf steps) := by
