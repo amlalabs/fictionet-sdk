@@ -145,6 +145,6 @@ theorem row_takes_fin (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
     unfold windowed TcpEffect.recordWindow
     split <;> exact TcpEffect.waitedRow_idle text sent
   rw [general, owed]
-  exact congrArg (fun a => ok (arrive.Reply.None, a)) idle
+  exact (TcpEffect.thenWaits_ok _ _).trans (congrArg (fun a => ok (arrive.Reply.None, a)) idle)
 
 end TcpLayerFinArrives

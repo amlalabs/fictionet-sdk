@@ -211,6 +211,6 @@ theorem general_row_takes_data (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
     cases rs <;> cases kk <;> simp only [uncurry_apply_pair, bind_ok] <;> split
     all_goals
       rw [← hr, ← hk]
-      exact ⟨_, congrArg (fun a => ok (arrive.Reply.None, a)) (still _), data _⟩
+      exact ⟨_, (TcpEffect.thenWaits_ok _ _).trans (congrArg (fun a => ok (arrive.Reply.None, a)) (still _)), data _⟩
 
 end TcpLayerDataArrives

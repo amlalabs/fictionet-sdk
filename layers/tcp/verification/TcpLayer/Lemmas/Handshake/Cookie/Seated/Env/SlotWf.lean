@@ -70,7 +70,7 @@ theorem seated_slotWfWith
   · exact (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq acc.flight
   · have counted := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_none_counted run.accept
     exact fun _ => counted
-  · intro h; rw [st] at h; cases h
+  · exact .of_four (by rw [st]; trivial)
 
 /-- The seated row's slot well-formedness, for a record whose last log `inc'`
 it matches against the call log `l'`. -/

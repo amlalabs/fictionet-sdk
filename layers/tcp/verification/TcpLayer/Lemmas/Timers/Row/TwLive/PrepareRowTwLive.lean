@@ -185,7 +185,8 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       rw [choose_len_loop1_eq_loop0 mem s now count at0 at0 hslt hslt] at hcl
       exact choose_len_loop0_tw mem hRows (effNow s now) before count.val s s1 now count at0 at0 o
         hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) rfl
-        (fun j r hj _ hr => rowTw_of_rel rel (effNow s now) (TcpLayerStepClock.clock_le_effNow s now) before (fun hn => absurd hdm0 hn) j r
+        (fun j r hj _ hr => rowTw_of_rel rel (effNow s now)
+          (by rw [TcpLayerStepClock.effNow_val]; exact Nat.le_max_right _ _) before (fun hn => absurd hdm0 hn) j r
           (slotSome_of_count hcnt hj hr)) hcl ridx hprep
     · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
       cases hprep

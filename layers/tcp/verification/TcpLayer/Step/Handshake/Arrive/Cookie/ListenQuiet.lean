@@ -365,7 +365,7 @@ theorem listen_quiet_step : ListenQuietStep cookieKey deviceMtu := by
         ce (TcpEffect.rowSynOffer row1 sg) eff =
         ok (rep, row1) :=
     fun _ => TcpLayerListenMtu.listener_row_reads _ _ _ _ row1 s0.key decoded sg bytes net ce eff ends hends hlis
-      hwk_far le_rfl (TcpLayerListenMtu.listener_still hrows_w hslot hlis)
+      hwk_far le_rfl (TcpLayerListenMtu.listener_still (row := row) hrows_w hslot hlis)
   let seg_ts_present : Bool := sg.stamps.isSome
   let seg_ts_ecr : U32 := match sg.stamps with | none => 0#u32 | some (v, _) => v
   have hsg_eta : ({ sg with stamps := sg.stamps } : arrive.Seg) = sg := rfl

@@ -360,9 +360,10 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
       ok false :=
     TcpLayerListenMtu.syn_would_owe_reset_listen_room mem host listenerRead listenerState seg
       decoded.options.mss net host.device_mtu roomNet
+  have still := TcpLayerListenMtu.accepted_still laws initRun
   obtain ⟨closed, accepted, final, run⟩ := accepted_handoff mem laws donorRead donorState listenerRead
     listenerState routed ((owedLaw laws).as_ref host.owed) (fun _ => ⟨resetFree, room⟩)
-    listenerWake listenerClock readEnds (TcpLayerListenMtu.accepted_still laws initRun) listenRun state generation
+    listenerWake listenerClock readEnds (by exact still) listenRun state generation
   let stamped := { initial with incarnation.send_cold.ts_offset :=
     TcpLayerTopHandshakeConnSpecs.listenOffset initial offset }
   have endpointFrame : stamped.ends = ends := endpoints
@@ -664,7 +665,7 @@ theorem AcceptedHandoff.listener_slot_wf
     (by rw [shape]) (by rw [shape]) (by rw [shape]) (by rw [shape]) (by rw [shape])
     (by rw [shape]) (by rw [shape]) (by rw [shape])
     (fun h => (notClosed h).elim) (fun h => (notListen h).elim) ?_ (by rw [shape])
-    (initial := by rw [shape]) (ends := fun gone _ => gone (four_of_live notClosed notListen))
+    (initial := by rw [shape]) (handoff := by rw [shape]) (ends := fun gone _ => gone (four_of_live notClosed notListen))
   intro connected
   have before := ordinary.connected (by rw [shape] at connected; exact connected)
   have matched := liftMatch before.matched

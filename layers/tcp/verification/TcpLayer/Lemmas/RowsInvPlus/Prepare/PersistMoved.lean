@@ -1,4 +1,4 @@
-import TcpLayer.Lemmas.RowsInvPlus.Prepare.SameFields
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.PersistRecords
 import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Lemmas.Timers.Progress.PlanNothingExcludesQueuedFin
 import TcpLayer.Lemmas.Timers.Tick.Frame
@@ -45,19 +45,8 @@ theorem persist_moved {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
       persist wake later)
     (fun _ => kept)
   obtain ⟨rel', rows', notBefore', due'⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same step rows.2 slot up rfl
-    (fun _ old => rowRecords_of_same_fields
-      (hsynTimers := fun quiet syn => by
-        rcases synced with same | past
-        · rw [show persist = row.timers.persist from same]
-          exact quiet syn
-        · rw [(acked (by rcases syn with st | st <;> rw [st] <;> trivial)).1 syn] at past
-          exact absurd past (lt_irrefl _))
-      old rfl later rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      (fun sent => (old.2.1.syn_sent sent).ack_far) (fun sent => (old.2.1.syn_sent sent).hold_clear)
-      rfl rfl (fun owed => TcpLayerTopRowReads.finAckOwed_of_same owed rfl rfl rfl id) rfl rfl rfl
-      (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp))
-      (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
-      (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl later))
+    (fun _ old => rowRecords_persist_moved old (fun syn =>
+      (acked (by rcases syn with st | st <;> rw [st] <;> trivial)).1 syn) later synced)
   exact ⟨rel'.kept, rel'.clock_inv, rel'.host_queue, ⟨cs, reads, rows', notBefore', due'⟩, rel'.only_logged,
     rel'.opened⟩
 

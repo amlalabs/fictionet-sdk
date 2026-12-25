@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.FinAckedIdle
 import TcpLayer.Lemmas.Close.Frame
+import TcpLayer.Lemmas.Data.General.Predicted.AckState
 import TcpLayer.Lemmas.Data.Take.Predicted.HostAckState
 import TcpLayer.Lemmas.Data.Take.Predicted.Row.TakeWindowReports
 
@@ -51,7 +52,7 @@ theorem ack_state_waited (rows : RowsInv mem laws config key cookieKey deviceMtu
       · rename_i ahead
         exact Nat.le_of_lt ahead
       · exact Nat.le_refl _
-    have wf := TcpLayerTopCloseFrame.slotWf_now (rows.slot_wf at_ row slot) rfl later
+    have wf := TcpLayerTopCloseFrame.slotWf_now laws config (rows.slot_wf at_ row slot) rfl later
     obtain ⟨text, finGone⟩ := TcpLayerTopCloseArriveFinAcked.fin_acked_idle wf
       (rows.cold_mask_sound at_ row slot) rowState run lifted (.of_una_le (Nat.le_of_lt past) sent)
       (fin.symm.trans finSent) (by rw [una]; exact finPast)

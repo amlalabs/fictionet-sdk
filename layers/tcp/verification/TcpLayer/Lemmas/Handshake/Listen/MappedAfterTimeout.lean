@@ -176,7 +176,7 @@ theorem listener_mapped_run_of_lookup {mem : memory.Memory M Bf Rn Rw Ow}
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock
       deviceMtu = ok (.None, row1) :=
     TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM row after.key decoded seg bytes net ce
-      clock deviceMtu ends readEnds listens wakeFar localTime (TcpLayerListenMtu.listener_still rows slot listens)
+      clock deviceMtu ends readEnds listens wakeFar localTime (TcpLayerListenMtu.listener_still (row := row) rows slot listens)
       listened
   have quietReset : Tcp.row_would_owe_reset mem after index seg = ok false := by
     rw [TcpLayerRowWouldOweReset.listen_eq mem readRow listens noRst, noAck]; simp
@@ -476,7 +476,7 @@ theorem listener_mapped_run_direct_core {mem : memory.Memory M Bf Rn Rw Ow}
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row1 seg) eff
       deviceMtu = ok (.None, row1) :=
     TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM row1 ticked.key decoded seg bytes net ce
-      eff deviceMtu ends readEnds listens wakeFar (Nat.le_refl _) (TcpLayerListenMtu.listener_still rows slot listens)
+      eff deviceMtu ends readEnds listens wakeFar (Nat.le_refl _) (TcpLayerListenMtu.listener_still (row := row) rows slot listens)
       listened
   have quietReset : Tcp.row_would_owe_reset mem ticked index seg = ok false := by
     rw [TcpLayerRowWouldOweReset.listen_eq mem readTicked listens noRst, noAck]; simp

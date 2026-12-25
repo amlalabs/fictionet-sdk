@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Data.General.Proc.Host.ArriveProcessStepRel
 import TcpLayer.Lemmas.Data.General.Proc.Host.HandoffIssued
 import TcpLayer.Lemmas.Data.General.Proc.Row
 import TcpLayer.Lemmas.Data.HostBurst.InternalConnEvFlatMapEmpty
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.PersistRecords
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
@@ -170,10 +171,13 @@ theorem arrive_process_step_records
     unfold slotRecordId; rw [hgen]
   refine recordsInv_step hold hs'_cnt hs'_other hcs'_other hslot hs'_at (fun last => ?_)
     (fun _ => .of_open hst'_cl)
-  rw [hid, hcs'_nm]
+  rw [show slotRecordId at_ (TcpEffect.waitedRow row') = slotRecordId at_ row from hid, hcs'_nm]
   rw [hcs_nm] at last
   obtain ⟨records, deadline⟩ := hrecords last.snoc_last
-  exact LastRecords.of_snoc last (fun _ => records) deadline hretry
+  exact TcpLayerTopRowsInvPlusPrepare.lastRecords_waited
+    (LastRecords.of_snoc last (fun _ => records) deadline hretry)
+    (rows.syn_una_iss_sync at_ (TcpEffect.waitedRow row')
+      (hslot.imp fun _ at_ => ⟨hs'_cnt.trans at_.1, at_.2.1, hs'_at⟩) (four_of_live hst'_cl hst'_lis)).1
 
 #print axioms arrive_process_step_records
 

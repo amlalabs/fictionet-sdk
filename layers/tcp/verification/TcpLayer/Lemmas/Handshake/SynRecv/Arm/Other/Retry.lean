@@ -314,7 +314,10 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
   have hrow : row' = rewoundRow row eff := passiveSynRetryRow_of_below below
   -- The take writes the row back; below R1 the arrival's reply is none.
   obtain ⟨sfT, htkT, hobsT⟩ := synRecv_take_none F hsr wr hrw hnot hopen
-  rw [waitedRow_syn (row := TcpEffect.passiveSynRetryRow { row with now := eff }) (by rw [hrow]; exact env.una_iss)] at hobsT
+  rw [waitedRow_syn (row := TcpEffect.passiveSynRetryRow { row with now := eff }) (by
+    change row'.send.una = row'.send.iss
+    rw [hrow]
+    exact env.una_iss)] at hobsT
   have harr := htake_arr _ _ htkT
   have step := synRecv_arm_retry_rewound F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret
     hbelow_eq hnet_pair env hrecvN retry unpaced hnc
