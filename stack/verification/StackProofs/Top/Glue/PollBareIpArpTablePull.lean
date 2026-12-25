@@ -1,3 +1,4 @@
+import LinkLayer.Top.BarePull
 import StackProofs.Top.Glue.PollBareIpArpTableCalls
 
 /-! # The notices and the broadcast list of a bare IP Link, whatever its ARP table -/
@@ -13,30 +14,12 @@ namespace StackGlue.Poll.BareTwins
 
 variable {ahead : Prop} {a b : ArrayLink}
 
-/-- Neither timer pass of a pull does anything on bare IP. -/
-private theorem passes {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : BareIpInv (ahead := ahead) c s q) (now : U64) :
-    (if (advancedLink s now).now ≥ (advancedLink s now).due then
-        discovery.Link.timers Mem (advancedLink s now) (advancedLink s now).now
-      else ok (advancedLink s now)) = ok (advancedLink s now) ∧
-    (if (advancedLink s now).now ≥ (advancedLink s now).arp_due then
-        Link.fail_due_arp Mem (advancedLink s now) (advancedLink s now).now
-      else ok (advancedLink s now)) = ok (advancedLink s now) := by
-  obtain ⟨_, _, _, ticked⟩ := bare_log_tick inv now
-  constructor
-  · split
-    · exact bare_timers_noop ticked
-    · rfl
-  · split
-    · exact fail_due_arp_idle _ _ fun n member => (ticked.nb_idle n member).1
-    · rfl
-
 theorem pull {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a' : ArrayLink} {now : U64} {answer}
     (twins : BareTwins a b) (inv : BareIpInv (ahead := ahead) c a q)
     (ran : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem a now = ok (answer, a')) :
     ∃ b', Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem b now = ok (answer, b') ∧ BareTwins a' b' := by
-  have passesA := passes inv now
-  have passesB := passes (twins.inv inv) now
+  have passesA := bare_passes_idle inv now
+  have passesB := bare_passes_idle (twins.inv inv) now
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at ran ⊢
   have quiet : (((b.owed_up_len = 0#usize) && (now < b.due)) && (now < b.arp_due)) =
       (((a.owed_up_len = 0#usize) && (now < a.due)) && (now < a.arp_due)) := by rw [twins.table]; rfl

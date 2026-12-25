@@ -133,7 +133,8 @@ theorem tcpEntryAfterCalls_keeps (slot : Usize) (entry : sockets.TcpEntry)
     (calls : List (TcpSettleCall × TcpSettleAnswer)) :
     let e' := tcpEntryAfterCalls slot entry calls
     e'.state = entry.state ∧ e'.tag = entry.tag ∧ e'.generation = entry.generation ∧ e'.opened = entry.opened ∧
-      e'.listen = entry.listen ∧ e'.settings = entry.settings ∧ e'.room = entry.room ∧ e'.room_epoch = entry.room_epoch := by
+      e'.listen = entry.listen ∧ e'.settings = entry.settings ∧ e'.room = entry.room ∧
+        e'.room_epoch = entry.room_epoch := by
   induction calls generalizing entry with
   | nil => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | cons head rest ih =>
@@ -227,12 +228,14 @@ private theorem tcp_reports_taken_entries
         obtain ⟨sl0, back0, hRef0, hMut0, hBack0⟩ := entriesLaw s.entries
         obtain rfl := Library.ok_inj (read.symm.trans hRef0)
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (lent.symm.trans hMut0)
-        let sl1 := sl.set_opt told.name.row (sl[told.name.row]?.map fun e => StackEffect.entryReported e told.name told.report)
+        let sl1 := sl.set_opt told.name.row (sl[told.name.row]?.map
+          fun e => StackEffect.entryReported e told.name told.report)
         have hLen1 : sl1.length = sl.length := by simp [sl1, Slice.length, List.length_set_opt]
         have hRef1 : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref (back sl1) = ok sl1 := hBack0 sl1 hLen1
         obtain ⟨hS, hC, hN, hE, hP, es', hRef', hLen', hAt'⟩ := ih restNamed hRef1
         refine ⟨hS, hC, hN, hE, onlyPull hP, es', hRef', hLen'.trans hLen1, fun j e at_ => ?_⟩
-        have hStep : sl1[j]? = some (if told.name.row = j then StackEffect.entryReported e told.name told.report else e) := by
+        have hStep : sl1[j]? = some (if told.name.row = j
+            then StackEffect.entryReported e told.name told.report else e) := by
           dsimp only [sl1]
           cases hRow : sl[told.name.row]? with
           | none =>

@@ -1,6 +1,6 @@
-import LinkLayer.Lemmas.BareIp.Inv
 import LinkLayer.Step.DisabledV6Eth.Output
 import LinkLayer.Step.Driven.Plan.PullsEnd
+import LinkLayer.Top.BarePull
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkPacks
 
 /-! # The notices Link hands up at one time come to an end
@@ -16,30 +16,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {ahead : Prop}
-
-/-- On bare IP no timer runs, so a pull only takes the first notice away. -/
-private theorem bare_pull_lowers {c : _root_.Link.Calls.Config} {s s' : StackDriven.LinkState} {q : _root_.Link.Calls.State}
-    {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)} (inv : BareIpInv (ahead := ahead) c s q)
-    (run : linkTakes.pull s now = ok (.Up x, s')) : s'.owed_up_len.val < s.owed_up_len.val := by
-  obtain ⟨s2, s3, popped, timers, arp, less, same, retry, _⟩ :=
-    LinkEffect.pull_owed_pops StackEffect.Tx.linkMem s now (LinkEffect.pull_up_owed StackEffect.Tx.linkMem s now run)
-  obtain ⟨advanced, _, _, inv1⟩ := bare_log_tick inv now
-  rw [LinkEffect.advance_eq] at advanced
-  rw [← Library.ok_inj advanced] at inv1
-  have two : s2 = LinkEffect.advancedLink s now := by
-    split at timers
-    · exact Library.ok_inj (timers.symm.trans (bare_timers_noop inv1))
-    · exact (Library.ok_inj timers).symm
-  subst two
-  have three : s3 = LinkEffect.advancedLink s now := by
-    split at arp
-    · exact Library.ok_inj (arp.symm.trans (fail_due_arp_idle _ _ fun n member => (inv1.nb_idle n member).1))
-    · exact (Library.ok_inj arp).symm
-  subst three
-  rw [LinkEffect.retryAfterPop_bare StackEffect.Tx.linkMem inv1.medium (by rw [same])] at retry
-  rw [← Library.ok_inj retry]
-  change popped.owed_up_len.val + 1 = s.owed_up_len.val at less
-  omega
 
 /-- What Link may still hand up at the time `now`. -/
 noncomputable def linkNoticesLeft (mtu : U32) (medium : Medium) (now : U64) (s : StackDriven.LinkState) : Nat :=
@@ -57,7 +33,7 @@ theorem configuredLink_pull_lowers {cfg : _root_.Link.Calls.Config} {mtu : U32} 
   cases medium with
   | Ip =>
     obtain ⟨⟨_, body⟩, -⟩ := rel
-    exact bare_pull_lowers body.inv run
+    exact LinkLayerTop.bare_pull_lowers body.inv run
   | Ethernet =>
     dsimp only at rel ⊢
     split at rel

@@ -6,10 +6,10 @@ import StackProofs.Top.Glue.PollPublicAddressesHeld
 /-! # The source read, at every call of every trace
 
 `ReadsTrue` asks of `source_for remote` that an address it answers is one of the interface's, in the family of
-`remote`, and for IPv4 one on the network of `remote` when there is one, and that it answers none only where the interface has no
-address in that family (`SourceFor`). `source_run`
-says so for the running stack: for a network the public constructor made, at every call of every trace
-of public calls, for every step the call shows (`StepOf`), and for any records and any program. -/
+`remote`, and for IPv4 one on the network of `remote` when there is one, and that it answers none only where
+the interface has no address in that family (`SourceFor`). `source_run` says so for the running stack: for a
+network the public constructor made, at every call of every trace of public calls, for every step the call
+shows (`StepOf`), and for any records and any program. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip
@@ -83,14 +83,16 @@ theorem sourceFor_none (s : Settings) (r : Records) {cx : iface.context.Context}
       exact List.head?_eq_none_iff.mp (Option.map_eq_none_iff.mp first)
     · obtain ⟨choice, run, selected⟩ := source_for_v6 cx octets zero
       obtain rfl := Option.map_eq_none_iff.mp (Library.ok_inj (run.symm.trans ran))
-      refine List.eq_nil_iff_forall_not_mem.mpr fun c mem => selected _ (List.mem_map_of_mem mem) ⟨fun unspecified => ?_, ?_⟩
+      refine List.eq_nil_iff_forall_not_mem.mpr fun c mem => selected _ (List.mem_map_of_mem mem)
+        ⟨fun unspecified => ?_, ?_⟩
       · have value : c.address.val = 0 := congrArg BitVec.toNat unspecified
         exact held.valid6 c mem (.inr (.inl (by omega)))
       · exact fun group => held.valid6 c mem (.inr (.inr group))
 
 /-- A source read of the step answers a source for the remote, or none where the interface has none. -/
 def SourceReadTrue (o : Offsets) (s : Settings) (step : Step) : Prop :=
-  ∀ (r : Records) (g : Program) (remote : fictionet_core.addresses.Address) (answer : Option fictionet_core.addresses.Address),
+  ∀ (r : Records) (g : Program) (remote : fictionet_core.addresses.Address)
+    (answer : Option fictionet_core.addresses.Address),
     step.call = .reads (.source remote answer) → ReadsTrue o s r g step (.source remote answer)
 
 theorem sourceReadTrue (o : Offsets) (s : Settings) {before after : p.State}

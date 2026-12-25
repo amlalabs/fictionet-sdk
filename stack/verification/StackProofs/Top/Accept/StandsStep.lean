@@ -10,18 +10,18 @@ import StackProofs.Top.Glue.PollReturnsTcpTable
 
 /-! # The step law: what stands before a call stands after it
 
-`StandsWith` is what a replay carries along a trace, with the model named: the state is reached with
-the model, the records are the model's, the ledger is what the native state holds, the TCP table
-is kept, the model holds the settings of the run (`HoldsSettings`), UDP owes no refusal, and each row of UDP is
-bound to what the ledger has for it (`UdpNamesHeld`). `StandsWith.step` is the step: from it before a call, a step of the model for the call, the
-step shown, what the call told and TCP's clock after it, it stands after the call, at the ledger and the
-records `Replay.next` goes on with.
+`StandsWith` is what a replay carries along a trace, with the model named: the state is reached with the
+model, the records are the model's, the ledger is what the native state holds, the TCP table is kept, the
+model holds the settings of the run (`HoldsSettings`), UDP owes no refusal, and each row of UDP is bound to
+what the ledger has for it (`UdpNamesHeld`). `StandsWith.step` is the step: from it before a call, a step of
+the model for the call, the step shown, what the call told and TCP's clock after it, it stands after the call,
+at the ledger and the records `Replay.next` goes on with.
 
-Of the seven parts the step proves six for every call: the state after is reached with the model
-after (given), the records (`RecordsOf.step`), the table (`PublicReached.tcpTableKept`, Glue), the
-settings (`HoldsSettings.follows`), that nothing is owed (`PublicReached.udpUnowed`, Glue) and the names of UDP's rows
-(`UdpNamesHeld.step`). The seventh, the ledger (`ProgramOf`), is `KeepsProgram`, one statement for each call, and is proved here
-for the calls the text shows as `.reads` only. For every other call it is NOT PROVED.
+Of the seven parts the step proves six for every call: the state after is reached with the model after
+(given), the records (`RecordsOf.step`), the table (`PublicReached.tcpTableKept`, Glue), the settings
+(`HoldsSettings.follows`), that nothing is owed (`PublicReached.udpUnowed`, Glue) and the names of UDP's rows
+(`UdpNamesHeld.step`). The seventh, the ledger (`ProgramOf`), is `KeepsProgram`, one statement for each call,
+and is proved here for the calls the text shows as `.reads` only. For every other call it is NOT PROVED.
 
 `KeepsProgram o s call Saw` takes what the step of the model saw as `Saw seen`: the per-call proof
 reads the call's records off it. It is what the law of the call gives for its own step (for a call

@@ -1,3 +1,4 @@
+import LinkLayer.Top.Address6
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Accept.LinkOctets
 import StackProofs.Top.Accept.RecordsOf
@@ -153,10 +154,10 @@ theorem link6_asked {s : Settings} {r : Records} (reached : PublicReached p befo
     · obtain ⟨q, runs, holds⟩ := native
       refine ⟨rfl, rfl, rfl, List.mem_map_of_mem asks, q, runs, fun own mem same => ?_⟩
       obtain ⟨held, inside, is⟩ := holds own mem
-      exact absent (bytes16_inj (is.symm.trans same) ▸ inside)
+      exact absent (LinkAddress6.octets_inj (is.symm.trans same) ▸ inside)
     · rintro held
       obtain ⟨other, asks, same⟩ := List.mem_map.mp held
-      exact left (bytes16_inj same ▸ asks)
+      exact left (LinkAddress6.octets_inj same ▸ asks)
   | _ => cases is
 
 #print axioms link4_asked

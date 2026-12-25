@@ -337,7 +337,8 @@ theorem bare_ip_loopback_tcp_pair_fixture
       id (tcp1, loopbackTcpEntriesTwo) (udp0, loopbackUdpEntriesTwo) loopbackSocketCapacities =
         ok (.Ok ss0) := by
     exact StackEffect.socketSet_new_ok_iff.mpr ⟨t0, u0, t0, u0, _, _, _, _, rfl, rfl, hTcpMatch, hUdpMatch,
-      hTcpRowsCall, small_row_u32_two 2#usize (Or.inr (Or.inr rfl)), hUdpRowsCall, small_row_u32_two 2#usize (Or.inr (Or.inr rfl)), hTcpFree, hUdpFree,
+      hTcpRowsCall, small_row_u32_two 2#usize (Or.inr (Or.inr rfl)),
+      hUdpRowsCall, small_row_u32_two 2#usize (Or.inr (Or.inr rfl)), hTcpFree, hUdpFree,
       ⟨_, _, (TcpTop.set_device_mtu_buffer_sizes tcp0 1500#u32).trans (TcpTop.new_buffer_sizes hTcpNew),
         UdpLayerSim.udp_new_tells_config hUdpNew, rfl⟩, rfl⟩
   obtain ⟨tag, hTag⟩ := tag_first_tcp id

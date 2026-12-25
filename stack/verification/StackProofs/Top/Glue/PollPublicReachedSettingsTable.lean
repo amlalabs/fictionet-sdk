@@ -108,7 +108,8 @@ theorem none_written (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {entries : S
 theorem kept_written (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {entries : Slice sockets.TcpEntry}
     {back : Slice sockets.TcpEntry → TE} {slot : Usize} {old new : sockets.TcpEntry} (start : I a)
     (lent : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut a.entries = ok (entries, back))
-    (here : entries[slot]? = some old) (given : TcpEntriesSame b { a with entries := back (entries.set_opt slot (some new)) })
+    (here : entries[slot]? = some old) (given : TcpEntriesSame b
+      { a with entries := back (entries.set_opt slot (some new)) })
     (same : new.settings = old.settings)
     (named : new.state = .Named → old.state = .Named ∧ new.tag = old.tag ∧ new.opened = old.opened := by
       first | exact fun h => ⟨h, rfl, rfl⟩ | exact nofun) : I b :=

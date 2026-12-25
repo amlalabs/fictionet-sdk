@@ -45,7 +45,8 @@ theorem UdpTableAged.refl (table : UdpSocks) : UdpTableAged udp table table := .
 theorem UdpTableAged.trans {a b c : UdpSocks} (first : UdpTableAged udp a b) (second : UdpTableAged udp b c) :
     UdpTableAged udp a c := by
   refine ⟨second.set.trans first.set, second.count.trans first.count,
-    ⟨second.sizes.1.trans first.sizes.1, second.sizes.2.trans first.sizes.2⟩, fun old read => ?_, first.rows.trans second.rows⟩
+    ⟨second.sizes.1.trans first.sizes.1, second.sizes.2.trans first.sizes.2⟩, fun old read => ?_,
+      first.rows.trans second.rows⟩
   obtain ⟨mid, readMid, size, each⟩ := first.entries old read
   obtain ⟨new, readNew, size', each'⟩ := second.entries mid readMid
   refine ⟨new, readNew, size'.trans size, fun i e h => ?_⟩

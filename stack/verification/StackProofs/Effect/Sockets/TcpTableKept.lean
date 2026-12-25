@@ -41,9 +41,10 @@ No call of the application moves the table's clock (`now` in `stack/src/sockets/
 TCP layer work marks the table, so that TCP is asked at the next poll (`TableKept`). The TCP layer is not opened:
 what its calls leave of an idle host is read from its Top (`TcpTop.IdleUntil`).
 
-`<function>_leaves`: from a table that keeps `N`, every table an answer of the function holds keeps `N`. A function
-that marks the table asks only for the clock and the marks. `mark_input`, `pull_reports` and `close` are read from their effect
-statements (`StackEffect`); the other bodies are the stack's own translated functions, walked by `table_run`. -/
+`<function>_leaves`: from a table that keeps `N`, every table an answer of the function holds keeps `N`. A
+function that marks the table asks only for the clock and the marks. `mark_input`, `pull_reports` and `close`
+are read from their effect statements (`StackEffect`); the other bodies are the stack's own translated
+functions, walked by `table_run`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 

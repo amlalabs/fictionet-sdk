@@ -55,7 +55,8 @@ theorem tcpStatus_canRecv (stands : StandsWith codeOffsets s n before m g r)
     obtain ⟨first, second, run, total⟩ := seen.runs stands
     rw [zero] at total
     have empty := List.append_eq_nil_iff.mp (List.eq_nil_of_length_eq_zero total)
-    exact some_ (noneWaits_of_empty_readable (tcpRel_of_reached stands.reached stands.records stands.holds) seen.owns run empty)
+    exact some_ (noneWaits_of_empty_readable (tcpRel_of_reached stands.reached stands.records stands.holds) seen.owns
+      run empty)
 
 #print axioms tcpStatus_ready
 #print axioms tcpStatus_canRecv

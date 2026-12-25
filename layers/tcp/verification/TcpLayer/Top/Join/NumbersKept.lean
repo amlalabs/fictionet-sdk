@@ -257,7 +257,8 @@ theorem call_keeps_generation (laws : TcpStorageLaws mem) {mtu : U32}
     | false =>
       exact ((settle_held laws settle).1 i row slot nofun).imp fun _ found => ⟨found.1, found.2.generation⟩
   | .inr (.inr ()) =>
-    exact (RowsHeldBut.of_call (opens := fun _ => False) laws counted run (by cases answer <;> trivial) i row slot id).imp
+    exact (RowsHeldBut.of_call (opens := fun _ => False) laws counted run (by cases answer <;> trivial)
+      i row slot id).imp
       fun _ found => ⟨found.1, found.2.generation⟩
   | .inl _ =>
     obtain ⟨⟨⟨_, _⟩, _⟩, inner, run⟩ := Library.bind_ok_inv run

@@ -27,10 +27,10 @@ fit a `Duration`. A new socket set has both, and each of the 72 calls keeps them
 with what `TcpTableReady` says beside it, which the poll's proof already carries.
 
 The third fact is that the TCP row of an entry in use has the generation of the OPEN the entry keeps, and that
-of a free entry generation 0. The fourth is that every entry has a row, and that no row in LISTEN
-has something to send. They hold because the states here start at `PublicNetStart`, whose TCP layer is fresh from `Tcp::new`. `SocketSet::new` on a TCP layer that
-was used before is not covered: after `OpenPassive` and `Abort` on the layer, the new set has a free entry
-over a row with a generation. -/
+of a free entry generation 0. The fourth is that every entry has a row, and that no row in LISTEN has
+something to send. They hold because the states here start at `PublicNetStart`, whose TCP layer is fresh from
+`Tcp::new`. `SocketSet::new` on a TCP layer that was used before is not covered: after `OpenPassive` and
+`Abort` on the layer, the new set has a free entry over a row with a generation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -229,7 +229,8 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
   have start : TcpOpenedKept p.tcp (fun _ => False) before.sockets.tcp before.sockets.tcp := .refl _
   cases call with
   | poll _ _ _ ran =>
-    exact (public_poll_tcp_table_polled rows entries reached.lower.maxTime reached.lower.timeRead ran).from_start.rows_numbered
+    exact (public_poll_tcp_table_polled rows entries reached.lower.maxTime
+      reached.lower.timeRead ran).from_start.rows_numbered
       entries p.storage.tcpLayer numbered (frame.polled.entries.poll ran start)
   | pollIngressSingle _ _ _ ran =>
     exact (reached.poll_ingress_single_polled ran).from_start.rows_numbered entries p.storage.tcpLayer numbered
@@ -238,10 +239,12 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
     exact (reached.poll_egress_polled ran).from_start.rows_numbered entries p.storage.tcpLayer numbered
       (frame.polled.entries.poll_egress ran start)
   | syncSockets _ ran =>
-    exact (sync_sockets_polled ran).rows_numbered entries p.storage.tcpLayer numbered (frame.polled.entries.sync_sockets ran start)
+    exact (sync_sockets_polled ran).rows_numbered entries p.storage.tcpLayer numbered
+      (frame.polled.entries.sync_sockets ran start)
   | learnNeighbour4 _ _ _ _ ran =>
     have told := (stack_learn_neighbour4_told ran).2
-    exact (unblocked_polled told).rows_numbered entries p.storage.tcpLayer numbered (frame.polled.entries.unblocked told start)
+    exact (unblocked_polled told).rows_numbered entries p.storage.tcpLayer numbered
+      (frame.polled.entries.unblocked told start)
   | addTcp _ _ ran => exact live.numbered_add_tcp numbered ran
   | removeTcp _ _ _ _ ran => exact live.numbered_remove_tcp numbered ran
   | releaseTcp _ minted _ _ ran => exact live.numbered_release_tcp kept.ready.entries numbered minted ran
@@ -251,9 +254,11 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
     exact live.numbered_connect kept.ready.entries numbered minted reached.lower.deviceMtu ran
   | setTcpOptions _ _ _ _ _ ran => exact live.numbered_set_options numbered ran
   | closeTcp _ _ _ _ ran =>
-    exact live.numbered_kept numbered (public_tcp_close_ran rows ran) (tcp_close_kept entries ran).kept (frame.close ran start)
+    exact live.numbered_kept numbered (public_tcp_close_ran rows ran) (tcp_close_kept entries ran).kept
+      (frame.close ran start)
   | abortTcp _ _ _ _ ran =>
-    exact live.numbered_kept numbered (public_tcp_abort_ran rows ran) (tcp_abort_kept entries ran).kept (frame.abort ran start)
+    exact live.numbered_kept numbered (public_tcp_abort_ran rows ran) (tcp_abort_kept entries ran).kept
+      (frame.abort ran start)
   | takeTcpIcmpError handle _ _ _ ran =>
     have opened := frame.take_icmp_error ran start
     obtain refused | ⟨slot, entry, at_⟩ := tcpEntryAt_or_refused entries before.sockets.tcp handle
@@ -261,7 +266,8 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
       rw [← (Library.ok_pair_inj ran).2]; exact numbered
     · obtain ⟨_, ran', wrote⟩ := tcpSockets_take_icmp_error_at entries at_
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj (ran'.symm.trans ran)
-      exact live.numbered_kept numbered (.of_host (by rw [wrote.frame]) (by rw [wrote.frame])) (written_kept at_ wrote rfl rfl rfl).kept opened
+      exact live.numbered_kept numbered (.of_host (by rw [wrote.frame]) (by rw [wrote.frame]))
+        (written_kept at_ wrote rfl rfl rfl).kept opened
   | takeAbandoned handle _ _ _ ran =>
     have opened := frame.take_abandoned ran start
     obtain refused | ⟨slot, entry, at_⟩ := tcpEntryAt_or_refused entries before.sockets.tcp handle
@@ -269,13 +275,15 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
       rw [← (Library.ok_pair_inj ran).2]; exact numbered
     · obtain ⟨_, ran', wrote⟩ := tcpSockets_take_abandoned_at entries at_
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj (ran'.symm.trans ran)
-      exact live.numbered_kept numbered (.of_host (by rw [wrote.frame]) (by rw [wrote.frame])) (written_kept at_ wrote rfl rfl rfl).kept opened
+      exact live.numbered_kept numbered (.of_host (by rw [wrote.frame]) (by rw [wrote.frame]))
+        (written_kept at_ wrote rfl rfl rfl).kept opened
   | tcpSendSlice _ _ _ _ _ ran =>
     exact live.numbered_kept numbered (public_tcp_send_slice_ran p.storage.tcpBuffers (fun _ _ place =>
       ⟨(open_resolution_rows_ringWf reached.tcp.1 place).1, reached.tcp.1.owned_of_send place⟩) ran)
       (tcp_send_slice_kept entries ran).kept (frame.send_slice ran start)
   | tcpSendRoom _ _ _ _ _ ran length =>
-    exact live.numbered_kept numbered (reached.tcp_send_room_calls ran length).ran (tcp_send_room_answer_kept ran _).kept
+    exact live.numbered_kept numbered (reached.tcp_send_room_calls ran length).ran
+      (tcp_send_room_answer_kept ran _).kept
       (frame.send_room ran _ start)
   | tcpSendWritten _ _ _ _ _ ran =>
     exact live.numbered_kept numbered (public_tcp_send_written_calls entries p.storage.tcpBuffers
@@ -283,7 +291,8 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
         (tcp_send_written_kept entries ran).kept (frame.send_written ran start)
   | tcpRecvSlice _ _ _ _ _ _ ran =>
     exact live.numbered_kept numbered (public_tcp_recv_slice_ran (fun _ _ place =>
-      (open_resolution_rows_ringWf reached.tcp.1 place).2) ran) (tcp_recv_slice_kept ran).kept (frame.recv_slice ran start)
+      (open_resolution_rows_ringWf reached.tcp.1 place).2) ran) (tcp_recv_slice_kept ran).kept
+      (frame.recv_slice ran start)
   | tcpConsume _ _ _ _ _ ran =>
     exact (public_tcp_consume_calls ran).elim fun _ made =>
       live.numbered_kept numbered made.2.ran (tcp_consume_kept ran).kept (frame.consume ran start)

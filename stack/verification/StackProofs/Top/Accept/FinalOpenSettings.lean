@@ -4,7 +4,7 @@ import StackProofs.Top.Accept.FinalStands
 
 NOT PROVED. Each lemma is one field of `SettingsAsked` (the field `settings` of `CallShows`) for one call
 of a program, from what stands before it. The other fields are proved (`refusedRight`, `AddrsHeld.shown`, `onlyAsked`, `joined`,
-`routesRefused`, `CallRan.noAddresses`, `commits_asked`, `link4_asked`, `broadcasts_asked`) and are not here. Nothing else is in this file. -/
+`routesRefused`, `CallRan.noAddresses`, `commits_asked`, `link4_asked`, `link6_asked`, `broadcasts_asked`) and are not here. Nothing else is in this file. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls
@@ -23,12 +23,5 @@ theorem learns (c : CallRan codeOffsets s n call m next seen entries calls items
     ∀ a m, step.call = .learn4 a m →
       let address := FictionetSpec.Ip.natBytes 4 a.val
       .neighbour address (m.val.map _root_.Link.ofWire) ∈ (recordsSeen seen items).linkLog ∨ NotLearned s r address := sorry
-
-theorem link6 (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ t asked own reports, .address6 t asked own reports ∈ (recordsSeen seen items).linkLog → Resets g step.call ∧
-      (match asked with
-        | .install a anycast preferred valid => anycast = false ∧ preferred = none ∧ valid = none ∧ a ∈ shown6 step.addressing ∧
-            LinkNow s r fun q => ∀ own ∈ q.state.nd.own, own.address.toList ≠ a
-        | .withdraw a => a ∉ shown6 step.addressing) := sorry
 
 end StackAccept.FinalOpen

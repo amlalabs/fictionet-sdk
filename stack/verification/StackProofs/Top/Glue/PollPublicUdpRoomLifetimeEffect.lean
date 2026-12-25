@@ -274,7 +274,8 @@ theorem udpPermit_aged (storage : UdpStorageLaws (memOf udp)) {before after : So
     exact .of_rows (by rw [frame]) (by rw [frame]) (by rw [frame]) rows.aged (by rw [frame]; exact ⟨rfl, rfl⟩)
   | @fresh _ slot n row revoked tx _ _ _ count revoke rows _ frame =>
     refine .of_rows (by rw [frame]) (by rw [frame]) (by rw [frame])
-      (UdpRowsAged.trans ?_ (rows.aged ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩ fun _ => rfl)) (by rw [frame]; exact ⟨rfl, rfl⟩)
+      (UdpRowsAged.trans ?_ (rows.aged ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩ fun _ => rfl))
+        (by rw [frame]; exact ⟨rfl, rfl⟩)
     have each : ∀ i row, (rowsOf udp).row before.udp.udp.rows i = ok (some row) →
         ∃ next, (rowsOf udp).row revoked i = ok (some next) ∧ UdpRowPolled (memOf udp) row next ∧
           next.bootstrap = row.bootstrap := by
@@ -328,9 +329,11 @@ theorem udpEnd_effect {before after : Socks} {handle : sockets.UdpHandle}
         unfold udpEntryEnded; rw [ite_eq_right source]
       rw [ended] at entries
       have facade : UdpTableSteady udp before.udp { after.udp with udp := before.udp.udp } :=
-        UdpSplitEntryWritten.steady (after := { after.udp with udp := before.udp.udp }) entries (.inl rfl) set count (.refl _) sizes
+        UdpSplitEntryWritten.steady (after := { after.udp with udp := before.udp.udp }) entries (.inl rfl) set count
+          (.refl _) sizes
       have kept : UdpTableSteady udp before.udp after.udp := by
-        refine ⟨set, count, sizes, facade.entries, rowCount, some_, none_, fun _ i _ row next read here _ mark was _ held now => ?_⟩
+        refine ⟨set, count, sizes, facade.entries, rowCount, some_, none_,
+          fun _ i _ row next read here _ mark was _ held now => ?_⟩
         by_cases here' : i = slot
         · obtain ⟨_, read', at_⟩ := selected.read
           obtain rfl := Library.ok_inj (read.symm.trans read')

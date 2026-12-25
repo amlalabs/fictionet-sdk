@@ -7,10 +7,10 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsContext
 
 /-! # The addresses the interface answers from are ones a host may hold
 
-`AddressesHeld`: the addresses and the routing of the context are those of what the interface was given, and each
-address is one a host may hold (`NotForHosts4` and `NotForHosts6` say which are not: a prefix over 32 bits, and so on). It holds of a
-new interface. `set_ip_addrs` keeps it, for it takes no list that IP refuses, and so does `set_routes`, which makes the addressing
-again from the addresses given before. -/
+`AddressesHeld`: the addresses and the routing of the context are those of what the interface was given, and
+each address is one a host may hold (`NotForHosts4` and `NotForHosts6` say which are not: a prefix over 32
+bits, and so on). It holds of a new interface. `set_ip_addrs` keeps it, for it takes no list that IP refuses,
+and so does `set_routes`, which makes the addressing again from the addresses given before. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip

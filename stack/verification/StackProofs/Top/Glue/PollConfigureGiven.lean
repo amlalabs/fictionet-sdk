@@ -1,6 +1,8 @@
 import IpLayer.Top.HostAddresses
 import LinkLayer.Top.Address4
+import LinkLayer.Top.Address6
 import LinkLayer.Top.Broadcasts
+import LinkLayer.Top.CalledTables
 import LinkLayer.Top.HasIpv4Broadcasts
 import LinkLayer.Top.Install
 import StackProofs.Effect.AddressCount
@@ -66,21 +68,9 @@ variable {link next : StackDriven.LinkState}
 private theorem own_place_missing (called : LinkCalled 4#usize False link) {address : U128} {slot : Usize}
     (place : nd.Nd.own_place linkMem link.nd address = ok slot) :
     slot = link.nd.own_len ↔ address ∉ heldAddrs6 link := by
-  obtain ⟨_, post⟩ := LinkLayerNdCore.own_place_spec link.nd address called.ready.1.own_len
-  obtain rfl := Library.ok_inj (place.symm.trans post.run)
-  constructor
-  · rintro rfl held
-    obtain ⟨own, mem, same⟩ := List.mem_map.mp held
-    obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem mem
-    simp only [heldOwn, List.length_take, lt_min_iff] at inside
-    refine post.before i inside.1 ?_
-    simpa [heldOwn, List.getElem?_eq_getElem inside.2] using same
-  · intro absent
-    by_contra other
-    have inside : _ < link.nd.own_len.val := lt_of_le_of_ne post.le fun same => other (UScalar.eq_of_val_eq same)
-    obtain ⟨own, here, rfl⟩ := post.found inside
-    rw [← List.getElem?_take_of_lt inside] at here
-    exact absent (List.mem_map_of_mem (List.mem_of_getElem? here))
+  have missing := LinkAddress6.own_place_missing_iff (address := address) called.own_len
+  rw [← ok.injEq, ← place]
+  exact missing.trans (by simp only [heldAddrs6, heldOwn, List.mem_map, not_exists, not_and, ne_eq])
 
 /-- An install of an address a host may hold, with a place free, puts it behind the others. -/
 private theorem request_install_held (called : LinkCalled 4#usize False link) {now : U64} {address : U128}
@@ -88,24 +78,11 @@ private theorem request_install_held (called : LinkCalled 4#usize False link) {n
     (absent : address ∉ heldAddrs6 link) (room : (heldOwn link).length < 4)
     (ran : discovery.Link.request linkMem link now (.Install address false none none) = ok next) :
     heldAddrs6 next = heldAddrs6 link ++ [address] := by
-  obtain ⟨_, again, installed⟩ := called.requested now (.Install address false none none)
-  obtain rfl := Library.ok_inj (ran.symm.trans again)
-  have others : (heldOwn link).filter (fun row => row.address != address) = heldOwn link :=
-    List.filter_eq_self.mpr fun row mem => bne_iff_ne.mpr fun same => absent (same ▸ List.mem_map_of_mem mem)
-  rcases installed.rows with ⟨_, _, row, new, rows⟩ | ⟨refused | full, _⟩
-  · have rows : heldOwn next = _ := rows.trans (congrArg (· ++ [row]) others)
-    rw [heldAddrs6, rows, List.map_append, List.map_singleton, new.1, heldAddrs6]
-  · exact absurd ⟨on, usable⟩ refused
-  · exact absurd (others ▸ full : 4 ≤ (heldOwn link).length) (by omega)
-
-private theorem request_mtu (called : LinkCalled 4#usize False link) {now : U64}
-    {request : fictionet_interface_packets.AddressRequest}
-    (ran : discovery.Link.request linkMem link now request = ok next) : next.device_mtu = link.device_mtu := by
-  obtain ⟨_, again, left⟩ := called.requested now request
-  obtain rfl := Library.ok_inj (ran.symm.trans again)
-  rcases request with ⟨_, _, _ | _, _ | _⟩ | _
-  case Install.none.none | Withdraw => exact left.device_mtu
-  all_goals exact congrArg Link.device_mtu left
+  have length : (heldOwn link).length = link.nd.own_len.val :=
+    (List.length_take ..).trans (Nat.min_eq_left (called.own_len.trans_eq link.nd.own.property.symm))
+  have made := LinkAddress6.install_missing_held called.own_len called.own_distinct
+    (fun row mem same => absent (List.mem_map.mpr ⟨row, mem, same⟩)) ran
+  exact made.addresses.trans (ite_eq_left ⟨⟨on, usable⟩, length ▸ room⟩)
 
 /-- The installs of a configuration leave Link with every address asked for, and no other. -/
 private theorem ConfigureInstalls.holds {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
@@ -137,11 +114,11 @@ private theorem ConfigureInstalls.holds {addrs6 : Array Cidr6 8#usize} {now : U6
     have grown : heldAddrs6 link ++ [cidr.address] ⊆ asked6 addrs6 len6 :=
       List.append_subset.mpr ⟨within, by simpa using wanted⟩
     have room : (heldAddrs6 link ++ [cidr.address]).length ≤ 4 :=
-      (List.Nodup.subperm (List.nodup_append_comm.mp (List.nodup_cons.mpr ⟨absent, called.ready.1.own_distinct⟩))
+      (List.Nodup.subperm (List.nodup_append_comm.mp (List.nodup_cons.mpr ⟨absent, called.own_distinct⟩))
         grown).length_le.trans few
     have rows := request_install_held called (good _ wanted).1 (good _ wanted).2 absent
       (by simpa [heldAddrs6] using room) call
-    refine ih (called.request call) (request_mtu called call ▸ good) ?_ ?_ <;> rw [rows]
+    refine ih (called.request call) (called.request_device_mtu call ▸ good) ?_ ?_ <;> rw [rows]
     · exact grown
     · rw [front]
       exact List.append_subset.mpr ⟨fun x mem => List.mem_append_left _ (passed mem), List.subset_append_right _ _⟩
@@ -267,8 +244,8 @@ theorem NativeStackConfigureStages.gives (stages : NativeStackConfigureStages be
   have kept := calls.installs.keeps one (calls.withdrawals.keeps one (.refl _))
   obtain ⟨called', mtu'⟩ := calls.withdrawals.keeps
     (P := fun link => LinkCalled 4#usize False link ∧ link.device_mtu = before.link.device_mtu)
-    (fun left ran => ⟨left.1.request ran, (request_mtu left.1 ran).trans left.2⟩) ⟨called, mtu⟩
-  obtain ⟨rows, -, -⟩ := calls.withdrawals.heldOwn_eq called.ready.1.own_len called.ready.1.own_distinct
+    (fun left ran => ⟨left.1.request ran, (left.1.request_device_mtu ran).trans left.2⟩) ⟨called, mtu⟩
+  obtain ⟨rows, -, -⟩ := calls.withdrawals.heldOwn_eq called.own_len called.own_distinct
   have addrs4 := stages.gives4 ready fits.four
   rw [stages.returned_layers.1] at addrs4 ⊢
   refine ⟨addrs4, ?_, fun x => (calls.installs.holds called' ?_ (fun x mem => ⟨?_, stages.good6 x mem⟩) ?_ (by simp) x).trans
@@ -305,7 +282,7 @@ theorem stack_configure_device_mtu (ran : Stack.configure before v4 n4 v6 n6 rou
   (stack_configure_keeps_link (P := fun link => LinkCalled 4#usize False link ∧ link.device_mtu = before.link.device_mtu)
     (fun left ran => ⟨left.1.address4 ran, by rw [LinkAddress4.address4_frame _ ran]; exact left.2⟩)
     (fun left ran => ⟨left.1.set_ipv4_broadcasts ran, by rw [set_ipv4_broadcasts_frame ran]; exact left.2⟩)
-    (fun left ran => ⟨left.1.request ran, (request_mtu left.1 ran).trans left.2⟩) ran ⟨called, rfl⟩).2
+    (fun left ran => ⟨left.1.request ran, (left.1.request_device_mtu ran).trans left.2⟩) ran ⟨called, rfl⟩).2
 
 #print axioms NativeStackConfigureStages.gives
 #print axioms NativeStackConfigureStages.broadcasts_new

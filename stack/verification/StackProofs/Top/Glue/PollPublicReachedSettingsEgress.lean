@@ -44,9 +44,11 @@ private theorem tcp_step_entries {isIp : Bool} {s s' : iface.InterfaceOf R MB} {
       simp only [uncurry_apply_pair] at step
       cases StackEffect.Tx.SendTcpIp.of_run sent with
       | refused _ =>
-        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl⟩)
+        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step;
+          exact ⟨rfl, rfl, rfl⟩)
       | sent _ _ _ =>
-        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl⟩)
+        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step;
+          exact ⟨rfl, rfl, rfl⟩)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
     obtain ⟨⟨tis, _, host⟩, _, step⟩ := Library.bind_ok_inv step
@@ -58,7 +60,8 @@ private theorem tcp_step_entries {isIp : Bool} {s s' : iface.InterfaceOf R MB} {
       simp only [uncurry_apply_pair] at step
       cases StackEffect.Tx.SendTcpEth.of_run sent with
       | refused _ | sent _ _ _ =>
-        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl⟩)
+        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step;
+          exact ⟨rfl, rfl, rfl⟩)
 
 private theorem tcp_turn_run_entries {isIp udpMay : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
     {set set' : Socks} {sent finalSent : Bool} {went : iface.Went}
@@ -66,9 +69,11 @@ private theorem tcp_turn_run_entries {isIp udpMay : Bool} {s s' : iface.Interfac
     TcpEntriesSame set'.tcp set.tcp := by
   induction run with
   | stop _ step | sentYield step _ _ => exact tcp_step_entries step
-  | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ => have kept := tcp_step_entries step; exact ⟨kept.entries, kept.receive, kept.send⟩
+  | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ =>
+    have kept := tcp_step_entries step; exact ⟨kept.entries, kept.receive, kept.send⟩
   | sentMore step _ _ _ ih => exact ih.trans (tcp_step_entries step)
-  | sentMoreWake step _ _ _ _ _ ih => have kept := tcp_step_entries step; exact ih.trans ⟨kept.entries, kept.receive, kept.send⟩
+  | sentMoreWake step _ _ _ _ _ ih =>
+    have kept := tcp_step_entries step; exact ih.trans ⟨kept.entries, kept.receive, kept.send⟩
 
 private theorem udp_turn_run_entries {isIp tcpDue : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
     {set set' : Socks} {sent finalSent : Bool} {went : iface.Went}

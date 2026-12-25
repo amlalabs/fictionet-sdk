@@ -130,7 +130,8 @@ theorem RowsRel.of_unsent
       have slot : SlotSome mem marked i next := slot_after_write laws present edit rfl
       have native : Tcp.unsent_chosen mem marked now = ok after :=
         (TcpEffect.Tcp.layer_unsent_unreachable_row mem prepared now selected edit).symm.trans run
-      exact marks.comp (RowsRel.of_unsent_chosen (laws := laws) (Or.inr ⟨i, next, selected, slot⟩) native) fun _ _ _ _ => .trans
+      exact marks.comp (RowsRel.of_unsent_chosen (laws := laws) (Or.inr ⟨i, next, selected, slot⟩) native)
+        fun _ _ _ _ => .trans
   | TooLarge limit =>
     change Tcp.too_large_chosen mem prepared now (.Segment limit) = ok after at run
     rcases ready with reset | ⟨i, row, selected, present, live⟩

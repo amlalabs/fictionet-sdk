@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.LinkLeftOut
+import StackProofs.Top.Accept.LinkLeftOut
 
 /-! # What the link does in a call is on the clock
 

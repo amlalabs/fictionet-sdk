@@ -192,6 +192,16 @@ theorem DisabledV6EthClockRel.reads (rel : DisabledV6EthClockRel c₀ s t l h) :
   exact ⟨cs, body.runs, { read with }, empty.q_owedNa_nil, empty.q_own_nil, empty.q_dups_nil,
     by simp [givenOwn, len]⟩
 
+/-- With IPv6, the rules hold no IPv6 address but those of the link's rows. -/
+theorem LinkConfigRel.own_from_rows (rel : LinkConfigRel c₀ s l h) :
+    ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
+      ∀ own ∈ cs.state.nd.own, ∃ o ∈ givenOwn s, own.address = ip6Of o.address := by
+  obtain ⟨cs, body⟩ := rel
+  refine ⟨cs, body.runs, fun own here => ?_⟩
+  rw [body.inv.own_eq] at here
+  obtain ⟨o, given, read⟩ := List.mem_filterMap.mp here
+  exact ⟨o, given, by cases state : o.state <;> rw [state] at read <;> cases read <;> rfl⟩
+
 /-- Ethernet without IPv6, at the link's own clock. -/
 theorem DisabledV6EthConfigRel.reads (rel : DisabledV6EthConfigRel c₀ s l h) :
     ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧ EthernetReads s cs ∧

@@ -65,10 +65,12 @@ private theorem add_loop (frame : TcpSettingsFrame tcp I) (set : U32) (rows : Us
             | none =>
               dsimp only at run
               pop run
-              exact ih _ _ _ _ run (frame.written (a := { base with entries := t }) start lent fun _ eq => .inl (by cases eq; exact ⟨by rw [sockets.TcpEntry.EMPTY], nonzero⟩))
+              exact ih _ _ _ _ run (frame.written (a := { base with entries := t }) start lent fun _ eq => .inl
+                (by cases eq; exact ⟨by rw [sockets.TcpEntry.EMPTY], nonzero⟩))
             | some _ =>
               cases Library.ok_inj run
-              exact frame.written (a := { base with entries := t }) start lent fun _ eq => .inl (by cases eq; exact ⟨by rw [sockets.TcpEntry.EMPTY], nonzero⟩)
+              exact frame.written (a := { base with entries := t }) start lent fun _ eq => .inl
+                (by cases eq; exact ⟨by rw [sockets.TcpEntry.EMPTY], nonzero⟩)
           · pop run
             exact ih _ _ _ _ run given
         · pop run

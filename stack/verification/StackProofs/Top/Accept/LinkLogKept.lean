@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.LinkLog
+import StackProofs.Top.Accept.LinkLog
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkPacks
 
 /-! # The stack's link keeps the log that the rules of the whole stack read

@@ -68,7 +68,8 @@ private theorem add_loop_names {set : U32} {rows : Usize} : ∀ (t : TE) (count 
             | none =>
               obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
               exact .named lent here state rfl (by rw [sockets.TcpEntry.EMPTY]) (ih _ _ _ _ run)
-            | some _ => cases Library.ok_inj run; exact .named lent here state rfl (by rw [sockets.TcpEntry.EMPTY]) (.over _)
+            | some _ =>
+              cases Library.ok_inj run; exact .named lent here state rfl (by rw [sockets.TcpEntry.EMPTY]) (.over _)
           · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
             exact passed run
     · cases Library.ok_inj run; exact .over _
