@@ -52,9 +52,7 @@ theorem tcp_reads (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : TakenPacket (nets
     dsimp only
     rw [noPeer, class_]
     split_ifs <;> rfl
-  · dsimp only
-    rw [ends]
-    rfl
+  · rfl
 
 #print axioms tcp_reads
 
