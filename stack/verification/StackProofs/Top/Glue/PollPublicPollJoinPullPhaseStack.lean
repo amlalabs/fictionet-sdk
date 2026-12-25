@@ -29,7 +29,7 @@ private theorem same_tables_ran {before : p.State} {m : PublicModel p} {next : p
     PublicPollRan p before (before.withSockets next) m (PublicNoDevice before (before.withSockets next))
       (fun last => PublicSynced p (before.withSockets next) last ∧ PublicBookStill m last) := by
   refine .of_same_model rfl rfl rfl rfl (at_.sameTables synced tcp udp)
-    ⟨synced.sameTables tcp udp, rfl, rfl, rfl⟩ rfl marks
+    ⟨synced.sameTables tcp udp, rfl, rfl, rfl⟩ rfl ⟨marks, congrArg (·.entries) tcp, congrArg (·.entries) udp⟩
 
 /-- TCP's reports, then UDP's unless it owes none and nothing waits. -/
 theorem public_reports_ran {before : p.State} {pulled : p.Sockets}
@@ -39,11 +39,14 @@ theorem public_reports_ran {before : p.State} {pulled : p.Sockets}
   obtain ⟨⟨more, read⟩, reports, run⟩ := Library.bind_ok_inv run
   obtain ⟨table, marked, run⟩ := Library.bind_ok_inv run
   have tcp : PublicSyncedStep p PublicBookStill before (before.withTcp table) := fun m at_ synced => by
-    obtain ⟨_, _, some_, _, steps⟩ := tcp_pull_report_reads p.tcp reports
+    obtain ⟨_, kept, some_, _, steps⟩ := tcp_pull_report_reads p.tcp reports
     obtain ⟨touched, reported⟩ := pull_reports_keeps_marks reports
     have host : table.host = read.host := by cases more <;> (cases Library.ok_inj marked; rfl)
     rw [← host] at steps
-    refine at_.tcpRan synced (steps.hostRan (opens := fun _ => False)) (pullCalls_no_user _) ?_
+    refine at_.tcpRan synced (steps.hostRan (opens := fun _ => False)) (pullCalls_no_user _) ?_ ?_
+    swap
+    · have entries : table.entries = read.entries := by cases more <;> (cases Library.ok_inj marked; rfl)
+      simpa using kept.reported.trans (.of_entries entries)
     rintro (mark | tells)
     · refine SocketMarksKept.marked ?_ mark
       cases more <;> (cases Library.ok_inj marked; exact ⟨id, by simp [touched], by simp [reported]⟩)

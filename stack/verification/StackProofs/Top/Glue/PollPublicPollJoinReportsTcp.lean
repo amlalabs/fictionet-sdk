@@ -16,15 +16,6 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {before after : p.TcpTable} {events : List LayerEvSettle}
 
-theorem TcpReportsKept.of_entries (same : after.entries = before.entries) : TcpReportsKept before after [] :=
-  fun old read => ⟨old, by rw [same]; exact read, fun _ e here => ⟨e.state, here⟩⟩
-
-/-- Events without a report say nothing of an entry. -/
-theorem TcpReportsKept.silent (kept : TcpReportsKept before after [])
-    (none_ : ∀ slot e, tcpEntryTold slot events e = e) : TcpReportsKept before after events := fun old read =>
-  let ⟨new, readNew, each⟩ := kept old read
-  ⟨new, readNew, fun slot e here => by rw [none_]; exact each slot e here⟩
-
 /-- The entry at `row` is changed by `f`, and that is what `events` say. -/
 theorem TcpReportsKept.written {entries : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → p.TE} {row : Usize}
     {f : sockets.TcpEntry → sockets.TcpEntry}
@@ -75,5 +66,57 @@ theorem settleCalls_silent (settled : List Usize) (slot : Usize) (e : sockets.Tc
   induction settled with
   | nil => rfl
   | cons _ _ ih => exact ih
+
+/-- The sweep at the end of a poll: host calls alone, at the clock of the TCP table, and nothing outside the
+TCP table. It answers true when a mark was set or a call gave a report, and the entries hold the reports. -/
+theorem finish_egress_poll_ran (mtu : U32) {opens : Usize → Prop} {timed : Bool} {ss out : p.Sockets}
+    {swept : Bool}
+    (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, out)) :
+    out = { ss with tcp := out.tcp, arrived_changed := false } ∧
+      ∃ calls, TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer mtu opens timed ss.tcp.now ss.tcp.host calls out.tcp.host ∧
+        (∀ e ∈ tcpHostEvents calls, ¬ TcpUserEvent e) ∧
+        (SocketsMarked ss ∨ (∃ call ∈ calls, TellsReport (.up (.answer call.2))) → swept = true) ∧
+        TcpReportsKept ss.tcp out.tcp (tcpHostEvents calls) := by
+  unfold sockets.upper.SocketSet.finish_egress_poll at run
+  cases touched : ss.tcp.touched with
+  | false =>
+    rw [touched, ite_eq_right Bool.false_ne_true] at run
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
+    exact ⟨rfl, [], .nil _, List.forall_mem_nil _, by simp [SocketsMarked, touched], .of_entries rfl⟩
+  | true =>
+    rw [touched, ite_eq_left rfl] at run
+    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+    simp only [Std.uncurry_apply_pair] at run
+    cases pending : ss.tcp.pending with
+    | false =>
+      rw [pending, ite_eq_right Bool.false_ne_true] at run
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
+      exact ⟨rfl, [], .nil _, List.forall_mem_nil _, by simp +contextual [SocketsMarked, or_imp], .of_entries rfl⟩
+    | true =>
+      rw [pending, ite_eq_left rfl] at run
+      obtain ⟨⟨told, ts⟩, settle, run⟩ := Library.bind_ok_inv run
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
+      refine ⟨rfl, ?_⟩
+      obtain ⟨left, _, sweep, _, last⟩ := StackEffect.tcpSockets_settle_pending_iff.mp settle
+      obtain ⟨_, _, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep
+      obtain ⟨reads, read, some_, _, pulls⟩ := tcp_pull_report_reads p.tcp pull
+      obtain ⟨_, _, settles, agree, _⟩ := tcp_swept_rows p.storage.tcpLayer.rows (Machines.Storage.RowsAgree.refl _ _) walk
+      obtain ⟨host, entries⟩ : ts.host = left.host ∧ ts.entries = left.entries := by
+        rcases last with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl⟩
+      refine ⟨_, host ▸ (pulls.hostRan.trans (settles.hostRan ss.tcp.now)).trans (.rows agree (.nil _)), ?_, ?_, ?_⟩
+      · rw [List.append_nil, tcpHostEvents, List.flatMap_append]
+        exact List.forall_mem_append.mpr ⟨pullCalls_no_user _, settleCalls_no_user _⟩
+      · rintro ((mark | ⟨_, mark⟩) | ⟨call, here, report⟩)
+        · simp [mark]
+        · simp [mark]
+        rcases List.mem_append.mp ((List.append_nil _) ▸ here) with here | here
+        · have := pullCalls_tell ⟨call, here, report⟩
+          simp [some_, this]
+        · obtain ⟨_, _, rfl⟩ := List.mem_map.mp here
+          cases report
+      · rw [tcpHostEvents, List.flatMap_append, List.flatMap_append]
+        exact (read.reported.trans ((tcpSwept_reports walk).silent (settleCalls_silent _))).trans (.of_entries entries)
+
+#print axioms finish_egress_poll_ran
 
 end StackGlue.Poll

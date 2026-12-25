@@ -61,6 +61,18 @@ def HandedIn {S Bl Ab Rf Ur Rq Rd N K : Type} (m : layer.Takes S Bl Ab Rf Ur Rq 
     (b : Bl) (x : Ab) : Prop :=
   ∃ a s', m.arrive s now b = ok (a, s') ∧ (a = .Up x ∨ a = .Held ∧ m.held s' = ok (some x))
 
+/-- An arrival hands up one record at most. -/
+theorem HandedIn.unique {S Bl Ab Rf Ur Rq Rd N K : Type} {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {s : S} {now : U64}
+    {b : Bl} {x y : Ab} (one : HandedIn m s now b x) (two : HandedIn m s now b y) : x = y := by
+  obtain ⟨_, _, run, one⟩ := one
+  obtain ⟨_, _, again, two⟩ := two
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective (run.symm.trans again))
+  rcases one with rfl | ⟨rfl, one⟩ <;> rcases two with two | ⟨two, held⟩
+  · exact layer.Arrival.Up.inj two
+  · cases two
+  · cases two
+  · exact Option.some.inj (Result.ok_injective (one.symm.trans held))
+
 /-- What an arrival's answer hands up. -/
 def handedUp {Ab Rf A N : Type} : layer.Arrival Ab Rf → List (Told Ab A N)
   | .Up x => [.record x]

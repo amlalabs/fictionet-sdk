@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollUdpPublicPollDeviceHistory
-import StackProofs.Top.Glue.PollNetTraceStepQuietPollCore
+import StackProofs.Top.Glue.PollPublicPollJoinReportsKept
 import StackProofs.Top.Glue.PollPublicOnClock
 
 /-! # One step inside a public poll
@@ -43,7 +43,7 @@ def PublicPollRan (p : PublicProfile) (before after : p.State) (m : PublicModel 
     (∀ frame ∈ framesRead seen, frame.length ≤ before.ifaceState.stack.link.receive_limit.val) ∧
     (∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length) ∧
     after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit ∧
-    PublicPollQuiet before after seen m.udp.log.sends told ∧
+    PublicPollKept before after seen m told ∧
     PublicOnClock after.ifaceState.stack m next T ∧ PublicPollAt p after next ∧ extra next
 
 /-- No device call. -/
@@ -74,7 +74,7 @@ structure PublicPollSeen (p : PublicProfile) (before after : p.State) (m : Publi
   read : ∀ frame ∈ framesRead seen, frame.length ≤ before.ifaceState.stack.link.receive_limit.val
   overLimit : ∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length
   limit : after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit
-  quiet : PublicPollQuiet before after seen m.udp.log.sends told
+  quiet : PublicPollKept before after seen m told
   timed : PublicOnClock after.ifaceState.stack m next T
   there : PublicPollAt p after next
 
@@ -96,11 +96,8 @@ theorem PublicPollSeen.trans {p : PublicProfile} {a b c : p.State} {m mid last :
     PublicPollSeen p a c m d last (seen₁ ++ seen₂) T told₂ := by
   obtain ⟨follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, quiet₁, timed₁, _⟩ := first
   obtain ⟨follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, quiet₂, timed₂, at₂⟩ := next
-  have quietAfter : PublicPollQuiet b c seen₂ (m.udp.log.sends ++ (PublicObservation.udps seen₁).sends)
-      told₂ := by
-    simpa only [follows₁.udpLog, PublicUdpLog.sends_append] using quiet₂
   refine ⟨follows₁.trans follows₂, ?_, ?_, ?_, ?_, ?_, limit₂.trans limit₁,
-    quiet₁.trans quietAfter carry, timed₁.trans timed₂ follows₁.base, at₂⟩
+    quiet₁.trans follows₁ quiet₂ carry, timed₁.trans timed₂ follows₁.base, at₂⟩
   · simpa only [PublicObservation.device, List.filterMap_append] using device _ _ device₁ device₂
   · simp only [PublicObservation.links_append, linkDeviceFrames_append, PublicObservation.deviceLinkFrames_append,
       frames₁, frames₂]
@@ -137,7 +134,7 @@ theorem PublicPollRan.then {p : PublicProfile} {a b c : p.State} {m : PublicMode
 theorem PublicPollRan.still {p : PublicProfile} {state : p.State} {m : PublicModel p} {e : PublicModel p → Prop}
     (at_ : PublicPollAt p state m) (extra : e m) : PublicPollRan p state state m (PublicNoDevice state state) e := by
   exact ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here =>
-    nomatch here), rfl, .refl state, .same rfl rfl rfl rfl, at_, extra⟩
+    nomatch here), rfl, .of_none rfl rfl (.refl _), .same rfl rfl rfl rfl, at_, extra⟩
 
 #print axioms PublicPollRan.then
 #print axioms PublicPollRan.still

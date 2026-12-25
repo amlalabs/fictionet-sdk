@@ -27,7 +27,7 @@ theorem PublicPollRan.arrivalMark {before after : p.State} {m : PublicModel p}
       (after.withSockets { after.sockets with arrived_changed := mark }) m device extra
       := by
   obtain ⟨next, seen, follows, events, frames, bypass, read, over, limit, quiet, timed, at_, kept⟩ := ran
-  exact ⟨next, seen, follows, events, frames, bypass, read, over, limit, { quiet with }, timed,
+  exact ⟨next, seen, follows, events, frames, bypass, read, over, limit, ⟨{ quiet.toPublicPollQuiet with }, quiet.tcpReports, quiet.udpErrors⟩, timed,
     at_.arrivalMark mark, kept⟩
 
 #print axioms PublicPollAt.arrivalMark

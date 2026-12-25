@@ -67,6 +67,23 @@ theorem errorsOn_append (mtu : Nat) (slot : Usize) (one two : List PublicUdpHist
     StackAccept.errorsOn mtu slot (one ++ two) = StackAccept.errorsOn mtu slot one ++ StackAccept.errorsOn mtu slot two :=
   List.filterMap_append ..
 
+theorem TcpReportsKept.of_entries {before after : p.TcpTable} {events : List TcpLayerTopJoin.LayerEvSettle}
+    (same : after.entries = before.entries) (none_ : events = [] := by rfl) : TcpReportsKept before after events := by
+  subst none_
+  exact fun old read => ⟨old, by rw [same]; exact read, fun _ e here => ⟨e.state, here⟩⟩
+
+theorem UdpErrorsKept.of_entries {mtu : Nat} {before after : p.UdpTable} {items : List PublicUdpHistoryItem}
+    (same : after.entries = before.entries) (silent : ∀ slot, StackAccept.errorsOn mtu slot items = []) :
+    UdpErrorsKept mtu before after items :=
+  fun old read => ⟨old, by rw [same]; exact read, fun slot e here _ => by rw [silent]; exact here⟩
+
+/-- Events without a report say nothing of an entry. -/
+theorem TcpReportsKept.silent {before after : p.TcpTable} {events : List TcpLayerTopJoin.LayerEvSettle}
+    (kept : TcpReportsKept before after [])
+    (none_ : ∀ slot e, tcpEntryTold slot events e = e) : TcpReportsKept before after events := fun old read =>
+  let ⟨new, readNew, each⟩ := kept old read
+  ⟨new, readNew, fun slot e here => by rw [none_]; exact each slot e here⟩
+
 theorem TcpReportsKept.trans {a b c : p.TcpTable} {one two : List TcpLayerTopJoin.LayerEvSettle}
     (first : TcpReportsKept a b one) (second : TcpReportsKept b c two) : TcpReportsKept a c (one ++ two) := by
   intro old read

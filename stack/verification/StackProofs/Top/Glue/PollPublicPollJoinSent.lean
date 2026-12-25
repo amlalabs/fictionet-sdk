@@ -24,11 +24,11 @@ theorem PublicPollAt.tcpFacade {state : p.State} {m : PublicModel p} (at_ : Publ
 /-- A write of that table alone. -/
 theorem PublicPollAt.tcpFacade_ran {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
     {next : p.TcpTable} (host : next.host = state.sockets.tcp.host) {e : PublicModel p → Prop} (extra : e m)
-    (marks : SocketMarksKept state.sockets (state.withTcp next).sockets := by exact ⟨id, id, id⟩) :
+    (kept : SocketsKept state.sockets (state.withTcp next).sockets := by exact ⟨⟨id, id, id⟩, rfl, rfl⟩) :
     PublicQuiet p state (state.withTcp next) m (PublicNoSteps p) e :=
   PublicPollRan.madeNone at_
     ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here),
-      rfl, PublicPollQuiet.of_empty rfl rfl rfl rfl ((PublicUnheard.of_none rfl rfl).marked marks),
+      rfl, .of_none rfl rfl kept,
         .same rfl rfl rfl rfl, at_.tcpFacade host, extra, rfl, rfl, rfl⟩
 
 /-- What holds at a transport turn, besides the state. -/
@@ -40,14 +40,15 @@ structure PublicAtTurn (p : PublicProfile) (isIp : Bool) (state : p.State) (m : 
 /-- The end of a TCP turn writes the table's marks and its wake, and not the layer. -/
 theorem public_egress_done {before after : p.TcpTable} {active : Bool}
     (done : sockets.tcp.TcpSockets.egress_done p.tcp before active = ok after) :
-    after.host = before.host ∧ after.touched = true ∧ after.reported = before.reported := by
+    after.host = before.host ∧ after.touched = true ∧ after.reported = before.reported ∧
+      after.entries = before.entries := by
   unfold sockets.tcp.TcpSockets.egress_done at done
   split at done
   · obtain rfl := Library.ok_inj done
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
   · obtain ⟨_, _, done⟩ := Library.bind_ok_inv done
     obtain rfl := Library.ok_inj done
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
 
 variable (laws : PublicPollStepLaws p) {now : time.Instant} {isIp : Bool} {m : PublicModel p}
 
@@ -96,11 +97,11 @@ omit laws in
 /-- A write of TCP's table around the layer, at a turn. -/
 private theorem facade_turn {a : p.State} {next : p.TcpTable} (host : next.host = a.sockets.tcp.host)
     (at_ : PublicPollAt p a m) (turn : PublicAtTurn p isIp a m)
-    (marks : SocketMarksKept a.sockets (a.withTcp next).sockets := by exact ⟨id, id, id⟩) :
+    (kept : SocketsKept a.sockets (a.withTcp next).sockets := by exact ⟨⟨id, id, id⟩, rfl, rfl⟩) :
     PublicSent p now a (a.withTcp next) m (PublicNoSteps p) (PublicAtTurn p isIp (a.withTcp next)) :=
   .quiet (at_.tcpFacade_ran host
     ⟨turn.synced.withTcp (congrArg (·.device_mtu) host), turn.ready,
-      turn.medium⟩ marks)
+      turn.medium⟩ kept)
 
 private theorem tcp_run_sent {udpMay sent finalSent : Bool} {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
     {went : iface.Went} (run : TcpTurnRun isIp p.driver p.tcp p.udp now udpMay s dev set sent s' dev' set' finalSent went)
@@ -163,9 +164,9 @@ private theorem tcp_turn_sent {udpMay changed changed' : Bool} {s s' : p.State} 
   obtain ⟨set, _, table, run, done, out, _⟩ := tcp_turn_to_run run
   have state : (⟨s'.ifaceState, s'.dev, set⟩ : p.State).withTcp table = s' := by
     cases s'; cases out; rfl
-  obtain ⟨host, touched, reported⟩ := public_egress_done done
+  obtain ⟨host, touched, reported, entries⟩ := public_egress_done done
   have whole := (tcp_run_sent laws run at_ turn).thenNone fun _ _ at_ turn =>
-    facade_turn (next := table) host at_ turn ⟨id, fun _ => touched, fun was => reported.trans was⟩
+    facade_turn (next := table) host at_ turn ⟨⟨id, fun _ => touched, fun was => reported.trans was⟩, entries, rfl⟩
   rw [state] at whole
   exact whole
 

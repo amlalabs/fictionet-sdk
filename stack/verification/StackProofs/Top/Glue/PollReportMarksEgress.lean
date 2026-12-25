@@ -27,41 +27,41 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 theorem tcp_step_kept {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set')) :
-    SocketMarksKept set set' := by
+    SocketsKept set set' := by
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] at step
   all_goals
     obtain ⟨⟨plan, _, _⟩, _, step⟩ := Library.bind_ok_inv step
     simp only [uncurry_apply_pair] at step
     cases plan with
-    | None | Retry => cases Library.ok_inj step; exact ⟨id, id, id⟩
+    | None | Retry => cases Library.ok_inj step; exact ⟨⟨id, id, id⟩, rfl, rfl⟩
     | Emit _ =>
       obtain ⟨⟨_, _, set1, _⟩, send, step⟩ := Library.bind_ok_inv step
       simp only [uncurry_apply_pair] at step
-      have first : SocketMarksKept set set1 := by
+      have first : SocketsKept set set1 := by
         first
-        | cases StackEffect.Tx.SendTcpIp.of_run send <;> exact ⟨id, id, id⟩
-        | cases StackEffect.Tx.SendTcpEth.of_run send <;> exact ⟨id, id, id⟩
+        | cases StackEffect.Tx.SendTcpIp.of_run send <;> exact ⟨⟨id, id, id⟩, rfl, rfl⟩
+        | cases StackEffect.Tx.SendTcpEth.of_run send <;> exact ⟨⟨id, id, id⟩, rfl, rfl⟩
       split at step <;> (cases Library.ok_inj step; exact first)
 
 theorem udp_step_kept {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set')) :
-    SocketMarksKept set set' := by
+    SocketsKept set set' := by
   unfold iface.egress.InterfaceOf.udp_step at step
   cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] at step
   all_goals
     obtain ⟨⟨plan, _, _⟩, _, step⟩ := Library.bind_ok_inv step
     simp only [uncurry_apply_pair] at step
     cases plan with
-    | None | Retry => cases Library.ok_inj step; exact ⟨id, id, id⟩
+    | None | Retry => cases Library.ok_inj step; exact ⟨⟨id, id, id⟩, rfl, rfl⟩
     | Emit _ =>
       obtain ⟨⟨_, _, set1, _⟩, send, step⟩ := Library.bind_ok_inv step
       simp only [uncurry_apply_pair] at step
-      have first : SocketMarksKept set set1 := by
+      have first : SocketsKept set set1 := by
         first
-        | cases StackEffect.Tx.SendUdpIp.of_run send <;> exact ⟨id, id, id⟩
-        | cases StackEffect.Tx.SendUdpEth.of_run send <;> exact ⟨id, id, id⟩
+        | cases StackEffect.Tx.SendUdpIp.of_run send <;> exact ⟨⟨id, id, id⟩, rfl, rfl⟩
+        | cases StackEffect.Tx.SendUdpEth.of_run send <;> exact ⟨⟨id, id, id⟩, rfl, rfl⟩
       split at step <;> (cases Library.ok_inj step; exact first)
 
 /-- What one part of the loop did to the marks and to the loop's bit. -/
@@ -85,11 +85,11 @@ private theorem tcp_leg_kept {isIp may udpMay before marked : Bool} {s s' : ifac
       clear run done
       generalize false = sent at steps
       induction steps with
-      | stop _ step | sentYield step _ _ => exact tcp_step_kept step
-      | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ => exact (tcp_step_kept step).trans ⟨id, id, id⟩
-      | sentMore step _ _ _ ih => exact (tcp_step_kept step).trans ih
+      | stop _ step | sentYield step _ _ => exact (tcp_step_kept step).toSocketMarksKept
+      | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ => exact (tcp_step_kept step).toSocketMarksKept.trans ⟨id, id, id⟩
+      | sentMore step _ _ _ ih => exact (tcp_step_kept step).toSocketMarksKept.trans ih
       | sentMoreWake step _ _ _ _ _ ih =>
-        refine (tcp_step_kept step).trans (SocketMarksKept.trans ?_ ih)
+        refine (tcp_step_kept step).toSocketMarksKept.trans (SocketMarksKept.trans ?_ ih)
         exact ⟨id, id, id⟩
     refine ⟨walked.trans ?_, fun was => by simp [was]⟩
     unfold sockets.tcp.TcpSockets.egress_done at done
@@ -112,8 +112,8 @@ private theorem udp_leg_kept {isIp may tcpDue before marked : Bool} {s s' : ifac
     clear run
     generalize false = sent at steps
     induction steps with
-    | stop _ step | sentYield step _ => exact udp_step_kept step
-    | sentMore step _ _ ih => exact (udp_step_kept step).trans ih
+    | stop _ step | sentYield step _ => exact (udp_step_kept step).toSocketMarksKept
+    | sentMore step _ _ ih => exact (udp_step_kept step).toSocketMarksKept.trans ih
 
 private theorem turn_kept {isIp due waits before marked : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}

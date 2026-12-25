@@ -480,7 +480,7 @@ theorem drain_link_up_replays
     {control : Control}
     (pullStep : ∀ {tick : U64} {u u' before net after},
       Inv tick u before → (networkTakes R MB).pull before.lower tick = ok (.Taken, net) →
-      (pollTakes tcp udp R MB).pull before tick = ok (.Taken, after) → SocketMarksKept u u' →
+      (pollTakes tcp udp R MB).pull before tick = ok (.Taken, after) → SocketsKept u u' →
       Inv tick u' after)
     (prior : Inv st.last_now ss
       ⟨⟨st.link, st.ip, control.networkPending⟩,
@@ -573,7 +573,7 @@ theorem drain_link_up_replays
         (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst
         (networkTakes R MB) (networkTold R MB) (transportsLearns (tcpMem tcp) (udpMem udp))
         (pending := control.transportPending) hnetPull hnetRead rfl hunbPair
-      obtain ⟨lLast, hreach', hstop, htbT, htbU⟩ := ih hr (pullStep hreach hnetPull hstep (unblocked_marks htold))
+      obtain ⟨lLast, hreach', hstop, htbT, htbU⟩ := ih hr (pullStep hreach hnetPull hstep (unblocked_kept htold))
       exact ⟨lLast, hreach', hstop, htbT.trans htbUnbT, htbU.trans htbUnbU⟩
     | some hop =>
       have hhandedOrig : (socketUpper tcp udp).failed_v6 u0 st.last_now hop = ok u1 := hhanded
@@ -604,7 +604,7 @@ theorem drain_link_up_replays
           (networkTakes R MB) (networkTold R MB) (transportsLearns (tcpMem tcp) (udpMem udp))
           (pending := control.transportPending) hnetPull hnetRead hfailPair hunbPair
         obtain ⟨lLast, hreach', hstop, htbT, htbU⟩ := ih hr (pullStep hreach hnetPull hstep
-          ((failed_v6_marks hhandedOrig).trans (unblocked_marks htold)))
+          ((failed_v6_kept hhandedOrig huFail herr).trans (unblocked_kept htold)))
         exact ⟨lLast, hreach', hstop, htbT.trans (htbUnbT.trans (hhost ▸ htbFailT)),
           htbU.trans (htbUnbU.trans (htbRepU.trans htbFailU))⟩
       | some why =>

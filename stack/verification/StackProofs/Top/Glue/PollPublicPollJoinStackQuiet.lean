@@ -101,16 +101,16 @@ theorem PublicPollRan.lower_wrote {before : p.State} {next : p.Iface} {dev : p.D
     (now : next.now = before.ifaceState.now := by rfl) :
     PublicPollRan p before ⟨next, dev, before.sockets⟩ m device extra := by
   have seen := m.lowerWent_follows applied target le lhe ie ihe (owed := owed)
+  have noTcp : PublicObservation.tcps (writes.map .transmitted ++ lowerSeen p le lhe ie ihe) = [] := by
+    simp [lowerSeen, PublicObservation.tcps, List.filterMap_map]
+  have noUdp : PublicObservation.udps (writes.map .transmitted ++ lowerSeen p le lhe ie ihe) = [] := by
+    simp [lowerSeen, PublicObservation.udps, List.filterMap_map]
   refine ⟨m.lowerWent applied target le lhe ie ihe owed, writes.map .transmitted ++ lowerSeen p le lhe ie ihe, ?_, ?_, ?_, ?_, ?_, ?_, limit,
-    PublicPollQuiet.of_normal changed addressing
+    (PublicPollQuiet.of_normal changed addressing
       (by simpa [lowerSeen, PublicObservation.ipSteps, List.filterMap_map] using ipQuiet)
       (by simpa [lowerSeen, PublicObservation.linkSteps, List.filterMap_map] using linkNormal)
-      ⟨[], by simpa [lowerSeen, PublicObservation.udps, List.filterMap_map] using PublicUdpCrossing.nil⟩
-      (by simp [lowerSeen, PublicObservation.tcps, List.filterMap_map])
-      (by simp [lowerSeen, PublicObservation.udps, PublicUdpLog.sends, List.filterMap_map])
-      (by simp [lowerSeen, PublicObservation.udps, PublicUdpLog.model, List.filterMap_map])
-      ((PublicUnheard.of_none (by simp [lowerSeen, PublicObservation.tcps, List.filterMap_map])
-        (by simp [lowerSeen, PublicObservation.udps, List.filterMap_map])).marked (.refl _)),
+      ⟨[], by rw [noUdp]; exact .nil⟩ (by simp [noTcp]) (by rw [noUdp]; rfl) (by rw [noUdp]; exact nofun)
+      ((PublicUnheard.of_none noTcp noUdp).marked (.refl _))).kept noTcp noUdp rfl rfl,
     ⟨at_.sameClock lower now, linkStamped, ipStamped, .refl _ _⟩,
     ⟨lower, at_.tcp, ?_, at_.crossed.lowerWent alone lower, at_.synced⟩, holds⟩
   · have none_ : m.Follows (writes.map .transmitted) m := by

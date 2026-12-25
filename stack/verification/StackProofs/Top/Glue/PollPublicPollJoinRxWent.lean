@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollReportMarksFrame
+import StackProofs.Top.Glue.PollPublicPollJoinReportsArrive
 import StackProofs.Top.Glue.PollPublicPollJoinRxDeliver
 import StackProofs.Top.Glue.PollPublicPollJoinRxUntaught
 
@@ -107,7 +107,7 @@ private theorem delivered_view {s : p.Iface} {next : Stack p.R p.MB} {before aft
   dsimp only at hnp htp hf hs ht hTcp hUdp stack
   simp only [joinedView, hnp, htp, hf, hs, ht, hTcp, hUdp, stack.1, stack.2, hturn]
 
-/-- A delivered frame. TCP got a record of it, and something went up for it, only where that marked the sockets. -/
+/-- A delivered frame. TCP got a record of it, and something went up for it, only where that marked the sockets. What went up is in the entries. -/
 theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.deviceMtu = m.base.mtu.val)
     (cap : T.val < U64.max) (udpLaws : PublicUdpLawfulSince p) (linked : LinkedRecords m.linkEvents m.ipEvents)
     {s : p.Iface} {next : Stack p.R p.MB} {before after : p.Sockets} {control : Control} {frame : Slice U8}
@@ -117,7 +117,7 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
     ∃ holder H, PublicJoinedSince m T (PublicAtMost p T) (SocketsMarked after)
         (joinedView { s with stack := next } after { control with holder }) H ∧
       framesOf H = [.received frame.val] ∧ (downs H).filterMap wentFrame = [] ∧
-      (outs H ≠ [] → SocketsMarked after) := by
+      (outs H ≠ [] → SocketsMarked after) ∧ EntriesTold m.base.mtu.val before after (outs H) := by
   have hostsRan := (socket_hosts_read p.storage.udpEntries s control).deliver_frame ran
   subst now
   have joined : Stack.deliver_frame Hosts s.stack (socketTransports before) frame =
@@ -126,13 +126,11 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
       PublicJoinedSince m s.stack.last_now (PublicAtMost p s.stack.last_now) (SocketsMarked after)
         (joinedView { s with stack := next } after { control with holder }) H ∧
       framesOf H = [.received frame.val] ∧ (downs H).filterMap wentFrame = [] ∧
-      (outs H ≠ [] → SocketsMarked after) := fun same_ => by
+      (outs H ≠ [] → SocketsMarked after) ∧ EntriesTold m.base.mtu.val before after (outs H) := fun same_ => by
     obtain ⟨_, holder, arrived⟩ := delivered_view hostsRan same_
     obtain ⟨H, kept, frames, downward, made⟩ := publicJoined_arrive spec linkMtu cap udpLaws linked
       (fun handed => (deliver_frame_tells ran handed).1) at_ arrived
-    refine ⟨holder, H, by simpa only [List.nil_append] using kept, frames, downward, fun up => ?_⟩
-    obtain ⟨_, _, _, handed, up⟩ := made up
-    exact (deliver_frame_tells ran handed).2 up
+    refine ⟨holder, H, by simpa only [List.nil_append] using kept, frames, downward, deliver_frame_told ran made⟩
   have run := hostsRan
   unfold Stack.deliver_frame at run
   obtain ⟨⟨answer, link⟩, linkRan, run⟩ := Library.bind_ok_inv run
@@ -226,10 +224,8 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
           dsimp only at hf hs ht hTcp hUdp
           simp only [joinedView, hf, hs, ht, hTcp, hUdp, stack.1, stack.2.1, stack.2.2]
         rw [← view, List.nil_append] at kept
-        refine ⟨_, _, kept, (answered_frames _ _).1, (answered_frames _ _).2, fun up => ?_⟩
-        cases answer with
-        | Up _ => exact (deliver_frame_tells ran ⟨_, _, network, .inl rfl⟩).2 pairRan
-        | _ => exact (up rfl).elim
+        refine ⟨_, _, kept, (answered_frames _ _).1, (answered_frames _ _).2, deliver_frame_told ran
+          (.inr ⟨record, answer, pair, ⟨_, _, network, .inl rfl⟩, pairRan, by cases answer <;> rfl⟩)⟩
 
 #print axioms deliver_ip_held_none_eq
 #print axioms publicJoined_deliver

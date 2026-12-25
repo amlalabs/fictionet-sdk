@@ -16,8 +16,9 @@ theorem PublicCall.pollMaintenance_steps {p : PublicProfile} {before : p.State} 
         ok (next, nextSockets)) :
     (PublicCall.pollMaintenance (p := p) (before := before) timestamp next nextSockets ran : PublicCall p before
     ((before.withIface next).withSockets nextSockets)).StepsSaw model :=
-  let ⟨after, seen, valid, there, quiet, timed⟩ := PublicCall.pollMaintenance_shows reached ran
-  ⟨after, seen, .poll _ rfl model after seen (quiet.tells fun _ => trivial) timed, valid, there⟩
+  let ⟨after, seen, valid, there, kept, timed⟩ := PublicCall.pollMaintenance_shows reached ran
+  ⟨after, seen, .poll _ rfl model after seen (kept.toPublicPollQuiet.tells fun _ => trivial) kept.tcpReports
+    kept.udpErrors timed, valid, there⟩
 
 #print axioms PublicCall.pollMaintenance_steps
 

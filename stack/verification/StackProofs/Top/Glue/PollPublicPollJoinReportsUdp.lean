@@ -29,10 +29,6 @@ theorem udp_pull_no_icmp {X M P R AD : Type} (mem : fictionet_layer_udp.memory.M
     | _ => cases answer
   | _ => cases answer
 
-theorem UdpErrorsKept.of_entries (same : after.entries = before.entries)
-    (silent : ∀ slot, StackAccept.errorsOn mtu slot items = []) : UdpErrorsKept mtu before after items :=
-  fun old read => ⟨old, by rw [same]; exact read, fun slot e here _ => by rw [silent]; exact here⟩
-
 /-- One error noted for `row`. -/
 theorem UdpErrorsKept.noted {row : Usize} {error : sockets.udp.UdpError}
     (run : sockets.udp.UdpSockets.note_error p.udp before row error = ok after)

@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 import StackProofs.Top.Glue.SocketUdpDrains
 
@@ -36,22 +37,37 @@ theorem SocketMarksKept.marked {before after : Socks} (kept : SocketMarksKept be
     (mark : SocketsMarked before) : SocketsMarked after :=
   mark.imp kept.arrived fun both => ⟨kept.touched both.1, kept.reported both.2⟩
 
-theorem unblocked_marks {before after : Socks} (run : (socketUpper tcp udp).unblocked before = ok after) :
-    SocketMarksKept before after := by
-  change sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked tcp udp before = ok after at run
-  unfold sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked sockets.upper.SocketSet.unblocked_cold
-    sockets.tcp.TcpSockets.mark_input at run
-  rw [Std.bind_ok] at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain rfl := Library.ok_inj run
-  exact ⟨id, fun _ => rfl, id⟩
+/-- A step that clears none of the three marks and leaves what the entries hold. -/
+structure SocketsKept (before after : Socks) : Prop extends SocketMarksKept before after where
+  tcpEntries : after.tcp.entries = before.tcp.entries
+  udpEntries : after.udp.entries = before.udp.entries
+
+theorem SocketsKept.refl (ss : Socks) : SocketsKept ss ss := ⟨.refl ss, rfl, rfl⟩
+
+theorem SocketsKept.trans {a b c : Socks} (first : SocketsKept a b) (second : SocketsKept b c) : SocketsKept a c :=
+  ⟨first.toSocketMarksKept.trans second.toSocketMarksKept, second.tcpEntries.trans first.tcpEntries,
+    second.udpEntries.trans first.udpEntries⟩
+
+theorem unblocked_kept {before after : Socks} (run : (socketUpper tcp udp).unblocked before = ok after) :
+    SocketsKept before after := by
+  obtain ⟨_, _, _, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran run
+  exact ⟨⟨id, fun _ => rfl, id⟩, rfl, StackEffect.udp_unblock_entries unblocks⟩
 
 theorem failed_v6_marks {before after : Socks} {now hop : U64}
     (run : (socketUpper tcp udp).failed_v6 before now hop = ok after) : SocketMarksKept before after := by
   obtain ⟨_, _, _, _, _, _, _, same⟩ := socket_failed_v6_eq run
   rw [same]
   exact ⟨fun was => by simp [was], id, id⟩
+
+/-- A failed lookup of which UDP makes no error leaves the entries too. -/
+theorem failed_v6_kept {before after : Socks} {now hop : U64} {failed}
+    (run : (socketUpper tcp udp).failed_v6 before now hop = ok after)
+    (lost : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+      udp.fictionet_layer_udpmemoryMemoryInst before.udp.udp now hop = ok failed)
+    (owed : failed.send_error = none) : SocketsKept before after := by
+  obtain ⟨_, _, _, _, ran, pulls, noted, same⟩ := socket_failed_v6_eq run
+  obtain rfl := Library.ok_inj (lost.symm.trans ran)
+  exact ⟨failed_v6_marks run, by rw [same], congrArg (·.entries) (noted.unnoted (by rw [(pulls.idle owed).1]; rfl))⟩
 
 /-- A failed lookup of which UDP makes an error marks the sockets. -/
 theorem failed_v6_error_marks {before after : Socks} {now hop : U64} {failed why}

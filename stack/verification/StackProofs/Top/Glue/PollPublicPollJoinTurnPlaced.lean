@@ -220,7 +220,7 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
     {keep : List PublicUdpOrdinalEntry → List (Nat × UdpOutcome) → Prop} (at_ : PublicPollAt p before m)
     (passed : StepPassed m T turn unit frames (publicView after control).lower after.sockets.tcp.host
       after.sockets.udp.udp keep)
-    (frame : PublicStepFrame before after m) (marks : SocketMarksKept before.sockets after.sockets)
+    (frame : PublicStepFrame before after m) (kept : SocketsKept before.sockets after.sockets)
     (time : before.ifaceState.stack.last_now = T)
     (sameClock : after.ifaceState.stack.last_now = before.ifaceState.stack.last_now)
     {went : iface.Went} {calls : List (PublicDeviceCall p.D)}
@@ -255,6 +255,7 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
     constructor
     · rw [← outer.up, ups_unlesson, ups_unlesson, ← upIp, outs_of_losts _ settled]
     · rw [← outer.down, aboves_unlesson, aboves_unlesson, aboveIp]
+  obtain ⟨tcpReports, udpErrors⟩ := EntriesTold.merged (by rw [upNone]; exact .none kept) merged
   have linkKept := m.base.link.m₁.kept linkRel.1
   obtain ⟨crossedBefore, Hbefore, wasCrossing, wasRead, wasLinked, wasMerged⟩ := at_.crossed.upper
   let shown : List (PublicObservation p) := writes.map .transmitted
@@ -266,13 +267,14 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
       accepted, ended := m.ended ++ ends, owed := ⟨after.ifaceState.stack.ip⟩ },
     publicStepSeen shown linkLog link ipLog ip tcpLog tcp ordinary log ends,
     publicStepSeen_follows dev nextRun nextLog bootstraps, ?_, ?_, ?_, ?_, ?_, frame.limit,
-    PublicPollQuiet.of_normal frame.changed frame.addressing
+    ⟨.of_normal frame.changed frame.addressing
       (by rw [publicStepSeen_ipSteps dev]; exact ipRel.2.extract)
       (by rw [publicStepSeen_linkSteps dev]; exact linkRel.2.extract)
       (by rw [publicStepSeen_udps dev]; exact ⟨_, crossing⟩)
       (by rw [publicStepSeen_tcps dev]; exact noCall.noUser) (by rw [publicStepSeen_udps dev]; exact quiet)
       (by rw [publicStepSeen_udps dev]; exact noUdpCall)
-      ((unheard_of_calls dev merged crossing (by simp [arrivedNone]) upNone).marked marks),
+      ((unheard_of_calls dev merged crossing (by simp [arrivedNone]) upNone).marked kept.toSocketMarksKept),
+      by rwa [publicStepSeen_tcps dev], _, by rwa [publicStepSeen_udps dev], udpErrors⟩,
     ⟨sameClock, time ▸ linkStamped, time ▸ ipStamped, time ▸ tcpStamped⟩, ?_, frame.synced, ?_, ?_, sentNone, ends, rfl, holds⟩
   · rw [publicStepSeen_device]
     simpa [shown, PublicObservation.device, List.filterMap_map] using native
@@ -504,7 +506,7 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
   have fresh : IpLast6FreshAtPollClock after.ifaceState.stack := by
     obtain ⟨_, _, ⟨_, ⟨_, _, _, ⟨_, clock⟩, _⟩, _⟩, _⟩ := joinedAfter
     exact ⟨fun live => by rw [sameClock]; exact clock.settled live, clock.fresh⟩
-  have marks : SocketMarksKept before.sockets after.sockets := by
+  have kept : SocketsKept before.sockets after.sockets := by
     cases turn with
     | First => exact tcp_step_kept step
     | Second => exact udp_step_kept step
@@ -529,7 +531,7 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
             PublicTurnUnit turn went calls m next unit ∧ PublicSentStill m next ∧
           PublicTurnNative p turn isIp now before after m next unit) := by
     refine ⟨entries, calls, unit, order, all, ?_⟩
-    have ran := passed_ran at_ passed frame marks rfl sameClock (writes.map (publicWriteOf isIp))
+    have ran := passed_ran at_ passed frame kept rfl sameClock (writes.map (publicWriteOf isIp))
       (device := fun events => PublicDeviceSent p now before after events ∧
         events = calls.filterMap PublicDeviceCall.written)
       ⟨⟨_, by simpa [List.map_map, Function.comp_def] using trace, rfl⟩, by rw [written]; simp [List.map_map]⟩

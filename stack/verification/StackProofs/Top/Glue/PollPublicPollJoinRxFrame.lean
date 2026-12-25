@@ -136,11 +136,11 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       · exact free
       · exact (deliver_frame_eq_of_link_arrive_eq (stack := unlimitedStack before.ifaceState.stack)
           (m.base.linkClock.arrive_bridge _ staged reached)).symm.trans free
-    obtain ⟨holder, H, reached, frames, quiet, up⟩ := publicJoined_deliver spec m.base.linkMtu cap
+    obtain ⟨holder, H, reached, frames, quiet, up, written⟩ := publicJoined_deliver spec m.base.linkMtu cap
       (public_udp_lawful_since p) at_.crossed.lower.linked (s := start) (control := initControl) rfl whole joined
     exact (PublicJoinedSince.ran (after := after) (shown := [.received frame])
       (device := fun events => events = [.received frame]) at_ reached (at_.deliver_frame_facts run limit (reached.synced at_ synced))
-      (·.elim (deliver_frame_keeps_marks run).marked (·.elim id up))
+      (·.elim (deliver_frame_keeps_marks run).marked (·.elim id up)) written
       (by simp [PublicObservation.ofDevice]) rfl frames.symm (by simp) (.inr quiet)
       (by simpa [PublicObservation.framesRead] using fits) (by simp [PublicObservation.framesOverLimit])).weaken
         (fun _ h => h) fun _ _ _ ⟨same, sent, ⟨_, events, _, none_⟩, _⟩ => ⟨same, sent, PublicModel.units_of_none events none_⟩
@@ -174,6 +174,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
     exact (PublicJoinedSince.ran (after := after) (shown := [.overLimit frame]) (H := [])
       (device := fun events => events = [.received frame]) at_ rested (at_.deliver_frame_facts run limit (rested.synced at_ synced))
       (·.elim (deliver_frame_keeps_marks run).marked (·.elim False.elim (absurd rfl)))
+      (.none (unblocked_kept over.told))
       (by simp [PublicObservation.ofDevice]) rfl rfl (by simp) (.inl rfl)
       (by simp [PublicObservation.framesRead]) (by simpa [PublicObservation.framesOverLimit] using long)).weaken
         (fun _ h => h) fun _ _ _ ⟨same, sent, ⟨_, events, _, none_⟩, _⟩ => ⟨same, sent, PublicModel.units_of_none events none_⟩

@@ -93,19 +93,19 @@ theorem pull_transports_marks {before after : Socks} {tick : U64}
 
 /-! ### The rest of a pull phase -/
 
-theorem sync_sockets_slow_marks {s : iface.InterfaceOf R MB} {before after : Socks}
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s before = ok after) : SocketMarksKept before after := by
+theorem sync_sockets_slow_kept {s : iface.InterfaceOf R MB} {before after : Socks}
+    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s before = ok after) : SocketsKept before after := by
   rw [(sync_sockets_slow_return run).fields]
-  exact ⟨id, fun _ => rfl, id⟩
+  exact ⟨⟨id, fun _ => rfl, id⟩, rfl, rfl⟩
 
-theorem refresh_ipv4_bootstrap_marks {before after : Socks} {active : Bool}
+theorem refresh_ipv4_bootstrap_kept {before after : Socks} {active : Bool}
     (run : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp before = ok (active, after)) :
-    SocketMarksKept before after := by
+    SocketsKept before after := by
   unfold sockets.upper.SocketSet.refresh_ipv4_bootstrap at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-  exact ⟨id, id, id⟩
+  exact ⟨⟨id, id, id⟩, rfl, rfl⟩
 
 theorem prepare_sockets_bootstrap_marks {s : iface.InterfaceOf R MB} {before after : Socks} {active : Bool}
     (run : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s before = ok (active, after)) :
@@ -115,10 +115,10 @@ theorem prepare_sockets_bootstrap_marks {s : iface.InterfaceOf R MB} {before aft
   rw [Std.bind_ok] at run
   obtain ⟨needs, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, synced, run⟩ := Library.bind_ok_inv run
-  refine SocketMarksKept.trans ?_ (refresh_ipv4_bootstrap_marks run)
+  refine SocketMarksKept.trans ?_ (refresh_ipv4_bootstrap_kept run).toSocketMarksKept
   cases needs with
   | false => obtain rfl := Library.ok_inj synced; exact .refl _
-  | true => exact sync_sockets_slow_marks synced
+  | true => exact (sync_sockets_slow_kept synced).toSocketMarksKept
 
 theorem drain_link_up_marks {st out : Stack R MB} {before after : Socks}
     (run : Stack.drain_link_up (socketUpper tcp udp) st before = ok (out, after)) : SocketMarksKept before after := by
@@ -128,9 +128,9 @@ theorem drain_link_up_marks {st out : Stack R MB} {before after : Socks}
     intro start ip out tick b drain
     induction drain with
     | stop => exact .refl _
-    | taken _ told _ ih => exact (unblocked_marks told).trans ih
+    | taken _ told _ ih => exact (unblocked_kept told).toSocketMarksKept.trans ih
     | @up _ _ _ _ _ _ _ _ _ failure _ _ _ _ handed told _ ih =>
-      refine SocketMarksKept.trans ?_ ((unblocked_marks told).trans ih)
+      refine SocketMarksKept.trans ?_ ((unblocked_kept told).toSocketMarksKept.trans ih)
       cases failure with
       | none => cases Library.ok_inj handed; exact .refl _
       | some _ => exact failed_v6_marks handed
@@ -166,7 +166,7 @@ theorem pull_phase_marks {s final : iface.InterfaceOf R MB} {before after : Sock
     · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run
       · obtain ⟨_, sync, run⟩ := Library.bind_ok_inv run
-        cases Library.ok_inj run; exact sync_sockets_slow_marks sync
+        cases Library.ok_inj run; exact (sync_sockets_slow_kept sync).toSocketMarksKept
       · cases Library.ok_inj run; exact .refl _
     · cases Library.ok_inj run; exact .refl _
   have parts := maintenance

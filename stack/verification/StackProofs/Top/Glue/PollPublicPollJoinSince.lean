@@ -159,4 +159,13 @@ def PublicJoinedSince (m : PublicModel p) (T : U64) (clock : StackDriven.IpState
         (fun ip h => LayerTimed (PublicIpKept m) m.ipRules T m.ipLog m.ipEvents ip h ∧ clock ip h)))
     (fun pair h => PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m) pair h ∧ FromBelow (TcpHears heard) h) s H
 
+/-- UDP keeps the payload sizes it had where the step began. -/
+theorem PublicJoinedSince.sizes {m : PublicModel p} {T : U64} {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop}
+    {heard : Prop} {s : Joined p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {H}
+    (joined : PublicJoinedSince m T clock heard s H) {state : p.State} (at_ : PublicPollAt p state m)
+    (was : PayloadsAt m.base.mtu.val (udpSizes state.sockets.udp.udp)) :
+    PayloadsAt m.base.mtu.val (udpSizes s.upper.second) := by
+  obtain ⟨_, _, _, ⟨⟨_, _, _, ⟨_, _, _, _, _, _, _, since⟩, _⟩, _⟩, _⟩ := joined
+  exact since.sizes at_ was
+
 end StackGlue.Poll
