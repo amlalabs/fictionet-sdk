@@ -264,7 +264,7 @@ theorem stable_egress_history_of_local_outer
     intro _ _ _ _ ready step
     obtain ⟨kept, _, clk⟩ := udp_step_keeps_ready isIp driver tcp udp step ready.1
     exact ⟨kept, clk.symm ▸ ready.2⟩
-  refine { lowerStep := ?_, setTcpNow := ?_, udpPullAll := ?_, udpPullAfterIdle := ?_, quietRound := ?_, turn := ?_ }
+  refine { lowerStep := ?_, setTcpNow := ?_, udpPullAll := ?_, textWaits := ?_, udpPullAfterIdle := ?_, quietRound := ?_, turn := ?_ }
   · intro point answer stack dev ⟨live, outer⟩ step
     obtain ⟨⟨history, network⟩, ready⟩ := live.2
     have frameBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max :=
@@ -290,6 +290,10 @@ theorem stable_egress_history_of_local_outer
         reached.withScheduleCalls
     exact ⟨_, _, r, ⟨⟨related, live.1.2.pull_all_ready udpHooks.udpRows pull⟩, live.2⟩,
       (layerStatesLive_of_egress_only_from outer r).outerInv⟩
+  · intro _ _ ⟨live, outer⟩ _ run
+    obtain ⟨_, ran, related⟩ := text_waits_by_rows udpHooks.tcpRows live.1.1 run
+    have r : PollReach tcp udp api _ _ := tcp_text_waits_reaches .start ran
+    exact ⟨_, _, r, ⟨⟨related, live.1.2⟩, live.2⟩, (layerStatesLive_of_egress_only_from outer r).outerInv⟩
   · intro _ _ _ idle socketsEq ⟨preLive, preOuter⟩ ⟨postLive, _⟩ _ pull
     obtain ⟨pre, post, reached, call, preEq, postEq, same, preRelated, postRelated, preLower, postLower⟩ :=
       egress_udp_pull_after_idle_addressed (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
@@ -479,6 +483,11 @@ private theorem egress_api_to_addressed_config
             simpa only [hq] using adm) (by
             dsimp only [openPollAddressedConfigApi, pollAddressedTransportApi, chainTransportIdleApi, chainTransportIdleApiOf]
             simp only [hq, hEq, ↓reduceIte])
+      | textWaits =>
+        simp only [hq] at ret
+        obtain ⟨_, ran, done⟩ := Library.bind_ok_inv ret
+        obtain ⟨-, rfl⟩ := Library.ok_pair_inj done
+        exact tcp_text_waits_reaches reached ran
   | pull e => exact .pull reached e
   | pulledRefused pl bk rf => exact .pulledRefused reached pl bk rf
   | want e => exact .want reached e

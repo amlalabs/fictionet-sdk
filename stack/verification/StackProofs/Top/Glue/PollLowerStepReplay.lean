@@ -443,7 +443,7 @@ theorem egressHistorySpec_of_lower_replay
     {IE IF IU IW IN IQ IA : Type} {ipApi : Api (StackDriven.IpState R MB) IQ IA}
     {ipRfc : Machines.Rfc IE IF IU IW IN}
     {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait}
-    (udpRows : RowsLawful UdpRows)
+    (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
     (linkSpec : MeetsRfc linkTakes linkApi linkRfc
       linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown)
     (ipSpec : MeetsRfc (ipTakes R MB) ipApi ipRfc
@@ -458,19 +458,19 @@ theorem egressHistorySpec_of_lower_replay
       LowerStackReady point.concrete.ifaceState.stack ∧
       DeviceTransmitExact driver point.concrete.dev now)
     (turn : ∀ {dev0 : D} {ready after : State} {due waits changed marked : Bool} {went : iface.Went},
-      EgressCursor driver now tcp udp (pollSocketReplayApi tcp udp tcpApi) initial
+      EgressCursor driver now tcp udp (chainTransportIdleApi tcp udp (pollSocketReplayApi tcp udp tcpApi)) initial
         (LiveEgressPoint tcp (fun state => PrefixSockets tcp udp state.ifaceState.stack.last_now state.sockets))
         dev0 ready →
       EgressEligibility tcp udp ready udpEmpty tcpIdle due waits →
       (due || waits) = true →
       iface.egress.InterfaceOf.turn isIp driver tcp udp ready.ifaceState now ready.dev ready.sockets
         (due, waits) changed = ok (went, after.ifaceState, after.dev, after.sockets, marked) →
-      TurnHistoryOutcome driver now tcp udp (pollSocketReplayApi tcp udp tcpApi) initial
+      TurnHistoryOutcome driver now tcp udp (chainTransportIdleApi tcp udp (pollSocketReplayApi tcp udp tcpApi)) initial
         (LiveEgressPoint tcp (fun state => PrefixSockets tcp udp state.ifaceState.stack.last_now state.sockets))
         dev0 went after) :
-    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (pollSocketReplayApi tcp udp tcpApi) initial
+    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (chainTransportIdleApi tcp udp (pollSocketReplayApi tcp udp tcpApi)) initial
       (LiveEgressPoint tcp (fun state => PrefixSockets tcp udp state.ifaceState.stack.last_now state.sockets)) :=
-  egressHistorySpec_of_socket_replay udpRows
+  egressHistorySpec_of_socket_replay tcpRows udpRows
     (lower_step_replay_for_socket_replay linkSpec ipSpec retryCalls ipSizeBound liveReady) turn
 
 #print axioms deviceTransmitExact_of_exactTxGrant

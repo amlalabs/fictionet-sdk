@@ -187,7 +187,7 @@ theorem admitted_egress_history_at_reached_clock
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle
       (openPollAddressedConfigApi tcp udp deviceMtu false) initial (AdmittedStableEgressPoint bundle tick)
       (some (fun s => IpPollClockReady s.ifaceState.stack)) := by
-  refine admitted_stable_egress_history_of_turn udpRows sizeBound exactGrant ?_
+  refine admitted_stable_egress_history_of_turn tcpRows udpRows sizeBound exactGrant ?_
     (fun _ ready => ready) ?_ ?_
   · intro _ _ _ _ _ _ _ _ cursor _ active ran ready
     refine admitted_egress_turn_at_reached_clock tcpRows udpRows ?_ cursor ready active ran

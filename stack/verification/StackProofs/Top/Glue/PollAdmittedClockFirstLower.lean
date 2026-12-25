@@ -269,7 +269,7 @@ def AdmittedPollStepReceipts.of_native_staged_egress
           link.medium = if input.isIp then .Ip else .Ethernet := by
         rw [linkMediumStable liveLink reached, exactLink, ← media.1]
         exact media.2.2
-      apply admitted_stable_egress_history_of_turn udpRows sizeBound (exactGrants input.now)
+      apply admitted_stable_egress_history_of_turn tcpRows udpRows sizeBound (exactGrants input.now)
       intro _ _ _ _ _ _ _ _ cursor _ active returned
       refine admitted_egress_turn_of_active_step tcpRows udpRows ?_ cursor active returned
       intro turn _ _ went cursor nonIdle step

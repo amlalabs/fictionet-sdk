@@ -102,6 +102,9 @@ theorem egressHistorySpec_with_udp_count_inv {Q A : Type} {api : Api Layers Q A}
   udpPullAll := fun pt us' ⟨hI, hP⟩ _ hPull => by
     obtain ⟨ctrl', j', hReach, hI'⟩ := base.udpPullAll pt us' hI hPull
     exact ⟨ctrl', j', hReach, hI', hInvPred hP (udp_pull_all_keeps_count udp hPull)⟩
+  textWaits := fun pt host ⟨hI, hP⟩ due run => by
+    obtain ⟨ctrl', j', hReach, hI'⟩ := base.textWaits pt host hI due run
+    exact ⟨ctrl', j', hReach, hI', hInvPred hP rfl⟩
   udpPullAfterIdle := fun pre post us' hLow hS ⟨hI1, hP1⟩ ⟨hI2, hP2⟩ _ hPull => by
     obtain ⟨pre', post', hReach, hLow', hPre, hPost, hS', hI1', hI2'⟩ :=
       base.udpPullAfterIdle pre post us' hLow hS hI1 hI2 hPull
@@ -211,7 +214,7 @@ def AdmittedPollStepReceipts.of_empty_six_fit_staged
       have hBase : EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
           (openPollAddressedConfigApi tcp udp deviceMtu false) initial
           (AdmittedStableEgressPoint bundle input.state.ifaceState.stack.last_now) := by
-        apply admitted_stable_egress_history_of_turn udpRows sizeBound (exactTx input.now)
+        apply admitted_stable_egress_history_of_turn tcpRows udpRows sizeBound (exactTx input.now)
         intro _ _ _ _ _ _ _ _ cursor _ active returned
         refine admitted_egress_turn_of_active_step tcpRows udpRows ?_ cursor active returned
         intro turn _ _ went cursor nonIdle step
@@ -312,7 +315,7 @@ def AdmittedPollStepReceipts.of_empty_six_fit_native
       have hBase : EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
           (openPollAddressedConfigApi tcp udp deviceMtu false) initial
           (AdmittedStableEgressPoint bundle input.state.ifaceState.stack.last_now) := by
-        apply admitted_stable_egress_history_of_turn udpRows sizeBound (exactTx input.now)
+        apply admitted_stable_egress_history_of_turn tcpRows udpRows sizeBound (exactTx input.now)
         intro _ _ _ _ _ _ _ _ cursor _ active returned
         refine admitted_egress_turn_of_active_step tcpRows udpRows ?_ cursor active returned
         intro turn _ _ went cursor nonIdle step
