@@ -39,7 +39,8 @@ theorem PublicPollMade.shows {before after : p.State} {call : PublicCall p befor
 
 theorem PublicPollMade.steps {before after : p.State} {call : PublicCall p before after} {m : PublicModel p}
     {extra : PublicModel p → Prop} (reached : PublicReached p before m)
-    (ran : PublicPollMade (T := T) (told := told) p before after m call.DeviceCalls call.IpSteps extra) : call.Steps m :=
+    (ran : PublicPollMade (T := T) (told := told) p before after m call.DeviceCalls call.IpSteps extra) :
+    call.Steps m :=
   let ⟨next, seen, valid, there, _⟩ := ran.shows reached
   ⟨next, seen, valid, there⟩
 

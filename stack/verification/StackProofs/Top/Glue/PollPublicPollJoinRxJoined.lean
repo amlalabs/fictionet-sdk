@@ -123,7 +123,8 @@ is one item above it. -/
 theorem publicJoined_udpPull {s : Layers} {H} {u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr} {result}
     (at_ : PublicJoinedSince m T (PublicAtMost p T) heard s H)
     (ran : (udpTakes PUdp).pull s.upper.second T = ok (result, u)) :
-    ∃ more, PublicJoinedSince m T (PublicAtMost p T) heard { s with upper := { s.upper with second := u } } (H ++ more) ∧
+    ∃ more, PublicJoinedSince m T (PublicAtMost p T) heard { s with upper := { s.upper with second := u } }
+      (H ++ more) ∧
       NoFrames more := by
   obtain ⟨netRun, pairRun, net, ⟨⟨tcpRun, udpRun, tcp, udp, merged⟩, got⟩, linked, below, came_, down, out,
     above, lost, defers⟩ :=
@@ -134,12 +135,14 @@ theorem publicJoined_udpPull {s : Layers} {H} {u : fictionet_layer_udp.Udp p.UM 
   | Nothing =>
     exact ⟨[], by
       rw [List.append_nil]
-      exact ⟨netRun, pairRun, net, ⟨⟨tcpRun, udpRun, tcp, by simpa [pulled] using kept, merged⟩, got⟩, linked, below, came_,
+      exact ⟨netRun, pairRun, net, ⟨⟨tcpRun, udpRun, tcp, by simpa [pulled] using kept, merged⟩, got⟩, linked, below,
+        came_,
         down, out, above, lost, defers⟩, .nil⟩
   | Taken =>
     exact ⟨[], by
       rw [List.append_nil]
-      exact ⟨netRun, pairRun, net, ⟨⟨tcpRun, udpRun, tcp, by simpa [pulled] using kept, merged⟩, got⟩, linked, below, came_,
+      exact ⟨netRun, pairRun, net, ⟨⟨tcpRun, udpRun, tcp, by simpa [pulled] using kept, merged⟩, got⟩, linked, below,
+        came_,
         down, out, above, lost, defers⟩, .nil⟩
   | Up x =>
     refine ⟨[.up (.record (.Second x))], ⟨netRun, pairRun ++ [.up (.record (.Second x))], net,
@@ -165,7 +168,8 @@ theorem publicJoined_udpPull {s : Layers} {H} {u : fictionet_layer_udp.Udp p.UM 
 private theorem publicJoined_udpErrors {s : Layers} {H} {u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
     (drain : UdpSendErrorDrain PUdp T s.upper.second u) (at_ : PublicJoinedSince m T (PublicAtMost p T) heard s H)
     (none_ : NoFrames H) :
-    ∃ H', PublicJoinedSince m T (PublicAtMost p T) heard { s with upper := { s.upper with second := u } } H' ∧ NoFrames H'
+    ∃ H', PublicJoinedSince m T (PublicAtMost p T) heard
+      { s with upper := { s.upper with second := u } } H' ∧ NoFrames H'
       := by
   generalize origin : s.upper.second = start at drain
   induction drain generalizing s H at_ none_ with
@@ -181,8 +185,10 @@ include spec linkMtu cap in
 and both are told that they may send. -/
 private theorem publicJoined_failed :
     FailedV6ReportReplay p.tcp p.udp (fun tick set (state : Layers) => tick = T ∧
-      ∃ H, PublicJoinedSince m T (PublicAtMost p T) heard state H ∧ NoFrames H ∧ (outs H ≠ [] → SocketsMarked set)) := by
-  rintro l0 l1 i0 i1 i2 s middle after control turn now hop rec _ _ _ ⟨rfl, history, chain, none_, _⟩ pull delivered read
+      ∃ H, PublicJoinedSince m T (PublicAtMost p T) heard state H ∧ NoFrames H ∧
+        (outs H ≠ [] → SocketsMarked set)) := by
+  rintro l0 l1 i0 i1 i2 s middle after control turn now hop rec _ _ _ ⟨rfl, history, chain, none_,
+    _⟩ pull delivered read
     _ lost owed callback resume
   let before : Layers := ⟨⟨l0, i0, control.networkPending⟩, socketPair s turn control.holder, control.transportPending⟩
   let lower : Network p.R p.MB := ⟨l1, i2, control.networkPending⟩
@@ -199,7 +205,8 @@ private theorem publicJoined_failed :
   obtain ⟨actual, actualRun, notified⟩ := chain_failed_pull_at
     ((publicNet_lawful spec linkMtu cap).unlessoned (ci := ipLessonCall) (ai := ipLessonAnswer))
     ((publicOuter_lookups spec udpLaws).unlessoned ipLessonCall ipLessonAnswer) rfl chain netPull netRead
-  have told : PublicJoinedSince m now (PublicAtMost p now) heard (⟨lower, pair, control.transportPending⟩ : Layers) history
+  have told : PublicJoinedSince m now (PublicAtMost p now) heard
+    (⟨lower, pair, control.transportPending⟩ : Layers) history
     := by
     have same := Library.ok_inj (actualRun.symm.trans failed)
     change actual = pair at same

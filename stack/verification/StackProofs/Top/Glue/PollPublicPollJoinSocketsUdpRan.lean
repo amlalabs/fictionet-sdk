@@ -33,7 +33,8 @@ theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before mo
       ⟨items, by simpa [PublicObservation.udps, List.filterMap_map] using crossing⟩
       (fun h => heard (h.imp_right fun loud => by_contra fun silent => loud
         ⟨by simp [PublicObservation.tcps, List.filterMap_map], by simp [PublicObservation.tcps, List.filterMap_map],
-          fun t here => silent ⟨t, crossing.model_mem (by simpa [PublicObservation.udps, List.filterMap_map] using here)⟩⟩)),
+          fun t here => silent ⟨t, crossing.model_mem
+            (by simpa [PublicObservation.udps, List.filterMap_map] using here)⟩⟩)),
     .same rfl rfl rfl rfl, ⟨{ at_.lower with }, at_.tcp, ?_, ?_, .inl synced⟩, synced, ⟨rfl, rfl, rfl⟩, rfl, rfl,
       (List.append_nil _).symm, (List.append_nil _).symm, ran⟩
   · constructor <;> simp [ran, logged, PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,

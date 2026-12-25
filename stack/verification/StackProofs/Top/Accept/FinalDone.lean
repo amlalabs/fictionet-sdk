@@ -66,7 +66,7 @@ theorem atRest (c : CallRan codeOffsets s n call m next seen entries calls items
   have notRead : ∀ what, shownBy call ≠ .reads what := fun what is => by
     rw [c.ran.shown.said, is] at sending; cases sending
   obtain ⟨told, tells, placed⟩ := FinalOpen.tells c
-  have stands := c.stood.with_.step (FinalOpen.keepsProgram s call notRead) c.saw c.ordered.valid c.there c.ran.shown
+  have stands := c.stood.with_.step (FinalOpen.keepsProgram s call notRead) c.saw c.ordered.valid c.there c.ran
     c.items tells placed (tcpClock g step)
   obtain ⟨wake, selected, -, inTime⟩ := c.there.wake_in_time stands.table.ready
   exact ⟨wake, selected, inTime, (atRest_of_settled stands.program c.there sending took).past wake selected⟩

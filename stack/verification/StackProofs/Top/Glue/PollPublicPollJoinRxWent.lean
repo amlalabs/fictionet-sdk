@@ -111,7 +111,8 @@ private theorem delivered_view {s : p.Iface} {next : Stack p.R p.MB} {before aft
 theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.deviceMtu = m.base.mtu.val)
     (cap : T.val < U64.max) (udpLaws : PublicUdpLawfulSince p) (linked : LinkedRecords m.linkEvents m.ipEvents)
     {s : p.Iface} {next : Stack p.R p.MB} {before after : p.Sockets} {control : Control} {frame : Slice U8}
-    (now : s.stack.last_now = T) (ran : Stack.deliver_frame (socketUpper p.tcp p.udp) s.stack before frame = ok (next, after))
+    (now : s.stack.last_now = T)
+    (ran : Stack.deliver_frame (socketUpper p.tcp p.udp) s.stack before frame = ok (next, after))
     (at_ : PublicJoinedSince m T (PublicAtMost p T) (SocketsMarked after) (joinedView s before control) []) :
     ∃ holder H, PublicJoinedSince m T (PublicAtMost p T) (SocketsMarked after)
         (joinedView { s with stack := next } after { control with holder }) H ∧

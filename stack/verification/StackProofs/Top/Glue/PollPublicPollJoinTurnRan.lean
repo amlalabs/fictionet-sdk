@@ -53,7 +53,8 @@ local notation "Tick" => before.ifaceState.stack.last_now
 
 /-- The prepare of one transport that has nothing to send leaves the joined layers with the
 same history. -/
-private theorem idle_first {heard : Prop} {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop} {s : Joined p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
+private theorem idle_first {heard : Prop} {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
+  {s : Joined p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
     {H} {T : U64} {idle : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} (joined : PublicJoinedSince m T clock heard s H)
     (prepared : (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.prepare s.upper.first T = ok (none,
       idle)) :
@@ -64,7 +65,8 @@ private theorem idle_first {heard : Prop} {clock : StackDriven.IpState p.R p.MB 
   obtain rfl := grew.eq_of_not id
   exact ⟨h₁, h₂, net, ⟨⟨_, b, kept, udp, merge⟩, hears⟩, rest⟩
 
-private theorem idle_second (udpLaws : PublicUdpLawfulSince p) {heard : Prop} {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
+private theorem idle_second (udpLaws : PublicUdpLawfulSince p) {heard : Prop}
+  {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
     {s : Joined p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {H} {T tick : U64}
     {idle : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr} (joined : PublicJoinedSince m T clock heard s H)
     (prepared : (udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare s.upper.second tick = ok (none, idle)) :
@@ -152,7 +154,8 @@ theorem PublicPollAt.turn_wrote {went : iface.Went} (medium : isIp = isIpMediumB
   obtain ⟨ran, -⟩ := PublicTurnStep.unlimited step
   cases went with
   | Nothing =>
-    have still : after.dev = before.dev ∧ PublicJoinedSince m Tick (PublicAtClock p Tick) False (publicView after control)
+    have still : after.dev = before.dev ∧ PublicJoinedSince m Tick (PublicAtClock p Tick) False
+      (publicView after control)
       [] := by
       have whole : PublicJoinedSince m Tick (PublicAtClock p Tick) False (publicView before control) [] := joined
       cases turn with

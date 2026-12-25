@@ -262,7 +262,8 @@ theorem PublicReached.deliver_frame_returns (reached : PublicReached p before m)
       chain_arrive (publicOuter_lessons spec cap (public_udp_lawful_since p)).toHeldLessons
         (publicNet_lawful spec m.base.linkMtu cap).unlessoned (publicNet_answers spec m.base.linkMtu cap).unlessoned
         (publicTransports_lawful (public_udp_lawful_since p))
-        (fun _ _ _ inv here => ⟨(publicNet_hands reached.crossed.lower.linked).unlessoned _ _ _ inv here, fun _ => trivial⟩)
+        (fun _ _ _ inv here => ⟨(publicNet_hands reached.crossed.lower.linked).unlessoned _ _ _ inv here,
+          fun _ => trivial⟩)
         before.ifaceState.stack.last_now rfl { bytes := frame } trivial joined
     obtain ⟨_, _, rel⟩ : ∃ log events, m.base.link.Rel₁ link log events := by
       obtain ⟨_, _, ⟨_, ⟨_, _, ⟨es, rel, _⟩, _⟩, _⟩, _⟩ := joined
