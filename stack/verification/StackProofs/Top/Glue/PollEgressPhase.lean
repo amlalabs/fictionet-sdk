@@ -104,7 +104,7 @@ theorem EgressLoopRun.keeps
   obtain ⟨_, _, resume, _, first, rest⟩ := run
   cases resume with
   | false => cases rest; exact phase first
-  | true => exact trans (phase first) (ResumeRun.keeps trans pull phase rest)
+  | true => exact trans (phase first) (rest.keeps (Rel := Rel) trans pull phase)
 
 theorem egress_loop_iff
     {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}

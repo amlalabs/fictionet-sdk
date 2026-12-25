@@ -17,7 +17,7 @@ it, what the program was told and TCP's time, with every clause `Replay.next` as
 stands again.
 
 It is NOT proved: it rests on every open lemma of the FinalOpen files. Proved here from what stands:
-that the ledger is kept for a call the text shows as a read (`keepsProgram_reads`), and of what stands
+that the ledger is kept by every call but the two polls that send (`keepsProgram_joined`), and of what stands
 again the model, the records, the TCP table, the settings and what the single clauses carry. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -32,12 +32,12 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
-/-- The ledger is kept by every call. Proved for the calls shown as a read; open for every other. -/
+/-- The ledger is kept by every call. Open for `poll` and `poll_egress` alone. -/
 theorem keepsProgram_every (s : Settings) {before after : p.State} (call : PublicCall p before after) :
     KeepsProgram codeOffsets s call := by
-  cases said : shownBy call with
-  | reads what => exact keepsProgram_reads call said
-  | _ => exact FinalOpen.keepsProgram s call (by simp [said])
+  cases joined : ledgerJoined (shownBy call) with
+  | true => exact keepsProgram_joined call joined
+  | false => exact FinalOpen.keepsProgram s call joined
 
 /-- What stands before a call stands after it. -/
 theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries calls items g r step) {told : Program}
