@@ -236,11 +236,11 @@ theorem TextGoes.new_ (goes : TextGoes row)
       | .hot_zero (zero := none_) .. => have := congrArg UScalar.val none_; omega
 
 /-- With nothing in flight a retransmission carries no text. -/
-theorem TextGoes.resend (goes : TextGoes row) (law : PoolProofs.Lawful eR eM)
+theorem resend_no_text (una : row.incarnation.send.una = row.incarnation.send.max) (law : PoolProofs.Lawful eR eM)
     (sack : TcpLayerSackInv.SackBoardInv law row) (mss : row.incarnation.congestion.mss.val ≤ 65535)
     {plan : output.Plan} (run : output.Conn.plan_resend iR iM eR eM row = ok (some plan)) :
     plan.text.val = 0 := by
-  have una := congrArg UScalar.val goes.una
+  have una := congrArg UScalar.val una
   cases (TcpEffect.plan_resend_effect iR iM eR eM row _).mp run with
   | lost _ lost =>
     have go : ∀ out, TcpEffect.PlanLostRun iR iM eR eM row out → out = some plan → plan.text.val = 0 := by
@@ -292,29 +292,31 @@ theorem TextGoes.resend (goes : TextGoes row) (law : PoolProofs.Lawful eR eM)
           omega
     exact go _ ((TcpEffect.plan_first_effect iR iM eR eM row _).mp first) rfl
 
-theorem TextGoes.open_ (goes : TextGoes row) (law : PoolProofs.Lawful eR eM)
+private theorem open_held (una : row.incarnation.send.una = row.incarnation.send.max)
+    (new_ : output.Conn.plan_new iR iM eR eM row = ok .Held → StampSpent row) (law : PoolProofs.Lawful eR eM)
     (sack : TcpLayerSackInv.SackBoardInv law row) (mss : row.incarnation.congestion.mss.val ≤ 65535)
     (retryEnd : row.flight.retry_end.val ≤ row.incarnation.send.max.val)
     (run : output.Conn.plan_open iR iM eR eM row = ok .Held) : StampSpent row := by
   cases (TcpEffect.plan_open_effect iR iM eR eM row _).mp run with
   | syn _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
-  | fresh _ _ _ run => exact goes.new_ run
+  | fresh _ _ _ run => exact new_ run
   | pathRetryHeld _ _ _ retry capped _ =>
     exfalso
     have positive := TcpEffect.stamp_held_text_positive iR iM eR eM capped
     obtain ⟨_, _, start, _, last, _⟩ := TcpLayerFlight.plan_path_retry_retry_bounds retry positive
-    have := congrArg UScalar.val goes.una
+    have := congrArg UScalar.val una
     omega
   | owed _ _ run =>
     match (TcpEffect.plan_owed_effect iR iM eR eM row _).mp run with
-    | .none (new_ok := new_) .. => exact goes.new_ new_
+    | .none (new_ok := run) .. => exact new_ run
     | .held (resend_some := selected) (held_true := capped) .. =>
       have positive := TcpEffect.stamp_held_text_positive iR iM eR eM capped
-      have := goes.resend law sack mss selected
+      have := resend_no_text una law sack mss selected
       omega
 
-/-- **A planner that holds text which may go has no timestamp octet left in this millisecond.** -/
-theorem held_text_full (goes : TextGoes row) (law : PoolProofs.Lawful eR eM)
+/-- With nothing in flight the planner holds what waits only where `plan_new` does. -/
+theorem held_of_new (una : row.incarnation.send.una = row.incarnation.send.max)
+    (new_ : output.Conn.plan_new iR iM eR eM row = ok .Held → StampSpent row) (law : PoolProofs.Lawful eR eM)
     (sack : TcpLayerSackInv.SackBoardInv law row) (mss : row.incarnation.congestion.mss.val ≤ 65535)
     (retryEnd : row.flight.retry_end.val ≤ row.incarnation.send.max.val)
     (run : output.Conn.plan iR iM eR eM row = ok .Held) : StampSpent row := by
@@ -325,7 +327,14 @@ theorem held_text_full (goes : TextGoes row) (law : PoolProofs.Lawful eR eM)
     cases (TcpEffect.plan_syn_received_effect _ _ _ _ _ _).mp held with
     | syn _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
     | ack _ _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
-  | opened _ run => exact goes.open_ law sack mss retryEnd run
+  | opened _ run => exact open_held una new_ law sack mss retryEnd run
+
+/-- **A planner that holds text which may go has no timestamp octet left in this millisecond.** -/
+theorem held_text_full (goes : TextGoes row) (law : PoolProofs.Lawful eR eM)
+    (sack : TcpLayerSackInv.SackBoardInv law row) (mss : row.incarnation.congestion.mss.val ≤ 65535)
+    (retryEnd : row.flight.retry_end.val ≤ row.incarnation.send.max.val)
+    (run : output.Conn.plan iR iM eR eM row = ok .Held) : StampSpent row :=
+  held_of_new goes.una goes.new_ law sack mss retryEnd run
 
 end
 
