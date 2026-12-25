@@ -23,15 +23,18 @@ variable {M B E : Type} {row armed : conn.Conn B E} {plan : output.Plan} {now : 
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-theorem deferRow_windowWaits {a : Agreed} {log : List (Entry M)}
+private theorem marked (c : conn.Conn B E) : RowReadyOrDeferred (deferRow c) := .inr (TcpEffect.cold_mark c.cold_mask)
+
+private theorem persist_le (c : conn.Conn B E) : (deferRow c).timers.persist.val ≤ c.timers.persist.val :=
+  (PersistWaited.of_waited c).elim (fun kept => (congrArg UScalar.val kept).le) (·.1.le)
+
+/-- The text of a row that is put off waits from the time it waited from. -/
+theorem deferRow_textWaitsFrom {since : Nat}
     (arm : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) (later : row.now.val ≤ now.val)
-    (prepared : now.val ≤ row.now.val)
-    (waits : WindowWaits row a log) : WindowWaits (deferRow armed) a log := by
-  have marked : RowReadyOrDeferred (deferRow armed) := .inr (TcpEffect.cold_mark armed.cold_mask)
-  have same (kept : armed = row) : WindowWaits (deferRow armed) a log := by
+    (from_ : TextWaitsFrom row since) : TextWaitsFrom (deferRow armed) since := by
+  have same (kept : armed = row) : TextWaitsFrom (deferRow armed) since := by
     subst kept
-    exact waits.of_frame (fun _ => marked) (persist :=
-      (PersistWaited.of_waited armed).elim (fun kept => (congrArg UScalar.val kept).le) (·.1.le))
+    exact from_.of_frame (fun _ => marked _) (persist := persist_le _)
   by_cases before : row.retrans.first_handoff = .Deferred
   · have never : canArmDeferredFirst row plan = false := by
       simp only [conn.Conn.retrans] at before
@@ -46,13 +49,11 @@ theorem deferRow_windowWaits {a : Agreed} {log : List (Entry M)}
       (deferRow c).timers.persist = c.timers.persist :=
     show (TcpEffect.waitTimers c).persist = _ from
       congrArg conn.Timers.persist (TcpEffect.waitTimers_deferred first)
-  refine ⟨waits.since, waits.counted, fun _ => .inl marked, fun k x m stood at_ => ?_, fun _ _ _ => prepared,
-    fun _ _ put => .of_ready marked put prepared⟩
   unfold TextWaitsFrom PersistHeld
   rw [persist rfl]
   change (TcpEffect.armDeferredPersist row now).val ≤ max row.now.val _ ∨
     (_ ∧ (TcpEffect.armDeferredPersist row now).val ≤ deadline.val) ∨ _
-  rcases waits.text k x m stood at_ with due | held | put_off
+  rcases from_ with due | held | put_off
   · unfold TcpEffect.armDeferredPersist
     split
     · exact .inl due
@@ -60,7 +61,7 @@ theorem deferRow_windowWaits {a : Agreed} {log : List (Entry M)}
       have most := le_far row.timers.persist
       by_cases far : row.timers.persist.val = seq.FAR.val
       · exact .inl (far ▸ due)
-      · refine .inr (.inr ⟨rfl, ?_, .inl marked⟩)
+      · refine .inr (.inr ⟨rfl, ?_, .inl (marked _)⟩)
         change now.val ≤ _
         change row.timers.persist.val ≤ max row.now.val _ at due
         change ¬ (row.timers.persist.val ≤ _ ∧ row.timers.persist.val < _) at running
@@ -69,5 +70,17 @@ theorem deferRow_windowWaits {a : Agreed} {log : List (Entry M)}
     rw [ite_eq_left held.1, stopped] at ends
     exact ends.ge
   · exact absurd put_off.1 before
+
+theorem deferRow_windowWaits {a : Agreed} {log : List (Entry M)}
+    (arm : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) (later : row.now.val ≤ now.val)
+    (prepared : now.val ≤ row.now.val)
+    (waits : WindowWaits row a log) : WindowWaits (deferRow armed) a log := by
+  obtain ⟨_, run, shape⟩ := arm_deferred_first_fields iR iM eR eM row plan now
+  obtain rfl := Library.ok_inj (run.symm.trans arm)
+  have text := fun k x m stood at_ => deferRow_textWaitsFrom arm later (waits.text k x m stood at_)
+  rcases shape with rfl | ⟨_, _, _, _, rfl, _⟩
+  · exact waits.of_frame (fun _ => marked _) (persist := persist_le _)
+  · exact ⟨waits.since, waits.counted, fun _ => .inl (marked _), text, fun _ _ _ => prepared,
+      fun _ _ put => .of_ready (marked _) put prepared⟩
 
 end TcpLayerTopTimersChosen
