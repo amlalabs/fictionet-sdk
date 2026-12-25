@@ -1,5 +1,5 @@
 import IpLayer.Effect.Ip.Deferred
-import IpLayer.Effect.Ip.Unblocked
+import IpLayer.Top.Rfc.NoticeDone
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Top.Glue.LowerDrain
@@ -63,11 +63,8 @@ theorem ip_lower_progress_burst_eq {R MB : Usize}
       (StackEffect.Tx.ipMem R MB) ip = ok ip') :
     IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) ip' =
       IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) ip := by
-  rcases IpEffect.ip_lower_progress_effect (StackEffect.Tx.ipMem R MB) ip with kept | cleared
-  · have heq := Library.ok_inj (kept.symm.trans h)
-    subst heq; rfl
-  · have heq := Library.ok_inj (cleared.symm.trans h)
-    subst heq; rfl
+  rw [IpLayerTop.lower_progress_shape (StackEffect.Tx.ipMem R MB) h]
+  rfl
 
 /-! ## `tx.Stack` lower preparation and emission lifts -/
 

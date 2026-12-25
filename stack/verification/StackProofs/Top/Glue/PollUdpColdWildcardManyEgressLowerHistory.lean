@@ -1,3 +1,4 @@
+import IpLayer.Top.Rfc.NoticeDone
 import LinkLayer.Top.WantRetry
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerState
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareCall
@@ -30,11 +31,8 @@ private theorem ip_lower_progress_rel {s next : StackDriven.IpState R MB} {l : L
     {h : List IpEv} (rel : IpNativeUnifiedRel cfg e4 g4 g6 six ctor s l h)
     (run : (ipTakes R MB).LayerInst.lower_progress s = ok next) :
     IpNativeUnifiedRel cfg e4 g4 g6 six ctor next l h := by
-  rcases IpEffect.ip_lower_progress_effect (StackEffect.Tx.ipMem R MB) s with same | cleared
-  · cases Library.ok_inj (same.symm.trans run)
-    exact rel
-  · cases Library.ok_inj (cleared.symm.trans run)
-    exact ip_rel_of_retry rel _ _
+  rw [lower_progress_shape (StackEffect.Tx.ipMem R MB) run]
+  exact ip_rel_of_retry rel _ _
 
 /-- `deferred_for` is `deferred` with the retry kept beside it. -/
 private theorem ip_deferred_for_rel {s held next : StackDriven.IpState R MB} {now : U64} {retry : layer.Retry}
