@@ -72,19 +72,6 @@ theorem NetListenerOpenStep.toTcpSixFitSequence {deviceMtu : U32}
     (congrArg (fun s => s.sockets) step.hAfter)) <|
   .nil _
 
-theorem NetListenerOpenStep.toMixedLifecycleSequence {deviceMtu : U32}
-    {before after : State} {listener : sockets.listener.Listening}
-    (step : NetListenerOpenStep driver tcp udp before after listener) :
-    PublicMixedLifecycleSequence driver tcp udp deviceMtu before after :=
-  .cons (.add_tcp (.Ok step.h) step.hAdd step.hSt1.1 step.hSt1.2) <|
-  .cons (.set_options step.h listener.options (.Ok ()) step.tsOpts step.hSetOpts
-    (by rw [step.hSt2]) (by rw [step.hSt2]) (by rw [step.hSt2])) <|
-  .cons (.listen step.h listener.«local» (.Ok ()) step.tsListen step.hListen
-    (congrArg (fun s => s.ifaceState) step.hAfter)
-    (congrArg (fun s => s.dev) step.hAfter)
-    (congrArg (fun s => s.sockets) step.hAfter)) <|
-  .nil _
-
 end NetListenerAccept
 
 end StackGlue.Poll

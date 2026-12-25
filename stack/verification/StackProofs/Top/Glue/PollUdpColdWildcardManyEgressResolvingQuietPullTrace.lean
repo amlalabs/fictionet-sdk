@@ -72,26 +72,6 @@ abbrev ColdWildcardManyAt.Resolving (mem : memory.Memory UM U P Rows Addr) (c₀
     (facts₀ : Udp.Host.Facts) (n : Usize) (a : ManyAt) (lookups : ColdWildcardLookups) : Prop :=
   ColdWildcardManyResolvingState mem c₀ facts₀ n a.u a.l a.h a.q a.tagged a.tracked lookups a.refusal
 
-/-- The native pulls of one drain in order, with their answers. No SEND error is
-owed at any state of it. -/
-inductive ColdWildcardResolvingPullTrace (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg)
-    (facts₀ : Udp.Host.Facts) (n : Usize) (now : U64) :
-    ManyAt → ColdWildcardLookups → ManyAt → ColdWildcardLookups →
-    List (layer.Pulled Ab × ColdWildcardPullSource) → Prop
-  | last {a b : ManyAt} {lookups lookups' : ColdWildcardLookups} {p : layer.Pulled Ab}
-      {source : ColdWildcardPullSource}
-      (run : (udpLayerTakes mem).pull a.u now = ok (p, b.u))
-      (move : ColdWildcardResolvingPullMove mem c₀ n a lookups p b lookups' source)
-      (state : b.Resolving mem c₀ facts₀ n lookups') (free : b.u.send_error = none) :
-      ColdWildcardResolvingPullTrace mem c₀ facts₀ n now a lookups b lookups' [(p, source)]
-  | step {a mid b : ManyAt} {lookups lookups' lookups'' : ColdWildcardLookups} {p : layer.Pulled Ab}
-      {source : ColdWildcardPullSource} {rest : List (layer.Pulled Ab × ColdWildcardPullSource)}
-      (run : (udpLayerTakes mem).pull a.u now = ok (p, mid.u))
-      (move : ColdWildcardResolvingPullMove mem c₀ n a lookups p mid lookups' source)
-      (state : mid.Resolving mem c₀ facts₀ n lookups') (free : mid.u.send_error = none)
-      (tail : ColdWildcardResolvingPullTrace mem c₀ facts₀ n now mid lookups' b lookups'' rest) :
-      ColdWildcardResolvingPullTrace mem c₀ facts₀ n now a lookups b lookups'' ((p, source) :: rest)
-
 /-- What the answers `obs` of a drain from `a` to `b` say about the lookups. -/
 structure ColdWildcardResolvingPullKeeps (a : ManyAt) (lookups : ColdWildcardLookups) (b : ManyAt)
     (lookups' : ColdWildcardLookups) (obs : List (layer.Pulled Ab × ColdWildcardPullSource)) : Prop where
@@ -110,9 +90,6 @@ structure ColdWildcardResolvingPullKeeps (a : ManyAt) (lookups : ColdWildcardLoo
 @[simp] theorem ColdWildcardTracked.settled_settled (t : ColdWildcardTracked) : t.settled.settled = t.settled := by
   obtain ⟨_, _, phase⟩ := t
   cases phase <;> rfl
-
-theorem ColdWildcardTracked.settled_twice (tracked : List ColdWildcardTracked) :
-    (tracked.map (·.settled)).map (·.settled) = tracked.map (·.settled) := by simp
 
 private theorem afterHead_other {c : Cfg} {i : Usize} {t : ColdWildcardTracked} (other : t.occ.slot ≠ i) :
     t.settled.afterHead c i = t.settled := ite_eq_right other
@@ -175,38 +152,6 @@ theorem ColdWildcardResolvingPullKeeps.trans {a mid b : ManyAt}
     rw [b2, b1]
     simp
 
-theorem ColdWildcardResolvingPullMove.totals {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {n : Usize}
-    {a b : ManyAt} {lookups lookups' : ColdWildcardLookups} {p : layer.Pulled Ab} {source : ColdWildcardPullSource}
-    (move : ColdWildcardResolvingPullMove mem c₀ n a lookups p b lookups' source) (noRefusal : a.refusal = none) :
-    ColdWildcardManyPullTotals a b [(p, source)] := by
-  cases move with
-  | quiet u' answer =>
-    exact { events := ⟨[], by simp⟩, history := by simp [ColdWildcardPullSource.ordinaryItems]
-            log := by simp [ColdWildcardPullSource.logItems], answers := by simpa [ColdWildcardPullSource.Answers] using answer
-            wildcards := by simp [ColdWildcardPullSource.leaves, Function.comp_def]
-            order := by simp [Function.comp_def], owed := by simp [noRefusal] }
-  | ordinaryRefused u' i earlier later packet why q' answer =>
-    exact { events := ⟨_, rfl⟩, history := by simp [ColdWildcardPullSource.ordinaryItems]
-            log := by simp [ColdWildcardPullSource.logItems]
-            answers := by
-              simp only [List.mem_singleton, forall_eq, ColdWildcardPullSource.Answers]
-              obtain ⟨_, _, ⟨h, _⟩ | ⟨h, _⟩⟩ := answer <;> exact ⟨_, h⟩
-            wildcards := by simp [ColdWildcardPullSource.leaves, Function.comp_def]
-            order := by simp [Function.comp_def], owed := by simp [noRefusal] }
-  | wildcardRefused u' t before after answer split =>
-    exact { events := ⟨[], by simp⟩, history := by simp [ColdWildcardPullSource.ordinaryItems]
-            log := by simp [ColdWildcardPullSource.logItems], answers := by simpa [ColdWildcardPullSource.Answers] using answer
-            wildcards := by
-              simp only [split, ColdWildcardPullSource.leaves, List.map_append, List.map_cons, List.map_map,
-                Function.comp_def, ColdWildcardTracked.afterHead_occ, ColdWildcardTracked.settled_occ,
-                List.filterMap_cons, List.filterMap_nil, List.singleton_append]
-              exact List.perm_middle
-            order := by
-              simp only [split, List.map_append, List.map_cons, List.map_map, Function.comp_def,
-                ColdWildcardTracked.afterHead_occ, ColdWildcardTracked.settled_occ]
-              exact List.Sublist.append_left (List.sublist_cons_self _ _) _
-            owed := by simp [noRefusal] }
-
 theorem ColdWildcardManyPullTotals.trans {a mid b : ManyAt} {first rest : List (layer.Pulled Ab × ColdWildcardPullSource)}
     (one : ColdWildcardManyPullTotals a mid first) (noRefusal : mid.refusal = none) (some_ : first ≠ [])
     (more : ColdWildcardManyPullTotals mid b rest) : ColdWildcardManyPullTotals a b (first ++ rest) := by
@@ -229,7 +174,6 @@ end QuietPull
 
 #print axioms ColdWildcardResolvingPullMove.keeps
 #print axioms ColdWildcardResolvingPullKeeps.trans
-#print axioms ColdWildcardResolvingPullMove.totals
 #print axioms ColdWildcardManyPullTotals.trans
 
 end StackGlue.Poll

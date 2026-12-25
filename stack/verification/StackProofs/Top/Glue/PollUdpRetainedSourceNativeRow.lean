@@ -150,16 +150,6 @@ theorem QueuedSendOf.of_sendOf {c : Cfg} {pay : List U8} {m : Meta} {p : Udp.Hos
   · have picked := send.source
     simpa [Udp.Host.sendSource, named] using picked
 
-/-- Only the bootstrap permission of the settings matters. -/
-theorem QueuedSendOf.with_settings {c c' : Cfg} {pay : List U8} {m : Meta} {p : Udp.Host.Taken}
-    (boot : c'.boot = c.boot) (send : QueuedSendOf c pay m p) : QueuedSendOf c' pay m p := by
-  obtain ⟨o, ho⟩ := send.outbound
-  refine { send with outbound := ⟨o, { ho with source := ?_ }⟩ }
-  rcases ho.source with named | active | revoked
-  · exact .inl named
-  · exact .inr (.inl { active with acquiring := boot.trans active.acquiring })
-  · exact .inr (.inr { revoked with boot := { revoked.boot with acquiring := boot.trans revoked.boot.acquiring } })
-
 /-- A row of the table with the sends `pending` queued on it, each at its reported source. -/
 structure QueuedRow (mem : memory.Memory UM U P Rows Addr) (c : Cfg) (q : Udp.Host.Run) (ups : List Up')
     (j : Usize) (sock : Socket U P) (pending : List Udp.Host.PendingSend) : Prop where

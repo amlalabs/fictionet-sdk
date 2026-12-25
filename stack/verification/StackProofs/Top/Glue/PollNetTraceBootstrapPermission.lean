@@ -51,29 +51,6 @@ def BootstrapUdpTracked.Fits (u : UdpState) (t : BootstrapUdpTracked) (fits : Bo
   ∀ len : Usize, len.val = t.occ.payload.length →
     fits_family (.V4 t.occ.remote) len u.size4_max u.size6_max = ok fits
 
-/-- Why a datagram from 0.0.0.0 may not go. -/
-inductive BootstrapUdpStopped (mem : memory.Memory UM U P Rows Addr) (u : UdpState) (t : BootstrapUdpTracked) : Prop
-  /-- No row holds the permission on its port, and none was given since. -/
-  | ended (phase : t.InPhase mem u .ended)
-  /-- The permission was given again after it was queued. -/
-  | revoked (phase : t.InPhase mem u .revoked)
-  /-- The permission stands, and the remote is not 255.255.255.255. -/
-  | remote (phase : t.InPhase mem u .permitted) (other : core.num.U32.from_be_bytes t.occ.remote ≠ core.num.U32.MAX)
-
-/-- What native `pull` on `u` did with `t`, first on the row it chose: the answer and the
-queued datagrams from 0.0.0.0 after it. The size is read first: one that does not fit
-answers so whether or not the permission stands. -/
-inductive PublicPermissionPulled (mem : memory.Memory UM U P Rows Addr) (u : UdpState)
-    (records : List BootstrapUdpTracked) (t : BootstrapUdpTracked) : Answer → List BootstrapUdpTracked → Prop
-  /-- It may go, and stays for `prepare`. -/
-  | stays (may : t.MayGo mem u) (size : t.Fits u true) : PublicPermissionPulled mem u records t .Nothing records
-  | notLocal (stopped : BootstrapUdpStopped mem u t) (size : t.Fits u true) :
-      PublicPermissionPulled mem u records t (.Up (.Unsent t.occ.slot .SourceNotLocal (.V4 t.occ.remote)))
-        (bootstrapUdpPopped t.occ.slot records)
-  | unfit (size : t.Fits u false) :
-      PublicPermissionPulled mem u records t (.Up (.Unsent t.occ.slot .DoesNotFit (.V4 t.occ.remote)))
-        (bootstrapUdpPopped t.occ.slot records)
-
 end Native
 
 end StackGlue.Poll

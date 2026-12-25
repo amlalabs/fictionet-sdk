@@ -38,10 +38,8 @@ cookie key `cookieKey : Option TcpCookieKey`, all three link media):
    - `builder_owned_cold_live_udp_exchange_correspondence`: end-to-end concrete
      builder-order live UDP exchange from `StandardOwnedSocketStartBeforeSync`
      (`device_mtu = 0#u32`, `source4 = 0`, `payload4_max = Usize.MAX`),
-     distinguishing original queue metadata (`0.0.0.0`, `.Unchecked`), post-sync
-     check (`.Held`), `prepare`-selected source (`127.0.0.1 ≠ 0.0.0.0`),
-     emitted IPv4/UDP wire bytes, and the exact verified `CheckedSource`
-     mismatch on the current protocol model. -/
+     with the queue metadata (the host's address, the source of a send that names
+     none, `.Held` after the sync) and the emitted IPv4/UDP wire bytes. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_layer_udp
@@ -232,113 +230,6 @@ theorem builder_first_poll_eq_with_device_mtu
   | true => simp only [↓reduceIte]; exact hMedEq true
   | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact hMedEq false
 
-/-- Explicit first-poll sync witness: any completed first `InterfaceOf.poll`
-from a cold `ss` (`ss.config_gen` low bit `0`, marked `s.stack.config_gen`)
-executes `advance_time`, optional deferred `routes_due` (native
-`Stack.configure`), and `sync_sockets_slow` (installing
-`synced.tcp.host.device_mtu = s.cx.device_ip_mtu` and updating
-`synced.udp.payload4_max`, `synced.udp.payload6_max`, `synced.udp.udp.source4`,
-`synced.udp.udp.source6`, `synced.udp.udp.addresses`) BEFORE `receive_frames`,
-on BOTH the ordinary path and the bootstrap `acquisition_poll` path. -/
-theorem builder_first_poll_forces_sync_slow
-    {s : iface.InterfaceOf R MB} {timestamp : time.Instant} {dev : D} {ss : Socks}
-    {answer : iface.PollResult} {out : State}
-    (hColdGen : ss.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
-    (hMarked : StackConfigGenMarked s.stack.config_gen)
-    (returned : iface.InterfaceOf.poll driver tcp udp s timestamp dev ss = ok (answer, out.toTuple)) :
-    ∃ (eff : time.Instant) (s1 s2 : iface.InterfaceOf R MB) (synced : Socks)
-      (addrs' : Addr) (uChecked : Udp UM U P Rows Addr)
-      (tMtu : fictionet_layer_tcp.Tcp TM B G C O),
-      iface.InterfaceOf.advance_time s timestamp = ok (eff, s1) ∧
-      (if s1.changed then iface.InterfaceOf.routes_due s1 else ok s1) = ok s2 ∧
-      s2.cx.device_ip_mtu = s.cx.device_ip_mtu ∧
-      StackConfigGenMarked s2.stack.config_gen ∧
-      ss.config_gen ≠ s2.stack.config_gen ∧
-      facade.needs_config_sync ss.config_gen s2.stack.config_gen = ok true ∧
-      iface.InterfaceOf.sync_sockets_slow tcp udp s2 (clockedSockets ss s1.stack.last_now) = ok synced ∧
-      synced.tcp.host.device_mtu = s.cx.device_ip_mtu ∧
-      SyncSocketsSlowSteps tcp udp s2 (clockedSockets ss s1.stack.last_now) synced addrs' uChecked tMtu := by
-  unfold iface.InterfaceOf.poll at returned
-  obtain ⟨isIp, _, returned⟩ := Library.bind_ok_inv returned
-  have hPollMed : ∀ (flag : Bool),
-      iface.InterfaceOf.poll_medium flag driver tcp udp s timestamp dev ss = ok (answer, out.toTuple) →
-      ∃ (eff : time.Instant) (s1 s2 : iface.InterfaceOf R MB) (synced : Socks),
-        iface.InterfaceOf.advance_time s timestamp = ok (eff, s1) ∧
-        (if s1.changed then iface.InterfaceOf.routes_due s1 else ok s1) = ok s2 ∧
-        s2.cx.device_ip_mtu = s.cx.device_ip_mtu ∧
-        StackConfigGenMarked s2.stack.config_gen ∧
-        iface.InterfaceOf.sync_sockets_slow tcp udp s2 (clockedSockets ss s1.stack.last_now) = ok synced := by
-    intro flag hMed
-    rw [poll_medium_eq] at hMed
-    obtain ⟨⟨eff, s1⟩, hAdv, hMed⟩ := Library.bind_ok_inv hMed
-    simp only [Std.uncurry_apply_pair] at hMed
-    obtain ⟨_, hCx1, _, hMarked1⟩ := iface_advance_time_preserves_config_gen_marked hMarked hAdv
-    obtain ⟨s2, hRoutes, hMed⟩ := Library.bind_ok_inv hMed
-    have ⟨hCx2, hMarked2⟩ : s2.cx.device_ip_mtu = s.cx.device_ip_mtu ∧
-        StackConfigGenMarked s2.stack.config_gen := by
-      cases hChg : s1.changed with
-      | false =>
-        rw [hChg] at hRoutes; simp only [Bool.false_eq_true, ↓reduceIte] at hRoutes
-        cases Library.ok_inj hRoutes; exact ⟨by rw [hCx1], hMarked1⟩
-      | true =>
-        rw [hChg] at hRoutes; simp only [↓reduceIte] at hRoutes
-        obtain ⟨_, hCx2, _, _, _, hM2⟩ := iface_routes_due_preserves_config_gen_marked hMarked1 hRoutes
-        exact ⟨by rw [hCx2, hCx1], hM2⟩
-    have hSyncInfo := cold_config_gen_needs_sync hColdGen hMarked2
-    have hBneC : ((clockedSockets ss s1.stack.last_now).config_gen != s2.stack.config_gen) = true := hSyncInfo.2.1
-    have hNeedsC : facade.needs_config_sync (clockedSockets ss s1.stack.last_now).config_gen s2.stack.config_gen = ok true :=
-      hSyncInfo.2.2
-    rw [hBneC] at hMed
-    simp only [↓reduceIte] at hMed
-    obtain ⟨acquiring, _, hMed⟩ := Library.bind_ok_inv hMed
-    cases acquiring with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hMed
-      obtain ⟨synced, hSync, _⟩ := Library.bind_ok_inv hMed
-      exact ⟨eff, s1, s2, synced, hAdv, hRoutes, hCx2, hMarked2, hSync⟩
-    | true =>
-      simp only [↓reduceIte] at hMed
-      unfold iface.InterfaceOf.acquisition_poll at hMed
-      obtain ⟨⟨_, _⟩, hPrep, _⟩ := Library.bind_ok_inv hMed
-      unfold iface.InterfaceOf.prepare_sockets_bootstrap at hPrep
-      simp only [StackEffect.config_gen_eq] at hPrep
-      simp only [Std.bind_ok, hNeedsC, ↓reduceIte] at hPrep
-      obtain ⟨synced, hSync, _⟩ := Library.bind_ok_inv hPrep
-      exact ⟨eff, s1, s2, synced, hAdv, hRoutes, hCx2, hMarked2, hSync⟩
-  obtain ⟨eff, s1, s2, synced, hAdv, hRoutes, hCx2, hMarked2, hSync⟩ := by
-    cases isIp with
-    | true => exact hPollMed true returned
-    | false => exact hPollMed false returned
-  have hSyncInfo := cold_config_gen_needs_sync hColdGen hMarked2
-  obtain ⟨addrs', uChecked, tMtu, steps⟩ := sync_sockets_slow_factor hSync
-  have hMtuSync : synced.tcp.host.device_mtu = s.cx.device_ip_mtu := by
-    have hMtuStep := steps.setDeviceMtu
-    have hEqMtu := TcpDeviceMtu.tcp_set_device_mtu_eq.mp hMtuStep
-    have hPair := steps.unblocked s2.stack.turn .First
-    change (do
-      let t ← (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked tMtu
-      let u ← (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unblocked uChecked
-      ok (⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
-        s2.stack.turn, .First⟩ : TransportPair TM UM B G C O U P Rows Addr)) = _ at hPair
-    obtain ⟨tU, htU, hPair⟩ := Library.bind_ok_inv hPair
-    obtain ⟨_, _, hPair⟩ := Library.bind_ok_inv hPair
-    have hTUeq : tU = synced.tcp.host :=
-      congrArg (fun p : TransportPair TM UM B G C O U P Rows Addr => p.first) (Library.ok_inj hPair)
-    have hKeepMtu : tU.device_mtu = tMtu.device_mtu := by
-      dsimp only [tcpLayer] at htU
-      rw [TcpEffect.Tcp.layer_unblocked_eq] at htU
-      split at htU
-      · rw [TcpEffect.Tcp.clear_deferred_eq] at htU
-        obtain ⟨_, _, htU⟩ := Library.bind_ok_inv htU
-        split at htU
-        · obtain ⟨_, _, htU⟩ := Library.bind_ok_inv htU
-          obtain ⟨_, _, htU⟩ := Library.bind_ok_inv htU
-          cases Library.ok_inj htU; rfl
-        · cases Library.ok_inj htU; rfl
-      · cases Library.ok_inj htU; rfl
-    rw [← hTUeq, hKeepMtu, hEqMtu, ← hCx2]
-  exact ⟨eff, s1, s2, synced, addrs', uChecked, tMtu, hAdv, hRoutes, hCx2, hMarked2, hSyncInfo.1, hSyncInfo.2.2, hSync, hMtuSync, steps⟩
-
 end FirstSyncOrderAndEquality
 
 section ColdBuilderFirstPollAdmitted
@@ -493,141 +384,6 @@ theorem public_full_range_cold_builder_poll_sequence_exact_tx
     mtu, linkForm, linkRel, udpForm, udpRel, bundle, ctrl, final, sameDev,
     ⟨obs.toPublicPollSequenceObservations exactTx, trace.toPollSequenceTraces exactTx⟩, rest⟩
 
-section ColdBuilderRoutedSequence
-
-variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ : Type}
-variable {r₁ : Rfc E₁ B₁ U₁ W₁ D₁} {rd₁ : PollLinkReading B₁ U₁ W₁ D₁} {b₁ : Nat}
-variable {bk₁ : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
-variable {Rel₁ : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop}
-variable {sz₁ : fictionet_interface_packets.Frame U32 → Nat → Prop}
-variable {sz₁d : fictionet_interface_frames.Device → Nat → Prop}
-variable {r₂ : Rfc E₂ B₂ U₂ W₂ D₂} {rd₂ : PollIpReading B₂ U₂ W₂ D₂} {b₂ : Nat}
-variable {bk₂ : fictionet_interface_datagrams.PortUnreachable
-  (fictionet_interface_datagrams.Datagram (Slice U8)) → PollIpUp → Prop}
-variable {Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
-variable {sz₂ : fictionet_interface_datagrams.IpSend U32 Unit → Nat → Prop}
-variable {al₂ : Bool} {ev₂ : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
-variable {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
-variable {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpSettleCall TcpSettleAnswer} {b₃ : Nat}
-variable {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ →
-  List (PollTcpEv TcpSettleCall TcpSettleAnswer) → Prop}
-variable {al₃ : Bool} {ev₃ : Option (PollIpUp → Prop)}
-variable {E₄ B₄ U₄ W₄ D₄ : Type}
-variable {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
-variable {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer}
-variable {b₄ : Nat}
-variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List UdpPullHistoryItem → Prop}
-variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
-
-local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
-local notation "TcpRows" =>
-  tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-
-/-- The first native cold poll and a routed mixed suffix share the same reached
-socket set and interface. The first observation starts at the actual builder
-socket set. The native first synchronization supplies the device MTU for the
-layer replay. Subsequent observations keep the applied addressing history. -/
-theorem builder_cold_first_poll_then_routed_mixed_sequence_at_reached_clock
-    {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
-    {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
-    {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ : fictionet_layer_tcp.Tcp TM B G C O}
-    {tcpEntries : TE} {udpCfg : fictionet_layer_udp.memory.Config}
-    {udpHost : fictionet_layer_udp.memory.HostConfig}
-    {udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
-    {udpState : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
-    {caps : sockets.Capacities} {ss : Socks} {middle out : State} {answer : iface.PollResult}
-    {bundleInitial : Layers}
-    {bundle : AdmittedClockJoinedBundle R MB tcp udp
-      (tcpHostApiWithSettleOn Tcp s.cx.device_ip_mtu)
-      (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws Udp)
-    (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
-      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    (tcpBufLw : PoolProofs.Lawful
-      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (tcpBufInj : BufferAsRefInjective
-      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
-    (tcpRingWf : ∀ {t g₃ h₃ at_ row}, Rel₃ t g₃ h₃ →
-      layer.Rows.row TcpRows t.rows at_ = ok (some row) →
-      TcpLayerTopInv.RingWf tcpBufLw row.send_buffer ∧
-        TcpLayerTopInv.RingWf tcpBufLw row.recv_buffer)
-    (laws : RouteLifecycleBatchLaws R MB tcp udp s.cx.device_ip_mtu false Rel₁ Rel₂ Rel₃ Rel₄
-      (fun sk => UdpSocketTableInv udp sk.udp))
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (copyValid : ∀ {source copied : Stack R MB} {log history},
-      Rel₂ source.ip log history → Stack.copied source = ok copied → StackUdpSourcesValid copied)
-    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
-    (ipHeaderBound : b₂ ≤ U32.max)
-    (linkMediumStable : ∀ {before after log₁ hist₁ log₂ hist₂},
-      Rel₁ before log₁ hist₁ → Rel₁ after log₂ hist₂ → after.medium = before.medium)
-    (ipPayloadFits : ∀ {ip log history}, Rel₂ ip log history → IpPayloadFitsMtu ip)
-    (bareIpMtus : ∀ {link ip l₁ h₁ l₂ h₂}, link.medium = .Ip →
-      Rel₁ link l₁ h₁ → Rel₂ ip l₂ h₂ →
-      link.device_mtu.val = ip.host.config.mtu.val ∧ link.nd.link_mtu.val = ip.host.config.mtu.val)
-    (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
-      link.medium = fictionet_layer_link.Medium.Ethernet →
-      Rel₁ link log history → LinkLayerArp.LinkCoherent link)
-    (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
-      id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
-      udpCfg udpHost udpArenas udpState udpEntries caps s ss)
-    (seed : AdmittedLayerStatesLive bundle (joinedView s (withTcpMtu ss s.cx.device_ip_mtu) initControl))
-    (returned : iface.InterfaceOf.poll driver tcp udp s timestamp dev' ss = ok (answer, middle.toTuple))
-    (calls : PublicMixedDeferredSequence driver tcp udp s.cx.device_ip_mtu middle out) :
-    ∃ controlOut final appliedAfter,
-      dev' = dev ∧
-      PublicGrantPollStepObservation driver tcp udp ⟨s, dev', ss⟩ middle timestamp answer ∧
-      GrantPollStepTrace driver tcp udp ⟨s, dev', ss⟩ middle timestamp ∧
-      PublicMixedDeferredObservations driver tcp udp middle out ∧
-      AppliedRoutesHistory (driver := driver) (tcp := tcp) (udp := udp)
-        middle s.cx.addressing out appliedAfter ∧
-      InstalledRoutesFrom out.ifaceState appliedAfter ∧
-      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp s.cx.device_ip_mtu false)
-        (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
-        (joinedView s (withTcpMtu ss s.cx.device_ip_mtu) initControl)
-        out.ifaceState out.sockets controlOut final := by
-  have ctor := initial_sockets_of_builder_cold tcpRows udpLaws.rows entries cold
-  have hMarked := ctor.2.2.2.2.2.1
-  have hColdGen := ctor.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have adjusted := builder_cold_first_poll_reduces_to_device_mtu
-    (by rw [hColdGen]; decide) hMarked returned
-  let sized := withTcpMtu ss s.cx.device_ip_mtu
-  have onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu =
-      ok { tcp₁ with device_mtu := s.cx.device_ip_mtu } := rfl
-  have sockSized := socketSet_new_with_tcp_mtu s.cx.device_ip_mtu cold.sockNew
-  have table := (udpSocketTableInv_of_new udpLaws.rows entries cold.startUdp sockSized).1
-  obtain ⟨sameDev, _, live, _, _, _⟩ := pollLiveState_of_new
-    (api := openPollAddressedConfigApi tcp udp s.cx.device_ip_mtu false)
-    (live := AdmittedRouteLifecycleStagedLive bundle laws.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
-    tcpRows udpLaws.rows cold.ifaceNew cold.startTcp cold.installed onDevice cold.startUdp sockSized
-    ⟨admittedNativePollReady_of_new cold.ifaceNew (table.toSocketReady (_tcp := tcp)), rfl,
-      table, Or.inl seed.outerInv⟩
-  have trimmed := poll_trimmed_of_native (start := ⟨s, dev', sized⟩) (out := middle) adjusted
-  obtain ⟨controlMid, joinedMid, _, _, liveMid, _⟩ :=
-    admitted_routedMixed_poll_step_at_reached_clock (driver := trimmedDriver driver) laws
-      (PollFrameInvariant.of_tableInv udp) tcpRows udpLaws.rows entries copyValid sizeBound ipHeaderBound
-      (fun t => trimmedDriver_exactTxGrant driver t)
-      linkMediumStable ipPayloadFits bareIpMtus ethCoherent live trimmed
-  have initialInstalled : InstalledRoutesFrom s s.cx.addressing :=
-    InstalledRoutesFrom.of_context (installedContextRoutes_of_iface_new cold.ifaceNew)
-  have unchanged : s.changed = false :=
-    (iface_new_initial_facts driver address linkSources ports dev dev' now s cold.ifaceNew).changedFalse
-  have kept := (poll_keeps_installed_routes (start := ⟨s, dev', ss⟩) (out := middle) unchanged returned).1
-  obtain ⟨controlOut, final, appliedAfter, obs, history, installed, liveOut⟩ :=
-    admitted_mixed_deferred_sequence_at_reached_clock tcpRows udpLaws tcpEntriesLaw tcpBufLw tcpBufInj
-      tcpRingWf laws entries copyValid sizeBound ipHeaderBound linkMediumStable ipPayloadFits bareIpMtus
-      ethCoherent liveMid (InstalledRoutesFrom.of_same initialInstalled kept) calls
-  have first := (public_grant_poll_step_observation_iff (start := ⟨s, dev', ss⟩)).1 returned
-  exact ⟨controlOut, final, appliedAfter, sameDev, first, first.toGrantPollStepTrace, obs, history,
-    installed, liveOut⟩
-
-end ColdBuilderRoutedSequence
-
 end ColdBuilderFirstPollAdmitted
 
 section LiveQueuedUdpSendBuilderResult
@@ -637,14 +393,12 @@ storage, cold `device_mtu = 0#u32`, `source4 = 0`, `payload4_max = Usize.MAX`):
 1. Starts from `StandardOwnedSocketStartBeforeSync` (`Tcp.new` + `Udp.new`
    passed directly to `SocketSet.new` without any preceding setter).
 2. Pre-poll `add_udp` pair, wildcard `bind` pair, and live `ownedUdpSend`
-   enqueue a family-zero placeholder (`m.local = V4 [0;4]`) with exact payload
-   `data.val` while `Udp.call .Send` refuses every send with `DoesNotFit`.
+   enqueue the exact payload `data.val`, from the host's address since the send
+   names no source, while `Udp.call .Send` refuses every send with `DoesNotFit`.
 3. The first completed public `InterfaceOf.poll` runs `sync_sockets_slow`
    (installing `final.tcp.host.device_mtu = 1500#u32 = s.cx.device_ip_mtu`,
    `source4 = 127.0.0.1`, `size4_max = 1480`, `payload4_max = 1472`), updates
-   the queued check to `.Held` while retaining `m.local = V4 [0;4]` (which
-   still refutes `UdpLayerSim.CheckedSource.resolved`), resolves `0.0.0.0` to
-   `127.0.0.1` (`≠ m.local`) in native `Udp.prepare`, and emits the exact
+   the queued check to `.Held`, and emits the exact
    IPv4/UDP wire frame with exact `Udp.Encodes` and exact payload bytes
    `data.val`. -/
 theorem builder_owned_cold_live_udp_exchange_correspondence
@@ -668,16 +422,17 @@ theorem builder_owned_cold_live_udp_exchange_correspondence
       StandardOwnedUdpPair ss s₁ s₂ a b ∧
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)) ∧
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
+        UdpSourceFor st (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) →
+        ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
+      s.stack.ip.host.v4_len.val ≤ 4 ∧
+      UdpSourceFor s.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) ∧
       iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory (vecUdpSocketsMemory .Off) s
         (clockedSockets queued s.stack.last_now) = ok synced ∧
-      m.local = .V4 (Array.repeat 4#usize 0#u8) ∧
+      m.local = .V4 bareIpLoopbackOctets ∧
       m.entry = .Outbound portA .Held 0#u8 none .Want ∧
-      (∀ (c : Cfg), c.s4 = bareIpLoopbackCidr.address → ¬ UdpLayerSim.CheckedSource c m .Held) ∧
       resolved m.local synced.udp.udp.source4 synced.udp.udp.source6 =
-        ok (.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address)) ∧
-      addresses.Address.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address) ≠ m.local ∧
+        ok (.V4 bareIpLoopbackOctets) ∧
       iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
         s stamp ⟨[], none⟩ queued = ok (.SocketStateChanged, next, ⟨[frame], none⟩, final) ∧
       final.tcp.host.device_mtu = s.cx.device_ip_mtu ∧
@@ -689,27 +444,19 @@ theorem builder_owned_cold_live_udp_exchange_correspondence
       Udp.Encodes { addrs := bareIpLoopbackUdpAddresses } ⟨portA.val, portB.val, octs data.val⟩
         packet.payload := by
   obtain ⟨fresh, s, ss, s₁, s₂, s₃, s₄, queued, synced, a, b, rowA, rowB, m, met, pay, read,
-    hIfaceNew, hCfg, _, _, _, _, _, hStart, hPair, hBindA, hBindB, hSend, _, hSync,
-    _, hSrc4, _, _, _, _, _, _, _, _, _, _, _, _, hMLocal, _, _, _,
+    hIfaceNew, hCfg, _, _, _, _, _, hStart, hPair, hBindA, hBindB, hSend, hAddresses, hPicked, _, hSync,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, hMLocal, _, _, _,
     ⟨len, total, hEntry, _, _, _, _⟩, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     ⟨next, out, final, sender, frame, packet, _, _, _, _, _, _, _, hFinalMtu, _, hPoll, _,
       hIpEnc, _, _, _, _, _, _, hSrcIp, hDstIp, hPayEq, hDropEq, hUdpEnc, _, _⟩⟩ :=
     bare_ip_loopback_owned_send_and_sync sources ports stamp id tcpKey udpKey portA portB
       nonzeroA nonzeroB differentPorts data nonempty fits 0#u32
   have hBefore := hStart.before_sync
-  have hCidrNz : bareIpLoopbackCidr.address ≠ 0#u32 := by decide
-  have hResolved := bare_ip_loopback_resolve_ipv4 m synced.udp.udp.source4 synced.udp.udp.source6 hMLocal hSrc4
-  have hNeLocal : addresses.Address.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address) ≠ m.local := by
-    intro hEq
-    rw [hMLocal] at hEq
-    have hZeroFrom : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by
-      apply UScalar.eq_of_val_eq; rw [CodecMeaning.u32_from_be_bytes]; decide
-    have hBack := congrArg core.num.U32.from_be_bytes (addresses.Address.V4.inj hEq)
-    rw [from_to_u32, hZeroFrom] at hBack
-    exact hCidrNz hBack
+  have hResolved := (congrArg (resolved · synced.udp.udp.source4 synced.udp.udp.source6) hMLocal).trans
+    (bare_ip_loopback_own_resolved _ _)
   refine ⟨fresh, s, ss, s₁, s₂, s₃, s₄, queued, synced, a, b, m, next, final, frame, packet,
-    hIfaceNew, hCfg, hBefore, ?_, ?_, ?_, ?_, ?_, ?_, hPair, hBindA, hBindB, hSend,
-    hSync, hMLocal, hEntry, ?_, hResolved, hNeLocal, hPoll, hFinalMtu, hIpEnc, hSrcIp, hDstIp,
+    hIfaceNew, hCfg, hBefore, ?_, ?_, ?_, ?_, ?_, ?_, hPair, hBindA, hBindB, hSend, hAddresses,
+    hPicked, hSync, hMLocal, hEntry, hResolved, hPoll, hFinalMtu, hIpEnc, hSrcIp, hDstIp,
     hPayEq, hDropEq, hUdpEnc⟩
   · obtain ⟨_, _, _, _, _, _, hT, _, hM, _⟩ := hBefore; rw [hT]; exact hM
   · obtain ⟨_, _, _, _, _, _, _, hU, _, hS4, _⟩ := hBefore; rw [hU]; exact hS4
@@ -717,8 +464,6 @@ theorem builder_owned_cold_live_udp_exchange_correspondence
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hP4, _⟩ := hBefore; exact hP4
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hP6, _⟩ := hBefore; exact hP6
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hIdle⟩ := hBefore; exact hIdle.generation
-  · intro c hc4
-    exact builder_wildcard_placeholder_refutes_checkedSource (Or.inl ⟨hMLocal, hc4 ▸ hCidrNz⟩)
 
 end LiveQueuedUdpSendBuilderResult
 
@@ -726,9 +471,7 @@ end LiveQueuedUdpSendBuilderResult
 #print axioms sync_sockets_slow_eq_withTcpMtu
 #print axioms prepare_sockets_bootstrap_eq_withTcpMtu
 #print axioms builder_first_poll_eq_with_device_mtu
-#print axioms builder_first_poll_forces_sync_slow
 #print axioms builder_cold_first_poll_reduces_to_device_mtu
-#print axioms builder_cold_first_poll_then_routed_mixed_sequence_at_reached_clock
 #print axioms public_full_range_cold_builder_poll_sequence_native_tx
 #print axioms public_full_range_cold_builder_poll_sequence_exact_tx
 #print axioms builder_owned_cold_live_udp_exchange_correspondence

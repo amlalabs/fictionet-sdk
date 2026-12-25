@@ -62,29 +62,6 @@ def NativeMixedDeferredCalls.polls {deviceMtu : U32} {before after : State}
     List (time.Instant × iface.PollResult) :=
   calls.records.filterMap NativeCallRecord.poll?
 
-/-- A recorded public poll exposes the native receive, the actual egress loop,
-the emitted frames written back to the device, the closing sweep and the
-returned answer. Other calls carry no poll claim. -/
-def NativeCallRecord.PollObserved {deviceMtu : U32} : NativeCallRecord R MB driver tcp udp deviceMtu → Prop
-  | .mixed (before := before) (after := after) call =>
-    match call with
-    | .poll timestamp answer _ =>
-      PublicGrantPollStepObservation driver tcp udp before after timestamp answer
-    | _ => True
-  | _ => True
-
-theorem NativeMixedDeferredCalls.append_assoc {deviceMtu : U32} {s₀ s₁ s₂ s₃ : State}
-    (a : NativeMixedDeferredCalls driver tcp udp deviceMtu s₀ s₁)
-    (b : NativeMixedDeferredCalls driver tcp udp deviceMtu s₁ s₂)
-    (c : NativeMixedDeferredCalls driver tcp udp deviceMtu s₂ s₃) :
-    (a.append b).append c = a.append (b.append c) := by
-  induction a with
-  | nil => rfl
-  | mixed call _ ih => exact congrArg (NativeMixedDeferredCalls.mixed call) (ih b)
-  | tcpRead call _ ih => exact congrArg (NativeMixedDeferredCalls.tcpRead call) (ih b)
-  | setAddressing addressing ran devEq sockEq _ ih =>
-    exact congrArg (NativeMixedDeferredCalls.setAddressing addressing ran devEq sockEq) (ih b)
-
 theorem NativeMixedDeferredCalls.records_append {deviceMtu : U32} {before middle after : State}
     (prefixCalls : NativeMixedDeferredCalls driver tcp udp deviceMtu before middle)
     (suffixCalls : NativeMixedDeferredCalls driver tcp udp deviceMtu middle after) :
@@ -119,31 +96,6 @@ theorem NativeMixedDeferredCalls.Observations.split {deviceMtu : U32} {before mi
   | setAddressing addressing ran devEq sockEq _ ih =>
     cases obs with
     | setAddressing head tail => exact ⟨.setAddressing head (ih tail).1, (ih tail).2⟩
-
-/-- Every recorded public poll in every trace carries its native poll
-observation, read off the recorded native run. -/
-theorem NativeMixedDeferredCalls.pollsObserved {deviceMtu : U32} {before after : State}
-    (calls : NativeMixedDeferredCalls driver tcp udp deviceMtu before after) :
-    ∀ record ∈ calls.records, record.PollObserved := by
-  induction calls with
-  | nil => intro record mem; cases mem
-  | mixed call _ ih =>
-    intro record mem
-    rcases List.mem_cons.1 mem with rfl | mem
-    · cases call with
-      | poll timestamp answer ran => exact public_grant_poll_step_observation_iff.1 ran
-      | _ => trivial
-    · exact ih record mem
-  | tcpRead call _ ih =>
-    intro record mem
-    rcases List.mem_cons.1 mem with rfl | mem
-    · trivial
-    · exact ih record mem
-  | setAddressing addressing ran devEq sockEq _ ih =>
-    intro record mem
-    rcases List.mem_cons.1 mem with rfl | mem
-    · trivial
-    · exact ih record mem
 
 /-- A native poll sequence is a recorded trace of polls with the same ordered
 timestamps and answers. -/
@@ -215,174 +167,9 @@ theorem JoinedHistorySegment.append_projections {deviceMtu : U32} {Q A : Type} {
   have mid := first.routes.keeps_routes_from installed
   exact ⟨mid, second.routes.keeps_routes_from mid⟩
 
-section JoinedHistoryStaging
-
-variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ : Type}
-variable {r₁ : Rfc E₁ B₁ U₁ W₁ D₁} {rd₁ : PollLinkReading B₁ U₁ W₁ D₁} {b₁ : Nat}
-variable {bk₁ : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
-variable {Rel₁ : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop}
-variable {sz₁ : fictionet_interface_packets.Frame U32 → Nat → Prop}
-variable {sz₁d : fictionet_interface_frames.Device → Nat → Prop}
-variable {r₂ : Rfc E₂ B₂ U₂ W₂ D₂} {rd₂ : PollIpReading B₂ U₂ W₂ D₂} {b₂ : Nat}
-variable {bk₂ : fictionet_interface_datagrams.PortUnreachable
-  (fictionet_interface_datagrams.Datagram (Slice U8)) → PollIpUp → Prop}
-variable {Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
-variable {sz₂ : fictionet_interface_datagrams.IpSend U32 Unit → Nat → Prop}
-variable {al₂ : Bool} {ev₂ : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
-variable {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
-variable {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpSettleCall TcpSettleAnswer} {b₃ : Nat}
-variable {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ →
-  List (PollTcpEv TcpSettleCall TcpSettleAnswer) → Prop}
-variable {al₃ : Bool} {ev₃ : Option (PollIpUp → Prop)}
-variable {E₄ B₄ U₄ W₄ D₄ : Type}
-variable {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
-variable {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer}
-variable {b₄ : Nat}
-variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List UdpPullHistoryItem → Prop}
-variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
-
-local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
-local notation "UdpMem" => udp.fictionet_layer_udpmemoryMemoryInst
-local notation "TcpRows" =>
-  tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-
-/-- Stage a recorded trace from a reached live state. The segment keeps the
-caller's calls, each with its own native run, unchanged. -/
-theorem joined_history_segment_of_recorded_calls
-    {bundleInitial initial : Layers} {deviceMtu : U32}
-    {bundle : AdmittedClockJoinedBundle R MB tcp udp
-      (tcpHostApiWithSettleOn TcpMem deviceMtu)
-      (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
-    (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
-      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    (tcpBufLw : PoolProofs.Lawful
-      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (tcpBufInj : BufferAsRefInjective
-      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
-    (tcpRingWf : ∀ {t g₃ h₃ at_ row}, Rel₃ t g₃ h₃ →
-      layer.Rows.row TcpRows t.rows at_ = ok (some row) →
-      TcpLayerTopInv.RingWf tcpBufLw row.send_buffer ∧
-        TcpLayerTopInv.RingWf tcpBufLw row.recv_buffer)
-    (laws : RouteLifecycleBatchLaws R MB tcp udp deviceMtu false Rel₁ Rel₂ Rel₃ Rel₄
-      (fun sk => UdpSocketTableInv udp sk.udp))
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (copyValid : ∀ {source copied : Stack R MB} {log history},
-      Rel₂ source.ip log history → Stack.copied source = ok copied → StackUdpSourcesValid copied)
-    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
-    (ipHeaderBound : b₂ ≤ U32.max)
-    (linkMediumStable : ∀ {before after log₁ hist₁ log₂ hist₂},
-      Rel₁ before log₁ hist₁ → Rel₁ after log₂ hist₂ → after.medium = before.medium)
-    (ipPayloadFits : ∀ {ip log history}, Rel₂ ip log history → IpPayloadFitsMtu ip)
-    (bareIpMtus : ∀ {link ip l₁ h₁ l₂ h₂}, link.medium = .Ip →
-      Rel₁ link l₁ h₁ → Rel₂ ip l₂ h₂ →
-      link.device_mtu.val = ip.host.config.mtu.val ∧ link.nd.link_mtu.val = ip.host.config.mtu.val)
-    (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
-      link.medium = fictionet_layer_link.Medium.Ethernet →
-      Rel₁ link log history → LinkLayerArp.LinkCoherent link)
-    {before after : State} {ctrl : Control} {j : Layers} {applied : iface.Addressing}
-    (stateInv : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
-      (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
-      initial before.ifaceState before.sockets ctrl j)
-    (installedBefore : InstalledRoutesFrom before.ifaceState applied)
-    (calls : NativeMixedDeferredCalls driver tcp udp deviceMtu before after) :
-    ∃ (ctrlOut : Control) (final : Layers) (appliedAfter : iface.Addressing)
-      (segment : JoinedHistorySegment driver tcp udp deviceMtu
-        (openPollAddressedConfigApi tcp udp deviceMtu false)
-        (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
-        initial before applied ctrl j after appliedAfter ctrlOut final),
-      segment.calls = calls := by
-  obtain ⟨ctrlOut, final, appliedAfter, observed, routes, _, endLive⟩ :=
-    admitted_recorded_mixed_deferred_calls_at_reached_clock (applied := applied) tcpRows udpLaws
-      tcpEntriesLaw tcpBufLw tcpBufInj tcpRingWf laws entries copyValid sizeBound ipHeaderBound
-      linkMediumStable ipPayloadFits bareIpMtus ethCoherent stateInv installedBefore calls
-  exact ⟨ctrlOut, final, appliedAfter, ⟨calls, observed, routes, stateInv, endLive⟩, rfl⟩
-
-/-- Stage two recorded traces that meet at one reached state. The two
-segments share that state, its route set and its joined index, and their
-append is the caller's appended trace. -/
-theorem joined_history_compose_at_middle
-    {bundleInitial initial : Layers} {deviceMtu : U32}
-    {bundle : AdmittedClockJoinedBundle R MB tcp udp
-      (tcpHostApiWithSettleOn TcpMem deviceMtu)
-      (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
-    (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
-      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    (tcpBufLw : PoolProofs.Lawful
-      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (tcpBufInj : BufferAsRefInjective
-      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
-    (tcpRingWf : ∀ {t g₃ h₃ at_ row}, Rel₃ t g₃ h₃ →
-      layer.Rows.row TcpRows t.rows at_ = ok (some row) →
-      TcpLayerTopInv.RingWf tcpBufLw row.send_buffer ∧
-        TcpLayerTopInv.RingWf tcpBufLw row.recv_buffer)
-    (laws : RouteLifecycleBatchLaws R MB tcp udp deviceMtu false Rel₁ Rel₂ Rel₃ Rel₄
-      (fun sk => UdpSocketTableInv udp sk.udp))
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (copyValid : ∀ {source copied : Stack R MB} {log history},
-      Rel₂ source.ip log history → Stack.copied source = ok copied → StackUdpSourcesValid copied)
-    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
-    (ipHeaderBound : b₂ ≤ U32.max)
-    (linkMediumStable : ∀ {before after log₁ hist₁ log₂ hist₂},
-      Rel₁ before log₁ hist₁ → Rel₁ after log₂ hist₂ → after.medium = before.medium)
-    (ipPayloadFits : ∀ {ip log history}, Rel₂ ip log history → IpPayloadFitsMtu ip)
-    (bareIpMtus : ∀ {link ip l₁ h₁ l₂ h₂}, link.medium = .Ip →
-      Rel₁ link l₁ h₁ → Rel₂ ip l₂ h₂ →
-      link.device_mtu.val = ip.host.config.mtu.val ∧ link.nd.link_mtu.val = ip.host.config.mtu.val)
-    (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
-      link.medium = fictionet_layer_link.Medium.Ethernet →
-      Rel₁ link log history → LinkLayerArp.LinkCoherent link)
-    {before middle after : State} {ctrl : Control} {j : Layers} {applied : iface.Addressing}
-    (stateInv : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
-      (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
-      initial before.ifaceState before.sockets ctrl j)
-    (installedBefore : InstalledRoutesFrom before.ifaceState applied)
-    (prefixCalls : NativeMixedDeferredCalls driver tcp udp deviceMtu before middle)
-    (suffixCalls : NativeMixedDeferredCalls driver tcp udp deviceMtu middle after) :
-    ∃ (ctrlMid : Control) (joinedMid : Layers) (appliedMid : iface.Addressing)
-      (ctrlOut : Control) (final : Layers) (appliedAfter : iface.Addressing)
-      (first : JoinedHistorySegment driver tcp udp deviceMtu
-        (openPollAddressedConfigApi tcp udp deviceMtu false)
-        (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
-        initial before applied ctrl j middle appliedMid ctrlMid joinedMid)
-      (second : JoinedHistorySegment driver tcp udp deviceMtu
-        (openPollAddressedConfigApi tcp udp deviceMtu false)
-        (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
-        initial middle appliedMid ctrlMid joinedMid after appliedAfter ctrlOut final),
-      first.calls = prefixCalls ∧ second.calls = suffixCalls ∧
-      (first.append second).calls = prefixCalls.append suffixCalls := by
-  obtain ⟨ctrlMid, joinedMid, appliedMid, first, firstCalls⟩ :=
-    joined_history_segment_of_recorded_calls tcpRows udpLaws tcpEntriesLaw tcpBufLw tcpBufInj tcpRingWf
-      laws entries copyValid sizeBound ipHeaderBound linkMediumStable ipPayloadFits bareIpMtus
-      ethCoherent stateInv installedBefore prefixCalls
-  obtain ⟨ctrlOut, final, appliedAfter, second, secondCalls⟩ :=
-    joined_history_segment_of_recorded_calls tcpRows udpLaws tcpEntriesLaw tcpBufLw tcpBufInj tcpRingWf
-      laws entries copyValid sizeBound ipHeaderBound linkMediumStable ipPayloadFits bareIpMtus
-      ethCoherent first.endLive (first.routes.keeps_routes_from installedBefore) suffixCalls
-  refine ⟨ctrlMid, joinedMid, appliedMid, ctrlOut, final, appliedAfter, first, second,
-    firstCalls, secondCalls, ?_⟩
-  show first.calls.append second.calls = _
-  rw [firstCalls, secondCalls]
-
-end JoinedHistoryStaging
-
-#print axioms NativeMixedDeferredCalls.append_assoc
 #print axioms NativeMixedDeferredCalls.records_append
 #print axioms NativeMixedDeferredCalls.polls_append
 #print axioms NativeMixedDeferredCalls.Observations.split
-#print axioms NativeMixedDeferredCalls.pollsObserved
 #print axioms poll_sequence_recorded
 #print axioms JoinedHistorySegment.append_projections
-#print axioms joined_history_segment_of_recorded_calls
-#print axioms joined_history_compose_at_middle
-
 end StackGlue.Poll

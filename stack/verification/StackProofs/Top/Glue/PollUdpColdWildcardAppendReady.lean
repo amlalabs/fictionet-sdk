@@ -274,91 +274,9 @@ theorem ColdWildcardBody.append_ready {mem : memory.Memory UM U P Rows Addr} {c 
     · exact (hNonempty hLen).elim
     · exact b.emptyReady i sock hi old hLen
 
-/-- A successful public `UdpSockets.send_slice` of an ordinary ready packet
-carries the full cold wildcard state: the wildcard keeps its occurrence, place,
-phase, and log, and `packet` is the last tagged send on the chosen row. The
-caller gives the enqueue's `rfc/udp` run and history (`runs`, `kept`), the state
-that run reaches (`readback`), and that the new history names the same port for
-every handle (`handles`). -/
-theorem coldWildcardAdmission_append_ready_from_send_slice
-    {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (udpMemOf udp))
-    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {us us' : UdpSocks} {l es : List RetainedUdpEvent} {h hs : List UdpPullHistoryItem}
-    {q q' : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {occ : ColdWildcardOccurrence} {pos : Nat} {phase : ColdWildcardPhase}
-    {wcLog : List ColdWildcardEvent}
-    {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    {slot : Usize} {row : Socket U P} {entry : sockets.UdpEntry}
-    {loc : addresses.Address} {sc : SourceCheck} {packet : Udp.Host.PendingSend}
-    (st : ColdWildcardTableState (udpMemOf udp) c₀ facts₀ n us.udp l h q tagged occ pos phase wcLog)
-    (hPhase : phase = .unchecked ∨ phase = .syncedHeld)
-    (inv : UdpSocketTableInv udp us) (hNz : handle.tag ≠ 0#u64)
-    {RS MS : Std.Usize} {stack : fictionet_stack.Stack RS MS}
-    (input : UdpReadySendInput udp us stack handle data to_ slot row entry loc sc)
-    (ready : OrdinaryReadySend (cfgWithLive c₀ q.live) q.res.udp.host.ports q.res.udp.host.bootstrap
-      row to_ entry loc sc data packet)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us stack handle data to_ = ok (.Ok (), us'))
-    (runs : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) (l ++ es) q')
-    (kept : Kept (retainedUdpForm facts₀ c₀) udpPullReading (l ++ es) (h ++ hs))
-    (readback : UdpReadyEnqueueReadback q q' packet)
-    (handles : ∀ i : Usize, handlePort (ups (projectUdpHistory (h ++ hs))) i =
-      handlePort (ups (projectUdpHistory h)) i) :
-    ColdWildcardTableState (udpMemOf udp) c₀ facts₀ n us'.udp (l ++ es) (h ++ hs) q'
-      (tagged ++ [(slot, packet)]) occ pos phase wcLog := by
-  obtain ⟨check, tx', hCheck, slotLt, w, append⟩ :=
-    st.body.send_slice_ready_queue storage entriesLaw hPhase inv hNz input ready hSend
-  have body := (st.body.append_ready hPhase hCheck slotLt input.rowAt w.rowCount w.rowAt w.rowOther
-    ready.resolution append).with_ups handles
-  have hEq := readback.eq
-  subst hEq
-  refine ⟨runs, kept, by rw [w.udpFrame]; exact body, ?_⟩
-  intro hErr p hp
-  rcases List.mem_append.mp hp with old | new
-  · exact st.slotSound hErr p old
-  · obtain rfl := List.mem_singleton.mp new
-    rw [ready.resolution]; rfl
-
-/-- The relation form of `coldWildcardAdmission_append_ready_from_send_slice`. -/
-theorem coldWildcardAdmissionRel_append_ready_from_send_slice
-    {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (udpMemOf udp))
-    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {us us' : UdpSocks} {l es : List RetainedUdpEvent} {h hs : List UdpPullHistoryItem}
-    {q q' : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {occ : ColdWildcardOccurrence} {pos : Nat} {phase : ColdWildcardPhase}
-    {wcLog : List ColdWildcardEvent}
-    {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    {slot : Usize} {row : Socket U P} {entry : sockets.UdpEntry}
-    {loc : addresses.Address} {sc : SourceCheck} {packet : Udp.Host.PendingSend}
-    (st : ColdWildcardTableState (udpMemOf udp) c₀ facts₀ n us.udp l h q tagged occ pos phase wcLog)
-    (hPhase : phase = .unchecked ∨ phase = .syncedHeld)
-    (inv : UdpSocketTableInv udp us) (hNz : handle.tag ≠ 0#u64)
-    {RS MS : Std.Usize} {stack : fictionet_stack.Stack RS MS}
-    (input : UdpReadySendInput udp us stack handle data to_ slot row entry loc sc)
-    (ready : OrdinaryReadySend (cfgWithLive c₀ q.live) q.res.udp.host.ports q.res.udp.host.bootstrap
-      row to_ entry loc sc data packet)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us stack handle data to_ = ok (.Ok (), us'))
-    (runs : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) (l ++ es) q')
-    (kept : Kept (retainedUdpForm facts₀ c₀) udpPullReading (l ++ es) (h ++ hs))
-    (readback : UdpReadyEnqueueReadback q q' packet)
-    (handles : ∀ i : Usize, handlePort (ups (projectUdpHistory (h ++ hs))) i =
-      handlePort (ups (projectUdpHistory h)) i) :
-    ColdWildcardAdmissionRel (udpMemOf udp) c₀ facts₀ n us'.udp (l ++ es) (h ++ hs)
-      occ pos phase wcLog :=
-  ⟨q', tagged ++ [(slot, packet)], coldWildcardAdmission_append_ready_from_send_slice storage entriesLaw
-    st hPhase inv hNz input ready hSend runs kept readback handles⟩
-
 end ColdWildcardAppendReady
 
 #print axioms UdpReadyEnqueueReadback.eq
 #print axioms ColdWildcardBody.with_ups
 #print axioms ColdWildcardBody.append_ready
-#print axioms coldWildcardAdmission_append_ready_from_send_slice
-#print axioms coldWildcardAdmissionRel_append_ready_from_send_slice
-
 end StackGlue.Poll

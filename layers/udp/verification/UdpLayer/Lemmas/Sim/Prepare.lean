@@ -543,15 +543,6 @@ theorem sim_check_source
     sim_check_source_from_rows mem hM hRows hs (g := g) view hatn hrow hrm
   exact ⟨checked, run, sim⟩
 
-/-- `awaits_source` answers `false` for a datagram that does not fit. -/
-theorem awaits_source_false
-    (self : Udp X M P R AD) (m : Meta)
-    (hf : fits_family m.remote m.len self.size4_max self.size6_max = ok false) :
-    Udp.awaits_source mem self m = ok false := by
-  unfold Udp.awaits_source
-  rcases hl : m.local with u | u <;> rcases hr : m.remote with y | y <;> rw [hr] at hf <;>
-    simp [lift, hf]
-
 /-- `held_source` answers `false` for a datagram that does not fit. -/
 theorem held_source_false_of_unfit
     (self : Udp X M P R AD) (m : Meta) (a : UdpEffect.AddressLists)

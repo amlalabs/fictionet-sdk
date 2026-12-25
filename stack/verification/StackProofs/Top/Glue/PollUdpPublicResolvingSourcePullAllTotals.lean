@@ -34,16 +34,6 @@ theorem publicSourceLeftCount_append (a b : List PublicSourcePullLeft) :
     publicSourceLeftCount (a ++ b) = fun i => publicSourceLeftCount a i + publicSourceLeftCount b i := by
   funext i; unfold publicSourceLeftCount; rw [publicSourceLeftAt_append, List.length_append]
 
-@[simp] theorem publicSourceLeftCount_nil : publicSourceLeftCount [] = fun _ => 0 := rfl
-
-theorem publicSourceLeftCount_one (d : PublicSourcePullLeft) :
-    publicSourceLeftCount [d] = coldWildcardOneGone d.slot := by
-  funext i
-  unfold publicSourceLeftCount publicSourceLeftAt coldWildcardOneGone
-  by_cases h : d.slot = i
-  · subst h; simp
-  · simp [h, Ne.symm h]
-
 /-- Which entries are left, and where, depends on their places alone. -/
 theorem publicSourceAfterDrops_places (gone : Usize → Nat) (entries : List PublicSourceEntry) :
     (publicSourceAfterDrops gone entries).map (·.place) = (entries.map (·.place)).filterMap fun p =>
@@ -65,11 +55,6 @@ theorem publicSourceOccAt_places (entries : List PublicSourceEntry) (i : Usize) 
 section Queues
 
 variable {UM U P Rows Addr : Type}
-
-theorem UdpQueuesLeft.refl (mem : memory.Memory UM U P Rows Addr) (rows : Rows) :
-    UdpQueuesLeft mem rows rows fun _ => 0 :=
-  ⟨fun _ none_ => none_, fun _ sock es met _ read view =>
-    ⟨sock, es, met, read, view, Nat.zero_le _, UdpSameDatagram.all_refl es, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
 theorem UdpQueuesLeft.trans {mem : memory.Memory UM U P Rows Addr} {a b c : Rows} {gone later : Usize → Nat}
     (first : UdpQueuesLeft mem a b gone) (next : UdpQueuesLeft mem b c later) :

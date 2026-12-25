@@ -57,24 +57,6 @@ theorem PublicSourceScan.reports {mem : memory.Memory UM U P Rows Addr} {n : Usi
   | nothing _ _ same_ => subst same_; unfold udpSlotReports; rw [free]; rfl
   | took _ _ _ frame => rw [frame]; rfl
 
-/-- What a row lost was its first entry. -/
-theorem PublicSourceScan.occs {mem : memory.Memory UM U P Rows Addr} {n : Usize}
-    {u u' : UdpState} {entries entries' : List PublicSourceEntry}
-    {lookups lookups' : ColdWildcardLookups} {first : List PublicSourceDrop}
-    (scan : PublicSourceScan mem n u u' entries lookups first entries' lookups') {i : Usize} {k : Nat}
-    {d : PublicSourceDrop} (at_ : (publicSourceDropsAt first i)[k]? = some d) :
-    d.occ = publicSourceOccAt entries i k := by
-  cases scan with
-  | occupied | nothing => cases at_
-  | took e _ drop =>
-    rw [publicSourceDropsAt_cons] at at_
-    split at at_
-    · rename_i here
-      cases k with
-      | zero => obtain rfl := Option.some.inj at_; subst here; exact drop.occ
-      | succ k => cases at_
-    · cases at_
-
 end Rows
 
 end StackGlue.Poll

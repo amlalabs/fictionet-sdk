@@ -2,10 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerIp.Groups.Host_source_for6_loop
-public import FictionetLayerIp.Groups.routes_select_source4_loop
+public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.sockets_Endpoint
+public import FictionetStack.Groups.sockets_udp_calls_chosen
+public import FictionetStack.Groups.sockets_udp_calls_left_to_host
+public import FictionetStack.Groups.sockets_udp_calls_named
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,47 +30,19 @@ namespace fictionet_stack
 def sockets.udp_calls.sourced
   {R : Std.Usize} {MB : Std.Usize} (stack : Stack R MB)
   (bound : Option fictionet_core.addresses.Address)
-  («to» : sockets.udp.UdpTo) :
+  (permission : fictionet_layer_udp.Bootstrap) («to» : sockets.udp.UdpTo) :
   Result sockets.udp.UdpTo
   := do
-  let b := core.option.Option.is_some «to».local
+  let o ← sockets.udp_calls.named «to»
+  let b ←
+    sockets.udp_calls.left_to_host bound permission
+      { «to» with «local» := o }
   if b
-  then ok «to»
-  else
-    let b1 := core.option.Option.is_some bound
-    if b1
-    then ok «to»
-    else
-      match «to».remote.address with
-      | fictionet_core.addresses.Address.V4 o =>
-        let remote ← lift (core.num.U32.from_be_bytes o)
-        let s ← lift (Array.to_slice stack.ip.host.v4)
-        let o1 ←
-          fictionet_layer_ip.routes.select_source4 s stack.ip.host.v4_len
-            remote
-        match o1 with
-        | none => ok { remote := «to».remote, «local» := none }
-        | some source =>
-          let a ← lift (core.num.U32.to_be_bytes source)
-          ok
-            {
-              remote := «to».remote,
-              «local» := (some (fictionet_core.addresses.Address.V4 a))
-            }
-      | fictionet_core.addresses.Address.V6 o =>
-        let i ← lift (core.num.U128.from_be_bytes o)
-        let o1 ←
-          fictionet_layer_ip.Host.source_for6
-            (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-            R MB) stack.ip.host i
-        match o1 with
-        | none => ok { remote := «to».remote, «local» := none }
-        | some source =>
-          let a ← lift (core.num.U128.to_be_bytes source)
-          ok
-            {
-              remote := «to».remote,
-              «local» := (some (fictionet_core.addresses.Address.V6 a))
-            }
+  then
+    let o1 ← sockets.udp_calls.chosen stack «to».remote.address
+    match o1 with
+    | none => ok { «to» with «local» := o }
+    | some _ => ok { «to» with «local» := o1 }
+  else ok { «to» with «local» := o }
 
 end fictionet_stack

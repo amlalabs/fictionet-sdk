@@ -175,54 +175,6 @@ theorem udpSockets_send_room_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
         by omega, written_⟩
       (udpSplitRowWritten_of_back storage.rows mutRow _) wrote rfl held
 
-/-- A refusal gives nothing to fill: the table does not depend on what goes back. And a caller
-that gives a refusal back for a run leaves the octets that were shown there. -/
-theorem udpSockets_send_room_back {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (rows : RowsLawful (rowsOf udp)) (entriesLaw : EntriesLaw udp) {before : UdpSocks}
-    {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo}
-    {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
-    {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_room udp before st handle len to_ = ok (answer, back)) :
-    (∀ why, answer = .Err why → ∀ one other, back one = back other) ∧
-      ∀ first, answer = .Ok first → ∀ why, back (.Err why) = back (.Ok first) := by
-  cases send_room_run rows entriesLaw ran with
-  | invalidHandle _ after | refused _ _ after | full _ _ _ _ _ after =>
-    exact ⟨fun _ _ one other => (after one).trans (after other).symm, fun _ is => nomatch is⟩
-  | room _ _ _ _ _ _ _ _ _ after =>
-    refine ⟨fun _ is => (nomatch is), fun _ is why => ?_⟩
-    cases is
-    rw [after, after]
-    rfl
-
-/-- The writes, for whatever goes back, a run of another length too: none that is read, or the
-octets of the socket's own row and its reservation. -/
-theorem udpSockets_send_room_writes {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (rows : RowsLawful (rowsOf udp)) (entriesLaw : EntriesLaw udp) {before : UdpSocks}
-    {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo}
-    {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
-    {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_room udp before st handle len to_ = ok (answer, back))
-    (returned : core.result.Result (Slice U8) sockets.udp.UdpSendError) :
-    UdpRoomRefused udp before (back returned) ∨
-      ∃ (slot : Usize) (entry : sockets.UdpEntry) (row : Socket U P) (payload : P) (place : Usize)
-        (loc : addresses.Address) (check : SourceCheck),
-        UdpSplitEntryAt udp before handle slot entry ∧
-        udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok (loc, to_.remote.address, check)) ∧
-        UdpSplitRowWritten udp before.udp.rows (back returned).udp.rows slot row
-          { row with tx := { row.tx with payload := payload } } ∧
-        UdpSplitEntryWritten udp before.entries (back returned).entries slot entry
-          (udpEntryReserved entry ⟨to_, place, len, udpFromZero check⟩) ∧
-        back returned = { before with
-          udp := { before.udp with rows := (back returned).udp.rows }, entries := (back returned).entries } := by
-  cases send_room_run rows entriesLaw ran with
-  | invalidHandle _ after | refused _ _ after => rw [after]; exact .inl ⟨rfl, rfl, fun _ => rfl⟩
-  | full _ _ _ mutRow _ after => rw [after]; exact .inl ⟨rfl, udpSplitRowsSame_of_back rows mutRow⟩
-  | room selected found _ mutRow _ _ _ _ wrote after =>
-    rw [after]
-    exact .inr ⟨_, _, _, _, _, _, _, selected, found, udpSplitRowWritten_of_back rows mutRow _, wrote, rfl⟩
-
 /-- Where a row written back as it was is the same storage, a refusal leaves the same table. -/
 theorem udpSockets_send_room_refused_eq {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (rows : ∀ t i o back, udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut t i

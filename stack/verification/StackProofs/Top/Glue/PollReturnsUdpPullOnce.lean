@@ -5,9 +5,7 @@ import UdpLayer.Top.PullWork
 /-! # One pull of UDP, from any table that reads back
 
 It returns, the table reads back again, and either less is left to pull at this clock or the pull
-answered nothing and kept the turn, which ends every loop of pulls. A datagram that waits for its
-source passes its socket's turn and gives no answer; the socket is then out of this clock's round,
-so the rows still in it get fewer. -/
+answered nothing and kept the turn, which ends every loop of pulls. Such a pull leaves UDP settled. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerTop
@@ -35,13 +33,11 @@ theorem udp_pull_once_returns {UE : Type} {udp : sockets.UdpMemory UM UE U P Row
     (table : TableReads udp.fictionet_layer_udpmemoryMemoryInst n us.udp) (now : U64) :
     ∃ had next, sockets.udp.UdpSockets.pull_once udp us now = ok (had, next) ∧
       UdpPulledOnce udp.fictionet_layer_udpmemoryMemoryInst n now us.udp had next.udp ∧
-      (had = false → now < core.num.U64.MAX → FirstsOutbound udp.fictionet_layer_udpmemoryMemoryInst next.udp →
-        pullWork udp.fictionet_layer_udpmemoryMemoryInst n now next.udp <
-            pullWork udp.fictionet_layer_udpmemoryMemoryInst n now us.udp ∨
-          UdpSettled udp.fictionet_layer_udpmemoryMemoryInst now next.udp) := by
+      (had = false → FirstsOutbound udp.fictionet_layer_udpmemoryMemoryInst next.udp →
+        UdpSettled udp.fictionet_layer_udpmemoryMemoryInst now next.udp) := by
   obtain ⟨p, out, pull, afterReads, most, ends⟩ := udp_pull_work storage.metas storage.rows table now
   obtain ⟨next, once, after⟩ := pull_once_of_pull entries us pull
-  refine ⟨pullAnswers p, next, once, ?_, fun quiet early firsts => ?_⟩
+  refine ⟨pullAnswers p, next, once, ?_, fun quiet firsts => ?_⟩
   · rw [after.udp_eq]
     refine ⟨afterReads, most, ?_⟩
     rcases ends with less | ⟨rfl, same⟩
@@ -49,7 +45,7 @@ theorem udp_pull_once_returns {UE : Type} {udp : sockets.UdpMemory UM UE U P Row
     · exact .inr ⟨rfl, same⟩
   · obtain rfl : p = .Nothing := by cases p <;> first | rfl | cases quiet
     rw [after.udp_eq] at firsts ⊢
-    exact udp_pull_quiet_lowers_or_settles storage.metas storage.rows table early pull firsts
+    exact udp_pull_quiet_settles storage.metas storage.rows table pull firsts
 
 #print axioms udp_pull_once_returns
 

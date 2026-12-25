@@ -72,9 +72,8 @@ private theorem holding_ones {p : PublicProfile} (n : NetOf p) (v4 : Std.Array f
   simp only [lift, Std.bind_ok, view.holds4_run, number]
   rw [UdpLayerTop.holds_none
       (lists := ⟨(Array.repeat 4#usize 0#u32).to_slice, (Array.repeat 4#usize 0#u128).to_slice, false⟩) ⟨rfl, rfl, rfl⟩
-      (by simp [Array.val_to_slice, Array.repeat_val]) (by simp [Array.val_to_slice, Array.repeat_val]) rfl,
-    Std.bind_ok, Bool.or_false]
-  rfl
+      (by simp [Array.val_to_slice, Array.repeat_val]) (by simp [Array.val_to_slice, Array.repeat_val]) rfl]
+  exact Bool.rec (motive := fun held => (if held then ok true else ok false) = ok held) rfl rfl _
 
 private def one_ : IpAddress := .Ipv4 { octets := Array.repeat 4#usize 1#u8 }
 

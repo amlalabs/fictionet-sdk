@@ -49,16 +49,6 @@ theorem stack_configure_counts {st st' : Stack R MB} {applied : Bool}
       obtain ⟨rfl, rfl⟩ := hCfg
       simpa using counted
 
-/-- An applied `Stack.configure` changes `config_gen`. -/
-theorem stack_configure_config_gen_changes {st st' : Stack R MB}
-    {v4 : Std.Array fictionet_layer_ip.Cidr4 8#usize} {n4 : Usize}
-    {v6 : Std.Array fictionet_layer_ip.Cidr6 8#usize} {n6 : Usize}
-    {routing : fictionet_layer_ip.given.Routing}
-    (hCfg : Stack.configure st v4 n4 v6 n6 routing = ok (true, st')) :
-    st'.config_gen ≠ st.config_gen := by
-  obtain ⟨_, run, _, changed⟩ := next_config_gen_spec st.config_gen
-  rwa [← Library.ok_inj (run.symm.trans (stack_configure_counts hCfg))]
-
 /-- `Stack.configure` preserves `StackConfigGenMarked` on both applied and
 rejected returns. -/
 theorem stack_configure_preserves_config_gen_marked {st st' : Stack R MB} {applied : Bool}
@@ -171,7 +161,6 @@ theorem iface_routes_due_preserves_config_gen_marked {s s' : iface.InterfaceOf R
 
 end ConfigGen
 
-#print axioms stack_configure_config_gen_changes
 #print axioms stack_configure_preserves_config_gen_marked
 #print axioms iface_new_config_gen_marked
 #print axioms iface_configure_preserves_config_gen_marked

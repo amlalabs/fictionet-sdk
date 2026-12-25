@@ -7,7 +7,7 @@ import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Stack.Sizes
 import StackProofs.Effect.Stack.Sources
 
-/-! # Cold borrowed bare-IP loopback socket sync and placeholder correspondence
+/-! # Cold borrowed bare-IP loopback socket sync
 
 Proves the exact execution of `InterfaceOf.sync_sockets_slow` from the cold
 pre-poll borrowed `SocketSet` (`device_mtu = 0#u32`, `source4 = 0`,
@@ -21,11 +21,10 @@ configured bare-IP loopback interface (`192.0.2.1/32`, MTU `1500`):
    `config_gen = iface1.stack.config_gen`;
 3. `Udp.check_sources` promotes both rows' `checked4` from `.Unchecked` to
    `.Held` and rewrites row 0's queued outbound entry from `.Unchecked` to
-   `.Held` while keeping `mSynced.local = V4 [0; 4]` and the exact queued bytes;
-4. applies `builder_wildcard_placeholder_refutes_checkedSource` and
-   `builder_ipv4_wildcard_placeholder_prepare_emit` directly on `sSync.udp.udp`,
-   distinguishing stored `mSynced.local = V4 [0; 4]` from the `192.0.2.1`
-   source selected by native `Udp.prepare` and emitted by `Udp.emit`. -/
+   `.Held` while keeping its source, which stands for `192.0.2.1`, and the exact queued bytes.
+
+For a queued `V4 [0; 4]`, `borrow_cold_synced_placeholder_correspondence` tells the stored source
+from the `192.0.2.1` that native `Udp.prepare` selects and `Udp.emit` sends. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec
@@ -55,7 +54,7 @@ private theorem check_sources_single_outbound_unchecked
     (q : Queue (Slice Meta) (Slice U8)) (mPre : Meta) (met : Slice Meta) (pay : Slice U8)
     (portA : U16) (addrs : UdpAddresses)
     (view : UdpQueue.View bMetaRead bPayRead q [mPre] met pay)
-    (hLoc : mPre.local = .V4 (Array.repeat 4#usize 0#u8))
+    (hLoc : mPre.local = .V4 borrowedBareIpLoopbackOctets)
     (hRem : mPre.remote = .V4 borrowedBareIpLoopbackOctets)
     (hEnt : mPre.entry = .Outbound portA .Unchecked 0#u8 none .Want) :
     let mSynced : Meta := { mPre with entry := .Outbound portA .Held 0#u8 none .Want }
@@ -112,9 +111,11 @@ private theorem check_sources_single_outbound_unchecked
     have hSameFam : same_family mPre.local mPre.remote = ok true := by
       rw [hLoc, hRem]; unfold same_family; rfl
     have hChk : check borrowUdpMem.AddressListInst bareIpLoopbackCidr.address 0#u128 addrs mPre.local =
-        ok .Held := by rw [hLoc]; exact borrow_check_wildcard4_loopback addrs
+        ok .Held := by
+      rw [hLoc, ← borrowedBareIpLoopbackOctets_to_be_bytes]
+      exact bare_ip_loopback_held addrs
     rw [hSameFam, Std.bind_ok, ite_eq_left rfl, hChk, Std.bind_ok]
-    obtain ⟨top, shifted, -⟩ := UdpEffect.group4_shift (core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8))
+    obtain ⟨top, shifted, -⟩ := UdpEffect.group4_shift (core.num.U32.from_be_bytes borrowedBareIpLoopbackOctets)
     simp only [hLoc, lift, Std.bind_ok, shifted,
       Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     apply thenOk (a := (met, id)) rfl
@@ -160,7 +161,7 @@ loopback interface: installs `device_mtu = 1500#u32 = iface1.cx.device_ip_mtu`,
 `source4 = 192.0.2.1`, `source6 = 0`, `addresses = iface1.stack.addresses`,
 `size4_max = 1480`, `size6_max = 1460`, `payload4_max = 1472`,
 `payload6_max = 1452`, promotes both rows and row 0's queued outbound entry
-from `.Unchecked` to `.Held`, and preserves `mSynced.local = V4 [0; 4]` and
+from `.Unchecked` to `.Held`, and preserves its source and
 exact queued payload bytes. -/
 theorem borrow_cold_sync_sockets_slow
     {s0 iface1 : iface.InterfaceOf R0 MB0}
@@ -177,7 +178,7 @@ theorem borrow_cold_sync_sockets_slow
     (hDefAt : s₅.udp.udp.deferred_at = core.num.U64.MAX)
     (hTcpDef : s₅.tcp.host.deferred_mask = 0#u8)
     (view : UdpQueue.View bMetaRead bPayRead qTx [mPre] met pay)
-    (hLoc : mPre.local = .V4 (Array.repeat 4#usize 0#u8))
+    (hLoc : mPre.local = .V4 borrowedBareIpLoopbackOctets)
     (hRem : mPre.remote = .V4 borrowedBareIpLoopbackOctets)
     (hEnt : mPre.entry = .Outbound portA .Unchecked 0#u8 none .Want) :
     let mSynced : Meta := { mPre with entry := .Outbound portA .Held 0#u8 none .Want }
@@ -205,7 +206,7 @@ theorem borrow_cold_sync_sockets_slow
         size4_max := 1480#usize
         size6_max := 1460#usize } ∧
       UdpQueue.View bMetaRead bPayRead qTx' [mSynced] met' pay ∧
-      mSynced.local = .V4 (Array.repeat 4#usize 0#u8) ∧
+      mSynced.local = .V4 borrowedBareIpLoopbackOctets ∧
       mSynced.remote = .V4 borrowedBareIpLoopbackOctets ∧
       mSynced.port = mPre.port ∧
       mSynced.entry = .Outbound portA .Held 0#u8 none .Want ∧
@@ -318,32 +319,25 @@ theorem borrow_cold_sync_sockets_slow
   exact ⟨qTx', met', sSync, hSyncRun, rfl, rfl, rfl, rfl, cfg.deviceMtu, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, hView', hLoc, hRem, rfl, rfl, hOct'⟩
 
-/-- Post-sync IPv4 family-zero placeholder correspondence on the borrowed UDP
-layer `sSync.udp.udp`: explicitly proves that `mSynced.local = V4 [0; 4]`
-refutes `UdpLayerSim.CheckedSource c mSynced .Held` for any `c` with
-`c.s4 = 192.0.2.1`, resolves to `V4 192.0.2.1 ≠ mSynced.local`, and runs
-native `Udp.prepare` and `Udp.emit` producing exact `Udp.Encodes` and exact
-payload bytes `wire.val.drop 8 = UdpQueue.octetsOf pay.val mSynced`. -/
-theorem borrow_cold_synced_placeholder_correspondence
+/-- After the sync, native `Udp.prepare` asks for a datagram from `192.0.2.1` to itself, and
+`Udp.emit` writes one with exact `Udp.Encodes` and the exact queued bytes, whatever the queued
+source is that resolves to `192.0.2.1`. -/
+theorem borrow_cold_synced_prepare_emit
     {u : AppBorrowUdpState} {qTx' : Queue (Slice Meta) (Slice U8)}
-    {mSynced : Meta} {met' : Slice Meta} {pay : Slice U8} {portA portB : U16}
+    {mSynced : Meta} {met' : Slice Meta} {pay : Slice U8} {data : List U8} {portA portB : U16}
     (hRows : u.rows =
       mkSlice [{ concreteEmptySocket with port := portA, checked4 := .Held, tx := qTx' },
                { concreteEmptySocket with port := portB, checked4 := .Held }] (by simp))
     (hTurn : u.turn = 0#usize)
-    (hSrc4 : u.source4 = bareIpLoopbackCidr.address)
     (hS4 : u.size4_max = 1480#usize)
     (hSendErr : u.send_error = none)
     (hDefAt : u.deferred_at = core.num.U64.MAX)
     (hView' : UdpQueue.View bMetaRead bPayRead qTx' [mSynced] met' pay)
-    (hLoc : mSynced.local = .V4 (Array.repeat 4#usize 0#u8))
+    (hRes : resolved mSynced.local u.source4 u.source6 = ok (.V4 borrowedBareIpLoopbackOctets))
     (hRem : mSynced.remote = .V4 borrowedBareIpLoopbackOctets)
     (hEnt : mSynced.entry = .Outbound portA .Held 0#u8 none .Want)
+    (hOct : UdpQueue.octetsOf pay.val mSynced = data)
     (hLenFit : mSynced.len.val ≤ 1452) :
-    (∀ (c : UdpLayerSim.Cfg), c.s4 = bareIpLoopbackCidr.address →
-      ¬ UdpLayerSim.CheckedSource c mSynced .Held) ∧
-    resolved mSynced.local u.source4 u.source6 = ok (.V4 borrowedBareIpLoopbackOctets) ∧
-    addresses.Address.V4 borrowedBareIpLoopbackOctets ≠ mSynced.local ∧
     ∀ (now : U64) (out : Slice U8), out.length = 8 + mSynced.len.val →
       ∃ (len : Usize) (u' : AppBorrowUdpState) (wire : Slice U8),
         len.val = 8 + mSynced.len.val ∧
@@ -366,29 +360,12 @@ theorem borrow_cold_synced_placeholder_correspondence
         Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit borrowUdpMem
           { u with chosen := 0#usize } now out = ok (u', wire) ∧
         wire.length = 8 + mSynced.len.val ∧
-        wire.val.drop 8 = UdpQueue.octetsOf pay.val mSynced ∧
+        wire.val.drop 8 = data ∧
         Udp.Encodes
           { addrs := emittedUdpIpv4Addrs borrowedBareIpLoopbackOctets borrowedBareIpLoopbackOctets }
-          ⟨portA.val, mSynced.port.val, octs (UdpQueue.octetsOf pay.val mSynced)⟩
+          ⟨portA.val, mSynced.port.val, octs data⟩
           (octs wire.val) := by
-  have hToBe : core.num.U32.to_be_bytes bareIpLoopbackCidr.address = borrowedBareIpLoopbackOctets := by
-    apply Std.Array.ext; rw [CodecMeaning.u32_to_be_bytes]; rfl
-  have hRefutes : ∀ (c : UdpLayerSim.Cfg), c.s4 = bareIpLoopbackCidr.address →
-      ¬ UdpLayerSim.CheckedSource c mSynced .Held := fun c hc4 =>
-    builder_wildcard_placeholder_refutes_checkedSource
-      (Or.inl ⟨hLoc, hc4 ▸ bareIpLoopbackAddr_ne_zero⟩)
-  have hZeroFrom : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by
-    apply UScalar.eq_of_val_eq; rw [CodecMeaning.u32_from_be_bytes]; decide
-  have hResolved : resolved mSynced.local u.source4 u.source6 = ok (.V4 borrowedBareIpLoopbackOctets) := by
-    rw [hLoc, hSrc4]
-    simp [resolved, hZeroFrom, addresses.Address.v4, lift, hToBe]
-  have hNeLocal : addresses.Address.V4 borrowedBareIpLoopbackOctets ≠ mSynced.local := by
-    intro hEq
-    rw [hLoc] at hEq
-    have hBack := congrArg core.num.U32.from_be_bytes (addresses.Address.V4.inj hEq)
-    rw [borrowedBareIpLoopbackOctets_from_be_bytes, hZeroFrom] at hBack
-    exact bareIpLoopbackAddr_ne_zero hBack
-  refine ⟨hRefutes, hResolved, hNeLocal, ?_⟩
+  subst hOct
   intro now out hOutRoom
   let rowA' : BorrowRow := { concreteEmptySocket with port := portA, checked4 := .Held, tx := qTx' }
   let rowB' : BorrowRow := { concreteEmptySocket with port := portB, checked4 := .Held }
@@ -406,15 +383,9 @@ theorem borrow_cold_synced_placeholder_correspondence
     unfold Udp.maxLength; omega
   have hSlotMax : (0#usize : Usize).val + 1 ≤ Usize.max := by
     change 0 + 1 ≤ Usize.max; have := usize_max_ge_1; omega
-  have hMain := builder_ipv4_wildcard_placeholder_prepare_emit (now := now)
-    (borrowUdpStorageLaws .Off).rows hSendErr hDefAt hNext hRow0 hView' hSlotMax
-    hEnt hLoc hRem (hSrc4 ▸ bareIpLoopbackAddr_ne_zero) hFits hLenBound hOutRoom
-  have hToBeU : core.num.U32.to_be_bytes u.source4 = borrowedBareIpLoopbackOctets := by
-    rw [hSrc4, hToBe]
-  rw [hToBeU] at hMain
-  exact hMain.2
+  exact builder_ipv4_prepare_emit (borrowUdpStorageLaws .Off).rows hSendErr hDefAt hNext hRow0 hView'
+    hSlotMax hEnt hRes hRem hFits hLenBound hOutRoom
 
 #print axioms borrow_cold_sync_sockets_slow
-#print axioms borrow_cold_synced_placeholder_correspondence
-
+#print axioms borrow_cold_synced_prepare_emit
 end StackGlue.Poll

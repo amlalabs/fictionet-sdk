@@ -1,4 +1,3 @@
-import Batteries.Tactic.OpenPrivate
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressEntry
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressOrdinarySelected
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressOrdinaryNoSendNative
@@ -16,8 +15,6 @@ open StackEffect.StorageSliceVec
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-open private resolved_of_nonzero from StackProofs.Top.Glue.PollUdpColdWildcardManyEgressOrdinarySendable
 
 /-- The native fields of a queued entry. `check` is the one it carries. -/
 structure PublicSourceWire (e : PublicSourceEntry) (check : SourceCheck) (pay : List U8) (m : Meta) : Prop where
@@ -335,7 +332,7 @@ theorem PublicSourceBody.entry_asked {mem : memory.Memory UM U P Rows Addr} {c :
       have named : ExplicitUdpEntry t.occ t.check pay.val m := entry
       have phase : t.QueuedPhase c := phase
       refine ⟨?_, fun _ => ?_⟩
-      · rw [named.localEq, resolved_of_nonzero _ _ _ t.occ.nonzero] at resolves
+      · rw [named.localEq, named_source_kept t.occ.nonzero] at resolves
         exact (Library.ok_inj resolves).symm
       · change toAddress t.occ.source ∈ _
         rcases origin with checked | own

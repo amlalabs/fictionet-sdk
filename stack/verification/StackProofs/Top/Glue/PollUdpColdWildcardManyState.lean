@@ -45,14 +45,6 @@ theorem coldWildcardAt_iff {tracked : List ColdWildcardTracked} {i : Usize} {k :
     coldWildcardAt tracked i k = true ↔ ∃ t ∈ tracked, t.occ.slot = i ∧ t.pos = k := by
   simp [coldWildcardAt]
 
-/-- `coldWildcardAt` at row `i` reads only the wildcards tracked on row `i`. -/
-theorem coldWildcardAt_congr {tracked tracked' : List ColdWildcardTracked} {i : Usize}
-    (hSame : ∀ t, t.occ.slot = i → (t ∈ tracked' ↔ t ∈ tracked)) (k : Nat) :
-    coldWildcardAt tracked' i k = coldWildcardAt tracked i k := by
-  rw [Bool.eq_iff_iff, coldWildcardAt_iff, coldWildcardAt_iff]
-  exact ⟨fun ⟨t, hMem, hSlot, hPos⟩ => ⟨t, (hSame t hSlot).mp hMem, hSlot, hPos⟩,
-    fun ⟨t, hMem, hSlot, hPos⟩ => ⟨t, (hSame t hSlot).mpr hMem, hSlot, hPos⟩⟩
-
 theorem coldWildcardOrdinaryFrom_congr {tracked tracked' : List ColdWildcardTracked} {i : Usize}
     {k : Nat} {es : List Meta}
     (hSame : ∀ j, k ≤ j → j < k + es.length → coldWildcardAt tracked' i j = coldWildcardAt tracked i j) :

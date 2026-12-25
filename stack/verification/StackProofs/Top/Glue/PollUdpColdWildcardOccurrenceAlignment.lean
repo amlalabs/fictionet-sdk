@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardOccurrenceAccept
+import StackProofs.Top.Glue.PollUdpColdWildcardManyState
+import StackProofs.Top.Glue.PollUdpColdWildcardOccurrenceHistory
 
 open Aeneas Aeneas.Std fictionet_core UdpLayerSim
 open fictionet_interface_datagrams (SendRefusal)
@@ -143,21 +144,9 @@ theorem ColdWildcardLedgerAlignment.deliver_report
       rw [before, after]
       rfl
 
-/-- The ledger built from the actual acceptance receipts has exactly the
-native queued tracker, with no report already owed by that ledger. -/
-theorem coldWildcardAcceptedEntries.aligned (observed : List (ColdWildcardOccurrence × Nat)) :
-    ColdWildcardLedgerAlignment (coldWildcardAcceptedEntries observed)
-      (observed.map fun item => ⟨item.1, item.2, .unchecked⟩) none := by
-  constructor
-  · simp [coldWildcardAcceptedEntries, List.filterMap_map, Function.comp_def,
-      ColdWildcardLedgerEntry.tracked, List.filterMap_eq_map']
-  · simp [coldWildcardAcceptedEntries, List.filterMap_map, Function.comp_def,
-      ColdWildcardLedgerEntry.owed]
-
 #print axioms ColdWildcardLedgerAlignment.selected_id
 #print axioms ColdWildcardLedgerAlignment.owed_id
 #print axioms ColdWildcardLedgerAlignment.remove_selected
 #print axioms ColdWildcardLedgerAlignment.deliver_report
-#print axioms coldWildcardAcceptedEntries.aligned
 
 end StackGlue.Poll

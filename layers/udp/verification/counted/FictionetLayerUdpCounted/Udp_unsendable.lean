@@ -3,14 +3,11 @@ module
 public import FictionetLayerUdp.Groups.Udp_unsendable
 import all FictionetLayerUdp.Groups.Udp_unsendable
 public import FictionetLayerUdpCounted.Socket_check_source
-public import FictionetLayerUdpCounted.Udp_awaits_source
-public import FictionetLayerUdpCounted.Udp_deferred_chosen
 public import FictionetLayerUdpCounted.Udp_first_copy
 public import FictionetLayerUdpCounted.Udp_held_source
 public import FictionetLayerUdpCounted.Udp_refuse
 public import FictionetLayerUdpCounted.fits_family
 public import FictionetLayerUdpCounted.same_family
-public import FictionetLayerUdpCounted.unspecified
 public import FictionetLayerUdpCounted.unspecified_source
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -29,7 +26,7 @@ def Udp.unsendable
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  («at» : Std.Usize) (now : Std.U64) :
+  («at» : Std.Usize) :
   C ((fictionet_core.layer.Pulled
     (fictionet_interface_datagrams_with_ports.FromUdp Std.Usize (Slice Std.U8)
     fictionet_interface_datagrams.IcmpMessage)) × (Udp M Clause0_Meta
@@ -42,73 +39,62 @@ def Udp.unsendable
   | some m =>
     let fits1 ← fits_family m.remote m.len self.size4_max self.size6_max
     let b ← unspecified_source memoryMemoryInst m self.bootstrap
-    let (held, waits, not_local) ←
+    let (held, not_local) ←
       if b
-      then _root_.Counted.C.pure (false, false, fits1)
+      then _root_.Counted.C.pure (false, fits1)
       else
         counted_do
-        let b1 ← same_family m.local m.remote
-        let b2 ← unspecified m.local
-        let b3 ← Udp.held_source memoryMemoryInst self m
-        let b4 ← Udp.awaits_source memoryMemoryInst self m
-        _root_.Counted.C.pure (b3, b4, fits1 && (b1 && (¬ b2)))
-    if waits
-    then
-      let self1 ←
-        Udp.deferred_chosen memoryMemoryInst { self with chosen := «at» } now
-      _root_.Counted.C.pure (fictionet_core.layer.Pulled.Nothing, self1)
-    else
-      let self1 ←
-        if held
-        then _root_.Counted.C.pure self
-        else Udp.refuse memoryMemoryInst self «at»
-      let (o1, row_mut_back) ←
-        _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
-          self1.rows «at»)
-      let t ←
-        match o1 with
-        | none => _root_.Counted.C.pure (row_mut_back none)
-        | some s =>
-          counted_do
-          let s1 ←
-            Socket.check_source
-              memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-              memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-              memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-              memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
-              memoryMemoryInst.AddressListInst s self1.source4 self1.source6
-              self1.addresses
-          _root_.Counted.C.pure (row_mut_back (some s1))
+        let family ← same_family m.local m.remote
+        let b1 ← Udp.held_source memoryMemoryInst self m
+        _root_.Counted.C.pure (b1, fits1 && family)
+    let self1 ←
       if held
-      then _root_.Counted.C.pure (fictionet_core.layer.Pulled.Nothing, { self1 with rows := t })
+      then _root_.Counted.C.pure self
+      else Udp.refuse memoryMemoryInst self «at»
+    let (o1, row_mut_back) ←
+      _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
+        self1.rows «at»)
+    let t ←
+      match o1 with
+      | none => _root_.Counted.C.pure (row_mut_back none)
+      | some s =>
+        counted_do
+        let s1 ←
+          Socket.check_source
+            memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+            memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+            memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+            memoryMemoryInst.AddressListInst s self1.source4 self1.source6
+            self1.addresses
+        _root_.Counted.C.pure (row_mut_back (some s1))
+    if held
+    then _root_.Counted.C.pure (fictionet_core.layer.Pulled.Nothing, { self1 with rows := t })
+    else
+      if not_local
+      then
+        _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
+          (fictionet_interface_datagrams_with_ports.FromUdp.Unsent «at»
+          fictionet_interface_datagrams_with_ports.SendRefusal.SourceNotLocal
+          m.remote), { self1 with rows := t })
       else
-        if not_local
-        then
-          _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
-            (fictionet_interface_datagrams_with_ports.FromUdp.Unsent «at»
-            fictionet_interface_datagrams_with_ports.SendRefusal.SourceNotLocal
-            m.remote), { self1 with rows := t })
-        else
-          _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
-            (fictionet_interface_datagrams_with_ports.FromUdp.Unsent «at»
-            fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit
-            m.remote), { self1 with rows := t })
+        _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
+          (fictionet_interface_datagrams_with_ports.FromUdp.Unsent «at»
+          fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit
+          m.remote), { self1 with rows := t })
 
 theorem Udp.unsendable.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  («at» : Std.Usize) (now : Std.U64)  :
-    Up (fictionet_layer_udp.Udp.unsendable memoryMemoryInst self «at» now) (Udp.unsendable memoryMemoryInst self «at» now) := by
+  («at» : Std.Usize)  :
+    Up (fictionet_layer_udp.Udp.unsendable memoryMemoryInst self «at») (Udp.unsendable memoryMemoryInst self «at») := by
   have := @fictionet_layer_udp.Counted.Udp.first_copy.up
   have := @fictionet_layer_udp.Counted.fits_family.up
   have := @fictionet_layer_udp.Counted.unspecified_source.up
   have := @fictionet_layer_udp.Counted.same_family.up
-  have := @fictionet_layer_udp.Counted.unspecified.up
   have := @fictionet_layer_udp.Counted.Udp.held_source.up
-  have := @fictionet_layer_udp.Counted.Udp.awaits_source.up
-  have := @fictionet_layer_udp.Counted.Udp.deferred_chosen.up
   have := @fictionet_layer_udp.Counted.Udp.refuse.up
   have := @fictionet_layer_udp.Counted.Socket.check_source.up
   unfold fictionet_layer_udp.Udp.unsendable Udp.unsendable
@@ -119,16 +105,13 @@ theorem Udp.unsendable.down
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  («at» : Std.Usize) (now : Std.U64)  :
-    Down (fictionet_layer_udp.Udp.unsendable memoryMemoryInst self «at» now) (Udp.unsendable memoryMemoryInst self «at» now) := by
+  («at» : Std.Usize)  :
+    Down (fictionet_layer_udp.Udp.unsendable memoryMemoryInst self «at») (Udp.unsendable memoryMemoryInst self «at») := by
   have := @fictionet_layer_udp.Counted.Udp.first_copy.down
   have := @fictionet_layer_udp.Counted.fits_family.down
   have := @fictionet_layer_udp.Counted.unspecified_source.down
   have := @fictionet_layer_udp.Counted.same_family.down
-  have := @fictionet_layer_udp.Counted.unspecified.down
   have := @fictionet_layer_udp.Counted.Udp.held_source.down
-  have := @fictionet_layer_udp.Counted.Udp.awaits_source.down
-  have := @fictionet_layer_udp.Counted.Udp.deferred_chosen.down
   have := @fictionet_layer_udp.Counted.Udp.refuse.down
   have := @fictionet_layer_udp.Counted.Socket.check_source.down
   unfold fictionet_layer_udp.Udp.unsendable Udp.unsendable
@@ -139,8 +122,8 @@ theorem Udp.unsendable.erase
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  («at» : Std.Usize) (now : Std.U64)  :
-    Erases (fictionet_layer_udp.Udp.unsendable memoryMemoryInst self «at» now) (Udp.unsendable memoryMemoryInst self «at» now) :=
-  Erases.of (Udp.unsendable.up memoryMemoryInst self «at» now) (Udp.unsendable.down memoryMemoryInst self «at» now)
+  («at» : Std.Usize)  :
+    Erases (fictionet_layer_udp.Udp.unsendable memoryMemoryInst self «at») (Udp.unsendable memoryMemoryInst self «at») :=
+  Erases.of (Udp.unsendable.up memoryMemoryInst self «at») (Udp.unsendable.down memoryMemoryInst self «at»)
 
 end fictionet_layer_udp.Counted

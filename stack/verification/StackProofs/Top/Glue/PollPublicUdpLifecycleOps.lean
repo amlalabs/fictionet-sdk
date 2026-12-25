@@ -82,42 +82,6 @@ theorem udpSockets_send_slice_preserves_tableInv
   | queued selected _ _ _ rows entries frame =>
     exact inv.of_split_write hNz selected entries ⟨rfl, rfl, rfl⟩ rows.count rows.other frame
 
-/-- `UdpSockets.send_room` preserves `UdpSocketTableInv`, `count`, `too_big`,
-and `chosen` for any writeback slice supplied to its continuation. -/
-theorem udpSockets_send_room_preserves_tableInv
-    {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (udpRows : RowsLawful (udpRowsOf udp))
-    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {us : UdpSocks} {h : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo}
-    {res : core.result.Result (Slice U8) sockets.udp.UdpSendError}
-    {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
-    (inv : UdpSocketTableInv udp us) (hNz : h.tag ≠ 0#u64)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (hRoom : sockets.udp_calls.UdpSockets.send_room udp us st h len to_ = ok (res, back))
-    (written : core.result.Result (Slice U8) sockets.udp.UdpSendError) :
-    UdpSocketTableInv udp (back written) ∧
-    (back written).count = us.count ∧
-    (back written).udp.too_big = us.udp.too_big ∧
-    (back written).udp.chosen = us.udp.chosen := by
-  rcases udpSockets_send_room_writes udpRows entriesLaw hRoom written with
-    same_ | ⟨_, _, _, _, _, _, _, selected, _, rows, entries, frame⟩
-  · refine ⟨inv.of_frame (by rw [same_.frame]) (by rw [same_.frame]) same_.rows.count ?_ ?_,
-      by rw [same_.frame], by rw [same_.frame], by rw [same_.frame]⟩
-    · intro es read
-      refine ⟨es, by rw [same_.frame]; exact read, rfl, fun i e e' was now => ?_⟩
-      obtain rfl := Option.some.inj (was.symm.trans now)
-      exact ⟨rfl, rfl, rfl⟩
-    · intro i es e sock read at_ free row
-      obtain ⟨n, _, es', read', len, _, each⟩ := inv.count
-      obtain rfl := Library.ok_inj (read'.symm.trans read)
-      have inside : i.val < n.val := by
-        rw [← len, Slice.length]
-        rw [slice_getElem?_eq_val] at at_
-        exact (List.getElem?_eq_some_iff.mp at_).1
-      exact ((each i e inside at_).2.2 free).2 sock ((same_.rows.rows i).symm.trans row)
-  · exact inv.of_split_write hNz selected entries ⟨rfl, rfl, rfl⟩ rows.count rows.other frame
-
 /-- `UdpSockets.send_written` preserves `UdpSocketTableInv`, `count`,
 `too_big`, and `chosen`. -/
 theorem udpSockets_send_written_preserves_tableInv
@@ -308,12 +272,10 @@ theorem udpSockets_take_error_preserves_tableInv
       exact ⟨rfl, rfl, inv.of_named_slot_update (eNew := eUpd) hRef hGetSlot hNamedSlot ⟨rfl, rfl, rfl⟩
         hRefNew rfl (fun _ _ => rfl)⟩
 
-
 end FacadeTablePreservation
 
 #print axioms udpSockets_bind_preserves_tableInv
 #print axioms udpSockets_send_slice_preserves_tableInv
-#print axioms udpSockets_send_room_preserves_tableInv
 #print axioms udpSockets_send_written_preserves_tableInv
 #print axioms udpSockets_recv_preserves_tableInv
 #print axioms udpSockets_recv_slice_preserves_tableInv

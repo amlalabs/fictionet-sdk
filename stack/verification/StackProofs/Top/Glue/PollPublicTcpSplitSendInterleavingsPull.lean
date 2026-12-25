@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsTable
-import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrameBase
+import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
 import StackProofs.Effect.Stack.ConfigGen
 
 /-! # What a poll does to a room before it asks the device

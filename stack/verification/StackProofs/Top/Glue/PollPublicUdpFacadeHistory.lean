@@ -218,77 +218,9 @@ The public Taken observation changes no address binding. -/
 def publicUdpPortHistory (history : List PublicUdpHistoryItem) : List Up' :=
   ups (projectUdpHistory ((ups history).filterMap readFacadeTold |>.map Ev.up))
 
-private theorem publicUdpPortHistory_ready_send (history : List PublicUdpHistoryItem)
-    (packet : Udp.Host.PendingSend) :
-    publicUdpPortHistory (history ++ publicUdpReadySendItems packet) = publicUdpPortHistory history := by
-  unfold publicUdpPortHistory
-  rw [ups_append, List.filterMap_append,
-    show (ups (publicUdpReadySendItems packet)).filterMap readFacadeTold = [] from rfl, List.append_nil]
-
 variable {UM UE U P Rows Addr : Type}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
-/-- The actual native ordinary enqueue extends the typed model history on
-any number of indexed wildcard occurrences. It preserves their physical
-positions and the separate wildcard report slot. -/
-theorem public_udp_many_send_slice_ready_history
-    {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (udpMemOf udp))
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {cfg : Cfg} {facts : Udp.Host.Facts} (sendFacts : facts.sendFacts = sendFactsOf cfg)
-    {us us' : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    {q : RunWithConfig} {n slot : Usize} {history : List PublicUdpHistoryItem} {events : List RetainedUdpEvent}
-    {tagged : List (Usize × Udp.Host.PendingSend)} {packet : Udp.Host.PendingSend}
-    {tracked : List ColdWildcardTracked}
-    {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {row : Socket U P} {entry : sockets.UdpEntry} {loc : addresses.Address} {sc : SourceCheck}
-    (body : ColdWildcardManyBody (udpMemOf udp) (cfgWithLive cfg q.live) us.udp q.res
-      (publicUdpPortHistory history) n tagged tracked refusal)
-    (handles : UdpSocketTableInv udp us) (tag : handle.tag ≠ 0#u64)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (read : UdpReadySendInput udp us st handle data to_ slot row entry loc sc)
-    (ready : OrdinaryReadySend (cfgWithLive cfg q.live) q.res.udp.host.ports q.res.udp.host.bootstrap
-      row to_ entry loc sc data packet)
-    (requested : packet.request.source = to_.local.map toAddress)
-    (nonzero : (toAddress loc).zero = false)
-    (localAddress : toAddress loc ∈ hostAddressesOf (cfgWithLive cfg q.live))
-    (source : Udp.Host.sendSource
-      (sendFactsOf (cfgWithLive cfg q.live) q.res.udp.host.ports q.res.udp.host.bootstrap packet.request)
-      packet.request = some (toAddress loc))
-    (fits : Udp.Host.SendFits
-      (sendFactsOf (cfgWithLive cfg q.live) q.res.udp.host.ports q.res.udp.host.bootstrap packet.request)
-      packet.request)
-    (kept : Kept (retainedUdpForm facts cfg) publicUdpReading events history)
-    (run : Rfc.Runs (udpConfiguredInit facts) (RetainedUdpEvent.step facts cfg) events q)
-    (native : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
-    UdpSocketTableInv udp us' ∧
-    ColdWildcardManyBody (udpMemOf udp) (cfgWithLive cfg q.live) us'.udp (readyEnqueued q packet).res
-      (publicUdpPortHistory (history ++ publicUdpReadySendItems packet)) n
-      (tagged ++ [(slot, packet)]) tracked refusal ∧
-    Rfc.Runs (udpConfiguredInit facts) (RetainedUdpEvent.step facts cfg)
-      (events ++ [nativeReadyTake facts cfg q packet]) (readyEnqueued q packet) ∧
-    Kept (retainedUdpForm facts cfg) publicUdpReading
-      (events ++ [nativeReadyTake facts cfg q packet]) (history ++ publicUdpReadySendItems packet) ∧
-    packet.request.source = to_.local.map toAddress ∧ packet.reportedSource = some (toAddress loc) ∧
-    packet.request.dfMode = Udp.Host.udpDfMode entry.df_mode := by
-  obtain ⟨fresh, allowed⟩ :=
-    ready.sendOf.current_ordinary_acceptance nonzero localAddress source fits
-  have atCurrent : ∃ out, Udp.Host.SendAllowed ((effectiveConfigFacts facts cfg q.live).sendFacts
-      q.res.udp.host.ports q.res.udp.host.bootstrap packet.request)
-      packet.request (.sent out packet.reportedSource) := by
-    rw [effectiveConfigFacts_sendFacts q.live sendFacts]
-    exact allowed
-  have step := nativeReadyTake_step body.agrees ready.resolution fresh atCurrent
-  obtain ⟨_, _, _, _, _, _, _, _, writeback, _, next⟩ :=
-    body.send_slice_ready_queued storage entries handles tag read ready native
-  obtain ⟨queuedEntry, outbound, _, _, _, df, _⟩ := ready.sendOf.outbound
-  have dfExact : queuedEntry.df = entry.df_mode := (Entry.Outbound.inj outbound).2.2.2.2.symm
-  exact ⟨writeback.table, by rwa [publicUdpPortHistory_ready_send], run.snoc step,
-    publicUdpReading_keep_ready_send kept run step, requested, ready.sendOf.reported,
-    df.symm.trans (congrArg Udp.Host.udpDfMode dfExact)⟩
-
-#print axioms public_udp_many_send_slice_ready_history
 #print axioms publicUdpReading_keep_layer
 #print axioms publicUdpReading_keep_ready_send
 

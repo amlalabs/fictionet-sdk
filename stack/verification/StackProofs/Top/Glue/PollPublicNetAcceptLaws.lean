@@ -64,33 +64,6 @@ theorem ListenFreshRun.toTcpSixFitSequence {deviceMtu : U32} {st : State}
         (.set_options h options (.Err e) ts set rfl rfl rfl) <|
       .cons (s₂ := st.withSockets _) (.remove_tcp h removed remove rfl rfl) (.nil _)
 
-/-- A run of `listen_fresh`, the interface and device unchanged, is a mixed lifecycle sequence. -/
-theorem ListenFreshRun.toMixedLifecycleSequence {deviceMtu : U32} {st : State}
-    {endpoint : sockets.ListenEndpoint} {options : sockets.tcp.TcpOptions}
-    {result : AcceptAnswer} {ss' : Socks}
-    (arm : ListenFreshRun tcp udp st.sockets endpoint options result ss') :
-    PublicMixedLifecycleSequence driver tcp udp deviceMtu st (st.withSockets ss') := by
-  cases arm with
-  | full add => exact .cons (s₂ := st.withSockets _) (.add_tcp (.Err ()) add rfl rfl) (.nil _)
-  | @listening h ss1 ts ts1 add set listen =>
-    exact .cons (s₂ := st.withSockets ss1) (.add_tcp (.Ok h) add rfl rfl) <|
-      .cons (s₂ := st.withSockets { ss1 with tcp := ts })
-        (.set_options h options (.Ok ()) ts set rfl rfl rfl) <|
-      .cons (s₂ := st.withSockets { ss1 with tcp := ts1 })
-        (.listen h endpoint (.Ok ()) ts1 listen rfl rfl rfl) (.nil _)
-  | @listenRefused h ss1 _ ts ts1 e _ removed add set listen _ remove =>
-    exact .cons (s₂ := st.withSockets ss1) (.add_tcp (.Ok h) add rfl rfl) <|
-      .cons (s₂ := st.withSockets { ss1 with tcp := ts })
-        (.set_options h options (.Ok ()) ts set rfl rfl rfl) <|
-      .cons (s₂ := st.withSockets { ss1 with tcp := ts1 })
-        (.listen h endpoint (.Err e) ts1 listen rfl rfl rfl) <|
-      .cons (s₂ := st.withSockets _) (.remove_tcp h removed remove rfl rfl) (.nil _)
-  | @optionsRefused h ss1 _ ts e _ removed add set _ remove =>
-    exact .cons (s₂ := st.withSockets ss1) (.add_tcp (.Ok h) add rfl rfl) <|
-      .cons (s₂ := st.withSockets { ss1 with tcp := ts })
-        (.set_options h options (.Err e) ts set rfl rfl rfl) <|
-      .cons (s₂ := st.withSockets _) (.remove_tcp h removed remove rfl rfl) (.nil _)
-
 /-- An `accept` run, the interface and device unchanged, is a six-fit sequence. -/
 theorem accept_tcpSixFit {deviceMtu : U32} {st : State} {l l' : Listening} {r : AcceptAnswer}
     {ss' : Socks} (ran : sockets.listener.SocketSet.accept tcp udp st.sockets l = ok (r, ss', l')) :
@@ -99,23 +72,6 @@ theorem accept_tcpSixFit {deviceMtu : U32} {st : State} {l l' : Listening} {r : 
   | unarmed _ arm => exact arm.toTcpSixFitSequence
   | unarmedRefused _ arm => exact arm.toTcpSixFitSequence
   | handover _ _ _ _ arm => exact arm.toTcpSixFitSequence
-  | stale => exact .nil _
-  | pending => exact .nil _
-  | @relisten _ _ ts _ _ _ _ listen =>
-    exact .cons (s₂ := st.withSockets { st.sockets with tcp := ts })
-      (.listen _ _ (.Ok ()) _ listen rfl rfl rfl) (.nil _)
-  | @relistenRefused _ _ ts _ _ _ _ _ _ listen _ =>
-    exact .cons (s₂ := st.withSockets { st.sockets with tcp := ts })
-      (.listen _ _ (.Err _) _ listen rfl rfl rfl) (.nil _)
-
-/-- An `accept` run, the interface and device unchanged, is a mixed lifecycle sequence. -/
-theorem accept_mixedLifecycle {deviceMtu : U32} {st : State} {l l' : Listening} {r : AcceptAnswer}
-    {ss' : Socks} (ran : sockets.listener.SocketSet.accept tcp udp st.sockets l = ok (r, ss', l')) :
-    PublicMixedLifecycleSequence driver tcp udp deviceMtu st (st.withSockets ss') := by
-  cases accept_run ran with
-  | unarmed _ arm => exact arm.toMixedLifecycleSequence
-  | unarmedRefused _ arm => exact arm.toMixedLifecycleSequence
-  | handover _ _ _ _ arm => exact arm.toMixedLifecycleSequence
   | stale => exact .nil _
   | pending => exact .nil _
   | @relisten _ _ ts _ _ _ _ listen =>
@@ -334,9 +290,7 @@ theorem accept_handoff_fresh_distinct_and_live
 end AcceptLaws
 
 #print axioms ListenFreshRun.toTcpSixFitSequence
-#print axioms ListenFreshRun.toMixedLifecycleSequence
 #print axioms accept_tcpSixFit
-#print axioms accept_mixedLifecycle
 #print axioms accept_pending
 #print axioms accept_relisten
 #print axioms accept_handoff
