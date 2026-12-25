@@ -356,7 +356,7 @@ theorem take_general_synSent_zeroMss_bare
   rw [arrive_syn_sent_zeroMss_bare_spec _ _ _ _ stepped decoded.options.mss
     decoded.options.window_scale decoded.options.sack_permitted sg bytes
     stepped.agreed.receive_shift noAck noRst synSet zero, replyRun, bind_ok,
-    TcpEffect.thenWaits_ok, waitedRow_syn sameUna] at rowWith
+    TcpEffect.thenWaits_ok, waitedRow_syn (row := { stepped with owes := true }) sameUna] at rowWith
   obtain ⟨rowsTick, back, ends, present, ecr, take, rowMut, count, other, endRead, stamp⟩ :=
     TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_quiet_front (wouldReset := false)
       mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw
