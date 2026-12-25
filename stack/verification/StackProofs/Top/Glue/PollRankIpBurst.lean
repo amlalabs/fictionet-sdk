@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Host.StaticRouteLifetime
 import IpLayer.Step.NoHangs.Burst
+import IpLayer.Top.Join.Retries
 import IpWork.ExpiryQueueLengthFrame
 import IpWork.SettlementCapacityFrame
 import LinkLayer.Inv.State.Memory
@@ -226,16 +227,12 @@ private theorem prepare_from_work {ip done : StackEffect.StackIp R MB} {host : I
     unfold icmp.Icmp.front at asked
     rw [ite_eq_left empty] at asked
     exact has (Library.ok_inj asked).symm
-  have freed {free : StackEffect.StackIp R MB}
-      (un : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked (ipMem R MB) aged = ok free) :
-      free.host = aged.host ∧ free.reasm = aged.reasm := by
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked at un
-    cases Library.ok_inj un; exact ⟨rfl, rfl⟩
-  have asFreed {free : StackEffect.StackIp R MB} (is : free.host = aged.host ∧ free.reasm = aged.reasm) (has : front ≠ none) :
+  have asFreed {free : StackEffect.StackIp R MB}
+      (un : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked (ipMem R MB) aged =
+        ok free) (has : front ≠ none) :
       Work free ≤ Work { ip with host } ∧ free.host.icmp.len ≠ 0#usize := by
-    have same := work_eq is.2
-    rw [is.1] at same ⊢
-    exact ⟨by omega, some_ has⟩
+    rw [unblocked_shape un]
+    exact ⟨whole, some_ has⟩
   cases front with
   | none => cases Library.ok_inj run; exact ⟨whole, fun no => (no rfl).elim⟩
   | some unit =>
@@ -256,12 +253,14 @@ private theorem prepare_from_work {ip done : StackEffect.StackIp R MB} {host : I
           split at run
           · obtain ⟨_, un, run⟩ := Library.bind_ok_inv run
             cases Library.ok_inj run
-            exact ⟨(asFreed (freed un) (by exact nofun)).1, fun _ => (asFreed (freed un) (by exact nofun)).2⟩
+            have kept := asFreed un (by exact nofun)
+            exact ⟨kept.1, fun _ => kept.2⟩
           · cases Library.ok_inj run; exact ⟨whole, fun _ => is⟩
         | OnLowerProgress => cases Library.ok_inj run; exact ⟨whole, fun _ => is⟩
       · obtain ⟨_, un, run⟩ := Library.bind_ok_inv run
         cases Library.ok_inj run
-        exact ⟨(asFreed (freed un) (by exact nofun)).1, fun _ => (asFreed (freed un) (by exact nofun)).2⟩
+        have kept := asFreed un (by exact nofun)
+        exact ⟨kept.1, fun _ => kept.2⟩
 
 private theorem prepare_work {ip done : StackEffect.StackIp R MB} {now : U64} {o}
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare (ipMem R MB) ip now =

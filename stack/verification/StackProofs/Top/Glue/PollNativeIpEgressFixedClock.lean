@@ -1,3 +1,4 @@
+import IpLayer.Top.Join.Retries
 import IpLayer.Top.Rfc.NoticeDone
 import StackProofs.Top.Glue.IpWrapReading
 import StackProofs.Top.Glue.PollNativeMixedPollClockFresh
@@ -157,11 +158,8 @@ theorem IpEgressClockReadyAt.of_same_host {tick : U64} {s next : StackDriven.IpS
 theorem IpEgressClockReadyAt.of_unblocked {tick : U64} {s next : StackDriven.IpState R MB}
     (h : IpEgressClockReadyAt tick s)
     (ran : (ipLayer R MB).unblocked s = ok next) : IpEgressClockReadyAt tick next := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
-    (ipMem R MB) s = ok next at ran
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked at ran
-  cases Library.ok_inj ran
-  exact h.of_same_host rfl
+  have same := congrArg Ip.host (unblocked_shape (mem := ipMem R MB) ran)
+  exact h.of_same_host same
 
 theorem IpEgressClockReadyAt.of_deferred {tick now : U64} {s next : StackDriven.IpState R MB}
     (h : IpEgressClockReadyAt tick s)

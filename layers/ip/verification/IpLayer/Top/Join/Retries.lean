@@ -58,6 +58,15 @@ theorem deferred_for_shape {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     { state with retry := held }) (deferred_shape put)
   exact shape
 
+/-- Unblocking IP changes only the deferral time and the retry. -/
+theorem unblocked_shape {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {s next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked mem s =
+      ok next) :
+    next = { s with deferred_at := next.deferred_at, retry := next.retry } := by
+  cases Library.ok_inj (run.symm.trans (IpEffect.ip_unblocked_effect mem s))
+  rfl
+
 /-- **`deferred_for` keeps IP's relation.** After `deferred` at `now` took
 `u` to `u'`, and `u'` is related to `l` and `h`, `deferred_for` at `now`
 with any retry answers a state related to the same log and history. -/
