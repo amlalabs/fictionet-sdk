@@ -24,8 +24,9 @@ local macro "pop" h:ident : tactic =>
 
 variable {R MB : Usize}
 
-/-- What no stage of a configuration writes: the limits of the tables and what the program set of IP. -/
-private def limitsAndSet (host : StackIpHost R MB) := (tableLimits host, programSet host)
+/-- What no stage of a configuration writes: the limits of the tables, what the program set of IP, and the
+count of IPv4 errors. -/
+private def limitsAndSet (host : StackIpHost R MB) := (tableLimits host, programSet host, host.limit4)
 
 private theorem add4_kept {host host' : StackIpHost R MB} {cidr : Cidr4} {added : Bool}
     (ran : Host.add4 (ipMem R MB) host cidr = ok (added, host')) : limitsAndSet host' = limitsAndSet host := by

@@ -33,7 +33,7 @@ private theorem settings_given4 (same : hostSettings h' = hostSettings h) : give
   simp only [given4, same]
 
 private theorem moved_held4 (moves : HostMoves now h h') : held4 h' = held4 h :=
-  Prod.ext (settings_given4 moves.settings) (moves.redirect.resolve_right (·.1))
+  Prod.ext (settings_given4 moves.settings) (moves.redirect.resolve_right id)
 
 /-- The run `x` answers `a` first, whatever comes with it. -/
 private theorem answers_fst {α β δ : Type} {x : Result (α × δ)} {k : α → δ → Result β} {P : β → Prop} {a : α}
@@ -125,21 +125,9 @@ theorem prepare_held4 (laws : MemLaws mem) {out}
     | (rename_i unblocked; rw [IpEffect.ip_unblocked_effect] at unblocked; cases Library.ok_inj unblocked; rfl)
 
 private theorem cache_hop4_held4 {source destination : U32} {tos : U8}
-    (ran : Host.cache_hop4 mem h source destination tos = ok h') :
-    given4 h' = given4 h ∧ (redirOf h' = redirOf h ∨ redirOf h' = none) := by
+    (ran : Host.cache_hop4 mem h source destination tos = ok h') : held4 h' = held4 h := by
   walk ran h'
-  refine answers_bind_pair fun _ set read => ?_
-  have stays : set = h.redirect4_set ∨ set = false := by
-    split at read
-    · obtain ⟨_, inner, read⟩ := Library.bind_ok_inv read
-      cases Library.ok_inj read
-      grind
-    · cases Library.ok_inj read; exact .inl rfl
-  answer_steps
-  all_goals rcases stays with rfl | rfl
-  all_goals first
-    | exact ⟨rfl, .inl rfl⟩
-    | exact ⟨rfl, .inr rfl⟩
+  answer_steps <;> rfl
 
 private theorem wrap6_held4 {tos protocol hops : U8} {source destination : Array U8 16#usize} {room out}
     (ran : wrap6 mem h tos protocol hops source destination room = ok out) : held4 out.1 = held4 h := by
@@ -150,28 +138,25 @@ private theorem wrap6_held4 {tos protocol hops : U8} {source destination : Array
   cases Library.ok_inj ran
   rfl
 
-/-- A send may end the Redirect in force. -/
 theorem wrap_held4 {request room out}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now request room = ok out) :
-    given4 out.1.host = given4 ip.host ∧ (redirOf out.1.host = redirOf ip.host ∨ redirOf out.1.host = none) := by
+    held4 out.1.host = held4 ip.host := by
   walk ran out
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
   refine answers_bind fun _ _ => answers_bind fun _ _ => answers_fst (a := ip.host.config) ?_ fun _ => ?_
   · split <;> exact answers_ok rfl
   split <;> split
   · refine answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun host cached => ?_
-    have caches : given4 host = given4 ip.host ∧ (redirOf host = redirOf ip.host ∨ redirOf host = none) := by
+    have caches : held4 host = held4 ip.host := by
       walk cached host
       answer_steps
       · exact fun _ ran => (cache_hop4_held4 ran :)
-      · exact ⟨rfl, .inl rfl⟩
+      · rfl
     answer_steps <;> exact caches
-  · exact answers_ok ⟨rfl, .inl rfl⟩
-  · exact answers_ok ⟨rfl, .inl rfl⟩
+  · exact answers_ok rfl
+  · exact answers_ok rfl
   · refine answers_bind fun host clock => answers_bind_pair fun _ _ written => answers_ok ?_
-    suffices same : held4 host = held4 ip.host from
-      have ⟨given, redirect⟩ := Prod.mk.inj ((wrap6_held4 written).trans same)
-      ⟨given, .inl redirect⟩
+    refine (wrap6_held4 written).trans ?_
     clear written
     walk clock host
     answer_steps
@@ -211,15 +196,6 @@ theorem unsent_held4 {why}
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
   rfl
-
-theorem deferred_for_held4 {retry}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem ip now retry = ok ip') :
-    held4 ip'.host = held4 ip.host := by
-  walk ran ip'
-  refine answers_bind fun _ deferred => answers_bind fun _ _ => ?_
-  obtain ⟨_, effect, _⟩ := IpEffect.ip_deferred_effect mem ip now
-  cases Library.ok_inj (effect.symm.trans deferred)
-  answer_steps <;> rfl
 
 theorem path_too_big_held4 {lesson} (ran : Ip.path_too_big mem ip now lesson = ok ip') :
     held4 ip'.host = held4 ip.host := by

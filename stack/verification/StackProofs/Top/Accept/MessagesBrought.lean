@@ -62,7 +62,7 @@ theorem brought_quiet (read : List (List U8)) : IpAnswerKeeper (R := R) (MB := M
   emit ran := .still (emit_held4 ran) (emit_reasm ran)
   unsent {_ _ now why} ran := .still (unsent_held4 (now := now) (why := why) ran) (unsent_reasm (now := now) (why := why) ran)
   want ran := .still (want_held4 ran) (want_reasm ran)
-  wrap ran := .step (wrap_held4 ran).2 fun _ => by rw [wrap_reasm ran]; exact id
+  wrap ran := .still (wrap_held4 ran) (wrap_reasm ran)
   prepare ran := .step (.inl (congrArg Prod.snd (prepare_held4 StackDriven.ipMem_laws ran)))
     fun _ => prepare_slots4 StackDriven.ipMem_laws ran
   path_too_big ran := .still (path_too_big_held4 ran) (path_too_big_reasm ran)

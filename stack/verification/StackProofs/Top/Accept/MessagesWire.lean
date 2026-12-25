@@ -236,11 +236,6 @@ theorem ipv4Encodes_fields {out : Ipv4Datagram} {f : List U8}
       exact ⟨hb0, hb1, hw2, hw6, hb8, hb9, hsum, hsrc, hdst, hpay, h20⟩
   · cases hmean
 
-theorem isIcmp4_of_fields {f : List U8} (hb0 : octet f 0 = 0x45) (hb9 : octet f 9 = 1) :
-    isIcmp4 f = true := by
-  unfold isIcmp4
-  simp [hb0, hb9]
-
 theorem icmp4Encodes_checksum {x : Icmp4Message} {m : List U8} (enc : Icmp4Encodes x (ipWire m))
     (h4 : 4 ≤ m.length) : sum16 m % 65535 = 0 := by
   have hck : ChecksumVerifies (ipWire m) := by
@@ -373,15 +368,5 @@ theorem unreachable4_of_encodes {p f quote : List U8} {out : Ipv4Datagram} {code
       icmp4Encodes_checksum hicmp (by simp; omega)⟩, by rw [hb1], byte20,
     by simpa only [icmpCode, byteAt_ipWire, octet_drop, Nat.reduceAdd] using byte21, words, hmost, by omega,
     by rw [quoted]; exact hquote⟩
-
-theorem answers4_of_echo {p f : List U8} (hp : octet p 9 = 1) (h : AnswersEcho p f) : Answers4 p f := by
-  unfold Answers4; rw [ite_eq_left hp]; exact h
-
-theorem answers4_of_port {p f : List U8} (hp : octet p 9 = 17) (h : Unreachable4 3 p f) : Answers4 p f := by
-  unfold Answers4; rw [ite_eq_right (by omega), ite_eq_left hp]; exact h
-
-theorem answers4_of_protocol {p f : List U8} (hp1 : octet p 9 ≠ 1) (hp17 : octet p 9 ≠ 17)
-    (h : Unreachable4 2 p f) : Answers4 p f := by
-  unfold Answers4; rw [ite_eq_right hp1, ite_eq_right hp17]; exact h
 
 end StackAccept
