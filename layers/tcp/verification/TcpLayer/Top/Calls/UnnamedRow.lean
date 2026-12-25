@@ -23,7 +23,7 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {nm : TcpName}
-  {slot : Usize} {row : conn.Conn Bf Rn} {mtu : U32}
+  {slot : Usize} {row : conn.Conn Bf Rn} {mtu : U32} {now : U64}
 
 /-- A row with no generation is CLOSED, has no octet unread, and has no end to tell but "no connection". -/
 theorem unnamed_row (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
@@ -46,7 +46,7 @@ theorem unnamed_row (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
 theorem read_recv_at_unnamed (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (unnamed : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row) →
       row.generation = 0#u64) {out filled : Slice U8} {answer : core.result.Result (Usize × Bool) TcpError}
-    (ran : stream.Tcp.read_recv_at mem { s with device_mtu := mtu } slot out = ok (answer, s', filled)) :
+    (ran : stream.Tcp.read_recv_at mem { s with device_mtu := mtu } now slot out = ok (answer, s', filled)) :
     answer = .Err .ConnectionDoesNotExist := by
   obtain ⟨found, back, read, place⟩ := laws.rows.1 s.rows slot
   by_cases gone : ∀ row, found = some row → row.orphaned = true
@@ -56,7 +56,8 @@ theorem read_recv_at_unnamed (rel : TcpRel mem laws config key cookieKey deviceM
     obtain ⟨rfl, held⟩ := Classical.not_imp.mp gone
     obtain ⟨-, nothing, over⟩ := unnamed_row rel read (unnamed row read)
     have refused :=
-      read_recv_at_nothing (s := { s with device_mtu := mtu }) place (Bool.eq_false_iff.mpr held) nothing out
+      read_recv_at_nothing (s := { s with device_mtu := mtu }) (now := now) place
+        (Bool.eq_false_iff.mpr held) nothing out
     rw [over] at refused
     exact (Library.ok_pair_inj (ran.symm.trans refused)).1
 
@@ -76,14 +77,15 @@ theorem row_may_recv_unnamed (rel : TcpRel mem laws config key cookieKey deviceM
 theorem write_send_at_unnamed (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (unnamed : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row) →
       row.generation = 0#u64) {data : Slice U8} {count : Usize}
-    (ran : stream.Tcp.write_send_at mem s slot data = ok (.Ok count, s')) : False := by
+    (ran : stream.Tcp.write_send_at mem s now slot data = ok (.Ok count, s')) : False := by
   obtain ⟨found, back, read, place⟩ := laws.rows.1 s.rows slot
   cases found with
-  | none => exact nomatch (Library.ok_pair_inj (ran.symm.trans (TcpEffect.write_send_at_vacant mem s _ data place))).1
+  | none => exact nomatch (Library.ok_pair_inj (ran.symm.trans (TcpEffect.write_send_at_vacant mem s _ _ data place))).1
   | some row =>
     cases held : row.orphaned with
     | true =>
-      exact nomatch (Library.ok_pair_inj (ran.symm.trans (TcpEffect.write_send_at_released mem s _ data place held))).1
+      exact nomatch (Library.ok_pair_inj (ran.symm.trans
+        (TcpEffect.write_send_at_released mem s _ _ data place held))).1
     | false =>
       have closed := (unnamed_row rel read (unnamed row read)).1
       obtain ⟨e, refusal⟩ : ∃ e, TcpEffect.sendRefusal row = some e := by
@@ -94,7 +96,7 @@ theorem write_send_at_unnamed (rel : TcpRel mem laws config key cookieKey device
         rw [TcpEffect.tcp_error_of_eq]
         cases e <;> exact ⟨_, rfl⟩
       exact nomatch (Library.ok_pair_inj (ran.symm.trans
-        (TcpEffect.write_send_at_refused mem s _ data place held refusal reads))).1
+        (TcpEffect.write_send_at_refused mem s _ _ data place held refusal reads))).1
 
 /-- The two runs of `Tcp::readable` on a row the name owns are the octets it holds unread. -/
 theorem owned_runs (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)

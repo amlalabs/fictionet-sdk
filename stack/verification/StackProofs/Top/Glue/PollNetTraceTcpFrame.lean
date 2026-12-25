@@ -81,27 +81,25 @@ abbrev PublicModel.tcpRan (model : PublicModel p) (steps : List TcpLayerTopJoin.
 
 /-- A call on the TCP table whose host calls are `calls`, on a host that reads the
 interface's device MTU: the step it made. The interface may change where the model does not read it.
-With no host call, TCP's log gets no step. Where no call was made on a row by its place, the steps are on the clock
-of the TCP table. -/
+With no host call, TCP's log gets no step. The steps are on the clock of the TCP table. -/
 theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
     {call : PublicCall p before { before.withTcp next with ifaceState := iface }}
     (lower : PublicLowerReached p iface model)
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    {opens : Usize → Prop} {timed : Bool} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens timed
+    {opens : Usize → Prop} {calls : List (TcpSettleCall × TcpSettleAnswer)}
+    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
       before.sockets.tcp.now (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls
         (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
     ∃ steps, (calls = [] → steps = []) ∧ CallsOnRecord calls steps ∧
-      (timed = true →
-        Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps)) ∧
+      Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps) ∧
       call.Valid p model (model.tcpRan steps calls) (tcpRanSeen steps calls) ∧
       PublicReached p { before.withTcp next with ifaceState := iface } (model.tcpRan steps calls) := by
   obtain ⟨steps, live, quiet, onRecord, timed⟩ := ran.stepped_left reached.tcp
   obtain ⟨linkSteps, links, ipSteps, ips, udpSteps, udps, ends, deviceFrames, none_, read, over⟩ :=
     seen_others (p := p) steps calls
-  refine ⟨steps, quiet, onRecord, fun all => timed all _ (.refl _ _), .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
+  refine ⟨steps, quiet, onRecord, timed _ (.refl _ _), .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
     List.prefix_rfl ?_ ?_ ?_ ?_, reached.of_same_link rfl rfl rfl ?_ live ?_ ?_ ?_⟩
   · obtain ⟨tcpSteps, tcps⟩ := seen_tcp (p := p) steps calls
     constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil,
@@ -128,8 +126,8 @@ theorem PublicCall.Steps.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
     {call : PublicCall p before { before.withTcp next with ifaceState := iface }}
     (lower : PublicLowerReached p iface model)
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    {opens : Usize → Prop} {timed : Bool} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens timed
+    {opens : Usize → Prop} {calls : List (TcpSettleCall × TcpSettleAnswer)}
+    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
       before.sockets.tcp.now (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls
         (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
@@ -142,8 +140,8 @@ theorem PublicCall.Steps.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
 interface's device MTU. -/
 theorem PublicCall.Steps.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    {opens : Usize → Prop} {timed : Bool} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens timed
+    {opens : Usize → Prop} {calls : List (TcpSettleCall × TcpSettleAnswer)}
+    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
       before.sockets.tcp.now (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls
         (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)

@@ -69,11 +69,11 @@ theorem settleCalls_silent (settled : List Usize) (slot : Usize) (e : sockets.Tc
 
 /-- The sweep at the end of a poll: host calls alone, at the clock of the TCP table, and nothing outside the
 TCP table. It answers true when a mark was set or a call gave a report, and the entries hold the reports. -/
-theorem finish_egress_poll_ran (mtu : U32) {opens : Usize → Prop} {timed : Bool} {ss out : p.Sockets}
+theorem finish_egress_poll_ran (mtu : U32) {opens : Usize → Prop} {ss out : p.Sockets}
     {swept : Bool}
     (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, out)) :
     out = { ss with tcp := out.tcp, arrived_changed := false } ∧
-      ∃ calls, TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer mtu opens timed ss.tcp.now ss.tcp.host calls out.tcp.host ∧
+      ∃ calls, TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer mtu opens ss.tcp.now ss.tcp.host calls out.tcp.host ∧
         (∀ e ∈ tcpHostEvents calls, ¬ TcpUserEvent e) ∧
         (SocketsMarked ss ∨ (∃ call ∈ calls, TellsReport (.up (.answer call.2))) → swept = true) ∧
         TcpReportsKept ss.tcp out.tcp (tcpHostEvents calls) := by

@@ -63,10 +63,12 @@ theorem tcpSockets_send_slice_ready
     change 0 < data.length
     exact positive
   let nextRow : conn.Conn B G := { row with owes := true, send_buffer := ring' }
-  let hostAfter : Tcp TM B G C O := { ts.host with rows := put (some nextRow) }
+  let hostAfter : Tcp TM B G C O := { ts.host with
+    clock := tcpCallClock ts
+    rows := put (some nextRow) }
   let after : TcpSocks :=
     { ts with host := hostAfter, due_at := 0#u64, input := true, touched := true, room_given := false }
-  have hostWrite : stream.Tcp.write_send_at TcpMem ts.host at_ data = ok (.Ok data.len, hostAfter) := by
+  have hostWrite : stream.Tcp.write_send_at TcpMem ts.host ts.now at_ data = ok (.Ok data.len, hostAfter) := by
     unfold stream.Tcp.write_send_at
     rw [rowMut, Std.bind_ok, Std.uncurry_apply_pair]
     dsimp only
@@ -74,7 +76,9 @@ theorem tcpSockets_send_slice_ready
     dsimp only
     rw [limitRead, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [write, Std.bind_ok, Std.uncurry_apply_pair, ite_eq_left pos]
+    rw [write, Std.bind_ok, Std.uncurry_apply_pair, ite_eq_left pos, TcpLayerStepClock.step_clock_eq,
+      Std.bind_ok, Std.uncurry_apply_pair, TcpLayerStepClock.stepped_eq]
+    rfl
   have socketSend : sockets.tcp_data.TcpSockets.send_slice tcp ts handle data =
       ok (.Ok data.len, after) := by
     unfold sockets.tcp_data.TcpSockets.send_slice

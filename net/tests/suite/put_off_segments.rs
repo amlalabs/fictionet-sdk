@@ -238,3 +238,67 @@ fn a_put_off_reset_goes_once_it_can() {
     assert_eq!(answered_at(2, send), FREE_AGAIN, "two rows");
     assert_eq!(answered_at(1, send), FREE_AGAIN, "one row");
 }
+
+/// When A asks to be polled after `call`, made 30 ms after a segment was put
+/// off, in which time A took frames and sent none. Four octets wait to be read.
+fn asks_for_a_poll_after(call: fn(&mut Hosts)) -> Option<Instant> {
+    let mut hosts = Hosts::new(1, None);
+    hosts.b.tcp_mut(&hosts.server).send(b"text").unwrap();
+    hosts.b.poll(hosts.now, &mut hosts.port_b);
+    hosts.take_every_identification();
+    hosts.a.tcp_mut(&hosts.client).send(b"put off").unwrap();
+    hosts.a.poll(hosts.now, &mut hosts.port_a);
+    assert_eq!(frames(&mut hosts.port_b).len(), 0);
+    hosts.now += Duration::from_millis(30);
+    hosts.a.poll_ingress_single(hosts.now, &mut hosts.port_a);
+    call(&mut hosts);
+    hosts.a.poll_at(hosts.now)
+}
+
+#[test]
+fn a_send_by_copy_asks_for_the_same_poll_as_one_in_place() {
+    let copied: [fn(&mut Hosts); 2] = [
+        |hosts| assert_eq!(hosts.a.tcp_mut(&hosts.client).send(b"more"), Ok(4)),
+        |hosts| assert_eq!(hosts.a.tcp_mut(&hosts.client).send(b""), Ok(0)),
+    ];
+    let in_place: [fn(&mut Hosts); 2] = [
+        |hosts| {
+            let mut client = hosts.a.tcp_mut(&hosts.client);
+            let sent = client.send_with(|room| {
+                room[..4].copy_from_slice(b"more");
+                (4, ())
+            });
+            assert_eq!(sent, Ok(()));
+        },
+        |hosts| {
+            let sent = hosts.a.tcp_mut(&hosts.client).send_with(|_| (0, ()));
+            assert_eq!(sent, Ok(()));
+        },
+    ];
+    assert_eq!(
+        copied.map(asks_for_a_poll_after),
+        in_place.map(asks_for_a_poll_after)
+    );
+}
+
+#[test]
+fn a_receive_by_copy_asks_for_the_same_poll_as_one_in_place() {
+    let copied: [fn(&mut Hosts); 2] = [
+        |hosts| assert_eq!(hosts.a.tcp_mut(&hosts.client).recv(&mut [0; 4]), Ok(4)),
+        |hosts| assert_eq!(hosts.a.tcp_mut(&hosts.client).recv(&mut []), Ok(0)),
+    ];
+    let in_place: [fn(&mut Hosts); 2] = [
+        |hosts| {
+            let read = hosts.a.tcp_mut(&hosts.client).recv_with(|_| (4, ()));
+            assert_eq!(read, Ok(()));
+        },
+        |hosts| {
+            let read = hosts.a.tcp_mut(&hosts.client).recv_with(|_| (0, ()));
+            assert_eq!(read, Ok(()));
+        },
+    ];
+    assert_eq!(
+        copied.map(asks_for_a_poll_after),
+        in_place.map(asks_for_a_poll_after)
+    );
+}

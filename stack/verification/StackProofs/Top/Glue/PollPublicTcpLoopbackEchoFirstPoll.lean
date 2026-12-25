@@ -167,6 +167,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hClient = ok (.Ok 1#usize))
     (owed : ss.tcp.host.owed_len = 0#usize) (deferred : ss.tcp.host.deferred_mask = 0#u8)
     (reports : ss.tcp.host.reports_owed = false) (clock : ss.tcp.host.clock = 0#u64)
+    (tcpNow : ss.tcp.now = 0#u64)
     (turn : ss.tcp.host.turn = loopbackEchoClientTurn extra) (mtu : ss.tcp.host.device_mtu = 1500#u32)
     (origin : client.send_buffer.start = 0#usize) (empty : client.send_buffer.len = 0#usize)
     (capacity : client.send_buffer.storage.val.length = 8192)
@@ -183,6 +184,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
   obtain ⟨tx, sendNative, _, txOrigin, txLen, txCap, txWf, txBytes⟩ :=
     bare_ip_loopback_tcp_echo_client_queue_of_row ss hClient server client extra rows lookup room
       fields.sent.state fields.sent.sendFin owned origin empty capacity sendBound
+  rw [tcpCallClock, effNow_idle (by rw [tcpNow, clock])] at sendNative
   let clientQ : LoopbackTcpRow := { client with owes := true, send_buffer := tx }
   let hostQ : AppVecTcpHost := { ss.tcp.host with rows := loopbackTcpRowsOf server clientQ extra }
   let queued : AppVecSockets := { ss with tcp := { ss.tcp with
@@ -355,6 +357,7 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hClient = ok (.Ok 1#usize))
     (owed : ss.tcp.host.owed_len = 0#usize) (deferred : ss.tcp.host.deferred_mask = 0#u8)
     (reports : ss.tcp.host.reports_owed = false) (clock : ss.tcp.host.clock = 0#u64)
+    (tcpNow : ss.tcp.now = 0#u64)
     (turn : ss.tcp.host.turn = loopbackEchoClientTurn extra) (mtu : ss.tcp.host.device_mtu = 1500#u32)
     (origin : client.send_buffer.start = 0#usize) (empty : client.send_buffer.len = 0#usize)
     (capacity : client.send_buffer.storage.val.length = 8192)
@@ -370,8 +373,8 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     (fun _ => ⟨fields.initial, fields.txWarm, fields.cwnd⟩)
     (loopback_echo_six_bytes_build_fast (sendSeq := clientSeq) fields.recvCap fields.recvLen fields.sent.recvEdge
       fields.sent.recvNextEq fields.sent.receiveShift fields.stampsOff fields.txWarm) quiet now
-    unchanged synced udpErr udpCount pending room rows lookup owed deferred reports clock turn mtu origin empty capacity
-    issEarlier timeWait idle rto serverWake serverOwes spareQuiet
+    unchanged synced udpErr udpCount pending room rows lookup owed deferred reports clock tcpNow turn mtu origin
+    empty capacity issEarlier timeWait idle rto serverWake serverOwes spareQuiet
 
 #print axioms bare_ip_loopback_tcp_echo_send_poll
 #print axioms bare_ip_loopback_tcp_echo_first_poll

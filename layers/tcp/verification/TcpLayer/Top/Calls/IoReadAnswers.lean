@@ -322,9 +322,9 @@ theorem row_may_recv_none_yet (rel : TcpRel mem laws config key cookieKey device
 /-- What `read_recv_at` answered on an owned row against `Tcp::readable` and `Tcp::read_refusal`. The host it ran on
 may have another device MTU, which the call does not read. -/
 theorem read_recv_at_outcome_top (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    {nm : TcpName} (owns : RowOwnsName mem s nm) {mtu : U32} {out filled : Slice U8}
+    {nm : TcpName} (owns : RowOwnsName mem s nm) {mtu : U32} {now : U64} {out filled : Slice U8}
     {answer : core.result.Result (Usize × Bool) TcpError} {next : Tcp M Bf Rn Rw Ow}
-    (ran : stream.Tcp.read_recv_at mem { s with device_mtu := mtu } nm.row out = ok (answer, next, filled)) :
+    (ran : stream.Tcp.read_recv_at mem { s with device_mtu := mtu } now nm.row out = ok (answer, next, filled)) :
     (∀ e, answer = .Err e →
       stream.Tcp.read_refusal mem s nm = ok (some e) ∧
       ∀ first second, stream.Tcp.readable mem s nm = ok (first, second) → first.val = [] ∧ second.val = []) ∧

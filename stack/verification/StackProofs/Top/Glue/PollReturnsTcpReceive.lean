@@ -82,9 +82,9 @@ private theorem TcpTableLive.consumes (live : TcpTableLive p m one) {at_ : Usize
     (fun state => (open_ state).1) (fun state => (open_ state).2)
   exact user_conn_nonempty_of_consume some_ held ran
 
-theorem TcpTableLive.read_recv_at (live : TcpTableLive p m one) (at_ : Usize) (out : Slice U8) :
-    ∃ answer next filled, stream.Tcp.read_recv_at TcpMem one.host at_ out = ok (answer, next, filled) := by
-  suffices returns : ∃ r, stream.Tcp.read_recv_at TcpMem one.host at_ out = ok r by
+theorem TcpTableLive.read_recv_at (live : TcpTableLive p m one) (now : U64) (at_ : Usize) (out : Slice U8) :
+    ∃ answer next filled, stream.Tcp.read_recv_at TcpMem one.host now at_ out = ok (answer, next, filled) := by
+  suffices returns : ∃ r, stream.Tcp.read_recv_at TcpMem one.host now at_ out = ok r by
     obtain ⟨⟨answer, next, filled⟩, run⟩ := returns
     exact ⟨answer, next, filled, run⟩
   obtain ⟨found, back, read, place⟩ := p.storage.tcpLayer.rows.1 one.host.rows at_
@@ -104,7 +104,7 @@ theorem TcpTableLive.read_recv_at (live : TcpTableLive p m one) (at_ : Usize) (o
 theorem TcpTableLive.read_into (live : TcpTableLive p m one) (at_ : Usize) (out : Slice U8) :
     ∃ r, sockets.tcp_data.TcpSockets.read_into p.tcp one at_ out = ok r := by
   unfold sockets.tcp_data.TcpSockets.read_into
-  obtain ⟨answer, next, filled, reads⟩ := live.read_recv_at at_ out
+  obtain ⟨answer, next, filled, reads⟩ := live.read_recv_at one.now at_ out
   simp only [reads, Std.bind_ok, uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input]
   cases answer with
   | Ok given =>

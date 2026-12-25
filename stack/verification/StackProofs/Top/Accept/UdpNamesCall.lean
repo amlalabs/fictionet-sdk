@@ -59,7 +59,7 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
   | releaseTcp _ _ _ _ ran => exact same (congrArg (·.udp.udp) (tcp_release_only ran))
   | accept _ _ _ _ _ ran =>
     obtain ⟨_, _, _, alone⟩ :=
-      public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (timed := false)
+      public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
         p.storage.tcpLayer.rows ran
     exact same (congrArg (·.udp.udp) alone)
   | addUdp _ next ran =>

@@ -372,7 +372,7 @@ theorem loopback_recv_slice_pre_established
       ts.host.rows := by
     rw [hRows]; rcases hSlot with rfl | rfl <;> rfl
   have hReadAt (hSt : row.incarnation.state = .SynSent) :
-      fictionet_layer_tcp.stream.Tcp.read_recv_at vecTcpMemory ts.host at_ buf =
+      fictionet_layer_tcp.stream.Tcp.read_recv_at vecTcpMemory ts.host ts.now at_ buf =
       ok (.Ok (0#usize, false), ts.host, buf) := by
     rw [TcpTop.read_recv_at_nothing hMut hOrphRow hRxRow, hRestore,
       TcpTop.readEnd_before_open (.inr (.inl hSt)) hFinRow]

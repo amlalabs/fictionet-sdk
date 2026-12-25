@@ -58,7 +58,7 @@ theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.Stat
   | removeTcp _ _ _ _ ran => exact same (congrArg (·.udp) (tcp_remove_only ran))
   | releaseTcp _ _ _ _ ran => exact same (congrArg (·.udp) (tcp_release_only ran))
   | accept _ _ _ _ _ ran =>
-    obtain ⟨_, _, _, rest⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (timed := true)
+    obtain ⟨_, _, _, rest⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
       p.storage.tcpLayer.rows ran
     exact same (congrArg (·.udp) rest)
   | addUdp _ next ran =>

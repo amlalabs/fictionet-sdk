@@ -82,7 +82,8 @@ theorem IdleUntil.send_room (laws : TcpStorageLaws mem) (idle : IdleUntil mem s 
 
 /-- A SEND that took no octet. -/
 theorem IdleUntil.write_send_at (laws : TcpStorageLaws mem) (idle : IdleUntil mem s wake) {data : Slice U8} {said : _}
-    (run : stream.Tcp.write_send_at mem s at_ data = ok (said, next)) (none_ : ∀ count, said = .Ok count → ¬ count > 0#usize) :
+    (run : stream.Tcp.write_send_at mem s now at_ data = ok (said, next))
+    (none_ : ∀ count, said = .Ok count → ¬ count > 0#usize) :
     IdleUntil mem next wake := by
   unfold stream.Tcp.write_send_at at run
   obtain ⟨⟨_ | row, back⟩, select, run⟩ := Library.bind_ok_inv run <;>
@@ -99,7 +100,8 @@ theorem IdleUntil.write_send_at (laws : TcpStorageLaws mem) (idle : IdleUntil me
 
 /-- A read after which the row owes nothing. -/
 theorem IdleUntil.read_recv_at (laws : TcpStorageLaws mem) (idle : IdleUntil mem s wake) {out read : Slice U8} {said : _}
-    (run : stream.Tcp.read_recv_at mem s at_ out = ok (said, next, read)) (owes : ∀ count, said ≠ .Ok (count, true)) :
+    (run : stream.Tcp.read_recv_at mem s now at_ out = ok (said, next, read))
+    (owes : ∀ count, said ≠ .Ok (count, true)) :
     IdleUntil mem next wake := by
   unfold stream.Tcp.read_recv_at at run
   obtain ⟨⟨_ | row, back⟩, select, run⟩ := Library.bind_ok_inv run <;>
@@ -116,6 +118,7 @@ theorem IdleUntil.read_recv_at (laws : TcpStorageLaws mem) (idle : IdleUntil mem
        | (obtain ⟨reset, timers⟩ := TcpEffect.consume_nonempty_keeps ‹_›
           exact idle.write laws select rfl ⟨Bool.eq_false_iff.mpr fun some_ => owes _ (by rw [some_]),
             reset.trans quiet.2.1, by rw [timers]; exact quiet.2.2⟩))
+    | (rw [TcpLayerStepClock.step_clock_eq, Std.bind_ok, Std.uncurry_apply_pair, TcpLayerStepClock.stepped_eq] at run)
     | (have step := Library.bind_ok_inv run; obtain ⟨_, _, run⟩ := step; split_pairs)
     | (split at run)
 

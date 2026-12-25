@@ -20,9 +20,6 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
-theorem tcp (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    OnClock (tcpRules codeOffsets s) r.tcpLog (recordsSeen seen items).tcpLog (if polls step.call then msOf step.now else g.tcpNow) := sorry
-
 theorem sources (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ request wire, .down (.unit request wire) ∈ passedIn (recordsSeen seen items).udpLog → request.initializing = false →
       g.anyIp = true ∨ HoldsNow step.addressing request.source := sorry

@@ -28,7 +28,7 @@ import StackProofs.Top.Accept.LinkGivenRecord
 /-! # The last join: `CallShows` for one call
 
 What came on record in one call of a program is what the program, the device and the clock saw, from
-what stands before the call. Proved fields: `frames`, `carried`, `link`, `ip`, `asked`, `clock`,
+what stands before the call. Proved fields: `frames`, `carried`, `link`, `ip`, `tcp`, `asked`, `clock`,
 `tcpClock`, `cause`, `arp`; of
 `settings` every field but `learns`; `inForce` for every call but the polls (from
 `RecordsHold` after the call); of `polled` the fields `link`, `tcp` and `ip` of `WakesFor`; and `reads`.
@@ -123,7 +123,7 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
   carried := run_carried c.stood.with_.reached c.ordered c.there c.stood.medium c.stood.settings.held.limit c.ran items
   link := c.linkOnClock
   ip := c.ipOnClock
-  tcp := FinalOpen.tcp c
+  tcp := c.tcpOnClock
   asked := by
     have bound := StackAcceptJoin.asked c.stood.with_.reached c.ran
     rw [← c.stood.with_.holds.medium, ← c.stood.with_.holds.mtu] at bound
