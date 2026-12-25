@@ -48,9 +48,8 @@ theorem evolvedStep_keeps_routes4 {ev : IpEvolvedEv} (rule : (IpNativeRoutedEv.e
   | normal => obtain ⟨⟨-, _, -, rfl⟩, -⟩ := step; rfl
   | routed => obtain ⟨-, -, -, -, -, _, -, rfl⟩ := step; rfl
   | taken => obtain ⟨-, -, -, -, -, -, _, -, rfl⟩ := step; rfl
-  | routedWrap4 =>
-    obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, ⟨-, -, rfl⟩ | ⟨-, _, _, _, _, -, -, -, -, -, rfl⟩⟩ := step <;> rfl
-  | routedWrap6 => obtain ⟨_, _, _, _, -, -, -, -, -, rfl⟩ := step; rfl
+  | routedWrap4 => exact (ipEvolvedStep_routedWrap4_frame_fields step).2.2.1
+  | routedWrap6 => exact (ipEvolvedStep_routedWrap6_frame_fields step).2.2.1
   | configuredReconfig6 => obtain ⟨-, -, -, ⟨_, -, rfl⟩ | ⟨_, -, rfl⟩⟩ := step <;> rfl
   | commit | setting | configuredOut | configuredOutUnsent | configuredExpire4 => cases rule
 

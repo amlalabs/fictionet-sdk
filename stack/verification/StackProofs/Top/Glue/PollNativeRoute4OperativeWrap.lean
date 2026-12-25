@@ -102,24 +102,15 @@ theorem ipNativeEvolvedAt_wrap4_operative
         { st with q := after } := by
       have view := clean.pathView_eq installed
       have hWhole : Whole.Step cfg ipChoices st.q send after := by
-        obtain ⟨transient, hst, hres⟩ := replay
+        obtain ⟨_, hst, -⟩ := replay
         rw [view] at hst
-        obtain ⟨paths, facts⟩ := Whole.step_send4_facts hst
+        obtain ⟨_, facts⟩ := Whole.step_send4_facts hst
         obtain ⟨keep, mayForget, built, valid, fits⟩ := facts.send
-        have pathsEq : transient.paths = paths := congrArg Whole.State.paths facts.state_eq
-        have hcache := valid.2.2.1
-        have changed : after.paths = { paths with routes := st.q.paths.routes } := by rw [hres, pathsEq]
-        have newCache : CacheAfterSend cfg st.q.paths (sendKey req) frame.nextHop after.paths := by
-          refine ⟨?_, ?_, ?_, ?_, hCached⟩
-          · rw [changed]; exact hcache.1
-          · rw [changed]; exact hcache.2.1
-          · rw [changed]; exact hcache.2.2.1
-          · intro entry mem; rw [changed] at mem; exact Or.inl mem
-        have afterEq : after = { st.q with paths := after.paths, sent4 := st.q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] } := by
-          rw [changed, hres, pathsEq, facts.state_eq]
+        have newCache : CacheAfterSend cfg st.q.paths (sendKey req) frame.nextHop after.paths :=
+          ⟨rfl, rfl, rfl, fun _ => .inl, hCached⟩
         exact Whole.StepSend4Facts.step ⟨facts.not_local_error,
           ⟨keep, mayForget, built, ⟨valid.1, valid.2.1, newCache, valid.2.2.2⟩, fits⟩,
-          facts.hands_link, facts.result_up, facts.ident_unique, afterEq⟩
+          facts.hands_link, facts.result_up, facts.ident_unique, rfl⟩
       apply atSt.step_send (by simp [send, Whole.Ev.Reconfig]) rfl rfl ?_ (fun _ bad => by cases bad) hWhole
       intro gw hgw
       refine ⟨addr4 req.destination, ?_⟩
