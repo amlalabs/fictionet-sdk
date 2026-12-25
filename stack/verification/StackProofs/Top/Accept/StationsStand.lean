@@ -40,26 +40,26 @@ theorem StationsStand.start {state : p.State} {start : PublicNetStart p state} (
   clocks := by simp [made.ipLog]
 
 variable {before after : p.State} {call : PublicCall p before after} {seen part : List (PublicObservation p)}
-  {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)} {step : Step}
+  {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)} {made : Step}
 
 /-- The clock of a step in milliseconds is far from the last that fits. -/
-theorem StepOf.ms (shown : StepOf call step) : step.now.toNat / 1000 < U64.max - 1 ∧ msOf step.now = step.now.toNat / 1000 := by
-  have soon : step.now.toNat / 1000 < U64.max - 1 := by rw [shown.clock_after]; scalar_tac
+theorem StepOf.ms (shown : StepOf call made) : made.now.toNat / 1000 < U64.max - 1 ∧ msOf made.now = made.now.toNat / 1000 := by
+  have soon : made.now.toNat / 1000 < U64.max - 1 := by rw [shown.clock_after]; scalar_tac
   exact ⟨soon, Nat.min_eq_left soon.le⟩
 
 /-- **By the end of a first part of the call** the ledger with the frames read has the packets that came. `es` is
 what IP does next at the time of the step, with no new packet. -/
-theorem StationsStand.came_inside (stand : StationsStand before m g) (clock : Clocked g step)
+theorem StationsStand.came_inside (stand : StationsStand before m g) (clock : Clocked g made)
     (limit : g.limit = before.ifaceState.stack.link.receive_limit) (ordered : call.Ordered m next seen entries calls)
-    (ran : RunStepOf call step) (times : ∀ e ∈ PublicObservation.ipSteps seen, ∀ t,
-      ipNativeRoutedTime m.base.ipCfg e = some t → t = msOf step.now)
+    (ran : RunStepOf call made) (times : ∀ e ∈ PublicObservation.ipSteps seen, ∀ t,
+      ipNativeRoutedTime m.base.ipCfg e = some t → t = msOf made.now)
     (first : part <+: seen) (follows : m.Follows part inside) {state : p.State} (there : PublicReached p state inside)
     (ethernet : m.base.medium = .Ethernet) {es : List IpNativeRoutedEv}
-    (more : ∀ e ∈ es, ∀ t, ipNativeRoutedTime m.base.ipCfg e = some t → t = msOf step.now)
+    (more : ∀ e ∈ es, ∀ t, ipNativeRoutedTime m.base.ipCfg e = some t → t = msOf made.now)
     (kept : (inside.ipLog ++ es).flatMap (ipNativeRoutedBelow m.base.ipCfg) = tookBelow ipReading [] inside.ipEvents) :
-    CameBy m.base.ipCfg (inside.ipLog ++ es) (g.got ++ step.read.map (step.now, ·)) := by
+    CameBy m.base.ipCfg (inside.ipLog ++ es) (g.got ++ made.read.map (made.now, ·)) := by
   rw [follows.ipLog, List.append_assoc] at kept ⊢
-  refine (stand.came ethernet).grow (List.subset_append_left _ _) (T := msOf step.now) (fun e inside => ?_) ?_
+  refine (stand.came ethernet).grow (List.subset_append_left _ _) (T := msOf made.now) (fun e inside => ?_) ?_
   · exact (List.mem_append.mp inside).elim (fun here => times e ((first.filterMap _).subset here)) (more e)
   rintro _ ⟨link, came⟩
   rw [kept] at came
@@ -70,16 +70,16 @@ theorem StationsStand.came_inside (stand : StationsStand before m g) (clock : Cl
   · obtain ⟨x, had, same⟩ := List.mem_map.mp old
     have := (stand.past x had).trans clock.after
     exact ⟨x, List.mem_append_left _ had, same ▸ typed, by rw [same], by omega⟩
-  · exact ⟨(step.now, _), List.mem_append_right _ (List.mem_map_of_mem new), typed, rfl, le_rfl⟩
+  · exact ⟨(made.now, _), List.mem_append_right _ (List.mem_map_of_mem new), typed, rfl, le_rfl⟩
 
 theorem StationsStand.step {o : Offsets} {s : Settings} {r r' more : Records} {tcpNow : Nat}
-    (stand : StationsStand before m g) (reached : PublicReached p before m) (clock : Clocked g step)
+    (stand : StationsStand before m g) (reached : PublicReached p before m) (clock : Clocked g made)
     (limit : g.limit = before.ifaceState.stack.link.receive_limit) (ordered : call.Ordered m next seen entries calls)
-    (there : PublicReached p after next) (low : call.LowerShown seen) (ran : RunStepOf call step)
-    (times : ∀ e ∈ PublicObservation.ipSteps seen, ∀ t, ipNativeRoutedTime m.base.ipCfg e = some t → t = msOf step.now)
-    (tells : Tells o s r more g told step) : StationsStand after next (told.after o s step r' more tcpNow) := by
+    (there : PublicReached p after next) (low : call.LowerShown seen) (ran : RunStepOf call made)
+    (times : ∀ e ∈ PublicObservation.ipSteps seen, ∀ t, ipNativeRoutedTime m.base.ipCfg e = some t → t = msOf made.now)
+    (tells : Tells o s r more g told made) : StationsStand after next (told.after o s made r' more tcpNow) := by
   have follows := ordered.valid.follows
-  have got : (told.after o s step r' more tcpNow).got = g.got ++ step.read.map (step.now, ·) := by
+  have got : (told.after o s made r' more tcpNow).got = g.got ++ made.read.map (made.now, ·) := by
     simp only [Program.after, tells.got]
   constructor
   case named => exact stand.named.step ordered low ran limit tells

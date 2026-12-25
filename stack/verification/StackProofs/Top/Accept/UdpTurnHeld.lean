@@ -82,7 +82,7 @@ theorem _root_.StackGlue.Poll.PublicStepsMade.udp_source {rows : List (PublicSte
     | still _ kind_ => rcases kind_ with is | is | ⟨_, is⟩ | is <;> cases is
     | transport sent =>
       cases sent with
-      | udp _ _ made =>
+      | udp _ _ _ made =>
         cases made with
         | unwritten _ none_ => rw [none_] at unit_; cases unit_
         | wrap _ header _ _ _ _ one _ unitOf _ =>
