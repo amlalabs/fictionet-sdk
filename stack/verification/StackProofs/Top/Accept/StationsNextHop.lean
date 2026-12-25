@@ -43,6 +43,10 @@ theorem toAll_iff (e4 : List Cidr4) (a : Nat) :
   exact or_congr_right (or_congr_right (exists_congr fun c => and_congr_right fun _ =>
     and_congr_right fun short => (directed_iff short a).symm))
 
+/-- A router is a broadcast address for the code when it is one by the text. -/
+theorem bcastHop4_iff (e4 : List Cidr4) (hop : U32) : bcastHop4 e4 hop = true ↔ ToAll (netsOf e4) hop.val :=
+  (IpLayerTop.bcastHop4_iff e4 hop).trans (toAll_iff e4 hop.val).symm
+
 /-- No broadcast address of a network of the interface is a group. -/
 theorem toAll_not_multicast {held : List (Nat × Nat)} (valid : ∀ c ∈ held, c.1 / 2 ^ 24 < 224) {a : Nat}
     (all : ToAll held a) : a / 2 ^ 28 ≠ 14 := by

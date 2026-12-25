@@ -69,8 +69,8 @@ theorem setting_clock_le {before after : p.State} {call : PublicCall p before af
   all_goals
     rw [low.2] at here
     first
-      | cases here
       | (cases List.mem_singleton.mp here; cases clock)
+      | cases here
 
 #print axioms setting_clock_le
 

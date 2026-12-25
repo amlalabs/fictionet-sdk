@@ -83,7 +83,7 @@ theorem CameBy.chosen {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six
       · exact old
       · obtain rfl := List.mem_singleton.mp one
         cases e with
-        | evolved e => cases e <;> first | (cases time; done) | (cases clock; done)
+        | evolved e => cases e <;> first | (cases time; done) | cases clock
         | _ => cases clock
     obtain ⟨frame, there, typed, is, since⟩ := held before e after te is_ time p came
     exact ⟨frame, there, typed, is, since.trans (before_ e (List.mem_append_right _ known) te time)⟩

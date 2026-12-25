@@ -257,7 +257,7 @@ theorem lower_step_produced {s s' : Stack R MB} {dev dev' : D} {went : iface.Wen
           cases Library.ok_inj (again.symm.trans wrote)
           exact (Library.ok_inj secondMade).symm
         rw [clock] at wrote one wrapped
-        refine .ip prepared (by rw [both, one]; rfl) used (planned.ipFits.trans fits) wrote behind wrapped ?_ ?_ rfl ?_
+        refine .ip prepared (by rw [both, one]; rfl) used (Nat.le_trans (m := plan.frame_len.val) planned.ipFits fits) wrote behind wrapped ?_ ?_ rfl ?_
         · rw [offset, linkRoom]; cases ready.link.medium <;> simp [isIpMediumBool, fictionet_layer_link.HEADER]
         · rw [carried, behind, List.drop_left']
           change plan.frame_len.val ≤ buffer.val.length at fits

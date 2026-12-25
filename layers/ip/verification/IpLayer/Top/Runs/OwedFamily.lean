@@ -243,6 +243,6 @@ theorem takenStep_adds6 (six : touchesHops4 ev = false) (step : TakenStep wide c
   | icmp6 | reject6 | handBack6 | completeReasmIcmp6 | completeReasmReject6 | expireReasm6 =>
     simp only [TakenStep, Whole.Step] at step
     grind [owedMadeBy, Whole.State.owe]
-  | _ => first | (cases six; done) | (cases member; done)
+  | _ => first | (cases six; done) | cases member
 
 end IpLayerTop

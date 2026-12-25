@@ -131,12 +131,8 @@ theorem _root_.StackGlue.Poll.NativeTransportFrameEvent.packetOf {c₀ : fiction
     cases is6 : request.destination <;> simp [RfcFormIpReading.ipSendOf, isV6, is6]
   cases is with
   | v4 _ _ dg =>
-    have sent : ∃ cfg q q', Whole.Step cfg ipChoices q
-        (.send4 now 0 (sendOf request (wire octets)) (.sent hop [dg]) [⟨hop, wire packet, tos⟩] .sent) q' := by
-      obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, ⟨-, ⟨_, sends, rfl⟩, rfl⟩ | ⟨-, _, _, _, _, -, -, ⟨_, sends, rfl⟩, -, -, rfl⟩⟩ := step.1
-      · exact ⟨_, _, _, sends⟩
-      · exact ⟨_, _, _, sends⟩
-    obtain ⟨_, _, _, -, _, ⟨_, -, d, ⟨built, -, -, -⟩, whole⟩, hands, -⟩ := sent
+    obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, ⟨_, sends, rfl⟩, rfl⟩ := step.1
+    obtain ⟨-, _, ⟨_, -, d, ⟨built, -, -, -⟩, whole⟩, hands, -⟩ := sends
     obtain ⟨-, encodes, -⟩ := hands.2 _ (List.mem_singleton.mpr rfl)
     obtain ⟨v4, sourceLen, destinationLen, source, destination, protocol, -, -, -, -, -, payload, -⟩ := built
     have same : dg.header.src = d.header.src ∧ dg.header.dst = d.header.dst ∧ dg.header.protocol = d.header.protocol ∧
