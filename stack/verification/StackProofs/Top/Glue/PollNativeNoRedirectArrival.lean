@@ -29,20 +29,20 @@ theorem RoutedV4Obs.takes_nothing {above up} (obs : RoutedV4Obs c₀ es [] above
 
 theorem RoutedV4Obs.sends_nothing {below up} (obs : RoutedV4Obs c₀ es below [] up) :
     ∀ ev ∈ es, SendsNothing c₀ ev := fun _ member =>
-  ⟨fun _ shown => List.not_mem_nil (obs.above ▸ List.mem_flatMap_of_mem member shown),
+  ⟨List.flatMap_eq_nil_iff.mp obs.above _ member,
     fun _ shown => List.not_mem_nil (obs.down ▸ List.mem_flatMap_of_mem member shown)⟩
 
 /-- With no Redirect in force, and none stored, an IPv4 arrival whose events take none leaves none in force.
 `after` is the state the arrival left, or the one it comes to when the datagram it holds is let go. -/
 theorem RoutedV4Ready.no_redirect (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) {now : U64} {p : Slice U8} {link a}
-    (run : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s')) (stored : ReasmNoRedirect4 q.reasm)
+    (run : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s')) (stored : ReasmNoRedirect4 q)
     (runs : Machines.Rfc.Runs (· = { st with q := q }) (IpNativeRoutedStep c₀) es { st with q := q' })
     (quiet : ∀ ev ∈ es, SendsNothing c₀ ev) (plain : ∀ ev ∈ es, TakesNoRedirect c₀ ev)
     (then_ : RoutedV4Ready c e4 e6 r4 r6 g4 g6 after q') (same : redirOf after.host = redirOf s'.host)
     (before : redirOf s.host = none) : redirOf s'.host = none := by
   refine Option.eq_none_iff_forall_ne_some.mpr fun ⟨rs, rd, rt, rg⟩ learned => ?_
   have entry := List.mem_of_find?_eq_some (then_.inv.paths.inForce rs rd rt rg (same.trans learned))
-  have old := ipNativeRoutedRuns_routes (st := { st with q := q }) stored runs plain quiet _ entry rfl
+  have old := ipNativeRoutedRuns_route4 (st := { st with q := q }) stored runs plain quiet _ entry rfl
   rcases ready.noStale with empty | fresh
   · rcases ready.inv.paths.entries4 _ old rfl with ⟨_, _, _, _, held, _⟩ | ⟨_, gateway⟩
     · cases before.symm.trans held

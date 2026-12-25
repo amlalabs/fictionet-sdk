@@ -167,7 +167,7 @@ theorem RoutedV4Log.append (view : RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 s
       AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l { st with q := { q with six := real } } →
       AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ es)
         { st with q := { q' with six := real } })
-    (routes : ReasmNoRedirect4 q.reasm → (∀ ev ∈ es, TakesNoRedirect c₀ ev) → redirect = none → redirect' = none)
+    (routes : ReasmNoRedirect4 q → (∀ ev ∈ es, TakesNoRedirect c₀ ev) → redirect = none → redirect' = none)
     (taken : ∀ b, .offered b ∉ xs := by simp) :
     RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st real local6 counts l₀ (l ++ es) (h ++ xs) limit' redirect' n' q' := by
   obtain ⟨sixEq, lifted⟩ := ipNativeRoutedRuns_lift_six (realSix := real) suffix.keepsSix
@@ -189,7 +189,7 @@ theorem RoutedV4Log.append (view : RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 s
     left := fun counts => (log.left counts).append taken
     noRedirect := fun counts plain =>
       have before := fun ev member => plain ev (List.mem_append_left _ member)
-      routes (ipNativeRoutedRuns_stored (fun _ => ipEvolvedStart_stored) log.runs before)
+      routes (ipNativeRoutedRuns_stored log.runsInit before)
         (fun ev member => plain ev (List.mem_append_right _ member)) (log.noRedirect counts before)
     tail := log.tail.append fun e he => ipEvQuiet_of_preservesSix (suffix.keepsSix e he) }
 
@@ -307,7 +307,7 @@ theorem RoutedV4Arrival.arrives {s local_ s' : StackDriven.IpState R MB}
   have routes {es : List IpNativeRoutedEv} {q' : Whole.State} {b u}
       (suffix : RoutedV4Suffix c₀ { st with q := q } local_.host.now.val t es s'.host.now.val q')
       (obs : RoutedV4Obs c₀ es b [] u) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
-      (stored : ReasmNoRedirect4 q.reasm) (plain : ∀ ev ∈ es, TakesNoRedirect c₀ ev) :=
+      (stored : ReasmNoRedirect4 q) (plain : ∀ ev ∈ es, TakesNoRedirect c₀ ev) :=
     before.no_redirect run stored suffix.runs obs.sends_nothing plain ready rfl
   have owedWire {b : StackDriven.IpState R MB} {q' : Whole.State}
       (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 b q') :

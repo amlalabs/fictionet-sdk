@@ -83,33 +83,33 @@ theorem answer6_routes {sent6 : List (List UInt8 × List UInt8)}
     grind [cachedTooBig6_routes]
 
 theorem wholeStep_routes {q q' : Whole.State} {ev : Whole.Ev} (step : Whole.Step cfg ch q ev q') :
-    cachesRoute ev ∨ q'.paths.routes = q.paths.routes := by
+    cachesRoute ev ∨ q'.paths.routes ⊆ q.paths.routes := by
   cases ev with
   | send4 | send6 | out => exact .inl trivial
   | icmp4 =>
     obtain ⟨control, -, -, _, _, answer, -, rfl⟩ := step
-    exact answer4_routes control answer
+    exact (answer4_routes control answer).imp_right fun same _ held => by exact same ▸ held
   | completeReasmIcmp4 =>
     obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, control, -, -, _, _, answer, -, rfl⟩ := step
-    exact answer4_routes control answer
+    exact (answer4_routes control answer).imp_right fun same _ held => by exact same ▸ held
   | icmp6 =>
     obtain ⟨-, _, _, _, -, answer, rfl⟩ := step
-    exact .inr (answer6_routes answer)
+    exact .inr (answer6_routes answer ▸ List.Subset.refl _)
   | completeReasmIcmp6 =>
     obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, _, _, _, -, answer, rfl⟩ := step
-    exact .inr (answer6_routes answer)
+    exact .inr (answer6_routes answer ▸ List.Subset.refl _)
   | _ =>
     refine .inr ?_
-    simp only [Whole.Step, Whole.State.owe, Whole.Aged, HeldReleased, AdviceReceived, GatewayAdvice, PathUpdated, PathReported,
-      LinkFailureReceived, PmtuRaised, PathForgotten] at step
+    simp only [Whole.Step, Queued6, Whole.State.owe, Whole.Aged, HeldReleased, AdviceReceived, GatewayAdvice,
+      PathUpdated, PathReported, LinkFailureReceived, NextHopUnresolved, PmtuRaised, PathForgotten] at step
     grind [cachedTooBig6_routes]
 
 theorem takenStep_routes {wide : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
-    (step : TakenStep wide cfg ch q ev q') : cachesRoute ev ∨ q'.paths.routes = q.paths.routes := by
+    (step : TakenStep wide cfg ch q ev q') : cachesRoute ev ∨ q'.paths.routes ⊆ q.paths.routes := by
   cases ev with
-  | reject6 | handBack6 => obtain ⟨-, rfl⟩ := step; exact .inr rfl
+  | reject6 | handBack6 => obtain ⟨-, rfl⟩ := step; exact .inr (List.Subset.refl _)
   | completeReasmReject6 =>
-    obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, rfl⟩ := step; exact .inr rfl
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, rfl⟩ := step; exact .inr (List.Subset.refl _)
   | _ => exact wholeStep_routes (takenStep_plain rfl step)
 
 end IpLayerTop
