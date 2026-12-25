@@ -67,6 +67,8 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
       else if operation.isAppOf ``ite &&
           ((← inferType operation).find? (·.isConstOf ``fictionet_layer_tcp.conn.Receiving)).isSome then
         evalTactic (← `(tactic| stamps_step $h:ident at $(← rowRead operation)))
+      else if ((← inferType operation).find? (·.isConstOf ``fictionet_layer_tcp.conn.Stamps)).isSome then
+        evalTactic (← `(tactic| stamps_read $h:ident at $(← rowRead operation)))
       else
         evalTactic (← `(tactic| (
           obtain ⟨_, _, $h:ident⟩ := Library.bind_ok_inv $arg
@@ -109,9 +111,10 @@ private theorem arrive_open_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
       exact (Library.ok_pair_inj finChosen).1
   subst fin
   simp only [uncurry_apply_pair] at run
-  iterate 2
-    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
+  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  stamps_read run at row
+  simp only [uncurry_apply_pair] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   rcases TcpLayerWalk.ite_cases run with ⟨fast, run⟩ | ⟨_, run⟩
   -- Only an ESTABLISHED row takes the fast path.
@@ -142,7 +145,9 @@ theorem arrive_open_with_waiter {row next : conn.Conn B E}
     | kept => exact kept
     | settled _ _ _ _ refresh =>
       have crossed := refresh_cold_mask_waiter refresh
-      exact crossed.trans kept
+      refine crossed.trans (HolderKept.trans ?_ kept)
+      exact Keeps.of_same rfl rfl rfl id (fun _ => id)
+        (received_of_recv rfl (by dsimp only [crossingSettled]; split <;> rfl))
 
 #print axioms arrive_open_with_waiter
 

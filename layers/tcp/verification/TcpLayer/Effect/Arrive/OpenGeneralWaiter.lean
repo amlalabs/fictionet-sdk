@@ -107,8 +107,8 @@ private theorem go_tail_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
       match syn, synAck with
       | true, ⟨_, settle, refresh⟩ =>
         obtain ⟨_, _, -, -, rfl⟩ := (syn_ack_ecn_effect iR iM eR eM marked seg _).mp settle
-        have kept := refresh_cold_mask_waiter refresh
-        exact kept
+        exact (refresh_cold_mask_waiter refresh).trans (Keeps.of_same rfl rfl rfl id (fun _ => id)
+          (received_of_recv rfl (by dsimp only [ecnOffIf]; split <;> rfl)))
       | false, same =>
         obtain rfl : entered = marked := same
         keeps_row

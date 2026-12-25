@@ -51,14 +51,18 @@ private theorem syn_handshake_waiter {row next : conn.Conn B E} {mss : Option U1
   cases run with
   | @intro heardRow irs received agreed heard _ _ agree refresh =>
     have heardMark := heard_waiter heard
-    have inputMark : Keeps (synSentAgreeInput heardRow irs received) heardRow :=
-      .of_opening rfl rfl rfl (.inl ((TcpLayerArrive.heard_frame iR iM eR eM _ _ _ heard).2.1.trans opening))
-    have agreeMark := agree_waiter agree
+    have still := (TcpLayerArrive.heard_frame iR iM eR eM _ _ _ heard).2.1.trans opening
+    have inputMark : Keeps (synSentAgreeInput heardRow irs received) heardRow := .of_opening rfl rfl rfl (.inl still)
+    have agreeMark := agree_waiter agree still
     have refreshMark := refresh_cold_mask_waiter refresh
     have afterAgree : Keeps (synSentAfterAgree heardRow agreed ack) agreed := by
       unfold synSentAfterAgree
       split <;> split <;> keeps_row
-    exact refreshMark.trans (afterAgree.trans (agreeMark.trans (inputMark.trans heardMark)))
+    have ecnMark : Keeps (synSentEcnInput (synSentAfterAgree heardRow agreed ack) seg.flags ack)
+        (synSentAfterAgree heardRow agreed ack) :=
+      .of_same rfl rfl rfl id (fun _ => id)
+        (received_of_recv rfl (by dsimp only [synSentEcnInput]; split <;> split <;> rfl))
+    exact refreshMark.trans (ecnMark.trans (afterAgree.trans (agreeMark.trans (inputMark.trans heardMark))))
 
 private theorem syn_handshake_state {row next : conn.Conn B E} {mss : Option U16} {scaling : Option U8}
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8} {ack : Bool}

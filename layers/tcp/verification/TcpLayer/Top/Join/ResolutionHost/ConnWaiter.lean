@@ -6,7 +6,6 @@ import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Alive.FinWait2
 import TcpLayer.Effect.Arrive.CloseRow
-import TcpLayer.Effect.User.QueueActiveReset
 import TcpLayer.Effect.User.SendRefusal
 import TcpLayer.Effect.User.SendWrittenUrgent
 import TcpLayer.Effect.User.Consume
@@ -37,20 +36,6 @@ theorem refresh_cold_mask_keeps_waiter {row out : conn.Conn B E}
   obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM row
   obtain rfl := Library.ok_inj (run.symm.trans shaped)
   keeps_row
-
-theorem queue_active_reset_keeps_waiter {row out : conn.Conn B E}
-    (run : user.Conn.queue_active_reset iR iM eR eM row = ok out) : Keeps out row := by
-  rw [queue_active_reset_eq] at run
-  simp only [lift, bind_ok] at run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain rfl := Library.ok_inj run
-    keeps_row
-  · obtain rfl := Library.ok_inj run
-    keeps_row
 
 /-- A SEND is refused in LISTEN. -/
 private theorem past_listen_of_send {row : conn.Conn B E} (taken : user.Conn.send_refusal row = ok none) :

@@ -52,12 +52,11 @@ theorem agree_same_waiter {row next : conn.Conn B E} {mss : Option U16}
 theorem agree_waiter {row next : conn.Conn B E} {mss : Option U16}
     {scaling : Option U8} {stamps : Option (U32 × U32)}
     {sack : fictionet_proto_tcp.segment.Permitted} {shift : U8}
-    (run : arrive.Conn.agree iR iM eR eM row mss scaling stamps sack shift = ok next) :
-    Keeps next row := by
+    (run : arrive.Conn.agree iR iM eR eM row mss scaling stamps sack shift = ok next)
+    (opening : row.incarnation.state = .SynSent) : Keeps next row := by
   match agree_to_run iR iM eR eM run with
   | .agreed (refresh_ok := refresh) .. =>
-    have kept := refresh_cold_mask_waiter refresh
-    exact kept
+    exact (refresh_cold_mask_waiter refresh).trans (Keeps.of_opening rfl rfl rfl (.inl opening))
 
 theorem offer_syn_window_same_waiter {row next : conn.Conn B E}
     (run : arrive.Conn.offer_syn_window iR iM eR eM row = ok next) : waiter next = waiter row := by
