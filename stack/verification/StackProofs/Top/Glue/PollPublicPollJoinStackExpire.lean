@@ -38,7 +38,7 @@ theorem public_expire_law (p : PublicProfile) : PublicExpireLaw p := by
         publicInitialSix m.base.ipStart last (m.ipLog ++ ie) m.ipEvents) : ipOwedOutputs ie = [] ∧
         Stamped m.ipRules m.ipLog before.ifaceState.stack.last_now (m.ipLog ++ ie) :=
       ⟨ipOwed_quiet (more := []) here (by rw [List.append_nil]; exact there) rfl,
-        (here.calledInTime there timed).stamped⟩
+        (IpNativeUnifiedRel.calledInTime here there timed).stamped⟩
     rcases at_.lower.lower with staged | aligned <;> rcases lower with staged' | aligned'
     · exact read staged.ip staged'.ip
     · exact read staged.ip aligned'.ip
@@ -46,16 +46,21 @@ theorem public_expire_law (p : PublicProfile) : PublicExpireLaw p := by
     · exact read aligned.ip aligned'.ip
   have alone : LowerAlone [] [] := ⟨⟨rfl, rfl⟩, rfl, rfl⟩
   refine .lower_alone (owed := ⟨ip⟩) (applied := m.applied) (target := m.linkTarget) (le := []) (ie := ie) at_ ?_ alone
-    rfl rfl rfl rfl ipQuiet (fun _ here => nomatch here) (by rw [List.append_nil]; exact .refl _ _) stamped
-    (fun _ here => nomatch here)
+    rfl rfl rfl rfl ipQuiet nofun (by rw [List.append_nil]; exact .refl _ _) stamped nofun
     ⟨(ipOwedOutputs_append _ _).trans (by rw [quiet, List.append_nil]), alone.units rfl⟩
-  refine ⟨?_, at_.lower.ready.expire ended,
-    ⟨at_.lower.sources.1, at_.lower.sources.2, at_.lower.sources.3, at_.lower.sources.4⟩,
-    at_.lower.anyIpCopied.trans (by rw [native_ip_expire_keeps_config ended]), at_.lower.medium, at_.lower.marked,
-    at_.lower.deviceMtu, at_.lower.maxTime, at_.lower.timeRead,
-    at_.lower.installed.of_same (SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ended)).settled, ⟨rfl⟩⟩
-  simp only [PublicModel.lowerWent, List.append_nil]
-  exact lower
+  have went : ColdWildcardLowerAt m.base.link m.base.linkClock m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
+      (unlimitedStack { before.ifaceState.stack with ip }) m.linkTarget (m.linkLog ++ []) (m.linkEvents ++ [])
+      (m.ipLog ++ ie) (m.ipEvents ++ []) := by
+    simp only [List.append_nil]
+    exact lower
+  exact { at_.lower with
+    lower := went, ready := at_.lower.ready.expire ended, sources := { at_.lower.sources with }
+    anyIpCopied := at_.lower.anyIpCopied.trans (by rw [native_ip_expire_keeps_config ended])
+    installed := at_.lower.installed.of_same
+      (SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ended)).settled
+    owed := ⟨rfl⟩, called := StackStep.keeps_linkCalled (.untouched rfl) at_.lower.called
+    held := .quiet (m := m) at_.lower went rfl nofun alone.linked ipQuiet
+    arp := at_.lower.arp.frame rfl (List.append_nil _) rfl }
 
 #print axioms public_expire_law
 
