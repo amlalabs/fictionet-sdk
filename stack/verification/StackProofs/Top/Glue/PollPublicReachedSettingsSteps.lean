@@ -120,15 +120,15 @@ theorem tcp_step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {
   | set_options ran => exact set ran start
   | listen ran => exact frame.listen ran start
   | connect ran => exact frame.connect ran start
-  | send_room ran => exact frame.send_room ran _ start
-  | send_written ran => exact frame.send_written ran start
-  | send_slice ran => exact frame.send_slice ran start
-  | recv_slice ran => exact frame.recv_slice ran start
-  | consume ran => exact frame.consume ran start
-  | close ran => exact frame.close ran start
-  | abort ran => exact frame.abort ran start
-  | take_icmp_error ran => exact frame.take_icmp_error ran start
-  | take_abandoned ran => exact frame.take_abandoned ran start
+  | send_room ran => exact frame.entry.send_room ran _ start
+  | send_written ran => exact frame.entry.send_written ran start
+  | send_slice ran => exact frame.entry.send_slice ran start
+  | recv_slice ran => exact frame.entry.recv_slice ran start
+  | consume ran => exact frame.entry.consume ran start
+  | close ran => exact frame.entry.close ran start
+  | abort ran => exact frame.entry.abort ran start
+  | take_icmp_error ran => exact frame.entry.take_icmp_error ran start
+  | take_abandoned ran => exact frame.entry.take_abandoned ran start
 
 /-- `accept` keeps `I`: each of its arms is `add_tcp`, `set_options`, `listen` and `remove_tcp`, or
 reads alone. -/
@@ -141,8 +141,8 @@ theorem accept (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {be
     cases arm with
     | full add => exact frame.add_tcp add held
     | listening add s l => exact frame.listen l (set s (frame.add_tcp add held))
-    | listenRefused add s l _ remove => exact frame.remove_tcp remove (frame.listen l (set s (frame.add_tcp add held)))
-    | optionsRefused add s _ remove => exact frame.remove_tcp remove (set s (frame.add_tcp add held))
+    | listenRefused add s l _ remove => exact frame.entry.remove_tcp remove (frame.listen l (set s (frame.add_tcp add held)))
+    | optionsRefused add s _ remove => exact frame.entry.remove_tcp remove (set s (frame.add_tcp add held))
   cases accept_run ran with
   | unarmed _ arm => exact fresh arm start
   | unarmedRefused _ arm => exact fresh arm start
@@ -156,20 +156,20 @@ theorem step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {befo
     (step : SocketSetStep tcp udp before after) (start : I before.tcp) : I after.tcp := by
   cases step with
   | add_tcp ran => exact frame.add_tcp ran start
-  | remove_tcp ran => exact frame.remove_tcp ran start
-  | release_tcp ran => exact frame.release_tcp ran start
+  | remove_tcp ran => exact frame.entry.remove_tcp ran start
+  | release_tcp ran => exact frame.entry.release_tcp ran start
   | accept ran => exact frame.accept set ran start
   | tcp step => exact frame.tcp_step set step start
   | untouched same => rw [same]; exact start
-  | unblocked ran => exact frame.entries.unblocked ran start
-  | sync_sockets ran => exact frame.entries.sync_sockets ran start
-  | @poll _ _ _ _ s dev _ _ _ ran => exact frame.entries.poll (start := ⟨s, dev, before⟩) ran start
+  | unblocked ran => exact frame.entry.polled.entries.unblocked ran start
+  | sync_sockets ran => exact frame.entry.polled.entries.sync_sockets ran start
+  | @poll _ _ _ _ s dev _ _ _ ran => exact frame.entry.polled.entries.poll (start := ⟨s, dev, before⟩) ran start
   | @poll_ingress_single _ _ _ _ s dev _ _ _ ran =>
-    exact frame.entries.poll_ingress_single (start := ⟨s, dev, before⟩) ran start
-  | @poll_egress _ _ _ _ s dev _ _ _ ran => exact frame.entries.poll_egress (start := ⟨s, dev, before⟩) ran start
+    exact frame.entry.polled.entries.poll_ingress_single (start := ⟨s, dev, before⟩) ran start
+  | @poll_egress _ _ _ _ s dev _ _ _ ran => exact frame.entry.polled.entries.poll_egress (start := ⟨s, dev, before⟩) ran start
   | poll_maintenance ran =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
-    exact frame.same start rfl
+    exact frame.same start ⟨rfl, rfl, rfl⟩
 
 theorem history (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {start reached : Socks}
     (steps : Relation.ReflTransGen (SocketSetStep tcp udp) start reached) (held : I start.tcp) : I reached.tcp := by

@@ -85,9 +85,9 @@ private theorem since_prepared {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
   obtain ⟨next, log, accepted, ends, owing, ⟨ordinary, run⟩, logged, crossing, written, carried⟩ := since.carried
   obtain ⟨o, u', ran, after, ready⟩ := carried.prepare p.storage.udpLayer now
   obtain ⟨old, sends, reads⟩ := written
-  refine ⟨o, u', ran, after.on ⟨ordinary, ?_⟩ ?_ crossing ⟨old, sends.trans ?_, reads⟩, ready⟩
+  refine ⟨o, u', ran, after.on ⟨ordinary, ?_⟩ ⟨?_, logged.2⟩ crossing ⟨old, sends.trans ?_, reads⟩, ready⟩
   · change next.ordinary ++ [] = _; rw [List.append_nil]; exact run
-  · change next.log ++ [] = _; rw [List.append_nil]; exact logged
+  · change next.log ++ [] = _; rw [List.append_nil]; exact logged.1
   · change _ = PublicUdpLog.sends (next.log ++ []); rw [List.append_nil]
 
 /-- `Lawful.prepare` of UDP, for any reached table. -/

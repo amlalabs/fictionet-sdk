@@ -113,6 +113,9 @@ structure RowsRel (mem : memory.Memory M Bf Rn Rw Ow) (R : Usize → conn.Conn B
     (before after : Tcp M Bf Rn Rw Ow) : Prop where
   back : ∀ i row, SlotSome mem after i row → ∃ old, SlotSome mem before i old ∧ R i old row
   forth : ∀ i old, SlotSome mem before i old → ∃ row, SlotSome mem after i row ∧ R i old row
+  /-- The table has as many places as before. -/
+  count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows
 
 section rel
 
@@ -122,6 +125,7 @@ theorem RowsRel.mono {before after : Tcp M Bf Rn Rw Ow} (step : RowsRel mem R be
     (weaker : ∀ i old row, R i old row → S i old row) : RowsRel mem S before after where
   back i row slot := (step.back i row slot).imp fun old => .imp_right (weaker i old row)
   forth i old slot := (step.forth i old slot).imp fun row => .imp_right (weaker i old row)
+  count := step.count
 
 /-- One step after another. -/
 theorem RowsRel.comp {a b c : Tcp M Bf Rn Rw Ow} (first : RowsRel mem R a b) (second : RowsRel mem S b c)
@@ -134,6 +138,38 @@ theorem RowsRel.comp {a b c : Tcp M Bf Rn Rw Ow} (first : RowsRel mem R a b) (se
     obtain ⟨mid, midSlot, early⟩ := first.forth i old slot
     obtain ⟨row, newSlot, late⟩ := second.forth i mid midSlot
     exact ⟨row, newSlot, both i old mid row early late⟩
+  count := second.count.trans first.count
+
+/-- A step that leaves the rows. -/
+theorem RowsRel.of_rows {before after : Tcp M Bf Rn Rw Ow} (all : ∀ i row, R i row row)
+    (same : after.rows = before.rows) : RowsRel mem R before after := by
+  have slots : ∀ i row, SlotSome mem after i row ↔ SlotSome mem before i row := fun _ _ => by
+    simp only [SlotSome, same]
+  exact ⟨fun i row slot => ⟨row, (slots i row).mp slot, all i row⟩,
+    fun i row slot => ⟨row, (slots i row).mpr slot, all i row⟩, congrArg _ same⟩
+
+/-- A step that keeps the count, and each place's row as it was or as `R` says. -/
+theorem RowsRel.of_reads {before after : Tcp M Bf Rn Rw Ow} (all : ∀ i row, R i row row)
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows)
+    (reads : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows i =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows i ∨
+      ∃ old row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows i = ok (some old) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows i = ok (some row) ∧
+        R i old row) : RowsRel mem R before after where
+  back i row slot := by
+    obtain ⟨n, counted, inside, read⟩ := slot
+    rcases reads i with same | ⟨old, next, prior, late, holder⟩
+    · exact ⟨row, ⟨n, count.symm.trans counted, inside, same.symm.trans read⟩, all i row⟩
+    · obtain rfl := Option.some.inj (Library.ok_inj (late.symm.trans read))
+      exact ⟨old, ⟨n, count.symm.trans counted, inside, prior⟩, holder⟩
+  forth i old slot := by
+    obtain ⟨n, counted, inside, read⟩ := slot
+    rcases reads i with same | ⟨prior, next, early, late, holder⟩
+    · exact ⟨old, ⟨n, count.trans counted, inside, same.trans read⟩, all i old⟩
+    · obtain rfl := Option.some.inj (Library.ok_inj (early.symm.trans read))
+      exact ⟨next, ⟨n, count.trans counted, inside, late⟩, holder⟩
+  count := count
 
 end rel
 
@@ -142,18 +178,25 @@ abbrev RowsKept (mem : memory.Memory M Bf Rn Rw Ow) : Tcp M Bf Rn Rw Ow → Tcp 
   RowsRel mem fun _ => SameHolder
 
 theorem RowsKept.refl (s : Tcp M Bf Rn Rw Ow) : RowsKept mem s s :=
-  ⟨fun _ row slot => ⟨row, slot, .refl row⟩, fun _ row slot => ⟨row, slot, .refl row⟩⟩
+  ⟨fun _ row slot => ⟨row, slot, .refl row⟩, fun _ row slot => ⟨row, slot, .refl row⟩, rfl⟩
 
 theorem RowsKept.trans {a b c : Tcp M Bf Rn Rw Ow} (first : RowsKept mem a b)
     (second : RowsKept mem b c) : RowsKept mem a c :=
   first.comp second fun _ _ _ _ => .trans
 
 theorem RowsKept.of_rows {before after : Tcp M Bf Rn Rw Ow} (same : after.rows = before.rows) :
-    RowsKept mem before after := by
-  have slots : ∀ i row, SlotSome mem after i row ↔ SlotSome mem before i row := fun _ _ => by
-    simp only [SlotSome, same]
-  exact ⟨fun i row slot => ⟨row, (slots i row).mp slot, .refl row⟩,
-    fun i row slot => ⟨row, (slots i row).mpr slot, .refl row⟩⟩
+    RowsKept mem before after :=
+  RowsRel.of_rows (fun _ => .refl) same
+
+theorem RowsKept.of_reads {before after : Tcp M Bf Rn Rw Ow}
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows)
+    (reads : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows i =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows i ∨
+      ∃ old row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows i = ok (some old) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows i = ok (some row) ∧
+        SameHolder old row) : RowsKept mem before after :=
+  RowsRel.of_reads (fun _ => .refl) count reads
 
 /-- `row_mut`'s write-back of nothing where it read nothing. -/
 theorem RowsKept.of_vacant (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
@@ -195,7 +238,7 @@ theorem RowsRel.of_write {R : Usize → conn.Conn Bf Rn → conn.Conn Bf Rn → 
     (written : after.rows = back (some row)) (others : ∀ i row, R i row row) (one : R at_ old row) :
     RowsRel mem R before after := by
   obtain ⟨elsewhere, fromAt, toAt⟩ := slot_write laws select written
-  refine ⟨fun i found slot => ?_, fun i found slot => ?_⟩
+  refine ⟨fun i found slot => ?_, fun i found slot => ?_, written ▸ (laws.rows.2.1 _ _ _ _ select row).1⟩
   · by_cases chosen : i = at_
     · subst chosen
       obtain ⟨rfl, prior⟩ := fromAt found slot
@@ -225,28 +268,6 @@ theorem RowsKept.of_same_back (laws : TcpStorageLaws mem) {before after : Tcp M 
   cases o with
   | none => exact .of_vacant laws select written
   | some old => exact .of_write laws select written (.refl old)
-
-/-- A step that keeps the count, and each place's row as it was or held as it was. -/
-theorem RowsKept.of_reads {before after : Tcp M Bf Rn Rw Ow}
-    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows)
-    (reads : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows i =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows i ∨
-      ∃ old row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows i = ok (some old) ∧
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows i = ok (some row) ∧
-        SameHolder old row) : RowsKept mem before after where
-  back i row slot := by
-    obtain ⟨n, counted, inside, read⟩ := slot
-    rcases reads i with same | ⟨old, next, prior, late, holder⟩
-    · exact ⟨row, ⟨n, count.symm.trans counted, inside, same.symm.trans read⟩, .refl row⟩
-    · obtain rfl := Option.some.inj (Library.ok_inj (late.symm.trans read))
-      exact ⟨old, ⟨n, count.symm.trans counted, inside, prior⟩, holder⟩
-  forth i old slot := by
-    obtain ⟨n, counted, inside, read⟩ := slot
-    rcases reads i with same | ⟨prior, next, early, late, holder⟩
-    · exact ⟨old, ⟨n, count.trans counted, inside, same.trans read⟩, .refl old⟩
-    · obtain rfl := Option.some.inj (Library.ok_inj (early.symm.trans read))
-      exact ⟨next, ⟨n, count.trans counted, inside, late⟩, holder⟩
 
 /-! ## A step that changes one row -/
 

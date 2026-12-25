@@ -3,14 +3,13 @@ import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollPublicAddressesHeld
 
-/-! # The source read, where it answers an address, at every call of every trace
+/-! # The source read, at every call of every trace
 
 `ReadsTrue` asks of `source_for remote` that an address it answers is one of the interface's, in the family of
-`remote`, and for IPv4 one on the network of `remote` when there is one (`SourceFor`). `source_some_run`
+`remote`, and for IPv4 one on the network of `remote` when there is one, and that it answers none only where the interface has no
+address in that family (`SourceFor`). `source_run`
 says so for the running stack: for a network the public constructor made, at every call of every trace
-of public calls, for every step the call shows (`StepOf`), and for any records and any program.
-
-NOT proved here: the arm of `SourceFor` for a read that answers no address. -/
+of public calls, for every step the call shows (`StepOf`), and for any records and any program. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip
@@ -67,24 +66,48 @@ theorem sourceFor_some (s : Settings) (r : Records) {cx : iface.context.Context}
       obtain rfl : c.address = u := UScalar.eq_equiv_bv_eq _ _ |>.mpr same
       exact ⟨rfl, six c own, fun v4 => by cases v4⟩
 
-/-- A source read of the step that answers an address answers a source for the remote. -/
+/-- `source_for` answers no address only where the interface has none in the family of `remote`. -/
+theorem sourceFor_none (s : Settings) (r : Records) {cx : iface.context.Context} (held : AddressesHeld cx)
+    {remote : fictionet_core.addresses.Address} (ran : iface.context.Context.source_for cx remote = ok none) :
+    SourceFor s r cx.addressing remote none := by
+  suffices heldBy cx.addressing (isV6 remote) = [] by intro c mem; rw [this] at mem; cases mem
+  cases remote with
+  | V4 octets =>
+    have none_ := Option.map_eq_none_iff.mp (Library.ok_inj ((source_for_v4 cx octets).symm.trans ran))
+    have first := (Option.or_eq_none_iff.mp (Option.map_eq_none_iff.mp none_)).2
+    exact List.map_eq_nil_iff.mpr (List.head?_eq_none_iff.mp first)
+  | V6 octets =>
+    refine List.map_eq_nil_iff.mpr ?_
+    by_cases zero : core.num.U128.from_be_bytes octets = 0#u128
+    · have first := Library.ok_inj ((source_for_v6_unspecified cx octets zero).symm.trans ran)
+      exact List.head?_eq_none_iff.mp (Option.map_eq_none_iff.mp first)
+    · obtain ⟨choice, run, selected⟩ := source_for_v6 cx octets zero
+      obtain rfl := Option.map_eq_none_iff.mp (Library.ok_inj (run.symm.trans ran))
+      refine List.eq_nil_iff_forall_not_mem.mpr fun c mem => selected _ (List.mem_map_of_mem mem) ⟨fun unspecified => ?_, ?_⟩
+      · have value : c.address.val = 0 := congrArg BitVec.toNat unspecified
+        exact held.valid6 c mem (.inr (.inl (by omega)))
+      · exact fun group => held.valid6 c mem (.inr (.inr group))
+
+/-- A source read of the step answers a source for the remote, or none where the interface has none. -/
 def SourceReadTrue (o : Offsets) (s : Settings) (step : Step) : Prop :=
-  ∀ (r : Records) (g : Program) (remote a : fictionet_core.addresses.Address),
-    step.call = .reads (.source remote (some a)) → ReadsTrue o s r g step (.source remote (some a))
+  ∀ (r : Records) (g : Program) (remote : fictionet_core.addresses.Address) (answer : Option fictionet_core.addresses.Address),
+    step.call = .reads (.source remote answer) → ReadsTrue o s r g step (.source remote answer)
 
 theorem sourceReadTrue (o : Offsets) (s : Settings) {before after : p.State}
     (held : AddressesHeld before.ifaceState.cx) (call : PublicCall p before after) {step : Step}
     (shown : StepOf call step) : SourceReadTrue o s step := by
-  intro r g remote a said
+  intro r g remote answer said
   rw [shown.said] at said
   cases call <;> simp only [shownBy, ProgramCall.reads.injEq, Reading.source.injEq, reduceCtorEq] at said
-  case sourceFor asked answer ran =>
+  case sourceFor asked given ran =>
     obtain ⟨rfl, rfl⟩ := said
     have same : step.addressing = before.ifaceState.cx.addressing :=
       (Library.ok_inj ((public_context_reads before.ifaceState).addressing.symm.trans shown.addressing)).symm
-    change SourceFor s r step.addressing asked (some a)
+    change SourceFor s r step.addressing asked given
     rw [same]
-    exact sourceFor_some s r held ran
+    cases given with
+    | some _ => exact sourceFor_some s r held ran
+    | none => exact sourceFor_none s r held ran
 
 /-- The same at every call of the trace, for every step the call shows. -/
 def SourceReadsAlong (o : Offsets) (s : Settings) : {before after : p.State} → PublicTrace p before after → Prop
@@ -98,12 +121,12 @@ theorem sourceReads_along (o : Offsets) (s : Settings) {before after : p.State} 
   | nil => trivial
   | cons call _ ih => exact ⟨fun _ shown => sourceReadTrue o s held call shown, ih (held.step call)⟩
 
-/-- **The source read that answers an address, for the running stack.** A network the public constructor
+/-- **The source read, for the running stack.** A network the public constructor
 made, and any trace of public calls from it. -/
-theorem source_some_run (o : Offsets) (s : Settings) {initial final : p.State} (start : PublicNetStart p initial)
+theorem source_run (o : Offsets) (s : Settings) {initial final : p.State} (start : PublicNetStart p initial)
     (calls : PublicTrace p initial final) : SourceReadsAlong o s calls :=
   sourceReads_along o s calls (.start start)
 
-#print axioms source_some_run
+#print axioms source_run
 
 end StackAcceptJoin

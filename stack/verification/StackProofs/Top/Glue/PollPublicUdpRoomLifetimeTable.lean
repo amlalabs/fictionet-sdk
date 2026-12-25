@@ -25,6 +25,31 @@ local notation "rowsOf" udp => memory.Memory.fictionet_corelayerRowsSelf_RowsSoc
 local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
+/-- One row written with its send queue aged and its binding kept, and nothing else of the table. -/
+private theorem UdpSplitRowWritten.steady {before : UdpSocks} {after : Udp UM U P Rows Addr} {slot : Usize}
+    {row next : Socket U P} (written : UdpSplitRowWritten udp before.udp.rows after.rows slot row next)
+    (same_ : UdpRowSteady (memOf udp) row next)
+    (permit : row.port ≠ 0#u16 → row.bootstrap = .Acquiring → next.bootstrap = .Acquiring) :
+    UdpTableSteady udp before { before with udp := after } := by
+  refine ⟨rfl, rfl, ⟨rfl, rfl⟩, fun old h => ⟨old, h, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩, written.count,
+    fun i row' h => ?_, fun i h => ?_, fun _ i _ was now _ _ _ _ read named held read' => ?_⟩
+  · by_cases here : i = slot
+    · subst here
+      obtain rfl := Option.some.inj (Library.ok_inj (written.read.symm.trans h))
+      exact ⟨next, written.wrote, same_⟩
+    · exact ⟨row', (written.other i here).trans h, .refl _, fun _ => ⟨rfl, rfl, rfl⟩⟩
+  · have other : i ≠ slot := by
+      rintro rfl
+      cases Library.ok_inj (written.read.symm.trans h)
+    exact (written.other i other).trans h
+  · by_cases here : i = slot
+    · subst here
+      obtain rfl := Option.some.inj (Library.ok_inj (written.read.symm.trans read))
+      obtain rfl := Option.some.inj (Library.ok_inj (written.wrote.symm.trans read'))
+      exact permit named held
+    · obtain rfl := Option.some.inj (Library.ok_inj (((written.other i here).trans read).symm.trans read'))
+      exact held
+
 /-- `bind` binds an unbound row. A bound one, such as a row with a room, is refused and
 nothing changes. -/
 theorem udpSockets_bind_steady (storage : UdpStorageLaws (memOf udp)) {before after : UdpSocks}
@@ -75,23 +100,7 @@ theorem udpSockets_bind_steady (storage : UdpStorageLaws (memOf udp)) {before af
                 · obtain ⟨_, _, bind⟩ := Library.bind_ok_inv bind
                   rw [← (Prod.mk.inj (Library.ok_inj bind)).2]
               rw [same_] at aged; exact aged
-            refine ⟨rfl, rfl, fun old h => ⟨old, h, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩, written.count,
-              fun i row' h => ?_, fun i h => ?_, fun _ i _ row' next _ _ _ _ was named held now => ?_⟩
-            · by_cases here : i = slot
-              · subst here
-                obtain rfl := Option.some.inj (Library.ok_inj (written.read.symm.trans h))
-                exact ⟨checked, written.wrote, tx, fun h => absurd free h⟩
-              · exact ⟨row', (written.other i here).trans h, .refl _, fun _ => ⟨rfl, rfl, rfl⟩⟩
-            · have other : i ≠ slot := by
-                rintro rfl
-                cases Library.ok_inj (written.read.symm.trans h)
-              exact (written.other i other).trans h
-            · have other : i ≠ slot := by
-                rintro rfl
-                obtain rfl := Option.some.inj (Library.ok_inj (written.read.symm.trans was))
-                exact named free
-              obtain rfl := Option.some.inj (Library.ok_inj (((written.other i other).trans was).symm.trans now))
-              exact held
+            exact written.steady ⟨tx, fun h => absurd free h⟩ fun named _ => absurd free named
         cases (UdpLayerSim.bind_at_effect (memOf udp) _ _ _ _ _).1 bound with
         | invalid | missing | occupied | inUse => exact .refl _
         | noPort => exact .of_rows rfl rfl rfl (.refl _)
@@ -114,7 +123,8 @@ private theorem receive_steady (storage : UdpStorageLaws (memOf udp)) {before : 
     {row : Socket U P} {back : Option (Socket U P) → Rows}
     (mutable : (rowsOf udp).row_mut before.udp.rows slot = ok (some row, back)) (rx : Queue U P) :
     UdpTableSteady udp before { before with udp := { before.udp with rows := back (some { row with rx := rx }) } } :=
-  .of_rows rfl rfl rfl (.write storage.rows mutable ⟨rfl, rfl, rfl, .refl _⟩)
+  UdpSplitRowWritten.steady (udpSplitRowWritten_of_back storage.rows mutable { row with rx := rx })
+    ⟨.refl _, fun _ => ⟨rfl, rfl, rfl⟩⟩ fun _ held => held
 
 theorem udpSockets_recv_steady (storage : UdpStorageLaws (memOf udp)) {before after : UdpSocks}
     {handle : sockets.UdpHandle} {answer : core.result.Result (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError}
@@ -237,13 +247,13 @@ theorem udpSockets_send_slice_fields (storage : UdpStorageLaws (memOf udp)) (ent
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after)) :
-    after.set = before.set ∧ after.count = before.count ∧
+    after.set = before.set ∧ after.count = before.count ∧ UdpSizesKept before after ∧
       (rowsOf udp).count after.udp.rows = (rowsOf udp).count before.udp.rows := by
   cases udpSockets_send_slice_call storage.rows entriesLaw ran with
-  | invalidHandle => exact ⟨rfl, rfl, rfl⟩
-  | refused _ _ _ frame => rw [frame]; exact ⟨rfl, rfl, rfl⟩
-  | full _ _ _ _ _ mutRow _ frame => rw [frame]; exact ⟨rfl, rfl, (udpSplitRowsSame_of_back storage.rows mutRow).count⟩
-  | queued _ _ _ _ rows _ frame => exact ⟨by rw [frame], by rw [frame], rows.count⟩
+  | invalidHandle => exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl⟩
+  | refused _ _ _ frame => rw [frame]; exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl⟩
+  | full _ _ _ _ _ mutRow _ frame => rw [frame]; exact ⟨rfl, rfl, ⟨rfl, rfl⟩, (udpSplitRowsSame_of_back storage.rows mutRow).count⟩
+  | queued _ _ _ _ rows _ frame => rw [frame]; exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rows.count⟩
 
 /-- What `close` leaves: for a refused handle the table as it was, else an entry that
 has no tag and no reservation, on its own row only. -/

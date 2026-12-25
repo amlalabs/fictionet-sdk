@@ -51,7 +51,7 @@ theorem ColdWildcardResolvingHistory.At.datagram_taken {udp : sockets.UdpMemory 
   obtain rfl := Library.ok_inj (pop.symm.trans taken.pop)
   obtain rfl : rx₁ = left := congrArg Socket.rx same_
   have record : UdpReceiveRecord (udpMemOf udp) slot row rx₁ m pay run run' copied :=
-    ⟨octets, received.receive, received.held⟩
+    ⟨octets, received.receive, received.held, received.tells⟩
   -- The same step on the table without the lookups, which are then put back.
   obtain ⟨p, cleared, stP⟩ := st.ready rows
   obtain ⟨p', cleared', write⟩ := cleared.row_written rows taken.write rfl

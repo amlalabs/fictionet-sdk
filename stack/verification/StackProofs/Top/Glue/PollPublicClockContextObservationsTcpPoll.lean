@@ -6,19 +6,23 @@ import StackProofs.Top.Glue.PollRankLower
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Effect.Time.MaxInstantMs
-import TcpLayer.Top.Join.RowsNumbered
+import TcpLayer.Top.Calls.OverBack
+import TcpLayer.Top.Join.HoldersSteps
 
 /-! # The TCP half of the socket set through a poll, up to egress
 
 `TcpSocketsPolled` is what every phase of a poll keeps: the number of named
 sockets, the tags and states of the entries, on lawful storage the generation of
 every row of the host, a resting host while no socket is named and no arrival
-marked the layer pending, and a table clock at the time the stack's clock reads. -/
+marked the layer pending, and a table clock at the time the stack's clock reads. No
+phase takes the marks `pending` and `touched` back, and one that marks nothing ends no
+connection. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage StackEffect.StorageSliceVec
 open TcpLayerTopInv (TcpStorageLaws)
-open TcpLayerTopJoin (RowsNumbered)
+open TcpLayerTopJoin (HoldersKept)
+open TcpTop (OverBack)
 
 set_option autoImplicit false
 
@@ -40,16 +44,19 @@ structure TcpSocketsPolled (tcp : sockets.TcpMemory TM TE B G C O) (reads : U64)
   count : after.count = before.count
   entries : TcpEntriesMetaEq tcp before after
   numbers : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst →
-    RowsNumbered tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host
-  rest : before.count = 0#usize → after.pending = false → before.pending = false ∧
-    (TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst before.host →
-      TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst after.host)
+    HoldersKept tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host
+  pending : after.pending = false → before.pending = false
+  rest : before.count = 0#usize → after.pending = false →
+    TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst before.host →
+      TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst after.host
   clock : before.now = reads → after.now = reads
+  untouched : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst → after.touched = false →
+    before.touched = false ∧ OverBack tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr} {reads : U64}
 
 theorem TcpSocketsPolled.refl (ts : TcpSocks) : TcpSocketsPolled tcp reads ts ts :=
-  ⟨rfl, .refl tcp ts, fun _ => .refl _, fun _ pending => ⟨pending, id⟩, id⟩
+  ⟨rfl, .refl tcp ts, fun _ => .refl _, id, fun _ _ => id, id, fun _ same => ⟨same, .refl _⟩⟩
 
 theorem TcpSocketsPolled.of_eq {before after : TcpSocks} (same : after = before) :
     TcpSocketsPolled tcp reads before after := by
@@ -58,28 +65,38 @@ theorem TcpSocketsPolled.of_eq {before after : TcpSocks} (same : after = before)
 theorem TcpSocketsPolled.trans {a b c : TcpSocks} (first : TcpSocketsPolled tcp reads a b)
     (second : TcpSocketsPolled tcp reads b c) : TcpSocketsPolled tcp reads a c := by
   refine ⟨second.count.trans first.count, first.entries.trans second.entries,
-    fun laws => (first.numbers laws).trans (second.numbers laws), fun none pending => ?_,
-    fun at_ => second.clock (first.clock at_)⟩
-  obtain ⟨mid, last⟩ := second.rest (first.count.trans none) pending
-  obtain ⟨start, next⟩ := first.rest none mid
-  exact ⟨start, fun idle => last (next idle)⟩
+    fun laws => (first.numbers laws).trans (second.numbers laws), fun quiet => first.pending (second.pending quiet),
+    fun none quiet idle => second.rest (first.count.trans none) quiet (first.rest none (second.pending quiet) idle),
+    fun at_ => second.clock (first.clock at_), fun laws same => ?_⟩
+  obtain ⟨same, late⟩ := second.untouched laws same
+  obtain ⟨same, early⟩ := first.untouched laws same
+  exact ⟨same, early.trans late⟩
 
 /-- A change of the host and of the marks alone. -/
 theorem TcpSocketsPolled.of_host {before after : TcpSocks} (count : after.count = before.count)
     (entries : after.entries = before.entries) (pending : after.pending = before.pending)
     (numbers : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst →
-      RowsNumbered tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host)
+      HoldersKept tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host)
     (clock : before.now = reads → after.now = reads)
     (rest : TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst before.host →
-      TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst after.host) : TcpSocketsPolled tcp reads before after :=
+      TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst after.host)
+    (untouched : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst → after.touched = false →
+      before.touched = false ∧ OverBack tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host) :
+    TcpSocketsPolled tcp reads before after :=
   ⟨count, fun es read => ⟨es, entries ▸ read, rfl, fun _ _ _ h1 h2 => by
     cases Option.some.inj (h1.symm.trans h2); exact ⟨rfl, rfl, rfl⟩⟩,
-    numbers, fun _ none => ⟨pending ▸ none, rest⟩, clock⟩
+    numbers, fun quiet => pending ▸ quiet, fun _ _ => rest, clock, untouched⟩
+
+/-- What a phase that marks the table does, seen from the same table marked. -/
+theorem TcpSocketsPolled.of_touched {before after : TcpSocks}
+    (step : TcpSocketsPolled tcp reads before { after with touched := true }) :
+    TcpSocketsPolled tcp reads { before with touched := true } { after with touched := true } :=
+  { step with untouched := fun _ same => nomatch same }
 
 /-- The clock step that begins a poll. -/
 theorem TcpSocketsPolled.clocked (ss : Socks) :
     TcpSocketsPolled tcp reads ss.tcp (clockedSockets ss reads).tcp :=
-  .of_host rfl rfl rfl (fun _ => .refl _) (fun _ => rfl) id
+  .of_host rfl rfl rfl (fun _ => .refl _) (fun _ => rfl) id fun _ same => ⟨same, .refl _⟩
 
 /-- A time the facade can give is in the lower half of the clock's range. -/
 theorem stack_time_low {now : U64} (bound : now ≤ facade.MAX_INSTANT_MS) :
@@ -103,7 +120,8 @@ theorem unblocked_cold_tcp_polled {ss after : Socks}
   obtain ⟨host, cleared, run⟩ := Library.bind_ok_inv run
   pop run
   cases Library.ok_inj run
-  exact .of_host rfl rfl rfl (.of_unblocked · cleared) id fun idle => idle.unblocked tcpRows cleared
+  exact .of_host rfl rfl rfl (.of_unblocked · cleared) id (fun idle => idle.unblocked tcpRows cleared)
+    fun _ same => nomatch same
 
 theorem sync_sockets_slow_tcp_polled {s : iface.InterfaceOf R MB} {ss after : Socks}
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok after) :
@@ -112,7 +130,7 @@ theorem sync_sockets_slow_tcp_polled {s : iface.InterfaceOf R MB} {ss after : So
   exact (TcpSocketsPolled.of_host (before := ss.tcp)
     (after := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } }) rfl rfl rfl
     (fun _ => .of_device_mtu rfl) id
-    fun idle => idle.set_device_mtu rfl).trans (unblocked_cold_tcp_polled tcpRows sync.unblocked)
+    (fun idle => idle.set_device_mtu rfl) fun _ same => ⟨same, .of_device_mtu rfl⟩).trans (unblocked_cold_tcp_polled tcpRows sync.unblocked)
 
 theorem prepare_sockets_bootstrap_tcp_polled {s : iface.InterfaceOf R MB} {ss next : Socks} {active : Bool}
     (ran : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s ss = ok (active, next)) :
@@ -159,12 +177,18 @@ theorem socket_arrive_tcp_polled {ss after : Socks} {tick : U64} {record answer}
       intro none
       simp only [none, ↓reduceIte] at mark
       exact (Library.ok_inj mark).symm
+    have kept : pending = false → ss.tcp.pending = false := by
+      rintro rfl
+      split at mark
+      · cases Library.ok_inj mark
+      · exact Library.ok_inj mark
     have shape : after.tcp.count = ss.tcp.count ∧ after.tcp.entries = ss.tcp.entries ∧ after.tcp.pending = pending ∧
-        after.tcp.host = host ∧ after.tcp.now = ss.tcp.now := by
-      cases a <;> (cases (Library.ok_pair_inj run).2; exact ⟨rfl, rfl, rfl, rfl, rfl⟩)
+        after.tcp.host = host ∧ after.tcp.now = ss.tcp.now ∧ after.tcp.touched = true := by
+      cases a <;> (cases (Library.ok_pair_inj run).2; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
     refine ⟨shape.1, fun es read => ⟨es, shape.2.1 ▸ read, rfl, fun _ _ _ h1 h2 => by
       cases Option.some.inj (h1.symm.trans h2); exact ⟨rfl, rfl, rfl⟩⟩,
-      fun laws => shape.2.2.2.1 ▸ .of_arrive laws arrives, fun none quiet => ?_, shape.2.2.2.2.trans⟩
+      fun laws => shape.2.2.2.1 ▸ .of_arrive laws arrives, fun quiet => kept (shape.2.2.1 ▸ quiet),
+      fun none quiet => ?_, shape.2.2.2.2.1.trans, fun _ same => by rw [shape.2.2.2.2.2] at same; cases same⟩
     rw [shape.2.2.1, marked none] at quiet
     cases quiet
   · split at run
@@ -195,7 +219,8 @@ theorem socket_learned_tcp_polled {ss after : Socks} {lesson}
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken at run
   obtain ⟨⟨first, host⟩, learned, run⟩ := Library.bind_ok_inv run
   have step : TcpSocketsPolled tcp reads ss.tcp { ss.tcp with host } :=
-    .of_host rfl rfl rfl (fun _ => .of_learned learned) id fun idle => idle.learned learned
+    .of_host rfl rfl rfl (fun _ => .of_learned learned) id (fun idle => idle.learned learned) fun _ same =>
+      ⟨same, .of_learned learned⟩
   cases first with
   | some => cases (Library.ok_pair_inj run).2; exact step
   | none =>
@@ -214,7 +239,8 @@ theorem socket_failed_v6_tcp_polled {ss after : Socks} {now hop : U64}
     rcases out with ⟨i, t1, i1, i2, i3, i4, t2, i5, i6, o, i7, a, i8, i9, bm, o1, t3, i10, i11, i12, i13, i14, b⟩
     exact congrArg sockets.SocketSet.tcp (Library.ok_inj run).symm
   rw [shape]
-  exact .of_host rfl rfl rfl (fun laws => .of_failed laws (now := now) failed) id fun idle => idle.failed_v6 tcpRows failed
+  exact .of_host rfl rfl rfl (fun laws => .of_failed laws (now := now) failed) id
+    (fun idle => idle.failed_v6 tcpRows failed) fun laws same => ⟨same, .of_failed laws (now := now) failed⟩
 
 end
 

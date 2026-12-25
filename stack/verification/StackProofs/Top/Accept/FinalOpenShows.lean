@@ -3,8 +3,8 @@ import StackProofs.Top.Accept.FinalStands
 /-! # OPEN: the fields of `CallShows` that no theorem gives for one call
 
 NOT PROVED. Each lemma is one field of `CallShows` for one call of a program, from what stands before it;
-`inForcePolls` is the field `inForce` for the polls, `pollSays` the field `polled` for every call but the
-two questions for the next poll, and `reads` the field `reads` for the readings `readJoined` leaves.
+`inForcePolls` is the field `inForce` for the polls, and `pollSays` the field `polled` for every call but the
+two questions for the next poll.
 The fields of `SettingsAsked` and of `WakesFor` are in files of their own. Nothing else is in this file. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -19,12 +19,6 @@ open StackGlue.Poll StackAccept
 variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {call : PublicCall p before after}
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
-
-/-- The readings whose clause a theorem gives from what the join carries. -/
-def readJoined : Reading → Bool
-  | .group .. | .anyIp _ | .receiveLimit _ | .addresses _ | .routes _ | .medium _ | .mtu _ | .broadcast ..
-  | .hardware _ | .reassemblyTimeout _ | .source _ (some _) => true
-  | _ => false
 
 theorem link (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     OnClock (linkRules s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) ∧
@@ -64,9 +58,5 @@ theorem inForcePolls (c : CallRan codeOffsets s n call m next seen entries calls
 theorem pollSays (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (notAt : ∀ asked due, step.call ≠ .wakeAt asked due) (notIn : ∀ asked wait, step.call ≠ .wakeIn asked wait) :
     PollSays codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g step := sorry
-
-theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items g r step) {what : Reading}
-    (said : step.call = .reads what) (rest : readJoined what = false) :
-    ReadsTrue codeOffsets s (r.and (recordsSeen seen items)) g step what := sorry
 
 end StackAccept.FinalOpen

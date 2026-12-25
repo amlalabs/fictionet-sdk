@@ -1,4 +1,7 @@
+import StackProofs.Top.Accept.SizesHeld
 import StackProofs.Top.Accept.StandsStep
+import StackProofs.Top.Accept.UdpNamesStart
+import StackProofs.Top.Accept.UdpUnboundIdleHeld
 import StackProofs.Top.Accept.ProgramTrace
 import StackProofs.Top.Accept.RunSteps
 import StackProofs.Top.Accept.StartsAtStation
@@ -37,13 +40,15 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
     (r : Records) : Prop where
   with_ : StandsWith o s n state m g r
   settings : SettingsStand s state m g
+  sizes : SizesHeld s state
+  idle : UdpUnboundIdle p.udp state.sockets.udp
   starts : StartsAtStation n m
   tcp : TcpStand o s g r
 
 /-- The medium of the native Link is the one of the settings. -/
 theorem Stood.medium {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
     {r : Records} (stood : Stood o s n state m g r) : state.ifaceState.stack.link.medium = s.medium :=
-  stood.with_.reached.lower.medium.trans stood.settings.model.medium.symm
+  stood.with_.reached.lower.medium.trans stood.with_.holds.medium.symm
 
 /-- What stands between two calls: on some device, at some model. -/
 def Stands (o : Offsets) (s : Settings) (n : Nat) (iface : p.Iface) (sockets : p.Sockets) (g : Program)
@@ -59,8 +64,12 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
       { reached := reached_on stood.with_.reached driver device
         records := { stood.with_.records with }
         program := { stood.with_.program with tcp := fun h e named => { stood.with_.program.tcp h e named with } }
-        table := tcpTableKept_on stood.with_.table driver }
+        table := tcpTableKept_on stood.with_.table driver
+        holds := { stood.with_.holds with }
+        unowed := stood.with_.unowed
+        names := stood.with_.names.on driver device }
     settings := stood.settings.on driver device
+    sizes := { stood.sizes with }
     starts := { stood.starts with } }
 
 /-- And back to the device type of the profile. -/
@@ -73,8 +82,12 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
       { reached := reached_back stood.with_.reached device
         records := { stood.with_.records with }
         program := { stood.with_.program with tcp := fun h e named => { stood.with_.program.tcp h e named with } }
-        table := tcpTableKept_back (driver := driver) stood.with_.table }
+        table := tcpTableKept_back (driver := driver) stood.with_.table
+        holds := { stood.with_.holds with }
+        unowed := stood.with_.unowed
+        names := stood.with_.names.back device }
     settings := stood.settings.back device
+    sizes := { stood.sizes with }
     starts := { stood.starts with } }
 
 /-- One call from a state that stands, with the step of the model its code made, the step of the run and
@@ -103,7 +116,7 @@ theorem records (c : CallRan o s n call m next seen entries calls items g r step
 
 /-- The settings are those of the model after the call. -/
 theorem holds (c : CallRan o s n call m next seen entries calls items g r step) : HoldsSettings s next :=
-  c.stood.settings.model.follows c.ordered.valid.follows
+  c.stood.with_.holds.follows c.ordered.valid.follows
 
 theorem starts (c : CallRan o s n call m next seen entries calls items g r step) : StartsAtStation n next :=
   c.stood.starts.step c.ordered.valid.follows

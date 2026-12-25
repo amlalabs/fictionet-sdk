@@ -36,12 +36,13 @@ import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_written
 
 /-! # What a call of the TCP table keeps
 
-No call of the application moves the table's clock (`now` in `stack/src/sockets/tcp.rs`), and one that gives the
+No call of the application moves the table's clock (`now` in `stack/src/sockets/tcp.rs`) or takes back its marks
+`touched` and `pending`, and one that gives the
 TCP layer work marks the table, so that TCP is asked at the next poll (`TableKept`). The TCP layer is not opened:
 what its calls leave of an idle host is read from its Top (`TcpTop.IdleUntil`).
 
 `<function>_leaves`: from a table that keeps `N`, every table an answer of the function holds keeps `N`. A function
-that marks the table asks only for the clock. `mark_input`, `pull_reports` and `close` are read from their effect
+that marks the table asks only for the clock and the marks. `mark_input`, `pull_reports` and `close` are read from their effect
 statements (`StackEffect`); the other bodies are the stack's own translated functions, walked by `table_run`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -54,10 +55,10 @@ variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 variable {s N : sockets.tcp.TcpSockets TM TE B G C O}
 
 /-- `mark_input` writes three marks. -/
-theorem mark_input_leaves (clock : s.now = N.now) :
+theorem mark_input_leaves (marks : MarksKept N s) :
     Answers (sockets.tcp.TcpSockets.mark_input tcp s) (fun r => TableKept tcp N r) := by
   rw [StackEffect.tcpSockets_mark_input_eq]
-  exact Answers.ok_of (.due clock rfl)
+  exact Answers.ok_of (.due (.of_touched marks rfl) rfl)
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine mark_input_leaves ?_); table_same)
 
@@ -83,8 +84,8 @@ theorem pull_reports_leaves {now : U64} (kept : TableKept tcp N s) :
     Answers (sockets.tcp.TcpSockets.pull_reports tcp s now) (fun r => TableKept tcp N r.2) := by
   rintro ⟨more, b⟩ ran
   have taken := StackEffect.tcpSockets_pull_reports_taken ran
-  obtain ⟨-, due, clock⟩ := reports_taken_keep (I := fun _ => True) (fun _ _ => trivial) taken trivial
-  exact ⟨clock.trans kept.1, kept.2.imp due.trans fun ⟨same, idle⟩ => ⟨due.trans same, fun laws wake was =>
+  obtain ⟨-, due, marks⟩ := reports_taken_keep (I := fun _ => True) (fun _ _ => trivial) taken trivial
+  exact ⟨kept.marks.trans marks, kept.2.imp due.trans fun ⟨same, idle⟩ => ⟨due.trans same, fun laws wake was =>
     (reports_taken_keep (I := (TcpTop.IdleUntil _ · wake)) (fun idle pull => idle.pull laws pull) taken
       (idle laws wake was)).1⟩⟩
 
@@ -98,10 +99,10 @@ theorem close_leaves {h : sockets.TcpHandle} (kept : TableKept tcp N s) :
   | stale => exact kept
   | gone _ drop close left =>
     exact (drop_room_leaves kept _ drop).host fun laws _ idle => idle.close_at laws close (by rintro rfl; exact left)
-  | taken _ drop => exact .due (drop_room_leaves kept _ drop).clock rfl
+  | taken _ drop => exact .due (.of_touched (drop_room_leaves kept _ drop).marks rfl) rfl
 
 /-- `give` hands the layer one setting. -/
-theorem give_leaves {x1 x2} (clock : s.now = N.now) :
+theorem give_leaves {x1 x2} (marks : MarksKept N s) :
     Answers (sockets.tcp.TcpSockets.give tcp s x1 x2) (fun r => TableKept tcp N r) := by
   unfold sockets.tcp.TcpSockets.give
   table_run tcp N
@@ -125,7 +126,7 @@ theorem give_changed_leaves {x1 x2 x3} (kept : TableKept tcp N s) :
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine give_changed_leaves ?_); table_same)
 
 /-- `finish_open` writes the entry of a socket that opened and hands the layer its settings. -/
-theorem finish_open_leaves {x1 x2 x3} (clock : s.now = N.now) :
+theorem finish_open_leaves {x1 x2 x3} (marks : MarksKept N s) :
     Answers (sockets.tcp.TcpSockets.finish_open tcp s x1 x2 x3) (fun r => TableKept tcp N r) := by
   unfold sockets.tcp.TcpSockets.finish_open
   table_run tcp N
@@ -310,6 +311,8 @@ theorem send_room_leaves {x1} (kept : TableKept tcp N s) :
   all_goals first
     | exact fun _ => kept
     | exact fun _ => kept.host fun laws _ idle => idle.send_room laws ‹_› _
+    | exact fun _ =>
+        ⟨.of_touched (was := s.touched) kept.marks rfl, (kept.host fun laws _ idle => idle.send_room laws ‹_› _).2⟩
 
 /-- `send_written`. -/
 theorem send_written_leaves {x1 x2} (kept : TableKept tcp N s) :
@@ -361,7 +364,7 @@ theorem add_leaves (kept : TableKept tcp N s) :
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine add_leaves ?_); table_same)
 
 /-- `leave` marks an entry as leaving. -/
-theorem leave_leaves {x1} (clock : s.now = N.now) :
+theorem leave_leaves {x1} (marks : MarksKept N s) :
     Answers (sockets.tcp.TcpSockets.leave tcp s x1) (fun r => TableKept tcp N r) := by
   unfold sockets.tcp.TcpSockets.leave
   table_run tcp N
@@ -378,7 +381,7 @@ theorem free_if_settled_leaves {x1} (kept : TableKept tcp N s) :
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine free_if_settled_leaves ?_); table_same)
 
 /-- `remove`: the layer's ABORT, then the entry leaves. -/
-theorem remove_leaves {x1} (clock : s.now = N.now) :
+theorem remove_leaves {x1} (marks : MarksKept N s) :
     Answers (sockets.tcp.TcpSockets.remove tcp s x1) (fun r => TableKept tcp N r) := by
   unfold sockets.tcp.TcpSockets.remove
   table_run tcp N
@@ -389,7 +392,7 @@ macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine remove_
 theorem release_leaves {x1} (kept : TableKept tcp N s) :
     Answers (sockets.tcp.TcpSockets.release tcp s x1) (fun r => TableKept tcp N r) := by
   unfold sockets.tcp.TcpSockets.release
-  refine Answers.bind (Answers.ran _) fun _ _ => Answers.bind (P := fun r => r.1.now = N.now) ?_ fun _ _ => ?_
+  refine Answers.bind (Answers.ran _) fun _ _ => Answers.bind (P := fun r => MarksKept N r.1) ?_ fun _ _ => ?_
   all_goals table_run tcp N
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine release_leaves ?_); table_same)

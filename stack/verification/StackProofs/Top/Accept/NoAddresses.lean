@@ -25,7 +25,7 @@ theorem CallRan.noAddresses (c : CallRan o s n call m next seen entries calls it
       4 < (askedOf asked true).length ∨ 4 < (askedOf asked false).length ∨
         (s.mtu.val < 1280 ∧ askedOf asked true ≠ []) ∨ ∃ c ∈ asked, NotForHosts asked c :=
   addressesRefused call
-    (congrArg (·.val) (c.stood.with_.reached.link_device_mtu.trans c.stood.settings.model.mtu.symm)) c.ran.shown
+    (congrArg (·.val) (c.stood.with_.reached.link_device_mtu.trans c.stood.with_.holds.mtu.symm)) c.ran.shown
 
 #print axioms CallRan.noAddresses
 

@@ -116,9 +116,8 @@ theorem meets_strict
   · intro s l h now rel
     simp only [strict_clock]
     obtain ⟨p, s', es, run, after, atTime, onTime, refused⟩ := wide.pull now rel.1
-    obtain ⟨_, count⟩ := counted rel.1
     have next := quiet rel after (by cases p <;> simp [tookAbove, pulled])
-      ((RowsKept.refl s).of_pull laws count run).holders atTime
+      ((RowsKept.refl s).of_pull laws run).holders atTime
     refine ⟨p, s', es, run, next, atTime, time next onTime, fun x up why back => ?_⟩
     obtain ⟨s'', es', run', after', atTime', onTime'⟩ := refused x up why back
     subst up
@@ -148,7 +147,7 @@ theorem meets_strict
       · intro out len
         obtain ⟨s'', out', es', run, sameLen, after', atTime', onTime'⟩ := emit out len
         have next' := quiet next after' (by simp [tookAbove])
-          ((RowsKept.refl prepared).of_emit (laws := laws) (toRel rel.1) read (toRel after) len run).holders atTime'
+          ((RowsKept.refl prepared).of_emit (laws := laws) (toRel rel.1) read len run).holders atTime'
         exact ⟨s'', out', es', run, sameLen, next', atTime', time next' onTime'⟩
       · intro why
         obtain ⟨s'', es', run, after', atTime', onTime'⟩ := unsent why

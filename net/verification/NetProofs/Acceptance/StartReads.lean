@@ -60,7 +60,7 @@ theorem udp_key_shown : state.sockets.udp.udp.ephemeral_key = start.udpHost.ephe
 /-- The set has its number, and the sizes of the buffers it tells. -/
 theorem set_shown : state.sockets.tcp.set = start.id ∧ state.sockets.tcp.receive_bytes = start.caps.tcp_receive ∧
     state.sockets.tcp.send_bytes = start.caps.tcp_send := by
-  obtain ⟨_, _, _, _, _, _, _, _, made, _, matched, _, _, _, _, _, _, _, same⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, made, _, matched, _, _, _, _, _, _, _, _, same⟩ :=
     StackEffect.socketSet_new_ok_iff.mp start.socketsNew
   rw [same]
   cases Library.ok_inj made
