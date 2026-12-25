@@ -394,18 +394,6 @@ theorem linkConfigRuns_onlyTime_table {start : List LinkConfigEv} {ticks : List 
   obtain ⟨old, prior, table, _, _, _⟩ := linkConfigRuns_onlyTime_arp just runs
   exact ⟨old, prior, table⟩
 
-/-- The setting event itself leaves the ARP table for the setter's ensuing forget events. -/
-theorem linkConfigRuns_broadcasts_table {start : List LinkConfigEv} {broadcasts : List _root_.Link.Bytes}
-    (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ [.directSetIpv4Broadcasts broadcasts]) cs) :
-    ∃ old, Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) start old ∧
-      cs.state.arp.table = old.state.arp.table := by
-  obtain ⟨old, prefixRun, last⟩ := runs_snoc_iff.mp runs
-  have result : cs = { old with
-      broadcasts := broadcasts
-      state := filterBroadcastArp (LinkDriven.withBroadcasts c₀ broadcasts) old.state } := last
-  rw [result]
-  exact ⟨old, prefixRun, rfl⟩
-
 /-- A directed-broadcast setting does not change the record of requests. -/
 theorem linkConfigRuns_broadcasts_requests {start : List LinkConfigEv} {broadcasts : List _root_.Link.Bytes}
     (ran : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ [.directSetIpv4Broadcasts broadcasts]) cs) :
@@ -507,16 +495,6 @@ theorem linkConfigRuns_taught_requests {start : List LinkConfigEv}
       cs.state.arp.asked = prior.state.arp.asked := by
   obtain ⟨prior, earlier, _, returned⟩ := runs_snoc_iff.mp ran
   exact ⟨prior, earlier, by rw [returned]; rfl⟩
-
-/-- A teaching updates the chosen sender's pair and leaves the other recorded entries in place. -/
-theorem linkConfigRuns_taught_table {start : List LinkConfigEv}
-    {address : Aeneas.Std.U32} {mac : Aeneas.Std.Array Aeneas.Std.U8 6#usize} {t : Aeneas.Std.U64}
-    (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ [.directLearn4 address mac t]) cs) :
-    ∃ old, Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) start old ∧
-      cs.state.arp.table = taughtTable old.state.arp.table address mac t := by
-  obtain ⟨old, prefixRun, _, result⟩ := runs_snoc_iff.mp runs
-  rw [result]
-  exact ⟨old, prefixRun, rfl⟩
 
 /-- Moving the recorded clock to the actual reached time preserves the live-row converse. -/
 theorem LinkArpTableHeld.after_time

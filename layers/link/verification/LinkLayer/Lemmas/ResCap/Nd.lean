@@ -547,7 +547,7 @@ private theorem resolve6_now_preserves_resCapInv {s s' : ArrayLink} {now : U64} 
     ResCapInv s' ∧ s'.owed_len.val ≤ s.owed_len.val := by
   cases (LinkEffect.resolve6_now_effect Mem s now addr s').mp h with
   | stays _ => exact ⟨hr, le_refl _⟩
-  | asks allowed _ _ _ _ _ _ run =>
+  | asks allowed _ _ _ _ run =>
     have credit := allowed.credit
     rw [has_resolution_credit_spec s true (resCapInv_owed_up_len_le hr), ok.injEq,
       decide_eq_true_eq] at credit

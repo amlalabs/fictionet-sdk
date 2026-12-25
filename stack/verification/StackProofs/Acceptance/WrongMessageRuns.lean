@@ -137,7 +137,7 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
   obtain ⟨_, _, rfl, ⟨b, isB, rfl⟩, all₂⟩ := steps_cons all₁
   obtain ⟨_, _, rfl, ⟨c, isC, rfl⟩, all₃⟩ := steps_cons all₂
   obtain rfl := steps_nil all₃
-  have bare : s.medium = .Ip := made_bare asked rfl rfl
+  have bare : s.medium = .Ip := (made_bare asked rfl rfl).medium
   have mtu : s.mtu.val = 1500 := by
     obtain ⟨caps, largest, run, _, arena, mtu, _⟩ := asked.device
     obtain rfl := Result.ok_injective (show ok bareIp = ok caps from run)

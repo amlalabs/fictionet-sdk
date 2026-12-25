@@ -29,7 +29,8 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           exact fun t ht => inv.deferrals_rel t (by simp only at ht; omega)
         case deferredNowFresh =>
           exact deferredNowFresh_of_tick inv now' hle
-        case nbClaimsDistinct => exact inv.nb_claims_distinct.clock hle
+        case nbUnfailed =>
+          exact fun row member used expiry found => (inv.nb_unfailed row member used expiry found).trans hle
         case nbResolvedInTable =>
           exact fun n hn hr hlt =>
               inv.nb_resolved_in_table n hn hr (Nat.lt_of_le_of_lt hle hlt)
@@ -44,13 +45,9 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               · exact Or.inr (Nat.le_trans h hle)
         case nbAskedLe =>
           exact fun n hn a ha => Nat.le_trans (inv.nb_asked_le n hn a ha) hle
-        case nbEmptySpaced =>
-          exact fun n hn he a ha => Nat.le_trans (inv.nb_empty_spaced n hn he a ha) hle
         case nbArpWaiting =>
-          exact fun row member unresolved => by
-              obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved
-              exact ⟨fun expiry prior => (cooldown expiry prior).trans hle,
-                fun counted entry found same => (table counted entry found same).trans hle⟩
+          exact fun row member unresolved counted entry found same =>
+            (inv.nb_arp_waiting row member unresolved counted entry found same).trans hle
         case nbArpCooldown =>
           exact fun address expiry active => inv.nb_arp_cooldown address expiry (Nat.lt_of_le_of_lt hle active)
         case owedNdRel =>
@@ -166,10 +163,8 @@ theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
           have hsub : (q.arp.table.erase (e, a)).Sublist q.arp.table := List.erase_sublist
           exact (hsub.map (·.1.spa)).nodup inv.table_nodup
         case nbArpWaiting =>
-          exact fun row member unresolved => by
-              obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved
-              exact ⟨cooldown, fun counted entry found same =>
-                table counted entry (List.mem_of_mem_erase found) same⟩))
+          exact fun row member unresolved counted entry found =>
+            inv.nb_arp_waiting row member unresolved counted entry (List.mem_of_mem_erase found)))
 
 /-- Concatenating two runs. -/
 theorem runs_append {S E : Type} {init : S → Prop} {step : S → E → S → Prop}
@@ -338,10 +333,8 @@ theorem StateInv.forget_unkept_entry {c : _root_.Link.Calls.Config} {s : ArrayLi
           have hsub : (q.arp.table.erase (e, a)).Sublist q.arp.table := List.erase_sublist
           exact (hsub.map (·.1.spa)).nodup inv.table_nodup
         case nbArpWaiting =>
-          exact fun row member unresolved => by
-              obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved
-              exact ⟨cooldown, fun counted entry found same =>
-                table counted entry (List.mem_of_mem_erase found) same⟩))
+          exact fun row member unresolved counted entry found =>
+            inv.nb_arp_waiting row member unresolved counted entry (List.mem_of_mem_erase found)))
   exact ⟨hstep, hinv'⟩
 
 /-- Each request time that a reached native row remembers belongs to its address in the record. -/

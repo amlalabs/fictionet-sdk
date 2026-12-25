@@ -85,13 +85,13 @@ theorem learn {a' b' : ArrayLink} {address : U32} {mac : Std.Array U8 6#usize} {
     (usedA : a.neighbours_used.val ≤ 8) (usedB : b.neighbours_used.val ≤ 8)
     (ranA : Link.learn Mem a address mac now insert announced = ok (mergedA, a'))
     (ranB : Link.learn Mem b address mac now insert announced = ok (mergedB, b')) : BareTwins a' b' := by
-  have frameA := ((learn_effect Mem _ _ _ _ _ _ _ _).mp ranA).frame
-  have frameB := ((learn_effect Mem _ _ _ _ _ _ _ _).mp ranB).frame
-  refine ⟨by rw [frameA]; exact twins.bare, ?_, (idle_after_learn twins.idleA usedA ranA).1,
+  have sameA := learn_same_but_neighbours twins.idleA ranA
+  have sameB := learn_same_but_neighbours twins.idleB ranB
+  refine ⟨by rw [sameA]; exact twins.bare, ?_, (idle_after_learn twins.idleA usedA ranA).1,
     (idle_after_learn twins.idleB usedB ranB).1⟩
-  unfold SameButNeighbours
-  rw [twins.table] at frameB
-  rw [frameA]
-  exact frameB
+  unfold SameButNeighbours at sameB ⊢
+  rw [twins.table] at sameB
+  rw [sameA]
+  exact sameB
 
 end StackGlue.Poll.BareTwins

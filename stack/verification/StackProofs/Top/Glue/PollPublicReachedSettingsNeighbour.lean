@@ -86,7 +86,8 @@ theorem interface_history_learn_neighbour4 {D : Type} {driver : device.Device D}
     ∃ link, (do let (stack, back) ← iface.InterfaceOf.stack_mut reached
                 let (stack', told) ← Stack.learn_neighbour4 above stack u neighbour mac
                 ok (back stack', told)) = ok ({ reached with stack := { reached.stack with
-                  link := link, ip := { reached.stack.ip with deferred_at := core.num.U64.MAX, retry := none } } },
+                  link := link, link_due := if link.due < link.arp_due then link.due else link.arp_due
+                  ip := { reached.stack.ip with deferred_at := core.num.U64.MAX, retry := none } } },
                   u') ∧
       LinkLearn.Learned reached.stack.link reached.stack.last_now neighbour mac link := by
   obtain ⟨_, link, ran, learned⟩ :=

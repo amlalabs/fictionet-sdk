@@ -186,3 +186,68 @@ fn a_ninth_neighbour_is_looked_up_in_the_end() {
         assert!(went, "answering: {answering}");
     }
 }
+
+/// Seven silent hosts are looked up, and a router of the Default Router List
+/// has the eighth place. An Echo Reply to a ninth neighbour waits: its first
+/// solicitation goes when the seven had their three solicitations (RFC 4861
+/// section 7.2.2) and their places are free. `poll_at` names each of the
+/// times until then.
+#[test]
+fn an_echo_reply_to_a_ninth_neighbour_waits_for_a_place() {
+    let mut link = Link::new();
+    let router = (0xfe80 << 112) | 0xfe;
+    let all_nodes = (0xff02 << 112) | 1;
+    // Router Lifetime 1800 s and a Source Link-Layer Address option.
+    let mut advertisement = vec![134, 0, 0, 0, 64, 0, 7, 8, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1];
+    advertisement.extend(mac(0xfe));
+    let group = [0x33, 0x33, 0, 0, 0, 1];
+    let frame = eth_icmpv6(group, mac(0xfe), router, all_nodes, advertisement);
+    put(&mut link.wire, &frame);
+    link.poll(5000);
+    for host in 11..=17 {
+        assert_eq!(link.send(host), [Sent::Lookup(host)]);
+    }
+    let far = IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 99);
+    link.net
+        .udp_mut(&link.sockets[2])
+        .send_to(b"hello", IpEndpoint::new(far, 9000))
+        .unwrap();
+    assert_eq!(link.poll(5000), [Sent::Datagram(99)], "the router is known");
+
+    let echo = vec![128, 0, 0, 0, 0, 1, 0, 1];
+    let frame = eth_icmpv6(OUR_MAC, mac(19), address(19), address(1), echo);
+    put(&mut link.wire, &frame);
+    for ms in [5000, 6000, 7000] {
+        assert!(!link.poll(ms).contains(&Sent::Lookup(19)), "at {ms}");
+        let next = link.net.poll_at(Instant::from_millis(ms));
+        assert_eq!(next, Some(Instant::from_millis(ms + 1000)), "at {ms}");
+    }
+    assert_eq!(link.poll(8000), [Sent::Lookup(19)]);
+}
+
+/// Seven neighbours are in DELAY and one place is empty. The new neighbour
+/// takes that one (RFC 4861 section 7.2.2), so each of the seven keeps its
+/// own.
+#[test]
+fn a_new_neighbour_is_looked_up_in_the_last_empty_place() {
+    let known = [11, 12, 13, 14, 15, 16, 17];
+    let mut link = Link::new();
+    link.meet_all(&known);
+    link.age();
+    for host in known {
+        assert_eq!(link.send(host), [Sent::Datagram(host)]);
+    }
+    link.meet(61_000, 26);
+    for host in known {
+        assert_eq!(link.send(host), [Sent::Datagram(host)]);
+    }
+}
+
+/// Eight silent hosts are looked up at once, one in each place.
+#[test]
+fn every_place_takes_a_lookup() {
+    let mut link = Link::new();
+    for host in 11..=18 {
+        assert_eq!(link.send(host), [Sent::Lookup(host)]);
+    }
+}

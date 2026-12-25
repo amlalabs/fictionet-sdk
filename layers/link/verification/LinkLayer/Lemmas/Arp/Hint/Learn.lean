@@ -31,7 +31,7 @@ attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 private theorem remember_neighbour_preserves_coherent {s s' : ArrayLink} {at_ : Usize}
     (hused_le : s.neighbours_used.val ≤ 8)
     (htail : ∀ j, s.neighbours_used.val ≤ j → j < 8 →
-      ∀ n, s.neighbours.val[j]? = some n → n.kept = .Empty ∧ n.until = 0#u64)
+      ∀ n, s.neighbours.val[j]? = some n → n.kept = .Empty ∧ n.failed.until = 0#u64)
     (hat_lt : at_.val < s.neighbours_used.val)
     (hres : ∀ n, s.neighbours.val[at_.val]? = some n → n.kept = .Resolved)
     (h : Link.remember_neighbour Mem s at_ = ok s') :
@@ -60,13 +60,13 @@ theorem learn_preserves_coherent {s s' : ArrayLink} {address : U32}
     LinkCoherent s' := by
   have hused_le : s.neighbours_used.val ≤ 8 := by have := coh.used_le; rwa [slice_len_8] at this
   have htail : ∀ j, s.neighbours_used.val ≤ j → j < 8 →
-      ∀ n, s.neighbours.val[j]? = some n → n.kept = .Empty ∧ n.until = 0#u64 :=
+      ∀ n, s.neighbours.val[j]? = some n → n.kept = .Empty ∧ n.failed.until = 0#u64 :=
     fun j hge hlt n hn => coh.tail_empty j hge (by rw [slice_len_8]; exact hlt) n
       (by rw [slice_getElem_eq_array]; exact hn)
   cases (learn_effect Mem s address link now insert announced merged s').mp h with
   | group _ => exact coh
   | refused _ _ _ _ _ => exact coh
-  | full _ _ _ _ _ _ _ _ => exact coh
+  | full _ _ _ _ _ forget _ _ => exact (FailureForgotten.of_run forget).coherent coh
   | @locked count at_ rows back n put _ _ _ _ asMut write _ =>
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
@@ -102,11 +102,12 @@ theorem learn_preserves_coherent {s s' : ArrayLink} {address : U32}
       rw [hback n_upd, List.getElem?_set_self hlt8] at hm
       cases hm
       exact held.1
-  | @added count at_ _ at1 used1 before rows rows' back _ _ len _ _ _ _ _ _ room nextUsed asMut write rem =>
+  | @added count at_ at1 used1 before rows back n put s₁ _ _ _ _ _ _ forget _ _ _ nextUsed asMut write rem =>
+    have coh₁ := (FailureForgotten.of_run forget).coherent coh
+    have hused_le : s₁.neighbours_used.val ≤ 8 := by simpa using coh₁.used_le
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
-    obtain ⟨hlt8, hrows_val⟩ := LinkLayerResCap.slice_update_ok_bounds s.neighbours at1
-      (learnedRow address link (learnUntil now s.keep_ms) now before.1 before.2) rows' write
+    obtain ⟨hlt8, _, hrows_val⟩ := LinkLayerResCap.slice_index_mut_ok_bounds s₁.neighbours at1 n put write
     have hat1_8 : at1.val < 8 := by rwa [nb_len_8] at hlt8
     obtain ⟨u1, hu1, hu1_val⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := at1) (y := 1#usize) (by scalar_tac))
@@ -114,24 +115,24 @@ theorem learn_preserves_coherent {s s' : ArrayLink} {address : U32}
     subst nextUsed
     have h1v : (1#usize : Usize).val = 1 := rfl
     have hu1_eq : u1.val = at1.val + 1 := by omega
-    have hgu_le : (grownUsed s.neighbours_used u1).val ≤ 8 := by
+    have hgu_le : (grownUsed s₁.neighbours_used u1).val ≤ 8 := by
       unfold grownUsed; split <;> omega
-    have hgu_ge : s.neighbours_used.val ≤ (grownUsed s.neighbours_used u1).val := by
+    have hgu_ge : s₁.neighbours_used.val ≤ (grownUsed s₁.neighbours_used u1).val := by
       unfold grownUsed; split
-      · rename_i hgt; have : s.neighbours_used.val < u1.val := hgt; omega
+      · rename_i hgt; have : s₁.neighbours_used.val < u1.val := hgt; omega
       · exact le_refl _
-    have hgu_gt : at1.val < (grownUsed s.neighbours_used u1).val := by
+    have hgu_gt : at1.val < (grownUsed s₁.neighbours_used u1).val := by
       unfold grownUsed; split
       · omega
-      · rename_i hle; have : ¬ (s.neighbours_used.val < u1.val) := hle; omega
-    let row := learnedRow address link (learnUntil now s.keep_ms) now before.1 before.2
-    have hnb_val : (arrayMutBack s.neighbours rows').val = s.neighbours.val.set at1.val row :=
-      hrows_val
+      · rename_i hle; have : ¬ (s₁.neighbours_used.val < u1.val) := hle; omega
+    let row := learnedRow n address link (learnUntil now s.keep_ms) now before.1 before.2
+    have hnb_val : (arrayMutBack s₁.neighbours (put row)).val = s₁.neighbours.val.set at1.val row :=
+      hrows_val row
     refine remember_neighbour_preserves_coherent (s := _) (by exact hgu_le) ?_ (by exact hgu_gt) ?_ rem
     · intro j hge hj8 m hm
       dsimp only at hge hm
       rw [hnb_val, List.getElem?_set_ne (by omega)] at hm
-      exact htail j (by omega) hj8 m hm
+      exact coh₁.tail_empty j (by omega) (by simpa using hj8) m (by simpa [Array.val_to_slice] using hm)
     · intro m hm
       dsimp only at hm
       rw [hnb_val, List.getElem?_set_self hlt8] at hm
@@ -179,7 +180,7 @@ theorem resolve4_preserves_coherent {s s' : ArrayLink} {now : U64} {address : U3
     LinkCoherent s' := by
   have hused_le : s.neighbours_used.val ≤ 8 := by have := coh.used_le; rwa [slice_len_8] at this
   have htail : ∀ j, s.neighbours_used.val ≤ j → j < 8 →
-      ∀ n, s.neighbours.val[j]? = some n → n.kept = .Empty ∧ n.until = 0#u64 :=
+      ∀ n, s.neighbours.val[j]? = some n → n.kept = .Empty ∧ n.failed.until = 0#u64 :=
     fun j hge hlt n hn => coh.tail_empty j hge (by rw [slice_len_8]; exact hlt) n
       (by rw [slice_getElem_eq_array]; exact hn)
   cases (resolve4_effect Mem s now address s').mp h with

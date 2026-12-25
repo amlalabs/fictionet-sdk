@@ -48,25 +48,6 @@ theorem claim_of_spec (s : ArrayLink) (address : U128) (solicit : nd.Solicit) :
     | Multicast => exact .send hrf (by intro hc; cases hc)
     | Unicast => exact .send hrf (by intro hc; cases hc)
 
-theorem activeCount_le_eight (l : List nd.Neighbour6) (hlen : l.length = 8) :
-    activeCount l ≤ 8 := by
-  unfold activeCount
-  exact (List.countP_le_length).trans (Nat.le_of_eq hlen)
-
-theorem activeCount_set (l : List nd.Neighbour6) (i : Nat) (x : nd.Neighbour6) (hi : i < l.length) :
-    let isAct (n : nd.Neighbour6) : Bool :=
-      n.address != 0#u128 && !n.failed && match n.entry.reach with | .Incomplete | .Delay | .Probe => true | _ => false
-    activeCount (l.set i x) + (if isAct l[i] then 1 else 0) = activeCount l + (if isAct x then 1 else 0) := by
-  intro isAct
-  have heq : ∀ y : nd.Neighbour6,
-      (y.address != 0#u128 && !y.failed && match y.entry.reach with | .Incomplete | .Delay | .Probe => true | _ => false) = isAct y := fun _ => rfl
-  have h1 : activeCount (l.set i x) = (l.set i x).countP isAct := by
-    unfold activeCount; congr 1
-  have h2 : activeCount l = l.countP isAct := by
-    unfold activeCount; congr 1
-  rw [h1, h2]
-  exact countP_set isAct l i x hi
-
 abbrev apply6QBase (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128)
     (after1 : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed)
     (m : Bool) (observed : Bool := false) : _root_.Link.Calls.State :=
@@ -490,8 +471,6 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
         · right
           simp [q_base, _root_.Link.Calls.NdState.act,
             _root_.Link.Calls.NdState.setEntry, same]
-      have hact_le' : activeCount s'.nd.cache.val ≤ 8 :=
-        activeCount_le_eight _ (cache_len_8 _)
       have hns_perm' : q_base.nd.owedNs.Perm (s'.nd.cache.val.filterMap fun n =>
           if n.address == 0#u128 then none else (readSolicit n.want_ns).map (ip6Of n.address, ·)) := by
         have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
@@ -614,8 +593,6 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                 exact hs2_ulen
               case owedUpEq =>
                 exact hs2_upeq
-              case activeCountLt =>
-                exact hact_le'
               case cacheNodup =>
                 exact hcache_nodup'
               case cacheNonmcast =>

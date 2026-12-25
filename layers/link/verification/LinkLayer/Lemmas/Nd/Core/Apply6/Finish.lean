@@ -51,7 +51,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       at0, _, _, _, _, _, _, _, _, hqb_places⟩ := h12
     obtain ⟨at1, s3, place, serial, es_col, q_col, hpre_run, hat1_lt8, hs3_eq, hs3_ulen, hs3_up_le,
       hs3_up_step, hs3_upeq, hpl_addr, hpl_entry,
-      hruns_col, hsil_col, hes_col_le, hqcol_f, hact_le', hother_ne, hcache_eq', hfields', hns_perm',
+      hruns_col, hsil_col, hes_col_le, hqcol_f, hother_ne, hcache_eq', hfields', hns_perm',
       hns_t, hnu_b, hpl_spaced, hpl_since, hpl_want, hpl_live, serialMatches, serialNonzero, tokenNonzero, hcooldown_col⟩ := hpre
     have hs3_eq' : s3 = { s2 with owed_up := s3.owed_up, owed_up_len := s3.owed_up_len, nd := { s2.nd with ns_unheld := s3.nd.ns_unheld } } := hs3_eq
     have hs3_nd_f : Apply6PlacementFields s s1 s3 s3 := by
@@ -545,9 +545,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         have hmem := List.getElem_mem (l := s.nd.cache.val.set at1.val place1) (n := at1.val)
           (by rw [List.length_set, cache_len_8]; exact hat1_lt8)
         rw [hms] at hmem; exact hmem
-    · have hact_le1 : activeCount s'.nd.cache.val ≤ 8 :=
-        activeCount_le_eight _ (cache_len_8 _)
-      have hcnodup1 : ∀ i j, i < 8 → j < 8 → i ≠ j → ∀ n1 n2,
+    · have hcnodup1 : ∀ i j, i < 8 → j < 8 → i ≠ j → ∀ n1 n2,
           s'.nd.cache.val[i]? = some n1 → s'.nd.cache.val[j]? = some n2 →
           n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address := by
         intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
@@ -682,8 +680,8 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               rw [hqfin_addrs4, hs'_keep.addresses, hs'_keep.addresses_len]; exact inv.addrs4_perm
             case nbNodup =>
               rw [hs'_keep.neighbours]; exact inv.nb_nodup
-            case nbClaimsDistinct =>
-              rw [hs'_keep.neighbours, hs'_keep.now]; exact inv.nb_claims_distinct
+            case nbUnfailed =>
+              exact harpf.unfailed
             case nbResolvedInTable =>
               rw [hqfin_arp, hs'_keep.neighbours, hs'_keep.keep_ms, hs'_keep.now]; exact inv.nb_resolved_in_table
             case tablePro =>
@@ -692,8 +690,8 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               rw [hqfin_arp, hs'_keep.neighbours, hs'_keep.now]; exact inv.asked_bound
             case nbAskedLe =>
               rw [hs'_keep.neighbours, hs'_keep.now]; exact inv.nb_asked_le
-            case nbEmptySpaced =>
-              rw [hs'_keep.neighbours, hs'_keep.now]; exact inv.nb_empty_spaced
+            case nbEmptyCleared =>
+              rw [hs'_keep.neighbours]; exact inv.nb_empty_cleared
             case arpDueBound =>
               rw [hs'_keep.addresses_len, hs'_keep.neighbours, hs'_keep.arp_due]; exact inv.arp_due_bound
             case nbWantUnicast =>
@@ -753,8 +751,6 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                     exact step_evict_dadRefused hs)).trans rfl)
               rw [hdr, hqfin_started]; (try rw [hs'_nd]); (try rw [hs'_keep.now])
               exact inv.own_refused_inv
-            case activeCountLt =>
-              exact hact_le1
             case cacheNodup =>
               exact hcnodup1
             case cacheNonmcast =>

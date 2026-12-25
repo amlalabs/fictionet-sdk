@@ -1,5 +1,6 @@
 import LinkLayer.Top.Form.Station
 import LinkLayer.Lemmas.Arp.Insert
+import LinkLayer.Lemmas.Arp.MergeInv
 import LinkLayer.Lemmas.Arp.Hint.Coherent
 import LinkLayer.Step.Arp.Learned
 
@@ -33,7 +34,7 @@ private theorem retable {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _roo
   case nbArpWaiting =>
     intro row member unresolved
     have old := inv.nb_arp_waiting row member unresolved
-    exact ⟨old.1, fun counted entry found => old.2 counted entry (known entry found)⟩
+    exact fun counted entry found => old counted entry (known entry found)
 
 private theorem spa_sublist {table : List (_root_.Link.Arp.Entry × Nat)} (p : _root_.Link.Arp.Entry × Nat → Bool)
     (nodup : (table.map fun entry => entry.1.spa).Nodup) :
@@ -76,7 +77,7 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : ArrayL
       intro row member resolved lives entry found same
       refine List.mem_filter.mpr ⟨found, decide_eq_true fun named => ?_⟩
       exact held row member (bytes4_inj (same.symm.trans named)) ⟨resolved, lives⟩
-    obtain ⟨next, learned, _, kept⟩ := insert_keeps_stateInv dropped address mac read held
+    obtain ⟨next, learned, _, kept, _⟩ := insert_keeps_stateInv dropped address mac (insert := .Yes) nofun .No read held
       fun entry member => of_decide_eq_true (List.mem_filter.mp member).2
     cases (Library.ok_pair_inj (learned.symm.trans ran)).2
     exact .inr (by simpa [taughtTable, bne, beq_eq_decide] using kept)
@@ -129,43 +130,20 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : ArrayL
       dsimp only at taught
       rw [clock] at taught
       have nativeClock : out.now = s.now := by rw [post.frame]
-      have noFailed : ∀ row ∈ out.neighbours.val, row.kept = .Empty → row.address = address →
-          row.until.val ≤ out.now.val := by
-        intro current currentMem empty named
-        by_contra! active
-        have saved := (taught.nb_arp_cooldown address current.until.val active).mpr
-          ⟨current, currentMem, empty, named, rfl⟩
-        have activeBefore : s.now.val < current.until.val := by rwa [nativeClock] at active
-        obtain ⟨prior, priorMem, priorEmpty, priorNamed, priorDate⟩ :=
-          (inv.nb_arp_cooldown address current.until.val activeBefore).mp saved
-        have expired := inv.no_failed_of_used held.read (by simp [held.resolved])
-          prior priorMem priorEmpty (priorNamed.trans held.address.symm)
-        omega
-      refine LinkStateFrame.inv_frame taught [] [.failed4]
-        (by frame_same) (by frame_same) ?_
-      state_frame_rest
-      case nbArpAttempts =>
-        intro row member pending
-        obtain ⟨bound, history⟩ := taught.nb_arp_attempts row member pending
-        refine ⟨bound, fun positive => ?_⟩
-        obtain ⟨wanted, attempt⟩ := history positive
-        have different : row.address ≠ address := by
-          intro named
+      have used : row ∈ s.neighbours.val ∧ row.kept ≠ .Empty := ⟨member, by rw [resolved]; nofun⟩
+      simpa [bne, beq_eq_decide] using taught.hold_ended address
+        (fun other found same => by
+          obtain ⟨before, there, kept⟩ := post.failures_kept other found
+          rw [nativeClock, ← kept]
+          exact inv.no_failed_of_used used.1 used.2 there ((congrArg (·.address) kept).trans (same.trans named.symm)))
+        fun other found pending counted same => by
           have newEntry : (⟨0x0800, bytes4 address, mac.val.map _root_.Link.ofWire⟩, s.now.val) ∈
               taughtTable q.arp.table address mac s.now :=
             List.mem_append_right _ (List.mem_singleton_self _)
-          have past := (taught.nb_arp_waiting row member pending).2 positive _ newEntry (by rw [named])
+          have past := taught.nb_arp_waiting other found pending counted _ newEntry (by rw [same])
           have keep : 0 < out.keep_ms.val := by rw [taught.keep_ms_eq, LinkEffect.keep_ms_eq]; decide
           rw [nativeClock] at past
           omega
-        exact ⟨wanted, by simpa [bne, beq_eq_decide] using attempt.filter_failed4 address different⟩
-      case nbArpWaiting =>
-        intro row member pending
-        have prior := taught.nb_arp_waiting row member pending
-        exact ⟨fun expiry recorded => prior.1 expiry (List.mem_filter.mp recorded).1, prior.2⟩
-      case nbArpCooldown =>
-        intro host expiry active
-        simpa [bne, beq_eq_decide] using taught.arp_cooldown_filter address noFailed host expiry active
     · unfold taughtTable
       rw [List.map_append, List.nodup_append]
       refine ⟨spa_sublist _ inv.table_nodup, List.nodup_singleton _, fun x hx y hy heq => ?_⟩

@@ -8,8 +8,8 @@ NOT PROVED. `messages_at_rest` reads each lemma; nothing else is in this file.
 
 * `put_off_named` and `put_off_bare`: no public call leaves IP waiting for no hop, nor waiting at all on a link without
   Ethernet. It is open for a call that sets the IPv4 addresses.
-* `put_off_waits4`: false while the text has no arm for a hop that Link had no room to ask for, or whose link address it
-  dropped.
+* `put_off_waits4`: Link asks for the hop, or may not ask for it yet: false while the text has no arm for a hop whose link
+  address Link dropped.
 * `put_off_waits6`: false of the code while Link lets a message wait for an IPv6 hop and asks nothing. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -31,10 +31,10 @@ theorem put_off_bare (stood : Stood o s n state m g r) (bare : s.medium = .Ip) :
 
 theorem put_off_waits4 (stood : Stood o s n state m g r) (rest : AtRest state t.val) (ethernet : s.medium = .Ethernet)
     {hop : Std.Array U8 4#usize} (put : PutOff state.ifaceState.stack.ip t (IpLayerWire.addrOf (.V4 hop))) :
-    LinkWaits s r (IpLayerWire.addrOf (.V4 hop)) := sorry
+    LinkWaits s r (IpLayerWire.addrOf (.V4 hop)) ∨ NoRequestYet s r t.val (IpLayerWire.addrOf (.V4 hop)) := sorry
 
 theorem put_off_waits6 (stood : Stood o s n state m g r) (rest : AtRest state t.val) (ethernet : s.medium = .Ethernet)
     {hop : Std.Array U8 16#usize} (put : PutOff state.ifaceState.stack.ip t (IpLayerWire.addrOf (.V6 hop))) :
-    LinkWaits s r (IpLayerWire.addrOf (.V6 hop)) := sorry
+    LinkWaits s r (IpLayerWire.addrOf (.V6 hop)) ∨ NoRequestYet s r t.val (IpLayerWire.addrOf (.V6 hop)) := sorry
 
 end StackAccept.FinalOpen

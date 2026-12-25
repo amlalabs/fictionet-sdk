@@ -45,6 +45,7 @@ public import FictionetLayerLink.Groups.ndwire_envelope_loop
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.ArpOut
+public import FictionetLayerLink.Groups.Failure
 public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Origin
 public import FictionetLayerLink.Groups.Kept
@@ -159,7 +160,6 @@ public import FictionetLayerLink.Groups.discovery_Link_solicited
 public import FictionetLayerLink.Groups.discovery_Link_discovery
 public import FictionetLayerLink.Groups.when_elapsed
 public import FictionetLayerLink.Groups.discovery_Link_ns_ready
-public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
 public import FictionetLayerLink.Groups.pending
 public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 public import FictionetLayerLink.Groups.discovery_Link_resolve6_now
@@ -226,6 +226,7 @@ public import FictionetLayerLink.Groups.Want_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.Want_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.Want_Insts_CoreCmpPartialEqWant_eq
 public import FictionetLayerLink.Groups.When_Insts_CoreCloneClone_clone
+public import FictionetLayerLink.Groups.Failure_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.Neighbour_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.ArpOut_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.ArpOut_Insts_CoreMarkerStructuralPartialEq
@@ -247,6 +248,7 @@ public import FictionetLayerLink.Groups.same_origin
 public import FictionetLayerLink.Groups.be32
 public import FictionetLayerLink.Groups.six
 public import FictionetLayerLink.Groups.NO_NEIGHBOUR
+public import FictionetLayerLink.Groups.emptied
 public import FictionetLayerLink.Groups.spaced_from
 public import FictionetLayerLink.Groups.spaced
 public import FictionetLayerLink.Groups.NOTHING_OWED
@@ -311,10 +313,10 @@ public import FictionetLayerLink.Groups.Link_cached_link
 public import FictionetLayerLink.Groups.Link_lookup
 public import FictionetLayerLink.Groups.Announced
 public import FictionetLayerLink.Groups.Insert
-public import FictionetLayerLink.Groups.Link_failed4_place_loop
+public import FictionetLayerLink.Groups.Link_forget_failure_loop
 public import FictionetLayerLink.Groups.Link_learn
 public import FictionetLayerLink.Groups.Link_arp
-public import FictionetLayerLink.Groups.Link_failed4
+public import FictionetLayerLink.Groups.Link_failed4_loop
 public import FictionetLayerLink.Groups.Link_ask_at
 public import FictionetLayerLink.Groups.Link_resolve4
 public import FictionetLayerLink.Groups.Link_wanted_loop

@@ -341,7 +341,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
     have hbn : (back_nb n_new).val = s.neighbours.val.set idx.val n_new := by
       rw [hback_nb, slice_set_val, Array.val_to_slice]
     rw [arrayMutBack_val s.neighbours (back_nb n_new) (by rw [hbn, List.length_set, hnb8]; rfl), hbn]
-  have pending := inv1.nb_arp_waiting n0 hn0_mem hku
+  have over := inv1.nb_unfailed n0 hn0_mem (isPending_ne_empty hku)
   let since (target : _root_.Link.Bytes) :=
     ((q1.failed4.find? fun entry => entry.1 == target).map Prod.snd).getD 0
   let attempts (target : _root_.Link.Bytes) :=
@@ -355,7 +355,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
         beq_iff_eq.mp (List.find?_some (p := fun entry : _root_.Link.Bytes × Nat => entry.1 == bytes4 n0.address) recorded)
       have member := List.mem_of_find?_eq_some recorded
       have found : (bytes4 n0.address, pair.2) ∈ q1.failed4 := by rwa [← same]
-      exact pending.1 pair.2 found
+      exact over pair.2 found
   have attemptLog (target : _root_.Link.Bytes) :
       ((q'.arp.unanswered.filter fun entry => decide (entry.1 = target ∧ since target ≤ entry.2)).map Prod.snd) =
         if bytes4 n0.address = target then attempts target ++ [s.now.val] else attempts target := by
@@ -366,7 +366,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
   have counted : n_new.sent.val = n0.sent.val + 1 := by
     simpa [n_new] using countValue
   have updatedHistory : ArpFailureAttemptHistory q' n_new := by
-    refine ⟨s.now, rfl, ?_, ?_, pending.1⟩
+    refine ⟨s.now, rfl, ?_, ?_, over⟩
     · change ((q'.arp.unanswered.filter fun entry => decide (entry.1 = bytes4 n0.address ∧
         since (bytes4 n0.address) ≤ entry.2)).map Prod.snd).getLast? = some s.now.val
       rw [attemptLog, ite_eq_left rfl]
@@ -413,10 +413,12 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
               obtain ⟨m2', hm2', hk2, ha2⟩ := hget1 j hj m2 hm2
               rw [ha1, ha2]
               exact inv1.nb_nodup i j hi hj hij m1' m2' hm1' hm2' (hk1 hne1) (hk2 hne2)
-        case nbClaimsDistinct =>
-          change ArpClaimsDistinct s'.neighbours.val s.now
-          rw [hs1_nb_val]
-          exact inv1.nb_claims_distinct.replace hn_get rfl (fun _ => .inl (isPending_ne_empty hku))
+        case nbUnfailed =>
+          intro m member used
+          rw [hs1_nb_val] at member
+          rcases List.mem_or_eq_of_mem_set member with old | rfl
+          · exact inv1.nb_unfailed m old used
+          · exact over
         case nbResolvedInTable =>
           exact fun m hm hmr hmu => by
               rw [hs1_nb_val] at hm
@@ -471,14 +473,14 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
               · subst hji; rw [List.getElem_set_self] at hma; cases hma; exact le_refl _
               · rw [List.getElem_set_ne (Ne.symm hji)] at hma
                 exact inv1.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
-        case nbEmptySpaced =>
-          exact fun m hm he a hma => by
+        case nbEmptyCleared =>
+          exact fun m hm he => by
               rw [hs1_nb_val] at hm
               obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
               by_cases hji : j = idx.val
               · subst hji; rw [List.getElem_set_self] at he; simp [n_new] at he
-              · rw [List.getElem_set_ne (Ne.symm hji)] at he hma
-                exact inv1.nb_empty_spaced _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) he a hma
+              · rw [List.getElem_set_ne (Ne.symm hji)] at he ⊢
+                exact inv1.nb_empty_cleared _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) he
         case arpDueBound =>
           exact fun hp n member kept want =>
               (hdue1_pos hp).below n member kept want
@@ -521,16 +523,11 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
               rw [hs1_nb_val] at member
               rcases List.mem_or_eq_of_mem_set member with old | rfl
               · exact inv1.nb_arp_waiting row old unresolved
-              · exact ⟨pending.1, fun _ entry found same => False.elim (hnone entry found same)⟩
+              · exact fun _ entry found same => absurd same (hnone entry found)
         case nbArpCooldown =>
           intro address expiry live
           rw [hs1_nb_val]
-          refine inv1.arp_cooldown_set idx.val n_new (fun row read empty => ?_) (fun empty => ?_)
-            address expiry live
-          · rw [hn_get] at read
-            obtain rfl := Option.some.inj read
-            exact absurd empty (isPending_ne_empty hku)
-          · cases empty
+          exact inv1.arp_cooldown_set (replacement := n_new) hn_get rfl address expiry live
         case nbUsedBound =>
           refine ⟨inv1.nb_used_bound.1, fun j hj_ge hj8 m hm => ?_⟩
           rw [hs1_nb_val] at hm

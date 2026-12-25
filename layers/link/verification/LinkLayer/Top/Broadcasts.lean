@@ -6,8 +6,9 @@ import LinkLayer.Lemmas.Broadcasts.Rows
 /-! # A new list of IPv4 broadcasts, on any link
 
 What `Link::set_ipv4_broadcasts` does, whether calls lead to the link or not. A row whose address became
-a broadcast is forgotten, unless its last ARP request is less than a second old at the link's clock
-(RFC 1122 section 2.3.2.1): then it stays until the second is over, out of date. -/
+a broadcast is emptied, unless its last ARP request is less than a second old at the link's clock
+(RFC 1122 section 2.3.2.1): then it stays until the second is over, out of date. A failure of
+such an address is forgotten at once. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkEffect
@@ -18,15 +19,22 @@ namespace LinkLayerTop
 
 variable {s s' : ArrayLink} {broadcasts : Slice U32}
 
-/-- **The rows.** `row` is what the table held at `place` before the call and `new` what it holds after. -/
+/-- **The rows.** `row` is what the table held at `place` before the call and `new` what it holds after.
+The failure a place remembers goes when its address became a broadcast, and stays else. -/
 theorem set_ipv4_broadcasts_row (ran : Link.set_ipv4_broadcasts Mem s broadcasts = ok s')
     (place : Nat) (row new : Neighbour) (old : s.neighbours.val[place]? = some row)
     (now_ : s'.neighbours.val[place]? = some new) :
-    (place < s.neighbours_used.val → Link.broadcast_hop4 Mem s' row.address = ok true →
-      new = NO_NEIGHBOUR ∧ (∀ asked : U64, row.asked = .At asked → asked.val + 1000 ≤ s.now.val) ∨
-      new = { row with kept := .Resolved, «until» := s.now, want := .No } ∧
-        ∃ asked : U64, row.asked = .At asked ∧ s.now.val < asked.val + 1000) ∧
-    (¬ (place < s.neighbours_used.val ∧ Link.broadcast_hop4 Mem s' row.address = ok true) → new = row) := by
+    (place < s.neighbours_used.val →
+      (Link.broadcast_hop4 Mem s' row.failed.address = ok true ∧ new.failed = NO_NEIGHBOUR.failed ∨
+        Link.broadcast_hop4 Mem s' row.failed.address ≠ ok true ∧ new.failed = row.failed) ∧
+      (Link.broadcast_hop4 Mem s' row.address ≠ ok true ∧ new = { row with failed := new.failed } ∨
+        Link.broadcast_hop4 Mem s' row.address = ok true ∧
+          (∀ asked : U64, row.asked = .At asked → asked.val + 1000 ≤ s.now.val) ∧
+          new = emptiedRow { row with failed := new.failed } ∨
+        Link.broadcast_hop4 Mem s' row.address = ok true ∧
+          (∃ asked : U64, row.asked = .At asked ∧ s.now.val < asked.val + 1000) ∧
+          new = { row with kept := .Resolved, «until» := s.now, want := .No, failed := new.failed })) ∧
+    (¬ place < s.neighbours_used.val → new = row) := by
   classical
   obtain ⟨w, steps⟩ := (set_ipv4_broadcasts_effect Mem s broadcasts s').mp ran
   obtain ⟨list, count, rows⟩ := LinkLayerBroadcasts.loop_rows steps.loopRun
@@ -34,29 +42,32 @@ theorem set_ipv4_broadcasts_row (ran : Link.set_ipv4_broadcasts Mem s broadcasts
   have out := steps.outEq
   generalize w.afterTrim = afterTrim at trimmed out
   cases trimmed
-  have test : Link.broadcast_hop4 Mem s' row.address = Link.broadcast_hop4 Mem
-      { s with ipv4_broadcasts := w.placesBack w.places1, broadcasts_len := w.broadcastsLen } row.address := by
+  have test : ∀ address, Link.broadcast_hop4 Mem s' address = Link.broadcast_hop4 Mem
+      { s with ipv4_broadcasts := w.placesBack w.places1, broadcasts_len := w.broadcastsLen } address := by
+    intro address
     rw [out]
     unfold Link.broadcast_hop4 Link.broadcast4
     dsimp only
     rw [list, count]
-  have is : new = if place < s.neighbours_used.val ∧ Link.broadcast_hop4 Mem s' row.address = ok true
-      then clearedRow row s.now else row := by
+  have is : new = LinkLayerBroadcasts.left
+      { s with ipv4_broadcasts := w.placesBack w.places1, broadcasts_len := w.broadcastsLen } 0 place row := by
     refine Option.some.inj (now_.symm.trans ?_)
-    rw [test, out]
-    simpa [LinkLayerBroadcasts.left] using rows place row old
-  refine ⟨fun used broadcast => ?_, fun other => ?_⟩
-  · rw [ite_eq_left ⟨used, broadcast⟩] at is
-    rw [is]
-    exact clearedRow_cases row s.now
-  · rw [is, ite_eq_right other]
+    rw [out]
+    exact rows place row old
+  simp only [test]
+  refine ⟨fun used => ?_, fun past => ?_⟩
+  · rw [LinkLayerBroadcasts.left, ite_eq_left ⟨Nat.zero_le _, used⟩] at is
+    subst is
+    exact ⟨LinkLayerBroadcasts.visited_failed _ row, LinkLayerBroadcasts.visited_cases _ row⟩
+  · rw [is, LinkLayerBroadcasts.left, ite_eq_right fun h => past h.2]
 
 /-- **The hint.** A hint still live after the call is the hint of before, and the row it names is as
-it was: the call takes the hint of a row it writes. -/
+it was, but for the failure it remembers: the call takes the hint of a row whose address it strikes. -/
 theorem set_ipv4_broadcasts_hint (ran : Link.set_ipv4_broadcasts Mem s broadcasts = ok s')
     (live : s'.neighbour_hint.«until» ≠ 0#u64) :
     s'.neighbour_hint = s.neighbour_hint ∧
-      s'.neighbours.val[s.neighbour_hint.at.val]? = s.neighbours.val[s.neighbour_hint.at.val]? := by
+      ∀ row, s.neighbours.val[s.neighbour_hint.at.val]? = some row →
+        ∃ new, s'.neighbours.val[s.neighbour_hint.at.val]? = some new ∧ new = { row with failed := new.failed } := by
   obtain ⟨w, run⟩ := (set_ipv4_broadcasts_effect Mem s broadcasts s').mp ran
   have trimmed := (trim_neighbours_effect Mem w.afterLoop w.afterTrim).mp run.trimCall
   have out := run.outEq
@@ -114,13 +125,13 @@ theorem set_ipv4_broadcasts_frame (ran : Link.set_ipv4_broadcasts Mem s broadcas
   rw [LinkLayerBroadcasts.loop_frame run.loopRun] at out
   rw [out]
 
-/-- **The used rows.** The free rows with no time at the end of the table are cut, and no others. -/
+/-- **The used rows.** The empty rows that remember no failure are cut at the end of the table, and no others. -/
 theorem set_ipv4_broadcasts_used (ran : Link.set_ipv4_broadcasts Mem s broadcasts = ok s') :
     s'.neighbours_used.val ≤ s.neighbours_used.val ∧
     (∀ (place : Nat) (row : Neighbour), s'.neighbours_used.val ≤ place → place < s.neighbours_used.val →
-      s'.neighbours.val[place]? = some row → row.kept = .Empty ∧ row.«until» = 0#u64) ∧
+      s'.neighbours.val[place]? = some row → row.kept = .Empty ∧ row.failed.«until» = 0#u64) ∧
     (∀ (place : Nat) (row : Neighbour), s'.neighbours_used.val = place + 1 →
-      s'.neighbours.val[place]? = some row → row.kept ≠ .Empty ∨ row.«until» ≠ 0#u64) := by
+      s'.neighbours.val[place]? = some row → row.kept ≠ .Empty ∨ row.failed.«until» ≠ 0#u64) := by
   obtain ⟨w, run⟩ := (set_ipv4_broadcasts_effect Mem s broadcasts s').mp ran
   have used : w.afterLoop.neighbours_used = s.neighbours_used :=
     congrArg (·.neighbours_used) (LinkLayerBroadcasts.loop_frame run.loopRun)
@@ -170,14 +181,15 @@ theorem set_ipv4_broadcasts_keeps_requests {q : _root_.Link.Calls.State}
     rwa [s'.neighbours.property] at within
   obtain ⟨cleared, retained⟩ := set_ipv4_broadcasts_row ran i _ _
     (List.getElem?_eq_getElem prior) (List.getElem?_eq_getElem within)
-  by_cases changed : i < s.neighbours_used.val ∧ Link.broadcast_hop4 Mem s' s.neighbours.val[i].address = ok true
-  · rcases cleared changed.1 changed.2 with ⟨empty, _⟩ | ⟨recent, _⟩
-    · rw [empty, LinkEffect.no_neighbour_eq] at asked
+  by_cases used : i < s.neighbours_used.val
+  · rcases (cleared used).2 with ⟨_, kept⟩ | ⟨_, _, empty⟩ | ⟨_, _, recent⟩
+    · rw [kept] at asked ⊢
+      exact recorded _ (List.getElem_mem prior) time asked
+    · rw [empty] at asked
       cases asked
     · rw [recent] at asked ⊢
       exact recorded _ (List.getElem_mem prior) time asked
-  · rw [retained changed] at asked ⊢
+  · rw [retained used] at asked ⊢
     exact recorded _ (List.getElem_mem prior) time asked
-
 
 end LinkLayerTop

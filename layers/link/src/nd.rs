@@ -1325,30 +1325,6 @@ impl<M: Memory> Nd<M> {
         }
     }
 
-    /// How many Neighbor Cache entries are active (`Incomplete`, `Delay`, or
-    /// `Probe`): entries that cannot be garbage-collected (RFC 4861 sections
-    /// 5.3 and 7.2.2).
-    #[must_use]
-    pub fn active_count(&self) -> usize {
-        let cache = self.cache.as_ref();
-        let mut count = 0;
-        let mut at = 0;
-        while at < cache.len() {
-            let n = cache[at];
-            if (n.address != 0)
-                & !n.failed
-                & matches!(
-                    n.entry.reach,
-                    Reach::Incomplete | Reach::Delay | Reach::Probe
-                )
-            {
-                count += 1;
-            }
-            at += 1;
-        }
-        count
-    }
-
     /// The place a new neighbour takes for `claim`: an empty one, else the
     /// lowest ranked ([`place_rank`]) that `claim` may take, the oldest of
     /// equals; `cache_len()` for none. The entry of a router on the

@@ -743,17 +743,15 @@ impl<M: Memory> Link<M> {
         {
             return;
         }
-        // A router's resolution always finds a place (its places are kept
-        // for it); another's leaves one place inactive.
-        let listed = self.nd.is_router(address);
-        if !listed & (self.nd.active_count() + 1 >= self.nd.cache_len()) {
-            return;
-        }
         let claim = self.claim_of(address, Solicit::Multicast);
         if self.nd.victim(claim) == self.nd.cache_len() {
             return;
         }
-        let router = if listed { IsRouter::Yes } else { IsRouter::No };
+        let router = if self.nd.is_router(address) {
+            IsRouter::Yes
+        } else {
+            IsRouter::No
+        };
         let (after, actions) = nd::nud_step(None, Event::Send(router));
         self.apply6(now, address, after, actions, Confirmed::No);
     }

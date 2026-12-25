@@ -363,11 +363,6 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
             rcases resolve6_now_stays_or_active inv1 addr (hs1_now ▸ hres_u) with ⟨rfl, why⟩ | active
             swap
             · exact Or.inl active
-            have hac0 : ∀ {ac : Usize}, nd.Nd.active_count Mem s'.nd = ok ac → ac.val = 0 := by
-              intro ac count
-              obtain ⟨_, run, count_eq, _⟩ := active_count_spec s'.nd
-              obtain rfl := Library.ok_inj (count.symm.trans run)
-              rw [count_eq, hac1_zero hhat1]
             cases why with
             | unaskable read no =>
               rw [(is_multicast_spec addr).1, ok.injEq] at read; subst read
@@ -409,17 +404,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   Nat.add_zero, hup0_s1, hnd0_s1, Nat.zero_add, ok.injEq, decide_eq_true_eq]
                 omega
               rw [credit, ok.injEq] at hcr1; cases hcr1
-            | @crowded len active nextActive allowed count step crowd =>
-              have size := allowed.wanted.size
-              rw [cache_len_eq, ok.injEq] at size; subst size
-              have h0c := hac0 count
-              obtain ⟨after, run, after_eq⟩ := LinkStationSend.ok_of_spec
-                (Usize.add_spec (x := active) (y := 1#usize) (usize_add1_bound (by omega)))
-              have same := Library.ok_inj (step.symm.trans run)
-              have h8 : 8 ≤ nextActive.val := crowd
-              have one : after.val = active.val + 1 := by simpa using after_eq
-              rw [same] at h8; omega
-            | full allowed _ _ _ claimOf victim =>
+            | full allowed claimOf victim =>
                 have size := allowed.wanted.size
                 rw [cache_len_eq, ok.injEq] at size; subst size
                 rw [claim_of_spec s' addr .Multicast, ok.injEq] at claimOf; subst claimOf

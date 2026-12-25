@@ -102,9 +102,7 @@ fn rests(v6: bool) {
     }
     net.poll(now, &mut port);
     let lookups = frames(&mut wire).len();
-    // The link keeps one IPv6 place for a router (`resolve6_now`).
-    let places = usize::from(PLACES) - usize::from(v6);
-    assert_eq!(lookups, places, "control: one lookup a place");
+    assert_eq!(lookups, usize::from(PLACES), "control: one lookup a place");
 
     put(&mut wire, &to_closed_port(v6));
     net.poll(now, &mut port);

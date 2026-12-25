@@ -216,8 +216,6 @@ theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
           else
             { address, entry := en, since := before.since, deadline := before.deadline,
               sent := before.sent, failed := false, resolution, want_ns := want_ns1, ns_spaced_from := before.ns_spaced_from }
-        have hact_le' : activeCount (s.nd.cache.val.set at0.val place) ≤ 8 :=
-          activeCount_le_eight _ (by rw [List.length_set, cache_len_8])
         have hcache_eq' : ∀ a, q_base.nd.cache a =
             ((s.nd.cache.val.set at0.val place).find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind (fun n => if n.failed then none else some (readEntry n.entry)) := by
           intro a
@@ -532,7 +530,7 @@ theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
           by dsimp only [place]; split_ifs <;> rfl,
           .nil rfl, by simp, by simp,
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, id, rfl, rfl, rfl⟩,
-          hact_le', hother_ne, hcache_eq', hfields', hns_perm', ?_, ?_, ?_, ?_, ?_,
+          hother_ne, hcache_eq', hfields', hns_perm', ?_, ?_, ?_, ?_, ?_,
           hpl_live, serialMatches, serialNonzero, tokenNonzero, hcooldown_col⟩⟩
         · intro a t ht
           rcases inv.nsTimes_bound a t ht with ⟨nb, hnb, hnbz, hnba, l, hnl, htl⟩ | ⟨hnc, u, hu, htu⟩

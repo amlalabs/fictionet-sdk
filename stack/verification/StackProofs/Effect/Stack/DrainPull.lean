@@ -198,14 +198,12 @@ theorem arp_scan_drain_frame {now : U64} {start : Nat} {s final : ArrayLink} {fa
     obtain ⟨frame, length, balance⟩ := ih
     have stepBalance : pendingLinkDrain after = pendingLinkDrain before := by
       obtain ⟨bound, read⟩ := List.getElem?_eq_some_iff.mp step.entry
-      let cooled := { row with kept := .Empty, «until» := core.num.U64.saturating_add now before.unreachable_ms, want := .No }
-      have count := LinkLayerNdCore.countP_set isPendingArp before.neighbours.val _ cooled bound
-      rw [read] at count
+      obtain ⟨failed, rows, idle⟩ : ∃ failed, after.neighbours.val = before.neighbours.val.set _ failed ∧ isPendingArp failed = false :=
+        ⟨_, step.neighbours, rfl⟩
+      have count := LinkLayerNdCore.countP_set isPendingArp before.neighbours.val _ failed bound
+      rw [read, ← rows, idle] at count
       have rowPending := step.due.1
-      have rows := step.neighbours
-      change after.neighbours.val = before.neighbours.val.set _ cooled at rows
-      rw [← rows] at count
-      simp [isPendingArp, rowPending, cooled] at count
+      simp [isPendingArp, rowPending] at count
       have untold : untoldRouter after = untoldRouter before :=
         untoldRouter_congr (by rw [step.fields]) (by rw [step.fields])
       unfold pendingLinkDrain pendingArpCount

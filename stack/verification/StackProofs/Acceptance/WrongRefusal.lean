@@ -76,7 +76,7 @@ theorem staleRefusal_refuted (sources : fictionet_layer_link.Sources) (ports : e
   obtain ⟨_, _, rfl, ⟨q, isQ, rfl⟩, all₂⟩ := steps_cons all₁
   obtain rfl := steps_nil all₂
   rw [List.append_cons] at replay
-  have bare : s.medium = .Ip := made_bare made (caps := bareIp) rfl rfl
+  have bare : OnBareIp s := made_bare made (caps := bareIp) rfl rfl
   obtain ⟨_, known⟩ := reads staleRefusal_obliges made
   obtain ⟨_, _, _, _, readP, _⟩ := isP.device
   obtain ⟨_, _, _, _, readQ, _⟩ := isQ.device

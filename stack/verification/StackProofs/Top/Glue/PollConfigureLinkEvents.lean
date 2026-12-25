@@ -133,84 +133,84 @@ variable {c₀ : _root_.Link.Calls.Config} {lh : LinkCrossed} {now : U64} {place
   {link : StackDriven.LinkState} {events : List LinkConfigEv}
 
 private theorem ethernet_logs {Origin Requests : Prop} (call : ConfigureLinkCall)
-    (rel : LinkClockRel c₀ link now events lh ∧ EmptySpaced link ∧ link.broadcasts_capacity = places ∧
+    (rel : LinkClockRel c₀ link now events lh ∧ link.broadcasts_capacity = places ∧
       (Origin → LinkArpTableHeld c₀ { link with now := now } events) ∧
       (Requests → LinkArpRequestsRecorded c₀ { link with now := now } events)) :
     ∃ next event, call.run now link = ok next ∧
-      (LinkClockRel c₀ next now (events ++ event) lh ∧ EmptySpaced next ∧ next.broadcasts_capacity = places ∧
+      (LinkClockRel c₀ next now (events ++ event) lh ∧ next.broadcasts_capacity = places ∧
         (Origin → LinkArpTableHeld c₀ { next with now := now } (events ++ event)) ∧
         (Requests → LinkArpRequestsRecorded c₀ { next with now := now } (events ++ event))) ∧
       call.LogChunk places.val now.val event := by
-  obtain ⟨rel, spaced, rfl, held, requests⟩ := rel
+  obtain ⟨rel, rfl, held, requests⟩ := rel
   cases call with
   | address4 request =>
     obtain ⟨next, native, _, after⟩ := rel.address4_step request
     have rows := congrArg (·.neighbours) (LinkAddress4.address4_frame Mem native)
-    exact ⟨next, _, native, ⟨after, spaced.address4 native,
+    exact ⟨next, _, native, ⟨after,
       ConfigureLinkCall.keeps_places (now := now) (call := .address4 request) native,
       (fun origin => (held origin).after_address4 rows rfl after.choose_spec.at_target.runs),
       fun prior => (requests prior).after_address4 rows after.choose_spec.at_target.runs⟩,
       ConfigureLinkCall.Logs.singleton rfl⟩
   | broadcasts addresses =>
     obtain ⟨next, forgot, native, _, after, removal, keeps, keepsRequests⟩ :=
-      rel.set_ipv4_broadcasts_with_forget (fun _ => spaced) addresses
-    refine ⟨next, _ :: forgot.map .normal, native, ⟨?_, spaced.set_ipv4_broadcasts native,
+      rel.set_ipv4_broadcasts_with_forget addresses
+    refine ⟨next, _ :: forgot.map .normal, native, ⟨?_,
       ConfigureLinkCall.keeps_places (now := now) (call := .broadcasts addresses) native, ?_, ?_⟩, _, _, rfl, rfl, ?_,
       fun _ => ⟨addresses, rfl⟩⟩
     · simpa only [List.append_assoc, List.singleton_append] using after
-    · intro origin
-      simpa only [List.append_assoc, List.singleton_append] using keeps (held origin)
+    · intro _
+      simpa only [List.append_assoc, List.singleton_append] using keeps
     · intro prior
       simpa only [List.append_assoc, List.singleton_append] using keepsRequests (requests prior)
     · intro e he
       obtain ⟨removed, mem, rfl⟩ := List.mem_map.mp he
-      obtain ⟨_, _, _, rfl⟩ := removal removed mem
+      obtain ⟨_, _, rfl⟩ := removal removed mem
       exact ⟨_, _, rfl⟩
   | request request =>
     obtain ⟨next, own, reports, native, _, after⟩ := rel.request6_at request
     have rows := request6_keeps_arp_rows native
-    exact ⟨next, _, native, ⟨after, spaced.request native,
+    exact ⟨next, _, native, ⟨after,
       ConfigureLinkCall.keeps_places (now := now) (call := .request request) native,
       (fun origin => (held origin).after_request6 rows rfl after.choose_spec.at_target.runs),
       fun prior => (requests prior).after_request6 rows after.choose_spec.at_target.runs⟩, ConfigureLinkCall.Logs.singleton ⟨own, reports, rfl⟩⟩
 
 private theorem disabledV6_logs {Origin Requests : Prop} (call : ConfigureLinkCall)
-    (rel : DisabledV6EthClockRel c₀ link now events lh ∧ EmptySpaced link ∧ link.broadcasts_capacity = places ∧
+    (rel : DisabledV6EthClockRel c₀ link now events lh ∧ link.broadcasts_capacity = places ∧
       (Origin → LinkArpTableHeld c₀ { link with now := now } events) ∧
       (Requests → LinkArpRequestsRecorded c₀ { link with now := now } events)) :
     ∃ next event, call.run now link = ok next ∧
-      (DisabledV6EthClockRel c₀ next now (events ++ event) lh ∧ EmptySpaced next ∧ next.broadcasts_capacity = places ∧
+      (DisabledV6EthClockRel c₀ next now (events ++ event) lh ∧ next.broadcasts_capacity = places ∧
         (Origin → LinkArpTableHeld c₀ { next with now := now } (events ++ event)) ∧
         (Requests → LinkArpRequestsRecorded c₀ { next with now := now } (events ++ event))) ∧
       call.LogChunk places.val now.val event := by
-  obtain ⟨rel, spaced, rfl, held, requests⟩ := rel
+  obtain ⟨rel, rfl, held, requests⟩ := rel
   cases call with
   | address4 request =>
     obtain ⟨next, native, after, _⟩ := rel.address4_step request
     have rows := congrArg (·.neighbours) (LinkAddress4.address4_frame Mem native)
-    exact ⟨next, _, native, ⟨after, spaced.address4 native,
+    exact ⟨next, _, native, ⟨after,
       ConfigureLinkCall.keeps_places (now := now) (call := .address4 request) native,
       (fun origin => (held origin).after_address4 rows rfl after.at_target.choose_spec.runs),
       fun prior => (requests prior).after_address4 rows after.at_target.choose_spec.runs⟩,
       ConfigureLinkCall.Logs.singleton rfl⟩
   | broadcasts addresses =>
     obtain ⟨next, forgot, native, _, after, removal, keeps, keepsRequests⟩ :=
-      rel.set_ipv4_broadcasts_with_forget (fun _ => spaced) addresses
-    refine ⟨next, _ :: forgot.map .normal, native, ⟨?_, spaced.set_ipv4_broadcasts native,
+      rel.set_ipv4_broadcasts_with_forget addresses
+    refine ⟨next, _ :: forgot.map .normal, native, ⟨?_,
       ConfigureLinkCall.keeps_places (now := now) (call := .broadcasts addresses) native, ?_, ?_⟩, _, _, rfl, rfl, ?_,
       fun _ => ⟨addresses, rfl⟩⟩
     · simpa only [List.append_assoc, List.singleton_append] using after
-    · intro origin
-      simpa only [List.append_assoc, List.singleton_append] using keeps (held origin)
+    · intro _
+      simpa only [List.append_assoc, List.singleton_append] using keeps
     · intro prior
       simpa only [List.append_assoc, List.singleton_append] using keepsRequests (requests prior)
     · intro e he
       obtain ⟨removed, mem, rfl⟩ := List.mem_map.mp he
-      obtain ⟨_, _, _, rfl⟩ := removal removed mem
+      obtain ⟨_, _, rfl⟩ := removal removed mem
       exact ⟨_, _, rfl⟩
   | request request =>
     have after := rel.request6_step now request
-    exact ⟨link, _, rel.request6_run now request, ⟨after, spaced, rfl,
+    exact ⟨link, _, rel.request6_run now request, ⟨after, rfl,
       (fun origin => (held origin).after_request6 rfl rfl after.at_target.choose_spec.runs),
       fun prior => (requests prior).after_request6 rfl after.at_target.choose_spec.runs⟩,
       ConfigureLinkCall.Logs.singleton ⟨[], [], rfl⟩⟩
@@ -274,16 +274,16 @@ theorem link_configured {p : PublicProfile} {base : PublicBase p} {before out : 
     rw [medium] at stage on
     by_cases ipv6 : 1280 ≤ base.mtu.val
     · rw [configuredLinkStage_ethernet ipv6] at stage ⊢
-      obtain ⟨own, just, ahead, carried⟩ := stage.1.1.later_with_arp_table early cap
-      obtain ⟨asked, ⟨after, spaced, _, retained, requests⟩, logs⟩ := course.logged
-        (Rel := fun s l => LinkClockRel base.linkCfg s before.last_now l lh ∧ EmptySpaced s ∧
+      obtain ⟨own, just, ahead, carried⟩ := stage.1.later_with_arp_table early cap
+      obtain ⟨asked, ⟨after, _, retained, requests⟩, logs⟩ := course.logged
+        (Rel := fun s l => LinkClockRel base.linkCfg s before.last_now l lh ∧
           s.broadcasts_capacity = before.link.broadcasts_capacity ∧
           (LinkArpTableHeld base.linkCfg { before.link with now := target } ll →
             LinkArpTableHeld base.linkCfg { s with now := before.last_now } l) ∧
           (LinkArpRequestsRecorded base.linkCfg { before.link with now := target } ll →
             LinkArpRequestsRecorded base.linkCfg { s with now := before.last_now } l))
-        ethernet_logs ⟨ahead, stage.1.2, rfl, carried, fun initial => initial.after_time rfl just.1 ahead.choose_spec.at_target.runs⟩
-      refine ⟨own.map .normal ++ asked.flatten, ⟨⟨by rw [linkCallClock_ethernet on, ← List.append_assoc]; exact after, spaced⟩,
+        ethernet_logs ⟨ahead, rfl, carried, fun initial => initial.after_time rfl just.1 ahead.choose_spec.at_target.runs⟩
+      refine ⟨own.map .normal ++ asked.flatten, ⟨by rw [linkCallClock_ethernet on, ← List.append_assoc]; exact after,
         limit.trans stage.2⟩, ⟨own, asked, just.1, rfl, logs⟩, ?_, ?_⟩
       · intro _ held
         rw [linkCallClock_ethernet on, ← List.append_assoc]
@@ -292,16 +292,16 @@ theorem link_configured {p : PublicProfile} {base : PublicBase p} {before out : 
         rw [linkCallClock_ethernet on, ← List.append_assoc]
         exact requests initial
     · rw [configuredLinkStage_disabledV6 ipv6] at stage ⊢
-      obtain ⟨own, just, ahead, carried⟩ := stage.1.1.later_with_arp_table early cap
-      obtain ⟨asked, ⟨after, spaced, _, retained, requests⟩, logs⟩ := course.logged
-        (Rel := fun s l => DisabledV6EthClockRel base.linkCfg s before.last_now l lh ∧ EmptySpaced s ∧
+      obtain ⟨own, just, ahead, carried⟩ := stage.1.later_with_arp_table early cap
+      obtain ⟨asked, ⟨after, _, retained, requests⟩, logs⟩ := course.logged
+        (Rel := fun s l => DisabledV6EthClockRel base.linkCfg s before.last_now l lh ∧
           s.broadcasts_capacity = before.link.broadcasts_capacity ∧
           (LinkArpTableHeld base.linkCfg { before.link with now := target } ll →
             LinkArpTableHeld base.linkCfg { s with now := before.last_now } l) ∧
           (LinkArpRequestsRecorded base.linkCfg { before.link with now := target } ll →
             LinkArpRequestsRecorded base.linkCfg { s with now := before.last_now } l))
-        disabledV6_logs ⟨ahead, stage.1.2, rfl, carried, fun initial => initial.after_time rfl just.1 ahead.at_target.choose_spec.runs⟩
-      refine ⟨own.map .normal ++ asked.flatten, ⟨⟨by rw [linkCallClock_ethernet on, ← List.append_assoc]; exact after, spaced⟩,
+        disabledV6_logs ⟨ahead, rfl, carried, fun initial => initial.after_time rfl just.1 ahead.at_target.choose_spec.runs⟩
+      refine ⟨own.map .normal ++ asked.flatten, ⟨by rw [linkCallClock_ethernet on, ← List.append_assoc]; exact after,
         limit.trans stage.2⟩, ⟨own, asked, just.1, rfl, logs⟩, ?_, ?_⟩
       · intro _ held
         rw [linkCallClock_ethernet on, ← List.append_assoc]

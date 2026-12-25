@@ -335,26 +335,12 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
       rw [credit, ok.injEq, decide_eq_true_eq] at credit_run
       have := credit_run.2
       omega
-    have allowed : LinkEffect.Resolve6Allowed Mem s address 8#usize
-        (q.nd.routers (ip6Of address)).isSome :=
-      ⟨wanted, ⟨asrc, hasrc, has0⟩, credit_run, is_router_iff inv address⟩
-    obtain ⟨ac, count, hac_v⟩ := active_count_spec s.nd
-    have hac_le8 : ac.val ≤ 8 := by rw [hac_v.1]; exact inv.active_count_le
-    obtain ⟨ac1, step, hac1_v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := ac) (y := 1#usize) (usize_add1_bound (by omega)))
-    have hac1_val : ac1.val = ac.val + 1 := by simpa using hac1_v
-    by_cases crowd : (q.nd.routers (ip6Of address)).isSome = false ∧ ac1 ≥ 8#usize
-    · rw [crowd.1] at allowed
-      refine stays (.crowded allowed count step crowd.2) (fun hmax => ?_)
-      have := activeCount_zero_of_due_max inv hmax
-      have : ac1.val ≥ 8 := crowd.2
-      have := hac_v.1
-      omega
+    have allowed : LinkEffect.Resolve6Allowed Mem s address 8#usize :=
+      ⟨wanted, ⟨asrc, hasrc, has0⟩, credit_run⟩
     obtain ⟨v, victim_post⟩ := victim_spec s.nd (apply6ClaimVal s address .Multicast)
     have victim := victim_post.run
     by_cases full : v = 8#usize
-    · refine stays (.full allowed count step crowd (claim_of_spec s address .Multicast)
-        (full ▸ victim)) (fun hmax => ?_)
+    · refine stays (.full allowed (claim_of_spec s address .Multicast) (full ▸ victim)) (fun hmax => ?_)
       have := resolve6_full_due inv victim (by rw [full]; rfl)
       rw [hmax, u64_max_val] at this
       exact (Nat.lt_irrefl _ this).elim
@@ -368,7 +354,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
       resolve6_insert_helper inv address haddr_nz haddr_ne1 haddr_nm hno hcredit exhausted victim hv_lt
     refine ⟨s', es, q', {
       run := (LinkEffect.resolve6_now_effect Mem s s.now address s').mpr
-        (.asks allowed count step crowd (claim_of_spec s address .Multicast) victim full run)
+        (.asks allowed (claim_of_spec s address .Multicast) victim full (is_router_iff inv address) run)
       runs := runs
       silent := silent
       now_eq := now_eq

@@ -70,7 +70,7 @@ theorem Link.place4_configured_work (self : ArrayLink) (address : U32) :
 
 theorem Link.next_arp_configured_work (self : ArrayLink) :
     Bounded (Link.next_arp Mem self)
-      (1 + (Link.neighbours_len.cost + 8 * (2 + pending.cost + spaced_from.cost + Link.ready_at.cost))) := by
+      (1 + (Link.neighbours_len.cost + 8 * (2 + pending.cost + Link.ready_at.cost))) := by
   apply Link.next_arp.work (N := 8)
   intro count run
   rw [LinkLayerArp.neighbours_len_eq] at run
@@ -137,8 +137,8 @@ theorem close_up_configured_work (table : Array U32 4#usize) (at_ limit : Usize)
 
 theorem Link.install4_configured_work (self : ArrayLink) (address : U32) :
     Bounded (Link.address4 Mem self (fictionet_interface_packets.Address4Request.Install address))
-      (8 + (1 + (Link.neighbours_len.cost + 8 * (2 + pending.cost + spaced_from.cost + Link.ready_at.cost)))) := by
-  let D := 1 + (Link.neighbours_len.cost + 8 * (2 + pending.cost + spaced_from.cost + Link.ready_at.cost))
+      (8 + (1 + (Link.neighbours_len.cost + 8 * (2 + pending.cost + Link.ready_at.cost)))) := by
+  let D := 1 + (Link.neighbours_len.cost + 8 * (2 + pending.cost + Link.ready_at.cost))
   have most : 5 ≤ D := by dsimp only [D]; omega
   change Bounded (Link.address4 Mem self (.Install address)) (1 + (6 + (1 + D)))
   unfold Link.address4

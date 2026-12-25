@@ -95,7 +95,7 @@ theorem answered {say : ProgramCall → ProgramCall} (plain : Plain say) (reply 
   obtain ⟨_, mem, eq⟩ := List.mem_map.mp went
   cases eq
   obtain ⟨real, wrote, rfl⟩ := List.mem_map.mp mem
-  rw [bare, flows] at syn
+  rw [bare.medium, flows] at syn
   have shaped := with8192_shaped syn
   have syn := (with8192_syn shaped seq).mp syn
   have own : ∀ {f seq}, CarriesSyn .Ip f flow seq → seqOf f = seq := fun is => is.2.2.2.2
@@ -105,22 +105,22 @@ theorem answered {say : ProgramCall → ProgramCall} (plain : Plain say) (reply 
   split at has
   · rename_i good
     refine ⟨_, replying say q, _, more₂, n₂, d, seqOf f, rfl, ⟨⟨by rw [w.dials]; exact List.mem_singleton.mpr rfl, k.handle⟩,
-      flows, bare, takes_from_there (heldQ.trans w.addrs) k.remote k.source4 k.source, ?_, ?_, ?_, ?_, ?_⟩⟩
+      flows, bare.medium, takes_from_there (heldQ.trans w.addrs) k.remote k.source4 k.source, ?_, ?_, ?_, ?_, ?_⟩⟩
     · exact List.drop_eq_nil_of_le (Nat.le_of_eq w.got)
     · show (g₀.under ++ p.read.map _).drop d.got = []; rw [k.fresh.under, quiet]; exact List.drop_nil
-    · refine ⟨with8192 f, ?_, by rw [bare, flows]; exact (with8192_syn good.1 _).mpr good.2, ?_⟩
+    · refine ⟨with8192 f, ?_, by rw [bare.medium, flows]; exact (with8192_syn good.1 _).mpr good.2, ?_⟩
       · rw [k.sent, List.drop_zero]
         show _ ∈ g₀.sent ++ (p.wrote.map with8192).map (p.now, ·)
         rw [k.fresh.sent, now]
         exact List.mem_map.mpr ⟨_, List.mem_map.mpr ⟨f, wrote, rfl⟩, rfl⟩
-      · rw [bare, k.remote]; exact (with8192_window good.1).symm
+      · rw [bare.medium, k.remote]; exact (with8192_window good.1).symm
     · show q.read = _
       rw [readQ, devP, queue]
       unfold onSyn
       rw [ite_eq_left good]; rfl
     · have limit : (g₀.after o s (replying say p) (r₀.and more₁) more₁ n₁).limit = g₀.limit := by
         simp only [Program.after, replying, callP, obliging, plain.poll]
-      rw [limit, k.limit, made_mtu made bare]; decide
+      rw [limit, k.limit, made_mtu made bare.medium]; decide
   · exact absurd rfl has
 
 def octetsOut (list : List U8) (short : list.length ≤ 44) : Slice U8 := Slice.from list (by scalar_tac)

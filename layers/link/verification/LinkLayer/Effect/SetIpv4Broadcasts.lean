@@ -1,5 +1,6 @@
 import FictionetLayerLink
 import Library
+import LinkLayer.Effect.Emptied
 import LinkLayer.Effect.ForgetNeighbourHint
 import LinkLayer.Effect.TrimNeighbours
 import LinkLayer.Effect.Spaced
@@ -85,16 +86,16 @@ private def packLink {M A N O N6 R6 D6 Ow OU : Type _} (s : Link M A N O N6 R6 D
     s.neighbour_hint, s.keep_ms, s.unreachable_ms, s.resolution_serial, s.nd, s.owed, s.owed_start, s.owed_len,
     s.owed_up, s.owed_up_start, s.owed_up_len, s.upward_notices, s.now, s.due, s.arp_due, s.deferred, s.last_deferral, s.prior_deferral)
 
-/-- What the call writes over a row whose address became a broadcast: no row,
-or while the row's last request is less than a second old the row itself, out of
+/-- What the call writes over a row whose address became a broadcast: an empty
+row (`emptiedRow`), or while the row's last request is less than a second old the row itself, out of
 date at `now` and no longer asked for. -/
 def clearedRow (row : Neighbour) (now : U64) : Neighbour :=
-  if spacedNow row.asked now then NO_NEIGHBOUR
+  if spacedNow row.asked now then emptiedRow row
   else { row with kept := .Resolved, «until» := now, want := .No }
 
 /-- The two forms of `clearedRow`. -/
 theorem clearedRow_cases (row : Neighbour) (now : U64) :
-    clearedRow row now = NO_NEIGHBOUR ∧ (∀ t : U64, row.asked = .At t → t.val + 1000 ≤ now.val) ∨
+    clearedRow row now = emptiedRow row ∧ (∀ t : U64, row.asked = .At t → t.val + 1000 ≤ now.val) ∨
     clearedRow row now = { row with kept := .Resolved, «until» := now, want := .No } ∧
       ∃ t : U64, row.asked = .At t ∧ now.val < t.val + 1000 := by
   unfold clearedRow
@@ -105,6 +106,32 @@ theorem clearedRow_cases (row : Neighbour) (now : U64) :
     · left; simp [spacedNow, late]
     · right; simp [spacedNow, late]; omega
 
+/-- What a visit of the row `at_` does first: a failure of an address that became a broadcast is
+forgotten. -/
+inductive FailureForgotten
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (cur : Link M A N O N6 R6 D6 Ow OU) (at_ : Usize) : Link M A N O N6 R6 D6 Ow OU → Prop
+  | kept {s : Slice Neighbour} {entry : Neighbour}
+      (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref cur.neighbours = ok s)
+      (read : Slice.index_usize s at_ = ok entry)
+      (other : Link.broadcast_hop4 mem cur entry.failed.address = ok false) :
+      FailureForgotten mem cur at_ cur
+  | cleared {s sMut : Slice Neighbour} {back : Slice Neighbour → N} {entry row : Neighbour}
+      {put : Neighbour → Slice Neighbour}
+      (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref cur.neighbours = ok s)
+      (read : Slice.index_usize s at_ = ok entry)
+      (named : Link.broadcast_hop4 mem cur entry.failed.address = ok true)
+      (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut cur.neighbours = ok (sMut, back))
+      (write : Slice.index_mut_usize sMut at_ = ok (row, put)) :
+      FailureForgotten mem cur at_
+        { cur with neighbours := back (put { row with failed := NO_NEIGHBOUR.failed }) }
+
+theorem FailureForgotten.frame {M A N O N6 R6 D6 Ow OU : Type _}
+    {mem : memory.Memory M A N O N6 R6 D6 Ow OU} {cur start : Link M A N O N6 R6 D6 Ow OU} {at_ : Usize}
+    (forgot : FailureForgotten mem cur at_ start) : start = { cur with neighbours := start.neighbours } := by
+  cases forgot <;> rfl
+
 /-- Pure inductive effect relation of the neighbour-clearing loop in
     `Link.set_ipv4_broadcasts`. -/
 inductive SetIpv4BroadcastsLoopRun
@@ -114,27 +141,29 @@ inductive SetIpv4BroadcastsLoopRun
   | done {cur : Link M A N O N6 R6 D6 Ow OU} {at_ : Usize} :
       ¬ (at_ < cur.neighbours_used) →
       SetIpv4BroadcastsLoopRun mem cur at_ cur
-  | clear {cur mid final : Link M A N O N6 R6 D6 Ow OU} {at_ atNext : Usize}
+  | clear {cur start mid final : Link M A N O N6 R6 D6 Ow OU} {at_ atNext : Usize}
       {s sMut : Slice Neighbour} {back : Slice Neighbour → N} {entry row : Neighbour}
       {put : Neighbour → Slice Neighbour} :
       at_ < cur.neighbours_used →
-      mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref cur.neighbours = ok s →
+      FailureForgotten mem cur at_ start →
+      mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref start.neighbours = ok s →
       Slice.index_usize s at_ = ok entry →
-      Link.broadcast_hop4 mem cur entry.address = ok true →
-      Link.forget_neighbour_hint mem cur at_ = ok mid →
+      Link.broadcast_hop4 mem start entry.address = ok true →
+      Link.forget_neighbour_hint mem start at_ = ok mid →
       mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut mid.neighbours = ok (sMut, back) →
       Slice.index_mut_usize sMut at_ = ok (row, put) →
       at_ + 1#usize = ok atNext →
       SetIpv4BroadcastsLoopRun mem { mid with neighbours := back (put (clearedRow row mid.now)) } atNext final →
       SetIpv4BroadcastsLoopRun mem cur at_ final
-  | keep {cur final : Link M A N O N6 R6 D6 Ow OU} {at_ atNext : Usize}
+  | keep {cur start final : Link M A N O N6 R6 D6 Ow OU} {at_ atNext : Usize}
       {s : Slice Neighbour} {entry : Neighbour} :
       at_ < cur.neighbours_used →
-      mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref cur.neighbours = ok s →
+      FailureForgotten mem cur at_ start →
+      mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref start.neighbours = ok s →
       Slice.index_usize s at_ = ok entry →
-      Link.broadcast_hop4 mem cur entry.address = ok false →
+      Link.broadcast_hop4 mem start entry.address = ok false →
       at_ + 1#usize = ok atNext →
-      SetIpv4BroadcastsLoopRun mem cur atNext final →
+      SetIpv4BroadcastsLoopRun mem start atNext final →
       SetIpv4BroadcastsLoopRun mem cur at_ final
 
 theorem SetIpv4BroadcastsLoopRun.broadcasts_eq
@@ -147,11 +176,14 @@ theorem SetIpv4BroadcastsLoopRun.broadcasts_eq
     final.broadcasts_len = cur.broadcasts_len := by
   induction r with
   | done _ => exact ⟨rfl, rfl, rfl⟩
-  | clear _ _ _ _ hforget _ _ _ _ ih =>
+  | clear _ hforgot _ _ _ hforget _ _ _ _ ih =>
     rw [forget_neighbour_hint_eq, ok.injEq] at hforget
     subst hforget
+    rw [hforgot.frame] at ih
     exact ih
-  | keep _ _ _ _ _ _ ih => exact ih
+  | keep _ hforgot _ _ _ _ _ ih =>
+    rw [hforgot.frame] at ih
+    exact ih
 
 /-- Witness data produced by `Link::set_ipv4_broadcasts`. -/
 structure SetIpv4BroadcastsWitness
@@ -197,25 +229,42 @@ private theorem loop1_of_run
   | done hge =>
     conv_lhs => rw [Link.set_ipv4_broadcasts_loop1]
     simp only [hge, ↓reduceIte, packLink]
-  | @clear cur mid final at_ atNext s sMut back entry row put hlt href hidx hbcast hforget hmut hput hadd _ ih =>
+  | @clear cur start mid final at_ atNext s sMut back entry row put hlt hforgot href hidx hbcast hforget hmut hput hadd _ ih =>
     conv_lhs => rw [Link.set_ipv4_broadcasts_loop1]
     cases cur
-    simp only [hlt, ↓reduceIte, href, hidx, hbcast, hforget, hmut, hput, spaced_eq, hadd,
-      Std.bind_ok, Std.uncurry_apply_pair]
-    cases late : spacedNow row.asked mid.now with
-    | true =>
-      simp only [clearedRow, late, ↓reduceIte] at ih
-      simp only [↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair]
+    have cleared : (if spacedNow row.asked mid.now = true then do
+          let n ← emptied row
+          ok (n, fun rows : Slice Neighbour => rows)
+        else ok ({ row with kept := .Resolved, «until» := mid.now, want := .No }, fun rows => rows)) =
+        ok (clearedRow row mid.now, fun rows => rows) := by
+      unfold clearedRow
+      split
+      · rw [emptied_eq, Std.bind_ok]
+      · rfl
+    cases hforgot with
+    | kept asRef read other =>
+      rw [href] at asRef; cases Library.ok_inj asRef
+      rw [hidx] at read; cases Library.ok_inj read
+      simp only [hlt, ↓reduceIte, href, hidx, other, Bool.false_eq_true, hbcast, hforget, hmut, hput, spaced_eq,
+        hadd, Std.bind_ok, Std.uncurry_apply_pair, cleared]
       exact ih
-    | false =>
-      simp only [clearedRow, late, Bool.false_eq_true, ↓reduceIte] at ih
-      simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair]
+    | cleared asRef read named asMut write =>
+      simp only [hlt, ↓reduceIte, asRef, read, named, asMut, write, href, hidx, hbcast, hforget, hmut, hput,
+        spaced_eq, hadd, Std.bind_ok, Std.uncurry_apply_pair, cleared]
       exact ih
-  | keep hlt href hidx hbcast hadd _ ih =>
+  | keep hlt hforgot href hidx hbcast hadd _ ih =>
     conv_lhs => rw [Link.set_ipv4_broadcasts_loop1]
     cases cur
-    simp only [hlt, ↓reduceIte, href, hidx, hbcast, Bool.false_eq_true, hadd, Std.bind_ok]
-    exact ih
+    cases hforgot with
+    | kept asRef read other =>
+      rw [href] at asRef; cases Library.ok_inj asRef
+      rw [hidx] at read; cases Library.ok_inj read
+      simp only [hlt, ↓reduceIte, href, hidx, other, hbcast, Bool.false_eq_true, hadd, Std.bind_ok]
+      exact ih
+    | cleared asRef read named asMut write =>
+      simp only [hlt, ↓reduceIte, asRef, read, named, asMut, write, href, hidx, hbcast, Bool.false_eq_true, hadd,
+        Std.bind_ok, Std.uncurry_apply_pair]
+      exact ih
 
 private theorem loop1_to_run_aux
     {M A N O N6 R6 D6 Ow OU : Type _}
@@ -255,45 +304,82 @@ private theorem loop1_to_run_aux
     · simp only [hlt, ↓reduceIte] at h
       obtain ⟨s, href, h⟩ := Library.bind_ok_inv h
       obtain ⟨entry, hidx, h⟩ := Library.bind_ok_inv h
-      obtain ⟨b, hbcast, h⟩ := Library.bind_ok_inv h
-      have hbcast' : Link.broadcast_hop4 mem cur entry.address = ok b := by
-        cases cur; exact hbcast
+      obtain ⟨f, hfailed, h⟩ := Library.bind_ok_inv h
+      have hfailed' : Link.broadcast_hop4 mem cur entry.failed.address = ok f := by
+        cases cur; exact hfailed
       have hfit : at_.val + 1 ≤ Usize.max := by
         have h1 : at_.val < cur.neighbours_used.val := hlt
         have h2 : cur.neighbours_used.val ≤ Usize.max := by scalar_tac
         omega
-      cases b with
+      -- The rest of the visit, over the link `start` whose row no longer names such a failure.
+      have visit {start : Link M A N O N6 R6 D6 Ow OU} (hforgot : FailureForgotten mem cur at_ start)
+          {s1 : Slice Neighbour} {row0 : Neighbour}
+          (href1 : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref start.neighbours = ok s1)
+          (hidx1 : Slice.index_usize s1 at_ = ok row0)
+          (h : (do
+            let b ← Link.broadcast_hop4 mem start row0.address
+            if b then do
+              let mid ← Link.forget_neighbour_hint mem start at_
+              let (sMut, back) ← mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut mid.neighbours
+              let (row, put) ← Slice.index_mut_usize sMut at_
+              let late ← spaced row.asked mid.now
+              let (wrote, same) ← if late then do
+                  let n ← emptied row
+                  ok (n, fun rows : Slice Neighbour => rows)
+                else ok ({ row with kept := .Resolved, «until» := mid.now, want := .No }, fun rows => rows)
+              let atNext ← at_ + 1#usize
+              Link.set_ipv4_broadcasts_loop1 mem mid.medium mid.receive_limit mid.device_mtu mid.address
+                mid.addresses mid.addresses_len mid.ipv4_broadcasts mid.broadcasts_capacity mid.broadcasts_len
+                (back (same (put wrote))) mid.neighbours_used mid.neighbour_hint mid.keep_ms mid.unreachable_ms
+                mid.resolution_serial mid.nd mid.owed mid.owed_start mid.owed_len mid.owed_up mid.owed_up_start
+                mid.owed_up_len mid.upward_notices mid.now mid.due mid.arp_due mid.deferred mid.last_deferral
+                mid.prior_deferral atNext
+            else do
+              let atNext ← at_ + 1#usize
+              Link.set_ipv4_broadcasts_loop1 mem start.medium start.receive_limit start.device_mtu start.address
+                start.addresses start.addresses_len start.ipv4_broadcasts start.broadcasts_capacity
+                start.broadcasts_len start.neighbours start.neighbours_used start.neighbour_hint start.keep_ms
+                start.unreachable_ms start.resolution_serial start.nd start.owed start.owed_start start.owed_len
+                start.owed_up start.owed_up_start start.owed_up_len start.upward_notices start.now start.due
+                start.arp_due start.deferred start.last_deferral start.prior_deferral atNext) =
+            ok (packLink final)) : SetIpv4BroadcastsLoopRun mem cur at_ final := by
+        obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
+        have h1 : (1#usize : Usize).val = 1 := rfl
+        obtain ⟨b, hbcast, h⟩ := Library.bind_ok_inv h
+        cases b with
+        | true =>
+          simp only [↓reduceIte] at h
+          obtain ⟨mid, hforget, h⟩ := Library.bind_ok_inv h
+          obtain ⟨⟨sMut, back⟩, hmut, h⟩ := Library.bind_ok_inv h
+          simp only [Std.uncurry_apply_pair] at h
+          obtain ⟨⟨row, put⟩, hput, h⟩ := Library.bind_ok_inv h
+          simp only [Std.uncurry_apply_pair, spaced_eq, Std.bind_ok] at h
+          obtain ⟨⟨wrote, same⟩, hwrote, h⟩ := Library.bind_ok_inv h
+          simp only [Std.uncurry_apply_pair, hv, Std.bind_ok] at h
+          have written : wrote = clearedRow row mid.now ∧ same = fun rows => rows := by
+            unfold clearedRow
+            split at hwrote <;> rename_i late <;>
+              (simp only [late, ↓reduceIte, emptied_eq, Std.bind_ok] at hwrote ⊢
+               cases Library.ok_inj hwrote; exact ⟨rfl, rfl⟩)
+          obtain ⟨rfl, rfl⟩ := written
+          exact .clear hlt hforgot href1 hidx1 hbcast hforget hmut hput hv
+            (ih { mid with neighbours := back (put (clearedRow row mid.now)) } final v (by omega) h)
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte, hv, Std.bind_ok] at h
+          exact .keep hlt hforgot href1 hidx1 hbcast hv (ih start final v (by omega) h)
+      cases f with
       | true =>
         simp only [↓reduceIte] at h
-        obtain ⟨mid, hforget, h⟩ := Library.bind_ok_inv h
-        have hforget' : Link.forget_neighbour_hint mem cur at_ = ok mid := by
-          cases cur; exact hforget
         obtain ⟨⟨sMut, back⟩, hmut, h⟩ := Library.bind_ok_inv h
         simp only [Std.uncurry_apply_pair] at h
         obtain ⟨⟨row, put⟩, hput, h⟩ := Library.bind_ok_inv h
-        simp only [Std.uncurry_apply_pair, spaced_eq, Std.bind_ok] at h
-        obtain ⟨⟨wrote, same⟩, hwrote, h⟩ := Library.bind_ok_inv h
         simp only [Std.uncurry_apply_pair] at h
-        obtain ⟨atNext, hadd, h⟩ := Library.bind_ok_inv h
-        have written : wrote = clearedRow row mid.now ∧ same = fun rows => rows := by
-          unfold clearedRow
-          split at hwrote <;> rename_i late <;>
-            (simp only [late, ↓reduceIte]; cases Library.ok_inj hwrote; exact ⟨rfl, rfl⟩)
-        obtain ⟨rfl, rfl⟩ := written
-        obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-        rw [hv, ok.injEq] at hadd
-        subst hadd
-        have h1 : (1#usize : Usize).val = 1 := rfl
-        exact .clear hlt href hidx hbcast' hforget' hmut hput hv
-          (ih { mid with neighbours := back (put (clearedRow row mid.now)) } final v (by omega) h)
+        obtain ⟨s1, href1, h⟩ := Library.bind_ok_inv h
+        obtain ⟨row0, hidx1, h⟩ := Library.bind_ok_inv h
+        exact visit (.cleared href hidx hfailed' hmut hput) href1 hidx1 (by cases cur; exact h)
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨atNext, hadd, h⟩ := Library.bind_ok_inv h
-        obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-        rw [hv, ok.injEq] at hadd
-        subst hadd
-        have h1 : (1#usize : Usize).val = 1 := rfl
-        exact .keep hlt href hidx hbcast' hv (ih cur final v (by omega) h)
+        simp only [Bool.false_eq_true, ↓reduceIte, hidx, Std.bind_ok] at h
+        exact visit (.kept href hidx hfailed') href hidx (by cases cur; exact h)
     · simp only [hlt, ↓reduceIte, ok.injEq] at h
       have hEq : cur = final := by
         cases cur; cases final
@@ -326,11 +412,14 @@ theorem set_ipv4_broadcasts_loop1_neighbours_used_eq
   clear run
   induction trace with
   | done _ => rfl
-  | clear _ _ _ _ hforget _ _ _ _ ih =>
+  | clear _ hforgot _ _ _ hforget _ _ _ _ ih =>
     rw [forget_neighbour_hint_eq, ok.injEq] at hforget
     subst hforget
+    rw [hforgot.frame] at ih
     exact ih
-  | keep _ _ _ _ _ _ ih => exact ih
+  | keep _ hforgot _ _ _ _ _ ih =>
+    rw [hforgot.frame] at ih
+    exact ih
 
 theorem set_ipv4_broadcasts_to_run
     {M A N O N6 R6 D6 Ow OU : Type _}

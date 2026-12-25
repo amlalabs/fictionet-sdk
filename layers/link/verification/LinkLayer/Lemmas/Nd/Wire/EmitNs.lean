@@ -284,10 +284,6 @@ theorem emit_ns_spec
             refine ⟨dropped, live, hperm, fun x hx => ?_,
               hlive.imp fun {o1 o2} h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned, q', hq_at] using h⟩
             exact (hdrop x hx).imp_right (.imp_left fun hmd => hm.mpr (Or.inl hmd))
-          case activeCountLt =>
-            have hac : activeCount s'.nd.cache.val = activeCount s.nd.cache.val := by
-              rw [hc'split, hcsplit]; simp only [activeCount, List.countP_append, List.countP_cons, n']
-            rw [hac]; exact inv.active_count_le
           case cacheTokens =>
             intro row member nonzero live incomplete
             rw [hc'split, List.mem_append, List.mem_cons] at member

@@ -51,7 +51,6 @@ structure Apply6Pre (c : _root_.Link.Calls.Config) (s : ArrayLink)
   hqcol_f :
     let q_base := apply6QBase s q address (some en) actions confirmed m observed
     Apply6ProtocolFields q q_base q_col (m = true)
-  hact_le' : activeCount (s.nd.cache.val.set at1.val place) ≤ 8
   hother_ne : ∀ j < 8, j ≠ at1.val → ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ address
   hcache_eq' : ∀ a, q_col.nd.cache a =
     ((s.nd.cache.val.set at1.val place).find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind (fun n => if n.failed then none else some (readEntry n.entry))
@@ -569,8 +568,6 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
               · exact hnc n hn' hnz
         have hs3_reach : s3.nd.reachable_ms = s.nd.reachable_ms := by
           rw [hs3_eq]; exact hs2_keep.nd_reachable_ms
-        have hact_le' : activeCount (s.nd.cache.val.set at1.val place) ≤ 8 :=
-          activeCount_le_eight _ (by rw [List.length_set, cache_len_8])
         have hcache_eq' : ∀ a, q_col.nd.cache a =
             ((s.nd.cache.val.set at1.val place).find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind (fun n => if n.failed then none else some (readEntry n.entry)) := by
           intro a
@@ -870,7 +867,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                   simpa [place, serial, LinkEffect.apply6Moved, LinkEffect.apply6NsFrom, hw] using hfin }))
         exact ⟨⟨at1, s3, place, serial, es_col, q_col, hpre_run, hat1_lt8, hs3_eq, hs3_ulen, hs3_up_le,
           hs3_up_step, hs3_upeq, rfl, rfl, hruns_col, hsil_col, hes_col_le, hqcol_f,
-          hact_le', fun j hj _ nb hnb => hnot_in j hj nb hnb, hcache_eq', hfields', hns_perm',
+          fun j hj _ nb hnb => hnot_in j hj nb hnb, hcache_eq', hfields', hns_perm',
           hns_t, hnu_b, (fun l hl => hnu_b l hl), Or.inr rfl, fun _ => rfl, rfl, serialMatches, serialNonzero, tokenNonzero, hcooldown_col⟩⟩
 
 

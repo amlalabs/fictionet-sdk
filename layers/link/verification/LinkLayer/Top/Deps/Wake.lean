@@ -451,9 +451,9 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                         simp only [List.set_cons_succ, List.map_cons, List.sum_cons, List.getElem_cons_succ]
                         omega
                   have hset := hsum_set sb.neighbours.val j
-                    { rw0 with kept := .Empty, «until» := core.num.U64.saturating_add now0 sb.unreachable_ms, want := .No } hj
+                    (LinkEffect.failedRow rw0 (core.num.U64.saturating_add now0 sb.unreachable_ms)) hj
                   have h0 : LinkLayerWakeProgress.arpSlotBurst
-                      { rw0 with kept := .Empty, «until» := core.num.U64.saturating_add now0 sb.unreachable_ms, want := .No } = 0 := rfl
+                      (LinkEffect.failedRow rw0 (core.num.U64.saturating_add now0 sb.unreachable_ms)) = 0 := rfl
                   omega
                 have hle : LinkLayerWakeProgress.linkBurst su ≤ LinkLayerWakeProgress.linkBurst sb := by
                   unfold LinkLayerWakeProgress.linkBurst; rw [hcore, howed, hdad, hrs]; omega
@@ -662,9 +662,9 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                       simp only [List.set_cons_succ, List.map_cons, List.sum_cons, List.getElem_cons_succ]
                       omega
                 have hset := hsum_set sb.neighbours.val j
-                  { rw0 with kept := .Empty, «until» := core.num.U64.saturating_add now0 sb.unreachable_ms, want := .No } hj
+                  (LinkEffect.failedRow rw0 (core.num.U64.saturating_add now0 sb.unreachable_ms)) hj
                 have h0 : LinkLayerWakeProgress.arpSlotBurst
-                    { rw0 with kept := .Empty, «until» := core.num.U64.saturating_add now0 sb.unreachable_ms, want := .No } = 0 := rfl
+                    (LinkEffect.failedRow rw0 (core.num.U64.saturating_add now0 sb.unreachable_ms)) = 0 := rfl
                 omega
               have hle : LinkLayerWakeProgress.linkBurst su ≤ LinkLayerWakeProgress.linkBurst sb := by
                 unfold LinkLayerWakeProgress.linkBurst; rw [hcore, howed, hdad, hrs]; omega

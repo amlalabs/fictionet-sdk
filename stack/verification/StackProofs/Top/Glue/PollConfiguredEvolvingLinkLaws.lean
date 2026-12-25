@@ -40,7 +40,7 @@ def configuredLinkStagedClockLaws (R MB : Usize) (cfg : _root_.Link.Calls.Config
 theorem configuredLinkStage_ethernet {R MB : Usize} {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {ahead : Prop}
     (ipv6 : 1280 ≤ deviceMtu.val) :
     (configuredLinkStagedClockLaws R MB cfg deviceMtu .Ethernet ahead).Stage =
-      fun link clock l h => (LinkClockRel cfg link clock l h ∧ LinkLayerArp.EmptySpaced link) ∧
+      fun link clock l h => LinkClockRel cfg link clock l h ∧
         link.receive_limit = core.num.Usize.MAX := by
   unfold configuredLinkStagedClockLaws
   simp only [ipv6, ↓reduceDIte]
@@ -50,7 +50,7 @@ theorem configuredLinkStage_ethernet {R MB : Usize} {cfg : _root_.Link.Calls.Con
 theorem configuredLinkStage_disabledV6 {R MB : Usize} {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {ahead : Prop}
     (off : ¬ 1280 ≤ deviceMtu.val) :
     (configuredLinkStagedClockLaws R MB cfg deviceMtu .Ethernet ahead).Stage =
-      fun link clock l h => (DisabledV6EthClockRel cfg link clock l h ∧ LinkLayerArp.EmptySpaced link) ∧
+      fun link clock l h => DisabledV6EthClockRel cfg link clock l h ∧
         link.receive_limit = core.num.Usize.MAX := by
   unfold configuredLinkStagedClockLaws
   simp only [off, ↓reduceDIte]

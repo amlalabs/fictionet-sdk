@@ -59,7 +59,7 @@ private def witnessNd :
     last_rs := .Never, ns_unheld := .Never, dest_next := 0#usize }
 
 private def witnessFailedNeighbour : fictionet_layer_link.Neighbour :=
-  { fictionet_layer_link.NO_NEIGHBOUR with kept := .Empty, address := witnessFailedIp, «until» := 1000#u64 }
+  { fictionet_layer_link.NO_NEIGHBOUR with failed := { address := witnessFailedIp, «until» := 1000#u64 } }
 
 private def witnessResolvedNeighbour : fictionet_layer_link.Neighbour :=
   { fictionet_layer_link.NO_NEIGHBOUR with
@@ -426,7 +426,7 @@ private theorem witness_link_header_refused_slot0 :
     have hAdd01 := usize_add_ok 0#usize 1#usize 1#usize (by decide) (by scalar_tac)
     have hAdd11 := usize_add_ok 1#usize 1#usize 2#usize (by decide) (by scalar_tac)
     have hMiss0 : fictionet_layer_link.neighbour_matches witnessFailedNeighbour witnessFailedIp = ok false := by
-      simp [fictionet_layer_link.neighbour_matches, witnessFailedNeighbour]
+      simp [fictionet_layer_link.neighbour_matches, witnessFailedNeighbour, fictionet_layer_link.NO_NEIGHBOUR]
     have hMiss1 : fictionet_layer_link.neighbour_matches witnessResolvedNeighbour witnessFailedIp = ok false := by
       simp [fictionet_layer_link.neighbour_matches, witnessResolvedNeighbour, hNeHint]
     have hLoop : fictionet_layer_link.Link.place_of_loop0 2#usize witnessFailedIp witnessNeighbours.to_slice 0#usize =
@@ -476,7 +476,7 @@ private theorem witness_link_header_refused_slot0 :
   have hFailed : fictionet_layer_link.Link.resolution_failed linkMem witnessLink (.V4 witnessFailedIpBytes) = ok true := by
     apply LinkNextHop.cooling4
     exact ⟨witnessFailedNeighbour, by simp [witnessLink, witnessNeighbours, Array.make],
-      rfl, rfl, by decide⟩
+      rfl, by decide⟩
   have hUnres : fictionet_layer_link.Link.unresolved linkMem witnessLink (.V4 witnessFailedIpBytes) =
       ok (.Never .LocalNetwork) := by
     unfold fictionet_layer_link.Link.unresolved
