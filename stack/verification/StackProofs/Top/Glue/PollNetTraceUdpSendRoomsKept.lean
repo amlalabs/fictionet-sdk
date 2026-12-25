@@ -115,6 +115,8 @@ theorem udpSplitEnds_made {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
   · obtain ⟨given, sourced, found⟩ := udpEndsFrom_inv found
     change udpNonzero to_.remote.address
     rw [← sourced.remote]
+    generalize udpLimits st = limits at found
+    obtain ⟨_, _⟩ := limits
     unfold sockets.udp_calls.ends_of at found
     split at found
     · cases Library.ok_inj found
