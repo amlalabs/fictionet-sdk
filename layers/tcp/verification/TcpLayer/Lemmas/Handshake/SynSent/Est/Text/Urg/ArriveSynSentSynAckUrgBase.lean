@@ -308,7 +308,8 @@ theorem synAck_urgProcOut
     (hours : crossingSyns inc.proto = false →
       ∀ s1 ∈ ourSyns inc.proto, ∀ s2 ∈ ourSyns inc.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty)
     (hgen : after.generation = row.generation) (hends : after.ends = row.ends)
-    (hstate : after.state = .Established ∨ after.state = .CloseWait) (hnow : after.now.val ≤ t)
+    (hstate : after.state = .Established ∨ after.state = .CloseWait) (hnow : after.now.val = t)
+    (step : TcpEffect.TimerStep after { row with now := after.now })
     (hdeferred : (after.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hrepNone : urg = none → after.reports = row.reports)
@@ -380,7 +381,8 @@ theorem synAck_urgProcOut
     ends := hends
     not_closed := by rcases hstate with h | h <;> rw [h] <;> intro h' <;> cases h'
     not_listen := by rcases hstate with h | h <;> rw [h] <;> intro h' <;> cases h'
-    now_le := hnow
+    now_eq := hnow
+    timer := step
     deferred := hdeferred
     reports_none := fun hn => by
       have h := hrepNone hn

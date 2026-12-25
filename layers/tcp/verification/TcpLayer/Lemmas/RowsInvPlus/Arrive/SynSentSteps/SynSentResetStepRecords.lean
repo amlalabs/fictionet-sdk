@@ -398,7 +398,7 @@ theorem synSent_drop_step_records
       cases hneeds
   have hDue' := TcpLayerTopFrameHostDue.due_after Hstep hRows hDue
     (TcpLayerTopFrameHostDue.changedDue_now_owes Hstep hDue (fun _ => rfl)
-      howed_eq hsnd_eq hnoNewAck)
+      howed_eq hsnd_eq hnoNewAck hnow_ge hent' (by simp))
   refine ⟨cs', hR', hRows', hNB', hDue', fun hold => ?_⟩
   exact recordsInv_synSent_drop n' true hold hRows hs'_cnt hs'_other hslot hst hs'_at
     hcs_nm (ite_eq_left rfl) (fun n hn => ite_eq_right hn) hnow_ge hdrop rfl hent' hsnd_eq

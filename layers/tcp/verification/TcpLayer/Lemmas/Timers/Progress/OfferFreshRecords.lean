@@ -40,6 +40,7 @@ import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Effect.Tcp.EarliestDeferred
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Timers.Plan.PlanKeepAlive
+import TcpLayer.Lemmas.Timers.Plan.AnsweredOfPlan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -85,7 +86,9 @@ theorem slotInv_planned_nothing
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val)
     (emptyTimeWait : ∀ inc, ActiveAt deviceMtu laws cs l i row inc → row.state = .TimeWait →
-      row.send_buffer.len = 0#usize) :
+      row.send_buffer.len = 0#usize)
+    (records : HasFourTuple row.state → ∃ last,
+      TcpLayerTopRowRecovery.RowRecovery row last ∧ TcpLayerTopRowReads.RowReads deviceMtu row last) :
     SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i { row with owes := false } := by
   have hback : ∀ inc, ActiveAt deviceMtu laws cs l i { row with owes := false } inc →
       ActiveAt deviceMtu laws cs l i row inc := fun inc ha =>
@@ -228,7 +231,11 @@ theorem slotInv_planned_nothing
           · exact fun _ _ same buffered _ _ _ =>
               (plan_nothing_no_buffered mem h four tw nothing (nextUna four same) buffered).elim
         · exact .of_no_peer four
-      resend_kept := fun _ _ received _ back _ => (synQuiet (Or.inr received) back).elim
+      resend_kept := fun inc ha =>
+        have answered := TcpLayerTopTimersPlan.answered_of_plan reads h (hback inc ha) records nothing nofun
+        have stamps := (h.resend_kept inc (hback inc ha)).stamps
+        { synAck := fun received _ back _ => (synQuiet (Or.inr received) back).elim
+          back := .inl answered, expiry := (absurd answered ·), stamps := ⟨stamps.come, stamps.over⟩ }
       unsent_progress := fun inc ha four _ buffered same =>
         (persistProgress inc (hback inc ha) four (nextUna four same) buffered).imp id
           QueuedOutputTimer.of_persist
@@ -292,7 +299,9 @@ theorem offer_tail_planned_nothing_records
     (nothing : planOf mem row = ok .Nothing)
     (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
-      row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) :
+      row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
+    (records : HasFourTuple row.state → ∃ last,
+      TcpLayerTopRowRecovery.RowRecovery row last ∧ TcpLayerTopRowReads.RowReads deviceMtu row last) :
     let after := { s with rows := back (some { row with owes := false }) }
     offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (none, after) ∧
     TcpTopRel mem laws config key cookieKey deviceMtu after l h ∧
@@ -310,7 +319,7 @@ theorem offer_tail_planned_nothing_records
       (fun _ matched => row_matches_clear_owes mem matched)
       (fun invariant => slotInv_planned_nothing mem reads invariant noReset nothing rto
         (fun _ active tw => (TcpLayerTopCloseArriveCommon.timeWait_send_clean
-          reads rows notBefore ⟨slot, active⟩ tw).2.2.1))
+          reads rows notBefore ⟨slot, active⟩ tw).2.2.1) records)
   refine ⟨?_, relation', rows', notBefore', due', ?_, ?_⟩
   · have run := offer_tail_planned_nothing mem now (s := s) (at_ := i) (back := back)
       owes noReset atTime seated settled nothing

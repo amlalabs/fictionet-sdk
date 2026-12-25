@@ -159,8 +159,8 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
             rw [hdm]; exact hRel.host_queue.deferred_rows_sync ⟨i, r, (hslot_iff i r).mp hs, hne, hcd⟩
           deferred_row_logged := fun i r hs hne hcd => by
             rw [hda]; exact hRel.host_queue.deferred_row_logged i r ((hslot_iff i r).mp hs) hne hcd
-          deferred_tw_live := fun i r hs hne hcd => by
-            rw [hda]; exact hRel.host_queue.deferred_tw_live i r ((hslot_iff i r).mp hs) hne hcd
+          deferred_timers := fun i r hs hne hcd => by
+            rw [hda]; exact hRel.host_queue.deferred_timers i r ((hslot_iff i r).mp hs) hne hcd
           deferred_owed_imp := by rw [hdm, hlen]; exact hRel.host_queue.deferred_owed_imp
           deferred_mask_bits := by rw [hdm]; exact hRel.host_queue.deferred_mask_bits
           deferred_at_far := by rw [hdm, hda]; exact hRel.host_queue.deferred_at_far
@@ -425,11 +425,11 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
             rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
             · subst j; subst r; exact hR.host_queue.deferred_row_logged at_ row hsb hne hcd
             · exact hR.host_queue.deferred_row_logged j r hsb hne hcd
-          deferred_tw_live := fun j r hs hne hcd => by
+          deferred_timers := fun j r hs hne hcd => by
             rw [h_da]
             rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-            · subst j; subst r; exact hR.host_queue.deferred_tw_live at_ row hsb hne hcd
-            · deferred_tw (hR.host_queue.deferred_tw_live j r hsb hne hcd)
+            · subst j; subst r; exact (hR.host_queue.deferred_timers at_ row hsb hne hcd).frame rfl rfl rfl
+            · deferred_tw (hR.host_queue.deferred_timers j r hsb hne hcd)
           deferred_owed_imp := by rw [h_dm, h_ol]; exact hR.host_queue.deferred_owed_imp
           deferred_mask_bits := by rw [h_dm]; exact hR.host_queue.deferred_mask_bits
           deferred_at_far := by rw [h_dm, h_da]; exact hR.host_queue.deferred_at_far
@@ -602,7 +602,12 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
           (fun ⟨hja, hr2e, hab⟩ => by subst j; subst r; exact (hdue.text_kept at_ row inc hab).of_frame id)
           (fun ⟨_, hab⟩ => hdue.text_kept j r inc hab)
         resend_kept := fun j r inc ha => (hact_to_b j r inc ha).elim
-          (fun ⟨hja, hr2e, hab⟩ => by subst j; subst r; exact (hdue.resend_kept at_ row inc hab).of_frame id (Nat.le_of_eq (by rw [h_ca, h_cb])))
+          (fun ⟨hja, hr2e, hab⟩ => by
+            subst j; subst r
+            have later : row.now.val ≤ row2.now.val := by
+              have := hR.clock_inv.row_now_le at_ row hab.1
+              dsimp only [row2]; rw [h_cb] at this; exact this
+            exact (hdue.resend_kept at_ row inc hab).of_frame id (Nat.le_of_eq (by rw [h_ca, h_cb])))
           (fun ⟨_, hab⟩ => (hdue.resend_kept j r inc hab).mono (Nat.le_of_eq (by rw [h_ca, h_cb])))
         fin_queued_progress := fun j r inc ha => by
           rw [h_ca, ← h_cb]

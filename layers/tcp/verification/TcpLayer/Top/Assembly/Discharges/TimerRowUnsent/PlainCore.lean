@@ -51,6 +51,7 @@ import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Reset.UnsentResetRel
 import TcpLayer.Lemmas.Timers.Row.Emit.EcnHoldClock
+import TcpLayer.Lemmas.Timers.Row.Emit.SentTimersPast
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowEmitStepResidual
@@ -333,10 +334,12 @@ theorem plain_unsent_core
     have unaNext := (hCR_e.slot_wf.connected hft_after).una_le_next
     have nextMax := (hCR_e.slot_wf.connected hft_after).next_le_max
     exact ⟨unaNext, nextMax⟩
-  -- a refused segment that occupied sequence space left SND.NXT past ISS
-  have cursorPast : TcpLayerTopTimersBurst.planOccupies s'.built.plan = true →
-      after.state ≠ .TimeWait → after.send.next ≠ after.send.iss := by
-    intro occupies _ atIss
+  have starts := C.plan.held.2.1 (runsLaw laws) ready0.iss_una
+    ((hRows.slot_wf at_ row hslot).connected ready0.live).una_le_next ready0.next_max
+  -- a refused segment that occupied sequence space left SND.NXT past SND.UNA
+  have moved : TcpLayerTopTimersBurst.planOccupies s'.built.plan = true →
+      after.send.una.val < after.send.next.val := by
+    intro occupies
     obtain ⟨end1, cur⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ _ _ _ _ hsent
     have hz : (0#u64 : U64).val = 0 := rfl
     have occupied : 0 < s'.built.plan.text.val ∨
@@ -346,21 +349,18 @@ theorem plain_unsent_core
       · have positive : (0#u64 : U64).val < s'.built.plan.text.val := of_decide_eq_true text
         exact Or.inl (by omega)
       · exact Or.inr (bne_iff_ne.mp flags)
-    have moved := cur.end_ne.mpr occupied
+    have ends := cur.end_ne.mpr occupied
     have endVal := cur.end_val
     have nextVal := cur.next_val
-    rw [ite_eq_right moved] at nextVal
-    have issEq : after.incarnation.send.iss.val = row.incarnation.send.iss.val :=
-      congrArg UScalar.val hcore_after.send_iss_eq
-    have atIss' : after.incarnation.send.next.val = after.incarnation.send.iss.val :=
-      congrArg UScalar.val atIss
-    rcases ready0.plan_facts.seq_ge_una_or_ka with lower | ⟨_, noText, noFlags, _, _⟩
-    · have differs : end1.val ≠ s'.built.plan.seq.val := fun same => moved (UScalar.eq_of_val_eq same)
-      omega
-    · rcases occupied with text | flags
-      · rw [noText] at text
-        omega
-      · exact flags noFlags
+    rw [ite_eq_right ends] at nextVal
+    have una : after.incarnation.send.una.val = row.incarnation.send.una.val := congrArg UScalar.val cur.una
+    have first := starts occupied
+    have differs : end1.val ≠ s'.built.plan.seq.val := fun same => ends (UScalar.eq_of_val_eq same)
+    change after.incarnation.send.una.val < after.incarnation.send.next.val
+    omega
+  have cursorPast : TcpLayerTopTimersBurst.planOccupies s'.built.plan = true →
+      after.state ≠ .TimeWait → after.send.next ≠ after.send.iss := fun occupies _ atIss =>
+    ((hCR_e.slot_wf.connected hft_after).iss_le_una.trans_lt (moved occupies)).ne' (congrArg UScalar.val atIss)
   have hrm_unsent' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (L ++ [CallsEv.unsentSeg (slotRecordId at_ after) inc.pair tx more reason])
       (slotRecordId at_ after) row' inc2 :=
@@ -401,7 +401,7 @@ theorem plain_unsent_core
     have h := changedDue_unsent_of_emit (occ := TcpLayerTopTimersBurst.planOccupies s'.built.plan)
       (s'' := s'') (refusal := reason)
       (_old := row) hslot_emit hs_emit_clk.symm
-      hft_after hgl_after hrm_emit' hCR_e' hCDue_e' cursorPast
+      hft_after hgl_after hrm_emit' hCR_e' hCDue_e' moved
     simpa only [hrec_id_after] using h
   have hci := rel'.clock_inv
   have hq := rel'.host_queue
@@ -832,13 +832,14 @@ theorem plain_unsent_core
               (row.cold_mask.val &&& conn.COLD_DEFERRED.val) from hcore.deferred_bit_eq] at hbit
           exact List.mem_append_left _ (hq.deferred_row_logged at_ row hslot hlive0 hbit)
         · exact List.mem_append_left _ (hq.deferred_row_logged j r0 hs_old hst0 hbit)
-      deferred_tw_live := fun j r0 hs0 hst0 hbit => by
+      deferred_timers := fun j r0 hs0 hst0 hbit => by
         rcases slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, hs_old⟩
         · subst j; subst r0
           rw [show (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
               (row.cold_mask.val &&& conn.COLD_DEFERRED.val) from hcore.deferred_bit_eq] at hbit
-          exact hcore.deferredTwLive (hq.deferred_tw_live at_ row hslot hlive0 hbit)
-        · deferred_tw (hq.deferred_tw_live j r0 hs_old hst0 hbit)
+          exact (hcore.timersPast hsent ready0 starts hci.clock_lt_far (C.twLive row hslot)).mono
+            (hq.put_off_le hci hslot hlive0 hbit)
+        · deferred_tw (hq.deferred_timers j r0 hs_old hst0 hbit)
       deferred_owed_imp := hq.deferred_owed_imp
       deferred_mask_bits := hq.deferred_mask_bits
       deferred_at_far := hq.deferred_at_far

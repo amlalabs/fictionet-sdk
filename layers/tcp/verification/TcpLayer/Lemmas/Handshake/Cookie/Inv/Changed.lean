@@ -46,9 +46,11 @@ theorem changedNotBefore_of_procRowOk
   rtt_min_floor := hok.rtt_min_floor
   timers_wake_eq := hok.timers_wake_eq
 
-/-- The `DueInv` clauses of the slot, from its `ProcRowOk`. -/
+/-- The `DueInv` clauses of the slot, from its `ProcRowOk`: no expiry waits for its answer, and no octet has been
+counted for Timestamps yet. -/
 theorem changedDue_of_procRowOk
-    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ row' inc') :
+    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ row' inc')
+    (answered : RetransmittedOnExpiry inc'.agreed (entries inc'.log)) (stamps : row'.send_cold.ts_bytes_at = 0#u64) :
     ChangedDue deviceMtu mem laws s' cs' l' at_ row' inc' where
   owed_conn_replies := fun _ => hok.owed_conn_replies
   active_open_syn_due := fun _ => hok.active_open_syn_due
@@ -59,7 +61,14 @@ theorem changedDue_of_procRowOk
   fin_queued_progress := fun _ => hok.fin_queued_progress
   fin_queued_ready := fun _ => hok.fin_queued_ready
   text_kept := fun _ => hok.text_kept
-  resend_kept := fun _ => hok.resend_kept
+  resend_kept := fun _ => .of_owed hok.resend_owed (.inl answered)
+    ⟨fun _ => by rw [stamps]; exact Nat.zero_le _, fun _ armed => by
+      obtain ⟨_, -, floor⟩ := hok.rto_floor armed
+      have := seq.FAR_val
+      have := le_rtoFloorOf row'
+      rw [stamps]
+      change 0 < _
+      omega⟩
   unsent_progress := fun _ => hok.unsent_progress
   pending_reset_tracked := hok.pending_reset_tracked
 

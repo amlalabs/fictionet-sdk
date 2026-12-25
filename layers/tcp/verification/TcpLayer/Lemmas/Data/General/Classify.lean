@@ -122,6 +122,13 @@ structure OpenEnv (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful iR iM) (
   flight : FlightSlotWf lwE c.flight c.send.iss c.send.una c.send.max c.send_buffer.len := by
     flight_kept
 
+/-- In SYN-RECEIVED our SYN is not acknowledged: an open row is in no such state. -/
+theorem OpenEnv.syn_una {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM} {c : conn.Conn B E}
+    {a : Agreed} {p : List Event} {rs : ReceiveState} (env : OpenEnv deviceMtu lwB lwE c a p rs)
+    (received : c.state = .SynReceived) : c.send.una = c.send.iss := by
+  have open_ := env.state
+  simp [received] at open_
+
 /-- While our SYN is not acknowledged the fifth check reaches back MAX.SND.WND. -/
 theorem ackReach_of_unacked (rb : Usize) (key : Std.Array U8 32#usize) (a : Agreed) (p : List Event)
     (h : (sndState a p).synAcked = false) :

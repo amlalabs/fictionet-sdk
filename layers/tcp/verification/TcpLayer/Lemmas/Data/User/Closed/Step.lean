@@ -388,9 +388,9 @@ theorem closed_dataUser_step
       rw [hda]
       rcases hslot_rel i r0 hs' with ⟨hieq, hreq⟩ | ⟨_, hs⟩
       · subst hieq; subst hreq
-        exact (hqueue.deferred_tw_live nm.row row hslot (hr_state ▸ hne) (hr_def ▸ hdef)).frame
-          hr_state (by rw [hr_timers]) hr_tw_at_far
-      · exact hqueue.deferred_tw_live i r0 hs hne hdef
+        exact (hqueue.deferred_timers nm.row row hslot (hr_state ▸ hne) (hr_def ▸ hdef)).frame
+          hr_state (by rw [hr_timers]) hr_tw_at_far (by rw [hr_timers]) (by rw [shape]; exact id)
+      · exact hqueue.deferred_timers i r0 hs hne hdef
     · intro hrf i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hieq, hreq⟩ | ⟨_, hs⟩
       · subst hieq; subst hreq

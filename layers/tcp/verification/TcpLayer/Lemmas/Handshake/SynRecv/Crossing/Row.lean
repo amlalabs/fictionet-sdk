@@ -220,7 +220,7 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     fin_queued_progress := fun _ => Or.inl (Or.inl rfl)
     fin_queued_ready := fun _ _ _ _ => .inl (Or.inl rfl)
     text_kept := .of_ready (Or.inl rfl)
-    resend_kept := .of_ready (Or.inl rfl)
+    resend_owed := .of_ready (Or.inl rfl)
     unsent_progress := fun _ _ _ _ => Or.inl (Or.inl rfl)
     pending_reset_tracked := fun _ => rfl
     pending_report_pullable := fun h => absurd hmatch'.no_pending_obl h

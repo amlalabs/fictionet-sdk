@@ -242,10 +242,10 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hsub _ _ (hq.deferred_row_logged i r hslI hst hcold)
           · exact hsub _ _ (hq.deferred_row_logged j r' hsl0 hst hcold)
-        deferred_tw_live := fun j r' hsl hst hcold => by
+        deferred_timers := fun j r' hsl hst hcold => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
-          · subst j; subst r'; exact (hq.deferred_tw_live i r hslI hst hcold)
-          · deferred_tw (hq.deferred_tw_live j r' hsl0 hst hcold)
+          · subst j; subst r'; exact (hq.deferred_timers i r hslI hst hcold)
+          · deferred_tw (hq.deferred_timers j r' hsl0 hst hcold)
         deferred_owed_imp := hq.deferred_owed_imp
         deferred_mask_bits := hq.deferred_mask_bits
         deferred_at_far := hq.deferred_at_far

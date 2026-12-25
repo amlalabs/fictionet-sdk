@@ -443,7 +443,9 @@ theorem send_written_live_step
             receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
         exact hmatch0.rx_urgent_floor hft (hr_state ▸ hne) (hr_recv ▸ hnf)
   obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-    live_dataUser_step_invs (hr_text := by
+    live_dataUser_step_invs (hr_window := by rw [hrow'_eq]) (hr_answered := by rw [hrow'_eq]) (hr_rxt := by rw [hrow'_eq])
+      (hr_resend := by rw [hrow'_eq]) (hr_room := .inr ⟨hft, hfin_none⟩)
+      (hr_text := by
         by_cases hc : 0 < (Slice.len data).val
         · exact Or.inr (hcount_owes hc)
         · exact Or.inl (UScalar.eq_of_val_eq (by omega))) (hr_max_window := by rw [hrow'_eq]) (hr_ts_bytes := by rw [hrow'_eq]) (hr_ts_bytes_at := by rw [hrow'_eq])
@@ -621,7 +623,8 @@ theorem send_written_live_step
                 rw [hrow'_eq]; exact hwf0.flight
               exact kept.una_grows (Nat.le_refl _) (by omega),
             by rw [hr_iss, hr_max, show row0'.send_cold.iw_sent = row.send_cold.iw_sent from by rw [hrow'_eq]]
-               exact hwf0.initial_none, .of_four (hr_state ▸ hft)⟩)
+               exact hwf0.initial_none, .of_four (hr_state ▸ hft),
+            by rw [hr_una, hr_max, show row0'.retrans = row.retrans from by rw [hrow'_eq]]; exact hwf0.deferred_first⟩)
   obtain ⟨hkept', hat'⟩ := kept_snoc_call_send hrel.kept t nm count urgent data [] hallowed
   have hlogE : entries last'.log = entries last.log ++ [ent] := by
     have hlog_eq : last'.log = last.log ++ [.entry ent] := by

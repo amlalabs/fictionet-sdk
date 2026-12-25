@@ -707,7 +707,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
     (present : SlotSome mem s i r)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some r, back))
     (last : cs (slotRecordId i r) = init ++ [inc])
-    (branch : TickRtoBackoff r s.clock)
+    (branch : TickRtoBackoff r s.clock) (counted : r.send.una ≠ r.send.iss → r.retrans.retry_since ≠ seq.FAR)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock = ok row)
@@ -789,7 +789,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
   obtain ⟨_, _, _, reportFlags, adviceFlags, step⟩ :=
     slot_step_backoff slot present read last branch run selectedTick
   have update := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) read
-  have goodSlot := slot_inv_backoff slot branch run reportFlags adviceFlags step matchAfter
+  have goodSlot := slot_inv_backoff slot branch counted run reportFlags adviceFlags step matchAfter
   have logEq : after.proto = cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) s.clock.val inc.proto := by
     change proj (entries (Inc.appendOwn inc ((rtoEntries inc r row.congestion s.clock).map Ev.entry)).log) = _
     rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
@@ -834,10 +834,11 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       (stillReopen := fun _ => fields.reopen_eq)
       (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
       (way := TcpLayerTopTimersTickCloseLog.closeEvs_oneWay TcpLayerTopTimersTickRtoRmiLog.backoff_oneWay)
-      (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by
+      (hdtw := fun _ _ _ _ le => ⟨fun _ => le.trans_lt (backoffRun.effects.later rel.clock_inv.clock_lt_far),
+        .of_ne (by
         rw [state]; intro htw
         exact (Nat.ne_of_lt branch.retransmit_due.2)
-          (congrArg UScalar.val (matched.tw_retransmit_clear htw))))
+          (congrArg UScalar.val (matched.tw_retransmit_clear htw)))⟩)
       rel present update
       TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
       fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) (Or.inl fields.reset_eq)

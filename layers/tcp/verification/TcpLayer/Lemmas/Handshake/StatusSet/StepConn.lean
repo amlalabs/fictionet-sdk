@@ -1,5 +1,7 @@
 import RfcFormTcpCalls.PathAndReceive
 import TcpLayer.Lemmas.Handshake.StatusSet.StepConn.Helpers
+import TcpLayer.Lemmas.Late.AnsweredKept
+import TcpLayer.Lemmas.Handshake.StatusSet.ResendKept
 
 /-! # TcpLayerTopHandshakeStatusSet: the TcpTopRel step that updates one live slot with SettingPreserves -/
 
@@ -76,6 +78,8 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
         (slotRecordId i row) (sameStateUserRow uc shape) next ∧
       OrphanReleaseRecorded (sameStateUserRow uc shape) (entries next.log))
     (hretry : shape.retrans.retry_since = row.retrans.retry_since)
+    (hr2 : TcpLayerTopStreamResendGate.R2Blocked row eff → shape.owes = true ∨
+      TcpLayerTopStreamResendGate.R2Blocked shape eff := by exact fun held => .inr held)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
@@ -526,7 +530,10 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
                 (by have same := congrArg conn.SendCold.iw_sent hpres.send_cold; exact same) (by rw [hpres.send]),
               by
                 change ListenerEmpty shape.state shape.send_buffer.len
-                rw [hpres.state, hpres.send_buffer]; exact hwf_i.listener_empty⟩
+                rw [hpres.state, hpres.send_buffer]; exact hwf_i.listener_empty,
+              by
+                change DeferredFirst shape.retrans.first_handoff shape.send.una shape.send.max
+                rw [hpres.retrans_first, hpres.send]; exact hwf_i.deferred_first⟩
             rcases hwf_i.connected (hst_eq ▸ hft) with
               ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
                a16, a17, a18, a19, a20, _, a22, _, _, a25, a26, a27, a28, a29, _⟩
@@ -778,11 +785,9 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
             · exact hdue.text_kept j rj c0 ha0
           resend_kept := fun j rj c0 ha => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · exact (hdue.resend_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_frame
-                (fun d => d.imp hpres.owes_mono (fun d => by rw [hpres.cold_deferred]; exact d))
-                (by rw [hf_clk]; exact hclk_le) (by rw [hpres.state]; exact id)
-                (congrArg (·.iss) hpres.send) (congrArg (·.una) hpres.send) (congrArg (·.next) hpres.send)
-                (congrArg (·.max) hpres.send) hretry hpres.retrans_r2_syn hpres.retrans_count
+            · rw [hf_clk]
+              exact ((hdue.resend_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_setting hpres hclk_le hnow_ge hr2
+                (TcpLayerLetGo.answered_kept hinc'_entries (by simp) (by rw [hinc'_proto]; exact fun _ => id))).of_frame id
             · exact (hdue.resend_kept j rj c0 ha0).mono (by rw [hf_clk]; exact hclk_le)
           ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno_ack => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -951,14 +956,17 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
                 exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged i row hslot
                   (by rwa [← hpres.state]) (by rwa [← hpres.cold_deferred]))
               · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged j rj hsj hne hcd)
-            deferred_tw_live := fun j rj hsj hne hcd => by
+            deferred_timers := fun j rj hsj hne hcd => by
               rw [hf_da]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-              · intro tw
-                obtain ⟨timer, marker⟩ := closingTw tw
-                exact TcpLayerTopInv.DeferredTwLive.frame (hRel.host_queue.deferred_tw_live i row hslot
-                  (by rwa [← hpres.state]) (by rwa [← hpres.cold_deferred])) hpres.state timer marker tw
-              · deferred_tw (hRel.host_queue.deferred_tw_live j rj hsj hne hcd)
+              · have past := hRel.host_queue.deferred_timers i row hslot
+                  (by rwa [← hpres.state]) (by rwa [← hpres.cold_deferred])
+                refine ⟨?_, fun tw => past.closing.frame hpres.state (closingTw tw).1 (closingTw tw).2 tw⟩
+                change shape.send.una.val < shape.send.max.val ∨ shape.retrans.first_handoff = .Deferred →
+                  _ < shape.timers.retransmit.val
+                rw [hpres.send, hpres.retrans_first, hpres.timer_retx]
+                exact past.retransmit
+              · deferred_tw (hRel.host_queue.deferred_timers j rj hsj hne hcd)
             deferred_owed_imp := fun hne => by
               rw [hf_ol]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hf_dm])
             deferred_mask_bits := by rw [hf_dm]; exact hRel.host_queue.deferred_mask_bits

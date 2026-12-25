@@ -205,9 +205,9 @@ theorem rel_of_slot_update_observed_unreopened {s s' : Tcp M Bf Rn Rw Ow} {l : L
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row' inc)
     (hnew : SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed at_ row →
       SlotInv laws config key cookieKey deviceMtu cs l s'.clock s'.reports_owed s'.advice_owed at_ row')
-    (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
-      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
+    (hdtw : ∀ da, TcpLayerTopInv.TimersPast da row → row'.state ≠ .Closed →
+      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → da.val ≤ s.clock.val →
+      TcpLayerTopInv.TimersPast da row' := by dtw_step)
     (hreopen : row'.reopen = row.reopen ∨
       (row'.reopen.from_tw = false ∧ row.state ≠ .SynReceived)) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsInv mem laws config key cookieKey deviceMtu s' cs l ∧
@@ -236,14 +236,14 @@ theorem rel_of_slot_update_observed_unreopened {s s' : Tcp M Bf Rn Rw Ow} {l : L
           (r0.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) ∧
         (∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId j r0) r0 inc →
           RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId j r) r inc) ∧
-        (∀ da, TcpLayerTopInv.DeferredTwLive da r0 → r.state ≠ .Closed →
-          (r.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → TcpLayerTopInv.DeferredTwLive da r) := by
+        (∀ da, TcpLayerTopInv.TimersPast da r0 → r.state ≠ .Closed →
+          (r.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → da.val ≤ s.clock.val → TcpLayerTopInv.TimersPast da r) := by
     intro j r hs
     rcases (hcases j r).1 hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
     · exact ⟨row, hslot, hid, hstate, hreset, ⟨hends, hport⟩, hbound, hgen, hpend, hpendR, hdef,
         fun inc hm => by rw [hid]; exact hrmi inc hm, hdtw⟩
     · exact ⟨r, hs0, rfl, rfl, rfl, ⟨fun _ => rfl, fun _ => rfl⟩, rfl, rfl, rfl, rfl, id, fun _ hm => hm,
-        fun _ h _ _ => h⟩
+        fun _ h _ _ _ => h⟩
   have hfwd : ∀ j r0, SlotSome mem s j r0 →
       ∃ r, SlotSome mem s' j r ∧ slotRecordId j r = slotRecordId j r0 ∧
         r.state = r0.state ∧ r.reset = r0.reset ∧ r.generation = r0.generation ∧
@@ -304,10 +304,11 @@ theorem rel_of_slot_update_observed_unreopened {s s' : Tcp M Bf Rn Rw Ow} {l : L
         obtain ⟨r0, hs0, hid', hst', _, _, _, _, _, _, hdef', _⟩ := hback j r hs
         rw [hup.deferred_at, hid']
         exact hq.deferred_row_logged j r0 hs0 (by rw [← hst']; exact hst) (hdef' hbit)
-      deferred_tw_live := fun j r hs hst hbit => by
+      deferred_timers := fun j r hs hst hbit => by
         obtain ⟨r0, hs0, -, hst', _, _, _, _, _, _, hdef', _, hdtw'⟩ := hback j r hs
         rw [hup.deferred_at]
-        exact hdtw' _ (hq.deferred_tw_live j r0 hs0 (by rw [← hst']; exact hst) (hdef' hbit)) hst hbit
+        exact hdtw' _ (hq.deferred_timers j r0 hs0 (by rw [← hst']; exact hst) (hdef' hbit)) hst hbit
+          (hq.put_off_le hci hs0 (by rw [← hst']; exact hst) (hdef' hbit))
       deferred_owed_imp := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.owed_len]; exact hq.deferred_owed_imp hm
       deferred_mask_bits := by rw [hup.deferred_mask]; exact hq.deferred_mask_bits
@@ -429,9 +430,9 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row' inc)
     (hnew : SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed at_ row →
       SlotInv laws config key cookieKey deviceMtu cs l s'.clock s'.reports_owed s'.advice_owed at_ row')
-    (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
-      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
+    (hdtw : ∀ da, TcpLayerTopInv.TimersPast da row → row'.state ≠ .Closed →
+      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → da.val ≤ s.clock.val →
+      TcpLayerTopInv.TimersPast da row' := by dtw_step)
     (hreopen : row'.reopen = row.reopen := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsInv mem laws config key cookieKey deviceMtu s' cs l ∧
       NotBeforeInv deviceMtu mem laws s' cs l ∧ DueInv deviceMtu mem laws s' cs l := by
@@ -463,9 +464,9 @@ theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Ca
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row' inc)
     (hnew : SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed at_ row →
       SlotInv laws config key cookieKey deviceMtu cs l s'.clock s'.reports_owed s'.advice_owed at_ row')
-    (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
-      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
+    (hdtw : ∀ da, TcpLayerTopInv.TimersPast da row → row'.state ≠ .Closed →
+      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → da.val ≤ s.clock.val →
+      TcpLayerTopInv.TimersPast da row' := by dtw_step)
     (hreopen : row'.reopen = row.reopen := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsInv mem laws config key cookieKey deviceMtu s' cs l ∧
       NotBeforeInv deviceMtu mem laws s' cs l ∧ DueInv deviceMtu mem laws s' cs l :=
@@ -497,9 +498,9 @@ theorem rel_of_slot_update {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       RowsInv mem laws config key cookieKey deviceMtu s cs l →
       SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed at_ row →
       SlotInv laws config key cookieKey deviceMtu cs l s'.clock s'.reports_owed s'.advice_owed at_ row')
-    (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
-      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
+    (hdtw : ∀ da, TcpLayerTopInv.TimersPast da row → row'.state ≠ .Closed →
+      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → da.val ≤ s.clock.val →
+      TcpLayerTopInv.TimersPast da row' := by dtw_step)
     (hreopen : row'.reopen = row.reopen := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l h := by
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness

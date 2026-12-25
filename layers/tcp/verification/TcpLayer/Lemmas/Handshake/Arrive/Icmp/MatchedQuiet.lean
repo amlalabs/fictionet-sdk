@@ -55,6 +55,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 /-! # TcpLayerTopHandshakeArriveIcmp: case 1/3: a matched ICMP error the row keeps without a report -/
 
@@ -564,11 +565,11 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged at_ row hslot hne hcd)
         · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged j rj hsj hne hcd)
-      deferred_tw_live := fun j rj hsj hne hcd => by
+      deferred_timers := fun j rj hsj hne hcd => by
         rw [hf_da]
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · deferred_tw (hRel.host_queue.deferred_tw_live at_ row hslot hne hcd)
-        · deferred_tw (hRel.host_queue.deferred_tw_live j rj hsj hne hcd)
+        · deferred_tw (hRel.host_queue.deferred_timers at_ row hslot hne hcd)
+        · deferred_tw (hRel.host_queue.deferred_timers j rj hsj hne hcd)
       deferred_owed_imp := fun hne => by rw [hf_ol]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hf_dm])
       deferred_mask_bits := by rw [hf_dm]; exact hRel.host_queue.deferred_mask_bits
       deferred_at_far := fun hz => by rw [hf_da]; exact hRel.host_queue.deferred_at_far (by rwa [← hf_dm])
@@ -788,6 +789,7 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
       resend_kept := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact (hdue.resend_kept at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_frame id (by rw [hf_clk]; exact hclk_le)
+            (answered := TcpLayerLetGo.answered_kept hinc'_ent (by simp) (by rw [hinc'_proto]; exact fun _ => id))
         · exact (hdue.resend_kept j rj c0 ha0).mono (by rw [hf_clk]; exact hclk_le)
       unsent_progress := fun j rj c0 ha hft0 hns hlen huna => by
         rw [hf_clk]

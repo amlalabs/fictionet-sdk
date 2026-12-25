@@ -197,7 +197,7 @@ theorem tcpTopRel_snoc_hostRefused_with
     · intro i row' hs' hne hdef
       rw [hda]
       rcases hslot_rel i row' hs' with hs | ⟨_, _, hcl0, rfl⟩
-      · exact hrel.host_queue.deferred_tw_live i row' hs hne hdef
+      · exact hrel.host_queue.deferred_timers i row' hs hne hdef
       · exact absurd hcl0 hne
     · intro hrf i row' hs'
       rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩

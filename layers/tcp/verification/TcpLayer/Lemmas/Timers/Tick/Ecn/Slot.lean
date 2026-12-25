@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEcnSlot`): the slot facts after an ECN timer-hold release
 
@@ -249,7 +250,13 @@ theorem slotInv_ecn_release
       fin_queued_progress := fun _ _ _ => Or.inl (Or.inl owes)
       fin_queued_ready := fun _ _ _ _ _ _ => .inl (Or.inl owes)
       text_kept := fun _ _ => .of_ready (Or.inl owes)
-      resend_kept := fun _ _ => .of_ready (Or.inl owes)
+      resend_kept := fun inc0 ha => by
+        obtain rfl := hinc inc0 ha
+        exact .of_idle hmax
+          (TcpLayerLetGo.answered_of_idle (by
+            rw [hag, hpr]
+            exact Option.eq_none_iff_forall_ne_some.mpr fun t0 out => hnlt (h.unacked_rto_armed inc t0 hact0 out).1))
+          (h.resend_kept inc hact0).stamps.come
       unsent_progress := fun _ _ _ _ _ _ => Or.inl (Or.inl owes)
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc0 ha hnp => by

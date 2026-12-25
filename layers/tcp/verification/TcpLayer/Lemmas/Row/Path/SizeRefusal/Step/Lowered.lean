@@ -376,7 +376,8 @@ theorem size_refusal_send_lowered_step
         (sizeNext_replies inc t limit.val current)
         (sizeNext_snd inc t limit.val current)
         (TcpLayerTopHandshakeArriveIcmpEnd.no_new_ack_after_path_reduction
-          (sizeNext_proto inc t limit.val current) rfl))
+          (sizeNext_proto inc t limit.val current) rfl)
+        (sizeNext_answered inc t limit.val current))
   have options : (match row.agreed.stamps with | .Off => 0 | .On => 12) = rowOptions row := by
     unfold rowOptions
     cases row.agreed.stamps <;> rfl

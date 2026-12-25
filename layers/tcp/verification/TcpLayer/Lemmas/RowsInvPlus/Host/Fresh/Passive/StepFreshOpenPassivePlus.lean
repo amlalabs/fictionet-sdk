@@ -497,6 +497,7 @@ theorem step_fresh_open_passive_plus
       slot_wf := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
         · have hwf := hrows.slot_wf at_ row hslot
+          have first := TcpLayerTopHandshakeOpen.open_passive_first_segments _ _ _ _ hcl hop hwf.initial_none
           refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.recv_storage), (by rw [hr'_sbs]; exact hwf.send_storage),
             (by rw [hr'_er]; exact hwf.early_rows), (by rw [hr'_sck]; exact hwf.sacked_rows),
             ?_, ?_, (by rw [hr'_ad]; simp), (by rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT_eq]),
@@ -509,7 +510,7 @@ theorem step_fresh_open_passive_plus
               by simp [cs', show slotRecordId at_ row' = nm from rfl], hrm_new, by omega⟩),
             (fun hft => by rw [hr'_st] at hft; exact False.elim hft),
                 (by rw [hr'_flight]; exact FlightSlotWf.of_cleared _ _ _ _ _ _),
-            TcpLayerTopHandshakeOpen.open_passive_initial_none _ _ _ _ hcl hop hwf.initial_none, fun _ => hr'_sbl⟩
+            first.1, fun _ => hr'_sbl, first.2⟩
           · refine ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
               fun hpos => by rw [hr'_rbst]; exact hpos, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
           · refine ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,
@@ -624,7 +625,8 @@ theorem step_fresh_open_passive_plus
         · exact hdue.text_kept j rj c0 ha0
       resend_kept := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact .of_state (by rw [hr'_st]; nofun)
+        · exact .of_listen hr'_st (by simp [hr'_tm, conn.Timers.NONE_eq])
+            (TcpLayerLetGo.answered_of_idle (by rw [hinc_proto]; rfl))
         · exact (hdue.resend_kept j rj c0 ha0).mono (by dsimp only [s']; rw [hi_clk]; exact hclk_le)
       ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -755,11 +757,11 @@ theorem step_fresh_open_passive_plus
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · exact False.elim (hcd hr'_cd)
             · exact List.mem_append_left _ (H.host_queue.deferred_row_logged j rj hsj hne hcd)
-          deferred_tw_live := fun j rj hsj hne hcd => by
+          deferred_timers := fun j rj hsj hne hcd => by
             dsimp only [s']; rw [hi_da]
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · exact False.elim (hcd hr'_cd)
-            · deferred_tw (H.host_queue.deferred_tw_live j rj hsj hne hcd)
+            · deferred_tw (H.host_queue.deferred_timers j rj hsj hne hcd)
           deferred_owed_imp := fun hne => by
             dsimp only [s'] at hne ⊢; rw [hi_ol]; exact H.host_queue.deferred_owed_imp (by rwa [← hi_dm])
           deferred_mask_bits := by dsimp only [s']; rw [hi_dm]; exact H.host_queue.deferred_mask_bits

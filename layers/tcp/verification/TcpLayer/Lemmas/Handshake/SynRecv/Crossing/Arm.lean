@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.OpenTimerStep
 import TcpLayer.Lemmas.Data.General.Go.Out
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -380,7 +381,9 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey de
       (takesFirst := fun none_ => by
         have seen := TcpLayerTopDataGeneralGo.peerSyn_of_row hft (by rw [hsr]; nofun) hm
         rw [none_] at seen; cases seen)
-      (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst'']; intro h0; cases h0))
+      (step := ((TcpEffect.crossing_syn_ack_timer hfin).trans
+        (TcpEffect.arrive_open_general_with_timer hgen (fun _ => env.una_iss))).at_now) (burst := ⟨[], TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries _ _ _ _, fun _ h0 => nomatch h0⟩)
+      (closing := fun _ => TcpLayerTopInv.TwLive.of_ne (by rw [hst'']; intro h0; cases h0))
       (cs' := Function.update cs (slotRecordId at_ row)
         (init ++ [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a'
           (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
@@ -406,7 +409,7 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey de
       F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
       hgen' hends' (by rw [hst'']; intro h0; cases h0) (by rw [hst'']; intro h0; cases h0)
       (by
-        show c'.now.val ≤ s2.clock.val
+        show c'.now.val = s2.clock.val
         rw [hnow', F.clock2])
       hdef'
       (fun _ => ⟨hrepEq, by unfold rowPendingReports; rw [hrep']⟩)

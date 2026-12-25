@@ -44,6 +44,8 @@ import TcpLayer.Lemmas.Frame.Host.Ordinary
 import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Late.AnsweredKept
+import TcpLayer.Lemmas.Handshake.StatusSet.ResendKept
 
 /-! # TcpLayerTopRowsInvPlusHost: the STATUS or setting step on one connection -/
 
@@ -102,6 +104,8 @@ theorem step_status_or_setting_conn_plus
     (hup : List.Forall₂ tcpReading.up (ups xs) (HostEv.conn (Message := Msg) (slotRecordId i row)
       ⟨none, none, .entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) uc)⟩).up)
     (hdown : downs xs = [])
+    (hr2 : TcpLayerTopStreamResendGate.R2Blocked row eff → row'.owes = true ∨
+      TcpLayerTopStreamResendGate.R2Blocked row' eff := by exact fun held => .inr held)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
@@ -124,7 +128,7 @@ theorem step_status_or_setting_conn_plus
     (by simpa only [TcpLayerTopHandshakeStatusSet.sameStateUserRow_of_ne_release _ _ notRelease] using hrow_eq)
     hstep hts hnow_ge hnow_le
     (Or.inl huc) (fun _ => hsettings_new) (fun _ => hreads_new) hbelow habove hup hdown
-    (fun eq => (notRelease eq).elim) hkept.retry_since
+    (fun eq => (notRelease eq).elim) hkept.retry_since hr2
   simp only [notRelease, ↓reduceIte] at hRel' hAt hOT
   refine ⟨?_, hAt, hOT⟩
   have hpres := hstep.preserves
@@ -304,7 +308,8 @@ theorem step_status_or_setting_conn_plus
           fun hft => ?_, by rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight,
           hwf_i.initial_none.of_frame (by rw [hpres.send])
             (by have same := congrArg conn.SendCold.iw_sent hpres.send_cold; exact same) (by rw [hpres.send]),
-          by rw [hpres.state, hpres.send_buffer]; exact hwf_i.listener_empty⟩
+          by rw [hpres.state, hpres.send_buffer]; exact hwf_i.listener_empty,
+          by rw [hpres.retrans_first, hpres.send]; exact hwf_i.deferred_first⟩
         have a1 := (hwf_i.connected (hpres.state ▸ hft)).iss_min
         have a2 := (hwf_i.connected (hpres.state ▸ hft)).iss_le_una
         have a3 := (hwf_i.connected (hpres.state ▸ hft)).una_le_next
@@ -543,11 +548,9 @@ theorem step_status_or_setting_conn_plus
         · exact hDue.text_kept j rj c0 ha0
       resend_kept := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
-        · exact (hDue.resend_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_frame
-            (fun d => d.imp hpres.owes_mono (fun d => by rw [hpres.cold_deferred]; exact d))
-            (by rw [hf_clk]; exact hclk_le) (by rw [hpres.state]; exact id)
-            (congrArg (·.iss) hpres.send) (congrArg (·.una) hpres.send) (congrArg (·.next) hpres.send)
-            (congrArg (·.max) hpres.send) hkept.retry_since hpres.retrans_r2_syn hpres.retrans_count
+        · rw [hf_clk]
+          exact (hDue.resend_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_setting hpres hclk_le hnow_ge hr2
+            (TcpLayerLetGo.answered_kept hinc'_entries (by simp) (by rw [hinc'_proto]; exact fun _ => id))
         · exact (hDue.resend_kept j rj c0 ha0).mono (by rw [hf_clk]; exact hclk_le)
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]

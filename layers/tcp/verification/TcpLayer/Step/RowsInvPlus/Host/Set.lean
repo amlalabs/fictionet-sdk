@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.StatusSet.ResendKept
 
 /-! # TcpLayerTopRowsInvPlusHost: call_set over TcpTopInvPlus -/
 
@@ -212,6 +213,12 @@ theorem call_set_plus
               all_goals rfl
             rw [hup_uc]; simp only [ups, tcpReading]; exact .cons ⟨_, rfl⟩ .nil)
           (by simp [downs])
+          (hr2 := fun held => by
+            obtain ⟨_, same⟩ := stamped.rest
+            have sameNow : i_now = eff := UScalar.eq_of_val_eq (Nat.le_antisymm hnow_le heff_le_now)
+            rw [← sameNow] at held ⊢
+            rw [same]
+            exact hwf1.r2_kept happly hkept1.retry_since held)
         have isSetting : uc.isSetting = true := by
           cases uc <;> simp [TcpLayerTopHandshakeUserTrace.IsStatusOrSetting, UserCall.isSetting] at huc hne_stat ⊢
         exact .intro hcall (by

@@ -337,7 +337,7 @@ theorem call_close_early_subcase2b
     exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (by rwa [htx_eq] at htx))),
       (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
   have hwf_r1 : SlotWf laws config deviceMtu cs' (l ++ es) nm.row r1 := by
-    refine { recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_, early_rows := ?_, sacked_rows := ?_, sack_board := ?_, early_runs := ?_, ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_, keep_alive_intvl_ms_ok := ?_, keep_alive_probes_ok := ?_, idle_off_iff := ?_, closed := ?_, listener := ?_, connected := ?_, flight := (by rw [hr1_eq']; exact FlightSlotWf.of_cleared _ _ _ _ _ _), initial_none := (by rw [hr1_eq']; exact hwfI.initial_none), listener_empty := (fun h => by rw [hst1] at h; cases h) }
+    refine { deferred_first := by rw [hr1_eq']; exact fun put => nomatch put, recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_, early_rows := ?_, sacked_rows := ?_, sack_board := ?_, early_runs := ?_, ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_, keep_alive_intvl_ms_ok := ?_, keep_alive_probes_ok := ?_, idle_off_iff := ?_, closed := ?_, listener := ?_, connected := ?_, flight := (by rw [hr1_eq']; exact FlightSlotWf.of_cleared _ _ _ _ _ _), initial_none := (by rw [hr1_eq']; exact hwfI.initial_none), listener_empty := (fun h => by rw [hst1] at h; cases h) }
     · rw [hr1_eq']; exact hwfI.recv_ring
     · rw [hr1_eq']; rcases hearly with hst | hst
       · rw [hst]; exact hwfI.send_ring
@@ -453,10 +453,10 @@ theorem call_close_early_subcase2b
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · exact absurd hst1 hst'
       · exact List.mem_append_left _ (hq.deferred_row_logged j r' hsl0 hst' hcd')
-    deferred_tw_live := fun j r' hsl hst' hcd' => by
+    deferred_timers := fun j r' hsl hst' hcd' => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · exact absurd hst1 hst'
-      · deferred_tw (hq.deferred_tw_live j r' hsl0 hst' hcd')
+      · deferred_tw (hq.deferred_timers j r' hsl0 hst' hcd')
     deferred_owed_imp := hq.deferred_owed_imp
     deferred_mask_bits := hq.deferred_mask_bits
     deferred_at_far := hq.deferred_at_far

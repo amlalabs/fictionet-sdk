@@ -79,7 +79,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     (hlive : row.state ≠ .Closed)
     (preparedClock : (effNow s now).val ≤ row.now.val)
     (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now)
-    (hdtw : TcpLayerTopInv.DeferredTwLive (effNow s now) row) :
+    (hdtw : TcpLayerTopInv.TimersPast (effNow s now) row) :
     let ev : CallsEv Msg := .deferred (effNow s now).val (slotRecordId at_ row)
     ∃ s'' armed,
       (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
@@ -347,17 +347,14 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
           have hlog := hq.deferred_row_logged j r' hs0 hst hbit
           rw [hdef_at hdm_ne] at hlog
           exact List.mem_append_left _ hlog
-      deferred_tw_live := fun j r' hs' hst hbit => by
+      deferred_timers := fun j r' hs' hst hbit => by
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-        · have hk : (deferRow armed).state = row.state ∧
-              (deferRow armed).timers.time_wait = row.timers.time_wait ∧
-              (deferRow armed).tw_at_far = row.tw_at_far := by
-            rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩ <;> exact ⟨rfl, rfl, rfl⟩
-          exact TcpLayerTopInv.DeferredTwLive.frame hdtw hk.1 hk.2.1 hk.2.2
+        · exact TcpLayerTopTimersChosen.deferRow_timersPast hRows slot arm hdtw
+            (TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far)
         · have h1 := hq.deferred_rows_sync ⟨j, r', hs0, hst, hbit⟩
           have hdm_ne : s.deferred_mask ≠ 0#u8 := fun h0 => by
             apply h1; rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
-          have hlog := hq.deferred_tw_live j r' hs0 hst hbit
+          have hlog := hq.deferred_timers j r' hs0 hst hbit
           rw [hdef_at hdm_ne] at hlog
           exact hlog
       deferred_owed_imp := fun hne => by
@@ -725,7 +722,8 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact (hdue.resend_kept j r0 inc ha0).mono (by change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le)
-        · exact .of_ready (hready_defer armed)
+        · exact TcpLayerTopTimersChosen.deferRow_resendKept arm (hdue.resend_kept _ _ inc ha0) (hready_defer armed)
+            (by change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le)
       unsent_progress := fun j r' inc ha hft hns hbuf huna => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩

@@ -43,6 +43,7 @@ So a row the tick leaves in TIME-WAIT is live at
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
+open TcpLayerTopInv (TwLive)
 open TcpLayerTopCloseArriveClosingTick (TickPremises)
 
 set_option autoImplicit false
@@ -64,19 +65,14 @@ variable {B E : Type}
   (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- A row in TIME-WAIT at `now` is live: its 2 MSL deadline lies past `now`, or the
-deadline is FAR and does not fire there (`tw_at_far` clear). -/
-def TwLive (now : U64) (row : conn.Conn B E) : Prop :=
-  row.incarnation.state = .TimeWait →
-    now.val < row.incarnation.timers.time_wait.val ∨
-      (row.incarnation.timers.time_wait = seq.FAR ∧ row.incarnation.tw_at_far = false)
-
 /-- `¬ time_wait_due now` gives `TwLive now`. -/
 theorem twLive_of_not_due (row : conn.Conn B E) (now : U64)
     (h : ¬ ((row.incarnation.timers.time_wait.val ≤ now.val ∧
         row.incarnation.timers.time_wait.val < seq.FAR.val) ∨
       (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) : TwLive now row := by
   intro _
+  change now.val < row.incarnation.timers.time_wait.val ∨
+    (row.incarnation.timers.time_wait = seq.FAR ∧ row.incarnation.tw_at_far = false)
   have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   have htw : row.incarnation.timers.time_wait.val ≤ 18446744073709551615 := by scalar_tac
   have hnow : now.val ≤ 18446744073709551615 := by scalar_tac
@@ -102,6 +98,7 @@ theorem rto_tw_live (X Y : conn.Conn B E) (now : U64)
     (hX : X.incarnation.state ≠ .TimeWait)
     (run : output.Conn.retransmit_timeout bR bM eR eM X now = ok Y) : TwLive now Y := by
   intro hY
+  change Y.incarnation.state = .TimeWait at hY
   have spec := TcpLayerTopTimersTickRto.retransmit_timeout_spec bR bM eR eM X now p2 p3 p4 p5 p6 p7 p8 p9
   dsimp only at spec
   obtain ⟨Y', run', hr2, hnr2⟩ := spec
@@ -149,6 +146,7 @@ theorem tick_tw_live (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
     (hret : row.incarnation.state = .TimeWait → row.incarnation.timers.retransmit = seq.FAR)
     (htick : output.Conn.tick bR bM eR eM row now = ok row1) : TwLive now row1 := by
   intro hY
+  change row1.incarnation.state = .TimeWait at hY
   have prem0 := prem
   obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩ := prem
   have spec := TcpLayerTopTimersTickRto.output_tick_spec bR bM eR eM row now p1 p2 p3 p4 p5 p6 p7

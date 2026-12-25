@@ -134,7 +134,12 @@ theorem post_slot_after_emit
         (∀ k t, idx < k → k < inc.proto.length → inc.proto[k]? = some (.sent t) →
           TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
         le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true)
-    (gate : TcpLayerTopStreamResendGate.ResendGate row s'.clock s'.built.plan) (owes : row.owes = true) :
+    (gate : TcpLayerTopStreamResendGate.ResendGate row s'.clock s'.built.plan) (owes : row.owes = true)
+    (answered : RetransmittedOnExpiry (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
+      (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) ∨ Rewound row')
+    (stamps : StampsBehind row')
+    (starts : 0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
+      row.send.una.val ≤ s'.built.plan.seq.val) :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
@@ -143,11 +148,13 @@ theorem post_slot_after_emit
     ChangedRows mem laws config key cookieKey deviceMtu s'' cs' (l ++ evs) at_ row' inc2 ∧
     ChangedNotBefore deviceMtu mem laws s'' cs' (l ++ evs) at_ row' inc2 ∧
     ChangedDue deviceMtu mem laws s'' cs' (l ++ evs) at_ row' inc2 :=
-  ⟨changedRows_after_emit hRows hslot hslot'' ready hfinOk hspan hnow hsent hcore hcur hpost hff
-      hcs_nm hrm0 hrm' hmax_bound h_closing_no_queued htext_acked,
+  have rows := changedRows_after_emit hRows hslot hslot'' ready hfinOk hspan hnow hsent hcore hcur hpost hff
+    hcs_nm hrm0 hrm' hmax_bound h_closing_no_queued htext_acked starts
+  ⟨rows,
    changedNotBefore_after_emit hRows hNB hslot hclk ready hnow hsent hcore hcur hpost hcs_nm hrm0 hrm',
    changedDue_after_emit hRows hDue hslot hclk holdClock ready hsent hcore hcur hpost hcs_nm hrm0 hrm'
-      hno_rst hack_bit hack_val h_unacked_rx_le gate owes⟩
+      hno_rst hack_bit hack_val h_unacked_rx_le gate owes answered stamps
+      (rows.send_max_le_buf (hcore.hasFourTuple_iff.mpr ready.live))⟩
 
 end PostSlot
 

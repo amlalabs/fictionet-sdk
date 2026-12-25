@@ -484,7 +484,10 @@ theorem slotInv_seat_syn_iss_unsent_synSent
       fin_queued_progress := fun inc ha _ => Or.inl (rdOf inc ha)
       fin_queued_ready := fun inc ha _ _ _ _ => .inl (rdOf inc ha)
       text_kept := fun inc ha => .of_ready (rdOf inc ha)
-      resend_kept := fun inc ha => .of_ready (rdOf inc ha)
+      resend_kept := fun inc ha => .of_idle rfl
+        ((h.resend_kept inc (hback inc ha)).answered (hUnaIss.trans hMaxIss.symm)) fun _ => by
+          dsimp only [conn.Conn.send_cold]
+          cases row.incarnation.send_cold.urgent_active <;> exact (h.resend_kept inc (hback inc ha)).stamps.come four
       unsent_progress := fun inc ha _ _ _ _ => Or.inl (rdOf inc ha)
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }

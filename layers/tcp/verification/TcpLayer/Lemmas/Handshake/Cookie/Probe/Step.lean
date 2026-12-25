@@ -14,6 +14,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Rows.Records
 import TcpLayer.Lemmas.Handshake.Cookie.Confirms
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
 import TcpLayer.Effect.Conn.V6Arrival
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 /-!
 # The seated window probe step, composed
@@ -315,6 +316,13 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
         rw [hreports'])
       (fun n hn => by cases hn)
       (by rw [List.append_nil]; exact hok)
+      (by
+        rw [TcpLayerCookieHost.openInc_entries, List.append_nil]
+        exact TcpLayerLetGo.answered_of_start hclean.1 (by simp))
+      (by
+        rw [rowEq]
+        show c.send_cold.ts_bytes_at = 0#u64
+        rw [hc, hseat]; exact rowFacts.stamped)
   rw [List.append_nil] at hclk' hq' hNB' hDue' logged openFirst
   -- The host half.
   obtain ⟨hkept, hR', hAt, hOnTime⟩ :=

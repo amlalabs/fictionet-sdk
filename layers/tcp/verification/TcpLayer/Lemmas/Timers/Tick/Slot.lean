@@ -180,7 +180,7 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
     row.ecn.timer_hold = false →
     RowReadyOrDeferred row ∨ WindowShut row.send
   text_kept : ∀ inc, ActiveAt deviceMtu laws cs l i row inc → TextKept row
-  resend_kept : ∀ inc, ActiveAt deviceMtu laws cs l i row inc → ResendKept row clk
+  resend_kept : ∀ inc, ActiveAt deviceMtu laws cs l i row inc → ResendKept row inc clk
   unsent_progress : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     HasFourTuple row.state →
     row.state ≠ .SynSent →

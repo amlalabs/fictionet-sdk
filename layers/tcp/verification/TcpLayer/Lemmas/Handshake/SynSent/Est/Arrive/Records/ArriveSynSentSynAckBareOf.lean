@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.SynSentTimerStep
 import TcpLayer.Lemmas.Handshake.SynSent.FirstValues
 import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
@@ -742,9 +743,10 @@ theorem arrive_synSent_synAck_bare_records_of
     ports dispatch
     traceAll clock.symm matched.our_syns_ws.1 hf.generation hf.ends (Or.inl hf.state)
     (by
-      show after.now.val ≤ _
+      show after.now.val = _
       rw [clock, hf.now]
-      exact nativeAt.le)
+      exact nativeAt)
+    (TcpEffect.arrive_syn_sent_timer arrival una).at_now
     hf.cold_deferred hf.reports
     (by
       show after.incarnation.retrans.negative_advice_owed = _

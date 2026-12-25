@@ -627,11 +627,11 @@ theorem mtu_listen_syn_clock_and_queue {mem : memory.Memory M Bf Rn Rw Ow}
           rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · rw [hfinal_eq] at hcd; exact False.elim (hcd hrowFacts.notDeferred)
           · exact List.mem_append_left _ (hq.deferred_row_logged j rj hsj hne hcd)
-        deferred_tw_live := fun j rj hsj hne hcd => by
+        deferred_timers := fun j rj hsj hne hcd => by
           rw [finalDeferredAt]
           rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · rw [hfinal_eq] at hcd; exact False.elim (hcd hrowFacts.notDeferred)
-          · deferred_tw (hq.deferred_tw_live j rj hsj hne hcd)
+          · deferred_tw (hq.deferred_timers j rj hsj hne hcd)
         deferred_owed_imp := fun hne => by rw [finalOwedLen]; exact hq.deferred_owed_imp (by rwa [← finalDeferred])
         deferred_mask_bits := by rw [finalDeferred]; exact hq.deferred_mask_bits
         deferred_at_far := fun hz => by rw [finalDeferredAt]; exact hq.deferred_at_far (by rwa [← finalDeferred])

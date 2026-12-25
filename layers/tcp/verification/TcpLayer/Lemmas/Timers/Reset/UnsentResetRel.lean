@@ -125,13 +125,13 @@ theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
             have hlog := hq1.deferred_row_logged i row hs hst hbit
             rw [hs1_da, hdef_at hdm_ne] at hlog
             exact hlog
-          deferred_tw_live := fun i row hs hst hbit => by
+          deferred_timers := fun i row hs hst hbit => by
             have h1 := hq1.deferred_rows_sync ⟨i, row, hs, hst, hbit⟩
             rw [hs1_dm] at h1
             have hdm_ne : s.deferred_mask ≠ 0#u8 := fun h0 => by
               apply h1; rw [h0]
               apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
-            have hlog := hq1.deferred_tw_live i row hs hst hbit
+            have hlog := hq1.deferred_timers i row hs hst hbit
             rw [hs1_da, hdef_at hdm_ne] at hlog
             exact hlog
           deferred_owed_imp := fun _ => by change 0 < s1.owed_len.val; rw [hs1_ol]; exact howed_pos

@@ -13,6 +13,7 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -52,7 +53,8 @@ theorem arrive_nonProcess_step_due
     (hagreed : row'.agreed = row.agreed)
     (hsettings : row'.settings = row.settings)
     (hscold : row'.send_cold = row.send_cold)
-    (hretrans : row'.retrans = row.retrans)
+    (hretrans : row'.retrans = row.retrans) (hresend : row'.resend = row.resend)
+    (hnow_ge : row.now.val ≤ row'.now.val)
     (hprobe_ans : row'.probe_answered = row.probe_answered)
     (htimers : { row'.timers with idle := row.timers.idle, wake := row.timers.wake } = row.timers)
     (hreset : row'.reset = row.reset)
@@ -68,6 +70,7 @@ theorem arrive_nonProcess_step_due
     (hrec_id' : slotRecordId at_ row' = slotRecordId at_ row)
     (hinc'_agreed : inc'.agreed = inc.agreed)
     (hproto_inc' : inc'.proto = inc.proto ++ [.received x])
+    (hent_inc' : entries inc'.log = entries inc.log ++ [.received x m])
     (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) (slotRecordId at_ row) row' inc')
     (hact_to_old : ∀ i r0 inc0, ActiveRowInc deviceMtu mem laws s' cs' (l ++ [ev]) i r0 inc0 →
       (i = at_ ∧ r0 = row' ∧ inc0 = inc') ∨ (i ≠ at_ ∧ ActiveRowInc deviceMtu mem laws s cs l i r0 inc0))
@@ -259,12 +262,41 @@ theorem arrive_nonProcess_step_due
   · intro i r0 inc0 hact_i
     rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
     · subst i; subst r0; subst inc0
-      rcases cursor with kept | rewound
-      · exact (hDue.resend_kept at_ row inc hact0_at).of_frame hrow_rd_mono (by rw [hs'_clk]; omega)
-          (by rw [hstate]; exact id) hs_iss hs_una (hs_next.trans kept.1) hs_max
-          (congrArg (·.retry_since) hretrans) (congrArg (·.r2_syn_ms) hretrans)
-          (congrArg (·.retransmissions) hretrans)
-      · exact .of_ready (Or.inl rewound.2.2.1)
+      have kept := hDue.resend_kept at_ row inc hact0_at
+      have answered := TcpLayerLetGo.answered_kept hent_inc' (by simp) fun y out => by
+        rwa [hinc'_agreed, hproto_inc', sndState_snoc_nonProcess _ _ _ hne] at out
+      have probe : TcpLayerTopInv.ProbeOwed row → TcpLayerTopInv.ProbeOwed row' := by
+        unfold TcpLayerTopInv.ProbeOwed
+        rw [hsend, hretrans, hresend, hsendBuf]
+        exact id
+      have stamps : TcpLayerTopInv.StampsBehind row' := by
+        refine ⟨fun _ => ?_, fun flight runs => ?_⟩
+        · rw [hscold]
+          exact (kept.stamps.come hft).trans hnow_ge
+        · rw [hs_una, hs_max] at flight
+          rw [hret] at runs ⊢
+          rw [hscold]
+          exact kept.stamps.over flight runs
+      have back : RetransmittedOnExpiry inc'.agreed (entries inc'.log) ∨ TcpLayerTopInv.Rewound row' :=
+        kept.back.imp answered fun back =>
+          { next := by
+              rw [hs_next, hs_una]
+              exact cursor.elim (·.1.trans back.next) fun rewound => rewound.1.trans rewound.2.1.symm
+            out := by rw [hs_una, hs_max]; exact back.out
+            rxt := by rw [hscold, hs_una]; exact back.rxt
+            stamps := by rw [hscold]; exact back.stamps.trans_le hnow_ge
+            probe := probe back.probe }
+      rcases cursor with same | rewound
+      · have send := hsend0 same.1
+        have owed (due : RowReadyOrDeferred row ∨ TcpLayerTopStreamResendGate.R2Blocked row s.clock) :
+            RowReadyOrDeferred row' ∨ TcpLayerTopStreamResendGate.R2Blocked row' s'.clock :=
+          due.imp hrow_rd_mono fun held =>
+            (held.frame send hprobe_ans hretrans (congrArg (·.r2_ms) hsettings)).mono (by rw [hs'_clk]; omega)
+        refine .of_owed ⟨fun state atIss atNext sent => ?_, fun _ late => owed (kept.expiry (mt answered late))⟩
+          back stamps
+        rw [send] at atIss atNext sent
+        exact owed (kept.synAck (hstate ▸ state) atIss atNext sent)
+      · exact .of_ready (Or.inl rewound.2.2.1) back stamps
     · exact (hDue.resend_kept i r0 inc0 hact0).mono (by rw [hs'_clk]; omega)
   · intro i r0 inc0 hact_i hft_i hne_ss hpos heq
     rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩

@@ -142,11 +142,13 @@ theorem DuplicateSackTail.writes {recovery : congestion.Recovery} {row out : con
 variable (iR iM eR eM)
 
 /-- `duplicate` writes the congestion state, what is owed, the RTT sample, the ECN answer, the
-loss episode in `send_cold` and the cold mask, and nothing else. -/
+loss episode in `send_cold` and the cold mask, and nothing else. A first segment owed stays owed, and HighRxt stays or
+goes to SND.UNA. -/
 theorem duplicate_writes {self out : conn.Conn B E} {window : U16} {eceBlock newSack : Bool}
     (h : arrive.Conn.duplicate iR iM eR eM self window eceBlock newSack = ok out) :
     ∃ congestion cc resend active ecn flight resent dups rxt limited credit budget sent part
-        room mask,
+        room mask, (self.incarnation.resend = .First → resend = .First) ∧
+      (rxt = self.incarnation.send_cold.rxt ∨ rxt = self.incarnation.send.una) ∧
       out = { self with
         incarnation.congestion := congestion, incarnation.cc := cc
         incarnation.resend := resend
@@ -160,13 +162,14 @@ theorem duplicate_writes {self out : conn.Conn B E} {window : U16} {eceBlock new
   cases duplicate_to_run iR iM eR eM h with
   | window_update ep _ tail =>
     obtain ⟨_, rfl, -⟩ := ep.writes
-    obtain ⟨_, _, _, _, rfl, -⟩ := tail.writes
-    exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+    obtain ⟨_, _, _, _, rfl, -, first, -⟩ := tail.writes
+    exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, first.mpr, .inl rfl, rfl⟩
   | duplicate ep _ _ _ _ _ limited resend tail =>
     obtain ⟨_, rfl, -⟩ := ep.writes
     obtain ⟨_, _, rfl⟩ := limited.writes
-    obtain ⟨_, _, _, _, rfl, -⟩ := tail.writes
-    obtain ⟨-, rfl⟩ | ⟨-, _, _, _, _, _, _, _, _, rfl⟩ := resend.changes <;>
-      exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+    obtain ⟨_, _, _, _, rfl, -, first, -⟩ := tail.writes
+    obtain ⟨-, rfl⟩ | ⟨-, _, _, _, _, _, _, _, _, rfl⟩ := resend.changes
+    · exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, first.mpr, .inl rfl, rfl⟩
+    · exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, fun _ => first.mpr rfl, .inr rfl, rfl⟩
 
 end TcpEffect

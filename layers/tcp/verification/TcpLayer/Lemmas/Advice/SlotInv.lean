@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 /-! # A slot's facts across a negative-advice entry
 
@@ -32,12 +33,19 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+/-- The entries of the log extended by the advice entry. -/
+theorem entries_snoc_advice (inc : Inc Msg) (t : Nat) :
+    entries ({ inc with own := inc.own ++ [.entry (.negativeAdvice t)] } : Inc Msg).log =
+      entries inc.log ++ [.negativeAdvice t] := by
+  show entries (inc.carried ++ (inc.own ++ [.entry (.negativeAdvice t)])) = _
+  rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
+  rfl
+
 /-- The log extended by the advice entry has the same protocol events. -/
 theorem proto_snoc_advice (inc : Inc Msg) (t : Nat) :
     ({ inc with own := inc.own ++ [.entry (.negativeAdvice t)] } : Inc Msg).proto = inc.proto := by
-  show proj (entries (inc.carried ++ (inc.own ++ [.entry (.negativeAdvice t)]))) =
-    proj (entries (inc.carried ++ inc.own))
-  rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry, proj_snoc]
+  show proj (entries _) = proj (entries inc.log)
+  rw [entries_snoc_advice, proj_snoc]
 
 /-- **The slot's facts across a negative-advice entry.** -/
 theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -95,7 +103,12 @@ theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv
     fin_queued_progress := fun c ha => h.fin_queued_progress inc (back c ha).2
     fin_queued_ready := fun c ha => h.fin_queued_ready inc (back c ha).2
     text_kept := fun c ha => (h.text_kept inc (back c ha).2).of_frame id
-    resend_kept := fun c ha => (h.resend_kept inc (back c ha).2).of_frame id
+    resend_kept := fun c ha => by
+      obtain ⟨rfl, old⟩ := back c ha
+      exact (h.resend_kept inc old).of_frame id
+        (blocked := fun held => .inr (held.frame_fields rfl rfl rfl rfl rfl rfl rfl rfl rfl))
+        (answered := TcpLayerLetGo.answered_kept (entries_snoc_advice inc t) (by simp)
+          (by rw [hproto]; exact fun _ => id))
     unsent_progress := fun c ha => h.unsent_progress inc (back c ha).2
     pending_reset_tracked := h.pending_reset_tracked
     pending_report_pullable := fun c ha pending => by

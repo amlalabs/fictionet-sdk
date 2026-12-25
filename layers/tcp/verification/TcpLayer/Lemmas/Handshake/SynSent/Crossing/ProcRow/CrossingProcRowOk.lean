@@ -392,7 +392,8 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           exact (hRows.slot_wf at_ row hslot).flight,
         (hRows.slot_wf at_ row hslot).initial_none.of_frame hA_iss (crossing_native_flight _ _ _ _ row clock mss ws sack seg bytes row.agreed.receive_shift
           v noAck noRst synSet room positive o_rs14 hst after harr).2 (by rw [hA_max]),
-        fun h => by rw [hA_st] at h; cases h⟩
+        fun h => by rw [hA_st] at h; cases h,
+        by rw [n_retrans, hA_una, hA_max]; exact (hRows.slot_wf at_ row hslot).deferred_first⟩
       have hus : after.retrans.una_since.val = row.retrans.una_since.val := by rw [n_retrans]
       have hosv : after.outstanding_since.val = row.outstanding_since.val := by rw [n_os]
       have hfrA : finRoom after.send.fin = finRoom row.send.fin := by rw [hA_fin]
@@ -445,7 +446,7 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
     fin_queued_ready := fun _ _ _ _ => .inl (Or.inl hA_owes)
     text_kept := .of_ready (Or.inl hA_owes)
-    resend_kept := .of_ready (Or.inl hA_owes)
+    resend_owed := .of_ready (Or.inl hA_owes)
     unsent_progress := fun _ _ _ _ => Or.inl (Or.inl hA_owes)
     pending_reset_tracked := fun _ => hA_owes
     pending_report_pullable := fun h => absurd hmatchA.no_pending_obl h
