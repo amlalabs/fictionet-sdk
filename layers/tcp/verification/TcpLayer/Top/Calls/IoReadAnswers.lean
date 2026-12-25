@@ -282,8 +282,8 @@ theorem read_refusal_none_log (rel : TcpRel mem laws config key cookieKey device
     · rename_i owned
       have length := (owned_runs rel read owned runs).2
       rw [empty, readable_second_nil_of_first_nil rel runs empty] at length
-      rw [ite_eq_right (show ¬ row.recv_buffer.len > 0#usize from Nat.not_lt.mpr (Nat.le_of_eq length.symm))] at
-        noRefusal
+      rw [ite_eq_right (show ¬ row.recv_buffer.len > 0#usize from
+        Nat.not_lt.mpr (Nat.le_of_eq length.symm))] at noRefusal
       have goesOn := Option.map_eq_none_iff.mp noRefusal
       unfold TcpEffect.receiveEnd at goesOn
       split at goesOn

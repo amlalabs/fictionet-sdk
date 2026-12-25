@@ -44,11 +44,11 @@ private theorem tcp_step_entries {isIp : Bool} {s s' : iface.InterfaceOf R MB} {
       simp only [uncurry_apply_pair] at step
       cases StackEffect.Tx.SendTcpIp.of_run sent with
       | refused _ =>
-        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step;
-          exact ⟨rfl, rfl, rfl⟩)
+        split at step <;>
+          (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl⟩)
       | sent _ _ _ =>
-        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step;
-          exact ⟨rfl, rfl, rfl⟩)
+        split at step <;>
+          (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl⟩)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
     obtain ⟨⟨tis, _, host⟩, _, step⟩ := Library.bind_ok_inv step
@@ -60,8 +60,8 @@ private theorem tcp_step_entries {isIp : Bool} {s s' : iface.InterfaceOf R MB} {
       simp only [uncurry_apply_pair] at step
       cases StackEffect.Tx.SendTcpEth.of_run sent with
       | refused _ | sent _ _ _ =>
-        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step;
-          exact ⟨rfl, rfl, rfl⟩)
+        split at step <;>
+          (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl⟩)
 
 private theorem tcp_turn_run_entries {isIp udpMay : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
     {set set' : Socks} {sent finalSent : Bool} {went : iface.Went}
