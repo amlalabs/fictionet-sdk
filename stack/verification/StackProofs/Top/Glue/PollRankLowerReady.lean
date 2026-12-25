@@ -1,4 +1,4 @@
-import StackProofs.Effect.Iface.Quiet
+import IpLayer.Top.Ready
 import StackProofs.Effect.Tx.PrepareLowerRetry
 import StackProofs.Top.Glue.PollRankLower
 
@@ -10,7 +10,6 @@ last can leave a message to send now, and `ipLeft` falls with it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
-open StackEffect (owesNow)
 
 set_option autoImplicit false
 
@@ -20,14 +19,13 @@ variable {R MB : Usize} {D : Type}
 
 /-- IP's part, when neither layer offers a frame. -/
 private theorem prepare_lower_ip_quiet {s mid : Stack R MB} (run : tx.Stack.prepare_lower_ip s = ok (none, mid))
-    (owes : owesNow mid = true) : ipLeft mid < ipLeft s := by
+    (owes : IpEffect.ipReady mid.ip mid.last_now = true) : ipLeft mid < ipLeft s := by
   unfold tx.Stack.prepare_lower_ip at run
   obtain ⟨⟨o, s1⟩, prepares, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
   rw [StackEffect.Tx.prepare_ip_eq] at prepares
   obtain ⟨⟨offered, ip1⟩, asked, prepares⟩ := Library.bind_ok_inv prepares
   simp only [Std.uncurry_apply_pair] at prepares
-  unfold owesNow at owes
   cases offered with
   | none =>
     cases Library.ok_inj prepares
@@ -81,7 +79,7 @@ private theorem prepare_lower_ip_quiet {s mid : Stack R MB} (run : tx.Stack.prep
 
 /-- IP is not asked only when it owes no message. -/
 private theorem not_asked_owes_nothing {s mid : Stack R MB} (no : tx.Stack.needs_ip_drain s = ok false)
-    (icmp : mid.ip.host.icmp = s.ip.host.icmp) : owesNow mid = false := by
+    (icmp : mid.ip.host.icmp = s.ip.host.icmp) : IpEffect.ipReady mid.ip mid.last_now = false := by
   refine IpEffect.ipReady_empty ?_
   rw [StackEffect.Tx.needs_ip_drain_eq] at no
   obtain ⟨_, _, no⟩ := Library.bind_ok_inv no
@@ -94,7 +92,7 @@ private theorem not_asked_owes_nothing {s mid : Stack R MB} (no : tx.Stack.needs
   exact (Nat.or_eq_zero_iff.mp (Nat.or_eq_zero_iff.mp bits).1).1
 
 private theorem prepare_lower_quiet {s mid : Stack R MB} (run : tx.Stack.prepare_lower s = ok (none, mid))
-    (owes : owesNow mid = true) : ipLeft mid < ipLeft s := by
+    (owes : IpEffect.ipReady mid.ip mid.last_now = true) : ipLeft mid < ipLeft s := by
   unfold tx.Stack.prepare_lower at run
   obtain ⟨links, _, run⟩ := Library.bind_ok_inv run
   cases links with
@@ -137,7 +135,7 @@ private theorem prepare_lower_quiet {s mid : Stack R MB} (run : tx.Stack.prepare
 /-- **A drain that ends with a message IP can send now has dropped another.** -/
 theorem lower_drain_owes_burst_lt {driver : device.Device D} {now : time.Instant} {s out : Stack R MB} {dev outDev : D}
     {before changed : Bool} (retransPos : 0 < s.link.nd.retrans_ms.val)
-    (drain : LowerDrain driver now s dev before out outDev true changed) (owes : owesNow out = true) :
+    (drain : LowerDrain driver now s dev before out outDev true changed) (owes : IpEffect.ipReady out.ip out.last_now = true) :
     ipLeft out < ipLeft s := by
   generalize ends : true = continues at drain
   induction drain with

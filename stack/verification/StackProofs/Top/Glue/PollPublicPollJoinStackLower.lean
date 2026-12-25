@@ -361,7 +361,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
     have link := linkedRel
     rw [m.base.linkRel] at link
     exact (configuredLinkRelForMedium_media link).1
-  obtain ⟨sources, addresses, sizes⟩ := lower_step_keeps_udp_source_fields run
+  obtain ⟨sources, addresses, sizes, _⟩ := lower_step_keeps_udp_source_fields run
   have frames := crossed.device_frames.trans (List.map_map ..)
   have linked : ∀ op, DeviceTransmitFrame.fromIp op ∉ ops := fun op here => by
     have length := congrArg List.length (trace.linkFrames.symm.trans frames)

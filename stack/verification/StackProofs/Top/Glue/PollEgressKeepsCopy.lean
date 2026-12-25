@@ -1,0 +1,47 @@
+import IpLayer.Top.SendKeepsRouting
+import StackProofs.Top.Glue.PollEgressStepsKeep
+import StackProofs.Top.Glue.PollPublicReachedSettingsIpSend
+import StackProofs.Top.Glue.PollReturnsPullLeft
+import StackProofs.Top.Glue.PollUdpSourceCacheTransportEgress
+
+/-! # A phase of egress leaves the stack's copy of IP's addresses current
+
+No call of an egress step writes what Link reported of the IPv6 addresses, nor the version of the copy. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {isIp : Bool} {driver : device.Device D} {now : time.Instant}
+variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+
+private theorem six_kept (six : fictionet_layer_ip.Configured6) :
+    IpSendKeeper fun ip : StackEffect.StackIp R MB => ip.host.six = six where
+  lower_progress ran held := (congrArg (·.six) (IpLayerTop.lower_progress_host ran)).trans held
+  emit ran held := (IpLayerTop.emit_keeps_routing ran).six.trans held
+  unsent ran held := (IpLayerTop.unsent_keeps_routing ran).six.trans held
+  prepare ran held := (IpLayerTop.prepare_keeps_routing ran).six.trans held
+  path_mtu_clock ran held := (IpLayerTop.path_mtu_clock_keeps_routing ran).six.trans held
+  want ran held := (IpLayerTop.want_keeps_six ran).trans held
+  wrap ran held := (IpLayerTop.wrap_keeps_routing ran).six.trans held
+
+theorem egress_steps_keep_copy :
+    EgressStepsKeep (fun (s : iface.InterfaceOf R MB) _ => CopyCurrent s.stack) isIp driver now tcp udp := by
+  have current {a b : Stack R MB} (six : b.ip.host.six = a.ip.host.six) (cache : UdpSourceCacheEq a b)
+      (held : CopyCurrent a) : CopyCurrent b := by
+    unfold CopyCurrent at held ⊢
+    rw [six, held, cache.2.2.2]
+  exact {
+    lower_step := fun ran => current
+      (native_lower_step_keeps_ip_property (six_kept _).toIpLowerKeeper
+        (fun _ {_ _ _ _} off held => (congrArg (·.six) (IpLayerTop.deferred_for_host off)).trans held) ran rfl)
+      (lower_step_keeps_udp_source_fields ran)
+    tcp_step := fun ran => current ((tcp_step_keeps_ip_property (six_kept _) isIp driver tcp udp ran).1 rfl)
+      (tcp_step_keeps_cache ran)
+    udp_step := fun ran => current ((udp_step_keeps_ip_property (six_kept _) isIp driver tcp udp ran).1 rfl)
+      (udp_step_keeps_cache ran) }
+
+end StackGlue.Poll

@@ -48,7 +48,7 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
     cases turn with
     | First => exact at_.udp.rooms.tcpStep step
     | Second => exact at_.udp.rooms.udpStep p.storage.udpLayer p.storage.udpEntries step
-  obtain ⟨ready, sameNow, sameClock, ⟨sources, addresses, sizes⟩, link, routes, context, changed⟩ :
+  obtain ⟨ready, sameNow, sameClock, ⟨sources, addresses, sizes, _⟩, link, routes, context, changed⟩ :
       LowerStackReady after.ifaceState.stack ∧ after.ifaceState.now = before.ifaceState.now ∧
       after.ifaceState.stack.last_now = before.ifaceState.stack.last_now ∧
       UdpSourceCacheEq before.ifaceState.stack after.ifaceState.stack ∧

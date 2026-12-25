@@ -14,17 +14,18 @@ variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 /-- The stack's copy of what UDP reads of IP is untouched: its sources, addresses and payload sizes. -/
 abbrev UdpSourceCacheEq (before out : Stack R MB) : Prop :=
-  out.sources = before.sources ∧ out.addresses = before.addresses ∧ out.sizes = before.sizes
+  out.sources = before.sources ∧ out.addresses = before.addresses ∧ out.sizes = before.sizes ∧
+    out.generation = before.generation
 
 theorem UdpSourceCacheEq.trans {before mid out : Stack R MB}
     (next : UdpSourceCacheEq mid out) (prior : UdpSourceCacheEq before mid) : UdpSourceCacheEq before out :=
-  ⟨next.1.trans prior.1, next.2.1.trans prior.2.1, next.2.2.trans prior.2.2⟩
+  ⟨next.1.trans prior.1, next.2.1.trans prior.2.1, next.2.2.1.trans prior.2.2.1, next.2.2.2.trans prior.2.2.2⟩
 
 theorem sync_link_due_keeps_udp_source_fields
     {before out : Stack R MB} (returned : Stack.sync_link_due before = ok out) :
     UdpSourceCacheEq before out := by
   rw [StackEffect.sync_link_due_eq] at returned
-  split at returned <;> cases Library.ok_inj returned <;> exact ⟨rfl, rfl, rfl⟩
+  split at returned <;> cases Library.ok_inj returned <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem ip_refused_keeps_udp_source_fields {S : Type} (upper : Upper S)
     {before out : Stack R MB} {ss ss' : S} {now : U64} {why : fictionet_interface_packets.Taken}
@@ -34,7 +35,7 @@ private theorem ip_refused_keeps_udp_source_fields {S : Type} (upper : Upper S)
   obtain ⟨_, _, rest⟩ := Library.bind_ok_inv returned
   obtain ⟨_, _, done⟩ := Library.bind_ok_inv rest
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj done
-  exact ⟨rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem finish_ip_packet_keeps_udp_source_fields {S : Type} (upper : Upper S)
     {before out : Stack R MB} {link : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
@@ -164,7 +165,7 @@ theorem receive_frames_keeps_udp_source_fields (isIp acquiring : Bool)
       UdpSourceCacheEq start.stack result.2.1.stack := by
     intro start device sockets seen result steps
     induction steps with
-    | stop => exact ⟨rfl, rfl, rfl⟩
+    | stop => exact ⟨rfl, rfl, rfl, rfl⟩
     | step _ delivered _ _ ih =>
       exact ih.trans (deliverForBranch_keeps_udp_source_fields isIp acquiring tcp udp delivered)
   exact keeps run
