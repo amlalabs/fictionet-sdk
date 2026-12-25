@@ -184,9 +184,11 @@ structure ListsMeet (calls : NetworkCalls) : Prop where
   /-- "with the routes as they were" -/
   tooManyRoutes : ∀ (p : PublicProfile) (n : NetOf p) (routes : Slice Route), 8 < routes.length →
     calls.setRoutes p n routes = ok (.Err .RouteTableFull, n)
-  /-- Eight routes fit: "for more than IFACE_MAX_ROUTE_COUNT" is the one refusal. -/
+  /-- Eight routes fit, "for more than IFACE_MAX_ROUTE_COUNT" it refuses. An IPv4 router that is a group is none, so a
+  list with one may be refused too: the two reasons that the whole-stack statement has (`SettingsAsked.noRoutes`). -/
   routesFit : ∀ (p : PublicProfile) (n next : NetOf p) (routes : Slice Route) (why : fictionet_net.net.error.Error),
-    calls.setRoutes p n routes = ok (.Err why, next) → 8 < routes.length
+    calls.setRoutes p n routes = ok (.Err why, next) → 8 < routes.length ∨
+      ∃ route ∈ routes.val, ∃ router, route.via_router = .Ipv4 router ∧ (number4 router).val / 2 ^ 28 = 14
   /-- Both reads return on any network, and the program is shown the stack's list. -/
   ipAddrs : ∀ (p : PublicProfile) (n : NetOf p), ∃ held shown, iface.InterfaceOf.ip_addrs n.iface.core = ok held ∧
     calls.ipAddrs p n = ok shown ∧ shown.val = held.val.map shownCidr

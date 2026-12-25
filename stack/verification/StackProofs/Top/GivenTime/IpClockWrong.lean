@@ -83,7 +83,7 @@ theorem built_at (sources : fictionet_layer_link.Sources) (ports : entropy.PortS
 private theorem no_routes_owed {p : PublicProfile} {s : p.State} {answer : Bool} {next : p.Iface}
     (ran : iface.InterfaceOf.set_routes s.ifaceState noRoutes = ok (answer, next)) : next.changed = true := by
   obtain ⟨list, listed, _⟩ := (IpGiven.given_routes_of_spec noRoutes).2
-    (by simp [noRoutes, Slice.length])
+    (by simp [noRoutes, Slice.length]) (by simp [noRoutes])
   unfold iface.InterfaceOf.set_routes at ran
   rw [listed, bind_ok] at ran
   obtain ⟨⟨_, _, _, _⟩, _, ran⟩ := Library.bind_ok_inv ran

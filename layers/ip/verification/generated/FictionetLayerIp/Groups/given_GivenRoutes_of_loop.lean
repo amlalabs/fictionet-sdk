@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.routes_ROUTES
 public import FictionetLayerIp.Groups.given_GivenRoute
+public import FictionetLayerIp.Groups.given_is_group4
 public import FictionetLayerIp.Groups.given_GivenRoutes
 public import FictionetLayerIp.Groups.given_GivenRoutes_NONE
 public section
@@ -32,16 +33,21 @@ namespace fictionet_layer_ip
 def given.GivenRoutes.of_loop
   (routes : Slice given.GivenRoute) (list : given.GivenRoutes) (i : Std.Usize)
   :
-  Result given.GivenRoutes
+  Result (Option given.GivenRoutes)
   := do
   let i1 := Slice.len routes
   if i < i1
   then
     let gr ← Slice.index_usize routes i
-    let a ← Array.update list.view i gr
-    let i2 ← i + 1#usize
-    given.GivenRoutes.of_loop routes { list with view := a } i2
-  else ok list
+    let b ← given.is_group4 gr.via_router
+    if b
+    then ok none
+    else
+      let a ← Array.update list.view i gr
+      let i2 ← i + 1#usize
+      given.GivenRoutes.of_loop routes { list with view := a } i2
+  else let i2 := Slice.len routes
+       ok (some { list with len := i2 })
 partial_fixpoint
 
 /-- [fictionet_layer_ip::given::{fictionet_layer_ip::given::GivenRoutes}::of]:
@@ -52,10 +58,6 @@ def given.GivenRoutes.of
   let i := Slice.len routes
   if i > given.IFACE_MAX_ROUTE_COUNT
   then ok none
-  else
-    let list ←
-      given.GivenRoutes.of_loop routes given.GivenRoutes.NONE 0#usize
-    let i1 := Slice.len routes
-    ok (some { list with len := i1 })
+  else given.GivenRoutes.of_loop routes given.GivenRoutes.NONE 0#usize
 
 end fictionet_layer_ip

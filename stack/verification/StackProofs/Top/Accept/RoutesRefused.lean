@@ -1,12 +1,10 @@
-import IpLayer.Top.Given.Lists
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Glue.PollNativeGivenSetters
 
 /-! # `noRoutes` for one public call
 
 `SettingsAsked.noRoutes`: a list of routes is refused only when it has more than eight, or a router that
-is a group. The stack refuses a list of more than eight and no other, so the first reason is the one of
-every refusal.
+is a group. The stack refuses these and no other.
 
 `routesRefused` says the clause for one public call, from any state, for every step the call shows
 (`StepOf`). -/
@@ -38,11 +36,7 @@ theorem routesRefused {before after : p.State} (call : PublicCall p before after
   cases call <;> simp only [shownBy, ProgramCall.routes.injEq, reduceCtorEq] at said
   rename_i routes answer next ran
   obtain ⟨rfl, rfl⟩ := said
-  left
-  rcases Nat.lt_or_ge 8 routes.length with long | short
-  · exact long
-  · obtain ⟨_, taken, -⟩ := (IpGiven.given_routes_of_spec routes).2 short
-    cases Library.ok_inj ((set_routes_refused ran).symm.trans taken)
+  exact given_routes_of_refused (set_routes_refused ran)
 
 #print axioms routesRefused
 
