@@ -67,10 +67,10 @@ theorem send_written_urgent_keeps_waiter {row : conn.Conn B E} {count : Usize} {
   have shaped := (send_written_urgent_effect iR iM eR eM row count urgent answer).mp run
   cases shaped
   case taken past _ _ _ _ =>
-    exact .of_same rfl rfl rfl id fun listening => (past_listen_of_send past listening).elim
+    exact .of_same rfl rfl rfl id (fun listening => (past_listen_of_send past listening).elim) (le_refl _)
   case takenUrgent past _ _ _ _ _ refresh =>
     exact (refresh_cold_mask_keeps_waiter refresh).trans
-      (Keeps.of_same rfl rfl rfl id fun listening => (past_listen_of_send past listening).elim)
+      (Keeps.of_same rfl rfl rfl id (fun listening => (past_listen_of_send past listening).elim) (le_refl _))
   all_goals keeps_row
 
 theorem consume_cold_keeps_waiter {row out : conn.Conn B E}
@@ -111,7 +111,7 @@ theorem consume_keeps_waiter {row out : conn.Conn B E} {count : Usize}
         consumeRemember iR iM eR eM row trimmed = ok next → Keeps next row := by
       intro trimmed next trim run
       have first : Keeps { row with recv_buffer := trimmed } row :=
-        .of_same rfl rfl rfl (consumeTrim_empty trim) fun _ => id
+        .of_same rfl rfl rfl (consumeTrim_empty trim) (fun _ => id) (le_refl _)
       unfold consumeRemember at run
       simp only [lift, bind_ok] at run
       split at run
@@ -177,13 +177,13 @@ private theorem close_prepared_keeps {row out : conn.Conn B E}
     split at run
     · rw [arm_idle_eq] at run
       obtain rfl := Library.ok_inj run
-      exact .of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun
+      exact .of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received])
     · obtain rfl := Library.ok_inj run
-      exact .of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun
+      exact .of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received])
   | _ =>
     simp only [closePrepared, state] at run
     obtain rfl := Library.ok_inj run
-    exact .of_state rfl rfl (fun _ => shut) id fun _ => id
+    exact .of_state rfl rfl (fun _ => shut) id (fun _ => id) (le_refl _)
 
 private theorem close_marked_keeps (row : conn.Conn B E) (unsent : U64) :
     Keeps (closeMarked row unsent) row := by

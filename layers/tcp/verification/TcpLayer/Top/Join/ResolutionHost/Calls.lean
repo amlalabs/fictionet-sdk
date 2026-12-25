@@ -63,7 +63,7 @@ theorem rowsKept_send_room (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
     exact rowsKept_named_mut laws named _ fun _ _ hrow hr => by
       cases hrow
       cases hr
-      exact TcpEffect.Keeps.of_same rfl rfl rfl id fun _ => len.trans
+      exact TcpEffect.Keeps.of_same rfl rfl rfl id (fun _ => len.trans) (le_refl _)
 
 theorem rowsKept_host_send (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize} {urgent : Bool}

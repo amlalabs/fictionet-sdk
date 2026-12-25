@@ -192,7 +192,7 @@ theorem HoldersKept.of_deferred (laws : TcpStorageLaws mem) {now : U64}
       obtain ⟨_, again, shape⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields _ _ _ _ row _ _
       obtain rfl := Library.ok_inj (again.symm.trans armed)
       refine .of_write laws select rows ?_
-      rcases shape with rfl | ⟨_, _, _, _, rfl, _⟩ <;> exact ⟨rfl, rfl, id, id, fun _ => id, id⟩
+      rcases shape with rfl | ⟨_, _, _, _, rfl, _⟩ <;> exact .of_eq rfl
 
 theorem HoldersKept.of_unsent (laws : TcpStorageLaws mem) {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal}
@@ -224,7 +224,7 @@ theorem HoldersKept.of_unsent (laws : TcpStorageLaws mem) {now : U64}
         obtain ⟨rfl, _⟩ := Library.ok_pair_inj write
         rw [TcpEffect.conn_resolution_failed_v6_eq] at failed
         obtain rfl := Library.ok_inj failed
-        exact .of_write laws select rfl ⟨rfl, rfl, id, id, fun _ => id, id⟩
+        exact .of_write laws select rfl (.of_eq rfl)
   | TooLarge limit =>
     dsimp only at run
     rw [TcpEffect.Tcp.too_large_chosen_eq] at run
@@ -262,7 +262,7 @@ theorem HoldersKept.of_marked (laws : TcpStorageLaws mem) {token : U64}
       exact (RowsKept.of_vacant laws select rfl).holders
     | some row =>
       obtain rfl := Library.ok_inj run
-      exact .of_write laws select rfl ⟨rfl, rfl, id, id, fun _ => id, id⟩
+      exact .of_write laws select rfl (.of_eq rfl)
 
 theorem HoldersKept.of_learned {lesson} (run : (tcpLearns mem).learned before = ok (lesson, after)) :
     HoldersKept mem before after := by

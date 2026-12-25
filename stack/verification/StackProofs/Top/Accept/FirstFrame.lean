@@ -11,9 +11,8 @@ import StackProofs.Top.Glue.PollReturnsTcpTablePolls
 /-! # The first frame of a poll
 
 `Unread`: what stands in a poll before it took a frame. The interface shows the addresses that IP holds, and Link took
-no
-frame since the poll began. `poll_first_frame` and `single_first_frame`: a poll that takes a frame takes the first one
-there, and moves the TCP table from there on as polls do. -/
+no frame since the poll began. `poll_first_frame` and `single_first_frame`: a poll that takes a frame takes the first
+one there, and moves the TCP table from there on as polls do. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Calls (arrivals)
@@ -38,6 +37,12 @@ private theorem acquiring_clock {a b : Stack p.R p.MB} {active : Bool} (run : St
     b.last_now = a.last_now := by
   unfold Stack.set_acquiring4 at run
   split at run <;> (obtain ⟨_, _, run⟩ := Library.bind_ok_inv run; cases Library.ok_inj run; rfl)
+
+private theorem left_clock {a b : Stack p.R p.MB} {acquiring : Bool}
+    (leave : (if acquiring = true then a.set_acquiring4 false else ok a) = ok b) : b.last_now = a.last_now := by
+  split at leave
+  · exact acquiring_clock leave
+  · cases Library.ok_inj leave; rfl
 
 /-- Link took no frame when the device was not called. -/
 private theorem no_arrival {T : U64} {told : Prop} {next : PublicModel p} {seen : List (PublicObservation p)}
@@ -198,8 +203,7 @@ theorem single_first_frame (reached : PublicReached p start m) {timestamp eff : 
       · exact at1.acquiring synced1 enter
       · cases Library.ok_inj enter; exact ⟨_, at1, synced1⟩
     have still := (deliver_frame_keeps_fields (socketUpper p.tcp p.udp) deliver).1
-    have clock := (show _ = _ by split at leave <;>
-      [exact acquiring_clock leave; (cases Library.ok_inj leave; rfl)]).trans still
+    have clock := (left_clock leave).trans still
     obtain ⟨pulled, -⟩ := pull_phase_tcp_polled p.storage.tcpLayer.rows p.storage.tcpEntries
       (le_of_eq_of_le clock at2.reached.lower.maxTime) pull
     unfold sockets.upper.SocketSet.finish_poll at finish

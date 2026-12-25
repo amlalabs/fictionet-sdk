@@ -1,10 +1,10 @@
 import TcpLayer.Top.Join.RowsKeptHost
 import TcpLayer.Effect.Arrive.AckWaiter
+import TcpLayer.Effect.Arrive.FastPathStep
 import TcpLayer.Effect.Tcp.TakePredicted
 import TcpLayer.Effect.Tcp.TakePredictedStateAck
 import TcpLayer.Effect.Tcp.TakePredictedStateAckDeclined
 import TcpLayer.Effect.Tcp.TakePredictedDeclined
-import TcpLayer.Lemmas.Walk
 
 /-! Successful header prediction writes only its selected row, through
 the ACK and text operations that preserve its resolution waiter. -/
@@ -42,11 +42,11 @@ local elab "predict_step " h:ident " from " source:ident " using " mark:ident
         | (have result := Library.ok_pair_inj $arg
            rw [← result.2]
            refine RowsKept.of_row_write $saveTerm $markTerm $readTerm rfl (.of_waiter ?_)
-           first | keeps_row | assumption |
-             (apply Keeps.of_text $(mkIdent `live); assumption; rfl; rfl; rfl; rfl) |
-             (exact Keeps.of_text $(mkIdent `live) (.refl _) rfl rfl rfl rfl) |
+           first | assumption |
+             (apply Keeps.of_text $(mkIdent `live); assumption; rfl; rfl; rfl; rfl; receive_moved) |
+             (exact Keeps.of_text $(mkIdent `live) (.refl _) rfl rfl rfl rfl (by receive_moved)) |
              (refine HolderKept.trans ?_ (by assumption)
-              exact Keeps.of_same rfl rfl (by assumption) id fun _ => id))))
+              exact Keeps.of_same rfl rfl (by assumption) id (fun _ => id) (by receive_moved)) | keeps_row)))
     else if headName == ``Bind.bind || headName == ``Aeneas.Std.bind then
       let operation := lhs.getArg! (lhs.getAppNumArgs - 2)
       let keep := match operation.getAppFn with
@@ -62,18 +62,14 @@ local elab "predict_step " h:ident " from " source:ident " using " mark:ident
           obtain ⟨_, step, $h:ident⟩ := Library.bind_ok_inv $arg
           split_pairs
           have kept := $(mkIdent frameName) step
-          have frame : Keeps _ $sourceTerm := kept.trans (by first | assumption | keeps_row |
-            (apply Keeps.of_text $(mkIdent `live); assumption; rfl; rfl; rfl; rfl) |
-            exact Keeps.of_text $(mkIdent `live) (.refl _) rfl rfl rfl rfl))))
+          have frame : Keeps _ $sourceTerm := kept.trans (by first | assumption |
+            (apply Keeps.of_text $(mkIdent `live); assumption; rfl; rfl; rfl; rfl; receive_moved) |
+            (exact Keeps.of_text $(mkIdent `live) (.refl _) rfl rfl rfl rfl (by receive_moved)) | keeps_row))))
       else
         let opType ← inferType operation
         if operation.isAppOf ``ite && (opType.find? (·.isConstOf ``fictionet_layer_tcp.conn.Sending)).isSome then
           -- The answer to the ACK: the send side it writes back has the FIN it read.
-          let context ← getLCtx
-          let reads := (collectFVars {} operation).fvarIds.filterMap context.find?
-          let some read := reads.find? (·.type.isAppOf ``fictionet_layer_tcp.conn.Conn)
-            | throwError "the answer reads no row"
-          let readTerm ← Term.exprToSyntax read.toExpr
+          let readTerm ← rowRead operation
           evalTactic (← `(tactic| (
             obtain ⟨⟨_, _, _, _, sending, _, _, _⟩, chosen, $h:ident⟩ := Library.bind_ok_inv $arg
             have sentFin : sending.fin = ($readTerm).incarnation.send.fin := by
@@ -92,6 +88,8 @@ local elab "predict_step " h:ident " from " source:ident " using " mark:ident
                   exact (Library.ok_pair_inj finRead).1.symm
               · obtain ⟨_, _, chosen⟩ := Library.bind_ok_inv chosen
                 exact (congrArg (·.2.2.2.2.1.fin) (Library.ok_inj chosen)).symm)))
+        else if operation.isAppOf ``ite && (opType.find? (·.isConstOf ``fictionet_layer_tcp.conn.Receiving)).isSome then
+          evalTactic (← `(tactic| stamps_step $h:ident of $(← rowRead operation)))
         else if operation.isAppOf ``ite && opType.getAppArgs.any (·.isAppOf ``fictionet_layer_tcp.conn.Conn) then
           evalTactic (← `(tactic| (
             obtain ⟨started, opened, $h:ident⟩ := Library.bind_ok_inv $arg

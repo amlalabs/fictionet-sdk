@@ -61,7 +61,7 @@ private theorem arrive_open_syn_waiter {row next : conn.Conn B E} {seg : arrive.
       have crossed := crossing_arrived_waiter cross
       exact crossed.trans (owe_challenge_ack_waiter owe)
   cases (TcpLayerArriveOpenSyn.arrive_open_syn_effect iR iM eR eM row seg next).mp run with
-  | listen state back listen => exact passive_back_to_listen_waiter listen back (by rw [state]; nofun)
+  | listen state back listen => exact passive_back_to_listen_waiter listen back (.inr state)
   | synRcvdChallenge _ _ step => exact challenge step
   | openChallenge _ step => exact challenge step
 

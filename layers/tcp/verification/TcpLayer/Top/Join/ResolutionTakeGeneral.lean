@@ -53,7 +53,8 @@ private theorem RowsKept.of_confirm_cookie {before after : Tcp M Bf Rn Rw Ow} {i
     obtain rfl := Option.some.inj (Library.ok_inj (seen.symm.trans slot))
     have accepted := TcpEffect.accept_syn_with_mtu_waiter accept state
     have seated := TcpEffect.seat_iss_waiter seat
-    exact held.of_row_write laws read rfl (.of_waiter (seated.trans accepted))
+    refine held.of_row_write laws read rfl (.of_waiter (seated.trans (.trans ?_ accepted)))
+    exact TcpEffect.Keeps.of_opening rfl rfl rfl (.inr (TcpEffect.accept_syn_with_mtu_same_waiter accept).2)
   | _ => exact held
 
 include laws in

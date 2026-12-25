@@ -106,7 +106,7 @@ private theorem clear_limited_transmit_waiter {row out : conn.Conn B E}
 theorem passive_back_to_listen_waiter {row out : conn.Conn B E}
     (run : arrive.Conn.passive_back_to_listen iR iM eR eM row = ok out)
     (back : arrive.Conn.returns_to_listen iR iM eR eM row = ok true)
-    (live : row.incarnation.state ≠ .Closed) : Keeps out row := by
+    (opening : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived) : Keeps out row := by
   have noFin : row.incarnation.send.fin = .None := by
     rw [TcpLayerReturnsToListen.returns_to_listen_eq] at back
     exact ((TcpLayerReturnsToListen.returnsToListen_iff row).mp (Library.ok_inj back)).2
@@ -115,7 +115,9 @@ theorem passive_back_to_listen_waiter {row out : conn.Conn B E}
     rw [listen_again_eq] at listen
     obtain rfl := Library.ok_inj listen
     unfold TcpLayerPassiveBackToListen.abandon
-    split <;> exact .of_unshut rfl nofun (fun over => (over.resolve_left live).2 noFin) fun _ => rfl
+    split <;> exact .of_unshut rfl nofun
+      (fun over => (over.resolve_left fun closed => by simp [closed] at opening).2 noFin)
+      (fun past => opening.elim past.2.2.1 past.2.2.2) fun _ => rfl
 
 private theorem owe_keep_alive_waiter {row out : conn.Conn B E} {now : U64}
     (run : alive.Conn.owe_keep_alive iR iM eR eM row now = ok out) :
@@ -140,9 +142,7 @@ private theorem retransmit_timeout_waiter {row out : conn.Conn B E} {now : U64}
   cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect iR iM eR eM row now out).mp run with
   | listen clear _ _ state back listen =>
     have prior := clear_limited_transmit_waiter clear
-    exact (passive_back_to_listen_waiter listen back (by
-      rw [show (TcpLayerRetransmitTimeout.advised _).incarnation.state = .SynReceived from state]
-      nofun)).trans prior
+    exact (passive_back_to_listen_waiter listen back (.inr state)).trans prior
   | close clear _ _ _ _ _ _ _ close =>
     have prior := clear_limited_transmit_waiter clear
     refine HolderKept.trans ?_ prior

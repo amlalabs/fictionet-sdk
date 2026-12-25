@@ -55,7 +55,7 @@ private theorem sum16_pseudo (short : frame.length < 65536) :
   have cut : sum16 (pseudoOf frame) = sum16 (Wire.beBytes 4 (long frame 16)) + sum16 (Wire.beBytes 4 (long frame 12)) +
       6 + sum16 (Wire.beBytes 2 (frame.length - 20)) := by
     rw [pseudoOf, TcpSegmentRfc.pseudoBytes, wordAt_val, wordAt_val, TcpSegmentRfc.tb_length, List.length_drop,
-      sum16_append (by simp [Wire.beBytes]),
+      sum16_append (by simp [Wire.beBytes]), sum16_append (by simp [Wire.beBytes]),
       sum16_append (by simp [Wire.beBytes])]
     simp [sum16]
   omega
