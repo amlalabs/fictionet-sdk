@@ -866,7 +866,7 @@ theorem live_dataUser_step_invs
         rcases hr_sent with quiet | owes
         · rw [added]
           exact (kept.host hrows (hclock.row_now_le nm.row row hslot) hact0 (by simpa using quiet) dated).of_frame hr_rod
-            hr_now (by rw [hr_retrans]) (by simp only [TcpEffect.rtoMs_val]; rw [hr_rto]) hr_hold hr_hold_end
+            hr_now (by rw [hr_retrans]) (by simp only [TcpEffect.rtoMs_val]; rw [hr_rto]) hr_hold (by rw [hr_timers])
             (by rw [hr_timers]) (by rw [hr_retrans]) (by rw [hr_retrans])
         · by_cases four : HasFourTuple row.state
           · rw [added]
@@ -874,7 +874,8 @@ theorem live_dataUser_step_invs
               (by rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> simp)
               (fun e' new => (((hrows.slot_wf nm.row row hslot).connected four).una_since.trans
                 (hclock.row_now_le nm.row row hslot)).trans (dated e' new))
-              hr_now (by rw [hr_retrans]) hr_hold hr_hold_end (by rw [hr_timers]) (by rw [hr_retrans]) (by rw [hr_retrans])
+              hr_now (by rw [hr_retrans])
+              (fun held => .inl (held.of_frame hr_hold (by rw [hr_timers]) (by rw [hr_timers]))) (by rw [hr_timers]) (by rw [hr_retrans]) (by rw [hr_retrans])
           · refine .of_opening hact.2.2.2 (.inl (hr_state.trans ?_))
             cases state : row.state <;> simp_all [HasFourTuple]
       · exact hdue.window_waits i r0 inc' hact0

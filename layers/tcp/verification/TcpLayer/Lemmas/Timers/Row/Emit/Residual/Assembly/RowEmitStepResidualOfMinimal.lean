@@ -902,7 +902,8 @@ theorem rowEmitStepResidual_of_minimal
             have hle : row.incarnation.recv.next.val ≤ row.incarnation.recv.edge.val := recvLe
             rw [h1]
             exact TcpLayerTopDataProcPos.le32_ofNat_true h2' (by omega))
-          hprep.gate hprep.owes }
+          hprep.gate hprep.owes rfl
+          (hplanF.2.2.1 (runsLaw laws) ready.iss_una f_una_nxt ready.next_max) }
 
 end ValidSentAndMinimalResidual
 
