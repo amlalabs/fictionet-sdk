@@ -8,6 +8,7 @@ import StackProofs.Top.Accept.RunSteps
 import StackProofs.Top.Accept.LastNow
 import StackProofs.Top.Accept.StartsWithTicks
 import StackProofs.Top.Accept.SettingsStand
+import StackProofs.Top.Accept.SettledPollDue
 import StackProofs.Top.Accept.TcpStand
 
 /-! # What stands between two calls of a program
@@ -46,6 +47,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   idle : UdpUnboundIdle p.udp state.sockets.udp
   starts : StartsWithTicks n state.ifaceState.stack.last_now m
   tcp : TcpStand o s g r
+  tcpDue : TcpDueKept state
   cause : CauseStand g r
 
 /-- The medium of the native Link is the one of the settings. -/
@@ -73,7 +75,8 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
         names := stood.with_.names.on driver device }
     settings := stood.settings.on driver device
     sizes := { stood.sizes with }
-    starts := { stood.starts with } }
+    starts := { stood.starts with }
+    tcpDue := ⟨stood.tcpDue.covers, stood.tcpDue.behind⟩ }
 
 /-- And back to the device type of the profile. -/
 theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : device.Device D}
@@ -91,7 +94,8 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
         names := stood.with_.names.back device }
     settings := stood.settings.back device
     sizes := { stood.sizes with }
-    starts := { stood.starts with } }
+    starts := { stood.starts with }
+    tcpDue := ⟨stood.tcpDue.covers, stood.tcpDue.behind⟩ }
 
 /-- One call from a state that stands, with the step of the model its code made, the step of the run and
 the items of what UDP logged in it. -/

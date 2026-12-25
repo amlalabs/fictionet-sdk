@@ -6,7 +6,8 @@ import StackProofs.Top.Glue.ClockedSockets
 /-! # A fact about the TCP entries through every public poll
 
 `poll`, `poll_ingress_single` and `poll_egress` keep what `TcpEntriesFrame`
-carries, at any time, on any interface and with any device. -/
+carries, at any time, on any interface and with any device. Up to the egress
+loop, or the sweep where there is none, they keep what `TcpPhaseFrame` carries. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
@@ -24,9 +25,9 @@ variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {I : sockets.tcp.TcpSockets TM TE B G C O → Prop}
 
-namespace TcpEntriesFrame
+namespace TcpPhaseFrame
 
-private theorem deliver_branch (frame : TcpEntriesFrame tcp I) {isIp acquiring : Bool} {st st' : Stack R MB}
+private theorem deliver_branch (frame : TcpPhaseFrame tcp I) {isIp acquiring : Bool} {st st' : Stack R MB}
     {ss after : Socks} {octets}
     (run : deliverForBranch isIp acquiring tcp udp st ss octets = ok (st', after)) (start : I ss.tcp) :
     I after.tcp := by
@@ -37,7 +38,7 @@ private theorem deliver_branch (frame : TcpEntriesFrame tcp I) {isIp acquiring :
     · exact frame.deliver_frame_ip run start
     · exact frame.deliver_frame_eth run start
 
-private theorem receive_frames (frame : TcpEntriesFrame tcp I) {isIp acquiring : Bool}
+private theorem receive_frames (frame : TcpPhaseFrame tcp I) {isIp acquiring : Bool}
     {s next : iface.InterfaceOf R MB} {tick : time.Instant} {d d' : D} {before after : Socks} {received : Bool}
     (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring driver tcp udp s tick d before =
       ok (received, next, d', after)) (start : I before.tcp) : I after.tcp := by
@@ -49,12 +50,12 @@ private theorem receive_frames (frame : TcpEntriesFrame tcp I) {isIp acquiring :
     | step _ delivered _ _ ih => exact fun h => ih (frame.deliver_branch delivered h)
   exact loop ((receive_frames_loop_iff isIp acquiring driver tcp udp tick s d before false _).mp run) start
 
-private theorem before_egress (frame : TcpEntriesFrame tcp I) {start : State} {timestamp : time.Instant}
+theorem before_egress (frame : TcpPhaseFrame tcp I) {start : State} {timestamp : time.Instant}
     {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
     (run : pollBeforeEgress driver tcp udp start timestamp = ok input) (held : I start.sockets.tcp) :
     I input.state.sockets.tcp := by
   obtain ⟨_, timed, _, synced, _, _, first, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp run
-  have held := frame.same (b := (clockedSockets start.sockets timed.stack.last_now).tcp) held ⟨rfl, rfl, rfl⟩
+  have held := frame.same (b := (clockedSockets start.sockets timed.stack.last_now).tcp) held ⟨rfl, rfl, rfl⟩ rfl rfl
   have sync : I synced.tcp := by
     cases first with
     | matched _ => exact held
@@ -68,7 +69,52 @@ private theorem before_egress (frame : TcpEntriesFrame tcp I) {start : State} {t
     exact frame.pull_phase pull (frame.receive_frames rx (frame.pull_phase firstPull sync))
   | bootstrap refresh firstPull prepare _ rx _ lastPull _ =>
     exact frame.pull_phase lastPull (frame.receive_frames rx (frame.prepare_sockets_bootstrap prepare
-      (frame.pull_phase firstPull (frame.refresh_ipv4_bootstrap refresh sync))))
+      (frame.pull_phase firstPull (by rw [refresh_ipv4_bootstrap_tcp refresh]; exact sync))))
+
+/-- The part of `poll_egress` before the loop. -/
+theorem egress_entry (frame : TcpPhaseFrame tcp I) {cfg final : iface.InterfaceOf R MB} {before synced ready : Socks}
+    (entered : StandaloneEgressEntry tcp udp cfg before synced final ready) (held : I before.tcp) : I ready.tcp := by
+  cases entered with
+  | matched _ pull => exact frame.pull_phase pull held
+  | regular _ _ sync pull => exact frame.pull_phase pull (frame.sync_sockets_slow sync held)
+  | acquiring _ _ _ sync refresh pull prepare =>
+    refine frame.prepare_sockets_bootstrap prepare (frame.pull_phase pull ?_)
+    rw [refresh_ipv4_bootstrap_tcp refresh]
+    split at sync
+    · exact frame.sync_sockets_slow sync held
+    · cases Library.ok_inj sync; exact held
+
+/-- The part of `poll_ingress_single` before it asks the device. -/
+theorem ingress_entry (frame : TcpPhaseFrame tcp I) {cfg final : iface.InterfaceOf R MB} {before ready : Socks}
+    {acquiring active : Bool} (entered : IngressSingleEntry tcp udp cfg before acquiring active final ready)
+    (held : I before.tcp) : I ready.tcp := by
+  cases entered with
+  | matched _ pull => exact frame.pull_phase pull held
+  | regular _ _ sync pull => exact frame.pull_phase pull (frame.sync_sockets_slow sync held)
+  | acquiring _ _ prepare pull again =>
+    exact frame.prepare_sockets_bootstrap again
+      (frame.pull_phase pull (frame.prepare_sockets_bootstrap prepare held))
+
+/-- `poll_ingress_single` has no loop, so only its sweep is asked besides. -/
+theorem poll_ingress_single (frame : TcpPhaseFrame tcp I)
+    (sweep : ∀ {ss after : Socks} {swept : Bool},
+      sockets.upper.SocketSet.finish_egress_poll tcp udp ss = ok (swept, after) → I ss.tcp → I after.tcp)
+    {start out : State} {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
+    (run : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp start.ifaceState timestamp start.dev
+      start.sockets = ok (answer, out.toTuple)) (held : I start.sockets.tcp) : I out.sockets.tcp := by
+  obtain ⟨_, timed, _, _, _, ready, _, _, _, entry, _, receive⟩ := ingress_single_run_iff.1 run
+  have asked := frame.ingress_entry entry
+    (frame.same (b := (clockedSockets start.sockets timed.stack.last_now).tcp) held ⟨rfl, rfl, rfl⟩ rfl rfl)
+  cases receive with
+  | empty _ => exact asked
+  | frame _ _ _ deliver _ _ pull finish _ =>
+    have pulled := frame.pull_phase pull (frame.deliver_frame deliver asked)
+    unfold sockets.upper.SocketSet.finish_poll at finish
+    exact sweep finish (frame.same pulled ⟨rfl, rfl, rfl⟩ rfl rfl)
+
+end TcpPhaseFrame
+
+namespace TcpEntriesFrame
 
 theorem poll (frame : TcpEntriesFrame tcp I) {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
     (run : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
@@ -76,7 +122,7 @@ theorem poll (frame : TcpEntriesFrame tcp I) {start out : State} {timestamp : ti
   obtain ⟨input, mid, changed, swept, prepared, egress, sweep, _, _, _⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 run
   exact frame.finish_egress_poll sweep
-    (frame.same (frame.before_egress prepared held) (egress_loop_tcp_entries egress))
+    (frame.same (frame.phase.before_egress prepared held) (egress_loop_tcp_entries egress))
 
 theorem poll_egress (frame : TcpEntriesFrame tcp I) {start out : State} {timestamp : time.Instant}
     {answer : iface.PollResult}
@@ -85,36 +131,14 @@ theorem poll_egress (frame : TcpEntriesFrame tcp I) {start out : State} {timesta
   obtain ⟨_, timed, _, _, _, entry, mid, _, _, _, _, entered, _, _, loop, sweep, _, _⟩ :=
     (standalone_egress_run_iff driver tcp udp).1 run
   have held := frame.same (b := (clockedSockets start.sockets timed.stack.last_now).tcp) held ⟨rfl, rfl, rfl⟩
-  refine frame.finish_egress_poll sweep (frame.same ?_ (egress_loop_tcp_entries loop))
-  cases entered with
-  | matched _ pull => exact frame.pull_phase pull held
-  | regular _ _ sync pull => exact frame.pull_phase pull (frame.sync_sockets_slow sync held)
-  | acquiring _ _ _ sync refresh pull prepare =>
-    refine frame.prepare_sockets_bootstrap prepare (frame.pull_phase pull (frame.refresh_ipv4_bootstrap refresh ?_))
-    split at sync
-    · exact frame.sync_sockets_slow sync held
-    · cases Library.ok_inj sync; exact held
+  exact frame.finish_egress_poll sweep
+    (frame.same (frame.phase.egress_entry entered held) (egress_loop_tcp_entries loop))
 
 theorem poll_ingress_single (frame : TcpEntriesFrame tcp I) {start out : State} {timestamp : time.Instant}
     {answer : iface.PollIngressSingleResult}
     (run : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp start.ifaceState timestamp start.dev
-      start.sockets = ok (answer, out.toTuple)) (held : I start.sockets.tcp) : I out.sockets.tcp := by
-  obtain ⟨_, timed, _, _, _, ready, _, _, _, entry, _, receive⟩ := ingress_single_run_iff.1 run
-  have held := frame.same (b := (clockedSockets start.sockets timed.stack.last_now).tcp) held ⟨rfl, rfl, rfl⟩
-  have asked : I ready.sockets.tcp := by
-    cases entry with
-    | matched _ pull => exact frame.pull_phase pull held
-    | regular _ _ sync pull => exact frame.pull_phase pull (frame.sync_sockets_slow sync held)
-    | acquiring _ _ prepare pull again =>
-      exact frame.prepare_sockets_bootstrap again
-        (frame.pull_phase pull (frame.prepare_sockets_bootstrap prepare held))
-  cases receive with
-  | empty _ => exact asked
-  | frame _ _ _ deliver _ _ pull finish _ =>
-    have arrived := frame.deliver_frame deliver (frame.same asked ⟨rfl, rfl, rfl⟩)
-    have pulled := frame.pull_phase pull arrived
-    unfold sockets.upper.SocketSet.finish_poll at finish
-    exact frame.finish_egress_poll finish (frame.same pulled ⟨rfl, rfl, rfl⟩)
+      start.sockets = ok (answer, out.toTuple)) (held : I start.sockets.tcp) : I out.sockets.tcp :=
+  frame.phase.poll_ingress_single frame.finish_egress_poll run held
 
 end TcpEntriesFrame
 
