@@ -50,9 +50,22 @@ def SendSide (row : conn.Conn B E) : Prop :=
 def Synchronized (state : conn.State) : Prop :=
   state ≠ .Closed ∧ state ≠ .Listen ∧ state ≠ .SynSent ∧ state ≠ .SynReceived
 
-/-- Where the receive side is: RCV.NXT and the right edge of the window it offered. -/
-def received (row : conn.Conn B E) : Nat × Nat :=
-  (row.incarnation.recv.next.val, row.incarnation.recv.edge.val)
+/-- A receive side: IRS, RCV.NXT and the right edge of the window it offered. -/
+structure Received where
+  irs : Nat
+  next : Nat
+  edge : Nat
+
+/-- One receive side after another of the same connection: neither RCV.NXT nor the edge moved back. -/
+instance : Preorder Received where
+  le a b := a.irs = b.irs ∧ a.next ≤ b.next ∧ a.edge ≤ b.edge
+  le_refl _ := ⟨rfl, le_refl _, le_refl _⟩
+  le_trans _ _ _ early late :=
+    ⟨early.1.trans late.1, early.2.1.trans late.2.1, early.2.2.trans late.2.2⟩
+
+/-- Where the receive side of a row is. -/
+def received (row : conn.Conn B E) : Received :=
+  ⟨row.incarnation.recv.irs.val, row.incarnation.recv.next.val, row.incarnation.recv.edge.val⟩
 
 theorem received_of_recv {next row : conn.Conn B E} (same : next.incarnation.recv = row.incarnation.recv) :
     received row ≤ received next := by
@@ -68,16 +81,16 @@ theorem le_of_add {a b c : U64} (run : a + b = ok c) : a.val ≤ c.val := by
 theorem received_widened {row : conn.Conn B E} {candidate edge : U64}
     (run : seq.max64 row.incarnation.recv.edge candidate = ok edge) :
     received row ≤ received { row with incarnation.recv.edge := edge } :=
-  ⟨le_refl _, (Nat.le_max_left _ _).trans_eq (max64_val run).symm⟩
+  ⟨rfl, le_refl _, (Nat.le_max_left _ _).trans_eq (max64_val run).symm⟩
 
 /-- What `Keeps` reads of a row. -/
-def holder (row : conn.Conn B E) : (Nat × U64 × Bool) × conn.State × conn.Fin × Usize × Usize × Nat × Nat :=
+def holder (row : conn.Conn B E) : (Nat × U64 × Bool) × conn.State × conn.Fin × Usize × Usize × Received :=
   (waiter row, row.incarnation.state, row.incarnation.send.fin, row.recv_buffer.len, row.send_buffer.len, received row)
 
 /-- `next` is held as `row` is, its send side is over if it was over on `row`, and it is CLOSED
 if `row` was, with nothing unread if `row` had nothing unread. In LISTEN it has nothing to send if
 `row` had nothing there. -/
-structure HolderKept (next row : (Nat × U64 × Bool) × conn.State × conn.Fin × Usize × Usize × Nat × Nat) :
+structure HolderKept (next row : (Nat × U64 × Bool) × conn.State × conn.Fin × Usize × Usize × Received) :
     Prop where
   generation : next.1.1 = row.1.1
   orphaned : next.1.2.2 = row.1.2.2
@@ -100,12 +113,12 @@ structure HolderKept (next row : (Nat × U64 × Bool) × conn.State × conn.Fin 
 /-- A step from `row` to `next` keeps who holds the row, and opens no send side. -/
 abbrev Keeps (next row : conn.Conn B E) : Prop := HolderKept (holder next) (holder row)
 
-theorem HolderKept.refl (row : (Nat × U64 × Bool) × conn.State × conn.Fin × Usize × Usize × Nat × Nat) :
+theorem HolderKept.refl (row : (Nat × U64 × Bool) × conn.State × conn.Fin × Usize × Usize × Received) :
     HolderKept row row :=
   ⟨rfl, rfl, fun _ => rfl, fun closed => .inr ⟨closed, rfl⟩, id, id, fun _ => id, id,
     fun past => .inr ⟨past, le_refl _⟩⟩
 
-theorem HolderKept.trans {last mid row : (Nat × U64 × Bool) × conn.State × conn.Fin × Usize × Usize × Nat × Nat}
+theorem HolderKept.trans {last mid row : (Nat × U64 × Bool) × conn.State × conn.Fin × Usize × Usize × Received}
     (late : HolderKept last mid) (early : HolderKept mid row) : HolderKept last row :=
   { generation := late.generation.trans early.generation
     orphaned := late.orphaned.trans early.orphaned
@@ -124,7 +137,7 @@ theorem HolderKept.trans {last mid row : (Nat × U64 × Bool) × conn.State × c
       (late.forward mid).imp_right (.imp_right first.trans) }
 
 /-- A row that still waits after the step waited for the same address before it. -/
-theorem HolderKept.same_wait {next row : (Nat × U64 × Bool) × conn.State × conn.Fin × Usize × Usize × Nat × Nat}
+theorem HolderKept.same_wait {next row : (Nat × U64 × Bool) × conn.State × conn.Fin × Usize × Usize × Received}
     (kept : HolderKept next row) (waiting : next.1.2.1 ≠ 0#u64) : next.1.2.1 = row.1.2.1 := by
   by_cases closed : next.2.1 = .Closed
   · exact ((kept.ended closed).resolve_left waiting).2
@@ -227,7 +240,7 @@ theorem Keeps.of_text {next mid row : conn.Conn B E} (live : row.incarnation.sta
 macro "receive_moved" : tactic =>
   `(tactic| first
     | exact le_refl _
-    | (refine ⟨?_, le_refl _⟩; apply TcpEffect.le_of_add; assumption))
+    | (refine ⟨rfl, ?_, le_refl _⟩; apply TcpEffect.le_of_add; assumption))
 
 /-- `Keeps` of a row written out: its state, its FIN and what it has to send are as they were, or it is
 CLOSED, or the state the step found says that the send side was not over, or still is. -/

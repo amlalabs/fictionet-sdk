@@ -43,7 +43,7 @@ theorem arrive_fin_waiter {row next : conn.Conn B E}
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨refreshed, refresh, run⟩ := Library.bind_ok_inv run
     have kept : Keeps refreshed row := (refresh_cold_mask_waiter refresh).trans
-      (Keeps.of_same rfl rfl rfl id (fun _ => id) ⟨le_of_add after, le_refl _⟩)
+      (Keeps.of_same rfl rfl rfl id (fun _ => id) ⟨rfl, le_of_add after, le_refl _⟩)
     have moved (live : refreshed.incarnation.state ≠ .Closed) {next : conn.Conn B E}
         (waiter : waiter next = waiter refreshed) (past : Synchronized next.incarnation.state)
         (fin : next.incarnation.send.fin = refreshed.incarnation.send.fin)
@@ -118,7 +118,7 @@ theorem join_early_held_waiter {row next : conn.Conn B E}
   | advanced _ more _ _ refresh fin =>
     exact (finish fin).trans
       ((refresh_cold_mask_waiter refresh).trans
-        (Keeps.of_text (mid := row) live (.refl _) rfl rfl rfl rfl ⟨Nat.le_of_lt more, le_refl _⟩))
+        (Keeps.of_text (mid := row) live (.refl _) rfl rfl rfl rfl ⟨rfl, Nat.le_of_lt more, le_refl _⟩))
   | unchanged _ _ fin =>
     have kept := finish fin
     exact kept
@@ -133,15 +133,15 @@ theorem take_text_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
   | @new _ _ _ _ _ received _ _ receive acked =>
     have reached : Keeps received row := by
       cases receive with
-      | plain _ _ _ moved => exact .of_text live (.refl _) rfl rfl rfl rfl ⟨Nat.le.intro moved.symm, le_refl _⟩
+      | plain _ _ _ moved => exact .of_text live (.refl _) rfl rfl rfl rfl ⟨rfl, Nat.le.intro moved.symm, le_refl _⟩
       | around _ _ _ _ wrote _ moved joins =>
         obtain ⟨placed, same⟩ := write_uncovered_waiter wrote live
         have forward := Nat.le.intro moved.symm
         split at joins
         · obtain rfl := Library.ok_inj joins
-          exact .of_text live placed rfl rfl rfl rfl ⟨forward, le_refl _⟩
+          exact .of_text live placed rfl rfl rfl rfl ⟨rfl, forward, le_refl _⟩
         · exact (join_early_held_waiter joins fun closed => live (same.symm.trans closed)).trans
-            (Keeps.of_text live placed rfl rfl rfl rfl ⟨forward, le_refl _⟩)
+            (Keeps.of_text live placed rfl rfl rfl rfl ⟨rfl, forward, le_refl _⟩)
     exact (text_taken_waiter acked).trans reached
 
 theorem arrive_text_waiter {row next : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}

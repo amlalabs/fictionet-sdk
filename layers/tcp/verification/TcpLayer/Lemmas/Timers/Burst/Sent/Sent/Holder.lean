@@ -20,7 +20,7 @@ namespace TcpLayerSentFrame
 
 /-- What `sent` keeps of a row, the state and the receive side. -/
 private abbrev holderOf {B E : Type} (row : conn.Conn B E) :
-    (U64 × Bool × ring.Ring B × ring.Ring B) × conn.State × Nat × Nat :=
+    (U64 × Bool × ring.Ring B × ring.Ring B) × conn.State × Received :=
   ((row.generation, row.orphaned, row.send_buffer, row.recv_buffer), row.incarnation.state, received row)
 
 theorem sent_keeps_holder {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
