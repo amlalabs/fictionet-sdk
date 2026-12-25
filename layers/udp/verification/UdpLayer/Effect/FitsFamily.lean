@@ -1,7 +1,6 @@
 import FictionetLayerUdp.Groups.fits
 import UdpLayer.Effect.Header
-import UdpLayer.Effect.Length4Max
-import UdpLayer.Effect.Length6Max
+import UdpLayer.Top.Limits
 import FictionetLayerUdp.Groups.fits_family
 
 /-! # Effect of `fits_family`
@@ -59,8 +58,8 @@ theorem fits_family_v4 (a : Std.Array U8 4#usize) (len size4 size6 : Usize) :
     ∃ b, fits_family (.V4 a) len size4 size6 = ok b ∧
       (b = true ↔ len.val + 8 ≤ 65515 ∧ len.val + 8 ≤ size4.val) := by
   unfold fits_family
-  have limit := fits_spec len LENGTH4_MAX size4 (by rw [length4_val]; omega)
-  rw [length4_val] at limit
+  have limit := fits_spec len LENGTH4_MAX size4 (by rw [UdpLayerTop.length4_max_val]; omega)
+  rw [UdpLayerTop.length4_max_val] at limit
   exact limit
 
 /-- To an IPv6 remote. -/
@@ -68,8 +67,8 @@ theorem fits_family_v6 (a : Std.Array U8 16#usize) (len size4 size6 : Usize) :
     ∃ b, fits_family (.V6 a) len size4 size6 = ok b ∧
       (b = true ↔ len.val + 8 ≤ 65535 ∧ len.val + 8 ≤ size6.val) := by
   unfold fits_family
-  have limit := fits_spec len LENGTH6_MAX size6 (by rw [length6_val]; omega)
-  rw [length6_val] at limit
+  have limit := fits_spec len LENGTH6_MAX size6 (by rw [UdpLayerTop.length6_max_val]; omega)
+  rw [UdpLayerTop.length6_max_val] at limit
   exact limit
 
 end UdpLayerSend

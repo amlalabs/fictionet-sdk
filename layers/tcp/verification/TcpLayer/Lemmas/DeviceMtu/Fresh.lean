@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryTcpEventMtuSpec
+import TcpLayer.Top.DeviceMtu.Rel
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.StatusSet.Times
 import TcpLayer.Inv.TopInv.SynAckHeld
@@ -11,7 +11,7 @@ import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 - `fresh_open_hostQueueInv`, `fresh_open_dynamicClockInv`, `fresh_open_notBefore_due`:
   reusable state-invariant steps for both active and passive fresh OPENs. -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin
@@ -19,7 +19,7 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpDeviceMtu
 
 section FreshOpenHelpers
 
@@ -608,4 +608,4 @@ theorem fresh_open_notBefore_due {mem : memory.Memory M Bf Rn Rw Ow}
 
 end FreshOpenHelpers
 
-end StackGlue.Poll
+end TcpDeviceMtu

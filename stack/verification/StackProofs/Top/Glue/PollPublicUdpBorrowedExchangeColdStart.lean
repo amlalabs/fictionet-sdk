@@ -14,8 +14,7 @@ Constructs the 2-row borrowed-slice `SocketSet` (`borrowTcpSocketsMemory`,
 - `Udp.new` with cold `{ HostConfig.ZERO with ephemeral_key := udpKey }` and
   empty `UdpAddresses.NONE` (`source4 = 0`, `source6 = 0`, `size4_max = 0`,
   `size6_max = 0`, `addresses = NONE`),
-- passed directly into `SocketSet.new` (`config_gen = 0#u64`,
-  `payload4_max = Usize.MAX`, `payload6_max = Usize.MAX`),
+- passed directly into `SocketSet.new` (`config_gen = 0#u64`),
 for arbitrary `(id : U32)` and `(tcpKey udpKey : Std.Array U8 32#usize)`, and
 instantiates `BuilderColdStart` via `builder_cold_start_borrowed`. -/
 
@@ -71,7 +70,7 @@ def coldBorrowedUdpArenas : AppBorrowUdpArenas :=
 /-- Exact field readbacks of the cold builder-order borrowed-slice `SocketSet`:
 `Tcp.new` (with `device_mtu = 0#u32`, no `Tcp.set_device_mtu`), `Udp.new` (with
 `HostConfig.ZERO` + `udpKey` and `UdpAddresses.NONE`), and `SocketSet.new`
-(`config_gen = 0#u64`, `payload4_max = Usize.MAX`, `payload6_max = Usize.MAX`). -/
+(`config_gen = 0#u64`). -/
 structure StandardBorrowedSocketStartBeforeSync
     (id : U32) (tcpKey udpKey : Std.Array U8 32#usize)
     (tcpHost : AppBorrowTcpHost) (udpState : AppBorrowUdpState)
@@ -117,8 +116,6 @@ structure StandardBorrowedSocketStartBeforeSync
   udpSize4Max : ss.udp.udp.size4_max = 0#usize
   udpSize6Max : ss.udp.udp.size6_max = 0#usize
   udpAddresses : ss.udp.udp.addresses = fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
-  udpPay4Max : ss.udp.payload4_max = core.num.Usize.MAX
-  udpPay6Max : ss.udp.payload6_max = core.num.Usize.MAX
 
 private theorem cold_udp_queues_fit :
     fictionet_layer_udp.memory.queues_fit
@@ -332,8 +329,7 @@ theorem standard_borrowed_socket_start_before_sync
         reported := false, pending := false, epoch := 0#u64, room_given := false }
     let u : sockets.udp.UdpSockets _ _ _ _ _ _ :=
       { set := id, udp := udpState, entries := concreteUdpEntries, count := 0#usize,
-        queue_entries := concreteCapacities.udp_entries, queue_bytes := concreteCapacities.udp_payload,
-        payload4_max := core.num.Usize.MAX, payload6_max := core.num.Usize.MAX }
+        queue_entries := concreteCapacities.udp_entries, queue_bytes := concreteCapacities.udp_payload }
     have hTcpEntLen : (Slice.new sockets.TcpEntry).len = 0#usize := by
       apply UScalar.eq_of_val_eq; rfl
     have hTcpMatch : sockets.tcp.TcpSockets.entries_match_loop 0#usize (Slice.new sockets.TcpEntry) 0#usize =
@@ -427,8 +423,7 @@ theorem standard_borrowed_socket_start_before_sync
     by rw [hF.udpLayerEq]; exact hUdpSrc6,
     by rw [hF.udpLayerEq]; exact hUdpS4,
     by rw [hF.udpLayerEq]; exact hUdpS6,
-    by rw [hF.udpLayerEq]; exact hUdpAddrs,
-    hF.udpPayload4Max, hF.udpPayload6Max⟩
+    by rw [hF.udpLayerEq]; exact hUdpAddrs⟩
 
 /-- Instantiate `BuilderColdStart` and cold builder invariants/relations from
 `StandardBorrowedSocketStartBeforeSync` and any `InterfaceOf.new` witness. -/
@@ -453,7 +448,7 @@ theorem StandardBorrowedSocketStartBeforeSync.toBuilderColdStart
     facade.needs_config_sync ss.config_gen s.stack.config_gen = ok true ∧
     TcpLayerTopJoin.OpenResolutionRelWithSettle borrowTcpMemory borrowTcpStorageLaws
       concreteTcpCfg tcpKey none 0#u32 ss.tcp.host [] [] ∧
-    TcpEventMtuOpenRel borrowTcpMemory borrowTcpStorageLaws concreteTcpCfg tcpKey none
+    TcpDeviceMtu.TcpEventMtuOpenRel borrowTcpMemory borrowTcpStorageLaws concreteTcpCfg tcpKey none
       0#u32 ss.tcp.host [] [] ∧
     ∃ (c : UdpLayerSim.Cfg) (facts : Udp.Host.Facts) (n : Usize),
       UdpLayerTop.LayerFactsOf c facts ∧

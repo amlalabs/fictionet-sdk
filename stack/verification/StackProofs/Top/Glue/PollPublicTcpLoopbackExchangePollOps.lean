@@ -127,9 +127,7 @@ theorem bare_ip_loopback_sync_sockets_slow_empty_udp
           config_gen := ifc.stack.config_gen } ∧
       udpSynced.count = ss.udp.count ∧
       udpSynced.udp.send_error = none ∧
-      udpSynced.udp.deferred_at = core.num.U64.MAX ∧
-      udpSynced.payload4_max = 1472#usize ∧
-      udpSynced.payload6_max = 1452#usize := by
+      udpSynced.udp.deferred_at = core.num.U64.MAX := by
   let ad := ifc.stack.addresses
   let u0 : AppVecUdpState :=
     { ss.udp.udp with source4 := bareIpLoopbackCidr.address, source6 := 0#u128, addresses := ad }
@@ -204,14 +202,12 @@ theorem bare_ip_loopback_sync_sockets_slow_empty_udp
     exact thenOk hLoop rfl
   let uChecked : AppVecUdpState := { uSized with rows := rows2 }
   let udpSynced :=
-    { ss.udp with udp := uChecked, payload4_max := 1472#usize, payload6_max := 1452#usize }
-  refine ⟨udpSynced, ?_, rfl, hUdpErr, hUdpDef, rfl, rfl⟩
+    { ss.udp with udp := uChecked }
+  refine ⟨udpSynced, ?_, rfl, hUdpErr, hUdpDef⟩
   have hHost : ({ ss.tcp.host with device_mtu := ifc.cx.device_ip_mtu } : fictionet_layer_tcp.Tcp _ _ _ _ _) =
       ss.tcp.host := by rw [hMtu, ← hTcpMtu]
-  refine sync_sockets_slow_iff.2 ⟨ad, uChecked, _, _, false, _,
+  refine sync_sockets_slow_iff.2 ⟨ad, uChecked, false, _,
     { stored := rfl
-      longest4 := by rw [hQuiet.sizesEq]; exact loopback_payload_limits.1
-      longest6 := by rw [hQuiet.sizesEq]; exact loopback_payload_limits.2
       checks := by unfold syncedUdp; rw [hQuiet.sourcesEq, hQuiet.sizesEq]; exact hCheckSrc
       flag := tcp_loopback_has_aux_flag_false_of_clear ss.config_gen hCfgClear
       keeps := tcp_loopback_aux_gen_set_false_of_clear _ hQuiet.configGenNoAux

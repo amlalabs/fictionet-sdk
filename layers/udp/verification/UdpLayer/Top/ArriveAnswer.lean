@@ -10,7 +10,7 @@ open fictionet_core fictionet_layer_udp
 
 set_option autoImplicit false
 
-namespace UdpEffect
+namespace UdpLayerTop
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD) {s next : Udp X M P R AD}
 
@@ -19,8 +19,10 @@ theorem takes_arrive_up_icmp (laws : UdpLayerSim.RowsOk mem.fictionet_corelayerR
     (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
       mem).arrive s now below = ok (.Up report, next)) : ∃ row sent error sock, report = .Icmp row sent error ∧
         mem.fictionet_corelayerRowsSelf_RowsSocketInst.row next.rows row = ok (some sock) ∧ sock.port ≠ 0#u16 := by
-  cases arrive_to_run (now := now) run with
+  cases UdpEffect.arrive_to_run (now := now) run with
   | transport taken => cases taken with | acquiring_branch _ acquisition => cases acquisition
   | error ran => exact UdpLayerSim.report_up mem laws ran
 
-end UdpEffect
+#print axioms takes_arrive_up_icmp
+
+end UdpLayerTop

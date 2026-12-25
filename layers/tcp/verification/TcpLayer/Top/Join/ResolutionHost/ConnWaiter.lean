@@ -19,7 +19,8 @@ import TcpLayer.Effect.User.Release
 `TcpEffect.waiter` is a row's generation, its IPv6 resolution marker
 (`incarnation.wait_v6`) and whether its application released it. SEND, RECEIVE,
 CLOSE and ABORT keep them, except that a call that closes the row ends its wait
-(`Conn::close_row`). A release also marks the row released. -/
+(`Conn::close_row`). A release also marks the row released. A RECEIVE alone moves the start of the
+receive ring up. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -86,24 +87,34 @@ private theorem consumeTrim_empty {row : conn.Conn B E} {count : Usize} {trimmed
     | around _ rest _ _ _ => exact none_ rest
     | bare _ rest _ => exact none_ rest
 
+private theorem consumeTrim_start {row : conn.Conn B E} {count : Usize} {trimmed : ring.Ring B}
+    (run : consumeTrim iR iM row count = ok trimmed) :
+    trimmed.start.val ≤ row.recv_buffer.start.val + count.val := by
+  unfold consumeTrim at run
+  split at run
+  · rw [ring_clear_eq] at run
+    obtain rfl := Library.ok_inj run
+    exact Nat.zero_le _
+  · exact consume_start run
+
+/-- A RECEIVE keeps who holds the row, and moves the start of the receive ring up by no more than it takes. -/
 theorem consume_keeps_waiter {row out : conn.Conn B E} {count : Usize}
-    (run : user.Conn.consume iR iM eR eM row count = ok out) : Keeps out row := by
+    (run : user.Conn.consume iR iM eR eM row count = ok out) :
+    ∃ start : Usize, start.val ≤ row.recv_buffer.start.val + count.val ∧
+      Keeps out { row with recv_buffer.start := start } := by
   have shaped := (conn_consume_effect iR iM eR eM row count out).mp run
   cases shaped with
-  | @consumed _ remembered _ _ _ trim remember _ _ update =>
-    have keptTrim : ∀ {trimmed : ring.Ring B} {next : conn.Conn B E},
-        consumeTrim iR iM row count = ok trimmed →
-        consumeRemember iR iM eR eM row trimmed = ok next → Keeps next row := by
-      intro trimmed next trim run
-      have first : Keeps { row with recv_buffer := trimmed } row :=
-        .of_same rfl rfl rfl (consumeTrim_empty trim) (fun _ => id) (le_refl _)
-      unfold consumeRemember at run
-      simp only [lift, bind_ok] at run
-      split at run
-      · exact (consume_cold_keeps_waiter run).trans first
-      · obtain rfl := Library.ok_inj run
+  | @consumed trimmed remembered _ _ _ trim remember _ _ update =>
+    refine ⟨trimmed.start, consumeTrim_start trim, ?_⟩
+    have kept : Keeps remembered { row with recv_buffer.start := trimmed.start } := by
+      have first : Keeps { row with recv_buffer := trimmed } { row with recv_buffer.start := trimmed.start } :=
+        .of_same rfl rfl rfl (consumeTrim_empty (row := row) trim) (fun _ => id) (le_refl _)
+      unfold consumeRemember at remember
+      simp only [lift, bind_ok] at remember
+      split at remember
+      · exact (consume_cold_keeps_waiter remember).trans first
+      · obtain rfl := Library.ok_inj remember
         exact first
-    have kept := keptTrim trim remember
     unfold consumeWindowUpdate at update
     obtain ⟨⟨now, synchronized⟩, chosen, update⟩ := Library.bind_ok_inv update
     have same : remembered.incarnation.state = now := by

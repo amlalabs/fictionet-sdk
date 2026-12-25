@@ -39,8 +39,8 @@ theorem bare_ip_loopback_ipv4_fits (m : Meta) (ip : Array U8 4#usize)
     (remote : m.remote = .V4 ip) (length : m.len.val ≤ 1472) :
     fits_family m.remote m.len 1480#usize 1460#usize = ok true := by
   obtain ⟨b, run, fits⟩ := UdpLayerSend.fits_spec m.len LENGTH4_MAX 1480#usize
-    (by rw [UdpLayerSend.length4_val]; decide)
-  have okFit : b = true := fits.mpr (by rw [UdpLayerSend.length4_val]; change _ ∧ m.len.val + 8 ≤ 1480; omega)
+    (by rw [UdpLayerTop.length4_max_val]; decide)
+  have okFit : b = true := fits.mpr (by rw [UdpLayerTop.length4_max_val]; change _ ∧ m.len.val + 8 ≤ 1480; omega)
   rw [remote]
   exact run.trans (congrArg ok okFit)
 
@@ -53,11 +53,12 @@ theorem owned_udp_layer_two_rows (u : AppVecUdpState) (a b : Row)
   change (do let slice ← ok u.rows.slice; ok slice.len) = _
   exact thenOk (a := u.rows.slice) rfl (congrArg Result.ok len)
 
-/-- The longest payloads the loopback's IP sizes leave. -/
-theorem loopback_payload_limits :
-    sockets.udp.payload_max 1480#usize LENGTH4_MAX = ok 1472#usize ∧
-    sockets.udp.payload_max 1460#usize LENGTH6_MAX = ok 1452#usize := by
-  exact ⟨payload_max_eq_of_val (by unfold LENGTH4_MAX; decide),
-    payload_max_eq_of_val (by unfold LENGTH6_MAX; decide)⟩
+/-- The loopback's IP sizes send any datagram of up to 1452 octets whole. -/
+theorem loopback_send_fits {R MB : Usize} {st : fictionet_stack.Stack R MB} (sizes : st.sizes = (1480#usize, 1460#usize))
+    {length : Nat} (fits : length ≤ 1452) : length ≤ (udpLimits st).1.val := by
+  have most : LENGTH4_MAX.val = 65515 := UdpLayerTop.length4_max_val
+  rw [udpLimits, payloadMax_val, sizes, most]
+  change length ≤ min 1480 65515 - 8
+  omega
 
 end StackGlue.Poll

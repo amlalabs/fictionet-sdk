@@ -234,11 +234,11 @@ theorem Program.SameTcp.then {a b c : Program} (first : Program.SameTcp a b) (th
 
 variable {p : PublicProfile}
 
-/-- The two sets have the same entries, TCP rows held by the same connections, and the same epoch and clock of the TCP
-table, and their UDP receive queues only grew. -/
+/-- The two sets have the same entries, TCP rows held by the same connections with no start of a receive ring moved up,
+and the same epoch and clock of the TCP table, and their UDP receive queues only grew. -/
 structure SameEntries (set set' : p.Sockets) : Prop where
   tcp : set'.tcp.entries = set.tcp.entries
-  rows : TcpLayerTopJoin.HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host set'.tcp.host
+  rows : TcpLayerTopJoin.RunsKept p.tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host set'.tcp.host
   epoch : set'.tcp.epoch = set.tcp.epoch
   now : set'.tcp.now = set.tcp.now
   udp : set'.udp.entries = set.udp.entries
@@ -293,7 +293,7 @@ theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.S
     intro row e at_ left
     rw [same.leaving]
     obtain ⟨x, mem, is, held⟩ := before.leaving row e (by simpa only [TcpEntryAt, entries.tcp] using at_) left
-    exact ⟨x, mem, is, held.step (opens := fun _ => False) entries.rows.heldBut id⟩
+    exact ⟨x, mem, is, held.step (opens := fun _ => False) entries.rows.holders.heldBut id⟩
   tcpRows := by
     intro row e at_
     rw [same.tcpRows]

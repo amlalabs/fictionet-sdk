@@ -3,6 +3,7 @@ import StackProofs.Top.Accept.ReceiveWaits
 import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Glue.PollPublicReachedSettingsRows
 import StackProofs.Top.Glue.PollUdpPublicSourceQueues
+import UdpLayer.Top.ReceiveCounts
 
 /-! # A datagram that a RECEIVE may give is in the queue the socket reports
 
@@ -37,15 +38,13 @@ theorem ReceivableDatagram.queued (reached : PublicReached p before m) (records 
   have waits := receive_waits (q := q)
     (by rw [holds.udpFacts, holds.udpStart, records.udpRun]; exact state.run) past kept
   rw [records.udpLog.ordinary_eq] at waits
-  obtain ⟨count, total, run, sum⟩ := receive_queue_counts state.body.port_queues
-    (udp_row_inside p.storage.udpLayer.rows state.body.count at_) at_
-  obtain ⟨total', run', sum'⟩ := octets_view rx
-  obtain rfl := Library.ok_inj (run.symm.trans run')
+  obtain ⟨count, sum⟩ := receive_queue_view_counts state.body.port_queues
+    (udp_row_inside p.storage.udpLayer.rows state.body.count at_) at_ rx
   constructor
   · have := List.length_pos_of_mem waits
     scalar_tac
   · have most := List.single_le_sum (fun _ _ => Nat.zero_le _) _ (List.mem_map_of_mem (f := octetsHeld) waits)
-    rw [← sum, sum'] at most
+    rw [← sum] at most
     refine le_trans ?_ most
     simp [octetsHeld, heldOf]
 

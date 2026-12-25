@@ -106,4 +106,34 @@ theorem ring_front_spec {B : Type}
       · rw [List.getElem?_eq_none (by rw [List.length_append, hs1len, hs2len]; omega),
           List.getElem?_eq_none (by rw [ringSlice_length _ _ _ (by omega)]; omega)]
 
+/-- The first run goes to the end of the octets held or of the storage, whichever comes first. -/
+theorem ring_front_first {B : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (wf : RingWf lw r) {first second : Slice U8}
+    (front : ring.Ring.front bR bM r r.len = ok (first, second)) :
+    first.length = min r.len.val ((lw.view r.storage).length - r.start.val) := by
+  obtain ⟨-, held, inside, none_⟩ := wf
+  have size := Slice.len_val (lw.view r.storage)
+  cases (TcpEffect.front_effect _ _ _ _ _).mp front with
+  | empty _ zero =>
+    have : r.len.val = 0 := by rw [zero]; rfl
+    exact (show TcpEffect.emptyRun.length = 0 from rfl).trans (by omega)
+  | @whole _ stop _ view _ stopAt fits part =>
+    obtain rfl := Library.ok_inj ((lw.as_ref r.storage).symm.trans view)
+    have reach := Library.add_val stopAt
+    have fits : stop.val ≤ (Slice.len (lw.view r.storage)).val := fits
+    obtain ⟨_, cut, -, length⟩ := ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+      { start := r.start, «end» := stop } (lw.view r.storage)
+      (by change r.start.val ≤ stop.val; omega) (by change stop.val ≤ (lw.view r.storage).length; omega))
+    obtain rfl := Library.ok_inj ((show _ = ok _ from part).symm.trans cut)
+    exact (show _ = stop.val - r.start.val from length).trans (by omega)
+  | split view _ stopAt past toEnd _ _ =>
+    obtain rfl := Library.ok_inj ((lw.as_ref r.storage).symm.trans view)
+    have reach := Library.add_val stopAt
+    have past : ¬ _ ≤ (Slice.len (lw.view r.storage)).val := past
+    obtain ⟨_, cut, -, length⟩ := ok_of_spec (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec
+      { start := r.start } (lw.view r.storage) (by change r.start.val ≤ (lw.view r.storage).length; omega))
+    obtain rfl := Library.ok_inj ((show _ = ok _ from toEnd).symm.trans cut)
+    exact (show _ = (lw.view r.storage).length - r.start.val from length).trans (by omega)
+
 end TcpLayerTopDataRing

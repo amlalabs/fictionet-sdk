@@ -60,7 +60,7 @@ theorem owned_cold_wildcard_public_poll_returns_retained
       StandardOwnedUdpPair ss s₁ s₂ a b ∧
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 → data.length ≤ (udpLimits st).1.val →
         ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)) ∧
       RetainedUdpBundleRel ownedUdpMem c₀ facts₀ 2#usize s₄.udp.udp l h ∧
       occ.slot = 0#usize ∧ occ.payload = data.val ∧
@@ -106,8 +106,9 @@ theorem owned_cold_wildcard_public_poll_returns_retained
   have eqConfigured : configured' = configured := (Prod.mk.inj (Library.ok_inj (cfg.ifaceSetIpAddrs.symm.trans configure))).2
   subst configured'
   have hSrc : configured.stack.sources.1 ≠ 0#u32 := by rw [cfg.sourcesEq]; decide
+  have short := loopback_send_fits cfg.sizesEq fits
   have eqQueued : queued' = queued := (Prod.mk.inj (Library.ok_inj
-    ((send' _ _ configured.stack hSrc).symm.trans (send _ _ configured.stack hSrc)))).2
+    ((send' _ _ configured.stack hSrc short).symm.trans (send _ _ configured.stack hSrc short)))).2
   subst queued'
   obtain ⟨s₃'', s₄'', queued'', _, _, _, _, _, _, bindA'', bindB'', send'', _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, idle, _⟩ :=
@@ -118,7 +119,7 @@ theorem owned_cold_wildcard_public_poll_returns_retained
   have eq₄' : s₄'' = s₄ := (Prod.mk.inj (Library.ok_inj (bindB''.symm.trans bindB))).2
   subst s₄''
   have eqQueued' : queued'' = queued := (Prod.mk.inj (Library.ok_inj
-    ((send'' _ _ configured.stack hSrc).symm.trans (send _ _ configured.stack hSrc)))).2
+    ((send'' _ _ configured.stack hSrc short).symm.trans (send _ _ configured.stack hSrc short)))).2
   subst queued''
   let storage := vecUdpStorageLaws .Off
   have sourcesValid := owned_iface_sources_valid cfg
@@ -168,10 +169,10 @@ theorem owned_cold_wildcard_public_poll_returns_retained
     rw [remote, size4, size6]
     change fictionet_layer_udp.fits payLen LENGTH4_MAX 1480#usize = ok true
     obtain ⟨answer, ran, hSpec⟩ := UdpLayerSend.fits_spec payLen LENGTH4_MAX 1480#usize
-      (by rw [UdpLayerSend.length4_val]; decide)
+      (by rw [UdpLayerTop.length4_max_val]; decide)
     have y : answer = true := hSpec.2 (by
       dsimp only [payLen]
-      rw [UScalar.ofNatCore_val_eq, bytes, UdpLayerSend.length4_val]
+      rw [UScalar.ofNatCore_val_eq, bytes, UdpLayerTop.length4_max_val]
       change data.length + 8 ≤ 65515 ∧ data.length + 8 ≤ 1480
       omega)
     rwa [y] at ran

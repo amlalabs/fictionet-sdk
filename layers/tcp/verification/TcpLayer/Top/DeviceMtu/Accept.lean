@@ -1,5 +1,5 @@
-import StackProofs.Top.Glue.PollEntryTcpEventMtuAcceptNative
-import StackProofs.Top.Glue.PollEntryTcpEventMtuAcceptHistory
+import TcpLayer.Lemmas.DeviceMtu.AcceptNative
+import TcpLayer.Lemmas.DeviceMtu.AcceptHistory
 import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ArriveTransportListenSynWithRecords
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.LastRecordsAcceptSyn
@@ -17,7 +17,7 @@ device MTU `curMtu = effectiveMtu initMtu dynLog ≠ 0#u32`:
    `MtuHostReads` / `MtuRowsInv` / `MtuRecordsInv`, and advances `TcpEventMtuOpenRel`.
 3. Preserves every unaffected slot `j ≠ at_` and its opening MTU verbatim. -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin
@@ -27,7 +27,7 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpDeviceMtu
 
 section ListenSynAcceptStep
 
@@ -663,4 +663,4 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
 
 end ListenSynAcceptStep
 
-end StackGlue.Poll
+end TcpDeviceMtu

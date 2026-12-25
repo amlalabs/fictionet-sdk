@@ -85,7 +85,7 @@ theorem InPoll.dial_on (here : InPoll before m k at_ next) (reached : PublicReac
     DialOn Memory at_.sockets.tcp.host next.tcpLog nm pair (n + k) seq window := by
   obtain ⟨seen, follows, few⟩ := here.follows
   rw [follows.tcpLog]
-  exact on.step (.of_holders here.rows) ((heard_le_frames reached here.reached follows _).trans few)
+  exact on.step (.of_holders here.rows.holders) ((heard_le_frames reached here.reached follows _).trans few)
 
 /-- On bare IP Link hands up a packet in a poll that is no longer than the limits. -/
 theorem StandsWith.hands_bare (stands : StandsWith o s n before m g r) (ip : s.medium = .Ip) {frame : Slice U8}

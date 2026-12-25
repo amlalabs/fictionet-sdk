@@ -20,9 +20,8 @@ and `StateInv`:
 3. On-demand ND frame emission: `ready_dad_spec`, `ready_ns_spec`, `ready_rs_spec`,
    `nd_ready_len_spec`, `emit_dad_spec`, `emit_ns_spec`, `emit_rs_spec`,
    `write_nd_ready_spec`, and `next_due_spec`.
-4. IPv6 `destination`, `stale_would_fill_active`, `header`, and `wrap`:
-   `destination_v6_spec`, `stale_would_fill_active_spec`, `header_v6_spec`,
-   `wrap_v6_eth_spec`.
+4. IPv6 `destination`, `header`, and `wrap`: `destination_v6_spec`,
+   `header_v6_spec`, `wrap_v6_eth_spec`.
 
 This file: `ip6Of_eq_ip6`, `to_be_bytes16_eq`, `to_be_bytes16_val`, `solicited_node_spec`, `group_link_spec`, `write_header_spec`, and more. -/
 

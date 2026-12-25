@@ -27,14 +27,15 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-/-- Closing `mid`, which has the name and the unread octets of `row`, whatever it has to send. -/
+/-- Closing `mid`, which has the name and the receive ring of `row`, whatever it has to send. -/
 theorem close_row_of {row mid out : conn.Conn B E}
     (run : arrive.Conn.close_row iR iM eR eM mid = ok out) (generation : mid.generation = row.generation)
-    (orphaned : mid.orphaned = row.orphaned) (unread : mid.recv_buffer.len = row.recv_buffer.len) :
+    (orphaned : mid.orphaned = row.orphaned) (received : mid.recv_buffer = row.recv_buffer) :
     Keeps out row := by
   rw [close_row_eq] at run
   obtain rfl := Library.ok_inj run
-  exact .of_closed (congrArg UScalar.val generation) orphaned rfl rfl unread.trans
+  exact .of_closed (congrArg UScalar.val generation) orphaned rfl rfl (congrArg (·.len) received).trans
+    (congrArg (·.start.val) received).le
 
 theorem close_row_waiter {row out : conn.Conn B E}
     (run : arrive.Conn.close_row iR iM eR eM row = ok out) : Keeps out row :=

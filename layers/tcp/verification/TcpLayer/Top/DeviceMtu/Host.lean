@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryTcpMtuSpec
+import TcpLayer.Top.DeviceMtu.AfterWrite
 import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocFreshConn
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.HostReadsSnocListenSyn
 import TcpLayer.Top.Join.SettleSpec
@@ -16,7 +16,7 @@ TCP RFC host reading:
    `MtuHostReads` across a fresh OPEN or passive SYN accept while preserving
    all unaffected records and prior host events under their original MTUs. -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopJoin
@@ -26,7 +26,7 @@ open TcpLayerTopHandshakeListenSynTrace
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpDeviceMtu
 
 /-! ## Section 1: Interleaved dynamic-MTU timeline -/
 
@@ -621,4 +621,4 @@ theorem mtuHostReads_snoc_fresh_conn {receiveBytes : Usize} {key : Std.Array U8 
 #print axioms mtuRecReads_append_same
 #print axioms mtuHostReads_snoc_fresh_conn
 
-end StackGlue.Poll
+end TcpDeviceMtu

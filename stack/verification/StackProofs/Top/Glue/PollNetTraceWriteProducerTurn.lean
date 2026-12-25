@@ -26,9 +26,6 @@ local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr
 
 /-! ## Asking IP for a header writes nothing -/
 
-private theorem writing_append (a b : List (IpCallAt R MB)) :
-    ipCallsWriting (a ++ b) = ipCallsWriting a ++ ipCallsWriting b := List.filter_append ..
-
 private theorem want_quiet {at_ : U64} {ip : StackEffect.StackIp R MB} {request answer} {calls : List (IpCallAt R MB)}
     (made : wantCalls at_ ip request answer = ok calls) : ipCallsWriting calls = [] := by
   unfold wantCalls at made
@@ -200,7 +197,7 @@ theorem tcp_step_produced {isIp : Bool} {state state' : iface.InterfaceOf R MB} 
         · unfold iface.egress.InterfaceOf.tcp_step
           simp only [Bool.false_eq_true, ↓reduceIte, prepared, over' l, Std.bind_ok, uncurry_apply_pair]
         have both : ipCallsWriting (ask ++ emit) = ipCallsWriting emit := by
-          rw [writing_append, quiet, List.nil_append]
+          rw [ipCallsWriting_append, quiet, List.nil_append]
         obtain ⟨unit, head, link, asked, planned, rfl⟩ := tcp_eth_plan prepared
         have ether : link.medium = .Ethernet := resolved_medium (by
           revert medium; cases state.stack.link.medium <;> simp [isIpMediumBool]) planned.resolved
@@ -277,7 +274,7 @@ theorem tcp_step_produced {isIp : Bool} {state state' : iface.InterfaceOf R MB} 
         · unfold iface.egress.InterfaceOf.tcp_step
           simp only [↓reduceIte, prepared, over' l, Std.bind_ok, uncurry_apply_pair]
         have both : ipCallsWriting (ask ++ emit) = ipCallsWriting emit := by
-          rw [writing_append, quiet, List.nil_append]
+          rw [ipCallsWriting_append, quiet, List.nil_append]
         obtain ⟨unit, head, asked, planned, rfl⟩ := tcp_ip_plan prepared
         have ordered : plan.hdr_len.val ≤ plan.total.val := by rw [planned.total, planned.headLen]; omega
         obtain ⟨lentTo, body, inner, written, used, wroteBody, bodyLen, innerIs, wrapped, writtenLen, whole⟩ :=
@@ -357,7 +354,7 @@ theorem udp_step_produced {isIp : Bool} {state state' : iface.InterfaceOf R MB} 
         · unfold iface.egress.InterfaceOf.udp_step
           simp only [Bool.false_eq_true, ↓reduceIte, prepared, over' l, Std.bind_ok, uncurry_apply_pair]
         have both : ipCallsWriting (ask ++ emit) = ipCallsWriting emit := by
-          rw [writing_append, quiet, List.nil_append]
+          rw [ipCallsWriting_append, quiet, List.nil_append]
         obtain ⟨unit, head, link, asked, planned, rfl⟩ := udp_eth_plan prepared
         have ether : link.medium = .Ethernet := resolved_medium (by
           revert medium; cases state.stack.link.medium <;> simp [isIpMediumBool]) planned.resolved
@@ -430,7 +427,7 @@ theorem udp_step_produced {isIp : Bool} {state state' : iface.InterfaceOf R MB} 
         · unfold iface.egress.InterfaceOf.udp_step
           simp only [↓reduceIte, prepared, over' l, Std.bind_ok, uncurry_apply_pair]
         have both : ipCallsWriting (ask ++ emit) = ipCallsWriting emit := by
-          rw [writing_append, quiet, List.nil_append]
+          rw [ipCallsWriting_append, quiet, List.nil_append]
         obtain ⟨unit, head, asked, planned, rfl⟩ := udp_ip_plan prepared
         have ordered : plan.hdr_len.val ≤ plan.total.val := by rw [planned.total, planned.headLen]; omega
         obtain ⟨lentTo, body, inner, written, used, wroteBody, bodyLen, innerIs, wrapped, writtenLen, whole⟩ :=

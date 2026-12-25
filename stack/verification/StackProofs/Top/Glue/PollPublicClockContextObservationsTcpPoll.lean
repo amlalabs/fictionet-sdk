@@ -12,8 +12,8 @@ import TcpLayer.Top.Join.HoldersSteps
 /-! # The TCP half of the socket set through a poll, up to egress
 
 `TcpSocketsPolled` is what every phase of a poll keeps: the number of named
-sockets, the tags and states of the entries, on lawful storage the generation of
-every row of the host, a resting host while no socket is named and no arrival
+sockets, the tags and states of the entries, on lawful storage who
+holds every row of the host and the start of its receive ring (`RunsKept`), a resting host while no socket is named and no arrival
 marked the layer pending, and a table clock at the time the stack's clock reads. No
 phase takes the marks `pending` and `touched` back, and one that marks nothing ends no
 connection. -/
@@ -21,7 +21,7 @@ connection. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage StackEffect.StorageSliceVec
 open TcpLayerTopInv (TcpStorageLaws)
-open TcpLayerTopJoin (HoldersKept)
+open TcpLayerTopJoin (RunsKept)
 open TcpTop (OverBack)
 
 set_option autoImplicit false
@@ -44,7 +44,7 @@ structure TcpSocketsPolled (tcp : sockets.TcpMemory TM TE B G C O) (reads : U64)
   count : after.count = before.count
   entries : TcpEntriesMetaEq tcp before after
   numbers : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst →
-    HoldersKept tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host
+    RunsKept tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host
   pending : after.pending = false → before.pending = false
   rest : before.count = 0#usize → after.pending = false →
     TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst before.host →
@@ -76,7 +76,7 @@ theorem TcpSocketsPolled.trans {a b c : TcpSocks} (first : TcpSocketsPolled tcp 
 theorem TcpSocketsPolled.of_host {before after : TcpSocks} (count : after.count = before.count)
     (entries : after.entries = before.entries) (pending : after.pending = before.pending)
     (numbers : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst →
-      HoldersKept tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host)
+      RunsKept tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host)
     (clock : before.now = reads → after.now = reads)
     (rest : TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst before.host →
       TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst after.host)
@@ -126,7 +126,7 @@ theorem unblocked_cold_tcp_polled {ss after : Socks}
 theorem sync_sockets_slow_tcp_polled {s : iface.InterfaceOf R MB} {ss after : Socks}
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok after) :
     TcpSocketsPolled tcp reads ss.tcp after.tcp := by
-  obtain ⟨_, _, _, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
+  obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   exact (TcpSocketsPolled.of_host (before := ss.tcp)
     (after := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } }) rfl rfl rfl
     (fun _ => .of_device_mtu rfl) id
@@ -237,7 +237,7 @@ theorem socket_failed_v6_tcp_polled {ss after : Socks} {now hop : U64}
   pop run
   obtain ⟨out, _, run⟩ := Library.bind_ok_inv run
   have shape : after.tcp = { ss.tcp with host } := by
-    rcases out with ⟨i, t1, i1, i2, i3, i4, t2, i5, i6, o, i7, a, i8, i9, bm, o1, t3, i10, i11, i12, i13, i14, b⟩
+    rcases out with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     exact congrArg sockets.SocketSet.tcp (Library.ok_inj run).symm
   rw [shape]
   exact .of_host rfl rfl rfl (fun laws => .of_failed laws (now := now) failed) id

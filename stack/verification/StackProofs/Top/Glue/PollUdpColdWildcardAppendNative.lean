@@ -54,7 +54,7 @@ structure UdpReadySendInput (udp : sockets.UdpMemory UM UE U P Rows Addr) (us : 
     (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
     (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
     (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-    st row to_ (Slice.len data) (us.payload4_max, us.payload6_max) =
+    st row to_ (Slice.len data) (udpLimits st) =
       ok (.Ok (loc, to_.remote.address, sc))
 
 /-- The packet an ordinary send stands for, ready to go to IP. -/

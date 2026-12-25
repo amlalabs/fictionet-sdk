@@ -17,7 +17,7 @@ without another. `frames_read`: a poll that read frames is such a run. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Calls (arrivals)
-open TcpLayerTopJoin (HoldersKept)
+open TcpLayerTopJoin (RunsKept)
 
 set_option autoImplicit false
 
@@ -34,7 +34,7 @@ structure InPoll (start : p.State) (m : PublicModel p) (n : Nat) (s : p.State) (
   station : m.base.medium = .Ethernet → s.ifaceState.stack.link.address = start.ifaceState.stack.link.address
   context : s.ifaceState.cx = start.ifaceState.cx
   applied : s.ifaceState.changed = false
-  rows : HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst start.sockets.tcp.host s.sockets.tcp.host
+  rows : RunsKept p.tcp.fictionet_layer_tcpmemoryMemoryInst start.sockets.tcp.host s.sockets.tcp.host
 
 /-- The poll ends from here without another frame, and calls TCP for no user. -/
 def PollEnds (s after : p.State) : Prop :=
@@ -111,7 +111,7 @@ private theorem InPoll.step {device : List (PublicDeviceEvent p.D) → Prop} {T 
     {next : PublicModel p} {seen : List (PublicObservation p)} (here : InPoll start m n s m₁)
     (ran : PublicPollSeen (T := T) (told := told) p s s' m₁ device next seen)
     (frames : ∀ es, device es → es.countP brought ≤ k)
-    (rows : HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host s'.sockets.tcp.host)
+    (rows : RunsKept p.tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host s'.sockets.tcp.host)
     (context : s'.ifaceState.cx = s.ifaceState.cx) (changed : s'.ifaceState.changed = false) :
     InPoll start m (n + k) s' next := by
   obtain ⟨before, follows, few⟩ := here.follows
@@ -133,7 +133,7 @@ private theorem no_device : ∀ es, PublicNoDevice s s' es → es.countP brought
 /-- A step that does not call the device. -/
 private theorem InPoll.quiet {made} {extra : PublicModel p → Prop} (here : InPoll start m n s m₁)
     (ran : PublicQuiet p s s' m₁ made extra)
-    (rows : HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host s'.sockets.tcp.host := by
+    (rows : RunsKept p.tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host s'.sockets.tcp.host := by
       exact .refl _)
     (context : s'.ifaceState.cx = s.ifaceState.cx := by rfl)
     (changed : s'.ifaceState.changed = s.ifaceState.changed := by rfl) :

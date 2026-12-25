@@ -5,7 +5,6 @@ import all FictionetLayerLink.Groups.discovery_Link_resolve6_now
 public import FictionetLayerLinkCounted.Link_has_resolution_credit_loop0
 public import FictionetLayerLinkCounted.discovery_Link_apply6
 public import FictionetLayerLinkCounted.discovery_Link_claim_of
-public import FictionetLayerLinkCounted.discovery_Link_note_ns_evicted
 public import FictionetLayerLinkCounted.nd_Event
 public import FictionetLayerLinkCounted.nd_Nd_active_count_loop
 public import FictionetLayerLinkCounted.nd_Nd_assigned_source_loop
@@ -46,87 +45,29 @@ def discovery.Link.resolve6_now
     (address = 1#u128)) || b
   then _root_.Counted.C.pure self
   else
-    let place ← nd.Nd.place memoryMemoryInst self.nd address
-    let i ← nd.Nd.cache_len memoryMemoryInst self.nd
-    if place < i
-    then
-      let s ←
-        _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
-          self.nd.cache)
-      let entry ← _root_.Counted.lift (Slice.index_usize s place)
-      let b1 ←
-        match entry.entry.reach with
-        | nd.Reach.Incomplete => _root_.Counted.C.pure false
-        | nd.Reach.Reachable => _root_.Counted.C.pure false
-        | nd.Reach.Stale => _root_.Counted.C.pure true
-        | nd.Reach.Delay => _root_.Counted.C.pure false
-        | nd.Reach.Probe => _root_.Counted.C.pure false
-      let i1 ← nd.Nd.active_count memoryMemoryInst self.nd
-      let i2 ← _root_.Counted.lift (i1 + 1#usize)
-      let i3 ← nd.Nd.cache_len memoryMemoryInst self.nd
-      if ((b1 && (self.due = core.num.U64.MAX)) && (self.owed_up_len =
-        0#usize)) && (i2 < i3)
-      then
-        let b2 ← Link.has_resolution_credit memoryMemoryInst self true
-        if b2
-        then
-          let self1 ←
-            discovery.Link.note_ns_evicted memoryMemoryInst self
-              entry.ns_spaced_from
-          let (s1, as_mut_back) ←
-            _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
-              self1.nd.cache)
-          let s2 ← _root_.Counted.lift (Slice.update s1 place nd.NO_NEIGHBOUR6)
-          let t := as_mut_back s2
-          let listed ←
-            nd.Nd.is_router memoryMemoryInst { self1.nd with cache := t }
-              address
-          let i4 ←
-            nd.Nd.active_count memoryMemoryInst { self1.nd with cache := t }
-          let i5 ← _root_.Counted.lift (i4 + 1#usize)
-          let i6 ←
-            nd.Nd.cache_len memoryMemoryInst { self1.nd with cache := t }
-          if (¬ listed) && (i5 >= i6)
-          then _root_.Counted.C.pure { self1 with nd := { self1.nd with cache := t } }
-          else
-            let claim ←
-              discovery.Link.claim_of memoryMemoryInst
-                { self1 with nd := { self1.nd with cache := t } } address
-                nd.Solicit.Multicast
-            let i7 ←
-              nd.Nd.victim memoryMemoryInst { self1.nd with cache := t } claim
-            if i7 = i6
-            then _root_.Counted.C.pure { self1 with nd := { self1.nd with cache := t } }
-            else
-              let router ←
-                if listed
-                then _root_.Counted.C.pure nd.IsRouter.Yes
-                else _root_.Counted.C.pure nd.IsRouter.No
-              let (after1, actions) ← nd.nud_step none (nd.Event.Send router)
-              discovery.Link.apply6 memoryMemoryInst
-                { self1 with nd := { self1.nd with cache := t } } now address
-                after1 actions discovery.Confirmed.No
-        else _root_.Counted.C.pure self
-      else _root_.Counted.C.pure self
+    let i ← nd.Nd.place memoryMemoryInst self.nd address
+    let i1 ← nd.Nd.cache_len memoryMemoryInst self.nd
+    if i < i1
+    then _root_.Counted.C.pure self
     else
-      let i1 ← nd.Nd.assigned_source memoryMemoryInst self.nd
-      if i1 = 0#u128
+      let i2 ← nd.Nd.assigned_source memoryMemoryInst self.nd
+      if i2 = 0#u128
       then _root_.Counted.C.pure self
       else
         let b1 ← Link.has_resolution_credit memoryMemoryInst self true
         if b1
         then
           let listed ← nd.Nd.is_router memoryMemoryInst self.nd address
-          let i2 ← nd.Nd.active_count memoryMemoryInst self.nd
-          let i3 ← _root_.Counted.lift (i2 + 1#usize)
-          if (¬ listed) && (i3 >= i)
+          let i3 ← nd.Nd.active_count memoryMemoryInst self.nd
+          let i4 ← _root_.Counted.lift (i3 + 1#usize)
+          if (¬ listed) && (i4 >= i1)
           then _root_.Counted.C.pure self
           else
             let claim ←
               discovery.Link.claim_of memoryMemoryInst self address
                 nd.Solicit.Multicast
-            let i4 ← nd.Nd.victim memoryMemoryInst self.nd claim
-            if i4 = i
+            let i5 ← nd.Nd.victim memoryMemoryInst self.nd claim
+            if i5 = i1
             then _root_.Counted.C.pure self
             else
               let router ←
@@ -152,15 +93,14 @@ theorem discovery.Link.resolve6_now.up
   have := @fictionet_layer_link.Counted.nd.is_multicast.up
   have := @fictionet_layer_link.Counted.nd.Nd.place.up
   have := @fictionet_layer_link.Counted.nd.Nd.cache_len.up
-  have := @fictionet_layer_link.Counted.nd.Nd.active_count.up
+  have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.up
   have := @fictionet_layer_link.Counted.Link.has_resolution_credit.up
-  have := @fictionet_layer_link.Counted.discovery.Link.note_ns_evicted.up
   have := @fictionet_layer_link.Counted.nd.Nd.is_router.up
+  have := @fictionet_layer_link.Counted.nd.Nd.active_count.up
   have := @fictionet_layer_link.Counted.discovery.Link.claim_of.up
   have := @fictionet_layer_link.Counted.nd.Nd.victim.up
   have := @fictionet_layer_link.Counted.nd.nud_step.up
   have := @fictionet_layer_link.Counted.discovery.Link.apply6.up
-  have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.up
   unfold fictionet_layer_link.discovery.Link.resolve6_now discovery.Link.resolve6_now
   count_walk
 
@@ -178,15 +118,14 @@ theorem discovery.Link.resolve6_now.down
   have := @fictionet_layer_link.Counted.nd.is_multicast.down
   have := @fictionet_layer_link.Counted.nd.Nd.place.down
   have := @fictionet_layer_link.Counted.nd.Nd.cache_len.down
-  have := @fictionet_layer_link.Counted.nd.Nd.active_count.down
+  have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.down
   have := @fictionet_layer_link.Counted.Link.has_resolution_credit.down
-  have := @fictionet_layer_link.Counted.discovery.Link.note_ns_evicted.down
   have := @fictionet_layer_link.Counted.nd.Nd.is_router.down
+  have := @fictionet_layer_link.Counted.nd.Nd.active_count.down
   have := @fictionet_layer_link.Counted.discovery.Link.claim_of.down
   have := @fictionet_layer_link.Counted.nd.Nd.victim.down
   have := @fictionet_layer_link.Counted.nd.nud_step.down
   have := @fictionet_layer_link.Counted.discovery.Link.apply6.down
-  have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.down
   unfold fictionet_layer_link.discovery.Link.resolve6_now discovery.Link.resolve6_now
   count_walk
 

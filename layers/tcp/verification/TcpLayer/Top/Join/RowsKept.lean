@@ -8,9 +8,10 @@ import TcpLayer.Inv.TopInv.OfFrame
 one before, and the row is held as it was (`SameHolder`): in the same generation, released
 or not as before, with its IPv6 resolution marker unless the step closed it, its send side over
 if it was over (`TcpEffect.SendShut`), CLOSED if it was, with nothing unread if it had
-nothing unread, and with nothing to send in LISTEN (`TcpEffect.ListenEmpty`). Every step of the host is such a step
-but an OPEN, a RELEASE, a settlement, the marking of a wait, the failure of a lookup and the
-refusal of a segment.
+nothing unread, with nothing to send in LISTEN (`TcpEffect.ListenEmpty`), and with the start of its receive ring
+no further up. Every step of the host is such a step but a RECEIVE, an OPEN, a RELEASE, a settlement, the marking of
+a wait, the failure of a lookup and the refusal of a segment. A RECEIVE moves the start up by no more than it takes and
+keeps the rest (`RowsTaken`). The last three keep all but the marker (`RunsKept`).
 
 Its lemmas extend a frame `kept : RowsKept mem origin before` by one more write, so a step
 of many writes is a chain of them. -/
@@ -37,11 +38,18 @@ structure HeldAs {B E : Type} (old row : conn.Conn B E) : Prop where
   forward : TcpEffect.Synchronized old.incarnation.state → row.incarnation.state = .Closed ∨
     TcpEffect.Synchronized row.incarnation.state ∧ TcpEffect.received old ≤ TcpEffect.received row
 
-/-- The row `row` is held as `old` was. -/
-structure SameHolder {B E : Type} (old row : conn.Conn B E) : Prop extends HeldAs old row where
+/-- `HeldAs`, and `row` waits as `old` did. -/
+structure HeldStill {B E : Type} (old row : conn.Conn B E) : Prop extends HeldAs old row where
   /-- The row waits as before, or it is CLOSED and waits for nothing. -/
   marker : (row.incarnation.state = .Closed ∧ row.incarnation.wait_v6 = 0#u64) ∨
     row.incarnation.wait_v6 = old.incarnation.wait_v6
+
+/-- `HeldAs`, and the start of the receive ring stayed or the ring was cleared. -/
+structure HeldFront {B E : Type} (old row : conn.Conn B E) : Prop extends HeldAs old row where
+  front : row.recv_buffer.start.val ≤ old.recv_buffer.start.val
+
+/-- The row `row` is held as `old` was. -/
+structure SameHolder {B E : Type} (old row : conn.Conn B E) : Prop extends HeldStill old row, HeldFront old row
 
 section
 
@@ -51,7 +59,7 @@ variable {B E : Type} {a b c : conn.Conn B E}
 theorem HeldAs.of_eq (same : (b.generation, b.orphaned, (TcpEffect.holder b).2) =
     (a.generation, a.orphaned, (TcpEffect.holder a).2)) : HeldAs a b := by
   simp only [TcpEffect.holder, Prod.mk.injEq] at same
-  obtain ⟨generation, orphaned, state, fin, unread, unsent, received⟩ := same
+  obtain ⟨generation, orphaned, state, fin, unread, unsent, received, -⟩ := same
   exact ⟨generation, orphaned, by unfold TcpEffect.SendShut; rw [state, fin]; exact id, state.trans,
     fun _ => unread.trans, fun empty now => unsent.trans (empty (state.symm.trans now)),
     fun past => .inr ⟨state ▸ past, received.ge⟩⟩
@@ -68,14 +76,24 @@ theorem HeldAs.trans (first : HeldAs a b) (second : HeldAs b c) : HeldAs a c whe
   forward := fun past => (first.forward past).elim (.inl ∘ second.closed) fun ⟨mid, early⟩ =>
     (second.forward mid).imp_right (.imp_right early.trans)
 
-theorem SameHolder.refl (row : conn.Conn B E) : SameHolder row row := ⟨.refl row, .inr rfl⟩
+theorem HeldStill.refl (row : conn.Conn B E) : HeldStill row row := ⟨.refl row, .inr rfl⟩
 
-theorem SameHolder.trans (first : SameHolder a b) (second : SameHolder b c) : SameHolder a c where
+theorem HeldFront.refl (row : conn.Conn B E) : HeldFront row row := ⟨.refl row, le_rfl⟩
+
+theorem HeldFront.trans (first : HeldFront a b) (second : HeldFront b c) : HeldFront a c :=
+  ⟨first.toHeldAs.trans second.toHeldAs, second.front.trans first.front⟩
+
+theorem SameHolder.refl (row : conn.Conn B E) : SameHolder row row := ⟨.refl row, le_rfl⟩
+
+theorem HeldStill.trans (first : HeldStill a b) (second : HeldStill b c) : HeldStill a c where
   toHeldAs := first.toHeldAs.trans second.toHeldAs
   marker := by
     rcases second.marker with gone | kept
     · exact .inl gone
     · rw [kept]; exact first.marker.imp_left fun gone => ⟨second.closed gone.1, gone.2⟩
+
+theorem SameHolder.trans (first : SameHolder a b) (second : SameHolder b c) : SameHolder a c :=
+  ⟨first.toHeldStill.trans second.toHeldStill, second.front.trans first.front⟩
 
 theorem SameHolder.of_waiter (same : TcpEffect.Keeps b a) : SameHolder a b where
   generation := UScalar.eq_of_val_eq same.generation
@@ -89,9 +107,10 @@ theorem SameHolder.of_waiter (same : TcpEffect.Keeps b a) : SameHolder a b where
   drained := same.drained
   listening := same.listening
   forward := same.forward
+  front := same.front
 
 /-- A row that still waits after the step waited for the same address before it. -/
-theorem SameHolder.same_wait (same : SameHolder a b) (waiting : b.incarnation.wait_v6 ≠ 0#u64) :
+theorem HeldStill.same_wait (same : HeldStill a b) (waiting : b.incarnation.wait_v6 ≠ 0#u64) :
     b.incarnation.wait_v6 = a.incarnation.wait_v6 :=
   same.marker.resolve_left fun gone => waiting gone.2
 
@@ -192,6 +211,33 @@ end rel
 abbrev RowsKept (mem : memory.Memory M Bf Rn Rw Ow) : Tcp M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → Prop :=
   RowsRel mem fun _ => SameHolder
 
+/-- `RowsKept` of a step that may take octets: the start of the receive ring at the place `i` moves up by no more
+than `taken i`. -/
+abbrev RowsTaken (mem : memory.Memory M Bf Rn Rw Ow) (taken : Usize → Nat) :
+    Tcp M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → Prop :=
+  RowsRel mem fun i old row => HeldStill old row ∧ row.recv_buffer.start.val ≤ old.recv_buffer.start.val + taken i
+
+/-- Whoever held each row holds it, whatever it waits for, and no start of a receive ring moved up. -/
+abbrev RunsKept (mem : memory.Memory M Bf Rn Rw Ow) : Tcp M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → Prop :=
+  RowsRel mem fun _ => HeldFront
+
+theorem RowsKept.taken {before after : Tcp M Bf Rn Rw Ow} (kept : RowsKept mem before after) {taken : Usize → Nat} :
+    RowsTaken mem taken before after :=
+  kept.mono fun _ _ _ same => ⟨same.toHeldStill, same.front.trans (Nat.le_add_right _ _)⟩
+
+theorem RowsKept.then_taken {a b c : Tcp M Bf Rn Rw Ow} {taken : Usize → Nat} (first : RowsKept mem a b)
+    (second : RowsTaken mem taken b c) : RowsTaken mem taken a c :=
+  first.comp second fun _ _ _ _ early late =>
+    ⟨early.toHeldStill.trans late.1, late.2.trans (Nat.add_le_add_right early.front _)⟩
+
+theorem RowsKept.fronts {before after : Tcp M Bf Rn Rw Ow} (kept : RowsKept mem before after) :
+    RunsKept mem before after :=
+  kept.mono fun _ _ _ => SameHolder.toHeldFront
+
+theorem RunsKept.trans {a b c : Tcp M Bf Rn Rw Ow} (first : RunsKept mem a b)
+    (second : RunsKept mem b c) : RunsKept mem a c :=
+  first.comp second fun _ _ _ _ => .trans
+
 theorem RowsKept.refl (s : Tcp M Bf Rn Rw Ow) : RowsKept mem s s :=
   ⟨fun _ row slot => ⟨row, slot, .refl row⟩, fun _ row slot => ⟨row, slot, .refl row⟩, rfl⟩
 
@@ -264,6 +310,16 @@ theorem RowsRel.of_write {R : Usize → conn.Conn Bf Rn → conn.Conn Bf Rn → 
       obtain ⟨rfl, next⟩ := toAt found slot
       exact ⟨row, next, one⟩
     · exact ⟨found, (elsewhere i found chosen).mpr slot, others i found⟩
+
+/-- `row_mut`'s write-back of the row it read after `count` octets were taken from it. -/
+theorem RowsTaken.of_write (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
+    {at_ : Usize} {old row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw} {count : Nat}
+    (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ =
+      ok (some old, back))
+    (written : after.rows = back (some row))
+    (one : HeldStill old row ∧ row.recv_buffer.start.val ≤ old.recv_buffer.start.val + count) :
+    RowsTaken mem (fun i => if i = at_ then count else 0) before after :=
+  RowsRel.of_write laws select written (fun _ row => ⟨.refl row, Nat.le_add_right _ _⟩) (by simpa using one)
 
 /-- `row_mut`'s write-back of a row held as the row it read. -/
 theorem RowsKept.of_write (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}

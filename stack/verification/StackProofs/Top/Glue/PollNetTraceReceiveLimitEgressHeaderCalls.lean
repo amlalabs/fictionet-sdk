@@ -21,7 +21,7 @@ theorem decide_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N 
     Link.decide mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 resolutionSerial f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) request = decideN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 resolutionSerial f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) request := by
   unfold decideN
   limit_free_lite [Bool.false_eq_true, Link.decide, Link.supports_family, Link.ipv6_disabled, Link.fits_mtu, Link.mtu_for,
-    Link.stale_would_fill_active, destinationSlot_limit, unresolved_limit]
+    destinationSlot_limit, unresolved_limit]
 
 /-- `Link.prepare_header` with the receive limit zero in what it returns. -/
 def prepareHeaderN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (request : fictionet_interface_packets.Frame U32) : Result (fictionet_core.layer.Sending (Array U8 6#usize) fictionet_interface_datagrams.SendRefusal × Link M A N O N6 R6 D6 Ow OU) :=

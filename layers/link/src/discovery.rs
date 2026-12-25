@@ -734,19 +734,10 @@ impl<M: Memory> Link<M> {
         {
             return;
         }
-        let place = self.nd.place(address);
-        if place < self.nd.cache_len() {
-            let entry = self.nd.cache.as_ref()[place];
-            let stale_idle = matches!(entry.entry.reach, Reach::Stale)
-                & (self.due == u64::MAX)
-                & (self.owed_up_len == 0)
-                & (self.nd.active_count() + 1 < self.nd.cache_len());
-            if !stale_idle || !self.has_resolution_credit(true) {
-                return;
-            }
-            self.note_ns_evicted(entry.ns_spaced_from);
-            self.nd.cache.as_mut()[place] = NO_NEIGHBOUR6;
-        } else if self.nd.assigned_source() == 0 || !self.has_resolution_credit(true) {
+        if (self.nd.place(address) < self.nd.cache_len())
+            || self.nd.assigned_source() == 0
+            || !self.has_resolution_credit(true)
+        {
             return;
         }
         // A router's resolution always finds a place (its places are kept

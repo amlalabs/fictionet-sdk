@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import Library
+import TcpLayer.Effect.Ring.Wrap
 import TcpLayer.Lemmas.Data.Ring.UpTo
 
 /-! # `Ring::consume`, the one place proofs read it
@@ -76,5 +77,20 @@ theorem consume_len {B : Type} {iR : core.convert.AsRef B (Slice U8)}
   cases (consume_effect iR iM before count after).mp run with
   | around _ rest _ _ _ => exact length rest
   | bare _ rest _ => exact length rest
+
+/-- The start moves up by no more than was asked for. -/
+theorem consume_start {B : Type} {iR : core.convert.AsRef B (Slice U8)}
+    {iM : core.convert.AsMut B (Slice U8)} {before after : ring.Ring B} {count : Usize}
+    (run : ring.Ring.consume iR iM before count = ok after) :
+    after.start.val ≤ before.start.val + count.val := by
+  cases (consume_effect iR iM before count after).mp run with
+  | around _ _ _ advance wrap =>
+    have moved := Library.add_val advance
+    rw [upTo_val] at moved
+    dsimp only
+    cases (wrap_effect _ _ _).mp wrap with
+    | inside _ => omega
+    | past _ back => have := Library.sub_val back; omega
+  | bare _ _ _ => exact Nat.le_add_right _ _
 
 end TcpEffect

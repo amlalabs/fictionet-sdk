@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetLayerLink.Groups.discovery_Confirmed
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_IsRouter
-public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.Medium
@@ -14,8 +13,6 @@ public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_victim_loop
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
-public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
-public import FictionetLayerLink.Groups.discovery_Link_note_ns_evicted
 public import FictionetLayerLink.Groups.discovery_Link_claim_of
 public import FictionetLayerLink.Groups.discovery_Link_apply6
 public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
@@ -58,87 +55,29 @@ def discovery.Link.resolve6_now
     (address = 1#u128)) || b
   then ok self
   else
-    let place ← nd.Nd.place memoryMemoryInst self.nd address
-    let i ← nd.Nd.cache_len memoryMemoryInst self.nd
-    if place < i
-    then
-      let s ←
-        memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
-          self.nd.cache
-      let entry ← Slice.index_usize s place
-      let b1 ←
-        match entry.entry.reach with
-        | nd.Reach.Incomplete => ok false
-        | nd.Reach.Reachable => ok false
-        | nd.Reach.Stale => ok true
-        | nd.Reach.Delay => ok false
-        | nd.Reach.Probe => ok false
-      let i1 ← nd.Nd.active_count memoryMemoryInst self.nd
-      let i2 ← i1 + 1#usize
-      let i3 ← nd.Nd.cache_len memoryMemoryInst self.nd
-      if ((b1 && (self.due = core.num.U64.MAX)) && (self.owed_up_len =
-        0#usize)) && (i2 < i3)
-      then
-        let b2 ← Link.has_resolution_credit memoryMemoryInst self true
-        if b2
-        then
-          let self1 ←
-            discovery.Link.note_ns_evicted memoryMemoryInst self
-              entry.ns_spaced_from
-          let (s1, as_mut_back) ←
-            memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
-              self1.nd.cache
-          let s2 ← Slice.update s1 place nd.NO_NEIGHBOUR6
-          let t := as_mut_back s2
-          let listed ←
-            nd.Nd.is_router memoryMemoryInst { self1.nd with cache := t }
-              address
-          let i4 ←
-            nd.Nd.active_count memoryMemoryInst { self1.nd with cache := t }
-          let i5 ← i4 + 1#usize
-          let i6 ←
-            nd.Nd.cache_len memoryMemoryInst { self1.nd with cache := t }
-          if (¬ listed) && (i5 >= i6)
-          then ok { self1 with nd := { self1.nd with cache := t } }
-          else
-            let claim ←
-              discovery.Link.claim_of memoryMemoryInst
-                { self1 with nd := { self1.nd with cache := t } } address
-                nd.Solicit.Multicast
-            let i7 ←
-              nd.Nd.victim memoryMemoryInst { self1.nd with cache := t } claim
-            if i7 = i6
-            then ok { self1 with nd := { self1.nd with cache := t } }
-            else
-              let router ←
-                if listed
-                then ok nd.IsRouter.Yes
-                else ok nd.IsRouter.No
-              let (after1, actions) ← nd.nud_step none (nd.Event.Send router)
-              discovery.Link.apply6 memoryMemoryInst
-                { self1 with nd := { self1.nd with cache := t } } now address
-                after1 actions discovery.Confirmed.No
-        else ok self
-      else ok self
+    let i ← nd.Nd.place memoryMemoryInst self.nd address
+    let i1 ← nd.Nd.cache_len memoryMemoryInst self.nd
+    if i < i1
+    then ok self
     else
-      let i1 ← nd.Nd.assigned_source memoryMemoryInst self.nd
-      if i1 = 0#u128
+      let i2 ← nd.Nd.assigned_source memoryMemoryInst self.nd
+      if i2 = 0#u128
       then ok self
       else
         let b1 ← Link.has_resolution_credit memoryMemoryInst self true
         if b1
         then
           let listed ← nd.Nd.is_router memoryMemoryInst self.nd address
-          let i2 ← nd.Nd.active_count memoryMemoryInst self.nd
-          let i3 ← i2 + 1#usize
-          if (¬ listed) && (i3 >= i)
+          let i3 ← nd.Nd.active_count memoryMemoryInst self.nd
+          let i4 ← i3 + 1#usize
+          if (¬ listed) && (i4 >= i1)
           then ok self
           else
             let claim ←
               discovery.Link.claim_of memoryMemoryInst self address
                 nd.Solicit.Multicast
-            let i4 ← nd.Nd.victim memoryMemoryInst self.nd claim
-            if i4 = i
+            let i5 ← nd.Nd.victim memoryMemoryInst self.nd claim
+            if i5 = i1
             then ok self
             else
               let router ←

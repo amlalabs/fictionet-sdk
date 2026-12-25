@@ -27,10 +27,8 @@ theorem hands_plain (plain : TakenPacket (netsOf e4) p.val)
       dg.endpoints = .V4 (wordAt p.val 12) (wordAt p.val 16) := by
   have packet : dg.packet.val = p.val.take (word p.val 2) := ipWire_inj (up.packet.trans (datagram_cut _))
   obtain ⟨_, _, read⟩ := up.read
-  obtain ⟨source, destination, ends⟩ := read.read.fields.endpoints
-  obtain ⟨here, -⟩ := read.read.fields.wire
-  rw [ends, packet] at here
-  obtain ⟨-, from_, to_, -⟩ := here
+  obtain ⟨source, destination, ends, from_, to_⟩ := read.addresses
+  rw [packet] at from_ to_
   obtain ⟨src, dst⟩ := addresses_wire (p := p.val.take (word p.val 2)) (by
     rw [List.length_take, Nat.min_eq_left plain.total]; exact plain.least)
   rw [plain.cut (by decide)] at src dst
@@ -45,31 +43,15 @@ theorem hands_alone (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : TakenPacket (ne
     dg.specific ≠ .Acquiring ∧ dg.directed_broadcast = false ∧ dg.delivery = .Unicast ∧
       dg.source_class = if (wordAt p.val 12).val / 2 ^ 24 = 0 then .Unspecified else .Unicast := by
   obtain ⟨-, -, -, ends⟩ := hands_plain plain up
-  obtain ⟨specific, _, read⟩ := up.read
-  have fields := read.read.fields
-  obtain ⟨notAll, low, -⟩ := local4_facts _ e4 e6 g4 g6 (ok.at1280 (any := false)) _ (plain_held plain)
+  obtain ⟨_, _, read⟩ := up.read
+  obtain ⟨notAll, low, some_, -⟩ := local4_facts _ e4 e6 g4 g6 (ok.at1280 (any := false)) _ (plain_held plain)
   obtain ⟨src, dst⟩ := addresses_wire plain.long
   obtain ⟨-, noGroup, notLast⟩ := plain.single
   rw [← wordAt_val] at noGroup notLast
-  have narrow : dg.directed_broadcast = false := by
-    rw [← fields.directed_broadcast_eq]
-    change ((hostOf c e4 e6 g4 g6).broadcast4 (destination4 (ipWire p.val)) || zero4 (destination4 (ipWire p.val))) = false
-    rw [dst, plain_no_broadcast ok plain _ (by simp), Bool.false_or, ← wordAt_val, Bool.eq_false_iff, Ne, zero4_natBytes]
-    exact fun none_ => notAll (.inr (.inl none_))
-  have from_ : dg.source_directed_broadcast = false := by
-    rw [← fields.source_directed_broadcast_eq]
-    change (hostOf c e4 e6 g4 g6).broadcast4 (source4 (ipWire p.val)) = false
-    rw [src, plain_no_broadcast ok plain _ (by simp)]
-  have own : dg.specific ≠ .Acquiring := fun acquiring => by
-    have named := read.spec_dest
-    have reads : specific = specOf _ dg.specific := fields.specific_eq
-    rw [reads, acquiring] at named
-    unfold SpecDest specOf at named
-    rw [show destination4 (wire p.val) = _ from dst, ← wordAt_val,
-      Bool.eq_false_iff.mpr (mt (broadcastTo4_hostOf_iff c e4 e6 g4 g6 _).mp notAll),
-      Bool.eq_false_iff.mpr (mt (multicast4_natBytes _).mp (by omega))] at named
-    simp at named
-  exact ⟨own, narrow, read.read.alone ends own up.cast narrow from_ fields.source_anycast_eq.symm
-    (by omega) notLast noGroup⟩
+  have quiet := plain_no_broadcast ok plain
+  exact read.alone up.cast ends (by rw [wordAt_val]; exact src.symm) (by rw [wordAt_val]; exact dst.symm)
+    (by rw [wordAt_val]; exact quiet _ (by simp))
+    (by rw [wordAt_val]; exact quiet _ (by simp))
+    (Bool.eq_false_iff.mpr (mt (broadcastTo4_hostOf_iff c e4 e6 g4 g6 _).mp notAll)) (by omega) (by omega) notLast noGroup
 
 end StackAccept

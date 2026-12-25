@@ -3,7 +3,6 @@ import StackProofs.Top.Glue.PollReturnsTcpHost
 import StackProofs.Top.Glue.PollReturnsUdpDrain
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 import StackProofs.Top.Glue.SocketSync
-import StackProofs.Top.Glue.PollUdpTableReturns
 
 /-! # `sync_sockets` returns
 
@@ -37,7 +36,7 @@ local notation "UdpMem" => p.udp.fictionet_layer_udpmemoryMemoryInst
 /-- What the native calls of a poll read of the two tables. -/
 structure PollTables (p : PublicProfile) (m : PublicModel p) (ss : p.Sockets) : Prop where
   tcp : TcpTableLive p m ss.tcp
-  udp : UdpTableReads p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpRows ss.udp.udp
+  udp : UdpLayerTop.TableReads p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpRows ss.udp.udp
 
 theorem PublicReached.pollTables (reached : PublicReached p before m) : PollTables p m before.sockets :=
   ⟨reached.tcpLive, by obtain ⟨_, _, _, state⟩ := reached.udp.carrier.rows; exact state.body.reads⟩
@@ -90,8 +89,8 @@ theorem TcpTableLive.unblocked (live : TcpTableLive p m one) :
   let ⟨next, run, after⟩ := tcp_unblocked_at_mtu rel
   ⟨next, run, _, _, after⟩
 
-theorem udp_unblock_returns {us : p.UdpTable} {n : Usize} (table : UdpTableReads UdpMem n us.udp) :
-    ∃ next, sockets.udp.UdpSockets.unblock p.udp us = ok next ∧ UdpTableReads UdpMem n next.udp := by
+theorem udp_unblock_returns {us : p.UdpTable} {n : Usize} (table : UdpLayerTop.TableReads UdpMem n us.udp) :
+    ∃ next, sockets.udp.UdpSockets.unblock p.udp us = ok next ∧ UdpLayerTop.TableReads UdpMem n next.udp := by
   unfold sockets.udp.UdpSockets.unblock sockets.udp.UdpSockets.unblock_cold
   split
   · rename_i waits
@@ -149,18 +148,17 @@ theorem PollTables.unblocked {ss : p.Sockets} (tables : PollTables p m ss) :
 theorem PollTables.sync_sockets_slow {ss : p.Sockets} (tables : PollTables p m ss) (set : AddressesSet p) (s : p.Iface) :
     ∃ next, iface.InterfaceOf.sync_sockets_slow p.tcp p.udp s ss = ok next ∧ PollTables p m next := by
   obtain ⟨kept, keeps⟩ := set ss.udp.udp.addresses s.stack.addresses
-  obtain ⟨checked, checks, table⟩ := udp_check_sources_returns (.of_chain p.storage.udpLayer.metas) (udp_rows_ok p) (n := m.base.udpRows)
-    (u := syncedUdp s ss.udp.udp kept)
+  obtain ⟨checked, checks, table⟩ := UdpLayerTop.udp_check_sources_reads p.storage.udpLayer.metas p.storage.udpLayer.rows (n := m.base.udpRows)
+    (s := syncedUdp s ss.udp.udp kept)
     ⟨tables.udp.count, tables.udp.views, ⟨_, p.storage.setAddresses _ _ _ keeps⟩, tables.udp.bootstrap⟩
-  obtain ⟨sized, _, sizes⟩ := set_sizes_returns p.udp ss.udp s.stack.sizes.1 s.stack.sizes.2
   obtain ⟨flag, flags⟩ := has_ipv4_bootstrap_returns ss
   obtain ⟨generation, generations⟩ := aux_gen_set_returns s.stack.config_gen flag
   obtain ⟨next, unblocks, after⟩ := PollTables.unblocked (p := p) (m := m) (ss := { ss with
     tcp := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } }
-    udp := { ss.udp with udp := checked, payload4_max := sized.payload4_max, payload6_max := sized.payload6_max }
+    udp := { ss.udp with udp := checked }
     config_gen := generation }) ⟨tables.tcp, table⟩
-  exact ⟨next, sync_sockets_slow_iff.2 ⟨kept, checked, _, _, flag, generation,
-    { stored := keeps, longest4 := sizes.payload4, longest6 := sizes.payload6, checks
+  exact ⟨next, sync_sockets_slow_iff.2 ⟨kept, checked, flag, generation,
+    { stored := keeps, checks
       flag := flags, keeps := generations, unblocked := unblocks }⟩, after⟩
 
 theorem PublicReached.syncSockets_returns (reached : PublicReached p before m) (set : AddressesSet p) :

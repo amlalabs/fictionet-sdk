@@ -85,7 +85,7 @@ theorem hosts_deliver_returns (s : Stack R MB) (u : upper.Transports T X B G C O
   cases a with
   | Done => exact same_ (StackGlue.deliver_link_done_eq tcp udp s _ _ _ _ _ frame link linkRan)
   | Refused why => exact same_ (StackGlue.deliver_link_refused_eq tcp udp s _ _ _ _ _ frame why link linkRan)
-  | Held => exact (LinkEffect.arrive_ne_held _ _ _ _ _ linkRan).elim
+  | Held => exact (LinkLayerTop.arrive_ne_held _ linkRan).elim
   | Up packet =>
     obtain ⟨ipAnswer, ip, ipRan⟩ := network_opens linkRan network
     cases ipAnswer with

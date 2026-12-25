@@ -132,7 +132,7 @@ theorem answer_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l
   obtain ⟨_, _, _, _, opened⟩ := on.opened
   have unheard := on.unheard rel
   -- The row that waited.
-  obtain ⟨old, prior, named, onward⟩ := NameKept.of_holders (.of_arrive laws run) next slot same
+  obtain ⟨old, prior, named, onward⟩ := NameKept.of_holders (RunsKept.of_arrive laws run).holders next slot same
   have one : (rxs (ranIn (toHostLog (project l)) (tcpNameId nm))).length ≤ 1 := by rw [unheard]; exact Nat.zero_le _
   by_cases open_ : old.incarnation.state = .Closed
   · exact .inl (onward.spent (spent_of_nothing rel opened (.of_one one) (fun _ => nothing_of_unheard unheard) prior

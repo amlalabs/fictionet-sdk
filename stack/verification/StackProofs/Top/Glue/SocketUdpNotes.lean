@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.TransportReportDrain
 import FictionetStack.Groups.sockets_udp_UdpSockets_rows
 import FictionetStack.Groups.sockets_udp_error_of
 import FictionetStack.Groups.sockets_udp_UdpSockets_unsent_error
+import UdpLayer.Top.Limits
 import UdpLayer.Top.Pull
 import FictionetStack.Groups.sockets_udp_UdpSockets_pull_once
 
@@ -62,8 +63,8 @@ private theorem length_read (n : Usize) (small : n.val ≤ 65535) :
 
 theorem udpLongest_le (sizes : Usize × Usize) (remote : addresses.Address) :
     (udpLongest sizes remote).val ≤ 65535 := by
-  have four : fictionet_layer_udp.LENGTH4_MAX.val ≤ 65535 := by rw [UdpLayerSend.length4_val]; decide
-  have six : fictionet_layer_udp.LENGTH6_MAX.val ≤ 65535 := UdpLayerSend.length6_val.le
+  have four : fictionet_layer_udp.LENGTH4_MAX.val ≤ 65535 := by rw [UdpLayerTop.length4_max_val]; decide
+  have six : fictionet_layer_udp.LENGTH6_MAX.val ≤ 65535 := UdpLayerTop.length6_max_val.le
   cases remote <;> (unfold udpLongest; dsimp only; split <;> scalar_tac)
 
 /-- What the stack makes of a datagram UDP dropped. The only proof that unfolds `unsent_error`. -/
@@ -228,10 +229,6 @@ theorem count_eq (after : UdpSetAfter udp s s' out reports) : s'.count = s.count
 theorem queue_entries_eq (after : UdpSetAfter udp s s' out reports) : s'.queue_entries = s.queue_entries := by
   rw [after.fields]
 theorem queue_bytes_eq (after : UdpSetAfter udp s s' out reports) : s'.queue_bytes = s.queue_bytes := by
-  rw [after.fields]
-theorem payload4_max_eq (after : UdpSetAfter udp s s' out reports) : s'.payload4_max = s.payload4_max := by
-  rw [after.fields]
-theorem payload6_max_eq (after : UdpSetAfter udp s s' out reports) : s'.payload6_max = s.payload6_max := by
   rw [after.fields]
 
 /-- A relation every `note_error` keeps holds from the set with UDP's new state to the set after. -/

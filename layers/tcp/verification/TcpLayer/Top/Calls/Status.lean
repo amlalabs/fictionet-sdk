@@ -1,4 +1,6 @@
+import AddressOctets
 import FictionetLayerTcp.Groups.stream_Tcp_status
+import TcpLayer.Inv.TopInv.RowDefs.EndsAndIss
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Effect.Conn.MatchesName
 import TcpLayer.Effect.Ring.Room
@@ -6,6 +8,7 @@ import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostStatus
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TcpStatusOf
+import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
 
 /-! # `Tcp::status` and `TcpHostCall::Status`: STATUS by the connection's name
 
@@ -20,10 +23,26 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp fictionet_interface_streams.tcp TcpLayerTopInv
 open TcpEffect (listeningNetwork)
 open TcpLayerStepClock (effNow step_clock_eq stepped_eq)
+open scoped TcpLayerTop
 
 set_option autoImplicit false
 
 namespace TcpTop
+
+/-- The returned addresses, decoded and paired with their ports, give the sockets of the lookup pair. -/
+theorem addresses_of_pair {ends : conn.Ends} {here there : fictionet_core.addresses.Address}
+    (made : addresses_of ends.network = ok (here, there)) :
+    endsToPair ends =
+      ⟨⟨toAddrN here, UInt16.ofNat ends.local_port.val⟩, ⟨toAddrN there, UInt16.ofNat ends.remote_port.val⟩⟩ := by
+  cases net : ends.network with
+  | V4 a b =>
+    rw [net, TcpEffect.addresses_of_v4] at made
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj made
+    simp only [endsToPair, net, AddressOctets.u32_from_to]
+  | V6 a b =>
+    rw [net, TcpEffect.addresses_of_v6] at made
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj made
+    simp only [endsToPair, net, AddressOctets.u128_from_to]
 
 /-- `status` is the STATUS of the live row `row`, field by field (RFC 9293 section 3.9.1.5).
 Native parts LISTEN from the other states at `match state { TcpState::Listen => .. }` in

@@ -43,7 +43,7 @@ theorem NamesOk.of_row_step (ok : NamesOk mem settled before l) (lasting : Lasti
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu before l h) {q : HostQ} {x : HostA} (onRow : OnRow q.1)
     (rel' : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ es)
       (h ++ [.above (.call q), .up (.answer x)]))
-    (rows : RowsKept mem before after) {t : Nat}
+    (rows : RowsTaken mem (takenAt q.1 x.1) before after) {t : Nat}
     (timed : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At t es)
     (receive : ∀ nm count, q.1 = .ReceiveRead nm count → ∀ e ∈ es, e.receiveQuiet = false → es = [e] ∧ ∀ row,
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows nm.row = .ok (some row) →

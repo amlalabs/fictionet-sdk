@@ -1,5 +1,4 @@
 import Library
-import TcpLayer.Effect.Arrive.RecordWindow
 import TcpLayer.Effect.Output.FinGoes
 import TcpLayer.Effect.Seq.Constants
 
@@ -88,43 +87,6 @@ theorem loopback_offer_le_edge (offer edge : U64) :
   next => exact Nat.le_refl _
   next below => exact Nat.le_of_not_lt below
 
-section
-variable (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-  (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-
-/-- An offer that ends at or before the highest edge leaves the edge, so a segment that is newer than the
-window line sets that line, the window and SND.WND, and an older one changes nothing. -/
-theorem loopback_update_window_inside (row : conn.Conn B E) (position ack offered : U64)
-    (room : ack.val + offered.val ≤ row.incarnation.send.edge.val) :
-    arrive.Conn.record_window iR iM eR eM row position ack offered =
-      ok (if TcpEffect.updateWindowNewer row position ack = true then
-        { row with
-          incarnation := { row.incarnation with
-            send := { row.incarnation.send with window := offered, wl1 := position, wl2 := ack, taken := offered } }
-          owes := if offered > row.incarnation.send.window then
-            if row.flight.retry_end != 0#u64 then true else row.owes
-          else row.owes }
-      else row) := by
-  have edge : (if core.num.U64.saturating_add ack offered > row.incarnation.send.edge then
-      core.num.U64.saturating_add ack offered else row.incarnation.send.edge) = row.incarnation.send.edge := by
-    refine ite_eq_right fun above => ?_
-    rw [gt_iff_lt, UScalar.lt_equiv, Library.u64_saturating_add_val] at above
-    omega
-  rw [TcpEffect.record_window_eq]
-  unfold TcpEffect.recordWindow
-  split
-  · exact congrArg (fun place : U64 => ok { row with
-      incarnation := { row.incarnation with
-        send := { row.incarnation.send with
-          window := offered, wl1 := position, wl2 := ack, taken := offered, edge := place } }
-      owes := if offered > row.incarnation.send.window then
-        if row.flight.retry_end != 0#u64 then true else row.owes
-      else row.owes }) edge
-  · exact congrArg (fun place : U64 => ok { row with
-      incarnation := { row.incarnation with send := { row.incarnation.send with edge := place } } }) edge
-
-end
-
 /-- SND.WND after a segment at `position` acknowledging `ack` that offers `offered`, when it leaves the
 window line `line`: the offer if the segment set that line, else what it was. -/
 def loopbackTakenAfter (taken position ack offered : U64) (line : U64 × U64) : U64 :=
@@ -142,7 +104,6 @@ theorem loopbackTakenAfter_ne {taken position ack offered : U64} {line : U64 × 
 #print axioms LoopbackSendOpen.first
 #print axioms LoopbackSendOpen.kept
 #print axioms LoopbackSendOpen.fin_due
-#print axioms loopback_update_window_inside
 #print axioms loopbackTakenAfter_ne
 
 end StackGlue.Poll
