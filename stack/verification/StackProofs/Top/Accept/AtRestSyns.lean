@@ -59,8 +59,8 @@ theorem syn_gone_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtR
     ⟨cs, c, _, named, reads, now, took, live, unsent, fun syn ours => ?_⟩)
   have none_ (at_ window) (went : SynOf s.medium g d at_ syn.header.seq.toNat window) : False :=
     none_ ⟨at_, _, window, went, cs, c, _, named, reads, now, took, syn, ours, rfl⟩
-  obtain ⟨sent, isSyn⟩ := List.mem_filter.mp ours
-  obtain ⟨tx, sent, rfl⟩ := List.mem_map.mp sent
+  obtain ⟨among, isSyn⟩ := List.mem_filter.mp ours
+  obtain ⟨tx, sent, rfl⟩ := List.mem_map.mp among
   refine ⟨none_, tx, rfl, ?_⟩
   obtain ⟨x, entry, more, is⟩ := stood.dial_sent dialled named reads now sent
   cases stood.with_.sent d dialled x entry tx more is with
