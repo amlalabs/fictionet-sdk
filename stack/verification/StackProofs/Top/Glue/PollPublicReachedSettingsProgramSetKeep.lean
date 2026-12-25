@@ -1,9 +1,12 @@
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpKeeper
-import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixArrive
+import StackProofs.Top.Glue.IpSameReading
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 
 /-! # No IP call the stack makes outside a group call and `set_any_ip` writes what the program set of IP
 
-Each case reads it off `SameSixRoom`, proved of the same call. -/
+Each case reads it off `SameSettled`, proved of the same call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 
@@ -14,29 +17,29 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 
 /-- What the program set of IP is `set`. -/
-def ProgramSetIs (set : Std.Array U32 8#usize × Usize × Std.Array U128 8#usize × Usize × Bool)
+def ProgramSetIs (set : List U32 × List U128 × (Nat × Nat) × Bool)
     (ip : StackEffect.StackIp R MB) : Prop :=
   programSet ip.host = set
 
-theorem SameSixRoom.keeps_program_set {set} {a b : StackEffect.StackIp R MB}
-    (same : SameSixRoom a.host b.host) : IpKept (ProgramSetIs set) a b := fun held => same.2.2.2.trans held
+theorem SameSettled.keeps_program_set {set} {a b : StackEffect.StackIp R MB}
+    (same : SameSettled a b) : IpKept (ProgramSetIs set) a b := fun held => same.programSet_eq.trans held
 
 /-- Every IP call outside a configuration leaves what the program set. -/
 theorem programSetKeeper (set) : IpKeeper (ProgramSetIs (R := R) (MB := MB) set) where
-  arrive ran := (ip_arrive_keeps_six_fit ran).room.keeps_program_set
-  unblocked ran := (ip_unblocked_keeps_six_fit ran).room.keeps_program_set
-  lower_progress ran := (ip_lower_progress_keeps_six_fit ran).room.keeps_program_set
-  set_acquiring4 ran := (ip_set_acquiring4_keeps_six_fit ran).room.keeps_program_set
-  emit ran := (ip_emit_keeps_six_fit ran).room.keeps_program_set
-  unsent ran := (ip_unsent_keeps_six_fit ran).room.keeps_program_set
-  want ran := (ip_want_keeps_six_fit ran).room.keeps_program_set
-  wrap ran := (ip_wrap_keeps_six_fit ran).room.keeps_program_set
-  prepare ran := (ip_prepare_keeps_six_fit ran).room.keeps_program_set
-  path_too_big ran := (ip_path_too_big_keeps_six_fit ran).room.keeps_program_set
-  refused ran := (ip_refused_keeps_six_room ran).keeps_program_set
-  release ran := (ip_release_keeps_six_room ran).keeps_program_set
+  arrive ran := ((SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws ran)).settled).keeps_program_set
+  unblocked ran := ((SameFitted.of_reads fun _ => IpLayerTop.unblocked_reads ran).settled).keeps_program_set
+  lower_progress ran := ((SameFitted.of (IpLayerTop.lower_progress_reads StackDriven.ipMem_laws ran)).settled).keeps_program_set
+  set_acquiring4 ran := ((SameFitted.of (IpLayerTop.set_acquiring4_reads StackDriven.ipMem_laws ran)).settled).keeps_program_set
+  emit ran := ((SameFitted.of (IpLayerTop.emit_reads StackDriven.ipMem_laws ran)).settled).keeps_program_set
+  unsent ran := ((SameFitted.of (IpLayerTop.unsent_reads StackDriven.ipMem_laws ran)).settled).keeps_program_set
+  want ran := ((SameFitted.of (IpLayerTop.want_reads StackDriven.ipMem_laws ran)).settled).keeps_program_set
+  wrap ran := ((SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws ran).mono fun _ _ => IpLayerTop.Wrapped.fitted)).settled).keeps_program_set
+  prepare ran := ((SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws ran)).settled).keeps_program_set
+  path_too_big ran := ((SameFitted.of (IpLayerTop.path_too_big_reads StackDriven.ipMem_laws ran)).settled).keeps_program_set
+  refused ran := (SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws ran)).keeps_program_set
+  release ran := (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws ran)).keeps_program_set
   take_failed_v6 ran := fun held => (congrArg programSet (ip_take_failed_v6_keeps_now ran) :).trans held
-  path_mtu_clock ran := fun held => (host_path_mtu_clock_keeps_six_fit ran).2.2.2.1.trans held
+  path_mtu_clock ran := (SameFitted.of (IpLayerTop.path_mtu_clock_reads StackDriven.ipMem_laws ran)).settled.keeps_program_set
 
 #print axioms programSetKeeper
 

@@ -432,7 +432,7 @@ theorem ipEvolvedRel_call_pathTooBig
       change some eff.val = some tx at htx; injection htx with htx; omega)
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   exact ⟨s', [eva, evp], by rw [hsame, hrunT], ⟨c, e4, e6, r4, r6, { st with q := q' }, { atSt with
-    places := atSt.places.kept (ip_path_too_big_keeps_six_fit hrunT).2.1, runs := hRunsP, inv := hInv'
+    places := atSt.places.kept (SameFitted.of (IpLayerTop.path_too_big_reads StackDriven.ipMem_laws hrunT)).settled.limits, runs := hRunsP, inv := hInv'
     v6_entries := by rw [hreasm', hShapeA]; exact atSt.v6_entries
     kept := hKept'
     now_eq := by

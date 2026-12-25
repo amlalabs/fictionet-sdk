@@ -150,13 +150,13 @@ theorem IpNativeUnifiedAt.routedV4View_quiet {l₀ : List IpNativeRoutedEv}
     obtain ⟨s', actual, six', -, shadow'⟩ := sixLim_transport
       (f := fun ip => (ipTakes R MB).arrive ip now (.Packet (.Ipv4 p link)))
       (fun ip configured limit => ip_takes_packet_arrive_sixLim ip now p link configured limit) run
-    exact ⟨s', actual, six'.trans six, (ip_arrive_keeps_six_fit actual).2.1.trans limits, shadow'⟩
+    exact ⟨s', actual, six'.trans six, (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws actual)).settled.limits.trans limits, shadow'⟩
   refused := fun {a b now why b'} ⟨six, limits, shadow⟩ run => by
     subst shadow
     obtain ⟨s', actual, six', -, shadow'⟩ := sixLim_transport_state
       (f := fun ip => (ipTakes R MB).refused ip now why)
       (fun ip configured limits => ip_takes_refused_sixLim (ipMem R MB) ip now why configured limits) run
-    exact ⟨s', actual, six'.trans six, (ip_refused_keeps_six_room actual).2.1.trans limits, shadow'⟩
+    exact ⟨s', actual, six'.trans six, (SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws actual)).limits.trans limits, shadow'⟩
   held := fun {a b o} ⟨_, _, shadow⟩ run => by
     subst shadow
     exact sixLim_transport_read (f := fun ip => (ipTakes R MB).held ip)
@@ -167,7 +167,7 @@ theorem IpNativeUnifiedAt.routedV4View_quiet {l₀ : List IpNativeRoutedEv}
     obtain ⟨s', actual, six', -, shadow'⟩ := sixLim_transport_state
       (f := fun ip => (ipTakes R MB).HoldsInst.release ip now o)
       (fun ip configured limits => ip_release_sixLim (ipMem R MB) ip now o configured limits) run
-    exact ⟨s', actual, six'.trans six, (ip_release_keeps_six_room actual).2.1.trans limits, shadow'⟩
+    exact ⟨s', actual, six'.trans six, (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws actual)).limits.trans limits, shadow'⟩
   close := fun reads ready local6 runs kept latest errors control left redirect tail =>
     ⟨⟨c, e4, e6, r4, r6, _, atSt.of_v4_reached reads ready local6 runs kept latest (errors trivial) (control trivial)
       (left trivial) (redirect trivial)⟩, tail⟩

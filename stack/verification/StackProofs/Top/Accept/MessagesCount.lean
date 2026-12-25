@@ -30,24 +30,24 @@ def notEcho (f : List U8) : Bool := ¬ (octet f 9 = 1 ∧ octet f 20 = 8)
 /-- Only the two calls that give IP a datagram back count errors. -/
 theorem quiet_errors (n : Nat) :
     IpQuietKeeper (R := R) (MB := MB) fun ip => ErrorsWithin ip.host.limit4 n := by
-  have kept : ∀ {a b : StackEffect.StackIp R MB}, SameSixFit a.host b.host →
+  have kept : ∀ {a b : StackEffect.StackIp R MB}, SameFitted a b →
       IpKept (fun ip => ErrorsWithin ip.host.limit4 n) a b := fun same held => by
     dsimp only at held ⊢; rw [same.limit4_eq]; exact held
   exact {
-    notice := fun _ ran => kept (ip_arrive_keeps_six_fit ran)
-    unblocked := fun ran => kept (ip_unblocked_keeps_six_fit ran)
-    lower_progress := fun ran => kept (ip_lower_progress_keeps_six_fit ran)
-    set_acquiring4 := fun ran => kept (ip_set_acquiring4_keeps_six_fit ran)
-    emit := fun ran => kept (ip_emit_keeps_six_fit ran)
-    unsent := fun ran => kept (ip_unsent_keeps_six_fit ran)
-    want := fun ran => kept (ip_want_keeps_six_fit ran)
-    wrap := fun ran => kept (ip_wrap_keeps_six_fit ran)
-    prepare := fun ran => kept (ip_prepare_keeps_six_fit ran)
-    path_too_big := fun ran => kept (ip_path_too_big_keeps_six_fit ran)
+    notice := fun _ ran => kept (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws ran))
+    unblocked := fun ran => kept (SameFitted.of_reads fun _ => IpLayerTop.unblocked_reads ran)
+    lower_progress := fun ran => kept (SameFitted.of (IpLayerTop.lower_progress_reads StackDriven.ipMem_laws ran))
+    set_acquiring4 := fun ran => kept (SameFitted.of (IpLayerTop.set_acquiring4_reads StackDriven.ipMem_laws ran))
+    emit := fun ran => kept (SameFitted.of (IpLayerTop.emit_reads StackDriven.ipMem_laws ran))
+    unsent := fun ran => kept (SameFitted.of (IpLayerTop.unsent_reads StackDriven.ipMem_laws ran))
+    want := fun ran => kept (SameFitted.of (IpLayerTop.want_reads StackDriven.ipMem_laws ran))
+    wrap := fun ran => kept (SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws ran).mono fun _ _ => IpLayerTop.Wrapped.fitted))
+    prepare := fun ran => kept (SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws ran))
+    path_too_big := fun ran => kept (SameFitted.of (IpLayerTop.path_too_big_reads StackDriven.ipMem_laws ran))
     take_failed_v6 := fun ran held => by
       dsimp only at held ⊢
       rw [show _ = _ from congrArg fictionet_layer_ip.Host.limit4 (ip_take_failed_v6_keeps_now ran)]; exact held
-    path_mtu_clock := fun ran => kept (host_path_mtu_clock_keeps_six_fit ran) }
+    path_mtu_clock := fun ran => kept (SameFitted.of (IpLayerTop.path_mtu_clock_reads StackDriven.ipMem_laws ran)) }
 
 section Frame
 
@@ -131,7 +131,7 @@ private theorem packet_counts {set : sockets.SocketSet TM UM TE B G C O UE U P R
   unfold packetCalls at made
   obtain ⟨⟨answer, arrived⟩, arrives, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
-  have here : ErrorsWithin arrived.host.limit4 n := (ip_arrive_keeps_six_fit arrives).limit4_eq ▸ within
+  have here : ErrorsWithin arrived.host.limit4 n := (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws arrives)).limit4_eq ▸ within
   have said {packet} := arrive_answers (StackDriven.ipMem_laws (R := R) (MB := MB)) (ip := ip) (now := now) (packet := packet)
     (out := (answer, arrived))
   have said : WholeAnswer frame.val answer ∨ FragmentAnswer (ipMem R MB) .V6 (answer, arrived) := by

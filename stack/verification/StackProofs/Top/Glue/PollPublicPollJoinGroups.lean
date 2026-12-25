@@ -47,7 +47,7 @@ theorem PublicLowerReached.grouped {before : p.Iface} {m : PublicModel p} (at_ :
     lower := ?_
     ready := ⟨at_.ready.linkDue, at_.ready.linkClock, at_.ready.ipClock⟩
     sources := ⟨at_.sources.1, at_.sources.2, at_.sources.3, at_.sources.4⟩
-    installed := at_.installed.of_same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    installed := at_.installed
     owed := ⟨rfl⟩
     held := at_.held.same_link rfl
     arp := at_.arp.frame rfl (List.append_nil _) rfl }

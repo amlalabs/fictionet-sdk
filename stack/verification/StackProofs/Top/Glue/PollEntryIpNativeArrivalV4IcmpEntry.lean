@@ -283,7 +283,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
       rw [List.append_assoc] at runsPre kept latest
       obtain ⟨related, onTime⟩ :=
         finalize runsPre sInv reasmPre kept latest sAged (Machines.Calls.at_append atN' atPre)
-          (atSt.places.kept (ip_arrive_keeps_six_fit ran).2.1)
+          (atSt.places.kept (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws ran)).settled.limits)
       exact Or.inr ⟨rfl, waiting (leftOwed_of_entered entered left), preN ++ preE, (fun _ _ => icmp), related,
         Machines.Calls.at_append atN' atPre, onTime⟩
     · let q1 := { state with paths := paths, owed := owed }
@@ -340,7 +340,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
       rw [List.append_assoc] at runs kept latest
       obtain ⟨related, onTime⟩ :=
         finalize runs agedInv reasmEq kept latest (by rw [ageShape, clockT]) (Machines.Calls.at_append atN' atAll)
-          (atSt.places.kept (ip_arrive_keeps_six_fit ran).2.1)
+          (atSt.places.kept (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws ran)).settled.limits)
       exact Or.inl ⟨preN ++ es0, fun _ => related, Machines.Calls.at_append atN' atAll, onTime, (fun impossible => by cases impossible),
         (fun _ impossible => by cases impossible)⟩
 

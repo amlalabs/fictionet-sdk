@@ -1,7 +1,10 @@
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollNativeSetGateway4Stages
-import StackProofs.Top.Glue.PollNativeSixFitOps
+import StackProofs.Top.Glue.IpSameReading
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 import StackProofs.Lemmas.IpLimits
 import StackProofs.Effect.SetLoopback
 import IpLayer.Top.Layout
@@ -147,8 +150,8 @@ private theorem stack_configure_keeps {before after : Stack R MB} {addrs4 n4 add
       have ran := stages.configure6
       unfold Ip.configure6 at ran
       obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-      have same := ip_apply6_keeps_six_fit ran
-      exact congrArg₂ Prod.mk same.2.1 (congrArg₂ Prod.mk same.2.2.2.1 same.limit4_eq)
+      have same := (SameFitted.of (IpLayerTop.apply6_reads StackDriven.ipMem_laws ran))
+      exact congrArg₂ Prod.mk same.settled.limits (congrArg₂ Prod.mk same.settled.programSet_eq same.limit4_eq)
     exact six.trans (gateway.trans (configured.trans
       ((install_routes_kept stages.routes).trans ((install4_kept stages.address4).trans taken))))
 
@@ -170,25 +173,24 @@ theorem stack_configure_keeps_limit4 {before after : Stack R MB} {addrs4 n4 addr
     after.ip.host.limit4 = before.ip.host.limit4 :=
   congrArg (·.2.2) (stack_configure_keeps ran)
 
-/-- `set_any_ip` writes the setting, and else leaves what `SameSixFit` compares. -/
+/-- `set_any_ip` writes the setting, and else leaves what `SameFitted` compares. -/
 theorem stack_set_any_ip_six_fit {before after : Stack R MB} {any_ip : Bool}
     (ran : Stack.set_any_ip before any_ip = ok after) :
-    SameSixFit { before.ip.host with config := { before.ip.host.config with any_ip } } after.ip.host := by
+    SameFitted { before.ip with host := { before.ip.host with config := { before.ip.host.config with any_ip } } }
+      after.ip := by
   unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at ran
   obtain ⟨_, passes, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨host, four, passes⟩ := Library.bind_ok_inv passes
   obtain ⟨host1, six, passes⟩ := Library.bind_ok_inv passes
   obtain rfl := Library.ok_inj passes
-  have first := (native_revalidate_owed_keeps_six_fit
-    (before := { before with ip := { before.ip with host :=
-      { before.ip.host with config := { before.ip.host.config with any_ip } } } })
-    (after := { before with ip := { before.ip with host } }) four)
-  have second := (native_revalidate_owed_keeps_six_fit (before := { before with ip := { before.ip with host } })
-    (after := { before with ip := { before.ip with host := host1 } }) six)
+  have first := SameFitted.of (IpLayerTop.revalidate_owed_reads StackDriven.ipMem_laws
+    (ip := { before.ip with host := { before.ip.host with config := { before.ip.host.config with any_ip } } }) four)
+  have second := SameFitted.of
+    (IpLayerTop.revalidate_owed_reads StackDriven.ipMem_laws (ip := { before.ip with host }) six)
   unfold Stack.copied at ran
   iterate 8 pop ran
   cases Library.ok_inj ran
-  exact SameSixFit.trans (h₂ := host) first second
+  exact first.trans second
 
 /-- IP of a new interface has places for four addresses and eight routes of each family. -/
 theorem iface_new_table_limits {D : Type} {driver : device.Device D} {address sources ports}

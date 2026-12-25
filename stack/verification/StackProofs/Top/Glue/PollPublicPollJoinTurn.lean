@@ -53,7 +53,7 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
       after.ifaceState.stack.last_now = before.ifaceState.stack.last_now ∧
       UdpSourceCacheEq before.ifaceState.stack after.ifaceState.stack ∧
       (∀ {P}, LinkKeeps P → P before.ifaceState.stack.link → P after.ifaceState.stack.link) ∧
-      SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host ∧
+      SameSettled before.ifaceState.stack.ip after.ifaceState.stack.ip ∧
       after.ifaceState.cx = before.ifaceState.cx ∧ after.ifaceState.changed = before.ifaceState.changed := by
     cases turn with
     | First =>

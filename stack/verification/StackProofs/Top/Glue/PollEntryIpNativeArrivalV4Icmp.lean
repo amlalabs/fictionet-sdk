@@ -487,7 +487,7 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
     have arrived : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s'
         ((l ++ preN) ++ [ev, age]) (h ++ .below b :: answer a) { st with q := qa } :=
       { atE with
-        places := atSt.places.kept (ip_arrive_keeps_six_fit ran).2.1
+        places := atSt.places.kept (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws ran)).settled.limits
         runs := runs, inv := agedInv, kept := kept
         v6_entries := by rw [agedEq]; exact atE.v6_entries
         aged := by rw [agedEq]; exact clock.symm

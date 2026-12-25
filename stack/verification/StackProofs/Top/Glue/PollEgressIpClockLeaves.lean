@@ -14,7 +14,6 @@ import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
 import FictionetLayerIp.Groups.wrap6
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_deferred_for
-import IpLayer.Effect.Ip.Wrap
 
 /-! Pure native IP-layer clock preservation leaves (`ip.host.now ≤ bound` and
 `ip.host.now = old`) for egress operations (`prepare`, `emit`, `wrap`,
@@ -537,19 +536,6 @@ theorem ip_emit_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
   pop2 h; cases (Library.ok_pair_inj h).1
   simpa only using ip_host_tick_clock_le htick hs hn
 
-/-- `Ip.wrap` preserves `ip.host.now ≤ bound` whenever `now ≤ bound`. -/
-theorem ip_wrap_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {s s' : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {bound : Nat}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
-    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-      mem s now rq out = ok (s', out'))
-    (hs : s.host.now.val ≤ bound) (hn : now.val ≤ bound) : s'.host.now.val ≤ bound := by
-  obtain ⟨clock, _, _, _, _, _, later, _, rfl⟩ := IpEffect.wrap_writes h
-  show clock.val ≤ bound
-  rw [later, Machines.callNow_val]
-  omega
-
 /-- `Ip.unsent` leaves `ip.host.now` unchanged. -/
 theorem ip_unsent_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -655,7 +641,6 @@ theorem ip_want_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 #print axioms ip_prepare_some_front
 #print axioms ip_prepare_clock_le
 #print axioms ip_emit_clock_le
-#print axioms ip_wrap_clock_le
 #print axioms ip_unsent_keeps_now
 #print axioms ip_deferred_for_keeps_now
 #print axioms ip_lower_progress_keeps_now

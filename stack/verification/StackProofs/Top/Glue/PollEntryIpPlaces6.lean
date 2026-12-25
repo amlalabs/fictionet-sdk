@@ -2,8 +2,10 @@ import IpLayer.Top.Form.Rfc
 import IpLayer.Top.Rfc.NoticeReconfig
 import IpLayer.Top.Rfc.ReportUnchanged
 import StackProofs.Top.Driven.Call
-import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixArrive
-import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixEmit
+import StackProofs.Top.Glue.IpSameReading
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 
 /-! # How many addresses and routes IP has places for
 
@@ -49,20 +51,20 @@ macro "keeps_places" : tactic =>
   `(tactic| first
     | rfl
     | assumption
-    | exact (ip_arrive_keeps_six_fit (by assumption)).2.1
-    | exact (ip_want_keeps_six_fit (by assumption)).2.1
-    | exact (ip_wrap_keeps_six_fit (by assumption)).2.1
-    | exact (ip_emit_keeps_six_fit (by assumption)).2.1
-    | exact (ip_unsent_keeps_six_fit (by assumption)).2.1
-    | exact (ip_prepare_keeps_six_fit (by assumption)).2.1
-    | exact (ip_refused_keeps_six_room (by assumption)).2.1
-    | exact (ip_release_keeps_six_room (by assumption)).2.1
-    | exact (ip_path_too_big_keeps_six_fit (by assumption)).2.1
-    | exact (ip_set_acquiring4_keeps_six_fit (by assumption)).2.1
-    | exact (ip_unblocked_keeps_six_fit (by assumption)).2.1
-    | exact (ip_lower_progress_keeps_six_fit (by assumption)).2.1
-    | exact (ip_expire_keeps_six_fit (by assumption)).2.1
-    | exact (ip_apply6_keeps_six_fit (by assumption)).2.1)
+    | exact (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws (by assumption))).settled.limits
+    | exact (SameFitted.of (IpLayerTop.want_reads StackDriven.ipMem_laws (by assumption))).settled.limits
+    | exact (SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws (by assumption)).mono fun _ _ => IpLayerTop.Wrapped.fitted)).settled.limits
+    | exact (SameFitted.of (IpLayerTop.emit_reads StackDriven.ipMem_laws (by assumption))).settled.limits
+    | exact (SameFitted.of (IpLayerTop.unsent_reads StackDriven.ipMem_laws (by assumption))).settled.limits
+    | exact (SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws (by assumption))).settled.limits
+    | exact (SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws (by assumption))).limits
+    | exact (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws (by assumption))).limits
+    | exact (SameFitted.of (IpLayerTop.path_too_big_reads StackDriven.ipMem_laws (by assumption))).settled.limits
+    | exact (SameFitted.of (IpLayerTop.set_acquiring4_reads StackDriven.ipMem_laws (by assumption))).settled.limits
+    | exact (SameFitted.of_reads fun _ => IpLayerTop.unblocked_reads (by assumption)).settled.limits
+    | exact (SameFitted.of (IpLayerTop.lower_progress_reads StackDriven.ipMem_laws (by assumption))).settled.limits
+    | exact (SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws (by assumption))).settled.limits
+    | exact (SameFitted.of (IpLayerTop.apply6_reads StackDriven.ipMem_laws (by assumption))).settled.limits)
 
 /-- IP has the start's places: of a relation at the state before the call, kept by the call. Each
 relation adds its own rule. -/

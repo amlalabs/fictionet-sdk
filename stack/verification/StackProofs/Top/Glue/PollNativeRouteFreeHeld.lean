@@ -42,7 +42,7 @@ theorem IpNativeEvolvedAt.held_arrival (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g
   obtain ⟨k, full, group, ev, above, up, free, here, made, taken, closed, gives, ⟨step, -⟩, shown, heldIs, reads,
     packet, left, host, release⟩ := holds.gives
   obtain ⟨entry, n, z, _, _, member, -, -, -, finished, -⟩ := id made
-  have limits := (ip_arrive_keeps_six_fit actual).2.1
+  have limits := (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws actual)).settled.limits
   have nowT : (callNow now).val = callTime now := callNow_val now
   have freeNow : free.host.now.val = callTime now := by rw [host, moved]; exact nowT
   have held : q'.six.held = q'.six.assigned.take (min 4 free.host.address_limits.2.val) := by

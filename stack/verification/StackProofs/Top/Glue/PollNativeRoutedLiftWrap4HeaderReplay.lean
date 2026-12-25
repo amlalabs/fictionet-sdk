@@ -151,16 +151,6 @@ theorem ipNativeRouted_header4_now
       routed (fun _ => .inr is) route⟩
   | v6 dest _ _ | v6Refused dest _ => rw [destination] at dest; cases dest
 
-/-- The IPv4 wrap writes neither field of the native IPv6 hop cache. -/
-theorem ip_wrap4_keeps_last6
-    {s s' : StackDriven.IpState R MB} {now : U64} {rq : IpSend U32 Unit}
-    {sa : Array U8 4#usize} {out out' : Slice U8} (source : rq.source = .V4 sa)
-    (h : (ipLayer R MB).wrap s now rq out = ok (s', out')) :
-    s'.host.last6 = s.host.last6 ∧ s'.host.last6_until = s.host.last6_until := by
-  obtain ⟨_, _, _, _, _, _, _, last6, rfl⟩ := IpEffect.wrap_writes h
-  exact last6 sa source
-
 #print axioms ipNativeRouted_header4_now
-#print axioms ip_wrap4_keeps_last6
 
 end StackGlue.Poll
