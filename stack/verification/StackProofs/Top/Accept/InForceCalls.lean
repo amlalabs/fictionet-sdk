@@ -1,3 +1,4 @@
+import IpLayer.Top.Runs.Addresses
 import StackProofs.Top.Accept.ReadsStored
 import StackProofs.Top.Accept.LinkAsked
 import StackProofs.Top.Accept.LinkGivenRecord
@@ -34,6 +35,32 @@ theorem inForce_poll_given6 {s : Settings} {after : p.State} {m : PublicModel p}
   have held := (reached.lower.held.shown.1.addrs6 nativeAddress).mpr asked
   obtain ⟨own, here, rfl⟩ := List.mem_map.mp held
   exact given6_reached_record reached (medium.symm.trans ethernet) records ticks here
+
+/-- After a poll clears the request, the IP state of the record holds the addresses and full
+static route prefixes shown by the interface. -/
+theorem inForce_poll_ip {s : Settings} {after : p.State} {m : PublicModel p} {st : IpLayerTop.IpEvolvedState}
+    (reached : PublicReached p after m) (ip : s.ip = m.base.ipCfg)
+    (run : ControlRun s.ip (ipStart s) m.ipLog st) (clear : after.ifaceState.changed = false)
+    (limits : after.ifaceState.stack.ip.host.route_limits = (8#usize, 8#usize)) :
+    let a := after.ifaceState.cx.addressing
+    st.addrs4 = requested4 a ∧ st.q.six.configured.map (·.cidr) =
+      (requested6 a).map IpLayerSend.cidr6Of ∧ st.gateway4 = a.routing.gateway4 ∧
+      st.routes4 = a.routing.routes4.val.take a.routing.routes4_len.val ∧
+      st.routes6 = a.routing.routes6.val.take a.routing.routes6_len.val := by
+  have held := reached.lower.held
+  have shown := held.addressing_of_clear clear
+  have installed : InstalledContextRoutes after.ifaceState := by
+    have routes := reached.lower.installed
+    rw [← shown] at routes
+    exact routes
+  obtain ⟨four, six, gateway, routes4, routes6⟩ := ip_routing_read reached ip run
+  obtain ⟨asked4, asked6⟩ := installed.requested limits
+  exact ⟨four.trans (held.addrs4.trans (congrArg requested4 shown.symm)),
+    (congrArg (List.map (·.cidr)) six).trans
+      ((IpLayerTop.configuredOf_cidrs _).trans
+        (held.configured6.trans (congrArg (fun a => (requested6 a).map IpLayerSend.cidr6Of) shown.symm))),
+    gateway.trans (held.gateway4.trans (congrArg (·.routing.gateway4) shown.symm)),
+    routes4.trans asked4, routes6.trans asked6⟩
 
 /-- `InForce` after a call that is no poll, when the records hold. -/
 theorem inForce_call {o : Offsets} {s : Settings} {before after : p.State} {past m : PublicModel p} {n : Nat}
