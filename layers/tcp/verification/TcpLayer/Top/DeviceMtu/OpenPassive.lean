@@ -1,6 +1,6 @@
 import TcpLayer.Lemmas.OurSynsWs
 import TcpLayer.Lemmas.Handshake.Open.Unended
-import StackProofs.Top.Glue.PollEntryTcpEventMtuFresh
+import TcpLayer.Lemmas.DeviceMtu.Fresh
 import TcpLayer.Lemmas.Handshake.Open.Helpers
 import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
@@ -15,7 +15,7 @@ yet (the listener can be opened either before or after `Tcp.set_device_mtu`, and
 the live device MTU when a peer SYN is accepted), and preserves every unaffected slot
 `j ≠ at_` verbatim. -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin
@@ -23,7 +23,7 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpDeviceMtu
 
 section PassiveOpenStep
 
@@ -508,4 +508,4 @@ theorem TcpEventMtuOpenRel.step_open_passive
 
 end PassiveOpenStep
 
-end StackGlue.Poll
+end TcpDeviceMtu

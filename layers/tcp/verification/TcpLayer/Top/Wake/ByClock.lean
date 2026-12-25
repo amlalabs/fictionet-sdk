@@ -1,6 +1,5 @@
 import TcpLayer.Lemmas.Late.ByClock
 import TcpLayer.Lemmas.Late.Clock
-import TcpLayer.Lemmas.Late.Connection
 import TcpLayer.Top.Calls.OpenNow
 import TcpLayer.Top.Calls.Relation
 

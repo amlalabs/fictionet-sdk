@@ -126,7 +126,7 @@ theorem PublicSyncCall.tcp_fixed_mtu {before after : State}
   | true =>
     simp only [↓reduceIte] at done
     have run := (sync_sockets_slow_return done).tcpHost
-    have same_ := (tcp_set_device_mtu_eq.mp (mtu ▸ TcpTop.setDeviceMtu rel)).symm
+    have same_ := (TcpDeviceMtu.tcp_set_device_mtu_eq.mp (mtu ▸ TcpTop.setDeviceMtu rel)).symm
     have run : (TcpLayerTopInv.tcpTakes tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.unblocked before.sockets.tcp.host =
         ok after.sockets.tcp.host := by rw [← same_] at run ⊢; exact run
     obtain ⟨kept, base, related⟩ := rel

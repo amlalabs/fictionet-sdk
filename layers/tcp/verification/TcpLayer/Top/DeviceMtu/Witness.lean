@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryTcpEventMtuOpenActive
+import TcpLayer.Top.DeviceMtu.OpenActive
 
 /-! A numerical coexistence witness for two native TCP rows after an MTU reduction. -/
 
@@ -7,7 +7,7 @@ open TcpLayerTopInv TcpLayerTopJoin TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpDeviceMtu
 
 /-- Starting with a live 1460-byte row at device MTU 1500, the native MTU write
 and a legal IPv4 active OPEN of a distinct closed slot keep the old row
@@ -67,4 +67,4 @@ theorem TcpEventMtuOpenRel.step_open_active_ipv4_1500_to_576
 
 #print axioms TcpEventMtuOpenRel.step_open_active_ipv4_1500_to_576
 
-end StackGlue.Poll
+end TcpDeviceMtu

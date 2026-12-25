@@ -1,4 +1,4 @@
-import TcpLayer.Top.Answers.NothingToSend
+import TcpLayer.Top.Answers.WindowTaken
 import TcpLayer.Lemmas.Data.General.Go.Host.Rto.AdvancingAckSentBefore
 import TcpLayer.Lemmas.Arrive.AdvanceUnaHotFields
 import TcpLayer.Lemmas.Arrive.AdvanceUnaDrained
@@ -6,11 +6,9 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckFields
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckWire
 import TcpLayer.Lemmas.Arrive.UnaStepReceiveStorage
 import TcpLayer.Lemmas.Data.General.Predicted.Rxw.Keeps
-import TcpLayer.Effect.Arrive.TakeWindow
 import TcpLayer.Effect.Arrive.AdvanceUna
 import TcpLayer.Effect.Tcp.TakePredicted
 import TcpLayer.Effect.Seq.Reached
-import TcpLayer.Effect.Arrive.RecordWindow
 import StackProofs.Top.Glue.PollTcpUnsentEmpty
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Top.CallForm.AdvanceUnaInnerHotResend
@@ -68,42 +66,12 @@ theorem loopback_echo_take_window_less_six (x : LoopbackTcpRow) (position una ac
     intro zero
     rw [zero] at positive
     exact absurd positive (by decide)
-  have diff : ack - una = ok 6#u64 := by
-    obtain ⟨n, hn, hv⟩ := Library.ok_of_spec (U64.sub_spec (x := ack) (y := una) (by omega))
-    rw [hn]; congr 1; apply UScalar.eq_of_val_eq; have h := hv; change n.val = 6; omega
-  have shrink : seq.sub0 x.incarnation.send.window 6#u64 = ok after := by
-    rw [TcpEffect.sub0_eq, window]
-    congr 1
-    apply UScalar.eq_of_val_eq
-    rw [Library.u64_saturating_sub_val]
-    change before.val - 6 = after.val
-    omega
-  have idle : TcpLayerAnswers.FinSent x := .of_none fin
-  by_cases newer : TcpEffect.updateWindowNewer x position ack = true
-  · refine ⟨position, ack, after, ?_, opens⟩
-    have upd := loopback_update_window_inside bRef bMut eRef eMut x position ack after room
-    simp only [newer, ↓reduceIte] at upd
-    have notWider : ¬ after > x.incarnation.send.window := by
-      rw [window]
-      intro wider
-      change before.val < after.val at wider
-      omega
-    simp only [notWider, ↓reduceIte] at upd
-    rw [TcpEffect.take_window_effect]
-    refine ⟨.matched upd rfl rfl, Eq.symm (TcpLayerAnswers.no_wait_taken ?_ ?_ ?_)⟩
-    exacts [fun _ => opens, text, idle]
-  · refine ⟨x.incarnation.send.wl1, x.incarnation.send.wl2, x.incarnation.send.taken, ?_, some_⟩
-    have upd := loopback_update_window_inside bRef bMut eRef eMut x position ack after room
-    simp only [newer, Bool.false_eq_true, ↓reduceIte] at upd
-    have stale : x.incarnation.send.wl1 ≠ position ∨ x.incarnation.send.wl2 ≠ ack := by
-      by_contra both
-      simp only [not_or, not_not, ne_eq] at both
-      apply newer
-      rw [TcpEffect.updateWindowNewer_iff, both.1, both.2]
-      left; exact ⟨rfl, by omega⟩
-    rw [TcpEffect.take_window_effect]
-    refine ⟨.shrunk_nonzero upd stale diff shrink opens, Eq.symm (TcpLayerAnswers.no_wait_taken ?_ ?_ ?_)⟩
-    exacts [fun _ => opens, text, idle]
+  rw [TcpLayerAnswers.take_window_rest bRef bMut eRef eMut (by rw [window]; omega) (by omega) opens room text
+    (.of_none fin)]
+  unfold TcpLayerAnswers.windowTaken
+  split
+  · exact ⟨_, _, _, rfl, opens⟩
+  · exact ⟨_, _, _, rfl, some_⟩
 
 /-- `take_window` after an ACK of six octets on a row whose send window is
 8192 leaves SND.WND at 8186. -/

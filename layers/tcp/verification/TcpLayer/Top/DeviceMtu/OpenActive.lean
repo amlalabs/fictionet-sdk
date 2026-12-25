@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryTcpEventMtuFresh
+import TcpLayer.Lemmas.DeviceMtu.Fresh
 import TcpLayer.Lemmas.Handshake.Open.Fresh.Active.StepFreshOpenActiveWithEstimator.RowMatch
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.Facts
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.Records
@@ -18,7 +18,7 @@ the returned `SynSent` row seeds `receive_mss`, `send_mss`, `congestion.mss`, an
 `TcpEventMtuOpenRel` with the new incarnation recorded at `curMtu`, and preserves
 every unaffected slot `j ≠ at_` and its opening MTU verbatim. -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin
@@ -26,7 +26,7 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpDeviceMtu
 
 section ActiveOpenStep
 
@@ -681,4 +681,4 @@ theorem TcpEventMtuOpenRel.step_open_active
 
 end ActiveOpenStep
 
-end StackGlue.Poll
+end TcpDeviceMtu
