@@ -1631,9 +1631,6 @@ impl<M: Memory> Link<M> {
         }
         let (destination, slot) = self.destination_slot(&request.next_hop);
         if let Some(to) = destination {
-            if self.stale_would_fill_active(&request.next_hop) {
-                return Sending::Later;
-            }
             return Sending::Now(Header {
                 len: HEADER,
                 requested: (to, slot),
@@ -2173,30 +2170,6 @@ impl<M: Memory> Link<M> {
         if len <= scratch.len() {
             self.emit(now, &mut scratch[..len]);
         }
-    }
-
-    /// True when sending to a `Stale` IPv6 next hop, or a `Reachable` one
-    /// whose `ReachableTime` may have run out by the time the datagram is
-    /// wrapped, would start NUD and fill the last active Neighbor Cache slot
-    /// (RFC 4861 §7.3.3).
-    #[allow(
-        clippy::inline_always,
-        reason = "asked for every frame sent to a resolved hop: part of the fused pass, not a call"
-    )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    fn stale_would_fill_active(&self, next_hop: &Address) -> bool {
-        let Address::V6(a) = *next_hop else {
-            return false;
-        };
-        if a[0] == 0xff {
-            return false;
-        }
-        let Some(en) = self.nd.entry(u128::from_be_bytes(a)) else {
-            return false;
-        };
-        let reach = en.reach;
-        matches!(reach, nd::Reach::Stale | nd::Reach::Reachable)
-            & (self.nd.active_count() + 1 >= self.nd.cache_len())
     }
 }
 

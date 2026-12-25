@@ -520,7 +520,7 @@ private theorem witness_link_header_ready_slot1 :
   have hSame : ({ witnessLink with medium := .Ethernet } : StackDriven.LinkState) = witnessLink := rfl
   have hHop : (witnessUnit (.V4 witnessReadyIpBytes)).requested.next_hop = .V4 witnessReadyIpBytes := rfl
   simp only [hSup, hFits, hMed, hHop, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-    hSame, hDest, fictionet_layer_link.Link.stale_would_fill_active, bne_self_eq_false]
+    hSame, hDest, bne_self_eq_false]
 
 /-- Concrete verified native Ethernet state witness for the refused-IP-head
 ready-successor branch. Starts from an explicit 1500-byte Ethernet state

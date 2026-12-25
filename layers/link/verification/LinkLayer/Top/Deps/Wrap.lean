@@ -487,79 +487,15 @@ private theorem wrap_v6_step_join {c : _root_.Link.Calls.Config}
       refine ⟨en, m', hcache_q1, hne_inc, hlink, hrdst, ?_⟩
       dsimp only [qm, qt2, qt, ns]; rw [hq1_at]
 
-/-- When `header` lets a packet to an IPv6 hop go, the hop is an address, and a STALE or REACHABLE row it has may
-become active. -/
-theorem header_v6_room {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+/-- When `header` lets a packet to an IPv6 hop go, the hop is neither the unspecified nor the loopback address. -/
+theorem header_v6_usable {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) {rq : fictionet_interface_packets.Frame U32} {a : Std.Array U8 16#usize}
     (hhop : rq.next_hop = .V6 a) {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
     (hhdr : LinkEffect.headerAnswer Mem s rq = ok (.Now hd)) :
-    core.num.U128.from_be_bytes a ≠ 0#u128 ∧
-      ∀ nb ∈ s.nd.cache.val, nb.address = core.num.U128.from_be_bytes a →
-        (nb.entry.reach = .Stale ∨ nb.entry.reach = .Reachable) →
-        activeCount s.nd.cache.val + 1 < 8 ∧ core.num.U128.from_be_bytes a ≠ 1#u128 := by
-  obtain ⟨o, header_v6_post⟩ := LinkLayerNdWire.header_v6_spec inv rq a hhop
-  have ho := header_v6_post.run
-  have hnow := header_v6_post.now
-  change LinkEffect.headerAnswer Mem s rq = ok o at ho
-  rw [hhdr, ok.injEq] at ho; subst ho
-  obtain ⟨-, -, haddr_nz, hne1, -, hnot_stale_fill⟩ := hnow _ rfl
-  let addr := core.num.U128.from_be_bytes a
-  have ha16 : a.val.length = 16 := a.property
-  refine ⟨haddr_nz, ?_⟩
-  intro nb hnb_mem hnb_addr hnb_stale
-  refine ⟨?_, hne1⟩
-  by_cases hff : a.val[0]'(by omega) = 255#u8
-  · exfalso
-    have hm := (LinkLayerNdWire.isMulticast_from_be_bytes a).mpr hff
-    rw [isMulticast_ip6Of, decide_eq_true_eq] at hm
-    have hnm := inv.cache_nonmcast nb hnb_mem (hnb_addr ▸ haddr_nz)
-    rw [hnb_addr] at hnm; exact hnm hm
-  · obtain ⟨b, hb, hb_iff⟩ := LinkLayerNdWire.stale_would_fill_active_spec s a
-    rw [hnot_stale_fill, ok.injEq] at hb; subst hb
-    by_contra hge
-    have hnot_failed : nb.failed = false := by
-      cases hfl : nb.failed with
-      | false => rfl
-      | true =>
-        have hinc := (inv.cache_failed nb hnb_mem (hnb_addr ▸ haddr_nz) hfl).1
-        rcases hnb_stale with hs | hs <;> rw [hinc] at hs <;> cases hs
-    have hge8 : LinkLayerNdWire.liveActiveCount s.nd.cache.val + 1 ≥ 8 := by
-      have hlive_eq : LinkLayerNdWire.liveActiveCount s.nd.cache.val = activeCount s.nd.cache.val := by
-        unfold LinkLayerNdWire.liveActiveCount activeCount LinkLayerNdWire.isActiveNb
-        apply List.countP_congr
-        intro x _; cases x.failed <;> rfl
-      omega
-    have hen : nd.Nd.entry Mem s.nd addr = ok (some nb.entry) := by
-      obtain ⟨oe, hoe, -, hnone_e⟩ := LinkLayerNdWire.nd_entry_spec s.nd addr
-      cases oe with
-      | none =>
-        exfalso
-        have hall := (hnone_e rfl).resolve_left haddr_nz
-        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb_mem
-        have h8 : s.nd.cache.val.length = 8 := s.nd.cache.property
-        rcases hall with hall_none | ⟨i, hi, nb', hnb'_get, hnb'_addr, hnb'_fl⟩
-        · exact hall_none j (by omega) _ (List.getElem?_eq_getElem hj) hnb_addr
-        · by_cases hij : i = j
-          · subst hij
-            rw [List.getElem?_eq_getElem hj] at hnb'_get; cases hnb'_get
-            rw [hnot_failed] at hnb'_fl; cases hnb'_fl
-          · exact inv.cache_nodup i j hi (by omega) hij nb' _ hnb'_get (List.getElem?_eq_getElem hj)
-              (hnb'_addr ▸ haddr_nz) (hnb_addr ▸ haddr_nz) (hnb'_addr.trans hnb_addr.symm)
-      | some en =>
-        obtain ⟨oe', hoe', hsome_e, -⟩ := LinkLayerNdWire.nd_entry_spec s.nd addr
-        rw [hoe, ok.injEq] at hoe'; subst hoe'
-        obtain ⟨-, i, hi, nb', hnb'_get, hnb'_addr, hnb'_en, -⟩ := hsome_e en rfl
-        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb_mem
-        have h8 : s.nd.cache.val.length = 8 := s.nd.cache.property
-        by_cases hij : i = j
-        · subst hij
-          rw [List.getElem?_eq_getElem hj] at hnb'_get; cases hnb'_get
-          rw [hnb'_en]; exact hoe
-        · exfalso
-          exact inv.cache_nodup i j hi (by omega) hij nb' _ hnb'_get (List.getElem?_eq_getElem hj)
-            (hnb'_addr ▸ haddr_nz) (hnb_addr ▸ haddr_nz) (hnb'_addr.trans hnb_addr.symm)
-    have htrue := hb_iff.mpr ⟨hff, ⟨nb.entry, hen, hnb_stale⟩, hge8⟩
-    cases htrue
+    core.num.U128.from_be_bytes a ≠ 0#u128 ∧ core.num.U128.from_be_bytes a ≠ 1#u128 := by
+  obtain ⟨_, post⟩ := LinkLayerNdWire.header_v6_spec inv rq a hhop
+  obtain ⟨-, -, used, other, -⟩ := post.now _ (Library.ok_inj (post.run.symm.trans hhdr))
+  exact ⟨used, other⟩
 
 /-- What `wrap_v6_full` gives about `s1`, `out'`, `es`, `q1`. -/
 structure WrapV6FullPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize) (now : U64) (out : Slice U8) (s1 : ArrayLink) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (es : List _root_.Link.Calls.Ev) (q1 : _root_.Link.Calls.State) : Prop where
@@ -599,12 +535,11 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
   have hnow := header_v6_post.now
   change LinkEffect.headerAnswer Mem s rq = ok o at ho
   rw [hhdr, ok.injEq] at ho; subst ho
-  obtain ⟨rfl, -, -, -, ⟨toMac, hdst⟩, -⟩ := hnow _ rfl
+  obtain ⟨rfl, -, haddr_nz, hne1, ⟨toMac, hdst⟩⟩ := hnow _ rfl
   let addr := core.num.U128.from_be_bytes a
-  obtain ⟨haddr_nz, hstale_active⟩ := header_v6_room inv hhop hhdr
   obtain ⟨s1, es_pre, q1, m, es_post, q', hwrap6, hrun_pre, hsil_pre, hq1_clk, hq1_en, hq1_pre,
       hm_at, quietAfter, hrun_post, hsil_post, inv'⟩ :=
-    LinkLayerNdCore.wrapping6_spec inv now addr out haddr_nz hstale_active
+    LinkLayerNdCore.wrapping6_spec inv now addr out haddr_nz hne1
   have hs1_addr : s1.address = s.address := by
     have h1 : macOf s1.address = macOf s.address := inv'.station_mac.symm.trans inv.station_mac
     have hval : s1.address.val = s.address.val := by
