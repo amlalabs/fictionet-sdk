@@ -25,13 +25,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {nm : TcpName} {row : conn.Conn Bf Rn}
 
 theorem TcpRel.left_of_timeWait (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (empty : ListensEmpty mem s)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (named : row.generation = nm.generation) (waits : row.incarnation.state = .TimeWait) :
     ∃ x ∈ subLog (tcpNameId nm) (toHostLog (project l)), UserLeft x.ev := by
   have open_ : row.incarnation.state ≠ .Closed := by rw [waits]; exact nofun
   obtain ⟨cs, c, log, inNames, reads, now, -, -⟩ :=
     active_connectionLog (P := fun _ _ => True) rel read named open_ fun _ _ _ _ _ => trivial
-  obtain ⟨-, state⟩ := open_row_state rel (fun is => nomatch waits.symm.trans is) read named open_ reads now
+  obtain ⟨-, state⟩ := open_row_state rel empty read named open_ reads now
   rw [waits] at state
   have record := reads.1 _ inNames
   obtain ⟨inside, rfl⟩ := TcpLayerRowAsLog.current_is_last record now
@@ -50,7 +51,7 @@ theorem TcpRel.left_of_timeWait (rel : TcpRel mem laws config key cookieKey devi
   exact ⟨x, told, by rw [is]; exact .inl rfl⟩
 
 theorem TcpRel.not_listen_of_active (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (empty : TcpEffect.ListenEmpty row)
+    (empty : ListensEmpty mem s)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (named : row.generation = nm.generation) {t : Nat} {pair : Option (Lookup.Pair Address)} {here : Address}
     {port : UInt16} {remote : Lookup.Socket Address} {b : Bool} {route : Option (List Nat)}

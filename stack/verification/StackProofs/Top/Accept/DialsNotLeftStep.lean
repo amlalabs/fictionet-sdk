@@ -120,11 +120,10 @@ theorem StandsWith.not_left_step {seen : List (PublicObservation p)} {step : Ste
     obtain ⟨was, refused⟩ := tells.left_by_refused fresh dialled (events ▸ mem_userCalls_answered taken) kinds
     obtain ⟨-, row, read, named, owned⟩ := stands.program.row_owns stands.table (stands.dials.each d was).nm
     rcases stands.refused_left read named owned (shown.said ▸ refused) made taken leaves with waits | listens
-    · obtain ⟨y, inside, gone⟩ := rel.left_of_timeWait read named waits
+    · obtain ⟨y, inside, gone⟩ := rel.left_of_timeWait stands.table.listens read named waits
       exact stands.notLeft d was y inside gone
     · obtain ⟨_, _, _, _, opened⟩ := stands.syns.opened was
-      have seat := TcpLayerTopJoin.slotSome_of_read p.storage.tcpLayer (related_counted rel) read
-      exact rel.not_listen_of_active (stands.table.listens _ row seat) read named opened listens
+      exact rel.not_listen_of_active stands.table.listens read named opened listens
   | poll _ polls =>
     refine (userCalls_ne_nil crossed ?_).elim
     cases call <;> first | exact told_ | cases polls
