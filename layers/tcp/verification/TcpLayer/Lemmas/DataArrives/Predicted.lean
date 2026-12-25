@@ -131,7 +131,8 @@ theorem predicted_text (laws : TcpStorageLaws mem) {t after : Tcp M Bf Rn Rw Ow}
       refine le_trans (show (UScalar.cast .U64 text).val ≤ (UScalar.cast .U64 room).val from fitsRoom) ?_
       rw [TcpLayerArrive.cast_usize_u64, same, size]
     obtain ⟨a, taken, data⟩ := predicted_takes_data (flags := UScalar.cast .U8 (i4 &&& 255#u32)) (window := window)
-      laws row est noFin off keepAlive early bare sending opened (Bool.eq_false_of_not_eq_true awake ▸ dueRun) nextRun unaRun unaMax
+      laws row est noFin off keepAlive early bare sending opened
+      (Bool.eq_false_of_not_eq_true awake ▸ dueRun) nextRun unaRun unaMax
       (by have := show (Slice.len bytes).val ≤ _ from short; rwa [Slice.len_val] at this) shift low recvRing long
       fitsWindow fitsRoom a20 a22 a24 a26 a28 aTotal sumRun zero
     exact ⟨a, (Library.ok_pair_inj (whole.symm.trans taken)).2, data⟩
