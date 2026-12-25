@@ -266,8 +266,6 @@ theorem neverDelay_refuted : ¬ NetworkCallsMeet neverDelay := by
   obtain ⟨rfl, _⟩ := Library.ok_pair_inj told
   exact (a_poll_is_due start e _).2 core ran
 
-open private loopback_sent from StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
-
 theorem reads_refuted : ¬ NetworkCallsMeet reads := by
   intro meets
   obtain ⟨_, _, start, ⟨e⟩⟩ := some_exchange
