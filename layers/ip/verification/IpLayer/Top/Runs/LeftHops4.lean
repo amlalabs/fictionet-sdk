@@ -63,31 +63,33 @@ theorem Left4.of_revalidated6 {paths : HostPaths} {owed owed' : List StackBounda
 
 /-- What an event about an IPv6 packet makes is an IPv6 packet. -/
 theorem takenStep_makes6 (leaves : touchesHops4 ev = false) (step : TakenStep wide cfg IpLayerHost.ipChoices q ev q')
-    {f : StackBoundary.Frame} (member : f ∈ owedMadeBy ev) : byteAt f.bytes 0 / 16 = 6 := by
+    {f : StackBoundary.Frame} (member : f ∈ owedMadeBy ev) : 40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6 := by
   cases ev
   case icmp6 =>
     obtain ⟨_, _, _, _, accepted, answer, _⟩ := step
-    exact (answer6_held (c := q.cfg6 wide) accepted.1 accepted.2.1 rfl answer f member).version
+    have sent := answer6_held (c := q.cfg6 wide) accepted.1 accepted.2.1 rfl answer f member
+    exact ⟨sent.long, sent.version⟩
   case completeReasmIcmp6 =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, accepted, answer, _⟩ := step
-    exact (answer6_held (c := q.cfg6 wide) accepted.1 accepted.2.1 rfl answer f member).version
+    have sent := answer6_held (c := q.cfg6 wide) accepted.1 accepted.2.1 rfl answer f member
+    exact ⟨sent.long, sent.version⟩
   case reject6 =>
     obtain ⟨⟨_, _, sent, shape⟩ | silent, _⟩ := step
-    · exact report6_version shape sent.2 f member
+    · exact report6_packet shape sent.2 f member
     · rw [silent.1] at member; cases member
   case handBack6 =>
     obtain ⟨⟨_, _, _, _, _, _, _, sent, shape⟩ | silent, _⟩ := step
-    · exact report6_version shape sent f member
+    · exact report6_packet shape sent f member
     · rw [silent.1] at member; cases member
   case completeReasmReject6 =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, sent, shape⟩ | silent, _⟩ := step
-    · exact report6_version shape sent.2 f member
+    · exact report6_packet shape sent.2 f member
     · rw [silent.1] at member; cases member
   case expireReasm6 =>
     obtain ⟨_, _, _, _, _, answer, _⟩ := step
     obtain rfl := Option.mem_toList.mp member
     obtain ⟨_, report, out, x, _, _, sent, rfl, same⟩ := answer
-    exact report6_version (owe := some f) same sent f member
+    exact report6_packet (owe := some f) same sent f member
   all_goals first | exact (Bool.false_ne_true.symm leaves).elim | exact (List.not_mem_nil member).elim
 
 theorem takenStep_left4 (leaves : touchesHops4 ev = false) (step : TakenStep wide cfg IpLayerHost.ipChoices q ev q') :
@@ -96,7 +98,7 @@ theorem takenStep_left4 (leaves : touchesHops4 ev = false) (step : TakenStep wid
     intro f inside four
     rw [is] at inside
     refine (List.mem_append.mp inside).resolve_right fun new => ?_
-    have := takenStep_makes6 leaves step new
+    have := (takenStep_makes6 leaves step new).2
     have := four.version
     omega
   cases ev with

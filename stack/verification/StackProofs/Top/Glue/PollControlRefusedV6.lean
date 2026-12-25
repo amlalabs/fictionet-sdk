@@ -27,10 +27,12 @@ theorem judged_handBack6
     JudgedStep c₀ st (routedEv (.handBack6 t.val p link why owe) t address none) st' := by
   have is_ : wholeEvent (routedEv (.handBack6 t.val p link why owe) t address none) =
       some (.handBack6 t.val p link why owe) := by unfold routedEv; split <;> rfl
-  refine ⟨one.1, fun _ _ => ⟨?_, fun _ => one.2.2 _ _ (rule_of_wholeEvent is_), ?_, .other fun ev known => ?_⟩⟩
+  refine ⟨one.1, fun _ _ => ⟨?_, fun _ more is f inside => ?_, ?_, .other fun ev known => ?_⟩⟩
   · unfold Explained
     rw [is_]
     exact ⟨six, fun none_ => quietError6_reasons (quiet none_)⟩
+  · obtain ⟨now, time, first⟩ := one.2.2 _ _ (rule_of_wholeEvent is_) more is f inside
+    exact ⟨now, time.imp_left And.left, first⟩
   · unfold Arrived
     rw [is_]
     trivial
