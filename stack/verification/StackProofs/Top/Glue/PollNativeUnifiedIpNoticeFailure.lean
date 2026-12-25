@@ -70,7 +70,7 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
       hi.2.2.2.2.2.1, trivial⟩) runs
   exact atSt.notice_arrives_quiet (ev := ev) htail (ipEvQuiet_of_normal _) rfl actual (st' := { st with q := hopLost u.next_hop st.q }) { atSt with
     places := atSt.places.kept (congrArg tableLimits host :)
-    runs, inv := left.toUnified
+    runs, inv := IpNativeRoutedInv.toUnified left
     noStale4 := by rw [host, redirOf_past]; exact atSt.noStale4.imp_right (·.past _)
     clean6 := atSt.clean6.of_subset_routes fun _ left => .inl (List.mem_filter.mp left).1
     lt1280NoV6 := by rw [host]; exact atSt.lt1280NoV6
