@@ -1,0 +1,47 @@
+import StackProofs.Acceptance.PublicProfile
+import StackProofs.Effect.Iface.Full
+
+/-! # How a phase of the egress loop ends -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- The device took no frame, or there is nothing more to send now: then `resume` says whether the egress goes on. -/
+inductive EgressEnd where
+  | full
+  | quiet (resume : Bool)
+
+/-- The bit that asks for another phase. -/
+def EgressEnd.resumes : EgressEnd → Bool
+  | .full => false
+  | .quiet resume => resume
+
+variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+
+/-- What the phase does last: with the device full, the text TCP holds back waits from the clock of the stack. -/
+def EgressEnd.settle (tcp : sockets.TcpMemory TM TE B G C O) (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) :
+    EgressEnd → Result (EgressState R MB D TM UM TE UE B G C O U P Rows Addr)
+  | .full => do
+    let sockets ← StackEffect.heldTextWaits tcp s.ifaceState.stack.last_now s.sockets
+    ok { s with sockets }
+  | .quiet _ => ok s
+
+variable {tcp : sockets.TcpMemory TM TE B G C O} {s out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+
+/-- The state stays, or TCP's call ran on its host. -/
+theorem EgressEnd.settle_cases {ended : EgressEnd} (run : ended.settle tcp s = ok out) :
+    s = out ∨ ∃ host, fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst
+        s.sockets.tcp.host s.ifaceState.stack.last_now = ok host ∧
+      { s with sockets := { s.sockets with tcp := { s.sockets.tcp with host } } } = out := by
+  cases ended with
+  | quiet => exact .inl (Library.ok_inj run)
+  | full =>
+    obtain ⟨sockets, waits, run⟩ := Library.bind_ok_inv run
+    obtain rfl := Library.ok_inj run
+    exact (StackEffect.heldTextWaits_cases waits).imp (· ▸ rfl) fun ⟨host, called, same⟩ => ⟨host, called, same ▸ rfl⟩
+
+end StackGlue.Poll
