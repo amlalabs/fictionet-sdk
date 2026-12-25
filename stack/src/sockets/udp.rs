@@ -201,10 +201,6 @@ pub struct UdpSockets<UM: UdpMemory> {
     pub(crate) count: usize,
     pub(crate) queue_entries: usize,
     pub(crate) queue_bytes: usize,
-    /// The most data octets a datagram to an IPv4 destination carries.
-    pub(crate) payload4_max: usize,
-    /// The same to an IPv6 destination.
-    pub(crate) payload6_max: usize,
 }
 
 impl<UM: UdpMemory> Clone for UdpSockets<UM>
@@ -220,8 +216,6 @@ where
             count: self.count,
             queue_entries: self.queue_entries,
             queue_bytes: self.queue_bytes,
-            payload4_max: self.payload4_max,
-            payload6_max: self.payload6_max,
         }
     }
 }
@@ -241,8 +235,6 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             count: 0,
             queue_entries,
             queue_bytes,
-            payload4_max: usize::MAX,
-            payload6_max: usize::MAX,
         }
     }
 
@@ -537,17 +529,6 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             }
         }
         handed
-    }
-
-    /// The largest datagrams IP takes now (`MMS_S`), changed with the
-    /// interface's configuration or link MTU. A queued datagram that no
-    /// longer fits is refused at its socket's turn (`pull_once`).
-    #[cold]
-    #[inline(never)]
-    pub(crate) const fn set_sizes(&mut self, size4_max: usize, size6_max: usize) {
-        self.udp.set_sizes(size4_max, size6_max);
-        self.payload4_max = payload_max(size4_max, fictionet_layer_udp::LENGTH4_MAX);
-        self.payload6_max = payload_max(size6_max, fictionet_layer_udp::LENGTH6_MAX);
     }
 
     /// Clears deferred rows once the layers below may have resolved them.
