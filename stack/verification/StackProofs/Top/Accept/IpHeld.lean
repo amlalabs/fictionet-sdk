@@ -13,7 +13,7 @@ the list too. And a send that IP gives a header, but for one of an initializing 
 on, is from an address of the list. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open IpLayerTop IpLayerSend
+open IpLayerTop IpLayerSend StackAcceptJoin
 
 set_option autoImplicit false
 

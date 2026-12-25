@@ -32,7 +32,7 @@ def udpNameAt (mem : memory.Memory UM U P Rows Addr) (rows : Rows) (slot : Usize
 theorem udpNameAt_of {rows : Rows} {slot : Usize} {o : Option (Socket U P)}
     (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows slot = ok o) :
     udpNameAt mem rows slot = ok (o.elim (none, 0#u16) fun s => (s.address, s.port)) := by
-  unfold udpNameAt; rw [read]; rfl
+  simp [udpNameAt, read]
 
 /-- One row was written: the others keep their names. -/
 theorem udpNameAt_update {slot : Usize} {o : Option (Socket U P)}

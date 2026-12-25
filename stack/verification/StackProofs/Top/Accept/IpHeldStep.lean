@@ -10,7 +10,7 @@ A configuration on IP's log has only addresses of the interface's addressing aft
 (`PublicCall.commits_held`). So IP holds no other (`HeldIn.step`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open IpLayerTop
+open IpLayerTop StackAcceptJoin
 
 set_option autoImplicit false
 

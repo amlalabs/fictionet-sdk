@@ -9,6 +9,7 @@ What the native code of any other call showed of UDP holds no such call (`noPerm
 Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open UdpLayerTop
 
 set_option autoImplicit false
 

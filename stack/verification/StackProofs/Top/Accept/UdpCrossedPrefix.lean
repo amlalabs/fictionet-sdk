@@ -76,7 +76,8 @@ theorem UdpItemsOf.finishes_prefix {log : PublicUdpLog} {items : List UdpItem} (
       · cases same
       · cases same; exact (wrote_not_refused wrote reads).elim
       · rw [before.unique (prior.quiet (selects_quiet selects))]
-        simp [finishesIn, passedIn, PublicUdpHistoryItem.finish]
+        simp only [finishesIn, passedIn, List.filterMap_append]
+        exact ⟨[], (List.append_nil _).trans (List.append_nil _)⟩
       · cases same; cases reads
       · cases same
       · cases same
