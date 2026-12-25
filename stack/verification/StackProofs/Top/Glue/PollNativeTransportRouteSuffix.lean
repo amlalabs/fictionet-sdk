@@ -115,7 +115,7 @@ private theorem transport_wrap_v4_suffix
   have down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀)) := by
     apply List.Forall₂.cons _ .nil
     simp [RfcFormIpReading.ipReading, frame, ipAddrOf_eq, ipWire_eq_ev]
-  have routes : q₂.paths.routes = q₁.paths.routes := by rw [shape]; rfl
+  have routes : q₂.paths.routes = q₁.paths.routes := by rw [shape]
   have noStale' : r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q₂.paths := by
     have redirect : redirOf s'.host = redirOf sSh'.host :=
       congrArg (fun ip => redirOf ip.host) shEq
