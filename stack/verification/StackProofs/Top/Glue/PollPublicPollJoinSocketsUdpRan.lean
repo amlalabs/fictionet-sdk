@@ -25,7 +25,7 @@ theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before mo
     {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ t, .up t ∈ items) → told) :
     PublicPollRan (told := told) p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
       (fun last => PublicSynced p (before.withUdp next) last ∧ PublicBookStill model last ∧
-        PublicTransportsLogged model last [] [] ordinary log) := by
+        PublicTransportsLogged model last [] [] ordinary) := by
   obtain ⟨_, logged, quiet, crossing, ledger, owes, written, lookups, st, ordinals, bootstraps, noUdpCall⟩ := since
   refine ⟨{ model with udp := history, accepted := accepted, ended := model.ended ++ ends },
     ordinary.map .udpStep ++ log.map .udp ++ ends.map (fun e => .udpEnded e.1 e.2), ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
@@ -40,7 +40,7 @@ theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before mo
           fun t here => silent ⟨t, crossing.model_mem
             (by simpa [PublicObservation.udps, List.filterMap_map] using here)⟩⟩)),
     .same rfl rfl rfl rfl, ⟨{ at_.lower with }, at_.tcp, ?_, ?_, .inl synced⟩, synced, ⟨rfl, rfl, rfl⟩, rfl, rfl,
-      (List.append_nil _).symm, (List.append_nil _).symm, ran, logged⟩
+      (List.append_nil _).symm, (List.append_nil _).symm, ran⟩
   · constructor <;> try exact bootstraps
     all_goals simp [ran, logged, PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
       PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,

@@ -155,7 +155,7 @@ theorem PublicUdpOn.arrive {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Public
   refine ⟨a, u', run, hands, notHeld, ?_⟩
   rw [← arrival_items b a notHeld]
   exact ⟨_, _, _, _, _, _, _, at_.items _ _ (by cases a <;> simp [answer]) quiet slot state
-    (by rw [arrival_items b a notHeld]; cases a <;> simp [answer, UdpUserEvent])⟩
+    (by cases a <;> simp [answer, ↓udpRecord_not_user, PublicUdpHistoryItem.layerEvent, UdpUserEvent])⟩
 
 /-- The socket may refuse what UDP handed up. -/
 theorem PublicUdpOn.refused {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHistoryItem} (now : U64)

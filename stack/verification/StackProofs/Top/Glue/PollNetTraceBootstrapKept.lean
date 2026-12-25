@@ -71,6 +71,8 @@ theorem KeepsBootstraps.rechecked (s4 : U32) (s6 : U128) (addresses : UdpEffect.
   | bootstrap t => cases is_; exact ⟨_, rfl, rfl, .inl rfl⟩
   | wildcard _ | named _ => cases is_
 
+theorem KeepsBootstraps.same : KeepsBootstraps fun e => e := fun _ t is_ => ⟨t, is_, rfl, .inl rfl⟩
+
 theorem KeepsBootstraps.settled : KeepsBootstraps (·.settled) := fun e t' is_ => by
   cases e <;> cases is_
   exact ⟨_, rfl, rfl, .inl rfl⟩
@@ -174,6 +176,10 @@ theorem UdpBootstrapsKept.set_cleared (accepted : List PublicUdpOrdinalEntry) {i
 def UdpUserEvent : PublicUdpHistoryItem → Prop
   | .above (.call _) | .up (.answer _) => True
   | _ => False
+
+/-- What UDP hands up by itself is no answer to a call. -/
+theorem udpRecord_not_user (report : UdpLayerSim.Ab) :
+    ¬ UdpUserEvent (PublicUdpHistoryItem.layerEvent (.up (.record report))) := fun h => h
 
 /-- The item is not a call that gives the permission to send from 0.0.0.0. -/
 def NoPermitItem : PublicUdpHistoryItem → Prop

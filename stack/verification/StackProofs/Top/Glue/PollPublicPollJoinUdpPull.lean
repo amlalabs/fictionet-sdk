@@ -222,7 +222,7 @@ theorem PublicUdpOn.pull {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUd
         change PublicSourceState _ _ _ _ _ _ _ _ _ _ _ next.refusal
         rw [clear]; exact state
       · simp [added, items, pulled, PublicUdpLog.model_append, noItems, (publicLayerLog_model _).1,
-          PublicUdpHistoryItem.layerEvent, UdpUserEvent]
+          udpRecord_not_user]
   | true =>
     obtain ⟨e, queued, rfl, head⟩ := publicSourceAt_iff.mp front
     cases e with
