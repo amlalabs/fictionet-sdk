@@ -66,7 +66,7 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
             (apply Keeps.of_text $(mkIdent `live); assumption; rfl; rfl; rfl; rfl; receive_moved) | keeps_row))))
       else if operation.isAppOf ``ite &&
           ((← inferType operation).find? (·.isConstOf ``fictionet_layer_tcp.conn.Receiving)).isSome then
-        evalTactic (← `(tactic| stamps_step $h:ident of $(← rowRead operation)))
+        evalTactic (← `(tactic| stamps_step $h:ident at $(← rowRead operation)))
       else
         evalTactic (← `(tactic| (
           obtain ⟨_, _, $h:ident⟩ := Library.bind_ok_inv $arg

@@ -22,7 +22,7 @@ def rowRead (operation : Expr) : TacticM Term := do
   Term.exprToSyntax read.toExpr
 
 /-- Reads the bind of `run` that takes the timestamps for `row`. -/
-macro "stamps_step " run:ident " of " row:term : tactic => `(tactic| (
+macro "stamps_step " run:ident " at " row:term : tactic => `(tactic| (
   obtain ⟨⟨_, receiving, _⟩, taken, $run⟩ := Library.bind_ok_inv $run
   have same : receiving = ($row).incarnation.recv := by
     clear $run

@@ -89,7 +89,7 @@ local elab "predict_step " h:ident " from " source:ident " using " mark:ident
               · obtain ⟨_, _, chosen⟩ := Library.bind_ok_inv chosen
                 exact (congrArg (·.2.2.2.2.1.fin) (Library.ok_inj chosen)).symm)))
         else if operation.isAppOf ``ite && (opType.find? (·.isConstOf ``fictionet_layer_tcp.conn.Receiving)).isSome then
-          evalTactic (← `(tactic| stamps_step $h:ident of $(← rowRead operation)))
+          evalTactic (← `(tactic| stamps_step $h:ident at $(← rowRead operation)))
         else if operation.isAppOf ``ite && opType.getAppArgs.any (·.isAppOf ``fictionet_layer_tcp.conn.Conn) then
           evalTactic (← `(tactic| (
             obtain ⟨started, opened, $h:ident⟩ := Library.bind_ok_inv $arg
