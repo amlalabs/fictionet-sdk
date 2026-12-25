@@ -67,6 +67,13 @@ theorem unblocked_shape {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   cases Library.ok_inj (run.symm.trans (IpEffect.ip_unblocked_effect mem s))
   rfl
 
+/-- Unblocking IP always returns a state. -/
+theorem unblocked_returns (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
+    ∃ next, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked mem s =
+      ok next :=
+  ⟨_, IpEffect.ip_unblocked_effect mem s⟩
+
 /-- **`deferred_for` keeps IP's relation.** After `deferred` at `now` took
 `u` to `u'`, and `u'` is related to `l` and `h`, `deferred_for` at `now`
 with any retry answers a state related to the same log and history. -/

@@ -1,3 +1,4 @@
+import IpLayer.Top.Join.Retries
 import StackProofs.Top.Glue.PollPublicPollJoinRxFrame
 import StackProofs.Top.Glue.PollReturnsDeliver
 import StackProofs.Top.Glue.PollReturnsSteps
@@ -284,9 +285,9 @@ theorem PublicReached.deliver_frame_returns (reached : PublicReached p before m)
     exact ⟨stack, set, run⟩
   · obtain ⟨link, dropped⟩ := long_frame_dropped (now := before.ifaceState.stack.last_now) (Nat.lt_of_not_le fits)
     obtain ⟨set, told, _⟩ := reached.pollTables.unblocked
-    have ipRun := IpEffect.ip_unblocked_effect (StackEffect.Tx.ipMem p.R p.MB) before.ifaceState.stack.ip
-    obtain ⟨stack, due⟩ := due_again { before.ifaceState.stack with link, ip := { before.ifaceState.stack.ip with
-      deferred_at := core.num.U64.MAX, retry := none } }
+    obtain ⟨ip, ipRun⟩ :=
+      IpLayerTop.unblocked_returns (StackEffect.Tx.ipMem p.R p.MB) before.ifaceState.stack.ip
+    obtain ⟨stack, due⟩ := due_again { before.ifaceState.stack with link, ip }
     refine ⟨stack, set, ?_⟩
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32

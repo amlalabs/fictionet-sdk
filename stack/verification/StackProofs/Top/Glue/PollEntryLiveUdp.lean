@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEntryLive
-import UdpLayer.Lemmas.Sim.Deferred
+import StackProofs.Top.Glue.PollUdpUnblocked
 
 /-! An arrival can write a UDP receive queue, and a lower notification
 can clear deferrals. Neither operation adds a datagram to a transmit queue. -/
@@ -79,31 +79,22 @@ theorem unblocked_fields (law : RowsLawful ops) (live : PrefixUdp mem named u)
     (run : (udpLayerTakes mem).LayerInst.unblocked u = ok next) :
     PrefixUdp mem named next ∧ next.chosen = u.chosen ∧
       next.send_error = u.send_error ∧ next.too_big = u.too_big := by
-  change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
-    mem u = ok next at run
-  unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at run
-  split at run
-  · have rows : UdpLayerSim.RowsOk ops := by
-      obtain ⟨read, write, past, noneBack⟩ := law
-      exact ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨read, write⟩, past, noneBack⟩
-    obtain ⟨n, counted⟩ := live.readable
-    obtain ⟨after, clear⟩ := UdpLayerSim.clear_deferred_loop_spec mem rows n n.val 0#usize u.rows
-      (by simp) (by simp) counted
-    unfold fictionet_layer_udp.Udp.clear_deferred at run
-    rw [counted, Std.bind_ok, clear.loop, Std.bind_ok] at run
-    cases Library.ok_inj run
-    refine ⟨⟨⟨n, clear.row_count⟩, ?_⟩, rfl, rfl, rfl⟩
-    intro n' read noneNamed i sock hi present
-    cases Library.ok_inj (clear.row_count.symm.trans read)
-    have atRow := clear.after i (by simp) hi
+  have rows : UdpLayerSim.RowsOk ops := by
+    obtain ⟨read, write, past, noneBack⟩ := law
+    exact ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨read, write⟩, past, noneBack⟩
+  obtain ⟨n, counted⟩ := live.readable
+  obtain ⟨kept, _⟩ := udp_unblocked_of_run rows counted run
+  refine ⟨⟨⟨n, kept.count.trans counted⟩, ?_⟩, ?_⟩
+  · intro n' read noneNamed i sock hi present
     obtain ⟨o, _, old, _⟩ := law.1 u.rows i
+    rw [kept.row i, old, Std.bind_ok] at present
     cases o with
-    | none => cases Library.ok_inj ((atRow.1 old).symm.trans present)
+    | none => cases Library.ok_inj present
     | some prev =>
-      cases Option.some.inj (Library.ok_inj ((atRow.2 prev old).symm.trans present))
-      exact live.empty _ counted noneNamed i prev hi old
-  · cases Library.ok_inj run
-    exact ⟨live, rfl, rfl, rfl⟩
+      cases Option.some.inj (Library.ok_inj present)
+      exact live.empty n' (kept.count.symm.trans read) noneNamed i prev hi old
+  · rw [kept.fields]
+    exact ⟨rfl, rfl, rfl⟩
 
 theorem unblocked (law : RowsLawful ops) (live : PrefixUdp mem named u)
     (run : (udpLayerTakes mem).LayerInst.unblocked u = ok next) :

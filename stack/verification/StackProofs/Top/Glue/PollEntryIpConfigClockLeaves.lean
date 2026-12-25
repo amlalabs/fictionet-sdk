@@ -6,6 +6,7 @@ import IpLayer.Effect.Configured
 import IpLayer.Effect.Host.Add4
 import IpLayer.Effect.Host.Add6
 import IpLayer.Effect.Ip.Unblocked
+import IpLayer.Top.Join.Retries
 import IpLayer.Top.Join.RefusedOwedOnly
 import IpLayer.Top.Join.ToldPathsOnly
 import FictionetStack.Groups.Stack_configure_loop0
@@ -327,10 +328,7 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
 theorem ip_unblocked_keeps_now {R MB : Usize} {ip ip' : StackEffect.StackIp R MB}
     (h : (StackDriven.Prepare.ipTakes R MB).LayerInst.unblocked ip = ok ip') :
     ip'.host = ip.host := by
-  have heq := IpEffect.ip_unblocked_effect (ipMem R MB) ip
-  have h' : ip' = { ip with deferred_at := core.num.U64.MAX, retry := none } :=
-    Library.ok_inj (h.symm.trans heq)
-  rw [h']
+  rw [IpLayerTop.unblocked_shape (mem := ipMem R MB) h]
 
 theorem ip_take_failed_v6_keeps_now {R MB : Usize} {ip ip' : StackEffect.StackIp R MB}
     {failure : Option U64}
