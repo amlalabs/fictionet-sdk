@@ -11,8 +11,8 @@ file. What each waits for:
 * `syns`, `stream`: `DialSyns` in `Stood` (#865), and that what TCP put off waits for its hop (below).
 * `connections`, `resets`: what TCP put off is held. It is false of the code until #583, #590, #901, #1449, #1477, #1483 and
   #1502 are mended, and of the text until #1351.
-* `datagrams`: false as it is typed for a source left to the interface over IPv4 (#1577), and false of the code when the last
-  address goes (#898). -/
+* `datagrams`: false of the code when the last address goes (#898), and on a host with two IPv4 networks and a router for a
+  datagram that names 0.0.0.0 (#897). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -44,8 +44,9 @@ theorem resets (stood : Stood codeOffsets s n state m g r) (rest : AtRest state 
 
 theorem datagrams (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) :
     ∀ slot x rest, waiting r slot = x :: rest →
-      let path := pathOf (RfcFormIpReading.ipAddrOf x.2.source) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0
-      WaitsForHop s r (msOf clock) path ∨ False ∨ Tentative s r state.ifaceState.cx.addressing x.2.source ∨
+      (∃ from_, GoesFrom s r state.ifaceState.cx.addressing x.2 from_ ∧ WaitsForHop s r (msOf clock)
+          (pathOf (RfcFormIpReading.ipAddrOf from_) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0)) ∨
+        False ∨ Tentative s r state.ifaceState.cx.addressing x.2.source ∨
         (isV6 x.2.source = true ∧ Unspecified x.2.source ∧ (heldBy state.ifaceState.cx.addressing true) ≠ [] ∧
           ∀ c ∈ heldBy state.ifaceState.cx.addressing true, NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)) := sorry
 
