@@ -149,7 +149,7 @@ private theorem header_from_run_with_destination (s : ArrayLink) (rq : fictionet
       have within : ¬ rq.bytes > sendMtu prepared rq.next_hop :=
         fits_ready s rq _ run ⟨resolvedHeader, rfl⟩
       have afterRun : HeaderRun Mem prepared rq (.Now resolvedHeader) :=
-        .v4 within eth hop (.resolved afterDestination (stale_v4 Mem prepared a))
+        .v4 within eth hop (.resolved afterDestination)
       have repeated := decide_of_run Mem (DecideRun.now afterRun eth afterSlot)
       have willWrite : (slot != core.num.Usize.MAX) = true := by simpa using known
       have native : Link.prepare_header Mem s rq = ok (.Now ⟨HEADER, mac, MIN_FRAME⟩, prepared) := by

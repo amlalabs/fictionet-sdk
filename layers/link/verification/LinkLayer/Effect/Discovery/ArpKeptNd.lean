@@ -9,6 +9,7 @@ import LinkLayer.Top.Deps.Now
 import LinkLayer.Effect.Discovery.GiveUpPlace
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.Apply6
+import LinkLayer.Effect.Discovery.Resolve6Now
 import LinkLayer.Effect.Nd.SetDest
 
 /-! # Neighbor Discovery's timers and cache changes keep the ARP table and a ready link
@@ -257,59 +258,9 @@ theorem timers_step_kept {s s' : ArrayLink} {now : U64}
 
 theorem resolve6_now_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6_now Mem s now address = ok s') : StepKept s s' := by
-  unfold discovery.Link.resolve6_now at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_elim h
-        split at h
-        · obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-          have h1 := note_ns_evicted_step_kept hs1
-          obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          split at h
-          · rw [ok.injEq] at h; rw [← h]; exact h1.before
-          · obtain ⟨_, -, h⟩ := bind_ok_elim h
-            obtain ⟨_, -, h⟩ := bind_ok_elim h
-            split at h
-            · rw [ok.injEq] at h; rw [← h]; exact h1.before
-            · obtain ⟨_, -, h⟩ := bind_ok_elim h
-              obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-              exact h1.trans (StepKept.after (apply6_step_kept h))
-        · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
-      · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
-      · obtain ⟨_, -, h⟩ := bind_ok_elim h
-        split at h
-        · obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          split at h
-          · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
-          · obtain ⟨_, -, h⟩ := bind_ok_elim h
-            obtain ⟨_, -, h⟩ := bind_ok_elim h
-            split at h
-            · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
-            · obtain ⟨_, -, h⟩ := bind_ok_elim h
-              obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-              exact apply6_step_kept h
-        · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
+  cases (LinkEffect.resolve6_now_effect Mem s now address s').mp h with
+  | stays _ => exact .kept rfl
+  | asks _ _ _ _ _ _ _ run => exact apply6_step_kept run
 
 theorem resolve6_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6 Mem s now address = ok s') : StepKept s s' := by

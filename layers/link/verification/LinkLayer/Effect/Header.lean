@@ -133,6 +133,26 @@ theorem prepare_header_frame (s next : Link M A N O N6 R6 D6 Ow OU)
     · simp at step
       exact Or.inl step.2
 
+/-- On Ethernet a frame whose destination no row holds goes there and leaves the link as it was. -/
+theorem send_to_unplaced {s next : Link M A N O N6 R6 D6 Ow OU} {rq : fictionet_interface_packets.Frame U32}
+    {mac sentTo : Std.Array U8 6#usize} (eth : s.medium = .Ethernet)
+    (slotted : Link.destination_slot mem s rq.next_hop = ok (some mac, core.num.Usize.MAX))
+    (sent : Link.send_to mem s rq = ok (.Now sentTo, next)) : sentTo = mac ∧ next = s := by
+  unfold Link.send_to Link.prepare_header at sent
+  obtain ⟨⟨ready, after⟩, prepared, sent⟩ := Library.bind_ok_inv sent
+  obtain ⟨decision, decided, prepared⟩ := Library.bind_ok_inv prepared
+  cases decide_to_run mem decided with
+  | @answer o _ bare =>
+    cases o with
+    | Now hd => cases eth.symm.trans (bare hd rfl)
+    | Later | Never _ => cases Library.ok_inj prepared; cases (Library.ok_pair_inj sent).1
+  | now _ _ placedAt =>
+    cases Library.ok_inj (slotted.symm.trans placedAt)
+    simp only [placed, uncurry_apply_pair, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at prepared
+    cases Library.ok_inj prepared
+    cases Library.ok_inj sent
+    exact ⟨rfl, rfl⟩
+
 /-- `Link::send_to` leaves the link `header` leaves. -/
 theorem header_of_send_to (s next : Link M A N O N6 R6 D6 Ow OU)
     (rq : fictionet_interface_packets.Frame U32) (answer : SendTo)

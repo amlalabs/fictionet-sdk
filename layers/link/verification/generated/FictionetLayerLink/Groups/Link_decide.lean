@@ -13,7 +13,6 @@ public import FictionetLayerLink.Groups.Link_mtu_for
 public import FictionetLayerLink.Groups.Link_supports_family
 public import FictionetLayerLink.Groups.Link_fits_mtu
 public import FictionetLayerLink.Groups.Link_destination_slot
-public import FictionetLayerLink.Groups.Link_stale_would_fill_active
 public import FictionetLayerLink.Groups.Link_unresolved
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -77,18 +76,9 @@ def Link.decide
             Link.unresolved memoryMemoryInst { self with medium := m }
               request.next_hop
           | some «to» =>
-            let b3 ←
-              Link.stale_would_fill_active memoryMemoryInst
-                { self with medium := m } request.next_hop
-            if b3
-            then ok fictionet_core.layer.Sending.Later
-            else
-              ok (fictionet_core.layer.Sending.Now
-                {
-                  len := HEADER,
-                  requested := («to», slot),
-                  least := MIN_FRAME
-                })
+            ok (fictionet_core.layer.Sending.Now
+              { len := HEADER, requested := («to», slot), least := MIN_FRAME
+              })
         | fictionet_core.addresses.Address.V6 a =>
           let addr ← lift (core.num.U128.from_be_bytes a)
           if (addr = 0#u128) || (addr = 1#u128)
@@ -104,18 +94,12 @@ def Link.decide
               Link.unresolved memoryMemoryInst { self with medium := m }
                 request.next_hop
             | some «to» =>
-              let b3 ←
-                Link.stale_would_fill_active memoryMemoryInst
-                  { self with medium := m } request.next_hop
-              if b3
-              then ok fictionet_core.layer.Sending.Later
-              else
-                ok (fictionet_core.layer.Sending.Now
-                  {
-                    len := HEADER,
-                    requested := («to», slot),
-                    least := MIN_FRAME
-                  })
+              ok (fictionet_core.layer.Sending.Now
+                {
+                  len := HEADER,
+                  requested := («to», slot),
+                  least := MIN_FRAME
+                })
     else
       let i ← Link.mtu_for memoryMemoryInst self request.next_hop
       ok (fictionet_core.layer.Sending.Never

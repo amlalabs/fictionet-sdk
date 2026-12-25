@@ -1,3 +1,4 @@
+import LinkLayer.Top.Resolve6
 import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedKeepsCore
 
 /-! # The station's address across Neighbor Discovery's timers and cache changes -/
@@ -250,59 +251,9 @@ theorem timers_station_same {s s' : ArrayLink} {now : U64}
 
 theorem resolve6_now_station_same {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6_now Mem s now address = ok s') : StationSame s s' := by
-  unfold discovery.Link.resolve6_now at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_elim h
-        split at h
-        · obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-          have h1 := note_ns_evicted_station_same hs1
-          obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          split at h
-          · rw [ok.injEq] at h; rw [← h]; exact h1
-          · obtain ⟨_, -, h⟩ := bind_ok_elim h
-            obtain ⟨_, -, h⟩ := bind_ok_elim h
-            split at h
-            · rw [ok.injEq] at h; rw [← h]; exact h1
-            · obtain ⟨_, -, h⟩ := bind_ok_elim h
-              obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-              exact h1.trans (station_of_eq (apply6_station_same h))
-        · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
-      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
-      · obtain ⟨_, -, h⟩ := bind_ok_elim h
-        split at h
-        · obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          split at h
-          · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
-          · obtain ⟨_, -, h⟩ := bind_ok_elim h
-            obtain ⟨_, -, h⟩ := bind_ok_elim h
-            split at h
-            · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
-            · obtain ⟨_, -, h⟩ := bind_ok_elim h
-              obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-              exact apply6_station_same h
-        · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
+  rcases LinkLayerTop.resolve6_now_applied h with rfl | ⟨_, _, run⟩
+  · exact ⟨rfl, rfl, rfl⟩
+  · exact apply6_station_same run
 
 theorem resolve6_station_same {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6 Mem s now address = ok s') : StationSame s s' := by
