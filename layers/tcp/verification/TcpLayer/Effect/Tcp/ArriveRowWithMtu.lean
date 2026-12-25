@@ -140,12 +140,9 @@ theorem arrive_row_with_mtu_eq
   unfold fictionet_layer_tcp.arrive_row_with_mtu thenWaits
   simp only [Std.bind_assoc]
   refine bind_congr_of_ok _ _ _ fun _ _ => bind_congr_of_ok _ _ _ fun _ _ => bind_congr_of_ok _ _ _ fun row1 _ => ?_
-  cases row1.incarnation.state <;>
+  cases row1.incarnation.state <;> dsimp only <;>
     first
     | simp only [Std.bind_assoc, bind_uncurry, bind_ok, uncurry_apply_pair, start_wait_eq]; done
-    | simp only [Std.bind_assoc]
-      refine bind_congr_of_ok _ _ _ fun _ _ => ?_
-      split <;> simp only [Std.bind_assoc, bind_uncurry, bind_ok, uncurry_apply_pair, start_wait_eq]
     | split <;> simp only [Std.bind_assoc, bind_uncurry, bind_ok, uncurry_apply_pair, start_wait_eq]
 
 end TcpEffect

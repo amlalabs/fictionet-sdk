@@ -33,11 +33,12 @@ theorem ProcRowOk.waited (ok : ProcRowOk mem laws config key cookieKey deviceMtu
   have wf := ok.slot_wf.connected four
   have wait := TimersWaited.of_waited row
   obtain ⟨persist, wake, moved⟩ : ∃ persist wake, TcpEffect.waitTimers row =
-      { row.incarnation.timers with persist, wake } := ⟨_, _, TcpEffect.waitTimers_eq row⟩
+      { row.incarnation.timers with persist, wake } := ⟨_, _, wait.others⟩
   rw [TcpEffect.waitedRow, moved] at wait ⊢
   have matched := TcpLayerTopFrame.rowMatchesInc_row_frame
     (row' := { row with incarnation.timers := { row.incarnation.timers with persist, wake } })
-    (fun _ part _ => by cases part <;> rfl) wf.matched.1
+    (fun _ part _ => by
+      cases part <;> first | exact rfl | simp [TcpLayerTopFrame.Part.Same]) wf.matched.1
   have timer : QueuedOutputTimer row s.clock → QueuedOutputTimer
       { row with incarnation.timers := { row.incarnation.timers with persist, wake } } s.clock :=
     .imp_left (.imp_left wait.persist.armed)
@@ -45,7 +46,7 @@ theorem ProcRowOk.waited (ok : ProcRowOk mem laws config key cookieKey deviceMtu
     slot_wf := ok.slot_wf.frame rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       (fun closed => absurd closed live) (fun listens => absurd listens listen)
       fun _ => { wf with matched := ⟨matched, wf.matched.2⟩ }
-    persist_floor := wait.persist.floor le_rfl (by have := wf.rto_min; omega) ok.persist_floor
+    persist_floor := wait.persist.floor le_rfl (Nat.le_trans (by decide) wf.rto_min) ok.persist_floor
     persist_at_una := wait.persist.wake wf.una_le_next wf.next_le_max fun same => by
       unfold PersistWake
       rw [same]
