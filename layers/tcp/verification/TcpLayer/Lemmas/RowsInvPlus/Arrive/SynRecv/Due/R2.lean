@@ -337,7 +337,7 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hcl : current.state = .Closed)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
-  have prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) := fun pos =>
+  have prepare : 0 < s.owed_len.val → OwesReply mem s now := fun pos =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
       (prepareTotal now H)
   have closedTrue : closed = true := by

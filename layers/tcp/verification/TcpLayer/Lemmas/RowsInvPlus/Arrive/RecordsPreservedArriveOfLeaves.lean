@@ -189,7 +189,7 @@ theorem arrive_transport_decoded_plus
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (unicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
-    (prepare : 0 < host.owed_len.val → (OwesPrepare (tcpTakes mem) host now ∨ HeldBack (tcpTakes mem) host now))
+    (prepare : 0 < host.owed_len.val → OwesReply mem host now)
     (listenerTimestamp : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem host slot row → row.state = .Listen →
       ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
@@ -428,7 +428,7 @@ leaves parameterized. -/
 theorem recordsPreserved_arrive_of_leaves
     (prepare : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
-      0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+      0 < s.owed_len.val → OwesReply mem s now)
     (listenerTimestamp : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv},
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       ∀ (slot : Usize) (row : conn.Conn Bf Rn),

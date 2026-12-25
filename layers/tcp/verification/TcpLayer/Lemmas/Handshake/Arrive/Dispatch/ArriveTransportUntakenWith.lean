@@ -648,7 +648,7 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (hprep : 0 < s.owed_len.val → OwesReply mem s now)
     (hnet_of : network_of srcA dstA = ok (some net))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hign : syn_ignored decoded.fields.flags syns net = ok false)
@@ -704,7 +704,7 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
   have hfull0 : s0.owed_len = Slice.len ((owedLaw laws).view s0.owed) := by
     apply UScalar.eq_of_val_eq
     rw [Slice.len_val, hol0, ho0]; exact hfull
-  have howes_prep : (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) :=
+  have howes_prep : OwesReply mem s now :=
     hprep (by rw [hfull]; exact hRel.clock_inv.owed_cap_pos)
   obtain ⟨n_cnt, hcnt, -⟩ := hrows.count_ok
   have hph_hdr : TcpProtoSpec.parseHeader segIn.bytes = seg.header := by

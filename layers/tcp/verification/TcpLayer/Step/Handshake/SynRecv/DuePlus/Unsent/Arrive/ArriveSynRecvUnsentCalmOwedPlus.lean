@@ -134,7 +134,7 @@ theorem arrive_synRecv_unsent_deferred_waiting_plus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
@@ -183,7 +183,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
@@ -204,7 +204,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus
     TcpLayerStepClock.effNow_val s now
   have prepareAfter {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
       (kept : TcpTopInvPlus mem laws config key cookieKey deviceMtu after l' h) (positive : 0 < after.owed_len.val) :
-      (OwesPrepare (tcpTakes mem) after (effNow s now) ∨ HeldBack (tcpTakes mem) after (effNow s now)) :=
+      OwesReply mem after (effNow s now) :=
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       (effNow s now) kept.toRel positive (prepareTotal (effNow s now) kept)
   have driver := arrive_synRecv_due_selected_plus H prepare prepareAfter
@@ -278,7 +278,7 @@ theorem arrive_synRecv_unsent_held_future_plus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
@@ -316,7 +316,7 @@ theorem arrive_synRecv_unsent_paced_plus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
@@ -355,7 +355,7 @@ theorem arrive_synRecv_unsent_calm_owed_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (owed : 0 < s.owed_len.val)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :

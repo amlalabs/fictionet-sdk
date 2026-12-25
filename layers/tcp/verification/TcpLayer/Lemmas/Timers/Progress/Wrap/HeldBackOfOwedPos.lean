@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import StorageLaws
+import TcpLayer.Inv.TopInv.OwesReply
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Deferred.UnblockedStep
@@ -76,11 +77,11 @@ theorem owes_prepare_of_owed_pos_of_prepare_total
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hpos : 0 < s.owed_len.val)
     (htotal : ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s')) :
-    OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now := by
+    OwesReply mem s now := by
   obtain ⟨o, s', hprep⟩ := htotal
   cases o with
-  | some hd => exact Or.inl ⟨hd, s', hprep⟩
-  | none => exact Or.inr (held_back_of_owed_pos mem now hRel hpos)
+  | some hd => exact ⟨hpos, Or.inl ⟨hd, s', hprep⟩⟩
+  | none => exact ⟨hpos, Or.inr (held_back_of_owed_pos mem now hRel hpos)⟩
 
 #print axioms owes_prepare_of_owed_pos_of_prepare_total
 

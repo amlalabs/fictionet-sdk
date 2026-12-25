@@ -89,7 +89,7 @@ theorem link_setting_asked (low : call.LowerShown seen) (e : LinkConfigEv)
     unfold LearnShown at shown
     split at shown
     · rw [shown] at here; cases here
-    · obtain ⟨own, ⟨-, is⟩ | ⟨-, is⟩⟩ := shown <;> rw [is] at here
+    · obtain ⟨own, -, ⟨-, is⟩ | ⟨-, is⟩⟩ := shown <;> rw [is] at here
       · obtain ⟨_, -, rfl⟩ := List.mem_map.mp here
         exact ⟨fun _ => nofun, fun _ _ _ => nofun⟩
       · rcases List.mem_append.mp here with normal | last

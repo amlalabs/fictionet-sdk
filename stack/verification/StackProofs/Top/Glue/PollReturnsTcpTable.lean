@@ -248,7 +248,7 @@ private theorem PublicReached.free_kept (reached : PublicReached p before m)
       exact live.free_kept free (.of_host (by rw [wrote.frame]) (by rw [wrote.frame])) (written_kept at_ wrote rfl rfl rfl).kept
   | tcpSendSlice _ _ _ _ _ ran =>
     exact live.free_kept free (public_tcp_send_slice_ran p.storage.tcpBuffers (fun _ _ place =>
-      ⟨(open_resolution_rows_ringWf reached.tcp place).1, reached.tcp.owned_of_send place⟩) ran)
+      ⟨(open_resolution_rows_ringWf reached.tcp.1 place).1, reached.tcp.1.owned_of_send place⟩) ran)
       (tcp_send_slice_kept entries ran).kept
   | tcpSendRoom _ _ answer _ _ ran length =>
     refine live.free_kept free (reached.tcp_send_room_calls ran length).ran ?_
@@ -257,11 +257,11 @@ private theorem PublicReached.free_kept (reached : PublicReached p before m)
     | Err _ => exact (no_room_kept ran _).kept
   | tcpSendWritten _ _ _ _ _ ran =>
     exact live.free_kept free (public_tcp_send_written_calls entries p.storage.tcpBuffers
-      (fun _ _ place => (open_resolution_rows_ringWf reached.tcp place).1) ran).choose_spec.2.ran
+      (fun _ _ place => (open_resolution_rows_ringWf reached.tcp.1 place).1) ran).choose_spec.2.ran
         (tcp_send_written_kept entries ran).kept
   | tcpRecvSlice _ _ _ _ _ _ ran =>
     exact live.free_kept free (public_tcp_recv_slice_ran (fun _ _ place =>
-      (open_resolution_rows_ringWf reached.tcp place).2) ran) (tcp_recv_slice_kept ran).kept
+      (open_resolution_rows_ringWf reached.tcp.1 place).2) ran) (tcp_recv_slice_kept ran).kept
   | tcpConsume _ _ _ _ _ ran =>
     exact (public_tcp_consume_calls ran).elim fun _ made => live.free_kept free made.2.ran (tcp_consume_kept ran).kept
   | addUdp _ _ ran => rw [StackEffect.add_udp_tcp ran]; exact free

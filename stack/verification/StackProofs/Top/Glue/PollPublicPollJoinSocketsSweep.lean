@@ -34,7 +34,7 @@ private theorem tcpHostEvents_tells {calls : List (TcpLayerTopJoin.TcpSettleCall
 /-- TCP's relation at a state where it has the device MTU. -/
 theorem PublicPollAt.tcpLive {before : p.State} {model : PublicModel p} (at_ : PublicPollAt p before model)
     (synced : PublicSynced p before model) :
-    TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
+    TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
       model.base.tcpCfg model.base.tcpKey model.base.cookieKey model.base.mtu before.sockets.tcp.host model.tcpLog
       model.tcpEvents := by
   have live := at_.tcp
@@ -54,8 +54,8 @@ theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p
     {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ call ∈ calls, TellsReport (.up (.answer call.2))) → told) :
     PublicPollRan (told := told) p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
       (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last) := by
-  obtain ⟨steps, after, _, _, stamped⟩ := ran.stepped (at_.tcpLive synced)
-  obtain ⟨_, _, top, _⟩ := id after
+  obtain ⟨steps, after, _, _, stamped⟩ := ran.stepped_left (at_.tcpLive synced)
+  obtain ⟨⟨_, _, top, _⟩, _⟩ := id after
   exact (at_.tcpStep top.clock_inv.device_mtu_eq tcpHostEvents_above after (stamped rfl _ (.refl _ _))
     (heard ∘ Or.imp_right tcpHostEvents_tells)).weaken
     (fun _ h => h)
@@ -69,8 +69,8 @@ theorem PublicPollAt.tcpRanReached {before : p.State} {model : PublicModel p} {n
       before.sockets.tcp.host calls next.host) :
     ∃ last : PublicModel p, last.base = model.base ∧ PublicPollAt p (before.withTcp next) last ∧
       PublicSynced p (before.withTcp next) last := by
-  obtain ⟨steps, after⟩ := ran.related (at_.tcpLive synced)
-  obtain ⟨_, _, top, _⟩ := id after
+  obtain ⟨steps, after, _⟩ := ran.stepped_left (at_.tcpLive synced)
+  obtain ⟨⟨_, _, top, _⟩, _⟩ := id after
   exact ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ tcpHostEvents calls }, rfl,
     at_.tcpStepped top.clock_inv.device_mtu_eq tcpHostEvents_above after, top.clock_inv.device_mtu_eq⟩
 

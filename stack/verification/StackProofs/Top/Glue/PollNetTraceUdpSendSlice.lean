@@ -54,7 +54,7 @@ theorem PublicCall.udpSendSlice_steps {p : PublicProfile} {before : p.State} {mo
       ⟨q, by simpa using (st.framed laws (same_.sourceFrame _)).2 (by rw [same_.sameFields])⟩
   | Ok result =>
     cases result
-    exact .udpPushed rfl reached table rooms (.slice handle data to_ ran) (fun {s} native made => ⟨s, native, made⟩)
+    exact .udpPushed rfl reached table rooms (.slice handle data to_ ran) (fun {s _ _} native made => ⟨s, native, made⟩)
 
 #print axioms PublicCall.udpSendSlice_steps
 #print axioms udpSockets_send_slice_occupied

@@ -18,7 +18,11 @@ theorem LinkConfigRel.device_mtu (rel : LinkConfigRel c₀ s l h) : s.device_mtu
 theorem DisabledV6EthConfigRel.device_mtu (rel : DisabledV6EthConfigRel c₀ s l h) : s.device_mtu.val = c₀.deviceMtu :=
   let ⟨_, body⟩ := rel; body.inv.device_mtu_eq.symm
 
-theorem BareIpConfigRel.device_mtu (rel : BareIpConfigRel c₀ s l h) : s.device_mtu.val = c₀.deviceMtu :=
+theorem BareIpLogRel.device_mtu {ahead : Prop} (rel : BareIpLogRel ahead c₀ s l h) :
+    s.device_mtu.val = c₀.deviceMtu :=
   rel.outgoing_mtus.2.1
+
+theorem BareIpConfigRel.device_mtu (rel : BareIpConfigRel c₀ s l h) : s.device_mtu.val = c₀.deviceMtu :=
+  BareIpLogRel.device_mtu rel
 
 end LinkLayerForm

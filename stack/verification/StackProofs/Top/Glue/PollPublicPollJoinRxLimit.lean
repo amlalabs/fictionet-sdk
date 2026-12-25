@@ -169,7 +169,12 @@ theorem configured_clock_step {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
     exact ⟨ticks, time ▸ just, next, limit⟩
   · rw [ite_eq_right size]
     obtain ⟨rel, limit⟩ := rel
-    obtain ⟨ticks, just, next⟩ := rel.clock_step now
+    have below : link.now.val < U64.max := by
+      obtain ⟨_, body⟩ := rel
+      exact body.inv.now_lt_max
+    have value := LinkEffect.advancedNow_val link.now now
+    obtain ⟨ticks, just, next⟩ := rel.tick_to (later := LinkEffect.advancedNow link.now now)
+      (by omega) (by omega)
     exact ⟨ticks, time ▸ just, next, limit⟩
 
 /-- After a frame over the limit Link is at its history again, with nothing passed: the call's clock is past the
@@ -209,6 +214,8 @@ theorem OverLimitDelivery.linkWent {U : Type} {above : Upper U} {s s' : Stack p.
     have shape := m.base.linkRel
     rw [← medium, ethernet] at shape
     obtain ⟨ticks, just, next⟩ := configured_clock_step (shape ▸ rel) s.last_now
+    change configuredLinkLogRelForMedium m.base.linkCfg m.base.mtu .Ethernet True
+      (LinkEffect.advancedLink link s.last_now) (m.linkLog ++ ticks.map .normal) m.linkEvents at next
     rw [← shape, ← whole] at next
     rw [← m.base.linkRfc] at just
     exact ⟨_, next, linkEvNormal_map_normal ticks, m.base.settings_stamped rel next (onlyTime_settings just)⟩

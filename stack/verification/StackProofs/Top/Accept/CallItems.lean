@@ -42,11 +42,12 @@ theorem call_items {p : PublicProfile} {before after : p.State} {call : PublicCa
     obtain ⟨items, read, _⟩ := UdpItemsOf.of_crossing crossed
     exact ⟨items, read⟩
   | udp _ _ record => cases record <;> exact ⟨_, .of_ran _ _⟩
-  | made _ model _ _ named =>
+  | made _ _ _ _ named =>
     rcases named.udps with ⟨items, logged⟩ | ⟨_, events⟩
     · rw [logged]
       exact ⟨_, by simpa [Function.comp_def] using UdpItemsOf.of_items (items.map PublicUdpHistoryItem.layerEvent)⟩
-    · obtain ⟨items, read, _⟩ := UdpItemsOf.of_crossing (events.crossed (PublicUdpCrossing.nil (old := model.udp.log.sends)))
+    · obtain ⟨items, read, _⟩ :=
+        UdpItemsOf.of_crossing (events.crossed (PublicUdpCrossing.nil (old := [])))
       exact ⟨items, by simpa using read⟩
   | setting _ _ _ _ named =>
     obtain ⟨_, crossed⟩ := named.udpCrossed

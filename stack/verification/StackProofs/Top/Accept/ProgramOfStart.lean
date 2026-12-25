@@ -14,9 +14,9 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
-namespace StackAccept.FinalOpen
+namespace StackAccept
 
-open StackGlue.Poll StackAccept
+open StackGlue.Poll
 
 variable {p : PublicProfile} {state : p.State}
 
@@ -111,4 +111,4 @@ theorem programOf_start {initial : p.State} {start : PublicNetStart p initial} {
 
 #print axioms programOf_start
 
-end StackAccept.FinalOpen
+end StackAccept

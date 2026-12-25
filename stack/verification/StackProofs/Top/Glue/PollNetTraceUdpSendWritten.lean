@@ -81,7 +81,7 @@ theorem PublicCall.udpSendWritten_steps {p : PublicProfile} {before : p.State} {
       ⟨q, by simpa using (st.framed laws (same_.sourceFrame _)).2 (by rw [same_.sameFields])⟩
   | Ok result =>
     cases result
-    exact .udpPushed rfl reached table rooms (.written handle ran) (fun {s} native made => ⟨s, native, made⟩)
+    exact .udpPushed rfl reached table rooms (.written handle ran) (fun {s _ _} native made => ⟨s, native, made⟩)
 
 #print axioms PublicCall.udpSendWritten_steps
 

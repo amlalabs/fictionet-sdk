@@ -18,7 +18,7 @@ theorem PublicCall.tcpSendWritten_steps {p : PublicProfile} {before : p.State} {
       before (before.withTcp next)).StepsSaw model := by
   obtain ⟨calls, named, done⟩ := public_tcp_send_written_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
     (opens := fun _ => True) (timed := true) p.storage.tcpEntries p.storage.tcpBuffers
-    (fun _ _ read => (open_resolution_rows_ringWf reached.tcp read).1) ran
+    (fun _ _ read => (open_resolution_rows_ringWf reached.tcp.1 read).1) ran
   exact .tcpRan rfl reached named done
 
 #print axioms PublicCall.tcpSendWritten_steps
