@@ -32,38 +32,47 @@ def answer4 : Whole.Ev → List StackBoundary.Frame
   | _ => []
 
 /-- The event is one an IPv4 packet makes. A message put together that it answers has its first octets from one
-fragment, and the answer goes to a first hop of its own path, at the time of the event. -/
-def AnswerRule4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Prop :=
+fragment, and the answer goes to a first hop of its own path, at the time of the event, behind the messages owed. -/
+def AnswerRule4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
   ∀ ev address, e.rule = some (ev, address) → ev.AtArrival4 ∧ FirstBlock4 st.q ev ∧ (answer4 ev ≠ [] →
     ∃ now, ipNativeRoutedTime c₀ e = some now ∧
-      RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths now (answer4 ev))
+      RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths now (answer4 ev)) ∧
+    (Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev)
 
-variable {c₀ : Config} {st : IpEvolvedState}
+/-- The event asks nothing, or the messages it makes are there to see. -/
+macro "keeps_owed4" : tactic =>
+  `(tactic| first | exact False.elim | exact fun _ => rfl | exact fun _ => (List.append_nil _).symm)
+
+variable {c₀ : Config} {st st' : IpEvolvedState}
 
 /-- An event with no answer. -/
 theorem answerRule4_quiet {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 : Option U32}
-    (kind : ev.AtArrival4) (none_ : answer4 ev = []) : AnswerRule4 c₀ st (arrivalEv4 ev t address sg4) := by
+    (kind : ev.AtArrival4) (none_ : answer4 ev = [])
+    (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) :
+    AnswerRule4 c₀ st (arrivalEv4 ev t address sg4) st' := by
   intro ev' _ is
   have same : ev' = ev := by
     unfold arrivalEv4 at is
     cases named : address.v4 <;> cases sg4 <;> rw [named] at is <;> exact (congrArg Prod.fst (Option.some.inj is)).symm
   subst same
-  refine ⟨kind, ?_, absurd none_⟩
+  refine ⟨kind, ?_, absurd none_, kept⟩
   cases ev' with
   | completeReasmIcmp4 => cases none_; trivial
   | _ => trivial
 
-theorem answerRule4_normal {ev : Whole.Ev} (kind : ev.AtArrival4) (none_ : answer4 ev = []) :
-    AnswerRule4 c₀ st (.evolved (.normal ev)) :=
-  answerRule4_quiet (t := 0#u64) (address := {}) (sg4 := none) kind none_
+theorem answerRule4_normal {ev : Whole.Ev} (kind : ev.AtArrival4) (none_ : answer4 ev = [])
+    (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) :
+    AnswerRule4 c₀ st (.evolved (.normal ev)) st' :=
+  answerRule4_quiet (t := 0#u64) (address := {}) (sg4 := none) kind none_ kept
 
 /-- An event with an answer. -/
 theorem answerRule4_answered {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 : Option U32} {now : Nat}
     (kind : ev.AtArrival4) (empty : address.v4 = none → address = {})
     (clock : ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some now)
     (routed : RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths now
-      (answer4 ev)) (first : FirstBlock4 st.q ev := by exact trivial) :
-    AnswerRule4 c₀ st (arrivalEv4 ev t address sg4) := by
+      (answer4 ev)) (first : FirstBlock4 st.q ev := by exact trivial)
+    (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) :
+    AnswerRule4 c₀ st (arrivalEv4 ev t address sg4) st' := by
   intro ev' address' is
   have same : (ev', address') = (ev, address) := by
     unfold arrivalEv4 at is
@@ -71,13 +80,13 @@ theorem answerRule4_answered {ev : Whole.Ev} {t : U64} {address : TakenAddress} 
     | some d => rw [named] at is; exact (Option.some.inj is).symm
     | none => rw [named] at is; rw [empty named]; cases sg4 <;> exact (Option.some.inj is).symm
   cases same
-  exact ⟨kind, first, fun _ => ⟨now, (arrivalEv4_reads _ _ _ _).2.2.2.2.trans clock, routed⟩⟩
+  exact ⟨kind, first, fun _ => ⟨now, (arrivalEv4_reads _ _ _ _).2.2.2.2.trans clock, routed⟩, kept⟩
 
 /-- A step of an IPv4 arrival: the end of a reassembly whose time is over, with all that the text asks, or one the
 packet makes, with `AnswerRule4`. -/
 def AnsweredStep4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
   IpNativeRoutedStep c₀ st e st' ∧
-    ((∃ ended, e.reasmEnd = some ended) ∧ (∀ past, Accounted c₀ past st e st') ∨ AnswerRule4 c₀ st e)
+    ((∃ ended, e.reasmEnd = some ended) ∧ (∀ past, Accounted c₀ past st e st') ∨ AnswerRule4 c₀ st e st')
 
 theorem AnsweredStep4.first {e : IpNativeRoutedEv} {st' : IpEvolvedState} (step : AnsweredStep4 c₀ st e st') :
     e.FirstBlock4 st :=

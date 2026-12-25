@@ -40,7 +40,7 @@ private theorem hand_back_shown {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
 
 /-- One event of an IPv4 arrival, or of the end of its delivery, that hands no datagram back. -/
 theorem answerRule4_explained {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (past : List Nat)
-    (step : IpNativeRoutedStep c₀ st e st') (rule : AnswerRule4 c₀ st e) (none_ : HandsNoneBack c₀ e) :
+    (step : IpNativeRoutedStep c₀ st e st') (rule : AnswerRule4 c₀ st e st') (none_ : HandsNoneBack c₀ e) :
     Accounted c₀ past st e st' := by
   cases is_ : wholeEvent e with
   | none =>
@@ -54,15 +54,16 @@ theorem answerRule4_explained {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
     have silent : owedMadeBy ev = [] := by
       cases ev <;> first | exact kind.elim | exact absurd none_ (hand_back_shown step is_) | exact answers
     refine ⟨?_, routed_of_none step is_ silent, ?_, fun ev address known => (rule ev address known).2.1,
+      fun ev known => (rule ev _ (rule_of_wholeEvent known)).2.2.2,
       fun _ _ _ more added f inside => ?_⟩
     · cases ev <;> first
         | exact kind.elim | exact absurd none_ (hand_back_shown step is_) | simp only [Explained, is_]
     · cases ev <;> first | exact kind.elim | simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]
     · cases ipNativeRoutedStep_owes_nothing step (owedMade_of_wholeEvent is_ silent) added ▸ inside
 
-private theorem answerRule4_with_six {st : IpEvolvedState} {e : IpNativeRoutedEv} (rule : AnswerRule4 c₀ st e)
+private theorem answerRule4_with_six {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (rule : AnswerRule4 c₀ st e st')
     (real : Whole.Six) (held : real.held = st.q.six.held) (router : real.defaultRouter = st.q.six.defaultRouter) :
-    AnswerRule4 c₀ { st with q := { st.q with six := real } } e := by
+    AnswerRule4 c₀ { st with q := { st.q with six := real } } e { st' with q := { st'.q with six := real } } := by
   have host := IpEvolvedState.hostConfig_withSix c₀ st real held router
   intro ev address is_
   rw [host]

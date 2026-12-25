@@ -47,6 +47,7 @@ structure V4ReassembledWholeRouted
   other : endsReasm4 ev = false
   first : FirstBlock4 q ev := by exact trivial
   kind : ev.AtArrival4 := by exact trivial
+  kept : Asks4 ev → q'.owed = q.owed ++ owedMadeBy ev := by keeps_owed4
   /-- Its answer goes to a first hop of its own path. -/
   routed : RoutedOwe4 (hostConfigTaking (hostOf c e4 e6 g4 g6) address) r4 r6 q.paths s.host.now.val (answer4 ev) := by exact .nil
   step : TakenStep (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) address)
@@ -73,7 +74,7 @@ structure V4SilentRouted
   step : ∀ st : IpEvolvedState, st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
     st.anyIp = c.any_ip → st.addrs4 = e4 → st.routes4 = r4 → st.routes6 = r6 → st.q = q → IpNativeRoutedStep c₀ st ev { st with q := q' }
   rule : ∀ st : IpEvolvedState, st.hostConfig c₀ = hostOf c e4 e6 g4 g6 → st.routes4 = r4 → st.routes6 = r6 →
-    st.q = q → AnswerRule4 c₀ st ev
+    st.q = q → AnswerRule4 c₀ st ev { st with q := q' }
   below_nil : ipNativeRoutedBelow c₀ ev = []
   above_nil : ipNativeRoutedAbove c₀ ev = []
   up_nil : ipNativeRoutedUp c₀ ev = []
@@ -131,8 +132,9 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
   swap
   · rcases post.time_ok with ⟨untimed, -⟩ | timed
     · exact answerRule4_quiet post.kind (by cases ev <;> first | rfl | cases untimed)
+        (by rw [start]; exact post.kept)
     · exact answerRule4_answered (now := s.host.now.val) post.kind nothing (timed.trans (by rw [atTime])) (by
-        rw [host, routes4, routes6, start]; exact post.routed) (by rw [start]; exact post.first)
+        rw [host, routes4, routes6, start]; exact post.routed) (by rw [start]; exact post.first) (by rw [start]; exact post.kept)
   have step : TakenStep (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) address)
       (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices { q with held := some k, owed := left } ev q' :=
     post.step

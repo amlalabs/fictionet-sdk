@@ -60,7 +60,7 @@ theorem Accounted.withSix {past : List Nat} (accounted : Accounted c₀ past st 
     · exact .noHop (by rw [cfg]; exact h)
     · exact .noAddress (by rw [cfg]; exact h)
   obtain ⟨explained, routed, arrived, answered⟩ := accounted
-  refine ⟨?_, fun known more added f inside => ?_, ?_, answered.block, by rw [cfg]; exact answered.routed⟩
+  refine ⟨?_, fun known more added f inside => ?_, ?_, answered.block, answered.kept, by rw [cfg]; exact answered.routed⟩
   · unfold Explained at explained ⊢
     split at explained
     · refine ⟨explained.1, fun none_ => ?_⟩

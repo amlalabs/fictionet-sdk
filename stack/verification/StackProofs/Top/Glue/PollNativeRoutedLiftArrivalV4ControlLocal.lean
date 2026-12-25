@@ -44,7 +44,7 @@ private theorem silent_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (∀ e ∈ es, ¬ e.Reconfig ∧ ipNativeRoutedBelow c₀ (.evolved (.normal e)) = [] ∧
       ipNativeRoutedAbove c₀ (.evolved (.normal e)) = [] ∧ ipNativeRoutedUp c₀ (.evolved (.normal e)) = [] ∧
       ipNativeRoutedDown c₀ (.evolved (.normal e)) = [] ∧ ipNativeRoutedTime c₀ (.evolved (.normal e)) = some t) →
-    (∀ e ∈ es, endsReasm4 e = false ∧ e.AtArrival4 ∧ answer4 e = []) →
+    (∀ e ∈ es, endsReasm4 e = false ∧ e.AtArrival4 ∧ answer4 e = [] ∧ ¬ Asks4 e) →
     q'.six = st.q.six ∧
     RoutedV4Suffix c₀ st n0 t (es.map fun e => .evolved (.normal e)) (if es = [] then n0 else t) q' ∧
       RoutedV4Obs c₀ (es.map fun e => IpNativeRoutedEv.evolved (.normal e)) [] [] [] := by
@@ -66,7 +66,9 @@ private theorem silent_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st)
         (by rw [keep.2.1]; exact inv.timeout4)
         ordinary step (other e (List.mem_append_right _ List.mem_cons_self)).1
         (Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) above)) ordinary time
-      ((other e (List.mem_append_right _ List.mem_cons_self)).2.elim answerRule4_normal)), obs.after (.one below above up down)⟩
+      (by
+        obtain ⟨-, kind, silent, asks⟩ := other e (List.mem_append_right _ List.mem_cons_self)
+        exact answerRule4_normal kind silent fun yes => (asks yes).elim)), obs.after (.one below above up down)⟩
 
 /-- The native settlement of owed control messages before an ICMP delivery. -/
 private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
@@ -90,14 +92,14 @@ private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : 
       · obtain ⟨frame, _, rfl⟩ := List.mem_map.mp drop
         exact ⟨by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl, fun step => by
           obtain ⟨rest, _, _, _, eq⟩ := step; rw [eq]⟩
-  have other : ∀ e ∈ pre, endsReasm4 e = false ∧ e.AtArrival4 ∧ answer4 e = [] := by
+  have other : ∀ e ∈ pre, endsReasm4 e = false ∧ e.AtArrival4 ∧ answer4 e = [] ∧ ¬ Asks4 e := by
     intro e member
     rcases settled.eventsShape with none | ⟨_, _, drops, _, shape⟩
     · rw [none] at member; cases member
     · rw [shape] at member
       rcases List.mem_cons.mp member with rfl | drop
-      · exact ⟨rfl, trivial, rfl⟩
-      · obtain ⟨frame, _, rfl⟩ := List.mem_map.mp drop; exact ⟨rfl, trivial, rfl⟩
+      · exact ⟨rfl, trivial, rfl, id⟩
+      · obtain ⟨frame, _, rfl⟩ := List.mem_map.mp drop; exact ⟨rfl, trivial, rfl, id⟩
   have reasm : state.reasm = st.q.reasm := by
     have all : ∀ {es q'}, Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices) es q' →
         (∀ e ∈ es, e ∈ pre) → q'.reasm = st.q.reasm := by
