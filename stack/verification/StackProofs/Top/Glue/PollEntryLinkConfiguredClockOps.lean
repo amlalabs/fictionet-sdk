@@ -353,7 +353,7 @@ theorem linkClockRel_pull_recovers_meets {c₀ : _root_.Link.Calls.Config}
     intro x hpEq
     subst hpEq
     rw [hplEq]
-    exact pullsLeft_lowers body.at_target.inv body.at_target.cap_fresh.1 hpull
+    exact pullsLeft_lowers body.at_target.inv hpull
 
 /-- **Fused Operation C (`linkLayer.prepare`):** at any `pollNow` with
 `targetClock ≤ callNow pollNow`, native `linkLayer.prepare` unconditionally

@@ -153,7 +153,10 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
             p_in.failed = false →
             ResCapInv s' ∧ s'.neighbours = s.neighbours ∧ s'.owed_len.val ≤ s.owed_len.val := by
           intro s3 p_in htail hs3_n hs3_c hs3_ow hs3_un hs3_up hp_a hp_e hp_f
-          obtain ⟨hs'n, hs'up, hs'ow, hv8lt, ⟨p', hc_val, hp'_a, hp'_e, hp'_f⟩, hs'unot⟩ := finish_apply6_cache_update htail
+          obtain ⟨kept, hs'ow, hv8lt, p', hc_val, hp'_a, hp'_e, hp'_f, -⟩ := finish_apply6_cache_update htail
+          have hs'n := kept.neighbours
+          have hs'up := kept.owed_up_len
+          have hs'unot := kept.upward_notices
           rw [hp_a] at hp'_a; rw [hp_e] at hp'_e; rw [hp_f] at hp'_f
           have hc_val' : s'.nd.cache.val = s1.nd.cache.val.set v.val p' := by rw [hc_val, hs3_c]
           have hnodup'' : CacheNodup s' := by
@@ -287,7 +290,10 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
       have hcond_f : ((pl = 8#usize) && (nb0.address != 0#u128)) = false := by simp [hpl8]
       simp only [hcond_f, Bool.false_eq_true, ↓reduceIte] at h
       read_finish_state s1
-      obtain ⟨hs'n, hs'up, hs'ow, _, ⟨p', hc_val, hp'_a, hp'_e, hp'_f⟩, hs'unot⟩ := finish_apply6_cache_update h
+      obtain ⟨kept, hs'ow, _, p', hc_val, hp'_a, hp'_e, hp'_f, -⟩ := finish_apply6_cache_update h
+      have hs'n := kept.neighbours
+      have hs'up := kept.owed_up_len
+      have hs'unot := kept.upward_notices
       have entry : p'.entry = en := by rw [hp'_e, reachEq]
       have hnodup' : CacheNodup s' := cacheNodup_set_same_addr hr1.2.1 hread0 hc_val (hp'_a.trans hnb0_a.symm)
       have hcap' : ResolutionCapacity s' := by

@@ -43,13 +43,13 @@ theorem pull {answer} (ran : linkTakes.pull a now = ok (answer, b)) : addressPar
   of_keeper fun K held => pull_preserves K held ran
 
 theorem prepare {answer} (ran : linkLayer.prepare a now = ok (answer, b)) : addressParts b = addressParts a :=
-  of_keeper fun K held => prepare_preserves K held ran
+  of_keeper fun K held => prepare_preserves K.sending held ran
 
 theorem emit (ran : linkLayer.emit a now out = ok (b, out')) : addressParts b = addressParts a :=
-  of_keeper fun K held => emit_preserves K held ran
+  of_keeper fun K held => emit_preserves K.sending held ran
 
 theorem unsent {why} (ran : linkLayer.unsent a now why = ok b) : addressParts b = addressParts a :=
-  of_keeper fun K held => unsent_preserves (why := why) K held ran
+  of_keeper fun K held => unsent_preserves (why := why) K.sending held ran
 
 theorem deferred (ran : linkLayer.deferred a now = ok b) : addressParts b = addressParts a :=
   of_keeper fun K held => deferred_preserves K held ran
@@ -58,7 +58,7 @@ theorem unblocked (ran : linkLayer.unblocked a = ok b) : addressParts b = addres
   of_keeper fun K held => unblocked_preserves K held ran
 
 theorem want {request} (ran : linkLayer.want a now request = ok b) : addressParts b = addressParts a :=
-  of_keeper fun K held => want_preserves K held ran
+  of_keeper fun K held => want_preserves K.sending held ran
 
 theorem want_retry {request answer} (ran : linkLayer.want_retry a now request = ok (answer, b)) :
     addressParts b = addressParts a :=
@@ -73,11 +73,11 @@ theorem send_to {request answer} (ran : Link.send_to Mem a request = ok (answer,
   header (header_of_send_to Mem _ _ _ _ ran).choose_spec
 
 theorem wrap {request} (ran : linkLayer.wrap a now request out = ok (b, out')) : addressParts b = addressParts a :=
-  of_keeper fun K held => wrap_preserves K held ran
+  of_keeper fun K held => wrap_preserves K.sending held ran
 
 theorem wrap_resolved {request mac} (ran : Link.wrap_resolved Mem a now request mac out = ok (b, out')) :
     addressParts b = addressParts a :=
-  of_keeper fun K held => wrap_resolved_preserves K held ran
+  of_keeper fun K held => wrap_resolved_preserves K.sending held ran
 
 theorem learn {address mac insert announced merged}
     (ran : Link.learn Mem a address mac now insert announced = ok (merged, b)) : addressParts b = addressParts a :=

@@ -120,7 +120,7 @@ theorem LookupOwed.pull (held : LookupOwed a address) (ran : linkTakes.pull a no
   · obtain rfl := (Library.ok_pair_inj ((pull_quiet Mem quiet).symm.trans ran)).2
     exact held
   · cases (pull_owed_effect Mem _ _ _ _).mp ((pull_busy Mem quiet).symm.trans ran) with
-    | nothing passes => exact swept_preserves lookupOwedKeeper held passes
+    | nothing passes => exact (swept_advanced lookupOwedKeeper.sending held passes).holds
 
 /-- A frame that Link does not take itself keeps the lookup. -/
 theorem LookupOwed.arrive {below : fictionet_interface_frames.Wire (Slice U8)}

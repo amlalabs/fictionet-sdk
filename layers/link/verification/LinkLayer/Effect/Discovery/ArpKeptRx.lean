@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.Emit
 import LinkLayer.Effect.Discovery.ArpKeptNd
 import LinkLayer.Effect.Discovery.Install
 import LinkLayer.Effect.ArpKept
@@ -65,24 +66,11 @@ theorem emit_dad_step_kept {s s' : ArrayLink} {now : U64} {at_ : Usize}
 theorem write_nd_ready_step_kept {s s' : ArrayLink} {now : U64} {out out' : Slice U8} {b : Bool}
     (h : discovery.Link.write_nd_ready Mem s now out = ok (b, s', out')) :
     StepKept s s' := by
-  unfold discovery.Link.write_nd_ready at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · obtain ⟨s1, _, hs1, h⟩ := bind_pair_ok_elim h
-    rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h; rw [← h.2.1]
-    exact emit_dad_step_kept hs1
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · obtain ⟨s1, _, hs1, h⟩ := bind_pair_ok_elim h
-      rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h; rw [← h.2.1]
-      exact emit_ns_step_kept hs1
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · obtain ⟨s1, _, hs1, h⟩ := bind_pair_ok_elim h
-        rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h; rw [← h.2.1]
-        exact emit_rs_step_kept hs1
-      · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h; rw [← h.2.1]; exact .kept rfl
+  cases LinkEffect.write_nd_ready_steps h with
+  | dad run => exact emit_dad_step_kept run
+  | ns run => exact emit_ns_step_kept run
+  | rs run => exact emit_rs_step_kept run
+  | none => exact .refl s
 
 theorem router_lifetime_step_kept {s s' : ArrayLink} {now : U64} {router : U128}
     {seconds : U16}

@@ -196,7 +196,7 @@ theorem want_waits (eth : EthernetAt a) (ready : LinkReady a) (table : LinkCoher
   · rw [after.addresses]
     exact Nat.pos_of_ne_zero fun none => ask.addressed (UScalar.eq_of_val_eq none)
   · have lost : ¬ (0 < b.owed_up_len.val ∨ RowOpen b address) := fun owed =>
-      lost ⟨want_preserves linkReadyKeeper ready ran, want_preserves neighbourReadyKeeper table ran, owed⟩
+      lost ⟨want_preserves linkReadyKeeper.sending ready ran, want_preserves neighbourReadyKeeper.sending table ran, owed⟩
     have none_ : b.owed_up_len.val = 0 := by omega
     obtain ⟨early, due⟩ := idle.timers (resolve4_notices looked ▸ none_)
     have waits := resolve4_waits ready table eth.rows_due early (by omega) looked after ask none_
@@ -218,8 +218,8 @@ theorem retry_waits (eth : EthernetAt a) (ready : LinkReady a) (table : LinkCohe
   have wakes := wake_plain Mem b (Bool.eq_false_iff.mpr (mt deferredAt_true.mp free))
   obtain rfl : retryAt b.now (plainWake b) = retry :=
     Option.some.inj (Library.ok_pair_inj ((want_retry_of_want Mem want wakes).symm.trans ran)).1
-  have table_ := want_preserves neighbourReadyKeeper table want
-  have spaced_ := want_preserves emptySpacedKeeper spaced want
+  have table_ := want_preserves neighbourReadyKeeper.sending table want
+  have spaced_ := want_preserves emptySpacedKeeper.sending spaced want
   have timed (w : U64) (is : retryAt b.now (plainWake b) = .At w) : w = plainWake b := by
     unfold retryAt at is
     split at is <;> cases is
@@ -232,7 +232,7 @@ theorem retry_waits (eth : EthernetAt a) (ready : LinkReady a) (table : LinkCohe
     obtain ⟨early, due⟩ := timers none_
     have wake := plainWake_val frames none_
     rcases waits.timer with row | ⟨-, ends⟩
-    · exact ⟨⟨want_preserves linkReadyKeeper ready want, table_, .inr row⟩, addressed⟩
+    · exact ⟨⟨want_preserves linkReadyKeeper.sending ready want, table_, .inr row⟩, addressed⟩
     · unfold retryAt at is
       split at is
       · cases is
