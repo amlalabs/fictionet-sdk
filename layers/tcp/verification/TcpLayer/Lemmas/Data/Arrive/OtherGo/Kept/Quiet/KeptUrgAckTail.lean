@@ -247,15 +247,15 @@ theorem kept_join_ack_tail
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : TcpLayerTopDataArriveOtherGoKeptFin.KeptJoinText laws c arv sg)
-    (hclk : s'.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) :
+    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) :
     FinTailKeep c2 c' ∧ c'.ecn = TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg ce ∧
       c'.timers.retransmit = c2.timers.retransmit ∧ c2.state = .Established := by
   obtain ⟨htk, -⟩ := TcpLayerTopDataArriveOtherGoKeptFin.kept_join_step hRows hslot env hseg hrst
     hsyn hack hfin hgo hrun hbytes hslice
-  obtain ⟨-, -, -, hrt_k, -, -, -, -, -, -, -, -, -, -, -, hftw, -⟩ :=
+  obtain ⟨-, -, -, hrt_k, -, -, -, -, -, -, -, -, -, -, hftw, -⟩ :=
     TcpLayerTopDataArriveOtherGoKeptFin.kept_join_timers (bts := bts) (m := m) (tv := tv) hrel _hR
       hRows hNB _hDue hslot hcs_nm hmatch0 _hrec env _hnow _hrecv hseg hbytes _hdata _hdisc _hce
-      _hce_back _hnet _hloc _hdst _hsrc _hrr hrst hsyn hack hfin _hact hgo hrun _hlift _htv hslice hclk
+      _hce_back _hnet _hloc _hdst _hsrc _hrr hrst hsyn hack hfin _hact hgo hrun _hlift _htv hslice
   have hest : c.state = .Established := hslice.1
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
   have hpass :=

@@ -192,7 +192,7 @@ inductive UdpSendProvenanceClass (row : Socket U P) (to_ : sockets.udp.UdpTo)
     (loc : fictionet_core.addresses.Address) (sc : SourceCheck) : Prop where
   | wildcardPlaceholder
       (hBound : row.port ≠ 0#u16)
-      (hNoLocal : to_.local = none) (hNoRowAddr : row.address = none)
+      (hNoLocal : udpNamed to_ = none) (hNoRowAddr : row.address = none)
       (hZero : (toAddress loc).zero = true)
       (hCheck : ((toAddress loc).isV4 = true ∧ sc = row.checked4) ∨
         ((toAddress loc).isV4 = false ∧ sc = row.checked6)) :
@@ -207,7 +207,7 @@ inductive UdpSendProvenanceClass (row : Socket U P) (to_ : sockets.udp.UdpTo)
       UdpSendProvenanceClass row to_ loc sc
   | boundRowSource
       (hBound : row.port ≠ 0#u16)
-      (hNoLocal : to_.local = none) (hRowAddr : row.address = some loc)
+      (hNoLocal : udpNamed to_ = none) (hRowAddr : row.address = some loc)
       (hCheck : ((toAddress loc).isV4 = true ∧ sc = row.checked4) ∨
         ((toAddress loc).isV4 = false ∧ sc = row.checked6)) :
       UdpSendProvenanceClass row to_ loc sc
@@ -219,12 +219,14 @@ inductive UdpSendProvenanceClass (row : Socket U P) (to_ : sockets.udp.UdpTo)
         ((toAddress loc).isV4 = true ∧ sc = row.checked4) ∨
         ((toAddress loc).isV4 = false ∧ sc = row.checked6)) :
       UdpSendProvenanceClass row to_ loc sc
-  /-- Neither the call nor the socket names a source, and the host chose one it held. -/
+  /-- The send left its source to the host, which chose one it held. -/
   | hostChosen
       (hBound : row.port ≠ 0#u16)
-      (hNoLocal : to_.local = none) (hNoRowAddr : row.address = none)
+      (hLeft : udpSourceLeft row.address row.bootstrap to_ = true)
       (hNonzero : (toAddress loc).zero = false)
-      (hSc : sc = .Unchecked) :
+      (hSc : sc = .Unchecked ∨
+        ((toAddress loc).isV4 = true ∧ sc = row.checked4) ∨
+        ((toAddress loc).isV4 = false ∧ sc = row.checked6)) :
       UdpSendProvenanceClass row to_ loc sc
 
 /-- Never-bound UDP rows (`row.port = 0#u16`) are strictly refused by `ends_of`
@@ -347,7 +349,7 @@ theorem ends_of_classify
           rw [hRa] at hEnds; dsimp only at hEnds
           obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hEnds))
           exact ⟨hBound, hRemP, rfl,
-            .wildcardPlaceholder hBound hLoc hRa hZeroV4 (Or.inl ⟨rfl, rfl⟩)⟩
+            .wildcardPlaceholder hBound (by simp [udpNamed, hLoc]) hRa hZeroV4 (Or.inl ⟨rfl, rfl⟩)⟩
         | some a =>
           rw [hRa] at hEnds; dsimp only at hEnds
           cases a with
@@ -355,7 +357,7 @@ theorem ends_of_classify
           | V4 b =>
             obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hEnds))
             exact ⟨hBound, hRemP, rfl,
-              .boundRowSource hBound hLoc hRa (Or.inl ⟨rfl, rfl⟩)⟩
+              .boundRowSource hBound (by simp [udpNamed, hLoc]) hRa (Or.inl ⟨rfl, rfl⟩)⟩
       | some a =>
         rw [hLoc] at hEnds; dsimp only at hEnds
         cases a with
@@ -380,7 +382,7 @@ theorem ends_of_classify
           rw [hRa] at hEnds; dsimp only at hEnds
           obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hEnds))
           exact ⟨hBound, hRemP, rfl,
-            .wildcardPlaceholder hBound hLoc hRa hZeroV6 (Or.inr ⟨rfl, rfl⟩)⟩
+            .wildcardPlaceholder hBound (by simp [udpNamed, hLoc]) hRa hZeroV6 (Or.inr ⟨rfl, rfl⟩)⟩
         | some a =>
           rw [hRa] at hEnds; dsimp only at hEnds
           cases a with
@@ -388,7 +390,7 @@ theorem ends_of_classify
           | V6 b =>
             obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hEnds))
             exact ⟨hBound, hRemP, rfl,
-              .boundRowSource hBound hLoc hRa (Or.inr ⟨rfl, rfl⟩)⟩
+              .boundRowSource hBound (by simp [udpNamed, hLoc]) hRa (Or.inr ⟨rfl, rfl⟩)⟩
       | some a =>
         rw [hLoc] at hEnds; dsimp only at hEnds
         cases a with
@@ -415,10 +417,28 @@ theorem udpEndsFrom_classify
     UdpSendProvenanceClass row to_ loc sc := by
   obtain ⟨given, sourced, ends⟩ := udpEndsFrom_inv hEnds
   cases sourced with
-  | named | nothing => exact ends_of_classify ends
-  | chosen unnamed free picked =>
-    obtain ⟨rfl, remote, rfl, _, bound, remotePort⟩ := ends_of_explicit_unchecked free rfl picked.nonzero ends
-    exact ⟨bound, remotePort, remote, .hostChosen bound unnamed free picked.nonzero rfl⟩
+  | named | nothing =>
+    obtain ⟨bound, remotePort, remote, own⟩ := ends_of_classify ends
+    refine ⟨bound, remotePort, remote, ?_⟩
+    cases own with
+    | wildcardPlaceholder _ unnamed free zero check =>
+      exact .wildcardPlaceholder bound ((udpNamed_named to_).symm.trans unnamed) free zero check
+    | bootstrapAcquiring _ boot names is_ zero check =>
+      exact .bootstrapAcquiring bound boot (udpNamed_some names) is_ zero check
+    | boundRowSource _ unnamed own check =>
+      exact .boundRowSource bound ((udpNamed_named to_).symm.trans unnamed) own check
+    | explicitSource _ names boot check => exact .explicitSource bound (udpNamed_some names) boot check
+    | hostChosen _ left nonzero check =>
+      exact .hostChosen bound (by simpa only [udpSourceLeft, udpNamed_named] using left) nonzero check
+  | chosen left picked =>
+    obtain ⟨bound, remotePort, remote, own⟩ := ends_of_classify ends
+    have names := udpNamed_specified (asked := { to_ with «local» := some _ }) rfl picked.nonzero
+    refine ⟨bound, remotePort, remote, ?_⟩
+    cases own with
+    | wildcardPlaceholder _ unnamed | boundRowSource _ unnamed => cases names.symm.trans unnamed
+    | bootstrapAcquiring _ _ is_ => cases Option.some.inj is_; exact absurd picked.nonzero (by decide)
+    | explicitSource _ is_ _ check => cases Option.some.inj is_; exact .hostChosen bound left picked.nonzero check
+    | hostChosen _ _ nonzero check => exact .hostChosen bound left nonzero check
 
 private theorem udp_bind_row_retained_readback
     {mem : memory.Memory UM U P Rows Addr}
@@ -654,15 +674,5 @@ theorem udpSockets_send_slice_retained_outcome
     exact out.joined rfl
 
 end ActiveUdpRetainedOps
-
-#print axioms UdpRowsExtEq.preserves_sim
-#print axioms UdpRowsExtEq.preserves_configuredStable
-#print axioms UdpRowsExtEq.preserves_retainedTableAccepted
-#print axioms UdpRowsExtEq.preserves_retainedUdpStable
-#print axioms ends_of_never_bound_unaddressable
-#print axioms ends_of_classify
-#print axioms udpEndsFrom_classify
-#print axioms udpSockets_bind_retained_outcome
-#print axioms udpSockets_send_slice_retained_outcome
 
 end StackGlue.Poll

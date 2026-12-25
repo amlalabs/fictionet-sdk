@@ -140,7 +140,7 @@ theorem arrive_syn_sent_synAck_steps {B E : Type}
       arrive.Conn.offer_window bR bM eR eM
         { acked with
             incarnation := { acked.incarnation with
-              ack_owed := true, timers := TcpEffect.waitTimers acked },
+              ack_owed := true },
             changed := true } =
         ok offered ∧
       (if (((seg.flags &&& arrive.URG) != 0#u8) || (seg.text > 0#usize)) ||
@@ -186,9 +186,8 @@ theorem arrive_syn_sent_synAck_steps {B E : Type}
   | .zero_mss_keep (ack_status := ack_status) .. => cases ack_status.det hstatus
   | .syn_received (ack_status := ack_status) .. => cases ack_status.det hstatus
   | .established (self4 := masked) (ack1 := ack1) (self5 := acked)
-      (handshake := handshake) (ack1_ok := hack1) (syn_acked_ok := hacked) (wait := wait)
+      (handshake := handshake) (ack1_ok := hack1) (syn_acked_ok := hacked)
       (offer_window_ok := hoffered) (no_urg := no_urg) (no_text := no_text) (no_fin := no_fin) .. =>
-    obtain rfl := wait
     match handshake with
     | .intro (self1 := heardRow) (irs := irs) (rcv_next := nxt) (self2 := agreedRow)
         (heard_ok := hheard) (irs_ok := hirs) (next_ok := hnxt) (agree_ok := hagree)
@@ -207,9 +206,8 @@ theorem arrive_syn_sent_synAck_steps {B E : Type}
         hheard, hirs_val, hnxt_val, hagree, hmasked, hack1, rfl, hacked, hoffered, ?_⟩
       simp [hurg, hfin, hlen]
   | .established_text (self4 := masked) (ack1 := ack1) (self5 := acked) (self6 := offered)
-      (handshake := handshake) (ack1_ok := hack1) (syn_acked_ok := hacked) (wait := wait)
+      (handshake := handshake) (ack1_ok := hack1) (syn_acked_ok := hacked)
       (offer_window_ok := hoffered) (has_text_or_ctrl := has_ctrl) (arrive_text_ok := htext) .. =>
-    obtain rfl := wait
     match handshake with
     | .intro (self1 := heardRow) (irs := irs) (rcv_next := nxt) (self2 := agreedRow)
         (heard_ok := hheard) (irs_ok := hirs) (next_ok := hnxt) (agree_ok := hagree)
@@ -287,7 +285,7 @@ theorem synAck_offered_facts {B E : Type}
     (hoffered : arrive.Conn.offer_window bR bM eR eM
         { acked with
             incarnation := { acked.incarnation with
-              ack_owed := true, timers := TcpEffect.waitTimers acked },
+              ack_owed := true },
             changed := true } =
         ok offered) :
     ack1 = ack ∧
@@ -507,7 +505,7 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
   obtain ⟨edge, hoffered, -⟩ := TcpLayerTopHandshakeConnOps.offer_window_spec bR bM eR eM lw
     { acked with
         incarnation := { acked.incarnation with
-          ack_owed := true, timers := TcpEffect.waitTimers acked },
+          ack_owed := true },
         changed := true }
     (by
       show acked.recv_buffer.len.val ≤ (lw.view acked.recv_buffer.storage).length
@@ -531,7 +529,7 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
       omega)
   refine ⟨{ acked with
     incarnation := { acked.incarnation with
-      ack_owed := true, timers := TcpEffect.waitTimers acked
+      ack_owed := true
       recv := { acked.incarnation.recv with edge := edge } },
     changed := true }, ?_⟩
   have hbounds : c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max := by
@@ -559,7 +557,7 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
   have hhs : TcpEffect.SynSentHandshake bR bM eR eM c mss ws sack_perm seg shift true _ :=
     .intro hheard hirs hnxt hagree (by rw [hecn]; exact hmasked)
   exact TcpEffect.arrive_syn_sent_synAck_eq bR bM eR eM hstatus hnoRst0 (bne_iff_ne.mp synSet)
-    hmms' nonzero hhs hack1 hacked rfl hoffered
+    hmms' nonzero hhs hack1 hacked hoffered
 
 #print axioms arrive_syn_sent_synAck_run
 
@@ -623,7 +621,8 @@ theorem take_general_synSent_synAck_bare
           advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some after) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i =
+        ok (some (TcpEffect.waitedRow after)) ∧
       ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   obtain ⟨after, run⟩ := arrive_syn_sent_synAck_run mem.coreconvertAsRefSelf_BufferSliceU8Inst

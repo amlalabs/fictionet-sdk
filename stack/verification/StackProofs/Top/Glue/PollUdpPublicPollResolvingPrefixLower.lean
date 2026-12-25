@@ -17,21 +17,6 @@ variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4
 variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 variable {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
 
-/-- What the stack is after `routes_due` took `timed` to `cfg`: Link and IP went on
-from the histories they had, no frame crossed the device, and the cached sources,
-the clocks and the medium hold. Nothing is said of the sockets or their lookups,
-which the call does not take. -/
-structure ColdWildcardConfigured (pack : LinkBundlePack linkBase mtu E)
-    (laws : LinkStagedClockLaws R MB pack.Rel₁) (ipCfg : fictionet_layer_ip.Config)
-    (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128) (six : StartSix)
-    (ctor : Whole.State → Prop) (timed cfg : iface.InterfaceOf R MB)
-    (ll : List E) (lh : List PollLinkEv) (il : List IpNativeRoutedEv) (ih : List IpEv) : Prop where
-  lower : ∃ target le lhe ie ihe, ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor cfg.stack target
-    (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧ linkDeviceFrames lhe = [] ∧ IpEvDeltaNoUnit ihe
-  sources : StackUdpSourcesValid cfg.stack
-  ready : LowerStackReady cfg.stack
-  medium : cfg.stack.link.medium = timed.stack.link.medium
-
 /-- The clock a layer is called with grows with the stack's. -/
 private theorem callNow_mono {a b : U64} (le : a.val ≤ b.val) :
     (Machines.callNow a).val ≤ (Machines.callNow b).val := by

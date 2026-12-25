@@ -52,7 +52,7 @@ import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
 import TcpLayer.Lemmas.Data.Rfc.HostRx.HostReadsSnocConnReceived
 import TcpLayer.Lemmas.Data.Rfc.HostRx.IncOkSnocReceivedHostOffer
 import TcpLayer.Lemmas.Frame.Host
-import TcpLayer.Lemmas.Frame.Host.Due
+import TcpLayer.Lemmas.Frame.Host.TimeWait
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Recoverable.ConnLogs
@@ -438,7 +438,7 @@ theorem finish_tw_stay
     obtain ⟨prs, hprs, hpnd, hp1, hp2⟩ := hQ.pending_reports_match
     refine
       { owed_match := ⟨ost, by rw [howed_l']; exact host, hlen, hk1, hnd, ?_, ?_⟩
-        deferred_rows_sync := ?_, deferred_row_logged := ?_, deferred_tw_live := ?_,
+        deferred_rows_sync := ?_, deferred_row_logged := ?_, deferred_timers := ?_,
         deferred_owed_imp := hQ.deferred_owed_imp, deferred_mask_bits := hQ.deferred_mask_bits,
         deferred_at_far := hQ.deferred_at_far, reports_owed_sound := ?_,
         advice_owed_sound := fun hao j r' hsl' => by
@@ -472,19 +472,26 @@ theorem finish_tw_stay
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
       · -- A TIME-WAIT arrival: the anchor stays (and the arrival came below its
         -- deadline) or moves to the arrival; `deferred_at` is at most the clock.
-        have hdm : s.deferred_mask ≠ 0#u8 := fun h0 => by
-          apply hQ.deferred_rows_sync ⟨j, row, hslot, (by rw [htw]; intro h1; cases h1),
-            by rwa [← hstay.cold_def_eq]⟩
-          rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
         have hda : s.deferred_at.val ≤ x.t := by
-          rw [hxt]; exact Nat.le_trans (hClk.deferred_clock hdm) hclk_le
-        refine TcpLayerTopInv.DeferredTwLive.of_exact hstay.tw_exact ?_
+          rw [hxt]
+          exact (hQ.put_off_le hClk hslot (by rw [htw]; nofun) (by rwa [← hstay.cold_def_eq])).trans hclk_le
+        refine ⟨fun waits => ?_, TcpLayerTopInv.TwLive.of_exact hstay.tw_exact ?_⟩
+        · obtain flight | put := waits
+          · rw [hstay.send_una, hstay.send_max, (timeWait_send_clean hR hRows hNb hact htw).1] at flight
+            exact absurd flight (Nat.lt_irrefl _)
+          · obtain same | far := hstay.retx_eq_or_far
+            · rw [same]
+              exact (hQ.deferred_timers j row hslot (by rw [htw]; nofun) (by rwa [← hstay.cold_def_eq])).retransmit
+                (.inr (by rwa [hstay.retrans] at put))
+            · rw [far]
+              exact (hQ.put_off_le hClk hslot (by rw [htw]; nofun) (by rwa [← hstay.cold_def_eq])).trans_lt
+                hClk.clock_lt_far
         have hmsl : 0 < 2 * mslMs := by decide
         have hda' : s'.deferred_at.val ≤ x.t := hda
         rcases TcpLayerTopCloseArriveRfc.twAnchor_snoc_received_cases inc.agreed inc.proto x with h | h
         · rw [h]; omega
         · rw [h]; omega
-      · exact hQ.deferred_tw_live j r' hsl0 hst' hdef'
+      · exact hQ.deferred_timers j r' hsl0 hst' hdef'
     · intro hro j r' hsl'
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
       · rw [hstay.reports]; exact hQ.reports_owed_sound hro j row hslot
@@ -610,11 +617,14 @@ theorem finish_tw_stay
             exact ⟨ta, by rw [hstay.now]; exact Nat.le_trans hta1 (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le),
               by rw [hp]; exact hta2⟩
           · exact absurd hp hne
-        persist_at_una := fun _ => by
-          intro _; left
-          rw [hstay.send_next, hstay.send_una]
-          apply UScalar.eq_of_val_eq
-          rw [huna_max] at hun_le0 ⊢; omega
+        persist_at_una := fun _ finite => by
+          have kept := hstay.persist_eq_or_far.resolve_right finite
+          have waits (old : TcpLayerTopTimersWaits.Waits row) : TcpLayerTopTimersWaits.Waits c' :=
+            old.mono (by rw [hstay.send_buf_len]) (by rw [hstay.send_next, hstay.send_una]) hstay.send_fin
+              fun _ _ => (congrArg UScalar.val hstay.send_next).le.trans
+          rw [hstay.send_max, hstay.send_una, kept]
+          exact ((hNb.persist_at_una i row inc hact (kept ▸ finite)).imp_left (.imp_right waits)).imp_right
+            (·.trans (Nat.add_le_add_right hclk_le 1))
         time_wait_exact := fun _ _ => by rw [hinc'_proto]; exact hstay.tw_exact
         time_wait_only := fun hne_tw => absurd hstay.state hne_tw.1
         user_timeout_valid := fun hne_ut => absurd hstay.idle_far.2.2.1 hne_ut
@@ -638,89 +648,60 @@ theorem finish_tw_stay
             rw [hstay.idle_far.2.1, hstay.idle_far.2.2.1, hkd, hut]; exact ⟨rfl, rfl⟩
         rtt_min_floor := by rw [hstay.rtt_config]; exact hNb.rtt_min_floor i row hslot
         timers_wake_eq := hstay.wake_eq }
+  have noneLeft : earliestOutstanding inc'.agreed inc'.proto = none := by
+    have hst' := sndState_snoc_tw (x := x) (by rw [hsnd_iss]; rfl) huna_nxt_p hnsyn_i
+    have hun : (sndState inc'.agreed (inc.proto ++ [.received x])).una =
+        (sndState inc'.agreed (inc.proto ++ [.received x])).nxt := by
+      show (sndState inc.agreed (inc.proto ++ [.received x])).una =
+        (sndState inc.agreed (inc.proto ++ [.received x])).nxt
+      rw [hst'.2.1, hst'.2.2.1, huna_nxt_p]
+    rw [hinc'_proto]
+    unfold earliestOutstanding
+    dsimp only
+    rw [hun]
+    simp
   -- `DueInv`
   have hDue' : DueInv deviceMtu mem laws s' cs' l' :=
-    TcpLayerTopFrameHostDue.due_after hstep hRows hDue
-      { owed_conn_replies := fun _ hne => by
-          rw [hinc'_proto] at hne
-          -- a TIME-WAIT row holds no SYN,ACK retry (`SynAckHeld` is a SYN-RECEIVED row)
-          exact Or.inl (hstay.owed_ready hne (fun owed =>
-            (hDue.owed_conn_replies i row inc hact owed).resolve_right (fun held => by
-              have received := held.2.1
-              rw [htw] at received
-              cases received)))
-        active_open_syn_due := fun _ hss _ => by
-          rw [hstay.state] at hss; cases hss
-        ack_deadline_armed := fun idx rx _ hidx hna hnoack => by
-          rw [hinc'_proto] at hidx hna hnoack
-          have hilt : idx < inc.proto.length := by
-            have hi_le : idx < inc.proto.length + 1 := by
-              have := (List.getElem?_eq_some_iff.mp hidx).1; simp at this; omega
-            by_cases hieq : idx = inc.proto.length
-            · subst hieq
-              simp only [List.getElem?_append_right (le_refl _), Nat.sub_self, List.getElem?_cons_zero,
-                Option.some.injEq, Event.received.injEq] at hidx
-              subst hidx
-              rw [List.take_append_of_le_length (le_refl _), List.take_length] at hna
-              have hna_f : needsAck inc'.agreed inc.proto x = false := needsAck_tw_false hrs hdone
-              rw [hna_f] at hna
-              cases hna
-            · omega
-          rw [List.getElem?_append_left hilt] at hidx
-          rw [List.take_append_of_le_length (le_of_lt hilt)] at hna
-          have hnoack0 : ∀ k tx, idx < k → inc.proto[k]? = some (.sent tx) →
-              acksRx inc.agreed (inc.proto.take idx) rx tx = false := fun k tx hik hk => by
-            have hklt : k < inc.proto.length := (List.getElem?_eq_some_iff.mp hk).1
-            have := hnoack k tx hik (by rwa [List.getElem?_append_left hklt])
-            rwa [List.take_append_of_le_length (le_of_lt hilt)] at this
-          obtain ⟨_, _, _, hdisj⟩ := hDue.ack_deadline_armed i row inc idx rx hact hidx hna hnoack0
-          refine ⟨(by rw [hstay.state]; intro h0; cases h0), (by rw [hstay.state]; intro h0; cases h0),
-            (by rw [hstay.state]; intro h0; cases h0), ?_⟩
-          rcases hdisj with ⟨ha, ho⟩ | ⟨ha, hd, hdb⟩ | ⟨ht_ne, ht_lt⟩
-          · exact Or.inl ⟨hstay.ack_owed_mono ha, hstay.owes_mono ho⟩
-          · exact Or.inr (Or.inl ⟨hstay.ack_owed_mono ha, by rw [hstay.cold_def_eq]; exact hd,
-              hdb.imp (fun h0 => by rw [hid_c']; exact TcpLayerTopRecoverable.ackDeferredBelow_append_right h0)
-                (fun h0 => by show rx.t + ackDelayMs ≤ now1.val; omega)⟩)
-          · rcases hstay.ack_eq_or_owed with hak_eq | ⟨_, hao, how⟩
-            · exact Or.inr (Or.inr ⟨by rw [hak_eq]; exact ht_ne, by rw [hak_eq]; exact ht_lt⟩)
-            · exact Or.inl ⟨hao, how⟩
-        unacked_rto_armed := fun t0 _ heo => by
-          rw [hinc'_proto] at heo
-          unfold earliestOutstanding at heo
-          have hst' := sndState_snoc_tw (x := x) (by rw [hsnd_iss]; rfl) huna_nxt_p hnsyn_i
-          have hun : (sndState inc'.agreed (inc.proto ++ [.received x])).una =
-              (sndState inc'.agreed (inc.proto ++ [.received x])).nxt := by
-            show (sndState inc.agreed (inc.proto ++ [.received x])).una =
-              (sndState inc.agreed (inc.proto ++ [.received x])).nxt
-            rw [hst'.2.1, hst'.2.2.1, huna_nxt_p]
-          dsimp only at heo; rw [hun] at heo; simp at heo
-        unacked_retransmit_armed := fun _ hlt => by
-          rw [hstay.send_una, hstay.send_max, (timeWait_send_clean hR hRows hNb hact htw).1] at hlt
-          exact absurd hlt (Nat.lt_irrefl _)
-        zwp_armed := fun b0 _ hpw hbuf => by
-          rw [hstay.send_buf_len] at hbuf
-          have hbuf0 := (timeWait_send_clean hR hRows hNb hact htw).2.2.1
-          rw [hbuf0] at hbuf; cases hbuf
-        fin_queued_progress := fun _ hfq => by
-          rw [hstay.send_fin] at hfq
-          have hofa : ourFinAcked inc.agreed inc.proto = true := by
-            have := (hrmi.state_sync h4t).2.2.2; rw [htw] at this; exact this
-          have hnone := (hrmi.fin_sent_iff h4t).2 (Or.inr hfq)
-          unfold ourFinAcked at hofa; rw [hnone] at hofa; cases hofa
-        fin_queued_ready := fun _ hfq => by
-          rw [hstay.send_fin] at hfq
-          have hofa : ourFinAcked inc.agreed inc.proto = true := by
-            have := (hrmi.state_sync h4t).2.2.2; rw [htw] at this; exact this
-          have hnone := (hrmi.fin_sent_iff h4t).2 (Or.inr hfq)
-          unfold ourFinAcked at hofa; rw [hnone] at hofa; cases hofa
-        text_kept := fun _ => .of_empty (by
-          rw [hstay.send_buf_len, (timeWait_send_clean hR hRows hNb hact htw).2.2.1]; rfl)
-        resend_kept := fun _ => .of_state (by rw [hstay.state]; nofun)
-        unsent_progress := fun _ _ _ hbuf _ => by
-          rw [hstay.send_buf_len] at hbuf
-          have hbuf0 := (timeWait_send_clean hR hRows hNb hact htw).2.2.1
-          rw [hbuf0] at hbuf; cases hbuf
-        pending_reset_tracked := fun hne => absurd hstay.reset hne }
+    TcpLayerTopFrameHostDue.due_after hstep hRows hDue <| TcpLayerTopFrameHostDue.changedDue_of_timeWait hstay.state
+      (hRows'.connected hslot_i' h4t') (hstay.send_buf_len.trans (timeWait_send_clean hR hRows hNb hact htw).2.2.1) noneLeft
+      (by
+        rw [hstay.send_cold, hstay.now]
+        exact ((hDue.resend_kept i row inc hact).stamps.come h4t).trans ((hClk.row_now_le i row hslot).trans hclk_le))
+      hstay.reset
+      (fun owed => hstay.owed_ready (by rwa [hinc'_proto] at owed) fun before =>
+        -- a TIME-WAIT row holds no SYN,ACK retry (`SynAckHeld` is a SYN-RECEIVED row)
+        (hDue.owed_conn_replies i row inc hact before).resolve_right fun held => nomatch htw.symm.trans held.state_eq)
+      fun idx rx hidx hna hnoack => by
+        rw [hinc'_proto] at hidx hna hnoack
+        have hilt : idx < inc.proto.length := by
+          have hi_le : idx < inc.proto.length + 1 := by
+            have := (List.getElem?_eq_some_iff.mp hidx).1; simp at this; omega
+          by_cases hieq : idx = inc.proto.length
+          · subst hieq
+            simp only [List.getElem?_append_right (le_refl _), Nat.sub_self, List.getElem?_cons_zero,
+              Option.some.injEq, Event.received.injEq] at hidx
+            subst hidx
+            rw [List.take_append_of_le_length (le_refl _), List.take_length] at hna
+            have hna_f : needsAck inc'.agreed inc.proto x = false := needsAck_tw_false hrs hdone
+            rw [hna_f] at hna
+            cases hna
+          · omega
+        rw [List.getElem?_append_left hilt] at hidx
+        rw [List.take_append_of_le_length (le_of_lt hilt)] at hna
+        have hnoack0 : ∀ k tx, idx < k → inc.proto[k]? = some (.sent tx) →
+            acksRx inc.agreed (inc.proto.take idx) rx tx = false := fun k tx hik hk => by
+          have hklt : k < inc.proto.length := (List.getElem?_eq_some_iff.mp hk).1
+          have := hnoack k tx hik (by rwa [List.getElem?_append_left hklt])
+          rwa [List.take_append_of_le_length (le_of_lt hilt)] at this
+        obtain ⟨_, _, _, hdisj⟩ := hDue.ack_deadline_armed i row inc idx rx hact hidx hna hnoack0
+        rcases hdisj with ⟨ha, ho⟩ | ⟨ha, hd, hdb⟩ | ⟨ht_ne, ht_lt⟩
+        · exact Or.inl ⟨hstay.ack_owed_mono ha, hstay.owes_mono ho⟩
+        · exact Or.inr (Or.inl ⟨hstay.ack_owed_mono ha, by rw [hstay.cold_def_eq]; exact hd,
+            hdb.imp (fun h0 => by rw [hid_c']; exact TcpLayerTopRecoverable.ackDeferredBelow_append_right h0)
+              (fun h0 => by show rx.t + ackDelayMs ≤ now1.val; omega)⟩)
+        · rcases hstay.ack_eq_or_owed with hak_eq | ⟨_, hao, how⟩
+          · exact Or.inr (Or.inr ⟨by rw [hak_eq]; exact ht_ne, by rw [hak_eq]; exact ht_lt⟩)
+          · exact Or.inl ⟨hao, how⟩
   have hIcmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
     intro ev member time err

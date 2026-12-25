@@ -677,6 +677,66 @@ fn poll_at_names_the_time_a_syn_waiting_for_a_redirects_router_can_go() {
     assert!(peer.rx.borrow().is_empty(), "sent before {named:?}");
 }
 
+/// 10.0.0.1/16 owes an Echo Reply to 10.0.0.255, which waits for ARP, also
+/// where the device takes no frame. New addresses end the wait. With the
+/// prefix 24 the address is a broadcast, which needs no ARP: the reply goes
+/// at once ("Every host MUST implement an ICMP Echo server function", RFC
+/// 1122 section 3.2.2.6). With the same addresses it waits as before, and no
+/// ARP request goes twice in a second.
+#[test]
+fn a_reply_that_waits_is_offered_again_at_new_addresses() {
+    let ours = |bits| [IpCidr::new(IpAddress::v4(10, 0, 0, 1), bits).unwrap()];
+    let is_arp = |frame: &Vec<u8>| frame[12..14] == [8, 6];
+    for blocked in [false, true] {
+        for prefix in [16, 24] {
+            let (mut device, peer) = pair_pipes(Medium::Ethernet);
+            let mac = [2, 0, 0, 0, 0, 1];
+            let mut net = host(&mut device, EthernetAddress(mac), 9, 1, 1);
+            net.set_ip_addrs(&ours(16)).unwrap();
+            let echo = [
+                &mac[..],
+                &[2, 0, 0, 0, 0, 9, 8, 0],
+                &[0x45, 0, 0, 28, 0, 0, 0, 0, 64, 1, 101, 226],
+                &[10, 0, 0, 255, 10, 0, 0, 1, 8, 0, 0xf7, 0xff, 0, 0, 0, 0],
+            ]
+            .concat();
+            device.rx.borrow_mut().push_back(echo);
+            device.transmit_blocked = blocked;
+            let five = Instant::from_millis(5);
+            net.poll(five, &mut device);
+            assert_eq!(
+                peer.rx.borrow().iter().filter(|f| is_arp(f)).count(),
+                usize::from(!blocked)
+            );
+            peer.rx.borrow_mut().clear();
+            device.transmit_blocked = false;
+
+            net.set_ip_addrs(&ours(prefix)).unwrap();
+            assert_eq!(
+                net.poll_at(five),
+                Some(five),
+                "blocked {blocked}, /{prefix}"
+            );
+            net.poll(Instant::from_millis(6), &mut device);
+            let sent = core::mem::take(&mut *peer.rx.borrow_mut());
+            if prefix == 24 {
+                assert_eq!(sent.len(), 1, "blocked {blocked}: the reply goes at 6 ms");
+                assert_eq!(sent[0][..6], [0xff; 6]);
+                assert_eq!(sent[0][30..35], [10, 0, 0, 255, 0], "an Echo Reply");
+            } else {
+                assert!(sent.iter().all(is_arp));
+                assert_eq!(
+                    sent.len(),
+                    usize::from(blocked),
+                    "one ARP request in a second"
+                );
+                let next = Instant::from_millis(if blocked { 1006 } else { 1005 });
+                assert_eq!(net.poll_at(Instant::from_millis(6)), Some(next));
+            }
+        }
+    }
+}
+
 /// A way to `to` by the gateway 10.0.0.`gateway`.
 fn by(to: IpAddress, prefix: u8, gateway: u8) -> Route {
     Route {

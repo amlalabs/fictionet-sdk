@@ -121,7 +121,7 @@ theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   have slotAfter : SlotInv laws config key cookieKey deviceMtu cs' (l ++ [ev]) s'.clock s'.reports_owed
       s'.advice_owed at_ (advised row) := by
     rw [hup.clock, hro, hao]
-    exact slotInv_snoc_advice (pair := inc.pair) slot notListen hcs hcs'_nm matchAfter
+    exact slotInv_snoc_advice (pair := inc.pair) slot notListen (Nat.le_refl _) hcs hcs'_nm matchAfter
   have hhost : toHostLog [ev] = [(⟨some inc.pair, none, .entry (.negativeAdvice t)⟩ : Tagged Msg)].map
       (HostEv.conn nm) := rfl
   have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
@@ -133,7 +133,7 @@ theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       simp only [ev, toHostLog, List.mem_singleton] at present
       obtain ⟨-, rfl⟩ := HostEv.conn.inj present
       cases impossible)
-    (hdtw := fun _ dtw _ _ => dtw)
+    (hdtw := fun _ dtw _ _ _ => dtw.frame rfl rfl rfl)
     hRel hslot hup (fun hr => by rw [hro]; exact hr) (fun _ => hao) rfl rfl rfl (Or.inl rfl) live
     (Or.inl rfl) (fun ns bit => ⟨live, bit⟩)
     hhost

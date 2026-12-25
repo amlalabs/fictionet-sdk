@@ -56,6 +56,14 @@ structure WellFormedRow (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn) : Pr
   it leaves these four states in the same call (to CLOSE-WAIT, CLOSING or TIME-WAIT). -/
   peerFinFresh : (row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .FinWait1 ∨
     row.state = .FinWait2) → row.recv.fin = false
+  unaNext : row.send.una.val ≤ row.send.next.val
+  /-- Our FIN sits right after the text in the send buffer, which is empty once the FIN is acknowledged. -/
+  finSent : ∀ at_, row.send.fin = .Sent at_ →
+    (row.send.una.val ≤ at_.val → at_.val = textStart row + row.send_buffer.len.val) ∧
+    (at_.val < row.send.una.val → row.send_buffer.len.val = 0)
+  /-- FIN-WAIT-2 and TIME-WAIT are entered when our FIN is acknowledged (RFC 9293 3.10.7.4). -/
+  ourFinAcked : (row.state = .FinWait2 ∨ row.state = .TimeWait) →
+    ∃ at_, row.send.fin = .Sent at_ ∧ at_.val < row.send.una.val
 
 /-- `bytes` is a valid TCP segment with ACK alone (PSH does not matter), no options and no
 text, from the connection's peer, at RCV.NXT, that acknowledges something new. -/

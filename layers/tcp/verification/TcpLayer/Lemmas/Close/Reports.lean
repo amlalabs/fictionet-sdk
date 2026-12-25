@@ -540,11 +540,11 @@ theorem pendingReportsFrom_perm {ext : List (CallsEv Msg)} {prs₁ prs₂ : List
         obtain ⟨prs₂', hrem2, hp'⟩ := removeReport_of_perm hp hrem
         rw [hrem2]
         exact ih (noDupSlot_remove hnd hrem) hp' hfin
-    | unsentSeg nm _ _ _ reason =>
-      cases reason <;> simp only [reportsStep] at hfin ⊢
-      · exact ih hnd hp hfin
-      · exact ih hnd hp hfin
-      · exact ih (noDupSlot_upsert hnd nm _) (upsertReport_perm hnd hp nm _) hfin
+    | unsentSeg nm _ _ _ reason lost =>
+      cases reason <;> cases lost
+      case addressUnreachableReport.true =>
+        exact ih (noDupSlot_upsert hnd nm _) (upsertReport_perm hnd hp nm _) hfin
+      all_goals exact ih hnd hp hfin
     | resolution event =>
       cases event with
       | failed _ names =>
@@ -649,10 +649,10 @@ theorem replay_after_pull {ext : List (CallsEv Msg)} {prs₁ prs₂ : List (Nat 
           · simp only [pendingReportsFrom, reportsStep, hrem2]
             exact hpend
     | queueReport nm' _ r' => exact keepUpsert nm' r' rfl rfl
-    | unsentSeg nm' _ _ _ reason =>
-      cases reason with
-      | addressUnreachableReport => exact keepUpsert nm' (.icmp true 1 3) rfl rfl
-      | refused | tooLarge =>
+    | unsentSeg nm' _ _ _ reason lost =>
+      cases reason <;> cases lost
+      case addressUnreachableReport.true => exact keepUpsert nm' (.icmp true 1 3) rfl rfl
+      all_goals
         obtain ⟨_, sub, host, owed, defer, finish⟩ := ih hnd hp hfin
         exact keep sub host owed defer rfl finish
     | resolution event =>

@@ -673,36 +673,19 @@ theorem refusedRow_persist {B E : Type} {sent : conn.Conn B E}
           Bool.false_eq_true, ↓reduceIte])
 
 theorem refusedRow_persistWake {B E : Type} {sent : conn.Conn B E} {clock : U64}
-    (wake : PersistWake clock sent) : PersistWake clock (refusedRow sent) := by
-  cases phase : sent.incarnation.congestion.recovery
-  case None => simpa [PersistWake, refusedRow, refusalClearsPersist, phase] using wake
-  case Fast => simpa [PersistWake, refusedRow, refusalClearsPersist, phase] using wake
-  case Timeout =>
-    by_cases rewound : sent.send.next = sent.send.una
-    · by_cases stays : sent.send.next = sent.send.max
-      · intro _
-        exact Or.inl (by simpa only [refusedRow, phase] using stays.symm.trans rewound)
-      · intro armed
-        by_cases finite : sent.timers.persist ≠ seq.FAR
-        · have clear := And.intro rewound (And.intro stays finite)
-          have check : refusalClearsPersist sent = true := by
-            unfold refusalClearsPersist
-            rw [phase]
-            exact decide_eq_true clear
-          exact (armed (by simp only [refusedRow, check, ↓reduceIte])).elim
-        · have clear : ¬ (sent.send.next = sent.send.una ∧
-            sent.send.next ≠ sent.send.max ∧ sent.timers.persist ≠ seq.FAR) := fun h => finite h.2.2
-          exact (finite (by simpa only [refusedRow, refusalClearsPersist, phase, clear,
-            decide_false, Bool.false_eq_true, ↓reduceIte] using armed)).elim
-    · intro armed
-      have clear : ¬ (sent.send.next = sent.send.una ∧
-          sent.send.next ≠ sent.send.max ∧ sent.timers.persist ≠ seq.FAR) := fun h => rewound h.1
-      have finite : sent.timers.persist ≠ seq.FAR := by
-        simpa only [refusedRow, refusalClearsPersist, phase, clear, decide_false,
-          Bool.false_eq_true, ↓reduceIte] using armed
-      exact Or.inr ⟨(wake finite).resolve_left rewound |>.1,
-        by simpa only [refusedRow, refusalClearsPersist, phase, clear, decide_false,
-          Bool.false_eq_true, ↓reduceIte] using ((wake finite).resolve_left rewound).2⟩
+    (low : sent.send.una.val ≤ sent.send.next.val) (wake : PersistWake clock sent) :
+    PersistWake clock (refusedRow sent) := fun finite => by
+  have kept : (refusedRow sent).timers.persist = sent.timers.persist := by
+    unfold refusedRow at finite ⊢
+    exact ite_eq_right fun clears => finite (ite_eq_left clears)
+  refine (wake (kept ▸ finite)).imp (fun rest => ⟨rest.1, ?_⟩) (kept ▸ ·)
+  have top : (refusedRow sent).send.next.val ≤ sent.send.next.val := by
+    have idle := congrArg UScalar.val rest.1
+    unfold refusedRow
+    cases sent.incarnation.congestion.recovery with
+    | Timeout => exact idle.le.trans low
+    | _ => exact le_rfl
+  exact rest.2.mono le_rfl (Nat.sub_le_sub_right top _) rfl fun _ _ => top.trans
 
 theorem refusedRow_finite_persist {B E : Type} {sent : conn.Conn B E}
     (finite : (refusedRow sent).timers.persist ≠ seq.FAR) :
@@ -779,10 +762,10 @@ theorem unsentAfterSent_persist {B E : Type} {occ : Bool} {sent : conn.Conn B E}
   · exact refusedRow_persist bound
 
 theorem unsentAfterSent_persistWake {B E : Type} {occ : Bool} {sent : conn.Conn B E} {clock : U64}
-    (wake : PersistWake clock sent) : PersistWake clock (unsentAfterSent occ sent) := by
+    (low : sent.send.una.val ≤ sent.send.next.val) (wake : PersistWake clock sent) : PersistWake clock (unsentAfterSent occ sent) := by
   cases occ
   · exact wake
-  · exact refusedRow_persistWake wake
+  · exact refusedRow_persistWake low wake
 
 theorem unsentAfterSent_finite_persist {B E : Type} {occ : Bool} {sent : conn.Conn B E}
     (finite : (unsentAfterSent occ sent).timers.persist ≠ seq.FAR) :

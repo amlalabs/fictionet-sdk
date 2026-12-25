@@ -190,7 +190,8 @@ theorem arrive_synSent_crossing_taken
     TcpLayerTopHandshakeSynSentCrossingRow.take_general_synSent_crossing
       mem laws start net bytes sy ce eff decode segRead (by rw [flags]; exact admitted)
       startFind startSelected state sent (by rw [startClock]; clock_max) rowLe wake
-      (by rw [twFar]; simp) unaLimit (by rw [flags]; exact noAck)
+      (by rw [twFar]; simp) unaLimit
+      ((rows.syn_una_iss_sync slot row ⟨count, countRun, indexBound, rowRun⟩ tuple).1 (.inl state)) (by rw [flags]; exact noAck)
       (by rw [flags]; exact noRst) (by rw [flags]; exact synSet) roomAt pos hshift
   obtain ⟨afterRow', hArrRow', hst', hgen', _⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts

@@ -244,7 +244,15 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         obtain rfl := (HostEv.conn.inj same).2
         dsimp only [tag, release] at impossible
         cases impossible)
-      (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [g1]; exact notTimeWait))
+      (hdtw := fun _ _ _ _ le => ⟨fun _ => by
+        have time := hRel.clock_inv.clock_lt_far
+        have notDue : ¬ (_ ≤ _ ∧ _ < _) := notDue
+        rw [hnow] at le time
+        rw [hrow1, hr2eq]
+        change _ < deadline.val
+        rw [hdeadline]
+        change _ < min (row.retrans.retry_since.val + row.rtt.rto.val) _
+        omega, .of_ne (by rw [g1]; exact notTimeWait)⟩)
       hRel hslot hup raiseFlags_ro raiseFlags_ao g2 g3 g4 (Or.inl g5)
       (ne_closed_of_ft hft) (Or.inl g1)
       (fun _ hb => ⟨ne_closed_of_ft hft, by rw [← gbit]; exact hb⟩)
@@ -324,6 +332,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         have hpair : inc.pair = p := (hmI.pair_eq hftI).symm.trans (by rw [keptIdleFields.ends])
         set inc' := extendLast inc (.entry release)
         set newCs := csSnoc cs nm pre inc (.entry release)
+        have rowClock : rowI.now.val = now.val := congrArg UScalar.val keptIdleFields.now
         have hlog : entries inc'.log = entries inc.log ++ [release] :=
           TcpLayerTopTimersTickEcnRfc.entries_extendLast inc release
         have hpr : inc'.proto = inc.proto := by
@@ -366,7 +375,8 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         obtain ⟨w, _, hw⟩ := TcpEffect.settle_exists r2.timers
         have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := [e0]) (cs' := newCs)
           (inc := inc) (inc' := inc') bR bM eR eM hB hftI hunaI keptIdleFields.owes (Or.inr hdeadI) hr2 hw
-          (by rw [hid]; exact hcs) (by rw [hid]; exact newLast) rfl hpr (by exact_flag hno')
+          (by rw [hid]; exact hcs) (by rw [hid]; exact newLast) rfl hpr hlog trivial
+          rowClock.le (hretI.1.trans rowClock.ge) (by exact_flag hno')
           (fun mask' heq => by rw [hid]; exact hrm2 mask' heq w)).1
         have hT := slotInv_tick_tail hC (show HasFourTuple r2.state by rw [k1]; exact hft) k9
           (tick_ack_cases hack_s) hpers hwt

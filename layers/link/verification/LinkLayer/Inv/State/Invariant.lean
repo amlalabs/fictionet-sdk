@@ -1,4 +1,4 @@
-import LinkLayer.Inv.State.Invariant.Cooldown
+import LinkLayer.Inv.State.Invariant.ArpCounted
 import LinkLayer.Inv.State.Unheld
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
@@ -177,6 +177,8 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   nb_arp_unresolved_wanted : ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept → row.want = .Yes
   nb_arp_attempts : ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept →
     row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q row)
+  nb_arp_counted : ArpCounted s.neighbours.val q.arp.unanswered q.failed4
+  nb_hold_ends : ∀ row ∈ s.neighbours.val, HoldEnds s.now.val s.unreachable_ms.val row
   nb_arp_waiting : ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept →
     0 < row.sent.val → ∀ entry ∈ q.arp.table, entry.1.spa = bytes4 row.address →
       entry.2 + s.keep_ms.val ≤ s.now.val
@@ -431,6 +433,25 @@ theorem StateInv.no_failed_of_used {c : _root_.Link.Calls.Config} {s : ArrayLink
   by_contra! live
   have found := (inv.nb_arp_cooldown used.address _ live).mpr ⟨row, inside, same, rfl⟩
   exact absurd (inv.nb_unfailed used member nonempty _ found) (Nat.not_le.mpr live)
+
+/-- An address has one row in use. -/
+theorem StateInv.row_unique {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) {row other : Neighbour} (member : row ∈ s.neighbours.val) (there : other ∈ s.neighbours.val)
+    (used : row.kept ≠ .Empty) (busy : other.kept ≠ .Empty) (same : row.address = other.address) : row = other := by
+  obtain ⟨i, insideI, rfl⟩ := List.getElem_of_mem member
+  obtain ⟨j, insideJ, rfl⟩ := List.getElem_of_mem there
+  by_contra differ
+  exact inv.nb_nodup i j (by simpa using insideI) (by simpa using insideJ) (fun equal => differ (by subst equal; rfl)) _ _
+    (List.getElem?_eq_getElem insideI) (List.getElem?_eq_getElem insideJ) used busy same
+
+/-- The row in use for an address counts all the requests for it since its last failure on record. -/
+theorem StateInv.row_counts {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) {row : Neighbour} (member : row ∈ s.neighbours.val) (used : row.kept ≠ .Empty) :
+    arpAttempts q.arp.unanswered q.failed4 (bytes4 row.address) = [] ∨
+      RowCounts row row.address (arpAttempts q.arp.unanswered q.failed4 (bytes4 row.address)) := by
+  refine (inv.nb_arp_counted row.address).imp_right fun ⟨other, there, counts⟩ => ?_
+  obtain rfl := inv.row_unique there member (by rw [counts.unresolved]; nofun) used counts.named
+  exact counts
 
 /-- Taking away the failures of an address of which none is in force changes no hold. -/
 theorem StateInv.arp_cooldown_filter {c : _root_.Link.Calls.Config} {s : ArrayLink}

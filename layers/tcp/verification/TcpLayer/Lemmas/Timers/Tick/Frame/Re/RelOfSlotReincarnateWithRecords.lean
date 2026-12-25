@@ -196,9 +196,9 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
     (sends : TcpProtoSpec.HostCalls.SendsCover ie.agreed ie.proto ∧
       TcpProtoSpec.HostCalls.SendsCover cn.agreed cn.proto)
     (firsts : TakesFirst ie.agreed ie.proto ∧ TakesFirst cn.agreed cn.proto)
-    (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
-      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at)
+    (hdtw : TcpLayerTopInv.TimersPast s.deferred_at row → row'.state ≠ .Closed →
+      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → s.deferred_at.val ≤ s.clock.val →
+      TcpLayerTopInv.TimersPast s.deferred_at row' := by dtw_step_at)
     (timer : TimerFirst (HasFourTuple row.state) xs := by exact TimerFirst.none rfl) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) next ∧
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
@@ -361,12 +361,12 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
           rw [hid]
           exact List.mem_append_left _ (hq.deferred_row_logged _ row hslot h1 h2)
         · exact List.mem_append_left _ (hq.deferred_row_logged j r hs0 hst hbit)
-      deferred_tw_live := fun j r hs hst hbit => by
+      deferred_timers := fun j r hs hst hbit => by
         rw [hup.deferred_at]
         rcases (hcases j r).1 hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
         · obtain ⟨h1, h2⟩ := hdefer' hst hbit
-          exact hdtw (hq.deferred_tw_live _ row hslot h1 h2) hst hbit
-        · deferred_tw (hq.deferred_tw_live j r hs0 hst hbit)
+          exact hdtw (hq.deferred_timers _ row hslot h1 h2) hst hbit (hq.put_off_le hci hslot h1 h2)
+        · deferred_tw (hq.deferred_timers j r hs0 hst hbit)
       deferred_owed_imp := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.owed_len]; exact hq.deferred_owed_imp hm
       deferred_mask_bits := by rw [hup.deferred_mask]; exact hq.deferred_mask_bits
@@ -542,21 +542,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
       rtt_min_floor := fun j r hs => (hall j r hs).rtt_min_floor
       timers_wake_eq := fun j r hs => (hall j r hs).timers_wake_eq }
   have hdue' : DueInv deviceMtu mem laws s' cs' (l ++ es) :=
-    { owed_conn_replies := fun j r inc ha => (hall j r ha.1).owed_conn_replies inc ha.2
-      active_open_syn_due := fun j r inc ha => (hall j r ha.1).active_open_syn_due inc ha.2
-      ack_deadline_armed := fun j r inc idx rx ha =>
-        (hall j r ha.1).ack_deadline_armed inc idx rx ha.2
-      unacked_rto_armed := fun j r inc t0 ha => (hall j r ha.1).unacked_rto_armed inc t0 ha.2
-      unacked_retransmit_armed := fun j r inc ha => (hall j r ha.1).unacked_retransmit_armed inc ha.2
-      zwp_armed := fun j r inc b ha => (hall j r ha.1).zwp_armed inc b ha.2
-      fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
-      fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2
-      text_kept := fun j r inc ha => (hall j r ha.1).text_kept inc ha.2
-      resend_kept := fun j r inc ha => (hall j r ha.1).resend_kept inc ha.2
-      unsent_progress := fun j r inc ha => (hall j r ha.1).unsent_progress inc ha.2
-      pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
-      pending_report_pullable := fun j r inc ha =>
-        (hall j r ha.1).pending_report_pullable inc ha.2 }
+    TcpLayerTopTimersTickSlot.dueInv_of_slots hall
   have hKept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ es) next :=
     hkept ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd', hmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
@@ -630,9 +616,9 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
     (sends : TcpProtoSpec.HostCalls.SendsCover ie.agreed ie.proto ∧
       TcpProtoSpec.HostCalls.SendsCover cn.agreed cn.proto)
     (firsts : TakesFirst ie.agreed ie.proto ∧ TakesFirst cn.agreed cn.proto)
-    (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
-      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at)
+    (hdtw : TcpLayerTopInv.TimersPast s.deferred_at row → row'.state ≠ .Closed →
+      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → s.deferred_at.val ≤ s.clock.val →
+      TcpLayerTopInv.TimersPast s.deferred_at row' := by dtw_step_at)
     (timer : TimerFirst (HasFourTuple row.state) xs := by exact TimerFirst.none rfl) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) next ∧
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
@@ -718,9 +704,9 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
     (sends : TcpProtoSpec.HostCalls.SendsCover ie.agreed ie.proto ∧
       TcpProtoSpec.HostCalls.SendsCover cn.agreed cn.proto)
     (firsts : TakesFirst ie.agreed ie.proto ∧ TakesFirst cn.agreed cn.proto)
-    (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
-      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at)
+    (hdtw : TcpLayerTopInv.TimersPast s.deferred_at row → row'.state ≠ .Closed →
+      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → s.deferred_at.val ≤ s.clock.val →
+      TcpLayerTopInv.TimersPast s.deferred_at row' := by dtw_step_at)
     (timer : TimerFirst (HasFourTuple row.state) xs := by exact TimerFirst.none rfl) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧

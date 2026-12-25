@@ -151,7 +151,4 @@ theorem NativeMixedDeferredCalls.startup_keeps_tcp_table {deviceMtu : U32} {befo
   | tcpRead _ rest ih => exact ih startup tagged ready
   | setAddressing _ _ _ sockEq rest ih => exact ih startup tagged (by rw [sockEq]; exact ready)
 
-#print axioms NativeRoutedMixedCall.keeps_tcp_table
-#print axioms NativeMixedDeferredCalls.keeps_tcp_table
-
 end StackGlue.Poll

@@ -461,6 +461,14 @@ def millisOf : Option time.Duration → Nat
   | some d => d.micros.val / 1000
   | none => U64.max
 
+/-- The time limit of a connection as TCP counts it, in whole milliseconds: rounded up, and one more, since a clock of whole
+milliseconds has the start of the limit up to one early. So the limit has all passed when TCP's clock says so: "If data is not
+successfully delivered to the destination within the timeout period, the TCP endpoint will abort the connection" (RFC 9293
+3.9.1.1). None is a time that never comes. -/
+def limitOf : Option time.Duration → Nat
+  | some d => (d.micros.val + 999) / 1000 + 1
+  | none => U64.max
+
 /-- The connection `nm` runs with the options `o`. A new connection starts with ACKs at
 once, Nagle's algorithm on, Reno, and everything else off. -/
 structure RunsWith (calls : List UserCall) (nm : TcpName) (o : sockets.tcp.TcpOptions) : Prop where
@@ -472,7 +480,7 @@ structure RunsWith (calls : List UserCall) (nm : TcpName) (o : sockets.tcp.TcpOp
   tos : settingNow calls nm (fun | .Tos v => some v | _ => none) 0#u8 = o.tos
   cubic : settingNow calls nm (fun | .Cubic b => some b | _ => none) false =
     (match o.congestion_control with | .Cubic => true | .Reno => false)
-  userTimeout : settingNow calls nm (fun | .UserTimeoutMs v => some v.val | _ => none) U64.max = millisOf o.timeout
+  userTimeout : settingNow calls nm (fun | .UserTimeoutMs v => some v.val | _ => none) U64.max = limitOf o.timeout
   keepAlive : settingNow calls nm (fun | .KeepAliveMs v => some v.val | _ => none) U64.max = millisOf o.keep_alive
 
 end

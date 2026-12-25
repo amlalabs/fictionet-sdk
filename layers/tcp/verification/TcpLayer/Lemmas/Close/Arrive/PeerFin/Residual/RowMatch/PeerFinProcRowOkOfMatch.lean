@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.AckTimerStep
 import TcpLayer.Inv.TopInv.RtoFloor
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Frame.Outer.AckWithKeepsBinding
@@ -480,7 +481,6 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val)
     (hpers_fl : c'.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val)
-    (hpers_w : PersistWake s'.clock c')
     (htw_ex : let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       let inc' := procInc inc (Entry.received x m :: es)
       c'.state = .TimeWait →
@@ -643,13 +643,17 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           exact (hRows.slot_wf at_ c hslot).keep_alive_probes_ok,
         idle_off_iff := hidle_iff,
         closed := fun h => absurd h hncl', listener := fun h => absurd h hnl',
-        listener_empty := fun h => absurd h hnl',
+        unconnected_empty := .of_live hncl' hnl',
         flight := hflight',
         initial_none := (hRows.slot_wf at_ c hslot).initial_none.of_run
           (by
             rw [htk.send_cold]
             exact TcpLayerOuter.Out.initial (TcpLayerOuter.arrive_Conn_arrive_ack_with_out _ _ _ _ c sg sack sackLen) hgo)
           g_iss (by rw [g_max]),
+        deferred_first := by
+          obtain ⟨step, -⟩ := TcpEffect.arrive_ack_with_timer hgo
+          exact (hRows.slot_wf at_ c hslot).deferred_first.of_frame (by rw [htk.retrans]; exact step.handoff)
+            (by rw [htk.send]; exact step.una) g_max (g_un.trans g_nm),
         connected := fun _ => ⟨by rw [g_iss]; exact o_ci,
           by have := congrArg UScalar.val g_iss; omega,
           g_un, g_nm, by rw [g_max]; exact o_ml,
@@ -666,7 +670,6 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           by rw [hrid]; exact hmatch', by rw [hgen]; exact o_gen⟩ }
       rto_floor := hrto_fl
       persist_floor := hpers_fl
-      persist_at_una := hpers_w
       time_wait_exact := htw_ex
       time_wait_only := fun inactive => htw_only inactive.1
       user_timeout_valid := hut_v
@@ -690,7 +693,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       fin_queued_progress := fun _ => Or.inl hreadyR
       fin_queued_ready := fun _ _ _ _ => .inl hreadyR
       text_kept := .of_ready hreadyR
-      resend_kept := .of_ready hreadyR
+      resend_owed := .of_ready hreadyR
       unsent_progress := fun _ _ _ _ => Or.inl hreadyR
       pending_reset_tracked := fun _ => howes'
       pending_report_pullable := fun h => absurd hmatch'.no_pending_obl h

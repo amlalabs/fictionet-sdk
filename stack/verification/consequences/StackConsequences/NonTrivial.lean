@@ -571,21 +571,21 @@ after a first transmission, and the deletion is no earlier than the expiry. -/
 theorem r2Closed_late {bA bB : Box} {s : Sched} {n : Nat} {Message : Type}
     {tr : List (TcpProtoSpec.Entry Message)} {cfg : TcpProtoSpec.EndpointConfig}
     {a : TcpProtoSpec.Agreed} {i t : Nat}
-    (hr2 : cfg.r2 = some (.elapsed hostA.r2Ms)) (hr2s : cfg.r2Syn = some (.elapsed hostA.r2Ms))
+    (hr2 : cfg.r2 = some (.elapsed hostA.r2Ms)) (hr2s : cfg.r2Syn = some (.elapsed (hostA.r2Ms + 1)))
     (times : TcpProtoSpec.EntryTimesOk tr) (hlog : LogOfA bA bB s n tr) (hc : R2Closed cfg a tr i t) :
     180000 ≤ t := by
   obtain ⟨hi, j, te, y, r2, hresp, hj, _, _, hth, hreach, _⟩ := hc
   have hnone : ∀ e ∈ tr.take (j + 1), ∀ t r, e ≠ .user t (.setR2 r) :=
     fun e he => logOfA_no_setR2 hlog e (List.mem_of_mem_take he)
-  have hreach' : TcpProtoSpec.reached a (tr.take (j + 1)) y te (.elapsed hostA.r2Ms) = true := by
+  have hreach' : ∃ ms, 180000 ≤ ms ∧ TcpProtoSpec.reached a (tr.take (j + 1)) y te (.elapsed ms) = true := by
     unfold TcpProtoSpec.thresholds at hth
     dsimp only at hth
     split at hth
     · rw [hr2s] at hth
-      exact (TcpProtoSpec.reached_of_r2AboveR1 hth hreach).1
+      exact ⟨_, Nat.le_succ _, (TcpProtoSpec.reached_of_r2AboveR1 hth hreach).1⟩
     · rw [r2Now_of_no_setR2 cfg _ hnone, hr2] at hth
-      exact (TcpProtoSpec.reached_of_r2AboveR1 hth hreach).1
-  have hm : 180000 ≤ hostA.r2Ms := Nat.le_refl _
+      exact ⟨_, Nat.le_refl _, (TcpProtoSpec.reached_of_r2AboveR1 hth hreach).1⟩
+  obtain ⟨ms, hm, hreach'⟩ := hreach'
   simp only [TcpProtoSpec.reached, Option.any_eq_true, decide_eq_true_eq] at hreach'
   obtain ⟨f, _, hf⟩ := hreach'
   have hji : j < i := TcpProtoSpec.lt_of_inResponse hresp

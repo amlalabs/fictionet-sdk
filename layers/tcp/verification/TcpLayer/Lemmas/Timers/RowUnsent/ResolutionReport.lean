@@ -21,7 +21,7 @@ ordinary report queue. The endpoint sees the lost send with no ICMP input. -/
 theorem resolution_report_terminal
     (pending : List (Nat × Report)) (nm : Nat)
     (pair : Lookup.Pair AddressesRoutes.Address) (tx : Tx) (more : SendMore) :
-    let ev : CallsEv Msg := .unsentSeg nm pair tx more .addressUnreachableReport
+    let ev : CallsEv Msg := .unsentSeg nm pair tx more .addressUnreachableReport true
     ev.below = [.sendError .addressUnreachable6] ∧
     toHostLog [ev] = [.conn nm ⟨some pair, none, .entry (.sent tx more)⟩] ∧
     reportsStep pending ev = some (upsertReport pending nm unreachableReport) :=
@@ -163,7 +163,7 @@ theorem resolution_reports_match
     let reason := match row.settings.reports with
       | .Off => IpRefusal.refused .addressUnreachable6
       | .On => IpRefusal.addressUnreachableReport
-    ∃ pending, pendingReports (log ++ [.unsentSeg id pair tx more reason]) = some pending ∧
+    ∃ pending, pendingReports (log ++ [.unsentSeg id pair tx more reason true]) = some pending ∧
       pending.Nodup ∧
       (∀ j r, SlotSome mem after j r →
         (r.reports.pending = true ↔ rowPendingReports r ≠ [])) ∧
@@ -192,7 +192,7 @@ theorem resolution_reports_match
   let updated := match row.settings.reports with
     | .Off => pending
     | .On => upsertReport pending id unreachableReport
-  have updatedRead : pendingReports (log ++ [.unsentSeg id pair tx more reason]) = some updated := by
+  have updatedRead : pendingReports (log ++ [.unsentSeg id pair tx more reason true]) = some updated := by
     have before := reportsBefore.trans read
     unfold pendingReports at before ⊢
     rw [pendingReportsFrom_append, before]
@@ -252,7 +252,7 @@ theorem resolution_reports_queue
     {i : Usize} {row : conn.Conn Bf Rn}
     (pair : Lookup.Pair AddressesRoutes.Address) (tx : Tx) (more : SendMore)
     (queue : HostQueueInv mem laws s
-      (log ++ [.unsentSeg (slotRecordId i row) pair tx more (.refused .addressUnreachable6)]))
+      (log ++ [.unsentSeg (slotRecordId i row) pair tx more (.refused .addressUnreachable6) true]))
     (slot : SlotSome mem s i row)
     (marked : SlotSome mem after i (TcpEffect.failedResolutionRow row))
     (other : ∀ j r, j ≠ i → (SlotSome mem after j r ↔ SlotSome mem s j r))
@@ -262,12 +262,12 @@ theorem resolution_reports_queue
     HostQueueInv mem laws after (log ++ [.unsentSeg (slotRecordId i row) pair tx more
       (match row.settings.reports with
        | .Off => .refused .addressUnreachable6
-       | .On => .addressUnreachableReport)]) := by
+       | .On => .addressUnreachableReport) true]) := by
   let id := slotRecordId i row
-  let old : CallsEv Msg := .unsentSeg id pair tx more (.refused .addressUnreachable6)
+  let old : CallsEv Msg := .unsentSeg id pair tx more (.refused .addressUnreachable6) true
   let new : CallsEv Msg := .unsentSeg id pair tx more (match row.settings.reports with
     | .Off => .refused .addressUnreachable6
-    | .On => .addressUnreachableReport)
+    | .On => .addressUnreachableReport) true
   change HostQueueInv mem laws after (log ++ [new])
   have owedEqual : owedState (log ++ [new]) = owedState (log ++ [old]) := by
     unfold owedState
@@ -298,7 +298,7 @@ theorem resolution_reports_queue
     rcases List.mem_append.mp member with inLog | inOld
     · exact List.mem_append_left _ inLog
     · have equal := List.mem_singleton.mp inOld
-      change CallsEv.deferred time n = CallsEv.unsentSeg id pair tx more _ at equal
+      change CallsEv.deferred time n = CallsEv.unsentSeg id pair tx more _ true at equal
       cases equal
   have owedLen : after.owed_len = s.owed_len := by
     have read := congrArg Tcp.owed_len afterFields
@@ -324,7 +324,7 @@ theorem resolution_reports_queue
     owed_match := ?_
     deferred_rows_sync := ?_
     deferred_row_logged := ?_
-    deferred_tw_live := ?_
+    deferred_timers := ?_
     deferred_owed_imp := ?_
     deferred_mask_bits := ?_
     deferred_at_far := ?_
@@ -369,8 +369,8 @@ theorem resolution_reports_queue
     rcases fromNew held with ⟨here, same⟩ | ⟨_, otherHeld⟩
     · subst j
       subst r
-      exact queue.deferred_tw_live i row slot live bit
-    · exact queue.deferred_tw_live j r otherHeld live bit
+      exact (queue.deferred_timers i row slot live bit).frame rfl rfl rfl (runs := fun due => due)
+    · exact queue.deferred_timers j r otherHeld live bit
   · simpa only [mask, owedLen] using queue.deferred_owed_imp
   · simpa only [mask] using queue.deferred_mask_bits
   · simpa only [mask, time] using queue.deferred_at_far

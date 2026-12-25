@@ -1,3 +1,4 @@
+import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsStream
 import StackProofs.Top.Glue.PollPublicTcpSplitSendSettle
 import FictionetStack.Groups.sockets_tcp_TcpSockets_give
@@ -256,6 +257,8 @@ theorem tcpSockets_give_changed_frame (laws : TcpStorageLaws TcpMem) (slot : Usi
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at ran
     unfold sockets.tcp.TcpSockets.give_each at ran
+    obtain ⟨_, counted⟩ := StackEffect.counted_user_timeout_returns new.user_timeout_us
+    simp only [counted, Std.bind_ok] at ran
     obtain ⟨_, one, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, two, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, three, ran⟩ := Library.bind_ok_inv ran

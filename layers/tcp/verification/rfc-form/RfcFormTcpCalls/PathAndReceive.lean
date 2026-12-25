@@ -112,14 +112,8 @@ theorem hostReceiveRefusedOk_drop_hostless {l m : List (CallsEv Message)} {e : C
     have found := h (l.length + (k + 1)) t nm why (by
       rw [List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
       exact hi)
-    have same : toHostLog ((l ++ [e] ++ m).take (l.length + (k + 1))) =
-        toHostLog ((l ++ m).take (l.length + k)) := by
-      have cut : ∀ (r : List (CallsEv Message)) j, (l ++ r).take (l.length + j) = l ++ r.take j :=
-        fun r j => by rw [List.take_append, List.take_of_length_le (by omega), Nat.add_sub_cancel_left]
-      rw [List.append_assoc, cut, cut, show ([e] ++ m).take (k + 1) = [e] ++ m.take k from rfl,
-        toHostLog_append, toHostLog_append, toHostLog_append, hostless, List.nil_append]
     unfold NameGivenUp NameGiven at found ⊢
-    rw [same] at found
+    rw [toHostLog_take_insert hostless] at found
     exact ⟨found.1, found.2.imp_left (steady _ _ _)⟩
 
 /-- `HostReceiveRefusedOk` holds across an event with no host event that
@@ -160,15 +154,16 @@ theorem pathAndReceiveOk_drop_hostless {l m : List (CallsEv Message)} {e : Calls
     (h : PathAndReceiveOk cfgOf secret tolPpm cfg (l ++ [e] ++ m) cookies settled)
     (steady : ∀ i j nm, settled i nm → settled j nm := by exact fun _ _ _ h => h) :
     PathAndReceiveOk cfgOf secret tolPpm cfg (l ++ m) cookies settled :=
-  ⟨(pathLimitOk_insert_hostless hostless).mp h.1,
+  ⟨pathLimitOk_drop_hostless hostless h.1,
     hostReceiveRefusedOk_drop_hostless hostless h.2 steady⟩
 
 theorem pathAndReceiveOk_insert_hostless {l m : List (CallsEv Message)} {e : CallsEv Message}
     (hostless : toHostLog [e] = []) (quiet : e.receiveQuiet = true := by rfl)
+    (sized : e.sizeQuiet = true := by rfl)
     (steady : ∀ i j nm, settled i nm → settled j nm := by exact fun _ _ _ h => h) :
     PathAndReceiveOk cfgOf secret tolPpm cfg (l ++ [e] ++ m) cookies settled ↔
       PathAndReceiveOk cfgOf secret tolPpm cfg (l ++ m) cookies settled :=
-  and_congr (pathLimitOk_insert_hostless hostless)
+  and_congr (pathLimitOk_insert_hostless hostless sized)
     (hostReceiveRefusedOk_insert_hostless hostless quiet steady)
 
 /-! ## From the form with every name settled to a strict one

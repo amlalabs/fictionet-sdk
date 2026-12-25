@@ -40,6 +40,7 @@ private theorem socket_tcp_pull_one_report
       ⟨_, _, read, rfl, StackEffect.tcpSockets_keep_report_iff.mpr ⟨es, back, lent, rfl⟩⟩⟩
 
 open TcpLayerTopClosePull in
+
 /-- The typed socket drain consumes exactly the pair's TCP report prefix.
 The returned TCP state includes the final empty pull's writeback, and
 the Boolean records whether the prefix contained a report. -/
@@ -84,7 +85,5 @@ theorem socket_tcp_pull_reports_eq
         (s := ⟨state.host, u⟩) read
       exact ⟨out, notice :: reports, .more taken loop,
         StackEffect.tcpSockets_pull_reports_iff.mpr (.inr ⟨rfl, mid, taken, loop⟩), .step fromPair trace, quiet⟩
-
-#print axioms socket_tcp_pull_reports_eq
 
 end StackGlue

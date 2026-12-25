@@ -54,6 +54,7 @@ import TcpLayer.Effect.User.ReleaseNagle
 import TcpLayer.Effect.User.SetNagle
 import TcpLayer.Effect.Conn.ApplySetting
 import TcpLayer.Effect.Conn.SetHopLimit
+import TcpLayer.Effect.Conn.SetR2
 import TcpLayer.Effect.Conn.SetReports
 import TcpLayer.Effect.Conn.SetTos
 
@@ -113,6 +114,7 @@ theorem apply_setting_records_fields {B E : Type}
     rw [conn.Conn.apply_setting_eq] at hset
     dsimp only at hset
     try rw [TcpEffect.set_fin_timeout_eq bR bM eR eM c _] at hset
+    try rw [conn.Conn.set_r2_eq] at hset
     obtain rfl := ok_inj hset
     exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, Or.inl, id, rfl, id⟩
   | UserTimeoutMs ms =>

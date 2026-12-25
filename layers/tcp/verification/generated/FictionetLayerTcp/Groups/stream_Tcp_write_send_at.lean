@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.tcp_error_of
 public import FictionetLayerTcp.Groups.user_Conn_send_past_limit
 public import FictionetLayerTcp.Groups.user_Conn_send_refusal
+public import FictionetLayerTcp.Groups.output_Conn_text_untimed
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -79,10 +80,22 @@ def stream.Tcp.write_send_at
               row.send_buffer data
           if count > 0#usize
           then
+            let b1 ←
+              output.Conn.text_untimed
+                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                { row with owes := true, send_buffer := r }
             let t :=
               row_mut_back (some { row with owes := true, send_buffer := r })
             let (_, self1) ←
-              Tcp.step_clock memoryMemoryInst { self with rows := t } now
+              Tcp.step_clock memoryMemoryInst
+                {
+                  self
+                    with
+                    rows := t, text_untimed := (self.text_untimed || b1)
+                } now
             ok (core.result.Result.Ok count, self1)
           else
             let t := row_mut_back (some { row with send_buffer := r })

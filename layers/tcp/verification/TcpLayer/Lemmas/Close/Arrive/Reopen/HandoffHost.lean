@@ -223,7 +223,7 @@ theorem handoff_host_queue
         by rw [run.host_frame]; exact held, noDuplicates, ?_, ?_⟩
       deferred_rows_sync := ?_
       deferred_row_logged := ?_
-      deferred_tw_live := ?_
+      deferred_timers := ?_
       deferred_owed_imp := by rw [run.host_frame]; exact before.deferred_owed_imp
       deferred_mask_bits := by rw [run.host_frame]; exact before.deferred_mask_bits
       deferred_at_far := by rw [run.host_frame]; exact before.deferred_at_far
@@ -261,7 +261,7 @@ theorem handoff_host_queue
     exact keepsLog _ (before.deferred_row_logged i row (deferredBack i row slot live marked) live marked)
   · intro i row slot live marked
     rw [show final.deferred_at = host.deferred_at by rw [run.host_frame]]
-    exact before.deferred_tw_live i row (deferredBack i row slot live marked) live marked
+    exact before.deferred_timers i row (deferredBack i row slot live marked) live marked
   · intro noAdvice i row slot
     have oldNoAdvice : host.advice_owed = false := by rw [run.host_frame] at noAdvice; exact noAdvice
     rcases AcceptedHandoff.slot_cases mem run slot with ⟨_, eq⟩ | ⟨_, eq⟩ | ⟨_, _, other⟩

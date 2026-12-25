@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Tcp.HeldTextWaits
 import StackProofs.Top.Glue.PollEgressPathNoticeSpec
 import StackProofs.Top.Glue.PollEgressFrame
 import StackProofs.Top.Glue.PollClosingRelated
@@ -220,8 +221,8 @@ theorem egress_round_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
 theorem until_run_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start out : State} {before changed resume : Bool}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed resume) :
+    {start out : State} {before changed : Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed ended) :
     out.sockets.tcp.host.too_big = start.sockets.tcp.host.too_big ∧
     out.sockets.udp.udp.too_big = start.sockets.udp.udp.too_big := by
   induction run with
@@ -237,9 +238,11 @@ theorem until_blocked_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {start out : State} {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     out.sockets.tcp.host.too_big = start.sockets.tcp.host.too_big ∧
     out.sockets.udp.udp.too_big = start.sockets.udp.udp.too_big := by
+  refine run.keeps (fun run => ?_) fun called kept =>
+    ⟨((TcpEffect.held_text_waits_effect _).mp called).too_big.trans kept.1, kept.2⟩
   cases run with
   | full _ => exact ⟨rfl, rfl⟩
   | ready _ turns => simpa only using until_run_keeps_too_big turns

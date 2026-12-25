@@ -12,14 +12,7 @@ private abbrev mem := vecUdpMemory .Off
 private abbrev udpMemory := vecUdpSocketsMemory .Off
 private abbrev Row := Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)
 private abbrev metaRead := mem.coreconvertAsRefSelf_MetaSliceMetaInst
-private abbrev metaWrite := mem.coreconvertAsMutSelf_MetaSliceMetaInst
 private abbrev payloadRead := mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-private abbrev payloadWrite := mem.coreconvertAsMutSelf_PayloadSliceU8Inst
-
-private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
-    (first : run = ok a) (rest : f a = target) :
-    (do let x ← run; f x) = target := by
-  rw [first, Std.bind_ok, rest]
 
 private def seededSockets {R MB : Usize} (s : iface.InterfaceOf R MB) (ss : AppVecSockets) :
     AppVecSockets :=
@@ -57,7 +50,7 @@ theorem bare_ip_loopback_sync_sockets_slow {R MB : Usize} (s : iface.InterfaceOf
     (view : UdpQueue.View metaRead payloadRead rowA.tx [m] met pay)
     (port : U16) (tos : U8) (hopLimit : Option U8) (df : fictionet_interface_datagrams.DfMode)
     (entry : m.entry = .Outbound port .Unchecked tos hopLimit df)
-    (localAddr : m.local = .V4 (Array.repeat 4#usize 0#u8))
+    (localAddr : m.local = .V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address))
     (ip : Array U8 4#usize) (remote : m.remote = .V4 ip) :
     ∃ (out : AppVecSockets) (rowA' rowB' : Row) (met' : Slice Meta),
       iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory udpMemory s ss = ok out ∧

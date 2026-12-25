@@ -25,7 +25,7 @@ local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 abbrev EgressAdvance.recorded (entries : List (PublicDeviceEntry D)) : EgressAdvance State →
     EgressAdvance (EgressState R MB (D × List (PublicDeviceEntry D)) TM UM TE UE B G C O U P Rows Addr)
   | .next state changed => .next (state.recorded entries) changed
-  | .stop state changed resume => .stop (state.recorded entries) changed resume
+  | .stop state changed ended => .stop (state.recorded entries) changed ended
 
 /-- The device a round leaves. -/
 abbrev EgressAdvance.dev : EgressAdvance State → D

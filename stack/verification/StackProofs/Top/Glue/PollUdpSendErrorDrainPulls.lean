@@ -92,12 +92,6 @@ theorem UdpReportPulls.unique {mem : memory.Memory UM U P Rows Addr} {now : U64}
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj (pulled.symm.trans pulled')
       exact ih rest' (by simpa using count)
 
-/-- A native drain gives one list of reports and one last state. -/
-theorem UdpSendErrorDrainReports.unique {mem : memory.Memory UM U P Rows Addr} {now : U64} {u v v' : UdpState}
-    {reports reports' : List Ab} (one : UdpSendErrorDrainReports mem now u v reports)
-    (two : UdpSendErrorDrainReports mem now u v' reports') : reports = reports' ∧ v = v' :=
-  two.toPulls.unique one.toPulls
-
 /-- The native drain is a function of the state it starts at. -/
 theorem UdpSendErrorDrain.unique {mem : memory.Memory UM U P Rows Addr} {now : U64} {u v v' : UdpState}
     (one : UdpSendErrorDrain mem now u v) (two : UdpSendErrorDrain mem now u v') : v = v' := by
@@ -110,7 +104,6 @@ end UdpReportPull
 #print axioms UdpSendErrorDrainReports.pulled
 #print axioms UdpReportPulls.last
 #print axioms UdpReportPulls.unique
-#print axioms UdpSendErrorDrainReports.unique
 #print axioms UdpSendErrorDrain.unique
 
 end StackGlue.Poll

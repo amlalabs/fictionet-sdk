@@ -30,7 +30,7 @@ handles an incoming segment in `SYN-SENT` (RFC 9293 section 3.10.7.3):
      recovery when a resent SYN arrives without an acceptable ACK, negotiates ECN,
      and refreshes the cold mask.
    - With an acceptable `ACK`, the row moves to `ESTABLISHED` via `syn_acked` and
-     `offer_window`, with `start_wait` between them, running `arrive_text` when `URG`, text, or `FIN` is present.
+     `offer_window`, running `arrive_text` when `URG`, text, or `FIN` is present.
    - Otherwise, the row moves to `SYN-RECEIVED` and sets `ack_owed`, `SND.NXT := SND.ISS`,
      and `SND.WL2 := CYCLE + u64::from(seg.ack)`.
 
@@ -243,9 +243,9 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
       ArriveSynSentRun self mss window_scale sack_permitted seg bytes shift
         (reply, { self with owes := true })
   /-- `SYN,ACK` with acceptable `ACK` and nonzero MSS, and no `URG`, text, or `FIN`:
-  transitions to `ESTABLISHED` via `syn_acked`, `start_wait` and `offer_window`. -/
+  transitions to `ESTABLISHED` via `syn_acked` and `offer_window`. -/
   | established {mss_val : U64} {self4 : conn.Conn B E} {ack1 : U64}
-      {self5 waited self6 : conn.Conn B E}
+      {self5 self6 : conn.Conn B E}
       (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps true)
       (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
       (is_syn : (seg.flags &&& arrive.SYN) ≠ 0#u8)
@@ -257,9 +257,8 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
       (ack1_ok : seq.lift_seq self4.incarnation.send.una seg.ack = ok ack1)
       (syn_acked_ok : arrive.Conn.syn_acked iR iM eR eM (synSentSynAckedInput self4 seg ack1)
         seg = ok self5)
-      (wait : waited = waitedRow self5)
       (offer_window_ok : arrive.Conn.offer_window iR iM eR eM
-        { waited with incarnation := { waited.incarnation with ack_owed := true }, changed := true } =
+        { self5 with incarnation := { self5.incarnation with ack_owed := true }, changed := true } =
         ok self6)
       (no_urg : (seg.flags &&& arrive.URG) = 0#u8)
       (no_text : seg.text = 0#usize)
@@ -269,7 +268,7 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
   /-- `SYN,ACK` with acceptable `ACK` and nonzero MSS, with `URG`, text, or `FIN`:
   transitions to `ESTABLISHED` and processes the rest via `arrive_text`. -/
   | established_text {mss_val : U64} {self4 : conn.Conn B E} {ack1 : U64}
-      {self5 waited self6 self7 : conn.Conn B E}
+      {self5 self6 self7 : conn.Conn B E}
       (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps true)
       (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
       (is_syn : (seg.flags &&& arrive.SYN) ≠ 0#u8)
@@ -281,9 +280,8 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
       (ack1_ok : seq.lift_seq self4.incarnation.send.una seg.ack = ok ack1)
       (syn_acked_ok : arrive.Conn.syn_acked iR iM eR eM (synSentSynAckedInput self4 seg ack1)
         seg = ok self5)
-      (wait : waited = waitedRow self5)
       (offer_window_ok : arrive.Conn.offer_window iR iM eR eM
-        { waited with incarnation := { waited.incarnation with ack_owed := true }, changed := true } =
+        { self5 with incarnation := { self5.incarnation with ack_owed := true }, changed := true } =
         ok self6)
       (has_text_or_ctrl : (seg.flags &&& arrive.URG) ≠ 0#u8 ∨ 0#usize < seg.text ∨
         (seg.flags &&& arrive.FIN) ≠ 0#u8)

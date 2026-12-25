@@ -101,12 +101,12 @@ theorem StackStep.keeps_linkCalled {before after : Stack R MB} (step : StackStep
   | emit_lower ran => exact emit_lower_keeps_link linkCalled_keeps ran ready
   | prepare_tcp_ip ran => exact prepare_tcp_ip_keeps_link ran ready
   | emit_tcp_ip ran => exact emit_tcp_ip_keeps_link ran ready
-  | prepare_tcp_eth ran => exact prepare_tcp_eth_keeps_link linkCalled_keeps ran ready
-  | emit_tcp_eth ran => exact emit_tcp_eth_keeps_link linkCalled_keeps ran ready
+  | prepare_tcp_eth ran => exact prepare_tcp_eth_keeps_link linkCalled_keeps.toLinkSendKeeps ran ready
+  | emit_tcp_eth ran => exact emit_tcp_eth_keeps_link linkCalled_keeps.toLinkSendKeeps ran ready
   | prepare_udp_ip ran => exact prepare_udp_ip_keeps_link ran ready
   | emit_udp_ip ran => exact emit_udp_ip_keeps_link ran ready
-  | prepare_udp_eth ran => exact prepare_udp_eth_keeps_link linkCalled_keeps ran ready
-  | emit_udp_eth ran => exact emit_udp_eth_keeps_link linkCalled_keeps ran ready
+  | prepare_udp_eth ran => exact prepare_udp_eth_keeps_link linkCalled_keeps.toLinkSendKeeps ran ready
+  | emit_udp_eth ran => exact emit_udp_eth_keeps_link linkCalled_keeps.toLinkSendKeeps ran ready
 
 #print axioms StackStep.keeps_linkCalled
 

@@ -294,6 +294,13 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 rw [hnbv] at member
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
                 simp [hno_nb_kept] at unresolved
+              nb_arp_counted := fun _ => .inl rfl
+              nb_hold_ends := by
+                intro row member
+                change row ∈ (arrayMutBack arenas.neighbours nb1).val at member
+                rw [hnbv] at member
+                obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
+                simp [HoldEnds, LinkEffect.no_neighbour_eq]
               nb_arp_waiting := by
                 intro row member unresolved
                 change row ∈ (arrayMutBack arenas.neighbours nb1).val at member

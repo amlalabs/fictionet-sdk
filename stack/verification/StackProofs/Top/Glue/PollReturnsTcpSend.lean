@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollReturnsTcpRowReads
+import TcpLayer.Effect.Output.TextUntimed
 import TcpLayer.Effect.User.SendRefusal
 import TcpLayer.Lemmas.Data.Ring.FreeRunsWriteSpec
 import TcpLayer.Lemmas.Data.Ring.RingCopyIntoFreeSpec
@@ -49,7 +50,7 @@ theorem TcpTableLive.write_send_at (live : TcpTableLive p m one) (now : U64) (at
       split
       · exact ⟨_, rfl⟩
       · split
-        · simp only [TcpLayerStepClock.step_clock_eq, Std.bind_ok, uncurry_apply_pair]
+        · simp only [TcpEffect.text_untimed_eq, TcpLayerStepClock.step_clock_eq, Std.bind_ok, uncurry_apply_pair]
           exact ⟨_, rfl⟩
         · exact ⟨_, rfl⟩
 

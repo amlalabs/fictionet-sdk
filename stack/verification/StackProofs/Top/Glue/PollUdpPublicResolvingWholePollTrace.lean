@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollUdpPublicPollResolvingPrefixContinue
+import StackProofs.Top.Glue.PollUdpPublicPollResolvingPrefixLower
+import StackProofs.Top.Glue.PollUdpPublicPollResolvingPrefixTokens
 import StackProofs.Top.Glue.PollUdpPublicPollDeviceHistory
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingResumeFinish
 
@@ -98,10 +99,6 @@ structure PublicResolvingPollTrace where
 end Kinds
 
 local notation "Trace" => PublicResolvingPollTrace R MB D TM UM TE UE B G C O U P Rows Addr E
-
-/-- The reports handed up by the poll, in order. Egress calls pull UDP only. -/
-def PublicResolvingPollTrace.reports (t : Trace) : List TransportReport :=
-  t.entryReports ++ (t.calls.flatMap (·.reports)).map .udp
 
 /-- The weak condition of this poll's egress: the Link, IP and socket histories
 went on from the ones at its input. -/

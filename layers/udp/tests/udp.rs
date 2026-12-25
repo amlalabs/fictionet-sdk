@@ -585,16 +585,23 @@ fn a_datagram_udp_may_not_send_is_dropped_and_the_next_goes() {
         u.prepare(0).is_none(),
         "RFC 1122 3.3.4.3: no source address yet"
     );
-    assert!(matches!(u.pull(0), Pulled::Nothing), "it waits");
-    assert_eq!(u.rows[0].tx.len, 1);
-    assert!(u.prepare(0).is_none(), "still no source address");
+    assert!(matches!(
+        u.pull(0),
+        Pulled::Up(FromUdp::Unsent {
+            handle: 0,
+            why: UdpSendRefusal::SourceNotLocal,
+            ..
+        })
+    ));
+    assert_eq!(u.rows[0].tx.len, 0, "it does not wait");
     u.source4 = ME;
-    let h = u.prepare(1).expect("it goes once the address is assigned");
+    assert!(u.rows[0].tx.push(none, you, 4000, out(53), b"one now"));
+    let h = u.prepare(1).expect("it goes from the address assigned");
     let mut first = vec![0u8; h.len];
     u.emit(1, &mut first);
     assert_eq!(
         first,
-        udp(me, you, 53, 4000, b"no source yet", Checksum::Computed)
+        udp(me, you, 53, 4000, b"one now", Checksum::Computed)
     );
     assert_eq!(u.rows[0].tx.len, 0);
     assert!(u.rows[0].tx.push(you, you, 4000, out(53), b"not ours"));
@@ -2189,7 +2196,7 @@ fn only_an_acquiring_binding_sends_from_the_unspecified_address() {
         )))
     ));
     // A unicast queued from 0.0.0.0 on the acquiring socket directly never
-    // goes from 0.0.0.0: with no address it waits.
+    // goes from 0.0.0.0.
     u.rows[0].tx.push(unspec, server, 67, out(68), b"unicast");
     assert!(u.prepare(0).is_none());
     u.rows[0].tx.clear();

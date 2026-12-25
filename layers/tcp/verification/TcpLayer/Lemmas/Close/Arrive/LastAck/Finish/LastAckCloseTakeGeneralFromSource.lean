@@ -151,10 +151,10 @@ theorem lastAck_arrive_row_closed
     (Or.inl (by rw [show row.incarnation.state = .LastAck from hla]; exact conn.State.noConfusion))
     (by rw [show row.incarnation.state = .LastAck from hla]; exact conn.State.noConfusion)
   change _ = arrive.Conn.arrive_open_general_with _ _ _ _ row sg bytes sack sack_len ce' at hroute
-  refine ⟨ackRow, ?_, hnone, hframe, ?_, ?_⟩
+  rw [← hframe] at hclose
+  refine ⟨ackRow, ?_, hnone, hframe, ?_, hclose⟩
   · simpa only [hdrop] using hack
-  · rw [hrow, hroute, run, hnone]
-  · rw [hframe]; exact hclose
+  · rw [hrow, hroute, run, hnone, TcpEffect.thenWaits_ok, hclose.waited]
 
 #print axioms lastAck_arrive_row_closed
 

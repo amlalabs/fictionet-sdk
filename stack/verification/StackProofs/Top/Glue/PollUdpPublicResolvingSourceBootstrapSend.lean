@@ -109,10 +109,11 @@ theorem udpSplitEnds_unspecified {udp : sockets.UdpMemory UM UE U P Rows Addr} {
         (check = .Unspecified ↔ row.bootstrap = .Acquiring ∧ to_.local = some bootstrapUdpZero) ∧
           check ≠ .Revoked ∧ (check = .Unspecified → loc = bootstrapUdpZero) := by
       intro unnamed is_
-      have asked : to_.local = none := by
-        cases sourced with
-        | named | nothing => exact unnamed
-        | chosen => cases unnamed
+      have asked : ¬ (row.bootstrap = .Acquiring ∧ to_.local = some bootstrapUdpZero) := by
+        rintro ⟨boot, names⟩
+        rw [boot] at sourced
+        rw [sourced.permitted names, names] at unnamed
+        cases unnamed
       have two : check = .Unchecked ∨ check = .Held := by
         rw [is_]; cases loc <;> [exact plain.1; exact plain.2]
       rcases two with rfl | rfl <;> simp [asked]
@@ -122,7 +123,8 @@ theorem udpSplitEnds_unspecified {udp : sockets.UdpMemory UM UE U P Rows Addr} {
       refine ⟨⟨fun h => ?_, fun h => iff_.mpr ⟨h.1, ?_⟩⟩, no, fun h => (iff_.mp h).2⟩
       · obtain ⟨boot, rfl⟩ := iff_.mp h
         exact ⟨boot, sourced.zero_asked asked bootstrapUdpZero_zero⟩
-      · obtain rfl := sourced.kept (.inl (by simp [h.2]))
+      · rw [h.1] at sourced
+        obtain rfl := sourced.permitted h.2
         exact Option.some.inj (asked.symm.trans h.2)
     | bound asked _ checked => exact kept asked checked
     | wildcard asked _ _ checked => exact kept asked checked

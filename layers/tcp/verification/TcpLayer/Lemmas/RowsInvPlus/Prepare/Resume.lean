@@ -1,6 +1,5 @@
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Offer.Inputs
-import TcpLayer.Lemmas.RowsInvPlus.Prepare.SameFields
-import TcpLayer.Lemmas.RowsInvPlus.Steps
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.PersistMoved
 import TcpLayer.Lemmas.Timers.OfferRow.PlanRowResumed
 import TcpLayer.Lemmas.Timers.OfferRow.ResumeTotal
 import TcpLayer.Lemmas.Timers.OfferRow.SlotInvWaited
@@ -100,29 +99,12 @@ theorem resumed_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
   rw [(placed _).choose_spec.2.2] at read
   obtain rfl := Library.ok_inj read
   refine ⟨_, settled, owes, noReset, atClock, rfl, plans, ?_, placed _, back', mutable'⟩
-  have step := TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records H.toRel reads rows.1 notBefore due
-    slot up id id rfl rfl rfl rfl rfl rfl rfl rfl
-    (fun _ matched => TcpLayerTopTimersProgress.row_matches_planner_writeback mem matched row.owes row.now
-      persist wake (Nat.le_refl _))
-    (fun inv => TcpLayerTopTimersTickFrame.slotInv_host
-      (TcpLayerTopTimersOfferRow.slotInv_resume_wait inv owes noReset retry wait) up.clock id id)
-  obtain ⟨rel', rows', notBefore', due'⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same step rows.2 slot up rfl
-    (fun _ old => rowRecords_of_same_fields
-      (hsynTimers := fun quiet syn => by
-        have acked := (synced (by rcases syn with st | st <;> rw [st] <;> trivial)).1 syn
-        rcases sooner with same | ⟨_, past, -⟩
-        · rw [show persist = row.timers.persist from congrArg (·.timers.persist) same]
-          exact quiet syn
-        · rw [show row.incarnation.send.una = row.incarnation.send.iss from acked] at past
-          exact absurd past (lt_irrefl _))
-      old rfl (Nat.le_refl _) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      (fun sent => (old.2.1.syn_sent sent).ack_far) (fun sent => (old.2.1.syn_sent sent).hold_clear)
-      rfl rfl (fun owed => TcpLayerTopRowReads.finAckOwed_of_same owed rfl rfl rfl id) rfl rfl rfl
-      (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp))
-      (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
-      (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
-  exact ⟨rel'.kept, rel'.clock_inv, rel'.host_queue, ⟨cs, reads, rows', notBefore', due'⟩, rel'.only_logged,
-    rel'.opened⟩
+  exact persist_moved (s := { s with rows := back (some row) }) (now := row.now) H.toRel reads rows
+    notBefore due slot up le_rfl
+    (sooner.imp (congrArg fun kept : conn.Conn Bf Rn => kept.timers.persist) fun ⟨_, acked, _⟩ => acked)
+    (TcpLayerTopTimersOfferRow.slotInv_resume_wait
+      (TcpLayerTopTimersTickSlot.slotInv_of_invs H.clock_inv H.host_queue rows.1 notBefore due slot)
+      owes noReset retry wait)
 
 #print axioms resumed_row
 

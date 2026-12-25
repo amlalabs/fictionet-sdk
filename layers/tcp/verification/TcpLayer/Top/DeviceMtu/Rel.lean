@@ -544,7 +544,7 @@ theorem TcpEventMtuOpenRel.with_too_big {initMtu : U32}
     { kept := hk
       clock_inv := { hc with }
       host_queue := ⟨hq.owed_match, hq.deferred_rows_sync, hq.deferred_row_logged,
-        hq.deferred_tw_live, hq.deferred_owed_imp, hq.deferred_mask_bits, hq.deferred_at_far,
+        hq.deferred_timers, hq.deferred_owed_imp, hq.deferred_mask_bits, hq.deferred_at_far,
         hq.reports_owed_sound, hq.advice_owed_sound, hq.pending_reports_match⟩
       witness := by
         obtain ⟨hr', hrc', hnb', hd'⟩ :=

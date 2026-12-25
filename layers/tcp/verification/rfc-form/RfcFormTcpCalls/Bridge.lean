@@ -158,10 +158,12 @@ theorem rfc5961_7_no_host_limit_no_host_withholding {Secret : Type}
   rw [hnone] at hlim'
   cases hlim'
 
-/-- An event that is no size refusal of a connection segment. -/
+/-- An event that `sizeRefusalOk` allows after every log: no size refusal of a connection segment, and
+no refused segment that is kept unsent. -/
 def CallsEv.sizeQuiet : CallsEv Message → Bool
   | .pathLimited .. => false
-  | .unsentSeg _ _ _ _ (.tooLarge _) => false
+  | .unsentSeg _ _ _ _ (.tooLarge _) _ => false
+  | .unsentSeg _ _ _ _ _ lost => lost
   | _ => true
 
 /-- An event that takes nothing from below is no size refusal. -/
@@ -169,7 +171,7 @@ theorem CallsEv.sizeQuiet_of_below_nil {e : CallsEv Message} (h : CallsEv.below 
     e.sizeQuiet = true := by
   cases e with
   | pathLimited => simp [CallsEv.below] at h
-  | unsentSeg _ _ _ _ reason => cases reason <;> simp [CallsEv.below, IpRefusal.below] at h
+  | unsentSeg _ _ _ _ reason _ => cases reason <;> simp [CallsEv.below, IpRefusal.below] at h
   | _ => rfl
 
 theorem sizeRefusalOk_of_quiet {lcfg : LocalConfig} {cs : Nat → List (Inc Message)}
@@ -177,7 +179,8 @@ theorem sizeRefusalOk_of_quiet {lcfg : LocalConfig} {cs : Nat → List (Inc Mess
     sizeRefusalOk lcfg cs pre x := by
   cases x with
   | pathLimited => simp [CallsEv.sizeQuiet] at hx
-  | unsentSeg _ _ _ _ reason => cases reason <;> simp_all [CallsEv.sizeQuiet, sizeRefusalOk]
+  | unsentSeg _ _ _ _ reason lost =>
+    cases lost <;> rcases reason with (_ | _ | _ | _) | _ | _ <;> simp_all [CallsEv.sizeQuiet, sizeRefusalOk]
   | _ => trivial
 
 /-- `PathLimitOk` extends by events each of which is a lawful size refusal
@@ -248,19 +251,12 @@ theorem pathLimitOk_prefix {Secret : Type} {cfgOf : Secret → LocalConfig} {sec
   have := h i x hi' cs (by rwa [ht])
   rwa [ht] at this
 
-/-- A size refusal's reading depends on the log before it only through
-`lowersPath`. -/
+/-- `sizeRefusalOk` reads the log before the event only record by record. -/
 theorem sizeRefusalOk_congr {lcfg : LocalConfig} {cs : Nat → List (Inc Message)}
-    {p q : List (HostEv Message)} {x : CallsEv Message}
-    (h : ∀ nm pair limit, lowersPath lcfg cs p nm pair limit = lowersPath lcfg cs q nm pair limit) :
+    {p q : List (HostEv Message)} {x : CallsEv Message} (h : ∀ nm, subLog nm p = subLog nm q) :
     sizeRefusalOk lcfg cs p x ↔ sizeRefusalOk lcfg cs q x := by
-  cases x with
-  | pathLimited nm pair _ limit _ _ _ => simp only [sizeRefusalOk, h]
-  | unsentSeg nm pair _ _ reason =>
-    cases reason with
-    | tooLarge limit => simp only [sizeRefusalOk, h]
-    | refused _ | addressUnreachableReport => exact Iff.rfl
-  | _ => exact Iff.rfl
+  unfold sizeRefusalOk
+  simp only [lowersPath, timerRuns, h]
 
 /-- An event whose one host event is not a connection's is no size refusal. -/
 theorem CallsEv.sizeQuiet_of_hostLog_nonConn {e : CallsEv Message} {he : HostEv Message}
@@ -269,86 +265,68 @@ theorem CallsEv.sizeQuiet_of_hostLog_nonConn {e : CallsEv Message} {he : HostEv 
   | pathLimited _ _ _ _ _ _ lost =>
     exfalso
     cases lost <;> simp [toHostLog] at h
-  | unsentSeg _ _ _ _ _ =>
+  | unsentSeg _ _ _ _ _ lost =>
     exfalso
-    simp [toHostLog] at h
+    cases lost <;> simp [toHostLog] at h
     exact hnc _ _ h.symm
   | _ => rfl
 
-/-- An event with no host event is no size refusal. -/
-theorem CallsEv.sizeQuiet_of_hostless {e : CallsEv Message} (h : toHostLog [e] = []) :
-    e.sizeQuiet = true := by
-  cases e with
-  | pathLimited _ _ _ _ _ _ lost => cases lost <;> simp [toHostLog] at h
-  | unsentSeg _ _ _ _ reason => simp [toHostLog] at h
-  | _ => rfl
+/-- What a log says to the host past an event with no host event. -/
+theorem toHostLog_take_insert {l m : List (CallsEv Message)} {e : CallsEv Message}
+    (hostless : toHostLog [e] = []) (k : Nat) :
+    toHostLog ((l ++ [e] ++ m).take (l.length + (k + 1))) = toHostLog ((l ++ m).take (l.length + k)) := by
+  have cut : ∀ (r : List (CallsEv Message)) j, (l ++ r).take (l.length + j) = l ++ r.take j :=
+    fun r j => by rw [List.take_append, List.take_of_length_le (by omega), Nat.add_sub_cancel_left]
+  rw [List.append_assoc, cut, cut, show ([e] ++ m).take (k + 1) = [e] ++ m.take k from rfl,
+    toHostLog_append, toHostLog_append, toHostLog_append, hostless, List.nil_append]
 
-/-- `PathLimitOk` holds across an event with no host event. -/
+/-- `PathLimitOk` holds without an event that has no host event, whatever the event is. -/
+theorem pathLimitOk_drop_hostless {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {l m : List (CallsEv Message)} {cookies : Option Cookie.Tag}
+    {e : CallsEv Message} (hostless : toHostLog [e] = [])
+    (h : PathLimitOk cfgOf secret tolPpm cfg (l ++ [e] ++ m) cookies) :
+    PathLimitOk cfgOf secret tolPpm cfg (l ++ m) cookies := by
+  intro i x hi cs hr
+  by_cases lt : i < l.length
+  · have found := h i x (by
+      rw [List.append_assoc, List.getElem?_append_left lt]
+      rwa [List.getElem?_append_left lt] at hi) cs
+    rw [List.append_assoc, List.take_append_of_le_length (Nat.le_of_lt lt)] at found
+    rw [List.take_append_of_le_length (Nat.le_of_lt lt)] at hr ⊢
+    exact found hr
+  · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt lt)
+    rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left] at hi
+    have found := h (l.length + (k + 1)) x (by
+      rw [List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
+      exact hi) cs
+    rw [toHostLog_take_insert hostless] at found
+    exact found hr
+
+/-- `PathLimitOk` holds across an event with no host event that is no size refusal. -/
 theorem pathLimitOk_insert_hostless {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l m : List (CallsEv Message)} {cookies : Option Cookie.Tag}
-    {e : CallsEv Message} (hostless : toHostLog [e] = []) :
+    {e : CallsEv Message} (hostless : toHostLog [e] = []) (sized : e.sizeQuiet = true := by rfl) :
     PathLimitOk cfgOf secret tolPpm cfg (l ++ [e] ++ m) cookies ↔
       PathLimitOk cfgOf secret tolPpm cfg (l ++ m) cookies := by
-  have quietE := CallsEv.sizeQuiet_of_hostless hostless
-  have quietTrue : ∀ x : CallsEv Message, x.sizeQuiet = true →
-      ∀ (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)),
-      sizeRefusalOk (cfgOf secret) cs pre x := fun x hx cs pre => sizeRefusalOk_of_quiet hx
-  have tk : ∀ (a r : List (CallsEv Message)) (j : Nat), (a ++ r).take (a.length + j) = a ++ r.take j := by
-    intro a r j
-    rw [List.take_append, List.take_of_length_le (by omega), Nat.add_sub_cancel_left]
-  have hostAfter : ∀ k, toHostLog ((l ++ [e] ++ m).take (l.length + 1 + k)) =
-      toHostLog ((l ++ m).take (l.length + k)) := by
-    intro k
-    have h1 : (l ++ [e] ++ m).take (l.length + 1 + k) = l ++ ([e] ++ m.take k) := by
-      rw [List.append_assoc, Nat.add_assoc, tk]
-      exact congrArg (l ++ ·) (tk [e] m k)
-    rw [h1, tk, toHostLog_append, toHostLog_append, toHostLog_append, hostless, List.nil_append]
-  constructor
-  · intro h i x hi cs hr
-    by_cases hlt : i < l.length
-    · have hi' : (l ++ [e] ++ m)[i]? = some x := by
-        rw [List.append_assoc, List.getElem?_append_left hlt]
-        rwa [List.getElem?_append_left hlt] at hi
-      have ht : (l ++ [e] ++ m).take i = (l ++ m).take i := by
-        rw [List.append_assoc, List.take_append_of_le_length (Nat.le_of_lt hlt),
-          List.take_append_of_le_length (Nat.le_of_lt hlt)]
-      have := h i x hi' cs (by rwa [ht])
-      rwa [ht] at this
-    · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt hlt)
-      have hi' : (l ++ [e] ++ m)[l.length + 1 + k]? = some x := by
-        rw [List.append_assoc, List.getElem?_append_right (by omega),
-          List.getElem?_append_right (by simp; omega)]
-        rw [List.getElem?_append_right (by omega)] at hi
-        simpa [show l.length + 1 + k - l.length - 1 = k by omega,
-          show l.length + k - l.length = k by omega] using hi
-      have := h (l.length + 1 + k) x hi' cs (by rwa [hostAfter])
-      rwa [hostAfter] at this
-  · intro h i x hi cs hr
-    by_cases hlt : i < l.length
-    · have hi' : (l ++ m)[i]? = some x := by
-        rw [List.getElem?_append_left hlt]
-        rwa [List.append_assoc, List.getElem?_append_left hlt] at hi
-      have ht : (l ++ [e] ++ m).take i = (l ++ m).take i := by
-        rw [List.append_assoc, List.take_append_of_le_length (Nat.le_of_lt hlt),
-          List.take_append_of_le_length (Nat.le_of_lt hlt)]
-      have := h i x hi' cs (by rwa [← ht])
-      rwa [← ht] at this
-    · by_cases heq : i = l.length
-      · subst heq
-        have : x = e := by
-          rw [List.append_assoc, List.getElem?_append_right (Nat.le_refl _)] at hi
-          simpa using hi.symm
-        subst this
-        exact quietTrue _ quietE _ _
-      · obtain ⟨k, rfl⟩ : ∃ k, i = l.length + 1 + k := ⟨i - l.length - 1, by omega⟩
-        have hi' : (l ++ m)[l.length + k]? = some x := by
-          rw [List.getElem?_append_right (by omega)]
-          rw [List.append_assoc, List.getElem?_append_right (by omega),
-            List.getElem?_append_right (by simp; omega)] at hi
-          simpa [show l.length + 1 + k - l.length - 1 = k by omega,
-            show l.length + k - l.length = k by omega] using hi
-        have := h (l.length + k) x hi' cs (by rwa [← hostAfter])
-        rwa [← hostAfter] at this
+  refine ⟨pathLimitOk_drop_hostless hostless, fun h i x hi cs hr => ?_⟩
+  by_cases lt : i < l.length
+  · have found := h i x (by
+      rw [List.append_assoc, List.getElem?_append_left lt] at hi
+      rwa [List.getElem?_append_left lt]) cs
+    rw [List.take_append_of_le_length (Nat.le_of_lt lt)] at found
+    rw [List.append_assoc, List.take_append_of_le_length (Nat.le_of_lt lt)] at hr ⊢
+    exact found hr
+  · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt lt)
+    rw [List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left] at hi
+    cases k with
+    | zero =>
+      obtain rfl : e = x := by simpa using hi
+      exact sizeRefusalOk_of_quiet sized
+    | succ k =>
+      rw [toHostLog_take_insert hostless] at hr ⊢
+      exact h (l.length + k) x (by
+        rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
+        exact hi) cs hr
 
 /-- Each event of `d` is no size refusal, for a concrete `d`. -/
 macro "size_quiet" : tactic =>
@@ -356,7 +334,7 @@ macro "size_quiet" : tactic =>
     | (simp (config := { zetaDelta := true, decide := true })
         [CallsEv.sizeQuiet, apply_ite CallsEv.sizeQuiet]; done)
     | (intro x hx; cases x <;> first | rfl | (simp_all [CallsEv.sizeQuiet]; done) |
-        (rename_i reason; cases reason <;> first | rfl | (simp_all [CallsEv.sizeQuiet]; done))))
+        (rename_i reason _; cases reason <;> first | rfl | (simp_all [CallsEv.sizeQuiet]; done))))
 
 /-- Events none of which is a size refusal are lawful under every reading. -/
 theorem sized_of_quiet {lcfg : LocalConfig} {es : List (CallsEv Message)}

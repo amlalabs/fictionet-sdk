@@ -11,10 +11,14 @@ import TcpLayer.Lemmas.Handshake.Cookie.Confirms
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Trace.OfListen
 import TcpLayer.Lemmas.Handshake.Cookie.Host.ValidNil
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.BurstLists
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Admitted
 import TcpLayer.Effect.Conn.V6Arrival
 import TcpLayer.Lemmas.Handshake.Cookie.Probe.Step
+import TcpLayer.Lemmas.Handshake.Cookie.Final.WindowWaits
+import TcpLayer.Lemmas.Late.AnsweredKept
+import TcpLayer.Effect.Arrive.OpenTimerStep
 
 /-!
 # The seated cookie step, composed
@@ -299,6 +303,9 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
       rfl rfl rfl rfl (cookieEs_ackObs y.t optUrg cv)
       (cookieEs_one y.t optUrg cv) (npo ym ctx) hawaits (seatFieldsHyp ym ctx htr)
       (by show clock.val ≤ after.clock.val; rw [F.clock_after]) clockFar
+  have timed := TcpEffect.arrive_open_general_with_timer hrun fun _ => by rw [hseat]; rfl
+  have wake := TcpEffect.settled_iff.mp (timed.settled fun finite => absurd run.seatedFacts.timerPersist finite)
+  have rowNow : c'.now = after.clock := hostF.clock.trans (Eq.trans (show c.now = clock from now0) F.clock_after.symm)
   -- The host groups.
   obtain ⟨hclk', hq', hNB', hDue', logged, openFirst⟩ :=
     TcpLayerCookieInv.seated_groups (s' := final) (now := clock) (init := init) (urg := optUrg)
@@ -318,7 +325,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
           simp
         | true => simp)
       rfl rfl rfl rfl rfl rfl hs2_cnt hs2_ne hs2_at hgen
-      (by rw [hostF.clock, show c.now = clock from now0, F.clock_after])
+      (congrArg UScalar.val rowNow).le
       (by rw [show c'.state = .Established from hest]; intro h0; cases h0)
       (by rw [hostF.deferred, hseat]; exact rowFacts.notDeferred)
       (fun _ => by rw [hostF.advice, hseat]; exact rowFacts.noAdvice)
@@ -329,6 +336,19 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
         rw [h'])
       (fun n hn => hreports ▸ hrepSome n hn)
       hok
+      (rowNow ▸ wake)
+      (by
+        rw [TcpLayerCookieHost.openInc_entries, List.append_assoc]
+        refine TcpLayerLetGo.answered_of_start hclean.1 fun t member => ?_
+        obtain ⟨⟩ | ⟨_, ⟨⟩ | ⟨_, ⟨⟩ | ⟨_, again⟩⟩⟩ := member
+        rcases cookieEs_ackObs y.t optUrg cv _ again with h | h | h | h | h <;> simp at h)
+      (timed.stamps.trans (by
+        rw [hseat]; exact rowFacts.stamped))
+      (TcpLayerCookieFinal.seated_window_waits run op localPort hrun hok hest
+        wake (cookieEs_ackObs y.t optUrg cv) fun e member => by
+          rcases List.mem_append.mp member with urgent | same
+          · obtain ⟨_, rfl⟩ := TcpLayerTopCloseArrivePeerFinResidual.mem_optEntry_urgent urgent; rfl
+          · cases List.mem_singleton.mp same; rfl)
   -- The host half.
   obtain ⟨hkept, hR', hAt, hOnTime⟩ :=
     TcpLayerCookieHost2.cookie_seat_host_and_ontime (s2 := final) (row' := c') (now := clock)

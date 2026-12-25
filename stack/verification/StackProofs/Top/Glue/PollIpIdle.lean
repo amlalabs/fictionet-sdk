@@ -99,8 +99,8 @@ theorem InitialIfaceFacts.ip_no_wait {D : Type} {driver : device.Device D} {addr
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
     {now : time.Instant} {s : iface.InterfaceOf R MB}
     (made : InitialIfaceFacts driver address sources ipv4Ids dev now s dev') : IpLayerTop.NoWait s.stack.ip := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, new, configured, same, _⟩ := made.readback
-  have waits := IpLayerTop.configured_no_wait configured (IpLayerTop.new_no_wait new)
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, configured, same, _⟩ := made.readback
+  have waits := IpLayerTop.configured_no_wait configured
   rw [same]
   exact waits
 

@@ -34,7 +34,7 @@ def sockets.tcp.Settings.OPENED : sockets.tcp.Settings :=
     hop_limit := none,
     tos := 0#u8,
     algorithm := sockets.tcp.Algorithm.Reno,
-    user_timeout_ms := sockets.tcp.FAR,
+    user_timeout_us := sockets.tcp.FAR,
     keep_alive_ms := sockets.tcp.FAR
   }
 

@@ -383,14 +383,14 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
     (key : Array U8 32#usize) (built built' : output.Built) (res : U8)
-    (heff2_ge : eff.val ≤ eff2.val) (hq : TickedQuiet mem eff row1)
+    (heff2_ge : eff.val < seq.FAR.val → eff.val ≤ eff2.val) (hq : TickedQuiet mem eff row1)
     (howes : row1.owes = true) (unreset : row1.reset = .None) (hbit0 : res = 0#u8)
     (hplan : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row1 key built eff2 = ok (res, row3, built')) :
     row3.owes = false ∧
       (eff.val < seq.FAR.val → eff.val < row3.incarnation.timers.wake.val) ∧
-      (row3.incarnation.timers.ack ≠ seq.FAR → eff.val < row3.incarnation.timers.ack.val) := by
+      (eff.val < seq.FAR.val → row3.incarnation.timers.ack ≠ seq.FAR → eff.val < row3.incarnation.timers.ack.val) := by
   simp only [TcpEffect.plan_row_eq] at hplan
   obtain ⟨clock, readClock, hplan⟩ := bind_ok_inv hplan
   obtain ⟨bsyn, hbsyn, hplan⟩ := bind_ok_inv hplan
@@ -511,7 +511,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
               have hr3_eq : row3 = { planned with owes := false, incarnation.timers := t_p } :=
                 (Prod.mk.inj (Prod.mk.inj (ok_inj hfinal)).2).1.symm
               obtain ⟨htp_eq, htp_wake⟩ := TcpEffect.settle_wake _ t_p ht_p
-              refine ⟨by rw [hr3_eq], fun hlt => ?_, fun hne => ?_⟩
+              refine ⟨by rw [hr3_eq], fun hlt => ?_, fun hlt hne => ?_⟩
               · obtain ⟨h1, h2, h3, h4, _⟩ := hwake1 hlt
                 rw [hr3_eq]; dsimp only; rw [htp_wake]; dsimp only
                 rw [plannedTimers]
@@ -520,7 +520,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
               · rw [hr3_eq] at hne ⊢; dsimp only at hne ⊢
                 rw [htp_eq] at hne ⊢; dsimp only at hne ⊢
                 rw [plannedTimers] at hne ⊢
-                exact hack1 hne
+                exact hack1 hlt hne
             | false =>
               simp only [Bool.false_eq_true, ↓reduceIte] at ht_p
               obtain rfl := ok_inj ht_p
@@ -528,6 +528,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
                 (Prod.mk.inj (Prod.mk.inj (ok_inj hfinal)).2).1.symm
               have hpers_gt : eff.val < seq.FAR.val → eff.val < planned.incarnation.timers.persist.val := by
                 intro hlt
+                have heff2_ge := heff2_ge hlt
                 rw [TcpLayerTier1.reached_eq_le_lt] at hb_p
                 have hf := ok_inj hb_p
                 have hle := TcpLayerTopTimersTickRow.u64_val_le_far planned.incarnation.timers.persist
@@ -536,7 +537,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
                   · simp [UScalar.le_equiv, UScalar.lt_equiv, h1, h2] at hf
                   · omega
                 · omega
-              refine ⟨by rw [hr3_eq], fun hlt => ?_, fun hne => ?_⟩
+              refine ⟨by rw [hr3_eq], fun hlt => ?_, fun hlt hne => ?_⟩
               · obtain ⟨h1, h2, h3, h4, _⟩ := hwake1 hlt
                 have h5 := hpers_gt hlt
                 rw [hr3_eq]; dsimp only; rw [plannedTimers, hweq1]
@@ -544,7 +545,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
                 omega
               · rw [hr3_eq] at hne ⊢; dsimp only at hne ⊢
                 rw [plannedTimers] at hne ⊢
-                exact hack1 hne
+                exact hack1 hlt hne
         · exact False.elim (hbuild_absurd planned plannedFrame hplan)
       · exact False.elim (hbuild_absurd planned plannedFrame hplan)
   | Held =>
@@ -570,8 +571,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
         obtain ⟨h1, h2, h3, h4, _⟩ := hwake1 hlt
         exact ⟨h1, h2, h3, h4⟩)
       hhold
-    refine ⟨hhp.1, fun hlt => by exact hhp.2.1 hlt,
-      fun hne => by exact hhp.2.2 hne⟩
+    exact hhp
   | Nothing =>
     obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan)
     refine ⟨rfl, fun hlt => ?_, hack1⟩

@@ -1,4 +1,5 @@
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsent.PlainStep
+import TcpLayer.Top.Assembly.Discharges.TimerRowUnsent.PutOff
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsent.LostStep
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsent.Native
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.Sent
@@ -13,8 +14,9 @@ import TcpLayer.Lemmas.Timers.RowUnsent.Told
 
 /-! # `Layer.unsent` on a chosen row keeps `TcpTopInvPlus`
 
-IP refused the SEND of the segment `prepare` chose from row `at_`. Every
-refusal but a size refusal is taken as a lost segment (`unsent_chosen`).
+IP refused the SEND of the segment `prepare` chose from row `at_`. A segment
+with no route or a source IP may not use is put off (`put_off_step`). Every
+other refusal but a size refusal is taken as a lost segment (`unsent_chosen`).
 An IPv6 resolution refusal also marks the selected row's soft error and
 queues its report if enabled. A size refusal goes to `too_large_chosen`, which runs
 `limit_segment` on the row first:
@@ -73,6 +75,8 @@ theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
   have rel' := H'.toRel
   obtain ⟨row, hslot, ready0, _, _, _, heff_eq, hrow_now0, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
+  by_cases waits : TcpEffect.PutsOff s' f
+  · exact put_off_step now hd at_ H prep selected H' waits hslot
   have ⟨cnt, hcnt, hat_lt, hr_at⟩ := hslot
   have clockAt : Machines.callTime now ≤ s'.clock.val := by
     have v := congrArg UScalar.val heff_eq
@@ -143,7 +147,7 @@ theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
         HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs₀ (tcpCookieTags cookieKey) →
         sizeRefusalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
-          (.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f))) →
+          (.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f) true)) →
       ∃ s'' es', (tcpTakes mem).LayerInst.unsent s' now f = ok s'' ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
           (h ++ [.down (.request hd.requested), .unsent f]) ∧
@@ -261,6 +265,7 @@ theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
               omega)
             hpath hfour hends hagreed hpm hpl)
         (fun cs₀ tx more hr₀ => by
+          refine ⟨rfl, ?_⟩
           show lowersPath (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
             (slotRecordId at_ row) inc.pair limit.val = false
           rw [lowersRead cs₀ hr₀, versionRead]
@@ -290,7 +295,7 @@ theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
         (fun r => (writes r).1) (fun r => (writes r).2) turn turnBound cs hR hRowsP hNB hDue
         init inc hcs_nm
     let id := slotRecordId at_ row
-    let ev : CallsEv Msg := .unsentSeg id inc.pair tx more reason
+    let ev : CallsEv Msg := .unsentSeg id inc.pair tx more reason true
     let inc' := Inc.appendOwn inc [.entry (.sent tx more)]
     let cs' := TcpLayerTopTimersTickReads.csAppend cs id init inc [.entry (.sent tx more)]
     let plainRow := TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared
@@ -328,7 +333,7 @@ theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
       rw [countSame, otherRow j different]
     have idAfter : slotRecordId at_ plainRow = id := TcpLayerTopFrameHost.recordId_eq plain.step
     have oldQueue : HostQueueInv mem laws ordinary ((l ++ es) ++
-        [.unsentSeg (slotRecordId at_ plainRow) inc.pair tx more (.refused .addressUnreachable6)]) := by
+        [.unsentSeg (slotRecordId at_ plainRow) inc.pair tx more (.refused .addressUnreachable6) true]) := by
       rw [idAfter]
       exact plain.queue
     have queue := TcpLayerTopTimersRowUnsentCond.resolution_reports_queue inc.pair tx more
@@ -337,7 +342,7 @@ theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
       change HostQueueInv mem laws actual ((l ++ es) ++ [.unsentSeg
         (slotRecordId at_ plainRow) inc.pair tx more (match plainRow.settings.reports with
           | .Off => .refused .addressUnreachable6
-          | .On => .addressUnreachableReport)]) at queue
+          | .On => .addressUnreachableReport) true]) at queue
       rw [idAfter, oldSettings] at queue
       exact queue
     let fields : TcpLayerSentFrame.SendFields := {
@@ -413,7 +418,9 @@ theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
         TcpLayerSizeRefusal.limit_segment_small _ _ _ _ row limit 0#u16 0#u16 (smallLimit limit rfl),
         lt_self_iff_false, ↓reduceIte]
     | AddressUnreachable6 => exact absurd rfl unreachable
-    | _ =>
+    | Arguments => exact absurd ⟨⟨at_, selected⟩, .inl rfl⟩ waits
+    | NoRoute => exact absurd ⟨⟨at_, selected⟩, .inr rfl⟩ waits
+    | LocalNetwork =>
       refine ⟨s'.rows, rfl, fun j => ?_, rfl⟩
       by_cases hj : j = at_
       · subst hj; rw [ite_eq_left rfl]; exact hr_at
@@ -423,7 +430,7 @@ theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
     (fun cs₀ tx more _ => by
       cases f with
       | TooLarge limit =>
-        exact TcpLayerSizeRefusal.lowersPath_small _ cs₀ _ _ _ limit.val (smallLimit limit rfl)
+        exact ⟨rfl, TcpLayerSizeRefusal.lowersPath_small _ cs₀ _ _ _ limit.val (smallLimit limit rfl)⟩
       | _ => trivial)
 
 /-- Direct `TcpTopInvPlus` discharge of `Layer.unsent` on `Prepared.Row at_`. -/

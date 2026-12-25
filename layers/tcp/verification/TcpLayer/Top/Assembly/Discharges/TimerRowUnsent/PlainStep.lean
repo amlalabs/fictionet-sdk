@@ -73,7 +73,7 @@ theorem plain_unsent_step
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ es)) cs₀ (tcpCookieTags cookieKey) →
       sizeRefusalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
-        (.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f))) :
+        (.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f) true)) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ after : conn.Conn Bf Rn,
       output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -109,7 +109,7 @@ theorem plain_unsent_step
   refine ⟨after, hsent, P.pathMss, ?_⟩
   set nm := slotRecordId at_ row
   set t := s'.clock.val
-  set ev : CallsEv Msg := CallsEv.unsentSeg nm inc.pair tx more (tcpRefusalOf f) with hev
+  set ev : CallsEv Msg := CallsEv.unsentSeg nm inc.pair tx more (tcpRefusalOf f) true with hev
   set s'' : Tcp M Bf Rn Rw Ow :=
     { s' with
       rows := back (some (TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared

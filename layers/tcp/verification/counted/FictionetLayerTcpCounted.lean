@@ -56,6 +56,7 @@ public import FictionetLayerTcpCounted.Tcp_offer_reset
 public import FictionetLayerTcpCounted.Tcp_owe_with_ts
 public import FictionetLayerTcpCounted.Tcp_owed_matches_ends_loop
 public import FictionetLayerTcpCounted.Tcp_persistent_listener_slot_loop
+public import FictionetLayerTcpCounted.Tcp_prepared_is_row
 public import FictionetLayerTcpCounted.Tcp_pull_report_at
 public import FictionetLayerTcpCounted.Tcp_pull_report_loop
 public import FictionetLayerTcpCounted.Tcp_report
@@ -430,6 +431,7 @@ public import FictionetLayerTcpCounted.output_Conn_sent_karn
 public import FictionetLayerTcpCounted.output_Conn_sent_zwp
 public import FictionetLayerTcpCounted.output_Conn_stamp_held
 public import FictionetLayerTcpCounted.output_Conn_start_wait
+public import FictionetLayerTcpCounted.output_Conn_text_untimed
 public import FictionetLayerTcpCounted.output_Conn_tick
 public import FictionetLayerTcpCounted.output_Conn_ts_byte_room
 public import FictionetLayerTcpCounted.output_Conn_wait_from
@@ -465,6 +467,7 @@ public import FictionetLayerTcpCounted.seq_FAR
 public import FictionetLayerTcpCounted.seq_HALF
 public import FictionetLayerTcpCounted.seq_arm
 public import FictionetLayerTcpCounted.seq_clock_at
+public import FictionetLayerTcpCounted.seq_full_limit
 public import FictionetLayerTcpCounted.seq_in_window
 public import FictionetLayerTcpCounted.seq_le32
 public import FictionetLayerTcpCounted.seq_lt32

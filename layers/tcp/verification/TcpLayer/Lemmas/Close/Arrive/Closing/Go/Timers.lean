@@ -70,7 +70,7 @@ with the zero-window allowance, with or without a FIN (a FIN on a row the ACK mo
 TIME-WAIT restarts the 2 MSL timer at the row's clock, the same deadline).
 
 * `close_go_timer_clauses`: the timer, idle, persist and reopen clauses of
-  `ProcRowOk` for `c'` (`rto_floor`, `persist_floor`, `persist_at_una`,
+  `ProcRowOk` for `c'` (`rto_floor`, `persist_floor`,
   `time_wait_only`, `user_timeout_valid`, `idle_positive_and_eligible`,
   `idle_deadlines_exact`, `timers_wake_eq`, `from_tw_clear`), the timer and
   clock rows of `slot_wf`, and the TIME-WAIT timer of a row the ACK moved to
@@ -120,7 +120,7 @@ variable {M Bf Rn Rw Ow : Type}
 comment). -/
 theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -146,8 +146,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
-    (holdClock : EcnHoldClock c s.clock)
-    (hclk : s.clock.val ≤ s'.clock.val) :
+    (holdClock : EcnHoldClock c s.clock) :
     -- NotBeforeInv, at the slot
     (c'.timers.retransmit ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧
@@ -155,7 +154,6 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     (c'.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧
         min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
-    PersistWake s'.clock c' ∧
     (c'.state = .TimeWait →
       c'.timers.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
       c'.incarnation.tw_at_far = decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val)) ∧
@@ -255,7 +253,6 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     rw [k_ecn]; exact held2 on
   have hiss2 := inRangeFacts.iss_kept
   have huna2 := inRangeFacts.una_after
-  have hnxt2 := inRangeFacts.next_after
   have hnow2 := inRangeFacts.clock_kept
   have hagr2 := inRangeFacts.agreed_kept
   have hidle2 := inRangeFacts.idle_kept
@@ -479,7 +476,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
         ⟨hcl.idle_min, fun _ => e_kao, (fun hoff' => by rw [k_idle, hidle2, hid0] at hoff'; cases hoff'),
           fun _ => ⟨hcl.ka_exact, hcl.ut_exact⟩⟩,
         by rw [e_kaf, k_now], by rw [e_lh, k_now]⟩
-  refine ⟨?rto, ?persistFloor, ?persistWake, ?twExact, ?twOnly, hidle_cl.1, hidle_cl.2.1,
+  refine ⟨?rto, ?persistFloor, ?twExact, ?twOnly, hidle_cl.1, hidle_cl.2.1,
     hidle_cl.2.2.1, ?wake, ?fromTw, by rw [k_kam, hkam2]; exact o_kam,
     by rw [k_utm, hutm2]; exact o_utm, by rw [k_idle, k_kam, k_utm, hidle2, hkam2, hutm2]; exact o_iff,
     by rw [k_rtt, hcr.1]; exact rRange.1, by rw [k_rtt, hcr.1]; exact rRange.2,
@@ -513,31 +510,6 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     · exact (waited h).floor (by rw [kNow]) (by rw [k_rtt, hcr.1]; have := rRange.1; omega)
         (hNB.persist_floor at_ c inc hact) finite
     · exact absurd (hpersT.trans (by rw [h]; exact hpF)) finite
-  case persistWake =>
-    rcases hcase with h | ⟨tm, h, -, -, hpF, -⟩
-    · have cursor := inRangeFacts.cursor (hwf.connected hft).una_le_next (hwf.connected hft).next_le_max
-        hrangeInside.high
-      refine (waited h).wake (by rw [k_send]; exact cursor.1) (by rw [k_send]; exact cursor.2) fun kept finite => ?_
-      have oldFinite : c.timers.persist ≠ seq.FAR := fun far => finite (kept.trans far)
-      have e1 : c'.send.next = (if c.send.una.val < ack.val then
-          (if c.send.next < ack then ack else c.send.next) else c.send.next) := by rw [k_send, hnxt2]
-      have e2 : c'.send.una = (if c.send.una.val < ack.val then ack else c.send.una) := by
-        rw [k_send, huna2]
-      rcases hNB.persist_at_una at_ c inc hact oldFinite with eq | ⟨stamps, bound⟩
-      · left
-        rw [e1, e2]
-        by_cases hadv : c.send.una.val < ack.val
-        · have hlt : c.send.next < ack := by
-            change c.send.next.val < ack.val
-            rw [eq]; exact hadv
-          simp only [hadv, ↓reduceIte, hlt]
-        · simp only [hadv, ↓reduceIte]
-          exact eq
-      · right
-        refine ⟨by rw [k_agr, hagr2]; exact stamps, ?_⟩
-        rw [kept]
-        exact bound.trans (Nat.add_le_add_right hclk 1)
-    · exact fun finite => absurd (hpersT.trans (by rw [h]; exact hpF)) finite
   case twExact =>
     intro tw
     rcases hcase with h | ⟨tm, h, -, -, -, -, htwv, -⟩

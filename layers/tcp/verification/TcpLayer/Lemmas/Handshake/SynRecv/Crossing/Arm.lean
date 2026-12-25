@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.OpenTimerStep
 import TcpLayer.Lemmas.Data.General.Go.Out
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -327,7 +328,7 @@ def SynRecvCrossingStepOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.
           (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
             rs.queued) segIn.ip) ∧
       ProcRowOk mem laws config key cookieKey deviceMtu
-        { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+        { ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
           reports_owed := c'.reports.pending || s2.reports_owed }
         (l ++ [procEv (slotRecordId at_ row) inc.pair
           (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
@@ -368,6 +369,9 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey de
     TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows
       hft hm hloc_eq hret hbelow_eq hnet_pair .replyAck false rs.queued none
   have hrepEq : c'.reports.pending = row.reports.pending := by rw [hrep']
+  have timer : TcpEffect.TimerStep c' { row with now := eff } :=
+    (TcpEffect.crossing_syn_ack_timer hfin).step (TcpEffect.arrive_open_general_with_timer hgen fun _ => env.una_iss)
+  have timer := timer.at_now
   obtain ⟨hR1, hAt, hOT⟩ :=
     TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (rest := []) (urg := none) (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2)
       (handoffIssued := fun _ => TcpLayerTopDataGeneralProcHost.iss_issued_of_sent hm hft (by
@@ -380,7 +384,8 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey de
       (takesFirst := fun none_ => by
         have seen := TcpLayerTopDataGeneralGo.peerSyn_of_row hft (by rw [hsr]; nofun) hm
         rw [none_] at seen; cases seen)
-      (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst'']; intro h0; cases h0))
+      (step := timer) (burst := ⟨[], TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries _ _ _ _, fun _ h0 => nomatch h0⟩)
+      (closing := fun _ => TcpLayerTopInv.TwLive.of_ne (by rw [hst'']; intro h0; cases h0))
       (cs' := Function.update cs (slotRecordId at_ row)
         (init ++ [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a'
           (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
@@ -391,7 +396,7 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey de
       (x := crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued)
       (m := segIn.ip)
-      (s' := { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+      (s' := { ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed })
       hRel hR hRows hNB hDue hslot hft hcs_nm hm hxt hb
       (fun _ h0 => by cases h0) (fun _ _ h0 => by cases h0) (fun _ h0 => by cases h0)
@@ -406,7 +411,7 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey de
       F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
       hgen' hends' (by rw [hst'']; intro h0; cases h0) (by rw [hst'']; intro h0; cases h0)
       (by
-        show c'.now.val ≤ s2.clock.val
+        show c'.now.val = s2.clock.val
         rw [hnow', F.clock2])
       hdef'
       (fun _ => ⟨hrepEq, by unfold rowPendingReports; rw [hrep']⟩)

@@ -87,8 +87,8 @@ theorem round_steps {start : p.State} {before : Bool} {result : EgressAdvance p.
         cases continues <;> (cases Library.ok_inj run; rfl)
       exact whole low (by rw [same]; exact after)
 
-theorem rounds_steps {start out : p.State} {before changed resume : Bool}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle p.driver now p.tcp p.udp) start before out changed resume) :
+theorem rounds_steps {start out : p.State} {before changed : Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle p.driver now p.tcp p.udp) start before out changed ended) :
     ∃ steps, RoundsSteps p isIp udpEmpty tcpIdle now start before steps ∧
       IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip out.ifaceState.stack.ip := by
   induction run with
@@ -101,9 +101,10 @@ theorem rounds_steps {start out : p.State} {before changed resume : Bool}
     exact ⟨_, .next advanced made then_, ran.steps after⟩
 
 theorem phase_steps {start out : p.State} {before changed resume : Bool}
-    (run : UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before out changed resume) :
+    (run : PhaseRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before out changed resume) :
     ∃ steps, PhaseSteps p isIp udpEmpty tcpIdle now start before steps ∧
       IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip out.ifaceState.stack.ip := by
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full drain ended =>
     obtain ⟨_, made, ran⟩ := lower_drain_steps start.ifaceState start.sockets drain

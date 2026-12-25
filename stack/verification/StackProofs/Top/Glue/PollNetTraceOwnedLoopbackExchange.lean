@@ -73,7 +73,7 @@ structure OwnedLoopbackExchange (portA portB : U16) (data out : Slice U8) (iface
   bindB : sockets.udp_calls.UdpSockets.bind OwnedLoopbackNet.udp bound₁ handleB { address := none, port := portB } =
     ok (.Ok (), bound₂)
   send : sockets.udp_calls.UdpSockets.send_slice OwnedLoopbackNet.udp bound₂ iface1.stack handleA data
-    ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)
+    ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)
   /-- Before a poll neither socket has anything to read. -/
   earlyA : sockets.udp_calls.UdpSockets.recv_slice OwnedLoopbackNet.udp queued handleA out =
     ok (.Err .WouldBlock, queued, out)
@@ -114,7 +114,7 @@ def calls : PublicTrace OwnedLoopbackNet (initial iface0 ss) e.final :=
   .cons (.addUdp (.Ok e.handleB) e.added₂ e.addB) <|
   .cons (.bindUdp e.handleA e.mintedA { address := none, port := portA } (.Ok ()) e.bound₁ e.bindA) <|
   .cons (.bindUdp e.handleB e.mintedB { address := none, port := portB } (.Ok ()) e.bound₂ e.bindB) <|
-  .cons (.udpSendSlice e.handleA e.mintedA data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ (.Ok ()) e.queued
+  .cons (.udpSendSlice e.handleA e.mintedA data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ (.Ok ()) e.queued
     e.send) <|
   .cons (.udpRecvSlice e.handleA e.mintedA out (.Err .WouldBlock) e.queued out e.earlyA) <|
   .cons (.udpRecvSlice e.handleB e.mintedB out (.Err .WouldBlock) e.queued out e.earlyB) <|
@@ -197,8 +197,8 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
       d.header.protocol.toNat = 17 ∧ d.payload = octs (e.pkt.val.drop 20) ∧
       Udp.Encodes { addrs := bareIpLoopbackUdpAddresses } ⟨portA.val, portB.val, octs data.val⟩ d.payload := by
   obtain ⟨fresh, s, ss, s₁, s₂, s₃, s₄, queued, synced, a, b, rowA, rowB, m, met, pay, _, make, configured, _, _, source,
-    limits, medium, start, pair, bindA, bindB, send, missing, sync, rows, source4, _, _, _, _, kept, _, _, atA, atB, rxA, _,
-    emptySendB, loc, remote, toPort, len, ⟨packetLen, _, entry, packetLength, _, _, _⟩, view, _, _, _, _, now, unchanged, _,
+    limits, medium, start, pair, bindA, bindB, send, addresses, picked, missing, sync, rows, _, _, _,
+    _, _, kept, _, _, atA, atB, rxA, _, emptySendB, loc, remote, toPort, len, ⟨packetLen, _, entry, packetLength, _, _, _⟩, view, _, _, _, _, now, unchanged, _,
     _, _, pollRun, turn, lower, _, tcpIdle, due, input, _, next, sent, final, sender, frame, packet, sentStep, sentRows,
     drained, sentRx, sentEntries, finalUdp, finalGen, _, nextFrame, poll₁, frameLength, framing, ihl, _, _, mf, offset, proto,
     src, dst, payload, _, udpWire, ⟨d, ipTake, ipPacket, startBound, endBound, endpoints, _, unicastSrc, specificDst, _, _,
@@ -210,14 +210,14 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
     unfold bareIpLoopbackOctets
     rw [AddressOctets.u32_from_to]
     decide
-  obtain ⟨_, _, _, aRow, bRow, m₀, met₀, pay₀, _, bindA', bindB', send', rowsQ, _, _, view₀, loc₀, remote₀, _, _, _, _, _,
-    emptyA, _, _, _, lookupA, lookupB, wildA, wildB, outbound, _, idle, count, remoteA, spaceB⟩ :=
-    standard_owned_udp_pair_send start pair portA portB nonzeroA nonzeroB distinctPorts bareIpLoopbackOctets destination
-      data nonempty fits
+  obtain ⟨_, _, _, aRow, bRow, m₀, met₀, pay₀, _, bindA', bindB', send', rowsQ, _, _, view₀, loc₀, remote₀,
+    _, _, _, _, _, emptyA, _, _, _, lookupA, lookupB, wildA, wildB, outbound, _, idle, count, remoteA, spaceB⟩ :=
+    standard_owned_udp_pair_send start pair portA portB nonzeroA nonzeroB distinctPorts bareIpLoopbackOctets bareIpLoopbackOctets
+      destination data nonempty fits
   obtain rfl := (Prod.mk.inj (Library.ok_inj (bindA.symm.trans bindA'))).2
   obtain rfl := (Prod.mk.inj (Library.ok_inj (bindB.symm.trans bindB'))).2
-  have hSrc : s.stack.sources.1 ≠ 0#u32 := by rw [source]; decide
-  obtain rfl := (Prod.mk.inj (Library.ok_inj ((send _ _ s.stack hSrc).symm.trans (send' _ _ s.stack hSrc)))).2
+  obtain rfl := (Prod.mk.inj (Library.ok_inj
+    ((send _ _ s.stack addresses picked).symm.trans (send' _ _ s.stack addresses picked)))).2
   have bootOff : facade.has_aux_flag queued.config_gen = ok false := by
     rw [idle.generation]
     simp [facade.has_aux_flag, aux_gen_bit_ok, lift]
@@ -233,7 +233,8 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
   have mLen : m.len.val = data.length := congrArg UScalar.val len
   obtain ⟨_, sender', _, emit', sentRows', _, _, senderRow, sentUdp, _⟩ :=
     bare_ip_loopback_udp_emit { synced.udp.udp with chosen := 0#usize } rowA rowB m met pay scratch packetLen
-      s.stack.last_now rows rfl view source4 portA none .Want entry loc remote (by omega) (by omega) (by omega)
+      s.stack.last_now rows rfl view ((congrArg (resolved · _ _) loc).trans (bare_ip_loopback_own_resolved _ _))
+      portA none .Want entry remote (by omega) (by omega) (by omega)
   obtain rfl := (Prod.mk.inj (Library.ok_inj (emit.symm.trans emit'))).1
   rw [finalUdp] at sentRows' sentUdp
   obtain rfl : sender = sender' := by simpa using sentRows.symm.trans sentRows'
@@ -321,7 +322,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
   have clock₂ : next.now = stamp := by rw [nextFrame]; exact now
   obtain ⟨u₃, ranA, rfl⟩ := ownedUdpBind_run bindA
   obtain ⟨u₄, ranB, rfl⟩ := ownedUdpBind_run bindB
-  obtain ⟨u₅, ranSend, rfl⟩ := ownedUdpSend_run (send _ _ s.stack hSrc)
+  obtain ⟨u₅, ranSend, rfl⟩ := ownedUdpSend_run (send _ _ s.stack addresses picked)
   obtain ⟨u₈, recvB, rfl⟩ := recv_run got
   exact ⟨fresh, ss,
     { address := none, linkSources := sources, ports, ipv4Ids, device := ⟨[], none⟩, now := stamp, fresh

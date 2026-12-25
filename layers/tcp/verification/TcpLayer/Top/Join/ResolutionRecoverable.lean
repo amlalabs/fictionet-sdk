@@ -54,7 +54,7 @@ private theorem report_free_suffix (suffix : List (CallsEv Msg)) :
       · cases impossible
       · exact deferred t' nm' seen
     | resolution event => cases event <;> exact keep (fun _ => ⟨_, rfl⟩)
-    | unsentSeg nm pair tx more reason => cases reason <;> exact keep (fun _ => ⟨_, rfl⟩)
+    | unsentSeg nm pair tx more reason lost => cases reason <;> cases lost <;> exact keep (fun _ => ⟨_, rfl⟩)
     | _ => exact keep (fun _ => ⟨_, rfl⟩)
 
 variable {settled : Nat → Nat → Prop}

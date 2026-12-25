@@ -1,12 +1,14 @@
 import FictionetLayerIp
+import IpLayer.Effect.Ip.Unblocked
 import Library
 
 /-! # `Ip::configured`, the one place proofs read it
 
 `configured` finishes a layer once its addresses and groups are in: it forgets
-the cached next hops and the IPv4 redirect (`clearedHost`), keeps the path MTUs,, and sets the payload limits from the configured MTU
-(`payload_limits`) for IPv4 and from the host's IPv6 MTU (`Host.mtu6`) for
-IPv6.
+the cached next hops and the IPv4 redirect (`clearedHost`), keeps the path MTUs,
+and sets the payload limits from the configured MTU (`payload_limits`) for IPv4
+and from the host's IPv6 MTU (`Host.mtu6`) for IPv6. A message the layer below
+put off waits no more.
 
 `configured_effect` states a run as `ConfiguredRun`. It is the only proof
 that unfolds `Ip.configured`. -/
@@ -46,7 +48,10 @@ structure ConfiguredRun
   payload4Call : payload_limits ip.host.config.mtu = ok (w.p4, w.p4Unused)
   mtu6Call : Host.mtu6 mem (clearedHost ip.host) = ok w.mtu6
   payload6Call : payload_limits w.mtu6 = ok (w.p6Unused, w.p6)
-  outEq : out = { ip with host := { clearedHost ip.host with payload_max := (w.p4, w.p6) } }
+  outEq : out = { ip with
+    host := { clearedHost ip.host with payload_max := (w.p4, w.p6) }
+    deferred_at := core.num.U64.MAX
+    retry := none }
 
 theorem configured_to_run
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
@@ -55,6 +60,7 @@ theorem configured_to_run
     (h : Ip.configured mem self = ok out) :
     ∃ w, ConfiguredRun mem self out w := by
   unfold Ip.configured at h
+  rw [ip_unblocked_effect, Std.bind_ok] at h
   obtain ⟨⟨p4, p4Unused⟩, hp4, h⟩ := Library.bind_ok_inv h
   obtain ⟨mtu6, hmtu6, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨p6Unused, p6⟩, hp6, h⟩ := Library.bind_ok_inv h
@@ -79,7 +85,7 @@ theorem configured_of_run
     (r : ConfiguredRun mem self out w) :
     Ip.configured mem self = ok out := by
   unfold Ip.configured
-  simp only [r.payload4Call, Std.bind_ok, Std.uncurry_apply_pair]
+  simp only [ip_unblocked_effect, r.payload4Call, Std.bind_ok, Std.uncurry_apply_pair]
   have hmtu : Host.mtu6 mem (clearedHost self.host) = ok w.mtu6 := r.mtu6Call
   unfold clearedHost at hmtu
   rw [hmtu, Std.bind_ok, r.payload6Call, Std.bind_ok]

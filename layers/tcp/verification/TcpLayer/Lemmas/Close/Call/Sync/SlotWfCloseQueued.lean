@@ -114,7 +114,8 @@ theorem slotWf_close_queued {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
       inc1, hlast1,
       hrmi_r1, by rw [hgen1]; exact hgen_pos⟩, by rw [hr1_eq']; exact hwfI.flight,
     by rw [hr1_eq']; exact hwfI.initial_none,
-    .of_four (by rcases hst1_cases with h | h | h <;> rw [h] <;> trivial)⟩
+    .of_four (by rcases hst1_cases with h | h | h <;> rw [h] <;> trivial),
+    by rw [hr1_eq']; exact hwfI.deferred_first⟩
 
 end main
 end TcpLayerTopCloseCall

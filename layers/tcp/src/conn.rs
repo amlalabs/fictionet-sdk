@@ -1188,8 +1188,9 @@ pub const R1_RETRANSMISSIONS: u8 = 3;
 /// section 3.8.3, SHLD-11 >= 100 s).
 pub const DEFAULT_R2_MS: u64 = 180_000;
 /// Minimum R2 retransmission threshold for SYN in milliseconds (RFC 9293
-/// section 3.8.3, MUST-23 >= 3 minutes).
-pub const MIN_R2_SYN_MS: u64 = 180_000;
+/// section 3.8.3, MUST-23 >= 3 minutes): three minutes as a
+/// [`full_limit`](crate::full_limit).
+pub const MIN_R2_SYN_MS: u64 = 180_001;
 /// Default RFC 5961 section 7 challenge-ACK rate limit per second.
 pub const DEFAULT_CHALLENGE_LIMIT: u32 = 100;
 /// Minimum time between replies to empty unacceptable segments or challenge
@@ -1608,9 +1609,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Sets the R2 retransmission threshold in milliseconds (`FAR` for
-    /// infinity; RFC 9293 section 3.8.3, MUST-21).
+    /// infinity; RFC 9293 section 3.8.3, MUST-21). A resend that the old
+    /// threshold stopped is owed again.
     pub(crate) const fn set_r2(&mut self, ms: u64) {
+        let stopped = !self.check_retrans_r1_r2(self.now);
         self.settings.r2_ms = ms;
+        if stopped && self.check_retrans_r1_r2(self.now) {
+            self.owes = true;
+        }
     }
 
     /// Sets the per-connection Diffserv / TOS octet (RFC 9293 section

@@ -216,7 +216,4 @@ theorem admitted_warm_recorded_routed_application_borrowed
     acquireEvent ipAcquire ipConfigure ipCommitReadback copyValid ipPayload ipMtu
     calls finalPoll
 
-#print axioms admitted_cold_recorded_routed_application_borrowed
-#print axioms admitted_warm_recorded_routed_application_borrowed
-
 end StackGlue.Poll

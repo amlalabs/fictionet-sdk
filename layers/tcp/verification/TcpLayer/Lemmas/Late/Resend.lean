@@ -1,6 +1,6 @@
 import TcpLayer.Lemmas.Late.RowReading
 import TcpLayer.Lemmas.Late.RowWake
-import TcpLayer.Lemmas.LetGo.NoneLate
+import TcpLayer.Lemmas.LetGo.RowOfOpen
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Rfc.EcnHoldReleasedOk
 import TcpLayer.Top.Wake.PutOff
@@ -120,7 +120,7 @@ theorem wake_before_resend (inv : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws 
   have rel := inv.toRel
   obtain ⟨own, reads₀, rows, notBefore, -⟩ := inv.witness
   have tcb := holds_of_waits rel reads₀ rows.rows reads named member live waits
-  obtain ⟨at_, row, inc₀, active, rfl, four, -, front₁, front₂, tail, log₁, log₂, one, along⟩ :=
+  obtain ⟨at_, row, inc₀, active, rfl, four, -, front₁, front₂, tail, log₁, log₂, one, -, along⟩ :=
     row_log_alike rel reads₀ rows.rows reads named member live tcb first took
   by_cases putOff : RowPutOff s row
   · exact .inr ⟨putOff.2, at_, row, active.1, rfl, active.2.1, putOff.1⟩

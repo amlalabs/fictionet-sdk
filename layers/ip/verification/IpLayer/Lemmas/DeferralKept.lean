@@ -1,4 +1,4 @@
-import IpLayer.Effect.Ip.Unblocked
+import IpLayer.Effect.Configured
 import IpLayer.Lemmas.Expire
 
 /-! # Calls that change only IP's host or its reassembly table keep the deferral -/
@@ -111,11 +111,6 @@ theorem set_acquiring4_deferral {acquiring : Bool}
     (ran : Ip.set_acquiring4 mem ip acquiring = ok ip') : DeferralKept ip ip' := by
   walk ran ip'
   unfold Ip.set_acquiring4
-  same_deferral
-
-theorem configured_deferral (ran : Ip.configured mem ip = ok ip') : DeferralKept ip ip' := by
-  walk ran ip'
-  unfold Ip.configured
   same_deferral
 
 theorem set_gateway4_deferral {gateway4 : U32} {learned : Option Redirect4}

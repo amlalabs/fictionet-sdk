@@ -8,9 +8,7 @@ So `UdpSockets.send_slice` queues the datagram unchecked, and `RetainedSendOf`
 does not describe the entry. This file names the entry on its own:
 - `ExplicitUdpOccurrence` is the datagram as the caller sent it;
 - `ExplicitUdpAt` places it in its row's send queue, between the entries before
-  and after it;
-- `udp_send_slice_explicit_unchecked_of_run` reads both back from a successful
-  call. -/
+  and after it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -111,7 +109,7 @@ theorem udp_send_slice_explicit_unchecked_of_run
   obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (input.rowOf.symm.trans hRowOf))
   obtain rfl := Option.some.inj (Library.ok_inj (input.rowAt.symm.trans hRow))
   obtain ⟨rfl, _, rfl, family, srcPortNz, dstPortNz⟩ :=
-    ends_of_explicit_unchecked anyAddress named nonzero ((udpEndsFrom_named (.inl (by simp [named]))).symm.trans input.source)
+    ends_of_explicit_unchecked anyAddress named nonzero ((udpEndsFrom_specified named nonzero).symm.trans input.source)
   obtain ⟨tx', w⟩ := udpSockets_send_slice_ready_writeback storage entriesLaw inv hNz input hSend
   let occ : ExplicitUdpOccurrence :=
     ⟨slot₁, loc, to_.remote.address, row₁.port, to_.remote.port, entry.hop_limit, entry.df_mode,
@@ -128,9 +126,5 @@ theorem udp_send_slice_explicit_unchecked_of_run
     queued.older⟩
 
 end ExplicitUdpSend
-
-#print axioms source_of_explicit_unchecked
-#print axioms ends_of_explicit_unchecked
-#print axioms udp_send_slice_explicit_unchecked_of_run
 
 end StackGlue.Poll

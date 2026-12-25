@@ -2,15 +2,20 @@
 //! with two addresses: the address chosen for its destination, as
 //! `Net::source_address` gives it (RFC 1122 sections 3.3.4.3 and 4.1.3.5,
 //! RFC 6724 section 5; Linux takes the route's preferred source at
-//! `sendmsg`).
+//! `sendmsg`). A send that names the unspecified address leaves the source to
+//! the host too. On a socket bound to an address, one that names 0.0.0.0 still
+//! does, as on Linux, and one that names `::` goes from the bound address (RFC
+//! 3542 section 6.2).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::collections::VecDeque;
 
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv6Address};
-use fictionet_net::{Limits, Net, OwnedNet};
+use fictionet_net::wire::{
+    HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint, Ipv6Address,
+};
+use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
 
 struct Sink {
     sent: VecDeque<Vec<u8>>,
@@ -56,20 +61,27 @@ fn host(device: &mut Sink, addresses: &[IpCidr]) -> OwnedNet {
     net
 }
 
-/// The packet a socket bound to port 4000 and no address sends to `peer`.
-fn sent_to(net: &mut OwnedNet, device: &mut Sink, peer: IpAddress) -> Vec<u8> {
-    let socket = net.bind_udp(4000).unwrap();
-    let queued = net
-        .udp_mut(&socket)
-        .send_to_with(5, IpEndpoint::new(peer, 5000), |room| {
-            room.copy_from_slice(b"hello");
-            Some(())
-        });
+/// The packet a socket bound to `at` sends to `peer`, its source named as
+/// `source`.
+fn sent_to(
+    net: &mut OwnedNet,
+    device: &mut Sink,
+    at: impl Into<IpListenEndpoint>,
+    peer: IpAddress,
+    source: Option<IpAddress>,
+) -> Vec<u8> {
+    let socket = net.bind_udp(at).unwrap();
+    let to = UdpMetadata::new(IpEndpoint::new(peer, 5000), source);
+    let queued = net.udp_mut(&socket).send_to_with(5, to, |room| {
+        room.copy_from_slice(b"hello");
+        Some(())
+    });
     assert_eq!(queued, Ok(Some(())));
     let _ = net.poll(Instant::from_millis(3100), device);
     let _ = net.poll(Instant::from_millis(3200), device);
     let error = net.udp_mut(&socket).take_error().unwrap();
     assert_eq!(error, None);
+    net.close(socket).unwrap();
     device.sent.pop_front().expect("the datagram leaves")
 }
 
@@ -91,8 +103,15 @@ fn ipv4_datagram_to_the_second_subnet_goes_from_the_address_on_it() {
         net.source_address(peer),
         Some(IpAddress::v4(192, 168, 1, 1))
     );
-    let packet = sent_to(&mut net, &mut device, peer);
-    assert_eq!(&packet[12..16], &[192, 168, 1, 1]);
+    let zero = Some(IpAddress::v4(0, 0, 0, 0));
+    let first = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 4000);
+    for packet in [
+        sent_to(&mut net, &mut device, 4000, peer, None),
+        sent_to(&mut net, &mut device, 4000, peer, zero),
+        sent_to(&mut net, &mut device, first, peer, zero),
+    ] {
+        assert_eq!(&packet[12..16], &[192, 168, 1, 1]);
+    }
 }
 
 #[test]
@@ -113,6 +132,54 @@ fn ipv6_datagram_to_a_global_destination_goes_from_the_global_address() {
     );
     let peer = v6(0x2001_0db8_0000_0000_0000_0000_0000_0002);
     assert_eq!(net.source_address(peer), Some(v6(global)));
-    let packet = sent_to(&mut net, &mut device, peer);
-    assert_eq!(&packet[8..24], &global.to_be_bytes());
+    let first = IpEndpoint::new(v6(link_local), 4000);
+    for (packet, source) in [
+        (sent_to(&mut net, &mut device, 4000, peer, None), global),
+        (
+            sent_to(&mut net, &mut device, 4000, peer, Some(v6(0))),
+            global,
+        ),
+        (
+            sent_to(&mut net, &mut device, first, peer, Some(v6(0))),
+            link_local,
+        ),
+    ] {
+        assert_eq!(&packet[8..24], &source.to_be_bytes());
+    }
+}
+
+/// An unspecified address of the other family is no source for the
+/// destination: the send is refused at the call and nothing is queued.
+#[test]
+fn an_unspecified_address_of_the_other_family_is_refused() {
+    let mut device = Sink {
+        sent: VecDeque::new(),
+        frame: Vec::new(),
+    };
+    let four = IpAddress::v4(10, 0, 0, 1);
+    let six = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1);
+    let mut net = host(
+        &mut device,
+        &[
+            IpCidr::new(four, 24).unwrap(),
+            IpCidr::new(six, 64).unwrap(),
+        ],
+    );
+    let peer4 = IpAddress::v4(10, 0, 0, 2);
+    let peer6 = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2);
+    let zero4 = IpAddress::v4(0, 0, 0, 0);
+    let zero6 = IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 0);
+    for (peer, own, zero) in [(peer4, four, zero6), (peer6, six, zero4)] {
+        for at in [
+            IpListenEndpoint::from(4000),
+            IpEndpoint::new(own, 4000).into(),
+        ] {
+            let socket = net.bind_udp(at).unwrap();
+            let to = UdpMetadata::new(IpEndpoint::new(peer, 5000), Some(zero));
+            let sent = net.udp_mut(&socket).send_to(b"hello", to);
+            assert_eq!(sent, Err(Error::Unaddressable));
+            assert_eq!(net.udp(&socket).status().unwrap().send_queue, 0);
+            net.close(socket).unwrap();
+        }
+    }
 }

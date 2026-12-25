@@ -251,9 +251,9 @@ fn a_resend_that_r2_overtakes_does_not_hold_the_user_timeout() {
         w.now = start + at;
         while w.send_one(1).is_some() {}
     }
-    w.now = start + 179_999;
-    let _ = w.arrive(1, &syn);
     w.now = start + 180_000;
+    let _ = w.arrive(1, &syn);
+    w.now = start + 180_001;
     assert_eq!(w.send_one(1), None);
     w.now = start + 181_999;
     assert_eq!(w.send_one(1), None);
@@ -268,19 +268,19 @@ fn a_resend_that_r2_overtakes_does_not_hold_the_user_timeout() {
 /// that has passed, and the connection ends there.
 #[test]
 fn the_wake_with_a_resend_owed_past_r2_is_the_user_timeout() {
-    for over in [180_000, 180_001, 182_000] {
+    for over in [180_001, 180_002, 182_000] {
         let (mut w, _, syn, _) = half_open_with_syn(over);
         let start = w.now;
         for at in (500..=179_500).step_by(500) {
             w.now = start + at;
             while w.send_one(1).is_some() {}
         }
-        w.now = start + 179_999;
+        w.now = start + 180_000;
         let _ = w.arrive(1, &syn);
         assert!(Layer::wake(&w.hosts[1]) <= w.now, "the answer is owed");
-        w.now = start + 180_000;
+        w.now = start + 180_001;
         assert_eq!(w.send_one(1), None);
-        if over > 180_000 {
+        if over > 180_001 {
             assert_eq!(w.hosts[1].row_state(0), Some(TcpState::SynReceived));
             assert_eq!(Layer::wake(&w.hosts[1]), start + over);
             w.now = start + over;

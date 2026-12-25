@@ -1,4 +1,5 @@
 import RfcFormTcpCalls.PathAndReceive
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Frame.Host.Ordinary
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.TimerRowEmit
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.NativeRun
@@ -160,7 +161,7 @@ theorem size_refusal_send_lowered_step
       rfl
     have active : ActiveRowInc deviceMtu mem laws s' cs (l ++ es) at_ row inc :=
       ⟨hslot, (by rw [timeWaitRow]; exact fun closed => by cases closed), hlast_inc, hrm0⟩
-    exact ((TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).2 row hslot).lt_anchor
+    exact ((TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).2 row hslot).closing.lt_anchor
       timeWaitRow (hNB.time_wait_exact at_ row inc active timeWaitRow)
   -- the native write
   have segRun := limit_segment_effect mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -376,7 +377,13 @@ theorem size_refusal_send_lowered_step
         (sizeNext_replies inc t limit.val current)
         (sizeNext_snd inc t limit.val current)
         (TcpLayerTopHandshakeArriveIcmpEnd.no_new_ack_after_path_reduction
-          (sizeNext_proto inc t limit.val current) rfl))
+          (sizeNext_proto inc t limit.val current) rfl)
+        (sizeNext_answered inc t limit.val current)
+        (by
+          rw [sizeNext_entries]
+          exact (hDue.window_waits at_ row inc oldActive).host hRows (hci.row_now_le at_ row hslot) oldActive
+            (by cases current <;> simp [sizeSuffix, sizeTagEntries, sizeCongestionTail, WaitQuiet])
+            (by cases current <;> simp [sizeSuffix, sizeTagEntries, sizeCongestionTail, Entry.time, Event.time, t])))
   have options : (match row.agreed.stamps with | .Off => 0 | .On => 12) = rowOptions row := by
     unfold rowOptions
     cases row.agreed.stamps <;> rfl

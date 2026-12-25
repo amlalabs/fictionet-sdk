@@ -187,6 +187,10 @@ theorem offer_tail_single_pass_plus
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false := by
       simpa [hSeats] using synSpec
+    have records (four : HasFourTuple row.state) : ∃ inc, RowRecovery row inc ∧ RowReads deviceMtu row inc := by
+      obtain ⟨inc, last, _⟩ := (inv.slot_wf.connected four).matched
+      have read := (nextRows.2.records i row nextSlot).last inc last
+      exact ⟨inc, read.1, read.2.1⟩
     obtain ⟨p, hp⟩ := TcpLayerTopTimersPlan.planOf_total mem laws config key nextRows.1 nextSlot
     cases p with
     | Nothing =>
@@ -198,7 +202,7 @@ theorem offer_tail_single_pass_plus
         rw [nextClock]; exact inputs.rto
       obtain ⟨_, rel', rows', nb', due', _, _⟩ :=
         TcpLayerTopTimersProgress.offer_tail_planned_nothing_records mem now nextRel nextReads
-          nextRows.1 nextNotBefore nextDue nextSlot nextMut clockSettled owes noReset atStepped hSynFalse settled hp nextRto
+          nextRows.1 nextNotBefore nextDue nextSlot nextMut clockSettled owes noReset atStepped hSynFalse settled hp nextRto records
       have updateN : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now)
           { stepped s now with rows := back (some { row with owes := false }) }
           i { row with owes := false } := by
@@ -273,14 +277,8 @@ theorem offer_tail_single_pass_plus
         omega
       obtain ⟨persist, wake, hHold, hSettled, hFloor, hArmed, _, _, hWake, hRmi, hSpent⟩ :=
         TcpLayerTopTimersProgress.offer_tail_held_timers_spec mem (stepped s now) i now row row back false
-          owes noReset atStepped hSynFalse rfl settled hp hPrevFloor hRtFloor hRtoPos (by
-            have bounds := inv.slot_wf.connected
-            exact ⟨(bounds four).una_le_next, (bounds four).next_le_max⟩)
+          owes noReset atStepped hSynFalse rfl settled hp hPrevFloor hRtFloor hRtoPos
       rw [clockSettled] at hHold hFloor hArmed hWake hSpent
-      have heldReads : ∃ inc, RowReads deviceMtu row inc := by
-        obtain ⟨inc, last, _⟩ := (inv.slot_wf.connected four).matched
-        exact ⟨inc, ((nextRows.2.records i row nextSlot).last inc last).2.1⟩
-      obtain ⟨_, heldReads⟩ := heldReads
       let nextRow : conn.Conn Bf Rn :=
         { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
       let after : Tcp M Bf Rn Rw Ow :=
@@ -324,7 +322,7 @@ theorem offer_tail_single_pass_plus
                 hSettled hFloor hArmed hWake
                 (fun _ matched => hRmi (bufLaw laws) (runsLaw laws) matched)
                 (by rw [nextClock]; exact inputs.rto)
-                (atTime.trans nextClock.symm) heldReads.cwnd_floor heldReads.mss_pos hSpent)
+                (atTime.trans nextClock.symm) records hSpent settled hHold)
               update.clock hro hao)
       obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same
         H_held nextRows.2 nextSlot update rfl
@@ -716,7 +714,7 @@ theorem offer_tail_single_pass_plus
                       nextNotBefore nextDue nextSlot update hro hao rfl rfl rfl rfl rfl rfl rfl rfl hRmiAck
                       (fun invariant => by
                         have tr := TcpLayerTopTimersProgress.slotInv_denied_ack_selected mem
-                          (slotInv_update_cc_local invariant cc epoch) owes four
+                          (slotInv_update_cc_local invariant cc epoch) owes four hUnaLtMax
                           (effNow s now) wake (by rw [nextClock]) whenReached whenNotReached
                         dsimp only at tr; rw [hClkEq] at tr
                         exact TcpLayerTopTimersTickFrame.slotInv_host tr rfl hro hao)
@@ -776,7 +774,7 @@ theorem offer_tail_single_pass_plus
                       nextNotBefore nextDue nextSlot update hro hao rfl rfl rfl rfl rfl rfl rfl rfl hRmiAck
                       (fun invariant => by
                         have tr := TcpLayerTopTimersProgress.slotInv_denied_ack_selected mem
-                          (slotInv_update_cc_local invariant cc epoch) owes four
+                          (slotInv_update_cc_local invariant cc epoch) owes four hUnaLtMax
                           (effNow s now) wake (by rw [nextClock]) whenReached whenNotReached
                         dsimp only at tr; rw [hClkEq] at tr
                         exact TcpLayerTopTimersTickFrame.slotInv_host tr rfl hro hao)

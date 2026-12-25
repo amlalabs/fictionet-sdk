@@ -14,7 +14,7 @@ Two arms of `TcpLate`, in a stack that stood between two calls and rests at `t`:
 * the first keep-alive was due two milliseconds before `t` (RFC 9293 3.8.4): `late_keep_alive_put_off`, from TCP's
   `wake_by_keep_alive`.
 
-A deadline a bounded wait after TCP's clock is a time (`log_by_clock`, `Stood.tcp_clock_early`,
+A deadline a bounded wait after TCP's clock is a time (`log_by_clock`, `Stood.clock_early`,
 `keep_alive_interval_short`), so a wake of never does not excuse either. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -38,16 +38,15 @@ theorem late_ack_put_off (stood : Stood codeOffsets s n state m g r) (rest : AtR
             acksRx c.agreed (proj ((entries log).take i)) x y = false) :
     TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu state.sockets.tcp.host m.base.mtu)
       (tcpNameId nm) := by
-  obtain ⟨cs, c, log, named, reads, now_, -, live, i, x, more, came, owes, over, none_⟩ := late
-  obtain ⟨named, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
-  obtain ⟨w, run, past⟩ := rest.tcp_wake stood.with_.reached stood.with_.table.ready
-  rcases TcpTop.wake_by_late_ack stood.with_.reached.tcp.1 run reads named now_ live came owes none_ with by_ | put
-  · have came : x.t ≤ state.sockets.tcp.host.clock.val :=
-      (TcpTop.log_by_clock stood.with_.reached.tcp.1 reads named now_).2.1 x more (List.mem_of_getElem? came)
-    have early := stood.tcp_clock_early
-    have delay : ackDelayMs = 500 := rfl
-    omega
-  · exact put
+  refine not_due_at_rest stood rest late fun run named reads now_ _ ⟨live, i, x, more, came, owes, over, none_⟩ => ?_
+  refine (TcpTop.wake_by_late_ack stood.with_.reached.tcp.1 run reads named now_ live came owes none_).imp_left
+    fun by_ => ?_
+  have came : x.t ≤ state.sockets.tcp.host.clock.val :=
+    (TcpTop.log_by_clock stood.with_.reached.tcp.1 reads named now_).2.1 x more (List.mem_of_getElem? came)
+  have clock := stood.tcp_clock
+  have early := stood.clock_early
+  have delay : ackDelayMs = 500 := rfl
+  omega
 
 theorem late_keep_alive_put_off (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t)
     (late : ConnectionNow codeOffsets s r nm fun c log =>
@@ -62,17 +61,15 @@ theorem late_keep_alive_put_off (stood : Stood codeOffsets s n state m g r) (res
         lastMoved (entries log) + (keepAliveNow tcpEndpointConfig (entries log)).2 + 2 ≤ t) :
     TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu state.sockets.tcp.host m.base.mtu)
       (tcpNameId nm) := by
-  obtain ⟨cs, c, log, named, reads, now_, -, live, on, up, idle, ends, first, over⟩ := late
-  obtain ⟨named, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
-  obtain ⟨w, run, past⟩ := rest.tcp_wake stood.with_.reached stood.with_.table.ready
-  rcases TcpTop.wake_by_keep_alive stood.with_.reached.tcp.1 run reads named now_ live on up idle.1
+  refine not_due_at_rest stood rest late fun {_ _ _ log} run named reads now_ _ ⟨live, on, up, idle, ends, first, over⟩ => ?_
+  refine (TcpTop.wake_by_keep_alive stood.with_.reached.tcp.1 run reads named now_ live on up idle.1
     (closeCall_eq ▸ ends.1) first (fun _ _ => sent_le_lastMoved) (fun _ _ => received_le_lastMoved)
-    (fun _ _ => user_le_lastMoved) with by_ | put
-  · obtain ⟨sent, received, called, -⟩ := TcpTop.log_by_clock stood.with_.reached.tcp.1 reads named now_
-    have moved : lastMoved (entries log) ≤ state.sockets.tcp.host.clock.val := lastMoved_le sent received called
-    have short := TcpTop.keep_alive_interval_short stood.with_.reached.tcp.1 reads named now_ on
-    have early := stood.tcp_clock_early
-    omega
-  · exact put
+    (fun _ _ => user_le_lastMoved)).imp_left fun by_ => ?_
+  obtain ⟨sent, received, called, -⟩ := TcpTop.log_by_clock stood.with_.reached.tcp.1 reads named now_
+  have moved : lastMoved (entries log) ≤ state.sockets.tcp.host.clock.val := lastMoved_le sent received called
+  have short := TcpTop.keep_alive_interval_short stood.with_.reached.tcp.1 reads named now_ on
+  have clock := stood.tcp_clock
+  have early := stood.clock_early
+  omega
 
 end StackAccept

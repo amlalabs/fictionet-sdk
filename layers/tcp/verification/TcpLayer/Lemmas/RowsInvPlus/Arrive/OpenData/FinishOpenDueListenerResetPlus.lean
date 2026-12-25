@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Handshake.Listen.Still
+import TcpLayer.Lemmas.Handshake.Listen.RowReadsMtu
 import TcpLayer.Lemmas.Handshake.Listen.MappedAfterTimeout
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Seat
 import FictionetLayerTcp
@@ -187,7 +189,7 @@ open TcpLayerTopHandshakeHostSpecs TcpLayerTopHandshakeConnOps TcpLayerTopHandsh
 open TcpLayerTopHandshakeHostLog TcpLayerTopHandshakeArriveDispatch TcpLayerTopHandshakeListenSynTrace
 open TcpLayerTopHandshakeArriveListenSyn
 open TcpLayerTopFrameHost TcpLayerTopFrameHostDue
-open TcpLayerTopCloseArriveTwListener (listener_dispatch ends_pair listener_row_reads OfferTimestampsRead)
+open TcpLayerTopCloseArriveTwListener (listener_dispatch ends_pair OfferTimestampsRead)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
@@ -312,10 +314,10 @@ theorem finish_open_due_listener_reset_ack_plus
   have answered : arrive_row_with bR bM eR eM row after.key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock =
         ok (.Reset seg.ack, ready) := by
-    rw [listener_row_reads bR bM eR eM row after.key decoded seg bytes net ce clock ends readEnds
-      listens wakeFar localTime]
-    exact (listen_spec bR bM eR eM ready after.key decoded.options.mss decoded.options.window_scale
-      decoded.options.sack_permitted seg ends clock).2.1 noRst (bne_iff_ne.mpr ackSet)
+    exact TcpLayerListenMtu.listener_row_reads bR bM eR eM row after.key decoded seg bytes net ce clock ends readEnds
+      listens wakeFar localTime (TcpLayerListenMtu.listener_still (row := row) rows0 slot listens)
+      ((listen_spec bR bM eR eM ready after.key decoded.options.mss decoded.options.window_scale
+        decoded.options.sack_permitted seg ends clock).2.1 noRst (bne_iff_ne.mpr ackSet))
   have reportsKeep : (ready.reports.pending || after.reports_owed) = after.reports_owed := by
     cases owedFlag : after.reports_owed
     · rw [prior.host_queue.reports_owed_sound owedFlag index row slot]; rfl

@@ -102,7 +102,7 @@ private theorem ends_now_returns (storage : UdpStorageLaws udp.fictionet_layer_u
   cases found with
   | none => exact ⟨_, .noRow limitsAt read⟩
   | some row =>
-    obtain ⟨given, sourced⟩ := sourced_returns configured row.address to_
+    obtain ⟨given, sourced⟩ := sourced_returns configured row.address row.bootstrap to_
     obtain ⟨ends, run⟩ := ends_of_returns
       (refM := udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst)
       (mutM := udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
@@ -118,7 +118,7 @@ private theorem ends_now_returns (storage : UdpStorageLaws udp.fictionet_layer_u
       · obtain ⟨u, judged⟩ := source ends.1
         cases u with
         | true =>
-          exact ⟨_, .unheld read found picked (source_unheld_of_unheld judged)⟩
+          exact ⟨_, .unheld read found picked (unheld_iff.mp judged)⟩
         | false => exact ⟨_, .taken read found (.inr (udpStackHolds_of_unheld judged))⟩
 
 theorem udpSockets_send_slice_returns (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
@@ -227,17 +227,12 @@ theorem udpSockets_send_written_returns (storage : UdpStorageLaws udp.fictionet_
 
 variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 
-private theorem PublicReached.linkOwnFits (reached : PublicReached p before model) :
-    before.ifaceState.stack.link.nd.own_len.val ≤ 4 :=
-  let ⟨_, runs, takes⟩ := reached.link_requests_run
-  (runs.own takes).1
-
 theorem PublicReached.udpSendSlice_returns (reached : PublicReached p before model) (handle : sockets.UdpHandle)
     (minted : handle.tag ≠ 0#u64) (data : Slice U8) (to_ : sockets.udp.UdpTo) :
     (PublicAsk.udpSendSlice handle minted data to_ : PublicAsk p).Returns before := by
   obtain ⟨⟨answer, next⟩, run⟩ :=
     udpSockets_send_slice_returns p.storage.udpLayer p.storage.udpEntries reached.udpQueuesRead handle data to_
-      before.ifaceState.stack (path_mtu_returns reached.ipRead _) (unheld_returns reached.ipRead reached.linkOwnFits)
+      before.ifaceState.stack (path_mtu_returns reached.ipRead _) (unheld_returns reached.ipRead)
       reached.ipRead.bounds.sixLen
   exact ⟨answer, next, run⟩
 
@@ -247,7 +242,7 @@ theorem PublicReached.udpSendRoom_returns (reached : PublicReached p before mode
     (PublicAsk.udpSendRoom handle minted len to_ : PublicAsk p).Returns before := by
   obtain ⟨⟨answer, back⟩, run⟩ :=
     udpSockets_send_room_returns p.storage.udpLayer p.storage.udpEntries reached.udpQueuesRead handle len to_
-      before.ifaceState.stack (path_mtu_returns reached.ipRead _) (unheld_returns reached.ipRead reached.linkOwnFits)
+      before.ifaceState.stack (path_mtu_returns reached.ipRead _) (unheld_returns reached.ipRead)
       reached.ipRead.bounds.sixLen
   exact ⟨answer, back, run⟩
 
@@ -255,7 +250,7 @@ theorem PublicReached.udpSendWritten_returns (reached : PublicReached p before m
     (minted : handle.tag ≠ 0#u64) : (PublicAsk.udpSendWritten handle minted : PublicAsk p).Returns before := by
   obtain ⟨⟨answer, next⟩, run⟩ :=
     udpSockets_send_written_returns p.storage.udpLayer p.storage.udpEntries reached.udpQueuesRead handle
-      before.ifaceState.stack (fun _ => path_mtu_returns reached.ipRead _) (unheld_returns reached.ipRead reached.linkOwnFits)
+      before.ifaceState.stack (fun _ => path_mtu_returns reached.ipRead _) (unheld_returns reached.ipRead)
       reached.ipRead.bounds.sixLen
   exact ⟨answer, next, run⟩
 

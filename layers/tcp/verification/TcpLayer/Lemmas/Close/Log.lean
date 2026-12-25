@@ -41,15 +41,16 @@ namespace TcpLayerTopCloseLog
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-/-- A call-layer event that adds no host event, moves no reset and queues
-or pulls no report. -/
+/-- A call-layer event that adds no host event, moves no reset, queues
+or pulls no report and is no size refusal. -/
 def Neutral (e : CallsEv Msg) : Prop :=
   toHostLog [e] = [] ∧ (∀ st, owedStep st e = some st) ∧
-    (∀ prs, reportsStep prs e = some prs) ∧ (∀ t err, e ≠ .unmatchedIcmp t err)
+    (∀ prs, reportsStep prs e = some prs) ∧ (∀ t err, e ≠ .unmatchedIcmp t err) ∧
+    e.sizeQuiet = true
 
 theorem neutral_hostRefused (t : Nat) (ask : Above) (why : CallError) :
     Neutral (.hostRefused t ask why) :=
-  ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h => nomatch h⟩
+  ⟨rfl, fun _ => rfl, fun _ => rfl, nofun, rfl⟩
 
 section neutral
 
@@ -203,7 +204,7 @@ private theorem unmatched_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} (
     intro x hx
     rw [List.mem_singleton] at hx
     subst x
-    exact he.2.2.2)
+    exact he.2.2.2.1)
 
 /-- `Allowed` survives a neutral event at a time no earlier than the log's,
 when the last two rules do. -/
@@ -231,7 +232,7 @@ theorem allowed_neutral_of_last {l : List (CallsEv Msg)} {e : CallsEv Msg} {t : 
       intro x hx
       rw [List.mem_singleton] at hx
       subst x
-      exact he.2.2.2)
+      exact he.2.2.2.1)
   · exact ⟨by simpa only [HostChallengeThrottleOk, hh] using ht.1,
       last⟩
 
@@ -243,7 +244,7 @@ theorem allowed_neutral {l : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
     (quiet : e.receiveQuiet = true := by rfl) :
     (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Allowed (l ++ [e]) :=
   allowed_neutral_of_last rb key he het hlt h (by
-    simpa using (pathAndReceiveOk_insert_hostless (l := l) (m := []) he.1 quiet).mpr
+    simpa using (pathAndReceiveOk_insert_hostless (l := l) (m := []) he.1 quiet he.2.2.2.2).mpr
       (by simpa using h.2.2.2.2.2.2))
 
 /-- `Finished` of `l ++ m` gives `Finished` of `l ++ [e] ++ m` for a neutral
@@ -276,7 +277,7 @@ theorem finished_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
       (fun x hx tx htx => Nat.le_trans (time_le_latest rb key l x hx tx htx) hlt) hm
   · exact (unmatched_neutral rb key he).mpr hi
   · exact ⟨by simpa only [HostChallengeThrottleOk, hh] using ht.1,
-      (pathAndReceiveOk_insert_hostless he.1 quiet).mpr ht.2⟩
+      (pathAndReceiveOk_insert_hostless he.1 quiet he.2.2.2.2).mpr ht.2⟩
 
 /-- `Finished` of `l ++ [e] ++ m` gives `Finished` of `l ++ m` for a neutral
 `e` that is no deferral. -/

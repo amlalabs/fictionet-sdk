@@ -29,6 +29,11 @@ def ecnOffIf (off : Bool) (self : conn.Conn B E) : conn.Conn B E :=
       ecn := if off then { self.incarnation.ecn with ece_owed := false }
         else self.incarnation.ecn } }
 
+/-- The hold of an ECN-Echo stays. -/
+theorem ecnOffIf_hold (off : Bool) (self : conn.Conn B E) :
+    (ecnOffIf off self).incarnation.ecn.timer_hold = self.incarnation.ecn.timer_hold := by
+  cases off <;> rfl
+
 theorem syn_ack_ecn_effect (self : conn.Conn B E) (seg : arrive.Seg) (out : conn.Conn B E) :
     arrive.Conn.syn_ack_ecn iR iM eR eM self seg = ok out ↔
       ∃ ece cwr, arrive.has seg.flags arrive.ECE = ok ece ∧

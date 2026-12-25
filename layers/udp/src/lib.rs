@@ -801,6 +801,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
     /// checked source (`checked4`, `checked6`): its bound address, or
     /// unspecified when it is bound to every one.
     #[must_use]
+    #[inline]
     pub const fn source_of(&self, local: &Address) -> SourceCheck {
         if matches!(self.bootstrap, Bootstrap::Acquiring)
             && matches!(*local, Address::V4(a) if u32::from_be_bytes(a) == 0)
@@ -2123,55 +2124,31 @@ impl<M: Memory> Udp<M> {
             & fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
     }
 
-    /// Whether the datagram queued with `m` waits for an interface address
-    /// rather than never going: its source is left to the interface
-    /// (unspecified), the interface has no address of its family yet (as
-    /// while its address is tentative, RFC 4862 section 5.4), and it fits.
-    const fn awaits_source(&self, m: &Meta) -> bool {
-        let unaddressed = match (m.local, m.remote) {
-            (Address::V4(a), Address::V4(_)) => (u32::from_be_bytes(a) == 0) & (self.source4 == 0),
-            (Address::V6(a), Address::V6(_)) => (u128::from_be_bytes(a) == 0) & (self.source6 == 0),
-            _ => false,
-        };
-        unaddressed & fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
-    }
-
     /// The datagram first on the socket at `at`, which UDP may not send as
     /// it stands: when its source is one of the host's addresses and it
-    /// fits, it goes at the next `prepare`; when it only waits for an
-    /// interface address (`awaits_source`), the socket is deferred at `now`
-    /// and the datagram goes once the address is assigned; otherwise it is
-    /// dropped and refused. A fitting datagram reports `SourceNotLocal`
-    /// when the host does not hold the source it names (RFC 1122 section
-    /// 3.3.4.2) or its bootstrap permission ended; one that does not fit
-    /// reports `DoesNotFit`. The socket's sources are checked again
+    /// fits, it goes at the next `prepare`; otherwise it is dropped and
+    /// refused. A fitting datagram reports `SourceNotLocal` when the host
+    /// does not hold the source it names (RFC 1122 section 3.3.4.2), when it
+    /// left its source to an interface with no address of its family, or
+    /// when its bootstrap permission ended; one that does not fit reports
+    /// `DoesNotFit`. The socket's sources are checked again
     /// (`Socket::check_source`), the first datagram's among them, so the
     /// next send from a checked one never looks it up.
     #[cold]
     #[inline(never)]
-    fn unsendable<'a>(&mut self, at: usize, now: u64) -> Pulled<ToUser<'a>> {
-        let (held, waits, not_local, destination) = match self.first_copy(at) {
+    fn unsendable<'a>(&mut self, at: usize) -> Pulled<ToUser<'a>> {
+        let (held, not_local, destination) = match self.first_copy(at) {
             Some(m) => {
                 let fits = fits_family(&m.remote, m.len, self.size4_max, self.size6_max);
                 if unspecified_source(&m, &self.bootstrap) {
-                    (false, false, fits, m.remote)
+                    (false, fits, m.remote)
                 } else {
-                    let named = same_family(&m.local, &m.remote) & !unspecified(&m.local);
-                    (
-                        self.held_source(&m),
-                        self.awaits_source(&m),
-                        fits & named,
-                        m.remote,
-                    )
+                    let family = same_family(&m.local, &m.remote);
+                    (self.held_source(&m), fits & family, m.remote)
                 }
             }
             None => return Pulled::Nothing,
         };
-        if waits {
-            self.chosen = at;
-            self.deferred_chosen(now);
-            return Pulled::Nothing;
-        }
         if !held {
             self.refuse(at);
         }
@@ -2879,8 +2856,8 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
     /// Hands up any pending IP SEND refusal from `unsent` (RFC 1122 3.4,
     /// 4.1.4), or refuses a queued datagram UDP may not send (`sendable`),
     /// with its socket and destination (`Unsent`), unless its
-    /// source, looked up, is one of the host's or it waits for an interface
-    /// address (`unsendable`); otherwise nothing.
+    /// source, looked up, is one of the host's (`unsendable`); otherwise
+    /// nothing.
     #[allow(
         clippy::inline_always,
         reason = "asked before every prepare: fast check on an option"
@@ -2912,7 +2889,7 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
                     if sendable {
                         Pulled::Nothing
                     } else {
-                        self.unsendable(at, now)
+                        self.unsendable(at)
                     }
                 }
                 None => Pulled::Nothing,

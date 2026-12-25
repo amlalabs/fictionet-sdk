@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardOccurrencePrepare
-import StackProofs.Top.Glue.PollUdpColdWildcardManyPullQuiet
+import StackProofs.Top.Glue.PollUdpColdWildcardManyPullQuietHeads
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop Machines Machines.Calls StackEffect.StorageSliceVec
@@ -119,73 +119,5 @@ theorem ColdWildcardOccurrenceRun.after_quiet_head (cfg : Cfg) (slot : Usize)
   by_cases same : entry.occurrence.slot = slot
   · cases h : entry.disposition <;> simp_all [afterHead, ColdWildcardDisposition.terminal]
   · simp [afterHead, same]
-
-/-- All literal quiet pull outcomes extend the occurrence ledger. Only the
-native wildcard size rejection contributes a wildcard terminal ID; ordinary
-size and source refusals remain in the retained ordinary history. -/
-theorem coldWildcardOccurrence_quiet_pull_aligned
-    {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
-    {cfg : Cfg} {facts : Udp.Host.Facts} (sendFacts : facts.sendFacts = sendFactsOf cfg)
-    {n : Usize} {before after : UdpState} {now : U64} {answer : layer.Pulled Ab}
-    {ordinary : List RetainedUdpEvent} {pulls : List UdpPullHistoryItem}
-    {history : List ColdWildcardOccurrenceAction} {ledger : List ColdWildcardLedgerEntry}
-    {tracked : List ColdWildcardTracked}
-    (past : ColdWildcardOccurrenceRun history ledger)
-    (aligned : ColdWildcardLedgerAlignment ledger tracked none)
-    (queued : ColdWildcardManyRel mem cfg facts n before ordinary pulls tracked none
-      (history.filterMap ColdWildcardOccurrenceAction.erase))
-    (noError : before.send_error = none)
-    (native : (UdpTakes mem).pull before now = ok (answer, after)) :
-    ∃ (moves : List ColdWildcardOccurrenceAction) (next : List ColdWildcardLedgerEntry)
-        (newTracked : List ColdWildcardTracked) (ordinary' : List RetainedUdpEvent) (pulls' : List UdpPullHistoryItem)
-        (reported : Option (Nat × ColdWildcardOccurrence)),
-      moves.filterMap ColdWildcardOccurrenceAction.erase = [] ∧
-      moves.filterMap ColdWildcardOccurrenceAction.terminalId = reported.toList.map Prod.fst ∧
-      (∀ id occ, reported = some (id, occ) →
-        answer = .Up (.Unsent occ.slot .DoesNotFit occ.remote) ∧ next[id]? = some ⟨occ, .doesNotFit⟩) ∧
-      ColdWildcardOccurrenceRun (history ++ moves) next ∧ ColdWildcardLedgerAlignment next newTracked none ∧
-      ColdWildcardManyRel mem cfg facts n after ordinary' pulls' newTracked none
-        ((history ++ moves).filterMap ColdWildcardOccurrenceAction.erase) := by
-  obtain ⟨_, q, tagged, _, outcome⟩ :=
-    coldWildcardMany_pull_no_send_error_of_run storage sendFacts queued noError native
-  obtain ⟨settlements, stable, quiet, noTerminal, settledRun, translated⟩ := past.settle_aligned aligned queued
-  cases outcome with
-  | noSender _ _ state | readyHead _ _ _ _ _ _ state | waiting _ _ _ _ _ _ _ _ _ _ _ _ state =>
-      exact ⟨settlements, stable, _, ordinary, pulls, none, quiet, noTerminal, by simp,
-        settledRun, translated, q, tagged, by simpa only [List.filterMap_append, quiet, List.append_nil] using state⟩
-  | ordinaryRefused slot _ earlier later packet why q' _ _ _ _ _ _ _ _ state =>
-      obtain ⟨moves, silent, noMore, final, finalAlignment⟩ :=
-        continue_after_head (cfgWithLive cfg q.live) slot settledRun translated
-      refine ⟨settlements ++ moves, _, _, ordinary ++ [coldWildcardOrdinaryRefusal cfg q packet why],
-        pulls ++ pulled answer, none, by simp [quiet, silent], by simp [noTerminal, noMore],
-        by simp, ?_, finalAlignment, q', earlier ++ later, ?_⟩
-      · simpa only [List.append_assoc] using final
-      · simpa only [List.filterMap_append, quiet, silent, List.append_nil] using state
-  | wildcardRefused t _ older newer answerEq _ split head _ _ _ _ state =>
-      rw [split] at translated
-      obtain ⟨id, identity, removed⟩ :=
-        translated.remove_selected (next := .doesNotFit) (newOwed := none) rfl rfl
-      let recorded := stable.set id ⟨t.occ, .doesNotFit⟩
-      have marked : ColdWildcardOccurrenceRun (history ++ settlements ++ [.move id none true]) recorded := by
-        have zero : stable[id]? = some ⟨t.occ, .queued 0 t.phase⟩ := by simpa only [head] using identity
-        exact .step settledRun (.move zero (.quietSizeReport t.phase))
-      obtain ⟨moves, silent, noMore, final, finalAlignment⟩ :=
-        continue_after_head (cfgWithLive cfg q.live) t.occ.slot marked removed
-      refine ⟨settlements ++ [.move id none true] ++ moves, _, _, ordinary, pulls, some (id, t.occ),
-        by simp only [List.filterMap_append, quiet, silent, List.filterMap_cons, List.filterMap_nil,
-          List.append_nil, ColdWildcardOccurrenceAction.erase],
-        by simp [noTerminal, noMore, ColdWildcardOccurrenceAction.terminalId], ?_, ?_, finalAlignment, q, tagged, ?_⟩
-      · intro idx occ same
-        have pair := Option.some.inj same
-        rcases Prod.mk.inj pair with ⟨rfl, rfl⟩
-        refine ⟨answerEq, ?_⟩
-        have bound := (List.getElem?_eq_some_iff.mp identity).1
-        rw [List.getElem?_map, show recorded[id]? = some ⟨t.occ, .doesNotFit⟩ from List.getElem?_set_self bound]
-        simp [afterHead]
-      · simpa only [List.append_assoc] using final
-      · simpa only [List.filterMap_append, quiet, silent, List.filterMap_cons, List.filterMap_nil,
-          List.append_nil, ColdWildcardOccurrenceAction.erase] using state
-
-#print axioms coldWildcardOccurrence_quiet_pull_aligned
 
 end StackGlue.Poll

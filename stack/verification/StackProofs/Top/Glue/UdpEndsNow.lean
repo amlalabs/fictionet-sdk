@@ -5,8 +5,7 @@ import StackProofs.Top.Glue.UdpStackHolds
 /-! # How a send of a datagram is judged now
 
 `ends_now` finds the addresses and the source check of a datagram from a row, under the limits of
-this moment, and refuses a named source that the stack does not hold, and a wildcard one with no
-source of its family. `send_slice`, `send_room` and `send_written` all ask it. -/
+this moment, and refuses a source that the stack does not hold. `send_slice`, `send_room` and `send_written` all ask it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerRfc (toAddress)
@@ -34,13 +33,13 @@ inductive UdpEndsNow (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpS
       (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
       (refused : udpSendEnds udp table st mode row to_ len = ok (.Err why)) :
       UdpEndsNow udp table st slot mode to_ len (.Err why)
-  /-- The source is named and not held by the stack, or a wildcard with no source of its family. -/
+  /-- The stack does not hold the source. -/
   | unheld {row : Socket U P} {ends : addresses.Address × addresses.Address × SourceCheck}
       (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
       (found : udpSendEnds udp table st mode row to_ len = ok (.Ok ends)) (named : ends.2.2 ≠ .Unspecified)
       (unheld : UdpSourceUnheld st ends.1) :
       UdpEndsNow udp table st slot mode to_ len (.Err .Unaddressable)
-  /-- The datagram may go: its source is the host's, or the interface is to pick it. -/
+  /-- The datagram may go: its source is the host's, or 0.0.0.0 by the permission. -/
   | taken {row : Socket U P} {ends : addresses.Address × addresses.Address × SourceCheck}
       (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
       (found : udpSendEnds udp table st mode row to_ len = ok (.Ok ends))
@@ -81,13 +80,6 @@ theorem ends_now_entries (entries : UE) :
       sockets.udp_calls.UdpSockets.ends_now udp table st slot mode to_ len := by
   unfold sockets.udp_calls.UdpSockets.ends_now
   cases mode <;> rfl
-
-private theorem unheld_true {loc : addresses.Address} (unheld : UdpSourceUnheld st loc) :
-    sockets.udp_calls.unheld st loc = ok true := by
-  rcases unheld with ⟨nonzero, notHeld⟩ | ⟨zero, isV4, noSource⟩ | ⟨zero, isV6, noSource⟩
-  · exact unheld_of_holds_source_false nonzero notHeld
-  · exact unheld_of_no_ipv4_source zero isV4 noSource
-  · exact unheld_of_no_ipv6_source zero isV6 noSource
 
 /-- `ends_now`, exactly. -/
 theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp table st slot mode to_ len = ok answer ↔
@@ -133,7 +125,7 @@ theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp table st slot m
           cases u with
           | true =>
             obtain rfl := Library.ok_inj ran
-            exact .unheld read found picked (source_unheld_of_unheld isU)
+            exact .unheld read found picked (unheld_iff.mp isU)
           | false =>
             obtain rfl := Library.ok_inj ran
             exact .taken read found (.inr (udpStackHolds_of_unheld isU))
@@ -155,7 +147,7 @@ theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp table st slot m
         uncurry_apply_pair]
       cases check with
       | Unspecified => exact absurd rfl named
-      | _ => simp only [unheld_true unheld, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+      | _ => simp only [unheld_iff.mpr unheld, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
     | @taken row ends read found held =>
       obtain ⟨loc, rem, check⟩ := ends
       obtain ⟨limits, limitsAt, ends⟩ := Library.bind_ok_inv found

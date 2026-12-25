@@ -67,7 +67,7 @@ theorem put_off_or_held (rel : TcpTopRel mem laws config key cookieKey deviceMtu
   have start := (rows.recovery active.1 active.2.2.1).hold_start
   have wake := notBefore.timers_wake_eq i row active.1
   rw [start.timer ⟨four, timed⟩ hold idle] at wake
-  obtain ⟨front₁, front₂, tail, log₁, log₂, one, along⟩ :=
+  obtain ⟨front₁, front₂, tail, log₁, log₂, one, -, along⟩ :=
     log_alike_of_row rel reads₀ rows.rows reads named member live tcb active rfl tcb₀ same scale
   obtain ⟨k, x, m, at_, echo, bound, none_⟩ := start.held ⟨four, timed⟩ hold
   have ends : ((t + 1 : Nat) : Rat) ≤ row.ecn.hold_end.val := by

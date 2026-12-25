@@ -364,7 +364,9 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     itemPresent, itemStamp, itemEcho, itemMss, itemSeq, itemAck, itemFlags⟩ :=
     take_general_synSent_unsent_zeroMss_bare mem laws base net bytes sy ce effective
       decode segment notIgnored nativeFind slot state sb.state_eq sb.hop_eq sb.reports_eq
-      sb.retrans_eq clockAtMax oldClock quietAtClock far unaLimit textBound noAck noRst synSet
+      sb.retrans_eq clockAtMax oldClock quietAtClock far unaLimit
+      ((sb.rows.syn_una_iss_sync at_ rowSeat sb.slot (by rw [sb.state_eq]; trivial)).1 (.inl sb.state_eq))
+      textBound noAck noRst synSet
       (sb.arrive_row_eq (TcpEffect.rowSynOffer row sg)) zeroSeat geometry.owed_cap_pos geometry.owed_cap_ok geometry.owed_start_lt
       room stampsOffSeat
   have sameReply : reply' = reply := by

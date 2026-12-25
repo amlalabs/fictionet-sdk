@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -119,7 +120,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     (hlive : row.state ≠ .Closed)
     (preparedClock : (effNow s now).val ≤ row.now.val)
     (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now)
-    (hdtw : TcpLayerTopInv.DeferredTwLive (effNow s now) row)
+    (hdtw : TcpLayerTopInv.TimersPast (effNow s now) row)
     (hseated : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
       row.send.max ≠ row.send.iss)
     (planFlags : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row s.built.plan)
@@ -313,8 +314,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         deferred_rows_sync := hRel_mid.host_queue.deferred_rows_sync
         deferred_row_logged := fun j r' hs' hst hbit =>
           List.mem_append_left _ (hRel_mid.host_queue.deferred_row_logged j r' hs' hst hbit)
-        deferred_tw_live := fun j r' hs' hst hbit =>
-          (hRel_mid.host_queue.deferred_tw_live j r' hs' hst hbit)
+        deferred_timers := fun j r' hs' hst hbit =>
+          (hRel_mid.host_queue.deferred_timers j r' hs' hst hbit)
         deferred_owed_imp := hRel_mid.host_queue.deferred_owed_imp
         deferred_mask_bits := hRel_mid.host_queue.deferred_mask_bits
         deferred_at_far := hRel_mid.host_queue.deferred_at_far
@@ -361,7 +362,14 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       simpa only [hmarked_id] using
         TcpLayerTopFrameHostDue.changedDue_now_owes (n' := marked.now) (ow := marked.owes)
           hStep hdue_mid id (by rw [hproto']; rfl) (by rw [hproto']; rfl)
-          (fun _ _ h1 h2 h3 => by rw [hproto'] at h1 h2 h3; exact ⟨h1, h2, h3⟩)
+          (fun _ _ h1 h2 h3 => by rw [hproto'] at h1 h2 h3; exact ⟨h1, h2, h3⟩) (Nat.le_refl _)
+          (es := [entry]) (by rw [TcpLayerTopFrame.appendOwn_entries]; rfl) (by simp [entry])
+          (by
+            rw [TcpLayerTopFrame.appendOwn_entries]
+            exact (hdue_mid.window_waits at_ marked inc ⟨written, hmarked_state ▸ hlive, by rw [hnm_marked]; exact lastInc,
+              by rw [hnm_marked]; exact hm_mid⟩).at_slot (hRows_mid.slot_wf at_ marked written)
+              (hRel_mid.clock_inv.row_now_le at_ marked written) (hmarked_state ▸ hlive) hm_mid
+              (by simp [entry, entries, WaitQuiet]) (by simp [entry, entries, Entry.time, hs''_clk, tick]))
     have hdue_after : DueInv deviceMtu mem laws s'' cs' (mid ++ [event]) :=
       TcpLayerTopFrameHostDue.due_after hStep hRows_mid hdue_mid hCDue
     have hLogged_after : OnlyLogged (toHostLog (mid ++ [event])) := by

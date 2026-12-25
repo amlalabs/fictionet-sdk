@@ -6,6 +6,7 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.seq_full_limit
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_user_timeout_deadline
@@ -89,9 +90,10 @@ def alive.Conn.user_timeout_deadline
               conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst self
+            let i1 ← seq.full_limit i
             let by_rto ←
               lift (core.num.U64.saturating_add
-                self.incarnation.keep_alive_from i)
+                self.incarnation.keep_alive_from i1)
             seq.max64 by_idle by_rto
           else ok seq.FAR
 

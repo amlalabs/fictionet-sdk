@@ -228,6 +228,26 @@ fn control_a_bootstrap_broadcast_goes_from_zero() {
     assert_eq!(udp_sent(&mut peer), vec![([0; 4], DATA.to_vec())]);
 }
 
+/// A broadcast queued under the bootstrap permission needs no address: it
+/// goes from 0.0.0.0 when the host gives up its last one before the poll.
+#[test]
+fn a_bootstrap_broadcast_goes_from_zero_when_the_last_address_is_removed() {
+    let (mut wire, mut peer) = links();
+    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
+        .limits(LIMITS)
+        .acquiring()
+        .build(&mut wire, Instant::ZERO)
+        .unwrap();
+    net.set_ip_addrs(&[cidr(LOCAL)]).unwrap();
+    let s = net.bind_udp(68).unwrap();
+    let s = net.start_bootstrap(s).unwrap();
+    net.send_broadcast(&s, 67, DATA).unwrap();
+    net.set_ip_addrs(&[]).unwrap();
+    net.poll(Instant::ZERO, &mut wire);
+    assert_eq!(udp_sent(&mut peer), vec![([0; 4], DATA.to_vec())]);
+    assert_eq!(net.udp_mut(&s).take_error().unwrap(), None);
+}
+
 /// The IPv6 UDP datagrams among the packets that left: (source, data).
 fn udp6_sent(peer: &mut Link) -> Vec<([u8; 16], Vec<u8>)> {
     packets(peer)

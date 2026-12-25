@@ -1,3 +1,4 @@
+import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Top.Glue.PollReturnsTcpClose
 import StackProofs.Top.Glue.PollTcpTableRanSettings
 
@@ -89,9 +90,9 @@ theorem TcpTableLive.give_changed (live : TcpTableLive p m one) (nm : fictionet_
       split
       · exact ⟨t5, rfl, live5⟩
       · simpa only [cubicEq, Std.bind_ok] using live5.give nm (.Cubic cubic)
-    obtain ⟨t7, run7, live7⟩ := live6.give_if nm (.UserTimeoutMs new.user_timeout_ms)
-      (new.user_timeout_ms != old.user_timeout_ms)
-    simp only [run1, run2, run3, hopEq, run4, run5, algorithmEq, run6, run7, Std.bind_ok]
+    obtain ⟨timeout, counted⟩ := StackEffect.counted_user_timeout_returns new.user_timeout_us
+    obtain ⟨t7, run7, live7⟩ := live6.give_if nm (.UserTimeoutMs timeout) (new.user_timeout_us != old.user_timeout_us)
+    simp only [run1, run2, run3, hopEq, run4, run5, algorithmEq, run6, counted, run7, Std.bind_ok]
     split
     · obtain ⟨t8, run8, live8⟩ := live7.give nm (.KeepAliveIntvlMs new.keep_alive_ms)
       obtain ⟨t9, run9, _⟩ := live8.give nm (.KeepAliveMs new.keep_alive_ms)
@@ -119,6 +120,17 @@ private theorem millis_or_far_returns (duration : Option time.Duration) :
   | none => exact ⟨_, rfl⟩
   | some duration => exact total_millis_returns duration
 
+private theorem user_timeout_us_returns (duration : Option time.Duration) :
+    ∃ us, sockets.tcp.user_timeout_us duration = ok us := by
+  unfold sockets.tcp.user_timeout_us time.Duration.total_micros
+  cases duration with
+  | none => exact ⟨_, rfl⟩
+  | some duration =>
+    simp only [Std.bind_ok]
+    split
+    · exact ⟨_, rfl⟩
+    · exact ⟨_, rfl⟩
+
 private theorem ack_delay_ms_returns (duration : Option time.Duration) :
     ∃ ms, sockets.tcp.ack_delay_ms duration = ok ms := by
   unfold sockets.tcp.ack_delay_ms
@@ -145,7 +157,7 @@ theorem PublicReached.setTcpOptions_returns (reached : PublicReached p before m)
   | Ok slot =>
     obtain ⟨old, olds⟩ := tcp_settings_at_returns before.sockets.tcp slot
     obtain ⟨delay, delays⟩ := ack_delay_ms_returns options.ack_delay
-    obtain ⟨timeout, timeouts⟩ := millis_or_far_returns options.timeout
+    obtain ⟨timeout, timeouts⟩ := user_timeout_us_returns options.timeout
     obtain ⟨alive, alives⟩ := millis_or_far_returns options.keep_alive
     obtain ⟨entries, back, _, borrow, _⟩ := p.storage.tcpEntries before.sockets.tcp.entries
     have rest : ∀ (written : p.TE) (new : sockets.tcp.Settings), ∃ r, (do

@@ -216,6 +216,9 @@ structure AdmittedClockJoinedBundle
     (fun t => ∃ l h, Rel₃ t l h)
   p₄ : PadsNothing (StackHeadlineJoin.udpTakes udp.fictionet_layer_udpmemoryMemoryInst)
     (fun t => ∃ l h, Rel₄ t l h)
+  /-- TCP's call for text that waits, which a poll makes when the device is full, crosses no boundary. -/
+  textWaits : ∀ {s s' : fictionet_layer_tcp.Tcp TM B G C O} {h} {now : U64}, (∃ l, Rel₃ s l h) →
+    fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst s now = ok s' → ∃ l, Rel₃ s' l h
   hb : b₁ + b₂ + max b₃ b₄ ≤ Usize.max
   joini : JoinLessons linkTakes (ipTakes R MB)
     StackHeadlineJoin.linkTold (StackHeadlineJoin.ipLearns (ipMem R MB))

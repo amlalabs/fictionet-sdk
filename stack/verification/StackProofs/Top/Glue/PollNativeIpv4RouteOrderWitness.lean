@@ -352,7 +352,7 @@ theorem orderWitness_configure_both_orders_accepted
   simp only [commitOf, gatewayA, postA.gateway6Eq, hA4A, hR4A, orderWitness_no_addrs6 postA] at atA
   simp only [commitOf, gatewayB, postB.gateway6Eq, hA4B, hR4B, orderWitness_no_addrs6 postB] at atB
   refine ⟨rfl, rfl, hA4A, hA4B, hR4A, hR4B,
-    postA.aux.stable.2.2.2.2.1, postB.aux.stable.2.2.2.2.1,
+    postA.aux.stable.now, postB.aux.stable.now,
     orderWitness_redirect postA, orderWitness_redirect postB,
     by rw [hA4A, hR4A]; exact hNotTieA, by rw [hA4B, hR4B]; exact hNotTieB,
     ⟨_, _, fun off => by simp [IpCommit.state, IpCommit.redirect, redirOf, off, redirectRoutes], atA⟩,

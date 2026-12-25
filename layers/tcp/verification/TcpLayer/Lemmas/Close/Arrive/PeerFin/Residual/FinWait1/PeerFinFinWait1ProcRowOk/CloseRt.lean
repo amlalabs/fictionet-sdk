@@ -190,7 +190,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 
-theorem peerFin_fw1_close_rt {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_fw1_close_rt {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize}
     {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -219,7 +219,6 @@ theorem peerFin_fw1_close_rt {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (hready : (established inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] (sampOf c sg.stamps ack tv))]) || ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true)
     (holdClock : EcnHoldClock c s.clock)
-    (hclk : s.clock.val ≤ s'.clock.val)
     (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg))
     (hrsDef : pinReaction c c2 c' ack sg c.now.val = rs)
     (hcrDef : pinCwndRed c c2 ack sg = emitCwndRed)
@@ -306,10 +305,10 @@ theorem peerFin_fw1_close_rt {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     TcpLayerTopCloseArrivePeerFinInOrder.peerFin_finWait1_in_order_state_sync hRows hslot
       hmatch0 env hfw1 hiss_max hflight hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes
       hchecks hgo hrun htaken samp hready
-  obtain ⟨_, _, _, hntw_t, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hidle', had_eq, hch_eq, hsum_eq, hlen_eq, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ :=
+  obtain ⟨_, _, _, hntw_t, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hidle', had_eq, hch_eq, hsum_eq, hlen_eq, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ :=
     TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_timers hRows hNB hslot hcs_nm hmatch0 env (Or.inr (Or.inl hfw1))
       hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks hgo hrun
-      htaken (fun h2 => by rw [hfw1] at h2; cases h2) holdClock hclk
+      htaken (fun h2 => by rw [hfw1] at h2; cases h2) holdClock
   obtain ⟨-, -, -, -, -, g_iss, g_max, _, _, _, -, -, -, -, -, -, -, _, _, _, _, _⟩ :=
     peerFin_slot_rows hRows hslot hopen env hgo htk had_eq hch_eq hsum_eq hlen_eq
   have hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →

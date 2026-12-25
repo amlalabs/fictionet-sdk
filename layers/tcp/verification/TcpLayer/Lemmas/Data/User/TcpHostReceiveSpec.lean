@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Output.TextUntimed
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Tcp.HostReceive
@@ -479,7 +480,8 @@ theorem tcp_host_send_spec
       cases res with
       | Ok u =>
         cases u
-        refine ⟨.Taken, { s with rows := back (some row') }, rfl, keepsFlight,
+        simp only [TcpEffect.text_untimed_eq, bind_ok]
+        refine ⟨.Taken, _, rfl, keepsFlight,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),

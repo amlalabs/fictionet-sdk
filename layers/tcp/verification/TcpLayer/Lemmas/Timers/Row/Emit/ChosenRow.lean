@@ -47,7 +47,7 @@ structure ChosenRow (mem : memory.Memory M Bf Rn Rw Ow) (s' : Tcp M Bf Rn Rw Ow)
       ok hd.requested ∧
     tos.val / 4 = row.settings.tos.val / 4
   plan : TcpLayerTopTimersRowEmitResidual.PreparedRowPlan mem s' hd row
-  twLive : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c
+  twLive : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.TimersPast s'.clock c
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 

@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Lemmas.Handshake.Cookie.Probe.Ctx
 import TcpLayer.Lemmas.Handshake.Cookie.Probe.Trace
 import TcpLayer.Lemmas.Handshake.Cookie.Probe.Facts
@@ -326,7 +327,6 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         rw [hmax64, Nat.min_comm (18446744073709551615),
           show min 1000 18446744073709551615 = 1000 from rfl]
       persist_floor := fun h => by rw [hrowEq] at h ⊢; exact timers.old_persist_floor h
-      persist_at_una := by rw [hrowEq]; exact timers.old_persist_wake s'.clock
       time_wait_exact := fun h => by rw [hst'] at h; cases h
       time_wait_only := fun _ => by rw [hrowEq]; exact timers.old_tw_only
       user_timeout_valid := fun h => by
@@ -399,7 +399,7 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
           rw [hrowEq, hcdef, hc]; exact ctx.run.acceptedFacts.fin
         rw [h0] at hfin; cases hfin
       text_kept := .of_ready (Or.inl ctx.ack.owes)
-      resend_kept := .of_ready (Or.inl ctx.ack.owes)
+      resend_owed := .of_ready (Or.inl ctx.ack.owes)
       unsent_progress := fun _ _ hbuf => by
         have h0 : c'.send_buffer.len = 0#usize := by
           rw [hrowEq, hcdef, hc]; exact ctx.run.acceptedFacts.sendLen

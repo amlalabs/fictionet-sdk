@@ -79,6 +79,4 @@ theorem routed_first_poll_unused_udp {r0 r1 : routes.Route4} {sources : fictione
   · exact (congrArg (fun set : AppVecSockets => set.udp.entries.slice.val) outEq).trans unused
   · exact (congrArg (fun set : AppVecSockets => set.udp.udp.rows.slice.val) outEq).trans syncedRows
 
-#print axioms routed_first_poll_unused_udp
-
 end StackGlue.Poll

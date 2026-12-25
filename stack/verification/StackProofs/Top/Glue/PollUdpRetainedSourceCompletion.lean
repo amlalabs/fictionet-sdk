@@ -427,7 +427,7 @@ theorem retained_completion_withdrawn_source
       by simp [List.map_append], ?_⟩
     simp only [qCfg, List.map_append, List.map_map, Function.comp_def]
   obtain ⟨hPrepNone, sPull, hPull, sPop, t', hDrop, hRecheck, hPullEq⟩ :=
-    retained_unavailable_named_outcomes mem hM hRows h hEnt hTag hNz hCheck hSrcOk hFits
+    retained_unavailable_named_outcomes mem hM hRows h hEnt hTag hCheck hSrcOk hFits
   refine ⟨pre, post, hTagged, hEarlier, fun _ => pendingAtRow_drop_head hTagged hEarlier,
     hAllow, hStep, rfl, rfl,
     retainedSendAllowed_never_sends_withdrawn_any ent.reported hNz hLost,
@@ -666,13 +666,5 @@ theorem retained_refresh_select_and_complete
       exact ⟨hAllow, hStep, hPull, hd, hPrep, hSrc, hDst⟩
 
 end CompletionRules
-
-#print axioms udpPullReading_up_sourceNotLocal
-#print axioms udpPullReading_up_doesNotFit
-#print axioms retained_completion_still_local_send
-#print axioms retained_completion_implicit_drift_send
-#print axioms retained_completion_withdrawn_source
-#print axioms retained_completion_size_failure
-#print axioms retained_refresh_select_and_complete
 
 end StackGlue.Poll

@@ -1,0 +1,75 @@
+import TcpLayer.Effect.Tcp.PutsOff
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.Plus
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.RefusedKept
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.TimerRuns
+import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
+import TcpLayer.Lemmas.Timers.RowUnsent.Told
+import TcpLayer.Top.Assembly.Discharges.TimerRowUnsent.Segment
+
+/-! # A chosen segment that IP refused, put off
+
+IP has no route for the segment, or may not send from its source. The row keeps the segment as one that IP was not
+ready for (`Layer::deferred`), and the log then has the refusal. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
+open TcpLayerTopRowsInvPlusPrepare (deferred_slot refused_kept timerRowDeferred_plus timerRuns_put_off)
+open TcpLayerTopTimersRowEmit (ChosenRow emitIsnChosenAt)
+open TcpLayerTopTimersRowEmitInputs (emitSendLocal)
+open TcpLayerTopTimersRowUnsentCond (RefusalTold)
+
+set_option autoImplicit false
+
+namespace TcpLayerTopAssemblyDischarges
+
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-- `Layer.unsent` on a chosen row keeps `TcpTopInvPlus` when the refusal puts the segment off. -/
+theorem put_off_step {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
+    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) (at_ : Usize)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s')) (selected : s'.prepared = .Row at_)
+    (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) {f : Nr}
+    (waits : TcpEffect.PutsOff s' f) {row : conn.Conn Bf Rn} (slot : SlotSome mem s' at_ row) :
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+    ∃ s'' es', (tcpTakes mem).LayerInst.unsent s' now f = ok s'' ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
+        (h ++ [.down (.request hd.requested), .unsent f]) ∧
+      r.At (r.clock (l ++ es) now) es' ∧
+      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
+      RefusalTold mem at_ s' s'' es' := by
+  intro r
+  have chosen := ChosenRow.of_prepare now hd at_ H.toRel prep selected H'.toRel row slot
+  obtain ⟨s'', run, kept, atTime, onTime⟩ := timerRowDeferred_plus now hd at_ H prep selected H' H'
+  obtain ⟨clock, _, -, slot', -, -, wait⟩ := deferred_slot laws selected slot run
+  obtain ⟨cs, -, rows, -, -⟩ := H'.witness
+  obtain ⟨inc, -, matched, -⟩ := ((rows.1.slot_wf at_ row slot).connected chosen.ready.live).matched
+  obtain ⟨_, out, seg, -, -, -, -, -, -, text, syn, fin, down⟩ :=
+    chosen_segment rows.1 chosen (matched.pair_eq chosen.ready.live)
+  let tx : Tx :=
+    { t := s''.clock.val
+      seg := seg
+      bytes := tcpOcts out.val
+      ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
+      dontFragment := true
+      loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
+      isnChosenAt := emitIsnChosenAt row seg }
+  obtain ⟨kept, atRefusal, onRefusal⟩ := refused_kept kept (why := f) (nm := slotRecordId at_ row) (tx := tx) rfl
+    down rfl fun _ reads => by
+      have runs := or_iff_not_imp_left.mpr fun occupies : tx.seg.segLen ≠ 0 =>
+        timerRuns_put_off H' chosen (planOccupies_of_segLen text syn fin occupies) run kept reads
+      rcases waits.2 with rfl | rfl
+      · exact ⟨.inr rfl, runs⟩
+      · exact ⟨.inl rfl, runs⟩
+  have atCall : s''.clock.val = r.clock (l ++ es) now := by
+    rw [clock]; exact TcpLayerTopTimersReset.effNow_eq_clock now H'.clock_inv
+  rw [atCall] at atRefusal onRefusal
+  exact ⟨s'', _ ++ [_], (TcpEffect.Tcp.layer_unsent_puts_off waits).trans run,
+    List.append_assoc _ _ _ ▸ kept, fun e member => (List.mem_append.mp member).elim (atTime e) (atRefusal e),
+    fun recoverable => List.append_assoc _ _ _ ▸ onRefusal (onTime recoverable), row, slot, .inl ⟨_, slot', wait⟩⟩
+
+end TcpLayerTopAssemblyDischarges

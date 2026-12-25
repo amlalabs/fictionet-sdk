@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.SynSentTimerStep
 import TcpLayer.Lemmas.Handshake.SynSent.FirstValues
 import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.ArriveSynSentUnsentCrossingTaken.Rest
 import TcpLayer.Lemmas.Handshake.ReplyWithheld
@@ -213,8 +214,9 @@ theorem arrive_synSent_unsent_crossing_taken
   have unaLimit : row.send.una.val < 2 ^ 62 := by
     have := slotBounds.una_le_next; have := slotBounds.next_le_max
     rw [limit] at maxLimit; omega
-  have shiftBound := ((sb.rows.slot_wf at_ rowSeat sb.slot).connected fourSeat).receive_shift_le
   obtain ⟨rfin0, rbuf0, _, _, early0⟩ := (sb.rows.pre_sync_clean at_ rowSeat sb.slot).2.2 sb.state_eq
+  have boundSeat := (sb.rows.slot_wf at_ rowSeat sb.slot).connected fourSeat
+  have shiftBound := boundSeat.receive_shift_le
   have unaSeat := (sb.rows.syn_una_iss_sync at_ rowSeat sb.slot fourSeat).1 (Or.inl sb.state_eq)
   have nativeFind : Tcp.find_for mem { base with clock := nativeClock } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) :=
@@ -237,7 +239,7 @@ theorem arrive_synSent_unsent_crossing_taken
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
     take_general_synSent_unsent_crossing mem laws base net bytes sy ce effective
       decode segment notIgnored nativeFind slot state clockAtMax oldClock quietAtClock far
-      unaLimit noAck noRst synSet sb.arrive_row_eq roomRow roomSeat positive shiftBound
+      unaLimit unaSeat noAck noRst synSet sb.arrive_row_eq roomRow roomSeat positive shiftBound
   obtain ⟨after', arrival', stateAfter, genAfter, endsAfter, -, nowAfter, -, -, -, reportsAfter,
       issAfter, unaAfter, maxAfter, finAfter, nextAfter, windowAfter, maxWindowAfter, wl1After,
       wl2After, irsAfter, rnextAfter, edgeAfter, urgentAfter, rfinAfter, rtAfter, -, -,
@@ -794,8 +796,8 @@ theorem arrive_synSent_unsent_crossing_taken
       noAck noRst synSet roomSeat positive shiftBound arrival oldRec.2.2.1 oldRec.2.2.2 noProc unaSeat
       readsRow⟩
     have nextSeat : rowSeat.send.next = rowSeat.send.una := by
-      have unaNext := ((sb.rows.slot_wf at_ rowSeat sb.slot).connected fourSeat).una_le_next
-      have nextMax := ((sb.rows.slot_wf at_ rowSeat sb.slot).connected fourSeat).next_le_max
+      have unaNext := boundSeat.una_le_next
+      have nextMax := boundSeat.next_le_max
       have m := congrArg UScalar.val sb.max_iss
       have u := congrArg UScalar.val unaSeat
       apply UScalar.eq_of_val_eq
@@ -835,7 +837,8 @@ theorem arrive_synSent_unsent_crossing_taken
       (by show base.deferred_at = baseSeated.deferred_at; exact sb.deferred_at_eq.symm)
       (count.trans sb.count_eq.symm)
       (fun j ne => (other j ne).trans (sb.other_eq j ne).symm)
-      atRow genAfter endsAfter stateAfter (by rw [nowAfter]) deferredAfter
+      atRow genAfter endsAfter stateAfter (by rw [nowAfter])
+      (TcpEffect.arrive_syn_sent_timer arrival unaSeat boundSeat.una_le_next boundSeat.next_le_max).at_now deferredAfter
       reportsAfter adviceAfter rowClauses hrecStep
       (TcpLayerTopHandshakeSynSentCrossingRetry.crossing_retry noAck noRst synSet roomSeat positive
         shiftBound sb.state_eq arrival (sb.rows.slot_wf at_ rowSeat sb.slot).flight unaSeat

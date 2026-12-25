@@ -62,7 +62,7 @@ theorem ChosenRow.path_mss {mem : memory.Memory M Bf Rn Rw Ow} {s' sm : Tcp M Bf
     have same : c = setPath p row := Option.some.inj (ok_inj (read.symm.trans readRow))
     subst c
     rw [clock]
-    exact C.twLive row C.slot
+    exact (C.twLive row C.slot).frame rfl rfl rfl
 
 /-- A terminal resolution failure can update the selected row before
 `unsent`. The chosen header, send plan, and clock are still its own. -/
@@ -106,7 +106,7 @@ theorem ChosenRow.resolution_failed {mem : memory.Memory M Bf Rn Rw Ow}
       have ⟨_, _, _, expected⟩ := slot
       obtain rfl := Option.some.inj (ok_inj (read.symm.trans expected))
       rw [clock]
-      exact chosen.twLive row chosen.slot
+      exact (chosen.twLive row chosen.slot).frame rfl rfl rfl
   exact transfer 0#u64 (some fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6)
     true (TcpEffect.failedResolutionRow row).reports (by
       cases reports : row.settings.reports <;> simp [TcpEffect.failedResolutionRow, reports])

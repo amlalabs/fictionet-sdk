@@ -1,5 +1,7 @@
 import FictionetStack.Groups.Stack_configure_loop0
+import IpLayer.Effect.Configured
 import Library
+import StackProofs.Lemmas.StackMemory
 
 /-! Exact IPv4 host and IP changes at the native configure stages. -/
 
@@ -56,25 +58,24 @@ theorem native_configure_take_redirect4_readback {R MB : Usize} {before after : 
           router := router }) :=
   take_redirect4_host_readback run
 
-/-- Configuration resets the route read caches and recalculates payload limits.
+/-- Configuration resets the route read caches, recalculates payload limits and ends the wait of a message put off.
 The full record equality also gives unchanged PMTU tables, owed slots, and reports. -/
-theorem native_configured_readback {R MB : Usize} {before after : Stack R MB}
-    (run : Ip.configured (IpMem R MB) before.ip = ok after.ip) :
-    ∃ payload4 payload6, after.ip =
-      { before.ip with host :=
-        { before.ip.host with
+theorem native_configured_readback {R MB : Usize} {ip out : StackEffect.StackIp R MB}
+    (run : Ip.configured (IpMem R MB) ip = ok out) :
+    ∃ payload4 payload6, out =
+      { ip with
+        host := { ip.host with
           last4 := (0#u32, none)
           last6 := (0#u128, 0#u128, none)
           last4_until := core.num.U64.MAX
           last6_until := core.num.U64.MAX
           payload_max := (payload4, payload6)
           redirect4_set := false
-          redirect4_gw := 0#u32 } } := by
-  unfold Ip.configured at run
-  obtain ⟨⟨payload4, _⟩, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, payload6⟩, _, run⟩ := Library.bind_ok_inv run
-  exact ⟨payload4, payload6, (Result.ok_injective run).symm⟩
+          redirect4_gw := 0#u32 }
+        deferred_at := core.num.U64.MAX
+        retry := none } :=
+  have ⟨_, run⟩ := IpEffect.configured_to_run _ _ _ run
+  ⟨_, _, run.outEq⟩
 
 private theorem redirect4_same_first_hop {old new : Option U32} {direct : Result Bool}
     (same : (match old with

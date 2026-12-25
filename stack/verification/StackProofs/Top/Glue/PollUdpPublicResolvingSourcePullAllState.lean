@@ -1,11 +1,10 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupState
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEntryChecked
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressPulled
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourcePullAllNative
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllNative
 
 /-! # Native `pull_all` on the history of every public SEND: the statement
 
-`PublicSourcePullStep` is one native pull. `PublicSourcePullTotals` is what pulls add
+`PublicSourcePullTotals` is what pulls add
 up to: every entry queued before either left, as the `k`-th of its row, or is still queued, and
 every report is handed up once. Ordinary packets are counted on the native rows.
 
@@ -78,10 +77,6 @@ def PublicSourceEvent.handedUp :
   | .named (.report occ why) => some (.named occ, why)
   | .bootstrap (.report occ why) => some (.bootstrap occ, why)
   | _ => none
-
-/-- An entry a failed lookup took, as `pull_all` counts it. -/
-def PublicSourceDrop.pullLeft (d : PublicSourceDrop) : PublicSourcePullLeft :=
-  ⟨d.slot, d.occ, .lookup d.token, d.entry.remote⟩
 
 def publicSourceLeftAt (lefts : List PublicSourcePullLeft) (i : Usize) : List PublicSourcePullLeft :=
   lefts.filter fun d => decide (d.slot = i)
@@ -187,63 +182,10 @@ theorem PublicSourcePullTotals.entries {mem : memory.Memory UM U P Rows Addr} {h
   let ⟨_, _, checked⟩ := totals.checks
   checked.places
 
-/-- One native pull at `u` at the time `now`: what left its row, and the history after
-it. -/
-inductive PublicSourcePullStep (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts)
-    (n : Usize) (now : U64) (history : PublicSourceHistory) (u : UdpState) (p : layer.Pulled Ab) :
-    List PublicSourcePullLeft → PublicSourceHistory → UdpState → Prop
-  /-- No report was owed. Native code chose row `row`, or none, and what left was
-  its first entry. -/
-  | idle {u' chose : UdpState} {row : Option Usize} {c : Cfg} {left : List PublicSourcePullLeft}
-      {after : PublicSourceHistory} (free : u.send_error = none) (choice : UdpSelectRun mem n u now chose row)
-      (config : SimConfig mem c u.source4 u.source6 u.size4_max u.size6_max u.addresses)
-      (did : PublicSourcePulled c₀ facts₀ c history u p after)
-      (first : ∀ d ∈ left, row = some d.slot ∧ ∃ why, d.reason = .answered why) (empty : u'.send_error = none) :
-      PublicSourcePullStep mem c₀ facts₀ n now history u p left after u'
-  /-- The slot held `why`. The pull handed it up, and the same call took at most one
-  entry whose lookup had failed. -/
-  | owed {u' : UdpState} {why : fictionet_interface_datagrams.SendRefusal} {first : List PublicSourceDrop}
-      {entries' : List PublicSourceEntry} {lookups' : ColdWildcardLookups} (held : u.send_error = some why)
-      (answer : p = .Up (.IpResult (some u.send_error_at) (.Refused why)))
-      (owner : ∀ r, history.refusal = some r → r.2 = why ∧ u.send_error_at = r.1.slot)
-      (scan : PublicSourceScan mem n { u with send_error := none } u' history.entries
-        history.lookups first entries' lookups') :
-      PublicSourcePullStep mem c₀ facts₀ n now history u p (first.map (·.pullLeft))
-        (history.next (publicSourceDeliverEvents history.refusal why ++ publicSourceRefillEvents first)
-          (publicSourceHandedLog (history.refusal.map Prod.fst) why
-              (.IpResult (some u.send_error_at) (.Refused why)) ++ first.flatMap (·.leftLog))
-          entries' (publicSourceRefusalAfter none first) lookups') u'
-
-/-- One pull, with its own totals and the history at the state it left. -/
-structure PublicSourcePullDid (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts)
-    (n : Usize) (now : U64) (history : PublicSourceHistory) (u : UdpState) (p : layer.Pulled Ab)
-    (left : List PublicSourcePullLeft) (after : PublicSourceHistory) (u' : UdpState) : Prop where
-  step : PublicSourcePullStep mem c₀ facts₀ n now history u p left after u'
-  total : PublicSourcePullTotals mem history u [p] left after u'
-  at_ : after.OnState mem c₀ facts₀ n u'
-
 end Native
 
 variable {UM UE U P Rows Addr : Type}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
-
-/-- What one native `pull_all` at `now` did to the UDP sockets `before`. -/
-inductive PublicSourcePulledAll (udp : sockets.UdpMemory UM UE U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts)
-    (n : Usize) (now : U64) (history : PublicSourceHistory) (before : UdpSocks) :
-    PublicSourceHistory → UdpSocks → Prop
-  /-- One row whose first entry may go: no pull, and nothing written. -/
-  | fast (head : UdpPullAllFast (udpMemOf udp) before.udp) :
-      PublicSourcePulledAll udp c₀ facts₀ n now history before history before
-  /-- The loop. At its end nothing is owed. -/
-  | loop {final : PublicSourceHistory} {after : UdpSocks} {reads : List (layer.Pulled Ab × Udp UM U P Rows Addr)}
-      {lefts : List PublicSourcePullLeft} (slow : ¬ UdpPullAllFast (udpMemOf udp) before.udp)
-      (frame : UdpSetAfter udp before after after.udp (udpPullReports (reads.map Prod.fst)))
-      (pulls : UdpPullDrain (udpMemOf udp) now (decide (n = 1#usize))
-        (PublicSourcePullDid (udpMemOf udp) c₀ facts₀ n now) history before.udp reads lefts final after.udp)
-      (totals : PublicSourcePullTotals (udpMemOf udp) history before.udp (reads.map Prod.fst ++ [.Nothing]) lefts final
-        after.udp)
-      (free : after.udp.send_error = none) (paid : final.refusal = none) :
-      PublicSourcePulledAll udp c₀ facts₀ n now history before final after
 
 /-- Where an entry of the public history queued before the drain went. -/
 inductive PublicSourcePullFate (history final : PublicSourceHistory) (lefts : List PublicSourcePullLeft)

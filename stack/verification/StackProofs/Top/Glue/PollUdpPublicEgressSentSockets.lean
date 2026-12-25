@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollUdpPublicEgressSentBare
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingSent
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingOrdinarySent
 
@@ -54,14 +53,6 @@ variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ : Cfg} {facts₀ : 
 variable {now : U64} {history : ColdWildcardResolvingHistory}
 variable {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {wire : Slice U8}
 
-/-- The history goes on at the returned sockets. -/
-theorem ColdWildcardResolvingSentFrom.reaches {set set' : Sockets} {ready : UdpState}
-    (sent : ColdWildcardResolvingSentFrom udp c₀ facts₀ n now history set set' ready unit wire) :
-    history.Reaches udp c₀ facts₀ n set' := by
-  cases sent with
-  | wildcard _ _ _ _ at_ => exact ⟨_, _, _, at_, rfl, rfl⟩
-  | ordinary _ _ _ at_ => exact ⟨_, _, _, at_, rfl, rfl⟩
-
 /-- The SEND names the length of the datagram, whoever made it. -/
 theorem ColdWildcardResolvingSentFrom.length {set set' : Sockets} {ready : UdpState}
     (sent : ColdWildcardResolvingSentFrom udp c₀ facts₀ n now history set set' ready unit wire) :
@@ -102,51 +93,6 @@ theorem ColdWildcardResolvingSentFrom.no_error {set set' : Sockets} {ready : Udp
     rw [sent.emitted.frame]
     exact head.noError.2
 
-/-- Every native `udp_step` that sent, from any lookups. -/
-theorem coldWildcardResolving_sent_from_of_run {isIp : Bool} {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O}
-    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D} {set set' : Sockets}
-    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s ts dev set = ok (.Sent, s', dev', set'))
-    (initial : history.At udp c₀ facts₀ n set) :
-    ∃ unit ready wire,
-      ColdWildcardResolvingOrdinaryMedia driver udp s s' ts dev dev' set set' isIp unit ready wire ∧
-      ColdWildcardResolvingSentFrom udp c₀ facts₀ n s.stack.last_now history set set' ready unit wire := by
-  have prepared : ∃ unit ready, udpPrepare udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp s.stack.last_now =
-      ok (some unit, ready) := by
-    cases isIp with
-    | true => obtain ⟨_, sent⟩ := udp_step_ip_sent_of_run driver tcp udp step; exact ⟨_, _, sent.prepare⟩
-    | false => obtain ⟨_, sent⟩ := udp_step_ethernet_sent_of_run driver tcp udp step; exact ⟨_, _, sent.prepare⟩
-  obtain ⟨unit, ready, prepare⟩ := prepared
-  have sameHead : ∀ {b : Bool}, coldWildcardAt history.base.tracked ready.chosen 0 = b → ∀ header other,
-      udpPrepare udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp s.stack.last_now = ok (some header, other) →
-      coldWildcardAt history.base.tracked other.chosen 0 = b := fun first _ _ again => by
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj (prepare.symm.trans again)
-    exact first
-  cases first : coldWildcardAt history.base.tracked ready.chosen 0 with
-  | true =>
-    obtain ⟨_, _, occ, _, unit, ready, _, wire, head, _, media, emitted, at_⟩ :=
-      coldWildcardResolving_udp_step_sent_of_run storage step initial (sameHead first)
-    obtain ⟨_, made⟩ := head.prepared
-    have source : unit.requested.source = coldWildcardSource occ set.udp.udp := by rw [made.request]; rfl
-    have destination : unit.requested.destination = occ.remote := by rw [made.request]; rfl
-    refine ⟨unit, ready, wire, ?_, .wildcard head source destination emitted at_⟩
-    cases media with
-    | bareIp bare =>
-      obtain ⟨_, sent⟩ := udp_step_ip_sent_of_run driver tcp udp step
-      obtain ⟨sameUnit, sameReady, sameWire⟩ := bare.same_values sent
-      rw [← sameReady, ← sameWire]
-      exact sameUnit ▸ .bareIp sent
-    | ethernet sent => exact .ethernet sent
-  | false =>
-    obtain ⟨unit, ready, wire, _, head, noRefusal, media, sent, _, at_⟩ :=
-      coldWildcardResolving_udp_step_ordinary_sent_of_run storage sendFacts step initial (sameHead first)
-    exact ⟨unit, ready, wire, media, .ordinary head noRefusal sent at_⟩
-
-#print axioms ColdWildcardResolvingSentFrom.reaches
 #print axioms ColdWildcardResolvingSentFrom.length
 #print axioms ColdWildcardResolvingSentFrom.no_error
-#print axioms coldWildcardResolving_sent_from_of_run
-
 end StackGlue.Poll

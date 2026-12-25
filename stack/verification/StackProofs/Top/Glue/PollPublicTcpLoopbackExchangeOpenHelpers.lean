@@ -214,7 +214,7 @@ theorem loopback_give_ack_delay_10_at (ts : sockets.tcp.TcpSockets Unit (alloc.v
     unfold sockets.tcp.Settings.NEW sockets.tcp.Settings.OPENED; decide
   have hTosEq : (sockets.tcp.Settings.NEW.tos != sockets.tcp.Settings.OPENED.tos) = false := by
     unfold sockets.tcp.Settings.NEW sockets.tcp.Settings.OPENED; decide
-  have hUtEq : (sockets.tcp.Settings.NEW.user_timeout_ms != sockets.tcp.Settings.OPENED.user_timeout_ms) = false := by
+  have hUtEq : (sockets.tcp.Settings.NEW.user_timeout_us != sockets.tcp.Settings.OPENED.user_timeout_us) = false := by
     simp only [sockets.tcp.Settings.NEW, sockets.tcp.Settings.OPENED, bne_self_eq_false]
   have hKaEq : (sockets.tcp.Settings.NEW.keep_alive_ms != sockets.tcp.Settings.OPENED.keep_alive_ms) = false := by
     simp only [sockets.tcp.Settings.NEW, sockets.tcp.Settings.OPENED, bne_self_eq_false]

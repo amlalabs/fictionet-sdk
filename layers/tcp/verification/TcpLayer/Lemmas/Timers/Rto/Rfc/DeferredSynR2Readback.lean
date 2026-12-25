@@ -361,12 +361,12 @@ theorem deferred_syn_r2_readback {B E : Type} (row : conn.Conn B E)
     (finite : row.incarnation.retrans.retry_since.val < seq.FAR.val)
     (count : row.incarnation.retrans.retransmissions.val =
       min (retransmissionTimeouts a tr (UInt32.ofNat row.incarnation.send.una.val)) U8.max)
-    (r1 : cfg.r1Syn = .timeouts 3) (r2 : cfg.r2Syn = some (.elapsed 180000)) :
+    (r1 : cfg.r1Syn = .timeouts 3) (r2 : cfg.r2Syn = some (.elapsed conn.r2SynMs.val)) :
     let y := UInt32.ofNat row.incarnation.send.una.val
-    (thresholds cfg a tr y).2 = some (.timeoutsAndElapsed 4 180000) ∧
-      r2ReachedAtTimeout a tr y now.val (.timeoutsAndElapsed 4 180000) =
+    (thresholds cfg a tr y).2 = some (.timeoutsAndElapsed 4 conn.r2SynMs.val) ∧
+      r2ReachedAtTimeout a tr y now.val (.timeoutsAndElapsed 4 conn.r2SynMs.val) =
         decide (4 ≤ (rtoExpiryCount row).val ∧
-          row.incarnation.retrans.retry_since.val + 180000 ≤ now.val) := by
+          row.incarnation.retrans.retry_since.val + conn.r2SynMs.val ≤ now.val) := by
   dsimp only
   let y := UInt32.ofNat row.incarnation.send.una.val
   have clock : ordinaryRtoStallSince a tr y = some row.incarnation.retrans.retry_since.val := by
@@ -384,7 +384,7 @@ theorem deferred_syn_r2_readback {B E : Type} (row : conn.Conn B E)
   constructor
   · simp [thresholds, origin, unacknowledged, r1, r2, r2AboveR1]
   · change TcpProtoSpec.reached a (tr ++ [.timerExpired now.val]) y now.val
-      (.timeoutsAndElapsed 4 180000) = _
+      (.timeoutsAndElapsed 4 conn.r2SynMs.val) = _
     have reachesCount : (4 ≤ retransmissionTimeouts a (tr ++ [.timerExpired now.val]) y) ↔
         (4 ≤ (rtoExpiryCount row).val) := by
       change (rtoExpiryCount row).val =

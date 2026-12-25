@@ -54,7 +54,7 @@ theorem IpNativeEvolvedAt.commit_step
   have init : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.commit change]) after :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       runs
-  have now := post.aux.stable.2.2.2.2.1
+  have now := post.aux.stable.now
   refine ⟨post, {
     cfgBase := by
       show { c with gateway4 := change.gateway4, gateway6 := change.gateway6 } = _

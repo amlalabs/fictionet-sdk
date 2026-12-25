@@ -105,7 +105,7 @@ theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
       (endNext_listenClean H hRows) hnm0 hinc0 hend
   have hRows' := endNext_rowsInv H hR hRows htimed
   have hNB' := endNext_notBefore H hRows hNB
-  have hDue' := endNext_due H hRows hDue
+  have hDue' := endNext_due H hRows hDue hR' hRows' hNB'
   have hne : x.d.action ≠ .process := by rw [H.act]; intro h0; cases h0
   have notTaken : x.taken = false := by
     simp [Rx.taken, H.act]

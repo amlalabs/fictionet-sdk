@@ -285,18 +285,6 @@ theorem pull_phase_preserves_udp_cache
       rw [← returned.2.1]
       exact kept
 
-theorem pull_phase_preserves_udp_sources
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {before out : iface.InterfaceOf R MB} {ss ss' : Sockets} {empty : Bool}
-    (valid : StackUdpSourcesValid before.stack)
-    (copies : ∀ {lower cached : Stack R MB},
-      (lower = before.stack ∨
-        ∃ drained, Stack.drain_link_up (socketUpper tcp udp) before.stack ss = ok (lower, drained)) →
-      Stack.copied lower = ok cached → StackUdpSourcesValid cached)
-    (returned : iface.InterfaceOf.pull_phase tcp udp before ss = ok (empty, out, ss')) :
-    StackUdpSourcesValid out.stack :=
-  pull_phase_preserves_udp_cache tcp udp StackUdpSourcesValid.of_cache_eq valid copies returned
-
 private theorem advance_time_preserves_udp_cache
     {before out : iface.InterfaceOf R MB} {timestamp effective : time.Instant} (ss : Sockets)
     {cache : Stack R MB → Prop} (keeps : UdpCachePreservedByReadback cache)
@@ -435,7 +423,6 @@ theorem poll_before_egress_preserves_udp_sources
 #print axioms StackUdpSourcesValid.of_cache_eq
 #print axioms StackUdpAddressValidity.of_cache_eq
 #print axioms poll_maintenance_now_preserves_udp_sources
-#print axioms pull_phase_preserves_udp_sources
 #print axioms poll_before_egress_preserves_udp_cache
 #print axioms poll_before_egress_preserves_udp_sources
 

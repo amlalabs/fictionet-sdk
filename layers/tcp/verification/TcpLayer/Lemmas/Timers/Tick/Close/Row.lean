@@ -475,6 +475,7 @@ theorem slotInv_after_discard {cs cs' : Nat → List (Inc Msg)} {l l' : List (Ca
     (by rw [rowEq]) (by rw [rowEq]) (hflight := by rw [rowEq])
     (hfin_none := by rw [rowEq]) (hiss_kept := by rw [rowEq])
     (hinitial := by rw [rowEq]; exact hold.slot_wf.initial_none)
+    (hdeferred := by rw [rowEq]; exact fun put => nomatch put) (hempty := by rw [rowEq])
 
 end
 

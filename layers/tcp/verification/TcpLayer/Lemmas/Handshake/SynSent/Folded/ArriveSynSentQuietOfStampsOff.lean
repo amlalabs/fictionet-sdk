@@ -591,7 +591,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
     obtain ⟨rowsFinal, take, count, atRow, other⟩ :=
       TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_drop_quiet
         mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state
-        clockAtMax oldClock quietAtClock far unaLimit drop
+        clockAtMax oldClock quietAtClock far unaLimit una drop
     have reports : (row.reports.pending || base.reports_owed) = base.reports_owed := by
       cases pending : base.reports_owed
       · rw [baseRel.host_queue.reports_owed_sound pending at_ row slot]; rfl
@@ -608,7 +608,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
         (x := x) (m := m) rfl receivedInput echo
         rfl rfl rfl rfl rfl readAction rfl outside
         clock.symm reading ports returnRoute dispatch challenge
-        clockAtMax rfl rfl rfl rfl rfl rfl rfl rfl rfl count other atRow (Nat.le_refl _) oldClock
+        clockAtMax rfl rfl rfl rfl rfl rfl rfl rfl rfl count other atRow rfl oldClock
     rw [clock] at atTime onTime
     exact ⟨at_, afterHost, _, take, related, atTime, onTime⟩
   case reset =>
@@ -659,7 +659,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
       itemPresent, itemStamp, itemEcho, itemMss, itemSeq, itemAck, itemFlags⟩ :=
       TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_ack_reply_reset
         mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state
-        clockAtMax oldClock quietAtClock far unaLimit reply.1 reply.2.1
+        clockAtMax oldClock quietAtClock far unaLimit una reply.1 reply.2.1
         (fun ack' lift' => by
           change (((ack' <= row.send.iss) || (ack' > row.send.max)) ||
             TcpEffect.echoesUnsentAt row nativeClock.val sg.stamps) = true

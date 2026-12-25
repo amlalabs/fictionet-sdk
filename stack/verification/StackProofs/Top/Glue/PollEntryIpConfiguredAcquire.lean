@@ -226,9 +226,7 @@ private theorem ipConfigAuxPreserved_set_acquiring4 {a b : StackDriven.IpState R
     IpConfigAuxPreserved
       { a with host := { a.host with acquiring4 := if enabled then .OnLink else .No } }
       { b with host := { b.host with acquiring4 := if enabled then .OnLink else .No } } :=
-  { hAux with
-    stable := ⟨hAux.stable.1, hAux.stable.2.1, hAux.stable.2.2.1, hAux.stable.2.2.2.1,
-      hAux.stable.2.2.2.2.1, rfl⟩ }
+  { hAux with stable := { hAux.stable with acquiring4 := rfl } }
 
 /-- Exact `.stable`-mode `Ip.set_acquiring4` transition preserving `IpControlAt`
 and `Kept (ipConfigRfc ...)`. -/
@@ -305,7 +303,7 @@ theorem ipConfigRelBody_set_acquiring4_staged
       { q with acquiring4 := enabled } := by
     rw [hLog]; exact baseAt'
   have hSt' : IpConfigStable baseIp' ip' :=
-    ⟨hSt.1, hSt.2.1, hSt.2.2.1, hSt.2.2.2.1, hSt.2.2.2.2.1, rfl⟩
+    ⟨hSt.reasm, hSt.failed_v6, hSt.now, rfl⟩
   have hb' : IpLiveBounds ip' :=
     ⟨hb.memLaws, hb.v4Len, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen,
       hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩

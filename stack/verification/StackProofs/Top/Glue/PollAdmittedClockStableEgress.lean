@@ -104,6 +104,14 @@ theorem AdmittedClockJoinedBundle.udp_pull_run_keeps_outer_at
     exact ih (joined := { joined with upper := { joined.upper with second := middle } })
       (one pulled outer) rfl
 
+/-- TCP's call for text that waits keeps the admitted history. -/
+theorem AdmittedClockJoinedBundle.text_waits_keep_outer_at {bundle : Bundle} {tick time : U64} {joined : Layers}
+    {out : fictionet_layer_tcp.Tcp TM B G C O}
+    (outer : OuterChainInvAtIpCeiling bundle tick joined)
+    (run : fictionet_layer_tcp.Tcp.held_text_waits Tcp joined.upper.first time = ok out) :
+    OuterChainInvAtIpCeiling bundle tick { joined with upper := { joined.upper with first := out } } :=
+  outer.imp fun _ inv => chain_pair_first_text_waits bundle.textWaits inv run
+
 /-- Build stable egress history from the actual native lower and UDP drain
 returns. The caller proves only the selected active transport turn. -/
 theorem admitted_stable_egress_history_of_turn
@@ -124,7 +132,7 @@ theorem admitted_stable_egress_history_of_turn
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (udpRows : RowsLawful
+    (tcpRows : RowsLawful rowOps) (udpRows : RowsLawful
       udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
     (exactGrant : ExactTxGrant driver now)
@@ -178,6 +186,7 @@ theorem admitted_stable_egress_history_of_turn
     lowerExpire := ?_
     setTcpNow := ?_
     udpPullAll := ?_
+    textWaits := ?_
     udpPullAfterIdle := ?_
     quietRound := ?_
     turn := turn
@@ -209,6 +218,11 @@ theorem admitted_stable_egress_history_of_turn
   · intro point out live _ pull
     obtain ⟨reach, next⟩ := drain live pull
     exact ⟨_, _, reach, next⟩
+  · intro _ _ ⟨rows, native, clock, outer⟩ _ run
+    obtain ⟨_, ran, related⟩ := text_waits_by_rows tcpRows rows run
+    exact ⟨_, _, tcp_text_waits_reaches .start ran, related,
+      ⟨native.socketsReady, native.lowerReady, native.lastNowLeMax, native.udpSources⟩, clock,
+      bundle.text_waits_keep_outer_at outer ran⟩
   · intro pre post out idle socketsEq preLive postLive _ pull
     have prePull := pull
     rw [socketsEq, idle.idle_keeps_last_now] at prePull
@@ -243,6 +257,7 @@ theorem admitted_stable_egress_history_of_turn
   · exact fun cursor _ _ => egress_idle_cursor_exact_of_schedule liftScheduled cursor
 
 #print axioms AdmittedClockJoinedBundle.udp_pull_run_keeps_outer_at
+#print axioms AdmittedClockJoinedBundle.text_waits_keep_outer_at
 #print axioms admitted_stable_egress_history_of_turn
 
 end StackGlue.Poll

@@ -56,7 +56,7 @@ theorem closed_ack_not_finished {Secret : Type} {cfgOf : Secret → TcpProtoSpec
   | unsentReply _ _ _ _ reason => cases reason <;> simp [TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostCalls.IpRefusal.below] at hfe
   | sendConnReply _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
   | unsentConnReply _ _ _ _ _ reason => cases reason <;> simp [TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostCalls.IpRefusal.below] at hfe
-  | unsentSeg _ _ _ _ reason => cases reason <;> simp [TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostCalls.IpRefusal.below] at hfe
+  | unsentSeg _ _ _ _ reason _ => cases reason <;> simp [TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostCalls.IpRefusal.below] at hfe
   | pathLimited _ _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
   | deferred _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
   | queueReport _ _ _ | release _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe

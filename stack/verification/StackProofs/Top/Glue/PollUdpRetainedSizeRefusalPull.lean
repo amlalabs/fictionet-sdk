@@ -51,9 +51,8 @@ theorem RetainedUdpBundleState.pull_size_refusal {UM U P Rows Addr : Type}
   rcases idle with ⟨none_, _⟩ | ⟨i, m, rfl, first, _, ran⟩
   · cases none_
   obtain ⟨inside, sock, read, queued⟩ := chose.found
-  obtain ⟨none_, _⟩ | ⟨held, notLocal, mid, rows', answer, verdict, drop, recheck, rfl⟩ :=
+  obtain ⟨held, notLocal, mid, rows', answer, verdict, drop, recheck, rfl⟩ :=
     udp_unsendable_head ((first_copy_ok mem _ _ _).mpr first) ran
-  · cases none_
   cases drop with
   | kept => cases answer
   | dropped refused =>
@@ -71,22 +70,13 @@ theorem RetainedUdpBundleState.pull_size_refusal {UM U P Rows Addr : Type}
     exact Option.some.inj (Library.ok_inj (named.symm.trans first))
   refine ⟨earlier, packet, later, split, noEarlier, send.destination.symm, ?_⟩
   have unfitNative : fits_family m'.remote m'.len s1.size4_max s1.size6_max = ok false := by
+    have judged := verdict
     generalize refusal : false = notLocal at verdict
     cases verdict with
     | unspecified _ _ fit => rw [refusal]; exact fit
-    | @specified _ _ fits _ unspec _ _ fit =>
-      cases fits with
-      | false => exact fit
-      | true =>
-        have nonzero : (toAddress m'.local).zero = false := by
-          rw [← UdpLayerMemory.with_boot mem chose.body.boot.mode,
-            unspecified_source_spec mem _ m' s1.bootstrap chose.body.bootstrapMode] at unspec
-          obtain ⟨_, entry, _, _, _, _, asked | revoked | ⟨_, _, nonzero, _⟩ | ⟨_, nonzero, _⟩⟩ := send.outbound
-          · simp [entry, asked.unspecified, asked.acquiring, unspecOf, acquiringOf] at unspec
-          · simp [entry, revoked.revoked, revoked.boot.acquiring, unspecOf, acquiringOf] at unspec
-          · exact nonzero
-          · exact nonzero
-        simp [udp_namedOf_of_nonzero send.sameFamily nonzero] at refusal
+    | specified head unspec lookup fit =>
+      obtain ⟨-, -, rfl⟩ := udpVerdict_unique judged (udpVerdict_named head unspec send.sameFamily lookup fit)
+      exact fit
   have unfit : ¬ Udp.Host.SendFits (sendFactsOf (cfgWithLive c₀ q.live) q.res.udp.host.ports
       q.res.udp.host.bootstrap packet.request) packet.request := fun fits => by
     have fits := (send.fits_family_iff bound).mpr fits
@@ -131,7 +121,5 @@ theorem RetainedUdpBundleState.pull_size_refusal {UM U P Rows Addr : Type}
     rcases List.mem_append.mp (List.map_append ▸ hp) with hp | hp
     · exact List.mem_append_left _ hp
     · exact List.mem_append_right _ (List.mem_cons_of_mem _ hp)
-
-#print axioms RetainedUdpBundleState.pull_size_refusal
 
 end StackGlue.Poll

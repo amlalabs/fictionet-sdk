@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Handshake.Listen.Still
+import TcpLayer.Lemmas.Handshake.Listen.RowReadsMtu
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
 import TcpLayer.Lemmas.Handshake.Cookie.ListenMtu
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
@@ -295,25 +297,18 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
   have notTimeWait : row1.incarnation.state ≠ .TimeWait := by
     change row.state ≠ .TimeWait
     rw [hlis]; nofun
-  have harr_row_listen1 : ∀ rep row',
+  have harr_row_listen1 : ∀ rep,
       listen mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row1 s0.key decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-        sg ends eff = ok (rep, row') →
+        sg ends eff = ok (rep, row1) →
       arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row1 s0.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
         ce (TcpEffect.rowSynOffer row1 sg) eff =
-        ok (rep, row') := by
-    intro rep row' hl_ok
-    simp only [TcpEffect.arrive_row_with_eq]
-    have hng : ¬ (eff > row1.now) := by dsimp only [row1]; intro h; exact Nat.lt_irrefl _ h
-    simp only [hng, ↓reduceIte, bind_ok]
-    have hwk1 : seq.reached row1.timers.wake eff = ok false := hwk_rch
-    rw [hwk1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-    have hr1_id : ({ row1 with now := row1.now } : conn.Conn Bf Rn) = row1 := rfl
-    have hr1_st : row1.incarnation.state = .Listen := hlis
-    rw [hr1_id, hr1_st]; dsimp only; rw [hends, bind_ok]; exact hl_ok
+        ok (rep, row1) :=
+    fun _ => TcpLayerListenMtu.listener_row_reads _ _ _ _ row1 s0.key decoded sg bytes net ce eff ends hends hlis
+      hwk_far le_rfl (TcpLayerListenMtu.listener_still (row := row) hrows hslot hlis)
   let seg_ts_present : Bool := sg.stamps.isSome
   let seg_ts_ecr : U32 := match sg.stamps with | none => 0#u32 | some (v, _) => v
   have hs0eta : ({ s0 with clock := eff } : Tcp M Bf Rn Rw Ow) = s0 := by rw [← hclk0_eq]
@@ -414,7 +409,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
     have hgen : Tcp.take_general mem s0 net bytes syns ce eff = ok (.Row at_, s2) := by
       have hgo := (takeQuiet (TcpLayerCookieQuiet.open_cookie_listener_quiet mem hrow_ticked quiet)
         (fun _ => hrwor_false) (fun _ => opening)).2
-        (fun h0 => by cases h0.2) .None row1 0#u8 none (harr_row_listen1 .None row1 hl_ok)
+        (fun h0 => by cases h0.2) .None row1 0#u8 none (harr_row_listen1 .None hl_ok)
         ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => absurd hlis h0.2⟩
       rw [hgo.1 rfl, hrep_row1]
     have harr := htake_arr (.Row at_) s2 (htk_eq _ _
@@ -519,7 +514,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
         have hgo := (takeQuiet (wr := false) quietRun
           (fun h0 => absurd h0 howed_len_ne) (fun h0 => absurd h0 howed_len_ne)).2
           (fun h0 => howed_len_ne h0.1) (.Reset sg.ack) row1 0#u8 none
-          (harr_row_listen1 (.Reset sg.ack) row1 hl_ok)
+          (harr_row_listen1 (.Reset sg.ack) hl_ok)
           ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => absurd hlis h0.2⟩
         exact hgo.2 s2 (fun h0 => by cases h0) (by rw [hrep_row1, hts0]; exact howe)
       have harr := htake_arr (.Row at_) s2 (htk_eq _ _
