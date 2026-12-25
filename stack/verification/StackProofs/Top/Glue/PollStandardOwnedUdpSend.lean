@@ -83,7 +83,7 @@ private theorem send_ends (row : Row) (fromPort toPort : U16)
     omega
   unfold sockets.udp_calls.ends_of
   simp only [sourcePort, fromValid, toValid, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
-    lift, Std.bind_ok, uncurry_apply_pair, remoteValid, loc, check4]
+    lift, Std.bind_ok, remoteValid, loc, check4]
   change (if data.len > limits.1 then _ else _) = _
   simp only [sizeOk, ↓reduceIte]
 

@@ -144,7 +144,7 @@ theorem udpSockets_add_returns (rowsLaw : RowsLawful (udpRowsOf udp))
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) {table : UdpSocks} {capacity : Usize}
     (occupied : UdpSocketOccupiedTable udp table capacity) :
     ∃ r, sockets.udp.UdpSockets.add udp table = ok r := by
-  obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, run⟩ := add_loop_returns rowsLaw entriesLaw table.set capacity _ table 0#usize (Nat.le_refl _) occupied rfl
+  obtain ⟨⟨_, _, _, _, _, _, _⟩, run⟩ := add_loop_returns rowsLaw entriesLaw table.set capacity _ table 0#usize (Nat.le_refl _) occupied rfl
   unfold sockets.udp.UdpSockets.add sockets.udp.UdpSockets.rows
   rw [occupied.rowCount, Std.bind_ok, run, Std.bind_ok]
   exact ⟨_, rfl⟩

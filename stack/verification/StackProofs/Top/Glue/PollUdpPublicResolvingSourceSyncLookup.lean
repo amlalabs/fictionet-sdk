@@ -83,7 +83,7 @@ theorem publicSource_sync_sockets_slow_on_rows {history : PublicSourceHistory}
     PublicSourceSynced tcp udp s ss ss' c₀ facts₀ n history := by
   obtain ⟨logged, q, tagged, st⟩ := initial
   obtain ⟨stages, next⟩ := st.sync_sockets_slow storage addresses sources run
-  obtain ⟨_, _, _, _, _, _, _, reads, table, cleared⟩ := id stages
+  obtain ⟨_, _, _, _, _, reads, table, cleared⟩ := id stages
   refine ⟨sync_sockets_slow_return run, stages, udpSyncedTable_of_steps rfl rfl reads table cleared,
     PublicSourceHistory.recorded_at (q := { q with live := some (udpSyncLive s.stack) }) (tagged := tagged)
       (logged.map _ fun e => ⟨e.rechecked_occ _ _ _, e.rechecked_pos _ _ _⟩) ?_⟩

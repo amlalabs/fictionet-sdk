@@ -299,7 +299,7 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
           omega
         unfold sockets.udp_calls.ends_of
         simp only [rowA0, concreteEmptySocket, nonzeroA, nonzeroB, decide_false, Bool.or_self,
-          Bool.false_eq_true, ↓reduceIte, lift, Std.bind_ok, uncurry_apply_pair, remoteValid]
+          Bool.false_eq_true, ↓reduceIte, lift, Std.bind_ok, remoteValid]
         change (if data.len > (udpLimits st).1 then _ else _) = _
         simp only [hSizeOk, ↓reduceIte]
       have hPush' : Queue.push bMetaRead bMetaWrite bPayRead bPayWrite rowA0.tx coldBorrowWildcard

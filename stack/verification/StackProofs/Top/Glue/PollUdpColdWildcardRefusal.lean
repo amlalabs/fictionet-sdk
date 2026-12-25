@@ -125,11 +125,11 @@ theorem coldWildcardAdmission_send_slice_refused
     rfl
   cases udpSockets_send_slice_call storage.rows entriesLaw hSend with
   | invalidHandle stale =>
-    exact ⟨fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, .invalidHandleBeforeSlot ⟨_, stale⟩ rfl⟩
+    exact ⟨fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl, .invalidHandleBeforeSlot ⟨_, stale⟩ rfl⟩
   | refused selected now entries frame =>
     have clear := clears entries
     refine ⟨fun _ => by rw [frame], by rw [frame], by rw [frame], by rw [frame], by rw [frame], by rw [frame],
-      by rw [frame], by rw [frame], by rw [frame], ?_⟩
+      by rw [frame], ?_⟩
     cases now with
     | noRow _ missing => exact .invalidHandleMissingRow selected.selected missing clear
     | ends read refused =>
@@ -143,7 +143,7 @@ theorem coldWildcardAdmission_send_slice_refused
   | full selected read found _ _ mutRow entries frame =>
     have same_ := udpSplitRowsSame_of_back storage.rows mutRow
     exact ⟨fun j => by rw [frame]; exact same_.rows j, by rw [frame]; exact same_.count, by rw [frame],
-      by rw [frame], by rw [frame], by rw [frame], by rw [frame], by rw [frame], by rw [frame],
+      by rw [frame], by rw [frame], by rw [frame], by rw [frame],
       .wouldBlock selected.selected read selected.read found (clears entries)⟩
 
 /-- Transfer `RetainedUdpBundleRel` across any refused `UdpSockets.send_slice`. -/
@@ -161,7 +161,7 @@ theorem retainedUdpBundleRel_of_send_slice_refused
     (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Err err, us')) :
     RetainedUdpBundleRel (udpMemOf udp) c₀ facts₀ n us'.udp l h ∧
     PublicSendSliceRefusalStage udp us us' st handle data to_ err := by
-  obtain ⟨hRows, hCnt, hUdpEq, _, _, _, _, _, _, hStage⟩ :=
+  obtain ⟨hRows, hCnt, hUdpEq, _, _, _, _, hStage⟩ :=
     coldWildcardAdmission_send_slice_refused storage entriesLaw hSend
   obtain ⟨q0, tagged0, st0⟩ := rel
   have b0 := st0.body
@@ -217,7 +217,7 @@ theorem coldWildcardAdmission_of_send_slice_refused
     (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Err err, us')) :
     ColdWildcardAdmissionRel (udpMemOf udp) c₀ facts₀ n us'.udp l h occ pos phase wcLog ∧
     PublicSendSliceRefusalStage udp us us' st handle data to_ err := by
-  obtain ⟨hRows, hCnt, hUdpEq, _, _, _, _, _, _, hStage⟩ :=
+  obtain ⟨hRows, hCnt, hUdpEq, _, _, _, _, hStage⟩ :=
     coldWildcardAdmission_send_slice_refused storage entriesLaw hSend
   obtain ⟨q0, tagged0, st0⟩ := rel
   have b0 := st0.body

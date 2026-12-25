@@ -317,7 +317,7 @@ theorem coldWildcardAdmission_of_send_slice
     refine ⟨occ, es0.length, rfl, rfl, rfl, rfl, rfl,
       ⟨q0, tagged0, ⟨st0.run, st0.kept, hBody', st0.slotSound⟩⟩,
       hRowOther, hPendClr,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
     intro hS4 hS6 now req sendOut hOpts
     exact builder_pre_poll_udp_call_send_always_does_not_fit now req sendOut hOpts hS4 hS6
