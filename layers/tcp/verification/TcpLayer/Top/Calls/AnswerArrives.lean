@@ -1,7 +1,9 @@
 import TcpLayer.Lemmas.Flow.OneConnection
+import TcpLayer.Lemmas.Handshake.SynSent.Est.AnswerWindow
 import TcpLayer.Lemmas.Handshake.SynSent.Process.PathRoomOkOfPlus
 import TcpLayer.Top.Calls.AnswerRow
 import TcpLayer.Top.Calls.ResetOver
+import TcpLayer.Top.Join.HoldersSteps
 import TcpLayer.Top.Join.RowArrival
 
 /-! # The call that takes the answer to a SYN
@@ -11,7 +13,7 @@ has the name of the OPEN is CLOSED after the call, or it took this answer and of
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpProtoSpec.Lookup TcpLayerTopInv TcpLayerTopJoin TcpLayerRowTimers
+open TcpProtoSpec.Lookup TcpLayerTopInv TcpLayerTopJoin TcpLayerRowTimers TcpLayerAnswerWindow
 open fictionet_interface_streams.tcp (TcpName)
 
 set_option autoImplicit false
@@ -26,9 +28,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- An octet is the one with its flags. -/
 theorem flags_octet {f : U8} {n : Nat} (small_ : n < 256) (is : Flags.ofNat f.val = Flags.ofNat n) : f.val = n := by
   have small := f.hBounds
-  simp only [Flags.ofNat, Flags.mk.injEq, Nat.testBit_eq_decide_div_mod_eq, decide_eq_decide] at is
-  simp only [UScalar.size, UScalarTy.numBits] at small
-  omega
+  simp only [Flags.ofNat, Flags.mk.injEq] at is
+  refine Nat.eq_of_testBit_eq fun i => ?_
+  by_cases low : i < 8
+  · interval_cases i <;> simp only [is]
+  · have high : 2 ^ 8 ≤ 2 ^ i := Nat.pow_le_pow_right (by decide) (Nat.le_of_not_lt low)
+    rw [Nat.testBit_lt_two_pow (small.trans_le high), Nat.testBit_lt_two_pow (small_.trans_le high)]
 
 /-- The row of a dial can run its timers, unless it is in SYN-RECEIVED. -/
 theorem DialledRow.timed (dialled : DialledRow laws config key cookieKey deviceMtu s l nm row cs c net)
@@ -39,26 +44,33 @@ theorem DialledRow.timed (dialled : DialledRow laws config key cookieKey deviceM
   have wf := whole.connected four
   exact ⟨half, whole.send_ring, whole.recv_ring, wf.congestion_wf.1, wf.config_valid, wf.estimate_bounded⟩
 
-/-- A segment of a header's length without options is its header alone. -/
-theorem bare_segment {bytes : Bytes} {seg : Segment} (accept : Received net bytes (.accept seg))
-    (plain : optionArea bytes = []) (short : bytes.length = 20) : seg.data = [] := by
+/-- The text of a segment without options starts behind the 20 octets of its header. -/
+theorem plain_data {bytes : Bytes} {seg : Segment} (accept : Received net bytes (.accept seg))
+    (plain : optionArea bytes = []) : seg.data = bytes.drop 20 := by
   obtain ⟨-, five, -⟩ := decode_plain accept plain
   obtain ⟨-, -, -, -, -, header, data, -⟩ := accept
-  rw [data, payload, headerLen, ← header, five, List.drop_eq_nil_iff, short]
+  rw [header] at five
+  change byteAt bytes 12 / 16 = 5 at five
+  rw [data, payload, headerLen, five]
+
+private theorem not_received {p : List Event} (unheard : rxs p = []) (r : Rx) : .received r ∉ p := fun inside => by
+  have : r ∈ rxs p := List.mem_filterMap.mpr ⟨_, inside, rfl⟩
+  rw [unheard] at this
+  cases this
 
 /-- The row of a dial that heard nothing waits in SYN-SENT, and its SYN offered what it can store. -/
 theorem DialledRow.waits (dialled : DialledRow laws config key cookieKey deviceMtu s l nm row cs c net)
     (unheard : rxs (ranIn (toHostLog (project l)) (tcpNameId nm)) = []) {tx : Tx}
     (sent : .sent tx ∈ ranIn (toHostLog (project l)) (tcpNameId nm)) (syn : tx.seg.header.flags.syn = true) :
-    row.incarnation.state = .SynSent ∧ row.incarnation.send.iss.val < row.incarnation.send.max.val ∧
-      tx.seg.header.seq = UInt32.ofNat row.incarnation.send.iss.val ∧
+    row.incarnation.state = .SynSent ∧ row.send.iss.val < row.send.max.val ∧
+      tx.seg.header.seq = UInt32.ofNat row.send.iss.val ∧
       tx.seg.header.window.toNat = min ((bufLaw laws).view row.recv_buffer.storage).length 65535 := by
   have matched := dialled.active.2.2.2
-  obtain ⟨waits, selected⟩ := synSent_of_unheard dialled.events (fun r inside => by
-    exact List.not_mem_nil (unheard ▸ dialled.ran ▸ List.mem_filterMap.mpr ⟨_, inside, rfl⟩)) (dialled.ran ▸ sent) syn
+  obtain ⟨waits, selected⟩ := synSent_of_unheard dialled.events (not_received (dialled.ran ▸ unheard))
+    (dialled.ran ▸ sent) syn
   have state := matched.phase_eq.symm.trans waits
   unfold rowPhase at state
-  split at state <;> first | cases state | skip
+  split at state <;> try cases state
   rename_i is
   split at state <;> [rename_i began; cases state]
   have four : HasFourTuple row.state := by rw [is]; trivial
@@ -81,10 +93,9 @@ private theorem opened_log {r : Rx} {p before later : List Event} (dialled : Dia
   rw [← List.append_assoc] at ran
   rw [ran] at events peer ⊢
   have none_ : rxs (p ++ before) = [] := by rw [rxs, List.filterMap_append, ← rxs, ← rxs, unheard, early]; rfl
-  have recv := (events _ (mem_withPrefix_split _ _ _)).recv_ok
+  have recv := (events _ (Uniq.mem_withPrefix_split _ _ _)).recv_ok
   have prior := fun pe inside => events pe (SendStream.withPrefix_append_mem inside)
-  obtain ⟨waits, selected⟩ := synSent_of_unheard prior (fun r inside =>
-    List.not_mem_nil (none_ ▸ List.mem_filterMap.mpr ⟨_, inside, rfl⟩)) (List.mem_append_left _ sent) syn
+  obtain ⟨waits, selected⟩ := synSent_of_unheard prior (not_received none_) (List.mem_append_left _ sent) syn
   have opens : (peerSyn (p ++ before ++ [.received r])).isSome := by
     rw [peerSyn, rxs_received, quiet] at peer
     rwa [peerSyn, rxs_received]
@@ -97,7 +108,7 @@ private theorem opened_log {r : Rx} {p before later : List Event} (dialled : Dia
     unfold PawsTsInput at this
     split at this <;> [skip; split at this] <;> cases chosen <;> simp_all [OptionChoice]
   have bare : r.seg.segLen = 1 := by
-    rw [Segment.segLen, bare_segment recv.1 plain short, flags]; rfl
+    rw [Segment.segLen, plain_data recv.1 plain, List.drop_eq_nil_iff.mpr short.le, flags]; rfl
   obtain ⟨selected, una⟩ := una_still selected una quiet
   rw [List.append_assoc, List.singleton_append] at selected una
   refine ⟨answerIn_of_syn none_ quiet recv.2.2.2.2.2.1 taken bare, selected, una, tsState_none fun r' inside => ?_⟩
@@ -152,7 +163,7 @@ theorem answer_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l
     have wf := ((was.active.2.2.1 ▸ was.rows.slot_wf _ _ prior).connected four)
     refine ⟨state, empty, UScalar.eq_of_val_eq (flags_octet (n := 18) (by decide) (by
       rw [← arrival.read.flags, header, flags])), ?_, arrival.read.stampless, ?_, ?_,
-      TcpLayerTopHandshakeSynSentProcess.pathRoomOk_of_plus base.1 prior state⟩
+      TcpLayerTopHandshakeSynSentProcess.pathRoomOk_of_plus base prior state⟩
     · refine UScalar.eq_of_val_eq (arrival.read.text.trans ?_)
       have := congrArg List.length arrival.octets
       rw [short, TcpSegmentRfc.tb, List.length_map] at this
@@ -161,15 +172,17 @@ theorem answer_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l
       have high := wf.max_lt_limit
       rw [seq.CYCLE_val] at low
       rw [seq.LIMIT_val] at high
-      have sum : sg.ack.val = (old.incarnation.send.iss.val + 1) % 4294967296 := by
+      have sum : sg.ack.val = (old.send.iss.val + 1) % 4294967296 := by
         have := congrArg UInt32.toNat ((arrival.read.ack.symm.trans (congrArg (·.ack) header)).trans
           (acks.trans (by rw [iss])))
         rw [UInt32.toNat_ofNat_of_lt' sg.ack.hBounds] at this
         simpa [UInt32.toNat_add] using this
-      obtain ⟨p, lift, value⟩ := Library.ok_of_spec (TcpLayerAcceptable.lift_seq_spec old.incarnation.send.una sg.ack
+      obtain ⟨p, lift, value⟩ := Library.ok_of_spec (TcpLayerAcceptable.lift_seq_spec old.send.una sg.ack
         (by rw [una]; omega))
       rw [una, sum, TcpLayerAcceptable.lifted, TcpLayerAcceptable.dist] at value
-      refine ⟨p, lift, ?_, ?_, ?_⟩ <;> simp only [una, UScalar.lt_equiv, UScalar.le_equiv] <;> omega
+      have next : p.val = old.send.iss.val + 1 := by rw [value]; split <;> omega
+      refine ⟨p, lift, ?_, ?_, ?_⟩ <;>
+        simp only [una, show old.incarnation.send = old.send from rfl, UScalar.lt_equiv, UScalar.le_equiv] <;> omega
     · rw [was.active.2.2.2.receive_mss_ok four]
       exact TcpLayerCookieAdvertised.deviceMss_pos _ _ base.toRel.clock_inv.device_mtu_range
   obtain ⟨past, irs, edge⟩ := (arrival.taken.answered timed answer arrival.made arrival.read.unscaled

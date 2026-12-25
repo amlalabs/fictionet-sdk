@@ -88,7 +88,7 @@ private theorem text_waits (dialled : DialledRow laws config key cookieKey devic
     (quiet : rxs later = []) (given_ : receivedStream (entries c.log) = [])
     (starts : r.seg.firstDataSeq = x.seg.header.seq + 1) (short : r.seg.data.length < 2 ^ 32)
     (finless : peerFinSeq c.agreed c.proto = none)
-    (next : row.incarnation.recv.next.val = row.incarnation.recv.irs.val + 1 + r.seg.data.length) :
+    (next : row.recv.next.val = row.recv.irs.val + 1 + r.seg.data.length) :
     tcpOcts (TcpLayerTopDataRing.ringBytes (bufLaw laws) row.recv_buffer) = r.seg.data := by
   obtain ⟨four, begun⟩ := four_of_synchronized past
   obtain ⟨slot, -, last, matched⟩ := dialled.active
@@ -140,7 +140,7 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
   have matched := dialled.active.2.2.2
   have finState : TcpLayerTopRowReads.RecvFinState old := by
     obtain ⟨-, _, base, -⟩ := rel
-    obtain ⟨_, -, plus, -⟩ := base.1.witness
+    obtain ⟨_, -, plus, -⟩ := base.witness
     obtain ⟨_, last, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc plus.rows prior four
     exact (plus.reads prior last).recv_fin_state
   have takes := was.takes dialled (dialled.ran ▸ answer) finState
@@ -154,12 +154,11 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
   obtain rfl := SlotSome.unique slot there
   have header := accept.2.2.2.2.2.1
   have long : sg.text.val = x.bytes.length - 20 := by
-    rw [arrival.read.text, arrival.octets, TcpSegmentRfc.tb, List.length_map]; rfl
+    rw [arrival.read.text, arrival.octets, TcpSegmentRfc.tb, List.length_map]
   have least : maxSegmentLen net ≤ 65535 := by cases net <;> simp [maxSegmentLen]
   have most := accept.2.1
   have text : NextText old sg := by
-    refine ⟨?_, ?_, ?_, by omega, by omega, by have := was.next; have := was.least.2.2; exact long ▸ by
-      simp only [TcpEffect.received] at *; omega⟩
+    refine ⟨?_, ?_, ?_, by omega, by omega, ?_⟩
     · rw [← header, arrival.read.flags] at flags
       exact flags.imp (fun is => UScalar.eq_of_val_eq (flags_octet (n := 16) (by decide) is))
         fun is => UScalar.eq_of_val_eq (flags_octet (n := 24) (by decide) is)
@@ -179,6 +178,9 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
       have := congrArg UInt32.toNat (((arrival.read.ack.symm.trans (congrArg (·.ack) header)).trans acks).trans moved)
       rw [UInt32.toNat_ofNat_of_lt' sg.ack.hBounds, UInt32.toNat_ofNat'] at this
       exact this.symm
+    · have next := was.next
+      have room : edge ≤ old.incarnation.recv.edge.val := was.least.2.2
+      omega
   have moved := (arrival.taken.text_taken timed takes wf.tx_checksum_mtu arrival.matched arrival.dec arrival.made
     arrival.read text).resolve_left closed
   -- The log after it.
@@ -200,11 +202,9 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
     change next.incarnation.recv.next.val = next.incarnation.recv.irs.val + 1 + 0 at positions
     omega
   rw [← List.append_assoc] at joined
-  have recv := (dialled'.events _ (joined ▸ mem_withPrefix_split _ _ _)).recv_ok
-  have data : r.seg.data = r.bytes.drop 20 := by
-    obtain ⟨-, five, -⟩ := decode_plain recv.1 plain
-    obtain ⟨-, -, -, -, -, same, data, -⟩ := recv.1
-    rw [data, payload, headerLen, ← same, five]
+  have recv := (dialled'.events _ (joined ▸ Uniq.mem_withPrefix_split _ _ _)).recv_ok
+  have data := plain_data recv.1 plain
+  have most : r.bytes.length ≤ maxSegmentLen net := most
   have size : r.seg.data.length = r.bytes.length - 20 := by rw [data, List.length_drop]
   have still := (answer.still early).receives c'.agreed
   have off : r.seg.header.flags.fin = false ∧ r.seg.header.flags.syn = false := by
