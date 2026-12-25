@@ -271,8 +271,7 @@ structure TwResetRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64) : Pr
   retrans : c'.retrans = { row.retrans with first_handoff := .None }
   next_rtt_config : c'.next_rtt_config = row.next_rtt_config
   /-- The reset clears the flight table (`close_row`). -/
-  flight_cleared : ∃ stored : fictionet_layer_tcp.flight.Flight Rn,
-    c'.flight = TcpEffect.flightCleared stored
+  flight : c'.flight = TcpEffect.flightCleared row.flight
 
 /-- `TwStayRel` before the honored-CE case (identical to `TwStayRel` except `ecn_ece_imp`
 is weakened to `x.d.ceHonored = false → ...`, completed by `TwStayPre.to_rel`). -/

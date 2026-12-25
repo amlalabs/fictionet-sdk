@@ -532,7 +532,7 @@ theorem dataQuiet_open_step
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row0.reset = false; rw [hnr]; rfl) rfl
       (fun hadv => rel1b.host_queue.advice_owed_sound hadv at_ row0 hslot1b)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      hwf.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
+      rfl rfl (Or.inl ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
       hwf.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound (le_refl _)

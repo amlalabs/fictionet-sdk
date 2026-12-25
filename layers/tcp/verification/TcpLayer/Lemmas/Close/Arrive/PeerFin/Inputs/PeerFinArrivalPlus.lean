@@ -363,7 +363,7 @@ theorem peerFin_arrival_quiet_plus
       decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
       (TcpEffect.rowSynOffer row0 sg) now1 =
         ok (reply, TcpEffect.waitedRow final) := by
-    rw [hrow, hroute, hrun, TcpEffect.thenWaits_ok]
+    rw [hrow, hroute.trans hrun, TcpEffect.thenWaits_ok]
   have hnow0_far : row0.now.val < seq.FAR.val :=
     Nat.lt_of_le_of_lt (rel1b.clock_inv.row_now_le i row0 hslot1b) rel1b.clock_inv.clock_lt_far
   have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with config.receive_bytes key
@@ -441,7 +441,7 @@ theorem peerFin_arrival_quiet_plus
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row0.reset = false; rw [hnr]; rfl) rfl
       (fun hadv => rel1b.host_queue.advice_owed_sound hadv i row0 hslot1b)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      hwf.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
+      rfl rfl (Or.inl ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
       hwf.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound (le_refl _)

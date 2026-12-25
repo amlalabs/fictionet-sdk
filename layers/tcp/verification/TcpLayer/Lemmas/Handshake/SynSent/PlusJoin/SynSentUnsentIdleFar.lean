@@ -401,7 +401,8 @@ theorem take_general_synSent_unsent_zeroMss_bare
   rw [TcpLayerTopHandshakeSynSentProcessStep.arrive_syn_sent_zeroMss_bare_spec _ _ _ _
     { rowSeat with now := clock } decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg bytes rowSeat.agreed.receive_shift noAck noRst synSet
-    zeroSeat, replyRun, bind_ok, TcpEffect.thenWaits_ok, waitedRow_syn sameUna] at rowWith
+    zeroSeat, replyRun, bind_ok, TcpEffect.thenWaits_ok,
+    waitedRow_syn (row := { rowSeat with now := clock, owes := true }) sameUna] at rowWith
   obtain ⟨rowsTick, back, ends, present, ecr, take, rowMut, count, other, endRead, stamp⟩ :=
     TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_quiet_front_of_lookup
       (wouldReset := false) mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst

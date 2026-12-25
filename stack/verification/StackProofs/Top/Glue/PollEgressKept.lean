@@ -45,6 +45,10 @@ structure EgressKept (driver : device.Device D) (now : time.Instant) (tcp : sock
   pull : ∀ {s : State} {handed next}, Here s →
     sockets.udp.UdpSockets.pull_all udp s.sockets.udp s.ifaceState.stack.last_now = ok (handed, next) →
     Here { s with sockets := { s.sockets with udp := next } }
+  textWaits : ∀ {s : State} {host}, Here s →
+    fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host
+      s.ifaceState.stack.last_now = ok host →
+    Here { s with sockets := { s.sockets with tcp := { s.sockets.tcp with host } } }
 
 namespace EgressKept
 
@@ -200,7 +204,7 @@ private theorem phase {s out : State} {before changed resume : Bool} (at_ : Here
     induction run with
     | stop ran => exact fun at_ => kept.round at_ ran
     | next ran _ ih => exact fun at_ => ih (kept.round at_ ran)
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+  refine run.keeps (fun run => ?_) fun called at_ => kept.textWaits at_ called
   cases run with
   | full lower => exact kept.drain (face := s.ifaceState) lower at_
   | ready lower turns => exact rounds turns (kept.drained at_ lower (kept.drain (face := s.ifaceState) lower at_))

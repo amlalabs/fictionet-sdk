@@ -393,7 +393,7 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           exact (hRows.slot_wf at_ row hslot).flight,
         (hRows.slot_wf at_ row hslot).initial_none.of_frame hA_iss (crossing_native_flight _ _ _ _ row clock mss ws sack seg bytes row.agreed.receive_shift
           v noAck noRst synSet room positive o_rs14 hst after harr).2 (by rw [hA_max]),
-        fun h => by rw [hA_st] at h; cases h,
+        .of_four (by rw [hA_st]; trivial),
         by rw [n_retrans, hA_una, hA_max]; exact (hRows.slot_wf at_ row hslot).deferred_first⟩
       have hus : after.retrans.una_since.val = row.retrans.una_since.val := by rw [n_retrans]
       have hosv : after.outstanding_since.val = row.outstanding_since.val := by rw [n_os]

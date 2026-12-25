@@ -68,7 +68,7 @@ theorem tcp_send_written_rows (laws : TcpStorageLaws TcpMem) {host next : Tcp TM
     (ran : Tcp.host_call TcpMem host now (.SendWritten connection count false) = ok (said, next)) :
     TcpHostSendWritten laws host next now connection.row count said := by
   rw [TcpEffect.Tcp.host_call_eq, TcpLayerStepClock.step_clock_eq, Std.bind_ok] at ran
-  simp only [uncurry_apply_pair, TcpEffect.Tcp.host_send_eq] at ran
+  simp only [uncurry_apply_pair, TcpEffect.Tcp.host_send_eq, TcpEffect.text_untimed_eq] at ran
   have clock : TcpLayerStepClock.stepped host now =
       { host with clock := TcpLayerStepClock.effNow host now } := by
     unfold TcpLayerStepClock.stepped TcpLayerStepClock.effNow
@@ -91,24 +91,25 @@ theorem tcp_send_written_rows (laws : TcpStorageLaws TcpMem) {host next : Tcp TM
       (TcpMem).coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) row count false wf
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (sent.symm.trans sent')
   obtain ⟨rows, others⟩ := written row'
-  have whole : ∀ said', said' = said → { host with clock := moment, rows := put (some row') } = next →
+  have whole : ∀ untimed said', said' = said →
+      { host with text_untimed := untimed, clock := moment, rows := put (some row') } = next →
       ((said' = .Taken ∧ TcpConnTaken laws conn row' moment count) ∨ ((∃ e, said' = .Refused e) ∧ row' = row)) →
       TcpHostSendWritten laws host next now connection.row count said := by
-    rintro _ rfl rfl outcome
+    rintro _ _ rfl rfl outcome
     exact ⟨rfl, rows, fun i other => by rw [others i, ite_eq_right other],
       conn, row', read, by rw [others _, ite_eq_left rfl], outcome⟩
   cases (TcpEffect.send_written_urgent_effect _ _ _ _ _ _ _ _).mp sent with
   | taken _ _ _ _ commit =>
     obtain ⟨_, room, _, _, buffer, len, _⟩ := accepted rfl
     obtain ⟨said', next'⟩ := Library.ok_pair_inj ran
-    refine whole _ said' next' (.inl ⟨rfl, ⟨?_, room, len, ?_⟩⟩)
+    refine whole _ _ said' next' (.inl ⟨rfl, ⟨?_, room, len, ?_⟩⟩)
     · dsimp only [TcpEffect.plainRow] at buffer ⊢
       rw [← buffer]
     · exact ringBytes_counted (bufLaw laws) (by rw [buffer]) (by rw [buffer]) len
   | refused _ | pastLimit _ _ | noRoom _ _ _ _ =>
     obtain ⟨e, _, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨said', next'⟩ := Library.ok_pair_inj ran
-    exact whole _ said' next' (.inr ⟨⟨e, rfl⟩, rfl⟩)
+    exact whole _ _ said' next' (.inr ⟨⟨e, rfl⟩, rfl⟩)
 
 /-- The run lent is the first run of the free room as it lay, and the host after the
 loan has `written` in it and nothing else changed. -/

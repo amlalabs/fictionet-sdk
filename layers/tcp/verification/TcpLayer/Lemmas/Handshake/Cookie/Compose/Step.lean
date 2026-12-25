@@ -11,6 +11,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Confirms
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Trace.OfListen
 import TcpLayer.Lemmas.Handshake.Cookie.Host.ValidNil
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.BurstLists
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Admitted
 import TcpLayer.Effect.Conn.V6Arrival
@@ -303,6 +304,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
       (cookieEs_one y.t optUrg cv) (npo ym ctx) hawaits (seatFieldsHyp ym ctx htr)
       (by show clock.val ≤ after.clock.val; rw [F.clock_after]) clockFar
   have timed := TcpEffect.arrive_open_general_with_timer hrun fun _ => by rw [hc, hseat]; exact rowFacts.una_iss
+  have wake := TcpEffect.settled_iff.mp (timed.settled fun finite => absurd run.seatedFacts.timerPersist finite)
   have rowNow : c'.now = after.clock := hostF.clock.trans (Eq.trans (show c.now = clock from now0) F.clock_after.symm)
   -- The host groups.
   obtain ⟨hclk', hq', hNB', hDue', logged, openFirst⟩ :=
@@ -334,21 +336,18 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
         rw [h'])
       (fun n hn => hreports ▸ hrepSome n hn)
       hok
-      (rowNow ▸ TcpEffect.settled_iff.mp (timed.settled fun finite => absurd run.seatedFacts.timerPersist finite))
+      (rowNow ▸ wake)
       (by
         rw [TcpLayerCookieHost.openInc_entries, List.append_assoc]
         refine TcpLayerLetGo.answered_of_start hclean.1 fun t member => ?_
         obtain ⟨⟩ | ⟨_, ⟨⟩ | ⟨_, ⟨⟩ | ⟨_, again⟩⟩⟩ := member
         rcases cookieEs_ackObs y.t optUrg cv _ again with h | h | h | h | h <;> simp at h)
       (timed.stamps.trans (by
-        rw [hc, hseat]; exact rowFacts.stamped))
+        rw [hseat]; exact rowFacts.stamped))
       (TcpLayerCookieFinal.seated_window_waits run op localPort hrun hok hest hostF.deferred
-        (TcpEffect.settled_iff.mp (timed.settled fun finite => absurd run.seatedFacts.timerPersist finite))
-        (cookieEs_ackObs y.t optUrg cv) fun e member => by
+        wake (cookieEs_ackObs y.t optUrg cv) fun e member => by
           rcases List.mem_append.mp member with urgent | same
-          · cases optUrg with
-            | none => cases urgent
-            | some _ => cases List.mem_singleton.mp urgent; rfl
+          · obtain ⟨_, rfl⟩ := TcpLayerTopCloseArrivePeerFinResidual.mem_optEntry_urgent urgent; rfl
           · cases List.mem_singleton.mp same; rfl)
   -- The host half.
   obtain ⟨hkept, hR', hAt, hOnTime⟩ :=

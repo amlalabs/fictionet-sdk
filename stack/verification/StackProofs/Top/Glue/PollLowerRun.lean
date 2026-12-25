@@ -245,22 +245,24 @@ theorem egress_round_retry_of_resume
         exact .inr (.inr ⟨tick, udpState, due, waits, state, dev, sockets, changedAfter, stack, nextDev,
           clock, enabled, turn, sent, rfl, rfl⟩)
       | Retry => exact (lower_step_not_retry driver now _ _ _ _ sent).elim
-      | Full => obtain ⟨_, _, step⟩ := Library.bind_ok_inv step; cases Library.ok_inj step
+      | Full => obtain ⟨_, _, step⟩ := Library.bind_ok_inv step; cases Library.ok_inj step; cases again
       | Sent =>
         obtain ⟨⟨canContinue, drained, outDev, changed⟩, _, step⟩ := Library.bind_ok_inv step
         obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
         cases canContinue <;> cases Library.ok_inj step
+        cases again
     | Sent => cases Library.ok_inj step
     | Nothing =>
       obtain ⟨_, on, step⟩ := Library.bind_ok_inv step
-      injection Library.ok_inj step with out _ again; subst out again
+      cases Library.ok_inj step
+      obtain rfl : _ = true := again
       refine (StackEffect.goesOn_true on).imp_right fun ⟨asked, wake⟩ => .inl ⟨?_, wake⟩
       cases udpEmpty with
       | false => rfl
       | true => cases asked; cases Library.ok_inj asks
-    | Full => cases Library.ok_inj step
+    | Full => cases Library.ok_inj step; cases again
   · simp only [enabled] at step
-    injection Library.ok_inj step with out _ owes; subst out; exact .inl owes
+    cases Library.ok_inj step; exact .inl again
 
 #print axioms egress_round_retry_of_resume
 

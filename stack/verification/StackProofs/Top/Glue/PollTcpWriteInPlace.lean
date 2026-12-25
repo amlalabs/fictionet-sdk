@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollTcpRingWrites
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall
+import StackProofs.Top.Glue.PollTcpHostRan
+import TcpLayer.Effect.Output.TextUntimed
 import TcpLayer.Effect.Stream.SendRoom
 import FictionetLayerTcp.Groups.stream_Tcp_write_send_at
 import FictionetLayerTcp.Groups.stream_Tcp_send_room
@@ -36,7 +38,8 @@ inductive TcpWriteInPlace (host : Tcp M B G C O) (now : U64) (at_ : Usize) (data
       (open_ : user.Conn.send_refusal row = ok none) (within : user.Conn.send_past_limit bR bM eR eM row = ok false)
       (written : ring.Ring.write bR bM row.send_buffer data = ok (count, buffer)) (some_ : 0 < count.val) :
       TcpWriteInPlace host now at_ data (.Ok count)
-        { host with clock := effNow host now, rows := back (some { row with owes := true, send_buffer := buffer }) }
+        (writtenHost host now (back (some { row with owes := true, send_buffer := buffer }))
+          { row with owes := true, send_buffer := buffer })
   | kept (rows : C) (answer) (same : RowsAgree rowOps rows host.rows)
       (none_ : ∀ count, answer = .Ok count → count = 0#usize) :
       TcpWriteInPlace host now at_ data answer { host with rows }
@@ -78,7 +81,8 @@ theorem tcp_write_send_at_outcome (law : RowsLawful rowOps) (buffers : PoolProof
         simp only [Std.uncurry_apply_pair] at run
         split at run
         · rename_i some_
-          rw [step_clock_eq, Std.bind_ok, Std.uncurry_apply_pair, stepped_eq] at run
+          rw [TcpEffect.text_untimed_eq, Std.bind_ok, step_clock_eq, Std.bind_ok, Std.uncurry_apply_pair,
+            stepped_eq] at run
           obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
           exact .wrote row back buffer count place open_ (by simpa [notPast] using within) written some_
         · rename_i none_
@@ -100,7 +104,7 @@ theorem tcp_send_of_write (law : RowsLawful rowOps) (buffers : PoolProofs.Lawful
     ∃ (payload : Slice U8) (rows : C), payload.val = data.val.take count.val ∧
       TcpProtoSpec.HostCalls.inPlaceCall mem host now
         (.SendWritten ⟨at_, row.generation⟩ count false, payload) =
-        ok ((.Taken, []), { host with clock := effNow host now, rows }) ∧
+        ok ((.Taken, []), writtenHost host now rows { row with owes := true, send_buffer := buffer }) ∧
       RowsAgree rowOps (back (some { row with owes := true, send_buffer := buffer })) rows := by
   obtain ⟨a, b, fback, free, mid, commit, size⟩ := ring_write_pos_eq_free_runs_commit buffers exact_ wf some_ written
   let payload : Slice U8 := Slice.from (data.val.take count.val) (by
@@ -179,7 +183,7 @@ theorem tcp_send_of_write (law : RowsLawful rowOps) (buffers : PoolProofs.Lawful
     ite_eq_right roomEnough, commit', Std.bind_ok, ite_eq_right (by decide), Std.bind_ok, Std.uncurry_apply_pair]
   have owes : (rowMid.owes || decide (taken > 0#usize)) = true := by
     simp [show taken > 0#usize from some_]
-  simp only [owes, Std.bind_ok, Std.uncurry_apply_pair]
+  simp only [owes, TcpEffect.text_untimed_eq, Std.bind_ok, Std.uncurry_apply_pair]
   rfl
 
 #print axioms tcp_write_send_at_outcome

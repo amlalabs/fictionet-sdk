@@ -387,7 +387,7 @@ theorem synRecv_reset_step_plus
     (hut_ms : row'.user_timeout_ms = row.user_timeout_ms)
     (hka_ms : row'.keep_alive_ms = row.keep_alive_ms)
     (hidle : row'.idle = row.idle) (hack_delay : row'.ack_delay_ms = row.ack_delay_ms)
-    (hchal : row'.challenge.count.val ≤ row'.settings.challenge_limit.val)
+    (hchal : row'.challenge = row.challenge)
     (hreopen_tw : row'.tw_at_far = false)
     (hreports : row'.reports = { row.reports with close := .Refused, pending := true })
     (hrx_edge : row'.recv.edge = row.recv.edge) (hrx_next : row'.recv.next = row.recv.next)
@@ -402,8 +402,8 @@ theorem synRecv_reset_step_plus
     (hcold' : ColdMaskSound row') (hnow' : row'.now.val ≤ s'.clock.val)
     (keeps : TcpLayerTopCloseRowEnd.ResetKeeps row row')
     (queued : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
-    (hka_intvl : row'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by first | rfl | assumption)
-    (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
+    (hsettings : row'.settings = row.settings := by first | rfl | assumption)
+    (htx_empty : row'.send_buffer.len = 0#usize := by first | rfl | assumption)
     (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
@@ -441,7 +441,7 @@ theorem synRecv_reset_step_plus
     hut_at hka_at hka_owed hrtt_cfg hut_ms hka_ms hidle hack_delay hchal hreopen_tw
     (Or.inr ⟨rfl, rfl⟩) hrep_ph hreports hrx_edge hrx_next hrx_wf htx_wf hrx_st htx_st
     hearly_rows hsacked_rows hearly_len hsacked_len hdef0 hcold' hnow'
-    (hka_intvl := hka_intvl) (hka_probes := hka_probes) (hflight := hflight)
+    (hsettings := hsettings) (hflight := hflight)
   have records' := recordsInv_gone hRowsPlus.2 hs'_cnt hs'_other hslot hs'_at
     (by rw [hstate]; exact id) off
     (fun _ => by

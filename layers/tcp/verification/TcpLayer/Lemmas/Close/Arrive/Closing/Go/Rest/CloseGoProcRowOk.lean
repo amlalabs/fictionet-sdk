@@ -674,7 +674,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         (close_go_flight (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst hsyn hack hverd
           hgo hrun).slot,
         TcpLayerOuter.open_general_initial_none (hRows.slot_wf at_ c hslot).initial_none hrun k.iss k.max,
-        fun h => absurd h hnl',
+        .of_four hft',
         TcpLayerOuter.open_general_deferred_first (hRows.slot_wf at_ c hslot).deferred_first hrun env.syn_una
           (g_un.trans g_nm)⟩
       rto_floor := t_rto

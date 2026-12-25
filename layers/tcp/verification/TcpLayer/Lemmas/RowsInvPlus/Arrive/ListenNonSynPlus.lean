@@ -308,7 +308,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
         ce (TcpEffect.rowSynOffer row1 sg) eff =
         ok (rep, row1) :=
     fun _ => TcpLayerListenMtu.listener_row_reads _ _ _ _ row1 s0.key decoded sg bytes net ce eff ends hends hlis
-      hwk_far le_rfl (TcpLayerListenMtu.listener_still hrows hslot hlis)
+      hwk_far le_rfl (TcpLayerListenMtu.listener_still (row := row) hrows hslot hlis)
   let seg_ts_present : Bool := sg.stamps.isSome
   let seg_ts_ecr : U32 := match sg.stamps with | none => 0#u32 | some (v, _) => v
   have hs0eta : ({ s0 with clock := eff } : Tcp M Bf Rn Rw Ow) = s0 := by rw [← hclk0_eq]

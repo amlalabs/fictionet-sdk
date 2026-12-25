@@ -495,6 +495,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
           have none := h.slot_wf.initial_none (by rw [hMaxIss]; exact Nat.le_succ _)
           dsimp only
           split <;> exact none
+        deferred_first := fun _ => rfl
         closed := fun hc => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four hc).elim
         listener := fun hl => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four hl).elim
         connected := ?_ }

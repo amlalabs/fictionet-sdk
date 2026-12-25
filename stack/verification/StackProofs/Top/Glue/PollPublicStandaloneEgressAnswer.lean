@@ -49,11 +49,11 @@ inductive StandaloneEgressLoop (driver : device.Device D) (now : time.Instant)
         ok (.Sent, stack, dev)) :
       StandaloneEgressLoop driver now tcp udp isIp start mid true
   /-- The device took no frame, and the loop ended at that step. -/
-  | lowerBlocked {stack : Stack R MB} {dev : D}
+  | lowerBlocked {stack : Stack R MB} {dev : D} {mid : State}
       (step : iface.egress.InterfaceOf.lower_step driver start.ifaceState.stack now start.dev =
-        ok (.Full, stack, dev)) :
-      StandaloneEgressLoop driver now tcp udp isIp start
-        { start with ifaceState := { start.ifaceState with stack }, dev } false
+        ok (.Full, stack, dev))
+      (settled : EgressEnd.full.settle tcp { start with ifaceState := { start.ifaceState with stack }, dev } = ok mid) :
+      StandaloneEgressLoop driver now tcp udp isIp start mid false
   /-- The lower layers sent nothing, no transport had anything due, and IP has no message to send now. -/
   | noWork {went : iface.Went} {stack : Stack R MB} {dev : D}
       (step : iface.egress.InterfaceOf.lower_step driver start.ifaceState.stack now start.dev = ok (went, stack, dev))
@@ -72,15 +72,17 @@ inductive StandaloneEgressLoop (driver : device.Device D) (now : time.Instant)
       StandaloneEgressLoop driver now tcp udp isIp start mid true
   /-- A transport took a turn and sent nothing: it had no unit ready, or the
   device took no frame. The loop ended at that turn. -/
-  | turnUnsent {went turned : iface.Went} {stack : Stack R MB} {dev : D} {due waits : Bool} {mid : State}
+  | turnUnsent {went turned : iface.Went} {stack : Stack R MB} {dev : D} {due waits : Bool} {last mid : State}
+      {ended : EgressEnd}
       (step : iface.egress.InterfaceOf.lower_step driver start.ifaceState.stack now start.dev = ok (went, stack, dev))
       (unsent : went = .Nothing ∨ went = .Retry)
       (asked : StandaloneEgressAsked tcp udp start stack.last_now due waits) (some_ : (due || waits) = true)
       (turn : iface.egress.InterfaceOf.turn isIp driver tcp udp { start.ifaceState with stack } now dev
         { start.sockets with tcp := { start.sockets.tcp with now := stack.last_now } } (due, waits) false =
-          ok (turned, mid.ifaceState, mid.dev, mid.sockets, false))
-      (ended : turned = .Nothing ∧
-        StackEffect.goesOn udp mid.ifaceState.stack mid.sockets.udp.udp waits = ok false ∨ turned = .Full) :
+          ok (turned, last.ifaceState, last.dev, last.sockets, false))
+      (ends : turned = .Nothing ∧ StackEffect.goesOn udp last.ifaceState.stack last.sockets.udp.udp waits = ok false ∧
+        ended = .quiet false ∨ turned = .Full ∧ ended = .full)
+      (settled : ended.settle tcp last = ok mid) :
       StandaloneEgressLoop driver now tcp udp isIp start mid false
   /-- A transport sent a frame, or refused or put off a unit (`Retry`), or had nothing to send while
   IP has a message to send now or UDP still wants a poll now. -/
@@ -253,7 +255,7 @@ private theorem until_marked {tcpIdle : Bool} {s out : State} {before changed : 
 theorem standalone_egress_loop_of_run {start mid : State} {changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp false start mid false changed) :
     StandaloneEgressLoop driver now tcp udp isIp start mid changed := by
-  obtain ⟨tcpIdle, first, resume, choice, phase, rest⟩ := run
+  obtain ⟨tcpIdle, first, _, choice, ⟨after, ended, phase, settled, rfl⟩, rest⟩ := run
   unfold EgressQueueChoice at choice
   simp only [Bool.false_eq_true, ↓reduceIte] at choice
   obtain ⟨_, clock, chosen⟩ := choice
@@ -263,7 +265,7 @@ theorem standalone_egress_loop_of_run {start mid : State} {changed : Bool}
       iface.egress.InterfaceOf.lower_step driver start.ifaceState.stack now start.dev = ok (went, stack, dev) →
       went = .Nothing ∨ went = .Retry →
       UntilRun (egressRound isIp false tcpIdle driver now tcp udp)
-        { start with ifaceState := { start.ifaceState with stack }, dev } false first changed resume →
+        { start with ifaceState := { start.ifaceState with stack }, dev } false after changed ended →
       StandaloneEgressLoop driver now tcp udp isIp start mid changed := by
     intro went stack dev step unsent turns
     have asked : ∀ {due waits : Bool},
@@ -275,7 +277,7 @@ theorem standalone_egress_loop_of_run {start mid : State} {changed : Bool}
       ⟨⟨_, chosen, by cases tcpIdle <;> simpa using a⟩, b⟩
     cases turns with
     | stop done =>
-      obtain ⟨due, waits, a, b, ⟨none_, eq⟩ | ⟨some_, _, _, _, _, marked, turn, ⟨goesOn, ended, eq⟩ | ⟨worked, work⟩⟩⟩ :=
+      obtain ⟨due, waits, a, b, ⟨none_, eq⟩ | ⟨some_, _, _, _, _, marked, turn, ⟨_, ends, eq⟩ | ⟨worked, work⟩⟩⟩ :=
         round_cases done
       · obtain ⟨rfl, rfl⟩ : due = false ∧ waits = false := by simpa using none_
         cases owes : StackEffect.owesNow stack with
@@ -286,22 +288,22 @@ theorem standalone_egress_loop_of_run {start mid : State} {changed : Bool}
         | false =>
           simp only [owes, Bool.or_false] at eq
           cases eq
-          simp only [Bool.false_eq_true, ↓reduceIte] at rest
-          subst rest
+          obtain rfl := Library.ok_inj settled
+          obtain rfl : mid = _ := rest
           exact .noWork step unsent (asked a b) owes
-      · cases goesOn with
+      · cases eq
+        cases resumed : ended.resumes with
         | true =>
-          simp only [Bool.or_true] at eq
-          cases eq
-          exact .turnWorked step unsent (asked a b) some_ turn
-            (.inr (.inr (ended.resolve_right fun full => Bool.noConfusion full.2)))
+          rw [Bool.or_true]
+          exact .turnWorked step unsent (asked a b) some_ turn (.inr (.inr (ends.elim
+            (fun ⟨none_, goes, _⟩ => ⟨none_, goes.trans (congrArg ok resumed)⟩)
+            fun ⟨_, full⟩ => by rw [full] at resumed; cases resumed)))
         | false =>
-          simp only [Bool.or_false] at eq
-          cases eq
-          simp only [Bool.false_eq_true, ↓reduceIte] at rest
+          rw [Bool.or_false]
+          simp only [resumed, Bool.false_eq_true, ↓reduceIte] at rest
           subst rest
-          cases changed with
-          | false => exact .turnUnsent step unsent (asked a b) some_ turn (ended.imp_right And.left)
+          cases marked with
+          | false => exact .turnUnsent step unsent (asked a b) some_ turn (by simpa only [resumed] using ends) settled
           | true => exact .turnWorked step unsent (asked a b) some_ turn (.inl rfl)
       · have set_ : changed = true := by
           rcases work with ⟨_, eq⟩ | ⟨_, _, eq⟩ <;> cases eq
@@ -320,10 +322,9 @@ theorem standalone_egress_loop_of_run {start mid : State} {changed : Bool}
         exact .turnWorked step unsent (asked a b) some_ turn (worked.imp (turn_marked turn).1 .inl)
   cases phase with
   | full lower =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at rest
-    subst rest
+    obtain rfl : mid = _ := rest
     cases lower with
-    | blocked step => exact .lowerBlocked step
+    | blocked step => exact .lowerBlocked step settled
     | sent step more => rw [lower_drain_marked more rfl]; exact .lowerSent step
   | ready lower turns =>
     cases lower with

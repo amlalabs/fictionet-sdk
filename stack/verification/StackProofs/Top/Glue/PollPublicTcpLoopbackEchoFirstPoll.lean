@@ -186,7 +186,9 @@ theorem bare_ip_loopback_tcp_echo_send_poll
       fields.sent.state fields.sent.sendFin owned origin empty capacity sendBound
   rw [tcpCallClock, effNow_idle (by rw [tcpNow, clock])] at sendNative
   let clientQ : LoopbackTcpRow := { client with owes := true, send_buffer := tx }
-  let hostQ : AppVecTcpHost := { ss.tcp.host with rows := loopbackTcpRowsOf server clientQ extra }
+  let hostQ : AppVecTcpHost := { ss.tcp.host with
+    text_untimed := ss.tcp.host.text_untimed || TcpEffect.textUntimed clientQ
+    rows := loopbackTcpRowsOf server clientQ extra }
   let queued : AppVecSockets := { ss with tcp := { ss.tcp with
     host := hostQ, due_at := 0#u64, input := true, touched := true, room_given := false } }
   let plan : output.Plan := { seq := clientSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }

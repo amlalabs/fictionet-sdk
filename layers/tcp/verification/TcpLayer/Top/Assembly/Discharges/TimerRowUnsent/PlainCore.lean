@@ -837,7 +837,7 @@ theorem plain_unsent_core
         · subst j; subst r0
           rw [show (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
               (row.cold_mask.val &&& conn.COLD_DEFERRED.val) from hcore.deferred_bit_eq] at hbit
-          exact (hcore.timersPast hsent ready0 starts hci.clock_lt_far (C.twLive row hslot)).mono
+          exact ((hcore_after.timersPast hsent ready0 starts hci.clock_lt_far (C.twLive row hslot)).frame (row' := row') rfl rfl rfl).mono
             (hq.put_off_le hci hslot hlive0 hbit)
         · deferred_tw (hq.deferred_timers j r0 hs_old hst0 hbit)
       deferred_owed_imp := hq.deferred_owed_imp

@@ -45,6 +45,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Inv.TopInv.RowDefs.SlotWfEnded
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -136,7 +137,7 @@ theorem arrive_reset_step_with
     (hka_ms : row'.keep_alive_ms = row.keep_alive_ms)
     (hidle : row'.idle = row.idle)
     (hack_delay : row'.ack_delay_ms = row.ack_delay_ms)
-    (hchal : row'.challenge.count.val ≤ row'.settings.challenge_limit.val)
+    (hchal : row'.challenge = row.challenge)
     (hreopen_tw : row'.tw_at_far = false)
     (hcrep : (crep = .Aborted ∧ rep = .aborted) ∨ (crep = .Refused ∧ rep = .refused))
     (hrep_ph : rep = resetReport inc.agreed inc.proto)
@@ -156,11 +157,11 @@ theorem arrive_reset_step_with
     (hnow' : row'.now.val ≤ s'.clock.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
-    (hka_intvl : row'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by first | rfl | assumption)
-    (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
+    (hsettings : row'.settings = row.settings := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption)
+    (htx_empty : row'.send_buffer.len = 0#usize := by first | rfl | assumption)
     (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption)
     (hfin_none : row'.send.fin = conn.Fin.None := by first | rfl | assumption)
     (hiss_kept : row'.send.iss = row.send.iss := by first | rfl | assumption)
@@ -717,34 +718,16 @@ theorem arrive_reset_step_with
         cases synSent
     · rw [hproto2, crossingSyns_snoc_nonProcess _ _ hne, ourSyns_snoc_received]
       exact hRows.all_syns_ws nm hmatch0.in_names inc hinc_mem
-    · have hwf0 := hRows.slot_wf at_ row hslot
-      have hruns_empty : ∀ {lo hi : Nat} (r : assemble.Runs Rn), r.len = 0#usize →
+    · have hruns_empty : ∀ {lo hi : Nat} (r : assemble.Runs Rn), r.len = 0#usize →
           TcpLayerSackInv.RunsInv (runsLaw laws) r lo hi := by
         intro lo hi r hlen0
         have hr_eq : r = { r with len := 0#usize } := by cases r; simp at hlen0; subst hlen0; rfl
         rw [hr_eq]
         exact TcpLayerTopDataArriveText.runsInv_clear (runsLaw laws) r lo hi
-      refine ⟨hrx_wf, htx_wf,
-        by rw [hrx_st]; exact hwf0.recv_storage,
-        by rw [htx_st]; exact hwf0.send_storage,
-        by rw [hearly_rows]; exact hwf0.early_rows,
-        by rw [hsacked_rows]; exact hwf0.sacked_rows,
-        hruns_empty row'.sacked hsacked_len,
-        hruns_empty row'.early hearly_len,
-        by rw [hack_delay]; exact hwf0.ack_delay_le,
-        hchal,
-        by rw [hka_ms]; exact hwf0.keep_alive_ms_ok,
-        by rw [hut_ms]; exact hwf0.user_timeout_ms_ok,
-        by rw [hka_intvl]; exact hwf0.keep_alive_intvl_ms_ok,
-        by rw [hka_probes]; exact hwf0.keep_alive_probes_ok,
-        by rw [hidle, hka_ms, hut_ms]; exact hwf0.idle_off_iff,
-        (fun _ => ⟨by rw [howes, hreset, hlive_rst], by rw [htimers]; rewrite [conn.Timers.NONE_eq]; rfl, hdef0⟩),
-        (fun hlis => by rw [hstate] at hlis; cases hlis),
-        (fun hft' => by rw [hstate] at hft'; exact False.elim hft'),
-        by rw [hflight]; exact FlightSlotWf.of_cleared _ _ _ _ _ _,
-        hwf0.initial_none.of_frame hiss_kept hinitial_kept (by rw [hmax_kept]),
-        (fun h => by rw [hstate] at h; cases h),
-        fun put => nomatch hfirst.symm.trans put⟩
+      exact (hRows.slot_wf at_ row hslot).ended hrx_wf htx_wf htx_empty (hruns_empty row'.sacked hsacked_len)
+        (hruns_empty row'.early hearly_len) (by rw [howes, hreset, hlive_rst]) hdef0 hstate htimers hrx_st htx_st
+        hearly_rows hsacked_rows hack_delay hsettings hchal hka_ms hut_ms hidle hflight hiss_kept hmax_kept
+        hinitial_kept hfirst
     · intro _
       have named : slotRecordId at_ row' ∈ names (toHostLog (l ++ [ev1, ev2])) := by
         rw [hrec_id']

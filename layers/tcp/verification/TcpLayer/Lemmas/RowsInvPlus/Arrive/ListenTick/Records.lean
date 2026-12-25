@@ -270,7 +270,7 @@ theorem listen_tick_records
     have answered0 : arrive_row_with bR bM eR eM current after.key decoded seg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer current seg) eff = ok (.None, ready) := by
       refine TcpLayerListenMtu.listener_row_reads bR bM eR eM current after.key decoded seg bytes net ce eff ends
-        readEnds hlistens wakeFar localTime (TcpLayerListenMtu.listener_still rows0 hslot_after hlistens) ?_
+        readEnds hlistens wakeFar localTime (TcpLayerListenMtu.listener_still (row := current) rows0 hslot_after hlistens) ?_
       have ls := TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM ready after.key
         decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends eff
       rcases ignore with hr | ⟨hnr, hna, hdrop⟩
@@ -369,7 +369,7 @@ theorem listen_tick_records
           rw [TcpLayerCookieListenMtu.arrive_row_with_mtu_free _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ deviceMtu 0#u32
             (.inr (.inl (bne_iff_ne.mpr ackSet))), TcpLayerTakeGeneral.arrive_row_with_mtu_zero]
           exact TcpLayerListenMtu.listener_row_reads bR bM eR eM current after.key decoded seg bytes net ce eff ends
-            readEnds hlistens wakeFar localTime (TcpLayerListenMtu.listener_still rows0 hslot_after hlistens)
+            readEnds hlistens wakeFar localTime (TcpLayerListenMtu.listener_still (row := current) rows0 hslot_after hlistens)
             ((TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM ready after.key
               decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends eff).2.1
               noRst (bne_iff_ne.mpr ackSet))
@@ -517,7 +517,7 @@ theorem listen_tick_records
               deviceMtu = ok (.None, stamped) :=
             TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM current after.key decoded seg bytes
               net ce eff deviceMtu ends readEnds hlistens wakeFar localTime
-              (TcpLayerListenMtu.accepted_still laws acceptRun) listened
+              (TcpLayerListenMtu.accepted_still laws (accepted := acceptedRow) acceptRun) listened
           have quietReset : Tcp.row_would_owe_reset mem after slot seg = ok false := by
             rw [wouldReset]; simp [noAck]
           have quietOpening : Tcp.syn_would_owe_reset mem after slot seg decoded.options.mss net deviceMtu =
