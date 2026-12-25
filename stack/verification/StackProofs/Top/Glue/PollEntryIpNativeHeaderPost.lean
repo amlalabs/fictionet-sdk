@@ -21,7 +21,7 @@ variable {R MB : Usize}
 /-- Exact refusal cause for `Host.header_for = ok (.Never f)` against live
 addresses, PMTU caches, and nonempty static routes `r4`/`r6`. -/
 def NativeHeaderRefusal
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
@@ -54,7 +54,7 @@ def NativeHeaderRefusal
 specification on `IpNativeEvolvedInv` across the entire `68..65535` device MTU
 range and arbitrary live static routes `r4`/`r6`. -/
 structure IpNativeHeaderPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
@@ -122,7 +122,7 @@ structure IpNativeHeaderPost
 `IpNativeEvolvedInv` across the full `68..65535` link MTU range when the
 request's address family has no active static routes. -/
 structure IpNativeHeaderRfcPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)

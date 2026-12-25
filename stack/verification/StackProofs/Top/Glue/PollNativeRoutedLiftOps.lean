@@ -32,7 +32,7 @@ variable {R MB : Usize}
 
 /-- Helper projecting `IpNativeRoutedInv` to `IpNativeEvolvedInv` by clearing the
 Redirect slot and route cache when an operation is Redirect-blind. -/
-theorem IpNativeRoutedInv.toEvolvedCleared {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeRoutedInv.toEvolvedCleared {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -51,7 +51,7 @@ theorem IpNativeRoutedInv.toEvolvedCleared {c : Config} {e4 : List Cidr4} {e6 : 
 /-- `Ip.set_acquiring4` preserves `IpNativeRoutedInv` verbatim (leaving routes,
 Redirect state, and `q.paths` unchanged). -/
 theorem ipNativeRoutedInv_set_acquiring4
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (enabled : Bool) :
@@ -67,7 +67,7 @@ theorem ipNativeRoutedInv_set_acquiring4
 
 /-- `Ip.max_sizes4` on `IpNativeRoutedInv` (identical behavior, Redirect-blind). -/
 theorem ipNativeRoutedInv_max_sizes4
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (now : U64) (query : U32 × U32 × U8)
@@ -82,7 +82,7 @@ theorem ipNativeRoutedInv_max_sizes4
 
 /-- `Ip.wake` on `IpNativeRoutedInv` (Redirect-blind). -/
 theorem ipNativeRoutedInv_wake_native
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -123,7 +123,7 @@ theorem ipNativeRoutedInv_wake_native
 /-- IPv4 `Ip.path_too_big` on `IpNativeRoutedInv`, preserving active IPv4
 Redirect, static routes, `q.paths.routes`, and `IpNativeStaticRoutes6Clean`. -/
 theorem ipNativeRoutedInv_path_report_v4
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (now : U64) (t : fictionet_interface_datagrams.TooBig) (d : Array U8 4#usize)
@@ -198,7 +198,7 @@ theorem ipNativeRoutedInv_path_report_v4
 /-- IPv6 `Ip.path_too_big` on `IpNativeRoutedInv`, preserving active IPv4
 Redirect, static routes, `q.paths.routes`, and `IpNativeStaticRoutes6Clean`. -/
 theorem ipNativeRoutedInv_path_report_v6
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (now : U64) (t : fictionet_interface_datagrams.TooBig) (d : Array U8 16#usize)
@@ -345,7 +345,7 @@ theorem ipNativeRoutedInv_path_report_v6
     rw [ite_eq_right hge] at hrun; exact keep (Or.inl hlt_v) hrun
 
 theorem IpNativeRoutedInv.routes4_empty_iff
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -353,7 +353,7 @@ theorem IpNativeRoutedInv.routes4_empty_iff
   h.toEvolvedCleared.routes4_empty_iff
 
 theorem IpNativeRoutedInv.routes6_empty_iff
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -362,7 +362,7 @@ theorem IpNativeRoutedInv.routes6_empty_iff
 
 /-- Exact live IPv4 next-hop lookup on `IpNativeRoutedInv`. -/
 theorem IpNativeRoutedInv.next_hop4_lookup
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -384,7 +384,7 @@ theorem IpNativeRoutedInv.next_hop4_lookup
 
 /-- Exact live IPv6 next-hop lookup on `IpNativeRoutedInv`. -/
 theorem IpNativeRoutedInv.next_hop6_lookup
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -398,7 +398,7 @@ theorem IpNativeRoutedInv.next_hop6_lookup
     next_hop6_at_static_spec (ipMem R MB) s.host s6 s.host.routes6.to_slice
       hs6 hs6le rfl dst now
   obtain ⟨res, hrun, hres⟩ := ok_of_spec hspec
-  rw [h.cfgEq, hs6eq] at hres
+  rw [h.cfgEq, hs6eq, ← h.six.networks] at hres
   have hr6eq : s.host.routes6.to_slice.val.take s.host.routes6_len.val = r6 := by
     simpa only [Array.val_to_slice, liveRoutes6] using h.routes6Take
   rw [hr6eq] at hlpm
@@ -406,7 +406,7 @@ theorem IpNativeRoutedInv.next_hop6_lookup
 
 /-- `Host.payload_max6` readback on `IpNativeRoutedInv`. -/
 theorem IpNativeRoutedInv.payload_max6_at
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -419,7 +419,7 @@ theorem IpNativeRoutedInv.payload_max6_at
 
 /-- Monotonic `Host.set_now` preserves `IpNativeRoutedInv` and establishes `Last6Fresh r6`. -/
 theorem IpNativeRoutedInv.set_now_monotone
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -478,7 +478,7 @@ theorem IpNativeRoutedInv.set_now_monotone
 
 /-- Unconditional `Sending.Later` clause on `IpNativeRoutedInv`. -/
 theorem ipNativeRoutedInv_header_later_clause
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {rq : fictionet_interface_datagrams.IpSend U32 Unit}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)

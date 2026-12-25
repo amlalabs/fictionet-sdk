@@ -41,7 +41,7 @@ runs to `q`, which `s` is related to, whose IPv6 reassemblies satisfy `zeroOk`, 
 `l` takes and gives, and the host clock is `l`'s latest time. -/
 structure IpRelPre
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (h : List IpEv) (q : Whole.State) : Prop where
   runs : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices) l q
@@ -57,7 +57,7 @@ to the host clock (`IpLayerAge.ip_age`), so a call that reads them without movin
 RFC state's. -/
 structure IpRelAt
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (h : List IpEv) (q : Whole.State) : Prop
     extends IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q where
@@ -72,14 +72,14 @@ explicit upper-layer `.released` event), matching `LayerJoin.chain_arrive` /
 `LayerJoin.chain_held` and `LayerRfc.Reach.release` / `Reach.heldRefused`. -/
 def IpRelEntries
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (h : List IpEv) : Prop :=
   ∃ q : Whole.State, IpRelAt mem H c e4 e6 g4 g6 ct zeroOk s l h q
 
 abbrev IpRelCore
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) :=
   IpRelEntries mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)))
 
@@ -103,7 +103,7 @@ def IpRelHosts
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev)
     (h : List IpEv) : Prop :=
-  ∃ (c : Config) (e6 : List Cidr6), GatewayOf c₀ c ∧
+  ∃ (c : Config) (e6 : Addresses6), GatewayOf c₀ c ∧
     IpRelCore mem H c e4 e6 g4 g6 ct s l h
 
 /-- `HeldThen` of a relation holds of any relation the first implies. -/
@@ -156,7 +156,7 @@ theorem runs_start_imp {Q E : Type} {P P' : Q → Prop} {step : Q → E → Q �
 /-- The runs of a related state, from `Whole.State.Initial`. -/
 theorem IpRelPre.runsInit
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
     (r : IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q) :
@@ -167,7 +167,7 @@ theorem IpRelPre.runsInit
 reconfigure it or set the loopback setting or reassembly timeout, extends the run, and the host keeps its configuration. -/
 theorem IpRelPre.snoc
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q q' : Whole.State}
     {e : Whole.Ev} (r : IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q)

@@ -130,7 +130,7 @@ theorem ipEvolvedStep_routes6_eq {c₀ : Config}
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := step; rfl
   | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; rfl
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, _, hbr⟩ := step
+    obtain ⟨_, _, _, _, hbr⟩ := step
     rcases hbr with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
 
 theorem ipEvolvedLogHasRoutes6_eq_of_runs
@@ -389,7 +389,7 @@ theorem ipNativeRoutes6CleanLog_append_of_kept_no_unit
 structure IpNativeCleanAt
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
     (st : IpEvolvedState) : Prop where
@@ -424,7 +424,7 @@ theorem IpNativeCleanRel.cleanLog
 
 /-- Explicit step-by-step clean run witness derived directly from `IpNativeCleanAt`. -/
 theorem IpNativeCleanAt.toCleanRuns
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}

@@ -15,7 +15,7 @@ namespace StackGlue.Poll
 
 /-- The drops `drops` at `t` are events `es` of the evolved history. -/
 theorem evolved_drops
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {st : IpEvolvedState} {q' : Whole.State}
     {t : Nat} {drops : List StackBoundary.Frame}
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)

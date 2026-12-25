@@ -28,7 +28,7 @@ section V6SendReportEvolved
 variable {R MB : Usize}
 
 /-- The next hop of the host: by the router of the longest static route, else by the default one. -/
-theorem IpEvolvedInv.next_hop6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpEvolvedInv.next_hop6 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (dst : U128) :
     Host.next_hop6 (StackEffect.Tx.ipMem R MB) s.host dst =
@@ -38,10 +38,10 @@ theorem IpEvolvedInv.next_hop6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
   have rows : s.host.routes6.to_slice.val.take s.host.routes6_len.val = r6 := by
     simpa only [Array.val_to_slice, liveRoutes6] using inv.routes6Take
   rw [Host.next_hop6, next_hop6_at_static_exact _ s.host addresses s.host.routes6.to_slice read bound rfl, same,
-    rows, inv.cfgEq]
+    ← inv.six.networks, rows, inv.cfgEq]
 
 /-- The host picks the longest static route to the destination. -/
-theorem IpEvolvedInv.longest6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpEvolvedInv.longest6 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (dst : U128) :
     LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv s.host.now.val
@@ -50,7 +50,7 @@ theorem IpEvolvedInv.longest6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     (by simpa only [Array.val_to_slice, liveRoutes6] using inv.routes6Take) dst s.host.now
 
 /-- The router of that route, when there is one. -/
-theorem IpEvolvedInv.router6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpEvolvedInv.router6 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {dst gw : U128}
     (chosen : selectRoute6 r6 dst s.host.now = some gw) :
@@ -59,7 +59,7 @@ theorem IpEvolvedInv.router6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
 
 /-- Static-route black-box wrapper for 3-piece `v6.report` on `IpEvolvedInv`. -/
 theorem v6_report_evolved_3
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast)
@@ -89,11 +89,11 @@ theorem v6_report_evolved_3
       | none =>
           v6Src (wire inv0.val) = 0 ∨ v6Src (wire inv0.val) = 1 ∨ v6IsMulticast (v6Src (wire inv0.val)) = true ∨
           ((v6IsMulticast (v6Dst (wire inv0.val)) = true ∨ cast ≠ .Unicast) ∧ rep.group = false) ∨
-          (e6 = [] ∧ h' = s.host) ∨
+          (e6.held = [] ∧ h' = s.host) ∨
           (∃ src_ : U128, src_.val = v6Src (wire inv0.val) ∧ hop6Of c'.gateway6 e6 src_ = none ∧ h' = s.host ∧
             v6Src (wire inv0.val) ≠ 0 ∧ v6Src (wire inv0.val) ≠ 1 ∧ v6IsMulticast (v6Src (wire inv0.val)) = false ∧
             ((v6IsMulticast (v6Dst (wire inv0.val)) = false ∧ cast = .Unicast) ∨ rep.group = true) ∧
-            ∃ from_, (∃ e ∈ e6, e.address = from_) ∧
+            ∃ from_, (∃ e ∈ e6.held, e.address = from_) ∧
               ((nodeAddresses (hostOf c' e4 e6 g4 g6)).unicastDst (BitVec.ofNat 128 (v6Dst (wire inv0.val))) →
                 from_.val = v6Dst (wire inv0.val))) ∨
           (s.host.icmp.len.val = s.host.icmp.count.val ∧ h' = s.host) ∨

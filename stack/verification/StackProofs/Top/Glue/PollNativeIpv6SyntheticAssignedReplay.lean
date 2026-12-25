@@ -174,7 +174,7 @@ theorem native_five_ipv6_synthetic_assigned_after_configure {R MB : Usize}
       assignedFrom after.host.six 0 = syntheticFiveIpv6Entries ∧
       liveAddrs6 after = syntheticFiveIpv6Entries.take 4 ∧
       after.host.config.mtu = before.ip.host.config.mtu ∧
-      ¬ ∃ q, SixRel after.host.six (liveAddrs6 after) after.host.config.gateway6 q := by
+      ¬ ∃ q, SixRel after.host.six (liveAddresses6 after) after.host.config.gateway6 q := by
   let entries := syntheticFiveIpv6Entries
   let inputs := entries.map (·.address)
   have initial : SyntheticAssignedTable entries [] configured.ip := by
@@ -230,7 +230,7 @@ theorem native_high_mtu_configure_then_synthetic_five_assigned
       after.host.config.mtu = 1500#usize ∧
       assignedFrom after.host.six 0 = syntheticFiveIpv6Entries ∧
       liveAddrs6 after = syntheticFiveIpv6Entries.take 4 ∧
-      ¬ ∃ q, SixRel after.host.six (liveAddrs6 after) after.host.config.gateway6 q := by
+      ¬ ∃ q, SixRel after.host.six (liveAddresses6 after) after.host.config.gateway6 q := by
   obtain ⟨cold, configured, started, configuredNative, owned, ownedAssigned, fifth⟩ :=
     native_1500_configure_five_static_ipv6 sources now
   have fresh := native_contrast_fresh_stack sources now 1500#usize (by decide) started

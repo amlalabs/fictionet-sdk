@@ -84,7 +84,7 @@ private structure SilentAt (H : Whole.Hosts) (t : Nat) (e : Whole.Ev) : Prop whe
   time : (Whole.whole H ipChoices).time e = some t
   answered : ¬ LeavesUnanswered e
 
-private theorem silent_of_aged {H : Whole.Hosts} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+private theorem silent_of_aged {H : Whole.Hosts} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
     {g6 : List U128} {t : Nat} {q1 qa : Whole.State} {ag : List Whole.Ev} (aged : SilentRun6 c e4 e6 g4 g6 t q1 ag qa) :
     ∀ e ∈ ag, SilentAt H t e := fun e inside => by
   obtain ⟨below, above, up, down, time, kind⟩ := aged.silent e inside
@@ -166,7 +166,7 @@ private theorem fits_after_drop {hc : HostConfig} {t : Nat} {expiry : U64} {q be
 ring is too long for its path.** `rel` holds of IP in every state that `ip_meets_rfc` reaches. That is IP without static
 routes, with or without a default gateway: `rel` says that IP holds no static route, and nothing is said here of a host that does. -/
 theorem arrive_makes_room {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts} {c : Config}
-    {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
+    {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
     (rel : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) ip l h q)
     {now : U64} {packet : fictionet_interface_packets.IpInput (Slice U8)}

@@ -19,7 +19,7 @@ variable {R MB : Usize}
 
 /-- The IPv6 packet `f` is owed at `now` over `selected`, the longest static route to its
 destination, or over the default router with none. -/
-structure RoutedFrame6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r6 : List routes.Route6)
+structure RoutedFrame6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128) (redirect : Option (U32 × U32 × U8 × U32)) (now : Nat)
     (selected : Option U128) (f : StackBoundary.Frame) : Prop where
   long : 40 ≤ f.bytes.length
@@ -30,7 +30,7 @@ structure RoutedFrame6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r6 : Li
     (selected.map UScalar.bv)
 
 /-- A frame that encodes an IPv6 packet to `dst` is owed over the longest static route to `dst`. -/
-theorem RoutedFrame6.of_encodes {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem RoutedFrame6.of_encodes {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {redirect : Option (U32 × U32 × U8 × U32)} {f : StackBoundary.Frame} {dst : U128}

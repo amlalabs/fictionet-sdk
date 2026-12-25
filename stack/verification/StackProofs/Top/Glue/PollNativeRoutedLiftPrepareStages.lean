@@ -40,7 +40,7 @@ theorem ipNativeRouted_runs_append
 /-- Embed normal host events in the routed history. -/
 theorem runs_native_normal_to_routed
     {c₀ : Config} {g4 : List U32} {g6 : List U128}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {st : IpEvolvedState} {es : List Whole.Ev} {q' : Whole.State}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hRuns : Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es q')
@@ -99,7 +99,7 @@ private theorem runs_nil_eq_ps {S E : Type} {init : S → Prop} {step : S → E 
 structure RoutedPrepareStagesPostFor
     (c₀ : Config) (g4 : List U32) (g6 : List U128)
     (initial : IpEvolvedState → Prop)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (st : IpEvolvedState) (now : U64)
     (o : Option (layer.Header (Frame U32))) (s3 : StackDriven.IpState R MB)
@@ -140,7 +140,7 @@ structure RoutedPrepareStagesPostFor
 abbrev RoutedPrepareStagesPost
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (st : IpEvolvedState) (now : U64)
     (o : Option (layer.Header (Frame U32))) (s3 : StackDriven.IpState R MB)
@@ -153,7 +153,7 @@ abbrev RoutedPrepareStagesPost
 theorem ipNativeRouted_prepare_stages_from
     {c₀ : Config} {g4 : List U32} {g6 : List U128}
     {initial : IpEvolvedState → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {st : IpEvolvedState}
     (now : U64)
@@ -693,7 +693,7 @@ theorem ipNativeRouted_prepare_stages_from
 theorem ipNativeRoutedAt_prepare_stages
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64)

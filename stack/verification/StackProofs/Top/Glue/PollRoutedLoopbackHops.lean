@@ -22,7 +22,7 @@ open IpLayerWire IpLayerHost FictionetSpec.Ip FictionetSpec.Ip.Host
 def routedHopConfig : Config := { initStackIpConfig 1500#usize true with gateway4 := routedDefault4 }
 
 theorem routed_not_direct (c : Config) (dst : U32) (which : dst = routedPeer4 ∨ dst = routedOffTable4) :
-    direct4 (hostOf c [bareIpLoopbackCidr] [] [] [])
+    direct4 (hostOf c [bareIpLoopbackCidr] ⟨[], []⟩ [] [])
       (natBytes 4 bareIpLoopbackCidr.address.val) (natBytes 4 dst.val) = false := by
   rcases which with rfl | rfl <;>
   · unfold direct4 connected4 sameNet4 broadcastTo4 hostOf RfcFormIpReading.ipHostOf

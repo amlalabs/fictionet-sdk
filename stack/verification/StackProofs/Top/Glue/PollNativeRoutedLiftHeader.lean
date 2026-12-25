@@ -107,7 +107,7 @@ private theorem routed_forall₂_snoc {α β : Type} {P : α → β → Prop}
   | cons hab _ ih => exact .cons hab ih
 
 theorem IpNativeRoutedAt.hostConfig_eq
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -117,7 +117,7 @@ theorem IpNativeRoutedAt.hostConfig_eq
   exact hostsOfConfig_now atSt.cfgBase atSt.inv.six (atSt.inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.loopback atSt.inv.timeout4
 
 theorem IpNativeRoutedAt.runsInit
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -128,7 +128,7 @@ theorem IpNativeRoutedAt.runsInit
 /-- Lift an `IpNativeRoutedHeaderRfcPost` into `IpNativeRoutedHeaderClause`,
 preserving `IpNativeRoutedInv` and `IpNativeStaticRoutes6Clean`. -/
 theorem ipNativeRoutedRel_header_of_rfcPost
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}

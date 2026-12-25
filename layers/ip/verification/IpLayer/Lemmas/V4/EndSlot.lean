@@ -38,7 +38,7 @@ structure Reported4 (c : Config) (cfg : HostConfig) (view : IpAdmissionView) (pa
 /-- What `Ip::end_slot` leaves of the slot `atIdx`, whose IPv4 reassembly is `r`: the host `h1`, the table `r1` and
 the Time Exceeded `owe`, if any. -/
 structure EndedSlot4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r4 : List routes.Route4) (r6 : List routes.Route6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128) (tableCfg : HostConfig)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (atIdx : Usize) (eff : U64)
     (ss : Slice reasm.Slot) (hvl : atIdx.val < ss.val.length) (r : FictionetSpec.Ip.Host.Reassembly)
@@ -60,7 +60,7 @@ structure EndedSlot4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 /-- `Ip::end_slot` on an active slot with an IPv4 key: the slot is freed, and the Time Exceeded about the
 reassembly's first fragment is owed unless the host has a reason to stay quiet. -/
 theorem end_slot4_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (fresh : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     {tableCfg : HostConfig} (table : ReasmInv mem tableCfg s.reasm q.reasm)
@@ -153,7 +153,7 @@ theorem end_slot4_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 `h1` and reassembly `r1` after it, refining `expireReasm4` owing the frames `owe`. -/
 structure EndSlot4Post
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (atIdx : Usize) (eff : U64) (ss : Slice reasm.Slot) (hvl : atIdx.val < ss.val.length)
     (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -184,7 +184,7 @@ structure EndSlot4Post
 
 section Ended
 
-variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c c₀ : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c c₀ : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {tableCfg : HostConfig}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {atIdx : Usize} {eff : U64}
     {ss : Slice reasm.Slot} {hvl : atIdx.val < ss.val.length} {r : FictionetSpec.Ip.Host.Reassembly}
@@ -276,7 +276,7 @@ end Ended
 
 /-- Without static routes the invariant holds again after the end. -/
 theorem EndedSlot4.inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
-    {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {atIdx : Usize} {eff : U64} {ss : Slice reasm.Slot}
     {hvl : atIdx.val < ss.val.length} {r : FictionetSpec.Ip.Host.Reassembly}
     {h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -312,7 +312,7 @@ theorem EndedSlot4.inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c 
 deadline `eff`: one `expireReasm4` step, the slot freed, `IpInv` kept. -/
 theorem end_slot4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)

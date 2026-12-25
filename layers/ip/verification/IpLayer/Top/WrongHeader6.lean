@@ -38,7 +38,7 @@ private theorem walk_first_stopped {cfg : HostConfig} {p : Bytes} {limit fuel : 
     all_goals cases ends
 
 /-- The headers of a packet with such an error do not lead to No Next Header. -/
-private theorem walk_not_noNext_of_decode_err (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+private theorem walk_not_noNext_of_decode_err (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
     (g6 : List U128) (b : Bytes) {refusal : fictionet_proto_ip.ipv6.Error} {e : Ipv6Error}
     (named : Ipv6Walk.spec6 refusal = some e) (wrong : Ipv6HasError Ipv6Walk.C b e)
     (within : ipv6OptionLimitAt Ipv6Walk.C 8 b = none) (long : e ≠ .truncated)
@@ -106,7 +106,7 @@ theorem stops6_of_decode {cfg : HostConfig} {p : List UInt8}
   · cases report
   · exact stops
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {taken : TakenAddress}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {taken : TakenAddress}
   {p : Slice U8} {decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error} {e : Ipv6Error}
 
 /-- A packet the native decoder refuses for an error, or reads as far as an AH or ESP, has the error `hostError6` names,

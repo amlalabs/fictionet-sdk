@@ -6,6 +6,7 @@ mod group_echo;
 mod ip;
 mod multicast_and_rfc;
 mod no_hangs;
+mod on_link6;
 mod pmtu6;
 mod receive_rules;
 mod route_clock;

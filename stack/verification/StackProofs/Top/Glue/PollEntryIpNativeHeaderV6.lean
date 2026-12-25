@@ -36,7 +36,7 @@ produces `IpNativeHeaderPost` for arbitrary live static routes `r4`/`r6`,
 plus `IpNativeHeaderRfcPost` (`Whole.Step` events) whenever
 `r6 = []`. -/
 theorem ipNativeEvolvedInv_header_v6_both
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
@@ -211,7 +211,7 @@ theorem ipNativeEvolvedInv_header_v6_both
               · refine mkArg6 hhf (fun pay _ => not_built6_of_not_held hsrc_eq hsne0 (Bool.eq_false_iff.mpr fun held => ?_) pay)
                 exact hs_ok (.inr ⟨fun zero => hsne0 (UScalar.eq_of_val_eq (by rw [zero]; rfl)), .inl held⟩)
             · have hs_held (nil : r6 = []) : (src128.val = 0 ∧ boot6 = true) ∨
-                  (src128.val ≠ 0 ∧ e6.any (fun e => e.address == src128) = true) := by
+                  (src128.val ≠ 0 ∧ e6.held.any (fun e => e.address == src128) = true) := by
                 rw [nil] at hs_ok; exact hs_ok.held_of_nil
               obtain ⟨hopOpt, hConfHop, hnh6_at⟩ := hinv.next_hop6_lookup dst128 s.host.now
               have hnh6 : Host.next_hop6 (ipMem R MB) s.host dst128 =
@@ -504,7 +504,7 @@ theorem ipNativeEvolvedInv_header_v6_both
 `Never` specification on `IpNativeEvolvedInv` with arbitrary live static routes
 `r4`/`r6`. -/
 theorem ipNativeEvolvedInv_header_v6
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
@@ -518,7 +518,7 @@ theorem ipNativeEvolvedInv_header_v6
 /-- Full native `68..65535` IPv6 `Whole.Step` header specification on
 `IpNativeEvolvedInv` when `r6 = []`. -/
 theorem ipNativeEvolvedInv_header_v6_rfc
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
@@ -529,7 +529,7 @@ theorem ipNativeEvolvedInv_header_v6_rfc
   ⟨o, hr rfl⟩
 
 private theorem header_v6_total_native
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
@@ -611,7 +611,7 @@ private theorem header_v6_total_native
 the full `68..65535` device MTU range and arbitrary live static routes `r4`/`r6`
 (zero `Last6Fresh` or `aged` precondition). -/
 theorem ipNativeEvolvedInv_header_totality
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (rq : IpSend U32 Unit) :

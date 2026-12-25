@@ -51,7 +51,7 @@ def ConfiguredHop4 (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
 /-- Exact live IPv6 next-hop selection against installed static routes `r6` at
 clock `now` (multicast, link-local, connected prefix, longest-prefix unexpired
 static route, then configured default gateway). -/
-def ConfiguredHop6 (c : Config) (e6 : List Cidr6) (r6 : List routes.Route6)
+def ConfiguredHop6 (c : Config) (e6 : Addresses6) (r6 : List routes.Route6)
     (now : U64) (dst : U128) (hop : Option U128) : Prop :=
   ∃ staticGateway : Option U128,
     LongestPrefixRoute6 (staticRoutes6Of r6) dst.bv now.val (staticGateway.map UScalar.bv) ∧
@@ -69,7 +69,7 @@ theorem configuredHop4_empty {c : Config} {e4 : List Cidr4}
   · intro heq
     exact ⟨none, by simp [staticRoutes4Of, LongestPrefixRoute4], heq⟩
 
-theorem configuredHop6_empty {c : Config} {e6 : List Cidr6} {now : U64} {dst : U128}
+theorem configuredHop6_empty {c : Config} {e6 : Addresses6} {now : U64} {dst : U128}
     {hop : Option U128} :
     ConfiguredHop6 c e6 [] now dst hop ↔ hop = hop6Of c.gateway6 e6 dst := by
   constructor
@@ -86,7 +86,7 @@ records the live `ConfiguredHop6` choice from its fill time `t₀ ≤ host.now` 
 the exact `last6_until` expiry bound, so monotonic ticks (`Host.tick`, IPv4
 `wrap`) preserve it unconditionally while `Host.set_now` (in `prepare` and IPv6
 `wrap`) clears expired entries and certifies freshness `now < last6_until`. -/
-structure IpSendRouteCache (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+structure IpSendRouteCache (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) : Prop where
   last4Cache : ∀ d nh, s.host.last4 = (d, some nh) →
@@ -94,7 +94,7 @@ structure IpSendRouteCache (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
       hop4For c e4 none src d tos = some nh
   last6Cache : ∀ src dst nh, s.host.last6 = (src, dst, some nh) →
-    e6.any (fun e => decide (e.address = src)) = true ∧
+    e6.held.any (fun e => decide (e.address = src)) = true ∧
     (r6 = [] → hop6Of c.gateway6 e6 dst = some nh) ∧
     (r6 ≠ [] → ∃ t₀ : U64, t₀.val ≤ s.host.now.val ∧ t₀.val < s.host.last6_until.val ∧
       ConfiguredHop6 c e6 r6 t₀ dst (some nh) ∧
@@ -107,13 +107,13 @@ def IpSendLast6Fresh (r6 : List routes.Route6) (s : StackDriven.IpState R MB) : 
   r6 ≠ [] → s.host.last6.2.2 = none ∨ s.host.now.val < s.host.last6_until.val
 
 theorem IpSendRouteCache.last6_hop_at_now
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB}
     (hc : IpSendRouteCache c e4 e6 r4 r6 s)
     (hFresh : IpSendLast6Fresh r6 s)
     {src dst nh : U128} (hHit : s.host.last6 = (src, dst, some nh)) :
-    e6.any (fun e => decide (e.address = src)) = true ∧
+    e6.held.any (fun e => decide (e.address = src)) = true ∧
     ConfiguredHop6 c e6 r6 s.host.now dst (some nh) := by
   obtain ⟨hHeld, hEmpty, hNonEmpty⟩ := hc.last6Cache src dst nh hHit
   refine ⟨hHeld, ?_⟩
@@ -132,7 +132,7 @@ with `last4`/`last6` upgraded to `IpSendRouteCache` so live static IPv4
 and IPv6 route caches (`wrap6` + `last6_until`) are preserved across every send,
 prepare, emit, unsent, deferred, and commit step. -/
 structure IpConfiguredSendInv
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) : Prop where
@@ -151,7 +151,7 @@ structure IpConfiguredSendInv
   addr4 : ∃ s4, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
     s.host.v4_len.val ≤ s4.length ∧ s4.val.take s.host.v4_len.val = e4
   addr6 : ∃ s6, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
-    s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6
+    s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6.held
   groups4Len : s.host.groups4_len.val ≤ 8
   groups4Take : s.host.groups4.val.take s.host.groups4_len.val = g4
   groups6Len : s.host.groups6_len.val ≤ 8
@@ -203,7 +203,7 @@ structure IpConfiguredSendInv
 
 namespace IpConfiguredSendInv
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
   {s : StackDriven.IpState R MB} {q : Whole.State}
 
@@ -398,10 +398,11 @@ theorem next_hop6_lookup (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
       Host.next_hop6_at (ipMem R MB) s.host dst now =
         ok (hop.map fun gateway => .V6 (core.num.U128.to_be_bytes gateway)) := by
   obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop6_live_lookup h.bounds dst now
-  have he6 : liveAddrs6 s = e6 := by
+  have he6 : liveAddresses6 s = e6 := by
     obtain ⟨s6, hs6, _, ht6⟩ := h.addr6
     have : s6 = s.host.v6.to_slice := Result.ok_injective hs6.symm
-    subst this; simpa only [Array.val_to_slice, liveAddrs6] using ht6
+    subst this
+    exact congrArg₂ Addresses6.mk (by simpa only [Array.val_to_slice, liveAddrs6] using ht6) h.six.networks.symm
   rw [h.routes6Take] at hlpm
   rw [show liveGateway6 s = c.gateway6 from congrArg Config.gateway6 h.cfgEq, he6] at hrun
   exact ⟨hop6Of (sg.getD c.gateway6) e6 dst, ⟨sg, hlpm, rfl⟩, hrun⟩
@@ -479,7 +480,7 @@ variable {R MB : Usize}
 
 /-- Read the exact IPv6 path payload limit from the native MTU, payload cap and cache. -/
 theorem ip_payload_max6_of_readback
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (mtu : 68 ≤ c.mtu.val) (pmax : PayloadMax c e4 e6 g4 g6 s q)
@@ -539,7 +540,7 @@ theorem ip_payload_max6_of_readback
 /-- `Host.payload_max6` read at clock `T` under `IpConfiguredSendInv` (zero
 empty-route precondition). -/
 theorem ipConfiguredSendInv_payload_max6_at
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)

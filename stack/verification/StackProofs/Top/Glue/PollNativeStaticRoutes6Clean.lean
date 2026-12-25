@@ -428,7 +428,7 @@ theorem ipEvolvedStep_preserves_routes6Clean
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step
     exact clean
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, _, hc⟩ := step
+    obtain ⟨_, _, _, _, hc⟩ := step
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
       exact fun _ entry member => by simpa using (List.mem_filter.mp member).2
 
@@ -464,7 +464,7 @@ satisfies `IpNativeV4RefusalOperativeReady`: either `r4 = []`, or the path cache
 has no entry at `sendKey (sendOf rq [])`, or the found entry is that of the IPv4 Redirect
 in force, whose router is no broadcast address. -/
 theorem ipNativeV4RefusalOperativeReady_tooLarge_of_clean
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -523,7 +523,7 @@ theorem ipNativeV4RefusalOperativeReady_tooLarge_of_clean
 clause (zero frames emitted, state unchanged), and the explicit active Redirect
 witness whenever `r4 ≠ []` and the path cache holds an entry at `sendKey`. -/
 theorem ipNativeEvolvedAt_header_tooLarge_v4_of_clean
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -562,7 +562,7 @@ unchanged. Whenever `r6 ≠ []`, `last6` holds a cached IPv6 hop, and the IPv4
 wrap clock reaches `last6_until`, `Last6Fresh r6` holds before `wrap` and fails
 immediately after `wrap`. -/
 theorem ipNative_wrap4_breaks_last6Fresh_on_clock_advance
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {now : U64} {out out' : Slice U8}

@@ -24,7 +24,7 @@ variable {R MB : Usize}
 
 private theorem hop4WithStatic_fallback {c : Config} {e4 : List Cidr4}
     {ro : Option (U32 × U32 × U8 × U32)} {selected : Option U32} {src dst nh : U32} {tos : U8}
-    (hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
+    (hdir : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
     (hmiss : ∀ rs rd rt rg, ro = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos))
     (hhop : hop4WithStatic c e4 ro selected src dst tos = some nh) :
     (match selected with
@@ -40,7 +40,7 @@ private theorem hop4WithStatic_fallback {c : Config} {e4 : List Cidr4}
     cases selected <;> exact hhop
 
 theorem orderedFirstHopWithStatic_of_orderedHop4_some
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
     (hPaths : RoutedPaths c (redirOf s.host) paths)
@@ -53,11 +53,11 @@ theorem orderedFirstHopWithStatic_of_orderedHop4_some
       ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 nh.val) := by
   let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
   have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
-      direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
+      direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
     simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
   have hnot_rep : ∀ g, ¬ Replaceable (hostOf c e4 e6 g4 g6) paths false g := by
     intro g hr; unfold Replaceable at hr; rw [hPaths.failed] at hr; simp at hr
-  cases hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
+  cases hdir : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
   | true =>
     unfold hop4WithStatic at hhop; simp only [hdir, ↓reduceIte, Option.some.injEq] at hhop
     subst hhop; exact .onLink (hd_eq.trans hdir)
@@ -125,7 +125,7 @@ theorem orderedFirstHopWithStatic_of_orderedHop4_some
 `OrderedRoute4Match` selects `selected` and `hop4WithStatic` returns `none`,
 no `OrderedFirstHopWithStatic` exists under `r4 = [] ∨ NoStaleRoute4`. -/
 theorem not_orderedFirstHopWithStatic_of_orderedHop4_none
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
     (hPaths : RoutedPaths c (redirOf s.host) paths)
@@ -156,10 +156,10 @@ theorem not_orderedFirstHopWithStatic_of_orderedHop4_none
     rw [show hop4For c e4 (redirOf s.host) src dst tos = none from hnone] at none4
     exact none4 ⟨hop, hfh0⟩
   · have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
-        direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
+        direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
       simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
-    have hdir_f : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false := by
-      cases hd : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
+    have hdir_f : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false := by
+      cases hd : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
       | false => rfl
       | true => unfold hop4WithStatic at hnone; simp [hd] at hnone
     have hrem : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
@@ -215,7 +215,7 @@ theorem not_orderedFirstHopWithStatic_of_orderedHop4_none
 /-- No ordered IPv4 expiry reply exists when every local IPv4 source has no
 selected-row hop at exact clock `eff` (**ZERO `Routes4NoBcastTie`**). -/
 theorem no_orderedExpire4ReplyOk_of_all_none
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
@@ -265,7 +265,7 @@ ordered routing: ring saturation, selected-row hop refusal, and queued reply
 emission with exact bytes and ordered first hop. `data` is the part of the quote
 `quote` that the MTU has room for. -/
 inductive OrderedTimeExceededOutcome
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (from_ to_ : U32) (quote data : Slice U8) (h' : StackHost R MB) (owe : List StackBoundary.Frame) : Prop where
@@ -384,7 +384,7 @@ on `IpNativeEvolvedInv` (ZERO `Routes4NoBcastTie`): distinguishes
 ring saturation, selected-row hop refusal, and queued reply frames
 while preserving exact bytes and owed-frame count. -/
 theorem native_v4_send_time_exceeded_ordered_outcome
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -525,7 +525,7 @@ theorem native_v4_send_time_exceeded_ordered_outcome
 header decision yields both the exact ordered selection `OrderedRoute4Match` at
 exact clock `s.host.now` and the full operative `IpNativeHeaderClause`. -/
 theorem ipNativeEvolvedAt_header_noRoute_v4_ordered
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -593,9 +593,9 @@ theorem ipNativeEvolvedAt_header_noRoute_v4_ordered
         have hNone := senderHop4_none hNone
         unfold hop4WithStatic at hNone
         dsimp only [dst32] at hRedir
-        by_cases hDir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src32.val) (natBytes 4 (core.num.U32.from_be_bytes da).val) = true
+        by_cases hDir : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src32.val) (natBytes 4 (core.num.U32.from_be_bytes da).val) = true
         · simp [hDir] at hNone
-        · have hDirF : direct4 (hostOf c e4 [] [] []) (natBytes 4 src32.val) (natBytes 4 (core.num.U32.from_be_bytes da).val) = false :=
+        · have hDirF : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src32.val) (natBytes 4 (core.num.U32.from_be_bytes da).val) = false :=
             Bool.eq_false_iff.mpr hDir
           simp [hDirF, hRedir, IpLayerHost.gatewayHop4, hRedNonBcast] at hNone
       · cases bad

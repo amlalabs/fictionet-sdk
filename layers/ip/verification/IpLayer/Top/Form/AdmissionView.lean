@@ -18,7 +18,7 @@ namespace IpLayerTop
 structure IpAdmissionView where
   config : Config
   addresses4 : List Cidr4
-  addresses6 : List Cidr6
+  addresses6 : Addresses6
   routes4 : List routes.Route4
   routes6 : List routes.Route6
   redirect4 : Option (U32 × U32 × U8 × U32)
@@ -30,7 +30,7 @@ def IpAdmissionView.holds4 (view : IpAdmissionView) (address : U32) : Bool :=
 
 /-- The host has the IPv6 address `address`. -/
 def IpAdmissionView.holds6 (view : IpAdmissionView) (address : U128) : Bool :=
-  view.addresses6.any fun cidr => decide (cidr.address = address)
+  view.addresses6.held.any fun cidr => decide (cidr.address = address)
 
 /-- A unicast IPv4 source: not `0/8`, not `127/8`, below `224/4`. -/
 def unicastSource4 (address : U32) : Bool :=

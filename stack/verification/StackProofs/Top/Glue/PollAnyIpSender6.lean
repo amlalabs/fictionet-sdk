@@ -19,17 +19,17 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {clock : U64}
   {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
 
 /-- The sources `header_for` sends an IPv6 packet from at the clock `clock`: none, in address
 initialization; an address the host holds; one it only takes in. -/
-def SendSource6 (c : Config) (e6 : List Cidr6) (r6 : List routes.Route6) (clock : U64)
+def SendSource6 (c : Config) (e6 : Addresses6) (r6 : List routes.Route6) (clock : U64)
     (rq : IpSend U32 Unit) (src : U128) : Prop :=
   (src.val = 0 ∧ Initialization6Send (sendOf rq []) = true) ∨
     (src.val ≠ 0 ∧
-      (e6.any (fun e => e.address == src) = true ∨ takenSender6 c e6 r6 clock src = true))
+      (e6.held.any (fun e => e.address == src) = true ∨ takenSender6 c e6 r6 clock src = true))
 
 theorem takenSender6_nil {src : U128} : takenSender6 c e6 [] clock src = false := by
   simp [takenSender6, selectRoute6_nil]
@@ -37,14 +37,14 @@ theorem takenSender6_nil {src : U128} : takenSender6 c e6 [] clock src = false :
 /-- Without an IPv6 route the host sends from the addresses it holds only. -/
 theorem SendSource6.held_of_nil {src : U128} (may : SendSource6 c e6 [] clock rq src) :
     (src.val = 0 ∧ Initialization6Send (sendOf rq []) = true) ∨
-      (src.val ≠ 0 ∧ e6.any (fun e => e.address == src) = true) :=
+      (src.val ≠ 0 ∧ e6.held.any (fun e => e.address == src) = true) :=
   may.imp id fun ⟨set, from_⟩ => ⟨set, from_.resolve_right (by simp [takenSender6_nil])⟩
 
 /-- What the host only takes in and sends from, read off its own answers. -/
 theorem IpNativeEvolvedInv.takenSender6_run (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (src : U128) :
     ∃ takes holds, v6.Host.any_ip_ours6 (ipMem R MB) s.host src = ok takes ∧
       Host.holds6 (ipMem R MB) s.host src = ok holds ∧
-      holds = e6.any (fun cidr => cidr.address == src) ∧
+      holds = e6.held.any (fun cidr => cidr.address == src) ∧
       takenSender6 c e6 r6 s.host.now src = (takes && !holds) := by
   obtain ⟨addrs, read, fits, _⟩ := inv.addr4
   obtain rfl : addrs = s.host.v4.to_slice := (Library.ok_inj read).symm
@@ -52,10 +52,10 @@ theorem IpNativeEvolvedInv.takenSender6_run (inv : IpNativeEvolvedInv c e4 e6 r4
   obtain rfl : addrs6 = s.host.v6.to_slice := (Library.ok_inj read6).symm
   have reads := ipAdmissionView_reads s.host (by simpa using fits) (by simpa using fits6)
   have config : (ipAdmissionView s.host).config = c := inv.cfgEq
-  have held : (ipAdmissionView s.host).addresses6 = e6 := by simpa [ipAdmissionView] using taken
+  have held : (ipAdmissionView s.host).addresses6 = e6 := ipAdmissionView_addresses6 taken inv.six.networks
   have rows : (ipAdmissionView s.host).routes6 = r6 := inv.routes6Take
   have holds : (ipAdmissionView s.host).holds6 =
-      fun router => e6.any fun cidr => decide (cidr.address = router) := by
+      fun router => e6.held.any fun cidr => decide (cidr.address = router) := by
     funext router; rw [IpAdmissionView.holds6, held]
   refine ⟨_, _, reads.takes6_run src, reads.holds6_run src, ?_, ?_⟩
   · rw [holds]
@@ -127,7 +127,7 @@ theorem IpNativeEvolvedInv.later6_of_not_sendSource (inv : IpNativeEvolvedInv c 
     IpEffect.Pick6 (ipMem R MB) s.host rq src dst (.Err (notOwnAnswer6 s.host.six src)) := by
   obtain ⟨takes, holds, takesRun, holdsRun, holdsIs, is⟩ := inv.takenSender6_run src
   have nonzero : src.val ≠ 0 := fun zero => set (UScalar.eq_of_val_eq (by rw [zero]; rfl))
-  have notHeld : e6.any (fun e => e.address == src) = false :=
+  have notHeld : e6.held.any (fun e => e.address == src) = false :=
     Bool.eq_false_iff.mpr fun held => not (.inr ⟨nonzero, .inl held⟩)
   have notTaken : takenSender6 c e6 r6 s.host.now src = false :=
     Bool.eq_false_iff.mpr fun taken => not (.inr ⟨nonzero, .inr taken⟩)
@@ -145,7 +145,7 @@ theorem IpNativeEvolvedInv.later6_of_not_sendSource (inv : IpNativeEvolvedInv c 
     split
     · next same =>
       obtain ⟨⟨rfl, _⟩, _⟩ := same
-      have held : e6.any (fun e => e.address == source) = true := by
+      have held : e6.held.any (fun e => e.address == source) = true := by
         simpa [beq_iff_eq] using (inv.routeCache.last6_valid _ _ next stored).1
       rw [notHeld] at held; cases held
     · rfl
@@ -168,7 +168,7 @@ structure SenderWrote6 (host : HostConfig) (c : Config) (rq : IpSend U32 Unit) (
 
 /-- The packet written for a send from `s`, and that the host with the source among its own may
 send it. -/
-theorem sender6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem sender6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (clock : U64)
     (rq : IpSend U32 Unit) (s d : Std.Array U8 16#usize) (nh : U128) (out : Slice U8)
     (hsrc_eq : rq.source = .V6 s) (hdst_eq : rq.destination = .V6 d)

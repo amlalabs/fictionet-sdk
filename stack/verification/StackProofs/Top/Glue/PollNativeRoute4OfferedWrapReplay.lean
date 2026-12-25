@@ -33,7 +33,7 @@ private theorem header4_now_ready_and_fits
   | Never _ => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq, reduceCtorEq] at tail
 
 private theorem header_for_now_ready_and_fits4
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 4#usize}
@@ -67,7 +67,7 @@ private theorem header_for_now_ready_and_fits4
 /-- The actual IPv4 offer supplies the next hop, payload bounds, and wrap
 readiness for replay with the same frame and persistent send history. -/
 theorem ipNative_route4_wrap_of_offered_header
-    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {rq : IpSend U32 Unit} {da : Array U8 4#usize}
     {hd : layer.Header (fictionet_interface_packets.Frame U32)}

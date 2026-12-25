@@ -55,7 +55,7 @@ structure SenderWrote4 (host : HostConfig) (c : Config) (rq : IpSend U32 Unit) (
   atomic : (sendOf rq (wire (out.val.drop 20))).df4 floorHeld = true → Ipv4Atomic dg
   built : Ipv4Built host clockMs (sendOf rq (wire (out.val.drop 20))) dg (floorHeld := floorHeld)
 
-private theorem senderWrote4 {host : HostConfig} {c : Config} {held : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+private theorem senderWrote4 {host : HostConfig} {c : Config} {held : List Cidr4} {e6 : Addresses6} {g4 : List U32}
     {g6 : List U128} {rq : IpSend U32 Unit} {s d : Std.Array U8 4#usize} {out out' : Slice U8} {clockMs : Nat}
     {dg : Ipv4Datagram} {floorHeld : Bool} {identification : U16}
     (written : Ipv4BuiltOfWrite c held e6 g4 g6 rq s d out clockMs out' dg floorHeld identification)
@@ -67,7 +67,7 @@ private theorem senderWrote4 {host : HostConfig} {c : Config} {held : List Cidr4
 /-- The datagram written for a send from `s`, and that the host with the source among its own
 may send it. -/
 theorem sender4_built_of_write
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128} {clock : U64}
     (hok : RoutedConfigOk c e4 e6 g4 g6)
     (rq : IpSend U32 Unit) (s d : Std.Array U8 4#usize)

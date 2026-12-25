@@ -225,7 +225,7 @@ theorem no_router (few : rs.length ≤ 8) (soon : clock.toNat / 1000 < U64.max)
 
 /-- A packet goes straight to its destination when that is on the link, a broadcast address or a group. -/
 theorem direct_iff {c : Config} {e4 : List Cidr4} (sizes : ∀ e ∈ e4, e.«prefix».val ≤ 32) (src dst : U32) :
-    direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true ↔
+    direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true ↔
       Straight (netsOf e4) src.val dst.val ∨ dst.val = 0 ∨ ToAll (netsOf e4) dst.val ∨ dst.val / 2 ^ 28 = 14 := by
   rw [direct4_iff c sizes, toAll_iff]
   simp only [Straight, Shares, widthOf, List.mem_map, exists_exists_and_eq_and, Bool.false_eq_true, ↓reduceIte]

@@ -24,7 +24,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- What `Ip.set_any_ip` gives, and the formal host's step by the same call. -/
 structure SetAnyIpPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (on : Bool)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
   set_eq : Ip.set_any_ip mem s now on = ok s'
@@ -35,7 +35,7 @@ structure SetAnyIpPost
 /-- IP's invariant holds after its `any_ip` changes and the ring of owed messages is written again
 with the same messages. -/
 theorem ipInv_anyIp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (on : Bool)
     (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -97,7 +97,7 @@ theorem ipInv_anyIp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 configuration with the new setting, once every owed message goes from an address the host holds. -/
 theorem set_any_ip_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (held : ∀ f ∈ q.owed, IpLayerOwedSource.OwedSourceHeld (hostOf c e4 e6 g4 g6) f)
@@ -116,12 +116,13 @@ theorem set_any_ip_spec
     hinv.routes4Empty _ hinv.owed hinv.owedOk held] at owes4
   have v6 : after.v6 = s.host.v6 := by rw [frame4]
   have v6_len : after.v6_len = s.host.v6_len := by rw [frame4]
+  have six : after.six = s.host.six := by rw [frame4]
   have config : after.config = { s.host.config with any_ip := on } := by rw [frame4]
   obtain ⟨last, post⟩ := IpLayerDropTo.revalidate_owed6_spec mem hinv.memLaws after now s6
     (by rw [v6]; exact read6) (by rw [v6_len]; exact fits6)
     (by rw [frame4]; exact hinv.routes6Empty) q.owed owes4 (by rw [count4]; exact hinv.icmpCountHalf)
   have owes6 := post.owes
-  rw [v6_len, same6, config] at owes6
+  rw [v6_len, same6, config, six, ← hinv.six.networks] at owes6
   rw [IpLayerOwedKept.recheck6_same s.host.config e4 e6 g4 g6 _ q.paths hinv.paths q.owed
     hinv.owedOk held] at owes6
   have final : last = { s.host with

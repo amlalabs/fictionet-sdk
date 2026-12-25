@@ -103,7 +103,7 @@ def v6StaticRouteA : routes.Route6 :=
 def v6StaticRouteB : routes.Route6 :=
   ⟨0x20010db8000100000000000000000000#u128, 48#u8, 0xfe8000000000000000000000000000bb#u128, 200#u64⟩
 
-/-- Concrete native `Host.revalidate_owed6` witness with assigned IPv6 address (`v6_len = 1`)
+/-- Concrete native `Host.revalidate_owed6` witness with one IPv6 address, configured and held (`v6_len = 1`),
 and two overlapping `/48` static IPv6 routes (`routes6_len = 2`, `v6StaticRouteA` expiring at
 100 before `v6StaticRouteB` expiring at 200): demonstrates (1) first-in-table tie-breaking at
 `effectiveNow = 50` rewriting `v6UnicastFrame` to `v6StaticRouteA.gateway` with exact quote
@@ -117,11 +117,12 @@ theorem revalidate_owed6_assigned_v6_static_route_divergence_witness
     (hNow : host.now.val ≤ 50)
     (hV6 : host.v6.val.take host.v6_len.val = [⟨v6UnicastSrc, 64#u8⟩])
     (hV6Len : host.v6_len.val ≤ 4)
+    (hSix : configuredCidrs host.six = [⟨v6UnicastSrc, 64#u8⟩])
     (hR6 : host.routes6.val.take host.routes6_len.val = [v6StaticRouteA, v6StaticRouteB])
     (howed : Owes (StackEffect.Tx.ipMem R MB) host.icmp [v4OwedFrame, v6UnicastFrame])
     (anyOff : host.config.any_ip = false)
     (hHalf : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
-    let addrs : List Cidr6 := [⟨v6UnicastSrc, 64#u8⟩]
+    let addrs : Addresses6 := ⟨[⟨v6UnicastSrc, 64#u8⟩], [⟨v6UnicastSrc, 64#u8⟩]⟩
     let rs : List routes.Route6 := [v6StaticRouteA, v6StaticRouteB]
     let rewrittenA : StackBoundary.Frame := { v6UnicastFrame with nextHop := natBytes 16 v6StaticRouteA.gateway.val }
     let rewrittenB : StackBoundary.Frame := { v6UnicastFrame with nextHop := natBytes 16 v6StaticRouteB.gateway.val }
@@ -139,7 +140,7 @@ theorem revalidate_owed6_assigned_v6_static_route_divergence_witness
   have hv6 : 40 ≤ v6UnicastFrame.bytes.length ∧ v6Version v6UnicastFrame.bytes = 6 := by decide
   have hsrc : (⟨BitVec.ofNat 128 (v6Src v6UnicastFrame.bytes)⟩ : U128) = v6UnicastSrc := by decide
   have hdst : (⟨BitVec.ofNat 128 (v6Dst v6UnicastFrame.bytes)⟩ : U128) = v6UnicastDst := by decide
-  have hheld : addrs.any (fun a => decide (a.address = v6UnicastSrc)) = true := by decide
+  have hheld : addrs.held.any (fun a => decide (a.address = v6UnicastSrc)) = true := by decide
   have hsel50 : selectRoute6 rs v6UnicastDst 50#u64 = some v6StaticRouteA.gateway :=
     selectRoute6_tie_first_wins v6StaticRouteA v6StaticRouteB v6UnicastDst 50#u64
       (by decide) (by decide) (by decide)
@@ -179,7 +180,7 @@ theorem revalidate_owed6_assigned_v6_static_route_divergence_witness
       have : ¬ (host.now.val < (50#u64).val) := h; omega
   have hOw' : Owes (StackEffect.Tx.ipMem R MB) updated.icmp
       ([v4OwedFrame, v6UnicastFrame].filterMap (revalidate_frame6_static 0#u128 addrs rs 50#u64)) := by
-    simpa only [hGw0, Array.val_to_slice, hV6, hR6, hMax50] using hRev.owes
+    simpa only [hGw0, Array.val_to_slice, hV6, hSix, hR6, hMax50] using hRev.owes
   have hv4Eq : revalidate_frame6_static 0#u128 addrs rs 50#u64 v4OwedFrame = some v4OwedFrame :=
     revalidate_frame6_static_ipv4 0#u128 addrs rs 50#u64 v4OwedFrame (by decide)
   rw [List.filterMap_cons, hv4Eq, List.filterMap_cons, h50, List.filterMap_nil] at hOw'

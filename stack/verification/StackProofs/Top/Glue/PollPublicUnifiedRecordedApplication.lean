@@ -60,7 +60,7 @@ theorem IpNativeUnifiedRel.commit_readback
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) cfg e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeLiveBounds s ∧ ∃ frames, IpLayerQueue.Owes (StackEffect.Tx.ipMem R MB) s.host.icmp frames := by
   obtain ⟨_, _, _, _, _, st, atSt⟩ := rel
-  exact ⟨atSt.inv.nativeBounds, st.q.owed, atSt.inv.shadowRouted.owed⟩
+  exact ⟨atSt.inv.nativeBounds, st.q.owed, atSt.inv.owed⟩
 
 theorem ipNativeUnifiedRel_configureStep
     {cfg e4₀ g4 g6 six₀ ctor} :

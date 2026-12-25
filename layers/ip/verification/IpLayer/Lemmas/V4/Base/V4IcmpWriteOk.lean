@@ -206,7 +206,7 @@ private theorem foldl_classify4_not (l : List Cidr4) (d : U32)
 /-- Functional specification of `v4.Host.addressed4` under universal-MTU `ConfigOk`. -/
 theorem addressed4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
@@ -351,7 +351,7 @@ theorem addressed4_spec
               · have hngrp : ¬ IsGroup4 g4 d := by unfold IsGroup4; simp [hnmc, hmem]
                 simp [hmem, hngrp]
 
-theorem broadcast4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem broadcast4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (x : U32) :
     (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 x.val) = true ↔
       ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = x.val := by
@@ -363,7 +363,7 @@ theorem broadcast4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   · rintro ⟨e, he, hp, hv⟩
     exact ⟨e, he, hp, by rw [hv]⟩
 
-theorem local4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem local4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (x : U32) :
     (hostOf c e4 e6 g4 g6).local4 (natBytes 4 x.val) = true ↔ IsLocal4 e4 x := by
   rw [hostOf_local4]
@@ -374,7 +374,7 @@ theorem local4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   · rintro ⟨e, he, hv⟩
     exact ⟨e, he, by rw [hv]⟩
 
-theorem groups4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem groups4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (x : U32) :
     (hostOf c e4 e6 g4 g6).groups4 (natBytes 4 x.val) = true ↔ IsGroup4 g4 x := by
   have hall : ([224, 0, 0, 1] : List UInt8) = natBytes 4 3758096385 := by decide
@@ -420,14 +420,14 @@ theorem classE4_natBytes (x : U32) : classE4 (natBytes 4 x.val) = true ↔ 15 �
     simp [natBytes, byteAt]; omega
   rw [h0]; simp; omega
 
-theorem broadcastTo4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem broadcastTo4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (d : U32) :
     broadcastTo4 (hostOf c e4 e6 g4 g6) (natBytes 4 d.val) = true ↔ IsBcast4 e4 d := by
   unfold broadcastTo4 IsBcast4
   simp only [Bool.or_eq_true, limited4_natBytes, zero4_natBytes, broadcast4_hostOf_iff]
   tauto
 
-theorem validSource4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem validSource4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (s : U32) :
     validSource4 (hostOf c e4 e6 g4 g6) (natBytes 4 s.val) = true ↔
       ¬ ((s.val / 268435456 = 14 ∨ s.val = 4294967295) ∨ s.val / 16777216 = 127 ∨
@@ -450,7 +450,7 @@ theorem validSource4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     · intro hlb; exact h (Or.inr (Or.inl hlb))
 
 theorem validReceivedSource4_hostOf_iff (c : Config) (e4 : List Cidr4)
-    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s : U32) :
+    (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (s : U32) :
     validSource4InProfile (hostOf c e4 e6 g4 g6) (natBytes 4 s.val)
         (hostOf c e4 e6 g4 g6).rejectOwnSource4 = true ↔
       ¬ ((s.val / 268435456 = 14 ∨ s.val = 4294967295) ∨ s.val / 16777216 = 127 ∨
@@ -479,7 +479,7 @@ theorem validReceivedSource4_hostOf_iff (c : Config) (e4 : List Cidr4)
       obtain ⟨entry, member, equal⟩ := (local4_hostOf_iff c e4 e6 g4 g6 s).mp address
       exact valid (Or.inr (Or.inr ⟨entry, member, Or.inr ⟨by simpa only [Bool.not_eq_true'] using ordinary, equal⟩⟩))
 
-theorem destined4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem destined4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (hok : ConfigOk c e4 e6 g4 g6) (d : U32) :
     destined4 (hostOf c e4 e6 g4 g6) (natBytes 4 d.val) = true ↔
       d.val / 16777216 ≠ 127 ∧ (IsLocal4 e4 d ∨ IsBcast4 e4 d ∨ IsGroup4 g4 d) := by
@@ -499,7 +499,7 @@ theorem destined4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       · omega
       · exact (hok.groups4_ok d hm).1
 
-theorem local4_facts (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem local4_facts (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6) (d : U32) (hl : IsLocal4 e4 d) :
     ¬ IsBcast4 e4 d ∧ d.val / 268435456 < 14 ∧ d.val / 16777216 ≠ 0 ∧ d.val / 16777216 ≠ 127 := by
@@ -514,7 +514,7 @@ theorem local4_facts (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   · exact hnd f hf hp (by omega)
 
 /-- `addressed4` returns non-`Not` iff `Addressed4 (hostOf c e4 e6 g4 g6)` holds. -/
-theorem addressed4_iff_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem addressed4_iff_spec (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6) (w : List UInt8) (hw : 20 ≤ w.length)
     (s d : U32) (hs : s.val = v4Src w) (hd : d.val = v4Dst w)

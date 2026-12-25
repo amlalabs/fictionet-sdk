@@ -27,7 +27,7 @@ variable {R MB : Usize}
 
 /-- An untimed delivery step hands up no ICMP error: the error answer is timed. -/
 theorem v4_deliver_untimed_no_error
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {q0 q1 : Whole.State} {ev : Whole.Ev} {w : _} {k : _} {u' : _} {pr : _} {er : _}
     (hstep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none none) ipChoices q0 ev q1)
     (htn : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none)
@@ -163,7 +163,7 @@ private theorem ipEvolved_runs_append
 private theorem outTooBig_silent_prefix
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {t : Nat} {drops : List StackBoundary.Frame} {q0 : Whole.State}
@@ -227,7 +227,7 @@ and handling live static routes `r4`/`r6`. Completely unconditional when
 theorem ipEvolvedAt_arrive_v4
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)

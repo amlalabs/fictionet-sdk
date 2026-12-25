@@ -117,7 +117,7 @@ theorem stack_copied_udpSourcesValid_of_addresses
 /-- A native IP invariant supplies the valid address readback consumed by the
 stack's UDP source copy, at any supported device MTU. -/
 theorem IpNativeEvolvedInv.stack_copied_udpSourcesValid
-    {R MB : Usize} {c : fictionet_layer_ip.Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {R MB : Usize} {c : fictionet_layer_ip.Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {before out : Stack R MB} {q : Whole.State}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 before.ip q)

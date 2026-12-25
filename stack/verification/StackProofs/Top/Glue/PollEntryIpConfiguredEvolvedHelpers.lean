@@ -62,7 +62,7 @@ def IpEvolvedArrives
 theorem ipEvolvedRfc_clock_eq
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState}
@@ -74,7 +74,7 @@ theorem ipEvolvedRfc_clock_eq
 theorem IpEvolvedAt.snoc_routed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState} {q' : Whole.State} {ev : Whole.Ev}
@@ -143,7 +143,7 @@ proving `Whole.controlOnly (hostOf c e4 e6 g4 g6) [] b` at the current state pro
 theorem controlOnly_of_evolvedAt
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState}
@@ -156,7 +156,7 @@ theorem controlOnly_of_evolvedAt
 /-- Lift a `Whole.Step` run over non-reconfiguring events into `IpEvolvedStep` via `.normal`. -/
 theorem runs_normal_of_whole
     {c₀ : Config} {g4 : List U32} {g6 : List U128}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {st : IpEvolvedState} {q' : Whole.State} {evs : List Whole.Ev}
     (hHostCfg : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hNr : ∀ ev ∈ evs, ¬ ev.Reconfig) (hNs : ∀ ev ∈ evs, ¬ ev.SetsHost)
@@ -194,7 +194,7 @@ variable {R MB : Usize}
 
 /-- `hostOf` with static-selected `gateway6` equals `hostConfigWithStatic`. -/
 theorem hostConfigWithStatic_v6_eq
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (sg6 : Option U128) (hnz : ∀ gw, sg6 = some gw → gw ≠ 0#u128) :
     hostOf { c with gateway6 := sg6.getD c.gateway6 } e4 e6 g4 g6 =
       hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6 := by
@@ -206,7 +206,7 @@ theorem hostConfigWithStatic_v6_eq
 
 /-- `hostOf` with static-selected `gateway4` equals `hostConfigWithStatic`. -/
 theorem hostConfigWithStatic_v4_eq
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (sg4 : Option U32) (hnz : ∀ gw, sg4 = some gw → gw ≠ 0#u32) :
     hostOf { c with gateway4 := sg4.getD c.gateway4 } e4 e6 g4 g6 =
       hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none := by
@@ -218,7 +218,7 @@ theorem hostConfigWithStatic_v4_eq
 
 /-- Build an `IpEvolvedInv` from a `HostSameCore` update (`icmp`, `limit` only). -/
 theorem ipEvolvedInv_of_hostSameCore
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q q' : Whole.State}
     (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -338,7 +338,7 @@ theorem ipEvolvedInv_of_hostSameCore
     sixValid := by rw [hsix]; exact h.sixValid }
 
 theorem IpEvolvedInv.reasm_merged
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -358,7 +358,7 @@ itself and the call's time, expired cache entries are dropped (preserving `IpCon
 and all other fields are left untouched. `last6` stays fresh when the clock was not ahead of the call
 or was fresh before. -/
 theorem IpEvolvedInv.with_set_now_later
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
@@ -428,7 +428,7 @@ theorem IpEvolvedInv.with_set_now_later
 
 /-- `Host.set_now` at a call time not behind the clock: the clock becomes the call's time. -/
 theorem IpEvolvedInv.with_set_now
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
@@ -442,7 +442,7 @@ theorem IpEvolvedInv.with_set_now
   exact ⟨h', hrun, UScalar.eq_of_val_eq (by rw [hnow]; omega), hlim, hfresh (Or.inl hle), hinv'⟩
 
 theorem IpEvolvedInv.with_limit4
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -453,7 +453,7 @@ theorem IpEvolvedInv.with_limit4
               limit4 := hlim4 }
 
 theorem IpEvolvedInv.with_owed_sub
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -478,7 +478,7 @@ theorem IpEvolvedInv.with_owed_sub
     ringFrozen := by show q.ring = ic'.count.val; rw [hcnt]; exact hinv.ringFrozen }
 
 theorem IpEvolvedInv.with_owed_push
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

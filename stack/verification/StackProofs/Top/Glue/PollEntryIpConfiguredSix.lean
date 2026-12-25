@@ -15,10 +15,11 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-theorem ConfiguredSix.of_sixRel_held {six : Configured6} {e6 : List Cidr6} {gateway6 : U128}
-    {room : Nat} {v : Whole.Six} (h : SixRel six e6 gateway6 v) (fits : e6.length ≤ room) :
+theorem ConfiguredSix.of_sixRel_held {six : Configured6} {e6 : Addresses6} {gateway6 : U128}
+    {room : Nat} {v : Whole.Six} (h : SixRel six e6 gateway6 v) (fits : e6.held.length ≤ room) :
     ConfiguredSix six e6 gateway6 room v where
   configured := h.configured
+  networks := h.networks
   held := h.held
   held_assigned := by
     rw [← h.held_assigned, h.held, List.take_of_length_le (by simpa using fits)]
@@ -26,7 +27,7 @@ theorem ConfiguredSix.of_sixRel_held {six : Configured6} {e6 : List Cidr6} {gate
   router := h.router
   default := h.default
 
-theorem ConfiguredSix.defaultRouter {six : Configured6} {e6 : List Cidr6} {gateway6 : U128}
+theorem ConfiguredSix.defaultRouter {six : Configured6} {e6 : Addresses6} {gateway6 : U128}
     {room : Nat} {v : Whole.Six} (h : ConfiguredSix six e6 gateway6 room v) :
     v.defaultRouter = routerOf gateway6 := by
   rw [h.default]
@@ -50,7 +51,7 @@ theorem six_assigned_mem {v : Whole.Six} {address : List UInt8 × Nat} :
 was reported unique before. -/
 theorem _root_.IpLayerTop.IpCommit.Fits.held_before {change : IpCommit} {gateway4 : U32} {q : Whole.State}
     (fits : change.Fits gateway4 q) (before : q.six.held = q.six.assigned.take change.room)
-    (installed : change.addrs6 ≠ []) : q.six.held ≠ [] := by
+    (installed : change.addrs6.held ≠ []) : q.six.held ≠ [] := by
   intro none
   have some' : change.six.assigned.take change.room ≠ [] := by
     rw [← fits.held_assigned, fits.held]; simpa using installed

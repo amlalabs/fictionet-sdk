@@ -95,7 +95,7 @@ theorem ipNativeUnifiedRel_owed_prepare
     have front := ip_prepare_some_front prepare
     obtain ⟨_, fits⟩ := ready hd rfl
     obtain ⟨c, e4, e6, r4, r6, state, related⟩ := reached
-    have owed : Owes (ipMem R MB) s'.host.icmp state.q.owed := related.inv.shadowRouted.owed
+    have owed : Owes (ipMem R MB) s'.host.icmp state.q.owed := related.inv.owed
     obtain ⟨candidate, read, empty, nonempty⟩ := front_spec (ipMem R MB) s'.host.icmp state.q.owed owed
     have candidateEq := Library.ok_inj (read.symm.trans front)
     cases queue : state.q.owed with
@@ -120,7 +120,7 @@ theorem ipNativeUnifiedRel_owed_prepare
       · obtain ⟨tick, run, _⟩ := IpEffect.ip_deferred_effect (ipMem R MB) s' now
         exact ⟨{ s' with deferred_at := tick, retry := none }, c, e4, e6, r4, r6, state, run, rfl,
           { related with
-            inv := related.inv.with_deferred tick
+            inv := related.inv.with_retry tick none
             left := related.left.append_events (by simp)
             kept := ⟨related.kept.allowed,
               by simpa [tookBelow_append, tookBelow, RfcFormIpReading.ipReading] using related.kept.below,

@@ -35,7 +35,7 @@ private def ipTupleOw (s : StackDriven.IpState R MB) :=
     s.deferred_at, s.retry, s.failed_v6)
 
 private theorem ip_expire_loop_evolved
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (hmtu0 : c.mtu = c₀.mtu)
     (htie : Routes4NoBcastTie e4 r4) (eff : U64)
@@ -132,7 +132,7 @@ private theorem ip_expire_loop_evolved
         hinv, le_refl _, rfl, rfl, heff_ge⟩
 
 private theorem ip_prepare_from_leftOwed_evolved
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -454,7 +454,7 @@ private theorem ip_prepare_from_leftOwed_evolved
 /-- An owed message that fits (`LeftOwed`) in `IpEvolvedInv` guarantees
 `OwesPrepare ∨ HeldBack` directly via native `Ip.prepare` / `Ip.unblocked`. -/
 theorem ip_owes_of_fits_evolved
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -517,7 +517,7 @@ has moved the clock to the later of itself and the call's time first. -/
 theorem ipEvolved_v4_entered
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64) (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)

@@ -27,7 +27,7 @@ structure IpCommit where
   gateway4 : U32
   gateway6 : U128
   addrs4 : List Cidr4
-  addrs6 : List Cidr6
+  addrs6 : Addresses6
   routes4 : List routes.Route4
   routes6 : List routes.Route6
   six : Whole.Six
@@ -64,7 +64,7 @@ def IpRouting4.hop (routing : IpRouting4) (base : Config) (now stored : U64)
     (source destination : U32) (tos : U8) : Option U32 :=
   let view : IpAdmissionView :=
     { config := { base with gateway4 := routing.gateway4 }, addresses4 := routing.addrs4
-      addresses6 := [], routes4 := routing.routes4, routes6 := [], redirect4 := none, stored }
+      addresses6 := ⟨[], []⟩, routes4 := routing.routes4, routes6 := [], redirect4 := none, stored }
   view.nextHop4 now source destination tos
 
 /-- The address lies on the network of one of `addrs4`. -/
@@ -76,7 +76,7 @@ def onNetwork4 (addrs4 : List Cidr4) (address : U32) : Bool :=
 to that address or a network of the host; else by the host's addresses (RFC 1122 3.3.1.1). -/
 def IpCommit.direct (change : IpCommit) (base : Config) (source destination : U32) : Bool :=
   ((change.view base none).takes4 source && takenDirect4 change.addrs4 source destination) ||
-    direct4 (hostOf (change.view base none).config change.addrs4 [] [] [])
+    direct4 (hostOf (change.view base none).config change.addrs4 ⟨[], []⟩ [] [])
       (natBytes 4 source.val) (natBytes 4 destination.val)
 
 /-- A Redirect stands after the change when the host still sends from its source, its
@@ -111,7 +111,8 @@ the router the link named stays, IP holds the addresses reported unique as far a
 places, the host's clock is the state's, and `learned` is the Redirect in force. A path with
 another first hop than the default router can only be that Redirect's. -/
 structure IpCommit.Fits (change : IpCommit) (gateway4 : U32) (q : Whole.State) : Prop where
-  held : change.six.held = change.addrs6.map cidr6Of
+  held : change.six.held = change.addrs6.held.map cidr6Of
+  networks : change.six.configured.map (·.cidr) = change.addrs6.configured.map cidr6Of
   held_assigned : change.six.held = change.six.assigned.take change.room
   flags : ∀ entry ∈ change.six.configured,
     (entry.assigned, entry.deprecated) = sixFlags q.six entry.cidr.1

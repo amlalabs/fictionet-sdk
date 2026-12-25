@@ -1,7 +1,6 @@
 import StackProofs.Top.Control.Judged6
 import StackProofs.Top.Glue.IpSameReading
 import StackProofs.Top.Glue.PollControlRunSteps
-import StackProofs.Top.Glue.PollEntryIpNativeCapSixFrame
 import StackProofs.Top.Glue.PollNativeDefaultHops4
 import StackProofs.Top.Glue.PollNativeErrorsCounted4
 import StackProofs.Top.Glue.PollNativeRoutedLiftExpire
@@ -33,12 +32,11 @@ variable {R MB : Usize}
 structure UnifiedTimedSteps
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (st : IpEvolvedState) (now : U64)
     (s3 : StackDriven.IpState R MB) (st2 : IpEvolvedState) (E : List IpNativeRoutedEv) : Prop where
   fitted : SameFitted s s3
-  six_eq : s3.host.six = s.host.six
   runs_E : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ E) st2
   between : ∀ e ∈ E, Between (callNow now).val e
   meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.routes4 = st.routes4 ∧
@@ -46,7 +44,7 @@ structure UnifiedTimedSteps
   same : st2.SameSettings st
   aged_nil : E = [] → st2.q.aged = st.q.aged
   hostConfig2 : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6
-  inv3 : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s3 st2.q
+  inv3 : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s3 st2.q
   inv6_2 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st2.q.reasm
   redir_eq : redirOf s3.host = redirOf s.host
   now_or : s3.host.now = s.host.now ∨ s3.host.now = callNow now
@@ -94,7 +92,7 @@ the rules moves to the clock of the call. -/
 theorem IpNativeUnifiedAt.timed_tail
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {now : U64} {s3 : StackDriven.IpState R MB} {st2 : IpEvolvedState} {E : List IpNativeRoutedEv}
@@ -132,7 +130,6 @@ theorem IpNativeUnifiedAt.timed_tail
       noStale4 := by
         rw [sp.redir_eq]
         exact hns.imp id (fun clean entry member => clean entry (by rw [← sp.meta_eq.2.2.2.2.2]; exact member))
-      lt1280NoV6 := fun hLow => by rw [sp.six_eq]; exact atSt.lt1280NoV6 hLow
       clean6 := atSt.clean6.of_subset_routes (fun entry member =>
         Or.inl (by rw [← sp.meta_eq.2.2.2.2.2]; exact member))
       kept := kept_append_silent_routed hrunInit_nil atSt.kept (fun _ hm => nomatch hm)
@@ -151,22 +148,10 @@ theorem IpNativeUnifiedAt.timed_tail
         · exact absurd ⟨hs, hEne⟩ hstill
         · exact hc
       · exact sp.moves_now hEne
-    obtain ⟨k4, k6, q_finSh, hStepAgeSh, hInvFinSh, hqFinEqSh⟩ :=
-      sp.inv3.shadowRouted.age_step (callNow now).val
-        (by rw [← hs3_call]; exact sp.inv3.shadowRouted.agedLe)
+    obtain ⟨k4, k6, q_fin, hStepAge, hInvFin, hqFinEq⟩ :=
+      sp.inv3.age_step (callNow now).val
+        (by rw [← hs3_call]; exact sp.inv3.agedLe)
         (by change (callNow now).val ≤ s3.host.now.val; rw [hs3_call])
-    let q_fin : Whole.State := { q_finSh with six := st2.q.six }
-    have ⟨hSameSix, hStepAge⟩ := wholeStep_lift_six hStepAgeSh st2.q.six
-    have hInvFin : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s3 q_fin :=
-      sp.inv3.of_shadowStep rfl rfl hSameSix hInvFinSh
-    have hqFinEq : q_fin =
-        { st2.q with
-          paths := { st2.q.paths with paths := q_fin.paths.paths }
-          pmtu4 := q_fin.pmtu4
-          aged := (callNow now).val } := by
-      dsimp only [q_fin]
-      rw [hqFinEqSh]
-      rfl
     let ageEv : IpNativeRoutedEv := .evolved (.normal (.age (callNow now).val k4 k6))
     let es := E ++ [ageEv]
     let st_fin : IpEvolvedState := { st2 with q := q_fin }
@@ -202,12 +187,11 @@ theorem IpNativeUnifiedAt.timed_tail
       routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq, places := atSt.places.kept sp.fitted.settled.limits
       runs := hrun_fin
       inv := by
-        show IpNativeUnifiedInv c e4 e6 r4 r6 st2.groups4 st2.groups6 s3 q_fin
+        show IpNativeRoutedInv c e4 e6 r4 r6 st2.groups4 st2.groups6 s3 q_fin
         rw [sp.same.groups4, sp.same.groups6]; exact hInvFin
       noStale4 := by
         rw [sp.redir_eq]
         exact hns.imp id (fun clean entry member => clean entry (by rw [← routesFin]; exact member))
-      lt1280NoV6 := fun hLow => by rw [sp.six_eq]; exact atSt.lt1280NoV6 hLow
       clean6 := atSt.clean6.of_subset_routes (fun entry member =>
         Or.inl (by rw [← routesFin]; exact member))
       v6_entries := by
@@ -228,7 +212,5 @@ theorem IpNativeUnifiedAt.timed_tail
       (fun e he => ipEvQuiet_of_preservesSix (IpNativeRoutedEv.preservesSix_of_time_some (hsil_es e he).2.2.2.2)),
       explained, routesFin,
       hAt_fin, by dsimp only [st_fin]; rw [hqFinEq], by dsimp only [st_fin]; rw [hqFinEq]⟩
-
-#print axioms IpNativeUnifiedAt.timed_tail
 
 end StackGlue.Poll

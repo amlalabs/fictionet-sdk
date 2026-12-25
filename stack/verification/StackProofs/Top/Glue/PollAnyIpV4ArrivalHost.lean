@@ -21,7 +21,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
   {g6 : List U128} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {s : StackDriven.IpState R MB} {q q' : Whole.State} {st : IpEvolvedState}
 
@@ -30,7 +30,7 @@ def takenFor4 (host : StackDifftest.StackHost R MB) (p : List UInt8) : TakenAddr
   (ipAdmissionView host).arrivesFor4 (wireSource4 p) (wireDestination4 p)
 
 /-- The configured host, with what the stack takes in for the IPv4 datagram `p` among its own. -/
-def hostTaking4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+def hostTaking4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (host : StackDifftest.StackHost R MB) (p : List UInt8) : HostConfig :=
   hostConfigTaking (hostOf c e4 e6 g4 g6) (takenFor4 host p)
 

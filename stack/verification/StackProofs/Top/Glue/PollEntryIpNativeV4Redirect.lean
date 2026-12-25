@@ -44,7 +44,7 @@ private theorem frameKey_of_onPath4 {f : StackBoundary.Frame} {k : PathKey}
 
 /-- Outcome of `v4.handle_redirect` on `IpNativeEvolvedInv` with live `r4`/`r6`. -/
 structure V4RedirectNativePost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (t : Nat) (w : List UInt8)
     (link : StackBoundary.LinkCast) (sender : U32) (msg : Slice U8)
@@ -83,7 +83,7 @@ private theorem next_hop4_for_redirect {c e4 e6 r4 r6 g4 g6 s q}
 `r4 = []`; when `r4 ≠ []`, requires `NoStaleRoute4` and `q.owed = [] ∨ s.host.redirect4_set = false` (automatically satisfied in
 `v4.deliver` where `q.owed = []`). -/
 theorem native_v4_handle_redirect
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -477,7 +477,7 @@ theorem native_v4_handle_redirect
              unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
     | false =>
       have hndir : direct4 (hostOf c e4 e6 g4 g6) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false := hbdir_eq.symm
-      have hndir0 : direct4 (hostOf c e4 [] [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false := by
+      have hndir0 : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false := by
         rw [← direct4_indep c e4 e6 g4 g6]; exact hndir
       obtain ⟨sg4, hsg4, hnh_at⟩ := next_hop4_for_redirect (plain4 := plain4) hinv qsrc qdst qtos s.host.now
       have hrok_sg : ∀ g, sg4 = some g → ∃ dst4, LongestPrefixRoute4 (r4.map toSpecRoute4) dst4 s.host.now.val (some g.bv) :=

@@ -29,15 +29,16 @@ structure EchoSource (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 /-- **The address the reply goes from.** Without one the request went to a group, and the host holds no address. -/
 theorem echo_source_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {taken : TakenAddress}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {taken : TakenAddress}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (valid : RoutedConfigOk c e4 e6 g4 g6)
     (addresses : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
-      host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6)
+      host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6.held)
     (small : host.six.len.val ≤ 8) {destination : U128} (outside : destination.val ≠ 1) (source : U128)
     (ours : multicast6 (natBytes 16 destination.val) = false →
       (hostConfigTaking (hostOf c e4 e6 g4 g6) taken).own6 (natBytes 16 destination.val) = true) :
     (∃ own, EchoSource mem host (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) source destination own) ∨
-      (Host.source_for6 mem host source = ok none ∧ multicast6 (natBytes 16 destination.val) = true ∧ e6 = []) := by
+      (Host.source_for6 mem host source = ok none ∧
+        multicast6 (natBytes 16 destination.val) = true ∧ e6.held = []) := by
   cases kind : multicast6 (natBytes 16 destination.val) with
   | false =>
     exact .inl ⟨destination, .inr ⟨kind, rfl⟩, ours kind, by rwa [multicast6_natBytes _ (u128_lt _)] at kind,

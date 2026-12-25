@@ -25,7 +25,7 @@ reassemblies are sound) leave `IpRelPre`; if the estimates are not aged to the h
 `qa` that differs from `q` only in the learned estimates and when they were aged. -/
 theorem IpRelPre.close_with_quiet
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q0 q : Whole.State}
     {l es : List Whole.Ev} {h : List IpEv} {t : Nat}
@@ -91,7 +91,7 @@ theorem IpRelPre.close_with_quiet
 /-- Closing the pre-relation preserves its original public result. -/
 theorem IpRelPre.close
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q0 q : Whole.State}
     {l es : List Whole.Ev} {h : List IpEv} {t : Nat}

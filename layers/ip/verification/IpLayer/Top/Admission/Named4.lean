@@ -66,7 +66,7 @@ theorem IpAdmissionView.arrivesFor4_single (named : (view.arrivesFor4 source des
   · exact quiet.2 cidr inside (decide_eq_true ⟨short, same⟩)
 
 /-- What counts as the host's own when it takes the destination in: that address, and those it holds. -/
-theorem IpAdmissionView.taking_local4 (view : IpAdmissionView) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem IpAdmissionView.taking_local4 (view : IpAdmissionView) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (source destination a : U32) :
     (hostConfigTaking (hostOf view.config view.addresses4 e6 g4 g6) (view.arrivesFor4 source destination)).local4
         (natBytes 4 a.val) = true ↔

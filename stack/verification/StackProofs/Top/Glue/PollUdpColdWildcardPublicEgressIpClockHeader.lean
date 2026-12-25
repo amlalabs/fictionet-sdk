@@ -98,15 +98,15 @@ theorem IpNativeUnifiedRel.lastRoute6_answers {s : Stack R MB}
     LastRoute6Answers s.ip.host source destination := by
   intro hop _ entry _
   obtain ⟨c, e4, e6, r4, r6, st, live⟩ := live
-  have routed := live.inv.shadowRouted
+  have routed := live.inv
   have take : liveRoutes6 s.ip = r6 := routed.routes6Take
   have answered := (routed.routeCache.last6_selectRoute6_of_fresh (take ▸ fresh.2) entry).2
   obtain ⟨addrs, read, bound, held⟩ := routed.addr6
   unfold Host.next_hop6
   rw [next_hop6_at_static_exact (ipMem R MB) s.ip.host addrs s.ip.host.routes6.to_slice read bound rfl]
   have config : s.ip.host.config = c := routed.cfgEq
-  have held : addrs.val.take s.ip.host.v6_len.val = e6 := held
-  rw [held, config, Array.val_to_slice]
+  have held : addrs.val.take s.ip.host.v6_len.val = e6.held := held
+  rw [held, config, ← routed.six.networks, Array.val_to_slice]
   change ok ((hop6Of ((selectRoute6 (liveRoutes6 s.ip) destination s.ip.host.now).getD c.gateway6) e6
     destination).map _) = _
   rw [take]

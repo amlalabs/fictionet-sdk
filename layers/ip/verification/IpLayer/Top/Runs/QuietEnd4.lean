@@ -39,22 +39,4 @@ theorem IpEvolvedState.QuietEnd4.of_noErrorAbout {now : Nat} {z : Zero} (none_ :
   · exact .inr (.inr ⟨fun at_ isNow => Option.not_isSome_iff_eq_none.mp fun some_ => taken ⟨at_, isNow, some_⟩,
       .inr fun ⟨_, _, owed, _⟩ => owed none_⟩)
 
-/-- Both read only the IPv4 part of the state and the host's configuration. -/
-theorem IpEvolvedState.quietEnd4_congr {s1 s2 : IpEvolvedState} (cfg : s1.hostConfig c₀ = s2.hostConfig c₀)
-    (anyIp : s1.anyIp = s2.anyIp) (addrs : s1.addrs4 = s2.addrs4) (rows4 : s1.routes4 = s2.routes4)
-    (rows6 : s1.routes6 = s2.routes6) (paths : s1.q.paths = s2.q.paths) (now : Nat) (z : Zero) :
-    s1.QuietEnd4 c₀ now z ↔ s2.QuietEnd4 c₀ now z := by
-  have loop : s1.q.loopback = s2.q.loopback := Bool.not_inj (congrArg HostConfig.rejectOwnSource4 cfg)
-  unfold IpEvolvedState.QuietEnd4 IpEvolvedState.takenFor4 IpEvolvedState.takes4 IpEvolvedState.holds4
-  rw [cfg, loop, anyIp, addrs, rows4, rows6, paths]
-
-theorem IpEvolvedState.namesEnd4_congr {s1 s2 : IpEvolvedState} (cfg : s1.hostConfig c₀ = s2.hostConfig c₀)
-    (anyIp : s1.anyIp = s2.anyIp) (addrs : s1.addrs4 = s2.addrs4) (rows4 : s1.routes4 = s2.routes4)
-    (reasm : s1.q.reasm = s2.q.reasm) (paths : s1.q.paths = s2.q.paths)
-    (ev : Whole.Ev) (lookup : U64) (address : TakenAddress) (router : Option U32) :
-    s1.NamesEnd4 c₀ ev lookup address router ↔ s2.NamesEnd4 c₀ ev lookup address router := by
-  have loop : s1.q.loopback = s2.q.loopback := Bool.not_inj (congrArg HostConfig.rejectOwnSource4 cfg)
-  unfold IpEvolvedState.NamesEnd4 IpEvolvedState.takenFor4 IpEvolvedState.takes4 IpEvolvedState.holds4
-  rw [cfg, loop, anyIp, addrs, rows4, reasm, paths]
-
 end IpLayerTop

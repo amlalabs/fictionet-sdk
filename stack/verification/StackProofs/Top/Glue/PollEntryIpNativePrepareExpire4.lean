@@ -37,7 +37,7 @@ private theorem step_bind4 {α β : Type} {x : Result α} {a : α} {f : α → R
 /-- Postcondition of `Ip.end_slot` on an expired IPv4 slot over `IpNativeEvolvedInv`,
 paired with its exact silent timed `IpEvolvedStep`. -/
 structure NativeEndSlot4Post
-    (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (st : IpEvolvedState)
@@ -83,7 +83,7 @@ structure NativeEndSlot4Post
 /-- Exact `Ip.end_slot` on an expired IPv4 slot over `IpNativeEvolvedInv` across
 the full `68..65535` device MTU range. -/
 theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)

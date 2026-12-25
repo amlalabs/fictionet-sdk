@@ -45,7 +45,7 @@ local notation "initialSix" => publicInitialSix
 empty-route headlines, carrying link arrival evidence
 `some (linkSixNoticeMtuOk s.cx.device_ip_mtu)` with exact effective device MTU
 alignment `linkCfg.deviceMtu = s.cx.device_ip_mtu.val = ipCfg.mtu.val`,
-`IpNativeEmptyRoutesCapRel` over unchanged `ipNativeEvolvedRfc`,
+`IpNativeEmptyRoutesRel` over unchanged `ipNativeEvolvedRfc`,
 `EmptyContextRoutes` (no IPv6 count bound on `configure`), and
 `out.sockets.udp.count = 0#usize`. -/
 def AdmittedEmptyRoutesCapOutcome
@@ -77,7 +77,7 @@ def AdmittedEmptyRoutesCapOutcome
       RfcFormIpReading.ipBack linkPack.Rel₁ _root_.Link.Calls.linkSized
       (_root_.Link.Calls.linkSizedDownFor s.cx.device_ip_mtu)
       (ipNativeEvolvedRfc ipCfg [] [] [] initialSix) RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen
-      TcpProtoSpec.HostCalls.tcpBack (IpNativeEmptyRoutesCapRel ipCfg [] [] [] initialSix ctor)
+      TcpProtoSpec.HostCalls.tcpBack (IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ctor)
       (fun rq n => n = rq.payload.val) true (some (linkSixNoticeMtuOk s.cx.device_ip_mtu))
       (TcpLayerTopJoin.openResolutionFormWithSettle tcpCfg s.cx.device_ip_mtu tcpKey cookieKey)
       TcpLayerTopJoin.tcpReadingWithSettle TcpProtoSpec.maxIpPayload
@@ -100,7 +100,7 @@ def AdmittedEmptyRoutesCapOutcome
       AdmittedLayerStatesLive bundle final ∧
       ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
         linkPack.Rel₁ final.lower.lower g₁ h₁ ∧
-        IpNativeEmptyRoutesCapRel ipCfg [] [] [] initialSix ctor final.lower.upper g₂ h₂ ∧
+        IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ctor final.lower.upper g₂ h₂ ∧
         ((assignedFrom final.lower.upper.host.six 0).length ≤ stackV6Cap final.lower.upper →
           IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ctor final.lower.upper g₂ h₂) ∧
         TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -207,7 +207,7 @@ private theorem cap_seed_setup
           RfcFormIpReading.ipBack linkPack.Rel₁ _root_.Link.Calls.linkSized
           (_root_.Link.Calls.linkSizedDownFor s.cx.device_ip_mtu)
           (ipNativeEvolvedRfc ipCfg [] [] [] initialSix) RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen
-          TcpProtoSpec.HostCalls.tcpBack (IpNativeEmptyRoutesCapRel ipCfg [] [] [] initialSix ctor)
+          TcpProtoSpec.HostCalls.tcpBack (IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ctor)
           (fun rq n => n = rq.payload.val) true (some (linkSixNoticeMtuOk s.cx.device_ip_mtu))
           (TcpLayerTopJoin.openResolutionFormWithSettle tcpCfg s.cx.device_ip_mtu tcpKey cookieKey)
           TcpLayerTopJoin.tcpReadingWithSettle TcpProtoSpec.maxIpPayload
@@ -217,7 +217,7 @@ private theorem cap_seed_setup
           udpPack.Rel₄ false (some Udp.Host.udpArrivalEvidence)
           (preAdvanceView s ss freshLink))
         (batch : EmptySixFitBatchLaws R MB tcp udp s.cx.device_ip_mtu false linkPack.Rel₁
-          (IpNativeEmptyRoutesCapRel ipCfg [] [] [] initialSix ctor)
+          (IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ctor)
           (TcpLayerTopJoin.OpenResolutionRelWithSettle Tcp tcpLaws tcpCfg tcpKey cookieKey s.cx.device_ip_mtu)
           udpPack.Rel₄ (fun sk => sk.udp.count = 0#usize)),
         AdmittedLayerStatesLive bundle (joinedView s ss initControl) ∧
@@ -225,7 +225,7 @@ private theorem cap_seed_setup
           after.medium = before.medium) ∧
         (∀ {link : StackDriven.LinkState} {ip : StackDriven.IpState R MB} {l₁ h₁ l₂ h₂},
           link.medium = .Ip →
-          linkPack.Rel₁ link l₁ h₁ → IpNativeEmptyRoutesCapRel ipCfg [] [] [] initialSix ctor ip l₂ h₂ →
+          linkPack.Rel₁ link l₁ h₁ → IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ctor ip l₂ h₂ →
           link.device_mtu.val = ip.host.config.mtu.val ∧ link.nd.link_mtu.val = ip.host.config.mtu.val) ∧
         (∀ {link l₁ h₁}, link.medium = .Ethernet →
           linkPack.Rel₁ link l₁ h₁ → LinkLayerArp.LinkCoherent link) := by
@@ -237,7 +237,7 @@ private theorem cap_seed_setup
   obtain ⟨udpCfgLive, udpCount, udpPack, udpFacts, udpForm, udpRel⟩ :=
     udpConfiguredBundlePack_of_new udpLaws startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
-    ipNativeEmptyRoutesCapRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
+    ipNativeEmptyRoutesRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
   let ipCfg := initStackIpConfig mtu loopback
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
@@ -246,7 +246,7 @@ private theorem cap_seed_setup
       loopback := ipCfg.loopback, timeout4 := ipCfg.reassembly_timeout_ms.val }
   have hCfgMtuVal : s.cx.device_ip_mtu.val = ipCfg.mtu.val := by
     change s.cx.device_ip_mtu.val = mtu.val; exact ifaceMtu
-  have ipSpec := ipNativeEmptyRoutesCapRel_admittedClockSpec_full_range (R := R) (MB := MB)
+  have ipSpec := ipNativeEmptyRoutesRel_admittedClockSpec_full_range (R := R) (MB := MB)
     ipCfg [] [] [] initialSix ipCtor s.cx.device_ip_mtu hCfgMtuVal
   rw [StackHeadlineJoin.ipBackUp_eq_pairBack] at ipSpec
   have hand₁ : HandsOff (fun u h => ∃ l, linkPack.Rel₁ u l h)
@@ -255,16 +255,16 @@ private theorem cap_seed_setup
     exact configuredLinkRelForMedium_hands_six_notice_mtu s.stack.link.medium linkMtu
   obtain ⟨bundle, _, _, _, seed⟩ :=
     admitted_joined_seed_of_new_with_ip_evidence tcpLaws ifaceNew startTcp installed onDevice sockNew
-      linkPack linkEq linkAdvance hand₁ ipSpec ipStart ipNativeEmptyRoutesCapBoundaryWitness
+      linkPack linkEq linkAdvance hand₁ ipSpec ipStart ipNativeEmptyRoutesBoundaryWitness
       (fun _ _ _ _ _ _ _ _ rel handed ep => rel.v6_transport_from_below handed ep) udpPack
   let batch : EmptySixFitBatchLaws R MB tcp udp s.cx.device_ip_mtu false linkPack.Rel₁
-      (IpNativeEmptyRoutesCapRel ipCfg [] [] [] initialSix ipCtor)
+      (IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ipCtor)
       (TcpLayerTopJoin.OpenResolutionRelWithSettle Tcp tcpLaws tcpCfg tcpKey cookieKey s.cx.device_ip_mtu)
       udpPack.Rel₄ (fun sk => sk.udp.count = 0#usize) :=
     { event := fun active => IpEvolvedEv.normal (.setAcquiring4 active)
-      ipAcquire := ipNativeEmptyRoutesCapRel_acquireStep ipCfg [] [] [] initialSix ipCtor
+      ipAcquire := ipNativeEmptyRoutesRel_acquireStep ipCfg [] [] [] initialSix ipCtor
       ipConfigureEmptySixFit := fun rel hEmpty _ _ hCfg =>
-        ipNativeEmptyRoutesCapRel_configure_empty rel hEmpty hCfg
+        ipNativeEmptyRoutesRel_configure_empty rel hEmpty hCfg
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
       udpSyncBatch := by rw [udpRel]; exact stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses
       fixedTcp := by
@@ -283,8 +283,8 @@ private theorem cap_seed_setup
     linkRel ▸ linkLive
   rw [nativeBare] at related
   obtain ⟨_, linkDevice, linkNd⟩ := BareIpConfigRel.configured_link_mtus linkMtu related.1
-  have cfgMtu := (IpNativeEmptyRoutesCapRel.egressMtu ipStart).device.symm.trans initMtu.device
-  have same := (IpNativeEmptyRoutesCapRel.egressMtu ipLive).device.trans cfgMtu
+  have cfgMtu := (IpNativeEmptyRoutesRel.egressMtu ipStart).device.symm.trans initMtu.device
+  have same := (IpNativeEmptyRoutesRel.egressMtu ipLive).device.trans cfgMtu
   rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩
 
 private theorem cap_empty_routes_run_seq
@@ -347,7 +347,7 @@ across the full `68..65535` MTU range: arbitrary interleaved empty-route
 `InterfaceOf.configure` (with NO IPv6 address-count bound) and public
 `InterfaceOf.poll` calls preserve `AdmittedNativeEmptyRoutesStagedLive`,
 `EmptyContextRoutes`, `out.sockets.udp.count = 0#usize`, `RelatedByRows`,
-`PollReach`, live `IpNativeEmptyRoutesCapRel`, and fitting-state recovery to
+`PollReach`, live `IpNativeEmptyRoutesRel`, and fitting-state recovery to
 `IpNativeEmptyRoutesRel`. -/
 theorem public_full_range_empty_routes_cap_sequence
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
@@ -388,7 +388,7 @@ theorem public_full_range_empty_routes_cap_sequence
           RfcFormIpReading.ipBack linkPack.Rel₁ _root_.Link.Calls.linkSized
           (_root_.Link.Calls.linkSizedDownFor s.cx.device_ip_mtu)
           (ipNativeEvolvedRfc ipCfg [] [] [] initialSix) RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen
-          TcpProtoSpec.HostCalls.tcpBack (IpNativeEmptyRoutesCapRel ipCfg [] [] [] initialSix ctor)
+          TcpProtoSpec.HostCalls.tcpBack (IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ctor)
           (fun rq n => n = rq.payload.val) true (some (linkSixNoticeMtuOk s.cx.device_ip_mtu))
           (TcpLayerTopJoin.openResolutionFormWithSettle tcpCfg s.cx.device_ip_mtu tcpKey cookieKey)
           TcpLayerTopJoin.tcpReadingWithSettle TcpProtoSpec.maxIpPayload
@@ -410,7 +410,7 @@ theorem public_full_range_empty_routes_cap_sequence
         PollReach tcp udp (openPollAddressedConfigApi tcp udp s.cx.device_ip_mtu false)
           (joinedView s ss initControl) final ∧
         ∃ g₂ h₂,
-          IpNativeEmptyRoutesCapRel ipCfg [] [] [] initialSix ctor final.lower.upper g₂ h₂ ∧
+          IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ctor final.lower.upper g₂ h₂ ∧
           ((assignedFrom final.lower.upper.host.six 0).length ≤ stackV6Cap final.lower.upper →
             IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ctor final.lower.upper g₂ h₂) := by
   obtain ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, _, _, _, udpPack,
@@ -428,19 +428,19 @@ theorem public_full_range_empty_routes_cap_sequence
       emptyContextRoutes_of_iface_new ifaceNew, Or.inl seed.outerInv⟩, (socket_set_new_fields sockNew).udpCount⟩
   let receipts := AdmittedPollStepReceipts.of_empty_routes_cap_staged
     (driver := trimmedDriver driver) (bundle := bundle) (initial := joinedView s ss initControl)
-    batch ipNativeEmptyRoutesCapRel_configure_empty udpCountInvariant_zero_named
+    batch ipNativeEmptyRoutesRel_configure_empty udpCountInvariant_zero_named
     tcpLaws.rows udpLaws.rows entries
-    IpNativeEmptyRoutesCapRel.stack_copied_udpSourcesValid
+    IpNativeEmptyRoutesRel.stack_copied_udpSourcesValid
     header_plus_ip_max_le_usize_max configured_ipHeaderBound
     (fun t => trimmedDriver_exactTxGrant driver t)
-    hMedStable (fun live => (IpNativeEmptyRoutesCapRel.egressMtu live).payload) hBareMtus hEthCoh
+    hMedStable (fun live => (IpNativeEmptyRoutesRel.egressMtu live).payload) hBareMtus hEthCoh
   obtain ⟨controlOut, final, hFinal⟩ := cap_empty_routes_run_seq batch
-    ipNativeEmptyRoutesCapRel_configure_empty tcpLaws.rows
-    IpNativeEmptyRoutesCapRel.stack_copied_udpSourcesValid receipts
+    ipNativeEmptyRoutesRel_configure_empty tcpLaws.rows
+    IpNativeEmptyRoutesRel.stack_copied_udpSourcesValid receipts
     (fun ran => poll_trimmed_of_native ran) seq hInitLive
   have hIpEq : final.lower.upper = out.ifaceState.stack.ip := by rw [hFinal.related.2]; rfl
   obtain ⟨g₂, h₂, hIpLive⟩ := emptyRoutes_staged_outer_ip_live hFinal.startLive.1.2.2.2 hIpEq
-  have hIpFinal : IpNativeEmptyRoutesCapRel ipCfg [] [] [] initialSix ipCtor final.lower.upper g₂ h₂ :=
+  have hIpFinal : IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ipCtor final.lower.upper g₂ h₂ :=
     hIpEq.symm ▸ hIpLive
   exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpPack,
     linkMtu, hCfgMtuVal, linkForm, linkRel, bundle, batch.linkLaws, controlOut, final,
@@ -496,15 +496,15 @@ theorem public_full_range_empty_routes_cap_interleaved_then_poll_native_tx
       emptyContextRoutes_of_iface_new ifaceNew, Or.inl seed.outerInv⟩, (socket_set_new_fields sockNew).udpCount⟩
   let receipts := AdmittedPollStepReceipts.of_empty_routes_cap_staged
     (driver := trimmedDriver driver) (bundle := bundle) (initial := joinedView s ss initControl)
-    batch ipNativeEmptyRoutesCapRel_configure_empty udpCountInvariant_zero_named
+    batch ipNativeEmptyRoutesRel_configure_empty udpCountInvariant_zero_named
     tcpLaws.rows udpLaws.rows entries
-    IpNativeEmptyRoutesCapRel.stack_copied_udpSourcesValid
+    IpNativeEmptyRoutesRel.stack_copied_udpSourcesValid
     header_plus_ip_max_le_usize_max configured_ipHeaderBound
     (fun t => trimmedDriver_exactTxGrant driver t)
-    hMedStable (fun live => (IpNativeEmptyRoutesCapRel.egressMtu live).payload) hBareMtus hEthCoh
+    hMedStable (fun live => (IpNativeEmptyRoutesRel.egressMtu live).payload) hBareMtus hEthCoh
   obtain ⟨_, _, hMidInv⟩ := cap_empty_routes_run_seq batch
-    ipNativeEmptyRoutesCapRel_configure_empty tcpLaws.rows
-    IpNativeEmptyRoutesCapRel.stack_copied_udpSourcesValid receipts
+    ipNativeEmptyRoutesRel_configure_empty tcpLaws.rows
+    IpNativeEmptyRoutesRel.stack_copied_udpSourcesValid receipts
     (fun ran => poll_trimmed_of_native ran) prefixSeq hInitLive
   have hTrim := poll_trimmed_of_native (start := mid) (out := out) returned
   obtain ⟨controlOut, final, _, _, hOutInv, _, _, hFinalLayers⟩ :=
@@ -568,14 +568,14 @@ theorem public_full_range_empty_routes_cap_interleaved_then_poll_exact_tx
       emptyContextRoutes_of_iface_new ifaceNew, Or.inl seed.outerInv⟩, (socket_set_new_fields sockNew).udpCount⟩
   let receipts := AdmittedPollStepReceipts.of_empty_routes_cap_staged
     (driver := driver) (bundle := bundle) (initial := joinedView s ss initControl)
-    batch ipNativeEmptyRoutesCapRel_configure_empty udpCountInvariant_zero_named
+    batch ipNativeEmptyRoutesRel_configure_empty udpCountInvariant_zero_named
     tcpLaws.rows udpLaws.rows entries
-    IpNativeEmptyRoutesCapRel.stack_copied_udpSourcesValid
+    IpNativeEmptyRoutesRel.stack_copied_udpSourcesValid
     header_plus_ip_max_le_usize_max configured_ipHeaderBound exactTx
-    hMedStable (fun live => (IpNativeEmptyRoutesCapRel.egressMtu live).payload) hBareMtus hEthCoh
+    hMedStable (fun live => (IpNativeEmptyRoutesRel.egressMtu live).payload) hBareMtus hEthCoh
   obtain ⟨_, _, hMidInv⟩ := cap_empty_routes_run_seq batch
-    ipNativeEmptyRoutesCapRel_configure_empty tcpLaws.rows
-    IpNativeEmptyRoutesCapRel.stack_copied_udpSourcesValid receipts (fun ran => ran) prefixSeq hInitLive
+    ipNativeEmptyRoutesRel_configure_empty tcpLaws.rows
+    IpNativeEmptyRoutesRel.stack_copied_udpSourcesValid receipts (fun ran => ran) prefixSeq hInitLive
   obtain ⟨controlOut, final, hObs, hTr, hOutInv, _, _, hFinalLayers⟩ :=
     admitted_public_poll_step_of_receipts (deviceMtu := s.cx.device_ip_mtu) tcpLaws.rows
       (fun r => with_addressed_config_api r false) receipts hMidInv returned
@@ -673,7 +673,8 @@ theorem reached_medium_vs_standalone_apply6_contrast
         s'.host.v6_len.val = 4 ∧
         s'.host.v6.val.take 4 = (assignedFrom s.host.six 0).take 4 ∧
         s'.host.v6.val.take 4 ≠ assignedFrom s.host.six 0 ∧
-        ¬ ∃ (v : Whole.Six), SixRel s'.host.six (s'.host.v6.val.take 4) s'.host.config.gateway6 v) ∧
+        ¬ ∃ (v : Whole.Six), SixRel s'.host.six ⟨s'.host.v6.val.take 4, configuredCidrs s'.host.six⟩
+            s'.host.config.gateway6 v) ∧
     (∀ (s : StackDriven.IpState R MB) (now : U64) (r6 : List routes.Route6) (fs : List StackBoundary.Frame),
       MemLaws (StackEffect.Tx.ipMem R MB) →
       s.host.six.len.val ≤ 8 → 1 ≤ s.host.address_limits.2.val →
@@ -684,7 +685,7 @@ theorem reached_medium_vs_standalone_apply6_contrast
       s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max →
       ∃ s', Apply6StaticTruncPost s now r6 fs s' ∧
         1 ≤ s'.host.v6_len.val ∧
-        ∀ e4 g4 g6, ¬ RoutedConfigOk s'.host.config e4 (installedAssigned6 s s.host.six) g4 g6) :=
+        ∀ e4 g4 g6, ¬ RoutedConfigOk s'.host.config e4 ⟨installedAssigned6 s s.host.six, configuredCidrs s.host.six⟩ g4 g6) :=
   ⟨configuredLinkRelForMedium_hands_six_notice_mtu medium hMtu,
    fun s now r6 fs hl hs hl4 hf hv hr6 ho hc =>
      standalone_apply6_five_assigned_truncates_and_refutes_sixRel s now r6 hl hs hl4 hf hv hr6 fs ho hc,

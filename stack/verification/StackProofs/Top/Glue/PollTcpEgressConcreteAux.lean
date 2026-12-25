@@ -136,9 +136,16 @@ private theorem next_hop6_is_v6
       cases Option.some.inj (Library.ok_inj hEq)
       exact address_v6_is_v6 hV6
     · simp only [hLl, ↓reduceIte] at h
-      obtain ⟨addrs, _, hLoop⟩ := Library.bind_ok_inv h
-      exact next_hop6_at_loop_is_v6 mem host.config host.v6_len host.routes6_len host.routes6
-        destination host.now addrs 0#usize hop hLoop
+      obtain ⟨near, _, h⟩ := Library.bind_ok_inv h
+      cases near with
+      | true =>
+        obtain ⟨a, hV6, hEq⟩ := Library.bind_ok_inv h
+        cases Option.some.inj (Library.ok_inj hEq)
+        exact address_v6_is_v6 hV6
+      | false =>
+        obtain ⟨addrs, _, hLoop⟩ := Library.bind_ok_inv h
+        exact next_hop6_at_loop_is_v6 mem host.config host.v6_len host.routes6_len host.routes6
+          destination host.now addrs 0#usize hop hLoop
 
 /-- When `Link.supports_family` refuses an offer destination and IP produces a
 ready header, both the destination and IP's chosen next hop are IPv6 addresses

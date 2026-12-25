@@ -29,7 +29,7 @@ theorem ipNativeUnifiedRel_long_offer {R MB : Usize} {c₀ : fictionet_layer_ip.
   obtain ⟨_, _, _, st', ran, next, _⟩ := ipNativeUnifiedAt_prepare_spec_quiet now atSt clock
   cases Library.ok_inj (ran.symm.trans run)
   have front := ip_prepare_some_front run
-  obtain ⟨_, read, none_, some_⟩ := front_spec (ipMem R MB) s'.host.icmp st'.q.owed next.inv.shadowRouted.owed
+  obtain ⟨_, read, none_, some_⟩ := front_spec (ipMem R MB) s'.host.icmp st'.q.owed next.inv.owed
   cases Library.ok_inj (read.symm.trans front)
   cases owed : st'.q.owed with
   | nil => cases none_ owed

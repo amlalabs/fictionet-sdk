@@ -38,7 +38,7 @@ theorem IpNativeUnifiedAt.multicastReady {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ 
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     MulticastReady s st.q.owed := by
   have bounds := atSt.inv.nativeBounds
-  have routed := atSt.inv.shadowRouted
+  have routed := atSt.inv
   have size : c.mtu.val ≤ s.host.icmp.size.val := routed.icmpSizeMtu
   have config : s.host.config.mtu = c.mtu := routed.mtuEq
   have floor := bounds.mtuGe
@@ -51,7 +51,7 @@ theorem IpNativeUnifiedAt.multicastReady {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ 
     held6 := fun some => by
       obtain ⟨g, inside⟩ := List.exists_mem_of_ne_nil _ some
       rw [config]
-      exact (atSt.inv.toRoutedInv.cfgOk.groups6_ok g (routed.groups6Take ▸ inside)).2.2.2
+      exact (atSt.inv.cfgOk.groups6_ok g (routed.groups6Take ▸ inside)).2.2.2
     owes := routed.owed }
 
 /-- What a successful group call did at a configured history of IP. -/

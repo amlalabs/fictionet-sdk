@@ -181,10 +181,11 @@ establish `IpNativeEvolvedRel` on the post-states (empty-route preservation on
 `arrive`, `release`, and `refused` is discharged automatically by the native leaves). -/
 def IpNativeEmptyRoutesArriveClause (R MB : Usize)
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : StartSix) (ctor : Whole.State → Prop) : Prop :=
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
+    (evidence : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop) := none) : Prop :=
   ∀ {s l h} (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)),
     IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-    s.host.now.val ≤ callTime now →
+    s.host.now.val ≤ callTime now → withArrivalEvidence evidence b <|
     let m := ipTakes R MB
     let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
     let Rel := IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor
@@ -231,18 +232,19 @@ arrival continuation `arrive`. -/
 theorem ipNativeEmptyRoutesRel_admittedClockSpec
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (arrive : IpNativeEmptyRoutesArriveClause R MB c₀ e4₀ g4 g6 six₀ ctor) :
+    {evidence : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
+    (arrive : IpNativeEmptyRoutesArriveClause R MB c₀ e4₀ g4 g6 six₀ ctor evidence) :
     IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor)
-      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none where
+      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true evidence where
   kept := fun rel => rel.1.kept
   expireAt := fun now rel hclk => by
     obtain ⟨s', es, ran, after⟩ := ipNativeEvolvedRel_expire_of_routes4_empty now rel.1 hclk
       (routes4_len_eq_zero_of_liveRoutes4_nil rel.2.1)
     exact ⟨s', es, ran, after, rel.2.of_sameRouteLens (SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)).settled⟩
-  arriveAt := fun now b rel hclk => by
-    obtain ⟨a, s', harr, hhands, hdisj⟩ := arrive now b rel hclk
+  arriveAt := fun now b rel hclk => withArrivalEvidence_map (fun arrived => by
+    obtain ⟨a, s', harr, hhands, hdisj⟩ := arrived
     have hEmpty' : IpNativeEmptyRoutes s' := ip_arrive_keeps_empty_routes harr rel.2
     refine ⟨a, s', harr, hhands, ?_⟩
     rcases hdisj with ⟨es, hne, hAt, hOn, hHeld, hUp⟩ | ⟨haDone, hOwes, es, hCtrl, hEv, hAt, hOn⟩
@@ -253,7 +255,8 @@ theorem ipNativeEmptyRoutesRel_admittedClockSpec
       obtain ⟨s'', es', href, hEv'', hAt', hOn'⟩ := hUp u hu why hBack
       exact ⟨s'', es', href, ⟨hEv'', hEmpty'.of_sameRouteLens (SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws href))⟩, hAt', hOn'⟩
     · right
-      exact ⟨haDone, hOwes, es, hCtrl, ⟨hEv, hEmpty'⟩, hAt, hOn⟩
+      exact ⟨haDone, hOwes, es, hCtrl, ⟨hEv, hEmpty'⟩, hAt, hOn⟩)
+    (arrive now b rel hclk)
   call := fun now q adm rel => by
     cases q with
     | maxSizes query =>

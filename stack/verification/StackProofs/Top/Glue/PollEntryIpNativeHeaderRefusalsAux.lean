@@ -42,7 +42,7 @@ private theorem refusals_forall₂_snoc {α β : Type} {P : α → β → Prop}
 theorem IpNativeEvolvedAt.step_routed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState} {q' : Whole.State} {ev : Whole.Ev}
@@ -72,7 +72,7 @@ theorem IpNativeEvolvedAt.step_routed
 theorem ipNativeEvolvedRel_never_clause_of_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {f : fictionet_interface_datagrams.SendRefusal}
@@ -131,7 +131,7 @@ theorem ipNativeEvolvedRel_never_clause_of_step
 `Host.header_for = ok (.Never f)`. Both `.LocalNetwork` and
 `.AddressUnreachable6` are unreachable from `Host.header_for`. -/
 theorem ipNative_header_never_variant_cases
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
     {f : fictionet_interface_datagrams.SendRefusal}
@@ -156,7 +156,7 @@ theorem ipNative_header_never_variant_cases
 /-- An IPv4 header result other than Arguments has passed the native
 source, destination, and hop-limit checks. -/
 theorem ipNative_header_v4_arguments
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {answer : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal}
@@ -263,7 +263,7 @@ theorem ipNative_header_v4_arguments
 all IPv4 argument checks and therefore yields the `Ipv4Built` witness required
 by `SendResultUp4 ... .tooLarge`. -/
 theorem ipNative_header_tooLarge_v4_built
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {most4 : U32}
@@ -311,7 +311,7 @@ theorem ipNative_header_tooLarge_v4_built
 `Whole.sendLimit4` for any static-route override `sg4` and any path state `st`
 with the same PMTU records. -/
 theorem ipNative_send4_no_fit_of_tooLarge
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {st : HostPaths} {rq : IpSend U32 Unit} {da : Array U8 4#usize}
     {most4 : U32} {sg4 : Option U32} {taken : TakenAddress}

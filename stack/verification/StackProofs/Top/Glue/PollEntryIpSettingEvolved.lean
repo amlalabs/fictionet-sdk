@@ -22,7 +22,7 @@ variable {R MB : Usize}
 
 /-- The invariant after a call that changes the groups and the ring, and nothing else of
 IP: the new groups are reportable, and what the ring owes is on the wire as before. -/
-theorem IpEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 g4' : List U32} {g6 g6' : List U128}
     {s out : StackDriven.IpState R MB} {q : Whole.State} {owed : List StackBoundary.Frame}
     (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -54,7 +54,7 @@ theorem IpEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
 
 /-- One event with nothing sent, delivered or timed extends the relation's history: any
 setting but the reassembly timeout, which IP answers. -/
-theorem IpEvolvedAt.kept_setting {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpEvolvedAt.kept_setting {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {s : StackDriven.IpState R MB}
     {l : List IpEvolvedEv} {h : List IpEv} {st st' : IpEvolvedState} {ev : IpSettingEv}
@@ -137,7 +137,7 @@ theorem _root_.IpLayerTop.MulticastCall.owedHeader4 (call : MulticastCall) (addr
   | join4 | leave4 => exact fun icmp => by simp [MulticastCall.octetsFrom, IpLayerMulticast.igmpPacket_protocol] at icmp
   | join6 | leave6 => simp [MulticastCall.octetsFrom, mldPacket, byteAt] at version
 
-theorem IpEvolvedInv.multicastReady {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpEvolvedInv.multicastReady {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) : MulticastReady s q.owed := by
@@ -156,10 +156,10 @@ theorem IpEvolvedInv.multicastReady {c : Config} {e4 : List Cidr4} {e6 : List Ci
     owes := inv.owed }
 
 /-- The addresses a state's relation names are the live ones. -/
-theorem IpEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) : liveAddrs4 s = e4 ∧ liveAddrs6 s = e6 := by
+    (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) : liveAddrs4 s = e4 ∧ liveAddresses6 s = e6 := by
   obtain ⟨s4, read4, _, taken4⟩ := inv.addr4
   obtain ⟨s6, read6, _, taken6⟩ := inv.addr6
   have : s4 = s.host.v4.to_slice := Result.ok_injective read4.symm
@@ -167,10 +167,10 @@ theorem IpEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
   have : s6 = s.host.v6.to_slice := Result.ok_injective read6.symm
   subst this
   exact ⟨by rw [← taken4]; simp only [Array.val_to_slice, liveAddrs4],
-    by rw [← taken6]; simp only [Array.val_to_slice, liveAddrs6]⟩
+    congrArg₂ Addresses6.mk (by rw [← taken6]; simp only [Array.val_to_slice, liveAddrs6]) inv.six.networks.symm⟩
 
 /-- A native group call is the one event `.group` of the relation, whatever it answers. -/
-theorem IpEvolvedAt.group_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpEvolvedAt.group_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {before out : Stack R MB}
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState} {call : MulticastCall}
@@ -224,7 +224,7 @@ theorem IpEvolvedAt.group_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : L
 
 /-- The invariant after `any_ip` is set and the owed messages are checked again: no other
 clause reads the setting. -/
-theorem IpEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s out : StackDriven.IpState R MB} {q : Whole.State} {owed : List StackBoundary.Frame} {on : Bool}
     (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -254,11 +254,12 @@ theorem IpEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
     pmtu4 := by
       obtain ⟨entries, view, estimates, floor, times⟩ := inv.pmtu4
       exact ⟨entries, view, estimates, floor, times⟩
-    six := ⟨inv.six.configured, inv.six.held, inv.six.held_assigned, inv.six.gateway, inv.six.router, inv.six.default⟩ }
+    six := ⟨inv.six.configured, inv.six.networks, inv.six.held, inv.six.held_assigned, inv.six.gateway, inv.six.router,
+      inv.six.default⟩ }
 
 /-- `set_any_ip` is the one event `.anyIp` of the relation; the configuration of the host
 changes to the new value. -/
-theorem IpEvolvedAt.any_ip_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpEvolvedAt.any_ip_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {before out : Stack R MB}
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState} {on : Bool}

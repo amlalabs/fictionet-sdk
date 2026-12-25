@@ -75,7 +75,7 @@ private theorem deferred_for_returns {ip : StackDriven.IpState R MB} {l h} {now 
     ∃ held, (ipTakes R MB).LayerInst.deferred_for ip now retry = ok held := by
   obtain ⟨held, _, plain, _, rel, _⟩ := ipNativeUnifiedRel_prepared_deferred now live
   obtain ⟨c, e4', e6, r4, r6, st, at_⟩ := rel
-  obtain ⟨front, read, _⟩ := IpLayerQueue.front_spec (StackEffect.Tx.ipMem R MB) held.host.icmp st.q.owed at_.inv.shadowRouted.owed
+  obtain ⟨front, read, _⟩ := IpLayerQueue.front_spec (StackEffect.Tx.ipMem R MB) held.host.icmp st.q.owed at_.inv.owed
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
     (StackEffect.Tx.ipMem R MB) ip now = _ at plain
   change ∃ held, fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for

@@ -39,6 +39,8 @@ def liveGateway4 (ip : StackDriven.IpState R MB) : U32 := ip.host.config.gateway
 def liveRoutes4 (ip : StackDriven.IpState R MB) : List routes.Route4 := ip.host.routes4.val.take ip.host.routes4_len.val
 def liveRoutes6 (ip : StackDriven.IpState R MB) : List routes.Route6 := ip.host.routes6.val.take ip.host.routes6_len.val
 def liveAddrs6 (ip : StackDriven.IpState R MB) : List Cidr6 := ip.host.v6.val.take ip.host.v6_len.val
+/-- The IPv6 addresses held, and those configured. -/
+def liveAddresses6 (ip : StackDriven.IpState R MB) : Addresses6 := ⟨liveAddrs6 ip, configuredCidrs ip.host.six⟩
 def liveGateway6 (ip : StackDriven.IpState R MB) : U128 := ip.host.config.gateway6
 
 /-- Structural bounds needed for all native IP configuration calls and lookup
@@ -56,7 +58,7 @@ structure IpLiveBounds (ip : StackDriven.IpState R MB) (floor : Nat := 576) : Pr
   mtu6Le : IpLayerPmtu.hostMtu6 ip.host ≤ 65535
   icmpCountHalf : ip.host.icmp.count.val + ip.host.icmp.count.val ≤ Usize.max
 
-theorem IpLiveBounds.of_ipInv {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpLiveBounds.of_ipInv {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {ip : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 ip q) : IpLiveBounds ip := by
   have hv4 : ip.host.v4_len.val ≤ 4 := by
@@ -121,13 +123,13 @@ theorem ip_next_hop6_live_lookup {ip : StackDriven.IpState R MB} (hb : IpLiveBou
       LongestPrefixRoute6 ((liveRoutes6 ip).map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
         dst.bv now.val (staticGateway.map UScalar.bv) ∧
       Host.next_hop6_at (StackEffect.Tx.ipMem R MB) ip.host dst now =
-        ok ((hop6Of (staticGateway.getD (liveGateway6 ip)) (liveAddrs6 ip) dst).map
+        ok ((hop6Of (staticGateway.getD (liveGateway6 ip)) (liveAddresses6 ip) dst).map
           (fun gateway => .V6 (core.num.U128.to_be_bytes gateway))) := by
   obtain ⟨sg, hlpm, hspec⟩ := next_hop6_at_static_spec (StackEffect.Tx.ipMem R MB) ip.host
     ip.host.v6.to_slice ip.host.routes6.to_slice rfl (by simpa [Array.to_slice, Slice.length] using hb.v6Len) rfl dst now
   obtain ⟨res, hrun, heq⟩ := Library.ok_of_spec hspec
   refine ⟨sg, by simpa only [Array.val_to_slice, liveRoutes6] using hlpm, ?_⟩
-  rw [hrun, heq]; simp only [Array.val_to_slice, liveAddrs6, liveGateway6]
+  rw [hrun, heq]; simp only [Array.val_to_slice, liveAddresses6, liveAddrs6, liveGateway6]
 
 end LiveAccessors
 
@@ -143,7 +145,7 @@ theorem apply_clearAddrs4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (h
     applyIpRoutesCall ip .clearAddrs4 = ok ip' ∧
     liveAddrs4 ip' = [] ∧ liveGateway4 ip' = liveGateway4 ip ∧
     liveRoutes4 ip' = liveRoutes4 ip ∧ liveRoutes6 ip' = liveRoutes6 ip ∧
-    liveAddrs6 ip' = liveAddrs6 ip ∧ liveGateway6 ip' = liveGateway6 ip ∧
+    liveAddresses6 ip' = liveAddresses6 ip ∧ liveGateway6 ip' = liveGateway6 ip ∧
     ip'.host.icmp = ip.host.icmp ∧ IpConfigStable ip ip' ∧ IpLiveBounds ip' floor :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, .refl ip,
     ⟨hb.memLaws, Nat.zero_le 4, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen,
@@ -264,7 +266,7 @@ theorem apply_setRouter4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb
     applyIpRoutesCall ip (.setRouter4 gw4) = ok ip' ∧
     liveGateway4 ip' = gw4 ∧ liveAddrs4 ip' = liveAddrs4 ip ∧
     liveRoutes4 ip' = liveRoutes4 ip ∧ liveRoutes6 ip' = liveRoutes6 ip ∧
-    liveAddrs6 ip' = liveAddrs6 ip ∧ liveGateway6 ip' = liveGateway6 ip ∧
+    liveAddresses6 ip' = liveAddresses6 ip ∧ liveGateway6 ip' = liveGateway6 ip ∧
     ip'.host.icmp = ip.host.icmp ∧ IpConfigStable ip ip' ∧ IpLiveBounds ip' floor :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, .refl ip,
     ⟨hb.memLaws, hb.v4Len, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen,
@@ -444,7 +446,7 @@ theorem addrs_valid_newCidr4 {R MB : Usize} (sl : Slice Cidr4) (h : sl.val = [ne
     decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
 private theorem direct4_hostOf_indep (c₁ c₂ : Config) (e4 : List Cidr4) (src dst : List UInt8) :
-    direct4 (hostOf c₁ e4 [] [] []) src dst = direct4 (hostOf c₂ e4 [] [] []) src dst := by
+    direct4 (hostOf c₁ e4 ⟨[], []⟩ [] []) src dst = direct4 (hostOf c₂ e4 ⟨[], []⟩ [] []) src dst := by
   simp only [direct4, connected4, sameNet4, broadcastTo4, hostOf, RfcFormIpReading.ipHostOf]
 
 private def dummyCfg (gw4 : U32) : Config :=
@@ -540,7 +542,7 @@ theorem ipv4_replace_and_route_native_witness {R MB : Usize}
     · obtain ⟨sg, _, hrun⟩ := ip_next_hop4_live_lookup hb5 newCidr4.address dstOnLinkNew 0#u8 now
         (own_source4_of_live hb5 (by rw [hv5]; decide))
       rw [hrun, hv5, hred5', hop4_indep_cfg, hgw5', ok.injEq]
-      have hdir : direct4 (hostOf (dummyCfg newGw4) [newCidr4] [] [] []) (natBytes 4 newCidr4.address.val) (natBytes 4 dstOnLinkNew.val) = true := by decide
+      have hdir : direct4 (hostOf (dummyCfg newGw4) [newCidr4] ⟨[], []⟩ [] []) (natBytes 4 newCidr4.address.val) (natBytes 4 dstOnLinkNew.val) = true := by decide
       simp [hop4WithStatic, hdir]
     · obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop4_live_lookup hb5 newCidr4.address dstOffLink 0#u8 now
         (own_source4_of_live hb5 (by rw [hv5]; decide))

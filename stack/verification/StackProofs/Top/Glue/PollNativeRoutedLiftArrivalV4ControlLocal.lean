@@ -18,7 +18,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
   {s : StackDriven.IpState R MB} {st : IpEvolvedState}
 
@@ -65,7 +65,7 @@ private theorem silent_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st)
       (base.normal (by rw [six]; exact inv.six) (by rw [keep.2.2]; exact inv.gateway4) (by rw [keep.1]; exact inv.loopback)
         (by rw [keep.2.1]; exact inv.timeout4)
         ordinary step (other e (List.mem_append_right _ List.mem_cons_self)).1
-        (Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) above)) ordinary time
+        (Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) above)) time
       (by
         obtain ⟨-, kind, silent, asks⟩ := other e (List.mem_append_right _ List.mem_cons_self)
         exact answerRule4_normal kind silent fun yes => (asks yes).elim)), obs.after (.one below above up down)⟩
@@ -125,7 +125,7 @@ private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : 
     exact ready.noStale, ready.clean6.of_same_routes settled.keepsRoutes, settled.aged⟩
 
 /-- A datagram to an address the host no longer counts as its own gets no answer. -/
-private theorem receive_unanswered {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+private theorem receive_unanswered {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {p : Slice U8} {header : fictionet_proto_ip.ipv4.Header} {link : StackBoundary.LinkCast}
     (icmp : v4Protocol (wire p.val) = 1)
     (taken : v4.taken_ingress p = ok (some header)) (info : TakenPost p header) (whole : Whole4 (wire p.val))
@@ -225,14 +225,14 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     have dropped : RoutedV4Suffix c₀ { st with q := state } host.now.val (max (callTime now) s.host.now.val)
         [.evolved (.normal (.recv4 (wire p.val) (castOf link) .none))] host.now.val state :=
       .untimed (base.normal (q := state) settledReady.inv.six settledReady.inv.gateway4 settledReady.inv.loopback settledReady.inv.timeout4 (by simp [Whole.Ev.Reconfig])
-        (receive_unanswered icmp taken info whole free ⟨dest.1, dest.2.1⟩)) (by intro no; cases no) rfl
+        (receive_unanswered icmp taken info whole free ⟨dest.1, dest.2.1⟩)) rfl
     obtain ⟨k4, k6, qa, age, agedInv, shape⟩ := inv1.age_step host'.now.val inv1.agedLe (le_refl _)
     have routes : qa.paths.routes = state.paths.routes := by rw [shape]
     have ageStep : IpNativeRoutedStep c₀ { st with q := state }
         (.evolved (.normal (.age host'.now.val k4 k6))) { st with q := qa } :=
       base.normal settledReady.inv.six settledReady.inv.gateway4 settledReady.inv.loopback settledReady.inv.timeout4 (by simp [Whole.Ev.Reconfig]) age
     have aged := RoutedV4Suffix.at_clock (st := { st with q := state }) (n0 := host.now.val)
-      (t := max (callTime now) s.host.now.val) ageStep (by intro no; cases no) (by rw [← atTime]; rfl)
+      (t := max (callTime now) s.host.now.val) ageStep (by rw [← atTime]; rfl)
     have all := (suffix.append dropped).append aged
     rw [← atTime] at all ⊢
     refine .done all (((obs.after (.one rfl rfl rfl rfl))).quiet (.one rfl rfl rfl rfl))
@@ -303,7 +303,7 @@ theorem routed_v4_redirect_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       have after := ipNativeRoutedStep_preserves_routes6Clean step before fun _ no => by cases no
       simpa only [base.routes6Eq] using after
     obtain ⟨tail, q', closed, quiet, done, -⟩ := RoutedV4Suffix.close (s' := { s with host := host' }) base
-      (by rw [clock]; exact suffix.append (.at_clock (st := { st with q := state }) step trivial rfl
+      (by rw [clock]; exact suffix.append (.at_clock (st := { st with q := state }) step rfl
         ⟨fun _ _ plain => plain _ _ (.head _) (isRedirect4_of_payload icmp kind), fun _ _ no => nomatch no⟩))
       inv settledReady.v6_entries noStale clean6 (Or.inr clock)
     exact .done closed ((obs.after (.one rfl rfl rfl rfl)).quiet quiet) done

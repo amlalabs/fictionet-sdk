@@ -72,7 +72,7 @@ theorem transport_source_class (h : fictionet_proto_ip.ipv6.Packet) (protocol : 
 
 /-- The datagram `d` that `v6.transport` passes up for protocol `pr'`: the packet `p` up to its
 limit, as accepted. -/
-structure TransportDelivered (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+structure TransportDelivered (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (at_ : Usize) (link : fictionet_interface_packets.LinkCast) (p : Slice U8) (pr' : U8)
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) : Prop where
   packet_eq : wire d.packet.val = (wire p.val).take (limit6 (wire p.val))
@@ -88,7 +88,7 @@ structure TransportDelivered (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g
 
 /-- What `v6.transport` gives for a datagram to an upper layer: what goes up `u`,
 and the transport reception `rec6` it stands for. -/
-structure V6TransportPost (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+structure V6TransportPost (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (h : fictionet_proto_ip.ipv6.Packet) (pr : U8) (at_ : Usize)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (u : fictionet_interface_datagrams.Up
@@ -101,7 +101,7 @@ structure V6TransportPost (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
   /-- The datagram that goes up is the packet up to its limit, as accepted. -/
   delivered : (∀ pr' d, u = .Upward (.Transport pr' d) → TransportDelivered c e4 e6 g4 g6 at_ link p pr' d)
 
-theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
     (h : fictionet_proto_ip.ipv6.Packet) (pr : U8) (at_ : Usize)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -188,7 +188,7 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
   obtain ⟨u, htr_ok, traffic, delivery, source, hu⟩ := ok_of_spec htr
   subst u
   let u := up traffic delivery source
-  let ifaces : List (List UInt8) := e6.map (fun e => natBytes 16 e.address.val)
+  let ifaces : List (List UInt8) := e6.held.map (fun e => natBytes 16 e.address.val)
   have hifaces : InterfaceAddresses (hostOf c e4 e6 g4 g6) true ifaces := by
     intro a; simp only [ifaces, ↓reduceIte, hostOf_own6, List.mem_map, List.any_eq_true, beq_iff_eq]
     constructor

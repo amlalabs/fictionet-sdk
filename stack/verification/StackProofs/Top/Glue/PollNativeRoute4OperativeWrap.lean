@@ -37,7 +37,7 @@ variable {R MB : Usize}
 * uses `.routedWrap4` (binding `redirBefore = redirOf s.host` to `st.q.paths`)
   when an off-link static-route send has no matching persistent entry. -/
 theorem ipNativeEvolvedAt_wrap4_operative
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -142,7 +142,7 @@ cache entry (`st.q.paths.route (sendKey req) = none`):
   and pre-state Redirect binding;
 * keeps the route table, where `sendKey req` has no entry. -/
 theorem ipNativeEvolvedAt_wrap4_offlink_no_preexisting_entry
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}

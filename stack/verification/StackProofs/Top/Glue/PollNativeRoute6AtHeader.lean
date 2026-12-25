@@ -45,11 +45,11 @@ theorem selectRoute6_eq_before_deadline
 /-- A hit in the fresh native IPv6 cache has the exact route-table answer
 at the current clock, including the deterministic static-gateway choice. -/
 theorem IpConfiguredRouteCache.last6_selectRoute6_of_fresh
-    {c : Config} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {c : Config} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB}
     (cache : IpConfiguredRouteCache c e6 r4 r6 s) (fresh : IpSendLast6Fresh r6 s)
     {src dst hop : U128} (hHit : s.host.last6 = (src, dst, some hop)) :
-    e6.any (fun addr => decide (addr.address = src)) = true ∧
+    e6.held.any (fun addr => decide (addr.address = src)) = true ∧
       hop6Of ((selectRoute6 r6 dst s.host.now).getD c.gateway6) e6 dst = some hop := by
   obtain ⟨hHeld, filled, hMonotone, hHop, hDeadline⟩ := cache.last6_valid src dst hop hHit
   refine ⟨hHeld, ?_⟩
@@ -82,7 +82,7 @@ private theorem cachedHop6_hit {host : StackIpHost R MB}
 agrees with the ordered current route table. This covers both cached and
 fresh lookup results, including a successful lookup with no next hop. -/
 theorem ipNative_route6_for_at_poll_clock
-    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : FictionetSpec.Ip.Host.Whole.State} {request : IpSend U32 Unit}
     {dst : U128} {hop : Option addresses.Address}
@@ -106,7 +106,7 @@ theorem ipNative_route6_for_at_poll_clock
     unfold Host.next_hop6
     rw [next_hop6_at_static_exact (ipMem R MB) s.ip.host addrs s.ip.host.routes6.to_slice
       hRead hBound rfl]
-    rw [hAddrs, inv.cfgEq, Array.val_to_slice]
+    rw [hAddrs, inv.cfgEq, ← inv.six.networks, Array.val_to_slice]
     change ok ((hop6Of ((selectRoute6 (liveRoutes6 s.ip) dst s.ip.host.now).getD c.gateway6) e6 dst).map _) = _
     rw [inv.routes6Take, hTick]
   have hActual := (IpEffect.route6_for_effect (ipMem R MB) s.ip.host request dst _).mp hRoute
@@ -129,7 +129,7 @@ theorem ipNative_route6_for_at_poll_clock
 /-- The native IPv6 header decision uses the poll-clock route and both
 native payload checks. Route-level refusals carry through directly. -/
 theorem ipNative_header6_at_poll_clock
-    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {request : IpSend U32 Unit} {dest : Array U8 16#usize}
     {answer : layer.Sending (fictionet_interface_packets.Frame U32) SendRefusal}
@@ -182,7 +182,7 @@ theorem ipNative_header6_at_poll_clock
 /-- A native IPv6 header offered to the next lower layer carries the exact
 poll-clock next hop and fits both the path and link payload limits. -/
 theorem ipNative_header6_now_at_poll_clock
-    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {request : IpSend U32 Unit} {dest : Array U8 16#usize}
     {hd : layer.Header (fictionet_interface_packets.Frame U32)}

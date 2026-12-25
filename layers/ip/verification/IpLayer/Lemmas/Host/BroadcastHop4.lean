@@ -152,7 +152,7 @@ theorem gateway4_hop_spec
   cases b <;> simp [WP.spec_ok]
 
 /-- The spec's link-broadcast hops of `hostOf` are the hops `bcastHop4` names. -/
-theorem linkBroadcastHop_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem linkBroadcastHop_hostOf (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (g : U32) :
     FictionetSpec.Ip.Host.linkBroadcastHop (hostOf c e4 e6 g4 g6) false (natBytes 4 g.val) =
       bcastHop4 e4 g := by
@@ -175,7 +175,7 @@ theorem linkBroadcastHop_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 
 /-- A gateway that is no broadcast hop is a hop RFC 1122 3.3.6
 allows on any IPv4 path. -/
-theorem legal_of_not_bcastHop4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem legal_of_not_bcastHop4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (k : FictionetSpec.Ip.Host.PathKey) (hk : k.ipv6 = false)
     (g : U32) (h : bcastHop4 e4 g = false) :
     FictionetSpec.Ip.Host.LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k (natBytes 4 g.val) := by
@@ -185,7 +185,7 @@ theorem legal_of_not_bcastHop4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 
 /-- A gateway that is a broadcast hop is no hop RFC 1122 3.3.6 allows
 for a datagram to a destination off the connected networks. -/
-theorem illegal_of_bcastHop4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem illegal_of_bcastHop4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (k : FictionetSpec.Ip.Host.PathKey) (hk : k.ipv6 = false)
     (hremote : FictionetSpec.Ip.Host.direct (hostOf c e4 e6 g4 g6) false k.source k.destination = false)
     (g : U32) (h : bcastHop4 e4 g = true) :
@@ -198,7 +198,7 @@ theorem illegal_of_bcastHop4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 
 /-- A gateway RFC 1122 3.3.6 allows for a datagram to a destination off the
 connected networks is no broadcast hop. -/
-theorem not_bcastHop4_of_legal (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem not_bcastHop4_of_legal (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (k : FictionetSpec.Ip.Host.PathKey) (hk : k.ipv6 = false)
     (hremote : FictionetSpec.Ip.Host.direct (hostOf c e4 e6 g4 g6) false k.source k.destination = false)
     (g : U32)
@@ -209,7 +209,7 @@ theorem not_bcastHop4_of_legal (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   | true => exact absurd legal (illegal_of_bcastHop4 c e4 e6 g4 g6 k hk hremote g hb)
 
 /-- `not_bcastHop4_of_legal`, its path and gateway read off the legality fact. -/
-theorem bcastHop4_false_of_legal {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem bcastHop4_false_of_legal {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {k : FictionetSpec.Ip.Host.PathKey} {g : U32}
     (legal : FictionetSpec.Ip.Host.LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k (natBytes 4 g.val))
     (hk : k.ipv6 = false)

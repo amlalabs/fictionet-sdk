@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftHeader4Selected
-import StackProofs.Top.Glue.PollEntryIpNativeCapPrepared
 
 /-! The actual IPv4 header the host refuses before any frame, as one untimed
 refused native event on the same state. -/
@@ -21,7 +20,7 @@ variable {R MB : Usize}
 /-- An IPv4 header refused for its route or its size is one routed refusal under
 the row the host selected, at any event clock. -/
 theorem ipNativeRoutedInv_header_never4_selected
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {why : fictionet_interface_datagrams.SendRefusal}
@@ -83,7 +82,7 @@ theorem ipNativeRoutedInv_header_never4_selected
 event on the same state: the request from above and the native refusal up. Only
 `Arguments`, `NoRoute` and `TooLarge` occur. -/
 theorem ipNativeRoutedInv_header_never4_event
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {why : fictionet_interface_datagrams.SendRefusal}

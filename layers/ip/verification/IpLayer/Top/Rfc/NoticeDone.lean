@@ -23,7 +23,7 @@ exactly `Done` with `s'`; the RFC host takes exactly the event `ev`, at the call
 time; and `s'` is related, under the configuration `c` and the IPv6 addresses `e6`, to the log
 `l ++ [ev]`, the calls `h` with `b` and the answer `Done`, and the RFC state `q'`. -/
 structure NoticeDone (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev)
     (h : List IpEv) (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) (ev : Whole.Ev)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
@@ -37,7 +37,7 @@ structure NoticeDone (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : 
 /-- A notice answered `Done` keeps IP related to the hosts of `c₀` when `c` is `c₀` with its own
 IPv6 gateway. -/
 theorem NoticeDone.hosts {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev}
     {h : List IpEv} {now : U64} {b : fictionet_interface_packets.ToIp (Slice U8)} {ev : Whole.Ev}
     {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q' : Whole.State}

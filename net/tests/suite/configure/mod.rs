@@ -3,7 +3,8 @@
 //! borrows: the addresses still configured (`held`), the ICMP messages owed
 //! (`owed`), the ARP replies queued (`arp`), the datagrams of a closed socket (`closed`), and the path MTU
 //! and Redirect learned (`learned`). And where the host sends from an
-//! address it only takes in under `any_ip` (`taken`), also on bare IP.
+//! address it only takes in under `any_ip` (`taken`), also on bare IP. And
+//! the network of an address not tested yet, or a duplicate (`untested`).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::cell::{Cell, RefCell};
@@ -25,6 +26,7 @@ mod held;
 mod learned;
 mod owed;
 mod taken;
+mod untested;
 
 type Frames = Rc<RefCell<VecDeque<Vec<u8>>>>;
 

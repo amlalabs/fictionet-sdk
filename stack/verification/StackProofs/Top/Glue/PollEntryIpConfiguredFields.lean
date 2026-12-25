@@ -410,7 +410,7 @@ private theorem stack_configure_post_commit_native_with_events
       (routes := ipV.host.routes6.to_slice) rfl rfl _ howV4 hbV.icmpCountHalf
     obtain rfl : other = out.ip := Result.ok_injective (answers.run.symm.trans hConfigure6)
     obtain ⟨⟨held, read, value⟩, gate⟩ := answers.holds
-      (cfg := hostOf ipV.host.config [] stages.valid6.val [] [])
+      (cfg := hostOf ipV.host.config [] ⟨stages.valid6.val, []⟩ [] [])
       fun cidr inside => assignable_of_held inside (hS6Valid cidr inside)
     obtain rfl : out.ip.host.v6.to_slice = held := Result.ok_injective read
     have four : ipV.host.v6.to_slice.length = 4 := by simp [Array.to_slice, Slice.length]

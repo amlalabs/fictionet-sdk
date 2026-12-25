@@ -27,7 +27,7 @@ private theorem fragmentBind {α β : Type} {x : Result α} {a : α} {f : α →
 state, with its exact relative history and reached invariant. The destination is held or taken in
 at the clock the host has stored. What the fragment completes is judged again at the call's clock. -/
 theorem routed_v4_fragment_arrival
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
@@ -84,7 +84,7 @@ theorem routed_v4_fragment_arrival
   have clean1 : IpNativeStaticRoutes6Clean r6 q0.paths := by rw [paths0]; exact ready.clean6
   have preSuffix : RoutedV4Suffix c₀ st s.host.now.val t pre s1.host.now.val q0 ∧
       RoutedV4Obs c₀ pre [] [] [] ∧ (q0.aged = s1.host.now.val ∨ s1.host.now.val = t) := by
-    refine ⟨⟨ruled, fun ev member => ?_, fun ev member => .inr (before.quiet ev member).2.2.2.2, ?_⟩,
+    refine ⟨⟨ruled, fun ev member => .inr (before.quiet ev member).2.2.2.2, ?_⟩,
       ⟨List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).1,
         List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).2.1,
         List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).2.2.1,
@@ -198,7 +198,7 @@ theorem routed_v4_fragment_arrival
         (.evolved (.normal (.age s'.host.now.val keep4 keep6))) { st with q := qa } :=
       base.normal six1 (lbto step).2.2 (lbto step).1 (lbto step).2.1 (by simp [Whole.Ev.Reconfig]) ageStep
     have suffixA := suffix1.append (.at_clock (n0 := t) (st := { st with q := q1 }) ageNative
-      (by intro no; cases no) (by rw [clock]; rfl))
+      (by rw [clock]; rfl))
     have obsA := obs1.quiet (.one (ev := .evolved (.normal (.age s'.host.now.val keep4 keep6))) rfl rfl rfl rfl)
     have reasmA : qa.reasm = q1.reasm := by rw [shape]
     have routesA : qa.paths.routes = q1.paths.routes := by rw [shape]
@@ -229,21 +229,14 @@ theorem routed_v4_fragment_arrival
 theorem routedV4View_self
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {st : IpEvolvedState} {l₀ : List IpNativeRoutedEv} (base : RoutedV4Base c₀ c e4 r4 r6 st) :
-    RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st st.q.six st.q.six False l₀
-      (IpNativeRoutedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) (fun a b => a = b ∧ IpPlaces six₀ a) where
-  sixHeld := rfl
-  sixDefault := rfl
-  arrive := fun ⟨same, places⟩ run => by subst same; exact ⟨_, run, rfl, places.kept (by keeps_places)⟩
-  refused := fun ⟨same, places⟩ run => by subst same; exact ⟨_, run, rfl, places.kept (by keeps_places)⟩
-  held := fun reads run => reads.1 ▸ run
-  heldRefused := fun reads run => reads.1 ▸ run
-  release := fun ⟨same, places⟩ run => by subst same; exact ⟨_, run, rfl, places.kept (by keeps_places)⟩
-  close := fun {a b q l h} ⟨same, places⟩ ready six runs kept latest _ _ _ _ _ => by
-    subst same
-    have state : ({ q with six := st.q.six } : Whole.State) = q := by rw [← six]
-    rw [state] at runs
+    RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st False l₀
+      (IpNativeRoutedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) (IpPlaces six₀) where
+  arrive := fun places run => places.kept (by keeps_places)
+  refused := fun places run => places.kept (by keeps_places)
+  release := fun places run => places.kept (by keeps_places)
+  close := fun {a q l h} places ready runs kept latest _ _ _ _ _ => by
     exact ⟨c, e4, e6, r4, r6, { st with q := q }, { base with
       places := places
       runs := runs, inv := ready.inv, clean6 := ready.clean6, v6_entries := ready.v6_entries
@@ -253,7 +246,7 @@ section
 
 variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
   {six₀ : StartSix} {ctor : Whole.State → Prop}
-  {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+  {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
 
 /-- A reached routed state holds no finished reassembly. -/
@@ -312,8 +305,8 @@ theorem ipNativeRoutedAt_arrive_v4_fragment
     simp only [Machines.Rfc.clock, atSt.now_eq]
   rw [at_] at arrival
   exact RoutedV4Arrival.arrives (routedV4View_self (l₀ := l) base) base
-    ⟨atSt.inv, atSt.v6_entries, noStale, atSt.clean6, atSt.aged⟩ ⟨rfl, atSt.places⟩
-    { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq, six := rfl
+    ⟨atSt.inv, atSt.v6_entries, noStale, atSt.clean6, atSt.aged⟩ atSt.places
+    { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq
       sound := fun k r member _ => atSt.inv.sound k r member, errors := False.elim,
       control := False.elim, left := False.elim, plain := False.elim, tail := .refl }
     (ipNativeRoutedAt_waiting_of_leftOwed now atSt noStale clock) run arrival

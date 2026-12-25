@@ -26,7 +26,7 @@ the call's time, and then one silent `age` event at that time steps the RFC
 state to one `IpInv` relates the moved host to. -/
 theorem ip_tick_keeps_inv
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (now : U64)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     ∃ host', Host.path_mtu_clock mem s.host now = ok host' ∧

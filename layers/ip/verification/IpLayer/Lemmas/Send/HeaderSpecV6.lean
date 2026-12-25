@@ -26,7 +26,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 private theorem header_spec_v6_now
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
@@ -45,7 +45,7 @@ private theorem header_spec_v6_now
     (hsmc : (core.num.U128.from_be_bytes sa).val / 2 ^ 120 ≠ 255)
     (hs_ok : ((core.num.U128.from_be_bytes sa).val = 0 ∧ Initialization6Send (sendOf rq []) = true) ∨
       ((core.num.U128.from_be_bytes sa).val ≠ 0 ∧
-        e6.any (fun e => e.address == core.num.U128.from_be_bytes sa) = true))
+        e6.held.any (fun e => e.address == core.num.U128.from_be_bytes sa) = true))
     (hfh_nh : FirstHop (hostOf c e4 e6 g4 g6) q.paths
       ⟨true, wire sa.val, natBytes 16 (core.num.U128.from_be_bytes da).val, rq.tos.val⟩
       (natBytes 16 nh.val))
@@ -196,7 +196,7 @@ private theorem header_spec_v6_now
 
 private theorem header_spec_v6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (da : Std.Array U8 16#usize)
@@ -386,12 +386,13 @@ private theorem header_spec_v6
               simp only [boot6] at hf
               rw [hf] at this; cases this)
           · -- A source that is set and not held: waits while the link tests it, else refused.
-            by_cases hsrc_later : src128 ≠ 0#u128 ∧ e6.any (fun e => e.address == src128) = false
+            by_cases hsrc_later : src128 ≠ 0#u128 ∧ e6.held.any (fun e => e.address == src128) = false
             · obtain ⟨hsne0, hnotheld⟩ := hsrc_later
               obtain ⟨b, hb, hbv⟩ := ok_of_spec (holds6_spec mem s.host s6 hs6 hs6le src128)
               have hb_false : b = false := by
                 rw [hs6eq] at hbv; rw [hbv]
-                have heq : (e6.any fun c => decide (c.address = src128)) = (e6.any fun e => e.address == src128) := by
+                have heq : (e6.held.any fun c => decide (c.address = src128)) =
+                    (e6.held.any fun e => e.address == src128) := by
                   apply List.any_congr rfl; intro e; by_cases h : e.address = src128 <;> simp [h]
                 rw [heq]; exact hnotheld
               have hcache : IpEffect.cachedHop6 s.host src128 dst128 = none := by
@@ -404,7 +405,7 @@ private theorem header_spec_v6
                   · next hhit =>
                     obtain ⟨⟨rfl, _⟩, _⟩ := hhit
                     have hh := (hinv.last6 src128 ldst nh0 hlast6_eq).1
-                    have hhh : e6.any (fun e => e.address == src128) = true := by
+                    have hhh : e6.held.any (fun e => e.address == src128) = true := by
                       simpa [beq_iff_eq] using hh
                     rw [hnotheld] at hhh; cases hhh
                   · rfl
@@ -419,7 +420,7 @@ private theorem header_spec_v6
                   (fun pay _ => IpLayerTop.not_built6_of_not_held hsrc_eq hsne0 hnotheld pay)
             · -- Source is valid (`0` with `initializing = true`, or held in `e6`):
               have hs_ok : (src128.val = 0 ∧ boot6 = true) ∨
-                  (src128.val ≠ 0 ∧ e6.any (fun e => e.address == src128) = true) := by
+                  (src128.val ≠ 0 ∧ e6.held.any (fun e => e.address == src128) = true) := by
                 by_cases hz : src128 = 0#u128
                 · left
                   have hinit : boot6 = true := by
@@ -428,13 +429,13 @@ private theorem header_spec_v6
                     · rfl
                   exact ⟨by rw [hz]; rfl, hinit⟩
                 · right
-                  have hh : e6.any (fun e => e.address == src128) = true := by
-                    cases h : e6.any (fun e => e.address == src128)
+                  have hh : e6.held.any (fun e => e.address == src128) = true := by
+                    cases h : e6.held.any (fun e => e.address == src128)
                     · exact absurd ⟨hz, h⟩ hsrc_later
                     · rfl
                   exact ⟨fun e => hz (UScalar.eq_of_val_eq e), hh⟩
               obtain ⟨hop, hnh6, hhop_eq⟩ := ok_of_spec (next_hop6_spec mem s.host s6 hs6 hs6le hinv.routes6Empty dst128)
-              rw [hcfg, hs6eq] at hhop_eq
+              rw [hcfg, hs6eq, ← hinv.six.networks] at hhop_eq
               have hhop6_ok : Host.route6_for mem s.host rq dst128 = ok (.Ok hop) := by
                 refine checked _ ?_
                 rcases hs_ok with ⟨hz, hinit⟩ | ⟨hnz, hheld⟩
@@ -443,7 +444,7 @@ private theorem header_spec_v6
                   obtain ⟨b, hb, hbv⟩ := ok_of_spec (holds6_spec mem s.host s6 hs6 hs6le src128)
                   have hb_true : b = true := by
                     rw [hs6eq] at hbv; rw [hbv]
-                    have heq : (e6.any fun c => decide (c.address = src128)) = (e6.any fun e => e.address == src128) := by
+                    have heq : (e6.held.any fun c => decide (c.address = src128)) = (e6.held.any fun e => e.address == src128) := by
                       apply List.any_congr rfl; intro e; by_cases h : e.address = src128 <;> simp [h]
                     rw [heq]; exact hheld
                   have holds : Host.holds6 mem s.host src128 = ok true := by rw [hb, hb_true]
@@ -594,7 +595,7 @@ private theorem header_spec_v6
 waking via the retry timer or an identification deadline). -/
 theorem header_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)

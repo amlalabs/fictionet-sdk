@@ -27,7 +27,7 @@ namespace IpLayerNoHangs
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
   {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+  {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
   {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q' : Whole.State} {now : U64}
   {o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
   {ag : List Whole.Ev} {ds : List StackBoundary.Frame} {es : List Whole.Ev}

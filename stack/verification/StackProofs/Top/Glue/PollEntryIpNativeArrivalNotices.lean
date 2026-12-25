@@ -31,7 +31,7 @@ variable {R MB : Usize}
 private theorem ipNativeEvolvedAt_reconfig6_arrives
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState} {now : U64} {b : fictionet_interface_packets.ToIp (Slice U8)}
@@ -49,7 +49,7 @@ private theorem ipNativeEvolvedAt_reconfig6_arrives
     (hCase : (∃ lp, evW = .linkMtu lp ∧
         q1 = { st.q with linkMtu6 := linkMtuAfter (st.hostConfig c₀).mtu6 st.q.linkMtu6 lp }) ∨
       (∃ ar, evW = .linkAddress ar ∧ q1 = st.q))
-    (hB : ipEvolvedBelow c₀ (.configuredReconfig6 evW (assignedFrom six1 0) (gatewayOf six1)
+    (hB : ipEvolvedBelow c₀ (.configuredReconfig6 evW ⟨assignedFrom six1 0, configuredCidrs six1⟩ (gatewayOf six1)
         (core.cmp.impls.OrdU64.max (callNow now) s1.host.now) { v with held := v.assigned }) =
       tookBelow RfcFormIpReading.ipReading h (.below b :: Machines.Calls.answer .Done : List IpEv))
     (s2 : StackDriven.IpState R MB)
@@ -67,7 +67,7 @@ private theorem ipNativeEvolvedAt_reconfig6_arrives
     show installedAssigned6 s1 six1 = assignedFrom six1 0 from post.whole] at hinv2
   obtain ⟨s3, hlower, hhost, hinv3⟩ := hinv2.lower_progress
   have hnow3 : s3.host.now = s.host.now := by rw [hhost]; exact hnow2
-  let e6' := assignedFrom six1 0
+  let e6' := ⟨assignedFrom six1 0, configuredCidrs six1⟩
   let gw6' := gatewayOf six1
   let now6 := core.cmp.impls.OrdU64.max (callNow now) s1.host.now
   let six' : Whole.Six := { v with held := v.assigned }
@@ -86,14 +86,17 @@ private theorem ipNativeEvolvedAt_reconfig6_arrives
       (atSt.places.kept hlim1).reported (ipNativeEvolvedRuns_places6 atSt.runs) rfl made
       (differs s3 (run s3 hlower) hhost)
     rwa [hWhole] at reported
-  have hHeld' : six'.held = e6'.map (fun e => (natBytes 16 e.address.val, e.«prefix».val)) :=
+  have hHeld' : six'.held = e6'.held.map (fun e => (natBytes 16 e.address.val, e.«prefix».val)) :=
     assigned_configuredOf six1 v hconf
+  have hNetworks : six'.configured.map (·.cidr) = e6'.configured.map cidr6Of := by
+    show v.configured.map (·.cidr) = _
+    rw [hconf]; exact configuredOf_cidrs six1
   have hDefR' : six'.defaultRouter = routerOf gw6' := by
     unfold Whole.Six.defaultRouter gw6' gatewayOf
     rw [hvgw, hvrt]
     by_cases h0 : six1.gateway = 0#u128 <;> simp [routerOf, h0]
   have hStep : IpEvolvedStep c₀ st ev st' := by
-    refine ⟨hReport, hHeld', hDefR', ?_⟩
+    refine ⟨hReport, hHeld', hNetworks, hDefR', ?_⟩
     rcases hCase with ⟨lp, rfl, hq1⟩ | ⟨ar, rfl, hq1⟩
     · left; refine ⟨lp, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
     · right; refine ⟨ar, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
@@ -220,7 +223,7 @@ theorem ipNativeEvolvedRel_notice_parameters
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Parameters p_) := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
   let mem := ipMem R MB
-  obtain ⟨host, hlp_run, hnow1, hsix1, hlim1, hcfg1, hStep, hinv1⟩ :=
+  obtain ⟨host, hlp_run, hnow1, hsix1, hlim1, hcfg1, -, hStep, hinv1⟩ :=
     ipNativeEvolvedInv_link_parameters atSt.inv p_
   let seen := RfcFormIpReading.ipLinkParametersOf p_
   let q' := { st.q with linkMtu6 := linkMtuAfter c.mtu.val st.q.linkMtu6 seen }
@@ -301,7 +304,7 @@ theorem ipNativeEvolvedRel_notice_parameters
 private theorem ipNativeEvolvedAt_address_unchanged
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState} (now : U64) (r_ : fictionet_interface_packets.AddressReport)
@@ -349,7 +352,7 @@ private theorem ipNativeEvolvedAt_address_unchanged
 private theorem ipNativeEvolvedAt_address_changed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState} (now : U64) (r_ : fictionet_interface_packets.AddressReport)

@@ -29,7 +29,7 @@ theorem ipNativeUnifiedRel_reassembly_wake
       ∀ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st →
         ∀ k r, (k, r) ∈ st.q.reasm → w.val ≠ U64.max ∧ w.val ≤ r.deadline := by
   obtain ⟨c, e4, e6, r4, r6, own, atSt⟩ := rel
-  have inv := atSt.inv.shadowRouted.toEvolvedCleared
+  have inv := atSt.inv.toEvolvedCleared
   obtain ⟨cfg, held⟩ := inv.reasm
   refine ⟨_, (reasm_wake_spec (ipMem R MB) cfg _ _ held).1, fun st runs k r inside => ?_⟩
   rw [(ipNativeRoutedRuns_det runs atSt.runsInit).2.2.2.2.1] at inside
@@ -45,7 +45,7 @@ theorem ipNativeUnifiedRel_wake_by_reassembly
   obtain ⟨due, asked, before⟩ := ipNativeUnifiedRel_reassembly_wake rel
   obtain ⟨c, e4, e6, r4, r6, own, atSt⟩ := rel
   obtain ⟨w, run, wakes⟩ := IpEffect.ip_wake_effect (ipMem R MB) s
-    (let ⟨o, read, _⟩ := front_spec (ipMem R MB) s.host.icmp own.q.owed atSt.inv.shadowRouted.owed
+    (let ⟨o, read, _⟩ := front_spec (ipMem R MB) s.host.icmp own.q.owed atSt.inv.owed
      ⟨o, read⟩)
   refine ⟨w, run, fun st runs k r inside => ?_⟩
   obtain ⟨finite, early⟩ := before st runs k r inside

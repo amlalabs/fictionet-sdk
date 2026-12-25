@@ -72,7 +72,7 @@ def RoutedFld.Touched (f : RoutedFld) (changed : List Part) (specChanged : List 
 /-- Each field's statement in `RoutedInv`. -/
 def RoutedFld.holds (f : RoutedFld)
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
-    (e6 : List Cidr6) (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
+    (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) : Prop :=
   match f with
   | .base f => match sharedFld f with
@@ -94,7 +94,7 @@ def RoutedFld.holds (f : RoutedFld)
   | .holdNone => s.reasm.holding = s.reasm.count
 
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
-    {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q' : Whole.State}
 
 /-- The fields are exactly `RoutedInv`. -/

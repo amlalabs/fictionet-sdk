@@ -53,7 +53,7 @@ theorem bare_ip_loopback_ipv4_route (h : StackHost R0 MB0) (ready : BareIpLoopba
     rw [ready.addressCount, Slice.length, Array.val_to_slice, h.v4.property]
     decide
   obtain ⟨b, run, direct⟩ := Library.ok_of_spec
-    (IpLayerHost.is_direct4_spec mem h [] [] [] h.v4.to_slice rfl length
+    (IpLayerHost.is_direct4_spec mem h ⟨[], []⟩ [] [] h.v4.to_slice rfl length
       bareIpLoopbackCidr.address bareIpLoopbackCidr.address
       (.of_off mem (by rw [ready.config]; rfl) _))
   have localRoute : b = true := by

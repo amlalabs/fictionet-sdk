@@ -153,7 +153,7 @@ theorem deliver_link_up_notice_unreachable_filter
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 R)
       (Std.Array fictionet_layer_ip.icmp.Message 4#usize) (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
-    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : IpLayerHost.Addresses6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State}
     (hinv : IpLayerSend.IpInv
       (StackEffect.stackMem R MB)

@@ -41,7 +41,7 @@ def linkFailureOf (f : fictionet_interface_packets.LinkFailure) : StackBoundary.
 /-- A frame the link could not send (`IpInput::Failure`): IP answers `Done` and stays as it was;
 the RFC host takes `linkFailure` and stays as it was. -/
 theorem notice_failure_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
     {g6 : List U128} {ct : Whole.State → Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
     (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
@@ -76,7 +76,7 @@ messages to that hop, and routes nothing through it (`IpLayerDropTo.hopLost`); I
 queue, whether it holds a Redirect, and the deferral `lower_progress` may clear. -/
 theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (H : Whole.Hosts) {c : Config} {e4 : List Cidr4}
-    {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
     (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
     (now : U64) (u_ : fictionet_interface_packets.AddressUnreachable (Slice U8)) :
@@ -132,7 +132,7 @@ theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
 pending failure reads that notice's token and records it on the same history. -/
 theorem notice_unreachable_take_failed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (H : Whole.Hosts)
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
     (related : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
@@ -171,7 +171,7 @@ payload limit 40 octets below it; IP changes nothing else but the deferral `lowe
 clear. -/
 theorem notice_parameters_same_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (H : Whole.Hosts) {c : Config} {e4 : List Cidr4}
-    {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
     (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
     (now : U64) (p_ : fictionet_interface_packets.LinkParameters) (hsame : p_.router = s.host.six.router) :

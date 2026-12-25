@@ -33,7 +33,7 @@ variable {R MB : Usize}
 /-- End-to-end IPv4 `wrap4` provisional static-route replay and
 `IpNativeRoutedInv` rebuild. -/
 theorem ipNativeRoutedInv_wrap4_static_replay_rebuild
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {most4 : U32}

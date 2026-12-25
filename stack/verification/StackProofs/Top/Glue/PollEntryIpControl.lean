@@ -100,7 +100,7 @@ boundary item is the command, including on reset and on bare IP. -/
 theorem set_acquiring4_kept
     {R MB : Usize} {s after : Stack R MB} {active : Bool}
     {cfg : fictionet_layer_ip.Config} {v4 : List fictionet_layer_ip.Cidr4}
-    {v6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
+    {v6 : IpLayerHost.Addresses6} {g4 : List U32} {g6 : List U128}
     {hosts : Whole.Hosts} {log : List Whole.Ev} {q : Whole.State} {calls : List IpControlEv}
     (run : IpLayerRuns.Runs hosts ipChoices log q)
     (inv : IpInv (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 s.ip q)
@@ -207,7 +207,7 @@ UDP logs and the same merged transport history. -/
 theorem set_acquiring4_joined
     {R MB : Usize} {s after : Stack R MB} {active : Bool}
     {cfg : fictionet_layer_ip.Config} {v4 : List fictionet_layer_ip.Cidr4}
-    {v6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
+    {v6 : IpLayerHost.Addresses6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {calls : List IpControlEv} {read₁ read₃ read₄ routed n₃ n₄ merged}
     (run : IpLayerRuns.Runs hosts ipChoices log q)
     (inv : IpInv (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 s.ip q)

@@ -23,7 +23,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- IP's invariant holds after its loopback and reassembly time-out settings change to `b` and a
 time-out `ms` that `reassemblyTimeoutOk` takes, against the records with the same two settings. -/
 theorem ipInv_setHost (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (b : Bool) (ms : U64)
     (taken : RfcFormIpReading.reassemblyTimeoutOk ms.val = true) (l : Bool) (t : Nat)
@@ -84,7 +84,7 @@ theorem ipInv_setHost (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 /-- What `Ip.set_loopback` gives, and the formal host's step by the same call. -/
 structure SetLoopbackPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (loopback : Bool)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
   set_eq : Ip.set_loopback mem s loopback = ok s'
@@ -95,7 +95,7 @@ structure SetLoopbackPost
 configuration with the new setting. -/
 theorem set_loopback_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (loopback : Bool) :
     ∃ s' q', SetLoopbackPost mem c e4 e6 g4 g6 s q loopback s' q' := by
@@ -111,7 +111,7 @@ call is taken exactly when `reassemblyTimeoutOk` takes the time-out, and then th
 the configuration's; a refused call changes nothing. -/
 structure SetReassemblyTimeoutPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (ms : U64) (accepted : Bool)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
   set_eq : Ip.set_reassembly_timeout_ms mem s ms = ok (accepted, s')
@@ -124,7 +124,7 @@ or refused as `reassemblyTimeoutOk` says, and keeps the invariant for the config
 leaves. -/
 theorem set_reassembly_timeout_ms_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (ms : U64) :
     ∃ accepted s' q', SetReassemblyTimeoutPost mem c e4 e6 g4 g6 s q ms accepted s' q' := by

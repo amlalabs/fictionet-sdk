@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+variable {R MB : Usize} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
   {six₀ : StartSix} {ctor : Whole.State → Prop} {s : StackDriven.IpState R MB} {l : List IpEvolvedEv}
   {h : List IpEv} {st : IpEvolvedState} {now : U64} {p : Slice U8}
   {header : fictionet_proto_ip.ipv6.Packet} {offset : Usize}

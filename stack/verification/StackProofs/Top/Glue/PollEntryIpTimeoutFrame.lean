@@ -76,11 +76,12 @@ variable {R MB : Usize}
 
 /-- `native_v6_report_time_exceeded_3` on a host whose reassembly timeout was set. -/
 theorem native_v6_report_time_exceeded_3_within {stored : U64}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     (host : StackHost R MB) (q : Whole.State) (now : U64) (cast : fictionet_interface_packets.LinkCast)
     (hml : MemLaws (ipMem R MB)) (hcfg : host.config = { c with reassembly_timeout_ms := stored }) (hok : RoutedConfigOk c e4 e6 g4 g6)
     (haddr6 : ∃ s6, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
-      host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6)
+      host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6.held)
+    (networks : e6.configured = configuredCidrs host.six)
     (howes : Owes (ipMem R MB) host.icmp q.owed)
     (hsz_ge : c.mtu.val ≤ host.icmp.size.val)
     (hadd_cap : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
@@ -113,7 +114,8 @@ theorem native_v6_report_time_exceeded_3_within {stored : U64}
           pk.exts = [] ∧ pk.tail = .upper nhIcmpv6 40 ∧
           Icmp6Encodes (BitVec.ofNat 128 (v6Src f.bytes)) (BitVec.ofNat 128 (v6Dst f.bytes)) x pk.body := by
   obtain ⟨h', owe, run, core, routes, last, owes, count, size, limit, wrote⟩ :=
-    native_v6_report_time_exceeded_3 { host with config := c } q now cast hml rfl hok haddr6 howes hsz_ge hadd_cap
+    native_v6_report_time_exceeded_3 { host with config := c } q now cast hml rfl hok haddr6 networks howes
+        hsz_ge hadd_cap
       hlim hmono inv0 inv1 inv2 h40 hv6 hdst_nl
   have same : withLife { host with config := c } stored = host := by
     show { host with config := { c with reassembly_timeout_ms := stored } } = host

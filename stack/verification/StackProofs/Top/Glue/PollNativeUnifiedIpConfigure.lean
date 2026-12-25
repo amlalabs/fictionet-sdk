@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import StackProofs.Top.Glue.PollNativeRoutedLiftPreparedOps
-import StackProofs.Top.Glue.PollEntryIpNativeCapOps
+import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 import StackProofs.Top.Glue.PollEntryIpRedirectRoutes
 
 /-! Actual address and route configuration on the unified routed relation. -/
@@ -31,7 +31,7 @@ theorem IpNativeUnifiedAt.commit_step
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st)
@@ -49,7 +49,7 @@ theorem IpNativeUnifiedAt.commit_step
   intro change
   have gateway : c.gateway4 = st.gateway4 := by rw [atSt.cfgBase]
   obtain ⟨post, fits, redirect, inv⟩ := IpNativeEvolvedInv.commit (base := st.settings c₀) returned
-    atSt.inv.toRoutedInv atSt.aged (by rw [gateway]; exact atSt.cfgBase)
+    atSt.inv atSt.aged (by rw [gateway]; exact atSt.cfgBase)
   have unassigned := commitOf_assignedFrom_nil fits atSt.inv.six.configured
   rw [gateway] at fits
   rw [gateway, ← atSt.addrs4Eq, ← atSt.routes4Eq] at inv redirect
@@ -69,10 +69,9 @@ theorem IpNativeUnifiedAt.commit_step
       show { c with gateway4 := change.gateway4, gateway6 := change.gateway6 } = _
       rw [atSt.cfgBase]
     addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := atSt.places.kept (stack_configure_keeps_table_limits returned)
-    runs := runs, inv := IpNativeRoutedInv.toUnified inv
+    runs := runs, inv := inv
     noStale4 := Or.inr fun entry member _ => by rw [redirect]; exact mem_redirectRoutes member
     clean6 := fun _ _ member => redirectRoutes_ipv4 member
-    lt1280NoV6 := fun low => unassigned (atSt.lt1280NoV6 low)
     v6_entries := atSt.v6_entries
     kept := ⟨⟨_, init⟩,
       by simpa [ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedBelow, ipEvolvedBelow,
@@ -119,7 +118,7 @@ theorem ipNativeUnifiedRel_commitReadback
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h) :
     IpNativeLiveBounds ip ∧ ∃ frames, IpLayerQueue.Owes (ipMem R MB) ip.host.icmp frames := by
   obtain ⟨_, _, _, _, _, st, atSt⟩ := rel
-  exact ⟨atSt.inv.nativeBounds, st.q.owed, atSt.inv.shadowRouted.owed⟩
+  exact ⟨atSt.inv.nativeBounds, st.q.owed, atSt.inv.owed⟩
 
 end UnifiedIpCoreOps
 

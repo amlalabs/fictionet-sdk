@@ -34,7 +34,7 @@ theorem NoStaleRoute4.past {redir : Option (U32 × U32 × U8 × U32)} {st : Host
 
 /-- IP takes the notice of an unreachable next hop, whatever its static routes and its MTU. -/
 theorem RoutedInv.arrive_unreachable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (now : U64)
     (notice : fictionet_interface_packets.AddressUnreachable (Slice U8)) :

@@ -40,7 +40,7 @@ theorem IpNativeStaticRoutes4Clean.pathView_eq
 relation. Installed static routes use its existing routed transition.
 The original IP state and its send histories are retained. -/
 theorem ipNativeEvolvedAt_headerRefusal_v4
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}

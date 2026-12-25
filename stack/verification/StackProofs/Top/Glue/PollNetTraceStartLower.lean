@@ -58,7 +58,7 @@ theorem made_ip_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D
     have read : c.loopback = loopback := by
       rw [atStart.cfgBase]
       rfl
-    rw [← read, ← atStart.inv.shadowRouted.cfgEq]
+    rw [← read, ← atStart.inv.cfgEq]
     exact congrArg fictionet_layer_ip.Config.loopback given
   exact ⟨caps, mtu, _, capable, mtuEq, live, fun q is => by rw [is]; exact congrArg UScalar.val facts.ip_ring⟩
 

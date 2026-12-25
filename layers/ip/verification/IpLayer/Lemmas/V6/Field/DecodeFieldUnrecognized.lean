@@ -48,7 +48,7 @@ theorem decode_walk_ok (p : Slice U8) (h : ipv6.Packet)
 /-- When `ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h)` with `h.tail = .Upper pr at_` and `pr ≠ 58`,
 then `h.field.val < h.end.val` and in the config `cfg'` where `pr` is no longer
 recognized as an upper protocol, `Ipv6HasError cfg' (wire p.val) (.nextHeaderUnrecognized h.field.val)`. -/
-theorem decode_field_unrecognized (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem decode_field_unrecognized (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (p : Slice U8) (h : ipv6.Packet) (pr : U8) (at_ : Usize)
     (hdec : ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h)) (htail : h.tail = .Upper pr at_) (hpr58 : pr.val ≠ 58) :
     h.field.val < h.end.val ∧

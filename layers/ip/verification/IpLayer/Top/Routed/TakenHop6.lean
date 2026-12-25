@@ -42,7 +42,7 @@ theorem ordered_first_hop6_taking {cfg : HostConfig} {taken : TakenAddress} {r4 
 
 /-- Without a next hop by `router6` the path has no first hop at the host that goes by that router. -/
 theorem RoutedPaths.no_first_hop6 {c : Config} {redirect : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
-    (kept : RoutedPaths c redirect paths) {e6 : List Cidr6} {r6 : List routes.Route6} {dst : U128} {now : U64}
+    (kept : RoutedPaths c redirect paths) {e6 : Addresses6} {r6 : List routes.Route6} {dst : U128} {now : U64}
     (none_ : hop6Of (router6 c r6 dst now) e6 dst = none) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)
     (src : List UInt8) (tos : Nat) :
     ¬ ∃ hop, FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (selectRoute6 r6 dst now)) paths

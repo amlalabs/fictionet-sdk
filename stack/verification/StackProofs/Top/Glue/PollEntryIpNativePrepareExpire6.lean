@@ -28,7 +28,7 @@ private theorem step_bindE {α β : Type} {x : Result α} {a : α} {f : α → R
 /-- Postcondition of `Ip.end_slot` on an expired IPv6 slot over `IpNativeEvolvedInv`,
 paired with its exact silent timed `.normal (.expireReasm6 ...)` step. -/
 structure NativeEndSlot6Post
-    (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (st : IpEvolvedState)
@@ -62,7 +62,7 @@ structure NativeEndSlot6Post
 /-- Exact `Ip.end_slot` on an expired IPv6 slot over `IpNativeEvolvedInv` across
 the full `68..65535` device MTU range and arbitrary live static routes `r6`. -/
 theorem ipNativeEvolvedInv_end_slot6
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
@@ -361,7 +361,7 @@ theorem ipNativeEvolvedInv_end_slot6
       intro hncar hto_eq
       obtain ⟨h1, owe, hrep_ok, hcore', hroutes', hlast', howes', _, hsz', hlim', hpost'⟩ :=
         native_v6_report_time_exceeded_3_within { s.host with now := eff } q eff sl.cast
-          hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6 hinv.owed hinv.icmpSizeMtu hinv.icmpCountHalf
+          hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6 hinv.six.networks hinv.owed hinv.icmpSizeMtu hinv.icmpCountHalf
           hinv.limit hmono inv (Array.to_slice sl.zero_quote) tail hinv_40 hinv_v6_sd.1
           (by rw [hinv_v6_sd.2.2]; exact hdst_nl)
       rw [← hto_eq] at hrep_ok

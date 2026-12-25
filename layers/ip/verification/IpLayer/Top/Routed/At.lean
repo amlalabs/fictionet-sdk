@@ -21,7 +21,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 structure Hosted where
   config : Config
   addresses4 : List Cidr4
-  addresses6 : List Cidr6
+  addresses6 : Addresses6
   routes4 : List routes.Route4
   routes6 : List routes.Route6
   groups4 : List U32

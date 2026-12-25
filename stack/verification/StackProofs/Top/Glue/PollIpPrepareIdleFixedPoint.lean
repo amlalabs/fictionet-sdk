@@ -192,7 +192,7 @@ variable {R MB : Usize}
 under `max (callNow tick) s.host.now < U64.max - 1` and `1280 ≤ c.mtu.val`
 establishes `IpPrepareQuietAt s' tick` and the exact same-tick fixed point. -/
 theorem ipPrepareQuietAt_of_preparePost_none
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : IpLayerHost.Addresses6} {g4 : List U32} {g6 : List U128}
     {s s' : StackIp R MB} {q q' : FictionetSpec.Ip.Host.Whole.State} {tick : U64}
     {ag es : List FictionetSpec.Ip.Host.Whole.Ev} {ds : List StackBoundary.Frame}
     (P : IpLayerExpire.PreparePost (ipMem R MB) c e4 e6 g4 g6 s q tick none s' q' ag ds es)
@@ -222,7 +222,7 @@ theorem ipPrepareQuietAt_of_preparePost_none
 /-- Direct `IpInv` specialization: requires only `IpInv`, `1280 ≤ c.mtu.val`,
 and `max (callNow tick) s.host.now < U64.max - 1` (no `ReasmV6Inv` or `hunfq`). -/
 theorem ip_prepare_idle_fixed_point_of_ipInv
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : IpLayerHost.Addresses6} {g4 : List U32} {g6 : List U128}
     {s s' : StackIp R MB} {q : FictionetSpec.Ip.Host.Whole.State} {tick : U64}
     (hInv : IpLayerSend.IpInv (ipMem R MB) c e4 e6 g4 g6 s q)
     (hMtu6 : 1280 ≤ c.mtu.val)

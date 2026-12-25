@@ -17,7 +17,7 @@ variable {R MB : Usize}
 
 /-- The native invariant after `any_ip` is set and the owed messages are checked again: no
 other clause reads the setting. -/
-theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s out : StackDriven.IpState R MB} {q : Whole.State} {owed : List StackBoundary.Frame} {on : Bool}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -47,7 +47,8 @@ theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : List
     pmtu4 := by
       obtain ⟨entries, view, estimates, floor, times⟩ := inv.pmtu4
       exact ⟨entries, view, estimates, floor, times⟩
-    six := ⟨inv.six.configured, inv.six.held, inv.six.held_assigned, inv.six.gateway, inv.six.router, inv.six.default⟩ }
+    six := ⟨inv.six.configured, inv.six.networks, inv.six.held, inv.six.held_assigned, inv.six.gateway, inv.six.router,
+      inv.six.default⟩ }
 
 /-- `set_any_ip` is the one event `.anyIp` of the relation the final trace reads. -/
 theorem IpNativeUnifiedAt.any_ip_step
@@ -58,7 +59,7 @@ theorem IpNativeUnifiedAt.any_ip_step
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor { c with any_ip := on } e4 e6 r4 r6 out.ip
       (l ++ [.evolved (.setting (.anyIp on reading))]) h (reading.state c₀ st on) := by
   intro reading
-  have whole := atSt.inv.toRoutedInv
+  have whole := atSt.inv
   obtain ⟨live4, live6⟩ := whole.live
   have router : liveGateway6 before.ip = c.gateway6 := by
     show before.ip.host.config.gateway6 = _; rw [whole.cfgEq]
@@ -85,9 +86,8 @@ theorem IpNativeUnifiedAt.any_ip_step
       show { c with any_ip := on } = _
       rw [atSt.cfgBase]; rfl
     places := atSt.places.kept (by rw [kept.ip]; rfl)
-    runs := runs, inv := IpNativeRoutedInv.toUnified inv
+    runs := runs, inv := inv
     noStale4 := by rw [redirect]; exact atSt.noStale4
-    lt1280NoV6 := by rw [six]; exact atSt.lt1280NoV6
     kept := history, control := control, left := atSt.left.append_log
     noRedirect := atSt.noRedirect_after redirect.trans
     hops := fun plain =>

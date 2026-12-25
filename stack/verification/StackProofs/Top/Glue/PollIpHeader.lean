@@ -156,7 +156,10 @@ private theorem ipv6_route_returns_v6 {ip : StackDriven.IpState R MB} {destinati
     split at run
     · exact ipv6_address_some run
     · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      exact ipv6_route_loop_returns_v6 _ _ _ _ _ _ _ _ _ run
+      split at run
+      · exact ipv6_address_some run
+      · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        exact ipv6_route_loop_returns_v6 _ _ _ _ _ _ _ _ _ run
 
 /-- A ready IPv6 header keeps the destination's address family at its
 next hop, including a selected static route or a cached gateway. -/

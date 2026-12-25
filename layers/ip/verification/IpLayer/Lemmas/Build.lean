@@ -58,19 +58,41 @@ theorem any_congr_of_mem_iff {α : Type} {l1 l2 : List α}
       have := List.any_eq_true.mpr ⟨x, (h x).mpr hx, hpx⟩
       rw [h1] at this; cases this
 
-theorem hostOf_groups_congr (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem hostOf_groups_congr (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 g4' : List U32) (g6 g6' : List U128)
     (h4 : ∀ x, g4.any (fun g => decide (g = x)) = g4'.any (fun g => decide (g = x)))
     (h6 : ∀ x, g6.any (fun g => decide (g = x)) = g6'.any (fun g => decide (g = x))) :
     hostOf c e4 e6 g4 g6 = hostOf c e4 e6 g4' g6' := by
-  unfold hostOf RfcFormIpReading.ipHostOf
-  congr 1
-  · funext a
+  have plain : RfcFormIpReading.ipHostOf c.gateway4 c.gateway6 c.hop_limit c.mtu c.reassembly_timeout_ms c.loopback
+        (e4.map fun e => (e.address, e.«prefix»)) (e6.held.map fun e => (e.address, e.«prefix»)) g4 g6 =
+      RfcFormIpReading.ipHostOf c.gateway4 c.gateway6 c.hop_limit c.mtu c.reassembly_timeout_ms c.loopback
+        (e4.map fun e => (e.address, e.«prefix»)) (e6.held.map fun e => (e.address, e.«prefix»)) g4' g6' := by
+    unfold RfcFormIpReading.ipHostOf
     congr 1
-    exact any_congr_of_mem_iff (mem_of_any_eq h4) _
-  · funext a
-    congr 1
-    exact any_congr_of_mem_iff (mem_of_any_eq h6) _
+    · funext a
+      congr 1
+      exact any_congr_of_mem_iff (mem_of_any_eq h4) _
+    · funext a
+      congr 1
+      exact any_congr_of_mem_iff (mem_of_any_eq h6) _
+  unfold hostOf
+  rw [plain]
+
+/-- Where IP holds every address configured, as it does when it starts, `hostOf` is the plain
+host of the addresses. -/
+theorem hostOf_all_held (c : Config) (e4 : List Cidr4) (all : List Cidr6) (g4 : List U32) (g6 : List U128) :
+    hostOf c e4 ⟨all, all⟩ g4 g6 =
+      RfcFormIpReading.ipHostOf c.gateway4 c.gateway6 c.hop_limit c.mtu c.reassembly_timeout_ms c.loopback
+        (e4.map fun e => (e.address, e.«prefix»)) (all.map fun e => (e.address, e.«prefix»)) g4 g6 := by
+  have networks : (fun a => (Addresses6.networks ⟨all, all⟩).any fun e =>
+      (BitVec.ofNat 128 (beNat a 0 16) &&& mask6Of e.«prefix».val) == (e.address.bv &&& mask6Of e.«prefix».val)) =
+      fun a => (all.map fun e => (e.address, e.«prefix»)).any fun e =>
+        (BitVec.ofNat 128 (beNat a 0 16) &&& mask6Of e.2.val) == (e.1.bv &&& mask6Of e.2.val) := by
+    funext a
+    simp only [Addresses6.networks, List.any_append, Bool.or_self, List.any_map, Function.comp_def]
+  unfold hostOf
+  rw [networks]
+  rfl
 
 /-- `ipHostAt` reads its groups only through membership. -/
 theorem ipHostAt_groups_congr (hl : U8) (mtu : Usize) (rm : Nat) (lb : Bool)

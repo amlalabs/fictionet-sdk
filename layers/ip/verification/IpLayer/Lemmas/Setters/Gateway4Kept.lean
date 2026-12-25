@@ -22,7 +22,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The host `kept` that `take_redirect4` and `keep_redirect4` leave once the IPv4 default gateway
 of `c` became `g`, with the route cache entries `routes`. -/
-structure Gateway4Kept (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+structure Gateway4Kept (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
     (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (g : U32)
     (kept : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (routes : List RouteEntry) : Prop where
   shape : ∃ src dst tos set gw, kept = { s.host with
@@ -40,13 +40,13 @@ structure Gateway4Kept (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : Li
   redirStands : kept.redirect4_set = true →
     (hostOf { c with gateway4 := g } e4 e6 g4 g6).onNet4 (natBytes 4 kept.redirect4_gw.val) = true ∧
     e4.all (fun e => decide (e.address ≠ kept.redirect4_gw)) = true ∧
-    direct4 (hostOf { c with gateway4 := g } e4 [] [] []) (natBytes 4 kept.redirect4_src.val)
+    direct4 (hostOf { c with gateway4 := g } e4 ⟨[], []⟩ [] []) (natBytes 4 kept.redirect4_src.val)
       (natBytes 4 kept.redirect4_dst.val) = false
 
 /-- A first hop through the default gateway on a remote path names no broadcast address. -/
 theorem gateway_ok_of_hop (c : Config) (e4 : List Cidr4) (src dst : U32) (tos : U8) (b : U32)
     (chosen : hop4For c e4 none src dst tos = some b)
-    (far : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false) :
+    (far : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false) :
     bcastHop4 e4 c.gateway4 = false := by
   unfold hop4For gatewayHop4 at chosen
   rw [far] at chosen
@@ -69,7 +69,7 @@ theorem redirOf_unset {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (unset : h.redi
 /-- With no Redirect handed in, the host's own one stays exactly when the formal host keeps its
 route cache entry (`Whole.routesUnder`). -/
 theorem gateway4_own (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {c : Config}
-    {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (now : U64) (g : U32) :
     ∃ own h kept,
@@ -130,7 +130,7 @@ theorem gateway4_own (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {c : 
     refine ⟨_, _, kept, take, run, ?_⟩
     have local_ : (hostOf { s.host.config with gateway4 := g } e4 e6 g4 g6).local4
         (natBytes 4 s.host.redirect4_src.val) =
-        (hostOf s.host.config e4 [] [] []).local4 (natBytes 4 s.host.redirect4_src.val) := by
+        (hostOf s.host.config e4 ⟨[], []⟩ [] []).local4 (natBytes 4 s.host.redirect4_src.val) := by
       rw [hostOf_local4, hostOf_local4]
     rcases choice with ⟨keeps, keptEq⟩ | ⟨notKeeps, keptEq⟩
     · obtain ⟨held, gEq⟩ := iff.mp keeps
@@ -168,7 +168,7 @@ theorem gateway4_own (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {c : 
 /-- With a Redirect `r` handed in, the host's own one is dropped, and `r` stays exactly when it
 stands under the new gateway (`Whole.RoutesSet4`). -/
 theorem gateway4_learned (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {c : Config}
-    {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (now : U64) (g : U32) (r : Redirect4) :
     ∃ own h kept routes,

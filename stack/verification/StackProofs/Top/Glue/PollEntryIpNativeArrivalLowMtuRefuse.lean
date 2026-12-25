@@ -32,25 +32,25 @@ private theorem low_refuse_bind {α β : Type} {x : Result α} {a : α} {f : α 
 
 /-! ## Section 1: Low-MTU structural invariants (`68 ≤ c.mtu.val < 576`) -/
 
-/-- Whenever `c.mtu.val < 1280`, `RoutedConfigOk` forces `e6 = []`. -/
+/-- Whenever `c.mtu.val < 1280`, `RoutedConfigOk` forces `e6.held = []`. -/
 theorem _root_.IpLayerTop.RoutedConfigOk.e6_nil_of_lt_1280
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     (h : RoutedConfigOk c e4 e6 g4 g6) (hlt : c.mtu.val < 1280) :
-    e6 = [] := by
+    e6.held = [] := by
   have hge := h.mtu_ge
-  by_cases he : e6 = []
+  by_cases he : e6.held = []
   · exact he
   · simp only [he, ↓reduceIte] at hge; omega
 
-/-- Whenever `c.mtu.val < 1280`, `IpNativeEvolvedInv` forces both `e6 = []` and
+/-- Whenever `c.mtu.val < 1280`, `IpNativeEvolvedInv` forces both `e6.held = []` and
 `s.host.v6_len = 0#usize`. -/
 theorem IpNativeEvolvedInv.e6_nil_and_v6_len_zero_of_lt_1280
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (hlt : c.mtu.val < 1280) :
-    e6 = [] ∧ s.host.v6_len = 0#usize := by
-  have he6 : e6 = [] := h.cfgOk.e6_nil_of_lt_1280 hlt
+    e6.held = [] ∧ s.host.v6_len = 0#usize := by
+  have he6 : e6.held = [] := h.cfgOk.e6_nil_of_lt_1280 hlt
   obtain ⟨s6, _, hle, heq⟩ := h.addr6
   have hlen : s.host.v6_len.val = 0 := by
     have h1 := congrArg List.length heq
@@ -63,19 +63,19 @@ theorem IpNativeEvolvedInv.e6_nil_and_v6_len_zero_of_lt_1280
 /-- Unconditional RFC 1122 reassembly buffer payload capacity `556 ≤ data_max`
 across the entire native `68..65535` range. -/
 theorem IpNativeEvolvedInv.data_max_ge_556
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
     556 ≤ s.reasm.data_max.val := by
   have := h.data_room_576; omega
 
-/-- Lifting only `c.mtu` to `576#usize` when `c.mtu.val < 576` (so `e6 = []`)
+/-- Lifting only `c.mtu` to `576#usize` when `c.mtu.val < 576` (so `e6.held = []`)
 produces a `ConfigOk` witness with identical addresses, groups, hop limit,
 timeout, and `any_ip` flags, enabling reuse of MTU-independent `IpLayer`
 addressing lemmas without modifying `ConfigOk`. -/
 theorem _root_.IpLayerTop.RoutedConfigOk.liftConfigOk_576
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     (h : RoutedConfigOk c e4 e6 g4 g6) (hlt : c.mtu.val < 576) :
     ConfigOk { c with mtu := 576#usize } e4 e6 g4 g6 where
   mtu_ge := by
@@ -89,7 +89,7 @@ theorem _root_.IpLayerTop.RoutedConfigOk.liftConfigOk_576
   groups4_ok := h.groups4_ok
   groups6_ok := fun g inside => by have := (h.groups6_ok g inside).2.2.2; omega
 
-theorem hostOf_with_mtu_addressed4 (c : Config) (m : Usize) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem hostOf_with_mtu_addressed4 (c : Config) (m : Usize) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (p : List UInt8) (lc : StackBoundary.LinkCast) :
     Addressed4 (hostOf { c with mtu := m } e4 e6 g4 g6) p lc ↔
       Addressed4 (hostOf c e4 e6 g4 g6) p lc := by

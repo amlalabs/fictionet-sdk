@@ -76,7 +76,7 @@ private theorem forall₂_snoc {α β : Type} {P : α → β → Prop}
 /-- Lift a link refusal after a header on the current model state into the
 operational history, including its link request and both refusal observations. -/
 theorem ipNativeEvolvedRel_headerRefusal_of_step
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -134,7 +134,7 @@ theorem ipNativeEvolvedRel_headerRefusal_of_step
 private theorem ipNativeEvolvedRel_header_of_rfcPost
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {o}
@@ -276,7 +276,7 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
         hRunsInit' atSt.inv.heldNone (atSt.inv.owedFits hMtu) hAt⟩
 
 private theorem ipNative_arguments_rfcPost
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

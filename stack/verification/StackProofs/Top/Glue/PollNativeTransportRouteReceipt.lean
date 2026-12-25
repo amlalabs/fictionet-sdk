@@ -17,36 +17,6 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-private theorem transport_route_shadow_config
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    ({ st with q := withShadowQSix st.q s.host.six e6 } : IpEvolvedState).hostConfig c₀ =
-      hostOf c e4 e6 st.groups4 st.groups6 := by
-  unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-  rw [atSt.addrs4Eq]
-  exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six (atSt.inv.shadowRouted.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
-
-private theorem transport_route_shadow_header {s : StackDriven.IpState R MB} {e6 : List Cidr6}
-    {rq : IpSend U32 Unit} {hd : layer.Header (Frame U32)}
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd)) :
-    Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) :=
-  IpLayerTop.header_now_any_table (ipMem R MB) s.host _ _ header
-
-private theorem transport_route_restore_six
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    {event : IpNativeRoutedEv} {q' : Whole.State}
-    (preserves : event.PreservesSix)
-    (step : IpNativeRoutedStep c₀ { st with q := withShadowQSix st.q s.host.six e6 }
-      event { st with q := q' }) :
-    IpNativeRoutedStep c₀ st event { st with q := { q' with six := st.q.six } } := by
-  have defaultEq : st.q.six.defaultRouter = (shadowQSixOf e6 s.host.six).defaultRouter := by
-    unfold Whole.Six.defaultRouter
-    rw [atSt.inv.six.gateway, atSt.inv.six.router]
-    rfl
-  obtain ⟨_, restored⟩ := ipNativeRoutedStep_lift_six preserves atSt.inv.six.held defaultEq step
-  simpa only [withShadowQSix] using restored
-
 /-- Read the exact IPv4 transport route on the request and frame of the
 native wrap. The wrap may advance the time, while the selected route was
 looked up against the clock at which the native header answered. -/
@@ -71,22 +41,16 @@ theorem IpNativeUnifiedRel.transport_wrap_v4
           s.host.now.val address selected (redirOf s.host))) after := by
   intro req frame
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := live
-  obtain ⟨selected, shadow', bytes, dg, wrap, _, _, _, chosen, longest, _, _, _, _, _, _, _, step⟩ :=
-    ipNativeRoutedInv_wrap4_of_header (st := { st with q := withShadowQSix st.q s.host.six e6 })
-      atSt.inv.shadowRouted atSt.aged (transport_route_shadow_config atSt)
-      (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination (transport_route_shadow_header header) now out size
-  obtain ⟨reached, run, _, _, sameShadow⟩ := sixLim_transport_swap
-    (f := fun ip => (ipLayer R MB).wrap ip now rq out)
-    (fun ip configured cap => ip_layer_wrap_sixLim (ipMem R MB) ip now rq out configured cap) wrap
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (run.symm.trans actual))
-  have finalClock : shadow'.host.now = reached.host.now := (congrArg (·.host.now) sameShadow).symm
-  have restored := transport_route_restore_six atSt (step := step) (by trivial)
+  obtain ⟨selected, reached, bytes, dg, wrap, _, _, _, chosen, longest, _, _, _, _, _, _, _, step⟩ :=
+    ipNativeRoutedInv_wrap4_of_header atSt.inv atSt.aged atSt.hostConfig_eq
+      (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination header now out size
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (wrap.symm.trans actual))
   have stepAt : IpNativeRoutedStep c₀ st
-      (.evolved (.routedWrap4 (.send4 shadow'.host.now.val 0 req
+      (.evolved (.routedWrap4 (.send4 reached.host.now.val 0 req
         (.sent (addrOf hd.requested.next_hop) [dg])
         [⟨addrOf hd.requested.next_hop, wire bytes.val, hd.requested.tos.val⟩] .sent)
-        st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host))) _ := restored
-  rw [finalClock, atSt.aged] at stepAt
+        st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host))) _ := step
+  rw [atSt.aged] at stepAt
   refine ⟨c, e4, e6, r4, r6, st, _, _, selected, dg, atSt, chosen, ⟨atSt.aged.symm, ?_⟩, stepAt⟩
   rw [← atSt.aged, atSt.routes4Eq]
   exact longest
@@ -115,25 +79,18 @@ theorem IpNativeUnifiedRel.transport_wrap_v6
           s.host.now.val (senderOf c e4 e6 r4 r6 s.host.now rq) selected)) after := by
   intro req frame
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := live
-  have shadowHeader := transport_route_shadow_header (e6 := e6) header
   obtain ⟨_, hop, _, _, _, _, nextHop, chosen, _⟩ :=
-    ipNative_header6_now_arguments_of_fresh atSt.inv.shadowRouted.toEvolvedV6Only
-      atSt.aged destination ((header_for_v6_eq_cleared (withShadowSix s e6) rq da destination).trans shadowHeader)
-  obtain ⟨selected, shadow', bytes, wrap, _, _, _, _, _, _, step⟩ :=
-    ipNativeRoutedInv_wrap6_of_header (st := { st with q := withShadowQSix st.q s.host.six e6 })
-      atSt.inv.shadowRouted atSt.aged atSt.shadowSendView
-      destination shadowHeader now admitted out size
-  obtain ⟨reached, run, _, _, sameShadow⟩ := sixLim_transport_swap
-    (f := fun ip => (ipLayer R MB).wrap ip now rq out)
-    (fun ip configured cap => ip_layer_wrap_sixLim (ipMem R MB) ip now rq out configured cap) wrap
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (run.symm.trans actual))
-  have finalClock : shadow'.host.now = reached.host.now := (congrArg (·.host.now) sameShadow).symm
-  have restored := transport_route_restore_six atSt (step := step) (by trivial)
+    ipNative_header6_now_arguments_of_fresh atSt.inv.toEvolvedV6Only
+      atSt.aged destination ((header_for_v6_eq_cleared s rq da destination).trans header)
+  obtain ⟨selected, reached, bytes, wrap, _, _, _, _, _, _, step⟩ :=
+    ipNativeRoutedInv_wrap6_of_header atSt.inv atSt.aged atSt.sendView
+      destination header now admitted out size
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (wrap.symm.trans actual))
   have stepAt : IpNativeRoutedStep c₀ st
-      (.evolved (.routedWrap6 (.send6 shadow'.host.now.val req
+      (.evolved (.routedWrap6 (.send6 reached.host.now.val req
         [⟨addrOf hd.requested.next_hop, wire bytes.val, hd.requested.tos.val⟩] .sent)
-        st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected)) _ := restored
-  rw [finalClock, atSt.aged] at stepAt
+        st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected)) _ := step
+  rw [atSt.aged] at stepAt
   exact ⟨c, e4, e6, r4, r6, st, _, selected, hop, atSt, nextHop, chosen, stepAt.transport_route, stepAt⟩
 
 /-- The native IPv4 hop is the on-link destination, a full-key Redirect,
@@ -148,7 +105,7 @@ theorem NativeWrap4Selected.transport_next_hop
       let dst := core.num.U32.from_be_bytes da
       rq.source = .V4 sa ∧ rq.destination = .V4 da ∧
       hd.requested.next_hop = .V4 (core.num.U32.to_be_bytes hop) ∧
-      (((direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true ∨
+      (((direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true ∨
           (takenSender4 c e4 r4 lookup src && takenDirect4 e4 src dst) = true) ∧ hop = dst) ∨
         (∃ gw, redir = some (src, dst, rq.tos, gw) ∧ gatewayHop4 e4 gw = some hop) ∨
         (∃ gw, selected = some gw ∧ gatewayHop4 e4 gw = some hop) ∨
@@ -204,10 +161,10 @@ theorem NativeWrap4Selected.transport_next_hop
 its configured default only after the actual lookup for this destination
 has no live match. -/
 theorem configuredHop6_transport_next_hop
-    {c : Config} {e6 : List Cidr6} {r6 : List routes.Route6} {lookup : U64} {dst hop : U128}
+    {c : Config} {e6 : Addresses6} {r6 : List routes.Route6} {lookup : U64} {dst hop : U128}
     (chosen : ConfiguredHop6 c e6 r6 lookup dst (some hop)) :
     ((dst.val / 2 ^ 120 = 255 ∨ dst.val / 2 ^ 118 = 1018 ∨
-        e6.any (fun a => (a.address.bv &&& mask6Of a.«prefix».val) ==
+        e6.networks.any (fun a => (a.address.bv &&& mask6Of a.«prefix».val) ==
           (dst.bv &&& mask6Of a.«prefix».val))) ∧ hop = dst) ∨
     (∃ gateway, LongestPrefixRoute6 (staticRoutes6Of r6) dst.bv lookup.val (some gateway.bv) ∧ hop = gateway) ∨
     ((∀ row ∈ staticRoutes6Of r6, ¬ routeMatches6 lookup.val dst.bv row) ∧

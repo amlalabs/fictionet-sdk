@@ -33,7 +33,7 @@ variable {R MB : Usize}
 /-- 1. Replacing the IPv4 address (`oldCidr4 → newCidr4`) or default router
 (`oldGw4 → newGw4`) conflicts with any single fixed-host `(c, e4)` in `IpInv`. -/
 theorem fixed_host_conflicts_ipv4_replace
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ip₀ ip₅ : StackDriven.IpState R MB} {q₀ : Whole.State}
     (hinv₀ : IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 ip₀ q₀)
     (hV4₀ : liveAddrs4 ip₀ = [oldCidr4]) (hGw₀ : liveGateway4 ip₀ = oldGw4)
@@ -281,9 +281,9 @@ together with `IpConfigStable`, `IpLiveBounds`, and `Owes` on `ip.host.icmp`. -/
 inductive IpConfigMode (hosts : Whole.Hosts) (ctor : Whole.State → Prop)
     (ip : StackDriven.IpState R MB) (log : List Whole.Ev)
     (calls : List IpControlEv) (q : Whole.State) (liveOwed : List StackBoundary.Frame) : Prop where
-  | stable (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+  | stable (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
       (atIp : IpControlAt hosts c e4 e6 g4 g6 ctor ip log calls q) (owedEq : liveOwed = q.owed)
-  | staged (baseC : Config) (baseE4 : List Cidr4) (baseE6 : List Cidr6)
+  | staged (baseC : Config) (baseE4 : List Cidr4) (baseE6 : Addresses6)
       (g4 : List U32) (g6 : List U128) (baseIp : StackDriven.IpState R MB)
       (baseAt : IpControlAt hosts baseC baseE4 baseE6 g4 g6 ctor baseIp log calls q)
       (stableFields : IpConfigStable baseIp ip) (bounds : IpLiveBounds ip)
@@ -339,7 +339,7 @@ namespace IpConfigRel
 variable {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
   {ip : StackDriven.IpState R MB} {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
 
-theorem of_ipControlAt {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem of_ipControlAt {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {log : List Whole.Ev} {q : Whole.State}
     (atIp : IpControlAt hosts c e4 e6 g4 g6 ctor ip log h₂ q) :
     IpConfigRel hosts ctor ip (log.map .normal) h₂ :=
@@ -453,7 +453,7 @@ theorem next_hop6_lookup (rel : IpConfigRel hosts ctor ip g₂ h₂) (dst : U128
         ((liveRoutes6 ip).map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
         dst.bv now.val (staticGateway.map UScalar.bv) ∧
       Host.next_hop6_at (StackEffect.Tx.ipMem R MB) ip.host dst now =
-        ok ((hop6Of (staticGateway.getD (liveGateway6 ip)) (liveAddrs6 ip) dst).map
+        ok ((hop6Of (staticGateway.getD (liveGateway6 ip)) (liveAddresses6 ip) dst).map
           (fun gateway => .V6 (core.num.U128.to_be_bytes gateway))) := by
   obtain ⟨_, _, body⟩ := rel; exact ip_next_hop6_live_lookup body.bounds dst now
 
@@ -515,7 +515,7 @@ theorem pull_step (rel : IpConfigRel hosts ctor ip g₂ h₂) (now : U64) :
 `(ip'.host.config, liveAddrs4 ip')` when static routes/`owed`/`reasm` are empty
 and `liveAddrs4 ip'` is valid. -/
 theorem configured_restores_ipInv
-    {baseC : Config} {baseE4 : List Cidr4} {baseE6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {baseC : Config} {baseE4 : List Cidr4} {baseE6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {baseIp ip' : StackDriven.IpState R MB} {q : Whole.State}
     (hBase : IpInv (StackEffect.Tx.ipMem R MB) baseC baseE4 baseE6 g4 g6 baseIp q)
     (hStable : IpConfigStable baseIp ip')
