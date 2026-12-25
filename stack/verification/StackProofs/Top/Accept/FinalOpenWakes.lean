@@ -1,13 +1,16 @@
-import StackProofs.Top.Accept.FinalWakeArm
+import StackProofs.Top.Accept.AtRest
+import StackProofs.Top.Accept.FinalStands
 
-/-! # OPEN: the fields of `WakesFor` that no theorem gives for one call
+/-! # OPEN: at rest, nothing is late
 
-NOT PROVED. Each lemma is one field of `WakesFor`, as `PollSays` asks it of a question for the next poll
-(`WakeArm`), for one call of a program, from what stands before it. `link`, `tcp`, `ip` and `later` are proved
-(`CallRan.wakeLink`, `WakeTcp.of_call`, `WakeIpBoth.of_call`, `CallRan.wakeLater`) and are not here; `later` reads
-`ProgramOf.settled`, which is open over the calls that poll (`FinalOpen.keepsProgram`). `now` rests on the lemmas of
-`FinalOpenRest` (`CallRan.wakeNow`). Nothing else is in
-this file. -/
+NOT PROVED. `not_late_at_rest`: in a stack that stands and rests at `t`, nothing that the records owe is late at `t`. The polls
+that may have left data waiting are those the program made, and one more at `t` or before, with the records as they are: a
+question for the next poll counts as one. From it come `PollDoes.late` for a poll in which the device took every frame
+(`Stood.late`) and `WakesFor.late` (`CallRan.wakeLate`). Nothing else is in this file.
+
+It waits for `put_off_held`, for #555 and #1104 (a solicitation), for #1576 (the override timeout), and for TCP's facts on a
+window probe and on a timer that ran out. Its other arms are proved, each in its own file: `LateLink`, `LateIp`, `LateTcpAck`,
+`LateTcpEnded`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls
@@ -18,13 +21,10 @@ namespace StackAccept.FinalOpen
 
 open StackGlue.Poll StackAccept
 
-variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {call : PublicCall p before after}
-  {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
-  {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
+variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program} {r : Records}
+  {t : Nat}
 
-theorem wakeLate (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    WakeArm step fun from_ due =>
-      ∀ t, msOf from_ ≤ t →
-        Late codeOffsets s (r.and (recordsSeen seen items)) (g.polledAt ++ [(msOf from_, (r.and (recordsSeen seen items)))]) False t → Before from_ due (t + 1) := sorry
+theorem not_late_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t) {polled : List (Nat × Records)}
+    (seen : ∀ x ∈ polled, x ∈ g.polledAt ∨ (x.1 ≤ t ∧ x.2 = r)) : ¬ Late codeOffsets s r polled False t := sorry
 
 end StackAccept.FinalOpen

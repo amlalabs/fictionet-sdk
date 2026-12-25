@@ -56,19 +56,15 @@ theorem CallRan.now_or_rest (c : CallRan codeOffsets s n call m next seen entrie
   have reached := c.stood.with_.reached
   have table := c.stood.with_.table.ready
   have shown := c.ran.shown
-  have quiet (free : call.layerFree = true) : r.and (recordsSeen seen items) = r := by
-    obtain ⟨rfl, -⟩ := c.saw.of_free free
-    obtain rfl := no_items c.items rfl
-    exact r.and_nothing
   unfold WakeArm
   rw [shown.said]
   cases call with
   | pollAt _ _ _ ran =>
     obtain ⟨-, rfl⟩ := PollAtRead.of_run ran
-    exact (wakeAt_now_or_rest reached table ran shown).imp_right (⟨·, shown.addressing_eq, quiet rfl⟩)
+    exact (wakeAt_now_or_rest reached table ran shown).imp_right (⟨·, shown.addressing_eq, c.adds_nothing rfl⟩)
   | pollDelay _ _ _ ran =>
     obtain ⟨-, rfl⟩ := PollDelayRead.of_run ran
-    exact (wakeIn_now_or_rest reached table ran shown).imp_right (⟨·, shown.addressing_eq, quiet rfl⟩)
+    exact (wakeIn_now_or_rest reached table ran shown).imp_right (⟨·, shown.addressing_eq, c.adds_nothing rfl⟩)
   | _ => trivial
 
 /-- `WakesFor.now` for one call of a program. -/

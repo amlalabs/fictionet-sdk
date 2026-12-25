@@ -4,8 +4,8 @@ import TcpLayer.Top.Wake.PutOff
 
 /-! # OPEN: what is left of a stack at rest
 
-NOT PROVED. Each lemma is one field of `NothingLeft` with no frame refused, or what a field rests on, for a stack that stands and is at rest at the
-time `clock` (`AtRest`). `nothing_left_at_rest` reads them, and from it come `PollDoes.left` and `WakesFor.now`. The field
+NOT PROVED. Each lemma is one field of `NothingLeft` with no frame refused, or what a field rests on, for a stack that
+stands and is at rest at the time `clock` (`AtRest`). `nothing_left_at_rest` reads them, and from it come `PollDoes.left` and `WakesFor.now`. The field
 `answers` is proved (`answers_at_rest`); `connections` rests on `put_off_held`, and `messages` on the lemmas of
 `AtRestMessagesOpen`. Nothing else is in this file. What each waits for:
 
