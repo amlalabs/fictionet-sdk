@@ -45,7 +45,7 @@ private theorem dial_path {c : Inc fictionet_interface_datagrams.IcmpMessage} (e
 /-- Every run of IP's record ends with the IPv4 addresses the interface shows. -/
 private theorem Stood.addresses4 (stood : Stood codeOffsets s n state m g r) {st : IpEvolvedState}
     (run : ControlRun s.ip (ipStart s) r.ipLog st) : st.addrs4 = requested4 state.ifaceState.cx.addressing := by
-  have runs := controlRun_runs run
+  have runs := StackAcceptJoin.controlRun_runs run
   rw [stood.with_.holds.ip, stood.with_.records.ipLog] at runs
   rw [((StackAcceptJoin.reached_ip stood.with_.reached).in_force runs).addresses4, stood.with_.reached.lower.held.addrs4,
     stood.with_.reached.lower.held.addresses]
