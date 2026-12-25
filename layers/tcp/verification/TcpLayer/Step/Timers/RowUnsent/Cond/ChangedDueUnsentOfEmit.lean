@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -415,8 +416,7 @@ theorem changedDue_unsent_of_emit {occ : Bool}
       window_waits := fun _ => by
         rcases persist with kept | ⟨_, advanced⟩
         · exact (hCDue.window_waits hact_emit).of_frame id (persist := (congrArg UScalar.val kept).le)
-        · exact .of_flight hrm_emit hft (hCR.slot_wf.connected hft)
-            (unaNext.trans_lt (advanced.trans_le nextBounds.2))
+        · exact .of_flight hrm_emit hft (hCR.slot_wf.connected hft) (advanced.trans_le nextBounds.2)
       fin_queued_progress := fun _ queued => by
         rw [hclk_eq]
         rcases persist with kept | ⟨_, advanced⟩
