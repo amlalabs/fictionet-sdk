@@ -1,6 +1,5 @@
-import StackProofs.Acceptance.Program
-import StackProofs.Effect.Sockets.TcpPullReports
 import StackProofs.Top.Glue.PollNetTraceModel
+import StackProofs.Top.Glue.PollTcpEntryTold
 
 /-! # What a poll writes in the entries of the sockets
 
@@ -15,14 +14,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {p : PublicProfile}
-
-/-- The entry of the row `slot` after TCP handed up `events`: each report on the connection it opened is kept in it. -/
-def tcpEntryTold (slot : Usize) (events : List TcpLayerTopJoin.LayerEvSettle) (entry : sockets.TcpEntry) :
-    sockets.TcpEntry :=
-  events.foldl (fun e event => match event with
-    | .up (.record (.Report told)) | .up (.answer (.inr (.inr (.Up (.Report told))))) =>
-      if told.name.row = slot then StackEffect.entryReported e told.name told.report else e
-    | _ => e) entry
 
 /-- Each TCP entry holds the reports of `events` for it. Else only its use may change: the row of a socket that left is
 free once it owes nothing. -/
@@ -58,10 +49,6 @@ theorem tcpEntryTold_state (slot : Usize) (events : List TcpLayerTopJoin.LayerEv
     refine Eq.trans (congrArg (tcpEntryTold slot rest) ?_) (ih _)
     dsimp only
     split <;> first | rfl | (split <;> first | exact entryReported_withState .. | rfl)
-
-theorem tcpEntryTold_append (slot : Usize) (one two : List TcpLayerTopJoin.LayerEvSettle) (entry : sockets.TcpEntry) :
-    tcpEntryTold slot (one ++ two) entry = tcpEntryTold slot two (tcpEntryTold slot one entry) :=
-  List.foldl_append ..
 
 theorem errorsOn_append (mtu : Nat) (slot : Usize) (one two : List PublicUdpHistoryItem) :
     StackAccept.errorsOn mtu slot (one ++ two) = StackAccept.errorsOn mtu slot one ++ StackAccept.errorsOn mtu slot two :=

@@ -108,29 +108,28 @@ theorem TcpRowWritten.of_entries {slot : Usize} {es es' : Slice sockets.TcpEntry
     (tcpEntryAt_iff read').2 here', generation, fun row e ne =>
       tcpEntryAt_after read read' length fun e => others _ e (slot_apart ne), ⟨es, es', read, read', length⟩, epoch⟩⟩
 
-/-- The reports of the calls, written in the entry of a socket and in the ledger. -/
+/-- The reports that TCP handed up, written in the entry of a socket and in the ledger. -/
 theorem TcpSocketOf.reported (is : TcpSocketOf set g h e) (epoch : set'.tcp.epoch = set.tcp.epoch)
-    (calls : List (TcpSettleCall × TcpSettleAnswer)) :
-    TcpSocketOf set' (g.reported (tcpHostEvents calls)) h (tcpEntryAfterCalls (UScalar.cast .Usize h.row) e calls) := by
-  obtain ⟨state, -, -, opened, listen, settings, room, roomEpoch⟩ :=
-    tcpEntryAfterCalls_keeps (UScalar.cast .Usize h.row) e calls
+    (events : List TcpLayerTopJoin.LayerEvSettle) :
+    TcpSocketOf set' (g.reported events) h (tcpEntryTold (UScalar.cast .Usize h.row) events e) := by
+  obtain ⟨_, _, kept⟩ := tcpEntryTold_keeps (UScalar.cast .Usize h.row) events e
   refine
-    { named := state.trans is.named
-      nm := by rw [opened]; exact is.nm
-      listens := by rw [listen]; exact is.listens
+    { named := by rw [kept]; exact is.named
+      nm := by rw [kept]; exact is.nm
+      listens := by rw [kept]; exact is.listens
       icmp := ?_
       abandoned := ?_
-      options := by rw [settings]; exact is.options
-      room := by rw [room, roomEpoch, epoch]; exact is.room }
+      options := by rw [kept]; exact is.options
+      room := by rw [kept, epoch]; exact is.room }
   all_goals
     have nm := is.nm
     cases has : e.opened with
     | none =>
       rw [has] at nm
-      simp [Program.reported, nm, tcpEntryAfterCalls_unopened has, is.icmp, is.abandoned]
+      simp [Program.reported, nm, tcpEntryTold_unopened has, is.icmp, is.abandoned]
     | some generation =>
       rw [has] at nm
-      obtain ⟨icmp, abandoned⟩ := tcpEntryAfterCalls_reports (slot := UScalar.cast .Usize h.row) has calls
+      obtain ⟨icmp, abandoned⟩ := tcpEntryTold_reports (slot := UScalar.cast .Usize h.row) has events
       have cut (a b : Nat) : min (min a U64.max + b) U64.max = min (a + b) U64.max := by omega
       simp [Program.reported, nm, icmp, abandoned, is.icmp, is.abandoned, cut]
 
@@ -208,7 +207,7 @@ theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWri
     · obtain ⟨rfl, in_, rfl⟩ := on_row named row
       exact (here.kept in_).2.unreported here.unreported
     · obtain ⟨e₀, was, rfl⟩ := (off_row row).1 named
-      exact ((table.tcp k e₀ was).others same fun is => row (is ▸ rfl)).reported written.epoch calls
+      exact ((table.tcp k e₀ was).others same fun is => row (is ▸ rfl)).reported written.epoch (tcpHostEvents calls)
   · by_cases row_ : row = h.row
     · subst row_
       obtain rfl := at_.unique written.now

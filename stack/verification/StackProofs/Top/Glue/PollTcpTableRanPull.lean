@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollTcpTableRan
-import StackProofs.Effect.Sockets.TcpPullReports
+import StackProofs.Top.Glue.PollTcpEntryTold
 
 /-! # `pull_reports` as host calls -/
 
@@ -90,71 +90,36 @@ theorem tcp_pull_reports_calls {ts ts' : TcpSocks} {pulled : Bool}
 /-- The entry of `slot` after TCP's host calls `calls`: each report pulled for `slot` is kept on it. -/
 def tcpEntryAfterCalls (slot : Usize) (entry : sockets.TcpEntry)
     (calls : List (TcpSettleCall × TcpSettleAnswer)) : sockets.TcpEntry :=
-  calls.foldl (fun e call => match call with
-    | (_, .inr (.inr (.Up (.Report told)))) =>
-      if told.name.row = slot then StackEffect.entryReported e told.name told.report else e
-    | _ => e) entry
-
-theorem tcpEntryAfterCalls_nil (slot : Usize) (entry : sockets.TcpEntry) :
-    tcpEntryAfterCalls slot entry [] = entry := rfl
+  tcpEntryTold slot (tcpHostEvents calls) entry
 
 theorem tcpEntryAfterCalls_append (slot : Usize) (entry : sockets.TcpEntry)
     (a b : List (TcpSettleCall × TcpSettleAnswer)) :
-    tcpEntryAfterCalls slot entry (a ++ b) = tcpEntryAfterCalls slot (tcpEntryAfterCalls slot entry a) b :=
-  List.foldl_append
+    tcpEntryAfterCalls slot entry (a ++ b) = tcpEntryAfterCalls slot (tcpEntryAfterCalls slot entry a) b := by
+  unfold tcpEntryAfterCalls tcpHostEvents
+  rw [List.flatMap_append, tcpEntryTold_append]
 
 theorem tcpEntryAfterCalls_of_no_reports (slot : Usize) (entry : sockets.TcpEntry)
     {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (none_ : ∀ c ∈ calls, ∀ told, c.2 ≠ .inr (.inr (.Up (.Report told)))) :
     tcpEntryAfterCalls slot entry calls = entry := by
-  induction calls generalizing entry with
+  induction calls with
   | nil => rfl
   | cons head rest ih =>
     have first : tcpEntryAfterCalls slot entry [head] = entry := by
-      simp only [tcpEntryAfterCalls, List.foldl_cons, List.foldl_nil]
-      split
-      · exact (none_ _ (List.mem_cons_self ..) _ rfl).elim
-      · rfl
-    change tcpEntryAfterCalls slot (tcpEntryAfterCalls slot entry [head]) rest = entry
-    rw [first]
-    exact ih entry fun c hc => none_ c (List.mem_cons_of_mem _ hc)
-
-theorem entryReported_keeps (e : sockets.TcpEntry)
-    (socketName : fictionet_interface_streams.tcp.TcpName) (report : fictionet_interface_streams.tcp.TcpReport) :
-    let e' := StackEffect.entryReported e socketName report
-    e'.state = e.state ∧ e'.tag = e.tag ∧ e'.generation = e.generation ∧ e'.opened = e.opened ∧
-      e'.listen = e.listen ∧ e'.settings = e.settings ∧ e'.room = e.room ∧ e'.room_epoch = e.room_epoch := by
-  unfold StackEffect.entryReported
-  split
-  · cases report <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      have quiet := none_ head List.mem_cons_self
+      simp only [tcpEntryAfterCalls, tcpEntryTold, tcpHostEvents, List.flatMap_cons, List.flatMap_nil, List.append_nil,
+        List.foldl_cons, List.foldl_nil]
+      split <;> simp_all
+    rw [← List.singleton_append, tcpEntryAfterCalls_append, first]
+    exact ih fun c mem => none_ c (List.mem_cons_of_mem _ mem)
 
 theorem tcpEntryAfterCalls_keeps (slot : Usize) (entry : sockets.TcpEntry)
     (calls : List (TcpSettleCall × TcpSettleAnswer)) :
     let e' := tcpEntryAfterCalls slot entry calls
     e'.state = entry.state ∧ e'.tag = entry.tag ∧ e'.generation = entry.generation ∧ e'.opened = entry.opened ∧
       e'.listen = entry.listen ∧ e'.settings = entry.settings ∧ e'.room = entry.room ∧ e'.room_epoch = entry.room_epoch := by
-  induction calls generalizing entry with
-  | nil => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | cons head rest ih =>
-    let mid := match head with
-      | (_, .inr (.inr (.Up (.Report told)))) =>
-        if told.name.row = slot then StackEffect.entryReported entry told.name told.report else entry
-      | _ => entry
-    have step : mid.state = entry.state ∧ mid.tag = entry.tag ∧ mid.generation = entry.generation ∧
-        mid.opened = entry.opened ∧ mid.listen = entry.listen ∧ mid.settings = entry.settings ∧
-        mid.room = entry.room ∧ mid.room_epoch = entry.room_epoch := by
-      dsimp only [mid]
-      split
-      · split
-        · exact entryReported_keeps entry _ _
-        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    have tail := ih mid
-    exact ⟨tail.1.trans step.1, tail.2.1.trans step.2.1, tail.2.2.1.trans step.2.2.1,
-      tail.2.2.2.1.trans step.2.2.2.1, tail.2.2.2.2.1.trans step.2.2.2.2.1,
-      tail.2.2.2.2.2.1.trans step.2.2.2.2.2.1, tail.2.2.2.2.2.2.1.trans step.2.2.2.2.2.2.1,
-      tail.2.2.2.2.2.2.2.trans step.2.2.2.2.2.2.2⟩
+  obtain ⟨_, _, is⟩ := tcpEntryTold_keeps slot (tcpHostEvents calls) entry
+  simp only [tcpEntryAfterCalls, is, and_self]
 
 private theorem list_set_opt_none' {α : Type} (l : List α) (i : Nat) : l.set_opt i none = l := by
   induction l generalizing i with

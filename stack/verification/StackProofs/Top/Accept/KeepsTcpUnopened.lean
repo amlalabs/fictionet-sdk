@@ -41,7 +41,7 @@ theorem TcpTableOf.reported {set set' : p.Sockets} (table : TcpTableOf o s set g
       tcpPlaces := places
       tcp := fun k _ now => by
         obtain ⟨e, was, rfl⟩ := named.1 now
-        exact (table.tcp k e was).reported left.epoch calls
+        exact (table.tcp k e was).reported left.epoch (tcpHostEvents calls)
       leaving := fun row _ now is => by
         obtain ⟨e, was, rfl⟩ := (at_ row _).1 now
         obtain ⟨x, mem, on, had⟩ := table.leaving row e was ((keeps _ _).1.symm.trans is)

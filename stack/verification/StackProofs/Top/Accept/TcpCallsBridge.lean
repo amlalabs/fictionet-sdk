@@ -4,14 +4,13 @@ import StackProofs.Top.Accept.ProgramOfFrame
 import StackProofs.Top.Glue.PollNetTraceTcpFrame
 import StackProofs.Top.Glue.PollTcpTableRanPull
 
-/-! # Relating TCP host calls to `userCalls`, `reportsOn`, `OpensOnce` and `tcpEntryAfterCalls`
+/-! # Relating TCP host calls to `userCalls`, `reportsOn` and `OpensOnce`
 
 When `Saw.tcp` names the host calls `calls` of a TCP table call, `recordsSeen (tcpRanSeen steps calls) []`
 adds `steps` to `tcpLog` and `tcpHostEvents calls` to `tcpEvents`, leaving every other record unchanged.
 This file bridges `tcpHostEvents calls` to:
 * `userCalls (tcpHostEvents calls)` (and the tie from `OpensOnce` to the `Named nm` call in `calls`),
-* `reportsOn nm (tcpHostEvents calls)` and `tcpEntryAfterCalls` (matching `Program.after`'s `icmp` and
-  `abandoned` updates on every socket). -/
+* `reportsOn nm (tcpHostEvents calls)`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName TcpHostCall)
@@ -132,71 +131,6 @@ theorem reportsOn_tcpHostEvents_append (nm : TcpName) (a b : List (TcpSettleCall
       reportsOn nm (tcpHostEvents a) ++ reportsOn nm (tcpHostEvents b) := by
   simp [reportsOn, tcpHostEvents, List.filterMap_append]
 
-private theorem option_orElse_assoc {α : Type} (a b c : Option α) :
-    (a.orElse (fun _ => b)).orElse (fun _ => c) = a.orElse (fun _ => b.orElse (fun _ => c)) := by
-  cases a <;> rfl
-
-private theorem getLast?_cons_orElse {α : Type} (x : α) (xs : List α) (d : Option α) :
-    ((x :: xs).getLast?).orElse (fun _ => d) = (xs.getLast?).orElse (fun _ => some x) := by
-  cases xs with
-  | nil => rfl
-  | cons y ys =>
-    rw [List.getLast?_cons_cons]
-    cases last : (y :: ys).getLast? with
-    | none => simp at last
-    | some _ => rfl
-
-/-- An entry without a connection takes no report. -/
-theorem tcpEntryAfterCalls_unopened {slot : Usize} {e : sockets.TcpEntry} (unopened : e.opened = none)
-    (calls : List (TcpSettleCall × TcpSettleAnswer)) : tcpEntryAfterCalls slot e calls = e := by
-  induction calls with
-  | nil => rfl
-  | cons first rest ih =>
-    rw [← List.singleton_append, tcpEntryAfterCalls_append, show tcpEntryAfterCalls slot e [first] = e from ?_, ih]
-    simp only [tcpEntryAfterCalls, List.foldl_cons, List.foldl_nil]
-    split <;> simp [StackEffect.entryReported, unopened]
-
-/-- An entry takes the reports on its connection: the last ICMP message, and the sum of the octets abandoned. -/
-theorem tcpEntryAfterCalls_reports {slot : Usize} {generation : U64} {e : sockets.TcpEntry}
-    (opened : e.opened = some generation) (calls : List (TcpSettleCall × TcpSettleAnswer)) :
-    let reports := reportsOn ⟨slot, generation⟩ (tcpHostEvents calls)
-    (tcpEntryAfterCalls slot e calls).icmp = ((reports.filterMap icmpOf).getLast?).orElse (fun _ => e.icmp) ∧
-    (tcpEntryAfterCalls slot e calls).abandoned.val =
-      min (e.abandoned.val + (reports.map abandonedOf).sum) U64.max := by
-  induction calls generalizing e with
-  | nil => exact ⟨rfl, (Nat.min_eq_left (show e.abandoned.val ≤ U64.max by scalar_tac)).symm⟩
-  | cons first rest ih =>
-    obtain ⟨question, answer⟩ := first
-    match answer with
-    | .inl _ | .inr (.inl _) | .inr (.inr .Taken) | .inr (.inr .Nothing) | .inr (.inr (.Up (.Readable _)))
-    | .inr (.inr (.Up (.Refused _))) => exact ih opened
-    | .inr (.inr (.Up (.Report ⟨on, report⟩))) =>
-      have step : tcpEntryAfterCalls slot e ((question, .inr (.inr (.Up (.Report ⟨on, report⟩)))) :: rest) =
-          tcpEntryAfterCalls slot (if on.row = slot then StackEffect.entryReported e on report else e) rest := rfl
-      by_cases mine : on = ⟨slot, generation⟩
-      · subst mine
-        rw [step, ite_eq_left rfl]
-        have ih := ih (e := StackEffect.entryReported e ⟨slot, generation⟩ report)
-          ((entryReported_keeps ..).2.2.2.1.trans opened)
-        have handed : reportsOn ⟨slot, generation⟩ (tcpHostEvents ((question, .inr (.inr (.Up (.Report ⟨⟨slot, generation⟩, report⟩)))) :: rest)) =
-          report :: reportsOn ⟨slot, generation⟩ (tcpHostEvents rest) := by simp [reportsOn, tcpHostEvents]
-        rw [handed, ih.1, ih.2]
-        unfold StackEffect.entryReported
-        rw [ite_eq_left opened]
-        cases report with
-        | Icmp _ _ _ => exact ⟨(getLast?_cons_orElse ..).symm, by simp [abandonedOf]⟩
-        | Abandoned _ => exact ⟨rfl, by simp [abandonedOf, core.num.U64.saturating_add_val_eq]; omega⟩
-        | _ => exact ⟨rfl, by simp [abandonedOf]⟩
-      · rw [step, show (if on.row = slot then StackEffect.entryReported e on report else e) = e from ?_]
-        · have handed : reportsOn ⟨slot, generation⟩ (tcpHostEvents ((question, .inr (.inr (.Up (.Report ⟨on, report⟩)))) :: rest)) =
-            reportsOn ⟨slot, generation⟩ (tcpHostEvents rest) := by simp [reportsOn, tcpHostEvents, mine]
-          rw [handed]; exact ih opened
-        · split
-          · next row =>
-            have : generation ≠ on.generation := by rintro rfl; subst row; exact mine rfl
-            simp [StackEffect.entryReported, opened, this]
-          · rfl
-
-#print axioms tcpEntryAfterCalls_reports
+#print axioms mem_userCalls_open
 
 end StackAccept
