@@ -68,16 +68,24 @@ theorem explained_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
       | none => exact fun unknown => quietError6_reasons (reason.2 unknown)
     | _ => trivial
 
+/-- A step with the reason IP gives answers nothing over IPv4. -/
+theorem answered4_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (one : ReasonedStep c₀ st e st') :
+    Answered4 c₀ st e st' :=
+  .other fun ev is_ asks => by
+    have reason := one.2.1
+    unfold Reasoned6 at reason
+    rw [rule_of_wholeEvent is_] at reason
+    cases ev <;> first | exact asks | exact reason
+
 /-- The end of a reassembly of either version, with the reason IP gives, is accounted for. -/
 theorem accountedStep_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {x : Nat × Key}
     (one : ReasonedStep c₀ st e st') (ends : e.reasmEnd = some x) : AccountedStep c₀ st e st' := by
-  have rest : ipNativeRoutedAbove c₀ e = [] ∧ Arrived c₀ st e ∧ ∀ ev, wholeEvent e = some ev → ¬ Asks4 ev := by
+  have rest : ipNativeRoutedAbove c₀ e = [] ∧ Arrived c₀ st e := by
     cases e with
-    | evolved e => cases e <;> (try cases ‹Whole.Ev›) <;> cases ends <;>
-        exact ⟨rfl, trivial, fun _ is_ => by cases is_; exact id⟩
-    | orderedExpire4 => exact ⟨rfl, trivial, nofun⟩
+    | evolved e => cases e <;> (try cases ‹Whole.Ev›) <;> cases ends <;> exact ⟨rfl, trivial⟩
+    | orderedExpire4 => exact ⟨rfl, trivial⟩
     | routedRedirect4 => cases ends
   exact ⟨one.1, fun past =>
-    ⟨(explained_of_reasoned past one rest.1).1, (explained_of_reasoned past one rest.1).2, rest.2.1, .other rest.2.2⟩⟩
+    ⟨(explained_of_reasoned past one rest.1).1, (explained_of_reasoned past one rest.1).2, rest.2, answered4_of_reasoned one⟩⟩
 
 end StackGlue.Poll

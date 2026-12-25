@@ -269,6 +269,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
           have ends := sp.explained.extends run
           rwa [hE_nil] at ends
         left := atSt.left.append_log
+        noRedirect := atSt.noRedirect_after sp.redir_eq.trans
         errors := atSt.errors_after (ip_prepare_keeps_six_fit sp.prep_ok).limit4_eq
         now_eq := by rw [List.append_nil, hnow_same]; exact atSt.now_eq
         aged := haged_same }, (fun _ hm => nomatch hm), hE_nil ▸ sp.explained, sp.meta_eq.2.2.2.2.2, (fun _ hm => nomatch hm), rfl, rfl⟩
@@ -346,6 +347,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
           (fun e he => ⟨(hsil_es e he).1, (hsil_es e he).2.1, (hsil_es e he).2.2.1, (hsil_es e he).2.2.2.1⟩)
         control := atSt.control.longer explained.extends
         left := atSt.left.append_log
+        noRedirect := atSt.noRedirect_after sp.redir_eq.trans
         errors := atSt.errors_after (ip_prepare_keeps_six_fit sp.prep_ok).limit4_eq (errorTimes4_silent hrun_fin (List.subset_append_right _ _)
           (List.flatMap_eq_nil_iff.mpr fun e he => (hsil_es e he).2.1))
         now_eq := hnow_fin, aged := by dsimp only [st_fin]; rw [hqFinEq, hs3_call] },

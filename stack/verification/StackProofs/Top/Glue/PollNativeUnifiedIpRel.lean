@@ -1,4 +1,5 @@
 import IpLayer.Top.PutOff
+import IpLayer.Top.Runs.NoRedirect4
 import StackProofs.Top.Control.LeftOnly
 import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
 import StackProofs.Top.Glue.PollNativeUnifiedIpOrigin
@@ -30,7 +31,7 @@ variable {R MB : Usize}
 /-- State-level unified native IP relation over `IpNativeRoutedStep` /
 `ipNativeRoutedRfc`, combining `IpNativeUnifiedInv` (`IpNativeRoutedInv` +
 `SixCapRel`), IPv4 Redirect cache cleanliness (`noStale4`), IPv6 route-cache
-cleanliness (`clean6`), `< 1280` no-IPv6 preservation (`lt1280NoV6`), the native limit on the
+cleanliness (`clean6`), no Redirect in force after a record that took none (`noRedirect`), `< 1280` no-IPv6 preservation (`lt1280NoV6`), the native limit on the
 rate of IPv4 errors, which has counted those the record owes (`errors`), the reason for every event of
 a record of covered events (`control`), and the reason for each packet left alone (`left`). -/
 structure IpNativeUnifiedAt
@@ -49,6 +50,7 @@ structure IpNativeUnifiedAt
   inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
   noStale4 : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths
   clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths
+  noRedirect : (∀ ev ∈ l, IpLayerTop.TakesNoRedirect c₀ ev) → redirOf s.host = none
   lt1280NoV6 : c₀.mtu.val < 1280 → assignedFrom s.host.six 0 = []
   v6_entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm
   kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h
@@ -86,6 +88,14 @@ theorem IpNativeUnifiedAt.errors_after
     (limit4 : s'.host.limit4 = s.host.limit4 := by keeps_limit4) (quiet4 : errorTimes4 es = [] := by rfl) :
     ErrorsCounted s'.host.limit4 ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) (errorTimes4 (l ++ es)) :=
   errorsCounted_after atSt.errors limit4 (latest_le_append _ l es) quiet4
+
+/-- A call that brings no Redirect in force keeps `noRedirect`. -/
+theorem IpNativeUnifiedAt.noRedirect_after
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es} {s' : StackDriven.IpState R MB}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (keeps : redirOf s.host = none → redirOf s'.host = none := by exact id) :
+    (∀ ev ∈ l ++ es, IpLayerTop.TakesNoRedirect c₀ ev) → redirOf s'.host = none :=
+  fun plain => keeps (atSt.noRedirect fun ev member => plain ev (List.mem_append_left _ member))
 
 theorem IpNativeUnifiedAt.runsInit
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
@@ -311,6 +321,9 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
     { atSt with
       inv := atSt.inv.toUnified
       noStale4 := Or.inl hr4
+      noRedirect := fun _ => Option.eq_none_iff_forall_ne_some.mpr fun ⟨rs, rd, rt, rg⟩ learned => by
+        have entry := List.mem_of_find?_eq_some (atSt.inv.paths.inForce rs rd rt rg learned)
+        rw [hInit.2.2.2.2.1.1.1] at entry; cases entry
       lt1280NoV6 := fun _ => hAssFromNil
       errors := errorsCounted_of_iface_new hNew _
       control := fun _ => .nil hInit
@@ -349,6 +362,7 @@ theorem ipNativeUnifiedBoundaryWitness
 end UnifiedRelation
 
 #print axioms ipNativeUnifiedRel_start_of_iface_new
+#print axioms IpNativeUnifiedRel.controlled
 #print axioms IpNativeUnifiedRel.v6_transport_from_below
 #print axioms ipNativeUnifiedBoundaryWitness
 

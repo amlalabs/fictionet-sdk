@@ -38,12 +38,7 @@ theorem Covered6.silent {ev : Whole.Ev} {p : List UInt8} {q : Whole.State} {addr
 theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNativeRoutedAbove c₀ e = []) :
     JudgedStep c₀ st e st' := by
   refine ⟨one.1, fun known past =>
-    ⟨(explained_of_reasoned past one untold).1, (explained_of_reasoned past one untold).2, ?_, .other fun ev is_ asks => ?_⟩⟩
-  swap
-  · have reason := one.2.1
-    unfold Reasoned6 at reason
-    rw [rule_of_wholeEvent is_] at reason
-    cases ev <;> first | exact asks | exact reason
+    ⟨(explained_of_reasoned past one untold).1, (explained_of_reasoned past one untold).2, ?_, answered4_of_reasoned one⟩⟩
   obtain ⟨-, reason, -⟩ := one
   unfold Arrived
   cases is_ : wholeEvent e with

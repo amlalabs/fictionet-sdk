@@ -98,6 +98,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     (six : s'.host.six = s.host.six)
     (limits : tableLimits s'.host = tableLimits s.host)
     (limit4 : s'.host.limit4 = s.host.limit4)
+    (redirect : redirOf s.host = none → redirOf s'.host = none)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q'.paths)
     (clean : IpNativeStaticRoutes6Clean r6 q'.paths)
     (reasm : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q'.reasm)
@@ -126,6 +127,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     inv
     noStale4 := noStale
     clean6 := clean
+    noRedirect := atSt.noRedirect_after redirect
     lt1280NoV6 := fun mtu => by rw [six]; exact atSt.lt1280NoV6 mtu
     v6_entries := reasm
     kept := kept_native_routed_append runsInit atSt.kept below above up down
@@ -161,6 +163,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
       { st with q := q' } :=
   atSt.of_routed_suffix_with_paths run inv.toUnified six limits limit4
+    redirect.trans
     (atSt.noStale4.imp id (fun clean e member ipv4 => by
       rw [redirect]
       exact clean e (routes ▸ member) ipv4))
@@ -205,6 +208,7 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix_with_paths
     (six : s'.host.six = s.host.six)
     (limits : tableLimits s'.host = tableLimits s.host)
     (limit4 : s'.host.limit4 = s.host.limit4)
+    (redirect : redirOf s.host = none → redirOf s'.host = none)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q'.paths)
     (clean : IpNativeStaticRoutes6Clean r6 q'.paths)
     (reasm : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q'.reasm)
@@ -226,7 +230,7 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix_with_paths
       { st with q := { q' with six := st.q.six } } := by
     simpa only [withShadowQSix] using lifted
   exact atSt.of_routed_suffix_with_paths suffix (atSt.inv.of_shadowStep six (address_limits_eq limits) shadowSix inv) six limits limit4
-    noStale clean reasm now aged below above up down quiet4
+    redirect noStale clean reasm now aged below above up down quiet4
     (atSt.control.judged (about.elim (runs_judged run) id) preservesSix atSt.inv.six.held atSt.shadow_router) taken
 
 /-- Restore the reached Six on a local routed run and append the run to the
@@ -258,6 +262,7 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
       { st with q := { q' with six := st.q.six } } :=
   atSt.of_routed_shadow_suffix_with_paths run preservesSix inv six limits limit4
+    redirect.trans
     (atSt.noStale4.imp id (fun clean e member ipv4 => by
       rw [redirect]
       exact clean e (routes ▸ member) ipv4))

@@ -81,6 +81,7 @@ theorem IpNativeUnifiedRel.set_acquiring4_step
     kept := hKept'
     control := atSt.control.step (atSt.step_normal (q' := q') (ev := .setAcquiring4 enabled) rfl (by simp [Whole.Ev.Reconfig]))
     left := atSt.left.append (by simp)
+    noRedirect := atSt.noRedirect_after
     errors := atSt.errors_after
     now_eq := by
       show s.host.now.val = _

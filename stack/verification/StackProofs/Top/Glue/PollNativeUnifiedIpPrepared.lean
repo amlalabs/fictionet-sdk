@@ -216,6 +216,7 @@ theorem ipNativeUnifiedRel_prepared_emit_quiet
       kept := hKept
       control := related.control.after (.snoc (log := [_]) (.snoc (log := []) (.nil rfl) step1) stepAge)
       left := related.left.append (by simp)
+      noRedirect := related.noRedirect_after
       errors := related.errors_after
       now_eq := by
         change sSh'.host.now.val = r.latest (l ++ [ev, ageEvent])
@@ -340,6 +341,7 @@ theorem ipNativeUnifiedRel_prepared_unsent_quiet
     kept := hKept
     control := related.control.step step
     left := related.left.append (by simp)
+    noRedirect := related.noRedirect_after hRedirEq.trans
     errors := related.errors_after
     now_eq := by
       rw [hNowEq, related.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]

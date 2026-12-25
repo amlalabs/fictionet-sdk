@@ -121,6 +121,7 @@ theorem ipNativeUnifiedAt_owed_unsent
     kept := hKept
     control := related.control.step step
     left := related.left.append (by simp)
+    noRedirect := related.noRedirect_after hRedirEq.trans
     errors := related.errors_after
     now_eq := by
       rw [hNowEq, related.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
