@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.Tick.RowTimers
 import TcpLayer.Top.Join.ResolutionTakeGeneral
 import TcpLayer.Top.Join.ResolutionTakePredicted
 import TcpLayer.Top.Join.SegmentRoute
@@ -31,8 +32,8 @@ variable (mem) in
 /-- What a segment makes of the row `row`. `ticked` is the row after its timers. -/
 inductive RowTaken (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
     (decoded : fictionet_proto_tcp.segment.Decoded) (row : conn.Conn Bf Rn) : conn.Conn Bf Rn → Prop
-  /-- The timers closed the row. -/
-  | closed {next} (gone : next.incarnation.state = .Closed) : RowTaken net bytes syns decoded row next
+  /-- The timers closed the row, and brought nothing to read. -/
+  | closed {next} (gone : next.incarnation.state = .Closed) (empty : TcpEffect.StaysEmpty row next) : RowTaken net bytes syns decoded row next
   /-- The host ignores a SYN to a group address. -/
   | ignored {sg} (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
       (ignore : syn_ignored sg.flags syns net = ok true) : RowTaken net bytes syns decoded row row
@@ -96,10 +97,11 @@ private theorem row_found (laws : TcpStorageLaws mem) (takeRow : ArriveRowKeepsW
   refine ⟨next, nextSlot, ?_⟩
   obtain ⟨notListen, notTw⟩ := other now c ran
   have ended : closed = true → RowTaken mem net bytes syns decoded row next := fun e => by
-    refine .closed (kept.closed ?_)
-    revert isClosed
-    rw [e]; unfold TcpLayerTickRowForTake.stateClosed
-    cases c.incarnation.state <;> simp
+    have gone : c.incarnation.state = .Closed := by
+      revert isClosed
+      rw [e]; unfold TcpLayerTickRowForTake.stateClosed
+      cases c.incarnation.state <;> simp
+    exact .closed (kept.closed gone) fun none_ => kept.drained gone (TcpLayerRowTimers.ticked_empty ran none_)
   cases run with
   | untaken find | cookie find | closed find => cases Library.ok_inj find
   | gone find again | goneCookie find again | goneClosed find again | moved find again =>

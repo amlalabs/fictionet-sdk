@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Output.TickEmpty
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Data.General.RowWith
 import TcpLayer.Lemmas.Data.Tick.OutputTickSpec
@@ -78,6 +79,26 @@ theorem row_ticked (lwE : PoolProofs.Lawful eR eM) (ready : Timed lawful row)
   · obtain rfl := Library.ok_inj run
     exact .inr ⟨⟨ready.sent, ready.send_ring, ready.recv_ring, ready.mss, ready.rtt_config, ready.rtt⟩,
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩⟩
+
+/-- The timers of the take bring nothing to read. -/
+theorem ticked_empty (run : TickRun iR iM eR eM row now next) : TcpEffect.StaysEmpty row next := by
+  unfold TickRun at run
+  dsimp only at run
+  split at run
+  · have kept := TcpEffect.tick_empty run
+    exact kept
+  · subst run
+    exact id
+
+/-- Nor do the timers in the row's own arrival. -/
+theorem row_ticked_empty (run : rowTick iR iM eR eM row now = ok next) : TcpEffect.StaysEmpty row next := by
+  unfold rowTick at run
+  dsimp only at run
+  split at run
+  · have kept := TcpEffect.tick_empty run
+    exact kept
+  · obtain rfl := Library.ok_inj run
+    exact id
 
 /-- A segment's row runs its timers first. If they close it, the segment changes nothing about it; if it still waits in
 SYN-SENT, a segment with ACK goes to `arrive_syn_sent`. -/

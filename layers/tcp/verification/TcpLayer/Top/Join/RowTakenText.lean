@@ -9,7 +9,7 @@ import TcpLayer.Top.Join.RowTaken
 
 `RowTaken.answered`: the answer `<SYN,ACK>` to a SYN, with no options and no text, leaves the row that waits for it
 CLOSED or with the window of the SYN open. `RowTaken.text_taken`: text at RCV.NXT inside the
-window moves RCV.NXT past it, if the row is not CLOSED then. -/
+window moves RCV.NXT past it, or the timers closed the row before it. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerAnswerWindow TcpLayerDataArrives TcpLayerRowTimers TcpLayerSegmentRead TcpLayerTopInv
@@ -128,18 +128,18 @@ theorem RowTaken.text_taken (taken : RowTaken mem net bytes syns decoded row nex
     (dec : TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = .ok seg)
     (made : arrive.seg_of decoded (Slice.len bytes) = ok sg) (read : ReadBare decoded sg seg bytes)
     (text : NextText row sg) :
-    next.incarnation.state = .Closed ∨
+    next.incarnation.state = .Closed ∧ TcpEffect.StaysEmpty row next ∨
       next.incarnation.recv.next.val = row.incarnation.recv.next.val + sg.text.val := by
   have noSyn : arrive.has sg.flags arrive.SYN = ok false := by
     rw [TcpLayerHas.has_eq]; rcases text.flags with is_ | is_ <;> rw [is_, arrive.SYN_eq] <;> rfl
   cases taken with
-  | closed gone => exact .inl gone
+  | closed gone empty => exact .inl ⟨gone, empty⟩
   | ignored seg ignore =>
     cases Library.ok_inj (made.symm.trans seg)
     simp [TcpEffect.syn_ignored_eq, noSyn] at ignore
   | refused seg tick slot owes =>
     cases Library.ok_inj (made.symm.trans seg)
-    refine (ticked (runsLaw laws) timed tick).imp_right fun ⟨_, kept⟩ => ?_
+    refine (ticked (runsLaw laws) timed tick).imp (⟨·, ticked_empty tick⟩) fun ⟨_, kept⟩ => ?_
     have state := (takes.kept kept).state
     rcases owes with owes | owes
     · rw [TcpLayerRowWouldOweReset.synchronized_eq mem slot (by rintro e; simp [e] at state)
@@ -150,7 +150,8 @@ theorem RowTaken.text_taken (taken : RowTaken mem net bytes syns decoded row nex
     cases Library.ok_inj (made.symm.trans seg)
     obtain ⟨timed, kept⟩ := (ticked (runsLaw laws) timed tick).resolve_left live
     have := row_takes_text (runsLaw laws) (takes.kept kept) timed (text.kept kept) read.sackless take
-    rwa [kept.recv] at this
+    rw [kept.recv] at this
+    exact this.imp_left (.imp_right fun empty none_ => empty (ticked_empty tick none_))
   | @predicted _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ slot words run left =>
     obtain ⟨_, _, there, edit⟩ := laws.rows.1 _ _
     obtain ⟨_, _, _, same⟩ := id slot

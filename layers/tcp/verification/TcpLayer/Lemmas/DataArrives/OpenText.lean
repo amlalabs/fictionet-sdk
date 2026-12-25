@@ -171,11 +171,11 @@ theorem row_takes_text (lwE : PoolProofs.Lawful eR eM) {key : Std.Array U8 32#us
     {offers : Bool} {now : U64} {mtu : U32} (takes : Takes lawful c) (timed : Timed lawful c) (text : NextText c sg)
     (sackless : decoded.options.sack_len = 0#u8)
     (run : arrive_row_with_mtu iR iM eR eM c key decoded sg bytes net sp dp ce offers now mtu = ok (reply, next)) :
-    next.incarnation.state = .Closed ∨
+    next.incarnation.state = .Closed ∧ TcpEffect.StaysEmpty c next ∨
       next.incarnation.recv.next.val = c.incarnation.recv.next.val + sg.text.val := by
   obtain ⟨ticked, tick, ended, _⟩ := ticks_first run
   rcases row_ticked lwE timed tick with closed | ⟨_, kept⟩
-  · exact .inl (ended closed ▸ closed)
+  · exact .inl (ended closed ▸ ⟨closed, row_ticked_empty tick⟩)
   have state := kept.state ▸ takes.state
   have takes := takes.kept kept
   have text := text.kept kept
