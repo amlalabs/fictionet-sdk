@@ -4,6 +4,7 @@ import FictionetStack.Groups.sockets_udp_calls_unheld
 import FictionetStack.Groups.sockets_udp_calls_path_limits
 import Library
 import FictionetStack.Groups.sockets_udp_calls_limits_to
+import FictionetStack.Groups.sockets_Use
 import StackProofs.Effect.Stack.Sizes
 import FictionetLayerUdp.Groups.fits
 
@@ -45,7 +46,7 @@ def payloadMax (size most : Usize) : Usize := core.num.Usize.saturating_sub (if 
 
 theorem payload_max_eq (size most : Usize) : sockets.udp.payload_max size most = ok (payloadMax size most) := by
   unfold sockets.udp.payload_max payloadMax
-  split <;> rfl
+  split <;> rw [Std.bind_ok]
 
 theorem payloadMax_val (size most : Usize) : (payloadMax size most).val = min size.val most.val - 8 := by
   have header : HEADER.val = 8 := by unfold HEADER; rfl
@@ -102,33 +103,37 @@ def udpLimits {R MB : Usize} (stack : Stack R MB) : Usize × Usize :=
 
 theorem limits_to_do {R MB : Usize} (stack : Stack R MB) (remote : addresses.Address) :
     sockets.udp_calls.limits_to stack .Do remote = sockets.udp_calls.path_limits stack remote (udpLimits stack) := by
-  simp only [sockets.udp_calls.limits_to, StackEffect.sizes_eq, Std.bind_ok, uncurry_apply_pair, payload_max_eq, udpLimits]
+  rcases sizes : stack.sizes with ⟨size4, size6⟩
+  simp only [sockets.udp_calls.limits_to, StackEffect.sizes_eq, sizes, Std.bind_ok, uncurry_apply_pair, payload_max_eq,
+    udpLimits]
 
 /-- A socket that does not ask for `Do` is held to the interface's own limits. -/
 theorem limits_to_of_not_do {R MB : Usize} (stack : Stack R MB) {mode : fictionet_interface_datagrams.DfMode}
     (other : mode ≠ .Do) (remote : addresses.Address) :
     sockets.udp_calls.limits_to stack mode remote = ok (udpLimits stack) := by
-  cases mode with
-  | Do => exact absurd rfl other
-  | Want | Dont =>
-    simp only [sockets.udp_calls.limits_to, StackEffect.sizes_eq, Std.bind_ok, uncurry_apply_pair, payload_max_eq, udpLimits]
+  rcases sizes : stack.sizes with ⟨size4, size6⟩
+  cases mode <;> first
+    | exact absurd rfl other
+    | simp only [sockets.udp_calls.limits_to, StackEffect.sizes_eq, sizes, Std.bind_ok, uncurry_apply_pair, payload_max_eq,
+        udpLimits]
 
 theorem limits_to_le {R MB : Usize} {stack : Stack R MB} {mode : fictionet_interface_datagrams.DfMode}
     {remote : addresses.Address} {limits : Usize × Usize}
     (run : sockets.udp_calls.limits_to stack mode remote = ok limits) :
     limits.1 ≤ (udpLimits stack).1 ∧ limits.2 ≤ (udpLimits stack).2 := by
-  cases mode with
-  | Do => exact path_limits_le ((limits_to_do stack remote).symm.trans run)
-  | Want | Dont =>
-    obtain rfl := Library.ok_inj ((limits_to_of_not_do stack nofun remote).symm.trans run)
-    constructor <;> scalar_tac
+  by_cases asks : mode = .Do
+  · subst asks
+    exact path_limits_le ((limits_to_do stack remote).symm.trans run)
+  · obtain rfl := Library.ok_inj ((limits_to_of_not_do stack asks remote).symm.trans run)
+    exact ⟨le_refl _, le_refl _⟩
 
 theorem limits_to_returns {R MB : Usize} {stack : Stack R MB} (mode : fictionet_interface_datagrams.DfMode)
     {remote : addresses.Address} (path : ∃ mtu, Stack.path_mtu stack remote = ok mtu) :
     ∃ limits, sockets.udp_calls.limits_to stack mode remote = ok limits := by
-  cases mode with
-  | Do => rw [limits_to_do]; exact path_limits_returns path _
-  | Want | Dont => exact ⟨_, limits_to_of_not_do stack nofun remote⟩
+  by_cases asks : mode = .Do
+  · rw [asks, limits_to_do]
+    exact path_limits_returns path _
+  · exact ⟨_, limits_to_of_not_do stack asks remote⟩
 
 section Ends
 

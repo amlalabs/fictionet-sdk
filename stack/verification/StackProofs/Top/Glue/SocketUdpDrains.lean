@@ -184,14 +184,14 @@ owed one. -/
 theorem report_failed_v6_loop_drained {s : UdpSet} {changed : Bool} {now : U64} {out}
     (run : sockets.upper.SocketSet.report_failed_v6_loop udp s changed now = ok out) :
     UdpSetDrained udp now s (udpSetOfFailed out) ∧
-      out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome) := by
+      out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome) := by
   revert run
   suffices all : ∀ s changed out, sockets.upper.SocketSet.report_failed_v6_loop udp s changed now = ok out →
       UdpSetDrained udp now s (udpSetOfFailed out) ∧
-        out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome) from all s changed out
+        out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome) from all s changed out
   apply sockets.upper.SocketSet.report_failed_v6_loop.fixpoint_induct udp now
     (motive := fun loop => ∀ s changed out, loop s changed = ok out → UdpSetDrained udp now s (udpSetOfFailed out) ∧
-      out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome))
+      out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome))
     (Loop.answers_admissible2 _)
   intro loop ih s changed out run
   cases owed : s.udp.send_error with

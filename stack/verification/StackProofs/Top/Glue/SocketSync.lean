@@ -62,7 +62,8 @@ theorem sync_sockets_slow_iff {tcp : sockets.TcpMemory TM TE B G C O} {udp : soc
     cases Library.ok_inj ((StackEffect.sizes_eq s.stack).symm.trans sizes)
     cases Library.ok_inj ((StackEffect.addresses_eq s.stack).symm.trans list)
     obtain ⟨addrs, addresses, run⟩ := Library.bind_ok_inv run
-    obtain ⟨sized, resize, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, resize, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj ((udp_set_sizes_run _ _ _ _).symm.trans resize)
     obtain ⟨checked, check, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, mtu, run⟩ := Library.bind_ok_inv run
     obtain rfl := Poll.tcp_set_device_mtu_eq.mp mtu
@@ -70,7 +71,6 @@ theorem sync_sockets_slow_iff {tcp : sockets.TcpMemory TM TE B G C O} {udp : soc
     obtain ⟨_, gen, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj ((StackEffect.config_gen_eq s.stack).symm.trans gen)
     obtain ⟨generation, set, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj ((udp_set_sizes_run _ _ _ _).symm.trans resize)
     exact ⟨addrs, checked, acquiring, generation, addresses, check, flag, set, run⟩
   · rintro ⟨addrs, checked, acquiring, generation, sync⟩
     unfold iface.InterfaceOf.sync_sockets_slow sockets.upper.SocketSet.has_ipv4_bootstrap
