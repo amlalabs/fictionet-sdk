@@ -69,7 +69,7 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         }
     }
 
-    /// The end of a poll that took a frame alone.
+    /// The end of a poll that takes one frame at most.
     #[inline]
     pub(crate) fn finish_poll(&mut self, now: u64) -> bool {
         self.tcp.now = now;

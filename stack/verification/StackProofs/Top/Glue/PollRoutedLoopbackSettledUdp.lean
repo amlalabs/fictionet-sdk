@@ -137,7 +137,7 @@ private theorem send_first (s : OwnedUdp) (h : sockets.UdpHandle) (row : RoutedU
       ok (.Ok (), { s with
         udp := { s.udp with rows := alloc.vec.Vec.mk (s.udp.rows.slice.set_opt 0#usize (some { row with tx := q' })) }
         entries := alloc.vec.Vec.mk (s.entries.slice.set_opt 0#usize
-          (some { entry with pending := { entry.pending with len := core.num.Usize.MAX, bootstrap := false } })) }) := by
+          (some { entry with pending := { entry.pending with len := core.num.Usize.MAX } })) }) := by
   have ends : sockets.udp_calls.ends_of metaRead metaWrite payloadRead payloadWrite row
       ⟨⟨.V4 ip, toPort⟩, none⟩ data.len (udpLimits st) =
       ok (.Ok (wildcardAddress, .V4 ip, .Held)) := by
@@ -250,9 +250,9 @@ theorem routed_settled_udp_send (ss : AppVecSockets) (synced : RoutedSyncedSocke
       (by change second.udp.rows.slice.val[0]? = _; rw [secondValues]; rfl)
       nonzeroA nonzeroB rfl rfl rfl remoteValid notDo push st hSrc short)
   have keptEntries : alloc.vec.Vec.mk (s₄.udp.entries.slice.set_opt 0#usize
-      (some { e with pending := { e.pending with len := core.num.Usize.MAX, bootstrap := false } })) = entries₂ := by
+      (some { e with pending := { e.pending with len := core.num.Usize.MAX } })) = entries₂ := by
     apply vec_ext
-    have noPlace : { e.pending with len := core.num.Usize.MAX, bootstrap := false } = e.pending := by
+    have noPlace : { e.pending with len := core.num.Usize.MAX } = e.pending := by
       unfold e sockets.UdpEntry.EMPTY sockets.udp.Pending.NONE
       rfl
     change (entries₂.slice.set_opt 0#usize _).val = _

@@ -56,7 +56,7 @@ theorem tellsTcp_options_ok (program : ProgramOf o s before g r) {handle : socke
   · cases hEo : entry.opened with
     | none =>
       rw [hEo] at hCallsAt
-      subst hCallsAt
+      obtain ⟨rfl, -⟩ := hCallsAt
       intro c hc; cases hc
     | some gen =>
       rw [hEo] at hCallsAt

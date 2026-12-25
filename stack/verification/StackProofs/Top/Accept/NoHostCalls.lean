@@ -90,31 +90,16 @@ theorem accept_unknown_no_call {listener kept : sockets.listener.Listening}
     (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Err ()))
     (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener = ok (answer, next, kept)) :
     (PublicCall.accept (p := p) listener named _ _ _ ran).TcpCallsOf [] := by
-  simp only [PublicCall.TcpCallsOf, tcpAcceptCalls, held, status, Std.bind_ok]
+  simp only [PublicCall.TcpCallsOf, tcpAcceptCalls, held, status, Std.bind_ok, ite_self]
 
-/-- A listener on port 0 whose row is CLOSED with nothing to hand over. -/
-theorem accept_port_no_call {listener kept : sockets.listener.Listening}
-    {named : ∀ h, listener.row = some h → h.tag ≠ 0#u64} {st : sockets.tcp.TcpStatus} {place : Usize}
-    {answer : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError} {next : p.Sockets}
-    (zero : listener.«local».port = 0#u16) (held : listener.row = some handle)
-    (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Ok st)) (closed : st.state =
-    .Closed)
-    (nothing : sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets handle = ok true)
-    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))
-    (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener = ok (answer, next, kept)) :
-    (PublicCall.accept (p := p) listener named _ _ _ ran).TcpCallsOf [] := by
-  simp only [PublicCall.TcpCallsOf, tcpAcceptCalls, held, status, closed, tcpAcceptWay, nothing, tcpListenCalls, row,
-    zero, Std.bind_ok, ↓reduceIte]
-
-/-- A listener with no row, and no row is free. -/
-theorem accept_full_no_call {listener kept : sockets.listener.Listening}
+/-- A listener on port 0 or with a hop limit of 0. -/
+theorem accept_unusable_no_call {listener kept : sockets.listener.Listening}
     {named : ∀ h, listener.row = some h → h.tag ≠ 0#u64}
     {answer : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError} {next : p.Sockets}
-    (none_ : listener.row = none)
-    (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (.Err (), next))
+    (zero : listener.«local».port = 0#u16 ∨ listener.options.hop_limit = some 0#u8)
     (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener = ok (answer, next, kept)) :
-    (PublicCall.accept (p := p) listener named _ _ _ ran).TcpCallsOf [] := by
-  simp only [PublicCall.TcpCallsOf, tcpAcceptCalls, none_, tcpListenFreshCalls, add, Std.bind_ok]
+    (PublicCall.accept (p := p) listener named _ _ _ ran).TcpCallsOf [] :=
+  ite_eq_left zero
 
 /-- A listener whose row is in LISTEN or SYN-RECEIVED. -/
 theorem accept_pending_no_call {listener kept : sockets.listener.Listening}
@@ -126,7 +111,7 @@ theorem accept_pending_no_call {listener kept : sockets.listener.Listening}
     (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener = ok (answer, next, kept)) :
     (PublicCall.accept (p := p) listener named _ _ _ ran).TcpCallsOf [] := by
   rcases waits with is | is <;>
-    simp only [PublicCall.TcpCallsOf, tcpAcceptCalls, held, status, is, tcpAcceptWay, Std.bind_ok]
+    simp only [PublicCall.TcpCallsOf, tcpAcceptCalls, held, status, is, tcpAcceptWay, Std.bind_ok, ite_self]
 
 theorem close_unknown_no_call {answer : core.result.Result Unit sockets.tcp.CloseError} {next : p.TcpTable}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
@@ -143,8 +128,7 @@ theorem close_unknown_no_call {answer : core.result.Result Unit sockets.tcp.Clos
 #print axioms connect_unknown_no_call
 #print axioms connect_busy_no_call
 #print axioms accept_unknown_no_call
-#print axioms accept_port_no_call
-#print axioms accept_full_no_call
+#print axioms accept_unusable_no_call
 #print axioms accept_pending_no_call
 #print axioms close_unknown_no_call
 

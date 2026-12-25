@@ -74,10 +74,10 @@ theorem accept_stream {p : PublicProfile} {n n' : NetOf p} {listener kept : fict
 private theorem fresh_tagged {p : PublicProfile} {before after : p.Sockets} {endpoint : sockets.ListenEndpoint}
     {options : sockets.tcp.TcpOptions} {given}
     (arm : ListenFreshRun p.tcp p.udp before endpoint options given after) {h : sockets.TcpHandle}
-    (row : freshRow given = some h) : h.tag ≠ 0#u64 := by
+    (row : given = some h) : h.tag ≠ 0#u64 := by
   cases arm with
-  | listening add => cases row; exact StackEffect.add_tcp_tagged p.storage.tcpEntries add
-  | full | listenRefused | optionsRefused => cases row
+  | listening _ add => cases row; exact StackEffect.add_tcp_tagged p.storage.tcpEntries add
+  | noName | full => cases row
 
 /-- The listener `Net::accept` leaves keeps its endpoint and its options, and the
 row it holds, if any, has a tag other than 0: it can be given to the next call. -/
@@ -95,6 +95,6 @@ theorem accept_listener {p : PublicProfile} {n n' : NetOf p} {listener kept : fi
   cases accept_run run with
   | unarmed _ arm => exact fresh_tagged arm row
   | handover _ _ _ _ arm => exact fresh_tagged arm row
-  | unarmedRefused | stale | pending | relisten | relistenRefused => exact minted h row
+  | port | hopLimit | stale | pending | relisten | relistenRefused => exact minted h row
 
 end NetCalls

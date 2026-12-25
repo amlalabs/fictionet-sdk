@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicPollJoinArrivalMark
 import StackProofs.Top.Glue.PollPublicPollJoinCalls
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
 
@@ -73,15 +74,24 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
     rintro ⟨first, routes, pull, sockets_, a, b, rfl⟩ c
     exact ⟨eff, timed, cfg, acquiring, active, ready, frame, answer, next, first, routes, pull, y, run, sockets_, a, b, c, rfl⟩
   cases received : run.receive with
-  | @empty dev none_ =>
+  | @empty dev _ _ _ _ none_ _ finish _ =>
     refine PublicPollMade.then entered
-      (d₂ := fun events => events = []) (made₂ := SingleFrameSteps p acquiring active eff ready) (fun m' _ at_ _ => ?_) ?_ listed
-    · refine PublicPollMade.map (PublicPollRan.madeNone at_ (e := fun _ => True) ⟨m', [], .refl m', rfl, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here),
-        (fun _ here => nomatch here), rfl,
-        (PublicPollKept.of_none (before := ready) (after := { ready with dev }) rfl rfl (.refl _)).tells fun _ => nofun,
-        .same rfl rfl rfl rfl,
-        at_.of_same_link rfl rfl rfl at_.lower at_.tcp at_.udp at_.crossed at_.synced, trivial, rfl, rfl, rfl⟩)
-          fun _ none => by rw [show _ = [] from none]; exact .empty none_
+      (d₂ := fun events => events = []) (made₂ := SingleFrameSteps p acquiring active eff ready)
+      (fun m' _ at_ synced => ?_) ?_ listed
+    · have asked : PublicPollMade p ready { ready with dev } m' (fun events => events = []) (PublicNoSteps p)
+          (PublicSynced p { ready with dev }) :=
+        PublicPollRan.madeNone at_ ⟨m', [], .refl m', rfl, rfl, (fun _ here => nomatch here),
+          (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
+          PublicPollKept.of_none (before := ready) (after := { ready with dev }) rfl rfl (.refl _),
+          .same rfl rfl rfl rfl, at_.of_same_link rfl rfl rfl at_.lower at_.tcp at_.udp at_.crossed at_.synced, synced,
+          rfl, rfl, rfl⟩
+      refine ((asked.then (made₂ := PublicNoSteps p) (told := True) (fun _ _ at_ synced => ((PublicPollRan.madeNone at_
+        ((laws.finishPoll (before := { ready with dev }) finish rfl _ at_ synced).arrivalMark _)).weaken
+          (d := fun events => events = []) (fun _ quiet => quiet.1) fun _ _ _ _ => trivial).tells fun _ => trivial) ?_ ?_
+            fun _ => .inr trivial).map (made₁ := PublicNoSteps p)
+              fun _ none => by rw [show _ = [] from none]; exact .empty none_).tells fun _ => nofun
+      · rintro _ _ rfl rfl; rfl
+      · rintro _ _ rfl rfl; rfl
     · rintro _ _ ⟨rfl, _⟩ rfl
       exact device _ rfl
   | @frame taken dev released opened delivered cleared final arrived pulled last quiet swept _ _ receive _ enter deliver

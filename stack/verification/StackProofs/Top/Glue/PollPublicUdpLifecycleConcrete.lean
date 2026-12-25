@@ -336,7 +336,7 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
       len := 0#usize
       tail := 0#usize }
   let eAPend : sockets.UdpEntry :=
-    { eA with pending := { eA.pending with len := core.num.Usize.MAX, bootstrap := false } }
+    { eA with pending := { eA.pending with len := core.num.Usize.MAX } }
   let usSent := { mkUs { sockA0 with tx := qSent } sockB0 with entries := mkSlice [eAPend, eB] (by simp) }
   let usDelivered := mkUs sockA0 { sockB0 with rx := qRecv }
   let usDrained := mkUs sockA0 { sockB0 with rx := qDrained }

@@ -148,6 +148,14 @@ impl<M: Memory> Tcp<M> {
         false
     }
 
+    /// Whether a name is left for another connection. A host that gave its
+    /// last name refuses every OPEN.
+    #[inline]
+    #[must_use]
+    pub const fn names_left(&self) -> bool {
+        self.generation != u64::MAX
+    }
+
     /// Whether row `at` holds a live connection that may queue outbound octets.
     #[inline]
     #[must_use]

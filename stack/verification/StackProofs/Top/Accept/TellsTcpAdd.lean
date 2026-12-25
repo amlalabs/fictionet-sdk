@@ -30,11 +30,11 @@ theorem tellsTcp_add_given (program : ProgramOf o s before g r) {h : sockets.Tcp
   obtain ⟨fresh, notHeld, places, -⟩ := TcpTableOf.added program ran
   exact ⟨rfl, fresh, notHeld, places, rfl⟩
 
-theorem tellsTcp_add_refused (program : ProgramOf o s before g r)
+/-- Where `add_tcp` found no row, no place is left. -/
+theorem no_place_of_refused (program : ProgramOf o s before g r)
     (table : PublicTcpTableKept p before.sockets.tcp) {e : sockets.Full} {next : p.Sockets}
-    (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (.Err e, next))
-    (r' : Records) (step : Step) : TellsTcp o s r' step [] g g (.tcpAdd (.Err e)) := by
-  refine ⟨rfl, rfl, fun row inside => ?_⟩
+    (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (.Err e, next)) : NoTcpPlace s g := by
+  intro row inside
   obtain ⟨⟨n, rowsRan, count⟩, ⟨es, read, length⟩, small⟩ := program.tcpPlaces
   have rowsLe : ∀ r, sockets.tcp.TcpSockets.rows p.tcp before.sockets.tcp = ok r → r.val ≤ U32.max := by
     intro r' ran'
@@ -62,6 +62,6 @@ theorem tellsTcp_add_refused (program : ProgramOf o s before g r)
       exact u32_max_val ▸ Nat.le_of_not_lt spent
 
 #print axioms tellsTcp_add_given
-#print axioms tellsTcp_add_refused
+#print axioms no_place_of_refused
 
 end StackAccept

@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.EndTcpCalls
+import StackProofs.Top.Accept.KeepsMaintenance
 import StackProofs.Top.Accept.KeepsPeeks
 import StackProofs.Top.Accept.KeepsSetters
 import StackProofs.Top.Accept.KeepsTakes
@@ -22,8 +23,7 @@ import StackProofs.Top.Accept.SettledKept
 `ledgerJoined` names them, by what the program sees of the call. `keepsProgram_joined` is `KeepsProgram` for
 each, whatever it answers.
 
-NOT PROVED, so `false` in `ledgerJoined`: the four polls; `accept` that handed a connection over or was refused
-(`KeepsTcpAccept` has some of its ways); `send_written` of TCP; taking back the permission of a UDP socket. -/
+NOT PROVED, so `false` in `ledgerJoined`: the three polls that use the device. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -35,15 +35,15 @@ open StackGlue.Poll
 
 /-- The calls whose ledger is proved for every answer. -/
 def ledgerJoined : ProgramCall → Bool
-  | .poll .. | .pollOne .. | .pollEgress .. | .maintenance _ => false
-  | .tcpAccept _ (.Ok none) _ => true
-  | .tcpAccept .. | .tcpWritten .. | .udpPermission _ false _ => false
+  | .poll .. | .pollOne .. | .pollEgress .. => false
   | _ => true
 
-theorem keepsProgram_joined {p : PublicProfile} {before after : p.State} {s : Settings} (call : PublicCall p before after)
+theorem keepsProgram_joined {p : PublicProfile} {before after : p.State} {s : Settings}
+    (call : PublicCall p before after)
     (joined : ledgerJoined (shownBy call) = true) : KeepsProgram codeOffsets s call := by
   cases call with
-  | poll | pollIngressSingle | pollEgress | pollMaintenance | tcpSendWritten | endBootstrap => cases joined
+  | poll | pollIngressSingle | pollEgress => cases joined
+  | pollMaintenance => apply keepsProgram_pollMaintenance
   | syncSockets => apply keepsProgram_syncSockets
   | pollAt => apply keepsProgram_pollAt
   | pollDelay => apply keepsProgram_pollDelay
@@ -63,10 +63,7 @@ theorem keepsProgram_joined {p : PublicProfile} {before after : p.State} {s : Se
   | addTcp => apply keepsProgram_addTcp
   | removeTcp => apply keepsProgram_removeTcp
   | releaseTcp => apply keepsProgram_releaseTcp
-  | accept _ _ answer =>
-    match answer with
-    | .Ok none => apply keepsProgram_accept_none
-    | .Ok (some _) | .Err _ => cases joined
+  | accept => apply keepsProgram_accept
   | listen => apply keepsProgram_listen
   | connect => apply keepsProgram_connect
   | setTcpOptions _ _ _ answer =>
@@ -82,6 +79,7 @@ theorem keepsProgram_joined {p : PublicProfile} {before after : p.State} {s : Se
     match answer with
     | .Ok _ => apply keepsProgram_tcpSendRoom_ok
     | .Err _ => apply keepsProgram_tcpSendRoom_refused
+  | tcpSendWritten => apply keepsProgram_tcpSendWritten
   | tcpRecvSlice => apply keepsProgram_tcpRecvSlice
   | tcpConsume => apply keepsProgram_tcpConsume
   | tcpReadable => apply keepsProgram_tcpReadable
@@ -94,6 +92,7 @@ theorem keepsProgram_joined {p : PublicProfile} {before after : p.State} {s : Se
   | setUdpOptions => apply keepsProgram_setUdpOptions
   | takeUdpError => apply keepsProgram_takeUdpError
   | permitBootstrap => apply keepsProgram_permitBootstrap
+  | endBootstrap => apply keepsProgram_endBootstrap
   | udpSendSlice => apply keepsProgram_udpSendSlice
   | udpSendRoom => apply keepsProgram_udpSendRoom
   | udpSendWritten => apply keepsProgram_udpSendWritten

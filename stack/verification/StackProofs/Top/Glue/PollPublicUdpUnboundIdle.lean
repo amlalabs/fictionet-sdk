@@ -130,19 +130,6 @@ theorem UdpUnboundIdle.sendWritten (idle : UdpUnboundIdle udp before) {RS MS : S
   | queued selected _ _ _ _ rows entries =>
     exact idle.bound ⟨entries, rows.other⟩ rows.wrote fun free => bound rfl _ _ selected.selected rows.read free
 
-theorem UdpUnboundIdle.endPermit {TM TE B G C O : Type} {set next : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (idle : UdpUnboundIdle udp set.udp) {answer : core.result.Result Unit sockets.InvalidHandle}
-    (call : UdpEndCall udp set handle answer next) : UdpUnboundIdle udp next.udp := by
-  cases call with
-  | invalidHandle => exact idle
-  | noRow _ _ entries frame => exact idle.entry entries (by unfold udpEntryEnded; split <;> rfl) fun _ => by rw [frame]
-  | @ended _ slot entry row _ rows entries =>
-    refine idle.written ⟨entries, rows.other⟩ fun _ rowAt free => ?_
-    cases Library.ok_inj (rows.wrote.symm.trans rowAt)
-    obtain ⟨old, _, read, _, here, _⟩ := entries
-    rw [show (udpEntryEnded entry).state = entry.state by unfold udpEntryEnded; split <;> rfl]
-    exact idle old read slot entry row here rows.read free
-
 private theorem set_written {slot : Usize} {entries : Slice sockets.UdpEntry} {entry next : sockets.UdpEntry}
     (read : (entriesOf udp).as_ref before.entries = ok entries) (here : entries[slot]? = some entry)
     (wrote : (entriesOf udp).as_ref after.entries = ok (entries.set_opt slot (some next))) :
@@ -216,7 +203,6 @@ theorem UdpUnboundIdle.add (idle : UdpUnboundIdle udp before) (rows : RowsLawful
 #print axioms UdpUnboundIdle.sendSlice
 #print axioms UdpUnboundIdle.sendRoom
 #print axioms UdpUnboundIdle.sendWritten
-#print axioms UdpUnboundIdle.endPermit
 #print axioms UdpUnboundIdle.close
 #print axioms UdpUnboundIdle.add
 

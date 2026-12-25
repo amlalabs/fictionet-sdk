@@ -43,7 +43,7 @@ theorem tellsCall_accept_relisten_refused {listener : sockets.listener.Listening
     (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Ok st)) (closed : st.state = .Closed)
     (nothing : sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets handle = ok true)
     (listen : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle listener.«local» =
-      ok (.Err .InvalidState, ts))
+      ok (.Err .InvalidState, ts)) (usable : ListenerUsable listener)
     (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener =
       ok (.Err .InvalidState, { before.sockets with tcp := ts }, listener)) :
     TellsCall codeOffsets s (PublicCall.accept (p := p) (before := before) listener minted (.Err .InvalidState) _ _ ran) := by
@@ -54,7 +54,7 @@ theorem tellsCall_accept_relisten_refused {listener : sockets.listener.Listening
   obtain ⟨_, again, made, -⟩ := calls_ m.base.mtu
   cases Library.ok_inj (named.symm.trans again)
   obtain ⟨_, _, -, -, unopened⟩ := public_tcp_listen_err_calls p.storage.tcpEntries listen
-    ((tcpAcceptCalls_relisten row status closed nothing).symm.trans named)
+    ((tcpAcceptCalls_relisten row status closed nothing usable).symm.trans named)
   refine ⟨g, ?_, rfl, rfl, ?_⟩
   · rw [row]
     exact stands.around_of_refused (minted handle row) made unopened

@@ -253,7 +253,7 @@ theorem tcp_options_written {asked : sockets.tcp.TcpOptions} {next : p.TcpTable}
       c = (.inl (.Set ⟨UScalar.cast .Usize h.row, number⟩ setting, tcpNoOctets), .inl (answer, [])) := by
     have shape := shape old was
     cases opened : old.opened with
-    | none => rw [opened] at shape; subst shape; exact List.forall_mem_nil _
+    | none => rw [opened] at shape; obtain ⟨rfl, -⟩ := shape; exact List.forall_mem_nil _
     | some number =>
       rw [opened] at shape
       intro c mem

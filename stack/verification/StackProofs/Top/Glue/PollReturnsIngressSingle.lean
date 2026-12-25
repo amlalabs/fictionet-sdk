@@ -15,7 +15,45 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {b : PublicBase p}
 
-/-- One frame, if the device has one, and what it brought settled. -/
+/-- One frame, if the device has one, delivered, released and settled. -/
+private theorem PollLive.receive_frame {Holds : p.D → Prop} {waiting : p.D → Nat}
+    (device : DeviceReceives p.driver Holds waiting) (premises : PollPremises p) (now : time.Instant)
+    (acquiring active : Bool) {s : p.State} (live : PollLive b s) (holds : Holds s.dev) : ∃ received next,
+      iface.ingress.InterfaceOf.receive_frame acquiring p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets active =
+        ok (received, EgressState.toTuple next) ∧ PollLive b next := by
+  obtain ⟨frame, lent, receive, _, more⟩ := device.receive now holds
+  unfold iface.ingress.InterfaceOf.receive_frame
+  simp only [receive, Std.bind_ok, Std.uncurry_apply_pair]
+  cases frame with
+  | none =>
+    obtain ⟨m, base, at_, synced⟩ := live
+    exact ⟨_, { s with dev := lent }, rfl, m, base, ⟨at_.lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩, synced⟩
+  | some frame =>
+    obtain ⟨released, release, _⟩ := more (by exact nofun)
+    obtain ⟨stack, set, delivers, live⟩ : ∃ stack set, (if acquiring then do
+          let s1 ← Stack.set_acquiring4 s.ifaceState.stack active
+          let (s2, set) ← Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp) s1
+            s.sockets frame
+          let s3 ← Stack.set_acquiring4 s2 false
+          ok (s3, set)
+        else Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp) s.ifaceState.stack
+          s.sockets frame) = ok (stack, set) ∧
+        PollLive b ⟨{ s.ifaceState with stack }, released, set⟩ := by
+      cases acquiring with
+      | false => exact live.frame premises receive release
+      | true =>
+        obtain ⟨opened, opens, live⟩ := live.acquiring active
+        obtain ⟨mid, set, deliver, live⟩ := live.frame premises receive release
+        obtain ⟨closed, closes, live⟩ := live.acquiring false
+        refine ⟨closed, set, ?_, live⟩
+        simp only [↓reduceIte, opens, Std.bind_ok]
+        erw [deliver]
+        simp only [Std.bind_ok, Std.uncurry_apply_pair, closes]
+    obtain ⟨_, final, pulled, pull, live⟩ := live.pull_phase premises
+    simp only [delivers, release, pull, Std.bind_ok, Std.uncurry_apply_pair]
+    exact ⟨_, ⟨final, released, pulled⟩, rfl, live⟩
+
+/-- One frame, if the device has one, and the end of the poll. -/
 theorem PollLive.socket_ingress {Holds : p.D → Prop} {waiting : p.D → Nat} (device : DeviceReceives p.driver Holds waiting)
     (premises : PollPremises p) (now : time.Instant) (acquiring : Bool) {s : p.State} (live : PollLive b s)
     (holds : Holds s.dev) : ∃ answer next, iface.ingress.InterfaceOf.socket_ingress acquiring p.driver p.tcp p.udp
@@ -29,38 +67,16 @@ theorem PollLive.socket_ingress {Holds : p.D → Prop} {waiting : p.D → Nat} (
     | true =>
       obtain ⟨active, next, run, live⟩ := live.entered.prepare premises
       exact ⟨next, active, by simp only [↓reduceIte, run, Std.bind_ok, Std.uncurry_apply_pair], live⟩
-  obtain ⟨frame, lent, receive, _, more⟩ := device.receive now holds
+  obtain ⟨total, counts⟩ := live.rx_total
+  obtain ⟨received, next, taken, live⟩ := live.receive_frame device premises now acquiring active holds
+  obtain ⟨swept, last, finish, live⟩ := live.finish next.ifaceState.stack.last_now
+  obtain ⟨total', counts'⟩ := live.rx_total
+  dsimp only [EgressState.withSockets, EgressState.toTuple] at counts taken counts'
   unfold iface.ingress.InterfaceOf.socket_ingress
-  simp only [first, receive, Std.bind_ok, Std.uncurry_apply_pair]
-  cases frame with
-  | none => exact ⟨_, ⟨s.ifaceState, lent, ready⟩, rfl⟩
-  | some frame =>
-    obtain ⟨released, release, _⟩ := more (by exact nofun)
-    obtain ⟨total, counts⟩ := live.rx_total
-    obtain ⟨stack, set, delivers, live⟩ : ∃ stack set, (if acquiring then do
-          let s1 ← Stack.set_acquiring4 s.ifaceState.stack active
-          let (s2, set) ← Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp) s1
-            ready frame
-          let s3 ← Stack.set_acquiring4 s2 false
-          ok (s3, set)
-        else Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp) s.ifaceState.stack
-          ready frame) = ok (stack, set) ∧
-        PollLive b ⟨{ s.ifaceState with stack }, released, set⟩ := by
-      cases acquiring with
-      | false => exact live.frame premises receive release
-      | true =>
-        obtain ⟨opened, opens, live⟩ := live.acquiring active
-        obtain ⟨mid, set, deliver, live⟩ := live.frame premises receive release
-        obtain ⟨closed, closes, live⟩ := live.acquiring false
-        refine ⟨closed, set, ?_, live⟩
-        simp only [↓reduceIte, opens, Std.bind_ok]
-        erw [deliver]
-        simp only [Std.bind_ok, Std.uncurry_apply_pair, closes]
-    obtain ⟨_, final, pulled, pull, live⟩ := live.pull_phase premises
-    obtain ⟨swept, last, finish, live⟩ := live.finish final.stack.last_now
-    obtain ⟨total', counts'⟩ := live.rx_total
-    simp only [counts, delivers, release, pull, StackEffect.last_now_eq, finish, counts', Std.bind_ok, Std.uncurry_apply_pair]
-    split <;> exact ⟨_, ⟨final, released, last⟩, rfl⟩
+  simp only [first, counts, taken, StackEffect.last_now_eq, finish, counts', Std.bind_ok, Std.uncurry_apply_pair]
+  split
+  · split <;> exact ⟨_, next.withSockets last, rfl⟩
+  · exact ⟨_, next.withSockets { last with arrived_changed := _ }, rfl⟩
 
 /-- **`poll_ingress_single` returns**, with a device whose `receive` and `release` do. -/
 theorem PublicReached.pollIngressSingle_returns {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)

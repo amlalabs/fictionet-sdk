@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollPublicNetListenerHandles
 
-/-! # Translated `SocketSet.add_tcp`, distinct rearm allocation, rollback, and same-slot reuse
+/-! # Translated `SocketSet.add_tcp`, distinct rearm allocation, and same-slot reuse
 
 Proves exact slot-table behavior of `SocketSet.add_tcp` on translated
 `FictionetStack` state:
@@ -21,13 +21,7 @@ Proves exact slot-table behavior of `SocketSet.add_tcp` on translated
 4. **Same-slot reuse freshness (`socketSet_add_tcp_same_slot_reuse_fresh`):**
    when `add_tcp` reuses a previously freed slot (`hNew.row = hOld.row`), proves
    `hNew.tag ≠ hOld.tag`, `hNew ≠ hOld`, `row_of ss'.tcp hNew = ok (.Ok slot)`,
-   `row_of ss'.tcp hOld = ok (.Err ())`, and `status ss'.tcp hOld = ok (.Err ())`.
-5. **Rollback bookkeeping (`socketSet_rollback_fresh_add_spec`):**
-   for `add_tcp = ok (.Ok hTmp, ss1)` followed by a metadata-preserving failed
-   `set_options`/`listen` and `remove_tcp ss1 hTmp = ok (rmRes, ss2)`, proves
-   `rmRes = .Ok ()`, `ss2.tcp.count = ss.tcp.count`, `ss2.udp = ss.udp`,
-   `row_of ss2.tcp hTmp = ok (.Err ())`, and preservation of every other live
-   handle. -/
+   `row_of ss'.tcp hOld = ok (.Err ())`, and `status ss'.tcp hOld = ok (.Err ())`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Storage StackEffect.StorageSliceVec
@@ -475,82 +469,11 @@ theorem socketSet_add_tcp_same_slot_reuse_fresh
     rw [hNewTag]; exact hTagNe
   exact ⟨hTagNe, hHandleNe, hSlotCast ▸ hRowNew, hOldErr, tcpSockets_status_err_of_row_of_err hOldErr⟩
 
-/-- Rollback bookkeeping for a failed `listen_fresh` (`add_tcp` → failed
-`set_options` or `listen` preserving entry metadata → `remove_tcp`): proves the
-rollback `remove_tcp` succeeds (`rmRes = .Ok ()`), restores `tcp.count`,
-preserves `udp`, invalidates the temporary handle, and preserves every other
-live handle. -/
-theorem socketSet_rollback_fresh_add_spec
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
-      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    {ss ss1 ssMid ss2 : Socks} {es : Slice sockets.TcpEntry} {hTmp : sockets.TcpHandle}
-    {rmRes : core.result.Result Unit sockets.InvalidHandle}
-    (hRef : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss.tcp.entries = ok es)
-    (hRowsLe : ∀ r, sockets.tcp.TcpSockets.rows tcp ss.tcp = ok r → r.val ≤ U32.max)
-    (hAdd : sockets.SocketSet.add_tcp tcp udp ss = ok (.Ok hTmp, ss1))
-    (hMidUdp : ssMid.udp = ss1.udp)
-    (hMidSet : ssMid.tcp.set = ss1.tcp.set)
-    (hMidCnt : ssMid.tcp.count = ss1.tcp.count)
-    (hMidMeta : TcpEntriesMetaEq tcp ss1.tcp ssMid.tcp)
-    (hRm : sockets.SocketSet.remove_tcp tcp udp ssMid hTmp = ok (rmRes, ss2)) :
-    rmRes = .Ok () ∧
-    ss2.udp = ss.udp ∧
-    ss2.tcp.set = ss.tcp.set ∧
-    ss2.tcp.count = ss.tcp.count ∧
-    sockets.tcp.TcpSockets.row_of tcp ss2.tcp hTmp = ok (.Err ()) ∧
-    sockets.tcp.TcpSockets.status tcp ss2.tcp hTmp = ok (.Err ()) ∧
-    ∀ hOther res, hOther.row ≠ hTmp.row →
-      sockets.tcp.TcpSockets.row_of tcp ss.tcp hOther = ok res →
-      sockets.tcp.TcpSockets.row_of tcp ss2.tcp hOther = ok res := by
-  obtain ⟨hU1, _, _, hS1, hC1, hBound, hNz, slot, es1, _, _, _, hSlotCast, _, _,
-    _, _, _, _, _, _, hRef1, hLen1, hRow1, hOther1⟩ :=
-    socketSet_add_tcp_ok_spec entriesLaw hRef hRowsLe hAdd
-  have hRowMid : sockets.tcp.TcpSockets.row_of tcp ssMid.tcp hTmp = ok (.Ok slot) :=
-    tcpSockets_row_of_of_entriesMetaEq hMidMeta hRow1
-  have hRmOk : rmRes = .Ok () := by
-    unfold sockets.SocketSet.remove_tcp at hRm
-    rw [hRowMid, Std.bind_ok] at hRm
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hRm
-    obtain ⟨_, _, hRm⟩ := Library.bind_ok_inv hRm
-    exact (Library.ok_pair_inj hRm).1.symm
-  subst hRmOk
-  obtain ⟨hU2, hS2, hC2, hTmpErr, hTmpStErr, hOther2⟩ :=
-    socketSet_remove_tcp_invalidates_handle entriesLaw hNz hRm
-  have hCntBack : ss2.tcp.count = ss.tcp.count := by
-    apply UScalar.eq_of_val_eq
-    rw [hC2, CodecMeaning.usize_sat_sub_val, hMidCnt, hC1]
-    simp
-  refine ⟨rfl, hU2.trans (hMidUdp.trans hU1), hS2.trans (hMidSet.trans hS1), hCntBack,
-    hTmpErr, hTmpStErr, fun hOther res hNeRow hRow0 => ?_⟩
-  have hRow1O : sockets.tcp.TcpSockets.row_of tcp ss1.tcp hOther = ok res := by
-    unfold sockets.tcp.TcpSockets.row_of at hRow0 ⊢
-    simp only [lift, Std.bind_ok] at hRow0 ⊢
-    rw [hRef, Std.bind_ok] at hRow0
-    rw [hRef1, Std.bind_ok]
-    obtain ⟨o, hGet, hRow0⟩ := Library.bind_ok_inv hRow0
-    have hGet' : es[UScalar.cast .Usize hOther.row]? = o := by
-      unfold core.slice.Slice.get core.slice.index.SliceIndexUsizeSlice at hGet
-      exact Library.ok_inj hGet
-    have hGet1 : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry) es1
-        (UScalar.cast .Usize hOther.row) = ok es1[UScalar.cast .Usize hOther.row]? := by
-      unfold core.slice.Slice.get core.slice.index.SliceIndexUsizeSlice; rfl
-    rw [hGet1, Std.bind_ok]
-    have hNeSlot : UScalar.cast .Usize hOther.row ≠ slot := by
-      rw [hSlotCast]; intro hEq; apply hNeRow
-      apply UScalar.eq_of_val_eq
-      have hv := congrArg UScalar.val hEq
-      rw [u32_cast_usize_val, u32_cast_usize_val] at hv
-      exact hv
-    rw [hOther1 _ hNeSlot, hGet']; exact hRow0
-  exact hOther2 hOther res hNeRow (tcpSockets_row_of_of_entriesMetaEq hMidMeta hRow1O)
-
 end NetListenerAdd
 
 #print axioms socketSet_add_tcp_full_spec
 #print axioms socketSet_add_tcp_ok_spec
 #print axioms socketSet_add_tcp_fresh_distinct_from_live
 #print axioms socketSet_add_tcp_same_slot_reuse_fresh
-#print axioms socketSet_rollback_fresh_add_spec
 
 end StackGlue.Poll

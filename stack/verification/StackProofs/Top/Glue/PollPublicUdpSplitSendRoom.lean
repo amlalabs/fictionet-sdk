@@ -61,7 +61,7 @@ private inductive UdpSendRoomRun (udp : sockets.UdpMemory UM UE U P Rows Addr) (
       (cut : core.slice.index.SliceIndexRangeUsizeSlice.index_mut { start := place, «end» := last } old =
         ok (first, put))
       (wrote : UdpSplitEntryWritten udp before.entries entries slot entry
-        (udpEntryReserved entry ⟨to_, place, len, udpFromZero check⟩))
+        (udpEntryReserved entry ⟨to_, place, len⟩))
       (after : ∀ returned, back returned = { before with
         udp := { before.udp with rows := rowBack (some { row with
           tx := { row.tx with payload := octetsBack (put (udpRoomLeft first returned)) } }) }, entries := entries }) :
@@ -110,10 +110,6 @@ private theorem send_room_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
           exact .full selected read found mutRow place_ fun _ => rfl
         | some place =>
           simp only [mutEs, core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, here] at ran
-          obtain ⟨entries, stored, ran⟩ := Library.bind_ok_inv ran
-          obtain rfl : entriesBack (es.set_opt slot
-              (some (udpEntryReserved entry ⟨to_, place, len, udpFromZero check⟩))) = entries := by
-            cases check <;> exact Library.ok_inj stored
           obtain ⟨last, hlast, ran⟩ := Library.bind_ok_inv ran
           obtain ⟨⟨old, octetsBack⟩, mutOld, ran⟩ := Library.bind_ok_inv ran
           simp only [uncurry_apply_pair] at ran
@@ -213,7 +209,7 @@ theorem udpSockets_send_room_writes {udp : sockets.UdpMemory UM UE U P Rows Addr
         UdpSplitRowWritten udp before.udp.rows (back returned).udp.rows slot row
           { row with tx := { row.tx with payload := payload } } ∧
         UdpSplitEntryWritten udp before.entries (back returned).entries slot entry
-          (udpEntryReserved entry ⟨to_, place, len, udpFromZero check⟩) ∧
+          (udpEntryReserved entry ⟨to_, place, len⟩) ∧
         back returned = { before with
           udp := { before.udp with rows := (back returned).udp.rows }, entries := (back returned).entries } := by
   cases send_room_run rows entriesLaw ran with

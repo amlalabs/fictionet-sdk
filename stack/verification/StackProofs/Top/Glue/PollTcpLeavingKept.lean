@@ -137,7 +137,8 @@ theorem TcpTablePolled.leaving_kept {reads : U64} (moved : TcpTablePolled tcp ud
     (kept : TcpLeavingKept tcp one) : TcpLeavingKept tcp after.tcp := by
   cases moved with
   | polled phases => exact phases.leaving_kept tcpEntries laws kept
-  | swept phases sweep =>
+  | swept phases sweep same_ =>
+    rw [same_] at seated told ⊢
     exact finish_egress_poll_leaving tcpEntries laws sweep seated told (phases.leaving_kept tcpEntries laws kept)
 
 #print axioms TcpTablePolled.leaving_kept

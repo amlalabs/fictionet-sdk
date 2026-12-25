@@ -262,7 +262,6 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             Some(e) => {
                 // The place `send_room` gave, if any, is given up.
                 e.pending.len = usize::MAX;
-                e.pending.bootstrap = false;
                 (e.hop_limit, e.df_mode)
             }
             None => return Err(UdpSendError::InvalidHandle),
@@ -308,10 +307,10 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             Some(e) => e.df_mode,
             None => return Err(UdpSendError::InvalidHandle),
         };
-        let source = match self.ends_now(stack, at, df_mode, to, len) {
-            Ok((_, _, source)) => source,
-            Err(e) => return Err(e),
-        };
+        // `?` has no translation in a function that lends a place.
+        if let Err(e) = self.ends_now(stack, at, df_mode, to, len) {
+            return Err(e);
+        }
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
@@ -323,7 +322,6 @@ impl<UM: UdpMemory> UdpSockets<UM> {
                 to: *to,
                 place,
                 len,
-                bootstrap: matches!(source, SourceCheck::Unspecified),
             };
         }
         let end = place + len;
@@ -332,8 +330,8 @@ impl<UM: UdpMemory> UdpSockets<UM> {
 
     /// Queues the datagram [`Self::send_room`] last placed, which the
     /// caller wrote, as [`Self::send_slice`] queues it now: the host's
-    /// addresses, the path's MTU or the socket's mode may have changed
-    /// since the place was given.
+    /// addresses, the path's MTU, the socket's mode or its bootstrap
+    /// permission may have changed since the place was given.
     ///
     /// # Errors
     ///

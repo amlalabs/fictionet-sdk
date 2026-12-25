@@ -27,10 +27,6 @@ Against UDP's record, because the UDP layer holds them in its rows and its Top s
 its record alone: `port` and `bound` (the last bind since the last close of the slot), `permitted` (the
 last answer about the slot's permission), `drafted`.
 
-WHERE THE TEXT AND THE CODE PART: `draft` is stated both ways (a datagram is placed exactly when the
-entry holds one). `end_ipv4_bootstrap` gives a placed datagram up and the text's ledger keeps it.
-So the relation is not kept over that call; nothing here is worded around it.
-
 NOT STATED, because no read exists for it:
 * The octets of the draft and of the room: they lie in the layers' buffers. Missing: a Top read of UDP
   ("the place `send_room` lent holds what was written", NET_CALLS) and of TCP (the same for the send
@@ -114,7 +110,7 @@ structure UdpSocketOf (g : Program) (h : sockets.UdpHandle) (e : sockets.UdpEntr
   /-- A bound handle is bound in its own row. -/
   slot : ∀ slot port, g.port h = some (slot, port) → slot.val = h.row.val
   /-- A datagram is placed exactly when the entry holds one (`Pending::NONE` has the length
-  `usize::MAX`). It is not kept over `end_ipv4_bootstrap`. -/
+  `usize::MAX`). -/
   placed : (g.draft h).isSome ↔ e.pending.len ≠ core.num.Usize.MAX
   /-- The placed datagram has the length the entry keeps, and goes where the entry says. -/
   draft : ∀ data to_, g.draft h = some (data, to_) → e.pending.len.val = data.length ∧ e.pending.to = to_

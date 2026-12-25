@@ -40,7 +40,7 @@ theorem UdpSendRoomCall.stands {udp : sockets.UdpMemory UM UE U P Rows Addr} {be
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} (call : UdpSendRoomCall udp before st handle len to_ written (.Ok first) after)
     (length : written.length = first.length) (count : len ≠ core.num.Usize.MAX) :
     ∃ slot row loc check place, udpSplitEnds udp st row to_ len = ok (.Ok (loc, to_.remote.address, check)) ∧
-      UdpRoomStands udp after handle slot row ⟨to_, place, len, udpFromZero check⟩ written := by
+      UdpRoomStands udp after handle slot row ⟨to_, place, len⟩ written := by
   cases call with
   | room selected found _ _ shown filled rows entries =>
     obtain ⟨old, new, _, readNew, _, _⟩ := filled.bytes

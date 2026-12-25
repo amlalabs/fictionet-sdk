@@ -23,7 +23,7 @@ local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsR
 
 /-- The entry once `send_slice` took its reservation away. -/
 abbrev udpEntryGivenUp (entry : sockets.UdpEntry) : sockets.UdpEntry :=
-  udpEntryReserved entry { entry.pending with len := core.num.Usize.MAX, bootstrap := false }
+  udpEntryReserved entry { entry.pending with len := core.num.Usize.MAX }
 
 /-- `Queue.push` of `data` on the row's send queue, for a datagram to `to_` from `loc`. -/
 abbrev udpSlicePush (udp : sockets.UdpMemory UM UE U P Rows Addr) (row : Socket U P) (entry : sockets.UdpEntry)

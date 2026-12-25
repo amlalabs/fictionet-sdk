@@ -81,12 +81,6 @@ abbrev udpSplitEnds (udp : sockets.UdpMemory UM UE U P Rows Addr) {RS MS : Usize
 def udpEntryReserved (entry : sockets.UdpEntry) (pending : sockets.udp.Pending) : sockets.UdpEntry :=
   { entry with pending := pending }
 
-/-- Whether `send_room` marks the place as one from 0.0.0.0 under the socket's bootstrap
-permission, by the source check it found. -/
-def udpFromZero : SourceCheck → Bool
-  | .Unspecified => true
-  | _ => false
-
 /-- What goes back when the loan ends: the octets the caller left in the run, or the
 refusal, which gave none. -/
 def udpRoomReturned (answer : core.result.Result (Slice U8) sockets.udp.UdpSendError) (written : Slice U8) :
@@ -149,7 +143,7 @@ inductive UdpSendRoomCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before 
       (filled : UdpRoomFilled (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx tx place written)
       (rows : UdpSplitRowWritten udp before.udp.rows after.udp.rows slot row { row with tx := tx })
       (entries : UdpSplitEntryWritten udp before.entries after.entries slot entry
-        (udpEntryReserved entry ⟨to_, place, len, udpFromZero check⟩))
+        (udpEntryReserved entry ⟨to_, place, len⟩))
       (frame : after = { before with udp := { before.udp with rows := after.udp.rows }, entries := after.entries })
       (goes : udpSourceRefused st row.bootstrap (loc, to_.remote.address, check) = ok false) :
       UdpSendRoomCall udp before st handle len to_ written (.Ok first) after
