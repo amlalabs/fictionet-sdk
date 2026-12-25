@@ -5,7 +5,7 @@ use fictionet_core::Address;
 use fictionet_core::layer::Rows;
 use fictionet_interface_datagrams::DfMode;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRefusal, BindRequest};
-use fictionet_layer_udp::{Entry, Meta, SourceCheck};
+use fictionet_layer_udp::{Entry, Meta, SourceCheck, bootstrap_send};
 
 use super::udp::{
     BindError, Pending, UdpError, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError,
@@ -226,8 +226,9 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     /// `len` octets to `to` from the socket at `at`, in mode `df_mode`, is
     /// queued with now (`ends_of`, under the limits now in force). A
     /// source the host does not hold now, or one left to a host with no
-    /// address of its family now, is refused (`unheld`). A send that names
-    /// no source goes from the one chosen here (`sourced`).
+    /// address of its family now, is refused (`unheld`), and so is 0.0.0.0
+    /// to any address but the limited broadcast one (`bootstrap_send`). A
+    /// send that names no source goes from the one chosen here (`sourced`).
     fn ends_now<const R: usize, const MB: usize>(
         &self,
         stack: &Stack<R, MB>,
@@ -242,7 +243,12 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         };
         let to = sourced(stack, row.address, to);
         let (local, remote, source) = ends_of(row, &to, len, limits)?;
-        if !matches!(source, SourceCheck::Unspecified) && unheld(stack, &local) {
+        let refused = if matches!(source, SourceCheck::Unspecified) {
+            !bootstrap_send(row.bootstrap, &local, &remote)
+        } else {
+            unheld(stack, &local)
+        };
+        if refused {
             return Err(UdpSendError::Unaddressable);
         }
         Ok((local, remote, source))

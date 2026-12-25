@@ -1447,7 +1447,8 @@ const fn source_ok(local: &Address, remote: &Address, source4: u32, source6: u12
 /// 2131 section 4.1). Read from the socket at each `prepare`, so a
 /// datagram queued while it was acquiring and prepared after does not go
 /// from 0.0.0.0.
-const fn bootstrap_send(bootstrap: Bootstrap, local: &Address, remote: &Address) -> bool {
+#[must_use]
+pub const fn bootstrap_send(bootstrap: Bootstrap, local: &Address, remote: &Address) -> bool {
     if !matches!(bootstrap, Bootstrap::Acquiring) {
         return false;
     }
