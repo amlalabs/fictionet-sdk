@@ -470,9 +470,4 @@ theorem poll_preserves_tableInv_nonbootstrap
 
 end EgressAndPollFactorization
 
-#print axioms egressLoopRun_pollFrame
-#print axioms poll_maintenance_now_pollFrame
-#print axioms pollBeforeEgress_factor_both_slow_sync_locations
-#print axioms poll_preserves_tableInv_nonbootstrap
-
 end StackGlue.Poll

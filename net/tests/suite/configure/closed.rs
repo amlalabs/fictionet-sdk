@@ -150,17 +150,10 @@ fn closed_across<TM: TcpMemory, UM: UdpMemory>(
     h.wire.full.set(false);
     h.run(3000);
     let all = |from, router| (1..4).map(|q| (from, router, vec![q])).collect::<Vec<_>>();
-    // A new IPv6 address is tested before it is chosen.
-    let another = match (family, case) {
-        (V4, Case::SourceReplaced) => 4,
-        _ => B,
-    };
-    let expected = match (case, source) {
-        (Case::Same | Case::AddressAdded | Case::OtherAddressRemoved, _) => all(A, R1),
-        (Case::RouterChanged | Case::StaticRouteAdded, _) => all(A, R2),
-        (Case::SourceRemoved | Case::SourceReplaced, Source::Unspecified) => all(another, R1),
-        (Case::SourceRemoved | Case::SourceReplaced, Source::Bound | Source::Chosen) => vec![],
-        (Case::RouterRemoved, _) => vec![],
+    let expected = match case {
+        Case::Same | Case::AddressAdded | Case::OtherAddressRemoved => all(A, R1),
+        Case::RouterChanged | Case::StaticRouteAdded => all(A, R2),
+        Case::SourceRemoved | Case::SourceReplaced | Case::RouterRemoved => vec![],
     };
     assert_eq!(left(&h), expected, "{name}");
     if let Some(next) = next {
@@ -170,8 +163,7 @@ fn closed_across<TM: TcpMemory, UM: UdpMemory>(
     if let Some(u) = u {
         if matches!(case, Case::SourceRemoved | Case::SourceReplaced) {
             let lost = UdpError::Refused(SendRefusal::Arguments);
-            let told = (source != Source::Unspecified).then_some(lost);
-            assert_eq!(h.net.udp_mut(&u).take_error(), Ok(told), "{name}");
+            assert_eq!(h.net.udp_mut(&u).take_error(), Ok(Some(lost)), "{name}");
         }
         h.net.close(u).unwrap();
     }
@@ -232,12 +224,10 @@ fn closed_during_the_test<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, rep
 }
 
 /// A socket queues a datagram, the host gives up its only address before the
-/// datagram goes, and the socket closes. One that named the unspecified
-/// address waits, and goes from the address the host is given next, once
-/// that one has passed its duplicate test when it is IPv6. One that named no
-/// source was to go from the address given up, and never goes, from that
-/// address given again neither (RFC 1122 section 3.2.1.3).
-fn closed_awaiting_an_address<TM: TcpMemory, UM: UdpMemory>(
+/// datagram goes, and the socket closes. The datagram named no source, or the
+/// unspecified one: it was to go from the address given up, and never goes,
+/// from that address given again neither (RFC 1122 section 3.2.1.3).
+fn closed_with_no_address_left<TM: TcpMemory, UM: UdpMemory>(
     mut h: Host<TM, UM>,
     family: Family,
     next: u8,
@@ -254,24 +244,20 @@ fn closed_awaiting_an_address<TM: TcpMemory, UM: UdpMemory>(
     h.run(5);
     h.net.close(u).unwrap();
     h.run(500);
-    assert_eq!(left(&h), [], "{name}: no address to go from yet");
+    assert_eq!(left(&h), [], "{name}: no address to go from");
     h.addresses(&[cidr(family, next)]);
     h.routes(&[default_route(family, R1)]);
     h.run(3000);
-    let expected = match source {
-        Source::Unspecified => vec![(next, R1, vec![1])],
-        Source::Bound | Source::Chosen => vec![],
-    };
-    assert_eq!(left(&h), expected, "{name}");
+    assert_eq!(left(&h), [], "{name}");
     rows_are_free(&mut h, &name);
 }
 
 #[test]
-fn a_closed_sockets_datagram_waits_for_the_hosts_next_address() {
+fn a_closed_sockets_datagram_does_not_wait_for_the_hosts_next_address() {
     for family in [V4, V6] {
         for next in [A, B] {
             for source in [Source::Chosen, Source::Unspecified] {
-                both!(closed_awaiting_an_address(family, next, source));
+                both!(closed_with_no_address_left(family, next, source));
             }
         }
     }

@@ -9,8 +9,8 @@ import UdpLayer.Top.PullSettles
 
 From any table whose rows, send queues, address list and bootstrap mode read back (`TableReads`),
 `check_sources` keeps `TableReads`, `pull` returns and keeps `TableReads` without raising `pullWork`
-(lowering `pullWork`, or answering `Nothing` and keeping `turn`), a quiet pull before the end of
-time lowers `pullWork` or leaves UDP settled, `prepare` keeps `TableReads` without raising
+(lowering `pullWork`, or answering `Nothing` and keeping `turn`), a quiet pull leaves UDP settled,
+`prepare` keeps `TableReads` without raising
 `pullWork`, and `deferred`, `waiting_for_v6` + `deferred`, `unsent`, and `emit` on a prepared unit
 each keep `TableReads` and strictly lower `pullWork`. -/
 
@@ -391,19 +391,12 @@ private theorem queue_failed_step (laws : RowsOk (rowsInst mem)) {n : Usize} {u 
     obtain rfl := Library.ok_inj (refused.symm.trans refuse)
     exact ⟨⟨after.count, after.views, after.addresses, after.bootstrap⟩, .inr ((burst_of_rows rfl).trans_lt fewer)⟩
 
-private theorem awaits_returns (u : Udp X M P R AD) (m : Meta) : ∃ b, Udp.awaits_source mem u m = ok b := by
-  obtain ⟨b, fit, _⟩ := fits_family_ok m.remote m.len u.size4_max u.size6_max
-  unfold Udp.awaits_source
-  rcases m.local with a | a <;> rcases remote : m.remote with r | r <;> rw [remote] at fit <;>
-    simp [lift, fit]
-
 private theorem held_returns {u : Udp X M P R AD} {a : UdpEffect.AddressLists}
     (reads : UdpEffect.ReadsAs mem.AddressListInst u.addresses a) (m : Meta) :
     ∃ b, Udp.held_source mem u m = ok b := by
   obtain ⟨b, fit, _⟩ := fits_family_ok m.remote m.len u.size4_max u.size6_max
-  obtain ⟨_, _, same_, _⟩ := named_reads m
   unfold Udp.held_source
-  rw [same_, Std.bind_ok, UdpEffect.check_eq reads, Std.bind_ok, fit]
+  rw [same_family_eq, Std.bind_ok, UdpEffect.check_eq reads, Std.bind_ok, fit]
   cases UdpEffect.checkOf u.source4 u.source6 a m.local <;> simp
 
 /-- One pull of UDP returns, keeps the table readable, and never raises `pullWork`; it lowers
@@ -478,7 +471,7 @@ theorem udp_pull_work
             .inr ⟨rfl, sel.sameTurn⟩⟩
         | false =>
           obtain ⟨fits, fit', _⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
-          have ends : ∀ held notLocal, Verdict mem s1 i m held false notLocal →
+          have ends : ∀ held notLocal, Verdict mem s1 i m held notLocal →
               ∃ p next, (UdpTakes mem).pull s now = ok (p, next) ∧ TableReads mem n next ∧
                 pullWork mem n now next ≤ pullWork mem n now s ∧
                 (pullWork mem n now next < pullWork mem n now s ∨ p = .Nothing ∧ next.turn = s.turn) := by
@@ -512,39 +505,20 @@ theorem udp_pull_work
           | false =>
             obtain ⟨a, addresses⟩ := sel.table.addresses
             obtain ⟨held, isHeld⟩ := held_returns addresses m
-            obtain ⟨waits, isWaiting⟩ := awaits_returns s1 m
-            have verdict := Verdict.specified copied (unspecified_.trans (by rw [which])) isHeld isWaiting fit'
-            cases waits with
-            | false => exact ends _ _ verdict
-            | true =>
-              obtain ⟨next, defer, after, workLe, earlyLt, lateTurn⟩ := deferred_chosen_step laws sel owed
-              have run := pull_of_pulls mem (.judged owed sel.turn first canGo (.deferred verdict defer))
-              by_cases early : now < core.num.U64.MAX
-              · exact ⟨.Nothing, next, run, after, workLe, .inl (earlyLt early)⟩
-              · exact ⟨.Nothing, next, run, after, workLe, .inr ⟨rfl, lateTurn early⟩⟩
+            exact ends _ _ (.specified copied (unspecified_.trans (by rw [which])) isHeld fit')
 
-/-- A pull that answers `Nothing` before the end of time either lowers `pullWork` or leaves UDP
-settled. -/
-theorem udp_pull_quiet_lowers_or_settles
+/-- A pull that answers `Nothing` leaves UDP settled. -/
+theorem udp_pull_quiet_settles
     (metas : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (rows : Machines.Storage.RowsLawful (rowsInst mem))
-    {n : Usize} {s next : Udp X M P R AD} {now : U64}
-    (table : TableReads mem n s) (early : now < core.num.U64.MAX)
-    (run : (UdpTakes mem).pull s now = ok (.Nothing, next))
-    (firsts : FirstsOutbound mem next) :
-    pullWork mem n now next < pullWork mem n now s ∨ UdpSettled mem now next := by
-  have laws := rowsOkOfLawful rows
-  obtain ⟨s1, r, sel⟩ := select_out laws table now
-  obtain settled | ⟨i, s2, turn, defer⟩ := udp_pull_settles metas rows table.addresses (fun s2 turn sock next_ row => by
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((sel.turn.select mem).symm.trans (next_.select mem))
-    exact sel.table.views turn sock (sel.chosen turn rfl).1 row) run firsts
-  · exact .inr settled
-  · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((sel.turn.select mem).symm.trans (turn.select mem))
-    have free_ : s.send_error = none := (udp_pull_nothing_no_error mem run).1
-    obtain ⟨next', defer', _, _, earlyLt, _⟩ := deferred_chosen_step laws sel free_
-    obtain rfl := Library.ok_inj (defer'.symm.trans defer)
-    exact .inl (earlyLt early)
+    {n : Usize} {s next : Udp X M P R AD} {now : U64} (table : TableReads mem n s)
+    (run : (UdpTakes mem).pull s now = ok (.Nothing, next)) (firsts : FirstsOutbound mem next) :
+    UdpSettled mem now next := by
+  obtain ⟨s1, r, sel⟩ := select_out (rowsOkOfLawful rows) table now
+  refine udp_pull_settles metas rows table.addresses (fun s2 turn sock next_ row => ?_) run firsts
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((sel.turn.select mem).symm.trans (next_.select mem))
+  exact sel.table.views turn sock (sel.chosen turn rfl).1 row
 
 /-- `check_sources` returns from any readable table and keeps it readable. -/
 theorem udp_check_sources_reads
@@ -908,7 +882,7 @@ theorem udp_emit_work_lt
 end
 
 #print axioms udp_pull_work
-#print axioms udp_pull_quiet_lowers_or_settles
+#print axioms udp_pull_quiet_settles
 #print axioms udp_check_sources_reads
 #print axioms udp_prepare_work_le
 #print axioms udp_deferred_work_lt

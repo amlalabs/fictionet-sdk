@@ -77,24 +77,4 @@ inductive PublicSendStep (facts₀ : Udp.Host.Facts) (c₀ : Cfg) (c : Cfg) (len
         (history.next [] [.send s, .source (.named (.enqueue occ pos s.check))]
           (history.entries ++ [.named ⟨occ, pos, s.check⟩]) history.refusal history.lookups)
 
-section Ahead
-
-variable {UM U P Rows Addr : Type}
-private abbrev uRowsPa (mem : memory.Memory UM U P Rows Addr) :=
-  mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
-/-- `e` is the same datagram before and after, at the same index. Its row kept its lookup and every older entry, and may hold more behind. -/
-def PublicSourceEntry.KeptAhead (mem : memory.Memory UM U P Rows Addr) (before after : Rows)
-    (e : PublicSourceEntry) : Prop :=
-  ∃ old new es more waited met met' m m', ∃ pay pay' : Slice U8,
-    (uRowsPa mem).row before e.slot = ok (some old) ∧ (uRowsPa mem).row after e.slot = ok (some new) ∧
-    new.wait_v6 = old.wait_v6 ∧
-    View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      old.tx es met pay ∧
-    View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      new.tx (waited ++ more) met' pay' ∧
-    es[e.pos]? = some m ∧ waited[e.pos]? = some m' ∧ e.Match pay.val m ∧ e.Match pay'.val m'
-
-end Ahead
-
 end StackGlue.Poll

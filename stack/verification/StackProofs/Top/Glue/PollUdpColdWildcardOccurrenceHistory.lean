@@ -126,21 +126,6 @@ theorem ColdWildcardOccurrenceStep.keeps_occurrence
           List.getElem?_set_self (List.getElem?_eq_some_iff.mp prior).1, sameOccurrence⟩
       · exact ⟨entry, (List.getElem?_set_ne (Ne.symm same)).trans prior, rfl⟩
 
-theorem ColdWildcardOccurrenceRun.accepted_ids
-    {events : List ColdWildcardOccurrenceAction} {ledger : List ColdWildcardLedgerEntry}
-    (run : ColdWildcardOccurrenceRun events ledger) :
-    events.filterMap ColdWildcardOccurrenceAction.acceptedId = List.range ledger.length := by
-  induction run with
-  | start => rfl
-  | @step history before action after _ edge ih =>
-      cases edge with
-      | accept occ pos =>
-          simpa [List.range_succ, ColdWildcardOccurrenceAction.acceptedId] using
-            congrArg (· ++ [before.length]) ih
-      | move _ _ =>
-          rw [List.filterMap_append]
-          simp [List.filterMap_cons, ColdWildcardOccurrenceAction.acceptedId, ih]
-
 theorem ColdWildcardOccurrenceRun.accepted_occurrence
     {events : List ColdWildcardOccurrenceAction} {ledger : List ColdWildcardLedgerEntry}
     (run : ColdWildcardOccurrenceRun events ledger) {id : Nat} {entry : ColdWildcardLedgerEntry}
@@ -275,7 +260,6 @@ theorem ColdWildcardOccurrenceRun.terminal_ids
               exact edge.new_terminal last
 
 #print axioms ColdWildcardOccurrenceStep.keeps_occurrence
-#print axioms ColdWildcardOccurrenceRun.accepted_ids
 #print axioms ColdWildcardOccurrenceRun.accepted_occurrence
 #print axioms ColdWildcardOccurrenceRun.terminal_ids
 

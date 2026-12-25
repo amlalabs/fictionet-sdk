@@ -1,5 +1,6 @@
-import StackProofs.Top.Glue.PollPublicRoutedMixedRecorded
 import StackProofs.Top.Glue.PollActiveUdpSocketSendRoom
+import StackProofs.Top.Glue.PollPublicRoutedMixedRecorded
+import StackProofs.Top.Glue.PollActiveUdpSocketRetainedOps
 import StackProofs.Top.Glue.PollUdpColdWildcardState
 
 /-! Retained UDP readbacks for actual public facade returns. -/
@@ -59,7 +60,6 @@ theorem UdpRowsExtEq.preserves_retainedBundleRel {mem : memory.Memory UM U P Row
         obtain ⟨hi, row, read⟩ := body.tagPresent entry member
         exact ⟨hi, row, (unchanged.rowEq entry.1).trans read⟩
       emptyReady := fun i row hi read => body.emptyReady i row hi ((unchanged.rowEq i).symm.trans read) }
-
 def NativeUdpFacadeCall.handle {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {before after : UdpSocks} (call : NativeUdpFacadeCall udp before after) : sockets.UdpHandle :=
   match call with
@@ -109,63 +109,5 @@ theorem NativeUdpFacadeCall.preserves_retained
     RetainedUdpBundleRel (udpMemOf udp) c facts n after.udp l h := by
   obtain ⟨table', ext⟩ := call.rows_of_run laws entries table tag
   exact ⟨table', ext, ext.preserves_retainedBundleRel live⟩
-
-/-- The exact same readbacks preserve the queued wildcard occurrence and phase. -/
-theorem UdpRowsExtEq.preserves_coldWildcardAdmission {mem : memory.Memory UM U P Rows Addr}
-    {c : Cfg} {facts : Udp.Host.Facts} {n : Usize} {before after : UdpState}
-    {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
-    {occ : ColdWildcardOccurrence} {pos : Nat} {phase : ColdWildcardPhase}
-    {wcLog : List ColdWildcardEvent}
-    (ext : UdpRowsExtEq mem before after)
-    (live : ColdWildcardAdmissionRel mem c facts n before l h occ pos phase wcLog) :
-    ColdWildcardAdmissionRel mem c facts n after l h occ pos phase wcLog := by
-  obtain ⟨q, tagged, st⟩ := live
-  have body := st.body
-  have bound : ∀ j row, BoundAt mem after.rows n j row ↔ BoundAt mem before.rows n j row :=
-    fun _ _ => BoundAt.rows_iff ext.rowEq
-  refine ⟨q, tagged, ⟨st.run, st.kept, ?_, st.slotSound⟩⟩
-  · rw [ext.sameFields]
-    refine { body with
-      count := ext.countEq.trans body.count
-      slots := (udpSlotCount_of_ext (mem := mem) ext.countEq ext.rowEq).trans body.slots
-      ports := fun port => (body.ports port).trans (by simp only [bound])
-      apart := fun i j a b hi hj ra rb => body.apart i j a b hi hj
-        ((ext.rowEq i).symm.trans ra) ((ext.rowEq j).symm.trans rb)
-      boot := ext.preserves_boot body.boot
-      headsOther := fun i row hi other read => body.headsOther i row hi other ((ext.rowEq i).symm.trans read)
-      headAtSlot := fun row read => by
-        cases phase <;> exact body.headAtSlot row ((ext.rowEq occ.slot).symm.trans read)
-      emptyRow := fun i hi read => body.emptyRow i hi ((ext.rowEq i).symm.trans read)
-      fifoOther := fun i row hi other read => body.fifoOther i row hi other ((ext.rowEq i).symm.trans read)
-      fifoAtSlot := ?_
-      tagPresent := fun entry member => by
-        obtain ⟨hi, row, read⟩ := body.tagPresent entry member
-        exact ⟨hi, row, (ext.rowEq entry.1).trans read⟩
-      emptyReady := fun i row hi read => body.emptyReady i row hi ((ext.rowEq i).symm.trans read) }
-    obtain ⟨row, read, queue⟩ := body.fifoAtSlot
-    refine ⟨row, (ext.rowEq occ.slot).trans read, ?_⟩
-    cases phase <;> exact queue
-
-/-- Public facade returns preserve the exact wildcard still queued. -/
-theorem NativeUdpFacadeCall.preserves_coldWildcard
-    {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (laws : UdpStorageLaws (udpMemOf udp))
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {before after : UdpSocks} (call : NativeUdpFacadeCall udp before after)
-    {c : Cfg} {facts : Udp.Host.Facts} {n : Usize}
-    {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
-    {occ : ColdWildcardOccurrence} {pos : Nat} {phase : ColdWildcardPhase}
-    {wcLog : List ColdWildcardEvent}
-    (table : UdpSocketTableInv udp before) (tag : call.handle.tag ≠ 0#u64)
-    (live : ColdWildcardAdmissionRel (udpMemOf udp) c facts n before.udp l h occ pos phase wcLog) :
-    UdpSocketTableInv udp after ∧
-      ColdWildcardAdmissionRel (udpMemOf udp) c facts n after.udp l h occ pos phase wcLog := by
-  obtain ⟨table', ext⟩ := call.rows_of_run laws entries table tag
-  exact ⟨table', ext.preserves_coldWildcardAdmission live⟩
-
-#print axioms UdpRowsExtEq.preserves_retainedBundleRel
-#print axioms NativeUdpFacadeCall.preserves_retained
-#print axioms NativeUdpFacadeCall.preserves_coldWildcard
 
 end StackGlue.Poll

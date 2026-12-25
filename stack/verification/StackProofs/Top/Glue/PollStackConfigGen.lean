@@ -171,11 +171,4 @@ theorem iface_routes_due_preserves_config_gen_marked {s s' : iface.InterfaceOf R
 
 end ConfigGen
 
-#print axioms stack_configure_config_gen_changes
-#print axioms stack_configure_preserves_config_gen_marked
-#print axioms iface_new_config_gen_marked
-#print axioms iface_configure_preserves_config_gen_marked
-#print axioms iface_set_addressing_fields
-#print axioms iface_routes_due_preserves_config_gen_marked
-
 end StackGlue.Poll

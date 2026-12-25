@@ -92,6 +92,4 @@ theorem socket_pull_transports_eq
     simp only [branch, Bool.false_eq_true, ite_false, pulled, Std.bind_ok, uncurry_apply_pair]
     cases handed <;> rfl
 
-#print axioms socket_pull_transports_eq
-
 end StackGlue

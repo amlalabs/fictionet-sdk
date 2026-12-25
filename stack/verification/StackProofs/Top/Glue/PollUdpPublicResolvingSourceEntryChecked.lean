@@ -88,9 +88,6 @@ abbrev PublicSourceAllChecked (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists
     (entries entries' : List PublicSourceEntry) : Prop :=
   List.Forall₂ (PublicSourceEntry.Checked s4 s6 a) entries entries'
 
-theorem PublicSourceAllChecked.refl (entries : List PublicSourceEntry) : PublicSourceAllChecked s4 s6 a entries entries :=
-  List.forall₂_same.mpr fun _ _ => .inl rfl
-
 theorem PublicSourceAllChecked.trans {xs ys zs : List PublicSourceEntry} (first : PublicSourceAllChecked s4 s6 a xs ys)
     (next : PublicSourceAllChecked s4 s6 a ys zs) : PublicSourceAllChecked s4 s6 a xs zs := by
   induction first generalizing zs with

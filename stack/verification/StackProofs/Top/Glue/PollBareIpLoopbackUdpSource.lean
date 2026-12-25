@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
+import StackProofs.Top.Glue.PollBareIpLoopbackSource
 import StackProofs.Top.Glue.PollStandardOwnedUdpSend
 import UdpLayer.Effect.Check
 import UdpLayer.Effect.Source4Of
@@ -36,6 +37,7 @@ private theorem reads_addresses (ad : UdpAddresses) :
   unfold memory.Addresses.Insts.Fictionet_layer_udpMemoryAddressList.any_ip
   rfl
 
+private abbrev localIp := addresses.Address.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address)
 private abbrev wildcard4 : addresses.Address := .V4 (Array.repeat 4#usize 0#u8)
 private abbrev wildcard6 : addresses.Address := .V6 (Array.repeat 16#usize 0#u8)
 
@@ -78,7 +80,8 @@ private theorem check_one_queue (q : OwnedQueue) (ad : UdpAddresses)
     (view : UdpQueue.View metaRead payloadRead q [m] met pay)
     (port : U16) (tos : U8) (hopLimit : Option U8) (df : fictionet_interface_datagrams.DfMode)
     (entry : m.entry = .Outbound port .Unchecked tos hopLimit df)
-    (localAddr : m.local = wildcard4) (ip : Array U8 4#usize) (remote : m.remote = .V4 ip) :
+    (localAddr : m.local = localIp)
+    (ip : Array U8 4#usize) (remote : m.remote = .V4 ip) :
     ∃ q' met', Queue.check_sources metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
         q bareIpLoopbackCidr.address 0#u128 ad = ok q' ∧
       q'.payload = q.payload ∧
@@ -118,7 +121,7 @@ private theorem check_one_queue (q : OwnedQueue) (ad : UdpAddresses)
   have family : same_family m.local m.remote = ok true := by rw [localAddr, remote]; rfl
   have checkHeld : check mem.AddressListInst bareIpLoopbackCidr.address 0#u128 ad m.local = ok .Held := by
     rw [localAddr]
-    exact check4_held ad
+    exact bare_ip_loopback_held ad
   have loop : Queue.check_sources_loop metaRead metaWrite mem.AddressListInst q.meta
       q.start q.len bareIpLoopbackCidr.address 0#u128 ad met.len 0#usize = ok q'.meta := by
     rw [Queue.check_sources_loop]
@@ -129,8 +132,8 @@ private theorem check_one_queue (q : OwnedQueue) (ad : UdpAddresses)
     apply thenOk indexRun
     rw [entry]
     simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, family, checkHeld]
-    obtain ⟨top, shifted, -⟩ := UdpEffect.group4_shift (core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8))
-    simp only [localAddr, wildcard4, lift, Std.bind_ok, shifted, Bool.and_false,
+    obtain ⟨top, shifted, -⟩ := UdpEffect.group4_shift (core.num.U32.from_be_bytes (core.num.U32.to_be_bytes bareIpLoopbackCidr.address))
+    simp only [localAddr, lift, Std.bind_ok, shifted, Bool.and_false,
       Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     apply thenOk asMut
     apply thenOk indexMut
@@ -166,14 +169,15 @@ private theorem check_socket (row : Row) (q' : OwnedQueue) (ad : UdpAddresses)
   rfl
 
 /-- The actual queued-send source check on the configured bare-IP loopback marks
-the wildcard IPv4 source held, preserving the datagram and all its bytes. -/
+the datagram's source, which stands for the host's address, held, preserving the datagram and all its bytes. -/
 theorem bare_ip_loopback_check_queued_send (row : Row) (ad : UdpAddresses)
     (m : Meta) (met : Slice Meta) (pay : Slice U8)
     (view : UdpQueue.View metaRead payloadRead row.tx [m] met pay)
     (anyAddress : row.address = none)
     (port : U16) (tos : U8) (hopLimit : Option U8) (df : fictionet_interface_datagrams.DfMode)
     (entry : m.entry = .Outbound port .Unchecked tos hopLimit df)
-    (localAddr : m.local = wildcard4) (ip : Array U8 4#usize) (remote : m.remote = .V4 ip) :
+    (localAddr : m.local = localIp)
+    (ip : Array U8 4#usize) (remote : m.remote = .V4 ip) :
     ∃ row' met',
       Socket.check_source metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
         row bareIpLoopbackCidr.address 0#u128 ad = ok row' ∧
@@ -236,7 +240,8 @@ theorem bare_ip_loopback_udp_check_sources
     (view : UdpQueue.View metaRead payloadRead rowA.tx [m] met pay)
     (port : U16) (tos : U8) (hopLimit : Option U8) (df : fictionet_interface_datagrams.DfMode)
     (entry : m.entry = .Outbound port .Unchecked tos hopLimit df)
-    (localAddr : m.local = wildcard4) (ip : Array U8 4#usize) (remote : m.remote = .V4 ip) :
+    (localAddr : m.local = localIp)
+    (ip : Array U8 4#usize) (remote : m.remote = .V4 ip) :
     ∃ (u : AppVecUdpState) (rowA' rowB' : Row) (met' : Slice Meta),
       Udp.check_sources (vecUdpMemory .Off) ss.udp.udp = ok u ∧
       u.rows.slice.val = [rowA', rowB'] ∧

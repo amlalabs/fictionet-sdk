@@ -38,10 +38,8 @@ cookie key `cookieKey : Option TcpCookieKey`, all three link media):
    - `builder_owned_cold_live_udp_exchange_correspondence`: end-to-end concrete
      builder-order live UDP exchange from `StandardOwnedSocketStartBeforeSync`
      (`device_mtu = 0#u32`, `source4 = 0`, `payload4_max = Usize.MAX`),
-     distinguishing original queue metadata (`0.0.0.0`, `.Unchecked`), post-sync
-     check (`.Held`), `prepare`-selected source (`127.0.0.1 ≠ 0.0.0.0`),
-     emitted IPv4/UDP wire bytes, and the exact verified `CheckedSource`
-     mismatch on the current protocol model. -/
+     with the queue metadata (the host's address, the source of a send that names
+     none, `.Held` after the sync) and the emitted IPv4/UDP wire bytes. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_layer_udp
@@ -637,14 +635,12 @@ storage, cold `device_mtu = 0#u32`, `source4 = 0`, `payload4_max = Usize.MAX`):
 1. Starts from `StandardOwnedSocketStartBeforeSync` (`Tcp.new` + `Udp.new`
    passed directly to `SocketSet.new` without any preceding setter).
 2. Pre-poll `add_udp` pair, wildcard `bind` pair, and live `ownedUdpSend`
-   enqueue a family-zero placeholder (`m.local = V4 [0;4]`) with exact payload
-   `data.val` while `Udp.call .Send` refuses every send with `DoesNotFit`.
+   enqueue the exact payload `data.val`, from the host's address since the send
+   names no source, while `Udp.call .Send` refuses every send with `DoesNotFit`.
 3. The first completed public `InterfaceOf.poll` runs `sync_sockets_slow`
    (installing `final.tcp.host.device_mtu = 1500#u32 = s.cx.device_ip_mtu`,
    `source4 = 127.0.0.1`, `size4_max = 1480`, `payload4_max = 1472`), updates
-   the queued check to `.Held` while retaining `m.local = V4 [0;4]` (which
-   still refutes `UdpLayerSim.CheckedSource.resolved`), resolves `0.0.0.0` to
-   `127.0.0.1` (`≠ m.local`) in native `Udp.prepare`, and emits the exact
+   the queued check to `.Held`, and emits the exact
    IPv4/UDP wire frame with exact `Udp.Encodes` and exact payload bytes
    `data.val`. -/
 theorem builder_owned_cold_live_udp_exchange_correspondence
@@ -668,16 +664,17 @@ theorem builder_owned_cold_live_udp_exchange_correspondence
       StandardOwnedUdpPair ss s₁ s₂ a b ∧
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)) ∧
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
+        UdpSourceFor st (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) →
+        ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
+      s.stack.ip.host.v4_len.val ≤ 4 ∧
+      UdpSourceFor s.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) ∧
       iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory (vecUdpSocketsMemory .Off) s
         (clockedSockets queued s.stack.last_now) = ok synced ∧
-      m.local = .V4 (Array.repeat 4#usize 0#u8) ∧
+      m.local = .V4 bareIpLoopbackOctets ∧
       m.entry = .Outbound portA .Held 0#u8 none .Want ∧
-      (∀ (c : Cfg), c.s4 = bareIpLoopbackCidr.address → ¬ UdpLayerSim.CheckedSource c m .Held) ∧
       resolved m.local synced.udp.udp.source4 synced.udp.udp.source6 =
-        ok (.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address)) ∧
-      addresses.Address.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address) ≠ m.local ∧
+        ok (.V4 bareIpLoopbackOctets) ∧
       iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
         s stamp ⟨[], none⟩ queued = ok (.SocketStateChanged, next, ⟨[frame], none⟩, final) ∧
       final.tcp.host.device_mtu = s.cx.device_ip_mtu ∧
@@ -689,27 +686,19 @@ theorem builder_owned_cold_live_udp_exchange_correspondence
       Udp.Encodes { addrs := bareIpLoopbackUdpAddresses } ⟨portA.val, portB.val, octs data.val⟩
         packet.payload := by
   obtain ⟨fresh, s, ss, s₁, s₂, s₃, s₄, queued, synced, a, b, rowA, rowB, m, met, pay, read,
-    hIfaceNew, hCfg, _, _, _, _, _, hStart, hPair, hBindA, hBindB, hSend, _, hSync,
-    _, hSrc4, _, _, _, _, _, _, _, _, _, _, _, _, hMLocal, _, _, _,
+    hIfaceNew, hCfg, _, _, _, _, _, hStart, hPair, hBindA, hBindB, hSend, hAddresses, hPicked, _, hSync,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, hMLocal, _, _, _,
     ⟨len, total, hEntry, _, _, _, _⟩, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     ⟨next, out, final, sender, frame, packet, _, _, _, _, _, _, _, hFinalMtu, _, hPoll, _,
       hIpEnc, _, _, _, _, _, _, hSrcIp, hDstIp, hPayEq, hDropEq, hUdpEnc, _, _⟩⟩ :=
     bare_ip_loopback_owned_send_and_sync sources ports ipv4Ids stamp id tcpKey udpKey portA portB
       nonzeroA nonzeroB differentPorts data nonempty fits 0#u32
   have hBefore := hStart.before_sync
-  have hCidrNz : bareIpLoopbackCidr.address ≠ 0#u32 := by decide
-  have hResolved := bare_ip_loopback_resolve_ipv4 m synced.udp.udp.source4 synced.udp.udp.source6 hMLocal hSrc4
-  have hNeLocal : addresses.Address.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address) ≠ m.local := by
-    intro hEq
-    rw [hMLocal] at hEq
-    have hZeroFrom : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by
-      apply UScalar.eq_of_val_eq; rw [CodecMeaning.u32_from_be_bytes]; decide
-    have hBack := congrArg core.num.U32.from_be_bytes (addresses.Address.V4.inj hEq)
-    rw [from_to_u32, hZeroFrom] at hBack
-    exact hCidrNz hBack
+  have hResolved := (congrArg (resolved · synced.udp.udp.source4 synced.udp.udp.source6) hMLocal).trans
+    (bare_ip_loopback_own_resolved _ _)
   refine ⟨fresh, s, ss, s₁, s₂, s₃, s₄, queued, synced, a, b, m, next, final, frame, packet,
-    hIfaceNew, hCfg, hBefore, ?_, ?_, ?_, ?_, ?_, ?_, hPair, hBindA, hBindB, hSend,
-    hSync, hMLocal, hEntry, ?_, hResolved, hNeLocal, hPoll, hFinalMtu, hIpEnc, hSrcIp, hDstIp,
+    hIfaceNew, hCfg, hBefore, ?_, ?_, ?_, ?_, ?_, ?_, hPair, hBindA, hBindB, hSend, hAddresses,
+    hPicked, hSync, hMLocal, hEntry, hResolved, hPoll, hFinalMtu, hIpEnc, hSrcIp, hDstIp,
     hPayEq, hDropEq, hUdpEnc⟩
   · obtain ⟨_, _, _, _, _, _, hT, _, hM, _⟩ := hBefore; rw [hT]; exact hM
   · obtain ⟨_, _, _, _, _, _, _, hU, _, hS4, _⟩ := hBefore; rw [hU]; exact hS4
@@ -717,20 +706,7 @@ theorem builder_owned_cold_live_udp_exchange_correspondence
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hP4, _⟩ := hBefore; exact hP4
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hP6, _⟩ := hBefore; exact hP6
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hIdle⟩ := hBefore; exact hIdle.generation
-  · intro c hc4
-    exact builder_wildcard_placeholder_refutes_checkedSource (Or.inl ⟨hMLocal, hc4 ▸ hCidrNz⟩)
 
 end LiveQueuedUdpSendBuilderResult
-
-#print axioms iface_advance_time_preserves_config_gen_marked
-#print axioms sync_sockets_slow_eq_withTcpMtu
-#print axioms prepare_sockets_bootstrap_eq_withTcpMtu
-#print axioms builder_first_poll_eq_with_device_mtu
-#print axioms builder_first_poll_forces_sync_slow
-#print axioms builder_cold_first_poll_reduces_to_device_mtu
-#print axioms builder_cold_first_poll_then_routed_mixed_sequence_at_reached_clock
-#print axioms public_full_range_cold_builder_poll_sequence_native_tx
-#print axioms public_full_range_cold_builder_poll_sequence_exact_tx
-#print axioms builder_owned_cold_live_udp_exchange_correspondence
 
 end StackGlue.Poll

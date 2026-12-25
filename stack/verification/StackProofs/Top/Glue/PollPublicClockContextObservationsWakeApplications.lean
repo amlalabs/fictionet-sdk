@@ -313,8 +313,4 @@ theorem public_wake_observed_cold
     (InstalledRoutesFrom.of_context (installedContextRoutes_of_iface_new cold.ifaceNew)) tcpTable startup shape
     startupTagged first calls tagged).2
 
-#print axioms public_wake_observed_warm
-#print axioms public_wake_observed_cold_startup
-#print axioms public_wake_observed_cold
-
 end StackGlue.Poll

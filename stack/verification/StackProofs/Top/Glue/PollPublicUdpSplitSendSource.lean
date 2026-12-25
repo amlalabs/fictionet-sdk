@@ -25,10 +25,6 @@ def udpKeptCheck (row : Socket U P) : addresses.Address → SourceCheck
   | .V4 _ => row.checked4
   | .V6 _ => row.checked6
 
-def udpSameFamily : addresses.Address → addresses.Address → Prop
-  | .V4 _, .V4 _ | .V6 _, .V6 _ => True
-  | _, _ => False
-
 /-- Where the source `loc` and its check come from. -/
 inductive UdpRoomSource (udp : sockets.UdpMemory UM UE U P Rows Addr) (row : Socket U P)
     (to_ : sockets.udp.UdpTo) (loc : addresses.Address) (check : SourceCheck) : Prop
@@ -128,7 +124,7 @@ theorem udpSplitEnds_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {table
     (found : udpSplitEnds udp table st row to_ len = ok (.Ok (loc, rem, check))) :
     row.port ≠ 0#u16 ∧ to_.remote.port ≠ 0#u16 ∧ rem = to_.remote.address ∧ udpSameFamily loc rem ∧
       len ≤ (match (generalizing := false) rem with | .V4 _ => table.payload4_max | .V6 _ => table.payload6_max) ∧
-      ∃ given, UdpSourced st row.address to_ given ∧ UdpRoomSource udp row given loc check := by
+      ∃ given, UdpSourced st row.address row.bootstrap to_ given ∧ UdpRoomSource udp row given loc check := by
   obtain ⟨given, sourced, ends⟩ := udpEndsFrom_inv found
   obtain ⟨port, remotePort, remote, family, size, source⟩ := ends_of_source ends
   rw [sourced.remote] at remotePort remote
@@ -257,7 +253,8 @@ theorem udpSplitEnds_again {udp : sockets.UdpMemory UM UE U P Rows Addr} {table 
     {row later : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize} {loc rem : addresses.Address}
     {check : SourceCheck} (found : udpSplitEnds udp table st row to_ len = ok (.Ok (loc, rem, check)))
     (port : later.port = row.port) (address : later.address = row.address)
-    (answers : sockets.udp_calls.sourced stNow row.address to_ = sockets.udp_calls.sourced st row.address to_) :
+    (answers : sockets.udp_calls.sourced stNow row.address later.bootstrap to_ =
+      sockets.udp_calls.sourced st row.address row.bootstrap to_) :
     (∃ check', udpSplitEnds udp now stNow later to_ len = ok (.Ok (loc, rem, check')) ∧
       (later.checked4 = row.checked4 → later.checked6 = row.checked6 → later.bootstrap = row.bootstrap →
         check' = check)) ∨
@@ -265,7 +262,7 @@ theorem udpSplitEnds_again {udp : sockets.UdpMemory UM UE U P Rows Addr} {table 
       (∃ r, to_.remote.address = .V6 r ∧ now.payload6_max = 0#usize ∧
         udpSplitEnds udp now stNow later to_ len = ok (.Err .Unaddressable)) := by
   obtain ⟨given, sourced, ends⟩ := Library.bind_ok_inv found
-  have remote := (sourced_spec sourced).remote
+  have remote := (sourced_iff.mp sourced).remote
   have again := ends_of_again (now := now) ends port address
   rw [remote] at again
   unfold udpSplitEnds udpEndsFrom

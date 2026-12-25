@@ -19,7 +19,8 @@ premise:
    instantiating `BuilderColdStart`;
 3. pre-poll `add_udp` twice (`hA ≠ hB`), wildcard `bind` twice storing
    `checked4 = .Unchecked` and `checked6 = .Unchecked`, and nonempty
-   `send_slice` (`0 < data.length ≤ 1452`) queuing `mPre` (`mPre.local = V4 [0; 4]`,
+   `send_slice` (`0 < data.length ≤ 1452`) queuing `mPre` (`mPre.local = V4 192.0.2.1`,
+   the source the stack answers since the send names none,
    `mPre.entry = .Outbound portA .Unchecked 0#u8 none .Want`) while lower-layer
    `Udp.call .Send` refuses every optionless send with `DoesNotFit`;
 4. negative check (a) omitting `InterfaceOf.poll`: `recv_slice` yields
@@ -28,8 +29,7 @@ premise:
    first emitted frame, writing `device_mtu = 1500#u32 = iface1.cx.device_ip_mtu`,
    installing `source4 = 192.0.2.1`, `size4_max = 1480`, `size6_max = 1460`,
    `payload4_max = 1472`, `payload6_max = 1452`, promoting `.Unchecked -> .Held`
-   while retaining `mSynced.local = V4 [0; 4]` (which refutes `CheckedSource`
-   and resolves to `V4 192.0.2.1 ≠ mSynced.local`), and emits `pkt` into
+   while keeping the source `192.0.2.1`, and emits `pkt` into
    `bareIpLoopbackDevice` (`⟨[pkt], none⟩`) with `Ipv4Encodes` and `Udp.Encodes`;
 6. second actual `InterfaceOf.poll`: receives `pkt` from `bareIpLoopbackDevice`,
    delivers the datagram into row 1's receive queue, empties the loopback queue
@@ -94,7 +94,7 @@ theorem borrowed_udp_cold_poll1_egress
          { concreteEmptySocket with port := portB, checked4 := .Unchecked, checked6 := .Unchecked }]
         (by simp) })
     (view : UdpQueue.View bMetaRead bPayRead qTx [mPre] met pay)
-    (hLoc : mPre.local = .V4 (Array.repeat 4#usize 0#u8))
+    (hLoc : mPre.local = .V4 borrowedBareIpLoopbackOctets)
     (hRem : mPre.remote = .V4 borrowedBareIpLoopbackOctets) (hPort : mPre.port = portB)
     (hEnt : mPre.entry = .Outbound portA .Unchecked 0#u8 none .Want)
     (hOct : UdpQueue.octetsOf pay.val mPre = data.val)
@@ -110,13 +110,10 @@ theorem borrowed_udp_cold_poll1_egress
       sSync.udp.udp.size6_max = 1460#usize ∧
       sSync.udp.payload4_max = 1472#usize ∧
       sSync.udp.payload6_max = 1452#usize ∧
-      mSynced.local = .V4 (Array.repeat 4#usize 0#u8) ∧
+      mSynced.local = .V4 borrowedBareIpLoopbackOctets ∧
       mSynced.entry = .Outbound portA .Held 0#u8 none .Want ∧
-      (∀ (c : UdpLayerSim.Cfg), c.s4 = bareIpLoopbackCidr.address →
-        ¬ UdpLayerSim.CheckedSource c mSynced .Held) ∧
       resolved mSynced.local sSync.udp.udp.source4 sSync.udp.udp.source6 =
         ok (.V4 borrowedBareIpLoopbackOctets) ∧
-      addresses.Address.V4 borrowedBareIpLoopbackOctets ≠ mSynced.local ∧
       (∀ (now : U64) (out : Slice U8), out.length = 8 + mSynced.len.val →
         ∃ (len : Usize) (u' : AppBorrowUdpState) (wireOut : Slice U8),
           len.val = 8 + mSynced.len.val ∧
@@ -179,49 +176,18 @@ theorem borrowed_udp_cold_poll1_egress
       (by rw [hTcpEqC]; exact start.tcpDeferredMask)
       view hLoc hRem hEnt
   rw [clockedSockets_udp] at hSyncSet hSyncEnt hSyncCnt hSyncUdp
-  have hPlaceholder := borrow_cold_synced_placeholder_correspondence
-    (u := sSync.udp.udp) (portB := portB)
+  have hResolved : resolved mSynced.local sSync.udp.udp.source4 sSync.udp.udp.source6 =
+      ok (.V4 borrowedBareIpLoopbackOctets) := by
+    rw [hMSyncLoc, ← borrowedBareIpLoopbackOctets_to_be_bytes]
+    exact bare_ip_loopback_own_resolved _ _
+  have hPrepEmit := borrow_cold_synced_prepare_emit (u := sSync.udp.udp) (portB := portB)
     (by rw [hSyncUdp])
     (by rw [hSyncUdp, hUdpState]; exact start.udpTurn)
     (by rw [hSyncUdp])
-    (by rw [hSyncUdp])
     (by rw [hSyncUdp, hUdpState]; exact start.udpSendErr)
     (by rw [hSyncUdp, hUdpState]; exact start.udpDeferredAt)
-    hView' hMSyncLoc hMSyncRem hMSyncEnt (by change mPre.len.val ≤ 1452; omega)
-  have hPrepEmit : ∀ (now : U64) (out : Slice U8), out.length = 8 + mSynced.len.val →
-      ∃ (len : Usize) (u' : AppBorrowUdpState) (wireOut : Slice U8),
-        len.val = 8 + mSynced.len.val ∧
-        Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare borrowUdpMem
-          sSync.udp.udp now =
-          ok (some
-            { len := len
-              least := 0#usize
-              requested :=
-                { source := .V4 borrowedBareIpLoopbackOctets
-                  destination := .V4 borrowedBareIpLoopbackOctets
-                  protocol := PROTOCOL
-                  tos := 0#u8
-                  hop_limit := none
-                  df_mode := .Want
-                  options := ()
-                  payload := UScalar.cast .U32 len
-                  receiver_limit := none
-                  initializing := false } },
-            { sSync.udp.udp with chosen := 0#usize }) ∧
-        Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit borrowUdpMem
-          { sSync.udp.udp with chosen := 0#usize } now out = ok (u', wireOut) ∧
-        wireOut.length = 8 + mSynced.len.val ∧
-        wireOut.val.drop 8 = data.val ∧
-        Udp.Encodes
-          { addrs := emittedUdpIpv4Addrs borrowedBareIpLoopbackOctets borrowedBareIpLoopbackOctets }
-          ⟨portA.val, portB.val, octs data.val⟩
-          (octs wireOut.val) := by
-    intro now out hOutRoom
-    obtain ⟨len, u', wireOut, hLen, hPrep, hEmit, hWLen, hWDrop, hWEnc⟩ :=
-      hPlaceholder.2.2.2 now out hOutRoom
-    rw [hOct', hOct] at hWDrop hWEnc
-    rw [hMSyncPort, hPort] at hWEnc
-    exact ⟨len, u', wireOut, hLen, hPrep, hEmit, hWLen, hWDrop, hWEnc⟩
+    hView' hResolved hMSyncRem hMSyncEnt (hOct'.trans hOct) (by change mPre.len.val ≤ 1452; omega)
+  rw [hMSyncPort, hPort] at hPrepEmit
   have hTxPos : 0 < qTx'.len.val := by rw [hView'.len]; simp
   let sPull : AppBorrowSockets := { sSync with udp_quiet := false }
   have hRxEmpty : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
@@ -277,13 +243,13 @@ theorem borrowed_udp_cold_poll1_egress
       (by change sSync.udp.count = _; rw [hSyncCnt]; exact hUdpCount)
       (by change sSync.udp.udp.rows = _; rw [hSyncUdp])
       (by change sSync.udp.udp.turn = _; rw [hSyncUdp, hUdpState]; exact start.udpTurn)
-      (by change sSync.udp.udp.source4 = _; rw [hSyncUdp])
+      hResolved
       (by change sSync.udp.udp.size4_max = _; rw [hSyncUdp])
       (by change sSync.udp.udp.size6_max = _; rw [hSyncUdp])
       (by change sSync.udp.udp.send_error = _; rw [hSyncUdp, hUdpState]; exact start.udpSendErr)
       (by change sSync.udp.udp.deferred_at = _; rw [hSyncUdp, hUdpState]; exact start.udpDeferredAt)
       (by change sSync.udp.udp.bootstrap = _; rw [hSyncUdp, hUdpState]; exact start.udpBootstrap)
-      hView' hMSyncLoc hMSyncRem (hMSyncPort.trans hPort) hMSyncEnt (hOct'.trans hOct) hMLen hFit
+      hView' hMSyncRem (hMSyncPort.trans hPort) hMSyncEnt (hOct'.trans hOct) hMLen hFit
   let st2 : Stack R0 MB0 :=
     { iface1.stack with
       link := link',
@@ -324,7 +290,7 @@ theorem borrowed_udp_cold_poll1_egress
   refine ⟨iface2, sSync, s₆, pkt, udpOut, d,
     hSyncRun, hSyncMtuEq, hSyncMtu1500,
     by rw [hSyncUdp], by rw [hSyncUdp], by rw [hSyncUdp], hSyncPay4, hSyncPay6,
-    hMSyncLoc, hMSyncEnt, hPlaceholder.1, hPlaceholder.2.1, hPlaceholder.2.2.1, hPrepEmit, hMtu6,
+    hMSyncLoc, hMSyncEnt, hResolved, hPrepEmit, hMtu6,
     ⟨hPoll1, rfl, cfg.changedFalse, hLinkMed, hLinkRL, hLinkOL, hLinkOUL, hLinkDue, hLinkArpDue,
       cfg.stackLinkDue, rfl, cfg.lastNowLeMax,
       hGen6.trans hSyncGen, cfg.generationEq, rfl, cfg.ipConfig, cfg.ipV4Len, cfg.ipV4Head, cfg.ipV6Len,
@@ -386,17 +352,19 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
           (sendOut : Slice U8), req.options.val = [] →
         Udp.call (borrowUdpMemory .Off) s₄.udp.udp now (.Send req) sendOut =
           ok (some (.Sent (.Refused .DoesNotFit)), s₄.udp.udp, sendOut)) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        borrowedUdpSend s₄ st hA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ =
-        ok (.Ok (), s₅)) ∧
-      mPre.local = .V4 (Array.repeat 4#usize 0#u8) ∧
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
+        UdpSourceFor st (.V4 borrowedBareIpLoopbackOctets) (some (.V4 borrowedBareIpLoopbackOctets)) →
+        borrowedUdpSend s₄ st hA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), s₅)) ∧
+      iface1.stack.ip.host.v4_len.val ≤ 4 ∧
+      UdpSourceFor iface1.stack (.V4 borrowedBareIpLoopbackOctets) (some (.V4 borrowedBareIpLoopbackOctets)) ∧
+      mPre.local = .V4 borrowedBareIpLoopbackOctets ∧
       mPre.entry = .Outbound portA .Unchecked 0#u8 none .Want ∧
       -- Negative check (a): omitting `InterfaceOf.poll` yields `WouldBlock` on both handles.
       borrowedUdpRecv s₅ hA out = ok (.Err .WouldBlock, s₅, out) ∧
       borrowedUdpRecv s₅ hB out = ok (.Err .WouldBlock, s₅, out) ∧
       (∀ dest, ¬ BorrowedUdpReceiveObserved s₅ hA out dest data.val) ∧
       (∀ dest, ¬ BorrowedUdpReceiveObserved s₅ hB out dest data.val) ∧
-      -- Actual `sync_sockets_slow` inside Poll 1 before the first emitted frame + placeholder check.
+      -- Actual `sync_sockets_slow` inside Poll 1 before the first emitted frame.
       iface.InterfaceOf.sync_sockets_slow borrowTcpSocketsMemory borrowUdpSockMem iface1
         (clockedSockets s₅ iface1.stack.last_now) =
         ok sSync ∧
@@ -405,13 +373,10 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
       sSync.udp.udp.source4 = bareIpLoopbackCidr.address ∧
       sSync.udp.udp.size4_max = 1480#usize ∧ sSync.udp.udp.size6_max = 1460#usize ∧
       sSync.udp.payload4_max = 1472#usize ∧ sSync.udp.payload6_max = 1452#usize ∧
-      mSynced.local = .V4 (Array.repeat 4#usize 0#u8) ∧
+      mSynced.local = .V4 borrowedBareIpLoopbackOctets ∧
       mSynced.entry = .Outbound portA .Held 0#u8 none .Want ∧
-      (∀ (c : UdpLayerSim.Cfg), c.s4 = bareIpLoopbackCidr.address →
-        ¬ UdpLayerSim.CheckedSource c mSynced .Held) ∧
       resolved mSynced.local sSync.udp.udp.source4 sSync.udp.udp.source6 =
         ok (.V4 borrowedBareIpLoopbackOctets) ∧
-      addresses.Address.V4 borrowedBareIpLoopbackOctets ≠ mSynced.local ∧
       -- Poll 1: actual `InterfaceOf.poll` syncs and emits `pkt` to `bareIpLoopbackDevice`.
       iface.InterfaceOf.poll bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
         iface1 iface1.now ⟨[], none⟩ s₅ = ok (.SocketStateChanged, iface2, ⟨[pkt], none⟩, s₆) ∧
@@ -449,16 +414,20 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
   have hCold := (start.toBuilderColdStart cfg.ifaceNew).1
   have hRemoteValid : core.num.U32.from_be_bytes borrowedBareIpLoopbackOctets ≠ 0#u32 := by
     rw [borrowedBareIpLoopbackOctets_from_be_bytes]; decide
+  have hAddresses : iface1.stack.ip.host.v4_len.val ≤ 4 := by rw [cfg.ipV4Len]; decide
+  have hPicked :
+      UdpSourceFor iface1.stack (.V4 borrowedBareIpLoopbackOctets) (some (.V4 borrowedBareIpLoopbackOctets)) :=
+    borrowedBareIpLoopbackOctets_to_be_bytes ▸ bare_ip_loopback_picks_own cfg.ipV4Len cfg.ipV4Head _
   obtain ⟨hA, hB, s₁, s₂, s₃, s₄, s₅, qTx, mPre, met, pay,
     hAdd1, hAdd2, hBind1, hBind2, hSend, hColdCallSend,
     _, _, _, _, hNe, hTcp5, hGen0, _, _, hUdpCnt5, _, _, _, hUdp5,
     hView5, hLoc5, hRem5, hPort5, hEnt5, hOct5,
     hRowA5, hRowB5, hRecvA5, hRecvB5, hNoObsA5, hNoObsB5, _⟩ :=
     standard_borrowed_cold_udp_pair_send_without_poll start portA portB nonzeroA nonzeroB distinctPorts
-      borrowedBareIpLoopbackOctets hRemoteValid data out nonempty fits
+      borrowedBareIpLoopbackOctets borrowedBareIpLoopbackOctets hRemoteValid data out nonempty fits
   obtain ⟨iface2, sSync, s₆, pkt, udpOut, d,
     hSyncRun, hSyncMtuEq, hSyncMtu1500, hSyncSrc4, hSyncS4, hSyncS6, hSyncPay4, hSyncPay6,
-    hMSyncLoc, hMSyncEnt, hRefutes, hResolved, hNeLocal, _, hMtu6, p1, _⟩ :=
+    hMSyncLoc, hMSyncEnt, hResolved, _, hMtu6, p1, _⟩ :=
     borrowed_udp_cold_poll1_egress cfg start hTcp5 hGen0 hUdpCnt5 hUdp5
       hView5 hLoc5 hRem5 hPort5 hEnt5 hOct5 fits
   have hUdpDrop8 : udpOut.val.drop 8 = data.val := by
@@ -503,10 +472,10 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
     cfg.ifaceNew, cfg.ifaceSetIpAddrs, start, hCold,
     start.tcpMtu, start.udpSource4, start.udpSource6, start.udpSize4Max, start.udpSize6Max,
     start.udpAddresses, start.udpPay4Max, start.udpPay6Max, start.configGen,
-    hAdd1, hAdd2, hNe, hBind1, hBind2, hColdCallSend, hSend, hLoc5, hEnt5,
+    hAdd1, hAdd2, hNe, hBind1, hBind2, hColdCallSend, hSend, hAddresses, hPicked, hLoc5, hEnt5,
     hRecvA5, hRecvB5, hNoObsA5, hNoObsB5,
     hSyncRun, hSyncMtuEq, hSyncMtu1500, hSyncSrc4, hSyncS4, hSyncS6, hSyncPay4, hSyncPay6,
-    hMSyncLoc, hMSyncEnt, hRefutes, hResolved, hNeLocal,
+    hMSyncLoc, hMSyncEnt, hResolved,
     p1.poll1, hMtu6, p1.ipEnc, p1.ipSrc, p1.ipDst, p1.ipProto, p1.ipPay, p1.pktDrop20,
     hUdpDrop8, p1.udpEnc,
     hPoll2, hRecvA7, hNoObsA7, hRecvB7, hCountEq, hPrefix, hObsB7, hRecvB8⟩
@@ -542,10 +511,12 @@ theorem concrete_borrowed_cold_udp_bare_ip_loopback_exchange_hi
           (sendOut : Slice U8), req.options.val = [] →
         Udp.call (borrowUdpMemory .Off) s₄.udp.udp now (.Send req) sendOut =
           ok (some (.Sent (.Refused .DoesNotFit)), s₄.udp.udp, sendOut)) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        borrowedUdpSend s₄ st hA payload ⟨⟨.V4 borrowedBareIpLoopbackOctets, 5001#u16⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ =
-        ok (.Ok (), s₅)) ∧
-      mPre.local = .V4 (Array.repeat 4#usize 0#u8) ∧
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
+        UdpSourceFor st (.V4 borrowedBareIpLoopbackOctets) (some (.V4 borrowedBareIpLoopbackOctets)) →
+        borrowedUdpSend s₄ st hA payload ⟨⟨.V4 borrowedBareIpLoopbackOctets, 5001#u16⟩, none⟩ = ok (.Ok (), s₅)) ∧
+      iface1.stack.ip.host.v4_len.val ≤ 4 ∧
+      UdpSourceFor iface1.stack (.V4 borrowedBareIpLoopbackOctets) (some (.V4 borrowedBareIpLoopbackOctets)) ∧
+      mPre.local = .V4 borrowedBareIpLoopbackOctets ∧
       mPre.entry = .Outbound 5000#u16 .Unchecked 0#u8 none .Want ∧
       borrowedUdpRecv s₅ hA outBuf = ok (.Err .WouldBlock, s₅, outBuf) ∧
       borrowedUdpRecv s₅ hB outBuf = ok (.Err .WouldBlock, s₅, outBuf) ∧
@@ -553,7 +524,7 @@ theorem concrete_borrowed_cold_udp_bare_ip_loopback_exchange_hi
         (clockedSockets s₅ iface1.stack.last_now) =
         ok sSync ∧
       sSync.tcp.host.device_mtu = iface1.cx.device_ip_mtu ∧
-      mSynced.local = .V4 (Array.repeat 4#usize 0#u8) ∧
+      mSynced.local = .V4 borrowedBareIpLoopbackOctets ∧
       mSynced.entry = .Outbound 5000#u16 .Held 0#u8 none .Want ∧
       iface.InterfaceOf.poll bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
         iface1 iface1.now ⟨[], none⟩ s₅ = ok (.SocketStateChanged, iface2, ⟨[pkt], none⟩, s₆) ∧
@@ -582,9 +553,9 @@ theorem concrete_borrowed_cold_udp_bare_ip_loopback_exchange_hi
     ss, s₁, s₂, s₃, s₄, s₅, sSync, s₆, s₇, s₈,
     hA, hB, mPre, mSynced, pkt, udpOut, buf, count, d,
     hNew, hCfg, hStart, _, hMtu0, hSrc40, hSrc60, _, _, _, hPay4Max, hPay6Max, hGen0,
-    hAdd1, hAdd2, hNe, hBind1, hBind2, hColdCallSend, hSend, hPreLoc, hPreEnt,
+    hAdd1, hAdd2, hNe, hBind1, hBind2, hColdCallSend, hSend, hAddresses, hPicked, hPreLoc, hPreEnt,
     hRecvA5, hRecvB5, _, _,
-    hSyncRun, hSyncMtu, _, _, _, _, _, _, hSyncLoc, hSyncEnt, _, _, _,
+    hSyncRun, hSyncMtu, _, _, _, _, _, _, hSyncLoc, hSyncEnt, _,
     hPoll1, hMtu6, hIpEnc, _, _, _, hIpPay, hDrop20, hDrop8, hUdpEnc,
     hPoll2, hRecvA7, _, hRecvB7, hCountEq, hPrefix, _, hRecvB8⟩ :=
     standard_borrowed_cold_udp_bare_ip_loopback_exchange sources ports ipv4Ids stamp id tcpKey udpKey
@@ -604,7 +575,7 @@ theorem concrete_borrowed_cold_udp_bare_ip_loopback_exchange_hi
     ss, s₁, s₂, s₃, s₄, s₅, sSync, s₆, s₇, s₈,
     hA, hB, mPre, mSynced, pkt, udpOut, buf, count, d,
     hNew, hCfg, hStart, hMtu0, hSrc40, hSrc60, hPay4Max, hPay6Max, hGen0,
-    hAdd1, hAdd2, hNe, hBind1, hBind2, hColdCallSend, hSend, hPreLoc, hPreEnt,
+    hAdd1, hAdd2, hNe, hBind1, hBind2, hColdCallSend, hSend, hAddresses, hPicked, hPreLoc, hPreEnt,
     hRecvA5, hRecvB5, hSyncRun, hSyncMtu, hSyncLoc, hSyncEnt,
     hPoll1, hMtu6, hPoll2, hRecvA7, hRecvB7, hCnt2, hPref2, hRecvB8,
     hIpEnc, hIpPay, hDrop20, hDrop8Hi, hUdpHi⟩

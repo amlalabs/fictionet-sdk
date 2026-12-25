@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardOccurrenceAccept
+import StackProofs.Top.Glue.PollUdpColdWildcardOccurrenceHistory
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressEmit
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressUnsent
 import StackProofs.Top.Glue.PollUdpColdWildcardManyPullOwed

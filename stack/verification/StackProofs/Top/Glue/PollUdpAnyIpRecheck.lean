@@ -2,10 +2,8 @@ import StackProofs.Top.Glue.PollUdpRetainedReachability
 
 /-! # A queued send after the host lost an address
 
-`retainedUdpStable_of_sync_sockets_slow` joins the native synchronization with
-the retained sends for any valid new addresses, `any_ip` on or off in them.
-This file says what that means for one queued send from a named address: it
-stays sendable exactly when the new copy still has its address, and it is
+For any valid new addresses, `any_ip` on or off in them, a queued send from a
+named address stays sendable exactly when the new copy still has its address, and it is
 lost otherwise. Turning `any_ip` off loses the sends from addresses that only
 `any_ip` allowed. -/
 

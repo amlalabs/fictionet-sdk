@@ -19,33 +19,6 @@ local notation "UdpState" => Udp UM U P Rows Addr
 private abbrev uRowsPo (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
-/-- The first entry of the row, one of the history's, left by a native refusal. -/
-theorem PublicSourceState.head_dropped {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n i : Usize} {s mid : Udp UM U P Rows Addr} {l : List RetainedUdpEvent}
-    {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups} {rows' : Rows} {sock : Socket U P} {m : Meta}
-    {rest : List Meta} {met : Slice Meta} {pay : Slice U8}
-    (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries lookups none) (inside : i.val < n.val)
-    (top : publicSourceAt entries i 0 = true) (read : (uRowsPo mem).row s.rows i = ok (some sock))
-    (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      sock.tx (m :: rest) met pay)
-    (refuse : Udp.refuse mem s i = ok mid) (recheck : Rechecked mem mid i rows') :
-    PublicSourceState mem c₀ facts₀ n { mid with rows := rows' } l h q tagged
-      ((publicSourceLeft entries i).map (.onRow i (·.rechecked (cfgWithLive c₀ q.live).s4
-        (cfgWithLive c₀ q.live).s6 (cfgWithLive c₀ q.live).addrs))) (lookups.set i .none) none := by
-  have laws := udpRowsOkOfLawful storage.rows
-  obtain ⟨tx', taken⟩ := refuse_takes_head laws read view refuse
-  have w : UdpSendRowWritten mem s mid i sock { sock with tx := tx', wait_v6 := .None } :=
-    ⟨taken.frame, taken.count, read, taken.rowAt, taken.rowOther, rfl, rfl, rfl, rfl, rfl⟩
-  have st2 := st.moved (st.body.entry_left inside top w rfl view taken.view) (by rw [taken.frame])
-    (fun _ _ => set_none_failed)
-    (st.checks.written w (show UdpRowChecksTrue _ sock from st.checks _ _ read))
-  have config := st2.body.config
-  obtain ⟨sock', es', met', w', wait, checks, view', checked⟩ := udp_row_rechecked (Lawful.of_chain storage.metas) laws
-    config.source4 config.source6 config.addresses taken.rowAt taken.view recheck
-  exact st2.moved (st2.body.row_rechecked inside w' wait taken.view view' checked) rfl (fun _ _ h => h)
-    (st2.checks.written w' (checks (st.checks _ _ read).1))
-
 /-- The row native code chose, its first entry `e`, and the two things it can do. -/
 private theorem other_head {mem : memory.Memory UM U P Rows Addr}
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {u s1 u' : Udp UM U P Rows Addr} {l : List RetainedUdpEvent}
@@ -60,7 +33,7 @@ private theorem other_head {mem : memory.Memory UM U P Rows Addr}
         sock.tx (m :: rest) met pay ∧
       e.Match pay.val m ∧ (∃ check, PublicSourceWire e.settled check pay.val m) ∧ Udp.first mem s1 e.slot = ok (some m) ∧
       ((p = .Nothing ∧ u' = s1) ∨ (unspecified_source mem m s1.bootstrap = ok false → Udp.sendable mem s1 m = ok false) ∧
-        Udp.unsendable mem s1 e.slot now = ok (p, u')) := by
+        Udp.unsendable mem s1 e.slot = ok (p, u')) := by
   have b := st1.body
   have member : e.settled ∈ entries.map (·.settled) := List.mem_map_of_mem queued
   obtain ⟨inside, sock, read, live⟩ := select.chosen _ rfl
@@ -114,7 +87,7 @@ theorem PublicSourceState.pull_bootstrap {mem : memory.Memory UM U P Rows Addr} 
     rw [entry.entryEq]
     rcases entry.checkOf with check | check <;> simp [check, acquiring]
   obtain ⟨fits, size, _⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
-  have verdict : Verdict mem s1 t.occ.slot m false false fits :=
+  have verdict : Verdict mem s1 t.occ.slot m false fits :=
     .unspecified ((first_copy_ok mem _ _ _).mpr first) unspecified size
   obtain ⟨answer, mid, rows', refuse, recheck, rfl⟩ :=
     udp_unsendable_dropped verdict ran

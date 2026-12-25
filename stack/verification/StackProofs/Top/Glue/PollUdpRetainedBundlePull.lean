@@ -143,7 +143,7 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
             (hReadAb : udpPullReading.up (.record ab) (.inl (.result (.send (.refused reason)))))
             (hNotLocal : Bool)
             (hAns : answerOf at' m false hNotLocal = .Up ab)
-            (hVerdict : Verdict mem s1 at' m false false hNotLocal)
+            (hVerdict : Verdict mem s1 at' m false hNotLocal)
             (hFirst : ∀ pay2 packet, m.offset.val + m.len.val ≤ pay2.length →
               RetainedSendOf c q.res.udp.host.ports q.res.udp.host.bootstrap pay2 m packet →
               reason = .doesNotFit ∨ Udp.Host.SendFits
@@ -153,7 +153,7 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
               RetainedSendAllowed (sendFactsOf c q.res.udp.host.ports q.res.udp.host.bootstrap packet.request)
                 packet.taken (.refused reason)),
             ∃ s2 es' q' tagged',
-              Udp.unsendable mem s1 at' now = ok (.Up ab, s2) ∧
+              Udp.unsendable mem s1 at' = ok (.Up ab, s2) ∧
               RetainedUdpBundleState mem c₀ facts₀ n s2 (l ++ es') (h ++ [.up (.record ab)]) q' tagged' ∧
               q'.live = q.live ∧
               Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es' q' ∧ ∀ e ∈ es', PulledEvent e := by
@@ -179,7 +179,7 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
           obtain rfl := Library.ok_inj (acc2.row.symm.trans hRowRef)
           obtain ⟨sock', hck2, _, _, _, _, _, _, _, _, bodyCk⟩ :=
             bodyRef.socket_check_source_row hM rows hatn hRowRef acc2.row_mut
-          have hUn : Udp.unsendable mem s1 at' now = ok (.Up ab, { uRef with rows := back2 (some sock') }) := by
+          have hUn : Udp.unsendable mem s1 at' = ok (.Up ab, { uRef with rows := back2 (some sock') }) := by
             rw [← hAns]
             exact unsendable_of_run mem (.checked hVerdict (.dropped href) (.some acc2.row_mut hck2))
           have hNotFailed : packet.resolution.isFailed = false := by
@@ -239,7 +239,7 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
             rw [hss.sel]; simp [hfirst, hus, hb]
           | false =>
             obtain ⟨fit, hfit, _⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
-            have hVer : Verdict mem s1 at' m false false fit :=
+            have hVer : Verdict mem s1 at' m false fit :=
               .unspecified ((first_copy_ok mem _ _ _).mpr hfirst) hus hfit
             cases fit with
             | false =>
@@ -315,15 +315,13 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
               · exact absurd (by simp [hEnt0, hrv.revoked, hrv.boot.acquiring, unspecOf, acquiringOf]) hU
               · exact hNz
               · exact hNz
-            have hAwaits : Udp.awaits_source mem s1 m = ok false :=
-              accepted_ordinary_never_awaits_source mem s1 m hNz0
             obtain ⟨fit, hfit, _⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
             cases fit with
             | false =>
               have hHeldF : Udp.held_source mem s1 m = ok false :=
                 held_source_false_of_unfit mem s1 m c.addrs hss.body.config.addresses hfit
-              have hVer : Verdict mem s1 at' m false false false := by
-                simpa using Verdict.specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hHeldF hAwaits hfit
+              have hVer : Verdict mem s1 at' m false false :=
+                udpVerdict_named ((first_copy_ok mem _ _ _).mpr hfirst) hus hSend0.sameFamily hHeldF hfit
               obtain ⟨s2, es', q', tagged', hUn, st', hLv⟩ := dropAndRecheck .doesNotFit
                 (.Unsent at' .DoesNotFit m.remote) rfl false rfl hVer (fun _ _ _ _ => .inl rfl) fun pay2 packet hBnd2 hSend2 => by
                   have hNotFit : ¬ Udp.Host.SendFits (sendFactsOf c q.res.udp.host.ports q.res.udp.host.bootstrap packet.request) packet.request := by
@@ -352,9 +350,8 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
                 rw [hSend0.sameFamily, bind_ok, hss.body.config.source4, hss.body.config.source6,
                   UdpEffect.check_eq hss.body.config.addresses, hChkU0, bind_ok,
                   bind_ok, hfit, bind_ok]; rfl
-              have hNamed := udp_namedOf_of_nonzero hSend0.sameFamily hNz0
-              have hVer : Verdict mem s1 at' m false false true := by
-                simpa [hNamed] using Verdict.specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hHeldF hAwaits hfit
+              have hVer : Verdict mem s1 at' m false true :=
+                udpVerdict_named ((first_copy_ok mem _ _ _).mpr hfirst) hus hSend0.sameFamily hHeldF hfit
               obtain ⟨s2, es', q', tagged', hUn, st', hLv⟩ := dropAndRecheck .sourceNotLocal
                 (.Unsent at' .SourceNotLocal m.remote) rfl true rfl hVer
                 (fun _ _ hBnd2 hSend2 => .inr ((hSend2.fits_family_iff hBnd2).mp

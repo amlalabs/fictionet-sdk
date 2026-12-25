@@ -124,46 +124,6 @@ theorem PublicSourceHistory.recorded {udp : sockets.UdpMemory UM UE U P Rows Add
       (PublicUdpLog.model (history.log ++ log)) q tagged entries lookups refusal
     rw [PublicUdpLog.model_append, quiet.1, List.append_nil]; exact st
 
-theorem publicSource_pull_named_on_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (udpMemOf udp)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {history : PublicSourceHistory} {set : Sockets} {s1 u' : UdpState} {t : ExplicitUdpTracked} {now : U64}
-    {p : fictionet_core.layer.Pulled Ab} (initial : history.OnRows udp c₀ facts₀ n set)
-    (idle : set.udp.udp.send_error = none) (queued : .named t ∈ history.entries) (head : t.pos = 0)
-    (select : UdpSelectRun (udpMemOf udp) n set.udp.udp now s1 (some t.occ.slot))
-    (run : udpPull (udpMemOf udp) set.udp.udp now = ok (p, u')) :
-    ∃ c after, SimConfig (udpMemOf udp) c set.udp.udp.source4 set.udp.udp.source6 set.udp.udp.size4_max
-        set.udp.udp.size6_max set.udp.udp.addresses ∧
-      PublicNamedPull c history t p after ∧
-      after.OnRows udp c₀ facts₀ n { set with udp := { set.udp with udp := u' } } := by
-  obtain ⟨logged, q, tagged, st⟩ := initial
-  have settled := logged.map (·.settled) fun e => ⟨e.settled_occ, e.settled_pos⟩
-  let c := cfgWithLive c₀ q.live
-  have keeps : ∀ e : PublicSourceEntry, (e.rechecked c.s4 c.s6 c.addrs).occ = e.occ ∧
-      (e.rechecked c.s4 c.s6 c.addrs).pos = e.pos := fun e => ⟨e.rechecked_occ _ _ _, e.rechecked_pos _ _ _⟩
-  obtain ⟨m, _, _, ⟨rfl, _, _, host, _, next⟩ | ⟨rfl, check, host, next⟩ | ⟨why, rfl, reason, next⟩⟩ :=
-    st.pull_named storage idle queued head select run
-  · exact ⟨_, _, st.body.config, .ready host, PublicSourceHistory.recorded ⟨rfl, rfl⟩ settled
-      (by rw [List.append_nil]; exact next)⟩
-  · exact ⟨_, _, st.body.config, .found check host, PublicSourceHistory.recorded (publicSourceRechecks_quiet ..)
-      (settled.map _ (PublicSourceEntry.onRow_keeps keeps)) (by rw [List.append_nil]; exact next)⟩
-  · exact ⟨_, _, st.body.config, .refused m why reason, PublicSourceHistory.recorded
-      (publicSourceRechecks_quiet ..) ((settled.left _).map _ (PublicSourceEntry.onRow_keeps keeps))
-      (by rw [List.append_nil]; exact next)⟩
-
-theorem publicSource_prepare_named_on_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (udpMemOf udp)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {history : PublicSourceHistory} {set : Sockets} {u' : UdpState} {t : ExplicitUdpTracked} {now : U64}
-    {header : fictionet_core.layer.Header Rd} (initial : history.OnRows udp c₀ facts₀ n set)
-    (queued : .named t ∈ history.entries) (head : t.pos = 0)
-    (run : udpPrepare (udpMemOf udp) set.udp.udp now = ok (some header, u')) (chosen : u'.chosen = t.occ.slot) :
-    ExplicitUdpHeader t.occ header ∧ (∃ s1, UdpPreparedHead (udpMemOf udp) n set.udp.udp s1 u' now header) ∧
-      (history.next [] [.source (.named (.select t.occ))] (history.entries.map (·.settled)) history.refusal
-        history.lookups).OnRows udp c₀ facts₀ n { set with udp := { set.udp with udp := u' } } := by
-  obtain ⟨logged, q, tagged, st⟩ := initial
-  obtain ⟨asked, prepared, _, next⟩ := st.prepare_named storage queued head run chosen
-  exact ⟨asked, prepared, PublicSourceHistory.recorded ⟨rfl, rfl⟩
-    (logged.map (·.settled) fun e => ⟨e.settled_occ, e.settled_pos⟩) (by rw [List.append_nil]; exact next)⟩
-
 theorem publicSource_emit_named_on_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws (udpMemOf udp)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {history : PublicSourceHistory} {set : Sockets} {u₀ s1 u' : UdpState} {t : ExplicitUdpTracked}
@@ -222,8 +182,6 @@ theorem publicSource_check_on_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 end Record
 
-#print axioms publicSource_pull_named_on_rows
-#print axioms publicSource_prepare_named_on_rows
 #print axioms publicSource_emit_named_on_rows
 #print axioms publicSource_unsent_named_on_rows
 #print axioms publicSource_check_on_rows

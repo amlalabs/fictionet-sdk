@@ -21,7 +21,7 @@ variable {UM U P Rows Addr : Type}
 structure UdpHeadRefusal (mem : memory.Memory UM U P Rows Addr) (s : Udp UM U P Rows Addr) (i : Usize)
     (m : Meta) (f : Udp.Host.SendFacts) (packet : Udp.Host.PendingSend)
     (notLocal : Bool) (why : Udp.Host.SendRefusal) : Prop where
-  verdict : Verdict mem s i m false false notLocal
+  verdict : Verdict mem s i m false notLocal
   reason : (notLocal = false ∧ why = .doesNotFit) ∨ (notLocal = true ∧ why = .sourceNotLocal)
   allowed : RetainedSendAllowed f packet.taken (.refused why)
 
@@ -66,7 +66,7 @@ theorem RetainedSendOf.head_verdict {mem : memory.Memory UM U P Rows Addr} (laws
       exact sendable_unspecified_spec mem c.boot s mode m n count reads
     refine ⟨b, by simp [udpHeadSendable, hus, hb], ?_⟩
     rintro rfl
-    have verdict : Verdict mem s i m false false fit := .unspecified copied hus hFit
+    have verdict : Verdict mem s i m false fit := .unspecified copied hus hFit
     cases fit with
     | false => exact ⟨_, _, verdict, Or.inl ⟨rfl, rfl⟩, unfitAllowed rfl⟩
     | true =>
@@ -107,13 +107,10 @@ theorem RetainedSendOf.head_verdict {mem : memory.Memory UM U P Rows Addr} (laws
       · exact absurd (by simp [hEnt, hrv.revoked, hrv.boot.acquiring, unspecOf, acquiringOf]) hU
       · exact hNz
       · exact hNz
-    have awaits : Udp.awaits_source mem s m = ok false := accepted_ordinary_never_awaits_source mem s m hNz
     cases fit with
     | false =>
       have held := held_source_false_of_unfit mem s m c.addrs config.addresses hFit
-      have verdict : Verdict mem s i m false false false := by
-        simpa using Verdict.specified copied hus held awaits hFit
-      exact ⟨false, _, verdict, Or.inl ⟨rfl, rfl⟩, unfitAllowed rfl⟩
+      exact ⟨false, _, udpVerdict_named copied hus send.sameFamily held hFit, Or.inl ⟨rfl, rfl⟩, unfitAllowed rfl⟩
     | true =>
       obtain ⟨hW, hAbs, hChk⟩ : o.check = .Withdrawn ∧ toAddress m.local ∉ hostAddressesOf c ∧
           UdpEffect.checkOf c.s4 c.s6 c.addrs m.local = .Unchecked := by
@@ -126,10 +123,7 @@ theorem RetainedSendOf.head_verdict {mem : memory.Memory UM U P Rows Addr} (laws
         unfold Udp.held_source
         rw [send.sameFamily, bind_ok, config.source4, config.source6,
           UdpEffect.check_eq config.addresses, hChk, bind_ok, bind_ok, hFit, bind_ok]; rfl
-      have named := udp_namedOf_of_nonzero send.sameFamily hNz
-      have verdict : Verdict mem s i m false false true := by
-        simpa [named] using Verdict.specified copied hus held awaits hFit
-      exact ⟨true, _, verdict, Or.inr ⟨rfl, rfl⟩,
+      exact ⟨true, _, udpVerdict_named copied hus send.sameFamily held hFit, Or.inr ⟨rfl, rfl⟩,
         retainedSendAllowed_refuses_ordinary_lost_sourceNotLocal send.reported hNz hAbs⟩
 
 #print axioms RetainedSendOf.head_verdict

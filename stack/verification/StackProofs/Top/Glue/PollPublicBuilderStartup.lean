@@ -440,10 +440,4 @@ theorem admitted_joined_seed_of_builder_cold
       pack linkEq advanced ipSpec ipStart ipBoundary v6FromBelow udpPack
   exact ⟨cfg, link, pack, bundle, sameDev, minMtu, maxMtu, linkMtu, form, related, seed⟩
 
-#print axioms native_tcp_startup_call_replays_at_device_mtu
-#print axioms native_tcp_startup_calls_replay_at_device_mtu
-#print axioms native_tcp_startup_then_recorded_calls_at_reached_clock
-#print axioms builder_cold_tcp_startup_then_recorded_calls_at_reached_clock
-#print axioms admitted_joined_seed_of_builder_cold
-
 end StackGlue.Poll

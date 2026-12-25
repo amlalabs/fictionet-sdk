@@ -11,8 +11,8 @@ import StackProofs.Effect.Tx.TcpFirst
 A round that goes on leaves the transports less to do, and so does a phase that is taken again. The
 work of both is a number, so the loops end. A phase is also taken again when IP can send a message
 behind one it dropped: then the transports have no more to do than before, and IP less. It is taken
-again when UDP gave no datagram and still wants a poll now. That cannot follow a pull that left UDP as
-much to do as before: such a pull leaves a datagram that can go, or none to send now. -/
+again when UDP gave no datagram and still wants a poll now. That cannot follow a pull: it leaves a
+datagram that can go, or none to send now. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -22,28 +22,26 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {b : PublicBase p} {Holds : p.D → Prop} {tick : U64}
 
-/-- UDP's reports, pulled between two rounds. The transports have less to do, or UDP is settled. -/
+/-- UDP's reports, pulled between two rounds. The transports have no more to do, and UDP is settled. -/
 private theorem InEgress.pull (steps : TransportSteps p) {s : p.State} (live : InEgress b Holds tick s) :
     ∃ handed next, sockets.udp.UdpSockets.pull_all p.udp s.sockets.udp s.ifaceState.stack.last_now = ok (handed, next) ∧
       InEgress b Holds tick (s.withUdp next) ∧ egressLeft b tick (s.withUdp next) ≤ egressLeft b tick s ∧
-      (egressLeft b tick (s.withUdp next) < egressLeft b tick s ∨
-        UdpLayerTop.UdpSettled p.udp.fictionet_layer_udpmemoryMemoryInst tick next.udp) := by
+      UdpLayerTop.UdpSettled p.udp.fictionet_layer_udpmemoryMemoryInst tick next.udp := by
   obtain ⟨m, stands⟩ := live
   obtain ⟨handed, next, run, _⟩ := udp_pull_returns_tables p s.ifaceState.stack.last_now stands.reached.pollTables
-  obtain ⟨le, settles⟩ := steps.udpPull stands.tick_small stands.reached.pollTables.udp run
+  obtain ⟨le, settles⟩ := steps.udpPull stands.reached.pollTables.udp run
   obtain ⟨after, _, follows, _, _, _, _, _, _, _, _, there, synced, _⟩ :=
     public_poll_step_laws p |>.udpPull run m stands.reached stands.synced
-  have settled := settles there.firsts_outbound
-  rw [stands.clock, stands.base] at le settled
+  rw [stands.clock] at settles
+  rw [stands.clock, stands.base] at le
   exact ⟨handed, next, run, ⟨after, follows.base.trans stands.base, there, synced, stands.holds, stands.clock⟩,
-    Nat.add_le_add_left le _, settled.imp_left (Nat.add_lt_add_left · _)⟩
+    Nat.add_le_add_left le _, settles there.firsts_outbound⟩
 
 /-- The pull before a phase is taken again. -/
 private theorem InEgress.pulled (steps : TransportSteps p) {s : p.State} (live : InEgress b Holds tick s) :
     ∃ set, udpPulled p.udp s = ok set ∧ InEgress b Holds tick (s.withSockets set) ∧
       egressLeft b tick (s.withSockets set) ≤ egressLeft b tick s ∧
-      (egressLeft b tick (s.withSockets set) < egressLeft b tick s ∨
-        UdpLayerTop.UdpSettled p.udp.fictionet_layer_udpmemoryMemoryInst tick set.udp.udp) := by
+      UdpLayerTop.UdpSettled p.udp.fictionet_layer_udpmemoryMemoryInst tick set.udp.udp := by
   obtain ⟨_, _, run, live, le, settled⟩ := live.pull steps
   exact ⟨_, by simp only [udpPulled, StackEffect.last_now_eq, run, Std.bind_ok, Std.uncurry_apply_pair], live, le, settled⟩
 
@@ -217,10 +215,8 @@ theorem InEgress.loop (steps : TransportSteps p) (sends : DeviceSends p.driver H
       (driver := p.driver) (now := now) (tcp := p.tcp) (udp := p.udp) (isIp := isIpMediumBool b.medium) (udpEmpty := udpEmpty)
       (tcpIdle := idle) (InEgress b Holds tick) (phaseLeft b tick) (fun start live => by
         obtain ⟨set, pulled, live, le, settled⟩ := live.pulled steps
-        obtain ⟨out, changed, resume, phase, live, most, less⟩ := live.phase steps sends now udpEmpty idle true
+        obtain ⟨out, changed, resume, phase, live, _, less⟩ := live.phase steps sends now udpEmpty idle true
         refine ⟨set, out, changed, resume, pulled, phase, live, fun on => ?_⟩
-        rcases settled with fell | settled
-        · exact .left _ _ (Nat.lt_of_le_of_lt most fell)
         rcases Prod.lex_def.mp ((less on).resolve_right (· settled)) with less | ⟨same, less⟩
         · exact .left _ _ (Nat.lt_of_lt_of_le less le)
         · rcases Nat.lt_or_eq_of_le (Nat.le_trans (Nat.le_of_eq same) le) with fewer | equal

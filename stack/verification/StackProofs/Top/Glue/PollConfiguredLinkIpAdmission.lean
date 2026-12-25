@@ -40,6 +40,4 @@ theorem configuredLink_ip_admission_at_device_mtu
   · intro link log history ethernet live
     exact (configuredLinkRelForMedium_media live).2 ethernet
 
-#print axioms configuredLink_ip_admission_at_device_mtu
-
 end StackGlue.Poll

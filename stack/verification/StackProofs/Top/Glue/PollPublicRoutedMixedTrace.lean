@@ -483,7 +483,6 @@ theorem PublicRoutedMixedSequenceObservations.snoc {s₁ s₂ s₃ : State}
     (last : PublicRoutedMixedStepObservation driver tcp udp s₂ s₃) :
     PublicRoutedMixedSequenceObservations driver tcp udp s₁ s₃ :=
   prefixObs.append (.cons last (.nil _))
-
 theorem PublicRoutedMixedSequenceObservationsExactTx.append {s₁ s₂ s₃ : State}
     (first : PublicRoutedMixedSequenceObservationsExactTx driver tcp udp s₁ s₂)
     (second : PublicRoutedMixedSequenceObservationsExactTx driver tcp udp s₂ s₃) :
@@ -519,26 +518,5 @@ theorem InstalledContextRoutes.of_stack_and_addr_eq {s₁ s₂ : iface.Interface
    by rw [hStack, hAddr]; exact h.2.2.2⟩
 
 end RoutedMixedTraceAndObservations
-
-#print axioms EmptyRoutePublicSequence.toRoutedMixed
-#print axioms EmptyRoutePublicSequence.keepsEmptyContext
-#print axioms PublicRoutedMixedSequence.append
-#print axioms PublicRoutedMixedSequence.snoc
-#print axioms PublicRoutedMixedStep.of_mixed_step
-#print axioms PublicRoutedMixedSequence.of_mixed_sequence
-#print axioms PublicRoutedMixedStep.of_route_step
-#print axioms PublicRoutedMixedSequence.of_route_sequence
-#print axioms PublicRoutedMixedStep.of_udp_bind_admissible
-#print axioms PublicRoutedMixedStep.of_udp_close_empty_reset
-#print axioms PublicRoutedMixedStep.of_udp_remove_empty_reset
-#print axioms PublicRoutedMixedStep.of_udp_set_options
-#print axioms PublicRoutedMixedStep.of_udp_take_error
-#print axioms PublicRoutedMixedStepObservation.toExactTx
-#print axioms PublicRoutedMixedSequenceObservations.append
-#print axioms PublicRoutedMixedSequenceObservations.snoc
-#print axioms PublicRoutedMixedSequenceObservationsExactTx.append
-#print axioms PublicRoutedMixedSequenceObservationsExactTx.snoc
-#print axioms PublicRoutedMixedSequenceObservations.toExactTx
-#print axioms InstalledContextRoutes.of_stack_and_addr_eq
 
 end StackGlue.Poll

@@ -68,7 +68,7 @@ private theorem socket_udp_loops_eq
     have reads := noted.udp_eq
     cases p with
     | Nothing =>
-      have sameTurn := UdpLayerTop.quiet_pull_turn _ rows related (step.nothing rfl) call
+      have sameTurn := UdpLayerTop.quiet_pull_turn _ rows related call
       refine ⟨false, mid, [], nextRun, fun _ => .last once (.inr (by rw [reads]; exact sameTurn)), by rw [reads]; exact noted,
         .done (by rw [reads]; exact pair), by rw [reads]; exact step.sim⟩
     | Taken => exact False.elim (step.not_taken rfl)
@@ -108,7 +108,5 @@ theorem socket_udp_pull_all_eq
   refine ⟨handed, s', reports, after, udpSockets_pull_all_of_taken sim.count ?_ (loops _), noted, trace, related⟩
   rintro rfl
   exact udp_first_reads _ rowLaw sim
-
-#print axioms socket_udp_pull_all_eq
 
 end StackGlue

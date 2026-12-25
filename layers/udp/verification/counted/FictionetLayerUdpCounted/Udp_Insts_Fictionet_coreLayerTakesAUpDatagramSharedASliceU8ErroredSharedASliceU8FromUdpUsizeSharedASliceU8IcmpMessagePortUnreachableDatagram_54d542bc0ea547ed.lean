@@ -60,7 +60,7 @@ def Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASli
           else Udp.sendable memoryMemoryInst self1 m
         if sendable
         then _root_.Counted.C.pure (fictionet_core.layer.Pulled.Nothing, self1)
-        else Udp.unsendable memoryMemoryInst self1 at1 now
+        else Udp.unsendable memoryMemoryInst self1 at1
   | some why =>
     let self1 ←
       Udp.queue_failed_v6 memoryMemoryInst { self with send_error := none }

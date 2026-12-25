@@ -517,6 +517,9 @@ public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_outbound
 public import FictionetStack.Groups.sockets_udp_calls_path_limits
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_limits_to
 public import FictionetStack.Groups.sockets_udp_calls_ends_of
+public import FictionetStack.Groups.sockets_udp_calls_chosen
+public import FictionetStack.Groups.sockets_udp_calls_left_to_host
+public import FictionetStack.Groups.sockets_udp_calls_named
 public import FictionetStack.Groups.sockets_udp_calls_sourced
 public import FictionetStack.Groups.sockets_udp_calls_unheld
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_ends_now

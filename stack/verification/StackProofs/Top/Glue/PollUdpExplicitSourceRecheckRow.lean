@@ -202,40 +202,6 @@ theorem udpSelectSender_rows {mem : memory.Memory UM U P Rows Addr}
       obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hNext)
       exact .refl mem s
 
-private theorem deferred_chosen_rows {mem : memory.Memory UM U P Rows Addr}
-    (law : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {s s' : UdpState} {now : U64} (run : Udp.deferred_chosen mem s now = ok s') :
-    ∀ i sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
-      ∃ d, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i =
-        ok (some { sock with deferred := d }) := by
-  intro i sock hRow
-  unfold Udp.deferred_chosen at run
-  obtain ⟨n, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · obtain ⟨⟨o, back⟩, hMut, run⟩ := Library.bind_ok_inv run
-    obtain ⟨rows', hWrite, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    have hRows : s'.rows = rows' := by
-      split at run <;> (obtain rfl := Library.ok_inj run; rfl)
-    rw [hRows]
-    obtain ⟨o', back', hRead, hMut'⟩ := law.1 s.rows s.chosen
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hMut'.symm.trans hMut))
-    cases o' with
-    | none =>
-      obtain rfl := Library.ok_inj hWrite
-      rw [law.2.2.2 _ _ _ hMut]
-      exact ⟨sock.deferred, hRow⟩
-    | some old =>
-      obtain rfl := Library.ok_inj hWrite
-      rw [(law.2.1 _ _ _ _ hMut _).2 i]
-      by_cases hSame : i = s.chosen
-      · subst hSame
-        obtain rfl := Option.some.inj (Library.ok_inj (hRead.symm.trans hRow))
-        exact ⟨true, by rw [ite_eq_left rfl]⟩
-      · exact ⟨sock.deferred, by rw [ite_eq_right hSame]; exact hRow⟩
-  · obtain rfl := Library.ok_inj run
-    exact ⟨sock.deferred, hRow⟩
-
 /-- The row `slot` of `s'` after `Udp::unsendable` on the head of row `slot` of
 `s`: `held` keeps the head, otherwise it was dropped; then the socket's sources
 were checked again. -/
@@ -262,8 +228,7 @@ private theorem first_copy_head {mem : memory.Memory UM U P Rows Addr} {s : UdpS
 
 /-- The datagram a verdict is of. -/
 private theorem verdict_first {mem : memory.Memory UM U P Rows Addr} {s : UdpState} {at_ : Usize} {m : Meta}
-    {held waits notLocal : Bool} (verdict : Verdict mem s at_ m held waits notLocal) :
-    Udp.first_copy mem s at_ = ok (some m) := by
+    {held notLocal : Bool} (verdict : Verdict mem s at_ m held notLocal) : Udp.first_copy mem s at_ = ok (some m) := by
   cases verdict <;> assumption
 
 /-- What `Udp::unsendable` on the head of row `at_` does to row `slot`. A drop
@@ -276,15 +241,9 @@ inductive UnsendableRow (mem : memory.Memory UM U P Rows Addr) (a : UdpEffect.Ad
       (rowAt : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows slot =
         ok (some { sock with deferred := d })) :
       UnsendableRow mem a s s' at_ slot sock es pay ans
-  /-- The head waits for an interface address. -/
-  | waits (isHead : at_ = slot) {m : Meta} (head : es.head? = some m) {held notLocal : Bool}
-      (verdict : Verdict mem s at_ m held true notLocal)
-      {d : Bool} (rowAt : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows slot =
-        ok (some { sock with deferred := d })) :
-      UnsendableRow mem a s s' at_ slot sock es pay .Nothing
   /-- The head was kept or dropped, and the row checked again. -/
   | checked (isHead : at_ = slot) {m : Meta} (head : es.head? = some m) {held notLocal : Bool}
-      (verdict : Verdict mem s at_ m held false notLocal)
+      (verdict : Verdict mem s at_ m held notLocal)
       {sock' : Socket U P} {es' : List Meta} {met' : Slice Meta}
       (row : HeadRechecked mem a s s' slot es pay held sock' es' met') :
       UnsendableRow mem a s s' at_ slot sock es pay (answerOf at_ m held notLocal)
@@ -293,13 +252,13 @@ inductive UnsendableRow (mem : memory.Memory UM U P Rows Addr) (a : UdpEffect.Ad
 theorem unsendable_row {mem : memory.Memory UM U P Rows Addr}
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (law : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {s s' : UdpState} {at_ slot : Usize} {now : U64} {ans : fictionet_core.layer.Pulled Ab}
+    {s s' : UdpState} {at_ slot : Usize} {ans : fictionet_core.layer.Pulled Ab}
     {sock : Socket U P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     {a : UdpEffect.AddressLists} (reads : UdpEffect.ReadsAs mem.AddressListInst s.addresses a)
     (hRow : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows slot = ok (some sock))
     (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay) (nonempty : es ≠ [])
-    (run : UnsendableRun mem s at_ now ans s') :
+    (run : UnsendableRun mem s at_ ans s') :
     UnsendableRow mem a s s' at_ slot sock es pay ans := by
   have called := unsendable_of_run mem run
   obtain ⟨m, first⟩ | ⟨none_, rfl, rfl⟩ := udp_unsendable_head_or_nothing called
@@ -308,72 +267,61 @@ theorem unsendable_row {mem : memory.Memory UM U P Rows Addr}
     · subst hSame
       exact absurd (List.head?_eq_none_iff.1 (first_copy_head hRow view nonempty none_)) nonempty
     · exact .other hSame (d := sock.deferred) hRow
-  obtain ⟨rfl, _, _, verdict, deferChosen⟩ | ⟨held, notLocal, s2, t, rfl, verdict, drop, recheck, rfl⟩ :=
-    udp_unsendable_head first called
-  · obtain ⟨d, hAfter⟩ := deferred_chosen_rows law deferChosen slot sock hRow
-    by_cases hSame : at_ = slot
-    · subst hSame
-      exact .waits rfl (first_copy_head hRow view nonempty (verdict_first verdict)) verdict hAfter
-    · exact .other hSame hAfter
-  · obtain ⟨sock0, hFields, hRow0, hOther, hView0⟩ : ∃ sock0 : Socket U P,
-        (s2.source4 = s.source4 ∧ s2.source6 = s.source6 ∧ s2.addresses = s.addresses) ∧
-        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s2.rows slot = ok (some sock0) ∧
-        (at_ ≠ slot → sock0 = sock) ∧
-        (at_ = slot → View mem.coreconvertAsRefSelf_MetaSliceMetaInst
-          mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock0.tx (if held then es else es.tail) met pay) := by
-      cases drop with
-      | kept => exact ⟨sock, ⟨rfl, rfl, rfl⟩, hRow, fun _ => rfl, fun _ => view⟩
-      | dropped refuse =>
-        obtain ⟨o, back, hRead, hMut⟩ := law.1 s.rows at_
-        by_cases hSame : at_ = slot
-        · subst hSame
-          obtain rfl := Library.ok_inj (hRead.symm.trans hRow)
-          obtain ⟨hd, tl, rfl⟩ := List.exists_cons_of_ne_nil nonempty
-          obtain ⟨q', hPop, hView'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
-            mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-            mem.coreconvertAsMutSelf_PayloadSliceU8Inst view
-          obtain rfl := Library.ok_inj ((refuse_spec mem s at_ sock back hMut q' hPop).symm.trans refuse)
-          exact ⟨{ sock with tx := q', wait_v6 := .None }, ⟨rfl, rfl, rfl⟩,
-            by rw [(law.2.1 _ _ _ _ hMut _).2 at_, ite_eq_left rfl], fun h => (h rfl).elim, fun _ => hView'⟩
-        · unfold Udp.refuse at refuse
-          rw [hMut, bind_ok] at refuse
-          cases o with
-          | none =>
-            obtain rfl := Library.ok_inj refuse
-            exact ⟨sock, ⟨rfl, rfl, rfl⟩, by rw [law.2.2.2 _ _ _ hMut]; exact hRow,
-              fun _ => rfl, fun h => (hSame h).elim⟩
-          | some old =>
-            obtain ⟨q', _, refuse⟩ := Library.bind_ok_inv refuse
-            obtain rfl := Library.ok_inj refuse
-            exact ⟨sock, ⟨rfl, rfl, rfl⟩,
-              by rw [(law.2.1 _ _ _ _ hMut _).2 slot, ite_eq_right (Ne.symm hSame)]; exact hRow,
-              fun _ => rfl, fun h => (hSame h).elim⟩
-    obtain ⟨o, back, hRead, hMut⟩ := law.1 s2.rows at_
-    by_cases hSame : at_ = slot
-    · subst hSame
-      obtain rfl := Library.ok_inj (hRead.symm.trans hRow0)
-      cases recheck with
-      | none row => cases (Prod.mk.inj (Library.ok_inj (hMut.symm.trans row))).1
-      | some row check =>
-        obtain ⟨hSk, rfl⟩ := Prod.mk.inj (Library.ok_inj (hMut.symm.trans row))
-        obtain rfl := Option.some.inj hSk
-        rw [hFields.1, hFields.2.1, hFields.2.2] at check
-        obtain ⟨es', met', hView', hEntries⟩ := socketCheckSource_entries hM (hView0 rfl) reads check
-        exact .checked rfl (first_copy_head hRow view nonempty (verdict_first verdict)) verdict
-          ⟨by dsimp only; rw [(law.2.1 _ _ _ _ hMut _).2 at_, ite_eq_left rfl], hView', hEntries⟩
-    · obtain rfl := hOther hSame
-      refine .other hSame (d := sock0.deferred) ?_
-      cases recheck with
-      | none row => dsimp only; rw [law.2.2.2 _ _ _ row]; exact hRow0
-      | some row _ =>
-        dsimp only
-        rw [(law.2.1 _ _ _ _ row _).2 slot, ite_eq_right (Ne.symm hSame)]; exact hRow0
+  obtain ⟨held, notLocal, s2, t, rfl, verdict, drop, recheck, rfl⟩ := udp_unsendable_head first called
+  obtain ⟨sock0, hFields, hRow0, hOther, hView0⟩ : ∃ sock0 : Socket U P,
+      (s2.source4 = s.source4 ∧ s2.source6 = s.source6 ∧ s2.addresses = s.addresses) ∧
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s2.rows slot = ok (some sock0) ∧
+      (at_ ≠ slot → sock0 = sock) ∧
+      (at_ = slot → View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+        mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock0.tx (if held then es else es.tail) met pay) := by
+    cases drop with
+    | kept => exact ⟨sock, ⟨rfl, rfl, rfl⟩, hRow, fun _ => rfl, fun _ => view⟩
+    | dropped refuse =>
+      obtain ⟨o, back, hRead, hMut⟩ := law.1 s.rows at_
+      by_cases hSame : at_ = slot
+      · subst hSame
+        obtain rfl := Library.ok_inj (hRead.symm.trans hRow)
+        obtain ⟨hd, tl, rfl⟩ := List.exists_cons_of_ne_nil nonempty
+        obtain ⟨q', hPop, hView'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
+          mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+          mem.coreconvertAsMutSelf_PayloadSliceU8Inst view
+        obtain rfl := Library.ok_inj ((refuse_spec mem s at_ sock back hMut q' hPop).symm.trans refuse)
+        exact ⟨{ sock with tx := q', wait_v6 := .None }, ⟨rfl, rfl, rfl⟩,
+          by rw [(law.2.1 _ _ _ _ hMut _).2 at_, ite_eq_left rfl], fun h => (h rfl).elim, fun _ => hView'⟩
+      · unfold Udp.refuse at refuse
+        rw [hMut, bind_ok] at refuse
+        cases o with
+        | none =>
+          obtain rfl := Library.ok_inj refuse
+          exact ⟨sock, ⟨rfl, rfl, rfl⟩, by rw [law.2.2.2 _ _ _ hMut]; exact hRow,
+            fun _ => rfl, fun h => (hSame h).elim⟩
+        | some old =>
+          obtain ⟨q', _, refuse⟩ := Library.bind_ok_inv refuse
+          obtain rfl := Library.ok_inj refuse
+          exact ⟨sock, ⟨rfl, rfl, rfl⟩,
+            by rw [(law.2.1 _ _ _ _ hMut _).2 slot, ite_eq_right (Ne.symm hSame)]; exact hRow,
+            fun _ => rfl, fun h => (hSame h).elim⟩
+  obtain ⟨o, back, hRead, hMut⟩ := law.1 s2.rows at_
+  by_cases hSame : at_ = slot
+  · subst hSame
+    obtain rfl := Library.ok_inj (hRead.symm.trans hRow0)
+    cases recheck with
+    | none row => cases (Prod.mk.inj (Library.ok_inj (hMut.symm.trans row))).1
+    | some row check =>
+      obtain ⟨hSk, rfl⟩ := Prod.mk.inj (Library.ok_inj (hMut.symm.trans row))
+      obtain rfl := Option.some.inj hSk
+      rw [hFields.1, hFields.2.1, hFields.2.2] at check
+      obtain ⟨es', met', hView', hEntries⟩ := socketCheckSource_entries hM (hView0 rfl) reads check
+      exact .checked rfl (first_copy_head hRow view nonempty (verdict_first verdict)) verdict
+        ⟨by dsimp only; rw [(law.2.1 _ _ _ _ hMut _).2 at_, ite_eq_left rfl], hView', hEntries⟩
+  · obtain rfl := hOther hSame
+    refine .other hSame (d := sock0.deferred) ?_
+    cases recheck with
+    | none row => dsimp only; rw [law.2.2.2 _ _ _ row]; exact hRow0
+    | some row _ =>
+      dsimp only
+      rw [(law.2.1 _ _ _ _ row _).2 slot, ite_eq_right (Ne.symm hSame)]; exact hRow0
 
 end ExplicitRow
-
-#print axioms socketCheckSource_entries
-#print axioms udpCheckSources_row
-#print axioms udpSelectSender_rows
-#print axioms unsendable_row
 
 end StackGlue.Poll

@@ -40,7 +40,7 @@ theorem udpPull_idle_cases {mem : memory.Memory UM U P Rows Addr}
           unspecified_source mem m s1.bootstrap = ok false → Udp.sendable mem s1 m = ok true) ∨
        ∃ at_ m, o = some at_ ∧ Udp.first mem s1 at_ = ok (some m) ∧
           (unspecified_source mem m s1.bootstrap = ok false → Udp.sendable mem s1 m = ok false) ∧
-          Udp.unsendable mem s1 at_ now = ok (ans, s')) := by
+          Udp.unsendable mem s1 at_ = ok (ans, s')) := by
   cases pulls_of_pull mem run with
   | owed owes => cases idle.symm.trans owes
   | idle _ turn => exact ⟨_, _, turn.select mem, .inl ⟨rfl, rfl, fun _ _ h => by cases h⟩⟩

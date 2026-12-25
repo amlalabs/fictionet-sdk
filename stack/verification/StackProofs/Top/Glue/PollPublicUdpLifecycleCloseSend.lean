@@ -2,7 +2,6 @@ import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandles
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOps
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseLayer
-import StackProofs.Top.Glue.PollUdpSendEndsAudit
 import FictionetLayerUdp
 
 /-! # Layer-call equivalence for `close`, `remove_udp`, `recv`, `recv_slice`, and `send_slice` source audit
@@ -168,117 +167,11 @@ theorem udpSockets_recv_slice_eq_udp_call
         unfold Udp.call
         simp only [hRowMut, Std.bind_ok, uncurry_apply_pair, hSockRecv row q hRead hPop]
 
-/-- Exact enqueue source-selection audit on `UdpSockets.send_slice`: extracts
-the exact `(local, remote, source)` passed to `Queue.push` and proves all four
-source-selection cases (the host's own choice for the destination on unbound
-implicit send, unspecified zero when it has none, bound
-address on bound implicit send, `SourceCheck.Unspecified` on acquiring IPv4
-bootstrap `0.0.0.0`, and `Socket.source_of` on explicit sources). -/
-theorem udpSockets_send_slice_source_audit
-    {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (udpRows : RowsLawful (udpRowsOf udp))
-    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {us us' : UdpSocks} {h : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st h data to_ = ok (.Ok (), us')) :
-    ∃ slot row loc rem sc q,
-      sockets.udp.UdpSockets.row_of udp us h = ok (.Ok slot) ∧
-      (udpRowsOf udp).row us.udp.rows slot = ok (some row) ∧
-      udpEndsFrom
-        (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-        (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-        st row to_ data.len (us.payload4_max, us.payload6_max) = ok (.Ok (loc, rem, sc)) ∧
-      (udpRowsOf udp).row us'.udp.rows slot = ok (some { row with tx := q }) ∧
-      rem = to_.remote.address ∧
-      (to_.local = none → row.address = none →
-        UdpSourceFor st to_.remote.address (some loc) ∨
-          (toAddress loc).zero = true ∧ UdpSourceFor st to_.remote.address none) ∧
-      (∀ l, to_.local = some l → loc = l ∧
-        Socket.source_of
-          (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-          (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
-          (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-          (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row l = ok sc) ∧
-      (∀ l, to_.local = none → row.address = some l → loc = l) ∧
-      (row.bootstrap = .Acquiring → to_.local = some (.V4 (Array.repeat 4#usize 0#u8)) →
-        sc = SourceCheck.Unspecified) := by
-  cases udpSockets_send_slice_call udpRows entriesLaw hSend with
-  | @queued _ slot _ row q loc sc selected found _ _ rows _ _ =>
-    have hFound := udpSendEnds_taken found
-    obtain ⟨given, sourced, hEnds⟩ := udpEndsFrom_inv hFound
-    rw [← sourced.remote] at hEnds
-    obtain ⟨hRem, hUnb, hExp, hBnd⟩ := udpSockets_ends_of_symbolic_audit hEnds
-    have hKept : ∀ l, to_.local = some l → given.local = some l := fun l hl => by
-      rw [sourced.kept (.inl (by simp [hl]))]; exact hl
-    have hUnnamed : to_.local = none → row.address = none →
-        UdpSourceFor st to_.remote.address (some loc) ∨
-          (toAddress loc).zero = true ∧ UdpSourceFor st to_.remote.address none := by
-      intro unnamed free
-      cases sourced with
-      | named source => exact absurd source (by simp [unnamed, free])
-      | nothing _ _ picked => exact .inr ⟨hUnb unnamed free, picked⟩
-      | chosen _ _ picked => rw [hExp _ rfl]; exact .inl picked
-    have hExpSc : ∀ l, given.local = some l →
-        Socket.source_of
-          (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-          (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
-          (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-          (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row l = ok sc := by
-      intro l hLoc
-      unfold sockets.udp_calls.ends_of at hEnds
-      split at hEnds
-      · cases Library.ok_inj hEnds
-      · cases hRemA : given.remote.address with
-        | V4 _ =>
-          rw [hRemA] at hEnds; simp only [lift, Std.bind_ok] at hEnds
-          split at hEnds
-          · cases Library.ok_inj hEnds
-          · change (if _ then _ else _) = ok (core.result.Result.Ok (loc, _, sc)) at hEnds
-            split at hEnds
-            · cases Library.ok_inj hEnds
-            · rw [hLoc] at hEnds
-              cases l with
-              | V4 _ =>
-                obtain ⟨sc', hSc', hTail⟩ := Library.bind_ok_inv hEnds
-                obtain ⟨_, _, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hTail))
-                exact hSc'
-              | V6 _ => cases Library.ok_inj hEnds
-        | V6 _ =>
-          rw [hRemA] at hEnds; simp only [lift, Std.bind_ok, uncurry_apply_pair] at hEnds
-          split at hEnds
-          · cases Library.ok_inj hEnds
-          · change (if _ then _ else _) = ok (core.result.Result.Ok (loc, _, sc)) at hEnds
-            split at hEnds
-            · cases Library.ok_inj hEnds
-            · rw [hLoc] at hEnds
-              cases l with
-              | V4 _ => cases Library.ok_inj hEnds
-              | V6 _ =>
-                obtain ⟨sc', hSc', hTail⟩ := Library.bind_ok_inv hEnds
-                obtain ⟨_, _, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hTail))
-                exact hSc'
-    have hBootSc : row.bootstrap = .Acquiring →
-        to_.local = some (.V4 (Array.repeat 4#usize 0#u8)) →
-        sc = SourceCheck.Unspecified := by
-      intro hAcq hZ
-      have hSc := hExpSc _ (hKept _ hZ)
-      unfold Socket.source_of at hSc
-      have hZero32 : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by decide
-      simp only [hAcq, Std.bind_ok, ↓reduceIte, lift, hZero32] at hSc
-      exact (Library.ok_inj hSc).symm
-    exact ⟨slot, row, loc, _, sc, q, selected.selected, rows.read, hFound, rows.wrote, rfl, hUnnamed,
-      fun l hl => ⟨hExp l (hKept l hl), hExpSc l (hKept l hl)⟩,
-      fun l unnamed bound => hBnd l (by rw [sourced.kept (.inr (by simp [bound]))]; exact unnamed) bound, hBootSc⟩
-
 end CloseRemoveRecvAndSendAudit
 
 #print axioms udpSockets_close_eq_udp_call
 #print axioms socketSet_remove_udp_eq_udp_call
 #print axioms udpSockets_recv_eq_udp_call
 #print axioms udpSockets_recv_slice_eq_udp_call
-#print axioms udpSockets_send_slice_source_audit
 
 end StackGlue.Poll
