@@ -26,8 +26,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
 /-- The text's rules of IP are the model's. -/
 theorem ipRules_eq (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ipRules s = m.ipRules := by
-  show IpLayerTop.ipNativeRoutedRfc s.ip [] [] [] publicInitialSix = _
-  rw [c.stood.with_.holds.ip]
+  rw [ipRules_code, c.stood.with_.holds.ip]
 
 /-- The text's rules of TCP are the model's. -/
 theorem tcpRules_eq (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :

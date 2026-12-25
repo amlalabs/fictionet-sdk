@@ -90,7 +90,7 @@ theorem allDoneIp (c : CallRan codeOffsets s n call m next seen entries calls it
   obtain ⟨_, readDuties, wakesDuties⟩ := ip_duties_wake_before c.there
   obtain rfl := Library.ok_inj (readDuties.symm.trans read)
   obtain ⟨ipClock, dutiesClock⟩ := c.ipOnClock
-  rw [← c.records.ipLog, ← c.holds.ip] at wakes wakesDuties
+  rw [← c.records.ipLog, ← c.holds.ip, ← ipRules_code] at wakes wakesDuties
   obtain ⟨_, _, _, _, _, _, _, here, same, loop⟩ := c.sending_loop sending took
   rw [← same] at read
   have later := egress_loop_ip_later (public_poll_step_laws p) loop rfl here read

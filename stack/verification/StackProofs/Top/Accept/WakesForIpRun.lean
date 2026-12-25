@@ -50,9 +50,7 @@ theorem WakeIp.of_call {s : Settings} {before after : p.State} (call : PublicCal
     show ∀ t, Deadline (ipRules s) r.ipLog t →
       Before (countsFrom step.now asked.micros.val) (due.map (·.micros.val)) t
     intro t deadline
-    rw [logs] at deadline
-    change Deadline (IpLayerTop.ipNativeRoutedRfc s.ip [] [] [] publicInitialSix) next.ipLog t at deadline
-    rw [settings] at deadline
+    rw [logs, ipRules_code, settings] at deadline
     exact inTime.ip t deadline
   | pollDelay asked wait nextIface ran =>
     obtain ⟨-, rfl⟩ := PollDelayRead.of_run ran
@@ -62,9 +60,7 @@ theorem WakeIp.of_call {s : Settings} {before after : p.State} (call : PublicCal
       Before (countsFrom step.now asked.micros.val)
         (wait.map fun d => countsFrom step.now asked.micros.val + (d.micros.val : Int)) t
     intro t deadline
-    rw [logs] at deadline
-    change Deadline (IpLayerTop.ipNativeRoutedRfc s.ip [] [] [] publicInitialSix) next.ipLog t at deadline
-    rw [settings] at deadline
+    rw [logs, ipRules_code, settings] at deadline
     exact inTime.ip t deadline
   | _ => exact True.intro
 
