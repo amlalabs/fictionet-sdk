@@ -72,7 +72,7 @@ theorem open_refused_clock (rel : TcpRel mem laws config key cookieKey deviceMtu
   obtain ⟨-, _, base, -⟩ := rel
   cases call with
   | OpenPassive => exact (call_open_passive_says base.toRel run).2 e rfl
-  | OpenActive => exact (call_open_active_says base.toRel run).2 e rfl
+  | OpenActive => exact (call_open_active_says base.toRel run).2.1 e rfl
   | _ => cases opens
 
 /-- An OPEN is answered with a name or refused. -/
