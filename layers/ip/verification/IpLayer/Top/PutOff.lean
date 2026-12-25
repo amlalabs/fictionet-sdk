@@ -1,5 +1,6 @@
 import IpLayer.Effect.New
 import IpLayer.Lemmas.DeferralKept
+import IpLayer.Lemmas.Expire
 import IpLayer.Top.Join.Retries
 import IpLayer.Top.Rfc.NoticeAddress
 
@@ -98,6 +99,9 @@ theorem arrive_deferral (laws : MemLaws mem) {below : fictionet_interface_packet
     (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
       mem).arrive ip now below = ok (a, ip')) : DeferralKept ip ip' :=
   (ip_arrive_moves laws run).1.moves.deferral
+
+theorem expire_deferral (laws : MemLaws mem) (ran : Ip.expire mem ip now = ok ip') : DeferralKept ip ip' :=
+  (ip_expire_moves laws ran).deferral
 
 /-- `prepare` offered the first message and the layer below put it off: IP waits with that message,
 to the time it was told, and with no other. -/
