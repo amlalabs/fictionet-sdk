@@ -11,7 +11,8 @@ No run of `ControlRun` has the step of a host that
 * says that such a packet has a Next Header it does not recognize, and tells the source nothing, with no reason (`unrecognized_untold_refuted`);
 * hands up a packet to an interface-local group from another node (`interface_local_refuted`), or one with too much padding (`padded_refuted`);
 * leaves an Echo Request to a group unanswered with no reason (`group_echo_refuted`);
-* gives up a reassembly whose deadline is still to come, for a fragment of another datagram (`fragment_keeps_live_reassemblies`).
+* gives up a reassembly whose deadline is still to come for a fragment of another datagram, but the oldest one when every place is
+  taken (`fragment_keeps_live_reassemblies`).
 
 `echo_sound`, `ah_packet`, `esp_packet`, `local_packet`, `padded_packet` and `echo_packet` are packets these speak of. -/
 
@@ -165,35 +166,55 @@ theorem group_echo_refuted {now : Nat} {p : List UInt8} {group : Bool} {out : Ho
 
 /-- A fragment of the datagram `k` arrives at the clock `now`, and the host takes it in or drops it. -/
 def FragmentArrives (now : Nat) (k : Key) : Whole.Ev → Prop
-  | .frag4 t p _ | .discardOverlap4 t p _ | .dropFull4 t p _ => t = now ∧ k = Host.key4 p
+  | .frag4 t p _ | .discardOverlap4 t p _ => t = now ∧ k = Host.key4 p
   | .frag6 t p _ position _ => t = now ∧ k = .v6 (source6 p) (destination6 p) (fragId p position)
-  | .dropFull6 t p _ => t = now ∧ ∃ position field, walked bare p = .fragment position field ∧
-      k = .v6 (source6 p) (destination6 p) (fragId p position)
   | _ => False
 
-/-- No rule for a fragment that arrives touches a reassembly of another datagram. -/
+/-- The reassembly of `other` is the one a host may give up at the clock `now` for a fragment of the datagram `k`: every place is
+taken, none by `k` or by a reassembly past its deadline, and it is the oldest. -/
+def GivesWay (q : Whole.State) (now : Nat) (k other : Key) (r : Reassembly) : Prop :=
+  q.slots ≤ q.reasm.length ∧ (∀ e ∈ q.reasm, e.1 ≠ k ∧ now < e.2.deadline) ∧ q.reasm.head? = some (other, r)
+
+/-- A fragment kept leaves every reassembly of another datagram as it is, but one that gives way. -/
+theorem keep_others {q : Whole.State} {now : Nat} {k other : Key} {r r' : Reassembly} (there : (other, r) ∈ q.reasm) (apart : other ≠ k)
+    (due : (∀ r, (k, r) ∉ q.reasm) → q.slots ≤ q.reasm.length → ∀ e ∈ q.reasm, now < e.2.deadline) :
+    (other, r) ∈ q.keep k r' ∨ GivesWay q now k other r := by
+  unfold Whole.State.keep
+  split
+  · exact .inl (List.mem_map.mpr ⟨_, there, by simp [apart]⟩)
+  · rename_i none_
+    have new : ∀ e ∈ q.reasm, e.1 ≠ k := fun e he is => none_ (List.any_eq_true.mpr ⟨e, he, decide_eq_true is⟩)
+    split
+    · rename_i full
+      have live := due (fun r h => new _ h rfl) full
+      match h : q.reasm, there with
+      | _ :: _, .head _ => exact .inr ⟨full, fun e he => ⟨new e he, live e he⟩, by rw [h]; rfl⟩
+      | _ :: _, .tail _ there => exact .inl (List.mem_append_left _ there)
+    · exact .inl (List.mem_append_left _ there)
+
+/-- No rule for a fragment that arrives touches a reassembly of another datagram, but one that gives way. -/
 theorem step_keeps_others {cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} {now : Nat} {k other : Key} {r : Reassembly}
     (arrives : FragmentArrives now k ev) (step : Whole.Step cfg ipChoices q ev q') (there : (other, r) ∈ q.reasm)
-    (apart : other ≠ k) : (other, r) ∈ q'.reasm := by
+    (apart : other ≠ k) : (other, r) ∈ q'.reasm ∨ GivesWay q now k other r := by
   cases ev <;> try exact arrives.elim
-  case dropFull4 => obtain ⟨_, _, _, _, _, rfl⟩ := step; exact there
-  case dropFull6 => obtain ⟨_, _, rfl⟩ := step; exact there
   all_goals obtain ⟨rfl, rfl⟩ := arrives
   case discardOverlap4 =>
     obtain ⟨_, _, _, _, _, _, _, _, _, rfl⟩ := step
-    exact List.mem_filter.mpr ⟨there, decide_eq_true apart⟩
+    exact .inl (List.mem_filter.mpr ⟨there, decide_eq_true apart⟩)
   case frag4 =>
-    obtain ⟨_, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := step <;>
-      exact List.mem_append_left _ (List.mem_filter.mpr ⟨there, decide_eq_true apart⟩)
+    obtain ⟨_, _, _, _, _, _, _, opens, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := step <;>
+      exact keep_others there apart fun new => opens.elim (·.2.1) fun ⟨r, h, _⟩ => absurd h (new r)
   case frag6 =>
-    obtain ⟨_, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := step <;>
-      exact List.mem_append_left _ (List.mem_filter.mpr ⟨there, decide_eq_true apart⟩)
+    obtain ⟨_, _, _, _, _, _, opens, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := step <;>
+      exact keep_others there apart fun new => opens.elim (·.2.1) fun ⟨r, h, _⟩ => absurd h (new r)
 
-/-- When a fragment arrives, every reassembly of another datagram whose deadline is still to come stays as it is. -/
+/-- When a fragment arrives, every reassembly of another datagram whose deadline is still to come stays as it is, but one: when every
+place is taken, none by a reassembly past its deadline, the oldest gives way to a new datagram. -/
 theorem fragment_keeps_live_reassemblies {ev : Whole.Ev} {now : Nat} {k : Key} (known : wholeEvent e = some ev)
     (arrives : FragmentArrives now k ev) (run : ControlRun c₀ start (log ++ [e]) st) :
     ∃ before, ControlRun c₀ start log before ∧ IpNativeRoutedStep c₀ before e st ∧
-      ∀ other r, (other, r) ∈ before.q.reasm → other ≠ k → now < r.deadline → (other, r) ∈ st.q.reasm := by
+      ∀ other r, (other, r) ∈ before.q.reasm → other ≠ k → now < r.deadline →
+        (other, r) ∈ st.q.reasm ∨ GivesWay before.q now k other r := by
   obtain ⟨before, ran, step, -⟩ := last_event run
   refine ⟨before, ran, step, fun other r there apart _ => ?_⟩
   cases e with
