@@ -37,7 +37,7 @@ private theorem WroteBy.lower_or_turn {now : time.Instant} {kind : IpStepKind p.
   | transport made => cases made <;> exact .inr ⟨_, rfl⟩
 
 /-- At each step that can write, the stack has the settings of the program. -/
-private theorem CallRan.settings (c : CallRan o s n call m next seen entries calls items g r step) {turn : p.TransportTurn}
+theorem CallRan.settings (c : CallRan o s n call m next seen entries calls items g r step) {turn : p.TransportTurn}
     (starts : TurnStarts after.ifaceState turn) {dev : p.D} {at_ : PublicModel p}
     (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ at_) :
     HasSettings turn.iface.stack (heldBy step.addressing false) g.routes := by
@@ -53,7 +53,8 @@ private theorem CallRan.settings (c : CallRan o s n call m next seen entries cal
   rwa [context, same, ← c.ran.shown.addressing_eq] at has
 
 /-- **On Ethernet, with no Redirect, an IPv4 frame that a call writes from an address of the interface goes to the right
-station.** `owes`: at each step that can write, an IPv4 message in IP's ring has the hop the routes gave. -/
+station.** `owes`: at each step that can write, an IPv4 message in IP's ring from an address of the
+interface has the hop the routes gave. -/
 theorem CallRan.station (c : CallRan o s n call m next seen entries calls items g r step) (named : NamedHeld m g) (ethernet : s.medium = .Ethernet)
     (plain : ∀ f ∈ g.got.map Prod.snd ++ step.read, ¬ Redirects f)
     (owes : ∀ {turn : p.TransportTurn} {dev : p.D} {part : List (PublicObservation p)} {at_ : PublicModel p},
@@ -61,7 +62,9 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
       PublicReached p ⟨turn.iface, dev, turn.sockets⟩ at_ →
       ∀ {plan ready}, tx.Stack.prepare_lower turn.iface.stack = ok (some (.Ip plan), ready) →
         ∃ owed, IpLayerQueue.Owes (StackEffect.Tx.ipMem p.R p.MB) ready.ip.host.icmp owed ∧
-          ∀ f ∈ owed, f.nextHop.length = 4 → ∃ made, OwedRight g step (liveAddrs4 turn.iface.stack.ip) f made)
+          ∀ f ∈ owed, f.nextHop.length = 4 → 20 ≤ f.bytes.length ∧
+            (v4Src f.bytes ∈ (heldBy step.addressing false).map Prod.fst →
+              ∃ made, OwedRight g step (liveAddrs4 turn.iface.stack.ip) f made))
     {frame : List U8} (wrote : frame ∈ step.wrote) (ipv4 : word frame 12 = 0x0800)
     (own : long frame 26 ∈ (heldBy step.addressing false).map Prod.fst) : RightStation g step frame := by
   obtain ⟨rows, listed, steps⟩ := c.ordered.valid.ipSteps
@@ -86,7 +89,7 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
     obtain ⟨_, at_⟩ := stands.starts turn states
     exact LowerProduced.station made (by simp [ipCallsWriting, by_.1]) at_.lower.called
       (at_.lower.medium.trans medium) (c.settings starts at_)
-      (fun _ member live => heard states (at_.row_named medium member live)) (owes starts first follows at_) ipv4 c.stood.settings.held.given.single
+      (fun _ member live => heard states (at_.row_named medium member live)) (owes starts first follows at_) ipv4 own c.stood.settings.held.given.single
   · have states := IpStepKind.states_of_turn kind
     obtain ⟨_, _, _, _, -, frame⟩ := stands.frame kind by_
     obtain ⟨_, at_⟩ := stands.starts turn states
