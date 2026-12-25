@@ -31,12 +31,23 @@ is, why, and whether it is meant to go away. Kinds are as in
   created by a peer's ARP packet naming this host gives way, least recently
   updated first, to a new peer or to a lookup of this host's; a place this host
   resolved is never taken by a peer's packet and gives way only to another
-  lookup of this host's, least recently updated first. A pair the program names
-  (`learn_neighbour4`) is treated as one from a peer: for an address with no
-  place it takes a free one, or pushes out a peer's, and it can be pushed out
-  itself. With no such place it is not kept, and the call does not say so. When
-  the cache lacks a target, an ARP request goes as soon as the one-per-second
-  per-target spacing allows, with no global hold-back.
+  lookup of this host's, least recently updated first. When the cache lacks a
+  target, an ARP request goes as soon as the one-per-second per-target spacing
+  allows, with no global hold-back.
+
+  A pair the program names (`learn_neighbour4`) is merged as one from a peer's
+  ARP packet that is not gratuitous (next section); one for a group or broadcast
+  address is not taken. If its address has a place already (its pair in date or
+  not, its lookup under way, or its failed lookup still held), the pair goes
+  there, and a place that was this host's stays this host's. Otherwise it takes
+  a free place. With none free it takes the place of a lookup of this host's
+  whose first request is not written yet, unless a request for that address went
+  within the last second; a peer's packet never does this. That lookup starts
+  again when its datagram is next tried. With no such lookup the pair takes the
+  place of a peer's pair, least recently updated first. In a place it took from
+  the free ones, a lookup or a peer, it counts as a peer's pair and gives way as
+  one. With none of these places it is not kept. The call does not say whether
+  the pair was kept.
 - **RFC 826 (Packet Reception, Packet Generation):** assumes an unbounded
   translation table and states no rule against dropping an entry early (its
   "Related issue" section notes aging as optional). RFC 1122 section 2.3.2.1
@@ -94,11 +105,10 @@ is, why, and whether it is meant to go away. Kinds are as in
 - **Does:** a user of the link can teach it an IPv4 pair (`Link::learn`). The
   pair is merged as one from an ARP reply is (`Arp.learned`), the lock time
   included, so within `LOCK_MS` of the entry's last update another hardware
-  address is not taken. It counts as a peer's pair in the bounded table (above):
-  with no place for it, it takes that of the peer's pair updated least recently,
-  and where none gives way it is itself not taken. At the last number of the
-  clock, which stands for no time, the lock time does not hold: the pair
-  replaces one updated less than a second ago. That is a defect (#1330).
+  address is not taken. "Bounded ARP table" (above) says which place it takes
+  and when it has none. At the last number of the clock, which stands for no
+  time, the lock time does not hold: the pair replaces one updated less than a
+  second ago. That is a defect (#1330).
   A pair for a multicast address, the limited broadcast address or a directed
   broadcast address of the interface is not taken. The sender filter below is
   not applied to it.

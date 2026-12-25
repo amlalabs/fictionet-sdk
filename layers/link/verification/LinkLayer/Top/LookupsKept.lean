@@ -34,6 +34,10 @@ theorem WaitsUntil.pull {answer} (waits : WaitsUntil a address t) (ran : linkTak
 
 namespace LookupsKept
 
+/-- The list of directed broadcasts is the same. -/
+theorem broadcast_list (kept : LookupsKept a b) :
+    b.ipv4_broadcasts = a.ipv4_broadcasts ∧ b.broadcasts_len = a.broadcasts_len := Prod.mk.inj kept.broadcasts
+
 theorem refl (a : ArrayLink) : LookupsKept a a := ⟨id, id, rfl⟩
 
 theorem trans (first : LookupsKept a b) (second : LookupsKept b c) : LookupsKept a c :=
