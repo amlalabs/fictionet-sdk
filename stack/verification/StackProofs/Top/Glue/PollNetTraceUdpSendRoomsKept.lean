@@ -99,7 +99,7 @@ theorem UdpRoomsMade.added {before after : UdpSocks} (rooms : UdpRoomsMade udp b
 /-- The place `send_room` takes says it, on a row whose own checks are plain. -/
 theorem udpSplitEnds_made {table : UdpSocks} {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {row : Socket U P} {to_ : sockets.udp.UdpTo} {len place : Usize}
     {loc rem : addresses.Address} {check : SourceCheck} (plain : UdpRowPlain row)
-    (found : udpSplitEnds udp table st row to_ len = ok (.Ok (loc, rem, check))) :
+    (found : udpSplitEnds udp st row to_ len = ok (.Ok (loc, rem, check))) :
     UdpRoomMade row ⟨to_, place, len, udpFromZero check⟩ := by
   obtain ⟨srcPort, dstPort, rfl, family, _, given, sourced, source⟩ := udpSplitEnds_source found
   obtain ⟨zero, _, _⟩ := udpSplitEnds_unspecified plain found

@@ -49,8 +49,7 @@ def RoutedFirstPoll (r0 r1 : routes.Route4) (sources : fictionet_layer_link.Sour
     ok (.None, routedPolled configured, ⟨[], none⟩, out) ∧
   facade.aux_gen_set configured.stack.config_gen false = ok out.config_gen ∧
   out.tcp.host.device_mtu = 1500#u32 ∧ out.tcp.count = 0#usize ∧ out.udp.count = 0#usize ∧
-  out.udp.udp.source4 = bareIpLoopbackCidr.address ∧ out.udp.udp.size4_max = 1480#usize ∧
-  out.udp.payload4_max = 1472#usize
+  out.udp.udp.source4 = bareIpLoopbackCidr.address ∧ out.udp.udp.size4_max = 1480#usize
 
 /-- The routed loopback's builder, configure and first poll, with the
 configured stack's readbacks and the first poll's settled socket set. -/
@@ -87,9 +86,7 @@ theorem routed_first_poll_ready (r0 r1 : routes.Route4)
         addresses := configured.stack.addresses
         size4_max := 1480#usize
         size6_max := 1460#usize
-        rows }
-      payload4_max := 1472#usize
-      payload6_max := 1452#usize },
+        rows } },
     config_gen := gen }
   have pollRun := bare_ip_loopback_first_poll configured ss synced stamp now unchanged ready.medium
     idle.generation ready.generation syncRun

@@ -32,8 +32,8 @@ theorem PublicSourceState.sync_sockets_slow {s : iface.InterfaceOf R MB} {ss ss'
     (storage : UdpStorageLaws (udpMemOf udp)) (addresses : UdpAddressesLawful udp)
     (sources : StackUdpSourcesValid s.stack)
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
-    (∃ addrs checked payload4 payload6 acquiring generation,
-      SocketsSync tcp udp s ss ss' addrs checked payload4 payload6 acquiring generation ∧
+    (∃ addrs checked acquiring generation,
+      SocketsSync tcp udp s ss ss' addrs checked acquiring generation ∧
       UdpEffect.ReadsAs (udpMemOf udp).AddressListInst addrs (addressListsOf s.stack.addresses) ∧
       UdpTableChecked (udpMemOf udp) (addressListsOf s.stack.addresses) (syncedUdp s ss.udp.udp addrs) checked ∧
       UdpUnblocked (udpMemOf udp) checked ss'.udp.udp) ∧
@@ -46,7 +46,7 @@ theorem PublicSourceState.sync_sockets_slow {s : iface.InterfaceOf R MB} {ss ss'
         (·.rechecked (udpSyncLive s.stack).s4 (udpSyncLive s.stack).s6 (udpSyncLive s.stack).addrs))
       lookups refusal := by
   have laws := udpRowsOkOfLawful storage.rows
-  obtain ⟨addrs, checked, payload4, payload6, acquiring, generation, sync⟩ := sync_sockets_slow_iff.mp run
+  obtain ⟨addrs, checked, acquiring, generation, sync⟩ := sync_sockets_slow_iff.mp run
   have reads := addresses ss.udp.udp.addresses s.stack.addresses addrs sync.stored
   -- UDP's part of `unblocked`.
   have pair := (pair_unblocked_socket_eq tcp udp s.stack.turn initControl.holder
@@ -69,7 +69,7 @@ theorem PublicSourceState.sync_sockets_slow {s : iface.InterfaceOf R MB} {ss ss'
   have next := st.synced storage (udpSyncTold s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max)
     (udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2) (live := udpSyncLive s.stack) rfl rfl reads installedOk
     sync.checks
-  refine ⟨⟨addrs, checked, payload4, payload6, acquiring, generation, sync, reads, table, cleared⟩,
+  refine ⟨⟨addrs, checked, acquiring, generation, sync, reads, table, cleared⟩,
     (next.framed laws ⟨by rw [cleared.fields], cleared.count, fun i _ => ⟨fun none => ?_, fun sock some_ => ?_⟩⟩).2
       (by rw [cleared.fields])⟩
   · rw [cleared.row i, none, Std.bind_ok]; rfl

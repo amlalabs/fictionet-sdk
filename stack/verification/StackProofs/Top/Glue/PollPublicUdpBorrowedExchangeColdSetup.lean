@@ -77,7 +77,7 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
       sockets.SocketSet.add_udp borrowTcpSocketsMemory borrowUdpSockMem s₁ = ok (.Ok hB, s₂) ∧
       borrowedUdpBind s₂ hA portA = ok (.Ok (), s₃) ∧
       borrowedUdpBind s₃ hB portB = ok (.Ok (), s₄) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 → data.length ≤ (udpLimits st).1.val →
         borrowedUdpSend s₄ st hA data ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), s₅)) ∧
       (∀ (now : U64) (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8))
           (sendOut : Slice U8), req.options.val = [] →
@@ -283,26 +283,24 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
   let rowA1 : BorrowRow := { rowA0 with tx := qTx }
   let s₅ : AppBorrowSockets :=
     { s₂ with udp := { s₂.udp with udp := { ss.udp.udp with rows := mkSlice [rowA1, rowB0] (by simp) } } }
-  have hSend : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
+  have hSend : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 → data.length ≤ (udpLimits st).1.val →
       borrowedUdpSend s₄ st hA data ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), s₅) := by
-    intro RS MS st hSrc
+    intro RS MS st hSrc short
     have hRun : sockets.udp_calls.UdpSockets.send_slice borrowUdpSockMem s₄.udp st hA data
         ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), s₅.udp) := by
       have hM0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s₄.udp.udp.rows 0#usize =
           ok (some rowA0, fun o => s₄.udp.udp.rows.set_opt 0#usize o) := by
         apply borrow_mutable_row s₄.udp 0#usize rowA0; simp [s₄, mkSlice_val]
       have hEnds : sockets.udp_calls.ends_of bMetaRead bMetaWrite bPayRead bPayWrite rowA0
-          ⟨⟨.V4 ip, portB⟩, none⟩ data.len (s₄.udp.payload4_max, s₄.udp.payload6_max) =
+          ⟨⟨.V4 ip, portB⟩, none⟩ data.len (udpLimits st) =
           ok (.Ok (coldBorrowWildcard, .V4 ip, .Unchecked)) := by
-        have hSizeOk : ¬ data.len > core.num.Usize.MAX := by
-          change ¬ core.num.Usize.MAX.val < data.len.val
-          have hM : core.num.Usize.MAX.val = Usize.max := rfl
-          rw [hM]; scalar_tac
+        have hSizeOk : ¬ data.len > (udpLimits st).1 := by
+          change ¬ (udpLimits st).1.val < data.length
+          omega
         unfold sockets.udp_calls.ends_of
-        have hP4 : s₄.udp.payload4_max = core.num.Usize.MAX := start.udpPay4Max
         simp only [rowA0, concreteEmptySocket, nonzeroA, nonzeroB, decide_false, Bool.or_self,
-          Bool.false_eq_true, ↓reduceIte, lift, Std.bind_ok, remoteValid, hP4]
-        change (if data.len > core.num.Usize.MAX then _ else _) = _
+          Bool.false_eq_true, ↓reduceIte, lift, Std.bind_ok, uncurry_apply_pair, remoteValid]
+        change (if data.len > (udpLimits st).1 then _ else _) = _
         simp only [hSizeOk, ↓reduceIte]
       have hPush' : Queue.push bMetaRead bMetaWrite bPayRead bPayWrite rowA0.tx coldBorrowWildcard
           (.V4 ip) portB (.Outbound rowA0.port .Unchecked 0#u8 e1.hop_limit e1.df_mode) data =

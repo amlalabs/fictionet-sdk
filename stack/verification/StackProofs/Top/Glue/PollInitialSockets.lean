@@ -52,8 +52,6 @@ structure SocketSetNewFields
   tcpEpoch : ss.tcp.epoch = 0#u64
   tcpRoomGiven : ss.tcp.room_given = false
   udpCount : ss.udp.count = 0#usize
-  udpPayload4Max : ss.udp.payload4_max = core.num.Usize.MAX
-  udpPayload6Max : ss.udp.payload6_max = core.num.Usize.MAX
   configGen : ss.config_gen = 0#u64
   arrivedChanged : ss.arrived_changed = false
   /-- The sizes the set tells are the layers'. -/

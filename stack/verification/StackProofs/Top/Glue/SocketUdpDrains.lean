@@ -113,7 +113,7 @@ abbrev udpSetOfFailed (out : U32 × Rows × Usize × Usize × U32 × U128 × Add
     Option fictionet_interface_datagrams.SendRefusal × Usize × Array U8 32#usize × U64 × U64 ×
     fictionet_layer_udp.BootstrapMode UM × Option fictionet_interface_datagrams.TooBig ×
     fictionet_layer_udp.memory.Config × UE × Usize × Usize × Usize ×
-    Usize × Usize × Bool) : UdpSet :=
+    Bool) : UdpSet :=
   { set := out.1,
     udp :=
       { rows := out.2.1, turn := out.2.2.1, chosen := out.2.2.2.1, source4 := out.2.2.2.2.1,
@@ -126,9 +126,7 @@ abbrev udpSetOfFailed (out : U32 × Rows × Usize × Usize × U32 × U128 × Add
     entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
     count := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
     queue_entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    queue_bytes := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    payload4_max := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    payload6_max := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 }
+    queue_bytes := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 }
 
 /-- `pull_all` is a run of UDP's own pulls. Their refusals are noted, in order, and nothing else in
 the set's UDP part changes. It says so when one of them handed a report up. -/

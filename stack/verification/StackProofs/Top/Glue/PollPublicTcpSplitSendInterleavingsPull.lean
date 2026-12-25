@@ -69,7 +69,7 @@ theorem socketSet_pull_transports_frame (laws : TcpStorageLaws TcpMem) (law : Sl
 theorem sync_sockets_slow_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {s : iface.InterfaceOf R MB}
     {before after : Socks} (run : iface.InterfaceOf.sync_sockets_slow tcp udp s before = ok after) :
     TcpSlotFrame tcp slot before.tcp after.tcp := by
-  obtain ⟨_, _, _, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
+  obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   have last := socketSet_unblocked_frame (udp := udp) laws slot sync.unblocked
   refine TcpSlotFrame.trans ?_ last
   exact .of_host (.of_rows rfl) rfl rfl id id

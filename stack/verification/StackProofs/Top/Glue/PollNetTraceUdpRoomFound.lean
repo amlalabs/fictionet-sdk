@@ -30,7 +30,7 @@ def PublicCall.RoomFound {before after : p.State} (call : PublicCall p before af
   | .udpSendRoom h _ len to_ answer _ _ _ _ => h = handle ∧ (∃ first, answer = .Ok first) ∧
       ∃ slot entry row loc, UdpSplitEntryAt p.udp before.sockets.udp h slot entry ∧
         (udpRowsOf p.udp).row before.sockets.udp.udp.rows slot = ok (some row) ∧
-        udpSendEnds p.udp before.sockets.udp before.ifaceState.stack entry.df_mode row to_ len =
+        udpSendEnds p.udp before.ifaceState.stack entry.df_mode row to_ len =
           ok (.Ok (loc, to_.remote.address, check))
   | _ => False
 

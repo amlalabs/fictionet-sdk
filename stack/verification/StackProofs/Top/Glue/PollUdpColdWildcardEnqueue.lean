@@ -132,7 +132,6 @@ theorem coldWildcardAdmission_of_send_slice
         ∀ e', es'.val[slot.val]? = some e' → e'.pending.len = core.num.Usize.MAX) ∧
       us'.set = us.set ∧ us'.count = us.count ∧
       us'.queue_entries = us.queue_entries ∧ us'.queue_bytes = us.queue_bytes ∧
-      us'.payload4_max = us.payload4_max ∧ us'.payload6_max = us.payload6_max ∧
       us'.udp.turn = us.udp.turn ∧ us'.udp.chosen = us.udp.chosen ∧
       us'.udp.source4 = us.udp.source4 ∧ us'.udp.source6 = us.udp.source6 ∧
       us'.udp.addresses = us.udp.addresses ∧

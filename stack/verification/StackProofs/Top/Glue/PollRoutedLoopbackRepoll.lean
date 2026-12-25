@@ -58,7 +58,6 @@ structure RoutedSyncedSockets (ss : AppVecSockets) : Prop where
   source6 : ss.udp.udp.source6 = 0#u128
   size4 : ss.udp.udp.size4_max = 1480#usize
   size6 : ss.udp.udp.size6_max = 1460#usize
-  payload4 : ss.udp.payload4_max = 1472#usize
   due : ss.tcp.due_at = 0#u64
   input : ss.tcp.input = false
 
@@ -134,9 +133,7 @@ theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0)
         addresses := reconfigured.stack.addresses
         size4_max := 1480#usize
         size6_max := 1460#usize
-        rows }
-      payload4_max := 1472#usize
-      payload6_max := 1452#usize },
+        rows } },
     config_gen := gen }
   have pulled := bare_ip_loopback_pull_after_receive reconfigured synced x x rowsVal empty empty
     settled.udpError settled.reports ready.noNotices ready.linkLater ready.sixCurrent

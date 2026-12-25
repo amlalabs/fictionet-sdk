@@ -103,8 +103,8 @@ structure PublicSourceSynced
   ret : SyncSocketsSlowReturn tcp udp s ss ss'
   /-- The native stages. The sources, addresses and sizes are written, then every source is
   checked, then the marks are cleared. -/
-  stages : ∃ addrs checked payload4 payload6 acquiring generation,
-    SocketsSync tcp udp s ss ss' addrs checked payload4 payload6 acquiring generation ∧
+  stages : ∃ addrs checked acquiring generation,
+    SocketsSync tcp udp s ss ss' addrs checked acquiring generation ∧
     UdpEffect.ReadsAs (udpMemOf udp).AddressListInst addrs (addressListsOf s.stack.addresses) ∧
     UdpTableChecked (udpMemOf udp) (addressListsOf s.stack.addresses) (syncedUdp s ss.udp.udp addrs) checked ∧
     UdpUnblocked (udpMemOf udp) checked ss'.udp.udp

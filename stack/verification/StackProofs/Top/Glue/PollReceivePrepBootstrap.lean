@@ -317,7 +317,7 @@ theorem sync_sockets_slow_related
     {acquiring : Bool} {gen' : U64}
     {control : Control}
     {joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
-    (sync : SocketsSync tcp udp self ss ss' addrs' u' payload4 payload6 acquiring gen')
+    (sync : SocketsSync tcp udp self ss ss' addrs' u' acquiring gen')
     (related : Related self ss control joined) :
     iface.InterfaceOf.sync_sockets_slow tcp udp self ss = ok ss' ∧
     ss'.config_gen = gen' ∧
@@ -339,7 +339,7 @@ theorem sync_sockets_slow_related
   obtain ⟨gen'', hset', hflag'⟩ := has_aux_flag_aux_gen_set self.stack.config_gen acquiring
   rw [hgen] at hset'
   obtain rfl := Library.ok_inj hset'
-  refine ⟨sync_sockets_slow_iff.2 ⟨_, _, _, _, _, _, sync⟩, hgenEq, hgenEq ▸ hflag',
+  refine ⟨sync_sockets_slow_iff.2 ⟨_, _, _, _, sync⟩, hgenEq, hgenEq ▸ hflag',
     fun hclean => hgenEq ▸ needs_config_sync_aux_gen_self acquiring hclean hgen, ?_⟩
   · refine Related.frame related
       (fun j => ⟨j.lower, ⟨ss'.tcp.host, j.upper.first_number, ss'.udp.udp,

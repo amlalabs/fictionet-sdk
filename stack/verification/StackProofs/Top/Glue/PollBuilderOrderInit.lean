@@ -21,8 +21,7 @@ and `net/src/iface/arenas.rs::set_on`):
 3. `Udp.new` runs with cold `HostConfig` (`source4 = 0`, `source6 = 0`,
    `size4_max = 0`, `size6_max = 0`) and `UdpAddresses.NONE`, passing the UDP
    state directly to `SocketSet.new`.
-4. `SocketSet.new` keeps original transport state and metadata (`config_gen = 0`,
-   `payload4_max = Usize.MAX`, `payload6_max = Usize.MAX`, `tcp.count = 0`,
+4. `SocketSet.new` keeps original transport state and metadata (`config_gen = 0`, `tcp.count = 0`,
    `udp.count = 0`), establishes both `OpenResolutionRelWithSettle` /
    `TcpEventMtuOpenRel` at `0#u32` and `UdpConfiguredStableRel` (empty sending
    queue), and guarantees `needs_config_sync = ok true` before the first poll. -/
@@ -237,8 +236,6 @@ theorem initial_sockets_of_builder_cold
     ss.udp.udp.source6 = 0#u128 ∧
     ss.udp.udp.size4_max = 0#usize ∧
     ss.udp.udp.size6_max = 0#usize ∧
-    ss.udp.payload4_max = core.num.Usize.MAX ∧
-    ss.udp.payload6_max = core.num.Usize.MAX ∧
     ss.config_gen = 0#u64 ∧
     ss.config_gen ≠ s.stack.config_gen ∧
     facade.needs_config_sync ss.config_gen s.stack.config_gen = ok true ∧
@@ -269,8 +266,7 @@ theorem initial_sockets_of_builder_cold
     by rw [hFields.udpLayerEq]; exact hUdpCold.1,
     by rw [hFields.udpLayerEq]; exact hUdpCold.2.1,
     by rw [hFields.udpLayerEq]; exact hUdpCold.2.2.1,
-    by rw [hFields.udpLayerEq]; exact hUdpCold.2.2.2.1,
-    hFields.udpPayload4Max, hFields.udpPayload6Max, hFields.configGen,
+    by rw [hFields.udpLayerEq]; exact hUdpCold.2.2.2.1, hFields.configGen,
     hSync.1, hSync.2.2, fIface.devEq, hMin, hMax⟩
 
 /-- Establish both cold TCP relations (`OpenResolutionRelWithSettle` and

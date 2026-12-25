@@ -61,7 +61,7 @@ inductive PublicSendSliceRefusalStage (udp : sockets.UdpMemory UM UE U P Rows Ad
       (hRow : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
       (hEntry : ∃ es, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es ∧
         es.val[slot.val]? = some entry)
-      (hEndsErr : udpSendEnds udp us st entry.df_mode row to_ data.len = ok (.Err .Unaddressable))
+      (hEndsErr : udpSendEnds udp st entry.df_mode row to_ data.len = ok (.Err .Unaddressable))
       (hPendingCleared : ∀ es', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us'.entries = ok es' →
         ∀ e', es'.val[slot.val]? = some e' → e'.pending.len = core.num.Usize.MAX) :
       PublicSendSliceRefusalStage udp us us' st h data to_ .Unaddressable
@@ -70,7 +70,7 @@ inductive PublicSendSliceRefusalStage (udp : sockets.UdpMemory UM UE U P Rows Ad
       (hRow : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
       (hEntry : ∃ es, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es ∧
         es.val[slot.val]? = some entry)
-      (hEndsOk : udpSendEnds udp us st entry.df_mode row to_ data.len = ok (.Ok (loc, rem, sc)))
+      (hEndsOk : udpSendEnds udp st entry.df_mode row to_ data.len = ok (.Ok (loc, rem, sc)))
       (hRefused : udpSourceRefused st row.bootstrap (loc, rem, sc) = ok true)
       (hPendingCleared : ∀ es', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us'.entries = ok es' →
         ∀ e', es'.val[slot.val]? = some e' → e'.pending.len = core.num.Usize.MAX) :
@@ -80,7 +80,7 @@ inductive PublicSendSliceRefusalStage (udp : sockets.UdpMemory UM UE U P Rows Ad
       (hRow : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
       (hEntry : ∃ es, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es ∧
         es.val[slot.val]? = some entry)
-      (hEndsErr : udpSendEnds udp us st entry.df_mode row to_ data.len = ok (.Err .TooLarge))
+      (hEndsErr : udpSendEnds udp st entry.df_mode row to_ data.len = ok (.Err .TooLarge))
       (hPendingCleared : ∀ es', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us'.entries = ok es' →
         ∀ e', es'.val[slot.val]? = some e' → e'.pending.len = core.num.Usize.MAX) :
       PublicSendSliceRefusalStage udp us us' st h data to_ .TooLarge
@@ -89,7 +89,7 @@ inductive PublicSendSliceRefusalStage (udp : sockets.UdpMemory UM UE U P Rows Ad
       (hRow : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
       (hEntry : ∃ es, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es ∧
         es.val[slot.val]? = some entry)
-      (hEndsOk : udpSendEnds udp us st entry.df_mode row to_ data.len = ok (.Ok (loc, rem, sc)))
+      (hEndsOk : udpSendEnds udp st entry.df_mode row to_ data.len = ok (.Ok (loc, rem, sc)))
       (hPendingCleared : ∀ es', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us'.entries = ok es' →
         ∀ e', es'.val[slot.val]? = some e' → e'.pending.len = core.num.Usize.MAX) :
       PublicSendSliceRefusalStage udp us us' st h data to_ .WouldBlock
@@ -113,7 +113,6 @@ theorem coldWildcardAdmission_send_slice_refused
     us'.udp = { us.udp with rows := us'.udp.rows } ∧
     us'.set = us.set ∧ us'.count = us.count ∧
     us'.queue_entries = us.queue_entries ∧ us'.queue_bytes = us.queue_bytes ∧
-    us'.payload4_max = us.payload4_max ∧ us'.payload6_max = us.payload6_max ∧
     PublicSendSliceRefusalStage udp us us' st handle data to_ err := by
   have clears : ∀ {slot : Usize} {entry : sockets.UdpEntry},
       UdpSplitEntryWritten udp us.entries us'.entries slot entry (udpEntryGivenUp entry) →

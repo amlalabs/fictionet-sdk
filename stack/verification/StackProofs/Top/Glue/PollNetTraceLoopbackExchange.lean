@@ -174,13 +174,12 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
     exact ⟨first, second⟩
   obtain ⟨u₃, bindA, rfl⟩ := bind_run boundA
   obtain ⟨u₄, bindB, rfl⟩ := bind_run boundB
-  have hSrc1 : iface1.stack.sources.1 ≠ 0#u32 := by
+  obtain ⟨hSrc1, short⟩ : iface1.stack.sources.1 ≠ 0#u32 ∧ data.length ≤ (udpLimits iface1.stack).1.val := by
     obtain ⟨f0, f1, cfg⟩ := bare_ip_loopback_configured sources ports stamp
     obtain rfl := Option.some.inj (Prod.mk.inj (Library.ok_inj (cfg.ifaceNew.symm.trans made))).1
     obtain rfl := (Prod.mk.inj (Library.ok_inj (cfg.ifaceSetIpAddrs.symm.trans configured))).2
-    rw [cfg.sourcesEq]
-    decide
-  obtain ⟨u₅, send, rfl⟩ := send_run (queued _ _ iface1.stack hSrc1)
+    exact ⟨by rw [cfg.sourcesEq]; decide, loopback_send_fits cfg.sizesEq fits⟩
+  obtain ⟨u₅, send, rfl⟩ := send_run (queued _ _ iface1.stack hSrc1 short)
   obtain ⟨u₈, recvB, rfl⟩ := recv_run got
   refine ⟨iface0, ss,
     { address := none, linkSources := sources, ports, device := ⟨[], none⟩, now := stamp, fresh := iface0

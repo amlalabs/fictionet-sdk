@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollBuilderPrePollTcp
 import StackProofs.Top.Glue.PollPublicUdpLifecycleSequence
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandles
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOps
-import StackProofs.Top.Glue.PollPublicUdpLifecycleAddLimits
+import StackProofs.Top.Glue.UdpEndsRefused
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindEphemeral
 import UdpLayer.Effect.Own
 import UdpLayer.Lemmas.Rfc.Copy
@@ -15,7 +15,7 @@ import UdpLayer.Lemmas.Sim.Ready
 Proves exact native correspondence, normal/refused receipts, and verified
 protocol-model mismatches for pre-poll UDP operations starting from
 `BuilderColdStart` (`source4 = 0`, `source6 = 0`, `size4_max = 0`,
-`size6_max = 0`, `addresses = NONE`, `payload4_max = payload6_max = Usize.MAX`):
+`size6_max = 0`, `addresses = NONE`):
 1. `SocketSet.add_udp` (`Ok h` and `Err Full`): exact transport stutter on
    `ColdBuilderTcpLive` and `PollLiveStateByRows`, preserving `UdpSocketTableInv`.
 2. `UdpSockets.bind`:
@@ -94,7 +94,7 @@ local notation "UdpBundle" devMtu:max init:max =>
 
 /-- `SocketSet.add_udp` (`Ok h` and `Err Full`) preserves `UdpSocketTableInv`,
 `PrefixUdp.socketReady`, `ColdBuilderTcpLive`, and `PollLiveStateByRows`
-without touching `ss.udp.udp`, `ss.tcp`, `ss.config_gen`, or `payload*_max`. -/
+without touching `ss.udp.udp`, `ss.tcp` or `ss.config_gen`. -/
 theorem builder_pre_poll_add_udp_receipt
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
@@ -106,13 +106,9 @@ theorem builder_pre_poll_add_udp_receipt
     (cold : ColdBuilderTcpLive bundle linkLaws initial allowTcp s ss control joinedShadow)
     (run : sockets.SocketSet.add_udp tcp udp ss = ok (res, ss')) :
     ss'.tcp = ss.tcp ∧ ss'.udp.udp = ss.udp.udp ∧ ss'.config_gen = ss.config_gen ∧
-    ss'.udp.payload4_max = ss.udp.payload4_max ∧ ss'.udp.payload6_max = ss.udp.payload6_max ∧
     UdpSocketTableInv udp ss'.udp ∧ PrefixUdp.socketReady udp ss' ∧
     ColdBuilderTcpLive bundle linkLaws initial allowTcp s ss' control joinedShadow := by
   obtain ⟨hUdpEq, hTcpEq, hGenEq, hInv', _⟩ := socketSet_add_udp_spec entriesLaw tableInv run
-  have hPay : ss'.udp.payload4_max = ss.udp.payload4_max ∧
-      ss'.udp.payload6_max = ss.udp.payload6_max := by
-    exact socketSet_add_udp_keeps_limits entriesLaw tableInv run
   have hReady : PrefixUdp.socketReady udp ss' := hInv'.toSocketReady (_tcp := tcp)
   have hEqSocks : withTcpMtu ss' deviceMtu =
       { withTcpMtu ss deviceMtu with udp := ss'.udp } := by
@@ -154,7 +150,6 @@ theorem builder_pre_poll_udp_bind_refused_receipt
     us'.udp.source4 = ss.udp.udp.source4 ∧ us'.udp.source6 = ss.udp.udp.source6 ∧
     us'.udp.addresses = ss.udp.udp.addresses ∧
     us'.udp.size4_max = ss.udp.udp.size4_max ∧ us'.udp.size6_max = ss.udp.udp.size6_max ∧
-    us'.payload4_max = ss.udp.payload4_max ∧ us'.payload6_max = ss.udp.payload6_max ∧
     UdpSocketTableInv udp us' ∧ PrefixUdp.socketReady udp { ss with udp := us' } ∧
     (us'.udp = ss.udp.udp →
       ColdBuilderTcpLive bundle linkLaws initial allowTcp s { ss with udp := us' } control joinedShadow) := by
@@ -165,14 +160,13 @@ theorem builder_pre_poll_udp_bind_refused_receipt
       (udpRowsOf udp).count us'.udp.rows = (udpRowsOf udp).count ss.udp.udp.rows ∧
       us'.udp.source4 = ss.udp.udp.source4 ∧ us'.udp.source6 = ss.udp.udp.source6 ∧
       us'.udp.addresses = ss.udp.udp.addresses ∧
-      us'.udp.size4_max = ss.udp.udp.size4_max ∧ us'.udp.size6_max = ss.udp.udp.size6_max ∧
-      us'.payload4_max = ss.udp.payload4_max ∧ us'.payload6_max = ss.udp.payload6_max := by
+      us'.udp.size4_max = ss.udp.udp.size4_max ∧ us'.udp.size6_max = ss.udp.udp.size6_max := by
     rcases udpSockets_checked_bind_refused_state udpRows run with rfl | ⟨_, _, rfl⟩
-    · exact ⟨fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · exact ⟨fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨hUnchanged.1, hUnchanged.2.1, hUnchanged.2.2.1, hUnchanged.2.2.2.1,
-    hUnchanged.2.2.2.2.1, hUnchanged.2.2.2.2.2.1, hUnchanged.2.2.2.2.2.2.1,
-    hUnchanged.2.2.2.2.2.2.2.1, hUnchanged.2.2.2.2.2.2.2.2, hInv', hReady, fun hEq => ?_⟩
+    hUnchanged.2.2.2.2.1, hUnchanged.2.2.2.2.2.1, hUnchanged.2.2.2.2.2.2,
+    hInv', hReady, fun hEq => ?_⟩
   exact
     { coldTcpMtu := cold.coldTcpMtu
       coldGen := cold.coldGen
@@ -266,7 +260,7 @@ theorem builder_pre_poll_udp_bind_explicit_refused
     udpSockets_checked_bind_not_local (endpoint := ⟨some a, port⟩) hRowOf hRead free rfl hOwn⟩
 
 /-- Pre-poll `UdpSockets.send_slice` returns `Err TooLarge` only to a socket in
-mode `Do` while `payload4_max = payload6_max = Usize.MAX`, and every refused return
+mode `Do` or for more octets than the interface sends whole, and every refused return
 (`InvalidHandle`, `Unaddressable`, `WouldBlock`) preserves `ss.udp.udp`
 (row-for-row unchanged), `UdpSocketTableInv`, `PrefixUdp.socketReady`, and
 `ColdBuilderTcpLive`. -/
@@ -280,12 +274,11 @@ theorem builder_pre_poll_udp_send_slice_refused_receipt
     {h : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {res : core.result.Result Unit sockets.udp.UdpSendError}
     (tableInv : UdpSocketTableInv udp ss.udp) (hNz : h.tag ≠ 0#u64)
-    (hMax4 : ss.udp.payload4_max = core.num.Usize.MAX)
-    (hMax6 : ss.udp.payload6_max = core.num.Usize.MAX)
     (cold : ColdBuilderTcpLive bundle linkLaws initial allowTcp s ss control joinedShadow)
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (run : sockets.udp_calls.UdpSockets.send_slice udp ss.udp st h data to_ = ok (res, us')) :
-    (res = .Err .TooLarge → ∃ slot es entry, sockets.udp.UdpSockets.row_of udp ss.udp h = ok (.Ok slot) ∧
+    (res = .Err .TooLarge → data.len > familyPart to_.remote.address (udpLimits st) ∨
+      ∃ slot es entry, sockets.udp.UdpSockets.row_of udp ss.udp h = ok (.Ok slot) ∧
       udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref ss.udp.entries = ok es ∧
       es.val[slot.val]? = some entry ∧ entry.df_mode = .Do) ∧
     (∀ err, res = .Err err →
@@ -294,76 +287,6 @@ theorem builder_pre_poll_udp_send_slice_refused_receipt
       UdpSocketTableInv udp us' ∧ PrefixUdp.socketReady udp { ss with udp := us' } ∧
       (us'.udp = ss.udp.udp →
         ColdBuilderTcpLive bundle linkLaws initial allowTcp s { ss with udp := us' } control joinedShadow)) := by
-  have hNotGtMax : ∀ x : Usize, ¬ x > core.num.Usize.MAX := by
-    intro x hx
-    change core.num.Usize.MAX.val < x.val at hx
-    have hM : core.num.Usize.MAX.val = Usize.max := rfl
-    rw [hM] at hx; scalar_tac
-  have hEndsNotTooLarge : ∀ (row : Socket U P) (to_ : sockets.udp.UdpTo) (r1 : core.result.Result _ sockets.udp.UdpSendError),
-      sockets.udp_calls.ends_of (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-        (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-        row to_ data.len (ss.udp.payload4_max, ss.udp.payload6_max) = ok r1 →
-      r1 ≠ .Err .TooLarge := by
-    intro row to_ r1 hEnds hEq
-    subst hEq
-    unfold sockets.udp_calls.ends_of at hEnds
-    rw [hMax4, hMax6] at hEnds
-    split at hEnds
-    · cases Library.ok_inj hEnds
-    · cases hRem : to_.remote.address with
-      | V4 _ =>
-        rw [hRem] at hEnds
-        dsimp only at hEnds
-        obtain ⟨_, _, hEnds⟩ := Library.bind_ok_inv hEnds
-        split at hEnds
-        · cases Library.ok_inj hEnds
-        · change (if data.len > core.num.Usize.MAX then _ else _) = _ at hEnds
-          split at hEnds
-          · rename_i hGt; exact (hNotGtMax data.len hGt).elim
-          · cases hLoc : to_.local with
-            | none =>
-              rw [hLoc] at hEnds; dsimp only at hEnds
-              cases hAddr : row.address with
-              | none => rw [hAddr] at hEnds; cases Library.ok_inj hEnds
-              | some a =>
-                rw [hAddr] at hEnds; dsimp only at hEnds
-                cases a <;> cases Library.ok_inj hEnds
-            | some a =>
-              rw [hLoc] at hEnds; dsimp only at hEnds
-              cases a with
-              | V4 _ =>
-                dsimp only at hEnds
-                obtain ⟨_, _, hEnds⟩ := Library.bind_ok_inv hEnds
-                cases Library.ok_inj hEnds
-              | V6 _ => cases Library.ok_inj hEnds
-      | V6 _ =>
-        rw [hRem] at hEnds
-        dsimp only at hEnds
-        obtain ⟨_, _, hEnds⟩ := Library.bind_ok_inv hEnds
-        simp only [uncurry_apply_pair] at hEnds
-        split at hEnds
-        · cases Library.ok_inj hEnds
-        · change (if data.len > core.num.Usize.MAX then _ else _) = _ at hEnds
-          split at hEnds
-          · rename_i hGt; exact (hNotGtMax data.len hGt).elim
-          · cases hLoc : to_.local with
-            | none =>
-              rw [hLoc] at hEnds; dsimp only at hEnds
-              cases hAddr : row.address with
-              | none => rw [hAddr] at hEnds; cases Library.ok_inj hEnds
-              | some a =>
-                rw [hAddr] at hEnds; dsimp only at hEnds
-                cases a <;> cases Library.ok_inj hEnds
-            | some a =>
-              rw [hLoc] at hEnds; dsimp only at hEnds
-              cases a with
-              | V4 _ => cases Library.ok_inj hEnds
-              | V6 _ =>
-                dsimp only at hEnds
-                obtain ⟨_, _, hEnds⟩ := Library.bind_ok_inv hEnds
-                cases Library.ok_inj hEnds
   obtain ⟨hInv', _, _, _⟩ := udpSockets_send_slice_preserves_tableInv udpRows entriesLaw tableInv hNz run
   have hReady : PrefixUdp.socketReady udp { ss with udp := us' } :=
     hInv'.toSocketReady (_tcp := tcp)
@@ -385,15 +308,16 @@ theorem builder_pre_poll_udp_send_slice_refused_receipt
   cases call with
   | @refused _ slot entry _ selected now =>
     obtain ⟨es, read, at_⟩ := selected.read
-    refine ⟨slot, es, entry, selected.selected, read, at_, ?_⟩
-    by_contra mode
+    refine or_iff_not_imp_right.2 fun other => ?_
+    have mode : entry.df_mode ≠ .Do := fun asks => other ⟨slot, es, entry, selected.selected, read, at_, asks⟩
     cases now with
     | ends _ found =>
       obtain ⟨limits, limitsAt, ends⟩ := Library.bind_ok_inv found
-      rw [limits_to_of_not_do _ _ mode] at limitsAt
+      rw [limits_to_of_not_do _ mode] at limitsAt
       obtain rfl := Library.ok_inj limitsAt
       obtain ⟨_, _, ends⟩ := udpEndsFrom_inv ends
-      exact hEndsNotTooLarge _ _ _ ends rfl
+      cases ends_of_refused ends with
+      | large _ over => exact over
 
 end PrePollUdpMatchesAndRefusals
 

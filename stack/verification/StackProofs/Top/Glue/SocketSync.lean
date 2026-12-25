@@ -30,14 +30,12 @@ abbrev syncedUdp (s : iface.InterfaceOf R MB) (u : UdpState) (addrs : Addr) : Ud
     source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := addrs
     size4_max := s.stack.sizes.1, size6_max := s.stack.sizes.2 }
 
-/-- One sync from `ss` to `next`: the address list it stored, UDP after its check of the sources, the
-longest payloads, whether a socket still acquires an address, and the generation that keeps that flag. -/
+/-- One sync from `ss` to `next`: the address list it stored, UDP after its check of the sources,
+whether a socket still acquires an address, and the generation that keeps that flag. -/
 structure SocketsSync (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (s : iface.InterfaceOf R MB) (ss next : Socks) (addrs : Addr) (checked : UdpState) (payload4 payload6 : Usize)
+    (s : iface.InterfaceOf R MB) (ss next : Socks) (addrs : Addr) (checked : UdpState)
     (acquiring : Bool) (generation : U64) : Prop where
   stored : udp.set_addresses ss.udp.udp.addresses s.stack.addresses = ok addrs
-  longest4 : sockets.udp.payload_max s.stack.sizes.1 fictionet_layer_udp.LENGTH4_MAX = ok payload4
-  longest6 : sockets.udp.payload_max s.stack.sizes.2 fictionet_layer_udp.LENGTH6_MAX = ok payload6
   checks : fictionet_layer_udp.Udp.check_sources udp.fictionet_layer_udpmemoryMemoryInst
     (syncedUdp s ss.udp.udp addrs) = ok checked
   flag : facade.has_aux_flag ss.config_gen = ok acquiring
@@ -45,15 +43,15 @@ structure SocketsSync (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.Udp
   unblocked : sockets.upper.SocketSet.unblocked_cold tcp udp
     { ss with
       tcp := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } }
-      udp := { ss.udp with udp := checked, payload4_max := payload4, payload6_max := payload6 }
+      udp := { ss.udp with udp := checked }
       config_gen := generation } = ok next
 
 /-- The sync is the call with its parts named. Only this file unfolds `sync_sockets_slow`. -/
 theorem sync_sockets_slow_iff {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {s : iface.InterfaceOf R MB} {ss next : Socks} :
     iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok next ↔
-      ∃ addrs checked payload4 payload6 acquiring generation,
-        SocketsSync tcp udp s ss next addrs checked payload4 payload6 acquiring generation := by
+      ∃ addrs checked acquiring generation,
+        SocketsSync tcp udp s ss next addrs checked acquiring generation := by
   constructor
   · intro run
     unfold iface.InterfaceOf.sync_sockets_slow at run
@@ -72,25 +70,16 @@ theorem sync_sockets_slow_iff {tcp : sockets.TcpMemory TM TE B G C O} {udp : soc
     obtain ⟨_, gen, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj ((StackEffect.config_gen_eq s.stack).symm.trans gen)
     obtain ⟨generation, set, run⟩ := Library.bind_ok_inv run
-    have sizedAt := set_sizes_inv resize
-    rw [sizedAt.udp_eq] at check
-    rw [sizedAt.eq] at run
-    exact ⟨addrs, checked, _, _, acquiring, generation, addresses, sizedAt.payload4, sizedAt.payload6, check, flag, set, run⟩
-  · rintro ⟨addrs, checked, payload4, payload6, acquiring, generation, sync⟩
-    obtain ⟨sized, resize, sizedAt⟩ := set_sizes_returns udp
-      { ss.udp with udp := { ss.udp.udp with
-          source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := addrs } }
-      s.stack.sizes.1 s.stack.sizes.2
-    have four := Library.ok_inj (sizedAt.payload4.symm.trans sync.longest4)
-    have six := Library.ok_inj (sizedAt.payload6.symm.trans sync.longest6)
-    have udpEq := sizedAt.udp_eq
+    cases Library.ok_inj ((udp_set_sizes_run _ _ _ _).symm.trans resize)
+    exact ⟨addrs, checked, acquiring, generation, addresses, check, flag, set, run⟩
+  · rintro ⟨addrs, checked, acquiring, generation, sync⟩
     unfold iface.InterfaceOf.sync_sockets_slow sockets.upper.SocketSet.has_ipv4_bootstrap
     simp only [StackEffect.sources_eq, StackEffect.sizes_eq, StackEffect.addresses_eq, StackEffect.config_gen_eq]
     rw [show s.stack.sources = (s.stack.sources.1, s.stack.sources.2) from rfl,
       show s.stack.sizes = (s.stack.sizes.1, s.stack.sizes.2) from rfl]
     simp only [Std.bind_ok, uncurry_apply_pair, sync.stored]
-    rw [resize, Std.bind_ok, udpEq, sync.checks, Std.bind_ok, Poll.tcp_set_device_mtu_eq.mpr rfl, Std.bind_ok,
-      sync.flag, Std.bind_ok, sync.keeps, Std.bind_ok, sizedAt.eq, four, six]
+    rw [udp_set_sizes_run, Std.bind_ok, sync.checks, Std.bind_ok, Poll.tcp_set_device_mtu_eq.mpr rfl, Std.bind_ok,
+      sync.flag, Std.bind_ok, sync.keeps, Std.bind_ok]
     exact sync.unblocked
 
 /-- The sync writes TCP's device MTU without reading the old one. -/

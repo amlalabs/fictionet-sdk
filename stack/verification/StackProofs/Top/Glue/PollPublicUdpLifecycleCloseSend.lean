@@ -190,7 +190,7 @@ theorem udpSockets_send_slice_source_audit
         (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
         (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-        st row to_ data.len (us.payload4_max, us.payload6_max) = ok (.Ok (loc, rem, sc)) ∧
+        st row to_ data.len (udpLimits st) = ok (.Ok (loc, rem, sc)) ∧
       (udpRowsOf udp).row us'.udp.rows slot = ok (some { row with tx := q }) ∧
       rem = to_.remote.address ∧
       (to_.local = none → row.address = none →

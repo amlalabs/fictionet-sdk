@@ -37,7 +37,7 @@ cookie key `cookieKey : Option TcpCookieKey`, all three link media):
 3. Live queued UDP sends in the final builder result:
    - `builder_owned_cold_live_udp_exchange_correspondence`: end-to-end concrete
      builder-order live UDP exchange from `StandardOwnedSocketStartBeforeSync`
-     (`device_mtu = 0#u32`, `source4 = 0`, `payload4_max = Usize.MAX`),
+     (`device_mtu = 0#u32`, `source4 = 0`),
      distinguishing original queue metadata (`0.0.0.0`, `.Unchecked`), post-sync
      check (`.Held`), `prepare`-selected source (`127.0.0.1 ≠ 0.0.0.0`),
      emitted IPv4/UDP wire bytes, and the exact verified `CheckedSource`
@@ -237,7 +237,7 @@ from a cold `ss` (`ss.config_gen` low bit `0`, marked `s.stack.config_gen`)
 executes `advance_time`, optional deferred `routes_due` (native
 `Stack.configure`), and `sync_sockets_slow` (installing
 `synced.tcp.host.device_mtu = s.cx.device_ip_mtu` and updating
-`synced.udp.payload4_max`, `synced.udp.payload6_max`, `synced.udp.udp.source4`,
+`synced.udp.udp.source4`,
 `synced.udp.udp.source6`, `synced.udp.udp.addresses`) BEFORE `receive_frames`,
 on BOTH the ordinary path and the bootstrap `acquisition_poll` path. -/
 theorem builder_first_poll_forces_sync_slow
@@ -633,7 +633,7 @@ end ColdBuilderFirstPollAdmitted
 section LiveQueuedUdpSendBuilderResult
 
 /-- Concrete end-to-end builder-order live UDP send correspondence (owned
-storage, cold `device_mtu = 0#u32`, `source4 = 0`, `payload4_max = Usize.MAX`):
+storage, cold `device_mtu = 0#u32`, `source4 = 0`):
 1. Starts from `StandardOwnedSocketStartBeforeSync` (`Tcp.new` + `Udp.new`
    passed directly to `SocketSet.new` without any preceding setter).
 2. Pre-poll `add_udp` pair, wildcard `bind` pair, and live `ownedUdpSend`
@@ -641,7 +641,7 @@ storage, cold `device_mtu = 0#u32`, `source4 = 0`, `payload4_max = Usize.MAX`):
    `data.val` while `Udp.call .Send` refuses every send with `DoesNotFit`.
 3. The first completed public `InterfaceOf.poll` runs `sync_sockets_slow`
    (installing `final.tcp.host.device_mtu = 1500#u32 = s.cx.device_ip_mtu`,
-   `source4 = 127.0.0.1`, `size4_max = 1480`, `payload4_max = 1472`), updates
+   `source4 = 127.0.0.1`, `size4_max = 1480`), updates
    the queued check to `.Held` while retaining `m.local = V4 [0;4]` (which
    still refutes `UdpLayerSim.CheckedSource.resolved`), resolves `0.0.0.0` to
    `127.0.0.1` (`≠ m.local`) in native `Udp.prepare`, and emits the exact
@@ -663,12 +663,11 @@ theorem builder_owned_cold_live_udp_exchange_correspondence
       StandardOwnedSocketStartBeforeSync id tcpKey udpKey ss ∧
       ss.tcp.host.device_mtu = 0#u32 ∧
       ss.udp.udp.source4 = 0#u32 ∧ ss.udp.udp.source6 = 0#u128 ∧
-      ss.udp.payload4_max = core.num.Usize.MAX ∧ ss.udp.payload6_max = core.num.Usize.MAX ∧
       ss.config_gen = 0#u64 ∧
       StandardOwnedUdpPair ss s₁ s₂ a b ∧
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 → data.length ≤ (udpLimits st).1.val →
         ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)) ∧
       iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory (vecUdpSocketsMemory .Off) s
         (clockedSockets queued s.stack.last_now) = ok synced ∧

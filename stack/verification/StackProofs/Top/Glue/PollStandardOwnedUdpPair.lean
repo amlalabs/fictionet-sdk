@@ -21,7 +21,6 @@ structure StandardOwnedUdpPair
   distinct : a ≠ b
   count : s₂.udp.count = 2#usize
   native : s₂.udp.udp = ss.udp.udp
-  payload4Max : s₂.udp.payload4_max = ss.udp.payload4_max
   entries : s₂.udp.entries.slice.val =
     [{ sockets.UdpEntry.EMPTY with tag := a.tag, generation := 1#u32, state := .Named },
      { sockets.UdpEntry.EMPTY with tag := b.tag, generation := 1#u32, state := .Named }]

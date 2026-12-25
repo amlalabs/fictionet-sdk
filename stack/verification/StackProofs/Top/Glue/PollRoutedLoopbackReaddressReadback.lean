@@ -59,9 +59,7 @@ theorem routed_first_poll_unused_udp {r0 r1 : routes.Route4} {sources : fictione
         addresses := configured.stack.addresses
         size4_max := 1480#usize
         size6_max := 1460#usize
-        rows }
-      payload4_max := 1472#usize
-      payload6_max := 1452#usize },
+        rows } },
     config_gen := gen }
   have pollRun := bare_ip_loopback_first_poll configured ss synced stamp now unchanged ready.medium
     idle.generation ready.generation syncRun

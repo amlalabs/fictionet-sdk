@@ -52,7 +52,7 @@ private theorem add_loop_returns (rowsLaw : RowsLawful (udpRowsOf udp))
     ∀ (left : Nat) (table : UdpSocks) (at_ : Usize), capacity.val - at_.val ≤ left →
       UdpSocketOccupiedTable udp table capacity → table.set = id →
       ∃ r, sockets.udp.UdpSockets.add_loop udp table.set table.udp table.entries table.count table.queue_entries
-        table.queue_bytes table.payload4_max table.payload6_max id capacity at_ = ok r := by
+        table.queue_bytes id capacity at_ = ok r := by
   intro left
   induction left with
   | zero =>
@@ -89,8 +89,7 @@ private theorem add_loop_returns (rowsLaw : RowsLawful (udpRowsOf udp))
     obtain rfl := Library.ok_inj (read.symm.trans readAgain)
     simp only [show sockets.udp.UdpSockets.free_if_settled udp
       { set := before.set, udp := before.udp, entries := before.entries, count := before.count,
-        queue_entries := before.queue_entries, queue_bytes := before.queue_bytes,
-        payload4_max := before.payload4_max, payload6_max := before.payload6_max } at_ = ok mid from frees,
+        queue_entries := before.queue_entries, queue_bytes := before.queue_bytes } at_ = ok mid from frees,
       Std.bind_ok, borrow, uncurry_apply_pair, core.slice.Slice.get_mut, picked, adds]
     have inside := (List.getElem?_eq_some_iff.mp ((slice_getElem?_eq_val entries at_).symm ▸ picked)).1
     have old := (List.getElem?_eq_some_iff.mp ((slice_getElem?_eq_val entries at_).symm ▸ picked)).2

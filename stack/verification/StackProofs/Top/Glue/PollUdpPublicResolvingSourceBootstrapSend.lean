@@ -97,7 +97,7 @@ theorem udpSplitEnds_unspecified {udp : sockets.UdpMemory UM UE U P Rows Addr} {
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     {row : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize} {loc rem : addresses.Address} {check : SourceCheck}
     (plain : UdpRowChecksPlain row)
-    (found : udpSplitEnds udp table st row to_ len = ok (.Ok (loc, rem, check))) :
+    (found : udpSplitEnds udp st row to_ len = ok (.Ok (loc, rem, check))) :
     (check = .Unspecified ↔ row.bootstrap = .Acquiring ∧ to_.local = some bootstrapUdpZero) ∧
       check ≠ .Revoked ∧
       (check = .Unspecified → loc = bootstrapUdpZero ∧ ∃ r, to_.remote.address = .V4 r ∧ rem = .V4 r ∧

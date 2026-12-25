@@ -103,7 +103,7 @@ inductive UdpPushReceipt.Sends {p : PublicProfile} (before : p.State) :
       (view : View (udpMemOf p.udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf p.udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay)
       (placed : udpSplitPlace p.udp row entry.pending.len = ok (some entry.pending.place))
-      (found : udpSendEnds p.udp before.sockets.udp before.ifaceState.stack entry.df_mode row
+      (found : udpSendEnds p.udp before.ifaceState.stack entry.df_mode row
         entry.pending.to entry.pending.len = ok (.Ok (loc, entry.pending.to.remote.address, check)))
       (goes : udpSourceRefused before.ifaceState.stack row.bootstrap
         (loc, entry.pending.to.remote.address, check) = ok false) :

@@ -187,7 +187,7 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
       rowA.address = none ∧ rowA.checked4 = .Unchecked ∧
       rowA.tx.start = 0#usize ∧ rowA.tx.tail = 0#usize ∧
       rowA.tx.meta.slice.length = 2 ∧ rowA.tx.payload.slice.length = 1452 ∧
-      s₄.udp.entries = s₂.udp.entries ∧ s₄.udp.payload4_max = core.num.Usize.MAX ∧
+      s₄.udp.entries = s₂.udp.entries ∧
       sockets.udp.UdpSockets.row_of udpMemory s₄.udp a = ok (.Ok 0#usize) ∧
       rowB.address = none ∧ OwnedSocketIdle s₄ ∧ s₄.udp.count = 2#usize ∧
       rowA.remote = none ∧ OwnedUdpReceiveSpace rowB ∧ rowA.bootstrap = .Off ∧
@@ -196,7 +196,7 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
         s₃.udp.udp.rows.slice.val = [rowA, initialRow] ∧
         sockets.udp.UdpSockets.row_of udpMemory s₂.udp a = ok (.Ok 0#usize) ∧
         sockets.udp.UdpSockets.row_of udpMemory s₃.udp b = ok (.Ok 1#usize) := by
-  obtain ⟨row, initial, free, rx, tx, txStart, txTail, metaSize, payloadSize, src4, src6, payload4Max, rxIsTx⟩ := standard_owned_udp_initial_rows start
+  obtain ⟨row, initial, free, rx, tx, txStart, txTail, metaSize, payloadSize, src4, src6, rxIsTx⟩ := standard_owned_udp_initial_rows start
   obtain ⟨_, _, lookupA, lookupB⟩ := standard_owned_udp_pair_lookup pair
   let first := setRow s₂.udp 0#usize (boundRow row portA)
   let second := setRow first 1#usize (boundRow row portB)
@@ -224,7 +224,7 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
     bind_owned s₂ a portA first (bind_at _ _ _ _ _ lookupA readA free tx src4₂ src6₂ nonzeroA apartA),
     bind_owned s₃ b portB second (bind_at _ _ _ _ _ lookupB' readB free tx src4₂ src6₂ nonzeroB apartB),
     secondValues, rfl, rfl, differentPorts, rx, rx, tx, tx, rfl, rfl,
-    txStart, txTail, metaSize, payloadSize, rfl, pair.payload4Max.trans payload4Max, lookupA, rfl,
+    txStart, txTail, metaSize, payloadSize, rfl, lookupA, rfl,
     ⟨pair.idle.tcpDeferred, pair.idle.tcpReports, pair.idle.udpDeferred, pair.idle.udpError,
       pair.idle.generation, pair.idle.tcpIdle, pair.idle.tcpFacade⟩,
     pair.count, rfl, ⟨rxIsTx.symm ▸ txStart, rx, rxIsTx.symm ▸ txTail,

@@ -73,7 +73,7 @@ theorem unblocked_cold (frame : TcpPhaseFrame tcp I) {ss after : Socks}
 
 theorem sync_sockets_slow (frame : TcpPhaseFrame tcp I) {s : iface.InterfaceOf R MB} {ss after : Socks}
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok after) (start : I ss.tcp) : I after.tcp := by
-  obtain ⟨_, _, _, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
+  obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   obtain ⟨entries, due⟩ := unblocked_cold_marks sync.unblocked
   exact frame.marked start ⟨entries.entries, entries.receive, entries.send⟩ due
 

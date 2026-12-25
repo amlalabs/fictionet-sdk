@@ -67,15 +67,15 @@ abbrev udpSplitPlace (udp : sockets.UdpMemory UM UE U P Rows Addr) (row : Socket
     row.tx len
 
 /-- The addresses and the source check the native code finds for a datagram of `len`
-octets to `to_` from `row`, under the sizes `table` keeps. A send that names no source has
+octets to `to_` from `row`, under the interface's own sizes. A send that names no source has
 the one the host chooses now (`UdpSourced`). -/
-abbrev udpSplitEnds (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSocks) {RS MS : Usize}
+abbrev udpSplitEnds (udp : sockets.UdpMemory UM UE U P Rows Addr) {RS MS : Usize}
     (st : fictionet_stack.Stack RS MS) (row : Socket U P)
     (to_ : sockets.udp.UdpTo) (len : Usize) :
     Result (core.result.Result (addresses.Address × addresses.Address × SourceCheck) sockets.udp.UdpSendError) :=
   udpEndsFrom (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
     (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-    (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst st row to_ len (table.payload4_max, table.payload6_max)
+    (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst st row to_ len (udpLimits st)
 
 /-- The entry with the reservation `pending`. -/
 def udpEntryReserved (entry : sockets.UdpEntry) (pending : sockets.udp.Pending) : sockets.UdpEntry :=
@@ -117,14 +117,14 @@ inductive UdpSendRoomCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before 
   | ends {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P}
       {why : sockets.udp.UdpSendError} (selected : UdpSplitEntryAt udp before handle slot entry)
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
-      (refused : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Err why)) (kept : UdpRoomRefused udp before after) :
+      (refused : udpSendEnds udp st entry.df_mode row to_ len = ok (.Err why)) (kept : UdpRoomRefused udp before after) :
       UdpSendRoomCall udp before st handle len to_ written (.Err why) after
   /-- The source may not go. -/
   | source {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P}
       {ends : addresses.Address × addresses.Address × SourceCheck}
       (selected : UdpSplitEntryAt udp before handle slot entry)
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
-      (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok ends))
+      (found : udpSendEnds udp st entry.df_mode row to_ len = ok (.Ok ends))
       (refused : udpSourceRefused st row.bootstrap ends = ok true)
       (kept : UdpRoomRefused udp before after) :
       UdpSendRoomCall udp before st handle len to_ written (.Err .Unaddressable) after
@@ -133,7 +133,7 @@ inductive UdpSendRoomCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before 
       {ends : addresses.Address × addresses.Address × SourceCheck}
       (selected : UdpSplitEntryAt udp before handle slot entry)
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
-      (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok ends))
+      (found : udpSendEnds udp st entry.df_mode row to_ len = ok (.Ok ends))
       (none_ : udpSplitPlace udp row len = ok none) (kept : UdpRoomRefused udp before after) :
       UdpSendRoomCall udp before st handle len to_ written (.Err .WouldBlock) after
   /-- The run at `place` was given, with the octets that lay there, and `written` is
@@ -142,7 +142,7 @@ inductive UdpSendRoomCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before 
   | room {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P} {tx : Queue U P}
       {loc : addresses.Address} {check : SourceCheck} {place : Usize} {first old : Slice U8}
       (selected : UdpSplitEntryAt udp before handle slot entry)
-      (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok (loc, to_.remote.address, check)))
+      (found : udpSendEnds udp st entry.df_mode row to_ len = ok (.Ok (loc, to_.remote.address, check)))
       (placed : udpSplitPlace udp row len = ok (some place))
       (read : (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref row.tx.payload = ok old)
       (shown : first.val = udpRunAt old.val place.val len.val ∧ first.length = len.val)
@@ -233,7 +233,7 @@ inductive UdpSendWrittenCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (befo
       (entries : UdpSplitEntryWritten udp before.entries after.entries slot entry
         (udpEntryReserved entry sockets.udp.Pending.NONE))
       (frame : after = { before with udp := { before.udp with rows := after.udp.rows }, entries := after.entries })
-      (found : udpSendEnds udp before st entry.df_mode row entry.pending.to entry.pending.len =
+      (found : udpSendEnds udp st entry.df_mode row entry.pending.to entry.pending.len =
         ok (.Ok (loc, entry.pending.to.remote.address, check)))
       (goes : udpSourceRefused st row.bootstrap (loc, entry.pending.to.remote.address, check) = ok false) :
       UdpSendWrittenCall udp before st handle (.Ok ()) after

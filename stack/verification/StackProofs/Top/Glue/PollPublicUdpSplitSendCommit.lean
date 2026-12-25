@@ -39,7 +39,7 @@ theorem UdpSendRoomCall.stands {udp : sockets.UdpMemory UM UE U P Rows Addr} {be
     {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo} {written first : Slice U8}
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} (call : UdpSendRoomCall udp before st handle len to_ written (.Ok first) after)
     (length : written.length = first.length) (count : len ≠ core.num.Usize.MAX) :
-    ∃ slot row loc check place, udpSplitEnds udp before st row to_ len = ok (.Ok (loc, to_.remote.address, check)) ∧
+    ∃ slot row loc check place, udpSplitEnds udp st row to_ len = ok (.Ok (loc, to_.remote.address, check)) ∧
       UdpRoomStands udp after handle slot row ⟨to_, place, len, udpFromZero check⟩ written := by
   cases call with
   | room selected found _ _ shown filled rows entries =>
@@ -94,7 +94,7 @@ theorem UdpRoomStands.written_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
         (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx tx (udpSplitMeta row entry loc check) ∧
       (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref row.tx.payload = ok octets ∧
       UdpQueue.octetsOf octets.val (udpSplitMeta row entry loc check) = written.val ∧
-      udpSendEnds udp before st entry.df_mode row pending.to pending.len =
+      udpSendEnds udp st entry.df_mode row pending.to pending.len =
         ok (.Ok (loc, pending.to.remote.address, check)) ∧
       udpSourceRefused st row.bootstrap (loc, pending.to.remote.address, check) = ok false) ∨
     (UdpSplitRowsSame udp before.udp.rows after.udp.rows ∧
@@ -185,7 +185,7 @@ theorem udpSockets_send_room_then_written {udp : sockets.UdpMemory UM UE U P Row
     (length : written.length = first.length) (count : len ≠ core.num.Usize.MAX) :
     ∃ after tx entry loc check place waited met' octets',
       sockets.udp_calls.UdpSockets.send_written udp (back (.Ok written)) st handle = ok (.Ok (), after) ∧
-      udpSplitEnds udp before st row to_ len = ok (.Ok (loc, to_.remote.address, check)) ∧
+      udpSplitEnds udp st row to_ len = ok (.Ok (loc, to_.remote.address, check)) ∧
       UdpSplitEntryAt udp before handle slot entry ∧
       (rowsOf udp).row after.udp.rows slot = ok (some { row with tx := tx }) ∧
       (∀ j, j ≠ slot → (rowsOf udp).row after.udp.rows j = (rowsOf udp).row before.udp.rows j) ∧

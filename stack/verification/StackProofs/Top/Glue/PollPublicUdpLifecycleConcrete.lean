@@ -295,9 +295,7 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
        entries := mkSlice [eA, eB] (by simp)
        count := 2#usize
        queue_entries := 2#usize
-       queue_bytes := 1452#usize
-       payload4_max := 1472#usize
-       payload6_max := 1452#usize } :
+       queue_bytes := 1452#usize } :
       sockets.udp.UdpSockets Unit (Slice sockets.UdpEntry) (Slice Meta) (Slice U8)
         (Slice (Socket (Slice Meta) (Slice U8))) UdpAddresses)
   let us0 := mkUs sockA0 sockB0

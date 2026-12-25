@@ -57,7 +57,7 @@ theorem owned_cold_wildcard_admission
       (l : List RetainedUdpEvent) (h : List UdpPullHistoryItem) (occ : ColdWildcardOccurrence),
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 → data.length ≤ (udpLimits st).1.val →
         ownedUdpSend s₄ st a data ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)) ∧
       RetainedUdpBundleRel ownedUdpMem c₀ facts₀ 2#usize s₄.udp.udp l h ∧
       LayerFactsOf c₀ facts₀ ∧
@@ -105,11 +105,11 @@ theorem owned_cold_wildcard_admission
     obtain ⟨hOk, hS4⟩ := Prod.mk.inj (Library.ok_inj hRet)
     have hU : s₄.udp = uOut := by rw [← hS4]
     exact hCall.trans (congrArg ok (Prod.ext hOk hU.symm))
-  have hSendSock : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
+  have hSendSock : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 → data.length ≤ (udpLimits st).1.val →
       sockets.udp_calls.UdpSockets.send_slice ownedUdpSockMem s₄.udp st a data
         ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued.udp) := by
-    intro RS MS st hSrc
-    have hSend := hSend RS MS st hSrc
+    intro RS MS st hSrc short
+    have hSend := hSend RS MS st hSrc short
     unfold ownedUdpSend at hSend
     obtain ⟨⟨_, _⟩, h1, h2⟩ := Library.bind_ok_inv hSend
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj h1)
@@ -172,7 +172,8 @@ theorem owned_cold_wildcard_admission
   obtain ⟨occ, pos, hSlot, hSrc, hDst, hRem, hPay, hRel, _⟩ :=
     coldWildcardAdmission_of_send_slice storage (vecUdpEntriesLawful .Off) hRet4 hLookupA4
       (by decide) hRow40 hAddrA ⟨rfl, hOrdinaryA⟩ ⟨fun _ _ => hCheckedA, fun _ impossible => by cases impossible⟩
-      (hSendSock _ _ { anyIface.stack with sources := (1#u32, 0#u128) } (show (1#u32 : U32) ≠ 0#u32 by decide))
+      (hSendSock _ _ { anyIface.stack with sources := (1#u32, 0#u128), sizes := (1480#usize, 1460#usize) }
+        (show (1#u32 : U32) ≠ 0#u32 by decide) (loopback_send_fits rfl fits))
   have hFamily : occ.family = .v4 := by
     cases hF : occ.family with
     | v4 => rfl
