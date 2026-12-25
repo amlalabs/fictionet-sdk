@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
+import StackProofs.Top.Glue.PollNativeUnifiedIpConfigure
 import StackProofs.Top.Glue.PollPublicPollJoinIpOwed
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesCall
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
@@ -21,7 +22,7 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
   obtain ⟨accepted, run⟩ := native_interface_routes_due_of_run ran
   obtain ⟨link, ip, -, adds, after⟩ := reached.configuredNamed run
   obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
-  obtain ⟨linkRead, ipRead, _, _, _, _, _, udpRead, _⟩ := configurationSeen_reads (p := p) link ip
+  obtain ⟨linkRead, ipRead, _, _, _, tcpRead, _, udpRead, _⟩ := configurationSeen_reads (p := p) link ip
   have quiet : PublicPollQuiet before (before.withIface next) (configurationSeen link ip) m.udp.log.sends := {
     changed := fun _ => pending
     addressing := by
@@ -41,8 +42,14 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
       | true =>
         rw [adds.1] at he
         obtain rfl := IpEvolvedEv.commit.inj (IpNativeRoutedEv.evolved.inj (List.mem_singleton.mp he))
-        exact ⟨pending, before, m, next, reached, ran, rfl, rfl⟩
-    udpCrossed := ⟨[], by rw [udpRead]; exact .nil⟩ }
+        obtain ⟨bounds, _, owed⟩ := ipNativeUnifiedRel_commitReadback reached.lower.lower.ip
+        exact ⟨pending, before, m, next, reached, ran, rfl, rfl,
+          public_configure_accepted bounds owed run.accepted_configure⟩
+    noUserCall := by rw [tcpRead]; exact fun _ h => nomatch h
+    noSend := by rw [udpRead]; rfl
+    udpCrossed := ⟨[], by rw [udpRead]; exact .nil⟩
+    noUdpCall := by rw [udpRead]; exact fun _ h => nomatch h
+    heard := (PublicUnheard.of_none tcpRead udpRead).marked (.refl _) }
   have clock := (routes_due_clock (timed := before.ifaceState) (cfg := next)
     (by simp only [pending, ↓reduceIte]; exact ran)).1
   have stamps := reached.lower.settings_stamped after.lower rfl rfl rfl adds.settingAt adds.ipUntimed

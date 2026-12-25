@@ -37,6 +37,12 @@ theorem PublicTransportsLogged.trans {x y z : PublicModel p} {s t : List TcpLaye
   ⟨b.link.trans a.link, b.ip.trans a.ip, by rw [b.tcpLog, a.tcpLog, List.append_assoc],
     by rw [b.tcp, a.tcp, List.append_assoc], by rw [b.udp, a.udp, List.append_assoc]⟩
 
+/-- UDP took no datagram, and nothing passed its sides. -/
+structure UdpSilentLog (log : PublicUdpLog) : Prop where
+  sends : log.sends = []
+  model : log.model = []
+  crossed : ∀ old, PublicUdpCrossing old log []
+
 /-- What the slow sync from `before` logged. -/
 def PublicSlowSyncLogged (before : p.State) (m next : PublicModel p) : Prop :=
   ∃ run, PublicTransportsLogged m next [] [] run ∧
