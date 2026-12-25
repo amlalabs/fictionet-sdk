@@ -3,7 +3,7 @@ import UdpLayer.Effect.SourceOk
 import UdpLayer.Effect.Resolved
 import UdpLayer.Lemmas.Rfc.Sources
 import UdpLayer.Effect.BootstrapModeAcquiring
-import UdpLayer.Effect.BootstrapSend
+import UdpLayer.Top.BootstrapSend
 import CoreProofs.Effect.Addresses.V4
 import CoreProofs.Effect.Addresses.V6
 
