@@ -7,6 +7,7 @@ import StackProofs.Top.Accept.RunFrames
 import StackProofs.Top.Accept.CarriedRun
 import StackProofs.Top.Accept.AskedRun
 import StackProofs.Top.Accept.ClockedOfStands
+import StackProofs.Top.Accept.PollSaysCall
 import StackProofs.Top.Accept.TcpClock
 import StackProofs.Top.Accept.SettingsRefused
 import StackProofs.Top.Accept.SettingsOnlyAsked
@@ -30,7 +31,7 @@ What came on record in one call of a program is what the program, the device and
 what stands before the call. Proved fields: `frames`, `carried`, `link`, `ip`, `tcp`, `asked`, `clock`,
 `tcpClock`, `arp`; of
 `settings` every field but `learns`; `inForce` (from
-`RecordsHold` after the call); of `polled` the fields `link`, `tcp` and `ip` of `WakesFor`; and `reads`.
+`RecordsHold` after the call); `polled` but for the fields `late` and `now` of `WakesFor`; and `reads`.
 Every other field is an open lemma of a FinalOpen file, so this
 is NOT a proved clause. -/
 
@@ -82,7 +83,7 @@ theorem inForce (c : CallRan codeOffsets s n call m next seen entries calls item
 theorem polled (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     PollSays codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g step :=
   have table := (c.stood.with_.reached.tcpTableKept c.stood.with_.table call).ready
-  PollSays.of_arms (FinalOpen.pollSays c) c.wakeLink
+  PollSays.of_arms c.pollSays c.wakeLink
     (.of_ip (WakeIpBoth.of_call call c.there table c.holds.ip c.records.ipLog c.ran.shown))
     (.of_tcp (WakeTcp.of_call codeOffsets call c.there table
       (by rw [tcpRules_code, c.holds.tcp, c.holds.tcpKey, c.holds.cookieKey, c.holds.mtu]) c.records.tcpLog c.ran.shown))

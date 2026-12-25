@@ -35,10 +35,8 @@ theorem udpSourceRefused_named (named : ends.2.2 ≠ .Unspecified) :
 
 /-- 0.0.0.0 under the permission is judged by the remote. -/
 theorem udpSourceRefused_zero (zero : ends.2.2 = .Unspecified) :
-    udpSourceRefused st bootstrap ends = ok (¬ UdpLayerRfc.bootSendOf bootstrap ends.1 ends.2.1) := by
-  unfold udpSourceRefused
-  rw [zero, UdpLayerRfc.bootstrap_send_eq]
-  rfl
+    udpSourceRefused st bootstrap ends = ok (!UdpLayerRfc.bootSendOf bootstrap ends.1 ends.2.1) := by
+  simp [udpSourceRefused, zero, UdpLayerRfc.bootstrap_send_eq]
 
 theorem udpSource_goes (named : ends.2.2 ≠ .Unspecified) (holds : udpStackHolds st ends.1 = true) :
     udpSourceRefused st bootstrap ends = ok false :=

@@ -143,7 +143,7 @@ theorem Opened.of_quiet (opened : Opened l)
     Opened (l ++ es) := by
   have above : es.flatMap CallsEv.above = tookAbove tcpReading h xs := (k.step rel'.kept).2.1
   refine opened.step rel' timed fun nm x member y is setting => ?_
-  obtain ⟨_, c, set, asked⟩ := setting_of_mem member is setting
+  obtain ⟨_, _, c, -, set, asked⟩ := setting_of_mem member is setting
   rw [above] at asked
   rcases asked with asked | ⟨o, asked⟩
   · injection none_ _ asked with _ same
@@ -186,7 +186,7 @@ theorem Opened.of_call (opened : Opened l)
   change es.flatMap CallsEv.above = _ at above
   change List.Forall₂ tcpReading.up [.answer x] (es.flatMap CallsEv.up) at up
   refine opened.step rel' timed fun nm e member y is setting => ?_
-  obtain ⟨told, c, set, asked⟩ := setting_of_mem member is setting
+  obtain ⟨told, _, c, -, set, asked⟩ := setting_of_mem member is setting
   rw [above] at asked
   obtain ⟨d, data⟩ := q
   obtain ⟨who, value, rfl, rfl⟩ : ∃ who value, d = .Set who value ∧ nm = tcpNameId who := by

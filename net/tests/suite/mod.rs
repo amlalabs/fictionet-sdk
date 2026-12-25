@@ -11,6 +11,7 @@ mod accept_poll_end;
 mod accept_reads;
 mod accept_settings;
 mod accept_socket_calls;
+mod accept_wake_late;
 mod accept_wake_time;
 mod accept_whole_stack;
 mod accept_wire;
