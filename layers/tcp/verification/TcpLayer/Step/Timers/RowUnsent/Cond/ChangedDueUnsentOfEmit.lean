@@ -412,6 +412,11 @@ theorem changedDue_unsent_of_emit {occ : Bool}
             (Nat.le_of_lt outstanding) (span_of_room flight)
           rw [ite_eq_left outstanding] at first
           exact (hCDue.unacked_rto_armed _ hact_emit first).2
+      window_waits := fun _ => by
+        rcases persist with kept | ⟨_, advanced⟩
+        · exact (hCDue.window_waits hact_emit).of_frame id (persist := (congrArg UScalar.val kept).le)
+        · exact .of_flight hrm_emit hft (hCR.slot_wf.connected hft)
+            (unaNext.trans_lt (advanced.trans_le nextBounds.2))
       fin_queued_progress := fun _ queued => by
         rw [hclk_eq]
         rcases persist with kept | ⟨_, advanced⟩

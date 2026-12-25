@@ -445,7 +445,10 @@ theorem send_written_live_step
   obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
     live_dataUser_step_invs (hr_window := by rw [hrow'_eq]) (hr_answered := by rw [hrow'_eq]) (hr_rxt := by rw [hrow'_eq])
       (hr_resend := by rw [hrow'_eq]) (hr_room := .inr ⟨hft, hfin_none⟩)
-      (hr_text := by
+      (hr_sent := by
+        by_cases hc : 0 < (Slice.len data).val
+        · exact .inr (hcount_owes hc)
+        · exact .inl (List.length_eq_zero_iff.mp (by simp [tcpOcts] at hc ⊢; exact hc))) (hr_text := by
         by_cases hc : 0 < (Slice.len data).val
         · exact Or.inr (hcount_owes hc)
         · exact Or.inl (UScalar.eq_of_val_eq (by omega))) (hr_max_window := by rw [hrow'_eq]) (hr_ts_bytes := by rw [hrow'_eq]) (hr_ts_bytes_at := by rw [hrow'_eq])

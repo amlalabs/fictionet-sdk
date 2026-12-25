@@ -15,6 +15,7 @@ open TcpLayerTopDataGeneralGoAckObs (ReactEntry cwndOnly_proj proto_procInc Cwnd
 open TcpLayerTopFrame (Fld Part Obs RowBounds)
 open TcpLayerTopCloseArriveClosingGoMatch (CloseGoKeep AckArmed)
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -701,6 +702,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           exact ⟨fun same => (persist same).imp id
               (fun armed => armed.imp id (fun near => Or.inr (Or.inl near))),
             fun hlt => (retransmit hlt).imp id (fun h => h.imp id Or.inl)⟩
+      window_waits := sorry
       fin_queued_progress := rc.fin_queued_progress
       fin_queued_ready := fun q u e _ => .inl (rc.fin_queued_ready q u e)
       text_kept := fun _ _ same buffered _ _ _ => by

@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -433,6 +434,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       have h2 := congrArg UScalar.val hmax_A
       omega
     zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl hA_owes), fun _ => Or.inl (Or.inl hA_owes)⟩
+    window_waits := .of_opening hmatchA (.inr (.inr hA_st))
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
     fin_queued_ready := fun _ _ _ _ => .inl (Or.inl hA_owes)
     text_kept := .of_ready (Or.inl hA_owes)

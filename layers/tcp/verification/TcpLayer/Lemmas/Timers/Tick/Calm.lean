@@ -190,7 +190,11 @@ theorem slotInv_tick_calm
     rw [ite_eq_right_of_eq_false _ _ (eq_false noRto)] at hstep
     exact hstep
   subst hstep'
-  have hT := slotInv_tick_tail hB hftI g9 (tick_ack_cases hack_s) (ite_eq_cases hpers_s) hwt
+  have stops : (pt' = seq.FAR ∧ TcpLayerNothingLeft.Stopped row2) ∨ pt' = row2.timers.persist := by
+    split at hpers_s
+    case isTrue due => exact .inl ⟨hpers_s, due.2⟩
+    case isFalse => exact .inr hpers_s
+  have hT := slotInv_tick_tail hB hftI g9 (tick_ack_cases hack_s) stops hwt
   exact ⟨hT, g1, g2, g3, g4, g5, g6, congrArg conn.RetransLimits.negative_advice_owed g7,
     by rw [g8], fun inc hm => rmi_tick_tail_of (hrmiI inc hm) (tick_ack_cases hack_s)⟩
 

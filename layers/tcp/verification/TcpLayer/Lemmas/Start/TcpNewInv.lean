@@ -10,6 +10,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -262,34 +263,11 @@ theorem tcp_new_inv_keyed_with_planning_flight
           have htim := (hrow_facts i row _ hslot rfl).timers
           rw [htim]; simp [conn.Timers.NONE_eq] }
   · -- DueInv
-    refine
-      { owed_conn_replies := fun i row _ hact =>
-          absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
-        active_open_syn_due := fun i row _ hact =>
-          absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
-        ack_deadline_armed := fun i row _ _ _ hact =>
-          absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
-        unacked_rto_armed := fun i row _ _ hact =>
-          absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
-        unacked_retransmit_armed := fun i row _ hact =>
-          absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
-        zwp_armed := fun i row _ _ hact =>
-          absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
-        fin_queued_progress := fun i row _ hact =>
-          absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
-        fin_queued_ready := fun i row _ hact =>
-          absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
-        text_kept := fun i row _ hact =>
-          absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
-        resend_kept := fun i row _ hact =>
-          absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
-        unsent_progress := fun i row _ hact =>
-          absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
-        pending_reset_tracked := fun i row hslot hne => by
+    exact
+      TcpLayerTopFrameHostDue.due_of_changed (fun i row _ hact => absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1)
+        (fun i row hslot hne => by
           have hrst := (hrow_facts i row _ hslot rfl).reset
-          exact absurd hrst hne
-        pending_report_pullable := fun i row _ hact =>
-          absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1 }
+          exact absurd hrst hne)
 
 /-- A new TCP host satisfies the empty-trace relation with no cookie key and has
 a cleared flight store in each seated row. -/

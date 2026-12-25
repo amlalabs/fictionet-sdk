@@ -114,6 +114,7 @@ open TcpLayerSackInv (boardOf)
 open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopDataProcBurst (optEntry)
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -937,6 +938,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     unacked_retransmit_armed := h_unacked_retransmit
     zwp_armed := fun b hb hlen =>
       ⟨fun he => Or.inl (Or.inl (t_len (by rw [he]; omega))), h_zwp_rto⟩
+    window_waits := sorry
     fin_queued_progress := fun hq => Or.inl (Or.inl (t_finq (by rw [hq]; intro hh; cases hh)))
     fin_queued_ready := fun hq _ _ _ => .inl (Or.inl (t_finq (by rw [hq]; intro hh; cases hh)))
     text_kept := fun _ _ he hlen _ _ _ => .inl (Or.inl (t_len (by

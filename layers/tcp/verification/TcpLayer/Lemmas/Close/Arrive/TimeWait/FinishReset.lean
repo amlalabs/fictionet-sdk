@@ -747,6 +747,7 @@ theorem finish_tw_reset
         unacked_rto_armed := fun _ hact' _ => absurd hrst.state hact'.2.1
         unacked_retransmit_armed := fun hact' _ => absurd hrst.state hact'.2.1
         zwp_armed := fun _ hact' _ _ => absurd hrst.state hact'.2.1
+        window_waits := fun hact' => absurd hrst.state hact'.2.1
         fin_queued_progress := fun hact' _ => absurd hrst.state hact'.2.1
         fin_queued_ready := fun hact' _ _ _ _ => absurd hrst.state hact'.2.1
         text_kept := fun hact' => absurd hrst.state hact'.2.1

@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Lemmas.Close.Spec.ResetRecord
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -398,7 +399,8 @@ theorem synSent_drop_step_records
       cases hneeds
   have hDue' := TcpLayerTopFrameHostDue.due_after Hstep hRows hDue
     (TcpLayerTopFrameHostDue.changedDue_now_owes Hstep hDue (fun _ => rfl)
-      howed_eq hsnd_eq hnoNewAck hnow_ge hent' (by simp))
+      howed_eq hsnd_eq hnoNewAck hnow_ge hent' (by simp)
+      (.of_opening hmatch' (.inr (.inl hst))))
   refine ⟨cs', hR', hRows', hNB', hDue', fun hold => ?_⟩
   exact recordsInv_synSent_drop n' true hold hRows hs'_cnt hs'_other hslot hst hs'_at
     hcs_nm (ite_eq_left rfl) (fun n hn => ite_eq_right hn) hnow_ge hdrop rfl hent' hsnd_eq
@@ -843,6 +845,7 @@ theorem synSent_reset_step_records
       unacked_rto_armed := fun _ ha => (ha.2.1 rfl).elim
       unacked_retransmit_armed := fun ha => (ha.2.1 rfl).elim
       zwp_armed := fun _ ha => (ha.2.1 rfl).elim
+      window_waits := fun ha => (ha.2.1 rfl).elim
       fin_queued_progress := fun ha => (ha.2.1 rfl).elim
       fin_queued_ready := fun ha => (ha.2.1 rfl).elim
       text_kept := fun ha => (ha.2.1 rfl).elim

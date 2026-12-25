@@ -52,24 +52,20 @@ theorem slotInv_closed_user {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
       ¬ ActiveAt deviceMtu laws cs' l' i (closedRead row now buffer cold mask) inc :=
     fun active => active.1 is
   exact
-    { row_now_le := inClock
+    { h with
+      row_now_le := inClock
       row_ecn_hold_clock := EcnHoldClock.of_closed is
       row_fresh_isn := FreshIsnClock.of_closed is
-      reports_owed_sound := h.reports_owed_sound
-      advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := maskSound
       live_no_reset := fun live => absurd is live
       live_no_close_report := fun live => absurd is live
       est_fin_none := fun state => by rw [is] at state; cases state
       est_recv_fin := fun state => by rw [is] at state; cases state
       closed_fin_none := fun _ => h.closed_fin_none closed
-      iss_lt := h.iss_lt
       rx_shift_eq := by
         change tcpShiftFor ((bufLaw laws).view buffer.storage).length = _
         rw [storage]
         exact h.rx_shift_eq
-      retrans_limits_wf := h.retrans_limits_wf
-      next_rtt_default := h.next_rtt_default
       syn_una_iss_sync := fun four => absurd four no4
       ts_offset_sync := fun four => absurd four no4
       receive_shift_sync := fun four => absurd four no4
@@ -108,8 +104,6 @@ theorem slotInv_closed_user {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
       persist_floor := fun _ active => absurd active inactive
       persist_at_una := fun _ active => absurd active inactive
       time_wait_exact := fun _ active => absurd active inactive
-      time_wait_only := h.time_wait_only
-      user_timeout_valid := h.user_timeout_valid
       idle_positive_and_eligible := fun armed => by
         obtain ⟨eligible, at_, before, due⟩ := h.idle_positive_and_eligible armed
         exact ⟨eligible, at_, before.trans later, due⟩
@@ -122,20 +116,18 @@ theorem slotInv_closed_user {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
           KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl later (ready := fun _ eligible => by
             have eligible : TcpEffect.KeepAliveEligible row.state := eligible
             rw [closed] at eligible; rcases eligible with h | h | h <;> cases h)⟩
-      rtt_min_floor := h.rtt_min_floor
-      timers_wake_eq := h.timers_wake_eq
       owed_conn_replies := fun _ active => absurd active inactive
       active_open_syn_due := fun _ active => absurd active inactive
       ack_deadline_armed := fun _ _ _ active => absurd active inactive
       unacked_rto_armed := fun _ _ active => absurd active inactive
       unacked_retransmit_armed := fun _ active => absurd active inactive
       zwp_armed := fun _ _ active => absurd active inactive
+      window_waits := fun _ active => absurd active inactive
       fin_queued_progress := fun _ active => absurd active inactive
       fin_queued_ready := fun _ active => absurd active inactive
       text_kept := fun _ active => absurd active inactive
       resend_kept := fun _ active => absurd active inactive
       unsent_progress := fun _ active => absurd active inactive
-      pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun _ active => absurd active inactive }
 
 #print axioms slotInv_closed_user

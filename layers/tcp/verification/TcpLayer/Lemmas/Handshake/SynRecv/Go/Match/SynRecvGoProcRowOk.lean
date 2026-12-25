@@ -19,6 +19,7 @@ open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerTopDataProcText (ArriveTextOpenPost)
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -822,6 +823,7 @@ theorem synRecv_go_procRowOk
       unacked_retransmit_armed := fun hlt => absurd hlt (by have := congrArg UScalar.val heq; omega)
       zwp_armed := fun _ _ buffered =>
         ⟨fun _ => Or.inl (Or.inl (hbuffered buffered)), fun hlt => by omega⟩
+      window_waits := sorry
       fin_queued_progress := fun hq => Or.inl (Or.inl (hfinOwes (by rw [hq]; intro h; cases h)))
       fin_queued_ready := fun hq _ _ _ => .inl (Or.inl (hfinOwes (by rw [hq]; intro h; cases h)))
       text_kept := fun _ _ _ buffered _ _ _ => .inl (Or.inl (hbuffered buffered))

@@ -12,6 +12,7 @@ import Pool
 import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -388,67 +389,17 @@ theorem tcpTopRel_replace_recv_buf_free
           · subst j; subst r; exact hnb.timers_wake_eq at_ row hsb
           · exact hnb.timers_wake_eq j r hsb }
   · exact
-      { owed_conn_replies := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
-          rw [h_clk]
-          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hdue.owed_conn_replies at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
-          · exact hdue.owed_conn_replies j r inc ⟨hsb, hne, hlast, hrm⟩
-        active_open_syn_due := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
-          rw [h_clk]
-          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hdue.active_open_syn_due at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
-          · exact hdue.active_open_syn_due j r inc ⟨hsb, hne, hlast, hrm⟩
-        ack_deadline_armed := fun j r inc idx rx ⟨hs, hne, hlast, hrm⟩ => by
-          rw [h_clk]
-          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hdue.ack_deadline_armed at_ row inc idx rx ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
-          · exact hdue.ack_deadline_armed j r inc idx rx ⟨hsb, hne, hlast, hrm⟩
-        unacked_rto_armed := fun j r inc t0 ⟨hs, hne, hlast, hrm⟩ => by
-          rw [h_clk]
-          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hdue.unacked_rto_armed at_ row inc t0 ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
-          · exact hdue.unacked_rto_armed j r inc t0 ⟨hsb, hne, hlast, hrm⟩
-        unacked_retransmit_armed := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
-          rw [h_clk]
-          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hdue.unacked_retransmit_armed at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
-          · exact hdue.unacked_retransmit_armed j r inc ⟨hsb, hne, hlast, hrm⟩
-        zwp_armed := fun j r inc b ⟨hs, hne, hlast, hrm⟩ => by
-          rw [h_clk]
-          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hdue.zwp_armed at_ row inc b ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
-          · exact hdue.zwp_armed j r inc b ⟨hsb, hne, hlast, hrm⟩
-        fin_queued_progress := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
-          rw [h_clk]
-          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hdue.fin_queued_progress at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
-          · exact hdue.fin_queued_progress j r inc ⟨hsb, hne, hlast, hrm⟩
-        fin_queued_ready := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
-          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hdue.fin_queued_ready at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
-          · exact hdue.fin_queued_ready j r inc ⟨hsb, hne, hlast, hrm⟩
-        text_kept := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
-          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact (hdue.text_kept at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩).of_frame id
-          · exact hdue.text_kept j r inc ⟨hsb, hne, hlast, hrm⟩
-        resend_kept := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
-          rw [h_clk]
-          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact (hdue.resend_kept at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩).of_frame id
-          · exact hdue.resend_kept j r inc ⟨hsb, hne, hlast, hrm⟩
-        unsent_progress := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
-          rw [h_clk]
-          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hdue.unsent_progress at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
-          · exact hdue.unsent_progress j r inc ⟨hsb, hne, hlast, hrm⟩
-        pending_reset_tracked := fun j r hs => by
+      TcpLayerTopFrameHostDue.due_after_rows (by rw [h_clk]) (fun _ _ => id) hdue
+        (fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
+          rcases hslot_cases j r hs with ⟨rfl, rfl, hsb⟩ | ⟨-, hsb⟩
+          · have was := (⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩ : ActiveRowInc deviceMtu mem laws _ cs l' j row inc)
+            exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hdue hsb (fun _ => was) (by rw [h_clk]) (fun _ _ => id)
+              (fun _ => (hdue.window_waits j row inc was).of_frame id)
+              fun _ => (hdue.resend_kept j row inc was).of_frame id (by rw [h_clk]))
+          · exact .inr ⟨hsb, hne, hlast, hrm⟩)
+        (fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hdue.pending_reset_tracked at_ row hsb
-          · exact hdue.pending_reset_tracked j r hsb
-        pending_report_pullable := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
-          rw [h_rep]
-          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hdue.pending_report_pullable at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
-          · exact hdue.pending_report_pullable j r inc ⟨hsb, hne, hlast, hrm⟩ }
+          · exact hdue.pending_reset_tracked j r hsb)
 
 end TcpLayerTopHandshakeDiscardedHelpers

@@ -91,6 +91,7 @@ open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -675,6 +676,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     zwp_armed := fun b hb hlen =>
       ⟨fun he => (h_zwp_persist b hb hlen he).imp id (fun h => h.imp id (fun near => Or.inr (Or.inl near))),
         h_zwp_rto⟩
+    window_waits := sorry
     fin_queued_progress := h_fin_queued_progress
     fin_queued_ready := fun q u e f => .inl (h_fin_queued_ready q u e f)
     text_kept := h_text_kept

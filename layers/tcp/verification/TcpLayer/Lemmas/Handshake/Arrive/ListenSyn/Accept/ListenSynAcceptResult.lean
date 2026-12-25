@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -91,7 +92,7 @@ theorem changedDue_accept_syn {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {slot : Usize}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {rx : Rx}
-    (owes : row.owes = true) (reset : row.reset = .None)
+    (state : row.state = .SynReceived) (owes : row.owes = true) (reset : row.reset = .None)
     (proto : inc.proto = [.received rx]) (noAck : needsAck inc.agreed [] rx = false)
     (flight : row.send.una = row.send.max) (stamped : row.send_cold.ts_bytes_at = 0#u64) :
     ChangedDue deviceMtu mem laws s cs l slot row inc := by
@@ -116,6 +117,7 @@ theorem changedDue_accept_syn {mem : memory.Memory M Bf Rn Rw Ow}
         rw [flight] at outstanding
         exact absurd outstanding (Nat.lt_irrefl _)
       zwp_armed := fun _ _ _ _ => ⟨fun _ => Or.inl ready, fun _ => Or.inl ready⟩
+      window_waits := fun active => .of_opening active.2.2.2 (.inr (.inr state))
       fin_queued_progress := fun _ _ => Or.inl ready
       fin_queued_ready := fun _ _ _ _ _ => .inl ready
       text_kept := fun _ => .of_ready ready
@@ -150,7 +152,7 @@ theorem changedTiming_finish_listener_handoff {mem : memory.Memory M Bf Rn Rw Ow
         twAtFar, rfl, keepAliveDeadline,
         (TcpLayerTopInv.userTimeoutDeadline_mask_of_no_flight accepted _
           (by change ¬ accepted.send.una.val < accepted.send.max.val; rw [flight]; exact Nat.lt_irrefl _)).trans userTimeoutDeadline, rttFloor, rttConfig, wake⟩,
-    changedDue_accept_syn owes reset proto noAck flight stamped⟩
+    changedDue_accept_syn state owes reset proto noAck flight stamped⟩
 
 theorem listen_syn_not_before {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s s2 : Tcp M Bf Rn Rw Ow}
@@ -219,7 +221,7 @@ theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
         (j ≠ at_ ∧ ActiveRowInc deviceMtu mem laws s cs l j rj c0))
     (hslot2_cases : ∀ j rj, SlotSome mem s2 j rj ↔
       (at_ = j ∧ finalRow = rj) ∨ (j ≠ at_ ∧ SlotSome mem s j rj))
-    (hr'_owes : finalRow.owes = true)
+    (hr'_st : finalRow.state = .SynReceived) (hr'_owes : finalRow.owes = true)
     (hr'_rst : finalRow.reset = conn.Reset.None)
     (_noPending : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
       (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt))
@@ -230,7 +232,7 @@ theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
     (finalFlight : finalRow.send.una = finalRow.send.max) (stamped : finalRow.send_cold.ts_bytes_at = 0#u64) :
     DueInv deviceMtu mem laws s2 cs' (l ++ [.host he]) := by
   have selected : ChangedDue deviceMtu mem laws s2 cs' (l ++ [.host he]) at_ finalRow inc' :=
-    changedDue_accept_syn hr'_owes hr'_rst hproto' noAck finalFlight stamped
+    changedDue_accept_syn hr'_st hr'_owes hr'_rst hproto' noAck finalFlight stamped
   refine TcpLayerTopFrameHostDue.due_after_slots (by rw [finalClock]; exact hclk_le)
     (fun _ h => List.mem_append_left _ h) hdue ?_ ?_
   · intro j rj c0 ha

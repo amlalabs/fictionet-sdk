@@ -13,6 +13,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -376,7 +377,8 @@ theorem connRst_step_rel_rstTx_of_tcb
     (TcpLayerTopFrameHostDue.changedDue_now_owes H hDue how
       (by rw [hproto2']; exact howed2) (by rw [hproto2']; exact hsnd2.trans hsnd1)
       (TcpLayerTopFrameHostDue.noNewAck_snoc_unprocessed (x := x) (tx := tx) rfl
-        (by rw [hproto2']; simp) hne) hn (rstInc_entries ..) (by simp))
+        (by rw [hproto2']; simp) hne) hn (rstInc_entries ..) (by simp)
+      (.of_opening hmatch'' (.inr hst)))
   -- `Allowed` and `Kept`.
   have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ [ev]) (tcpCookieTags cookieKey) := by

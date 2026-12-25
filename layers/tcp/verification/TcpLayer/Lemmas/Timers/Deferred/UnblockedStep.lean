@@ -11,6 +11,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Deferred.WalkRowDue
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
@@ -296,103 +297,7 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           exact (timersKept hrow).timers_wake_eq }
   · -- DueInv
     exact
-      { owed_conn_replies := fun i row' inc ha hne => by
-          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          have hready := walkRow_ready b row
-          rw [heq] at hready ⊢
-          exact owedHeld_frame (hdue.owed_conn_replies i row inc hrow hne) hready (Nat.le_refl _)
-            rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        active_open_syn_due := fun i row' inc ha hst hnx => by
-          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          have hready := walkRow_ready b row
-          rw [heq] at hst hnx hready ⊢
-          exact (hdue.active_open_syn_due i row inc hrow hst hnx).imp_left hready
-        unsent_progress := fun i row' inc ha h4 hns hbuf hum => by
-          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          have hready := walkRow_ready b row
-          rw [heq] at h4 hns hbuf hum hready ⊢
-          rcases hdue.unsent_progress i row inc hrow h4 hns hbuf hum with hr | hp | hfar
-          · exact Or.inl (hready hr)
-          · exact Or.inr (Or.inl hp)
-          · exact Or.inr (Or.inr hfar)
-        ack_deadline_armed := fun i row' inc idx rx ha hrx hneed hnot => by
-          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-          obtain ⟨hs1, hs2, hs3, hr⟩ := hdue.ack_deadline_armed i row inc idx rx hrow hrx hneed hnot
-          have howes := walkRow_owes b row
-          have hdef := walkRow_owes_of_deferred b row
-          rw [walkRow_id]
-          by_cases hb : b = true
-          · obtain ⟨o, c, heq⟩ := walkRow_eq b row
-            rw [heq] at howes hdef ⊢
-            refine ⟨hs1, hs2, hs3, ?_⟩
-            rcases hr with ⟨ha1, ha2⟩ | ⟨ha1, ha2, -⟩ | ha3
-            · exact Or.inl ⟨ha1, howes ha2⟩
-            · exact Or.inl ⟨ha1, hdef hb ha2⟩
-            · exact Or.inr (Or.inr ha3)
-          · have hb' : b = false := by rwa [Bool.not_eq_true] at hb
-            rw [hb', walkRow_false]
-            exact ⟨hs1, hs2, hs3, hr⟩
-        unacked_rto_armed := fun i row' inc t0 ha ht0 => by
-          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-          obtain ⟨hlt, hr⟩ := hdue.unacked_rto_armed i row inc t0 hrow ht0
-          have hready := walkRow_ready b row
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hready ⊢
-          rcases hr with hr | hr | hr
-          · exact ⟨hlt, Or.inl (hready hr)⟩
-          · exact ⟨hlt, Or.inr (Or.inl hr)⟩
-          · exact ⟨hlt, Or.inr (Or.inr hr)⟩
-        unacked_retransmit_armed := fun i row' inc ha hlt => by
-          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-          have hready := walkRow_ready b row
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hlt hready ⊢
-          rcases hdue.unacked_retransmit_armed i row inc hrow hlt with hr | hr | hr
-          · exact Or.inl hr
-          · exact Or.inr (Or.inl hr)
-          · exact Or.inr (Or.inr hr)
-        zwp_armed := fun i row' inc bb ha hpw hlen => by
-          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-          have hready := walkRow_ready b row
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hlen hready ⊢
-          obtain ⟨hz1, hz2⟩ := hdue.zwp_armed i row inc bb hrow hpw hlen
-          exact ⟨fun he => (hz1 he).imp_left hready, fun hl => (hz2 hl).imp_left hready⟩
-        fin_queued_progress := fun i row' inc ha hfin => by
-          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-          have hready := walkRow_ready b row
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hfin hready ⊢
-          exact (hdue.fin_queued_progress i row inc hrow hfin).imp_left hready
-        fin_queued_ready := fun i row' inc ha hfin hum hlen hfree => by
-          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-          have hready := walkRow_ready b row
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hfin hum hlen hfree hready ⊢
-          exact (hdue.fin_queued_ready i row inc hrow hfin hum hlen hfree).imp_left hready
-        text_kept := fun i row' inc ha => by
-          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-          have hready := walkRow_ready b row
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hready ⊢
-          exact (hdue.text_kept i row inc hrow).of_frame hready
-        resend_kept := fun i row' inc ha => by
-          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-          have hready := walkRow_ready b row
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hready ⊢
-          exact (hdue.resend_kept i row inc hrow).of_frame hready
-        pending_reset_tracked := fun i row' hs hne => by
-          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          rw [walkRow_reset] at hne
-          exact walkRow_owes b row (hdue.pending_reset_tracked i row hrow hne)
-        pending_report_pullable := fun i row' inc ha hnp => by
-          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-          rw [walkRow_reports]
-          exact hdue.pending_report_pullable i row inc hrow hnp }
+      TcpLayerTopTimersDeferred.dueInv_cleared hdue hiff
 
 /-- The `unblocked_step` field of `MeetsRfc`. -/
 theorem unblocked_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

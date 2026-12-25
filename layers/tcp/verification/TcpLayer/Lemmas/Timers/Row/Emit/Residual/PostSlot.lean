@@ -138,6 +138,7 @@ theorem post_slot_after_emit
     (answered : RetransmittedOnExpiry (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
       (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) ∨ Rewound row')
     (stamps : StampsBehind row')
+    (time : tx.t = s'.clock.val)
     (starts : 0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
       row.send.una.val ≤ s'.built.plan.seq.val) :
     let nm := slotRecordId at_ row
@@ -154,7 +155,9 @@ theorem post_slot_after_emit
    changedNotBefore_after_emit hRows hNB hslot hclk ready hnow hsent hcore hcur hpost hcs_nm hrm0 hrm',
    changedDue_after_emit hRows hDue hslot hclk holdClock ready hsent hcore hcur hpost hcs_nm hrm0 hrm'
       hno_rst hack_bit hack_val h_unacked_rx_le gate owes answered stamps
-      (rows.send_max_le_buf (hcore.hasFourTuple_iff.mpr ready.live))⟩
+      (rows.send_max_le_buf (hcore.hasFourTuple_iff.mpr ready.live))
+      (rows.slot_wf.connected (hcore.hasFourTuple_iff.mpr ready.live))
+      (hnow ▸ ((hRows.slot_wf at_ row hslot).connected ready.live).una_since) time starts⟩
 
 end PostSlot
 

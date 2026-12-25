@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsQuiet
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowDefs.ClosedRow
@@ -166,6 +167,10 @@ theorem closeEntry_quiet {t : Nat} {e : Entry Msg} (h : CloseEntry t e)
   rcases h with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;> try trivial
   cases c <;> try trivial
   exact (notHard _ _ rfl).elim
+
+/-- A close-time entry leaves what waits for the window as it was. -/
+theorem closeEntry_waitQuiet {t : Nat} {e : Entry Msg} (h : CloseEntry t e) : WaitQuiet e := by
+  rcases h with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;> trivial
 
 theorem closeEntry_time {t : Nat} {e : Entry Msg} (h : CloseEntry t e) : e.time = t := by
   rcases h with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;> rfl

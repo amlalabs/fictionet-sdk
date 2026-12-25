@@ -1,5 +1,6 @@
 import RfcFormTcpCalls.PathAndReceive
 import TcpProtoSpec.SendStream
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -152,6 +153,7 @@ theorem live_dataUser_step_invs
           minimum := 1000#u64, maximum := some 60000#u64 })
     (hr_sbuf_le : row.send_buffer.len.val ≤ row'.send_buffer.len.val)
     (hr_text : row'.send_buffer.len = row.send_buffer.len ∨ row'.owes = true)
+    (hr_sent : WaitQuiet e ∨ row'.owes = true)
     (hr_max_window : row'.send.max_window = row.send.max_window)
     (hr_ts_bytes : row'.send_cold.ts_bytes = row.send_cold.ts_bytes)
     (hr_ts_bytes_at : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at)
@@ -768,7 +770,7 @@ theorem live_dataUser_step_invs
       rintro (h1 | h2)
       · exact Or.inl (hr_owes h1)
       · exact Or.inr (by rw [hr_def]; exact h2)
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc' hact how
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rw [hproto_last'] at how
@@ -858,6 +860,33 @@ theorem live_dataUser_step_invs
           · exact Or.inl x
           · exact Or.inr (Or.inl y)
           · exact Or.inr (Or.inr (z.clock_mono clockLe))
+    · intro i r0 inc' hact
+      rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
+      · have kept := hdue.window_waits nm.row row last hact0
+        have dated : ∀ e' ∈ [e], s.clock.val ≤ e'.time := by
+          simp only [List.mem_singleton, forall_eq]
+          rw [ht_e]
+          exact (Nat.le_max_right _ _).trans (hnow1.symm.trans ht_eq).le
+        have added : entries last'.log = entries last.log ++ [e] := by
+          change entries (last.carried ++ (last.own ++ [.entry e])) = _
+          rw [← List.append_assoc, entries_snoc_entry]; rfl
+        rcases hr_sent with quiet | owes
+        · rw [added]
+          exact (kept.host hrows (hclock.row_now_le nm.row row hslot) hact0 (by simpa using quiet) dated).of_frame hr_rod
+            hr_now (by rw [hr_retrans]) (by simp only [TcpEffect.rtoMs_val]; rw [hr_rto]) hr_hold (by rw [hr_timers])
+            (by rw [hr_timers]) (by rw [hr_retrans]) (by rw [hr_retrans]) hr_ts_bytes_at
+        · by_cases four : HasFourTuple row.state
+          · rw [added]
+            exact kept.owing (.inl owes)
+              (by rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> simp [NoSegment])
+              (fun e' new => (((hrows.slot_wf nm.row row hslot).connected four).una_since.trans
+                (hclock.row_now_le nm.row row hslot)).trans (dated e' new))
+              hr_now (by rw [hr_retrans])
+              (fun held => .inl (held.of_frame hr_hold (by rw [hr_timers]) (by rw [hr_timers]))) (by rw [hr_timers]) (by rw [hr_retrans]) (by rw [hr_retrans])
+              hr_ts_bytes_at
+          · refine .of_opening hact.2.2.2 (.inl (hr_state.trans ?_))
+            cases state : row.state <;> simp_all [HasFourTuple]
+      · exact hdue.window_waits i r0 inc' hact0
     · intro i r0 inc' hact hfq
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rcases hdue.fin_queued_progress nm.row row last hact0 (hr_fin ▸ hfq) with a | b | c | d

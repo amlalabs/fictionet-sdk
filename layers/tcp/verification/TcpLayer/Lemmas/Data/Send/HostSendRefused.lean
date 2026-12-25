@@ -331,7 +331,7 @@ theorem send_refused_live_step
   obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
     live_dataUser_step_invs (hr_window := by rw [hrow'_eq]) (hr_answered := by rw [hrow'_eq]) (hr_rxt := by rw [hrow'_eq])
       (hr_resend := by rw [hrow'_eq]) (hr_room := .inl (by rw [hrow'_eq]))
-      (hr_text := .inl (by rw [hrow'_eq])) (hr_max_window := by rw [hrow'_eq]) (hr_ts_bytes := by rw [hrow'_eq]) (hr_ts_bytes_at := by rw [hrow'_eq])
+      (hr_sent := .inl trivial) (hr_text := .inl (by rw [hrow'_eq])) (hr_max_window := by rw [hrow'_eq]) (hr_ts_bytes := by rw [hrow'_eq]) (hr_ts_bytes_at := by rw [hrow'_eq])
       (hr_taken := by rw [hrow'_eq]) (hr_edge := by rw [hrow'_eq]) (hr_owner := by rw [hrow'_eq]) (hr_isn := by rw [hrow'_eq]) (hr_active := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
       (hr_ka_owed := by rw [hrow'_eq]) (hr_ka_from := by rw [hrow'_eq]) (hr_lka := by rw [hrow'_eq])
       (hr_next_rtt := by rw [hrow'_eq])

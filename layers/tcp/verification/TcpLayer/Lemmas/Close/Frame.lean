@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Data.RelOnTime
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -435,88 +436,16 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       exact hnb.timers_wake_eq i r hsl0
   · -- DueInv
     have hcl := hs.clock_le
-    refine
-      { owed_conn_replies := ?_
-        active_open_syn_due := ?_
-        ack_deadline_armed := ?_
-        unacked_rto_armed := ?_
-        unacked_retransmit_armed := ?_
-        zwp_armed := ?_
-        fin_queued_ready := fun i r' inc ha h1 h2 h3 hfree => by
-          obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
-          exact hdue.fin_queued_ready i r inc ha0 h1 h2 h3 hfree
-        text_kept := fun i r' inc ha => by
-          obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
-          exact (hdue.text_kept i r inc ha0).of_frame id
-        resend_kept := fun i r' inc ha => by
-          obtain ⟨r, x, rfl, later, ha0⟩ := activeRowInc_back laws config hrows hs ha
-          exact (hdue.resend_kept i r inc ha0).of_frame id hcl
-        fin_queued_progress := ?_
-        unsent_progress := ?_
-        pending_reset_tracked := ?_
-        pending_report_pullable := ?_ }
-    · intro i r' inc ha hne
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
-      exact owedHeld_mono (hdue.owed_conn_replies i r inc ha0 hne) hcl
-    · intro i r' inc ha hst hnx
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
-      exact (hdue.active_open_syn_due i r inc ha0 hst hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hcl _))⟩)
-    · intro i r' inc idx rx ha hrx hneed hnot
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
-      obtain ⟨h1, h2, h3, h4⟩ := hdue.ack_deadline_armed i r inc idx rx ha0 hrx hneed hnot
-      refine ⟨h1, h2, h3, ?_⟩
-      rcases h4 with h4 | ⟨h4a, h4b, h4c⟩ | h4
-      · exact Or.inl h4
-      · exact Or.inr (Or.inl ⟨h4a, h4b, h4c.imp (ackDeferredBelow_mono hl.sub) (fun h => Nat.le_trans h hcl)⟩)
-      · exact Or.inr (Or.inr h4)
-    · intro i r' inc t0 ha ht0
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
-      obtain ⟨h1, h2⟩ := hdue.unacked_rto_armed i r inc t0 ha0 ht0
-      refine ⟨h1, ?_⟩
-      rcases h2 with h2 | h2 | h2
-      · exact Or.inl h2
-      · exact Or.inr (Or.inl h2)
-      · exact Or.inr (Or.inr (h2.clock_mono hcl))
-    · intro i r' inc ha hlt
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
-      rcases hdue.unacked_retransmit_armed i r inc ha0 hlt with h2 | h2 | h2
-      · exact Or.inl h2
-      · exact Or.inr (Or.inl (h2.clock_mono hcl))
-      · exact Or.inr (Or.inr h2)
-    · intro i r' inc b ha hpw hbuf
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
-      obtain ⟨h1, h2⟩ := hdue.zwp_armed i r inc b ha0 hpw hbuf
-      refine ⟨fun he => ?_, fun he => ?_⟩
-      · rcases h1 he with h | h | hrt_zwp | h
-        · exact Or.inl h
-        · exact Or.inr (Or.inl h)
-        · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-        · exact Or.inr (Or.inr (Or.inr (h.clock_mono hcl)))
-      · rcases h2 he with h | h | h
-        · exact Or.inl h
-        · exact Or.inr (Or.inl h)
-        · exact Or.inr (Or.inr (h.clock_mono hcl))
-    · intro i r' inc ha hf
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
-      rcases hdue.fin_queued_progress i r inc ha0 hf with h | h | h | h
-      · exact Or.inl h
-      · exact Or.inr (Or.inl h)
-      · exact Or.inr (Or.inr (Or.inl h))
-      · exact Or.inr (Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hcl _))))
-    · intro i r' inc ha hft hne hbuf huna
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
-      rcases hdue.unsent_progress i r inc ha0 hft hne hbuf huna with h | h | h
-      · exact Or.inl h
-      · exact Or.inr (Or.inl h)
-      · exact Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hcl _)))
-    · intro i r' hsl hre
-      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
-      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hdue.pending_reset_tracked i r hsl0 hre
-    · intro i r' inc ha hno
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
-      obtain ⟨h1, h2⟩ := hdue.pending_report_pullable i r inc ha0 hno
-      exact ⟨h1, by rw [hs.reports_owed]; exact h2⟩
+    exact TcpLayerTopFrameHostDue.due_after_rows hcl hl.sub hdue
+      (fun i r' inc ha => by
+        obtain ⟨r, x, rfl, later, ha0⟩ := activeRowInc_back laws config hrows hs ha
+        exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hdue ha0.1 (fun _ => ha0) hcl hl.sub
+          (fun _ => (hdue.window_waits i r inc ha0).of_frame id (now := later))
+          fun _ => (hdue.resend_kept i r inc ha0).of_frame id hcl))
+      (fun i r' hsl hre => by
+        obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+        obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+        exact hdue.pending_reset_tracked i r hsl0 hre)
 
 /-- `TcpTopRel` survives a step that moves only clocks and adds only events
 no host reading sees. -/

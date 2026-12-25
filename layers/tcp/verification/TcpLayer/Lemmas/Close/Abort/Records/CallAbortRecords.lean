@@ -936,7 +936,7 @@ theorem call_abort_records
         rw [hcs'_ne _ (hne_nmId j rr different)] at chosen
         exact ⟨j, rr, c, old, rfl, rfl, id, chosen⟩
       exact call_abort_sends_finish (inc2 := inc2) (inc3 := inc3)
-        hrel hreads hrows hnb hdue named hslI hne_cl hlast hm hcs_eq hle hset hb_eq
+        hrel hreads hrows hnb hdue named hslI hne_cl hlast hm hcs_eq hle hset
         hr1_eq hr1_rst hcm_r1 hwf_r1 hcall ht_eq hnet hslotBack hslotFwd_ne hne_nmId
         rfl rfl hinc2_proto hinc3_proto hend3
         (by unfold gaveUp; rw [hinc3_ent]; simp [tr1, Entry.discards])

@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
@@ -310,6 +311,21 @@ theorem plan_nothing_excludes_queued_fin
 
 #print axioms plan_nothing_excludes_queued_fin
 
+/-- With nothing to send, nothing waits, or the connection does not stand yet. -/
+theorem plan_nothing_stopped (row : conn.Conn Bf Rn) (four : HasFourTuple row.state)
+    (notTimeWait : row.state ≠ .TimeWait) (nothing : planOf mem row = ok .Nothing) :
+    ¬ TcpLayerTopTimersWaits.Waits row ∨ row.state = .SynSent ∨ row.state = .SynReceived := by
+  by_cases syn : row.state = .SynSent ∨ row.state = .SynReceived
+  · exact .inr syn
+  have openState : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
+      row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck := by
+    cases state : row.state <;> simp_all [HasFourTuple]
+  obtain ⟨unsent, read, value⟩ := TcpLayerTopTimersPlan.unsent_total
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
+  exact .inl fun waits => TcpLayerTopTimersPlan.plan_ne_nothing_of_waits _ _ _ _ row unsent openState read
+    ((TcpLayerTopTimersWaits.waitsWith_iff value).mpr waits) nothing
+
 theorem plan_nothing_no_buffered
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -318,26 +334,10 @@ theorem plan_nothing_no_buffered
     (four : HasFourTuple row.state) (notTimeWait : row.state ≠ .TimeWait)
     (nothing : planOf mem row = ok .Nothing)
     (same : row.send.next = row.send.una) (buffered : 0 < row.send_buffer.len.val) : False := by
-  by_cases syn : row.state = .SynSent ∨ row.state = .SynReceived
-  · exact plan_nothing_not_initial_syn mem row nothing syn
-      (same.trans ((invariant.syn_una_iss_sync four).1 syn))
-  have openState : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
-      row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck := by
-    cases state : row.state
-    all_goals
-      first
-      | exact False.elim (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four state)
-      | exact False.elim (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four state)
-      | exact False.elim (syn (Or.inl state))
-      | exact False.elim (syn (Or.inr state))
-      | exact False.elim (notTimeWait state)
-      | simp [state]
-  obtain ⟨unsent, read, value⟩ := TcpLayerTopTimersPlan.unsent_total
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
-  have positive : 0 < unsent.val := by simpa [value, same] using buffered
-  exact TcpLayerTopTimersPlan.plan_ne_nothing_of_waits _ _ _ _ row unsent openState read
-    (TcpEffect.waitsWith_of_pos positive) nothing
+  refine (plan_nothing_stopped mem row four notTimeWait nothing).elim (fun none_ => none_ (.of_text ?_)) fun syn =>
+    plan_nothing_not_initial_syn mem row nothing syn (same.trans ((invariant.syn_una_iss_sync four).1 syn))
+  have : row.incarnation.send.next.val = row.incarnation.send.una.val := congrArg UScalar.val same
+  omega
 
 theorem row_matches_planner_writeback
     {lwB : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -364,7 +364,7 @@ theorem slotInv_denied_ack_selected
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
     (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
-    (ready : row.owes = true) (four : HasFourTuple row.state)
+    (ready : row.owes = true) (four : HasFourTuple row.state) (unaLtMax : row.send.una.val < row.send.max.val)
     (eff wake : U64) (clock : clk.val ≤ eff.val)
     (whenReached : row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val →
       wake.val = min row.timers.retransmit.val
@@ -416,39 +416,20 @@ theorem slotInv_denied_ack_selected
     · simpa [hit] using whenReached hit
     · simpa only [hit, ↓reduceIte, whenNotReached hit] using h.timers_wake_eq
   refine
-    { row_now_le := Nat.le_refl _
+    { h with
+      row_now_le := Nat.le_refl _
       row_ecn_hold_clock := h.row_ecn_hold_clock.of_frame rfl id rfl clock (now := nowLe)
       row_fresh_isn := h.row_fresh_isn.of_frame id rfl rfl rfl rfl rfl clock
-      reports_owed_sound := h.reports_owed_sound
-      advice_owed_sound := h.advice_owed_sound
-      cold_mask_sound := h.cold_mask_sound
-      live_no_reset := h.live_no_reset
-      live_no_close_report := h.live_no_close_report
-      est_fin_none := h.est_fin_none
-      est_recv_fin := h.est_recv_fin
-      closed_fin_none := h.closed_fin_none
-      iss_lt := h.iss_lt
-      rx_shift_eq := h.rx_shift_eq
-      retrans_limits_wf := h.retrans_limits_wf
-      next_rtt_default := h.next_rtt_default
-      syn_una_iss_sync := h.syn_una_iss_sync
-      ts_offset_sync := h.ts_offset_sync
-      receive_shift_sync := h.receive_shift_sync
-      pre_sync_clean := h.pre_sync_clean
-      send_max_le_buf := h.send_max_le_buf
       slot_wf := ?_
       reopen_saved_sync := ?_
       rto_floor := ?_
       persist_floor := ?_
       persist_at_una := ?_
       time_wait_exact := fun inc active => h.time_wait_exact inc (hback inc active)
-      time_wait_only := h.time_wait_only
-      user_timeout_valid := h.user_timeout_valid
       idle_positive_and_eligible := ?_
       idle_deadlines_exact := ⟨h.idle_deadlines_exact.1, h.idle_deadlines_exact.2.1,
         h.idle_deadlines_exact.2.2.1, h.idle_deadlines_exact.2.2.2.1,
         KaOwedDue.frame h.idle_deadlines_exact.2.2.2.2 rfl rfl rfl rfl rfl rfl rfl nowLe⟩
-      rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := settled
       owed_conn_replies := fun _ _ _ => Or.inl rd
       active_open_syn_due := fun _ _ _ _ => Or.inl rd
@@ -459,6 +440,10 @@ theorem slotInv_denied_ack_selected
         (h.unacked_retransmit_armed inc (hback inc active) hlt).imp id
           (fun armed => armed.imp (fun progress => progress.of_frame le_rfl id clock) id)
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl rd, fun _ => Or.inl rd⟩
+      window_waits := fun inc active =>
+        have live := hback inc active
+        (h.window_waits inc live).unwaited (TcpLayerNothingLeft.not_dataWaits live.2.2 four (h.slot_wf.connected four)
+          (.inr (.inl fun same => Nat.ne_of_gt unaLtMax (congrArg UScalar.val same))))
       fin_queued_progress := fun _ _ _ => Or.inl rd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl rd
       text_kept := fun _ _ => .of_ready rd

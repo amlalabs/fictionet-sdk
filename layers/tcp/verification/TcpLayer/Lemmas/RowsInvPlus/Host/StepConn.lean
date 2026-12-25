@@ -1,3 +1,6 @@
+import TcpLayer.Lemmas.Handshake.RowSpecs.SettingChangedDue
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
+import TcpLayer.Lemmas.Handshake.RowSpecs.SettingWindowWaits
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Handshake.StatusSet.RowClausesOfSetting
 import RfcFormTcpReading
@@ -429,163 +432,23 @@ theorem step_status_or_setting_conn_plus
           simpa only [Nat.min_assoc, Nat.min_left_comm, Nat.min_comm] using hw_set
         · exact hNB.timers_wake_eq j rj hsj0 }
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ [ev]) :=
-    { owed_conn_replies := fun j rj c0 ha hne => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
-        · rw [hinc'_proto] at hne
-          rcases hDue.owed_conn_replies i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hne with
-            (d1 | d2) | held
-          · exact Or.inl (Or.inl (hpres.owes_mono d1))
-          · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact d2))
-          · exact Or.inr (held.frame_reads (by rw [hf_clk]; exact hclk_le)
-              (by rw [hinc'_proto]) hpres.state (congrArg (·.iss) hpres.send)
-              (congrArg (·.una) hpres.send) (congrArg (·.next) hpres.send)
-              (congrArg (·.max) hpres.send) (congrArg (·.first_syn_ack) hpres.send_cold)
-              hpres.ack_owed hkept.retry_since hpres.retrans_r2_syn hpres.retrans_count
-              hpres.timer_retx (congrArg (·.rto) hpres.rtt)
-              (fun held => hpres.ecn_hold.trans held))
-        · exact owedHeld_mono (hDue.owed_conn_replies j rj c0 ha0 hne)
-            (by rw [hf_clk]; exact hclk_le)
-      active_open_syn_due := fun j rj c0 ha hss hnx => by
-        rw [hf_clk]
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
-        · rcases hDue.active_open_syn_due i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
-              (hpres.state ▸ hss) (hpres.send ▸ hnx) with (d1 | d2) | ⟨hlt, hr | hfar⟩
-          · exact Or.inl (Or.inl (hpres.owes_mono d1))
-          · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact d2))
-          · exact Or.inr ⟨by rw [hpres.send]; exact hlt, Or.inl (by rw [hpres.timer_retx]; exact hr)⟩
-          · exact Or.inr ⟨by rw [hpres.send]; exact hlt, Or.inr (by rw [hpres.rtt]; exact Nat.le_trans hfar (Nat.add_le_add_right hclk_le _))⟩
-        · exact (hDue.active_open_syn_due j rj c0 ha0 hss hnx).imp id
-            (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hclk_le _))⟩)
-      ack_deadline_armed := fun j rj c0 idx rx ha hrx hna hno => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
-        · rw [hinc'_proto] at hrx hna hno
-          obtain ⟨c1, c2, c3, c4⟩ := hDue.ack_deadline_armed i row inc idx rx ⟨hslot, hne_cl, hinc_last, hrm⟩ hrx hna hno
-          refine ⟨by rw [hpres.state]; exact c1, by rw [hpres.state]; exact c2, by rw [hpres.state]; exact c3, ?_⟩
-          rcases c4 with ⟨ha1, ho⟩ | ⟨ha1, hcd, hdef⟩ | ⟨hta, hlt⟩
-          · exact Or.inl ⟨by rw [hpres.ack_owed]; exact ha1, hpres.owes_mono ho⟩
-          · exact Or.inr (Or.inl ⟨by rw [hpres.ack_owed]; exact ha1, by rw [hpres.cold_deferred]; exact hcd,
-              by rw [hid_eq, hf_clk]; exact hdef.imp (ackDeferredBelow_mono_local (fun _ _ hx => List.mem_append_left _ hx)) (fun hle => Nat.le_trans hle hclk_le)⟩)
-          · exact Or.inr (Or.inr ⟨by rw [hpres.timer_ack]; exact hta, by rw [hpres.timer_ack]; exact hlt⟩)
-        · obtain ⟨c1, c2, c3, c4⟩ := hDue.ack_deadline_armed j rj c0 idx rx ha0 hrx hna hno
-          refine ⟨c1, c2, c3, ?_⟩
-          rcases c4 with d1 | ⟨d2a, d2b, d2c⟩ | d3
-          · exact Or.inl d1
-          · exact Or.inr (Or.inl ⟨d2a, d2b, by rw [hf_clk]; exact d2c.imp (ackDeferredBelow_mono_local (fun _ _ hx => List.mem_append_left _ hx)) (fun hle => Nat.le_trans hle hclk_le)⟩)
-          · exact Or.inr (Or.inr d3)
-      unacked_rto_armed := fun j rj c0 t0 ha ht0 => by
-        rw [hf_clk]
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
-        · rw [hinc'_proto] at ht0
-          obtain ⟨hlt, hdisj⟩ := hDue.unacked_rto_armed i row inc t0 ⟨hslot, hne_cl, hinc_last, hrm⟩ ht0
-          refine ⟨by rw [hpres.send]; exact hlt, ?_⟩
-          rcases hdisj with (ho | hcd) | hr | hfar
-          · exact Or.inl (Or.inl (hpres.owes_mono ho))
-          · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
-          · exact Or.inr (Or.inl (by rw [hpres.timer_retx]; exact hr))
-          · exact Or.inr (Or.inr (hfar.of_frame (by rw [hpres.rtt]) (fun h => by rw [hstep.ecn_th]; exact h) hclk_le))
-        · obtain ⟨hlt, hdisj⟩ := hDue.unacked_rto_armed j rj c0 t0 ha0 ht0
-          refine ⟨hlt, ?_⟩
-          rcases hdisj with d1 | d2 | d3
-          · exact Or.inl d1
-          · exact Or.inr (Or.inl d2)
-          · exact Or.inr (Or.inr (d3.clock_mono hclk_le))
-      unacked_retransmit_armed := fun j rj c0 ha hlt => by
-        rw [hf_clk]
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
-        · rcases hDue.unacked_retransmit_armed i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
-              (hpres.send ▸ hlt) with hr | hfar | hl
-          · exact Or.inl (by rw [hpres.timer_retx]; exact hr)
-          · exact Or.inr (Or.inl (hfar.of_frame (by rw [hpres.rtt]) (fun h => by rw [hstep.ecn_th]; exact h) hclk_le))
-          · exact Or.inr (Or.inr (by rw [hpres.state]; exact hl))
-        · rcases hDue.unacked_retransmit_armed j rj c0 ha0 hlt with d1 | d2 | d3
-          · exact Or.inl d1
-          · exact Or.inr (Or.inl (d2.clock_mono hclk_le))
-          · exact Or.inr (Or.inr d3)
-      zwp_armed := fun j rj c0 b ha hpw hpos => by
-        rw [hf_clk]
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
-        · rw [hinc'_proto] at hpw
-          obtain ⟨h1, h2⟩ := hDue.zwp_armed i row inc b ⟨hslot, hne_cl, hinc_last, hrm⟩ hpw (hpres.send_buffer ▸ hpos)
-          refine ⟨fun hu => ?_, fun hu => ?_⟩
-          · rcases h1 (hpres.send ▸ hu) with (ho | hcd) | hp | ⟨hlt, hr⟩ | hfar
-            · exact Or.inl (Or.inl (hpres.owes_mono ho))
-            · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
-            · exact Or.inr (Or.inl (by rw [hpres.timer_persist]; exact hp))
-            · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hlt, by rw [hpres.timer_retx]; exact hr⟩))
-            · exact Or.inr (Or.inr (Or.inr (hfar.of_frame (by rw [hpres.rtt]) (fun h => by rw [hstep.ecn_th]; exact h) hclk_le)))
-          · rcases h2 (hpres.send ▸ hu) with (ho | hcd) | hr | hfar
-            · exact Or.inl (Or.inl (hpres.owes_mono ho))
-            · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
-            · exact Or.inr (Or.inl (by rw [hpres.timer_retx]; exact hr))
-            · exact Or.inr (Or.inr (hfar.of_frame (by rw [hpres.rtt]) (fun h => by rw [hstep.ecn_th]; exact h) hclk_le))
-        · obtain ⟨h1, h2⟩ := hDue.zwp_armed j rj c0 b ha0 hpw hpos
-          refine ⟨fun hu => ?_, fun hu => ?_⟩
-          · rcases h1 hu with d1 | d2 | d3 | d4
-            · exact Or.inl d1
-            · exact Or.inr (Or.inl d2)
-            · exact Or.inr (Or.inr (Or.inl d3))
-            · exact Or.inr (Or.inr (Or.inr (d4.clock_mono hclk_le)))
-          · rcases h2 hu with d1 | d2 | d3
-            · exact Or.inl d1
-            · exact Or.inr (Or.inl d2)
-            · exact Or.inr (Or.inr (d3.clock_mono hclk_le))
-      fin_queued_ready := fun j rj c0 ha hq hum hbl hfree => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
-        · rcases hDue.fin_queued_ready i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
-              (hpres.send ▸ hq) (hpres.send ▸ hum) (hpres.send_buffer ▸ hbl) (hstep.ecn_th ▸ hfree) with (d1 | d2) | shut
-          · exact .inl (Or.inl (hpres.owes_mono d1))
-          · exact .inl (Or.inr (by rw [hpres.cold_deferred]; exact d2))
-          · exact .inr (hpres.send ▸ shut)
-        · exact hDue.fin_queued_ready j rj c0 ha0 hq hum hbl hfree
-      text_kept := fun j rj c0 ha => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
-        · exact (hDue.text_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_frame
-            (fun d => d.imp hpres.owes_mono (fun d => by rw [hpres.cold_deferred]; exact d))
-            (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send])
-            (by rw [hpres.send_buffer]) (by rw [hpres.agreed]) (by rw [hpres.agreed])
-            (by have same := congrArg conn.SendCold.ts_bytes hpres.send_cold; exact same)
-            (by have same := congrArg conn.SendCold.ts_bytes_at hpres.send_cold; exact same) (fun h => hpres.ecn_hold.trans h) (by rw [hpres.timer_persist]) (by rw [hpres.state]; exact id)
-        · exact hDue.text_kept j rj c0 ha0
-      resend_kept := fun j rj c0 ha => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
-        · rw [hf_clk]
-          exact (hDue.resend_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_setting hpres hclk_le hnow_ge hr2
-            (TcpLayerLetGo.answered_kept hinc'_entries (by simp) (by rw [hinc'_proto]; exact fun _ => id))
-        · exact (hDue.resend_kept j rj c0 ha0).mono (by rw [hf_clk]; exact hclk_le)
-      fin_queued_progress := fun j rj c0 ha hq => by
-        rw [hf_clk]
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
-        · rcases hDue.fin_queued_progress i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ (hpres.send ▸ hq) with
-            (ho | hcd) | hne | hp | hfar
-          · exact Or.inl (Or.inl (hpres.owes_mono ho))
-          · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
-          · exact Or.inr (Or.inl (by rw [hpres.send]; exact hne))
-          · exact Or.inr (Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp hpres.timer_persist hpres.ecn_hold)))
-          · exact Or.inr (Or.inr (Or.inr (by rw [hpres.rtt]; exact Nat.le_trans hfar (Nat.add_le_add_right hclk_le _))))
-        · rcases hDue.fin_queued_progress j rj c0 ha0 hq with d1 | d2 | d3 | d4
-          · exact Or.inl d1
-          · exact Or.inr (Or.inl d2)
-          · exact Or.inr (Or.inr (Or.inl d3))
-          · exact Or.inr (Or.inr (Or.inr (Nat.le_trans d4 (Nat.add_le_add_right hclk_le _))))
-      unsent_progress := fun j rj c0 ha hft hns hpos hum => by
-        rw [hf_clk]
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
-        · rcases hDue.unsent_progress i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
-              (hpres.state ▸ hft) (hpres.state ▸ hns) (hpres.send_buffer ▸ hpos) (hpres.send ▸ hum) with
-            (ho | hcd) | hp | hfar
-          · exact Or.inl (Or.inl (hpres.owes_mono ho))
-          · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
-          · exact Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp hpres.timer_persist hpres.ecn_hold))
-          · exact Or.inr (Or.inr (by rw [hpres.rtt]; exact Nat.le_trans hfar (Nat.add_le_add_right hclk_le _)))
-        · rcases hDue.unsent_progress j rj c0 ha0 hft hns hpos hum with d1 | d2 | d3
-          · exact Or.inl d1
-          · exact Or.inr (Or.inl d2)
-          · exact Or.inr (Or.inr (Nat.le_trans d3 (Nat.add_le_add_right hclk_le _)))
-      pending_reset_tracked := fun j rj hsj hne => by
+    TcpLayerTopFrameHostDue.due_after_rows (by rw [hf_clk]; exact hclk_le) (fun _ _ => List.mem_append_left _) hDue
+      (fun j rj c0 ha => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · exact .inl (hpres.changedDue hkept.retry_since hDue ⟨hslot, hne_cl, hinc_last, hrm⟩ (by rw [hf_clk]; exact hclk_le)
+              (fun _ _ => List.mem_append_left _) rfl hinc'_proto (by
+                rw [hinc'_entries]
+                exact hpres.window_waits (((hDue.window_waits i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).host hRows
+                  (H.clock_inv.row_now_le i row hslot) ⟨hslot, hne_cl, hinc_last, hrm⟩ (es := [.user t uc])
+                  (by simpa using TcpLayerTopHandshakeRowSpecs.waitQuiet_user (.inl huc))
+                  (by simpa [Entry.time, ht_eq_eff] using hclk_le)).of_frame id (now := hnow_ge)))
+              (by rw [hf_clk]; exact (hDue.resend_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_setting hpres hclk_le hnow_ge hr2
+                (TcpLayerLetGo.answered_kept hinc'_entries (by simp) (by rw [hinc'_proto]; exact fun _ => id))))
+        · exact .inr ha0)
+      (fun j rj hsj hne => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
         · exact hpres.owes_mono (hDue.pending_reset_tracked i row hslot (hpres.reset ▸ hne))
-        · exact hDue.pending_reset_tracked j rj hsj0 hne
-      pending_report_pullable := fun _ _ _ ha hno => absurd ha.2.2.2.no_pending_obl hno }
+        · exact hDue.pending_reset_tracked j rj hsj0 hne)
   exact ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue, ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
     hRel'.only_logged, hRel'.opened⟩
 

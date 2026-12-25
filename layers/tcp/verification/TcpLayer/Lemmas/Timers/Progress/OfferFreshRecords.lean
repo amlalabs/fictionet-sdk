@@ -131,42 +131,18 @@ theorem slotInv_planned_nothing
       exact (Nat.lt_irrefl 0 buffered).elim
     · exact (plan_nothing_no_buffered mem h four tw nothing same buffered).elim
   refine
-    { row_now_le := h.row_now_le
-      row_ecn_hold_clock := h.row_ecn_hold_clock
-      row_fresh_isn := h.row_fresh_isn
-      reports_owed_sound := h.reports_owed_sound
-      advice_owed_sound := h.advice_owed_sound
-      cold_mask_sound := h.cold_mask_sound
-      live_no_reset := h.live_no_reset
-      live_no_close_report := h.live_no_close_report
-      est_fin_none := h.est_fin_none
-      est_recv_fin := h.est_recv_fin
-      closed_fin_none := h.closed_fin_none
-      iss_lt := h.iss_lt
-      rx_shift_eq := h.rx_shift_eq
-      retrans_limits_wf := h.retrans_limits_wf
-      next_rtt_default := h.next_rtt_default
-      syn_una_iss_sync := h.syn_una_iss_sync
-      ts_offset_sync := h.ts_offset_sync
-      receive_shift_sync := h.receive_shift_sync
-      pre_sync_clean := h.pre_sync_clean
-      send_max_le_buf := h.send_max_le_buf
+    { h with
       slot_wf := ?_
       reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (hback inc ha)
       rto_floor := fun inc ha => h.rto_floor inc (hback inc ha)
       persist_floor := fun inc ha => h.persist_floor inc (hback inc ha)
       persist_at_una := fun inc ha => h.persist_at_una inc (hback inc ha)
       time_wait_exact := fun inc ha => h.time_wait_exact inc (hback inc ha)
-      time_wait_only := h.time_wait_only
-      user_timeout_valid := h.user_timeout_valid
-      idle_positive_and_eligible := h.idle_positive_and_eligible
       idle_deadlines_exact := by
         obtain ⟨i1, i2, i3, i4, i5⟩ := h.idle_deadlines_exact
         exact ⟨i1, i2, i3, i4, fun owed none => ⟨(i5 owed none).1, (i5 owed none).2.1, fun state =>
           (TcpLayerTopTimersPlan.keep_alive_owed_plan_not_nothing mem row _ nothing state owed none
             rfl).elim⟩⟩
-      rtt_min_floor := h.rtt_min_floor
-      timers_wake_eq := h.timers_wake_eq
       owed_conn_replies := fun inc ha owed =>
         (owed (plan_nothing_no_reply mem reads h (hback inc ha) nothing)).elim
       active_open_syn_due := fun _ _ hs hn => (synQuiet (Or.inl hs) hn).elim
@@ -205,6 +181,18 @@ theorem slotInv_planned_nothing
             first | exact False.elim (live.1 state) | exact False.elim (notListen state) | trivial
         exact ⟨fun same => (persistProgress inc live four same.symm buffered).imp id (fun h => h.imp id (fun near => Or.inr (Or.inl near))),
           fun outstanding => retransmitProgress live four (Nat.lt_of_lt_of_le outstanding (nextBounds four).2)⟩
+      window_waits := fun inc ha => by
+        have live := hback inc ha
+        by_cases listens : row.state = .Listen
+        · exact .of_opening ha.2.2 (.inl listens)
+        have four : HasFourTuple row.state := by
+          cases state : row.state <;> first | exact absurd state live.1 | exact absurd state listens | trivial
+        have wf := h.slot_wf.connected four
+        refine (h.window_waits inc live).unwaited ?_
+        by_cases over : row.state = .TimeWait
+        · exact TcpLayerNothingLeft.not_dataWaits_timeWait live.2.2 four wf over (emptyTimeWait inc live over)
+        · exact TcpLayerNothingLeft.not_dataWaits live.2.2 four wf
+            ((plan_nothing_stopped mem row four over nothing).imp_right .inr)
       fin_queued_progress := fun inc ha queued => by
         have live := hback inc ha
         by_cases listen : row.state = .Listen

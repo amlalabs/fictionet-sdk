@@ -334,6 +334,7 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
   retrans_neg     : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed
   retrans_probe_at : c'.retrans.probe_at = c.retrans.probe_at
   retrans_first   : c'.retrans.first_handoff = c.retrans.first_handoff := by rfl
+  retrans_retry   : c'.retrans.retry_since = c.retrans.retry_since := by rfl
   timer_retx      : c'.timers.retransmit = c.timers.retransmit
   timer_persist   : c'.timers.persist = c.timers.persist
   timer_tw        : c'.timers.time_wait = c.timers.time_wait
@@ -428,6 +429,7 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
   retrans_neg := h23.retrans_neg.trans h12.retrans_neg
   retrans_probe_at := h23.retrans_probe_at.trans h12.retrans_probe_at
   retrans_first := h23.retrans_first.trans h12.retrans_first
+  retrans_retry := h23.retrans_retry.trans h12.retrans_retry
   timer_retx := h23.timer_retx.trans h12.timer_retx
   timer_persist := h23.timer_persist.trans h12.timer_persist
   timer_tw := h23.timer_tw.trans h12.timer_tw

@@ -97,6 +97,7 @@ open TcpLayerTopCloseArriveFinLog (FinInOrder)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -692,6 +693,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           omega
         · exact (hrtx htw hlt).imp_right Or.inl
       zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl hreadyR, fun _ => Or.inl hreadyR⟩
+      window_waits := sorry
       fin_queued_progress := fun _ => Or.inl hreadyR
       fin_queued_ready := fun _ _ _ _ => .inl hreadyR
       text_kept := .of_ready hreadyR

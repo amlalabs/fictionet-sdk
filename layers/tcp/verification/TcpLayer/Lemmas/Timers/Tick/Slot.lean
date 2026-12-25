@@ -168,6 +168,7 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
     (row.send.una.val < row.send.next.val →
       RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
         RtoProgressClock row clk)
+  window_waits : ∀ inc, ActiveAt deviceMtu laws cs l i row inc → WindowWaits row inc.agreed (entries inc.log)
   fin_queued_progress : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row ∨
@@ -218,6 +219,26 @@ theorem SlotInv.connected {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     ConnectedRowWf deviceMtu laws (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row :=
   slot.slot_wf.connected four
 
+/-- `DueInv` from the slot facts of every present slot. -/
+theorem dueInv_of_slots {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (slots : ∀ i row, SlotSome mem s i row →
+      SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i row) :
+    DueInv deviceMtu mem laws s cs l where
+  owed_conn_replies := fun i row inc here => (slots i row here.1).owed_conn_replies inc here.2
+  active_open_syn_due := fun i row inc here => (slots i row here.1).active_open_syn_due inc here.2
+  ack_deadline_armed := fun i row inc idx rx here => (slots i row here.1).ack_deadline_armed inc idx rx here.2
+  unacked_rto_armed := fun i row inc t0 here => (slots i row here.1).unacked_rto_armed inc t0 here.2
+  unacked_retransmit_armed := fun i row inc here => (slots i row here.1).unacked_retransmit_armed inc here.2
+  zwp_armed := fun i row inc edge here => (slots i row here.1).zwp_armed inc edge here.2
+  window_waits := fun i row inc here => (slots i row here.1).window_waits inc here.2
+  fin_queued_progress := fun i row inc here => (slots i row here.1).fin_queued_progress inc here.2
+  fin_queued_ready := fun i row inc here => (slots i row here.1).fin_queued_ready inc here.2
+  text_kept := fun i row inc here => (slots i row here.1).text_kept inc here.2
+  resend_kept := fun i row inc here => (slots i row here.1).resend_kept inc here.2
+  unsent_progress := fun i row inc here => (slots i row here.1).unsent_progress inc here.2
+  pending_reset_tracked := fun i row slot => (slots i row slot).pending_reset_tracked
+  pending_report_pullable := fun i row inc here => (slots i row here.1).pending_report_pullable inc here.2
+
 /-- The slot facts of every present slot, read off the invariant groups. -/
 theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)}
@@ -266,6 +287,7 @@ theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   unacked_rto_armed := fun inc t0 ha => hdue.unacked_rto_armed i row inc t0 ⟨hs, ha⟩
   unacked_retransmit_armed := fun inc ha => hdue.unacked_retransmit_armed i row inc ⟨hs, ha⟩
   zwp_armed := fun inc b ha => hdue.zwp_armed i row inc b ⟨hs, ha⟩
+  window_waits := fun inc ha => hdue.window_waits i row inc ⟨hs, ha⟩
   fin_queued_progress := fun inc ha => hdue.fin_queued_progress i row inc ⟨hs, ha⟩
   fin_queued_ready := fun inc ha => hdue.fin_queued_ready i row inc ⟨hs, ha⟩
   text_kept := fun inc ha => hdue.text_kept i row inc ⟨hs, ha⟩

@@ -541,7 +541,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
   have hnb' := listen_syn_not_before hnb (by rw [finalClock]; exact hclk_le)
     hact_cases hslot2_cases rowFacts.state rowFacts.timers
   have hdue' : DueInv deviceMtu mem laws s2 cs' (l ++ [.host he]) :=
-    dueInv_after_listen_syn hdue hact_cases hslot2_cases rowFacts.owes rowFacts.reset
+    dueInv_after_listen_syn hdue hact_cases hslot2_cases rowFacts.state rowFacts.owes rowFacts.reset
       matchedFinalRow.no_pending_obl hproto' (needsAck_listen_syn agreed' rx rfl rfl)
       finalClock hclk_le finalReports
       rowFacts.una_max rowFacts.stamped

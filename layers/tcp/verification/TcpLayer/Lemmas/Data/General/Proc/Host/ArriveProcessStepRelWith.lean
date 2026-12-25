@@ -174,16 +174,22 @@ theorem arrive_process_step_rel_with
   replace hends : (TcpEffect.waitedRow row').ends = _ := hends
   replace hst'_cl : (TcpEffect.waitedRow row').state ≠ _ := hst'_cl
   replace hst'_lis : (TcpEffect.waitedRow row').state ≠ _ := hst'_lis
-  replace hnow' : (TcpEffect.waitedRow row').now.val ≤ _ := hnow'
+  replace hnow' : (TcpEffect.waitedRow row').now.val = _ := hnow'
   replace hdef' : ((TcpEffect.waitedRow row').cold_mask.val &&& _) = _ := hdef'
   replace hrep_row : _ → (TcpEffect.waitedRow row').reports.pending = _ ∧
     rowPendingReports (TcpEffect.waitedRow row') = _ := hrep_row
   replace hurgent_row : ∀ n, _ → TcpLayerTopDataGeneralGo.UrgentSet _ (TcpEffect.waitedRow row').reports n :=
     hurgent_row
   replace hadv_row : (TcpEffect.waitedRow row').retrans.negative_advice_owed = _ := hadv_row
-  replace hdtw : ((TcpEffect.waitedRow row').cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive s.deferred_at (TcpEffect.waitedRow row') :=
-    fun deferred => (hdtw deferred).frame rfl (TimersWaited.of_waited row').time_wait rfl
+  have view : TcpEffect.timerView (TcpEffect.waitedRow row') = TcpEffect.timerView row' :=
+    congrArg (fun timer => { TcpEffect.timerView row' with timer := timer }) (TimersWaited.of_waited row').retransmit
+  replace step : TcpEffect.TimerStep (TcpEffect.waitedRow row') { row with now := (TcpEffect.waitedRow row').now } := by
+    unfold TcpEffect.TimerStep
+    rw [view]
+    exact step
+  replace closing : ((TcpEffect.waitedRow row').cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      TwLive s.deferred_at (TcpEffect.waitedRow row') :=
+    fun deferred => (closing deferred).frame rfl (TimersWaited.of_waited row').time_wait rfl
   generalize TcpEffect.waitedRow row' = row' at *
   set nm := slotRecordId at_ row with hnm_def
   have hne_cl : row.state ≠ .Closed := by
@@ -834,7 +840,7 @@ theorem arrive_process_step_rel_with
       · exact hNB.timers_wake_eq i r0 hs
   -- 6. `DueInv`.
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ es) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i how_ne
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.owed_conn_replies how_ne
@@ -884,6 +890,10 @@ theorem arrive_process_step_rel_with
           · exact Or.inl hrd
           · exact Or.inr (Or.inl hrt)
           · exact Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega)))
+    · intro i r0 inc0 hact_i
+      rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
+      · subst i; subst r0; subst inc0; exact hok.window_waits
+      · exact hDue.window_waits i r0 inc0 hact0
     · intro i r0 inc0 hact_i hfin
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.fin_queued_progress hfin

@@ -344,6 +344,10 @@ theorem failed_deadlines
       obtain ⟨old, prior, rfl⟩ := active present
       rw [sameClock]
       exact due.zwp_armed i old inc b prior
+    case window_waits =>
+      intro i row inc present
+      obtain ⟨old, prior, rfl⟩ := active present
+      exact (due.window_waits i old inc prior).of_frame id
     case fin_queued_progress =>
       intro i row inc present
       obtain ⟨old, prior, rfl⟩ := active present

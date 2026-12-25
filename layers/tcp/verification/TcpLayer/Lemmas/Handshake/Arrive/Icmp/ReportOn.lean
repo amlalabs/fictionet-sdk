@@ -1,4 +1,5 @@
 import RfcFormTcpCalls.PathAndReceive
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -831,8 +832,11 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         · exact hnb.timers_wake_eq at_ row hslot
         · exact hnb.timers_wake_eq j rj hsj }
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ es) :=
-    arrive_icmp_report_on_due (inc' := inc') hdue hslot hne_cl hinc_last hrm hf_ro hf_clk hclk_le
-      rfl hinc'_proto (TcpLayerLetGo.answered_kept hinc'_ent (by simp) (by rw [hinc'_proto]; exact fun _ => id))
+    arrive_icmp_report_on_due (inc' := inc') hdue hslot hne_cl hinc_last hrm hf_clk hclk_le
+      rfl hinc'_proto (TcpLayerLetGo.answered_kept hinc'_ent (by simp) (by rw [hinc'_proto]; exact fun _ => id)) (by
+        rw [hinc'_ent]
+        exact (hdue.window_waits at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).host hrows (hRel.clock_inv.row_now_le at_ row hslot)
+          ⟨hslot, hne_cl, hinc_last, hrm⟩ (es := [.icmp t ie, .report t rep]) (by simp [WaitQuiet]) (by simpa [Entry.time, ht_eq_eff] using hclk_le))
       hslot_cases hact_cases
   have hRel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs) :=
     { kept := hKept', clock_inv := hClk', host_queue := hQ',

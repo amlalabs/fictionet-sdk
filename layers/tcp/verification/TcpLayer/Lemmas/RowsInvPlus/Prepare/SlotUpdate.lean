@@ -112,50 +112,25 @@ theorem slotInv_update_cc_local
       { row with incarnation.cc := cc } inc → TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs l i row inc :=
     fun inc ha => TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha rfl rfl
   refine
-    { row_now_le := h.row_now_le
-      row_ecn_hold_clock := h.row_ecn_hold_clock
-      row_fresh_isn := h.row_fresh_isn
-      reports_owed_sound := h.reports_owed_sound
-      advice_owed_sound := h.advice_owed_sound
-      cold_mask_sound := h.cold_mask_sound
-      live_no_reset := h.live_no_reset
-      live_no_close_report := h.live_no_close_report
-      est_fin_none := h.est_fin_none
-      est_recv_fin := h.est_recv_fin
-      closed_fin_none := h.closed_fin_none
-      iss_lt := h.iss_lt
-      rx_shift_eq := h.rx_shift_eq
-      retrans_limits_wf := h.retrans_limits_wf
-      next_rtt_default := h.next_rtt_default
-      syn_una_iss_sync := h.syn_una_iss_sync
-      ts_offset_sync := h.ts_offset_sync
-      receive_shift_sync := h.receive_shift_sync
-      pre_sync_clean := h.pre_sync_clean
-      send_max_le_buf := h.send_max_le_buf
+    { h with
       slot_wf := ?_
       reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (hback inc ha)
       rto_floor := fun inc ha => h.rto_floor inc (hback inc ha)
       persist_floor := fun inc ha => h.persist_floor inc (hback inc ha)
       persist_at_una := fun inc ha => h.persist_at_una inc (hback inc ha)
       time_wait_exact := fun inc ha => h.time_wait_exact inc (hback inc ha)
-      time_wait_only := h.time_wait_only
-      user_timeout_valid := h.user_timeout_valid
-      idle_positive_and_eligible := h.idle_positive_and_eligible
-      idle_deadlines_exact := h.idle_deadlines_exact
-      rtt_min_floor := h.rtt_min_floor
-      timers_wake_eq := h.timers_wake_eq
       owed_conn_replies := fun inc ha => h.owed_conn_replies inc (hback inc ha)
       active_open_syn_due := fun inc ha => h.active_open_syn_due inc (hback inc ha)
       ack_deadline_armed := fun inc idx rx ha => h.ack_deadline_armed inc idx rx (hback inc ha)
       unacked_rto_armed := fun inc t0 ha => h.unacked_rto_armed inc t0 (hback inc ha)
       unacked_retransmit_armed := fun inc ha => h.unacked_retransmit_armed inc (hback inc ha)
       zwp_armed := fun inc b ha => h.zwp_armed inc b (hback inc ha)
+      window_waits := fun inc ha => (h.window_waits inc (hback inc ha)).of_frame id
       fin_queued_progress := fun inc ha => h.fin_queued_progress inc (hback inc ha)
       fin_queued_ready := fun inc ha => h.fin_queued_ready inc (hback inc ha)
       text_kept := fun inc ha => (h.text_kept inc (hback inc ha)).of_frame id
       resend_kept := fun inc ha => (h.resend_kept inc (hback inc ha)).of_frame id
       unsent_progress := fun inc ha => h.unsent_progress inc (hback inc ha)
-      pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
   have h1 := h.slot_wf.recv_ring
   have h2 := h.slot_wf.send_ring
@@ -432,19 +407,7 @@ theorem rel_of_slot_update_in_cs_plus
       rtt_min_floor := fun j r hs => (hall j r hs).rtt_min_floor
       timers_wake_eq := fun j r hs => (hall j r hs).timers_wake_eq }
   have hdue' : DueInv deviceMtu mem laws s' cs l :=
-    { owed_conn_replies := fun j r inc ha => (hall j r ha.1).owed_conn_replies inc ha.2
-      active_open_syn_due := fun j r inc ha => (hall j r ha.1).active_open_syn_due inc ha.2
-      ack_deadline_armed := fun j r inc idx rx ha => (hall j r ha.1).ack_deadline_armed inc idx rx ha.2
-      unacked_rto_armed := fun j r inc t0 ha => (hall j r ha.1).unacked_rto_armed inc t0 ha.2
-      unacked_retransmit_armed := fun j r inc ha => (hall j r ha.1).unacked_retransmit_armed inc ha.2
-      zwp_armed := fun j r inc b ha => (hall j r ha.1).zwp_armed inc b ha.2
-      fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
-      fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2
-      text_kept := fun j r inc ha => (hall j r ha.1).text_kept inc ha.2
-      resend_kept := fun j r inc ha => (hall j r ha.1).resend_kept inc ha.2
-      unsent_progress := fun j r inc ha => (hall j r ha.1).unsent_progress inc ha.2
-      pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
-      pending_report_pullable := fun j r inc ha => (hall j r ha.1).pending_report_pullable inc ha.2 }
+    TcpLayerTopTimersTickSlot.dueInv_of_slots hall
   have hRec' : RecordsInv deviceMtu laws s' cs := by
     refine TcpLayerTopRowsInvPlusSteps.recordsInv_of_slotUpdate hRows.2 hup hslot (fun _ _ => rfl) ?_ rowEnd
     intro old

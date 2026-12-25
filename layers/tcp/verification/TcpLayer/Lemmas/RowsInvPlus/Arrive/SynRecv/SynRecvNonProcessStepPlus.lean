@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Lemmas.Timers.UserTimeoutMask
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -476,6 +477,7 @@ theorem synRecv_nonProcess_step_plus
             (fun hsat => hsat.of_frame le_rfl id H.clk_le))),
             fun hlt => (hz2 hlt).imp hrdy_mono (fun h2 => h2.imp id
               (fun hsat => hsat.of_frame le_rfl id H.clk_le))⟩
+        window_waits := fun active => .of_opening active.2.2.2 (.inr (.inr hsr))
         fin_queued_progress := fun _ hfin =>
           (hDue.fin_queued_progress at_ row inc hact0 hfin).imp hrdy_mono (fun h2 => h2.imp id
             (fun h3 => h3.imp id (fun hsat => Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _))))

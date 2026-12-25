@@ -1,4 +1,5 @@
 import RfcFormTcpCalls.PathAndReceive
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.NoReduce.ArriveIcmpPathMtuNoReduceRecords.Due
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
@@ -824,9 +825,13 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         · exact hnb.timers_wake_eq j rj hsj }
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ es) :=
     arrive_icmp_path_mtu_no_reduce_due (inc' := inc') hdue hslot hne_cl hinc_last hrm hf_clk
-      hclk_le (fun old => how (.inl old)) (fun less => how (.inr less)) hrep_owed_true rfl hinc'_proto
+      hclk_le (fun old => how (.inl old)) (fun less => how (.inr less)) rfl hinc'_proto
       (TcpLayerLetGo.answered_kept hinc'_ent (by simp) (by rw [hinc'_proto]; exact fun _ => id))
-      hrm'.no_pending_obl hslot_cases hact_cases
+      (by
+        rw [hinc'_ent]
+        exact (hdue.window_waits at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).host hrows (hClk.row_now_le at_ row hslot)
+          ⟨hslot, hne_cl, hinc_last, hrm⟩ (es := [.icmp t ie]) (by simp [WaitQuiet]) (by simpa [Entry.time, ht_eq_eff] using hclk_le))
+      hslot_cases hact_cases
   have hRel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs) :=
     { kept := hKept', clock_inv := hClk', host_queue := hQ',
       witness := ⟨cs', hreads', hRows', hNb', hDue'⟩

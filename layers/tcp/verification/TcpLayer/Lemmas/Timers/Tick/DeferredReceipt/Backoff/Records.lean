@@ -435,7 +435,7 @@ theorem deferred_backoff_rowRecords
       · rcases hwf.timers_ack_cases with h | h
         · exact h
         · exact h.trans a0
-      · rcases hwf.timers_persist_cases with h | h
+      · rcases hwf.timers_persist_cases with ⟨h, _⟩ | h
         · exact h
         · exact h.trans p0
     case fast_recover_lt_ru =>

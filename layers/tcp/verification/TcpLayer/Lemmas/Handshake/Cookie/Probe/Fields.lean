@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Lemmas.Handshake.Cookie.Probe.Ctx
 import TcpLayer.Lemmas.Handshake.Cookie.Probe.Trace
 import TcpLayer.Lemmas.Handshake.Cookie.Probe.Facts
@@ -390,6 +391,7 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
           rw [hrowEq, hcdef, hc]; exact ctx.run.acceptedFacts.sendLen
         rw [h0] at hbuf
         simp at hbuf
+      window_waits := .of_opening hrm' (.inr (.inr hst'))
       fin_queued_progress := fun hfin => by
         have h0 : c'.send.fin = .None := by
           rw [hrowEq, hcdef, hc]; exact ctx.run.acceptedFacts.fin

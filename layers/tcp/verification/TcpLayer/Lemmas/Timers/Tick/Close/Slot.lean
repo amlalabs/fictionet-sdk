@@ -205,6 +205,7 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
       unacked_rto_armed := fun _ _ ha => absurd ha hnotA
       unacked_retransmit_armed := fun _ ha => absurd ha hnotA
       zwp_armed := fun _ _ ha => absurd ha hnotA
+      window_waits := fun _ ha => absurd ha hnotA
       fin_queued_progress := fun _ ha => absurd ha hnotA
       fin_queued_ready := fun _ ha => absurd ha hnotA
       text_kept := fun _ ha => absurd ha hnotA

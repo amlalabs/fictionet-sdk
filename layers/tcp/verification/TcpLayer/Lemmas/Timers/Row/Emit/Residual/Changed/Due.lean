@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Changed.WindowWaits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Deadlines
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Tick.Reads
@@ -138,7 +139,11 @@ theorem changedDue_after_emit
       (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) ∨ Rewound row')
     (stamps : StampsBehind row')
     (buffered : row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
-      (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) :
+      (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
+    {matched : Prop} (wf' : ConnectedRowWfWith laws matched row') (dated : row.retrans.una_since.val ≤ s'.clock.val)
+    (time : tx.t = s'.clock.val)
+    (start : (0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+      row.send.una.val ≤ s'.built.plan.seq.val) :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
@@ -250,6 +255,8 @@ theorem changedDue_after_emit
       unacked_rto_armed := fun t0 _ heo => ?_
       unacked_retransmit_armed := fun _ hlt' => ?_
       zwp_armed := fun b _ hpw hbuf => ?_
+      window_waits := fun _ => windowWaits_after_emit (hDue.window_waits at_ row inc hact0) hact0.2.2.2 hrm' hft' wf' ready hsent hcore hcur
+        hpost dated time owes start
       fin_queued_progress := fun _ hfq' => ?_
       fin_queued_ready := fun _ hfq' hum' hbuf0' hfree' => ?_
       text_kept := fun _ => ?_

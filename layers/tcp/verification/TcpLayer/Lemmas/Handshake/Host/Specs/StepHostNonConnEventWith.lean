@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Handshake.Host.Specs.HostReadsNonConn
 import RfcFormTcpCalls.PathAndReceive
 import TcpSegment
@@ -638,54 +639,9 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
           rtt_min_floor := hnb.rtt_min_floor
           timers_wake_eq := hnb.timers_wake_eq }
     · exact
-        { owed_conn_replies := fun i row inc ha hne =>
-            owedHeld_mono (hdue.owed_conn_replies i row inc (hact_mp i row inc ha) hne) hclk_le
-          active_open_syn_due := fun i row inc ha hss hnx =>
-            (hdue.active_open_syn_due i row inc (hact_mp i row inc ha) hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by dsimp only [s']; omega)⟩)
-          ack_deadline_armed := fun i row inc idx rx ha hidx hna hno => by
-            obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed i row inc idx rx (hact_mp i row inc ha) hidx hna hno
-            refine ⟨h1, h2, h3, ?_⟩
-            rcases hdisj with ha1 | ⟨ha2a, ha2b, hdef⟩ | ha3
-            · exact Or.inl ha1
-            · exact Or.inr (Or.inl ⟨ha2a, ha2b, hdef.elim
-                (fun d => Or.inl (ackDeferredBelow_mono (fun e he' => List.mem_append_left _ he') d))
-                (fun hle => Or.inr (Nat.le_trans hle hclk_le))⟩)
-            · exact Or.inr (Or.inr ha3)
-          unacked_rto_armed := fun i row inc t0 ha heo => by
-            obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed i row inc t0 (hact_mp i row inc ha) heo
-            refine ⟨hlt, ?_⟩
-            rcases hdisj with h1 | h2 | h3
-            · exact Or.inl h1
-            · exact Or.inr (Or.inl h2)
-            · exact Or.inr (Or.inr (h3.of_frame (le_refl _) id hclk_le))
-          unacked_retransmit_armed := fun i row inc ha hlt => by
-            rcases hdue.unacked_retransmit_armed i row inc (hact_mp i row inc ha) hlt with h1 | h2 | h3
-            · exact Or.inl h1
-            · exact Or.inr (Or.inl (h2.of_frame (le_refl _) id hclk_le))
-            · exact Or.inr (Or.inr h3)
-          zwp_armed := fun i row inc b ha hpw hlen => by
-            obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
-            refine ⟨fun heq => ?_, fun hlt => ?_⟩
-            · rcases h1 heq with a1 | a2 | hrt_zwp | a3
-              · exact Or.inl a1
-              · exact Or.inr (Or.inl a2)
-              · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-              · exact Or.inr (Or.inr (Or.inr (a3.of_frame (le_refl _) id hclk_le)))
-            · rcases h2 hlt with a1 | a2 | a3
-              · exact Or.inl a1
-              · exact Or.inr (Or.inl a2)
-              · exact Or.inr (Or.inr (a3.of_frame (le_refl _) id hclk_le))
-          fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_mp i row inc ha)
-          text_kept := fun i row inc ha => hdue.text_kept i row inc (hact_mp i row inc ha)
-          resend_kept := fun i row inc ha => (hdue.resend_kept i row inc (hact_mp i row inc ha)).mono hclk_le
-          fin_queued_progress := fun i row inc ha hfq =>
-            (hdue.fin_queued_progress i row inc (hact_mp i row inc ha) hfq).imp id
-              (fun h1 => h1.imp id (fun h2 => h2.imp id (fun hle => by dsimp only [s']; omega)))
-          unsent_progress := fun i row inc ha hft hns hlen heq =>
-            (hdue.unsent_progress i row inc (hact_mp i row inc ha) hft hns hlen heq).imp id
-              (fun h1 => h1.imp id (fun hle => by dsimp only [s']; omega))
-          pending_reset_tracked := hdue.pending_reset_tracked
-          pending_report_pullable := fun i row inc ha => hdue.pending_report_pullable i row inc (hact_mp i row inc ha) }
+        TcpLayerTopFrameHostDue.due_after_rows hclk_le (fun _ _ => List.mem_append_left _) hdue
+          (fun i row inc ha => .inr (hact_mp i row inc ha))
+          hdue.pending_reset_tracked
   have hRel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [.host he]) (h ++ xs) := by
     refine
       { kept := hKept'

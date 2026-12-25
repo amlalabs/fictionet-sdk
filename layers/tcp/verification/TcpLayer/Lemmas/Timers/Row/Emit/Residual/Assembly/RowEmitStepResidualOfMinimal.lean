@@ -922,7 +922,7 @@ theorem rowEmitStepResidual_of_minimal
               ((hreads.mss_pos hft).trans_le (hrm0.smss_le_send_mss hft)) hsent hcore hpost.ts_sent hcur empty)
           (TcpLayerLetGo.stampsBehind_of_sent kept.stamps hft hnow hcore hpost.ts_sent
             (hcore.timersPast hsent ready starts hclkInv.clock_lt_far (htw_live row hslot)))
-          starts }
+          rfl starts }
 
 end ValidSentAndMinimalResidual
 

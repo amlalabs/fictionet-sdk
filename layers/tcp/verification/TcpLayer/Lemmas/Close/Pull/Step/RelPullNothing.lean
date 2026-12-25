@@ -13,6 +13,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -362,64 +363,11 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         rtt_min_floor := fun i r hsl =>
           hnb.rtt_min_floor i r ((hslotIff i r).mp hsl)
         timers_wake_eq := fun i r hsl => hnb.timers_wake_eq i r ((hslotIff i r).mp hsl) }
-  · refine
-      { owed_conn_replies := fun i r inc ha owed =>
-          owedHeld_mono (hdue.owed_conn_replies i r inc ((hactIff i r inc).mp ha) owed) hnow
-        active_open_syn_due := fun i r inc ha hss hnx =>
-          (hdue.active_open_syn_due i r inc ((hactIff i r inc).mp ha) hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hnow _))⟩)
-        ack_deadline_armed := fun i r inc idx rx ha hrx hneed hnot => by
-          obtain ⟨h1, h2, h3, h4⟩ :=
-            hdue.ack_deadline_armed i r inc idx rx ((hactIff i r inc).mp ha) hrx hneed hnot
-          refine ⟨h1, h2, h3, ?_⟩
-          rcases h4 with h4 | ⟨h4a, h4b, h4c⟩ | h4
-          · exact Or.inl h4
-          · exact Or.inr (Or.inl ⟨h4a, h4b, h4c.imp (ackDeferredBelow_mono hsub) (fun h => Nat.le_trans h hnow)⟩)
-          · exact Or.inr (Or.inr h4)
-        unacked_rto_armed := fun i r inc t0 ha ht0 => by
-          obtain ⟨h1, h2⟩ := hdue.unacked_rto_armed i r inc t0 ((hactIff i r inc).mp ha) ht0
-          refine ⟨h1, ?_⟩
-          rcases h2 with h2 | h2 | h2
-          · exact Or.inl h2
-          · exact Or.inr (Or.inl h2)
-          · exact Or.inr (Or.inr (h2.clock_mono hnow))
-        unacked_retransmit_armed := fun i r inc ha hlt => by
-          rcases hdue.unacked_retransmit_armed i r inc ((hactIff i r inc).mp ha) hlt with h2 | h2 | h2
-          · exact Or.inl h2
-          · exact Or.inr (Or.inl (h2.clock_mono hnow))
-          · exact Or.inr (Or.inr h2)
-        zwp_armed := fun i r inc b ha hpw hbuf => by
-          obtain ⟨h1, h2⟩ := hdue.zwp_armed i r inc b ((hactIff i r inc).mp ha) hpw hbuf
-          refine ⟨fun he => ?_, fun he => ?_⟩
-          · rcases h1 he with h | h | hrt_zwp | h
-            · exact Or.inl h
-            · exact Or.inr (Or.inl h)
-            · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-            · exact Or.inr (Or.inr (Or.inr (h.clock_mono hnow)))
-          · rcases h2 he with h | h | h
-            · exact Or.inl h
-            · exact Or.inr (Or.inl h)
-            · exact Or.inr (Or.inr (h.clock_mono hnow))
-        fin_queued_ready := fun i r inc ha =>
-          hdue.fin_queued_ready i r inc ((hactIff i r inc).mp ha)
-        text_kept := fun i r inc ha =>
-          hdue.text_kept i r inc ((hactIff i r inc).mp ha)
-        resend_kept := fun i r inc ha =>
-          (hdue.resend_kept i r inc ((hactIff i r inc).mp ha)).mono hnow
-        fin_queued_progress := fun i r inc ha hf => by
-          rcases hdue.fin_queued_progress i r inc ((hactIff i r inc).mp ha) hf with h | h | h | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl h)
-          · exact Or.inr (Or.inr (Or.inl h))
-          · exact Or.inr (Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _))))
-        unsent_progress := fun i r inc ha hft hne hbuf huna => by
-          rcases hdue.unsent_progress i r inc ((hactIff i r inc).mp ha) hft hne hbuf huna with h | h | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl h)
-          · exact Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _)))
-        pending_reset_tracked := fun i r hsl =>
-          hdue.pending_reset_tracked i r ((hslotIff i r).mp hsl)
-        pending_report_pullable := fun i r inc ha hno =>
-          absurd ha.2.2.2.no_pending_obl hno }
+  · exact
+      TcpLayerTopFrameHostDue.due_after_rows hnow hsub hdue
+        (fun i r inc ha => .inr ((hactIff i r inc).mp ha))
+        (fun i r hsl =>
+          hdue.pending_reset_tracked i r ((hslotIff i r).mp hsl))
 
 /-! ## Complete `MeetsRfc.pull` (including `Takes.refused` via `CallsEv.upperRefusal`) -/
 

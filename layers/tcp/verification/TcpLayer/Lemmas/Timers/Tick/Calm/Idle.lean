@@ -279,41 +279,17 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     activeAt_back (row' := { row with owes := true }) h rfl rfl ha
   have hrd : RowReadyOrDeferred ({ row with owes := true } : conn.Conn Bf Rn) := Or.inl rfl
   refine
-    { row_now_le := h.row_now_le
-      row_ecn_hold_clock := h.row_ecn_hold_clock
-      row_fresh_isn := h.row_fresh_isn
-      reports_owed_sound := h.reports_owed_sound
-      advice_owed_sound := h.advice_owed_sound
-      cold_mask_sound := h.cold_mask_sound
-      live_no_reset := h.live_no_reset
-      live_no_close_report := h.live_no_close_report
-      est_fin_none := h.est_fin_none
-      est_recv_fin := h.est_recv_fin
-      closed_fin_none := h.closed_fin_none
-      iss_lt := h.iss_lt
-      rx_shift_eq := h.rx_shift_eq
-      retrans_limits_wf := h.retrans_limits_wf
-      next_rtt_default := h.next_rtt_default
-      syn_una_iss_sync := h.syn_una_iss_sync
-      ts_offset_sync := h.ts_offset_sync
-      receive_shift_sync := h.receive_shift_sync
-      pre_sync_clean := h.pre_sync_clean
-      send_max_le_buf := h.send_max_le_buf
+    { h with
       slot_wf := ?_
       reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (hback inc ha)
       rto_floor := fun inc ha => h.rto_floor inc (hback inc ha)
       persist_floor := fun inc ha => h.persist_floor inc (hback inc ha)
       persist_at_una := fun inc ha => h.persist_at_una inc (hback inc ha)
       time_wait_exact := fun inc ha => h.time_wait_exact inc (hback inc ha)
-      time_wait_only := h.time_wait_only
-      user_timeout_valid := h.user_timeout_valid
-      idle_positive_and_eligible := h.idle_positive_and_eligible
       idle_deadlines_exact := by
         obtain ⟨d1, d2, d3, d4, d5⟩ := h.idle_deadlines_exact
         exact ⟨d1, d2, d3, d4, d5.frame rfl rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
           (ready := fun _ _ => .inl rfl)⟩
-      rtt_min_floor := h.rtt_min_floor
-      timers_wake_eq := h.timers_wake_eq
       owed_conn_replies := fun _ _ _ => Or.inl hrd
       active_open_syn_due := fun _ _ _ _ => Or.inl hrd
       ack_deadline_armed := fun inc idx rx ha hrx hn hno => by
@@ -324,6 +300,7 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       unacked_retransmit_armed := fun inc ha hlt =>
         h.unacked_retransmit_armed inc (hback inc ha) hlt
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl hrd, fun _ => Or.inl hrd⟩
+      window_waits := fun inc ha => (h.window_waits inc (hback inc ha)).of_frame fun _ => hrd
       fin_queued_progress := fun _ _ _ => Or.inl hrd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl hrd
       text_kept := fun _ _ => .of_ready hrd
@@ -480,26 +457,7 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   rcases hr1 with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩
   all_goals
     exact
-      { row_now_le := h.row_now_le
-        row_ecn_hold_clock := h.row_ecn_hold_clock
-        row_fresh_isn := h.row_fresh_isn
-        reports_owed_sound := h.reports_owed_sound
-        advice_owed_sound := h.advice_owed_sound
-        cold_mask_sound := h.cold_mask_sound
-        live_no_reset := h.live_no_reset
-        live_no_close_report := h.live_no_close_report
-        est_fin_none := h.est_fin_none
-        est_recv_fin := h.est_recv_fin
-        closed_fin_none := h.closed_fin_none
-        iss_lt := h.iss_lt
-        rx_shift_eq := h.rx_shift_eq
-        retrans_limits_wf := h.retrans_limits_wf
-        next_rtt_default := h.next_rtt_default
-        syn_una_iss_sync := h.syn_una_iss_sync
-        ts_offset_sync := h.ts_offset_sync
-        receive_shift_sync := h.receive_shift_sync
-        pre_sync_clean := h.pre_sync_clean
-        send_max_le_buf := h.send_max_le_buf
+      { h with
         slot_wf := { h.slot_wf with
             closed := fun hc => absurd hc (ne_closed_of_ft hft)
             listener := fun hl => absurd hl (ne_listen_of_ft hft)
@@ -514,13 +472,11 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         persist_floor := fun inc ha => h.persist_floor inc (activeAt_back' h ha rfl rfl)
         persist_at_una := fun inc ha => h.persist_at_una inc (activeAt_back' h ha rfl rfl)
         time_wait_exact := fun inc ha => h.time_wait_exact inc (activeAt_back' h ha rfl rfl)
-        time_wait_only := h.time_wait_only
         user_timeout_valid := hnb.1
         idle_positive_and_eligible := hnb.2
         idle_deadlines_exact := ⟨hit, hown,
           fun hoff => absurd (hon.symm.trans hoff) (by intro he; cases he),
           fun _ => ⟨hka, hut⟩, KaOwedDue.frame hdue1 rfl rfl rfl rfl rfl rfl rfl (le_refl _)⟩
-        rtt_min_floor := h.rtt_min_floor
         timers_wake_eq := hwt
         owed_conn_replies := fun _ _ _ => Or.inl (Or.inl howes)
         active_open_syn_due := fun inc ha => h.active_open_syn_due inc (activeAt_back' h ha rfl rfl)
@@ -528,12 +484,12 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         unacked_rto_armed := fun inc t0 ha => h.unacked_rto_armed inc t0 (activeAt_back' h ha rfl rfl)
         unacked_retransmit_armed := fun inc ha => h.unacked_retransmit_armed inc (activeAt_back' h ha rfl rfl)
         zwp_armed := fun inc b ha => h.zwp_armed inc b (activeAt_back' h ha rfl rfl)
+        window_waits := fun inc ha => (h.window_waits inc (activeAt_back' h ha rfl rfl)).of_frame id
         fin_queued_progress := fun inc ha => h.fin_queued_progress inc (activeAt_back' h ha rfl rfl)
         fin_queued_ready := fun inc ha => h.fin_queued_ready inc (activeAt_back' h ha rfl rfl)
         text_kept := fun _ _ => .of_ready (Or.inl howes)
         resend_kept := fun inc ha => (h.resend_kept inc (activeAt_back' h ha rfl rfl)).of_frame fun _ => .inl howes
         unsent_progress := fun inc ha => h.unsent_progress inc (activeAt_back' h ha rfl rfl)
-        pending_reset_tracked := h.pending_reset_tracked
         pending_report_pullable := fun inc ha => h.pending_report_pullable inc (activeAt_back' h ha rfl rfl) }
 
 end
