@@ -37,7 +37,7 @@ private theorem entry_mem {l : List (Ev Message)} {e : Entry Message} (there : .
   Uniq.entries_subset (before := [.entry e]) (by simpa using there) List.mem_cons_self
 
 /-- The event a movement is in, and its time. -/
-private theorem event_of_moves {l : List (Ev Message)} {e : Entry Message} (member : e ∈ entries l)
+theorem event_of_moves {l : List (Ev Message)} {e : Entry Message} (member : e ∈ entries l)
     (moves : Moves e) : ∃ x ∈ l, x.time = some e.time := by
   induction l with
   | nil => cases member

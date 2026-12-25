@@ -1,0 +1,35 @@
+import StackProofs.Top.Accept.NoAnycast
+import StackProofs.Top.Glue.PollNetTraceModel
+import StackProofs.Top.Glue.PollReturnsNeighbour
+
+/-! # What stands of Link between two calls
+
+`LinkStand state m`: the native Link is what its own calls made of a new one, and none of them put a frame off
+(`LinkCalled`); and no event of the model's log asks for an anycast address. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackAcceptJoin
+
+open StackGlue.Poll
+
+variable {p : PublicProfile} {before after : p.State} {m next : PublicModel p}
+
+structure LinkStand (state : p.State) (m : PublicModel p) : Prop where
+  called : LinkLayerTop.LinkCalled 4#usize False state.ifaceState.stack.link
+  noAnycast : ∀ e ∈ m.linkLog, SetsNoAnycast e
+
+theorem LinkStand.of_start (start : PublicNetStart p before) (made : p.InitialModel start m) : LinkStand before m :=
+  ⟨start.linkCalled, sets_no_anycast_of_start made⟩
+
+theorem LinkStand.step (stand : LinkStand before m) {call : PublicCall p before after}
+    {seen : List (PublicObservation p)} (shown : call.LowerShown seen) (follows : m.Follows seen next) :
+    LinkStand after next where
+  called := call.keeps_linkCalled stand.called
+  noAnycast e there := by
+    rw [follows.linkLog] at there
+    exact (List.mem_append.mp there).elim (stand.noAnycast e) (sets_no_anycast_of_shown shown e)
+
+end StackAcceptJoin
