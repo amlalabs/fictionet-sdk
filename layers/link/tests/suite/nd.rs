@@ -2387,6 +2387,24 @@ fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<Neighbo
     link
 }
 
+/// A cache of one place resolves the neighbour that takes it.
+#[test]
+fn a_cache_of_one_place_looks_its_neighbour_up() {
+    let mut link = assigned_with_neighbours::<1, 1>();
+    link.want(3000, &hop(YOU));
+    assert_eq!(solicited(drain(&mut link, 3000)), [YOU]);
+    let reply = icmp6(
+        OURS,
+        PEER,
+        YOU,
+        ME,
+        255,
+        &na(false, true, true, YOU, Some(PEER)),
+    );
+    link.arrive(3010, Wire { bytes: &reply });
+    assert!(matches!(link.header(&hop(YOU)), Sending::Now(_)));
+}
+
 #[test]
 fn a_large_neighbour_cache_can_report_each_failed_resolution() {
     let mut link = assigned_with_neighbours::<1, 21>();
