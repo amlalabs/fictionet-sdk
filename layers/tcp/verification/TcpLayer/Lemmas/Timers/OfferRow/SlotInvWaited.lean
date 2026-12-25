@@ -2,6 +2,7 @@ import TcpLayer.Effect.Output.ResumeWait
 import TcpLayer.Effect.Output.StartWait
 import TcpLayer.Effect.Output.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Late.Window.Open
 import TcpLayer.Lemmas.Timers.Progress.PlanNothingExcludesQueuedFin
 import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Timers.Tick.Slot

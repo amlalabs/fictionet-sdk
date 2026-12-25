@@ -115,7 +115,7 @@ theorem windowWaits_held {persist wake : U64} {inc : Inc Msg}
             · exact nomatch none_.symm.trans put_off.1
         · by_cases far : persist = seq.FAR
           · exact .inl ⟨far, fun text => absurd (rests text.1).1.toWaits waits⟩
-          · have := (wakes far).resolve_left fun rest => waits rest.2
-            exact .inr (.inl (show persist.val ≤ _ by omega)) }
+          · exact .inr (.inl ((((wakes far).resolve_left fun rest => waits rest.2).trans (Nat.add_le_add_left
+              (by decide : 1 ≤ output.SWS_OVERRIDE_MS.val) _)).trans (le_max_right _ _))) }
 
 end TcpLayerTopTimersOfferRow

@@ -105,7 +105,8 @@ theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.l
   have owing (due : TcpLayerTopTimersWaits.Waits after) : RowReadyOrDeferred after :=
     still_owed post owes wf.una_le_next wf.next_le_max idle due
   have rested (grown : Rested (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
-      (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log)) : Rested inc.agreed (entries inc.log) := by
+      (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log)) :
+      row.send.iss.val < row.send.una.val ∧ Rested inc.agreed (entries inc.log) := by
     obtain ⟨past, -⟩ := TcpLayerNothingLeft.row_acked same four wf (Bool.and_eq_true_iff.mp grown.1).2 grown.2
     have := congrArg UScalar.val cursor.una
     have := congrArg UScalar.val core.send_iss_eq
@@ -116,7 +117,7 @@ theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.l
     obtain ⟨-, una, nxt, acked, -⟩ := matched₀.snd_sync ready.live (all ▸ past)
     have syn := (Bool.and_eq_true_iff.mp grown.1).1
     rw [appendOwn_entries] at syn
-    refine ⟨Bool.and_eq_true_iff.mpr ⟨?_, acked.trans (decide_eq_true past)⟩, una.trans ((congrArg (UInt32.ofNat ·.val) all).trans nxt.symm)⟩
+    refine ⟨past, Bool.and_eq_true_iff.mpr ⟨?_, acked.trans (decide_eq_true past)⟩, una.trans ((congrArg (UInt32.ofNat ·.val) all).trans nxt.symm)⟩
     rwa [SendStream.proj_append, show proj (entries [.entry (.sent tx more)]) = [.sent tx] from rfl,
       peerSyn_snoc_nonRx_keep _ (.sent tx) fun _ => nofun] at syn
   rw [appendOwn_agreed, appendOwn_entries] at waits rested ⊢
@@ -129,9 +130,9 @@ theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.l
     simp only [conn.Conn.retrans] at put ⊢
     rw [retrans] at put ⊢
     rw [core.now_eq]
-    exact kept.retried (open_ live) (rested grown) put
+    exact kept.retried (open_ live) (rested grown).2 put
   refine kept.append (fun live _ _ _ => ⟨open_ live, by simp only [conn.Conn.retrans]; rw [retrans]⟩)
-    (fun live grown => by simp only [conn.Conn.send_cold, conn.Conn.retrans]; rw [counted, retrans]; exact kept.counted (open_ live) (rested grown))
+    (fun live grown => by simp only [conn.Conn.send_cold, conn.Conn.retrans]; rw [counted, retrans]; exact kept.counted (open_ live) (rested grown).2)
     (fun due => .inl (owing (waits due.1)))
     (fun _ due _ from_ => textWaitsFrom_after_emit from_ run core cursor post owes start wf.una_le_next wf.next_le_max
       idle (waits due.1))
@@ -149,13 +150,9 @@ theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.l
       (by rw [appendOwn_agreed, appendOwn_entries]; exact grown) same four wf live
     rcases post.persist_eq.2 ⟨due, idle⟩ with ⟨kept_, -, -⟩ | armed
     · have old : RestedWith false inc.agreed (entries inc.log) := by
-        have := congrArg UScalar.val cursor.una
-        have past := (TcpLayerNothingLeft.row_acked same four wf (by
-          rw [appendOwn_agreed, appendOwn_proto]; exact (Bool.and_eq_true_iff.mp grown.1.1).2) (by
-          rw [appendOwn_agreed, appendOwn_proto]; exact grown.1.2)).1
-        have := congrArg UScalar.val core.send_iss_eq
-        refine ⟨rested grown.1, (TcpLayerTopDataArriveQuietResidual.zeroWindowRegime_of_row_snd_sync matched₀.snd_sync
-          ready.live (open_ live) (by simp only [conn.Conn.send] at *; omega) ready.una_max).trans (decide_eq_false ?_)⟩
+        refine ⟨(rested grown.1).2, (TcpLayerTopDataArriveQuietResidual.zeroWindowRegime_of_row_snd_sync
+          (deviceMtu := deviceMtu) (l := l₀) (nm := nm) (lwB := bufLaw laws) (lwE := runsLaw laws) matched₀.snd_sync
+          ready.live (open_ live) (rested grown.1).1 ready.una_max).trans (decide_eq_false ?_)⟩
         rwa [conn.Conn.send, core.send_window_eq] at window
       exact (kept.timed (open_ live) old (by simpa only [conn.Conn.retrans, retrans] using none_)).of_frame
         (fun _ _ => owing due)

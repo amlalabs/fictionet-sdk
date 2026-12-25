@@ -661,9 +661,9 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
   have hpa' : c'.probe_answered = c2.probe_answered := by
     rw [hc'eq]; change c6.probe_answered = _; rw [h6pa, hc5shape]
   refine ⟨by rw [hc'eq]; exact hkeep56.cold_mask_sound, hst'3, htimers.1, htimers.2.1, htimers.2.2.1,
-    htimers.2.2.2.1, htimers.2.2.2.2.1, htimers.2.2.2.2.2.1, htimers.2.2.2.2.2.2.1,
-    ⟨htimers.2.2.2.2.2.2.2.1.1, htimers.2.2.2.2.2.2.2.1.2.1, htimers.2.2.2.2.2.2.2.1.2.2.1,
-      htimers.2.2.2.2.2.2.2.1.2.2.2, KaOwedDue.of_no hkao_tw⟩, htimers.2.2.2.2.2.2.2.2,
+    htimers.2.2.2.1, htimers.2.2.2.2.1, htimers.2.2.2.2.2.1,
+    ⟨htimers.2.2.2.2.2.2.1.1, htimers.2.2.2.2.2.2.1.2.1, htimers.2.2.2.2.2.2.1.2.2.1,
+      htimers.2.2.2.2.2.2.1.2.2.2, KaOwedDue.of_no hkao_tw⟩, htimers.2.2.2.2.2.2.2,
     by rw [hreopen']; exact hftw2,
     by rw [hkam']; exact o_kam, by rw [hutm']; exact o_utm,
     by rw [hidle', hkam', hutm']; exact o_iff,
