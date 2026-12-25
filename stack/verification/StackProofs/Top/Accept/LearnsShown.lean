@@ -11,15 +11,15 @@ open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls
 
 set_option autoImplicit false
 
-namespace StackAccept.FinalOpen
+namespace StackAccept
 
-open StackGlue.Poll StackAccept
+open StackGlue.Poll
 
 variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {call : PublicCall p before after}
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
-theorem learns (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+theorem CallRan.learns (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ a m, step.call = .learn4 a m →
       let address := FictionetSpec.Ip.natBytes 4 a.val
       .neighbour address (m.val.map _root_.Link.ofWire) ∈ (recordsSeen seen items).linkLog ∨ NotLearned s r address := by
@@ -33,6 +33,6 @@ theorem learns (c : CallRan codeOffsets s n call m next seen entries calls items
     exact StackAcceptJoin.learned_or_refused_of_arp_record reached c.stood.with_.holds c.stood.starts
       c.stood.with_.records c.stood.with_.reached.lower.arp ran shown.2
 
-#print axioms learns
+#print axioms CallRan.learns
 
-end StackAccept.FinalOpen
+end StackAccept
