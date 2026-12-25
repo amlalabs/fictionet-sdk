@@ -175,7 +175,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         if self.room_given {
             self.drop_room(at);
         }
-        match self.host.write_send_at(at, data) {
+        match self.host.write_send_at(self.now, at, data) {
             Ok(count) => {
                 if count > 0 {
                     self.mark_input();
@@ -234,7 +234,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn read_into(&mut self, at: usize, out: &mut [u8]) -> Result<usize, RecvError> {
-        match self.host.read_recv_at(at, out) {
+        match self.host.read_recv_at(self.now, at, out) {
             Ok((count, owes)) => {
                 if owes {
                     self.mark_input();
