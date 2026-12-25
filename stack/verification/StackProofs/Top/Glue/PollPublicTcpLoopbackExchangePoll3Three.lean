@@ -156,9 +156,7 @@ theorem bare_ip_loopback_three_tcp_poll3_with_fields
     apply thenOk2 (a := ssSent.tcp.entries) (b := (ssSent.tcp.epoch, false))
       (by rw [show ssSent.tcp.room_given = false from p2.ss2TcpRoomGiven,
         ite_eq_right (by decide : ¬ false = true)])
-    rw [show ssSent.tcp.pending = false from p2.ss2TcpPending, ite_eq_right (by decide : ¬ false = true)]
-    congr 1
-    simp [ss3, ssSent, ssEgress, ssRx, p2.ss2TcpCalled, p2.ss2TcpReported, p2.ss2TcpRoomGiven]
+    simp [ss3, ssSent, ssEgress, ssRx, p2.ss2TcpCalled, p2.ss2TcpReported, p2.ss2TcpRoomGiven, p2.ss2TcpPending]
   have egressHost : ssEgress.tcp.host =
       { p2.synAckTx.hostAfter with
         rows := loopbackThreeTcpRows p2.synAckTx.serverAfter clientEstab f.closedRow
