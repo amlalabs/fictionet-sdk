@@ -350,9 +350,8 @@ theorem arrive_syn_sent_rfc {net : TcpProtoSpec.Network} {B E : Type} (iR : core
     rw [ite_eq_right hnb, ite_eq_right hnu]
     simp only [TcpProtoSpec.Rx.seg] at hroom
     simp [hrst, hsyn, hroom]
-  | @established _ self4 ack1 self5 waited _ ack_status no_rst is_syn _ _ handshake _ syn_acked_ok wait
-      offer_window_ok _ _ _ =>
-    obtain rfl := wait
+  | @established _ self4 ack1 self5 _ ack_status no_rst is_syn _ _ handshake _ syn_acked_ok offer_window_ok _ _
+      _ =>
     have hrst := rst_flag_false hf no_rst
     have hsyn := syn_flag_true hf is_syn
     have hackf : x.seg.header.flags.ack = true := by
@@ -364,9 +363,7 @@ theorem arrive_syn_sent_rfc {net : TcpProtoSpec.Network} {B E : Type} (iR : core
     have p3 := syn_acked_preserves iR iM eR eM _ self5 sg syn_acked_ok
     have p4 := offer_window_preserves iR iM eR eM _ c' offer_window_ok
     have hwv4 : c'.incarnation.send.window.val = sg.window.val := by
-      rw [p4.1]
-      dsimp only
-      rw [p3.1]
+      rw [p4.1, p3.1]
       simp only [TcpEffect.synSentSynAckedInput, core.convert.num.FromU64U16.from, UScalar.val,
         BitVec.toNat_setWidth, UScalarTy.numBits]
       exact Nat.mod_eq_of_lt (by have := sg.window.hBounds; simp at this; omega)
@@ -379,9 +376,8 @@ theorem arrive_syn_sent_rfc {net : TcpProtoSpec.Network} {B E : Type} (iR : core
       ↓reduceIte, hphase, hiss_w, hnxt_w, hmax, Option.getD_some, hack]
     rw [ite_eq_right hnb, ite_eq_right hnu]
     simp [hrst, hsyn]
-  | @established_text _ self4 ack1 self5 waited self6 _ ack_status no_rst is_syn _ _ handshake _
-      syn_acked_ok wait offer_window_ok _ arrive_text_ok =>
-    obtain rfl := wait
+  | @established_text _ self4 ack1 self5 self6 _ ack_status no_rst is_syn _ _ handshake _
+      syn_acked_ok offer_window_ok _ arrive_text_ok =>
     have hrst := rst_flag_false hf no_rst
     have hsyn := syn_flag_true hf is_syn
     have hackf : x.seg.header.flags.ack = true := by
@@ -407,9 +403,7 @@ theorem arrive_syn_sent_rfc {net : TcpProtoSpec.Network} {B E : Type} (iR : core
         have h1v : (1#u64).val = 1 := rfl
         omega
       have hs4_next : self6.incarnation.recv.next.val = seq.CYCLE.val + sg.seq.val + 1 := by
-        rw [p4.2.2.2.1]
-        dsimp only
-        rw [(Prod.mk.inj p3.2.2.2).1]
+        rw [p4.2.2.2.1, (Prod.mk.inj p3.2.2.2).1]
         dsimp only [TcpEffect.synSentSynAckedInput]
         rw [(Prod.mk.inj p2.2.2.2).1]
         dsimp only [TcpEffect.synSentEcnInput]

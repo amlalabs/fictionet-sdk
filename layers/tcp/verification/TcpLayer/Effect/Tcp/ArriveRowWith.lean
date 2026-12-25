@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.seat_syn_iss
 import FictionetLayerTcp.Groups.arrive_row_with
+import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 
 /-! # `arrive_row_with`, the one place proofs read it
 
