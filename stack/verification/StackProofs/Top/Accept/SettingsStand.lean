@@ -7,11 +7,10 @@ import StackProofs.Top.Accept.AddressesShown
 
 /-! # The settings stand between two calls
 
-`SettingsStand s state m g` is what the clauses on settings read of the state before a call: the model
-`m` has the settings `s` (`HoldsSettings`), the ledger `g` has what the native state holds
-(`SettingsHeld`, `AddressesHeld`, `GroupsSound`, `AddrsHeld`), and IP has the MTU of the settings. It
-holds of a made network (`SettingsStand.start`), one call keeps it (`SettingsStand.step`), and it does
-not read the device (`SettingsStand.on`, `SettingsStand.back`).
+`SettingsStand s state g` is what the clauses on settings read of the state before a call: the ledger
+`g` has what the native state holds (`SettingsHeld`, `AddressesHeld`, `GroupsSound`, `AddrsHeld`), and
+IP has the MTU of the settings. It holds of a made network (`SettingsStand.start`), one call keeps it
+(`SettingsStand.step`), and it does not read the device (`SettingsStand.on`, `SettingsStand.back`).
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -25,9 +24,8 @@ open StackGlue.Poll StackAcceptJoin
 
 variable {p : PublicProfile} {s : Settings}
 
-/-- The settings, as the model, the native state and the ledger hold them. -/
-structure SettingsStand (s : Settings) (state : p.State) (m : PublicModel p) (g : Program) : Prop where
-  model : HoldsSettings s m
+/-- The settings, as the native state and the ledger hold them. -/
+structure SettingsStand (s : Settings) (state : p.State) (g : Program) : Prop where
   held : SettingsHeld state g
   addresses : AddressesHeld state.ifaceState.cx
   groups : GroupsSound state.ifaceState.stack.ip g.groups
@@ -38,8 +36,7 @@ structure SettingsStand (s : Settings) (state : p.State) (m : PublicModel p) (g 
 theorem SettingsStand.start {initial : p.State} (start : PublicNetStart p initial)
     (run : MadeAsRun codeOffsets start s) {m : PublicModel p} (made : p.InitialModel start m)
     (reached : PublicReached p initial m) :
-    SettingsStand s initial m { limit := s.receiveLimit, now := s.started } where
-  model := .of_start run made
+    SettingsStand s initial { limit := s.receiveLimit, now := s.started } where
   held := SettingsHeld.start run.asked made reached
   addresses := AddressesHeld.start start
   groups := GroupsSound.start made reached
@@ -47,13 +44,12 @@ theorem SettingsStand.start {initial : p.State} (start : PublicNetStart p initia
   ipMtu := run.asked.ipMtu
 
 /-- One call keeps them. -/
-theorem SettingsStand.step {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
-    {seen : List (PublicObservation p)} {o : Offsets} {r more : Records} {g told : Program} {step : Step}
-    {tcpNow : Nat} (stand : SettingsStand s before m g) (reached : PublicReached p before m)
-    (follows : m.Follows seen next) (shown : StepOf call step) (tells : Tells o s r more g told step) :
-    SettingsStand s after next (told.after o s step r more tcpNow) :=
+theorem SettingsStand.step {before after : p.State} {call : PublicCall p before after} {m : PublicModel p}
+    {o : Offsets} {r more : Records} {g told : Program} {step : Step}
+    {tcpNow : Nat} (stand : SettingsStand s before g) (reached : PublicReached p before m)
+    (shown : StepOf call step) (tells : Tells o s r more g told step) :
+    SettingsStand s after (told.after o s step r more tcpNow) :=
   { stand with
-    model := stand.model.follows follows
     held := SettingsHeld.step reached stand.held shown tells
     addresses := stand.addresses.step call
     groups := by
@@ -62,17 +58,17 @@ theorem SettingsStand.step {before after : p.State} {call : PublicCall p before 
       exact GroupsSound.step reached stand.held.groups stand.groups
     addrs := .step shown }
 
-variable {state : p.State} {m : PublicModel p} {g : Program}
+variable {state : p.State} {g : Program}
 
 /-- They do not read the device: they move to any device of any type. -/
-theorem SettingsStand.on (stand : SettingsStand s state m g) {D : Type} (driver : device.Device D) (device : D) :
-    SettingsStand (p := p.on driver) s ⟨state.ifaceState, device, state.sockets⟩ (modelOn m driver) g :=
-  { stand with model := { stand.model with }, held := { stand.held with } }
+theorem SettingsStand.on (stand : SettingsStand s state g) {D : Type} (driver : device.Device D) (device : D) :
+    SettingsStand (p := p.on driver) s ⟨state.ifaceState, device, state.sockets⟩ g :=
+  { stand with held := { stand.held with } }
 
 /-- And back to the device type of the profile. -/
 theorem SettingsStand.back {D : Type} {driver : device.Device D} {state : (p.on driver).State}
-    {m : PublicModel (p.on driver)} (stand : SettingsStand s state m g) (device : p.D) :
-    SettingsStand (p := p) s ⟨state.ifaceState, device, state.sockets⟩ (modelBack m) g :=
-  { stand with model := { stand.model with }, held := { stand.held with } }
+    (stand : SettingsStand s state g) (device : p.D) :
+    SettingsStand (p := p) s ⟨state.ifaceState, device, state.sockets⟩ g :=
+  { stand with held := { stand.held with } }
 
 end StackAccept

@@ -30,7 +30,7 @@ theorem PublicUdpOrdinalEntry.Stays.mapSource (entry : PublicUdpOrdinalEntry) {f
     | some at_ =>
       cases at_ with
       | source e => obtain rfl := Option.some.inj new; exact holds_of_occ (keeps e) (old _ rfl)
-      | ordinary | bootstrap => obtain rfl := Option.some.inj new; exact old _ rfl
+      | ordinary => obtain rfl := Option.some.inj new; exact old _ rfl
 
 theorem PublicUdpOrdinalEntry.Stays.waitOrdinary (entry : PublicUdpOrdinalEntry) (hop : U64) :
     PublicUdpOrdinalEntry.Stays entry (entry.waitOrdinary hop) := by
@@ -53,9 +53,6 @@ theorem PublicUdpOrdinalEntry.Stays.headLeft {entry : PublicUdpOrdinalEntry} {sl
     | ordinary i k packet =>
       refine ⟨rfl, rfl, rfl, fun old place new => ?_⟩
       obtain rfl := Option.some.inj new; exact (old (.ordinary i k packet) rfl :)
-    | bootstrap i k =>
-      refine ⟨rfl, rfl, rfl, fun old place new => ?_⟩
-      obtain rfl := Option.some.inj new; exact (old (.bootstrap i k) rfl :)
     | source e =>
       have here : ¬ (e.settled.slot = slot ∧ e.settled.pos = 0) := by simpa using behind e rfl
       have moved : (PublicUdpOrdinalEntry.sourceHeadLeft slot ⟨accepted, pos, some (.source e), owed⟩).queued =

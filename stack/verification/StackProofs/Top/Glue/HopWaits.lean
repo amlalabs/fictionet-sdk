@@ -29,14 +29,6 @@ theorem _root_.LinkLayerTop.LinkAsks.resolving {link : StackDriven.LinkState} {c
     obtain ⟨e, found, waiting⟩ := (reads.asked6 _ some_).mpr ⟨_, row, rfl, live, open_⟩
     exact .inr ⟨_, e, named, found, waiting⟩
 
-private theorem ethernet_reads {c : _root_.Link.Calls.Config} {mtu : U32} {link : StackDriven.LinkState}
-    {l : List LinkConfigEv} {h : LinkCrossed} (rel : configuredLinkLogRelForMedium c mtu .Ethernet True link l h) :
-    ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c) (LinkConfigStep c) l cs ∧ EthernetReads link cs := by
-  by_cases six : 1280 ≤ mtu.val <;> simp only [configuredLinkLogRelForMedium, six, ↓reduceIte] at rel
-  · exact LinkConfigRel.reads rel.1
-  · obtain ⟨cs, runs, reads, -⟩ := DisabledV6EthConfigRel.reads rel.1
-    exact ⟨cs, runs, reads⟩
-
 theorem _root_.LinkLayerTop.LinkAsks.waits {p : PublicProfile} {n : Nat} {clock : U64} {state : p.State} {m : PublicModel p}
     {s : Settings} {r : Records} (reached : PublicReached p state m) (holds : HoldsSettings s m)
     (starts : StartsWithTicks n clock m) (records : RecordsOf n m r) (ethernet : m.base.medium = .Ethernet)
@@ -45,8 +37,7 @@ theorem _root_.LinkLayerTop.LinkAsks.waits {p : PublicProfile} {n : Nat} {clock 
   have setters : BySetters (m.linkLog.drop n) := fun e there =>
     bySetters_of_kept (configured_kept held) (noAddressCall_of_linked reached.crossed.lower.linked) e
       (List.mem_of_mem_drop there)
-  rw [ethernet] at held
-  obtain ⟨cs, runs, reads⟩ := ethernet_reads held
+  obtain ⟨cs, runs, _, reads⟩ := reached.link_reads (reached.lower.medium.trans ethernet)
   have open_ := LinkAsks.resolving reads (asks.frame rfl rfl)
   rw [← List.take_append_drop n m.linkLog] at runs
   obtain ⟨cs', runs', same⟩ := ticks_left_out starts.ticks starts.late runs

@@ -37,6 +37,7 @@ structure UdpRowSteady (mem : memory.Memory UM U P Rows Addr) (before after : So
 structure UdpTableSteady (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks) : Prop where
   set : after.set = before.set
   count : after.count = before.count
+  sizes : UdpSizesKept before after
   entries : ∀ old, (entriesOf udp).as_ref before.entries = ok old →
     ∃ new, (entriesOf udp).as_ref after.entries = ok new ∧ new.length = old.length ∧
       ∀ (i : Nat) e, old.val[i]? = some e → ∃ e', new.val[i]? = some e' ∧ UdpEntrySteady e e'
@@ -86,7 +87,7 @@ theorem UdpRowsAged.permitted {mem : memory.Memory UM U P Rows Addr} {before aft
 
 theorem UdpTableAged.steady {before after : UdpSocks} (aged : UdpTableAged udp before after) :
     UdpTableSteady udp before after := by
-  refine ⟨aged.set, aged.count, fun old read => ?_, aged.rows.count, fun i row h => ?_, aged.rows.none_,
+  refine ⟨aged.set, aged.count, aged.sizes, fun old read => ?_, aged.rows.count, fun i row h => ?_, aged.rows.none_,
     fun _ _ _ _ _ _ _ _ _ was _ held now => aged.rows.permitted was held now⟩
   · obtain ⟨new, readNew, size, each⟩ := aged.entries old read
     exact ⟨new, readNew, size, fun i e h => (each i e h).imp fun _ h => ⟨h.1, h.2.steady⟩⟩
@@ -379,9 +380,11 @@ theorem UdpSplitEntryAt.named {before : UdpSocks} {handle : sockets.UdpHandle} {
 theorem UdpSplitEntryWritten.steady {before after : UdpSocks} {slot : Usize} {entry next : sockets.UdpEntry}
     (wrote : UdpSplitEntryWritten udp before.entries after.entries slot entry next) (same_ : UdpEntrySteady entry next)
     (set : after.set = before.set) (count : after.count = before.count)
-    (rows : UdpRowsAged (memOf udp) before.udp.rows after.udp.rows) : UdpTableSteady udp before after := by
+    (rows : UdpRowsAged (memOf udp) before.udp.rows after.udp.rows)
+    (sizes : UdpSizesKept before after := by exact ⟨rfl, rfl⟩) :
+    UdpTableSteady udp before after := by
   obtain ⟨old, new, read, readNew, at_, isNew⟩ := wrote
-  refine ⟨set, count, fun old' read' => ?_, rows.count, fun i row h => ?_, rows.none_,
+  refine ⟨set, count, sizes, fun old' read' => ?_, rows.count, fun i row h => ?_, rows.none_,
     fun _ _ _ _ _ _ _ _ _ was _ held now => rows.permitted was held now⟩
   case refine_2 =>
     obtain ⟨row', h', aged⟩ := rows.some_ i row h
@@ -397,7 +400,9 @@ theorem UdpSplitEntryWritten.steady {before after : UdpSocks} {slot : Usize} {en
 /-- The same entries and rows that aged. -/
 theorem UdpTableSteady.of_rows {before after : UdpSocks} (set : after.set = before.set)
     (count : after.count = before.count) (entries : after.entries = before.entries)
-    (rows : UdpRowsAged (memOf udp) before.udp.rows after.udp.rows) : UdpTableSteady udp before after :=
-  (UdpTableAged.of_rows set count entries rows).steady
+    (rows : UdpRowsAged (memOf udp) before.udp.rows after.udp.rows)
+    (sizes : UdpSizesKept before after := by exact ⟨rfl, rfl⟩) :
+    UdpTableSteady udp before after :=
+  (UdpTableAged.of_rows set count entries rows sizes).steady
 
 end StackGlue.Poll

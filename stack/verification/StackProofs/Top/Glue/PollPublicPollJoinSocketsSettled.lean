@@ -29,7 +29,8 @@ theorem TcpPullSteps.hostRan {now : U64} {a b : fictionet_layer_tcp.Tcp TM B G C
 
 /-- A settlement takes no time: it is a host call at any. -/
 theorem TcpSettleSteps.hostRan (now : U64) {a b : fictionet_layer_tcp.Tcp TM B G C O} {settled : List Usize}
-    (steps : TcpSettleSteps mem a settled b) : ∃ calls, TcpHostRan mem laws mtu opens now a calls b := by
+    (steps : TcpSettleSteps mem a settled b) :
+    ∃ calls, TcpHostRan mem laws mtu (fun _ => True) now a calls b := by
   induction steps with
   | nil s => exact ⟨[], .nil s⟩
   | @cons _ _ _ at_ _ read _ ih =>
@@ -45,7 +46,7 @@ TCP table. -/
 theorem finish_egress_poll_ran (laws : TcpLayerTopInv.TcpStorageLaws Mem) (mtu : U32) {ss out : Socks} {swept : Bool}
     (run : sockets.upper.SocketSet.finish_egress_poll tcp udp ss = ok (swept, out)) :
     out = { ss with tcp := out.tcp, arrived_changed := false } ∧
-      ∃ calls, TcpHostRan Mem laws mtu opens ss.tcp.now ss.tcp.host calls out.tcp.host := by
+      ∃ calls, TcpHostRan Mem laws mtu (fun _ => True) ss.tcp.now ss.tcp.host calls out.tcp.host := by
   unfold sockets.upper.SocketSet.finish_egress_poll at run
   cases touched : ss.tcp.touched with
   | false =>
@@ -68,8 +69,8 @@ theorem finish_egress_poll_ran (laws : TcpLayerTopInv.TcpStorageLaws Mem) (mtu :
       refine ⟨rfl, ?_⟩
       obtain ⟨_, _, _, _, _, pulls, settles, agree, _⟩ :=
         tcp_settle_pending_rows laws.rows (Machines.Storage.RowsAgree.refl _ _) settle
-      obtain ⟨_, first⟩ := pulls.hostRan (laws := laws) (mtu := mtu) (opens := opens)
-      obtain ⟨_, next⟩ := settles.hostRan ss.tcp.now (laws := laws) (mtu := mtu) (opens := opens)
+      obtain ⟨_, first⟩ := pulls.hostRan (laws := laws) (mtu := mtu) (opens := fun _ => True)
+      obtain ⟨_, next⟩ := settles.hostRan ss.tcp.now (laws := laws) (mtu := mtu)
       exact ⟨_, (first.trans next).trans (.rows agree (.nil _))⟩
 
 #print axioms finish_egress_poll_ran

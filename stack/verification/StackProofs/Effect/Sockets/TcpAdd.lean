@@ -30,6 +30,7 @@ inductive NamesGiven (tcp : sockets.TcpMemory TM TE B G C O) : TE → TE → Pro
   | named {t last : TE} {es back} {i : Usize} {old new : sockets.TcpEntry}
       (lent : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut t = ok (es, back))
       (here : es[i]? = some old) (free : old.state = .Free) (names : new.state = .Named)
+      (unopened : new.opened = none)
       (rest : NamesGiven tcp (back (es.set_opt i (some new))) last) : NamesGiven tcp t last
 
 private theorem add_loop_names {set : U32} {rows : Usize} : ∀ (t : TE) (count i : Usize) res,
@@ -66,8 +67,9 @@ private theorem add_loop_names {set : U32} {rows : Usize} : ∀ (t : TE) (count 
             cases row with
             | none =>
               obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-              exact .named lent here state rfl (ih _ _ _ _ run)
-            | some _ => cases Library.ok_inj run; exact .named lent here state rfl (.over _)
+              exact .named lent here state rfl (by rw [sockets.TcpEntry.EMPTY]) (ih _ _ _ _ run)
+            | some _ =>
+              cases Library.ok_inj run; exact .named lent here state rfl (by rw [sockets.TcpEntry.EMPTY]) (.over _)
           · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
             exact passed run
     · cases Library.ok_inj run; exact .over _

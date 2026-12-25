@@ -291,7 +291,7 @@ theorem socketSet_new_tcp_settings_fit
     (constructed : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) caps =
       ok (.Ok ss)) :
     TcpTableSettingsFit tcp ss.tcp := by
-  obtain ⟨_, _, tcpReady, _, _, _, _, _, made, madeU, tcpRan, _, _, _, _, _, _, _, rfl⟩ :=
+  obtain ⟨_, _, tcpReady, _, _, _, _, _, made, madeU, tcpRan, _, _, _, _, _, _, _, _, rfl⟩ :=
     StackEffect.socketSet_new_ok_iff.mp constructed
   obtain rfl := Library.ok_inj made
   obtain rfl := Library.ok_inj madeU

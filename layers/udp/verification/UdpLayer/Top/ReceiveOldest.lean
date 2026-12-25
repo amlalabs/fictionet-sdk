@@ -1,4 +1,5 @@
 import UdpLayer.Lemmas.Bridge
+import UdpLayer.Lemmas.QueueOctets
 import UdpLayer.Lemmas.Sim.Readings
 import UdpLayer.Step.Receive
 import UdpLayer.Top.Form.Retained
@@ -12,7 +13,7 @@ arrived: `waitingOn` reads one port's. The rules let a RECEIVE give any of them.
 
 The queue is the rules' own, in the state the rules reach, not the socket's ring. `PortQueues` is what ties the two:
 a part of `Sim` (`port_queues_of_sim`), and every RECEIVE keeps it. `waiting_after` says how each other event of the rules
-changes the queue. -/
+changes the queue, and `receive_queue_counts` that the count and the octets a socket reports are the queue's. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp
 open UdpLayerSim UdpLayerRfc UdpQueue Udp.Host
@@ -164,6 +165,39 @@ private theorem PortQueues.write {c : Cfg} {rows : R} {n hd : Usize} {named : Us
       exact queues.apart i j si old hi hj ri row pi (by rw [← port]; exact pj) ne
     · exact queues.apart i j si sj hi hj ri rj pi pj ne
 
+/-- A datagram needs the octets of its entry. -/
+private theorem octets_of_entry {c : Cfg} {kept : List Held} {sock : Socket M P} {es : List Meta} {met : Slice Meta}
+    {pay : Slice U8} (ring : RxQueue refM refP c kept sock es met pay) {m : Meta} (there : m ∈ es) :
+    octetsHeld (heldOfEntry sock pay.val m) = m.len.val := by
+  obtain ⟨_, _, _, entry⟩ := ring.datagrams m there
+  have within : m.offset.val + m.len.val ≤ pay.val.length :=
+    UdpRing.layout_bounds ring.view.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, there, rfl⟩)
+  have run : (octetsOf pay.val m).length = m.len.val := by
+    simp only [octetsOf, List.length_take, List.length_drop]; omega
+  have options := entry.options_le
+  simp only [octetsHeld, heldOfEntry, optLen, entry.entry, octs_length, List.length_take, List.length_drop, run]
+  omega
+
+/-- **A receive queue holds what waits on its socket's port**: as many datagrams, and as many octets. An unbound socket
+has no port, nothing waits there, and its queue is empty. -/
+theorem receive_queue_counts {c : Cfg} {rows : R} {n i : Usize} {named : Usize → ReceivePort} {host : State}
+    {sock : Socket M P} (queues : PortQueues mem c rows n named host) (inside : i.val < n.val)
+    (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock)) :
+    sock.rx.len.val = (waitingOn host (named i)).length ∧
+    ∃ total, Queue.octets mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+        mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.rx = ok total ∧
+      total.val = ((waitingOn host (named i)).map octetsHeld).sum := by
+  obtain ⟨handle, es, met, pay, ring⟩ := queues.socket i sock inside row
+  have queue : waitingOn host (named i) = es.map (heldOfEntry sock pay.val) := by
+    by_cases closed : sock.port = 0#u16
+    · rw [handle, ite_eq_left closed, ring.unbound closed]
+      exact List.filter_eq_nil_iff.mpr fun d waits => by simpa using queues.onPort d waits
+    · rw [handle, ite_eq_right closed]; exact ring.held closed
+  obtain ⟨total, run, sum⟩ := octets_view ring.view
+  refine ⟨by rw [queue, List.length_map]; exact ring.view.len, total, run, ?_⟩
+  rw [sum, queue, List.map_map]
+  exact congrArg List.sum (List.map_congr_left fun m there => (octets_of_entry ring there).symm)
+
 /-- What a RECEIVE into a buffer of `room` octets does with the queue it finds: the answer, and what stays. -/
 private inductive Takes (room : Nat) : List Held → Udp.Host.Result Msg → List Held → Prop
   | none : Takes room [] (.received none) []
@@ -220,14 +254,7 @@ private theorem receive_run {c : Cfg} {s : Udp X M P R AD} {n : Usize} {named : 
           heldOfEntry sock pay.val m :: rest.map (heldOfEntry sock pay.val) := by
         rw [port]; exact ring.held bound
       obtain ⟨sp, ch, k, entry⟩ := ring.datagrams m List.mem_cons_self
-      have size : octetsHeld (heldOfEntry sock pay.val m) = m.len.val := by
-        have within : m.offset.val + m.len.val ≤ pay.val.length :=
-          UdpRing.layout_bounds ring.view.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
-        have run : (octetsOf pay.val m).length = m.len.val := by
-          simp only [octetsOf, List.length_take, List.length_drop]; omega
-        have options := entry.options_le
-        simp only [octetsHeld, heldOfEntry, optLen, entry.entry, octs_length, List.length_take, List.length_drop, run]
-        omega
+      have size := octets_of_entry ring List.mem_cons_self
       obtain ⟨pre, post, head⟩ := filter_head (fun d => decide (d.port = portOfSock sock)) host.held _ _ (ring.held bound)
       have on : (heldOfEntry sock pay.val m).port = named hd := port.symm
       by_cases fits : m.len.val ≤ out.length
@@ -345,6 +372,7 @@ theorem receive_takes_oldest {facts : Facts} {start : Cfg} {before : RunWithConf
 
 #print axioms waiting_after
 #print axioms port_queues_of_sim
+#print axioms receive_queue_counts
 #print axioms receive_gives_oldest
 #print axioms receive_takes_oldest
 

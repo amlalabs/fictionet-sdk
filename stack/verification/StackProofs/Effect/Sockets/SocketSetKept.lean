@@ -133,6 +133,6 @@ theorem learn_neighbour4_leaves {R MB : Usize} {stack next : Stack R MB}
       ok (next, told)) : TableKept tcp ss.tcp told.tcp := by
   obtain ⟨_, _, _, -, -, heard, -⟩ := StackEffect.learn_neighbour4_ran ran
   obtain ⟨_, _, -, -, rfl⟩ := StackEffect.socket_unblocked_ran heard
-  exact .due rfl rfl
+  exact .due (.of_touched (.refl _) rfl) rfl
 
 end StackEffect.Kept

@@ -1,0 +1,95 @@
+import StackProofs.Acceptance.ProgramCall
+import StackProofs.Top.Glue.PollNetTraceReached
+import StackProofs.Top.Glue.PollNetTraceStart
+import StackProofs.Top.Glue.PollNetTraceStartUdp
+import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
+import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
+import StackProofs.Top.Glue.PollPublicUdpUnboundIdle
+import StackProofs.Top.Glue.PollTcpTableRanAccept
+import StackProofs.Top.Glue.PollTcpTableRanClose
+import StackProofs.Top.Glue.PollTcpTableRanOpen
+
+/-! # Every public call leaves a UDP socket without a port with nothing queued
+
+`UdpUnboundIdle` holds when the network is made, and every public call keeps it, where the socket of a send that is
+taken has a port. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll
+
+variable {p : PublicProfile}
+
+theorem _root_.StackGlue.Poll.PublicNetStart.udp_unbound_idle {state : p.State} (start : PublicNetStart p state) :
+    UdpUnboundIdle p.udp state.sockets.udp := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, empty⟩ :=
+    initial_socket_set_udp_history p.storage.udpLayer.rows p.storage.udpEntries start.udpNew start.socketsNew
+  exact fun _ _ slot _ row _ rowAt _ => .inr (empty slot row rowAt).2.2.2
+
+theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.State} {m : PublicModel p}
+    (reached : PublicReached p before m) (call : PublicCall p before after)
+    (idle : UdpUnboundIdle p.udp before.sockets.udp)
+    (bound : match shownBy call with
+      | .udpSend h _ _ (.Ok _) | .udpRoom h _ _ (.Ok _) | .udpWritten h (.Ok _) =>
+        UdpHandleBound p.udp before.sockets.udp h
+      | _ => True) :
+    UdpUnboundIdle p.udp after.sockets.udp := by
+  have storage := p.storage.udpLayer
+  have entries := p.storage.udpEntries
+  have table := reached.udp.carrier.table
+  have aged : UdpTableAged p.udp before.sockets.udp after.sockets.udp → UdpUnboundIdle p.udp after.sockets.udp :=
+    fun kept => idle.steady storage.rows entries kept.steady
+  have same : after.sockets.udp = before.sockets.udp → UdpUnboundIdle p.udp after.sockets.udp :=
+    fun kept => by rw [kept]; exact idle
+  cases call with
+  | poll _ _ _ ran => exact aged (public_poll_udp_aged storage entries ran)
+  | pollIngressSingle _ _ _ ran => exact aged (public_poll_ingress_single_udp_aged storage entries ran)
+  | pollEgress _ _ _ ran => exact aged (public_poll_egress_udp_aged storage entries ran)
+  | syncSockets _ ran => exact aged (public_sync_udp_aged storage ran)
+  | pollMaintenance _ _ _ ran =>
+    obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
+    exact idle
+  | learnNeighbour4 _ _ _ _ ran => exact aged (udpSocketUnblocked_aged storage (stack_learn_neighbour4_told ran).2)
+  | addTcp _ _ ran => exact same (congrArg (·.udp) (tcp_add_only ran))
+  | removeTcp _ _ _ _ ran => exact same (congrArg (·.udp) (tcp_remove_only ran))
+  | releaseTcp _ _ _ _ ran => exact same (congrArg (·.udp) (tcp_release_only ran))
+  | accept _ _ _ _ _ ran =>
+    obtain ⟨_, _, _, rest⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+      p.storage.tcpLayer.rows ran
+    exact same (congrArg (·.udp) rest)
+  | addUdp _ next ran =>
+    exact idle.add storage.rows entries table
+      (udpRoomCall_of_add (before := before) (after := before.withSockets next) ran).1
+  | removeUdp _ minted _ next ran =>
+    exact idle.close storage.rows entries table minted
+      (udpRoomCall_of_remove (before := before) (after := before.withSockets next) ran).1
+  | closeUdp _ minted _ _ ran => exact idle.close storage.rows entries table minted ran
+  | bindUdp _ _ _ _ _ ran => exact idle.steady storage.rows entries (udpSockets_bind_steady storage ran)
+  | setUdpOptions _ minted _ _ _ ran =>
+    exact idle.steady storage.rows entries (udpSockets_set_options_steady entries table minted ran)
+  | takeUdpError _ minted _ _ ran =>
+    exact idle.steady storage.rows entries (udpSockets_take_error_steady entries table minted ran)
+  | permitBootstrap _ _ _ _ ran =>
+    exact idle.steady storage.rows entries
+      (udpPermit_aged storage (socketSet_permit_ipv4_bootstrap_call storage.rows ran)).steady
+  | endBootstrap _ _ _ _ ran => exact idle.endPermit (socketSet_end_ipv4_bootstrap_call storage.rows entries ran)
+  | udpSendSlice _ _ _ _ _ _ ran => exact idle.sendSlice storage entries ran fun ok_ => by subst ok_; exact bound
+  | udpSendRoom _ _ _ _ answer _ written ran length =>
+    have sent := udpSockets_send_room_call storage entries ran written length
+    cases answer with
+    | Ok _ => exact idle.sendRoom sent fun _ _ => bound
+    | Err _ => exact idle.sendRoom sent nofun
+  | udpSendWritten _ _ _ _ ran =>
+    exact idle.sendWritten (udpSockets_send_written_call storage entries ran) fun ok_ => by subst ok_; exact bound
+  | udpRecv _ _ _ _ ran => exact idle.steady storage.rows entries (udpSockets_recv_steady storage ran)
+  | udpRecvSlice _ _ _ _ _ _ ran => exact idle.steady storage.rows entries (udpSockets_recv_slice_steady storage ran)
+  | _ => exact idle
+
+#print axioms PublicNetStart.udp_unbound_idle
+#print axioms PublicCall.udp_unbound_idle
+
+end StackAccept

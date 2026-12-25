@@ -31,7 +31,7 @@ def PublicUdpOrdinalEntry.afterPulls (gone : Usize → Nat) (entry : PublicUdpOr
     | none => rfl
     | some position =>
       cases position with
-      | ordinary | bootstrap => rfl
+      | ordinary => rfl
       | source source =>
         simp only [PublicUdpOrdinalEntry.afterPulls, PublicUdpOrdinalEntry.sourceEntry, Option.bind_some,
           PublicUdpOrdinalPosition.sourceEntry]

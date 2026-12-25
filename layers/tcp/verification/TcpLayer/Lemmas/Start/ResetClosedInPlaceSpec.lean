@@ -361,7 +361,7 @@ structure InitialRowFacts
   recv_ring : RingWf (bufLaw laws) row'.recv_buffer
   send_ring : RingWf (bufLaw laws) row'.send_buffer
   recv_capacity : config.receive_bytes.val ≤ ((bufLaw laws).view row'.recv_buffer.storage).length
-  send_capacity : config.send_bytes.val ≤ ((bufLaw laws).view row'.send_buffer.storage).length
+  send_capacity : ((bufLaw laws).view row'.send_buffer.storage).length = config.send_bytes.val
   early_capacity : config.early_runs.val ≤ ((runsLaw laws).view row'.early.rows).length
   sack_capacity : config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length
   flight_wf : PlanningFlightWf (runsLaw laws) row'
@@ -408,7 +408,7 @@ theorem initialRowFacts_of_reset
     (hlay : memory.layout config = ok lay)
     (fits : lay.receive_bytes.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length ∧
       ((bufLaw laws).view row.recv_buffer.storage).length ≤ Usize.max / 2 ∧
-      lay.send_bytes.val ≤ ((bufLaw laws).view row.send_buffer.storage).length ∧
+      ((bufLaw laws).view row.send_buffer.storage).length = lay.send_bytes.val ∧
       ((bufLaw laws).view row.send_buffer.storage).length ≤ Usize.max / 2 ∧
       lay.early.val ≤ ((runsLaw laws).view row.early.rows).length ∧
       lay.runs.val ≤ ((runsLaw laws).view row.sacked.rows).length ∧
@@ -419,7 +419,7 @@ theorem initialRowFacts_of_reset
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row') :
     InitialRowFacts laws config row' := by
   obtain ⟨-, hneed_rx, hneed_tx, hneed_runs, hneed_early, -⟩ := layout_spec hlay
-  obtain ⟨hrx_ge, hrx_le, htx_ge, htx_le, he_ge, hs_ge, hsh_eq⟩ := fits
+  obtain ⟨hrx_ge, hrx_le, htx_eq, htx_le, he_ge, hs_ge, hsh_eq⟩ := fits
   obtain ⟨hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal,
     hrx_st, hrx_s0, hrx_l0, htx_st, htx_s0, htx_l0,
     he_st, he_l0, hs_st, hs_l0, flightCleared, -, -, hrnext, hredge, hka, hut, hkaa, huta, htwf, hidle, hkao, hrm, hnrc, hret, hwait, hgen, hquiet, hsending, hcms⟩ :=
@@ -434,7 +434,7 @@ theorem initialRowFacts_of_reset
   · refine ⟨by rw [htx_st]; exact htx_le, by rw [htx_l0]; exact Nat.zero_le _,
       fun hp => by rw [htx_s0]; exact hp, fun _ => ⟨by simp [htx_s0], by simp [htx_l0]⟩⟩
   · rw [hrx_st, ← hneed_rx]; exact hrx_ge
-  · rw [htx_st, ← hneed_tx]; exact htx_ge
+  · rw [htx_st, ← hneed_tx]; exact htx_eq
   · rw [he_st, ← hneed_early]; exact he_ge
   · rw [hs_st, ← hneed_runs]; exact hs_ge
   · refine ⟨?_, ?_⟩

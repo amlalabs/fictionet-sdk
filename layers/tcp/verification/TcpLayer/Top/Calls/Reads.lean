@@ -136,7 +136,7 @@ theorem read_recv_at_nothing
   cases readEnd row <;> simp
 
 /-- The first run holds an octet if any is unread, and both hold them all. -/
-private theorem ready_runs {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+theorem ready_runs {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     (law : PoolProofs.Lawful bR bM) (wf : RingWf law row.recv_buffer) (unread : 0 < row.recv_buffer.len.val) :
     ∃ first second, stream.ready_of bR bM eR eM row = ok (first, second) ∧
