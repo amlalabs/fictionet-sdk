@@ -3,10 +3,9 @@ import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.TcpHandleRow
-import StackProofs.Top.Accept.TcpRulesOfCode
+import StackProofs.Top.Accept.TcpReadable
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicTcpReportReads
-import TcpLayer.Top.Calls.IoReadAnswers
 import TcpLayer.Top.Calls.IoSendAnswers
 
 /-! # Shared helpers for the send and receive arms of `TellsTcp`
@@ -35,32 +34,11 @@ variable {p : PublicProfile} {before : p.State} {m : PublicModel p} {n : Nat}
 theorem agree_of_prefixes {a b c : List U8} (ha : a <+: c) (hb : b <+: c) : Agree a b :=
   List.prefix_or_prefix_of_prefix ha hb
 
-/-- `TcpTop.TcpRel` at the settings `s` and records `r` from `PublicReached`, `RecordsOf` and
-`HoldsSettings`. -/
-theorem tcpRel_of_reached (reached : PublicReached p before m) (records : RecordsOf n m r)
-    (base : HoldsSettings s m) :
-    TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey
-      s.cookieKey s.mtu (tcpAtMtu before.sockets.tcp.host s.mtu) r.tcpLog r.tcpEvents := by
-  rw [base.tcp, base.tcpKey, base.cookieKey, base.mtu, records.tcpLog, records.tcpEvents]
-  exact reached.tcp
-
 theorem ConnectionNow.mono {o : Offsets} {nm : TcpName} {P Q : Inc fictionet_interface_datagrams.IcmpMessage →
     List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage) → Prop}
     (now : ConnectionNow o s r nm P) (weaker : ∀ c log, P c log → Q c log) : ConnectionNow o s r nm Q := by
   obtain ⟨cs, c, log, named, reads, at_, took, holds⟩ := now
   exact ⟨cs, c, log, named, reads, at_, took, weaker c log holds⟩
-
-/-- Lift `TcpTop.ConnectionLog` to `ConnectionNow codeOffsets s r nm P`. -/
-theorem connectionNow_of_log {nm : TcpName} {P : Inc fictionet_interface_datagrams.IcmpMessage →
-    List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage) → Prop}
-    (log : TcpTop.ConnectionLog s.tcp s.tcpKey s.cookieKey s.mtu r.tcpLog nm P) :
-    ConnectionNow codeOffsets s r nm P := by
-  obtain ⟨cs, c, clog, inNames, reads, now, first, hp⟩ := log
-  refine ⟨cs, c, clog, inNames, ?_, now, ?_, hp⟩
-  · rw [tcpHost_code, codeOffsets_cookie]; exact reads
-  · intro syn rest syns
-    obtain ⟨hmss, hws⟩ := first syn rest syns
-    exact ⟨hmss, fun h => .inl (hws h)⟩
 
 /-- The TCP layer reads "past LISTEN" of a log as the program does. -/
 theorem pastListen_log (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) :
@@ -81,52 +59,6 @@ theorem readable_ok (reached : PublicReached p before m) (records : RecordsOf n 
     ∃ first second, fictionet_layer_tcp.stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst
       before.sockets.tcp.host nm = ok (first, second) :=
   TcpTop.readable_ok (tcpRel_of_reached reached records base) nm
-
-/-- Lift `TcpTop.readable_receivable` to `Receivable codeOffsets s r nm octets`. -/
-theorem receivable_of_readable {set : p.TcpTable}
-    (rel : TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey
-      s.cookieKey s.mtu (tcpAtMtu set.host s.mtu) r.tcpLog r.tcpEvents) {nm : TcpName} {first second : Slice U8}
-    (runs : fictionet_layer_tcp.stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      set.host nm = ok (first, second))
-    {octets : List U8} (pref : octets <+: first.val ++ second.val) (some_ : octets ≠ []) :
-    Receivable codeOffsets s r nm octets := by
-  have runs' : fictionet_layer_tcp.stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      (tcpAtMtu set.host s.mtu) nm = ok (first, second) := runs
-  obtain ⟨count, countVal, steps, data, out, taken, kept⟩ :=
-    TcpTop.readable_receivable rel runs' pref some_
-  refine ⟨count, countVal, steps, data, out, taken, ?_⟩
-  rw [tcpRules_code]; exact kept
-
-/-- Every `Receivable` list on an owned row is a prefix of `Tcp::readable`'s two runs. -/
-theorem readable_prefix_of_receivable {set : p.TcpTable}
-    (rel : TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey
-      s.cookieKey s.mtu (tcpAtMtu set.host s.mtu) r.tcpLog r.tcpEvents) {nm : TcpName}
-    (owns : TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst set.host nm)
-    {first second : Slice U8}
-    (runs : fictionet_layer_tcp.stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      set.host nm = ok (first, second))
-    {octets : List U8} (may : Receivable codeOffsets s r nm octets) :
-    octets <+: first.val ++ second.val := by
-  obtain ⟨count, countVal, steps, data, out, taken, kept⟩ := may
-  rw [tcpRules_code] at kept
-  have pref := TcpTop.readable_prefix_of_kept rel owns runs kept
-  rw [countVal, taken] at pref
-  exact pref
-
-/-- On an owned row whose `Tcp::readable` runs are both empty, `NoneWaits` holds. -/
-theorem noneWaits_of_empty_readable {set : p.TcpTable}
-    (rel : TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey
-      s.cookieKey s.mtu (tcpAtMtu set.host s.mtu) r.tcpLog r.tcpEvents) {nm : TcpName}
-    (owns : TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst set.host nm)
-    {first second : Slice U8}
-    (runs : fictionet_layer_tcp.stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      set.host nm = ok (first, second))
-    (empty : first.val = [] ∧ second.val = []) :
-    NoneWaits codeOffsets s r nm := by
-  intro octets some_ may
-  have pref := readable_prefix_of_receivable rel owns runs may
-  rw [empty.1, empty.2, List.nil_append] at pref
-  exact some_ (List.prefix_nil.mp pref)
 
 /-- Any prefix of `Tcp::readable`'s two runs agrees with `g.shown handle`. -/
 theorem agree_with_shown (reached : PublicReached p before m) (records : RecordsOf n m r)
