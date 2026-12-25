@@ -43,12 +43,15 @@ private theorem routerOf_length {a : U128} {g : List UInt8} (is_ : routerOf a = 
   simp
 
 private theorem Hops6.taken (hops : Hops6 st) (step : TakenStep wide cfg ipChoices st.q ev q') (gateways : SixGateways wide)
-    (routed : ∀ f ∈ owedMadeBy ev, 40 ≤ f.bytes.length → byteAt f.bytes 0 / 16 = 6 → f.nextHop.length = 16) :
-    Hops6 { st with q := q' } where
+    (routed : q'.owed = st.q.owed ++ owedMadeBy ev → ∀ f ∈ owedMadeBy ev, 40 ≤ f.bytes.length →
+      byteAt f.bytes 0 / 16 = 6 → f.nextHop.length = 16) : Hops6 { st with q := q' } where
   router := by dsimp only; rw [takenStep_six step]; exact hops.router
   routes := takenStep_routes6 step gateways hops.routes hops.owed
-  owed := takenStep_owed6 step gateways hops.routes hops.owed fun f member =>
-    (takenStep_makes step member).imp_right fun packet => ⟨packet, routed f member packet.1 packet.2⟩
+  owed := takenStep_owed6 step gateways hops.routes hops.owed fun f member => by
+    by_cases six : touchesHops4 ev = false
+    · have packet := takenStep_makes6 six step member
+      exact .inr ⟨packet, routed (takenStep_adds6 six step member) f member packet.1 packet.2⟩
+    · exact .inl (takenStep_makes4 six step member)
 
 private theorem recheck6_six {view : IpAdmissionView} {now : U64} {f f' : StackBoundary.Frame}
     (kept : view.recheck6 now f = some f') : SixHop f' := by
@@ -145,8 +148,8 @@ private theorem redirected_six {now : Nat} {paths : HostPaths} {owed owed' : Lis
 
 /-- **After an event the IPv6 messages owed go to IPv6 stations**, once those that a host event makes do. -/
 theorem Hops6.step (hops : Hops6 st) (step : IpNativeRoutedStep c₀ st e st')
-    (routed : ∀ ev address, e.rule = some (ev, address) → ∀ f ∈ owedMadeBy ev, 40 ≤ f.bytes.length →
-      byteAt f.bytes 0 / 16 = 6 → f.nextHop.length = 16) : Hops6 st' := by
+    (routed : ∀ ev address, e.rule = some (ev, address) → st'.q.owed = st.q.owed ++ owedMadeBy ev →
+      ∀ f ∈ owedMadeBy ev, 40 ≤ f.bytes.length → byteAt f.bytes 0 / 16 = 6 → f.nextHop.length = 16) : Hops6 st' := by
   have cached {paths paths' : HostPaths} (six : SixRoutes paths)
       (kept : ∀ e ∈ paths'.routes, e.key.ipv6 = true → e ∈ paths.routes) : SixRoutes paths' :=
     fun e inside v6 => six e (kept e inside v6) v6

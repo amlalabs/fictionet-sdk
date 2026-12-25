@@ -105,10 +105,10 @@ theorem GivenHeld.step {before after : p.State} {call : PublicCall p before afte
     (shown : StepOf call step) (tells : Tells o s r more g told step) :
     GivenHeld after.ifaceState.cx (told.after o s step r' more tcpNow) := by
   obtain ⟨addresses, routes⟩ := PublicCall.given_after call
-  have single := PublicCall.taken_single call
+  have single {asked} := PublicCall.taken_single call (asked := asked)
   rw [← shown.said, held.addresses] at addresses
   rw [← shown.said, held.routes] at routes
-  rw [← shown.said] at single
+  simp only [← shown.said] at single
   have asked : told.asked = g.asked := congrArg (·.2.2.2.2.1) tells.settings
   have paths : told.routes = g.routes := congrArg (·.2.2.2.2.2.1) tells.settings
   constructor

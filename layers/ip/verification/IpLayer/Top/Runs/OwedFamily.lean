@@ -217,12 +217,9 @@ private theorem answer4_packet {ch : Choices} {now : Nat} {p : List UInt8} {link
       all_goals rw [is.1]; nofun
   · rw [(answer.2 takes).2.1]; nofun
 
-/-- A message that a step makes is an IPv4 datagram or an IPv6 packet. -/
-theorem takenStep_makes (step : TakenStep wide cfg ipChoices q ev q') (member : f ∈ owedMadeBy ev) :
-    (20 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 4) ∨ (40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6) := by
-  by_cases leaves : touchesHops4 ev = false
-  · exact .inr (takenStep_makes6 leaves step member)
-  refine .inl ?_
+/-- What an event about an IPv4 datagram makes is an IPv4 datagram. -/
+theorem takenStep_makes4 (four : touchesHops4 ev ≠ false) (step : TakenStep wide cfg ipChoices q ev q')
+    (member : f ∈ owedMadeBy ev) : 20 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 4 := by
   cases ev with
   | icmp4 => obtain ⟨-, -, -, _, _, answer, -⟩ := step; exact answer4_packet answer f member
   | completeReasmIcmp4 =>
@@ -237,6 +234,15 @@ theorem takenStep_makes (step : TakenStep wide cfg ipChoices q ev q') (member : 
     · cases member
     · exact carries4Reply_packet carries f member
   | setGateway4 => cases member
-  | _ => exact absurd rfl leaves
+  | _ => exact absurd rfl four
+
+/-- An event about an IPv6 packet puts the message it makes last. -/
+theorem takenStep_adds6 (six : touchesHops4 ev = false) (step : TakenStep wide cfg ipChoices q ev q')
+    (member : f ∈ owedMadeBy ev) : q'.owed = q.owed ++ owedMadeBy ev := by
+  cases ev with
+  | icmp6 | reject6 | handBack6 | completeReasmIcmp6 | completeReasmReject6 | expireReasm6 =>
+    simp only [TakenStep, Whole.Step] at step
+    grind [owedMadeBy, Whole.State.owe]
+  | _ => first | (cases six; done) | (cases member; done)
 
 end IpLayerTop
