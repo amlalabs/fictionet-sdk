@@ -640,6 +640,12 @@ def keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
     if row.last_keep_alive = seq.FAR then byProbe
     else max byProbe (min (row.last_keep_alive.val + TcpEffect.fullMs (min row.rtt.rto.val seq.FAR.val)) seq.FAR.val)
 
+/-- A limit reached before `FAR`: all of it has passed. -/
+theorem fullMs_reached {start limit far t : Nat} (reached : min (start + TcpEffect.fullMs limit) far ≤ t)
+    (early : min (start + TcpEffect.fullMs limit) far < far) : start + limit ≤ t ∧ start + limit < far := by
+  unfold TcpEffect.fullMs at reached early
+  omega
+
 /-- A keep-alive deadline reached before `FAR`: its interval and an RTO after the previous
 keep-alive have passed. -/
 theorem KaOwedDue.at_deadline {Bf Rn : Type} {row : conn.Conn Bf Rn} {t : Nat}
@@ -651,7 +657,7 @@ theorem KaOwedDue.at_deadline {Bf Rn : Type} {row : conn.Conn Bf Rn} {t : Nat}
       row.keep_alive_from.val + row.keep_alive_ms.val ≤ t ∧
       row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val) ∧
     (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ t) := by
-  unfold keepAliveDeadline TcpEffect.fullMs at hle hlt
+  unfold keepAliveDeadline at hle hlt
   dsimp only at hle hlt ⊢
   by_cases h1 : row.keep_alive_ms = seq.FAR ∨
       (match row.state with
@@ -667,11 +673,13 @@ theorem KaOwedDue.at_deadline {Bf Rn : Type} {row : conn.Conn Bf Rn} {t : Nat}
   · simp only [h1, ↓reduceIte] at hle hlt
     by_cases hp : 0 < row.probes_unanswered.val <;>
       by_cases hlka : row.last_keep_alive = seq.FAR <;>
-      simp only [hp, hlka, ↓reduceIte] at hle hlt ⊢
-    · exact ⟨by omega, fun hl => absurd rfl hl⟩
-    · exact ⟨by omega, fun _ => by omega⟩
-    · exact ⟨by omega, fun hl => absurd rfl hl⟩
-    · exact ⟨by omega, fun _ => by omega⟩
+      simp only [hp, hlka, ↓reduceIte, max_le_iff, max_lt_iff] at hle hlt ⊢
+    · exact ⟨fullMs_reached hle.1 hlt.1, fun hl => absurd rfl hl⟩
+    · have resent := fullMs_reached hle.2 hlt.2
+      exact ⟨fullMs_reached hle.1.1 hlt.1.1, fun _ => by omega⟩
+    · exact ⟨fullMs_reached hle hlt, fun hl => absurd rfl hl⟩
+    · have resent := fullMs_reached hle.2 hlt.2
+      exact ⟨fullMs_reached hle.1 hlt.1, fun _ => by omega⟩
 
 /-- Exact user-timeout deadline computed by `layers/tcp/src/alive.rs::user_timeout_deadline`. -/
 def userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
